@@ -29,3 +29,7 @@ Writing a plan with `cat > file <<'EOF'` drops a closing triple-backtick when it
 ## 2026-11-07 — rule: a worktree subagent in auto mode may have no git at all
 
 The delegation template's sync preamble (`git merge --ff-only main`) assumes the agent can run git. Here it couldn't: plain `git` is denied by the sandbox (`~/.gitconfig`), the worktree-isolation check refuses `GIT_CONFIG_GLOBAL=…` and `HOME=…` prefixes ("injecting git configuration whose effect on where git writes can't be verified"), and the auto-mode classifier refuses the unsandboxed retry. The designer verified its base by reading `.git/refs` instead. Briefs here should not depend on agent-side git; the integrator syncs, snapshots and squashes from the main thread, where `git` runs unsandboxed. The same isolation check also refused a shell glob next to `uv`.
+
+## 2026-11-07 — rule: a small local ruling doesn't need its own dated doc
+
+The core rules say a local ruling in the `AGENTS.md` head should "link a dated project doc for the why". For a one-line process ruling (subagents don't run git), Ben removed the dated doc as unnecessary; the reason now sits inline in the ruling's line. Write a separate doc only when the why needs more than a sentence.
