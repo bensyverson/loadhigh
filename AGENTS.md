@@ -7,12 +7,8 @@ LoadHigh (`ldh`) is a high-level language and Rust toolchain for making Game Boy
 ## Documentation
 
 - [README.md](README.md) — what LoadHigh is and where things stand
-- [project/](project/) — dated plans, findings and decisions; the current plan is [2026-11-07-loadhigh-design-plan.md](project/2026-11-07-loadhigh-design-plan.md), and the ruling behind it [2026-11-07-decision-loadhigh.md](project/2026-11-07-decision-loadhigh.md)
+- [project/](project/) — dated plans, findings and decisions
 - [scripts/](scripts/) — analysis tooling (`tokcount.py`: token sizes of notation files; `ldh_grammar_check.py`: the executable grammar's checker)
-
-## Local rulings
-
-- **Subagents don't run git.** This overrides the sync preamble in `project/agents/delegation.md` ▸ Briefing template: briefs here omit it and every git line, and the integrator syncs, snapshots and squashes. Why (Ben, 2026-11-07): agents don't need git, since they never commit and the integrator produces their diff; and in auto mode they can't run it anyway (`project/gotchas.md`).
 
 <!-- agents:begin core@c84939 -->
 ## Working rules
