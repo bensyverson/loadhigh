@@ -12,7 +12,7 @@ LoadHigh (`ldh`) is a high-level language and Rust toolchain for making Game Boy
 
 ## Local rulings
 
-- **Subagents don't run git.** This overrides the sync preamble in `project/agents/delegation.md` ▸ Briefing template: briefs here omit it and every git line, and the integrator syncs, snapshots and squashes. Why: [2026-11-07-decision-agents-without-git.md](project/2026-11-07-decision-agents-without-git.md).
+- **Subagents don't run git.** This overrides the sync preamble in `project/agents/delegation.md` ▸ Briefing template: briefs here omit it and every git line, and the integrator syncs, snapshots and squashes. Why (Ben, 2026-11-07): agents don't need git, since they never commit and the integrator produces their diff; and in auto mode they can't run it anyway (`project/gotchas.md`).
 
 <!-- agents:begin core@c84939 -->
 ## Working rules
