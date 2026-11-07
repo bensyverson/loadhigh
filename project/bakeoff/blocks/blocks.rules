@@ -1,0 +1,362 @@
+# Blocks — game 8: falling blocks with a two-player link mode.
+#
+# Layout. The background map `well` is 32 columns wide and holds TWO copies of
+# the playfield: buffer 0 at map columns 0–11 (wall, 10 cells, wall) and buffer
+# 1 at columns 16–27. The screen shows one (scroll x 0 or 128). A line clear or
+# garbage rise rebuilds the stack into the hidden buffer over several frames,
+# within the VRAM budget, then flips the scroll in one frame, so the playfield
+# is never seen half-moved (T5). The side panel is the window layer at screen
+# column 12, so it does not move with the flip.
+#
+# The settled stack is only background tiles: every collision and line test
+# reads tile(well, ...) from the front buffer. The falling piece and NEXT are
+# Mino objects (sprites). Row and Col are invisible helper objects, one per
+# field row and column: binding `Row w, Col c` is how a rule visits every cell.
+#
+# Frame shape: `ph` is the phase at the start of the frame. Phase rules test
+# `ph`, so a phase change made this frame takes effect next frame; the two
+# same-frame chains (lock → spawn, flip → spawn) go through `spawn_now`.
+
+game Blocks target dmg
+
+sprite block 8x8 (I, O, T, S, Z, J, L)       # one frame per piece; same art as its block tile
+tiles empty wall garbage bI bO bT bS bZ bJ bL
+sfx lock cleared four over
+
+const W = 10
+const H = 18
+const SPAWN_X = 3
+const LOCK_FRAMES = 30
+const MAX_RESETS = 8
+const DAS_DELAY = 16
+const DAS_REPEAT = 6
+const SOFT_EVERY = 2
+const ROWS_PER_FRAME = 4        # a rebuild writes 4 rows = 40 tiles per frame (assumes budget >= 40 + panel text)
+const SCORE_MAX = 999999
+const PANEL_WX = 103            # WX = screen x + 7; the panel starts at screen x 96 (column 12)
+const PREVIEW_X = 112
+const PREVIEW_Y = 8
+
+# Link protocol: one byte each way per frame, tag * 16 + payload (see strain.md).
+const L_NOP = 0
+const L_LOBBY = 16
+const L_SEED_HI = 32
+const L_SEED_LO = 48
+const L_GARB = 64
+const L_GARB_END = 80
+const L_TOPOUT = 96
+
+const FALL = 0
+const FLASH = 1
+const REBUILD = 2
+const FLIP = 3
+const OVER = 4
+
+const R_NONE = 0
+const R_OVER = 1
+const R_WIN = 2
+const R_LOSE = 3
+const R_DRAW = 4
+
+# INVENTED: typed array constants and array variables, `NAME: T[n] = [...]`.
+const BUF: u8[2] = [1, 17]                      # map column of field column 0, per buffer
+const SCX: u8[2] = [0, 128]
+const GRAVITY: u8[11] = [48, 43, 38, 33, 28, 23, 18, 13, 8, 6, 5]   # frames per row by level; 10+ uses the last
+const LINE_SCORE: u16[5] = [0, 40, 100, 300, 1200]
+const GARBAGE_SENT: u8[5] = [0, 0, 1, 2, 4]
+const PIECE_TILE: u8[7] = [bI, bO, bT, bS, bZ, bJ, bL]
+
+# Pieces 0..6 = I O T S Z J L. Four rotation states each (0 = spawn, then
+# clockwise), four cells each, as (x, y) pairs inside the piece's box.
+# 3-wide pieces rotate about cell (1,1); I and O about the point (1.5, 0.5),
+# so the I's vertical states reach row -1 of the box (above the field: open).
+const CELLS: i8[224] = [
+  0,0, 1,0, 2,0, 3,0,    2,-1, 2,0, 2,1, 2,2,    0,1, 1,1, 2,1, 3,1,    1,-1, 1,0, 1,1, 1,2,   # I
+  1,0, 2,0, 1,1, 2,1,    1,0, 2,0, 1,1, 2,1,     1,0, 2,0, 1,1, 2,1,    1,0, 2,0, 1,1, 2,1,    # O
+  1,0, 0,1, 1,1, 2,1,    1,0, 1,1, 2,1, 1,2,     0,1, 1,1, 2,1, 1,2,    1,0, 0,1, 1,1, 1,2,    # T
+  1,0, 2,0, 0,1, 1,1,    1,0, 1,1, 2,1, 2,2,     1,1, 2,1, 0,2, 1,2,    0,0, 0,1, 1,1, 1,2,    # S
+  0,0, 1,0, 1,1, 2,1,    2,0, 1,1, 2,1, 1,2,     0,1, 1,1, 1,2, 2,2,    1,0, 0,1, 1,1, 0,2,    # Z
+  0,0, 0,1, 1,1, 2,1,    1,0, 2,0, 1,1, 1,2,     0,1, 1,1, 2,1, 2,2,    1,0, 1,1, 0,2, 1,2,    # J
+  2,0, 0,1, 1,1, 2,1,    1,0, 1,1, 1,2, 2,2,     0,1, 1,1, 2,1, 0,2,    0,0, 1,0, 1,1, 1,2,    # L
+]
+
+map well legend { '#': wall, '.': empty, '-': empty } """
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}"""
+
+kind Mino 8x8 sprite block { i: u8 = 0, preview: bool = false }
+kind Row 8x8 { y: u8 = 0, n: u8 = 0, full: bool = false, slot: u8 = 0, drop: u8 = 0, dest: i8 = 0, gap: u8 = 0 }
+kind Col 8x8 { x: u8 = 0 }      # Row and Col declare no sprite: read here as never drawn
+pool Mino[8]
+pool Row[18]
+pool Col[10]
+
+scenes Title Lobby Play
+start Title
+
+timer das                       # delayed auto-shift: 16 after a press, then 6, while held
+
+# ---- state -----------------------------------------------------------------
+
+var two_p: bool = false
+var frames: u8 = 0              # free-running; the player's timing seeds the randomizer
+var seed_v: u8 = 0
+# lobby
+var seen: bool = false
+var lstep: u8 = 0
+var leading: bool = false
+var partner_led: bool = false
+var theirs: u8 = 0
+var lout: u8 = 0
+var lrx: u8 = 0
+# frame scratch
+var ph: u8 = FALL
+var moved: bool = false
+var shift: i8 = 0
+var drop: bool = false
+var dropped: bool = false
+var lock_now: bool = false
+var plan_now: bool = false
+var spawn_now: bool = false
+var first: bool = false
+var topped: bool = false
+var rot_try: bool = false
+var rot_to: u8 = 0
+var every: u8 = 0
+var soft: bool = false
+var send: u8 = 0
+var panel: bool = false
+var shown: bool = false
+var k: u8 = 0
+var t: u8 = 0
+# field
+var phase: u8 = FALL
+var front: u8 = 0
+var clr_n: u8 = 0
+var flash_save: u8[40]
+var flash_t: u8 = 0
+var rb: u8 = 0
+var take: u8 = 0
+# piece
+var cur: u8 = 0
+var next: u8 = 0
+var rot: u8 = 0
+var px: i8 = 0
+var py: i8 = 0
+var grav: u8 = 0
+var lock_t: u8 = 0
+var resets: u8 = 0
+var das_dir: i8 = 0
+var bag: u8[7]
+var bag_i: u8 = 7
+var score: u32 = 0              # INVENTED: u32 (common.md stops at u16; scores reach 999999)
+var lines: u16 = 0
+var level: u8 = 0
+# link
+var out: u8 = 0
+var rx: u8 = 0
+var tag: u8 = 0
+var out_q: u8[8]
+var out_head: u8 = 0
+var out_n: u8 = 0
+var stage: u8[4]
+var stage_n: u8 = 0
+var in_q: u8[18]
+var in_n: u8 = 0
+var gap_state: u8 = 0
+var topout_pending: bool = false
+var result: u8 = R_NONE
+
+# INVENTED: `fn name(args) -> T = expr`, a named pure expression. Without it,
+# the four-cell collision test would be pasted into every rule that moves.
+fn cell(k: u8, r: u8, i: u8) -> u8 = ((k * 4 + r) * 4 + i) * 2
+fn cx(k: u8, r: u8, i: u8) -> i8 = CELLS[cell(k, r, i)]
+fn cy(k: u8, r: u8, i: u8) -> i8 = CELLS[cell(k, r, i) + 1]
+fn buf() -> u8 = BUF[front]
+fn back() -> u8 = BUF[1 - front]
+fn open(x: i8, y: i8) -> bool = x >= 0 and x < W and y < H and (y < 0 or tile(well, buf() + x, y) == empty)
+fn fits(k: u8, r: u8, x: i8, y: i8) -> bool = open(x + cx(k, r, 0), y + cy(k, r, 0)) and open(x + cx(k, r, 1), y + cy(k, r, 1)) and open(x + cx(k, r, 2), y + cy(k, r, 2)) and open(x + cx(k, r, 3), y + cy(k, r, 3))
+
+# INVENTED: a rule may continue on indented lines after a comma.
+rules
+
+*: frame => frames += 1
+
+# ---- title -------------------------------------------------------------------
+Title: enter => clear(), window(off), scroll(0, 0), center("BLOCKS", 3), text("1 PLAYER", 6, 9), text("2 PLAYER", 6, 11)
+Title: pressed.UP => two_p = not two_p
+Title: pressed.DOWN => two_p = not two_p
+Title: frame => text(two_p ? " " : "▶", 4, 9), text(two_p ? "▶" : " ", 4, 11)
+Title: pressed.START, not two_p => seed_v = frames, scene = Play
+Title: pressed.START, two_p, linked() => scene = Lobby
+
+# ---- lobby: seed handshake (see strain.md) ------------------------------------
+Lobby: enter => clear(), center("2 PLAYER LINK", 4), center("WAITING...", 9), center("B: BACK", 15),
+    seen = false, lstep = 0
+Lobby: pressed.B => scene = Title
+# second handshake frame; listed first so a step set below waits for next frame
+Lobby: frame, lstep == 1 => lrx = link(leading ? L_SEED_LO + seed_v % 16 : L_LOBBY), lstep = 2
+Lobby: frame, lstep == 2, partner_led => theirs = theirs + lrx % 16, seed_v = leading ? max(seed_v, theirs) : theirs
+Lobby: frame, lstep == 2 => scene = Play
+# first handshake frame
+Lobby: frame, lstep == 0 => leading = false, lout = L_LOBBY
+Lobby: pressed.START, lstep == 0, seen => leading = true, seed_v = frames, lout = L_SEED_HI + frames / 16
+Lobby: frame, lstep == 0 => lrx = link(lout)
+Lobby: frame, lstep == 0, lrx / 16 == L_SEED_HI / 16 => partner_led = true, theirs = lrx % 16 * 16, lstep = 1
+Lobby: frame, lstep == 0, leading => partner_led = false, lstep = 1
+Lobby: frame, lstep == 0, lrx == L_LOBBY, not seen => seen = true, center("PRESS START", 9)
+
+# ---- play: entry ---------------------------------------------------------------
+Play: enter => load(well), front = 0, scroll(0, 0), window(0), reg.wx = PANEL_WX,
+    text("NEXT", 1, 0, layer=win), text("SCORE", 1, 4, layer=win), text("LEVEL", 1, 7, layer=win), text("LINES", 1, 10, layer=win),
+    score = 0, lines = 0, level = 0, das_dir = 0, bag_i = 7, out_n = 0, stage_n = 0, in_n = 0,
+    topout_pending = false, result = R_NONE, shown = false, seed(seed_v), gap_state = seed_v,
+    phase = OVER, panel = true, first = true, spawn_now = true,      # OVER until the spawn below, so no stale phase runs
+    spawn Mino(i=0), spawn Mino(i=1), spawn Mino(i=2), spawn Mino(i=3),
+    spawn Mino(i=0, preview=true), spawn Mino(i=1, preview=true), spawn Mino(i=2, preview=true), spawn Mino(i=3, preview=true),
+    spawn Row(y=0), spawn Row(y=1), spawn Row(y=2), spawn Row(y=3), spawn Row(y=4), spawn Row(y=5),
+    spawn Row(y=6), spawn Row(y=7), spawn Row(y=8), spawn Row(y=9), spawn Row(y=10), spawn Row(y=11),
+    spawn Row(y=12), spawn Row(y=13), spawn Row(y=14), spawn Row(y=15), spawn Row(y=16), spawn Row(y=17),
+    spawn Col(x=0), spawn Col(x=1), spawn Col(x=2), spawn Col(x=3), spawn Col(x=4),
+    spawn Col(x=5), spawn Col(x=6), spawn Col(x=7), spawn Col(x=8), spawn Col(x=9)
+Play: enter, two_p => text("LINK", 1, 14, layer=win)
+
+# ---- play: frame scratch ---------------------------------------------------------
+Play: frame => ph = phase, moved = false, shift = 0, drop = false, dropped = false, lock_now = false,
+    plan_now = false, topped = false, send = 0
+
+# ---- play: link, first, so this frame's garbage and results are known ------------
+Play: frame, two_p => out = topout_pending ? L_TOPOUT : (out_n > 0 ? out_q[out_head] : L_NOP)
+Play: frame, two_p, not topout_pending, out_n > 0 => out_head = (out_head + 1) % 8, out_n -= 1
+Play: frame, two_p => rx = link(out), tag = rx / 16 * 16
+Play: frame, two_p, tag == L_GARB or tag == L_GARB_END, stage_n < 4 => stage[stage_n] = rx % 16, stage_n += 1
+# a batch counts only once complete (T6)
+Play: frame, two_p, tag == L_GARB_END, Row d, d.y < stage_n, in_n + d.y < H => in_q[in_n + d.y] = stage[d.y]
+Play: frame, two_p, tag == L_GARB_END => in_n = min(in_n + stage_n, H), stage_n = 0
+Play: frame, two_p, not topout_pending, rx == L_TOPOUT, result == R_NONE => result = R_WIN, phase = OVER, ph = OVER
+Play: frame, two_p, topout_pending, result == R_NONE => result = rx == L_TOPOUT ? R_DRAW : R_LOSE
+Play: frame, two_p, topout_pending => topout_pending = false
+
+# ---- play: delayed auto-shift, every frame; moves only happen while falling -------
+Play: pressed.RIGHT => das_dir = 1, das = DAS_DELAY, shift = 1
+Play: pressed.LEFT => das_dir = -1, das = DAS_DELAY, shift = -1
+Play: das done, das_dir > 0, held.right => das = DAS_REPEAT, shift = 1
+Play: das done, das_dir < 0, held.left => das = DAS_REPEAT, shift = -1
+
+# ---- play: falling ---------------------------------------------------------------
+Play: pressed.A, ph == FALL => rot_to = (rot + 1) % 4, rot_try = true
+Play: pressed.B, ph == FALL, not pressed.a => rot_to = (rot + 3) % 4, rot_try = true
+Play: frame, rot_try, fits(cur, rot_to, px, py) => rot = rot_to, rot_try = false, moved = true
+Play: frame, rot_try, fits(cur, rot_to, px - 1, py) => rot = rot_to, px -= 1, rot_try = false, moved = true
+Play: frame, rot_try, fits(cur, rot_to, px + 1, py) => rot = rot_to, px += 1, rot_try = false, moved = true
+Play: frame, rot_try => rot_try = false
+Play: frame, ph == FALL, shift != 0, fits(cur, rot, px + shift, py) => px += shift, moved = true
+Play: frame, moved, lock_t > 0, resets < MAX_RESETS => lock_t = 0, resets += 1
+Play: frame, ph == FALL => every = GRAVITY[min(level, 10)], grav += 1
+Play: frame, ph == FALL => soft = held.down and SOFT_EVERY < every
+Play: frame, ph == FALL, soft => every = SOFT_EVERY
+Play: frame, ph == FALL, grav >= every => grav = 0, drop = true
+Play: frame, drop, fits(cur, rot, px, py + 1) => py += 1, dropped = true
+Play: frame, dropped, soft => score = min(score + 1, SCORE_MAX), panel = true
+Play: frame, ph == FALL, not fits(cur, rot, px, py + 1), lock_t >= LOCK_FRAMES => lock_now = true
+Play: frame, ph == FALL, not fits(cur, rot, px, py + 1), lock_t < LOCK_FRAMES => lock_t += 1
+
+# ---- play: locking ---------------------------------------------------------------
+Play: frame, lock_now, Mino m, not m.preview, py + cy(cur, rot, m.i) < 0 => topped = true
+Play: frame, lock_now, not topped, Mino m, not m.preview =>
+    settile(well, buf() + px + cx(cur, rot, m.i), py + cy(cur, rot, m.i), PIECE_TILE[cur])
+Play: frame, lock_now, not topped => play(lock), clr_n = 0
+Play: frame, lock_now, not topped, Row w => w.n = 0, w.full = false
+Play: frame, lock_now, not topped, Row w, Col c, tile(well, buf() + c.x, w.y) != empty => w.n += 1
+Play: frame, lock_now, not topped, Row w, w.n == W => w.full = true, w.slot = clr_n, clr_n += 1
+Play: frame, lock_now, not topped, Row w, Col c, w.full => flash_save[w.slot * W + c.x] = tile(well, buf() + c.x, w.y)
+# the level before these lines count (T3)
+Play: frame, lock_now, not topped, clr_n > 0 => score = min(score + LINE_SCORE[clr_n] * (level + 1), SCORE_MAX),
+    lines += clr_n, level = lines / 10, panel = true, play(clr_n == 4 ? four : cleared), phase = FLASH, flash_t = 0
+Play: frame, lock_now, not topped, clr_n > 0, two_p => send = GARBAGE_SENT[clr_n]
+Play: frame, lock_now, not topped, clr_n == 0, in_n > 0 => phase = REBUILD, rb = 0
+Play: frame, lock_now, not topped, clr_n == 0, in_n == 0 => spawn_now = true
+# garbage out: one queued byte per row, END on the last; Row d stands in for a counter
+# (relies on bindings visiting rows in spawn order, y ascending)
+Play: frame, send > 0, Row d, d.y < send => gap_state = (gap_state * 109 + 89) % 256,
+    out_q[(out_head + out_n) % 8] = (d.y == send - 1 ? L_GARB_END : L_GARB) + gap_state / 16 * 10 / 16, out_n += 1
+
+# ---- play: flashing, frames L+1 … L+24 after the lock at L -------------------------
+Play: frame, ph == FLASH => flash_t += 1
+Play: frame, ph == FLASH, flash_t == 24 => phase = REBUILD, rb = 0
+# blank at 1, 9, 17; restore at 5, 13, 21
+Play: frame, ph == FLASH, flash_t < 24, (flash_t - 1) % 4 == 0, Row w, Col c, w.full =>
+    settile(well, buf() + c.x, w.y, (flash_t - 1) / 4 % 2 == 1 ? flash_save[w.slot * W + c.x] : empty)
+
+# ---- play: rebuilding into the back buffer, 5 frames --------------------------------
+# a kept row lands `drop` rows lower (full rows below it), then `take` rows higher (garbage)
+Play: frame, ph == REBUILD, rb == 0 => plan_now = true, take = in_n
+Play: frame, plan_now, Row a => a.drop = 0
+Play: frame, plan_now, Row a, Row b, b.full, b.y > a.y => a.drop += 1
+Play: frame, plan_now, Row a => a.dest = a.y + a.drop - take
+Play: frame, plan_now, Row a, not a.full, a.dest < 0, a.n > 0 => topped = true
+Play: frame, plan_now, Row d, d.y >= H - take => d.gap = in_q[d.y + take - H]
+Play: frame, plan_now => in_n = 0
+Play: frame, ph == REBUILD, not topped, Row a, Col c, not a.full, a.dest >= rb, a.dest < rb + ROWS_PER_FRAME =>
+    settile(well, back() + c.x, a.dest, tile(well, buf() + c.x, a.y))
+Play: frame, ph == REBUILD, not topped, Row d, Col c, d.y >= rb, d.y < rb + ROWS_PER_FRAME, d.y < clr_n - take =>
+    settile(well, back() + c.x, d.y, empty)
+Play: frame, ph == REBUILD, not topped, Row d, Col c, d.y >= rb, d.y < rb + ROWS_PER_FRAME, d.y >= H - take =>
+    settile(well, back() + c.x, d.y, c.x == d.gap ? empty : garbage)
+Play: frame, ph == REBUILD, not topped => rb += ROWS_PER_FRAME
+Play: frame, ph == REBUILD, rb >= H => phase = FLIP
+
+# ---- play: flip ---------------------------------------------------------------------
+Play: frame, ph == FLIP => front = 1 - front, scroll(SCX[front], 0), spawn_now = true
+
+# ---- play: spawning (after a lock with nothing to clear, after a flip, on entry) ----
+Play: frame, spawn_now, bag_i == 7 => bag[0] = 0, bag[1] = 1, bag[2] = 2, bag[3] = 3, bag[4] = 4, bag[5] = 5, bag[6] = 6,
+    k = rand(0, 6), t = bag[6], bag[6] = bag[k], bag[k] = t,
+    k = rand(0, 5), t = bag[5], bag[5] = bag[k], bag[k] = t,
+    k = rand(0, 4), t = bag[4], bag[4] = bag[k], bag[k] = t,
+    k = rand(0, 3), t = bag[3], bag[3] = bag[k], bag[k] = t,
+    k = rand(0, 2), t = bag[2], bag[2] = bag[k], bag[k] = t,
+    k = rand(0, 1), t = bag[1], bag[1] = bag[k], bag[k] = t,
+    bag_i = 0
+Play: frame, spawn_now, first => next = bag[bag_i], bag_i += 1, first = false
+Play: frame, spawn_now => cur = next, next = bag[bag_i], bag_i += 1,
+    rot = 0, px = SPAWN_X, py = 0, grav = 0, lock_t = 0, resets = 0
+Play: frame, spawn_now, fits(cur, 0, SPAWN_X, 0) => phase = FALL
+Play: frame, spawn_now, not fits(cur, 0, SPAWN_X, 0) => topped = true
+Play: frame => spawn_now = false
+
+# ---- play: topping out ---------------------------------------------------------------
+Play: frame, topped, not two_p => phase = OVER, result = R_OVER, play(over)
+# 2P: sent next frame; the reply decides lose or draw
+Play: frame, topped, two_p, result == R_NONE => phase = OVER, topout_pending = true
+Play: frame, topped, two_p => phase = OVER
+
+# ---- play: drawing ---------------------------------------------------------------------
+Play: frame, panel => panel = false,
+    text("{score:06}", 1, 5, layer=win), text("{level:02}", 1, 8, layer=win), text("{lines:03}", 1, 11, layer=win)
+Play: frame, Mino m, not m.preview => m.frame = cur,
+    m.pos = (8 * (1 + px + cx(cur, rot, m.i)), 8 * (py + cy(cur, rot, m.i))),
+    m.visible = phase == FALL and py + cy(cur, rot, m.i) >= 0
+Play: frame, Mino m, m.preview => m.frame = next,
+    m.pos = (PREVIEW_X + 8 * cx(next, 0, m.i), PREVIEW_Y + 8 * cy(next, 0, m.i)), m.visible = result == R_NONE
+Play: frame, not shown, result == R_OVER => shown = true, text("GAME OVER", buf(), 8)
+Play: frame, not shown, result == R_WIN => shown = true, text(" YOU WIN", buf(), 8)
+Play: frame, not shown, result == R_LOSE => shown = true, text(" YOU LOSE", buf(), 8)
+Play: frame, not shown, result == R_DRAW => shown = true, text("   DRAW", buf(), 8)
+Play: pressed.START, ph == OVER, result != R_NONE => scene = Title

@@ -1,0 +1,287 @@
+# Game 6 — scrolling platformer (camera, streaming, banking), in Tick revision 2.
+# Game 3's physics, walkers, coins, lives and death carry over; see specs.md §3 and §6.
+
+game Scroller target dmg
+
+sprite hero   16x16 (idle, run1, run2, jump, fall, dead)
+sprite walker 16x16 (walk1, walk2, squashed)
+sprite lift   24x8
+tiles sky ground plat spikes gold door door_open flag flag_on bank auto   # INVENTED: `bank auto` on a tiles declaration (common.md gives `bank` only to maps)
+animtiles water (water1, water2, water3, water4) every 16                # every water tile cycles together
+sfx coin stomp open
+
+const CAM_MAX = 864              # 128 tiles * 8 - 160: the camera never shows past either end
+const COINS = 8                  # coins per level
+const DOOR2_X = 124              # level 2's door (top cell); it opens when its 8 coins are in
+const DOOR2_Y = 13
+
+var lives: u8 = 3
+var coins: u8 = 0
+var cur: map = level1            # INVENTED: a variable of map type (the primer's types are numbers and bool)
+var camx: pos = 0                # map x at the screen's left edge
+var fresh: u8 = 0                # > 0 just after a camera cut: spawners anywhere in the band may wake
+var shown: u16 = 0xFFFF          # what the HUD last showed (lives * 256 + coins)
+
+pool lifts: Lift[4]
+pool walkers: Walker[6]
+
+# Two points per lift: lower case is where it starts, upper case is the far end.
+map level1 bank auto legend {
+  '.': sky, '#': ground, '=': plat, '^': spikes, '~': water, 'o': gold, 'D': door_open, 'C': flag,
+  '@': spawn Hero, 'w': spawn Spawner,
+  'a': spawn Lift(end=point('A')) in lifts, 'A': point,     # INVENTED: legend `point` (marks a cell, places nothing) and spawn field initializers + `in pool` in a legend
+  'b': spawn Lift(end=point('B')) in lifts, 'B': point } """
+#{.*126}#
+#{.*126}#
+#{.*126}#
+#{.*126}#
+#{.*126}#
+#{.*98}o{.*27}#
+#{.*91}B{.*34}#
+#{.*97}##{.*27}#
+#{.*97}##{.*27}#
+#{.*69}o{.*27}##{.*27}#
+#{.*11}oo{.*84}##{.*27}#
+#{.*9}{=*6}{.*32}{#*4}{.*46}##{.*14}{=*4}{.*9}#
+#{.*24}o{.*14}oo{.*6}{#*4}{.*10}a{.*14}A{.*20}##{.*10}o{.*16}#
+#.@{.*17}w{.*24}w..{#*4}{.*46}##{.*5}w{.*12}w{.*5}D..#
+#{.*29}^^^{.*15}{#*4}{.*32}C{.*7}b{.*5}##{.*24}D..#
+{#*62}{~*18}{#*48}
+{#*128}"""
+
+map level2 bank auto legend {
+  '.': sky, '#': ground, '=': plat, '^': spikes, '~': water, 'o': gold, 'D': door, 'C': flag,
+  '@': spawn Hero, 'w': spawn Spawner,
+  'a': spawn Lift(end=point('A')) in lifts, 'A': point,
+  'b': spawn Lift(end=point('B')) in lifts, 'B': point } """
+#{.*126}#
+#{.*126}#
+#{.*126}#
+#{.*126}#
+#{.*126}#
+#{.*126}#
+#{.*126}#
+#{.*126}#
+#{.*126}#
+#{.*23}oo{.*46}o{.*31}oo{.*21}#
+#{.*21}{=*6}{.*43}###{.*53}#
+#{.*45}##{.*56}##{.*21}#
+#{.*17}o{.*23}o...##{.*8}a{.*11}A{.*7}b{.*5}B{.*21}##{.*8}o{.*12}#
+#.@{.*12}w{.*22}w{.*7}##{.*42}w{.*13}##{.*4}w{.*13}D..#
+#{.*29}{^*4}{.*12}##{.*4}C{.*41}^^{.*8}##{.*18}D..#
+{#*8}{~*4}{#*44}{~*30}{#*42}
+{#*128}"""
+
+# ---------------------------------------------------------------- camera and spawning
+
+fn follow(cam: pos, x: pos) -> pos:      # dead zone: the hero's center stays between screen x 64 and 96
+  let c = x + 8 - cam
+  if c > 96: return clamp(x + 8 - 96, 0, CAM_MAX)
+  if c < 64: return clamp(x + 8 - 64, 0, CAM_MAX)
+  return cam
+
+fn near(x: pos) -> bool:                 # a spawn cell within 2 tiles of the screen, but not on it (no pop-in)
+  let band = x > camx - 24 and x < camx + 176
+  let seen = x > camx - 16 and x < camx + 160
+  return band and (fresh > 0 or not seen)
+
+fn far(x: pos) -> bool:                  # a walker 4 tiles beyond either edge
+  return x + 16 < camx - 32 or x > camx + 192
+
+# ---------------------------------------------------------------- scenes
+
+scene NewGame
+  lives = 3
+  cur = level1
+  goto Play
+
+scene Play                               # re-entered (goto Play) to change level: that ends this level's actors
+  coins = 0
+  camx = 0
+  fresh = 2
+  shown = 0xFFFF
+  hud(top, 1)
+  load(cur)                              # resets the level's tiles to its literal, shows it, spawns Hero, lifts, spawners
+  camera(0, 0)                           # INVENTED: with a camera set, actor `pos` is map space; the runtime draws pos - camera, below the HUD band
+  every frame:
+    if fresh > 0: fresh -= 1
+  when lives * 256 + coins != shown:     # write the HUD only when it changes: it shares the VRAM budget with streaming
+    shown = lives * 256 + coins
+    text("♥{lives}  ●{coins}/8", 0, 0, layer=hud)
+  # CANNOT: X7 — nothing here can state or read the per-frame VRAM budget, or order HUD, settile and column writes against it; it is the runtime's (and gbcli's) to keep.
+
+scene GameOver
+  clear()
+  center("GAME OVER", 8)
+  await Start
+  goto NewGame
+
+scene Win
+  clear()
+  center("YOU WIN", 8)
+  await Start
+  goto NewGame
+
+start NewGame
+
+# ---------------------------------------------------------------- actors
+
+actor Lift 24x8 sprite lift
+  end: v2 = (0, 0)
+  step: vel2 = (0, 0)
+  let start = pos
+  step = (sign(end.x - start.x) * 0.5, sign(end.y - start.y) * 0.5)
+  loop:
+    pos += step
+    if Hero.riding == self:              # carry the rider through move(), so a lift can't push it into a wall
+      let v = Hero.vel
+      Hero.vel = step
+      move(Hero, cur, solid=[ground])
+      Hero.vel = v
+    if pos == end or pos == start: step = -step
+    yield
+
+actor Spawner 8x8                        # no sprite: invisible. One per 'w'; lives as long as the level does
+  loop:
+    await until near(pos.x)
+    let w = spawn Walker(pos=pos) in walkers
+    if w == none:
+      yield                              # pool full: try again next frame
+    else:
+      await until w.flat or far(w.pos.x)
+      if w.flat: kill                    # squashed: the spawner goes too, so it never respawns
+      else: kill w                       # out of range: remove it; the loop re-arms the spawn cell
+
+actor Walker 16x16 sprite walker
+  vel: vel2 = (-0.5, 0)
+  dir: i8 = -1                           # move() zeroes vel.x at a wall, so the heading lives here
+  flat: bool = false
+  flip = true
+  frame = walk1
+  every 8:
+    if not flat:
+      if frame == walk1: frame = walk2
+      else: frame = walk1
+  while not flat:
+    vel.x = 0.5 * dir
+    let r = move(self, cur, solid=[ground])
+    let ax = pos.x - 1
+    if dir > 0: ax = pos.x + 16
+    let below = tile(cur, ax / 8, (pos.y + 16) / 8)
+    if r.hitx or not (below in [ground, plat]):   # INVENTED: `in` membership test
+      dir = -dir
+      flip = dir < 0
+    yield
+  frame = squashed                       # 30 frames, then gone
+  await 30
+  kill
+
+actor Hero 16x16 hitbox 12x15 sprite hero
+  vel: vel2 = (0, 0)
+  grounded: bool = false
+  air: u8 = 0                            # frames since last grounded (coyote time)
+  buf: u8 = 0                            # jump buffer
+  run: u8 = 0                            # run-animation clock
+  downed: bool = false                   # (`dead` is a sprite frame)
+  riding: Lift = none                    # INVENTED: a field holding an actor reference (or none)
+  respawn: v2 = (0, 0)
+
+  respawn = pos
+  loop:
+    while not downed:
+      # velocities first ...
+      if dpad.x != 0:
+        vel.x = clamp(vel.x + 0.125 * dpad.x, -1.5, 1.5)
+        flip = dpad.x < 0
+      elif vel.x > 0: vel.x = max(vel.x - 0.25, 0)
+      elif vel.x < 0: vel.x = min(vel.x + 0.25, 0)
+      if pressed.a: buf = 5
+      if buf > 0 and air <= 6:           # grounded (air 0), coyote (1..6), or a buffered press landing now
+        vel.y = -4                       # replaces this frame's gravity
+        buf = 0
+        air = 7                          # spends the coyote window
+      else:
+        vel.y = min(vel.y + 0.25, 4)
+      if released.a and vel.y < -1: vel.y = -1
+      if buf > 0: buf -= 1
+
+      # ... then position
+      let feet = pos.y + 16
+      grounded = move(self, cur, solid=[ground], oneway=[plat]).ground
+      riding = none
+      if vel.y >= 0:
+        for l in lifts:                  # a lift is one-way from above, like '='
+          if feet <= l.pos.y and pos.y + 16 >= l.pos.y and pos.x + 14 > l.pos.x and pos.x + 2 < l.pos.x + 24:
+            pos.y = l.pos.y - 16
+            vel.y = 0
+            grounded = true
+            riding = l
+      if grounded: air = 0
+      elif air < 7: air += 1
+
+      # what it touches
+      let under = tiles_under(self, cur)
+      if spikes in under or water in under: downed = true
+      for c in cells_under(self, cur, gold):
+        settile(cur, c.x, c.y, sky)      # persists when the column scrolls away and back
+        coins += 1
+        play(coin)
+        if cur == level2 and coins == COINS:
+          settile(cur, DOOR2_X, DOOR2_Y, door_open)
+          settile(cur, DOOR2_X, DOOR2_Y + 1, door_open)
+          play(open)
+      for c in cells_under(self, cur, flag):
+        settile(cur, c.x, c.y, flag_on)
+        respawn = (c.x * 8, c.y * 8 - 8)
+      for w in walkers:
+        if not w.flat and overlaps(self, w):
+          if vel.y > 0 and pos.y + 16 <= w.pos.y + 4:
+            w.flat = true
+            w.frame = squashed
+            vel.y = -3
+            play(stomp)
+          else: downed = true
+      if not downed and door_open in under:
+        if cur == level1:
+          cur = level2
+          goto Play                      # level 2 needs no coins
+        else: goto Win
+
+      # look
+      if not grounded:
+        if vel.y < 0: frame = jump
+        else: frame = fall
+      elif vel.x == 0:
+        frame = idle
+        run = 0
+      else:
+        if (run / 8) % 2 == 0: frame = run1
+        else: frame = run2
+        run += 1
+
+      camx = follow(camx, pos.x)
+      camera(camx, 0)
+      yield
+
+    # death: input stops, hop up and fall through everything
+    frame = dead
+    riding = none
+    vel = (0, -3)
+    race:
+      loop:
+        yield
+        pos.y += vel.y                   # the hop's first frame moves -3, later frames add gravity first
+        vel.y = min(vel.y + 0.25, 4)
+      ---
+      await 90
+    lives -= 1
+    if lives == 0: goto GameOver
+    pos = respawn                        # the checkpoint, once touched
+    vel = (0, 0)
+    air = 0
+    buf = 0
+    flip = false
+    downed = false
+    camx = follow(camx, pos.x)           # may jump the camera a whole screen: a cut the runtime must redraw
+    camera(camx, 0)
+    fresh = 2

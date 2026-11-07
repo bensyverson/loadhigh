@@ -1,0 +1,184 @@
+# Game 6 — scrolling platformer (camera, streaming, banking), in Rules revision 2.
+# Game 3's physics, walkers, coins, lives and death carry over; see specs.md §3 and §6.
+# Rules run top to bottom and later rules see earlier writes, so ORDER IS MEANING here:
+# lifts, then walkers, then the hero, then the camera, then spawning.
+
+game Scroller target dmg
+
+sprite hero   16x16 (idle, run1, run2, jump, fall, dead)
+sprite walker 16x16 (walk1, walk2, squashed)
+sprite lift   24x8
+tiles sky ground plat spikes gold door door_open flag flag_on bank auto   # INVENTED: `bank auto` on a tiles declaration (common.md gives `bank` only to maps)
+animtiles water (water1, water2, water3, water4) every 16
+sfx coin stomp open
+
+const CAM_MAX = 864              # 128 tiles * 8 - 160
+const COINS = 8
+const DOOR2_X = 124              # level 2's door (top cell)
+const DOOR2_Y = 13
+const READY = 0                  # spawner states
+const LIVE = 1
+const GONE = 2
+
+var lives: u8 = 3
+var coins: u8 = 0
+var cur: map = level1            # INVENTED: a variable of map type
+var camx: pos = 0
+var fresh: u8 = 0                # > 0 just after a camera cut
+var shown: u16 = 0xFFFF          # what the HUD last showed
+timer dying
+
+kind Hero 16x16 hitbox 12x15 sprite hero {
+  vel: vel2 = (0, 0), keep: vel2 = (0, 0), grounded: bool = false, air: u8 = 0, buf: u8 = 0, run: u8 = 0,
+  jumping: bool = false, feet: pos = 0, riding: bool = false, downed: bool = false, respawn: v2 = (0, 0), ready: bool = false }
+kind Lift 24x8 sprite lift { end: v2 = (0, 0), start: v2 = (0, 0), step: vel2 = (0, 0), ready: bool = false }
+kind Spawner 8x8 { state: u8 = READY }            # invisible; one per 'w'
+kind Walker 16x16 sprite walker { vel: vel2 = (-0.5, 0), dir: i8 = -1, home: v2 = (0, 0), flat: u8 = 0, anim: u8 = 0, blocked: bool = false, edge: bool = false }
+pool Walker[6]
+pool Lift[4]
+
+map level1 bank auto legend {
+  '.': sky, '#': ground, '=': plat, '^': spikes, '~': water, 'o': gold, 'D': door_open, 'C': flag,
+  '@': Hero, 'w': Spawner,
+  'a': Lift(end=point('A')), 'A': point,           # INVENTED: legend `point` (marks a cell, places nothing) and field initializers on a legend spawn
+  'b': Lift(end=point('B')), 'B': point } """
+#{.*126}#
+#{.*126}#
+#{.*126}#
+#{.*126}#
+#{.*126}#
+#{.*98}o{.*27}#
+#{.*91}B{.*34}#
+#{.*97}##{.*27}#
+#{.*97}##{.*27}#
+#{.*69}o{.*27}##{.*27}#
+#{.*11}oo{.*84}##{.*27}#
+#{.*9}{=*6}{.*32}{#*4}{.*46}##{.*14}{=*4}{.*9}#
+#{.*24}o{.*14}oo{.*6}{#*4}{.*10}a{.*14}A{.*20}##{.*10}o{.*16}#
+#.@{.*17}w{.*24}w..{#*4}{.*46}##{.*5}w{.*12}w{.*5}D..#
+#{.*29}^^^{.*15}{#*4}{.*32}C{.*7}b{.*5}##{.*24}D..#
+{#*62}{~*18}{#*48}
+{#*128}"""
+
+map level2 bank auto legend {
+  '.': sky, '#': ground, '=': plat, '^': spikes, '~': water, 'o': gold, 'D': door, 'C': flag,
+  '@': Hero, 'w': Spawner,
+  'a': Lift(end=point('A')), 'A': point,
+  'b': Lift(end=point('B')), 'B': point } """
+#{.*126}#
+#{.*126}#
+#{.*126}#
+#{.*126}#
+#{.*126}#
+#{.*126}#
+#{.*126}#
+#{.*126}#
+#{.*126}#
+#{.*23}oo{.*46}o{.*31}oo{.*21}#
+#{.*21}{=*6}{.*43}###{.*53}#
+#{.*45}##{.*56}##{.*21}#
+#{.*17}o{.*23}o...##{.*8}a{.*11}A{.*7}b{.*5}B{.*21}##{.*8}o{.*12}#
+#.@{.*12}w{.*22}w{.*7}##{.*42}w{.*13}##{.*4}w{.*13}D..#
+#{.*29}{^*4}{.*12}##{.*4}C{.*41}^^{.*8}##{.*18}D..#
+{#*8}{~*4}{#*44}{~*30}{#*42}
+{#*128}"""
+
+scenes NewGame Next Play GameOver Win
+start NewGame
+
+rules
+# INVENTED: a rule may continue on indented lines.
+
+# ---- scenes
+NewGame: enter => lives = 3, cur = level1, scene = Play
+Next:    enter => scene = Play                    # Play -> Play is not a change, so a level switch passes through here
+Play:    enter => load(cur), hud(top, 1), coins = 0, camx = 0, camera(0, 0), fresh = 2, shown = 0xFFFF
+         # INVENTED: with a camera set, object `pos` is map space; the runtime draws pos - camera, below the HUD band
+GameOver: enter => clear(), center("GAME OVER", 8)
+GameOver: pressed.Start => scene = NewGame
+Win:     enter => clear(), center("YOU WIN", 8)
+Win:     pressed.Start => scene = NewGame
+
+# ---- first frame of each spawned object
+Play: frame, Hero h, not h.ready => h.respawn = h.pos, h.ready = true
+Play: frame, Lift l, not l.ready => l.start = l.pos, l.step = (sign(l.end.x - l.pos.x) * 0.5, sign(l.end.y - l.pos.y) * 0.5), l.ready = true
+Play: frame, fresh > 0 => fresh -= 1
+
+# ---- lifts: carry the rider (through move(), so it can't be pushed into a wall), then move
+Play: frame, Lift l, Hero h, h.riding, h.pos.y + 16 == l.pos.y, h.pos.x + 14 > l.pos.x, h.pos.x + 2 < l.pos.x + 24
+      => h.keep = h.vel, h.vel = l.step, move(h, cur, solid=[ground]), h.vel = h.keep
+Play: frame, Lift l => l.pos += l.step
+Play: frame, Lift l, l.pos == l.end or l.pos == l.start => l.step = -l.step
+
+# ---- walkers (before the hero, so a stomp's 30 frames start counting next frame)
+Play: frame, Walker w, w.flat == 1 => kill w
+Play: frame, Walker w, w.flat > 1 => w.flat -= 1
+Play: frame, Walker w, Spawner s, w.flat == 0, s.pos == w.home, w.pos.x + 16 < camx - 32 or w.pos.x > camx + 192
+      => s.state = READY, kill w                  # 4 tiles off either edge: removed, and its cell re-arms
+Play: frame, Walker w, w.flat == 0
+      => w.vel.x = 0.5 * w.dir, w.blocked = move(w, cur, solid=[ground]).hitx,
+         w.edge = not (tile(cur, (w.dir > 0 ? w.pos.x + 16 : w.pos.x - 1) / 8, (w.pos.y + 16) / 8) in [ground, plat])   # INVENTED: `in` membership test
+Play: frame, Walker w, w.flat == 0, w.blocked or w.edge => w.dir = -w.dir, w.flip = w.dir < 0
+Play: frame, Walker w, w.flat == 0 => w.anim += 1, w.frame = (w.anim / 8) % 2 == 0 ? walk1 : walk2
+
+# ---- hero, alive: velocities first ...
+Play: frame, Hero h, not h.downed, dpad.x != 0 => h.vel.x = clamp(h.vel.x + 0.125 * dpad.x, -1.5, 1.5), h.flip = dpad.x < 0
+Play: frame, Hero h, not h.downed, dpad.x == 0, h.vel.x > 0 => h.vel.x = max(h.vel.x - 0.25, 0)
+Play: frame, Hero h, not h.downed, dpad.x == 0, h.vel.x < 0 => h.vel.x = min(h.vel.x + 0.25, 0)
+Play: pressed.A, Hero h, not h.downed => h.buf = 5
+Play: frame, Hero h, not h.downed => h.jumping = h.buf > 0 and h.air <= 6
+Play: frame, Hero h, not h.downed, h.jumping => h.vel.y = -4, h.buf = 0, h.air = 7      # replaces gravity; spends coyote time
+Play: frame, Hero h, not h.downed, not h.jumping => h.vel.y = min(h.vel.y + 0.25, 4)
+Play: released.A, Hero h, not h.downed, h.vel.y < -1 => h.vel.y = -1
+Play: frame, Hero h, h.buf > 0 => h.buf -= 1
+
+# ... then position
+Play: frame, Hero h, not h.downed
+      => h.feet = h.pos.y + 16, h.grounded = move(h, cur, solid=[ground], oneway=[plat]).ground, h.riding = false
+Play: frame, Hero h, Lift l, not h.downed, h.vel.y >= 0, h.feet <= l.pos.y, h.pos.y + 16 >= l.pos.y,
+      h.pos.x + 14 > l.pos.x, h.pos.x + 2 < l.pos.x + 24
+      => h.pos.y = l.pos.y - 16, h.vel.y = 0, h.grounded = true, h.riding = true
+Play: frame, Hero h, not h.downed => h.air = h.grounded ? 0 : min(h.air + 1, 7)
+
+# ---- hero, alive: what it touches
+Play: frame, Hero h, not h.downed, spikes in tiles_under(h, cur) or water in tiles_under(h, cur) => h.downed = true, emit Died
+Play: frame, Hero h, not h.downed, Cell c in cells_under(h, cur, gold)       # INVENTED: binding over a list (`Cell c in …`)
+      => settile(cur, c.x, c.y, sky), coins += 1, play(coin)
+Play: frame, cur == level2, coins == COINS, tile(cur, DOOR2_X, DOOR2_Y) == door
+      => settile(cur, DOOR2_X, DOOR2_Y, door_open), settile(cur, DOOR2_X, DOOR2_Y + 1, door_open), play(open)
+Play: frame, Hero h, not h.downed, Cell c in cells_under(h, cur, flag)
+      => settile(cur, c.x, c.y, flag_on), h.respawn = (c.x * 8, c.y * 8 - 8)
+Play: hit Hero h, Walker w, not h.downed, w.flat == 0, h.vel.y > 0, h.pos.y + 16 <= w.pos.y + 4, Spawner s, s.pos == w.home
+      => w.flat = 30, w.frame = squashed, s.state = GONE, h.vel.y = -3, play(stomp)
+Play: hit Hero h, Walker w, not h.downed, w.flat == 0 => h.downed = true, emit Died
+# Level 2's rule must come first: the level-1 rule sets cur = level2, and level 2's door is in the same cell.
+Play: frame, Hero h, not h.downed, cur == level2, door_open in tiles_under(h, cur) => scene = Win
+Play: frame, Hero h, not h.downed, cur == level1, door_open in tiles_under(h, cur) => cur = level2, scene = Next
+
+# ---- hero: look
+Play: frame, Hero h, not h.downed, not h.grounded => h.frame = h.vel.y < 0 ? jump : fall
+Play: frame, Hero h, not h.downed, h.grounded, h.vel.x == 0 => h.frame = idle, h.run = 0
+Play: frame, Hero h, not h.downed, h.grounded, h.vel.x != 0 => h.frame = (h.run / 8) % 2 == 0 ? run1 : run2, h.run += 1
+
+# ---- hero, dead: hop up and fall through everything; 90 frames later, lose a life
+Play: Died, Hero h => h.vel = (0, -3), h.frame = dead, h.riding = false, dying = 90
+Play: frame, Hero h, h.downed, dying > 0 => h.pos.y += h.vel.y, h.vel.y = min(h.vel.y + 0.25, 4)
+# The last-life rule must come first: the other one lowers lives and would make it fire too.
+Play: dying done, lives == 1 => lives = 0, scene = GameOver
+Play: dying done, Hero h, lives > 1
+      => lives -= 1, h.pos = h.respawn, h.vel = (0, 0), h.air = 0, h.buf = 0, h.flip = false, h.downed = false, fresh = 2
+
+# ---- camera: dead zone 64..96 on the hero's center, clamped to the level
+Play: frame, Hero h, h.pos.x + 8 - camx > 96 => camx = clamp(h.pos.x + 8 - 96, 0, CAM_MAX)
+Play: frame, Hero h, h.pos.x + 8 - camx < 64 => camx = clamp(h.pos.x + 8 - 64, 0, CAM_MAX)
+Play: frame => camera(camx, 0)
+# CANNOT: X7 — no rule can state or read the per-frame VRAM budget, or order HUD, settile and column writes against it; the runtime (and gbcli) keep it.
+
+# ---- spawning: a cell within 2 tiles of the screen (but not on it, unless the camera just cut)
+Play: frame, Spawner s, s.state == READY, count(Walker) < 6,                    # INVENTED: count(Kind)
+      s.pos.x > camx - 24, s.pos.x < camx + 176,
+      fresh > 0 or s.pos.x <= camx - 16 or s.pos.x >= camx + 160
+      => spawn Walker(pos = s.pos, home = s.pos, flip = true), s.state = LIVE
+
+# ---- HUD, only when it changes (it shares the VRAM budget with streaming)
+Play: frame, lives * 256 + coins != shown => shown = lives * 256 + coins, text("♥{lives}  ●{coins}/8", 0, 0, layer=hud)

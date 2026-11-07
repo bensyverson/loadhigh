@@ -1,0 +1,248 @@
+# Game 9 — raster effects: wavy-water title and pseudo-3D road. Tick, revision 2.
+#
+# Shape of the solution: Tick's clock is the frame, so the notation computes *what each line
+# shows* (a 144-entry SCX table, once per frame) and a hand-written asm module plays the table
+# out one line at a time. The table is shown from the frame after it is presented.
+#
+# CANNOT: Q3, Q4 (and the per-line half of Q2) — Tick time passes only at `await`, in whole
+# frames, and common.md says logic never waits inside a frame. There is no way to say "run this
+# at line L", and even a construct for it couldn't run a script in time: a per-line write has to
+# land in the HBlank (87..204 dots, Pan Docs ▸ Rendering), which only a ~20-cycle interrupt
+# handler can meet. `reg.scx = e` exists, but written from frame logic it sets one value for the
+# whole next frame. Escape hatch: the `extern` module below (asm in the comment block at the end).
+#
+# Resolved spec gaps (same in all four files): see strain.md ▸ "Resolutions".
+
+game Raster target dmg
+
+sprite car 32x16 (idle)
+sprite rival_far 8x8 (idle)
+sprite rival_mid 16x8 (idle)
+sprite rival_near 32x16 (idle)
+image title_pic 256x144     # INVENTED: `image name WxH` — a whole background picture by name, shown with show(name)
+image race_bg 256x144       # BG rows 0-1 blank (status bar), 2-5 mountain panorama (wraps at 256), 6-17 straight road
+
+# INVENTED: `extern "file"` — links hand-written asm. `fn` lines are callable from scripts;
+# `isr stat` gives the module the STAT vector; `vblank first` runs it before the runtime's own VBlank work.
+extern "raster.asm"
+  fn raster_present(tbl: u8[144])   # copy tbl to the back page; the next VBlank makes it the shown page
+  isr stat = raster_stat_isr
+  vblank first = raster_vblank
+
+const LINES = 144
+const WATER_TOP = 96
+const SKY_TOP = 16
+const ROAD_TOP = 48
+const LAP = 1000                  # 300 + 200 + 150 + 250 + 100
+const LAPS = 3
+const ACCEL = 0.05078125          # 13/256: 0.05 isn't representable in fx; written exactly so Q5 can't depend on literal rounding
+const COAST = 0.01953125          # 5/256 for 0.02, same reason
+const VMAX = 4.0
+const OFFROAD_VMAX = 1.0
+const CAR_Y = 128                 # car sprite top; bottom center of the screen
+const CAR_LINE = 136              # the line whose road edges decide "off the road"
+const ROAD_HALF = 48              # half the road's width at CAR_LINE in race_bg (art fact; spec silent)
+const VIEW = 300                  # rivals farther ahead than this aren't drawn (spec silent)
+const TIME_MAX = 35999            # 9'59"98: keeps the minutes one digit, so Q1's pixels stay put
+
+# INVENTED: const table of records, and `for s in TRACK:` over it.
+const TRACK = [{len: 300, curve: 0}, {len: 200, curve: -2}, {len: 150, curve: 0}, {len: 250, curve: 3}, {len: 100, curve: 0}]
+
+var scx: u8[144]                  # INVENTED: fixed-size array type `T[n]`
+var t: u8 = 0
+var speed: fx = 0
+var dist: pos = 0                 # distance into the current lap, 0 <= dist < LAP
+var lap: u8 = 0
+var lap_frames: u16 = 0
+var total: u16 = 0
+var sky: pos = 0                  # kept in 0 <= sky < 256, so its integer part is a valid SCX
+var curve: i8 = 0
+var road_curve: i8 = 99           # curve the road lines of scx were built for; 99 = not built
+
+fn curve_at(d: pos) -> i8:
+  let start: pos = 0
+  for s in TRACK:
+    if d < start + s.len: return s.curve
+    start += s.len
+  return 0
+
+# The spec's offset(line). Integer division truncates toward zero (common.md): at curve -2,
+# line 120 gives -40, not -41. |curve| <= 3 keeps curve * 95² = 27075 inside i16.
+fn offset(line: u8, c: i8) -> i16:
+  return c * (line - ROAD_TOP) * (line - ROAD_TOP) / 256
+
+actor Car 32x16 sprite car
+
+actor Rival 8x8
+  d: pos = 0                      # distance into the lap
+  v: fx = 0
+  every frame:
+    d += v
+    if d >= LAP: d -= LAP
+    let a: pos = d - dist
+    if a < 0: a += LAP
+    let ahead = int(a)            # INVENTED: int(x) — integer part, truncating toward zero
+    if ahead < VIEW:
+      let yb = 48 + 1920 / (ahead + 20)        # bottom edge: line 144 at 0 ahead, toward 48 far away
+      let cx = 80 - offset(yb - 1, curve)      # road center on the line the rival stands on
+      if ahead < 20: sprite(rival_near, 0, cx - 16, yb - 16)
+      elif ahead <= 60: sprite(rival_mid, 0, cx - 8, yb - 8)
+      else: sprite(rival_far, 0, cx - 4, yb - 8)
+
+pool rivals: Rival[2]
+
+scene Title
+  show(title_pic)
+  t = 0
+  for l in 0..WATER_TOP: scx[l] = 0           # `a..b` read as exclusive of b
+  every frame:
+    for l in WATER_TOP..LINES:
+      scx[l] = (int(2 * sin(l + t, 32)) + 256) % 256
+    raster_present(scx)
+    t += 1                                    # u8 wraps; period 32 divides 256, so the wave is seamless
+  await Start
+  goto Race
+
+scene Race
+  show(race_bg)
+  speed = 0
+  dist = 0
+  lap = 0
+  lap_frames = 0
+  total = 0
+  sky = 0
+  road_curve = 99
+  spawn Car(pos=(64, CAR_Y))
+  spawn Rival(d=30, v=2.5) in rivals
+  spawn Rival(d=70, v=3.0) in rivals
+  for l in 0..SKY_TOP: scx[l] = 0             # status bar: never scrolls (Q1)
+  while lap < LAPS:
+    curve = curve_at(dist)
+    if held.up: speed = min(speed + ACCEL, VMAX)
+    else: speed = max(speed - COAST, 0)
+    if abs(int(Car.pos.x) + 16 - (80 - offset(CAR_LINE, curve))) > ROAD_HALF:
+      speed = min(speed, OFFROAD_VMAX)
+    Car.pos.x = clamp(Car.pos.x + dpad.x - curve * speed / 8, 0, 128)   # right curve (+) pushes left
+    dist += speed
+    lap_frames = min(lap_frames + 1, TIME_MAX)
+    total = min(total + 1, TIME_MAX)
+    if dist >= LAP:
+      dist -= LAP
+      lap += 1
+      lap_frames = 0
+    sky += curve * speed / 32                 # 1/4 of the drift curve*speed/8
+    if sky < 0: sky += 256
+    if sky >= 256: sky -= 256
+    for l in SKY_TOP..ROAD_TOP: scx[l] = int(sky)
+    if curve != road_curve:                   # the road lines depend only on curve: rebuild on change,
+      for l in ROAD_TOP..LINES:               # not every frame (96 multiplies cost ~14k cycles on SM83)
+        scx[l] = (offset(l, curve) + 256) % 256
+      road_curve = curve
+    raster_present(scx)
+    text("LAP {lap_frames / 3600}'{lap_frames / 60 % 60:02}\"{lap_frames % 60 * 100 / 60:02}", 0, 0)
+    text("SPEED {int(speed * 25):03}", 0, 1)
+    yield
+  text("FINISH      ", 0, 0)                  # status bar rows: the road rows below are scrolled per line
+  text("TIME {total / 3600}'{total / 60 % 60:02}\"{total % 60 * 100 / 60:02}", 0, 1)
+  await Start
+  goto Title
+
+start Title
+
+# With the construct proposed in strain.md, the table, extern and the CANNOT go away:
+#   raster scx:                               # INVENTED (proposal only)
+#     lines 0..95:   0
+#     lines 96..143: 2 * sin(line + t, 32)
+#
+# ---- raster.asm (rgbasm) — the escape hatch, shared by all four files --------------------
+# Budget (Pan Docs ▸ Rendering, ▸ Interrupts): a line is 456 dots = 114 M-cycles; HBlank is
+# 87..204 dots (21..51 M). An object on the line costs 6..11 dots of mode 3, so a 10-object
+# line has the 87-dot HBlank. Dispatch is 5 M, plus up to 5 M to finish the instruction in
+# flight. SCX's low bits are read at the start of mode 3 (Pan Docs ▸ Scrolling), so the value
+# for line L+1 is written in line L's HBlank, from a byte staged one line earlier.
+#
+#   SECTION "raster_pages", WRAM0, ALIGN[8]
+#   wPageA: ds 256                ; page-aligned, so the entry for line L is at page*256 + L
+#   wPageB: ds 256
+#   SECTION "raster_hram", HRAM
+#   hNext:  ds 1                  ; SCX for line LY+1, staged during line LY-1
+#   hFront: ds 1                  ; high byte of the shown page
+#   hBack:  ds 1
+#   hReady: ds 1                  ; 1 = back page complete
+#   hInit:  ds 1                  ; 0 until STAT has been configured
+#
+#   SECTION "stat_vec", ROM0[$48] ; 8 bytes before the timer vector: exactly fits
+#       push af                   ; 4
+#       ldh a, [hNext]            ; 3
+#       ldh [rSCX], a             ; 3  lands <= 5+5+4+3+3 = 20 M = 80 dots into HBlank (min 87)
+#       jp raster_stat_tail       ; 4
+#   raster_stat_tail:
+#       push hl                   ; 4
+#       ldh a, [rLY]              ; 3  in line L's HBlank; stage L+2
+#       add 2                     ; 2
+#       ld l, a                   ; 1
+#       ldh a, [hFront]           ; 3
+#       ld h, a                   ; 1
+#       ld a, [hl]                ; 2
+#       ldh [hNext], a            ; 3
+#       pop hl                    ; 3
+#       pop af                    ; 3
+#       reti                      ; 4  => 52 M/line incl. dispatch; x144 = 7488 M = 43% of a frame
+#
+#   raster_vblank:                ; first thing in the runtime's VBlank handler, ~40 M
+#       ldh a, [hInit]
+#       and a
+#       jr nz, .ready
+#       ld a, STATF_MODE00        ; HBlank source only; the DMG STAT-write quirk (Pan Docs ▸ STAT)
+#       ldh [rSTAT], a            ; may raise a spurious STAT IRQ here, so clear it before reti
+#       ldh a, [rIF]
+#       res 1, a
+#       ldh [rIF], a
+#       ldh a, [rIE]
+#       set 1, a
+#       ldh [rIE], a
+#       ld a, 1
+#       ldh [hInit], a
+#   .ready:
+#       ldh a, [hReady]
+#       and a
+#       jr z, .show               ; no new table: show the old one again
+#       ldh a, [hFront]
+#       ld b, a
+#       ldh a, [hBack]
+#       ldh [hFront], a
+#       ld a, b
+#       ldh [hBack], a
+#       xor a
+#       ldh [hReady], a
+#   .show:
+#       ldh a, [hFront]
+#       ld h, a
+#       ld l, 0
+#       ld a, [hl+]
+#       ldh [rSCX], a             ; line 0
+#       ld a, [hl]
+#       ldh [hNext], a            ; line 1, written in line 0's HBlank
+#       ret
+#
+#   raster_present:               ; hl = 144-byte table; ~144 x 7 = 1000 M
+#       xor a
+#       ldh [hReady], a           ; a VBlank during the copy keeps the old page
+#       ldh a, [hBack]
+#       ld d, a
+#       ld e, 0
+#       ld c, 144
+#   .copy:
+#       ld a, [hl+]
+#       ld [de], a
+#       inc e
+#       dec c
+#       jr nz, .copy
+#       ld a, 1
+#       ldh [hReady], a
+#       ret
+#
+# Contract the compiler must keep: nothing holds IME=0 during lines 0-143 (no `di` sections,
+# no other interrupt handler); the runtime's VBlank work returns before line 0's HBlank
+# (~1200 M); the runtime's own `hud()` split is unavailable (this module owns STAT), which is
+# why the status bar is an SCX=0 band of the background.

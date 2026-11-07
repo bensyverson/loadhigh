@@ -1,0 +1,519 @@
+# Blocks — game 8: falling blocks with a two-player link mode.
+#
+# Layout. The background map `well` is 32 columns wide and holds TWO copies of
+# the playfield: buffer 0 at map columns 0–11 (wall, 10 cells, wall) and buffer
+# 1 at columns 16–27. The screen shows one of them (scroll x 0 or 128). A line
+# clear or garbage rise rebuilds the whole stack into the hidden buffer over
+# several frames, within the VRAM budget, then flips the scroll in one frame,
+# so the playfield is never seen half-moved (T5). The side panel lives on the
+# window layer, placed at screen column 12, so it does not scroll with the flip.
+#
+# The settled stack is ONLY background tiles: every collision and line test
+# reads `tile(well, ...)` from the front buffer. The falling piece and the NEXT
+# preview are sprites.
+
+game Blocks target dmg
+
+sprite block 8x8 (I, O, T, S, Z, J, L)        # one frame per piece; same art as its block tile
+tiles empty wall garbage bI bO bT bS bZ bJ bL
+sfx lock cleared four over
+
+const W = 10                    # field width in cells
+const H = 18                    # field height in cells
+const SPAWN_X = 3               # the piece box's left column at spawn; top row 0
+const LOCK_FRAMES = 30
+const MAX_RESETS = 8
+const DAS_DELAY = 16
+const DAS_REPEAT = 6
+const SOFT_EVERY = 2
+const ROWS_PER_FRAME = 4        # a rebuild writes 4 rows = 40 tiles per frame (assumes budget >= 40 + panel text)
+const SCORE_MAX = 999999
+const NO_ROW = 255              # src/post entry: an empty row
+const GARB_ROW = 128            # src entry: 128 + gap column = a garbage row
+const PANEL_WX = 103            # WX = screen x + 7; the panel starts at screen x 96 (column 12)
+const PREVIEW_X = 112           # NEXT preview, screen pixels (window column 2, row 1)
+const PREVIEW_Y = 8
+
+# Link protocol: one byte each way per frame, tag * 16 + payload (see strain.md).
+const L_NOP = 0                 # nothing to say
+const L_LOBBY = 16              # 0x10: I am in the 2P lobby
+const L_SEED_HI = 32            # 0x2h: I pressed Start; my seed's high nibble is h
+const L_SEED_LO = 48            # 0x3l: my seed's low nibble is l (sent the next frame)
+const L_GARB = 64               # 0x4g: one garbage row, gap at column g, more rows follow
+const L_GARB_END = 80           # 0x5g: last garbage row of this batch, gap at column g
+const L_TOPOUT = 96             # 0x60: I topped out
+
+const R_NONE = 0
+const R_OVER = 1
+const R_WIN = 2
+const R_LOSE = 3
+const R_DRAW = 4
+
+# INVENTED: typed array constants and array variables, `NAME: T[n] = [...]`.
+const BUF: u8[2] = [1, 17]                      # map column of field column 0, per buffer
+const SCX: u8[2] = [0, 128]                     # scroll x that shows each buffer
+const GRAVITY: u8[11] = [48, 43, 38, 33, 28, 23, 18, 13, 8, 6, 5]   # frames per row, by level (10+ uses the last)
+const LINE_SCORE: u16[5] = [0, 40, 100, 300, 1200]
+const GARBAGE_SENT: u8[5] = [0, 0, 1, 2, 4]
+const KICKS: i8[3] = [0, -1, 1]
+const PIECE_TILE: u8[7] = [bI, bO, bT, bS, bZ, bJ, bL]
+
+# Pieces 0..6 = I O T S Z J L. Four rotation states each (0 = spawn, then
+# clockwise), four cells each, as (x, y) pairs inside the piece's box.
+# 3-wide pieces rotate about cell (1,1); I and O about the point (1.5, 0.5), so
+# the I's vertical states reach row -1 of the box (above the field: open space).
+const CELLS: i8[224] = [
+  # I
+  0,0, 1,0, 2,0, 3,0,    2,-1, 2,0, 2,1, 2,2,    0,1, 1,1, 2,1, 3,1,    1,-1, 1,0, 1,1, 1,2,
+  # O
+  1,0, 2,0, 1,1, 2,1,    1,0, 2,0, 1,1, 2,1,     1,0, 2,0, 1,1, 2,1,    1,0, 2,0, 1,1, 2,1,
+  # T
+  1,0, 0,1, 1,1, 2,1,    1,0, 1,1, 2,1, 1,2,     0,1, 1,1, 2,1, 1,2,    1,0, 0,1, 1,1, 1,2,
+  # S
+  1,0, 2,0, 0,1, 1,1,    1,0, 1,1, 2,1, 2,2,     1,1, 2,1, 0,2, 1,2,    0,0, 0,1, 1,1, 1,2,
+  # Z
+  0,0, 1,0, 1,1, 2,1,    2,0, 1,1, 2,1, 1,2,     0,1, 1,1, 1,2, 2,2,    1,0, 0,1, 1,1, 0,2,
+  # J
+  0,0, 0,1, 1,1, 2,1,    1,0, 2,0, 1,1, 1,2,     0,1, 1,1, 2,1, 2,2,    1,0, 1,1, 0,2, 1,2,
+  # L
+  2,0, 0,1, 1,1, 2,1,    1,0, 1,1, 1,2, 2,2,     0,1, 1,1, 2,1, 0,2,    0,0, 1,0, 1,1, 1,2,
+]
+
+map well legend { '#': wall, '.': empty, '-': empty } """
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}
+#{.*10}#{-*4}#{.*10}#{-*4}"""
+
+# ---- state -----------------------------------------------------------------
+
+var two_p: bool = false
+var frames: u8 = 0              # free-running; the player's timing seeds the randomizer
+var seed_v: u8 = 0
+
+var front: u8 = 0               # which buffer is on screen
+var full: bool[18]
+var clr_n: u8 = 0
+var clr_rows: u8[4]
+var flash_save: u8[40]          # the cleared rows' tiles, to restore between flashes
+var post: u8[18]                # after the clear: which front row lands on each row
+var src: u8[18]                 # after garbage too: what each back-buffer row becomes
+
+var cur: u8 = 0
+var next: u8 = 0
+var rot: u8 = 0
+var px: i8 = 0
+var py: i8 = 0
+var grav: u8 = 0
+var lock_t: u8 = 0
+var resets: u8 = 0
+var falling: bool = false
+var das: u8 = 0
+var das_dir: i8 = 0
+var shift: i8 = 0               # this frame's horizontal move request, from track_das
+var bag: u8[7]
+var bag_i: u8 = 7
+
+var score: u32 = 0              # INVENTED: u32 (common.md stops at u16; scores reach 999999)
+var lines: u16 = 0
+var level: u8 = 0
+
+var out_q: u8[8]                # link bytes waiting to go, one per frame
+var out_head: u8 = 0
+var out_n: u8 = 0
+var stage: u8[4]                # garbage rows of a batch still arriving
+var stage_n: u8 = 0
+var in_q: u8[18]                # complete garbage rows (gap columns) waiting for our next spawn
+var in_n: u8 = 0
+var gap_state: u8 = 0
+var topout_pending: bool = false
+var result: u8 = R_NONE
+
+# ---- pure functions --------------------------------------------------------
+
+fn cell(k: u8, r: u8, i: u8) -> u8:
+  return ((k * 4 + r) * 4 + i) * 2
+
+fn gravity_frames() -> u8:
+  return GRAVITY[min(level, 10)]
+
+fn fits(k: u8, r: u8, x: i8, y: i8) -> bool:
+  for i in 0..4:                # `0..n` read as exclusive of n throughout
+    let j = cell(k, r, i)
+    let cx = x + CELLS[j]
+    let cy = y + CELLS[j + 1]
+    if cx < 0 or cx >= W or cy >= H: return false
+    if cy >= 0 and tile(well, BUF[front] + cx, cy) != empty: return false
+  return true
+
+fn row_full(r: u8) -> bool:
+  for c in 0..W:
+    if tile(well, BUF[front] + c, r) == empty: return false
+  return true
+
+fn row_empty(r: u8) -> bool:
+  for c in 0..W:
+    if tile(well, BUF[front] + c, r) != empty: return false
+  return true
+
+# ---- procedures ------------------------------------------------------------
+# INVENTED: a `fn` may assign globals and call settile/text/link (an instant,
+# non-waiting procedure). Tick's `fn` is pure and `await task` costs at least a
+# frame, so without this, lock→spawn could not happen in one frame.
+
+fn draw_piece() -> u8:
+  if bag_i == 7:
+    for i in 0..7: bag[i] = i
+    for j in 0..6:              # Fisher–Yates, i = 6 down to 1
+      let i = 6 - j
+      let k = rand(0, i)
+      let t = bag[i]
+      bag[i] = bag[k]
+      bag[k] = t
+    bag_i = 0
+  bag_i += 1
+  return bag[bag_i - 1]
+
+fn spawn_piece():
+  cur = next
+  next = draw_piece()
+  rot = 0
+  px = SPAWN_X
+  py = 0
+  grav = 0
+  lock_t = 0
+  resets = 0
+
+fn try_rotate(dir: u8) -> bool:   # dir 1 = clockwise, 3 = counterclockwise
+  let r = (rot + dir) % 4
+  for i in 0..3:
+    if fits(cur, r, px + KICKS[i], py):
+      rot = r
+      px += KICKS[i]
+      return true
+  return false
+
+fn draw_panel():
+  text("{score:06}", 1, 5, layer=win)
+  text("{level:02}", 1, 8, layer=win)
+  text("{lines:03}", 1, 11, layer=win)
+
+fn add_score(n: u32):
+  score = min(score + n, SCORE_MAX)
+
+fn send_garbage(n: u8):
+  for i in 0..n:
+    gap_state = (gap_state * 109 + 89) % 256      # sender-side LCG, separate from rand so both bags stay equal
+    let gap = (gap_state / 16) * 10 / 16          # 0..9
+    let tag = L_GARB
+    if i == n - 1: tag = L_GARB_END
+    out_q[(out_head + out_n) % 8] = tag + gap
+    out_n += 1
+
+fn lock_piece() -> bool:          # false = part of the piece is above row 0 (top out)
+  for i in 0..4:
+    if py + CELLS[cell(cur, rot, i) + 1] < 0: return false
+  for i in 0..4:
+    let j = cell(cur, rot, i)
+    settile(well, BUF[front] + px + CELLS[j], py + CELLS[j + 1], PIECE_TILE[cur])
+  play(lock)
+  clr_n = 0
+  for r in 0..H:
+    full[r] = row_full(r)
+    if full[r]:
+      for c in 0..W: flash_save[clr_n * W + c] = tile(well, BUF[front] + c, r)
+      clr_rows[clr_n] = r
+      clr_n += 1
+  if clr_n > 0:
+    add_score(LINE_SCORE[clr_n] * (level + 1))     # the level before these lines count (T3)
+    lines += clr_n
+    level = lines / 10
+    if two_p: send_garbage(GARBAGE_SENT[clr_n])
+    draw_panel()
+    if clr_n == 4: play(four)
+    else: play(cleared)
+  return true
+
+fn set_rows(show: bool):
+  for n in 0..clr_n:
+    for c in 0..W:
+      let t = empty
+      if show: t = flash_save[n * W + c]
+      settile(well, BUF[front] + c, clr_rows[n], t)
+
+fn plan_rebuild() -> bool:        # false = garbage pushed blocks out the top
+  let w: i8 = H - 1               # surviving rows pack toward the bottom
+  for i in 0..H:
+    let r = H - 1 - i
+    if not full[r]:
+      post[w] = r
+      w -= 1
+  while w >= 0:
+    post[w] = NO_ROW
+    w -= 1
+  let take = in_n
+  for t in 0..take:
+    if post[t] != NO_ROW and not row_empty(post[t]): return false
+  for r in 0..H:
+    if r + take < H: src[r] = post[r + take]
+    else: src[r] = GARB_ROW + in_q[r + take - H]  # first row received ends up highest
+  in_n = 0
+  return true
+
+fn copy_row(r: u8):
+  let s = src[r]
+  for c in 0..W:
+    let t = empty
+    if s == NO_ROW: t = empty
+    elif s >= GARB_ROW:
+      if c != s - GARB_ROW: t = garbage
+    else: t = tile(well, BUF[front] + c, s)
+    settile(well, BUF[1 - front] + c, r, t)
+
+fn track_das():                   # runs every Play frame; moves only happen while falling
+  shift = 0
+  if pressed.left:
+    das_dir = -1
+    das = 0
+    shift = -1
+  elif pressed.right:
+    das_dir = 1
+    das = 0
+    shift = 1
+  elif (das_dir < 0 and held.left) or (das_dir > 0 and held.right):
+    das += 1
+    if das == DAS_DELAY or das == DAS_DELAY + DAS_REPEAT:   # frames 16, 22, 28, ... after the press
+      das = DAS_DELAY
+      shift = das_dir
+  else:
+    das_dir = 0
+
+fn exchange():                    # the one link() call of the frame
+  let out = L_NOP
+  if topout_pending: out = L_TOPOUT
+  elif out_n > 0:
+    out = out_q[out_head]
+    out_head = (out_head + 1) % 8
+    out_n -= 1
+  let rx = link(out)
+  let tag = rx / 16 * 16
+  if tag == L_GARB or tag == L_GARB_END:
+    if stage_n < 4:
+      stage[stage_n] = rx % 16
+      stage_n += 1
+    if tag == L_GARB_END:         # a batch counts only once complete (T6)
+      for i in 0..stage_n:
+        if in_n < H:
+          in_q[in_n] = stage[i]
+          in_n += 1
+      stage_n = 0
+  if topout_pending:
+    topout_pending = false
+    if result == R_NONE:
+      if rx == L_TOPOUT: result = R_DRAW     # both topped out on the same frame
+      else: result = R_LOSE
+  elif rx == L_TOPOUT and result == R_NONE:
+    result = R_WIN
+
+# ---- tasks -----------------------------------------------------------------
+
+task fall():                      # returns on the frame the piece locks
+  falling = true
+  loop:
+    yield
+    let moved = false
+    if pressed.a: moved = try_rotate(1)
+    elif pressed.b: moved = try_rotate(3)
+    if shift != 0 and fits(cur, rot, px + shift, py):
+      px += shift
+      moved = true
+    if moved and lock_t > 0 and resets < MAX_RESETS:
+      lock_t = 0
+      resets += 1
+    let every = gravity_frames()
+    let soft = held.down and SOFT_EVERY < every
+    if soft: every = SOFT_EVERY
+    grav += 1
+    if grav >= every:
+      grav = 0
+      if fits(cur, rot, px, py + 1):
+        py += 1
+        if soft:
+          add_score(1)
+          draw_panel()
+    if not fits(cur, rot, px, py + 1):
+      if lock_t >= LOCK_FRAMES:
+        falling = false
+        return
+      lock_t += 1
+
+task flash():                     # frames L+1 … L+24 after the lock at L
+  yield
+  for t in 0..3:
+    set_rows(false)
+    await 4
+    set_rows(true)
+    await 4
+
+task rebuild():                   # 5 frames of copying, then the flip
+  for r in 0..H:
+    copy_row(r)
+    if r % ROWS_PER_FRAME == ROWS_PER_FRAME - 1: yield
+  yield
+  front = 1 - front
+  scroll(SCX[front], 0)
+
+task run_game():                  # returns when this unit tops out
+  loop:
+    spawn_piece()
+    if not fits(cur, rot, px, py): return
+    await fall()
+    if not lock_piece(): return
+    if clr_n > 0 or in_n > 0:
+      if clr_n > 0: await flash()
+      else: yield
+      if not plan_rebuild(): return
+      await rebuild()
+
+# ---- actors ----------------------------------------------------------------
+
+actor Mino 8x8 sprite block       # four for the falling piece, four for NEXT
+  i: u8 = 0
+  preview: bool = false
+  loop:
+    if preview:
+      let j = cell(next, 0, i)
+      frame = next
+      pos = (PREVIEW_X + 8 * CELLS[j], PREVIEW_Y + 8 * CELLS[j + 1])
+      visible = result == R_NONE
+    else:
+      let j = cell(cur, rot, i)
+      frame = cur
+      pos = (8 * (1 + px + CELLS[j]), 8 * (py + CELLS[j + 1]))
+      visible = falling and py + CELLS[j + 1] >= 0
+    yield
+
+# ---- scenes ----------------------------------------------------------------
+
+scene Title
+  clear()
+  window(off)
+  scroll(0, 0)
+  center("BLOCKS", 3)
+  text("1 PLAYER", 6, 9)
+  text("2 PLAYER", 6, 11)
+  every frame: frames += 1
+  loop:
+    if pressed.up or pressed.down: two_p = not two_p
+    if two_p:
+      text(" ", 4, 9)
+      text("▶", 4, 11)
+    else:
+      text("▶", 4, 9)
+      text(" ", 4, 11)
+    if pressed.start:
+      if not two_p:
+        seed_v = frames
+        goto Play
+      elif linked(): goto Lobby
+    yield
+
+scene Lobby                       # seed handshake; see strain.md
+  clear()
+  center("2 PLAYER LINK", 4)
+  center("WAITING...", 9)
+  center("B: BACK", 15)
+  every frame: frames += 1
+  let seen = false
+  loop:
+    if pressed.b: goto Title
+    let leading = seen and pressed.start
+    let out = L_LOBBY
+    if leading:
+      seed_v = frames
+      out = L_SEED_HI + seed_v / 16
+    let rx = link(out)
+    if rx / 16 * 16 == L_SEED_HI:           # the partner pressed Start, maybe on this same frame
+      let theirs = (rx % 16) * 16
+      yield
+      if leading: rx = link(L_SEED_LO + seed_v % 16)
+      else: rx = link(L_LOBBY)
+      theirs += rx % 16
+      if leading: seed_v = max(seed_v, theirs)   # a tie: both take the larger seed
+      else: seed_v = theirs
+      goto Play
+    if leading:                               # we alone pressed Start
+      yield
+      link(L_SEED_LO + seed_v % 16)
+      goto Play
+    if rx == L_LOBBY and not seen:
+      seen = true
+      center("PRESS START", 9)
+    yield
+
+scene Play
+  load(well)
+  front = 0
+  scroll(0, 0)
+  window(0)
+  reg.wx = PANEL_WX
+  text("NEXT", 1, 0, layer=win)
+  text("SCORE", 1, 4, layer=win)
+  text("LEVEL", 1, 7, layer=win)
+  text("LINES", 1, 10, layer=win)
+  if two_p: text("LINK", 1, 14, layer=win)
+  score = 0
+  lines = 0
+  level = 0
+  falling = false
+  das_dir = 0
+  bag_i = 7
+  out_n = 0
+  stage_n = 0
+  in_n = 0
+  topout_pending = false
+  result = R_NONE
+  seed(seed_v)
+  gap_state = seed_v
+  next = draw_piece()
+  draw_panel()
+  for k in 0..4:
+    spawn Mino(i=k)
+    spawn Mino(i=k, preview=true)
+
+  every frame:                    # link first, so this frame's garbage and results are known
+    if two_p: exchange()
+  every frame: track_das()
+
+  race:
+    await run_game()
+    if not two_p: result = R_OVER
+    elif result == R_NONE: topout_pending = true   # exchange() sends it next frame, then decides LOSE or DRAW
+    await until result != R_NONE
+    ---
+    await until result != R_NONE             # the opponent topped out first
+  falling = false
+  if result == R_OVER:
+    text("GAME OVER", BUF[front], 8)
+    play(over)
+  elif result == R_WIN: text(" YOU WIN", BUF[front], 8)
+  elif result == R_LOSE: text(" YOU LOSE", BUF[front], 8)
+  else: text("   DRAW", BUF[front], 8)
+  await Start
+  goto Title
+
+start Title

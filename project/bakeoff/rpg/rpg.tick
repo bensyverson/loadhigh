@@ -1,0 +1,495 @@
+game RpgSlice target dmg
+
+sprite hero 16x16 (down1, down2, up1, up2, side1, side2)
+sprite slime 48x48 (idle)    sprite bat 48x48 (idle)    sprite golem 48x48 (idle)
+tiles wall water floor grass inn save_crystal town_floor
+
+# ---------------------------------------------------------------- data
+
+# INVENTED: table — a header row of column names, then one row per entry. The first
+# column names the row and becomes a constant (HERO = 0, MAGE = 1); `-` leaves it unnamed.
+# Rows are read as TABLE[i].column and iterated with `for row in TABLE:`.
+table PARTY   name    hp  mp  atk def spd   ghp gmp gatk gdef gspd
+  HERO        "HERO"  30   0   8   5   6     6   0    2    2    1
+  MAGE        "MAGE"  20  12   4   3   8     3   3    1    1    2
+
+table ENEMY   name     art    hp  atk def spd  xp   g
+  SLIME       "SLIME"  slime  12   5   2   3   3   2
+  BAT         "BAT"    bat     9   6   1   9   4   3
+  GOLEM       "GOLEM"  golem  30   9   7   2  12  10
+
+table ENCOUNTER  kind   pct     # each enemy's kind: rand(1, 100) walks the running total
+  -              SLIME   50
+  -              BAT     35
+  -              GOLEM   15
+
+table SPELL   name    mp  power  spread
+  FIRE        "FIRE"   4     10       4     # power + rand(0, spread) to every living enemy, ignores DEF
+  HEAL        "HEAL"   3     20       0     # restores power HP to one ally, up to max
+
+# INVENTED: const arrays
+const XP_NEED = [0, 0, 10, 30, 60, 100]   # total XP to reach level n (index = level)
+const SUFFIX = ["", " A", " B", " C"]
+const MAX_LEVEL = 5
+const ENCOUNTER_ODDS = 12                  # 1 in 12 per grass step
+const RUN_ODDS = 2                         # 1 in 2
+const POTION_HP = 30
+const INN_COST = 10
+const HOLD = 40                            # frames a battle message holds
+const CELL = 16
+const START_X = 4
+const START_Y = 3
+const MAP_W = 40
+const MAP_H = 40
+
+# battle menu ids (which menu is active) and command indices
+const M_NONE = 0
+const M_ACT = 1
+const M_SPELL = 2
+const M_FOE = 3
+const M_ALLY = 4
+const FIGHT = 0
+const MAGIC = 1
+const ITEM = 2
+const RUN = 3
+const NONE = 255
+
+map world cell 16 legend {
+  '#': wall, '~': water, '.': floor, ':': grass, 'I': inn, 'S': save_crystal, ',': town_floor
+} """
+{#*40}
+#{,*8}#{.*14}{:*15}#
+#,I,,,,S,#{.*14}{:*15}#
+#{,*8}#{.*6}{~*6}{.*2}{:*15}#
+#{,*8}#{.*5}{~*8}.{:*15}#
+#{,*8}{.*6}{~*8}{:*16}#
+#{,*8}#{.*5}{~*6}{.*3}{:*15}#
+{#*4},,{#*4}{.*29}#
+#{.*38}#
+#{.*4}{:*10}{.*4}{#*6}{.*4}{:*9}.#
+#{.*4}{:*10}{.*4}#{.*4}#{.*4}{:*9}.#
+#{.*4}{:*10}{.*4}#.{,*2}.#{.*4}{:*9}.#
+#{.*4}{:*10}{.*4}#.SI.#{.*4}{:*9}.#
+#{.*4}{:*10}{.*4}#{.*4}#{.*4}{:*9}.#
+#{.*4}{:*10}{.*4}{#*2}..{#*2}{.*4}{:*9}.#
+#{.*38}#
+#{:*12}{.*2}{~*10}{.*2}{:*12}#
+#{:*12}{.*2}{~*10}{.*2}{:*12}#
+#{:*12}.{~*12}.{:*12}#
+#{:*12}.{~*12}.{:*12}#
+#{:*12}{.*2}{~*10}{.*2}{:*12}#
+#{.*38}#
+#{:*6}{#*8}{.*10}{#*8}{:*6}#
+#{:*6}#{:*6}#{.*10}#{:*6}#{:*6}#
+#{:*6}#{:*6}#{.*10}#{:*6}#{:*6}#
+#{:*6}#{:*6}{.*12}{:*6}#{:*6}#
+#{:*6}#{:*6}#{.*10}#{:*6}#{:*6}#
+#{:*6}{#*3}..{#*3}{.*10}{#*3}..{#*3}{:*6}#
+#{.*38}#
+#{:*38}#
+#{:*38}#
+#{:*10}{~*4}{:*10}{~*4}{:*10}#
+#{:*10}{~*4}{:*10}{~*4}{:*10}#
+#{:*38}#
+#{:*38}#
+#{.*38}#
+#{.*16}{#*6}{.*16}#
+#{.*16}#,,,,#{.*16}#
+#{.*16}#,SI,{.*17}#
+{#*40}"""
+
+# ---------------------------------------------------------------- state
+
+var hx: u8 = START_X saved
+var hy: u8 = START_Y saved
+var lvl: u8[2] = [1, 1] saved              # INVENTED: fixed-size array vars
+var xp: u16[2] = [0, 0] saved
+var hp: u8[2] = [30, 20] saved
+var mp: u8[2] = [0, 12] saved
+var gold: u16 = 20 saved
+var potions: u8 = 3 saved
+
+# battle. Combatant ids: 0 HERO, 1 MAGE, 2..4 enemy slots 0..2.
+var nfoes: u8 = 0
+var fk: u8[3]                              # enemy kind (ENEMY row)
+var fhp: u8[3]
+var fsuf: u8[3]                            # index into SUFFIX
+var plan_act: u8[2]
+var plan_spell: u8[2]
+var plan_tgt: u8[2]                        # combatant id
+var acted: bool[5]
+var turn: u8 = NONE                        # member choosing, for the ▶ marker
+var menu: u8 = M_NONE
+var cur: u8 = 0
+var scur: u8 = 0
+var msg: str = ""                          # INVENTED: str values (vars, params, fn results)
+
+# ---------------------------------------------------------------- formulas
+
+fn stat(base: u8, grow: u8, level: u8) -> u8: return base + grow * (level - 1)
+fn maxhp(i: u8) -> u8: return stat(PARTY[i].hp, PARTY[i].ghp, lvl[i])
+fn maxmp(i: u8) -> u8: return stat(PARTY[i].mp, PARTY[i].gmp, lvl[i])
+
+fn atk(c: u8) -> u8:
+  if c < 2: return stat(PARTY[c].atk, PARTY[c].gatk, lvl[c])
+  return ENEMY[fk[c - 2]].atk
+fn dfn(c: u8) -> u8:
+  if c < 2: return stat(PARTY[c].def, PARTY[c].gdef, lvl[c])
+  return ENEMY[fk[c - 2]].def
+fn spd(c: u8) -> u8:
+  if c < 2: return stat(PARTY[c].spd, PARTY[c].gspd, lvl[c])
+  return ENEMY[fk[c - 2]].spd
+
+fn alive(c: u8) -> bool:
+  if c < 2: return hp[c] > 0
+  return c - 2 < nfoes and fhp[c - 2] > 0
+
+fn name(c: u8) -> str:
+  if c < 2: return PARTY[c].name
+  return "{ENEMY[fk[c - 2]].name}{SUFFIX[fsuf[c - 2]]}"
+
+# SPD order, highest first; ties to the party, then table order. Combatant ids already run
+# party-first in table order, so the lower id wins a tie.
+fn key(c: u8) -> u8: return spd(c) * 8 + 7 - c
+fn next_actor() -> u8:
+  let best = NONE
+  for c in 0..5:                           # `a..b` excludes b
+    if alive(c) and not acted[c] and (best == NONE or key(c) > key(best)): best = c
+  return best
+
+fn roll_kind(r: u8) -> u8:
+  let total = 0
+  for row in ENCOUNTER:
+    total += row.pct
+    if r <= total: return row.kind
+  return GOLEM
+
+# first living combatant in base..base+n−1 at or after `from`, wrapping; `step` 1 or n−1
+fn seek(base: u8, n: u8, from: u8, step: u8) -> u8:
+  let j = from
+  for k in 0..n:
+    if alive(base + j): return base + j
+    j = (j + step) % n
+  return NONE
+
+fn party_alive() -> bool: return alive(0) or alive(1)
+fn foes_alive() -> bool: return alive(2) or alive(3) or alive(4)
+
+fn blocked(t: u8) -> bool: return t == wall or t == water
+fn dir_of(d: v2) -> Dir:
+  if d.y < 0: return up
+  if d.y > 0: return down
+  if d.x < 0: return left
+  return right
+
+# ---------------------------------------------------------------- title
+
+scene Title
+  clear()
+  let has_save = restore(0)
+  let n = 1
+  if has_save: n = 2
+  center("RPG SLICE", 4)
+  text("NEW GAME", 6, 10)
+  if has_save: text("CONTINUE", 6, 12)
+  let c = 0
+  loop:
+    text(" ", 4, 10)
+    text(" ", 4, 12)
+    text("▶", 4, 10 + 2 * c)
+    yield
+    if pressed.up or pressed.down: c = (c + 1) % n     # two items: either direction wraps
+    if pressed.a:
+      if c == 0:                                        # NEW GAME
+        hx = START_X
+        hy = START_Y
+        gold = 20
+        potions = 3
+        for i in 0..2:
+          lvl[i] = 1
+          xp[i] = 0
+          hp[i] = maxhp(i)
+          mp[i] = maxmp(i)
+      goto World                                        # CONTINUE: restore() already loaded it
+
+# ---------------------------------------------------------------- overworld
+
+actor Hero 16x16 sprite hero
+  face(self, down)
+  loop:
+    await until dpad != (0, 0)
+    let d = dir_of(dpad)
+    face(self, d)
+    if blocked(tile(world, cell.x + d.x, cell.y + d.y)):
+      yield                                             # turned in place; read input again
+    else:
+      for i in 0..CELL:                                 # 1 px/f, 16 frames
+        pos += d
+        face(self, d)
+        if i >= 8: frame += 1                           # second walk frame: sheet order is x1, x2
+        yield
+      face(self, d)
+      hx = cell.x
+      hy = cell.y
+      # Arrival is inline, not a task: `await task()` always costs a frame, which would
+      # make a held direction walk 17 frames per cell.
+      let t = tile(world, hx, hy)
+      if t == grass and rand(1, ENCOUNTER_ODDS) == 1:
+        suspend others:
+          await flash(3, 4)
+          goto Battle
+      elif t == inn:
+        suspend others:
+          if await dialog(["Rest for 10G?"], choice=["YES", "NO"]) == 0:
+            if gold >= INN_COST:
+              gold -= INN_COST
+              for i in 0..2:
+                hp[i] = maxhp(i)
+                mp[i] = maxmp(i)
+            else:
+              await dialog(["Not enough gold."])
+      elif t == save_crystal:
+        suspend others:
+          if await dialog(["Save?"], choice=["YES", "NO"]) == 0: save(0)
+
+scene World
+  show(world)
+  spawn Hero(pos=(hx * CELL, hy * CELL))
+  every frame:
+    camera(clamp(Hero.pos.x + 8 - 80, 0, MAP_W * CELL - 160), clamp(Hero.pos.y + 8 - 72, 0, MAP_H * CELL - 144))
+  on Start:
+    suspend others:
+      Hero.visible = false
+      window(9)
+      clear(layer=win)                                  # INVENTED: clear() with layer=
+      for i in 0..2:
+        text("{PARTY[i].name} L{lvl[i]}", 1, 1 + 2 * i, layer=win)
+        text("HP {hp[i]:02}/{maxhp(i):02}", 9, 1 + 2 * i, layer=win)
+        text("MP {mp[i]:02}/{maxmp(i):02}", 9, 2 + 2 * i, layer=win)
+      text("GOLD {gold}G", 1, 6, layer=win)
+      text("POTIONS {potions}", 1, 7, layer=win)
+      race:
+        await B
+        ---
+        await Start
+      window(off)
+      Hero.visible = true
+
+# ---------------------------------------------------------------- battle
+
+task say(s: str):
+  msg = s
+  race:
+    await HOLD
+    ---
+    await A
+  msg = ""
+
+# A cursor over the living combatants base..base+n−1; returns the id, or NONE on B.
+task pick_target(which: u8, base: u8, n: u8) -> u8:
+  menu = which
+  cur = seek(base, n, 0, 1)
+  loop:
+    yield
+    if pressed.a: return cur
+    if pressed.b: return NONE
+    if which == M_FOE and pressed.right or which == M_ALLY and pressed.down:
+      cur = seek(base, n, (cur - base + 1) % n, 1)
+    if which == M_FOE and pressed.left or which == M_ALLY and pressed.up:
+      cur = seek(base, n, (cur - base + n - 1) % n, n - 1)
+
+# One member's choice. Returns false when B backs out of the command menu.
+task choose(m: u8, start: u8) -> bool:
+  turn = m
+  cur = start
+  loop:
+    menu = M_ACT
+    yield
+    if pressed.down: cur = (cur + 1) % 4
+    if pressed.up: cur = (cur + 3) % 4
+    if pressed.b: return false
+    if pressed.a:
+      let a = cur
+      if a == FIGHT:
+        let t = await pick_target(M_FOE, 2, nfoes)
+        if t != NONE:
+          plan_act[m] = FIGHT
+          plan_tgt[m] = t
+          return true
+      elif a == MAGIC and m == MAGE:
+        menu = M_SPELL
+        loop:
+          yield
+          if pressed.down or pressed.up: scur = (scur + 1) % 2
+          if pressed.b: break                           # INVENTED: break
+          if pressed.a:
+            if mp[m] < SPELL[scur].mp:
+              await say("Not enough MP.")
+            elif scur == FIRE:
+              plan_act[m] = MAGIC
+              plan_spell[m] = FIRE
+              return true
+            else:
+              let t = await pick_target(M_ALLY, 0, 2)
+              if t != NONE:
+                plan_act[m] = MAGIC
+                plan_spell[m] = HEAL
+                plan_tgt[m] = t
+                return true
+              menu = M_SPELL
+      elif a == ITEM and potions > 0:
+        let t = await pick_target(M_ALLY, 0, 2)
+        if t != NONE:
+          plan_act[m] = ITEM
+          plan_tgt[m] = t
+          return true
+      elif a == RUN:
+        plan_act[m] = RUN
+        return true
+      cur = a                                           # back from a submenu: same command
+
+task choose_round():
+  let m = seek(0, 2, 0, 1)                              # first living member
+  let start = 0
+  while m != NONE:
+    if await choose(m, start):
+      start = 0
+      if m == HERO and alive(MAGE): m = MAGE
+      else: m = NONE
+    elif m == MAGE and alive(HERO):
+      m = HERO                                          # B on MAGE's menu reopens HERO's,
+      start = plan_act[HERO]                            # cursor on the command HERO had picked
+  turn = NONE
+  menu = M_NONE
+
+task strike(a: u8, t: u8):                              # FIGHT, for either side
+  let d: i16 = max(1, atk(a) * 2 - dfn(t) + rand(0, atk(a) / 4))   # i16: ATK×2 − DEF can go negative
+  if t < 2: hp[t] -= min(hp[t], d)
+  else: fhp[t - 2] -= min(fhp[t - 2], d)
+  await say("{name(a)} attacks! {name(t)} takes {d} damage.")
+  if not alive(t):
+    if t < 2: await say("{name(t)} is down!")
+    else: await say("{name(t)} is defeated!")
+
+task restore_hp(a: u8, t: u8, amount: u8, what: str):
+  let n = min(amount, maxhp(t) - hp[t])
+  hp[t] += n
+  await say("{name(a)} {what}! {name(t)} recovers {n} HP.")
+
+task party_turn(c: u8):
+  let act = plan_act[c]
+  if act == FIGHT:
+    let t = plan_tgt[c]
+    if not alive(t): t = seek(2, nfoes, (t - 2 + 1) % nfoes, 1)   # next living enemy
+    await strike(c, t)
+  elif act == MAGIC and plan_spell[c] == FIRE:
+    mp[c] -= SPELL[FIRE].mp
+    await say("{name(c)} casts FIRE!")
+    for f in 0..nfoes:
+      if fhp[f] > 0:
+        let d = SPELL[FIRE].power + rand(0, SPELL[FIRE].spread)
+        fhp[f] -= min(fhp[f], d)
+        await say("{name(2 + f)} takes {d} damage.")
+        if fhp[f] == 0: await say("{name(2 + f)} is defeated!")
+  elif act == MAGIC:
+    if not alive(plan_tgt[c]):
+      await say("Nothing happens.")
+    else:
+      mp[c] -= SPELL[HEAL].mp
+      await restore_hp(c, plan_tgt[c], SPELL[HEAL].power, "casts HEAL")
+  elif act == ITEM:
+    if potions == 0: await say("No potions left!")
+    elif not alive(plan_tgt[c]): await say("Nothing happens.")
+    else:
+      potions -= 1
+      await restore_hp(c, plan_tgt[c], POTION_HP, "uses a POTION")
+  else:                                                 # RUN
+    if rand(1, RUN_ODDS) == 1:
+      await say("Got away safely!")
+      goto World
+    await say("Couldn't escape!")
+
+task foe_turn(c: u8):                                   # always FIGHT a random living member
+  let n = 0
+  if alive(HERO): n += 1
+  if alive(MAGE): n += 1
+  let r = rand(0, n - 1)
+  let t = seek(0, 2, 0, 1)                              # first living member
+  if r == 1: t = MAGE                                   # r is 1 only when both live
+  await strike(c, t)
+
+task victory():
+  let gx: u16 = 0
+  let gg: u16 = 0
+  for f in 0..nfoes:
+    gx += ENEMY[fk[f]].xp
+    gg += ENEMY[fk[f]].g
+  gold += gg
+  for i in 0..2:
+    if hp[i] > 0: xp[i] += gx
+  await say("Won! {gx} XP, {gg}G.")
+  for i in 0..2:
+    while hp[i] > 0 and lvl[i] < MAX_LEVEL and xp[i] >= XP_NEED[lvl[i] + 1]:
+      lvl[i] += 1
+      hp[i] += PARTY[i].ghp
+      mp[i] += PARTY[i].gmp
+      await say("{PARTY[i].name} is now level {lvl[i]}!")
+
+scene Battle
+  clear()
+  nfoes = rand(1, 3)
+  for f in 0..nfoes:
+    fk[f] = roll_kind(rand(1, 100))
+    fhp[f] = ENEMY[fk[f]].hp
+  for f in 0..nfoes:                                    # "SLIME A", "SLIME B"; a lone kind has no letter
+    let same = 0
+    let before = 0
+    for g in 0..nfoes:
+      if fk[g] == fk[f]:
+        same += 1
+        if g < f: before += 1
+    fsuf[f] = 0
+    if same > 1: fsuf[f] = before + 1
+
+  every frame:                                          # the screen, drawn from state
+    for f in 0..3:
+      if alive(2 + f): blit(ENEMY[fk[f]].art, 1 + 6 * f, 1)   # INVENTED: blit(art, col, row) — art as bg tiles
+      else: erase(1 + 6 * f, 1, 6, 6)                         # INVENTED: erase(col, row, w, h)
+      if menu == M_FOE and cur == 2 + f: text("▼", 3 + 6 * f, 0)
+      else: text(" ", 3 + 6 * f, 0)
+    erase(0, 7, 20, 4)
+    if menu != M_NONE:
+      text("FIGHT", 1, 7)
+      text("MAGIC", 1, 8)
+      text("ITEM", 1, 9)
+      text("RUN", 1, 10)
+      if menu == M_ACT: text("▶", 0, 7 + cur)
+      if menu == M_SPELL:
+        text("FIRE {SPELL[FIRE].mp}MP", 10, 7)
+        text("HEAL {SPELL[HEAL].mp}MP", 10, 8)
+        text("▶", 9, 7 + scur)
+    textbox(msg, 11, 3)                                 # INVENTED: textbox(s, row, rows) — word-wraps, blanks the rest
+    text("     HP    MP", 1, 14)
+    for i in 0..2:
+      let mark = " "
+      if turn == i: mark = "●"
+      if menu == M_ALLY and cur == i: mark = "▶"
+      text("{mark}{PARTY[i].name} {hp[i]:02}/{maxhp(i):02} {mp[i]:02}/{maxmp(i):02}", 0, 15 + i)
+
+  loop:
+    await choose_round()
+    for c in 0..5: acted[c] = false
+    let c = next_actor()
+    while c != NONE:
+      acted[c] = true
+      if c < 2: await party_turn(c)
+      else: await foe_turn(c)
+      if not foes_alive():
+        await victory()
+        goto World
+      if not party_alive():
+        await say("The party fell...")
+        goto Title
+      c = next_actor()
+
+start Title

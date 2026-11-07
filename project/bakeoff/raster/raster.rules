@@ -1,0 +1,154 @@
+# Game 9 — raster effects: wavy-water title and pseudo-3D road. Rules, revision 2.
+#
+# Shape: the rules compute *what each line shows* into a 144-entry SCX table every frame; a
+# hand-written asm module plays it out a line at a time. A table presented in frame N is shown
+# in frame N+1.
+#
+# CANNOT: Q3, Q4 (and the per-line half of Q2) — a Rules program is "every rule, once per
+# frame"; there is no trigger at a scanline, and an effect can't be timed into a 21-cycle HBlank
+# window anyway. `reg.scx = e` from a rule sets one value for the whole next frame. Escape
+# hatch: the `extern` module below; its asm, with cycle counts, is at the end of this file.
+#
+# Resolved spec gaps (same in all four files): see strain.md ▸ "Resolutions".
+
+game Raster target dmg
+
+sprite car 32x16 (idle)   sprite rival_far 8x8 (idle)   sprite rival_mid 16x8 (idle)   sprite rival_near 32x16 (idle)
+image title_pic 256x144        # INVENTED: `image name WxH` — a background picture by name; show(name) shows it
+image race_bg 256x144          # BG rows 0-1 blank (status bar), 2-5 mountains (wrap at 256), 6-17 straight road
+
+# INVENTED: `extern "file" { ... }` — links asm: callable fns, the STAT vector, a hook run first in VBlank.
+extern "raster.asm" { fn raster_present(tbl: u8[144]), isr stat = raster_stat_isr, vblank first = raster_vblank }
+
+scenes Title Race
+start Title
+
+const LAP = 1000                  # 300 + 200 + 150 + 250 + 100
+const LAPS = 3
+const ACCEL = 0.05078125          # 13/256: 0.05 isn't representable in fx; exact so Q5 can't hinge on literal rounding
+const COAST = 0.01953125          # 5/256 for 0.02
+const VMAX = 4.0
+const CAR_Y = 128
+const CAR_D2 = 7744               # (CAR_LINE 136 - 48)²: the line whose road edges decide "off the road"
+const ROAD_HALF = 48              # half the road's width at that line in race_bg (spec silent)
+const VIEW = 300                  # rivals farther ahead aren't drawn (spec silent)
+const TIME_MAX = 35999            # 9'59"98: minutes stay one digit (Q1)
+# The track as cumulative segment ends. Rules has no tables, so the lookup is a ternary chain:
+# straight 300 → 0, left 200 → -2, straight 150 → 0, right 250 → +3, straight 100 → 0.
+const END1 = 300
+const END2 = 500
+const END3 = 650
+const END4 = 900
+
+var scx: u8[144]                  # INVENTED: fixed-size array type `T[n]`, indexed `scx[i]`
+var t: u8 = 0
+var speed: fx = 0
+var dist: pos = 0                 # 0 <= dist < LAP
+var lap: u8 = 0
+var lap_frames: u16 = 0
+var total: u16 = 0
+var sky: pos = 0                  # kept in 0..256 so its integer part is a valid SCX
+var curve: i8 = 0
+var road_curve: i8 = 99           # curve the road lines of scx were built for; 99 = not built
+
+kind Car 32x16 sprite car {}
+kind Rival 8x8 { d: pos = 0, v: fx = 0, ahead: i16 = 0, yb: u8 = 0 }   # no sprite: drawn by rules, size by distance
+
+rules
+# ---- Title: wavy water -------------------------------------------------------------------
+# INVENTED: `line L in a..b` — a range binding (inclusive); the rule fires once per value, like `Ball b`.
+Title: enter => show(title_pic), t = 0
+Title: enter, line L in 0..95 => scx[L] = 0
+Title: frame, line L in 96..143 => scx[L] = (int(2 * sin(L + t, 32)) + 256) % 256    # INVENTED: int(x) truncates toward zero
+Title: frame => raster_present(scx), t += 1                                           # u8 wraps; 32 divides 256
+Title: pressed.Start => scene = Race
+
+# ---- Race: setup -------------------------------------------------------------------------
+Race: enter => show(race_bg), speed = 0, dist = 0, lap = 0, lap_frames = 0, total = 0, sky = 0, road_curve = 99,
+               spawn Car(pos=(64, CAR_Y)), spawn Rival(d=30, v=2.5), spawn Rival(d=70, v=3.0)
+Race: enter, line L in 0..15 => scx[L] = 0                                            # status bar never scrolls (Q1)
+
+# ---- Race: driving, in this order: curve, throttle, off-road cap, steer+drift, advance ---
+Race: frame, lap < LAPS => curve = dist < END1 ? 0 : dist < END2 ? -2 : dist < END3 ? 0 : dist < END4 ? 3 : 0
+Race: frame, lap < LAPS, held.up => speed = min(speed + ACCEL, VMAX)
+Race: frame, lap < LAPS, not held.up => speed = max(speed - COAST, 0)
+# off the road: car center vs road center at line 136, which the road scroll has moved by offset(136)
+Race: frame, lap < LAPS, Car c, abs(int(c.pos.x) + 16 - (80 - curve * CAR_D2 / 256)) > ROAD_HALF => speed = min(speed, 1.0)
+Race: frame, lap < LAPS, Car c => c.pos.x = clamp(c.pos.x + dpad.x - curve * speed / 8, 0, 128)    # + curve pushes left
+Race: frame, lap < LAPS => dist += speed, lap_frames = min(lap_frames + 1, TIME_MAX), total = min(total + 1, TIME_MAX),
+                           sky += curve * speed / 32                                  # 1/4 of the drift
+Race: frame, lap < LAPS, dist >= LAP => dist -= LAP, lap += 1, lap_frames = 0
+Race: frame, sky < 0 => sky += 256
+Race: frame, sky >= 256 => sky -= 256
+
+# ---- Race: rivals ------------------------------------------------------------------------
+Race: frame, Rival r => r.d += r.v
+Race: frame, Rival r, r.d >= LAP => r.d -= LAP
+Race: frame, Rival r => r.ahead = int(r.d - dist + (r.d < dist ? LAP : 0))
+Race: frame, Rival r, r.ahead < VIEW => r.yb = 48 + 1920 / (r.ahead + 20)            # bottom edge; 144 at 0 ahead
+# x: road center on the rival's bottom line, moved by that line's offset (written out; Rules has no fn)
+Race: frame, Rival r, r.ahead < 20 =>
+      sprite(rival_near, 0, 80 - curve * (r.yb - 49) * (r.yb - 49) / 256 - 16, r.yb - 16)
+Race: frame, Rival r, r.ahead >= 20, r.ahead <= 60 =>
+      sprite(rival_mid, 0, 80 - curve * (r.yb - 49) * (r.yb - 49) / 256 - 8, r.yb - 8)
+Race: frame, Rival r, r.ahead > 60, r.ahead < VIEW =>
+      sprite(rival_far, 0, 80 - curve * (r.yb - 49) * (r.yb - 49) / 256 - 4, r.yb - 8)
+
+# ---- Race: the per-line table ------------------------------------------------------------
+Race: frame, line L in 16..47 => scx[L] = int(sky)
+# road lines depend only on curve: rebuilt on change (96 multiplies are ~14k cycles on SM83).
+# offset(line) = curve × (line − 48)² / 256, truncating toward zero: curve −2, line 120 → −40.
+Race: frame, curve != road_curve, line L in 48..143 => scx[L] = (curve * (L - 48) * (L - 48) / 256 + 256) % 256
+Race: frame, curve != road_curve => road_curve = curve
+Race: frame => raster_present(scx)
+
+# ---- Race: status bar and finish ---------------------------------------------------------
+Race: frame, lap < LAPS => text("LAP {lap_frames / 3600}'{lap_frames / 60 % 60:02}\"{lap_frames % 60 * 100 / 60:02}", 0, 0),
+                           text("SPEED {int(speed * 25):03}", 0, 1)
+Race: frame, lap == LAPS => text("FINISH      ", 0, 0),
+                            text("TIME {total / 3600}'{total / 60 % 60:02}\"{total % 60 * 100 / 60:02}", 0, 1)
+Race: pressed.Start, lap == LAPS => scene = Title
+
+# With the construct proposed in strain.md, the table, its rules, the extern and the CANNOT become:
+#   raster scx: Title: line L in 96..143 => 2 * sin(L + t, 32)      # INVENTED (proposal only)
+#
+# ---- raster.asm: the escape hatch (rgbasm), identical in all four files --------------------
+# Budget (Pan Docs ▸ Rendering, ▸ Interrupts): 114 M-cycles a line; HBlank 87..204 dots = 21..51 M
+# (10 objects on a line give the 87). Dispatch 5 M + up to 5 M finishing the instruction in flight.
+# SCX's fine bits are read at mode 3's start (Pan Docs ▸ Scrolling), so line L+1's value is written
+# in line L's HBlank from a byte staged during line L-1.
+#
+#   SECTION "raster_pages", WRAM0, ALIGN[8]
+#   wPageA: ds 256            ; entry for line L at page*256 + L
+#   wPageB: ds 256
+#   SECTION "raster_hram", HRAM
+#   hNext: ds 1               ; SCX for line LY+1
+#   hFront: ds 1              ; shown page (high byte)
+#   hBack: ds 1
+#   hReady: ds 1              ; 1 = back page complete
+#   hInit: ds 1
+#   SECTION "stat_vec", ROM0[$48]   ; the vector's 8 bytes hold exactly this
+#       push af               ; 4
+#       ldh a, [hNext]        ; 3
+#       ldh [rSCX], a         ; 3   lands <= 5+5+4+3+3 = 20 M = 80 dots into HBlank (min 87)
+#       jp raster_stat_tail   ; 4
+#   raster_stat_tail:
+#       push hl               ; 4
+#       ldh a, [rLY]          ; 3   line L's HBlank: stage L+2
+#       add 2                 ; 2
+#       ld l, a               ; 1
+#       ldh a, [hFront]       ; 3
+#       ld h, a               ; 1
+#       ld a, [hl]            ; 2
+#       ldh [hNext], a        ; 3
+#       pop hl                ; 3
+#       pop af                ; 3
+#       reti                  ; 4   52 M/line with dispatch; x144 = 7488 M = 43% of the frame
+#   raster_vblank:            ; first in the runtime's VBlank handler: on first run set STAT to
+#                             ; HBlank-only, clear IF.STAT (DMG STAT-write quirk, Pan Docs ▸ STAT),
+#                             ; set IE.STAT; then swap pages if hReady; then SCX = page[0] and
+#                             ; hNext = page[1]. ~40 M (full listing in raster.tick).
+#   raster_present:           ; hReady = 0; copy 144 bytes to the back page; hReady = 1. ~1000 M.
+#
+# Contract: nothing holds IME=0 during lines 0-143; the runtime's VBlank work returns before line
+# 0's HBlank; the runtime's own hud() split can't be used (this module owns STAT).

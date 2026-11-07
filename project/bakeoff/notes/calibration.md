@@ -49,3 +49,47 @@ Primer changes forced by writing the calibration games (Pong, Sokoban) on the ma
 - **Spawn-x inconsistency** in the wave table: wave 1 is symmetric if x is the left edge, wave 3's V if x is the center.
 - **Text over a scrolling background** and **number formatting** (`SCORE 001200`) have no runtime support; `digits` was invented four times.
 - **Pause** splits the notations: trivial where the author owns the frame loop (Elm-TS, C), an invention where the runtime owns it (Tick, JSON, Rules). The real language needs a first-class way to suspend a scene's time.
+
+## Round 2: raster agent (game 9)
+
+- **Every high-level notation says CANNOT for per-line effects**, and all of them call the same small asm routine. C needs it too: per the agent's hand count from Pan Docs (not measured), a GBDK C STAT handler starts too late for the shortest HBlank. Measure this with gbcli before relying on it.
+- **Proposed construct:** a declarative `raster <register>:` table of line bands, each a pure expression of the line and the end-of-frame state, shown on the next frame. The compiler owns the interrupt, the tables (precomputed in ROM when inputs have a small domain), double buffering and budget reports. Hand-timed code remains for mid-line writes and read-back effects.
+- **Spec problems:**
+  - Q3 should say "no scroll write during mode 3", not "outside HBlank".
+  - The road's curve anchors at the horizon, not under the car, so it jumps about 90 px at segment boundaries.
+  - 0.05 and 0.02 aren't exact in 8.8, and with no rounding rule for literals, Q5's result changes by 14 frames.
+  - Division toward zero matters for Q2.
+  - `hud(top)` and user raster effects compete for one STAT interrupt.
+- **Language design:** literal rounding, division and `sin` tables must be specified exactly, or the reference interpreter and the ROM can't agree. That is a direct requirement of the oracle idea.
+
+## Round 2: scroller agent (game 6)
+
+- **`camera()`/`show()` work for smooth scrolling.** Coin persistence and the camera dead zone were nearly free to write in all four notations.
+- **They hide the camera *cut*.** Respawning or loading a level moves the camera a whole screen, about 340 tile writes in one frame. No notation can say "this is a cut, blank the screen and redraw", and none can name, read or prioritize the VRAM budget, so X7 is CANNOT everywhere. The language needs cuts as a first-class transition, and a budget the author can see.
+- **The VRAM budget has no number** in common.md. It must be measured with gbcli and stated.
+- **Rules' "order is meaning" again caused two silent bugs.** Elm-TS's explicit update order made riding a lift trivial. The agent prefers Elm-TS for this game.
+- **Missing from the runtime and spec:**
+  - a camera getter
+  - whether sprites are drawn in map space or screen space (flooring the difference makes sprites jitter 1 px against the background)
+  - activating spawns at the left edge
+  - one namespace shared by sprite frame names and fields
+  - animtiles' period being ambiguous
+  - X2's screenshot diff needing to mask sprites, the HUD and `settile` changes
+
+## Round 2: RPG agent (game 7)
+
+- **The game is sequential and modal**: menu → submenu → back, then act → message → next actor. Only Tick and blocking C write that as plain control flow.
+  - Rules needed 18 phase constants, a `took` flag on 25 input rules, and at least five places where rule order changes behavior.
+  - Elm-TS can't hold strings, so every message became a tagged record, formatted in a 15-way switch in the view.
+- **Every notation hand-rolled the same pieces:** a wrapping cursor, a cursor that skips dead targets, and B popping one menu level. These are candidates for a menu construct and a message-template construct; strain.md sketches both.
+- **Every notation invented `table`** or something like it. Data tables need a first-class form.
+- **Spec errors (mine):**
+  - The example "SLIME A attacks! HERO takes 7 damage." can't happen: a slime does 5–6 to HERO.
+  - Messages are longer than 20 columns, so the "message line" must be a word-wrapped box.
+  - ATK×2 − DEF can go negative.
+- **Tick semantics bite:** "every await waits at least one frame" made held walking 17 frames per cell when the move was a task. Calling a task shouldn't cost a frame by itself.
+- **Missing from the runtime:**
+  - a "valid save exists?" query
+  - drawing background-tile pictures (`blit`)
+  - clearing the window
+  - whether text persists once written

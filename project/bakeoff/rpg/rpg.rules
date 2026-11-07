@@ -1,0 +1,345 @@
+game RpgSlice target dmg
+
+sprite hero 16x16 (down1, down2, up1, up2, side1, side2)
+sprite slime 48x48 (idle)    sprite bat 48x48 (idle)    sprite golem 48x48 (idle)
+tiles wall water floor grass inn save_crystal town_floor
+scenes Title World Battle
+start Title
+
+# ---------------------------------------------------------------- data
+
+# INVENTED: table — a header row of column names, then one row per entry. The first
+# column names the row and becomes a constant (HERO = 0, MAGE = 1); `-` leaves it unnamed.
+table PARTY   name    hp  mp  atk def spd   ghp gmp gatk gdef gspd
+  HERO        "HERO"  30   0   8   5   6     6   0    2    2    1
+  MAGE        "MAGE"  20  12   4   3   8     3   3    1    1    2
+
+table ENEMY   name     art    hp  atk def spd  xp   g
+  SLIME       "SLIME"  slime  12   5   2   3   3   2
+  BAT         "BAT"    bat     9   6   1   9   4   3
+  GOLEM       "GOLEM"  golem  30   9   7   2  12  10
+
+table ENCOUNTER  kind   pct     # each enemy's kind: rand(1, 100) against the running total
+  -              SLIME   50
+  -              BAT     35
+  -              GOLEM   15
+
+table SPELL   name    mp  power  spread
+  FIRE        "FIRE"   4     10       4     # power + rand(0, spread) to every living enemy, ignores DEF
+  HEAL        "HEAL"   3     20       0     # restores power HP to one ally, up to max
+
+const XP_NEED = [0, 0, 10, 30, 60, 100]     # INVENTED: const arrays. Total XP to reach level n.
+const SUFFIX = ["", " A", " B", " C"]
+const MAX_LEVEL = 5
+const ENCOUNTER_ODDS = 12
+const RUN_ODDS = 2
+const POTION_HP = 30
+const INN_COST = 10
+const HOLD = 40
+const CELL = 16
+const START_X = 4
+const START_Y = 3
+const MAP_PX = 640
+const NONE = 255
+const FIGHT = 0
+const MAGIC = 1
+const ITEM = 2
+const RUN = 3
+# overworld modes
+const FREE = 0
+const STATUS = 1
+const FLASH = 2
+const INN = 3
+const NOGOLD = 4
+const SAVING = 5
+# battle phases
+const P_ROUND = 0
+const P_CMD = 1
+const P_SPELL = 2
+const P_FOE = 3
+const P_ALLY = 4
+const P_MSG = 5
+const P_NEXT = 6
+const P_PARTY = 7
+const P_FOE_ACT = 8
+const P_STRIKE = 9
+const P_FELL = 10
+const P_BURN_ON = 11
+const P_BURN = 12
+const P_BURNED = 13
+const P_WON = 14
+const P_LEVEL = 15
+const P_LOST = 16
+const P_FLED = 17
+
+map world cell 16 legend {
+  '#': wall, '~': water, '.': floor, ':': grass, 'I': inn, 'S': save_crystal, ',': town_floor
+} """
+{#*40}
+#{,*8}#{.*14}{:*15}#
+#,I,,,,S,#{.*14}{:*15}#
+#{,*8}#{.*6}{~*6}{.*2}{:*15}#
+#{,*8}#{.*5}{~*8}.{:*15}#
+#{,*8}{.*6}{~*8}{:*16}#
+#{,*8}#{.*5}{~*6}{.*3}{:*15}#
+{#*4},,{#*4}{.*29}#
+#{.*38}#
+#{.*4}{:*10}{.*4}{#*6}{.*4}{:*9}.#
+#{.*4}{:*10}{.*4}#{.*4}#{.*4}{:*9}.#
+#{.*4}{:*10}{.*4}#.{,*2}.#{.*4}{:*9}.#
+#{.*4}{:*10}{.*4}#.SI.#{.*4}{:*9}.#
+#{.*4}{:*10}{.*4}#{.*4}#{.*4}{:*9}.#
+#{.*4}{:*10}{.*4}{#*2}..{#*2}{.*4}{:*9}.#
+#{.*38}#
+#{:*12}{.*2}{~*10}{.*2}{:*12}#
+#{:*12}{.*2}{~*10}{.*2}{:*12}#
+#{:*12}.{~*12}.{:*12}#
+#{:*12}.{~*12}.{:*12}#
+#{:*12}{.*2}{~*10}{.*2}{:*12}#
+#{.*38}#
+#{:*6}{#*8}{.*10}{#*8}{:*6}#
+#{:*6}#{:*6}#{.*10}#{:*6}#{:*6}#
+#{:*6}#{:*6}#{.*10}#{:*6}#{:*6}#
+#{:*6}#{:*6}{.*12}{:*6}#{:*6}#
+#{:*6}#{:*6}#{.*10}#{:*6}#{:*6}#
+#{:*6}{#*3}..{#*3}{.*10}{#*3}..{#*3}{:*6}#
+#{.*38}#
+#{:*38}#
+#{:*38}#
+#{:*10}{~*4}{:*10}{~*4}{:*10}#
+#{:*10}{~*4}{:*10}{~*4}{:*10}#
+#{:*38}#
+#{:*38}#
+#{.*38}#
+#{.*16}{#*6}{.*16}#
+#{.*16}#,,,,#{.*16}#
+#{.*16}#,SI,{.*17}#
+{#*40}"""
+
+kind Hero 16x16 sprite hero { dir: Dir = down, walk: u8 = 0 }
+
+# ---------------------------------------------------------------- state
+
+var hx: u8 = START_X saved
+var hy: u8 = START_Y saved
+var lvl: u8[2] = [1, 1] saved               # INVENTED: fixed-size array vars
+var xp: u16[2] = [0, 0] saved
+var hp: u8[2] = [30, 20] saved
+var mp: u8[2] = [0, 12] saved
+var gold: u16 = 20 saved
+var potions: u8 = 3 saved
+
+var has_save: bool = false
+var sel: u8 = 0
+var mode: u8 = FREE
+var h: Handle = none                        # the multi-frame call in progress (flash, dialog)
+var r: i8 = 0                               # step(h) this frame; read it, never call step twice
+
+# battle. Combatant ids: 0 HERO, 1 MAGE, 2..4 enemy slots 0..2.
+var nfoes: u8 = 0
+var fk: u8[3]
+var fhp: u8[3]
+var same: u8[3]                             # how many enemies share this one's kind
+var before: u8[3]                           # how many of them sit in earlier slots
+var plan_act: u8[2]
+var plan_spell: u8[2]
+var plan_tgt: u8[2]
+var acted: bool[5]
+var phase: u8 = P_ROUND
+var back: u8 = P_NEXT                       # phase to return to when the message clears
+var from: u8 = P_CMD                        # menu that opened the ally cursor
+var turn: u8 = NONE                         # member choosing
+var cur: u8 = 0
+var scur: u8 = 0
+var tcur: u8 = 0
+var who: u8 = NONE                          # combatant acting
+var tgt: u8 = 0
+var d: i16 = 0
+var n: u8 = 0
+var fi: u8 = 0
+var li: u8 = 0
+var gx: u16 = 0
+var gg: u16 = 0
+var msg: str = ""                           # INVENTED: str vars and str-valued defs
+var took: bool = false                      # this frame's button press is spent
+timer hold
+
+# INVENTED: def — a named pure expression with parameters, arguments evaluated once.
+def maxhp(i) = PARTY[i].hp + PARTY[i].ghp * (lvl[i] - 1)
+def maxmp(i) = PARTY[i].mp + PARTY[i].gmp * (lvl[i] - 1)
+def atk(c) = c < 2 ? PARTY[c].atk + PARTY[c].gatk * (lvl[c] - 1) : ENEMY[fk[c - 2]].atk
+def dfn(c) = c < 2 ? PARTY[c].def + PARTY[c].gdef * (lvl[c] - 1) : ENEMY[fk[c - 2]].def
+def spd(c) = c < 2 ? PARTY[c].spd + PARTY[c].gspd * (lvl[c] - 1) : ENEMY[fk[c - 2]].spd
+def alive(c) = c < 2 ? hp[c] > 0 : c - 2 < nfoes and fhp[c - 2] > 0
+def name(c) = c < 2 ? PARTY[c].name : "{ENEMY[fk[c - 2]].name}{SUFFIX[same[c - 2] > 1 ? before[c - 2] + 1 : 0]}"
+# SPD order, highest first; ties to the party, then table order — which is id order.
+def key(c) = spd(c) * 8 + 7 - c
+def blocked(t) = t == wall or t == water
+def roll(x) = x <= ENCOUNTER[0].pct ? ENCOUNTER[0].kind : x <= ENCOUNTER[0].pct + ENCOUNTER[1].pct ? ENCOUNTER[1].kind : ENCOUNTER[2].kind
+# first living enemy id from slot k, stepping forward (or back by s = nfoes − 1); at most 3 slots
+def foe(k) = 2 + k % nfoes
+def seek_foe(k, s) = alive(foe(k)) ? foe(k) : alive(foe(k + s)) ? foe(k + s) : foe(k + 2 * s)
+def first_member() = alive(HERO) ? HERO : MAGE
+def living_members() = (alive(HERO) ? 1 : 0) + (alive(MAGE) ? 1 : 0)
+
+rules
+
+# ---------------------------------------------------------------- title
+
+Title: enter => clear(), has_save = restore(0), sel = 0, center("RPG SLICE", 4), text("NEW GAME", 6, 10)
+Title: enter, has_save => text("CONTINUE", 6, 12)
+Title: frame => text(sel == 0 ? "▶" : " ", 4, 10), text(sel == 1 ? "▶" : " ", 4, 12)
+Title: frame, pressed.up or pressed.down, has_save => sel = 1 - sel
+# INVENTED: `i in 0..2` binds i to each integer 0, 1 (end excluded), like `Ball b` binds each ball
+Title: pressed.A, sel == 0, i in 0..2 => lvl[i] = 1, xp[i] = 0, hp[i] = maxhp(i), mp[i] = maxmp(i)
+Title: pressed.A, sel == 0 => hx = START_X, hy = START_Y, gold = 20, potions = 3
+Title: pressed.A => scene = World                       # CONTINUE: restore() already loaded it
+
+# ---------------------------------------------------------------- overworld
+
+World: enter => show(world), mode = FREE, spawn Hero(pos=(hx * CELL, hy * CELL))
+World: frame, mode >= FLASH => r = step(h)
+
+# Handle results. NOGOLD is listed above INN on purpose: the frame INN opens the
+# "Not enough gold." dialog, r still holds INN's answer, and must not close the new one.
+World: frame, mode == NOGOLD, r != running => mode = FREE
+World: frame, mode == FLASH, r != running => scene = Battle
+World: frame, mode == INN, r == 0, gold >= INN_COST, i in 0..2 => hp[i] = maxhp(i), mp[i] = maxmp(i)
+World: frame, mode == INN, r == 0, gold >= INN_COST => gold -= INN_COST, mode = FREE
+World: frame, mode == INN, r == 0 => mode = NOGOLD, h = dialog(["Not enough gold."])
+World: frame, mode == INN, r != running => mode = FREE
+World: frame, mode == SAVING, r == 0 => save(0)
+World: frame, mode == SAVING, r != running => mode = FREE
+
+# Status menu. Closing is listed before opening so one Start press can't do both.
+World: frame, mode == STATUS, pressed.b or pressed.start, Hero e => mode = FREE, window(off), e.visible = true
+World: pressed.start, mode == FREE, Hero e, e.walk == 0 => mode = STATUS, e.visible = false, window(9), clear(layer=win)   # INVENTED: clear(layer=win)
+World: frame, mode == STATUS, i in 0..2 => text("{PARTY[i].name} L{lvl[i]}", 1, 1 + 2 * i, layer=win), text("HP {hp[i]:02}/{maxhp(i):02}", 9, 1 + 2 * i, layer=win), text("MP {mp[i]:02}/{maxmp(i):02}", 9, 2 + 2 * i, layer=win)
+World: frame, mode == STATUS => text("GOLD {gold}G", 1, 6, layer=win), text("POTIONS {potions}", 1, 7, layer=win)
+
+# Walking: input is read only when a step is done; a blocked move turns in place.
+World: frame, mode == FREE, Hero e, e.walk == 0, dpad != (0, 0) => e.dir = dpad.y < 0 ? up : dpad.y > 0 ? down : dpad.x < 0 ? left : right, face(e, e.dir), e.walk = blocked(tile(world, e.cell.x + e.dir.x, e.cell.y + e.dir.y)) ? 0 : CELL
+World: frame, Hero e, e.walk > 0 => e.pos += e.dir, e.walk -= 1, face(e, e.dir), e.frame += e.walk < 8 ? 1 : 0
+World: frame, Hero e, e.walk == 0, e.cell != (hx, hy) => hx = e.cell.x, hy = e.cell.y, emit Arrived
+World: frame, Hero e => camera(clamp(e.pos.x + 8 - 80, 0, MAP_PX - 160), clamp(e.pos.y + 8 - 72, 0, MAP_PX - 144))
+
+World: Arrived, tile(world, hx, hy) == grass, rand(1, ENCOUNTER_ODDS) == 1 => mode = FLASH, h = flash(3, 4)
+World: Arrived, tile(world, hx, hy) == inn => mode = INN, h = dialog(["Rest for 10G?"], choice=["YES", "NO"])
+World: Arrived, tile(world, hx, hy) == save_crystal => mode = SAVING, h = dialog(["Save?"], choice=["YES", "NO"])
+
+# ---------------------------------------------------------------- battle: setup
+
+Battle: enter => clear(), nfoes = rand(1, 3), phase = P_ROUND, msg = "", turn = NONE
+Battle: enter, f in 0..3 => fhp[f] = 0, same[f] = 0, before[f] = 0
+Battle: enter, f in 0..3, f < nfoes => fk[f] = roll(rand(1, 100)), fhp[f] = ENEMY[fk[f]].hp
+Battle: enter, f in 0..3, g in 0..3, f < nfoes, g < nfoes, fk[f] == fk[g] => same[f] += 1, before[f] += g < f ? 1 : 0
+
+# ---------------------------------------------------------------- battle: messages
+# These come first. A message raised later in a pass must not see the same A press
+# and clear itself; `took` stops the press that clears a message from also picking a menu item.
+
+Battle: frame => took = false
+Battle: frame, phase == P_MSG, hold == 0 or pressed.a => phase = back, msg = "", took = pressed.a
+
+# ---------------------------------------------------------------- battle: choosing
+
+Battle: frame, phase == P_ROUND, c in 0..5 => acted[c] = false
+Battle: frame, phase == P_ROUND => turn = first_member(), cur = 0, phase = P_CMD
+
+# Commit moves on to MAGE, or to the action phase. The order of these two matters.
+Battle: Commit, turn == MAGE or not alive(MAGE) => turn = NONE, phase = P_NEXT
+Battle: Commit, turn == HERO => turn = MAGE, cur = 0, phase = P_CMD
+
+Battle: frame, phase == P_CMD, not took, pressed.down => cur = (cur + 1) % 4, took = true
+Battle: frame, phase == P_CMD, not took, pressed.up => cur = (cur + 3) % 4, took = true
+Battle: frame, phase == P_CMD, not took, pressed.b, turn == MAGE, alive(HERO) => turn = HERO, cur = plan_act[HERO], took = true
+Battle: pressed.A, phase == P_CMD, not took, cur == FIGHT => phase = P_FOE, tcur = seek_foe(0, 1), took = true
+Battle: pressed.A, phase == P_CMD, not took, cur == MAGIC, turn == MAGE => phase = P_SPELL, took = true
+Battle: pressed.A, phase == P_CMD, not took, cur == ITEM, potions > 0 => phase = P_ALLY, from = P_CMD, tcur = first_member(), took = true
+Battle: pressed.A, phase == P_CMD, not took, cur == RUN => plan_act[turn] = RUN, took = true, emit Commit
+
+Battle: frame, phase == P_SPELL, not took, pressed.up or pressed.down => scur = 1 - scur, took = true
+Battle: frame, phase == P_SPELL, not took, pressed.b => phase = P_CMD, took = true
+Battle: pressed.A, phase == P_SPELL, not took, mp[turn] < SPELL[scur].mp => msg = "Not enough MP.", hold = HOLD, back = P_SPELL, phase = P_MSG, took = true
+Battle: pressed.A, phase == P_SPELL, not took, scur == FIRE => plan_act[turn] = MAGIC, plan_spell[turn] = FIRE, took = true, emit Commit
+Battle: pressed.A, phase == P_SPELL, not took, scur == HEAL => phase = P_ALLY, from = P_SPELL, tcur = first_member(), took = true
+
+Battle: frame, phase == P_FOE, not took, pressed.right => tcur = seek_foe(tcur - 2 + 1, 1), took = true
+Battle: frame, phase == P_FOE, not took, pressed.left => tcur = seek_foe(tcur - 2 + nfoes - 1, nfoes - 1), took = true
+Battle: frame, phase == P_FOE, not took, pressed.b => phase = P_CMD, took = true
+Battle: pressed.A, phase == P_FOE, not took => plan_act[turn] = FIGHT, plan_tgt[turn] = tcur, took = true, emit Commit
+
+Battle: frame, phase == P_ALLY, not took, pressed.up or pressed.down, alive(1 - tcur) => tcur = 1 - tcur, took = true
+Battle: frame, phase == P_ALLY, not took, pressed.b => phase = from, took = true
+Battle: pressed.A, phase == P_ALLY, not took, from == P_SPELL => plan_act[turn] = MAGIC, plan_spell[turn] = HEAL, plan_tgt[turn] = tcur, took = true, emit Commit
+Battle: pressed.A, phase == P_ALLY, not took, from == P_CMD => plan_act[turn] = ITEM, plan_tgt[turn] = tcur, took = true, emit Commit
+
+# ---------------------------------------------------------------- battle: acting
+
+Battle: frame, phase == P_NEXT, not (alive(2) or alive(3) or alive(4)) => phase = P_WON
+Battle: frame, phase == P_NEXT, not (alive(HERO) or alive(MAGE)) => msg = "The party fell...", hold = HOLD, back = P_LOST, phase = P_MSG
+Battle: frame, phase == P_NEXT => who = NONE
+Battle: frame, phase == P_NEXT, c in 0..5, alive(c), not acted[c], who == NONE or key(c) > key(who) => who = c
+Battle: frame, phase == P_NEXT, who == NONE => phase = P_ROUND
+Battle: frame, phase == P_NEXT => acted[who] = true, phase = who < 2 ? P_PARTY : P_FOE_ACT
+
+# party: FIGHT (a target that died earlier in the round passes to the next living enemy)
+Battle: frame, phase == P_PARTY, plan_act[who] == FIGHT, not alive(plan_tgt[who]) => plan_tgt[who] = seek_foe(plan_tgt[who] - 2 + 1, 1)
+Battle: frame, phase == P_PARTY, plan_act[who] == FIGHT => tgt = plan_tgt[who], phase = P_STRIKE
+# party: FIRE
+Battle: frame, phase == P_PARTY, plan_act[who] == MAGIC, plan_spell[who] == FIRE => mp[who] -= SPELL[FIRE].mp, fi = 0, msg = "{name(who)} casts FIRE!", hold = HOLD, back = P_BURN, phase = P_MSG
+# party: HEAL (FIRE has already left P_PARTY, so MAGIC here means HEAL)
+Battle: frame, phase == P_PARTY, plan_act[who] == MAGIC, not alive(plan_tgt[who]) => msg = "Nothing happens.", hold = HOLD, back = P_NEXT, phase = P_MSG
+Battle: frame, phase == P_PARTY, plan_act[who] == MAGIC => tgt = plan_tgt[who], mp[who] -= SPELL[HEAL].mp, n = min(SPELL[HEAL].power, maxhp(tgt) - hp[tgt]), hp[tgt] += n, msg = "{name(who)} casts HEAL! {name(tgt)} recovers {n} HP.", hold = HOLD, back = P_NEXT, phase = P_MSG
+# party: ITEM
+Battle: frame, phase == P_PARTY, plan_act[who] == ITEM, potions == 0 => msg = "No potions left!", hold = HOLD, back = P_NEXT, phase = P_MSG
+Battle: frame, phase == P_PARTY, plan_act[who] == ITEM, not alive(plan_tgt[who]) => msg = "Nothing happens.", hold = HOLD, back = P_NEXT, phase = P_MSG
+Battle: frame, phase == P_PARTY, plan_act[who] == ITEM => tgt = plan_tgt[who], potions -= 1, n = min(POTION_HP, maxhp(tgt) - hp[tgt]), hp[tgt] += n, msg = "{name(who)} uses a POTION! {name(tgt)} recovers {n} HP.", hold = HOLD, back = P_NEXT, phase = P_MSG
+# party: RUN
+Battle: frame, phase == P_PARTY, plan_act[who] == RUN, rand(1, RUN_ODDS) == 1 => msg = "Got away safely!", hold = HOLD, back = P_FLED, phase = P_MSG
+Battle: frame, phase == P_PARTY, plan_act[who] == RUN => msg = "Couldn't escape!", hold = HOLD, back = P_NEXT, phase = P_MSG
+
+# enemies always FIGHT a random living member (r is 1 only when both live)
+Battle: frame, phase == P_FOE_ACT => r = rand(0, living_members() - 1), tgt = r == 1 ? MAGE : first_member(), phase = P_STRIKE
+
+# FIGHT, either side
+Battle: frame, phase == P_STRIKE => d = max(1, atk(who) * 2 - dfn(tgt) + rand(0, atk(who) / 4))
+Battle: frame, phase == P_STRIKE, tgt < 2 => hp[tgt] -= min(hp[tgt], d)
+Battle: frame, phase == P_STRIKE, tgt >= 2 => fhp[tgt - 2] -= min(fhp[tgt - 2], d)
+Battle: frame, phase == P_STRIKE => msg = "{name(who)} attacks! {name(tgt)} takes {d} damage.", hold = HOLD, back = alive(tgt) ? P_NEXT : P_FELL, phase = P_MSG
+Battle: frame, phase == P_FELL => msg = tgt < 2 ? "{name(tgt)} is down!" : "{name(tgt)} is defeated!", hold = HOLD, back = P_NEXT, phase = P_MSG
+
+# FIRE, one living enemy per message, in slot order
+Battle: frame, phase == P_BURN_ON => fi += 1, phase = P_BURN
+# skip dead slots: no loops, so the rule is written once per slot it may need to skip (at most 2)
+Battle: frame, phase == P_BURN, fi < nfoes, fhp[fi] == 0 => fi += 1
+Battle: frame, phase == P_BURN, fi < nfoes, fhp[fi] == 0 => fi += 1
+Battle: frame, phase == P_BURN, fi >= nfoes => phase = P_NEXT
+Battle: frame, phase == P_BURN => d = SPELL[FIRE].power + rand(0, SPELL[FIRE].spread), fhp[fi] -= min(fhp[fi], d), msg = "{name(2 + fi)} takes {d} damage.", hold = HOLD, back = fhp[fi] == 0 ? P_BURNED : P_BURN_ON, phase = P_MSG
+Battle: frame, phase == P_BURNED => msg = "{name(2 + fi)} is defeated!", hold = HOLD, back = P_BURN_ON, phase = P_MSG
+
+# ---------------------------------------------------------------- battle: endings
+
+Battle: frame, phase == P_WON => gx = 0, gg = 0
+Battle: frame, phase == P_WON, f in 0..3, f < nfoes => gx += ENEMY[fk[f]].xp, gg += ENEMY[fk[f]].g
+Battle: frame, phase == P_WON, i in 0..2, hp[i] > 0 => xp[i] += gx
+Battle: frame, phase == P_WON => gold += gg, li = 0, msg = "Won! {gx} XP, {gg}G.", hold = HOLD, back = P_LEVEL, phase = P_MSG
+# one level per message; when no level is due for member li, move to the next member
+Battle: frame, phase == P_LEVEL, li < 2, hp[li] > 0, lvl[li] < MAX_LEVEL, xp[li] >= XP_NEED[lvl[li] + 1] => lvl[li] += 1, hp[li] += PARTY[li].ghp, mp[li] += PARTY[li].gmp, msg = "{PARTY[li].name} is now level {lvl[li]}!", hold = HOLD, back = P_LEVEL, phase = P_MSG
+Battle: frame, phase == P_LEVEL, li < 2 => li += 1
+Battle: frame, phase == P_LEVEL, li == 2 => scene = World
+Battle: frame, phase == P_FLED => scene = World
+Battle: frame, phase == P_LOST => scene = Title
+
+# ---------------------------------------------------------------- battle: screen
+
+# INVENTED: blit(art, col, row) draws 48x48 art as background tiles; erase(col, row, w, h) blanks
+Battle: frame, f in 0..3, alive(2 + f) => blit(ENEMY[fk[f]].art, 1 + 6 * f, 1)
+Battle: frame, f in 0..3, not alive(2 + f) => erase(1 + 6 * f, 1, 6, 6)
+Battle: frame, f in 0..3 => text(phase == P_FOE and tcur == 2 + f ? "▼" : " ", 3 + 6 * f, 0)
+Battle: frame => erase(0, 7, 20, 4), textbox(msg, 11, 3), text("     HP    MP", 1, 14)   # INVENTED: textbox(s, row, rows) word-wraps
+Battle: frame, turn != NONE => text("FIGHT", 1, 7), text("MAGIC", 1, 8), text("ITEM", 1, 9), text("RUN", 1, 10)
+Battle: frame, phase == P_CMD => text("▶", 0, 7 + cur)
+Battle: frame, phase == P_SPELL or phase == P_ALLY and from == P_SPELL or phase == P_MSG and back == P_SPELL => text("FIRE {SPELL[FIRE].mp}MP", 10, 7), text("HEAL {SPELL[HEAL].mp}MP", 10, 8)
+Battle: frame, phase == P_SPELL => text("▶", 9, 7 + scur)
+Battle: frame, i in 0..2 => text("{phase == P_ALLY and tcur == i ? "▶" : turn == i ? "●" : " "}{PARTY[i].name} {hp[i]:02}/{maxhp(i):02} {mp[i]:02}/{maxmp(i):02}", 0, 15 + i)
