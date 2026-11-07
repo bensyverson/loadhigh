@@ -10,6 +10,62 @@ Format: one dated H2 per entry, a headline, then what it is, why it's parked, an
 
 ---
 
-## 2026-11-07 — A web-based IDE and game design app
+## 2026-11-07 — A web-based LoadHigh editor and player
 
-**What:** a browser app that edits a LoadHigh game, runs it, shows its budgets, and builds the ROM, built on LoadHigh's and gbcli's crates. Ben raised it on 2026-11-07. **Why parked:** nothing is implemented yet, and edition 1 must first prove the language end to end. **What keeps the door open now:** LoadHigh's core crates (syntax, types, interpreter, lowering, asm emission) do no I/O, spawn no processes, and assume no threads or wall clock, so they can compile to `wasm32`; the interpreter hands out a 160×144 framebuffer instead of drawing. gbcli's non-portable parts are the RGBDS subprocesses (`gbcli-build`) and the on-disk session bundle (`gbcli-bundle`); SameBoy is vendored C behind the `gbcli-core` trait. **Paths, cheapest first:** a desktop app with a web UI (Tauri) over the native crates; a browser UI talking to gbcli's server; a fully in-browser build with the interpreter in WASM first (instant play without RGBDS or an emulator), then SameBoy and RGBDS compiled to WASM [I: both are portable C/C++; recalled, not checked, that RGBDS has run in a browser before]. **Un-park when:** the conviction review rules go and edition 1's interpreter exists, or Ben asks for a prototype sooner.
+**What:** a browser app that edits a LoadHigh game and plays it, with the parser, type checker and interpreter compiled to WASM and drawing into a canvas, and that exports the project as files to build with `ldh build` in the terminal. Ben raised a full web IDE on 2026-11-07, then narrowed it: "even a LoadHigh editor & player is probably enough." Neither RGBDS nor SameBoy runs in the browser. The oracle is what makes the player trustworthy: it shows the logic and drawing the ROM will, but not hardware timing (lag frames, cycle budgets), which still comes from `ldh build` and gbcli. **The one real dependency:** the player needs tile data, and art conversion today goes through RGBDS's `rgbgfx` inside gbcli, so the player needs its own small 2-bit image converter (about the PNG codec deferred with `.pix`). The full IDE described below remains a later step. **Why parked:** nothing is implemented yet, and edition 1 must first prove the language end to end. **What keeps the door open now:** LoadHigh's core crates (syntax, types, interpreter, lowering, asm emission) do no I/O, spawn no processes, and assume no threads or wall clock, so they can compile to `wasm32`; the interpreter hands out a 160×144 framebuffer instead of drawing. gbcli's non-portable parts are the RGBDS subprocesses (`gbcli-build`) and the on-disk session bundle (`gbcli-bundle`); SameBoy is vendored C behind the `gbcli-core` trait. **Paths, cheapest first:** a desktop app with a web UI (Tauri) over the native crates; a browser UI talking to gbcli's server; a fully in-browser build with the interpreter in WASM first (instant play without RGBDS or an emulator), then SameBoy and RGBDS compiled to WASM [I: both are portable C/C++; recalled, not checked, that RGBDS has run in a browser before]. **Un-park when:** the conviction review rules go and edition 1's interpreter exists, or Ben asks for a prototype sooner.
+
+## 2026-11-07 — Language editions and `ldh fix --edition` migrations
+
+**What:** a frozen grammar-plus-semantics per edition and a Go-fix-style migration table that rewrites a game to the next edition. **Why parked:** edition 1 is the only edition; `game { edition: 1 }` is still required so the field exists (design ▸ [08-diagnostics.md](design/08-diagnostics.md) ▸ fix). Ruled in [2026-11-07-rulings-design-review.md](2026-11-07-rulings-design-review.md) ▸ 3. **Un-park when:** a change to the language would break a shipped game.
+
+## 2026-11-07 — `ldh undo`
+
+**What:** revert the last `fix`/`fmt` for an identity from the append-only event log's stored diffs. **Why parked:** `git` does this for every agent that uses it, and the log (`.ldh/events.jsonl`) is kept so the verb is additive. Ruled (rulings ▸ 3). **Un-park when:** an agent loop without version control needs it.
+
+## 2026-11-07 — `ldh fuzz`
+
+**What:** random inputs on the interpreter reporting debug checks, lag, unreached scenes and handlers, with a `--keys-file` reproducer per finding. **Why parked:** it needs the interpreter and the test runner first, and edition 1's three games are small enough for written tests. Ruled (rulings ▸ 3). **Un-park when:** the oracle finds a class of bug that scripted tests missed twice.
+
+## 2026-11-07 — `.pix` text art and its PNG codec
+
+**What:** a one-character-per-pixel text format for sprites, tiles and fonts, round-tripping with PNG through `ldh assets export/import`, with a hand-written 2-bit PNG codec (design open question 3), so an agent can draw and diff art as text. **Why parked:** edition 1 authors art as PNG written by hand or by script (design ▸ [09-assets.md](design/09-assets.md)); the codec was ~300 lines and the authoring question (risk R10, spike S10) was unproven. Ruled (rulings ▸ 3, open questions 3 and 13). **Un-park when:** an agent is blocked by having to script a PNG for a sprite, or a human wants art diffs in review; then S10 (three agents draw a 16×16 hero, a 4-tile set and a map; a blind rater compares each frame with a placeholder box and a GB Studio stock sprite; PASS ≥ 50% preferred over the box and the run reads as motion for 2 of 3) runs first.
+
+## 2026-11-07 — `asm … cycles <= N` verification
+
+**What:** `ldh measure --asm` checks each asm item's declared cycle bound with gbcli's profiler and fails the build on a violation. **Why parked:** no edition-1 game has an asm item; the effect parses and is recorded so the check is additive (design ▸ [06-compilation.md](design/06-compilation.md) ▸ asm). Ruled (rulings ▸ 3). **Un-park when:** the first `asm` hatch lands in a kernel after an S7 FAIL.
+
+## 2026-11-07 — Link play (lockstep serial)
+
+**What:** 04 §10's lockstep model made real: the wire protocol (roles decided by a handshake on Start, framing with an ack byte, retry, timeout), stall rules (pause and `cut` must propagate or be forbidden in a linked scene), a two-unit test form `test T6 linked { unit 1 { … } unit 2 { … } }`, D-LINK-TWICE as a conservative static check, and spike S9 (two linked units exchanging one byte per tick for 3,600 ticks with injected delays; PASS: equal state on both sides at every tick, delays appear as lag never as different state). **Why parked:** gbcli cannot run two linked machines today [V `crates/protocol/src/request.rs` ▸ `Op`], so link cannot be oracled; the blocks game's T6 waits with it. Ruled (rulings ▸ 4; review F13). **Un-park when:** a gbcli leaf for two linked machines lands.
+
+## 2026-11-07 — `both` (DMG + GBC) builds and spec A6
+
+**What:** one ROM that selects DMG or GBC code paths at boot, GBC palettes applied, VRAM bank 1 and attribute maps allocated. **Why parked:** edition 1 is DMG only; palettes are declared and validated data so a GBC build is additive; the only reference game that needs it (top-down, A6) is outside the proof slice. Ruled (rulings ▸ 5, open question 6; review F23). **Un-park when:** the top-down game un-parks.
+
+## 2026-11-07 — Style lints (L-SATURATE-SCORE and kin)
+
+**What:** lints that suggest an idiom rather than flag a defect: `+=` on a `u32` named `*score*` without `+|=`, and similar. **Why parked:** edition 1's lint catalog is the defect lints grounded in bake-off mistakes; style lints need the formatter and a corpus to calibrate against. Ruled (rulings ▸ 3). **Un-park when:** S6's inventions show a recurring idiom worth nudging.
+
+## 2026-11-07 — `ldh measure` reconciliation against the static estimate
+
+**What:** one report that shows gbcli's measured cycles beside `ldh budget`'s static estimate per block, with each delta explained. **Why parked:** until spike S5 says the static model is within 25% it is not worth reconciling; `measure` alone (gbcli's profile attributed to source statements) is in edition 1. Ruled (rulings ▸ 3). **Un-park when:** S5 passes.
+
+## 2026-11-07 — `ldh play` for humans
+
+**What:** a window or terminal renderer so a person can play the interpreter's output without building a ROM. **Why parked:** humans play the ROM in SameBoy after `ldh build`; the agent loop is `run --shot` and gbcli. Ruled (rulings ▸ open question 4). **Un-park when:** the web IDE entry above un-parks (the framebuffer the interpreter already hands out is the renderer's input), or a person asks for it twice.
+
+## 2026-11-07 — A tick divisor (`tick every 2 frames`)
+
+**What:** a declared ratio of frames per tick for a game whose logic needs more than one frame. **Why parked:** no reference game needs it; edition 1 is one tick per frame and a game that needs two frames writes `yield` twice. Ruled (rulings ▸ open question 9). **Un-park when:** S7 shows a target game over budget that halving the tick rate would fix.
+
+## 2026-11-07 — A tree-sitter grammar
+
+**What:** a tree-sitter grammar for LoadHigh, for editor highlighting and structural navigation. **Why parked:** the executable grammar is Lark (`scripts/ldh.lark`), chosen because it reads like EBNF, parses ambiguous drafts and reports LALR conflicts; tree-sitter would need a hand-written C scanner for newline termination. Ruled (rulings ▸ Tooling). **Un-park when:** people edit LoadHigh in editors often enough to want highlighting, after edition 1 ships.
+
+## 2026-11-07 — An LIR-level evaluator for oracle bisection
+
+**What:** a small evaluator over LIR used only to localize a divergence between the typed-AST interpreter and the ROM (which side of the lowering is wrong). **Why parked:** ruled (rulings ▸ 1): the interpreter runs the typed source; an LIR aid comes only if mismatches prove hard to localize. **Un-park when:** S0 or S2 reports a divergence that took more than a session to localize (risk R20).
+
+## 2026-11-07 — 16-bit positions per kind
+
+**What:** a `pos16` option (8.8 screen-space positions) for one-screen kinds whose integer part fits 8 bits, saving a byte per axis and a cycle class per add and compare. **Why parked:** edition 1 keeps `px` (16.8) everywhere for one number model; the shmup's 50-odd collision pairs per tick are the case that would pay. **Un-park when:** S7's per-pair figure at 24 bits shows the shmup scene over budget.

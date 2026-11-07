@@ -25,3 +25,7 @@ Writing a plan with `cat > file <<'EOF'` drops a closing triple-backtick when it
 ## 2026-11-07 — rule: the auto-mode classifier refuses an unsandboxed re-run
 
 `harness.md` ▸ The Bash sandbox says the fix for a sandbox denial "is always the same: re-run that one call with the sandbox disabled". In auto mode the classifier refused exactly that for `uv run` ("Safety Bypass Flag"). A tool's own flag that keeps its state in temp (`uv --no-cache`) was the way through; the harness doc's "never invent cache redirects" may be too strong where the tool offers such a flag.
+
+## 2026-11-07 — rule: a worktree subagent in auto mode may have no git at all
+
+The delegation template's sync preamble (`git merge --ff-only main`) assumes the agent can run git. Here it couldn't: plain `git` is denied by the sandbox (`~/.gitconfig`), the worktree-isolation check refuses `GIT_CONFIG_GLOBAL=…` and `HOME=…` prefixes ("injecting git configuration whose effect on where git writes can't be verified"), and the auto-mode classifier refuses the unsandboxed retry. The designer verified its base by reading `.git/refs` instead. Briefs here should not depend on agent-side git; the integrator syncs, snapshots and squashes from the main thread, where `git` runs unsandboxed. The same isolation check also refused a shell glob next to `uv`.

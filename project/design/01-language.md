@@ -1,8 +1,8 @@
 # LoadHigh: the language
 
-Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md). Grammar: [02-grammar.md](02-grammar.md). Types: [03-types.md](03-types.md). Meaning: [04-semantics.md](04-semantics.md).
+Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md). Grammar: [02-grammar.md](02-grammar.md) and [`scripts/ldh.lark`](../../scripts/ldh.lark). Types: [03-types.md](03-types.md). Meaning: [04-semantics.md](04-semantics.md). Every fenced `ldh` block on this page parses under the grammar (`uv run --no-cache scripts/ldh_grammar_check.py`).
 
-Evidence markers used throughout the design set: **[V]** verified against a source named in the text, **[R]** recollection (to be checked before anyone relies on it), **[I]** inference from the evidence.
+Evidence markers used throughout the design set: **[V]** verified against a source named in the text, **[R]** recollection (to be checked before anyone relies on it), **[I]** inference from the evidence, with the arithmetic shown.
 
 ## Goals
 
@@ -10,7 +10,7 @@ Evidence markers used throughout the design set: **[V]** verified against a sour
 2. **Sequences read like the spec.** Waiting is a statement, so serves, banners, dialogue, boss phases and battle rounds are straight-line code. This is the bake-off's headline finding: Tick came out at 0.53–0.65× C's size, with the win concentrated in sequences ([findings](../2026-11-07-notation-bakeoff-findings.md) ▸ Headline, Round 2 ▸ Size).
 3. **One meaning.** Order within a tick, arithmetic, literals, `sin` and `rand` are defined to the bit, so the interpreter and the ROM agree at every tick boundary. The bake-off agents' consistent 3/5 on "a compiler could run it" was about undefined rules, not the model (findings ▸ Round 2 ▸ 1).
 4. **Written by agents, read by people.** Few constructs, each regular; one canonical formatting; errors that name the fix. Token cost matters: the format *is* the cost (survey ▸ lesson 6).
-5. **Nine genres without an escape hatch.** The reference games in [bakeoff/specs.md](../bakeoff/specs.md) must all be expressible in the language plus its kernels; assembly is for the raster probe's mid-line effects and nothing else.
+5. **Nine genres without an escape hatch.** The reference games in [bakeoff/specs.md](../bakeoff/specs.md) must all be expressible in the language plus its kernels; assembly is for the raster probe's mid-line effects and nothing else. **Edition 1 builds three of them** (Pong, Sokoban, the one-screen platformer) and keeps the other six expressible on paper: the cut is in the [index](../2026-11-07-loadhigh-design.md) ▸ Edition 1.
 
 ## Non-goals
 
@@ -19,87 +19,118 @@ Evidence markers used throughout the design set: **[V]** verified against a sour
 - Game Boy Advance, or anything past the Game Boy Color.
 - A GUI. Art and audio are by name; gbcli's asset pipeline converts them.
 
-## The shape of a program
+## The shape of a program: game 1
 
-A game is a directory with a `game.ldh` manifest and `.ldh` source files. Each file is a module. Top-level items are declarations; scenes and actors carry scripts.
+A game is a directory with a `game.ldh` manifest and `.ldh` source files. Each file is a module. Top-level items are declarations; scenes and actors carry scripts. This is [specs.md](../bakeoff/specs.md) ▸ 1. Pong, whole: 8×24 paddles at x 8 and 144, a CPU paddle that moves 1 px toward the ball outside a 4 px dead zone, integer velocities, a 60-frame serve toward the last loser, a speed-up every 4 rally hits to |vx| ≤ 3, first to 5, a Result screen.
 
 ```ldh
 game Pong { target: dmg, edition: 1 }
 
-sprite ball 8x8 (ball)
-sprite paddle 8x16 (idle)
-sfx blip
-sfx score
+sprite paddle 8x24 (bar)
+sprite ball 8x8 (dot)
+sfx blip bloop point
+
+enum Side { player, cpu }
 
 var p1: u8 = 0
 var p2: u8 = 0
+var loser: Side = Side.player        // the first serve heads toward the player
 
-actor Paddle 8x16 sprite paddle {
+actor Paddle 8x24 sprite paddle {
   cpu: bool = false
   every frame {
     if cpu {
-      let d = Ball.pos.y - (pos.y + 8)
-      pos.y += clamp(d, -1.5, 1.5)
+      let d = Ball.pos.y + 4 - (pos.y + 12)   // ball center minus paddle center
+      if d > 4 { pos.y += 1 }
+      if d < -4 { pos.y -= 1 }
     } else {
-      if held.up   { pos.y -= 2 }
+      if held.up { pos.y -= 2 }
       if held.down { pos.y += 2 }
     }
-    pos.y = clamp(pos.y, 0, 128)
+    pos.y = clamp(pos.y, 8, 120)              // the field is y 8..143
   }
 }
 
-actor Ball 8x8 hitbox 6x6 sprite ball {
-  vel: vel2 = (1, 1)
-  on hit Paddle as p {
-    vel.x = -vel.x
-    vel.x += sign(vel.x) * 0.25
-    play blip
+actor Ball 8x8 sprite ball {
+  vx: i8 = 1
+  vy: i8 = 1
+  moving: bool = false
+  hits: u8 = 0
+  on hit Paddle as p when moving {
+    if (vx < 0) == (p.pos.x < pos.x) {        // only while moving toward it
+      vx = -vx
+      hits += 1
+      if hits % 4 == 0 && abs(vx) < 3 { vx += sign(vx) }
+      play blip
+    }
   }
-  every frame {
-    pos += vel
-    if pos.y < 0 or pos.y > 136 { vel.y = -vel.y }
+  every frame when moving {
+    pos.x += vx
+    pos.y += vy
+    if pos.y <= 8 && vy < 0 || pos.y >= 136 && vy > 0 { vy = -vy; play bloop }
   }
 }
 
-scene Match {
-  spawn Paddle(pos = (8, 64))
-  spawn Paddle(pos = (144, 64), cpu = true)
+proc show_scores() { text "P1 {p1}   CPU {p2}" at (1, 0) }
+
+scene Play {
+  spawn Paddle(pos: (8, 64))
+  spawn Paddle(pos: (144, 64), cpu: true)
+  let b = spawn Ball(pos: (76, 68)) else { goto Title }
+  show_scores()
   loop {
-    let b = spawn Ball(pos = (76, 68)) else goto Title
+    b.pos = (76, 68)
+    b.hits = 0
+    b.moving = false
+    b.vx = if loser == Side.player { -1 } else { 1 }
+    b.vy = if rand(0, 1) == 0 { -1 } else { 1 }
     wait 60
-    b.vel = (rand_sign() * 1, rand_sign() * 1)
-    wait until b.pos.x < -8 or b.pos.x > 168
-    if b.pos.x < 0 { p2 += 1 } else { p1 += 1 }
-    play score
-    kill b
-    text "{p1:2}   {p2:2}" at (7, 1)
-    if p1 == 7 or p2 == 7 { goto Title }
+    b.moving = true
+    wait until b.pos.x < -8 || b.pos.x > 160
+    if b.pos.x < 0 { p2 += 1; loser = Side.player } else { p1 += 1; loser = Side.cpu }
+    play point
+    show_scores()
+    if p1 == 5 || p2 == 5 { goto Result }
   }
+}
+
+scene Result {
+  center(if p1 == 5 { "YOU WIN" } else { "CPU WINS" }, 8)
+  wait press start
+  goto Title
 }
 
 scene Title {
-  center "PONG" row 6
-  center "PRESS START" row 10
+  center("PONG", 6)
+  center("PRESS START", 12)
   wait press start
-  p1 = 0; p2 = 0
-  goto Match
+  p1 = 0
+  p2 = 0
+  loser = Side.player
+  goto Play
 }
 
 start Title
 ```
 
-That is the whole of game 1. Every line maps to a bake-off construct the agents reached for; the only changes from Tick revision 3 are braces for blocks and the `else` arm on `spawn`.
+That is game 1 as specified: 87 lines including comments and blanks, 733 tokens by `python3 -I scripts/tokcount.py` on the extracted block (the regex approximation; the header of its output names the method, and it overcounts symbol-heavy text). Acceptance P1–P7 become `test` blocks beside it ([07-toolchain-cli.md](07-toolchain-cli.md) ▸ ldh test). The hitbox defaults to the sprite's size; `b` may live across the waits because no `kill` of a `Ball` exists in the program ([03-types.md](03-types.md) ▸ Actor references); `Ball.pos.y` in the CPU paddle reads the kind's single slot. The `else { goto Title }` on the spawn is required by the type (a spawn can fail) even though this one cannot; that is the price of having no `none` checks.
+
+> **Revision 1 (2026-11-07).** The example that stood here (8×16 paddles, fractional velocities, first to 7, no Result screen, no rally speed-up) was not game 1 and said it was (review F18). Its size claim ("the whole of game 1", with no figure) is withdrawn with it.
 
 ## Surface decisions, with reasons
 
 | decision | chosen | rejected | why |
 |---|---|---|---|
-| Blocks | braces, newline-terminated statements, `;` optional between statements on one line | Tick's indentation with `:` | A formatter can own layout only if layout isn't meaning; parse-error recovery after a bad line is far better with delimiters, which the "fix in one turn" goal needs; braces are what TypeScript, Rust and C readers expect (ruling 1: "familiar syntax wherever the meaning matches"). Cost: ~2 tokens per block. The surface comparison found Gen-TS's overhead was `function*`/`yield*`/closures, not braces ([surface comparison](../2026-11-07-surface-comparison.md)). Falsifiable in the learnability spike (S6). |
-| Statement terminator | newline, like Go and Swift | `;` required | Agents forget semicolons; a newline rule has one exception (a line ending in an operator or an open bracket continues). |
-| Callables | `fn` (pure), `proc` (writes, never waits), `task` (may wait, called with `await`) | Tick's two-way `fn`/`task` | `await` must mean "time may pass here", or it teaches nothing. The scroller's `loop { await control(); yield }` called a task that never waits; under two kinds that's either a misleading `await` or a hidden tick. Three kinds name the two facts a reader needs: *can it write* and *can it wait*. The compiler infers both and tells you when the keyword is wrong (D-TASK-NEVER-WAITS, machine-fixable). This changes the semantics doc's "there is no separate proc" (04-semantics §4). |
+| Blocks | braces, newline-terminated statements, `;` optional between statements on one line | Tick's indentation with `:` | A formatter can own layout only if layout isn't meaning; parse-error recovery after a bad line is far better with delimiters, which the "fix in one turn" goal needs; braces are what TypeScript, Rust and C readers expect (ruling 1: "familiar syntax wherever the meaning matches"). Cost: ~2 tokens per block. The surface comparison found Gen-TS's overhead was `function*`/`yield*`/closures, not braces ([surface comparison](../2026-11-07-surface-comparison.md)). Ben ruled for braces (rulings ▸ open question 1). |
+| Statement terminator | newline, like Go and Swift; a line continues after a binary operator, comma, opening bracket or `else`/`with`/`finally` | `;` required | Agents forget semicolons. The rule looks only backward, so `} else {` shares a line, as in Go ([02-grammar.md](02-grammar.md)). |
+| Callables | `fn` (pure), `proc` (writes, never waits), `task` (may wait, called with `await`) | Tick's two-way `fn`/`task` | `await` must mean "time may pass here", or it teaches nothing. The scroller's `loop { await control(); yield }` called a task that never waits; under two kinds that's either a misleading `await` or a hidden tick. Three kinds name the two facts a reader needs: *can it write* and *can it wait*. The compiler infers both and tells you when the keyword is wrong (D-TASK-NEVER-WAITS, machine-fixable). Ruled (rulings ▸ open question 2). |
+| Mutation through parameters | `inout` on the parameter, `&` at the call site, Swift's exclusivity rule | Rust's `&mut T`; by-value records (the draft) | By-value records lost every kernel's `State` writes (review F2). LoadHigh never stores references, so `&mut T` would read as a storable reference; `inout` says exactly what happens. Ruled (rulings ▸ 7). |
+| Logic and conditionals | `&&`, `||`, `!`, `if c { a } else { b }` | `and`/`or`/`not`, `a if c else b`, `c ? a : b` | The familiar spelling is the one agents guess (ruling 1). The rejected forms are fixable diagnostics, not syntax. Ruled (rulings ▸ 6). |
 | Concurrency | `race { } with { }`, `par { } with { }` | Tick's `---` separator | `---` is also a Markdown rule and a YAML document marker; agents' tooling mangles it. `with` is Céu's word [V survey]. |
 | Branching on a tagged union | `match x { Fire(p) => …, _ => … }` | `if x.kind == FIRE` | Exhaustiveness is checked; the RPG's `Action` is a union with payload per variant. Ruling 1 names it. |
-| Fallible spawn | `let s = spawn Shot(…) in shots else { … }` or `?`-less `spawn … in shots` as a statement that may silently fail | `none` and a check | The shmup CANNOT was "the sfx can't depend on whether the spawn succeeded" (findings ▸ Learnability). `else` makes the failure path a block, not a flag. |
+| Fallible spawn | `let s = spawn Shot(…) in shots else { … }`, or `spawn … in shots` as a statement that may silently fail | `none` and a check | The shmup CANNOT was "the sfx can't depend on whether the spawn succeeded" (findings ▸ Learnability). `else` makes the failure path a block, not a flag. |
+| Construction | call-shaped with Swift's labels, `Stats(hp: 1, atk: 2)`, the same for `spawn K(…)`, kernel configs and labeled calls; `=` only assigns | `Stats { hp: 1 }`; `=` as a label | One shape for building anything; `IDENT {` never starts an expression, which is what keeps `if x { … }` unambiguous for an LALR(1) parser ([02-grammar.md](02-grammar.md) ▸ Notes). Ruled (rulings ▸ Second round 2). |
+| `await`/`spawn` placement | the whole right-hand side of a `let` or assignment, or a statement | sub-expressions | Their tails are open-ended, so as sub-expressions the grammar was ambiguous (79 LALR conflicts); binding first reads better anyway. |
 | Strings | literals and templates only; shown, never built | runtime strings | No heap. The RPG's messages are templates with typed holes (03-types ▸ templates). |
 | Maps | text literal plus legend, `{c*n}` repeat | external files only | Every notation in the bake-off did this; it's also an asset path through gbcli's `rgbgfx` conventions for drawn tilemaps (05-runtime ▸ assets). |
 | Tests | `test` blocks in the language, run by `ldh test` on the interpreter and, through gbcli, on the ROM | a separate test DSL | The specs already state acceptance behaviors as "given state and inputs, after N frames, X" ([specs](../bakeoff/specs.md) ▸ Conventions). One grammar, one parser. |
@@ -113,59 +144,112 @@ Every construct maps to a bounded hardware cost; the mapping is in [06-compilati
 ```ldh
 const SPEED: fx = 1.5                         // ROM constant
 var gold: u16 = 20 saved                      // scene-independent global; `saved` joins the SRAM record
+rng bag seeded 7                              // a named random stream
 enum Dir { up, down, left, right }            // Dir is also a unit v2 (03-types)
-union Action { Fight(target: Foe), Fire, Heal(target: Member), Run }
 record Stats { hp: u8, atk: u8, def: u8 }
-table foes: Stats (hp, atk, def) {            // ROM table; rows by name or index
+union Action { Fight(target: foes.Index), Fire, Heal(target: party.Index), Run }
+table foe_kinds: Stats (hp, atk, def) {       // ROM table; rows by name or index
   SLIME: 12 5 2
   BAT:    9 6 1
 }
-map room1 cell 16 legend { '#': wall, '.': floor, '@': spawn Hero } """
+map room1 cell 16 ram legend { '#': wall, '.': floor, '@': spawn Hero } """
 #{#*18}#
 #........@.........#
 """
 sprite hero 16x16 (idle, run1, run2, jump)   // art by name; gbcli converts
-tiles wall floor coin
-sfx blip   song overworld                    // audio by name, hUGEDriver via gbcli
-palette red (white, lightgray, darkgray, red) // GBC; ignored on DMG
-fn clamp8(x: i16) -> u8 { return clamp(x, 0, 255) }
-proc hurt(t: Fighter, d: u8) { t.hp = max(0, t.hp - d) }
+tiles level (wall, floor, coin)
+tileprops level { solid: [wall, floor], pickup: [coin] }
+sfx blip
+song overworld                                // audio by name, hUGEDriver via gbcli
+palette red (white, lightgray, darkgray, red) // GBC; validated, ignored on DMG
+fn clamp8(x: i16) -> u8 { return clamp(x, 0, 255) as u8 }
+proc hurt(inout t: Stats, d: u8) { t.hp = max(0, t.hp - d) as u8 }
 task shake(n: u8) { repeat n { camera.x += 1; yield; camera.x -= 1; yield } }
-actor Walker 16x16 hitbox 12x15 sprite walker { … }
 pool walkers: Walker[6]
-scene Level1 { … }
 start Title
-test X1 "camera holds until x passes 96" in Level1 { … }
 ```
 
-**Actor body**: fields, handlers, then the main script. `pos`, `frame`, `flip`, `pal`, `visible` exist on every actor; `self` is implicit.
+`hurt` is the review's example (F3): `t.hp - d` is `i16` under the subtraction rule, so the assignment needs the `as u8`, and without the `max(0, …)` the checker would still accept the cast but the interpreter's checked narrowing would stop on the first underflow ([04-semantics.md](04-semantics.md) ▸ Numbers). `foes.Index` is the typed index of a record array ([03-types.md](03-types.md) ▸ Arrays).
+
+**Actor body**: fields, handlers, then the main script. `pos`, `frame`, `flip`, `pal`, `visible`, `anim` exist on every actor; `self` is implicit.
 
 ```ldh
 actor Hero 16x16 hitbox 12x15 sprite hero {
   vel: vel2 = (0, 0)
   respawn: v2 = (16, 96)
+  body: platformer.State = platformer.State()
   on hit Checkpoint as c { respawn = c.pos }
-  on press a when grounded { vel.y = -3.5; play jump }
-  every frame { platformer.step(self, HERO_BODY) }
+  on press a when body.grounded { vel.y = -4; play jump }
+  every frame { platformer.step(&self.pos, &vel, &body, HERO_BODY, level) }
   loop {
-    wait until hurt
+    wait until body.hurt
     await die()
-    await cut fade 16 { pos = respawn; vel = (0, 0) }
+    cut fade 16 { pos = respawn; vel = (0, 0) }
   }
+}
+
+scene Boss allow tear {
+  allow tear { blit(arena, 0, 2) }        // the whole scene may tear; the block too
+  wait press start
+  goto Title seamless                     // no blank frames: Title's first frame is budgeted
 }
 ```
 
-**Statements.** `let x: T = e` (type optional when inferable), `x = e`, `x += e` (and `-= *= /= %= &= |= ^= <<= >>=`), `if … else if … else`, `match`, `while c`, `loop`, `repeat n`, `for i in a..b` / `a..=b`, `for s in shots` (live slots only), `for (i, s) in …`, `break`, `continue`, `return e`, `spawn K(…) [in pool] [else { … }]`, `kill [a]`, `goto Scene`, `emit Event(args)`, `play sfx`, `music song`, `text`, `say`, `wait …`, `yield`, `await task(…)`, `race`/`par`, `suspend others { }` / `suspend pool { }`, `cut [fade n] { }`, `asm { }`, and any `proc` call.
+**Statements.** `let x: T = e` (type optional when inferable), `let p = e else { … }`, `x = e`, `x += e` (and `-= *= /= %= &= |= ^= <<= >>= +|= -|=`), `if … else if … else`, `if let`, `match`, `while c [max N]`, `loop`, `repeat n`, `for i in a..b` / `a..=b`, `for s in shots` (live slots only), `for (i, s) in …`, `break`, `continue`, `return e`, `spawn K(…) [in pool] [else { … }]`, `kill [a]`, `goto Scene`, `emit Event(args)`, `play sfx`, `music song | stop | pause`, `anim name | none`, `text e at (c, r) [on bg | win]`, `wait …`, `yield`, `await …`, `race`/`par` with `finally`, `suspend others { }` / `suspend pool { }`, `cut [fade n] { }`, and any `proc` call.
 
 **Handlers** (actor or scene level): `on press b`, `on release b`, `on hit Kind [as x]`, `on Event(args)`, `every N`, `every frame`, `when c`, each optionally guarded by `when c`. A handler body is a script; a handler that is still running ignores its trigger (04-semantics §2).
 
-**Waiting.** `wait N`, `wait until c`, `wait press b`, `wait release b`, `yield`, `await t(…)`, `let x = await t(…)`, `let i = await menu […] …`, `await say "…"`, `await fade out 16`.
+**Waiting.** `wait N`, `wait until c`, `wait press b`, `wait release b`, `yield`, `await t(…)`, `let x = await t(…)`, `let i = await menu […] …`, `await say "…"`, `await fade out 16`, `cut { }`.
 
-**Expressions.** Arithmetic on sized numbers, comparisons, `and or not`, bit ops, field access, indexing, ranges, `if c then a else b`, calls to `fn`s, `K.field` for the single live actor of kind K, `pool.count`, `pool.first`, `any(pool, it.cond)`, `all(pool, …)`, `x is Variant`, `x as T` (explicit narrowing), templates `"{name} takes {d} damage."`, tuples `(1, 2)`, record literals `Stats { hp: 1, … }`, array literals `[1, 2, 3]`, `none` for an optional reference.
+**Expressions.** Arithmetic on sized numbers, comparisons, `&&` `||` `!`, bit ops, field access, indexing, ranges, `if c { a } else { b }`, calls to `fn`s, `K.field` for the single live actor of kind K, `pool.count`, `pool.first`, `any(pool, it.cond)`, `all(pool, …)`, `x is Variant`, `x as T` (explicit narrowing, interpreter-checked) and `x as! T` (wraps), templates `"{name} takes {d} damage."`, tuples `(1, 2)`, constructions `Stats(hp: 1)`, array literals `[1, 2, 3]`, `none` for an optional reference.
 
-**Raster bands** (declarative; 04-semantics §7): `raster scx { lines 0..16: 0; lines 16..48: sky_x; lines 48..144: road[line] }`.
+**The rest of the surface in one scene.** Every remaining construct the review's F4 table named, in a block the checker parses (it is a corpus, not a game):
 
-**Asm escape hatch** (06-compilation ▸ Asm): an `asm fn`/`asm proc` with declared reads, writes, cycles and a LoadHigh `model` body the interpreter runs and the oracle checks against the assembly.
+```ldh
+sprite boss 32x32 from "assets/sprites/boss.png" dmg "assets/sprites/boss_dmg.png" (idle, hit)
+map level2 cell 8 bank 3 edits 64 legend { '#': wall, 'w': spawn Walker in walkers } """
+{#*32}
+"""
+
+scene Battle {
+  hud top 1
+  messages rows 4 at row 14
+  score: u32 = 0
+  on press start { suspend others { wait press start } }
+  loop {
+    let c = await menu ["FIGHT", "RUN"] wrap axis vertical
+    match c {
+      Pick(i) => { await act(i as party.Index) }
+      Back => { continue }
+    }
+    let dmg = await roll_damage()
+    score +|= dmg as u32
+    if let w = walkers.first { anim hit; w.hp -= dmg as! u8 }
+    for (i, w) in walkers { if w.hp == 0 { kill w } }
+    let hits = count_hits(8)
+    race { wait 40 } with { wait press a } finally { clear(win) }
+    if all(walkers, it.hp == 0) { cut fade 16 { goto Victory } }
+  }
+}
+
+fn count_hits(n: u8) -> u8 {
+  let k = 0
+  while k < n max 8 { k += 1 }
+  return k
+}
+```
+
+**Raster bands** (declarative; 04-semantics §7):
+
+```ldh
+raster scx {
+  lines 0..16: 0
+  lines 16..48: sky_x
+  lines 48..144: road[line]
+}
+```
+
+**Asm escape hatch** (06-compilation ▸ Asm): an `asm fn`/`asm proc` with declared reads, writes and a LoadHigh `model` body the interpreter runs and the oracle checks against the assembly.
 
 ## What is deliberately absent, and why
 
@@ -177,16 +261,17 @@ actor Hero 16x16 hitbox 12x15 sprite hero {
 | Runtime strings | No heap; the font is 8×8 tiles, so a string *is* tile writes | literals, tables of literals, templates with typed holes |
 | Floating point | No hardware; a bit-exact oracle needs integers [V GBDK, survey] | `fx` (8.8) and `px` (16.8); `sin`/`aim` tables |
 | Exceptions, `try` | No unwinding on an SM83; a failure is a value | `else` on `spawn`, `bool` from `restore`, `back` from `menu` |
-| Generics beyond the built-in `T[N]`, `ring<T, N>`, `Option` of a reference | Monomorphization cost in ROM and complexity in the checker; the corpus never needed one | tables and unions |
-| Interfaces, inheritance | Actors already share the built-in fields; what the RPG needed was a union (`Fighter = Member | Foe`), not a class | `union` and `match`; `fn`s taking a union |
+| Stored references | A reference that outlives its target is the bug class `Kind?` exists to type; an `inout` parameter is the only borrow and it ends with the call | `Kind?` fields, typed indexes `arr.Index`, `inout` |
+| Generics beyond the built-in `T[N]`, `ring<T, N>`, `Kind?` | Monomorphization cost in ROM and complexity in the checker; the corpus never needed one | tables and unions |
+| Interfaces, inheritance | Actors already share the built-in fields; what the RPG needed was a union over typed indexes, not a class | `union` and `match`; `fn`s taking a union |
 | Pointers, addresses, raw memory | The whole point; `reg.*` and `asm` are the declared exceptions | kernels, `raster`, `asm` with effects |
 | Global mutable state outside `var` | Every byte must have a scope the allocator knows | `var` (program-wide), scene fields, actor fields |
-| Implicit numeric widening in assignment | A narrowing you didn't see is the shmup's and raster game's bug class | explicit `as`, with a warning on literal inexactness |
-| Mid-line raster writes, hardware read-back | Can't be modeled in the interpreter; measured cost exceeds HBlank (raster strain, [R] Pan Docs) | `asm` with a `model` |
+| Implicit numeric narrowing in assignment | A narrowing you didn't see is the shmup's and raster game's bug class | explicit `as`, with a warning on literal inexactness |
+| Mid-line raster writes, hardware read-back | Can't be modeled in the interpreter; measured cost exceeds HBlank (raster/S:31) | `asm` with a `model` |
 
 ## Alternatives rejected for the surface
 
 - **TypeScript (Gen-TS):** set aside by ruling 1; the boundary is unpoliceable.
-- **Tick's indentation syntax:** see the table above. An indentation variant can still be tested in spike S6 if the reviewer disagrees; the parser is the only part that changes.
+- **Tick's indentation syntax:** see the table above; ruled out (rulings ▸ open question 1).
 - **Rules (PuzzleScript-style rewrites) as the primary notation:** order-as-meaning caused silent bugs in three games (findings ▸ Rules). Rewrites survive only inside the grid kernel's `rule` tables (05-runtime ▸ grid).
 - **Everything in one file (PICO-8):** fine for Pong, hostile to the RPG at 500 lines; modules cost one `use` line.

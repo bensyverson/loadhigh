@@ -279,7 +279,9 @@ A battle has 1–3 enemies, chosen by `rand`: count 1–3, each kind SLIME 50%, 
 - **ITEM**: a potion restores 30 HP to one ally. With 0 potions the item can't be chosen.
 - **RUN**: 50% chance; on success, back to the overworld. On failure, "Couldn't escape!" and the round continues.
 - **Enemies** always FIGHT a random living party member.
-- **Messages** for every action, for example "SLIME A attacks! HERO takes 7 damage." Each holds for 40 frames or until A is pressed.
+- **Messages** for every action, for example "SLIME A attacks! HERO takes 5 damage.", shown in a message box of at least 3 rows (messages wrap). Each holds for 40 frames or until A is pressed.
+
+  > **Correction (2026-11-07, ruled in [../2026-11-07-rulings-design-review.md](../2026-11-07-rulings-design-review.md) ▸ open question 10).** The example read "HERO takes 7 damage." and the layout said "a message line". A SLIME's FIGHT on a level-1 HERO is 5 × 2 − 5 + rand(0, 1) = 5 or 6, so 7 cannot happen (rpg/strain.md ▸ Spec numbers that don't add up); and the example is 37 characters on a 20-column screen, so a single line cannot hold it. The example now uses a reachable number and the box is at least 3 rows.
 - **Death**: a member at 0 HP is down, skips turns, and can't be targeted by enemies, healed or given potions.
 - **Victory**: "Won! 7 XP, 5G." Each living member gets the full XP. A level-up shows "HERO is now level 2!"
 - **Defeat**: "The party fell..." then back to the title. Nothing since the last save is kept.
@@ -342,7 +344,9 @@ Stresses: changing hardware registers partway down the screen, per scanline, wit
 
 - **Status bar.** Lines 0–15 show a non-scrolling status bar: lap time `0'00"00` (minutes, seconds, hundredths) and speed.
 - **Sky.** Lines 16–47 show distant mountains. They scroll horizontally at 1/4 the road's curve drift.
-- **Road.** Lines 48–143. The road is a fixed background picture of a straight road. Each line's horizontal scroll is the road's curve offset for that line: offset(line) = curve × (line − 48)² / 256, where `curve` comes from the track.
+- **Road.** Lines 48–143. The road is a fixed background picture of a straight road. Each line's horizontal scroll is the road's curve offset for that line: offset(line) = curve × (143 − line)² / 256, where `curve` comes from the track.
+
+  > **Correction (2026-11-07, ruled in [../2026-11-07-rulings-design-review.md](../2026-11-07-rulings-design-review.md) ▸ open question 10).** The formula read `(line − 48)²`, which is zero at the horizon and largest at the car's line, so the near road swung out from under the car and the far road stayed put, the opposite of a pseudo-3D road; with step curves the near road jumped 90 px in one frame at each segment boundary (raster/strain.md ▸ "Likely spec error"). `(143 − line)²` anchors the road at the car and bends it toward the horizon. Q2 is unchanged: it compares against this formula.
 - **Track.** A table of segments, each a length in distance units and a curve value: straight 300 → curve 0; left 200 → −2; straight 150 → 0; right 250 → +3; straight 100 → 0. The lap is the table's total; 3 laps.
 - **Car.** `sprite car 32x16`, at the bottom center. Up accelerates (+0.05 per frame, max 4 distance units per frame); with Up released it coasts down (−0.02). Left/Right steers the car's x by 1 px/f. On curves the road drifts the car outward by curve × speed / 8 px/f. Off the road edges, speed is capped at 1.
 - **Rivals.** Two rival cars at fixed speeds of 2.5 and 3. Each is drawn with one of three sprite sizes (`rival_far 8x8`, `rival_mid 16x8`, `rival_near 32x16`), picked by its distance ahead of the player (more than 60, 20–60, or less than 20 units). Their screen y comes from the same perspective as the road.
@@ -352,6 +356,8 @@ Stresses: changing hardware registers partway down the screen, per scanline, wit
 
 - **Q1** The status bar's pixels are identical in every frame of a lap, apart from the digits.
 - **Q2** On a curve, the scroll that line 120 shows equals the formula's offset(120) exactly (gbcli can read the registers line by line).
-- **Q3** No scroll write lands outside the horizontal blank, so no line is torn (gbcli's cycle-exact trace).
+- **Q3** No SCX write lands during a line's pixel transfer (mode 3), so no line is torn (gbcli's cycle-exact trace). A write during HBlank (mode 0) or the following line's OAM scan (mode 2) is correct.
+
+  > **Correction (2026-11-07, ruled in [../2026-11-07-rulings-design-review.md](../2026-11-07-rulings-design-review.md) ▸ open question 10).** Q3 read "no scroll write lands outside the horizontal blank". SCX's fine bits are read at the start of mode 3 (Pan Docs ▸ Scrolling, cited in raster/strain.md ▸ "Q3's wording is stricter than the hardware"), so a write that slips into the next line's mode 2 tears nothing, and the old wording failed runs that looked perfect. The criterion is now the hardware's.
 - **Q4** Each line of the title water matches its formula in every frame.
 - **Q5** The total time after 3 laps, with Up held throughout and no steering, is identical between the reference interpreter and the ROM.

@@ -1,152 +1,45 @@
 # LoadHigh: grammar
 
-Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md). This is the normative grammar for edition 1. It is written to be LL(2) with one lexer-level rule (newline termination); spike S4 checks that it parses the nine-game corpus unambiguously once the corpus is transcribed.
+Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md). **The normative grammar is the executable file [`scripts/ldh.lark`](../../scripts/ldh.lark)** (Lark 1.3.1, LALR(1), contextual lexer); this page holds the lexical rules the file leaves to its postlexer and the notes a reader needs. There is one grammar, not a prose twin: `scripts/ldh_grammar_check.py` parses every fenced `ldh` block in the design set against it, and spike S4 parses the transcribed corpus. The production parser is hand-written Rust ([06-compilation.md](06-compilation.md)) and must accept exactly this language.
+
+> **Revision 1 (2026-11-07).** The EBNF that stood here was replaced by the Lark file after the review found that it did not parse the design's own examples (review F4). The constructs that changed: `spawn` and `await` are right-hand sides as well as statements; the conditional expression is Rust's `if c { a } else { b }` (ruled); `&&`, `||`, `!` are canonical (ruled); `if let`, `as!`, `+|=`, `rng`, `tileprops`, `anim`, `map … edits N | ram | double`, `sprite … dmg`, `hud`/`messages` scene declarations, `inout` parameters with `&` arguments, `while … max N`, and the test statements all have productions; record and kernel-config construction is call-shaped with Swift's labels, `Stats(hp: 1, atk: 2)`, so that `IDENT {` never starts an expression and `if x {` is unambiguous; `center "PONG" row 6` became the ordinary call `center("PONG", 6)`; `await cut` and the bare `say` statement are gone (`cut` is itself a wait, and `say` always waits, so it is written `await say`). The newline rule changed in one place, below.
 
 ## Lexical rules
 
 - **Encoding:** UTF-8. Identifiers are ASCII `[A-Za-z_][A-Za-z0-9_]*`. Non-ASCII appears only inside string literals (the font maps `♥ ● ▼ ▶` and whatever a `font` declaration adds).
 - **Comments:** `//` to end of line. `/* */` is not supported (one form; the formatter never has to choose).
-- **Newlines terminate statements.** A newline is a terminator unless the line ends with a binary operator, a comma, an opening bracket (`( [ {`), or the next line begins with `.`, `)`, `]`, `}` or `else`. `;` separates statements on one line. The lexer applies this rule and emits `TERM` tokens; the parser never sees raw newlines.
-- **Keywords** (reserved; cannot be identifiers): `actor and as asm await back break camera const continue cut cycles disabled edition else emit enum every fade false fn for from game goto held hit if in is kill let lines loop map match menu model music none not on or palette par play pool pressed press proc race raster reads record release released repeat return saved say scene self sfx song spawn sprite start suspend table targets task test text then tiles true union until use var wait when while with writes yield`.
-- **Button names** `a b start select up down left right` are keywords only after `press`, `release`, `held.`, `pressed.`, `released.`.
-- **Literals:** decimal integers `123`, hex `0xFF`, binary `0b1010`, fixed-point `1.5` / `.25` / `-0.5`, `true`, `false`, `none`, `back`, strings `"…"` with `\"`, `\\`, `\n` and `{…}` holes (03-types ▸ templates), raw triple-quoted `"""…"""` for map and picture literals (no escapes, newlines significant), and character literals `'#'` in legends.
-- **Operators**, highest precedence first: postfix `. [] ()`, unary `- not ~`, `as`, `* / %`, `+ -`, `<< >>`, `&`, `^`, `|`, `.. ..=`, `< <= > >= == != is in has`, `and`, `or`, `if then else` (expression form, lowest). `+= -= *= /= %= &= |= ^= <<= >>=` are statement-level only.
-
-## Grammar (EBNF)
-
-`{x}` zero or more, `[x]` optional, `|` alternatives, `'…'` literals, UPPER tokens.
-
-```ebnf
-file        = { item TERM } ;
-item        = game | use | const | var | enum | union | record | table | map
-            | asset | fn | proc | task | actor | pool | scene | start | test | raster ;
-
-game        = 'game' IDENT '{' field_init { ',' field_init } '}' ;          (* target, edition, mapper, sram, title *)
-use         = 'use' path [ '{' IDENT { ',' IDENT } '}' ] ;                   (* use std.platformer { Body, step } *)
-path        = IDENT { '.' IDENT } ;
-
-const       = 'const' IDENT [ ':' type ] '=' expr ;
-var         = 'var' IDENT ':' type [ '=' expr ] [ 'saved' ] ;
-enum        = 'enum' IDENT '{' IDENT { ',' IDENT } '}' ;
-union       = 'union' IDENT '{' variant { ',' variant } '}' ;
-variant     = IDENT [ '(' params ')' ] ;
-record      = 'record' IDENT '{' params '}' ;
-params      = param { ',' param } ;
-param       = IDENT ':' type [ '=' expr ] ;
-table       = 'table' IDENT ':' type '(' IDENT { ',' IDENT } ')' '{' { row TERM } '}' ;
-row         = [ IDENT ':' ] expr { expr } ;
-map         = 'map' IDENT { map_opt } 'legend' '{' legend_entry { ',' legend_entry } '}' RAWSTRING ;
-map_opt     = 'cell' INT | 'bank' ( 'auto' | INT ) | 'tiles' IDENT ;
-legend_entry= CHAR ':' ( IDENT | 'spawn' IDENT [ '(' args ')' ] [ 'in' IDENT ] [ 'on' IDENT ] | 'point' IDENT ) ;
-
-asset       = sprite | tiles | animtiles | picture | font | sfx | song | palette | tilepal ;
-sprite      = 'sprite' IDENT size [ 'from' STRING ] '(' IDENT { ',' IDENT } ')' [ anims ] ;
-anims       = '{' { IDENT ':' '[' IDENT { ',' IDENT } ']' [ 'every' INT ] TERM } '}' ;
-tiles       = 'tiles' IDENT { IDENT } [ 'from' STRING ] ;
-animtiles   = 'animtiles' IDENT '(' IDENT { ',' IDENT } ')' 'every' INT ;
-picture     = 'picture' IDENT size 'from' STRING ;
-font        = 'font' IDENT 'from' STRING ;
-sfx         = 'sfx' IDENT { IDENT } ;
-song        = 'song' IDENT [ 'from' STRING ] ;
-palette     = 'palette' IDENT '(' color { ',' color } ')' ;
-tilepal     = 'tilepal' IDENT IDENT { IDENT IDENT } ;                      (* tile kind, palette *)
-size        = INT 'x' INT ;                                                 (* lexed as one token: 16x16 *)
-
-fn          = 'fn'   IDENT '(' [ params ] ')' [ '->' type ] block ;
-proc        = 'proc' IDENT '(' [ params ] ')' [ '->' type ] block ;
-task        = 'task' IDENT '(' [ params ] ')' [ '->' type ] block ;
-asm_item    = 'asm' ( 'fn' | 'proc' ) IDENT '(' [ asm_params ] ')' [ '->' type 'in' REG ]
-              { effect } '{' 'model' block ASMBLOCK '}' ;
-asm_params  = IDENT ':' type 'in' REG { ',' IDENT ':' type 'in' REG } ;
-effect      = 'reads' '[' path { ',' path } ']' | 'writes' '[' path { ',' path } ']' | 'cycles' '<=' INT ;
-
-actor       = 'actor' IDENT size [ 'hitbox' size [ 'at' '(' INT ',' INT ')' ] ] [ 'sprite' IDENT ]
-              '{' { field TERM } { handler TERM } [ script ] '}' ;
-field       = IDENT ':' type [ '=' expr ] ;
-pool        = 'pool' IDENT ':' IDENT '[' INT ']' ;
-scene       = 'scene' IDENT '{' { field TERM } { handler TERM } [ script ] '}' ;
-start       = 'start' IDENT ;
-script      = { stmt TERM } ;
-handler     = trigger [ 'when' expr ] block ;
-trigger     = 'on' 'press' BUTTON | 'on' 'release' BUTTON
-            | 'on' 'hit' IDENT [ 'as' IDENT ]
-            | 'on' IDENT [ '(' IDENT { ',' IDENT } ')' ]                     (* an event *)
-            | 'every' ( INT | 'frame' ) | 'when' expr ;
-
-raster      = 'raster' IDENT '{' { 'lines' INT '..' INT ':' expr TERM } '}' ;  (* IDENT ∈ scx scy wx wy bgp obp0 obp1 lcdc *)
-
-test        = 'test' IDENT STRING [ 'in' IDENT ] block ;                     (* test-only statements: 07-toolchain *)
-
-block       = '{' { stmt TERM } '}' ;
-stmt        = 'let' pattern [ ':' type ] '=' expr [ 'else' block ]
-            | lvalue assign_op expr
-            | 'if' expr block { 'else' 'if' expr block } [ 'else' block ]
-            | 'match' expr '{' { arm TERM } '}'
-            | 'while' expr block | 'loop' block | 'repeat' expr block
-            | 'for' pattern 'in' expr block
-            | 'break' | 'continue' | 'return' [ expr ]
-            | 'spawn' IDENT [ '(' args ')' ] [ 'in' IDENT ] [ 'else' block ]
-            | 'kill' [ expr ] | 'goto' IDENT | 'emit' IDENT [ '(' args ')' ]
-            | 'play' IDENT | 'music' ( IDENT | 'stop' )
-            | 'text' expr 'at' '(' expr ',' expr ')' [ 'on' layer ]
-            | 'say' expr | 'await' wait_expr
-            | 'wait' ( expr | 'until' expr | 'press' BUTTON | 'release' BUTTON ) | 'yield'
-            | 'race' block 'with' block { 'with' block } [ 'finally' block ]
-            | 'par'  block 'with' block { 'with' block } [ 'finally' block ]
-            | 'suspend' ( 'others' | IDENT { ',' IDENT } ) block
-            | 'cut' [ 'fade' INT ] block
-            | 'asm' { effect } '{' 'model' block ASMBLOCK '}'
-            | call ;
-arm         = pattern [ 'if' expr ] '=>' ( expr | block ) ;
-pattern     = '_' | IDENT | IDENT '(' pattern { ',' pattern } ')' | '(' pattern { ',' pattern } ')' | literal ;
-assign_op   = '=' | '+=' | '-=' | '*=' | '/=' | '%=' | '&=' | '|=' | '^=' | '<<=' | '>>=' ;
-lvalue      = IDENT { '.' IDENT | '[' expr ']' } ;
-layer       = 'bg' | 'win' | 'hud' ;
-wait_expr   = call | 'say' expr | 'fade' ( 'in' | 'out' ) expr | 'flash' expr expr
-            | 'menu' menu_src { menu_opt } | 'dialog' expr [ 'choice' expr ] ;
-menu_src    = '[' expr { ',' expr } ']' | 'targets' expr ;
-menu_opt    = 'at' '(' expr ',' expr ')' | 'wrap' | 'axis' ( 'horizontal' | 'vertical' )
-            | 'disabled' '[' expr { ',' expr } ']' | 'cursor' IDENT | 'start' expr ;
-
-expr        = or_expr [ 'if' expr 'else' expr ] ;                            (* value if cond else other *)
-or_expr     = and_expr { 'or' and_expr } ;
-and_expr    = not_expr { 'and' not_expr } ;
-not_expr    = 'not' not_expr | cmp_expr ;
-cmp_expr    = range_expr [ ( '<' | '<=' | '>' | '>=' | '==' | '!=' | 'in' | 'has' ) range_expr | 'is' IDENT ] ;
-range_expr  = bit_expr [ ( '..' | '..=' ) bit_expr ] ;
-bit_expr    = shift_expr { ( '&' | '^' | '|' ) shift_expr } ;
-shift_expr  = add_expr { ( '<<' | '>>' ) add_expr } ;
-add_expr    = mul_expr { ( '+' | '-' ) mul_expr } ;
-mul_expr    = cast_expr { ( '*' | '/' | '%' ) cast_expr } ;
-cast_expr   = unary [ 'as' type ] ;
-unary       = ( '-' | '~' ) unary | postfix ;
-postfix     = primary { '.' IDENT | '[' expr ']' | '(' [ args ] ')' } ;
-primary     = literal | IDENT | 'self' | 'camera' | 'held' | 'pressed' | 'released'
-            | '(' expr { ',' expr } ')' | '[' [ expr { ',' expr } ] ']'
-            | IDENT '{' field_init { ',' field_init } '}'                     (* record literal *)
-            | 'any' '(' expr ',' expr ')' | 'all' '(' expr ',' expr ')' ;     (* `it` bound in the 2nd *)
-call        = path '(' [ args ] ')' ;
-args        = arg { ',' arg } ;
-arg         = [ IDENT '=' ] expr ;
-field_init  = IDENT ':' expr ;
-literal     = INT | HEX | BIN | FIXED | STRING | CHAR | 'true' | 'false' | 'none' | 'back' ;
-type        = 'u8' | 'i8' | 'u16' | 'i16' | 'u32' | 'i32' | 'bool' | 'fx' | 'px' | 'v2' | 'vel2'
-            | IDENT [ '?' ]                                                  (* enum, record, union, actor kind; `?` = may be none *)
-            | type '[' INT ']' | 'ring' '<' type ',' INT '>' | 'text' | 'map' | 'palette' | 'sfx' | 'song' ;
-```
+- **Newlines terminate statements.** A newline is a terminator unless the line ends with a binary operator, a comma, an opening bracket (`( [ {`), an assignment operator, `=>`, `->`, or one of `else`, `with`, `finally`. `;` is also a terminator. Runs of terminators collapse to one; none is emitted at the start of the file or after an opening bracket; the grammar accepts one before a closing bracket. The rule looks only at the token *before* the newline, never ahead, so the lexer is one-pass and incremental and a contextual lexer can apply it. **Consequence, as in Go:** `else`, `with` and `finally` must share a line with the `}` before them; `}` alone on a line ends the statement. The formatter writes `} else {`, and the parser's recovery names the fix when it sees `else` at the start of a line.
+  > **Changed in revision 1:** the draft rule also continued a line when the *next* line began with `.`, `)`, `]`, `}` or `else`. That needs one token of lookahead, which Lark's contextual lexer cannot give a postlexer (each token is lexed in the parser's current state), and the Rust lexer would have needed it too. The visible effect is only the Go rule above.
+- **Reserved words** (never identifiers): `actor as asm await back break const continue cut else emit enum every false fn for game goto if in inout is kill let loop map match menu music none on palette par play pool proc race raster record repeat return rng saved say scene sfx song spawn sprite start suspend table task test text tiles true union until use var wait when while with yield`. **Contextual keywords** are keywords only where the grammar expects them and identifiers elsewhere: `all allow any anim animtiles at auto axis bank bg bottom cell choice cursor cycles dialog disabled dmg double edits expect fade finally flash font frame from hit hold horizontal hud legend lines masking max messages model others out picture point power_cycle press ram reads release row rows screen seamless seed seeded set sram stop targets tear tick tilepal tileprops top vertical win within wrap writes` and the button names `a b start select up down left right` (after `press`, `release`, `hold` and `held.`/`pressed.`/`released.`). The Lark file treats every keyword contextually (the contextual lexer does that for free) and its postlexer enforces the reserved list; the Rust lexer does the same. Built-in names (`self camera held pressed released it line ticks pos frame flip pal visible`) are ordinary identifiers that the checker refuses to shadow (D-SHADOWS-BUILTIN).
+- **Literals:** decimal integers `123`, hex `0xFF`, binary `0b1010`, fixed-point `1.5` / `.25` (negative by unary minus), `true`, `false`, `none`, `back`, strings `"…"` with `\"`, `\\`, `\n` and `{…}` holes ([03-types.md](03-types.md) ▸ Templates; the hole grammar is a second small grammar applied to the string's text, not part of the token grammar), raw triple-quoted `"""…"""` for map literals and asm bodies (no escapes, newlines significant), character literals `'#'` in legends, colors `#fff` in palettes, and sizes `16x16` as one token.
+- **Operators**, highest precedence first: postfix `. [] ()`, unary `- ~ !`, `as` / `as!`, `* / %`, `+ - +| -|`, `<< >>`, `& ^ |` (one level, left-associative; parenthesize mixes), `.. ..=`, `< <= > >= == !=` and `is` (non-associative), `&&`, `||`. `if c { a } else { b }` is a primary expression. `= += -= *= /= %= &= |= ^= <<= >>= +|= -|=` are statement-level only. There is no `in`/`has` operator: write `a <= x && x < b` and `has(tiles, hazard)`.
 
 ## Notes on the grammar
 
-- **Why `with`, not `|` or `---`:** 01-language ▸ Surface decisions.
-- **`if` as an expression** uses `value if cond else other` (Python order), because `cond ? a : b` collided with `?` on optional types and the bake-off agents wrote both forms (inventory: pong/T:56 `? :`, battle.tick:33 `if … else`). One form; the formatter rewrites nothing here because `? :` doesn't parse.
-- **`spawn … else`** replaces `== none` checks. A `spawn` used as an expression (`let s = spawn …`) without `else` has type `Kind?` and must be matched or `else`-d before use; D-OPTIONAL-UNCHECKED.
-- **`let … else`** (Rust's `let-else`) covers Sokoban's `let (a, b) = history.pop() else return` (inventory: sokoban/T:49).
-- **Inline bodies:** `if c { a }` on one line is fine; `if c: a; b` is gone, so the Sokoban ambiguity (`on B: if … : undo(); moves -= 1`, sokoban/T:62) cannot be written.
-- **`K.field`** (the single live actor of kind K) is resolved by the type checker: `Ball.pos` is legal only if `Ball` has no pool and at most one live instance is provable (it is spawned outside a loop and never spawned twice without a kill between; otherwise D-KIND-NOT-SINGLETON, remedy: use a pool or a stored reference).
-- **Test statements** (`press`, `hold … for`, `tick`, `expect`, `expect within`, `screen`) are legal only inside `test` blocks; they're in [07-toolchain-cli.md](07-toolchain-cli.md) ▸ ldh test.
-- **Reserved for edition 2:** `interface`, `impl`, `where`, `static`, `pub`. They lex as keywords now so edition 1 programs never use them as names.
-- **Size tokens:** `16x16` is one token (INT `x` INT with no spaces); `a x b` as multiplication needs `*`.
+- **What is syntax and what is library.** Only waiting, spawning, scene changes, events, drawing text, suspension, cuts, raster bands and the scene's HUD/message declarations are syntax, because each changes what the compiler must allocate or schedule. `platformer.step(…)`, `grid.push(…)`, `center(…)`, `clear(…)`, `rand(a, b)`, `sin(t, p)`, `save(n)`, `clamp/min/max/abs/sign`, `floor/ceil/round`, `len`, `has`, `pool.count/first`, `ring.push/pop`, `camera.x`, `reg.*` are calls and fields of the runtime modules ([05-runtime-kernels.md](05-runtime-kernels.md)).
+- **Construction is call-shaped, with Swift's labels** (ruled, rulings ▸ Second round 2). A record, a kernel config and an actor are all built as `Name(field: value, …)`; omitted fields take their defaults; `spawn Ball(pos: (76, 68))` is the same shape, and so is a labeled call. `:` always labels and `=` only assigns; an `=`-labeled argument is D-LABEL-SPELLING, fixable. The checker tells a call from a construction by the name. This removes the `if x { … }` ambiguity that `Name { field: value }` would create (Rust forbids struct literals in that position for the same reason) and leaves `{` meaning "block" everywhere except the manifest-style items (`game`, `enum`, `union`, `record`, `tileprops`, legends).
+- **Statements are enumerated; there is no expression statement.** `spawn …` at the start of a statement is the statement form (which may carry `else { }`); `await …` at the start of a statement is the statement form.
+- **`await …` and `spawn …` are right-hand sides, not sub-expressions:** `let x = await t()`, `let c = await menu […] wrap`, `b.vx = await roll()`, `let b = spawn Ball(…) else { … }` (type `Kind?` without the `else`). They cannot appear inside a larger expression (`1 + await t()` does not parse; bind it with `let` first). Reason: their tails are open-ended, so the grammar would be ambiguous; see the correction under LALR status.
+- **`allow tear { … }` and `scene X allow tear { … }`** opt a block or a scene in to tearing (ruled, rulings ▸ Second round 1; [04-semantics.md](04-semantics.md) §7). **`goto X seamless`** opts out of the blank frames at a scene change (Second round 4).
+- **`let … else`** (Rust's `let-else`) covers both a fallible spawn, `let b = spawn Ball() else { goto Title }`, and Sokoban's `let (a, b) = history.pop() else { return }` (sokoban/T:49).
+- **`if let s = e { } else { }`** narrows a `Kind?` for one block.
+- **Match arms** are separated by newlines or commas; a body is an expression or a block; `match` is a statement in edition 1.
+- **`while c max N { }`** is the bounded loop that `fn` and `proc` bodies require ([04-semantics.md](04-semantics.md) ▸ Waiting).
+- **`inout`** marks a parameter the callee writes through; the call site writes `&place` ([03-types.md](03-types.md) ▸ Callables).
+- **Owner bodies** (`actor`, `scene`) parse as a list of members; the order *declarations, fields, handlers, script* is checked (D-ORDER), not parsed, which keeps the grammar LALR(1) and lets the formatter report a misordering as a formatting error.
+- **Test statements** parse only inside a `test` block, so `hold`, `tick`, `set`, `seed` and `expect` are ordinary identifiers in game code.
+- **`K.field`** (the single live actor of kind K) is resolved by the type checker: a kind with no `pool` has one slot ([03-types.md](03-types.md) ▸ Actor references).
+- **Error recovery** resynchronizes at `TERM` and `}`, so one bad line yields one diagnostic. Three recoveries carry fixes: `and`/`or`/`not` → `&&`/`||`/`!` (D-LOGIC-SPELLING, fixable), `a if c else b` and `c ? a : b` → `if c { a } else { b }` (D-COND-SPELLING, fixable), and `else` at the start of a line → joined to the previous `}` (D-ELSE-ON-NEW-LINE, fixable). They are recoveries, not productions: the Lark grammar rejects the forms, and the checker counts a design example that uses one as a failure.
+- **LALR status.** Every run of `uv run --no-cache scripts/ldh_grammar_check.py` first builds the grammar with Lark's `strict=True`, which raises on any shift/reduce or reduce/reduce conflict, and fails if it does; `--conflicts` also lists the resolutions Lark logs. On 2026-11-07 (after the correction below): **strict build conflict-free, 0 resolutions logged.** An LALR(1) grammar with no conflicts is unambiguous by construction, so that is the ambiguity check; an Earley re-parse was tried and dropped, because Earley needs Lark's basic lexer, which cannot keep the contextual keywords contextual. S4 reruns the strict build on the corpus.
+  > **Correction (2026-11-07, integration review).** The first revision claimed "0 shift/reduce conflicts" here. That was false: the counter never heard Lark's log (importing lark resets its logger's level, and the checker raised the level before importing), and a strict build found **79** conflicts, all from one cause: `await …` and `spawn …` were primaries whose tails are open-ended, so inside an expression `await say a || b` could not be told from `(await say a) || b`, which polluted every operator's follow set. The fix is grammatical: `await …` and `spawn …` are right-hand sides of a `let` or an assignment, never sub-expressions (every use in the design already had that shape). The checker now does the strict build on every run, and a regression test calls the counter first thing in a fresh process against a dangling-else toy grammar.
+- **Reserved for edition 2:** `interface`, `impl`, `where`, `static`, `pub` are not reserved in edition 1; an edition-2 migration (backlog) would rename collisions.
 
-## Things that look like syntax but are library
+## Checking the design's examples
 
-`platformer.step(...)`, `grid.push(...)`, `tiles_under(...)`, `rand(a, b)`, `sin(t, p)`, `aim(...)`, `save(n)`, `restore(n)`, `has_save(n)`, `link(b)`, `linked()`, `clamp/min/max/abs/sign`, `floor/ceil/round`, `len`, `pool.count/first/any/all`, `ring.push/pop/size/clear`, `camera.x/.y`, `hud top N`, `window`, `clear`, `blit`, `reg.*` are all ordinary calls and fields of the runtime modules ([05-runtime-kernels.md](05-runtime-kernels.md)). Only waiting, spawning, scene changes, events, drawing text, suspension, cuts and raster bands are syntax, because each one changes what the compiler must allocate or schedule.
+```
+uv run --no-cache scripts/ldh_grammar_check.py              # every ```ldh block in the design set
+uv run --no-cache scripts/ldh_grammar_check.py --conflicts  # plus Lark's LALR conflict log
+uv run --no-cache --with lark==1.3.1 python -I -m unittest discover -s scripts   # the script's own tests
+```
+
+Sandboxed, `uv` needs `--no-cache` and the hosts `pypi.org` and `files.pythonhosted.org` (`project/gotchas.md`).

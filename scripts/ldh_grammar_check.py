@@ -1,0 +1,284 @@
+#!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["lark==1.3.1"]
+# ///
+"""Parse every fenced ```ldh block in the design against scripts/ldh.lark.
+
+Usage:
+  uv run --no-cache scripts/ldh_grammar_check.py [--conflicts] [PATH...]
+
+PATH is a Markdown file (its ```ldh fences are extracted) or a .ldh file (parsed
+whole). With no PATH, it reads project/2026-11-07-loadhigh-design.md and
+project/design/*.md. Each failure prints as file:line:col: message, where line
+is the line in the Markdown file. The summary line counts blocks found, parsed
+and failed; exit 0 when every block parsed, 1 otherwise.
+
+Every run first builds the grammar with Lark's strict=True, which raises on any
+shift/reduce or reduce/reduce conflict; a conflict is a failure (exit 1) even if
+every block parses. --conflicts additionally lists the resolutions Lark logs
+while building the parser, for spike S4. An LALR(1) grammar with no conflicts is
+unambiguous by construction, so there is no separate ambiguity check; an Earley
+re-parse was tried and dropped, because Earley needs Lark's basic lexer, which
+cannot keep the contextual keywords contextual (`dmg` in `game X { target: dmg }`
+lexes as a keyword).
+
+This file also holds the two pieces of the language that are not in the .lark
+grammar: the newline-termination rule (02-grammar.md ▸ Lexical rules), applied
+as a Lark postlexer over _NL and SEMI tokens, and the reserved-word list.
+Tests: scripts/test_ldh_grammar_check.py.
+"""
+
+import argparse
+import glob
+import logging
+import os
+import re
+import sys
+from dataclasses import dataclass
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+GRAMMAR_PATH = os.path.join(HERE, "ldh.lark")
+REPO = os.path.dirname(HERE)
+DEFAULT_PATHS = [os.path.join(REPO, "project", "2026-11-07-loadhigh-design.md")] + sorted(
+    glob.glob(os.path.join(REPO, "project", "design", "*.md"))
+)
+
+# Words that can never be identifiers (02-grammar.md ▸ Keywords). Every other
+# keyword is contextual: a keyword only where the grammar expects it.
+RESERVED = frozenset(
+    """actor as asm await back break const continue cut else emit enum every false fn
+    for game goto if in inout is kill let loop map match menu music none on palette par
+    play pool proc race raster record repeat return rng saved say scene sfx song spawn
+    sprite start suspend table task test text tiles true union until use var wait when
+    while with yield""".split()
+)
+
+# A newline after one of these continues the statement. The rule looks only at
+# the token before the newline, never at the next one: Lark's contextual lexer
+# lexes each token in the parser's current state, so a postlexer cannot peek.
+# The grammar therefore accepts a TERM before a closing bracket, and `else`,
+# `with` and `finally` must share a line with the `}` before them, as in Go.
+CONTINUES_AFTER = frozenset(
+    """+ - * / % & | ^ << >> && || == != < <= > >= .. ..= +| -| , ( [ { = += -= *= /= %=
+    &= |= ^= <<= >>= +|= -|= => -> else with finally""".split()
+)
+LITERAL_TYPES = frozenset(("STRING", "RAWSTRING", "CHAR"))
+
+
+@dataclass
+class Tok:
+    type: str
+    value: str
+    line: int
+    column: int
+
+
+@dataclass
+class Block:
+    path: str
+    line: int  # 1-based line of the first code line, in `path`
+    code: str
+
+
+class FenceError(Exception):
+    pass
+
+
+class ReservedWordError(Exception):
+    def __init__(self, tok):
+        super().__init__(f"{tok.line}:{tok.column}: `{tok.value}` is a reserved word")
+        self.tok = tok
+
+
+_FENCE_OPEN = re.compile(r"^(\s*)```ldh\s*$")
+_FENCE_CLOSE = re.compile(r"^\s*```\s*$")
+
+
+def extract_blocks(text, path):
+    """Return the fenced ```ldh blocks of a Markdown text, dedented to the fence."""
+    blocks, lines = [], text.split("\n")
+    i = 0
+    while i < len(lines):
+        m = _FENCE_OPEN.match(lines[i])
+        if not m:
+            i += 1
+            continue
+        indent, start = m.group(1), i + 1
+        body = []
+        j = start
+        while j < len(lines) and not _FENCE_CLOSE.match(lines[j]):
+            line = lines[j]
+            body.append(line[len(indent):] if line.startswith(indent) else line.lstrip())
+            j += 1
+        if j >= len(lines):
+            raise FenceError(f"{path}:{i + 1}: unterminated ```ldh fence")
+        blocks.append(Block(path, start + 1, "".join(l + "\n" for l in body)))
+        i = j + 1
+    return blocks
+
+
+def _continues_after(tok):
+    return tok.type not in LITERAL_TYPES and tok.value in CONTINUES_AFTER
+
+
+def terminate(tokens):
+    """Apply the newline rule, streaming: _NL and SEMI become TERM, runs of TERM
+    collapse to one, and no TERM follows an opener or starts the file."""
+    prev = None  # the last token yielded, TERM included
+    for tok in tokens:
+        if tok.type == "IDENT" and tok.value in RESERVED:
+            raise ReservedWordError(tok)
+        if tok.type in ("_NL", "SEMI"):
+            if prev is None or prev.type == "TERM":
+                continue
+            if tok.type == "_NL" and _continues_after(prev):
+                continue
+            tok = Tok("TERM", "", tok.line, tok.column)
+        yield tok
+        prev = tok
+
+
+def _grammar(grammar_text):
+    if grammar_text is not None:
+        return grammar_text
+    with open(GRAMMAR_PATH, encoding="utf-8") as f:
+        return f.read()
+
+
+def build_parser(grammar_text=None, debug=False, strict=False):
+    """Build the Lark LALR parser (ldh.lark by default) with the newline-rule
+    postlexer. `strict=True` makes Lark raise GrammarError on any conflict."""
+    from lark import Lark, Token
+    from lark.lark import PostLex
+
+    class LdhPostLexer(PostLex):
+        always_accept = ("_NL", "SEMI")
+
+        def process(self, stream):
+            # Streaming on purpose: the contextual lexer must not run ahead of the parser.
+            toks = (Tok(t.type, str(t), t.line, t.column) for t in stream)
+            for t in terminate(toks):
+                yield Token(t.type, t.value, line=t.line, column=t.column)
+
+    return Lark(_grammar(grammar_text), parser="lalr", lexer="contextual",
+                postlex=LdhPostLexer(), debug=debug, strict=strict)
+
+
+def strict_error(grammar_text=None):
+    """Build with strict=True; return None, or Lark's message naming the first conflict.
+
+    Lark builds the LALR tables (where strict mode raises GrammarError on any
+    conflict) before the lexer. The lexer's own strict check, terminal-regex
+    overlap, needs the optional `interegular` package, which is not a dependency
+    here; when Lark asks for it, the LALR check has already passed and this
+    returns None. Adding `lark[interegular]` would turn that check on.
+    """
+    from lark.exceptions import GrammarError, LexError
+
+    try:
+        build_parser(grammar_text, strict=True)
+    except GrammarError as e:
+        return str(e)
+    except LexError as e:
+        if "interegular" not in str(e):
+            raise
+    return None
+
+
+def check_code(parser, code):
+    """Parse one program; return None on success or `line:col: message`."""
+    from lark.exceptions import UnexpectedInput
+
+    try:
+        parser.parse(code)
+    except ReservedWordError as e:
+        return str(e)
+    except UnexpectedInput as e:
+        got = getattr(e, "token", None)
+        got = f"unexpected `{got}`" if got is not None else "unexpected input"
+        exp = sorted(getattr(e, "expected", None) or getattr(e, "allowed", None) or [])
+        exp = f"; expected one of {', '.join(exp[:8])}" if exp else ""
+        return f"{e.line}:{e.column}: {got} ({e.__class__.__name__}){exp}"
+    return None
+
+
+def collect_conflicts(grammar_text=None):
+    """Capture Lark's shift/reduce resolutions while a debug parser is built.
+
+    Lark must be imported *before* the logger's level is raised: `import lark`
+    sets the 'lark' logger to CRITICAL, which once silenced this function on its
+    first call in a fresh process (the CLI printed 0 while strict mode found 79).
+    """
+    import lark  # noqa: F401  (import-time side effect on the logger, see above)
+
+    records = []
+
+    class H(logging.Handler):
+        def emit(self, record):
+            msg = record.getMessage()
+            if "conflict" in msg.lower():
+                records.append(msg)
+
+    logger = logging.getLogger("lark")
+    h = H()
+    logger.addHandler(h)
+    old = logger.level
+    logger.setLevel(logging.DEBUG)
+    try:
+        build_parser(grammar_text, debug=True)
+    finally:
+        logger.setLevel(old)
+        logger.removeHandler(h)
+    return records
+
+
+def load_blocks(paths):
+    blocks = []
+    for path in paths:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        if path.endswith(".ldh"):
+            blocks.append(Block(path, 1, text))
+        else:
+            blocks.extend(extract_blocks(text, path))
+    return blocks
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("paths", nargs="*", default=DEFAULT_PATHS)
+    ap.add_argument("--conflicts", action="store_true", help="print LALR conflicts Lark resolved")
+    args = ap.parse_args(argv)
+
+    # The grammar must be conflict-free: a strict build is part of every run.
+    strict = strict_error()
+    if strict is not None:
+        print(f"error: ldh.lark has an LALR conflict: {strict.strip()}")
+    if args.conflicts:
+        conflicts = collect_conflicts()
+        print(f"lalr conflicts resolved by lark: {len(conflicts)}")
+        for c in conflicts:
+            print(f"  {c}")
+
+    parser = build_parser()
+    try:
+        blocks = load_blocks(args.paths)
+    except FenceError as e:
+        print(f"error: {e}")
+        return 1
+
+    failed = 0
+    for b in blocks:
+        err = check_code(parser, b.code)
+        if err is not None:
+            failed += 1
+            line, _, rest = err.partition(":")
+            print(f"{b.path}:{b.line + int(line) - 1}:{rest}")
+    print(f"grammar: {'conflict-free (strict build)' if strict is None else 'CONFLICTS'}  "
+          f"files: {len(args.paths)}  blocks: {len(blocks)}  parsed: {len(blocks) - failed}  failed: {failed}")
+    return 1 if failed or strict is not None else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

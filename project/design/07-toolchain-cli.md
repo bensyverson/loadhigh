@@ -1,31 +1,33 @@
 # LoadHigh: toolchain and CLI
 
-Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md). Binding guide: `agents-md/modules/cli-design.md` (house CLI rules). Sibling: gbcli, whose protocol `ldh` speaks.
+Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md). Binding guide: `agents-md/modules/cli-design.md` (house CLI rules). Sibling: gbcli, whose protocol `ldh` speaks. The verbs below are edition 1's; what the [index](../2026-11-07-loadhigh-design.md) ▸ Edition 1 defers is absent, not stubbed.
 
 ## Rust workspace
 
 ```
 loadhigh/
   crates/
-    ldh-syntax     lexer, parser, lossless CST, AST; no I/O
-    ldh-check      resolution, types, effects (writes/waits), CFG checks → typed AST + diagnostics
-    ldh-lower      typed AST → LIR; layouts, schedules, banks
-    ldh-ir         the LIR types (serde), the math tables (SIN/ATAN/rand), the trace types
-    ldh-vm         LIR interpreter, two-instance link pairing, budget model, test runner
-    ldh-gb         LIR → RGBDS asm; the runtime's asm as embedded files; .sym emission
-    ldh-std        the std modules and kernels as embedded .ldh sources, plus their tests
-    ldh-assets     asset manifest: resolves names to files, computes handles, calls gbcli for conversion
-    ldh-lint       lint catalog over typed AST and LIR
-    ldh-fix        machine-applicable edits (from diagnostics and lints) and edition migrations
-    ldh-fmt        CST → canonical text
-    ldh-diag       Diagnostic type, codes, rendering (text and JSON), remedy strings
-    ldh-oracle     drives gbcli by its protocol; compares traces
-    ldh            the thin executable: argv → library calls → output; holds no decisions
+    ldh-syntax     lexer, parser, lossless CST, AST                          core
+    ldh-check      resolution, types, effects (writes/reads/waits), CFG checks → typed AST + diagnostics   core
+    ldh-tables     the arithmetic primitives (fx/px multiply, as, division) and SIN/ATAN/rand, one source for both executors   core
+    ldh-interp     typed-AST interpreter: scheduler, memory model, debug checks, framebuffer, test runner   core
+    ldh-lower      typed AST → LIR; layouts, schedules, banks, the pattern table   core
+    ldh-ir         the LIR types (serde) and the trace types                       core
+    ldh-gb         LIR → RGBDS asm text; the hardware layer's asm as embedded files; .sym emission   core
+    ldh-std        the std modules and kernels as embedded .ldh sources, plus their tests   core
+    ldh-diag       Diagnostic type, codes, rendering (text and JSON), remedy strings   core
+    ldh-lint       lint catalog over the typed AST                                    core
+    ldh-fix        machine-applicable edits from diagnostics and lints                core
+    ldh-fmt        CST → canonical text                                               core
+    ldh-assets     asset manifest: resolves names to files, computes handles, calls gbcli for conversion   host
+    ldh-oracle     drives gbcli by its protocol; compares traces                     host
+    ldh            the thin executable: argv → library calls → output; holds no decisions   host
 ```
 
 - **Library + thin executable:** every verb is a function in a library crate with a typed input and a typed result; `crates/ldh` renders. Tests drive the binary against fixtures in a temp directory, asserting bytes and exit codes (cli-design ▸ Building one).
-- **Shared types across the gbcli seam:** `ldh-oracle` and `ldh-assets` depend on gbcli's `protocol` crate (path dependency while the two repos are siblings; a git dependency pinned to a commit once either moves) and build its `Request`/`Op` structs directly. `ldh` never defines a twin of a gbcli wire type. The reverse never happens: gbcli does not depend on `ldh`. The one type that flows *to* gbcli, the symbol table, is RGBDS's `.sym` format, which gbcli already reads.
-- **Dependencies** (each needs Ben's ask-before-adding): `serde`/`serde_json` (the protocol crate already needs them); nothing else planned. Argument parsing is hand-written over `std::env::args`, as gbcli's Q5 leans; no `clap`. PNG decoding is gbcli's problem (it calls `rgbgfx`).
+- **Portability (the `core` column).** The core crates do **no I/O, spawn no processes, and assume no threads and no wall clock**: they take source text and byte slices in and hand structures out, so they compile to `wasm32` unchanged. The interpreter does not draw: it hands out a 160×144 framebuffer (and the audio event list) per tick, and a host renders it to a PNG (`ldh run --shot`), a terminal or a canvas. Only the `host` crates touch files, `gbcli serve` and the clock. This is what keeps the browser IDE in `project/backlog.md` possible without designing it now; the house principle is library + thin executable, and a core that cannot run without a filesystem is not a library.
+- **Shared types across the gbcli seam:** `ldh-oracle` and `ldh-assets` depend on gbcli's `protocol` crate (path dependency while the two repos are siblings; a git dependency pinned to a commit once either moves) and build its `Request`/`Op` structs directly. `ldh` never defines a twin of a gbcli wire type. The `--keys` grammar is parsed by gbcli's own `parse_keys` into its `KeyEvent`s, so the key language cannot fork (review F20). The reverse never happens: gbcli does not depend on `ldh`. The one type that flows *to* gbcli, the symbol table, is RGBDS's `.sym` format, which gbcli already reads.
+- **Dependencies** (each needs Ben's ask-before-adding): `serde`/`serde_json` (the protocol crate already needs them); nothing else planned. Argument parsing is hand-written over `std::env::args`, as gbcli's Q5 leans; no `clap`. PNG decoding is gbcli's problem (it calls `rgbgfx`); `.pix` and its codec are backlog.
 - **Future LSP:** `ldh-syntax` + `ldh-check` + `ldh-diag` are already position-aware and incremental per file; an LSP is a new thin executable, not a refactor.
 
 ## Verbs
@@ -35,31 +37,32 @@ loadhigh/
 | class | verb | does | exit |
 |---|---|---|---|
 | Help | `ldh` | the primer: what it is, verbs by class, the first command (`ldh new mygame && ldh run mygame --ticks 120 --shot first.png`); ≤ 40 lines | 0 |
-| Help | `ldh help <topic>`, `<verb> --help` (one worked example each), `recipes`, `schema <grammar|ir|trace|test|diagnostics>`, `doctor`, `version` | no preconditions | 0 |
-| Read | `check [path]` | parse, type, effects, budgets that need no build; prints diagnostics | 0 none; 1 findings |
+| Help | `ldh help <topic>`, `<verb> --help` (one worked example each), `recipes`, `exit-codes`, `schema <grammar|ir|trace|test|diagnostics|tables>`, `doctor`, `version` | no preconditions | 0 |
+| Read | `check [path] [--deny-warnings]` | parse, type, effects, budgets that need no build; prints diagnostics; **warnings never change the exit code** unless `--deny-warnings` | 0 no errors; 1 errors |
 | Read | `lint [path] [--only CODE] [--deny CODE]` | the lint catalog | 0 / 1 |
 | Read | `budget [path] [--wram] [--rom] [--oam] [--vram] [--writes] [--cycles]` | the static report (06-compilation ▸ Budgets) | 0; 1 if any budget is over |
 | Read | `ir [path] [--scene S] [--script T]` | the LIR, text or `--json` | 0 |
 | Read | `fmt --check` | would the formatter change anything | 0 / 1 |
-| Act | `new <name> [--kernel platformer|grid|topdown|shmup|battle|blocks]` | a game that checks, runs and builds; one example per genre ships here | 0 |
+| Read | `assets show <name> [--png out.png]` | the converted frames as text, or a contact sheet via gbcli's view | 0 |
+| Act | `new <name> [--kernel platformer|grid]` | a game that checks, runs and builds; one example per edition-1 genre ships here | 0 |
 | Act | `fmt [path]` | rewrite in canonical form; prints the files it changed | 0 |
-| Act | `fix [path] [--only CODE] [--edition N] [--dry-run]` | apply machine-applicable fixes and migrations; prints a one-line-per-edit report | 0; 3 if the file changed since `--rev` |
-| Act | `run <path> [--ticks N] [--keys "A@10 -A@12 …"] [--keys-file f] [--scene S] [--seed N] [--sram f] [--shot out.png] [--trace out.jsonl] [--state]` | interpret; `--shot` renders the logical view (tiles + sprites, no raster) to PNG; `--state` prints the compared state at the end | 0; 1 if a debug check fired (overflow, bounds, lag) unless `--allow-debug` |
-| Act | `test [path] [--only ID] [--on interp|rom|both]` | run `test` blocks on the interpreter and, with `--on rom`, build and run the same inputs in gbcli, checking `expect`s through reads | 0 all pass; 1 any fail |
-| Act | `build <path> [--out dir] [--target dmg|gbc|both]` | emit asm, run `gbcli build` by protocol, return the ROM path and the `.sym` | 0; 4 if gbcli failed to build (its diagnostic, mapped to `.ldh` lines, attached) |
+| Act | `fix [path] [--only CODE] [--dry-run] [--rev h]` | apply machine-applicable fixes; prints a one-line-per-edit report | 0; 3 if a file changed since its `--rev` |
+| Act | `run <path> [--ticks N] [--keys "A@10 -A@12 …"] [--keys-file f] [--scene S] [--seed N] [--sram f] [--shot out.png] [--trace out.jsonl] [--state]` | interpret; `--shot` renders the framebuffer to PNG; `--state` prints the compared state at the end | 0; 1 if a debug check fired (overflow, bounds, checked narrowing, writes over B, loop bound) unless `--allow-debug` |
+| Act | `test [path] [--only ID] [--std] [--on interp|rom|both]` | run `test` blocks on the interpreter and, with `--on rom`, build and run the same inputs in gbcli, checking `expect`s through reads; `--std` runs the standard library's own tests | 0 all pass; 1 any fail |
+| Act | `build <path> [--out dir]` | emit asm, run `gbcli build` by protocol, return the ROM path and the `.sym` (DMG only in edition 1) | 0; 4 if gbcli failed to build (its diagnostic, mapped to `.ldh` lines, attached) |
 | Act | `trace <path> --ticks N [--keys …]` | the interpreter's JSONL trace | 0 |
-| Act | `oracle <path> --ticks N [--keys …] [--seed N]` | build, run both sides, compare tick by tick; print the first divergence | 0 agree; 1 diverge (first tick, field, both values, LIR block); 5 gbcli missing |
-| Act | `measure <path> [--scene S] [--ticks N]` | gbcli's cycle profile attributed to LIR blocks beside the static estimate | 0; 1 if any tick overran |
-| Act | `fuzz <path> --ticks N --runs K [--seed N]` | random inputs on the interpreter; reports debug checks, lag, unreached scenes/handlers; writes a `--keys-file` reproducer per finding | 0 / 1 |
-| Act | `play <path>` | **deferred**: see Open questions; edition 1 says "build, then open the ROM in SameBoy" | 5 |
+| Act | `oracle <path> --ticks N [--keys …] [--seed N]` | build, run both sides, compare tick by tick; print the first divergence | 0 agree; 1 diverge (first tick, field, both values, both sides' statements); 5 gbcli missing |
+| Act | `measure <path> [--scene S] [--ticks N]` | gbcli's cycle profile attributed to source statements through the `.sym` | 0; 1 if any tick overran |
 
-Assertion verbs (`check`, `lint`, `budget`, `test`, `oracle`, `fmt --check`) return 1 on a finding so `&&` branches. Everything that waits has a budget (`--ticks`, `--runs`, a 60 s wall guard that says it is not reproducible) and ends with exit 3 on exhaustion.
+Deferred and therefore **not verbs** in edition 1 (an unknown verb is usage error 2 with the primer's verb list; nothing returns "environment" for a feature that doesn't exist, review F20): `play`, `fuzz`, `undo`, `fix --edition`, `measure --asm`, `assets export/import`. Each is in `project/backlog.md`.
+
+Assertion verbs (`check`, `lint`, `budget`, `test`, `oracle`, `fmt --check`) return 1 on a finding so `&&` branches. Everything that waits has a budget (`--ticks`, a 60 s wall guard that says it is not reproducible) and ends with exit 3 on exhaustion.
 
 **Exit codes** are the house table verbatim (0 success / 1 clean negative / 2 usage / 3 conflict or budget / 4 target unreadable or unbuildable / 5 environment). `ldh help exit-codes` prints it.
 
-**Revisions.** `check`, `lint` and `budget` print a content hash of the inputs (`rev: h-3f9a…`); `fix` and `fmt` accept `--rev` and refuse with exit 3 if the files changed, so an agent that reasons about a diagnostic and then fixes never edits a file it hasn't seen.
+**Revisions.** `check`, `lint` and `budget` print a content hash **per file** (`rev: src/battle.ldh h-3f9a…`), scoped as narrowly as the data allows (cli-design ▸ Reads carry a revision); `fix` and `fmt` accept `--rev` per file and refuse with exit 3 only for a file that changed, so an agent fixing two files in sequence does not fail its second edit (review F20).
 
-**Identity.** `--as <name>` or `LDH_AS` is recorded in `ldh`'s append-only log (`.ldh/events.jsonl`: verb, args, rev before/after, result) for every mutating verb (`new`, `fmt`, `fix`, `build`). `ldh undo` reverts the last `fix`/`fmt` for an identity from the log's stored diffs, refusing on a rev mismatch.
+**Identity.** `--as <name>` or `LDH_AS` is recorded in `ldh`'s append-only log (`.ldh/events.jsonl`: verb, args, rev before/after, result) for every mutating verb (`new`, `fmt`, `fix`, `build`). The log is what a future `undo` would read (backlog).
 
 ## `ldh test`: acceptance behaviors in the language
 
@@ -71,21 +74,27 @@ test X1 "camera holds until the hero passes x 96" in Level1 {
   tick 30
   expect camera.x == Hero.pos.x + 8 - 96
 }
-test R4 "a save round-trips" in Overworld {
-  gold = 77; save(0)
-  gold = 0
-  expect restore(0) and gold == 77
+
+test R4 "a save round-trips across a power cycle" in Overworld {
+  set gold = 77
+  press start
+  press a                      // the status menu's SAVE entry in this game
+  power_cycle
+  set gold = 0
+  press start
+  expect within 10: gold == 77
 }
 ```
 
-- Test statements: `press b [, b…]` (one tick, with the press), `hold b for N`, `hold b until cond within N`, `tick N`, `release b`, `expect cond` (fails with both sides' values), `expect within N: cond` (polls each tick), `expect lag == 0`, `expect oam.max_per_line <= 10`, `screen "file.png" masking sprites|hud|edits` (gbcli screenshot diff, `--on rom` only; the scroller's X2), `set x = e` (any field), `seed N`, `sram "file"`.
+- Test statements: `press b [, b…]` (one tick, with the press), `hold b for N`, `hold b until cond within N`, `tick N`, `release b`, `expect cond` (fails with both sides' values), `expect within N: cond` (polls each tick), `expect lag == 0`, `expect tear == 0`, `expect oam.max_per_line <= 10`, `screen "file.png" masking sprites|hud|edits` (gbcli screenshot diff, `--on rom` only; the scroller's X2), `set place = e` (any field of the compared state), `seed N`, `sram "file"`, `power_cycle` (gbcli's `power_cycle` op; the interpreter resets everything but SRAM).
+- **What runs where.** Every statement above runs on both targets, because each is an input, a poke or read of the compared state, or a power cycle, all of which gbcli can do through its protocol. **A test may also call game code** (`save(0)`, a `proc`); those statements are **interpreter-only**: with `--on rom` such a test is reported `skipped on rom: calls save at :2`, never silently passed (review F19). The spec's acceptance behaviors are written in the portable subset wherever a button sequence reaches the behavior, as R4 above does.
 - `in Scene` starts the test there with the scene's defaults; without it, from `start`.
-- The spec's acceptance behaviors are transcribed into the nine example games as `test` blocks; they're the corpus for S4 and the regression suite for the toolchain.
-- `--on rom` runs the identical input script through gbcli (`run --keys …`), reads the compared state through the `.sym`, and evaluates `expect`s on the interpreter's side against the ROM's values; so a test that passes on the interpreter and fails on the ROM is an oracle failure, reported as such, not as a game bug.
+- The spec's acceptance behaviors are transcribed into the example games as `test` blocks; they're the corpus for S4 and the regression suite for the toolchain.
+- `--on rom` runs the identical input script through gbcli (`run --keys …`), reads the compared state through the `.sym`, and evaluates `expect`s against the ROM's values; a test that passes on the interpreter and fails on the ROM is an oracle failure, reported as such, not as a game bug.
 
 ## How `ldh` talks to gbcli
 
-`ldh` spawns `gbcli serve` and speaks JSON Lines over stdio using gbcli's `protocol` crate types: `build` (asm → ROM), `run` with `--keys` tokens and `until "u32[wTicks] >= N"`, `read` on symbol expressions for the trace, `shot` for `screen` assertions, `measure` for cycles, `checkpoint`/`restore` to bisect a divergence (binary search over ticks reuses one session). `ldh doctor` checks `gbcli` on `PATH` and its protocol version (a `version` op; a mismatch is exit 5 with "install gbcli ≥ x"). Every gbcli error (`code`, `remedy`) is passed through verbatim with `ldh`'s own line mapping prepended, never rewritten (one truth about the failure).
+`ldh` spawns `gbcli serve` and speaks JSON Lines over stdio using gbcli's `protocol` crate types [V `crates/protocol/src/request.rs` ▸ `Op`, 2026-11-07]: `build` (asm → ROM), `run` with `--keys` tokens and `until "u32[wTicks] >= N"`, `read` on symbol expressions for the trace, `shot` for `screen` assertions, `measure` for cycles, `checkpoint`/`restore` to bisect a divergence (binary search over ticks reuses one session), `power_cycle` for R4-style tests, `sym` for the symbol table. `ldh doctor` checks `gbcli` on `PATH` and its protocol version through gbcli's **`doctor`** op (there is no `version` op [V request.rs]; if `doctor`'s reply lacks a protocol version, that is a one-line gbcli ask); a mismatch is exit 5 with "install gbcli ≥ x". gbcli has **no `assets` op and no two-machine op today** [V request.rs]; the first is an asked-for gbcli leaf (R12), the second is why link is outside edition 1. Every gbcli error (`code`, `remedy`) is passed through verbatim with `ldh`'s own line mapping prepended, never rewritten (one truth about the failure).
 
 ## Determinism
 
@@ -94,7 +103,7 @@ The same inputs produce the same bytes: `check`, `build` (the asm is byte-stable
 ## The agent loop this is built for
 
 ```
-ldh new rpg --kernel battle   →  edit  →  ldh check . && ldh test .   →  ldh fix . ; ldh fmt .
+ldh new platformer --kernel platformer  →  edit  →  ldh check . && ldh test .   →  ldh fix . ; ldh fmt .
 →  ldh build . && ldh test . --on rom   →  ldh oracle . --ticks 3600   →  ldh measure .
 ```
 

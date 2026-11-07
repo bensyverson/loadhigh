@@ -1,0 +1,226 @@
+// LoadHigh edition-1 grammar, executable with Lark 1.3.1 (LALR(1), contextual lexer).
+//
+// This file IS the normative grammar: project/design/02-grammar.md links here and
+// does not restate the productions. The production parser is hand-written Rust
+// (06-compilation.md) and must accept exactly this language; S4 checks it.
+//
+// Two things live outside this file, in scripts/ldh_grammar_check.py:
+//   1. Newline termination. The lexer emits _NL and SEMI; the postlexer turns them
+//      into TERM per 02-grammar.md ▸ Lexical rules, looking only at the token before
+//      the newline, collapsing runs, and emitting none after an opening bracket or at
+//      the start of the file. So every list below is TERM-separated, with an optional
+//      TERM before its closing bracket and none after its opening one.
+//   2. Reserved words. Lark's contextual lexer makes every keyword contextual; the
+//      postlexer rejects an IDENT whose text is in the reserved list.
+//
+// Everything that is a *contextual* keyword in 02-grammar.md (at, row, top, hold,
+// expect, …) is an anonymous literal here and lexes as IDENT anywhere else.
+
+%declare TERM
+
+start: (item (TERM item)*)? TERM?
+
+?item: game | use | const | var | rng | enum | union | record | table | map
+     | asset | tileprops | fn | proc | task | asm_item | actor | pool | scene
+     | start_item | test | raster
+
+// ---- items -----------------------------------------------------------------
+
+game: "game" IDENT "{" field_init ("," field_init)* ","? TERM? "}"
+use: "use" path ("{" IDENT ("," IDENT)* "}")?
+path: IDENT ("." IDENT)*
+const: "const" IDENT (":" type)? "=" expr
+var: "var" IDENT ":" type ("=" expr)? "saved"?
+rng: "rng" IDENT ("seeded" INT)?
+enum: "enum" IDENT "{" IDENT ("," IDENT)* ","? TERM? "}"
+union: "union" IDENT "{" variant ("," variant)* ","? TERM? "}"
+variant: IDENT ("(" params ")")?
+record: "record" IDENT "{" params "}"
+params: param ("," param)* ","? TERM?
+param: "inout"? IDENT ":" type ("=" expr)?
+
+table: "table" IDENT ":" type "(" IDENT ("," IDENT)* ")" "{" (row (TERM row)*)? TERM? "}"
+row: (IDENT ":")? cell+
+cell: literal | "-" (INT | FIXED) | path | "(" cell ("," cell)* ")"
+
+map: "map" IDENT map_opt* "legend" "{" legend_entry ("," legend_entry)* ","? TERM? "}" RAWSTRING
+map_opt: "cell" INT | "bank" ("auto" | INT) | "tiles" IDENT | "edits" INT | "ram" | "double"
+legend_entry: CHAR ":" (IDENT | "spawn" IDENT ("(" args ")")? ("in" IDENT)? | "point" IDENT)
+
+?asset: sprite | tiles | animtiles | picture | font | sfx | song | palette | tilepal
+sprite: "sprite" IDENT SIZE ("from" STRING ("dmg" STRING)?)? "(" IDENT ("," IDENT)* ")" anims?
+anims: "{" (anim_def (TERM anim_def)*)? TERM? "}"
+anim_def: IDENT ":" "[" IDENT ("," IDENT)* "]" ("every" INT)?
+tiles: "tiles" IDENT ("from" STRING)? "(" IDENT ("," IDENT)* ")"
+animtiles: "animtiles" IDENT "(" IDENT ("," IDENT)* ")" "every" INT
+picture: "picture" IDENT SIZE "from" STRING
+font: "font" IDENT "from" STRING
+sfx: "sfx" IDENT+ ("from" STRING)?
+song: "song" IDENT ("from" STRING)?
+palette: "palette" IDENT "(" color ("," color)* ")"
+color: IDENT | COLOR
+tilepal: "tilepal" IDENT IDENT ("," IDENT IDENT)*
+tileprops: "tileprops" IDENT "{" prop ("," prop)* ","? TERM? "}"
+prop: IDENT ":" "[" IDENT ("," IDENT)* "]"
+
+fn: "fn" IDENT "(" params? ")" ("->" type)? block
+proc: "proc" IDENT "(" params? ")" ("->" type)? block
+task: "task" IDENT "(" params? ")" ("->" type)? block
+asm_item: "asm" ("fn" | "proc") IDENT "(" asm_params? ")" ("->" type "in" REG)? effect* "{" "model" block TERM? RAWSTRING TERM? "}"
+asm_params: asm_param ("," asm_param)*
+asm_param: IDENT ":" type "in" REG
+effect: "reads" "[" path ("," path)* "]" | "writes" "[" path ("," path)* "]" | "cycles" "<=" INT
+
+actor: "actor" IDENT SIZE ("hitbox" SIZE ("at" "(" INT "," INT ")")?)? ("sprite" IDENT)? "{" owner_body "}"
+scene: "scene" IDENT ("allow" "tear")? "{" owner_body "}"
+// Order (decls, fields, handlers, script) is checked, not parsed: D-ORDER.
+owner_body: (member (TERM member)*)? TERM?
+?member: scene_decl | field | handler | stmt
+scene_decl: "hud" ("top" | "bottom") INT | "messages" "rows" INT "at" "row" INT
+field: IDENT ":" type ("=" expr)?
+pool: "pool" IDENT ":" IDENT "[" INT "]"
+start_item: "start" IDENT
+
+handler: trigger ("when" expr)? block
+trigger: "on" "press" button | "on" "release" button
+       | "on" "hit" IDENT ("as" IDENT)?
+       | "on" IDENT ("(" IDENT ("," IDENT)* ")")?
+       | "every" (INT | "frame") | "when" expr
+button: "a" | "b" | "start" | "select" | "up" | "down" | "left" | "right"
+
+raster: "raster" IDENT "{" (band (TERM band)*)? TERM? "}"
+band: "lines" INT ".." INT ":" expr
+
+// Test statements are grammatical only inside a test block (07-toolchain-cli.md).
+test: "test" IDENT STRING ("in" IDENT)? test_block
+test_block: "{" (tstmt (TERM tstmt)*)? TERM? "}"
+?tstmt: stmt | test_stmt
+test_stmt: "press" button ("," button)*
+         | "hold" button ("for" expr | "until" expr "within" expr)
+         | "release" button
+         | "tick" expr
+         | "expect" "within" expr ":" expr
+         | "expect" expr
+         | "screen" STRING ("masking" IDENT ("," IDENT)*)?
+         | "set" place "=" expr
+         | "seed" INT
+         | "sram" STRING
+         | "power_cycle"
+
+// ---- statements ------------------------------------------------------------
+
+block: "{" (stmt (TERM stmt)*)? TERM? "}"
+
+?stmt: let_stmt | assign | if_stmt | if_let | match_stmt | while_stmt | loop_stmt
+     | repeat_stmt | for_stmt | break_stmt | continue_stmt | return_stmt
+     | spawn_stmt | kill_stmt | goto_stmt | emit_stmt | play_stmt | music_stmt | anim_stmt
+     | text_stmt | await_stmt | wait_stmt | yield_stmt | race_stmt | par_stmt
+     | suspend_stmt | cut_stmt | allow_stmt | call_stmt
+
+// `await …` and `spawn …` are right-hand sides, never sub-expressions: their tails
+// (`say expr`, `menu … start expr`, `(args)`, `in pool`) are open-ended, so inside an
+// expression the parser could not tell `await say a || b` from `(await say a) || b`.
+let_stmt: "let" pattern (":" type)? "=" rhs ("else" block)?
+assign: place assign_op rhs
+rhs: expr | await_expr | spawn_expr
+assign_op: "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" | SAT_ADD_EQ | SAT_SUB_EQ
+place: IDENT | place "." IDENT | place "[" expr "]"
+call_stmt: place "(" args? ")"
+if_stmt: "if" expr block ("else" "if" expr block)* ("else" block)?
+if_let: "if" "let" pattern "=" expr block ("else" block)?
+match_stmt: "match" expr "{" (arm (_arm_sep arm)*)? _arm_sep? "}"
+_arm_sep: TERM | ","
+arm: pattern ("if" expr)? "=>" (expr | block)
+while_stmt: "while" expr ("max" INT)? block
+loop_stmt: "loop" block
+repeat_stmt: "repeat" expr block
+for_stmt: "for" pattern "in" expr block
+break_stmt: "break"
+continue_stmt: "continue"
+return_stmt: "return" expr?
+spawn_stmt: "spawn" IDENT ("(" args ")")? ("in" IDENT)? ("else" block)?
+kill_stmt: "kill" expr?
+goto_stmt: "goto" IDENT "seamless"?
+emit_stmt: "emit" IDENT ("(" args ")")?
+play_stmt: "play" IDENT
+music_stmt: "music" (IDENT | "stop" | "pause")
+anim_stmt: "anim" (IDENT | "none")
+text_stmt: "text" expr "at" "(" expr "," expr ")" ("on" layer)?
+layer: "bg" | "win"
+await_stmt: "await" wait_expr
+wait_stmt: "wait" (expr | "until" expr | "press" button | "release" button)
+yield_stmt: "yield"
+race_stmt: "race" block ("with" block)+ ("finally" block)?
+par_stmt: "par" block ("with" block)+ ("finally" block)?
+suspend_stmt: "suspend" ("others" | IDENT ("," IDENT)*) block
+cut_stmt: "cut" ("fade" INT)? block
+allow_stmt: "allow" "tear" block
+
+wait_expr: place "(" args? ")" | "say" expr | "fade" ("in" | "out") expr
+         | "menu" menu_src menu_opt* | "dialog" expr ("choice" expr)?
+menu_src: "[" expr ("," expr)* ","? TERM? "]" | "targets" expr
+menu_opt: "at" "(" expr "," expr ")" | "wrap" | "axis" ("horizontal" | "vertical")
+        | "disabled" "[" expr ("," expr)* "]" | "cursor" IDENT | "start" expr
+
+pattern: "_" | path ("(" pattern ("," pattern)* ")")? | "(" pattern ("," pattern)* ")" | literal
+
+// ---- expressions -----------------------------------------------------------
+
+?expr: or_expr
+?or_expr: and_expr | or_expr "||" and_expr
+?and_expr: not_expr | and_expr "&&" not_expr
+?not_expr: "!" not_expr | cmp_expr
+?cmp_expr: range_expr | range_expr cmp_op range_expr | range_expr "is" IDENT
+cmp_op: "<" | "<=" | ">" | ">=" | "==" | "!="
+?range_expr: bit_expr | bit_expr (".." | "..=") bit_expr
+?bit_expr: shift_expr | bit_expr ("&" | "^" | "|") shift_expr
+?shift_expr: add_expr | shift_expr ("<<" | ">>") add_expr
+?add_expr: mul_expr | add_expr ("+" | "-" | SAT_ADD | SAT_SUB) mul_expr
+?mul_expr: cast_expr | mul_expr ("*" | "/" | "%") cast_expr
+?cast_expr: unary | unary ("as" | AS_BANG) type
+?unary: ("-" | "~") unary | postfix
+?postfix: primary | postfix "." IDENT | postfix "[" expr "]" | postfix "(" args? ")"
+?primary: literal | IDENT
+        | "(" expr ("," expr)* ")"
+        | "[" (expr ("," expr)* ","? TERM?)? "]"
+        | if_expr
+if_expr: "if" expr "{" expr TERM? "}" "else" ("{" expr TERM? "}" | if_expr)
+spawn_expr: "spawn" IDENT ("(" args ")")? ("in" IDENT)?
+await_expr: "await" wait_expr
+
+// Labels are Swift's: `Stats(hp: 12)`, `spawn Ball(pos: (76, 68))`. `=` only assigns
+// (an `=`-labeled argument is D-LABEL-SPELLING, fixable).
+args: arg ("," arg)* ","? TERM?
+arg: (IDENT ":")? (expr | "&" place)
+field_init: IDENT ":" expr
+literal: INT | HEX | BIN | FIXED | STRING | CHAR | "true" | "false" | "none" | "back"
+
+type: path "?"?
+    | type "[" INT "]"
+    | "ring" "<" type "," INT ">"
+    | "text" | "map" | "sprite" | "tiles" | "palette" | "sfx" | "song" | "picture" | "font"
+
+// ---- terminals -------------------------------------------------------------
+
+IDENT: /[A-Za-z_][A-Za-z0-9_]*/
+SIZE.2: /[0-9]+x[0-9]+/
+HEX.2: /0x[0-9A-Fa-f_]+/
+BIN.2: /0b[01_]+/
+FIXED.2: /[0-9]+\.[0-9]+|\.[0-9]+/
+INT: /[0-9]+/
+RAWSTRING.3: /"""[\s\S]*?"""/
+STRING: /"(\\.|[^"\\\n])*"/
+CHAR: /'(\\.|[^'\\])'/
+COLOR: /#[0-9A-Fa-f]{3,6}/
+REG: /(hl|de|bc|a|b|c|d|e|h|l)\b/
+AS_BANG.2: "as!"
+SAT_ADD_EQ.2: "+|="
+SAT_SUB_EQ.2: "-|="
+SAT_ADD.1: "+|"
+SAT_SUB.1: "-|"
+SEMI: ";"
+_NL: /(\r?\n[ \t]*)+/
+COMMENT: /\/\/[^\n]*/
+WS: /[ \t]+/
+%ignore COMMENT
+%ignore WS

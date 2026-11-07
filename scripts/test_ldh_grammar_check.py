@@ -1,0 +1,258 @@
+"""Tests for ldh_grammar_check.py.
+
+Run the whole scripts suite with:
+  uv run --no-cache --with lark==1.3.1 python -I -m unittest discover -s scripts
+The parse tests need lark; the extractor and newline-rule tests do not.
+"""
+
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ldh_grammar_check as gc  # noqa: E402
+
+
+def toks(*pairs):
+    """Build tokens from (type, value) pairs; newlines are ("_NL", "\\n")."""
+    out = []
+    line = 1
+    for ty, val in pairs:
+        out.append(gc.Tok(ty, val, line, 1))
+        if ty == "_NL":
+            line += 1
+    return out
+
+
+def shape(tokens):
+    return [t.type if t.type == "TERM" else t.value for t in tokens]
+
+
+class ExtractBlocks(unittest.TestCase):
+    def test_finds_an_ldh_block_with_its_first_code_line(self):
+        text = "# Title\n\n```ldh\nvar x: u8 = 1\n```\n"
+        blocks = gc.extract_blocks(text, "d.md")
+        self.assertEqual(len(blocks), 1)
+        self.assertEqual(blocks[0].path, "d.md")
+        self.assertEqual(blocks[0].line, 4)
+        self.assertEqual(blocks[0].code, "var x: u8 = 1\n")
+
+    def test_ignores_other_languages(self):
+        text = "```python\nx = 1\n```\n```ldh\nvar y: u8 = 2\n```\n```\nplain\n```\n"
+        blocks = gc.extract_blocks(text, "d.md")
+        self.assertEqual([b.code for b in blocks], ["var y: u8 = 2\n"])
+
+    def test_two_blocks_keep_their_own_lines(self):
+        text = "```ldh\na = 1\n```\ntext\n```ldh\nb = 2\nc = 3\n```\n"
+        blocks = gc.extract_blocks(text, "d.md")
+        self.assertEqual([b.line for b in blocks], [2, 6])
+        self.assertEqual(blocks[1].code, "b = 2\nc = 3\n")
+
+    def test_indented_fence_is_dedented(self):
+        text = "- item\n\n  ```ldh\n  var x: u8 = 1\n    y = 2\n  ```\n"
+        blocks = gc.extract_blocks(text, "d.md")
+        self.assertEqual(blocks[0].code, "var x: u8 = 1\n  y = 2\n")
+        self.assertEqual(blocks[0].line, 4)
+
+    def test_unterminated_fence_is_an_error(self):
+        with self.assertRaises(gc.FenceError) as cm:
+            gc.extract_blocks("```ldh\nvar x: u8 = 1\n", "d.md")
+        self.assertIn("d.md:1", str(cm.exception))
+
+
+class NewlineRule(unittest.TestCase):
+    def term(self, *pairs):
+        return shape(gc.terminate(toks(*pairs)))
+
+    def test_newline_terminates_a_statement(self):
+        got = self.term(("IDENT", "a"), ("_NL", "\n"), ("IDENT", "b"))
+        self.assertEqual(got, ["a", "TERM", "b"])
+
+    def test_line_ending_in_binary_operator_continues(self):
+        got = self.term(("IDENT", "a"), ("PLUS", "+"), ("_NL", "\n"), ("IDENT", "b"))
+        self.assertEqual(got, ["a", "+", "b"])
+
+    def test_line_ending_in_comma_or_open_bracket_continues(self):
+        for v in (",", "(", "[", "{", "=", "+=", "=>", "->"):
+            got = self.term(("X", "f"), ("X", v), ("_NL", "\n"), ("IDENT", "b"))
+            self.assertEqual(got, ["f", v, "b"], v)
+
+    def test_line_ending_in_else_or_with_continues(self):
+        for v in ("else", "with", "finally"):
+            got = self.term(("X", "}"), ("X", v), ("_NL", "\n"), ("X", "{"))
+            self.assertEqual(got, ["}", v, "{"], v)
+
+    def test_rule_uses_no_lookahead_so_a_closer_on_the_next_line_gets_a_term(self):
+        # Lark's contextual lexer lexes each token in the parser's current state, so
+        # the postlexer cannot peek; the grammar allows a TERM before a closer instead.
+        got = self.term(("IDENT", "a"), ("_NL", "\n"), ("X", "}"))
+        self.assertEqual(got, ["a", "TERM", "}"])
+
+    def test_semicolon_is_a_terminator(self):
+        got = self.term(("IDENT", "a"), ("SEMI", ";"), ("IDENT", "b"))
+        self.assertEqual(got, ["a", "TERM", "b"])
+
+    def test_consecutive_terminators_collapse(self):
+        got = self.term(("IDENT", "a"), ("SEMI", ";"), ("_NL", "\n"), ("_NL", "\n"), ("IDENT", "b"))
+        self.assertEqual(got, ["a", "TERM", "b"])
+
+    def test_leading_terminators_are_dropped_and_trailing_ones_collapse_to_one(self):
+        got = self.term(("_NL", "\n"), ("IDENT", "a"), ("_NL", "\n"), ("SEMI", ";"))
+        self.assertEqual(got, ["a", "TERM"])
+
+    def test_string_literal_that_looks_like_an_operator_still_terminates(self):
+        got = self.term(("IDENT", "a"), ("STRING", '"+"'), ("_NL", "\n"), ("IDENT", "b"))
+        self.assertEqual(got, ["a", '"+"', "TERM", "b"])
+
+    def test_term_takes_the_line_of_the_newline_that_made_it(self):
+        out = list(gc.terminate(toks(("IDENT", "a"), ("_NL", "\n"), ("_NL", "\n"), ("IDENT", "b"))))
+        self.assertEqual([t.type for t in out], ["IDENT", "TERM", "IDENT"])
+        self.assertEqual(out[1].line, 1)
+
+    def test_else_on_its_own_line_does_not_continue(self):
+        # Like Go: `} else {` must share a line, because the rule cannot look ahead.
+        got = self.term(("X", "}"), ("_NL", "\n"), ("X", "else"))
+        self.assertEqual(got, ["}", "TERM", "else"])
+
+    def test_reserved_word_used_as_identifier_is_an_error(self):
+        with self.assertRaises(gc.ReservedWordError):
+            list(gc.terminate(toks(("IDENT", "while"))))
+
+
+DANGLING_ELSE = r"""
+start: s
+s: "if" "c" s | "if" "c" s "else" s | "x"
+%import common.WS
+%ignore WS
+"""
+
+
+class Conflicts(unittest.TestCase):
+    """The conflict report must hear Lark's shift/reduce log on its first call in a
+    fresh process; lark's import resets the 'lark' logger's level, which once
+    silenced it (the CLI reported 0 while strict mode found 79)."""
+
+    def test_toy_dangling_else_is_reported_in_a_fresh_process(self):
+        import subprocess
+
+        code = (
+            "import sys; sys.path.insert(0, %r); import ldh_grammar_check as g; "
+            "print(len(g.collect_conflicts(%r)))" % (os.path.dirname(os.path.abspath(__file__)), DANGLING_ELSE)
+        )
+        out = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=True)
+        self.assertEqual(out.stdout.strip(), "1", out.stderr)
+
+    def test_strict_build_names_the_toy_conflict(self):
+        err = gc.strict_error(DANGLING_ELSE)
+        self.assertIsNotNone(err)
+        self.assertIn("Shift/Reduce", err)
+
+    def test_ldh_grammar_is_conflict_free_under_strict(self):
+        self.assertIsNone(gc.strict_error())
+
+    def test_ldh_grammar_reports_zero_conflicts(self):
+        self.assertEqual(gc.collect_conflicts(), [])
+
+
+class Parse(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.parser = gc.build_parser()
+
+    def ok(self, code):
+        err = gc.check_code(self.parser, code)
+        self.assertIsNone(err, err)
+
+    def bad(self, code):
+        self.assertIsNotNone(gc.check_code(self.parser, code))
+
+    def test_items_and_actor(self):
+        self.ok(
+            "game Pong { target: dmg, edition: 1 }\n"
+            "sprite ball 8x8 (dot)\n"
+            "sfx blip bloop\n"
+            "var p1: u8 = 0\n"
+            "actor Ball 8x8 sprite ball {\n"
+            "  vx: i8 = 1\n"
+            "  on hit Paddle as p when moving { vx = -vx; play blip }\n"
+            "  every frame { pos.x += vx }\n"
+            "}\n"
+            "start Title\n"
+        )
+
+    def test_if_expression_and_logic_operators(self):
+        self.ok("proc f() { let x = if a && !b || c { 1 } else { 2 } }\n")
+
+    def test_python_conditional_and_ternary_do_not_parse(self):
+        self.bad("proc f() { let x = 1 if c else 2 }\n")
+        self.bad("proc f() { let x = c ? 1 : 2 }\n")
+
+    def test_let_else_spawn_and_await_expression(self):
+        self.ok(
+            "scene S {\n"
+            "  loop {\n"
+            "    let b = spawn Ball(pos: (76, 68)) else { goto Title }\n"
+            "    let i = await menu [\"A\", \"B\"] wrap\n"
+            "    await say \"hi\"\n"
+            "    wait until b.pos.x < -8 || b.pos.x > 160\n"
+            "  }\n"
+            "}\n"
+        )
+
+    def test_inout_param_and_ampersand_argument(self):
+        self.ok(
+            "proc step(inout body: State, k: Body) { body.n += 1 }\n"
+            "proc go() { step(&hero_body, HERO) }\n"
+        )
+
+    def test_bounded_while_and_record_constructor(self):
+        self.ok("fn f(n: u8) -> u8 { while n > 0 max 16 { n -= 1 }; return Stats(hp: 1, atk: 2).hp }\n")
+
+    def test_multiline_constructor_and_match(self):
+        self.ok(
+            "const B = platformer.Body(\n"
+            "  accel: 0.125, decel: 0.25,\n"
+            "  jump: -4,\n"
+            ")\n"
+            "proc g(c: Choice) {\n"
+            "  match c {\n"
+            "    Pick(i) => { use_item(i) }\n"
+            "    Back => {}\n"
+            "  }\n"
+            "}\n"
+        )
+
+    def test_map_table_test_block_and_raster(self):
+        self.ok(
+            "map room cell 16 ram legend { '#': wall, '.': floor, '@': spawn Hero } \"\"\"\n"
+            "#{#*18}#\n"
+            "\"\"\"\n"
+            "table foes: Stats (hp, atk, def) {\n"
+            "  SLIME: 12 5 2\n"
+            "  BAT:    9 6 1\n"
+            "}\n"
+            "test P2 \"paddle stops at the top\" in Play {\n"
+            "  hold up for 200\n"
+            "  expect Paddle.pos.y == 8\n"
+            "  power_cycle\n"
+            "  expect within 30: p1 == 0\n"
+            "}\n"
+            "raster scx { lines 0..16: 0; lines 48..144: road[line] }\n"
+        )
+
+    def test_allow_tear_and_seamless_goto(self):
+        self.ok("scene Boss allow tear {\n  allow tear { blit(arena, 0, 2) }\n  goto Title seamless\n}\n")
+
+    def test_await_and_spawn_are_not_sub_expressions(self):
+        self.bad("proc f() { let x = 1 + await t() }\n")
+        self.ok("proc f() { x = await t() }\n")
+
+    def test_equals_label_does_not_parse(self):
+        self.bad("proc f() { let s = Stats(hp = 1) }\n")
+
+    def test_reserved_word_as_name_fails(self):
+        self.bad("var loop: u8 = 1\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

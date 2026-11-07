@@ -1,21 +1,23 @@
 # LoadHigh: diagnostics, lints, fixes and formatting
 
-Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md). Every item in the catalogs cites the bake-off mistake it is grounded in (file:line under `project/bakeoff/`; `S` = `strain.md`, `T` = the `.tick` file), from the mistake inventory gathered for this design. The goal is testable: **an agent fixes a diagnosed error in one turn** (spike S6's criterion).
+Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md). Every item in the catalogs cites the bake-off mistake it is grounded in (file:line under `project/bakeoff/`; `S` = `strain.md`, `T` = the `.tick` file). The goal is testable: **an agent fixes a diagnosed error in one turn** (spike S6's criterion).
+
+> **Revision 1 (2026-11-07).** The draft cited "the mistake inventory gathered for this design" and the index counted "54 concrete mistakes". No such file exists in the repo (review F24); the count and the word are withdrawn, and each catalog row stands on its own file:line citation, which is the evidence. The reviewer spot-checked 34 of those citations and found them to hold, with rpg/S:45 a loose fit for L-SHARED-CURSOR (it is about rendering state; the shared cursor is rpg/S:133 alone, now cited so).
 
 ## Style guide for messages
 
 1. **Name the thing by its path, say what happened, say the next command or edit.** `rpg.ldh:234 in task walk: calling task arrive() with await adds no tick, but arrive never waits. Declare it proc (ldh fix --only D-TASK-NEVER-WAITS).`
 2. **Show the value, not the type name alone.** For arithmetic: `0.05 is not exact in fx; using 0.05078125 (13/256). Neighbors: 0.046875 (12/256).`
 3. **One diagnostic per cause.** Error recovery suppresses cascades: an unresolved name reports once and types as `error`, which unifies with anything.
-4. **Every code has a remedy string, and a test enumerates the catalog** asserting each remedy is non-empty and each example message renders byte-for-byte (gbcli does the same for its error codes).
+4. **Every code has a remedy string, and a test enumerates the catalog** asserting each remedy is non-empty and each example message renders byte-for-byte (gbcli does the same for its error codes). **A second test greps the design and the code for any code not in the catalog** (review F21).
 5. **Machine-applicable fixes are marked** `fixable` and carry the edit (range + replacement) in `--json`; `ldh fix` applies them. A fix must never change meaning silently: fixes that change behavior (saturating add, making a `var` a scene field) are *suggestions* an agent applies with `--only CODE`.
 6. **Positions are `file:line:col`** plus the enclosing item (`in actor Hero, handler on hit Walker`), because agents navigate by item name more than by line.
-7. **Warnings go to stderr as `warning:` lines; `--json` puts them in `warnings`.** stdout stays the API.
-8. **Severity words:** `error` (won't compile), `warning` (compiles; probably wrong), `lint` (compiles; style or risk), `note` (context attached to another diagnostic).
+7. **Warnings go to stderr as `warning:` lines; `--json` puts them in `warnings`.** stdout stays the API. Warnings never change an exit code without `--deny-warnings`.
+8. **One prefix per severity, and the catalog is the only source of codes:** `D-` error (won't compile), `W-` warning (compiles; probably wrong), `L-` lint (compiles; style or risk); `note` is context attached to another diagnostic and has no code. (**Revision 1:** the draft mixed `W-` codes with `D-… (warning)`; review F21.)
 
 ## Diagnostics catalog (starter)
 
-Codes are stable identifiers; the number is never reused. `fixable` means `ldh fix` applies it.
+Codes are stable identifiers; a code is never reused. `fixable` means `ldh fix` applies it.
 
 | code | message (example) | remedy | grounded in |
 |---|---|---|---|
@@ -23,35 +25,47 @@ Codes are stable identifiers; the number is never reused. `fixable` means `ldh f
 | D-TASK-WITHOUT-AWAIT `fixable` | `step is a task; calling it without await discards its waits` | `write await step(d), or make step a proc` | sokoban/T:61-62 |
 | D-AWAIT-NOT-TASK `fixable` | `await on proc control(), which cannot wait` | `drop the await` | round3/respawn.tick:9 |
 | D-PROC-WAITS | `proc hurt reaches wait at :3 via say` | `declare it task and call it with await` | — |
-| D-FN-IMPURE | `fn score_text writes field msg at :2` | `make it a proc, or return the value` | blocks/T:174-178 |
-| D-LOOP-WITHOUT-WAIT | `loop in scene Play can run forever within one tick: the path if leading { … } reaches the loop head without a wait` | `add yield on that path, or wait until` | blocks/T:442-466, survey ▸ Céu |
+| D-FN-IMPURE `fixable` when used only as a statement | `fn score_text writes field msg at :2` | `make it a proc, or return the value` | blocks/T:174-178 |
+| D-LOOP-WITHOUT-WAIT | `loop in scene Play can run forever within one tick: the path if leading { … } reaches the loop head without a wait` | `add yield on that path, wait until …, or bound it with max N` | blocks/T:442-466, survey ▸ Céu |
+| D-LOOP-UNBOUNDED | `while in proc find_target has no bound` | `write while c max 8 { }` | round3/battle.tick:47 (review F5) |
 | D-RACE-BRANCH-NEVER-WAITS | `race branch 2 contains only every frame, which does not block; the race would end at once` | `move the handler outside the race, or wait until … in the branch` | platformer/S:25 |
 | D-RECURSION | `task walk calls itself via step` | `use a loop with a bound, or a ring` | 03-types |
-| D-INEXACT-LITERAL (warning) `fixable` | `0.05 is not exact in fx; using 0.05078125 (13/256); neighbor 0.046875 (12/256)` | `write 0.05078125, or 13/256` | raster/S:21,36,65 |
 | D-LITERAL-RANGE | `144 does not fit fx (max 127.996) in vel.x` | `use px, or a smaller value` | topdown/S:98, shmup/S:19 |
-| D-NARROWING | `assigning i16 to u8 field hp loses bits` | `write as u8 (interpreter-checked) or as! u8 (wraps)` | shmup/S:86 |
-| D-SIGNED-INTO-UNSIGNED | `atk * 2 - def is i16 and may be negative; dmg is u8` | `clamp it: max(0, …) as u8` | rpg/S:251, battle.tick:35 |
-| D-SHIFT-SIGNED-DIVIDE (warning) | `curve >> 8 on a signed value rounds toward −∞; / 256 rounds toward zero` | `write / 256 if you meant division` | raster/S:14 |
-| D-MATCH-NOT-EXHAUSTIVE `fixable` | `match on Action misses Heal, Run` | `add the arms (fix inserts them with todo bodies)` | ruling 1 |
+| D-NARROWING | `assigning i16 (hp - d) to u8 field hp loses bits` | `write as u8 (interpreter-checked) or as! u8 (wraps); clamp first if it may be negative: max(0, …) as u8` | shmup/S:86, rpg/S:251, battle.tick:35 |
+| D-MIXED-WIDTH | `u16 ticks with fx 0.5: fx holds ±127.996` | `(ticks as fx) * 0.5 (interpreter-checked), or use px` | review F3 |
+| D-MATCH-NOT-EXHAUSTIVE `fixable` | `match on Action misses Heal, Run` | `add the arms (fix inserts them with empty bodies)` | ruling 1 |
 | D-OPTIONAL-UNCHECKED | `w may be none here (spawn in walkers can fail)` | `use spawn … else { }, or if let w = …` | shmup CANNOT, scroller/T:147 |
 | D-OPTIONAL-VALUE | `u8? is not a type; only actor references are optional` | `use a union or a sentinel` | — |
-| D-KIND-NOT-SINGLETON | `Walker.pos: Walker is spawned in a loop at :31, so there may be several` | `use a pool and a reference` | calibration ▸ Tick |
+| D-REF-ACROSS-WAIT | `w: Walker is held across wait 30, and Walker can be killed (level.ldh:88)` | `declare it Walker? and narrow after the wait` | review F16 |
+| D-PARAM-READONLY | `body is a read-only parameter of step; it writes body.grounded` | `declare it inout body: State and call step(&body, …)` | review F2 |
+| D-EXCLUSIVITY | `step(&party[i], &party[j]): two inout arguments may alias` | `pass one, or split the call` | rulings ▸ 7 |
 | D-SHADOWS-FIELD | `local cpu shadows field cpu` | `rename one` | calibration ▸ Tick name clash |
-| D-FRAME-FIELD-CLASH | (none: separate namespaces) | — | scroller/S:26, platformer/T:144/164 |
+| D-SHADOWS-BUILTIN | `let ticks = 0 shadows the built-in ticks` | `rename it` | 02-grammar |
 | D-UNKNOWN-FRAME `fixable` | `sprite hero has no frame run3; nearest: run1, run2` | `use run2, or add the frame to the sheet` | 09-assets |
 | D-UNKNOWN-NAME | `hurt is not declared; nearest: hurt_t, Hurt` | `declare it, or fix the spelling` | round3/respawn.tick:11 |
 | D-AMBIGUOUS-NAME | `step: std.grid.step and std.platformer.step both imported` | `write grid.step or platformer.step` | cli-design |
 | D-TEMPLATE-HOLE-NOT-ADDRESSABLE | `template stored in msg has hole {atk * 2}, which has no address` | `let d = atk * 2 first` | rpg/S:154 |
-| D-TEXT-OVERFLOWS (warning) | `"{name} takes {d} damage." can expand to 26 columns; the message box is 18` | `shorten, or messages rows 4` | rpg/S:250 |
 | D-WAIT-ZERO | `wait 0 waits nothing` | `delete it, or yield` | — |
-| D-LINK-TWICE | `link() called twice in one tick: Play's handler and the handshake` | `goto takes effect next tick; call link once per owner` | blocks/S:91 |
 | D-EVENT-CYCLE | `emit Hit → on Hit emits Hit` | `break the cycle` | 04-semantics |
-| D-ROM-INTO-RAM | `assigning table row foes.SLIME (ROM) into field stats` | `copy the fields you change` | shmup/S:69, topdown/S:81 (aliasing) |
-| D-WRITES-EXCEED-BUDGET | `blit title_pic writes 360 tiles in one tick; the budget is B=N outside a cut` | `wrap it in cut { }` | scroller X7, rpg blit |
+| D-FINALLY-EFFECT | `finally block calls goto` | `finally may only write; move the goto after the race` | review N5 |
+| D-ROM-WRITE | `foe_kinds.SLIME.hp is in ROM` | `copy the row into a record first` | shmup/S:69, topdown/S:81 |
+| D-WRITES-EXCEED-BUDGET | `blit title_pic writes 360 tiles in one tick; the budget is B=N outside a cut` | `wrap it in cut { }, declare the map double, or opt in with allow tear { }` | scroller X7, rpg blit, review F1, rulings ▸ Second round 1 |
+| D-LABEL-SPELLING `fixable` | `Stats(hp = 1): arguments are labeled with :, = assigns` | `ldh fix rewrites it to hp: 1` | rulings ▸ Second round 2 |
+| D-MAP-NEEDS-STORAGE | `map level is written by settile at :40 but declares neither ram nor edits` | `map level … ram (80 bytes) or … edits 64` | review F1 |
+| D-DOUBLE-WITH-WINDOW | `map well is double and scene Play declares hud bottom 2: both need the second map` | `draw the panel on the background or with sprites` | review F1 |
+| D-BAND-NOT-TABLE | `band lines 48..144 computes curve * (line - 48) * (line - 48) / 256 per line (≈ 10k M-cycles)` | `precompute into a table and index it by line` | raster/S:33, review F8 |
 | D-WRAM-OVERFLOW | `scene Level1 needs 9,120 bytes; 8,192 available. Largest: pool walkers 2,304 (6 × 384)` | `shrink a pool, or move fields to var` | — |
 | D-ROM-OVERFLOW | `bank 3 overflows by 1,200 bytes: map level2 (9,000) …` | `bank N on a map, or split the scene` | scroller banks |
 | D-ASM-UNDECLARED-ACCESS | `asm present_road writes wCamX, not in writes []` | `add it to writes` | NESFab employs |
-| D-MAP-EDITS-OVERFLOW (runtime, interpreter) | `map level1 recorded 65 edits; capacity 64` | `map … edits 128` | 05-runtime |
+| D-ASSET-MISSING | `sprite hero: assets/sprites/hero.png not found` | `add the file, or from "path"` | 09-assets |
+| D-ASSET-FRAME-COUNT | `hero.png has 4 frames; the declaration names 5` | `match the declaration to the sheet` | 09-assets |
+| D-ORDER | `handler on press a at :12 comes before field hp at :14` | `fields, then handlers, then the script (ldh fmt --check names it)` | 02-grammar |
+| D-LOGIC-SPELLING `fixable` | `and is spelled && in LoadHigh` | `ldh fix rewrites it` | rulings ▸ 6 |
+| D-COND-SPELLING `fixable` | `a if c else b is spelled if c { a } else { b }` | `ldh fix rewrites it` | rulings ▸ 6; pong/T:56, battle.tick:33 |
+| D-ELSE-ON-NEW-LINE `fixable` | `else must share a line with the } before it` | `ldh fix joins them` | 02-grammar |
+| D-MAP-EDITS-OVERFLOW (interpreter, run time) | `map level1 recorded 65 edits; capacity 64` | `map … edits 128` | 05-runtime |
+
+**Warnings** (`W-`, compile; `--deny-warnings` promotes): W-INEXACT-LITERAL `fixable` (`0.05 is not exact in fx; using 0.05078125 (13/256); neighbor 0.046875 (12/256)`; raster/S:21,36,65), W-SHIFT-SIGNED-DIVIDE (raster/S:14), W-TEXT-OVERFLOWS (rpg/S:250), W-INDEX-UNCHECKED, W-OAM-OVERSUBSCRIBED, W-RAW-REGISTER, W-MIXED-U32. Each has an entry in the same table format in the catalog file; they are listed here by name so the grep test has one place to look.
 
 ## Lint catalog (starter)
 
@@ -64,33 +78,34 @@ Lints are on by default at `lint` severity; `--deny` promotes one to an error in
 | L-HANDLER-WAITS | an `on hit`/`on press` handler that waits: triggers during the wait are dropped | shmup/S:27, topdown/S:63 |
 | L-HIT-EDGE-WANTS-LEVEL | `on hit` where the body re-checks an invulnerability timer: sustained overlap won't re-fire | shmup/S:28 |
 | L-EVERY-AWAIT-CADENCE | `every N { await t() }` where `t` waits M: the effective period is N (not N+M); informs | shmup/T:162 |
-| L-LINK-NOT-FIRST | a `link` call in a handler that isn't the owner's first | blocks/T:498-500 |
+| L-LINK-NOT-FIRST | a `link` call in a handler that isn't the owner's first (link is backlog; the lint ships with it) | blocks/T:498-500 |
 | L-VAR-RESET-IN-SCENE | a `var` assigned at a scene's start and read only in that scene | blocks/T:479-489, platformer/S:66 |
 | L-WAIT-IN-LOOP-NO-GUARD | `wait N` inside a scene loop while a `suspend others` task exists elsewhere (the author may want `suspend`) | topdown/S:22 |
 | L-SPAWN-ORDER-DEPENDENCE | two actor kinds whose handlers read each other's `pos` in the same phase | scroller/S:27 |
 | L-DIVIDE-IN-LOOP | non-constant `/` or `%` in `every frame` | cost (06) |
-| L-SHARED-CURSOR | two `menu` results assigned to one field | rpg/S:45,133 |
+| L-SHARED-CURSOR | two `menu` results assigned to one field | rpg/S:133 |
 | L-SAVE-WITHOUT-HAS | `restore` with no `has_save` check in the scene | rpg/S:274 |
-| L-TEXT-ON-BG-SCROLLING | `text … on bg` in a scene with a moving camera | shmup/S:20 |
+| L-TEXT-ON-BG-SCROLLING | `text … on bg` in a scene with a moving camera; points at `on win` and the second window segment | shmup/S:20 |
 | L-HARDCODED-MAP | an actor passing a map literal where its scene has a current map | topdown/T:153 |
-| L-INEXACT-DEFAULT-FIELD | a field default that is an inexact fx literal (same as D-INEXACT-LITERAL, but at declaration) | raster |
+| L-INEXACT-DEFAULT-FIELD | a field default that is an inexact fx literal (W-INEXACT-LITERAL at a declaration) | raster |
 | L-LONG-FILE | a module over 400 lines | house principle |
 | L-UNUSED | unused fields, consts, frames, sfx, tests never referenced | — |
 | L-MAGIC-NUMBER | the same non-trivial literal three times in one module | strongly typed principle |
-| L-SATURATE-SCORE | `+=` on a `u32` named `*score*` without `+|=` | ruling 3 |
 
-## `ldh fix`: fixes and editions
+Style lints such as L-SATURATE-SCORE are backlog (ruled).
 
-- **Fixes** are the `fixable` diagnostics and lints: each carries an edit; `ldh fix` applies all (or `--only CODE`), re-checks, and refuses to apply a fix whose re-check introduces a new error (reported as `skipped: would introduce D-…`). Output: one line per edit, `file:line code → replacement`. `--dry-run` prints the diff. `--rev` guards against concurrent edits (07-toolchain).
-- **Editions.** `game { edition: 1 }` pins the language version. An edition is a frozen grammar+semantics; a new edition ships with a migration table (`rename keyword X→Y`, `rewrite construct A as B`) that `ldh fix --edition 2` applies, Go-fix style, then bumps the manifest. A program is always compiled under its own edition, so old games keep building with new toolchains. Semantics changes that cannot be migrated mechanically (a changed default order) are refused with a list of the sites to review.
+## `ldh fix`
+
+- **Fixes** are the `fixable` diagnostics and lints: each carries an edit; `ldh fix` applies all (or `--only CODE`), re-checks, and refuses to apply a fix whose re-check introduces a new error (reported as `skipped: would introduce D-…`). Output: one line per edit, `file:line code → replacement`. `--dry-run` prints the diff. `--rev` guards against concurrent edits, per file (07-toolchain).
 - **What fix never does:** change a numeric result without a `--only` opt-in, delete code, or reorder handlers (order is meaning).
+- **Editions.** `game { edition: 1 }` is required and pins the language version; a program is compiled under its own edition. Migrations between editions (`fix --edition N`, Go-fix style) are backlog until an edition 2 exists (ruled).
 
 ## `ldh fmt`: one canonical form
 
-- 2-space indentation; one statement per line (the formatter splits `a; b`); `{` on the same line; `} else {` joined; one blank line between items, none inside handlers shorter than 8 lines; aligned table columns (right-aligned numbers, left-aligned names); map literals untouched; trailing commas removed; spaces around binary operators and after commas; `and`/`or` never wrapped before the operator; a line over 100 columns is wrapped after the lowest-precedence operator or after a comma.
+- 2-space indentation; one statement per line (the formatter splits `a; b`); `{` on the same line; `} else {`, `} with {` and `} finally {` joined (the grammar requires it, 02-grammar); one blank line between items, none inside handlers shorter than 8 lines; aligned table columns (right-aligned numbers, left-aligned names); map literals untouched; a trailing comma kept in a multi-line argument list and removed from a single-line one; spaces around binary operators and after commas; `&&`/`||` never wrapped before the operator; a line over 100 columns is wrapped after the lowest-precedence operator or after a comma.
 - Comments are preserved in place; a comment on its own line stays on its own line.
-- Field, handler and script order inside an actor is *not* reordered (handler order is semantic), but the formatter errors (`fmt --check` exit 1 with D-ORDER) when fields follow handlers, since the grammar requires fields first.
-- The formatter is idempotent and golden-tested on the nine games; `fmt --check` is part of `ldh test`'s default run for the std library.
+- Field, handler and script order inside an actor is *not* reordered (handler order is semantic), but the formatter errors (`fmt --check` exit 1 with D-ORDER) when fields follow handlers, since the checker requires fields first.
+- The formatter is idempotent and golden-tested on the example games; `fmt --check` is part of `ldh test --std`.
 
 ## Error recovery and "fix in one turn"
 
