@@ -25,4 +25,4 @@ scene Title:
 
 ## Credits and license
 
-By Ben Syverson. License to be decided.
+By Ben Syverson. MIT license; see [LICENSE](LICENSE).

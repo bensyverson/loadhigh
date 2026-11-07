@@ -17,3 +17,11 @@ Python's `__pycache__` checks source mtime (1 s resolution) and size. A mutation
 ## 2026-11-07 — A heredoc whose last line is a code fence loses that line
 
 Writing a plan with `cat > file <<'EOF'` drops a closing triple-backtick when it is the heredoc's final line (seen twice), so `job import` reports "no importable tasks found". Write plan docs with the Write tool, or check the file's tail before importing.
+
+## 2026-11-07 — `uv` needs `--no-cache` in the sandbox
+
+`uv run` fails sandboxed with `failed to open file '~/.cache/uv/…': Operation not permitted`, because its cache lives under the home folder. `uv run --no-cache --with <pkg>` works sandboxed when the call's `allowed_domains` names `pypi.org` and `files.pythonhosted.org`, so scripts in `scripts/` that pin a dependency inline run that way.
+
+## 2026-11-07 — rule: the auto-mode classifier refuses an unsandboxed re-run
+
+`harness.md` ▸ The Bash sandbox says the fix for a sandbox denial "is always the same: re-run that one call with the sandbox disabled". In auto mode the classifier refused exactly that for `uv run` ("Safety Bypass Flag"). A tool's own flag that keeps its state in temp (`uv --no-cache`) was the way through; the harness doc's "never invent cache redirects" may be too strong where the tool offers such a flag.
