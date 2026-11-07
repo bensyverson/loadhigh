@@ -1,0 +1,57 @@
+# RPG battle round: choose actions with menus (B goes back), then act in SPD order.
+
+task choose(m: Member) -> Action:            # returns none on B from the top menu
+  loop:
+    let act = await menu ["FIGHT", "MAGIC", "ITEM", "RUN"] at (1, 13) wrap disabled [2 if potions == 0]
+    if act == back: return none
+    if act == 0:
+      let t = await menu targets living(foes) axis horizontal
+      if t != back: return Action(FIGHT, m, t)
+    elif act == 1:
+      if m.kind != MAGE: continue
+      let s = await menu ["FIRE  4", "HEAL  3"] at (8, 13)
+      if s == back: continue
+      if m.mp < spells[s].mp:
+        await say "Not enough MP."
+        continue
+      if s == FIRE: return Action(FIRE, m, none)
+      let a = await menu targets living(party) axis vertical
+      if a != back: return Action(HEAL, m, a)
+    elif act == 2:
+      let a = await menu targets living(party) axis vertical
+      if a != back: return Action(POTION, m, a)
+    else: return Action(RUN, m, none)
+
+task hurt(t: Fighter, d: u8):
+  t.hp = max(0, t.hp - d)
+  await say "{t.name} takes {d} damage."
+  if t.hp == 0: await say "{t.name} is defeated!"
+
+task act(a: Action):
+  let who = a.who
+  if a.kind == FIGHT:
+    let t = a.target if a.target.hp > 0 else first(living(foes))
+    await say "{who.name} attacks!"
+    await hurt(t, max(1, who.atk * 2 - t.def + rand(0, who.atk / 4)))
+  elif a.kind == FIRE:
+    if who.mp < 4: await say "Not enough MP."; return
+    who.mp -= 4
+    await say "{who.name} casts FIRE!"
+    for t in living(foes): await hurt(t, 10 + rand(0, 4))
+  # HEAL, POTION and RUN follow the same pattern
+
+task round -> Outcome:
+  let plan: Action[2]
+  let i = 0
+  while i < 2:
+    if party[i].hp == 0: i += 1; continue
+    let a = await choose(party[i])
+    if a == none: i = max(0, i - 1)          # B on a top menu returns to the previous member
+    else: plan[i] = a; i += 1
+  for f in by_speed(living(party) + living(foes)):
+    if f.hp == 0: continue
+    if f is Foe: await enemy_attack(f)
+    else: await act(plan[f.slot])
+    if none_living(foes): return WON
+    if none_living(party): return LOST
+  return NEXT

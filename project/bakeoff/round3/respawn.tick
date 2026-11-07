@@ -1,0 +1,22 @@
+# Scroller: the hero's life loop — control, death, respawn through a cut.
+
+actor Hero 16x16 hitbox 12x15 sprite hero:
+  vel: vel2 = (0, 0)
+  respawn: v2 = start_pos
+  on hit Checkpoint: respawn = Checkpoint.pos
+  loop:
+    race:
+      loop: await control(); yield            # a task that never waits: physics for one tick
+      ---
+      wait until tiles_under(self, level) has spike or tiles_under(self, level) has water or hurt
+    frame = dead; vel = (0, -3); hurt = false
+    play die
+    race:
+      loop: vel.y = min(vel.y + 0.25, 4); pos += vel; yield    # falls through everything
+      ---
+      wait 90
+    lives -= 1
+    if lives == 0: goto GameOver
+    await cut fade 16:                          # any number of tile writes; never torn
+      pos = respawn; vel = (0, 0); frame = idle
+      camera.x = clamp(pos.x + 8 - 80, 0, level.width * 8 - 160)

@@ -1,0 +1,52 @@
+# Falling blocks: one piece's life, from spawn to lock. A tight per-tick loop.
+
+const GRAVITY: u8[11] = [48, 43, 38, 33, 28, 23, 18, 13, 8, 6, 5]
+const DAS_FIRST = 16
+const DAS_REPEAT = 6
+const LOCK = 30
+const MAX_RESETS = 8
+
+task drop_piece -> bool:                     # false if the piece can't spawn (top out)
+  let p = Piece(kind = bag.next(), rot = 0, x = 3, y = 0)
+  if collides(p): return false
+  let g = GRAVITY[min(level, 10)]
+  let fall = g
+  let das = 0
+  let lock = 0
+  let resets = 0
+  let landed = false
+  loop:
+    let moved = false
+    let dx = held.right - held.left            # bools count as 0/1
+    if dx == 0: das = 0
+    elif das == 0 or das == DAS_FIRST or (das > DAS_FIRST and (das - DAS_FIRST) % DAS_REPEAT == 0):
+      moved = try_move(p, dx, 0) or moved
+    if dx != 0: das += 1
+    if pressed.a: moved = try_rotate(p, 1) or moved
+    if pressed.b: moved = try_rotate(p, -1) or moved
+    if landed and moved and resets < MAX_RESETS:
+      lock = 0
+      resets += 1
+    if held.down: fall = min(fall, 2)          # soft drop: one row every 2 ticks
+    fall -= 1
+    if fall <= 0:
+      fall = g
+      if try_move(p, 0, 1):
+        if held.down: score += 1
+      else: landed = true
+    if landed:
+      if fits(p, 0, 1): landed = false; lock = 0
+      else:
+        lock += 1
+        if lock >= LOCK: break
+    draw_piece(p)
+    yield
+  settle(p)                                   # writes the piece into the background playfield
+  let full = full_rows()
+  if len(full) > 0:
+    repeat 3:
+      set_rows(full, blank); wait 4
+      set_rows(full, restore); wait 4
+    await cut_rows(full)                      # staged: the collapse appears in one frame
+    score += [0, 40, 100, 300, 1200][len(full)] * (level + 1)
+  return true

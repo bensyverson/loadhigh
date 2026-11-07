@@ -13,3 +13,7 @@ Format: one dated H2 headline, then one paragraph. If an entry needs more than t
 ## 2026-11-07 — Restoring a file after a mutation test can leave stale bytecode
 
 Python's `__pycache__` checks source mtime (1 s resolution) and size. A mutation that keeps the size (`return n` → `return 0`) and is reverted within the same second leaves the mutant's `.pyc` valid, so the restored, correct code still "fails" its tests. Delete `scripts/__pycache__` after any mutation check, or run with `PYTHONDONTWRITEBYTECODE=1`.
+
+## 2026-11-07 — A heredoc whose last line is a code fence loses that line
+
+Writing a plan with `cat > file <<'EOF'` drops a closing triple-backtick when it is the heredoc's final line (seen twice), so `job import` reports "no importable tasks found". Write plan docs with the Write tool, or check the file's tail before importing.
