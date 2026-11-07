@@ -1,14 +1,14 @@
-IMPORTANT: As you implement features, keep the documentation in <docs path> up to date; update README.md only when a doc file is added or new users must know.
+IMPORTANT: As you implement features, keep the documentation in project/ and README.md up to date; update README.md only when a doc file is added or new users must know.
 
 ## Overview
 
-<One paragraph: what this project is, for whom, and the shape of the code.>
+LoadHigh (`ldh`) is a high-level language and Rust toolchain for making Game Boy (DMG/GBC) games, designed to be written by AI agents and read by people. A game is typed state plus scripts that wait across frames; the toolchain checks, lints, fixes, formats, interprets (playable before compiling) and compiles it to RGBDS assembly built and run by the sibling low-level kit [gbcli](../gbcli/), which also serves as the test oracle's hardware side. The project is in **design**: no implementation exists yet, by Ben's ruling, until spikes earn confidence. The repo was born as `gbhl` and will be renamed `loadhigh`.
 
 ## Documentation
 
-- [README.md](README.md) — <what it covers>
-- [project/](project/) — dated plans, findings and decisions; <name the current plan>
-- <other docs, one line each>
+- [README.md](README.md) — what LoadHigh is and where things stand
+- [project/](project/) — dated plans, findings and decisions; the current plan is [2026-11-07-loadhigh-design-plan.md](project/2026-11-07-loadhigh-design-plan.md), and the ruling behind it [2026-11-07-decision-loadhigh.md](project/2026-11-07-decision-loadhigh.md)
+- [scripts/](scripts/) — analysis tooling (`tokcount.py`: token sizes of notation files)
 
 <!-- agents:begin core@c84939 -->
 ## Working rules

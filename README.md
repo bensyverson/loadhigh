@@ -1,0 +1,28 @@
+# LoadHigh
+
+A simple language for making Game Boy games, built so AI helpers can write them well.
+
+LoadHigh (`ldh` for short) describes a Game Boy or Game Boy Color game the way a designer thinks about it. A game is the things in it, the rules they follow, and scripts that unfold over time: "wait 60 frames, then serve the ball", or "show a menu, and if the player picks FIGHT, choose a target". The `ldh` tool will check a game, suggest fixes, let you play it on your computer before it's ever built, and compile it into a real Game Boy ROM. Under the hood it builds and runs that ROM with [gbcli](../gbcli/), and it proves the ROM behaves exactly like the game you wrote.
+
+**Status: design.** There is no code to install yet. The language is being designed and de-risked first: notation experiments, a semantics draft, a design deep dive, an independent review, and spikes with pass/fail criteria written in advance. Implementation starts only once those spikes pass.
+
+## What a game looks like (draft syntax)
+
+```
+scene Title:
+  center("PONG", 6)
+  center("PRESS START", 12)
+  wait press start
+  goto Play
+```
+
+## Learn more
+
+- [project/2026-11-07-decision-loadhigh.md](project/2026-11-07-decision-loadhigh.md): what was decided and why
+- [project/2026-11-07-loadhigh-design-plan.md](project/2026-11-07-loadhigh-design-plan.md): the current plan
+- [project/2026-11-07-notation-bakeoff-findings.md](project/2026-11-07-notation-bakeoff-findings.md): how we chose this approach, by writing nine games in five notations
+- [project/2026-11-07-frame-semantics.md](project/2026-11-07-frame-semantics.md): the draft of what a LoadHigh game means, tick by tick
+
+## Credits and license
+
+By Ben Syverson. License to be decided.
