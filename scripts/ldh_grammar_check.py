@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["lark==1.3.1"]
+# dependencies = ["lark==1.3.1", "interegular==0.3.3"]
 # ///
 """Parse every fenced ```ldh block in the design against scripts/ldh.lark.
 
@@ -166,23 +166,18 @@ def build_parser(grammar_text=None, debug=False, strict=False):
 
 
 def strict_error(grammar_text=None):
-    """Build with strict=True; return None, or Lark's message naming the first conflict.
+    """Build with strict=True; return None, or Lark's message naming the first problem.
 
-    Lark builds the LALR tables (where strict mode raises GrammarError on any
-    conflict) before the lexer. The lexer's own strict check, terminal-regex
-    overlap, needs the optional `interegular` package, which is not a dependency
-    here; when Lark asks for it, the LALR check has already passed and this
-    returns None. Adding `lark[interegular]` would turn that check on.
+    Strict mode checks two stages: the LALR tables (GrammarError on any
+    conflict) and then the lexer (LexError on two terminals that can match the
+    same text, a check that needs the `interegular` package, declared above).
     """
     from lark.exceptions import GrammarError, LexError
 
     try:
         build_parser(grammar_text, strict=True)
-    except GrammarError as e:
+    except (GrammarError, LexError) as e:
         return str(e)
-    except LexError as e:
-        if "interegular" not in str(e):
-            raise
     return None
 
 

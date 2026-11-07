@@ -1,7 +1,7 @@
 """Tests for ldh_grammar_check.py.
 
 Run the whole scripts suite with:
-  uv run --no-cache --with lark==1.3.1 python -I -m unittest discover -s scripts
+  uv run --no-cache --with lark==1.3.1 --with interegular==0.3.3 python -I -m unittest discover -s scripts
 The parse tests need lark; the extractor and newline-rule tests do not.
 """
 
@@ -126,6 +126,12 @@ s: "if" "c" s | "if" "c" s "else" s | "x"
 %ignore WS
 """
 
+TERMINAL_COLLISION = r"""
+start: A | B
+A: /a+/
+B: /a/
+"""
+
 
 class Conflicts(unittest.TestCase):
     """The conflict report must hear Lark's shift/reduce log on its first call in a
@@ -146,6 +152,12 @@ class Conflicts(unittest.TestCase):
         err = gc.strict_error(DANGLING_ELSE)
         self.assertIsNotNone(err)
         self.assertIn("Shift/Reduce", err)
+
+    def test_strict_build_names_a_terminal_collision(self):
+        # Strict mode's lexer check (needs interegular) must report, not swallow.
+        err = gc.strict_error(TERMINAL_COLLISION)
+        self.assertIsNotNone(err)
+        self.assertIn("Collision", err)
 
     def test_ldh_grammar_is_conflict_free_under_strict(self):
         self.assertIsNone(gc.strict_error())

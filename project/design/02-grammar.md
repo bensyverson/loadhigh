@@ -39,7 +39,7 @@ Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md). **The normative
 ```
 uv run --no-cache scripts/ldh_grammar_check.py              # every ```ldh block in the design set
 uv run --no-cache scripts/ldh_grammar_check.py --conflicts  # plus Lark's LALR conflict log
-uv run --no-cache --with lark==1.3.1 python -I -m unittest discover -s scripts   # the script's own tests
+uv run --no-cache --with lark==1.3.1 --with interegular==0.3.3 python -I -m unittest discover -s scripts   # the script's own tests
 ```
 
 Sandboxed, `uv` needs `--no-cache` and the hosts `pypi.org` and `files.pythonhosted.org` (`project/gotchas.md`).

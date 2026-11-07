@@ -90,7 +90,7 @@ Answers the [review](2026-11-07-loadhigh-design-review.md) (job leaf `U33DLI`) u
 | N5 `finally` on `goto` | adopted: one order (phase 5 of the issuing tick) and D-FINALLY-EFFECT | 04 §3 |
 | N6 [R] on memory sizes | adopted: marked [V] | 06 ▸ Memory |
 
-Grammar check after the revision: `uv run --no-cache scripts/ldh_grammar_check.py --conflicts` reports a conflict-free strict build and every fenced block parsed (9 of 9 on 2026-11-07). The script's own tests: `uv run --no-cache --with lark==1.3.1 python -I -m unittest discover -s scripts` (38). Ben's rulings on the questions this revision raised are in the rulings doc ▸ Second round and are applied in parts 02, 04, 05 and 08; 09 was aligned with gbcli's asset conventions in the same pass.
+Grammar check after the revision: `uv run --no-cache scripts/ldh_grammar_check.py --conflicts` reports a conflict-free strict build (LALR tables and, through `interegular`, terminal collisions) and every fenced block parsed (9 of 9 on 2026-11-07). The script's own tests: `uv run --no-cache --with lark==1.3.1 --with interegular==0.3.3 python -I -m unittest discover -s scripts` (42 on 2026-11-07). Ben's rulings on the questions this revision raised are in the rulings doc ▸ Second round and are applied in parts 02, 04, 05 and 08; 09 was aligned with gbcli's asset conventions in the same pass.
 
 ## Status
 

@@ -4,6 +4,4 @@ Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md). The draft's thi
 
 ## Open
 
-1. **`lark[interegular]` as a script dependency.** The checker's strict build proves the LALR tables conflict-free, but Lark's second strict check, that no two terminal regexes overlap, needs the optional `interegular` package, which the script does not declare (house rule: ask before adding). Options: (a) add it (`dependencies = ["lark[interegular]==1.3.1"]`), so the strict build also catches a terminal that can shadow another; (b) leave it out; the contextual lexer's per-state terminal sets make overlaps rare, and S4 would surface one as a mis-lexed corpus token. **Recommend (a)**: it is one pure-Python package, and the check is exactly the kind a hand-written Rust lexer cannot get for free later.
-
-Nothing else is open at this writing. New questions go here with options and a recommendation; ruled ones move to the rulings doc.
+Nothing is open at this writing. The last question, `interegular` as a script dependency, was ruled yes on 2026-11-07 (rulings doc ▸ Second round, item 7); the checker's strict build now also catches terminal collisions. New questions go here with options and a recommendation; ruled ones move to the rulings doc.
