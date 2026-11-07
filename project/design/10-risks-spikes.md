@@ -1,0 +1,56 @@
+# LoadHigh: risk register and spike plan
+
+Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md). Per ruling 5, no production implementation starts until every risk here has evidence. Each spike's PASS/FAIL criteria are written now, before anything runs; a spike that changes its criteria after running is a failed spike. Spikes are throwaway code under a `spikes/` directory, each with a dated finding doc that names the command that reproduces every figure.
+
+## Risk register
+
+L = likelihood, I = impact (H/M/L). "Sinks" says what happens to the design if the risk is real.
+
+| id | assumption at risk | L | I | sinks | evidence needed | spike |
+|---|---|---|---|---|---|---|
+| R1 | Céu-style lowering (static trails + frames, `jp hl` resume) fits DMG WRAM and cycles for the corpus's biggest scene (RPG battle, shmup with 8+8+4 pool slots) | M | H | the whole compilation model; fallback is a smaller per-actor script budget or no `par` inside actors | WRAM bytes per actor slot and per scene; scheduler cycles per tick for N trails | S1 |
+| R2 | The interpreter and the ROM agree bit for bit at tick boundaries once arithmetic is defined as in 04 §6 | M | H | the oracle, hence `ldh test --on rom` and all correctness claims | zero divergences over 3,600 ticks of Pong and the battle excerpt with scripted input, including negative fx products and inexact literals | S2 |
+| R3 | The per-frame VRAM write budget B is large enough for the kernels' cut-free needs (a streamed column ≤ 32 bytes; blocks' 4-line clear ≈ 170 bytes within two ticks) and a per-line raster table fits the minimum HBlank | H (unknown number) | H | staged commits, camera streaming, `raster`; fallback: double-buffered commits over more ticks, LYC-only bands | measured bytes/VBlank with an unrolled copy after OAM DMA + audio; measured worst-case cycles of a table-driven STAT handler against the shortest mode 0 | S3 |
+| R4 | The grammar in 02 covers the nine-game corpus and parses it unambiguously | M | M | surface decisions (braces, `with`, `if … else` expression); fixable by grammar edits | nine games + round-3 excerpts transcribed and parsed with zero ambiguities and ≤ 5 grammar changes | S4 |
+| R5 | Static WRAM/ROM/OAM budgets computed from declarations match what gbcli measures | M | M | `ldh budget`'s credibility | the static and measured figures reconciled with explained deltas on two games | S3, S7 |
+| R6 | Fresh agents (including a smaller model) learn LoadHigh from a ≤ 1,500-token primer with few inventions, and fix diagnosed errors in one turn | M | H | the agent-first premise; fixable by primer and diagnostics, or by surface changes | INVENTED ≤ 3 per game on two unseen games; ≥ 80% of injected single errors fixed in one turn | S6 |
+| R7 | Kernels in LoadHigh compile to code fast enough (platformer `step` for the hero + 6 walkers within a tick, with margin for the author's logic) | M | H | kernels in LoadHigh; fallback: kernels' hot procs in `asm` with `model`s | cycles per tick for the scroller scene's kernel calls ≤ 40% of a frame's ~17,500 M-cycles [R: 70,224 dots / 4] | S7 |
+| R8 | `ldh check` + interpreter test runs are fast enough for a tight loop (< 1 s for a 2,000-line game; < 5 s for `build`) | L | M | agent ergonomics; fixable by engineering | wall time on the RPG transcription | S8 |
+| R9 | `proc`/`task`/`fn` and the `writes`/`waits` inference are not a burden: agents choose the right keyword most of the time and the diagnostics repair the rest | M | M | surface; fallback is two kinds with a warning | in S6, keyword errors ≤ 1 per game after the first `ldh check` | S6 |
+| R10 | Agents can author usable sprite and tile art as `.pix` text | M | M | the art-authoring story; fallback: scripted PNGs | a blind rater prefers ≥ 50% of agent-drawn 16×16 frames over placeholder boxes; animation reads as motion | S10 |
+| R11 | The asset pipeline round-trips: `.pix` → PNG → rgbgfx → preview equals the source; counts match gbcli's | L | M | asset budgets and previews | byte-equal round trip on the std font and two sheets | S11 |
+| R12 | gbcli exposes conversion results (dedup map, indices, checks) as a protocol op in time | M | M | metasprite emission | a `ldh`-side prototype against gbcli's current `build` output, and an agreed op shape | S11 (and a gbcli leaf) |
+| R13 | Synchronous nested events with a static depth bound don't create order surprises in practice | L | M | ruling 2 | no event-order bug in the nine transcriptions' tests | S4 |
+| R14 | Single-mode 8×16 objects don't waste OAM or VRAM for 8×8-heavy games (shmup shots) | M | L | a second object mode in edition 2 | shmup's OAM and VRAM budgets under the 8×16 rule | S4, S7 |
+| R15 | Memory: `pos`/`px` precision (16.8) and `fx` (8.8) suffice for every spec figure (0.25 px/f accelerations, 1.5 px/f speeds, aim vectors) | L | M | number design | every spec constant representable; aim vectors within 1/256 | S2 |
+| R16 | RGBDS build errors from generated asm can always be mapped back to `.ldh` lines | L | M | diagnostics quality | every error class in S1/S7 mapped | S1 |
+
+## Spikes
+
+Each spike: scope, method, PASS/FAIL, what a FAIL changes. Order is the dependency order; S3 and S4 can run first and in parallel.
+
+**S1 — Céu lowering on hardware.** Hand-write the LIR and the RGBDS output *as the compiler would emit it* for Pong (two paddles, a ball with an `on hit`, a scene script with `wait until` and `race`) and the battle excerpt's `choose` task with nested `menu` waits, using the runtime sketch (scheduler, trail table, frames). Build with gbcli, run 600 ticks with keys. Measure WRAM per actor slot and per scene, scheduler cycles per tick with 1, 8 and 24 trails (gbcli `measure`). **PASS:** both run correctly per their tests; scheduler overhead ≤ 1,500 M-cycles per tick at 24 trails; a Pong actor slot ≤ 48 bytes; the battle scene's frames ≤ 512 bytes. **FAIL changes:** trail record layout, or a cap on branches per actor, or `par` limited to scenes.
+
+**S2 — Bit-exact oracle.** A minimal `ldh-vm` over hand-written LIR for the same two programs, plus a numeric torture test (negative fx products, inexact literals, mixed px/fx, `/` and `%` on negatives, `sin`/`aim` tables, `rand` streams). Trace both sides at 3,600 ticks with three key scripts. **PASS:** zero divergences on the compared state; every numeric case identical. **FAIL changes:** the arithmetic definitions in 04 §6 (the interpreter must copy whatever the SM83 routine does, not the reverse), or the compared-state definition.
+
+**S3 — Hardware budgets.** On gbcli: (a) bytes written to VRAM per VBlank after OAM DMA and a hUGEDriver tick, with the best unrolled copy; (b) the same plus every free HBlank window; (c) the worst-case cycle count of a table-driven STAT handler writing one register, against the shortest mode-0 window (sprites on the line, window on); (d) a top-HUD LYC split's cost; (e) `cut`'s LCD-off redraw time for 360 tiles. **PASS:** B ≥ 128 bytes from (a) alone; (c) fits with ≥ 4 M-cycles of slack; (e) ≤ 2 frames. **FAIL changes:** the streamer's column size, double-buffered commits, LYC-only bands in edition 1, the blocks kernel's two-tick commit.
+
+**S4 — Grammar over the corpus.** Transcribe the nine games and the three round-3 excerpts into LoadHigh (the transcriber logs every place the grammar or library lacked a form), write the parser from 02's EBNF, parse all twelve. **PASS:** all parse; ≤ 5 grammar changes needed; no construct required an `asm` block outside the raster probe; every spec acceptance behavior is expressible as a `test` block. **FAIL changes:** the grammar (cheap) or the kernel list (medium), or, if the brace decision itself is what strains, a re-run with an indentation lexer on the same corpus.
+
+**S5 — Budgets reconciled.** Run `ldh budget`'s static model (a spreadsheet is fine at this stage) against S1's and S7's measured ROMs. **PASS:** WRAM and ROM within 5%, OAM exact, cycle estimate within 25% per block with each delta explained. **FAIL changes:** the per-op cost table, or dropping the static cycle estimate from edition 1 (measure only).
+
+**S6 — Learnability and one-turn fixes.** Write the primer (≤ 1,500 tokens) and the diagnostics catalog's messages. Two fresh agents on different models (one smaller) each write one unseen game spec (two new specs: a breakout and a Frogger-like) from the primer only; count INVENTED and CANNOT; then give each agent 10 programs with one injected catalog error and count turns to fix. **PASS:** INVENTED ≤ 3 per game; CANNOT = 0; ≥ 8/10 single errors fixed in one turn; keyword (`fn`/`proc`/`task`) errors ≤ 1 per game after the first check. **FAIL changes:** primer, messages, and specific surface forms the inventions point at; a persistent keyword problem collapses `proc` into `task` with a warning (R9).
+
+**S7 — Kernel performance.** Hand-lower `std.platformer.step` and `std.shmup.flicker` as the backend's pattern table would, run the scroller's scene (hero + 6 walkers + lift + streaming) and the shmup's (8 enemies, 8 shots, 4 enemy bullets) in gbcli for 600 ticks. **PASS:** worst tick ≤ 60% of a frame with no lag frames; OAM per line ≤ 10 with flicker rotating. **FAIL changes:** hot procs become `asm` with `model`s (the hatch exists for this), or pool capacities in the examples shrink.
+
+**S8 — Toolchain speed.** With the S2 interpreter and S4 parser, time `check` and a 600-tick `test` on the RPG transcription. **PASS:** `check` < 1 s, `test` < 2 s, `build` < 5 s on Ben's machine. **FAIL changes:** engineering, not design; recorded as a constraint.
+
+**S9 — Link lockstep.** Two gbcli sessions (or one session with gbcli's link support once it exists; otherwise the interpreter's pairing plus a single-ROM echo test) exchanging one byte per tick for 3,600 ticks with injected delays. **PASS:** state equal on both sides at every tick; delays appear as lag, never as different state. **FAIL changes:** the link model moves to "best effort, author-visible" and the blocks spec's T7 is re-scoped.
+
+**S10 — Agent-authored art.** Three agents each draw a 16×16 hero with a 2-frame run, a 4-tile set and a 32-column map as `.pix` and a map literal from a one-paragraph brief, then preview through the pipeline. A blind rater compares each frame with a placeholder box and a GB Studio stock sprite. **PASS:** ≥ 50% preferred over the box; the run reads as motion for ≥ 2 of 3; every file converts without manual repair. **FAIL changes:** `.pix` stays as a *view* format and authoring moves to scripted PNG with a helper library; or a stock asset pack ships with `ldh new`.
+
+**S11 — Pipeline round trip.** `.pix` → PNG → `rgbgfx` (gbcli `build`) → tiles → `.pix` again, on the std font, a sheet with flips, and a 212-tile map. **PASS:** byte-equal `.pix`; gbcli's tile counts equal `ldh`'s; a 5th shade and a 257th tile each produce the expected diagnostic with the right row/tile named. **FAIL changes:** the dedup rules `ldh` assumes (flip dedup on DMG sprites), or the handoff shape with gbcli (R12).
+
+## What the conviction review reads
+
+A table of R1–R16 with, for each, the spike's measured figures, the command that reproduces them, PASS or FAIL, and the design change if any. A FAIL with an adopted fallback is acceptable evidence; a risk with no spike result is not.
