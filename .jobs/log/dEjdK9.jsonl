@@ -96,3 +96,4 @@
 {"v":1,"rep":"dEjdK9","seq":96,"ts":1794086454499,"actor":"claude","type":"criterion_state","task":"KoDk06","data":{"label":"design doc set exists with a risk register and a spike list with pass/fail criteria","state":"passed","prior":"pending","short_id":"C7W"}}
 {"v":1,"rep":"dEjdK9","seq":97,"ts":1794086454518,"actor":"claude","type":"done","task":"KoDk06","data":{"cascade":false,"criteria_bulk_state":"passed","was_status":"available"}}
 {"v":1,"rep":"dEjdK9","seq":98,"ts":1794086454519,"actor":"claude","type":"unblocked","task":"Ez7lUD","data":{"blocked_id":"Ez7lUD","blocker_id":"KoDk06","reason":"blocker_done"}}
+{"v":1,"rep":"dEjdK9","seq":99,"ts":1794086458956,"actor":"opus-review","type":"claimed","task":"Ez7lUD","data":{"duration":"4h","expires_at":1794100858}}
