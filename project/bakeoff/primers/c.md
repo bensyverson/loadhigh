@@ -1,0 +1,7 @@
+# C (`.c`) — the baseline
+
+Plain C in the style of a GBDK-2020 game: a `main()` with a loop that ends each frame in `wait_vbl()`, global state in fixed-size arrays and structs, `uint8_t`/`int8_t`/`int16_t`. It is the thing gbhl has to beat, so write it the way a competent GBDK programmer would, not as a strawman.
+
+The shared runtime in [common.md](common.md) is available as C functions with the same names (`sprite(...)`, `move(...)`, `aim(...)`, `play(...)`, `text(...)`, `dialog(...)`), so the comparison isn't about library size. Fixed point is `fx` (a typedef of `int16_t`, 8.8) with `FX(1.5)` for literals and `FX_INT(v)` to truncate. Input: `held(J_LEFT)`, `pressed(J_A)`, `released(J_A)`. Blocking is allowed: `fade()` and `dialog()` may loop internally with `wait_vbl()`, as GBDK games usually do. Assets are declared with `SPRITE(hero, 16, 16, idle, run1)`, `TILES(wall, floor)`, `SFX(blip)` macros, and maps with `MAP(room1, "#####", "#@..#", "#####")` plus a legend table.
+
+**Revision 2 (2026-11-07).** Types from the runtime header: `fx` (int16_t, 8.8), `pos_t` (int32_t, 16.8; `POS(12.5)`, `POS_INT(v)`), `v2_t { pos_t x, y; }`, `vel2_t { fx x, y; }`, `map_t`, `handle_t`, `obj_t { v2_t pos; vel2_t vel; uint8_t w, h, hw, hh, hx, hy; }` for `overlaps`/`move`. The runtime's random function is `rnd(a, b)` to avoid GBDK's `rand()`. Saved variables are declared with `SAVED(type, name, init)`. Interrupt handlers (`add_LCD(fn)`, `STAT_REG`, `LYC_REG`) are GBDK's own.

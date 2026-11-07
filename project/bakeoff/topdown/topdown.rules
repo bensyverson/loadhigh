@@ -1,0 +1,147 @@
+# Game 4 — top-down adventure room, in Rules.
+game Adventure target both
+
+sprite hero 16x16 (down1, down2, up1, up2, side1, side2)
+sprite oldman 16x16 (down, up, side)
+tiles wall floor door_locked door_open sign grass
+sfx item unlock
+palette blue red green brown
+
+# INVENTED: `tile_palette tile: palette, ...` — a GBC background palette per tile kind; DMG ignores it (default grays).
+tile_palette floor: green, grass: green, wall: brown, door_locked: brown, door_open: brown, sign: brown
+
+# INVENTED: `enum Name { ... }` — Rules declares no enums; modes would otherwise be magic numbers.
+enum Mode { play, talk, leaving, entering, fading_in }
+enum Topic { offer, closing }   # offer: the key question is open; closing: the next page ends the talk
+
+var has_key: bool = false
+var door_opened: bool = false   # the door's state; Room1's enter re-applies it after load()
+var returning: bool = false     # entering Room1 from Room2
+var mode: Mode = play           # anything but `play` freezes the hero and the Old Man
+var topic: Topic = closing
+# INVENTED: `handle` — the type of what fade()/dialog() return in a notation that cannot wait.
+var h: handle
+var st: i8 = 0                  # the last step(h): `running`, or the result
+var last: Dir = down            # most recently pressed direction
+# INVENTED: a map-typed variable, so movement works in whichever room is loaded.
+var room: map = room1
+
+kind Hero 16x16 sprite hero { facing: Dir = down, vel: v2 = (0, 0), walk: u8 = 0, bump: bool = false }
+kind OldMan 16x16 sprite oldman { vel: v2 = (0, 0), dir: Dir = down, wait: u8 = 0, steps: u8 = 0 }
+
+map room1 legend { '#': wall, '.': floor, ',': grass, 'D': door_locked, '@': Hero, 'M': OldMan } """
+#########DD#########
+#..................#
+#..,,..............#
+#..,,..........,,..#
+#..............,,..#
+#..................#
+#....M.............#
+#..................#
+#..................#
+#..........,,......#
+#..........,,......#
+#.........@........#
+#..................#
+#..,,..............#
+#..,,..............#
+####################"""
+
+map room2 legend { '#': wall, '.': floor, ',': grass, 'S': sign, '@': Hero } """
+####################
+#..................#
+#..................#
+#.........S........#
+#..................#
+#..,,..........,,..#
+#..,,..........,,..#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#........@.........#
+#..................#
+#########..#########"""
+
+scenes Room1 Room2
+
+# INVENTED: `fn name(args) = expr` — a pure expression helper (two 16x16 boxes at a and b overlap).
+fn touching(a: v2, b: v2) = abs(a.x - b.x) < 16 and abs(a.y - b.y) < 16
+
+# Order matters: later rules see earlier rules' writes in the same pass.
+# INVENTED: a rule may continue on following indented lines.
+rules
+# --- entering a room ---------------------------------------------------------
+Room1: enter => room = room1, load(room1)
+Room1: enter, door_opened => settile(room1, 9, 0, door_open), settile(room1, 10, 0, door_open)
+Room1: enter, returning, Hero p => p.pos = (72, 8)                 # below the door, facing down
+Room1: enter, OldMan o => o.wait = rand(90, 120), face(o, down)
+Room1: enter, OldMan o, target() == gbc => o.pal = red
+Room2: enter => room = room2, load(room2), returning = true
+Room2: enter, Hero p => p.facing = up, last = up                     # '@' is just inside the doorway
+*:     enter, Hero p, target() == gbc => p.pal = blue
+*:     enter, mode == entering => h = fade(in, 16, color=white), mode = fading_in
+
+# --- opening a dialogue (before the step rules, so the A that closes one cannot reopen it) ---
+*: pressed.a, mode == play, Hero p, OldMan o, touching(p.pos + p.facing * 4, o.pos), has_key
+    => mode = talk, topic = closing, h = dialog(["Good luck."])
+*: pressed.a, mode == play, Hero p, OldMan o, touching(p.pos + p.facing * 4, o.pos), not has_key
+    => mode = talk, topic = offer, h = dialog(["It's dangerous to go alone.", "Want my key?"], choice=["YES", "NO"])
+Room2: pressed.a, mode == play, Hero p,
+       tile(room2, (p.pos.x + 8 + p.facing.x * 12) / 8, (p.pos.y + 8 + p.facing.y * 12) / 8) == sign
+    => mode = talk, topic = closing, h = dialog(["THE END?"])
+
+# --- running a dialogue -------------------------------------------------------
+*: frame, mode == talk => st = step(h)
+*: frame, mode == talk, st != running, topic == closing => mode = play
+*: frame, mode == talk, st != running, topic == offer, st == 0
+    => has_key = true, play(item), h = dialog(["Take this KEY."]), topic = closing
+*: frame, mode == talk, st != running, topic == offer, st == 1
+    => h = dialog(["Suit yourself."]), topic = closing
+
+# --- fades --------------------------------------------------------------------
+*: frame, mode == fading_in => st = step(h)
+*: frame, mode == fading_in, st != running => mode = play
+*: frame, mode == leaving => st = step(h)
+Room1: frame, mode == leaving, st != running => mode = entering, scene = Room2
+Room2: frame, mode == leaving, st != running => mode = entering, scene = Room1
+
+# --- hero ---------------------------------------------------------------------
+# INVENTED: `pressed.dir` as a trigger outside a grid rule (binds dir to each pressed direction).
+*: pressed.dir => last = dir
+# INVENTED: `held[d]` — read a button by a Dir value. If the last-pressed direction was released, fall back to one still held.
+*: frame, not held[last], held.right => last = right
+*: frame, not held[last], held.left => last = left
+*: frame, not held[last], held.down => last = down
+*: frame, not held[last], held.up => last = up
+*: frame, mode == play, Hero p, held[last] => p.facing = last, p.vel = last, p.walk += 1
+*: frame, mode == play, Hero p, not held[last] => p.vel = (0, 0), p.walk = 0
+*: frame, mode == play, Hero p, OldMan o, touching(p.pos + p.vel, o.pos) => p.vel = (0, 0)
+*: frame, mode == play, Hero p => p.bump = move(p, room, solid=[wall, door_locked, sign]).hity
+
+# walk cycle; frame indices in declaration order: down1 down2 up1 up2 side1 side2
+*: frame, Hero p, p.facing == down => p.frame = 0 + (p.walk / 8) % 2
+*: frame, Hero p, p.facing == up => p.frame = 2 + (p.walk / 8) % 2
+*: frame, Hero p, p.facing == left or p.facing == right => p.frame = 4 + (p.walk / 8) % 2
+*: frame, Hero p => p.flip = p.facing == left
+
+# --- door ---------------------------------------------------------------------
+Room1: frame, mode == play, Hero p, p.bump, p.facing == up, has_key,
+       tile(room1, (p.pos.x + 8) / 8, 0) == door_locked
+    => settile(room1, 9, 0, door_open), settile(room1, 10, 0, door_open), door_opened = true, play(unlock)
+Room1: frame, mode == play, Hero p, p.pos.y < 8 => mode = leaving, h = fade(out, 16, color=white)
+Room2: frame, mode == play, Hero p, p.pos.y > 104 => mode = leaving, h = fade(out, 16, color=white)
+
+# --- the Old Man: wait, then walk 16 px ---------------------------------------
+# The start-walk rule comes before the countdown so the wait is exactly `wait` frames.
+# INVENTED: `Dir(n)` — the n-th Dir in declaration order (up, down, left, right).
+Room1: frame, mode == play, OldMan o, o.steps == 0, o.wait == 0
+    => o.dir = Dir(rand(0, 3)), face(o, o.dir), o.vel = o.dir * 0.5, o.steps = 32, o.wait = rand(90, 120)
+Room1: frame, mode == play, OldMan o, o.steps == 0, o.wait > 0 => o.wait -= 1
+Room1: frame, mode == play, OldMan o, o.steps > 0, Hero p, touching(o.pos + o.vel, p.pos) => o.steps = 0
+Room1: frame, mode == play, OldMan o, o.steps > 0
+    => o.steps -= 1, move(o, room1, solid=[wall, door_locked, door_open, sign])
+# move() zeroes a blocked velocity component; he walks on one axis, so a zero vel means he was blocked.
+Room1: frame, mode == play, OldMan o, o.steps > 0, o.vel == (0, 0) => o.steps = 0

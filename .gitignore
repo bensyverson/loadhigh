@@ -1,0 +1,13 @@
+# agents
+.claude/worktrees/
+.DS_Store
+local/
+
+# job
+# Jobs cache and its sidecars — disposable, rebuilt from .jobs/log
+.jobs.db*
+# This machine's replica id, identity and focus
+.jobs/local.json
+
+# python
+__pycache__/

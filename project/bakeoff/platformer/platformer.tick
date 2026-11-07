@@ -1,0 +1,196 @@
+# Game 3 — one-screen platformer, in Tick.
+game Platformer target dmg
+sprite hero 16x16 (idle, run1, run2, jump, fall, dead)
+sprite walker 16x16 (walk1, walk2, squashed)
+tiles floor block ledge spike coin_tile door door_open    # `floor` is empty space: the runtime's default tile under spawns
+sfx stomp coin open
+
+# INVENTED: wide positions — every `pos` is 16.8 fixed point; fx (max 127.996) can't hold x up to 159.
+
+const ACCEL = 0.125        # px/f², Left/Right held
+const DECEL = 0.25         # px/f², neither held
+const MAX_VX = 1.5
+const GRAVITY = 0.25
+const TERMINAL = 4.0
+const JUMP_VY = -4.0
+const CUT_VY = -1.0        # releasing A while rising faster than this
+const BOUNCE_VY = -3.0     # stomp bounce and death hop
+const COYOTE = 6           # A still jumps on the 1st..6th frame that starts airborne
+const BUFFER = 4           # an A press 1..4 frames before the first grounded frame still jumps
+const STOMP_REACH = 4      # px: feet may be this far below a walker's top
+const WALK_VX = 0.5
+const COINS = 8
+const OFFSCREEN = 144.0
+
+var lives: u8 = 3
+var coins: u8 = 0
+
+# 20x18 cells in screen coordinates. Row 0 hides behind the window HUD and is a solid ceiling.
+map level legend { '.': floor, '#': block, '=': ledge, '^': spike, 'o': coin_tile, 'D': door, '@': spawn Hero, 'w': spawn Walker } """
+####################
+#..................#
+#..o..........o....#
+#.=====....=====...#
+#..................#
+#.................D#
+#...o......o......D#
+#.....########.#####
+#.............w....#
+#........o.........#
+#===..........====.#
+#..................#
+#.o.............o..#
+#......#####.......#
+#.@..........w.....#
+#......o...........#
+#####^^^^^##########
+####################"""
+
+# INVENTED: `hitbox WxH at (dx, dy)` — where the hitbox sits in the sprite. Bottom-centered, so feet = pos.y + 16.
+actor Hero 16x16 sprite hero hitbox 12x15 at (2, 1)
+  vel: v2 = (0, 0)
+  home: v2 = (0, 0)
+  alive: bool = true
+  air: u8 = COYOTE + 1         # frames started airborne; 0 = grounded
+  since_a: u8 = BUFFER + 1     # frames since A was pressed
+  run_t: u8 = 0
+
+  home = pos
+  on hit Walker as w:
+    if alive and not w.squashed
+      if vel.y > 0 and pos.y + 16 <= w.pos.y + STOMP_REACH
+        w.squashed = true
+        vel.y = BOUNCE_VY
+        play(stomp)
+      else
+        alive = false
+
+  loop
+    while alive
+      # horizontal
+      if dpad.x != 0
+        vel.x = clamp(vel.x + ACCEL * dpad.x, -MAX_VX, MAX_VX)
+        flip = dpad.x < 0
+      elif vel.x > 0
+        vel.x = max(vel.x - DECEL, 0.0)
+      else
+        vel.x = min(vel.x + DECEL, 0.0)
+
+      # vertical: the jump frame sets vy instead of applying gravity
+      if pressed.a
+        since_a = 0
+      elif since_a <= BUFFER
+        since_a += 1
+      if since_a <= BUFFER and air <= COYOTE
+        vel.y = JUMP_VY
+        since_a = BUFFER + 1
+        air = COYOTE + 1
+      else
+        vel.y = min(vel.y + GRAVITY, TERMINAL)
+      if released.a and vel.y < CUT_VY
+        vel.y = CUT_VY
+
+      let hit = move(self, level, solid=[block], oneway=[ledge])
+      if hit.ground
+        air = 0
+      elif air <= COYOTE
+        air += 1
+
+      # animation
+      if air > 0
+        frame = fall
+        if vel.y < 0
+          frame = jump
+      elif vel.x == 0
+        frame = idle
+        run_t = 0
+      else
+        frame = run1
+        if run_t % 16 >= 8
+          frame = run2
+        run_t += 1
+
+      # tiles under the hitbox
+      for c in touching(self, level, coin_tile)    # INVENTED: touching(obj, map, tile) — cells of that tile under obj's hitbox (empty = false)
+        settile(level, c.x, c.y, floor)
+        coins += 1
+        play(coin)
+      if touching(self, level, spike)
+        alive = false
+      elif touching(self, level, door_open)
+        goto Win
+      yield
+
+    # death: show `dead`, hop, fall through everything; the life goes 90 frames later
+    frame = dead
+    vel = (0, BOUNCE_VY)
+    for i in 0..90
+      vel.y = min(vel.y + GRAVITY, TERMINAL)
+      if pos.y < OFFSCREEN
+        pos += vel
+      yield
+    lives -= 1
+    if lives == 0
+      goto GameOver
+    pos = home
+    vel = (0, 0)
+    air = COYOTE + 1
+    since_a = BUFFER + 1
+    alive = true
+
+actor Walker 16x16 sprite walker
+  vel: v2 = (0, 0)
+  dir: i8 = 1
+  squashed: bool = false
+  t: u8 = 0
+
+  while not squashed
+    # turn at a ledge: no block or ledge under the pixel just past the leading edge
+    let ahead = pos.x - 1.0
+    if dir > 0
+      ahead = pos.x + 16.0
+    let under = tile(level, int(ahead) / 8, int(pos.y) / 8 + 2)    # INVENTED: int(fx) truncates to an integer
+    if under != block and under != ledge
+      dir = -dir
+    vel.x = WALK_VX * dir
+    if move(self, level, solid=[block]).hitx
+      dir = -dir
+    flip = dir < 0
+    frame = walk1
+    if t % 16 >= 8
+      frame = walk2
+    t += 1
+    yield
+  frame = squashed
+  await 30
+  kill
+
+scene Play
+  lives = 3
+  coins = 0
+  load(level)
+  window(0, rows=1)    # INVENTED: rows= — the HUD window covers row 0 only; window(row) alone runs to the bottom
+  every frame:
+    text("♥{lives}  ●{coins}/{COINS}", 0, 0, layer=win)    # INVENTED: {expr} interpolation in text
+  when coins == COINS:
+    for y in 0..18
+      for x in 0..20
+        if tile(level, x, y) == door
+          settile(level, x, y, door_open)
+    play(open)
+
+scene GameOver
+  window(off)
+  clear()
+  center("GAME OVER", 8)
+  await Start
+  goto Play
+
+scene Win
+  window(off)
+  clear()
+  center("YOU WIN", 8)
+  await Start
+  goto Play
+
+start Play

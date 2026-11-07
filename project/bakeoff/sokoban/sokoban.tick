@@ -1,0 +1,76 @@
+game Sokoban target dmg
+sprite hero 16x16 (down, up, side)   sprite crate 16x16 (plain, placed)
+tiles wall floor target   sfx push bump
+
+const LEGEND = { '#': wall, ' ': floor, '.': target, '$': spawn Crate, '*': spawn Crate on target,
+                 '@': spawn Hero, '+': spawn Hero on target }
+map level1 cell 16 legend LEGEND """
+#####
+#@$.#
+#####"""
+map level2 cell 16 legend LEGEND """
+######
+#    #
+# #@ #
+# $* #
+# .* #
+#    #
+######"""
+map level3 cell 16 legend LEGEND """
+#######
+#.  # #
+#.$   #
+#.## $#
+#  $ @#
+#######"""
+const LEVELS = [level1, level2, level3]
+
+var level: u8 = 0
+var moves: u8 = 0
+var history: ring[64] of (dir: Dir, pushed: bool)    # oldest dropped when full
+
+actor Hero 16x16 sprite hero
+actor Crate 16x16 sprite crate
+  every frame: frame = tile(map, cell) == target ? placed : plain
+
+task step(dir)                      # returns true if the hero moved
+  let ahead = Hero.cell + dir
+  let crate = Crate at ahead
+  if tile(map, ahead) == wall: return false
+  if crate
+    if tile(map, ahead + dir) == wall or Crate at (ahead + dir): return false
+    crate.cell += dir
+    play push
+  Hero.cell = ahead
+  history.push((dir, crate != none))
+  return true
+
+task undo
+  let (dir, pushed) = history.pop() else return
+  if pushed: (Crate at (Hero.cell + dir)).cell -= dir
+  Hero.cell -= dir
+  Hero.face(dir)
+
+scene Play
+  load LEVELS[level]               # resets tiles, respawns actors from the map
+  moves = 0
+  history.clear()
+  every frame: text("L{level + 1}  MOVES {moves}", 1, 0)
+  on dir pressed as d                # any d-pad press; d is the Dir
+    Hero.face(d)                     # down/up frames; side flipped for left
+    if step(d): moves += 1 else play bump
+  on B: if history.size > 0: undo(); moves -= 1
+  on Select: goto Play
+  await until all(Crate, tile(map, it.cell) == target)
+  center("CLEAR", 9)
+  freeze 90                          # input ignored, nothing runs
+  level += 1
+  goto level < 3 ? Play : End
+
+scene End
+  center("THE END", 8)
+  await Start
+  level = 0
+  goto Play
+
+start Play

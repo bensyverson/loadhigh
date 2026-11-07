@@ -1,0 +1,66 @@
+game Pong target dmg
+sprite paddle 8x24   sprite ball 8x8   sfx blip bloop point
+
+const TOP = 8
+const BOTTOM = 144
+var p1: u8 = 0
+var cpu_score: u8 = 0
+var server: i8 = -1            # direction of the next serve: toward the player first
+
+actor Paddle 8x24 sprite paddle
+  cpu: bool = false
+  every frame
+    if cpu
+      let d = Ball.pos.y + 4 - (pos.y + 12)
+      if abs(d) > 4: pos.y += sign(d)
+    else
+      pos.y += 2 * dpad.y
+    pos.y = clamp(pos.y, TOP, BOTTOM - 24)
+
+actor Ball 8x8 sprite ball
+  vel: v2
+  hits: u8 = 0
+  pos = (76, 72)
+  vel = (server, rand(0, 1) * 2 - 1)
+  await 60
+  every frame
+    pos += vel
+    if pos.y <= TOP and vel.y < 0 or pos.y >= BOTTOM - 8 and vel.y > 0
+      vel.y = -vel.y
+      play bloop
+    if pos.x < -8: emit Scored(cpu_side = true)
+    if pos.x > 160: emit Scored(cpu_side = false)
+  on hit Paddle as p
+    if sign(vel.x) == sign(p.pos.x - pos.x)
+      vel.x = -vel.x
+      hits += 1
+      if hits % 4 == 0 and abs(vel.x) < 3: vel.x += sign(vel.x)
+      play blip
+
+scene Title
+  center("PONG", 6)
+  center("PRESS START", 12)
+  await Start
+  goto Play
+
+scene Play
+  p1 = 0
+  cpu_score = 0
+  spawn Paddle(pos = (8, 68))
+  spawn Paddle(pos = (144, 68), cpu = true)
+  spawn Ball
+  every frame: text("P1 {p1}   CPU {cpu_score}", 2, 0)
+  on Scored(cpu_side)
+    play point
+    if cpu_side: cpu_score += 1 else p1 += 1
+    server = cpu_side ? -1 : 1
+    kill Ball
+    if p1 == 5 or cpu_score == 5: goto Result
+    spawn Ball
+
+scene Result
+  center(p1 == 5 ? "YOU WIN" : "CPU WINS", 8)
+  await Start
+  goto Title
+
+start Title

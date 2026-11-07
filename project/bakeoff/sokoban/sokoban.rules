@@ -1,0 +1,58 @@
+game Sokoban target dmg
+sprite hero 16x16 (down, up, side)   sprite crate 16x16 (plain, placed)
+tiles wall floor target   sfx push bump
+
+var level: u8 = 0
+var moves: u8 = 0
+var history: ring<(Dir, bool), 64>
+var moved: bool = false
+timer banner
+kind Hero 16x16 sprite hero
+kind Crate 16x16 sprite crate
+const LEGEND = { '#': wall, ' ': floor, '.': target, '$': Crate, '*': Crate on target, '@': Hero, '+': Hero on target }
+map level1 cell 16 legend LEGEND """
+#####
+#@$.#
+#####"""
+map level2 cell 16 legend LEGEND """
+######
+#    #
+# #@ #
+# $* #
+# .* #
+#    #
+######"""
+map level3 cell 16 legend LEGEND """
+#######
+#.  # #
+#.$   #
+#.## $#
+#  $ @#
+#######"""
+const LEVELS = [level1, level2, level3]
+scenes Play Clear End
+
+rules
+Play:  enter => load(LEVELS[level]), moves = 0, history.clear()
+Play:  frame => text("L{level + 1}  MOVES {moves}", 1, 0), moved = false
+Play:  pressed.dir, Hero h => face(h, dir)
+
+Play:  pressed.dir, [Hero | Crate | _] -> [_ | Hero | Crate], moved = true, history.push((dir, true)), play(push)
+Play:  pressed.dir, not moved, [Hero | _] -> [_ | Hero], moved = true, history.push((dir, false))
+Play:  pressed.dir, not moved => play(bump)
+Play:  pressed.dir, moved => moves += 1
+
+Play:  pressed.b, history.size > 0, history.top == (dir, true), [Crate | Hero | _] -> [_ | Crate | Hero] reversed dir
+          => history.pop(), moves -= 1
+Play:  pressed.b, history.size > 0, history.top == (dir, false), [Hero | _] -> [_ | Hero] reversed dir
+          => history.pop(), moves -= 1
+Play:  pressed.select => scene = Play
+Play:  frame, all(Crate, tile(it.cell) == target) => banner = 90, scene = Clear
+Play:  frame, Crate c => c.frame = tile(c.cell) == target ? placed : plain
+
+Clear: enter => center("CLEAR", 9)
+Clear: banner done, level < 2 => level += 1, scene = Play
+Clear: banner done, level == 2 => scene = End
+
+End:   enter => center("THE END", 8)
+End:   pressed.start => level = 0, scene = Play

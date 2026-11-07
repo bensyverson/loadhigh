@@ -1,0 +1,273 @@
+{
+  "//": "Starfall — game 5, the vertical shmup, in JSON. INVENTED: \"//\" keys (and {\"//\": ...} events) are comments, which JSON lacks; the compiler ignores them. Positions are sprite top-left corners; spawn x in the wave table is pos.x. NOTE: common.md's fx tops out at 127.996 but x reaches 144; this file assumes the compiler widens positions.",
+  "game": "Starfall", "target": "dmg", "start": "Title",
+  "assets": {
+    "sprites": { "ship": "16x16 center bank", "shot": "8x8", "ebullet": "8x8", "dart": "16x16",
+                 "turret": "16x16", "boss": "32x32", "boom": "16x16 f1 f2 f3 f4" },
+    "tiles": ["space", "star1", "star2"],
+    "sfx": ["shoot", "boom"],
+    "palettes": ["flash"]
+  },
+  "vars": {
+    "score": "u16 = 0", "lives": "u8 = 3",
+    "clock": "u16 = 0", "sy": "u8 = 0", "i": "u8 = 0"
+  },
+  "maps": {
+    "stars": { "legend": { ".": "space", "+": "star1", "*": "star2" }, "rows": [
+      "...........*.......+",
+      "..............+.+...",
+      ".+.+................",
+      "............*..+....",
+      "...*...+............",
+      "......+.+...........",
+      "..+.........+.......",
+      "..............+....*",
+      "+...+...............",
+      ".....++.............",
+      "..........+......*..",
+      "......+.............",
+      ".........+.+........",
+      ".....+..+...........",
+      "..........+........*",
+      "*.........+.........",
+      ".........+..........",
+      "..........+....+....",
+      ".....+..+...........",
+      "*..........+........",
+      "............*+......",
+      "+*..................",
+      ".....*+.............",
+      ".......+...*........",
+      "........+..*........",
+      "...*.......+........",
+      ".++.................",
+      "..........*........+",
+      "....+...*...........",
+      ".........*.......+..",
+      ".....+....+.........",
+      "....*....+.........."
+    ] }
+  },
+  "pools": {
+    "//": "INVENTED: top-level pools shared by several actor templates; the pool's name works wherever an actor name does in any()/all()",
+    "enemies": { "size": 8, "actors": ["dart", "turret", "boss"] }
+  },
+  "scripts": {
+    "wave": { "//": "waits for the later of: the wave's time, and the previous wave all gone",
+      "params": ["t"], "do": [
+      { "waitUntil": "clock >= t && !any(enemies, true)" }
+    ] },
+    "fire": { "//": "one bullet from a center point, aimed at the ship's center, turned by deg",
+      "params": ["from", "deg"], "do": [
+      { "spawn": "ebullet", "pos": "from - (4, 4)", "as": "b" },
+      { "if": "b", "then": [ { "set": "b.vel", "to": "rotate(aim(from, ship.pos + (8, 8), 1.5), deg)" } ] }
+    ] },
+    "enemy_hit": { "//": "runs in the enemy's hit:shot list, so self is the enemy and other the shot",
+      "params": ["pts", "mid"], "do": [
+      { "kill": "other" },
+      { "add": "self.hp", "by": "-1" },
+      { "if": "self.hp == 0", "then": [
+        { "spawn": "boom", "pos": "self.pos + mid" },
+        { "call": "play", "args": ["boom"] },
+        { "add": "score", "by": "pts" },
+        { "kill": "self" }
+      ] }
+    ] },
+    "ship_hit": { "params": [], "do": [
+      { "if": "self.live && self.invuln == 0", "then": [
+        { "add": "lives", "by": "-1" },
+        { "call": "text", "args": ["\" \"", "14 + lives", "0", "layer=win"] },
+        { "set": "self.live", "to": "false" },
+        { "set": "self.visible", "to": "false" },
+        { "spawn": "boom", "pos": "self.pos" },
+        { "call": "play", "args": ["boom"] }
+      ] }
+    ] }
+  },
+  "actors": {
+    "ship": { "size": "16x16", "hitbox": "4x4", "sprite": "ship", "pool": 1,
+      "fields": { "invuln": "u8 = 0", "cool": "u8 = 0", "live": "bool = true" },
+      "on": {
+        "update": [
+          { "if": "self.live", "then": [
+            { "set": "self.pos", "to": "self.pos + dpad * 1.5" },
+            { "set": "self.pos", "to": "(clamp(self.pos.x, 0, 144), clamp(self.pos.y, 8, 128))" },
+            { "set": "self.frame", "to": "dpad.x == 0 ? center : bank" },
+            { "set": "self.flip", "to": "dpad.x < 0" },
+            { "if": "held.a", "then": [
+              { "if": "self.cool == 0", "then": [
+                { "spawn": "shot", "pos": "self.pos + (4, -8)", "as": "s" },
+                { "if": "s", "then": [ { "call": "play", "args": ["shoot"] } ] },
+                { "set": "self.cool", "to": "8" }
+              ] },
+              { "add": "self.cool", "by": "-1" }
+            ], "else": [ { "set": "self.cool", "to": "0" } ] }
+          ] },
+          { "if": "self.invuln > 0", "then": [
+            { "add": "self.invuln", "by": "-1" },
+            { "set": "self.visible", "to": "(self.invuln / 4) % 2 == 0" }
+          ] }
+        ],
+        "init": [ { "loop": [
+          { "waitUntil": "!self.live" },
+          { "wait": 16 },
+          { "if": "lives == 0", "then": [ { "goto": "GameOver" } ] },
+          { "set": "self.pos", "to": "(72, 120)" },
+          { "set": "self.live", "to": "true" },
+          { "set": "self.visible", "to": "true" },
+          { "set": "self.invuln", "to": "120" }
+        ] } ],
+        "hit:ebullet": [ { "if": "self.live && self.invuln == 0", "then": [ { "kill": "other" }, { "script": "ship_hit" } ] } ],
+        "hit:dart":    [ { "script": "ship_hit" } ],
+        "hit:turret":  [ { "script": "ship_hit" } ],
+        "hit:boss":    [ { "script": "ship_hit" } ]
+      } },
+
+    "shot": { "size": "8x8", "sprite": "shot", "pool": 4,
+      "on": { "update": [
+        { "add": "self.pos.y", "by": "-4" },
+        { "if": "self.pos.y < -8", "then": [ { "kill": "self" } ] }
+      ] } },
+
+    "ebullet": { "size": "8x8", "sprite": "ebullet", "pool": 12, "fields": { "vel": "v2 = (0, 0)" },
+      "on": { "update": [
+        { "set": "self.pos", "to": "self.pos + self.vel" },
+        { "if": "self.pos.x < -8 || self.pos.x > 160 || self.pos.y < -8 || self.pos.y > 144", "then": [ { "kill": "self" } ] }
+      ] } },
+
+    "boom": { "size": "16x16", "sprite": "boom", "pool": 8,
+      "on": { "init": [
+        { "while": "self.frame < 3", "do": [ { "wait": 4 }, { "add": "self.frame", "by": "1" } ] },
+        { "wait": 4 },
+        { "kill": "self" }
+      ] } },
+
+    "dart": { "size": "16x16", "sprite": "dart", "pool": "enemies",
+      "fields": { "hp": "u8 = 1", "x0": "fx = 0", "age": "u16 = 0" },
+      "on": {
+        "init": [ { "set": "self.x0", "to": "self.pos.x" } ],
+        "update": [
+          { "add": "self.age", "by": "1" },
+          { "set": "self.pos", "to": "(self.x0 + 24 * sin(self.age, 120), self.pos.y + 1)" },
+          { "if": "self.pos.y > 144", "then": [ { "kill": "self" } ] }
+        ],
+        "hit:shot": [ { "script": "enemy_hit", "args": ["100", "(0, 0)"] } ]
+      } },
+
+    "turret": { "size": "16x16", "sprite": "turret", "pool": "enemies",
+      "fields": { "hp": "u8 = 4" },
+      "on": {
+        "init": [ { "loop": [ { "wait": 45 }, { "script": "fire", "args": ["self.pos + (8, 8)", "0"] } ] } ],
+        "update": [
+          { "add": "self.pos.y", "by": "0.25" },
+          { "if": "self.pos.y > 144", "then": [ { "kill": "self" } ] }
+        ],
+        "hit:shot": [ { "script": "enemy_hit", "args": ["300", "(0, 0)"] } ]
+      } },
+
+    "boss": { "size": "32x32", "sprite": "boss", "pool": "enemies",
+      "fields": { "hp": "u8 = 30", "age": "u8 = 0", "entered": "bool = false", "dir": "fx = 1",
+                  "cd": "u8 = 60", "flash": "u8 = 0" },
+      "on": {
+        "init": [
+          { "//": "entry: y -32 -> 24 over 120 frames" },
+          { "while": "self.age < 120", "do": [
+            { "add": "self.age", "by": "1" },
+            { "set": "self.pos.y", "to": "-32 + 56 * self.age / 120" },
+            { "wait": 1 }
+          ] },
+          { "set": "self.entered", "to": "true" }
+        ],
+        "update": [
+          { "set": "self.pal", "to": "self.flash > 0 ? flash : 0" },
+          { "if": "self.flash > 0", "then": [ { "add": "self.flash", "by": "-1" } ] },
+          { "if": "self.entered", "then": [
+            { "set": "self.pos.x", "to": "self.pos.x + (self.hp > 15 ? 0.5 : 1.0) * self.dir" },
+            { "if": "self.pos.x <= 0", "then": [ { "set": "self.pos.x", "to": "0" }, { "set": "self.dir", "to": "1" } ] },
+            { "if": "self.pos.x >= 128", "then": [ { "set": "self.pos.x", "to": "128" }, { "set": "self.dir", "to": "-1" } ] },
+            { "add": "self.cd", "by": "-1" },
+            { "if": "self.cd == 0", "then": [
+              { "if": "self.hp > 15", "then": [
+                { "script": "fire", "args": ["self.pos + (16, 16)", "0"] },
+                { "set": "self.cd", "to": "60" }
+              ], "else": [
+                { "script": "fire", "args": ["self.pos + (16, 16)", "-20"] },
+                { "script": "fire", "args": ["self.pos + (16, 16)", "0"] },
+                { "script": "fire", "args": ["self.pos + (16, 16)", "20"] },
+                { "set": "self.cd", "to": "40" }
+              ] }
+            ] }
+          ] }
+        ],
+        "hit:shot": [
+          { "set": "self.flash", "to": "1" },
+          { "script": "enemy_hit", "args": ["5000", "(8, 8)"] }
+        ]
+      } }
+  },
+  "scenes": {
+    "Title": { "on": { "init": [
+      { "call": "clear" },
+      { "call": "window", "args": ["off"] },
+      { "call": "scroll", "args": ["0", "0"] },
+      { "call": "center", "args": ["\"STARFALL\"", "6"] },
+      { "call": "center", "args": ["\"PRESS START\"", "12"] },
+      { "waitPress": "start" },
+      { "goto": "Play" }
+    ] } },
+
+    "Play": { "map": "stars", "spawn": [ { "actor": "ship", "pos": "(72, 120)" } ],
+      "on": {
+        "init": [
+          { "set": "score", "to": "0" }, { "set": "lives", "to": "3" },
+          { "set": "clock", "to": "0" }, { "set": "sy", "to": "0" },
+          { "call": "window", "args": ["0", "rows=1"], "//": "INVENTED: window(row, rows=n) — a window band n rows tall, so the HUD sits on top of the scrolling field" },
+          { "call": "text", "args": ["\"SCORE\"", "0", "0", "layer=win"] },
+          { "call": "text", "args": ["\"♥♥♥\"", "14", "0", "layer=win"] },
+          { "script": "wave", "args": ["60"] },
+          { "set": "i", "to": "0" },
+          { "while": "i < 5", "do": [
+            { "spawn": "dart", "pos": "(24 + 24 * i, -16)" }, { "wait": 20 }, { "add": "i", "by": "1" }
+          ] },
+          { "script": "wave", "args": ["360"] },
+          { "spawn": "turret", "pos": "(40, -16)" },
+          { "spawn": "turret", "pos": "(120, -16)" },
+          { "script": "wave", "args": ["600"] },
+          { "spawn": "dart", "pos": "(80, -16)" }, { "wait": 15 },
+          { "spawn": "dart", "pos": "(64, -16)" }, { "spawn": "dart", "pos": "(96, -16)" }, { "wait": 15 },
+          { "spawn": "dart", "pos": "(48, -16)" }, { "spawn": "dart", "pos": "(112, -16)" },
+          { "script": "wave", "args": ["900"] },
+          { "spawn": "boss", "pos": "(64, -32)" },
+          { "waitUntil": "!any(enemies, true)" },
+          { "wait": 16 },
+          { "goto": "StageClear" }
+        ],
+        "update": [
+          { "add": "clock", "by": "1" },
+          { "if": "clock % 2 == 0", "then": [ { "add": "sy", "by": "-1" } ] },
+          { "call": "scroll", "args": ["0", "sy"] },
+          { "call": "text", "args": ["score", "6", "0", "layer=win", "digits=6"], "//": "INVENTED: text() of a number, zero-padded to digits" },
+          { "call": "flicker" }
+        ],
+        "press:start": [
+          { "call": "center", "args": ["\"PAUSE\"", "(sy / 8 + 8) % 32"] },
+          { "freezeUntil": "pressed.start", "//": "INVENTED: freezeUntil — like freeze(frames) but ends on a condition; every list and trigger in the scene stops (so the wave clock holds), and the ending press is consumed" },
+          { "call": "load", "args": ["stars"] }
+        ]
+      } },
+
+    "StageClear": { "on": { "init": [
+      { "call": "clear" }, { "call": "window", "args": ["off"] }, { "call": "scroll", "args": ["0", "0"] },
+      { "call": "center", "args": ["\"STAGE CLEAR\"", "8"] },
+      { "wait": 180 },
+      { "goto": "Title" }
+    ] } },
+
+    "GameOver": { "on": { "init": [
+      { "call": "clear" }, { "call": "window", "args": ["off"] }, { "call": "scroll", "args": ["0", "0"] },
+      { "call": "center", "args": ["\"GAME OVER\"", "8"] },
+      { "waitPress": "start" },
+      { "goto": "Play" }
+    ] } }
+  }
+}

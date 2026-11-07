@@ -1,0 +1,79 @@
+{
+  "game": "Sokoban", "target": "dmg", "start": "Play",
+  "assets": {
+    "sprites": { "hero": "16x16 down up side", "crate": "16x16 plain placed" },
+    "tiles": ["wall", "floor", "target"], "sfx": ["push", "bump"]
+  },
+  "vars": { "level": "u8 = 0", "moves": "u8 = 0", "history": "ring<(Dir, bool), 64>" },
+  "legends": {
+    "sokoban": { "#": "wall", " ": "floor", ".": "target", "$": "spawn crate", "*": "spawn crate on target",
+                 "@": "spawn hero", "+": "spawn hero on target" }
+  },
+  "maps": {
+    "level1": { "cell": 16, "legend": "sokoban", "rows": ["#####", "#@$.#", "#####"] },
+    "level2": { "cell": 16, "legend": "sokoban",
+                "rows": ["######", "#    #", "# #@ #", "# $* #", "# .* #", "#    #", "######"] },
+    "level3": { "cell": 16, "legend": "sokoban",
+                "rows": ["#######", "#.  # #", "#.$   #", "#.## $#", "#  $ @#", "#######"] }
+  },
+  "actors": {
+    "hero": { "size": "16x16", "sprite": "hero" },
+    "crate": { "size": "16x16", "sprite": "crate",
+      "on": { "update": [ { "set": "self.frame", "to": "tile(self.cell) == target ? placed : plain" } ] } }
+  },
+  "scripts": {
+    "step": { "params": ["d"], "do": [
+      { "call": "face", "args": ["hero", "d"] },
+      { "set": "ahead", "to": "hero.cell + d" },
+      { "set": "c", "to": "at(crate, ahead)" },
+      { "if": "tile(ahead) == wall || c && (tile(ahead + d) == wall || at(crate, ahead + d))",
+        "then": [ { "call": "play", "args": ["bump"] } ],
+        "else": [
+          { "if": "c", "then": [ { "add": "c.cell", "by": "d" }, { "call": "play", "args": ["push"] } ] },
+          { "set": "hero.cell", "to": "ahead" },
+          { "call": "history.push", "args": ["(d, c != none)"] },
+          { "add": "moves", "by": "1" },
+          { "if": "all(crate, tile(it.cell) == target)", "then": [ { "script": "clear" } ] }
+        ] }
+    ] },
+    "undo": { "params": [], "do": [
+      { "if": "history.size > 0", "then": [
+        { "set": "h", "to": "history.pop()" },
+        { "if": "h.1", "then": [ { "add": "at(crate, hero.cell + h.0).cell", "by": "-h.0" } ] },
+        { "add": "hero.cell", "by": "-h.0" },
+        { "call": "face", "args": ["hero", "h.0"] },
+        { "add": "moves", "by": "-1" }
+      ] }
+    ] },
+    "clear": { "params": [], "do": [
+      { "call": "center", "args": ["\"CLEAR\"", "9"] },
+      { "call": "freeze", "args": ["90"] },
+      { "add": "level", "by": "1" },
+      { "if": "level < 3", "then": [ { "goto": "Play" } ], "else": [ { "goto": "End" } ] }
+    ] }
+  },
+  "scenes": {
+    "Play": {
+      "on": {
+        "init": [
+          { "call": "load", "args": ["[level1, level2, level3][level]"] },
+          { "set": "moves", "to": "0" },
+          { "call": "history.clear" }
+        ],
+        "update": [ { "call": "text", "args": ["\"L\" + (level + 1) + \"  MOVES \" + moves", "1", "0"] } ],
+        "press:up":    [ { "script": "step", "args": ["up"] } ],
+        "press:down":  [ { "script": "step", "args": ["down"] } ],
+        "press:left":  [ { "script": "step", "args": ["left"] } ],
+        "press:right": [ { "script": "step", "args": ["right"] } ],
+        "press:b":     [ { "script": "undo" } ],
+        "press:select": [ { "goto": "Play" } ]
+      }
+    },
+    "End": {
+      "on": {
+        "init": [ { "call": "center", "args": ["\"THE END\"", "8"] } ],
+        "press:start": [ { "set": "level", "to": "0" }, { "goto": "Play" } ]
+      }
+    }
+  }
+}

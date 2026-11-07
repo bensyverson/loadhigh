@@ -1,0 +1,129 @@
+# Game 3 — one-screen platformer, in Rules.
+game Platformer target dmg
+sprite hero 16x16 (idle, run1, run2, jump, fall, dead)
+sprite walker 16x16 (walk1, walk2, squashed)
+tiles floor block ledge spike coin_tile door door_open    # `floor` is empty space: the runtime's default tile under spawns
+sfx stomp coin open
+
+# INVENTED: wide positions — every `pos` is 16.8 fixed point; fx (max 127.996) can't hold x up to 159.
+# INVENTED: const — the primer declares only `var`.
+const ACCEL = 0.125        # px/f², Left/Right held
+const DECEL = 0.25         # px/f², neither held
+const MAX_VX = 1.5
+const GRAVITY = 0.25
+const TERMINAL = 4.0
+const JUMP_VY = -4.0
+const CUT_VY = -1.0        # releasing A while rising faster than this
+const BOUNCE_VY = -3.0     # stomp bounce and death hop
+const COYOTE = 6           # A still jumps on the 1st..6th frame that starts airborne
+const BUFFER = 4           # an A press 1..4 frames before the first grounded frame still jumps
+const STOMP_REACH = 4      # px: feet may be this far below a walker's top
+const WALK_VX = 0.5
+const COINS = 8
+const SQUASH_FRAMES = 30
+const OFFSCREEN = 144.0
+
+var lives: u8 = 3
+var coins: u8 = 0
+timer dying
+
+# INVENTED: `hitbox WxH at (dx, dy)` — where the hitbox sits in the sprite. Bottom-centered, so feet = pos.y + 16.
+kind Hero 16x16 hitbox 12x15 at (2, 1) sprite hero {
+  vel: v2 = (0, 0), home: v2 = (0, 0), alive: bool = true, ground: bool = false,
+  air: u8 = COYOTE + 1,        # frames started airborne; 0 = grounded
+  since_a: u8 = BUFFER + 1,    # frames since A was pressed
+  run_t: u8 = 0 }
+# INVENTED: a `tile` field type (probe holds a tile name).
+kind Walker 16x16 sprite walker {
+  vel: v2 = (0, 0), dir: i8 = 1, squash: u8 = 0, probe: tile = floor, hitx: bool = false, t: u8 = 0 }
+
+# 20x18 cells in screen coordinates. Row 0 hides behind the window HUD and is a solid ceiling.
+# INVENTED: `cell 8` on a pixel-physics map, only so the grid rewrite that opens the door can match tiles.
+map level cell 8 legend { '.': floor, '#': block, '=': ledge, '^': spike, 'o': coin_tile, 'D': door, '@': Hero, 'w': Walker } """
+####################
+#..................#
+#..o..........o....#
+#.=====....=====...#
+#..................#
+#.................D#
+#...o......o......D#
+#.....########.#####
+#.............w....#
+#........o.........#
+#===..........====.#
+#..................#
+#.o.............o..#
+#......#####.......#
+#.@..........w.....#
+#......o...........#
+#####^^^^^##########
+####################"""
+
+scenes Play GameOver Win    # the first listed is the start scene
+
+rules
+# --- scene flow
+Play: enter => lives = 3, coins = 0, load(level), window(0, rows=1)    # INVENTED: rows= — the HUD window covers row 0 only
+Play: enter, Hero h => h.home = h.pos
+Play: frame => text("♥{lives}  ●{coins}/{COINS}", 0, 0, layer=win)    # INVENTED: {expr} interpolation in text
+GameOver: enter => window(off), clear(), center("GAME OVER", 8)
+GameOver: pressed.start => scene = Play
+Win: enter => window(off), clear(), center("YOU WIN", 8)
+Win: pressed.start => scene = Play
+
+# --- hero, horizontal
+Play: frame, Hero h, h.alive, dpad.x != 0 => h.vel.x = clamp(h.vel.x + ACCEL * dpad.x, -MAX_VX, MAX_VX), h.flip = dpad.x < 0
+Play: frame, Hero h, h.alive, dpad.x == 0, h.vel.x > 0 => h.vel.x = max(h.vel.x - DECEL, 0.0)
+Play: frame, Hero h, h.alive, dpad.x == 0, h.vel.x < 0 => h.vel.x = min(h.vel.x + DECEL, 0.0)
+
+# --- hero, vertical: gravity first; a jump then overwrites vy, so the jump frame has no gravity
+Play: frame, Hero h, h.alive, pressed.a => h.since_a = 0
+Play: frame, Hero h, h.alive, !pressed.a, h.since_a <= BUFFER => h.since_a += 1
+Play: frame, Hero h, h.alive => h.vel.y = min(h.vel.y + GRAVITY, TERMINAL)
+Play: frame, Hero h, h.alive, h.since_a <= BUFFER, h.air <= COYOTE => h.vel.y = JUMP_VY, h.since_a = BUFFER + 1, h.air = COYOTE + 1
+Play: released.a, Hero h, h.alive, h.vel.y < CUT_VY => h.vel.y = CUT_VY
+Play: frame, Hero h, h.alive => h.ground = move(h, level, solid=[block], oneway=[ledge]).ground
+Play: frame, Hero h, h.alive, h.ground => h.air = 0
+Play: frame, Hero h, h.alive, !h.ground, h.air <= COYOTE => h.air += 1
+
+# --- hero, animation (frame chosen before run_t advances)
+Play: frame, Hero h, h.alive, h.ground, h.vel.x == 0 => h.frame = idle, h.run_t = 0
+Play: frame, Hero h, h.alive, h.ground, h.vel.x != 0, h.run_t % 16 < 8 => h.frame = run1
+Play: frame, Hero h, h.alive, h.ground, h.vel.x != 0, h.run_t % 16 >= 8 => h.frame = run2
+Play: frame, Hero h, h.alive, h.ground, h.vel.x != 0 => h.run_t += 1
+Play: frame, Hero h, h.alive, !h.ground, h.vel.y < 0 => h.frame = jump
+Play: frame, Hero h, h.alive, !h.ground, h.vel.y >= 0 => h.frame = fall
+
+# --- hero, tiles under the hitbox
+# INVENTED: touching(obj, map, tile) — the cells of that tile under obj's hitbox (empty = false)
+# INVENTED: `c in <list>` as a binding — the rule fires once per cell
+Play: frame, Hero h, h.alive, c in touching(h, level, coin_tile) => settile(level, c.x, c.y, floor), coins += 1, play(coin), emit Coin
+Play: frame, Hero h, h.alive, touching(h, level, spike) => emit Died
+Play: frame, Hero h, h.alive, touching(h, level, door_open) => scene = Win
+Play: Coin, coins == COINS => play(open), emit DoorOpens
+Play: DoorOpens, [door] -> [door_open]
+
+# --- walkers: turn at ledges (probe the cell under the pixel past the leading edge) and walls
+# INVENTED: int(fx) truncates to an integer
+Play: frame, Walker w, w.squash == 0, w.dir > 0 => w.probe = tile(level, int(w.pos.x + 16.0) / 8, int(w.pos.y) / 8 + 2)
+Play: frame, Walker w, w.squash == 0, w.dir < 0 => w.probe = tile(level, int(w.pos.x - 1.0) / 8, int(w.pos.y) / 8 + 2)
+Play: frame, Walker w, w.squash == 0, w.probe != block, w.probe != ledge => w.dir = -w.dir
+Play: frame, Walker w, w.squash == 0 => w.vel.x = WALK_VX * w.dir, w.hitx = move(w, level, solid=[block]).hitx
+Play: frame, Walker w, w.squash == 0, w.hitx => w.dir = -w.dir
+Play: frame, Walker w, w.squash == 0, w.t % 16 < 8 => w.frame = walk1
+Play: frame, Walker w, w.squash == 0, w.t % 16 >= 8 => w.frame = walk2
+Play: frame, Walker w, w.squash == 0 => w.flip = w.dir < 0, w.t += 1
+# squash counts down from 30; the walker shows `squashed` for those 30 frames
+Play: frame, Walker w, w.squash == 1 => kill w
+Play: frame, Walker w, w.squash > 1 => w.squash -= 1
+
+# --- contact, after everything has moved
+Play: hit Hero h, Walker w, h.alive, w.squash == 0, h.vel.y > 0, h.pos.y + 16 <= w.pos.y + STOMP_REACH => w.squash = SQUASH_FRAMES, w.frame = squashed, h.vel.y = BOUNCE_VY, play(stomp)
+Play: hit Hero h, Walker w, h.alive, w.squash == 0 => emit Died
+
+# --- death: show `dead`, hop, fall through everything; the life goes 90 frames later
+Play: Died, Hero h, h.alive => h.alive = false, h.frame = dead, h.vel = (0, BOUNCE_VY), dying = 90
+Play: frame, Hero h, !h.alive, h.pos.y < OFFSCREEN => h.vel.y = min(h.vel.y + GRAVITY, TERMINAL), h.pos += h.vel
+Play: dying done => lives -= 1
+Play: dying done, lives == 0 => scene = GameOver
+Play: dying done, lives > 0, Hero h => h.pos = h.home, h.vel = (0, 0), h.alive = true, h.air = COYOTE + 1, h.since_a = BUFFER + 1

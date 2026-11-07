@@ -1,0 +1,193 @@
+# Game 4 — top-down adventure room, in Tick.
+game Adventure target both
+
+sprite hero 16x16 (down1, down2, up1, up2, side1, side2)
+sprite oldman 16x16 (down, up, side)
+tiles wall floor door_locked door_open sign grass
+sfx item unlock
+palette blue red green brown
+
+# INVENTED: `tile_palette tile: palette, ...` — a GBC background palette per tile kind; DMG ignores it (default grays).
+tile_palette floor: green, grass: green, wall: brown, door_locked: brown, door_open: brown, sign: brown
+
+flag has_key
+flag door_opened            # the door's state; Room1 re-applies it after load() resets the tiles
+var busy: bool = false      # dialogue or room transition in progress: nothing moves
+var returning: bool = false # entering Room1 from Room2 (arrive below the door, fade in)
+
+map room1 legend { '#': wall, '.': floor, ',': grass, 'D': door_locked, '@': spawn Hero, 'M': spawn OldMan } """
+#########DD#########
+#..................#
+#..,,..............#
+#..,,..........,,..#
+#..............,,..#
+#..................#
+#....M.............#
+#..................#
+#..................#
+#..........,,......#
+#..........,,......#
+#.........@........#
+#..................#
+#..,,..............#
+#..,,..............#
+####################"""
+
+map room2 legend { '#': wall, '.': floor, ',': grass, 'S': sign, '@': spawn Hero } """
+####################
+#..................#
+#..................#
+#.........S........#
+#..................#
+#..,,..........,,..#
+#..,,..........,,..#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#........@.........#
+#..................#
+#########..#########"""
+
+# INVENTED: a map-typed variable, so Hero's movement and the sign check work in whichever room is loaded.
+var room: map = room1
+
+# INVENTED: `fn name(args) = expr` — a pure expression helper; Tick only has multi-frame tasks.
+fn touching(a: v2, b: v2) = abs(a.x - b.x) < 16 and abs(a.y - b.y) < 16
+
+actor Hero 16x16 sprite hero
+  facing: Dir = down
+  last: Dir = down          # most recently pressed direction
+  vel: v2 = (0, 0)
+  walk: u8 = 0              # frames spent walking; drives the two-frame cycle
+  bump: bool = false        # pushed into something solid vertically this frame
+  if target() == gbc
+    pal = blue
+  on up:
+    last = up
+  on down:
+    last = down
+  on left:
+    last = left
+  on right:
+    last = right
+  loop
+    await until not busy
+    if pressed.a
+      await talk()
+    else
+      # INVENTED: `held[d]` — read a button by a Dir value.
+      if not held[last]
+        if held.up
+          last = up
+        elif held.down
+          last = down
+        elif held.left
+          last = left
+        elif held.right
+          last = right
+      if held[last]
+        facing = last
+        vel = facing                         # 1 px/f
+        if any(OldMan, touching(pos + vel, it.pos))
+          vel = (0, 0)
+        bump = move(self, room, solid=[wall, door_locked, sign]).hity
+        walk += 1
+      else
+        bump = false
+        walk = 0
+      let base = 4                           # frame indices in declaration order: down1 down2 up1 up2 side1 side2
+      if facing == down
+        base = 0
+      elif facing == up
+        base = 2
+      frame = base + (walk / 8) % 2
+      flip = facing == left
+    yield
+
+task talk()
+  busy = true
+  if any(OldMan, touching(Hero.pos + Hero.facing * 4, it.pos))
+    if has_key
+      await dialog(["Good luck."])
+    else
+      # INVENTED: `let x = await f(...)` — dialog() returns the choice, but the primer never shows a script receiving a result.
+      let pick = await dialog(["It's dangerous to go alone.", "Want my key?"], choice=["YES", "NO"])
+      if pick == 0
+        has_key = true
+        play(item)
+        await dialog(["Take this KEY."])
+      else
+        await dialog(["Suit yourself."])
+  elif tile(room, (Hero.pos.x + 8 + Hero.facing.x * 12) / 8, (Hero.pos.y + 8 + Hero.facing.y * 12) / 8) == sign
+    await dialog(["THE END?"])
+  busy = false
+
+task idle(n: u8)                             # wait n frames, not counting frozen ones
+  let left = n
+  while left > 0
+    await until not busy
+    left -= 1
+    yield
+
+actor OldMan 16x16 sprite oldman
+  vel: v2 = (0, 0)
+  steps: u8 = 0
+  if target() == gbc
+    pal = red
+  face(self, down)
+  loop
+    await idle(rand(90, 120))
+    # INVENTED: `Dir(n)` — the n-th Dir in declaration order (up, down, left, right).
+    let d = Dir(rand(0, 3))
+    face(self, d)
+    vel = d * 0.5
+    steps = 32                               # 16 px at 0.5 px/f
+    while steps > 0
+      await until not busy
+      if touching(pos + vel, Hero.pos)
+        steps = 0
+      else
+        let hit = move(self, room1, solid=[wall, door_locked, door_open, sign])
+        if hit.hitx or hit.hity
+          steps = 0
+        else
+          steps -= 1
+        yield
+
+scene Room1
+  room = room1
+  load(room1)                                # resets tiles; spawns Hero at '@', OldMan at 'M'
+  if door_opened
+    settile(room1, 9, 0, door_open)
+    settile(room1, 10, 0, door_open)
+  if returning
+    Hero.pos = (72, 8)                       # just below the door, facing down (away from it)
+    await fade(in, 16, color=white)
+  busy = false
+  when Hero.bump and Hero.facing == up and has_key and tile(room1, (Hero.pos.x + 8) / 8, 0) == door_locked:
+    settile(room1, 9, 0, door_open)
+    settile(room1, 10, 0, door_open)
+    door_opened = true
+    play(unlock)
+  await until Hero.pos.y < 8                 # stepped into the open doorway
+  busy = true
+  await fade(out, 16, color=white)
+  returning = true
+  goto Room2
+
+scene Room2
+  room = room2
+  load(room2)                                # Hero spawns at '@', just inside the bottom doorway
+  Hero.facing = up
+  Hero.last = up
+  await fade(in, 16, color=white)
+  busy = false
+  await until Hero.pos.y > 104               # stepped down into the doorway
+  busy = true
+  await fade(out, 16, color=white)
+  goto Room1
+
+start Room1

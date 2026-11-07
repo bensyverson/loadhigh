@@ -1,0 +1,41 @@
+game Pong target dmg
+sprite paddle 8x24   sprite ball 8x8   sfx blip bloop point
+
+var p1: u8 = 0
+var cpu: u8 = 0
+var server: i8 = -1
+var hits: u8 = 0
+timer serve
+kind Paddle 8x24 sprite paddle { ai: bool = false }
+kind Ball 8x8 sprite ball { vel: v2 = (0, 0) }
+pool Ball[1]
+scenes Title Play Result
+
+rules
+Title:  enter => center("PONG", 6), center("PRESS START", 12)
+Title:  pressed.start => scene = Play
+
+Play:   enter => p1 = 0, cpu = 0, spawn Paddle(pos=(8, 68)), spawn Paddle(pos=(144, 68), ai=true), emit Serve
+Play:   Serve => kill Ball, hits = 0, serve = 60, spawn Ball(pos=(76, 72), vel=(0, 0))
+Play:   serve done, Ball b => b.vel = (server, rand(0, 1) * 2 - 1)
+
+Play:   frame, Paddle p, not p.ai => p.pos.y = clamp(p.pos.y + 2 * dpad.y, 8, 120)
+Play:   frame, Paddle p, p.ai, Ball b, abs(b.pos.y + 4 - p.pos.y - 12) > 4
+          => p.pos.y = clamp(p.pos.y + sign(b.pos.y + 4 - p.pos.y - 12), 8, 120)
+
+Play:   frame, Ball b => b.pos += b.vel
+Play:   frame, Ball b, b.pos.y <= 8 and b.vel.y < 0 or b.pos.y >= 136 and b.vel.y > 0
+          => b.vel.y = -b.vel.y, play(bloop)
+Play:   hit Ball b, Paddle p, sign(b.vel.x) == sign(p.pos.x - b.pos.x)
+          => b.vel.x = -(b.vel.x + (hits % 4 == 3 and abs(b.vel.x) < 3 ? sign(b.vel.x) : 0)), hits += 1, play(blip)
+
+Play:   frame, Ball b, b.pos.x < -8  => cpu += 1, server = -1, emit Point
+Play:   frame, Ball b, b.pos.x > 160 => p1 += 1, server = 1, emit Point
+Play:   Point => play(point)
+Play:   Point, p1 < 5 and cpu < 5 => emit Serve
+Play:   Point, p1 == 5 or cpu == 5 => scene = Result
+Play:   frame => text("P1 {p1}   CPU {cpu}", 2, 0)
+
+Result: enter, p1 == 5 => center("YOU WIN", 8)
+Result: enter, cpu == 5 => center("CPU WINS", 8)
+Result: pressed.start => scene = Title

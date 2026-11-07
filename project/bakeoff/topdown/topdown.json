@@ -1,0 +1,222 @@
+{
+  "//": "Game 4 — top-down adventure room, in JSON. INVENTED: a \"//\" key (or a {\"//\": ...} event) is a comment; JSON has none and the primer gives no convention.",
+  "game": "Adventure",
+  "target": "both",
+  "start": "Room1",
+
+  "assets": {
+    "sprites": { "hero": "16x16 down1 down2 up1 up2 side1 side2", "oldman": "16x16 down up side" },
+    "tiles": ["wall", "floor", "door_locked", "door_open", "sign", "grass"],
+    "sfx": ["item", "unlock"],
+    "palettes": ["blue", "red", "green", "brown"],
+    "//tilePalettes": "INVENTED: tilePalettes — a GBC background palette per tile kind; DMG ignores it (default grays).",
+    "tilePalettes": { "floor": "green", "grass": "green", "wall": "brown", "door_locked": "brown", "door_open": "brown", "sign": "brown" }
+  },
+
+  "vars": {
+    "has_key": "bool = false",
+    "door_opened": "bool = false",
+    "returning": "bool = false",
+    "busy": "bool = false"
+  },
+
+  "maps": {
+    "room1": {
+      "legend": { "#": "wall", ".": "floor", ",": "grass", "D": "door_locked", "@": "spawn hero", "M": "spawn oldman" },
+      "rows": [
+        "#########DD#########",
+        "#..................#",
+        "#..,,..............#",
+        "#..,,..........,,..#",
+        "#..............,,..#",
+        "#..................#",
+        "#....M.............#",
+        "#..................#",
+        "#..................#",
+        "#..........,,......#",
+        "#..........,,......#",
+        "#.........@........#",
+        "#..................#",
+        "#..,,..............#",
+        "#..,,..............#",
+        "####################"
+      ]
+    },
+    "room2": {
+      "legend": { "#": "wall", ".": "floor", ",": "grass", "S": "sign", "@": "spawn hero" },
+      "rows": [
+        "####################",
+        "#..................#",
+        "#..................#",
+        "#.........S........#",
+        "#..................#",
+        "#..,,..........,,..#",
+        "#..,,..........,,..#",
+        "#..................#",
+        "#..................#",
+        "#..................#",
+        "#..................#",
+        "#..................#",
+        "#..................#",
+        "#........@.........#",
+        "#..................#",
+        "#########..#########"
+      ]
+    }
+  },
+
+  "actors": {
+    "hero": {
+      "size": "16x16", "sprite": "hero",
+      "fields": { "facing": "Dir = down", "last": "Dir = down", "vel": "v2 = (0, 0)", "walk": "u8 = 0", "bump": "bool = false" },
+      "on": {
+        "init": [ { "if": "target() == gbc", "then": [ { "set": "self.pal", "to": "blue" } ] } ],
+        "press:up":    [ { "set": "self.last", "to": "up" } ],
+        "press:down":  [ { "set": "self.last", "to": "down" } ],
+        "press:left":  [ { "set": "self.last", "to": "left" } ],
+        "press:right": [ { "set": "self.last", "to": "right" } ],
+        "update": [
+          { "if": "!busy", "then": [
+            { "//": "INVENTED: held[d] — read a button by a Dir value. If the last-pressed direction was released, fall back to one still held." },
+            { "if": "!held[self.last]", "then": [
+              { "set": "self.last", "to": "held.up ? up : held.down ? down : held.left ? left : held.right ? right : self.last" } ] },
+            { "if": "held[self.last]",
+              "then": [
+                { "set": "self.facing", "to": "self.last" },
+                { "set": "self.vel", "to": "self.facing" },
+                { "if": "any(oldman, abs(self.pos.x + self.vel.x - it.pos.x) < 16 && abs(self.pos.y + self.vel.y - it.pos.y) < 16)",
+                  "then": [ { "set": "self.vel", "to": "(0, 0)" } ] },
+                { "//": "INVENTED: `map` names the current scene's map; named args (solid, choice, color) are keys beside args, and an arg may be a JSON array of string literals." },
+                { "call": "move", "args": ["self", "map"], "solid": ["wall", "door_locked", "sign"], "as": "hit" },
+                { "set": "self.bump", "to": "hit.hity" },
+                { "add": "self.walk", "by": "1" }
+              ],
+              "else": [
+                { "set": "self.bump", "to": "false" },
+                { "set": "self.walk", "to": "0" }
+              ] },
+            { "//": "frame indices in declaration order: down1 down2 up1 up2 side1 side2" },
+            { "set": "self.frame", "to": "(self.facing == down ? 0 : self.facing == up ? 2 : 4) + (self.walk / 8) % 2" },
+            { "set": "self.flip", "to": "self.facing == left" }
+          ] }
+        ]
+      }
+    },
+
+    "oldman": {
+      "size": "16x16", "sprite": "oldman",
+      "fields": { "vel": "v2 = (0, 0)", "dir": "Dir = down", "n": "u8 = 0" },
+      "on": {
+        "init": [
+          { "if": "target() == gbc", "then": [ { "set": "self.pal", "to": "red" } ] },
+          { "call": "face", "args": ["self", "down"] },
+          { "loop": [
+            { "//": "wait 90–120 frames, not counting frozen ones" },
+            { "set": "self.n", "to": "rand(90, 120)" },
+            { "while": "self.n > 0", "do": [
+              { "waitUntil": "!busy" },
+              { "add": "self.n", "by": "-1" },
+              { "wait": 1 } ] },
+            { "//": "INVENTED: Dir(n) — the n-th Dir in declaration order (up, down, left, right)." },
+            { "set": "self.dir", "to": "Dir(rand(0, 3))" },
+            { "call": "face", "args": ["self", "self.dir"] },
+            { "set": "self.vel", "to": "self.dir * 0.5" },
+            { "//": "walk 16 px at 0.5 px/f; stop early if the next step is blocked" },
+            { "set": "self.n", "to": "32" },
+            { "while": "self.n > 0", "do": [
+              { "waitUntil": "!busy" },
+              { "if": "abs(self.pos.x + self.vel.x - hero.pos.x) < 16 && abs(self.pos.y + self.vel.y - hero.pos.y) < 16",
+                "then": [ { "set": "self.n", "to": "0" } ],
+                "else": [
+                  { "call": "move", "args": ["self", "room1"], "solid": ["wall", "door_locked", "door_open", "sign"], "as": "hit" },
+                  { "set": "self.n", "to": "hit.hitx || hit.hity ? 0 : self.n - 1" },
+                  { "wait": 1 }
+                ] }
+            ] }
+          ] }
+        ]
+      }
+    }
+  },
+
+  "scripts": {
+    "talk_oldman": { "params": [], "do": [
+      { "set": "busy", "to": "true" },
+      { "if": "has_key",
+        "then": [ { "call": "dialog", "args": [["Good luck."]] } ],
+        "else": [
+          { "call": "dialog", "args": [["It's dangerous to go alone.", "Want my key?"]], "choice": ["YES", "NO"], "as": "pick" },
+          { "if": "pick == 0",
+            "then": [
+              { "set": "has_key", "to": "true" },
+              { "call": "play", "args": ["item"] },
+              { "call": "dialog", "args": [["Take this KEY."]] }
+            ],
+            "else": [ { "call": "dialog", "args": [["Suit yourself."]] } ] }
+        ] },
+      { "//": "Hold busy one more frame: the A that closed the dialog must not retrigger press:a (trigger order vs. resumed lists is unspecified)." },
+      { "wait": 1 },
+      { "set": "busy", "to": "false" }
+    ] },
+    "read_sign": { "params": [], "do": [
+      { "set": "busy", "to": "true" },
+      { "call": "dialog", "args": [["THE END?"]] },
+      { "wait": 1 },
+      { "set": "busy", "to": "false" }
+    ] }
+  },
+
+  "scenes": {
+    "Room1": {
+      "map": "room1",
+      "on": {
+        "init": [
+          { "if": "door_opened", "then": [
+            { "call": "settile", "args": ["room1", "9", "0", "door_open"] },
+            { "call": "settile", "args": ["room1", "10", "0", "door_open"] } ] },
+          { "if": "returning", "then": [
+            { "//": "arrive just below the door, facing down (away from it)" },
+            { "set": "hero.pos", "to": "(72, 8)" },
+            { "call": "fade", "args": ["in", "16"], "color": "white" } ] },
+          { "set": "busy", "to": "false" },
+          { "waitUntil": "hero.pos.y < 8" },
+          { "set": "busy", "to": "true" },
+          { "call": "fade", "args": ["out", "16"], "color": "white" },
+          { "set": "returning", "to": "true" },
+          { "goto": "Room2" }
+        ],
+        "update": [
+          { "if": "!busy && hero.bump && hero.facing == up && has_key && tile(room1, (hero.pos.x + 8) / 8, 0) == door_locked", "then": [
+            { "call": "settile", "args": ["room1", "9", "0", "door_open"] },
+            { "call": "settile", "args": ["room1", "10", "0", "door_open"] },
+            { "set": "door_opened", "to": "true" },
+            { "call": "play", "args": ["unlock"] } ] }
+        ],
+        "press:a": [
+          { "if": "!busy && abs(hero.pos.x + hero.facing.x * 4 - oldman.pos.x) < 16 && abs(hero.pos.y + hero.facing.y * 4 - oldman.pos.y) < 16",
+            "then": [ { "script": "talk_oldman" } ] }
+        ]
+      }
+    },
+    "Room2": {
+      "map": "room2",
+      "on": {
+        "init": [
+          { "//": "the hero spawned at '@', just inside the bottom doorway" },
+          { "set": "hero.facing", "to": "up" },
+          { "set": "hero.last", "to": "up" },
+          { "call": "fade", "args": ["in", "16"], "color": "white" },
+          { "set": "busy", "to": "false" },
+          { "waitUntil": "hero.pos.y > 104" },
+          { "set": "busy", "to": "true" },
+          { "call": "fade", "args": ["out", "16"], "color": "white" },
+          { "goto": "Room1" }
+        ],
+        "press:a": [
+          { "if": "!busy && tile(room2, (hero.pos.x + 8 + hero.facing.x * 12) / 8, (hero.pos.y + 8 + hero.facing.y * 12) / 8) == sign",
+            "then": [ { "script": "read_sign" } ] }
+        ]
+      }
+    }
+  }
+}

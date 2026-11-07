@@ -1,0 +1,84 @@
+{
+  "game": "Pong", "target": "dmg", "start": "Title",
+  "assets": { "sprites": { "paddle": "8x24", "ball": "8x8" }, "sfx": ["blip", "bloop", "point"] },
+  "vars": { "p1": "u8 = 0", "cpu": "u8 = 0", "server": "i8 = -1" },
+  "actors": {
+    "paddle": {
+      "size": "8x24", "sprite": "paddle", "fields": { "ai": "bool = false" },
+      "on": { "update": [
+        { "if": "self.ai",
+          "then": [
+            { "set": "d", "to": "ball.pos.y + 4 - (self.pos.y + 12)" },
+            { "if": "abs(d) > 4", "then": [ { "add": "self.pos.y", "by": "sign(d)" } ] }
+          ],
+          "else": [ { "add": "self.pos.y", "by": "2 * dpad.y" } ] },
+        { "set": "self.pos.y", "to": "clamp(self.pos.y, 8, 120)" }
+      ] }
+    },
+    "ball": {
+      "size": "8x8", "sprite": "ball", "pool": 1,
+      "fields": { "vel": "v2 = (0, 0)", "hits": "u8 = 0", "live": "bool = false" },
+      "on": {
+        "init": [
+          { "set": "self.pos", "to": "(76, 72)" },
+          { "wait": 60 },
+          { "set": "self.vel", "to": "(server, rand(0, 1) * 2 - 1)" },
+          { "set": "self.live", "to": "true" }
+        ],
+        "update": [
+          { "if": "self.live", "then": [
+            { "add": "self.pos", "by": "self.vel" },
+            { "if": "self.pos.y <= 8 && self.vel.y < 0 || self.pos.y >= 136 && self.vel.y > 0",
+              "then": [ { "set": "self.vel.y", "to": "-self.vel.y" }, { "call": "play", "args": ["bloop"] } ] },
+            { "if": "self.pos.x < -8", "then": [ { "emit": "scored", "args": ["true"] } ] },
+            { "if": "self.pos.x > 160", "then": [ { "emit": "scored", "args": ["false"] } ] }
+          ] }
+        ],
+        "hit:paddle": [
+          { "if": "sign(self.vel.x) == sign(other.pos.x - self.pos.x)", "then": [
+            { "set": "self.vel.x", "to": "-self.vel.x" },
+            { "add": "self.hits", "by": "1" },
+            { "if": "self.hits % 4 == 0 && abs(self.vel.x) < 3",
+              "then": [ { "add": "self.vel.x", "by": "sign(self.vel.x)" } ] },
+            { "call": "play", "args": ["blip"] }
+          ] }
+        ]
+      }
+    }
+  },
+  "scenes": {
+    "Title": {
+      "on": {
+        "init": [ { "call": "center", "args": ["\"PONG\"", "6"] }, { "call": "center", "args": ["\"PRESS START\"", "12"] } ],
+        "press:start": [ { "goto": "Play" } ]
+      }
+    },
+    "Play": {
+      "spawn": [
+        { "actor": "paddle", "pos": "(8, 68)" },
+        { "actor": "paddle", "pos": "(144, 68)", "fields": { "ai": "true" } },
+        { "actor": "ball" }
+      ],
+      "on": {
+        "init": [ { "set": "p1", "to": "0" }, { "set": "cpu", "to": "0" } ],
+        "update": [ { "call": "text", "args": ["\"P1 \" + p1 + \"   CPU \" + cpu", "2", "0"] } ],
+        "event:scored": [
+          { "call": "play", "args": ["point"] },
+          { "if": "args[0]",
+            "then": [ { "add": "cpu", "by": "1" }, { "set": "server", "to": "-1" } ],
+            "else": [ { "add": "p1", "by": "1" }, { "set": "server", "to": "1" } ] },
+          { "kill": "ball" },
+          { "if": "p1 == 5 || cpu == 5",
+            "then": [ { "goto": "Result" } ],
+            "else": [ { "spawn": "ball" } ] }
+        ]
+      }
+    },
+    "Result": {
+      "on": {
+        "init": [ { "call": "center", "args": ["p1 == 5 ? \"YOU WIN\" : \"CPU WINS\"", "8"] } ],
+        "press:start": [ { "goto": "Title" } ]
+      }
+    }
+  }
+}

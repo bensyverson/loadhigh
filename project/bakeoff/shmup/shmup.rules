@@ -1,0 +1,156 @@
+# Starfall — game 5, the vertical shmup, in Rules.
+# Positions are sprite top-left corners in screen pixels; spawn x in the wave table is pos.x.
+# NOTE: common.md's fx tops out at 127.996, but x reaches 144 and y 128; this file assumes the
+# compiler widens positions (see strain.md).
+# Rule order matters: a rule sees the effects of every rule above it in the same pass, so
+# rules that would cascade (state A -> B -> C in one frame) are listed latest-state first.
+
+game Starfall target dmg
+
+sprite ship 16x16 (center, bank)   sprite shot 8x8   sprite ebullet 8x8
+sprite dart 16x16   sprite turret 16x16   sprite boss 32x32   sprite boom 16x16 (f1, f2, f3, f4)
+tiles space star1 star2
+sfx shoot boom
+palette flash
+
+var score: u16 = 0
+var lives: u8 = 3
+var clock: u16 = 0      # wave clock: frames since stage start (Play rules only, so pause stops it)
+var sy: u8 = 0          # background scroll y; u8 wraps at 256 px = 32 tiles
+var wave: u8 = 0        # last wave started (0 = none yet)
+var step: u8 = 0        # spawn steps done within the current wave
+timer gap               # frames to the next spawn step within a wave
+timer cool              # shot cadence
+timer invuln            # post-respawn invulnerability
+timer down              # explosion before respawn; > 0 means the ship is dead
+timer outro             # STAGE CLEAR hold
+
+kind Ship 16x16 hitbox 4x4 sprite ship {}             # hitbox centered in the 16x16 box
+kind Shot 8x8 sprite shot {}
+kind EBullet 8x8 sprite ebullet { vel: v2 = (0, 0) }
+kind Dart 16x16 sprite dart { hp: u8 = 1, pts: u16 = 100, mid: v2 = (0, 0), x0: fx = 0, age: u16 = 0 }
+kind Turret 16x16 sprite turret { hp: u8 = 4, pts: u16 = 300, mid: v2 = (0, 0), age: u16 = 0 }
+kind Boss 32x32 sprite boss { hp: u8 = 30, pts: u16 = 5000, mid: v2 = (8, 8), age: u16 = 0, dir: fx = 1, speed: fx = 0.5 }
+kind Boom 16x16 sprite boom { age: u8 = 0 }
+group Enemy = Dart Turret Boss  # INVENTED: kind group — binds any member kind; fields common to all members are readable through it; a pool cap can name it
+pool Shot[4]
+pool EBullet[12]
+pool Enemy[8]
+pool Boom[8]
+
+map stars legend { '.': space, '+': star1, '*': star2 } """
+...........*.......+
+..............+.+...
+.+.+................
+............*..+....
+...*...+............
+......+.+...........
+..+.........+.......
+..............+....*
++...+...............
+.....++.............
+..........+......*..
+......+.............
+.........+.+........
+.....+..+...........
+..........+........*
+*.........+.........
+.........+..........
+..........+....+....
+.....+..+...........
+*..........+........
+............*+......
++*..................
+.....*+.............
+.......+...*........
+........+..*........
+...*.......+........
+.++.................
+..........*........+
+....+...*...........
+.........*.......+..
+.....+....+.........
+....*....+.........."""
+
+scenes Title Play GameOver StageClear   # the first scene listed is the start scene
+overlay Pause over Play   # INVENTED: overlay scene — entering it keeps Play's objects (still drawn) but runs no Play rules and holds every timer; returning to Play does not fire `enter`
+
+rules
+
+# ---- pause (listed before Play's Start rule so one press can't pause and unpause)
+Pause: enter => center("PAUSE", (sy / 8 + 8) % 32)        # the background row now on screen row 8
+Pause: pressed.start => load(stars), scene = Play           # load repaints the row PAUSE covered
+Play: pressed.start => scene = Pause
+
+# ---- screens (Title's Start rule is below Play's so the same press doesn't also pause)
+Title: enter => clear(), window(off), scroll(0, 0), center("STARFALL", 6), center("PRESS START", 12)
+Title: pressed.start => scene = Play
+GameOver: enter => clear(), window(off), scroll(0, 0), center("GAME OVER", 8)
+GameOver: pressed.start => scene = Play
+StageClear: enter => clear(), window(off), scroll(0, 0), center("STAGE CLEAR", 8), outro = 180
+StageClear: outro done => scene = Title
+
+Play: enter => score = 0, lives = 3, clock = 0, sy = 0, wave = 0, step = 0, invuln = 0, down = 0, cool = 0, load(stars), window(0, rows=1), text("SCORE", 0, 0, layer=win), text("♥♥♥", 14, 0, layer=win), spawn Ship(pos=(72, 120))
+# INVENTED (above): window(row, rows=n) — a window band n rows tall, so the HUD sits on top of the scrolling field
+
+# ---- clock, scroll, HUD, flicker
+Play: frame => clock += 1, flicker()
+Play: frame, clock % 2 == 0 => sy -= 1, scroll(0, sy)      # 0.5 px/f downward
+Play: frame => text(score, 6, 0, layer=win, digits=6)     # INVENTED: text() of a number, zero-padded to `digits`
+
+# ---- waves: each starts at the later of its time and "previous wave fully spawned and all gone"
+Play: frame, wave == 4, !any(Enemy, true), !any(Boom, true) => scene = StageClear     # after the boss explosion plays
+Play: frame, wave == 3, step == 3, clock >= 900, !any(Enemy, true) => wave = 4, spawn Boss(pos=(64, -32))
+Play: frame, wave == 2, step == 1, clock >= 600, !any(Enemy, true) => wave = 3, step = 0, gap = 1
+Play: frame, wave == 1, step == 5, clock >= 360, !any(Enemy, true) => wave = 2, step = 0, gap = 1
+Play: frame, wave == 0, clock >= 60 => wave = 1, step = 0, gap = 1
+
+Play: gap done, wave == 1, step < 5 => spawn Dart(pos=(24 + 24 * step, -16), x0=24 + 24 * step), step += 1, gap = 20
+Play: gap done, wave == 2 => spawn Turret(pos=(40, -16)), spawn Turret(pos=(120, -16)), step = 1
+Play: gap done, wave == 3, step == 2 => spawn Dart(pos=(48, -16), x0=48), spawn Dart(pos=(112, -16), x0=112), step = 3
+Play: gap done, wave == 3, step == 1 => spawn Dart(pos=(64, -16), x0=64), spawn Dart(pos=(96, -16), x0=96), step = 2, gap = 15
+Play: gap done, wave == 3, step == 0 => spawn Dart(pos=(80, -16), x0=80), step = 1, gap = 15
+
+# ---- player
+Play: frame, Ship s, down == 0 => s.pos += dpad * 1.5, s.pos = (clamp(s.pos.x, 0, 144), clamp(s.pos.y, 8, 128)), s.flip = dpad.x < 0
+Play: frame, Ship s, dpad.x == 0 => s.frame = center
+Play: frame, Ship s, dpad.x != 0 => s.frame = bank
+Play: frame, !held.a => cool = 0
+Play: frame, held.a, cool == 0, down == 0, Ship s => spawn Shot(pos=s.pos + (4, -8)), play(shoot), cool = 8
+# CANNOT: shoot-sfx — `sfx shoot` should play only when a shot actually spawns; a full pool fails the spawn silently and Rules has no count or spawn-result to test, so the sound plays on every attempt
+Play: frame, Ship s, invuln > 0 => s.visible = (invuln / 4) % 2 == 0          # blink every 4 frames
+
+Play: hit Ship s, EBullet b, invuln == 0, down == 0 => kill b, emit Hurt
+Play: hit Ship s, Enemy e, invuln == 0, down == 0 => emit Hurt
+Play: Hurt, down == 0, Ship s => lives -= 1, text(" ", 14 + lives, 0, layer=win), s.visible = false, spawn Boom(pos=s.pos), play(boom), down = 16
+Play: down done, lives == 0 => scene = GameOver
+Play: down done, lives > 0, Ship s => s.pos = (72, 120), s.visible = true, invuln = 120
+
+# ---- shots and bullets
+Play: frame, Shot s => s.pos.y -= 4
+Play: frame, Shot s, s.pos.y < -8 => kill s
+Play: frame, EBullet b => b.pos += b.vel
+Play: frame, EBullet b, b.pos.x < -8 or b.pos.x > 160 or b.pos.y < -8 or b.pos.y > 144 => kill b
+
+# ---- enemies
+Play: frame, Dart d => d.age += 1, d.pos = (d.x0 + 24 * sin(d.age, 120), d.pos.y + 1)
+Play: frame, Turret t => t.age += 1, t.pos.y += 0.25
+Play: frame, Turret t, Ship s, t.age % 45 == 0 => spawn EBullet(pos=t.pos + (4, 4), vel=aim(t.pos + (8, 8), s.pos + (8, 8), 1.5))
+Play: frame, Dart d, d.pos.y > 144 => kill d
+Play: frame, Turret t, t.pos.y > 144 => kill t
+
+Play: frame, Boss b => b.age += 1, b.pal = 0
+Play: frame, Boss b, b.age <= 120 => b.pos.y = -32 + 56 * b.age / 120     # entry: y -32 -> 24 over 120 frames
+Play: frame, Boss b, b.age > 120 => b.pos.x += b.speed * b.dir
+Play: frame, Boss b, b.pos.x <= 0 => b.pos.x = 0, b.dir = 1
+Play: frame, Boss b, b.pos.x >= 128 => b.pos.x = 128, b.dir = -1
+Play: frame, Boss b, b.hp <= 15 => b.speed = 1
+Play: frame, Boss b, Ship s, b.age > 120, b.hp > 15, (b.age - 120) % 60 == 0 => spawn EBullet(pos=b.pos + (12, 12), vel=aim(b.pos + (16, 16), s.pos + (8, 8), 1.5))
+Play: frame, Boss b, Ship s, b.age > 120, b.hp <= 15, (b.age - 120) % 40 == 0 => spawn EBullet(pos=b.pos + (12, 12), vel=rotate(aim(b.pos + (16, 16), s.pos + (8, 8), 1.5), -20)), spawn EBullet(pos=b.pos + (12, 12), vel=aim(b.pos + (16, 16), s.pos + (8, 8), 1.5)), spawn EBullet(pos=b.pos + (12, 12), vel=rotate(aim(b.pos + (16, 16), s.pos + (8, 8), 1.5), 20))
+
+Play: hit Shot s, Boss b => b.pal = flash                  # above the damage rule, which kills s
+Play: hit Shot s, Enemy e => kill s, e.hp -= 1
+Play: frame, Enemy e, e.hp == 0 => kill e, spawn Boom(pos=e.pos + e.mid), play(boom), score += e.pts
+
+Play: frame, Boom x => x.age += 1, x.frame = (x.age - 1) / 4
+Play: frame, Boom x, x.age > 16 => kill x
