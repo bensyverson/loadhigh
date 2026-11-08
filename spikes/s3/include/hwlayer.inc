@@ -43,6 +43,24 @@ DEF STOP_FLIP EQU 4
 SECTION "hw vblank vector", ROM0[$40]
 	jp VBlankHandler
 
+IF DEF(CUT_TIMER)
+; S3(e): while a cut has the LCD off there is no VBlank, so the timer paces
+; the audio tick (05 ▸ Cuts and the LCD): 4,096 Hz, TMA = 188, a tick every
+; 68 counts = 69,632 T (a frame is 70,224 T). Each driver tick first writes a
+; marker to NR52, whose bits 0-3 are read-only, so --audio-log shows which
+; source ticked the driver.
+DEF AMARK_VBLANK  EQU $80   ; a normal VBlank tick
+DEF AMARK_TIMER   EQU $81   ; a timer tick
+DEF AMARK_HANDOFF EQU $82   ; the first VBlank after LCD-on, ticking
+DEF AMARK_OFF     EQU $83   ; the VBlank that turned the LCD off
+DEF AMARK_SKIP    EQU $84   ; the first VBlank after LCD-on, skipping
+DEF TIMER_TMA     EQU 188
+DEF HANDOFF_HALF  EQU 34    ; half a timer period, in counts
+
+SECTION "hw timer vector", ROM0[$50]
+	jp TimerHandler
+ENDC
+
 IF DEF(STAT_SCHED)
 INCLUDE "hwstat.inc"
 ENDC
@@ -80,6 +98,15 @@ IF DEF(MUSIC)
 wCurBank:: db          ; the ROMX bank main code selected (06 ▸ Bank-switch protocol)
 wAudioTicks:: dw       ; instrumentation: driver ticks
 ENDC
+IF DEF(CUT_TIMER)
+wTimerOn:: db          ; the timer paces audio: set at LCD-off, cleared at the handoff
+wCutTimerTicks:: db    ; timer ticks in this cut
+wCutCounts:: dw        ; C: whole timer counts from LCD-off to LCD-on
+wCutLcdOff:: db        ; LcdOffLog for this cut (the finding states the rule)
+wHandoff:: db          ; 0 skipped, 1 ticked (>= half a period), 2 ticked (overflow pending)
+wCutN:: db             ; records in wCutLog
+wCutLog:: ds 16 * 8    ; per cut: armed tick (dw), C (dw), LcdOffLog, timer ticks, handoff, 0
+ENDC
 
 SECTION "hw queue", WRAM0, ALIGN[8]
 wQueue:: ds QSIZE
@@ -107,8 +134,8 @@ VBlankHandler:
 	; (1) a pending cut: LCD off at once, skip DMA and the drain.
 	ld a, [wCutPending]
 	and a
-IF DEF(STAT_SCHED)
-	jp nz, .cut             ; out of jr range with the STAT additions
+IF DEF(STAT_SCHED) || DEF(CUT_TIMER)
+	jp nz, .cut             ; out of jr range with the STAT or timer additions
 ELSE
 	jr nz, .cut
 ENDC
@@ -212,6 +239,12 @@ ENDC
 	pop hl
 	pop de
 	pop bc
+IF DEF(CUT_TIMER)
+	ld a, [wTimerOn]
+	and a
+	jr nz, .handoff
+	ld a, AMARK_VBLANK
+ENDC
 .audio
 	ei                      ; (5)
 	call AudioTick          ; (6)
@@ -225,13 +258,192 @@ ENDC
 	ld [wCutPending], a
 	inc a
 	ld [wLcdOff], a
+IF DEF(CUT_TIMER)
+IF !DEF(MUT_NO_TIMER)
+	call TimerStart
+ENDC
+	ld a, AMARK_OFF
+ENDC
 	jr .audio
+IF DEF(CUT_TIMER)
+; The first VBlank after LCD-on hands audio back from the timer. It ticks the
+; driver only if half a timer period has passed since the last timer tick (or
+; an overflow is pending), so the song stays within half a tick of real time.
+.handoff
+	xor a
+	ldh [rTAC], a
+	ld [wTimerOn], a
+	ldh a, [rIE]
+	and ~IE_TIMER & $FF
+	ldh [rIE], a
+	ldh a, [rIF]
+	bit B_IE_TIMER, a
+	jr nz, .hoPending
+	ldh a, [rTIMA]
+	sub TIMER_TMA
+IF !DEF(MUT_NO_HANDOFF)
+	cp HANDOFF_HALF
+	jr c, .hoSkip
+ENDC
+	ld a, 1
+	jr .hoTick
+.hoPending
+	res B_IE_TIMER, a
+	ldh [rIF], a
+	ld a, 2
+.hoTick
+	ld [wHandoff], a
+	call CutRecord
+	ld a, AMARK_HANDOFF
+	jr .audio
+.hoSkip
+	xor a
+	ld [wHandoff], a
+	call CutRecord
+	ld a, AMARK_SKIP
+VBlankSkipMark::
+	ldh [rNR52], a
+	pop af
+	reti
+ENDC
+
+IF DEF(CUT_TIMER)
+; Called from the cut path of the VBlank handler, IME off; clobbers A only.
+; DIV is written first so the prescaler starts from 0 and C is exact to a count.
+TimerStart:
+	xor a
+	ldh [rTAC], a
+	ldh [rDIV], a
+	ld [wCutTimerTicks], a
+	ld a, TIMER_TMA
+	ldh [rTMA], a
+	ldh [rTIMA], a
+	ld a, TAC_START | TAC_4KHZ
+	ldh [rTAC], a
+	ldh a, [rIF]
+	and ~IE_TIMER & $FF
+	ldh [rIF], a
+	ldh a, [rIE]
+	or IE_TIMER
+	ldh [rIE], a
+	ld a, 1
+	ld [wTimerOn], a
+	ret
+
+TimerHandler:
+	push af
+	ld a, [wCutTimerTicks]
+	inc a
+	ld [wCutTimerTicks], a
+	ld a, AMARK_TIMER
+	ei
+	call AudioTick
+	pop af
+	reti
+
+; Main code, just before the LCD-on write: C and LcdOffLog (rule in the
+; finding: 1 + #{n >= 1 : C > 68.578 n}).
+LcdOffMeasure:
+	di
+	ldh a, [rTIMA]
+	sub TIMER_TMA
+	ld l, a
+	ld h, 0
+	ldh a, [rIF]
+	and IE_TIMER
+	ld a, [wCutTimerTicks]
+	jr z, .notPending
+	inc a                   ; an overflow not yet serviced
+.notPending
+	ei
+	ld de, 68
+	and a
+	jr z, .summed
+.mul
+	add hl, de
+	dec a
+	jr nz, .mul
+.summed
+	ld a, l
+	ld [wCutCounts], a
+	ld a, h
+	ld [wCutCounts + 1], a
+	ld b, 1
+	ld de, LcdOffTh
+.th
+	ld a, [de]
+	inc de
+	ld c, a                 ; threshold low
+	ld a, [de]
+	inc de                  ; threshold high
+	cp h
+	jr c, .over             ; threshold high < C high
+	jr nz, .stop
+	ld a, c
+	cp l
+	jr nc, .stop            ; threshold >= C
+.over
+	inc b
+	ld a, b
+	cp 9
+	jr nz, .th
+.stop
+	ld a, b
+	ld [wCutLcdOff], a
+	ret
+
+; floor(68.578 n), n = 1..8: one frame (70,224 T) in timer counts (1,024 T).
+LcdOffTh:
+	dw 68, 137, 205, 274, 342, 411, 480, 548
+
+; At the handoff, IME off: one wCutLog record. Keeps every register but A.
+CutRecord:
+	push hl
+	push de
+	ld a, [wCutN]
+	cp 16
+	jr nc, .full
+	inc a
+	ld [wCutN], a
+	dec a
+	add a
+	add a
+	add a
+	ld e, a
+	ld d, 0
+	ld hl, wCutLog
+	add hl, de
+	ld a, [wTickPub]
+	ld [hl+], a
+	ld a, [wTickPub + 1]
+	ld [hl+], a
+	ld a, [wCutCounts]
+	ld [hl+], a
+	ld a, [wCutCounts + 1]
+	ld [hl+], a
+	ld a, [wCutLcdOff]
+	ld [hl+], a
+	ld a, [wCutTimerTicks]
+	ld [hl+], a
+	ld a, [wHandoff]
+	ld [hl+], a
+	xor a
+	ld [hl], a
+.full
+	pop de
+	pop hl
+	ret
+ENDC
 
 IF DEF(MUSIC)
 ; (6) the audio tick, with interrupts enabled. The song is banked, so by 06's
 ; bank-switch protocol the handler switches to the song's bank and restores
 ; the bank from wCurBank, which main code writes before the MBC register.
 AudioTick:
+IF DEF(CUT_TIMER)
+AudioMark::
+	ldh [rNR52], a          ; A = the AMARK_* source marker
+ENDC
 	push bc
 	push de
 	push hl
@@ -617,6 +829,11 @@ ENDC
 
 ; Turns the LCD on with the shadow's LCDC and hMapSelect's bit 3.
 LcdOn::
+IF DEF(CUT_TIMER)
+	ld a, [wTimerOn]
+	and a
+	call nz, LcdOffMeasure
+ENDC
 	ld a, [wShLCDC]
 	and ~LCDC_BG_9C00 & $FF
 	ld b, a
