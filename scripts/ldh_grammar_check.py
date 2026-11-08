@@ -12,7 +12,9 @@ PATH is a Markdown file (its ```ldh fences are extracted) or a .ldh file (parsed
 whole). With no PATH, it reads project/2026-11-07-loadhigh-design.md and
 project/design/*.md. Each failure prints as file:line:col: message, where line
 is the line in the Markdown file. The summary line counts blocks found, parsed
-and failed; exit 0 when every block parsed, 1 otherwise.
+and failed; exit 0 when every block parsed, 1 otherwise. A fence whose tag starts with `ldh`
+but is not exactly ```ldh (`~~~ldh`, ````ldh, ```ldh title) is not checked; it
+gets a `warning:` on stderr and does not change the exit code.
 
 Every run first builds the grammar with Lark's strict=True, which raises on any
 shift/reduce or reduce/reduce conflict; a conflict is a failure (exit 1) even if
@@ -63,6 +65,10 @@ CONTINUES_AFTER = frozenset(
     """+ - * / % & | ^ << >> && || == != < <= > >= .. ..= +| -| , ( [ { = += -= *= /= %=
     &= |= ^= <<= >>= +|= -|= => -> else with finally""".split()
 )
+# Lark names the anonymous "ring" terminal of ldh.lark's `type` rule RING. The
+# contextual lexer yields it only where a type may start, so `ring` stays an
+# ordinary IDENT everywhere else (`ring < 4` is a comparison).
+RING_TOKEN = "RING"
 LITERAL_TYPES = frozenset(("STRING", "RAWSTRING", "CHAR"))
 
 
@@ -92,16 +98,24 @@ class ReservedWordError(Exception):
 
 
 _FENCE_OPEN = re.compile(r"^(\s*)```ldh\s*$")
+_FENCE_LIKE = re.compile(r"^\s*(```+|~~~+)\s*ldh", re.IGNORECASE)
 _FENCE_CLOSE = re.compile(r"^\s*```\s*$")
 
 
-def extract_blocks(text, path):
-    """Return the fenced ```ldh blocks of a Markdown text, dedented to the fence."""
+def extract_blocks(text, path, warnings=None):
+    """Return the fenced ```ldh blocks of a Markdown text, dedented to the fence.
+
+    A fence whose tag starts with `ldh` but is not exactly ```ldh (`~~~ldh`,
+    ````ldh, ```ldh title) is skipped; if `warnings` is a list, a line for each
+    is appended, since a skipped block is never checked.
+    """
     blocks, lines = [], text.split("\n")
     i = 0
     while i < len(lines):
         m = _FENCE_OPEN.match(lines[i])
         if not m:
+            if warnings is not None and _FENCE_LIKE.match(lines[i]):
+                warnings.append(f"{path}:{i + 1}: fence `{lines[i].strip()}` is not ```ldh, so it is not checked")
             i += 1
             continue
         indent, start = m.group(1), i + 1
@@ -138,7 +152,7 @@ def terminate(tokens):
                 continue
             tok = Tok("TERM", "", tok.line, tok.column)
         closes = False
-        if tok.value == "<" and prev is not None and prev.value == "ring":
+        if tok.value == "<" and prev is not None and prev.type == RING_TOKEN:
             angles += 1
         elif tok.value == ">" and angles > 0:
             angles -= 1
@@ -236,7 +250,7 @@ def collect_conflicts(grammar_text=None):
     return records
 
 
-def load_blocks(paths):
+def load_blocks(paths, warnings=None):
     blocks = []
     for path in paths:
         with open(path, encoding="utf-8") as f:
@@ -244,7 +258,7 @@ def load_blocks(paths):
         if path.endswith(".ldh"):
             blocks.append(Block(path, 1, text))
         else:
-            blocks.extend(extract_blocks(text, path))
+            blocks.extend(extract_blocks(text, path, warnings))
     return blocks
 
 
@@ -265,11 +279,14 @@ def main(argv=None):
             print(f"  {c}")
 
     parser = build_parser()
+    warnings = []
     try:
-        blocks = load_blocks(args.paths)
+        blocks = load_blocks(args.paths, warnings)
     except FenceError as e:
         print(f"error: {e}")
         return 1
+    for w in warnings:
+        print(f"warning: {w}", file=sys.stderr)
 
     failed = 0
     for b in blocks:

@@ -5,6 +5,7 @@ Run the whole scripts suite with:
 The parse tests need lark; the extractor and newline-rule tests do not.
 """
 
+import glob
 import os
 import sys
 import unittest
@@ -112,9 +113,24 @@ class NewlineRule(unittest.TestCase):
     def test_the_angle_closing_a_ring_type_ends_a_line(self):
         # S4 edit E2: `history: ring<Move, 64>` at the end of a line is a whole field;
         # that `>` closes the type, it is not the binary operator.
-        got = self.term(("IDENT", "h"), ("X", ":"), ("X", "ring"), ("X", "<"), ("IDENT", "M"),
+        got = self.term(("IDENT", "h"), ("X", ":"), ("RING", "ring"), ("X", "<"), ("IDENT", "M"),
                         ("X", ","), ("INT", "64"), ("X", ">"), ("_NL", "\n"), ("X", "on"))
         self.assertEqual(got, ["h", ":", "ring", "<", "M", ",", "64", ">", "TERM", "on"])
+
+    def test_an_identifier_named_ring_does_not_open_a_ring_type(self):
+        # `ring` is contextual: only the RING token (type position) opens a ring type.
+        got = self.term(("IDENT", "ring"), ("X", "<"), ("INT", "4"), ("_NL", "\n"), ("IDENT", "b"),
+                        ("X", "="), ("IDENT", "a"), ("X", ">"), ("_NL", "\n"), ("IDENT", "c"))
+        self.assertEqual(got, ["ring", "<", "4", "TERM", "b", "=", "a", ">", "c"])
+
+    def test_a_comparison_gt_at_a_line_end_still_continues(self):
+        got = self.term(("IDENT", "a"), ("X", ">"), ("_NL", "\n"), ("IDENT", "b"))
+        self.assertEqual(got, ["a", ">", "b"])
+
+    def test_a_less_than_earlier_does_not_make_a_later_gt_close_a_type(self):
+        got = self.term(("IDENT", "a"), ("X", "<"), ("IDENT", "b"), ("_NL", "\n"),
+                        ("IDENT", "c"), ("X", ">"), ("_NL", "\n"), ("IDENT", "d"))
+        self.assertEqual(got, ["a", "<", "b", "TERM", "c", ">", "d"])
 
     def test_else_on_its_own_line_does_not_continue(self):
         # Like Go: `} else {` must share a line, because the rule cannot look ahead.
@@ -323,6 +339,39 @@ class Parse(unittest.TestCase):
         # Fifth-round ruling: `let` marks a field read-only through the protocol.
         self.ok("protocol Talkable { let name: text, mood: Mood }\n")
 
+    def test_ring_is_usable_as_a_name(self):
+        self.ok("proc f(ring: u8) {\n  let ok = ring < 4\n  let b = a >\n    c\n}\n")
+
+    def test_gt_continues_after_a_ring_field(self):
+        self.ok("actor H 16x16 {\n  history: ring<Move, 64>\n  on press b {\n    let q = a >\n      c\n  }\n}\n")
+
+    # Negative tests for the new forms: each pins a ruling by what must not parse.
+    def test_protocol_field_cannot_be_var(self):
+        self.bad("protocol P { var x: u8 }\n")
+
+    def test_pool_capacity_is_a_number_or_a_name_not_an_expression(self):
+        self.bad("pool s: Shot[MAX + 1]\n")
+
+    def test_scene_map_takes_a_name_or_indexed_name_not_an_expression(self):
+        self.bad("scene L {\n  map = well\n}\n")
+        self.bad("scene L {\n  map 1 + 2\n}\n")
+        self.bad("scene L {\n  map f(x)\n}\n")
+
+    def test_legend_entry_has_at_most_one_tile_name(self):
+        self.bad("map l legend { '*': a b spawn C } \"\"\"\n*\n\"\"\"\n")
+
+    def test_local_var_takes_a_name_and_an_initializer_without_else(self):
+        self.bad("proc f() { var b = spawn B else { } }\n")
+        self.bad("proc f() { var x: u8 }\n")
+
+    def test_top_level_let_is_an_expression_constant_only(self):
+        self.bad("let x = await t()\n")
+        self.bad("let x = spawn B\n")
+
+    def test_top_level_var_is_typed(self):
+        self.ok("var x: u8\n")
+        self.bad("var x = 1\n")
+
     # Spike S4 grammar edits (project/2026-11-07-spike-s4-transcription.md ▸ Grammar edits).
     def test_legend_entry_names_the_tile_under_a_spawn(self):
         # E1: Sokoban's '*' is a crate standing on a target.
@@ -331,6 +380,56 @@ class Parse(unittest.TestCase):
             "#@*#\n"
             "\"\"\"\n"
         )
+
+
+class Cli(unittest.TestCase):
+    """main() counts blocks, prints the summary and sets the exit code."""
+
+    def run_main(self, text, suffix=".md"):
+        import contextlib
+        import io
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "t" + suffix)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = gc.main([path])
+        return rc, out.getvalue(), err.getvalue()
+
+    def test_one_good_and_one_bad_block_exit_1_and_count_one_failure(self):
+        rc, out, _ = self.run_main("```ldh\nlet A: u8 = 1\n```\n\n```ldh\nlet = =\n```\n")
+        self.assertEqual(rc, 1)
+        self.assertIn("blocks: 2", out)
+        self.assertIn("parsed: 1", out)
+        self.assertIn("failed: 1", out)
+
+    def test_all_good_blocks_exit_0(self):
+        rc, out, _ = self.run_main("```ldh\nlet A: u8 = 1\n```\n")
+        self.assertEqual(rc, 0)
+        self.assertIn("failed: 0", out)
+
+    def test_a_malformed_ldh_fence_warns_on_stderr_and_does_not_fail(self):
+        for opener in ("~~~ldh", "````ldh", "```ldh title"):
+            with self.subTest(opener=opener):
+                rc, out, err = self.run_main(f"{opener}\nlet A: u8 = 1\n```\n")
+                self.assertEqual(rc, 0)
+                self.assertIn("warning", err)
+                self.assertIn("1:", err)
+
+    def test_the_design_and_the_s4_corpus_all_parse(self):
+        import contextlib
+        import io
+
+        corpus = sorted(glob.glob(os.path.join(gc.REPO, "spikes", "s4", "*.ldh")))
+        self.assertTrue(corpus, "spikes/s4/*.ldh not found")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = gc.main(gc.DEFAULT_PATHS + corpus)
+        self.assertEqual(rc, 0, out.getvalue())
+        self.assertIn("failed: 0", out.getvalue())
 
 
 if __name__ == "__main__":
