@@ -14,6 +14,8 @@ The interpreter's flip tick can be computed from B and E. A model of the drain (
 
 These runs had no lag frames, so per-frame and per-tick draining agree here. The tick lock itself is unbuilt and unmeasured.
 
+> **Correction (2026-11-07, after the break).** Three claims above were weaker than stated. (1) The run did not test sensitivity to B: the model predicts the same flip ticks at B = 176 and at 170, and the original 57-frame result already was a flip at c = 16. Probe (i) below supplies that test. (2) The 60 HUD frames now have raster evidence, not just a hypothesis (below). (3) The tick lock has since been probed under forced lag (probe (ii) below), so it is no longer unmeasured.
+
 ## The options
 
 **Option 1 (recommended).** The display lags; logic does not. Run 3: 3 ticks, on both sides. Worst case (model, B = 170): two full-screen redraws, each committed in one tick, back to back: 2 ticks for the first and 7 for the second; with 32-cell rows, 8. A full queue stalls the tick first, so queue capacity bounds the lag. The oracle compares the drain model directly (the trace fields below), bit for bit. On lag frames the backlog no longer drains, which is lost bandwidth, but nothing is wrong: a lag frame then truly changes nothing on screen, which 04 §7 already says it should. **What the author sees:** while a flip is queued, objects, scroll and palette move over the older background, just as during a redraw's own groups. `ldh budget` prints each redraw's worst flip lag. The author can space redraws apart, shrink them, or wait on `pending`. **Objects:** a sprite tied to map cells (a piece over the blocks stack) can sit over the pre-redraw cells for the lag. `pending` is the fix where it matters. **HUD:** without lanes, a `text` on the window queued behind 450 charged bytes of twins lags 2–3 ticks, and a multi-entry HUD group can straddle a budget stop. That is an unallowed tear, so the run fails, in a tick that is under B by itself. Run 3 has no visible writes, so this is by reading, not measured. Lanes remove it.
@@ -48,6 +50,8 @@ Interpreter cost of option 1: a drain model of roughly 200–300 lines of Rust. 
 **Gaps this exposes, not fixed here:** 04 §7's "whole closed groups, never a partial one" contradicts the budget stop. A `goto X seamless` with a `double` backlog from the old scene would drain it into the new map. 06's 256 B queue cannot hold one full-screen redraw plus its twins in the spike's record format (about 1 KB). 05 ▸ Background and part 10 ▸ S3(b)'s criterion ("equals the interpreter's picture of the shown tick") need the same edit.
 
 ## The edits (to apply on agreement)
+
+> **Superseded in part (2026-11-07).** The edits as applied differ from this draft. They charge a group header H = 8 and a flip F = 11, not E, and they fold in the breaker's six amendments. The applied text is in 04 §7 and §11, 05 ▸ Background, 06 ▸ Interrupts, Memory layout, The target seam, Budgets and Trace, and 10 ▸ R17 and S3(b), each marked Revision 3. See "Application" at the end.
 
 **04 §7, commit-groups bullet.** Replace "a backlog from an earlier publication keeps draining on lag frames, because the limit is the handler's own copy." with:
 
@@ -139,3 +143,50 @@ Briefed with the proposal's conclusion, the findings and the design, not this do
 > ## Confirmed vs suspected
 > 
 > Confirmed by file:line or the simulation: the per-frame drain in the spike; the 57-frame pattern equals a c = 16 flip; the model's B-insensitivity on run 3; the 7-tick worst case; the tree's stale model and budget; the tear-definition mismatch between 05 and the spike. SUSPECTED: the header under-charge's practical reach (arithmetic, not measured); the cause of `b3h_double_hud`'s second class; whether the lazy catch-up was weighed.
+
+## Application (2026-11-07, after the break)
+
+Applied under rulings ▸ Eleventh round 4, pending Ben's read, with all six of the breaker's amendments. The edits are marked Revision 3 in 04 §7 and §11, in 05 ▸ Background, in 06 ▸ Interrupts (steps 2 and 3), Memory layout, The target seam, Budgets and Trace, and in 10 ▸ R17 and S3(b).
+
+**Figures.** Unless a note says otherwise, every run is `python3 s3.py b WORKDIR` with the sandbox off. WORKDIR is a scratch directory with its own `.gbcli/`, and `ONLY`, `FLIP_A` and `FLIP_B` are environment variables of the scratch copy's `s3b.py`.
+
+- **The checkout, with the two spike edits landed.** `s3b.py` applies redraw B at c == 16. `include/b_common.inc` defaults to `DRAIN_B EQU 170`, and `d_split.inc` keeps 176, its fill-to-exactly-B test, by defining it first. `python3 spikes/s3/s3.py b WORKDIR` gives:
+  - `b3_double` and `b3h_double_hud`: **600/600** each.
+  - Runs 1, 2, 4 and 5 are unchanged: 600, 582 + 18 white, 600, and 581 with `wTearUnallowed` 19.
+  - The mutations still fail. No flush: 342. No twins: 591. LCDC from the shadow: 95 (was 114, because the model changed). Split constant: 95.
+- **Probe (i): B changed in the ROM only.** These ROMs are `b3_double` with `DRAIN_B` 120 or 150 and `QSIZE` 3072. At 2048 the spike's linear queue overflowed at tick 14.
+  - Against the 170 model (A at c = 10, B at c = 16): **133 and 57 frames fail**.
+  - Against the model's own prediction at each B (A at 12 and B at 21 for B = 120; A at 11 and B at 18 for B = 150): **600/600** each, re-checked with `S3_REUSE=1`.
+  - So the model responds to B and matches the ROM at three values of B.
+- **Probe (ii): forced lag.** In `b3_double`, every odd tick burns about 26,000 M (a `dec bc` loop of 3,700), which gives 397 ticks in 600 frames. With today's per-frame drain, the best single flip tick for B, c = 14, still fails 12 frames; c = 15 fails 36 and c = 16 fails 48, so no single tick fits. With a **tick-locked handler**, where a frame with nothing published jumps past the drain (`TICK_LOCK` in the scratch `hwlayer.inc`): **600/600 at the model's c = 16**. The tear count was not exercised: run 3 has no visible writes, so `wTear` = 0 on both sides by construction.
+- **The 60 HUD frames.** Run 3 under the HUD, rastered with `gbcli run --raster` over 600 frames at each B, using the scratch script `4BHt8V-raster.py`:
+  - The drain starts at 346 M at both B = 176 and B = 170.
+  - The budget-stop marker lands at **1,192 M in 76 frames at B = 176**, and at 1,175 M in 19 frames at B = 170.
+  - The stop path runs about 27 M after the last copied byte (loop head 7, check and taken branch 9, `add sp` 4, marker 3, by instruction count). That puts the last byte near **1,165 M at B = 176, past line 0's mode 3 at 1,160**, and near 1,148 M at B = 170.
+  - The cause, stated as **inferred, not traced**: the 176-byte drain overran the deadline, and VRAM ignored its last bytes. That fits "regions that match no tick" and their disappearance at 170.
+- **The charge (amendment 6).** The real costs come from the S3(c)(d) record figures plus 7 M for the loop head that dispatches each record:
+  - `gbcli measure GroupRec..DblCheck --iterations 12 --frames 4000` gives a minimum of 25 M.
+  - `gbcli measure FlipRec..TwinCheck --iterations 12 --frames 4000` gives 39 M (min = max).
+  - `gbcli measure DrainNext..GroupRec` gives a minimum of 7 M.
+  - Each ran on `b3_double` at B = 170. A group header therefore costs 32 M and a flip 46 M, against 22.5 M charged as E.
+  - **Decision: charge them, H = 8 and F = 11** (32 and 46 divided by 4.5, rounded up). A no-empty-header rule alone would leave every flip and every non-empty header under-charged, so it is not enough on its own. It is adopted as well, because it is free and stops two lanes from paying two headers a tick.
+  - At B = 170 with H = 8 and F = 11, run 3's flip ticks are unchanged (model). The spike ROM rebuilt with those charges (`p_hf`) matches 600/600 with B at c = 16.
+  - The breaker's mutation (8 headers piled ahead of an entry, rastered) was not built. It is an S3 follow-up.
+
+**Not done, and why.** The tick lock and the two lanes exist only in probe ROMs and in the design text. The lanes and `pending` are unbuilt, and the tear count under the tick lock is unexercised (zero by construction above). All three belong to S0 or S7, when `std.hw` and its Rust model are written. The probe ROMs live in the session scratchpad (`4BHt8V/s3/rom/p_*`) and were not landed.
+
+## The lazy dirty-cell catch-up (the breaker's alternative)
+
+**Weighed, but only in part, before the break.** The recommendation weighed an eager dirty-cell catch-up that drops the cells the next redraw rewrites (option 2: run 3 lag 2 ticks, model). It did not weigh the breaker's form. In that form each physical map has a dirty bitmap (23 B for the 10 × 18 well), `set` marks both bitmaps, and each `commit` first writes the hidden map's dirty cells from the `ram` shadow, folding the catch-up into the next redraw. Twins then leave `std.hw`, and the walk becomes `std.blocks.Playfield` code in LoadHigh, which both executors run from one source.
+
+**For the catch-up alone it is probably better**, for the case `double` exists for:
+- A well redrawn in the same region sends each cell to each map once, not twice, which is about half the `double` lane's traffic (estimate).
+- No redraw's data is buffered twice in the queue.
+- Run 3's partial overlap is no worse: by the same arithmetic as option 2, the lag is 2 ticks instead of 3.
+
+Its costs:
+- `double` needs a `ram` shadow for any second redraw. The well has one already (180 B); a title screen or a `goto X seamless` map does not.
+- The walk runs in the tick's logic budget.
+- It replaces a mechanism S3 proved by mutation (`m_b3_notwins`, 591 frames) with one nothing has run.
+
+It changes none of this recommendation's other items. **It was not adopted.** It belongs in the backlog with this un-park trigger: blocks un-parks, or a game's measured flip lag is visible. **For Ben:** when the blocks game is built, its line clears could use half the redraw traffic if `double` maps keep a RAM copy. Worth it then, not before.

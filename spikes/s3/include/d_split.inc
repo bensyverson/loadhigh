@@ -22,6 +22,7 @@ DEF HUD_TILE EQU 11
 DEF LATE_TILE EQU 9
 DEF HUD_OBJ_X EQU 80
 
+DEF DRAIN_B EQU 176          ; this test fills exactly the S3(a) B (finding S3(c)(d))
 INCLUDE "b_common.inc"
 
 SECTION "bank 2 signature", ROMX[$4000], BANK[2]

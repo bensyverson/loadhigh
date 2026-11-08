@@ -1,7 +1,11 @@
-; S3(b) common: the measured budget (S3(a): B = 176, E = 5) and helpers.
+; S3(b) common: the budget (B = 170 with the STAT work, rulings ▸ Tenth round 3;
+; S3(a) measured 176 without it; E = 5) and helpers. A test that was measured at
+; another B (S3(d)'s fill to exactly 176) defines DRAIN_B before including this.
 ; s3b.py mirrors every test's writes; change both together.
 
-DEF DRAIN_B EQU 176
+IF !DEF(DRAIN_B)
+DEF DRAIN_B EQU 170
+ENDC
 DEF DRAIN_E EQU 5
 IF !DEF(QSIZE)
 DEF QSIZE EQU 2048

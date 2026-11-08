@@ -86,8 +86,10 @@ def w_run3(t):
     c, cyc = t & 31, t >> 5
     if c == 10:
         return rect(range(18), 0, 6 + (cyc & 1))       # redraw A commits (flip)
-    if c == 13:
-        return rect(range(18), 12, 8 + (cyc & 1))      # redraw B commits (flip)
+    if c == 16:
+        # redraw B commits at c = 13; its flip shows when the tick-locked drain
+        # reaches it, behind A's catch-up twins (rec-double-flip, 04 §7)
+        return rect(range(18), 12, 8 + (cyc & 1))
     return []
 
 
