@@ -135,7 +135,7 @@ pool walkers: Walker[2]
 
 var coins: u8 = 0
 
-proc take_coin(c: Cell8) {
+proc take_coin(c: platformer.TileCell) {
   settile(level, c.x, c.y, level_tiles.empty)
   coins += 1
   play coin_sfx
@@ -146,8 +146,6 @@ proc take_coin(c: Cell8) {
     play open_sfx
   }
 }
-
-record Cell8 { x: u8, y: u8 }
 
 proc draw_hud() { text "♥{lives}  ●{coins}/8" at (0, 0) on win }
 
@@ -183,6 +181,9 @@ start Level
 
 test F1 "holding Right from standing reaches vx 1.5 in 12 frames and never exceeds it" in Level {
   tick 2
+  set walkers[0].squashed = true                // harmless: the floor run below crosses a walker
+  set walkers[1].squashed = true
+  set Hero.pos = (72, 120)                      // past the spikes; 64 px of open floor to the wall
   hold right for 12
   expect Hero.vel.x == 1.5
   hold right for 30
@@ -191,6 +192,7 @@ test F1 "holding Right from standing reaches vx 1.5 in 12 frames and never excee
 
 test F2 "a full jump from flat ground rises exactly 34 px" in Level {
   tick 2
+  set Hero.pos = (76, 120)                      // under open sky: START's jump hits row 13
   let y0 = Hero.pos.y
   hold a until Hero.vel.y >= 0 within 30
   expect y0 - Hero.pos.y == 34
@@ -198,6 +200,7 @@ test F2 "a full jump from flat ground rises exactly 34 px" in Level {
 
 test F3 "tapping A for 1 frame jumps lower than holding it" in Level {
   tick 2
+  set Hero.pos = (76, 120)                      // where a held jump rises its full 34 (F2)
   let y0 = Hero.pos.y
   press a
   expect within 30: Hero.vel.y >= 0             // polls each tick: stops at the apex
@@ -238,6 +241,7 @@ test F6 "the 8th coin opens the door; touching it shows YOU WIN" in Level {
   set coins = 7
   set Hero.pos = (64, 112)                      // over the coin at row 15, col 8
   expect within 4: coins == 8
+  // PG-1: awaits Ben's ruling on comparing a tile read to a tiles name
   expect platformer.tile_at(level, 19, 11) == level_tiles.door_open   // GAP G6
   set Hero.pos = (144, 88)
   expect within 4: shown("YOU WIN")             // GAP G12
@@ -255,7 +259,7 @@ test F8 "falling onto = lands; jumping up through it does not collide" in Level 
   set Hero.pos = (40, 4)                        // above the left ledge of row 4 (y 32)
   set Hero.vel = (0, 0)
   expect within 30: Hero.body.grounded && Hero.pos.y == 16
-  set Hero.pos = (40, 50)                       // below it, jumping
+  set Hero.pos = (40, 45)                       // below it, rising: a set vy −4 climbs 30 px
   set Hero.vel = (0, -4)
-  expect within 12: Hero.pos.y + 16 < 32
+  expect within 16: Hero.pos.y + 16 < 32
 }
