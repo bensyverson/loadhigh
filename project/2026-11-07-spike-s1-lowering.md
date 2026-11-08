@@ -4,6 +4,8 @@ Job leaf `4UqWgo`, under the [spikes plan](2026-11-07-spikes-plan.md). The metho
 
 **Result.** Pong, lowered by hand from the pattern table, passes all seven of its tests (P1–P7) on gbcli. Its actor slots are 20 bytes (Paddle) and 27 bytes (Ball), against a limit of 48. The platformer's level scene takes 469 bytes of the scene union, against a limit of 1,024. **The scheduler fails both cycle limits.** The walk costs **498 M-cycles per tick at 11 trails** (limit 400) and **2,929 at 64 trails** (limit 1,500). Both figures match the pattern table's own arithmetic to within 4 M-cycles, so the cost comes from the walk's design, not from noise or a slip in the lowering. The platformer's tests were not run: its kernel bodies are S7's work, and here they are stubbed. Two more things failed outright. First, while lowering I found that the frozen table's signed comparisons C8–C11 are wrong (deviation D1). Second, one RGBDS error class comes back with no source line. Part 10 says what a FAIL changes, and the call is Ben's (see "What the FAIL changes").
 
+> **Update (2026-11-07, agent `platorc`).** The platformer's tests have now been run, on S7's lowering of the scene (`spikes/s7/rom/plat`, base build) rather than S1's stubs: **F1–F8 pass 8/8 on gbcli, and 8/8 on S2's interpreter**, from one transcription of each test. With Pong's 7/7, PsM is met. See [The platformer's tests on gbcli](#the-platformers-tests-on-gbcli-2026-11-07) at the end. An extra check outside the corpus found one ROM departure from 04 §5 that no corpus test reaches.
+
 ## The frozen table
 
 - `spikes/patterns.md` was written before any lowering. **SHA-256 `826be57b2069884d66473604692a8b8b4b7f72dc4441d02fa0b9c998693b88d1`** (`shasum -a 256 spikes/patterns.md`). It was recorded in a job note on `4UqWgo` before the first `.asm` was written, and the file has not changed since.
@@ -34,7 +36,7 @@ Job leaf `4UqWgo`, under the [spikes plan](2026-11-07-spikes-plan.md). The metho
 | id | criterion | result |
 |---|---|---|
 | w7u | patterns.md exists and its hash was recorded before any lowering | **PASS**: `826be57b…`, noted before lowering. The errata step (D1) gives the hash `79e5e674…`; Errata 2 (2026-11-07, fourth session: the compiled walk and 04 §6's `rand`) gives the table now in force `ce0e0b69…` (`shasum -a 256 spikes/patterns.md`) |
-| PsM | Pong and the platformer scene run correctly per their tests on gbcli | **Pong PASS, 7/7. Platformer not measured**, so the criterion is **not met**: its kernels (`platformer.control`, `step`, `solid_at`) have no body in the design and are S7's to lower. S1 built its trail and WRAM structure with stub bodies |
+| PsM | Pong and the platformer scene run correctly per their tests on gbcli | **PASS** (updated 2026-11-07): Pong 7/7; the platformer F1–F8 8/8 on S7's `rom/plat`, and 8/8 on the interpreter ([below](#the-platformers-tests-on-gbcli-2026-11-07)). *Was:* "Platformer not measured … its kernels have no body in the design and are S7's to lower"; 05's bodies and S7's lowering of them have since landed |
 | But | scheduler ≤ 400 M per tick at 11 trails, ≤ 1,500 at 64 | **FAIL**: 498 at 11, 2,929 at 64 |
 | hoj | Pong actor slot ≤ 48 B; platformer scene ≤ 1,024 B of scene union | **PASS**: Paddle 20, Ball 27; platformer 469 B |
 | 5Q9 | every RGBDS error class met maps to a source line (R16) | **FAIL on one class**, plus a silent failure (below) |
@@ -149,3 +151,49 @@ Both fit, but only if two things shrink. **The hardware layer's queue must shrin
 
 - A `--keys` release that falls after a `--until` stop is dropped, so the button stays held, and the next `pressed` edge never comes. A press at `@0` can also be missed. Use `@1` and finish key sequences inside `--frames` runs.
 - `gbcli` refuses `sessions rm` with no JSON in a directory that has no `.gbcli/`. Create it first.
+
+## The platformer's tests on gbcli (2026-11-07)
+
+Job leaf `4UqWgo`, criterion PsM, agent `platorc`. **Verdict: PASS.** `spikes/s4/platformer.ldh`'s tests F1–F8, as now placed, pass **8/8 on the ROM** and **8/8 on the interpreter**, and the two sides agree on every test.
+
+**What ran.** The ROM is S7's lowering of the level scene (`spikes/s7/rom/plat`, the base build without the levers, read and not edited), built with gbcli from `spikes/s2/` so that the objects land in the ignored `spikes/s2/build/`. S1's own `rom/plat11` has stub kernel bodies, so it cannot run these tests. The interpreter is S2's (`spikes/s2/interp.py` running `plat_program.py`, which is 05's bodies statement for statement). The driver is **`spikes/s2/plat_tests.py`**. It sits in `spikes/s2/` and not `spikes/s1/` because it drives S2's interpreter and reads the ROM through S2's layout (`spikes/s2/layout/plat.json`).
+
+Each test is written **once**, against a "side": the interpreter, or one `gbcli serve` session that runs tick by tick to `u16[wTicks] == k + 1`, with `write` pokes and `read`s at the boundary. Both sides therefore get the identical input script, as 07 ▸ `ldh test` says `--on rom` should. The statements follow 07's definitions:
+
+- `press b` is one tick with b held. `hold b for N` is N ticks with b held, then released.
+- `hold b until c within N` holds b, a tick at a time, until c holds after a tick. b then stays held until `release b`. F4's `release right` after it implies that reading; 07 does not say.
+- `expect within N: c` tests the current boundary, then each of up to N ticks.
+- `set` is a poke of the compared state's raw value at the current boundary.
+- `in Level` is power-on, since Level is the start scene.
+
+Two gaps were read the same way on both sides:
+
+- **F6's tile test (G6) is PG-1's `props_at(level, 19, 11).exit`**, as the test's comment asks. On the ROM the map shadow's cell holds `door_open` (6), the only tile with `exit`.
+- **`shown(s)` (G12)** is the text drawn and on screen. On the ROM, the BG map's tiles at `center(s, 8)`'s cells hold s; S7's glyph tiles are ASCII codes. On the interpreter, a `text` of s was issued and the display backlog is empty.
+
+`python3 -I -B spikes/s2/plat_tests.py WORKDIR` (exits 0; 2.5 s):
+
+| test | interpreter | ROM | what both sides read |
+|---|---|---|---|
+| F1 | PASS | PASS | `Hero.vel.x` 1.5 after 12 ticks of Right and still 1.5 after 42, from x 72 with both walkers squashed |
+| F2 | PASS | PASS | a held jump from (76, 120) rises exactly 34.0 px |
+| F3 | PASS | PASS | a 1-tick press rises 6.5 px (< 34) |
+| F4 | PASS | PASS | from (24, 88) on row 13's left part, a press on coyote frame 5 jumps; after a reset, a press on frame 7 does not (`vel.y` 2.0) |
+| F5 | PASS | PASS | a fall onto walker 0 at (64, 120) squashes it and bounces within 4 ticks; running at walker 1 kills within 8 |
+| F6 | PASS | PASS | the 8th coin within 4 ticks, the door cell `door_open`, then YOU WIN within 4 from (144, 88) |
+| F7 | PASS | PASS | 1 life on the spikes at (48, 120): GAME OVER within 120: after **92 ticks on the interpreter and 93 on the ROM** (below) |
+| F8 | PASS | PASS | a fall from (40, 4) lands at y 16 on row 4's ledge within 30; from (40, 45) at vy −4 the hero rises through it to y + 16 < 32 within 16 |
+
+**F7's one tick is the read, not the state.** On the ROM, the tick's queued text reaches VRAM in the VBlank after the boundary stop, so a VRAM read at boundary k + 1 sees tick k's text one boundary later. The interpreter's `shown` is true after the tick's own drain. S0's compare.py reads `display` at the next stop for the same reason. S2's oracle compares the display state itself (backlog, tear and the shown buffer, after the drain) and finds no difference over 3 × 3,600 ticks (S2 finding ▸ The platformer against S7's ROM). A `test --on rom` that reads VRAM must allow for that tick.
+
+**What the tests do not pin** (they pass under readings that differ from 05):
+
+- **F4 tests coyote frames 5 and 7, not 6.** A kernel whose coyote window is frames 1–5 (`coyote_left > 1`) passes F4 too. S2's oracle covers frame 6 with a scripted press (S2 finding).
+- **F8 does not test the one-way rule's pixel edge** (feet on the ledge's top row before a fall). S2's oracle covers that with a poke.
+
+**An extra check, not a corpus test (X1), found a ROM departure from 04 §5.** It runs F6's win, then pokes walker 0 onto the frozen hero while YOU WIN is up. 04 §5 freezes "every other script, handler, timer and `when`" during `suspend others`, `on hit` included.
+
+- The interpreter: PASS, `killed` stays false.
+- The ROM: **FAIL**, `killed` becomes true. S7's phase 4, `LevelCollide` (`spikes/s7/rom/plat/main.asm:632`), never tests `wSuspend`, although its phase-3 walk does (`LevelWalk`, line 191).
+
+No script or corpus test reaches this, because nothing moves while the scene is suspended. It is a lowering bug to fix in the compiler's phase-4 emitter, not something to copy. The printout reports X1 beside the criterion's count, not in it.

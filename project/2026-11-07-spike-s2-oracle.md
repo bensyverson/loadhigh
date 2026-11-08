@@ -7,12 +7,14 @@
 > **Update (2026-11-07, later the same day).** The Pong comparison has now been run, and the Pong half of sDx **FAILS as the design is written**. The interpreter running 04 as written diverges from S1's Pong ROM under all three key scripts. There are two causes, and both are semantic disagreements between S1's lowering and 04: the phase-3 order of the single kind `Ball` and the `rand` generator. With S1's two choices copied into the interpreter, there are **0 divergences** over 3 × 3,600 ticks. The tick boundary is one convention, not two. See [Pong against S1's ROM](#pong-against-s1s-rom-2026-11-07) below. The platformer half is still blocked.
 >
 > **Update 2 (2026-11-07, after the main thread's rulings).** The Pong half of sDx now **PASSES under the design's own configuration**: 0 divergences over 3 × 3,600 ticks. 04 §3 was corrected to S1's walk (kinds in declaration order, single and pooled alike), and S1's `rand` was replaced in `spikes/s1/include/rt.inc` with 04 §6's xorshift16, seed 1, `mod` range. See [Re-run under the rulings](#re-run-under-the-rulings-2026-11-07). The platformer half is still blocked, so sDx stays open.
+>
+> **Update 3 (2026-11-07, agent `platorc`).** The platformer half has now been run and **PASSES**: the interpreter, running 05's `std.platformer` bodies as written, agrees with S7's base platformer ROM at every tick boundary, **0 / 0 / 0** over 3 × 3,600 ticks, with no lag frame. Four calibration mutants are each caught. **With Pong's 0 / 0 / 0, sDx is met.** See [The platformer against S7's ROM](#the-platformer-against-s7s-rom-2026-11-07). One ROM departure from 04 §5 was found by reading and confirmed by a targeted check, but no script reaches it.
 
 ## Criteria
 
 | id | criterion | result | figures |
 |---|---|---|---|
-| sDx | zero divergences on the compared state over 3,600 ticks of Pong and the platformer scene, three key scripts each | **Pong half PASS; platformer not measured** | Pong, design configuration, against S1's ROM with 04's `rand`: **0 / 0 / 0** field-ticks (`pong-rally` / `pong-mash` / `pong-score`, 3,600 ticks each). Calibration: the superseded walk gives 2,760 / 2,336 / 486, S1's old LFSR 24,199 / 23,308 / 4,892 ([re-run](#re-run-under-the-rulings-2026-11-07)). The platformer is blocked on `std.platformer` kernel bodies (see Remaining). |
+| sDx | zero divergences on the compared state over 3,600 ticks of Pong and the platformer scene, three key scripts each | **PASS** (updated 2026-11-07; was "Pong half PASS; platformer not measured") | Pong, design configuration, against S1's ROM with 04's `rand`: **0 / 0 / 0** field-ticks (`pong-rally` / `pong-mash` / `pong-score`, 3,600 ticks each). Calibration: the superseded walk gives 2,760 / 2,336 / 486, S1's old LFSR 24,199 / 23,308 / 4,892 ([re-run](#re-run-under-the-rulings-2026-11-07)). Platformer, against S7's base `rom/plat`: **0 / 0 / 0** field-ticks (`plat-run` / `plat-exit` / `plat-mash`, 3,600 ticks each, no lag frame). Each of four calibration mutants diverges ([platformer](#the-platformer-against-s7s-rom-2026-11-07)). *Was:* "The platformer is blocked on `std.platformer` kernel bodies". |
 | 8p8 | every numeric case of 04 §6 identical on both sides | **PASS** | 249 arithmetic cases, 15 `sin`/`cos`, 36 `rand` and 36 `aim`: **0 mismatches**. The 5 D-MIXED-WIDTH rows were checked at type level. 20 literals agree with rgbasm's own `ROUND`. Calibration: making the interpreter's fixed-point product truncate instead of floor gives **45 mismatches**. |
 | gZm | DAS-order and event-order cases identical (R13) | **PASS** | DAS: 120 ticks, 0 divergences. Event: 60 ticks, 0 divergences. Calibration: a ROM whose `ping` resumes at the emitter's slot gives **3 divergences**, the first at tick 9, `scene_fields.snap`, interpreter 1 against ROM 101. |
 | Lyk | every spec constant representable; aim vectors within 1/256 (R15) | **FAIL** | 31 of 33 constants are exact. 0.05 and 0.02 (the raster car, a paper game) round to 13/256 and 5/256. Aim's worst component error is 1.26/256 to 3.69/256, so **12 of 12** configurations exceed 1/256 (below). |
@@ -219,3 +221,98 @@ The frozen table's K12 cost of 6 + 38 + 30 (74 M) did not hold even for the LFSR
 - One cell by hand: as in Reproduce above, but `interp.py … --order decl --rng design` (the defaults).
 
 **Still open.** `spikes/s1/layout.json` and `mklayout.py` still describe `rng.0` as the LFSR seeded `$ACE1`. Both are frozen and outside this leaf, and the adapter reads only the address. The table's K12 row (spikes/patterns.md, frozen) still names the LFSR and the 74 M cost; S1's erratum supersedes the generator, and the figures above supersede the cost.
+
+## The platformer against S7's ROM (2026-11-07)
+
+Job leaf `2r5ADc`, agent `platorc`. **Verdict: the platformer half of sDx PASSES, so sDx is met.** The interpreter runs `spikes/s4/platformer.ldh`'s level scene, using 05 ▸ `std.platformer` ▸ The bodies exactly as written, with PG-1's recommended `props_at`. It agrees with S7's lowering of the same scene (`spikes/s7/rom/plat`, the base build, read and not edited) at every one of 3 × 3,600 tick boundaries. No run had a lag frame. Each of four one-step mutants of the interpreter is caught, and the write-watch localization names the statement on each side.
+
+### What was built (spikes/s2/)
+
+- **`plat_program.py`**: the scene as a hand-built AST, statement for statement. Every statement carries its source line: `@L<n>` for platformer.ldh and `@K<n>` for 05-runtime-kernels.md. The trace's `wrote` therefore names a kernel line, for example `pos.y @K204` against the ROM's `MoveY+73`. It also holds `calibrations()`, the four mutants.
+- **`interp.py`**, extended for the platformer, and inert for a program that declares none of these features. Pong's and S0's traces are unchanged (below). The additions:
+  - records, as flattened fields (`vel.x`, `body.hurt`, `hit.pickup.x`);
+  - `inout` arguments, as references into the caller's store;
+  - `fn`s and `proc`s with parameters and `return`, run to completion because they never wait;
+  - labeled record construction (`TileCell(x: …, y: …)`), tuples, `as` checked as 04 §6 says, `<<`/`>>`, `ceil`/`floor`, and a field of a call's result (`props_at(…).solid`);
+  - a `ram` map's shadow, with `props_at` and `settile`, and the legend's spawns at scene start;
+  - `race` (branches in textual order; the first to complete ends it), `suspend others` (other owners' trails and timers freeze, and so does `on hit`) and `kill` (freed in phase 5);
+  - PG-2's bottom-centered hitbox, and phase 6's animation step.
+- **`plat_scripts.py`**: the three key scripts and their pokes.
+- **`layout/plat.json`**: the ROM's map, written from main.asm's EQUs.
+- **`plat_oracle.py`**: the driver. It builds the ROM from `spikes/s2/` and deletes the `spikes/s2/build/` that gbcli leaves. It compares through S0's `compare.py` machinery (display read after the drain, lag from `wVBlanks`, write-watch localization), adding `$scoped` paths.
+- **`plat_tests.py`**: S1's PsM criterion (S1 finding ▸ The platformer's tests on gbcli).
+- **`oracle.py`**: `flatten` also emits `maps.<m>.r<r>c<c>`. **`trace.md`**: the two layout additions.
+
+**One change to the interpreter's existing behavior: `goto`.** The prototype ended the tick's phase 3 at a `goto` and skipped phase 4. 04 §3 says "the issuing trail stops at once, and the other trails of this and later owners still run their turns this tick", and S7's ROM does that. The interpreter now raises a trail stop and runs the rest of the tick. Pong could not show the difference, since its actors write nothing that survives the scene change. Re-run after the change: Pong is 0 / 0 / 0 and both calibration rows are unchanged; S0's table is identical to its finding, cell for cell (both under Reproduce).
+
+### Choices where the design is silent (each the same on both sides)
+
+| choice | 04/05/09 | here | the ROM |
+|---|---|---|---|
+| when a scene's map spawns are live | silent | live for the scene's first tick | LevelInit copies them live in phase 5 |
+| a `ram` shadow across `goto` | silent | it is the showing scene's, reset at scene start | in the union, re-copied by LevelInit |
+| the type of a shift | silent (PG-3) | the left operand's type | same |
+| a hitbox smaller than its sprite | silent (PG-2) | bottom-centered, (2, 1) for 12×15 | `PAIR_AXIS` biases for the same box |
+| the animation counter | 09 says only that `anim run` sets `frame` "each tick" | **copied from S7's `DrawActor16`**: a u8 per actor, stepped in phase 6 only while `anim` is not none, never reset by a new `anim`, stepped before the frame is chosen, running for frozen owners; `anim` holds the anim's id (its first frame + 1) | the same |
+| `on hit` during `suspend others` | 04 §5 freezes "every other … handler" | frozen | **not frozen** (departure, below) |
+
+The animation row is a **real gap for Ben**. The `plat-cal-anim` mutant, which takes 09's other natural reading (a new `anim` restarts its cycle), diverges on `Hero.frame` from the first run start in every script: 584 / 214 / 111 field-ticks. The author's own guard, `if h.anim != hero.run { h.anim = hero.run }`, suggests the restart reading. 09 should say which.
+
+### The key scripts (plat_scripts.py)
+
+Each is a key log made once by a closed-loop run of the interpreter in the design configuration, then replayed open-loop on both sides, as `pong-rally` is. None ever holds Left with Right (gbcli masks it; S0 finding). START traps the hero (S7 D3), so pokes put it back on the open floor at (72, 120), as F1–F3 do. Every script ends with the same exit segment (ticks 3,000–3,599): coins poked to 7, the coin at row 15 column 8 restored, walker 0 squashed; then the bot takes the 8th coin, which opens the door, jumps through row 13's gap and runs to the door. YOU WIN, Start, `restart()`, `goto Level`.
+
+- `plat-run`: 600-tick cycles. Left into the coin and the spikes; a floor bot that jumps at walker 1 (a stomp, or a death); a drop onto row 4's one-way ledge, then off it, with an A press on coyote frame 6 (even cycles) or 7 (odd); a rise through the ledge (F8's setup); a fall from feet on the ledge's top pixel row (one-way's edge); a last run.
+- `plat-exit`: the exit bot in all six cycles. In odd cycles walker 0 is alive.
+- `plat-mash`: an LCG mash of none, Right, Left, A, Right+A, Left+A, Start and B, 6 ticks a choice.
+
+What the design traces exercised (`plat_oracle.py`'s count; poke effects excluded):
+
+| | jumps | coins taken | deaths (hazard / walker) | stomps | walker kills | door opens | wins | GameOvers | ticks running / airborne |
+|---|---|---|---|---|---|---|---|---|---|
+| `plat-run` | 20 | 5 | 6 (5 / 1) | 1 | 2 | 1 | 1 | 0 | 1,470 / 741 |
+| `plat-exit` | 18 | 12 | 3 (0 / 3) | 0 | 3 | 4 | 3 | 0 | 459 / 498 |
+| `plat-mash` | 71 | 4 | 14 (7 / 7) | 1 | 2 | 1 | 1 | 4 | 765 / 1,796 |
+
+### Figures
+
+Field-ticks over 3,600 ticks. Each tick compares 55 fields, 3 liveness tests and 3 display fields:
+
+- `ticks`, `scene`, `lives`, `coins`, `rng.default` and `camera.x`/`y`;
+- `Level.won` and the 10 changeable map cells (8 coins and the 2 door cells), these two only while both sides are in Level;
+- the hero's 17 fields: base, `vel`, `body`, `dead`, `killed` and `gen`;
+- each walker's 10 fields;
+- `display`: `tear`, the shown buffer, and whether the backlog is empty.
+
+| configuration | `plat-run` | `plat-exit` | `plat-mash` | first divergence (`plat-run`, else the first script that diverges) |
+|---|---|---|---|---|
+| **`plat`: 05's bodies and the choices above** | **0** | **0** | **0** | none |
+| `plat-cal-anim`: a new `anim` restarts its cycle | 584 | 214 | 111 | tick 206, `Hero.frame` 1 vs 2. Last writers: the interpreter's phase 6 after `anim @L110`; the ROM's `DrawActor16+30` |
+| `plat-cal-coyote`: `can` uses `coyote_left > 1` | 322 | 0 | 0 | tick 346 (frame 6's press), `Hero.pos.y` 23.0 vs 17.25 px. The ROM writes `vel.y` at `TryJump.fi2+35` (K150, the jump), and the mutant does not |
+| `plat-cal-hitbox`: the hero's box is its 16×16 sprite | 169 | 9,700 | 7,973 | tick 3,383, `Hero.killed` 1 vs 0 (`@L65`, which the ROM never writes) |
+| `plat-cal-oneway`: `from_above` uses `<=` | 600 | 0 | 0 | tick 500 (the edge poke), `Hero.pos.y` 16.0 (it lands) vs 17.25 (it falls through) |
+
+`plat_oracle.py` exits 0 only if the `plat` row is 0 and every mutant diverges somewhere. Two mutants are caught only by `plat-run`, because only it reaches coyote frame 6 and the one-way pixel edge. The first run of the scripts reached neither, and both mutants passed all three scripts with 0. The two setups were added for that reason, and the `plat` row stayed 0 after they were added. F4 and F8 do not pin these edges either (S1 finding).
+
+**Lag and `display`.** S7's runtime is S3's layer, which drains once a frame. Revision 3 of 04 §7 makes the drain tick-locked, and the two agree when no frame lags. **No run lagged**: lag frames were 0 in all 15 runs, from `wVBlanks − wTicks`. `tear` is 0 on both sides, and the backlog is empty after every tick's drain on both sides: the HUD text and a coin's settiles are well under B = 170. `tear_unallowed` is 0.
+
+### Departures found
+
+- **ROM, 04 §5:** S7's phase 4, `LevelCollide` (`spikes/s7/rom/plat/main.asm:632`), runs `on hit` while `suspend others` holds. Its phase-3 walk tests `wSuspend` (`LevelWalk`, line 191), but phase 4 does not. Nothing moves while YOU WIN is up, so no script or corpus test reaches it. `plat_tests.py`'s extra check X1 pokes walker 0 onto the frozen hero: the interpreter keeps `killed` false, and the ROM sets it. This is a lowering bug, not something to copy. The fix belongs in the phase-4 emitter: skip frozen owners' handlers.
+- **Not compared, recorded for S7 and the compiler:** `LevelInit` (main.asm:180–187) draws the map to VRAM only when the LCD is off, at boot. So after a win or a GameOver, the restarted Level's shadow has its coins back but the screen keeps the old background, with taken coins erased and GAME OVER's text still showing. Neither side runs 04 §7's implicit `cut` at scene start. Both queue the first tick's writes through the budget instead, which gives the same display state here because they fit.
+- **05, prose against body:** the prose says one-way tiles stop a hero "falling with its feet at or above the tile's top before the move". The body says `was_bottom < cell_start(r)`, "feet clear of row r". Feet whose last pixel is the tile's top row are "at" the top in the prose and not clear in the body. Both sides run the body, and the `plat-cal-oneway` mutant is the prose's reading. The prose should say "above".
+
+### Deviations
+
+- Walker 0's legend cell (row 12, column 15) is inside row 13's wall. It is placed at y 88 on both sides, as S7 D3 places it (`spawn_at` in plat_program.py). START's trap (S7 D3) is worked around by pokes, not by editing the map.
+- `pools.walkers` is not compared: it has no single ROM address. Each slot's liveness is compared every tick, and that determines the count.
+- `$scoped`: `Level.won` and the map cells are compared only while both sides are in Level. The scene itself is compared every tick, so a scene mismatch cannot hide behind this.
+- Map cells are an addition to 06's compared state, and pokes may restore one: the exit segment pokes the coin at (15, 8) back.
+
+### Reproduce
+
+gbcli 0.1.0 (SameBoy ea667ad+patches.b0f50798) at `/Users/ben/git/gbcli/target/release/gbcli`; RGBDS 1.0.4; Python 3.14.7. WORKDIR is a scratch directory; the drivers make `WORKDIR/.gbcli/` themselves.
+
+- `python3 -I -B spikes/s2/plat_oracle.py WORKDIR`: the table above, coverage, first divergences and their localization. Exits 0. Use `… WORKDIR plat-run` for one script, design row only.
+- `python3 -I -B spikes/s2/plat_tests.py WORKDIR`: F1–F8 on both sides, and X1.
+- Regression after the interpreter changes: `python3 -I -B spikes/s2/pong_oracle.py WORKDIR` gives design 0 / 0 / 0, old-order 2,760 / 2,336 / 486 and old-rng 24,199 / 23,308 / 4,892, exit 0. `python3 -I -B spikes/s0/s0.py build WORKDIR`, then `… compare WORKDIR`, gives the S0 finding's table exactly, `s0-mash`'s registered 3,118 FAIL included; it exits 1 for that reason, as it did before.

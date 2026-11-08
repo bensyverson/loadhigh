@@ -34,6 +34,12 @@ Optional keys, for ROMs with actors (added for S1's Pong):
 
 `spikes/s2/s1layout.py` turns S1's `layout.json` into this form; its docstring lists each change.
 
+Added for the platformer (`layout/plat.json`, `plat_oracle.py`, 2026-11-07):
+
+- `maps.<map>.r<row>c<col>`: one cell of a `ram` map's shadow, as its tile kind's index. It is not in 06's compared state; the interpreter traces the cells a program lists in `traced_cells` (the platformer's coins and door), under a record key `maps`, and a script may poke one.
+- `"$scoped": {path or prefix ending in ".": scene}`: compared only while both sides are in that scene, for a scene's fields and its map's cells, which do not exist in another scene. `plat_oracle.py` reads it; `compare.py` and `oracle.py` do not.
+- S0's `$at`, `$display` and `$measured` keys (spikes/s0/layout.json) are used as S0 uses them.
+
 ## Boundary protocol (one `gbcli batch`, one request per tick)
 
 1. `run {until: $ready}` on a fresh session.

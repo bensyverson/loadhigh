@@ -3,9 +3,17 @@
 
   python3 -I spikes/s2/interp.py PROGRAM SCRIPT TICKS OUT.jsonl [--order decl|singles-first] [--rng design|s1-lfsr]
 
-PROGRAM is one of programs.PROGRAMS (pong, das, event, s0); SCRIPT names a key
-script in programs.SCRIPTS (and its pokes, if any, in programs.POKES). Writes
-one trace record per tick (trace.md).
+PROGRAM is one of programs.PROGRAMS (pong, das, event, s0, plat, and plat's
+calibration mutants plat-cal-*); SCRIPT names a key script in programs.SCRIPTS
+(and its pokes, if any, in programs.POKES). Writes one trace record per tick
+(trace.md).
+
+For the platformer (plat_program.py) the interpreter also runs records
+(flattened fields: vel.x, body.hurt), `inout` arguments as references into
+the caller's store, fns and procs with parameters and `return` (they never
+wait), `props_at` (PG-1) and `settile` on a `ram` map's shadow, `race`,
+`suspend others` and `kill`, phase 6's animation step, and 04 §3's `goto`
+(the issuing trail stops; every other trail still runs its turn this tick).
 
 --order decl (the default) is 04 §3's phase-3 order as corrected on
 2026-11-07: the scene, then its actors by kind in declaration order, single and
@@ -36,9 +44,10 @@ BUTTONS = ["a", "b", "select", "start", "right", "left", "up", "down"]
 
 # ---- expressions ----------------------------------------------------------------
 
-TOK = re.compile(r"\s*(?:(\d+\.\d+)|(\d+)|([A-Za-z_][\w.]*)|(<=|>=|==|!=|&&|\|\||[-+*/%<>!(),]))")
+TOK = re.compile(r"\s*(?:(\d+\.\d+)|(\d+)|([A-Za-z_][\w.]*)|(<<|>>|<=|>=|==|!=|&&|\|\||[-+*/%<>!(),&:.]))")
+# Shifts sit between comparisons and `+`/`-`, as in Rust; `as` (postfix) binds tightest.
 PREC = {"||": 1, "&&": 2, "==": 3, "!=": 3, "<": 4, "<=": 4, ">": 4, ">=": 4,
-        "+": 5, "-": 5, "*": 6, "/": 6, "%": 6}
+        "<<": 5, ">>": 5, "+": 6, "-": 6, "*": 7, "/": 7, "%": 7}
 _cache = {}
 
 
@@ -72,26 +81,44 @@ def parse(src):
             return ("int", int(num))
         if op == "(":
             e = expr(0)
+            if peek()[3] == ",":                # a tuple literal: (x, y)
+                take()
+                e = ("tuple", e, expr(0))
             assert take()[3] == ")"
             return e
         if op in ("-", "!"):
             return ("un", op, primary())
+        if op == "&":                           # an `inout` argument
+            return ("ref", take()[2])
         if name:
             if peek()[3] == "(":
                 take()
                 args = []
                 while peek()[3] != ")":
-                    args.append(expr(0))
+                    if peek()[2] and pos[0] + 1 < len(toks) and toks[pos[0] + 1][3] == ":":
+                        label = take()[2]       # a labeled argument: `x: e`
+                        take()
+                        args.append(("named", label, expr(0)))
+                    else:
+                        args.append(expr(0))
                     if peek()[3] == ",":
                         take()
                 take()
-                return ("call", name, args)
+                e = ("call", name, args)
+                while peek()[3] == ".":         # a field of a call's record result
+                    take()
+                    e = ("member", e, take()[2])
+                return e
             return ("name", name)
         raise SyntaxError(f"{src!r}")
 
     def expr(minp):
         left = primary()
         while True:
+            if peek()[2] == "as":
+                take()
+                left = ("as", left, take()[2])
+                continue
             op = peek()[3]
             if op not in PREC or PREC[op] <= minp:
                 return left
@@ -115,6 +142,12 @@ def to_type(v, t):
 def binop(op, x, y):
     if op in ("&&", "||"):
         raise AssertionError("short-circuit ops are handled by the evaluator")
+    if op in ("<<", ">>"):
+        # SPIKE CHOICE (PG-3, recommended): a shift keeps its left operand's
+        # type; `>>` on a signed value is arithmetic (04 §6).
+        assert x[1] != LIT, "a shift of an untyped literal"
+        n = y[0]
+        return (N.wrap(x[1], x[0] << n) if op == "<<" else N.shr(x[0], x[1], n), x[1])
     if x[1] == LIT and y[1] == LIT:
         r = {"+": x[0] + y[0], "-": x[0] - y[0], "*": x[0] * y[0]}.get(op)
         return (r, LIT)
@@ -134,6 +167,37 @@ def truthy(v):
 
 # ---- the world --------------------------------------------------------------------
 
+class Ref:
+    """A place holding a record: a flat field store and the record's key prefix.
+    An `inout` argument aliases its caller's store; a record value (a local, a
+    by-value argument, a call's result) owns a fresh store with prefix ""."""
+
+    def __init__(self, store, prefix="", owner=None):
+        self.store, self.prefix, self.owner = store, prefix, owner
+
+    def keys(self):
+        n = len(self.prefix)
+        return [k[n:] for k in self.store if k.startswith(self.prefix)]
+
+    def copy(self):
+        n = len(self.prefix)
+        return Ref({k[n:]: v for k, v in self.store.items() if k.startswith(self.prefix)})
+
+
+class Return(Exception):
+    """`return e` in a fn or proc body."""
+
+    def __init__(self, value):
+        self.value = value
+
+
+class TrailStop(Exception):
+    """The running trail ends at once: `goto` (04 §3, check m4) and `kill`."""
+
+
+MAP = "map"          # a map handle's type tag: (name, MAP)
+
+
 class Wait:
     """What a suspended trail is waiting for."""
 
@@ -150,6 +214,12 @@ class Owner:
         self.live = False
         self.gen = 0
         self.at = {}
+        self.killed = False
+        self.anim_t = 0           # the runtime's animation counter (09 ▸ Animations): not compared
+        self.records = set()      # field names that are records (`vel`, `body`, `pos`)
+
+    def has(self, name):
+        return name in self.fields or name in self.records
 
 
 def lfsr_rand(state, a, b):
@@ -168,6 +238,14 @@ class Machine:
         self.p, self.script = prog, script
         self.order, self.pokes = order, pokes or {}
         self.ticks = 0
+        # Platformer additions (records, inout, fns, maps, race, suspend, kill),
+        # all inert for a program that declares none of them.
+        self.recdefs = prog.get("records", {})
+        self.consts = prog.get("consts", {})
+        self.maps, self.suspender = {}, None
+        self.lets = {}
+        for n, t, e in prog.get("lets", []):
+            self.lets[n] = self.init(t, e)
         self.vars = {n: self.init(t, e) for n, t, e in prog.get("vars", [])}
         seed, self.rand = RNG[rng]
         self.rng = {"default": seed}
@@ -187,22 +265,79 @@ class Machine:
         self.start_scene(prog["start"])
 
     def init(self, t, e):
+        if t in self.recdefs:
+            r = self.new_record(t)
+            if e is not None:
+                self.assign(r.store, "", self.eval(parse(str(e)), {}, None))
+            return r
         tt = N.TYPES[t] if t in N.TYPES else N.U8
         return to_type(self.eval(parse(str(e)), {}, None), tt) if e is not None else (0, tt)
+
+    # records
+    def flat_types(self, t, prefix=""):
+        """A record type's leaves as [(flat key, type name, default expr)]."""
+        out = []
+        for n, ft, d in self.recdefs[t]:
+            if ft in self.recdefs:
+                out += self.flat_types(ft, prefix + n + ".")
+            else:
+                out.append((prefix + n, ft, d))
+        return out
+
+    def new_record(self, t):
+        return Ref({k: self.init(ft, d) for k, ft, d in self.flat_types(t)})
+
+    def assign(self, store, key, v, log=None):
+        """Store v at key (a scalar) or under key's prefix (a record or tuple),
+        converting each leaf to the place's type; log names the owner for `wrote`."""
+        if isinstance(v, Ref):
+            pre = key + "." if key else ""
+            for k in v.keys():
+                self.assign(store, pre + k, v.store[v.prefix + k], log)
+            return
+        if key not in store:
+            raise NameError(f"no field {key}")
+        if log is not None and self.lines:
+            self.wlog.append([log + key, self.cur])
+        store[key] = to_type(v, store[key][1])
 
     # scenes and actors
     def start_scene(self, name):
         self.scene_name = name
         sd = self.p["scenes"][name]
+        self.actors = []          # live and reserved, in spawn order (phase 5 and the trace only)
+        self.pools = {p: [None] * cap for p, (k, cap) in self.p.get("pools", {}).items()}
+        self.singles = {}
+        self.suspender = None
+        self.maps = {}            # a `ram` map's shadow is the showing scene's (start_map)
         self.scene = Owner(name, sd)
         self.scene.live = True
         for n, t, e in sd.get("fields", []):
             self.scene.fields[n] = self.init(t, e)
+        if sd.get("map"):
+            self.start_map(sd["map"])
         self.scene.handlers = [None] * len(sd.get("handlers", []))
         self.scene.main = self.run_block(sd["main"], self.scene, {}, "main")
-        self.actors = []          # live and reserved, in spawn order (phase 5 and the trace only)
-        self.pools = {p: [None] * cap for p, (k, cap) in self.p.get("pools", {}).items()}
-        self.singles = {}
+
+    def start_map(self, name):
+        """The scene's `map` (04 §7): a `ram` map's shadow starts from the map's
+        data, and its legend's spawns are made in reading order and are live
+        for the scene's first tick. SPIKE CHOICE: 04 says neither when a
+        scene's map spawns become live nor whether a `ram` shadow survives a
+        `goto`; the ROM's scene init makes both so, and restart() expects it.
+        A legend spawn sits at its cell's top-left pixel; `spawn_at` overrides
+        a spawn's position (a corpus defect, recorded where it is set)."""
+        md = self.p["maps"][name]
+        self.maps[name] = [[md["legend"][ch][0] for ch in row] for row in md["rows"]]
+        n = {}
+        for r, row in enumerate(md["rows"]):
+            for c, ch in enumerate(row):
+                tile, kind, pool = md["legend"][ch]
+                if kind:
+                    i = n[kind] = n.get(kind, -1) + 1
+                    x, y = md.get("spawn_at", {}).get((kind, i), (c * md["cell"], r * md["cell"]))
+                    a = self.spawn(kind, {"pos": (str(x), str(y))}, pool, {}, None)
+                    a.live = True
 
     def spawn(self, kind, args, pool, env, owner):
         kd = self.p["actors"][kind]
@@ -221,8 +356,16 @@ class Machine:
         a.fields = {"pos.x": (0, N.PX), "pos.y": (0, N.PX), "frame": (0, N.U8),
                     "flip": (0, N.BOOL), "pal": (0, N.U8), "visible": (1, N.BOOL),
                     "anim": (0, N.U8)}
+        a.records.add("pos")
         for n, t, e in kd.get("fields", []):
-            a.fields[n] = self.init(t, e)
+            v = self.init(t, e)
+            if isinstance(v, Ref):            # a record field is stored flat: vel.x, body.hurt
+                a.records.add(n)
+                a.records.update(n + "." + k.rsplit(".", 1)[0] for k in v.keys() if "." in k)
+                for k in v.keys():
+                    a.fields[n + "." + k] = v.store[k]
+            else:
+                a.fields[n] = v
         for n, e in args.items():
             if n == "pos":
                 x, y = e
@@ -241,14 +384,18 @@ class Machine:
 
     # name resolution
     def lookup(self, name, env, owner):
-        if name in env:
-            return ("env", env, name)
         head, _, rest = name.partition(".")
-        if head in env and isinstance(env[head], Owner):
-            return ("obj", env[head], rest)
+        if head in env:
+            v = env[head]
+            if isinstance(v, Ref):
+                return ("ref", v, rest)
+            if isinstance(v, Owner) and rest:
+                return ("obj", v, rest)
+            if not rest:
+                return ("env", env, name)
         if head == "self":
             return ("obj", owner, rest)
-        if owner is not None and (name in owner.fields or name + ".x" in owner.fields):
+        if owner is not None and owner.has(name):
             return ("obj", owner, name)
         if name in self.scene.fields:
             return ("obj", self.scene, name)
@@ -256,9 +403,22 @@ class Machine:
             return ("obj", self.scene, rest)
         if name in self.vars:
             return ("vars", self.vars, name)
+        if head in self.lets:
+            v = self.lets[head]
+            if isinstance(v, Ref):
+                return ("ref", v, rest)
+            if not rest:
+                return ("let", self.lets, name)
         if head in self.p["actors"]:
             return ("single", head, rest)
         raise NameError(name)
+
+    @staticmethod
+    def field(store, key):
+        """A scalar at key, or a copy of the record under key's prefix."""
+        if key in store:
+            return store[key]
+        return Ref(store, key + ".").copy()
 
     def read(self, name, env, owner):
         if name == "ticks":
@@ -269,27 +429,37 @@ class Machine:
             return (int(b in s), N.BOOL)
         if h in self.p.get("enums", {}):
             return (self.p["enums"][h].index(b), N.U8)
+        if name in self.consts:
+            return (self.consts[name], N.U8)
         if name in ("true", "false"):
             return (int(name == "true"), N.BOOL)
+        if name == "none":                      # `anim none`
+            return (0, LIT)
+        if name == "self":
+            return owner
+        if name in self.p.get("maps", {}):
+            return (name, MAP)
         kind, where, key = self.lookup(name, env, owner)
         if kind == "env":
             return where[key]
+        if kind == "ref":
+            return self.field(where.store, where.prefix + key) if key else where.copy()
         if kind == "single":
             a = self.singles.get(where)
             if key == "alive":
                 return (int(a is not None and a.live), N.BOOL)
             if a is None or not a.live:
                 raise RuntimeError(f"{where}.{key} read while no {where} is live")
-            return a.fields[key]
-        return where.fields[key] if kind == "obj" else where[key]
+            return self.field(a.fields, key)
+        return self.field(where.fields, key) if kind == "obj" else where[key]
 
-    def path_of(self, kind, where, key):
-        """A written field's trace path (trace.md ▸ Record), for the write log."""
-        if kind == "vars":
-            return f"vars.{key}"
+    def log_prefix(self, where):
+        """An owner's trace path prefix (trace.md ▸ Record), for the write log."""
+        if where is None:
+            return None
         if where is self.scene:
-            return f"scene_fields.{key}"
-        return f"actors.{where.kind}[{where.slot}].{key}"
+            return "scene_fields."
+        return f"actors.{where.kind}[{where.slot}]."
 
     def write(self, name, v, env, owner):
         kind, where, key = self.lookup(name, env, owner)
@@ -298,10 +468,24 @@ class Machine:
             return
         if kind == "single":
             where, kind = self.singles[where], "obj"
-        if self.lines:
-            self.wlog.append([self.path_of(kind, where, key), self.cur])
-        store = where.fields if kind == "obj" else where
-        store[key] = to_type(v, store[key][1])
+        if kind == "ref":
+            full = where.prefix + key if key else where.prefix[:-1]
+            self.assign(where.store, full, v, self.log_prefix(where.owner))
+        elif kind == "obj":
+            self.assign(where.fields, key, v, self.log_prefix(where))
+        elif kind == "vars":
+            self.assign(where, key, v, "vars.")
+        else:
+            raise NameError(f"{name} is not writable")
+
+    def make_ref(self, name, env, owner):
+        """`&name`: the place itself, for an `inout` parameter."""
+        kind, where, key = self.lookup(name, env, owner)
+        if kind == "ref":
+            return Ref(where.store, where.prefix + key + "." if key else where.prefix, where.owner)
+        if kind == "obj":
+            return Ref(where.fields, key + ".", where)
+        raise TypeError(f"&{name}: not a record place")
 
     def eval(self, e, env, owner):
         tag = e[0]
@@ -323,9 +507,24 @@ class Machine:
                     return (int(l), N.BOOL)
                 return (int(truthy(self.eval(e[3], env, owner))), N.BOOL)
             return binop(e[1], self.eval(e[2], env, owner), self.eval(e[3], env, owner))
+        if tag == "ref":
+            return self.make_ref(e[1], env, owner)
+        if tag == "tuple":
+            return Ref({"x": self.eval(e[1], env, owner), "y": self.eval(e[2], env, owner)})
+        if tag == "member":
+            r = self.eval(e[1], env, owner)
+            return self.field(r.store, r.prefix + e[2])
+        if tag == "as":
+            return self.cast(self.eval(e[1], env, owner), N.TYPES[e[2]])
         if tag == "call":
+            f = e[1][len("platformer."):] if e[1].startswith("platformer.") else e[1]
+            if f in self.recdefs or f in self.p.get("procs", {}) or f in ("props_at", "settile"):
+                return self.call(f, e[2], env, owner)
             args = [self.eval(a, env, owner) for a in e[2]]
-            f = e[1]
+            if f in ("ceil", "floor"):
+                v = args[0]
+                assert v[1].fixed, f"{f} of {v[1]}"
+                return ((N.ceil_ if f == "ceil" else N.floor_)(v[0], v[1]), v[1])
             if f == "clamp":
                 v, lo, hi = args
                 return self.minmax(self.minmax(v, lo, max), hi, min)
@@ -342,6 +541,81 @@ class Machine:
             raise NameError(f)
         raise ValueError(tag)
 
+    @staticmethod
+    def cast(v, t):
+        """`e as T` (04 §6): fixed to integer floors, then the low bits; between
+        integers, the low bits. Checked in the interpreter: a value that does
+        not survive the cast is an error, as 04 §6 says for `as` without `!`."""
+        raw, src = v
+        if src == LIT:
+            return to_type(v, t)
+        if t.fixed:
+            raise TypeError(f"no `as` row converts {src} to {t}")
+        exact = raw >> src.frac if src.fixed else raw
+        out = N.as_int(raw, src, t) if src.fixed else N.wrap(t, raw)
+        if out != exact:
+            raise OverflowError(f"`as {t}` of {exact} (interpreter check, 04 §6)")
+        return (out, t)
+
+    def call(self, f, args, env, owner):
+        """A record constructor, a built-in with labeled or place arguments, or
+        a user fn/proc. A fn or proc never waits (03 ▸ Callables), so its body
+        runs to completion here; it sees only its parameters and globals."""
+        if f in self.recdefs:
+            r = self.new_record(f)
+            for a in args:
+                assert a[0] == "named", f"{f}(…) takes labeled arguments"
+                self.assign(r.store, a[1], self.eval(a[2], env, owner))
+            return r
+        vals = [self.eval(a, env, owner) for a in args]
+        if f == "props_at":
+            return self.props_at(vals[0][0], vals[1][0], vals[2][0])
+        if f == "settile":
+            self.settile(vals[0][0], vals[1][0], vals[2][0], vals[3][0])
+            return None
+        d = self.p["procs"][f]
+        params, ret, body = ([], None, d) if isinstance(d, list) else (d["params"], d.get("ret"), d["body"])
+        assert len(params) == len(args), f"{f}: {len(args)} arguments for {len(params)}"
+        frame = {}
+        for (pn, mode, pt), a, v in zip(params, args, vals):
+            if mode == "inout":
+                assert a[0] == "ref" and isinstance(v, Ref), f"{f}: `{pn}` needs &"
+            elif isinstance(v, Ref):
+                v = v.copy()                    # a record passes by value
+            elif pt in N.TYPES:
+                v = to_type(v, N.TYPES[pt])
+            frame[pn] = v
+        saved = self.cur
+        try:
+            for _ in self.block(body, None, frame, f):
+                raise RuntimeError(f"{f} waited (D-PROC-WAITS)")
+            out = None
+        except Return as r:
+            out = r.value
+        self.cur = saved
+        if ret in N.TYPES:
+            out = to_type(out, N.TYPES[ret])
+        return out
+
+    # maps (PG-1's recommended props_at; K10's settile)
+    def props_at(self, name, cx, cy):
+        md, cells = self.p["maps"][name], self.maps[name]
+        r = self.new_record("TileProps")
+        if not 0 <= cx < len(cells[0]):
+            r.store["solid"] = (1, N.BOOL)     # the screen's sides are walls
+        elif 0 <= cy < len(cells):
+            tile = cells[cy][cx]
+            for prop, tiles in md["props"].items():
+                r.store[prop] = (int(tile in tiles), N.BOOL)
+        return r
+
+    def settile(self, name, cx, cy, tile):
+        self.maps[name][cy][cx] = tile
+        if self.lines:
+            self.wlog.append([f"maps.{name}.r{cy}c{cx}", self.cur])
+        if self.disp:
+            self.tick_items.append(1 + self.disp["E"])   # one entry of one byte
+
     def minmax(self, a, b, f):
         if a[1] == LIT:
             a = to_type(a, b[1])
@@ -357,11 +631,10 @@ class Machine:
 
     def block(self, stmts, owner, env, label):
         for st in stmts:
-            owner.at[label] = st[-1] if isinstance(st[-1], str) and st[-1].startswith("@") else st[0]
-            self.cur = owner.at[label]
+            self.cur = st[-1] if isinstance(st[-1], str) and st[-1].startswith("@") else st[0]
+            if owner is not None:
+                owner.at[label] = self.cur
             yield from self.stmt(st, owner, env, label)
-            if self.goto_pending and owner is self.goto_issuer:
-                return
 
     def stmt(self, st, owner, env, label):
         op = st[0]
@@ -388,8 +661,29 @@ class Machine:
         elif op == "loop":
             while True:
                 yield from self.block(st[1], owner, env, label)
-                if self.goto_pending and owner is self.goto_issuer:
-                    return
+        elif op == "pcall":    # ("pcall", call expression): a proc call as a statement
+            self.eval(parse(st[1]), env, owner)
+        elif op == "return":   # ("return", expr or None)
+            raise Return(self.eval(parse(st[1]), env, owner) if st[1] is not None else None)
+        elif op == "race":     # ("race", [branch, …]): 04 §3, branches in textual order
+            subs = [[self.block(b, owner, env, label), None] for b in st[1]]
+            first = True
+            while True:
+                for s in subs:
+                    if first or self.due(s[1], owner):
+                        try:
+                            s[1] = next(s[0])
+                        except StopIteration:
+                            return     # the first branch to complete ends the race
+                first = False
+                yield Wait("race", subs)
+        elif op == "suspend":  # ("suspend", body): `suspend others { }` (04 §5)
+            self.suspender = owner
+            yield from self.block(st[1], owner, env, label)
+            self.suspender = None
+        elif op == "kill":     # ("kill",): the owner itself; freed in phase 5
+            owner.killed = True
+            raise TrailStop()
         elif op == "while":    # ("while", cond, max, body)
             n = 0
             while truthy(self.eval(parse(st[1]), env, owner)):
@@ -421,8 +715,10 @@ class Machine:
             if self.lines:
                 self.wlog.append(["rng.default", self.cur])
         elif op == "goto":
-            self.goto_pending, self.goto_issuer = st[1], owner
-            return
+            # 04 §3: the issuing trail stops at once; every other trail of this
+            # and later owners still runs its turn; the change is phase 5's.
+            self.goto_pending = self.goto_pending or st[1]
+            raise TrailStop()
         elif op == "emit":
             self.emit(st[1])
         elif op in ("play", "text"):
@@ -441,7 +737,20 @@ class Machine:
             return self.ticks >= w.arg
         if w.kind == "press":
             return w.arg in self.held - self.prev
+        if w.kind == "race":
+            return any(self.due(s[1], owner) for s in w.arg)
         return truthy(self.eval(w.arg, w.env, owner))
+
+    @staticmethod
+    def freeze(w):
+        """A frozen owner's tick waits do not count down (04 §5: timers freeze)."""
+        if w is None:
+            return
+        if w.kind == "tick":
+            w.arg += 1
+        elif w.kind == "race":
+            for s in w.arg:
+                Machine.freeze(s[1])
 
     def step(self, owner, gen_holder, idx):
         """Run a trail until it waits or ends; store it back."""
@@ -449,7 +758,7 @@ class Machine:
         try:
             w = next(g) if w is None else g.send(None)
             gen_holder[idx] = (g, w)
-        except StopIteration:
+        except (StopIteration, TrailStop):
             gen_holder[idx] = None
 
     def enter(self, owner, i, env):
@@ -481,8 +790,6 @@ class Machine:
 
     def turn(self, o):
         for i, h in enumerate(o.decl.get("handlers", [])):
-            if self.goto_pending:
-                break
             if o.handlers[i] is not None:
                 if self.due(o.handlers[i][1], o):
                     self.step(o, o.handlers, i)
@@ -495,7 +802,7 @@ class Machine:
                 fired = trig[1] in self.held - self.prev
             if fired:
                 self.enter(o, i, {})
-        if o.main is not None and not self.goto_pending:
+        if o.main is not None:
             holder = [o.main if isinstance(o.main, tuple) else (o.main, None)]
             if holder[0][1] is None or self.due(holder[0][1], o):
                 self.step(o, holder, 0)
@@ -516,10 +823,13 @@ class Machine:
                                     self.step(x, x.handlers, k)
 
     def overlap(self, a, b):
-        # SPIKE CHOICE: hitboxes at floor(pos), sized by the sprite, strict overlap
+        # SPIKE CHOICE: hitboxes at floor(pos), strict overlap. A hitbox smaller
+        # than its sprite sits bottom-centered in it (PG-2, recommended): (2, 1)
+        # for 12x15 in 16x16. Pong's and S0's hitboxes are their sprites.
         def box(o):
-            w, h = o.decl.get("hitbox", o.decl["size"])
-            return o.fields["pos.x"][0] >> 8, o.fields["pos.y"][0] >> 8, w, h
+            sw, sh = o.decl["size"]
+            w, h = o.decl.get("hitbox", (sw, sh))
+            return (o.fields["pos.x"][0] >> 8) + (sw - w) // 2, (o.fields["pos.y"][0] >> 8) + sh - h, w, h
         ax, ay, aw, ah = box(a)
         bx, by, bw, bh = box(b)
         return ax < bx + bw and bx < ax + aw and ay < by + bh and by < ay + ah
@@ -527,13 +837,20 @@ class Machine:
     def poke(self, path, raw):
         """Set one compared field's raw value between ticks (a test's poke)."""
         head, _, rest = path.partition(".")
+        mm = re.fullmatch(r"maps\.(\w+)\.r(\d+)c(\d+)", path)
+        if mm:
+            if mm.group(1) in self.maps:
+                self.maps[mm.group(1)][int(mm.group(2))][int(mm.group(3))] = raw
+            return
         if head == "vars":
             store, key = self.vars, rest
         else:
             m = re.fullmatch(r"(\w+)\[(\d+)\]\.(.+)", rest)
             assert head == "actors" and m, path
             kind, slot, key = m.group(1), int(m.group(2)), m.group(3)
-            a = next(a for a in self.owners() if a.kind == kind and a.slot == slot)
+            a = next((a for a in self.owners() if a.kind == kind and a.slot == slot), None)
+            if a is None:
+                return    # no such actor in this scene: the ROM's write lands in a dead slot
             store = a.fields
         t = store[key][1]
         store[key] = (N.wrap(t, raw), t)
@@ -543,21 +860,54 @@ class Machine:
             self.poke(path, raw)
         keys = self.script(self.ticks)
         self.prev, self.held = self.held, set(keys)            # phase 1
-        self.goto_issuer = None
+        frozen = self.suspender
         for o in [self.scene] + self.owners():                    # phase 3
-            if self.goto_pending:
-                break
-            self.turn(o)
-        if not self.goto_pending:
-            self.collisions()                                      # phase 4
-        for a in self.actors:                                      # phase 5
+            if frozen is None or o is frozen:
+                self.turn(o)
+            else:                                                  # 04 §5: frozen
+                for i, h in enumerate(o.handlers):
+                    if h is not None:
+                        self.freeze(h[1])
+                if isinstance(o.main, tuple):
+                    self.freeze(o.main[1])
+        if frozen is None:
+            self.collisions()                                      # phase 4 (04 §5: `on hit` frozen too)
+        for a in [a for a in self.actors if a.killed]:             # phase 5: kills first
+            self.actors.remove(a)
+            if a.pool:
+                self.pools[a.pool][a.slot] = None
+            else:
+                del self.singles[a.kind]
+        for a in self.actors:                                      # then this tick's spawns go live
             a.live = True
         if self.goto_pending:
             target, self.goto_pending = self.goto_pending, None
             self.start_scene(target)
+        self.animate()                                             # phase 6
         if self.disp:
             self.drain()
         self.ticks += 1                                            # phase 6 ends the tick
+
+    def animate(self):
+        """Phase 6's animation step (09 ▸ Animations: `anim run` sets `frame`
+        from the cycle each tick while `anim` holds it). SPIKE CHOICE, where 09
+        is silent, copying S7's DrawActor16: the counter is a u8 per actor that
+        steps only while `anim` is not none and the actor is visible, is never
+        reset (a new `anim` continues the count), steps before the frame is
+        chosen, and runs for frozen owners too (04 §5: drawing continues).
+        `anim` holds the anim's id, its first frame's index + 1 (S7's encoding)."""
+        for a in self.actors:
+            spr = self.p.get("sprites", {}).get(a.decl.get("sprite"))
+            anim = a.fields["anim"][0]
+            restart = self.p.get("anim_restart") and anim != getattr(a, "anim_last", 0)
+            a.anim_last = anim
+            if spr is None or anim == 0 or not a.fields["visible"][0]:
+                continue
+            frames, every = spr["anims"][anim]
+            if restart:
+                a.anim_t = 0                  # calibration only (plat_program.calibrations)
+            a.anim_t = (a.anim_t + 1) & 0xFF
+            a.fields["frame"] = (frames[(a.anim_t // every) % len(frames)], N.U8)
 
     def drain(self):
         """The tick's group closes and publishes, then one drain of B runs (04 §7,
@@ -595,6 +945,10 @@ class Machine:
                        for o in [self.scene] + self.owners()},
                 "measured": None, "budget": None,
                 **({"wrote": self.take_wlog()} if self.lines else {}),
+                # map cells a program can change (not in 06's compared state; traced when listed)
+                **({"maps": {m: {f"r{r}c{c}": self.maps[m][r][c] for r, c in cells}
+                             for m, cells in self.p["traced_cells"].items() if m in self.maps}}
+                   if self.p.get("traced_cells") else {}),
                 **({"display": {"backlog": {"visible": sum(sum(g["items"]) for g in self.vqueue), "double": 0},
                                 "shown": 0, "pending": 0, "tear": self.tear}} if self.disp else {})}
 

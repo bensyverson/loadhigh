@@ -24,6 +24,9 @@ expr), ("if", cond, then[, else]), ("loop", body), ("while", cond, max, body),
 {field: expr}, pool, let_name), ("rand", name, a, b), ("goto", scene),
 ("emit", event), ("play", sfx), ("text", what), ("call", proc).
 `if(c, a, b)` in an expression is `if c { a } else { b }`.
+
+The platformer (plat_program.py) adds its own statement forms, listed there;
+its key scripts and pokes are plat_scripts.py's, registered at the end.
 """
 
 PONG = {
@@ -166,7 +169,10 @@ S0 = {
     ]}},
 }
 
-PROGRAMS = {"pong": PONG, "das": DAS, "event": EVENT, "s0": S0}
+import plat_program  # noqa: E402  (the platformer's level scene, spikes/s4/platformer.ldh)
+
+PROGRAMS = {"pong": PONG, "das": DAS, "event": EVENT, "s0": S0, "plat": plat_program.PLAT,
+            **plat_program.calibrations()}
 
 
 def lcg_script(seed, choices, hold):
@@ -288,3 +294,8 @@ SCRIPTS = {
     "das": lambda t: {"right"} if 5 <= t < 45 or t == 60 or 70 <= t < 91 else set(),
     "event": lambda t: {"a"} if t in (5, 7, 20, 21, 30) else set(),
 }
+
+# The platformer's three scripts and their pokes (plat_scripts.py's docstring).
+import plat_scripts  # noqa: E402
+SCRIPTS.update(plat_scripts.SCRIPTS)
+POKES.update(plat_scripts.POKES)

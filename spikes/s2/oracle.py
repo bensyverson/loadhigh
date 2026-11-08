@@ -64,6 +64,9 @@ def flatten(rec):
         out[f"camera.{k}"] = v
     for k, v in rec["rng"].items():
         out[f"rng.{k}"] = v
+    for m, cells in rec.get("maps", {}).items():    # the platformer's changeable cells (an addition)
+        for k, v in cells.items():
+            out[f"maps.{m}.{k}"] = v
     return out
 
 
