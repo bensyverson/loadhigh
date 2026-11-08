@@ -81,3 +81,7 @@ What: `std.shmup.spread(from, n, speed)` and `aimed(from, to, speed)`, which nee
 ## 2026-11-07 — `show map m`: swapping a scene's map at run time
 
 What: a statement that changes the map a scene shows. Why parked: edition 1 declares one static `map` per scene so budgets, spawns and window checks stay static (rulings ▸ Sixth round 1). Un-park: a game needs a mid-scene map swap that a `goto` can't express.
+
+## 2026-11-07 — `@` attributes for declaration modifiers
+
+What: Swift-style attributes for the words that *modify* a declaration, such as `@saved var best: u16` for `saved var`, `@allowTear scene Play` for `scene Play allow tear`, and perhaps a map's `ram`/`double`. Scene declarations (`map well`, `hud bottom 2`) stay keyword phrases, since they declare rather than modify, and Swift's `@` never stands alone. Why parked: the current modifier set is small and closed, and changing surface mid-spike spends S4's overturn budget without evidence. Un-park: S6 shows agents misreading scene declarations as statements, or misplacing modifiers like `saved`.
