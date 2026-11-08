@@ -31,6 +31,7 @@ DEF DRAIN_E EQU 5
 ENDC
 
 DEF GROUP_ALLOW_TEAR EQU 1
+DEF GROUP_HAS_VISIBLE EQU 2    ; set at append time by QAppendCopy
 
 ; Stop classes DrainCore returns in A.
 DEF STOP_NONE EQU 0
@@ -41,6 +42,10 @@ DEF STOP_FLIP EQU 4
 
 SECTION "hw vblank vector", ROM0[$40]
 	jp VBlankHandler
+
+IF DEF(STAT_SCHED)
+INCLUDE "hwstat.inc"
+ENDC
 
 SECTION "hw state", WRAM0
 wQHead:: dw            ; drain position, advanced only by the drain
@@ -63,6 +68,7 @@ wTickReady:: db
 wTear:: dw
 wTearUnallowed:: dw
 wGroupFlags:: db
+wAppendGroup:: dw      ; the flags byte of the group main code is appending
 wGroupFirst:: dw       ; first record after the last drained group header
 wStopPos:: dw
 wSavedSP:: dw
@@ -70,6 +76,10 @@ wTickPub:: dw          ; instrumentation: the tick number of the published frame
 wShownTick:: dw        ; instrumentation: the tick whose frame step 2 applied last
 wVBlanks:: dw          ; instrumentation: VBlank handler entries
 wOverflow:: db         ; set if an append ran past the queue
+IF DEF(MUSIC)
+wCurBank:: db          ; the ROMX bank main code selected (06 ▸ Bank-switch protocol)
+wAudioTicks:: dw       ; instrumentation: driver ticks
+ENDC
 
 SECTION "hw queue", WRAM0, ALIGN[8]
 wQueue:: ds QSIZE
@@ -97,14 +107,22 @@ VBlankHandler:
 	; (1) a pending cut: LCD off at once, skip DMA and the drain.
 	ld a, [wCutPending]
 	and a
+IF DEF(STAT_SCHED)
+	jp nz, .cut             ; out of jr range with the STAT additions
+ELSE
 	jr nz, .cut
+ENDC
 	push bc
 	push de
 	push hl
 	; (2) a published frame: take the drain limit, DMA, register restore.
 	ldh a, [hFrameReady]
 	and a
+IF DEF(STAT_SCHED)
+	jp z, StatLagRestore
+ELSE
 	jr z, .drain
+ENDC
 	ld a, [wCommitCount]
 	ld b, a
 	ldh a, [hDrainCount]
@@ -123,8 +141,16 @@ ELSE
 	ld a, [wShLCDC]
 ENDC
 	ldh [rLCDC], a
+IF DEF(STAT_SCHED)
+	ld a, b
+	ldh [hApLCDC], a        ; LCDC as applied, bit 3 clear
+ENDC
 	ld a, [hl+]
 	ldh [rSCX], a
+IF DEF(STAT_SCHED)
+	ldh [hNext], a          ; outside a band hNext is the SCX in effect
+	ldh [hApSCX], a
+ENDC
 	ld a, [hl+]
 	ldh [rSCY], a
 	ld a, [hl+]
@@ -135,12 +161,21 @@ ENDC
 	ldh [rOBP1], a
 	ld a, [hl+]
 	ldh [rWX], a
+IF DEF(STAT_SCHED)
+	ldh [hApWX], a
+ENDC
 	ld a, [hl+]
 	ldh [rWY], a
 	ld a, [hl+]
 	ldh [rLYC], a
-	; (the STAT schedule pointer reset goes here; S3(c)(d) add it)
+IF DEF(STAT_SCHED)
+	ldh [hApLYC], a
+ENDC
 	xor a
+IF DEF(STAT_SCHED)
+	ldh [hSchedPtr], a      ; the STAT schedule at its first entry (06 step 2)
+	ldh [hBandIdx], a
+ENDC
 	ldh [hFrameReady], a
 	inc a
 	ldh [hApplied], a
@@ -192,9 +227,32 @@ ENDC
 	ld [wLcdOff], a
 	jr .audio
 
+IF DEF(MUSIC)
+; (6) the audio tick, with interrupts enabled. The song is banked, so by 06's
+; bank-switch protocol the handler switches to the song's bank and restores
+; the bank from wCurBank, which main code writes before the MBC register.
+AudioTick:
+	push bc
+	push de
+	push hl
+AudioTickCall::
+	ld a, BANK(song_theme)
+	ld [$2000], a
+	call hUGE_dosound
+	ld a, [wCurBank]
+	ld [$2000], a
+	ld hl, wAudioTicks
+	call Inc16
+	pop hl
+	pop de
+	pop bc
+AudioTickDone::
+	ret
+ELSE
 ; hUGE_dosound stands here; S3(a)(b) run without music (S3(d) adds it).
 AudioTick:
 	ret
+ENDC
 
 ; ---------------------------------------------------------------------------
 ; The drain. In: B = budget for this call. Uses hDrainCount and wQHead.
@@ -369,6 +427,12 @@ CopyOdd0::
 ; the stopped group drained and some still pending (04 §7, 05 ▸ Background).
 
 TearScan:
+	; Only a group with a visible entry can tear. Without this early exit the
+	; scan walks the stopped group's records with IME off: up to 2,224 M in
+	; S3(b) run 3 under a HUD, which held the line-7 split up to 8 lines late.
+	ld a, [wGroupFlags]
+	and GROUP_HAS_VISIBLE
+	ret z
 	ld b, 0
 	ld hl, wGroupFirst
 	ld a, [hl+]
@@ -513,11 +577,19 @@ WriteShadowsLcdOff:
 	ld a, [hl+]
 	and ~(LCDC_BG_9C00 | LCDC_ON) & $FF
 	ld b, a
+IF DEF(STAT_SCHED)
+	or LCDC_ON              ; as LcdOn will apply it
+	ldh [hApLCDC], a
+ENDC
 	ldh a, [hMapSelect]
 	or b
 	ldh [rLCDC], a
 	ld a, [hl+]
 	ldh [rSCX], a
+IF DEF(STAT_SCHED)
+	ldh [hNext], a
+	ldh [hApSCX], a
+ENDC
 	ld a, [hl+]
 	ldh [rSCY], a
 	ld a, [hl+]
@@ -528,10 +600,19 @@ WriteShadowsLcdOff:
 	ldh [rOBP1], a
 	ld a, [hl+]
 	ldh [rWX], a
+IF DEF(STAT_SCHED)
+	ldh [hApWX], a
+ENDC
 	ld a, [hl+]
 	ldh [rWY], a
 	ld a, [hl+]
 	ldh [rLYC], a
+IF DEF(STAT_SCHED)
+	ldh [hApLYC], a
+	xor a
+	ldh [hSchedPtr], a
+	ldh [hBandIdx], a
+ENDC
 	ret
 
 ; Turns the LCD on with the shadow's LCDC and hMapSelect's bit 3.
@@ -630,6 +711,10 @@ QAppendGroup::
 	ld [hl+], a
 	ld a, DRAIN_E
 	ld [hl+], a
+	ld a, l
+	ld [wAppendGroup], a
+	ld a, h
+	ld [wAppendGroup + 1], a
 	ld a, c
 	ld [hl+], a
 	jr StoreTail
@@ -648,6 +733,13 @@ QAppendFlip::
 
 ; In: DE = VRAM destination, HL = source, C = length (1..128).
 QAppendCopy::
+	push hl
+	ld hl, wAppendGroup
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+	set 1, [hl]             ; GROUP_HAS_VISIBLE
+	pop hl
 	ld b, LOW(EntryCheck)
 	ld a, HIGH(EntryCheck)
 	jr QAppendEntry

@@ -3,6 +3,9 @@
 
   python3 spikes/s3/s3.py a   WORKDIR   # S3(a): b, e, E, B, then the fill-to-B run
   python3 spikes/s3/s3.py b   WORKDIR   # S3(b): runs 1-5, a shot every frame, checked
+  python3 spikes/s3/s3.py c   WORKDIR   # S3(c): the STAT band's per-line cost and positions
+  python3 spikes/s3/s3.py d   WORKDIR   # S3(d): the line-7 HUD split under load
+  python3 spikes/s3/s3.py e   WORKDIR   # S3(e): cut timing
 
 WORKDIR holds builds, gbcli sessions (.gbcli/) and shots; nothing is written
 in the repo except rom/a_fill_*/main.asm, which `a` regenerates from the
@@ -167,11 +170,23 @@ def cmd_a(work):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[1] not in ("a", "b"):
+    if len(sys.argv) != 3 or sys.argv[1] not in ("a", "b", "c", "d", "e"):
         raise SystemExit(__doc__)
     work = os.path.abspath(sys.argv[2])
+    # gbcli finds .gbcli/ by walking up from the working directory; give the
+    # workdir its own, so sessions never land in a store another run shares.
+    os.makedirs(os.path.join(work, ".gbcli"), exist_ok=True)
     if sys.argv[1] == "a":
         cmd_a(work)
-    else:
+    elif sys.argv[1] == "b":
         import s3b
         s3b.cmd_b(work)
+    elif sys.argv[1] == "c":
+        import s3cd
+        s3cd.cmd_c(work)
+    elif sys.argv[1] == "d":
+        import s3d
+        s3d.cmd_d(work)
+    else:
+        import s3e
+        s3e.cmd_e(work)

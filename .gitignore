@@ -12,4 +12,4 @@ local/
 # python
 __pycache__/
 .gbcli/
-spikes/*/build/
+spikes/**/build/

@@ -91,6 +91,11 @@ def w_run3(t):
     return []
 
 
+def w_run3_hud(t):
+    """Run 3 under a top HUD: the background sits one map row lower (K4)."""
+    return [(r + 1, c, v) for (r, c, v) in w_run3(t)]
+
+
 def w_run4(t):
     c = t & 63
     if c == 24:
@@ -124,27 +129,40 @@ RUNS = {
     "b3_double": (w_run3, None),
     "b4_fade": (w_run4, k_run4),
     "b5_overb": (w_run5, None),
+    "b3h_double_hud": (w_run3_hud, None),   # run 3 with a top HUD (leaf PrGFJK)
 }
 # Each guard removed, checked against the unchanged model: each must fail.
 MUTATIONS = {
     "m_b2_noflush": (w_run2, None),      # K1: no flush before the cut body
     "m_b3_notwins": (w_run3, None),      # C8: no catch-up twins
     "m_b3_lcdcshadow": (w_run3, None),   # K3: restore takes bit 3 from the shadow
+    "m_b3h_splitconst": (w_run3_hud, None),  # K3: the split writes a constant LCDC
 }
+# Runs with the top HUD: window row 0 (tile 11) on lines 0..7, objects off
+# there, the background at SCY = 8.
+HUD_RUNS = {"b3h_double_hud", "m_b3h_splitconst"}
+HUD_TILE = 11
 
 
 # --- rendering ---------------------------------------------------------------
 
-def render(grid, t, k):
+def render(grid, t, k, hud=False):
     scx = t & 255
+    scy = 8 if hud else 0
     p = (t >> 3) & 3
     bgp, obp = fade(PALS[p], k), fade(PALS[p + 1], k)
     shade_bg = [(bgp >> (2 * i)) & 3 for i in range(4)]
     shade_ob = [(obp >> (2 * i)) & 3 for i in range(4)]
     img = []
     for y in range(144):
-        row_tiles, ty = grid[(y >> 3) & 31], y & 7
         line = bytearray(160)
+        if hud and y < 8:
+            for x in range(160):
+                line[x] = shade_bg[TILES[HUD_TILE][y][x & 7]]
+            img.append(line)
+            continue
+        by = (y + scy) & 255
+        row_tiles, ty = grid[(by >> 3) & 31], by & 7
         for x in range(160):
             bx = (x + scx) & 255
             line[x] = shade_bg[TILES[row_tiles[bx >> 3]][ty][bx & 7]]
@@ -156,7 +174,7 @@ def render(grid, t, k):
             for dx in range(8):
                 ci = tile[dx]
                 x = sx + dx
-                if ci and 0 <= x < 160:
+                if ci and 0 <= x < 160 and not (hud and sy + dy < 8):
                     img[sy + dy][x] = shade_ob[ci]
     return [bytes(r) for r in img]
 
@@ -269,7 +287,8 @@ def check(work, name):
     def expected(t, gi=None):
         key = (t, gi)
         if key not in cache:
-            cache[key] = render(grids[t if gi is None else gi], t, kf(t) if kf else 0)
+            cache[key] = render(grids[t if gi is None else gi], t, kf(t) if kf else 0,
+                                name in HUD_RUNS)
         return cache[key]
 
     for f, vals, shot in frames:

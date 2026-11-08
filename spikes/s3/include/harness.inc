@@ -17,6 +17,10 @@ DEF OBJ1_Y EQU 90
 SECTION "Header", ROM0[$0100]
 	nop
 	jp Start
+IF DEF(CART_MBC5)
+	ds $0147 - @, 0
+	db $19                  ; MBC5 (rgbfix sets the ROM size)
+ENDC
 	ds $0150 - @, 0
 
 SECTION "harness wram", WRAM0
@@ -96,7 +100,12 @@ Start:
 	ld hl, $9C00
 	call DrawBaseMap
 	call TestInit
+IF DEF(STAT_SCHED)
+	call StatInit
+	ld a, IE_VBLANK | IE_STAT
+ELSE
 	ld a, IE_VBLANK
+ENDC
 	ldh [rIE], a
 	xor a
 	ldh [rIF], a
@@ -116,7 +125,11 @@ MainLoop:
 	and a
 	jr z, .go
 .sleep
+IF DEF(IDLE_BANKSWITCH)
+	call BankSpin           ; S3(d): a bank switch in every main-loop iteration
+ELSE
 	halt
+ENDC
 	jr MainLoop
 .go
 	xor a
@@ -195,6 +208,9 @@ RunTick:
 	ld [wShWX], a
 	ld a, LCDC_BASE
 	ld [wShLCDC], a
+IF DEF(TEST_TICK_POST)
+	call TestTickPost       ; the test overrides the harness's shadows
+ENDC
 	; palette step p = (t >> 3) & 3: BGP = Palettes[p], OBP0 = Palettes[p+1]
 	ld a, [wTicks]
 	srl a

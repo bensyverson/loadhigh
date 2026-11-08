@@ -4,16 +4,60 @@
 ;   c = 8, 9, 10:  redraw A, rows 6g..6g+5 (g = c - 8), columns 0..19,
 ;                  tile 6 + (cycle & 1); at c = 10 a flip, then 18 twins
 ;   c = 11, 12, 13: redraw B, columns 12..31, tile 8 + (cycle & 1); flip, twins
-; Without a STAT handler there is no top HUD here (out of scope: PrGFJK).
+; With B3_HUD defined (rom/b3h_double_hud, leaf PrGFJK) the scene has a
+; one-row top HUD (second check K3, K4): the window at WY = 0, WX = 7 on map
+; $9800, whose row 0 is the HUD (tile 11) in that map only; the background
+; is laid at rows 1..18 of both maps and shown with SCY = 8, so every redraw
+; row above moves down one; objects are off above the split at LYC = 7, whose
+; LCDC write must keep the flipped map bit.
+IF DEF(B3_HUD)
+DEF STAT_SCHED EQU 1
+DEF TEST_TICK_POST EQU 1
+ENDC
 INCLUDE "b_common.inc"
 
 SECTION "test wram", WRAM0
 wCol:: db
 
 SECTION "test", ROM0
+IF DEF(B3_HUD)
+TestInit:
+	ld hl, $9800
+	ld a, 11
+	ld c, 32
+	call FillDirect
+	ld hl, wSched
+	ld a, 7
+	ld [hl+], a
+	ld a, 167
+	ld [hl+], a
+	ld a, LOW(SplitHud)
+	ld [hl+], a
+	ld a, HIGH(SplitHud)
+	ld [hl+], a
+	ld a, SCHED_END
+	ld [hl], a
+	ret
+
+TestTickPost:
+	ld a, (LCDC_BASE & ~LCDC_OBJ_ON) | LCDC_WIN_ON | LCDC_WIN_9800
+	ld [wShLCDC], a
+	ld a, 7
+	ld [wShWX], a
+	ld [wShLYC], a
+	ld a, 8
+	ld [wShSCY], a
+	xor a
+	ld [wShWY], a
+	ret
+
+TestCutBody:
+	ret
+ELSE
 TestInit:
 TestCutBody:
 	ret
+ENDC
 
 TestTick:
 	xor a
@@ -82,7 +126,13 @@ AppendRows:
 AppendRowsTwin:
 .row
 	push bc
+IF DEF(B3_HUD)
+	ld a, b
+	inc a                   ; the background starts at map row 1
+	ld l, a
+ELSE
 	ld l, b
+ENDC
 	ld h, 0
 	add hl, hl
 	add hl, hl
