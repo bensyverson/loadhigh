@@ -42,6 +42,7 @@ Codes are stable identifiers; a code is never reused. `fixable` means `ldh fix` 
 | D-SINGLE-KIND-UNGUARDED | `Ball.pos.y read in actor Paddle, which neither spawns Ball nor tests Ball.alive` | `wrap it in if Ball.alive { … }, or spawn Ball in this owner first` | review F16; check C2, m6 |
 | D-NOT-SINGLE-KIND | `Paddle.pos: Paddle has pool paddles, so there is no single slot` | `iterate the pool, or use paddles.first` | check m6 |
 | D-PROTOCOL-FIELD-MISSING | `actor Crate conforms to Pushable but has no field cell: Cell` | `add the field, or drop the conformance` | rulings ▸ Third round 1 |
+| D-PROTOCOL-FIELD-READONLY | `npc.name is read-only through Talkable (declared let)` | `write it through the concrete kind, or drop let from the protocol` | rulings ▸ Fifth round 2 |
 | D-TARGETS-SHAPE | `menu targets party: record Member has no hp: u8 field` | `give the record name: text and hp: u8, or build the menu from texts` | check C3; review F14 |
 | D-PARAM-READONLY | `body is a read-only parameter of step; it writes body.grounded` | `declare it inout body: State and call step(&body, …)` | review F2 |
 | D-EXCLUSIVITY | `step(&party[i], &party[j]): two inout arguments may alias` | `pass one, or split the call` | rulings ▸ 7 |

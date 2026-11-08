@@ -20,7 +20,7 @@ Writing a plan with `cat > file <<'EOF'` drops a closing triple-backtick when it
 
 ## 2026-11-07 — `uv` needs `--no-cache` in the sandbox
 
-`uv run` fails sandboxed with `failed to open file '~/.cache/uv/…': Operation not permitted`, because its cache lives under the home folder. `uv run --no-cache --with <pkg>` works sandboxed when the call's `allowed_domains` names `pypi.org` and `files.pythonhosted.org`, so scripts in `scripts/` that pin a dependency inline run that way. **Update (2026-11-07, third session):** `uv` was not installed on the machine at all (`command -v uv` empty, sandboxed or not), which a subagent reported as a PATH problem. A scratch venv works without it: `python3 -m venv <scratchpad>/venv`, `<venv>/bin/pip install lark==1.3.1 interegular==0.3.3`, then `<venv>/bin/python -I scripts/ldh_grammar_check.py --conflicts`.
+`uv run` fails sandboxed with `failed to open file '~/.cache/uv/…': Operation not permitted`, because its cache lives under the home folder. `uv run --no-cache --with <pkg>` works sandboxed when the call's `allowed_domains` names `pypi.org` and `files.pythonhosted.org`, so scripts in `scripts/` that pin a dependency inline run that way. (`uv` went missing from the machine once, on 2026-11-07, and was reinstalled with `brew install uv`; if `command -v uv` is empty, install it the same way.)
 
 ## 2026-11-07 — rule: the auto-mode classifier refuses an unsandboxed re-run
 
