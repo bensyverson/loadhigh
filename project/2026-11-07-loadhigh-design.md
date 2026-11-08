@@ -139,6 +139,27 @@ Answers the [independent check](2026-11-07-loadhigh-design-check.md) of Revision
 
 Grammar check after Revision 2: `uv run --no-cache scripts/ldh_grammar_check.py --conflicts` reports a conflict-free strict build and every fenced block parsed (10 of 10 on 2026-11-07, the grid example being the tenth). The script's own tests: `uv run --no-cache --with lark==1.3.1 --with interegular==0.3.3 python -I -m unittest discover -s scripts` (47 on 2026-11-07; the five new ones cover `protocol`, conformance, protocol-typed parameters and iteration, `protocol` as a reserved word, and an empty protocol failing).
 
+## Second check of Revision 2 (2026-11-07)
+
+A short independent check of Revision 2's changed paragraphs, by Opus (`--as opus-check2`): [2026-11-07-loadhigh-design-check2.md](2026-11-07-loadhigh-design-check2.md). It found C1–C10 closed in the text, the new mechanisms' hardware arithmetic sound, and **0 blockers, 4 majors, 4 minors, 4 nits**, all at seams where two Revision 2 mechanisms meet; verdict "ready for spikes after the named fixes", none needing Ben. The main thread verified each major against the cited lines and applied every fix as the check proposed, except where a choice was left open (noted):
+
+| finding | disposition | where |
+|---|---|---|
+| K1 a cut leaves the published frame and queued writes undefined | adopted: with the LCD off the main loop flushes a published frame (OAM, registers, the whole queue to VRAM, unbudgeted) before the body and after a first tick run with the LCD off; queued writes land before the body on both sides; S3(b)(2) and (4) gain a queued write in the cutting tick | 06 ▸ Interrupts step 1; 05 ▸ Cuts; 04 §7 table; S3(b) |
+| K2 S3(d)'s bound fails by construction | adopted: ≥ 530 on line 7 or < 160 on line 8 | S3(d) |
+| K3 two writers of LCDC bit 3 | adopted: `hMapSelect` in HRAM, owned by the flip; the restore takes bit 3 from it; the split stores `rLCDC \| OBJ` read before the wait; S3(b)(3) runs under a top HUD | 06 ▸ Interrupts, STAT handler, Window and sprites, Memory; 05 ▸ Background, HUD; S3(b) |
+| K4 the window can't show rows below the background's | adopted: window rows 0…R−1, background below at SCY = 8R; **chosen:** bit 6 does not flip, the window stays on one map (the check's simpler option) | 04 §7; 05 ▸ blocks; 09 ▸ Budgets |
+| n1 "2× margin" was 1× | adopted: PASS is E ≤ 8 and B ≥ 112 + 7E with the measured E (2× on the bytes, the entry charge once) | S3(a) |
+| n2 when a `double` entry's map is decided | adopted: a logical tag resolved by the drain against `hMapSelect` | 05 ▸ Background; 06 step 3 |
+| n3 the queue head read torn | adopted: the main loop reads the head with interrupts disabled | 05 ▸ Background |
+| n4 fade steps for N not a multiple of 4 | adopted: steps at T+1+⌊kN/4⌋ | 04 §7 table |
+| x1 B "one constant" | adopted: B and E | 04 ▸ Rulings |
+| x2 a ruled question called open | adopted | 03 ▸ Protocols |
+| x3 `ticks` "frozen" while the LCD is off | adopted: frozen between ticks; a first tick run with the LCD off advances it | 04 §1, 05 ▸ Cuts |
+| x4 how `LcdOffLog` counts | adopted: white frames are counted from screenshots, `LcdOffLog` reported, its counting rule stated before the run | S3(e) |
+
+The checker could not run the grammar checker (no `uv` on its PATH); the main thread ran it after these edits (below the Status).
+
 ## Status
 
-Written 2026-11-07 by the Fable design agent (job leaf `KoDk06`); reviewed by Opus (`Ez7lUD`); ruled by Ben; revised (`U33DLI`); checked by Opus and revised again (`U33DLI`, Revision 2). Next: Ben's answer on 11 ▸ 1, a second check of the changed paragraphs, then the spikes (`fiFK44`), then the conviction review.
+Written 2026-11-07 by the Fable design agent (job leaf `KoDk06`); reviewed by Opus (`Ez7lUD`); ruled by Ben; revised (`U33DLI`); checked by Opus and revised again (`U33DLI`, Revision 2). Second check of Revision 2 done and its fixes applied the same day (above). Next: the spikes (`fiFK44`, detailed in [2026-11-07-spikes-plan.md](2026-11-07-spikes-plan.md)), then the conviction review.

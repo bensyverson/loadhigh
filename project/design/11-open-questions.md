@@ -10,4 +10,4 @@ Questions 1 (actor references writable without `&`: yes, option a) and 2 (E besi
 
 ### 3. gbcli ask: a protocol version on `doctor` (for the main thread, not a ruling)
 
-`DoctorMade` carries only `checks` [V gbcli `crates/protocol/src/toolchain.rs:241–243`], so `ldh doctor` cannot check the protocol version the design assumed (check C10). The ask is a `protocol_version` field on `DoctorMade`, or a `version` op. Until it lands, `ldh doctor` reads `gbcli --version` on the CLI ([07-toolchain-cli.md](07-toolchain-cli.md) ▸ gbcli). Revision 2 could not file the gbcli leaf (no job leaves were in its scope); the main thread should.
+`DoctorMade` carries only `checks` [V gbcli `crates/protocol/src/toolchain.rs:275–277`, as of 2026-11-07; was 241–243 at the check], so `ldh doctor` cannot check the protocol version the design assumed (check C10). The ask is a `protocol_version` field on `DoctorMade`, or a `version` op. Until it lands, `ldh doctor` reads `gbcli --version` on the CLI ([07-toolchain-cli.md](07-toolchain-cli.md) ▸ gbcli). Filed by the main thread on 2026-11-07 as gbcli leaf `sUOJQb`; the `assets` op is gbcli leaf `7gGMeZ`.
