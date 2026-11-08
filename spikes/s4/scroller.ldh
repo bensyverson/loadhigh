@@ -151,7 +151,7 @@ fn lift_under(h: Hero) -> Lift? {
 
 proc exit_level() {
   if level_no == 0 { level_no = 1 } else { level_no = 0 }
-  Play.next = true                                 // GAP G26
+  Play.next = true
 }
 
 actor Walker 16x16 sprite walker {
@@ -199,6 +199,7 @@ pool checkpoints: Checkpoint[2]
 
 scene Play {
   hud top 1
+  map level1                                       // GAP G21: the map is static, but this scene shows level()
   next: bool = false
   every frame when Hero.alive {
     // The dead zone: the hero's center stays between screen x 64 and 96 (X1).
@@ -208,7 +209,6 @@ scene Play {
     camera.x = clamp(camera.x, 0, 128 * 8 - 160)
     text "♥{lives}  ●{coins}" at (0, 0) on win
   }
-  load_map(level())                                // GAP G21
   spawn Hero(pos: START)
   wait until next
   cut fade 16 { goto Play }

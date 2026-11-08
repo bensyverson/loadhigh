@@ -155,7 +155,7 @@ fn held_dir() -> Dir {
 fn any_dir_held() -> bool { return held.up || held.down || held.left || held.right }
 
 // `-` on unsigned operands widens to signed, so the floor at 0 is written, then narrowed (03 ▸ Numbers).
-proc hurt(inout hp: u8, d: u8) { hp = max(0, hp - d) as u8 }    // GAP G2: S4 lists `hurt(&foes[t].stats, d)`
+proc hurt(inout hp: u8, d: u8) { hp = max(0, hp - d) as u8 }
 
 proc heal(inout m: Member, n: u8) { m.hp = min(m.max_hp, m.hp + n) as u8 }
 
@@ -168,7 +168,7 @@ fn first_living_foe() -> foes.Index {
 }
 
 fn living_party_count() -> u8 {
-  let n: u8 = 0
+  var n: u8 = 0
   for m in party { if m.hp > 0 { n += 1 } }
   return n
 }
@@ -194,7 +194,7 @@ fn speed(f: Fighter) -> u8 {
 // Turn order: party first, then foes in table order, then a stable insertion sort on SPD,
 // highest first, so ties go to the party and then to table order (specs R2).
 proc build_order(inout order: Fighter[5]) -> u8 {
-  let n: u8 = 0
+  var n: u8 = 0
   for (i, m) in party { if m.hp > 0 { order[n] = Fighter.Ally(i: i); n += 1 } }
   for (i, f) in foes { if f.hp > 0 { order[n] = Fighter.Enemy(i: i); n += 1 } }
   var k: u8 = 1
@@ -221,7 +221,7 @@ proc roll_kind() -> foe_kinds.Row {
 proc setup_foes() {
   let count = rand(1, 3)
   foe_count = count
-  let seen: u8[3] = [0, 0, 0]                 // letters handed out per kind
+  var seen: u8[3] = [0, 0, 0]                 // letters handed out per kind
   for (i, f) in foes {
     if i < count {
       let k = roll_kind()
@@ -319,6 +319,7 @@ task crystal() {
 
 scene Overworld {
   messages rows 5 at row 13
+  map world
   on press start {
     suspend others {
       show_status()
@@ -330,7 +331,6 @@ scene Overworld {
     camera.x = clamp(Hero.pos.x + 8 - 80, 0, 40 * 16 - 160)
     camera.y = clamp(Hero.pos.y + 8 - 72, 0, 40 * 16 - 144)
   }
-  load_map(world)                             // GAP G21
   music overworld_song
   spawn Hero(cell: hero_cell, pos: cell_pos(hero_cell))
   loop { yield }
@@ -460,7 +460,7 @@ task enemy_attack(f: foes.Index) {
 }
 
 task round() -> Outcome {
-  let plan: Action[2] = [Action.Run, Action.Run]
+  var plan: Action[2] = [Action.Run, Action.Run]
   var i: u8 = 0
   while i < 2 max 8 {                                  // GAP G9: `max` counts B presses too
     if party[i].hp == 0 { i += 1; continue }
@@ -472,7 +472,7 @@ task round() -> Outcome {
       i += 1
     }
   }
-  let order: Fighter[5] = [Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0)]
+  var order: Fighter[5] = [Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0)]
   let n = build_order(&order)
   for k in 0..n {
     match order[k] {
@@ -506,8 +506,8 @@ proc level_up(inout m: Member) -> bool {
 }
 
 task victory() {
-  let xp: u8 = 0
-  let g: u8 = 0
+  var xp: u8 = 0
+  var g: u8 = 0
   for (i, f) in foes {
     if i < foe_count { xp += foe_kinds[f.kind].xp; g += foe_kinds[f.kind].gold }
   }
@@ -582,7 +582,7 @@ test R2 "BAT (SPD 9), MAGE (8), HERO (6) act in that order" in Battle {
   set foes[2].hp = 0
   set party[0].spd = 6
   set party[1].spd = 8
-  let order: Fighter[5] = [Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0)]
+  var order: Fighter[5] = [Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0)]
   let n = build_order(&order)
   expect n == 3
   expect order[0] == Fighter.Enemy(i: 0)
@@ -617,7 +617,7 @@ test R4 "a save round-trips a power cycle; a flipped byte hides CONTINUE" in Ove
 
 test R5 "no battles on floor; 60..140 battles in 1,200 grass steps" {
   seed 1
-  let battles: u16 = 0
+  var battles: u16 = 0
   repeat 1200 {
     let hit = roll_encounter()
     if hit { battles += 1 }

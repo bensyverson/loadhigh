@@ -120,7 +120,7 @@ fn speed(f: Fighter) -> u8 {
 // Tick's `by_speed(living(party) + living(foes))` built an array; here a proc fills a
 // caller-owned one and returns its length (review ▸ Worked sketches).
 proc by_speed(inout order: Fighter[5]) -> u8 {
-  let n: u8 = 0
+  var n: u8 = 0
   for (i, m) in party { if m.hp > 0 { order[n] = Fighter.Ally(i: i); n += 1 } }
   for (i, f) in foes { if f.hp > 0 { order[n] = Fighter.Enemy(i: i); n += 1 } }
   var k: u8 = 1
@@ -138,7 +138,7 @@ proc by_speed(inout order: Fighter[5]) -> u8 {
 }
 
 task round() -> Outcome {
-  let plan: Action[2] = [Action.Back, Action.Back]
+  var plan: Action[2] = [Action.Back, Action.Back]
   var i: u8 = 0
   while i < 2 max 8 {                               // GAP G9
     if party[i].hp == 0 { i += 1; continue }
@@ -150,7 +150,7 @@ task round() -> Outcome {
       i += 1
     }
   }
-  let order: Fighter[5] = [Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0)]
+  var order: Fighter[5] = [Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0), Fighter.Ally(i: 0)]
   let n = by_speed(&order)
   for k in 0..n {
     match order[k] {

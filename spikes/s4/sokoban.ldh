@@ -51,10 +51,6 @@ const LEVELS: map[3] = [level1, level2, level3]
 record Move { from: Cell, dir: Dir, pushed: bool }
 
 var level_no: u8 = 0
-// GAP G26: no rule names a scene's field from an actor or a top-level callable, so the
-// per-level state is program-wide here and reset by hand at the scene's start.
-var moves: u16 = 0
-var history: ring<Move, 64>                     // GAP G22: what push does on a full ring
 
 actor Hero: Gridded 16x16 sprite hero {
   cell: Cell = Cell(x: 0, y: 0)
@@ -98,10 +94,10 @@ fn solved() -> bool { return all(crates, on_target(it.cell)) }
 scene Level {
   hud top 1
   on press b { undo() }
+  map level1                                    // GAP G21: the map is static, but this scene shows LEVELS[level_no]
+  moves: u16 = 0                                // scene fields reset at scene start: no hand reset
+  history: ring<Move, 64>                       // GAP G22: what push does on a full ring
   on press select { goto Level }                // a fresh scene: initial state, empty history
-  moves = 0
-  history.clear()
-  load_map(level())                             // GAP G21: no form says which map a scene shows
   draw_hud()
   wait until solved()
   suspend others {                              // input is ignored during the banner
@@ -113,7 +109,7 @@ scene Level {
   goto Level
 }
 
-proc draw_hud() { text "L{level_no + 1}  MOVES {moves:3}" at (0, 0) on win }
+proc draw_hud() { text "L{level_no + 1}  MOVES {Level.moves:3}" at (0, 0) on win }
 
 task step(h: Hero, d: Dir) {
   face(h, d)
@@ -125,14 +121,14 @@ task step(h: Hero, d: Dir) {
     return
   }
   if pushing { play push_sfx }
-  history.push(Move(from: from, dir: d, pushed: pushing))
-  moves += 1
+  Level.history.push(Move(from: from, dir: d, pushed: pushing))
+  Level.moves += 1
   draw_hud()
   await grid.slide(h, d, 8)
 }
 
 proc undo() {
-  let m = history.pop() else { return }
+  let m = Level.history.pop() else { return }
   let one = ahead(m.from, m.dir)
   if m.pushed {
     if let c = grid.at(ahead(one, m.dir)) { grid.place(c, one) }   // GAP G27: grid.place invented
@@ -141,7 +137,7 @@ proc undo() {
     grid.place(Hero, m.from)                    // GAP G28: a single kind as an argument
     face(Hero, m.dir)
   }
-  moves -= 1
+  Level.moves -= 1
   draw_hud()
 }
 
@@ -178,7 +174,7 @@ test S3 "a crate pushed into another crate: nothing moves, bump plays, no move c
   press down                                    // (3,3) is a crate, (3,4) another
   expect Hero.cell == Cell(x: 3, y: 2)
   expect played(bump_sfx)                       // GAP G19
-  expect moves == 0
+  expect Level.moves == 0
 }
 
 test S4 "n moves, then n presses of B, restore level 2 exactly" {
@@ -193,13 +189,13 @@ test S4 "n moves, then n presses of B, restore level 2 exactly" {
   tick 10
   press left                                    // pushes (3,4) onto (2,4)
   tick 10
-  expect moves == 4
+  expect Level.moves == 4
   press b
   press b
   press b
   press b
   tick 2
-  expect moves == 0
+  expect Level.moves == 0
   expect Hero.cell == Cell(x: 3, y: 2)
   expect any(crates, it.cell == Cell(x: 2, y: 3))
   expect any(crates, it.cell == Cell(x: 3, y: 3))
@@ -214,10 +210,10 @@ test S5 "Select restores the initial state and clears the undo history" {
   tick 10
   press select
   tick 2
-  expect moves == 0 && Hero.cell == Cell(x: 3, y: 2)
+  expect Level.moves == 0 && Hero.cell == Cell(x: 3, y: 2)
   press b
   tick 2
-  expect moves == 0 && Hero.cell == Cell(x: 3, y: 2)
+  expect Level.moves == 0 && Hero.cell == Cell(x: 3, y: 2)
 }
 
 test S6 "after level 3 is cleared and the banner ends, THE END shows" {

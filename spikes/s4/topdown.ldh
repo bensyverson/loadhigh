@@ -189,8 +189,8 @@ actor OldMan 16x16 sprite oldman {
 
 scene Room1 {
   messages rows 4 at row 14
+  map room1
   room = 1
-  load_map(room1)                           // GAP G21
   if door_opened { open_door() }
   spawn Hero(pos: arrive, facing: arrive_facing)
   spawn OldMan(pos: (64, 40))
@@ -202,8 +202,8 @@ scene Room1 {
 
 scene Room2 {
   messages rows 4 at row 14
+  map room2
   room = 2
-  load_map(room2)
   spawn Hero(pos: arrive, facing: arrive_facing)
   wait until Hero.alive && Hero.pos.y > 112  // down through the doorway
   arrive = (76, 8)

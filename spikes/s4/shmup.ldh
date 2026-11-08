@@ -130,7 +130,7 @@ actor EBullet 8x8 sprite ebullet {
 }
 pool ebullets: EBullet[12]
 
-// Aimed fire, written by hand: GAP G40, a kernel pattern cannot spawn the author's kind.
+// Aimed fire, written by hand with `aim`: a kernel pattern cannot spawn the author's kind (backlog).
 proc fire_aimed(from: v2, angle_offset: fx) {
   if !Ship.alive { return }
   let v = rotate(aim(from, Ship.pos + (8, 8), 1.5), angle_offset)    // GAP G43
@@ -232,6 +232,7 @@ fn heading_error(v: vel2, from: v2, to: v2) -> u8 { return angle_between(v, to -
 
 scene Stage {
   hud top 1
+  map sky
   t: u16 = 0
   on press start {
     suspend others {                         // H8: the wave clock is an owner too
@@ -247,7 +248,6 @@ scene Stage {
     if star_sub == 2 { star_sub = 0; star_y -= 1 }   // 0.5 px a tick, downward
     shmup.flicker()                          // rotates OAM priority when a line has > 10
   }
-  load_map(sky)                              // GAP G21
   draw_hud()
   spawn Ship(pos: (72, 120))
   // Each wave waits for its time and for the previous wave to be gone, whichever is later.
@@ -334,7 +334,7 @@ test H4 "wave 3 does not start before wave 2's turrets are gone, even after t = 
 
 test H5 "the boss switches to the 3-way spread once HP ≤ 15" in Stage {
   set Ship.invuln = 255
-  set t = 899
+  set Stage.t = 899
   for d in darts { kill d }
   for k in turrets { kill k }
   expect within 200: Boss.alive && Boss.age >= 120
@@ -369,11 +369,11 @@ test H7 "after being hit, the player cannot be hit again for 120 frames" in Stag
 
 test H8 "pausing for 300 frames does not advance the wave clock" in Stage {
   tick 30
-  let t0 = t                                 // GAP G26: naming a scene field from a test
+  let t0 = Stage.t
   press start
   tick 300
-  expect t <= t0 + 1
+  expect Stage.t <= t0 + 1
   press start
   tick 1
-  expect t >= t0 + 1
+  expect Stage.t >= t0 + 1
 }

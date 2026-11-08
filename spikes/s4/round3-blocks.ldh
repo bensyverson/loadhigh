@@ -44,7 +44,7 @@ proc try_rotate(inout p: Piece, dr: u8) -> bool {
 
 task drop_piece() -> bool {                         // false if the piece can't spawn (top out)
   let k = bag.rand(0, 6)                            // GAP G15; the 7-bag itself is in blocks.ldh
-  let p = Piece(kind: k, rot: 0, x: 3, y: 0)
+  var p = Piece(kind: k, rot: 0, x: 3, y: 0)
   if collides(p) { return false }
   let g = GRAVITY[min(level, 10)]
   var fall = g
@@ -92,7 +92,7 @@ task drop_piece() -> bool {                         // false if the piece can't 
     yield
   }
   blocks.settle(&field, p.kind, p.rot, p.x, p.y)     // writes the piece into the background playfield
-  let full: u8[4] = [0, 0, 0, 0]
+  var full: u8[4] = [0, 0, 0, 0]
   let n = blocks.full_rows(field, &full)
   if n > 0 {
     repeat 3 {

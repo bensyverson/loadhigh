@@ -4,7 +4,7 @@
 
 game Raster { target: dmg, edition: 1 }
 
-use std.bands                                 // GAP G52: 05 names it `std.raster`, but `raster` is reserved
+use std.bands
 
 picture title_art 160x144 from "assets/pictures/title.png"
 picture road_art 160x144 from "assets/pictures/road.png"
@@ -13,7 +13,7 @@ sprite rival_far 8x8 (body)
 sprite rival_mid 16x8 (body)
 sprite rival_near 32x16 (body)
 
-// ROM tables built at compile time by std.raster (05 ▸ Kernels ▸ raster). A band may use
+// ROM tables built at compile time by std.bands (05 ▸ Kernels ▸ raster). A band may use
 // `line` only as an index (D-BAND-NOT-TABLE), so each formula is a table by line.
 const WAVE: i8[32] = bands.wave_table(2, 32)                 // 2 × sin(i, 32); GAP G50
 const ROAD_LEFT: i8[144] = bands.road_table(-2)              // −2 × (143 − line)² / 256

@@ -70,7 +70,7 @@ actor Hero 16x16 hitbox 12x15 sprite hero {
     let hit = platformer.step(&self.pos, &vel, &body, HERO_BODY, level)
     if hit.ground && !body.was_grounded { play land_sfx }
     if hit.picked { take_coin(hit.pickup) }         // GAP G29: the shape of step's report
-    if hit.exit { Level.won = true }                // GAP G26
+    if hit.exit { Level.won = true }
     animate(self)
   }
   loop {
@@ -153,8 +153,8 @@ proc draw_hud() { text "♥{lives}  ●{coins}/8" at (0, 0) on win }
 
 scene Level {
   hud top 1
+  map level
   won: bool = false
-  load_map(level)                                   // GAP G21
   draw_hud()
   wait until won
   suspend others {

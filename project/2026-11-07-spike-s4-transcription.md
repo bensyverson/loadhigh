@@ -185,3 +185,22 @@ I made no edits to `project/design/*`, as the brief asked. These need a design d
 5. **05:** rename `std.raster` (G52). Write `std.grid.tile_at`, the report of `platformer.step`, and the `std.blocks` reads into the kernel signatures (G6, G16, G29). `shmup.aimed`/`spread` cannot exist as specified (G40).
 6. **07 ▸ ldh test:** the observables the acceptance tests needed: text on screen, current scene, sfx played, drawn objects, per-line registers, and "every tick of a span" (G12, G17, G19, G41, G42, G49). Also loops over test statements (G11).
 7. **10 ▸ S4's construct list:** G2 (`hurt(&foes[t].stats, d)` against D-TARGETS-SHAPE) and G14 (the two-row HUD that the blocks layout has no room for).
+
+## Corpus update (2026-11-07)
+
+The twelve transcriptions were brought up to the [sixth and seventh rounds](2026-11-07-rulings-design-review.md) (job 1qOxPn): `map <name>` in a scene (G21), bare scene fields inside and `Scene.field` outside (G26), `use std.bands` (G52), `hurt(&foes[t].hp, d)` (G2), the blocks panel on the background with no `hud` (G14), author-written aimed fire (G40), and `let` constant / `var` mutable (seventh round). Only rulings were applied; typing judgments are left to the independent pass. Reproduce the parse with `uv run --no-cache scripts/ldh_grammar_check.py --conflicts spikes/s4/*.ldh` (12 of 12 parsed, conflict-free). A scan for a `let` that is later assigned, indexed-assigned, field-assigned or passed as `&x` found 17 more besides those already converted (script in the session scratchpad, not filed); one remains, pong's `let b = spawn Ball(…)`, a handle to an actor, not a record binding.
+
+Left open on purpose: scroller and sokoban pick their map at run time (`LEVELS[level_no]`), which the static `map` rule does not allow. Each scene declares its first level's map (`map level1`) with a `// GAP G21` marker saying so; the type-and-effect pass should treat it as a finding about the ruling, not the transcription.
+
+Log per file:
+- **blocks.ldh:** `map well` in `Play`, `load_map` removed; G14 marker replaced by a plain comment (the panel was already on the background, no `hud`); every `Play` field used by the top-level procs, `fn`s, `task` and tests is now `Play.field` (about 90 sites, including `{Play.score:6}` in text); `full`, `n`, test `ok` became `var`.
+- **platformer.ldh:** `map level` in `Level`; `load_map` and the G26 marker removed (`Level.won` was already qualified).
+- **pong.ldh, round3-respawn.ldh:** no change (no scene map; `p1`, `p2`, `loser` are program-wide `var`s).
+- **raster.ldh:** G52 marker removed (`use std.bands` was already written); comment now says `std.bands`.
+- **round3-battle.ldh:** `n`, `plan`, `order` became `var`.
+- **round3-blocks.ldh:** `p`, `full` became `var` (both passed as `&x`).
+- **rpg.ldh:** `map world` in `Overworld`, `load_map` removed; G2 marker removed (`hurt(&foes[t].hp, d)` was already there); nine `let`s became `var`.
+- **scroller.ldh:** `map level1` with the open G21 marker; G26 marker removed (`Play.next` already qualified).
+- **shmup.ldh:** `map sky` in `Stage`; test H5 and H8 now say `Stage.t`; G26 marker removed; G40 marker replaced by a plain comment (`fire_aimed` was already author-written with `aim`; no `spread`/`aimed` kernel call remained).
+- **sokoban.ldh:** `moves` and `history` moved from program-wide `var` to fields of `Level` (the G26 workaround is gone, with the hand reset at scene start), qualified `Level.moves` and `Level.history` in the actor-side procs and tests; `map level1` with the open G21 marker.
+- **topdown.ldh:** `map room1` and `map room2` in the two scenes, both `load_map` calls removed.
