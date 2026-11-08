@@ -1,0 +1,160 @@
+# Recommendation: how compiled code finds ready trails (2026-11-07)
+
+Job leaf `MPA6Ll`, for S1's scheduler FAIL ([finding](2026-11-07-spike-s1-lowering.md); criteria in [10 ▸ S1](design/10-risks-spikes.md)). **Recommendation: replace the runtime walk with a walk the compiler emits per scene and per kind** (S1's own suggestion). I hand-built it in a scratch copy of S1 and measured it: **239 M-cycles at 11 trails** (limit 400) and **1,030 at 64** (limit 1,500), with phase 3's order unchanged. A per-owner bitmask can't reach the 64-trail limit, whatever its encoding.
+
+## Why the walk costs what it costs
+
+From the pattern table's §9 counts, the 11-trail walk is 29 dispatch + 4 owners × 47 (36 slot loop + 11 table end) + 7 resumed × 35 + 4 null × 13 − 2 = **498**. Seven of the 11 trails are `every frame` or `wait until`, so they have to run every tick. Skipping work can't help them. Only making each visit cheaper can. Every visit pays the generic path, which finds the record, tests null, sentinel and timer, saves the pointer and dispatches. Every owner pays the slot loop and the sentinel.
+
+## Options
+
+**0. Frozen walk** (S1, measured). Listed as the baseline.
+
+**A. A per-owner ready bitmask** (part 10). One bit per trail, set while the trail is non-null. The walk shifts the mask and visits set bits, and an owner whose mask is 0 is skipped. It saves only on idle trails and idle owners, and S1's mixes have no idle owners. My sketch of the walk (`ld a,[hl+]`, then per bit `and a / ret z / rra / jr c`, with `push af/pop af` around each visit because bodies clobber `A`) costs about 46 per resumed trail, 13 per skipped trail and 6 at the mask's end. That works out to **≈ 520 at 11 and ≈ 2,950 at 64** (estimates). **A floor that holds for any encoding:** a generic walk still pays the slot loop (36) per live owner, and a resumed trail costs at least ~32 (load the resume address, save and restore the walk state, `rst`/`jp hl`, loop back). At 64 trails, 25 owners × 36 + 27 resumed × 32 = **1,764 > 1,500** before any timer is counted. At 11 trails, an idealized mask could just get under 400. So A fails at 64 by construction.
+
+**B. Compiled walk per kind** (recommended). There is no runtime loop. The scene's phase 3 is straight-line code in 04 §3's order. For each single actor, then each pool's slots unrolled, it emits `ld de, slot / ld a,[de] / add a / jr z / jr c / call Kind_walk` (live slot 20 including the walk's `ret`, free slot 9). Each kind's walk tests its trails at static offsets from `DE` in declaration order. Each trail takes one of three shapes, chosen from facts the checker already computes (06 ▸ Stages 2, `waits`):
+
+| shape | when | record | walk cost (M) |
+|---|---|---|---|
+| **D** | a handler that never waits | none | 6 (`call entry`). An `on hit` or event handler isn't in the walk at all: phase 4 or `emit` calls it with no idle test |
+| **R** | a trail with no `wait N`/`every N` | 2 B `{hi, lo}` | 18 resumed, 11 null |
+| **T** | a trail with a timer | 4 B `{tlo, thi, hi, lo}`, timer first | 26 not due, 39 due, 26 resumed at timer 0, 19 null |
+
+**C. Cap branches per actor / `par` only in scenes** (part 10). This removes null trails, such as the hero's race branch (13 M), and nothing else. Its best case is 485 at 11, so it fails.
+
+**D. Change the record layout** (part 10; Céu's 3 bytes, 8-bit timers). It speeds up only the counting path, and plat11 has no counting trails, so 498 stays 498. It fails.
+
+**E. Combinations.** B with a bitmask would only shave R-null trails from 11 to about 4. Not worth it. B with an 8-bit timer and fixed-resume shape for `loop { wait N }` and `every N` brings T's not-due cost from 26 to about 18. Parked: B passes without it.
+
+## Costs
+
+Measured figures are walk overhead, `measure` minus 4 M per body, as S1 counts it. WRAM is trail bytes only, plus padding.
+
+| option | 11 trails (plat11) | 64 trails (syn64 mix) | trail WRAM 11 / 64 | ROM vs S1's ROM | compiler | 04 §3 order |
+|---|---|---|---|---|---|---|
+| 0 frozen | **498** [V] | **2,933** min, 3,050 max [V] | 48 / 282 + 84 padding | — | records only | exact |
+| A bitmask | ≈ 520 [I] | ≈ 2,950 [I], floor 1,764 | +1 B per owner | ≈ +30 B [I] | bit upkeep at every fork, end, abort and entry | exact if bits are walked in table order |
+| **B compiled** | **239** [V] | **1,030** min, 1,117 max [V] | **20 / 52**, no padding | +60 B; +467 B unrolled, +257 B looped [V, .map] | one emitter: 3 shapes plus slot calls | **exact** |
+| B, worst case | 350 [V]: every trail a T record | 1,605 [V]: every handler an R record | — | — | — | exact |
+| B, pools looped | — | 1,402 [V] | — | +257 B | — | exact |
+| C cap | ≥ 485 [I] | ≈ 2,900 [I] | −4 B per trail cut | — | a language limit | exact |
+
+The arithmetic for B. plat11: 29 dispatch + scene (3 `ld de` + R 18 + 2 × R-null 11 = 43) + hero (20 + D 6 + R 18 + T-null 19 = 63) + 2 walkers × (20 + D 6 + T 26) = **239**. syn64: 29 + scene (3 + 12 × T 26 = 315) + ship (20 + D 6 + R 18 + R 18 = 62) + 24 slots × (20 + D 6) = **1,030**. Each measurement matches this sum to the cycle.
+
+## What each wait kind costs under B (frozen walk in brackets)
+
+- **`every frame`** that never waits: 6 [35]. One that waits: R or T, 18 or 26 [35].
+- **`wait until c`**: R, 18 + c [35 + c]; T, 26 + c if the trail also has a `wait N`.
+- **`wait N`**: T, 26 a tick while counting and 39 when due [35 / 51].
+- **`on <event>`** (`on hit`, `emit`): never waits, so 0 in the walk and no idle test at entry [13 idle]. One that waits: R-null 11 or T-null 19 while idle [13]. `on press b` and `when c` keep the trigger test at their turn: inline for D, the edge block T9's `b_e` for R/T.
+
+## Order
+
+B emits the same order the frozen walk follows. The sequence is the scene, single actors in declaration order, pools in declaration order, slots in index order, then trails in declaration order. Each record is read at its own turn, so a fork or abort by an earlier trail is seen exactly as before. Kill-pending owners still run and reserved slots are still skipped. A D handler sits in its declaration slot. A never-waiting `on hit` or event handler is always idle, so the "ignores it while mid-wait" rule in 04 §2 never fires for it. **04 needs no edit, and the interpreter is unaffected.** It runs the typed source, and B only changes the lowering.
+
+## Assumptions (for the breaker)
+
+1. The platformer's facts come from `spikes/s4/platformer.ldh`: the hero's `on hit` and `every frame` and the walker's `every frame` never wait. I can't find the level scene's two extra trails in the source (06 counts "scene 3"), so I costed them as R-null.
+2. The 64-trail mix's handlers never wait, as in the shmup's `Shot`, `EBullet` and `Dart`. **If every handler in a 24-slot pool waits, B measures 1,605, over 1,500.** That is the real boundary, and `ldh budget` should report it.
+3. No measured figure includes suspend tests, mine or S1's. The platformer's `suspend others` adds 8 per owner group in both designs (≈ +16 to 0, ≈ +16–24 to B). §9 says "7"; `ld a,[nn]` 4 + `and n` 2 + `jr nz` 2 is 8.
+4. The 29 M dispatch is unchanged. The bodies are S1's stubs, a bare `ret`.
+5. Unrolled slots cost 12 B of ROM each. The looped form is the fallback when ROM0 is short (+15 M per live slot, measured above).
+
+## The edit to 06 ▸ Lowering waits (on agreement)
+
+Replace the **Trails**, **Resume** and **Handlers** bullets with:
+
+> - **Trails.** Each script activation that can be suspended across a tick is a trail. Its record is **2 bytes `{ resume }`** when none of its waits is `wait N`/`every N`, else **4 bytes `{ timer, resume }`**, timer first. A resume high byte of 0 is null. **A handler whose body never waits has no record** (the `waits` fact): it is always idle. A scene has a static trail table sized to the maximum number of simultaneously live branches, computed from the nesting of `par`/`race`/handlers (a waiting handler is a trail; a `par` with k branches adds k−1). An actor kind has its own table per slot. *(trail counts unchanged)* (**Revision 3, 2026-11-07:** was "each handler is a trail" of 4 bytes, walked by one runtime routine, which S1 measured at 498 M at 11 trails and 2,933 at 64 against limits of 400 and 1,500; [recommendation](../2026-11-07-rec-scheduler-walk.md).)
+> - **Resume: a compiled walk.** There is no runtime scheduler loop. For each scene the backend emits phase 3 as straight-line code in the order of 04 §3: the scene's trails, then each single actor in declaration order, then each pool in declaration order, slot by slot in index order (unrolled, or a loop when ROM is short). Each live slot calls its kind's walk with **`DE` = the slot base**. A kind's walk visits its trails in declaration order at static offsets, one shape each (patterns.md §9): **D** `call entry` for a handler that never waits; **R** null test, then `jp hl` to the resume label; **T** count the timer, resume at 0. A resumed block runs with `DE` = the owner's base and `HL` = its address, and returns with `ret`. Code after a wait is a labeled block in ROM, and `resume` is the label's address. One `jp hl` per resumed trail; no switch over states. Which shape a trail gets is target-neutral (it follows from the typed AST); the code is the backend's. Measured: 239 M-cycles at the platformer's 11 trails, 1,030 at S1's 64-trail mix.
+> - **Handlers** that wait are trails whose idle `resume` is the handler's entry, or for `on press` and `when` the edge block. Their trigger is tested at their turn. Handlers that never wait test their trigger inline in the kind's walk (`every frame`: none; `on press b`: `ldh a,[hPressed]` / `and MASK` / `call nz, entry`; `every N`: a T record with a fixed resume), or are entered directly by phase 4 or `emit` (`on hit`, events) with no idle test.
+
+Follow-ups if this is applied. patterns.md §8 and §9 get the three shapes and the slot call, so its hash changes and S0 and S7 must lower from the new one. K8's "only when its trail is idle" applies only to waiting handlers. S1's criterion `But` should be re-run from the revised table. S0's seeded divergence (ii) becomes "swap two shapes in a kind's walk". `layout.json`'s trail records change shape.
+
+## For Ben, in plain terms
+
+Each frame, the game checks every waiting piece of script to see if it should run, and today that check is too slow. The fix is to have the compiler write out a custom check for each kind of character, instead of using one general-purpose checker that has to rediscover everything every frame. It is about twice as fast with a small game and nearly three times as fast with a crowded one, it uses less memory, and the game behaves exactly the same. **Shall we adopt it?**
+
+## Appendix: reproducing the measurements
+
+gbcli 0.1.0 (SameBoy ea667ad+patches.b0f50798; the binary at `/Users/ben/git/gbcli/target/release/gbcli` has mtime Nov 7 18:03, the one S1 used), RGBDS 1.0.4. I worked on a scratch copy of `spikes/s1/` and `spikes/s3/include/` (outside the repo, per the brief) with `include/cw.inc` added (below). `s1.py` was patched so that its `sched` mode takes a comma-separated ROM list as its third argument and names sessions `cw-<rom>`. Run `python3 spikes/s1/s1.py sched WORKDIR plat11,syn64,cw11,cw11p,cw64,cw64p,cw64l` (after `mkdir WORKDIR/.gbcli`). Raw `measure SchedBegin..SchedEnd`, 60 iterations: plat11 526, syn64 3,041–3,158 (both reproduce S1), cw11 267, cw11p 378, cw64 1,138–1,225, cw64p 1,713–1,800, cw64l 1,510–1,597. Bodies per tick: 7 at 11 trails and 27 at 64. **S1's finding counts syn64 as 28 resumed / 24 null with 112 M of bodies.** The ROM has 27 / 25 (the ship has one null trail and three resumed), so its overhead is 3,041 − 108 = 2,933, exactly the table's prediction, not 2,929.
+
+The ROMs reuse S1's records with the new offsets. `cw11` and `cw64` follow assumptions 1 and 2. `cw11p` makes each of S1's 11 trails a T record. `cw64p` makes each `every frame` an R record that is resumed and each `on hit` an R record that is null. `cw64l` is cw64 with `CW_POOL` loops. The shapes:
+
+```
+MACRO CW_D ; entry                         ; 6
+	call \1
+ENDM
+MACRO CW_R ; offset                        ; 18 resumed / 11 null
+	ld h, d
+	ld a, e
+	add \1
+	ld l, a
+	ld a, [hl+]
+	and a
+	jr z, .n\@
+	ld l, [hl]
+	ld h, a
+	rst RST_JPHL
+.n\@
+ENDM
+MACRO CW_T ; offset {tlo, thi, hi, lo}     ; 26 not due / 39 due / 26 at 0 / 19 null
+	ld h, d
+	ld a, e
+	add \1
+	ld l, a
+	ld a, [hl+]
+	or [hl]
+	jr z, .rdy\@
+	dec l
+	ld a, [hl]
+	sub 1
+	ld [hl+], a
+	jr nc, .nb\@
+	dec [hl]
+	jr .n\@
+.nb\@
+	or [hl]
+	jr nz, .n\@
+.rdy\@
+	inc l
+	ld a, [hl+]
+	and a
+	jr z, .n\@
+	ld l, [hl]
+	ld h, a
+	rst RST_JPHL
+.n\@
+ENDM
+MACRO CW_SLOT ; slot, kind walk            ; 20 live (with the walk's ret) / 9 free
+	ld de, \1
+	ld a, [de]
+	add a
+	jr z, .f\@
+	jr c, .f\@
+	call \2
+.f\@
+ENDM
+MACRO CW_POOL ; slot0, capacity, stride, kind walk   ; 35 per live slot
+	ld de, \1
+	ld c, \2
+.slot\@
+	ld a, [de]
+	add a
+	jr z, .next\@
+	jr c, .next\@
+	push bc
+	call \4
+	pop bc
+.next\@
+	ld a, e
+	add \3
+	ld e, a
+	jr nc, .nc\@
+	inc d
+.nc\@
+	dec c
+	jr nz, .slot\@
+ENDM
+```
+
+The cw11 scene walk: `ld de, SCN / CW_R 2 / CW_R 4 / CW_R 6 / CW_SLOT HERO0, HeroWalk / CW_SLOT WALK0, WalkerWalk / CW_SLOT WALK0+20, WalkerWalk / ret`, with `HeroWalk: CW_D StubRet / CW_R 25 / CW_T 27 / ret` and `WalkerWalk: CW_D StubRet / CW_T 16 / ret`. The cw64 scene walk: `ld de, SCN`, then `CW_T 1+4K` for K = 0..11 (each one re-arms itself to 40 + K), then `CW_SLOT SHIP0, ShipWalk` (`CW_D / CW_R 18 / CW_R 20 / ret`), then 24 × `CW_SLOT …, SlotWalk` (`CW_D StubRet / ret`) at stride 16. The scratch copy isn't in the repo. If this is adopted, its `rom/cw*/` and `cw.inc` belong in `spikes/s1/`.

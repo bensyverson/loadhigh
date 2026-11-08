@@ -100,6 +100,8 @@ The platformer figures assume that kernel procs that never wait need no frame sp
 
 A compiler can map the last class through its own table of section names, but RGBDS does not give the line, so 5Q9 fails as written. **A worse case raised no error at all.** The linker put a floating ROM0 section at `$0012`, below `$0100`. A resume label there has high byte 0, which is the null-trail encoding, so every trail resumed there silently stopped running. The first plat11 measurement (344 M) was false because of this. `rt.inc` now reserves `$0000–$00FF` with guard sections. A compiler must do the same, or assert that every resume label is at `$0100` or above.
 
+> **Erratum (2026-11-07, main thread, after S2's Pong comparison):** S1's `rand` (`Rand0`/`Range` in `include/rt.inc`, and the frozen table's K12 wording) is a Galois LFSR with taps `$B400`, seed `$ACE1` and a multiply-shift range. 04 §6 defines `rand` as the drafted xorshift16 (7, 9, 8), seed 1, `a + next() mod (b − a + 1)`, which S2's SM83 routine implements and matched on 36 cases. 04 is kept and S1's routine is the lowering bug: one LFSR step per call makes consecutive outputs share 7 of 8 bits (taps `$B400` leave the low byte a plain shift), which a game's dice would show. S0 and S7 lower `rand` with S2's routine; the routine is runtime code, which the table says is not part of its hash (§10), and K12's naming of the generator is read as superseded by this note.
+
 ## DEVIATIONS
 
 1. **D1, table errata:** C8–C11 lost the borrow (above). The corrected `C9F` was used throughout, and patterns.md was then corrected in an errata step (new hash `79e5e674…`).
