@@ -1,6 +1,8 @@
 # LoadHigh LIR → SM83 pattern table (frozen for S1, S0, S7)
 
-> **Errata (2026-11-07).** Rows **C8, C9, C10 and C11** as first frozen (SHA-256 `826be57b2069884d66473604692a8b8b4b7f72dc4441d02fa0b9c998693b88d1`) applied `xor $80` to the high byte *between* `sbc`s; `xor` clears carry, so the borrow from the lower bytes was lost and `x < imm` was wrong whenever they borrowed. Found by S1 while lowering (finding ▸ D1); only S1 had lowered from the table. The rows now bias the high byte into `B` before the chain: C8 14 M (was 10), C9 and C10 20 M (were 14), C11 + 9 for the high byte's preparation. No other row and no §9 count changed.
+> **Errata 1 (2026-11-07).** Rows **C8, C9, C10 and C11** as first frozen (SHA-256 `826be57b2069884d66473604692a8b8b4b7f72dc4441d02fa0b9c998693b88d1`) applied `xor $80` to the high byte *between* `sbc`s; `xor` clears carry, so the borrow from the lower bytes was lost and `x < imm` was wrong whenever they borrowed. Found by S1 while lowering (finding ▸ D1); only S1 had lowered from the table. The rows now bias the high byte into `B` before the chain: C8 14 M (was 10), C9 and C10 20 M (were 14), C11 + 9 for the high byte's preparation. No other row and no §9 count changed.
+
+> **Errata 2 (2026-11-07): the compiled walk and `rand`.** As frozen under SHA-256 `79e5e674ed578912a3382ca6af22437fd2de7505bf25716010366b5af92057c0`, §8 and §9 held a runtime walk (`SchedWalk`) over one 4-byte trail record per trail, resume first, ended by a `$FF` sentinel. S1 measured it at 498 M-cycles at 11 trails and 2,933 at 64, against limits of 400 and 1,500. 06 ▸ Lowering waits (Trails, Resume and Handlers, Revision 3; [recommendation](../project/2026-11-07-rec-scheduler-walk.md), agreed by an independent breaker) replaces it with a walk the compiler emits per scene and per kind. Changed: **§8** the slot layout's `T` row (R 2 bytes, T 4 bytes, D none; no sentinel), the trail record (three shapes D, R, T; T's timer first), the scene owner record's wording, and the idle-trail table (a shape column); **§9** rewritten as the shapes **CW_D**, **CW_R** and **CW_T**, the slot forms **CW_SLOT** (unrolled) and **CW_POOL** (looped), the suspension test **CW_SUSP** with its second walk and guard, all with `spikes/s1/include/cw.inc`'s measured costs; **retired** with a marked note at §9's end: `SchedWalk` and its per-trail costs, its per-pool slot loop (whose "+1 on a page crossing" is 0), and the per-pool `wSuspend` test (stated as 7 M; it is 8). Rows: **T6** (the timer is stored first, at `t`; T records only), **T7** and **T10** (the store goes to the resume's offset, `t + 2` in a T record; T10 in a D handler is `ret`), **T11** (D handlers; `every N` re-arms its timer), **T12** (12 per extra branch, was 18: a null T record's timer is 0), **T13** (a T loser zeroes its timer too, 12), **K8** (the idle test is only for waiting handlers), and §10's phase-4 entry. **K12**: the frozen row named a Galois LFSR (taps $B400) with a multiply-shift range at 6 + 38 + 30; that was S1's lowering bug (S1 finding ▸ Erratum after S2's Pong comparison), and the cost never held. It is now 04 §6's xorshift16 (7, 9, 8), seed 1, `lo + next() mod count`, as in `spikes/s1/include/rt.inc`'s `Rand0` and `Range`, at the measured 116 + 236 = 352 M. No other row changed.
 
 Written for spike S1 (job leaf `4UqWgo`) before any lowering, from [06 ▸ LIR, Trails, Data layout](../project/design/06-compilation.md). S1, S0 and S7 hand-lower **only** from this table: a construct with no row here is a table defect, reported as a deviation, never lowered by hand-tuning. Cycle counts are M-cycles (1 M = 4 dots), from the SM83 instruction timings [V Pan Docs ▸ CPU Instruction Set]; where a pattern branches, `t/n` is taken/not taken and the row gives both paths. Counts are per pattern as written; nothing is peephole-merged across rows.
 
@@ -111,14 +113,14 @@ Bit-exactness: a load never sign-extends; widening is a `Cast` row.
 | T3 | `If` on a stored bool `v` | load row + `and a` + T2 | load + 1 + T2 |
 | T4 | `Switch(v, [(k, b)])` dense from 0 | `add a` / `ld l, a` / `ld h, 0` / `ld bc, tbl` / `add hl, bc` / `ld a, [hl+]` / `ld h, [hl]` / `ld l, a` / `jp hl` | 17 |
 | T5 | `Return(v)` from `fn`/`proc` | value in A (1 B) or BC (2 B); `ret` | 4 |
-| T6 | `WaitTicks(n, resume=b)` on trail slot `t` (§8 offsets) | A1 at `t` + `ld [hl], HIGH(b)` / A2 / `ld [hl], LOW(b)` / A2 / `ld [hl], LOW(n)` / A2 / `ld [hl], HIGH(n)` / `ret` | 5 + 3+1+3+1+3+1+3 + 4 = 24 |
-| T7 | `Yield(resume=b)` | as T6 with `n` = 0, the timer stores omitted (timer is already 0 whenever the trail runs) | 5 + 7 + 4 = 16 |
+| T6 | `WaitTicks(n, resume=b)` on a **T** record at `t` (§8; timer first. Errata 2: the stores were resume first) | A1 at `t` + `ld [hl], LOW(n)` / A2 / `ld [hl], HIGH(n)` / A2 / `ld [hl], HIGH(b)` / A2 / `ld [hl], LOW(b)` / `ret`; only a T trail can reach it (the lowering asserts the `waits` fact, 06 ▸ Trails) | 5 + 3+1+3+1+3+1+3 + 4 = 24 |
+| T7 | `Yield(resume=b)` | A1 at the record's resume hi (`t` for R, `t + 2` for T) + `ld [hl], HIGH(b)` / A2 / `ld [hl], LOW(b)` / `ret`; a T record's timer is already 0 whenever its trail runs (Errata 2: was "as T6 with the timer stores omitted") | 5 + 7 + 4 = 16 |
 | T8 | `WaitUntil(c, resume=b)` | the resume label is `c`'s pure block `b_c`; T7 with `b = b_c`, then **falls into `b_c` at once** (04 §3: a true condition costs 0 ticks); `b_c` ends with `If(c, b, ret)`: `jr cc, b` / `ret` | T7 − 4 + cond + 3 (true) or + 2 + 4 (false) |
 | T9 | `WaitEdge(button, resume=b)` (`wait press x`) | T7 to `b_e`, `ret`; `b_e`: `ldh a, [hPressed]` / `and MASK` / `ret z`, fall into `b` | 16; b_e: 3+2+5/2 = 10 false, 7 true |
-| T10 | end of a script (`End`) | A1 at `t` + `ld [hl], 0` / `ret` (resume hi = 0 is null) | 12 |
-| T11 | end of a handler body | a body with no wait never moved its resume: `ret` (4). A body with a wait: `every frame`, `on press`, `when` trigger: A1 + `ld [hl], HIGH(idle)` / A2 / `ld [hl], LOW(idle)` / `ret` (16); `on hit`/event: as T10 (12) | 4 / 16 / 12 |
-| T12 | `Fork(par/race, [b1…bk], join)` | for each branch i ≥ 2 on its own trail `t_i`: A1 + store `HIGH(b_i)`, `LOW(b_i)`, timer 0, 0 (5 + 13); `race`/`par` state byte in the frame (`par`: k − 1 outstanding); then fall into `b1` on the parent trail | 18 (k − 1) + 8 |
-| T13 | race branch completes | for each other branch's trail: A1 + `ld [hl], 0` (5 + 3) and its `finally` calls in reverse nesting order; then `jp join` (the join block's waits store to the **parent** trail `t_1`, whatever trail runs it) | 8 per loser + 4 |
+| T10 | end of a script (`End`) | A1 at the record's resume hi (`t` for R, `t + 2` for T) + `ld [hl], 0` / `ret` (resume hi = 0 is null; a T record's timer is already 0). In a D handler, which has no record: `ret` (Errata 2) | 12; D 4 |
+| T11 | end of a handler body (Errata 2: D handlers and `every N` added) | a D handler (its body never waits; no record): `ret` (4). A waiting `every frame`, `on press`, `when` trigger: A1 at the resume hi + `ld [hl], HIGH(idle)` / A2 / `ld [hl], LOW(idle)` / `ret` (16); a waiting `on hit`/event: as T10 (12). `every N` (a T record, §8) re-arms its timer: a body that never waits, A1 at `t` + `ld [hl], LOW(N)` / A2 / `ld [hl], HIGH(N)` / `ret` (16, the resume stays its entry); a body that waits, T6 with (N, entry) (24) | 4 / 16 / 12; `every N` 16 / 24 |
+| T12 | `Fork(par/race, [b1…bk], join)` | for each branch i ≥ 2 on its own record `t_i`, R or T by its own waits: A1 at its resume hi + `ld [hl], HIGH(b_i)` / A2 / `ld [hl], LOW(b_i)` (5 + 7); a null T record's timer is already 0 (§8), so it is not stored (Errata 2: was 5 + 13 with the timer stored); `race`/`par` state byte in the frame (`par`: k − 1 outstanding); then fall into `b1` on the parent trail | 12 (k − 1) + 8 |
+| T13 | race branch completes | for each other branch's record: an R loser, A1 + `ld [hl], 0` (5 + 3); a T loser zeroes its timer as well as its resume (06 ▸ Trails; Errata 2), A1 at `t` + `xor a` / `ld [hl+], a` / `ld [hl+], a` / `ld [hl], a` (5 + 7); and its `finally` calls in reverse nesting order; then `jp join` (the join block's waits store to the **parent** trail `t_1`, whatever trail runs it) | 8 per R loser, 12 per T loser, + 4 |
 | T14 | par branch completes | `dec` the frame counter (A1 + `dec [hl]` = 8); `jr nz` → T10 on this trail; at 0: `jp join` | 8 + 2/3 + … |
 | T15 | `GotoScene(s)` | `ld a, s` / `ld [wNextScene], a` / T10 on the issuing trail (04 §3: the trail stops at once) | 6 + 12 |
 | T16 | `Suspend(set, body, resume)` | set `wSuspend` to the owner set's bit (scene: `others` = all owners but the issuing trail's; S6), `jp body`; at body end clear it and `jp resume` | 6 + 6 |
@@ -136,15 +138,15 @@ Bit-exactness: a load never sign-extends; widening is a `Cast` row.
 | K5 | resolve a reference `r` (`loc`: index in C, gen in B) to `HL` = the slot base, or to `none` | L7 to BC / `ld hl, pool_addr_tbl` (page-aligned ROM table) / `ld a, c` / `add a` / `add l` / `ld l, a` / `ld a, [hl+]` / `ld h, [hl]` / `ld l, a` / `inc l` / `ld a, [hl-]` / `cp b` / `jr nz, none` (generation check) | 28 (29 to `none`) |
 | K6 | `Kind.alive` (a kind with one slot) | `ld a, [slot0]` / `add a` / `jr z, false` / `jr c, false` (free, or reserved and not yet live; kill-pending is still alive) | 9 alive / 8 or 10 not |
 | K7 | `Kind.f` on a singleton (`Ball.pos.y`) | `ld hl, slot0 + k` then `ref.f` byte reads (`ld a, [hl]`, A2) | 3 + 2 per byte |
-| K8 | `Emit(e)` | `call e_dispatch` (the compiler's list of `(owner, handler entry)` pairs in order; each entered with DE set and only when its trail is idle) | 6 + per handler 20 |
+| K8 | `Emit(e)` | `call e_dispatch` (the compiler's list of `(owner, handler entry)` pairs in order; each entered with DE set; a handler that waits (an R or T record) only while its trail is null; a D handler, which never waits and has no record, always, with no idle test. Errata 2: "only when its trail is idle" applied to every handler) | 6 + per handler 20 |
 | K9 | `Text(fmt, at)` | each piece into `wTextBuf` (literal: `ld hl, str` / `call __strcpy`; `u8` piece: `call __fmt_u8` decimal, no padding), then `ld de, $9800 + 32y + x` / `ld hl, wTextBuf` / `ld c, len` / `call QAppendCopy` (S3's API; `push de`/`pop de` around it) | pieces + 22 + queue |
 | K10 | `QueueWrite` (settile etc.) | S3's `QAppendCopy`/`QAppendDouble` with `DE` saved | 7 + 9 + queue |
 | K11 | `Play(sfx)` | `ld a, id` / `ld [wSfxReq], a` | 6 |
-| K12 | `Rand(stream, lo, hi)` | `call __rand_<stream>` (16-bit Galois LFSR, taps $B400, one step per call; 04 §6 names the generator, S2 copies it) → A; range `lo..hi` by `__range`: `(r * (hi−lo+1)) >> 8 + lo` | 6 + 38 + 30 |
+| K12 | `Rand(stream, lo, hi)`, `lo`/`hi` constant (else B, C from load rows) | `call __rand_<stream>` (04 §6's xorshift16 (7, 9, 8), seed 1, one step per call; `Rand0` in `rt.inc`: → HL = next(), A = its low byte; BC, DE kept) / `ld b, hi − lo + 1` (0 means 256) / `ld c, lo` / `call __range` (`Range`: A = `lo + next() mod count` by 16 restoring steps; DE kept, HL clobbered). Errata 2: was a Galois LFSR with taps $B400 and a multiply-shift range at 6 + 38 + 30, S1's lowering bug, whose cost never held | 116 + 236 = **352** [V, count 2: `python3 -I spikes/s2/rand_cost.py WORKDIR`]; `Range`'s 236 holds for every count 1–128 (13 per step on both paths); above 128 a step that carries out costs 11; count 256: 21 [I] |
 | K13 | `Asm(id)` | the block verbatim | as written |
 | K14 | `held.x` / `pressed.x` (bool) | `ldh a, [hHeld]` / `and MASK` (Z = false) | 5 |
 
-## 8. The AoS slot layout and the trail record
+## 8. The AoS slot layout and the trail records
 
 **Actor slot** (one contiguous record, never crossing a 256-byte page):
 
@@ -161,109 +163,162 @@ Bit-exactness: a load never sign-extends; widening is a `Cast` row.
 | +12 | 1 | `anim` (animation id, 0 = none) |
 | +13 | 1 | `anim_t` (the animation's tick counter) |
 | +14 | Σ | kind fields: protocol fields first, most-shared protocol first (06 ▸ Data layout), then declaration order, natural size, no padding |
-| T | 4 × n + 1 | the trail table: n trail records, then one sentinel byte `$FF` |
+| T | Σ | the trail records, in walk order (below): R 2 bytes, T 4 bytes, a D handler none; no sentinel (Errata 2: was `4 × n + 1`, n 4-byte records then a `$FF` sentinel) |
 | F | Σ | the frame: locals live across a wait (06 ▸ Frames: sequential union, `par` struct, nested task frames), then `when`-edge bits, one byte each |
 
-**Trail record** (06 ▸ Trails, 4 bytes, in this byte order so the null test is the first load): `+0 resume hi`, `+1 resume lo`, `+2 timer lo`, `+3 timer hi`. Resume hi = 0 is the **null** trail (an idle `on hit`/event handler, or an ended script); resume hi = `$FF` is the table's sentinel; every resume label is in ROM, `$0100–$7FFF`. Trails are ordered as 04 §3 walks them: handlers in declaration order, then the main script, then the main script's extra `par`/`race` branch trails in textual order (a `par` of k adds k − 1 records after its parent; nested forks recursively).
+**Trail records** (06 ▸ Trails, Revision 3; Errata 2: was one 4-byte record per trail, `+0 resume hi`, `+1 resume lo`, `+2 timer lo`, `+3 timer hi`, with a `$FF` sentinel ending the table). A trail's shape follows from the three-valued `waits` fact (none / untimed / timed, transitive through `await`, `cut` and `every N`), and the lowering asserts it: no timed terminator lands in an R trail, no wait in a D handler.
 
-**Scene owner record**: the same shape without the 14-byte actor base: `+0` scene id, then the scene's fields, trail table and frame, ≤ 256 bytes and page-safe. The scene's pools follow it in the scene union.
+| shape | trail | record | byte order |
+|---|---|---|---|
+| **D** | a handler whose body never waits | none: always idle | — |
+| **R** | a trail none of whose waits is timed | 2 bytes `{ resume }` | `+0 resume hi`, `+1 resume lo` |
+| **T** | a trail that can reach `wait N`, or an `every N` | 4 bytes `{ timer, resume }`, timer first | `+0 timer lo`, `+1 timer hi`, `+2 resume hi`, `+3 resume lo` |
+
+Resume hi = 0 is the **null** trail (an idle waiting `on hit`/event handler, an unforked branch, or an ended script); every resume label is in ROM, `$0100–$7FFF`, stored high byte first so the null test is the first load of it. **A null T record's timer is 0**: a T trail runs only at timer 0, so T10 leaves it 0; an abort zeroes it (T13); records start at their idle values. T12 relies on this. Records are ordered as 04 §3 walks the trails: handlers in declaration order (a D handler keeps its position in the kind's walk code, with no record), then the main script, then the main script's extra `par`/`race` branch records in textual order (a `par` of k adds k − 1 records after its parent; nested forks recursively).
+
+**Scene owner record**: the same shape without the 14-byte actor base: `+0` scene id, then the scene's fields, trail records and frame, ≤ 256 bytes and page-safe. The scene's pools follow it in the scene union.
 
 **Pool**: `capacity` slots of the kind's record size `S`, consecutive; a slot that would cross a page boundary starts at the next page instead (the padding is reported). A page-aligned ROM table `pool_addr_tbl` gives each slot's address. A reference `Kind?` is `(slot index, gen)`, 2 bytes.
 
-**Idle trail values** (what a trail holds when its owner starts and between triggers):
+**Idle trail values** (what a trail holds when its owner starts and between triggers; Errata 2: the shape column added, and handlers that never wait have no record):
 
-| trail of | idle resume | idle timer |
-|---|---|---|
-| main script | its entry block | 0 |
-| `every frame [when g]` | its entry block (the guard is the body's first `If`; false → T11's bare `ret`, 4) | 0 |
-| `every N` | its entry | N (counts down in the walk) |
-| `on press b` | the edge block `b_e` of T9, then the body | 0 |
-| `when c` (edge) | the edge block: evaluate `c`, compare with the frame's edge byte, store, fire on false→true | 0 |
-| `on hit K`, event handler | null (entered by phase 4 / `Emit`, never by the walk, and only while null) | 0 |
-| a `par`/`race` extra branch | null until T12 | 0 |
+| trail of | shape | idle resume | idle timer |
+|---|---|---|---|
+| main script | R or T | its entry block | 0 |
+| `every frame [when g]` | D when its body never waits: `call entry` at its turn (the guard is the body's first `If`; false → T11's bare `ret`, 4); else R or T | its entry block (R/T) | 0 |
+| `every N` | T, its resume fixed at its entry when the body never waits | its entry | N (counts in the walk, CW_T; the body's end re-arms it, T11) |
+| `on press b` | D when its body never waits: `ldh a, [hPressed]` / `and MASK` / `call nz, entry` inline at its turn; else R or T | the edge block `b_e` of T9, then the body (R/T) | 0 |
+| `when c` (edge) | D when its body never waits: the edge block inline at its turn, `call` on false→true; else R or T | the edge block: evaluate `c`, compare with the frame's edge byte, store, fire on false→true (R/T) | 0 |
+| `on hit K`, event handler | D when its body never waits: **not in the walk**; phase 4 or `Emit` calls its entry with no idle test. Else R or T, idle null, entered only while null | null (R/T) | 0 |
+| a `par`/`race` extra branch | R or T by its own waits | null until T12 | 0 |
 
-## 9. The scheduler walk (phase 3) and the timers
+## 9. Phase 3: the compiled walk and the timers (Errata 2)
 
-The walk is the runtime's, not a per-op pattern, but its code is frozen here with its cost. 04 §3: the scene, then actors (each pool in declaration order, slots in index order), each owner's trails in table order. A suspended owner is skipped (`wSuspend`).
+There is no runtime scheduler loop (06 ▸ Lowering waits ▸ Resume: a compiled walk). For each scene the backend emits phase 3 as straight-line code in 04 §3's order: the scene's trails, then the actor kinds in declaration order, single and pooled alike (a single actor is a one-slot pool), a kind's pools in the scene in declaration order, and slots in index order. Each live slot calls its kind's walk with **`DE` = the slot base**. A kind's walk is its trails' shapes at static offsets from `DE`, in declaration order, then `ret`; every slot of the kind shares it, and in edition 1 it lives in ROM0 with phase 3, since it calls resume blocks in any bank. A resumed block runs with `DE` = the owner's base and `HL` = its own address, preserves `DE` (§1), and ends with its terminator row's `ret`; its first instruction is `ld h, d` / `ld l, e` when it wants the base in `HL`. The code below is `spikes/s1/include/cw.inc`'s, frozen here with its cost. `RST_JPHL` is `rst $08`, whose vector is `jp hl` (1).
 
 ```
-; the scene owner: ld de, scene_rec (3) / ld hl, scene_rec + T (3) / call SchedWalk (6)
-; per pool (generated per scene, pools in declaration order):
-    ld a, [wSuspend]           ; 4  (only in a scene with a suspend:
-    and POOLBIT                ; 2   7 per pool when not suspended)
-    jr nz, .pool_done          ; 2/3
-    ld de, pool_slot0          ; 3
-    ld c, capacity             ; 2
-.slot
-    ld a, [de]                 ; 2  kind
-    add a                      ; 1
-    jr z, .next                ; 3/2  free
-    jr c, .next                ; 3/2  reserved (spawned this tick)
-    push bc                    ; 4
+; D: a handler that never waits: no record, a direct call.
+MACRO CW_D ; entry
+    call \1                    ; 6
+ENDM
+
+; R: 2-byte record {resume hi, lo} at offset k from DE.
+MACRO CW_R ; k
     ld h, d                    ; 1
     ld a, e                    ; 1
-    add T                      ; 2  trail table offset
+    add \1                     ; 2
     ld l, a                    ; 1
-    call SchedWalk             ; 6
-    pop bc                     ; 3
-.next
-    ld a, e                    ; 1
-    add STRIDE                 ; 2
-    ld e, a                    ; 1
-    jr nc, .nc                 ; 3/2
-    inc d                      ; 1
-.nc
-    dec c                      ; 1
-    jr nz, .slot               ; 3/2
-.pool_done
-
-; the walk: HL -> first trail record (H = D), DE = owner base
-SchedWalk::
     ld a, [hl+]                ; 2  resume hi
-    ld b, a                    ; 1
-    add a                      ; 1
-    jr z, SchedNull            ; 3/2  null
-    ret c                      ; 5/2  sentinel ($FF): end of this owner's table
-    ld c, [hl]                 ; 2  resume lo
-    inc l                      ; 1
+    and a                      ; 1
+    jr z, .n\@                 ; 3/2  null
+    ld l, [hl]                 ; 2  resume lo
+    ld h, a                    ; 1
+    rst RST_JPHL               ; 4 + jp hl 1
+.n\@
+ENDM
+
+; T: 4-byte record {timer lo, timer hi, resume hi, lo} at offset k from DE.
+MACRO CW_T ; k
+    ld h, d                    ; 1
+    ld a, e                    ; 1
+    add \1                     ; 2
+    ld l, a                    ; 1
     ld a, [hl+]                ; 2  timer lo
     or [hl]                    ; 2  timer hi
-    jr nz, SchedTimer          ; 3/2
-SchedResume:
-    inc l                      ; 1  -> next record
-    push hl                    ; 4
-    ld h, b                    ; 1
-    ld l, c                    ; 1
-    rst RST_JPHL               ; 4  (rst $08: jp hl, 1)
-    pop hl                     ; 3
-    jr SchedWalk               ; 3
-SchedNull:
-    inc l                      ; 1
-    inc l                      ; 1
-    inc l                      ; 1
-    jr SchedWalk               ; 3
-SchedTimer:                    ; HL -> timer hi; nonzero timer: count down
-    dec l                      ; 1
+    jr z, .rdy\@               ; 3/2  timer 0: test the resume
+    dec l                      ; 1  counting: timer - 1
     ld a, [hl]                 ; 2
     sub 1                      ; 2
     ld [hl+], a                ; 2
-    jr c, .borrow              ; 3/2
-    or [hl]                    ; 2   now zero?
-    jr z, SchedResume          ; 3/2  reached 0: resume this tick
+    jr nc, .nb\@               ; 3/2
+    dec [hl]                   ; 3  borrow into timer hi
+    jr .n\@                    ; 3
+.nb\@
+    or [hl]                    ; 2  now zero?
+    jr nz, .n\@                ; 3/2  not due
+.rdy\@                         ; HL -> timer hi
     inc l                      ; 1
-    jr SchedWalk               ; 3
-.borrow
-    dec [hl]                   ; 3
-    inc l                      ; 1
-    jr SchedWalk               ; 3
+    ld a, [hl+]                ; 2  resume hi
+    and a                      ; 1
+    jr z, .n\@                 ; 3/2  null
+    ld l, [hl]                 ; 2  resume lo
+    ld h, a                    ; 1
+    rst RST_JPHL               ; 4 + jp hl 1
+.n\@
+ENDM
+
+; One actor slot, unrolled: the slot test, then the kind's walk.
+MACRO CW_SLOT ; slot address, kind walk
+    ld de, \1                  ; 3
+    ld a, [de]                 ; 2  kind
+    add a                      ; 1
+    jr z, .f\@                 ; 3/2  free
+    jr c, .f\@                 ; 3/2  reserved (spawned this tick)
+    call \2                    ; 6
+.f\@
+ENDM
+
+; A pool as a loop (the ROM-saving form `ldh budget` may pick).
+MACRO CW_POOL ; slot0, capacity, stride, kind walk
+    ld de, \1                  ; 3
+    ld c, \2                   ; 2
+.slot\@
+    ld a, [de]                 ; 2  kind
+    add a                      ; 1
+    jr z, .next\@              ; 3/2  free
+    jr c, .next\@              ; 3/2  reserved
+    push bc                    ; 4
+    call \4                    ; 6
+    pop bc                     ; 3
+.next\@
+    ld a, e                    ; 1
+    add \3                     ; 2  STRIDE
+    ld e, a                    ; 1
+    jr nc, .nc\@               ; 3/2
+    inc d                      ; 1
+.nc\@
+    dec c                      ; 1
+    jr nz, .slot\@             ; 3/2
+ENDM
+
+; Phase 3 of one scene, and one kind's walk.
+Phase3_<scene>:
+    ld a, [wSuspend]           ; 4  CW_SUSP: only in a scene with a suspend
+    and a                      ; 1
+    jp nz, Phase3S_<scene>     ; 3/4  any suspension active: the second walk
+    ld de, scene_rec           ; 3
+    ; the scene's trails: CW_D / CW_R / CW_T, in declaration order
+    ; each kind in declaration order: CW_SLOT per slot, or CW_POOL per pool
+    ret                        ; 4
+<Kind>_walk:
+    ; the kind's trails: CW_D / CW_R / CW_T, in declaration order
+    ret                        ; 4
 ```
 
-Per-trail costs [I, from the counts above]: **resumed** (timer 0) 2+1+1+2+2+2+1+2+2+2 + 1+4+1+1+5+3+3 = **35** plus the body (whose closing `ret` is the body's row); **null** 2+1+1+3 + 3+3 = **13**; **counting, not due** 2+1+1+2+2+2+1+2+2+3 + 1+2+2+2+2+2+2+1+3 = **35**; counting and due this tick: 2+1+1+2+2+2+1+2+2+3 + 1+2+2+2+2+2+3 + 17 = **51** plus the body; table end (sentinel) 2+1+1+2+5 = **11**. Per live slot, around its walk: 2+1+2+2+4+1+1+2+1+6+3 + 1+2+1+3+1+3 = **36** (+1 on a page crossing) plus the sentinel's 11; per free slot 2+1+3 + 11 = **17**; per pool 5 setup, +7 in a scene with a suspend; the scene owner 12 + its walk + 11.
+Costs (M-cycles; "+ body" is the resumed or called block, whose closing `ret` is its own row's, 4 for S1's stub):
 
-**Pool stride.** A slot of `S` bytes uses stride `S` when the whole pool fits in one page from its start; otherwise the stride is `S` rounded up to a power of two and the pool starts on a multiple of it, so `add STRIDE` / `inc d` never lands a slot across a page. The padding is reported per pool.
+| id | form | M |
+|---|---|---|
+| CW_D | `call entry` | 6 + body |
+| CW_D, `on press b` | `ldh a, [hPressed]` / `and MASK` / `call nz, entry` | 8 not pressed; 11 + body pressed [I, instruction counts] |
+| CW_R | 2-byte record | **18** resumed + body; **11** null |
+| CW_T | 4-byte record | **26** counting, not due; **39** + body due this tick (the count reached 0); **26** + body resumed at timer 0; **19** null |
+| CW_SLOT | one slot, unrolled | **20** live (the kind walk's `ret` included) + its shapes; **9** free; 11 reserved [I] |
+| CW_POOL | one pool, looped | 5 setup; **35** per live slot (the walk's `ret` included) + its shapes; 17 free, 19 reserved [I]; − 1 at the last slot; a page crossing costs the same (`jr nc` taken 3 = not taken 2 + `inc d` 1) |
+| CW_SUSP | the phase-3 suspension test | 8 not suspended; 9 to the second walk [I] |
+| CW_SUSP guard | `ld a, [wSuspend]` / `and BITS` / `jr nz, .skip` around a trail or slot group of the second walk | 8 run; 9 skipped [I] |
+| scene | `ld de, scene_rec` + its shapes | 3 + shapes; S1's phase-3 dispatch (`ld hl, SceneWalkTbl` / `call CallScene`, the walk's closing `ret` included) is 29 |
 
-**`every N` timers** count in the walk (above), so a suspended owner's `every` pauses with it (04 §5); 04 §3's "count-down is in phase 2" is satisfied because the count happens before the handler's turn in the same tick and depends on nothing earlier in phase 3.
+The rows without [I] are `cw.inc`'s, counted per instruction and matched to the cycle by measurement (recommendation [2026-11-07-rec-scheduler-walk.md](../project/2026-11-07-rec-scheduler-walk.md) ▸ Costs and Appendix, re-measured by its breaker). `python3 spikes/s1/s1.py sched WORKDIR cw11,cw64,cw64p,cw64l` (after `mkdir WORKDIR/.gbcli`) measures `SchedBegin..SchedEnd` over 60 iterations; minus 4 M per stub body, the walk costs **239** at the platformer's 11 trails (cw11, raw 267), **1,030** at S1's 64-trail mix (cw64, raw 1,138–1,225), 1,605 when every handler of its 24-slot pool waits (cw64p, raw 1,713–1,800; over the 1,500 limit, which `ldh budget` reports), and 1,402 with the pools looped (cw64l, raw 1,510–1,597). For example cw11 = 29 + scene (3 + 18 + 2 × 11) + hero (20 + 6 + 18 + 19) + 2 walkers × (20 + 6 + 26) = 239.
+
+**Suspension** (T16; 04 §5). In a scene with a suspend, phase 3 opens with CW_SUSP: one test of `wSuspend`, which branches to a second straight-line walk, `Phase3S_<scene>`, when any suspension is active. The second walk is the first with every trail that cannot run while suspended left out, known statically: for `suspend others`, only the issuing trail and its fork branches' records (`ld de` of its owner, then their shapes); for `suspend <pools or kinds>`, every owner outside the named set. Where more than one suspend set can be active (nested suspensions union, 04 §5), each trail or slot group whose fate differs between them is wrapped in a CW_SUSP guard on its bit. A `suspend others` issued from a pooled actor's script has no row: its slot is not static (a table defect, reported as a deviation). (Errata 2: was a per-pool test in the slot loop, stated as 7 M a pool and in fact 8: `ld a, [nn]` 4 + `and n` 2 + `jr nz` 2.)
+
+**Pool stride.** A slot of `S` bytes uses stride `S` when the whole pool fits in one page from its start; otherwise the stride is `S` rounded up to a power of two and the pool starts on a multiple of it, so CW_POOL's `add STRIDE` / `inc d` never lands a slot across a page. CW_SLOT names each slot's absolute address, so the stride costs it nothing. The padding is reported per pool.
+
+**`wait N` and `every N` timers** count in their T record at the trail's own turn (CW_T), so a suspended owner's timers pause with it (04 §5): the second walk does not visit them. 04 §3's "count-down is in phase 2" is satisfied because the count happens before the trail's turn in the same tick and depends on nothing earlier in phase 3. A count that reaches 0 resumes in the same tick (CW_T due, 39).
+
+> **Retired (Errata 2).** The runtime walk frozen here under SHA-256 `79e5e674…` and lowered by S1 (`SchedWalk` with `SchedResume`, `SchedNull` and `SchedTimer`, entered per owner with `HL` at its trail table; still in `spikes/s1/include/rt.inc` for S1's pong, plat11 and syn64 ROMs), its per-pool slot loop, and the per-pool `wSuspend` test. Its costs were: resumed 35, null 13, counting 35, due 51, the sentinel 11; per live slot 36 around its walk, stated as "+1 on a page crossing" (it is 0: `jr nc` taken 3 = not taken 2 + `inc d` 1), per free slot 17, per pool 5 setup and "+7" for the suspend test (it is 8). S1 measured it at 498 M at 11 trails and 2,933 at 64 against limits of 400 and 1,500 (S1 finding; the recommendation ▸ Appendix corrects the finding's 2,929).
 
 ## 10. Runtime routines the rows call (costs measured in S1, not frozen as asm)
 
-`__spawn`, `__divmod8s`/`u`, `__mul8u`, `__rand_*`, `__range`, `__fmt_u8`, `__strcpy`, the phase-4 collision pass (AABB per ordered pair, entering `on hit` trails that are null with `DE` = the owner and `hT6` = the other's slot index), the phase-5 lifecycle pass (pending kills freed, gen + 1; reserved spawns made live; `wNextScene` applied: the old scene's trails' `finally` blocks, the union cleared, the new scene's records initialized), the phase-6 shadow-OAM build, and the phase-1 joypad latch (`hHeld`, `hPressed`, `hReleased`). Their code is in `spikes/s1/include/rt.inc`; their cycles are reported by S1 per call, and a change to them is not a change to this table.
+`__spawn`, `__divmod8s`/`u`, `__mul8u`, `__rand_*` (`Rand0`), `__range` (`Range`), `__fmt_u8`, `__strcpy`, the phase-4 collision pass (AABB per ordered pair, entering `on hit` handlers with `DE` = the owner and `hT6` = the other's slot index: a D handler by a direct call with no idle test, a waiting one only while its trail is null; Errata 2), the phase-5 lifecycle pass (pending kills freed, gen + 1; reserved spawns made live; `wNextScene` applied: the old scene's trails' `finally` blocks, the union cleared, the new scene's records initialized), the phase-6 shadow-OAM build, and the phase-1 joypad latch (`hHeld`, `hPressed`, `hReleased`). Their code is in `spikes/s1/include/rt.inc`; their cycles are reported by S1 per call, and a change to them is not a change to this table.

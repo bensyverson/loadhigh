@@ -70,6 +70,8 @@ Replace the **Trails**, **Resume** and **Handlers** bullets with:
 
 Follow-ups if this is applied. patterns.md §8 and §9 get the three shapes and the slot call, so its hash changes and S0 and S7 must lower from the new one. K8's "only when its trail is idle" applies only to waiting handlers. S1's criterion `But` should be re-run from the revised table. S0's seeded divergence (ii) becomes "swap two shapes in a kind's walk". `layout.json`'s trail records change shape.
 
+> **Superseded in part (2026-11-07):** the edit above says "each single actor in declaration order, then each pool". 04 §3 was corrected the same day to kinds in declaration order, single and pooled alike; 06 was applied with the corrected order.
+
 ## For Ben, in plain terms
 
 Each frame, the game checks every waiting piece of script to see if it should run, and today that check is too slow. The fix is to have the compiler write out a custom check for each kind of character, instead of using one general-purpose checker that has to rediscover everything every frame. It is about twice as fast with a small game and nearly three times as fast with a crowded one, it uses less memory, and the game behaves exactly the same. **Shall we adopt it?**

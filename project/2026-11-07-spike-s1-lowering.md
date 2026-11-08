@@ -33,7 +33,7 @@ Job leaf `4UqWgo`, under the [spikes plan](2026-11-07-spikes-plan.md). The metho
 
 | id | criterion | result |
 |---|---|---|
-| w7u | patterns.md exists and its hash was recorded before any lowering | **PASS**: `826be57b…`, noted before lowering. The errata step (D1) gives the table now in force the hash `79e5e674…` |
+| w7u | patterns.md exists and its hash was recorded before any lowering | **PASS**: `826be57b…`, noted before lowering. The errata step (D1) gives the hash `79e5e674…`; Errata 2 (2026-11-07, fourth session: the compiled walk and 04 §6's `rand`) gives the table now in force `ce0e0b69…` (`shasum -a 256 spikes/patterns.md`) |
 | PsM | Pong and the platformer scene run correctly per their tests on gbcli | **Pong PASS, 7/7. Platformer not measured**, so the criterion is **not met**: its kernels (`platformer.control`, `step`, `solid_at`) have no body in the design and are S7's to lower. S1 built its trail and WRAM structure with stub bodies |
 | But | scheduler ≤ 400 M per tick at 11 trails, ≤ 1,500 at 64 | **FAIL**: 498 at 11, 2,929 at 64 |
 | hoj | Pong actor slot ≤ 48 B; platformer scene ≤ 1,024 B of scene union | **PASS**: Paddle 20, Ball 27; platformer 469 B |
