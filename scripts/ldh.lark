@@ -20,7 +20,7 @@
 
 start: (item (TERM item)*)? TERM?
 
-?item: game | use | const | var | rng | enum | union | record | table | map
+?item: game | use | const | var | rng | enum | union | record | protocol | table | map
      | asset | tileprops | fn | proc | task | asm_item | actor | pool | scene
      | start_item | test | raster
 
@@ -36,6 +36,11 @@ enum: "enum" IDENT "{" IDENT ("," IDENT)* ","? TERM? "}"
 union: "union" IDENT "{" variant ("," variant)* ","? TERM? "}"
 variant: IDENT ("(" params ")")?
 record: "record" IDENT "{" params "}"
+// Field-only protocols (03-types.md ▸ Protocols): required fields, no methods,
+// no defaults. A protocol name is a type (`mover: Gridded`) and an iterable set
+// of every live conforming actor (`for c in Pushable`); both are plain `path`s here.
+protocol: "protocol" IDENT "{" proto_field ("," proto_field)* ","? TERM? "}"
+proto_field: IDENT ":" type
 params: param ("," param)* ","? TERM?
 param: "inout"? IDENT ":" type ("=" expr)?
 
@@ -71,7 +76,9 @@ asm_params: asm_param ("," asm_param)*
 asm_param: IDENT ":" type "in" REG
 effect: "reads" "[" path ("," path)* "]" | "writes" "[" path ("," path)* "]" | "cycles" "<=" INT
 
-actor: "actor" IDENT SIZE ("hitbox" SIZE ("at" "(" INT "," INT ")")?)? ("sprite" IDENT)? "{" owner_body "}"
+// Conformance comes right after the kind's name, Swift-style: `actor Crate: Pushable 16x16 …`.
+actor: "actor" IDENT conforms? SIZE ("hitbox" SIZE ("at" "(" INT "," INT ")")?)? ("sprite" IDENT)? "{" owner_body "}"
+conforms: ":" IDENT ("," IDENT)*
 scene: "scene" IDENT ("allow" "tear")? "{" owner_body "}"
 // Order (decls, fields, handlers, script) is checked, not parsed: D-ORDER.
 owner_body: (member (TERM member)*)? TERM?

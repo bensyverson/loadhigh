@@ -265,6 +265,30 @@ class Parse(unittest.TestCase):
     def test_reserved_word_as_name_fails(self):
         self.bad("var loop: u8 = 1\n")
 
+    # Protocols (rulings ▸ Third round 1): field-only, Swift-style.
+    def test_protocol_declaration(self):
+        self.ok("protocol Pushable { cell: Cell }\n")
+        self.ok("protocol Talkable {\n  lines: text,\n  facing: Dir,\n}\n")
+
+    def test_actor_declares_conformance_after_its_name(self):
+        self.ok("actor Crate: Pushable 16x16 sprite crate {\n  cell: Cell = (0, 0)\n}\n")
+        self.ok("actor Hero: Gridded, Talkable 16x16 hitbox 12x15 sprite hero {\n  cell: Cell = (0, 0)\n}\n")
+
+    def test_protocol_typed_parameter_and_iteration_over_a_protocol(self):
+        self.ok(
+            "proc push(mover: Gridded, dir: Dir) -> bool {\n"
+            "  for c in Pushable { if c.cell == mover.cell { return false } }\n"
+            "  return true\n"
+            "}\n"
+            "task talk(npc: Talkable) { await say npc.lines }\n"
+        )
+
+    def test_protocol_is_reserved(self):
+        self.bad("var protocol: u8 = 1\n")
+
+    def test_protocol_without_fields_does_not_parse(self):
+        self.bad("protocol Empty { }\n")
+
 
 if __name__ == "__main__":
     unittest.main()

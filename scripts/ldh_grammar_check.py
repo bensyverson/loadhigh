@@ -49,7 +49,7 @@ DEFAULT_PATHS = [os.path.join(REPO, "project", "2026-11-07-loadhigh-design.md")]
 RESERVED = frozenset(
     """actor as asm await back break const continue cut else emit enum every false fn
     for game goto if in inout is kill let loop map match menu music none on palette par
-    play pool proc race raster record repeat return rng saved say scene sfx song spawn
+    play pool proc protocol race raster record repeat return rng saved say scene sfx song spawn
     sprite start suspend table task test text tiles true union until use var wait when
     while with yield""".split()
 )

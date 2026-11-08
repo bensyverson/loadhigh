@@ -25,9 +25,11 @@ Codes are stable identifiers; a code is never reused. `fixable` means `ldh fix` 
 | D-TASK-WITHOUT-AWAIT `fixable` | `step is a task; calling it without await discards its waits` | `write await step(d), or make step a proc` | sokoban/T:61-62 |
 | D-AWAIT-NOT-TASK `fixable` | `await on proc control(), which cannot wait` | `drop the await` | round3/respawn.tick:9 |
 | D-PROC-WAITS | `proc hurt reaches wait at :3 via say` | `declare it task and call it with await` | — |
-| D-FN-IMPURE `fixable` when used only as a statement | `fn score_text writes field msg at :2` | `make it a proc, or return the value` | blocks/T:174-178 |
+| D-FN-IMPURE `fixable` when every call is a statement or a whole right-hand side | `fn score_text writes field msg at :2` | `make it a proc, or return the value` | blocks/T:174-178 |
+| D-PROC-IN-EXPRESSION `fixable` | `rand(0, 1) is a proc call inside the expression if rand(0, 1) == 0 { … }` | `let r = rand(0, 1) on the line before (fix hoists it); a proc is a statement or a whole right-hand side` | check m2; 01 Pong |
+| D-INOUT-IN-TASK | `task slide takes inout cell: Cell; a task would hold the caller's address across a wait` | `take the value, or pass the actor itself` | check m3 |
 | D-LOOP-WITHOUT-WAIT | `loop in scene Play can run forever within one tick: the path if leading { … } reaches the loop head without a wait` | `add yield on that path, wait until …, or bound it with max N` | blocks/T:442-466, survey ▸ Céu |
-| D-LOOP-UNBOUNDED | `while in proc find_target has no bound` | `write while c max 8 { }` | round3/battle.tick:47 (review F5) |
+| D-LOOP-UNBOUNDED | `while in proc find_target has no bound` (also `loop in proc scan has no bound`) | `write while c max 8 { }` | round3/battle.tick:47 (review F5); check m5 |
 | D-RACE-BRANCH-NEVER-WAITS | `race branch 2 contains only every frame, which does not block; the race would end at once` | `move the handler outside the race, or wait until … in the branch` | platformer/S:25 |
 | D-RECURSION | `task walk calls itself via step` | `use a loop with a bound, or a ring` | 03-types |
 | D-LITERAL-RANGE | `144 does not fit fx (max 127.996) in vel.x` | `use px, or a smaller value` | topdown/S:98, shmup/S:19 |
@@ -36,7 +38,11 @@ Codes are stable identifiers; a code is never reused. `fixable` means `ldh fix` 
 | D-MATCH-NOT-EXHAUSTIVE `fixable` | `match on Action misses Heal, Run` | `add the arms (fix inserts them with empty bodies)` | ruling 1 |
 | D-OPTIONAL-UNCHECKED | `w may be none here (spawn in walkers can fail)` | `use spawn … else { }, or if let w = …` | shmup CANNOT, scroller/T:147 |
 | D-OPTIONAL-VALUE | `u8? is not a type; only actor references are optional` | `use a union or a sentinel` | — |
-| D-REF-ACROSS-WAIT | `w: Walker is held across wait 30, and Walker can be killed (level.ldh:88)` | `declare it Walker? and narrow after the wait` | review F16 |
+| D-REF-ACROSS-WAIT | `w: Walker is held across wait 30, and Walker can be killed (level.ldh:88)` (or `… is spawned from map level2's legend, so the streamer can despawn it`) | `declare it Walker? and narrow after the wait` | review F16; check m6 |
+| D-SINGLE-KIND-UNGUARDED | `Ball.pos.y read in actor Paddle, which neither spawns Ball nor tests Ball.alive` | `wrap it in if Ball.alive { … }, or spawn Ball in this owner first` | review F16; check C2, m6 |
+| D-NOT-SINGLE-KIND | `Paddle.pos: Paddle has pool paddles, so there is no single slot` | `iterate the pool, or use paddles.first` | check m6 |
+| D-PROTOCOL-FIELD-MISSING | `actor Crate conforms to Pushable but has no field cell: Cell` | `add the field, or drop the conformance` | rulings ▸ Third round 1 |
+| D-TARGETS-SHAPE | `menu targets party: record Member has no hp: u8 field` | `give the record name: text and hp: u8, or build the menu from texts` | check C3; review F14 |
 | D-PARAM-READONLY | `body is a read-only parameter of step; it writes body.grounded` | `declare it inout body: State and call step(&body, …)` | review F2 |
 | D-EXCLUSIVITY | `step(&party[i], &party[j]): two inout arguments may alias` | `pass one, or split the call` | rulings ▸ 7 |
 | D-SHADOWS-FIELD | `local cpu shadows field cpu` | `rename one` | calibration ▸ Tick name clash |
@@ -49,12 +55,13 @@ Codes are stable identifiers; a code is never reused. `fixable` means `ldh fix` 
 | D-EVENT-CYCLE | `emit Hit → on Hit emits Hit` | `break the cycle` | 04-semantics |
 | D-FINALLY-EFFECT | `finally block calls goto` | `finally may only write; move the goto after the race` | review N5 |
 | D-ROM-WRITE | `foe_kinds.SLIME.hp is in ROM` | `copy the row into a record first` | shmup/S:69, topdown/S:81 |
-| D-WRITES-EXCEED-BUDGET | `blit title_pic writes 360 tiles in one tick; the budget is B=N outside a cut` | `wrap it in cut { }, declare the map double, or opt in with allow tear { }` | scroller X7, rpg blit, review F1, rulings ▸ Second round 1 |
+| D-WRITES-EXCEED-BUDGET | `blit title_pic writes 360 bytes in 18 entries = 360 + 18 × E in one tick; the budget is B outside a cut` (B and E are the measured constants, 04 §7) | `wrap it in cut { }, declare the map double, or opt in with allow tear { }` | scroller X7, rpg blit, review F1, rulings ▸ Second round 1; check C7 |
 | D-LABEL-SPELLING `fixable` | `Stats(hp = 1): arguments are labeled with :, = assigns` | `ldh fix rewrites it to hp: 1` | rulings ▸ Second round 2 |
 | D-MAP-NEEDS-STORAGE | `map level is written by settile at :40 but declares neither ram nor edits` | `map level … ram (80 bytes) or … edits 64` | review F1 |
-| D-DOUBLE-WITH-WINDOW | `map well is double and scene Play declares hud bottom 2: both need the second map` | `draw the panel on the background or with sprites` | review F1 |
+| D-DOUBLE-WINDOW-ROWS | `map arena is double and 28 rows tall; with hud top 1 and messages rows 4 the window needs 5 more rows than the map's 32` | `shrink the map, or draw the panel on the background or with sprites` | review F1; rulings ▸ Third round 3 (replaces D-DOUBLE-WITH-WINDOW, withdrawn; check m9) |
+| D-LINK-TWICE | `link called twice in tick: handler on press a at :12 and script at :30` | `one link exchange per tick; move one into the other` | 04 §10 (link is backlog; the code ships with it; check n3) |
 | D-BAND-NOT-TABLE | `band lines 48..144 computes curve * (line - 48) * (line - 48) / 256 per line (≈ 10k M-cycles)` | `precompute into a table and index it by line` | raster/S:33, review F8 |
-| D-WRAM-OVERFLOW | `scene Level1 needs 9,120 bytes; 8,192 available. Largest: pool walkers 2,304 (6 × 384)` | `shrink a pool, or move fields to var` | — |
+| D-WRAM-OVERFLOW | `scene Level1 needs 9,120 bytes; 8,192 available. Largest: pool walkers 1,536 (6 × 256)` (a slot never exceeds its 256-byte page, 06 ▸ Data layout; check n4) | `shrink a pool, or move fields to var` | — |
 | D-ROM-OVERFLOW | `bank 3 overflows by 1,200 bytes: map level2 (9,000) …` | `bank N on a map, or split the scene` | scroller banks |
 | D-ASM-UNDECLARED-ACCESS | `asm present_road writes wCamX, not in writes []` | `add it to writes` | NESFab employs |
 | D-ASSET-MISSING | `sprite hero: assets/sprites/hero.png not found` | `add the file, or from "path"` | 09-assets |
@@ -65,7 +72,7 @@ Codes are stable identifiers; a code is never reused. `fixable` means `ldh fix` 
 | D-ELSE-ON-NEW-LINE `fixable` | `else must share a line with the } before it` | `ldh fix joins them` | 02-grammar |
 | D-MAP-EDITS-OVERFLOW (interpreter, run time) | `map level1 recorded 65 edits; capacity 64` | `map … edits 128` | 05-runtime |
 
-**Warnings** (`W-`, compile; `--deny-warnings` promotes): W-INEXACT-LITERAL `fixable` (`0.05 is not exact in fx; using 0.05078125 (13/256); neighbor 0.046875 (12/256)`; raster/S:21,36,65), W-SHIFT-SIGNED-DIVIDE (raster/S:14), W-TEXT-OVERFLOWS (rpg/S:250), W-INDEX-UNCHECKED, W-OAM-OVERSUBSCRIBED, W-RAW-REGISTER, W-MIXED-U32. Each has an entry in the same table format in the catalog file; they are listed here by name so the grep test has one place to look.
+**Warnings** (`W-`, compile; `--deny-warnings` promotes): W-INEXACT-LITERAL `fixable` (`0.05 is not exact in fx; using 0.05078125 (13/256); neighbor 0.046875 (12/256)`; raster/S:21,36,65), W-SHIFT-SIGNED-DIVIDE (raster/S:14), W-TEXT-OVERFLOWS (rpg/S:250), W-INDEX-UNCHECKED, W-OAM-OVERSUBSCRIBED, W-RAW-REGISTER, W-MIXED-U32, W-UNREACHABLE (a statement after `goto`, `return` or `break` in the same block; `goto` diverges, 04 §3, check m4). Each has an entry in the same table format in the catalog file; they are listed here by name so the grep test has one place to look.
 
 ## Lint catalog (starter)
 

@@ -35,14 +35,17 @@ enum Side { player, cpu }
 var p1: u8 = 0
 var p2: u8 = 0
 var loser: Side = Side.player        // the first serve heads toward the player
+pool paddles: Paddle[2]
 
 actor Paddle 8x24 sprite paddle {
   cpu: bool = false
   every frame {
     if cpu {
-      let d = Ball.pos.y + 4 - (pos.y + 12)   // ball center minus paddle center
-      if d > 4 { pos.y += 1 }
-      if d < -4 { pos.y -= 1 }
+      if Ball.alive {                          // the guard the single-kind rule asks for
+        let d = Ball.pos.y + 4 - (pos.y + 12)  // ball center minus paddle center
+        if d > 4 { pos.y += 1 }
+        if d < -4 { pos.y -= 1 }
+      }
     } else {
       if held.up { pos.y -= 2 }
       if held.down { pos.y += 2 }
@@ -74,19 +77,20 @@ actor Ball 8x8 sprite ball {
 proc show_scores() { text "P1 {p1}   CPU {p2}" at (1, 0) }
 
 scene Play {
-  spawn Paddle(pos: (8, 64))
-  spawn Paddle(pos: (144, 64), cpu: true)
-  let b = spawn Ball(pos: (76, 68)) else { goto Title }
+  spawn Paddle(pos: (8, 64)) in paddles
+  spawn Paddle(pos: (144, 64), cpu: true) in paddles
+  let b = spawn Ball(pos: (76, 72)) else { goto Title }
   show_scores()
   loop {
-    b.pos = (76, 68)
+    b.pos = (76, 72)                            // centered in the field, y 8..143
     b.hits = 0
     b.moving = false
     b.vx = if loser == Side.player { -1 } else { 1 }
-    b.vy = if rand(0, 1) == 0 { -1 } else { 1 }
+    let r = rand(0, 1)                          // a proc call is its own statement
+    b.vy = if r == 0 { -1 } else { 1 }
     wait 60
     b.moving = true
-    wait until b.pos.x < -8 || b.pos.x > 160
+    wait until b.pos.x <= -8 || b.pos.x >= 160  // fully past an edge
     if b.pos.x < 0 { p2 += 1; loser = Side.player } else { p1 += 1; loser = Side.cpu }
     play point
     show_scores()
@@ -113,9 +117,11 @@ scene Title {
 start Title
 ```
 
-That is game 1 as specified: 87 lines including comments and blanks, 733 tokens by `python3 -I scripts/tokcount.py` on the extracted block (the regex approximation; the header of its output names the method, and it overcounts symbol-heavy text). Acceptance P1–P7 become `test` blocks beside it ([07-toolchain-cli.md](07-toolchain-cli.md) ▸ ldh test). The hitbox defaults to the sprite's size; `b` may live across the waits because no `kill` of a `Ball` exists in the program ([03-types.md](03-types.md) ▸ Actor references); `Ball.pos.y` in the CPU paddle reads the kind's single slot. The `else { goto Title }` on the spawn is required by the type (a spawn can fail) even though this one cannot; that is the price of having no `none` checks.
+That is game 1 as specified: 91 lines including comments and blanks, 806 tokens by `python3 -I scripts/tokcount.py` on the extracted block (the regex approximation; the header of its output names the method, and it overcounts symbol-heavy text; **Revision 2:** was 87 lines and 733 tokens before the fixes below, which added the pool, the guard, the hoisted `rand` and three comments). Acceptance P1–P7 become `test` blocks beside it ([07-toolchain-cli.md](07-toolchain-cli.md) ▸ ldh test). What the types say about it ([03-types.md](03-types.md), [04-semantics.md](04-semantics.md)): the hitbox defaults to the sprite's size; the two paddles are a `pool`, because a kind without one has a single slot and the second spawn would fail; `Ball` is a single kind, so `Ball.pos.y` in the CPU paddle is read under `Ball.alive`, the guard the single-kind rule requires of an owner that did not spawn it; `b` may live across the waits because `Ball` is never killed and not map-spawned; `rand` is a proc-level effect, so it is called as a statement of its own and never inside an expression; `every frame when moving` is a level guard, so the ball moves on every tick in which `moving` holds; `goto` diverges, so the `else { goto Title }` keeps `b` non-optional (without it `b` would be a `Ball?`, legal and narrowable) even though this spawn cannot fail. The scoring test `<= -8 || >= 160` is "fully past" an edge for an 8-pixel ball, and the serve at y 72 centers an 8-pixel ball on the field's rows 8–143.
 
 > **Revision 1 (2026-11-07).** The example that stood here (8×16 paddles, fractional velocities, first to 7, no Result screen, no rally speed-up) was not game 1 and said it was (review F18). Its size claim ("the whole of game 1", with no figure) is withdrawn with it.
+>
+> **Revision 2 (2026-11-07).** Revision 1's Pong declared no `pool`, so its second paddle never spawned and P5 could not be met; it read `Ball.pos.y` with no guard and called `rand` inside an expression (check C2, m2); it scored one tick late and served at y 68 (check n9; the check's suggested 71 is one row high: rows 8–143 are 136 rows, and a ball at 72–79 leaves 64 above and 64 below [I]); and its paragraph said the `else` was "required by the type" (check n10). All corrected above; the block was hand-checked statement by statement against parts 3 and 4 and the result is recorded in the [index](../2026-11-07-loadhigh-design.md) ▸ Revision 2.
 
 ## Surface decisions, with reasons
 
@@ -123,6 +129,7 @@ That is game 1 as specified: 87 lines including comments and blanks, 733 tokens 
 |---|---|---|---|
 | Blocks | braces, newline-terminated statements, `;` optional between statements on one line | Tick's indentation with `:` | A formatter can own layout only if layout isn't meaning; parse-error recovery after a bad line is far better with delimiters, which the "fix in one turn" goal needs; braces are what TypeScript, Rust and C readers expect (ruling 1: "familiar syntax wherever the meaning matches"). Cost: ~2 tokens per block. The surface comparison found Gen-TS's overhead was `function*`/`yield*`/closures, not braces ([surface comparison](../2026-11-07-surface-comparison.md)). Ben ruled for braces (rulings ▸ open question 1). |
 | Statement terminator | newline, like Go and Swift; a line continues after a binary operator, comma, opening bracket or `else`/`with`/`finally` | `;` required | Agents forget semicolons. The rule looks only backward, so `} else {` shares a line, as in Go ([02-grammar.md](02-grammar.md)). |
+| Kernels over the author's actors | field-only protocols, Swift-style: `protocol Pushable { cell: Cell }`, conformance after the kind's name, protocol-typed parameters and `for c in Pushable` | kind-list parameters (`pushable: [Kind]`); generics | A list of kinds is a closed union; a protocol is its open, named form, and because the whole program is compiled at once the compiler places a protocol's fields at one offset in every conforming kind, so access costs what a concrete field does ([03-types.md](03-types.md) ▸ Protocols). Ruled (rulings ▸ Third round 1). |
 | Callables | `fn` (pure), `proc` (writes, never waits), `task` (may wait, called with `await`) | Tick's two-way `fn`/`task` | `await` must mean "time may pass here", or it teaches nothing. The scroller's `loop { await control(); yield }` called a task that never waits; under two kinds that's either a misleading `await` or a hidden tick. Three kinds name the two facts a reader needs: *can it write* and *can it wait*. The compiler infers both and tells you when the keyword is wrong (D-TASK-NEVER-WAITS, machine-fixable). Ruled (rulings ▸ open question 2). |
 | Mutation through parameters | `inout` on the parameter, `&` at the call site, Swift's exclusivity rule | Rust's `&mut T`; by-value records (the draft) | By-value records lost every kernel's `State` writes (review F2). LoadHigh never stores references, so `&mut T` would read as a storable reference; `inout` says exactly what happens. Ruled (rulings ▸ 7). |
 | Logic and conditionals | `&&`, `||`, `!`, `if c { a } else { b }` | `and`/`or`/`not`, `a if c else b`, `c ? a : b` | The familiar spelling is the one agents guess (ruling 1). The rejected forms are fixable diagnostics, not syntax. Ruled (rulings ▸ 6). |
@@ -171,7 +178,7 @@ start Title
 
 `hurt` is the review's example (F3): `t.hp - d` is `i16` under the subtraction rule, so the assignment needs the `as u8`, and without the `max(0, …)` the checker would still accept the cast but the interpreter's checked narrowing would stop on the first underflow ([04-semantics.md](04-semantics.md) ▸ Numbers). `foes.Index` is the typed index of a record array ([03-types.md](03-types.md) ▸ Arrays).
 
-**Actor body**: fields, handlers, then the main script. `pos`, `frame`, `flip`, `pal`, `visible`, `anim` exist on every actor; `self` is implicit.
+**Actor body**: fields, handlers, then the main script. `pos`, `frame`, `flip`, `pal`, `visible`, `anim` exist on every actor (they are the fields of the root protocol `Actor`, [03-types.md](03-types.md) ▸ Protocols); `K.alive` is a kind-level `bool` for a single kind; `self` is implicit. A kind lists the protocols it conforms to after its name: `actor Crate: Gridded, Pushable 16x16 sprite crate { … }`.
 
 ```ldh
 actor Hero 16x16 hitbox 12x15 sprite hero {
@@ -197,11 +204,11 @@ scene Boss allow tear {
 
 **Statements.** `let x: T = e` (type optional when inferable), `let p = e else { … }`, `x = e`, `x += e` (and `-= *= /= %= &= |= ^= <<= >>= +|= -|=`), `if … else if … else`, `if let`, `match`, `while c [max N]`, `loop`, `repeat n`, `for i in a..b` / `a..=b`, `for s in shots` (live slots only), `for (i, s) in …`, `break`, `continue`, `return e`, `spawn K(…) [in pool] [else { … }]`, `kill [a]`, `goto Scene`, `emit Event(args)`, `play sfx`, `music song | stop | pause`, `anim name | none`, `text e at (c, r) [on bg | win]`, `wait …`, `yield`, `await …`, `race`/`par` with `finally`, `suspend others { }` / `suspend pool { }`, `cut [fade n] { }`, and any `proc` call.
 
-**Handlers** (actor or scene level): `on press b`, `on release b`, `on hit Kind [as x]`, `on Event(args)`, `every N`, `every frame`, `when c`, each optionally guarded by `when c`. A handler body is a script; a handler that is still running ignores its trigger (04-semantics §2).
+**Handlers** (actor or scene level): `on press b`, `on release b`, `on hit Kind [as x]`, `on Event(args)`, `every N`, `every frame`, `when c`, each optionally guarded by `when c` (a guard is a level test at the handler's turn; the `when c` *trigger* is an edge; 04-semantics §3). A handler body is a script; a handler that is still running ignores its trigger (04-semantics §2).
 
 **Waiting.** `wait N`, `wait until c`, `wait press b`, `wait release b`, `yield`, `await t(…)`, `let x = await t(…)`, `let i = await menu […] …`, `await say "…"`, `await fade out 16`, `cut { }`.
 
-**Expressions.** Arithmetic on sized numbers, comparisons, `&&` `||` `!`, bit ops, field access, indexing, ranges, `if c { a } else { b }`, calls to `fn`s, `K.field` for the single live actor of kind K, `pool.count`, `pool.first`, `any(pool, it.cond)`, `all(pool, …)`, `x is Variant`, `x as T` (explicit narrowing, interpreter-checked) and `x as! T` (wraps), templates `"{name} takes {d} damage."`, tuples `(1, 2)`, constructions `Stats(hp: 1)`, array literals `[1, 2, 3]`, `none` for an optional reference.
+**Expressions.** Arithmetic on sized numbers, comparisons, `&&` `||` `!`, bit ops, field access, indexing, ranges, `if c { a } else { b }`, calls to `fn`s (a `proc` is called only as a statement or as a whole right-hand side, 03-types ▸ Callables), `K.field` and `K.alive` for the single live actor of kind K, `pool.count`, `pool.first`, `any(pool, it.cond)`, `all(pool, …)` (a protocol name stands where a pool does), `x is Variant`, `x as T` (explicit narrowing, interpreter-checked) and `x as! T` (wraps), templates `"{name} takes {d} damage."`, tuples `(1, 2)`, constructions `Stats(hp: 1)`, array literals `[1, 2, 3]`, `none` for an optional reference.
 
 **The rest of the surface in one scene.** Every remaining construct the review's F4 table named, in a block the checker parses (it is a corpus, not a game):
 
@@ -263,7 +270,7 @@ raster scx {
 | Exceptions, `try` | No unwinding on an SM83; a failure is a value | `else` on `spawn`, `bool` from `restore`, `back` from `menu` |
 | Stored references | A reference that outlives its target is the bug class `Kind?` exists to type; an `inout` parameter is the only borrow and it ends with the call | `Kind?` fields, typed indexes `arr.Index`, `inout` |
 | Generics beyond the built-in `T[N]`, `ring<T, N>`, `Kind?` | Monomorphization cost in ROM and complexity in the checker; the corpus never needed one | tables and unions |
-| Interfaces, inheritance | Actors already share the built-in fields; what the RPG needed was a union over typed indexes, not a class | `union` and `match`; `fn`s taking a union |
+| Methods in protocols, inheritance | Field-only protocols exist (`protocol Pushable { cell: Cell }`, ruled; 03-types ▸ Protocols) because kernels must accept the author's actors; methods would need dynamic dispatch, and what the RPG needed was a union over typed indexes, not a class | protocols for shared fields; `union` and `match`; `fn`s taking a union |
 | Pointers, addresses, raw memory | The whole point; `reg.*` and `asm` are the declared exceptions | kernels, `raster`, `asm` with effects |
 | Global mutable state outside `var` | Every byte must have a scope the allocator knows | `var` (program-wide), scene fields, actor fields |
 | Implicit numeric narrowing in assignment | A narrowing you didn't see is the shmup's and raster game's bug class | explicit `as`, with a warning on literal inexactness |

@@ -69,3 +69,7 @@ Format: one dated H2 per entry, a headline, then what it is, why it's parked, an
 ## 2026-11-07 — 16-bit positions per kind
 
 **What:** a `pos16` option (8.8 screen-space positions) for one-screen kinds whose integer part fits 8 bits, saving a byte per axis and a cycle class per add and compare. **Why parked:** edition 1 keeps `px` (16.8) everywhere for one number model; the shmup's 50-odd collision pairs per tick are the case that would pay. **Un-park when:** S7's per-pair figure at 24 bits shows the shmup scene over budget.
+
+## 2026-11-07 — `menu targets` over actors (a protocol set)
+
+**What:** `menu targets Targetable` building a menu from the live actors conforming to a protocol with `name: text` and `hp: u8`, returning the chosen actor as a `Targetable?`. **Why parked:** revision 1 gave `menu targets` two result types (an index for an array, a `Kind?` for a pool; design check C3); Revision 2 kept one, `Choice { Pick(index: u8), Back }`, over an array of records, which is what the RPG's foes are. A protocol set has no stable index for `Pick`, so the actor form needs its own result shape. No reference game targets actors by menu. **Un-park when:** a game needs to pick a live actor from a menu; then `Pick` gains an actor payload or `menu targets` over a protocol returns `Targetable?` directly.
