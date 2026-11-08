@@ -1,0 +1,239 @@
+{
+ "_about": "S1 Pong ROM state map for S2's trace comparison (design 06, Trace). DMG bus addresses; multi-byte values little-endian; px is signed 16.8 in 3 bytes (frac, lo, hi). A run --until 'u16[wTicks] == N' stops inside Publish just after wTicks advanced, so the state read there is the end of tick N-1. An actor record is meaningful only while its kind byte is nonzero (bit 7: reserved this tick, bit 6: kill pending). Built from spikes/s1/rom/pong, lowered from spikes/patterns.md sha256 826be57b2069884d66473604692a8b8b4b7f72dc4441d02fa0b9c998693b88d1.",
+ "ticks": {
+  "address": "$C5A0",
+  "type": "u16"
+ },
+ "scene": {
+  "address": "$C5A2",
+  "type": "u8",
+  "enum": {
+   "0": "Title",
+   "1": "Play",
+   "2": "Result"
+  }
+ },
+ "vars.p1": {
+  "address": "$C5F0",
+  "type": "u8"
+ },
+ "vars.p2": {
+  "address": "$C5F1",
+  "type": "u8"
+ },
+ "vars.loser": {
+  "address": "$C5F2",
+  "type": "u8",
+  "enum": {
+   "0": "player",
+   "1": "cpu"
+  }
+ },
+ "rng.0": {
+  "address": "$C5A7",
+  "type": "u16",
+  "note": "16-bit Galois LFSR, shift right, taps $B400, seed $ACE1, one step per rand; rand(lo, hi) = ((low byte * (hi - lo + 1)) >> 8) + lo"
+ },
+ "measured.tear": {
+  "address": "$C5DE",
+  "type": "u16"
+ },
+ "measured.tear_unallowed": {
+  "address": "$C5E0",
+  "type": "u16"
+ },
+ "sfx_requested_this_tick": {
+  "address": "$C5A5",
+  "type": "u8",
+  "enum": {
+   "0": "none",
+   "1": "blip",
+   "2": "bloop",
+   "3": "point"
+  }
+ },
+ "scene.Play.b": {
+  "address": "$D001",
+  "type": "ref",
+  "valid_when": "scene == 1"
+ },
+ "scene.trail.main": {
+  "address": "$D003 when scene == 1, else $D001",
+  "type": "trail"
+ },
+ "actors.paddles[0].kind": {
+  "address": "$D010",
+  "type": "u8"
+ },
+ "actors.paddles[0].gen": {
+  "address": "$D011",
+  "type": "u8"
+ },
+ "actors.paddles[0].pos.x": {
+  "address": "$D012",
+  "type": "px"
+ },
+ "actors.paddles[0].pos.y": {
+  "address": "$D015",
+  "type": "px"
+ },
+ "actors.paddles[0].frame": {
+  "address": "$D018",
+  "type": "u8"
+ },
+ "actors.paddles[0].flip": {
+  "address": "$D019",
+  "type": "bool"
+ },
+ "actors.paddles[0].pal": {
+  "address": "$D01A",
+  "type": "u8"
+ },
+ "actors.paddles[0].visible": {
+  "address": "$D01B",
+  "type": "bool"
+ },
+ "actors.paddles[0].anim": {
+  "address": "$D01C",
+  "type": "u8"
+ },
+ "actors.paddles[0].anim_t": {
+  "address": "$D01D",
+  "type": "u8"
+ },
+ "actors.paddles[0].cpu": {
+  "address": "$D01E",
+  "type": "bool"
+ },
+ "actors.paddles[0].trail.every_frame": {
+  "address": "$D01F",
+  "type": "trail"
+ },
+ "actors.paddles[1].kind": {
+  "address": "$D024",
+  "type": "u8"
+ },
+ "actors.paddles[1].gen": {
+  "address": "$D025",
+  "type": "u8"
+ },
+ "actors.paddles[1].pos.x": {
+  "address": "$D026",
+  "type": "px"
+ },
+ "actors.paddles[1].pos.y": {
+  "address": "$D029",
+  "type": "px"
+ },
+ "actors.paddles[1].frame": {
+  "address": "$D02C",
+  "type": "u8"
+ },
+ "actors.paddles[1].flip": {
+  "address": "$D02D",
+  "type": "bool"
+ },
+ "actors.paddles[1].pal": {
+  "address": "$D02E",
+  "type": "u8"
+ },
+ "actors.paddles[1].visible": {
+  "address": "$D02F",
+  "type": "bool"
+ },
+ "actors.paddles[1].anim": {
+  "address": "$D030",
+  "type": "u8"
+ },
+ "actors.paddles[1].anim_t": {
+  "address": "$D031",
+  "type": "u8"
+ },
+ "actors.paddles[1].cpu": {
+  "address": "$D032",
+  "type": "bool"
+ },
+ "actors.paddles[1].trail.every_frame": {
+  "address": "$D033",
+  "type": "trail"
+ },
+ "actors.Ball[0].kind": {
+  "address": "$D040",
+  "type": "u8"
+ },
+ "actors.Ball[0].gen": {
+  "address": "$D041",
+  "type": "u8"
+ },
+ "actors.Ball[0].pos.x": {
+  "address": "$D042",
+  "type": "px"
+ },
+ "actors.Ball[0].pos.y": {
+  "address": "$D045",
+  "type": "px"
+ },
+ "actors.Ball[0].frame": {
+  "address": "$D048",
+  "type": "u8"
+ },
+ "actors.Ball[0].flip": {
+  "address": "$D049",
+  "type": "bool"
+ },
+ "actors.Ball[0].pal": {
+  "address": "$D04A",
+  "type": "u8"
+ },
+ "actors.Ball[0].visible": {
+  "address": "$D04B",
+  "type": "bool"
+ },
+ "actors.Ball[0].anim": {
+  "address": "$D04C",
+  "type": "u8"
+ },
+ "actors.Ball[0].anim_t": {
+  "address": "$D04D",
+  "type": "u8"
+ },
+ "actors.Ball[0].vx": {
+  "address": "$D04E",
+  "type": "i8"
+ },
+ "actors.Ball[0].vy": {
+  "address": "$D04F",
+  "type": "i8"
+ },
+ "actors.Ball[0].moving": {
+  "address": "$D050",
+  "type": "bool"
+ },
+ "actors.Ball[0].hits": {
+  "address": "$D051",
+  "type": "u8"
+ },
+ "actors.Ball[0].trail.on_hit": {
+  "address": "$D052",
+  "type": "trail"
+ },
+ "actors.Ball[0].trail.every_frame": {
+  "address": "$D056",
+  "type": "trail"
+ },
+ "pools.paddles.count": {
+  "derived": "paddles[i] with kind != 0 and bit 7 clear"
+ },
+ "pools.Ball.count": {
+  "derived": "Ball[0] with kind != 0 and bit 7 clear"
+ },
+ "$ready": {
+  "address": "$C5A0",
+  "type": "u16",
+  "note": "the tick counter; state is consistent at a stop on --until u16[wTicks] == N"
+ },
+ "_types": {
+  "ref": "2 bytes: slot index, generation",
+  "trail": "4 bytes: resume hi, resume lo, timer lo, timer hi; resume hi 0 is null; the resume address is a block label in pong.sym (the trace's `at`)"
+ }
+}

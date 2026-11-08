@@ -37,3 +37,7 @@ The delegation template's sync preamble (`git merge --ff-only main`) assumes the
 ## 2026-11-07 — gbcli quirks the spikes hit
 
 gbcli session and project names allow only `[a-z0-9-]` (underscores are refused); `gbcli build --out` still writes object files under the project's `build/obj/` (now ignored as `spikes/*/build/`); SameBoy gives line 153 no start, so `run --raster` reports `ticks_into_line` as null there and a bound on that line rests on arithmetic; a ROM that ends in `halt` makes gbcli stop with `halt_forever` and refuse a `shot`, so test ROMs end in `jr @`. Under worktree isolation, a compound command that names a path under `/Users/ben/git/` is refused as "too complex"; run gbcli one call per command.
+
+## 2026-11-07 — gbcli `--keys` and `sessions rm` quirks (S1)
+
+A `--keys` release that falls after a `--until` stop is dropped, so the button stays held into the next run, and a press at `@0` can be missed; script presses after tick 0 and re-send releases. `gbcli sessions rm` fails with no JSON when the directory has no `.gbcli/`; create it first. The linker can place code in `$0000–$00FF` without error, where a resume label reads as a null trail (S1's first figure was false for this); reserve that range with guard sections.
