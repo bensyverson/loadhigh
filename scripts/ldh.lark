@@ -40,7 +40,7 @@ record: "record" IDENT "{" params "}"
 // no defaults. A protocol name is a type (`mover: Gridded`) and an iterable set
 // of every live conforming actor (`for c in Pushable`); both are plain `path`s here.
 protocol: "protocol" IDENT "{" proto_field ("," proto_field)* ","? TERM? "}"
-proto_field: IDENT ":" type
+proto_field: "let"? IDENT ":" type  // `let`: read-only through the protocol (rulings ▸ Fifth round 2)
 params: param ("," param)* ","? TERM?
 param: "inout"? IDENT ":" type ("=" expr)?
 

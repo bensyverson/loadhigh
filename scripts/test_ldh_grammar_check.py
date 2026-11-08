@@ -296,6 +296,10 @@ class Parse(unittest.TestCase):
     def test_protocol_without_fields_does_not_parse(self):
         self.bad("protocol Empty { }\n")
 
+    def test_protocol_field_marked_let_is_read_only(self):
+        # Fifth-round ruling: `let` marks a field read-only through the protocol.
+        self.ok("protocol Talkable { let name: text, mood: Mood }\n")
+
     # Spike S4 grammar edits (project/2026-11-07-spike-s4-transcription.md ▸ Grammar edits).
     def test_legend_entry_names_the_tile_under_a_spawn(self):
         # E1: Sokoban's '*' is a crate standing on a target.
