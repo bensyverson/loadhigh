@@ -1,0 +1,6 @@
+{
+  "$ready": "[wReady] == 1",
+  "ticks": {"address": "wTicks", "type": "u32"},
+  "scene_fields.x": {"address": "wX", "type": "u8"},
+  "scene_fields.seen": {"address": "wSeen", "type": "u8"}
+}

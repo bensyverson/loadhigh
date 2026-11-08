@@ -1,0 +1,33 @@
+# S2 trace format and tick-boundary protocol (for S0)
+
+What `interp.py` writes and `oracle.py` compares. It follows 06 ▸ Trace, and was checked end to end on the order-case ROMs (spike S2 finding, 2026-11-07).
+
+## Tick numbering
+
+- Tick *k* (k = 0, 1, …) is phases 1–6 run once, with the input sample for tick *k*.
+- Record *k* + 1 is the state **after** tick *k* ends, so its `tick` field equals `ticks` after the increment. There is no record 0. The power-on state is not compared.
+- On the ROM, the tick's **last write** increments the u32 `wTicks`, after phase 6 and after `hFrameReady` is set. So "`wTicks` == k + 1" is the boundary after tick *k*, and every compared field is final there.
+
+## Record (one JSON line per tick)
+
+`{tick, scene, vars:{name: raw}, scene_fields:{name: raw}, actors:[{kind, slot, gen, fields:{name: raw}}], pools:{name: live count}, camera:{x, y}, rng:{stream: state}, at:{owner: {trail: statement}}, measured, budget}`
+
+- Values are raw two's-complement integers of their 04 §6 type: px as 24-bit signed raw (1/256 px), fx as 16-bit raw, bool as 0/1, enums as their index. `pos` is flattened to `pos.x` and `pos.y`.
+- `measured` (`lag`, `tear`, `tear_unallowed`, `lcd_off`) is null on the interpreter side and is ROM-only. `budget` is reported, not compared.
+- **Compared:** every path that `flatten()` produces and the layout names. `at`, `measured` and `budget` are never compared. Every trace field the layout does not name is printed as "not compared", so a sparse layout cannot pass silently.
+
+## Layout file (the ROM side's map)
+
+`{"<path>": {"address": "<symbol>[+N]" | number, "type": "u8|i8|u16|i16|u32|i32|fx|px|bool|enum:A,B,…"}, "$ready": "<gbcli expr>"}`
+
+Paths are `ticks`, `scene`, `vars.<n>`, `scene_fields.<n>`, `actors.<Kind>[<slot>].<field>` (with `.gen`), `pools.<n>`, `camera.x|y` and `rng.<stream>`. Addresses resolve through the ROM's `.sym`. `$ready` is a gbcli expression that holds once the ROM is initialized and before tick 0's phase 1. The default is `wTicks` reading 0.
+
+## Boundary protocol (one `gbcli batch`, one request per tick)
+
+1. `run {until: $ready}` on a fresh session.
+2. For each k = 0…N−1: `run {keys: [changes for tick k at "@0"], until: "u16[wTicks] == lo && u16[wTicks+2] == hi" for k + 1, frames: 10, read: [every layout byte]}`.
+   - Keys are sent as changes, `BTN@0` to press and `-BTN@0` to release, relative to tick *k*−1's held set. They are applied at the stop, before the main loop's next phase-1 read of rP1, so tick *k* sees them.
+   - `frames: 10` bounds a lag run. A tick that needs more frames is a failure the batch reports.
+3. Decode the bytes little-endian per type, then compare record *k* + 1 field by field. Report the first divergence as tick, path, both values and the interpreter's `at`, and give the total count.
+
+gbcli's expression grammar has `[ ]` and `u16[ ]` but **no `u32[ ]`** (`gbcli help expressions`, 0.1.0), so the 32-bit counter is tested as two u16 halves.

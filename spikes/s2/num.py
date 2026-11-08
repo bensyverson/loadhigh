@@ -1,0 +1,394 @@
+#!/usr/bin/env python3
+"""Spike S2: the numeric torture test, both sides.
+
+  python3 -I spikes/s2/num.py WORKDIR [--mutate]
+
+Writes spikes/s2/include/num_vectors.inc from the case list below, builds
+rom/num with gbcli, runs it until wDone, reads wOut, and compares every result
+byte for byte with ldh_num.py (the interpreter's numeric core). Prints one row
+per case and a summary; exits 1 on any mismatch. GBCLI overrides the binary.
+WORKDIR holds the ROM and the gbcli session; nothing else is written.
+"""
+
+import json
+import os
+import random
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import ldh_num as N  # noqa: E402
+
+GBCLI = os.environ.get("GBCLI", "/Users/ben/git/gbcli/target/release/gbcli")
+OPS = {"+": 1, "-": 2, "*i": 3, "*f": 4, "/i": 5, "%": 6, "/f": 7, "<": 8, "==": 9,
+       "+|": 10, "-|": 11, "max": 12, "asint": 13, "cast": 14, "neg": 15, "shr": 16,
+       "floor": 17, "ceil": 18, "round": 19, "mul8": 20, "fxmul16": 21,
+       "div16s": 22, "mod16s": 23}
+
+
+def code(t):
+    return (t.bits // 8) | (8 if t.signed else 0) | (16 if t.fixed else 0)
+
+
+def fx(x):
+    return N.literal(str(x), N.FX)[0]
+
+
+def px(x):
+    return N.literal(str(x), N.PX)[0]
+
+
+# ---- the interpreter's answer for one case ------------------------------------
+
+def expect(op, a, ta, b, tb, tc):
+    """(value, type) the interpreter computes. `tc` is the type the op runs in:
+    the 04 §6 common type for a binary op (asserted below), or the target of a
+    compound assignment, which converts its right operand first."""
+    if op in ("+", "-", "*i", "*f", "/i", "/f", "%", "<", "=="):
+        sym = {"*i": "*", "*f": "*", "/i": "/", "/f": "/"}.get(op, op)
+        if tc is N.common(sym, ta, tb):
+            return N.binop(sym, a, ta, b, tb)
+        # compound assignment `x op= e`: e converts to x's type, op in x's type
+        v, t = N.binop(sym, a, ta, N.convert(b, tb, tc), tc)
+        return N.convert(v, t, tc), tc
+    if op in ("+|", "-|"):
+        return N.sat(op, N.convert(a, ta, tc), N.convert(b, tb, tc), tc), tc
+    if op == "max":
+        x, y = N.convert(a, ta, tc), N.convert(b, tb, tc)
+        return max(x, y), tc
+    if op == "asint":
+        return N.as_int(a, ta, tb), tb
+    if op == "cast":
+        return N.convert(a, ta, tb), tb
+    if op == "neg":
+        return N.neg(a, ta), ta
+    if op == "shr":
+        return N.shr(a, ta, b), ta
+    if op in ("floor", "ceil", "round"):
+        return {"floor": N.floor_, "ceil": N.ceil_, "round": N.round_}[op](a, ta), ta
+    if op == "mul8":
+        return N.binop("*", a, N.U8, b, N.U8)
+    if op == "fxmul16":
+        return N.binop("*", a, N.FX, b, N.FX)
+    if op in ("div16s", "mod16s"):
+        if b == 0:  # the ROM's divide-by-zero convention, not an interpreter value
+            return (-1 if op == "div16s" else 0), N.I16
+        return N.binop("/" if op == "div16s" else "%", a, N.I16, b, N.I16)
+    raise ValueError(op)
+
+
+# ---- the case list: every row of 04 §6's two tables ---------------------------
+
+def cases():
+    c = []
+
+    def add(row, op, a, ta, b=0, tb=None, tc=None):
+        tb = ta if op == "shr" else (tb or ta)
+        if tc is None:
+            sym = {"*i": "*", "*f": "*", "/i": "/", "/f": "/"}.get(op, op)
+            tc = N.common(sym, ta, tb) if sym in "+-*/%<==" and op not in ("max",) else ta
+        c.append(dict(row=row, op=op, a=a, ta=ta, b=b, tb=tb, tc=tc))
+
+    U8, I8, U16, I16, U32, I32, FX, PX = N.U8, N.I8, N.U16, N.I16, N.U32, N.I32, N.FX, N.PX
+    rng = random.Random(2026_11_07)
+    # table 1, row 1: same signedness, the wider
+    add("same-sign: u8 + u16 is u16", "+", 200, U8, 65500, U16)
+    add("same-sign: i8 + i16 is i16", "+", -100, I8, -32700, I16)
+    add("same-sign: u16 < u8", "<", 300, U16, 255, U8)
+    # row 2: mixed signedness
+    add("mixed: u8 + i8 is i16", "+", 250, U8, -128, I8)
+    add("mixed: u16 + i8 is i32", "+", 65535, U16, 127, I8)
+    add("mixed: u8 < i8 in i16", "<", 200, U8, -1, I8)
+    add("mixed: u32 + i8 is i32, wrapping", "+", 3_000_000_000, U32, -1, I8)
+    add("mixed: u32 < i8 in i32 (W-MIXED-U32)", "<", 3_000_000_000, U32, 0, I8)
+    # row 3: `-` on two unsigned
+    add("u8 - u8 is i16: hp 5, d 7", "-", 5, U8, 7, U8)
+    add("u16 - u16 is i32", "-", 1, U16, 65535, U16)
+    add("u32 - u32 stays i32, wrapping", "-", 0, U32, 4_000_000_000, U32)
+    add("max(0, hp - d) in i16", "max", 0, I16, -2, I16, I16)
+    add("max(0, hp - d) as u8", "cast", 0, I16, 0, U8)
+    add("max(0, hp - d) as u8 (d 3: 2)", "cast", 2, I16, 0, U8)
+    # row 4: `*` on two integers
+    add("u8 * u8 is u16: 56 * 255", "*i", 56, U8, 255, U8)
+    add("u8 * u8 is u16: 255 * 255", "*i", 255, U8, 255, U8)
+    add("u8 * i8 is i16", "*i", 255, U8, -128, I8)
+    add("i16 * i16 is i32", "*i", -32768, I16, -32768, I16)
+    add("u16 * u16 is u32", "*i", 65535, U16, 65535, U16)
+    add("u32 * u32 stays u32, wrapping", "*i", 4_000_000_000, U32, 3, U32)
+    add("i32 * i8 stays i32, wrapping", "*i", -2_000_000_000, I32, 3, I8)
+    # row 5: i8 with fx
+    add("i8 * fx: vx * 0.5", "*f", -3, I8, fx(0.5), FX)
+    add("i8 + fx", "+", -128, I8, fx(-0.25), FX)
+    # rows 6 and 8 are compile-time errors: checked below without the ROM
+    # row 7: u8, i8, i16 with px
+    add("px + i8: pos.x += vx", "+", px(-7.5), PX, -1, I8)
+    add("px + u8", "+", px(100.25), PX, 255, U8)
+    add("px + i16", "+", px(-1), PX, -32768, I16)
+    add("px < u8", "<", px(255.5), PX, 255, U8)
+    # row 9: fx with px
+    add("px + fx: pos.x + vel.x", "+", px(-0.5), PX, fx(-127.99609375), FX)
+    add("px - fx", "-", px(32767), PX, fx(-1), FX)
+    # row 10: bool, enum, text with ==
+    add("bool == bool", "==", 1, U8, 1, U8)
+    add("enum == enum (Side.cpu vs player)", "==", 1, U8, 0, U8)
+    # rows 11-13: v2 and vel2 componentwise, scalar forms (each component)
+    add("v2 - v2 componentwise (pos - c.pos)", "-", px(10), PX, px(100.5), PX)
+    add("v2 + vel2 (pos += vel)", "+", px(8), PX, fx(-1.5), FX)
+    add("v2 * int (d * 16)", "*f", px(-1), PX, 16, I8)
+    add("v2 / int", "/f", px(-7), PX, 2, I8)
+    # row 14: integer literal takes the context's type
+    add("literal: pos.y + 4 is px", "+", px(4.5), PX, px(4), PX)
+    add("literal: hits % 4 is u8", "%", 7, U8, 4, U8)
+    # compound assignment
+    add("hp -= d with u8 d wraps in u8", "-", 5, U8, 7, U8, U8)
+    add("vel.y += 0.25 in fx", "+", fx(3.875), FX, fx(0.25), FX, FX)
+    add("pos.y += vel.y (fx to px)", "+", px(120), PX, fx(-4), FX, PX)
+    add("lives -= 1 at 0 wraps", "-", 0, U8, 1, U8, U8)
+    # table 2: integer / and %
+    for a, b in [(7, 2), (-7, 2), (7, -2), (-7, -2), (-1, 3), (-32768, -1), (32767, -32768)]:
+        add(f"i16 / : {a} / {b}", "/i", a, I16, b, I16)
+        add(f"i16 % : {a} % {b}", "%", a, I16, b, I16)
+        add(f"div16s: {a} / {b}", "div16s", a, I16, b, I16)
+        add(f"mod16s: {a} % {b}", "mod16s", a, I16, b, I16)
+    add("i8 / : -128 / -1 wraps", "/i", -128, I8, -1, I8)
+    add("u8 / u8", "/i", 255, U8, 7, U8)
+    add("i8 % i8: -7 % 3", "%", -7, I8, 3, I8)
+    add("ROM only: 5 / 0 is all-ones", "div16s", 5, I16, 0, I16)
+    add("ROM only: 5 % 0 is 0", "mod16s", 5, I16, 0, I16)
+    # fx x fx, floor
+    for a, b in [(-0.5, 0.5), (-1 / 256, 0.5), (1 / 256, -0.5), (-127.99609375, -127.99609375),
+                 (1.5, -1.5), (-3, 0.25), (0.25, 0.25), (-0.01171875, 0.01171875)]:
+        add(f"fx * fx: {a} * {b}", "*f", fx(a), FX, fx(b), FX)
+        add(f"fxmul16: {a} * {b}", "fxmul16", fx(a), FX, fx(b), FX)
+    for _ in range(24):
+        a, b = rng.randint(-32768, 32767), rng.randint(-32768, 32767)
+        add("fx * fx random", "*f", a, FX, b, FX)
+        add("fxmul16 random", "fxmul16", a, FX, b, FX)
+    # px x fx, px x px
+    add("px * fx: -100.5 * 0.5", "*f", px(-100.5), PX, fx(0.5), FX)
+    add("px * fx: -1/256 * 1/256", "*f", -1, PX, 1, FX)
+    add("px * px: -300.25 * 2.5 (rare)", "*f", px(-300.25), PX, px(2.5), PX)
+    add("px * px wraps to 24 bits", "*f", px(32767), PX, px(32767), PX)
+    for _ in range(12):
+        add("px * fx random", "*f", rng.randint(-(1 << 23), (1 << 23) - 1), PX,
+            rng.randint(-32768, 32767), FX)
+        add("px * px random", "*f", rng.randint(-(1 << 23), (1 << 23) - 1), PX,
+            rng.randint(-(1 << 23), (1 << 23) - 1), PX)
+    # fx x int, px x int
+    add("fx * int: -1.5 * 3 exact", "*f", fx(-1.5), FX, 3, I8)
+    add("px * int: -0.5 * -128 exact", "*f", px(-0.5), PX, -128, I8)
+    add("px * u8: 1.75 * 255", "*f", px(1.75), PX, 255, U8)
+    # fx / fx, px / fx, px / px: truncating
+    for a, b in [(1, 3), (-1, 3), (-0.5, 0.75), (127, -0.5), (-1 / 256, 2)]:
+        add(f"fx / fx: {a} / {b}", "/f", fx(a), FX, fx(b), FX)
+    add("px / fx: -100 / 3", "/f", px(-100), PX, fx(3), FX)
+    add("px / px: -5000.5 / 7.25", "/f", px(-5000.5), PX, px(7.25), PX)
+    for _ in range(8):
+        add("fx / fx random", "/f", rng.randint(-32768, 32767), FX, rng.randint(1, 32767) * rng.choice((1, -1)), FX)
+    # as from fx/px to integers: floor, then low bits
+    for v in (-0.5, -0.00390625, -1, -1.5, 0.99609375, -127.99609375, 127.5):
+        add(f"fx {v} as i8", "asint", fx(v), FX, 0, I8, FX)
+        add(f"fx {v} as u8", "asint", fx(v), FX, 0, U8, FX)
+    add("px -0.5 as i16", "asint", px(-0.5), PX, 0, I16, PX)
+    add("px -300.75 as u8", "asint", px(-300.75), PX, 0, U8, PX)
+    add("px 32767.5 as i16", "asint", px(32767.5), PX, 0, I16, PX)
+    # as between integers
+    add("i16 -2 as u8", "cast", -2, I16, 0, U8)
+    add("u16 300 as i8", "cast", 300, U16, 0, I8)
+    add("i8 -1 as u32", "cast", -1, I8, 0, U32)
+    add("u32 as i16", "cast", 0x89ABCDEF, U32, 0, I16)
+    # floor, ceil, round
+    for v in (-2.5, -2.25, -0.5, 2.5, 0.5, -0.00390625, 3):
+        for f in ("floor", "ceil", "round"):
+            add(f"{f}({v}) fx", f, fx(v), FX)
+    add("round(-100.5) px", "round", px(-100.5), PX)
+    # >> on signed: arithmetic, floor
+    add("i16 -7 >> 1", "shr", -7, I16, 1, U8)
+    add("fx -0.01171875 >> 2", "shr", fx(-0.01171875), FX, 2, U8)
+    add("px -1 >> 4", "shr", px(-1), PX, 4, U8)
+    # saturation
+    add("u8 250 +| 10", "+|", 250, U8, 10, U8)
+    add("u8 5 -| 7", "-|", 5, U8, 7, U8)
+    add("i8 120 +| 10", "+|", 120, I8, 10, I8)
+    add("i8 -120 -| 10", "-|", -120, I8, 10, I8)
+    add("i16 -32000 -| 1000", "-|", -32000, I16, 1000, I16)
+    add("fx 127 +| 1", "+|", fx(127), FX, fx(1), FX)
+    # everything else wraps
+    add("i8 127 + 1 wraps (in i8)", "+", 127, I8, 1, I8)
+    add("u16 65535 + 1 wraps", "+", 65535, U16, 1, U16)
+    add("-vx with vx = -128 wraps", "neg", -128, I8)
+    add("fx 127.5 + 1 wraps", "+", fx(127.5), FX, fx(1), FX)
+    for _ in range(8):
+        a, b = rng.randint(0, 255), rng.randint(0, 255)
+        add("mul8 random", "mul8", a, U8, b, U8, U16)
+    add("mul8: 56 * 255", "mul8", 56, U8, 255, U8, U16)
+    return c
+
+
+SIN_VECS = [(0, 64), (16, 64), (32, 64), (48, 64), (1, 32), (31, 32), (100, 120), (119, 120),
+            (120, 120), (65535, 120), (59, 120), (7, 3), (200, 255), (1000, 7), (96 + 13, 32)]
+RAND_VECS = ([(0, 0, 1)] * 6 + [(1, 0, 3)] * 4 + [(0, -5, 5), (1, 90, 120), (0, 0, 255),
+             (1, -32768, 32767), (0, 0, 0), (1, 10, 20)] + [(0, 1, 6)] * 20)
+AIM_VECS = [(dx, dy, s, d) for (dx, dy) in [(10, 0), (0, 10), (-10, 0), (0, -10), (7, 7), (-7, 7),
+                                              (100, 37), (-3, -100), (1, 1000), (-1000, 1), (5, -2), (0, 0)]
+            for s, d in [(1.5, 16), (1.5, 256), (1, 32)]]
+LITS = ["0.25", "0.125", "1.5", "0.5", "-4", "-1", "-3", "0.05", "0.02", "2.5", "0.1",
+        "0.001953125", "-0.001953125", "0.005859375", "-0.005859375", "127.99609375", "-128",
+        "3.14159", "-0.75", "0.3"]
+
+
+def write_vectors(cs):
+    out = ["; generated by spikes/s2/num.py; do not edit", 'SECTION "num vectors", ROM0', "Cases:"]
+    for k in cs:
+        a = k["a"] & ((1 << 48) - 1)
+        b = k["b"] & ((1 << 48) - 1)
+        raw = [OPS[k["op"]], code(k["ta"]), code(k["tb"]), code(k["tc"])]
+        raw += [(a >> (8 * i)) & 0xFF for i in range(6)] + [(b >> (8 * i)) & 0xFF for i in range(6)]
+        out.append("\tdb " + ", ".join(f"${x:02X}" for x in raw) + f"  ; {k['row']}")
+    out.append("\tdb 0")
+    out.append("Sin8:\n\tdb " + ", ".join(str(s & 0xFF) for s in N.SIN8))
+    out.append("AtanTab:\n\tdb " + ", ".join(str(s) for s in N.ATAN))
+    out.append("SinVecs:")
+    for t, p in SIN_VECS:
+        out.append(f"\tdw {t}\n\tdb {p}")
+    out.append("\tdw 0\n\tdb 0")
+    out.append("RandVecs:")
+    for s, a, b in RAND_VECS:
+        out.append(f"\tdb {s}\n\tdw {a & 0xFFFF}, {b & 0xFFFF}")
+    out.append("\tdb $FF")
+    out.append(f"AimVecs:\n\tdb {len(AIM_VECS)}")
+    for dx, dy, s, d in AIM_VECS:
+        out.append(f"\tdw {dx & 0xFFFF}, {dy & 0xFFFF}, {fx(s) & 0xFFFF}\n\tdb {d & 0xFF}")
+    out.append(f"Lits:\n\tdb {len(LITS)}")
+    for x in LITS:
+        xs = x if "." in x else x + ".0"   # rgbasm reads a bare integer as an integer
+        out.append(f"\tdw (ROUND(MUL({xs}, 256.0)) >> 16) & $FFFF")
+    os.makedirs(os.path.join(HERE, "include"), exist_ok=True)
+    with open(os.path.join(HERE, "include", "num_vectors.inc"), "w") as f:
+        f.write("\n".join(out) + "\n")
+
+
+def gbcli(work, *args):
+    p = subprocess.run([GBCLI, *args, "--json"], cwd=work, capture_output=True, text=True)
+    lines = [ln for ln in p.stdout.splitlines() if ln.startswith("{")]
+    if not lines:
+        raise SystemExit(f"gbcli gave no JSON: {args}\n{p.stdout}{p.stderr}")
+    return [json.loads(ln) for ln in lines]
+
+
+def run_rom(work, nbytes):
+    rom = os.path.join(work, "s2-num.gb")
+    p = subprocess.run([GBCLI, "build", HERE, "--src", "rom/num", "--out", rom],
+                       capture_output=True, text=True)
+    if p.returncode != 0:
+        raise SystemExit(f"build failed:\n{p.stdout}{p.stderr}")
+    subprocess.run([GBCLI, "sessions", "rm", "s2-num"], cwd=work, capture_output=True)
+    r = gbcli(work, "run", rom, "--session", "s2-num", "--until", "[wDone] == 1", "--frames", "3000")[-1]
+    if not r.get("ok"):
+        raise SystemExit(f"run failed: {r}")
+    syms = {}
+    with open(rom[:-3] + ".sym") as f:
+        for ln in f:
+            parts = ln.split()
+            if len(parts) == 2 and ":" in parts[0]:
+                syms[parts[1]] = int(parts[0].split(":")[1], 16)
+    base = syms["wOut"]
+    req = os.path.join(work, "s2-num-read.jsonl")
+    with open(req, "w") as f:
+        f.write(json.dumps({"id": "r", "session": "s2-num", "op": "read",
+                            "args": {"reads": [f"[{base + i}]" for i in range(nbytes)], "allow_uninit": True}}) + "\n")
+    out = gbcli(work, "batch", "-F", req)[-1]
+    if not out.get("ok"):
+        raise SystemExit(f"read failed: {out}")
+    return [int(x["value"]) for x in out["result"]["reads"]], r
+
+
+def mutate_trunc_mul():
+    """Calibration (evidence.md, prove a guard by mutation): the interpreter's
+    fixed-point product truncates toward zero instead of flooring."""
+    orig = N.binop
+
+    def binop(op, a, ta, b, tb):
+        t = N.common(op, ta, tb)
+        if op == "*" and t.fixed:
+            x, y = N.convert(a, ta, t), N.convert(b, tb, t)
+            return N.wrap(t, N.trunc_div(x * y, 1 << t.frac)), t
+        return orig(op, a, ta, b, tb)
+    N.binop = binop
+
+
+def main():
+    work = sys.argv[1]
+    if "--mutate" in sys.argv:
+        mutate_trunc_mul()
+    cs = cases()
+    # rows 6 and 8: compile-time errors (no ROM side)
+    errors = []
+    for a, b in [(N.U8, N.FX), (N.U16, N.FX), (N.U16, N.PX), (N.U32, N.PX), (N.I32, N.PX)]:
+        try:
+            N.common("+", a, b)
+            errors.append(f"FAIL {a} with {b}: no D-MIXED-WIDTH")
+        except N.MixedWidth:
+            errors.append(f"ok   {a} with {b}: D-MIXED-WIDTH")
+    write_vectors(cs)
+    nbytes = 6 * len(cs) + 5 * len(SIN_VECS) + 4 * len(RAND_VECS) + 5 * len(AIM_VECS) + 2 * len(LITS)
+    got, run = run_rom(work, nbytes)
+    fails, i = 0, 0
+    rows = []
+    for k in cs:
+        v, t = expect(k["op"], k["a"], k["ta"], k["b"], k["tb"], k["tc"])
+        want = [(v >> (8 * j)) & 0xFF for j in range(6)]
+        have = got[i:i + 6]
+        i += 6
+        ok = want == have
+        fails += not ok
+        hv = int.from_bytes(bytes(have), "little", signed=True)
+        rows.append(f"{'ok  ' if ok else 'FAIL'} {k['row']}: interp {v} ({t}), rom {hv}")
+    st0, st1 = 1, 7
+    for t, p in SIN_VECS:
+        want = [N.sin_index(t, p)] + list(N.sin(t, p).to_bytes(2, "little", signed=True)) \
+            + list(N.cos(t, p).to_bytes(2, "little", signed=True))
+        have = got[i:i + 5]
+        i += 5
+        ok = want == have
+        fails += not ok
+        rows.append(f"{'ok  ' if ok else 'FAIL'} sin({t}, {p}): idx {want[0]} interp sin {N.sin(t, p)} cos {N.cos(t, p)}, rom {have}")
+    for s, a, b in RAND_VECS:
+        if s == 0:
+            v, st0 = N.rand(st0, a, b)
+            st = st0
+        else:
+            v, st1 = N.rand(st1, a, b)
+            st = st1
+        want = list(v.to_bytes(2, "little", signed=True)) + list(st.to_bytes(2, "little"))
+        have = got[i:i + 4]
+        i += 4
+        ok = want == have
+        fails += not ok
+        rows.append(f"{'ok  ' if ok else 'FAIL'} rand stream {s} ({a}, {b}): interp {v} state {st}, rom {have}")
+    for dx, dy, s, d in AIM_VECS:
+        vx, vy, a = N.aim(dx, dy, fx(s), d)
+        want = [a] + list(vx.to_bytes(2, "little", signed=True)) + list(vy.to_bytes(2, "little", signed=True))
+        have = got[i:i + 5]
+        i += 5
+        ok = want == have
+        fails += not ok
+        rows.append(f"{'ok  ' if ok else 'FAIL'} aim(({dx}, {dy}), {s}, {d}): angle {a} v ({vx}, {vy})/256, rom {have}")
+    lit_diff = 0
+    for x in LITS:
+        v, exact = N.literal(x, N.FX)
+        have = int.from_bytes(bytes(got[i:i + 2]), "little", signed=True)
+        i += 2
+        ok = v == have
+        lit_diff += not ok
+        rows.append(f"{'ok  ' if ok else 'DIFF'} literal {x}: interp {v}/256{'' if exact else ' (W-INEXACT-LITERAL)'}, rgbasm ROUND {have}/256")
+    print("\n".join(errors + rows))
+    print(f"\ncases {len(cs)} arithmetic + {len(SIN_VECS)} sin + {len(RAND_VECS)} rand + "
+          f"{len(AIM_VECS)} aim; mismatches {fails}; literal differences vs rgbasm {lit_diff} of {len(LITS)}")
+    print(f"rom stop: {run['result'].get('stop')}")
+    sys.exit(1 if fails or any(e.startswith("FAIL") for e in errors) else 0)
+
+
+if __name__ == "__main__":
+    main()
