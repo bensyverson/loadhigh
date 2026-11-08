@@ -12,6 +12,19 @@ Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md). Pipeline: sourc
 4. **Lower to LIR** (`ldh-lower`): Céu-style splitting at waits, static frame layout, pool and scene layout, template compilation, raster schedule, interrupt plan, bank assignment.
 5. **Emit** (`ldh-gb`): LIR → RGBDS `.asm` + `.inc` + the hardware layer's asm + the `std` modules compiled like user code + a link script and `.sym`; then `gbcli build` by protocol. **Every emitted `SECTION` is named for its source** (`file:line:owner`, ruled, rulings ▸ Eleventh round 3): rgblink reports a fixed-address error by section name only, with no file or line (S1, R16), so `ldh` maps linker messages back through that name. Emit also places nothing in `$0000–$00FF` (guard sections, as S1's `rt.inc` does) and asserts every resume label is at `$0100` or above: a label there has high byte 0, the null-trail encoding, and the linker raised no error when S1 hit it.
 
+## The target seam
+
+Edition 1 has one target, `dmg`; an NES target is kept possible (rulings ▸ Eighth round; [portability audit](../2026-11-07-portability-audit.md)). Everything above LIR is target-neutral: parsing, checking, the typed AST, the interpreter's scheduler and memory model, `ldh-tables`, the trace types, and LIR itself, which already carries `target`. A target supplies four things:
+
+| seam | edition 1 (`dmg`) | a second target adds |
+|---|---|---|
+| **profile** (`ldh-target`) | the Game Boy's constants: screen 20×18 tiles, OAM 40 and 10 per line, WRAM 8 KB and HRAM, 16 KB ROM banks, palette counts, B = 170 and E = 5, 59.73 Hz | its own profile, keyed by target and region (NES NTSC and PAL differ in frame rate and in B) |
+| **backend** (`ldh-gb`) | LIR → RGBDS asm, the SM83 pattern table, MBC5 bank fitting, the interrupt plan below, the `std.hw` asm, the ROM header | a sibling crate, e.g. LIR → ca65 asm with a 6502 pattern table, a mapper's banking, an NMI/IRQ plan |
+| **hardware model** | the Rust model of the Game Boy's `std.hw` ([05-runtime-kernels.md](05-runtime-kernels.md)) | its own model |
+| **display model** | the interpreter's 160×144 framebuffer with background, window and objects | its own layers and limits, read from its profile |
+
+Three rules keep the line in place. **`ldh-lower` reads machine facts only from the profile** (page size, RAM regions, bank size, split and band limits), never from a literal. **It emits a target-neutral display plan** (a split at line L, per-line bands, map flips, cuts) that the backend realizes: LYC and HBlank interrupts here, sprite-0 or a mapper IRQ on another machine. **It emits a layout map** (`layout.json`: field path → address and type, as S1's `spikes/s1/layout.json`) beside the `.sym`, and the oracle reads state through the map, so nothing above the backend parses an assembler's symbol format. The per-op pattern table and bank fitting are therefore the backend's, not `ldh-lower`'s. No trait is written for these seams until a second target exists; edition 1 builds the `Target` enum, the `dmg` profile and the module boundaries.
+
 ## LIR: the compiler's intermediate representation
 
 LIR is a typed, flat, resumable program over static memory, internal to the compiler (`ldh ir --json` prints it for inspection; it is not an interchange format).
