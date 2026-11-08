@@ -6,19 +6,7 @@ Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md). The draft's thi
 
 New questions go here with options and a recommendation; ruled ones move to the rulings doc.
 
-### 1. Are actor references, concrete or protocol, writable without `&`? (Revision 2)
-
-The third-round ruling says a protocol-typed parameter is "read-only or `inout`". Part 3 ▸ Callables has said since revision 1 that actors and pools are identities, "passed by reference, writable, without `&`" (`self` included), and the check did not object. Applying the ruling literally would make `talk(npc: Talkable)` read-only unless `inout`, and a task cannot take `inout` (the check's m3: an `inout` held across a wait is the bug class D-REF-ACROSS-WAIT exists to prevent), so a task could not write the actor it animates (`grid.slide`, `talk`, `die`).
-
-- **(a) Actor references are writable without `&`, concrete and protocol alike** (what Revision 2 wrote, [03-types.md](03-types.md) ▸ Callables). This is Swift's own behavior for class instances: `inout` is for values, a reference's target is mutable through the reference. Exclusivity still checks every actor argument against the other arguments and the callee's effects, so a reader finds every write by reading the callee's `writes`, and the call site shows `&` on every *value* that changes. Cost: a call site does not show that an actor argument may be written.
-- **(b) Actor references are read-only unless `inout`, with `&` at the call site**, as the ruling reads. Tasks then take a `Kind?`-style identity for anything they write across waits, which needs a new rule ("a task may write a non-`inout` actor parameter"), or tasks cannot write actors at all, which breaks `talk`, `slide` and `die`.
-- **(c) Both:** `&` is *required* at the call site for an actor the callee writes, as documentation, with no `inout` on the parameter (the checker knows from the callee's `writes`); a missing `&` is a fixable diagnostic. Tasks are allowed it because nothing is borrowed, the actor is an identity.
-
-**Recommendation:** (a), with (c) as the version to adopt if Ben wants the write visible at the call site; (b) is unworkable for tasks. The revision is written as (a); switching to (c) touches only call sites in examples and one paragraph of part 3.
-
-### 2. B is "one measured constant" (second-round ruling 5); Revision 2 adds a second, E (Revision 2)
-
-The check's C7 showed a byte budget alone lets a budget spent in short entries overrun VBlank and lose its tail silently (mode-3 VRAM writes are ignored). Revision 2 keeps B in bytes and charges each queue entry `length + E` bytes, where E is the per-entry overhead in byte-equivalents (about 4 by arithmetic, measured with B in S3(a)). The author never sets either; `ldh budget` shows both. **Recommendation:** accept E as part of "the measured constant" (two numbers, one measurement, one formula used by the drain, the checker and the interpreter); the alternative, a budget in M-cycles, is the same thing in a unit authors do not think in.
+Questions 1 (actor references writable without `&`: yes, option a) and 2 (E beside B: yes) were ruled on 2026-11-07: [rulings doc ▸ Fourth round](../2026-11-07-rulings-design-review.md). What remains is for the main thread, not Ben.
 
 ### 3. gbcli ask: a protocol version on `doctor` (for the main thread, not a ruling)
 
