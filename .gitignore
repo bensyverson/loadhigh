@@ -11,3 +11,4 @@ local/
 
 # python
 __pycache__/
+.gbcli/
