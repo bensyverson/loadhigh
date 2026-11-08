@@ -72,3 +72,14 @@ Ben's rulings on the three items the [design check](2026-11-07-loadhigh-design-c
 
 1. **`actor` keeps its name.** It means the game-engine sense (an object in the world, as in Unreal's Actor), not Swift's concurrency actor. *Why:* the question came only from Ben's own reading of the word; nothing in the design depends on isolation, and S6 still watches for agents who assume Swift's meaning.
 2. **A protocol field can be marked read-only with `let`, Swift's `{ get }` in LoadHigh's spelling**: `protocol Talkable { let name: text, mood: Mood }`. A bare field stays writable through a protocol-typed reference, as the fourth round ruled; a `let` field can only be read through one. A conforming kind declares the field as usual. *Why:* Ben liked the refinement for being Swift-like in meaning, and chose `let` over Swift's literal `{ get }` because many languages now use `let` and it reuses a word LoadHigh already reserves, with no braces inside a field list. It also lets the exclusivity check treat those fields as reads.
+
+## Sixth round: S4's design questions (2026-11-07)
+
+From [the S4 transcription](2026-11-07-spike-s4-transcription.md) ▸ Design changes this needs.
+
+1. **A scene declares its map statically, `map well` in the scene's body** (G21), beside `hud` and `messages`. *Why:* budgets, spawns and the window check need each scene's map at compile time, and the scene-start cut draws it; Ben chose to roll forward with it and see whether a game hits its limits, with `show map` in the backlog. The keyword-phrase form (no `:` or `=`) follows LoadHigh's convention, now stated in 01 ▸ Surface decisions.
+2. **A scene's field is bare inside the scene and qualified outside it, `Level.won`** (G26). *Why:* Swift's implicit `self`; code outside the scene says whose state it touches.
+3. **In a task, `while … max N` counts the iterations since the last wait** (G9). *Why:* the bound exists to bound one tick's work; a whole-loop count can be exhausted by legal input. Ben deferred to the main thread's recommendation.
+4. **The shmup's pattern tasks go to the backlog** (G40), with pool-typed parameters.
+
+Applied without a ruling, as plain corrections: `std.bands` for `std.raster` (G52), `hurt(&foes[t].hp, d)` in S4's list (G2), the blocks panel on the background (G14), and E2's exception stated in 02.

@@ -73,3 +73,11 @@ Format: one dated H2 per entry, a headline, then what it is, why it's parked, an
 ## 2026-11-07 — `menu targets` over actors (a protocol set)
 
 **What:** `menu targets Targetable` building a menu from the live actors conforming to a protocol with `name: text` and `hp: u8`, returning the chosen actor as a `Targetable?`. **Why parked:** revision 1 gave `menu targets` two result types (an index for an array, a `Kind?` for a pool; design check C3); Revision 2 kept one, `Choice { Pick(index: u8), Back }`, over an array of records, which is what the RPG's foes are. A protocol set has no stable index for `Pick`, so the actor form needs its own result shape. No reference game targets actors by menu. **Un-park when:** a game needs to pick a live actor from a menu; then `Pick` gains an actor payload or `menu targets` over a protocol returns `Targetable?` directly.
+
+## 2026-11-07 — Pool-typed parameters and the shmup's pattern tasks
+
+What: `std.shmup.spread(from, n, speed)` and `aimed(from, to, speed)`, which need a pool-typed parameter (`into: pool Shot`) so a library task can spawn the author's bullet kind. Why parked: the shmup is not an edition-1 game, no edition-1 kernel needs kind or pool parameters, and the author's own `fire_aimed` is three lines with `aim` (S4 G40; rulings ▸ Sixth round 4). Un-park: the shmup joins an edition, or a second kernel needs to spawn into the author's pool.
+
+## 2026-11-07 — `show map m`: swapping a scene's map at run time
+
+What: a statement that changes the map a scene shows. Why parked: edition 1 declares one static `map` per scene so budgets, spawns and window checks stay static (rulings ▸ Sixth round 1). Un-park: a game needs a mid-scene map swap that a `goto` can't express.

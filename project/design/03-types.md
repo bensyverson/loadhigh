@@ -72,6 +72,7 @@ Formats: `{n}` minimal digits, `{n:3}` right-aligned width 3, `{n:03}` zero-padd
 - One namespace per module for items; `use m` brings `m.X`; `use m { X }` brings `X`. A name imported twice is D-AMBIGUOUS-NAME listing both paths (cli-design ▸ "ambiguity is an error listing every candidate").
 - Inside an actor: fields, then the enclosing module. A local shadowing a field is D-SHADOWS-FIELD (calibration ▸ Tick name clash). Loop variables are block-scoped (shmup/S:87, a global `i` clobbered).
 - Scene fields are per scene and reset when the scene starts (the reset-sprawl fix: platformer/S:66, blocks/T:479-489 reset 12 globals by hand). `var` is program-wide and persists across scenes; `saved` vars additionally join the SRAM record. The lint L-VAR-RESET-IN-SCENE flags a `var` that is only read inside one scene and assigned at its start: "make it a scene field".
+- **Naming a scene's field** (ruled, rulings ▸ Sixth round 2; S4 G26): inside the scene's own script and handlers a field is named bare (`won`), like Swift's implicit `self`; everywhere else, in actors, top-level callables and tests, it is qualified by the scene (`Level.won`). Outside the scene a reference is legal only while that scene is current; reading `Level.won` from an actor that can live in another scene is D-SCENE-NOT-CURRENT (scene fields share the scene union's WRAM). How a test names the current scene is part of S4's open `ldh test` observables (G17).
 - Actor fields reset to their defaults on every spawn; spawn arguments override.
 
 ## Inference

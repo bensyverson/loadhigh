@@ -296,6 +296,10 @@ class Parse(unittest.TestCase):
     def test_protocol_without_fields_does_not_parse(self):
         self.bad("protocol Empty { }\n")
 
+    def test_scene_declares_its_map(self):
+        # Sixth-round ruling 1: `map well` is a static declaration in the scene's body.
+        self.ok("scene Play {\n  map well\n  hud bottom 2\n}\n")
+
     def test_protocol_field_marked_let_is_read_only(self):
         # Fifth-round ruling: `let` marks a field read-only through the protocol.
         self.ok("protocol Talkable { let name: text, mood: Mood }\n")
