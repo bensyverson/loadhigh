@@ -1,10 +1,18 @@
 #!/usr/bin/env python3
 """Spike S2: a minimal `ldh-interp` prototype (04 §3, §6, §11; 06 ▸ Trace).
 
-  python3 -I spikes/s2/interp.py PROGRAM SCRIPT TICKS OUT.jsonl
+  python3 -I spikes/s2/interp.py PROGRAM SCRIPT TICKS OUT.jsonl [--order slot|spawn] [--rng design|s1-lfsr]
 
 PROGRAM is one of programs.PROGRAMS (pong, das, event); SCRIPT names a key
-script in programs.SCRIPTS. Writes one trace record per tick (trace.md).
+script in programs.SCRIPTS (and its pokes, if any, in programs.POKES). Writes
+one trace record per tick (trace.md).
+
+--order slot (the default) is 04 §3's phase-3 order as ruled in the eleventh
+round: the scene, its single actors in declaration order, then pools in
+declaration order, slots in index order. --order spawn is the pre-ruling text,
+"actors in spawn order". --rng design (the default) is the draft's xorshift16
+`rand`, which num.py checked against rom/num; --rng s1-lfsr is what S1's Pong
+ROM runs instead (spikes/s1/include/rt.inc Rand0 and Range).
 
 The AST is hand-built (programs.py): statements are tuples, expressions are
 strings parsed here by a small Pratt parser. Values carry their 04 §6 type
@@ -141,12 +149,24 @@ class Owner:
         self.at = {}
 
 
+def lfsr_rand(state, a, b):
+    """S1's rand: one Galois LFSR step (shift right, taps $B400), then
+    `((low byte * (b - a + 1)) >> 8) + a` with an 8-bit count (rt.inc Rand0, Range)."""
+    state = (state >> 1) ^ (0xB400 if state & 1 else 0)
+    return N.wrap(N.I16, (((state & 0xFF) * ((b - a + 1) & 0xFF)) >> 8) + a), state
+
+
+RNG = {"design": (1, N.rand), "s1-lfsr": (0xACE1, lfsr_rand)}
+
+
 class Machine:
-    def __init__(self, prog, script):
+    def __init__(self, prog, script, order="slot", rng="design", pokes=None):
         self.p, self.script = prog, script
+        self.order, self.pokes = order, pokes or {}
         self.ticks = 0
         self.vars = {n: self.init(t, e) for n, t, e in prog.get("vars", [])}
-        self.rng = {"default": 1}
+        seed, self.rand = RNG[rng]
+        self.rng = {"default": seed}
         self.held, self.prev = set(), set()
         self.writes, self.played = [], []
         self.goto_pending = None
@@ -185,7 +205,8 @@ class Machine:
         a = Owner(kind, kd, slot, pool)
         w, h = kd["size"]
         a.fields = {"pos.x": (0, N.PX), "pos.y": (0, N.PX), "frame": (0, N.U8),
-                    "flip": (0, N.BOOL), "visible": (1, N.BOOL)}
+                    "flip": (0, N.BOOL), "pal": (0, N.U8), "visible": (1, N.BOOL),
+                    "anim": (0, N.U8)}
         for n, t, e in kd.get("fields", []):
             a.fields[n] = self.init(t, e)
         for n, e in args.items():
@@ -370,7 +391,7 @@ class Machine:
                 env[st[4]] = a
         elif op == "rand":     # ("rand", name, a, b): let name = rand(a, b)
             lo, hi = (self.eval(parse(x), env, owner) for x in st[2:4])
-            v, self.rng["default"] = N.rand(self.rng["default"], to_type(lo, N.I16)[0], to_type(hi, N.I16)[0])
+            v, self.rng["default"] = self.rand(self.rng["default"], to_type(lo, N.I16)[0], to_type(hi, N.I16)[0])
             env[st[1]] = (v, N.I16)
         elif op == "goto":
             self.goto_pending, self.goto_issuer = st[1], owner
@@ -406,8 +427,17 @@ class Machine:
         owner.handlers[i] = (self.block(h["body"], owner, env, f"h{i}"), None)
         self.step(owner, owner.handlers, i)
 
+    def owners(self):
+        """The live actors in phase-3 order (see --order)."""
+        live = [a for a in self.actors if a.live]
+        if self.order == "spawn":
+            return live
+        singles = [self.singles[k] for k in self.p["actors"] if k in self.singles and self.singles[k].live]
+        pooled = [s for p in self.p.get("pools", {}) for s in self.pools[p] if s is not None and s.live]
+        return singles + pooled
+
     def emit(self, event):
-        for o in [self.scene] + [a for a in self.actors if a.live]:
+        for o in [self.scene] + self.owners():
             for i, h in enumerate(o.decl.get("handlers", [])):
                 if h["on"] == ("event", event) and o.handlers[i] is None:
                     self.enter(o, i, {})
@@ -435,7 +465,7 @@ class Machine:
             o.main = holder[0] if holder[0] is not None else None
 
     def collisions(self):
-        live = [a for a in self.actors if a.live]
+        live = self.owners()
         for i, a in enumerate(live):
             for b in live[i + 1:]:
                 if self.overlap(a, b):
@@ -457,11 +487,27 @@ class Machine:
         bx, by, bw, bh = box(b)
         return ax < bx + bw and bx < ax + aw and ay < by + bh and by < ay + ah
 
+    def poke(self, path, raw):
+        """Set one compared field's raw value between ticks (a test's poke)."""
+        head, _, rest = path.partition(".")
+        if head == "vars":
+            store, key = self.vars, rest
+        else:
+            m = re.fullmatch(r"(\w+)\[(\d+)\]\.(.+)", rest)
+            assert head == "actors" and m, path
+            kind, slot, key = m.group(1), int(m.group(2)), m.group(3)
+            a = next(a for a in self.owners() if a.kind == kind and a.slot == slot)
+            store = a.fields
+        t = store[key][1]
+        store[key] = (N.wrap(t, raw), t)
+
     def tick(self):
+        for path, raw in self.pokes.get(self.ticks, []):          # before phase 1
+            self.poke(path, raw)
         keys = self.script(self.ticks)
         self.prev, self.held = self.held, set(keys)            # phase 1
         self.goto_issuer = None
-        for o in [self.scene] + [a for a in self.actors if a.live]:   # phase 3
+        for o in [self.scene] + self.owners():                    # phase 3
             if self.goto_pending:
                 break
             self.turn(o)
@@ -487,14 +533,22 @@ class Machine:
                 "pools": {p: sum(1 for s in sl if s is not None and s.live) for p, sl in self.pools.items()},
                 "camera": {"x": 0, "y": 0}, "rng": dict(self.rng),
                 "at": {o.kind + (f"[{o.slot}]" if o.pool else ""): dict(o.at)
-                       for o in [self.scene] + [a for a in self.actors if a.live]},
+                       for o in [self.scene] + self.owners()},
                 "measured": None, "budget": None}
 
 
 def main():
     import programs
-    prog, script, n, out = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
-    m = Machine(programs.PROGRAMS[prog], programs.SCRIPTS[script])
+    import argparse
+    ap = argparse.ArgumentParser()
+    for name in ("prog", "script", "ticks", "out"):
+        ap.add_argument(name)
+    ap.add_argument("--order", choices=("slot", "spawn"), default="slot")
+    ap.add_argument("--rng", choices=sorted(RNG), default="design")
+    o = ap.parse_args()
+    prog, script, n, out = o.prog, o.script, int(o.ticks), o.out
+    m = Machine(programs.PROGRAMS[prog], programs.SCRIPTS[script], o.order, o.rng,
+                programs.POKES.get(script))
     with open(out, "w") as f:
         for _ in range(n):
             m.tick()

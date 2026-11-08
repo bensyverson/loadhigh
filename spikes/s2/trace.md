@@ -6,7 +6,9 @@ What `interp.py` writes and `oracle.py` compares. It follows 06 ▸ Trace, and w
 
 - Tick *k* (k = 0, 1, …) is phases 1–6 run once, with the input sample for tick *k*.
 - Record *k* + 1 is the state **after** tick *k* ends, so its `tick` field equals `ticks` after the increment. There is no record 0. The power-on state is not compared.
-- On the ROM, the tick's **last write** increments the u32 `wTicks`, after phase 6 and after `hFrameReady` is set. So "`wTicks` == k + 1" is the boundary after tick *k*, and every compared field is final there.
+- On the ROM, the tick's **last compared write** increments `wTicks`, after phase 6. So "`wTicks` == k + 1" is the boundary after tick *k*, and every compared field is final there. (Corrected 2026-11-07: this said the increment came after `hFrameReady` is set. The S3 hardware layer's `Publish`, which S1's Pong uses, increments `wTicks` and then sets `hFrameReady`; the flag is not compared, so the boundary is unchanged.)
+- **S1 states the same boundary the other way round:** "the state at `--until u16[wTicks] == N` is the end of tick N−1" is record N here. They are one convention, the design's (06 ▸ Trace: `run --until "u32[wTicks] == N"` then `read`s; 04 §1: `ticks` reads 0 during the first tick). The Pong comparison confirms it: `ticks` and every other field agree at every one of 3 × 3,600 boundaries (S2 finding, Pong section), where an off-by-one would show on every tick the ball moves.
+- `ticks` is the layout's `ticks` type wide: u32 (two u16 tests, below) or u16 (S1's `wTicks`; the oracle refuses a trace of 65,536 ticks or more).
 
 ## Record (one JSON line per tick)
 
@@ -20,13 +22,23 @@ What `interp.py` writes and `oracle.py` compares. It follows 06 ▸ Trace, and w
 
 `{"<path>": {"address": "<symbol>[+N]" | number, "type": "u8|i8|u16|i16|u32|i32|fx|px|bool|enum:A,B,…"}, "$ready": "<gbcli expr>"}`
 
-Paths are `ticks`, `scene`, `vars.<n>`, `scene_fields.<n>`, `actors.<Kind>[<slot>].<field>` (with `.gen`), `pools.<n>`, `camera.x|y` and `rng.<stream>`. Addresses resolve through the ROM's `.sym`. `$ready` is a gbcli expression that holds once the ROM is initialized and before tick 0's phase 1. The default is `wTicks` reading 0.
+Paths are `ticks`, `scene`, `vars.<n>`, `scene_fields.<n>`, `actors.<Kind>[<slot>].<field>` (with `.gen`; the kind's name, not the pool's, and the slot within its pool), `pools.<n>`, `camera.x|y` and `rng.<stream>` (the default stream is `rng.default`). Addresses resolve through the ROM's `.sym`; a number may be written `$C5A0`. `$ready` is a gbcli expression that holds once the ROM is initialized and before tick 0's phase 1. The default is `wTicks` reading 0; `pc == MainLoop` is the robust form.
+
+Optional keys, for ROMs with actors (added for S1's Pong):
+
+- `"$live": {"actors.K[i]": address}`: the slot's kind byte. The actor is live while it is nonzero with bit 7 clear (S1: bit 7 is "reserved this tick"). Liveness is compared every tick as `actors.K[i].live`, and the slot's fields are compared only while both sides have it live.
+- `"$pools": {pool: ["actors.K[i]", …]}`: the pool count, derived from `$live`.
+- `"$at": {owner: [trail address, …] | {scene: address, "*": address}}`: each trail's 4-byte record (resume hi, resume lo, timer; hi 0 is null). The resume address is printed as the nearest `.sym` code label beside a divergence, which is the ROM's `at`. It is never compared.
+- `"$excluded": {path: reason}`: ROM paths that are deliberately not compared, printed on every run.
+
+`spikes/s2/s1layout.py` turns S1's `layout.json` into this form; its docstring lists each change.
 
 ## Boundary protocol (one `gbcli batch`, one request per tick)
 
 1. `run {until: $ready}` on a fresh session.
 2. For each k = 0…N−1: `run {keys: [changes for tick k at "@0"], until: "u16[wTicks] == lo && u16[wTicks+2] == hi" for k + 1, frames: 10, read: [every layout byte]}`.
    - Keys are sent as changes, `BTN@0` to press and `-BTN@0` to release, relative to tick *k*−1's held set. They are applied at the stop, before the main loop's next phase-1 read of rP1, so tick *k* sees them.
+   - A script's pokes for tick *k* (`programs.POKES`) go in the same request as `writes: [{kind: "poke", …}]`, little-endian at the layout's width; the interpreter applies them before tick *k*'s phase 1. Both sides therefore see them at the same boundary.
    - `frames: 10` bounds a lag run. A tick that needs more frames is a failure the batch reports.
 3. Decode the bytes little-endian per type, then compare record *k* + 1 field by field. Report the first divergence as tick, path, both values and the interpreter's `at`, and give the total count.
 

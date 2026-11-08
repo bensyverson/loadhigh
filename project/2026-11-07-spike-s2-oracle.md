@@ -4,6 +4,8 @@
 
 **Verdict.** The numeric and order cases pass end to end against SM83 code running on gbcli. R15 **fails as worded**: aim vectors miss 1/256 in all 12 configurations measured, and two paper-game constants are inexact. The Pong and platformer ROM comparison was **not run**, because it is pending S1's builds and layouts. The platformer interpreter side was **not built**. The trace format and boundary protocol are written down and were exercised on real ROMs.
 
+> **Update (2026-11-07, later the same day).** The Pong comparison has now been run, and the Pong half of sDx **FAILS as the design is written**. The interpreter running 04 as written diverges from S1's Pong ROM under all three key scripts. There are two causes, and both are semantic disagreements between S1's lowering and 04: the phase-3 order of the single kind `Ball` and the `rand` generator. With S1's two choices copied into the interpreter, there are **0 divergences** over 3 × 3,600 ticks. The tick boundary is one convention, not two. See [Pong against S1's ROM](#pong-against-s1s-rom-2026-11-07) below. The platformer half is still blocked.
+
 ## Criteria
 
 | id | criterion | result | figures |
@@ -74,7 +76,93 @@ gbcli 0.1.0 (SameBoy ea667ad+patches.b0f50798), binary mtime Nov 7 18:03:14 2026
 
 ## Remaining
 
-- Run the Pong ROM comparison when S1 lands.
+- ~~Run the Pong ROM comparison when S1 lands.~~ Done later the same day; see [Pong against S1's ROM](#pong-against-s1s-rom-2026-11-07).
 - Build the platformer in the interpreter. This needs the kernel defined first (gap 4) and the anim/map-spawn rules, which is why it was not built here.
 - Fix the R15 ruling.
 - `at` in this prototype names the statement kind per trail, not a source line.
+
+## Pong against S1's ROM (2026-11-07)
+
+Job leaf `2r5ADc`, agent `s2pong`, run later the same day. This section covers the Pong half of sDx. **The platformer half is still blocked:** `std.platformer.control`/`step` have no body in the design (gap 4), so neither side can be built without inventing the kernel.
+
+**Verdict: FAIL as the design is written.** The interpreter runs 04 as written: the eleventh round's slot order, and `rand` as drafted. It diverges from S1's Pong ROM under all three key scripts. The divergences have two causes, and in both the ROM departs from 04. Neither is a numeric (04 §6) difference, so the "the interpreter copies the SM83 routine" ruling does not decide them; they are Ben's call. With both of S1's choices copied into the interpreter, the result is **0 divergences over 3 × 3,600 ticks**. That shows that everything else in S1's lowering agrees with the interpreter at every tick boundary: the arithmetic, collisions, `on hit` entry, `wait`/`wait until`, spawn and liveness, scene changes, and the pokes.
+
+### The tick boundary: one convention, written two ways
+
+The brief said S1 uses a different tick-boundary convention. It does not. S1's "the state at `--until u16[wTicks] == N` is the end of tick N−1" is trace.md's "record N is the state after tick N−1, read at `wTicks == N`". Both are the design's own convention (06 ▸ Trace: `run --until "u32[wTicks] == N"`, then `read`s). The run confirms it. `ticks` and every other field agree at all 10,800 boundaries in the `as-rom` configuration, and a one-tick offset would diverge on `Ball.pos.x` on every tick the ball moves. The real differences were in the layout file's format. `spikes/s2/s1layout.py` adapts S1's frozen `layout.json` rather than editing it, as follows (the docstring has the full list):
+
+- `_about`, `_types`, `note` and `valid_when` are documentation and are dropped. S1's `$ready` (an object) becomes `pc == MainLoop`.
+- Pool paths take the kind's name, as the trace does: `actors.paddles[i]` becomes `actors.Paddle[i]`, and `rng.0` becomes `rng.default`.
+- Each actor's `kind` byte is its liveness: nonzero with bit 7 clear. Pool counts are derived from it. `trail.*` records are printed as the ROM's `at` (the nearest `.sym` label) and are never compared.
+- `wTicks` is u16, so the oracle uses one u16 test where it would use two.
+- Excluded, with reasons printed on every run: `measured.tear` and `measured.tear_unallowed` (04 §11); `anim_t`, a timer's internal counter; `sfx_requested_this_tick`, an effect; `scene.Play.b`, a script local; and `pools.Ball.count`, because `Ball` is a single kind and S1 lowers it as a one-slot pool.
+- **S1's `layout.json` is stale.** It puts `wP1`, `wP2` and `wLoser` at `$C5F0–$C5F2`. A rebuild of `spikes/s1/rom/pong` against today's `spikes/s3/include` puts them at `$C5F2–$C5F4`, so `$C5F0` is now the high byte of `wVBlanks`. The adapter re-resolves S1's globals by symbol, from mklayout.py's own path-to-symbol map, and prints each address it moved. The `$D0xx` union offsets are `EQU`s in main.asm and do not move. This is the design's way anyway: 06 reads "the symbols the compiler emitted".
+
+`trace.md` now records the reconciled convention and the layout keys (`$live`, `$pools`, `$at`, `$excluded`) for S0. It also corrects one wrong statement in place: the S3 hardware layer's `Publish` increments `wTicks` and only then sets `hFrameReady`, not the other way round. The flag is not compared.
+
+### The three key scripts (programs.py)
+
+| script | what it does | exercised, as-rom trace (design trace) |
+|---|---|---|
+| `pong-rally` | A key log made once by a closed-loop interpreter run in the as-rom configuration, then replayed open-loop on both sides. The player tracks the ball for 900 of every 1,200 ticks, then lets go. Start is pressed at tick 30 of every 600. | 5 serves (9), 5 CPU points (8), 1 CPU WINS, paddle up 579 / down 601 ticks, **40 rally hits (22), \|vx\| up to 3**, 25 wall bounces (21) |
+| `pong-mash` | The existing LCG mash: idle, up, down, Start, up+Start and down+A, a new choice every 8 ticks | 21 serves (20), 21 CPU points (20), 4 CPU WINS, 4 returns to the title (3), paddle up 1,115 / down 1,106, 2 rally hits (4), 23 wall bounces (24) |
+| `pong-score` | P6 and P7 after the serve, by pokes applied on both sides before the tick's phase 1. In each 600-tick cycle: Start at 30; the player sweeps up and down from 40 to 229; P6 at 120 (ball at x −7, vx −1: the CPU scores and serves toward the player); P7 at 220 (`p1` = 4, ball at x 159, vx 1: the player's fifth point, YOU WIN); Start at 260 back to the title | 12 serves, 6 CPU points, 6 player points, 6 YOU WIN, 6 returns to the title. **All 12 poke events land while the main script is in `wait until` with `moving` set**, which S1's D9 asked for. 66 field pokes in all. |
+
+`pong-rally` replaces `pong-track` and `pong-idle` in this comparison: under them the ball was hit at most 6 times, and `|vx|` never passed 2. They are still defined, and `run_all.py` still traces them.
+
+### Figures
+
+Divergences counted as field × tick over 3,600 ticks; 36 fields, 3 liveness tests and 1 pool count are compared per tick:
+
+| interpreter configuration | `pong-rally` | `pong-mash` | `pong-score` |
+|---|---|---|---|
+| `design`: `--order slot --rng design` (04 as written) | 24,361 | 23,320 | 5,109 |
+| `rng-as-rom`: `--order slot --rng s1-lfsr` | 2,720 | 2,235 | 478 |
+| `order-as-rom`: `--order spawn --rng design` | 24,356 | 23,308 | 4,892 |
+| `as-rom`: `--order spawn --rng s1-lfsr` | **0** | **0** | **0** |
+
+The two middle rows calibrate each other: each cause, alone, is caught at its first tick with both sides' statements.
+
+### Divergence 1: `rand` (the ROM departs from 04)
+
+- **First tick:** 1, in every script: `rng.default`, interpreter 1, ROM 44,257 (`$ACE1`). The interpreter is at Title `main: press`, and the ROM's scene trail at `TitleE`. No `rand` has run yet, so this is the seed.
+- **First consequence:** tick 32 (rally, score) or 42 (mash): `Ball.vy`, interpreter 1, ROM −1. Both sides are in `wait 60` (ROM resume `PlayW1`) just after `let r = rand(0, 1)`. The interpreter's xorshift16(1) is `$8181`, and `$8181 mod 2` = 1. The ROM's LFSR step from `$ACE1` gives `$E270`, and `($70 × 2) >> 8` = 0.
+- **Which is wrong:** the ROM. 04 §6 says `rand` is "as drafted": a 16-bit xorshift with shifts (7, 9, 8), seeded 1 at power-on (04 ▸ Semantics the draft didn't cover: "the power-on seed (default 1)"), with `rand(a, b) = a + next() mod (b − a + 1)` ([frame semantics](2026-11-07-frame-semantics.md) line 99). S2's own SM83 routine (rom/num) implements that and matched on 36 cases. S1's `Rand0`/`Range` (spikes/s1/include/rt.inc) is a Galois LFSR (shift right, taps `$B400`, seed `$ACE1`), with a multiply-shift range. It differs in generator, seed and range mapping, and S1's finding asked S2 to copy it. That is a semantic choice, not a numeric rounding, so the interpreter's default stays the design's. `--rng s1-lfsr` exists only to isolate the other cause. **For Ben:** either S1's lowering of `rand` is wrong, or 04 adopts S1's generator. The one-source rule of 04 §6 (`ldh schema tables`) makes either one function. The multiply-shift range is unbiased in a different way from `mod`, and is cheaper on the SM83.
+
+### Divergence 2: phase-3 order of a single kind (the ROM departs from 04's text, and 04's text departs from its ruling)
+
+- **First tick:** 96 (rally, score) or 106 (mash), with the LFSR copied: `actors.Paddle[1].pos.y` (the CPU paddle), interpreter 16,128 (63.0 px), ROM 16,384 (64.0 px). The interpreter is at `Ball h1: if`, `Paddle[1] h0: set` and `Play main: until`. The ROM is at `BallEF`, `PadEF` and `PlayC1`. This is the only field that diverges in this configuration (2,720 / 2,235 / 478 ticks). The CPU paddle runs one tick out of phase, and with a 24-pixel paddle that never changes a hit or a point in these runs.
+- **Mechanism, tick 95:** the ball is at y 68 moving up. The interpreter runs `Ball` (a single kind) before the pool `paddles`, as 04 §3 now says: "the scene's single actors in declaration order, then pools in declaration order". So the CPU paddle sees y 67, and d = 67 + 4 − (64 + 12) = −5 < −4 moves it up. S1's walk (`PlayWalk`: `WALK_POOL PAD0`, then `WALK_POOL BALL0`) lowers `Ball` as a one-slot pool declared after `paddles`, so the paddle runs first, sees y 68 and d = −4, and does not move.
+- **Which is wrong:** by 04's text, the ROM. But the eleventh-round ruling gives as its reason that "it is the walk S1 measured", and S1's walk puts the single kind after the pool. So the ruling's text and its stated reason disagree for the first program it was applied to. **For Ben:** either 04 §3 and §6 say the walk is in declaration order across kinds, single and pooled alike (`pool paddles` is declared before `actor Ball`, which gives S1's order), or S1's walk must visit single kinds first. Both are cheap. The first matches the measured walk. The second matches the text, and the OAM order stated alongside it.
+
+### What was changed in spikes/s2/
+
+- `interp.py`:
+  - `--order slot` (default, 04 §3 as ruled) and `--order spawn` (the pre-ruling "spawn order", which is S1's walk for Pong). The phase-3 walk, `emit`, phase 4 and the trace's `at` all use the one order.
+  - `--rng design` (default) and `--rng s1-lfsr`.
+  - `pal` and `anim` added to every actor's root fields (01 ▸ actor body), so that the ROM's are compared.
+  - Pokes from `programs.POKES`, applied before phase 1.
+  - The DAS and event cases are unaffected; `run_all.py` re-run gives 0 unexpected results.
+- `oracle.py`:
+  - `$live`, `$pools`, `$at` (prints the ROM's statement through the `.sym`) and `$excluded`.
+  - A u16 tick counter and `$hex` addresses.
+  - Pokes sent as `writes` at the stop before their tick.
+  - A per-field list of first tick and count.
+- `s1layout.py` (new): the adapter above.
+- `pong_oracle.py` (new): builds the ROM, adapts the layout, and runs 4 configurations × 3 scripts.
+- `programs.py`: `pong-rally`, `pong-score` and `POKES`.
+- `trace.md`: the reconciled convention and the new layout keys.
+
+### Reproduce
+
+gbcli 0.1.0 (SameBoy ea667ad+patches.b0f50798), binary mtime Nov 7 18:03:14 2026, gbcli `main` at `43c1122`; RGBDS 1.0.4; Python 3.14.7. WORKDIR is a scratch directory, and the driver makes WORKDIR/.gbcli/ itself.
+
+- `python3 -I spikes/s2/pong_oracle.py WORKDIR` prints every first divergence, the table above, and the coverage of each script. It exits 1 while the `design` row is nonzero. It builds with `gbcli build . --src rom/pong --include include --include ../s3/include --out WORKDIR/pong.gb` from spikes/s1/, and deletes the `spikes/s1/build/` it creates.
+- One cell by hand: `python3 -I spikes/s2/s1layout.py spikes/s1/layout.json WORKDIR/pong.sym WORKDIR/pong-layout.json`, then `python3 -I spikes/s2/interp.py pong pong-rally 3600 WORKDIR/t.jsonl --order spawn --rng s1-lfsr`, then `python3 -I spikes/s2/oracle.py WORKDIR/t.jsonl WORKDIR/pong.gb WORKDIR/pong-layout.json pong-rally WORKDIR`.
+- It was run twice, in fresh workdirs, with identical figures.
+
+### Not compared, and why
+
+- `camera.x`/`y`: Pong has no camera, and S1's ROM has no camera symbol. The interpreter's 0, 0 is printed as "not compared".
+- `gen` is compared, but Pong never kills, so it is 0 throughout on both sides. A kill/respawn case is the platformer's or S0's to cover.
+- The CPU paddle never misses, because the ball's |vy| is 1 and the paddle moves 1 px a tick. So the player can score only by poke, which is why `pong-score` exists.

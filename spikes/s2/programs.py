@@ -142,12 +142,69 @@ def lcg_script(seed, choices, hold):
     return f
 
 
+def pong_score(t):
+    c = t % 600
+    keys = {"start"} if c in (30, 260) else set()
+    if 40 <= c < 230:
+        keys |= {"up"} if (c // 20) % 2 else {"down"}
+    return keys
+
+
+_rally = []
+
+
+def pong_rally(t):
+    """The keys of a player who tracks the ball for 900 ticks of every 1,200
+    and then lets go (so the CPU scores), with Start at 30 of every 600: a
+    key log made once by a closed-loop run of the interpreter in S1's
+    configuration (--order spawn --rng s1-lfsr, the one the ROM matches), then
+    replayed open-loop on both sides. Long rallies reach the speed-ups."""
+    if not _rally:
+        import interp
+        log = []
+
+        def ctrl(k):
+            keys = {"start"} if k % 600 == 30 else set()
+            ball = m.singles.get("Ball")
+            if m.scene_name == "Play" and ball is not None and ball.live and k % 1200 < 900:
+                pad = m.pools["paddles"][0]
+                d = (ball.fields["pos.y"][0] + 4 * 256) - (pad.fields["pos.y"][0] + 12 * 256)
+                keys |= {"up"} if d < -2 * 256 else {"down"} if d > 2 * 256 else set()
+            log.append(keys)
+            return keys
+        m = interp.Machine(PONG, ctrl, order="spawn", rng="s1-lfsr")
+        for _ in range(3600):
+            m.tick()
+        _rally.extend(log)
+    return _rally[t] if t < len(_rally) else set()
+
+
+def px(n):
+    return n * 256
+
+
+# Pokes, applied before the tick's phase 1 on both sides (a test's `poke`),
+# as {tick: [(field path, raw value)]}. pong-score's land after the serve,
+# while the main script is in `wait until` (S1 D9: P6/P7 as first transcribed
+# poked inside `wait 60`, where the reset that follows undoes them).
+P6 = [("actors.Ball[0].pos.x", px(-7)), ("actors.Ball[0].pos.y", px(72)),
+      ("actors.Ball[0].vx", -1), ("actors.Ball[0].vy", 1), ("actors.Ball[0].moving", 1)]
+P7 = [("vars.p1", 4), ("actors.Ball[0].pos.x", px(159)), ("actors.Ball[0].pos.y", px(72)),
+      ("actors.Ball[0].vx", 1), ("actors.Ball[0].vy", 1), ("actors.Ball[0].moving", 1)]
+POKES = {"pong-score": {**{600 * c + 120: P6 for c in range(6)},
+                        **{600 * c + 220: P7 for c in range(6)}}}
+
 SCRIPTS = {
     # Pong: start taps reach Play and leave Result; the CPU plays an idle player
     "pong-idle": lambda t: {"start"} if t % 300 == 30 else set(),
     # the player sweeps up and down; a start tap every 600 ticks
     "pong-track": lambda t: ({"start"} if t % 600 == 30 else set()) | ({"up"} if (t // 40) % 2 else {"down"}),
     "pong-mash": lcg_script(7, [set(), {"up"}, {"down"}, {"start"}, {"up", "start"}, {"down", "a"}], 8),
+    # the P6/P7 cases after the serve, by pokes (POKES), each 600-tick cycle:
+    # Start into Play, the player sweeps both ways, the CPU's point (P6), the
+    # player's fifth (P7), YOU WIN, Start back to the title
+    "pong-score": pong_score,
+    "pong-rally": pong_rally,
     # the order cases
     "das": lambda t: {"right"} if 5 <= t < 45 or t == 60 or 70 <= t < 91 else set(),
     "event": lambda t: {"a"} if t in (5, 7, 20, 21, 30) else set(),

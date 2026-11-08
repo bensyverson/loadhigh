@@ -6,10 +6,10 @@
 1. the order cases: build rom/das, rom/ev, rom/ev_swapped; trace das and
    event in the interpreter; compare each ROM through oracle.py (ev_swapped
    must diverge: it is the calibration).
-2. Pong in the interpreter: 3,600 ticks under each of its three key scripts,
-   traces written to WORKDIR/pong-*.jsonl for the ROM comparison once S1's
-   build and layout exist (oracle.py TRACE ROM LAYOUT SCRIPT WORKDIR).
-The numeric cases are num.py's; R15 is r15.py's.
+2. Pong in the interpreter: 3,600 ticks under each of the first key scripts,
+   traces written to WORKDIR/pong-*.jsonl.
+The numeric cases are num.py's; R15 is r15.py's; the Pong comparison against
+S1's ROM is pong_oracle.py's.
 """
 
 import os
