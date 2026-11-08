@@ -125,7 +125,48 @@ EVENT = {
         "main": [("loop", [("yield",)])]}},
 }
 
-PROGRAMS = {"pong": PONG, "das": DAS, "event": EVENT}
+# Spike S0's program, spikes/s0/s0.ldh, statement for statement; each statement's
+# last element is its source line ("@Ln"), which the trace's `at` and `wrote` carry.
+# An `if` always has its else list, so the tag never reads as one.
+S0 = {
+    "start": "Play", "lines": True,
+    "display": {"B": 170, "E": 5, "H": 8},     # 06 ▸ The target seam: the profile's B, E, H
+    "vars": [("misses", "u8", 0)],
+    "procs": {},
+    "actors": {
+        "Paddle": {"size": (8, 24), "fields": [], "main": None, "handlers": [
+            {"on": ("every",), "body": [
+                ("if", "held.up && pos.y > 8", [("set", "pos.y", "-=", "2", "@L8")], [], "@L8"),
+                ("if", "held.down && pos.y < 120", [("set", "pos.y", "+=", "2", "@L9")], [], "@L9"),
+            ]},
+        ]},
+        "Ball": {"size": (8, 8), "main": None, "fields": [("vx", "i8", -1), ("vy", "i8", 1)], "handlers": [
+            {"on": ("hit", "Paddle", "p"), "body": [
+                ("set", "vx", "=", "3", "@L15"), ("wait", 8, "@L15"), ("set", "vx", "=", "2", "@L15")]},
+            {"on": ("every",), "body": [
+                ("set", "pos.x", "+=", "vx", "@L17"),
+                ("set", "pos.y", "+=", "vy", "@L18"),
+                ("if", "pos.y <= 8 || pos.y >= 136", [("set", "vy", "=", "-vy", "@L19")], [], "@L19"),
+                ("if", "pos.x >= 152", [("set", "vx", "=", "-2", "@L20")], [], "@L20"),
+            ]},
+        ]},
+    },
+    "scenes": {"Play": {"handlers": [], "main": [
+        ("spawn", "Paddle", {"pos": ("8", "64")}, None, None, "@L24"),
+        ("spawn", "Ball", {"pos": ("80", "72")}, None, "b", "@L25"),
+        ("loop", [
+            ("text", "MISS {misses}", "@L27"),
+            ("until", "b.pos.x < 0", "@L28"),
+            ("set", "misses", "+=", "1", "@L29"),
+            ("setpos", "b", "80", "72", "@L30"),
+            ("set", "b.vx", "=", "-1", "@L31"),
+            ("rand", "r", "0", "1", "@L32"),
+            ("set", "b.vy", "=", "if(r == 0, -1, 1)", "@L33"),
+        ], "@L26"),
+    ]}},
+}
+
+PROGRAMS = {"pong": PONG, "das": DAS, "event": EVENT, "s0": S0}
 
 
 def lcg_script(seed, choices, hold):
@@ -179,6 +220,36 @@ def pong_rally(t):
     return _rally[t] if t < len(_rally) else set()
 
 
+_s0_track = []
+
+
+def s0_track(t):
+    """S0: the keys of a player who keeps the paddle's center on the ball's
+    for ticks 0-299 and 420-599 and holds the paddle away from it, pressing the
+    side the ball is not on, in between (so the ball is missed): a key log made
+    once by a closed-loop interpreter run, replayed open-loop on both sides, as
+    pong-rally is."""
+    if not _s0_track:
+        import interp
+        log = []
+
+        def ctrl(k):
+            keys = set()
+            ball, pad = m.singles.get("Ball"), m.singles.get("Paddle")
+            if ball is not None and pad is not None and ball.live and 300 <= k < 420:
+                keys = {"down"} if ball.fields["pos.y"][0] < 72 * 256 else {"up"}
+            elif ball is not None and pad is not None and ball.live:
+                d = (ball.fields["pos.y"][0] + 4 * 256) - (pad.fields["pos.y"][0] + 12 * 256)
+                keys = {"up"} if d < -2 * 256 else {"down"} if d > 2 * 256 else set()
+            log.append(keys)
+            return keys
+        m = interp.Machine(S0, ctrl)
+        for _ in range(600):
+            m.tick()
+        _s0_track.extend(log)
+    return _s0_track[t] if t < len(_s0_track) else set()
+
+
 def px(n):
     return n * 256
 
@@ -205,6 +276,14 @@ SCRIPTS = {
     # player's fifth (P7), YOU WIN, Start back to the title
     "pong-score": pong_score,
     "pong-rally": pong_rally,
+    # S0 (spikes/s0/): no keys; a tracking player (s0_track); a mash that
+    # includes both directions at once and the buttons the program ignores
+    "s0-idle": lambda t: set(),
+    "s0-track": s0_track,
+    "s0-mash": lcg_script(11, [set(), {"up"}, {"down"}, {"up", "down"}, {"a"}, {"start", "up"}], 6),
+    # S0, added after the pre-registered run (finding ▸ Up and Down at once): the
+    # same mash with no opposing directions, since gbcli never latches Up with Down
+    "s0-mash2": lcg_script(11, [set(), {"up"}, {"down"}, {"down", "a"}, {"a"}, {"start", "up"}], 6),
     # the order cases
     "das": lambda t: {"right"} if 5 <= t < 45 or t == 60 or 70 <= t < 91 else set(),
     "event": lambda t: {"a"} if t in (5, 7, 20, 21, 30) else set(),

@@ -3,7 +3,7 @@
 
   python3 -I spikes/s2/interp.py PROGRAM SCRIPT TICKS OUT.jsonl [--order decl|singles-first] [--rng design|s1-lfsr]
 
-PROGRAM is one of programs.PROGRAMS (pong, das, event); SCRIPT names a key
+PROGRAM is one of programs.PROGRAMS (pong, das, event, s0); SCRIPT names a key
 script in programs.SCRIPTS (and its pokes, if any, in programs.POKES). Writes
 one trace record per tick (trace.md).
 
@@ -174,6 +174,16 @@ class Machine:
         self.held, self.prev = set(), set()
         self.writes, self.played = [], []
         self.goto_pending = None
+        # S0 additions, active only for a program that asks (Pong's trace is unchanged):
+        # "lines": statements carry "@Ln" source tags, and each record lists the
+        # tick's writes in order as [path, "@Ln"] ("wrote"), to localize a divergence.
+        # "display": {B, E, H}: 04 §7's tick-locked drain of the visible lane,
+        # replayed (each `text` one entry of length + E; a group header H in a tick
+        # that has an entry) and traced as 06 ▸ Trace's `display`.
+        self.lines = prog.get("lines", False)
+        self.cur, self.wlog = None, []
+        self.disp = prog.get("display")
+        self.vqueue, self.tick_items, self.tear = [], [], 0
         self.start_scene(prog["start"])
 
     def init(self, t, e):
@@ -273,6 +283,14 @@ class Machine:
             return a.fields[key]
         return where.fields[key] if kind == "obj" else where[key]
 
+    def path_of(self, kind, where, key):
+        """A written field's trace path (trace.md ▸ Record), for the write log."""
+        if kind == "vars":
+            return f"vars.{key}"
+        if where is self.scene:
+            return f"scene_fields.{key}"
+        return f"actors.{where.kind}[{where.slot}].{key}"
+
     def write(self, name, v, env, owner):
         kind, where, key = self.lookup(name, env, owner)
         if kind == "env":
@@ -280,6 +298,8 @@ class Machine:
             return
         if kind == "single":
             where, kind = self.singles[where], "obj"
+        if self.lines:
+            self.wlog.append([self.path_of(kind, where, key), self.cur])
         store = where.fields if kind == "obj" else where
         store[key] = to_type(v, store[key][1])
 
@@ -338,6 +358,7 @@ class Machine:
     def block(self, stmts, owner, env, label):
         for st in stmts:
             owner.at[label] = st[-1] if isinstance(st[-1], str) and st[-1].startswith("@") else st[0]
+            self.cur = owner.at[label]
             yield from self.stmt(st, owner, env, label)
             if self.goto_pending and owner is self.goto_issuer:
                 return
@@ -397,6 +418,8 @@ class Machine:
             lo, hi = (self.eval(parse(x), env, owner) for x in st[2:4])
             v, self.rng["default"] = self.rand(self.rng["default"], to_type(lo, N.I16)[0], to_type(hi, N.I16)[0])
             env[st[1]] = (v, N.I16)
+            if self.lines:
+                self.wlog.append(["rng.default", self.cur])
         elif op == "goto":
             self.goto_pending, self.goto_issuer = st[1], owner
             return
@@ -404,6 +427,9 @@ class Machine:
             self.emit(st[1])
         elif op in ("play", "text"):
             (self.played if op == "play" else self.writes).append((self.ticks, st[1]))
+            if op == "text" and self.disp:
+                s = re.sub(r"\{(\w+)\}", lambda m: str(self.read(m.group(1), env, owner)[0]), st[1])
+                self.tick_items.append(len(s) + self.disp["E"])
         elif op == "call":
             yield from self.block(self.p["procs"][st[1]], owner, env, label)
         else:
@@ -529,7 +555,29 @@ class Machine:
         if self.goto_pending:
             target, self.goto_pending = self.goto_pending, None
             self.start_scene(target)
+        if self.disp:
+            self.drain()
         self.ticks += 1                                            # phase 6 ends the tick
+
+    def drain(self):
+        """The tick's group closes and publishes, then one drain of B runs (04 §7,
+        visible lane only). A group is [header, entries…] with a count of entries
+        applied; the drain stops before an item that does not fit, and a stop that
+        leaves a group with an entry applied and one pending is a tear."""
+        if self.tick_items:
+            self.vqueue.append({"items": [self.disp["H"]] + self.tick_items, "applied": 0})
+            self.tick_items = []
+        budget = self.disp["B"]
+        while self.vqueue:
+            g = self.vqueue[0]
+            while g["items"] and g["items"][0] <= budget:
+                budget -= g["items"].pop(0)
+                g["applied"] += 1
+            if g["items"]:
+                if g["applied"] > 1:          # the header and at least one entry
+                    self.tear += 1
+                return
+            self.vqueue.pop(0)
 
     def record(self):
         def enc(v):
@@ -545,7 +593,14 @@ class Machine:
                 "camera": {"x": 0, "y": 0}, "rng": dict(self.rng),
                 "at": {o.kind + (f"[{o.slot}]" if o.pool else ""): dict(o.at)
                        for o in [self.scene] + self.owners()},
-                "measured": None, "budget": None}
+                "measured": None, "budget": None,
+                **({"wrote": self.take_wlog()} if self.lines else {}),
+                **({"display": {"backlog": {"visible": sum(sum(g["items"]) for g in self.vqueue), "double": 0},
+                                "shown": 0, "pending": 0, "tear": self.tear}} if self.disp else {})}
+
+    def take_wlog(self):
+        w, self.wlog = self.wlog, []
+        return w
 
 
 def main():

@@ -45,3 +45,7 @@ A `--keys` release that falls after a `--until` stop is dropped, so the button s
 ## 2026-11-07 — rule: "commit all uncommitted files together" sweeps in agents' half-written files
 
 AGENTS.md ▸ Git says to commit every uncommitted file together, and delegation.md lets a lone agent write in the main checkout. With several agents writing new files in the main checkout at once, `git add -A project` in an unrelated commit (`87d90d6`) committed two recommendation docs and the S4(2) log mid-draft. While agents write in the main checkout, stage by path; the shared rule should say so.
+
+## 2026-11-07 — gbcli masks opposing directions; `python3 -I` ignores PYTHONDONTWRITEBYTECODE; session-less batch needs `--dir`
+
+gbcli never reports Up with Down or Right with Left: it masks Down under Up and Left under Right, in either press order, so a key script that presses both diverges from an interpreter that takes the script's set as given (S0's `s0-mash`). `python3 -I` ignores environment variables, `PYTHONDONTWRITEBYTECODE` included, so interp.py runs leave `__pycache__` in `spikes/`; delete it or pass `-B`. `gbcli batch` with no session still needs `--dir WORKDIR` pointing at a `.gbcli/` store when run from a source directory. S1's `rt.inc` hard-codes `DRAIN_B EQU 176`, so ROMs that include it cannot take S3(b)'s 170.
