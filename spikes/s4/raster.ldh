@@ -6,8 +6,8 @@ game Raster { target: dmg, edition: 1 }
 
 use std.bands
 
-picture title_art 160x144 from "assets/pictures/title.png"
-picture road_art 160x144 from "assets/pictures/road.png"
+picture title_art 160x144 from "assets/bg/title.png"
+picture road_art 160x144 from "assets/bg/road.png"
 sprite car 32x16 (body)
 sprite rival_far 8x8 (body)
 sprite rival_mid 16x8 (body)

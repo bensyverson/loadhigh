@@ -26,7 +26,7 @@ tilepal floor floor_pal, grass floor_pal, wall wall_pal
 
 map room1 cell 8 ram legend {
   '#': wall, '.': floor, ',': grass, 'L': door_locked,
-  '@': floor spawn Hero, 'M': floor spawn OldMan,
+  '@': floor, 'M': floor,   // the scene spawns Hero at `arrive` and OldMan; a legend spawn too would make the statement's fail (S4(2) T :190)
 } """
 #########LL#########
 #..................#

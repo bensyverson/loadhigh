@@ -13,9 +13,9 @@ sprite hero 16x16 (down1, down2, up1, up2, side1, side2) {
 }
 tiles world_tiles (wall, water, floor, grass, inn, save_crystal, town_floor)
 tileprops world_tiles { solid: [wall, water] }
-picture slime_art 48x48 from "assets/pictures/slime.png"
-picture bat_art 48x48 from "assets/pictures/bat.png"
-picture golem_art 48x48 from "assets/pictures/golem.png"
+picture slime_art 48x48 from "assets/bg/slime.png"
+picture bat_art 48x48 from "assets/bg/bat.png"
+picture golem_art 48x48 from "assets/bg/golem.png"
 sfx hit_sfx heal_sfx flee_sfx
 song overworld_song
 song battle_song
@@ -451,7 +451,7 @@ task act(who: party.Index, a: Action) -> bool {
 
 task enemy_attack(f: foes.Index) {
   let n = living_party_count()
-  let r = rand(0, n - 1)
+  let r = rand(0, (n - 1) as u8)   // n >= 1 here; u8 - 1 is i16 (04 §6), so as u8 (S4(2) T :454)
   let t = nth_living_member(r)
   await msg("{foes[f].name} attacks!")
   let r2 = rand(0, foes[f].atk / 4)

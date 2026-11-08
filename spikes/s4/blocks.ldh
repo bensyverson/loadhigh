@@ -258,7 +258,7 @@ proc draw_piece() {
 proc draw_preview() {
   for (n, b) in preview_cells {
     let c = cell_of(Play.next, 0, n)
-    b.pos = (112 + c.x * 8, 16 + c.y * 8)
+    b.pos = (112 + (c.x as i8) * 8, 16 + (c.y as i8) * 8)   // as draw_piece does; u8 * 8 is u16, which px refuses (S4(2) T :261)
     b.frame = Play.next as u8
   }
 }
