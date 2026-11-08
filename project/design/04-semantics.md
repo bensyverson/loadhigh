@@ -95,7 +95,7 @@ Adopted. Clarified: `suspend others { }` is relative to the *scene*: the suspend
 
 **Changed** from the draft: fixed-point products floor (arithmetic shift) rather than truncating toward zero, because that is what the SM83 does in bounded cycles and what every GBDK fixed-point library does [R]; `as` to an integer floors for the same reason. **Revision 1:** the draft had the product rule both ways between parts 3 and 4 (review F3); the subtraction and product widening rules are new, chosen so the review's two cited bugs (`hp - d` underflow, `56 * age` overflow) are caught or prevented by type, which the draft claimed and did not deliver. Both are in S2's torture corpus.
 
-- **`sin`, `rand`, `aim`** as drafted. The `SIN`, `ATAN` and `rand` sequences are emitted by `ldh schema tables --json` from one Rust function that both the interpreter and the compiler's table emitter call, so there is one source.
+- **`sin`, `rand`, `aim`** as drafted, except that **the `SIN` table is scaled to 256** (`round(256·sin)`, read directly as `fx`), not the draft's 127 (ruled, rulings ▸ Tenth round 2; S2 found the 127 table alone off by up to 1.85/256). The `SIN`, `ATAN` and `rand` sequences are emitted by `ldh schema tables --json` from one Rust function that both the interpreter and the compiler's table emitter call, so there is one source.
 - **`rand` streams:** `rand(a, b)` uses the scene's default stream; `rng name` declares a named stream as a `var`-like item (`rng bag seeded 7`), used as `bag.rand(a, b)`. A link game's garbage lines would use their own stream (blocks/S:216; link is outside edition 1).
 
 ## 7. Drawing

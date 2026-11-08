@@ -88,7 +88,7 @@ owner_body: (member (TERM member)*)? TERM?
 ?member: scene_decl | field | handler | stmt
 scene_decl: "map" IDENT ("[" expr "]")? | "hud" ("top" | "bottom") INT | "messages" "rows" INT "at" "row" INT  // `map`: rulings ▸ Sixth round 1
 field: IDENT ":" type ("=" expr)?
-pool: "pool" IDENT ":" IDENT "[" INT "]"
+pool: "pool" IDENT ":" IDENT "[" (INT | IDENT) "]"  // a literal or a top-level let (rulings ▸ Tenth round 1)
 start_item: "start" IDENT
 
 handler: trigger ("when" expr)? block

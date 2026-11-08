@@ -100,3 +100,11 @@ Noted, not ruled: `const` (top-level compile-time constants, usable in sizes) re
 2. **A scene's map may be chosen from a known set: `map LEVELS[level_no]`**, with `LEVELS` a top-level `let` array of map handles, indexed once at scene start; budgets are over the set's worst case and spawns are the union. *Why:* Sokoban and the scroller choose their level's map at scene start (S4's residual G21), the limit Ben expected the sixth round to meet; this keeps every map a scene can show known at compile time. `show map` (mid-scene swaps) stays in the backlog.
 
 Noted, not ruled: a pool's capacity is a literal in the grammar (`Shot[8]`); whether it may name a top-level `let` is open.
+
+## Tenth round: spike follow-ups (2026-11-07)
+
+Ben accepted the main thread's recommendations.
+
+1. **A pool's capacity may name a top-level `let`** (`pool shots: Shot[MAX_SHOTS]`). *Why:* a top-level `let` is a compile-time constant since the ninth round, and it is what an agent writes.
+2. **R15: a 256-scaled `SIN` table, and a bound of 4/256 per aim component for later runs.** S2's FAIL stands as recorded; this is the design change it calls for. "Every spec constant exact" is dropped, since ruling 5 already accepts inexact literals with a warning. *Why:* the 256 table is free and halves the error; the remaining error, 0.014 px a frame, is invisible, so the old bound was stricter than any game needs.
+3. **S3(c)(d)'s gaps, as fixes:** the split's registers are restored on every frame, lag frames included; **B = 170**, measured with the STAT work (E = 5); the tear count is kept in constant time from a running count at append; S3(c)'s impossible 10-objects-on-96-lines setup is restated as the two-ROM run it was; `ldh budget` charges 67 M per band line.

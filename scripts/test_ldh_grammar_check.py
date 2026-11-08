@@ -300,6 +300,10 @@ class Parse(unittest.TestCase):
         # Ninth-round ruling: `let` replaces `const` at the top level.
         self.ok("let SPEED: fx = 1.5\nlet MAX_SHOTS: u8 = 8\n")
 
+    def test_pool_capacity_may_name_a_top_level_let(self):
+        # Tenth-round ruling 1.
+        self.ok("let MAX_SHOTS: u8 = 8\npool shots: Shot[MAX_SHOTS]\n")
+
     def test_const_is_reserved_and_no_longer_declares(self):
         self.bad("const SPEED: fx = 1.5\n")
 
