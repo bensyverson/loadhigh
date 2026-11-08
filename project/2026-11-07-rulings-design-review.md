@@ -89,3 +89,7 @@ Applied without a ruling, as plain corrections: `std.bands` for `std.raster` (G5
 1. **`let` binds a constant and `var` a mutable local, as in Swift.** At the top level `var` stays program-wide storage; a protocol field marked `let` is read-only; bare fields in actors, scenes and protocols stay mutable, so mutable is the default and `let` is the marker. Assigning a `let` is D-LET-REASSIGNED, fixable to `var`; an unwritten `var` local is the lint L-VAR-NEVER-MUTATED, fixable to `let`. *Why:* the main thread noticed that part 3's `let x = 0; x = 300` made `let` a mutable local while the fifth round made a protocol `let` read-only, one word with two meanings that a Swift-trained agent would trip on; Ben preferred two words over JavaScript's three. The grammar gained a local `var` statement, and nineteen reassigned `let`s in the S4 corpus became `var`.
 
 Noted, not ruled: `const` (top-level compile-time constants, usable in sizes) remains a third word; folding it into a top-level `let` that must be compile-time is possible, and the S4 corpus's usage should decide.
+
+## Eighth round: keep an NES target possible (2026-11-07)
+
+1. **Edition 1 must not close the door on an NES target**, the closest machine and the most likely second target. No port is planned. *Why:* the language's model (waiting scripts, the three callables, scenes, pools, the oracle) is target-neutral, and keeping Game Boy facts out of its words is cheap while the design is paper. Applied through the portability audit (job leaf `eyPDLd`) and an NES 2 KB RAM paper figure asked of S1.
