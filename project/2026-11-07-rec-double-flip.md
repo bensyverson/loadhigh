@@ -70,3 +70,72 @@ Interpreter cost of option 1: a drain model of roughly 200–300 lines of Rust. 
 ## For Ben, in plain terms
 
 When the game redraws a whole screen twice in quick succession, the second redraw can show up to a few frames late. Meanwhile the moving characters are drawn over the old background, never a broken picture. Should that short delay be allowed and predicted exactly by the test tool, with an opt-in for a game to wait for the redraw to show (recommended)? Or should the game's own logic always pause until the new screen shows?
+
+## Independent break (Fable, 2026-11-07): AGREE, with six amendments
+
+Briefed with the proposal's conclusion, the findings and the design, not this doc's reasoning. Its verdict, verbatim from its report file (`4BHt8V-break.md`, session scratchpad; probe `4BHt8V-drainsim.py`), follows.
+
+> # Breaker's verdict on the double-flip proposal (4BHt8V, 2026-11-07)
+> 
+> Read without `project/2026-11-07-rec-double-flip.md`, as briefed. Sources: 04 §3, §7, §11; 05 ▸ Background, Cuts; 06 ▸ Interrupts, Memory layout, Trace; 10 ▸ S3; the two S3 findings; the spike's `hwlayer.inc`, `harness.inc`, `b3_double.inc`, `b_common.inc`, `s3b.py`. One probe: a drain-model simulation at `/private/tmp/claude-501/-Users-ben-git-loadhigh/189418f0-7053-477e-af12-bdf5a1206a2f/scratchpad/4BHt8V-drainsim.py` (`python3 -I` on that path).
+> 
+> ## Verdict: AGREE, with six amendments that do not change the substance
+> 
+> The core move is sound: once the drain runs exactly once per published tick, the queue's state is a function of the program's writes alone, so the interpreter can replay it and the flip tick, the backlog and the tear count all become computable. I tried the cases the brief names and found no case where the two sides compute a different flip tick, provided the amendments below are adopted. I found no new divergence source that is not already a declared shared contract (like `ldh-tables`), and the two-lane order is observable but not in a way that is worse than today's single queue. The evidence is consistent with the model but weaker than claimed (below).
+> 
+> ## Case by case
+> 
+> - **Lag frames.** Tick-locking makes them invisible to the queue; the ROM's extra VBlanks do nothing. That is the whole point and it holds. Today's handler drains on every VBlank (`spikes/s3/include/hwlayer.inc:151` `jr z, .drain` and `:209–211`; line numbers are from the file as of 22:01, which S3(e)'s cut-timer work is editing concurrently), which is why `tear` could not be compared (04 §7 "a backlog … keeps draining on lag frames"; §11 check C5). The proposal reverses that sentence; 04 §7 and 05 ▸ Background must be edited, not appended to.
+> - **Cuts and the implicit cut.** The LCD-off flush drains everything unbudgeted (`hwlayer.inc:751–784`, `FlushPublished`; 05 ▸ Cuts K1), so a cut zeroes the backlog and executes every pending flip while nothing is visible. Both sides agree: backlog 0, shown buffer = latest commit, from the first tick after the cut. No issue.
+> - **`goto X seamless`.** The old scene's backlog (twins included) survives the change and keeps draining B per tick under the new scene's first ticks; the new scene's first-tick writes queue behind it. Deterministic, but it means the backlog and `hMapSelect` are *program-level* state, not scene state, and there is physically one shown-buffer bit (LCDC bit 3), not one per map. Amendment 1 below.
+> - **Queue full.** The blocked drain is deterministic as long as it is "one drain per retry": the number of retries depends only on queue contents. Two cautions. (a) "Full" is a physical-bytes condition (8-byte headers, padding, a ring's wrap), so the interpreter must model the queue's physical encoding, not only charged bytes. (b) A blocked drain can execute a flip on a lag frame, which shows the new background under the previous tick's objects for that frame; the trace agrees, the picture is mixed. Amendment 2.
+> - **HUD groups across a budget stop.** With the visible lane first, a visible group can be split only by the visible lane's own excess over B, which is already the error/opt-in case. The lane split removes the one way today's FIFO could stall a HUD or a streamer column behind twins. No new failure.
+> - **Kills and spawns.** They do not touch the queue; `pending` is read-only. No interaction.
+> - **STAT and raster.** The split and the bands never drain (06 ▸ "Spare HBlank windows … edition 1 does not"), K3 is unchanged, and a lag frame's `StatLagRestore` path must simply stop falling through to the drain. No issue.
+> 
+> ## Does the two-lane order break commit-group atomicity? Observable?
+> 
+> Yes, it is observable, in exactly one way: a tick that writes a visible map (HUD rows of a shared `double` map, a window, tile data) *and* commits a `double` redraw shows the visible part on its own tick and the flip when the double lane reaches it. Under today's FIFO the two would wait together (05 ▸ Background queues the next entries "behind the catch-up"), so FIFO is atomic across lanes but stalls every visible write, HUD counters and streamer columns included, for the whole backlog. The lane split is the right trade, and `pending` is the author's tool (`wait until !well.pending; text score`). But 04 §7's "a tick publishes its whole frame at once" is now false for two things, the flip and anything in the other lane, and must say so. For the blocks game the panel is on the background beside the well (05 ▸ blocks), i.e. in the double lane, so it stays atomic with the well; the HUD-sharing case is the one that desyncs. Amendment 3.
+> 
+> Within a lane, order and atomicity are unchanged: twins still precede the next redraw's entries into the same physical map, which matters where they overlap (run 3: A's twins cover columns 0–19, B writes 12–31; `b3_double.inc:5–6`).
+> 
+> ## Does compared `tear`/backlog leak timing in a way 04 §11 forbids?
+> 
+> §11 forbids comparing what the interpreter cannot compute. The proposal makes these computable by freezing B, E, the per-record charges and the entry shaping as semantic constants, so it satisfies §11's letter and intent. What it does do, and should say plainly: **B and E stop being budgets and become semantics.** A game that reads `pending` behaves differently under a different B (a per-game override, a GBC or NES profile), and a re-measurement of B is a semantics change, edition-level. The portability audit and 06 ▸ The target seam should list B/E as behavior-affecting profile constants. Acceptable, because the alternative is a flip tick nobody can predict.
+> 
+> Two definitional gaps that would become real divergence sources if left open (amendment 4):
+> - `tear` must be defined per *drain stop*, not per torn *frame*: under tick-locking a torn picture persists through lag frames, so a per-frame count is still timing-dependent. The spike counts per stop (`hwlayer.inc:641` `TearScan`, called once per drain from the handler).
+> - 05 ▸ Background says a stop "that leaves an entry … addressed to the visible map pending is a tear"; the spike counts only when some visible entry of the stopped group drained *and* some is pending (`hwlayer.inc:637–639`, the comment above `TearScan`). These differ for a wholly pending group. Pick one; the tenth-round O(1) count must implement that one.
+> 
+> ## Is the interpreter's drain really the ROM's drain? The shared-contract requirement
+> 
+> The flip tick is sensitive to one E. So the following must be one function both executors call, the way `ldh-tables` is for arithmetic: how `settile`, `text`, `blit`, `anim` and the streamer chunk into entries (one entry per row? per cell? the 128-byte cap at `hwlayer.inc:951`), the page-split rule (`hwlayer.inc:975`; S3(a)(b) choice 7), the per-lane group header (one header per lane per tick, or only when the lane has entries?), and the twins' count and position. Today an approximation serves the budget checker; under the proposal an off-by-one entry is a tick-shifted flip and an oracle divergence. This is a requirement, not a flaw, and it has a benefit: the oracle then verifies the budget checker for free. Amendment 5.
+> 
+> ## The group-header charge (SUSPECTED, arithmetic from S3(a)'s own calibration)
+> 
+> S3(a)'s calibration (finding, line 46) puts a group record at 25 M plus a 7 M loop head = 32 M real; charged E = 5 × 4.5 = 22.5 M, an under-charge of 9.5 M per header, and a flip is similar. Entries are charged near-exactly (20-byte: 112 real vs 112.5). The 5% margin at B = 170 is about 40 M. Under the proposal a `double` backlog starves the per-tick headers behind it for up to the stated 7–8 ticks, so a later drain can meet 7–8 headers plus entries in one go: 8 × 9.5 = 76 M over, past the margin, and the trailing entry's bytes land in line 0's mode 3 and are silently dropped (04 §7 [V]: writes after mode 3 starts are ignored), which no counter and no trace field sees. Fix: charge non-entry records ⌈32 ÷ 4.5⌉ = 8, or append no header for a lane with no entries. Cheap, and it should be pinned before the charges become semantics. Amendment 6.
+> 
+> ## Is the evidence what it claims?
+> 
+> - The checked-in tree still has the old model and budget (`spikes/s3/s3b.py:89` `if c == 13`, `spikes/s3/include/b_common.inc:4` `DRAIN_B EQU 176`), so the 600/600 run is not reproducible from the tree as it stands; the edits must land with the finding.
+> - **The result does not discriminate.** The simulation (`4BHt8V-drainsim.py`) gives flip-shown ticks `{10 ← 10, 16 ← 13}` at **both** B = 170 and B = 176, and the original 57-frame finding already was this prediction: 19 cycles × lags 1, 2, 3 at c = 13–15 (S3(a)(b) finding, line 81) is a flip at c = 16. So `b3_double` 600/600 at 170 restates a fit the old data already contained, and would also hold at 176. What the run shows is that the byte-charge model fits one traffic pattern; it does not show sensitivity to B.
+> - **What it does not exercise:** tick-locked drain (the spike's main loop halts, so frames = ticks and the ROM's per-frame drain is indistinguishable from a per-tick one; S3(c)(d) line 46 reports `wLagFrames = 1`), two lanes (run 3's redraw ticks append only double records and twins; the HUD is drawn once at init, `b3_double.inc:24–28`), `pending`, a full queue (linear queue, QSIZE 2048), compared `tear`.
+> - **`b3h_double_hud` 600/600 at 170 is new information** and the better half of the evidence: at 176 it had 60 undiagnosed mismatches that "match no tick" (S3(c)(d) lines 96–100). Their vanishing at 170 fits a drain overrun past line 0 (7 M margin at 176 with the STAT work), but that is my inference; the recommendation should name the cause before counting the cure as support.
+> - Two probes would make the evidence discriminating and are cheap on the existing spike: (i) change B in the ROM only, keep the model at 170, and show the model's prediction fails (model sensitivity); (ii) a forced-lag run (burn 1.5 frames per tick in the harness) under a tick-locked handler, showing the flip tick unchanged and `wTear` equal to the model's count.
+> 
+> ## A better option missed? (SUSPECTED; the rejection's reasoning was withheld from me)
+> 
+> The rejected "`double` implies a RAM shadow and the catch-up copies only dirty cells" is, as worded, the *eager* variant and indeed moves the same bytes as twins. The *lazy* variant is different: keep one dirty bitmap per physical map (10 × 18 cells = 23 bytes each), mark both on `set`, and at each `commit` write the hidden map's dirty cells, which folds the catch-up into the next redraw instead of trailing the flip. For repeated redraws of the same region (the blocks well, the case `double` exists for) traffic halves, and for run 3's partial overlap it is no worse. It also removes twins, and their buffering of a whole redraw's data until the flip (04 §7 "2× the queue bytes"; 06's 256 B queue default is already stale against the spike's 2048), from `std.hw` entirely: the walk can be the `std.blocks.Playfield` kernel's own LoadHigh code, which both executors run from one source. It does not replace items 1, 2 or 4 of the proposal, which are needed whatever the catch-up strategy; it is a candidate for the catch-up alone, and the recommendation should say why it was not taken, if it was weighed.
+> 
+> ## Amendments (none changes the proposal's substance)
+> 
+> 1. The shown buffer is one program-level bit (`hMapSelect`), and the backlog is program-level state that survives `goto`; the trace's `display` field carries them as such, recorded after the tick's drain.
+> 2. The blocked drain is one-shot: main code sets a request, the handler drains once and clears it, main code re-requests if still blocked. Say that a flip reached in a blocked drain shows on a lag frame, and have the checker size the queue from the drain model's worst backlog so a constant-size program never blocks. The interpreter models the queue's physical encoding.
+> 3. 04 §7 "publishes its whole frame at once" becomes "everything but a `double` map's flip, which shows when the double lane reaches it; visible writes of the same tick do not wait for it". Rewrite m8 ("changes no state") and the "keeps draining on lag frames" sentence in place.
+> 4. Define `tear` per drain stop and pick one of the two partial-group definitions; the O(1) count implements it.
+> 5. Entry shaping, page splits, per-lane headers and twin placement are one shared function, like `ldh-tables`, with S0's oracle run as its test.
+> 6. Charge group headers and flips 8, or append none for an empty lane, before B and E are frozen as semantics; add a mutation to S3 that piles 8 headers ahead of an entry and reads the raster position of its last byte.
+> 
+> ## Confirmed vs suspected
+> 
+> Confirmed by file:line or the simulation: the per-frame drain in the spike; the 57-frame pattern equals a c = 16 flip; the model's B-insensitivity on run 3; the 7-tick worst case; the tree's stale model and budget; the tear-definition mismatch between 05 and the spike. SUSPECTED: the header under-charge's practical reach (arithmetic, not measured); the cause of `b3h_double_hud`'s second class; whether the lazy catch-up was weighed.
