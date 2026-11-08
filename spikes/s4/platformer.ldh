@@ -1,0 +1,261 @@
+// Game 3, the one-screen platformer (project/bakeoff/specs.md ▸ 3), transcribed into
+// LoadHigh for spike S4 (job OdINx8). Gaps are marked `// GAP Gn`; the log is in
+// project/2026-11-07-spike-s4-transcription.md.
+
+game Platformer { target: dmg, edition: 1 }
+
+use std.platformer
+
+sprite hero 16x16 (idle, run1, run2, jump, fall, dead) {
+  run: [run1, run2] every 8
+}
+sprite walker 16x16 (walk1, walk2, squashed) {
+  walk: [walk1, walk2] every 8
+}
+tiles level_tiles (empty, wall, ledge, spike, coin, door, door_open)
+tileprops level_tiles { solid: [wall], oneway: [ledge], hazard: [spike], pickup: [coin], exit: [door_open] }
+sfx jump_sfx land_sfx stomp_sfx coin_sfx open_sfx die_sfx
+
+// Row 0 is under the HUD; the field is rows 1–17. `ram` because coins and the door change.
+map level cell 8 ram legend {
+  '.': empty, '#': wall, '=': ledge, '^': spike, 'o': coin, 'D': door,
+  '@': empty spawn Hero, 'w': empty spawn Walker in walkers,
+} """
+{.*20}
+{#*20}
+#..................#
+#.o..............o.#
+#...====.....====..#
+#..................#
+#.......o..o.......#
+#......######......#
+#..................#
+#.o..............o.#
+#####..........#####
+#..................D
+#..o...........w...D
+#######......#######
+#..................#
+#@......o....w.....#
+#.....^^...........#
+{#*20}
+"""
+
+const HERO_BODY = platformer.Body(
+  accel: 0.125, decel: 0.25, max_x: 1.5, gravity: 0.25, max_fall: 4,
+  jump: -4, release: -1, coyote: 6, buffer: 4,
+)
+const START: v2 = (8, 120)
+const COINS: u8 = 8
+
+var lives: u8 = 3
+
+actor Hero 16x16 hitbox 12x15 sprite hero {
+  vel: vel2 = (0, 0)
+  body: platformer.State = platformer.State()
+  dead: bool = false
+  killed: bool = false
+  on hit Walker as w when !dead && !w.squashed {
+    // A stomp: falling, with the hero's bottom within 4 px of the walker's top.
+    if vel.y > 0 && pos.y + 16 <= w.pos.y + 4 {
+      w.squashed = true
+      vel.y = -3
+      play stomp_sfx
+    } else {
+      killed = true
+    }
+  }
+  every frame when !dead {
+    platformer.control(&vel, &body, HERO_BODY)
+    let hit = platformer.step(&self.pos, &vel, &body, HERO_BODY, level)
+    if hit.ground && !body.was_grounded { play land_sfx }
+    if hit.picked { take_coin(hit.pickup) }         // GAP G29: the shape of step's report
+    if hit.exit { Level.won = true }                // GAP G26
+    animate(self)
+  }
+  loop {
+    wait until body.hurt || killed
+    dead = true
+    anim none
+    frame = hero.dead
+    play die_sfx
+    vel = (0, -3)
+    race {
+      loop {                                        // falls through everything
+        vel.y = min(vel.y + 0.25, 4)
+        pos.y += vel.y
+        yield
+      }
+    } with {
+      wait 90
+    }
+    lives -= 1
+    draw_hud()
+    if lives == 0 { goto GameOver }
+    pos = START
+    vel = (0, 0)
+    body = platformer.State()
+    killed = false
+    dead = false
+  }
+}
+
+proc animate(h: Hero) {
+  if held.left { h.flip = true }
+  if held.right { h.flip = false }
+  if !h.body.grounded {
+    h.anim = none                                   // GAP G5
+    h.frame = if h.vel.y < 0 { hero.jump } else { hero.fall }
+  } else if h.vel.x != 0 {
+    if h.anim != hero.run { h.anim = hero.run }
+  } else {
+    h.anim = none
+    h.frame = hero.idle
+  }
+}
+
+actor Walker 16x16 sprite walker {
+  dir: i8 = 1
+  squashed: bool = false
+  every frame when !squashed {
+    let ax = if dir > 0 { pos.x + 16 } else { pos.x - 1 }
+    let wall = platformer.solid_at(level, ax, pos.y + 8)        // GAP G30: a tile query by pixel
+    let ground = platformer.solid_at(level, ax, pos.y + 16)
+    if wall || !ground { dir = -dir; flip = dir < 0 }
+    if dir > 0 { pos.x += 0.5 } else { pos.x -= 0.5 }
+  }
+  anim walk
+  wait until squashed
+  anim none
+  frame = walker.squashed
+  wait 30
+  kill
+}
+pool walkers: Walker[2]
+
+var coins: u8 = 0
+
+proc take_coin(c: Cell8) {
+  settile(level, c.x, c.y, level_tiles.empty)
+  coins += 1
+  play coin_sfx
+  draw_hud()
+  if coins == COINS {
+    settile(level, 19, 11, level_tiles.door_open)
+    settile(level, 19, 12, level_tiles.door_open)
+    play open_sfx
+  }
+}
+
+record Cell8 { x: u8, y: u8 }
+
+proc draw_hud() { text "♥{lives}  ●{coins}/8" at (0, 0) on win }
+
+scene Level {
+  hud top 1
+  won: bool = false
+  load_map(level)                                   // GAP G21
+  draw_hud()
+  wait until won
+  suspend others {
+    center("YOU WIN", 8)
+    wait press start
+  }
+  restart()
+  goto Level
+}
+
+proc restart() {
+  lives = 3
+  coins = 0
+}
+
+scene GameOver {
+  center("GAME OVER", 8)
+  wait press start
+  restart()
+  goto Level
+}
+
+start Level
+
+// ---- acceptance (specs ▸ 3) ----------------------------------------------------
+
+test F1 "holding Right from standing reaches vx 1.5 in 12 frames and never exceeds it" in Level {
+  tick 2
+  hold right for 12
+  expect Hero.vel.x == 1.5
+  hold right for 30
+  expect Hero.vel.x == 1.5
+}
+
+test F2 "a full jump from flat ground rises exactly 34 px" in Level {
+  tick 2
+  let y0 = Hero.pos.y
+  hold a until Hero.vel.y >= 0 within 30
+  expect y0 - Hero.pos.y == 34
+}
+
+test F3 "tapping A for 1 frame jumps lower than holding it" in Level {
+  tick 2
+  let y0 = Hero.pos.y
+  press a
+  expect within 30: Hero.vel.y >= 0             // polls each tick: stops at the apex
+  expect y0 - Hero.pos.y < 34
+}
+
+test F4 "coyote time: A on the 5th frame after a ledge jumps; on the 7th it does not" in Level {
+  set Hero.pos = (24, 88)                       // on the left platform of row 13
+  hold right until !Hero.body.grounded within 120
+  release right
+  tick 4
+  press a                                       // the 5th frame off the ledge
+  expect within 2: Hero.vel.y < 0
+  set Hero.pos = (24, 88)
+  set Hero.vel = (0, 0)
+  tick 2
+  hold right until !Hero.body.grounded within 120
+  release right
+  tick 6
+  press a                                       // the 7th
+  expect Hero.vel.y >= 0
+}
+
+test F5 "landing on a walker squashes it and bounces; touching its side kills" in Level {
+  tick 2
+  set walkers[0].pos = (64, 120)                // GAP G18
+  set Hero.pos = (64, 98)
+  set Hero.vel = (0, 2)
+  expect within 4: walkers[0].squashed && Hero.vel.y < 0
+  set walkers[1].pos = (40, 120)
+  set Hero.pos = (26, 120)
+  hold right for 8
+  expect within 8: Hero.dead
+}
+
+test F6 "the 8th coin opens the door; touching it shows YOU WIN" in Level {
+  tick 2
+  set coins = 7
+  set Hero.pos = (64, 112)                      // over the coin at row 15, col 8
+  expect within 4: coins == 8
+  expect platformer.tile_at(level, 19, 11) == level_tiles.door_open   // GAP G6
+  set Hero.pos = (144, 88)
+  expect within 4: shown("YOU WIN")             // GAP G12
+}
+
+test F7 "dying with 1 life left shows GAME OVER after the death sequence" in Level {
+  tick 2
+  set lives = 1
+  set Hero.pos = (48, 120)                      // on the spikes
+  expect within 120: shown("GAME OVER")
+}
+
+test F8 "falling onto = lands; jumping up through it does not collide" in Level {
+  tick 2
+  set Hero.pos = (40, 4)                        // above the left ledge of row 4 (y 32)
+  set Hero.vel = (0, 0)
+  expect within 30: Hero.body.grounded && Hero.pos.y == 16
+  set Hero.pos = (40, 50)                       // below it, jumping
+  set Hero.vel = (0, -4)
+  expect within 12: Hero.pos.y + 16 < 32
+}

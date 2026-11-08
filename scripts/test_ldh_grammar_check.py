@@ -109,6 +109,13 @@ class NewlineRule(unittest.TestCase):
         self.assertEqual([t.type for t in out], ["IDENT", "TERM", "IDENT"])
         self.assertEqual(out[1].line, 1)
 
+    def test_the_angle_closing_a_ring_type_ends_a_line(self):
+        # S4 edit E2: `history: ring<Move, 64>` at the end of a line is a whole field;
+        # that `>` closes the type, it is not the binary operator.
+        got = self.term(("IDENT", "h"), ("X", ":"), ("X", "ring"), ("X", "<"), ("IDENT", "M"),
+                        ("X", ","), ("INT", "64"), ("X", ">"), ("_NL", "\n"), ("X", "on"))
+        self.assertEqual(got, ["h", ":", "ring", "<", "M", ",", "64", ">", "TERM", "on"])
+
     def test_else_on_its_own_line_does_not_continue(self):
         # Like Go: `} else {` must share a line, because the rule cannot look ahead.
         got = self.term(("X", "}"), ("_NL", "\n"), ("X", "else"))
@@ -288,6 +295,15 @@ class Parse(unittest.TestCase):
 
     def test_protocol_without_fields_does_not_parse(self):
         self.bad("protocol Empty { }\n")
+
+    # Spike S4 grammar edits (project/2026-11-07-spike-s4-transcription.md ▸ Grammar edits).
+    def test_legend_entry_names_the_tile_under_a_spawn(self):
+        # E1: Sokoban's '*' is a crate standing on a target.
+        self.ok(
+            "map l cell 16 ram legend { '*': target spawn Crate in crates, '@': floor spawn Hero } \"\"\"\n"
+            "#@*#\n"
+            "\"\"\"\n"
+        )
 
 
 if __name__ == "__main__":

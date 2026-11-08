@@ -50,7 +50,8 @@ cell: literal | "-" (INT | FIXED) | path | "(" cell ("," cell)* ")"
 
 map: "map" IDENT map_opt* "legend" "{" legend_entry ("," legend_entry)* ","? TERM? "}" RAWSTRING
 map_opt: "cell" INT | "bank" ("auto" | INT) | "tiles" IDENT | "edits" INT | "ram" | "double"
-legend_entry: CHAR ":" (IDENT | "spawn" IDENT ("(" args ")")? ("in" IDENT)? | "point" IDENT)
+// A spawn may name the tile it stands on (`'*': target spawn Crate`); S4 edit E1.
+legend_entry: CHAR ":" (IDENT | IDENT? "spawn" IDENT ("(" args ")")? ("in" IDENT)? | "point" IDENT)
 
 ?asset: sprite | tiles | animtiles | picture | font | sfx | song | palette | tilepal
 sprite: "sprite" IDENT SIZE ("from" STRING ("dmg" STRING)?)? "(" IDENT ("," IDENT)* ")" anims?

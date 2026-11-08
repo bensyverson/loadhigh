@@ -1,0 +1,294 @@
+// Game 6, the scrolling platformer (project/bakeoff/specs.md ▸ 6), transcribed into
+// LoadHigh for spike S4 (job OdINx8). Everything of game 3 holds unless changed; the
+// hero's life loop is round3/respawn.tick's. Gaps are marked `// GAP Gn`; the log is in
+// project/2026-11-07-spike-s4-transcription.md.
+
+game Scroller { target: dmg, edition: 1 }
+
+use std.platformer
+
+sprite hero 16x16 (idle, run1, run2, jump, fall, dead) {
+  run: [run1, run2] every 8
+}
+sprite walker 16x16 (walk1, walk2, squashed) {
+  walk: [walk1, walk2] every 8
+}
+sprite lift 24x8 (plate)
+sprite flag 8x16 (down, up)
+tiles level_tiles (empty, wall, ledge, spike, coin, door, water1, water2, water3, water4)
+animtiles water_anim (water1, water2, water3, water4) every 16
+tileprops level_tiles { solid: [wall], oneway: [ledge], hazard: [spike, water1], pickup: [coin], exit: [door] }
+sfx jump_sfx stomp_sfx coin_sfx die_sfx
+
+// 128×17 each, in their own banks; `edits` keeps collected coins gone (X3).
+map level1 cell 8 bank 2 edits 64 legend {
+  '.': empty, '#': wall, '=': ledge, '^': spike, 'o': coin, 'D': door, '~': water1,
+  'w': empty spawn Walker in walkers, 'C': empty spawn Checkpoint in checkpoints,
+  'H': empty spawn Lift(dx: 48, dy: 0) in lifts, 'V': empty spawn Lift(dx: 0, dy: 32) in lifts,
+} """
+{.*128}
+{.*128}
+{.*40}{o*4}{.*84}
+{.*128}
+{.*20}{=*6}{.*30}{=*8}{.*64}
+{.*128}
+{.*10}o.o.o{.*40}H{.*30}V{.*41}
+{.*128}
+{.*60}{o*4}{.*64}
+{.*30}{#*6}{.*70}{#*6}{.*16}
+{.*128}
+{.*12}w{.*30}C{.*40}w{.*30}w{.*11}D
+{.*127}D
+{#*20}{~*6}{#*30}{^*4}{#*30}{~*10}{#*28}
+{#*128}
+{#*128}
+{#*128}
+"""
+map level2 cell 8 bank 3 edits 64 legend {
+  '.': empty, '#': wall, '=': ledge, '^': spike, 'o': coin, 'D': door, '~': water1,
+  'w': empty spawn Walker in walkers, 'C': empty spawn Checkpoint in checkpoints,
+  'H': empty spawn Lift(dx: 48, dy: 0) in lifts, 'V': empty spawn Lift(dx: 0, dy: 32) in lifts,
+} """
+{.*128}
+{.*128}
+{.*128}
+{.*15}{o*6}{.*107}
+{.*30}{=*10}{.*40}{=*10}{.*38}
+{.*128}
+{.*50}H{.*40}V{.*36}
+{.*128}
+{.*70}{o*5}{.*53}
+{.*128}
+{.*20}{#*8}{.*60}{#*8}{.*32}
+{.*25}w{.*35}C{.*20}w{.*20}w{.*23}D
+{.*127}D
+{#*30}{~*12}{#*20}{^*6}{#*40}{~*8}{#*12}
+{#*128}
+{#*128}
+{#*128}
+"""
+
+const LEVELS: map[2] = [level1, level2]
+const HERO_BODY = platformer.Body(
+  accel: 0.125, decel: 0.25, max_x: 1.5, gravity: 0.25, max_fall: 4,
+  jump: -4, release: -1, coyote: 6, buffer: 4,
+)
+const START: v2 = (16, 72)
+
+var lives: u8 = 3
+var coins: u16 = 0
+var level_no: u8 = 0
+
+fn level() -> map { return LEVELS[level_no] }
+
+actor Hero 16x16 hitbox 12x15 sprite hero {
+  vel: vel2 = (0, 0)
+  body: platformer.State = platformer.State()
+  respawn: v2 = START
+  dead: bool = false
+  killed: bool = false
+  on hit Checkpoint as c { respawn = c.pos }
+  on hit Walker as w when !dead && !w.squashed {
+    if vel.y > 0 && pos.y + 16 <= w.pos.y + 4 {
+      w.squashed = true
+      vel.y = -3
+      play stomp_sfx
+    } else {
+      killed = true
+    }
+  }
+  every frame when !dead { control(self) }
+  loop {
+    wait until body.hurt || killed
+    dead = true
+    anim none
+    frame = hero.dead
+    vel = (0, -3)
+    play die_sfx
+    race {
+      loop {                                       // falls through everything
+        vel.y = min(vel.y + 0.25, 4)
+        pos += vel
+        yield
+      }
+    } with {
+      wait 90
+    }
+    lives -= 1
+    if lives == 0 { goto GameOver }
+    cut fade 16 {                                  // any number of tile writes; never torn
+      pos = respawn
+      vel = (0, 0)
+      body = platformer.State()
+      frame = hero.idle
+      camera.x = clamp(pos.x + 8 - 80, 0, 128 * 8 - 160)
+    }
+    killed = false
+    dead = false
+  }
+}
+
+// One tick of physics: ride a lift first, so the order is explicit (scroller/S:25).
+proc control(h: Hero) {
+  let l = lift_under(h)
+  if let l2 = l { platformer.ride(&h.pos, l2) }
+  platformer.control(&h.vel, &h.body, HERO_BODY)
+  let hit = platformer.step(&h.pos, &h.vel, &h.body, HERO_BODY, level())   // GAP G28: &h.pos through a parameter
+  if hit.picked {
+    settile(level(), hit.pickup.x, hit.pickup.y, level_tiles.empty)       // logged in the map's edits
+    coins += 1
+    play coin_sfx
+  }
+  if hit.exit { exit_level() }                     // GAP G29
+}
+
+fn lift_under(h: Hero) -> Lift? {
+  for l in lifts {
+    if h.pos.y + 16 == l.pos.y && h.pos.x + 12 > l.pos.x && h.pos.x < l.pos.x + 24 { return l }
+  }
+  return none
+}
+
+proc exit_level() {
+  if level_no == 0 { level_no = 1 } else { level_no = 0 }
+  Play.next = true                                 // GAP G26
+}
+
+actor Walker 16x16 sprite walker {
+  dir: i8 = 1
+  squashed: bool = false
+  every frame when !squashed {
+    let ax = if dir > 0 { pos.x + 16 } else { pos.x - 1 }
+    let wall = platformer.solid_at(level(), ax, pos.y + 8)     // GAP G30
+    let ground = platformer.solid_at(level(), ax, pos.y + 16)
+    if wall || !ground { dir = -dir; flip = dir < 0 }
+    if dir > 0 { pos.x += 0.5 } else { pos.x -= 0.5 }
+  }
+  anim walk
+  wait until squashed
+  anim none
+  frame = walker.squashed
+  wait 30
+  kill                                             // marks its spawn point spent (X4)
+}
+pool walkers: Walker[6]
+
+actor Lift 24x8 sprite lift {
+  dx: i16 = 48
+  dy: i16 = 0
+  home: v2 = (0, 0)
+  vel: vel2 = (0, 0)
+  home = pos
+  loop {
+    repeat 2 {
+      let steps = max(abs(dx), abs(dy)) * 2        // 0.5 px a tick
+      vel = (sign(dx) * 0.5, sign(dy) * 0.5)
+      repeat steps {
+        pos += vel
+        yield
+      }
+      dx = -dx
+      dy = -dy
+    }
+  }
+}
+pool lifts: Lift[4]
+
+actor Checkpoint 8x16 sprite flag {}
+pool checkpoints: Checkpoint[2]
+
+scene Play {
+  hud top 1
+  next: bool = false
+  every frame when Hero.alive {
+    // The dead zone: the hero's center stays between screen x 64 and 96 (X1).
+    let cx = Hero.pos.x + 8
+    if cx > camera.x + 96 { camera.x = cx - 96 }
+    if cx < camera.x + 64 { camera.x = cx - 64 }
+    camera.x = clamp(camera.x, 0, 128 * 8 - 160)
+    text "♥{lives}  ●{coins}" at (0, 0) on win
+  }
+  load_map(level())                                // GAP G21
+  spawn Hero(pos: START)
+  wait until next
+  cut fade 16 { goto Play }
+}
+
+scene GameOver {
+  center("GAME OVER", 8)
+  wait press start
+  lives = 3
+  coins = 0
+  level_no = 0
+  goto Play
+}
+
+start Play
+
+// ---- acceptance (specs ▸ 6) ----------------------------------------------------
+
+test X1 "the camera holds until the hero passes x 96, then keeps it at 96" in Play {
+  hold right for 40
+  expect camera.x == 0
+  hold right until Hero.pos.x + 8 > 96 within 200
+  tick 30
+  expect camera.x == Hero.pos.x + 8 - 96
+}
+
+test X2 "running level 1 at full speed, no frame shows a column that disagrees with the map" in Play {
+  hold right until Hero.pos.x >= 1000 within 1200
+  // GAP G46: X2 is a per-frame screenshot diff against the map; the test form compares
+  // one image, so the run is sampled and the tear count stands for the rest (ROM-only).
+  screen "x2-level1-end.png" masking sprites, hud
+  expect tear == 0
+}
+
+test X3 "a collected coin stays gone after running 40 tiles right and back" in Play {
+  set Hero.pos = (80, 40)                          // on the coins of row 6
+  expect within 4: coins >= 1
+  hold right for 220                               // ≈ 40 tiles at 1.5 px a tick
+  hold left for 220
+  expect platformer.tile_at(level1, 10, 6) == level_tiles.empty   // GAP G6
+  screen "x3-coin-gone.png" masking sprites, hud
+}
+
+test X4 "a walker removed by distance reappears; a squashed one does not" in Play {
+  tick 2
+  expect any(walkers, it.pos.x == 96)              // the spawn at column 12
+  hold right for 400                               // well past it: despawned by distance
+  expect !any(walkers, it.pos.x <= 96)
+  hold left for 400
+  expect within 30: any(walkers, it.pos.x <= 104)
+  for w in walkers { if w.pos.x <= 104 { w.squashed = true } }
+  tick 40
+  hold right for 400
+  hold left for 400
+  expect !any(walkers, it.pos.x <= 104)
+}
+
+test X5 "standing on a moving lift for 120 frames keeps the hero on it" in Play {
+  tick 2
+  hold right until any(lifts, it.pos.x > camera.x && it.pos.x < camera.x + 160) within 600
+  set Hero.pos = lifts[0].pos - (0, 16)            // GAP G18
+  set Hero.vel = (0, 0)
+  tick 2
+  let x0 = Hero.pos.x
+  tick 120
+  expect Hero.pos.y + 16 == lifts[0].pos.y
+  expect Hero.pos.x != x0
+}
+
+test X6 "dying after touching the checkpoint respawns the hero there" in Play {
+  tick 2
+  set Hero.pos = (344, 72)                         // the checkpoint at column 43
+  tick 2
+  expect Hero.respawn == (344, 88)
+  set Hero.killed = true
+  expect within 160: !Hero.dead && Hero.pos == (344, 88)
+}
+
+test X7 "no frame writes more tiles than the per-frame budget" in Play {
+  hold right until Hero.pos.x >= 1000 within 1200
+  expect lag == 0                                  // ROM-only measurements (07 ▸ ldh test)
+  expect tear == 0
+}

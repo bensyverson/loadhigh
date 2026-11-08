@@ -126,17 +126,25 @@ def terminate(tokens):
     """Apply the newline rule, streaming: _NL and SEMI become TERM, runs of TERM
     collapse to one, and no TERM follows an opener or starts the file."""
     prev = None  # the last token yielded, TERM included
+    angles = 0  # open `ring<` type brackets (S4 edit E2)
+    prev_closes_type = False  # prev is the `>` that closed a `ring<…>`, not an operator
     for tok in tokens:
         if tok.type == "IDENT" and tok.value in RESERVED:
             raise ReservedWordError(tok)
         if tok.type in ("_NL", "SEMI"):
             if prev is None or prev.type == "TERM":
                 continue
-            if tok.type == "_NL" and _continues_after(prev):
+            if tok.type == "_NL" and _continues_after(prev) and not prev_closes_type:
                 continue
             tok = Tok("TERM", "", tok.line, tok.column)
+        closes = False
+        if tok.value == "<" and prev is not None and prev.value == "ring":
+            angles += 1
+        elif tok.value == ">" and angles > 0:
+            angles -= 1
+            closes = True
         yield tok
-        prev = tok
+        prev, prev_closes_type = tok, closes
 
 
 def _grammar(grammar_text):

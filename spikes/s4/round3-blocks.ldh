@@ -1,0 +1,111 @@
+// Round-3 excerpt `blocks` (project/bakeoff/round3/blocks.tick): one piece's life, from
+// spawn to lock, as a tight per-tick loop with DAS counters (the full game, blocks.ldh,
+// writes DAS as a `press` handler instead). Transcribed for spike S4 (job OdINx8) with
+// the declarations it needs. Gaps are marked `// GAP Gn`; the log is in
+// project/2026-11-07-spike-s4-transcription.md.
+
+use std.blocks { Playfield }
+
+rng bag seeded 0
+
+const GRAVITY: u8[11] = [48, 43, 38, 33, 28, 23, 18, 13, 8, 6, 5]
+const DAS_FIRST: u8 = 16
+const DAS_REPEAT: u8 = 6
+const LOCK: u8 = 30
+const MAX_RESETS: u8 = 8
+const LINE_SCORE: u16[5] = [0, 40, 100, 300, 1200]
+
+record Piece { kind: u8, rot: u8, x: i8, y: i8 }
+
+var level: u8 = 0
+var score: u32 = 0
+var field: Playfield
+
+fn collides(p: Piece) -> bool { return !blocks.fits(field, p.kind, p.rot, p.x, p.y) }
+fn fits(p: Piece, dx: i8, dy: i8) -> bool { return blocks.fits(field, p.kind, p.rot, p.x + dx, p.y + dy) }
+
+proc try_move(inout p: Piece, dx: i8, dy: i8) -> bool {
+  if !fits(p, dx, dy) { return false }
+  p.x += dx
+  p.y += dy
+  return true
+}
+
+proc try_rotate(inout p: Piece, dr: u8) -> bool {
+  let r = (p.rot + dr) % 4
+  let k: u8 = 0
+  while k < 3 max 3 {                               // kicks 0, -1, +1
+    let dx: i8 = if k == 0 { 0 } else if k == 1 { -1 } else { 1 }
+    if blocks.fits(field, p.kind, r, p.x + dx, p.y) { p.rot = r; p.x += dx; return true }
+    k += 1
+  }
+  return false
+}
+
+task drop_piece() -> bool {                         // false if the piece can't spawn (top out)
+  let k = bag.rand(0, 6)                            // GAP G15; the 7-bag itself is in blocks.ldh
+  let p = Piece(kind: k, rot: 0, x: 3, y: 0)
+  if collides(p) { return false }
+  let g = GRAVITY[min(level, 10)]
+  let fall = g
+  let das: u8 = 0
+  let lock: u8 = 0
+  let resets: u8 = 0
+  let landed = false
+  loop {
+    let moved = false
+    let dx: i8 = (held.right as i8) - (held.left as i8)   // GAP G53: bool to integer
+    if dx == 0 {
+      das = 0
+    } else if das == 0 || das == DAS_FIRST || das > DAS_FIRST && (das - DAS_FIRST) % DAS_REPEAT == 0 {
+      let ok = try_move(&p, dx, 0)
+      moved = ok || moved
+    }
+    if dx != 0 { das +|= 1 }
+    if pressed.a { let ok = try_rotate(&p, 1); moved = ok || moved }
+    if pressed.b { let ok = try_rotate(&p, 3); moved = ok || moved }
+    if landed && moved && resets < MAX_RESETS {
+      lock = 0
+      resets += 1
+    }
+    if held.down { fall = min(fall, 2) }            // soft drop: one row every 2 ticks
+    fall -= 1
+    if fall == 0 {
+      fall = g
+      let down = try_move(&p, 0, 1)
+      if down {
+        if held.down { score += 1 }
+      } else {
+        landed = true
+      }
+    }
+    if landed {
+      if fits(p, 0, 1) {
+        landed = false
+        lock = 0
+      } else {
+        lock += 1
+        if lock >= LOCK { break }
+      }
+    }
+    blocks.draw_piece(p.kind, p.rot, p.x, p.y)       // GAP G16
+    yield
+  }
+  blocks.settle(&field, p.kind, p.rot, p.x, p.y)     // writes the piece into the background playfield
+  let full: u8[4] = [0, 0, 0, 0]
+  let n = blocks.full_rows(field, &full)
+  if n > 0 {
+    repeat 3 {
+      blocks.set_rows(&field, full, n, 0)
+      blocks.commit(&field)
+      wait 4
+      blocks.restore_rows(&field, full, n)
+      blocks.commit(&field)
+      wait 4
+    }
+    blocks.remove_rows(&field, full, n)
+    blocks.commit(&field)                           // staged in the hidden buffer: one flip (T5)
+    score += (LINE_SCORE[n] as u32) * ((level as u32) + 1)
+  }
+  return true
+}

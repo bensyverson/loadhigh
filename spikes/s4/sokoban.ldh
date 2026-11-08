@@ -1,0 +1,233 @@
+// Game 2, Sokoban (project/bakeoff/specs.md ▸ 2), transcribed into LoadHigh for spike S4
+// (job OdINx8). Gaps are marked `// GAP Gn`; the log is in
+// project/2026-11-07-spike-s4-transcription.md.
+
+game Sokoban { target: dmg, edition: 1 }
+
+use std.grid { Cell, Gridded, Pushable }
+
+sprite hero 16x16 (down, up, side)
+sprite crate 16x16 (box)
+tiles cells (wall, floor, target)
+tileprops cells { solid: [wall] }
+sfx push_sfx bump_sfx
+
+// A legend entry may name the tile under a spawn (`'*': target spawn Crate`): grammar edit E1.
+// GAP G23: what a legend spawn passes to a Gridded kind's `cell` is unstated.
+map level1 cell 16 ram legend {
+  '#': wall, '.': target, ' ': floor, '$': floor spawn Crate in crates,
+  '*': target spawn Crate in crates, '@': floor spawn Hero, '+': target spawn Hero,
+} """
+#####
+#@$.#
+#####
+"""
+map level2 cell 16 ram legend {
+  '#': wall, '.': target, ' ': floor, '$': floor spawn Crate in crates,
+  '*': target spawn Crate in crates, '@': floor spawn Hero, '+': target spawn Hero,
+} """
+######
+#    #
+# #@ #
+# $* #
+# .* #
+#    #
+######
+"""
+map level3 cell 16 ram legend {
+  '#': wall, '.': target, ' ': floor, '$': floor spawn Crate in crates,
+  '*': target spawn Crate in crates, '@': floor spawn Hero, '+': target spawn Hero,
+} """
+#######
+#.  # #
+#.$   #
+#.## $#
+#  $ @#
+#######
+"""
+
+const LEVELS: map[3] = [level1, level2, level3]
+
+record Move { from: Cell, dir: Dir, pushed: bool }
+
+var level_no: u8 = 0
+// GAP G26: no rule names a scene's field from an actor or a top-level callable, so the
+// per-level state is program-wide here and reset by hand at the scene's start.
+var moves: u16 = 0
+var history: ring<Move, 64>                     // GAP G22: what push does on a full ring
+
+actor Hero: Gridded 16x16 sprite hero {
+  cell: Cell = Cell(x: 0, y: 0)
+  on press up { await step(self, Dir.up) }
+  on press down { await step(self, Dir.down) }
+  on press left { await step(self, Dir.left) }
+  on press right { await step(self, Dir.right) }
+}
+
+actor Crate: Gridded, Pushable 16x16 sprite crate {
+  cell: Cell = Cell(x: 0, y: 0)
+}
+pool crates: Crate[4]
+
+fn ahead(c: Cell, d: Dir) -> Cell {
+  if d == Dir.up { return Cell(x: c.x, y: c.y - 1) }
+  if d == Dir.down { return Cell(x: c.x, y: c.y + 1) }
+  if d == Dir.left { return Cell(x: c.x - 1, y: c.y) }
+  return Cell(x: c.x + 1, y: c.y)
+}
+
+fn back_of(d: Dir) -> Dir {
+  if d == Dir.up { return Dir.down }
+  if d == Dir.down { return Dir.up }
+  if d == Dir.left { return Dir.right }
+  return Dir.left
+}
+
+proc face(h: Hero, d: Dir) {
+  if d == Dir.up { h.frame = hero.up }          // GAP G25: frame names of another actor's sprite
+  if d == Dir.down { h.frame = hero.down }
+  if d == Dir.left || d == Dir.right { h.frame = hero.side; h.flip = d == Dir.left }
+}
+
+fn on_target(c: Cell) -> bool { return grid.tile_at(level(), c) == cells.target }   // GAP G6
+
+fn level() -> map { return LEVELS[level_no] }
+
+fn solved() -> bool { return all(crates, on_target(it.cell)) }
+
+scene Level {
+  hud top 1
+  on press b { undo() }
+  on press select { goto Level }                // a fresh scene: initial state, empty history
+  moves = 0
+  history.clear()
+  load_map(level())                             // GAP G21: no form says which map a scene shows
+  draw_hud()
+  wait until solved()
+  suspend others {                              // input is ignored during the banner
+    center("CLEAR", 8)
+    wait 90
+  }
+  if level_no == 2 { goto TheEnd }
+  level_no += 1
+  goto Level
+}
+
+proc draw_hud() { text "L{level_no + 1}  MOVES {moves:3}" at (0, 0) on win }
+
+task step(h: Hero, d: Dir) {
+  face(h, d)
+  let from = h.cell
+  let pushing = any(Pushable, it.cell == ahead(from, d))
+  let moved = grid.push(h, d, level(), cells)
+  if !moved {
+    play bump_sfx
+    return
+  }
+  if pushing { play push_sfx }
+  history.push(Move(from: from, dir: d, pushed: pushing))
+  moves += 1
+  draw_hud()
+  await grid.slide(h, d, 8)
+}
+
+proc undo() {
+  let m = history.pop() else { return }
+  let one = ahead(m.from, m.dir)
+  if m.pushed {
+    if let c = grid.at(ahead(one, m.dir)) { grid.place(c, one) }   // GAP G27: grid.place invented
+  }
+  if Hero.alive {
+    grid.place(Hero, m.from)                    // GAP G28: a single kind as an argument
+    face(Hero, m.dir)
+  }
+  moves -= 1
+  draw_hud()
+}
+
+scene TheEnd {
+  center("THE END", 8)
+  wait press start
+  level_no = 0
+  goto Level
+}
+
+start Level
+
+// ---- acceptance (specs ▸ 2) ----------------------------------------------------
+
+test S1 "level 1, Right: the crate reaches the target and CLEAR shows" {
+  press right
+  expect within 12: shown("CLEAR")              // GAP G12
+  expect all(crates, on_target(it.cell))
+}
+
+test S2 "holding Right for 30 frames moves the player at most one cell" {
+  set level_no = 1
+  press select                                  // restart into level 2 (GAP G24: no `set` before `in`)
+  tick 2
+  let x0 = Hero.cell.x
+  hold right for 30
+  expect Hero.cell.x <= x0 + 1
+}
+
+test S3 "a crate pushed into another crate: nothing moves, bump plays, no move counted" {
+  set level_no = 1
+  press select
+  tick 2
+  press down                                    // (3,3) is a crate, (3,4) another
+  expect Hero.cell == Cell(x: 3, y: 2)
+  expect played(bump_sfx)                       // GAP G19
+  expect moves == 0
+}
+
+test S4 "n moves, then n presses of B, restore level 2 exactly" {
+  set level_no = 1
+  press select
+  tick 2
+  press right
+  tick 10
+  press down
+  tick 10
+  press down
+  tick 10
+  press left                                    // pushes (3,4) onto (2,4)
+  tick 10
+  expect moves == 4
+  press b
+  press b
+  press b
+  press b
+  tick 2
+  expect moves == 0
+  expect Hero.cell == Cell(x: 3, y: 2)
+  expect any(crates, it.cell == Cell(x: 2, y: 3))
+  expect any(crates, it.cell == Cell(x: 3, y: 3))
+  expect any(crates, it.cell == Cell(x: 3, y: 4))
+}
+
+test S5 "Select restores the initial state and clears the undo history" {
+  set level_no = 1
+  press select
+  tick 2
+  press right
+  tick 10
+  press select
+  tick 2
+  expect moves == 0 && Hero.cell == Cell(x: 3, y: 2)
+  press b
+  tick 2
+  expect moves == 0 && Hero.cell == Cell(x: 3, y: 2)
+}
+
+test S6 "after level 3 is cleared and the banner ends, THE END shows" {
+  set level_no = 2
+  press select
+  tick 2
+  let k: i8 = 0
+  for c in crates {                             // put every crate on a target
+    c.cell = Cell(x: 1, y: 1 + k)
+    k += 1
+  }
+  expect within 100: shown("THE END")
+}

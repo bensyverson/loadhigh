@@ -1,0 +1,379 @@
+// Game 5, the vertical shmup "STARFALL" (project/bakeoff/specs.md ▸ 5), transcribed into
+// LoadHigh for spike S4 (job OdINx8). Gaps are marked `// GAP Gn`; the log, and R14's
+// OAM and VRAM budget, are in project/2026-11-07-spike-s4-transcription.md.
+
+game Starfall { target: dmg, edition: 1 }
+
+use std.shmup
+
+sprite ship 16x16 (center, bank)
+sprite shot 8x8 (dot)
+sprite ebullet 8x8 (dot)
+sprite dart 16x16 (body)
+sprite turret 16x16 (body)
+sprite boss 32x32 (body)
+sprite boom 16x16 (f1, f2, f3, f4) {
+  burst: [f1, f2, f3, f4] every 4
+}
+tiles stars (space, star1, star2)
+palette flash_pal (black, darkgray, lightgray, white)
+sfx shoot_sfx boom_sfx hit_sfx
+
+map sky cell 8 legend { '.': space, '*': star1, '+': star2 } """
+{.*3}*{.*9}+{.*6}
+{.*20}
+{.*11}*{.*8}
++{.*19}
+{.*20}
+{.*6}*{.*13}
+{.*16}+{.*3}
+{.*20}
+{.*2}*{.*17}
+{.*20}
+{.*13}*{.*6}
+{.*20}
+{.*8}+{.*11}
+{.*20}
+{.*4}*{.*15}
+{.*18}*.
+{.*20}
+{.*10}+{.*9}
+{.*20}
+*{.*19}
+{.*15}*{.*4}
+{.*20}
+{.*7}+{.*12}
+{.*20}
+{.*12}*{.*7}
+{.*20}
+{.*3}+{.*16}
+{.*20}
+{.*17}*{.*2}
+{.*20}
+{.*9}*{.*10}
+{.*20}
+"""
+
+const HEARTS: text[4] = ["", "♥", "♥♥", "♥♥♥"]
+const SPREAD: fx = 0.349                     // 20° in radians; GAP G43: aim/rotate units
+
+var score: u32 = 0
+var lives: u8 = 3
+var star_y: u8 = 0
+var star_sub: u8 = 0
+
+// The star field scrolls down 0.5 px a tick under the one-row HUD: one constant band.
+// GAP G38: a camera over a 32-row map cannot loop, so the scroll is a raster band.
+raster scy {
+  lines 8..144: star_y
+}
+
+actor Ship 16x16 hitbox 4x4 at (6, 6) sprite ship {
+  invuln: u8 = 0
+  hit: bool = false
+  on press a {
+    loop {
+      fire(self)
+      wait 8
+      if !held.a { break }
+    }
+  }
+  on hit EBullet as b when invuln == 0 { kill b; hit = true }
+  on hit Dart when invuln == 0 { hit = true }
+  on hit Turret when invuln == 0 { hit = true }
+  on hit Boss when invuln == 0 { hit = true }
+  every frame {
+    let dx: fx = if held.left { -1.5 } else if held.right { 1.5 } else { 0 }
+    let dy: fx = if held.up { -1.5 } else if held.down { 1.5 } else { 0 }
+    pos.x = clamp(pos.x + dx, 0, 144)
+    pos.y = clamp(pos.y + dy, 8, 128)       // below the HUD
+    frame = if dx != 0 { ship.bank } else { ship.center }
+    flip = dx < 0
+    if invuln > 0 {
+      invuln -= 1
+      visible = (invuln / 4) % 2 == 0       // blinks every 4 ticks
+    }
+  }
+  loop {
+    wait until hit
+    hit = false
+    spawn Boom(pos: pos) in booms
+    play boom_sfx
+    lives -= 1
+    draw_hud()
+    if lives == 0 { goto GameOver }
+    pos = (72, 120)                          // bottom center
+    invuln = 120
+  }
+}
+
+proc fire(s: Ship) {
+  let b = spawn Shot(pos: s.pos + (4, -8)) in shots else { return }   // at most 4
+  play shoot_sfx
+}
+
+actor Shot 8x8 sprite shot {
+  every frame {
+    pos.y -= 4
+    if pos.y < -8 { kill }
+  }
+}
+pool shots: Shot[4]
+
+actor EBullet 8x8 sprite ebullet {
+  vel: vel2 = (0, 0)
+  every frame {
+    pos += vel
+    let off = shmup.offscreen(self)
+    if off { kill }
+  }
+}
+pool ebullets: EBullet[12]
+
+// Aimed fire, written by hand: GAP G40, a kernel pattern cannot spawn the author's kind.
+proc fire_aimed(from: v2, angle_offset: fx) {
+  if !Ship.alive { return }
+  let v = rotate(aim(from, Ship.pos + (8, 8), 1.5), angle_offset)    // GAP G43
+  let b = spawn EBullet(pos: from, vel: v) in ebullets else { return }
+}
+
+proc die(at: v2, points: u32) {
+  spawn Boom(pos: at) in booms
+  play boom_sfx
+  score +|= points
+  draw_hud()
+}
+
+actor Dart 16x16 sprite dart {
+  x0: px = 0
+  age: u8 = 0
+  hp: u8 = 1
+  on hit Shot as s { kill s; hp -= 1 }
+  every frame {
+    age +|= 1
+    pos.y += 1
+    pos.x = x0 + sin(age, 120) * 24
+    if hp == 0 { die(pos, 100); kill }
+    if pos.y > 144 { kill }
+  }
+}
+pool darts: Dart[5]                          // GAP G39: "at most 8 enemies" spans three kinds
+
+actor Turret 16x16 sprite turret {
+  hp: u8 = 4
+  on hit Shot as s { kill s; hp -= 1 }
+  every 45 { fire_aimed(pos + (4, 12), 0) }
+  every frame {
+    pos.y += 0.25
+    if hp == 0 { die(pos, 300); kill }
+    if pos.y > 144 { kill }
+  }
+}
+pool turrets: Turret[2]
+
+actor Boss 32x32 sprite boss {
+  hp: u8 = 30
+  phase: u8 = 1
+  speed: fx = 0.5
+  dir: i8 = 1
+  age: u16 = 0
+  flash: u8 = 0
+  on hit Shot as s {
+    kill s
+    hp -= 1
+    flash = 1                                // a counter, not a yield: no hit is dropped
+    play hit_sfx
+  }
+  every frame {
+    pal = if flash > 0 { flash_pal } else { none }   // GAP G44: "the sprite's own palette"
+    if flash > 0 { flash -= 1 }
+    if hp == 0 { die(pos, 5000); kill }
+  }
+  // Entry: y -32 to 24 over 120 ticks; `56 * age` is u16 under the widening rule.
+  while age < 120 max 120 {
+    age += 1
+    pos.y = -32 + ((56 * age / 120) as px)
+    yield
+  }
+  par {
+    loop {
+      pos.x += speed * dir
+      if pos.x <= 0 || pos.x >= 128 { dir = -dir }
+      yield
+    }
+  } with {
+    race {
+      loop { wait 60; fire_aimed(pos + (12, 28), 0) }
+    } with {
+      wait until hp <= 15
+    }
+    phase = 2
+    speed = 1
+    loop {
+      wait 40
+      fire_aimed(pos + (12, 28), -SPREAD)
+      fire_aimed(pos + (12, 28), 0)
+      fire_aimed(pos + (12, 28), SPREAD)
+    }
+  }
+}
+
+actor Boom 16x16 sprite boom {
+  anim burst
+  wait 16
+  kill
+}
+pool booms: Boom[4]
+
+proc draw_hud() { text "SCORE {score:06}  {HEARTS[lives]}" at (0, 0) on win }
+
+// For H3: the angle between a bullet's heading and the line to where the ship was.
+fn heading_error(v: vel2, from: v2, to: v2) -> u8 { return angle_between(v, to - from) }   // GAP G43
+
+scene Stage {
+  hud top 1
+  t: u16 = 0
+  on press start {
+    suspend others {                         // H8: the wave clock is an owner too
+      text "PAUSE" at (7, 9) on win
+      wait press start
+      clear(win)
+      draw_hud()
+    }
+  }
+  every frame {
+    t += 1
+    star_sub += 1
+    if star_sub == 2 { star_sub = 0; star_y -= 1 }   // 0.5 px a tick, downward
+    shmup.flicker()                          // rotates OAM priority when a line has > 10
+  }
+  load_map(sky)                              // GAP G21
+  draw_hud()
+  spawn Ship(pos: (72, 120))
+  // Each wave waits for its time and for the previous wave to be gone, whichever is later.
+  wait until t >= 60
+  for x in [24, 48, 72, 96, 120] {
+    spawn Dart(pos: (x, -16), x0: x) in darts
+    wait 20
+  }
+  wait until t >= 360 && darts.count == 0
+  spawn Turret(pos: (40, -16)) in turrets
+  spawn Turret(pos: (120, -16)) in turrets
+  wait until t >= 600 && turrets.count == 0
+  spawn Dart(pos: (80, -16), x0: 80) in darts
+  wait 15
+  spawn Dart(pos: (64, -16), x0: 64) in darts
+  spawn Dart(pos: (96, -16), x0: 96) in darts
+  wait 15
+  spawn Dart(pos: (48, -16), x0: 48) in darts
+  spawn Dart(pos: (112, -16), x0: 112) in darts
+  wait until t >= 900 && darts.count == 0
+  spawn Boss(pos: (64, -32))
+  wait 2
+  wait until !Boss.alive
+  center("STAGE CLEAR", 8)
+  wait 180
+  goto Title
+}
+
+scene Title {
+  center("STARFALL", 6)
+  center("PRESS START", 12)
+  wait press start
+  score = 0
+  lives = 3
+  goto Stage
+}
+
+scene GameOver {
+  center("GAME OVER", 8)
+  wait press start
+  goto Title
+}
+
+start Title
+
+// ---- acceptance (specs ▸ 5) ----------------------------------------------------
+
+test H1 "holding A fires on frames 0, 8, 16, … and never more than 4 shots exist" in Stage {
+  tick 2
+  hold a for 1
+  expect shots.count == 1
+  hold a for 7
+  expect shots.count == 1
+  hold a for 1
+  expect shots.count == 2
+  hold a for 51                              // GAP G41: no "holds on every tick" form
+  expect shots.count <= 4
+}
+
+test H2 "at t = 140 the fifth dart spawns; each stays within its spawn x ± 24" in Stage {
+  tick 139
+  expect darts.count == 4
+  expect within 2: darts.count == 5
+  expect all(darts, abs(it.pos.x - it.x0) <= 24)
+  tick 60
+  expect all(darts, abs(it.pos.x - it.x0) <= 24)
+}
+
+test H3 "a turret's bullet heads where the ship was when it fired (≤ 360°/16)" in Stage {
+  set Ship.invuln = 255
+  tick 400
+  let at = Ship.pos + (8, 8)
+  expect within 50: ebullets.count > 0
+  expect all(ebullets, heading_error(it.vel, it.pos, at) <= 22)
+}
+
+test H4 "wave 3 does not start before wave 2's turrets are gone, even after t = 600" in Stage {
+  set Ship.invuln = 255
+  tick 362
+  for k in turrets { k.hp = 250 }
+  tick 340                                   // t = 702
+  expect turrets.count == 2 && darts.count == 0
+}
+
+test H5 "the boss switches to the 3-way spread once HP ≤ 15" in Stage {
+  set Ship.invuln = 255
+  set t = 899
+  for d in darts { kill d }
+  for k in turrets { kill k }
+  expect within 200: Boss.alive && Boss.age >= 120
+  set Boss.hp = 15
+  expect within 2: Boss.phase == 2
+  for b in ebullets { kill b }
+  expect within 41: ebullets.count == 3
+}
+
+test H6 "12 enemy bullets on one line: each drawn in one of every two frames" in Stage {
+  tick 2
+  let x: px = 0
+  repeat 12 {
+    spawn EBullet(pos: (x, 64)) in ebullets
+    x += 12
+  }
+  tick 2
+  expect all(ebullets, oam.drawn_within(it, 2))   // GAP G42: no "was drawn" observable
+  tick 1
+  expect all(ebullets, oam.drawn_within(it, 2))
+}
+
+test H7 "after being hit, the player cannot be hit again for 120 frames" in Stage {
+  tick 2
+  spawn EBullet(pos: Ship.pos + (4, 4)) in ebullets
+  expect within 2: lives == 2
+  tick 60
+  spawn EBullet(pos: Ship.pos + (4, 4)) in ebullets
+  tick 2
+  expect lives == 2
+}
+
+test H8 "pausing for 300 frames does not advance the wave clock" in Stage {
+  tick 30
+  let t0 = t                                 // GAP G26: naming a scene field from a test
+  press start
+  tick 300
+  expect t <= t0 + 1
+  press start
+  tick 1
+  expect t >= t0 + 1
+}
