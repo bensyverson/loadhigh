@@ -49,3 +49,7 @@ AGENTS.md ▸ Git says to commit every uncommitted file together, and delegation
 ## 2026-11-07 — gbcli masks opposing directions; `python3 -I` ignores PYTHONDONTWRITEBYTECODE; session-less batch needs `--dir`
 
 gbcli never reports Up with Down or Right with Left: it masks Down under Up and Left under Right, in either press order, so a key script that presses both diverges from an interpreter that takes the script's set as given (S0's `s0-mash`). `python3 -I` ignores environment variables, `PYTHONDONTWRITEBYTECODE` included, so interp.py runs leave `__pycache__` in `spikes/`; delete it or pass `-B`. `gbcli batch` with no session still needs `--dir WORKDIR` pointing at a `.gbcli/` store when run from a source directory. S1's `rt.inc` hard-codes `DRAIN_B EQU 176`, so ROMs that include it cannot take S3(b)'s 170.
+
+## 2026-11-08 — gbcli `sessions rm` needs `--with-checkpoints`; `EQU` exports miss the `.sym`
+
+`gbcli sessions rm` refuses a session that has checkpoints unless given `--with-checkpoints`. Constants exported with `EXPORT` on an `EQU` do not appear in the `.sym`, so a layout or a static model cannot find them there (S5 read S7's labels instead); reserve such data with a labeled `ds` if a tool must read it. The worktree-isolation check also refuses a Bash `for` loop and heredocs containing `$` strings such as gbcli pokes; write a script file.
