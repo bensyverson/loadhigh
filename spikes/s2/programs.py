@@ -156,9 +156,9 @@ _rally = []
 def pong_rally(t):
     """The keys of a player who tracks the ball for 900 ticks of every 1,200
     and then lets go (so the CPU scores), with Start at 30 of every 600: a
-    key log made once by a closed-loop run of the interpreter in S1's
-    configuration (--order spawn --rng s1-lfsr, the one the ROM matches), then
-    replayed open-loop on both sides. Long rallies reach the speed-ups."""
+    key log made once by a closed-loop run of the interpreter in the design
+    configuration (the defaults, which S1's ROM runs since its rand was fixed),
+    then replayed open-loop on both sides. Long rallies reach the speed-ups."""
     if not _rally:
         import interp
         log = []
@@ -172,7 +172,7 @@ def pong_rally(t):
                 keys |= {"up"} if d < -2 * 256 else {"down"} if d > 2 * 256 else set()
             log.append(keys)
             return keys
-        m = interp.Machine(PONG, ctrl, order="spawn", rng="s1-lfsr")
+        m = interp.Machine(PONG, ctrl)
         for _ in range(3600):
             m.tick()
         _rally.extend(log)

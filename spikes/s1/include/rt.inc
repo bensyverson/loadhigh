@@ -49,7 +49,7 @@ wNextScene:: db
 wSuspend:: db
 wSfxReq:: db
 wSfxLast:: db          ; instrumentation: the last sfx requested (P4's played())
-wRng:: dw              ; rand stream 0: 16-bit Galois LFSR, taps $B400
+wRng:: dw              ; rand stream 0: 04 §6 xorshift16 (7, 9, 8), seed 1
 wOamPtr:: db
 wTextPtr:: dw
 wTextBuf:: ds 32
@@ -118,9 +118,9 @@ Start:
 	ld [wShWX], a
 	ld a, LCDC_ON | LCDC_BG_ON | LCDC_OBJ_ON | LCDC_OBJ_16 | LCDC_BLOCK01
 	ld [wShLCDC], a
-	ld a, $E1
+	ld a, 1                 ; 04's power-on seed (default 1)
 	ld [wRng], a
-	ld a, $AC
+	xor a
 	ld [wRng + 1], a
 	ld a, START_SCENE
 	ld [wNextScene], a
@@ -457,46 +457,73 @@ LivenPool::
 	jr nz, .slot
 	ret
 
-; __rand_0: one LFSR step, A = the new low byte.
+; __rand_0: one xorshift16 (7, 9, 8) step (04 §6), S2's rom/num routine.
+; Out: HL = next(), the new state; A = its low byte. BC and DE are kept.
 Rand0::
+	push bc
+	push de
 	ld hl, wRng
 	ld a, [hl+]
 	ld h, [hl]
 	ld l, a
-	srl h
-	rr l
-	jr nc, .nt
+	; x ^= x << 7
+	ld d, h
+	ld e, l
+	ld b, 7
+.s7
+	sla e
+	rl d
+	dec b
+	jr nz, .s7
+	ld a, l
+	xor e
+	ld l, a
 	ld a, h
-	xor $B4
+	xor d
 	ld h, a
-.nt
+	; x ^= x >> 9
+	ld a, h
+	srl a
+	xor l
+	ld l, a
+	; x ^= x << 8
+	ld a, l
+	xor h
+	ld h, a
 	ld a, l
 	ld [wRng], a
 	ld a, h
 	ld [wRng + 1], a
 	ld a, l
+	pop de
+	pop bc
 	ret
 
-; __range: A = r, B = count, C = lo -> A = (r * count) >> 8 + lo.
+; __range: HL = r (Rand0's next()), B = count (b - a + 1; 0 means 256),
+; C = lo -> A = lo + r mod count (04 §6). DE is kept; HL is clobbered.
 Range::
+	ld a, b
+	and a
+	jr z, .whole
 	push de
-	call .go
-	pop de
-	ret
-.go
-	ld e, a
-	ld d, 0
-	ld hl, 0
-	ld a, 8
-.mul
+	xor a                   ; A = the remainder, 16 restoring steps
+	ld d, 16
+.bit
 	add hl, hl
-	rl b
-	jr nc, .n
-	add hl, de
-.n
-	dec a
-	jr nz, .mul
-	ld a, h
+	rla                     ; carry out: the partial remainder passed 255 > count
+	jr c, .sub
+	cp b
+	jr c, .keep
+.sub
+	sub b
+.keep
+	dec d
+	jr nz, .bit
+	pop de
+	add c
+	ret
+.whole
+	ld a, l
 	add c
 	ret
 

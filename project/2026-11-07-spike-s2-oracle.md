@@ -5,12 +5,14 @@
 **Verdict.** The numeric and order cases pass end to end against SM83 code running on gbcli. R15 **fails as worded**: aim vectors miss 1/256 in all 12 configurations measured, and two paper-game constants are inexact. The Pong and platformer ROM comparison was **not run**, because it is pending S1's builds and layouts. The platformer interpreter side was **not built**. The trace format and boundary protocol are written down and were exercised on real ROMs.
 
 > **Update (2026-11-07, later the same day).** The Pong comparison has now been run, and the Pong half of sDx **FAILS as the design is written**. The interpreter running 04 as written diverges from S1's Pong ROM under all three key scripts. There are two causes, and both are semantic disagreements between S1's lowering and 04: the phase-3 order of the single kind `Ball` and the `rand` generator. With S1's two choices copied into the interpreter, there are **0 divergences** over 3 × 3,600 ticks. The tick boundary is one convention, not two. See [Pong against S1's ROM](#pong-against-s1s-rom-2026-11-07) below. The platformer half is still blocked.
+>
+> **Update 2 (2026-11-07, after the main thread's rulings).** The Pong half of sDx now **PASSES under the design's own configuration**: 0 divergences over 3 × 3,600 ticks. 04 §3 was corrected to S1's walk (kinds in declaration order, single and pooled alike), and S1's `rand` was replaced in `spikes/s1/include/rt.inc` with 04 §6's xorshift16, seed 1, `mod` range. See [Re-run under the rulings](#re-run-under-the-rulings-2026-11-07). The platformer half is still blocked, so sDx stays open.
 
 ## Criteria
 
 | id | criterion | result | figures |
 |---|---|---|---|
-| sDx | zero divergences on the compared state over 3,600 ticks of Pong and the platformer scene, three key scripts each | **not measured** | The Pong interpreter traces exist: 3 scripts × 3,600 ticks. The ROM side waits for S1's `spikes/s1/layout.json` and build. The platformer interpreter is not built (see Remaining). |
+| sDx | zero divergences on the compared state over 3,600 ticks of Pong and the platformer scene, three key scripts each | **Pong half PASS; platformer not measured** | Pong, design configuration, against S1's ROM with 04's `rand`: **0 / 0 / 0** field-ticks (`pong-rally` / `pong-mash` / `pong-score`, 3,600 ticks each). Calibration: the superseded walk gives 2,760 / 2,336 / 486, S1's old LFSR 24,199 / 23,308 / 4,892 ([re-run](#re-run-under-the-rulings-2026-11-07)). The platformer is blocked on `std.platformer` kernel bodies (see Remaining). |
 | 8p8 | every numeric case of 04 §6 identical on both sides | **PASS** | 249 arithmetic cases, 15 `sin`/`cos`, 36 `rand` and 36 `aim`: **0 mismatches**. The 5 D-MIXED-WIDTH rows were checked at type level. 20 literals agree with rgbasm's own `ROUND`. Calibration: making the interpreter's fixed-point product truncate instead of floor gives **45 mismatches**. |
 | gZm | DAS-order and event-order cases identical (R13) | **PASS** | DAS: 120 ticks, 0 divergences. Event: 60 ticks, 0 divergences. Calibration: a ROM whose `ping` resumes at the emitter's slot gives **3 divergences**, the first at tick 9, `scene_fields.snap`, interpreter 1 against ROM 101. |
 | Lyk | every spec constant representable; aim vectors within 1/256 (R15) | **FAIL** | 31 of 33 constants are exact. 0.05 and 0.02 (the raster car, a paper game) round to 13/256 and 5/256. Aim's worst component error is 1.26/256 to 3.69/256, so **12 of 12** configurations exceed 1/256 (below). |
@@ -137,6 +139,8 @@ The two middle rows calibrate each other: each cause, alone, is caught at its fi
 
 ### What was changed in spikes/s2/
 
+> **Superseded (2026-11-07):** the `--order slot|spawn` flags below were replaced by `--order decl|singles-first`, and the `as-rom` configuration is gone; see [Re-run under the rulings](#re-run-under-the-rulings-2026-11-07). The commands in Reproduce below give the new rows.
+
 - `interp.py`:
   - `--order slot` (default, 04 §3 as ruled) and `--order spawn` (the pre-ruling "spawn order", which is S1's walk for Pong). The phase-3 walk, `emit`, phase 4 and the trace's `at` all use the one order.
   - `--rng design` (default) and `--rng s1-lfsr`.
@@ -166,3 +170,52 @@ gbcli 0.1.0 (SameBoy ea667ad+patches.b0f50798), binary mtime Nov 7 18:03:14 2026
 - `camera.x`/`y`: Pong has no camera, and S1's ROM has no camera symbol. The interpreter's 0, 0 is printed as "not compared".
 - `gen` is compared, but Pong never kills, so it is 0 throughout on both sides. A kill/respawn case is the platformer's or S0's to cover.
 - The CPU paddle never misses, because the ball's |vy| is 1 and the paddle moves 1 px a tick. So the player can score only by poke, which is why `pong-score` exists.
+
+### Re-run under the rulings (2026-11-07)
+
+Job leaf `2r5ADc`, agent `pongfix`. The main thread ruled on both causes above: 04 §3 now says the walk is kinds in declaration order, single and pooled alike (a single actor is a one-slot pool), slots in index order; and 04 §6's `rand` is kept, so S1's LFSR was a lowering bug (erratum in the [S1 finding](2026-11-07-spike-s1-lowering.md)). **Verdict: the Pong half of sDx PASSES:** 0 divergences in the design configuration under all three key scripts.
+
+**What changed.**
+
+- `spikes/s1/include/rt.inc`: `Rand0` is now S2's `rom/num` xorshift16 (7, 9, 8), verbatim, and returns HL = `next()` (A = its low byte; BC and DE kept). `Range` is `lo + r mod count` by a 16-step restoring remainder on HL (B = count, 0 meaning 256; C = lo). The seed is 1. The call sequence (`call Rand0` / `ld b, n` / `ld c, lo` / `call Range`) is unchanged, so Pong's main.asm is untouched. All 8 ROMs under `spikes/s1/rom/` build. S1's tests still pass (`python3 spikes/s1/s1.py pong WORKDIR`: P1–P7 7/7). The scheduler figures are unchanged (`python3 spikes/s1/s1.py sched WORKDIR`: plat11 526 M; syn64 3,041–3,158 M, mean 3,051.4), as expected, since `rand` is not in the walk. No WRAM symbol moved. ROM code after the seed's initialization moved: `Rand0` from `$11FB` to `$11FA` (the seed's code is a byte shorter), and `Range` from `$1215` to `$1227`.
+- `interp.py`: `--order decl` is the default. It is the corrected 04 §3 order, computed from the program's declarations (kinds in `actors` order; for a pooled kind, its pools in declaration order, then slots in index order), never from spawn order. `--order singles-first` is the superseded first wording, and `--rng s1-lfsr` is S1's old generator. Both are kept only as calibration. `--order spawn` was removed: it gave S1's order for Pong only by accident.
+- `programs.py`: `pong-rally`'s key log is now made by a closed-loop run in the design configuration, the one the ROM now runs, rather than in the old `as-rom` configuration. So its coverage changed slightly (below).
+- `pong_oracle.py`: three configurations: `design`, `old-order` and `old-rng`. It exits 0 only if `design` is 0 and both calibration rows are nonzero in every script.
+- `rand_cost.py` (new): the K12 cycle cost, below.
+- `trace.md`: the order flags, and the statement that the `actors` list order is not compared.
+
+**Figures** (field-ticks over 3,600 ticks; 36 fields, 3 liveness tests and 1 pool count per tick):
+
+| configuration | `pong-rally` | `pong-mash` | `pong-score` |
+|---|---|---|---|
+| `design`: `--order decl --rng design` (04 as corrected) | **0** | **0** | **0** |
+| `old-order`: `--order singles-first --rng design` | 2,760 | 2,336 | 486 |
+| `old-rng`: `--order decl --rng s1-lfsr` | 24,199 | 23,308 | 4,892 |
+
+Both calibrations are caught at the first tick the earlier run named. `old-order` first diverges at tick 96 (rally, score) or 106 (mash) on `actors.Paddle[1].pos.y`: interpreter 16,640, ROM 16,384. `old-rng` first diverges at tick 1 on `rng.default`: interpreter 44,257, ROM 1. Its first consequence is at tick 32 or 42, on `Ball.vy`.
+
+Coverage of the design traces:
+
+- `pong-rally`: 5 serves, 5 CPU points, 1 CPU WINS, 42 rally hits, \|vx\| up to 3, and 25 wall bounces.
+- `pong-mash`: 20 serves, 4 CPU WINS, 3 returns to the title, and 4 rally hits.
+- `pong-score`: 12 serves, 6 player points, 6 YOU WIN, and all 12 poke events in `wait until`.
+
+**Rand's cost** (`python3 -I spikes/s2/rand_cost.py WORKDIR`: `gbcli measure` over Pong's serve sequence, the first serve after Start, seed 1, 3 iterations, all equal):
+
+| span | before (LFSR) | after (04 §6) |
+|---|---|---|
+| `call Rand0` through its `ret` | 36 M | 116 M |
+| `ld b` / `ld c` / `call Range` through its `ret` | 129 M | 236 M |
+| the whole K12 sequence | **165 M** | **352 M** |
+
+The frozen table's K12 cost of 6 + 38 + 30 (74 M) did not hold even for the LFSR: its 8-step multiply alone costs about 120 M. Two things make the new routine cost more. The first is the verbatim `x << 7` loop (7 × 8 M); a rotate-through-carry form of the same shift is cheaper but was not built, because the brief said to reuse the checked routine. The second is the 16-step remainder, about 13–14 M a step, depending on the data. In Pong it runs once a serve, so the cost does not matter here; a game that calls `rand` per actor per tick would want the cheaper shift and a small-count remainder.
+
+**Reproduce** (same gbcli and RGBDS as above; WORKDIR a fresh scratch directory; run twice in fresh workdirs, identical figures; exit 0):
+
+- `python3 -I spikes/s2/pong_oracle.py WORKDIR`
+- `python3 -I spikes/s2/rand_cost.py WORKDIR`
+- `python3 spikes/s1/s1.py sched WORKDIR` and `python3 spikes/s1/s1.py pong WORKDIR` (make `WORKDIR/.gbcli/` first; delete the `spikes/s1/build/` they leave)
+- `python3 -I spikes/s2/run_all.py WORKDIR`: 0 unexpected results; the DAS and event cases have no actors, so the order change does not touch them.
+- One cell by hand: as in Reproduce above, but `interp.py … --order decl --rng design` (the defaults).
+
+**Still open.** `spikes/s1/layout.json` and `mklayout.py` still describe `rng.0` as the LFSR seeded `$ACE1`. Both are frozen and outside this leaf, and the adapter reads only the address. The table's K12 row (spikes/patterns.md, frozen) still names the LFSR and the 74 M cost; S1's erratum supersedes the generator, and the figures above supersede the cost.

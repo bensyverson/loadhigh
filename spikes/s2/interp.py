@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
 """Spike S2: a minimal `ldh-interp` prototype (04 §3, §6, §11; 06 ▸ Trace).
 
-  python3 -I spikes/s2/interp.py PROGRAM SCRIPT TICKS OUT.jsonl [--order slot|spawn] [--rng design|s1-lfsr]
+  python3 -I spikes/s2/interp.py PROGRAM SCRIPT TICKS OUT.jsonl [--order decl|singles-first] [--rng design|s1-lfsr]
 
 PROGRAM is one of programs.PROGRAMS (pong, das, event); SCRIPT names a key
 script in programs.SCRIPTS (and its pokes, if any, in programs.POKES). Writes
 one trace record per tick (trace.md).
 
---order slot (the default) is 04 §3's phase-3 order as ruled in the eleventh
-round: the scene, its single actors in declaration order, then pools in
-declaration order, slots in index order. --order spawn is the pre-ruling text,
-"actors in spawn order". --rng design (the default) is the draft's xorshift16
-`rand`, which num.py checked against rom/num; --rng s1-lfsr is what S1's Pong
-ROM runs instead (spikes/s1/include/rt.inc Rand0 and Range).
+--order decl (the default) is 04 §3's phase-3 order as corrected on
+2026-11-07: the scene, then its actors by kind in declaration order, single and
+pooled alike (a single actor is a one-slot pool), slots in index order. It is
+computed from the program's declarations, never from spawn order. --order
+singles-first is the superseded first wording (single actors before every
+pool), kept only to calibrate the oracle: S1's ROM must diverge from it.
+--rng design (the default) is 04 §6's xorshift16 `rand`, seed 1, which num.py
+checked against rom/num and S1's rt.inc now runs; --rng s1-lfsr is the Galois
+LFSR S1's rt.inc ran before that fix, likewise kept only for calibration.
 
 The AST is hand-built (programs.py): statements are tuples, expressions are
 strings parsed here by a small Pratt parser. Values carry their 04 §6 type
@@ -150,8 +153,9 @@ class Owner:
 
 
 def lfsr_rand(state, a, b):
-    """S1's rand: one Galois LFSR step (shift right, taps $B400), then
-    `((low byte * (b - a + 1)) >> 8) + a` with an 8-bit count (rt.inc Rand0, Range)."""
+    """S1's superseded rand (a lowering bug; S1 finding erratum): one Galois
+    LFSR step (shift right, taps $B400), then `((low byte * (b - a + 1)) >> 8) + a`
+    with an 8-bit count (rt.inc's Rand0 and Range before 2026-11-07's fix)."""
     state = (state >> 1) ^ (0xB400 if state & 1 else 0)
     return N.wrap(N.I16, (((state & 0xFF) * ((b - a + 1) & 0xFF)) >> 8) + a), state
 
@@ -160,7 +164,7 @@ RNG = {"design": (1, N.rand), "s1-lfsr": (0xACE1, lfsr_rand)}
 
 
 class Machine:
-    def __init__(self, prog, script, order="slot", rng="design", pokes=None):
+    def __init__(self, prog, script, order="decl", rng="design", pokes=None):
         self.p, self.script = prog, script
         self.order, self.pokes = order, pokes or {}
         self.ticks = 0
@@ -186,7 +190,7 @@ class Machine:
             self.scene.fields[n] = self.init(t, e)
         self.scene.handlers = [None] * len(sd.get("handlers", []))
         self.scene.main = self.run_block(sd["main"], self.scene, {}, "main")
-        self.actors = []          # live and reserved, in spawn order
+        self.actors = []          # live and reserved, in spawn order (phase 5 and the trace only)
         self.pools = {p: [None] * cap for p, (k, cap) in self.p.get("pools", {}).items()}
         self.singles = {}
 
@@ -429,12 +433,19 @@ class Machine:
 
     def owners(self):
         """The live actors in phase-3 order (see --order)."""
-        live = [a for a in self.actors if a.live]
-        if self.order == "spawn":
-            return live
-        singles = [self.singles[k] for k in self.p["actors"] if k in self.singles and self.singles[k].live]
-        pooled = [s for p in self.p.get("pools", {}) for s in self.pools[p] if s is not None and s.live]
-        return singles + pooled
+        pools = self.p.get("pools", {})
+        singles = [self.singles[k] for k in self.p["actors"] if k in self.singles]
+        pooled = [s for p in pools for s in self.pools[p] if s is not None]
+        if self.order == "singles-first":
+            return [a for a in singles + pooled if a.live]
+        out = []
+        for kind in self.p["actors"]:                       # kinds in declaration order
+            for p, (k, _) in pools.items():                 # a pooled kind: its pools, slots in index order
+                if k == kind:
+                    out += [s for s in self.pools[p] if s is not None]
+            if kind in self.singles:                        # a single kind: a one-slot pool
+                out.append(self.singles[kind])
+        return [a for a in out if a.live]
 
     def emit(self, event):
         for o in [self.scene] + self.owners():
@@ -543,7 +554,7 @@ def main():
     ap = argparse.ArgumentParser()
     for name in ("prog", "script", "ticks", "out"):
         ap.add_argument(name)
-    ap.add_argument("--order", choices=("slot", "spawn"), default="slot")
+    ap.add_argument("--order", choices=("decl", "singles-first"), default="decl")
     ap.add_argument("--rng", choices=sorted(RNG), default="design")
     o = ap.parse_args()
     prog, script, n, out = o.prog, o.script, int(o.ticks), o.out

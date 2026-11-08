@@ -6,15 +6,17 @@
 Builds S1's Pong ROM from spikes/s1/ into WORKDIR (S1 is read, never edited),
 adapts spikes/s1/layout.json with s1layout.py, then for each interpreter
 configuration and each of the three key scripts writes a trace with interp.py
-and compares it with oracle.py. The configurations isolate the two known
-differences between the design and S1's lowering:
+and compares it with oracle.py:
 
-  design       --order slot  --rng design    04 as written: the criterion's run
-  rng-as-rom   --order slot  --rng s1-lfsr   S1's rand copied: what the order costs
-  order-as-rom --order spawn --rng design    S1's walk copied: what the rand costs
-  as-rom       --order spawn --rng s1-lfsr   both copied: everything else
+  design        --order decl          --rng design    04 as written: the criterion's run
+  old-order     --order singles-first --rng design    calibration: the superseded walk wording
+  old-rng       --order decl          --rng s1-lfsr   calibration: S1's superseded LFSR
 
-Also prints what each script exercised, from the interpreter's design trace.
+The two calibration rows must diverge: each shows the oracle catches one of the
+two differences the first Pong run found, now that S1's rt.inc runs 04's rand
+and the design's walk is S1's. Also prints what each script exercised, from the
+interpreter's design trace. Exits 1 unless the design row is 0 and both
+calibration rows are nonzero.
 """
 
 import json
@@ -27,8 +29,8 @@ S1 = os.path.join(os.path.dirname(HERE), "s1")
 GBCLI = os.environ.get("GBCLI", "/Users/ben/git/gbcli/target/release/gbcli")
 PY = [sys.executable, "-I"]
 SCRIPTS = ("pong-rally", "pong-mash", "pong-score")
-CONFIGS = {"design": ("slot", "design"), "rng-as-rom": ("slot", "s1-lfsr"),
-           "order-as-rom": ("spawn", "design"), "as-rom": ("spawn", "s1-lfsr")}
+CONFIGS = {"design": ("decl", "design"), "old-order": ("singles-first", "design"),
+           "old-rng": ("decl", "s1-lfsr")}
 TICKS = 3600
 
 
@@ -108,11 +110,12 @@ def main():
     print(f"{'config':14}" + "".join(f"{s:>12}" for s in SCRIPTS))
     for name in CONFIGS:
         print(f"{name:14}" + "".join(f"{table[name, s]:>12}" for s in SCRIPTS))
-    for name in ("as-rom", "design"):
-        print(f"\nwhat each script exercised ({name} trace):")
-        for script in SCRIPTS:
-            print(script, coverage(os.path.join(work, f"{name}-{script}.jsonl"), script))
-    sys.exit(0 if all(table["design", s] == "0" for s in SCRIPTS) else 1)
+    print("\nwhat each script exercised (design trace):")
+    for script in SCRIPTS:
+        print(script, coverage(os.path.join(work, f"design-{script}.jsonl"), script))
+    ok = all(table["design", s] == "0" for s in SCRIPTS) and \
+        all(table[c, s] != "0" for c in ("old-order", "old-rng") for s in SCRIPTS)
+    sys.exit(0 if ok else 1)
 
 
 if __name__ == "__main__":
