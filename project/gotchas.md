@@ -41,3 +41,7 @@ gbcli session and project names allow only `[a-z0-9-]` (underscores are refused)
 ## 2026-11-07 — gbcli `--keys` and `sessions rm` quirks (S1)
 
 A `--keys` release that falls after a `--until` stop is dropped, so the button stays held into the next run, and a press at `@0` can be missed; script presses after tick 0 and re-send releases. `gbcli sessions rm` fails with no JSON when the directory has no `.gbcli/`; create it first. The linker can place code in `$0000–$00FF` without error, where a resume label reads as a null trail (S1's first figure was false for this); reserve that range with guard sections.
+
+## 2026-11-07 — rule: "commit all uncommitted files together" sweeps in agents' half-written files
+
+AGENTS.md ▸ Git says to commit every uncommitted file together, and delegation.md lets a lone agent write in the main checkout. With several agents writing new files in the main checkout at once, `git add -A project` in an unrelated commit (`87d90d6`) committed two recommendation docs and the S4(2) log mid-draft. While agents write in the main checkout, stage by path; the shared rule should say so.

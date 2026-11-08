@@ -217,5 +217,5 @@ if __name__ == "__main__":
     if what in ("pong", "all"):
         pong(work)
     if what in ("sched", "all"):
-        sched(work, "plat11")
-        sched(work, "syn64")
+        for n in (sys.argv[3].split(",") if len(sys.argv) > 3 else ["plat11", "syn64"]):
+            sched(work, n)

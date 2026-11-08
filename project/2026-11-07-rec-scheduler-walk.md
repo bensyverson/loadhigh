@@ -158,3 +158,75 @@ ENDM
 ```
 
 The cw11 scene walk: `ld de, SCN / CW_R 2 / CW_R 4 / CW_R 6 / CW_SLOT HERO0, HeroWalk / CW_SLOT WALK0, WalkerWalk / CW_SLOT WALK0+20, WalkerWalk / ret`, with `HeroWalk: CW_D StubRet / CW_R 25 / CW_T 27 / ret` and `WalkerWalk: CW_D StubRet / CW_T 16 / ret`. The cw64 scene walk: `ld de, SCN`, then `CW_T 1+4K` for K = 0..11 (each one re-arms itself to 40 + K), then `CW_SLOT SHIP0, ShipWalk` (`CW_D / CW_R 18 / CW_R 20 / ret`), then 24 × `CW_SLOT …, SlotWalk` (`CW_D StubRet / ret`) at stride 16. The scratch copy isn't in the repo. If this is adopted, its `rom/cw*/` and `cw.inc` belong in `spikes/s1/`.
+
+## Independent break (Fable, 2026-11-07): AGREE
+
+Briefed with the proposal's conclusion, the findings and the design, not this doc's reasoning. Its verdict, verbatim from its report file (`MPA6Ll-break.md`, session scratchpad), follows. The main thread applied the edit above with amendments 1-6 folded into 06 ▸ Lowering waits (amendment 6's `patterns.md` errata is left for the S7 lowering, as a job note on `MYJqDT`), and re-measured cw11, cw64 and cw64p from `spikes/s1/` (267, 1,138 and 1,713 M raw; 239, 1,030 and 1,605 net of bodies).
+
+> # Break attempt: the compiled per-scene, per-kind walk (leaf MPA6Ll)
+> 
+> Independent critic, briefed without `project/2026-11-07-rec-scheduler-walk.md`. Read-only; no git. Measurements re-run on copies in `/private/tmp/claude-501/-Users-ben-git-loadhigh/189418f0-7053-477e-af12-bdf5a1206a2f/scratchpad/MPA6Ll-crit/work` with `python3 -I /private/tmp/claude-501/-Users-ben-git-loadhigh/189418f0-7053-477e-af12-bdf5a1206a2f/scratchpad/MPA6Ll-crit/remeasure.py <work>` (gbcli `/Users/ben/git/gbcli/target/release/gbcli`, 600 frames with `A@0 -A@5 RIGHT@100 -RIGHT@300`, `measure SchedBegin..SchedEnd --iterations 60`).
+> 
+> ## Verdict: AGREE, with amendments that do not change its substance
+> 
+> No serious problem found. The order is 04 §3's in every case I could construct, because the proposal changes only *how* the same per-trail state is visited, not which state exists or when it is written; the two places where the walk's tick-boundary behavior is ambiguous are ambiguous in the old walk too (listed under "inherited", for S2). The evidence reproduces exactly and measures the same logical trail states as S1's plat11 and syn64, reclassified by the real programs' `waits` facts.
+> 
+> ## 1. Evidence: confirmed
+> 
+> Re-measured raw cycles (min / max), minus 4 M per stub body, against the claims:
+> 
+> | ROM | raw min | raw max | bodies | overhead | claimed |
+> |---|---|---|---|---|---|
+> | plat11 (S1) | 526 | 526 | 28 | 498 | 498 |
+> | syn64 (S1) | 3,041 | 3,158 | 112 | 2,929 | 2,933 |
+> | cw11 | 267 | 267 | 28 (7 bodies) | **239** | 239 |
+> | cw11p (every trail T) | 378 | 378 | 28 | 350 | — |
+> | cw64 (variant d) | 1,138 | 1,225 | 108 (27 bodies) | **1,030** | 1,030 |
+> | cw64p (every handler R) | 1,713 | 1,800 | 108 | **1,605** | 1,605 |
+> | cw64l (d, pools looped) | 1,510 | 1,597 | 108 | 1,402 | — |
+> 
+> The macro arithmetic matches to within 4 M: cw64 = 12 × 26 (T not due) + 62 (ship) + 24 × 26 (slot 20 + D 6) + 7 + 29 dispatch = 1,034; cw11 = 43 + 63 + 2 × 52 + 4 + 29 = 243. The per-shape costs in `cw.inc` are right by instruction count (R resumed 18 / null 11; T not-due 26, null 19; `CW_SLOT` live 16 + `ret` 4). The borrow path of `CW_T` is correct ($0100 → $00FF; 1 → 0 resumes this tick, as §9's walk does).
+> 
+> **Same mix as S1?** Yes, state for state. plat11's 7 resumed / 4 null become, in cw11: scene R-resumed + 2 R-null; hero D + R-resumed + T-null; walkers D + T-resumed (timer 0) each. syn64's 28 resumed / 12 counting / 24 null become, in cw64: 12 T counting, ship D + 2 R-resumed, 24 × D, 25 `on hit` trails absent. The reclassification is what `spikes/s4/shmup.ldh` actually says (file:line): `Shot`/`EBullet`/`Dart`/`Turret`/`Boss` `every frame` handlers never wait (:125, :133, :152, :166, :187); every pool `on hit` never waits (:151, :164, :181 — the Boss comment at :184 says it chose a counter over a yield on purpose); the only waiting handler is the ship's `on press a` (:74–80, `wait 8`), which cw64 does not model (its ship has D + 2 R; the real one is T + D + R, about +20 M). The platformer agrees with cw11's comment: `on hit Walker` (:58) and `every frame when !dead` (:68) never wait; the walker's main reaches `wait 30` (:131) so it is T; the hero's race has `wait 90` (:90) so its branch is T. Slot sizes and strides differ from S1 (16-byte slots at page bases) but the unrolled walk uses absolute addresses, so stride never enters the count.
+> 
+> **The fallback claims** hold by arithmetic: a bitmask with the loop walk still pays 36 per live slot + 11 table end per owner (25 owners = 1,175) plus 35 per resumed trail (28 = 980) → ≥ 2,155 before any null/counting saving; even a halved resume path leaves > 1,500. A branch cap does not touch this mix (no branches in slots). SUSPECTED only in that I did not build these variants.
+> 
+> **The ROM figure is the one soft number.** "+467" is the whole-section delta cw64 − syn64 (`$04b3` − `$02e0`), which nets out −72 B of cheaper re-arm bodies (cw64's `Wait{K}` is 11 B, syn64's T6 form 17 B) and smaller images. The walk code itself (SchedSceneWalk + kind walks to section end) is 156 B vs 72 B at 11 (+84) and 696 B vs 134 B at 64 (+562), less the ~41 B shared `SchedWalk` that retires. Not a problem (cw64l is 454 B and 1,402 M), but say it that way.
+> 
+> ## 2. Order under 04 §3: preserved (traced case by case)
+> 
+> - **Spawn mid-tick.** `CW_SLOT` is the old slot test verbatim (`ld a,[de] / add a / jr z / jr c`): free and reserved (bit 7) slots are skipped; kill-pending (bit 6) reads as live until phase 5. A spawn into a lower slot during the walk is already past; into a higher one it is reserved. Identical to §9's loop.
+> - **`emit`.** Synchronous entry is the emitter's code, not the walk's. A never-waiting event/`on hit` handler has no record and needs none (it can never be "mid-wait", so 04 §2's ignore rule is vacuous). A waiting one keeps its R/T record; "enter only while null" is unchanged; a wait after `emit` writes the record and the handler resumes in its declaration position because that is where its `CW_R`/`CW_T` sits.
+> - **`suspend others`.** Not in any measured ROM (nor in S1's: `WALK_POOL` in `spikes/s1/include/rt.inc:340` has no `wSuspend` test either, so the comparison is fair). See amendment 2.
+> - **`race`/`par`.** Branch records sit after the parent, so a fork reached this tick is followed by its branches this tick (both walks). Abort = null the resume; a later branch aborting an earlier one that already ran, or an earlier one aborting a later one before its test, both behave as before. One cost nit: amendment 3.
+> - **`goto`/`finally`.** Phase 5's work on the records; a D handler can never be live at phase 5, so it has no `finally` to run. Unchanged.
+> - **Protocol-typed actors.** Pools are `Kind[N]` (01-language:38, :176), so the kind per slot is static and the per-kind walk needs no dispatch on the kind byte. Protocol references don't enter the walk.
+> - **`every frame` vs `on press` vs `when`.** D calls the body / the T9 edge block / the `when` edge block every tick in declaration position, which is exactly the trigger test the old walk ran; `every N` and any handler reaching `wait N` is T.
+> - **Generation check.** Not the walk's; unchanged.
+> - **Interpreter.** Compared state excludes resume points and timers (04 §11), so record shapes are invisible to the oracle; the interpreter's own scheduler order is untouched.
+> 
+> ## 3. "Never waits" is decidable, and a wrong answer cannot be silent
+> 
+> `waits` is already computed transitively over an acyclic call graph (03-types:62: D-PROC-WAITS, D-TASK-NEVER-WAITS, D-RECURSION), and an `asm proc` cannot wait. The proposal needs it to become two-valued (any wait → not D; a *timed* wait — `wait N`, `every N`, `cut [fade N]` — anywhere reachable, including through an `await`ed task, → T; otherwise R). Both are syntactic and the std tasks (`menu`) are LoadHigh source, so the fact exists for them too. If the fact were wrong, the lowering would have no record (D) or no timer slot (R) to emit a `WaitTicks` into; make that an internal assertion (amendment 4) and it is a compiler crash, not a divergence.
+> 
+> ## 4. Scale
+> 
+> ROM per scene ≈ 7 B + Σ scene trails (R 14 B, T ~30 B) + 12 B per unrolled slot + one walk per kind (shared). A 28-slot shmup stage ≈ 700 B; an RPG of 15 small scenes ≈ 4–5 KB total across banks; `CW_POOL` halves the slot part when ROM matters. Compile time is linear in slots. The only placement question is amendment 5.
+> 
+> ## 5. Better option missed? No — but there is headroom
+> 
+> A one-entry kind walk (every pool kind in the shmup) can be inlined at the slot site (`call Body` instead of `call KindWalk` → `call Body` → `ret` → `ret`), saving 10 M per live slot: about 790 at 64 instead of 1,030. A per-pool live list rebuilt in phase 5 saves little over the 9 M slot test. Neither changes the recommendation; the first is worth noting as the reserve if a real stage lands near 1,500.
+> 
+> ## Amendments
+> 
+> 1. Report ROM as walk-code bytes (+84 at 11, +562 at 64, −41 shared) and name `CW_POOL` as the per-pool fallback `ldh budget` can pick.
+> 2. Specify suspension: a 7 M `wSuspend` test at the top of the scene walk that branches to a second straight-line walk visiting only the trails that can be suspenders (statically known), plus per-pool bits for `suspend pool`. Cheaper than §9's per-pool test; the shmup's Stage (:238) and the platformer's Level (:160) both use `suspend others`, so the shipped figures carry ~7–20 M more.
+> 3. Abort of a T-shaped branch zeroes the timer as well as the resume; otherwise the walk counts a dead timer at 26 M a tick instead of 19 until it expires.
+> 4. Make `waits` three-valued (none / untimed / timed), transitive through `await`, `cut` and `every N`; assert in lowering that no timed terminator lands in an R trail and no wait in a D handler.
+> 5. Say where shared kind walks live when a kind is used by scenes in different banks (ROM0, or duplicated per bank).
+> 6. Doc hygiene the claim "04 unchanged" should carry: 03-types:41 still says "singles in spawn order"; `spikes/patterns.md` §8–§9 are frozen under hash `79e5e674…` that S7 lowers from, so this is an errata step like D1, not a quiet edit; 06 ▸ Trails/Resume/Handlers and the "scheduler walk per trail" line in 06 ▸ Budgets change.
+> 
+> ## Inherited ambiguities (not the proposal's; for S2 to pin)
+> 
+> - An `emit` from an earlier owner enters a later owner's handler, which then `yield`s or `wait N`s; both walks then visit that record *this tick* (timer 0 → resumed; timer N → counted), so the wait is one tick shorter than when the emitter comes later in the order. 04 §3 says "resumes … in later ticks". SUSPECTED divergence from the interpreter, same under either walk.
+> - 04 §3 says a slot killed mid-`for` is skipped because "its generation changed", while phase 5 is where generations bump and the slot byte's bit 6 keeps the actor live for its own turn. Both walks run a kill-pending actor's trails this tick.
