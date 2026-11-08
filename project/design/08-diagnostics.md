@@ -76,7 +76,7 @@ Codes are stable identifiers; a code is never reused. `fixable` means `ldh fix` 
 | D-ELSE-ON-NEW-LINE `fixable` | `else must share a line with the } before it` | `ldh fix joins them` | 02-grammar |
 | D-MAP-EDITS-OVERFLOW (interpreter, run time) | `map level1 recorded 65 edits; capacity 64` | `map … edits 128` | 05-runtime |
 
-**Warnings** (`W-`, compile; `--deny-warnings` promotes): W-INEXACT-LITERAL `fixable` (`0.05 is not exact in fx; using 0.05078125 (13/256); neighbor 0.046875 (12/256)`; raster/S:21,36,65), W-SHIFT-SIGNED-DIVIDE (raster/S:14), W-TEXT-OVERFLOWS (rpg/S:250), W-INDEX-UNCHECKED, W-OAM-OVERSUBSCRIBED, W-RAW-REGISTER, W-MIXED-U32, W-UNREACHABLE (a statement after `goto`, `return` or `break` in the same block; `goto` diverges, 04 §3, check m4). Each has an entry in the same table format in the catalog file; they are listed here by name so the grep test has one place to look.
+**Warnings** (`W-`, compile; `--deny-warnings` promotes): W-INEXACT-LITERAL `fixable` (`0.05 is not exact in fx; using 0.05078125 (13/256); neighbor 0.046875 (12/256)`; raster/S:21,36,65), W-SHIFT-SIGNED-DIVIDE (raster/S:14), W-TEXT-OVERFLOWS (rpg/S:250), W-INDEX-UNCHECKED, W-OAM-OVERSUBSCRIBED, W-RAW-REGISTER, W-MIXED-U32, W-UNREACHABLE (a statement after `goto`, `return` or `break` in the same block; `goto` diverges, 04 §3, check m4), W-SCENE-INHERITS-SCREEN (a scene with no `map` that writes no background in its first tick shows what the previous scene left; 04 §3 ▸ Lifecycle, rulings ▸ Eleventh round 2). Each has an entry in the same table format in the catalog file; they are listed here by name so the grep test has one place to look.
 
 ## Lint catalog (starter)
 

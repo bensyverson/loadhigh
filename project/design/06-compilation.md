@@ -10,7 +10,7 @@ Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md). Pipeline: sourc
 2. **Resolve and type** (`ldh-check`): name resolution across modules; the type rules of [03-types.md](03-types.md); the `writes`/`reads`/`waits` facts per callable; exclusivity of `inout` arguments; exhaustiveness; loop-must-wait and loop bounds on the CFG; the single-kind rule; the OAM, ROM and WRAM sizing that needs only declarations. Output: the typed AST.
 3. **Interpret** (`ldh-interp`): executes the typed AST tick by tick with debug checks; produces traces, budget reports and the logical framebuffer.
 4. **Lower to LIR** (`ldh-lower`): Céu-style splitting at waits, static frame layout, pool and scene layout, template compilation, raster schedule, interrupt plan, bank assignment.
-5. **Emit** (`ldh-gb`): LIR → RGBDS `.asm` + `.inc` + the hardware layer's asm + the `std` modules compiled like user code + a link script and `.sym`; then `gbcli build` by protocol.
+5. **Emit** (`ldh-gb`): LIR → RGBDS `.asm` + `.inc` + the hardware layer's asm + the `std` modules compiled like user code + a link script and `.sym`; then `gbcli build` by protocol. **Every emitted `SECTION` is named for its source** (`file:line:owner`, ruled, rulings ▸ Eleventh round 3): rgblink reports a fixed-address error by section name only, with no file or line (S1, R16), so `ldh` maps linker messages back through that name. Emit also places nothing in `$0000–$00FF` (guard sections, as S1's `rt.inc` does) and asserts every resume label is at `$0100` or above: a label there has high byte 0, the null-trail encoding, and the linker raised no error when S1 hit it.
 
 ## LIR: the compiler's intermediate representation
 

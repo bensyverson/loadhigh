@@ -108,3 +108,13 @@ Ben accepted the main thread's recommendations.
 1. **A pool's capacity may name a top-level `let`** (`pool shots: Shot[MAX_SHOTS]`). *Why:* a top-level `let` is a compile-time constant since the ninth round, and it is what an agent writes.
 2. **R15: a 256-scaled `SIN` table, and a bound of 4/256 per aim component for later runs.** S2's FAIL stands as recorded; this is the design change it calls for. "Every spec constant exact" is dropped, since ruling 5 already accepts inexact literals with a warning. *Why:* the 256 table is free and halves the error; the remaining error, 0.014 px a frame, is invisible, so the old bound was stricter than any game needs.
 3. **S3(c)(d)'s gaps, as fixes:** the split's registers are restored on every frame, lag frames included; **B = 170**, measured with the STAT work (E = 5); the tear count is kept in constant time from a running count at append; S3(c)'s impossible 10-objects-on-96-lines setup is restated as the two-ROM run it was; `ldh budget` charges 67 M per band line.
+
+## Eleventh round: S1's open items (2026-11-07, fourth session)
+
+Ben accepted the main thread's recommendations.
+
+1. **Owners run in slot order** (S1 D7): the scene, then its single actors in declaration order, then pools in declaration order, slots in index order, and a spawn takes the lowest-numbered free slot. Applied to 04 §3 and §6. *Why:* it is the walk S1 measured, it needs no order list, and the interpreter reproduces it exactly; "spawn order" diverged from it as soon as the platformer's legend spawned a walker before the hero.
+2. **`goto` does not clear the screen** (S1 D8): the old scene's background, window and tiles stay until the new scene draws, and a scene with no `map` that writes no background in its first tick gets W-SCENE-INHERITS-SCREEN. Applied to 04 §3 and 08. *Why:* cheapest, and nothing happens behind the author's back; a fresh screen is the scene's `map` or a `cut`.
+3. **R16: the compiler names every section for its source and maps linker messages through that name**, and guards `$0000–$00FF` (S1 5Q9 and its silent null-trail case). Applied to 06. R16 is a FAIL with this fallback adopted.
+4. **Process for the two open design decisions** (the scheduler's cost and the `double` flip delay): if the recommendation and its independent breaker agree, the main thread applies the change, marked as approved under this rule pending Ben's read; a disagreement waits for Ben in plain terms.
+
