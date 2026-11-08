@@ -41,12 +41,12 @@ map level cell 8 ram legend {
 {#*20}
 """
 
-const HERO_BODY = platformer.Body(
+let HERO_BODY = platformer.Body(
   accel: 0.125, decel: 0.25, max_x: 1.5, gravity: 0.25, max_fall: 4,
   jump: -4, release: -1, coyote: 6, buffer: 4,
 )
-const START: v2 = (8, 120)
-const COINS: u8 = 8
+let START: v2 = (8, 120)
+let COINS: u8 = 8
 
 var lives: u8 = 3
 

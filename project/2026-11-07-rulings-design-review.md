@@ -93,3 +93,10 @@ Noted, not ruled: `const` (top-level compile-time constants, usable in sizes) re
 ## Eighth round: keep an NES target possible (2026-11-07)
 
 1. **Edition 1 must not close the door on an NES target**, the closest machine and the most likely second target. No port is planned. *Why:* the language's model (waiting scripts, the three callables, scenes, pools, the oracle) is target-neutral, and keeping Game Boy facts out of its words is cheap while the design is paper. Applied through the portability audit (job leaf `eyPDLd`) and an NES 2 KB RAM paper figure asked of S1.
+
+## Ninth round: `let` for constants, and map sets (2026-11-07)
+
+1. **`let` replaces `const` at the top level.** A top-level `let` is a compile-time constant in ROM; `const` stays reserved and is D-CONST-SPELLING, fixable. Two words remain: `let` never changes (ROM constant, local constant, read-only protocol field) and `var` can (program-wide, local). *Why:* no code runs at LoadHigh's top level, so every top-level initializer is compile-time and `const` carried nothing the position doesn't; Swift spells it `let`, and Ben wants one word per meaning.
+2. **A scene's map may be chosen from a known set: `map LEVELS[level_no]`**, with `LEVELS` a top-level `let` array of map handles, indexed once at scene start; budgets are over the set's worst case and spawns are the union. *Why:* Sokoban and the scroller choose their level's map at scene start (S4's residual G21), the limit Ben expected the sixth round to meet; this keeps every map a scene can show known at compile time. `show map` (mid-scene swaps) stays in the backlog.
+
+Noted, not ruled: a pool's capacity is a literal in the grammar (`Shot[8]`); whether it may name a top-level `let` is open.

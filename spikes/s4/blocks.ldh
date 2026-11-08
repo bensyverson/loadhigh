@@ -12,14 +12,14 @@ sfx lock_sfx clear_sfx four_sfx over_sfx
 
 rng bag seeded 0                              // the 7-bag's own stream
 
-const W: u8 = 10
-const H: u8 = 18
-const LOCK_TICKS: u8 = 30
-const MAX_RESETS: u8 = 8
-const DAS_FIRST: u8 = 16
-const DAS_REPEAT: u8 = 6
-const GRAVITY: u8[11] = [48, 43, 38, 33, 28, 23, 18, 13, 8, 6, 5]
-const LINE_SCORE: u16[5] = [0, 40, 100, 300, 1200]
+let W: u8 = 10
+let H: u8 = 18
+let LOCK_TICKS: u8 = 30
+let MAX_RESETS: u8 = 8
+let DAS_FIRST: u8 = 16
+let DAS_REPEAT: u8 = 6
+let GRAVITY: u8[11] = [48, 43, 38, 33, 28, 23, 18, 13, 8, 6, 5]
+let LINE_SCORE: u16[5] = [0, 40, 100, 300, 1200]
 
 enum Kind { I, O, T, S, Z, J, L }
 

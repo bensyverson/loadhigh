@@ -54,8 +54,8 @@ map sky cell 8 legend { '.': space, '*': star1, '+': star2 } """
 {.*20}
 """
 
-const HEARTS: text[4] = ["", "♥", "♥♥", "♥♥♥"]
-const SPREAD: fx = 0.349                     // 20° in radians; GAP G43: aim/rotate units
+let HEARTS: text[4] = ["", "♥", "♥♥", "♥♥♥"]
+let SPREAD: fx = 0.349                     // 20° in radians; GAP G43: aim/rotate units
 
 var score: u32 = 0
 var lives: u8 = 3

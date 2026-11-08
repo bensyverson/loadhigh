@@ -61,7 +61,7 @@ A kernel is a module of records (configuration), procs (per-tick steps) and task
 ### `std.platformer` (edition 1)
 
 ```ldh
-const HERO_BODY = platformer.Body(
+let HERO_BODY = platformer.Body(
   accel: 0.125, decel: 0.25, max_x: 1.5, gravity: 0.25, max_fall: 4,
   jump: -4, release: -1, coyote: 6, buffer: 4,
 )

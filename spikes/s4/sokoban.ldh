@@ -46,7 +46,7 @@ map level3 cell 16 ram legend {
 #######
 """
 
-const LEVELS: map[3] = [level1, level2, level3]
+let LEVELS: map[3] = [level1, level2, level3]
 
 record Move { from: Cell, dir: Dir, pushed: bool }
 
@@ -94,7 +94,7 @@ fn solved() -> bool { return all(crates, on_target(it.cell)) }
 scene Level {
   hud top 1
   on press b { undo() }
-  map level1                                    // GAP G21: the map is static, but this scene shows LEVELS[level_no]
+  map LEVELS[level_no]                           // chosen once at scene start (rulings ▸ Ninth round 2)
   moves: u16 = 0                                // scene fields reset at scene start: no hand reset
   history: ring<Move, 64>                       // GAP G22: what push does on a full ring
   on press select { goto Level }                // a fresh scene: initial state, empty history

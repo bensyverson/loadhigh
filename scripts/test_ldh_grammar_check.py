@@ -229,7 +229,7 @@ class Parse(unittest.TestCase):
 
     def test_multiline_constructor_and_match(self):
         self.ok(
-            "const B = platformer.Body(\n"
+            "let B = platformer.Body(\n"
             "  accel: 0.125, decel: 0.25,\n"
             "  jump: -4,\n"
             ")\n"
@@ -295,6 +295,17 @@ class Parse(unittest.TestCase):
 
     def test_protocol_without_fields_does_not_parse(self):
         self.bad("protocol Empty { }\n")
+
+    def test_top_level_let_is_a_compile_time_constant(self):
+        # Ninth-round ruling: `let` replaces `const` at the top level.
+        self.ok("let SPEED: fx = 1.5\nlet MAX_SHOTS: u8 = 8\n")
+
+    def test_const_is_reserved_and_no_longer_declares(self):
+        self.bad("const SPEED: fx = 1.5\n")
+
+    def test_scene_map_may_index_a_const_set_of_maps(self):
+        # Ninth-round ruling 2: chosen once at scene start from a known set.
+        self.ok("let LEVELS: map[3] = [level1, level2, level3]\nscene Level {\n  map LEVELS[level_no]\n}\n")
 
     def test_local_var_is_mutable_and_let_is_constant(self):
         # Seventh-round ruling: Swift's model, `var` a mutable local and `let` a constant.

@@ -8,12 +8,12 @@ use std.blocks { Playfield }
 
 rng bag seeded 0
 
-const GRAVITY: u8[11] = [48, 43, 38, 33, 28, 23, 18, 13, 8, 6, 5]
-const DAS_FIRST: u8 = 16
-const DAS_REPEAT: u8 = 6
-const LOCK: u8 = 30
-const MAX_RESETS: u8 = 8
-const LINE_SCORE: u16[5] = [0, 40, 100, 300, 1200]
+let GRAVITY: u8[11] = [48, 43, 38, 33, 28, 23, 18, 13, 8, 6, 5]
+let DAS_FIRST: u8 = 16
+let DAS_REPEAT: u8 = 6
+let LOCK: u8 = 30
+let MAX_RESETS: u8 = 8
+let LINE_SCORE: u16[5] = [0, 40, 100, 300, 1200]
 
 record Piece { kind: u8, rot: u8, x: i8, y: i8 }
 

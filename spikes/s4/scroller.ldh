@@ -68,12 +68,12 @@ map level2 cell 8 bank 3 edits 64 legend {
 {#*128}
 """
 
-const LEVELS: map[2] = [level1, level2]
-const HERO_BODY = platformer.Body(
+let LEVELS: map[2] = [level1, level2]
+let HERO_BODY = platformer.Body(
   accel: 0.125, decel: 0.25, max_x: 1.5, gravity: 0.25, max_fall: 4,
   jump: -4, release: -1, coyote: 6, buffer: 4,
 )
-const START: v2 = (16, 72)
+let START: v2 = (16, 72)
 
 var lives: u8 = 3
 var coins: u16 = 0
@@ -199,7 +199,7 @@ pool checkpoints: Checkpoint[2]
 
 scene Play {
   hud top 1
-  map level1                                       // GAP G21: the map is static, but this scene shows level()
+  map LEVELS[level_no]                           // chosen once at scene start (rulings ▸ Ninth round 2)
   next: bool = false
   every frame when Hero.alive {
     // The dead zone: the hero's center stays between screen x 64 and 96 (X1).

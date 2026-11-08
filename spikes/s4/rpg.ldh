@@ -49,10 +49,10 @@ table foe_names: Named (name) {
   "GOLEM C"
 }
 
-const XP_NEXT: u8[4] = [10, 30, 60, 100]    // XP to reach levels 2..5
-const MAX_LEVEL: u8 = 5
-const HOLD: u8 = 40                          // ticks a battle message holds
-const INN_COST: u16 = 10
+let XP_NEXT: u8[4] = [10, 30, 60, 100]    // XP to reach levels 2..5
+let MAX_LEVEL: u8 = 5
+let HOLD: u8 = 40                          // ticks a battle message holds
+let INN_COST: u16 = 10
 
 // Records `menu targets` can show: `name: text` and `hp: u8` at the top (04 §9, D-TARGETS-SHAPE).
 record Member {

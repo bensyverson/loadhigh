@@ -29,7 +29,9 @@ start: (item (TERM item)*)? TERM?
 game: "game" IDENT "{" field_init ("," field_init)* ","? TERM? "}"
 use: "use" path ("{" IDENT ("," IDENT)* "}")?
 path: IDENT ("." IDENT)*
-const: "const" IDENT (":" type)? "=" expr
+// A top-level `let` is a compile-time constant in ROM; `const` is reserved, not a
+// declaration (rulings ▸ Ninth round 1).
+const: "let" IDENT (":" type)? "=" expr
 var: "var" IDENT ":" type ("=" expr)? "saved"?
 rng: "rng" IDENT ("seeded" INT)?
 enum: "enum" IDENT "{" IDENT ("," IDENT)* ","? TERM? "}"
@@ -84,7 +86,7 @@ scene: "scene" IDENT ("allow" "tear")? "{" owner_body "}"
 // Order (decls, fields, handlers, script) is checked, not parsed: D-ORDER.
 owner_body: (member (TERM member)*)? TERM?
 ?member: scene_decl | field | handler | stmt
-scene_decl: "map" IDENT | "hud" ("top" | "bottom") INT | "messages" "rows" INT "at" "row" INT  // `map`: rulings ▸ Sixth round 1
+scene_decl: "map" IDENT ("[" expr "]")? | "hud" ("top" | "bottom") INT | "messages" "rows" INT "at" "row" INT  // `map`: rulings ▸ Sixth round 1
 field: IDENT ":" type ("=" expr)?
 pool: "pool" IDENT ":" IDENT "[" INT "]"
 start_item: "start" IDENT

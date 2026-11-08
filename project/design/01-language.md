@@ -150,7 +150,7 @@ Every construct maps to a bounded hardware cost; the mapping is in [06-compilati
 **Declarations (top level).**
 
 ```ldh
-const SPEED: fx = 1.5                         // ROM constant
+let SPEED: fx = 1.5                         // ROM constant
 var gold: u16 = 20 saved                      // scene-independent global; `saved` joins the SRAM record
 rng bag seeded 7                              // a named random stream
 enum Dir { up, down, left, right }            // Dir is also a unit v2 (03-types)

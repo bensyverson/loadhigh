@@ -15,9 +15,9 @@ sprite rival_near 32x16 (body)
 
 // ROM tables built at compile time by std.bands (05 ▸ Kernels ▸ raster). A band may use
 // `line` only as an index (D-BAND-NOT-TABLE), so each formula is a table by line.
-const WAVE: i8[32] = bands.wave_table(2, 32)                 // 2 × sin(i, 32); GAP G50
-const ROAD_LEFT: i8[144] = bands.road_table(-2)              // −2 × (143 − line)² / 256
-const ROAD_RIGHT: i8[144] = bands.road_table(3)              // +3 × (143 − line)² / 256
+let WAVE: i8[32] = bands.wave_table(2, 32)                 // 2 × sin(i, 32); GAP G50
+let ROAD_LEFT: i8[144] = bands.road_table(-2)              // −2 × (143 − line)² / 256
+let ROAD_RIGHT: i8[144] = bands.road_table(3)              // +3 × (143 − line)² / 256
 
 record Segment { length: u16, curve: i8 }
 table track: Segment (length, curve) {
@@ -27,7 +27,7 @@ table track: Segment (length, curve) {
   250 3
   100 0
 }
-const LAP: u16 = 1000
+let LAP: u16 = 1000
 
 var t: u8 = 0                                  // the frame count the water uses
 
