@@ -83,3 +83,9 @@ From [the S4 transcription](2026-11-07-spike-s4-transcription.md) ▸ Design cha
 4. **The shmup's pattern tasks go to the backlog** (G40), with pool-typed parameters.
 
 Applied without a ruling, as plain corrections: `std.bands` for `std.raster` (G52), `hurt(&foes[t].hp, d)` in S4's list (G2), the blocks panel on the background (G14), and E2's exception stated in 02.
+
+## Seventh round: `let` and `var` (2026-11-07)
+
+1. **`let` binds a constant and `var` a mutable local, as in Swift.** At the top level `var` stays program-wide storage; a protocol field marked `let` is read-only; bare fields in actors, scenes and protocols stay mutable, so mutable is the default and `let` is the marker. Assigning a `let` is D-LET-REASSIGNED, fixable to `var`; an unwritten `var` local is the lint L-VAR-NEVER-MUTATED, fixable to `let`. *Why:* the main thread noticed that part 3's `let x = 0; x = 300` made `let` a mutable local while the fifth round made a protocol `let` read-only, one word with two meanings that a Swift-trained agent would trip on; Ben preferred two words over JavaScript's three. The grammar gained a local `var` statement, and nineteen reassigned `let`s in the S4 corpus became `var`.
+
+Noted, not ruled: `const` (top-level compile-time constants, usable in sizes) remains a third word; folding it into a top-level `let` that must be compile-time is possible, and the S4 corpus's usage should decide.

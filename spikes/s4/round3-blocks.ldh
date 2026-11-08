@@ -33,7 +33,7 @@ proc try_move(inout p: Piece, dx: i8, dy: i8) -> bool {
 
 proc try_rotate(inout p: Piece, dr: u8) -> bool {
   let r = (p.rot + dr) % 4
-  let k: u8 = 0
+  var k: u8 = 0
   while k < 3 max 3 {                               // kicks 0, -1, +1
     let dx: i8 = if k == 0 { 0 } else if k == 1 { -1 } else { 1 }
     if blocks.fits(field, p.kind, r, p.x + dx, p.y) { p.rot = r; p.x += dx; return true }
@@ -47,13 +47,13 @@ task drop_piece() -> bool {                         // false if the piece can't 
   let p = Piece(kind: k, rot: 0, x: 3, y: 0)
   if collides(p) { return false }
   let g = GRAVITY[min(level, 10)]
-  let fall = g
-  let das: u8 = 0
-  let lock: u8 = 0
-  let resets: u8 = 0
-  let landed = false
+  var fall = g
+  var das: u8 = 0
+  var lock: u8 = 0
+  var resets: u8 = 0
+  var landed = false
   loop {
-    let moved = false
+    var moved = false
     let dx: i8 = (held.right as i8) - (held.left as i8)   // GAP G53: bool to integer
     if dx == 0 {
       das = 0

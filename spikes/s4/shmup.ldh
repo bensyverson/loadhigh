@@ -346,7 +346,7 @@ test H5 "the boss switches to the 3-way spread once HP ≤ 15" in Stage {
 
 test H6 "12 enemy bullets on one line: each drawn in one of every two frames" in Stage {
   tick 2
-  let x: px = 0
+  var x: px = 0
   repeat 12 {
     spawn EBullet(pos: (x, 64)) in ebullets
     x += 12

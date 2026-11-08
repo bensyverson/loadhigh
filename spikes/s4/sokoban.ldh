@@ -224,7 +224,7 @@ test S6 "after level 3 is cleared and the banner ends, THE END shows" {
   set level_no = 2
   press select
   tick 2
-  let k: i8 = 0
+  var k: i8 = 0
   for c in crates {                             // put every crate on a target
     c.cell = Cell(x: 1, y: 1 + k)
     k += 1

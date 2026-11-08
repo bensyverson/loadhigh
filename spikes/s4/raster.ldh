@@ -64,7 +64,7 @@ raster road {
 }
 
 fn segment_curve(d: px) -> i8 {
-  let acc: u16 = 0
+  var acc: u16 = 0
   for s in track {
     acc += s.length
     if d < (acc as px) { return s.curve }

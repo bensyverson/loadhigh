@@ -42,6 +42,7 @@ Codes are stable identifiers; a code is never reused. `fixable` means `ldh fix` 
 | D-SINGLE-KIND-UNGUARDED | `Ball.pos.y read in actor Paddle, which neither spawns Ball nor tests Ball.alive` | `wrap it in if Ball.alive { … }, or spawn Ball in this owner first` | review F16; check C2, m6 |
 | D-NOT-SINGLE-KIND | `Paddle.pos: Paddle has pool paddles, so there is no single slot` | `iterate the pool, or use paddles.first` | check m6 |
 | D-PROTOCOL-FIELD-MISSING | `actor Crate conforms to Pushable but has no field cell: Cell` | `add the field, or drop the conformance` | rulings ▸ Third round 1 |
+| D-LET-REASSIGNED | `x is a let constant; this assigns it` (also a field of a `let`-bound record) | `declare it with var` (fixable) | rulings ▸ Seventh round |
 | D-SCENE-NOT-CURRENT | `Coin can be spawned in Bonus, where Level.won does not exist` | `move the field to a program-wide var, or read it only from Level's own code` | rulings ▸ Sixth round 2 |
 | D-PROTOCOL-FIELD-READONLY | `npc.name is read-only through Talkable (declared let)` | `write it through the concrete kind, or drop let from the protocol` | rulings ▸ Fifth round 2 |
 | D-TARGETS-SHAPE | `menu targets party: record Member has no hp: u8 field` | `give the record name: text and hp: u8, or build the menu from texts` | check C3; review F14 |
@@ -82,6 +83,7 @@ Lints are on by default at `lint` severity; `--deny` promotes one to an error in
 
 | code | finds | grounded in |
 |---|---|---|
+| L-VAR-NEVER-MUTATED | `var x is never written after its initializer` (fixable: `let`) | rulings ▸ Seventh round |
 | L-COUNTER-WRAP | `-=` on an unsigned field in a handler with no guard (`hp -= 1` while `when hp == 0` is waiting) | shmup/T:138-140 |
 | L-KILL-AFTER-AWAIT | `kill` after an `await` in a `when`/`on hit` handler: the trigger keeps firing meanwhile | shmup/T:155-157 |
 | L-HANDLER-WAITS | an `on hit`/`on press` handler that waits: triggers during the wait are dropped | shmup/S:27, topdown/S:63 |

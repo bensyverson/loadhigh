@@ -194,7 +194,7 @@ scene Play {
 proc next_kind() -> Kind {
   if dealt == 7 {
     // Fisher–Yates over the bag's own stream.
-    let i: u8 = 6
+    var i: u8 = 6
     while i > 0 max 6 {
       let j = bag.rand(0, i)                     // GAP G15: how a named rng stream is drawn
       let t = order[i]
@@ -320,7 +320,7 @@ test T1 "pieces 7k..7k+6 are a permutation of the seven" in Play {
   seed 11
   let ok = true
   repeat 10 {
-    let mask: u8 = 0
+    var mask: u8 = 0
     repeat 7 {
       let k = next_kind()
       mask |= 1 << (k as u8)

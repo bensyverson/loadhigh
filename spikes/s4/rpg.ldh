@@ -174,7 +174,7 @@ fn living_party_count() -> u8 {
 }
 
 fn nth_living_member(k: u8) -> party.Index {
-  let seen: u8 = 0
+  var seen: u8 = 0
   for (i, m) in party {
     if m.hp > 0 {
       if seen == k { return i }
@@ -197,10 +197,10 @@ proc build_order(inout order: Fighter[5]) -> u8 {
   let n: u8 = 0
   for (i, m) in party { if m.hp > 0 { order[n] = Fighter.Ally(i: i); n += 1 } }
   for (i, f) in foes { if f.hp > 0 { order[n] = Fighter.Enemy(i: i); n += 1 } }
-  let k: u8 = 1
+  var k: u8 = 1
   while k < n max 5 {
     let cur = order[k]
-    let j = k
+    var j = k
     while j > 0 && speed(order[j - 1]) < speed(cur) max 5 {
       order[j] = order[j - 1]
       j -= 1
@@ -461,7 +461,7 @@ task enemy_attack(f: foes.Index) {
 
 task round() -> Outcome {
   let plan: Action[2] = [Action.Run, Action.Run]
-  let i: u8 = 0
+  var i: u8 = 0
   while i < 2 max 8 {                                  // GAP G9: `max` counts B presses too
     if party[i].hp == 0 { i += 1; continue }
     let a = await choose(i as party.Index)

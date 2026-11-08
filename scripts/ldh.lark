@@ -128,7 +128,9 @@ block: "{" (stmt (TERM stmt)*)? TERM? "}"
 // `await …` and `spawn …` are right-hand sides, never sub-expressions: their tails
 // (`say expr`, `menu … start expr`, `(args)`, `in pool`) are open-ended, so inside an
 // expression the parser could not tell `await say a || b` from `(await say a) || b`.
+// `let` binds a constant, `var` a mutable local (rulings ▸ Seventh round)
 let_stmt: "let" pattern (":" type)? "=" rhs ("else" block)?
+       | "var" IDENT (":" type)? "=" rhs
 assign: place assign_op rhs
 rhs: expr | await_expr | spawn_expr
 assign_op: "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" | SAT_ADD_EQ | SAT_SUB_EQ

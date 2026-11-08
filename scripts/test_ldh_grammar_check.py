@@ -296,6 +296,10 @@ class Parse(unittest.TestCase):
     def test_protocol_without_fields_does_not_parse(self):
         self.bad("protocol Empty { }\n")
 
+    def test_local_var_is_mutable_and_let_is_constant(self):
+        # Seventh-round ruling: Swift's model, `var` a mutable local and `let` a constant.
+        self.ok("fn f() -> u16 {\n  var x = 0\n  x = 300\n  let y: u16 = x\n  return y\n}\n")
+
     def test_scene_declares_its_map(self):
         # Sixth-round ruling 1: `map well` is a static declaration in the scene's body.
         self.ok("scene Play {\n  map well\n  hud bottom 2\n}\n")
