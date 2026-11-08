@@ -70,13 +70,15 @@ Codes are stable identifiers; a code is never reused. `fixable` means `ldh fix` 
 | D-ASM-UNDECLARED-ACCESS | `asm present_road writes wCamX, not in writes []` | `add it to writes` | NESFab employs |
 | D-ASSET-MISSING | `sprite hero: assets/sprites/hero.png not found` | `add the file, or from "path"` | 09-assets |
 | D-ASSET-FRAME-COUNT | `hero.png has 4 frames; the declaration names 5` | `match the declaration to the sheet` | 09-assets |
+| D-ASSET-PATH | `picture title_pic: assets/pictures/title.png is not in assets/bg/, assets/sprites/ or assets/tiles/` | `move it to assets/bg/title.png` | gbcli 2efed71 (09 ▸ The pipeline) |
+| D-PALETTE-NAME | `palette Red: a palette name is lowercase letters, digits and _ (and not dmg)` | `rename it red` | gbcli 2efed71 (09 ▸ The pipeline) |
 | D-ORDER | `handler on press a at :12 comes before field hp at :14` | `fields, then handlers, then the script (ldh fmt --check names it)` | 02-grammar |
 | D-LOGIC-SPELLING `fixable` | `and is spelled && in LoadHigh` | `ldh fix rewrites it` | rulings ▸ 6 |
 | D-COND-SPELLING `fixable` | `a if c else b is spelled if c { a } else { b }` | `ldh fix rewrites it` | rulings ▸ 6; pong/T:56, battle.tick:33 |
 | D-ELSE-ON-NEW-LINE `fixable` | `else must share a line with the } before it` | `ldh fix joins them` | 02-grammar |
 | D-MAP-EDITS-OVERFLOW (interpreter, run time) | `map level1 recorded 65 edits; capacity 64` | `map … edits 128` | 05-runtime |
 
-**Warnings** (`W-`, compile; `--deny-warnings` promotes): W-INEXACT-LITERAL `fixable` (`0.05 is not exact in fx; using 0.05078125 (13/256); neighbor 0.046875 (12/256)`; raster/S:21,36,65), W-SHIFT-SIGNED-DIVIDE (raster/S:14), W-TEXT-OVERFLOWS (rpg/S:250), W-INDEX-UNCHECKED, W-OAM-OVERSUBSCRIBED, W-RAW-REGISTER, W-MIXED-U32, W-UNREACHABLE (a statement after `goto`, `return` or `break` in the same block; `goto` diverges, 04 §3, check m4), W-SCENE-INHERITS-SCREEN (a scene with no `map` that writes no background in its first tick shows what the previous scene left; 04 §3 ▸ Lifecycle, rulings ▸ Eleventh round 2). Each has an entry in the same table format in the catalog file; they are listed here by name so the grep test has one place to look.
+**Warnings** (`W-`, compile; `--deny-warnings` promotes): W-INEXACT-LITERAL `fixable` (`0.05 is not exact in fx; using 0.05078125 (13/256); neighbor 0.046875 (12/256)`; raster/S:21,36,65), W-SHIFT-SIGNED-DIVIDE (raster/S:14), W-TEXT-OVERFLOWS (rpg/S:250), W-INDEX-UNCHECKED, W-OAM-OVERSUBSCRIBED, W-RAW-REGISTER, W-MIXED-U32, W-UNREACHABLE (a statement after `goto`, `return` or `break` in the same block; `goto` diverges, 04 §3, check m4), W-PALETTE-COLORS-MERGE (two colors of a palette are one color in RGB555, which gbcli reaches by truncation; 09 ▸ The pipeline), W-SCENE-INHERITS-SCREEN (a scene with no `map` that writes no background in its first tick shows what the previous scene left; 04 §3 ▸ Lifecycle, rulings ▸ Eleventh round 2). Each has an entry in the same table format in the catalog file; they are listed here by name so the grep test has one place to look.
 
 ## Lint catalog (starter)
 
