@@ -69,7 +69,7 @@ catalog! {
         "task {task} never reaches a wait on any path",
         "declare it proc; call it without await",
         [("task", "arrive")];
-    TaskWithoutAwait = "D-TASK-WITHOUT-AWAIT", Always,
+    TaskWithoutAwait = "D-TASK-WITHOUT-AWAIT", Sometimes,
         "{task} is a task; calling it without await discards its waits",
         "write await {call}, or make {task} a proc",
         [("task", "step"), ("call", "step(d)")];
@@ -102,9 +102,9 @@ catalog! {
         "write while c max 8 { }",
         [("loop_kw", "while"), ("owner", "proc find_target")];
     RaceBranchNeverWaits = "D-RACE-BRANCH-NEVER-WAITS", Never,
-        "race branch {branch} contains only {stmt}, which does not block; the race would end at once",
-        "move the handler outside the race, or wait until … in the branch",
-        [("branch", "2"), ("stmt", "every frame")];
+        "race branch {branch} completes without waiting; the race would end at once",
+        "wait in the branch (wait until …), or move its statements before the race",
+        [("branch", "2")];
     Recursion = "D-RECURSION", Never,
         "{kind} {name} calls itself via {via}",
         "use a loop with a bound, or a ring",

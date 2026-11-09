@@ -157,6 +157,8 @@ The rule asks for "a dominating `spawn K` in the same owner or a guard on `K.ali
 > **Ruled:** option (a) for `u8` and `u16` alike, not the recommended (b): `-a` on an unsigned value is the new D-NEGATE-UNSIGNED, fixable to `-(a as i16)` for a `u8` and not fixable for a `u16`, so the type never changes silently ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-sixth round 4).
 
 Neither 03 nor 04 §6 defines `-a` where `a` is `u8` or `u16`, and 08 has no code for it; `ldh-check` types it Unknown, so it is a missed check, not a false error. **Options:** (a) an error, a new D-NEGATE-UNSIGNED with the remedy `subtract from 0 into a signed type: 0 - (a as i16)`; (b) widen to the next signed type, as `hp - d` does (04 §6 ▸ subtraction widens); (c) wrap, like `0 -% a`. **Recommendation:** (b), since it matches subtraction's rule, which agents already learn from D-NARROWING. A negated `u16` would need `i32`, which 03 doesn't have, so `-a` on a `u16` is (a).
+
+> **Correction (2026-11-09):** 03's table does have `i32` (and `u32`), and 04 §6 already widens to it (`u16 + i8` is `i32`). So the reason given for treating a `u16` differently was wrong: `-(a as i32)` is exact for every `u16`. The Twenty-sixth round's "no fix for `u16`" rested on this, and is put back to Ben.
 ### 28. A task called inside an expression: which code, and is it fixable? (found 2026-11-09, leaf 0bDH0P) — ruled 2026-11-09
 
 > **Ruled:** (a) as recommended, with no fix at such a site for now; no `await let` form is added ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-sixth round 5).

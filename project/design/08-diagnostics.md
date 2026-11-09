@@ -22,7 +22,7 @@ Codes are stable identifiers; a code is never reused. `fixable` means `ldh fix` 
 | code | message (example) | remedy | grounded in |
 |---|---|---|---|
 | D-TASK-NEVER-WAITS `fixable` | `task arrive never reaches a wait on any path` | `declare it proc; call it without await` | rpg/S:42, shmup/T:191-200 |
-| D-TASK-WITHOUT-AWAIT `fixable` | `step is a task; calling it without await discards its waits` | `write await step(d), or make step a proc` | sokoban/T:61-62 |
+| D-TASK-WITHOUT-AWAIT `fixable` when the call is a statement or a whole right-hand side | `step is a task; calling it without await discards its waits`; inside a larger expression it adds `; not fixable: await cannot stand inside an expression; bind it first: let v = await step(d)` | `write await step(d), or make step a proc` | sokoban/T:61-62; **Revision 16 (2026-11-09, [rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-sixth round 5):** fixable everywhere, which no edit in place can be inside an expression (open question 28) |
 | D-AWAIT-NOT-TASK `fixable` | `await on proc control(), which cannot wait` | `drop the await` | round3/respawn.tick:9 |
 | D-PROC-WAITS | `proc hurt reaches wait at :3 via say` | `declare it task and call it with await` | — |
 | D-FN-IMPURE `fixable` when every call is a statement or a whole right-hand side | `fn score_text writes field msg at :2` (when a call sits inside an expression: `…; not fixable: score_text() is called inside an expression at :9`) | `make it a proc, or return the value; a proc call must be a statement or a whole right-hand side: let t = score_text()` (**Revision 5 (2026-11-08):** the proc-call note is new, so the remedy does not lead to a second error, D-PROC-IN-EXPRESSION; S6 review) | blocks/T:174-178 |
@@ -30,7 +30,7 @@ Codes are stable identifiers; a code is never reused. `fixable` means `ldh fix` 
 | D-INOUT-IN-TASK | `task slide takes inout cell: Cell; a task would hold the caller's address across a wait` | `take the value, or pass the actor itself` | check m3 |
 | D-LOOP-WITHOUT-WAIT | `loop in scene Play can run forever within one tick: the path if leading { … } reaches the loop head without a wait` | `add yield on that path, wait until …, or bound it with max N` | blocks/T:442-466, survey ▸ Céu |
 | D-LOOP-UNBOUNDED | `while in proc find_target has no bound` (also `loop in proc scan has no bound`) | `write while c max 8 { }` | round3/battle.tick:47 (review F5); check m5 |
-| D-RACE-BRANCH-NEVER-WAITS | `race branch 2 contains only every frame, which does not block; the race would end at once` | `move the handler outside the race, or wait until … in the branch` | platformer/S:25 |
+| D-RACE-BRANCH-NEVER-WAITS | `race branch 2 completes without waiting; the race would end at once` | `wait in the branch (wait until …), or move its statements before the race` | platformer/S:25; **Revision 16 (2026-11-09, [rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-sixth round 6):** the example was a branch holding only `every frame`, which the grammar refuses, since a handler is an owner member only |
 | D-RECURSION | `task walk calls itself via step` | `use a loop with a bound, or a ring` | 03-types |
 | D-LITERAL-RANGE | `144 does not fit fx (max 127.996) in vel.x` | `use px, or a smaller value` | topdown/S:98, shmup/S:19 |
 | D-NARROWING | `assigning i16 (hp - d) to u8 field hp loses bits` | `write as u8 (interpreter-checked) or as! u8 (wraps); clamp first if it may be negative: max(0, …) as u8` | shmup/S:86, rpg/S:251, battle.tick:35 |
