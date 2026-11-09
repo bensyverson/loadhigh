@@ -7,6 +7,16 @@
 ;   QSIZE    queue bytes (multiple of 256), default 1024
 ;   DRAIN_B  the per-frame budget B, in charged bytes, default 150
 ;   DRAIN_E  the per-entry charge E, in byte-equivalents, default 5
+;   GROUP_CHARGE, FLIP_CHARGE  a group header's and a flip's charge, default
+;            DRAIN_E (04 §7 now says H = 8 and F = 11; tests opt in)
+;   TICK_LOCK  the tick-locked drain (04 §7, 06 step 3, Revision 3): a frame
+;            with nothing published runs no drain. There is no blocked-append
+;            drain request, since this queue is linear and traps when full.
+;   LANES    two lanes (04 §7): copies drain first; double entries, twins
+;            and flips go to the double lane, which gets what is left of B;
+;            each lane's group header is appended only when the lane gets an
+;            entry in the tick; the read-only `pending` (PendingRead).
+;            Implies TICK_LOCK.
 ;
 ; Queue records are word-aligned so the drain can pop them with SP, and each
 ; begins with the address of the routine that handles it, so `ret` dispatches
@@ -28,6 +38,15 @@ DEF DRAIN_B EQU 150
 ENDC
 IF !DEF(DRAIN_E)
 DEF DRAIN_E EQU 5
+ENDC
+IF !DEF(GROUP_CHARGE)
+DEF GROUP_CHARGE EQU DRAIN_E
+ENDC
+IF !DEF(FLIP_CHARGE)
+DEF FLIP_CHARGE EQU DRAIN_E
+ENDC
+IF DEF(LANES) && !DEF(TICK_LOCK)
+DEF TICK_LOCK EQU 1
 ENDC
 
 DEF GROUP_ALLOW_TEAR EQU 1
@@ -113,6 +132,38 @@ wQueue:: ds QSIZE
 wQueueEnd::
 	ds 256                 ; slack: an overflowing append lands here, then traps
 
+IF DEF(LANES)
+IF !DEF(QSIZE_D)
+DEF QSIZE_D EQU 2048
+ENDC
+; The double lane. Its head, tail, counts and end swap with the visible
+; lane's canonical slots (wQHead, hDrainCount, ...) around each use, so the
+; drain core and the append code serve both lanes unchanged.
+SECTION "hw lane state", WRAM0
+wQHeadD:: dw
+wQTailD:: dw
+wPendingCountD:: db
+wCommitCountD:: db
+wQEndHi:: db           ; the canonical lane's end page (StoreTail's trap)
+wQEndHiD:: db
+wLaneHdr:: db          ; bit 0: the visible lane needs this tick's header, bit 1: the double lane
+wTickFlags:: db        ; this tick's group flags (QAppendGroup)
+wFlipsQueued:: db      ; flips appended, main code only
+wPendLast:: db         ; instrumentation: `pending` at the last Publish
+wQHeadV:: dw           ; the visible lane's head while the double lane drains
+wStopPosV:: dw         ; the visible lane's stop position, likewise
+SECTION "hw queue d", WRAMX, ALIGN[8]
+wQueueD:: ds QSIZE_D
+wQueueDEnd::
+	ds 256
+SECTION "hw lane hram", HRAM
+hDrainCountD:: db      ; the double lane's drain limit
+hFlipsShown:: db       ; flips the drain executed; `pending` = queued != shown
+hLane:: db             ; 0 while the walk is in the visible lane, 1 in the double
+hCountV:: db           ; the visible lane's records left, saved at the switch
+hStopV:: db            ; the visible lane's stop class, likewise
+ENDC
+
 SECTION "hw shadow oam", WRAM0, ALIGN[8]
 wShadowOAM:: ds OAM_SIZE
 
@@ -147,6 +198,8 @@ ENDC
 	and a
 IF DEF(STAT_SCHED)
 	jp z, StatLagRestore
+ELIF DEF(TICK_LOCK)
+	jp z, .notApplied       ; nothing published: no drain (04 §7)
 ELSE
 	jr z, .drain
 ENDC
@@ -155,6 +208,13 @@ ENDC
 	ldh a, [hDrainCount]
 	add b
 	ldh [hDrainCount], a
+IF DEF(LANES)
+	ld a, [wCommitCountD]
+	ld b, a
+	ldh a, [hDrainCountD]
+	add b
+	ldh [hDrainCountD], a
+ENDC
 	ld a, HIGH(wShadowOAM)
 	call hOAMDMA
 	ld hl, wShLCDC
@@ -209,7 +269,11 @@ ENDC
 .drain
 	; (3) the budgeted drain, then tear accounting on a stop.
 	ld b, DRAIN_B
-	call DrainCore
+	call DrainCore          ; under LANES: the visible lane, then the double lane
+IF DEF(LANES)
+	call LanesFix
+	ld a, b                 ; the visible lane's stop decides the tear
+ENDC
 	and a
 	jr z, .noTear
 	cp STOP_GRP
@@ -494,6 +558,9 @@ DrainDone::
 	ldh [rSB], a            ; raster marker: every published record drained
 	ld [wQHead], sp
 	ld c, STOP_NONE
+IF DEF(LANES)
+	jr LaneEnd
+ENDC
 DrainExit:
 	ld hl, wSavedSP
 	ld a, [hl+]
@@ -522,7 +589,41 @@ DrainStopMark::
 	ldh [rSB], a            ; raster marker: stopped on the budget
 	ld [wQHead], sp
 	ld [wStopPos], sp
+IF DEF(LANES)
+; The end of a lane's walk, C = its stop class. After the visible lane the
+; walk goes straight on into the double lane with the budget left in E;
+; LanesFix sorts the two lanes' state out after the last VRAM write.
+LaneEnd:
+	ldh a, [hLane]
+	and a
+	jr nz, DrainExit        ; the double lane ended
+	inc a
+	ldh [hLane], a
+	ld [wQHeadV], sp
+	ld a, d
+	ldh [hCountV], a
+	ld a, c
+	ldh [hStopV], a
+	and a
+	jr z, .noStop
+	ld hl, wStopPos         ; the double lane's stop would overwrite it
+	ld a, [hl+]
+	ld [wStopPosV], a
+	ld a, [hl]
+	ld [wStopPosV + 1], a
+.noStop
+	ld hl, wQHeadD
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a
+	ld sp, hl
+	ldh a, [hDrainCountD]
+	inc a
+	ld d, a
+	jp DrainStart
+ELSE
 	jr DrainExit
+ENDC
 
 ; A visible entry: charge it, load its destination, jump into the copier.
 EntryCheck::
@@ -592,11 +693,88 @@ FlipRec::
 	ldh a, [hHiddenHi]
 	xor $04
 	ldh [hHiddenHi], a
+IF DEF(LANES)
+	ldh a, [hFlipsShown]
+	inc a
+	ldh [hFlipsShown], a
+ENDC
 	dec d
 	jr z, .done
 	ret
 .done
 	jp DrainDone
+
+IF DEF(LANES)
+; The double lane's group header: charged, but it leaves the tear state
+; (wGroupFlags, wGroupFirst) to the visible lane's header.
+GroupRecD::
+	pop bc
+	ld a, e
+	sub c
+	jp c, StopGrp
+	ld e, a
+	dec d
+	jr z, .done
+	ret
+.done
+	jp DrainDone
+
+; After a drain walk: the double lane's head and count (left in the
+; canonical slots by DrainExit) to their own, the visible lane's back.
+; In: A = the double lane's stop class. Out: A = it, B = the visible lane's.
+LanesFix:
+	ld c, a
+	ldh a, [hDrainCount]
+	ldh [hDrainCountD], a
+	ldh a, [hCountV]
+	ldh [hDrainCount], a
+	ld hl, wQHead
+	ld a, [hl+]
+	ld [wQHeadD], a
+	ld a, [hl]
+	ld [wQHeadD + 1], a
+	ld hl, wQHeadV
+	ld a, [hl+]
+	ld [wQHead], a
+	ld a, [hl]
+	ld [wQHead + 1], a
+	ld hl, wStopPosV
+	ld a, [hl+]
+	ld [wStopPos], a
+	ld a, [hl]
+	ld [wStopPos + 1], a
+	xor a
+	ldh [hLane], a
+	ldh a, [hStopV]
+	ld b, a
+	ld a, c
+	ret
+
+; Swaps the double lane's append state into wQTail, wPendingCount and
+; wQEndHi and back. Clobbers A, B, DE, HL.
+SwapTails:
+	ld hl, wQTail
+	ld de, wQTailD
+	call Swap2
+	ld hl, wPendingCount
+	ld de, wPendingCountD
+	call Swap1
+	ld hl, wQEndHi
+	ld de, wQEndHiD
+	jr Swap1
+; Swaps two bytes at HL and DE.
+Swap2:
+	call Swap1
+	inc hl
+	inc de
+Swap1:
+	ld a, [de]
+	ld b, [hl]
+	ld [hl], a
+	ld a, b
+	ld [de], a
+	ret
+ENDC
 
 ; The copiers: pop two bytes, store two, 4.5 M-cycles a byte. An entry
 ; jumps in 5 bytes of code per pair above the end. Destinations never cross
@@ -757,6 +935,13 @@ FlushPublished::
 	ldh a, [hDrainCount]
 	add b
 	ldh [hDrainCount], a
+IF DEF(LANES)
+	ld a, [wCommitCountD]
+	ld b, a
+	ldh a, [hDrainCountD]
+	add b
+	ldh [hDrainCountD], a
+ENDC
 	ld hl, wShadowOAM
 	ld de, $FE00
 	ld b, OAM_SIZE
@@ -779,6 +964,10 @@ FlushPublished::
 	ld b, 255
 	call DrainCore
 	and a
+IF DEF(LANES)
+	call LanesFix
+	or b
+ENDC
 	jr nz, .again
 	ei
 	ret
@@ -864,8 +1053,54 @@ QTickBegin::
 	ld [wQHead + 1], a
 	ld [wQTail + 1], a
 .keep
+IF DEF(LANES)
+	ldh a, [hDrainCountD]
+	ld b, a
+	ldh a, [hFrameReady]
+	or b
+	jr nz, .keepD
+	ld a, LOW(wQueueD)
+	ld [wQHeadD], a
+	ld [wQTailD], a
+	ld a, HIGH(wQueueD)
+	ld [wQHeadD + 1], a
+	ld [wQTailD + 1], a
+.keepD
+	xor a
+	ld [wLaneHdr], a
+ENDC
 	ei
 	ret
+
+IF DEF(LANES)
+; Once, before the first tick: the lanes' starts and ends.
+LanesInit::
+	ld a, LOW(wQueueD)
+	ld [wQHeadD], a
+	ld [wQTailD], a
+	ld a, HIGH(wQueueD)
+	ld [wQHeadD + 1], a
+	ld [wQTailD + 1], a
+	ld a, HIGH(wQueueEnd)
+	ld [wQEndHi], a
+	ld a, HIGH(wQueueDEnd)
+	ld [wQEndHiD], a
+	xor a
+	ldh [hFlipsShown], a    ; HRAM: the harness clears only WRAM
+	ldh [hDrainCountD], a
+	ldh [hLane], a
+	ret
+
+; A = `pending` (1 while a flip is queued and not yet shown, 04 §7), main code.
+PendingRead::
+	ldh a, [hFlipsShown]
+	ld b, a
+	ld a, [wFlipsQueued]
+	sub b
+	ret z
+	ld a, 1
+	ret
+ENDC
 
 ; Ends the tick: the record count, the instrumentation tick, wTicks + 1, then
 ; the flag.
@@ -876,6 +1111,14 @@ Publish::
 	ld [wCommitCount], a
 	xor a
 	ld [wPendingCount], a
+IF DEF(LANES)
+	ld a, [wPendingCountD]
+	ld [wCommitCountD], a
+	xor a
+	ld [wPendingCountD], a
+	call PendingRead
+	ld [wPendLast], a
+ENDC
 	ld a, [wTicks]
 	ld [wTickPub], a
 	ld a, [wTicks + 1]
@@ -900,8 +1143,15 @@ StoreTail:
 	ld [wQTail], a
 	ld a, h
 	ld [wQTail + 1], a
+IF DEF(LANES)
+	ld a, [wQEndHi]
+	ld b, a
+	ld a, h
+	cp b
+ELSE
 	ld a, h
 	cp HIGH(wQueueEnd)
+ENDC
 	jr c, .ok
 	jr nz, QTrap
 	ld a, l
@@ -918,15 +1168,26 @@ QTrap:
 .hang
 	jr .hang
 
+IF DEF(LANES)
+; In: A = group flags. Under lanes the headers come later, one per lane, with
+; that lane's first entry of the tick (04 §7: no header for an empty lane).
+QAppendGroup::
+	ld [wTickFlags], a
+	ld a, 3
+	ld [wLaneHdr], a
+	ret
+ELSE
 ; In: A = group flags.
 QAppendGroup::
+ENDC
+AppendGroupV:
 	ld c, a
 	call LoadTail
 	ld a, LOW(GroupRec)
 	ld [hl+], a
 	ld a, HIGH(GroupRec)
 	ld [hl+], a
-	ld a, DRAIN_E
+	ld a, GROUP_CHARGE
 	ld [hl+], a
 	ld a, l
 	ld [wAppendGroup], a
@@ -936,20 +1197,70 @@ QAppendGroup::
 	ld [hl+], a
 	jr StoreTail
 
+IF DEF(LANES)
 QAppendFlip::
+	call SwapTails
+	call HeaderD
+	call AppendFlipRec
+	ld hl, wFlipsQueued
+	inc [hl]
+	jp SwapTails
+
+; The double lane's header, if this tick has not appended it yet. The double
+; lane's state must be swapped in.
+HeaderD:
+	ld a, [wLaneHdr]
+	bit 1, a
+	ret z
+	res 1, a
+	ld [wLaneHdr], a
+	call LoadTail
+	ld a, LOW(GroupRecD)
+	ld [hl+], a
+	ld a, HIGH(GroupRecD)
+	ld [hl+], a
+	ld a, GROUP_CHARGE
+	ld [hl+], a
+	ld a, [wTickFlags]
+	ld [hl+], a
+	jr StoreTail
+ELSE
+QAppendFlip::
+ENDC
+AppendFlipRec:
 	call LoadTail
 	ld a, LOW(FlipRec)
 	ld [hl+], a
 	ld a, HIGH(FlipRec)
 	ld [hl+], a
-	ld a, DRAIN_E
+	ld a, FLIP_CHARGE
 	ld [hl+], a
 	xor a
 	ld [hl+], a
+IF DEF(LANES)
+	jp StoreTail            ; out of jr range with the lanes code
+ELSE
 	jr StoreTail
+ENDC
 
 ; In: DE = VRAM destination, HL = source, C = length (1..128).
 QAppendCopy::
+IF DEF(LANES)
+	ld a, [wLaneHdr]
+	bit 0, a
+	jr z, .hdrDone
+	res 0, a
+	ld [wLaneHdr], a
+	push hl
+	push de
+	push bc
+	ld a, [wTickFlags]
+	call AppendGroupV
+	pop bc
+	pop de
+	pop hl
+.hdrDone
+ENDC
 	push hl
 	ld hl, wAppendGroup
 	ld a, [hl+]
@@ -960,6 +1271,29 @@ QAppendCopy::
 	ld b, LOW(EntryCheck)
 	ld a, HIGH(EntryCheck)
 	jr QAppendEntry
+IF DEF(LANES)
+; In: DE = map offset 0..$3FF, HL = source, C = length.
+QAppendDouble::
+	ld b, LOW(DblCheck)
+	ld a, HIGH(DblCheck)
+	jr AppendD
+QAppendTwin::
+	ld b, LOW(TwinCheck)
+	ld a, HIGH(TwinCheck)
+AppendD:
+	push af
+	push bc
+	push de
+	push hl
+	call SwapTails
+	call HeaderD
+	pop hl
+	pop de
+	pop bc
+	pop af
+	call QAppendEntry
+	jp SwapTails
+ELSE
 ; In: DE = map offset 0..$3FF, HL = source, C = length.
 QAppendDouble::
 	ld b, LOW(DblCheck)
@@ -969,6 +1303,7 @@ QAppendTwin::
 	ld b, LOW(TwinCheck)
 	ld a, HIGH(TwinCheck)
 	; fall through
+ENDC
 QAppendEntry:
 	push hl                 ; source
 	push af                 ; target high
@@ -976,7 +1311,11 @@ QAppendEntry:
 	ld a, c
 	dec a
 	add e
+IF DEF(LANES)
+	jp c, QTrap
+ELSE
 	jr c, QTrap
+ENDC
 	push de
 	call LoadTail
 	pop de

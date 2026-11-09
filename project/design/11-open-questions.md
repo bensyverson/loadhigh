@@ -16,6 +16,10 @@ Two owners can each reach `suspend others` in the same tick, since phase 3 tests
 
 The kill ends the trail before the body's end clears the bit, so the scene stays frozen for good, in the lowering and in S2's interp.py. 04 doesn't say whether a kill ends a suspension. **Recommendation: a slot's death ends every suspension it issued** (the runtime clears that site's bit when it frees the slot), as a `goto` already leaves nothing set.
 
+### 6. B and F when the `double` lane drains beside the visible lane (found 2026-11-08, leaf GDCyO9)
+
+S3 built the two-lane drain (spikes/s3, `LANES`): ordering and `pending` match the model, but at B = 170 two lanes overrun line 0's mode 3 (stop markers up to 1,223 M against the 1,160 deadline; `b6_lanes` 99/600). The lane switch measures **59 M** (the double-flip rec estimated 15–25), and drain start 358 M, so part 10's formula gives B = ⌊0.95 × (1,160 − 358 − 59) / 4.5⌋ = **156**; at 156 every run passes 600/600, under lag too. A flip measures 53 M against F = 11 × 4.5 = 49.5 charged. Options: (a) **B = 156 whenever a scene has a `double` map**; (b) **keep B = 170 and charge the switch as a fixed ~13 bytes in any tick where both lanes drain**, so a game without a `double` map, or a tick with one lane, loses nothing; F becomes 12 either way. **Recommendation: (b)**, since the cost is paid only where it is incurred, and the checker already sums per tick. Both B and F are semantic constants (04 §7), so this is Ben's. Evidence: [S3(a)(b) finding](../2026-11-07-spike-s3ab-vblank.md) ▸ R17: the tick lock, the lanes and `pending`.
+
 ### 3. gbcli ask: a protocol version on `doctor` (for the main thread, not a ruling) — settled 2026-11-08
 
 > **Settled:** gbcli answered with a `version` op (`VersionMade { gbcli, protocol, sameboy, patch_set }`, `PROTOCOL_VERSION` 1; leaf `sUOJQb`), not a field on `DoctorMade`, and its `assets` op (leaf `7gGMeZ`) has landed too; `ldh doctor` uses the op ([07-toolchain-cli.md](07-toolchain-cli.md) ▸ gbcli). Kept here as the record; nothing remains open under this heading.

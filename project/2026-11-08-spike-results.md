@@ -114,3 +114,6 @@ Still open, and what needs Ben:
    - job leaf `vvCDhw` marks O51 passed against its finding's split verdict;
    - S1's finding does not record the compiled walk's re-run of But, or the 2,933 correction;
    - part 10 carries Result notes only for S0, S5, S7 and S3(b), not for S1, S2, S3(a), S3(c)–(e), S4, S6 or S11.
+
+> **Update (2026-11-08, after leaves UwiyIr and GDCyO9):** R15's 256-table figures are now reproduced by `python3 -I spikes/s2/r15.py` (the one-off figures were the 256-dirs column; the 4/256 bound holds 12/12 for both tables). R2's neither rule is in interp.py and rt.inc, agreeing on all 256 samples (`python3 -I spikes/s0/s0.py probe WORKDIR`); `s0-mash` cannot pass on gbcli, and a rewording of Qf7 awaits Ben (job note on UwiyIr). R17's tick lock passes under forced lag, run 4 passes under a HUD, and R18's lag-frame restore holds under load (S3 findings, 2026-11-08 quotes); the two-lane drain overruns at B = 170, open question 6 in [11-open-questions.md](design/11-open-questions.md). Items 2, 3 and 8 of Criterion 1 are thereby closed except the Qf7 wording and the lanes ruling.
+

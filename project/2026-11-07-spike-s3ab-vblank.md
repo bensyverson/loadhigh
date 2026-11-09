@@ -4,6 +4,8 @@ Job leaf `Soax1u`, under the [spikes plan](2026-11-07-spikes-plan.md). Pre-regis
 
 **Result.** S3(a) passes: **E = 5, B = 176** (floor 112 + 7E = 147), and a drain filled to exactly 176 ends before line 0 in all 600 frames, for both entry shapes. S3(b) passes for runs 1, 2, 4 and 5, and for the catch-up and the queued-write order. It **fails on run 3**: when two `double` redraws come back to back, the second redraw's flip reaches the screen 3 frames after its commit tick. Those frames show the objects, scroll and palette of the current tick over the background of an earlier tick: a mix of two ticks, which the criterion forbids. The cause is the first redraw's catch-up twins, queued ahead of the second redraw's groups. This doc does not rule on the FAIL; part 10 says what a FAIL changes, and the call is Ben's (see "What the FAIL changes").
 
+> **Update (2026-11-08, leaf `GDCyO9`).** R17's open items are now in the tree and measured (section "R17: the tick lock, the lanes and `pending`" below). **The tick-locked drain holds under forced lag**: 600/600 frames, and one drain per published tick (391 drains in 600 frames). **Run 4 into a scene with a top HUD passes**: 600/600 frames, and the queued `text` is read before the redraw in 9/9 cuts. **Two lanes and `pending` behave as 04 §7 says, but with two lanes the drain overruns at B = 170.** The `double` lane's last bytes land in line 0's mode 3, and 501 of 600 frames are wrong. At B = 156 (part 10's formula with the measured 59 M lane switch), the same ROM passes 600/600. B is a semantic constant of the target profile (04 §7), so this needs Ben's ruling. It is not changed here.
+
 ## What was run
 
 - **gbcli**: `gbcli 0.1.0 (SameBoy ea667ad+patches.b0f50798)`. The release binary `/Users/ben/git/gbcli/target/release/gbcli` was modified Nov 7 18:03:14 2026. gbcli's HEAD is `ref: refs/heads/main` → `81cf3d2c0d68520331dd802595af356703e51ab2`, read from `.git/HEAD` and `.git/refs/heads/main`. RGBDS is 1.0.4. The binary did not change mid-run: the figures from the first and the final runs of both drivers are identical.
@@ -104,6 +106,58 @@ Every frame of 600 (after 20 warm-up frames) is shot at scale 1 and decoded. It 
 | Dwe | PASS or FAIL per criterion, and what each FAIL changes | this table and the next section |
 
 **Not covered, and why.** Run 3 was to run under a top HUD, so that the split's LCDC write meets a flipped map (K3), and run 4's scene X was to have a HUD. Both need the STAT split, which is leaf PrGFJK's, so both ran without one. The flip-against-restore half of K3 is covered by the `m_b3_lcdcshadow` mutation. The flip-against-split half is not. PrGFJK should re-run runs 3 and 4 with its handler (`python3 spikes/s3/s3.py b` re-checks them). In run 4, the harness keeps objects moving during the fade, where 04 suspends other owners. It is the cutting trail's own motion, so that changes nothing about atomicity.
+
+> **Update (2026-11-08, leaf `GDCyO9`): run 4 into a scene with a HUD.** Run 3 under a HUD is in the S3(c)(d) finding and the [double-flip recommendation](2026-11-07-rec-double-flip.md) (600/600 at B = 170). Run 4 now has one too. `rom/b4h_fade_hud` (`include/b4_fade.inc` with `B4_HUD`; `rom/b4_fade` now includes the same file unchanged) gives both scenes `b3h_double_hud`'s one-row top HUD. The window is on `$9800`, its row 0 is tile 11, the background is at map rows 1–18 shown with SCY = 8, and the split is at LYC = 7. The cut body builds scene X's schedule afresh, and X's first tick, run with the LCD off, redraws the HUD row and rows 1–18. The text queued in the armed tick goes to row 5 (row 4 + 1).
+>
+> `S3_ONLY=b4h_fade_hud python3 spikes/s3/s3.py b WORKDIR` (sandbox off) gives **600/600 frames equal to the shown tick's picture, HUD included**. The probes read the queued `text` (tile 10) before the redraw in **9/9 cuts**. As in run 4 without a HUD, the 18 LCD-off and first-after-enable frames (2 per cut, the frames with no new tick) fall inside the fade's k = 4. They are white, but they can't be told apart from the fade's own white frames. **Verdict against run 4's registered criterion** (10 ▸ S3(b): every frame equals the interpreter's picture of the tick it shows, except blank white LCD-off and first frames; the queued write lands before the body's redraw, never over it): **PASS**.
+
+> ## R17: the tick lock, the lanes and `pending` (2026-11-08, leaf `GDCyO9`)
+>
+> **What the design specifies** (04 §7, 05 ▸ Background, 06 ▸ Interrupts step 3, all Revision 3; [rec](2026-11-07-rec-double-flip.md)):
+> - The drain runs once per published frame. On a frame with nothing published it runs only for a blocked append. So a backlog drains B per tick, and a lag frame changes nothing on screen.
+> - With a STAT schedule, a lag frame restores the split's registers and does not fall through to the drain.
+> - The **visible lane** drains first, and the **`double` lane** gets what is left of B. A lane gets a group header only in a tick where it has an entry.
+> - **`pending`** is true from a flip's commit until the drain that shows it.
+> - The charges are H = 8 and F = 11, and B = 170.
+>
+> **What was built.** Everything is behind opt-in defines in `include/hwlayer.inc` and `include/hwstat.inc`, so S1's `rt.inc`, which includes `hwlayer.inc`, assembles as before.
+> - **`TICK_LOCK`.** A frame with nothing published jumps past the drain, and under `STAT_SCHED` so does `StatLagRestore`. The blocked-append drain request (`hDrainReq`) is **not built**: the spike's queue is linear and traps when it is full.
+> - **`LANES`** (implies `TICK_LOCK`).
+>   - A second queue in WRAMX holds `double` entries, twins and flips.
+>   - The drain walks the visible lane, then goes straight on into the `double` lane with the budget left (`LaneEnd`). After the last VRAM write, `LanesFix` puts each lane's state back.
+>   - A lane's header is appended with its first entry of the tick.
+>   - `pending` is `wFlipsQueued != hFlipsShown` (`PendingRead`). `FlipRec` counts the flips it shows, and `Publish` logs `pending` in `wPendLast`.
+> - **`GROUP_CHARGE` and `FLIP_CHARGE`** default to E. The lanes ROMs set 8 and 11.
+> - **`LAG_BURN`** (`include/harness.inc`) makes every odd tick burn about 26,000 M, so a lag frame follows it. This is the rec's probe (ii).
+> - **The models.** `s3lanes.py` is the interpreter's drain model for the lanes ROMs: per tick, the flips the drain shows, the HUD value that lands, and `pending`. `s3b.py` checks every shot and every logged `pending` against it. `s3raster.py` rasters the drain markers and, for R18, the registers (S3(c)(d) finding).
+>
+> **Reproduce** (sandbox off; each run takes 600 shots after 20 warm-up frames):
+>
+> ```
+> S3_ONLY="b3l_double_lag m_b3l_notick b6_lanes p_b6_lanes_b156 p_b6l_lanes_lag_b156 m_p_b6_fifo_b156" python3 spikes/s3/s3.py b WORKDIR
+> ```
+>
+> | ROM | what | frames equal to the model | frames with no new tick | other figures |
+> |---|---|---|---|---|
+> | `b3l_double_lag` | run 3, forced lag, `TICK_LOCK` | **600/600** | 208 | 397 ticks; **391 drains in 600 frames** (DrainStart markers, rastered), all at 323 M |
+> | `m_b3l_notick` | the same with the per-frame drain | 552 (48 fail, at c = 13–15) | 208 | 600 drains in 600 frames |
+> | `b6_lanes` | run 3 under the HUD, `LANES`, a 4-byte HUD write every tick, H = 8, F = 11, **B = 170** | **99/600** | 36 | `pending` 0 of 564 ticks differ; stop markers 1,151–1,223 M, **87 of 122 at or past 1,160** |
+> | `p_b6_lanes_b156` | the same at **B = 156** (probe) | **600/600** | 36 | `pending` 0 of 564 ticks differ (144 true); stop markers at 1,151 M or on line 153 |
+> | `p_b6l_lanes_lag_b156` | the same under forced lag | **600/600** | 216 | `pending` 0 of 385 ticks differ (96 true) |
+> | `m_p_b6_fifo_b156` | one FIFO queue, no lanes (QSIZE 2,560: one queue holds both lanes' traffic) | 410 (190 fail) | 0 | the HUD lags: e.g. frame 8 differs only in the HUD's 4 cells |
+>
+> - **The tick lock: PASS against 04 §7.** The flip ticks do not move under lag: run 3's model (B at c = 16) matches 600/600 over 208 lag frames, and every lag frame equals its shown tick's picture. No drain runs on a lag frame (391 drains for 391 published frames in the window). Without the lock, 48 frames fail and 600 drains run. **Not exercised:** the blocked-append drain (not built), and the tear count under the lock. Run 3 and the lanes runs never stop inside a visible group, so `wTear` = 0 on both sides by construction.
+> - **The lanes: PASS on order.** The model puts redraw A's flip at c = 11 (one tick after its commit) and B's at c = 18 (five after), because the visible lane takes 17 of B every tick. The ROM matches at B = 156, with and without lag. The HUD write shows on its own tick in every frame. With one FIFO queue it queues behind the twins and the run fails.
+> - **`pending`: PASS.** It equals the model at every Publish checked (564 ticks, and 385 under lag).
+> - **B under two lanes: FAIL at B = 170. This needs a ruling.**
+>   - The lane switch costs **59 M** (`gbcli measure DrainDone..DrainStart --session b6-lanes --iterations 200`, run in WORKDIR after the command above; minimum; the instruction count is 59). The rec estimated 15–25 M.
+>   - The drain now starts at 358 M, not 351, because step 2 adds the second lane's count.
+>   - A drain where both lanes have work ends about 358 + 59 + 170 × 4.5 ≈ 1,182 M, past line 0's mode 3 at 1,160. The stop markers sit at up to 1,223 M, about 27 M after the last byte. The tail bytes VRAM ignores corrupt the map: 501 frames fail at B = 170, and 0 at B = 156, the only change.
+>   - Part 10's formula with the switch gives ⌊0.95 × (1,160 − 358 − 59) ÷ 4.5⌋ = **156** (arithmetic). Even a free switch gives ⌊0.95 × (1,160 − 358) ÷ 4.5⌋ = 169. So **no two-lane drain keeps a 5% margin at B = 170**.
+>   - Options for the ruling: lower B under lanes (re-measured; 156 by the formula), or charge the switch as a fixed cost (about 13 charged bytes) whenever both lanes drain. Either changes semantics, since B decides flip ticks and `pending` (04 §7).
+> - **F is now under-charged.** Counting shown flips adds 7 M to `FlipRec`: `gbcli measure FlipRec..TwinCheck --session p-b6-lanes-b156 --iterations 12 --frames 4000` gives 46 M (min = max; the rec measured 39). With the 7 M loop head a flip costs 53 M, against F = 11 × 4.5 = 49.5. ⌈53 ÷ 4.5⌉ = 12. This also goes to the ruling.
+> - **The earlier figures still hold.** A full `python3 spikes/s3/s3.py b WORKDIR` after these changes reproduces every recorded result: runs 1–5 give 600, 582 + 18 white, 600, 600, and 581 with `wTearUnallowed` 19; `b3h_double_hud` gives 600; and the mutations give 342, 591, 95 and 95.
+> - **The lanes ROMs lag 36 frames with no forced lag.** The lane-switching appends make the redraw ticks overrun a frame. The tick lock makes that harmless (600/600), but it is main-loop cost the append path would carry.
 
 ## What the FAIL changes
 

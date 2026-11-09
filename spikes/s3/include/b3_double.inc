@@ -9,7 +9,8 @@
 ; $9800, whose row 0 is the HUD (tile 11) in that map only; the background
 ; is laid at rows 1..18 of both maps and shown with SCY = 8, so every redraw
 ; row above moves down one; objects are off above the split at LYC = 7, whose
-; LCDC write must keep the flipped map bit.
+; LCDC write must keep the flipped map bit. HUD_TEXT (with B3_HUD) adds a
+; 4-byte HUD write every tick, which must show on its own tick (lanes, 04 §7).
 IF DEF(B3_HUD)
 DEF STAT_SCHED EQU 1
 DEF TEST_TICK_POST EQU 1
@@ -62,6 +63,18 @@ ENDC
 TestTick:
 	xor a
 	call QAppendGroup
+IF DEF(HUD_TEXT)
+	; a HUD counter: window row 0, columns 0..3, tile 9 + (t & 1), every tick
+	; (a visible-lane entry; rom/b6_lanes)
+	ld a, [wTicks]
+	and 1
+	add 9
+	call SetBuf
+	ld de, $9800
+	ld hl, wBuf
+	ld c, 4
+	call QAppendCopy
+ENDC
 	ld a, [wTicks]
 	and 31
 	sub 8

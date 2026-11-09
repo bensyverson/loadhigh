@@ -1,9 +1,11 @@
 """S3(b): runs 1-5 with a gbcli shot every frame, each frame checked against
 the picture of one tick rendered from a model of the test's writes.
 
-The model mirrors rom/b*/main.asm (the interpreter's view: a tick's writes,
-including a `double` redraw's flip at its commit tick, are in that tick's
-picture). Tiles, ColPat and Palettes are parsed from include/harness.inc.
+The model mirrors rom/b*/main.asm (the interpreter's view: a tick's writes
+are in that tick's picture, and a `double` redraw's flip in the picture of the
+tick whose drain reaches it, 04 §7). The lanes runs take theirs from the drain
+model in s3lanes.py. Tiles, ColPat and Palettes are parsed from
+include/harness.inc.
 """
 
 import json
@@ -13,6 +15,8 @@ import subprocess
 import zlib
 
 import s3
+import s3lanes
+from s3raster import REG_RUNS, drain_timing, register_check
 
 FRAMES = 600
 WARMUP = 20
@@ -107,6 +111,11 @@ def w_run4(t):
     return []
 
 
+def w_run4_hud(t):
+    """Run 4 into a scene with a top HUD: the background one map row lower."""
+    return [(r + 1, c, v) for (r, c, v) in w_run4(t)]
+
+
 def k_run4(t):
     c = t & 63
     if 9 <= c <= 24:
@@ -132,6 +141,14 @@ RUNS = {
     "b4_fade": (w_run4, k_run4),
     "b5_overb": (w_run5, None),
     "b3h_double_hud": (w_run3_hud, None),   # run 3 with a top HUD (leaf PrGFJK)
+    # leaf GDCyO9 (R17, R18 evidence gaps):
+    "b4h_fade_hud": (w_run4_hud, k_run4),   # run 4 into a scene with a top HUD
+    "b3l_double_lag": (w_run3, None),       # run 3, forced lag, tick-locked
+    "b3hl_double_hud_lag": (w_run3_hud, None),  # + top HUD: the lag-frame restore
+    "b6_lanes": (s3lanes.MODELS[170].writes, None),   # two lanes, HUD writes, `pending`
+    # probes at B = 156 (part 10's formula with the 59 M lane switch; not the design's B)
+    "p_b6_lanes_b156": (s3lanes.MODELS[156].writes, None),
+    "p_b6l_lanes_lag_b156": (s3lanes.MODELS[156].writes, None),   # under forced lag
 }
 # Each guard removed, checked against the unchanged model: each must fail.
 MUTATIONS = {
@@ -139,16 +156,34 @@ MUTATIONS = {
     "m_b3_notwins": (w_run3, None),      # C8: no catch-up twins
     "m_b3_lcdcshadow": (w_run3, None),   # K3: restore takes bit 3 from the shadow
     "m_b3h_splitconst": (w_run3_hud, None),  # K3: the split writes a constant LCDC
+    "m_b3l_notick": (w_run3, None),      # forced lag with the per-frame drain
+    "m_b3hl_norestore": (w_run3_hud, None),  # no register restore on a lag frame
+    "m_p_b6_fifo_b156": (s3lanes.MODELS[156].writes, None),  # one FIFO: HUD behind the twins
 }
 # Runs with the top HUD: window row 0 (tile 11) on lines 0..7, objects off
 # there, the background at SCY = 8.
-HUD_RUNS = {"b3h_double_hud", "m_b3h_splitconst"}
 HUD_TILE = 11
+HUD_RUNS = {name: (lambda t: [HUD_TILE] * 20) for name in (
+    "b3h_double_hud", "m_b3h_splitconst", "b4h_fade_hud", "b3hl_double_hud_lag",
+    "m_b3hl_norestore")}
+LANES_B = {"b6_lanes": 170, "p_b6_lanes_b156": 156, "p_b6l_lanes_lag_b156": 156,
+           "m_p_b6_fifo_b156": 156}
+HUD_RUNS.update({name: s3lanes.MODELS[b].hud_row for name, b in LANES_B.items()})
+# Runs that log `pending` at each Publish (wPendLast), checked against the model.
+PENDING_RUNS = {name: s3lanes.MODELS[b].pending for name, b in LANES_B.items()
+                if not name.startswith("m_")}
+# Runs whose drain markers are rastered: the tick lock (one drain per published
+# tick, none on a lag frame) and the lanes (the double lane's end vs the deadline).
+DRAIN_TIMING_RUNS = {"b3l_double_lag", "m_b3l_notick",
+                     *(n for n in LANES_B if not n.startswith("m_"))}
+STAT_RUNS = {"b3h_double_hud", "m_b3h_splitconst", "b4h_fade_hud", "b3hl_double_hud_lag",
+             "m_b3hl_norestore", *LANES_B}
 
 
 # --- rendering ---------------------------------------------------------------
 
-def render(grid, t, k, hud=False):
+def render(grid, t, k, hud=None):
+    """hud: the window row's 20 tiles on lines 0..7, or None for no HUD."""
     scx = t & 255
     scy = 8 if hud else 0
     p = (t >> 3) & 3
@@ -160,7 +195,7 @@ def render(grid, t, k, hud=False):
         line = bytearray(160)
         if hud and y < 8:
             for x in range(160):
-                line[x] = shade_bg[TILES[HUD_TILE][y][x & 7]]
+                line[x] = shade_bg[TILES[hud[x >> 3]][y][x & 7]]
             img.append(line)
             continue
         by = (y + scy) & 255
@@ -240,7 +275,11 @@ def capture(work, name):
     shots = os.path.join(work, "shots", name)
     os.makedirs(shots, exist_ok=True)
     reads = ["u16[wShownTick]", "u16[wTicks]", "[wLcdOff]", "u16[wTear]",
-             "u16[wTearUnallowed]", "[wOverflow]"]
+             "u16[wTearUnallowed]", "[wOverflow]", "u16[wVBlanks]"]
+    if name in STAT_RUNS:
+        reads.append("[wLagFrames]")
+    if name in PENDING_RUNS:
+        reads += ["[wPendLast]", "u16[wTickPub]"]
     lines = [{"id": "warm", "op": "run", "args": {"frames": WARMUP}}]
     for f in range(FRAMES):
         lines.append({"id": f"f{f}", "op": "run", "args": {
@@ -286,11 +325,13 @@ def check(work, name):
     stats = {"match": 0, "white": 0, "other_tick": [], "mismatch": [], "white_frames": []}
     cache = {}
 
+    hudf = HUD_RUNS.get(name)
+
     def expected(t, gi=None):
         key = (t, gi)
         if key not in cache:
             cache[key] = render(grids[t if gi is None else gi], t, kf(t) if kf else 0,
-                                name in HUD_RUNS)
+                                hudf(t) if hudf else None)
         return cache[key]
 
     for f, vals, shot in frames:
@@ -330,15 +371,34 @@ def check(work, name):
             diff = sum(1 for a, b in zip(img, expected(t0)) for x, y in zip(a, b) if x != y)
             stats["mismatch"].append((f, t0, hit, diff))
     last = frames[-1][1]
+    # lag frames: frames whose VBlank applied no publication (shown tick unchanged)
+    shown = [v["u16[wShownTick]"] for _, v, _ in frames]
+    lag = sum(1 for a, b in zip(shown, shown[1:]) if a == b)
+    extra = f"; frames with no new tick {lag}"
+    if name in STAT_RUNS:
+        extra += f", StatLagRestore entries {(frames[-1][1]['[wLagFrames]'] - frames[0][1]['[wLagFrames]']) & 255} (mod 256)"
+    if name in PENDING_RUNS:
+        model = PENDING_RUNS[name]
+        seen = {v["u16[wTickPub]"]: v["[wPendLast]"] for _, v, _ in frames}
+        bad = [(t, p, model[t]) for t, p in sorted(seen.items()) if bool(p) != model[t]]
+        stats["pending_bad"] = bad
+        extra += (f"; pending checked on {len(seen)} ticks ({sum(1 for p in seen.values() if p)} true),"
+                  f" {len(bad)} differ from the model")
+        for row in bad[:10]:
+            print("  pending differs (tick, rom, model):", row)
     print(f"{name}: {len(frames)} frames; match shown tick {stats['match']}, "
           f"white {stats['white']}, other tick {len(stats['other_tick'])}, "
           f"no single-tick match {len(stats['mismatch'])}; "
           f"wTear {last['u16[wTear]']}, wTearUnallowed {last['u16[wTearUnallowed]']}, "
-          f"overflow {last['[wOverflow]']}, ticks {last['u16[wTicks]']}; probes {probe}")
+          f"overflow {last['[wOverflow]']}, ticks {last['u16[wTicks]']}; probes {probe}" + extra)
     for row in stats["other_tick"][:10]:
         print("  other tick (frame, shown, matched):", row)
     for row in stats["mismatch"][:20]:
         print("  mismatch (frame, shown, best, pixels differing):", row)
+    if name in REG_RUNS:
+        stats["registers"] = register_check(work, name, FRAMES)
+    if name in DRAIN_TIMING_RUNS:
+        drain_timing(work, name, FRAMES)
     wf = stats["white_frames"]
     runs, cur = [], []
     for item in wf:
@@ -355,6 +415,8 @@ def check(work, name):
 
 
 def cmd_b(work):
+    """S3_ONLY="name name ..." runs a subset."""
     os.makedirs(work, exist_ok=True)
-    for name in [*RUNS, *MUTATIONS]:
+    names = os.environ.get("S3_ONLY", "").split() or [*RUNS, *MUTATIONS]
+    for name in names:
         check(work, name)

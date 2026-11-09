@@ -2,7 +2,9 @@
 """Spike S3(a)(b) driver: builds the test ROMs and measures them on gbcli.
 
   python3 spikes/s3/s3.py a   WORKDIR   # S3(a): b, e, E, B, then the fill-to-B run
-  python3 spikes/s3/s3.py b   WORKDIR   # S3(b): runs 1-5, a shot every frame, checked
+  python3 spikes/s3/s3.py b   WORKDIR   # S3(b): runs 1-5, the HUD, lag and lanes runs,
+                                        # a shot every frame, checked; S3_ONLY="name ..."
+                                        # runs a subset, S3_REUSE=1 re-checks saved shots
   python3 spikes/s3/s3.py c   WORKDIR   # S3(c): the STAT band's per-line cost and positions
   python3 spikes/s3/s3.py d   WORKDIR   # S3(d): the line-7 HUD split under load
   python3 spikes/s3/s3.py e   WORKDIR   # S3(e): cut timing

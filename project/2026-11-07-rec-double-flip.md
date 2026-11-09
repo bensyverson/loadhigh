@@ -175,6 +175,8 @@ Applied under rulings ▸ Eleventh round 4, pending Ben's read, with all six of 
 
 **Not done, and why.** The tick lock and the two lanes exist only in probe ROMs and in the design text. The lanes and `pending` are unbuilt, and the tear count under the tick lock is unexercised (zero by construction above). All three belong to S0 or S7, when `std.hw` and its Rust model are written. The probe ROMs live in the session scratchpad (`4BHt8V/s3/rom/p_*`) and were not landed.
 
+> **Correction (2026-11-08, leaf GDCyO9):** the tick lock, the two lanes and `pending` are now built in spikes/s3 behind opt-in defines and measured: the tick lock passes under forced lag (600/600), lanes order and `pending` match the model, but the lane switch costs 59 M, not 15–25, so two lanes overrun at B = 170 (B = 156 passes). See the [S3(a)(b) finding](2026-11-07-spike-s3ab-vblank.md) ▸ R17 and open question 6 in [11-open-questions.md](design/11-open-questions.md).
+
 ## The lazy dirty-cell catch-up (the breaker's alternative)
 
 **Weighed, but only in part, before the break.** The recommendation weighed an eager dirty-cell catch-up that drops the cells the next redraw rewrites (option 2: run 3 lag 2 ticks, model). It did not weigh the breaker's form. In that form each physical map has a dirty bitmap (23 B for the 10 × 18 well), `set` marks both bitmaps, and each `commit` first writes the hidden map's dirty cells from the `ram` shadow, folding the catch-up into the next redraw. Twins then leave `std.hw`, and the walk becomes `std.blocks.Playfield` code in LoadHigh, which both executors run from one source.

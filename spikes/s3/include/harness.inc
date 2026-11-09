@@ -4,6 +4,7 @@
 ;   TestInit      after the base map is drawn, LCD off
 ;   TestTick      once per tick, before the harness's own writes; t = wTicks
 ;   TestCutBody   the body of a cut the tick armed (wCutArm), LCD off
+; LAG_BURN makes every odd tick overrun its frame (forced lag frames).
 ; s3.py parses the tiles, ColPat and Palettes below; keep their formats.
 
 INCLUDE "hardware.inc"
@@ -99,6 +100,9 @@ Start:
 	call DrawBaseMap
 	ld hl, $9C00
 	call DrawBaseMap
+IF DEF(LANES)
+	call LanesInit
+ENDC
 	call TestInit
 IF DEF(STAT_SCHED)
 	call StatInit
@@ -231,6 +235,19 @@ ENDC
 	ld a, [hl]
 	call ApplyFade
 	ld [wShOBP0], a
+IF DEF(LAG_BURN)
+	; forced lag (rec-double-flip probe (ii)): every odd tick burns about
+	; 26,000 M (1.5 frames) before it publishes, so a lag frame follows it
+	ld a, [wTicks]
+	and 1
+	ret z
+	ld bc, 3700
+.burn
+	dec bc
+	ld a, b
+	or c
+	jr nz, .burn
+ENDC
 	ret
 
 ; A = palette, C = k: every shade lowered by k, floor 0 (white).

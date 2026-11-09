@@ -184,6 +184,7 @@ BandFirstWrite::
 ; the window hidden and the objects over the HUD. Re-applies the last
 ; applied values, never the shadows, which a running tick may be writing.
 StatLagRestore::
+IF !DEF(MUT_NO_LAG_RESTORE)
 	ldh a, [hApLCDC]
 	ld b, a
 	ldh a, [hMapSelect]
@@ -199,9 +200,14 @@ StatLagRestore::
 	xor a
 	ldh [hSchedPtr], a
 	ldh [hBandIdx], a
+ENDC                        ; mutation: a lag frame keeps the split's registers
 	ld hl, wLagFrames
 	inc [hl]
+IF DEF(TICK_LOCK)
+	jp VBlankHandler.notApplied ; nothing published: no drain (04 §7)
+ELSE
 	jp VBlankHandler.drain
+ENDC
 
 ; Main code, LCD off: STAT to the LYC source, the schedule at its start.
 StatInit::
