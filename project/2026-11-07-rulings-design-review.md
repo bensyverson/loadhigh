@@ -252,3 +252,11 @@ Ben ruled question 10 himself ("ideally same frame") and accepted the recommenda
 2. **The spikes carry forward as test data, and Python retires in favor of Rust.** Ben: "we can retire Python in favor of Rust, and I think it will be a good test of our system." The spikes' outputs become fixtures the Rust crates must reproduce: S2's traces, the S4 corpus, the checker's input and expected-error pairs, and S6's error programs with their diagnostics. S2's hand-built programs are rewritten as `.ldh` source. `patterns.md` and `ldh.lark` stay specifications, not code to call. Each Python spike retires once Rust reproduces its data. Nothing builds on spike code (the spikes plan's throwaway rule holds), and the ROM comparison through gbcli carries the trust.
 3. **Build order follows the thinnest evidence:** the front end and `check` first (R8 measured as soon as it runs), then the interpreter and the oracle harness against S2's traces (R2, R20), then the backend's compiled walk with `measure` and R7's milestone (R1, R5, R7).
 4. **Parked work keeps its recorded un-park triggers.** The go un-parks variable-width fonts (backlog), and the web editor once edition 1's interpreter exists. Both are scheduled after R7's milestone in the implementation plan.
+
+## Twenty-first round: the language side of fonts (2026-11-09, ninth session)
+
+Ben's answers after gbcli settled its font design ([gbcli's settled design for LoadHigh](../../gbcli/project/2026-11-09-pixel-fonts-for-loadhigh.md)). Applying them is leaf `vSBc4M`.
+
+1. **String escapes:** `\u{2665}` names a glyph by code point, and `\g{btn_a}` names a font's glyph by its name (a YAFF tag), for symbols Unicode lacks.
+2. **Speed clause:** `say "Hello" speed 2` (ticks per letter) or `speed max`; omitted, the game-level typing speed applies. The same clause applies to `text` drawn in a variable font. Max is the static per-scene share of the write budget (Seventeenth round 3).
+3. **NFC through one shared composition table, no Unicode dependency:** gbcli's mark table (Latin-1 and Latin Extended-A), published once in `gbcli_protocol` and extended with the kana voicing marks (U+3099, U+309A), normalizes LoadHigh's strings; a decomposed sequence the table lacks is a diagnostic. **This is an ask for gbcli:** publish the table in `gbcli_protocol`, with the kana marks.
