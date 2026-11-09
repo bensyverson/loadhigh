@@ -146,17 +146,25 @@ impl Lexer<'_> {
                 TokenKind::Newline
             }
             b'/' if self.peek(1) == b'/' => {
-                self.eat_while(|b| b != b'\n' && b != b'\r');
+                // COMMENT is `//[^\n]*`, but the `\r` of a `\r\n` is the
+                // newline's, so that a CRLF file's newlines lex alike.
+                while self.pos < self.src.len()
+                    && self.peek(0) != b'\n'
+                    && !self.rest().starts_with(b"\r\n")
+                {
+                    self.pos += 1;
+                }
                 TokenKind::Comment
             }
             b'"' if self.rest().starts_with(b"\"\"\"") => self.raw_string(),
             b'"' => self.string(),
             b'\'' => self.char_literal(),
-            b'#' if self.peek(1).is_ascii_hexdigit() => {
+            // COLOR is 3 to 6 hex digits; a longer run lexes as a color and
+            // the extra digits as a word, as Lark would split it, and a
+            // shorter one leaves `#` starting no token.
+            b'#' if (1..=3).all(|i| self.peek(i).is_ascii_hexdigit()) => {
                 self.pos += 1;
                 let n = self.eat_while(|b| b.is_ascii_hexdigit());
-                // COLOR is 3 to 6 hex digits; a longer run lexes as a color
-                // and the extra digits as a word, as Lark would split it.
                 if n > 6 {
                     self.pos -= n - 6;
                 }

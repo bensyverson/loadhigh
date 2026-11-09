@@ -26,9 +26,7 @@ fn member(p: &mut Parser) {
             }
         }),
         "hud" | "messages" if !scene_decl_goes_on(p) => {
-            p.reserved_word();
-            p.bump();
-            p.error("a statement");
+            p.misplaced_reserved_word();
         }
         "hud" => node(p, N::HudDecl, |p| {
             p.bump();

@@ -33,6 +33,11 @@ pub enum PlainErrorKind {
     Unexpected { expected: &'static str },
     /// The text did not lex.
     Lex(LexErrorKind),
+    /// The input nests deeper than the parser goes: brackets, blocks,
+    /// operators or chains more than `limit` levels deep. No program needs
+    /// that many, and a tree that deep would overflow the stack of every
+    /// pass that walks it.
+    TooDeep { limit: usize },
 }
 
 impl SyntaxError {
@@ -83,6 +88,9 @@ impl SyntaxError {
                     }
                     PlainErrorKind::Lex(kind) => {
                         format!("{found} does not lex: {}", lex_reason(kind))
+                    }
+                    PlainErrorKind::TooDeep { limit } => {
+                        format!("{found} nests too deeply: the limit is {limit} levels")
                     }
                 }
             }

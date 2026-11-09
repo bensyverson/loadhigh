@@ -105,6 +105,34 @@ fn raw_strings_chars_and_colors() {
     );
 }
 
+/// COLOR is `#` and 3 to 6 hex digits; with fewer, `#` starts no token.
+#[test]
+fn a_color_has_at_least_three_digits() {
+    assert_eq!(kinds("#1"), [K::Error, K::Int]);
+    assert_eq!(kinds("#12"), [K::Error, K::Int]);
+    assert_eq!(kinds("#ab"), [K::Error, K::Ident]);
+    assert_eq!(kinds("#123 #abcdef"), [K::Color, K::Color]);
+    let (_, errors) = lex("#12");
+    assert_eq!(errors[0].kind, LexErrorKind::UnknownCharacter);
+    assert_eq!((errors[0].start, errors[0].end), (0, 1));
+}
+
+/// COMMENT is `//[^\n]*`: a lone `\r` does not end it, but the `\r` of a
+/// `\r\n` belongs to the newline.
+#[test]
+fn a_comment_runs_to_the_newline() {
+    let (tokens, errors) = lex("// a\rb\nx");
+    assert!(errors.is_empty());
+    let kinds: Vec<K> = tokens.iter().map(|t| t.kind).collect();
+    assert_eq!(kinds, [K::Comment, K::Newline, K::Ident]);
+    assert_eq!(tokens[0].len, 6);
+    let (tokens, _) = lex("// a\r\nx");
+    assert_eq!((tokens[0].kind, tokens[0].len), (K::Comment, 4));
+    assert_eq!((tokens[1].kind, tokens[1].len), (K::Newline, 2));
+    let (tokens, _) = lex("// a\r");
+    assert_eq!((tokens.len(), tokens[0].len), (1, 5));
+}
+
 #[test]
 fn an_unknown_character_is_an_error_token() {
     let (tokens, errors) = lex("a @ b");

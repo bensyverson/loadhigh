@@ -5,13 +5,19 @@ use super::Parser;
 use super::exprs::{at_expr_start, expr, rhs, spawn_tail};
 use super::forms::{args_paren, pattern, place, ty};
 use super::items::{misplaced_callable, node};
+use super::match_stmt::match_stmt;
 use super::owner::button;
+use super::recovery::Joinable;
 use crate::keyword::is_reserved;
 use crate::syntax_kind::NodeKind as N;
 use crate::token::TokenKind as T;
 
 /// `{ (stmt (TERM stmt)*)? TERM? }`.
 pub(super) fn block(p: &mut Parser) {
+    p.nest(block_body);
+}
+
+fn block_body(p: &mut Parser) {
     node(p, N::Block, |p| {
         if !p.expect(T::LBrace, "`{`") {
             return;
@@ -21,11 +27,11 @@ pub(super) fn block(p: &mut Parser) {
     });
 }
 
-/// `else` after a block: on the same line, or, joined by recovery, at the
-/// start of the next (D-ELSE-ON-NEW-LINE).
+/// `else` or `with` after a block that takes one: on the same line, or,
+/// joined by recovery, at the start of the next (D-ELSE-ON-NEW-LINE).
 fn eat_joined(p: &mut Parser, word: &str) -> bool {
     if p.nth_text(0) == word && p.after_brace_line() {
-        p.else_on_new_line();
+        p.else_on_new_line(Joinable::Yes);
     }
     p.eat_word(word)
 }
@@ -41,7 +47,7 @@ pub(super) fn stmt(p: &mut Parser) {
             }
             p.expect(T::Eq, "`=`");
             rhs(p);
-            if p.eat_word("else") {
+            if eat_joined(p, "else") {
                 block(p);
             }
         }),
@@ -83,35 +89,7 @@ pub(super) fn stmt(p: &mut Parser) {
                 }
             }
         }),
-        "match" => node(p, N::MatchStmt, |p| {
-            p.bump();
-            expr(p);
-            p.expect(T::LBrace, "`{`");
-            loop {
-                while p.eat_term() || p.eat(T::Comma) {}
-                if p.at(T::RBrace) || p.at_eof() {
-                    break;
-                }
-                let start = p.mark();
-                node(p, N::Arm, |p| {
-                    pattern(p);
-                    if p.eat_word("if") {
-                        expr(p);
-                    }
-                    p.expect(T::FatArrow, "`=>`");
-                    if p.at(T::LBrace) {
-                        block(p);
-                    } else {
-                        expr(p);
-                    }
-                });
-                if !p.at_term() && !p.at(T::Comma) && !p.at(T::RBrace) && !p.at_eof() {
-                    p.error("a new line, `,` or `}`");
-                }
-                p.recover(start, Some(T::RBrace));
-            }
-            p.expect(T::RBrace, "`}`");
-        }),
+        "match" => match_stmt(p),
         "while" => node(p, N::WhileStmt, |p| {
             p.bump();
             expr(p);
@@ -230,9 +208,7 @@ pub(super) fn stmt(p: &mut Parser) {
         }),
         "fn" | "proc" | "task" => misplaced_callable(p),
         w if is_reserved(w) => {
-            p.reserved_word();
-            p.bump();
-            p.error("a statement");
+            p.misplaced_reserved_word();
         }
         _ if p.at(T::Ident) => place_stmt(p),
         _ => p.error("a statement"),
@@ -359,9 +335,6 @@ pub(super) fn wait_expr(p: &mut Parser) {
             }
         }
         _ => {
-            if p.at(T::Ident) && is_reserved(p.text()) {
-                p.reserved_word();
-            }
             place(p);
             args_paren(p);
         }

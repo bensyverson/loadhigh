@@ -83,12 +83,21 @@ impl SyntaxNode {
     }
 }
 
+/// How deep a tree may be, counted in nodes from the root: deeper, and the
+/// recursive walks over it (`Debug`, `Clone`, drop, and every later pass)
+/// could overflow the stack. tests/deep.rs has the measurement.
+pub(crate) const MAX_DEPTH: usize = 512;
+
 /// Builds a tree from start/token/finish calls; a checkpoint lets the parser
 /// wrap what it has already built in a new node (a binary expression around
-/// its left operand).
+/// its left operand). It tracks each subtree's height and keeps the tree
+/// within [`MAX_DEPTH`].
 #[derive(Default)]
 pub(crate) struct Builder {
     stack: Vec<SyntaxNode>,
+    /// For each open node, the height of each of its children (0 for a
+    /// token), in step with its `children`.
+    heights: Vec<Vec<usize>>,
 }
 
 /// A place in the open node to which [`Builder::start_at`] can return.
@@ -104,15 +113,29 @@ impl Builder {
             kind,
             children: Vec::new(),
         });
+        self.heights.push(Vec::new());
     }
 
     pub fn token(&mut self, token: Token) {
         self.top().children.push(SyntaxElement::Token(token));
+        self.top_heights().push(0);
     }
 
-    pub fn finish(&mut self) {
-        let node = self.stack.pop().expect("an open node");
+    /// Closes the open node; false if, to keep the tree within
+    /// [`MAX_DEPTH`], it was dissolved instead, its children joining its
+    /// parent's.
+    pub fn finish(&mut self) -> bool {
+        let mut node = self.stack.pop().expect("an open node");
+        let mut heights = self.heights.pop().expect("an open node");
+        let h = height(&heights);
+        if self.stack.len() + h > MAX_DEPTH {
+            self.top().children.append(&mut node.children);
+            self.top_heights().append(&mut heights);
+            return false;
+        }
         self.top().children.push(SyntaxElement::Node(node));
+        self.top_heights().push(h);
+        true
     }
 
     pub fn checkpoint(&self) -> Checkpoint {
@@ -127,10 +150,22 @@ impl Builder {
     pub fn start_at(&mut self, cp: Checkpoint, kind: NodeKind) {
         assert_eq!(cp.depth, self.stack.len(), "a checkpoint in another node");
         let moved = self.top().children.split_off(cp.len);
+        let heights = self.top_heights().split_off(cp.len);
         self.stack.push(SyntaxNode {
             kind,
             children: moved,
         });
+        self.heights.push(heights);
+    }
+
+    /// How deep, counted in nodes from the root, the tree would reach under
+    /// a node opened at `cp` now.
+    pub fn depth_if_wrapped(&self, cp: Checkpoint) -> usize {
+        let wrapped = self
+            .heights
+            .last()
+            .map_or(&[][..], |h| &h[cp.len.min(h.len())..]);
+        self.stack.len() + height(wrapped)
     }
 
     /// The finished root; every node must be closed but it.
@@ -142,4 +177,13 @@ impl Builder {
     fn top(&mut self) -> &mut SyntaxNode {
         self.stack.last_mut().expect("an open node")
     }
+
+    fn top_heights(&mut self) -> &mut Vec<usize> {
+        self.heights.last_mut().expect("an open node")
+    }
+}
+
+/// The height of a node whose children have these heights.
+fn height(children: &[usize]) -> usize {
+    1 + children.iter().copied().max().unwrap_or(0)
 }

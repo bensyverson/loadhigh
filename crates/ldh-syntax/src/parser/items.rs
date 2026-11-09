@@ -13,7 +13,10 @@ use crate::syntax_kind::NodeKind as N;
 use crate::token::TokenKind as T;
 
 pub(super) fn source_file(p: &mut Parser) {
-    p.term_list(None, item);
+    p.term_list(None, |p| {
+        p.start_item();
+        item(p);
+    });
 }
 
 fn item(p: &mut Parser) {
@@ -264,9 +267,7 @@ pub(super) fn misplaced_callable(p: &mut Parser) {
     let next = p.nth_text(1);
     let named = p.nth(1) == Some(T::Ident) && !crate::keyword::is_reserved(next) && !p.nth_term(1);
     if !named {
-        p.reserved_word();
-        p.bump();
-        p.error("a statement");
+        p.misplaced_reserved_word();
         return;
     }
     let (start, end) = p.cur_range();

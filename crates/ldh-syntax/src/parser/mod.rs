@@ -18,14 +18,17 @@
 //! one error and the rest of the file is still parsed.
 
 mod assets;
+mod conditional;
+mod depth;
 mod exprs;
 mod forms;
 mod items;
+mod match_stmt;
 mod owner;
 mod recovery;
 mod stmts;
 
-use crate::cst::{Builder, Checkpoint, SyntaxNode};
+use crate::cst::{Builder, Checkpoint, MAX_DEPTH, SyntaxNode};
 use crate::error::{LineIndex, SyntaxError};
 use crate::keyword::{continues_after_word, is_reserved};
 use crate::syntax_kind::NodeKind;
@@ -51,6 +54,9 @@ pub(crate) fn parse_tokens(
         term_used: false,
         type_closer: None,
         panicking: false,
+        depth: 0,
+        lex_error_starts: lex_errors.iter().map(|e| e.start).collect(),
+        deep_item: false,
         builder: Builder::default(),
         errors: Vec::new(),
         lines: LineIndex::new(source),
@@ -82,6 +88,12 @@ pub(crate) struct Parser<'a> {
     /// The `sig` index of a `>` that closed a `ring<…>` type.
     type_closer: Option<usize>,
     panicking: bool,
+    /// How many [`Parser::nest`] levels enclose the current token.
+    depth: usize,
+    /// Where each lex error starts, in order: the tokens already reported.
+    lex_error_starts: Vec<usize>,
+    /// The current item already reached the tree's depth limit.
+    deep_item: bool,
     builder: Builder,
     errors: Vec<SyntaxError>,
     lines: LineIndex,
@@ -257,7 +269,9 @@ impl<'a> Parser<'a> {
     }
 
     pub fn finish(&mut self) {
-        self.builder.finish();
+        if !self.builder.finish() {
+            self.too_deep(MAX_DEPTH);
+        }
     }
 
     pub fn checkpoint(&mut self) -> Checkpoint {
@@ -267,6 +281,32 @@ impl<'a> Parser<'a> {
 
     pub fn start_at(&mut self, cp: Checkpoint, kind: NodeKind) {
         self.builder.start_at(cp, kind);
+    }
+
+    /// Splits the current token into its first byte, as `first`, and the
+    /// rest, as `rest`: where only the shorter token can come, Lark's
+    /// contextual lexer reads it so (`>=` after a ring's size is `>` `=`).
+    pub fn split_current(&mut self, first: TokenKind, rest: TokenKind) {
+        let i = self.sig[self.pos];
+        let t = self.tokens[i];
+        debug_assert!(t.len > 1);
+        self.tokens[i] = Token {
+            kind: first,
+            start: t.start,
+            len: 1,
+        };
+        self.tokens.insert(
+            i + 1,
+            Token {
+                kind: rest,
+                start: t.start + 1,
+                len: t.len - 1,
+            },
+        );
+        for s in &mut self.sig[self.pos + 1..] {
+            *s += 1;
+        }
+        self.sig.insert(self.pos + 1, i + 1);
     }
 
     /// Marks the token just bumped as the `>` that closes a `ring<…>`.
@@ -295,5 +335,14 @@ impl<'a> Parser<'a> {
 
     pub fn source(&self) -> &'a str {
         self.src
+    }
+
+    /// A comment lies in the bytes `start..end`.
+    pub fn comment_within(&self, start: usize, end: usize) -> bool {
+        let first = self.tokens.partition_point(|t| t.start < start);
+        self.tokens[first..]
+            .iter()
+            .take_while(|t| t.start < end)
+            .any(|t| t.kind == TokenKind::Comment)
     }
 }

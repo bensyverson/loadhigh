@@ -88,6 +88,10 @@ pub(super) fn path(p: &mut Parser) {
 
 /// `pattern: "_" | path ("(" pattern ("," pattern)* ")")? | "(" pattern ("," pattern)* ")" | literal`.
 pub(super) fn pattern(p: &mut Parser) {
+    p.nest(pattern_body);
+}
+
+fn pattern_body(p: &mut Parser) {
     node(p, N::Pattern, |p| match p.kind() {
         Some(T::LParen) => {
             p.bump();
@@ -115,9 +119,12 @@ pub(super) fn ty(p: &mut Parser) {
         "ring" if p.at(T::Ident) => {
             p.bump();
             p.expect(T::Lt, "`<`");
-            ty(p);
+            p.nest(ty);
             p.expect(T::Comma, "`,`");
             p.expect(T::Int, "an integer");
+            if p.at(T::Ge) {
+                p.split_current(T::Gt, T::Eq);
+            }
             if p.expect(T::Gt, "`>`") {
                 p.mark_type_closer();
             }
@@ -133,7 +140,7 @@ pub(super) fn ty(p: &mut Parser) {
         }
     }
     p.finish();
-    while p.at(T::LBrack) {
+    while p.at(T::LBrack) && p.wrap_fits(cp) {
         p.start_at(cp, N::Type);
         p.bump();
         p.expect(T::Int, "an integer");

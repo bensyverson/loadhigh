@@ -160,6 +160,97 @@ fn const_and_equals_labels_are_fixed() {
     assert_eq!(apply_fixes(src), "let X = Stats(hp : 1)\n");
 }
 
+fn fixes(src: &str) -> usize {
+    errors(src)
+        .iter()
+        .map(|e| match e {
+            SyntaxError::Coded(d) => d.fixes.len(),
+            SyntaxError::Plain(_) => 0,
+        })
+        .sum()
+}
+
+/// The rewrite would rebuild the expression from its operands' text, so a
+/// comment between them would be lost: the mistake is reported unfixed.
+#[test]
+fn a_conditional_around_a_comment_is_not_fixed() {
+    let src = "proc f() {\n  let y = a if b else // keep me\n    c\n}\n";
+    assert_eq!(codes(src), [(Some("D-COND-SPELLING"), 2, 13)]);
+    assert_eq!(fixes(src), 0);
+    let src = "proc f() {\n  let y = b ? a : /* */ c\n}\n".replace("/* */", "// c\n");
+    assert_eq!(fixes(&src), 0);
+}
+
+/// Python's conditional groups to the right, `a if b else (c if d else
+/// e)`, and so does C's: the chain is one mistake, fixed to an else-if.
+#[test]
+fn a_chain_of_conditionals_groups_to_the_right() {
+    let want = "let X = if b { a } else if d { c } else { e }\n";
+    for src in [
+        "let X = a if b else c if d else e\n",
+        "let X = b ? a : d ? c : e\n",
+    ] {
+        assert_eq!(codes(src), [(Some("D-COND-SPELLING"), 1, 11)], "{src:?}");
+        assert_eq!(apply_fixes(src), want);
+    }
+    assert_parses(want);
+    let src = "let X = a if b else c if d else e if f else g\n";
+    assert_eq!(codes(src).len(), 1);
+    let want = "let X = if b { a } else if d { c } else if f { e } else { g }\n";
+    assert_eq!(apply_fixes(src), want);
+    assert_parses(want);
+}
+
+/// Only an if-block (or a `let` whose value ends in one) takes an `else`,
+/// and only `race` and `par` take a `with`: elsewhere the word starting the
+/// line is still D-ELSE-ON-NEW-LINE, as the Python checker says, but
+/// joining it to the `}` would not make the program right.
+#[test]
+fn else_on_a_new_line_is_fixed_only_where_it_can_follow() {
+    for src in [
+        "proc f() {\n  while x {\n  }\n  else {\n  }\n}\n",
+        "proc f() {\n  loop {\n  }\n  with {\n  }\n}\n",
+        "proc f() {\n  if x {\n  }\n  with {\n  }\n}\n",
+    ] {
+        assert_eq!(codes(src), [(Some("D-ELSE-ON-NEW-LINE"), 4, 3)], "{src:?}");
+        assert_eq!(fixes(src), 0, "{src:?}");
+    }
+    let src = "proc f() {\n  let y = if a { 1 } else { 2 }\n  else {\n    x = 1\n  }\n}\n";
+    assert_eq!(codes(src), [(Some("D-ELSE-ON-NEW-LINE"), 3, 3)]);
+    assert_parses(&apply_fixes(src));
+}
+
+/// A reserved word where a statement or expression goes is one mistake.
+#[test]
+fn a_reserved_word_in_the_wrong_place_is_one_error() {
+    for (src, want) in [
+        ("proc f() {\n  x = in + 1\n  y = 2\n}\n", (2, 7)),
+        ("proc f() {\n  else\n}\n", (2, 3)),
+        ("scene S {\n  hud = 1\n}\n", (2, 3)),
+        ("scene S {\n  hud\n}\n", (2, 3)),
+        ("proc f() {\n  await in(1)\n}\n", (2, 9)),
+    ] {
+        assert_eq!(
+            codes(src),
+            [(Some("D-RESERVED-NAME"), want.0, want.1)],
+            "{src:?}"
+        );
+    }
+}
+
+/// Text that does not lex is reported once, by the lexer.
+#[test]
+fn a_stray_character_is_one_error() {
+    for (src, want) in [
+        ("proc f() {\n  x = a $ b\n  y = 2\n}\n", (2, 9)),
+        ("let s = \"é\" + $\n", (1, 15)),
+        ("proc f() {\n  $\n}\n", (2, 3)),
+        ("let a = 1\nlet b = \"\"\"oops\nlet c = 2\n", (2, 9)),
+    ] {
+        assert_eq!(codes(src), [(None, want.0, want.1)], "{src:?}");
+    }
+}
+
 #[test]
 fn columns_count_characters_not_bytes() {
     let got = codes("proc f() {\n  x = \"éé\" = 1\n}\n");

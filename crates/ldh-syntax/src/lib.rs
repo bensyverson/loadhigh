@@ -9,6 +9,11 @@
 //! tree. The grammar is scripts/ldh.lark, with design part 02's lexical
 //! rules; the parser accepts every construct it does.
 //!
+//! Input that nests past the parser's limits (256 levels of brackets,
+//! blocks and the like, or a tree 512 nodes deep, as a long chain `1 + 1 +
+//! …` builds) is a syntax error, [`PlainErrorKind::TooDeep`], so a pass that
+//! recurses over a tree never meets one deeper than 512 nodes.
+//!
 //! A core crate: it does no I/O, spawns no processes, and assumes no threads
 //! and no wall clock (design part 07 ▸ Portability).
 
