@@ -8,12 +8,15 @@
 //! where moving it with its arguments ahead of the rest of the statement
 //! could change what anything reads (moves.rs).
 //!
-//! Every offered fix applied together keeps meaning too. A hoistable call
-//! inside the arguments of another hoistable call gets no fix of its own:
-//! the outermost one's fix hoists the whole nest, one `let` per call in
-//! evaluation order, each inner call replaced by its local. Each inner
-//! call moves ahead of everything before it in the statement, which its
-//! own check allows, so the nest's order is the original's.
+//! Every offered fix applied together keeps meaning too, and each
+//! statement gets at most one fix, so no two fixes insert at one offset
+//! (where the order would be the applier's). A hoistable call inside the
+//! arguments of another hoistable call is folded into the outer call: one
+//! `let` per call in evaluation order, each inner call replaced by its
+//! local. The statement's hoistable outermost calls are folded into the
+//! first one's fix the same way. Each call moves ahead of everything
+//! before it in the statement, which its own check allows, so the
+//! hoisted calls keep the original's order.
 //!
 //! The hoisted local takes a name no file of the program spells and no
 //! other hoist in the check has taken: a name taken only from the source
@@ -25,11 +28,14 @@
 use std::collections::{HashMap, HashSet};
 
 use ldh_diag::{Code, Diagnostic};
+use ldh_syntax::NodeKind;
+use ldh_syntax::ast::Node;
 
 use super::body::Body;
-use super::callables::{Context, head, is_proc_call};
+use super::callables::{Context, is_proc_call};
 use super::local::Local;
 use super::moves::movable;
+use super::walk::start;
 
 /// The longest statement head a message quotes; past it, the head is cut
 /// with an ellipsis, so N calls in one long statement cost N short
@@ -47,17 +53,20 @@ pub(crate) struct Hoists<'c, 'a> {
     next: HashMap<String, usize>,
     /// The body planned last, by index, and each of its D-PROC-IN-EXPRESSION
     /// calls' plans, by call index.
-    plan: Option<(usize, HashMap<usize, Plan>)>,
+    plan: Option<(usize, HashMap<usize, Plan<'a>>)>,
 }
 
 /// One reported call's message parts and fix.
-struct Plan {
+struct Plan<'a> {
     local: String,
     expr: String,
-    /// Where the statement starts, and the `let` lines to insert there;
-    /// the fix also replaces the call with its local.
-    fix: Option<(usize, String)>,
+    /// Where the statement starts, the `let` lines to insert there, and
+    /// each hoisted outermost call's range, text and local, which replaces
+    /// it.
+    fix: Option<(usize, String, Replacements<'a>)>,
 }
+
+type Replacements<'a> = Vec<(usize, usize, &'a str, String)>;
 
 impl<'c, 'a> Hoists<'c, 'a> {
     pub fn new(ctx: &'c Context<'c, 'a>) -> Self {
@@ -106,20 +115,23 @@ impl<'c, 'a> Hoists<'c, 'a> {
             end,
             &[("call", text), ("expr", &plan.expr), ("local", &plan.local)],
         );
-        let Some((at, lets)) = plan.fix else {
+        let Some((at, lets, replaced)) = plan.fix else {
             return d;
         };
-        // The call's own span, already computed: a column costs the line
-        // up to it, and one long line can hold many calls.
-        let span = d.primary.clone();
-        d.with_fix(body.parse.span(at, at), "", lets)
-            .and_then(|d| d.with_fix(span, text, plan.local.clone()))
-            .expect("a hoisting fix")
+        let mut d = d
+            .with_fix(body.parse.span(at, at), "", lets)
+            .expect("a hoisting fix");
+        for (s, e, old, new) in replaced {
+            d = d
+                .with_fix(body.parse.span(s, e), old, new)
+                .expect("a hoisting fix");
+        }
+        d
     }
 
     /// The plans of every D-PROC-IN-EXPRESSION call of a body, statement
     /// by statement.
-    fn plan_body(&mut self, body: &Body<'a>, local: &Local<'a>) -> HashMap<usize, Plan> {
+    fn plan_body(&mut self, body: &Body<'a>, local: &Local<'a>) -> HashMap<usize, Plan<'a>> {
         let reported = |i: usize| {
             let c = &local.calls[i];
             !c.pos.proc_may_stand() && is_proc_call(c)
@@ -154,12 +166,12 @@ impl<'c, 'a> Hoists<'c, 'a> {
         s: usize,
         calls: &[usize],
         reported: &impl Fn(usize) -> bool,
-        out: &mut HashMap<usize, Plan>,
+        out: &mut HashMap<usize, Plan<'a>>,
     ) {
         let src = body.parse.source();
         let stmt = &local.stmts[s];
-        let (s0, _) = stmt.node.range();
-        let expr = stmt_head(stmt.node.text());
+        let s0 = start(stmt.node).unwrap_or(0);
+        let expr = stmt_head(stmt.node, s0);
         let line_start = src[..s0].rfind('\n').map_or(0, |i| i + 1);
         let indent = &src[line_start..s0];
         let indent_ok = indent.chars().all(|c| c == ' ' || c == '\t');
@@ -201,11 +213,34 @@ impl<'c, 'a> Hoists<'c, 'a> {
             open.push(j);
         }
         let range = |j: usize| local.calls[calls[j]].node.range();
+        // One insertion per statement, so no two fixes insert at one offset,
+        // whose order would be the applier's: the first fixable outermost
+        // call's fix hoists every fixable outermost call, each with its
+        // nest, in evaluation order. Each may move ahead of everything
+        // before it, so together they keep their order.
+        let mut tops: Vec<usize> = (0..calls.len())
+            .filter(|&j| fixable[j] && folded_into[j].is_none())
+            .collect();
+        tops.sort_by_key(|&j| site(j).end);
+        let lets: String = tops
+            .iter()
+            .map(|&j| nest_lets(j, &kids, &names, &range, src, indent))
+            .collect();
+        let replaced: Replacements<'a> = tops
+            .iter()
+            .map(|&j| {
+                let c = &local.calls[calls[j]];
+                let (a, b) = c.node.range();
+                (a, b, c.node.text(), names[&j].clone())
+            })
+            .collect();
+        let mut fix = Some((s0, lets, replaced));
         for j in (0..calls.len()).filter(|&j| reported(calls[j])) {
-            let fix = (fixable[j] && folded_into[j].is_none()).then(|| {
-                let lets = nest_lets(j, &kids, &names, &range, src, indent);
-                (s0, lets)
-            });
+            let fix = if tops.first() == Some(&j) {
+                fix.take()
+            } else {
+                None
+            };
             out.insert(
                 calls[j],
                 Plan {
@@ -274,18 +309,32 @@ fn nest_lets(
     out
 }
 
-/// A statement's head as a message quotes it: up to its first block,
-/// shown as `{ … }`, and at most [`HEAD_MAX`] characters.
-fn stmt_head(t: &str) -> String {
-    let h = head(t);
-    let h = match h.char_indices().nth(HEAD_MAX) {
-        Some((cut, _)) => format!("{} …", h[..cut].trim_end()),
-        None => h,
+/// A statement's head as a message quotes it: up to its first block (a
+/// child `Block`, never a template hole's or an if-expression's brace),
+/// shown as `{ … }`, or up to its first line break, shown as ` …`, and at
+/// most [`HEAD_MAX`] characters. `s0` is where it starts. It reads the
+/// source from there, never the statement's whole subtree, so the heads
+/// of statements nested on one line cost what they quote.
+fn stmt_head(stmt: Node<'_>, s0: usize) -> String {
+    let src = stmt.source;
+    let block = stmt
+        .children()
+        .find(|c| c.kind() == NodeKind::Block)
+        .and_then(start);
+    // Without a block, a statement holds no other statement, so its own
+    // text costs only itself.
+    let (rest, tail) = match block {
+        Some(b) => (&src[s0..b], " { … }"),
+        None => (stmt.text(), ""),
     };
-    if t.contains('{') {
-        format!("{h} {{ … }}")
-    } else {
-        h
+    let (h, tail) = match rest.find('\n') {
+        Some(l) => (&rest[..l], " …"),
+        None => (rest, tail),
+    };
+    let h = h.trim_end();
+    match h.char_indices().nth(HEAD_MAX) {
+        Some((cut, _)) => format!("{} …{}", h[..cut].trim_end(), tail.trim_start_matches(" …")),
+        None => format!("{h}{tail}"),
     }
 }
 

@@ -33,6 +33,26 @@ pub(crate) fn preorder_depth(n: Node<'_>) -> Vec<(Node<'_>, usize)> {
     out
 }
 
+/// Where `n`'s significant text starts, found down its first children
+/// only, so it costs the node's depth, where `range` costs its subtree.
+pub(crate) fn start(n: Node<'_>) -> Option<usize> {
+    use ldh_syntax::ast::Element;
+    // Elements still to read, innermost first; a node with no tokens of
+    // its own yields to its next sibling.
+    let mut stack: Vec<Element<'_>> = vec![Element::Node(n)];
+    while let Some(e) = stack.pop() {
+        match e {
+            Element::Token(t) => return Some(t.start),
+            Element::Node(c) => {
+                let at = stack.len();
+                stack.extend(c.elements());
+                stack[at..].reverse();
+            }
+        }
+    }
+    None
+}
+
 /// A node's identity, for a map keyed by node without reading its range
 /// (which costs the node's whole subtree).
 pub(crate) fn id(n: Node<'_>) -> NodeId {

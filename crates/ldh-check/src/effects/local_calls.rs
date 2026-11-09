@@ -2,9 +2,11 @@
 //! its event, with a built-in's effects, once its arguments are walked, so
 //! a statement's events stay in evaluation order.
 
-use ldh_syntax::ast::{Node, Place};
+use ldh_syntax::NodeKind;
+use ldh_syntax::ast::{Arg, Node, Place};
 
 use super::{Step, Walker};
+use crate::builtins;
 use crate::effects::calls::{Call, Callee};
 use crate::effects::facts::{Device, Target, Waits};
 use crate::effects::site::{CallPos, Event, Site};
@@ -63,9 +65,15 @@ impl<'a> Walker<'_, 'a> {
         self.leaves.push(Step::Leave(index, self.cur));
     }
 
-    /// The call at `index` runs, its arguments evaluated.
+    /// The call at `index` runs, its arguments evaluated. A declared or
+    /// unknown callee writes each place passed as `&place` (03 ▸
+    /// Parameters: the call site marks every `inout` argument), within the
+    /// call's events.
     pub(super) fn leave(&mut self, index: usize) {
         let c = self.out.calls[index];
+        if c.callee != Callee::Builtin {
+            self.inout_args(&c);
+        }
         if let Some(s) = self.cur.stmt {
             self.out.calls[index].site.end = self.out.stmts[s].events.len();
         }
@@ -75,28 +83,78 @@ impl<'a> Walker<'_, 'a> {
         }
     }
 
-    /// A built-in's effects (05 ▸ the standard library's core).
-    pub(super) fn builtin(&mut self, name: &str, at: Node<'a>, awaited: bool) {
-        match name {
-            "rand" => self.write(Target::Device(Device::Random), at),
-            "settile" | "blit" | "clear" | "center" => {
-                self.write(Target::Device(Device::Background), at)
+    /// The writes of call `c`'s `inout` arguments. An argument to an
+    /// `inout` parameter that is not marked `&` cannot be placed, so it
+    /// makes the facts incomplete.
+    fn inout_args(&mut self, c: &Call<'a>) {
+        let args = c
+            .node
+            .child(NodeKind::Args)
+            .into_iter()
+            .flat_map(|a| a.children().filter_map(Arg::cast));
+        let sig = match c.callee {
+            Callee::User(_) => self.program.symbols.callable(c.name),
+            _ => None,
+        };
+        for (i, a) in args.enumerate() {
+            if a.is_ref() {
+                match a.place() {
+                    Some(p) => {
+                        self.place_write(p, c.node);
+                    }
+                    None => self.incomplete(),
+                }
+            } else if sig.and_then(|s| s.params.get(i)).is_some_and(|p| p.marked) {
+                self.incomplete();
             }
-            "save" | "restore" => self.write(Target::Device(Device::Save), at),
+        }
+    }
+
+    /// A built-in's effects (05 ▸ the standard library's core), each named;
+    /// a built-in callable not named here is incomplete, so a new one is
+    /// never read as having no effect.
+    pub(super) fn builtin(&mut self, name: &str, at: Node<'a>, awaited: bool) {
+        let background = Target::Device(Device::Background);
+        match name {
+            // A record constructor or a union variant (names.rs ▸
+            // callee_of): a value.
+            _ if !builtins::CALLABLES.contains(&name) => {}
+            "abs" | "sign" | "min" | "max" | "clamp" | "floor" | "ceil" | "round" | "sin"
+            | "cos" | "aim" | "len" | "any" | "all" => {}
+            "rand" => self.write(Target::Device(Device::Random), at),
+            "settile" | "blit" | "clear" | "center" => self.write(background, at),
+            "tile_at" | "props_at" | "shown" => self.read(background),
+            "played" => {
+                self.read(Target::Device(Device::Sound));
+                self.read(Target::Device(Device::Music));
+            }
+            "has_save" => self.read(Target::Device(Device::Save)),
+            // `save` copies the saved vars to a slot, `restore` the slot to
+            // them (05 ▸ Save/SRAM).
+            "save" => {
+                for g in self.env.saved.clone() {
+                    self.read(Target::Global(g));
+                }
+                self.write(Target::Device(Device::Save), at);
+            }
+            "restore" => {
+                self.read(Target::Device(Device::Save));
+                self.write(Target::Device(Device::Save), at);
+                for g in self.env.saved.clone() {
+                    self.write(Target::Global(g), at);
+                }
+            }
             "fade" | "say" | "dialog" | "menu" => {
-                self.write(Target::Device(Device::Background), at);
+                self.write(background, at);
                 if awaited {
                     // These draw or fade over counted ticks, so their trail
                     // has a timer (rulings ▸ Twenty-fifth round 8).
                     self.wait(at, Waits::Timed);
                 }
             }
-            // Provisional names from S4 (open question 19): their effects
-            // are not designed.
-            "use_raster" | "scx_on_line" | "set_bgp" | "rotate" | "angle_between" => {
-                self.incomplete()
-            }
-            _ => {}
+            // Provisional names from S4 (open question 19), whose effects
+            // are not designed, and any built-in not named above.
+            _ => self.incomplete(),
         }
     }
 }

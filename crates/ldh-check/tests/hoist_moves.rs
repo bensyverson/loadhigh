@@ -98,7 +98,13 @@ fn hoist_offered_when_an_argument_reads_what_no_earlier_call_writes() {
     let src = format!(
         "{PROCS}proc pe(x: u8) -> u8 {{\n  return x\n}}\nproc q() {{\n  let y = pc() + pe(g)\n  g = y\n}}\n"
     );
-    assert!(!hoist(&src, "pe(g)").fixes.is_empty());
+    // One fix per statement (hoist.rs): pe(g) moves in the fix of pc(),
+    // the statement's first hoisted call, after it.
+    let out = apply(&src, &[hoist(&src, "pc()")]);
+    assert!(
+        out.contains("  let p = pc()\n  let p2 = pe(g)\n  let y = p + p2\n"),
+        "{out}"
+    );
 }
 
 #[test]

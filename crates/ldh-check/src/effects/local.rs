@@ -1,5 +1,11 @@
 //! One body's own effects, before its callees': the places it writes and
 //! reads, its primitive waits, the calls it makes and the kinds it kills.
+//!
+//! Every read of state is a name (`g`, `hp`), a field (`b.hp`), a
+//! template hole, or a built-in's; every write is an assignment's place, a
+//! call's `&place`, a statement's device, or a built-in's. Each goes
+//! through storage.rs, which names it or says it cannot, and a place it
+//! cannot name makes the facts incomplete; nothing is dropped.
 
 use std::collections::{HashMap, HashSet};
 
@@ -8,13 +14,15 @@ use ldh_syntax::{NodeKind, TokenKind};
 
 use super::body::Body;
 use super::calls::{Call, Callee};
+use super::env::Env;
 use super::facts::{Device, Target, Waits};
 use super::fontwait::text_font;
 use super::names;
+use super::scope::Scope;
 use super::site::{CallPos, Event, StmtSite};
+use super::storage::Storage;
 use super::walk::{NodeId, id};
 use crate::program::{CheckedProgram, NodeKey, Resolution};
-use crate::symbols::Def;
 
 // Not `local/calls.rs`: the repo ignores every `local/` directory.
 #[path = "local_calls.rs"]
@@ -75,18 +83,13 @@ enum Step<'a> {
     Visit(Node<'a>, Frame),
     /// The call at this index of `calls` runs, its arguments evaluated.
     Leave(usize, Frame),
-    /// A compound assignment reads its target (None: a local or a
-    /// parameter) after the target's indices and before its value.
-    Read(Option<Target>, Frame),
+    /// A read that follows what the visit queued before it: a field
+    /// expression's field, after its base; a compound assignment's target,
+    /// after the target's indices and before its value.
+    Read(Storage, Frame),
 }
 
-/// `variable_fonts` names the fonts declared `variable`, whose `text` is a
-/// primitive wait (04 §7 ▸ Fonts in text).
-pub(crate) fn local<'a>(
-    program: &CheckedProgram<'a>,
-    body: &Body<'a>,
-    variable_fonts: &HashSet<&str>,
-) -> Local<'a> {
+pub(crate) fn local<'a>(program: &CheckedProgram<'a>, body: &Body<'a>, env: &Env<'_>) -> Local<'a> {
     let top = Frame {
         pos: CallPos::Whole,
         stmt: None,
@@ -95,7 +98,8 @@ pub(crate) fn local<'a>(
     let mut w = Walker {
         program,
         body,
-        variable_fonts,
+        env,
+        scope: Scope::of_body(program, body),
         out: Local {
             complete: true,
             ..Local::default()
@@ -130,12 +134,9 @@ pub(crate) fn local<'a>(
                 w.cur = frame;
                 w.leave(i);
             }
-            Step::Read(t, frame) => {
+            Step::Read(s, frame) => {
                 w.cur = frame;
-                match t {
-                    Some(t) => w.read(t),
-                    None => w.event(Event::ReadLocal),
-                }
+                w.read_storage(s);
             }
         }
         stack.extend(w.queued.drain(..).rev());
@@ -146,7 +147,8 @@ pub(crate) fn local<'a>(
 struct Walker<'p, 'a> {
     program: &'p CheckedProgram<'a>,
     body: &'p Body<'a>,
-    variable_fonts: &'p HashSet<&'p str>,
+    env: &'p Env<'p>,
+    scope: Scope<'p, 'a>,
     out: Local<'a>,
     /// The steps the current visit leaves for the walk, in order.
     queued: Vec<Step<'a>>,
@@ -192,14 +194,16 @@ impl<'a> Walker<'_, 'a> {
         self.event(Event::Unknown);
     }
 
-    fn write(&mut self, t: Target, at: Node<'a>) {
-        // A statement's own write follows its expressions, so it is not an
-        // event before any call in them.
-        if self
-            .cur
+    /// Whether a write at `at` is an event: a statement's own write follows
+    /// its expressions, so it is not an event before any call in them.
+    fn writes_mid_statement(&self, at: Node<'a>) -> bool {
+        self.cur
             .stmt
             .is_some_and(|s| id(self.out.stmts[s].node) != id(at))
-        {
+    }
+
+    fn write(&mut self, t: Target, at: Node<'a>) {
+        if self.writes_mid_statement(at) {
             self.event(Event::Write(t.clone()));
         }
         if self.written.insert(t.clone()) {
@@ -212,6 +216,35 @@ impl<'a> Walker<'_, 'a> {
         if self.read.insert(t.clone()) {
             self.out.reads.push(t);
         }
+    }
+
+    fn read_storage(&mut self, s: Storage) {
+        match s {
+            Storage::Target(t) => self.read(t),
+            Storage::Local(n) => self.event(Event::ReadLocal(n)),
+            Storage::Unknown => self.incomplete(),
+        }
+    }
+
+    pub(super) fn write_storage(&mut self, s: Storage, at: Node<'a>) {
+        match s {
+            Storage::Target(t) => self.write(t, at),
+            Storage::Local(n) if self.writes_mid_statement(at) => self.event(Event::WriteLocal(n)),
+            Storage::Local(_) => {}
+            Storage::Unknown => self.incomplete(),
+        }
+    }
+
+    /// Written place `p`, written at `at`: the references it goes through
+    /// are read now, before anything after them in the statement, and
+    /// where it lands is returned.
+    pub(super) fn place_write(&mut self, p: Place<'a>, at: Node<'a>) -> Storage {
+        let (to, through) = self.scope.place(p);
+        for s in through {
+            self.read_storage(s);
+        }
+        self.write_storage(to.clone(), at);
+        to
     }
 
     /// Queues child `c` of the node being visited at position `pos`.
@@ -234,17 +267,25 @@ impl<'a> Walker<'_, 'a> {
 
     fn children(&mut self, n: Node<'a>, pos: CallPos) {
         use NodeKind as N;
-        // A condition evaluated each iteration or tick, and evaluation that
-        // depends on a value, run when or as often as the statement does
-        // not.
-        let cond = match n.kind() {
-            N::WhileStmt | N::WaitStmt | N::IfExpr | N::Arm => true,
-            N::BinExpr => n.has_token(TokenKind::AmpAmp) || n.has_token(TokenKind::PipePipe),
-            _ => false,
+        // The children from this one on run when, or as often as, the
+        // statement does not: a condition evaluated each iteration or tick
+        // (`while`, `wait until`), a match arm, an if-expression's
+        // branches (its condition always runs), and the right operand of
+        // `&&` or `||` (the left always runs). `wait N` reads N once (04
+        // §3).
+        let cond_from = match n.kind() {
+            N::WhileStmt | N::Arm => Some(0),
+            N::WaitStmt if n.tokens().any(|t| t.text(n.source) == "until") => Some(0),
+            N::IfExpr => Some(1),
+            N::BinExpr if n.has_token(TokenKind::AmpAmp) || n.has_token(TokenKind::PipePipe) => {
+                Some(1)
+            }
+            _ => None,
         };
         let last = n.children().count().saturating_sub(1);
         let mut past_block = false;
         for (i, c) in n.children().enumerate() {
+            let cond = cond_from.is_some_and(|k| i >= k);
             let p = match n.kind() {
                 N::Block => CallPos::Whole,
                 // The arm's expression, after its pattern and guard.
@@ -324,15 +365,11 @@ impl<'a> Walker<'_, 'a> {
             }
             N::Assign => {
                 if let Some(p) = n.child(N::Place) {
-                    let target = self.place_target(Place(p));
-                    if let Some(t) = &target {
-                        self.write(t.clone(), n);
-                    }
+                    let to = self.place_write(Place(p), n);
                     self.children(p, CallPos::Inner);
                     // `x op= e` reads x before it evaluates e (04 §6).
                     if compound(n) {
-                        let read = target.filter(|t| !matches!(t, Target::Param(_)));
-                        self.queued.push(Step::Read(read, self.cur));
+                        self.queued.push(Step::Read(to, self.cur));
                     }
                 }
                 for c in n.children().filter(|c| c.kind() != N::Place) {
@@ -346,16 +383,39 @@ impl<'a> Walker<'_, 'a> {
                 // A variable font draws over ticks (04 §7 ▸ Fonts in text);
                 // `speed N` counts them, and without it the game's typing
                 // speed does.
-                if text_font(n).is_some_and(|f| self.variable_fonts.contains(f)) {
+                if text_font(n).is_some_and(|f| self.env.variable_fonts.contains(f)) {
                     self.wait(n, Waits::Timed);
                 }
                 self.device(Device::Background, n)
             }
-            N::SpawnStmt | N::SpawnExpr => self.device(Device::Actors, n),
+            N::SpawnStmt | N::SpawnExpr => {
+                // The spawn sets the new actor's fields from its kind's
+                // defaults, reading what they read (04 ▸ 3: at the
+                // statement).
+                let kind = n.words().nth(1).map_or("", |w| w.text);
+                match self.env.spawn_reads.get(kind) {
+                    Some(reads) => {
+                        for s in reads.clone() {
+                            self.read_storage(s);
+                        }
+                    }
+                    None => self.incomplete(),
+                }
+                self.device(Device::Actors, n)
+            }
             N::EmitStmt => self.device(Device::Events, n),
             N::GotoStmt => self.device(Device::Scene, n),
             N::AnimStmt => {
-                self.write(Target::OwnField("anim".to_owned()), n);
+                match self.body.actor {
+                    Some(a) => {
+                        let t = Target::Field {
+                            owner: a.to_owned(),
+                            field: "anim".to_owned(),
+                        };
+                        self.write(t, n);
+                    }
+                    None => self.incomplete(),
+                }
                 self.children(n, CallPos::Inner);
             }
             N::KillStmt => {
@@ -364,27 +424,24 @@ impl<'a> Walker<'_, 'a> {
             }
             N::NameRef => {
                 let name = n.words().next().map_or("", |w| w.text);
-                match self.resolution(n) {
-                    Some(Resolution::Item(Def::Var)) => self.read(Target::Global(name.to_owned())),
-                    Some(Resolution::OwnerField | Resolution::ActorField) => {
-                        self.read(Target::OwnField(name.to_owned()))
-                    }
-                    Some(Resolution::Local | Resolution::Param) => self.event(Event::ReadLocal),
-                    _ => {}
+                if let Some(s) = self.scope.name_read(self.resolution(n), name) {
+                    self.read_storage(s);
                 }
             }
             N::FieldExpr => {
-                if let Some(base) = n.children().next()
-                    && base.kind() == N::NameRef
-                    && let Some(Resolution::Item(Def::Scene | Def::Kind)) = self.resolution(base)
-                    && let (Some(owner), Some(field)) = (base.words().next(), n.words().next())
-                {
-                    self.read(Target::Field {
-                        owner: owner.text.to_owned(),
-                        field: field.text.to_owned(),
-                    });
-                }
                 self.children(n, CallPos::Inner);
+                // The field is read after its base is evaluated.
+                for s in self.scope.field_read(n) {
+                    self.queued.push(Step::Read(s, self.cur));
+                }
+            }
+            N::Literal => {
+                let text = n.text();
+                if text.starts_with('"') {
+                    for s in self.scope.template_reads(text) {
+                        self.read_storage(s);
+                    }
+                }
             }
             _ => self.children(n, CallPos::Inner),
         }
@@ -410,10 +467,6 @@ impl<'a> Walker<'_, 'a> {
         if let Some(k) = names::killed(self.program, self.body, n) {
             self.out.kills.push((k, n));
         }
-    }
-
-    fn place_target(&self, p: Place<'a>) -> Option<Target> {
-        names::place_target(self.program, self.body.file, p)
     }
 
     fn callee_of(&self, at: Node<'_>, name: &str) -> Callee {

@@ -37,11 +37,13 @@ impl CallPos {
 pub(crate) enum Event {
     /// A read of a place beyond the body's locals.
     Read(Target),
-    /// A read of a local or parameter, which a call can write only through
-    /// a parameter.
-    ReadLocal,
-    /// A built-in's write.
+    /// A read of a local or by-value parameter, by name, which a call can
+    /// write only when passed it as `&name`.
+    ReadLocal(String),
+    /// A write by a built-in, or by a call through an `inout` argument.
     Write(Target),
+    /// A call's write of a local passed to it as `&name`.
+    WriteLocal(String),
     /// The call at this index of the body's calls.
     Call(usize),
     /// Something whose effects the checker does not know.
@@ -62,8 +64,9 @@ pub(crate) struct Site {
     /// The innermost statement's index in the body's statement sites.
     pub stmt: Option<usize>,
     /// Runs only conditionally, or more than once, within the statement:
-    /// under `&&` or `||`, in an if-expression, a match arm or guard, a
-    /// `while` or `wait` condition, or an `else if` condition.
+    /// in the right operand of `&&` or `||`, a branch of an if-expression,
+    /// a match arm or guard, a `while` or `wait until` condition, or an
+    /// `else if` condition.
     pub cond: bool,
     /// The index of the statement's first event in the call's arguments:
     /// the events before it run before the call and everything in it.

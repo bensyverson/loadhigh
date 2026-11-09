@@ -44,6 +44,8 @@ pub(crate) struct Body<'a> {
     pub timed_trigger: bool,
     /// An `on hit K as b` handler's binder and the kind or protocol `K`.
     pub hit: Option<(&'a str, &'a str)>,
+    /// An event handler's parameters, `a` and `b` in `on ping(a, b)`.
+    pub event_params: Vec<&'a str>,
     pub stmts: Vec<Stmt<'a>>,
     /// The item's first token (`task`, `fn`), where a callable's kind is
     /// written.
@@ -100,6 +102,7 @@ fn collect<'a>(file: usize, parse: &'a Parse, item: &Item<'a>, out: &mut Vec<Bod
         scene: None,
         timed_trigger: false,
         hit: None,
+        event_params: Vec::new(),
         stmts: Vec::new(),
         head,
     };
@@ -158,10 +161,21 @@ fn handler<'a>(h: Handler<'a>, owner: &str, base: Body<'a>) -> Body<'a> {
         let kind = words.get(i.checked_sub(1)?)?;
         Some((words.get(i + 1)?.text, kind.text))
     });
+    // As the checker binds them (items.rs ▸ handler): `on ping(a, b)`.
+    let event_params = match (hit, h.trigger()) {
+        (None, Some(t))
+            if words.first().is_some_and(|w| w.text == "on")
+                && t.0.has_token(ldh_syntax::TokenKind::LParen) =>
+        {
+            words.iter().skip(2).map(|w| w.text).collect()
+        }
+        _ => Vec::new(),
+    };
     Body {
         key: NodeKey::of(base.file, h.0),
         timed_trigger: timed,
         hit,
+        event_params,
         stmts: h.body().map(|b| b.stmts().collect()).unwrap_or_default(),
         label: format!(
             "{owner}, handler {}",

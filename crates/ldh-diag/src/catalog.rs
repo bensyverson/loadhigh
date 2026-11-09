@@ -106,7 +106,7 @@ catalog! {
         "fn {fn_name} writes field {field} at :{line}",
         "make it a proc, or return the value; a proc call must be a statement or a whole right-hand side: let t = {fn_name}()",
         [("fn_name", "score_text"), ("field", "msg"), ("line", "2")];
-    ProcInExpression = "D-PROC-IN-EXPRESSION", Always,
+    ProcInExpression = "D-PROC-IN-EXPRESSION", Sometimes,
         "{call} is a proc call inside the expression {expr}",
         "let {local} = {call} on the line before (fix hoists it); a proc is a statement or a whole right-hand side",
         [("call", "rand(0, 1)"), ("expr", "if rand(0, 1) == 0 { … }"), ("local", "r")];

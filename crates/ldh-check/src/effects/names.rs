@@ -1,11 +1,11 @@
-//! What the names local.rs's walk meets mean for effects: a written
-//! place's target, a callee's kind, and what a `kill` kills.
+//! What the names local.rs's walk meets mean for effects: a callee's kind,
+//! and what a `kill` kills. Where a read or a written place lands is
+//! storage.rs's.
 
-use ldh_syntax::ast::{Node, Place, PlaceSeg};
+use ldh_syntax::ast::Node;
 
 use super::body::Body;
 use super::calls::Callee;
-use super::facts::{Device, Target};
 use super::local::Killed;
 use crate::builtins;
 use crate::program::{CheckedProgram, NodeKey, Resolution};
@@ -38,32 +38,6 @@ pub(crate) fn killed(program: &CheckedProgram<'_>, body: &Body<'_>, n: Node<'_>)
             }
         }
     }
-}
-
-/// What a written place names beyond the body's locals.
-pub(crate) fn place_target(
-    program: &CheckedProgram<'_>,
-    file: usize,
-    p: Place<'_>,
-) -> Option<Target> {
-    let base = p.base()?.text;
-    let first = p.segments().into_iter().find_map(|s| match s {
-        PlaceSeg::Field(f) => Some(f.text.to_owned()),
-        PlaceSeg::Index(_) => None,
-    });
-    Some(match resolution(program, file, p.0)? {
-        Resolution::Local => return None,
-        Resolution::Param => Target::Param(base.to_owned()),
-        Resolution::OwnerField | Resolution::ActorField => Target::OwnField(base.to_owned()),
-        Resolution::Item(Def::Var) => Target::Global(base.to_owned()),
-        Resolution::Item(Def::Scene | Def::Kind) => Target::Field {
-            owner: base.to_owned(),
-            field: first?,
-        },
-        Resolution::Builtin if base == "self" => Target::OwnField(first?),
-        Resolution::Builtin if base == "camera" => Target::Device(Device::Camera),
-        _ => return None,
-    })
 }
 
 /// What a callee named `name` at `at` is.

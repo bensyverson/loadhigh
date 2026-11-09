@@ -61,19 +61,26 @@ pub enum Device {
     Camera,
 }
 
-/// A place a body writes or reads beyond its own locals.
+/// A place a body writes or reads beyond its own locals, spelled one way
+/// however the source names it (storage.rs): a scene's field is `Field`
+/// whether named bare in the scene or as `Play.hits`, and an actor's field
+/// is `Field` with its kind whether named bare, through `self`, or through
+/// any reference to the actor.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Target {
     /// A program-wide `var`.
     Global(String),
-    /// A field of a named scene or actor kind: `Play.hits`, `Ball.pos`.
+    /// A field of a scene, or of an actor of a kind (any actor of it):
+    /// `Play.hits`, `Ball.pos` (the root protocol's `pos`, `frame`, …
+    /// included).
     Field { owner: String, field: String },
-    /// A field of the enclosing actor or scene, named bare or through
-    /// `self` (the root protocol's `pos`, `frame`, … included).
-    OwnField(String),
-    /// A parameter of the enclosing callable, written through (`inout`, or
-    /// an actor reference). A callee's parameter writes are not mapped to
-    /// the caller's arguments; the caller's own facts name what it passes.
+    /// A field of an actor conforming to a protocol, reached through a
+    /// reference typed by the protocol: the field of any conforming kind.
+    ProtocolField { protocol: String, field: String },
+    /// The caller's storage behind an `inout` parameter of the enclosing
+    /// callable. A callee's parameter writes are not carried to its
+    /// callers' facts: each caller writes the place it passes (`&place`)
+    /// at the call.
     Param(String),
     /// State the language keeps.
     Device(Device),
@@ -82,8 +89,9 @@ pub enum Target {
 impl std::fmt::Display for Target {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Target::Global(n) | Target::OwnField(n) | Target::Param(n) => f.write_str(n),
+            Target::Global(n) | Target::Param(n) => f.write_str(n),
             Target::Field { owner, field } => write!(f, "{owner}.{field}"),
+            Target::ProtocolField { protocol, field } => write!(f, "{protocol}.{field}"),
             Target::Device(d) => f.write_str(match d {
                 Device::Sound => "sound",
                 Device::Music => "music",
@@ -113,7 +121,9 @@ pub struct Effects {
     /// An upper bound (the module's contract), complete or not.
     pub waits: Waits,
     /// False when a callee's facts are unknown (a `std` module member, or
-    /// a name the checker does not type yet) or the body is on a cycle:
+    /// a name the checker does not type yet), the body reads or writes a
+    /// place storage.rs cannot name (a field of a value of unknown type,
+    /// which may be an actor reference), or the body is on a cycle:
     /// `writes` and `reads` are then a lower bound, and a rule that needs
     /// the absence of an effect does not fire.
     pub complete: bool,

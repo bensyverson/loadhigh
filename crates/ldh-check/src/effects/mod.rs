@@ -7,20 +7,22 @@ mod callables;
 mod calls;
 mod cfg;
 mod closure;
+mod env;
 mod facts;
 mod fontwait;
 mod held;
 mod hoist;
+mod holes;
 mod local;
 mod moves;
 mod names;
 mod refwait;
+mod scope;
 mod site;
+mod storage;
 mod walk;
 
-use std::collections::{HashMap, HashSet};
-
-use ldh_syntax::ast::ItemKind;
+use std::collections::HashMap;
 
 use ldh_diag::Diagnostic;
 
@@ -35,10 +37,10 @@ use crate::program::CheckedProgram;
 /// that read them.
 pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnostic>) {
     let bodies = body::bodies(program.files);
-    let fonts = variable_fonts(program);
+    let env = env::Env::of(program);
     let locals: Vec<Local<'_>> = bodies
         .iter()
-        .map(|b| local::local(program, b, &fonts))
+        .map(|b| local::local(program, b, &env))
         .collect();
     let index: HashMap<&str, usize> = bodies
         .iter()
@@ -85,20 +87,4 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
         }
     }
     (facts, diags)
-}
-
-/// The fonts declared `variable` (02 ▸ Fonts).
-fn variable_fonts<'a>(program: &CheckedProgram<'a>) -> HashSet<&'a str> {
-    let mut out = HashSet::new();
-    for f in program.files {
-        out.extend(
-            f.file()
-                .items()
-                .filter(|i| {
-                    i.kind == ItemKind::Font && i.item_words().iter().any(|w| w.text == "variable")
-                })
-                .filter_map(|i| i.name().map(|n| n.text)),
-        );
-    }
-    out
 }

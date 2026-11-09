@@ -82,6 +82,23 @@ fn offered(src: &str) {
     assert!(ds.iter().all(|d| !d.fixes.is_empty()), "{:?}", diags(src));
 }
 
+/// Where `s` first occurs in `out`; a missing `s` fails the test, so an
+/// order assertion cannot pass on an absence.
+#[track_caller]
+fn at(out: &str, s: &str) -> usize {
+    out.find(s).unwrap_or_else(|| panic!("{s} in {out}"))
+}
+
+/// The D-PROC-IN-EXPRESSION whose message starts with `call`; none fails
+/// the test, so a check of its fixes is never vacuous.
+#[track_caller]
+fn hoist_of(src: &str, call: &str) -> ldh_diag::Diagnostic {
+    all_of(src, "D-PROC-IN-EXPRESSION")
+        .into_iter()
+        .find(|d| d.message.starts_with(call))
+        .unwrap_or_else(|| panic!("no hoist of {call}: {:?}", diags(src)))
+}
+
 /// Applies every fix of every diagnostic at once, as review_probes3.rs's
 /// `fix_all` does.
 fn fix_all(src: &str) -> String {
@@ -172,7 +189,7 @@ fn variable_font_text_in_a_proc_is_variable_font_no_wait() {
     let got = diags(&src);
     assert!(
         !got.iter().any(|(c, _, _)| c == "D-PROC-WAITS")
-            || got.iter().any(|(c, _, _)| c == "D-VARIABLE-FONT-NO-WAIT"),
+            && got.iter().any(|(c, _, _)| c == "D-VARIABLE-FONT-NO-WAIT"),
         "{got:?}"
     );
 }
@@ -210,11 +227,7 @@ fn hoist_withheld_after_a_fn_that_reads_what_the_proc_writes() {
 #[test]
 fn hoist_withheld_after_rand_when_proc_draws_rand() {
     let src = "var g: u8 = 0\nproc p() -> u8 {\n  let r = rand(0, 3)\n  return r\n}\nproc q() {\n  let y = rand(0, 3) + p()\n  g = y\n}\n";
-    for d in all_of(src, "D-PROC-IN-EXPRESSION") {
-        if d.message.starts_with("p()") {
-            assert!(d.fixes.is_empty(), "{}", fix_all(src));
-        }
-    }
+    assert!(hoist_of(src, "p()").fixes.is_empty(), "{}", fix_all(src));
 }
 
 #[test]
@@ -235,6 +248,7 @@ fn nested_hoists_applied_together_keep_meaning() {
     // which no output can meet, since the declaration spells `pb()` too.
     assert!(out.matches("pb()").count() == 2, "{out}");
     assert!(out.matches("pa(").count() == 2, "{out}");
+    assert!(at(&out, "= pb()") < at(&out, "= pa("), "{out}");
     let codes = diags(&out);
     assert!(
         !codes.iter().any(|(c, _, _)| c == "D-PROC-IN-EXPRESSION"),
@@ -243,11 +257,16 @@ fn nested_hoists_applied_together_keep_meaning() {
 }
 
 #[test]
-fn independent_hoists_in_one_statement_both_offered_and_apply() {
+fn independent_hoists_in_one_statement_fold_into_one_fix_and_apply() {
+    // Each statement gets one fix, so two fixes never insert at one offset
+    // (hoist.rs): pb() moves in pa()'s fix, after it.
     let src = "var ga: u8 = 0\nvar gb: u8 = 0\nproc pa() -> u8 {\n  ga = 1\n  return 1\n}\nproc pb() -> u8 {\n  gb = 1\n  return 2\n}\nproc q() {\n  let y = pa() * 2 + pb()\n  ga = y\n}\n";
-    offered(src);
+    let ds = all_of(src, "D-PROC-IN-EXPRESSION");
+    assert_eq!(ds.len(), 2, "{:?}", diags(src));
+    assert!(!ds[0].fixes.is_empty() && ds[1].fixes.is_empty(), "{ds:?}");
     let out = fix_all(src);
     lacks(&out, "D-PROC-IN-EXPRESSION");
+    assert!(at(&out, "= pa()") < at(&out, "= pb()"), "{out}");
 }
 
 #[test]
@@ -280,11 +299,7 @@ fn hoist_withheld_when_an_earlier_call_writes_what_the_arguments_read() {
     // `pa() + pb(g)`: pa writes g, then pb's argument reads it. Hoisting
     // pb(g) moves the read of g before pa's write.
     let src = "var g: u8 = 0\nproc pa() -> u8 {\n  g = 5\n  return 1\n}\nproc pb(x: u8) -> u8 {\n  return x\n}\nproc q() {\n  let y = pa() + pb(g)\n  g = y\n}\n";
-    for d in all_of(src, "D-PROC-IN-EXPRESSION") {
-        if d.message.starts_with("pb(g)") {
-            assert!(d.fixes.is_empty(), "{}", fix_all(src));
-        }
-    }
+    assert!(hoist_of(src, "pb(g)").fixes.is_empty(), "{}", fix_all(src));
 }
 
 #[test]
@@ -292,11 +307,11 @@ fn hoist_withheld_when_a_call_in_the_arguments_writes_what_was_read_before() {
     // `g + pa(pb())`: pb writes g; hoisting pa(pb()) runs pb before the
     // read of g.
     let src = "var g: u8 = 0\nproc pa(x: u8) -> u8 {\n  return x\n}\nproc pb() -> u8 {\n  g = 5\n  return 1\n}\nproc q() {\n  let y = g + pa(pb())\n  g = y\n}\n";
-    for d in all_of(src, "D-PROC-IN-EXPRESSION") {
-        if d.message.starts_with("pa(pb())") {
-            assert!(d.fixes.is_empty(), "{}", fix_all(src));
-        }
-    }
+    assert!(
+        hoist_of(src, "pa(pb())").fixes.is_empty(),
+        "{}",
+        fix_all(src)
+    );
 }
 
 // ---- match arms --------------------------------------------------------------
