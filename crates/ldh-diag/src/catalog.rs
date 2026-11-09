@@ -133,6 +133,10 @@ catalog! {
         "{name} may be none here ({reason})",
         "use spawn … else { }, or if let {name} = …",
         [("name", "w"), ("reason", "spawn in walkers can fail")];
+    AnnotationNeeded = "D-ANNOTATION-NEEDED", Sometimes,
+        "the type of {name} is not known here: {why}",
+        "write the type: {example}",
+        [("name", "d"), ("why", ".down needs an expected type"), ("example", "let d: Dir = .down")];
     OptionalValue = "D-OPTIONAL-VALUE", Never,
         "{ty}? is not a type; only actor references and Dir are optional",
         "use a union or a sentinel",
