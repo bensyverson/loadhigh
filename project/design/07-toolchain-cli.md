@@ -56,6 +56,8 @@ loadhigh/
 | Act | `oracle <path> --ticks N [--keys …] [--seed N]` | build, run both sides, compare tick by tick; print the first divergence | 0 agree; 1 diverge (first tick, field, both values, both sides' statements); 5 gbcli missing |
 | Act | `measure <path> [--scene S] [--ticks N]` | gbcli's cycle profile attributed to source statements through the `.sym`; **the authoritative cycle figure** (rulings ▸ Twelfth round 15); a scene-change tick behind a display-off cut is reported but not gated (06 ▸ Budgets) | 0; 1 if any tick overran |
 
+**`ldh budget --writes` and `animtiles`** (**Revision 5 (2026-11-08)**; 04 §7 ▸ Background tile animation). Per scene, one line per declaration the scene runs and one for their worst tick, which is all of them stepping together, since each counts from the scene's first tick and they coincide at every common multiple of their rates: `scene Cave animtiles: falls every 4 (cell 16, 64 + E = 69), torch every 12 (8x8, 16 + E = 21); all step together every 12 ticks: 90 of B = 170`. That 90 is added to the scene's worst static tick in the same report, and the declarations alone over B fail the report with D-ANIMTILES-OVER-BUDGET (exit 1, as any over-budget figure).
+
 Deferred and therefore **not verbs** in edition 1 (an unknown verb is usage error 2 with the primer's verb list; nothing returns "environment" for a feature that doesn't exist, review F20): `play`, `fuzz`, `undo`, `fix --edition`, `measure --asm`, `assets export/import`. Each is in `project/backlog.md`.
 
 Assertion verbs (`check`, `lint`, `budget`, `test`, `oracle`, `fmt --check`) return 1 on a finding so `&&` branches. Everything that waits has a budget (`--ticks`, a 60 s wall guard that says it is not reproducible) and ends with exit 3 on exhaustion.

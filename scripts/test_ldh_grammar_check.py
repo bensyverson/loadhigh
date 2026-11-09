@@ -495,6 +495,21 @@ class TwelfthRound(unittest.TestCase):
         )
 
 
+class AnimTiles(unittest.TestCase):
+    """`animtiles NAME (f1, f2, …) every N` (04 §7 ▸ Background tile animation, 2026-11-08).
+    The two-or-more-frame form is pinned by the design examples and the S4 scroller,
+    which the Cli test parses; this class pins what the grammar refuses."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.parser = gc.build_parser()
+
+    def test_one_frame_animates_nothing_and_is_refused(self):
+        err = gc.check_code(self.parser, "animtiles still (water) every 16\n")
+        self.assertIsNotNone(err)
+        self.assertIn("unexpected `)`", err)
+
+
 class Cli(unittest.TestCase):
     """main() counts blocks, prints the summary and sets the exit code."""
 

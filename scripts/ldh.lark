@@ -63,7 +63,10 @@ sprite: "sprite" IDENT SIZE ("from" STRING (IDENT STRING)*)? "(" IDENT ("," IDEN
 anims: "{" (anim_def (TERM anim_def)*)? TERM? "}"
 anim_def: IDENT ":" "[" IDENT ("," IDENT)* "]" ("every" INT)?
 tiles: "tiles" IDENT ("from" STRING)? "(" IDENT ("," IDENT)* ")"
-animtiles: "animtiles" IDENT "(" IDENT ("," IDENT)* ")" "every" INT
+// Two or more frames: the first is the base tile kind the map shows, and a step copies the
+// next frame's pixels into its tile data (04 §7 ▸ Background tile animation). One frame
+// animates nothing, so it does not parse.
+animtiles: "animtiles" IDENT "(" IDENT ("," IDENT)+ ")" "every" INT
 picture: "picture" IDENT SIZE "from" STRING
 font: "font" IDENT "from" STRING
 sfx: "sfx" IDENT+ ("from" STRING)?
