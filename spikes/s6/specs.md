@@ -63,7 +63,7 @@ A hopper crosses lanes of traffic, then rides logs over a river to reach one of 
 **Screens.** Title → Play → Over → Title.
 
 - **Title**: "CROSSING" centered on row 5, "PRESS START" on row 11. Start → Play.
-- **Play**: row 0 shows `SCORE n`, `LIVES n` and `TIME n`. Below it are eight 16-px lanes (the lane table), then an 8-px grass verge at y 136–143.
+- **Play**: row 0 shows `SCORE n` at column 0, `L n` (lives) at column 12 and `T n` (the timer) at column 16. (**Revised 2026-11-09:** was `SCORE n`, `LIVES n` and `TIME n` with no columns, which needs at least 23 columns against the screen's 20; S6 finding ▸ CANNOT.) Below it are eight 16-px lanes (the lane table), then an 8-px grass verge at y 136–143.
 - **Over**: "GAME OVER" on row 7 and `SCORE n` on row 9, centered. Start → Title.
 
 **Lane table** (each lane 16 px tall, y is the lane's top):
@@ -91,18 +91,18 @@ A hopper crosses lanes of traffic, then rides logs over a river to reach one of 
 - **Road.** The hopper overlapping a car or truck dies (`sfx splat`).
 - **River.** Between hops, a hopper in a river lane must overlap a log by at least 8 px horizontally, or it dies (`sfx splash`); while on a log it moves with the log at the log's speed. Carried past either screen edge (x < 0 or x > 144), it dies.
 - **Homes.** A hop that ends in the homes lane overlapping an empty home by at least 8 px fills it (the tiles become `home_full`), scores 50 plus 10 for every whole second left on the timer (`sfx home`), and returns the hopper to the start. A hop that ends on hedge or on a full home dies.
-- **Timer.** `TIME` starts at 30 for each life and counts down one per 60 frames; at 0 the hopper dies.
+- **Timer.** `T` starts at 30 for each life and counts down one per 60 frames; at 0 the hopper dies.
 - **Score.** 10 points for each hop that reaches a lane further up than any lane reached since this life began.
 - **Dying** costs a life, shows the hopper with frame `sit` for 60 frames during which nothing else moves, then returns it to the start with a fresh timer. Play starts with 3 lives; dying at 1 life → Over.
 - **Rounds.** When all 4 homes are full, they empty, and every lane's speed is multiplied by 1.5 (once; no further increase).
 
 **Acceptance.**
 
-- **C1** Title shows "CROSSING"; pressing Start reaches Play within 1 frame, with `LIVES 3`, `TIME 30` and `SCORE 0`.
+- **C1** Title shows "CROSSING"; pressing Start reaches Play within 1 frame, with `L 3`, `T 30` and `SCORE 0`.
 - **C2** One Up press moves the hopper's y from 120 to 104 over exactly 8 frames, and the score becomes 10.
 - **C3** Pressing Up again on the 4th frame of a hop does nothing; the hop still ends 16 px up.
 - **C4** A car in road 3 moves 1.5 px left each frame, and after leaving the left edge reappears at the right edge.
-- **C5** A hopper overlapping a car loses a life: `LIVES 2`, then after 60 frames it is back at (72, 120) with `TIME 30`.
+- **C5** A hopper overlapping a car loses a life: `L 2`, then after 60 frames it is back at (72, 120) with `T 30`.
 - **C6** A hopper that lands on a river 2 log moves 1 px left per frame with it.
 - **C7** A hopper that lands in a river lane with no log under it loses a life and plays `sfx splash`.
 - **C8** Filling a home with 20 seconds left adds 250 to the score and turns that home's tiles to `home_full`.

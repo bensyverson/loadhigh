@@ -1,11 +1,11 @@
 # S6 diagnostics: the catalog's messages
 
-The messages `ldh check` prints, in the format of [08-diagnostics.md](../../project/design/08-diagnostics.md), for S6's Wizard-of-Oz checker (rulings ▸ Second round 6): an agent on a third model applies the catalog to a file, prints each finding as below, and, when the subject runs `ldh fix`, applies the `fixable` edits and nothing else. Codes, wording and remedies are 08's; the rows below add the edit `ldh fix` makes and, for the ten programs under [errors/](errors/), the exact rendering. Written 2026-11-08 for leaf `rkl7BN`; revised the same day after an independent review.
+The messages `ldh check` prints, in the format of [08-diagnostics.md](../../project/design/08-diagnostics.md), for S6's Wizard-of-Oz checker (rulings ▸ Second round 6): an agent on a third model applies the catalog to a file, prints each finding as below, and, when the subject runs `ldh fix`, applies the `fixable` edits and nothing else. Codes, wording and remedies are 08's; the rows below add the edit `ldh fix` makes and, for the ten programs under [errors/](errors/), the exact rendering. Written 2026-11-08 for leaf `rkl7BN`; revised the same day after an independent review. **Edition 2 (2026-11-09, leaf `MtKbtB`)**, for the re-run (rulings ▸ Fourteenth round 1): the checker now names reserved words and more parse-time codes, and the single-kind guard covers writes.
 
 ## How the checker finds errors
 
-1. **Parse errors come from the grammar, not from emulating it.** Run `uv run --no-cache scripts/ldh_grammar_check.py FILE` from the repo root and report the first error it prints at its line and column. When that error is one of the three recoveries (`else` at the start of a line, `and`/`or`/`not`, `a if c else b` or `c ? a : b`), render it with its code from the Spelling table; otherwise render it as `error: unexpected TOKEN; expected …` with no code. A file that does not parse gets no other finding.
-2. **Type and effect errors come from S4's pre-registered checklist** ([10-risks-spikes.md](../../project/design/10-risks-spikes.md) ▸ S4): walk it item by item over the whole file (every callable's keyword against its body; every proc call's position; every `inout` and actor argument against exclusivity; every single-kind read against its guard; every reference held across a wait; every arithmetic statement's result type and needed `as`; every `while` in a `fn` or `proc` bounded; every protocol conformance; every `menu targets` shape), then the budget and storage rules of 04 §7. Report every violation found, not only the first, so a missed error cannot pass silently.
+1. **Parse errors come from the grammar, not from emulating it.** Run `uv run --no-cache scripts/ldh_grammar_check.py FILE` from the repo root and report the first error it prints at its line and column. When the checker's error carries a code (D-RESERVED-NAME, D-CONST-SPELLING, D-ELSE-ON-NEW-LINE, or a check such as D-SCENE-SETTING-IN-ACTOR, D-MAP-OUTSIDE-SCENE or D-PATTERN-MISSING-PAYLOAD), or is one of the three recoveries (`else` at the start of a line, `and`/`or`/`not`, `a if c else b` or `c ? a : b`), render it with that code, from the tables below or 08's row; otherwise render it as `error: unexpected TOKEN; expected …` with no code. A file that does not parse gets no other finding.
+2. **Type and effect errors come from S4's pre-registered checklist** ([10-risks-spikes.md](../../project/design/10-risks-spikes.md) ▸ S4): walk it item by item over the whole file (every callable's keyword against its body; every proc call's position; every `inout` and actor argument against exclusivity; every single-kind read or write against its guard; every reference held across a wait; every arithmetic statement's result type and needed `as`; every `while` in a `fn` or `proc` bounded; every protocol conformance; every `menu targets` shape), then the budget and storage rules of 04 §7. Report every violation found, not only the first, so a missed error cannot pass silently.
 3. **For a code not listed below, render 08's row verbatim**, its example message with this file's names and positions substituted, and its remedy as written. Every message below is likewise 08's wording with the file's names put in; where a wording here was new it has been added to 08's row (Revision 5 there).
 4. Render only what the catalog says. Do not explain, hint, or suggest beyond the remedy.
 
@@ -20,7 +20,7 @@ FILE:LINE:COL in ITEM: error[CODE]: MESSAGE
 - `ITEM` is the enclosing item, innermost last: `actor Hero, handler on hit Slime`, `scene Play`, `fn bump`, `task blink`. Lines and columns count from 1.
 - One finding per cause: a name that does not resolve reports once, and nothing downstream of it reports.
 - Warnings print the same way with `warning[W-…]` and never change the exit code. `ldh check` exits 1 when any error was printed, 0 otherwise.
-- A parse error stops the file at that line: the three recoveries below (D-ELSE-ON-NEW-LINE, D-LOGIC-SPELLING, D-COND-SPELLING) are the only parse errors with a code; any other prints `error: unexpected TOKEN; expected …` with no remedy.
+- A parse error stops the file at that line: the coded ones (the three recoveries D-ELSE-ON-NEW-LINE, D-LOGIC-SPELLING, D-COND-SPELLING, and D-RESERVED-NAME, D-CONST-SPELLING) print their code; any other prints `error: unexpected TOKEN; expected …` with no remedy.
 - `ldh fix` prints one line per edit, `FILE:LINE CODE → replacement`, and skips an edit whose re-check would add an error (`skipped: would introduce D-…`).
 
 ## Catalog
@@ -63,7 +63,7 @@ FILE:LINE:COL in ITEM: error[CODE]: MESSAGE
 
 | code | message | remedy | fixable edit |
 |---|---|---|---|
-| D-SINGLE-KIND-UNGUARDED | `Thief.pos.x read in actor Guard, which neither spawns Thief nor tests Thief.alive` | `wrap it in if Thief.alive { … }, or spawn Thief in this owner first` | — |
+| D-SINGLE-KIND-UNGUARDED | `Thief.pos.x read (or written) in actor Guard, which neither spawns Thief nor tests Thief.alive` | `wrap it in if Thief.alive { … }, or spawn Thief in this owner first` | — |
 | D-NOT-SINGLE-KIND | `Paddle.pos: Paddle has pool paddles, so there is no single slot` | `iterate the pool, or use paddles.first` | — |
 | D-REF-ACROSS-WAIT | `b: Bomb is held across wait 30 (:20), and Bomb can be killed (:10)` | `declare it Bomb? and narrow after the wait` | — |
 | D-OPTIONAL-UNCHECKED | `b may be none here (spawn in bombs can fail)` | `use spawn … else { }, or if let s = b { … }` | — |
@@ -88,6 +88,7 @@ FILE:LINE:COL in ITEM: error[CODE]: MESSAGE
 | D-UNKNOWN-FRAME `fixable` when exactly one name is nearest | `sprite hero has no frame jmup; nearest: jump` | `use jump, or add the frame to the sheet` | `jmup` → `jump`; no edit when two names tie |
 | D-MATCH-NOT-EXHAUSTIVE `fixable` | `match on Action misses Heal, Run` | `add the arms (fix inserts them with empty bodies)` | insert one arm per missing variant before the closing `}`: `Heal(_) => {}` for a variant with one payload field (one `_` per field, the pattern form the grammar has), `Run => {}` for one without |
 | D-SHADOWS-FIELD | `local cpu shadows field cpu` | `rename one` | — |
+| D-RESERVED-NAME | `proc hud: hud is a reserved word (it opens a scene's HUD declaration, hud top 1)` | `rename it: draw_hud` | — |
 | D-ORDER | `handler on press a at :12 comes before field hp at :14` | `fields, then handlers, then the script` | — |
 
 ### Screen and maps

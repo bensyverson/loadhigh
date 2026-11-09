@@ -2,7 +2,7 @@
 
 The text below the line is given to each subject agent verbatim, with [primer.md](primer.md) pasted where it says so, and nothing else about LoadHigh. It is frozen and hashed with the primer, the catalog ([diagnostics.md](diagnostics.md)) and the ten programs ([errors/](errors/)). The checker behind `ldh check` and `ldh fix` is the Wizard-of-Oz agent that diagnostics.md instructs; the subject is not told that. Written 2026-11-08 for leaf `rkl7BN`.
 
-**Freeze note.** The primer's limit of 1,500 tokens is measured with `python3 -I scripts/tokcount.py spikes/s6/primer.md`, which without `ANTHROPIC_API_KEY` uses its regex approximation (its header says "approx regex (see tokcount.py docstring; not a real tokenizer)"): one token per 4 letters, per 3 digits and per other non-space character. It overcounts symbol-heavy text, so the primer's true size in the subject's tokenizer is likely smaller. The frozen set is `spikes/s6/primer.md`, `harness.md`, `diagnostics.md` and `errors/` (KEY.md stays with the experimenter and is never shown to a subject).
+**Freeze note.** The primer's limit of 1,650 tokens (1,500 for edition 1; raised by rulings ▸ Fourteenth round 1) is measured with `python3 -I scripts/tokcount.py spikes/s6/primer.md`, which without `ANTHROPIC_API_KEY` uses its regex approximation (its header says "approx regex (see tokcount.py docstring; not a real tokenizer)"): one token per 4 letters, per 3 digits and per other non-space character. It overcounts symbol-heavy text, so the primer's true size in the subject's tokenizer is likely smaller. The frozen set is `spikes/s6/primer.md`, `harness.md`, `diagnostics.md` and `errors/` (KEY.md stays with the experimenter and is never shown to a subject).
 
 ---
 
