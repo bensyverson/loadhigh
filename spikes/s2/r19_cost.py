@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Spike S2: the measured cycle cost of patterns.md Errata 5's, 6's and 7's new
+"""Spike S2: the measured cycle cost of patterns.md Errata 5's, 6's, 7's and 8's new
 and changed rows, on the Nineteenth round's ROMs that lower them
 (include/r19.inc), against the per-instruction counts the table states.
 
   python3 -B -I spikes/s2/r19_cost.py WORKDIR
 
-Builds rom/r19_susp, r19_kill, r19_press, r19_freeze, r19_owner and r19_self into WORKDIR, then runs
+Builds rom/r19_susp, r19_kill, r19_press, r19_freeze, r19_owner, r19_self and
+r19_scenes into WORKDIR, then runs
 `gbcli measure` between r19.inc's labels (which emit no code) at the tick
 each path is taken:
 
@@ -41,6 +42,11 @@ and Errata 7's owner test, on rom/r19_owner and rom/r19_self:
   the owner test, the issuer                       r19_self, tick 6: WWalkS.ot..run     21
   RAISE_UNMARK, two links                          r19_owner, tick 5 (A): Start.um..ume 62
 
+and Errata 8's dispatch vector, on rom/r19_scenes (include/r19_scenes.inc):
+
+  K8 from shared kind code, through the scene's vector  tick 3 (A): KPressA.v..EmitGoA 10
+
+(`call wEmitGo` 6, then the vector's `jp EmitGoA` 4, where a direct call is 6.)
 Tick 8's guard runs because Mid's body ended earlier in that walk (the end at
 the statement); tick 6's is skipped inside the suspension. Prints each span's
 M-cycles (one iteration from the head at that tick) beside its count; exits 1
@@ -84,6 +90,8 @@ SPANS = [
     ("owner skip, chain empty", "r19_owner", 6, None, "WWalkS.skip", "WWalkS.done", None, 8),
     ("owner test, the issuer", "r19_self", 6, None, "WWalkS.ot", "WWalkS.run", None, 21),
     ("RAISE_UNMARK, 2 links", "r19_owner", 5, None, "Start.um", "Start.ume", "A@0", 62),
+    # Errata 8: K8 reached from a kind shared by two scenes, through the vector
+    ("K8 call via scene vector", "r19_scenes", 3, None, "KPressA.v", "EmitGoA", "A@0", 10),
 ]
 SUSPENDING = ("r19_susp", "r19_owner", "r19_self")
 

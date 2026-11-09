@@ -15,7 +15,9 @@ programs.R19_SUSP, R19_KILL and R19_PRESS:
   suspension freezes its record in the entering tick (Errata 6, programs.R19_FREEZE),
   nor when the frozen record is another slot of the issuer's pooled kind, and
   an `emit` does not enter that script on a slot the issuer froze (Errata 7,
-  programs.R19_OWNER and R19_SELF; guard tests);
+  programs.R19_OWNER and R19_SELF; guard tests), nor in a kind shared by a
+  scene with a suspend site and one without (Errata 8, programs.R19_SCENES;
+  a guard test);
 - phase 4's entries test the freeze, and `Kind.alive` reads false once killed
   this tick (Twenty-second round 2 and 3).
 
@@ -162,6 +164,22 @@ class PooledSuspendWithRaisedSlots(unittest.TestCase):
         v = trace("r19-self", 17)
         self.assertEqual([(v[t]["gy"], v[t]["sus"]) for t in (5, 8, 9, 13, 15)],
                          [(0, 0), (0, 1), (0, 1), (0, 1), (2, 1)])
+
+
+class KindsSharedAcrossScenes(unittest.TestCase):
+    """Errata 8 (review of ad5cc02), programs.R19_SCENES: K emits into J in
+    scene A, where L then suspends others, and in scene B, which has no
+    suspend site, and back in A.
+
+    A guard test, not red/green: the interpreter has no scene-dependent
+    placement to get wrong, and gave these ticks on its first run; the table
+    was the side with the gap. The ROM comparison (run_all.py) covers it."""
+
+    def test_the_yield_resumes_the_next_tick_in_either_scene(self):
+        v = trace("r19-scenes", 20)
+        # after ticks 3, 4 (A); 10, 11 (B); 17, 18 (A again)
+        self.assertEqual([v[t]["gy"] for t in (3, 4, 10, 11, 17, 18)], [0, 1, 1, 2, 2, 3])
+        self.assertTrue(all(r["by"] == 0 for r in v))
 
 
 class PhaseFourEntriesTestTheFreeze(unittest.TestCase):

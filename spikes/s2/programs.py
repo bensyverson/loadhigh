@@ -481,12 +481,56 @@ def _r19_pool(first_lead):
 R19_OWNER = _r19_pool(False)
 R19_SELF = _r19_pool(True)
 
+# Errata 8 (review of ad5cc02): kinds shared by a scene with a suspend site
+# and a scene without one. K emits into J, whose record lies ahead (static);
+# L, in scene A only, suspends others after K's turn, so A has a site and B
+# has none. As LoadHigh:
+#
+#   var gy: u8 = 0; var by: u16 = 0
+#   actor K { on press a { emit go } }
+#   actor L { on press a { suspend others { yield } } }
+#   actor J { on go { yield; gy += 1 } }
+#   scene A { on press select { goto B }
+#             main { spawn K; spawn L; spawn J; loop { yield } } }
+#   scene B { x: u8 = 6; y: u16 = 0
+#             every frame { by = y }
+#             on press start { goto A }
+#             main { spawn K; spawn J; loop { yield } } }
+#
+# r19-scenes: A at 3 in A enters J ahead (a raise) and L then freezes it at
+# its turn, so the yield resumes at 4 as if that turn were not there. Select
+# at 6: B from 7, its actors live from 8. A at 10 in B: K enters J, no site,
+# the yield resumes at 11. Start at 13: A again, its actors live from 15; A
+# at 17 as at 3, the yield at 18. B's `by` stays 0: nothing in B writes `y`.
+R19_SCENES = {
+    "start": "A", "procs": {},
+    "vars": [("gy", "u8", 0), ("by", "u16", 0)],
+    "actors": {
+        "K": {"size": (8, 8), "fields": [], "main": None, "handlers": [
+            {"on": ("press", "a"), "body": [("emit", "go")]}]},
+        "L": {"size": (8, 8), "fields": [], "main": None, "handlers": [
+            {"on": ("press", "a"), "body": [("suspend", [("yield",)])]}]},
+        "J": {"size": (8, 8), "fields": [], "main": None, "handlers": [
+            {"on": ("event", "go"), "body": [("yield",), ("set", "gy", "+=", "1")]}]},
+    },
+    "scenes": {
+        "A": {"handlers": [{"on": ("press", "select"), "body": [("goto", "B")]}],
+              "main": [("spawn", "K", {}, None, None), ("spawn", "L", {}, None, None),
+                       ("spawn", "J", {}, None, None), ("loop", [("yield",)])]},
+        "B": {"fields": [("x", "u8", 6), ("y", "u16", 0)],
+              "handlers": [{"on": ("every",), "body": [("set", "by", "=", "y")]},
+                           {"on": ("press", "start"), "body": [("goto", "A")]}],
+              "main": [("spawn", "K", {}, None, None), ("spawn", "J", {}, None, None),
+                       ("loop", [("yield",)])]}},
+}
+
 import plat_program  # noqa: E402  (the platformer's level scene, spikes/s4/platformer.ldh)
 
 PROGRAMS = {"pong": PONG, "das": DAS, "event": EVENT, "s0": S0, "plat": plat_program.PLAT,
             "r13-wait": R13_WAIT, "r13-for": R13_FOR, "r13-walk": R13_WALK,
             "r19-susp": R19_SUSP, "r19-kill": R19_KILL, "r19-press": R19_PRESS,
             "r19-freeze": R19_FREEZE, "r19-owner": R19_OWNER, "r19-self": R19_SELF,
+            "r19-scenes": R19_SCENES,
             **plat_program.calibrations()}
 
 
@@ -623,6 +667,8 @@ SCRIPTS = {
     # Errata 7: the emit into the pool at 5 (a leader suspends) and at 14 (none)
     "r19-owner": lambda t: {"a"} if t in (5, 14) else set(),
     "r19-self": lambda t: {"a"} if t in (5, 14) else set(),
+    "r19-scenes": lambda t: {"a"} if t in (3, 10, 17) else {"select"} if t == 6 else
+                            {"start"} if t == 13 else set(),
 }
 
 # The platformer's three scripts and their pokes (plat_scripts.py's docstring).

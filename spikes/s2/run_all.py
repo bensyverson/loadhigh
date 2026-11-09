@@ -35,6 +35,13 @@
    rom/r19_owner and rom/r19_self, lowered from Errata 7, which must agree,
    and rom/r19_owner_e6 and rom/r19_self_e6, lowered from Errata 6, which
    must diverge.
+4d. Errata 8: the interpreter's r19-scenes (K emits into J, ahead, in scene
+   A, where L then suspends others, and in scene B, which has no suspend
+   site) against rom/r19_scenes, lowered from Errata 8 (the suspension words
+   program-fixed, K8's dispatch per scene through a vector), which must
+   agree, and rom/r19_scenes_e7, the review's reading of Errata 7 (one
+   dispatch carrying A's mark into B, the words in A's scene record), which
+   must diverge.
 5. Pong in the interpreter: 3,600 ticks under each of the first key scripts,
    traces written to WORKDIR/pong-*.jsonl.
 The numeric cases are num.py's; R15 is r15.py's; the Pong comparison against
@@ -73,7 +80,10 @@ R13 = (("r13_wait", "r13-wait", False, "Errata 4: K8 raise, a T record for the y
        ("r19_owner", "r19-owner", False, "Errata 7: the owner test's skip takes the raise back: must agree"),
        ("r19_owner_e6", "r19-owner", True, "calibration, Errata 6: the owner test skips with the raise standing"),
        ("r19_self", "r19-self", False, "Errata 7: K8's freeze test holds the entered script's own bit: must agree"),
-       ("r19_self_e6", "r19-self", True, "calibration, Errata 6: the emit enters the script on a frozen slot"))
+       ("r19_self_e6", "r19-self", True, "calibration, Errata 6: the emit enters the script on a frozen slot"),
+       # Errata 8 (include/r19_scenes.inc): kinds shared by a scene with a suspend site and one without
+       ("r19_scenes", "r19-scenes", False, "Errata 8: program-fixed words, a per-scene dispatch: must agree"),
+       ("r19_scenes_e7", "r19-scenes", True, "calibration, Errata 7 as read: A's mark writes B's field"))
 
 
 def sh(*cmd):
@@ -117,7 +127,7 @@ def main():
         failures += not ok
     for prog, n in (("r13-wait", 60), ("r13-for", 12), ("r13-walk", 20),
                     ("r19-susp", 20), ("r19-kill", 16), ("r19-press", 24), ("r19-freeze", 20),
-                    ("r19-owner", 20), ("r19-self", 20)):
+                    ("r19-owner", 20), ("r19-self", 20), ("r19-scenes", 22)):
         rc, out = sh(*PY, os.path.join(HERE, "interp.py"), prog, prog, str(n), os.path.join(work, f"{prog}.jsonl"))
         print(out)
         failures += rc != 0
