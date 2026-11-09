@@ -73,6 +73,15 @@ Needs gbcli (`GBCLI`, default `/Users/ben/git/gbcli/target/release/gbcli`) and R
 | the 257th tile | `make_inputs.py big256 \| big257 \| all257 DIR`, then `gbcli build DIR` (and `--json`) |
 | counts mutation | edit `DEF LEVEL_TILES EQU 212` to 211 in `build/images/images.inc`, rerun `counts`: `DIFF bg level.png tiles (DMG, exact): ldh=212 gbcli=211` and exit 1 (the comparison can fail) |
 
+> **2026-11-08 (leaf `Gk4PRh`): gbcli's `version` and `assets` ops and a build's `tile_map`, exercised (R21, R12).** One command: `python3 -I -B spikes/s11/ops.py WORKDIR` (WORKDIR must not exist; it makes its own `.gbcli/`); exit 0, every check `ok`. gbcli: release binary `/Users/ben/git/gbcli/target/release/gbcli`, modified 2026-11-07 23:49:28 (`stat -f %Sm`); gbcli HEAD at the run `0602eb6` (2026-11-08 22:43), so the binary **predates HEAD by about ten commits** and its own commit is not knowable: `version` carries none.
+>
+> - **`version`** (CLI `gbcli version --json`, and over `gbcli serve` started with no bundle): `{"gbcli":"0.1.0","protocol":1,"sameboy":"ea667ad79aa28409f034b1fd6da7304e1844750d","patch_set":"b0f507982a8e947c"}`. Exactly 07 ▸ gbcli's `VersionMade { gbcli, protocol, sameboy, patch_set }`, `protocol` 1. Matches the design; `serve` without a bundle answered `version` and `assets`, as 07 says.
+> - **`assets`**, by directory over `serve` and by an `AssetManifest` (`images: [{image, file}]`, `palettes: {}`) on the CLI: `AssetsMade { target: "dmg", images, diagnostics }`, each image `{kind, label, source, width, height, tiles, tile_map}`. Matches 09 ▸ Shared types and its Revision 4. There is no `tile_indices` anywhere: it was replaced by `tile_map`, as 09 says.
+> - **A build's `tile_map`** (`gbcli build --json`, plus the same check on both `assets` replies). The sheet `hero.16x16.png` holds units A B | xB xA | A C | yD xyB, and `tile_map` = `[{0},{2},{2,x},{0,x},{0},{4},{6},{2,xy}]` with `tiles=8`: each flipped duplicate maps to its kept unit's even top-tile index with the right flip, D (drawn only y-flipped) is kept as drawn, and the font background's 96 entries are `{index}` alone (no flip or palette on a DMG background). The build's label, kind, tiles and tile_map equal the `assets` op's. The build adds `preview` and gives absolute `source`s, where `assets` gives sources relative to the working directory. R12's flip closure is now measured, not only read from source.
+> - **Calibration:** with the expected `xy` changed to `y` in a scratch copy of `ops.py`, the three `tile_map` checks FAIL and the run exits 1.
+>
+> Not covered: `--gbc` (where `palette` is filled) and a sheet's `null` (fully transparent) unit.
+
 ## Files
 
-[spikes/s11/pngio.py](../spikes/s11/pngio.py) (PNG reader/writer), [make_inputs.py](../spikes/s11/make_inputs.py), [ldh_assets.py](../spikes/s11/ldh_assets.py) (the `ldh`-side prototype), [rom_main.asm](../spikes/s11/rom_main.asm), [run_all.py](../spikes/s11/run_all.py), and the two screenshots.
+[spikes/s11/pngio.py](../spikes/s11/pngio.py) (PNG reader/writer), [make_inputs.py](../spikes/s11/make_inputs.py), [ldh_assets.py](../spikes/s11/ldh_assets.py) (the `ldh`-side prototype), [rom_main.asm](../spikes/s11/rom_main.asm), [run_all.py](../spikes/s11/run_all.py), [ops.py](../spikes/s11/ops.py) (version, assets and tile_map; 2026-11-08), and the two screenshots.
