@@ -61,3 +61,7 @@ Under `-I` the current directory is not on `sys.path`, so `python -I -m unittest
 ## 2026-11-08 — the system `python3` has no lark, so the grammar suite errors
 
 `python3 -B -I -m unittest discover -s scripts` runs 38 tests with 14 errors (`No module named 'lark'`), which reads like a broken suite. Run it as the test file's docstring says, through uv: `uv run --no-cache --with lark==1.3.1 --with interegular==0.3.3 python -B -I -m unittest discover -s scripts` (104 tests on 2026-11-08).
+
+## 2026-11-09 — An S6 subject told "use no tools" won't run `ldh check`
+
+S6's re-run had subjects read their prompt file with one Read call and told them otherwise to "use no tools … no shell". Both models then replied DONE without ever running `ldh check`, reading the toolchain as a tool, and Haiku stalled twice more asking for "a turn that allows a tool call". Say in the wrapper that `ldh check` and `ldh fix` are commands written on their own line in the reply, not tool calls (2026-11-09 S6 re-run finding ▸ Caveats).
