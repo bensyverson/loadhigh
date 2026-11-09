@@ -228,3 +228,10 @@ Ben's rulings while weighing gbcli's pixel fonts design ([response](2026-11-09-p
 1. **A font is declared fixed or variable.** HUD and real-time displays take fixed fonts only. Variable width is for messages.
 2. **Variable-width text is drawn in at a speed, a tick count per letter, or at max**, and max means "as fast as the write budget allows". It pauses nothing: the game keeps running. Ben withdrew the reading where max pauses everything but the music.
 3. **Max's figure is a static share per scene**: k tiles per tick, with k = ⌊(B − the scene's worst other writes per tick) ÷ (16 + E)⌋, from the analysis `ldh budget --writes` already does. Ben: it works, and is easier to compute than a third queue lane.
+
+## Eighteenth round: the last two evidence gaps (2026-11-09, ninth session)
+
+1. **R14 is accepted on paper.** Its evidence is S4(1)'s arithmetic over the shmup's declarations (capacity 48 > 40, W-OAM-OVERSUBSCRIBED fires; object tiles 52, of which 2 are padding), with no command, as its pre-registered criterion asked only for a report ([results table](2026-11-08-spike-results.md) ▸ R14).
+2. **R20's Rust-model half is accepted as unmeasurable before implementation.** The oracle half passes (S0, S2); "S2's hardware-layer cases agree" waits for a Rust model of the hardware layer, which comes with the implementation.
+
+With these, every risk R1–R24 has figures, a command and a verdict, or a written acceptance, and the results table (leaf `Zv0u4V`) closes.
