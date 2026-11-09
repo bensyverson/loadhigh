@@ -2,6 +2,21 @@
 
 2026-11-09, ninth session. Ben asked for LoadHigh's view of [gbcli's pixel fonts design](../../gbcli/project/2026-11-09-pixel-fonts-design.md) (gbcli leaf `5UVSjE`, proposed, nothing built) so that the two repos agree on one font design. This doc answers that design's ten questions from LoadHigh's side, names the one change LoadHigh needs at the seam, and lists what the gbcli design changes in LoadHigh's own design. Nothing here is ruled.
 
+## For gbcli: the asks in one list
+
+The rest of this doc grew through a conversation with Ben, so this list is the summary for gbcli's reader. Items marked *Ben ruled* are LoadHigh rulings; every other item is a LoadHigh proposal for gbcli to weigh, and none is a gbcli ruling.
+
+1. **Agree with gbcli's questions 1–5 and 8–10** as recommended: fonts as their own kind, GB Studio's grid with alpha 0 as the width marker, `.pixels` glyph blocks, 1bpp with ink and paper at run time, dense glyph numbers and a charmap macro, the typewriter as a recipe, and a `gbcli font` verb. No stake in 6 or 9. Question 7's renderer is fine for gbcli; LoadHigh will not call it (below).
+2. **A typed `FontAsset` in the `assets` op's manifest**, defined once in gbcli's `protocol` crate: glyphs in glyph-number order, each with its key, width and 8 row bytes, plus whether the glyph was drawn or composed, and the fixed flag. LoadHigh reads assets only through that op.
+3. **The layout rules, stated normatively in `help fonts`**, with `gbcli font --sample` as the reference: the pen advances by the width, the glyph starts at the cell's left, spacing is drawn into the glyph, there is no kerning, and the bit order and masking at a tile boundary. LoadHigh's interpreter and its compiled layout are tested against them pixel for pixel.
+4. **Glyph keys accept any single UTF-8 character** (after NFC), not only printable ASCII, plus `U+XXXX` and `<name>`.
+5. **A `.chars` sidecar beside a PNG font**, one line per row of cells, so a person can author a font past ASCII as an image. This reverses gbcli's A4. Every disagreement with the art is a build problem naming the cell.
+6. **The 254-glyph cap applies to what a build emits, not to what a font file holds**, since a font may be large and a program uses few of its glyphs.
+7. **Diacritics composed at build time**: a font may draw combining marks, a missing precomposed letter is the mark laid over its base, a hand-drawn glyph overrides, and an overlap is a warning naming the glyph.
+8. **Authoring commands:** `gbcli font import FILE.bdf [--chars FILE]`; `gbcli font export builtin --png …` (with `--guides`); `gbcli font new NAME --chars SET` with a guide image and `--guide-sheet`.
+9. **Guide pixels**: in a font, half-transparent pixels (alpha 1–254) are guides the build drops. Other images keep treating them as a problem.
+10. *Ben ruled, LoadHigh only (Seventeenth round, parked until after its conviction review):* fonts are declared fixed or variable; variable-width text draws at a tick count per letter or at max (a static per-scene share of the write budget); HUD and real-time text take fixed fonts. Nothing here asks gbcli for anything beyond items 1–9.
+
 ## Where LoadHigh stands today
 
 - **A font is fixed 8×8, and a string is tile writes.** 01 ▸ What LoadHigh leaves out ("the font is 8×8 tiles, so a string *is* tile writes"); 05 ▸ Text and font: a built-in font of ASCII 32–126 plus `♥ ● ▼ ▶`, replaceable by `font name from "file.png"`; `text`, `center`, `say` (word wrap, ▼ to wait for A), `dialog`, `menu`'s cursor glyph.
@@ -23,7 +38,7 @@
 9. **The VRAM reserve: no stake.** LoadHigh counts VRAM itself (09 ▸ Budgets), so a variable-width text slot's tiles are LoadHigh's to count.
 10. **`gbcli font` with `--sample`, `--preview` and `--fit`: agree.** `--fit` is the check LoadHigh's `say` word wrap needs. Exposing the same measurement through the protocol would let `ldh check` use it without shelling out.
 
-## The one thing LoadHigh needs at the seam
+## The seam: a typed font entry in the `assets` op
 
 LoadHigh consumes assets through gbcli's **`assets` op**, not `images.inc`. 07 ▸ Shared types forbids a hand-written twin of a gbcli wire type. So fonts need a typed entry in the `assets` op's manifest, defined once in gbcli's `protocol` crate. Something like `FontAsset { glyphs: Vec<Glyph { key: String, width: u8, rows: [u8; 8] }>, fixed: bool }`, with glyphs in glyph-number order. Without it, LoadHigh would have to parse `images.inc` or the PNG itself, and the two would drift. **This is the request to file in gbcli** if Ben accepts its design.
 
