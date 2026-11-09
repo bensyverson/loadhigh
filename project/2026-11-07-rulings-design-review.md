@@ -235,3 +235,13 @@ Ben's rulings while weighing gbcli's pixel fonts design ([response](2026-11-09-p
 2. **R20's Rust-model half is accepted as unmeasurable before implementation.** The oracle half passes (S0, S2); "S2's hardware-layer cases agree" waits for a Rust model of the hardware layer, which comes with the implementation.
 
 With these, every risk R1–R24 has figures, a command and a verdict, or a written acceptance, and the results table (leaf `Zv0u4V`) closes.
+
+## Nineteenth round: open questions 10–13 (2026-11-09, ninth session)
+
+Ben ruled question 10 himself ("ideally same frame") and accepted the recommendations for the rest ("I trust your recommendations"). Applying them to 04, 06, patterns.md and S2's interpreter is leaf `24xAuE` (filed with this round; see 11-open-questions.md ▸ 10–13).
+
+1. **Open question 10: a suspension's end takes effect at the statement.** The trails after the issuer in that tick's walk run that tick, so freezing is symmetric, and a parked issuer begins when the first ends, within that tick (Fourteenth round 3).
+2. **Open question 11: an `emit` does not enter a frozen owner's handler.** Frozen means fully frozen (Twelfth round 18).
+3. **Open question 12: nothing enters a slot killed this tick.** Neither an `emit` nor phase 4's `on hit` enters a kill-pending slot's handlers, and a pair with a slot killed this tick fires neither side's `on hit`: one "killed this tick" rule for every way a slot can run.
+4. **Open question 13: a `wait press` entered by an `emit` waits for a press in a later tick**, wherever its record lies in the walk. `wait until c` is unchanged: it is tested at the waiting trail's turn, and a condition already true costs 0 ticks.
+5. **`wait N` in a handler that the K8 raise can reach is at most 65,534**, so the raise cannot wrap the timer; a larger constant is a diagnostic.
