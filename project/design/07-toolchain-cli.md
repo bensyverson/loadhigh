@@ -73,7 +73,7 @@ Assertion verbs (`check`, `lint`, `budget`, `test`, `oracle`, `fmt --check`) ret
 
 ## Documentation layers: `ldh help`
 
-**Status: proposed 2026-11-09 (leaf `9fpFn0`), awaiting Ben's ruling.** Ben asked for an easy-to-reach, CLI-first route to deeper documentation of the language and its library, like gbcli's help, topics and recipes (`gbcli help`, `gbcli recipes`, `gbcli help traps`). Before this section, the primer (S6's `spikes/s6/primer.md`, edition 3, about 1,700 tokens) was the only documentation layer tested, and nothing it mentioned had a lookup. This section follows gbcli's shape, which is already proven with agents. Every layer ships inside the binary and needs no network, game directory or build.
+**Status: accepted 2026-11-09 without the S12 test ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-sixth round 1); building it is leaf `9fpFn0`'s implementation leaves.** Ben asked for an easy-to-reach, CLI-first route to deeper documentation of the language and its library, like gbcli's help, topics and recipes (`gbcli help`, `gbcli recipes`, `gbcli help traps`). Before this section, the primer (S6's `spikes/s6/primer.md`, edition 3, about 1,700 tokens) was the only documentation layer tested, and nothing it mentioned had a lookup. This section follows gbcli's shape, which is already proven with agents. Every layer ships inside the binary and needs no network, game directory or build.
 
 | layer | command | holds | size |
 |---|---|---|---|
@@ -99,6 +99,8 @@ Assertion verbs (`check`, `lint`, `budget`, `test`, `oracle`, `fmt --check`) ret
 4. **Same-commit rule.** A leaf that changes a language surface updates the topic covering it in the same commit. Rule 1 catches what this misses.
 
 **Where it lives.** A new core crate, `ldh-help`: the topic enum, recipe and topic texts as embedded files (`include_str!`), routing and rendering to typed results. `crates/ldh` prints them, keeping the thin-executable rule. It does no I/O, so the same help can later serve a web playground. Its example-extraction test lives in `crates/ldh`'s tests, since it needs `ldh-check` and the interpreter end to end.
+
+> **Not adopted (Twenty-sixth round 1):** Ben declined S12; its measure is kept in `project/backlog.md` for later game-design tests.
 
 **Pre-registered test (S12, optional, run once the topics and recipes exist).** Does a subject that can run `ldh help` invent fewer names than one with the primer alone? Method: S6's harness and specs, two arms (primer only; primer plus `ldh help` as a command written on its own line, per the S6 gotcha). Count invented names, the S4 measure: a name no design part or `std` declares, at the first `ldh check`. **Decides:** if the help arm invents at least 50% fewer names, the primer stays at its current size and points to help; if not, the gaps found go into the primer. (The 50% bar is a proposal; Ben to rule.)
 

@@ -4,7 +4,7 @@ Leaf `MtMvWz`; rulings ▸ Twenty-fourth round 2 ("take invented items as clues 
 
 Each name falls into one of three classes: (a) a `std` declaration, (b) an existing spelling the agent missed, which becomes an `ldh help` topic or recipe (input to leaf `9fpFn0`), or (c) a corpus edit. **None of the six is (b).** Four are real gaps in the design. The corpus agent invented a name because no form existed, not because it couldn't find one.
 
-**Status: recommendations awaiting Ben's ruling.** Nothing below is applied yet.
+**Status: accepted as recommended on 2026-11-09 (rulings ▸ Twenty-sixth round 2); applying it is leaf `MtMvWz`.**
 
 | name | gap | class | recommendation |
 |---|---|---|---|
