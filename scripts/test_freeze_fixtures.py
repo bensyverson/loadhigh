@@ -7,6 +7,7 @@ These tests need no lark.
 """
 
 import os
+import pathlib
 import sys
 import unittest
 
@@ -125,7 +126,7 @@ class RowsJson(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "input.json")
             ff.write_rows_json(path, obj)
-            text = open(path, encoding="utf-8").read()
+            text = pathlib.Path(path).read_text(encoding="utf-8")
         self.assertEqual(json.loads(text), obj)
         self.assertIn('\n    [0, ["a"]],\n    [2, []]\n', text)
 
@@ -153,7 +154,7 @@ class Manifest(unittest.TestCase):
             ff.update_manifest(path, parse={"s4": 1})
             ff.update_manifest(path, traces={"cases": {}})
             ff.update_manifest(path, parse={"s4": 2})
-            got = json.load(open(path, encoding="utf-8"))
+            got = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
         self.assertEqual(got["parse"], {"s4": 2})
         self.assertEqual(got["traces"], {"cases": {}})
         self.assertEqual(got["generated_by"], "scripts/freeze_fixtures.py")
