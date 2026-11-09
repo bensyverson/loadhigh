@@ -242,7 +242,7 @@ scene Battle {
 }
 
 fn count_hits(n: u8) -> u8 {
-  let k = 0
+  var k: u8 = 0
   while k < n max 8 { k += 1 }
   return k
 }
