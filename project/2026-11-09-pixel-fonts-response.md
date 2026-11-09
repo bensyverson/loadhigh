@@ -44,8 +44,38 @@ LoadHigh consumes assets through gbcli's **`assets` op**, not `images.inc`. 07 �
 - **Load only the glyphs a program uses.** LoadHigh knows every literal and template hole at compile time, so it can load only the glyphs it uses into VRAM. That suits gbcli's no-merge, dense numbering, since LoadHigh renumbers when it loads. 09's example budget line, `tileset level 180 + font 32`, already hints at a subset (the full font is 99 glyphs). It costs nothing in gbcli.
 - **Doc changes when Ben rules:** 09's asset table (the font kind, `assets/fonts/`, PNG or `.pixels`), 05 ▸ Text and font (the std font as `.pixels`), 08 (a missing-glyph code), 10 ▸ R11 (the std-font re-count), and the backlog's pixel-text item.
 
+## Characters beyond ASCII, and how fonts are authored (added the same day)
+
+Ben asked for Japanese and symbols, a built-in font, and an easy way for both agents and people to author a new one, with people editing an image as in GB Studio. Nothing here is ruled.
+
+**What a glyph is.** A glyph is keyed by a Unicode character, or a short name for a symbol that Unicode lacks (a button icon). Source text is normalized to NFC, so `が` is one key whether typed precomposed or as `か` plus a combining mark, and a font draws `が` as its own glyph: no combining at run time. A string writes a Unicode character as itself (`"♥"`, `"はい"`), and a named glyph through an escape whose spelling is open (for example `"Press \g{btn_a}"`).
+
+**Many glyphs, few on the cartridge.** A Japanese font may hold thousands of glyphs (the kana are about 170 with the voiced forms; kanji run to thousands), far past gbcli's 254-glyph cap. LoadHigh knows every string at compile time, so it puts into ROM only the glyphs a program uses, numbered densely. A fixed font loads into VRAM only the glyphs a scene uses, which `ldh budget` counts against the 256 background tiles. A variable font's glyphs stay in ROM and are drawn into the message box's own tiles, so its VRAM cost is the box, whatever the script says. String bytes stay one per glyph while a program uses at most 254 distinct glyphs, and take a two-byte escape past that. That encoding is the compiler's, invisible to the author. So the source font can be large, and only the cap on glyphs used matters. gbcli's 254 cap should apply to what a build emits, not to what a font file holds.
+
+**Japanese layout.** `say`'s word wrap breaks between any two CJK characters, since Japanese has no spaces, and follows the minimal kinsoku rule: no line starts with `。`, `、`, `」` or a small kana. Kana and kanji are drawn one cell wide (8 px). In a variable font they are simply glyphs of width 8 beside narrower Latin ones.
+
+**People: edit an image.** The font is a PNG grid of 8×8 cells, as in GB Studio. A grid of ASCII alone needs nothing else. For any other set, a text file beside it, `NAME.chars`, lists the characters in cell order, **one line per row of cells**, so the file looks like the image:
+
+```
+あいうえおかきくけこさしすせそた
+ちつてとなにぬねのはひふへほまみ
+```
+
+gbcli's design rejected a sidecar because it can disagree with the art (its A4). That disagreement is fully checkable, though: a drawn cell with no character, a character over an empty cell, a line longer than the grid, and a character listed twice are each a build problem naming the cell. `gbcli font --preview` labels every cell with its character, so a person can check the mapping by eye. Without a sidecar, a non-ASCII font is reachable only through `.pixels`, which shuts out the people the image form is for.
+
+**Agents: edit text.** gbcli's `.pixels` glyph blocks (`glyph あ` followed by 8 rows) are the agent's form: one block per glyph, found by its header, diffable, and written with ordinary file edits. PNG with its `.chars` file and `.pixels` convert into each other losslessly through `gbcli pixels`, so a font can move between a person and an agent without loss, in either direction.
+
+**Nobody hand-draws two thousand kanji.** For a large script, the practical path is importing an existing bitmap font. BDF is the standard bitmap font format, and free 8×8 Japanese fonts exist in it. The Misaki font is the best known, and its license is recalled as permitting modification and redistribution [R: recalled, not checked; verify before shipping anything built from it]. So: `gbcli font import FILE.bdf [--chars FILE]` writes a `.pixels` font, optionally limited to a character list. Since LoadHigh only puts glyphs it uses on the cartridge, importing the whole font costs nothing in ROM.
+
+**The built-in font.** It ships ASCII 32–126 plus a set of symbols (`♥ ● ▼ ▶` today, likely arrows and button icons), drawn originally for LoadHigh, as a `.pixels` file so its symbols have names. Kana could ship as a second built-in font if Japanese is an edition-1 goal. Kanji come by import, not built in.
+
+**Who owns what.** gbcli owns the formats: the font kind, the `.chars` sidecar, `.pixels` glyph blocks, BDF import, preview. LoadHigh owns the language side: NFC, the named-glyph escape, subsetting and string encoding, wrapping, and the missing-glyph diagnostic.
+
 ## Questions for Ben
 
 1. Ship LoadHigh's built-in font as a gbcli `.pixels` font, so its four symbols past ASCII have names (above, 2(a))? *Recommend yes.*
 2. Ask gbcli for a typed `FontAsset` in the `assets` op's manifest, and a normative layout rule in `help fonts`? *Recommend yes,* as gbcli leaves once its design is ruled.
-3. Variable width in LoadHigh: park it until after the conviction review, and limit it to the message box when it comes? *Recommend yes.*
+3. Variable width in LoadHigh: park it until after the conviction review, and limit it to the message box when it comes? *Recommend yes.* (Ruled, in a different form: rulings ▸ Seventeenth round.)
+4. A `.chars` sidecar beside a PNG font, one line per row of cells, so people can author any script as an image? *Recommend yes.* This reverses gbcli's A4, so it is gbcli's call too.
+5. BDF import in gbcli, and a 254 cap on glyphs a build emits rather than glyphs a font holds? *Recommend yes.*
+6. Is Japanese an edition-1 goal (a built-in kana font, CJK wrapping), or after edition 1? *No recommendation:* it is a scope call.
