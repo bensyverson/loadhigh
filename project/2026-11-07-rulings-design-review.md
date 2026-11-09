@@ -245,3 +245,7 @@ Ben ruled question 10 himself ("ideally same frame") and accepted the recommenda
 3. **Open question 12: nothing enters a slot killed this tick.** Neither an `emit` nor phase 4's `on hit` enters a kill-pending slot's handlers, and a pair with a slot killed this tick fires neither side's `on hit`: one "killed this tick" rule for every way a slot can run.
 4. **Open question 13: a `wait press` entered by an `emit` waits for a press in a later tick**, wherever its record lies in the walk. `wait until c` is unchanged: it is tested at the waiting trail's turn, and a condition already true costs 0 ticks.
 5. **`wait N` in a handler that the K8 raise can reach is at most 65,534**, so the raise cannot wrap the timer; a larger constant is a diagnostic.
+
+## Twentieth round: the conviction review (2026-11-09, ninth session)
+
+1. **Go on implementing edition 1.** Ben: "I think conviction is a go." The review is [2026-11-09-conviction-review.md](2026-11-09-conviction-review.md); its two ruled conditions hold (R7 measured as the backend's first milestone; open questions 10–13 ruled before the interpreter implements them, now done in the Nineteenth round). Its three new proposals (spikes as reference oracles, the build order, parked work keeping its recorded triggers) are not yet ruled. Ruling 5 of the [LoadHigh decision](2026-11-07-decision-loadhigh.md), which held implementation until this review, is thereby discharged.
