@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Spike S2: the measured cycle cost of patterns.md Errata 5's, 6's, 7's and 8's new
+"""Spike S2: the measured cycle cost of patterns.md Errata 5's to 9's new
 and changed rows, on the Nineteenth round's ROMs that lower them
-(include/r19.inc), against the per-instruction counts the table states.
+(include/r19.inc and include/r19_scenes.inc), against the per-instruction
+counts the table states.
 
   python3 -B -I spikes/s2/r19_cost.py WORKDIR
 
-Builds rom/r19_susp, r19_kill, r19_press, r19_freeze, r19_owner, r19_self and
-r19_scenes into WORKDIR, then runs
+Builds rom/r19_susp, r19_kill, r19_press, r19_freeze, r19_owner, r19_self,
+r19_scenes, r19_m and r19_hit into WORKDIR, then runs
 `gbcli measure` between r19.inc's labels (which emit no code) at the tick
 each path is taken:
 
@@ -47,6 +48,16 @@ and Errata 8's dispatch vector, on rom/r19_scenes (include/r19_scenes.inc):
   K8 from shared kind code, through the scene's vector  tick 3 (A): KPressA.v..EmitGoA 10
 
 (`call wEmitGo` 6, then the vector's `jp EmitGoA` 4, where a direct call is 6.)
+
+and Errata 9's emit position, on rom/r19_m (B from tick 4) and rom/r19_hit:
+
+  the emitting block's store of its position    r19_m, tick 11 (A): KPressA..KPressA.v   6
+  the compare before J's raise, raising          r19_m, tick 11 (A): EmitGoB.c..ce        8
+  the compare, not raising (M behind J)          r19_m, tick 7 (B): EmitGoB.c..s          9
+  the compare, not raising (phase 4)             r19_hit, tick 3 (B): EmitGoA.c..s        9
+
+(`ld a, n` 2 + `ld [wEmitPos], a` 4; `ld a, [wEmitPos]` 4 + `cp n` 2 +
+`jr nc` 2, or 3 taken.)
 Tick 8's guard runs because Mid's body ended earlier in that walk (the end at
 the statement); tick 6's is skipped inside the suspension. Prints each span's
 M-cycles (one iteration from the head at that tick) beside its count; exits 1
@@ -61,9 +72,15 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GBCLI = os.environ.get("GBCLI", "/Users/ben/git/gbcli/target/release/gbcli")
-# (name, rom, tick, unused, from label, to label, keys on the measured
-# copy, count); a span after tick 5 in a ROM of SUSPENDING has the head
-# press A at 5
+def TO_B_THEN(tick):
+    """A head that presses Select at 3 (scene B from 4, its actors live from
+    5) and runs on to the measured tick."""
+    return [(None, 3), ("SELECT@0", 4), ("-SELECT@0", tick)]
+
+
+# (name, rom, tick, head or None, from label, to label, keys on the measured
+# copy, count); with no head given, a span after tick 5 in a ROM of
+# SUSPENDING has the head press A at 5
 SPANS = [
     ("CW_SUSP stmt, phase 3, run", "r19_susp", 4, None, "Phase3.st", "Phase3.ste", None, 9),
     ("CW_SUSP stmt, phase 3, to end", "r19_susp", 5, None, "Phase3.st", "Phase3.end", "A@0", 10),
@@ -92,6 +109,13 @@ SPANS = [
     ("RAISE_UNMARK, 2 links", "r19_owner", 5, None, "Start.um", "Start.ume", "A@0", 62),
     # Errata 8: K8 reached from a kind shared by two scenes, through the vector
     ("K8 call via scene vector", "r19_scenes", 3, None, "KPressA.v", "EmitGoA", "A@0", 10),
+    # Errata 9: the emitter's walk position, stored by the emitting block and
+    # compared before a raise that emitters on both sides of J reach (B's
+    # dispatch in r19-m; A's in r19-hit, where phase 4 emits)
+    ("emit position store", "r19_m", 11, TO_B_THEN(11), "KPressA", "KPressA.v", "A@0", 6),
+    ("position compare, raise", "r19_m", 11, TO_B_THEN(11), "EmitGoB.c", "EmitGoB.ce", "A@0", 8),
+    ("position compare, no raise", "r19_m", 7, TO_B_THEN(7), "EmitGoB.c", "EmitGoB.s", "B@0", 9),
+    ("position compare, phase 4", "r19_hit", 3, None, "EmitGoA.c", "EmitGoA.s", "B@0", 9),
 ]
 SUSPENDING = ("r19_susp", "r19_owner", "r19_self")
 
@@ -128,15 +152,15 @@ def main():
         roms[name] = (rom, syms(rom[:-3] + ".sym"))
     shutil.rmtree(os.path.join(HERE, "build"), ignore_errors=True)
     bad = 0
-    for i, (label, name, tick, _, frm, to, keys, count) in enumerate(SPANS):
+    for i, (label, name, tick, given, frm, to, keys, count) in enumerate(SPANS):
         rom, s = roms[name]
         session = f"s2-r19cost-{i}"
         subprocess.run([GBCLI, "sessions", "rm", session, "--with-checkpoints", "--dir", work, "--json"],
                        capture_output=True)
         gbcli(work, "run", rom, "--session", session, "--frames", "1")
         # the head: the suspension's A at tick 5 (released at 6) when the span
-        # is inside it, then on to the measured tick
-        head = [(None, tick)] if tick <= 5 or name not in SUSPENDING else \
+        # is inside it, then on to the measured tick; or the span's own head
+        head = given if given else [(None, tick)] if tick <= 5 or name not in SUSPENDING else \
             [(None, 5), ("A@0", 6)] + ([("-A@0", tick)] if tick > 6 else [])
         for k, t in head:
             run = ["run", "--session", session, "--until", f"u16[{s['wTicks']}] == {t}", "--frames", "600"]

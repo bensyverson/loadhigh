@@ -30,6 +30,8 @@ The platformer (plat_program.py) adds its own statement forms, listed there;
 its key scripts and pokes are plat_scripts.py's, registered at the end.
 """
 
+import copy
+
 PONG = {
     "start": "Title",
     "enums": {"Side": ["player", "cpu"]},
@@ -524,13 +526,69 @@ R19_SCENES = {
                        ("loop", [("yield",)])]}},
 }
 
+
+def _r19_scenes_with(actors=None, a=None, b=None):
+    """R19_SCENES with actors added and scene A's or B's parts replaced:
+    the cases of patterns.md Errata 9 (review of ad74542)."""
+    p = copy.deepcopy(R19_SCENES)
+    p["actors"].update(actors or {})
+    for name, parts in (("A", a), ("B", b)):
+        p["scenes"][name].update(parts or {})
+    return p
+
+
+# Errata 9's cases, each R19_SCENES with one thing added.
+#
+# r19-vec: scene B also has `on go { y += 1 }`, a handler only B's dispatch
+# enters, so a ROM whose B ran A's dispatch would leave `by` at 0. A at 10
+# in B: y is 1 at 10, after B's `every frame` has run, so `by` is 1 from 11.
+R19_VEC = _r19_scenes_with(b={"handlers": R19_SCENES["scenes"]["B"]["handlers"] + [
+    {"on": ("event", "go"), "body": [("set", "y", "+=", "1")]}]})
+# r19-m: kind M, declared after J and living in B only, has
+# `on press b { emit go }`. J lies behind M in the walk, so M's entry is not
+# raised, while K's in the same scene is. Select at 3 (B from 4, its actors
+# live from 5); B at 7: J's yield resumes at 8; A at 11: at 12.
+_M_B_MAIN = {"main": [("spawn", "K", {}, None, None), ("spawn", "J", {}, None, None),
+                      ("spawn", "M", {}, None, None), ("loop", [("yield",)])]}
+R19_M = _r19_scenes_with(
+    actors={"M": {"size": (8, 8), "fields": [], "main": None, "handlers": [
+        {"on": ("press", "b"), "body": [("emit", "go")]}]}},
+    b=_M_B_MAIN)
+# r19-nest: as r19-m, but M emits `ping`, and scene B's `on ping { emit go }`
+# makes the entry into J. The inner emit is in scene code, which lies ahead of
+# J, but it runs inside M's emit, at M's turn, behind J: no raise. The same
+# ticks as r19-m.
+R19_NEST = _r19_scenes_with(
+    actors={"M": {"size": (8, 8), "fields": [], "main": None, "handlers": [
+        {"on": ("press", "b"), "body": [("emit", "ping")]}]}},
+    b={**_M_B_MAIN, "handlers": R19_SCENES["scenes"]["B"]["handlers"] + [
+        {"on": ("event", "ping"), "body": [("emit", "go")]}]})
+# r19-hit: in scene A, kind H (declared after J) has
+# `on hit J when arm == 1 { arm = 0; emit go }`, and A's `on press b` sets
+# `arm`. Every actor is 8x8 at (0, 0), so H overlaps J in every tick's phase
+# 4, where the emit enters J after the walk: no raise. B at 3: J's yield
+# resumes at 4. B and Select at 8: H enters J in phase 4 of the tick whose
+# phase 5 goes to B. Start at 11: A from 12, its actors live from 13. A at
+# 15: K enters J ahead, L freezes it, and the yield resumes at 16.
+R19_HIT = _r19_scenes_with(
+    actors={"H": {"size": (8, 8), "fields": [], "main": None, "handlers": [
+        {"on": ("hit", "J", "j"), "when": "arm == 1",
+         "body": [("set", "arm", "=", "0"), ("emit", "go")]}]}},
+    a={"handlers": R19_SCENES["scenes"]["A"]["handlers"] + [
+        {"on": ("press", "b"), "body": [("set", "arm", "=", "1")]}],
+       "main": [("spawn", "K", {}, None, None), ("spawn", "L", {}, None, None),
+                ("spawn", "J", {}, None, None), ("spawn", "H", {}, None, None),
+                ("loop", [("yield",)])]})
+R19_HIT["vars"] = R19_SCENES["vars"] + [("arm", "u8", 0)]
+
 import plat_program  # noqa: E402  (the platformer's level scene, spikes/s4/platformer.ldh)
 
 PROGRAMS = {"pong": PONG, "das": DAS, "event": EVENT, "s0": S0, "plat": plat_program.PLAT,
             "r13-wait": R13_WAIT, "r13-for": R13_FOR, "r13-walk": R13_WALK,
             "r19-susp": R19_SUSP, "r19-kill": R19_KILL, "r19-press": R19_PRESS,
             "r19-freeze": R19_FREEZE, "r19-owner": R19_OWNER, "r19-self": R19_SELF,
-            "r19-scenes": R19_SCENES,
+            "r19-scenes": R19_SCENES, "r19-vec": R19_VEC, "r19-m": R19_M, "r19-nest": R19_NEST,
+            "r19-hit": R19_HIT,
             **plat_program.calibrations()}
 
 
@@ -669,6 +727,17 @@ SCRIPTS = {
     "r19-self": lambda t: {"a"} if t in (5, 14) else set(),
     "r19-scenes": lambda t: {"a"} if t in (3, 10, 17) else {"select"} if t == 6 else
                             {"start"} if t == 13 else set(),
+    # Errata 9 (review of ad74542). r19-sw, on r19-scenes: A and Select at 3,
+    # so the goto lands while L's suspension is set; Start at 8, back to A
+    # (live from 10); A at 12, where K must enter J and L freeze it.
+    "r19-sw": lambda t: {"a", "select"} if t == 3 else {"start"} if t == 8 else
+                        {"a"} if t == 12 else set(),
+    "r19-vec": lambda t: {"a"} if t in (3, 10, 17) else {"select"} if t == 6 else
+                         {"start"} if t == 13 else set(),
+    "r19-m": lambda t: {"select"} if t == 3 else {"b"} if t == 7 else {"a"} if t == 11 else set(),
+    "r19-nest": lambda t: {"select"} if t == 3 else {"b"} if t == 7 else {"a"} if t == 11 else set(),
+    "r19-hit": lambda t: {"b"} if t == 3 else {"b", "select"} if t == 8 else {"start"} if t == 11 else
+                         {"a"} if t == 15 else set(),
 }
 
 # The platformer's three scripts and their pokes (plat_scripts.py's docstring).

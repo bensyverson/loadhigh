@@ -286,9 +286,44 @@
         "bytes": 12784,
         "rom": "spikes/s2/rom/r19_scenes",
         "rom_agrees": true
+      },
+      "r19-sw": {
+        "ticks": 22,
+        "spike_ticks": 22,
+        "bytes": 13007,
+        "rom": "spikes/s2/rom/r19_scenes",
+        "rom_agrees": true
+      },
+      "r19-vec": {
+        "ticks": 22,
+        "spike_ticks": 22,
+        "bytes": 12823,
+        "rom": "spikes/s2/rom/r19_vec",
+        "rom_agrees": true
+      },
+      "r19-m": {
+        "ticks": 18,
+        "spike_ticks": 18,
+        "bytes": 11706,
+        "rom": "spikes/s2/rom/r19_m",
+        "rom_agrees": true
+      },
+      "r19-nest": {
+        "ticks": 18,
+        "spike_ticks": 18,
+        "bytes": 11860,
+        "rom": "spikes/s2/rom/r19_nest",
+        "rom_agrees": true
+      },
+      "r19-hit": {
+        "ticks": 20,
+        "spike_ticks": 20,
+        "bytes": 14389,
+        "rom": "spikes/s2/rom/r19_hit",
+        "rom_agrees": true
       }
     },
-    "trace_bytes": 5919068,
+    "trace_bytes": 5982853,
     "numeric": {
       "vectors": 361,
       "by_kind": {

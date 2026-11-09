@@ -386,6 +386,11 @@ TRACES = (
     ("r19-owner", "r19-owner", 20, 20, "spikes/s2/rom/r19_owner", True),
     ("r19-self", "r19-self", 20, 20, "spikes/s2/rom/r19_self", True),
     ("r19-scenes", "r19-scenes", 22, 22, "spikes/s2/rom/r19_scenes", True),
+    ("r19-scenes", "r19-sw", 22, 22, "spikes/s2/rom/r19_scenes", True),
+    ("r19-vec", "r19-vec", 22, 22, "spikes/s2/rom/r19_vec", True),
+    ("r19-m", "r19-m", 18, 18, "spikes/s2/rom/r19_m", True),
+    ("r19-nest", "r19-nest", 18, 18, "spikes/s2/rom/r19_nest", True),
+    ("r19-hit", "r19-hit", 20, 20, "spikes/s2/rom/r19_hit", True),
 )
 FLAGS = ["--order", "decl", "--rng", "design"]   # interp.py's defaults, written out
 

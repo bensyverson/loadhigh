@@ -42,6 +42,14 @@
    agree, and rom/r19_scenes_e7, the review's reading of Errata 7 (one
    dispatch carrying A's mark into B, the words in A's scene record), which
    must diverge.
+4e. Errata 9: r19-sw (on r19-scenes: the goto lands while L's bit is set),
+   r19-vec (B's dispatch enters B's own handler), r19-m (M, behind J, emits
+   into it in B), r19-nest (M's emit nests one into J from scene code) and
+   r19-hit (phase 4 emits into J), each against a ROM lowered from Errata 9,
+   which must agree, and against a calibration that must diverge: the scene
+   change without its clear of wSuspend (rom/r19_scenes_noclr), B's vector
+   never written (rom/r19_vec_stale), and Errata 8's one raise per dispatch
+   (rom/r19_m_e8, r19_nest_e8, r19_hit_e8).
 5. Pong in the interpreter: 3,600 ticks under each of the first key scripts,
    traces written to WORKDIR/pong-*.jsonl.
 The numeric cases are num.py's; R15 is r15.py's; the Pong comparison against
@@ -57,7 +65,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 GBCLI = os.environ.get("GBCLI", "/Users/ben/git/gbcli/target/release/gbcli")
 PY = [sys.executable, "-I", "-B"]   # -I ignores PYTHONDONTWRITEBYTECODE
-# (rom, program and script, must diverge, why): R13 against patterns.md Errata 4
+# (rom, script, must diverge, why): R13 against patterns.md Errata 4; the
+# script names its program too, but for those in PROGRAM_OF
 R13 = (("r13_wait", "r13-wait", False, "Errata 4: K8 raise, a T record for the yield: must agree"),
        ("r13_wait_e3", "r13-wait", True, "calibration, Errata 3's walk: the wait and the yield resume early"),
        ("r13_for", "r13-for", False, "Errata 4: F1 skips a kill-pending slot: must agree"),
@@ -83,7 +92,20 @@ R13 = (("r13_wait", "r13-wait", False, "Errata 4: K8 raise, a T record for the y
        ("r19_self_e6", "r19-self", True, "calibration, Errata 6: the emit enters the script on a frozen slot"),
        # Errata 8 (include/r19_scenes.inc): kinds shared by a scene with a suspend site and one without
        ("r19_scenes", "r19-scenes", False, "Errata 8: program-fixed words, a per-scene dispatch: must agree"),
-       ("r19_scenes_e7", "r19-scenes", True, "calibration, Errata 7 as read: A's mark writes B's field"))
+       ("r19_scenes_e7", "r19-scenes", True, "calibration, Errata 7 as read: A's mark writes B's field"),
+       # Errata 9 (include/r19_scenes.inc): the raise follows the emitter's walk position
+       ("r19_scenes", "r19-sw", False, "Errata 9: the goto lands while L's bit is set: must agree"),
+       ("r19_scenes_noclr", "r19-sw", True, "calibration, the scene change leaves wSuspend set"),
+       ("r19_vec", "r19-vec", False, "Errata 9: B's dispatch enters B's own `on go`: must agree"),
+       ("r19_vec_stale", "r19-vec", True, "calibration, B's vector never written: B runs A's dispatch"),
+       ("r19_m", "r19-m", False, "Errata 9: the raise compares the emitter's position: must agree"),
+       ("r19_m_e8", "r19-m", True, "calibration, Errata 8: M, behind J, raises it"),
+       ("r19_nest", "r19-nest", False, "Errata 9: a nested emit inherits the position: must agree"),
+       ("r19_nest_e8", "r19-nest", True, "calibration, Errata 8: the scene's inner emit raises J"),
+       ("r19_hit", "r19-hit", False, "Errata 9: phase 4's emit neither raises nor marks: must agree"),
+       ("r19_hit_e8", "r19-hit", True, "calibration, Errata 8: phase 4 raises and marks"))
+# A script run on another script's program; every other script names its own.
+PROGRAM_OF = {"r19-sw": "r19-scenes"}
 
 
 def sh(*cmd):
@@ -127,13 +149,16 @@ def main():
         failures += not ok
     for prog, n in (("r13-wait", 60), ("r13-for", 12), ("r13-walk", 20),
                     ("r19-susp", 20), ("r19-kill", 16), ("r19-press", 24), ("r19-freeze", 20),
-                    ("r19-owner", 20), ("r19-self", 20), ("r19-scenes", 22)):
-        rc, out = sh(*PY, os.path.join(HERE, "interp.py"), prog, prog, str(n), os.path.join(work, f"{prog}.jsonl"))
+                    ("r19-owner", 20), ("r19-self", 20), ("r19-scenes", 22), ("r19-sw", 22),
+                    ("r19-vec", 22), ("r19-m", 18), ("r19-nest", 18), ("r19-hit", 20)):
+        rc, out = sh(*PY, os.path.join(HERE, "interp.py"), PROGRAM_OF.get(prog, prog), prog, str(n),
+                     os.path.join(work, f"{prog}.jsonl"))
         print(out)
         failures += rc != 0
-    for rom, prog, expect_div, why in R13:
-        rc, out = sh(*PY, os.path.join(HERE, "oracle.py"), os.path.join(work, f"{prog}.jsonl"),
-                     os.path.join(work, f"s2-{rom}.gb"), os.path.join(HERE, "layout", f"{prog}.json"), prog, work)
+    for rom, script, expect_div, why in R13:
+        rc, out = sh(*PY, os.path.join(HERE, "oracle.py"), os.path.join(work, f"{script}.jsonl"),
+                     os.path.join(work, f"s2-{rom}.gb"),
+                     os.path.join(HERE, "layout", f"{PROGRAM_OF.get(script, script)}.json"), script, work)
         print(out)
         ok = agrees_as_expected(rc, out, expect_div)
         print(f"  -> {'as expected' if ok else 'UNEXPECTED'} ({why})")

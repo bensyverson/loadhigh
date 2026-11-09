@@ -17,7 +17,9 @@ programs.R19_SUSP, R19_KILL and R19_PRESS:
   an `emit` does not enter that script on a slot the issuer froze (Errata 7,
   programs.R19_OWNER and R19_SELF; guard tests), nor in a kind shared by a
   scene with a suspend site and one without (Errata 8, programs.R19_SCENES;
-  a guard test);
+  a guard test), nor when the emitter lies behind the record, runs nested in
+  another emit, or runs in phase 4 (Errata 9, programs.R19_M, R19_NEST,
+  R19_HIT, R19_VEC; guard tests);
 - phase 4's entries test the freeze, and `Kind.alive` reads false once killed
   this tick (Twenty-second round 2 and 3).
 
@@ -38,9 +40,9 @@ import interp  # noqa: E402
 import programs  # noqa: E402
 
 
-def trace(prog, ticks):
-    """vars after each tick, from the program's registered script."""
-    m = interp.Machine(programs.PROGRAMS[prog], programs.SCRIPTS[prog])
+def trace(prog, ticks, script=None):
+    """vars after each tick, from the program's registered script or another."""
+    m = interp.Machine(programs.PROGRAMS[prog], programs.SCRIPTS[script or prog])
     out = []
     for _ in range(ticks):
         m.tick()
@@ -180,6 +182,39 @@ class KindsSharedAcrossScenes(unittest.TestCase):
         # after ticks 3, 4 (A); 10, 11 (B); 17, 18 (A again)
         self.assertEqual([v[t]["gy"] for t in (3, 4, 10, 11, 17, 18)], [0, 1, 1, 2, 2, 3])
         self.assertTrue(all(r["by"] == 0 for r in v))
+
+
+class TheRaiseFollowsTheEmittersPosition(unittest.TestCase):
+    """Errata 9 (review of ad74542): an entry is raised only when the entered
+    record's turn is still to come in the walk, whoever emits; on
+    programs.R19_M, R19_NEST, R19_HIT and R19_VEC, and r19-sw on R19_SCENES.
+
+    Guard tests, not red/green: the interpreter enters a handler and counts
+    its wait from the entering tick wherever the emit runs, and gave these
+    ticks on its first run; the table was the side in error. The ROM
+    comparison (run_all.py) covers them."""
+
+    def test_an_emitter_behind_the_record_does_not_delay_it(self):
+        v = trace("r19-m", 14)
+        # M (behind J) at 7, K (ahead of J) at 11, both in B
+        self.assertEqual([v[t]["gy"] for t in (7, 8, 11, 12)], [0, 1, 1, 2])
+
+    def test_a_nested_emit_runs_at_the_outer_emitters_turn(self):
+        v = trace("r19-nest", 14)
+        self.assertEqual([v[t]["gy"] for t in (7, 8, 11, 12)], [0, 1, 1, 2])
+
+    def test_an_emit_in_phase_4_does_not_delay_the_record(self):
+        v = trace("r19-hit", 18)
+        # H's `on hit` at 3; at 8, then to B; K at 15, back in A
+        self.assertEqual([v[t]["gy"] for t in (3, 4, 15, 16)], [0, 1, 1, 2])
+
+    def test_scene_bs_own_handler_is_entered_in_b(self):
+        v = trace("r19-vec", 14)
+        self.assertEqual([v[t]["by"] for t in (10, 11)], [0, 1])
+
+    def test_a_goto_inside_a_suspension_leaves_none_in_the_new_scene(self):
+        v = trace("r19-scenes", 14, "r19-sw")
+        self.assertEqual([v[t]["gy"] for t in (12, 13)], [0, 1])
 
 
 class PhaseFourEntriesTestTheFreeze(unittest.TestCase):

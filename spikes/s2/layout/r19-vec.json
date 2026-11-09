@@ -1,0 +1,45 @@
+{
+ "$ready": "[wReady] == 1",
+ "ticks": {"address": "wTicks", "type": "u32"},
+ "scene": {"address": "wScene", "type": "enum:A,B"},
+ "vars.gy": {"address": "wGy", "type": "u8"},
+ "vars.by": {"address": "wBy", "type": "u16"},
+ "$live": {
+  "actors.K[0]": "wK",
+  "actors.L[0]": "wL",
+  "actors.J[0]": "wJ"
+ },
+ "actors.K[0].gen": {"address": "wK+1", "type": "u8"},
+ "actors.K[0].pos.x": {"address": "wK+2", "type": "px"},
+ "actors.K[0].pos.y": {"address": "wK+5", "type": "px"},
+ "actors.K[0].frame": {"address": "wK+8", "type": "u8"},
+ "actors.K[0].flip": {"address": "wK+9", "type": "bool"},
+ "actors.K[0].pal": {"address": "wK+10", "type": "u8"},
+ "actors.K[0].visible": {"address": "wK+11", "type": "bool"},
+ "actors.K[0].anim": {"address": "wK+12", "type": "u8"},
+ "actors.L[0].gen": {"address": "wL+1", "type": "u8"},
+ "actors.L[0].pos.x": {"address": "wL+2", "type": "px"},
+ "actors.L[0].pos.y": {"address": "wL+5", "type": "px"},
+ "actors.L[0].frame": {"address": "wL+8", "type": "u8"},
+ "actors.L[0].flip": {"address": "wL+9", "type": "bool"},
+ "actors.L[0].pal": {"address": "wL+10", "type": "u8"},
+ "actors.L[0].visible": {"address": "wL+11", "type": "bool"},
+ "actors.L[0].anim": {"address": "wL+12", "type": "u8"},
+ "actors.J[0].gen": {"address": "wJ+1", "type": "u8"},
+ "actors.J[0].pos.x": {"address": "wJ+2", "type": "px"},
+ "actors.J[0].pos.y": {"address": "wJ+5", "type": "px"},
+ "actors.J[0].frame": {"address": "wJ+8", "type": "u8"},
+ "actors.J[0].flip": {"address": "wJ+9", "type": "bool"},
+ "actors.J[0].pal": {"address": "wJ+10", "type": "u8"},
+ "actors.J[0].visible": {"address": "wJ+11", "type": "bool"},
+ "actors.J[0].anim": {"address": "wJ+12", "type": "u8"},
+ "$at": {
+  "scene": {"A": "wSceneRec+4", "B": "wSceneRec+4"},
+  "L[0]": ["wL+14"],
+  "J[0]": ["wJ+18"]
+ },
+ "$excluded": {
+  "scene_fields.x, scene_fields.y": "B's fields, absent from the trace in A's ticks; B's `every frame` copies y into the var by, which is compared every tick, and B's `on go` adds 1 to y",
+  "camera.*, rng.*": "the r19 programs move no camera and draw no rand; their ROMs keep neither"
+ }
+}
