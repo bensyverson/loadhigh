@@ -1,0 +1,6 @@
+fn f() -> u16 {
+  var x = 0
+  x = 300
+  let y: u16 = x
+  return y
+}

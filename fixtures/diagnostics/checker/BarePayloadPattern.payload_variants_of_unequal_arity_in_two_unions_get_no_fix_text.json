@@ -1,0 +1,15 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "BarePayloadPattern.test_payload_variants_of_unequal_arity_in_two_unions_get_no_fix_text",
+  "code": "D-PATTERN-MISSING-PAYLOAD",
+  "line": null,
+  "column": null,
+  "contains": [
+    "A.Hit",
+    "B.Hit"
+  ],
+  "lacks": [
+    "Hit(_"
+  ],
+  "checker_message": "5:5: D-PATTERN-MISSING-PAYLOAD: pattern Hit matches no value: A.Hit (d) and B.Hit (d, e) carry a payload; write one _ per field of the variant meant to ignore it, or bind the fields"
+}

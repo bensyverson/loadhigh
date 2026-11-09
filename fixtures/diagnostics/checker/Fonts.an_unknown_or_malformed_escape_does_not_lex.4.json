@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "Fonts.test_an_unknown_or_malformed_escape_does_not_lex",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:15: unexpected input (UnexpectedCharacters); expected one of BANG, BIN, CHAR, FIXED, HEX, IDENT, INT, LPAR"
+}

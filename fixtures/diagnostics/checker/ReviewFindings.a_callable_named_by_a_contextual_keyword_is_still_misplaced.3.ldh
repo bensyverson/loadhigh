@@ -1,0 +1,3 @@
+test T "t" in S {
+  fn set() { }
+}

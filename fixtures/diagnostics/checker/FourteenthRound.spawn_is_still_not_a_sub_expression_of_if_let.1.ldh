@@ -1,0 +1,1 @@
+proc f() { if let k = 1 + spawn K { } }

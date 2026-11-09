@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "TwelfthRound.test_raster_without_a_target_is_refused",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:12: unexpected `{` (UnexpectedToken); expected one of IDENT, SEMI, _NL"
+}

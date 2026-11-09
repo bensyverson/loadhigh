@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "ReviewFindings.test_a_callable_named_by_a_contextual_keyword_is_still_misplaced",
+  "code": "D-CALLABLE-NOT-TOP-LEVEL",
+  "line": 2,
+  "column": 3,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:3: D-CALLABLE-NOT-TOP-LEVEL: fn anim is declared inside another declaration; fn, proc and task are top level only. Move it out, and pass the actor or values it needs as parameters"
+}

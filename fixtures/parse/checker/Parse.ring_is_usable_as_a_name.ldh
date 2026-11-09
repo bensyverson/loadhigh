@@ -1,0 +1,5 @@
+proc f(ring: u8) {
+  let ok = ring < 4
+  let b = a >
+    c
+}

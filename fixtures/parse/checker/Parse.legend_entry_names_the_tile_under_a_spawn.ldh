@@ -1,0 +1,3 @@
+map l cell 16 ram legend { '*': target spawn Crate in crates, '@': floor spawn Hero } """
+#@*#
+"""

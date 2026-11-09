@@ -1,0 +1,12 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "FourteenthRound.test_an_asm_body_tagged_twice_for_one_target_is_refused",
+  "code": "D-ASM-TARGET-TWICE",
+  "line": 6,
+  "column": 3,
+  "contains": [
+    "gb"
+  ],
+  "lacks": [],
+  "checker_message": "6:3: D-ASM-TARGET-TWICE: asm p has two gb bodies (the first at line 3); a build uses one, so delete the other or tag it for its own target"
+}

@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "Fonts.test_the_font_clause_comes_before_speed",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:31: unexpected `font` (UnexpectedToken); expected one of $END, AMPERSAND, AS, AS_BANG, AT, AXIS, CHOICE, CIRCUMFLEX"
+}

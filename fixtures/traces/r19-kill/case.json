@@ -1,0 +1,10 @@
+{
+  "kind": "trace",
+  "program": "r19-kill",
+  "script": "r19-kill",
+  "ticks": 16,
+  "spike_ticks": 16,
+  "command": "python3 -I -B spikes/s2/interp.py r19-kill r19-kill 16 OUT.jsonl --order decl --rng design",
+  "rom": "spikes/s2/rom/r19_kill",
+  "rom_agrees": true
+}

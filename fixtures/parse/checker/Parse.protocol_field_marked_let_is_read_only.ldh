@@ -1,0 +1,1 @@
+protocol Talkable { let name: text, mood: Mood }

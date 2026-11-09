@@ -1,0 +1,4 @@
+actor A 8x8 {
+  hud top 1
+  x: u8 = 0
+}

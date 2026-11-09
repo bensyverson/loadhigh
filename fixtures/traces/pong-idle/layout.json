@@ -1,0 +1,184 @@
+{
+  "$ready": "pc == MainLoop",
+  "$live": {
+    "actors.Paddle[0]": "$D010",
+    "actors.Paddle[1]": "$D024",
+    "actors.Ball[0]": "$D040"
+  },
+  "$pools": {
+    "paddles": [
+      "actors.Paddle[0]",
+      "actors.Paddle[1]"
+    ]
+  },
+  "$at": {
+    "scene": {
+      "Play": "$D003",
+      "*": "$D001"
+    },
+    "Paddle[0]": [
+      "$D01F"
+    ],
+    "Paddle[1]": [
+      "$D033"
+    ],
+    "Ball[0]": [
+      "$D052",
+      "$D056"
+    ]
+  },
+  "$excluded": {
+    "measured.tear": "ROM measurement, not compared (04 §11)",
+    "measured.tear_unallowed": "ROM measurement, fails the run when > 0, not compared (04 §11)",
+    "sfx_requested_this_tick": "a sound effect request, not compared state (04 §11)",
+    "scene.Play.b": "a script local held across a wait, not compared state (04 §11)",
+    "pools.Ball.count": "Ball is a single kind in the source; S1 lowers it as a 1-slot pool",
+    "actors.paddles[0].anim_t": "a timer's internal counter, not compared (04 §11)",
+    "actors.paddles[1].anim_t": "a timer's internal counter, not compared (04 §11)",
+    "actors.Ball[0].anim_t": "a timer's internal counter, not compared (04 §11)"
+  },
+  "ticks": {
+    "address": "wTicks",
+    "type": "u16"
+  },
+  "scene": {
+    "address": "wScene",
+    "type": "enum:Title,Play,Result"
+  },
+  "vars.p1": {
+    "address": "wP1",
+    "type": "u8"
+  },
+  "vars.p2": {
+    "address": "wP2",
+    "type": "u8"
+  },
+  "vars.loser": {
+    "address": "wLoser",
+    "type": "u8"
+  },
+  "rng.default": {
+    "address": "wRng",
+    "type": "u16"
+  },
+  "actors.Paddle[0].gen": {
+    "address": "$D011",
+    "type": "u8"
+  },
+  "actors.Paddle[0].pos.x": {
+    "address": "$D012",
+    "type": "px"
+  },
+  "actors.Paddle[0].pos.y": {
+    "address": "$D015",
+    "type": "px"
+  },
+  "actors.Paddle[0].frame": {
+    "address": "$D018",
+    "type": "u8"
+  },
+  "actors.Paddle[0].flip": {
+    "address": "$D019",
+    "type": "bool"
+  },
+  "actors.Paddle[0].pal": {
+    "address": "$D01A",
+    "type": "u8"
+  },
+  "actors.Paddle[0].visible": {
+    "address": "$D01B",
+    "type": "bool"
+  },
+  "actors.Paddle[0].anim": {
+    "address": "$D01C",
+    "type": "u8"
+  },
+  "actors.Paddle[0].cpu": {
+    "address": "$D01E",
+    "type": "bool"
+  },
+  "actors.Paddle[1].gen": {
+    "address": "$D025",
+    "type": "u8"
+  },
+  "actors.Paddle[1].pos.x": {
+    "address": "$D026",
+    "type": "px"
+  },
+  "actors.Paddle[1].pos.y": {
+    "address": "$D029",
+    "type": "px"
+  },
+  "actors.Paddle[1].frame": {
+    "address": "$D02C",
+    "type": "u8"
+  },
+  "actors.Paddle[1].flip": {
+    "address": "$D02D",
+    "type": "bool"
+  },
+  "actors.Paddle[1].pal": {
+    "address": "$D02E",
+    "type": "u8"
+  },
+  "actors.Paddle[1].visible": {
+    "address": "$D02F",
+    "type": "bool"
+  },
+  "actors.Paddle[1].anim": {
+    "address": "$D030",
+    "type": "u8"
+  },
+  "actors.Paddle[1].cpu": {
+    "address": "$D032",
+    "type": "bool"
+  },
+  "actors.Ball[0].gen": {
+    "address": "$D041",
+    "type": "u8"
+  },
+  "actors.Ball[0].pos.x": {
+    "address": "$D042",
+    "type": "px"
+  },
+  "actors.Ball[0].pos.y": {
+    "address": "$D045",
+    "type": "px"
+  },
+  "actors.Ball[0].frame": {
+    "address": "$D048",
+    "type": "u8"
+  },
+  "actors.Ball[0].flip": {
+    "address": "$D049",
+    "type": "bool"
+  },
+  "actors.Ball[0].pal": {
+    "address": "$D04A",
+    "type": "u8"
+  },
+  "actors.Ball[0].visible": {
+    "address": "$D04B",
+    "type": "bool"
+  },
+  "actors.Ball[0].anim": {
+    "address": "$D04C",
+    "type": "u8"
+  },
+  "actors.Ball[0].vx": {
+    "address": "$D04E",
+    "type": "i8"
+  },
+  "actors.Ball[0].vy": {
+    "address": "$D04F",
+    "type": "i8"
+  },
+  "actors.Ball[0].moving": {
+    "address": "$D050",
+    "type": "bool"
+  },
+  "actors.Ball[0].hits": {
+    "address": "$D051",
+    "type": "u8"
+  }
+}

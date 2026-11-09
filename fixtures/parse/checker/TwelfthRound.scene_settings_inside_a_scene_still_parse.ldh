@@ -1,0 +1,5 @@
+scene S {
+  map room
+  hud top 1
+  messages rows 4 at row 14
+}

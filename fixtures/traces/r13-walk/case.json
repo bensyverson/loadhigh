@@ -1,0 +1,10 @@
+{
+  "kind": "trace",
+  "program": "r13-walk",
+  "script": "r13-walk",
+  "ticks": 20,
+  "spike_ticks": 20,
+  "command": "python3 -I -B spikes/s2/interp.py r13-walk r13-walk 20 OUT.jsonl --order decl --rng design",
+  "rom": "spikes/s2/rom/r13_walk",
+  "rom_agrees": true
+}

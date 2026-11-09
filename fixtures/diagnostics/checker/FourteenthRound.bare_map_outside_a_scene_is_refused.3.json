@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "FourteenthRound.test_bare_map_outside_a_scene_is_refused",
+  "code": "D-MAP-OUTSIDE-SCENE",
+  "line": 2,
+  "column": 33,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:33: D-MAP-OUTSIDE-SCENE: bare map names the current scene's map only inside a scene's body; name the scene (Level.map) or pass the map in"
+}

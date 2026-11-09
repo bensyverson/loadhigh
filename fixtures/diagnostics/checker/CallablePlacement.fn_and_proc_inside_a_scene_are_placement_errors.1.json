@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "CallablePlacement.test_fn_and_proc_inside_a_scene_are_placement_errors",
+  "code": "D-CALLABLE-NOT-TOP-LEVEL",
+  "line": 2,
+  "column": 3,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:3: D-CALLABLE-NOT-TOP-LEVEL: proc reset is declared inside another declaration; fn, proc and task are top level only. Move it out, and pass the actor or values it needs as parameters"
+}

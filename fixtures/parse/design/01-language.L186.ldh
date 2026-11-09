@@ -1,0 +1,19 @@
+actor Hero 16x16 hitbox 12x15 sprite hero {
+  vel: vel2 = (0, 0)
+  respawn: v2 = (16, 96)
+  body: platformer.State = platformer.State()
+  on hit Checkpoint as c { respawn = c.pos }
+  on press a when body.grounded { vel.y = -4; play jump }
+  every frame { platformer.step(&self.pos, &vel, &body, HERO_BODY, level) }
+  loop {
+    wait until body.hurt
+    await die()
+    cut fade 16 { pos = respawn; vel = (0, 0) }
+  }
+}
+
+scene Boss allow tear {
+  allow tear { blit(arena, 0, 2) }        // the whole scene may tear; the block too
+  wait press start
+  goto Title seamless                     // no blank frames: Title's first frame is budgeted
+}

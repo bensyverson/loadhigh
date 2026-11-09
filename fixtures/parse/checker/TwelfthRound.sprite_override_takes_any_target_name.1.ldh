@@ -1,0 +1,1 @@
+sprite boss 32x32 from "b.png" dmg "b.dmg.png" (idle)

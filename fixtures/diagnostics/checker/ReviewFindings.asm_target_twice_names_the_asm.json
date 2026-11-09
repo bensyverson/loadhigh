@@ -1,0 +1,12 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "ReviewFindings.test_asm_target_twice_names_the_asm",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [
+    "asm p has two gb bodies"
+  ],
+  "lacks": [],
+  "checker_message": "6:3: D-ASM-TARGET-TWICE: asm p has two gb bodies (the first at line 3); a build uses one, so delete the other or tag it for its own target"
+}

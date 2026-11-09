@@ -1,0 +1,29 @@
+// ---- queries -------------------------------------------------------------------
+
+fn at(c: Cell) -> Gridded? {                 // the first live Gridded on `c`, in slot order
+  for g in Gridded {
+    if g.cell == c { return g }
+  }
+  return none
+}
+
+fn pushable_at(c: Cell) -> bool { return any(Pushable, it.cell == c) }
+
+fn blocking_at(c: Cell) -> bool { return any(Blocking, it.cell == c) }   // GG-6: a walk apart from the mover's
+
+fn blocked(m: map, c: Cell) -> bool {        // PG-1's read; a column off the map is solid, a row is not (GG-4)
+  return props_at(m, c.x as i16, c.y as i16).solid
+}
+
+fn ahead(c: Cell, d: Dir) -> Cell {
+  if d == Dir.up { return Cell(x: c.x, y: c.y - 1) }
+  if d == Dir.down { return Cell(x: c.x, y: c.y + 1) }
+  if d == Dir.left { return Cell(x: c.x - 1, y: c.y) }
+  return Cell(x: c.x + 1, y: c.y)
+}
+
+fn cell_px(n: i16) -> i16 { return n << CELL_SHIFT }                     // cells to pixels (PG-3)
+
+fn slide_px(i: u8, n: u8) -> i16 {           // pixels covered after tick i of n: 16·i/n, truncated
+  return (((i as u16) << CELL_SHIFT) / (n as u16)) as i16
+}

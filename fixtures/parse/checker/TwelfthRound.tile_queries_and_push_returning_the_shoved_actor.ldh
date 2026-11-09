@@ -1,0 +1,5 @@
+task step(h: Hero, d: Dir) {
+  let p = props_at(Level.map, 3, 4)
+  let shoved = grid.push(h, d, Level.map)
+  if tile_at(Level.map, h.cell.x, h.cell.y) == cells.target { yield }
+}

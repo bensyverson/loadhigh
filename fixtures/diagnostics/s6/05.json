@@ -1,0 +1,11 @@
+{
+  "source": "spikes/s6/diagnostics.md",
+  "code": "D-REF-ACROSS-WAIT",
+  "line": 21,
+  "column": 5,
+  "item": "scene Play",
+  "message": "b: Bomb is held across wait 30 (:20), and Bomb can be killed (:10)",
+  "remedy": "declare it Bomb? and narrow after the wait",
+  "fix": null,
+  "checker_message": null
+}

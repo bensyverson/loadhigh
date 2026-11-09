@@ -1,0 +1,14 @@
+sprite hero 16x16 from "assets/sprites/hero.png" dmg "assets/sprites/hero.dmg.png" (idle, run1, run2, jump, hurt) {
+  run:  [run1, run2] every 8
+  hurt: [hurt, idle] every 4
+}
+tiles level from "assets/tiles/level.png" (wall, floor, coin, spike, ledge, water, water2, water3, water4, falls_top, falls_top2, falls, falls2, torch, torch2)
+tileprops level { solid: [wall, floor], oneway: [ledge], hazard: [spike, water], pickup: [coin] }
+animtiles waves (water, water2, water3, water4) every 16   // a calm pool
+animtiles cascade (falls_top, falls_top2) (falls, falls2) every 4   // a fast waterfall, lip and body in lockstep
+animtiles flame (torch, torch, torch2) every 6              // a torch: 12 ticks lit, 6 dim
+tilepal wall brown, floor green, water blue       // GBC only; validated, unused on DMG
+palette brown (#fff, #ca8, #864, #000)
+picture title_pic 160x144 from "assets/bg/title.png"
+song overworld from "assets/music/overworld.uge"
+sfx jump coin hurt from "assets/sfx/game.sfx"

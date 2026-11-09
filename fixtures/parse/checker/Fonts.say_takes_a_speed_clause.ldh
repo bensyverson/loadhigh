@@ -1,0 +1,5 @@
+scene S {
+  await say "Hello" speed 2
+  await say "Hi" speed max
+  await say msg speed text_speed
+}

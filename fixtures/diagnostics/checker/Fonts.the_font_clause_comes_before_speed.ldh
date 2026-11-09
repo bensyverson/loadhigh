@@ -1,0 +1,3 @@
+scene S {
+  text "Hi" at (1, 2) speed 2 font talk
+}

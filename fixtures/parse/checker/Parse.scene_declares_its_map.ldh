@@ -1,0 +1,4 @@
+scene Play {
+  map well
+  hud bottom 2
+}

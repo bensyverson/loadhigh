@@ -1,0 +1,4 @@
+protocol Talkable {
+  lines: text,
+  facing: Dir,
+}

@@ -1,0 +1,20 @@
+// ---- slide: types under G-1's ruling (a one-screen legend spawn may cross a wait). ----
+
+task slide(mover: Gridded, dir: Dir, frames: u8, shoved: Pushable?) {
+  if frames == 0 {                           // no animation: arrive at once
+    mover.pos += dir * cell_px(1)
+    if let s = shoved { s.pos += dir * cell_px(1) }
+    return
+  }
+  var i: u8 = 0
+  var done: i16 = 0                          // pixels covered so far
+  while i < frames max 1 {                   // a task's `max` counts since the last wait (rulings ▸ Sixth round 3)
+    i += 1
+    let next = slide_px(i, frames)
+    let d_px = dir * (next - done)           // a step, not a target: an undo mid-slide composes
+    mover.pos += d_px
+    if let s = shoved { s.pos += d_px }      // narrowed again after every wait: a killed crate reads as none
+    done = next
+    wait 1
+  }
+}

@@ -1,0 +1,10 @@
+game Pong { target: dmg, edition: 1 }
+sprite ball 8x8 (dot)
+sfx blip bloop
+var p1: u8 = 0
+actor Ball 8x8 sprite ball {
+  vx: i8 = 1
+  on hit Paddle as p when moving { vx = -vx; play blip }
+  every frame { pos.x += vx }
+}
+start Title

@@ -1,0 +1,30 @@
+game Duel { target: dmg, edition: 1 }
+
+sfx clang
+
+var hp: u8 = 30
+
+proc strike(dmg: u8) {
+  hp = hp - dmg
+  play clang
+  text "HP {hp:2}" at (0, 0)
+}
+
+scene Play {
+  center("DUEL", 4)
+  loop {
+    wait press a
+    let d = rand(3, 7)
+    strike(d)
+    if hp == 0 { goto Over }
+  }
+}
+
+scene Over {
+  center("DEFEATED", 8)
+  wait press start
+  hp = 30
+  goto Play
+}
+
+start Play

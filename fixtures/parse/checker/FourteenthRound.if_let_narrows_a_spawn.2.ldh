@@ -1,0 +1,5 @@
+proc f() {
+  if let s = spawn Slime(pos: (8, 16)) in slimes {
+    s.hp = 2
+  }
+}

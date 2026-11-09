@@ -1,0 +1,1 @@
+proc f() { var b = spawn B else { } }

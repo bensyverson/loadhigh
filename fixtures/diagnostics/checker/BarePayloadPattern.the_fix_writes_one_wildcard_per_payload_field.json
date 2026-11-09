@@ -1,0 +1,12 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "BarePayloadPattern.test_the_fix_writes_one_wildcard_per_payload_field",
+  "code": "D-PATTERN-MISSING-PAYLOAD",
+  "line": null,
+  "column": null,
+  "contains": [
+    "Fight(_, _)"
+  ],
+  "lacks": [],
+  "checker_message": "4:5: D-PATTERN-MISSING-PAYLOAD: pattern Fight matches no value: Action.Fight (who, target) carries a payload; write Fight(_, _) to ignore it (ldh fix writes it), or bind the fields"
+}

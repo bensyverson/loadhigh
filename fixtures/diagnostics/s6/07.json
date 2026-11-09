@@ -1,0 +1,11 @@
+{
+  "source": "spikes/s6/diagnostics.md",
+  "code": "D-LOOP-UNBOUNDED",
+  "line": 7,
+  "column": 3,
+  "item": "fn first_empty",
+  "message": "while in fn first_empty has no bound",
+  "remedy": "write while c max 8 { }",
+  "fix": null,
+  "checker_message": null
+}

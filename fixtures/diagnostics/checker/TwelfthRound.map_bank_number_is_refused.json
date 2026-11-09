@@ -1,0 +1,12 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "TwelfthRound.test_map_bank_number_is_refused",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [
+    "unexpected `2`"
+  ],
+  "lacks": [],
+  "checker_message": "1:19: unexpected `2` (UnexpectedToken); expected one of IDENT, SEMI, _NL"
+}

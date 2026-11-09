@@ -1,0 +1,2 @@
+var shown: map = level1
+record Foe { art: picture }

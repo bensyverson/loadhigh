@@ -1,0 +1,10 @@
+union Action { Fight(who: u8, target: u8), Fire, Heal(target: u8), Run }
+fn cost(a: Action) -> u8 {
+  match a {
+    Fight(_, _) => { return 1 }
+    Fire => { return 1 }
+    Heal => { return 1 }
+    Run => { return 1 }
+  }
+  return 0
+}

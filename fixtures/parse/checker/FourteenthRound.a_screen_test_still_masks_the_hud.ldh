@@ -1,0 +1,4 @@
+test X2 "end" in Level {
+  screen "x2.png" masking sprites, hud
+  screen "y.png" masking hud
+}

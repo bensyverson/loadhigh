@@ -1,0 +1,5 @@
+proc push(mover: Gridded, dir: Dir) -> bool {
+  for c in Pushable { if c.cell == mover.cell { return false } }
+  return true
+}
+task talk(npc: Talkable) { await say npc.lines }

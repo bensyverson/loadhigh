@@ -1,0 +1,10 @@
+let B = platformer.Body(
+  accel: 0.125, decel: 0.25,
+  jump: -4,
+)
+proc g(c: Choice) {
+  match c {
+    Pick(i) => { use_item(i) }
+    Back => {}
+  }
+}

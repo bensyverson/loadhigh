@@ -1,0 +1,3 @@
+actor Hero: Gridded, Talkable 16x16 hitbox 12x15 sprite hero {
+  cell: Cell = (0, 0)
+}

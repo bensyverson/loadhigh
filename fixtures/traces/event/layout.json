@@ -1,0 +1,23 @@
+{
+  "$ready": "[wReady] == 1",
+  "ticks": {
+    "address": "wTicks",
+    "type": "u32"
+  },
+  "scene_fields.a": {
+    "address": "wA",
+    "type": "u8"
+  },
+  "scene_fields.b": {
+    "address": "wB",
+    "type": "u8"
+  },
+  "scene_fields.snap": {
+    "address": "wSnap",
+    "type": "u8"
+  },
+  "scene_fields.n": {
+    "address": "wN",
+    "type": "u8"
+  }
+}

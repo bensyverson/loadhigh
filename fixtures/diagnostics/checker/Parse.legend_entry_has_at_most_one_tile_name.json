@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "Parse.test_legend_entry_has_at_most_one_tile_name",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:23: unexpected `b` (UnexpectedToken); expected one of COMMA, RBRACE, SEMI, SPAWN, _NL"
+}

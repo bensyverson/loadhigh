@@ -1,0 +1,3 @@
+scene S {
+  await say "Hello" speed
+}

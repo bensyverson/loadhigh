@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "TwelfthRound.test_scene_settings_inside_an_actor_are_refused",
+  "code": "D-SCENE-SETTING-IN-ACTOR",
+  "line": 2,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:3: D-SCENE-SETTING-IN-ACTOR: `hud` is a scene setting; move it to the scene that shows this actor"
+}

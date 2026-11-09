@@ -1,0 +1,7 @@
+actor H 16x16 {
+  history: ring<Move, 64>
+  on press b {
+    let q = a >
+      c
+  }
+}

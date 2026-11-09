@@ -318,6 +318,55 @@ def mutate_trunc_mul():
     N.binop = binop
 
 
+MIXED_WIDTH_PAIRS = [(N.U8, N.FX), (N.U16, N.FX), (N.U16, N.PX), (N.U32, N.PX), (N.I32, N.PX)]
+
+
+def mixed_width_vectors():
+    """Rows 6 and 8: `a + b` of each pair is D-MIXED-WIDTH at compile time (no ROM
+    side); `code` is null where the interpreter accepted the pair."""
+    out = []
+    for a, b in MIXED_WIDTH_PAIRS:
+        try:
+            N.common("+", a, b)
+            code = None
+        except N.MixedWidth:
+            code = "D-MIXED-WIDTH"
+        out.append(dict(kind="mixed-width", op="+", ta=str(a), tb=str(b), code=code))
+    return out
+
+
+def interp_vectors(cs):
+    """The interpreter's side of every vector, in the ROM's output order: one
+    dict per vector with its `kind` (arith, sin, rand, aim, literal), its
+    inputs, the interpreter's result, and `want`, the bytes the ROM must write.
+    fixtures/traces/numeric freezes this list (scripts/freeze_fixtures.py)."""
+    out = []
+    for k in cs:
+        v, t = expect(k["op"], k["a"], k["ta"], k["b"], k["tb"], k["tc"])
+        out.append(dict(kind="arith", row=k["row"], op=k["op"], a=k["a"], ta=str(k["ta"]), b=k["b"],
+                        tb=str(k["tb"]), tc=str(k["tc"]), value=v, type=str(t),
+                        want=[(v >> (8 * j)) & 0xFF for j in range(6)]))
+    for t, p in SIN_VECS:
+        out.append(dict(kind="sin", t=t, period=p, index=N.sin_index(t, p), sin=N.sin(t, p), cos=N.cos(t, p),
+                        want=[N.sin_index(t, p)] + list(N.sin(t, p).to_bytes(2, "little", signed=True))
+                        + list(N.cos(t, p).to_bytes(2, "little", signed=True))))
+    states = {0: 1, 1: 7}
+    for s, a, b in RAND_VECS:
+        v, states[s] = N.rand(states[s], a, b)
+        out.append(dict(kind="rand", stream=s, lo=a, hi=b, value=v, state=states[s],
+                        want=list(v.to_bytes(2, "little", signed=True)) + list(states[s].to_bytes(2, "little"))))
+    for dx, dy, s, d in AIM_VECS:
+        vx, vy, a = N.aim(dx, dy, fx(s), d)
+        out.append(dict(kind="aim", dx=dx, dy=dy, speed=s, dirs=d, angle=a, vx=vx, vy=vy,
+                        want=[a] + list(vx.to_bytes(2, "little", signed=True))
+                        + list(vy.to_bytes(2, "little", signed=True))))
+    for x in LITS:
+        v, exact = N.literal(x, N.FX)
+        out.append(dict(kind="literal", text=x, value=v, exact=exact,
+                        want=list(v.to_bytes(2, "little", signed=True))))
+    return out
+
+
 def main():
     work = sys.argv[1]
     if "--mutate" in sys.argv:
@@ -325,7 +374,7 @@ def main():
     cs = cases()
     # rows 6 and 8: compile-time errors (no ROM side)
     errors = []
-    for a, b in [(N.U8, N.FX), (N.U16, N.FX), (N.U16, N.PX), (N.U32, N.PX), (N.I32, N.PX)]:
+    for a, b in MIXED_WIDTH_PAIRS:
         try:
             N.common("+", a, b)
             errors.append(f"FAIL {a} with {b}: no D-MIXED-WIDTH")
@@ -334,55 +383,36 @@ def main():
     write_vectors(cs)
     nbytes = 6 * len(cs) + 5 * len(SIN_VECS) + 4 * len(RAND_VECS) + 5 * len(AIM_VECS) + 2 * len(LITS)
     got, run = run_rom(work, nbytes)
+    lit_diff = 0
     fails, i = 0, 0
     rows = []
-    for k in cs:
-        v, t = expect(k["op"], k["a"], k["ta"], k["b"], k["tb"], k["tc"])
-        want = [(v >> (8 * j)) & 0xFF for j in range(6)]
-        have = got[i:i + 6]
-        i += 6
+    for vec in interp_vectors(cs):
+        want = vec["want"]
+        have = got[i:i + len(want)]
+        i += len(want)
         ok = want == have
-        fails += not ok
-        hv = int.from_bytes(bytes(have), "little", signed=True)
-        rows.append(f"{'ok  ' if ok else 'FAIL'} {k['row']}: interp {v} ({t}), rom {hv}")
-    st0, st1 = 1, 7
-    for t, p in SIN_VECS:
-        want = [N.sin_index(t, p)] + list(N.sin(t, p).to_bytes(2, "little", signed=True)) \
-            + list(N.cos(t, p).to_bytes(2, "little", signed=True))
-        have = got[i:i + 5]
-        i += 5
-        ok = want == have
-        fails += not ok
-        rows.append(f"{'ok  ' if ok else 'FAIL'} sin({t}, {p}): idx {want[0]} interp sin {N.sin(t, p)} cos {N.cos(t, p)}, rom {have}")
-    for s, a, b in RAND_VECS:
-        if s == 0:
-            v, st0 = N.rand(st0, a, b)
-            st = st0
+        k = vec["kind"]
+        if k == "literal":
+            lit_diff += not ok
         else:
-            v, st1 = N.rand(st1, a, b)
-            st = st1
-        want = list(v.to_bytes(2, "little", signed=True)) + list(st.to_bytes(2, "little"))
-        have = got[i:i + 4]
-        i += 4
-        ok = want == have
-        fails += not ok
-        rows.append(f"{'ok  ' if ok else 'FAIL'} rand stream {s} ({a}, {b}): interp {v} state {st}, rom {have}")
-    for dx, dy, s, d in AIM_VECS:
-        vx, vy, a = N.aim(dx, dy, fx(s), d)
-        want = [a] + list(vx.to_bytes(2, "little", signed=True)) + list(vy.to_bytes(2, "little", signed=True))
-        have = got[i:i + 5]
-        i += 5
-        ok = want == have
-        fails += not ok
-        rows.append(f"{'ok  ' if ok else 'FAIL'} aim(({dx}, {dy}), {s}, {d}): angle {a} v ({vx}, {vy})/256, rom {have}")
-    lit_diff = 0
-    for x in LITS:
-        v, exact = N.literal(x, N.FX)
-        have = int.from_bytes(bytes(got[i:i + 2]), "little", signed=True)
-        i += 2
-        ok = v == have
-        lit_diff += not ok
-        rows.append(f"{'ok  ' if ok else 'DIFF'} literal {x}: interp {v}/256{'' if exact else ' (W-INEXACT-LITERAL)'}, rgbasm ROUND {have}/256")
+            fails += not ok
+        if k == "arith":
+            hv = int.from_bytes(bytes(have), "little", signed=True)
+            rows.append(f"{'ok  ' if ok else 'FAIL'} {vec['row']}: interp {vec['value']} ({vec['type']}), rom {hv}")
+        elif k == "sin":
+            t, p = vec["t"], vec["period"]
+            rows.append(f"{'ok  ' if ok else 'FAIL'} sin({t}, {p}): idx {want[0]} interp sin {vec['sin']} "
+                        f"cos {vec['cos']}, rom {have}")
+        elif k == "rand":
+            rows.append(f"{'ok  ' if ok else 'FAIL'} rand stream {vec['stream']} ({vec['lo']}, {vec['hi']}): "
+                        f"interp {vec['value']} state {vec['state']}, rom {have}")
+        elif k == "aim":
+            rows.append(f"{'ok  ' if ok else 'FAIL'} aim(({vec['dx']}, {vec['dy']}), {vec['speed']}, {vec['dirs']}): "
+                        f"angle {vec['angle']} v ({vec['vx']}, {vec['vy']})/256, rom {have}")
+        else:
+            hv = int.from_bytes(bytes(have), "little", signed=True)
+            rows.append(f"{'ok  ' if ok else 'DIFF'} literal {vec['text']}: interp {vec['value']}/256"
+                        f"{'' if vec['exact'] else ' (W-INEXACT-LITERAL)'}, rgbasm ROUND {hv}/256")
     print("\n".join(errors + rows))
     print(f"\ncases {len(cs)} arithmetic + {len(SIN_VECS)} sin + {len(RAND_VECS)} rand + "
           f"{len(AIM_VECS)} aim; mismatches {fails}; literal differences vs rgbasm {lit_diff} of {len(LITS)}")

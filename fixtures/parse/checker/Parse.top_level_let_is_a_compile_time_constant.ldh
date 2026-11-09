@@ -1,0 +1,2 @@
+let SPEED: fx = 1.5
+let MAX_SHOTS: u8 = 8

@@ -1,0 +1,270 @@
+{
+  "generated_by": "scripts/freeze_fixtures.py",
+  "parse": {
+    "s4": 12,
+    "design": 15,
+    "checker": 66
+  },
+  "diagnostics": {
+    "checker": {
+      "cases": 84,
+      "with_code": 39,
+      "without_code": 45,
+      "line_and_column": 27,
+      "line_only": 4,
+      "no_position": 53,
+      "line_only_cases": [
+        "TwelfthRound.scene_settings_inside_an_actor_are_refused.1",
+        "TwelfthRound.scene_settings_inside_an_actor_are_refused.2",
+        "TwelfthRound.scene_settings_inside_an_actor_are_refused.3",
+        "TwelfthRound.scene_settings_inside_an_actor_are_refused.4"
+      ],
+      "no_position_cases": [
+        "AnimTiles.one_frame_animates_nothing_and_is_refused",
+        "BarePayloadPattern.a_multiline_union_without_a_trailing_comma_is_checked.2",
+        "BarePayloadPattern.payload_variants_of_unequal_arity_in_two_unions_get_no_fix_text",
+        "BarePayloadPattern.the_fix_writes_one_wildcard_per_payload_field",
+        "Fonts.a_font_without_fixed_or_variable_does_not_parse.1",
+        "Fonts.a_font_without_fixed_or_variable_does_not_parse.2",
+        "Fonts.a_font_without_fixed_or_variable_does_not_parse.3",
+        "Fonts.a_speed_clause_needs_a_value",
+        "Fonts.an_unknown_or_malformed_escape_does_not_lex.1",
+        "Fonts.an_unknown_or_malformed_escape_does_not_lex.10",
+        "Fonts.an_unknown_or_malformed_escape_does_not_lex.2",
+        "Fonts.an_unknown_or_malformed_escape_does_not_lex.3",
+        "Fonts.an_unknown_or_malformed_escape_does_not_lex.4",
+        "Fonts.an_unknown_or_malformed_escape_does_not_lex.5",
+        "Fonts.an_unknown_or_malformed_escape_does_not_lex.6",
+        "Fonts.an_unknown_or_malformed_escape_does_not_lex.7",
+        "Fonts.an_unknown_or_malformed_escape_does_not_lex.8",
+        "Fonts.an_unknown_or_malformed_escape_does_not_lex.9",
+        "Fonts.the_font_clause_comes_before_speed",
+        "FourteenthRound.every_reserved_name_carries_a_code.1",
+        "FourteenthRound.every_reserved_name_carries_a_code.2",
+        "FourteenthRound.hud_and_messages_as_declared_names_are_refused.1",
+        "FourteenthRound.hud_and_messages_as_declared_names_are_refused.2",
+        "FourteenthRound.hud_and_messages_as_declared_names_are_refused.3",
+        "FourteenthRound.hud_and_messages_as_declared_names_are_refused.4",
+        "FourteenthRound.spawn_is_still_not_a_sub_expression_of_if_let.1",
+        "FourteenthRound.spawn_is_still_not_a_sub_expression_of_if_let.2",
+        "Parse.await_and_spawn_are_not_sub_expressions.1",
+        "Parse.const_is_reserved_and_no_longer_declares",
+        "Parse.equals_label_does_not_parse",
+        "Parse.legend_entry_has_at_most_one_tile_name",
+        "Parse.local_var_takes_a_name_and_an_initializer_without_else.1",
+        "Parse.local_var_takes_a_name_and_an_initializer_without_else.2",
+        "Parse.pool_capacity_is_a_number_or_a_name_not_an_expression",
+        "Parse.protocol_field_cannot_be_var",
+        "Parse.protocol_is_reserved",
+        "Parse.protocol_without_fields_does_not_parse",
+        "Parse.python_conditional_and_ternary_do_not_parse.1",
+        "Parse.python_conditional_and_ternary_do_not_parse.2",
+        "Parse.reserved_word_as_name_fails",
+        "Parse.scene_map_takes_a_name_or_indexed_name_not_an_expression.1",
+        "Parse.scene_map_takes_a_name_or_indexed_name_not_an_expression.2",
+        "Parse.scene_map_takes_a_name_or_indexed_name_not_an_expression.3",
+        "Parse.top_level_let_is_an_expression_constant_only.1",
+        "Parse.top_level_let_is_an_expression_constant_only.2",
+        "Parse.top_level_var_is_typed.2",
+        "ReviewFindings.a_malformed_hud_declaration_is_not_called_a_name.1",
+        "ReviewFindings.a_malformed_hud_declaration_is_not_called_a_name.2",
+        "ReviewFindings.asm_target_twice_names_the_asm",
+        "TwelfthRound.map_bank_number_is_refused",
+        "TwelfthRound.raster_without_a_target_is_refused",
+        "TwelfthRound.text_on_win_is_refused",
+        "TwelfthRound.untagged_asm_body_is_refused"
+      ],
+      "no_code_cases": [
+        "AnimTiles.a_one_frame_list_in_a_group_is_refused",
+        "AnimTiles.one_frame_animates_nothing_and_is_refused",
+        "Fonts.a_font_without_fixed_or_variable_does_not_parse.1",
+        "Fonts.a_font_without_fixed_or_variable_does_not_parse.2",
+        "Fonts.a_font_without_fixed_or_variable_does_not_parse.3",
+        "Fonts.a_speed_clause_needs_a_value",
+        "Fonts.an_unknown_or_malformed_escape_does_not_lex.1",
+        "Fonts.an_unknown_or_malformed_escape_does_not_lex.10",
+        "Fonts.an_unknown_or_malformed_escape_does_not_lex.2",
+        "Fonts.an_unknown_or_malformed_escape_does_not_lex.3",
+        "Fonts.an_unknown_or_malformed_escape_does_not_lex.4",
+        "Fonts.an_unknown_or_malformed_escape_does_not_lex.5",
+        "Fonts.an_unknown_or_malformed_escape_does_not_lex.6",
+        "Fonts.an_unknown_or_malformed_escape_does_not_lex.7",
+        "Fonts.an_unknown_or_malformed_escape_does_not_lex.8",
+        "Fonts.an_unknown_or_malformed_escape_does_not_lex.9",
+        "Fonts.the_font_clause_comes_before_speed",
+        "FourteenthRound.spawn_is_still_not_a_sub_expression_of_if_let.1",
+        "FourteenthRound.spawn_is_still_not_a_sub_expression_of_if_let.2",
+        "Parse.await_and_spawn_are_not_sub_expressions.1",
+        "Parse.const_is_reserved_and_no_longer_declares",
+        "Parse.equals_label_does_not_parse",
+        "Parse.legend_entry_has_at_most_one_tile_name",
+        "Parse.local_var_takes_a_name_and_an_initializer_without_else.1",
+        "Parse.local_var_takes_a_name_and_an_initializer_without_else.2",
+        "Parse.pool_capacity_is_a_number_or_a_name_not_an_expression",
+        "Parse.protocol_field_cannot_be_var",
+        "Parse.protocol_is_reserved",
+        "Parse.protocol_without_fields_does_not_parse",
+        "Parse.python_conditional_and_ternary_do_not_parse.1",
+        "Parse.python_conditional_and_ternary_do_not_parse.2",
+        "Parse.reserved_word_as_name_fails",
+        "Parse.scene_map_takes_a_name_or_indexed_name_not_an_expression.1",
+        "Parse.scene_map_takes_a_name_or_indexed_name_not_an_expression.2",
+        "Parse.scene_map_takes_a_name_or_indexed_name_not_an_expression.3",
+        "Parse.top_level_let_is_an_expression_constant_only.1",
+        "Parse.top_level_let_is_an_expression_constant_only.2",
+        "Parse.top_level_var_is_typed.2",
+        "ReviewFindings.a_malformed_hud_declaration_is_not_called_a_name.1",
+        "ReviewFindings.a_malformed_hud_declaration_is_not_called_a_name.2",
+        "ReviewFindings.asm_target_twice_names_the_asm",
+        "TwelfthRound.map_bank_number_is_refused",
+        "TwelfthRound.raster_without_a_target_is_refused",
+        "TwelfthRound.text_on_win_is_refused",
+        "TwelfthRound.untagged_asm_body_is_refused"
+      ]
+    },
+    "s6": {
+      "cases": 10,
+      "parse": [
+        "01",
+        "02",
+        "03",
+        "04",
+        "05",
+        "06",
+        "07",
+        "08"
+      ],
+      "checker_gives_the_code": [
+        "09"
+      ]
+    }
+  },
+  "traces": {
+    "cases": {
+      "pong-score": {
+        "ticks": 600,
+        "spike_ticks": 3600,
+        "bytes": 259623,
+        "rom": "spikes/s1/rom/pong",
+        "rom_agrees": true
+      },
+      "pong-rally": {
+        "ticks": 1200,
+        "spike_ticks": 3600,
+        "bytes": 978253,
+        "rom": "spikes/s1/rom/pong",
+        "rom_agrees": true
+      },
+      "pong-idle": {
+        "ticks": 1200,
+        "spike_ticks": 3600,
+        "bytes": 711783,
+        "rom": "spikes/s1/rom/pong",
+        "rom_agrees": true
+      },
+      "pong-mash": {
+        "ticks": 600,
+        "spike_ticks": 3600,
+        "bytes": 473163,
+        "rom": "spikes/s1/rom/pong",
+        "rom_agrees": true
+      },
+      "pong-track": {
+        "ticks": 600,
+        "spike_ticks": 3600,
+        "bytes": 472506,
+        "rom": "spikes/s1/rom/pong",
+        "rom_agrees": true
+      },
+      "plat-run": {
+        "ticks": 600,
+        "spike_ticks": 3600,
+        "bytes": 894557,
+        "rom": "spikes/s7/rom/plat",
+        "rom_agrees": false
+      },
+      "plat-exit": {
+        "ticks": 600,
+        "spike_ticks": 3600,
+        "bytes": 1043837,
+        "rom": "spikes/s7/rom/plat",
+        "rom_agrees": false
+      },
+      "plat-mash": {
+        "ticks": 600,
+        "spike_ticks": 3600,
+        "bytes": 895927,
+        "rom": "spikes/s7/rom/plat",
+        "rom_agrees": false
+      },
+      "das": {
+        "ticks": 120,
+        "spike_ticks": 120,
+        "bytes": 30062,
+        "rom": "spikes/s2/rom/das",
+        "rom_agrees": true
+      },
+      "event": {
+        "ticks": 60,
+        "spike_ticks": 60,
+        "bytes": 16737,
+        "rom": "spikes/s2/rom/ev",
+        "rom_agrees": true
+      },
+      "r13-wait": {
+        "ticks": 60,
+        "spike_ticks": 60,
+        "bytes": 35010,
+        "rom": "spikes/s2/rom/r13_wait",
+        "rom_agrees": true
+      },
+      "r13-for": {
+        "ticks": 12,
+        "spike_ticks": 12,
+        "bytes": 9848,
+        "rom": "spikes/s2/rom/r13_for",
+        "rom_agrees": true
+      },
+      "r13-walk": {
+        "ticks": 20,
+        "spike_ticks": 20,
+        "bytes": 12035,
+        "rom": "spikes/s2/rom/r13_walk",
+        "rom_agrees": true
+      },
+      "r19-susp": {
+        "ticks": 20,
+        "spike_ticks": 20,
+        "bytes": 15623,
+        "rom": "spikes/s2/rom/r19_susp",
+        "rom_agrees": true
+      },
+      "r19-kill": {
+        "ticks": 16,
+        "spike_ticks": 16,
+        "bytes": 12915,
+        "rom": "spikes/s2/rom/r19_kill",
+        "rom_agrees": true
+      },
+      "r19-press": {
+        "ticks": 24,
+        "spike_ticks": 24,
+        "bytes": 13567,
+        "rom": "spikes/s2/rom/r19_press",
+        "rom_agrees": true
+      }
+    },
+    "trace_bytes": 5875446,
+    "numeric": {
+      "vectors": 361,
+      "by_kind": {
+        "arith": 249,
+        "sin": 15,
+        "rand": 36,
+        "aim": 36,
+        "literal": 20,
+        "mixed-width": 5
+      }
+    }
+  }
+}

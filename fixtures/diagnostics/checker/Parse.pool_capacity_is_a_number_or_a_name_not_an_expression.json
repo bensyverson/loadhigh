@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "Parse.test_pool_capacity_is_a_number_or_a_name_not_an_expression",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:18: unexpected `+` (UnexpectedToken); expected one of RSQB, SEMI, _NL"
+}

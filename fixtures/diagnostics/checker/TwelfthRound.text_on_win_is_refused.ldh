@@ -1,0 +1,1 @@
+proc f() { text "PAUSE" at (7, 8) on win }

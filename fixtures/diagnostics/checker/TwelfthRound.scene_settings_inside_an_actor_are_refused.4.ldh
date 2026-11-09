@@ -1,0 +1,4 @@
+actor A 8x8 {
+  map LEVELS[k]
+  x: u8 = 0
+}

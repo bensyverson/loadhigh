@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "FourteenthRound.test_every_reserved_name_carries_a_code",
+  "code": "D-RESERVED-NAME",
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:5: D-RESERVED-NAME: `loop` is a reserved word; rename it"
+}

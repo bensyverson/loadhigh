@@ -1,0 +1,4 @@
+let LEVELS: map[3] = [level1, level2, level3]
+scene Level {
+  map LEVELS[level_no]
+}

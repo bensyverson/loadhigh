@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "Parse.test_protocol_without_fields_does_not_parse",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:18: unexpected `}` (UnexpectedToken); expected one of IDENT, SEMI, _NL"
+}

@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "Parse.test_top_level_let_is_an_expression_constant_only",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:9: D-RESERVED-NAME: `await` is a reserved word; rename it"
+}

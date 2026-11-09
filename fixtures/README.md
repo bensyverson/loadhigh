@@ -1,0 +1,78 @@
+# Fixtures
+
+The spikes' outputs, frozen as data the Rust crates must reproduce (rulings ▸ Twentieth round 2; [edition-1 plan](../project/2026-11-09-edition-1-plan.md) ▸ build order 1). Everything here is data: no Python is called from Rust. `crates/ldh/tests/fixtures.rs` checks that each set is present, non-empty and well-formed, and that `MANIFEST.json` agrees with what is on disk; each crate adds the assertions about what it computes (parse, diagnose, interpret) once it exists.
+
+First frozen on 2026-11-09 from base commit `90e5964`. Everything except this README is written by one command, run from the repo root:
+
+```
+uv run --no-cache scripts/freeze_fixtures.py          # all sets
+uv run --no-cache scripts/freeze_fixtures.py syntax   # parse/ and diagnostics/ only (needs lark, which uv supplies)
+uv run --no-cache scripts/freeze_fixtures.py traces   # traces/ only
+```
+
+Each run deletes the set's directory and writes it afresh, so a renamed test or a moved design block leaves no stale file. Re-run it after any change to `scripts/ldh.lark`, `scripts/ldh_grammar_check.py`, `scripts/test_ldh_grammar_check.py`, a design part's `ldh` blocks, the S4 corpus, S6's error programs, or the S2 interpreter, and review the diff: a changed fixture is a changed expectation.
+
+**Counts live in [`MANIFEST.json`](MANIFEST.json)**, which the extractor writes: programs per parse set; per diagnostic set, how many cases assert a code, a full position, a line only or no position, with the stems of each kind; each trace's ticks, the spike's own length, its size in bytes, its ROM and whether that ROM agrees; and the numeric vectors by kind. This README carries no counts, so a re-run leaves nothing to edit by hand.
+
+## parse/ — programs that must parse
+
+One `.ldh` per program, each checked with `ldh_grammar_check.check_code` before it is frozen (a program that fails is printed, left out, and the run exits 1).
+
+| set | source |
+|---|---|
+| `parse/s4/` | `spikes/s4/*.ldh`, the S4 corpus, byte for byte |
+| `parse/design/` | every fenced `ldh` block in `project/design/*.md`, dedented to its fence; named `<part>.L<line>`, the Markdown line of the block's first code line |
+| `parse/checker/` | every `check_code` input in `scripts/test_ldh_grammar_check.py` that its test expects to pass; named as below |
+
+These only parse: S4's programs are also meant to check clean (plan ▸ `ldh check`), the design blocks are fragments that may not.
+
+## diagnostics/ — programs that must fail
+
+One `.ldh` per case, with a `.json` sidecar of the same stem holding what it must produce.
+
+### diagnostics/checker/
+
+Every `check_code` input in `scripts/test_ldh_grammar_check.py` that its test expects to fail. The extractor runs the whole suite with `check_code` wrapped and records exactly what each test asserted about the message it got (the suite must pass, or nothing is frozen). A stem is `<TestClass>.<test name without test_>`, with `.1`, `.2` … when one test made several calls.
+
+```json
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "FourteenthRound.test_a_call_named_hud_in_a_scene_body_is_refused_by_name",
+  "code": "D-RESERVED-NAME",
+  "line": 2,
+  "column": 3,
+  "contains": ["`hud`"],
+  "lacks": [],
+  "checker_message": "2:3: D-RESERVED-NAME: `hud` is a reserved word (…); rename it"
+}
+```
+
+- `code`: the `D-` code the test asserted, or null when it asserted none (plain parse errors such as `self.bad("pool s: Shot[MAX + 1]\n")`, which assert only that the input fails). `MANIFEST.json` ▸ `diagnostics.checker.no_code_cases` lists them.
+- `line`, `column`: the position the test asserted, 1-based, or null. Many tests assert no position (`no_position_cases`), and some assert the line only, as `err.startswith("2:")` does (`line_only_cases`), so their `column` is null.
+- `contains`, `lacks`: the other substrings the test asserted present or absent. Some cases assert the Lark checker's own wording (``unexpected `win` ``) or a message fragment (`asm p has two gb bodies`) and no code; a Rust checker reproduces their meaning, not necessarily their text, which is 08's to fix.
+- `checker_message`: what `ldh_grammar_check.py` printed, for reference only. It is not asserted, and a Rust crate is not expected to match it.
+
+### diagnostics/s6/
+
+`spikes/s6/errors/*.ldh`, each with the finding [`spikes/s6/diagnostics.md`](../spikes/s6/diagnostics.md) ▸ The ten programs, rendered gives it: `code`, `line`, `column`, `item` (the enclosing item), `message`, `remedy`, and `fix` (`ldh fix`'s edit as rendered there, or null), plus `checker_message`, what `ldh_grammar_check.py` says of the file, null for a file that parses (its error is a type or effect error no Python tool checks). `MANIFEST.json` ▸ `diagnostics.s6` names the files that parse and those whose checker message carries the expected code; the others fail with a plain parse error where S6 expects a coded recovery. [`spikes/s6/errors/KEY.md`](../spikes/s6/errors/KEY.md) has the expected fixes.
+
+## traces/ — the interpreter's traces
+
+One directory per case, from `spikes/s2/interp.py` at base, which includes the Nineteenth round's suspension semantics (commit `f27ec7f`). Run with its defaults written out, `--order decl --rng design`. The cases are the `TRACES` table in `scripts/freeze_fixtures.py`: Pong under each of its key scripts, the platformer under each of its three, and the DAS, event, R13 and R19 order cases.
+
+| file | holds |
+|---|---|
+| `case.json` | `kind: "trace"`, `program` and `script` (names in `spikes/s2/programs.py`), `ticks` frozen, `spike_ticks` (the spike's own run), `command` (the interp.py call that wrote the trace), `rom` (the ROM the spike compared it with) and `rom_agrees` |
+| `input.json` | the key script and pokes as data: `keys` lists `[tick, [buttons held]]` at each tick whose held set differs from the tick before (nothing is held before tick 0); `pokes` lists `[tick, [[path, raw value], …]]`, applied before that tick's phase 1 |
+| `layout.json` | the ROM-side map the oracle reads ([`spikes/s2/trace.md`](../spikes/s2/trace.md) ▸ Layout file): `spikes/s2/layout/<program>.json`, or for Pong `spikes/s1/layout.json` adapted by `spikes/s2/s1layout.py` |
+| `trace.jsonl` | one record per tick, record k the state after tick k − 1 ([trace.md](../spikes/s2/trace.md) ▸ Record) |
+
+**Why prefixes.** The Pong and platformer traces at the spike's full length would put tens of megabytes in the repo, so each is frozen as a prefix of the full run (checked byte for byte on 2026-11-09), cut where the coverage the spike counts (`pong_oracle.coverage`, `plat_oracle.coverage`) stops growing in kind: `pong-score` keeps one whole cycle (serves, both P6/P7 pokes in `wait until`, a point each way, YOU WIN, back to Title); `pong-rally` one track-then-let-go cycle (rally hits, the speed-ups, CPU points); `pong-idle` reaches a CPU win and the return to Title; `pong-mash` has paddle moves both ways and rally hits, `pong-track` the sweeping player. The platformer's prefixes are its first cycle: `plat-run` has jumps, coins, a hazard death, a stomp and a walker's kill; `plat-exit` the exit bot's door opening and win, and the hero killed by a walker; `plat-mash` hazard and walker deaths, a GameOver and a restart. Lengthen a case by editing `TRACES`.
+
+**The platformer's ROM disagrees.** S7's ROM still lowers suspension from an older errata, so it diverges from the interpreter, which runs the Nineteenth round's semantics. Checked on 2026-11-09 with `python3 -I -B spikes/s2/plat_oracle.py WORKDIR plat-exit`: the first divergence falls inside the frozen prefix, on `actors.Hero[0].pos.x` (`plat-run` and `plat-mash` were not re-run against the ROM). The interpreter's trace is the one frozen, and `rom_agrees` is false; the ROM is not the reference for the platformer until S7 is re-lowered.
+
+Not frozen: S0's cases (`s0-*`), the platformer's calibration mutants (`plat-cal-*`) and the calibration configurations (`--order singles-first`, `--rng s1-lfsr`), which exist to prove the oracle can fail. The programs themselves are Python ASTs in `spikes/s2/programs.py` and `plat_program.py`; they are to be rewritten as `.ldh` (plan ▸ The spikes carry forward as test data).
+
+### traces/numeric/
+
+`vectors.jsonl`: `spikes/s2/num.py`'s numeric torture test, the interpreter's side (`num.interp_vectors`, `num.mixed_width_vectors`), one vector per line with its `kind`: `arith` (`op`, operands `a`, `b` with types `ta`, `tb`, the type `tc` it runs in, the result `value` and `type`), `sin`, `rand` (two streams, in order), `aim`, fixed-point `literal` (with `exact`; an inexact one is W-INEXACT-LITERAL), and `mixed-width` pairs that are D-MIXED-WIDTH. Every vector but `mixed-width` has `want`, the little-endian bytes `rom/num` writes, which matched for all of them (`python3 -I -B spikes/s2/num.py WORKDIR`, 2026-11-09: no mismatches).

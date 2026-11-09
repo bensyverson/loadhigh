@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "FourteenthRound.test_wrapped_animtiles_lists_of_unequal_length_are_still_refused",
+  "code": "D-ANIMTILES-UNEQUAL-LISTS",
+  "line": 2,
+  "column": 3,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:3: D-ANIMTILES-UNEQUAL-LISTS: animtiles w: (a1, …) has 2 frames and (b1, …) has 3; the lists step together, so each needs the same count"
+}

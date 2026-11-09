@@ -1,0 +1,16 @@
+protocol Gridded { cell: Cell }                  // anything that stands on a cell
+protocol Pushable { cell: Cell }                 // a Gridded thing a mover may shove
+protocol Blocking { cell: Cell }                 // a Gridded thing that stops a move and cannot be shoved
+record Cell { x: i8, y: i8 }
+
+actor Hero: Gridded 16x16 sprite hero {
+  cell: Cell = Cell(x: 1, y: 1)
+  on press right {
+    let from = cell
+    let shoved = grid.push(self, Dir.right, Level.map)   // bare `map` is only a scene's own (03 ▸ Asset handles)
+    if cell != from { await grid.slide(self, Dir.right, 8, shoved) }
+  }
+}
+actor Crate: Gridded, Pushable 16x16 sprite crate {
+  cell: Cell = Cell(x: 0, y: 0)
+}

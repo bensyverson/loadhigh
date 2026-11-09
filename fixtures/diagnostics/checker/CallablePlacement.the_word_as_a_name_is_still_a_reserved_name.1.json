@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "CallablePlacement.test_the_word_as_a_name_is_still_a_reserved_name",
+  "code": "D-RESERVED-NAME",
+  "line": 2,
+  "column": 3,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:3: D-RESERVED-NAME: `task` is a reserved word; rename it"
+}

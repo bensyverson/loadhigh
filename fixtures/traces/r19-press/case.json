@@ -1,0 +1,10 @@
+{
+  "kind": "trace",
+  "program": "r19-press",
+  "script": "r19-press",
+  "ticks": 24,
+  "spike_ticks": 24,
+  "command": "python3 -I -B spikes/s2/interp.py r19-press r19-press 24 OUT.jsonl --order decl --rng design",
+  "rom": "spikes/s2/rom/r19_press",
+  "rom_agrees": true
+}

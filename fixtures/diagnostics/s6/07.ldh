@@ -1,0 +1,27 @@
+game Shelf { target: dmg, edition: 1 }
+
+var slots: u8[8] = [0, 0, 3, 0, 5, 0, 0, 1]
+
+fn first_empty() -> u8 {
+  var i: u8 = 0
+  while i < 8 && slots[i] != 0 { i += 1 }
+  return i
+}
+
+proc place(v: u8) {
+  let i = first_empty()
+  if i < 8 {
+    slots[i] = v
+    text "{v}" at (i, 8)
+  }
+}
+
+scene Play {
+  center("SHELF", 2)
+  loop {
+    wait press a
+    place(9)
+  }
+}
+
+start Play

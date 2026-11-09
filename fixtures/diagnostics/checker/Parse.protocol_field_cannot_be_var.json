@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "Parse.test_protocol_field_cannot_be_var",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:14: D-RESERVED-NAME: `var` is a reserved word; rename it"
+}

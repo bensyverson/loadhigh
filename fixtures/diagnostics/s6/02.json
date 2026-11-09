@@ -1,0 +1,11 @@
+{
+  "source": "spikes/s6/diagnostics.md",
+  "code": "D-FN-IMPURE",
+  "line": 7,
+  "column": 3,
+  "item": "fn bump",
+  "message": "fn bump writes Play.hits at :7; not fixable: bump() is called inside an expression at :17",
+  "remedy": "make it a proc, or return the value; a proc call must be a statement or a whole right-hand side: let n = bump()",
+  "fix": null,
+  "checker_message": null
+}

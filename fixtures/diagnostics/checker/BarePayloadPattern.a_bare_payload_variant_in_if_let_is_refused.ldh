@@ -1,0 +1,5 @@
+union Action { Fight(who: u8, target: u8), Fire, Heal(target: u8), Run }
+fn cost(a: Action) -> u8 {
+  if let Heal = a { return 5 }
+  return 0
+}

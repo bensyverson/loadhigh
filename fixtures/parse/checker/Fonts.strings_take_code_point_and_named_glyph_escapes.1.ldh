@@ -1,0 +1,1 @@
+let A: text = "\u{2665} \u{E9} \u{10FFFF}"

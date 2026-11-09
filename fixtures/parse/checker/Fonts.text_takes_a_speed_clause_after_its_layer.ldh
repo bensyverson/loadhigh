@@ -1,0 +1,4 @@
+scene S {
+  text "Hi" at (1, 2) speed 3
+  text "Hi" at (1, 2) on fixed speed max
+}

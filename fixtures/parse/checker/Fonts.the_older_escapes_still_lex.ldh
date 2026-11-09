@@ -1,0 +1,1 @@
+let C: text = "say \"hi\" \\ then\n{score}"

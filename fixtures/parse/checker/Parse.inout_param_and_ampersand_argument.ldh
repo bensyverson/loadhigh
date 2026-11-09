@@ -1,0 +1,2 @@
+proc step(inout body: State, k: Body) { body.n += 1 }
+proc go() { step(&hero_body, HERO) }

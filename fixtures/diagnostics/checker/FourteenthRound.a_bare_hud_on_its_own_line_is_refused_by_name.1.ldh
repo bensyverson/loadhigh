@@ -1,0 +1,4 @@
+scene S {
+  hud
+  x = 1
+}

@@ -1,0 +1,12 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "FourteenthRound.test_a_sprite_override_named_twice_for_one_target_is_refused",
+  "code": "D-SPRITE-TARGET-TWICE",
+  "line": 1,
+  "column": 39,
+  "contains": [
+    "dmg"
+  ],
+  "lacks": [],
+  "checker_message": "1:39: D-SPRITE-TARGET-TWICE: sprite s names an override for dmg twice; a build uses one, so delete the other"
+}

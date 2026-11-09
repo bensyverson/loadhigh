@@ -1,0 +1,10 @@
+{
+  "kind": "trace",
+  "program": "event",
+  "script": "event",
+  "ticks": 60,
+  "spike_ticks": 60,
+  "command": "python3 -I -B spikes/s2/interp.py event event 60 OUT.jsonl --order decl --rng design",
+  "rom": "spikes/s2/rom/ev",
+  "rom_agrees": true
+}

@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "Parse.test_top_level_var_is_typed",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:7: unexpected `=` (UnexpectedToken); expected one of COLON, SEMI, _NL"
+}

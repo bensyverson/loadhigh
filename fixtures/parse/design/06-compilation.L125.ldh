@@ -1,0 +1,9 @@
+use std.hw.gb.reg
+
+asm proc present_road(tbl: u16 in hl) reads [road_tbl] writes [reg.scx] {
+  model { reg.scx = road_tbl[line] }
+  gb """
+  ld a, [hl+]
+  ldh [rSCX], a
+  """
+}

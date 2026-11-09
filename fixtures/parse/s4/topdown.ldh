@@ -1,0 +1,305 @@
+// Game 4, the top-down adventure room (project/bakeoff/specs.md ▸ 4), transcribed into
+// LoadHigh for spike S4 (job OdINx8). A6 (GBC palettes) is outside edition 1 and
+// deferred; the palettes are declared, validated data. Gaps are marked `// GAP Gn`; the
+// log is in project/2026-11-07-spike-s4-transcription.md.
+
+game Adventure { target: dmg, edition: 1, type_ticks: 2 }   // GAP G33: the typing-speed constant's name
+
+use std.topdown
+
+sprite hero 16x16 (down1, down2, up1, up2, side1, side2) {
+  walk_down: [down1, down2] every 8
+  walk_up: [up1, up2] every 8
+  walk_side: [side1, side2] every 8
+}
+sprite oldman 16x16 (down, up, side)
+tiles room_tiles (wall, floor, door_locked, door_open, sign, grass)
+tileprops room_tiles { solid: [wall, door_locked, sign] }
+sfx item_sfx unlock_sfx
+
+// GBC only (A6, deferred): validated, ignored on DMG.
+palette floor_pal (white, #8f8, #4a4, #141)
+palette wall_pal (white, #ca8, #864, #420)
+palette hero_pal (white, #8af, #448, black)
+palette oldman_pal (white, #f88, #a44, black)
+tilepal floor floor_pal, grass floor_pal, wall wall_pal
+
+map room1 cell 8 ram legend {
+  '#': wall, '.': floor, ',': grass, 'L': door_locked,
+  '@': floor, 'M': floor,   // the scene spawns Hero at `arrive` and OldMan; a legend spawn too would make the statement's fail (S4(2) T :190)
+} """
+#########LL#########
+#..................#
+#..,,..........,,..#
+#..................#
+#..................#
+#.......M..........#
+#..................#
+#..................#
+#..,,..............#
+#..................#
+#..................#
+#.........@........#
+#..................#
+#...........,,.....#
+#..................#
+####################
+"""
+
+map room2 cell 8 legend { '#': wall, '.': floor, 'S': sign, '_': floor } """
+####################
+#..................#
+#..S...............#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#########__#########
+"""
+
+var has_key: bool = false
+var door_opened: bool = false
+var room: u8 = 1
+var arrive: v2 = (80, 88)
+var arrive_facing: Dir = Dir.up
+
+actor Hero 16x16 sprite hero {
+  facing: Dir = Dir.up
+  last: Dir = Dir.up                    // the most recently pressed direction wins
+  on press up { last = Dir.up }
+  on press down { last = Dir.down }
+  on press left { last = Dir.left }
+  on press right { last = Dir.right }
+  on press a { await interact(self) }
+  every frame {
+    if let d = current_dir(last) {      // G34: `Dir?`, narrowed before use (rulings ▸ Twelfth round 6)
+      facing = d
+      face(self, d)
+      let blocked = OldMan.alive && touches_after(self, d, OldMan)
+      if !blocked {
+        let moved = topdown.move(&self.pos, d, 1, room_map(), room_tiles)
+        if !moved { bump_door(self, d) }
+      }
+    } else {
+      anim none
+    }
+  }
+}
+
+fn room_map() -> map { return if room == 1 { room1 } else { room2 } }
+
+fn current_dir(last: Dir) -> Dir? {
+  if last == Dir.up && held.up { return Dir.up }
+  if last == Dir.down && held.down { return Dir.down }
+  if last == Dir.left && held.left { return Dir.left }
+  if last == Dir.right && held.right { return Dir.right }
+  if held.up { return Dir.up }
+  if held.down { return Dir.down }
+  if held.left { return Dir.left }
+  if held.right { return Dir.right }
+  return none
+}
+
+proc face(h: Hero, d: Dir) {
+  if d == Dir.up { h.anim = hero.walk_up }      // GAP G5
+  if d == Dir.down { h.anim = hero.walk_down }
+  if d == Dir.left || d == Dir.right { h.anim = hero.walk_side; h.flip = d == Dir.left }
+}
+
+// Would one more pixel in `d` overlap the Old Man's box? GAP G35: actor-vs-actor blocking.
+fn touches_after(h: Hero, d: Dir, o: OldMan) -> bool {
+  let n = h.pos + d
+  return n.x < o.pos.x + 16 && o.pos.x < n.x + 16 && n.y < o.pos.y + 16 && o.pos.y < n.y + 16
+}
+
+proc bump_door(h: Hero, d: Dir) {
+  if room != 1 || d != Dir.up { return }
+  let t = topdown.tile_ahead(room1, h.pos, d)   // GAP G6
+  if t == room_tiles.door_locked && has_key {
+    open_door()
+    play unlock_sfx
+  }
+}
+
+proc open_door() {
+  settile(room1, 9, 0, room_tiles.door_open)
+  settile(room1, 10, 0, room_tiles.door_open)
+  door_opened = true
+}
+
+// Facing the Old Man within 4 px, or facing the sign. GAP G32: topdown.Talkable and
+// interact_target assume grid cells, and this game moves by pixels.
+fn faces_near(h: Hero, o: OldMan) -> bool {
+  let p = h.pos + h.facing * 4
+  return p.x < o.pos.x + 16 && o.pos.x < p.x + 16 && p.y < o.pos.y + 16 && o.pos.y < p.y + 16
+}
+
+task interact(h: Hero) {
+  if room == 1 && OldMan.alive {
+    if faces_near(h, OldMan) { await talk_old_man() }
+  }
+  if room == 2 {
+    let t = topdown.tile_ahead(room2, h.pos, h.facing)
+    if t == room_tiles.sign { suspend others { await say "THE END?" } }
+  }
+}
+
+task talk_old_man() {
+  suspend others {                          // while dialogue is open, nothing else moves
+    if has_key {
+      await say "Good luck."
+    } else {
+      await say "It's dangerous to go alone."
+      let c = await dialog "Want my key?" choice ["YES", "NO"]   // GAP G36: a choice's axis
+      if c == Choice.Pick(index: 0) {
+        await say "Take this KEY."
+        has_key = true
+        play item_sfx
+      } else {
+        await say "Suit yourself."
+      }
+    }
+  }
+}
+
+actor OldMan 16x16 sprite oldman {
+  loop {
+    let w = rand(90, 120)
+    wait w
+    let k = rand(0, 3)
+    let d = k as Dir                         // G37: `as` to an enum, interpreter-checked (rulings ▸ Twelfth round 7)
+    frame = if d == Dir.up { oldman.up } else if d == Dir.down { oldman.down } else { oldman.side }
+    flip = d == Dir.left
+    repeat 32 {                              // 16 px at 0.5 px a tick
+      let ok = topdown.move(&self.pos, d, 0.5, room1, room_tiles)
+      if !ok { break }
+      yield
+    }
+  }
+}
+
+scene Room1 {
+  messages rows 4 at row 14
+  map room1
+  room = 1
+  if door_opened { open_door() }
+  spawn Hero(pos: arrive, facing: arrive_facing)
+  spawn OldMan(pos: (64, 40))
+  wait until Hero.alive && Hero.pos.y < 0   // through the open doorway
+  arrive = (76, 104)
+  arrive_facing = Dir.up
+  cut fade 16 { goto Room2 }
+}
+
+scene Room2 {
+  messages rows 4 at row 14
+  map room2
+  room = 2
+  spawn Hero(pos: arrive, facing: arrive_facing)
+  wait until Hero.alive && Hero.pos.y > 112  // down through the doorway
+  arrive = (76, 8)
+  arrive_facing = Dir.down                  // below the door, facing away from it
+  cut fade 16 { goto Room1 }
+}
+
+start Room1
+
+// ---- acceptance (specs ▸ 4) ----------------------------------------------------
+
+test A1 "walking into a wall for 60 frames leaves the player touching it" in Room1 {
+  tick 2
+  set Hero.pos = (16, 40)
+  hold left for 60
+  expect Hero.pos.x == 8
+}
+
+test A2 "with dialogue open, nobody moves for 300 frames of held d-pad" in Room1 {
+  tick 2
+  set OldMan.pos = (80, 40)
+  set Hero.pos = (80, 58)
+  set Hero.facing = Dir.up
+  press a
+  tick 2
+  let p = OldMan.pos
+  let q = Hero.pos
+  hold left for 300
+  expect OldMan.pos == p && Hero.pos == q
+}
+
+test A3 "NO, then talk again asks again; YES gives the key; then Good luck." in Room1 {
+  tick 2
+  set OldMan.pos = (80, 40)
+  set Hero.pos = (80, 58)
+  set Hero.facing = Dir.up
+  press a
+  tick 60
+  press a                                    // next page: the question
+  tick 30
+  press right                                // NO
+  press a
+  tick 40
+  press a
+  expect !has_key
+  press a
+  tick 60
+  press a
+  expect within 30: shown("Want my key?")    // GAP G12
+  press a                                    // YES
+  expect within 60: has_key
+  tick 40
+  press a
+  tick 4
+  press a
+  expect within 30: shown("Good luck.")
+}
+
+test A4 "without the key the door blocks; with it, it opens and stays open" in Room1 {
+  tick 2
+  set Hero.pos = (76, 16)
+  hold up for 30
+  expect Hero.pos.y == 8 && !door_opened
+  set has_key = true
+  hold up for 4
+  expect door_opened
+  hold up until room == 2 within 80
+  hold down until room == 1 within 120
+  expect door_opened
+  expect topdown.tile_at(room1, 9, 0) == room_tiles.door_open   // GAP G6
+}
+
+test A5 "a room transition takes 32 frames ± 2 and arrives facing away" in Room1 {
+  tick 2
+  set door_opened = true
+  set Hero.pos = (76, 1)
+  hold up for 2                              // the hero crosses y 0
+  tick 28
+  expect room == 1
+  expect within 6: room == 2
+  expect Hero.facing == Dir.up
+}
+
+// A6 (GBC: the hero's palette differs from the Old Man's) is deferred: GBC is outside edition 1.
+
+test A7 "the first page prints in 54 frames ± 2, at once with A held" in Room1 {
+  tick 2
+  set OldMan.pos = (80, 40)
+  set Hero.pos = (80, 58)
+  set Hero.facing = Dir.up
+  press a
+  tick 50
+  expect !shown("It's dangerous to go alone.")
+  expect within 6: shown("It's dangerous to go alone.")
+  press a
+  tick 2
+  press a                                    // the next talk, under a held A this time
+  hold a for 2
+  expect shown("It's dangerous to go alone.")
+}

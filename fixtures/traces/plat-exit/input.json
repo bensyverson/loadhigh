@@ -1,0 +1,17 @@
+{
+  "ticks": 600,
+  "keys": [
+    [4, ["left"]],
+    [10, ["right"]],
+    [33, ["a", "right"]],
+    [50, ["right"]],
+    [85, []],
+    [90, ["start"]],
+    [91, ["left"]],
+    [389, []],
+    [479, ["left"]]
+  ],
+  "pokes": [
+    [2, [["actors.Hero[0].pos.x", 18432], ["actors.Hero[0].pos.y", 30720], ["actors.Hero[0].vel.x", 0], ["actors.Hero[0].vel.y", 0], ["vars.coins", 7], ["maps.level.r15c8", 4], ["actors.Walker[0].squashed", 1]]]
+  ]
+}

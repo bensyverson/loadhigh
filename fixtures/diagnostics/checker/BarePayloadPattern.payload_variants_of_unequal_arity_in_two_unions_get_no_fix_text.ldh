@@ -1,0 +1,9 @@
+union A { Hit(d: u8), Miss }
+union B { Hit(d: u8, e: u8), Dodge }
+fn f(a: A) -> u8 {
+  match a {
+    Hit => { return 1 }
+    Miss => { return 2 }
+  }
+  return 0
+}

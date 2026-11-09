@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "Parse.test_const_is_reserved_and_no_longer_declares",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:1: D-CONST-SPELLING: const is not a declaration in LoadHigh; write let"
+}

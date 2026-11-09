@@ -1,0 +1,4 @@
+scene Boss allow tear {
+  allow tear { blit(arena, 0, 2) }
+  goto Title seamless
+}

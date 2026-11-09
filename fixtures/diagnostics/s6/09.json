@@ -1,0 +1,11 @@
+{
+  "source": "spikes/s6/diagnostics.md",
+  "code": "D-ELSE-ON-NEW-LINE",
+  "line": 13,
+  "column": 5,
+  "item": "actor Lamp, handler on press a",
+  "message": "else must share a line with the } before it",
+  "remedy": "ldh fix joins them",
+  "fix": "09.ldh:12 }\\n    else → } else",
+  "checker_message": "13:5: D-ELSE-ON-NEW-LINE: else must share a line with the } before it; ldh fix joins them"
+}

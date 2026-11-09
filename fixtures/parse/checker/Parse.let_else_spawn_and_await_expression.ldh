@@ -1,0 +1,8 @@
+scene S {
+  loop {
+    let b = spawn Ball(pos: (76, 68)) else { goto Title }
+    let i = await menu ["A", "B"] wrap
+    await say "hi"
+    wait until b.pos.x < -8 || b.pos.x > 160
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "Parse.test_scene_map_takes_a_name_or_indexed_name_not_an_expression",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:7: unexpected `1` (UnexpectedToken); expected one of IDENT, SEMI, _NL"
+}

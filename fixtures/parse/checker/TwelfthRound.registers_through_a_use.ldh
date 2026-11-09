@@ -1,0 +1,2 @@
+use std.hw.gb.reg
+proc f() { reg.scx = 0 }

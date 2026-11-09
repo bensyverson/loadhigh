@@ -1,0 +1,11 @@
+{
+  "source": "spikes/s6/diagnostics.md",
+  "code": "D-LOGIC-SPELLING",
+  "line": 9,
+  "column": 23,
+  "item": "actor Gate, handler every frame when !opened",
+  "message": "and is spelled && in LoadHigh",
+  "remedy": "ldh fix rewrites it",
+  "fix": "10.ldh:9 and → &&",
+  "checker_message": "9:23: unexpected `and` (UnexpectedToken); expected one of $END, AMPERSAND, AS, AS_BANG, AT, AXIS, CHOICE, CIRCUMFLEX"
+}

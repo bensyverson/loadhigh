@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "Fonts.test_a_font_without_fixed_or_variable_does_not_parse",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:10: unexpected `` (UnexpectedToken); expected one of VARIABLE, __ANON_0"
+}

@@ -1,0 +1,5 @@
+actor Hopper 8x8 {
+  task die(n: u8) {
+    wait 1
+  }
+}

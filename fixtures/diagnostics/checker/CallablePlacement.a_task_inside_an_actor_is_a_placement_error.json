@@ -1,0 +1,14 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "CallablePlacement.test_a_task_inside_an_actor_is_a_placement_error",
+  "code": "D-CALLABLE-NOT-TOP-LEVEL",
+  "line": 2,
+  "column": 3,
+  "contains": [
+    "task die"
+  ],
+  "lacks": [
+    "D-RESERVED-NAME"
+  ],
+  "checker_message": "2:3: D-CALLABLE-NOT-TOP-LEVEL: task die is declared inside another declaration; fn, proc and task are top level only. Move it out, and pass the actor or values it needs as parameters"
+}

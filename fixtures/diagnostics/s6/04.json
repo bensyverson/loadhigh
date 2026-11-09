@@ -1,0 +1,11 @@
+{
+  "source": "spikes/s6/diagnostics.md",
+  "code": "D-SINGLE-KIND-UNGUARDED",
+  "line": 15,
+  "column": 8,
+  "item": "actor Guard, handler every frame",
+  "message": "Thief.pos.x read in actor Guard, which neither spawns Thief nor tests Thief.alive",
+  "remedy": "wrap it in if Thief.alive { … }, or spawn Thief in this owner first",
+  "fix": null,
+  "checker_message": null
+}

@@ -1,0 +1,10 @@
+{
+  "kind": "trace",
+  "program": "das",
+  "script": "das",
+  "ticks": 120,
+  "spike_ticks": 120,
+  "command": "python3 -I -B spikes/s2/interp.py das das 120 OUT.jsonl --order decl --rng design",
+  "rom": "spikes/s2/rom/das",
+  "rom_agrees": true
+}

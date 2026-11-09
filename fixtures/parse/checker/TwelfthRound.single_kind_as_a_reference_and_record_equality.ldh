@@ -1,0 +1,1 @@
+proc f() { if Hero.alive { grid.place(Hero, m.from) }; let same = a.cell == b.cell }

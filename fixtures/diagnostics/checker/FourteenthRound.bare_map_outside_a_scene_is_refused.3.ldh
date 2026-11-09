@@ -1,0 +1,3 @@
+actor A 8x8 {
+  every frame { let t = tile_at(map, 1, 2) }
+}

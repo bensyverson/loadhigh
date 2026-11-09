@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "TwelfthRound.test_untagged_asm_body_is_refused",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "3:3: unexpected `\"\"\"\nnop\n\"\"\"` (UnexpectedToken); expected one of IDENT, SEMI, _NL"
+}

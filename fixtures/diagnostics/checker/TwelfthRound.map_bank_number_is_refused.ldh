@@ -1,0 +1,3 @@
+map l cell 8 bank 2 legend { '.': empty } """
+.
+"""

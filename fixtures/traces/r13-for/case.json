@@ -1,0 +1,10 @@
+{
+  "kind": "trace",
+  "program": "r13-for",
+  "script": "r13-for",
+  "ticks": 12,
+  "spike_ticks": 12,
+  "command": "python3 -I -B spikes/s2/interp.py r13-for r13-for 12 OUT.jsonl --order decl --rng design",
+  "rom": "spikes/s2/rom/r13_for",
+  "rom_agrees": true
+}

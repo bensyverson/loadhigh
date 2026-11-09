@@ -1,0 +1,1 @@
+fn f(n: u8) -> u8 { while n > 0 max 16 { n -= 1 }; return Stats(hp: 1, atk: 2).hp }

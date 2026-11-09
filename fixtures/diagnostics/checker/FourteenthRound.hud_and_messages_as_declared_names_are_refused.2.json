@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "FourteenthRound.test_hud_and_messages_as_declared_names_are_refused",
+  "code": "D-RESERVED-NAME",
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:6: D-RESERVED-NAME: `hud` is a reserved word (it opens a scene's HUD declaration, hud top 1); rename it"
+}

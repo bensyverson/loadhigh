@@ -1,0 +1,3 @@
+actor Crate: Pushable 16x16 sprite crate {
+  cell: Cell = (0, 0)
+}

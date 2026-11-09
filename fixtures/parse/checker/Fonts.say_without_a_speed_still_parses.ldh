@@ -1,0 +1,4 @@
+scene S {
+  await say "Hello"
+  text "Hi" at (1, 2) on bg
+}

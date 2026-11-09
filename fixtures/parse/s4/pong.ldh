@@ -1,0 +1,170 @@
+// Game 1, Pong (project/bakeoff/specs.md ▸ 1), for spike S4 (job OdINx8): the program is
+// 01-language.md's block, copied unchanged; the acceptance tests P1–P7 follow it.
+// Gaps are marked `// GAP Gn`; the log is in project/2026-11-07-spike-s4-transcription.md.
+
+game Pong { target: dmg, edition: 1 }
+
+sprite paddle 8x24 (bar)
+sprite ball 8x8 (dot)
+sfx blip bloop point
+
+enum Side { player, cpu }
+
+var p1: u8 = 0
+var p2: u8 = 0
+var loser: Side = Side.player        // the first serve heads toward the player
+pool paddles: Paddle[2]
+
+actor Paddle 8x24 sprite paddle {
+  cpu: bool = false
+  every frame {
+    if cpu {
+      if Ball.alive {                          // the guard the single-kind rule asks for
+        let d = Ball.pos.y + 4 - (pos.y + 12)  // ball center minus paddle center
+        if d > 4 { pos.y += 1 }
+        if d < -4 { pos.y -= 1 }
+      }
+    } else {
+      if held.up { pos.y -= 2 }
+      if held.down { pos.y += 2 }
+    }
+    pos.y = clamp(pos.y, 8, 120)              // the field is y 8..143
+  }
+}
+
+actor Ball 8x8 sprite ball {
+  vx: i8 = 1
+  vy: i8 = 1
+  moving: bool = false
+  hits: u8 = 0
+  on hit Paddle as p when moving {
+    if (vx < 0) == (p.pos.x < pos.x) {        // only while moving toward it
+      vx = -vx
+      hits += 1
+      if hits % 4 == 0 && abs(vx) < 3 { vx += sign(vx) }
+      play blip
+    }
+  }
+  every frame when moving {
+    pos.x += vx
+    pos.y += vy
+    if pos.y <= 8 && vy < 0 || pos.y >= 136 && vy > 0 { vy = -vy; play bloop }
+  }
+}
+
+proc show_scores() { text "P1 {p1}   CPU {p2}" at (1, 0) }
+
+scene Play {
+  spawn Paddle(pos: (8, 64)) in paddles
+  spawn Paddle(pos: (144, 64), cpu: true) in paddles
+  let b = spawn Ball(pos: (76, 72)) else { goto Title }
+  show_scores()
+  loop {
+    b.pos = (76, 72)                            // centered in the field, y 8..143
+    b.hits = 0
+    b.moving = false
+    b.vx = if loser == Side.player { -1 } else { 1 }
+    let r = rand(0, 1)                          // a proc call is its own statement
+    b.vy = if r == 0 { -1 } else { 1 }
+    wait 60
+    b.moving = true
+    wait until b.pos.x <= -8 || b.pos.x >= 160  // fully past an edge
+    if b.pos.x < 0 { p2 += 1; loser = Side.player } else { p1 += 1; loser = Side.cpu }
+    play point
+    show_scores()
+    if p1 == 5 || p2 == 5 { goto Result }
+  }
+}
+
+scene Result {
+  center(if p1 == 5 { "YOU WIN" } else { "CPU WINS" }, 8)
+  wait press start
+  goto Title
+}
+
+scene Title {
+  center("PONG", 6)
+  center("PRESS START", 12)
+  wait press start
+  p1 = 0
+  p2 = 0
+  loser = Side.player
+  goto Play
+}
+
+start Title
+
+// ---- acceptance (specs ▸ 1) ----------------------------------------------------
+
+test P1 "the title shows PONG; Start reaches Play within 1 frame" {
+  expect shown("PONG")                          // GAP G12: no portable "text is on screen" check
+  press start
+  expect within 1: shown("P1 0")                // GAP G17: no observable for the current scene
+}
+
+test P2 "holding Up for 200 frames leaves the paddle's top at y 8" in Play {
+  hold up for 200
+  expect paddles[0].pos.y == 8                  // GAP G18: naming one actor of a pool in a test
+}
+
+test P3 "a served ball rests 60 frames, then moves 1 px a frame" in Play {
+  tick 2                                        // the spawn lands on the next tick
+  let x0 = Ball.pos.x
+  tick 57
+  expect Ball.pos.x == x0
+  expect within 3: Ball.pos.x != x0
+  let x1 = Ball.pos.x
+  tick 1
+  expect abs(Ball.pos.x - x1) == 1
+}
+
+test P4 "a ball at y 8 moving up has vy +1 next frame, and bloop plays" in Play {
+  tick 2
+  set Ball.pos = (76, 8)
+  set Ball.vy = -1
+  set Ball.moving = true
+  tick 1
+  expect Ball.vy == 1
+  expect played(bloop)                          // GAP G19: no observable for an sfx event
+}
+
+test P5 "after the 4th rally hit |vx| is 2, after the 12th 3, never more" in Play {
+  tick 2
+  set Ball.moving = true
+  set Ball.hits = 3
+  set Ball.vx = -1
+  set Ball.pos = (14, paddles[0].pos.y + 8)
+  tick 1
+  expect abs(Ball.vx) == 2
+  set Ball.hits = 11
+  set Ball.vx = -2
+  set Ball.pos = (14, paddles[0].pos.y + 8)
+  tick 1
+  expect abs(Ball.vx) == 3
+  set Ball.hits = 15
+  set Ball.vx = -3
+  set Ball.pos = (14, paddles[0].pos.y + 8)
+  tick 1
+  expect abs(Ball.vx) == 3
+}
+
+test P6 "the ball exiting left scores for the CPU and serves toward the player" in Play {
+  tick 2
+  set Ball.moving = true
+  set Ball.vx = -1
+  set Ball.pos = (-7, 72)
+  tick 2
+  expect p2 == 1 && loser == Side.player
+  expect within 62: Ball.moving && Ball.vx == -1
+}
+
+test P7 "the player's fifth point shows YOU WIN; Start shows the title" in Play {
+  tick 2
+  set p1 = 4
+  set Ball.moving = true
+  set Ball.vx = 1
+  set Ball.pos = (159, 72)
+  expect within 4: shown("YOU WIN")
+  press start
+  expect within 2: shown("PONG")
+}

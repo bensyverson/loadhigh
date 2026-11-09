@@ -1,0 +1,3 @@
+var speed: u8 = 2
+var variable: u8 = 0
+proc p() { speed = variable + 1 }

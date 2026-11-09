@@ -1,0 +1,31 @@
+sprite boss 32x32 from "assets/sprites/boss.png" dmg "assets/sprites/boss_dmg.png" (idle, hit)
+map level2 cell 8 bank world2 edits 64 legend { '#': wall, 'w': spawn Walker in walkers } """
+{#*32}
+"""
+
+scene Battle {
+  hud top 1
+  messages rows 4 at row 14
+  score: u32 = 0
+  on press start { suspend others { wait press start } }
+  loop {
+    let c = await menu ["FIGHT", "RUN"] wrap axis vertical
+    match c {
+      Pick(i) => { await act(i as party.Index) }
+      Back => { continue }
+    }
+    let dmg = await roll_damage()
+    score +|= dmg as u32
+    if let w = walkers.first { anim hit; w.hp -= dmg as! u8 }
+    for (i, w) in walkers { if w.hp == 0 { kill w } }
+    let hits = count_hits(8)
+    race { wait 40 } with { wait press a } finally { clear(fixed) }
+    if all(walkers, it.hp == 0) { cut fade 16 { goto Victory } }
+  }
+}
+
+fn count_hits(n: u8) -> u8 {
+  var k: u8 = 0
+  while k < n max 8 { k += 1 }
+  return k
+}

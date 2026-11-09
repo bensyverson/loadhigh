@@ -1,0 +1,12 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "BarePayloadPattern.test_a_qualified_bare_payload_variant_is_refused",
+  "code": "D-PATTERN-MISSING-PAYLOAD",
+  "line": 6,
+  "column": 5,
+  "contains": [
+    "Action.Heal(_)"
+  ],
+  "lacks": [],
+  "checker_message": "6:5: D-PATTERN-MISSING-PAYLOAD: pattern Action.Heal matches no value: Action.Heal (target) carries a payload; write Action.Heal(_) to ignore it (ldh fix writes it), or bind the fields"
+}

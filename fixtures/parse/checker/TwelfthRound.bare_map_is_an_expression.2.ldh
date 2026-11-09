@@ -1,0 +1,1 @@
+fn level() -> map { return Level.map }

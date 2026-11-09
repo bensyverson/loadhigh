@@ -1,0 +1,11 @@
+{
+  "source": "spikes/s6/diagnostics.md",
+  "code": "D-NARROWING",
+  "line": 8,
+  "column": 3,
+  "item": "proc strike",
+  "message": "assigning i16 (hp - dmg) to u8 var hp loses bits",
+  "remedy": "write as u8 (interpreter-checked) or as! u8 (wraps); clamp first if it may be negative: max(0, …) as u8",
+  "fix": null,
+  "checker_message": null
+}

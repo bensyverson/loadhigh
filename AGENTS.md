@@ -10,7 +10,8 @@ The toolchain is the Cargo workspace at the repo root, one crate per job under `
 
 - [README.md](README.md) — what LoadHigh is and where things stand
 - [project/](project/) — dated plans, findings and decisions
-- [scripts/](scripts/) — analysis tooling (`tokcount.py`: token sizes of notation files; `ldh_grammar_check.py`: the executable grammar's checker)
+- [scripts/](scripts/) — analysis tooling (`tokcount.py`: token sizes of notation files; `ldh_grammar_check.py`: the executable grammar's checker; `freeze_fixtures.py`: rewrites fixtures/ from the spikes)
+- [fixtures/README.md](fixtures/README.md) — the spikes' outputs frozen as data the Rust crates must reproduce: format, provenance, and the command that regenerates them
 
 Review baseline: 2026-11-09T00:00:00-06:00
 

@@ -1,0 +1,10 @@
+{
+  "kind": "trace",
+  "program": "pong",
+  "script": "pong-score",
+  "ticks": 600,
+  "spike_ticks": 3600,
+  "command": "python3 -I -B spikes/s2/interp.py pong pong-score 600 OUT.jsonl --order decl --rng design",
+  "rom": "spikes/s1/rom/pong",
+  "rom_agrees": true
+}

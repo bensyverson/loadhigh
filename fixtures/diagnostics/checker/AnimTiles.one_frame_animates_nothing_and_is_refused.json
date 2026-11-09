@@ -1,0 +1,12 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "AnimTiles.test_one_frame_animates_nothing_and_is_refused",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [
+    "unexpected `)`"
+  ],
+  "lacks": [],
+  "checker_message": "1:23: unexpected `)` (UnexpectedToken); expected one of COMMA, SEMI, _NL"
+}

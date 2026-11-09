@@ -1,0 +1,5 @@
+scene S {
+  messages rows 4 at row 14 font talk
+  text "Hi" at (1, 2) font talk
+  text "Hi" at (1, 2) on fixed font talk speed 2
+}

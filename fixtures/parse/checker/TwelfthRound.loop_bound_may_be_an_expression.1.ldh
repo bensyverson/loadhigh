@@ -1,0 +1,5 @@
+fn f(k: Body, r0: i16, r1: i16) -> bool {
+  var r = r0
+  while r <= r1 max span_cells(k.box_h) { r += 1 }
+  return true
+}

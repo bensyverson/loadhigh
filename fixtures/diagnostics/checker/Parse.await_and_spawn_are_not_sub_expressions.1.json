@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "Parse.test_await_and_spawn_are_not_sub_expressions",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:24: D-RESERVED-NAME: `await` is a reserved word; rename it"
+}

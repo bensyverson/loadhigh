@@ -1,0 +1,13 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "AnimTiles.test_lists_of_unequal_length_are_refused",
+  "code": "D-ANIMTILES-UNEQUAL-LISTS",
+  "line": 1,
+  "column": 22,
+  "contains": [
+    "2 frames",
+    "3"
+  ],
+  "lacks": [],
+  "checker_message": "1:22: D-ANIMTILES-UNEQUAL-LISTS: animtiles w: (a1, …) has 2 frames and (b1, …) has 3; the lists step together, so each needs the same count"
+}

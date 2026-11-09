@@ -1,0 +1,6 @@
+asm proc p(t: u16 in hl) reads [tbl] {
+  model { x = tbl[0] }
+  gb """
+  ld a, [hl]
+  """
+}

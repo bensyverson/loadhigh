@@ -1,0 +1,1 @@
+let B: text = "Press \g{btn_a} or \g{Heart2}"

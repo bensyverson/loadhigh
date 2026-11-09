@@ -1,0 +1,6 @@
+scene Level {
+  map LEVELS[k]
+  every frame { let t = tile_at(map, 1, 2) }
+}
+fn level() -> map { return Level.map }
+var shown: map = level1

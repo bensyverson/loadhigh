@@ -1,0 +1,4 @@
+raster road scroll.x {
+  lines 0..16: 0
+  lines 48..144: road[line]
+}

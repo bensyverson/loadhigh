@@ -1,0 +1,11 @@
+{
+  "source": "spikes/s6/diagnostics.md",
+  "code": "D-EXCLUSIVITY",
+  "line": 27,
+  "column": 5,
+  "item": "actor Hero, handler every frame",
+  "message": "animate(self, self.body): self is written by animate, and self.body is passed beside it",
+  "remedy": "pass one, or split the call",
+  "fix": null,
+  "checker_message": null
+}

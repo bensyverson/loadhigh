@@ -1,0 +1,4 @@
+actor A 8x8 {
+  map room
+  x: u8 = 0
+}

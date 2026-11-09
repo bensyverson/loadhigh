@@ -1,0 +1,9 @@
+asm proc p() {
+  model { x = 1 }
+  gb """
+nop
+"""
+  nes """
+nop
+"""
+}

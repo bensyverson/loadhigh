@@ -1,0 +1,4 @@
+actor A 8x8 {
+  messages rows 4 at row 14
+  x: u8 = 0
+}
