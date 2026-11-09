@@ -1,6 +1,6 @@
 [package]
 name = "ldh-tables"
-description = "The arithmetic primitives (fx and px multiply, as, division) and SIN, ATAN and rand: one source for both executors"
+description = "The arithmetic primitives (fx and px multiply, as, division), SIN, ATAN and rand, and the line-breaking classes: one source for both executors"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,3 +10,6 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

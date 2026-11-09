@@ -1,4 +1,7 @@
-//! The LIR types and the trace types.
+//! The LIR types and the trace types: a trace record, a case's inputs and
+//! the layout map, each one struct that both sides of the serialization
+//! seam import (the interpreter and `ldh trace` write traces; the oracle
+//! reads them and the layout). The LIR types are not written yet.
 //!
 //! A core crate: it does no I/O, spawns no processes, and assumes no threads
 //! and no wall clock (design part 07 ▸ Portability).
@@ -13,8 +16,21 @@
     clippy::disallowed_types
 )]
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn crate_builds() {}
-}
+mod address;
+mod input;
+mod json;
+mod layout;
+mod ordered;
+mod trace;
+
+pub use address::{Address, AddressBase, BadAddress};
+pub use input::{Button, Input, KeyChange, Poke, PokeGroup};
+pub use json::JsonError;
+pub use layout::{
+    BadFieldType, DisplayField, DisplayRead, FieldSpec, FieldType, Layout, LayoutItem,
+    TrailAddresses,
+};
+pub use ordered::OrderedMap;
+pub use trace::{
+    ActorRecord, Backlog, Budget, Camera, Display, FieldWrite, Measured, RawValue, TraceRecord,
+};

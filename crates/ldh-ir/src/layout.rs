@@ -1,0 +1,292 @@
+//! The layout map: the ROM side's map from each compared trace path to an
+//! address and a type (06 ▸ The target seam; `spikes/s2/trace.md` ▸ Layout
+//! file), with the `$` keys trace.md and S0 add. Items keep file order, so
+//! a layout reads and writes back unchanged.
+
+use std::fmt;
+use std::str::FromStr;
+
+use ldh_tables::Scalar;
+use serde::de::{Deserialize, Deserializer, Error, MapAccess, Visitor};
+use serde::ser::{Serialize, SerializeMap, Serializer};
+
+use crate::address::Address;
+use crate::json::{JsonError, pretty};
+use crate::ordered::OrderedMap;
+
+/// A whole layout file.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Layout {
+    pub items: Vec<LayoutItem>,
+}
+
+/// One top-level key of a layout.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LayoutItem {
+    /// A compared path (`vars.lives`, `actors.Hero[0].pos.x`) and where its
+    /// value lives.
+    Field { path: String, spec: FieldSpec },
+    /// `$ready`: a gbcli expression that holds once the ROM is initialized.
+    Ready(String),
+    /// `$live`: each actor slot's kind byte.
+    Live(OrderedMap<Address>),
+    /// `$pools`: each pool's slots, as actor paths.
+    Pools(OrderedMap<Vec<String>>),
+    /// `$at`: each owner's trail records.
+    At(OrderedMap<TrailAddresses>),
+    /// `$excluded`: paths deliberately not compared, with why.
+    Excluded(OrderedMap<String>),
+    /// `$scoped`: a path, or a prefix ending in `.`, compared only while
+    /// both sides are in the named scene.
+    Scoped(OrderedMap<String>),
+    /// `$display`: where the `display` fields live and how to read them.
+    Display(OrderedMap<DisplayField>),
+    /// `$measured`: the ROM's counters.
+    Measured(OrderedMap<Address>),
+    /// A key starting with `_`: a note for readers, ignored.
+    Note { key: String, text: String },
+}
+
+/// A compared value's address and type.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FieldSpec {
+    pub address: Address,
+    #[serde(rename = "type")]
+    pub ty: FieldType,
+}
+
+/// A layout type: a scalar, or `enum:A,B,…` listing the members in order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FieldType {
+    Scalar(Scalar),
+    Enum(Vec<String>),
+}
+
+/// A `display` field's address, type and how its bytes become the value.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DisplayField {
+    pub address: Address,
+    #[serde(rename = "type")]
+    pub ty: FieldType,
+    pub how: DisplayRead,
+}
+
+/// How a `display` field is read (`spikes/s0/compare.py`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DisplayRead {
+    /// The value itself.
+    Exact,
+    /// Bit 3 of the byte (the BG map select).
+    Bit3,
+    /// 1 when the value is 0: compared as empty or not.
+    Empty,
+}
+
+/// An owner's trail records: a list in trail order, or by name (a trail
+/// name, or for the scene owner a scene name and `*`).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+pub enum TrailAddresses {
+    List(Vec<Address>),
+    Named(OrderedMap<Address>),
+}
+
+/// A `type` that is not a scalar or `enum:…`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BadFieldType(pub String);
+
+impl fmt::Display for BadFieldType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "`{}` is not a scalar type or `enum:A,B,…`", self.0)
+    }
+}
+
+impl FromStr for FieldType {
+    type Err = BadFieldType;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let bad = || BadFieldType(s.to_owned());
+        match s.strip_prefix("enum:") {
+            Some(members) => {
+                let members: Vec<String> = members.split(',').map(str::to_owned).collect();
+                if members.iter().any(String::is_empty) {
+                    return Err(bad());
+                }
+                Ok(FieldType::Enum(members))
+            }
+            None => s.parse().map(FieldType::Scalar).map_err(|_| bad()),
+        }
+    }
+}
+
+impl fmt::Display for FieldType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            FieldType::Scalar(t) => f.write_str(t.name()),
+            FieldType::Enum(members) => write!(f, "enum:{}", members.join(",")),
+        }
+    }
+}
+
+impl Serialize for FieldType {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(self)
+    }
+}
+
+impl<'de> Deserialize<'de> for FieldType {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let s = String::deserialize(d)?;
+        s.parse().map_err(|e: BadFieldType| D::Error::custom(e))
+    }
+}
+
+impl Layout {
+    pub fn from_json(text: &str) -> Result<Self, JsonError> {
+        Ok(serde_json::from_str(text)?)
+    }
+
+    /// The file's text, with its newline: `json.dumps(layout, indent=2)`
+    /// with the keys in item order.
+    pub fn to_json(&self) -> String {
+        pretty(self) + "\n"
+    }
+
+    /// The compared paths and their specs, in file order.
+    pub fn fields(&self) -> impl Iterator<Item = (&str, &FieldSpec)> {
+        self.items.iter().filter_map(|i| match i {
+            LayoutItem::Field { path, spec } => Some((path.as_str(), spec)),
+            _ => None,
+        })
+    }
+
+    /// `$ready`, if the layout gives one.
+    pub fn ready(&self) -> Option<&str> {
+        self.items.iter().find_map(|i| match i {
+            LayoutItem::Ready(r) => Some(r.as_str()),
+            _ => None,
+        })
+    }
+}
+
+impl Serialize for Layout {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let mut map = s.serialize_map(Some(self.items.len()))?;
+        for item in &self.items {
+            match item {
+                LayoutItem::Field { path, spec } => map.serialize_entry(path, spec)?,
+                LayoutItem::Ready(r) => map.serialize_entry(READY, r)?,
+                LayoutItem::Live(m) => map.serialize_entry(LIVE, m)?,
+                LayoutItem::Pools(m) => map.serialize_entry(POOLS, m)?,
+                LayoutItem::At(m) => map.serialize_entry(AT, m)?,
+                LayoutItem::Excluded(m) => map.serialize_entry(EXCLUDED, m)?,
+                LayoutItem::Scoped(m) => map.serialize_entry(SCOPED, m)?,
+                LayoutItem::Display(m) => map.serialize_entry(DISPLAY, m)?,
+                LayoutItem::Measured(m) => map.serialize_entry(MEASURED, m)?,
+                LayoutItem::Note { key, text } => map.serialize_entry(key, text)?,
+            }
+        }
+        map.end()
+    }
+}
+
+const READY: &str = "$ready";
+const LIVE: &str = "$live";
+const POOLS: &str = "$pools";
+const AT: &str = "$at";
+const EXCLUDED: &str = "$excluded";
+const SCOPED: &str = "$scoped";
+const DISPLAY: &str = "$display";
+const MEASURED: &str = "$measured";
+
+impl<'de> Deserialize<'de> for Layout {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        d.deserialize_map(LayoutVisitor)
+    }
+}
+
+struct LayoutVisitor;
+
+impl<'de> Visitor<'de> for LayoutVisitor {
+    type Value = Layout;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("a layout object")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut access: A) -> Result<Layout, A::Error> {
+        let mut items = Vec::new();
+        let mut keys = std::collections::BTreeSet::new();
+        while let Some(key) = access.next_key::<String>()? {
+            if !keys.insert(key.clone()) {
+                return Err(A::Error::custom(format!("duplicate key `{key}`")));
+            }
+            let item = match key.as_str() {
+                READY => LayoutItem::Ready(access.next_value()?),
+                LIVE => LayoutItem::Live(access.next_value()?),
+                POOLS => LayoutItem::Pools(access.next_value()?),
+                AT => LayoutItem::At(access.next_value()?),
+                EXCLUDED => LayoutItem::Excluded(access.next_value()?),
+                SCOPED => LayoutItem::Scoped(access.next_value()?),
+                DISPLAY => LayoutItem::Display(access.next_value()?),
+                MEASURED => LayoutItem::Measured(access.next_value()?),
+                k if k.starts_with('$') => {
+                    return Err(A::Error::custom(format!("unknown layout key `{k}`")));
+                }
+                k if k.starts_with('_') => LayoutItem::Note {
+                    text: access.next_value()?,
+                    key,
+                },
+                _ => LayoutItem::Field {
+                    spec: access.next_value()?,
+                    path: key,
+                },
+            };
+            items.push(item);
+        }
+        Ok(Layout { items })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn field_types_parse_and_print_back() {
+        for text in ["u8", "px", "bool", "enum:A,B", "enum:Title,Play,Result"] {
+            let t: FieldType = text.parse().unwrap();
+            assert_eq!(t.to_string(), text);
+        }
+        assert_eq!("fx".parse(), Ok(FieldType::Scalar(Scalar::Fx)));
+        let e = FieldType::Enum(vec!["Level".into(), "GameOver".into()]);
+        assert_eq!("enum:Level,GameOver".parse(), Ok(e));
+        for bad in ["u64", "enum:", "enum:A,,B", "enum", "Enum:A"] {
+            assert_eq!(
+                bad.parse::<FieldType>(),
+                Err(BadFieldType(bad.into())),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn items_keep_file_order_and_unknown_dollar_keys_are_refused() {
+        let text = "{\n  \"ticks\": {\n    \"address\": \"wTicks\",\n    \"type\": \"u32\"\n  },\n  \"$ready\": \"pc == MainLoop\",\n  \"_about\": \"a note\"\n}\n";
+        let layout = Layout::from_json(text).unwrap();
+        assert_eq!(layout.ready(), Some("pc == MainLoop"));
+        assert_eq!(
+            layout.fields().map(|(p, _)| p).collect::<Vec<_>>(),
+            ["ticks"]
+        );
+        assert!(matches!(layout.items[2], LayoutItem::Note { .. }));
+        assert_eq!(layout.to_json(), text);
+        let err = Layout::from_json(r#"{"$unknown": 1}"#).unwrap_err();
+        assert!(err.to_string().contains("$unknown"), "{err}");
+        let dup = Layout::from_json(r#"{"$ready": "a", "$ready": "b"}"#).unwrap_err();
+        assert!(dup.to_string().contains("duplicate key"), "{dup}");
+    }
+}

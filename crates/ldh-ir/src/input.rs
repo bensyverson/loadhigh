@@ -1,0 +1,122 @@
+//! A case's inputs: how many ticks to run, the buttons held, and pokes
+//! (fixtures/README.md ▸ traces, `input.json`).
+
+use serde::{Deserialize, Serialize};
+
+use crate::json::{JsonError, compact};
+use crate::trace::RawValue;
+
+/// The key script and pokes of one run.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Input {
+    pub ticks: u32,
+    /// The held set at each tick where it differs from the tick before;
+    /// nothing is held before tick 0.
+    pub keys: Vec<KeyChange>,
+    /// Writes applied before a tick's phase 1.
+    pub pokes: Vec<PokeGroup>,
+}
+
+/// A Game Boy button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Button {
+    A,
+    B,
+    Select,
+    Start,
+    Right,
+    Left,
+    Up,
+    Down,
+}
+
+/// From `tick` on, exactly `held` is held: `[tick, [buttons]]` in JSON.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "(u32, Vec<Button>)", into = "(u32, Vec<Button>)")]
+pub struct KeyChange {
+    pub tick: u32,
+    pub held: Vec<Button>,
+}
+
+impl From<(u32, Vec<Button>)> for KeyChange {
+    fn from((tick, held): (u32, Vec<Button>)) -> Self {
+        KeyChange { tick, held }
+    }
+}
+
+impl From<KeyChange> for (u32, Vec<Button>) {
+    fn from(k: KeyChange) -> Self {
+        (k.tick, k.held)
+    }
+}
+
+/// The pokes applied before `tick`'s phase 1: `[tick, [[path, raw], …]]`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "(u32, Vec<Poke>)", into = "(u32, Vec<Poke>)")]
+pub struct PokeGroup {
+    pub tick: u32,
+    pub pokes: Vec<Poke>,
+}
+
+impl From<(u32, Vec<Poke>)> for PokeGroup {
+    fn from((tick, pokes): (u32, Vec<Poke>)) -> Self {
+        PokeGroup { tick, pokes }
+    }
+}
+
+impl From<PokeGroup> for (u32, Vec<Poke>) {
+    fn from(g: PokeGroup) -> Self {
+        (g.tick, g.pokes)
+    }
+}
+
+/// One write: a trace path (`actors.Hero[0].pos.x`) and its raw value.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "(String, RawValue)", into = "(String, RawValue)")]
+pub struct Poke {
+    pub path: String,
+    pub raw: RawValue,
+}
+
+impl From<(String, RawValue)> for Poke {
+    fn from((path, raw): (String, RawValue)) -> Self {
+        Poke { path, raw }
+    }
+}
+
+impl From<Poke> for (String, RawValue) {
+    fn from(p: Poke) -> Self {
+        (p.path, p.raw)
+    }
+}
+
+impl Input {
+    pub fn from_json(text: &str) -> Result<Self, JsonError> {
+        Ok(serde_json::from_str(text)?)
+    }
+
+    /// The file's text, with its newline: an object of `ticks`, `keys` and
+    /// `pokes` in that order, each list one element to a line.
+    pub fn to_json(&self) -> String {
+        let parts = [
+            format!("  \"ticks\": {}", self.ticks),
+            format!("  \"keys\": {}", rows(&self.keys)),
+            format!("  \"pokes\": {}", rows(&self.pokes)),
+        ];
+        format!("{{\n{}\n}}\n", parts.join(",\n"))
+    }
+}
+
+/// A list one compact element to a line, or `[]`.
+fn rows<T: Serialize>(items: &[T]) -> String {
+    if items.is_empty() {
+        return "[]".to_owned();
+    }
+    let lines: Vec<String> = items
+        .iter()
+        .map(|x| format!("    {}", compact(x)))
+        .collect();
+    format!("[\n{}\n  ]", lines.join(",\n"))
+}

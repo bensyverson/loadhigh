@@ -1,6 +1,9 @@
 //! The `Target` enum and each target's profile (screen, RAM regions, OAM
 //! limits, banks, B and E, palettes, frame rate): the one source for check,
-//! budget and the interpreter.
+//! budget and the interpreter (06 ▸ The target seam).
+//!
+//! A second target is a new `Target` variant and its profile here; no other
+//! crate reads a machine figure from a literal.
 //!
 //! A core crate: it does no I/O, spawns no processes, and assumes no threads
 //! and no wall clock (design part 07 ▸ Portability).
@@ -15,8 +18,173 @@
     clippy::disallowed_types
 )]
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn crate_builds() {}
+use std::fmt;
+use std::str::FromStr;
+
+mod dmg;
+
+/// A machine a program builds for, keyed by target and region.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Target {
+    /// The original Game Boy (DMG), edition 1's one target.
+    Dmg,
+}
+
+/// A name that is no target's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnknownTarget(pub String);
+
+impl Target {
+    /// Every target, in declaration order.
+    pub const ALL: [Target; 1] = [Target::Dmg];
+
+    /// The name `game { target: … }` and the CLI use.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Target::Dmg => "dmg",
+        }
+    }
+
+    pub fn profile(self) -> &'static Profile {
+        match self {
+            Target::Dmg => &dmg::PROFILE,
+        }
+    }
+}
+
+impl fmt::Display for Target {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+impl FromStr for Target {
+    type Err = UnknownTarget;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Target::ALL
+            .into_iter()
+            .find(|t| t.name() == s)
+            .ok_or_else(|| UnknownTarget(s.to_owned()))
+    }
+}
+
+/// One target's machine facts. The write budget's figures are semantics,
+/// not tuning: they decide when a `double` flip shows and what `pending`
+/// reads, so changing one is an edition-level change (04 ▸ 7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Profile {
+    pub target: Target,
+    pub screen: Screen,
+    /// The background tile maps the hardware holds.
+    pub maps: Maps,
+    pub oam: Oam,
+    pub wram: Region,
+    pub hram: Region,
+    pub rom: Rom,
+    pub palettes: Palettes,
+    pub write_budget: WriteBudget,
+    pub frame_rate: FrameRate,
+}
+
+/// The visible screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Screen {
+    pub width_tiles: u16,
+    pub height_tiles: u16,
+    /// A tile's side in pixels.
+    pub tile_px: u16,
+}
+
+impl Screen {
+    pub const fn width_px(self) -> u16 {
+        self.width_tiles * self.tile_px
+    }
+
+    pub const fn height_px(self) -> u16 {
+        self.height_tiles * self.tile_px
+    }
+}
+
+/// The hardware's background maps: a `double` map uses two, and a map plus
+/// the window's rows must fit one's height (D-DOUBLE-WINDOW-ROWS).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Maps {
+    pub width_tiles: u16,
+    pub height_tiles: u16,
+    pub count: u8,
+}
+
+/// Object attribute memory: how many sprites exist and show on one line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Oam {
+    pub sprites: u8,
+    pub per_line: u8,
+}
+
+/// A RAM region: `len` bytes from `start`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Region {
+    pub start: u16,
+    pub len: u16,
+}
+
+impl Region {
+    /// The last address in the region.
+    pub const fn end(self) -> u16 {
+        self.start + (self.len - 1)
+    }
+}
+
+/// ROM banking.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rom {
+    pub bank_bytes: u32,
+    /// The most ROM the mapper addresses.
+    pub max_bytes: u32,
+}
+
+impl Rom {
+    pub const fn banks(self) -> u32 {
+        self.max_bytes / self.bank_bytes
+    }
+}
+
+/// How many palettes of each kind, and shades in each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Palettes {
+    pub background: u8,
+    pub object: u8,
+    pub shades: u8,
+}
+
+/// The write queue's drain costs, in byte-equivalents (04 ▸ 7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WriteBudget {
+    /// B: what one drain may spend.
+    pub budget: u32,
+    /// E: each entry's charge beyond its length.
+    pub entry: u32,
+    /// H: a lane's group header, once in a tick that lane has an entry.
+    pub group_header: u32,
+    /// F: a `double` map's flip.
+    pub flip: u32,
+    /// L: the switch to the `double` lane in a drain where both drain.
+    pub lane_switch: u32,
+    /// An entry splits where it would cross a page of this size.
+    pub page_bytes: u32,
+}
+
+/// The frame rate as an exact ratio.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FrameRate {
+    pub clock_hz: u32,
+    pub cycles_per_frame: u32,
+}
+
+impl FrameRate {
+    /// Frames per thousand seconds, truncated.
+    pub const fn millihertz(self) -> u32 {
+        (self.clock_hz as u64 * 1000 / self.cycles_per_frame as u64) as u32
+    }
 }

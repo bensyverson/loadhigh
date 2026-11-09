@@ -1,5 +1,9 @@
-//! The arithmetic primitives (fx and px multiply, `as`, division) and SIN, ATAN
-//! and rand: one source for both executors.
+//! The arithmetic primitives (fx and px multiply, `as`, division), SIN, ATAN
+//! and rand, and the line-breaking classes: one source for both executors
+//! (04 ▸ 6 is the definition; 07 ▸ Rust workspace).
+//!
+//! Values are raw: a [`Value`] holds its type's two's-complement bits read
+//! signed for a signed type, `fx` and `px` in 256ths.
 //!
 //! A core crate: it does no I/O, spawns no processes, and assumes no threads
 //! and no wall clock (design part 07 ▸ Portability).
@@ -14,8 +18,18 @@
     clippy::disallowed_types
 )]
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn crate_builds() {}
-}
+mod arith;
+mod convert;
+mod linebreak;
+mod literal;
+mod rand;
+mod scalar;
+mod trig;
+
+pub use arith::{ArithError, BinOp, SatOp, binop, common, compound, max, min, saturating};
+pub use convert::{Narrowing, ceil, checked_as, convert, floor, neg, round, shl, shr};
+pub use linebreak::{BreakClass, break_class};
+pub use literal::{Literal, LiteralError, fixed_literal};
+pub use rand::{DEFAULT_SEED, RandStream, xorshift16};
+pub use scalar::{SCALARS, Scalar, UnknownScalar, Value};
+pub use trig::{ATAN, Aim, BadDirs, SIN, SinTable, aim, atan2_byte, sin_index};
