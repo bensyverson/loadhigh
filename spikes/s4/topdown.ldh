@@ -80,8 +80,7 @@ actor Hero 16x16 sprite hero {
   on press right { last = Dir.right }
   on press a { await interact(self) }
   every frame {
-    let d = current_dir(last)
-    if d != Dir.none_held {             // GAP G34: no "no direction" value for Dir
+    if let d = current_dir(last) {      // G34: `Dir?`, narrowed before use (rulings ▸ Twelfth round 6)
       facing = d
       face(self, d)
       let blocked = OldMan.alive && touches_after(self, d, OldMan)
@@ -97,7 +96,7 @@ actor Hero 16x16 sprite hero {
 
 fn room_map() -> map { return if room == 1 { room1 } else { room2 } }
 
-fn current_dir(last: Dir) -> Dir {
+fn current_dir(last: Dir) -> Dir? {
   if last == Dir.up && held.up { return Dir.up }
   if last == Dir.down && held.down { return Dir.down }
   if last == Dir.left && held.left { return Dir.left }
@@ -106,7 +105,7 @@ fn current_dir(last: Dir) -> Dir {
   if held.down { return Dir.down }
   if held.left { return Dir.left }
   if held.right { return Dir.right }
-  return Dir.none_held
+  return none
 }
 
 proc face(h: Hero, d: Dir) {
@@ -176,7 +175,7 @@ actor OldMan 16x16 sprite oldman {
     let w = rand(90, 120)
     wait w
     let k = rand(0, 3)
-    let d = Dir.from(k)                      // GAP G37: an integer to an enum value
+    let d = k as Dir                         // G37: `as` to an enum, interpreter-checked (rulings ▸ Twelfth round 7)
     frame = if d == Dir.up { oldman.up } else if d == Dir.down { oldman.down } else { oldman.side }
     flip = d == Dir.left
     repeat 32 {                              // 16 px at 0.5 px a tick

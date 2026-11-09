@@ -67,7 +67,7 @@ fn cell_of(k: Kind, rot: u8, n: u8) -> Cell8 {
   return Cell8(x: s.x3, y: s.y3)
 }
 
-fn tile_of(k: Kind) -> u8 { return (k as u8) + 3 }    // GAP G13: tile names as values (bI…bL by index)
+fn tile_of(k: Kind) -> u8 { return (k as u8) + 3 }    // G13: G-4 gives field_tiles[(k as u8) + 3]; std.blocks (G16, paper) keeps u8 cells, so this stays
 
 // The well is the left of a 20×18 map that also holds the side panel; logic reads the
 // WRAM shadow (`ram`), and `double` gives a back buffer so a clear flips in at once (T5).
@@ -251,7 +251,7 @@ proc draw_piece() {
   for (n, b) in piece_cells {
     let c = cell_of(Play.kind, Play.rot, n)
     b.pos = ((Play.px + (c.x as i8) + 1) * 8, (Play.py + (c.y as i8)) * 8)
-    b.frame = Play.kind as u8
+    b.frame = block.frames[Play.kind as u8]   // G-4: a frame list is indexable (rulings ▸ Twelfth round 4)
   }
 }
 
@@ -259,7 +259,7 @@ proc draw_preview() {
   for (n, b) in preview_cells {
     let c = cell_of(Play.next, 0, n)
     b.pos = (112 + (c.x as i8) * 8, 16 + (c.y as i8) * 8)   // as draw_piece does; u8 * 8 is u16, which px refuses (S4(2) T :261)
-    b.frame = Play.next as u8
+    b.frame = block.frames[Play.next as u8]
   }
 }
 

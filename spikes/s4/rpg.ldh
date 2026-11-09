@@ -263,9 +263,10 @@ actor Hero: Gridded 16x16 sprite hero {
     wait until any_dir_held()
     let d = held_dir()
     face(self, d)
-    let moved = grid.push(self, d, world, world_tiles)
-    if moved {
-      await grid.slide(self, d, 16)            // 1 px a tick for one 16-px cell
+    let from = cell
+    grid.push(self, d, world)                  // the RPG has no Pushable, so nothing is ever shoved (GG-1, GG-3)
+    if cell != from {                          // record equality (rulings ▸ Twelfth round 2)
+      await grid.slide(self, d, 16, none)      // 1 px a tick for one 16-px cell
       hero_cell = cell
       await arrive(self)
     } else {
@@ -282,7 +283,7 @@ proc face(h: Hero, d: Dir) {
 }
 
 task arrive(h: Hero) {
-  let here = grid.tile_at(world, h.cell)       // GAP G6: no "tile under a cell" read in std.grid
+  let here = tile_at(world, h.cell.x, h.cell.y)   // G6: ruled (Twelfth round 4, 8)
   if here == world_tiles.grass {
     let hit = roll_encounter()
     if hit {
@@ -324,7 +325,7 @@ scene Overworld {
     suspend others {
       show_status()
       race { wait press b } with { wait press start }
-      clear(win)
+      clear(fixed)
     }
   }
   every frame when Hero.alive {
@@ -338,9 +339,9 @@ scene Overworld {
 
 proc show_status() {
   for (i, m) in party {
-    text "{m.name} L{m.level} HP{m.hp:3}/{m.max_hp:3} MP{m.mp:2}/{m.max_mp:2}" at (0, 13 + i) on win
+    text "{m.name} L{m.level} HP{m.hp:3}/{m.max_hp:3} MP{m.mp:2}/{m.max_mp:2}" at (0, 13 + i) on fixed
   }
-  text "G {gold:5}  POTIONS {potions}" at (0, 16) on win
+  text "G {gold:5}  POTIONS {potions}" at (0, 16) on fixed
 }
 
 // ---- battle --------------------------------------------------------------------
@@ -527,7 +528,7 @@ scene Battle {
   messages rows 3 at row 11
   every 8 {
     for (i, m) in party {
-      text "{m.name} {m.hp:3}/{m.max_hp:3} {m.mp:2}" at (1, 15 + i) on win
+      text "{m.name} {m.hp:3}/{m.max_hp:3} {m.mp:2}" at (1, 15 + i) on fixed
     }
   }
   music battle_song
@@ -625,7 +626,7 @@ test R5 "no battles on floor; 60..140 battles in 1,200 grass steps" {
   expect battles >= 60 && battles <= 140
   set hero_cell = Cell(x: 12, y: 20)              // an open floor field
   hold right for 16                               // GAP G11: no loop over test statements
-  expect within 20: grid.tile_at(world, Hero.cell) == world_tiles.floor
+  expect within 20: tile_at(world, Hero.cell.x, Hero.cell.y) == world_tiles.floor
 }
 
 test R6 "10 XP raises HERO to level 2 with HP max 36 and ATK 10" {

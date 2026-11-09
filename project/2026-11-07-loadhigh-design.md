@@ -81,7 +81,7 @@ Answers the [review](2026-11-07-loadhigh-design-review.md) (job leaf `U33DLI`) u
 | F19 `--on rom` tests | adopted: portable statements run on both targets; game-code calls are interpreter-only and reported as skipped on the ROM; `power_cycle` added; R4 rewritten portably | 07 ▸ ldh test |
 | F20 CLI inconsistencies | adopted: deferred verbs removed (usage error 2), `assets show`, `schema tables`, `test --std` in the table; warnings don't change exit codes; `rev` per file; gbcli's `parse_keys` named; `doctor` op replaces the nonexistent `version` op | 07 ▸ Verbs, gbcli |
 | F21 unstable codes | adopted: one prefix per severity, the catalog as the only source, a grep test; missing codes added; `todo` bodies became empty bodies | 08 |
-| F22 text over a scrolling background | adopted: a second window segment via the window's line counter, `text … on win at (c, r)`; L-TEXT-ON-BG-SCROLLING points at it | 04 §7, 05 ▸ HUD |
+| F22 text over a scrolling background | adopted: a second window segment via the window's line counter, `text … on fixed at (c, r)` (was `on win`, renamed by rulings ▸ Twelfth round 20, R4); L-TEXT-ON-BG-SCROLLING points at it | 04 §7, 05 ▸ HUD |
 | F23 DMG-first vs A6 | adopted (ruled): A6 out of edition 1, `both` backlogged | backlog, 05 ▸ Coverage |
 | F24 unverifiable inventory | adopted: the count and the word "inventory" withdrawn; the catalog's file:line citations are the evidence; rpg/S:45 dropped from L-SHARED-CURSOR. **Not rebuilt**: reconstructing a 54-item list from nine strain reports would have been a day of this leaf for a citation the rows already carry individually | 08 header, this index's paragraph |
 | N1 2 MB | adopted: 8 MiB (MBC5), overflow is against the declared cartridge | 06 ▸ Banking |
@@ -159,6 +159,10 @@ A short independent check of Revision 2's changed paragraphs, by Opus (`--as opu
 | x4 how `LcdOffLog` counts | adopted: white frames are counted from screenshots, `LcdOffLog` reported, its counting rule stated before the run | S3(e) |
 
 The checker could not run the grammar checker (no `uv` on its PATH); the main thread ran it after these edits (below the Status).
+
+## Revision 4 (2026-11-08)
+
+The twelfth rulings round ([rulings](2026-11-07-rulings-design-review.md) ▸ Twelfth round, rulings 1–20) is applied in the parts it rules on, each change marked **Revision 4** there (job leaf `tV3Y1D`): the language's S4(2) gaps G-1…G-7 in 03 and 04 (a one-screen legend spawn may cross a wait, record `==`, asset handles as run-time values, tile kinds typed by their tileset, a single kind's bare name as a reference, `Dir?`, `as` from `bool` and to an enum); the platformer and grid kernels' gaps PG-1…PG-5 and GG-1…GG-7 in 05 (with a proposed `max` rule, pending Ben, so the platformer's loop bounds come from the hitbox); S7's, S5's and S0's FAILs with their fallbacks in 04, 06, 07 and 10; animation and opposing directions in 04; the principle that nothing parsed is ignored in 01 and 08; the NES-readiness surface (R1–R7, with `win` renamed `fixed`) in 01, 02, 04, 05, 06 and 09, and in `scripts/ldh.lark`, its checker and the S4 corpus; spec A5 loosened to ± 4 frames; and gbcli's thirteenth-session protocol facts in 07 and 09.
 
 ## Status
 

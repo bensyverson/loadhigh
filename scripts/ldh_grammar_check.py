@@ -25,9 +25,11 @@ re-parse was tried and dropped, because Earley needs Lark's basic lexer, which
 cannot keep the contextual keywords contextual (`dmg` in `game X { target: dmg }`
 lexes as a keyword).
 
-This file also holds the two pieces of the language that are not in the .lark
+This file also holds the three pieces of the language that are not in the .lark
 grammar: the newline-termination rule (02-grammar.md ▸ Lexical rules), applied
-as a Lark postlexer over _NL and SEMI tokens, and the reserved-word list.
+as a Lark postlexer over _NL and SEMI tokens, the reserved-word list, and one
+check after the parse: a scene setting (`map`, `hud`, `messages`) inside an
+actor is D-SCENE-SETTING-IN-ACTOR (rulings ▸ Twelfth round 19).
 Tests: scripts/test_ldh_grammar_check.py.
 """
 
@@ -184,7 +186,7 @@ def build_parser(grammar_text=None, debug=False, strict=False):
                 yield Token(t.type, t.value, line=t.line, column=t.column)
 
     return Lark(_grammar(grammar_text), parser="lalr", lexer="contextual",
-                postlex=LdhPostLexer(), debug=debug, strict=strict)
+                postlex=LdhPostLexer(), debug=debug, strict=strict, propagate_positions=True)
 
 
 def strict_error(grammar_text=None):
@@ -203,12 +205,32 @@ def strict_error(grammar_text=None):
     return None
 
 
+# A scene setting parses in any owner body, so that an actor that declares one gets a
+# named diagnostic rather than a bare parse error (rulings ▸ Twelfth round 19: the
+# toolchain never silently ignores input it parsed).
+SCENE_SETTINGS = {"map_decl": "map", "hud_decl": "hud", "messages_decl": "messages"}
+
+
+def check_tree(tree):
+    """Checks that sit after the parse; return None or `line:col: message`."""
+    for actor in tree.find_data("actor"):
+        for body in actor.find_data("owner_body"):
+            for member in body.children:
+                name = getattr(member, "data", None)
+                if name in SCENE_SETTINGS:
+                    word = SCENE_SETTINGS[name]
+                    return (f"{member.meta.line}:{member.meta.column}: D-SCENE-SETTING-IN-ACTOR: "
+                            f"`{word}` is a scene setting; move it to the scene that shows this actor")
+    return None
+
+
 def check_code(parser, code):
-    """Parse one program; return None on success or `line:col: message`."""
+    """Parse one program and run the post-parse checks; return None on success or
+    `line:col: message`."""
     from lark.exceptions import UnexpectedInput
 
     try:
-        parser.parse(code)
+        tree = parser.parse(code)
     except ReservedWordError as e:
         return str(e)
     except UnexpectedInput as e:
@@ -217,7 +239,7 @@ def check_code(parser, code):
         exp = sorted(getattr(e, "expected", None) or getattr(e, "allowed", None) or [])
         exp = f"; expected one of {', '.join(exp[:8])}" if exp else ""
         return f"{e.line}:{e.column}: {got} ({e.__class__.__name__}){exp}"
-    return None
+    return check_tree(tree)
 
 
 def collect_conflicts(grammar_text=None):

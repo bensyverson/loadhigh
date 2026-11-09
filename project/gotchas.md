@@ -53,3 +53,7 @@ gbcli never reports Up with Down or Right with Left: it masks Down under Up and 
 ## 2026-11-08 — gbcli `sessions rm` needs `--with-checkpoints`; `EQU` exports miss the `.sym`
 
 `gbcli sessions rm` refuses a session that has checkpoints unless given `--with-checkpoints`. Constants exported with `EXPORT` on an `EQU` do not appear in the `.sym`, so a layout or a static model cannot find them there (S5 read S7's labels instead); reserve such data with a labeled `ds` if a tool must read it. The worktree-isolation check also refuses a Bash `for` loop and heredocs containing `$` strings such as gbcli pokes; write a script file.
+
+## 2026-11-08 — `python -I -m unittest <module>` cannot find `scripts/` tests
+
+Under `-I` the current directory is not on `sys.path`, so `python -I -m unittest test_ldh_grammar_check` (or a dotted path) fails to import even from inside `scripts/`. Run one class with `python -I -m unittest discover -s scripts -k TwelfthRound`, which puts `scripts/` on the path itself.

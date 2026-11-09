@@ -21,7 +21,7 @@ tileprops level_tiles { solid: [wall], oneway: [ledge], hazard: [spike, water1],
 sfx jump_sfx stomp_sfx coin_sfx die_sfx
 
 // 128×17 each, in their own banks; `edits` keeps collected coins gone (X3).
-map level1 cell 8 bank 2 edits 64 legend {
+map level1 cell 8 bank world1 edits 64 legend {
   '.': empty, '#': wall, '=': ledge, '^': spike, 'o': coin, 'D': door, '~': water1,
   'w': empty spawn Walker in walkers, 'C': empty spawn Checkpoint in checkpoints,
   'H': empty spawn Lift(dx: 48, dy: 0) in lifts, 'V': empty spawn Lift(dx: 0, dy: 32) in lifts,
@@ -44,7 +44,7 @@ map level1 cell 8 bank 2 edits 64 legend {
 {#*128}
 {#*128}
 """
-map level2 cell 8 bank 3 edits 64 legend {
+map level2 cell 8 bank world2 edits 64 legend {
   '.': empty, '#': wall, '=': ledge, '^': spike, 'o': coin, 'D': door, '~': water1,
   'w': empty spawn Walker in walkers, 'C': empty spawn Checkpoint in checkpoints,
   'H': empty spawn Lift(dx: 48, dy: 0) in lifts, 'V': empty spawn Lift(dx: 0, dy: 32) in lifts,
@@ -207,7 +207,7 @@ scene Play {
     if cx > camera.x + 96 { camera.x = cx - 96 }
     if cx < camera.x + 64 { camera.x = cx - 64 }
     camera.x = clamp(camera.x, 0, 128 * 8 - 160)
-    text "♥{lives}  ●{coins}" at (0, 0) on win
+    text "♥{lives}  ●{coins}" at (0, 0) on fixed
   }
   spawn Hero(pos: START)
   wait until next
@@ -248,7 +248,7 @@ test X3 "a collected coin stays gone after running 40 tiles right and back" in P
   expect within 4: coins >= 1
   hold right for 220                               // ≈ 40 tiles at 1.5 px a tick
   hold left for 220
-  expect platformer.tile_at(level1, 10, 6) == level_tiles.empty   // GAP G6
+  expect tile_at(level1, 10, 6) == level_tiles.empty   // G6: ruled (Twelfth round 4, 8)
   screen "x3-coin-gone.png" masking sprites, hud
 }
 

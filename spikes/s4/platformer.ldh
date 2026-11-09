@@ -107,7 +107,7 @@ proc animate(h: Hero) {
     h.anim = none                                   // GAP G5
     h.frame = if h.vel.y < 0 { hero.jump } else { hero.fall }
   } else if h.vel.x != 0 {
-    if h.anim != hero.run { h.anim = hero.run }
+    h.anim = hero.run                               // the same anim again is a no-op (rulings ▸ Twelfth round 18)
   } else {
     h.anim = none
     h.frame = hero.idle
@@ -147,7 +147,7 @@ proc take_coin(c: platformer.TileCell) {
   }
 }
 
-proc draw_hud() { text "♥{lives}  ●{coins}/8" at (0, 0) on win }
+proc draw_hud() { text "♥{lives}  ●{coins}/8" at (0, 0) on fixed }
 
 scene Level {
   hud top 1
@@ -241,8 +241,7 @@ test F6 "the 8th coin opens the door; touching it shows YOU WIN" in Level {
   set coins = 7
   set Hero.pos = (64, 112)                      // over the coin at row 15, col 8
   expect within 4: coins == 8
-  // PG-1: awaits Ben's ruling on comparing a tile read to a tiles name
-  expect platformer.tile_at(level, 19, 11) == level_tiles.door_open   // GAP G6
+  expect tile_at(level, 19, 11) == level_tiles.door_open   // G6: tile_at and tile values (rulings ▸ Twelfth round 4, 8)
   set Hero.pos = (144, 88)
   expect within 4: shown("YOU WIN")             // GAP G12
 }

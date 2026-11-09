@@ -162,7 +162,8 @@ Stresses: sequential scripts (NPC wandering, typed-out text), dialogue with a ch
 - **A2** With dialogue open, the Old Man and player do not move for 300 frames of held d-pad input.
 - **A3** Choosing NO, then talking again, asks the question again; choosing YES gives the key, and talking again says "Good luck."
 - **A4** Without the key the door blocks; with it, the door opens and stays open after visiting room 2 and returning.
-- **A5** Room transitions take 32 frames ± 2 and the player arrives facing away from the door.
+- **A5** Room transitions take 32 frames ± 4 and the player arrives facing away from the door.
+  > **Corrected 2026-11-08** (rulings ▸ Twelfth round 17): was "32 frames ± 2". A `cut fade 16 { goto X }` is 34 frames, at the old bound's edge, and 36 when the cut also loads tiles (S3(e)); ± 4 covers both.
 - **A6** On GBC the hero's palette differs from the Old Man's; on DMG both use the same gray palette.
 - **A7** The page "It's dangerous to go alone." fully prints in 54 frames ± 2 without A held, and immediately when A is held.
 

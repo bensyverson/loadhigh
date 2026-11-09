@@ -51,12 +51,15 @@ row: (IDENT ":")? cell+
 cell: literal | "-" (INT | FIXED) | path | "(" cell ("," cell)* ")"
 
 map: "map" IDENT map_opt* "legend" "{" legend_entry ("," legend_entry)* ","? TERM? "}" RAWSTRING
-map_opt: "cell" INT | "bank" ("auto" | INT) | "tiles" IDENT | "edits" INT | "ram" | "double"
+// `bank` names a group the compiler places in one bank, or `auto` (rulings ▸ Twelfth round 20, R5).
+map_opt: "cell" INT | "bank" ("auto" | IDENT) | "tiles" IDENT | "edits" INT | "ram" | "double"
 // A spawn may name the tile it stands on (`'*': target spawn Crate`); S4 edit E1.
 legend_entry: CHAR ":" (IDENT | IDENT? "spawn" IDENT ("(" args ")")? ("in" IDENT)? | "point" IDENT)
 
 ?asset: sprite | tiles | animtiles | picture | font | sfx | song | palette | tilepal
-sprite: "sprite" IDENT SIZE ("from" STRING ("dmg" STRING)?)? "(" IDENT ("," IDENT)* ")" anims?
+// An override names its target (`dmg "hero.dmg.png"`); the checker checks the name against
+// the Target enum (rulings ▸ Twelfth round 20, R6).
+sprite: "sprite" IDENT SIZE ("from" STRING (IDENT STRING)*)? "(" IDENT ("," IDENT)* ")" anims?
 anims: "{" (anim_def (TERM anim_def)*)? TERM? "}"
 anim_def: IDENT ":" "[" IDENT ("," IDENT)* "]" ("every" INT)?
 tiles: "tiles" IDENT ("from" STRING)? "(" IDENT ("," IDENT)* ")"
@@ -74,7 +77,10 @@ prop: IDENT ":" "[" IDENT ("," IDENT)* "]"
 fn: "fn" IDENT "(" params? ")" ("->" type)? block
 proc: "proc" IDENT "(" params? ")" ("->" type)? block
 task: "task" IDENT "(" params? ")" ("->" type)? block
-asm_item: "asm" ("fn" | "proc") IDENT "(" asm_params? ")" ("->" type "in" REG)? effect* "{" "model" block TERM? RAWSTRING TERM? "}"
+// Each raw body is tagged by its target (`gb """…"""`); the `model` is shared (rulings ▸
+// Twelfth round 20, R2). `REG` is the `gb` target's register set.
+asm_item: "asm" ("fn" | "proc") IDENT "(" asm_params? ")" ("->" type "in" REG)? effect* "{" "model" block TERM? asm_body+ "}"
+asm_body: IDENT RAWSTRING TERM?
 asm_params: asm_param ("," asm_param)*
 asm_param: IDENT ":" type "in" REG
 effect: "reads" "[" path ("," path)* "]" | "writes" "[" path ("," path)* "]" | "cycles" "<=" INT
@@ -86,7 +92,11 @@ scene: "scene" IDENT ("allow" "tear")? "{" owner_body "}"
 // Order (decls, fields, handlers, script) is checked, not parsed: D-ORDER.
 owner_body: (member (TERM member)*)? TERM?
 ?member: scene_decl | field | handler | stmt
-scene_decl: "map" IDENT ("[" expr "]")? | "hud" ("top" | "bottom") INT | "messages" "rows" INT "at" "row" INT  // `map`: rulings ▸ Sixth round 1
+// Scene settings parse in any owner body; ldh_grammar_check.check_tree rejects one inside an
+// actor (D-SCENE-SETTING-IN-ACTOR; rulings ▸ Twelfth round 19). `map`: rulings ▸ Sixth round 1.
+?scene_decl: "map" IDENT ("[" expr "]")? -> map_decl
+          | "hud" ("top" | "bottom") INT -> hud_decl
+          | "messages" "rows" INT "at" "row" INT -> messages_decl
 field: IDENT ":" type ("=" expr)?
 pool: "pool" IDENT ":" IDENT "[" (INT | IDENT) "]"  // a literal or a top-level let (rulings ▸ Tenth round 1)
 start_item: "start" IDENT
@@ -98,7 +108,9 @@ trigger: "on" "press" button | "on" "release" button
        | "every" (INT | "frame") | "when" expr
 button: "a" | "b" | "start" | "select" | "up" | "down" | "left" | "right"
 
-raster: "raster" IDENT "{" (band (TERM band)*)? TERM? "}"
+// The band's name, then what it moves, a target-neutral path such as `scroll.x` (rulings ▸
+// Twelfth round 20, R3); the checker knows the set (D-RASTER-TARGET).
+raster: "raster" IDENT path "{" (band (TERM band)*)? TERM? "}"
 band: "lines" INT ".." INT ":" expr
 
 // Test statements are grammatical only inside a test block (07-toolchain-cli.md).
@@ -143,7 +155,10 @@ if_let: "if" "let" pattern "=" expr block ("else" block)?
 match_stmt: "match" expr "{" (arm (_arm_sep arm)*)? _arm_sep? "}"
 _arm_sep: TERM | ","
 arm: pattern ("if" expr)? "=>" (expr | block)
-while_stmt: "while" expr ("max" INT)? block
+// `max` takes an expression the compiler evaluates for each call: literals, top-level `let`s,
+// pure `fn`s over them, and parameters every call site binds to such values (proposed with
+// rulings ▸ Twelfth round 11, PG-4, pending Ben; 03 ▸ Callables).
+while_stmt: "while" expr ("max" expr)? block
 loop_stmt: "loop" block
 repeat_stmt: "repeat" expr block
 for_stmt: "for" pattern "in" expr block
@@ -158,7 +173,7 @@ play_stmt: "play" IDENT
 music_stmt: "music" (IDENT | "stop" | "pause")
 anim_stmt: "anim" (IDENT | "none")
 text_stmt: "text" expr "at" "(" expr "," expr ")" ("on" layer)?
-layer: "bg" | "win"
+layer: "bg" | "fixed"  // `fixed` was `win` (rulings ▸ Twelfth round 20, R4)
 await_stmt: "await" wait_expr
 wait_stmt: "wait" (expr | "until" expr | "press" button | "release" button)
 yield_stmt: "yield"
@@ -191,8 +206,9 @@ cmp_op: "<" | "<=" | ">" | ">=" | "==" | "!="
 ?mul_expr: cast_expr | mul_expr ("*" | "/" | "%") cast_expr
 ?cast_expr: unary | unary ("as" | AS_BANG) type
 ?unary: ("-" | "~") unary | postfix
-?postfix: primary | postfix "." IDENT | postfix "[" expr "]" | postfix "(" args? ")"
-?primary: literal | IDENT
+?postfix: primary | postfix "." IDENT | postfix "." "map" -> map_of | postfix "[" expr "]" | postfix "(" args? ")"
+// Bare `map` is the current scene's map, `Level.map` a named scene's (rulings ▸ Twelfth round 3).
+?primary: literal | IDENT | "map" -> scene_map
         | "(" expr ("," expr)* ")"
         | "[" (expr ("," expr)* ","? TERM?)? "]"
         | if_expr

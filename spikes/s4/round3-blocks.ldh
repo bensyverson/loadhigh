@@ -54,7 +54,7 @@ task drop_piece() -> bool {                         // false if the piece can't 
   var landed = false
   loop {
     var moved = false
-    let dx: i8 = (held.right as i8) - (held.left as i8)   // GAP G53: bool to integer
+    let dx: i8 = (held.right as i8) - (held.left as i8)   // G53: `as` from bool is exact (rulings ▸ Twelfth round 7)
     if dx == 0 {
       das = 0
     } else if das == 0 || das == DAS_FIRST || das > DAS_FIRST && (das - DAS_FIRST) % DAS_REPEAT == 0 {

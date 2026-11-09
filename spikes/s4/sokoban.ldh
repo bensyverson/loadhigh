@@ -85,9 +85,7 @@ proc face(h: Hero, d: Dir) {
   if d == Dir.left || d == Dir.right { h.frame = hero.side; h.flip = d == Dir.left }
 }
 
-fn on_target(c: Cell) -> bool { return grid.tile_at(level(), c) == cells.target }   // GAP G6
-
-fn level() -> map { return LEVELS[level_no] }
+fn on_target(c: Cell) -> bool { return tile_at(Level.map, c.x, c.y) == cells.target }   // G6, G-3, G-4: ruled (Twelfth round 3, 4, 8)
 
 fn solved() -> bool { return all(crates, on_target(it.cell)) }
 
@@ -109,22 +107,22 @@ scene Level {
   goto Level
 }
 
-proc draw_hud() { text "L{level_no + 1}  MOVES {Level.moves:3}" at (0, 0) on win }
+proc draw_hud() { text "L{level_no + 1}  MOVES {Level.moves:3}" at (0, 0) on fixed }
 
 task step(h: Hero, d: Dir) {
   face(h, d)
   let from = h.cell
-  let pushing = any(Pushable, it.cell == ahead(from, d))
-  let moved = grid.push(h, d, level(), cells)
-  if !moved {
+  let shoved = grid.push(h, d, Level.map)       // the crate it shoved, if any (GG-1, GG-3)
+  if h.cell == from {                           // nothing moved; record equality (rulings ▸ Twelfth round 2)
     play bump_sfx
     return
   }
+  let pushing = shoved != none
   if pushing { play push_sfx }
   Level.history.push(Move(from: from, dir: d, pushed: pushing))
   Level.moves += 1
   draw_hud()
-  await grid.slide(h, d, 8)
+  await grid.slide(h, d, 8, shoved)            // the crate glides beside the hero (GG-3)
 }
 
 proc undo() {
@@ -134,7 +132,7 @@ proc undo() {
     if let c = grid.at(ahead(one, m.dir)) { grid.place(c, one) }   // GAP G27: grid.place invented
   }
   if Hero.alive {
-    grid.place(Hero, m.from)                    // GAP G28: a single kind as an argument
+    grid.place(Hero, m.from)                    // G28: a single kind as a reference (rulings ▸ Twelfth round 5)
     face(Hero, m.dir)
   }
   Level.moves -= 1

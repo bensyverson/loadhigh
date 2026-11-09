@@ -37,8 +37,8 @@ Codes are stable identifiers; a code is never reused. `fixable` means `ldh fix` 
 | D-MIXED-WIDTH | `u16 ticks with fx 0.5: fx holds ±127.996` | `(ticks as fx) * 0.5 (interpreter-checked), or use px` | review F3 |
 | D-MATCH-NOT-EXHAUSTIVE `fixable` | `match on Action misses Heal, Run` | `add the arms (fix inserts them with empty bodies)` | ruling 1 |
 | D-OPTIONAL-UNCHECKED | `w may be none here (spawn in walkers can fail)` | `use spawn … else { }, or if let w = …` | shmup CANNOT, scroller/T:147 |
-| D-OPTIONAL-VALUE | `u8? is not a type; only actor references are optional` | `use a union or a sentinel` | — |
-| D-REF-ACROSS-WAIT | `w: Walker is held across wait 30, and Walker can be killed (level.ldh:88)` (or `… is spawned from map level2's legend, so the streamer can despawn it`) | `declare it Walker? and narrow after the wait` | review F16; check m6 |
+| D-OPTIONAL-VALUE | `u8? is not a type; only actor references and Dir are optional` | `use a union or a sentinel` | — (**Revision 4:** `Dir?` allowed, rulings ▸ Twelfth round 6) |
+| D-REF-ACROSS-WAIT | `w: Walker is held across wait 30, and Walker can be killed (level.ldh:88)` (or `… is spawned from map level2's legend, and level2 is larger than the screen, so the streamer can despawn it`; **Revision 4:** a one-screen map's legend no longer counts, rulings ▸ Twelfth round 1) | `declare it Walker? and narrow after the wait` | review F16; check m6 |
 | D-SINGLE-KIND-UNGUARDED | `Ball.pos.y read in actor Paddle, which neither spawns Ball nor tests Ball.alive` | `wrap it in if Ball.alive { … }, or spawn Ball in this owner first` | review F16; check C2, m6 |
 | D-NOT-SINGLE-KIND | `Paddle.pos: Paddle has pool paddles, so there is no single slot` | `iterate the pool, or use paddles.first` | check m6 |
 | D-PROTOCOL-FIELD-MISSING | `actor Crate conforms to Pushable but has no field cell: Cell` | `add the field, or drop the conformance` | rulings ▸ Third round 1 |
@@ -66,7 +66,7 @@ Codes are stable identifiers; a code is never reused. `fixable` means `ldh fix` 
 | D-LINK-TWICE | `link called twice in tick: handler on press a at :12 and script at :30` | `one link exchange per tick; move one into the other` | 04 §10 (link is backlog; the code ships with it; check n3) |
 | D-BAND-NOT-TABLE | `band lines 48..144 computes curve * (line - 48) * (line - 48) / 256 per line (≈ 10k M-cycles)` | `precompute into a table and index it by line` | raster/S:33, review F8 |
 | D-WRAM-OVERFLOW | `scene Level1 needs 9,120 bytes; 8,192 available. Largest: pool walkers 1,536 (6 × 256)` (a slot never exceeds its 256-byte page, 06 ▸ Data layout; check n4) | `shrink a pool, or move fields to var` | — |
-| D-ROM-OVERFLOW | `bank 3 overflows by 1,200 bytes: map level2 (9,000) …` | `bank N on a map, or split the scene` | scroller banks |
+| D-ROM-OVERFLOW | `bank 3 overflows by 1,200 bytes: map level2 (9,000) …` | `put the map in its own bank group (bank level2_data), or split the scene` | scroller banks (**Revision 4:** `bank` takes a named group, rulings ▸ Twelfth round 20, R5) |
 | D-ASM-UNDECLARED-ACCESS | `asm present_road writes wCamX, not in writes []` | `add it to writes` | NESFab employs |
 | D-ASSET-MISSING | `sprite hero: assets/sprites/hero.png not found` | `add the file, or from "path"` | 09-assets |
 | D-ASSET-FRAME-COUNT | `hero.png has 4 frames; the declaration names 5` | `match the declaration to the sheet` | 09-assets |
@@ -77,8 +77,19 @@ Codes are stable identifiers; a code is never reused. `fixable` means `ldh fix` 
 | D-COND-SPELLING `fixable` | `a if c else b is spelled if c { a } else { b }` | `ldh fix rewrites it` | rulings ▸ 6; pong/T:56, battle.tick:33 |
 | D-ELSE-ON-NEW-LINE `fixable` | `else must share a line with the } before it` | `ldh fix joins them` | 02-grammar |
 | D-MAP-EDITS-OVERFLOW (interpreter, run time) | `map level1 recorded 65 edits; capacity 64` | `map … edits 128` | 05-runtime |
+| D-SCENE-SETTING-IN-ACTOR | `hud top 1 is a scene setting; actor Hero cannot declare it` (also `map`, `messages`) | `move it to the scene that shows this actor` | rulings ▸ Twelfth round 19 (the toolchain never silently ignores parsed input); `ldh_grammar_check` and its negative test |
+| D-KEYS-OPPOSING | `key script holds left and right together at tick 12; phase 1 reads that as neither` (a `test` block's `press`/`hold`, or `--keys`) | `release one before pressing the other` | S0 Qf7 (`s0-mash`); rulings ▸ Twelfth round 16; 04 §3 |
+| D-PLATFORMER-CELL-SIZE | `platformer.step reads map level2, which is cell 16; std.platformer needs cell 8 in edition 1` | `declare the map cell 8 (the hero's size is free)` | rulings ▸ Twelfth round 11 (PG-4) |
+| D-GRID-CELL-SIZE | `grid.push is passed map world, which is cell 8; std.grid needs cell 16 in edition 1` | `declare the map cell 16` | rulings ▸ Twelfth round 13 (GG-5) |
+| D-GRID-MAP-OPEN | `map level2 row 0, column 4 is not solid and Hero can reach it; grid.push would walk off the map` | `make the edge cell solid in the map's tileprops` | rulings ▸ Twelfth round 13 (GG-4) |
+| D-TILE-AT-TILESETS | `tile_at(m, …): m can hold level1 (tiles forest) and level2 (tiles cave); a tile kind needs one tileset` | `split the set, or use props_at, which needs none` | rulings ▸ Twelfth round 4, 8 |
+| D-RASTER-TARGET | `raster road scroll.z: a band moves scroll.x or scroll.y` | `name one of the targets listed` | rulings ▸ Twelfth round 20 (R3) |
+| D-UNKNOWN-TARGET | `sprite boss: nez is not a target; nearest: nes` (also an `asm` body's tag) | `use a target name: dmg` | rulings ▸ Twelfth round 20 (R2, R6) |
+| D-ASM-NO-BODY-FOR-TARGET | `asm proc present_road has no body for target nes (it has gb)` | `add a nes """…""" body, or build for dmg` | rulings ▸ Twelfth round 20 (R2); portability audit B20 |
+| D-TARGET-ONLY | `reg is in std.hw.gb; this build targets nes` | `move the access into a gb-only asm body, or build for dmg` | rulings ▸ Twelfth round 20 (R1); portability audit C1 |
+| D-LOOP-BOUND-NOT-CONSTANT (proposed with PG-4, pending Ben) | `while in proc touch has max span_cells(k.box_h), and k is not known at the call at :70` | `pass a top-level let, or write a literal bound` | rulings ▸ Twelfth round 11; 03 ▸ Callables |
 
-**Warnings** (`W-`, compile; `--deny-warnings` promotes): W-INEXACT-LITERAL `fixable` (`0.05 is not exact in fx; using 0.05078125 (13/256); neighbor 0.046875 (12/256)`; raster/S:21,36,65), W-SHIFT-SIGNED-DIVIDE (raster/S:14), W-TEXT-OVERFLOWS (rpg/S:250), W-INDEX-UNCHECKED, W-OAM-OVERSUBSCRIBED, W-RAW-REGISTER, W-MIXED-U32, W-UNREACHABLE (a statement after `goto`, `return` or `break` in the same block; `goto` diverges, 04 §3, check m4), W-PALETTE-COLORS-MERGE (two colors of a palette are one color in RGB555, which gbcli reaches by truncation; 09 ▸ The pipeline), W-SCENE-INHERITS-SCREEN (a scene with no `map` that writes no background in its first tick shows what the previous scene left; 04 §3 ▸ Lifecycle, rulings ▸ Eleventh round 2). Each has an entry in the same table format in the catalog file; they are listed here by name so the grep test has one place to look.
+**Warnings** (`W-`, compile; `--deny-warnings` promotes): W-INEXACT-LITERAL `fixable` (`0.05 is not exact in fx; using 0.05078125 (13/256); neighbor 0.046875 (12/256)`; raster/S:21,36,65), W-SHIFT-SIGNED-DIVIDE (raster/S:14; not raised for a `fn` whose whole body is one shift, the accepted floor-division spelling, and silenceable at the site, a form the design has not specified yet; rulings ▸ Twelfth round 10), W-TEXT-OVERFLOWS (rpg/S:250), W-INDEX-UNCHECKED, W-OAM-OVERSUBSCRIBED, W-RAW-REGISTER, W-MIXED-U32, W-UNREACHABLE (a statement after `goto`, `return` or `break` in the same block; `goto` diverges, 04 §3, check m4), W-PALETTE-COLORS-MERGE (two colors of a palette are one color in RGB555, which gbcli reaches by truncation; 09 ▸ The pipeline), W-SCENE-INHERITS-SCREEN (a scene with no `map` that writes no background in its first tick shows what the previous scene left; 04 §3 ▸ Lifecycle, rulings ▸ Eleventh round 2). Each has an entry in the same table format in the catalog file; they are listed here by name so the grep test has one place to look.
 
 ## Lint catalog (starter)
 
@@ -99,7 +110,7 @@ Lints are on by default at `lint` severity; `--deny` promotes one to an error in
 | L-DIVIDE-IN-LOOP | non-constant `/` or `%` in `every frame` | cost (06) |
 | L-SHARED-CURSOR | two `menu` results assigned to one field | rpg/S:133 |
 | L-SAVE-WITHOUT-HAS | `restore` with no `has_save` check in the scene | rpg/S:274 |
-| L-TEXT-ON-BG-SCROLLING | `text … on bg` in a scene with a moving camera; points at `on win` and the second window segment | shmup/S:20 |
+| L-TEXT-ON-BG-SCROLLING | `text … on bg` in a scene with a moving camera; points at `on fixed` and the second window segment (was `on win`; rulings ▸ Twelfth round 20, R4) | shmup/S:20 |
 | L-HARDCODED-MAP | an actor passing a map literal where its scene has a current map | topdown/T:153 |
 | L-INEXACT-DEFAULT-FIELD | a field default that is an inexact fx literal (W-INEXACT-LITERAL at a declaration) | raster |
 | L-LONG-FILE | a module over 400 lines | house principle |

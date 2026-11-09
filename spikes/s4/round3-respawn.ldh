@@ -10,7 +10,7 @@ sprite flag 8x16 (down)
 tiles level_tiles (empty, wall, spike, water1)
 tileprops level_tiles { solid: [wall], hazard: [spike, water1] }
 sfx die_sfx
-map level cell 8 bank 2 edits 64 legend { '.': empty, '#': wall, '^': spike, '~': water1 } """
+map level cell 8 bank world edits 64 legend { '.': empty, '#': wall, '^': spike, '~': water1 } """
 {.*128}
 {#*128}
 """

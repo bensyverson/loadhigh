@@ -25,11 +25,11 @@ Each service below names what is `std.hw` (asm plus a model) and what is `std` (
 
 **Interrupts.** The plan, the IME discipline and the bank-switch protocol are in [06-compilation.md](06-compilation.md) ▸ Interrupts. In short: VBlank handles a pending cut, then DMA, the register shadows, the drain and the flip, then **enables interrupts before the audio tick** so an early LYC split can preempt it; input is read by the tick, not the handler (04 §3); STAT is one table-driven handler; the timer runs only during cuts; serial and joypad are off in edition 1.
 
-**Camera and streaming.** For maps wider or taller than 32 cells, the runtime keeps the hardware map as a 32×32 ring and writes each newly revealed column or row from the map's ROM data, patched by the map's edit log (`map … edits N`: a per-map table of `(cell, tile)` edits; D-MAP-EDITS-OVERFLOW at run time in the interpreter, reported, never silent). That is how coins stay collected (specs X3) without a RAM copy of a 128×17 map. Cost per column: 18–32 bytes, inside B. (Streaming is outside edition 1's three games; the mechanism stays specified for the scroller's expressibility.)
+**Camera and streaming.** For maps wider or taller than 32 cells, the runtime keeps the hardware map as a 32×32 ring and writes each newly revealed column or row from the map's ROM data, patched by the map's edit log (`map … edits N`: a per-map table of `(cell, tile)` edits; D-MAP-EDITS-OVERFLOW at run time in the interpreter, reported, never silent). That is how coins stay collected (specs X3) without a RAM copy of a 128×17 map. Cost per column: 18–32 bytes, inside B. **Streaming is a runtime routine** (ruled, rulings ▸ Twelfth round 14; S7): one 18-tile column per 8 px scrolled, which may be split over two frames, with spawn points armed as their column arrives and actors **despawned once off-camera** (below). It is the one piece of the scroller that S7 could not measure, and **the acceptance test for the budget work in 06 ▸ Optimization passes is the paper scroller fitting with streaming in**. (Streaming is outside edition 1's three games; the mechanism stays specified for the scroller's expressibility.)
 
 **Maps and their storage** (04 §7): `ram` (a WRAM shadow, width × height bytes, for playfields; Sokoban's levels are 80 bytes each and only the current one is resident), `edits N` (ROM plus a log, for streamed maps), neither (ROM-only). The grid kernel reads cells from the shadow, never from VRAM.
 
-**Spawn points in maps.** A legend entry `'w': spawn Walker` in a map larger than the screen creates a spawn table with one state byte per point: *armed*, *live*, *spent*. The streamer arms a point when its column enters the activation band (2 tiles past the screen's right edge, specs X4) and spawns it; the runtime despawns an actor that falls 4 tiles behind the left edge and returns its point to *armed*; a `kill` by game code marks the point *spent*, so a squashed walker never respawns and a distance-removed one does (X4). That despawn is a kill without a `kill` statement, so a map-spawned kind counts as killable for D-REF-ACROSS-WAIT ([03-types.md](03-types.md) ▸ Actor references; check m6). In a one-screen map every point spawns at scene start. The table's bytes are counted in `budget --wram` (review F14).
+**Spawn points in maps.** A legend entry `'w': spawn Walker` in a map larger than the screen creates a spawn table with one state byte per point: *armed*, *live*, *spent*. The streamer arms a point when its column enters the activation band (2 tiles past the screen's right edge, specs X4) and spawns it; the runtime despawns an actor that falls 4 tiles behind the left edge and returns its point to *armed*; a `kill` by game code marks the point *spent*, so a squashed walker never respawns and a distance-removed one does (X4). That despawn is a kill without a `kill` statement, so a kind spawned from a streamed map's legend counts as killable for D-REF-ACROSS-WAIT ([03-types.md](03-types.md) ▸ Actor references; check m6). In a one-screen map every point spawns at scene start and nothing despawns, so a kind spawned only from one-screen legends is not killable on that account (**Revision 4 (2026-11-08, twelfth round 1):** every legend spawn counted, which blocked Sokoban's `grid.slide`; S4 G-1). The table's bytes are counted in `budget --wram` (review F14).
 
 **Save/SRAM.** The `saved` record is laid out by the compiler, prefixed by a magic, an edition number and a 16-bit checksum; the copy in and out of SRAM is `std.hw`; `save`, `restore`, `has_save` are `std` procs over it. `game { sram: 8k }` picks the cartridge type. Slot count is a game constant.
 
@@ -37,16 +37,16 @@ Each service below names what is `std.hw` (asm plus a model) and what is `std` (
 
 **Math tables.** `SIN`, `ATAN`, `rand` as defined in 04 §6, emitted from `ldh-tables`; `sqrt` is absent (nothing in the corpus used it; backlog).
 
-**Hardware access.** `reg.scx` etc. are `u8` lvalues; writing one outside a raster band or `asm` is W-RAW-REGISTER ("the raster schedule may overwrite this; declare a band").
+**Hardware access.** The raw registers live in `std.hw.gb.reg` and a file reaches them with `use std.hw.gb.reg`; then `reg.scx` etc. are `u8` lvalues, and writing one outside a raster band or `asm` is W-RAW-REGISTER ("the raster schedule may overwrite this; declare a band"). A build for a target other than `dmg` that uses one is D-TARGET-ONLY (**Revision 4 (2026-11-08, twelfth round 20, R1):** `reg.*` was in scope in every program).
 
 ## The runtime services written in LoadHigh
 
 **HUD and window.** `hud top N` / `hud bottom N` declared on a scene reserve N rows. Both use the hardware window: bottom is the window at WY = 144 − 8N; **top is the window at WY = 0, WX = 7, hidden from line 8N by an LYC entry at line 8N − 1 whose write lands in that line's HBlank** (ruled, rulings ▸ Third round 2; check C4): the STAT handler fires at the start of line 8N − 1, busy-waits on STAT's mode bits for mode 0, then writes WX = 167 (any value ≥ 167 hides the window without touching LCDC, which Pan Docs ▸ Window recommends over clearing the window bit mid-frame [V, as quoted in the check]) and LCDC with OBJ on (sprites are disabled above the split so they don't draw over the HUD; LCDC bit 1 may be toggled mid-frame [V ▸ LCDC]). Both values are loaded into registers before the wait, the LCDC one as `rLCDC | OBJ` read from the register so that a `double` scene's map bit survives the split (second check K3), so the two stores take 9 M-cycles after mode 0 is seen [I: `ld a,c` 1 + `ldh` 3 + `ld a,b` 1 + `ldh` 3, plus up to 8 for the poll's granularity]; with objects off above the split and the window on, line 8N − 1's mode 3 is at most 172 + 7 + 6 = 185 dots, so its HBlank is at least 456 − 80 − 185 = 191 dots ≈ 48 M-cycles [I from Pan Docs ▸ Rendering's figures], and the writes land with room to spare. The busy-wait costs the tick at most one line, ≈ 114 M-cycles, charged by `ldh budget`; a chained mode-0 interrupt would avoid it but needs a STAT rewrite, which on DMG raises a spurious STAT interrupt [V Pan Docs ▸ STAT, as cited in the check], so edition 1 busy-waits. The VBlank handler restores WX = 7, the LCDC shadow (window on, OBJ off) and LYC = 8N − 1 every frame from the register shadows (04 §7). **The window's line counter advances only on lines where the window is drawn** [V review, Pan Docs ▸ Window], and a window hidden by WX is not drawn, so when a top HUD and a message box share a frame, the box's rows are laid out in the window map *after* the HUD's N rows, and the compiler places them; an author never sees the counter. `messages rows R at row Y` declares the box; `say` and `dialog` draw into it. A second window segment (04 §7) is an LYC entry at line 8r − 1 whose HBlank write sets WX back to 7. The split schedule is built by the compiler from the scene's HUD, window and `raster` declarations together.
 > **Revision 2 (2026-11-07).** Revision 1 fired the split at line 8N and cleared LCDC's window bit from the table-driven handler, whose write lands 28–33 M-cycles after the request against the 20 M-cycle mode 2 of that line, so the window would have ended mid-line (check C4). Ruled and corrected above.
 
-**Raster bands.** One STAT handler driven by a per-scene schedule: for a band that is constant per frame, one LYC entry; for a band that varies per line (`road[line]`), a 144-byte table in WRAM double-buffered and filled in phase 6 by a LoadHigh `std` proc (the fill is a table copy or a `sin` lookup per line, never open arithmetic: D-BAND-NOT-TABLE), with the handler doing one `ld a,[hl+]; ldh [rSCX],a` per line. The write must land in mode 0 or the following mode 2 (SCX is latched at the start of mode 3 [V raster/S:31, citing Pan Docs ▸ Scrolling]); the handler's worst case against the shortest mode 0 (87 dots ≈ 22 M-cycles [V Pan Docs ▸ Rendering]) is spike S3(c)'s measurement, and its per-line cost is charged to the tick budget ([06-compilation.md](06-compilation.md) ▸ Budgets).
+**Raster bands.** A band is declared `raster road scroll.x { … }` (rulings ▸ Twelfth round 20, R3); on the `dmg` target `scroll.x` is SCX and `scroll.y` SCY. One STAT handler driven by a per-scene schedule: for a band that is constant per frame, one LYC entry; for a band that varies per line (`road[line]`), a 144-byte table in WRAM double-buffered and filled in phase 6 by a LoadHigh `std` proc (the fill is a table copy or a `sin` lookup per line, never open arithmetic: D-BAND-NOT-TABLE), with the handler doing one `ld a,[hl+]; ldh [rSCX],a` per line. The write must land in mode 0 or the following mode 2 (SCX is latched at the start of mode 3 [V raster/S:31, citing Pan Docs ▸ Scrolling]); the handler's worst case against the shortest mode 0 (87 dots ≈ 22 M-cycles [V Pan Docs ▸ Rendering]) is spike S3(c)'s measurement, and its per-line cost is charged to the tick budget ([06-compilation.md](06-compilation.md) ▸ Budgets).
 
-**Text and font.** A built-in 8×8 font (ASCII 32–126 plus `♥ ● ▼ ▶`), replaceable by `font name from "file.png"`. `text` queues tile writes; `center(t, row)`; `clear(layer)`; `say` word-wraps into the declared message box and waits for A with the ▼ glyph; `dialog pages choice […]` as in the bake-off's common runtime. Typing speed is a game-level constant.
+**Text and font.** A built-in 8×8 font (ASCII 32–126 plus `♥ ● ▼ ▶`), replaceable by `font name from "file.png"`. `text` queues tile writes; `center(t, row)`; `clear(layer)`, where a layer is `bg` or `fixed` (was `win`; rulings ▸ Twelfth round 20, R4); `say` word-wraps into the declared message box and waits for A with the ▼ glyph; `dialog pages choice […]` as in the bake-off's common runtime. Typing speed is a game-level constant.
 
 **Menus.** `menu` is a `std` task (04 §9): cursor glyph, wrap, axis, disabled indexes, `targets`, start index. Its cursor state is in the caller's frame.
 
@@ -81,13 +81,14 @@ actor Hero 16x16 hitbox 12x15 sprite hero {
 
 #### The bodies (edition 1)
 
-Written 2026-11-07 so that S1 (D6), S2 (gap 4) and S7 run one kernel instead of each inventing one; the interpreter runs this source and the compiler lowers it, so the oracle compares one program. **The model is the spec's, literally** (specs ▸ 3): Left or Right held adds `accel` up to `max_x`; neither (or both) brakes by `decel` to 0; gravity adds `gravity` up to `max_fall` every tick, grounded or not, so a standing hero sinks 0.25 px into the floor each tick and is snapped back, which is how the ground is found; a jump *replaces* that tick's gravity with `jump` (F2's arithmetic: 4 + 3.75 + … + 0.25 = 34); releasing A while `vel.y < release` sets `vel.y = release` (F3); one-way tiles stop a hero only when falling with its feet strictly above the tile's top before the move, as the body's `was_bottom < cell_start(r)` says (F8; corrected 2026-11-08: this said "at or above", which reads as `<=`, a mutant S2's oracle distinguishes); and the axes resolve separately, x first, each against the cells its leading edge enters. Hazards, pickups and the exit are found by overlap after both moves.
+Written 2026-11-07 so that S1 (D6), S2 (gap 4) and S7 run one kernel instead of each inventing one; the interpreter runs this source and the compiler lowers it, so the oracle compares one program. **The model is the spec's, literally** (specs ▸ 3): Left or Right held adds `accel` up to `max_x`; neither brakes by `decel` to 0 (both held reads as neither, 04 §3 phase 1, so the "both brakes" case is gone; **Revision 4 (2026-11-08, twelfth round 16)**); gravity adds `gravity` up to `max_fall` every tick, grounded or not, so a standing hero sinks 0.25 px into the floor each tick and is snapped back, which is how the ground is found; a jump *replaces* that tick's gravity with `jump` (F2's arithmetic: 4 + 3.75 + … + 0.25 = 34); releasing A while `vel.y < release` sets `vel.y = release` (F3); one-way tiles stop a hero only when falling with its feet strictly above the tile's top before the move, as the body's `was_bottom < cell_start(r)` says (F8; corrected 2026-11-08: this said "at or above", which reads as `<=`, a mutant S2's oracle distinguishes); and the axes resolve separately, x first, each against the cells its leading edge enters. Hazards, pickups and the exit are found by overlap after both moves.
 
 Counting conventions, which the spec leaves open and F4 pins: **coyote** frame *n* is the *n*th tick after the `step` that left the ground, and a press jumps on frames 1–6; **buffer**: a press is remembered on its own tick and the next 4, so it jumps on the first tick that starts grounded if it came at most 4 ticks before it (a bit-exact model of these bodies, run on the corpus map, gives F1 1.5, F2 34, F3 6.5, coyote frames 1–6 and F8 landing at y 16 [I: a scratch Python model of the bodies below, not repo tooling]).
 
 **The one map read the kernel needs** (gap PG-1 below). Nothing in parts 3 and 4 reads a map cell, so the bodies use one built-in, recommended to sit beside `settile`:
 
 - `props_at(m: map, cx: i16, cy: i16) -> TileProps`, a `fn`. It reads the cell's *current* tile (a `ram` map's shadow, so a `settile` earlier in the tick is seen and a collected coin is never reported twice; the ROM data for a map never written) and returns that tile's properties from its tileset's `tileprops` (09 ▸ Tile-kind properties). **A cell whose column is outside the map is `solid`** (the screen's sides are walls), **otherwise a cell whose row is outside it has no properties** (so a pit falls out).
+- `tile_at(m: map, cx: i16, cy: i16)`, a `fn` beside `props_at` (ruled, rulings ▸ Twelfth round 8): the cell's current tile kind, of the map's tileset's type (03 ▸ Asset handles; `tile_at(level, 19, 11) == level_tiles.door_open`). A cell outside the map has no tile kind, so reading one is a precondition the interpreter checks (it stops), where `props_at` answers for it. The kernels need only `props_at`; `tile_at` is for authors and tests (S4 G6).
 - `TileProps` is a record the compiler declares, one `bool` per property name in the program's `tileprops` declarations, always including `solid`, `oneway`, `hazard`, `pickup` and `exit`; a tileset that does not list a name has it false on every tile. Because it is an ordinary record read with `.solid`, it needs no tile-value type, so it does not wait on S4's G-4. On the ROM it is one flag byte per tile kind in a ROM table, and `.solid` is a bit test.
 
 ```ldh
@@ -99,7 +100,7 @@ record Body {                                // the author's tuning, a top-level
   gravity: fx, max_fall: fx,                 // px/f², px/f terminal
   jump: fx, release: fx,                     // vel.y on a jump; the rise a release cuts to
   coyote: u8, buffer: u8,                    // ticks of ledge grace, ticks a press is kept
-  box_x: u8 = 2, box_y: u8 = 1,              // the hitbox inside the sprite (PG-2)
+  box_x: u8 = 2, box_y: u8 = 1,              // the hitbox inside the sprite: 12x15 bottom-centered in 16x16 (PG-2)
   box_w: u8 = 12, box_h: u8 = 15,
 }
 record State {
@@ -121,13 +122,13 @@ proc control(inout vel: vel2, inout body: State, k: Body) {
 }
 
 proc accelerate(inout vel: vel2, k: Body) {
-  if held.right && !held.left {
+  if held.right {                            // phase 1 never reports Left and Right together (04 §3)
     vel.x += k.accel
     if vel.x > k.max_x { vel.x = k.max_x }
-  } else if held.left && !held.right {
+  } else if held.left {
     vel.x -= k.accel
     if vel.x < -k.max_x { vel.x = -k.max_x }
-  } else if vel.x > 0 {                      // neither or both: brake to a stop
+  } else if vel.x > 0 {                      // neither: brake to a stop
     vel.x -= k.decel
     if vel.x < 0 { vel.x = 0 }
   } else if vel.x < 0 {
@@ -177,14 +178,14 @@ proc move_x(inout pos: v2, inout vel: vel2, k: Body, level: map) {
   if vel.x > 0 {
     let edge = box_right(pos, k)
     let c = cell_of(edge)
-    if col_blocks(level, c, r0, r1) {
+    if col_blocks(level, c, r0, r1, k) {
       pos.x = ceil(pos.x) - (edge - cell_start(c) + 1)     // last pixel just left of column c
       vel.x = 0
     }
   } else {
     let edge = box_left(pos, k)
     let c = cell_of(edge)
-    if col_blocks(level, c, r0, r1) {
+    if col_blocks(level, c, r0, r1, k) {
       pos.x = floor(pos.x) + (cell_start(c + 1) - edge)    // first pixel at column c + 1
       vel.x = 0
     }
@@ -200,7 +201,7 @@ proc move_y(inout pos: v2, inout vel: vel2, k: Body, level: map) -> bool {
     let edge = box_bottom(pos, k)
     let r = cell_of(edge)
     let from_above = was_bottom < cell_start(r)          // feet clear of row r before the move (F8)
-    if row_blocks(level, r, c0, c1, from_above) {
+    if row_blocks(level, r, c0, c1, from_above, k) {
       pos.y = ceil(pos.y) - (edge - cell_start(r) + 1)     // feet on row r's top
       vel.y = 0
       return true
@@ -208,7 +209,7 @@ proc move_y(inout pos: v2, inout vel: vel2, k: Body, level: map) -> bool {
   } else if vel.y < 0 {
     let edge = box_top(pos, k)
     let r = cell_of(edge)
-    if row_blocks(level, r, c0, c1, false) {             // a ceiling; one-way tiles let a rise through
+    if row_blocks(level, r, c0, c1, false, k) {          // a ceiling; one-way tiles let a rise through
       pos.y = floor(pos.y) + (cell_start(r + 1) - edge)
       vel.y = 0
     }
@@ -222,16 +223,16 @@ proc touch(inout body: State, pos: v2, k: Body, level: map) -> Hit {
   let c1 = cell_of(box_right(pos, k))
   let r1 = cell_of(box_bottom(pos, k))
   var r = cell_of(box_top(pos, k))
-  while r <= r1 max 3 {
-    touch_row(&body, &hit, level, r, c0, c1)
+  while r <= r1 max span_cells(k.box_h) {    // bounds from the declared hitbox (PG-4)
+    touch_row(&body, &hit, level, r, c0, c1, k)
     r += 1
   }
   return hit
 }
 
-proc touch_row(inout body: State, inout hit: Hit, level: map, r: i16, c0: i16, c1: i16) {
+proc touch_row(inout body: State, inout hit: Hit, level: map, r: i16, c0: i16, c1: i16, k: Body) {
   var c = c0
-  while c <= c1 max 3 {
+  while c <= c1 max span_cells(k.box_w) {
     let p = props_at(level, c, r)
     if p.hazard { body.hurt = true }
     if p.exit { hit.exit = true }
@@ -249,18 +250,18 @@ fn solid_at(m: map, x: px, y: px) -> bool {  // the walkers' wall and ledge prob
   return props_at(m, cell_of(x as i16), cell_of(y as i16)).solid
 }
 
-fn col_blocks(m: map, c: i16, r0: i16, r1: i16) -> bool {
+fn col_blocks(m: map, c: i16, r0: i16, r1: i16, k: Body) -> bool {
   var r = r0
-  while r <= r1 max 3 {
+  while r <= r1 max span_cells(k.box_h) {
     if props_at(m, c, r).solid { return true }
     r += 1
   }
   return false
 }
 
-fn row_blocks(m: map, r: i16, c0: i16, c1: i16, ledges: bool) -> bool {
+fn row_blocks(m: map, r: i16, c0: i16, c1: i16, ledges: bool, k: Body) -> bool {
   var c = c0
-  while c <= c1 max 3 {
+  while c <= c1 max span_cells(k.box_w) {
     let p = props_at(m, c, r)
     if p.solid || (ledges && p.oneway) { return true }
     c += 1
@@ -275,6 +276,8 @@ fn box_top(pos: v2, k: Body) -> i16 { return (pos.y as i16) + k.box_y }
 fn box_bottom(pos: v2, k: Body) -> i16 { return (ceil(pos.y) as i16) + k.box_y + k.box_h - 1 }
 fn cell_of(p: i16) -> i16 { return p >> TILE_SHIFT }       // floor(p / 8), negatives too
 fn cell_start(c: i16) -> i16 { return c << TILE_SHIFT }
+// The most cells a box n px long can touch at a fraction: its n + 1 pixels, worst aligned.
+fn span_cells(n: u8) -> u8 { return ((((n as u16) + 7) >> TILE_SHIFT) as u8) + 1 }
 ```
 
 **Typing notes** (parts 3 and 4 as written; each step that is not obvious):
@@ -282,39 +285,41 @@ fn cell_start(c: i16) -> i16 { return c << TILE_SHIFT }
 - *Literals.* In `Body(accel: 0.125, …, max_fall: 4, jump: -4, coyote: 6, …)` each literal takes its field's type (03 ▸ Literals): `4` and `-4` are `fx`, `6` is `u8`; every spec constant is a multiple of 1/256, so none warns W-INEXACT-LITERAL. `vel.x > 0`, `vel.x = 0`: an integer literal beside an `fx` operand is `fx` (04 §6, last row).
 - *`fx` stays `fx`.* `vel.x += k.accel` computes in `vel.x`'s type (04 §6 ▸ Compound assignment); `vel.x > k.max_x` compares two `fx`; `-k.max_x` is `fx`. No integer meets an `fx`, so D-MIXED-WIDTH cannot arise.
 - *Positions.* `pos.x += vel.x` is `px += fx`: the right side converts exactly to `px`. Every snap is written `ceil(pos.x) - (i16 expression)` or `floor(…) + (…)`: `ceil`/`floor` return `px` with a zero fraction (04 §6 ▸ Rounding), and `px` with `i16` is `px`, so **no integer is ever converted *to* `px`**, which matters because no `as` row does that conversion.
-- *Pixels and cells are `i16`.* `pos.x as i16` floors (04 §6, the `as` row) and is always in range, since a `px`'s integer part is exactly an `i16`, so the interpreter's check never fires. `i16 + u8` (`… + k.box_x`) is `i16` by the mixed-signedness row; `- 1` keeps `i16`. `cell_of` and `cell_start` keep `i16`, reading a shift as keeping its left operand's type (PG-3). `c as u8` in `touch_row` is an interpreter-checked narrowing that cannot fail: only an in-map cell has `pickup`.
+- *Pixels and cells are `i16`.* `span_cells` widens to `u16` before adding 7, so a 255-px box cannot wrap, and narrows a value of at most 33 back to `u8`. `pos.x as i16` floors (04 §6, the `as` row) and is always in range, since a `px`'s integer part is exactly an `i16`, so the interpreter's check never fires. `i16 + u8` (`… + k.box_x`) is `i16` by the mixed-signedness row; `- 1` keeps `i16`. `cell_of` and `cell_start` keep `i16`, reading a shift as keeping its left operand's type (PG-3). `c as u8` in `touch_row` is an interpreter-checked narrowing that cannot fail: only an in-map cell has `pickup`.
 - *No built-in with unstated types.* The bodies use no `min`, `max`, `clamp`, `abs` or `sign`, whose types S4 found unstated (G-8): caps are `if` and assignment.
 - *Callables and effects.* `control`, `step`, `move_x`, `move_y`, `touch`, `touch_row`, `accelerate`, `apply_gravity`, `try_jump` write through `inout` and so are `proc`s; none waits, spawns, plays or calls `rand`, so D-PROC-WAITS cannot arise and the example's `play land` stays the author's. The queries only read, so they are `fn`s. `control` reads the tick's input latch (`held`, `pressed`, `released`; 04 §3 phase 1); `step` reads `level`'s cells. Every proc call is a statement or a whole right-hand side (`let landed = move_y(…)`, `var hit = touch(…)`), so D-PROC-IN-EXPRESSION cannot arise; `hit` is `var` because a field is written after the call.
 - *Exclusivity.* The author's call passes three distinct fields of `self` (`&self.pos, &vel, &body`) beside a ROM `let` and a map handle, as S4 checked. Inside, each call passes distinct `inout` parameters onward (`&pos, &vel`; `&body, &hit`, the second a local), and `touch(&body, pos, …)` passes `pos` read-only beside `&body`, a different place. None of these procs reads or writes a global, scene field or actor field, so there is nothing else to overlap.
-- *Loops.* Every `while` carries `max 3`: a box at most 16 px wide or tall, at any fraction, covers at most 3 cells on that axis (17 pixels span at most 3 cells of 8). No loop nests inside another in one body (PG-5), and none is a `loop`.
+- *Loops.* Every `while` carries `max span_cells(k.box_w)` or `max span_cells(k.box_h)`: a box n px long, at any fraction, covers n + 1 pixels and so at most ⌊(n + 7) / 8⌋ + 1 cells on that axis (3 for the hero's 12 and 15, 4 for 24, 5 for 32). `k` is the author's top-level `let` at every call, so the compiler evaluates each bound per call under the proposed `max` rule (03 ▸ Callables; pending Ben) and `ldh budget` charges the exact figure. (**Revision 4 (2026-11-08, twelfth round 11, PG-4):** every bound was `max 3`, which assumed a hitbox of at most 16 px; the queries now take `k` to read it.) `touch_row`'s loop runs inside `touch`'s through a call, so by PG-5's ruling its count restarts per entry and the pair's total is the product, 9 for the hero. None is a `loop`.
 - *Precondition, not checked:* no axis moves more than one cell (8 px) per tick, or a thin floor can be skipped. The spec's fastest speed is 4 px a tick; a test that `set`s a larger velocity is outside the kernel's contract.
 
 **Bit-determinism.** Every value is an integer or fixed-point type with one rounding rule per operation (04 §6), there is no division, no `rand` and no input other than the phase-1 latch, the cell scans run in a fixed order (rows top to bottom, columns left to right), and `props_at` reads the shadow as the tick has written it. So the interpreter and the ROM compute the same bits from the same state, which is what S2 compares.
 
 **Cost per call, an estimate for S7 to test** [I: from `spikes/patterns.md`'s rows, not measured; ±40%]. `props_at` has no row: it is a runtime routine like `__spawn` (patterns ▸ 10), estimated at ~175 M-cycles a call (two 16-bit range checks, row × 20 by shifts, the shadow load, the flag-table load, and the call's argument copies). A box-edge `fn` is ~70–105 M (two address arguments, a `ceil` test, two `u8` adds), `cell_of` ~40 M (three `sra h` / `rr l` pairs plus the call), a field reached through `inout` ~14 M of addressing (rows L7 + A4) before its bytes, and an `fx` field `+=` from a ROM record field ~40 M. That gives **`control` ≈ 500–600 M** and **`step` ≈ 3,400 M standing, ≈ 4,300 M running on flat ground, ≈ 5,900 M worst case** (3 × 3 cells overlapped, both axes moving and snapping); `touch` is about 40% of `step` and `props_at` about half of all of it (8–15 calls a tick). One hero therefore costs ≈ 4,000–6,500 M of a frame's 17,556 [I: 70,224 dots ÷ 4], 23–37%. The levers, if S7 finds it too slow, in order: specialize `props_at` per constant map (`level` is a compile-time handle, so its width, base and flag table are constants, and an inlined read is ~40 M), compute the box edges once per `step` instead of once per piece, and only then `asm` with a `model`.
 
-**Gaps these bodies hit** (each a design question; the bodies use the recommended answer):
+**Gaps these bodies hit** (each a design question; the bodies used the recommended answer, and each now says how it was ruled):
 
-- **PG-1. How does LoadHigh code ask what a map cell holds?** No built-in reads a map, and S4 met the same hole three times (G6 `tile_at`, G30 `solid_at`, G-4 tile values). *Recommend:* `props_at` and `TileProps` as above, beside `settile`, with the out-of-map rule stated there; `std.grid` could then drop `push`'s `props` parameter. `exit` joins 05's four standard property names because both platformers (one-screen and scroller) end a level at a door; that is a choice for Ben, not forced.
-- **PG-2. Where does a hitbox smaller than its sprite sit when the author writes no `at`?** 03 and 04 do not say, and `step` receives only `pos`, so it cannot read the actor's hitbox and `Body` repeats it. *Recommend:* bottom-centered (`hitbox 12x15` in a 16×16 sprite sits at (2, 1)), which is what the corpus's F8 assumes (landing on y 32 leaves `pos.y` at 16) and what `Body`'s defaults copy; a `step` that takes the actor would remove the copy, at the cost of the 05 signature S4 typed.
-- **PG-3. Does a shift keep its left operand's type, and how does an author say a signed `>>` is meant as floor division?** 04 §6's result table lists `+ - * / %` and comparisons, not `<<`/`>>`; W-SHIFT-SIGNED-DIVIDE would fire on `cell_of`, where the floor is the point (`/ 8` would put pixel −1 in cell 0). *Recommend:* state that shifts keep the left type, and let a `fn` whose body is one shift (as here) be the accepted spelling, or allow the lint to be silenced at the site.
-- **PG-4. Is the platformer kernel only for 8-pixel cells?** A body cannot read a map's `cell` size, so `TILE_SHIFT` fixes it. *Recommend:* yes for edition 1 (both platformer specs use 8 px tiles), with a diagnostic when `step` or `solid_at` is passed a `cell 16` map.
-- **PG-5. Does `max N` on a loop inside another loop count per entry or per call?** 03 says that in a `fn` or `proc` the count is "simply per call", which read literally bounds a nested loop's *total*. The bodies avoid the question by putting the inner loop in its own `proc` (`touch_row`). *Recommend:* say "per entry to the loop".
+- **PG-1. How does LoadHigh code ask what a map cell holds?** No built-in reads a map, and S4 met the same hole three times (G6 `tile_at`, G30 `solid_at`, G-4 tile values). *Recommend:* `props_at` and `TileProps` as above, beside `settile`, with the out-of-map rule stated there; `std.grid` could then drop `push`'s `props` parameter. `exit` joins 05's four standard property names because both platformers (one-screen and scroller) end a level at a door; that is a choice for Ben, not forced. **Ruled** (rulings ▸ Twelfth round 8): `props_at` as stated, **plus `tile_at(map, cx, cy)`** returning the cell's tile kind (above); `exit` is a standard property name; `std.grid`'s `push` drops `props` (GG-1).
+- **PG-2. Where does a hitbox smaller than its sprite sit when the author writes no `at`?** 03 and 04 do not say, and `step` receives only `pos`, so it cannot read the actor's hitbox and `Body` repeats it. *Recommend:* bottom-centered (`hitbox 12x15` in a 16×16 sprite sits at (2, 1)), which is what the corpus's F8 assumes (landing on y 32 leaves `pos.y` at 16) and what `Body`'s defaults copy; a `step` that takes the actor would remove the copy, at the cost of the 05 signature S4 typed. **Ruled** (rulings ▸ Twelfth round 9): bottom-centered by default, stated in 01 ▸ Actor body; `Body` still copies the box.
+- **PG-3. Does a shift keep its left operand's type, and how does an author say a signed `>>` is meant as floor division?** 04 §6's result table lists `+ - * / %` and comparisons, not `<<`/`>>`; W-SHIFT-SIGNED-DIVIDE would fire on `cell_of`, where the floor is the point (`/ 8` would put pixel −1 in cell 0). *Recommend:* state that shifts keep the left type, and let a `fn` whose body is one shift (as here) be the accepted spelling, or allow the lint to be silenced at the site. **Ruled as recommended** (rulings ▸ Twelfth round 10): 04 §6 ▸ Shifts and 03 ▸ Division and shifts.
+- **PG-4. Is the platformer kernel only for 8-pixel cells?** A body cannot read a map's `cell` size, so `TILE_SHIFT` fixes it. *Recommend:* yes for edition 1 (both platformer specs use 8 px tiles), with a diagnostic when `step` or `solid_at` is passed a `cell 16` map. **Ruled, beyond the finding** (rulings ▸ Twelfth round 11): the kernel's maps are `cell 8` in edition 1, and a map of another cell size passed to `step`, `solid_at` or any piece that reads one is D-PLATFORMER-CELL-SIZE (08). This fixes the **tile** size, not the hero's: the loop bounds now come from the declared hitbox (above), so a 24- or 32-px character works. That needed `max` to take an expression, which the grammar did not allow; the smallest rule that allows it is proposed in 03 ▸ Callables and flagged for Ben.
+- **PG-5. Does `max N` on a loop inside another loop count per entry or per call?** 03 says that in a `fn` or `proc` the count is "simply per call", which read literally bounds a nested loop's *total*. The bodies avoid the question by putting the inner loop in its own `proc` (`touch_row`). *Recommend:* say "per entry to the loop". **Ruled** (rulings ▸ Twelfth round 12): `max N` counts per entry to the loop, and a nested loop's bound is the product (03 ▸ Callables).
 
 ### `std.grid` (edition 1)
 
-Cell maps (`map … cell 16 ram`) and two field-only protocols the kernel declares ([03-types.md](03-types.md) ▸ Protocols; ruled, check C3):
+Cell maps (`map … cell 16 ram`) and three field-only protocols the kernel declares ([03-types.md](03-types.md) ▸ Protocols; ruled, check C3; `Blocking` added by rulings ▸ Twelfth round 13, GG-6):
 
 ```ldh
 protocol Gridded { cell: Cell }                  // anything that stands on a cell
 protocol Pushable { cell: Cell }                 // a Gridded thing a mover may shove
+protocol Blocking { cell: Cell }                 // a Gridded thing that stops a move and cannot be shoved
 record Cell { x: i8, y: i8 }
 
 actor Hero: Gridded 16x16 sprite hero {
   cell: Cell = Cell(x: 1, y: 1)
   on press right {
-    let moved = grid.push(self, Dir.right, level, level_props)
-    if moved { await grid.slide(self, Dir.right, 8) }
+    let from = cell
+    let shoved = grid.push(self, Dir.right, Level.map)   // bare `map` is only a scene's own (03 ▸ Asset handles)
+    if cell != from { await grid.slide(self, Dir.right, 8, shoved) }
   }
 }
 actor Crate: Gridded, Pushable 16x16 sprite crate {
@@ -322,12 +327,12 @@ actor Crate: Gridded, Pushable 16x16 sprite crate {
 }
 ```
 
-Signatures: `grid.at(cell) -> Gridded?` (the first live `Gridded` on a cell, walking the protocol's set), `grid.push(mover: Gridded, dir: Dir, level: map, props: tileprops) -> bool` (a `proc`: moves `mover` one cell in `dir` if the target cell is not `solid` in `props`; if a `Pushable` stands there, shoves it when *its* target is free, walking `for p in Pushable`; returns whether anything moved), `grid.slide(mover: Gridded, dir: Dir, frames: u8)` (a task: animates `pos` across one cell over N ticks; Sokoban S1–S6; the RPG's walking), `grid.face(mover: Gridded, dir: Dir)`, and `undo` via a `ring<Move, N>` the author declares. Because `push` writes `cell` on every `Pushable`, exclusivity checks the mover's kind against the protocol: a Hero that is itself `Pushable` could not be passed to `push` (D-EXCLUSIVITY names the overlap). **S7 hand-lowers `push` under both offset layouts**; the bodies, and where the two layouts differ, are in ▸ The bodies below. **Grid rules** (the Rules notation's one win) are a `rules` table the kernel evaluates on request: `grid.apply(RULES, level, max 8)` where `RULES` is a `table` of `(pattern: text, result: text)` rows over legend characters; order is the table's order and is therefore visible in the file; the bound is required (04 §4).
+Signatures: `grid.at(cell) -> Gridded?` (the first live `Gridded` on a cell, walking the protocol's set), `grid.push(mover: Gridded, dir: Dir, level: map) -> Pushable?` (a `proc`: moves `mover`'s `cell` one cell in `dir` if the target cell is not `solid` in the map's own `tileprops` and no `Blocking` stands there; if a `Pushable` stands there, shoves its `cell` on when *its* target is free, walking `for p in Pushable`; returns the shoved actor, or `none`; whether the mover moved is `mover.cell` against its value before the call), `grid.slide(mover: Gridded, dir: Dir, frames: u8, shoved: Pushable?)` (a task: animates the mover's `pos`, and the shoved actor's beside it, across one cell over N ticks; Sokoban S1–S6; the RPG's walking passes `none`), `grid.place(mover: Gridded, to: Cell)`, `grid.face(mover: Gridded, dir: Dir)`, and `undo` via a `ring<Move, N>` the author declares. (**Revision 4 (2026-11-08, twelfth round 13):** `push` took a fourth `props: tileprops` parameter it never read and returned `bool`, and `slide` moved the mover alone; GG-1, GG-3, GG-6.) Because `push` writes `cell` on every `Pushable` and reads it on every `Blocking`, exclusivity checks the mover's kind against both protocols: a Hero that is itself `Pushable` or `Blocking` could not be passed to `push` (D-EXCLUSIVITY names the overlap). **S7 hand-lowers `push` under both offset layouts**; the bodies, and where the two layouts differ, are in ▸ The bodies below. **Grid rules** (the Rules notation's one win) are a `rules` table the kernel evaluates on request: `grid.apply(RULES, level, max 8)` where `RULES` is a `table` of `(pattern: text, result: text)` rows over legend characters; order is the table's order and is therefore visible in the file; the bound is required (04 §4).
 > **Revision 2 (2026-11-07).** Revision 1 wrote `push(&self.cell, dir, pushable: [Kind], solid: [tiles])` and `at(Kind, cell)`, which need a kind-list parameter type part 3 does not have (check C3). Replaced by the protocols above.
 
 #### The bodies (edition 1)
 
-Written 2026-11-07 so that S7 lowers one `push` and Sokoban runs one kernel, on the model of ▸ `std.platformer` ▸ The bodies. **The model is the spec's** (specs ▸ 2): a move into floor or target moves the mover; a move into a crate shoves it one cell when the cell beyond is neither solid nor holding another crate, and otherwise nothing moves; walls block. Two conventions the spec leaves open: **the shoved crate jumps to its new cell while the mover slides** (GG-3), and **every write to `pos` is a relative step**, never a target computed from the cell, so the kernel never needs the map's screen origin and an undo that lands mid-slide composes with the slide still running (the scratch model below found that a slide which writes `start + offset` desynchronizes `pos` from `cell` in exactly that case). The map is read through PG-1's `props_at`; no other map read is added. `place` is new: Sokoban's undo needs a teleport, which S4 invented as `grid.place` (G27). `grid.apply` gets no body: no edition-1 game calls it.
+Written 2026-11-07 so that S7 lowers one `push` and Sokoban runs one kernel, on the model of ▸ `std.platformer` ▸ The bodies. **The model is the spec's** (specs ▸ 2): a move into floor or target moves the mover; a move into a crate shoves it one cell when the cell beyond is neither solid nor holding another crate, and otherwise nothing moves; walls block. Two conventions the spec leaves open: **the shoved crate glides beside the mover** (GG-3, ruled: `push` moves both cells and returns the crate, and `slide` moves both `pos`es by the same steps; **Revision 4:** it jumped), and **every write to `pos` is a relative step**, never a target computed from the cell, so the kernel never needs the map's screen origin and an undo that lands mid-slide composes with the slide still running (the scratch model below found that a slide which writes `start + offset` desynchronizes `pos` from `cell` in exactly that case). The map is read through PG-1's `props_at`; no other map read is added. `place` is new: Sokoban's undo needs a teleport, which S4 invented as `grid.place` (G27). `grid.apply` gets no body: no edition-1 game calls it.
 
 ```ldh
 // std.grid, edition 1. The protocols and `Cell` are declared above. Maps are `cell 16`;
@@ -336,20 +341,20 @@ let CELL_SHIFT: u8 = 4                       // 16 px cells (GG-5)
 
 // ---- moves -------------------------------------------------------------------
 
-proc push(mover: Gridded, dir: Dir, level: map, props: tileprops) -> bool {
+proc push(mover: Gridded, dir: Dir, level: map) -> Pushable? {
   let to = ahead(mover.cell, dir)            // the mover's cell: one of its two dynamic-kind accesses
-  if blocked(level, to) { return false }
+  if blocked(level, to) || blocking_at(to) { return none }   // a wall, or an actor that cannot be shoved (GG-6)
   for p in Pushable {                        // kinds in declaration order, slots in index order
-    if same(p.cell, to) {                    // the first Pushable on the target
+    if p.cell == to {                        // the first Pushable on the target (record ==, G-2)
       let beyond = ahead(to, dir)
-      if blocked(level, beyond) || pushable_at(beyond) { return false }
-      place(p, beyond)                       // the shoved one jumps; the mover slides (GG-3)
+      if blocked(level, beyond) || pushable_at(beyond) || blocking_at(beyond) { return none }
+      p.cell = beyond                        // its cell moves now; `slide` moves its pos beside the mover's (GG-3)
       mover.cell = to
-      return true
+      return p
     }
   }
-  mover.cell = to                            // `props` is never read: props_at knows the tileset (GG-1)
-  return true
+  mover.cell = to                            // the map's own tileprops decide `solid` (GG-1)
+  return none
 }
 
 proc place(mover: Gridded, to: Cell) {       // a teleport, for undo; pos moves with cell (GG-7)
@@ -365,12 +370,12 @@ proc face(mover: Gridded, dir: Dir) {
 ```
 
 ```ldh
-// ---- slide: ASSUMES G-1's RECOMMENDATION (one-screen legend spawns may cross a wait). ----
-// Under today's rules it does not type for a legend-spawned kind; the form that does is below.
+// ---- slide: types under G-1's ruling (a one-screen legend spawn may cross a wait). ----
 
-task slide(mover: Gridded, dir: Dir, frames: u8) {
+task slide(mover: Gridded, dir: Dir, frames: u8, shoved: Pushable?) {
   if frames == 0 {                           // no animation: arrive at once
     mover.pos += dir * cell_px(1)
+    if let s = shoved { s.pos += dir * cell_px(1) }
     return
   }
   var i: u8 = 0
@@ -378,7 +383,9 @@ task slide(mover: Gridded, dir: Dir, frames: u8) {
   while i < frames max 1 {                   // a task's `max` counts since the last wait (rulings ▸ Sixth round 3)
     i += 1
     let next = slide_px(i, frames)
-    mover.pos += dir * (next - done)         // a step, not a target: an undo mid-slide composes
+    let d_px = dir * (next - done)           // a step, not a target: an undo mid-slide composes
+    mover.pos += d_px
+    if let s = shoved { s.pos += d_px }      // narrowed again after every wait: a killed crate reads as none
     done = next
     wait 1
   }
@@ -390,12 +397,14 @@ task slide(mover: Gridded, dir: Dir, frames: u8) {
 
 fn at(c: Cell) -> Gridded? {                 // the first live Gridded on `c`, in slot order
   for g in Gridded {
-    if same(g.cell, c) { return g }
+    if g.cell == c { return g }
   }
   return none
 }
 
-fn pushable_at(c: Cell) -> bool { return any(Pushable, same(it.cell, c)) }
+fn pushable_at(c: Cell) -> bool { return any(Pushable, it.cell == c) }
+
+fn blocking_at(c: Cell) -> bool { return any(Blocking, it.cell == c) }   // GG-6: a walk apart from the mover's
 
 fn blocked(m: map, c: Cell) -> bool {        // PG-1's read; a column off the map is solid, a row is not (GG-4)
   return props_at(m, c.x as i16, c.y as i16).solid
@@ -408,8 +417,6 @@ fn ahead(c: Cell, d: Dir) -> Cell {
   return Cell(x: c.x + 1, y: c.y)
 }
 
-fn same(a: Cell, b: Cell) -> bool { return a.x == b.x && a.y == b.y }   // field by field: G-2 is open
-
 fn cell_px(n: i16) -> i16 { return n << CELL_SHIFT }                     // cells to pixels (PG-3)
 
 fn slide_px(i: u8, n: u8) -> i16 {           // pixels covered after tick i of n: 16·i/n, truncated
@@ -417,42 +424,23 @@ fn slide_px(i: u8, n: u8) -> i16 {           // pixels covered after tick i of n
 }
 ```
 
-**`slide` under today's rules.** 03's across-a-wait rule counts every legend-spawned kind as killable, so no task can hold a `Gridded` across a wait in a game whose `Gridded` kinds come from a legend, which is Sokoban (S4 ▸ G-1, Ben's to rule). What types today is the same loop written in the mover's own handler on `self`, which crosses waits because an owner's trails die with it (the reading S4's pass applied to every actor script, e.g. the platformer walker's `wait 30` then `kill`). It must be repeated in each handler that moves, since moving it into a helper task brings G-1 back; Sokoban's own `task step(h: Hero, …)` hits G-1 by itself for the same reason, before it reaches `slide`.
-
-```ldh
-let SLIDE_FRAMES: u8 = 8
-actor Hero: Gridded 16x16 sprite hero {
-  cell: Cell = Cell(x: 1, y: 1)
-  on press right {
-    let moved = grid.push(self, Dir.right, level, level_props)
-    if moved {
-      var i: u8 = 0
-      var done: i16 = 0
-      while i < SLIDE_FRAMES max 1 {
-        i += 1
-        let next = grid.slide_px(i, SLIDE_FRAMES)
-        self.pos += Dir.right * (next - done)
-        done = next
-        wait 1
-      }
-    }
-  }
-}
-```
+> **Revision 4 (2026-11-08, twelfth round 1).** Here stood "`slide` under today's rules": a workaround that repeated `slide`'s loop in each moving handler on `self`, because 03's across-a-wait rule counted every legend-spawned kind as killable, so no task could hold a `Gridded` in Sokoban. G-1's ruling counts only a streamed map's legend, so `slide` and Sokoban's `task step` type as written, and the workaround is withdrawn.
 
 **Typing notes** (parts 3 and 4 as written):
 
 - *Cells are `i8`, as `Cell` declares.* `c.y - 1` is `i8 - i8`, which stays `i8` (the widening row is for two *unsigned* operands); it wraps only for a cell 128 off the map. Each widening is written: `c.x as i16` (exact), and `(to.x as i16) - (from.x as i16)` is `i16`, so a difference of two cells cannot wrap.
 - *Pixels.* `n << CELL_SHIFT` keeps `i16` (PG-3) and is at most 255 × 16 = 4,080. `mover.pos.x += (i16)` is `px` with `i16`, exact. `dir * (i16)` is `Dir` as a unit `v2` times an integer, the `px × int` row, exact, and `mover.pos += (v2)` computes in `v2`. `slide_px`: `(i as u16) << 4` is at most 4,080, `/ (n as u16)` truncates in `u16`, and the closing `as i16` is an interpreter-checked narrowing that cannot fail (the value is at most 16). `slide_px(n, n)` is exactly 16 for every `n` from 1 to 255, so a slide always ends on the cell. No multiply appears, so no `i32` arises; no built-in with unstated types (G-8) is used.
-- *Equality.* Cells are compared field by field in `same`, because `==` on records is S4's open G-2; with G-2's recommendation `same(a, b)` is `a == b` and could go. `dir == Dir.left` is enum equality, a `bool` assigned to `flip`.
-- *Callables and effects.* `push`, `place` and `face` write actor fields through actor parameters (writable without `&`, rulings ▸ Fourth round 1), so they are `proc`s and never wait; `slide` waits, so it is a `task` and takes no `inout`; the queries only read, so they are `fn`s, and `at` returns a reference, which is not a write. Every proc call is a statement (`place(p, beyond)`); `blocked(…) || pushable_at(…)` calls only `fn`s, so D-PROC-IN-EXPRESSION cannot arise.
-- *Exclusivity.* `push` reads and writes `cell` through `mover`, and reads every `Pushable.cell` and writes every `Pushable.cell` and `Pushable.pos` (through `place`), so a caller's mover may not be of a `Pushable` kind (05's rule above; both corpus heroes pass). **`push` deliberately walks only `Pushable`:** a walk over `Gridded` would read `cell` on the mover's own kind through a second path, which by 03's letter overlaps the mover argument (D-EXCLUSIVITY), so a `Gridded` that is not `Pushable` does not block a move (GG-6). `place(p, beyond)` passes the loop's actor beside a value. `at` and `pushable_at` take no actor and only read. Neither protocol marks `cell` with `let`, since `push` writes it.
-- *Loops.* `for p in Pushable`, `for g in Gridded` and `any(Pushable, …)` are bounded by construction (pool capacities); the grammar gives `for` no `max`. `slide`'s `while` waits on every iteration, so its `max 1` is exact under the sixth round's count.
-- *Preconditions, not checked:* a `Gridded` actor's `pos` is its cell's pixel position when it spawns (what a legend spawn sets is S4's open G23), and a grid map is closed by solid cells (GG-4).
+- *Equality.* Cells are compared with `==`, field by field (G-2, ruled; **Revision 4:** a `fn same(a, b)` stood in for it while G-2 was open). `dir == Dir.left` is enum equality, a `bool` assigned to `flip`.
+- *Callables and effects.* `push`, `place` and `face` write actor fields through actor parameters (writable without `&`, rulings ▸ Fourth round 1), so they are `proc`s and never wait; `slide` waits, so it is a `task` and takes no `inout`; the queries only read, so they are `fn`s, and `at` returns a reference, which is not a write. Every proc call is a statement; `blocked(…) || pushable_at(…) || blocking_at(…)` calls only `fn`s, so D-PROC-IN-EXPRESSION cannot arise. `push` returns `p`, a `Pushable` upcast to `Pushable?`, which is not a write; `slide` holds `shoved: Pushable?` across its waits and narrows it again after each one, so a crate killed mid-slide is `none` and nothing is written through it.
+- *Exclusivity.* `push` reads and writes `cell` through `mover`, reads and writes every `Pushable.cell`, and reads every `Blocking.cell`, so a caller's mover may be of neither a `Pushable` nor a `Blocking` kind (05's rule above; both corpus heroes pass). **Checked against 03's exclusivity rule, GG-6's ruling holds:** `push` never walks `Gridded`, which would read `cell` on the mover's own kind through a second path and overlap the mover argument by 03's letter (D-EXCLUSIVITY); it walks `Blocking`, a set the mover's kind is outside of, so the overlap check passes statically. **The price, stated plainly:** "can block" and "can be moved by `push`" are disjoint sets of kinds. An NPC that is `Blocking` cannot itself be passed to `push` as a mover, and so two grid movers cannot block each other through `push`; an NPC that walks must move by its own code, or by a second kernel call over a protocol that excludes the hero. No edition-1 game meets this (Sokoban's crates are `Pushable`, the RPG has no NPC on the grid), and the top-down's NPCs are paper. A kind that conforms to both `Pushable` and `Blocking` blocks, since `blocking_at` is tested first. `slide(h, d, 8, shoved)` passes a `Hero` and a `Pushable?` side by side; they cannot be the same actor, because `Hero` is not a `Pushable` kind, which is a static fact. `place(c, one)` passes one actor beside a value. `at`, `pushable_at` and `blocking_at` take no actor and only read. No protocol marks `cell` with `let`, since `push` writes it.
+- *Loops.* `for p in Pushable`, `for g in Gridded`, `any(Pushable, …)` and `any(Blocking, …)` are bounded by construction (pool capacities); the grammar gives `for` no `max`. `slide`'s `while` waits on every iteration, so its `max 1` is exact under the sixth round's count.
+- *Preconditions:* a `Gridded` actor's `pos` is its cell's pixel position when it spawns (what a legend spawn sets is S4's open G23), not checked; a map passed to `push` is closed by solid cells on its top and bottom rows wherever a `Gridded` can reach them, which the compiler checks (D-GRID-MAP-OPEN; GG-4, ruled); the map is `cell 16` (D-GRID-CELL-SIZE; GG-5, ruled); and a caller that moves cells with `push` moves pixels with `slide`, for the mover and the shoved actor both, or `pos` and `cell` part.
 
 **The two lowerings S7 makes** (10 ▸ S7; patterns ▸ §8). *Shared offset:* protocol fields come first in a slot (06 ▸ Data layout), so in Sokoban `cell` is at +14 in both `Hero` and `Crate`, and since both protocols name the same field, one offset serves both; every `.cell` is `ref.f` at +14 (A4, 4 M). *Per-kind table:* a field reached through a protocol reference whose kind is not known statically reads the slot's kind byte (+0, `and $3F`) and indexes a ROM table of that protocol's offsets, ≈ 14 M against A4's 4 with the table page-aligned, ≈ 23 M otherwise [I: instruction counts]. **Where they differ in this body:** `mover` is the only reference with a dynamic kind in `push` (`ahead(mover.cell, …)` and `mover.cell = to`), plus `place`'s two `cell` accesses to its `mover`, which become static if `place` is inlined into `push`'s loop. `p` in `for p in Pushable` and `it` in `any(Pushable, …)` have a kind fixed per segment when the walk is unrolled kind by kind, since the kinds and their declaration order are compile-time facts, so their offsets are constants under both layouts; only a walk lowered as one loop over a list of kinds pays the table on every slot it visits. `pos` sits in the slot header (+2, +5) in every kind and never needs the table.
 
 **Bit-determinism.** Integers only, one rounding rule per operation (the one division truncates, 04 §6), no `rand`, no input; the walks visit kinds in declaration order and slots in index order, so "the first `Pushable` on the target" is the same slot on both sides; `props_at` reads the shadow as the tick has written it.
+
+> **Revision 4 (2026-11-08).** The figures below and the spec check after them are for the Revision 3 bodies, in which a shoved crate jumped through `place` and no `Blocking` walk existed; S7 measured that `push`. The glide moves `place`'s ~220 M out of `push` into `slide`'s per-tick step (one `if let` and a `v2 +=` more per slide tick), and `blocking_at` adds a walk over the `Blocking` kinds, empty in Sokoban (≈ 20 M when no kind conforms [I]). Neither the scratch model nor S7 has been rerun on these bodies.
 
 **Cost per call, an estimate for S7 to test** [I: composed from `spikes/patterns.md`'s rows (SHA-256 `ce0e0b69…`), not measured; ±40%]. The table has no row for a protocol walk, a record passed to or returned from a `fn`, `Dir`-as-`v2` arithmetic, the per-kind offset lookup or `props_at`, so S7 reports each as a table defect; these figures compose them from the rows that exist. Parts, shared-offset layout: the call into `push` ~30 M (K2's actor argument 10, `dir` and the map handle ~16, the call 6); `ahead` ~100 M (arguments and call ~24, up to three `d == Dir.x` tests at 12 (L3 + C1 + T2), the new `Cell` ~32, its return ~20); `blocked` ~245 M (`props_at` ~175, PG-1's figure, plus two `i8 → i16` widenings, the call and the bit test); `same` ~70 M a call; one live slot of a protocol walk ~90 M (a CW_POOL-style slot test 8, the step 11, `same`, its `If` 3), a free slot ~17 M, so a `Pushable` walk over Sokoban level 3's three crates in `Crate[4]` with no match ≈ 290 M; `place` ~220 M (two widened differences shifted by 4 and added into a `px` with sign extension ~76 each, the cell read and write, the call); `mover.cell = to` ~35 M. That gives, per call:
 
@@ -470,22 +458,24 @@ The table adds 10–19 M per dynamic-kind access (two in `push`, two in `place`)
 **Sokoban's call sites** (`spikes/s4/sokoban.ldh`), against these bodies:
 
 - :7 `use std.grid { Cell, Gridded, Pushable }` and the conformances at :55 and :63: type.
-- :117 `any(Pushable, it.cell == ahead(from, d))`: the `==` on `Cell` needs G-2; `grid.same(it.cell, ahead(from, d))` types today.
-- :118 `let moved = grid.push(h, d, level(), cells)`: a proc call as a whole right-hand side with a non-`Pushable` mover, which types; `level()` is a run-time map handle (G-3), and `cells` is a `tiles` handle where the parameter says `tileprops`, which part 3 has no type for (GG-1).
-- :127 `await grid.slide(h, d, 8)`: does not type today (G-1, both in `step`'s own `h` and in `slide`'s `mover`); types under G-1's recommendation.
-- :134 `if let c = grid.at(ahead(one, m.dir)) { grid.place(c, one) }`: types (`at` is a `fn` returning `Gridded?`, narrowed by `if let`; `place` now exists).
-- :137 `grid.place(Hero, m.from)`: `place` types; the bare `Hero` as an argument is G-5.
-- :88 `grid.tile_at(level(), c) == cells.target`: no such kernel call (G6, G-4). The PG-1 spelling is `props_at(level, c.x as i16, c.y as i16).goal` with `tileprops cells { solid: [wall], goal: [target] }`, which also needs G-3's map name.
+(**Revision 4 (2026-11-08):** the corpus was updated to the twelfth round's surface; the line numbers are the new file's.)
 
-**Gaps these bodies hit** (each a design question; the bodies use the recommended answer):
+- :115 `let shoved = grid.push(h, d, Level.map)`: a proc call as a whole right-hand side with a mover that is neither `Pushable` nor `Blocking`, which types; `Level.map` is the scene's map handle (G-3), and the old fourth `cells` argument is gone (GG-1).
+- :116 `if h.cell == from`: record equality (G-2) tells "nothing moved" from "moved, nothing shoved", which `push`'s `Pushable?` alone does not.
+- :125 `await grid.slide(h, d, 8, shoved)`: types under G-1's ruling, both in `step`'s own `h` and in `slide`'s `mover`, since both kinds are spawned by one-screen legends and never killed.
+- :132 `if let c = grid.at(ahead(one, m.dir)) { grid.place(c, one) }`: types (`at` is a `fn` returning `Gridded?`, narrowed by `if let`; `place` exists, GG-7).
+- :135 `grid.place(Hero, m.from)`: types; the bare `Hero` is a reference under the enclosing `Hero.alive` guard (G-5).
+- :88 `tile_at(Level.map, c.x, c.y) == cells.target`: the built-in `tile_at` (PG-1) and a tile-kind compare (G-4) type.
 
-- **GG-1. Should `push` keep its `props` parameter?** Part 3 has no `tileprops` type (03 ▸ Asset handles), both corpus games pass a `tiles` handle there, and under PG-1 `props_at` already reads the map's own tileset's properties. *Recommend:* drop it, `push(mover, dir, level)`, which changes both corpus call sites from four arguments to three; the body above keeps the parameter so the call sites S4 typed are unchanged, and never reads it.
-- **GG-2. Can a kernel that takes a `Gridded` reach the actor's built-in fields, `pos` and `flip`?** 03 says only the protocol's fields are visible through a protocol-typed parameter, and `Gridded` names only `cell`; `slide`, `place` and `face` need `pos` or `flip`, and 05's own `slide` "animates `pos`". *Recommend:* every protocol includes the root `Actor`'s fields; they sit at the same header offsets in every slot (patterns ▸ §8), so the access costs nothing, and the scroller already writes `pos` through `Actor` (S4 ▸ scroller :113).
-- **GG-3. Does a shoved crate glide beside the hero or jump to its new cell?** The spec does not say, and `push` returns only a `bool`, so `slide` cannot know what was shoved. *Recommend:* it jumps in edition 1 (`push` calls `place`); gliding needs `push` to return the shoved actor, or a `slide` over two actors.
-- **GG-4. What stops a move off the top or bottom edge of a map?** PG-1 makes a column off the map solid and a row off it empty, which suits a platformer's pits and lets a grid mover walk off. *Recommend:* a precondition for edition 1 (all of Sokoban's levels are walled), and a compile-time check that a map passed to `push` has solid cells on its top and bottom rows wherever a `Gridded` could reach them; or `props_at` gains a grid mode. Ben's choice.
-- **GG-5. Is the grid kernel only for 16-pixel cells?** `slide` and `place` take no map, so `CELL_SHIFT` fixes the pixel size of a cell. *Recommend:* yes for edition 1 (Sokoban and the RPG both use `cell 16`), with a diagnostic when `push` is passed a map of another cell size.
-- **GG-6. Should a mover be blocked by an actor that stands on the target cell but cannot be pushed?** Walking `Gridded` inside `push` would overlap the mover argument under exclusivity, so such an actor is walked through. No edition-1 game has one (the RPG's only `Gridded` kind is its hero). *Recommend:* leave it to the top-down kernel, whose NPCs are `Talkable`, which `push`'s caller can test with `any(Talkable, …)` before calling.
-- **GG-7. Is `place` part of the kernel?** Sokoban's undo needs to put an actor on a cell without sliding it, and S4 invented `grid.place` for it (G27). *Recommend:* yes, as above; it moves `pos` by the same cell difference, so it composes with a slide in progress.
+**Gaps these bodies hit** (each a design question; the bodies used the recommended answer, and each now says how it was ruled):
+
+- **GG-1. Should `push` keep its `props` parameter?** Part 3 has no `tileprops` type (03 ▸ Asset handles), both corpus games pass a `tiles` handle there, and under PG-1 `props_at` already reads the map's own tileset's properties. *Recommend:* drop it, `push(mover, dir, level)`, which changes both corpus call sites from four arguments to three; the body above keeps the parameter so the call sites S4 typed are unchanged, and never reads it. **Ruled as recommended** (rulings ▸ Twelfth round 8, 13): dropped, in the body and both call sites.
+- **GG-2. Can a kernel that takes a `Gridded` reach the actor's built-in fields, `pos` and `flip`?** 03 says only the protocol's fields are visible through a protocol-typed parameter, and `Gridded` names only `cell`; `slide`, `place` and `face` need `pos` or `flip`, and 05's own `slide` "animates `pos`". *Recommend:* every protocol includes the root `Actor`'s fields; they sit at the same header offsets in every slot (patterns ▸ §8), so the access costs nothing, and the scroller already writes `pos` through `Actor` (S4 ▸ scroller :113). **Ruled as recommended** (rulings ▸ Twelfth round 13): 03 ▸ Protocols.
+- **GG-3. Does a shoved crate glide beside the hero or jump to its new cell?** The spec does not say, and `push` returns only a `bool`, so `slide` cannot know what was shoved. *Recommend:* it jumps in edition 1 (`push` calls `place`); gliding needs `push` to return the shoved actor, or a `slide` over two actors. **Ruled: it glides, beyond the recommendation** (rulings ▸ Twelfth round 13): `push` returns the shoved actor as `Pushable?` and `slide` takes it and moves both, as in the bodies above.
+- **GG-4. What stops a move off the top or bottom edge of a map?** PG-1 makes a column off the map solid and a row off it empty, which suits a platformer's pits and lets a grid mover walk off. *Recommend:* a precondition for edition 1 (all of Sokoban's levels are walled), and a compile-time check that a map passed to `push` has solid cells on its top and bottom rows wherever a `Gridded` could reach them; or `props_at` gains a grid mode. Ben's choice. **Ruled: the precondition plus the compile-time check** (rulings ▸ Twelfth round 13): D-GRID-MAP-OPEN (08).
+- **GG-5. Is the grid kernel only for 16-pixel cells?** `slide` and `place` take no map, so `CELL_SHIFT` fixes the pixel size of a cell. *Recommend:* yes for edition 1 (Sokoban and the RPG both use `cell 16`), with a diagnostic when `push` is passed a map of another cell size. **Ruled as recommended** (rulings ▸ Twelfth round 13): D-GRID-CELL-SIZE (08).
+- **GG-6. Should a mover be blocked by an actor that stands on the target cell but cannot be pushed?** Walking `Gridded` inside `push` would overlap the mover argument under exclusivity, so such an actor is walked through. No edition-1 game has one (the RPG's only `Gridded` kind is its hero). *Recommend:* leave it to the top-down kernel, whose NPCs are `Talkable`, which `push`'s caller can test with `any(Talkable, …)` before calling. **Ruled against the recommendation: it blocks** (rulings ▸ Twelfth round 13), through a protocol `push` walks apart from the mover's, `Blocking`. Exclusivity holds, at the price stated in the typing notes: a `Blocking` kind cannot be a mover.
+- **GG-7. Is `place` part of the kernel?** Sokoban's undo needs to put an actor on a cell without sliding it, and S4 invented `grid.place` for it (G27). *Recommend:* yes, as above; it moves `pos` by the same cell difference, so it composes with a slide in progress. **Ruled as recommended** (rulings ▸ Twelfth round 13).
 
 ### `std.topdown`, `std.shmup`, `std.battle`, `std.blocks` (expressible; built when their games un-park)
 

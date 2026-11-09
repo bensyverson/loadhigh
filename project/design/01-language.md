@@ -11,6 +11,7 @@ Evidence markers used throughout the design set: **[V]** verified against a sour
 3. **One meaning.** Order within a tick, arithmetic, literals, `sin` and `rand` are defined to the bit, so the interpreter and the ROM agree at every tick boundary. The bake-off agents' consistent 3/5 on "a compiler could run it" was about undefined rules, not the model (findings ▸ Round 2 ▸ 1).
 4. **Written by agents, read by people.** Few constructs, each regular; one canonical formatting; errors that name the fix. Token cost matters: the format *is* the cost (survey ▸ lesson 6).
 5. **Nine genres without an escape hatch.** The reference games in [bakeoff/specs.md](../bakeoff/specs.md) must all be expressible in the language plus its kernels; assembly is for the raster probe's mid-line effects and nothing else. **Edition 1 builds three of them** (Pong, Sokoban, the one-screen platformer) and keeps the other six expressible on paper: the cut is in the [index](../2026-11-07-loadhigh-design.md) ▸ Edition 1.
+6. **Nothing parsed is ignored.** Every construct the parser accepts has a meaning or a diagnostic; the toolchain never silently drops input it read, so an author who writes `hud top 1` inside an actor hears about it (D-SCENE-SETTING-IN-ACTOR) instead of shipping a HUD that never appears. (Ruled, rulings ▸ Twelfth round 19.)
 
 ## Non-goals
 
@@ -179,7 +180,7 @@ start Title
 
 `hurt` is the review's example (F3): `t.hp - d` is `i16` under the subtraction rule, so the assignment needs the `as u8`, and without the `max(0, …)` the checker would still accept the cast but the interpreter's checked narrowing would stop on the first underflow ([04-semantics.md](04-semantics.md) ▸ Numbers). `foes.Index` is the typed index of a record array ([03-types.md](03-types.md) ▸ Arrays).
 
-**Actor body**: fields, handlers, then the main script. `pos`, `frame`, `flip`, `pal`, `visible`, `anim` exist on every actor (they are the fields of the root protocol `Actor`, [03-types.md](03-types.md) ▸ Protocols); `K.alive` is a kind-level `bool` for a single kind; `self` is implicit. A kind lists the protocols it conforms to after its name: `actor Crate: Gridded, Pushable 16x16 sprite crate { … }`.
+**Actor body**: fields, handlers, then the main script. `pos`, `frame`, `flip`, `pal`, `visible`, `anim` exist on every actor (they are the fields of the root protocol `Actor`, [03-types.md](03-types.md) ▸ Protocols); `K.alive` is a kind-level `bool` for a single kind, and the bare kind name `K` is a reference to its one actor under the same guard (rulings ▸ Twelfth round 5); `self` is implicit. A `hitbox` smaller than the sprite sits **bottom-centered** unless `at (x, y)` places it (`hitbox 12x15` in a 16×16 sprite is at (2, 1); rulings ▸ Twelfth round 9). Scene settings (`map`, `hud`, `messages`) are not actor members: one inside an actor is D-SCENE-SETTING-IN-ACTOR (rulings ▸ Twelfth round 19). A kind lists the protocols it conforms to after its name: `actor Crate: Gridded, Pushable 16x16 sprite crate { … }`.
 
 ```ldh
 actor Hero 16x16 hitbox 12x15 sprite hero {
@@ -203,19 +204,19 @@ scene Boss allow tear {
 }
 ```
 
-**Statements.** `let x: T = e`, a constant (type optional when inferable), `var x: T = e`, a mutable local, `let p = e else { … }`, `x = e`, `x += e` (and `-= *= /= %= &= |= ^= <<= >>= +|= -|=`), `if … else if … else`, `if let`, `match`, `while c [max N]`, `loop`, `repeat n`, `for i in a..b` / `a..=b`, `for s in shots` (live slots only), `for (i, s) in …`, `break`, `continue`, `return e`, `spawn K(…) [in pool] [else { … }]`, `kill [a]`, `goto Scene`, `emit Event(args)`, `play sfx`, `music song | stop | pause`, `anim name | none`, `text e at (c, r) [on bg | win]`, `wait …`, `yield`, `await …`, `race`/`par` with `finally`, `suspend others { }` / `suspend pool { }`, `cut [fade n] { }`, and any `proc` call.
+**Statements.** `let x: T = e`, a constant (type optional when inferable), `var x: T = e`, a mutable local, `let p = e else { … }`, `x = e`, `x += e` (and `-= *= /= %= &= |= ^= <<= >>= +|= -|=`), `if … else if … else`, `if let`, `match`, `while c [max N]`, `loop`, `repeat n`, `for i in a..b` / `a..=b`, `for s in shots` (live slots only), `for (i, s) in …`, `break`, `continue`, `return e`, `spawn K(…) [in pool] [else { … }]`, `kill [a]`, `goto Scene`, `emit Event(args)`, `play sfx`, `music song | stop | pause`, `anim name | none` (a different `anim` restarts at its first frame, the same one is a no-op; rulings ▸ Twelfth round 18), `text e at (c, r) [on bg | fixed]` (**Revision 4 (2026-11-08, twelfth round 20, R4):** was `on bg | win`; `win` read as winning beside `wait until won`), `wait …`, `yield`, `await …`, `race`/`par` with `finally`, `suspend others { }` / `suspend pool { }`, `cut [fade n] { }`, and any `proc` call.
 
 **Handlers** (actor or scene level): `on press b`, `on release b`, `on hit Kind [as x]`, `on Event(args)`, `every N`, `every frame`, `when c`, each optionally guarded by `when c` (a guard is a level test at the handler's turn; the `when c` *trigger* is an edge; 04-semantics §3). A handler body is a script; a handler that is still running ignores its trigger (04-semantics §2).
 
 **Waiting.** `wait N`, `wait until c`, `wait press b`, `wait release b`, `yield`, `await t(…)`, `let x = await t(…)`, `let i = await menu […] …`, `await say "…"`, `await fade out 16`, `cut { }`.
 
-**Expressions.** Arithmetic on sized numbers, comparisons, `&&` `||` `!`, bit ops, field access, indexing, ranges, `if c { a } else { b }`, calls to `fn`s (a `proc` is called only as a statement or as a whole right-hand side, 03-types ▸ Callables), `K.field` and `K.alive` for the single live actor of kind K, `pool.count`, `pool.first`, `any(pool, it.cond)`, `all(pool, …)` (a protocol name stands where a pool does), `x is Variant`, `x as T` (explicit narrowing, interpreter-checked) and `x as! T` (wraps), templates `"{name} takes {d} damage."`, tuples `(1, 2)`, constructions `Stats(hp: 1)`, array literals `[1, 2, 3]`, `none` for an optional reference.
+**Expressions.** Arithmetic on sized numbers, comparisons, `&&` `||` `!`, bit ops, field access, indexing, ranges, `if c { a } else { b }`, calls to `fn`s (a `proc` is called only as a statement or as a whole right-hand side, 03-types ▸ Callables), `K.field` and `K.alive` for the single live actor of kind K, `pool.count`, `pool.first`, `any(pool, it.cond)`, `all(pool, …)` (a protocol name stands where a pool does), `x is Variant`, `x as T` (explicit narrowing, interpreter-checked; also an integer to an enum or table row, interpreter-checked, and a `bool` to 0 or 1, exact; never implicit) and `x as! T` (wraps), `==`/`!=` on records field by field (rulings ▸ Twelfth round 2, 7), bare `map` for the current scene's map and `Level.map` for a named scene's (Twelfth round 3), templates `"{name} takes {d} damage."`, tuples `(1, 2)`, constructions `Stats(hp: 1)`, array literals `[1, 2, 3]`, `none` for an optional reference.
 
 **The rest of the surface in one scene.** Every remaining construct the review's F4 table named, in a block the checker parses (it is a corpus, not a game):
 
 ```ldh
 sprite boss 32x32 from "assets/sprites/boss.png" dmg "assets/sprites/boss_dmg.png" (idle, hit)
-map level2 cell 8 bank 3 edits 64 legend { '#': wall, 'w': spawn Walker in walkers } """
+map level2 cell 8 bank world2 edits 64 legend { '#': wall, 'w': spawn Walker in walkers } """
 {#*32}
 """
 
@@ -235,7 +236,7 @@ scene Battle {
     if let w = walkers.first { anim hit; w.hp -= dmg as! u8 }
     for (i, w) in walkers { if w.hp == 0 { kill w } }
     let hits = count_hits(8)
-    race { wait 40 } with { wait press a } finally { clear(win) }
+    race { wait 40 } with { wait press a } finally { clear(fixed) }
     if all(walkers, it.hp == 0) { cut fade 16 { goto Victory } }
   }
 }
@@ -247,17 +248,17 @@ fn count_hits(n: u8) -> u8 {
 }
 ```
 
-**Raster bands** (declarative; 04-semantics §7):
+**Raster bands** (declarative; 04-semantics §7). A band names itself, then what it moves, in target-neutral words (`scroll.x`, `scroll.y`). **Revision 4 (2026-11-08, twelfth round 20, R3):** this read `raster scx`, a Game Boy register name standing for both the band and what it moves:
 
 ```ldh
-raster scx {
+raster road scroll.x {
   lines 0..16: 0
   lines 16..48: sky_x
   lines 48..144: road[line]
 }
 ```
 
-**Asm escape hatch** (06-compilation ▸ Asm): an `asm fn`/`asm proc` with declared reads, writes and a LoadHigh `model` body the interpreter runs and the oracle checks against the assembly.
+**Asm escape hatch** (06-compilation ▸ Asm): an `asm fn`/`asm proc` with declared reads, writes and a LoadHigh `model` body the interpreter runs and the oracle checks against the assembly. The raw body is tagged by its target (`gb """…"""`), so the item says which machine it is for and a later target adds its own body beside it (ruled, rulings ▸ Twelfth round 20, R2).
 
 ## What is deliberately absent, and why
 
@@ -272,7 +273,7 @@ raster scx {
 | Stored references | A reference that outlives its target is the bug class `Kind?` exists to type; an `inout` parameter is the only borrow and it ends with the call | `Kind?` fields, typed indexes `arr.Index`, `inout` |
 | Generics beyond the built-in `T[N]`, `ring<T, N>`, `Kind?` | Monomorphization cost in ROM and complexity in the checker; the corpus never needed one | tables and unions |
 | Methods in protocols, inheritance | Field-only protocols exist (`protocol Pushable { cell: Cell }`, ruled; 03-types ▸ Protocols) because kernels must accept the author's actors; methods would need dynamic dispatch, and what the RPG needed was a union over typed indexes, not a class | protocols for shared fields; `union` and `match`; `fn`s taking a union |
-| Pointers, addresses, raw memory | The whole point; `reg.*` and `asm` are the declared exceptions | kernels, `raster`, `asm` with effects |
+| Pointers, addresses, raw memory | The whole point; raw registers and `asm` are the declared exceptions. The registers live in `std.hw.gb.reg` and are reached by `use std.hw.gb.reg` (then `reg.scx`), so a file that touches the Game Boy's hardware says so at its top, and a build for another target fails cleanly there; link, when it is un-parked, arrives the same way as `std.hw.gb.link` (rulings ▸ Twelfth round 20, R1, R7) | kernels, `raster`, `asm` with effects |
 | Global mutable state outside `var` | Every byte must have a scope the allocator knows | `var` (program-wide), scene fields, actor fields |
 | Implicit numeric narrowing in assignment | A narrowing you didn't see is the shmup's and raster game's bug class | explicit `as`, with a warning on literal inexactness |
 | Mid-line raster writes, hardware read-back | Can't be modeled in the interpreter; measured cost exceeds HBlank (raster/S:31) | `asm` with a `model` |

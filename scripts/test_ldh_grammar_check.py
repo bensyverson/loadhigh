@@ -272,7 +272,7 @@ class Parse(unittest.TestCase):
             "  power_cycle\n"
             "  expect within 30: p1 == 0\n"
             "}\n"
-            "raster scx { lines 0..16: 0; lines 48..144: road[line] }\n"
+            "raster road scroll.x { lines 0..16: 0; lines 48..144: road[line] }\n"   # R3, twelfth round
         )
 
     def test_allow_tear_and_seamless_goto(self):
@@ -379,6 +379,119 @@ class Parse(unittest.TestCase):
             "map l cell 16 ram legend { '*': target spawn Crate in crates, '@': floor spawn Hero } \"\"\"\n"
             "#@*#\n"
             "\"\"\"\n"
+        )
+
+
+class TwelfthRound(unittest.TestCase):
+    """Surface changes from rulings ▸ Twelfth round (2026-11-08). Each new spelling
+    parses and each old one is refused, so the tests pin the change from both sides."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.parser = gc.build_parser()
+
+    def ok(self, code):
+        err = gc.check_code(self.parser, code)
+        self.assertIsNone(err, err)
+
+    def bad(self, code, needle=None):
+        err = gc.check_code(self.parser, code)
+        self.assertIsNotNone(err)
+        if needle is not None:
+            self.assertIn(needle, err)
+        return err
+
+    # Ruling 20, R4: `win` is renamed `fixed`.
+    def test_text_on_fixed_layer(self):
+        self.ok("proc f() { text \"PAUSE\" at (7, 8) on fixed }\n")
+
+    def test_text_on_win_is_refused(self):
+        self.bad("proc f() { text \"PAUSE\" at (7, 8) on win }\n", "unexpected `win`")
+
+    # Ruling 20, R3: the band's name apart from what it moves.
+    def test_raster_names_its_band_and_its_target(self):
+        self.ok("raster road scroll.x {\n  lines 0..16: 0\n  lines 48..144: road[line]\n}\n")
+        self.ok("raster water scroll.y { lines 96..144: WAVE[line] }\n")
+
+    def test_raster_without_a_target_is_refused(self):
+        self.bad("raster scx {\n  lines 0..16: 0\n}\n")
+
+    # Ruling 20, R5: `bank` takes a named group.
+    def test_map_bank_takes_a_named_group(self):
+        self.ok("map l cell 8 bank world1 legend { '.': empty } \"\"\"\n.\n\"\"\"\n")
+        self.ok("map l cell 8 bank auto legend { '.': empty } \"\"\"\n.\n\"\"\"\n")
+
+    def test_map_bank_number_is_refused(self):
+        self.bad("map l cell 8 bank 2 legend { '.': empty } \"\"\"\n.\n\"\"\"\n", "unexpected `2`")
+
+    # Ruling 20, R2: `asm` bodies are tagged by target.
+    def test_asm_body_is_tagged_by_target(self):
+        self.ok(
+            "asm proc p(t: u16 in hl) reads [tbl] {\n"
+            "  model { x = tbl[0] }\n"
+            "  gb \"\"\"\n  ld a, [hl]\n  \"\"\"\n"
+            "}\n"
+        )
+
+    def test_asm_body_may_carry_a_body_per_target(self):
+        self.ok("asm proc p() {\n  model { x = 1 }\n  gb \"\"\"\nnop\n\"\"\"\n  nes \"\"\"\nnop\n\"\"\"\n}\n")
+
+    def test_untagged_asm_body_is_refused(self):
+        self.bad("asm proc p() {\n  model { x = 1 }\n  \"\"\"\nnop\n\"\"\"\n}\n")
+
+    # Ruling 20, R6: the sprite override takes any target name.
+    def test_sprite_override_takes_any_target_name(self):
+        self.ok("sprite boss 32x32 from \"b.png\" dmg \"b.dmg.png\" (idle)\n")
+        self.ok("sprite boss 32x32 from \"b.png\" nes \"b.nes.png\" (idle)\n")
+
+    # Ruling 20, R1: raw registers are reached through `use std.hw.gb.reg`.
+    def test_registers_through_a_use(self):
+        self.ok("use std.hw.gb.reg\nproc f() { reg.scx = 0 }\n")
+
+    # Ruling 19: scene-only settings inside an actor are a diagnostic, not ignored.
+    def test_scene_settings_inside_an_actor_are_refused(self):
+        for setting in ("map room", "hud top 1", "messages rows 4 at row 14", "map LEVELS[k]"):
+            with self.subTest(setting=setting):
+                err = self.bad(f"actor A 8x8 {{\n  {setting}\n  x: u8 = 0\n}}\n", "D-SCENE-SETTING-IN-ACTOR")
+                self.assertTrue(err.startswith("2:"), err)
+
+    def test_scene_settings_inside_a_scene_still_parse(self):
+        self.ok("scene S {\n  map room\n  hud top 1\n  messages rows 4 at row 14\n}\n")
+
+    # Ruling 3 (G-3): bare `map` in a scene is its current map; `Level.map` outside.
+    def test_bare_map_is_an_expression(self):
+        self.ok("scene Level {\n  map LEVELS[k]\n  every frame { let t = grid.tile_at(map, c) }\n}\n")
+        self.ok("fn level() -> map { return Level.map }\n")
+
+    def test_asset_handles_are_storable_values(self):
+        self.ok("var shown: map = level1\nrecord Foe { art: picture }\n")
+
+    # Ruling 6 (G-6): `Dir?` is the one optional value type.
+    def test_optional_dir(self):
+        self.ok("fn current_dir() -> Dir? { if held.up { return Dir.up }; return none }\n")
+
+    # Ruling 7 (G-7): `as` from bool and to an enum or table row.
+    def test_as_casts_from_bool_and_to_a_row(self):
+        self.ok("proc f() { let dx = held.right as i8 - held.left as i8; let d = k as Dir; let r = j as spells.Row }\n")
+
+    # Ruling 5 (G-5) and ruling 2 (G-2): a single kind's bare name; record equality.
+    def test_single_kind_as_a_reference_and_record_equality(self):
+        self.ok("proc f() { if Hero.alive { grid.place(Hero, m.from) }; let same = a.cell == b.cell }\n")
+
+    # Ruling 11 (PG-4): a loop's bound comes from the declared hitbox, so `max` takes an
+    # expression the compiler evaluates per call (proposed rule, pending Ben; 03 ▸ Callables).
+    def test_loop_bound_may_be_an_expression(self):
+        self.ok("fn f(k: Body, r0: i16, r1: i16) -> bool {\n  var r = r0\n  while r <= r1 max span_cells(k.box_h) { r += 1 }\n  return true\n}\n")
+        self.ok("fn f(n: u8) -> u8 { while n > 0 max MAX_N + 1 { n -= 1 }; return n }\n")
+
+    # Ruling 8 (PG-1, GG-1): `tile_at` and `props_at`; `push` without `props`, returning `Pushable?`.
+    def test_tile_queries_and_push_returning_the_shoved_actor(self):
+        self.ok(
+            "task step(h: Hero, d: Dir) {\n"
+            "  let p = props_at(Level.map, 3, 4)\n"
+            "  let shoved = grid.push(h, d, Level.map)\n"
+            "  if tile_at(Level.map, h.cell.x, h.cell.y) == cells.target { yield }\n"
+            "}\n"
         )
 
 

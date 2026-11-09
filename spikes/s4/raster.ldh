@@ -33,7 +33,7 @@ var t: u8 = 0                                  // the frame count the water uses
 
 // ---- title: wavy water below line 96 ------------------------------------------
 
-raster water {
+raster water scroll.x {
   lines 0..96: 0
   lines 96..144: WAVE[(line + t) & 31] as! u8
 }
@@ -57,7 +57,7 @@ var lap: u8 = 0
 var frames: u32 = 0
 var finished: bool = false
 
-raster road {
+raster road scroll.x {
   lines 0..16: 0                               // the status bar does not scroll
   lines 16..48: sky_x
   lines 48..144: if curve < 0 { ROAD_LEFT[line] as! u8 } else if curve > 0 { ROAD_RIGHT[line] as! u8 } else { 0 }

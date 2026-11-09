@@ -64,7 +64,7 @@ var star_sub: u8 = 0
 
 // The star field scrolls down 0.5 px a tick under the one-row HUD: one constant band.
 // GAP G38: a camera over a 32-row map cannot loop, so the scroll is a raster band.
-raster scy {
+raster stars scroll.y {
   lines 8..144: star_y
 }
 
@@ -225,7 +225,7 @@ actor Boom 16x16 sprite boom {
 }
 pool booms: Boom[4]
 
-proc draw_hud() { text "SCORE {score:06}  {HEARTS[lives]}" at (0, 0) on win }
+proc draw_hud() { text "SCORE {score:06}  {HEARTS[lives]}" at (0, 0) on fixed }
 
 // For H3: the angle between a bullet's heading and the line to where the ship was.
 fn heading_error(v: vel2, from: v2, to: v2) -> u8 { return angle_between(v, to - from) }   // GAP G43
@@ -236,9 +236,9 @@ scene Stage {
   t: u16 = 0
   on press start {
     suspend others {                         // H8: the wave clock is an owner too
-      text "PAUSE" at (7, 9) on win
+      text "PAUSE" at (7, 9) on fixed
       wait press start
-      clear(win)
+      clear(fixed)
       draw_hud()
     }
   }

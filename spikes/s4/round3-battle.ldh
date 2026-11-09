@@ -43,7 +43,7 @@ task choose(m: party.Index) -> Action {             // Back on B from the top me
       match s {
         Back => { continue }
         Pick(j) => {
-          let sp = j as spells.Row                  // GAP G37: an index to a table row
+          let sp = j as spells.Row                  // G37: ruled (Twelfth round 7)
           if party[m].mp < spells[sp].mp {
             await say "Not enough MP."
             continue
