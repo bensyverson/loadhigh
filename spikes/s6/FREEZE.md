@@ -1,5 +1,17 @@
 # S6 freeze
 
+## Edition 3 (2026-11-09), after the re-run
+
+Frozen by the main thread after S6's re-run passed under rulings ▸ Sixteenth round 1. The primer gains five surgical additions answering the re-run's guesses beyond the primer and its checker findings (Sixteenth round 2): a bare `spawn K in ks` does nothing when full; `(x as px)`; `fn`/`proc`/`task` top-level only; fields, then handlers, then a script; `none` reserved. It is 1,672 tokens under a cap raised to 1,700 (`python3 -I scripts/tokcount.py spikes/s6/primer.md`), and parses under `scripts/ldh_grammar_check.py`. harness.md, diagnostics.md and the ten programs are unchanged (harness.md's freeze note still names 1,650, edition 2's cap). No S6 run has been made against edition 3.
+
+SHA-256 (`shasum -a 256`):
+
+```
+c7e45b8971f462a389dd54870c0f1af647bbb9b179980dce35195e4208d1e650  spikes/s6/primer.md
+6b0441804d89291e7158473847e29b83df4c12e24771c8dfc09bff3e0d15b99d  spikes/s6/harness.md
+b4522271ca144d1697606e5b2e8443fa200c707fb7585ebbd60d32e68eaeb724  spikes/s6/diagnostics.md
+```
+
 ## Edition 2 (2026-11-09), for the re-run
 
 Frozen at commit 83e5da3 by the main thread, after an independent review (Opus, read-only) whose must-fix and recommended findings were applied in that commit (rulings ▸ Fourteenth round 1; leaf `MtKbtB`). The primer is 1,650 tokens, at the new 1,650 cap, by `python3 -I scripts/tokcount.py spikes/s6/primer.md` (its regex approximation), and parses under `scripts/ldh_grammar_check.py`. The ten programs are unchanged from edition 1. Nothing below may change before the re-run reports; a change voids runs made against these hashes. The third spec is written after this freeze and is not part of the frozen set.
