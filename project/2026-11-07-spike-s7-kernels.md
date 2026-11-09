@@ -10,6 +10,15 @@ The paper scroller is a design input, not a gate. It runs at **107.4%** with 85 
 
 Every figure below names the command that reproduces it. All figures are M-cycles (1 M = 4 dots). The frame is 17,556 M [V Pan Docs: 70,224 dots ÷ 4].
 
+> **Update (2026-11-09, agent `spk`, job leaf `5C1zde`): phase 1 now masks opposing directions, and every whole tick is 20 M dearer. No verdict changes.** `include/rt7.inc`'s `ReadJoy` lacked S1's opposing-directions mask (04 §3; rulings ▸ Twelfth round 16, Fourteenth round 5: Up with Down, or Left with Right, reads as neither). It now calls `MaskOpposing`, copied from `spikes/s1/include/rt.inc` unchanged: branchless, **20 M a tick, constant** (call 6, body 10, ret 4). Re-measured with `python3 -B spikes/s7/s7.py all WORKDIR` (gbcli `0.1.0 (SameBoy ea667ad+patches.b0f50798)`, the same binary as the first run). The unmasked tree, copied to scratch and run with the same command, first reproduced every figure below exactly. Then, on all 50 scenarios of the 10 ROMs, `Ph1..Ph3` max went from 89 to 109, and `TickBegin..TickDone` min, max and mean, the whole tick's worst and mean, and the busiest `--frame-budget` frame each rose by exactly 20 M. Lag counts did not change, and neither did the end-state reads. The one exception is the scroller's run-right busiest frame (17,556 → 17,554), which is a frame that lags anyway. The percentages, old → new:
+>
+> - **Platformer, base (`plat`):** run-jump 69.8 → **69.9%** (12,255 → 12,275), stand 55.1 → 55.2%, ceiling 69.6 → 69.7%, coin8 77.1 → **77.2%** (13,535 → 13,555), goto 90.8 → 90.9%.
+> - **Lever 1 (`platl1`):** 62.4 → 62.5, 51.1 → 51.3, 62.2 → 62.3, 70.8 → 70.9. **Lever 2 (`platl2`):** 66.1 → 66.2, 53.8 → 53.9, 65.9 → 66.0, 73.4 → 73.5. **Levers 1 + 2 (`platl12`):** 58.7 → **58.8**, 49.9 → 50.0, 58.5 → **58.6**, 67.1 → **67.2**. **Plus the OAM tail (`platl12o`):** 53.3 → 53.5, 44.5 → 44.6, 53.1 → 53.2, 61.7 → **61.8**, goto 85.5 → 85.6 (run-jump, stand, ceiling, coin8 in that order).
+> - **Sokoban run600:** shared 42.0 → **42.1%** (7,367 → 7,387), per-kind table 42.1 → 42.2% (7,395 → 7,415), looped 42.5 → 42.6% (7,467 → 7,487).
+> - **Scroller:** base run-right 107.4 → 107.5% (85 lag frames, unchanged), stand 96.0 → 96.1%; levers + OAM tail run-right 86.9 → **87.0%**, stand 78.3 → 78.5%. The margin against 85% goes from −1.9 to −2.0 points.
+>
+> The platformer still FAILS the 60% gate and Sokoban still PASSES. Movement ticks with both levers stay under 60% (58.6–58.8%), and the coin tick stays over it with every lever (61.8%). The tables below keep the first run's figures. For the 20 M, read the "phase 1 89 M" under "Where a worst tick goes" as 109 M. The push spans, the pair costs and the kernel spans do not include phase 1, so they are unchanged.
+
 ## The frozen table
 
 - `spikes/patterns.md` has SHA-256 **`ce0e0b694e3abd69a2f844d9a4c5ada04b3d302ed1f297e9f31308cec4f22fa4`** (`shasum -a 256 spikes/patterns.md`). This is the hash after Errata 2 (the compiled walk and 04 §6's `rand`). I checked it before writing any `.asm`, recorded it in a job note on `MYJqDT`, and the file did not change during the spike.
@@ -27,6 +36,7 @@ Every figure below names the command that reproduces it. All figures are M-cycle
     - It adds three runtime routines: `PropsAt` (PG-1), `SetTile` and `DrawActor16`. `DrawActor16` builds phase 6 at 24-bit `px` with a camera, and the phase-5 pool pass now applies kills.
     - It adds an optional `RT_OAMTAIL` (the runtime lever).
     - S1's `Rand0`/`Range` are unchanged, and none of these scenes calls `rand`.
+    - (**2026-11-09**) `ReadJoy` calls S1's `MaskOpposing`, copied, as `rt.inc`'s does (the update under the opening).
   - `include/rows7.inc` holds the composites (X1–X32), Lever 1's specialized read, and the frozen rows that S1's macros lacked (C8, L5, L6, L7, S7, S8, W7 and T6 as Errata 2 states it).
   - `include/platformer.inc` is `std.platformer` lowered: `control`, `accelerate`, `apply_gravity`, `try_jump`, `step`, `move_x`, `move_y`, `touch`, `touch_row`, `solid_at`, `col_blocks`, `row_blocks`, the four box edges, `cell_of` and `cell_start`. One source line per comment, with its rows below it. `LEVER_PROPS` and `LEVER_BOX` select the levers.
   - `include/grid.inc` is `std.grid` lowered: `push`, `place`, `ahead`, `blocked`, `same`, `pushable_at`, `at`, `cell_px`, `slide_px`, and a `u16 / u8` division routine. `PERKIND` and `KINDLOOP` select the offset layouts.

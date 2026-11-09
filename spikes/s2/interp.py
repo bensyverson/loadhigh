@@ -27,8 +27,8 @@ LFSR S1's rt.inc ran before that fix, likewise kept only for calibration.
 
 Phase 1 reads opposing directions held together as neither (04 §3; `latch`),
 and a script that holds them is D-KEYS-OPPOSING (08): refused with exit 2,
-or run with a warning under --allow-opposing (S0 runs `s0-mash` so, to
-measure it; tests in test_interp_keys.py).
+or run with a warning under --allow-opposing (tests in test_interp_keys.py;
+S0's `s0-mash` is refused, per Qf7 as reworded in the Fourteenth round).
 
 The AST is hand-built (programs.py): statements are tuples, expressions are
 strings parsed here by a small Pratt parser. Values carry their 04 §6 type
@@ -717,6 +717,15 @@ class Machine:
                 yield from self.block(st[3], owner, env, label)
                 if self.ticks != before:
                     n = 0          # the count resets at every wait (04 §4)
+        elif op == "for":      # ("for", name, pool, body): `for name in pool`
+            # 04 §3: the slots live at loop entry (this tick's spawns are not
+            # live yet), skipping one killed this tick, by an earlier owner or
+            # by this body, when the loop reaches it (rulings ▸ Fourteenth round 9).
+            for a in [s for s in self.pools[st[2]] if s is not None and s.live]:
+                if a.killed:
+                    continue
+                env[st[1]] = a
+                yield from self.block(st[3], owner, env, label)
         elif op == "wait":
             yield Wait("tick", self.ticks + st[1])
         elif op == "yield":

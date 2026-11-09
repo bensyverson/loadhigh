@@ -8,10 +8,14 @@ doctor   gbcli's `doctor` op over the protocol; prints its checks.
 build    three ROMs by the `build` op over the protocol (one `gbcli batch`):
          s0 (spikes/s0/rom unchanged), seed1 and seed2, each a copy of
          rom/main.asm with one ROM-side edit (SEEDS; asserted to apply once).
-compare  interp.py traces s0.ldh (programs.S0) under the three registered key
-         scripts and the post-hoc s0-mash2, 600 ticks each; compare.py compares each with each ROM; the table
+compare  interp.py traces s0.ldh (programs.S0) under the registered key
+         scripts that hold no opposing directions and the post-hoc s0-mash2,
+         600 ticks each; compare.py compares each with each ROM; the table
          and every seeded run's report are checked against the answers
          pre-registered in project/2026-11-07-spike-s0-e2e.md (EXPECT).
+         s0-mash holds Up with Down: under Qf7 as reworded (rulings ▸
+         Fourteenth round 5) the interpreter must refuse it as
+         D-KEYS-OPPOSING (exit 2), and it is reported, not compared.
 r16      the RGBDS error classes: each of R16_CASES is one edit to a copy of
          main.asm, built over the protocol; prints each diagnostic, whether
          it names a file:line or only a section, and the s0.ldh line it maps
@@ -41,7 +45,7 @@ sys.dont_write_bytecode = True       # -I ignores PYTHONDONTWRITEBYTECODE; keep 
 HERE = os.path.dirname(os.path.abspath(__file__))
 S2 = os.path.join(os.path.dirname(HERE), "s2")
 GBCLI = os.environ.get("GBCLI", "/Users/ben/git/gbcli/target/release/gbcli")
-PY = [sys.executable, "-I"]
+PY = [sys.executable, "-I", "-B"]   # -I ignores PYTHONDONTWRITEBYTECODE
 # The three pre-registered scripts, then s0-mash2, added after the first run
 # (finding ▸ Up and Down at once) and registered before the ROM ran it.
 SCRIPTS = ("s0-idle", "s0-track", "s0-mash", "s0-mash2")
@@ -54,8 +58,11 @@ SEEDS = {
     "seed2": [("\tCW_T B_T                ; on hit Paddle (line 15)\n\tCW_D Ball_every_L16     ; every frame (line 16)",
                "\tCW_D Ball_every_L16     ; every frame (line 16)\n\tCW_T B_T                ; on hit Paddle (line 15; seeded: swapped)")],
 }
-# Registered before the ruling that makes them D-KEYS-OPPOSING (08), and kept.
-OPPOSING_SCRIPTS = {"s0-mash"}
+# Registered before the ruling that makes them D-KEYS-OPPOSING (08), and kept:
+# under Qf7 as reworded (rulings ▸ Fourteenth round 5) each must be refused
+# by the interpreter as D-KEYS-OPPOSING, and is not compared.
+OPPOSING_SCRIPTS = ("s0-mash",)
+COMPARED = tuple(s for s in SCRIPTS if s not in OPPOSING_SCRIPTS)
 # Pre-registered (finding ▸ Pre-registration): (record, field, interpreter, rom), or None for no divergence.
 EXPECT = {
     ("s0", s): None for s in SCRIPTS} | {
@@ -145,19 +152,22 @@ def build(work):
 
 
 def compare(work):
-    for s in SCRIPTS:
-        # s0-mash holds Up with Down, D-KEYS-OPPOSING since the Twelfth round's
-        # ruling 16; the interpreter refuses it unless told to run it as a warning.
-        extra = ["--allow-opposing"] if s in OPPOSING_SCRIPTS else []
-        rc, out = sh(*PY, os.path.join(S2, "interp.py"), "s0", s, str(TICKS), os.path.join(work, f"{s}.jsonl"), *extra)
+    refused_ok = True
+    for s in OPPOSING_SCRIPTS:
+        rc, out = sh(*PY, os.path.join(S2, "interp.py"), "s0", s, str(TICKS), os.path.join(work, f"{s}.jsonl"))
+        ok = rc == 2 and "D-KEYS-OPPOSING" in out
+        print(f"{s}: {'refused as D-KEYS-OPPOSING, not compared' if ok else f'NOT REFUSED (exit {rc})'}\n  {out}")
+        refused_ok &= ok
+    for s in COMPARED:
+        rc, out = sh(*PY, os.path.join(S2, "interp.py"), "s0", s, str(TICKS), os.path.join(work, f"{s}.jsonl"))
         if rc:
             raise SystemExit(out)
         print(out)
         rc, out = sh(*PY, os.path.join(HERE, "coverage.py"), os.path.join(work, f"{s}.jsonl"))
         print("  coverage", out)
-    table, ok = {}, True
+    table, ok = {}, refused_ok
     for rom in ("s0", *SEEDS):
-        for s in SCRIPTS:
+        for s in COMPARED:
             rc, out = sh(*PY, os.path.join(HERE, "compare.py"), os.path.join(work, f"{s}.jsonl"),
                          os.path.join(work, rom + ".gb"), os.path.join(HERE, "layout.json"), s, work)
             print(f"\n[{rom}] {out}")
@@ -170,11 +180,12 @@ def compare(work):
             table[rom, s] = (n, got, got == want)
             ok &= got == want
     print("\ndivergences (field-ticks) over 600 ticks, and the first against the pre-registered answer:")
-    print(f"{'rom':8}" + "".join(f"{s:>34}" for s in SCRIPTS))
+    print(f"{'rom':8}" + "".join(f"{s:>34}" for s in COMPARED))
     for rom in ("s0", *SEEDS):
         print(f"{rom:8}" + "".join(
             f"{table[rom, s][0] + (' @' + str(table[rom, s][1][0]) if table[rom, s][1] else '') + (' ok' if table[rom, s][2] else ' MISMATCH'):>34}"
-            for s in SCRIPTS))
+            for s in COMPARED))
+    print("refused as D-KEYS-OPPOSING, not compared: " + ", ".join(OPPOSING_SCRIPTS))
     return ok
 
 

@@ -22,7 +22,8 @@ Statement forms: ("set", name, op, expr), ("setpos", obj, x, y), ("let", name,
 expr), ("if", cond, then[, else]), ("loop", body), ("while", cond, max, body),
 ("wait", n), ("yield",), ("until", cond), ("press", button), ("spawn", kind,
 {field: expr}, pool, let_name), ("rand", name, a, b), ("goto", scene),
-("emit", event), ("play", sfx), ("text", what), ("call", proc).
+("emit", event), ("play", sfx), ("text", what), ("call", proc), ("for", name,
+pool, body).
 `if(c, a, b)` in an expression is `if c { a } else { b }`.
 
 The platformer (plat_program.py) adds its own statement forms, listed there;
@@ -169,10 +170,76 @@ S0 = {
     ]}},
 }
 
+# Rulings ▸ Fourteenth round 9 (04's order questions, R13), as LoadHigh:
+#
+#   var b: u8 = 0  (and c, d, e)         var seen: u8 = 0
+#   scene W {                            var idsum: u8 = 0
+#     on press a { emit ping }           var victim: u8 = 0
+#     main { spawn Early; spawn Late;    scene F {
+#            loop { yield } }              on press a { victim = 2 }
+#   }                                      main { spawn Mortal(id: 1) in ms (and 2, 4);
+#   actor Early {                                 spawn Counter; loop { yield } }
+#     on press b { emit pong }           }
+#     on back { e += 1; wait 2; e += 1 } actor Mortal { id: u8
+#   }                                      every frame { if id == victim { kill } } }
+#   actor Late {                         actor Counter {
+#     on ping { b += 1; wait 2; b += 1 }   every frame { seen = 0; idsum = 0
+#     on ping { c += 1; yield; c += 1 }      for k in ms { seen += 1; idsum += k.id } }
+#     on pong { d += 1; wait 3; d += 1 } }
+#     on press start { emit back }
+#   }
+#
+# r13-wait: a wait entered through an emit counts from the next tick, whether
+# the walk reaches the waiting record later in the tick (ping from the scene,
+# pong from Early, both into Late) or has passed it (back, from Late into Early).
+# r13-for: `for k in ms` skips a slot killed earlier in the same tick.
+R13_WAIT = {
+    "start": "W", "procs": {},
+    "vars": [("b", "u8", 0), ("c", "u8", 0), ("d", "u8", 0), ("e", "u8", 0)],
+    "actors": {
+        "Early": {"size": (8, 8), "fields": [], "main": None, "handlers": [
+            {"on": ("press", "b"), "body": [("emit", "pong")]},
+            {"on": ("event", "back"), "body": [("set", "e", "+=", "1"), ("wait", 2), ("set", "e", "+=", "1")]},
+        ]},
+        "Late": {"size": (8, 8), "fields": [], "main": None, "handlers": [
+            {"on": ("event", "ping"), "body": [("set", "b", "+=", "1"), ("wait", 2), ("set", "b", "+=", "1")]},
+            {"on": ("event", "ping"), "body": [("set", "c", "+=", "1"), ("yield",), ("set", "c", "+=", "1")]},
+            {"on": ("event", "pong"), "body": [("set", "d", "+=", "1"), ("wait", 3), ("set", "d", "+=", "1")]},
+            {"on": ("press", "start"), "body": [("emit", "back")]},
+        ]},
+    },
+    "scenes": {"W": {
+        "handlers": [{"on": ("press", "a"), "body": [("emit", "ping")]}],
+        "main": [("spawn", "Early", {}, None, None), ("spawn", "Late", {}, None, None),
+                 ("loop", [("yield",)])]}},
+}
+
+R13_FOR = {
+    "start": "F", "procs": {},
+    "vars": [("seen", "u8", 0), ("idsum", "u8", 0), ("victim", "u8", 0)],
+    "pools": {"ms": ("Mortal", 3)},
+    "actors": {
+        "Mortal": {"size": (8, 8), "fields": [("id", "u8", 0)], "main": None, "handlers": [
+            {"on": ("every",), "body": [("if", "id == victim", [("kill",)])]},
+        ]},
+        "Counter": {"size": (8, 8), "fields": [], "main": None, "handlers": [
+            {"on": ("every",), "body": [
+                ("set", "seen", "=", "0"), ("set", "idsum", "=", "0"),
+                ("for", "k", "ms", [("set", "seen", "+=", "1"), ("set", "idsum", "+=", "k.id")]),
+            ]},
+        ]},
+    },
+    "scenes": {"F": {
+        "handlers": [{"on": ("press", "a"), "body": [("set", "victim", "=", "2")]}],
+        "main": [("spawn", "Mortal", {"id": "1"}, "ms", None), ("spawn", "Mortal", {"id": "2"}, "ms", None),
+                 ("spawn", "Mortal", {"id": "4"}, "ms", None), ("spawn", "Counter", {}, None, None),
+                 ("loop", [("yield",)])]}},
+}
+
 import plat_program  # noqa: E402  (the platformer's level scene, spikes/s4/platformer.ldh)
 
 PROGRAMS = {"pong": PONG, "das": DAS, "event": EVENT, "s0": S0, "plat": plat_program.PLAT,
-            **plat_program.calibrations()}
+            "r13-wait": R13_WAIT, "r13-for": R13_FOR, **plat_program.calibrations()}
 
 
 def lcg_script(seed, choices, hold):
@@ -293,6 +360,9 @@ SCRIPTS = {
     # the order cases
     "das": lambda t: {"right"} if 5 <= t < 45 or t == 60 or 70 <= t < 91 else set(),
     "event": lambda t: {"a"} if t in (5, 7, 20, 21, 30) else set(),
+    # Fourteenth round 9: ping at 5, pong at 20, back at 40; the kill at 5
+    "r13-wait": lambda t: {"a"} if t == 5 else {"b"} if t == 20 else {"start"} if t == 40 else set(),
+    "r13-for": lambda t: {"a"} if t == 5 else set(),
 }
 
 # The platformer's three scripts and their pokes (plat_scripts.py's docstring).

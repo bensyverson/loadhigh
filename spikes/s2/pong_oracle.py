@@ -27,7 +27,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 S1 = os.path.join(os.path.dirname(HERE), "s1")
 GBCLI = os.environ.get("GBCLI", "/Users/ben/git/gbcli/target/release/gbcli")
-PY = [sys.executable, "-I"]
+PY = [sys.executable, "-I", "-B"]   # -I ignores PYTHONDONTWRITEBYTECODE
 SCRIPTS = ("pong-rally", "pong-mash", "pong-score")
 CONFIGS = {"design": ("decl", "design"), "old-order": ("singles-first", "design"),
            "old-rng": ("decl", "s1-lfsr")}

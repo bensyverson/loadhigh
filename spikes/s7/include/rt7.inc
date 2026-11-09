@@ -7,7 +7,8 @@
 ;  - the tick's commit group opened lazily on its first queued write (04 §7);
 ;  - the S7 runtime routines: PropsAt (PG-1), SetTile, the phase-5 pool pass
 ;    with kills, and the phase-6 16x16 actor draw at 24-bit px with a camera.
-; Rand0/Range are S1's (S2's xorshift16), unchanged.
+; Rand0/Range are S1's (S2's xorshift16), unchanged. ReadJoy calls S1's
+; MaskOpposing (copied below, 2026-11-09), as rt.inc's does.
 
 DEF DRAIN_B EQU 170
 DEF DRAIN_E EQU 5
@@ -303,6 +304,7 @@ ReadJoy:
 	cpl
 	and $0F
 	or b
+	call MaskOpposing
 	ld b, a
 	ld a, JOYP_GET_NONE
 	ldh [rP1], a
@@ -319,6 +321,24 @@ ReadJoy:
 	ld a, b
 	ldh [hHeld], a
 	ret
+
+; Phase 1's mask, S1's rt.inc MaskOpposing copied (04 §3; rulings ▸ Twelfth
+; round 16, Fourteenth round 5): Up with Down, or Left with Right, held
+; together reads as neither, applied to the raw sample before any edge is
+; computed. In and out in a (Down $80, Up $40, Left $20, Right $10); clobbers
+; b and c. Branchless, so constant time: 20 M with its call (call 6, body 10,
+; ret 4).
+MaskOpposing::
+	ld b, a         ; 1  the sample
+	rrca            ; 1  Down -> bit 6, Left -> bit 4 (bit 0, A, lands in bit 7)
+	and b           ; 1  bit 6 = Up & Down, bit 4 = Right & Left
+	and J_UP | J_RIGHT ; 2
+	ld c, a         ; 1
+	add a           ; 1  the same pairs at bits 7 and 5
+	or c            ; 1  both bits of each pair held together
+	cpl             ; 1
+	and b           ; 1  cleared from the sample
+	ret             ; 4
 
 ApplyScene:
 	ld a, [wNextScene]
