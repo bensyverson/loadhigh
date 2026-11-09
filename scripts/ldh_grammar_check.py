@@ -27,9 +27,12 @@ lexes as a keyword).
 
 This file also holds the three pieces of the language that are not in the .lark
 grammar: the newline-termination rule (02-grammar.md ▸ Lexical rules), applied
-as a Lark postlexer over _NL and SEMI tokens, the reserved-word list, and one
-check after the parse: a scene setting (`map`, `hud`, `messages`) inside an
-actor is D-SCENE-SETTING-IN-ACTOR (rulings ▸ Twelfth round 19).
+as a Lark postlexer over _NL and SEMI tokens, the reserved-word list, and three
+checks after the parse: a scene setting (`map`, `hud`, `messages`) inside an
+actor is D-SCENE-SETTING-IN-ACTOR (rulings ▸ Twelfth round 19); `animtiles`
+frame lists of unequal length are D-ANIMTILES-UNEQUAL-LISTS (Twelfth round 26);
+and a bare pattern naming a payload variant of a union in the same file is
+D-PATTERN-MISSING-PAYLOAD (Thirteenth round 3).
 Tests: scripts/test_ldh_grammar_check.py.
 """
 
@@ -232,7 +235,52 @@ def check_tree(tree):
                         f"animtiles {decl.children[0]}: ({lists[0].children[0]}, …) has {first} frames "
                         f"and ({lst.children[0]}, …) has {len(lst.children)}; the lists step together, "
                         f"so each needs the same count")
-    return None
+    return _bare_payload_pattern(tree)
+
+
+def _bare_payload_pattern(tree):
+    """A bare variant pattern does not match a variant with a payload (03 ▸ Unions;
+    rulings ▸ Thirteenth round 3). Without types the checker cannot tell which union
+    a match is on, so it flags only a name that is a payload variant of a union in
+    this file and no payload-free variant or enum member here."""
+    payload, bare = {}, set()
+    for union in tree.find_data("union"):
+        for variant in union.children[1:]:
+            name = str(variant.children[0])
+            if len(variant.children) > 1:
+                fields = [next(str(c) for c in p.children if getattr(c, "type", None) == "IDENT")
+                          for p in variant.children[1].children
+                          if getattr(p, "data", None) == "param"]
+                payload[name] = (str(union.children[0]), fields)
+            else:
+                bare.add(name)
+    for enum in tree.find_data("enum"):
+        bare.update(str(t) for t in enum.children[1:])
+    if not payload:
+        return None
+    hits = []
+    for rule in ("arm", "if_let", "let_stmt"):
+        for site in tree.find_data(rule):
+            root = next((c for c in site.children if getattr(c, "data", None) == "pattern"), None)
+            if root is None:
+                continue
+            for pat in root.iter_subtrees():
+                if pat.data != "pattern" or len(pat.children) != 1:
+                    continue
+                path = pat.children[0]
+                if getattr(path, "data", None) != "path" or len(path.children) != 1:
+                    continue
+                name = str(path.children[0])
+                if name in payload and name not in bare:
+                    hits.append((pat.meta.line, pat.meta.column, name))
+    if not hits:
+        return None
+    line, col, name = min(hits)
+    union, fields = payload[name]
+    fix = f"{name}({', '.join('_' for _ in fields)})"
+    return (f"{line}:{col}: D-PATTERN-MISSING-PAYLOAD: pattern {name} matches no value: "
+            f"{union}.{name} carries a payload ({', '.join(fields)}); write {fix} to ignore it "
+            f"(ldh fix writes it), or bind the fields")
 
 
 def check_code(parser, code):

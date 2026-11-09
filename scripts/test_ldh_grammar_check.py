@@ -539,6 +539,53 @@ class AnimTiles(unittest.TestCase):
         self.assertTrue(err.startswith("1:22:"), err)
 
 
+class BarePayloadPattern(unittest.TestCase):
+    """A bare variant pattern does not match a variant with a payload (03 ▸ Unions;
+    rulings ▸ Thirteenth round 3). The checker sees it when the union is declared in
+    the same file and the name is no other union's or enum's payload-free member."""
+
+    UNION = "union Action { Fight(who: u8, target: u8), Fire, Heal(target: u8), Run }\n"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.parser = gc.build_parser()
+
+    def program(self, arms, prefix=""):
+        return (prefix + self.UNION + "fn cost(a: Action) -> u8 {\n  match a {\n"
+                + "".join(f"    {arm} => {{ return 1 }}\n" for arm in arms)
+                + "  }\n  return 0\n}\n")
+
+    def test_a_bare_payload_variant_in_a_match_arm_is_refused(self):
+        err = gc.check_code(self.parser, self.program(["Fight(_, _)", "Fire", "Heal", "Run"]))
+        self.assertIsNotNone(err)
+        self.assertIn("D-PATTERN-MISSING-PAYLOAD", err)
+        self.assertIn("Action.Heal", err)
+        self.assertIn("Heal(_)", err)
+        self.assertTrue(err.startswith("6:5:"), err)
+
+    def test_the_fix_writes_one_wildcard_per_payload_field(self):
+        err = gc.check_code(self.parser, self.program(["Fight", "Fire", "Heal(_)", "Run"]))
+        self.assertIsNotNone(err)
+        self.assertIn("D-PATTERN-MISSING-PAYLOAD", err)
+        self.assertIn("Fight(_, _)", err)
+
+    def test_a_bare_payload_variant_in_if_let_is_refused(self):
+        code = self.UNION + "fn cost(a: Action) -> u8 {\n  if let Heal = a { return 5 }\n  return 0\n}\n"
+        err = gc.check_code(self.parser, code)
+        self.assertIsNotNone(err)
+        self.assertIn("D-PATTERN-MISSING-PAYLOAD", err)
+        self.assertTrue(err.startswith("3:10:"), err)
+
+    # Guard, green before the check existed: the spellings the ruling keeps, and a
+    # name the file also declares payload-free elsewhere (the checker cannot tell
+    # which union the match is on without types, so it stays silent).
+    def test_payload_patterns_and_ambiguous_names_still_pass(self):
+        self.assertIsNone(gc.check_code(self.parser,
+                                        self.program(["Fight(who, _)", "Fire", "Heal(_)", "Run"])))
+        self.assertIsNone(gc.check_code(self.parser, self.program(
+            ["Fight(_, _)", "Fire", "Heal", "Run"], prefix="enum Spell { Heal, Bolt }\n")))
+
+
 class Cli(unittest.TestCase):
     """main() counts blocks, prints the summary and sets the exit code."""
 

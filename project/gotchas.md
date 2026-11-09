@@ -57,3 +57,7 @@ gbcli never reports Up with Down or Right with Left: it masks Down under Up and 
 ## 2026-11-08 — `python -I -m unittest <module>` cannot find `scripts/` tests
 
 Under `-I` the current directory is not on `sys.path`, so `python -I -m unittest test_ldh_grammar_check` (or a dotted path) fails to import even from inside `scripts/`. Run one class with `python -I -m unittest discover -s scripts -k TwelfthRound`, which puts `scripts/` on the path itself.
+
+## 2026-11-08 — the system `python3` has no lark, so the grammar suite errors
+
+`python3 -B -I -m unittest discover -s scripts` runs 38 tests with 14 errors (`No module named 'lark'`), which reads like a broken suite. Run it as the test file's docstring says, through uv: `uv run --no-cache --with lark==1.3.1 --with interegular==0.3.3 python -B -I -m unittest discover -s scripts` (101 tests on 2026-11-08).
