@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "TwentyThirdRound.test_a_test_statement_word_as_a_name_in_a_test_is_named",
+  "code": "D-KEYWORD-AS-NAME",
+  "line": 2,
+  "column": 3,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:3: D-KEYWORD-AS-NAME: tick starts a test's tick statement here; rename the variable"
+}

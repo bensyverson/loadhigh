@@ -1,0 +1,7 @@
+var variable: u8 = 0
+var gameboy: u8 = 0
+proc f() {
+  anim walking
+  letter = variable + gameboy
+  wait pressed_count
+}

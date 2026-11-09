@@ -8,7 +8,7 @@ use super::items::{misplaced_callable, node};
 use super::match_stmt::match_stmt;
 use super::owner::button;
 use super::recovery::Joinable;
-use crate::keyword::is_reserved;
+use crate::keyword::{KeywordContext, is_reserved};
 use crate::syntax_kind::NodeKind as N;
 use crate::token::TokenKind as T;
 
@@ -145,7 +145,7 @@ pub(super) fn stmt(p: &mut Parser) {
             }
         }),
         "anim" => node(p, N::AnimStmt, |p| {
-            p.bump();
+            p.bump_keyword(KeywordContext::Statement);
             if !p.eat_word("none") {
                 p.name();
             }
@@ -176,7 +176,7 @@ pub(super) fn stmt(p: &mut Parser) {
             if p.eat_word("until") {
                 expr(p);
             } else if p.at_any_word(&["press", "release"]) {
-                p.bump();
+                p.bump_keyword(KeywordContext::Wait);
                 button(p);
             } else {
                 expr(p);
@@ -202,7 +202,7 @@ pub(super) fn stmt(p: &mut Parser) {
             block(p);
         }),
         "allow" => node(p, N::AllowStmt, |p| {
-            p.bump();
+            p.bump_keyword(KeywordContext::Statement);
             p.expect_word("tear");
             block(p);
         }),
@@ -311,7 +311,7 @@ pub(super) fn wait_expr(p: &mut Parser) {
             speed(p);
         }
         "fade" if p.at(T::Ident) => {
-            p.bump();
+            p.bump_keyword(KeywordContext::Await);
             p.expect_any_word(&["in", "out"], "in or out");
             expr(p);
         }
@@ -328,7 +328,7 @@ pub(super) fn wait_expr(p: &mut Parser) {
             menu_opts(p);
         }
         "dialog" if p.at(T::Ident) => {
-            p.bump();
+            p.bump_keyword(KeywordContext::Await);
             expr(p);
             if p.eat_word("choice") {
                 expr(p);

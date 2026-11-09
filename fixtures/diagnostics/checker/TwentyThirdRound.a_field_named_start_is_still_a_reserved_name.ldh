@@ -1,0 +1,3 @@
+actor A 8x8 {
+  start: u8 = 0
+}

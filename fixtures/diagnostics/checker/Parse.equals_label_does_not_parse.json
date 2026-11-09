@@ -6,5 +6,5 @@
   "column": null,
   "contains": [],
   "lacks": [],
-  "checker_message": "1:29: unexpected `=` (UnexpectedToken); expected one of AMPERSAND, AS, AS_BANG, CIRCUMFLEX, COLON, COMMA, DOT, IS"
+  "checker_message": "1:29: D-SYNTAX: unexpected `=`; expected one of AMPERSAND, AS, AS_BANG, CIRCUMFLEX, COLON, COMMA, DOT, IS"
 }

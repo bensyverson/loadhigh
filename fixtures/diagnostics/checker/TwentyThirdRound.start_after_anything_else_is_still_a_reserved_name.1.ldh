@@ -1,0 +1,3 @@
+proc f() {
+  let y = x.start
+}

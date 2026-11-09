@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "TwentyThirdRound.test_start_after_a_parenthesized_button_set_is_a_reserved_name",
+  "code": "D-RESERVED-NAME",
+  "line": 2,
+  "column": 18,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:18: D-RESERVED-NAME: `start` is a reserved word; rename it"
+}

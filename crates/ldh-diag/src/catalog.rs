@@ -314,6 +314,18 @@ catalog! {
         "{kind} {name} is declared inside another declaration; fn, proc and task are top level only",
         "move it out, and pass the actor or values it needs as parameters: {kind} {name}({params})",
         [("kind", "task"), ("name", "die"), ("params", "h: Hopper")];
+    KeywordAsName = "D-KEYWORD-AS-NAME", Never,
+        "{word} starts {construct} here",
+        "rename the {thing}",
+        [("word", "anim"), ("construct", "an anim statement"), ("thing", "variable")];
+    Syntax = "D-SYNTAX", Never,
+        "unexpected {found}; expected {expected}",
+        "rewrite the code here as the grammar allows (02-grammar)",
+        [("found", "="), ("expected", "an expression")];
+    NestingTooDeep = "D-NESTING-TOO-DEEP", Never,
+        "{found} nests deeper than {limit} levels",
+        "bind an inner part to a let first, or move it into a fn",
+        [("found", "("), ("limit", "256")];
     MapOutsideScene = "D-MAP-OUTSIDE-SCENE", Never,
         "bare map in {owner} names no map: it is the current scene's map only inside a scene's body",
         "name the scene, Level.map, or pass the map in as a parameter",

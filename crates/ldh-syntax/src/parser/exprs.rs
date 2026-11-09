@@ -9,7 +9,7 @@ use super::conditional::{Conditional, conditional};
 use super::forms::{args_paren, ty};
 use super::items::node;
 use super::stmts::wait_expr;
-use crate::keyword::is_reserved;
+use crate::keyword::{BUTTON_SETS, is_reserved};
 use crate::syntax_kind::NodeKind as N;
 use crate::token::TokenKind as T;
 
@@ -231,10 +231,15 @@ fn unary(p: &mut Parser) {
 
 fn postfix(p: &mut Parser) {
     let cp = p.checkpoint();
+    // After a button set's bare name, `.start` is the Start button, not the
+    // reserved word (rulings ▸ Twenty-third round 3).
+    let mut button_set = p.at(T::Ident) && BUTTON_SETS.contains(&p.text());
     if !primary(p) {
         return;
     }
     loop {
+        let start_button =
+            std::mem::take(&mut button_set) && p.nth_text(1) == "start" && !p.nth_term(1);
         let link = matches!(p.kind(), Some(T::Dot | T::LBrack | T::LParen));
         if link && !p.wrap_fits(cp) {
             return;
@@ -244,7 +249,7 @@ fn postfix(p: &mut Parser) {
                 let map = p.nth_text(1) == "map" && !p.nth_term(1);
                 p.start_at(cp, if map { N::MapOf } else { N::FieldExpr });
                 p.bump();
-                if map {
+                if map || start_button {
                     p.bump();
                 } else {
                     p.name();

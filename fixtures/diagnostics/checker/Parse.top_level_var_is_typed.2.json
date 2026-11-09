@@ -6,5 +6,5 @@
   "column": null,
   "contains": [],
   "lacks": [],
-  "checker_message": "1:7: unexpected `=` (UnexpectedToken); expected one of COLON, SEMI, _NL"
+  "checker_message": "1:7: D-SYNTAX: unexpected `=`; expected COLON"
 }

@@ -7,5 +7,5 @@
   "message": "and is spelled && in LoadHigh",
   "remedy": "ldh fix rewrites it",
   "fix": "10.ldh:9 and → &&",
-  "checker_message": "9:23: unexpected `and` (UnexpectedToken); expected one of $END, AMPERSAND, AS, AS_BANG, AT, AXIS, CHOICE, CIRCUMFLEX"
+  "checker_message": "9:23: D-SYNTAX: unexpected `and`; expected one of $END, AMPERSAND, AS, AS_BANG, AT, AXIS, CHOICE, CIRCUMFLEX"
 }

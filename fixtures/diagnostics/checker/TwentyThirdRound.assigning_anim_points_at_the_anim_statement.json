@@ -1,0 +1,12 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "TwentyThirdRound.test_assigning_anim_points_at_the_anim_statement",
+  "code": "D-KEYWORD-AS-NAME",
+  "line": 2,
+  "column": 17,
+  "contains": [
+    "write anim NAME, without ="
+  ],
+  "lacks": [],
+  "checker_message": "2:17: D-KEYWORD-AS-NAME: anim starts an anim statement here; to set the actor's animation write anim NAME, without =; a variable of your own needs another name"
+}

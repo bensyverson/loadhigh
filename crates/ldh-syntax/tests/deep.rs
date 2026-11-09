@@ -15,7 +15,8 @@
 //! tree depth of 512 leaves the walks one of 4x. Reproduce with the limits
 //! raised and a test that parses one shape at a depth from the environment.
 
-use ldh_syntax::{Parse, PlainErrorKind, SyntaxElement, SyntaxError, SyntaxNode, check};
+use ldh_diag::{Code, Diagnostic};
+use ldh_syntax::{Parse, SyntaxElement, SyntaxNode, check};
 
 const STACK: usize = 2 << 20;
 /// How long a chain the tests write: the review's case.
@@ -36,8 +37,12 @@ fn on_small_stack(f: impl FnOnce() + Send + 'static) {
         .expect("no panic");
 }
 
-fn too_deep(e: &SyntaxError) -> bool {
-    matches!(e, SyntaxError::Plain(p) if matches!(p.kind, PlainErrorKind::TooDeep { .. }))
+fn too_deep(e: &Diagnostic) -> bool {
+    e.code == Code::NestingTooDeep
+}
+
+fn text(d: &Diagnostic) -> String {
+    format!("{}: {}", d.code.name(), d.message)
 }
 
 /// The tree's depth in nodes, found without recursing.
@@ -74,12 +79,12 @@ fn assert_too_deep(src: String) {
         let result = exercise(&src);
         let errors = result.errors();
         assert!(!errors.is_empty(), "accepted");
-        assert!(too_deep(&errors[0]), "{:?}", errors[0].text());
+        assert!(too_deep(&errors[0]), "{:?}", text(&errors[0]));
         assert_eq!(
             errors.len(),
             1,
             "{:?}",
-            errors.iter().map(SyntaxError::text).collect::<Vec<_>>()
+            errors.iter().map(text).collect::<Vec<_>>()
         );
     });
 }
@@ -196,7 +201,7 @@ fn ordinary_nesting_parses() {
             assert!(
                 result.errors().is_empty(),
                 "{:?}",
-                result.errors()[0].text()
+                text(&result.errors()[0])
             );
         }
     });
@@ -212,7 +217,7 @@ fn parsing_goes_on_after_deep_input() {
             ")".repeat(NEST)
         );
         let result = check("t.ldh", &src);
-        let lines: Vec<u32> = result.errors().iter().map(SyntaxError::line).collect();
+        let lines: Vec<u32> = result.errors().iter().map(|e| e.primary.line).collect();
         assert_eq!(lines, [1, 2]);
     });
 }

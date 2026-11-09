@@ -29,7 +29,9 @@ mod recovery;
 mod stmts;
 
 use crate::cst::{Builder, Checkpoint, MAX_DEPTH, SyntaxNode};
-use crate::error::{LineIndex, SyntaxError};
+use ldh_diag::Diagnostic;
+
+use crate::error::LineIndex;
 use crate::keyword::{continues_after_word, is_reserved};
 use crate::syntax_kind::NodeKind;
 use crate::token::{LexError, Token, TokenKind};
@@ -40,7 +42,7 @@ pub(crate) fn parse_tokens(
     source: &str,
     tokens: Vec<Token>,
     lex_errors: &[LexError],
-) -> (SyntaxNode, Vec<SyntaxError>) {
+) -> (SyntaxNode, Vec<Diagnostic>) {
     let sig = (0..tokens.len())
         .filter(|&i| !tokens[i].kind.is_trivia() && tokens[i].kind != TokenKind::Semi)
         .collect();
@@ -57,6 +59,7 @@ pub(crate) fn parse_tokens(
         depth: 0,
         lex_error_starts: lex_errors.iter().map(|e| e.start).collect(),
         deep_item: false,
+        keyword_use: None,
         builder: Builder::default(),
         errors: Vec::new(),
         lines: LineIndex::new(source),
@@ -69,7 +72,7 @@ pub(crate) fn parse_tokens(
     p.flush_until(p.tokens.len());
     let root = p.builder.into_root();
     let mut errors = p.errors;
-    errors.sort_by_key(|e| e.span().start);
+    errors.sort_by_key(|e| e.primary.start);
     (root, errors)
 }
 
@@ -95,7 +98,9 @@ pub(crate) struct Parser<'a> {
     /// The current item already reached the tree's depth limit.
     deep_item: bool,
     builder: Builder,
-    errors: Vec<SyntaxError>,
+    errors: Vec<Diagnostic>,
+    /// The contextual keyword last read where a name could also have stood.
+    keyword_use: Option<recovery::KeywordUse>,
     lines: LineIndex,
 }
 

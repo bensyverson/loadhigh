@@ -6,5 +6,5 @@
   "column": null,
   "contains": [],
   "lacks": [],
-  "checker_message": "2:8: unexpected `(` (UnexpectedToken); expected one of LSQB, RBRACE, SEMI, _NL"
+  "checker_message": "2:8: D-SYNTAX: unexpected `(`; expected one of LSQB, RBRACE, TERM"
 }

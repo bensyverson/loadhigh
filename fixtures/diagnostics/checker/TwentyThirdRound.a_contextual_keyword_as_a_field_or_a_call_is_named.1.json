@@ -1,0 +1,12 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "TwentyThirdRound.test_a_contextual_keyword_as_a_field_or_a_call_is_named",
+  "code": "D-KEYWORD-AS-NAME",
+  "line": 2,
+  "column": 3,
+  "contains": [
+    "rename the field"
+  ],
+  "lacks": [],
+  "checker_message": "2:3: D-KEYWORD-AS-NAME: anim starts an anim statement here; rename the field"
+}

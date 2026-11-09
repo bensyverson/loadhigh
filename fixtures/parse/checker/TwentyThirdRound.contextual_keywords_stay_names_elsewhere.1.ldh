@@ -1,0 +1,6 @@
+proc f() {
+  let anim = 3
+  x = anim + allow
+  hold = fade(dialog)
+  await step(anim)
+}

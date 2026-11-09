@@ -9,10 +9,13 @@
 //! tree. The grammar is scripts/ldh.lark, with design part 02's lexical
 //! rules; the parser accepts every construct it does.
 //!
-//! Input that nests past the parser's limits (256 levels of brackets,
-//! blocks and the like, or a tree 512 nodes deep, as a long chain `1 + 1 +
-//! …` builds) is a syntax error, [`PlainErrorKind::TooDeep`], so a pass that
-//! recurses over a tree never meets one deeper than 512 nodes.
+//! Every syntax error is an [`ldh_diag::Diagnostic`]: a mistake design part
+//! 08 names gets its code, and any other is D-SYNTAX (rulings ▸ Twenty-third
+//! round 4). Input that nests past the parser's limits (256 levels of
+//! brackets, blocks and the like, or a tree 512 nodes deep, as a long chain
+//! `1 + 1 + …` builds; 02 ▸ Notes ▸ Nesting limits) is D-NESTING-TOO-DEEP,
+//! so a pass that recurses over a tree never meets one deeper than 512
+//! nodes.
 //!
 //! A core crate: it does no I/O, spawns no processes, and assumes no threads
 //! and no wall clock (design part 07 ▸ Portability).
@@ -27,6 +30,8 @@
     clippy::disallowed_types
 )]
 
+use ldh_diag::Diagnostic;
+
 pub mod ast;
 mod cst;
 mod error;
@@ -38,7 +43,6 @@ mod token;
 mod validate;
 
 pub use cst::{SyntaxElement, SyntaxNode};
-pub use error::{PlainError, PlainErrorKind, SyntaxError};
 pub use keyword::{RESERVED, is_reserved};
 pub use lexer::lex;
 pub use syntax_kind::NodeKind;
@@ -49,7 +53,7 @@ pub use token::{LexError, LexErrorKind, Token, TokenKind};
 pub struct Parse {
     source: String,
     root: SyntaxNode,
-    errors: Vec<SyntaxError>,
+    errors: Vec<Diagnostic>,
 }
 
 impl Parse {
@@ -63,7 +67,7 @@ impl Parse {
     }
 
     /// The syntax errors, in source order.
-    pub fn errors(&self) -> &[SyntaxError] {
+    pub fn errors(&self) -> &[Diagnostic] {
         &self.errors
     }
 
@@ -100,6 +104,6 @@ pub fn check(file: &str, source: &str) -> Parse {
     let mut result = parse(file, source);
     let mut more = validate::validate(file, &result);
     result.errors.append(&mut more);
-    result.errors.sort_by_key(|e| e.span().start);
+    result.errors.sort_by_key(|e| e.primary.start);
     result
 }

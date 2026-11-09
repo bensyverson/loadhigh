@@ -8,5 +8,5 @@
   "lacks": [
     "D-RESERVED-NAME"
   ],
-  "checker_message": "2:12: unexpected `row` (UnexpectedToken); expected one of ROWS, SEMI, _NL"
+  "checker_message": "2:12: D-SYNTAX: unexpected `row`; expected ROWS"
 }

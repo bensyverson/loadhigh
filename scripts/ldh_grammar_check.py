@@ -25,14 +25,21 @@ re-parse was tried and dropped, because Earley needs Lark's basic lexer, which
 cannot keep the contextual keywords contextual (`dmg` in `game X { target: dmg }`
 lexes as a keyword).
 
-This file also holds the three pieces of the language that are not in the .lark
-grammar: the newline-termination rule (02-grammar.md ▸ Lexical rules), applied
-as a Lark postlexer over _NL and SEMI tokens, the reserved-word list (a
+This file also holds the pieces of the language that are not in the .lark
+grammar: whole-word keywords (the postlexer has the lexer accept IDENT in every
+state, so `variable` is never `var iable`), the newline-termination rule
+(02-grammar.md ▸ Lexical rules), applied as a Lark postlexer over _NL and SEMI
+tokens, the reserved-word list (a
 reserved word as a name is D-RESERVED-NAME, named even where the lexer read
 `hud` or `messages` as a scene declaration's keyword; `const` is
 D-CONST-SPELLING; `else` or `with` starting the line after a `}` is
 D-ELSE-ON-NEW-LINE; `fn`, `proc` or `task` then a name where a member starts,
-inside an owner or a body, is D-CALLABLE-NOT-TOP-LEVEL), and these checks after the parse: a scene setting (`map`,
+inside an owner or a body, is D-CALLABLE-NOT-TOP-LEVEL), the names for a failed parse (a
+contextual keyword that begins a statement, an await or a button wait, written as a name
+there, is D-KEYWORD-AS-NAME, `anim = 3`; any other is D-SYNTAX, `unexpected X; expected
+Y`; rulings ▸ Twenty-third round 2 and 4), and these checks after the parse: `.start`
+after anything but a button set's bare name (`held`, `pressed`, `released`) is
+D-RESERVED-NAME (Twenty-third round 3); a scene setting (`map`,
 `hud`, `messages`) inside an actor is D-SCENE-SETTING-IN-ACTOR (rulings ▸
 Twelfth round 19); `animtiles` frame lists of unequal length are
 D-ANIMTILES-UNEQUAL-LISTS (Twelfth round 26); two `asm` bodies or two `sprite`
@@ -121,6 +128,22 @@ JOINS_PREVIOUS_LINE = frozenset(("else", "with"))
 
 # Keywords that open a callable, which is legal only at the top level (02 ▸ Items).
 CALLABLE_WORDS = frozenset(("fn", "proc", "task"))
+
+# Contextual keywords that begin something where a name could also stand: a statement or a
+# test statement (after a line break, `;` or `{`), what follows `await`, or a button wait
+# after `wait`. There the keyword reading wins, so the word written as a name is
+# D-KEYWORD-AS-NAME, not a parse error at the token after it (rulings ▸ Twenty-third round
+# 2). Keyed by the token before the word (STATEMENT_START for a statement's start), then
+# the word, giving what it begins.
+STATEMENT_START = "statement start"
+TEST_WORDS = ("press", "hold", "release", "tick", "expect", "screen", "set", "seed", "sram",
+              "power_cycle")
+KEYWORD_STARTS = {
+    STATEMENT_START: {"anim": "an anim statement", "allow": "an allow tear block",
+                      **{w: f"a test's {w} statement" for w in TEST_WORDS}},
+    "await": {"fade": "a screen fade, await fade out 8", "dialog": "a dialog box, await dialog lines"},
+    "wait": {"press": "a button wait, wait press a", "release": "a button wait, wait release a"},
+}
 
 
 class ReservedWordError(Exception):
@@ -261,12 +284,19 @@ def build_parser(grammar_text=None, debug=False, strict=False):
     from lark.lark import PostLex
 
     class LdhPostLexer(PostLex):
-        always_accept = ("_NL", "SEMI")
+        # IDENT in every state makes keywords whole words: a word is lexed whole and only
+        # then read as a keyword the state accepts (Lark folds a keyword literal into IDENT
+        # when both are in a state), so `variable` is never `var` `iable` (rulings ▸
+        # Twenty-third round 1).
+        always_accept = ("_NL", "SEMI", "IDENT")
 
         def process(self, stream):
             # Streaming on purpose: the contextual lexer must not run ahead of the parser.
+            # The last few tokens handed to the parser are kept for check_code's diagnostics.
+            self.recent = []
             toks = (Tok(t.type, str(t), t.line, t.column) for t in stream)
             for t in terminate(toks):
+                self.recent = self.recent[-2:] + [t]
                 yield Token(t.type, t.value, line=t.line, column=t.column)
 
     return Lark(_grammar(grammar_text), parser="lalr", lexer="contextual",
@@ -316,7 +346,26 @@ def check_tree(tree):
                         f"animtiles {decl.children[0]}: ({lists[0].children[0]}, …) has {first} frames "
                         f"and ({lst.children[0]}, …) has {len(lst.children)}; the lists step together, "
                         f"so each needs the same count")
-    return _target_twice(tree) or _map_outside_scene(tree) or _bare_payload_pattern(tree)
+    return (_start_after_non_button_set(tree) or _target_twice(tree) or _map_outside_scene(tree)
+            or _bare_payload_pattern(tree))
+
+
+# The objects whose fields are the buttons (02 ▸ Lexical rules), after which `start` names
+# the Start button (rulings ▸ Twenty-third round 3).
+BUTTON_SETS = frozenset(("held", "pressed", "released"))
+
+
+def _start_after_non_button_set(tree):
+    """`.start` is a field only of a button set; after anything else `start` is the reserved
+    word written as a name, D-RESERVED-NAME (a field named `start` would read as the start
+    scene's declaration inside an actor, where the owner prefix is optional)."""
+    for n in tree.find_data("button_field"):
+        recv = n.children[0]
+        if getattr(recv, "type", None) == "IDENT" and str(recv) in BUTTON_SETS:
+            continue
+        word = n.children[-1]
+        return f"{word.line}:{word.column}: D-RESERVED-NAME: `start` is a reserved word; rename it"
+    return None
 
 
 def _target_twice(tree):
@@ -439,12 +488,65 @@ def check_code(parser, code):
         got = getattr(e, "token", None)
         if got is not None and getattr(got, "type", None) == "IDENT" and got.value == "const":
             return str(ReservedWordError(Tok(got.type, got.value, got.line, got.column)))
-        got = getattr(e, "token", None)
-        got = f"unexpected `{got}`" if got is not None else "unexpected input"
-        exp = sorted(getattr(e, "expected", None) or getattr(e, "allowed", None) or [])
-        exp = f"; expected one of {', '.join(exp[:8])}" if exp else ""
-        return f"{e.line}:{e.column}: {got} ({e.__class__.__name__}){exp}"
+        named = _keyword_as_name(e, getattr(parser.options.postlex, "recent", []))
+        if named is not None:
+            return named
+        return _syntax_error(e)
     return check_tree(tree)
+
+
+def _keyword_as_name(e, recent):
+    """D-KEYWORD-AS-NAME, if the parse failed at the token right after a contextual keyword
+    that begins a statement, an await or a button wait, and that token is not a word or a
+    number (which would mean the statement itself went wrong): `anim = 3`, `await fade(x)`."""
+    from lark.exceptions import UnexpectedToken
+
+    if not isinstance(e, UnexpectedToken):
+        return None  # a token that does not lex is D-SYNTAX wherever it stands
+    bad = e.token
+    handed = recent and (recent[-1].type, recent[-1].line, recent[-1].column) == (
+        bad.type, bad.line, bad.column)
+    before = recent[:-1] if handed else recent
+    if not before:
+        return None
+    word = before[-1]
+    if word.type == "IDENT" or word.type in LITERAL_TYPES:
+        return None
+    prev = before[-2] if len(before) > 1 else None
+    context = STATEMENT_START if prev is None or prev.type == "TERM" or prev.value == "{" else prev.value
+    construct = KEYWORD_STARTS.get(context, {}).get(word.value)
+    first = str(bad)[:1]
+    if construct is None or first.isalnum() or first == "_":
+        return None
+    if word.value == "anim" and str(bad) == "=":
+        remedy = ANIM_ASSIGNED
+    elif first == "(":
+        remedy = f"rename the {'task' if context == 'await' else 'proc'}"
+    else:
+        remedy = f"rename the {'field' if first == ':' else 'variable'}"
+    return f"{word.line}:{word.column}: D-KEYWORD-AS-NAME: {word.value} starts {construct} here; {remedy}"
+
+
+# `anim` is also every actor's own field (01 ▸ Actor body), which the anim statement sets.
+ANIM_ASSIGNED = "to set the actor's animation write anim NAME, without =; a variable of your own needs another name"
+
+
+def _syntax_error(e):
+    """D-SYNTAX for a plain parse error: `unexpected X; expected Y` (08 ▸ catalog)."""
+    tok = getattr(e, "token", None)
+    if tok is None:
+        got = f"`{getattr(e, 'char', '')}`"
+    elif tok.type == "$END":
+        got = "end of input"
+    elif tok.type == "TERM":
+        got = "end of line"
+    else:
+        got = f"`{tok}`"
+    ip = getattr(e, "interactive_parser", None)
+    names = ip.choices().keys() if ip is not None else (getattr(e, "expected", None) or [])
+    exp = sorted(n for n in names if n.isupper() or n.startswith("$"))
+    exp = f"; expected {exp[0]}" if len(exp) == 1 else f"; expected one of {', '.join(exp[:8])}" if exp else ""
+    return f"{e.line}:{e.column}: D-SYNTAX: unexpected {got}{exp}"
 
 
 def collect_conflicts(grammar_text=None):

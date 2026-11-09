@@ -1,0 +1,12 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "TwentyThirdRound.test_a_contextual_keyword_as_a_variable_at_a_statement_start_is_named",
+  "code": "D-KEYWORD-AS-NAME",
+  "line": 2,
+  "column": 3,
+  "contains": [
+    "rename the variable"
+  ],
+  "lacks": [],
+  "checker_message": "2:3: D-KEYWORD-AS-NAME: allow starts an allow tear block here; rename the variable"
+}

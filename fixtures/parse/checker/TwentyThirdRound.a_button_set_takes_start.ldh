@@ -1,0 +1,5 @@
+proc f() {
+  if held.start { x = 1 }
+  let p = pressed.start || released.start
+  let a = held.a && pressed.select
+}

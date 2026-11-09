@@ -6,13 +6,13 @@
 
 use ldh_diag::{Code, Diagnostic, Span};
 
+use crate::Parse;
 use crate::ast::{Item, ItemKind, MemberKind};
 use crate::error::LineIndex;
 use crate::syntax_kind::NodeKind;
 use crate::token::Token;
-use crate::{Parse, SyntaxError};
 
-pub(crate) fn validate(file: &str, parse: &Parse) -> Vec<SyntaxError> {
+pub(crate) fn validate(file: &str, parse: &Parse) -> Vec<Diagnostic> {
     let source = parse.source();
     let v = Validator {
         file,
@@ -30,7 +30,7 @@ pub(crate) fn validate(file: &str, parse: &Parse) -> Vec<SyntaxError> {
         parse
             .errors()
             .iter()
-            .any(|e| (a.start..b.end()).contains(&e.span().start))
+            .any(|e| (a.start..b.end()).contains(&e.primary.start))
     };
     for item in parse.file().items().filter(|i| !broken(i)) {
         match item.kind {
@@ -44,9 +44,7 @@ pub(crate) fn validate(file: &str, parse: &Parse) -> Vec<SyntaxError> {
             v.map_outside_scene(&item, &mut out);
         }
     }
-    out.into_iter()
-        .map(|d| SyntaxError::Coded(Box::new(d)))
-        .collect()
+    out
 }
 
 struct Validator<'a> {

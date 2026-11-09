@@ -6,5 +6,5 @@
   "column": null,
   "contains": [],
   "lacks": [],
-  "checker_message": "1:22: unexpected `}` (UnexpectedToken); expected one of EQUAL, LSQB"
+  "checker_message": "1:22: D-SYNTAX: unexpected `}`; expected one of EQUAL, LSQB"
 }

@@ -2,13 +2,13 @@
 //! review of c1e312f): each verdict here is Lark's, checked with
 //! `ldh_grammar_check.check_code`.
 
-use ldh_syntax::{SyntaxError, check};
+use ldh_syntax::check;
 
 fn error_texts(src: &str) -> Vec<String> {
     check("t.ldh", src)
         .errors()
         .iter()
-        .map(SyntaxError::text)
+        .map(|d| format!("{}: {}", d.code.name(), d.message))
         .collect()
 }
 

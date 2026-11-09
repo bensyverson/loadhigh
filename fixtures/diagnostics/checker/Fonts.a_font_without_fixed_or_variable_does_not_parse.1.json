@@ -6,5 +6,5 @@
   "column": null,
   "contains": [],
   "lacks": [],
-  "checker_message": "1:11: unexpected `from` (UnexpectedToken); expected one of SEMI, VARIABLE, _NL, __ANON_0"
+  "checker_message": "1:11: D-SYNTAX: unexpected `from`; expected one of VARIABLE, __ANON_0"
 }

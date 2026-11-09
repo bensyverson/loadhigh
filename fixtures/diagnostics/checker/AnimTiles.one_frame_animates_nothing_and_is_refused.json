@@ -8,5 +8,5 @@
     "unexpected `)`"
   ],
   "lacks": [],
-  "checker_message": "1:23: unexpected `)` (UnexpectedToken); expected one of COMMA, SEMI, _NL"
+  "checker_message": "1:23: D-SYNTAX: unexpected `)`; expected COMMA"
 }

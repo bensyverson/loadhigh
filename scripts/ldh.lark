@@ -4,7 +4,7 @@
 // does not restate the productions. The production parser is hand-written Rust
 // (06-compilation.md) and must accept exactly this language; S4 checks it.
 //
-// Two things live outside this file, in scripts/ldh_grammar_check.py:
+// Three things live outside this file, in scripts/ldh_grammar_check.py:
 //   1. Newline termination. The lexer emits _NL and SEMI; the postlexer turns them
 //      into TERM per 02-grammar.md ▸ Lexical rules, looking only at the token before
 //      the newline, collapsing runs, and emitting none after an opening bracket or at
@@ -12,6 +12,15 @@
 //      TERM before its closing bracket and none after its opening one.
 //   2. Reserved words. Lark's contextual lexer makes every keyword contextual; the
 //      postlexer rejects an IDENT whose text is in the reserved list.
+//   3. Whole words. The postlexer has the lexer accept IDENT in every parser state, so a
+//      word is always lexed whole and only then read as a keyword the state takes (Lark
+//      folds each keyword literal into IDENT). A keyword literal alone would match the
+//      start of a longer word where no IDENT may stand: `variable` read as `var iable`,
+//      `gameboy` as `game boy` (rulings ▸ Twenty-third round 1).
+//
+// Where a parser state takes both a contextual keyword and a name, the keyword wins:
+// `anim = 3` at a statement's start is an anim statement gone wrong, not an assignment
+// (rulings ▸ Twenty-third round 2; the checker names it, D-KEYWORD-AS-NAME).
 //
 // Everything that is a *contextual* keyword in 02-grammar.md (at, row, top, hold,
 // expect, …) is an anonymous literal here and lexes as IDENT anywhere else.
@@ -227,9 +236,16 @@ cmp_op: "<" | "<=" | ">" | ">=" | "==" | "!="
 ?cast_expr: unary | unary ("as" | AS_BANG) type
 ?unary: ("-" | "~") unary | postfix
 ?postfix: primary | postfix "." IDENT | postfix "." "map" -> map_of | postfix "[" expr "]" | postfix "(" args? ")"
+        | button_field
+// After a button set (`held.`, `pressed.`, `released.`) comes a button name, `start` included
+// (rulings ▸ Twenty-third round 3); the other buttons are plain IDENTs. The grammar takes
+// `.start` after any postfix, and ldh_grammar_check.check_tree refuses it, as
+// D-RESERVED-NAME, unless what precedes is one of the three names.
+!button_field: postfix "." "start"
 // Bare `map` is the current scene's map, `Level.map` a named scene's (rulings ▸ Twelfth round 3).
 ?primary: literal | IDENT | "map" -> scene_map
-        | "(" expr ("," expr)* ")"
+        | "(" expr ")" -> paren_expr  // a node, so `(held).start` is not `held.start`
+        | "(" expr ("," expr)+ ")"
         | "[" (expr ("," expr)* ","? TERM?)? "]"
         | if_expr
 if_expr: "if" expr "{" expr TERM? "}" "else" ("{" expr TERM? "}" | if_expr)
@@ -262,7 +278,8 @@ RAWSTRING.3: /"""[\s\S]*?"""/
 STRING: /"(\\["\\n]|\\u\{[0-9A-Fa-f]{1,6}\}|\\g\{[A-Za-z_][A-Za-z0-9_]*\}|[^"\\\n])*"/
 CHAR: /'(\\.|[^'\\])'/
 COLOR: /#[0-9A-Fa-f]{3,6}/
-REG: /(hl|de|bc|a|b|c|d|e|h|l)\b/
+// Above IDENT, which the checker's lexer accepts in every state (whole words, below).
+REG.2: /(hl|de|bc|a|b|c|d|e|h|l)\b/
 AS_BANG.2: "as!"
 SAT_ADD_EQ.2: "+|="
 SAT_SUB_EQ.2: "-|="

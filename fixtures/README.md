@@ -47,14 +47,14 @@ Every `check_code` input in `scripts/test_ldh_grammar_check.py` that its test ex
 }
 ```
 
-- `code`: the `D-` code the test asserted, or null when it asserted none (plain parse errors such as `self.bad("pool s: Shot[MAX + 1]\n")`, which assert only that the input fails). `MANIFEST.json` ▸ `diagnostics.checker.no_code_cases` lists them.
+- `code`: the `D-` code the test asserted, or null when it asserted none (a test such as `self.bad("pool s: Shot[MAX + 1]\n")` asserts only that the input fails; the checker names such an error D-SYNTAX since rulings ▸ Twenty-third round 4, but the case does not assert it). `MANIFEST.json` ▸ `diagnostics.checker.no_code_cases` lists them.
 - `line`, `column`: the position the test asserted, 1-based, or null. Many tests assert no position (`no_position_cases`), and some assert the line only, as `err.startswith("2:")` does (`line_only_cases`), so their `column` is null.
 - `contains`, `lacks`: the other substrings the test asserted present or absent. Some cases assert the Lark checker's own wording (``unexpected `win` ``) or a message fragment (`asm p has two gb bodies`) and no code; a Rust checker reproduces their meaning, not necessarily their text, which is 08's to fix.
 - `checker_message`: what `ldh_grammar_check.py` printed, for reference only. It is not asserted, and a Rust crate is not expected to match it.
 
 ### diagnostics/s6/
 
-`spikes/s6/errors/*.ldh`, each with the finding [`spikes/s6/diagnostics.md`](../spikes/s6/diagnostics.md) ▸ The ten programs, rendered gives it: `code`, `line`, `column`, `item` (the enclosing item), `message`, `remedy`, and `fix` (`ldh fix`'s edit as rendered there, or null), plus `checker_message`, what `ldh_grammar_check.py` says of the file, null for a file that parses (its error is a type or effect error no Python tool checks). `MANIFEST.json` ▸ `diagnostics.s6` names the files that parse and those whose checker message carries the expected code; the others fail with a plain parse error where S6 expects a coded recovery. [`spikes/s6/errors/KEY.md`](../spikes/s6/errors/KEY.md) has the expected fixes.
+`spikes/s6/errors/*.ldh`, each with the finding [`spikes/s6/diagnostics.md`](../spikes/s6/diagnostics.md) ▸ The ten programs, rendered gives it: `code`, `line`, `column`, `item` (the enclosing item), `message`, `remedy`, and `fix` (`ldh fix`'s edit as rendered there, or null), plus `checker_message`, what `ldh_grammar_check.py` says of the file, null for a file that parses (its error is a type or effect error no Python tool checks). `MANIFEST.json` ▸ `diagnostics.s6` names the files that parse and those whose checker message carries the expected code; the others fail with D-SYNTAX where S6 expects a coded recovery. [`spikes/s6/errors/KEY.md`](../spikes/s6/errors/KEY.md) has the expected fixes.
 
 ## traces/ — the interpreter's traces
 

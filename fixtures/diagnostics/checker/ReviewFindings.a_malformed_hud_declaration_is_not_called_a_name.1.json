@@ -8,5 +8,5 @@
   "lacks": [
     "D-RESERVED-NAME"
   ],
-  "checker_message": "2:7: unexpected `left` (UnexpectedToken); expected one of BOTTOM, SEMI, TOP, _NL"
+  "checker_message": "2:7: D-SYNTAX: unexpected `left`; expected one of BOTTOM, TOP"
 }

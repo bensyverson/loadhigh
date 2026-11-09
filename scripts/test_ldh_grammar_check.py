@@ -949,5 +949,123 @@ class Fonts(unittest.TestCase):
                 self.bad(f"let D: text = \"{body}\"\n")
 
 
+
+class TwentyThirdRound(unittest.TestCase):
+    """Rulings ▸ Twenty-third round (2026-11-09; leaf SILAmL): keywords match whole
+    words, a contextual keyword where its statement could begin is not a name (and the
+    checker says so, D-KEYWORD-AS-NAME), `held.` takes a button name, `start` included,
+    and a plain parse error is D-SYNTAX. Tests marked Guard were green before the change
+    and only pin what it must not alter."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.parser = gc.build_parser()
+
+    def ok(self, code):
+        err = gc.check_code(self.parser, code)
+        self.assertIsNone(err, err)
+
+    def bad(self, code, needle, at=None):
+        err = gc.check_code(self.parser, code)
+        self.assertIsNotNone(err, code)
+        self.assertIn(needle, err)
+        if at is not None:
+            self.assertTrue(err.startswith(at), err)
+        return err
+
+    # Ruling 1: a keyword is a whole word, so a longer word is never split after it.
+    def test_a_word_that_begins_with_a_keyword_is_not_split(self):
+        for code in ("variable: u8 = 0\n", "gameboy { target: dmg }\n", "letx = 1\n",
+                     "fnf() { }\n"):
+            with self.subTest(code=code):
+                self.bad(code, "D-SYNTAX", at="1:1:")
+
+    def test_names_that_begin_with_keywords_still_parse(self):
+        """Guard."""
+        self.ok("var variable: u8 = 0\nvar gameboy: u8 = 0\nproc f() {\n  anim walking\n"
+                "  letter = variable + gameboy\n  wait pressed_count\n}\n")
+
+    # Ruling 2: where its statement could begin, a contextual keyword is the keyword,
+    # and using it as a name there is named.
+    def test_a_contextual_keyword_as_a_variable_at_a_statement_start_is_named(self):
+        err = self.bad("proc f() {\n  anim = 3\n}\n", "D-KEYWORD-AS-NAME", at="2:3:")
+        self.assertIn("anim starts an anim statement here", err)
+        err = self.bad("scene S {\n  allow += 1\n}\n", "D-KEYWORD-AS-NAME", at="2:3:")
+        self.assertIn("rename the variable", err)
+
+    def test_assigning_anim_points_at_the_anim_statement(self):
+        # `anim` is also every actor's own field (01 ▸ Actor body), set with `anim run`.
+        err = self.bad("actor A 8x8 {\n  every frame { anim = hero.run }\n}\n", "D-KEYWORD-AS-NAME",
+                       at="2:17:")
+        self.assertIn("write anim NAME, without =", err)
+
+    def test_a_contextual_keyword_called_after_await_is_named(self):
+        err = self.bad("proc f() {\n  await fade(x)\n}\n", "D-KEYWORD-AS-NAME", at="2:9:")
+        self.assertIn("rename the task", err)
+        self.bad("proc f() {\n  let r = await dialog.show()\n}\n", "D-KEYWORD-AS-NAME", at="2:17:")
+        # The keyword reading wins even where the rest parses: a dialog showing (1).
+        self.ok("proc f() {\n  await dialog(1)\n}\n")
+
+    def test_a_contextual_keyword_as_a_field_or_a_call_is_named(self):
+        err = self.bad("actor A 8x8 {\n  anim: u8 = 0\n}\n", "D-KEYWORD-AS-NAME", at="2:3:")
+        self.assertIn("rename the field", err)
+        err = self.bad("scene S {\n  anim(2)\n}\n", "D-KEYWORD-AS-NAME", at="2:3:")
+        self.assertIn("rename the proc", err)
+
+    def test_a_test_statement_word_as_a_name_in_a_test_is_named(self):
+        for word in ("hold", "tick", "set", "expect", "screen", "power_cycle"):
+            with self.subTest(word=word):
+                self.bad(f"test T \"t\" {{\n  {word} = 2\n}}\n", "D-KEYWORD-AS-NAME", at="2:3:")
+
+    def test_a_button_wait_word_as_a_name_is_named(self):
+        self.bad("proc f() {\n  wait press + 1\n}\n", "D-KEYWORD-AS-NAME", at="2:8:")
+
+    def test_a_malformed_statement_is_not_called_a_name(self):
+        """Guard: a word or number after the keyword means the statement went wrong."""
+        for code in ("proc f() {\n  anim 3\n}\n", "proc f() {\n  allow tears { }\n}\n",
+                     "proc f() {\n  await fade sideways 8\n}\n", "proc f() {\n  wait press x\n}\n"):
+            with self.subTest(code=code):
+                self.assertNotIn("D-KEYWORD-AS-NAME", self.bad(code, "D-SYNTAX"))
+
+    def test_contextual_keywords_stay_names_elsewhere(self):
+        """Guard: only where the statement could begin is the word the keyword."""
+        self.ok("proc f() {\n  let anim = 3\n  x = anim + allow\n  hold = fade(dialog)\n"
+                "  await step(anim)\n}\n")
+        self.ok("proc f() {\n  anim walk\n  anim none\n  allow tear { }\n  await fade in 8\n"
+                "  wait press a\n}\ntest T \"t\" {\n  tick (3)\n  power_cycle\n}\n")
+
+    # Ruling 3: after a button set, the grammar takes a button name, `start` included.
+    def test_a_button_set_takes_start(self):
+        self.ok("proc f() {\n  if held.start { x = 1 }\n  let p = pressed.start || released.start\n"
+                "  let a = held.a && pressed.select\n}\n")
+
+    def test_start_after_anything_else_is_still_a_reserved_name(self):
+        """Guard: every `.start` was refused before the change."""
+        for code, at in (("proc f() {\n  let y = x.start\n}\n", "2:13:"),
+                         ("proc f() {\n  let y = self.held.start\n}\n", "2:21:"),
+                         ("proc f() {\n  held.start = true\n}\n", "2:8:")):
+            with self.subTest(code=code):
+                self.bad(code, "D-RESERVED-NAME", at=at)
+
+    def test_start_after_a_parenthesized_button_set_is_a_reserved_name(self):
+        # Only the bare name counts, as ldh-syntax reads it: the parentheses make an expression.
+        self.bad("proc f() {\n  let y = (held).start\n}\n", "D-RESERVED-NAME", at="2:18:")
+
+    def test_a_field_named_start_is_still_a_reserved_name(self):
+        """Guard: Ben, 2026-11-09: inside an actor `start = 3` would read confusingly."""
+        self.bad("actor A 8x8 {\n  start: u8 = 0\n}\n", "D-RESERVED-NAME", at="2:3:")
+
+    # Ruling 4: a plain parse error is D-SYNTAX, `unexpected X; expected Y`.
+    def test_a_plain_parse_error_is_d_syntax(self):
+        err = self.bad("proc f() {\n  x = = 1\n}\n", "D-SYNTAX", at="2:7:")
+        self.assertIn("unexpected `=`; expected", err)
+
+    def test_text_that_does_not_lex_is_d_syntax(self):
+        self.bad("let x = 1 $ 2\n", "D-SYNTAX: unexpected `$`", at="1:11:")
+
+    def test_input_that_ends_too_soon_is_d_syntax(self):
+        self.bad("proc f() {\n", "D-SYNTAX")
+
+
 if __name__ == "__main__":
     unittest.main()

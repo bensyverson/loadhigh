@@ -3,16 +3,16 @@
   "parse": {
     "s4": 12,
     "design": 15,
-    "checker": 66
+    "checker": 71
   },
   "diagnostics": {
     "checker": {
-      "cases": 84,
-      "with_code": 39,
-      "without_code": 45,
-      "line_and_column": 27,
+      "cases": 114,
+      "with_code": 68,
+      "without_code": 46,
+      "line_and_column": 52,
       "line_only": 4,
-      "no_position": 53,
+      "no_position": 58,
       "line_only_cases": [
         "TwelfthRound.scene_settings_inside_an_actor_are_refused.1",
         "TwelfthRound.scene_settings_inside_an_actor_are_refused.2",
@@ -72,7 +72,12 @@
         "TwelfthRound.map_bank_number_is_refused",
         "TwelfthRound.raster_without_a_target_is_refused",
         "TwelfthRound.text_on_win_is_refused",
-        "TwelfthRound.untagged_asm_body_is_refused"
+        "TwelfthRound.untagged_asm_body_is_refused",
+        "TwentyThirdRound.a_malformed_statement_is_not_called_a_name.1",
+        "TwentyThirdRound.a_malformed_statement_is_not_called_a_name.2",
+        "TwentyThirdRound.a_malformed_statement_is_not_called_a_name.3",
+        "TwentyThirdRound.a_malformed_statement_is_not_called_a_name.4",
+        "TwentyThirdRound.input_that_ends_too_soon_is_d_syntax"
       ],
       "no_code_cases": [
         "AnimTiles.a_one_frame_list_in_a_group_is_refused",
@@ -119,7 +124,8 @@
         "TwelfthRound.map_bank_number_is_refused",
         "TwelfthRound.raster_without_a_target_is_refused",
         "TwelfthRound.text_on_win_is_refused",
-        "TwelfthRound.untagged_asm_body_is_refused"
+        "TwelfthRound.untagged_asm_body_is_refused",
+        "TwentyThirdRound.text_that_does_not_lex_is_d_syntax"
       ]
     },
     "s6": {

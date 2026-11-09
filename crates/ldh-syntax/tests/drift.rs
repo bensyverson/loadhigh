@@ -23,7 +23,13 @@ fn the_parser_accepts_exactly_what_the_python_checker_accepts() {
         let result = ldh_syntax::check("drift.ldh", source);
         if result.errors().is_empty() != python_accepts {
             let ours = result.errors().first().map_or("accepts".to_owned(), |e| {
-                format!("{}:{}: {}", e.line(), e.col(), e.text())
+                format!(
+                    "{}:{}: {}: {}",
+                    e.primary.line,
+                    e.primary.col,
+                    e.code.name(),
+                    e.message
+                )
             });
             let theirs = case["python"].as_str().unwrap_or("accepts");
             disagreements.push(format!(

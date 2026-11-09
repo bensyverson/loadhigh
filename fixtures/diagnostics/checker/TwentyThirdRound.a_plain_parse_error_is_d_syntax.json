@@ -1,0 +1,12 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "TwentyThirdRound.test_a_plain_parse_error_is_d_syntax",
+  "code": "D-SYNTAX",
+  "line": 2,
+  "column": 7,
+  "contains": [
+    "unexpected `=`; expected"
+  ],
+  "lacks": [],
+  "checker_message": "2:7: D-SYNTAX: unexpected `=`; expected one of AWAIT, BACK, BANG, BIN, CHAR, FALSE, FIXED, HEX"
+}

@@ -6,7 +6,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use ldh_syntax::{SyntaxError, check};
+use ldh_diag::Diagnostic;
+use ldh_syntax::check;
 use serde_json::Value;
 
 /// Codes `scripts/ldh_grammar_check.py` raises that need more than the syntax
@@ -35,10 +36,18 @@ fn read(path: &Path) -> String {
     fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
-fn describe(errors: &[SyntaxError]) -> String {
+fn describe(errors: &[Diagnostic]) -> String {
     errors
         .iter()
-        .map(|e| format!("{}:{}: {}", e.line(), e.col(), e.text()))
+        .map(|e| {
+            format!(
+                "{}:{}: {}: {}",
+                e.primary.line,
+                e.primary.col,
+                e.code.name(),
+                e.message
+            )
+        })
         .collect::<Vec<_>>()
         .join("; ")
 }
@@ -64,7 +73,7 @@ fn every_parse_program_parses_and_reprints_byte_for_byte() {
             }
         }
     }
-    assert_eq!(count, 93, "the parse sets hold 12 + 15 + 66 programs");
+    assert_eq!(count, 98, "the parse sets hold 12 + 15 + 71 programs");
     assert!(
         failures.is_empty(),
         "{} of {count} failed:\n{}",
@@ -123,9 +132,9 @@ fn judge(case: &Case) -> Vec<String> {
     }
     if let Some(code) = &case.code {
         let at = errors.iter().find(|e| {
-            e.code().map(|c| c.name()) == Some(code.as_str())
-                && case.line.is_none_or(|l| e.line() == l)
-                && case.col.is_none_or(|c| e.col() == c)
+            e.code.name() == code.as_str()
+                && case.line.is_none_or(|l| e.primary.line == l)
+                && case.col.is_none_or(|c| e.primary.col == c)
         });
         if at.is_none() {
             problems.push(format!(
@@ -136,8 +145,11 @@ fn judge(case: &Case) -> Vec<String> {
             ));
         }
     } else if let (Some(line), Some(col)) = (case.line, case.col) {
-        // A position with no code: a plain parse error there.
-        if !errors.iter().any(|e| e.line() == line && e.col() == col) {
+        // A position with no code: an error there.
+        if !errors
+            .iter()
+            .any(|e| e.primary.line == line && e.primary.col == col)
+        {
             problems.push(format!(
                 "want an error at {line}:{col}, got {}",
                 describe(errors)
@@ -149,7 +161,9 @@ fn judge(case: &Case) -> Vec<String> {
         if let Some(tok) = text
             .strip_prefix("unexpected `")
             .and_then(|t| t.strip_suffix('`'))
-            && !errors.iter().any(|e| e.found() == Some(tok))
+            && !errors
+                .iter()
+                .any(|e| case.source.get(e.primary.start..e.primary.end) == Some(tok))
         {
             problems.push(format!(
                 "want an error on `{tok}`, got {}",
@@ -158,11 +172,7 @@ fn judge(case: &Case) -> Vec<String> {
         }
     }
     for text in &case.lacks {
-        if text.starts_with("D-")
-            && errors
-                .iter()
-                .any(|e| e.code().map(|c| c.name()) == Some(text))
-        {
+        if text.starts_with("D-") && errors.iter().any(|e| e.code.name() == text.as_str()) {
             problems.push(format!("want no {text}, got {}", describe(errors)));
         }
     }
@@ -196,7 +206,7 @@ fn belongs_to_check(case: &Case) -> bool {
 
 #[test]
 fn every_syntactic_checker_case_gives_its_code_at_its_position() {
-    run("checker", 84, belongs_to_check);
+    run("checker", 114, belongs_to_check);
 }
 
 /// S6's syntactic programs: 09 (an `else` on a new line) and 10 (`and`).

@@ -6,5 +6,5 @@
   "column": null,
   "contains": [],
   "lacks": [],
-  "checker_message": "1:10: unexpected `` (UnexpectedToken); expected one of VARIABLE, __ANON_0"
+  "checker_message": "1:10: D-SYNTAX: unexpected end of line; expected one of VARIABLE, __ANON_0"
 }

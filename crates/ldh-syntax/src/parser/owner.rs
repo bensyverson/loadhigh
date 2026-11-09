@@ -6,7 +6,7 @@ use super::exprs::expr;
 use super::forms::{place, ty};
 use super::items::node;
 use super::stmts::{block, stmt};
-use crate::keyword::BUTTONS;
+use crate::keyword::{BUTTONS, KeywordContext, STATEMENT_WORDS};
 use crate::syntax_kind::NodeKind as N;
 use crate::token::TokenKind as T;
 
@@ -45,7 +45,13 @@ fn member(p: &mut Parser) {
             }
         }),
         "on" | "every" | "when" => handler(p),
-        _ if p.at(T::Ident) && p.nth(1) == Some(T::Colon) && !p.nth_term(1) => {
+        // `anim` and `allow` begin statements, so here they are never a
+        // field's name (rulings ▸ Twenty-third round 2).
+        w if p.at(T::Ident)
+            && p.nth(1) == Some(T::Colon)
+            && !p.nth_term(1)
+            && !STATEMENT_WORDS.contains(&w) =>
+        {
             node(p, N::Field, |p| {
                 p.name();
                 p.bump();
@@ -60,7 +66,7 @@ fn member(p: &mut Parser) {
 }
 
 /// After `hud` or `messages` where a member starts: a word on the same
-/// line makes it a declaration (a malformed one is a plain error at that
+/// line makes it a declaration (a malformed one is D-SYNTAX at that
 /// word); anything else means the word was written as a name.
 fn scene_decl_goes_on(p: &Parser) -> bool {
     p.nth(1) == Some(T::Ident) && !p.nth_term(1)
@@ -142,7 +148,7 @@ fn test_stmt(p: &mut Parser) -> bool {
         return false;
     }
     node(p, N::TestStmt, |p| {
-        p.bump();
+        p.bump_keyword(KeywordContext::Statement);
         match word {
             "press" => {
                 button(p);

@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "TwentyThirdRound.test_a_button_wait_word_as_a_name_is_named",
+  "code": "D-KEYWORD-AS-NAME",
+  "line": 2,
+  "column": 8,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:8: D-KEYWORD-AS-NAME: press starts a button wait, wait press a here; rename the variable"
+}

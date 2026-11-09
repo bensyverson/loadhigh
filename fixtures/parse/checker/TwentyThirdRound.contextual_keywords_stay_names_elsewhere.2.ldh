@@ -1,0 +1,11 @@
+proc f() {
+  anim walk
+  anim none
+  allow tear { }
+  await fade in 8
+  wait press a
+}
+test T "t" {
+  tick (3)
+  power_cycle
+}

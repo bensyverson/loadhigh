@@ -8,5 +8,5 @@
     "unexpected `win`"
   ],
   "lacks": [],
-  "checker_message": "1:38: unexpected `win` (UnexpectedToken); expected one of BG, SEMI, _NL, __ANON_0"
+  "checker_message": "1:38: D-SYNTAX: unexpected `win`; expected one of BG, __ANON_0"
 }

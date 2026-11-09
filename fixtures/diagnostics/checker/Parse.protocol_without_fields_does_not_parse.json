@@ -6,5 +6,5 @@
   "column": null,
   "contains": [],
   "lacks": [],
-  "checker_message": "1:18: unexpected `}` (UnexpectedToken); expected one of IDENT, SEMI, _NL"
+  "checker_message": "1:18: D-SYNTAX: unexpected `}`; expected one of IDENT, LET"
 }

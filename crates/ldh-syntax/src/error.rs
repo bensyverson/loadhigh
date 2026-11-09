@@ -1,110 +1,61 @@
-//! Syntax errors: a coded [`Diagnostic`] where 08 has a code for the
-//! mistake, else a plain parse error, since 08 has no code for "unexpected
-//! token" (reported to the integrator: such errors cannot yet be
-//! `Diagnostic`s).
+//! Syntax errors: every one is an [`ldh_diag::Diagnostic`] (rulings ▸
+//! Twenty-third round 4). A mistake 08 names gets its code; a token or text
+//! the grammar does not allow is D-SYNTAX, `unexpected X; expected Y`; input
+//! nested past the parser's limits is D-NESTING-TOO-DEEP.
 
 use ldh_diag::{Code, Diagnostic, Span};
 
 use crate::token::LexErrorKind;
 
-/// One syntax error.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SyntaxError {
-    /// A mistake 08 names, with its code and, where 08 marks it fixable,
-    /// its fix.
-    Coded(Box<Diagnostic>),
-    /// A token or character the grammar does not allow there.
-    Plain(PlainError),
-}
-
-/// An error 08 has no code for.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PlainError {
-    pub span: Span,
-    pub kind: PlainErrorKind,
-    /// The source text of the offending token; empty at a line's end or the
-    /// file's end.
-    pub found: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PlainErrorKind {
-    /// The parser wanted `expected` and found something else.
-    Unexpected { expected: &'static str },
-    /// The text did not lex.
-    Lex(LexErrorKind),
-    /// The input nests deeper than the parser goes: brackets, blocks,
-    /// operators or chains more than `limit` levels deep. No program needs
-    /// that many, and a tree that deep would overflow the stack of every
-    /// pass that walks it.
-    TooDeep { limit: usize },
-}
-
-impl SyntaxError {
-    pub fn span(&self) -> &Span {
-        match self {
-            SyntaxError::Coded(d) => &d.primary,
-            SyntaxError::Plain(p) => &p.span,
-        }
-    }
-
-    pub fn line(&self) -> u32 {
-        self.span().line
-    }
-
-    pub fn col(&self) -> u32 {
-        self.span().col
-    }
-
-    /// The code, for a coded error.
-    pub fn code(&self) -> Option<Code> {
-        match self {
-            SyntaxError::Coded(d) => Some(d.code),
-            SyntaxError::Plain(_) => None,
-        }
-    }
-
-    /// The offending token's text, for a plain error.
-    pub fn found(&self) -> Option<&str> {
-        match self {
-            SyntaxError::Coded(_) => None,
-            SyntaxError::Plain(p) => Some(&p.found),
-        }
-    }
-
-    /// A one-line message: the code and 08's wording, or what was expected.
-    pub fn text(&self) -> String {
-        match self {
-            SyntaxError::Coded(d) => format!("{}: {}", d.code.name(), d.message),
-            SyntaxError::Plain(p) => {
-                let found = if p.found.is_empty() {
-                    "end of line".to_owned()
-                } else {
-                    format!("`{}`", p.found)
-                };
-                match p.kind {
-                    PlainErrorKind::Unexpected { expected } => {
-                        format!("unexpected {found}; expected {expected}")
-                    }
-                    PlainErrorKind::Lex(kind) => {
-                        format!("{found} does not lex: {}", lex_reason(kind))
-                    }
-                    PlainErrorKind::TooDeep { limit } => {
-                        format!("{found} nests too deeply: the limit is {limit} levels")
-                    }
-                }
-            }
-        }
+/// How the offending text reads in a message: the token in backticks, or
+/// `end of line` at a line's end and `end of input` at the file's.
+pub(crate) fn found_text(found: &str, at_eof: bool) -> String {
+    if !found.is_empty() {
+        format!("`{found}`")
+    } else if at_eof {
+        "end of input".to_owned()
+    } else {
+        "end of line".to_owned()
     }
 }
 
-fn lex_reason(kind: LexErrorKind) -> &'static str {
+/// D-SYNTAX: `found` (as [`found_text`] reads it) where the parser wanted
+/// `expected`.
+pub(crate) fn unexpected(span: Span, found: &str, expected: &str) -> Diagnostic {
+    Diagnostic::from_catalog(
+        Code::Syntax,
+        span,
+        &[("found", found), ("expected", expected)],
+    )
+    .expect("08's template")
+}
+
+/// D-SYNTAX for text that did not lex, `found` being its source text.
+pub(crate) fn lex_error(span: Span, found: &str, kind: LexErrorKind) -> Diagnostic {
+    unexpected(span, &found_text(found, false), lex_expected(kind))
+}
+
+/// D-NESTING-TOO-DEEP at `found` (as [`found_text`] reads it): the input
+/// passed `limit` levels.
+pub(crate) fn too_deep(span: Span, found: &str, limit: usize) -> Diagnostic {
+    Diagnostic::from_catalog(
+        Code::NestingTooDeep,
+        span,
+        &[("found", found), ("limit", &limit.to_string())],
+    )
+    .expect("08's template")
+}
+
+/// What would have lexed, for each way text fails to.
+fn lex_expected(kind: LexErrorKind) -> &'static str {
     match kind {
-        LexErrorKind::BadEscape => "a string's escapes are \\\" \\\\ \\n \\u{hex} and \\g{name}",
-        LexErrorKind::UnterminatedString => "the string has no closing quote on its line",
-        LexErrorKind::UnterminatedRawString => "the raw string has no closing \"\"\"",
-        LexErrorKind::BadChar => "a character literal is 'c' or '\\c'",
-        LexErrorKind::UnknownCharacter => "no token starts with this character",
+        LexErrorKind::BadEscape => {
+            "a string whose escapes are \\\" \\\\ \\n \\u{hex} and \\g{name}"
+        }
+        LexErrorKind::UnterminatedString => "a closing quote on the string's line",
+        LexErrorKind::UnterminatedRawString => "a closing \"\"\"",
+        LexErrorKind::BadChar => "a character literal, 'c' or '\\c'",
+        LexErrorKind::UnknownCharacter => "a token; no token starts with this character",
     }
 }
 

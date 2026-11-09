@@ -19,11 +19,12 @@ parser's. Exit status is cargo's. --keep DIR writes the sample to
 DIR/drift-cases.jsonl and leaves it there; otherwise it goes in a temporary
 directory that is deleted afterwards.
 
-Not every disagreement is Rust's: Lark's contextual lexer matches a keyword
-literal with no word boundary where no IDENT may stand, so at an item's start
-`variable: u8 = 0` lexes as `var iable: u8 = 0` and is accepted (seed 2,
---n 8000, 2026-11-09: the one disagreement in 8093 programs). The Rust lexer
-reads whole words, so it refuses that program, as 02's grammar means.
+Not every disagreement is Rust's. Until the twenty-third round (rulings ▸
+Twenty-third round 1), Lark's contextual lexer matched a keyword literal with
+no word boundary where no IDENT may stand, so `variable: u8 = 0` lexed as
+`var iable: u8 = 0` and was accepted (seed 2, --n 8000: the one disagreement
+in 8093 programs). The checker now lexes whole words, and the same run found
+none in 8098 (2026-11-09, as did the default run and seed 3).
 """
 
 import argparse

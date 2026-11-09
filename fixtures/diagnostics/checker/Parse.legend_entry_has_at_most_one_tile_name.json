@@ -6,5 +6,5 @@
   "column": null,
   "contains": [],
   "lacks": [],
-  "checker_message": "1:23: unexpected `b` (UnexpectedToken); expected one of COMMA, RBRACE, SEMI, SPAWN, _NL"
+  "checker_message": "1:23: D-SYNTAX: unexpected `b`; expected one of COMMA, RBRACE, SPAWN, TERM"
 }

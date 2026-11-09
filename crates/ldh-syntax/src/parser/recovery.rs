@@ -1,13 +1,35 @@
-//! Names, errors and recovery: the reserved-word diagnostics, panic mode,
-//! and the two list shapes that recover at each member.
+//! Names, errors and recovery: the reserved-word and contextual-keyword
+//! diagnostics, panic mode, and the two list shapes that recover at each
+//! member.
 
 use ldh_diag::{Code, Diagnostic};
 
 use super::Parser;
-use crate::error::{PlainError, PlainErrorKind, SyntaxError};
-use crate::keyword::{is_reserved, scene_decl_reason};
+use crate::error::{found_text, lex_error, too_deep, unexpected};
+use crate::keyword::{
+    ANIM_ASSIGNED, KeywordContext, is_reserved, keyword_construct, scene_decl_reason,
+};
 use crate::syntax_kind::NodeKind;
 use crate::token::{LexError, TokenKind};
+
+/// What went wrong at the current token, when no code of its own names it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Problem {
+    /// The parser wanted `expected`: D-SYNTAX.
+    Unexpected { expected: &'static str },
+    /// The input nests past `limit` levels: D-NESTING-TOO-DEEP.
+    TooDeep { limit: usize },
+}
+
+/// A contextual keyword read where a name could also have stood: the
+/// keyword reading won (rulings ▸ Twenty-third round 2), so an error at the
+/// very next token means the word was written as a name.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct KeywordUse {
+    /// The keyword's index among the significant tokens.
+    index: usize,
+    context: KeywordContext,
+}
 
 /// Whether the `else` or `with` that starts a line could follow the `}`
 /// that ends the line before: only then does joining them fix the program.
@@ -96,16 +118,28 @@ impl Parser<'_> {
         self.term_used = true;
     }
 
+    /// Takes the contextual keyword at the current token, which begins
+    /// something in `context` where a name could also have stood.
+    pub fn bump_keyword(&mut self, context: KeywordContext) {
+        self.keyword_use = Some(KeywordUse {
+            index: self.pos,
+            context,
+        });
+        self.bump();
+    }
+
     /// Reports that `expected` was wanted here, unless already panicking,
     /// and enters panic mode.
     pub fn error(&mut self, expected: &'static str) {
-        self.report(PlainErrorKind::Unexpected { expected });
+        self.report(Problem::Unexpected { expected });
     }
 
-    /// Reports a plain error at the current token, unless already
-    /// panicking, and enters panic mode. A token that did not lex was
-    /// reported by the lexer, so there it only enters panic mode.
-    pub fn report(&mut self, kind: PlainErrorKind) {
+    /// Reports `problem` at the current token, unless already panicking,
+    /// and enters panic mode. A token that did not lex was reported by the
+    /// lexer, so there it only enters panic mode. Right after a contextual
+    /// keyword, a token that is not a word or a number means the keyword
+    /// was written as a name: D-KEYWORD-AS-NAME at the keyword instead.
+    pub fn report(&mut self, problem: Problem) {
         if self.panicking {
             return;
         }
@@ -132,9 +166,53 @@ impl Parser<'_> {
             let (s, e) = self.cur_range();
             (s, e, self.src[s..e].to_owned())
         };
+        if let Problem::Unexpected { .. } = problem
+            && let Some(d) = self.keyword_as_name(&found)
+        {
+            self.errors.push(d);
+            return;
+        }
         let span = self.span(start, end);
-        self.errors
-            .push(SyntaxError::Plain(PlainError { span, kind, found }));
+        let shown = found_text(&found, self.at_eof() && !self.at_term());
+        self.errors.push(match problem {
+            Problem::Unexpected { expected } => unexpected(span, &shown, expected),
+            Problem::TooDeep { limit } => too_deep(span, &shown, limit),
+        });
+    }
+
+    /// D-KEYWORD-AS-NAME, if the current token, whose text is `found`
+    /// (empty at a TERM or the end), directly follows a contextual keyword
+    /// read where a name could also have stood, and is not a word or a
+    /// number (which would mean the keyword's statement went wrong).
+    fn keyword_as_name(&self, found: &str) -> Option<Diagnostic> {
+        let k = self.keyword_use?;
+        if self.pos != k.index + 1 {
+            return None;
+        }
+        let first = found.chars().next();
+        if first.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return None;
+        }
+        let token = self.tokens[self.sig[k.index]];
+        let word = token.text(self.src);
+        let construct = keyword_construct(k.context, word)?;
+        let thing = match first {
+            Some('(') if k.context == KeywordContext::Await => "task",
+            Some('(') => "proc",
+            Some(':') => "field",
+            _ => "variable",
+        };
+        let d = Diagnostic::from_catalog(
+            Code::KeywordAsName,
+            self.span(token.start, token.end()),
+            &[("word", word), ("construct", construct), ("thing", thing)],
+        )
+        .expect("08's template");
+        Some(if word == "anim" && found == "=" {
+            d.with_remedy(ANIM_ASSIGNED)
+        } else {
+            d
+        })
     }
 
     /// Reports like [`Parser::error`] but stays out of panic mode, for a
@@ -160,17 +238,14 @@ impl Parser<'_> {
     /// caller recovers in place.
     pub fn coded(&mut self, d: Diagnostic) {
         if !self.panicking {
-            self.errors.push(SyntaxError::Coded(Box::new(d)));
+            self.errors.push(d);
         }
     }
 
     pub(super) fn lex_error(&mut self, e: &LexError) {
         let span = self.span(e.start, e.end);
-        self.errors.push(SyntaxError::Plain(PlainError {
-            span,
-            kind: PlainErrorKind::Lex(e.kind),
-            found: self.src[e.start..e.end].to_owned(),
-        }));
+        self.errors
+            .push(lex_error(span, &self.src[e.start..e.end], e.kind));
     }
 
     /// After a list member: if the member went wrong, skips to the next TERM

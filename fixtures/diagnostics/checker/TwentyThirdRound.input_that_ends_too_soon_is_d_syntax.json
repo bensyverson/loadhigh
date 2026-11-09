@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "TwentyThirdRound.test_input_that_ends_too_soon_is_d_syntax",
+  "code": "D-SYNTAX",
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:10: D-SYNTAX: unexpected end of input; expected one of ALLOW, ANIM, AWAIT, BREAK, CONTINUE, CUT, EMIT, FOR"
+}

@@ -1,0 +1,12 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "TwentyThirdRound.test_a_contextual_keyword_called_after_await_is_named",
+  "code": "D-KEYWORD-AS-NAME",
+  "line": 2,
+  "column": 9,
+  "contains": [
+    "rename the task"
+  ],
+  "lacks": [],
+  "checker_message": "2:9: D-KEYWORD-AS-NAME: fade starts a screen fade, await fade out 8 here; rename the task"
+}

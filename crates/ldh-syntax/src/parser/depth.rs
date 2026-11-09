@@ -7,12 +7,14 @@
 //! has built, as a chain `1 + 1 + …` or `a.b.c…` does, one node per link and
 //! no recursion at all: [`Parser::wrap_fits`] stops such a loop before the
 //! tree passes [`MAX_DEPTH`], and the builder dissolves any other node that
-//! would pass it, so no tree is ever deeper. The values, and how they were
-//! measured against a 2 MiB thread in a debug build, are in tests/deep.rs.
+//! would pass it, so no tree is ever deeper. Past either limit the item is
+//! D-NESTING-TOO-DEEP. The limits are part of the language (02 ▸ Notes ▸
+//! Nesting limits); how they were measured against a 2 MiB thread in a
+//! debug build is in tests/deep.rs.
 
 use super::Parser;
+use super::recovery::Problem;
 use crate::cst::{Checkpoint, MAX_DEPTH};
-use crate::error::PlainErrorKind;
 
 /// How many brackets, blocks, unary operators and nested types may enclose
 /// one another.
@@ -49,7 +51,7 @@ impl Parser<'_> {
     pub fn too_deep(&mut self, limit: usize) {
         if !self.deep_item && !self.panicking {
             self.deep_item = true;
-            self.report(PlainErrorKind::TooDeep { limit });
+            self.report(Problem::TooDeep { limit });
         }
         self.panicking = true;
     }

@@ -6,5 +6,5 @@
   "column": null,
   "contains": [],
   "lacks": [],
-  "checker_message": "1:28: unexpected `else` (UnexpectedToken); expected one of RBRACE, TERM"
+  "checker_message": "1:28: D-SYNTAX: unexpected `else`; expected one of RBRACE, TERM"
 }

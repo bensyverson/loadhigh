@@ -32,8 +32,58 @@ pub fn scene_decl_reason(word: &str) -> Option<&'static str> {
     }
 }
 
-/// The buttons a `press`, `release`, `hold`, `wait press` or trigger names.
+/// The buttons a `press`, `release`, `hold`, `wait press` or trigger names,
+/// and the fields of a button set.
 pub const BUTTONS: &[&str] = &["a", "b", "start", "select", "up", "down", "left", "right"];
+
+/// The built-in names whose fields are the buttons, so that after one of
+/// them and `.`, `start` is the Start button (rulings ▸ Twenty-third round
+/// 3).
+pub const BUTTON_SETS: &[&str] = &["held", "pressed", "released"];
+
+/// Where a contextual keyword begins something and a name could also
+/// stand (rulings ▸ Twenty-third round 2; 02 ▸ Lexical rules).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum KeywordContext {
+    /// The start of a statement, a member or a test statement.
+    Statement,
+    /// What follows `await`.
+    Await,
+    /// What follows `wait`.
+    Wait,
+}
+
+/// Contextual keywords that begin a statement in a block or an owner body,
+/// so neither can name a field there.
+pub const STATEMENT_WORDS: &[&str] = &["anim", "allow"];
+
+/// What `word` begins in `context`, for D-KEYWORD-AS-NAME; None if it
+/// begins nothing there.
+pub fn keyword_construct(context: KeywordContext, word: &str) -> Option<&'static str> {
+    Some(match (context, word) {
+        (KeywordContext::Statement, "anim") => "an anim statement",
+        (KeywordContext::Statement, "allow") => "an allow tear block",
+        (KeywordContext::Statement, "press") => "a test's press statement",
+        (KeywordContext::Statement, "hold") => "a test's hold statement",
+        (KeywordContext::Statement, "release") => "a test's release statement",
+        (KeywordContext::Statement, "tick") => "a test's tick statement",
+        (KeywordContext::Statement, "expect") => "a test's expect statement",
+        (KeywordContext::Statement, "screen") => "a test's screen statement",
+        (KeywordContext::Statement, "set") => "a test's set statement",
+        (KeywordContext::Statement, "seed") => "a test's seed statement",
+        (KeywordContext::Statement, "sram") => "a test's sram statement",
+        (KeywordContext::Statement, "power_cycle") => "a test's power_cycle statement",
+        (KeywordContext::Await, "fade") => "a screen fade, await fade out 8",
+        (KeywordContext::Await, "dialog") => "a dialog box, await dialog lines",
+        (KeywordContext::Wait, "press") => "a button wait, wait press a",
+        (KeywordContext::Wait, "release") => "a button wait, wait release a",
+        _ => return None,
+    })
+}
+
+/// D-KEYWORD-AS-NAME's remedy for `anim = …`: `anim` is also every actor's
+/// own field (01 ▸ Actor body), which the anim statement sets.
+pub const ANIM_ASSIGNED: &str = "to set the actor's animation write anim NAME, without =; a variable of your own needs another name";
 
 /// The `gb` target's registers (ldh.lark's REG).
 pub const REGISTERS: &[&str] = &["hl", "de", "bc", "a", "b", "c", "d", "e", "h", "l"];

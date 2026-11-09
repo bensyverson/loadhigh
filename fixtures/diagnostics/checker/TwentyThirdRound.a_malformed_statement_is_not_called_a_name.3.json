@@ -1,0 +1,12 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "TwentyThirdRound.test_a_malformed_statement_is_not_called_a_name",
+  "code": "D-SYNTAX",
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [
+    "D-KEYWORD-AS-NAME"
+  ],
+  "checker_message": "2:14: D-SYNTAX: unexpected `sideways`; expected one of IN, OUT"
+}

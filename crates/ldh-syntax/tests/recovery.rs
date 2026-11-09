@@ -5,18 +5,22 @@
 use std::fs;
 use std::path::Path;
 
-use ldh_diag::Code;
-use ldh_syntax::{NodeKind, SyntaxError, check, parse};
+use ldh_diag::Diagnostic;
+use ldh_syntax::{NodeKind, check, parse};
 
-fn errors(src: &str) -> Vec<SyntaxError> {
+fn errors(src: &str) -> Vec<Diagnostic> {
     check("t.ldh", src).errors().to_vec()
 }
 
-fn codes(src: &str) -> Vec<(Option<&'static str>, u32, u32)> {
+fn codes(src: &str) -> Vec<(&'static str, u32, u32)> {
     errors(src)
         .iter()
-        .map(|e| (e.code().map(Code::name), e.line(), e.col()))
+        .map(|e| (e.code.name(), e.primary.line, e.primary.col))
         .collect()
+}
+
+fn text(d: &Diagnostic) -> String {
+    format!("{}: {}", d.code.name(), d.message)
 }
 
 fn assert_parses(src: &str) {
@@ -24,20 +28,13 @@ fn assert_parses(src: &str) {
     assert!(
         errs.is_empty(),
         "{src:?}: {:?}",
-        errs.iter().map(SyntaxError::text).collect::<Vec<_>>()
+        errs.iter().map(text).collect::<Vec<_>>()
     );
 }
 
 /// Applies every fix of every error to `src`.
 fn apply_fixes(src: &str) -> String {
-    let mut edits: Vec<_> = errors(src)
-        .into_iter()
-        .filter_map(|e| match e {
-            SyntaxError::Coded(d) => Some(d.fixes.clone()),
-            SyntaxError::Plain(_) => None,
-        })
-        .flatten()
-        .collect();
+    let mut edits: Vec<_> = errors(src).into_iter().flat_map(|d| d.fixes).collect();
     edits.sort_by_key(|e| std::cmp::Reverse(e.span.start));
     let mut out = src.to_owned();
     for e in edits {
@@ -69,7 +66,7 @@ fn several_bad_lines_give_one_error_each_and_the_rest_parses() {
     let src =
         "proc f() {\n  x = = 1\n  y = 2\n  z = ) 3\n}\nproc g() {\n  w = * 4\n}\nscene S {\n}\n";
     let result = check("t.ldh", src);
-    let lines: Vec<u32> = result.errors().iter().map(SyntaxError::line).collect();
+    let lines: Vec<u32> = result.errors().iter().map(|e| e.primary.line).collect();
     assert_eq!(lines, [2, 4, 7], "{:?}", result.errors());
     let kinds: Vec<NodeKind> = result.root().nodes().map(|n| n.kind).collect();
     assert_eq!(kinds, [NodeKind::Proc, NodeKind::Proc, NodeKind::Scene]);
@@ -78,13 +75,13 @@ fn several_bad_lines_give_one_error_each_and_the_rest_parses() {
 #[test]
 fn a_reserved_name_and_a_later_error_are_both_reported() {
     let got = codes("var loop: u8\nproc f() {\n  x = = 1\n}\n");
-    assert_eq!(got, [(Some("D-RESERVED-NAME"), 1, 5), (None, 3, 7)]);
+    assert_eq!(got, [("D-RESERVED-NAME", 1, 5), ("D-SYNTAX", 3, 7)]);
 }
 
 #[test]
 fn else_on_a_new_line_is_reported_joined_and_fixed() {
     let src = "proc f() {\n  if a {\n    x = 1\n  }\n  else {\n    x = 2\n  }\n  y = 3\n}\n";
-    assert_eq!(codes(src), [(Some("D-ELSE-ON-NEW-LINE"), 5, 3)]);
+    assert_eq!(codes(src), [("D-ELSE-ON-NEW-LINE", 5, 3)]);
     let fixed = apply_fixes(src);
     assert!(fixed.contains("  } else {"), "{fixed}");
     assert_parses(&fixed);
@@ -93,7 +90,7 @@ fn else_on_a_new_line_is_reported_joined_and_fixed() {
 #[test]
 fn with_on_a_new_line_is_reported_and_fixed() {
     let src = "task t() {\n  race {\n    wait 1\n  }\n  with {\n    wait 2\n  }\n}\n";
-    assert_eq!(codes(src), [(Some("D-ELSE-ON-NEW-LINE"), 5, 3)]);
+    assert_eq!(codes(src), [("D-ELSE-ON-NEW-LINE", 5, 3)]);
     assert_parses(&apply_fixes(src));
 }
 
@@ -104,9 +101,9 @@ fn and_or_not_are_reported_and_fixed() {
     assert_eq!(
         got,
         [
-            (Some("D-LOGIC-SPELLING"), 8),
-            (Some("D-LOGIC-SPELLING"), 14),
-            (Some("D-LOGIC-SPELLING"), 17)
+            ("D-LOGIC-SPELLING", 8),
+            ("D-LOGIC-SPELLING", 14),
+            ("D-LOGIC-SPELLING", 17)
         ]
     );
     assert_eq!(
@@ -122,7 +119,7 @@ fn both_foreign_conditionals_are_fixed_to_if_else() {
         ("let X = a if c else b\n", "let X = if c { a } else { b }\n"),
         ("let X = c ? a : b\n", "let X = if c { a } else { b }\n"),
     ] {
-        assert_eq!(codes(src)[0].0, Some("D-COND-SPELLING"));
+        assert_eq!(codes(src)[0].0, "D-COND-SPELLING");
         assert_eq!(apply_fixes(src), want);
         assert_parses(want);
     }
@@ -156,18 +153,12 @@ fn a_character_literal_may_hold_a_newline() {
 fn const_and_equals_labels_are_fixed() {
     let src = "const X = Stats(hp = 1)\n";
     let got: Vec<_> = codes(src).into_iter().map(|c| c.0).collect();
-    assert_eq!(got, [Some("D-CONST-SPELLING"), Some("D-LABEL-SPELLING")]);
+    assert_eq!(got, ["D-CONST-SPELLING", "D-LABEL-SPELLING"]);
     assert_eq!(apply_fixes(src), "let X = Stats(hp : 1)\n");
 }
 
 fn fixes(src: &str) -> usize {
-    errors(src)
-        .iter()
-        .map(|e| match e {
-            SyntaxError::Coded(d) => d.fixes.len(),
-            SyntaxError::Plain(_) => 0,
-        })
-        .sum()
+    errors(src).iter().map(|d| d.fixes.len()).sum()
 }
 
 /// The rewrite would rebuild the expression from its operands' text, so a
@@ -175,7 +166,7 @@ fn fixes(src: &str) -> usize {
 #[test]
 fn a_conditional_around_a_comment_is_not_fixed() {
     let src = "proc f() {\n  let y = a if b else // keep me\n    c\n}\n";
-    assert_eq!(codes(src), [(Some("D-COND-SPELLING"), 2, 13)]);
+    assert_eq!(codes(src), [("D-COND-SPELLING", 2, 13)]);
     assert_eq!(fixes(src), 0);
     let src = "proc f() {\n  let y = b ? a : /* */ c\n}\n".replace("/* */", "// c\n");
     assert_eq!(fixes(&src), 0);
@@ -190,7 +181,7 @@ fn a_chain_of_conditionals_groups_to_the_right() {
         "let X = a if b else c if d else e\n",
         "let X = b ? a : d ? c : e\n",
     ] {
-        assert_eq!(codes(src), [(Some("D-COND-SPELLING"), 1, 11)], "{src:?}");
+        assert_eq!(codes(src), [("D-COND-SPELLING", 1, 11)], "{src:?}");
         assert_eq!(apply_fixes(src), want);
     }
     assert_parses(want);
@@ -212,11 +203,11 @@ fn else_on_a_new_line_is_fixed_only_where_it_can_follow() {
         "proc f() {\n  loop {\n  }\n  with {\n  }\n}\n",
         "proc f() {\n  if x {\n  }\n  with {\n  }\n}\n",
     ] {
-        assert_eq!(codes(src), [(Some("D-ELSE-ON-NEW-LINE"), 4, 3)], "{src:?}");
+        assert_eq!(codes(src), [("D-ELSE-ON-NEW-LINE", 4, 3)], "{src:?}");
         assert_eq!(fixes(src), 0, "{src:?}");
     }
     let src = "proc f() {\n  let y = if a { 1 } else { 2 }\n  else {\n    x = 1\n  }\n}\n";
-    assert_eq!(codes(src), [(Some("D-ELSE-ON-NEW-LINE"), 3, 3)]);
+    assert_eq!(codes(src), [("D-ELSE-ON-NEW-LINE", 3, 3)]);
     assert_parses(&apply_fixes(src));
 }
 
@@ -230,11 +221,7 @@ fn a_reserved_word_in_the_wrong_place_is_one_error() {
         ("scene S {\n  hud\n}\n", (2, 3)),
         ("proc f() {\n  await in(1)\n}\n", (2, 9)),
     ] {
-        assert_eq!(
-            codes(src),
-            [(Some("D-RESERVED-NAME"), want.0, want.1)],
-            "{src:?}"
-        );
+        assert_eq!(codes(src), [("D-RESERVED-NAME", want.0, want.1)], "{src:?}");
     }
 }
 
@@ -247,14 +234,14 @@ fn a_stray_character_is_one_error() {
         ("proc f() {\n  $\n}\n", (2, 3)),
         ("let a = 1\nlet b = \"\"\"oops\nlet c = 2\n", (2, 9)),
     ] {
-        assert_eq!(codes(src), [(None, want.0, want.1)], "{src:?}");
+        assert_eq!(codes(src), [("D-SYNTAX", want.0, want.1)], "{src:?}");
     }
 }
 
 #[test]
 fn columns_count_characters_not_bytes() {
     let got = codes("proc f() {\n  x = \"éé\" = 1\n}\n");
-    assert_eq!(got, [(None, 2, 12)]);
+    assert_eq!(got, [("D-SYNTAX", 2, 12)]);
 }
 
 /// A tiny deterministic generator, so the property tests need no crate.
@@ -318,7 +305,7 @@ fn errors_come_in_source_order_within_the_file() {
             "\n  x = = 1\n"
         );
         let result = check("t.ldh", &damaged);
-        let starts: Vec<usize> = result.errors().iter().map(|e| e.span().start).collect();
+        let starts: Vec<usize> = result.errors().iter().map(|e| e.primary.start).collect();
         assert!(starts.windows(2).all(|w| w[0] <= w[1]));
         assert!(starts.iter().all(|&s| s <= damaged.len()));
     }
