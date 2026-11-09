@@ -69,3 +69,11 @@ S6's re-run had subjects read their prompt file with one Read call and told them
 ## 2026-11-09 — The Write tool can turn a `\u` escape into its character
 
 Writing a Rust test with the literal `r#"\u2665"#` through the Write tool put the heart character itself in the file, so a test meant to hold a bad escape held a plain string and failed for the wrong reason (`crates/ldh-syntax/tests/lexer.rs`). The braced form `\u{2665}` survived. After writing escape-heavy text (LoadHigh strings, lexer tests), grep the file for the escape before trusting a red or green; fix it with `sed`.
+
+## 2026-11-09 — `../gbcli/target/release/gbcli` is stale, and an agent's open-question numbers collide
+
+The release binary at `../gbcli/target/release/gbcli` was built on 2026-11-07 and reports protocol 1; `target/debug/gbcli` is current (protocol 5), and `gbcli` is not on `PATH` in agent shells. Point briefs at the debug binary or rebuild. Separately, two agents appending to `design/11-open-questions.md` in parallel both took numbers 30–32, and the second one's numbers were cited in thirteen files by the time it merged. Give each parallel agent its own number range in the brief.
+
+## 2026-11-09 — rule: a brief that names a design part must also name the guide that part calls binding
+
+`design/07-toolchain-cli.md` opens by naming `agents-md/modules/cli-design.md` as its binding guide. The brief for the `ldh` executable pointed at 07 and gbcli's primer only, and the result differed from gbcli in twenty places (`project/2026-11-09-cli-conformance-audit.md`). delegation.md's "restate anything the agent cannot proceed without" did not predict this, because the agent could proceed. When a task builds a surface that has a house guide, the guide goes in the brief's reading list by path.
