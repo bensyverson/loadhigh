@@ -1,6 +1,6 @@
 # Palette animation: a proposal (2026-11-09)
 
-Leaf `jWGuTD`. Ben asked whether LoadHigh can animate palettes, and named the case that sets the bar: "DMG may want a palette animation for a lightning strike for example" (rulings ▸ Twenty-sixth round 3). **Status: proposed, awaiting Ben's ruling.** Nothing below is applied.
+Leaf `jWGuTD`. Ben asked whether LoadHigh can animate palettes, and named the case that sets the bar: "DMG may want a palette animation for a lightning strike for example" (rulings ▸ Twenty-sixth round 3). **Status: parked in `project/backlog.md` on 2026-11-09 (rulings ▸ Twenty-sixth round 7).** Ben: "we can backlog it for now, but I don't want to forget about it." Nothing below is applied.
 
 ## What exists today
 

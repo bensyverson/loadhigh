@@ -33,6 +33,7 @@ Codes are stable identifiers; a code is never reused. `fixable` means `ldh fix` 
 | D-RACE-BRANCH-NEVER-WAITS | `race branch 2 completes without waiting; the race would end at once` | `wait in the branch (wait until …), or move its statements before the race` | platformer/S:25; **Revision 16 (2026-11-09, [rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-sixth round 6):** the example was a branch holding only `every frame`, which the grammar refuses, since a handler is an owner member only |
 | D-RECURSION | `task walk calls itself via step` | `use a loop with a bound, or a ring` | 03-types |
 | D-LITERAL-RANGE | `144 does not fit fx (max 127.996) in vel.x` | `use px, or a smaller value` | topdown/S:98, shmup/S:19 |
+| D-NEGATE-UNSIGNED `fixable` when the operand is `u8` or `u16` | `-hp negates an unsigned u8; write the widening out` | `write -(hp as i16)` (a `u16`: `-(x as i32)`; a `u32` has no wider signed type: rethink the type) | **Revision 16 (2026-11-09, rulings ▸ Twenty-sixth round 4):** new (open question 27) |
 | D-NARROWING | `assigning i16 (hp - d) to u8 field hp loses bits` | `write as u8 (interpreter-checked) or as! u8 (wraps); clamp first if it may be negative: max(0, …) as u8` | shmup/S:86, rpg/S:251, battle.tick:35 |
 | D-MIXED-WIDTH | `u16 ticks with fx 0.5: fx holds ±127.996` | `(ticks as fx) * 0.5 (interpreter-checked), or use px` | review F3 |
 | D-MATCH-NOT-EXHAUSTIVE `fixable` | `match on Action misses Heal, Run` | `add the arms (fix inserts them with empty bodies)` | ruling 1 |

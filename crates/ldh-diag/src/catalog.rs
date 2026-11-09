@@ -113,6 +113,10 @@ catalog! {
         "{value} does not fit {ty} (max {max}) in {place}",
         "use px, or a smaller value",
         [("value", "144"), ("ty", "fx"), ("max", "127.996"), ("place", "vel.x")];
+    NegateUnsigned = "D-NEGATE-UNSIGNED", Sometimes,
+        "-{operand} negates an unsigned {ty}; write the widening out",
+        "write -({operand} as {wide})",
+        [("operand", "hp"), ("ty", "u8"), ("wide", "i16")];
     Narrowing = "D-NARROWING", Never,
         "assigning {from} ({expr}) to {to} field {field} loses bits",
         "write as {to} (interpreter-checked) or as! {to} (wraps); clamp first if it may be negative: max(0, …) as {to}",
