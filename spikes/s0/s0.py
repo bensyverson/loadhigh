@@ -2,7 +2,7 @@
 """Spike S0 (job Cq2plK): build, trace, compare, calibrate, R16 and R21.
 
   python3 -I spikes/s0/s0.py all WORKDIR      # every step below, in order
-  python3 -I spikes/s0/s0.py STEP WORKDIR     # doctor | build | compare | r16 | power
+  python3 -I spikes/s0/s0.py STEP WORKDIR     # doctor | build | compare | r16 | power | probe
 
 doctor   gbcli's `doctor` op over the protocol; prints its checks.
 build    three ROMs by the `build` op over the protocol (one `gbcli batch`):
@@ -19,6 +19,11 @@ r16      the RGBDS error classes: each of R16_CASES is one edit to a copy of
 power    R21's power_cycle: 300 ticks of s0-track, `power_cycle`, then the
          boundary protocol from power-on for 120 ticks, compared with a fresh
          interpreter run.
+probe    04 §3's opposing-directions rule on the ROM side: rt.inc's
+         MaskOpposing over all 256 sample bytes against interp.latch, a
+         mutant that skips it, and what ReadJoy hands it on gbcli when
+         opposing keys are held (gbcli masks them first, so s0-mash cannot
+         show the rule end to end).
 
 Makes WORKDIR/.gbcli/ first. Deletes the spikes/s0/build/ a build leaves.
 Exits 1 if any check fails. GBCLI overrides the binary.
@@ -49,6 +54,8 @@ SEEDS = {
     "seed2": [("\tCW_T B_T                ; on hit Paddle (line 15)\n\tCW_D Ball_every_L16     ; every frame (line 16)",
                "\tCW_D Ball_every_L16     ; every frame (line 16)\n\tCW_T B_T                ; on hit Paddle (line 15; seeded: swapped)")],
 }
+# Registered before the ruling that makes them D-KEYS-OPPOSING (08), and kept.
+OPPOSING_SCRIPTS = {"s0-mash"}
 # Pre-registered (finding ▸ Pre-registration): (record, field, interpreter, rom), or None for no divergence.
 EXPECT = {
     ("s0", s): None for s in SCRIPTS} | {
@@ -139,7 +146,10 @@ def build(work):
 
 def compare(work):
     for s in SCRIPTS:
-        rc, out = sh(*PY, os.path.join(S2, "interp.py"), "s0", s, str(TICKS), os.path.join(work, f"{s}.jsonl"))
+        # s0-mash holds Up with Down, D-KEYS-OPPOSING since the Twelfth round's
+        # ruling 16; the interpreter refuses it unless told to run it as a warning.
+        extra = ["--allow-opposing"] if s in OPPOSING_SCRIPTS else []
+        rc, out = sh(*PY, os.path.join(S2, "interp.py"), "s0", s, str(TICKS), os.path.join(work, f"{s}.jsonl"), *extra)
         if rc:
             raise SystemExit(out)
         print(out)
@@ -258,10 +268,120 @@ def power(work):
     return div == 0 and pc.get("power_cycle") is not None and raw[0]["tick"] == 1
 
 
+# The mask probe: S0's ROM with PlayInit first running rt.inc's own
+# MaskOpposing over all 256 samples into a WRAM table (PROBE_MUTANT stores the
+# sample unmasked, to show the comparison can fail).
+PROBE_CODE = """
+SECTION "probe: MaskOpposing over every sample", WRAM0, ALIGN[8]
+wProbe:: ds 256
+SECTION "probe: done", WRAM0
+wProbeDone:: db
+SECTION "probe: code", ROM0
+MaskProbe:
+\tld hl, wProbe
+\tld e, 0
+.loop
+\tld a, e
+\tpush hl
+\tcall MaskOpposing
+\tpop hl
+\tld [hl+], a
+\tinc e
+\tjr nz, .loop
+\tld a, 1
+\tld [wProbeDone], a
+\tret
+"""
+PROBE_EDITS = [("PlayInit:\n", "PlayInit:\n\tcall MaskProbe\n"),
+               ("PlayDraw:\n", PROBE_CODE + "\nSECTION \"s0.ldh:23 scene Play: draw\", ROM0\nPlayDraw:\n")]
+PROBE_MUTANT = [("\tcall MaskOpposing\n\tpop hl", "\tpop hl")]
+# rt.inc's joypad bits (J_*): the high nibble is the d-pad, the low the buttons.
+JBITS = {"right": 0x10, "left": 0x20, "up": 0x40, "down": 0x80, "a": 0x01, "b": 0x02, "select": 0x04, "start": 0x08}
+
+
+def latch_byte(x):
+    """interp.latch, on rt.inc's sample byte."""
+    sys.path.insert(0, S2)
+    import interp
+    keys = interp.latch({k for k, b in JBITS.items() if x & b})
+    return sum(JBITS[k] for k in keys)
+
+
+def probe_table(work, name, edits):
+    src = variant(work, name, PROBE_EDITS)
+    if edits:
+        with open(os.path.join(src, "main.asm")) as f:
+            text = f.read()
+        for old, new in edits:
+            assert text.count(old) == 1, old
+            text = text.replace(old, new)
+        with open(os.path.join(src, "main.asm"), "w") as f:
+            f.write(text)
+    rom = os.path.join(work, name + ".gb")
+    r = batch(work, [build_req(src, rom)], name=f"s0-{name}-build")[0]
+    clean()
+    if not r.get("ok"):
+        raise SystemExit(f"probe build {name}: {json.dumps(r)[:800]}")
+    sys.path.insert(0, HERE)
+    import compare as C
+    gb = C.Gb(f"s0-{name}", rom, work)
+    gb("run", until="[wProbeDone] == 1", frames=600)
+    syms = C.oracle.symbols(rom)
+    base = C.oracle.address("wProbe", syms)
+    vals = [int(x["value"]) for x in gb("read", reads=[f"[{base + i}]" for i in range(256)])["reads"]]
+    gb.close()
+    return vals
+
+
+def joy_seen(work, rom, keys):
+    """What MaskOpposing receives from ReadJoy on gbcli with `keys` held: the
+    sample gbcli lets the ROM read, and what the mask returns."""
+    sys.path.insert(0, HERE)
+    import compare as C
+    gb = C.Gb("s0-joy", rom, work)
+    gb("run", until="pc == MainLoop", frames=600)
+    syms = C.oracle.symbols(rom)
+    mask = C.oracle.address("MaskOpposing", syms)
+    held = C.oracle.address("hHeld", syms)
+    gb("run", keys=[f"{k}@0" for k in keys], until="u16[wTicks] == 2", frames=10)
+    sample = gb("run", until=f"pc == {mask}", frames=10, read=["a"])["reads"][0]["value"]
+    after = gb("run", until="u16[wTicks] == 3", frames=10, read=[f"[{held}]"])["reads"][0]["value"]
+    gb.close()
+    return int(sample), int(after)
+
+
+def probe(work):
+    """The ROM's half of 04 §3's opposing-directions rule. gbcli masks Down
+    under Up and Left under Right before the ROM reads rP1, so no key script
+    can deliver an opposing pair to the ROM; the probe runs rt.inc's
+    MaskOpposing itself over every sample byte and compares it with the
+    interpreter's latch."""
+    want = [latch_byte(x) for x in range(256)]
+    got = probe_table(work, "probe", [])
+    bad = [x for x in range(256) if got[x] != want[x]]
+    print(f"probe: MaskOpposing over all 256 samples against interp.latch: mismatches {len(bad)}"
+          + (f" (first ${bad[0]:02X}: rom ${got[bad[0]]:02X}, interp ${want[bad[0]]:02X})" if bad else ""))
+    opp = sum(1 for x in range(256) if want[x] != x)
+    print(f"  samples holding an opposing pair: {opp}; masked to neither by the ROM: "
+          f"{sum(1 for x in range(256) if want[x] != x and got[x] == want[x])}")
+    mut = probe_table(work, "probe-mutant", PROBE_MUTANT)
+    mbad = sum(1 for x in range(256) if mut[x] != want[x])
+    print(f"  calibration (the probe stores the sample unmasked): mismatches {mbad} (expected {opp})")
+    rom = os.path.join(work, "probe.gb")
+    seen = {}
+    for keys in (["UP"], ["UP", "DOWN"], ["RIGHT", "LEFT"], ["UP", "DOWN", "LEFT", "RIGHT"]):
+        sample, held = joy_seen(work, rom, keys)
+        seen[tuple(keys)] = (sample, held)
+        print(f"  on gbcli, keys {'+'.join(keys)} held: ReadJoy hands MaskOpposing ${sample:02X}, hHeld after ${held:02X}")
+    gbcli_masks = seen[("UP", "DOWN")][0] == 0x40 and seen[("RIGHT", "LEFT")][0] == 0x10
+    print(f"  gbcli delivers an opposing pair to the ROM: {'no (it masks Down under Up, Left under Right)' if gbcli_masks else 'YES'}")
+    return not bad and mbad == opp and seen[("UP",)][0] == 0x40
+
+
 def main():
     step, work = sys.argv[1], os.path.abspath(sys.argv[2])
     os.makedirs(os.path.join(work, ".gbcli"), exist_ok=True)
-    steps = {"doctor": doctor, "build": build, "compare": compare, "r16": r16, "power": power}
+    steps = {"doctor": doctor, "build": build, "compare": compare, "r16": r16, "power": power, "probe": probe}
     todo = list(steps) if step == "all" else [step]
     results = {}
     for s in todo:

@@ -47,6 +47,17 @@ There are two causes, both in the definitions:
 
 With a direct table `round(256·sin)` (the same script, table replaced in a one-off run), the error drops to 0.49 at speed 1, 1.25 at 1.5 and 1.00 at 2 (the 16-dirs column, in 1/256). Speed 1.5 still fails, because floor alone costs up to 1/256.
 
+> **Update (2026-11-08, agent `gaps1`, job leaf `UwiyIr`): the 256 table, reproduced.** `python3 -I spikes/s2/r15.py` now measures both tables: the 127 draft (`ldh_num.SINFX`, which rom/num still builds) and the design's `round(256·sin)` read directly as fx (`ldh_num.SIN256FX`; 04 §6, rulings ▸ Tenth round 2). It checks both against 1/256 and against the adopted bound of 4/256, and it exits 1 if any configuration of the design's table exceeds 4/256 (it exits 0). The 127 figures in the table above are unchanged. The 256 table's figures, worst component error vs the quantized angle, in 1/256:
+>
+> | speed | 16 dirs | 32 dirs | 256 dirs |
+> |---|---|---|---|
+> | 0.5 | 0.743 | 0.743 | 0.750 |
+> | 1 | 0.487 | 0.487 | 0.499 |
+> | 1.5 | 1.230 | 1.230 | 1.249 |
+> | 2 | 0.974 | 0.974 | 0.999 |
+>
+> The table alone is off by at most 0.499/256 (against 1.846/256 for the 127 table). **The 4/256 bound holds in all 12 configurations for both tables:** 0 of 12 over it with the 256 table, whose worst is 1.249, and 0 of 12 with the 127 table, whose worst is 3.692 at speed 2 and 256 dirs. Against 1/256, 3 of 12 still fail with the 256 table, all at speed 1.5, and 12 of 12 with the 127 table. **The paragraph above was wrong about which column it quoted.** Its "0.49 at speed 1, 1.25 at 1.5 and 1.00 at 2" matches the **256-dirs** column (0.499, 1.249, 0.999). The 16-dirs column is 0.487, 1.230 and 0.974. Two consequences: the 4/256 bound would also have held for the old table at these speeds, with 0.31/256 to spare, so the table change buys margin rather than passing a bound that would otherwise fail; and the bound has not been measured at speeds above 2 px/f.
+
 So "within 1/256" cannot hold for a floored fx product at non-unit speeds. The criterion needs a different bound, or `aim` needs a rounded product. **That is a design decision for Ben, not something this spike changes.** In game terms the error is small: at most 0.29 px/f against the *true* angle at 16 directions, which is inside H3's 22.5°.
 
 ## Defects and gaps in the design found here (no design edits made)
@@ -74,7 +85,7 @@ So "within 1/256" cannot hold for a floored fx product at non-unit speeds. The c
 gbcli 0.1.0 (SameBoy ea667ad+patches.b0f50798), binary mtime Nov 7 18:03:14 2026, gbcli HEAD `764e4b3`. RGBDS 1.0.4. WORKDIR is any scratch directory.
 
 - `python3 -I spikes/s2/num.py WORKDIR` (exit 0, mismatches 0); with `--mutate`, mismatches 45.
-- `python3 -I spikes/s2/r15.py`
+- `python3 -I spikes/s2/r15.py` (**2026-11-08:** both tables, against 1/256 and 4/256; it exits 1 if the design's 256 table exceeds 4/256)
 - `python3 -I spikes/s2/run_all.py WORKDIR`: both order ROMs agree, `ev_swapped` diverges as expected, and the 3 Pong traces are written. The Pong traces cover `on hit` and the speed-up only under `pong-track` (max hits 6, vx ±2). Under `pong-idle` the ball is never hit.
 - After S1: `python3 -I spikes/s2/oracle.py WORKDIR/pong-idle.jsonl S1.gb spikes/s1/layout.json pong-idle WORKDIR`, then the same for `pong-track` and `pong-mash`. S1's layout must also give `$ready`, or let `wTicks` read 0 before tick 0.
 

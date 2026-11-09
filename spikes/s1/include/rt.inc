@@ -267,6 +267,7 @@ ReadJoy:
 	cpl
 	and $0F
 	or b
+	call MaskOpposing
 	ld b, a
 	ld a, JOYP_GET_NONE
 	ldh [rP1], a
@@ -283,6 +284,24 @@ ReadJoy:
 	ld a, b
 	ldh [hHeld], a
 	ret
+
+; Phase 1's mask (04 §3; rulings ▸ Twelfth round 16): Up with Down, or Left
+; with Right, held together reads as neither, applied to the raw sample before
+; any edge is computed, so the ROM agrees with the interpreter whatever the
+; pad or emulator reports. In and out in a (Down $80, Up $40, Left $20,
+; Right $10); clobbers b and c. Branchless, so constant time: 20 M with its
+; call (call 6, body 10, ret 4).
+MaskOpposing::
+	ld b, a         ; 1  the sample
+	rrca            ; 1  Down -> bit 6, Left -> bit 4 (bit 0, A, lands in bit 7)
+	and b           ; 1  bit 6 = Up & Down, bit 4 = Right & Left
+	and J_UP | J_RIGHT ; 2
+	ld c, a         ; 1
+	add a           ; 1  the same pairs at bits 7 and 5
+	or c            ; 1  both bits of each pair held together
+	cpl             ; 1
+	and b           ; 1  cleared from the sample
+	ret             ; 4
 
 ; Phase 5's scene change: the old scene's union is cleared, its text rows
 ; blanked through the queue, and the new scene's records initialized.

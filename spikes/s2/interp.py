@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Spike S2: a minimal `ldh-interp` prototype (04 §3, §6, §11; 06 ▸ Trace).
 
-  python3 -I spikes/s2/interp.py PROGRAM SCRIPT TICKS OUT.jsonl [--order decl|singles-first] [--rng design|s1-lfsr]
+  python3 -I spikes/s2/interp.py PROGRAM SCRIPT TICKS OUT.jsonl [--order decl|singles-first] [--rng design|s1-lfsr] [--allow-opposing]
 
 PROGRAM is one of programs.PROGRAMS (pong, das, event, s0, plat, and plat's
 calibration mutants plat-cal-*); SCRIPT names a key script in programs.SCRIPTS
@@ -25,6 +25,11 @@ pool), kept only to calibrate the oracle: S1's ROM must diverge from it.
 checked against rom/num and S1's rt.inc now runs; --rng s1-lfsr is the Galois
 LFSR S1's rt.inc ran before that fix, likewise kept only for calibration.
 
+Phase 1 reads opposing directions held together as neither (04 §3; `latch`),
+and a script that holds them is D-KEYS-OPPOSING (08): refused with exit 2,
+or run with a warning under --allow-opposing (S0 runs `s0-mash` so, to
+measure it; tests in test_interp_keys.py).
+
 The AST is hand-built (programs.py): statements are tuples, expressions are
 strings parsed here by a small Pratt parser. Values carry their 04 §6 type
 (ldh_num.T); untyped integer literals take their context's type. There is no
@@ -41,6 +46,24 @@ import ldh_num as N  # noqa: E402
 
 LIT = "lit"          # an untyped integer literal's type tag
 BUTTONS = ["a", "b", "select", "start", "right", "left", "up", "down"]
+OPPOSING = (("up", "down"), ("left", "right"))
+
+
+def latch(keys):
+    """Phase 1's sample: opposing directions held together read as neither
+    (04 §3; rulings ▸ Twelfth round 16), before any edge is computed."""
+    keys = set(keys)
+    for pair in OPPOSING:
+        if keys >= set(pair):
+            keys -= set(pair)
+    return keys
+
+
+def opposing_ticks(script, ticks):
+    """D-KEYS-OPPOSING (08): the ticks below `ticks` at which `script` holds an
+    opposing pair, as (tick, "up+down" | "left+right")."""
+    return [(t, "+".join(pair)) for t in range(ticks) for pair in OPPOSING
+            if set(script(t)) >= set(pair)]
 
 # ---- expressions ----------------------------------------------------------------
 
@@ -859,7 +882,7 @@ class Machine:
         for path, raw in self.pokes.get(self.ticks, []):          # before phase 1
             self.poke(path, raw)
         keys = self.script(self.ticks)
-        self.prev, self.held = self.held, set(keys)            # phase 1
+        self.prev, self.held = self.held, latch(keys)          # phase 1
         frozen = self.suspender
         for o in [self.scene] + self.owners():                    # phase 3
             if frozen is None or o is frozen:
@@ -965,8 +988,18 @@ def main():
         ap.add_argument(name)
     ap.add_argument("--order", choices=("decl", "singles-first"), default="decl")
     ap.add_argument("--rng", choices=sorted(RNG), default="design")
+    ap.add_argument("--allow-opposing", action="store_true",
+                    help="run a script that holds opposing directions (D-KEYS-OPPOSING) as a warning")
     o = ap.parse_args()
     prog, script, n, out = o.prog, o.script, int(o.ticks), o.out
+    opp = opposing_ticks(programs.SCRIPTS[script], n)
+    if opp:
+        t, pair = opp[0]
+        print(f"{'warning' if o.allow_opposing else 'error'}[D-KEYS-OPPOSING]: key script {script} holds "
+              f"{pair.replace('+', ' and ')} together at tick {t} ({len(opp)} ticks in all); phase 1 reads "
+              f"that as neither. Release one before pressing the other.", file=sys.stderr)
+        if not o.allow_opposing:
+            sys.exit(2)
     m = Machine(programs.PROGRAMS[prog], programs.SCRIPTS[script], o.order, o.rng,
                 programs.POKES.get(script))
     with open(out, "w") as f:

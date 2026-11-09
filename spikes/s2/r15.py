@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """Spike S2, R15: are the spec constants representable in px (16.8) and fx
-(8.8), and are aim vectors within 1/256?
+(8.8), and how far are aim vectors off, for both sine tables?
 
   python3 -I spikes/s2/r15.py
+
+It measures the 127-scaled draft table (SINFX, what rom/num builds) and the
+design's 256-scaled table (SIN256FX, 04 §6 since rulings ▸ Tenth round 2),
+against the original 1/256 bound and the adopted 4/256 bound. It exits 1 if
+any configuration of the design's table exceeds 4/256.
 
 The constants are every fractional or physics figure in project/bakeoff/specs.md
 (line numbers as of 2026-11-07). The aim vectors are ldh_num.aim's, which
@@ -51,14 +56,18 @@ def representable():
     return rows, bad
 
 
-def aim_errors(speed, dirs):
+BOUND = 4  # the adopted per-component bound, in 1/256 (rulings ▸ Tenth round 2)
+TABLES = (("127 (draft, rom/num)", N.SINFX), ("256 (design, 04 §6)", N.SIN256FX))
+
+
+def aim_errors(speed, dirs, table):
     s = N.literal(str(speed), N.FX)[0]
     worst_q = worst_true = 0.0
     for a in range(256):
         # a target at angle a, far enough that the angle is exact
         th = 2 * math.pi * a / 256
         dx, dy = round(10000 * math.cos(th)), round(10000 * math.sin(th))
-        vx, vy, qa = N.aim(dx, dy, s, dirs)
+        vx, vy, qa = N.aim(dx, dy, s, dirs, table)
         qth = 2 * math.pi * qa / 256
         ex, ey = speed * math.cos(qth), speed * math.sin(qth)
         worst_q = max(worst_q, abs(vx / 256 - ex), abs(vy / 256 - ey))
@@ -71,17 +80,23 @@ def main():
     rows, bad = representable()
     print("\n".join(rows))
     print(f"\n{len(CONSTANTS)} constants; not exactly representable: {bad}")
-    sin_err = max(abs(N.SINFX[i] / 256 - math.sin(2 * math.pi * i / 256)) for i in range(256))
-    print(f"\nSINFX worst error vs sin: {sin_err:.6f} ({sin_err * 256:.3f}/256)")
-    over = 0
-    for speed in (0.5, 1, 1.5, 2):
-        for dirs in (16, 32, 256):
-            q, t = aim_errors(speed, dirs)
-            ok = q <= 1 / 256
-            over += not ok
-            print(f"aim speed {speed} dirs {dirs}: worst component error vs the quantized angle "
-                  f"{q * 256:.3f}/256 {'ok' if ok else 'OVER 1/256'}; vs the true angle {t:.4f} px/f")
-    print(f"\naim configurations over 1/256: {over} of 12")
+    design_over = 0
+    for name, table in TABLES:
+        sin_err = max(abs(table[i] / 256 - math.sin(2 * math.pi * i / 256)) for i in range(256))
+        print(f"\nSIN table {name}: worst error vs sin {sin_err * 256:.3f}/256")
+        over1 = over4 = 0
+        for speed in (0.5, 1, 1.5, 2):
+            for dirs in (16, 32, 256):
+                q, t = aim_errors(speed, dirs, table)
+                over1 += q > 1 / 256
+                over4 += q > BOUND / 256
+                print(f"aim speed {speed} dirs {dirs}: worst component error vs the quantized angle "
+                      f"{q * 256:.3f}/256 {'ok' if q <= BOUND / 256 else 'OVER'} at {BOUND}/256; "
+                      f"vs the true angle {t:.4f} px/f")
+        print(f"table {name}: configurations over 1/256: {over1} of 12; over {BOUND}/256: {over4} of 12")
+        if table is N.SIN256FX:
+            design_over = over4
+    sys.exit(1 if design_over else 0)
 
 
 if __name__ == "__main__":

@@ -6,6 +6,8 @@ Job leaf `4UqWgo`, under the [spikes plan](2026-11-07-spikes-plan.md). The metho
 
 > **Update (2026-11-07, agent `platorc`).** The platformer's tests have now been run, on S7's lowering of the scene (`spikes/s7/rom/plat`, base build) rather than S1's stubs: **F1–F8 pass 8/8 on gbcli, and 8/8 on S2's interpreter**, from one transcription of each test. With Pong's 7/7, PsM is met. See [The platformer's tests on gbcli](#the-platformers-tests-on-gbcli-2026-11-07) at the end. An extra check outside the corpus found one ROM departure from 04 §5 that no corpus test reaches.
 
+> **Update (2026-11-08, agent `gaps1`, job leaf `UwiyIr`).** `include/rt.inc`'s phase 1 now masks opposing directions: `ReadJoy` calls a new `MaskOpposing` on the raw sample before it computes `hHeld`, `hPressed` and `hReleased` (04 §3; rulings ▸ Twelfth round 16). That adds **20 M per tick** to every ROM built from rt.inc, constant whatever is held: `call` 6, a branchless body of 10, and `ret` 4, by gbcli's SM83 table (`gbcli opcode 'call $1234'`, `'ld b, a'`, `'rrca'`, `'and b'`, `'and $50'`, `'ld c, a'`, `'add a'`, `'or c'`, `'cpl'`, `'$C9'`). **Every cycle figure in this finding predates the mask**, so an S1 ROM rebuilt now runs 20 M more per tick than recorded here. The S1 ROMs were not rebuilt or re-measured. Behavior is unchanged for any input that holds no opposing pair. See the [S0 finding](2026-11-07-spike-s0-e2e.md) for the mask's evidence.
+
 ## The frozen table
 
 - `spikes/patterns.md` was written before any lowering. **SHA-256 `826be57b2069884d66473604692a8b8b4b7f72dc4441d02fa0b9c998693b88d1`** (`shasum -a 256 spikes/patterns.md`). It was recorded in a job note on `4UqWgo` before the first `.asm` was written, and the file has not changed since.
