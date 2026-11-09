@@ -1,0 +1,31 @@
+game Rally { target: dmg, edition: 1 }
+
+sprite ball 8x8 (dot)
+sfx blip
+
+proc bump() -> u8 {
+  Play.hits += 1
+  return Play.hits
+}
+
+actor Ball 8x8 sprite ball {
+  vx: i8 = 1
+  every frame {
+    pos.x += vx
+    if pos.x <= 8 || pos.x >= 144 {
+      vx = -vx
+      let n = bump()
+      if n % 4 == 0 { play blip }
+    }
+  }
+}
+
+scene Play {
+  hits: u8 = 0
+  center("RALLY", 2)
+  spawn Ball(pos: (76, 72))
+  wait until hits == 20
+  goto Play
+}
+
+start Play

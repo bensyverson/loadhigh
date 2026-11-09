@@ -1,0 +1,38 @@
+game Jumper { target: dmg, edition: 1 }
+
+sprite hero 16x16 (stand, air)
+
+record Body { vy: fx = 0, grounded: bool = true }
+
+proc animate(h: Hero) {
+  h.frame = if h.body.grounded { hero.stand } else { hero.air }
+}
+
+actor Hero 16x16 sprite hero {
+  body: Body = Body()
+  on press a when body.grounded {
+    body.vy = -3
+    body.grounded = false
+  }
+  every frame {
+    if !body.grounded {
+      body.vy += 0.25
+      pos.y += body.vy
+      if pos.y >= 112 {
+        pos.y = 112
+        body.vy = 0
+        body.grounded = true
+      }
+    }
+    animate(self)
+  }
+}
+
+scene Play {
+  center("PRESS A", 4)
+  spawn Hero(pos: (72, 112))
+  wait press start
+  goto Play
+}
+
+start Play

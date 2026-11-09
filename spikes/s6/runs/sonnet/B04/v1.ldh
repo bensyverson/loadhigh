@@ -1,0 +1,29 @@
+game Watch { target: dmg, edition: 1 }
+
+sprite guard 16x16 (look)
+sprite thief 16x16 (sneak)
+
+actor Thief 16x16 sprite thief {
+  every frame {
+    if held.left { pos.x -= 1 }
+    if held.right { pos.x += 1 }
+  }
+}
+
+actor Guard 16x16 sprite guard {
+  every frame {
+    if Thief.alive {
+      if Thief.pos.x < pos.x { flip = true } else { flip = false }
+    }
+  }
+}
+
+scene Play {
+  center("SNEAK PAST", 2)
+  spawn Guard(pos: (120, 64))
+  spawn Thief(pos: (16, 64))
+  wait press start
+  goto Play
+}
+
+start Play

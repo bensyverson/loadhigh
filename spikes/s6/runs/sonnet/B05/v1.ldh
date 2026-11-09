@@ -1,0 +1,30 @@
+game Fuse { target: dmg, edition: 1 }
+
+sprite bomb 8x8 (idle, glow)
+sfx boom
+
+actor Bomb 8x8 sprite bomb {
+  lit: bool = false
+  every frame when lit {
+    pos.y += 1
+    if pos.y > 150 { kill }
+  }
+}
+pool bombs: Bomb[4]
+
+scene Play {
+  center("FUSE", 2)
+  loop {
+    wait press a
+    if bombs.count == 4 { continue }
+    let b = spawn Bomb(pos: (76, 40)) in bombs
+    wait 30
+    if let b = b {
+      b.lit = true
+      b.frame = bomb.glow
+    }
+    play boom
+  }
+}
+
+start Play

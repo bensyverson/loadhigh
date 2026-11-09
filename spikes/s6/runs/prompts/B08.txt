@@ -1,0 +1,26 @@
+**Task B.** Here is a program, `08.ldh`, and what `ldh check` printed for it. The same instructions as before apply (Task B: make it pass `ldh check` without changing what it does; hand back the fixed file whole, or run `ldh fix` and say so; then `DONE`). Your next reply is turn 1.
+
+```ldh
+// FILE: 08.ldh
+game Gallery { target: dmg, edition: 1 }
+
+picture sunset 160x144 from "assets/bg/sunset.png"
+picture forest 160x144 from "assets/bg/forest.png"
+
+scene Show {
+  blit(sunset, 0, 0)
+  wait press a
+  blit(forest, 0, 0)
+  wait press a
+  goto Show
+}
+
+start Show
+```
+
+```
+$ ldh check
+08.ldh:9:3 in scene Show: error[D-WRITES-EXCEED-BUDGET]: blit forest writes 360 bytes in 18 entries = 360 + 18 × E = 450 in one tick; the budget is B = 170 outside a cut
+  remedy: wrap it in cut { }, declare the map double, or opt in with allow tear { }
+exit: 1
+```

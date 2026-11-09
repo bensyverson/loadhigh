@@ -1,0 +1,169 @@
+game Bricks { target: dmg, edition: 1 }
+
+sprite paddle 24x8 (p)
+sprite ball 8x8 (b)
+tiles bricks (wall, floor, brick_red, brick_green, brick_blue)
+tileprops bricks { solid: [wall], brick: [brick_red, brick_green, brick_blue] } // INVENTED: tileprops accepts any property name, here `brick`
+sfx bounce
+sfx crack
+sfx lose
+
+map field cell 8 ram legend {
+  '.': floor, '#': wall,
+  'r': brick_red, 'g': brick_green, 'b': brick_blue,
+} """
+####################
+####################
+#..................#
+#rrrrrrrrrrrrrrrrrr#
+#gggggggggggggggggg#
+#gggggggggggggggggg#
+#bbbbbbbbbbbbbbbbbb#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+"""
+
+var score: u16 = 0
+var balls: u8 = 3
+var fast: bool = false // INVENTED: top-level `var` is a global that persists across scenes, so Over can read score
+
+fn tile(v: px) -> i16 { return v as i16 / 8 }
+
+proc hud() {
+  text "SCORE {score}" at (0, 0)
+  text "BALLS {balls}" at (12, 0)
+}
+
+proc refill() {
+  for r in 3..=6 {
+    for c in 1..=18 {
+      settile(field, c, r, if r == 3 { bricks.brick_red } else if r <= 5 { bricks.brick_green } else { bricks.brick_blue })
+    }
+  }
+}
+
+actor Paddle 24x8 sprite paddle {
+  every frame {
+    if held.left { pos.x -= 2 }
+    if held.right { pos.x += 2 }
+    pos.x = clamp(pos.x, 8, 128)
+  }
+}
+
+actor Ball 8x8 sprite ball {
+  rest: bool = true
+  v: vel2 = (0, 0)
+  every frame {
+    if rest {
+      pos = (Paddle.pos.x + 8, 120)
+      if pressed.a {
+        rest = false
+        v = (1, -1.5)
+      }
+    } else {
+      pos += v
+      if pos.x < 8 {
+        pos.x = 8
+        v.x = abs(v.x)
+        play bounce // INVENTED: `play <sfx>` starts a declared sound
+      }
+      if pos.x >= 144 {
+        pos.x = 144
+        v.x = -abs(v.x)
+        play bounce // INVENTED: play statement
+      }
+      if pos.y < 16 {
+        pos.y = 16
+        v.y = abs(v.y)
+        play bounce // INVENTED: play statement
+      }
+      let cx = tile(pos.x + 4)
+      let cy = tile(pos.y + 4)
+      if cy >= 3 && cy <= 6 {
+        if props_at(field, cx, cy).brick {
+          settile(field, cx, cy, bricks.floor)
+          play crack // INVENTED: play statement
+          v.y = -v.y
+          score += if cy == 3 { 30 } else if cy <= 5 { 20 } else { 10 }
+          Play.left -= 1
+          hud()
+        }
+      }
+      if v.y > 0 && pos.y + 8 > 128 && pos.y < 136 && pos.x + 8 > Paddle.pos.x && pos.x < Paddle.pos.x + 24 {
+        let off = (pos.x + 4 - Paddle.pos.x) as i16
+        v.y = if fast { -2.0 } else { -1.5 }
+        if off < 8 {
+          v.x = -1.5
+        } else if off < 16 {
+          v.x = if v.x < 0 { -0.5 } else { 0.5 }
+        } else {
+          v.x = 1.5
+        }
+        pos.y = 120
+        play bounce // INVENTED: play statement
+      }
+      if pos.y >= 144 {
+        play lose // INVENTED: play statement
+        balls -= 1
+        hud()
+        rest = true
+        v = (0, 0)
+      }
+    }
+  }
+}
+
+scene Title {
+  clear(bg)
+  center("BRICKS", 5)
+  center("PRESS START", 11)
+  wait press start
+  goto Play
+}
+
+scene Play {
+  map field
+  left: u8 = 72
+  score = 0
+  balls = 3
+  fast = false
+  spawn Paddle
+  Paddle.pos = (68, 128) // INVENTED: a single actor's pos can be assigned from a scene script after spawn
+  spawn Ball
+  hud()
+  race {
+    while true {
+      wait until left == 0
+      cut {
+        refill()
+        left = 72
+        fast = true
+        Ball.rest = true // INVENTED: another kind's field can be written like Play.got
+        Ball.v = (0, 0)
+      }
+    }
+  } with {
+    wait until balls == 0
+  }
+  wait 30
+  goto Over
+}
+
+scene Over {
+  clear(bg)
+  center("GAME OVER", 7)
+  center("SCORE {score}", 9) // INVENTED: center interpolates {expr} like text
+  wait press start
+  goto Title
+}
+
+start Title

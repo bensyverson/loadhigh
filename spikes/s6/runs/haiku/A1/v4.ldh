@@ -1,0 +1,139 @@
+// FILE: game.ldh
+game Bricks { target: dmg, edition: 1 }
+
+sprite paddle 24x8 (p)
+sprite ball 8x8 (b)
+tiles bricks (wall, floor, brick_red, brick_green, brick_blue)
+sfx bounce
+sfx crack
+sfx lose
+tileprops bricks { brick: [brick_red, brick_green, brick_blue], red: [brick_red], green: [brick_green], blue: [brick_blue] } // INVENTED: brick, red, green, blue prop flags
+
+map field cell 8 ram legend {
+  '.': floor, '#': wall, 'r': brick_red, 'g': brick_green, 'b': brick_blue,
+} """
+....................
+####################
+#..................#
+#rrrrrrrrrrrrrrrrrr#
+#gggggggggggggggggg#
+#gggggggggggggggggg#
+#bbbbbbbbbbbbbbbbbb#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+"""
+
+fn tile(v: px) -> i16 { return v as i16 / 8 }
+
+var last_score: u16 = 0 // INVENTED: top-level var carrying the score from Play to Over
+
+actor Paddle 24x8 sprite paddle {
+  started: bool = false // INVENTED: actor field declaration in the scene field form
+  every frame {
+    if !started { pos = (68, 128); started = true } // INVENTED: assigning pos directly for the start point
+    if held.left { pos.x = max(8, pos.x - 2) } // INVENTED: assigning pos components directly
+    if held.right { pos.x = min(128, pos.x + 2) } // INVENTED: assigning pos components directly
+  }
+}
+
+actor Ball 8x8 sprite ball {
+  vel: vel2 = (0, 0) // INVENTED: actor field declaration in the scene field form
+  docked: bool = true // INVENTED: actor field declaration in the scene field form
+  fast: bool = false // INVENTED: actor field declaration in the scene field form
+  on press a {
+    if docked {
+      docked = false
+      vel = (1, -1.5)
+    }
+  }
+  every frame {
+    if docked {
+      if Paddle.alive { pos.x = Paddle.pos.x + 8 } // INVENTED: assigning pos components directly
+      pos.y = 120 // INVENTED: assigning pos components directly
+    } else {
+      pos += vel
+      if pos.x < 8 { pos.x = 8; vel.x = -vel.x; play bounce } // INVENTED: `play NAME` plays a sound
+      if pos.y < 16 { pos.y = 16; vel.y = -vel.y; play bounce } // INVENTED: `play NAME` plays a sound
+      if pos.x > 144 { pos.x = 144; vel.x = -vel.x; play bounce } // INVENTED: `play NAME` plays a sound
+      let cx = tile(pos.x + 4)
+      let cy = tile(pos.y + 4)
+      if props_at(field, cx, cy).brick {
+        if props_at(field, cx, cy).red { Play.score += 30 } else if props_at(field, cx, cy).green { Play.score += 20 } else { Play.score += 10 }
+        settile(field, cx, cy, bricks.floor)
+        Play.bricks_left -= 1
+        vel.y = -vel.y
+        play crack // INVENTED: `play NAME` plays a sound
+        if Play.bricks_left == 0 {
+          cut { // INVENTED: `cut { }` block inside a handler, to exempt the refill from the write budget
+            for r in 3..7 {
+              for c in 1..19 {
+                settile(field, c, r, if r == 3 { bricks.brick_red } else if r == 6 { bricks.brick_blue } else { bricks.brick_green })
+              }
+            }
+          }
+          Play.bricks_left = 72
+          docked = true
+          fast = true
+        }
+      }
+      if Paddle.alive {
+        if vel.y > 0 && pos.y + 8 > 128 && pos.y < 136 && pos.x + 8 > Paddle.pos.x && pos.x < Paddle.pos.x + 24 {
+          let off = (pos.x + 4 - Paddle.pos.x) as i16
+          if off < 8 { vel.x = -1.5 } else if off < 16 { vel.x = if vel.x < 0 { -0.5 } else { 0.5 } } else { vel.x = 1.5 }
+          vel.y = if fast { -2 } else { -1.5 }
+          play bounce // INVENTED: `play NAME` plays a sound
+        }
+      }
+      if pos.y >= 144 {
+        play lose // INVENTED: `play NAME` plays a sound
+        Play.balls -= 1
+        docked = true
+        vel = (0, 0)
+      }
+    }
+  }
+}
+
+scene Play {
+  map field
+  hud top 1
+  score: u16 = 0
+  balls: u8 = 3
+  bricks_left: u8 = 72
+  every frame {
+    text "SCORE {score:4}" at (0, 0)
+    text "BALLS {balls}" at (12, 0)
+  }
+  spawn Paddle // INVENTED: single-actor spawn with no position; the actor sets its own start
+  spawn Ball // INVENTED: single-actor spawn with no position; the actor rests on the paddle
+  wait until balls == 0
+  last_score = score
+  cut fade 16 { goto Over }
+}
+
+scene Title {
+  clear(bg)
+  center("BRICKS", 5)
+  center("PRESS START", 11)
+  wait press start
+  goto Play
+}
+
+scene Over {
+  clear(bg)
+  center("GAME OVER", 7)
+  center("SCORE {last_score}", 9) // INVENTED: interpolation inside center
+  wait press start
+  goto Title
+}
+
+start Title

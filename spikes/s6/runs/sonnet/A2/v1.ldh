@@ -1,0 +1,290 @@
+game Crossing { target: dmg, edition: 1 }
+
+sprite hopper 16x16 (sit, hop)
+sprite car 16x16 (c)
+sprite truck 32x16 (t)
+sprite log 32x16 (l)
+tiles terrain (hedge, home, home_full, water, grass, road)
+sfx hop
+sfx splat
+sfx splash
+sfx home
+
+map field cell 8 ram legend {
+  'h': hedge, 'o': home, 'w': water, 'g': grass, 'r': road,
+} """
+hhhhhhhhhhhhhhhhhhhh
+hhoohhhoohhhoohhhooh
+hhoohhhoohhhoohhhooh
+wwwwwwwwwwwwwwwwwwww
+wwwwwwwwwwwwwwwwwwww
+wwwwwwwwwwwwwwwwwwww
+wwwwwwwwwwwwwwwwwwww
+gggggggggggggggggggg
+gggggggggggggggggggg
+rrrrrrrrrrrrrrrrrrrr
+rrrrrrrrrrrrrrrrrrrr
+rrrrrrrrrrrrrrrrrrrr
+rrrrrrrrrrrrrrrrrrrr
+rrrrrrrrrrrrrrrrrrrr
+rrrrrrrrrrrrrrrrrrrr
+gggggggggggggggggggg
+gggggggggggggggggggg
+gggggggggggggggggggg
+"""
+
+var score: u16 = 0
+var lives: u8 = 3
+var secs: u8 = 30
+var mult: fx = 1.0 // INVENTED: top-level var is a global that persists across scenes; fx * fx is fx
+var sped: bool = false
+var full: bool[4] = [false, false, false, false]
+
+proc draw_status() {
+  text "SCORE {score}" at (0, 0)
+  text "LIVES {lives}" at (13, 0)
+  // CANNOT: SCORE, LIVES and TIME together on row 0, because "SCORE 0", "LIVES 3" and "TIME 30" are 21 characters and a row is 20 tiles
+  text "TIME {secs:2}" at (13, 17) // INVENTED: TIME is drawn on the bottom verge row instead of row 0
+}
+
+proc paint_home(i: u8, filled: bool) {
+  let c = 2 + 5 * i
+  let t = if filled { terrain.home_full } else { terrain.home }
+  settile(field, c, 1, t)
+  settile(field, c + 1, 1, t)
+  settile(field, c, 2, t)
+  settile(field, c + 1, 2, t)
+}
+
+proc advance(inout x: px, s: fx, w: u8) {
+  x += s // INVENTED: px += fx is allowed
+  if s > 0 && x >= 160 { x -= (160 + w) }
+  if s < 0 && x + w <= 0 { x += (160 + w) }
+}
+
+actor Car 16x16 sprite car {
+  base: fx = 0
+  every frame { advance(&pos.x, base * mult, 16) } // INVENTED: &pos.x passes a field of pos as inout
+}
+
+actor Truck 32x16 sprite truck {
+  base: fx = 0
+  every frame { advance(&pos.x, base * mult, 32) } // INVENTED: &pos.x passes a field of pos as inout
+}
+
+actor Log 32x16 sprite log {
+  base: fx = 0
+  every frame { advance(&pos.x, base * mult, 32) } // INVENTED: &pos.x passes a field of pos as inout
+}
+
+pool cars: Car[5]
+pool trucks: Truck[2]
+pool logs: Log[4]
+
+actor Hopper 16x16 sprite hopper {
+  hx: i8 = 0
+  hy: i8 = 0
+  steps: u8 = 0
+  lane: u8 = 7
+  best: u8 = 7
+  tick: u8 = 0
+  why: u8 = 0
+
+  // C10 (idle 30 s) is the same instant as the 30 s timer, so the timer covers it
+  while true {
+    why = 0
+
+    tick += 1
+    if tick == 60 {
+      tick = 0
+      if secs > 0 { secs -= 1 }
+      draw_status()
+    }
+
+    if steps == 0 {
+      if pressed.up && lane > 0 {
+        hx = 0
+        hy = -1
+        steps = 8
+      } else if pressed.down && lane < 7 {
+        hx = 0
+        hy = 1
+        steps = 8
+      } else if pressed.left && pos.x >= 16 {
+        hx = -1
+        hy = 0
+        steps = 8
+      } else if pressed.right && pos.x <= 128 {
+        hx = 1
+        hy = 0
+        steps = 8
+      }
+      if steps == 8 {
+        frame = hop
+        play hop // INVENTED: play <sfx> starts a declared sound
+      }
+    }
+
+    if steps > 0 {
+      pos.x += hx * 2
+      pos.y += hy * 2
+      steps -= 1
+      if steps == 0 {
+        frame = sit
+        lane = ((pos.y as i16 - 8) / 16) as u8
+        if lane < best {
+          best = lane
+          score += 10
+          draw_status()
+        }
+        if lane == 0 {
+          var h: u8 = 9
+          for i in 0..4 {
+            let hxp = 16 + 40 * i
+            if abs(pos.x as i16 - hxp as i16) <= 8 { h = i }
+          }
+          if h == 9 {
+            why = 4
+          } else if full[h] {
+            why = 4
+          } else {
+            full[h] = true
+            paint_home(h, true)
+            score += 50 + 10 * secs
+            play home // INVENTED: play statement
+            var n: u8 = 0
+            for i in 0..4 {
+              if full[i] { n += 1 }
+            }
+            if n == 4 {
+              cut {
+                for i in 0..4 {
+                  full[i] = false
+                  paint_home(i, false)
+                }
+              }
+              if !sped {
+                sped = true
+                mult = 1.5
+              }
+            }
+            pos = (72, 120)
+            lane = 7
+            draw_status()
+          }
+        }
+      }
+    }
+
+    if why == 0 && steps == 0 && (lane == 1 || lane == 2) {
+      var on: bool = false
+      for k in logs {
+        if k.pos.y == pos.y {
+          let a = max(pos.x, k.pos.x)
+          let b = min(pos.x + 16, k.pos.x + 32)
+          if b - a >= 8 {
+            on = true
+            pos.x += k.base * mult
+          }
+        }
+      }
+      if !on { why = 2 }
+      if pos.x < 0 || pos.x > 144 { why = 2 }
+    }
+
+    if why == 0 {
+      for k in cars {
+        if pos.x + 16 > k.pos.x && pos.x < k.pos.x + 16 && pos.y + 16 > k.pos.y && pos.y < k.pos.y + 16 { why = 1 }
+      }
+      for k in trucks {
+        if pos.x + 16 > k.pos.x && pos.x < k.pos.x + 32 && pos.y + 16 > k.pos.y && pos.y < k.pos.y + 16 { why = 1 }
+      }
+    }
+
+    if secs == 0 && why == 0 { why = 3 }
+
+    if why != 0 {
+      if why == 2 {
+        play splash // INVENTED: play statement
+      } else if why != 3 {
+        play splat // INVENTED: play statement; also used for dying on hedge or a full home
+      }
+      lives -= 1
+      draw_status()
+      frame = sit
+      steps = 0
+      suspend others { wait 60 }
+      if lives == 0 { goto Over }
+      pos = (72, 120)
+      lane = 7
+      best = 7
+      secs = 30
+      tick = 0
+      draw_status()
+    }
+
+    yield
+  }
+}
+
+scene Title {
+  clear(bg)
+  center("CROSSING", 5)
+  center("PRESS START", 11)
+  wait press start
+  goto Play
+}
+
+scene Play {
+  map field
+  score = 0
+  lives = 3
+  secs = 30
+  mult = 1.0
+  sped = false
+  for i in 0..4 { full[i] = false }
+  for i in 0..3 {
+    if let k = spawn Car in cars {
+      k.pos = ((i * 176 / 3) as px, 72) // INVENTED: fields of a spawned pool object can be set through the narrowed handle; integer spacing since 176/3 is inexact
+      k.base = -1 // INVENTED: field write through handle
+    }
+  }
+  for i in 0..2 {
+    if let k = spawn Car in cars {
+      k.pos = ((i * 88) as px, 104) // INVENTED: field write through handle
+      k.base = -1.5 // INVENTED: field write through handle
+    }
+  }
+  for i in 0..2 {
+    if let k = spawn Truck in trucks {
+      k.pos = ((i * 96) as px, 88) // INVENTED: field write through handle
+      k.base = 0.5 // INVENTED: field write through handle
+    }
+  }
+  for i in 0..2 {
+    if let k = spawn Log in logs {
+      k.pos = ((i * 96) as px, 24) // INVENTED: field write through handle
+      k.base = 0.5 // INVENTED: field write through handle
+    }
+  }
+  for i in 0..2 {
+    if let k = spawn Log in logs {
+      k.pos = ((i * 96) as px, 40) // INVENTED: field write through handle
+      k.base = -1 // INVENTED: field write through handle
+    }
+  }
+  spawn Hopper
+  Hopper.pos = (72, 120) // INVENTED: a single actor's pos can be assigned from a scene script after spawn
+  draw_status()
+  while true { yield }
+}
+
+scene Over {
+  clear(bg)
+  center("GAME OVER", 7)
+  center("SCORE {score}", 9) // INVENTED: center interpolates {expr} like text
+  wait press start
+  goto Title
+}
+
+start Title

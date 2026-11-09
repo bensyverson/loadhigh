@@ -1,0 +1,219 @@
+// FILE: game.ldh
+game Crossing { target: dmg, edition: 1 }
+
+sprite hopper 16x16 (sit, hop)
+sprite car 16x16 (c)
+sprite truck 32x16 (t)
+sprite log 32x16 (l)
+tiles crossing (hedge, home, home_full, water, grass, road)
+sfx hop
+sfx splat
+sfx splash
+sfx home
+tileprops crossing { home: [home] } // INVENTED: home flag, true only for an empty home
+
+map field cell 8 ram legend {
+  'g': grass, 'h': hedge, 'H': home, 'w': water, 'r': road,
+} """
+gggggggggggggggggggg
+hhHHhhhHHhhhHHhhhHHh
+hhHHhhhHHhhhHHhhhHHh
+wwwwwwwwwwwwwwwwwwww
+wwwwwwwwwwwwwwwwwwww
+wwwwwwwwwwwwwwwwwwww
+wwwwwwwwwwwwwwwwwwww
+gggggggggggggggggggg
+gggggggggggggggggggg
+rrrrrrrrrrrrrrrrrrrr
+rrrrrrrrrrrrrrrrrrrr
+rrrrrrrrrrrrrrrrrrrr
+rrrrrrrrrrrrrrrrrrrr
+rrrrrrrrrrrrrrrrrrrr
+rrrrrrrrrrrrrrrrrrrr
+gggggggggggggggggggg
+gggggggggggggggggggg
+gggggggggggggggggggg
+"""
+
+fn overlap(a: px, aw: px, b: px, bw: px) -> px { return min(a + aw, b + bw) - max(a, b) }
+fn home_index(cx: px) -> i16 {
+  if cx >= 16 && cx <= 32 { return 0 }
+  if cx >= 56 && cx <= 72 { return 1 }
+  if cx >= 96 && cx <= 112 { return 2 }
+  if cx >= 136 && cx <= 152 { return 3 }
+  return -1
+}
+
+var last_score: u16 = 0 // INVENTED: top-level var carrying the score to Over
+
+actor Car1 16x16 sprite car {
+  every frame {
+    pos.y = 72 // INVENTED: lane y assigned in code
+    pos.x -= 1 * Play.mult // INVENTED: px minus fx, scaled by the round multiplier
+    if pos.x < -16 { pos.x = 160 } // INVENTED: assigning pos to wrap
+  }
+}
+
+actor Car3 16x16 sprite car {
+  every frame {
+    pos.y = 104 // INVENTED: lane y assigned in code
+    pos.x -= 1.5 * Play.mult // INVENTED: px minus fx, scaled by the round multiplier
+    if pos.x < -16 { pos.x = 160 } // INVENTED: assigning pos to wrap
+  }
+}
+
+actor Truck 32x16 sprite truck {
+  every frame {
+    pos.y = 88 // INVENTED: lane y assigned in code
+    pos.x += 0.5 * Play.mult // INVENTED: px plus fx, scaled by the round multiplier
+    if pos.x > 160 { pos.x = -32 } // INVENTED: assigning pos to wrap
+  }
+}
+
+actor LogA 32x16 sprite log {
+  every frame {
+    pos.y = 24 // INVENTED: lane y assigned in code
+    pos.x += 0.5 * Play.mult // INVENTED: px plus fx, scaled by the round multiplier
+    if pos.x > 160 { pos.x = -32 } // INVENTED: assigning pos to wrap
+  }
+}
+
+actor LogB 32x16 sprite log {
+  every frame {
+    pos.y = 40 // INVENTED: lane y assigned in code
+    pos.x -= 1 * Play.mult // INVENTED: px minus fx, scaled by the round multiplier
+    if pos.x < -32 { pos.x = 160 } // INVENTED: assigning pos to wrap
+  }
+}
+
+pool car1s: Car1[3]
+pool car3s: Car3[2]
+pool trucks: Truck[2]
+pool logs1: LogA[2]
+pool logs2: LogB[2]
+
+actor Hopper 16x16 sprite hopper {
+  started: bool = false // INVENTED: actor field declaration
+  hopping: bool = false // INVENTED: actor field declaration
+  hop_left: u8 = 0 // INVENTED: actor field declaration
+  hv: vel2 = (0, 0) // INVENTED: actor field declaration
+  dying: bool = false // INVENTED: actor field declaration
+  best: px = 120 // INVENTED: actor field declaration
+  idle: u16 = 0 // INVENTED: actor field declaration
+  every frame {
+    if !started { pos = (72, 120); started = true } // INVENTED: assigning pos for the start point
+    if !dying {
+      if hopping {
+        pos += hv
+        hop_left -= 1
+        if hop_left == 0 {
+          hopping = false
+          frame = sit
+          if pos.y < best { best = pos.y; Play.score += 10 }
+          if pos.y == 8 {
+            let hi = home_index(pos.x + 8)
+            let col = 2 + 5 * hi
+            if hi < 0 || !props_at(field, col, 1).home {
+              dying = true
+              Play.lives -= 1
+              play splat // INVENTED: `play NAME` plays a sound
+            } else {
+              settile(field, col, 1, crossing.home_full)
+              settile(field, col + 1, 1, crossing.home_full)
+              settile(field, col, 2, crossing.home_full)
+              settile(field, col + 1, 2, crossing.home_full)
+              Play.score += 50 + 10 * Play.secs
+              play home // INVENTED: `play NAME` plays a sound
+              pos = (72, 120) // INVENTED: assigning pos to return to the start
+              Play.filled += 1
+              if Play.filled == 4 {
+                for i in 0..4 {
+                  for dr in 0..2 {
+                    for dc in 0..2 {
+                      settile(field, 2 + 5 * i + dc, 1 + dr, crossing.home)
+                    }
+                  }
+                }
+                Play.filled = 0
+                if Play.mult == 1 { Play.mult = 1.5 }
+              }
+            }
+          }
+        }
+      } else {
+        if pressed.up { hv = (0, -2); hopping = true; hop_left = 8; idle = 0; frame = hop; play hop } else if pressed.down && pos.y < 120 { hv = (0, 2); hopping = true; hop_left = 8; idle = 0; frame = hop; play hop } else if pressed.left && pos.x >= 16 { hv = (-2, 0); hopping = true; hop_left = 8; idle = 0; frame = hop; play hop } else if pressed.right && pos.x <= 128 { hv = (2, 0); hopping = true; hop_left = 8; idle = 0; frame = hop; play hop } // INVENTED: `play NAME` plays a sound
+        if !hopping && (pos.y == 24 || pos.y == 40) {
+          var ok: bool = false
+          for l in logs1 { if pos.y == 24 && overlap(pos.x, 16, l.pos.x, 32) >= 8 { ok = true } }
+          for l in logs2 { if pos.y == 40 && overlap(pos.x, 16, l.pos.x, 32) >= 8 { ok = true } }
+          if ok { idle = 0; if pos.y == 24 { pos.x += 0.5 * Play.mult } else { pos.x -= 1 * Play.mult } } else { dying = true; Play.lives -= 1; play splash } // INVENTED: ride the log at its speed; `play NAME` plays a sound
+        }
+        idle += 1
+      }
+      if !dying && (pos.x < 0 || pos.x > 144) { dying = true; Play.lives -= 1 }
+      if !dying && Play.secs == 0 { dying = true; Play.lives -= 1 }
+      if !dying && idle >= 1800 { dying = true; Play.lives -= 1 }
+      for c in car1s { if !dying && overlap(pos.x, 16, c.pos.x, 16) > 0 && overlap(pos.y, 16, c.pos.y, 16) > 0 { dying = true; Play.lives -= 1; frame = sit; play splat } } // INVENTED: `play NAME` plays a sound
+      for c in car3s { if !dying && overlap(pos.x, 16, c.pos.x, 16) > 0 && overlap(pos.y, 16, c.pos.y, 16) > 0 { dying = true; Play.lives -= 1; frame = sit; play splat } } // INVENTED: `play NAME` plays a sound
+      for t in trucks { if !dying && overlap(pos.x, 16, t.pos.x, 32) > 0 && overlap(pos.y, 16, t.pos.y, 16) > 0 { dying = true; Play.lives -= 1; frame = sit; play splat } } // INVENTED: `play NAME` plays a sound
+      if dying { frame = sit }
+    }
+  }
+}
+
+scene Play {
+  map field
+  hud top 1
+  score: u16 = 0
+  lives: u8 = 3
+  secs: u8 = 30
+  tick: u8 = 0
+  filled: u8 = 0
+  mult: fx = 1
+  every frame {
+    text "SCORE {score}" at (0, 0)
+    text "LIVES {lives}" at (11, 0)
+    // CANNOT: TIME n on row 0. SCORE n, LIVES n and TIME n with their labels need 24 columns, and row 0 has 20.
+    tick += 1
+    if tick == 60 { tick = 0; if secs > 0 { secs -= 1 } }
+  }
+  spawn Hopper // INVENTED: bare single-actor spawn; the hopper sets its own start in code
+  // CANNOT: lane spacing. Pool members take no start position from spawn, so the even spacing of each loop and first object at x = 0 cannot be set.
+  for i in 0..3 { spawn Car1 in car1s }
+  for i in 0..2 { spawn Car3 in car3s }
+  for i in 0..2 { spawn Truck in trucks }
+  for i in 0..2 { spawn LogA in logs1 }
+  for i in 0..2 { spawn LogB in logs2 }
+  while lives > 0 max 3 {
+    wait until Hopper.dying
+    suspend others { wait 60 } // INVENTED: `suspend others { }` freezes the rest of the game during a death
+    Hopper.dying = false // INVENTED: writing an actor field from the scene
+    Hopper.hopping = false // INVENTED: writing an actor field from the scene
+    Hopper.hop_left = 0 // INVENTED: writing an actor field from the scene
+    Hopper.pos = (72, 120) // INVENTED: writing an actor's pos from the scene
+    Hopper.frame = hopper.sit
+    Hopper.best = 120 // INVENTED: writing an actor field from the scene
+    Hopper.idle = 0 // INVENTED: writing an actor field from the scene
+    secs = 30
+  }
+  last_score = score
+  cut fade 16 { goto Over }
+}
+
+scene Title {
+  clear(bg)
+  center("CROSSING", 5)
+  center("PRESS START", 11)
+  wait press start
+  goto Play
+}
+
+scene Over {
+  clear(bg)
+  center("GAME OVER", 7)
+  center("SCORE {last_score}", 9) // INVENTED: interpolation inside center
+  wait press start
+  goto Title
+}
+
+start Title
