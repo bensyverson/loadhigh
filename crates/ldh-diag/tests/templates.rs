@@ -1,6 +1,6 @@
 //! Template filling, and building a diagnostic from 08's wording.
 
-use ldh_diag::{Code, Diagnostic, MissingArg, Span, TemplateError, fill};
+use ldh_diag::{Code, Diagnostic, FillError, Span, TemplateError, fill};
 
 fn at() -> Span {
     Span {
@@ -44,17 +44,14 @@ fn fill_keeps_text_that_is_not_ascii() {
 
 #[test]
 fn fill_does_not_fill_holes_inside_values() {
-    assert_eq!(
-        fill("{a}", &[("a", "{b}"), ("b", "no")]),
-        Ok("{b}".to_string())
-    );
+    assert_eq!(fill("{a}", &[("a", "{b}")]), Ok("{b}".to_string()));
 }
 
 #[test]
 fn fill_reports_a_missing_argument() {
     assert_eq!(
         fill("task {task} waits", &[("name", "x")]),
-        Err(MissingArg("task".to_string()))
+        Err(FillError::MissingArg("task".to_string()))
     );
 }
 
@@ -96,4 +93,62 @@ fn new_takes_the_message_given_and_the_default_severity() {
     assert_eq!(d.message, "return at :4 ends the block");
     assert_eq!(d.remedy.as_deref(), Some("delete it"));
     assert_eq!(d.severity, ldh_diag::Severity::Warning);
+}
+
+#[test]
+fn fill_rejects_an_argument_no_hole_names() {
+    assert_eq!(
+        fill("task {task}", &[("task", "a"), ("tsak", "b")]),
+        Err(FillError::UnusedArg("tsak".to_string()))
+    );
+}
+
+#[test]
+fn fill_rejects_an_argument_given_twice() {
+    assert_eq!(
+        fill("task {task}", &[("task", "a"), ("task", "b")]),
+        Err(FillError::DuplicateArg("task".to_string()))
+    );
+}
+
+#[test]
+fn fill_rejects_a_hole_with_an_uppercase_name() {
+    assert_eq!(
+        fill("{Task} waits", &[]),
+        Err(FillError::MalformedHole("{Task}".to_string()))
+    );
+}
+
+#[test]
+fn fill_rejects_a_hole_with_a_hyphenated_name() {
+    assert_eq!(
+        fill("{task-name} waits", &[("task_name", "a")]),
+        Err(FillError::MalformedHole("{task-name}".to_string()))
+    );
+}
+
+#[test]
+fn from_catalog_rejects_an_argument_neither_template_names() {
+    assert_eq!(
+        Diagnostic::from_catalog(
+            Code::TaskNeverWaits,
+            at(),
+            &[("task", "a"), ("nonsense", "z")]
+        ),
+        Err(TemplateError::UnusedArg {
+            code: Code::TaskNeverWaits,
+            name: "nonsense".to_string()
+        })
+    );
+}
+
+#[test]
+fn from_catalog_rejects_an_argument_given_twice() {
+    assert_eq!(
+        Diagnostic::from_catalog(Code::TaskNeverWaits, at(), &[("task", "a"), ("task", "b")]),
+        Err(TemplateError::DuplicateArg {
+            code: Code::TaskNeverWaits,
+            name: "task".to_string()
+        })
+    );
 }

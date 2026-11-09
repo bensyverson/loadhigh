@@ -26,10 +26,17 @@ pub struct Label {
 }
 
 /// A machine-applicable text replacement: `ldh fix` replaces the bytes of
-/// `span` with `replacement` (08 ▸ Style guide 5). An empty replacement
-/// deletes; an empty span inserts.
+/// `span`, which hold `old`, with `replacement` (08 ▸ Style guide 5). An
+/// empty replacement deletes; an empty span (and empty `old`) inserts.
+/// Build one with [`crate::Diagnostic::with_fix`], which checks that `old`
+/// fits the span.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Edit {
     pub span: Span,
+    /// The source text the span covers, carried so the text rendering can
+    /// print `old → new` as S6 does without reading the file. `--json`
+    /// leaves it out: 08 ▸ Style guide 5 puts range and replacement there.
+    #[serde(skip)]
+    pub old: String,
     pub replacement: String,
 }

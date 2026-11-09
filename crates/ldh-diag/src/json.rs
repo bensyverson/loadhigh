@@ -2,12 +2,22 @@
 //!
 //! One diagnostic is an object with these keys, always present, in this
 //! order: `code`, `severity`, `fixable` (true when `fixes` is not empty, so
-//! `ldh fix` will apply it), `item` (string or null), `message`, `remedy`
-//! (string or null), `primary` (a span), `secondary` (a list of `{span,
-//! message}`) and `fixes` (a list of `{span, replacement}`). A span is
-//! `{file, start, end, line, col}`. `severity` is the diagnostic's own, after
-//! any promotion, so a denied warning reports as an error. A
-//! report groups diagnostics by severity under `errors`, `warnings` and
+//! `ldh fix` will apply it; never true for a code 08 marks unfixable),
+//! `item` (string or null), `message`, `remedy` (string or null), `primary`
+//! (a span), `secondary` (a list of `{span, message}`) and `fixes` (a list
+//! of `{span, replacement}`: replace the span's bytes with the replacement;
+//! an empty replacement deletes and an empty span inserts). `severity` is
+//! the diagnostic's own, after any promotion, so a denied warning reports as
+//! an error.
+//!
+//! A span is `{file, start, end, line, col}`: `file` is the path as the user
+//! named it; `start` and `end` are byte offsets into the file's UTF-8 text,
+//! `end` one past the last byte, so `start == end` is an empty span; `line`
+//! and `col` are where the span starts, both counting from 1, `col` in
+//! characters (Unicode scalar values), not bytes. A span has no end line or
+//! column; `end` is the only end it carries.
+//!
+//! A report groups diagnostics by severity under `errors`, `warnings` and
 //! `lints`, so warnings sit in `warnings` (08 ▸ Style guide 7).
 
 use serde::Serialize;
@@ -32,6 +42,7 @@ pub struct JsonDiagnostic<'a> {
 
 impl<'a> From<&'a Diagnostic> for JsonDiagnostic<'a> {
     fn from(d: &'a Diagnostic) -> Self {
+        d.debug_assert_fixable();
         JsonDiagnostic {
             code: d.code,
             severity: d.severity,

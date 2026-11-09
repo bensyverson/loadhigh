@@ -28,6 +28,6 @@ mod template;
 pub mod text;
 
 pub use code::{Code, Fixability, Severity};
-pub use diagnostic::{Diagnostic, TemplateError};
+pub use diagnostic::{Diagnostic, FixError, TemplateError};
 pub use span::{Edit, Label, Span};
-pub use template::{MissingArg, fill};
+pub use template::{FillError, fill};

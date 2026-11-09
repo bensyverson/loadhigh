@@ -1,8 +1,8 @@
 //! One finding: what went wrong, where, and what to do about it.
 
-use crate::code::{Code, Severity};
+use crate::code::{Code, Fixability, Severity};
 use crate::span::{Edit, Label, Span};
-use crate::template::{MissingArg, fill};
+use crate::template::{FillError, check_args, fill_marking};
 
 /// One diagnostic, as every front-end crate reports it. Plain data: build it
 /// with [`Diagnostic::new`] or [`Diagnostic::from_catalog`], refine it with
@@ -21,14 +21,49 @@ pub struct Diagnostic {
     pub message: String,
     pub remedy: Option<String>,
     /// The edits `ldh fix` applies; empty when there is no machine fix.
+    /// [`Diagnostic::with_fix`] checks each edit; one set here directly on a
+    /// code whose [`Code::fixability`] is `Never` is a bug, which rendering
+    /// asserts against in debug builds.
     pub fixes: Vec<Edit>,
 }
 
-/// Why [`Diagnostic::from_catalog`] could not render a code's wording.
+/// Why [`Diagnostic::from_catalog`] could not render a code's wording: a
+/// [`FillError`] from the code's message or remedy, with the code. An
+/// argument is unused only when neither template names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TemplateError {
-    /// The template names a hole the arguments do not fill.
+    /// A template names a hole the arguments do not fill.
     MissingArg { code: Code, name: String },
+    /// An argument fills no hole in the message or the remedy.
+    UnusedArg { code: Code, name: String },
+    /// Two arguments give the same name.
+    DuplicateArg { code: Code, name: String },
+    /// A template holds a misspelled hole (`{Task}`); 08's wording is
+    /// byte-checked, so this means the catalog itself is wrong.
+    MalformedHole { code: Code, hole: String },
+}
+
+impl TemplateError {
+    fn new(code: Code, error: FillError) -> Self {
+        match error {
+            FillError::MissingArg(name) => TemplateError::MissingArg { code, name },
+            FillError::UnusedArg(name) => TemplateError::UnusedArg { code, name },
+            FillError::DuplicateArg(name) => TemplateError::DuplicateArg { code, name },
+            FillError::MalformedHole(hole) => TemplateError::MalformedHole { code, hole },
+        }
+    }
+}
+
+/// Why [`Diagnostic::with_fix`] refused an edit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FixError {
+    /// 08 marks the code's remedy as needing the author's judgment
+    /// ([`Fixability::Never`]), so `ldh fix` must not apply anything.
+    NeverFixable { code: Code },
+    /// The old text is not as many bytes as the span it replaces.
+    OldTextLength { span_bytes: usize, old_bytes: usize },
+    /// The edit inserts nothing where it deletes nothing.
+    NoChange,
 }
 
 impl Diagnostic {
@@ -48,15 +83,18 @@ impl Diagnostic {
     }
 
     /// A diagnostic whose message and remedy are 08's wording for `code`,
-    /// with `args` filling the templates' holes.
+    /// with `args` filling the templates' holes. Every argument must fill a
+    /// hole in the message or the remedy, and no name may repeat.
     pub fn from_catalog(
         code: Code,
         primary: Span,
         args: &[(&str, &str)],
     ) -> Result<Self, TemplateError> {
-        let missing = |MissingArg(name)| TemplateError::MissingArg { code, name };
-        let message = fill(code.message_template(), args).map_err(missing)?;
-        let remedy = fill(code.remedy_template(), args).map_err(missing)?;
+        let error = |e| TemplateError::new(code, e);
+        let mut used = vec![false; args.len()];
+        let message = fill_marking(code.message_template(), args, &mut used).map_err(error)?;
+        let remedy = fill_marking(code.remedy_template(), args, &mut used).map_err(error)?;
+        check_args(args, &used).map_err(error)?;
         Ok(Diagnostic {
             remedy: Some(remedy),
             ..Diagnostic::new(code, primary, message)
@@ -81,11 +119,45 @@ impl Diagnostic {
         self
     }
 
-    pub fn with_fix(mut self, span: Span, replacement: impl Into<String>) -> Self {
+    /// Adds an edit that replaces `old`, the text `span` covers, with
+    /// `replacement`. An empty `old` (and empty span) inserts; an empty
+    /// `replacement` deletes. Refused for a code 08 never fixes, for old
+    /// text that does not fit its span, and for an edit that changes nothing.
+    pub fn with_fix(
+        mut self,
+        span: Span,
+        old: impl Into<String>,
+        replacement: impl Into<String>,
+    ) -> Result<Self, FixError> {
+        if self.code.fixability() == Fixability::Never {
+            return Err(FixError::NeverFixable { code: self.code });
+        }
+        let (old, replacement) = (old.into(), replacement.into());
+        let span_bytes = span.end.saturating_sub(span.start);
+        if old.len() != span_bytes {
+            return Err(FixError::OldTextLength {
+                span_bytes,
+                old_bytes: old.len(),
+            });
+        }
+        if old.is_empty() && replacement.is_empty() {
+            return Err(FixError::NoChange);
+        }
         self.fixes.push(Edit {
             span,
-            replacement: replacement.into(),
+            old,
+            replacement,
         });
-        self
+        Ok(self)
+    }
+
+    /// Asserts, in debug builds, what [`Diagnostic::with_fix`] guarantees
+    /// but the public `fixes` field cannot: a never-fixable code has none.
+    pub(crate) fn debug_assert_fixable(&self) {
+        debug_assert!(
+            self.fixes.is_empty() || self.code.fixability() != Fixability::Never,
+            "{} is never fixable, but carries a fix",
+            self.code.name()
+        );
     }
 }

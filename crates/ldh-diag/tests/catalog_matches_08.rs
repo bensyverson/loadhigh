@@ -12,7 +12,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 
-use ldh_diag::{Code, Fixability, Severity, fill};
+use ldh_diag::{Code, Diagnostic, Fixability, Severity, Span};
 
 /// One code as design part 08 writes it.
 #[derive(Debug)]
@@ -220,6 +220,16 @@ fn every_code_has_a_message_and_a_remedy() {
     }
 }
 
+fn example_span() -> Span {
+    Span {
+        file: "example.ldh".to_string(),
+        start: 0,
+        end: 0,
+        line: 1,
+        col: 1,
+    }
+}
+
 #[test]
 fn templates_render_08_examples_byte_for_byte() {
     for row in rows_of_08() {
@@ -227,20 +237,16 @@ fn templates_render_08_examples_byte_for_byte() {
             continue;
         };
         let at = format!("{} (08 line {})", row.name, row.line);
-        let args = code.example_args();
-        let rendered = |template: &str| {
-            Some(fill(template, args).unwrap_or_else(|e| panic!("{at}: unfilled hole {e:?}")))
-        };
+        // The example arguments serve both templates, so they go through
+        // from_catalog, which checks each argument against the pair.
+        let d = Diagnostic::from_catalog(code, example_span(), code.example_args())
+            .unwrap_or_else(|e| panic!("{at}: {e:?}"));
         assert!(
             row.message.is_some() && row.remedy.is_some(),
             "{at}: 08's row lacks a code span"
         );
-        assert_eq!(
-            rendered(code.message_template()),
-            row.message,
-            "{at}: message"
-        );
-        assert_eq!(rendered(code.remedy_template()), row.remedy, "{at}: remedy");
+        assert_eq!(Some(d.message), row.message, "{at}: message");
+        assert_eq!(d.remedy, row.remedy, "{at}: remedy");
     }
 }
 

@@ -24,7 +24,8 @@ fn error() -> Diagnostic {
             span("src/rpg.ldh", 300, 306, 12, 5),
             "called with await here",
         )
-        .with_fix(at, "proc")
+        .with_fix(at, "task", "proc")
+        .unwrap()
 }
 
 /// A warning with no item and no fix.
@@ -49,7 +50,8 @@ fn lint() -> Diagnostic {
     Diagnostic::from_catalog(Code::VarNeverMutated, at.clone(), &[("name", "x")])
         .unwrap()
         .with_item("actor Hero")
-        .with_fix(at, "let")
+        .with_fix(at, "var", "let")
+        .unwrap()
 }
 
 #[test]
@@ -73,7 +75,7 @@ fn an_error_renders_as_text() {
          task arrive never reaches a wait on any path\n  \
          remedy: declare it proc; call it without await\n  \
          note: src/rpg.ldh:12:5: called with await here\n  \
-         fix: src/rpg.ldh:7:3 → \"proc\"\n"
+         fix: src/rpg.ldh:7 task → proc\n"
     );
 }
 
@@ -95,7 +97,7 @@ fn a_lint_renders_as_text() {
         "src/hero.ldh:3:3 in actor Hero: lint[L-VAR-NEVER-MUTATED]: \
          var x is never written after its initializer\n  \
          remedy: declare it with let (ldh fix rewrites it)\n  \
-         fix: src/hero.ldh:3:3 → \"let\"\n"
+         fix: src/hero.ldh:3 var → let\n"
     );
 }
 
@@ -219,6 +221,24 @@ fn json_escapes_what_it_must() {
     let value: serde_json::Value = serde_json::from_str(&json::render(&d)).unwrap();
     assert_eq!(value["message"], "say \"hi\"\n");
     assert_eq!(value["primary"]["file"], "a\"b.ldh");
+}
+
+#[test]
+fn a_line_break_in_any_text_prints_as_an_escape_on_one_line() {
+    let d = Diagnostic::new(
+        Code::TaskNeverWaits,
+        span("a\nb.ldh", 0, 1, 1, 1),
+        "first\nsecond\rthird",
+    )
+    .with_item("x\ny")
+    .with_remedy("do\nthis")
+    .with_label(span("c.ldh", 0, 1, 2, 1), "here\nthere");
+    assert_eq!(
+        text::render(&d, Color::Never),
+        "a\\nb.ldh:1:1 in x\\ny: error[D-TASK-NEVER-WAITS]: first\\nsecond\\rthird\n  \
+         remedy: do\\nthis\n  \
+         note: c.ldh:2:1: here\\nthere\n"
+    );
 }
 
 /// `s` without ANSI CSI sequences (`ESC [ … letter`).
