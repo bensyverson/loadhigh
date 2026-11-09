@@ -61,11 +61,10 @@ pub(super) fn at_expr_start(p: &Parser) -> bool {
     }
 }
 
+/// An expression. It is not a nesting level itself: the brackets, unary
+/// operators and `if` expressions in it are, each counted where it opens
+/// (depth.rs), which is also every way back in here.
 pub(super) fn expr(p: &mut Parser) {
-    p.nest(expr_body);
-}
-
-fn expr_body(p: &mut Parser) {
     let start = p.cur_range().0;
     let cp = p.checkpoint();
     or_expr(p);
@@ -127,13 +126,15 @@ fn and_expr(p: &mut Parser) {
 fn not_expr(p: &mut Parser) {
     let spelled_not = p.at_word("not") && !p.nth_term(1) && starts_operand(p.nth(1), p.nth_text(1));
     if p.at(T::Bang) || spelled_not {
-        node(p, N::UnaryExpr, |p| {
-            if spelled_not {
-                logic_spelling(p, "!");
-            } else {
-                p.bump();
-            }
-            p.nest(not_expr);
+        p.nest(|p| {
+            node(p, N::UnaryExpr, |p| {
+                if spelled_not {
+                    logic_spelling(p, "!");
+                } else {
+                    p.bump();
+                }
+                not_expr(p);
+            });
         });
     } else {
         cmp_expr(p);
@@ -220,9 +221,11 @@ fn cast_expr(p: &mut Parser) {
 
 fn unary(p: &mut Parser) {
     if matches!(p.kind(), Some(T::Minus | T::Tilde)) {
-        node(p, N::UnaryExpr, |p| {
-            p.bump();
-            p.nest(unary);
+        p.nest(|p| {
+            node(p, N::UnaryExpr, |p| {
+                p.bump();
+                unary(p);
+            });
         });
     } else {
         postfix(p);
@@ -244,7 +247,7 @@ fn postfix(p: &mut Parser) {
         if link && !p.wrap_fits(cp) {
             return;
         }
-        match p.kind() {
+        let nested = match p.kind() {
             Some(T::Dot) => {
                 let map = p.nth_text(1) == "map" && !p.nth_term(1);
                 p.start_at(cp, if map { N::MapOf } else { N::FieldExpr });
@@ -254,24 +257,32 @@ fn postfix(p: &mut Parser) {
                 } else {
                     p.name();
                 }
+                true
             }
             Some(T::LBrack) => {
                 p.start_at(cp, N::IndexExpr);
-                p.bump();
-                expr(p);
-                p.expect(T::RBrack, "`]`");
+                p.nest(|p| {
+                    p.bump();
+                    expr(p);
+                    p.expect(T::RBrack, "`]`");
+                })
             }
             Some(T::LParen) => {
                 p.start_at(cp, N::CallExpr);
-                args_paren(p);
+                p.nest(args_paren)
             }
             _ => return,
-        }
+        };
         p.finish();
+        // Too deep: the bracket was not taken, so the chain stops here.
+        if !nested {
+            return;
+        }
     }
 }
 
-/// A primary expression; false (after an error) if none starts here.
+/// A primary expression; false (after an error) if none starts here, or
+/// one would nest too deep.
 fn primary(p: &mut Parser) -> bool {
     match p.kind() {
         Some(T::Int | T::Hex | T::Bin | T::Fixed | T::String | T::Char) => {
@@ -280,29 +291,35 @@ fn primary(p: &mut Parser) -> bool {
         Some(T::Ident) => match p.text() {
             "true" | "false" | "none" | "back" => node(p, N::Literal, |p| p.bump()),
             "map" => node(p, N::SceneMap, |p| p.bump()),
-            "if" => p.nest(if_expr),
+            "if" => return p.nest(if_expr),
             w if is_reserved(w) => {
                 p.misplaced_reserved_word();
             }
             _ => node(p, N::NameRef, |p| p.bump()),
         },
         Some(T::LParen) => {
-            let cp = p.checkpoint();
-            p.bump();
-            expr(p);
-            let tuple = p.at(T::Comma);
-            p.start_at(cp, if tuple { N::TupleExpr } else { N::ParenExpr });
-            while p.eat(T::Comma) {
+            return p.nest(|p| {
+                let cp = p.checkpoint();
+                p.bump();
                 expr(p);
-            }
-            p.expect(T::RParen, "`)`");
-            p.finish();
+                let tuple = p.at(T::Comma);
+                p.start_at(cp, if tuple { N::TupleExpr } else { N::ParenExpr });
+                while p.eat(T::Comma) {
+                    expr(p);
+                }
+                p.expect(T::RParen, "`)`");
+                p.finish();
+            });
         }
-        Some(T::LBrack) => node(p, N::ListExpr, |p| {
-            p.bump();
-            p.comma_list(T::RBrack, false, true, expr);
-            p.expect(T::RBrack, "`]`");
-        }),
+        Some(T::LBrack) => {
+            return p.nest(|p| {
+                node(p, N::ListExpr, |p| {
+                    p.bump();
+                    p.comma_list(T::RBrack, false, true, expr);
+                    p.expect(T::RBrack, "`]`");
+                });
+            });
+        }
         _ => {
             p.error("an expression");
             return false;

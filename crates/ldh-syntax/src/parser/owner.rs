@@ -5,7 +5,7 @@ use super::Parser;
 use super::exprs::expr;
 use super::forms::{place, ty};
 use super::items::node;
-use super::stmts::{block, stmt};
+use super::stmts::{body, stmt};
 use crate::keyword::{BUTTONS, KeywordContext, STATEMENT_WORDS};
 use crate::syntax_kind::NodeKind as N;
 use crate::token::TokenKind as T;
@@ -65,11 +65,13 @@ fn member(p: &mut Parser) {
     }
 }
 
-/// After `hud` or `messages` where a member starts: a word on the same
-/// line makes it a declaration (a malformed one is D-SYNTAX at that
-/// word); anything else means the word was written as a name.
+/// After `hud` or `messages` where a member starts: a word or a number on
+/// the same line makes it a declaration (a malformed one is D-SYNTAX
+/// there, as after a contextual keyword); anything else means the word was
+/// written as a name.
 fn scene_decl_goes_on(p: &Parser) -> bool {
-    p.nth(1) == Some(T::Ident) && !p.nth_term(1)
+    let next = p.nth_text(1).chars().next();
+    !p.nth_term(1) && next.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 fn handler(p: &mut Parser) {
@@ -108,7 +110,7 @@ fn handler(p: &mut Parser) {
         if p.eat_word("when") {
             expr(p);
         }
-        block(p);
+        body(p);
     });
 }
 

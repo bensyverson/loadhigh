@@ -6,7 +6,7 @@
 """Guard the Rust parser (crates/ldh-syntax) against drift from scripts/ldh.lark.
 
 Usage:
-  uv run --no-cache scripts/ldh_syntax_drift.py [--n N] [--seed S] [--keep DIR]
+  uv run --no-cache scripts/ldh_syntax_drift.py [--n N] [--seed S] [--keep DIR] [--report]
 
 Takes every program under fixtures/parse/, adds N damaged copies of them
 (a token deleted, duplicated, swapped with its neighbor, moved to a new line,
@@ -18,6 +18,13 @@ D-PATTERN-MISSING-PAYLOAD counts as accepted: it is ldh-check's, not the
 parser's. Exit status is cargo's. --keep DIR writes the sample to
 DIR/drift-cases.jsonl and leaves it there; otherwise it goes in a temporary
 directory that is deleted afterwards.
+
+--report also compares each program's first diagnostic, code and position,
+and prints how many programs differ, counted by kind (`python D-SYNTAX, rust
+accepts`, `D-SYNTAX at another position`). It is a report, not a gate: the
+exit status is still the accept/reject test's. Some D-SYNTAX positions can
+never match, where Lark's lexer splits text differently from the Rust lexer,
+and D-NESTING-TOO-DEEP is Rust's alone (02 ▸ Nesting limits).
 
 Not every disagreement is Rust's. Until the twenty-third round (rulings ▸
 Twenty-third round 1), Lark's contextual lexer matched a keyword literal with
@@ -57,6 +64,47 @@ def accepts(message):
     if message is None:
         return True
     return any(f": {code}:" in message or message.startswith(code) for code in LEFT_TO_CHECK)
+
+
+_POSITIONED = re.compile(r"(\d+):(\d+): ([A-Z]-[A-Z0-9-]+):")
+
+
+def python_key(message):
+    """`L:C:CODE` of a check_code message, None where the parser should accept, or the
+    message itself when it names no position (a Lark failure outside UnexpectedInput)."""
+    if accepts(message):
+        return None
+    m = _POSITIONED.match(message)
+    return f"{m[1]}:{m[2]}:{m[3]}" if m else message
+
+
+def _code(key):
+    return key.rsplit(":", 1)[-1] if key is not None else None
+
+
+def disagreement(python_message, rust_key):
+    """The kind of disagreement between a check_code message and Rust's first diagnostic
+    as `L:C:CODE` (None for accepts), or None where they agree on code and position."""
+    ours = python_key(python_message)
+    if ours == rust_key:
+        return None
+    if ours is None:
+        return f"python accepts, rust {_code(rust_key)}"
+    if rust_key is None:
+        return f"python {_code(ours)}, rust accepts"
+    if _code(ours) != _code(rust_key):
+        return f"python {_code(ours)}, rust {_code(rust_key)}"
+    return f"{_code(ours)} at another position"
+
+
+def report_lines(python_messages, rust_keys):
+    """The --report summary: how many programs disagree, then a count per kind."""
+    from collections import Counter
+
+    kinds = Counter(k for k in map(disagreement, python_messages, rust_keys) if k is not None)
+    lines = [f"{sum(kinds.values())} of {len(rust_keys)} programs disagree on code or position"]
+    lines += [f"  {n}  {kind}" for kind, n in sorted(kinds.items(), key=lambda kv: (-kv[1], kv[0]))]
+    return lines
 
 
 def mutants(sources, n, seed):
@@ -106,6 +154,8 @@ def main(argv=None):
     ap.add_argument("--n", type=int, default=2000)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--keep", metavar="DIR")
+    ap.add_argument("--report", action="store_true",
+                    help="also print how many programs differ in first code or position, by kind")
     args = ap.parse_args(argv)
 
     sys.path.insert(0, HERE)
@@ -127,10 +177,27 @@ def main(argv=None):
                 ok = accepts(message)
                 accepted += ok
                 f.write(json.dumps({"name": name, "source": text, "accepts": ok, "python": message}) + "\n")
-        print(f"{len(cases)} programs, {accepted} accepted by ldh_grammar_check; sample in {path}")
+        print(f"{len(cases)} programs, {accepted} accepted by ldh_grammar_check; sample in {path}", flush=True)
         env = dict(os.environ, LDH_DRIFT_CASES=path)
-        cmd = ["cargo", "test", "--quiet", "-p", "ldh-syntax", "--test", "drift", "--", "--ignored"]
-        return subprocess.call(cmd, cwd=REPO, env=env)
+        cmd = ["cargo", "test", "--quiet", "-p", "ldh-syntax", "--test", "drift", "--"]
+        if args.report:
+            print("\n".join(compare_positions(path, env, cmd)))
+        return subprocess.call(cmd + ["--ignored", "the_parser_accepts"], cwd=REPO, env=env)
+
+
+def compare_positions(path, env, cmd):
+    """Runs the drift test that writes Rust's first diagnostic per case, then compares it
+    with the Python message in the sample at `path`: the --report lines."""
+    rust_path = os.path.join(os.path.dirname(path), "drift-rust.jsonl")
+    status = subprocess.call(cmd + ["--ignored", "--exact", "write_the_first_diagnostic_of_each_case"],
+                             cwd=REPO, env=dict(env, LDH_DRIFT_RUST=rust_path))
+    if status != 0:
+        return [f"--report: cargo exited {status}; no comparison"]
+    with open(path, encoding="utf-8") as f:
+        pythons = [json.loads(line)["python"] for line in f if line.strip()]
+    with open(rust_path, encoding="utf-8") as f:
+        rusts = [json.loads(line)["rust"] for line in f if line.strip()]
+    return report_lines(pythons, rusts)
 
 
 if __name__ == "__main__":

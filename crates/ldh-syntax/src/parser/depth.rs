@@ -3,7 +3,11 @@
 //!
 //! Two things grow deep. The parser's own recursion grows with brackets,
 //! blocks, unary operators and types: [`Parser::nest`] counts it against
-//! [`NESTING_LIMIT`]. The tree grows deeper still where a loop wraps what it
+//! [`NESTING_LIMIT`], one level for each such construct, entered at the
+//! token that opens it (`(`, `[`, `{`, `-`, `!`, `~`, `if`, `ring`). An
+//! item's own body and its expressions are not levels, so 256 nested `if`
+//! blocks in a proc or 256 parentheses in a `let` are exactly the limit.
+//! Every way the parser recurses passes through one of these constructs. The tree grows deeper still where a loop wraps what it
 //! has built, as a chain `1 + 1 + …` or `a.b.c…` does, one node per link and
 //! no recursion at all: [`Parser::wrap_fits`] stops such a loop before the
 //! tree passes [`MAX_DEPTH`], and the builder dissolves any other node that
@@ -20,16 +24,19 @@ use crate::cst::{Checkpoint, MAX_DEPTH};
 /// one another.
 pub(crate) const NESTING_LIMIT: usize = 256;
 impl Parser<'_> {
-    /// Runs `f` one nesting level down, or, at the limit, reports the
-    /// input too deep and enters panic mode without running it.
-    pub fn nest(&mut self, f: impl FnOnce(&mut Self)) {
+    /// Runs `f`, which parses one construct that nests, at the token that
+    /// opens it, one level down; or, past the limit, reports the input too
+    /// deep at that token, enters panic mode and returns false without
+    /// running it, having consumed nothing.
+    pub fn nest(&mut self, f: impl FnOnce(&mut Self)) -> bool {
         if self.depth >= NESTING_LIMIT {
             self.too_deep(NESTING_LIMIT);
-            return;
+            return false;
         }
         self.depth += 1;
         f(self);
         self.depth -= 1;
+        true
     }
 
     /// The node a chain would open at `cp` keeps the tree within its depth

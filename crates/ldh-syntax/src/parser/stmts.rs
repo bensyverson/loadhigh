@@ -12,12 +12,14 @@ use crate::keyword::{KeywordContext, is_reserved};
 use crate::syntax_kind::NodeKind as N;
 use crate::token::TokenKind as T;
 
-/// `{ (stmt (TERM stmt)*)? TERM? }`.
+/// `{ (stmt (TERM stmt)*)? TERM? }`, one nesting level down.
 pub(super) fn block(p: &mut Parser) {
-    p.nest(block_body);
+    p.nest(body);
 }
 
-fn block_body(p: &mut Parser) {
+/// A block that is an item's own body (a callable's, a handler's, an asm
+/// model's), which is not a nesting level: the blocks inside it are.
+pub(super) fn body(p: &mut Parser) {
     node(p, N::Block, |p| {
         if !p.expect(T::LBrace, "`{`") {
             return;
@@ -226,10 +228,12 @@ fn word_only(p: &mut Parser, kind: N) {
     node(p, kind, |p| p.bump());
 }
 
+/// `KW expr?`. A reserved word on the same line is taken as the expression
+/// tried, so it is D-RESERVED-NAME: a name could stand there.
 fn optional_expr(p: &mut Parser, kind: N) {
     node(p, kind, |p| {
         p.bump();
-        if at_expr_start(p) {
+        if at_expr_start(p) || (p.at(T::Ident) && is_reserved(p.text())) {
             expr(p);
         }
     });

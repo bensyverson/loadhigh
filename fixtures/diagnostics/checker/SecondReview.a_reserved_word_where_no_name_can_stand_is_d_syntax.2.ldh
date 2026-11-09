@@ -1,0 +1,3 @@
+proc f() {
+  await fade start
+}

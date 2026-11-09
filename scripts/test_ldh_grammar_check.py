@@ -137,9 +137,11 @@ class NewlineRule(unittest.TestCase):
         got = self.term(("X", "}"), ("_NL", "\n"), ("X", "else"))
         self.assertEqual(got, ["}", "TERM", "else"])
 
-    def test_reserved_word_used_as_identifier_is_an_error(self):
-        with self.assertRaises(gc.ReservedWordError):
-            list(gc.terminate(toks(("IDENT", "while"))))
+    def test_a_reserved_word_lexed_as_a_name_is_marked_for_the_parser(self):
+        # No rule takes the mark, so the parse stops there and check_code decides between
+        # D-RESERVED-NAME and D-SYNTAX by whether a name could stand (SecondReview).
+        got = list(gc.terminate(toks(("IDENT", "while"))))
+        self.assertEqual([(t.type, t.value) for t in got], [(gc.RESERVED_TOKEN, "while")])
 
 
 DANGLING_ELSE = r"""
@@ -1064,7 +1066,74 @@ class TwentyThirdRound(unittest.TestCase):
         self.bad("let x = 1 $ 2\n", "D-SYNTAX: unexpected `$`", at="1:11:")
 
     def test_input_that_ends_too_soon_is_d_syntax(self):
-        self.bad("proc f() {\n", "D-SYNTAX")
+        # At the end of the input, as ldh-syntax gives: past the last character.
+        err = self.bad("proc f() {\n", "D-SYNTAX", at="2:1:")
+        self.assertIn("unexpected end of input", str.__str__(err))
+
+
+class SecondReview(unittest.TestCase):
+    """The 2026-11-09 review of 2b6a206 and be52467 (leaf df9DaY): where a reserved word
+    stands decides whether it is a name, a `.start` error is reported in source order,
+    and an error at the end of the input is positioned there. Each expected code and
+    position is ldh-syntax's. Tests marked Guard were green before the change."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.parser = gc.build_parser()
+
+    def at(self, code, want):
+        """`want` is `L:C: CODE` and maybe `: wording`. Position and code are asserted
+        so that freeze_fixtures records them; the wording only on a plain copy, since
+        it is the Lark checker's own and not normative."""
+        err = gc.check_code(self.parser, code)
+        self.assertIsNotNone(err, code)
+        position, _, rest = want.partition(" ")
+        self.assertTrue(err.startswith(position), err)
+        self.assertIn(rest.split(":")[0], err)
+        self.assertTrue(str.__str__(err).startswith(want), err)
+        return err
+
+    def test_a_reserved_word_where_no_name_can_stand_is_d_syntax(self):
+        for code, want in (("proc f() {\n  wait press if\n}\n", "2:14: D-SYNTAX: unexpected `if`"),
+                           ("proc f() {\n  await fade start\n}\n", "2:14: D-SYNTAX: unexpected `start`"),
+                           ("proc f() {\n  await fade if\n}\n", "2:14: D-SYNTAX"),
+                           ("proc f() let\n", "1:10: D-SYNTAX: unexpected `let`"),
+                           ("let x = 1 let\n", "1:11: D-SYNTAX"),
+                           ("proc f() {\n  x = 1 await\n}\n", "2:9: D-SYNTAX"),
+                           ("proc f() {\n  if x await { }\n}\n", "2:8: D-SYNTAX")):
+            with self.subTest(code=code):
+                self.at(code, want)
+
+    def test_a_reserved_word_where_a_name_can_stand_is_still_a_reserved_name(self):
+        """Guard."""
+        for code, want in (("var loop: u8 = 0\n", "1:5: D-RESERVED-NAME"),
+                           ("proc f() {\n  let x = loop + 1\n}\n", "2:11: D-RESERVED-NAME"),
+                           ("proc f() {\n  x = loop\n}\n", "2:7: D-RESERVED-NAME"),
+                           ("proc f(match: u8) { }\n", "1:8: D-RESERVED-NAME"),
+                           ("actor A 8x8 {\n  task: u8 = 0\n}\n", "2:3: D-RESERVED-NAME"),
+                           ("const X = 1\n", "1:1: D-CONST-SPELLING"),
+                           ("proc f() {\n  if x { }\n  else { }\n}\n", "3:3: D-ELSE-ON-NEW-LINE")):
+            with self.subTest(code=code):
+                self.at(code, want)
+
+    def test_start_is_reported_before_a_later_syntax_error(self):
+        self.at("proc f() {\n  x = a.start\n  let = 1\n}\n", "2:9: D-RESERVED-NAME")
+
+    def test_end_of_input_is_positioned_at_the_end(self):
+        for code, want in (("proc f() {\n  x = 1\n", "3:1:"), ("proc f() {\n  x = 1", "2:8:"),
+                           ("let x =\n", "2:1:"), ("let x = 1 +", "1:12:"),
+                           ("proc f() {\n  x = 1\n\n\n", "5:1:"), ('test t "x" {\n  power_cycle\n;', "3:2:")):
+            with self.subTest(code=code):
+                self.at(code, want + " D-SYNTAX: unexpected end of input")
+
+    def test_fn_in_a_raster_body_is_not_top_level(self):
+        """Guard: 08 ▸ D-CALLABLE-NOT-TOP-LEVEL: wherever fn, proc or task and a name start a member."""
+        self.at("raster r scroll.x {\n  lines 0..16: 0\n  fn x() { }\n}\n", "3:3: D-CALLABLE-NOT-TOP-LEVEL")
+
+    def test_a_number_after_hud_is_a_malformed_declaration(self):
+        """Guard."""
+        self.at("scene S {\n  hud 2\n}\n", "2:7: D-SYNTAX")
+        self.at("scene S {\n  messages 4\n}\n", "2:12: D-SYNTAX")
 
 
 if __name__ == "__main__":

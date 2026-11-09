@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "SecondReview.test_a_number_after_hud_is_a_malformed_declaration",
+  "code": "D-SYNTAX",
+  "line": 2,
+  "column": 12,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:12: D-SYNTAX: unexpected `4`; expected ROWS"
+}

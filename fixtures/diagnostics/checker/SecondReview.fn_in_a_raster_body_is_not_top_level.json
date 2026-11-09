@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "SecondReview.test_fn_in_a_raster_body_is_not_top_level",
+  "code": "D-CALLABLE-NOT-TOP-LEVEL",
+  "line": 3,
+  "column": 3,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "3:3: D-CALLABLE-NOT-TOP-LEVEL: fn x is declared inside another declaration; fn, proc and task are top level only. Move it out, and pass the actor or values it needs as parameters"
+}

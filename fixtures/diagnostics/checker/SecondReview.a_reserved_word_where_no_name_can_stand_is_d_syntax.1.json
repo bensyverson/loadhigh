@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "SecondReview.test_a_reserved_word_where_no_name_can_stand_is_d_syntax",
+  "code": "D-SYNTAX",
+  "line": 2,
+  "column": 14,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:14: D-SYNTAX: unexpected `if`; expected one of A, B, DOWN, LEFT, RIGHT, SELECT, START, UP"
+}

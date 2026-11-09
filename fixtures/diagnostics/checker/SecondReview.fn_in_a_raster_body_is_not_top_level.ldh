@@ -1,0 +1,4 @@
+raster r scroll.x {
+  lines 0..16: 0
+  fn x() { }
+}

@@ -7,7 +7,7 @@ use super::assets::{asset, map, size, table};
 use super::exprs::expr;
 use super::forms::{path, ty};
 use super::owner::{owner_body, test_block};
-use super::stmts::block;
+use super::stmts::{block, body};
 use crate::keyword::REGISTERS;
 use crate::syntax_kind::NodeKind as N;
 use crate::token::TokenKind as T;
@@ -82,7 +82,9 @@ fn item(p: &mut Parser) {
             p.bump();
             p.name();
             p.expect(T::LBrace, "`{`");
-            params(p, T::RBrace, true);
+            if !misplaced_first_member(p) {
+                params(p, T::RBrace, true);
+            }
             p.expect(T::RBrace, "`}`");
         }),
         "protocol" => node(p, N::Protocol, |p| {
@@ -110,7 +112,7 @@ fn item(p: &mut Parser) {
                 })
             });
         }),
-        "fn" | "proc" | "task" => callable(p),
+        "fn" | "proc" | "task" => callable(p, body),
         "asm" => asm(p),
         "actor" => actor(p),
         "pool" => node(p, N::Pool, |p| {
@@ -181,8 +183,22 @@ pub(super) fn node(p: &mut Parser, kind: N, f: impl FnOnce(&mut Parser)) {
 /// `{ m ("," m)* ","? TERM? }`, at least one member.
 pub(super) fn braced_commas(p: &mut Parser, min_one: bool, member: impl FnMut(&mut Parser)) {
     p.expect(T::LBrace, "`{`");
-    p.comma_list(T::RBrace, min_one, true, member);
+    if !misplaced_first_member(p) {
+        p.comma_list(T::RBrace, min_one, true, member);
+    }
     p.expect(T::RBrace, "`}`");
+}
+
+/// Right after a declaration's `{`: a callable declared there is misplaced,
+/// as where a member starts in a TERM list (08 ▸ D-CALLABLE-NOT-TOP-LEVEL;
+/// [`Parser::term_list`]). Parses it and returns true; the caller expects
+/// its `}`.
+fn misplaced_first_member(p: &mut Parser) -> bool {
+    if !declares_a_callable(p) {
+        return false;
+    }
+    misplaced_callable(p);
+    true
 }
 
 /// `( IDENT ("," IDENT)* )`.
@@ -240,8 +256,10 @@ pub(super) fn params(p: &mut Parser, close: T, min_one: bool) {
     });
 }
 
-/// `fn`, `proc` or `task`: `KW NAME ( params? ) (-> type)? block`.
-pub(super) fn callable(p: &mut Parser) {
+/// `fn`, `proc` or `task`: `KW NAME ( params? ) (-> type)? block`, its
+/// block parsed by `block`: [`body`] for an item, which is not a nesting
+/// level, or [`block`] for a callable misplaced inside one, which is.
+pub(super) fn callable(p: &mut Parser, block: fn(&mut Parser)) {
     let kind = match p.text() {
         "fn" => N::Fn,
         "proc" => N::Proc,
@@ -260,16 +278,24 @@ pub(super) fn callable(p: &mut Parser) {
     });
 }
 
+/// `fn`, `proc` or `task` at the current token, then a name on its line.
+pub(super) fn declares_a_callable(p: &Parser) -> bool {
+    p.at(T::Ident)
+        && matches!(p.text(), "fn" | "proc" | "task")
+        && p.nth(1) == Some(T::Ident)
+        && !crate::keyword::is_reserved(p.nth_text(1))
+        && !p.nth_term(1)
+}
+
 /// At a member or statement start: `fn`, `proc` or `task` and a name is a
 /// misplaced callable, D-CALLABLE-NOT-TOP-LEVEL, parsed whole so the rest
 /// of the body still parses; without a name it is the word as a name.
 pub(super) fn misplaced_callable(p: &mut Parser) {
-    let next = p.nth_text(1);
-    let named = p.nth(1) == Some(T::Ident) && !crate::keyword::is_reserved(next) && !p.nth_term(1);
-    if !named {
+    if !declares_a_callable(p) {
         p.misplaced_reserved_word();
         return;
     }
+    let next = p.nth_text(1);
     let (start, end) = p.cur_range();
     let kind = p.text();
     let d = Diagnostic::new(
@@ -279,7 +305,7 @@ pub(super) fn misplaced_callable(p: &mut Parser) {
     )
     .with_remedy("move it out, and pass the actor or values it needs as parameters");
     p.coded(d);
-    callable(p);
+    callable(p, block);
 }
 
 fn asm(p: &mut Parser) {
@@ -323,7 +349,7 @@ fn asm(p: &mut Parser) {
         }
         p.expect(T::LBrace, "`{`");
         p.expect_word("model");
-        block(p);
+        body(p);
         p.eat_term();
         if !p.at(T::Ident) {
             p.error("a target name and its raw body");

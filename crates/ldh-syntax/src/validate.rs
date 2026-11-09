@@ -20,28 +20,32 @@ pub(crate) fn validate(file: &str, parse: &Parse) -> Vec<Diagnostic> {
         lines: LineIndex::new(source),
     };
     let mut out = Vec::new();
+    let items: Vec<Item> = parse.file().items().collect();
     // An item with a syntax error in it is not checked: its tree is a
     // recovery's guess, and a count or placement read from it could be wrong.
-    let broken = |item: &Item| {
-        let tokens = item.syntax().tokens();
-        let (Some(a), Some(b)) = (tokens.first(), tokens.last()) else {
+    // The item runs to where the next one starts, since what recovery skipped
+    // after an error lies outside the item's node (an Error node beside it).
+    let start = |item: &Item| item.syntax().first_token().map(|t| t.start);
+    let broken = |i: usize| {
+        let Some(a) = start(&items[i]) else {
             return true;
         };
+        let b = items[i + 1..].iter().find_map(start).unwrap_or(usize::MAX);
         parse
             .errors()
             .iter()
-            .any(|e| (a.start..b.end()).contains(&e.primary.start))
+            .any(|e| (a..b).contains(&e.primary.start))
     };
-    for item in parse.file().items().filter(|i| !broken(i)) {
+    for item in (0..items.len()).filter(|&i| !broken(i)).map(|i| &items[i]) {
         match item.kind {
-            ItemKind::Actor => v.scene_settings_in_actor(&item, &mut out),
-            ItemKind::Animtiles => v.unequal_lists(&item, &mut out),
-            ItemKind::Asm => v.asm_target_twice(&item, &mut out),
-            ItemKind::Sprite => v.sprite_target_twice(&item, &mut out),
+            ItemKind::Actor => v.scene_settings_in_actor(item, &mut out),
+            ItemKind::Animtiles => v.unequal_lists(item, &mut out),
+            ItemKind::Asm => v.asm_target_twice(item, &mut out),
+            ItemKind::Sprite => v.sprite_target_twice(item, &mut out),
             _ => {}
         }
         if item.kind != ItemKind::Scene {
-            v.map_outside_scene(&item, &mut out);
+            v.map_outside_scene(item, &mut out);
         }
     }
     out

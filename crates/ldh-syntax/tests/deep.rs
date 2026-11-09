@@ -12,7 +12,10 @@
 //! over a finished tree, `{:?}` died first, at a depth of about 2,080 nodes
 //! (`clone` about 2,250, drop about 8,200, `descendants` and reprint about
 //! 16,400). So 256 nesting levels leave the parse a margin of 3x, and a
-//! tree depth of 512 leaves the walks one of 4x. Reproduce with the limits
+//! tree depth of 1,024 leaves the walks one of 2x. The tree limit was 512
+//! until 256 levels of nesting had to fit under it: nested calls and match
+//! arms holding blocks take three nodes a level, about 770 in all (measured
+//! with the limit lifted, same machine and day). Reproduce with the limits
 //! raised and a test that parses one shape at a depth from the environment.
 
 use ldh_diag::{Code, Diagnostic};
@@ -26,7 +29,7 @@ const N: usize = 100_000;
 const NEST: usize = 10_000;
 
 /// The deepest any tree may be (src/cst.rs: MAX_DEPTH).
-const DEEPEST: usize = 512;
+const DEEPEST: usize = 1024;
 
 fn on_small_stack(f: impl FnOnce() + Send + 'static) {
     std::thread::Builder::new()
@@ -219,5 +222,145 @@ fn parsing_goes_on_after_deep_input() {
         let result = check("t.ldh", &src);
         let lines: Vec<u32> = result.errors().iter().map(|e| e.primary.line).collect();
         assert_eq!(lines, [1, 2]);
+    });
+}
+
+/// 02 ▸ Nesting limits: each construct nests exactly 256 deep inside an
+/// item; the 257th is D-NESTING-TOO-DEEP, naming the construct's token and
+/// the limit 256 (not the tree's own limit, which nesting must not reach).
+#[test]
+fn each_construct_nests_exactly_256_deep() {
+    type Shape = (&'static str, fn(usize) -> String);
+    let shapes: [Shape; 15] = [
+        ("`(`", |n| {
+            format!("let x = {}1{}\n", "(".repeat(n), ")".repeat(n))
+        }),
+        ("`[`", |n| {
+            format!("let x = {}1{}\n", "[".repeat(n), "]".repeat(n))
+        }),
+        ("`(`", |n| {
+            format!("let x = {}1{}\n", "f(".repeat(n), ")".repeat(n))
+        }),
+        ("`[`", |n| {
+            format!("let x = {}0{}\n", "a[".repeat(n), "]".repeat(n))
+        }),
+        ("`-`", |n| format!("let x = {}1\n", "-".repeat(n))),
+        ("`~`", |n| format!("let x = {}1\n", "~".repeat(n))),
+        ("`!`", |n| format!("let x = {}1\n", "!".repeat(n))),
+        ("`if`", |n| {
+            format!(
+                "let x = {}1{}\n",
+                "if a { ".repeat(n),
+                " } else { 2 }".repeat(n)
+            )
+        }),
+        ("`{`", |n| {
+            format!(
+                "proc f() {{\n{}{}}}\n",
+                "if x {\n".repeat(n),
+                "}\n".repeat(n)
+            )
+        }),
+        ("`{`", |n| {
+            format!(
+                "proc f() {{\n{}{}}}\n",
+                "loop {\n".repeat(n),
+                "}\n".repeat(n)
+            )
+        }),
+        ("`{`", |n| {
+            format!(
+                "proc f() {{\n{}{}}}\n",
+                "while x {\n".repeat(n),
+                "}\n".repeat(n)
+            )
+        }),
+        ("`{`", |n| {
+            format!(
+                "proc f() {{\n{}{}}}\n",
+                "if x { } else {\n".repeat(n),
+                "}\n".repeat(n)
+            )
+        }),
+        ("`ring`", |n| {
+            format!("var r: {}u8{}\n", "ring<".repeat(n), ", 2>".repeat(n))
+        }),
+        ("`(`", |n| {
+            format!(
+                "proc f() {{\n  match x {{\n    {}_{} => 1\n  }}\n}}\n",
+                "(".repeat(n),
+                ")".repeat(n)
+            )
+        }),
+        ("`(`", |n| {
+            format!(
+                "proc f() {{\n  match x {{\n    {}_{} => 1\n  }}\n}}\n",
+                "V(".repeat(n),
+                ")".repeat(n)
+            )
+        }),
+    ];
+    on_small_stack(move || {
+        for (token, shape) in shapes {
+            let at = shape(256);
+            let result = exercise(&at);
+            assert!(
+                result.errors().is_empty(),
+                "256 refused: {:?}\n{}",
+                result.errors().iter().map(text).collect::<Vec<_>>(),
+                &at[..at.len().min(60)]
+            );
+            let past = shape(257);
+            let result = exercise(&past);
+            let errors: Vec<String> = result.errors().iter().map(text).collect();
+            assert_eq!(
+                errors,
+                [format!(
+                    "D-NESTING-TOO-DEEP: {token} nests deeper than 256 levels"
+                )],
+                "{}",
+                &past[..past.len().min(60)]
+            );
+        }
+    });
+}
+
+/// The review of be52467's adversarial shapes, unclosed and unbalanced
+/// ones included: none overflows the stack, and each tree reprints.
+#[test]
+fn adversarial_shapes_do_not_overflow() {
+    on_small_stack(|| {
+        let n = NEST * 2;
+        for src in [
+            format!("let x = {}\n", "(".repeat(n)),
+            format!("let x = {}\n", ")".repeat(n)),
+            format!("let x = {}1\n", "~".repeat(n)),
+            format!("proc f() {{\n{}\n", "if x {".repeat(n)),
+            format!("proc f() {{\n{}\n", "{".repeat(n)),
+            format!("let x = {}\n", "[".repeat(n)),
+            format!("var x: {}\n", "[".repeat(n)),
+            format!("let x = {}\n", "a.".repeat(n)),
+            format!("let x = 1{}\n", " as u8".repeat(n)),
+            format!(
+                "proc f() {{\n match x {{ {} }}\n}}\n",
+                "1 => match x { ".repeat(n)
+            ),
+            format!("proc f() {{\n{}}}\n", "x = if a { 1 } else ".repeat(n)),
+            format!("proc f() {{ race {{ }} {} }}\n", "with { } ".repeat(n)),
+            format!("{}\n", "}".repeat(n)),
+            format!("{}\n", "else ".repeat(n)),
+            format!("proc f() {{\n{}}}\n", "let = \n".repeat(n)),
+            format!("let x = {}\n", "(1, ".repeat(n)),
+            format!("let x = {}1\n", "not ".repeat(n)),
+            format!("let x = (({}1\n", "-(".repeat(n)),
+            format!("proc f() {{\n{}\n", "while x { loop { ".repeat(n)),
+            format!("let x: {}u8\n", "[".repeat(n)),
+            format!("proc f() {{ let {} = 1 }}\n", "(".repeat(n)),
+            format!("record R {{ {} }}\n", "fn x() { ".repeat(n)),
+        ] {
+            let result = check("t.ldh", &src);
+            assert_eq!(result.reprint(), src);
+            assert!(depth(result.root()) <= DEEPEST);
+        }
     });
 }

@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "SecondReview.test_a_number_after_hud_is_a_malformed_declaration",
+  "code": "D-SYNTAX",
+  "line": 2,
+  "column": 7,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:7: D-SYNTAX: unexpected `2`; expected one of BOTTOM, TOP"
+}

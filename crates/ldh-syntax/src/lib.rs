@@ -12,9 +12,9 @@
 //! Every syntax error is an [`ldh_diag::Diagnostic`]: a mistake design part
 //! 08 names gets its code, and any other is D-SYNTAX (rulings ▸ Twenty-third
 //! round 4). Input that nests past the parser's limits (256 levels of
-//! brackets, blocks and the like, or a tree 512 nodes deep, as a long chain
+//! brackets, blocks and the like, or a tree 1,024 nodes deep, as a long chain
 //! `1 + 1 + …` builds; 02 ▸ Notes ▸ Nesting limits) is D-NESTING-TOO-DEEP,
-//! so a pass that recurses over a tree never meets one deeper than 512
+//! so a pass that recurses over a tree never meets one deeper than 1,024
 //! nodes.
 //!
 //! A core crate: it does no I/O, spawns no processes, and assumes no threads

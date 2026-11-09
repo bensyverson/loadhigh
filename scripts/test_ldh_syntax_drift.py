@@ -43,5 +43,37 @@ class Verdict(unittest.TestCase):
         self.assertIs(drift.accepts("1:9: unexpected `=` (UnexpectedToken)"), False)
 
 
+class Report(unittest.TestCase):
+    """--report: where the two parsers' first diagnostics differ in code or position."""
+
+    def test_a_python_message_keys_by_position_and_code(self):
+        self.assertEqual(drift.python_key("2:3: D-SYNTAX: unexpected `)`; expected NAME"), "2:3:D-SYNTAX")
+        self.assertIsNone(drift.python_key(None))
+        self.assertIsNone(drift.python_key("6:5: D-PATTERN-MISSING-PAYLOAD: pattern Heal matches no value"))
+
+    def test_a_message_without_a_position_keys_as_itself(self):
+        self.assertEqual(drift.python_key("RecursionError: too deep"), "RecursionError: too deep")
+
+    def test_agreement_has_no_kind(self):
+        self.assertIsNone(drift.disagreement(None, None))
+        self.assertIsNone(drift.disagreement("2:3: D-SYNTAX: unexpected `)`", "2:3:D-SYNTAX"))
+        self.assertIsNone(drift.disagreement("6:5: D-PATTERN-MISSING-PAYLOAD: x", None))
+
+    def test_each_kind_of_disagreement_is_named(self):
+        self.assertEqual(drift.disagreement(None, "1:1:D-SYNTAX"), "python accepts, rust D-SYNTAX")
+        self.assertEqual(drift.disagreement("1:1: D-SYNTAX: x", None), "python D-SYNTAX, rust accepts")
+        self.assertEqual(drift.disagreement("1:1: D-RESERVED-NAME: x", "1:1:D-SYNTAX"),
+                         "python D-RESERVED-NAME, rust D-SYNTAX")
+        self.assertEqual(drift.disagreement("1:1: D-SYNTAX: x", "1:4:D-SYNTAX"),
+                         "D-SYNTAX at another position")
+
+    def test_the_report_counts_by_kind_most_first(self):
+        pythons = ["1:1: D-SYNTAX: x", "1:1: D-SYNTAX: x", None, "2:2: D-SYNTAX: y"]
+        rusts = ["1:2:D-SYNTAX", "1:3:D-SYNTAX", None, "2:2:D-SYNTAX"]
+        lines = drift.report_lines(pythons, rusts)
+        self.assertEqual(lines[0], "2 of 4 programs disagree on code or position")
+        self.assertEqual(lines[1:], ["  2  D-SYNTAX at another position"])
+
+
 if __name__ == "__main__":
     unittest.main()

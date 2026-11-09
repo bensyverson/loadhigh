@@ -5,6 +5,7 @@
 use ldh_diag::{Code, Diagnostic};
 
 use super::Parser;
+use super::items::{declares_a_callable, misplaced_callable};
 use crate::error::{found_text, lex_error, too_deep, unexpected};
 use crate::keyword::{
     ANIM_ASSIGNED, KeywordContext, is_reserved, keyword_construct, scene_decl_reason,
@@ -172,8 +173,14 @@ impl Parser<'_> {
             self.errors.push(d);
             return;
         }
+        // Each level an unclosed nest leaves open would report the end of
+        // the input again: once is enough.
+        let at_end = self.at_eof() && !self.at_term();
+        if at_end && self.errors.last().is_some_and(|e| e.primary.start == start) {
+            return;
+        }
         let span = self.span(start, end);
-        let shown = found_text(&found, self.at_eof() && !self.at_term());
+        let shown = found_text(&found, at_end);
         self.errors.push(match problem {
             Problem::Unexpected { expected } => unexpected(span, &shown, expected),
             Problem::TooDeep { limit } => too_deep(span, &shown, limit),
@@ -186,7 +193,10 @@ impl Parser<'_> {
     /// number (which would mean the keyword's statement went wrong).
     fn keyword_as_name(&self, found: &str) -> Option<Diagnostic> {
         let k = self.keyword_use?;
-        if self.pos != k.index + 1 {
+        // TERMs are not significant tokens, so the next one may stand between
+        // the keyword and here: if it was taken, the keyword's statement ended
+        // (`power_cycle` then `)` on the next line).
+        if self.pos != k.index + 1 || (!self.at_term() && self.gap_has_term(self.pos)) {
             return None;
         }
         let first = found.chars().next();
@@ -297,7 +307,13 @@ impl Parser<'_> {
                 return;
             }
             let start = self.pos;
-            member(self);
+            // Inside any braces, a callable declared where a member starts is
+            // misplaced, whatever the list holds (08 ▸ D-CALLABLE-NOT-TOP-LEVEL).
+            if close.is_some() && declares_a_callable(self) {
+                misplaced_callable(self);
+            } else {
+                member(self);
+            }
             if !self.panicking
                 && !self.at_term()
                 && !at_close(self)
@@ -332,7 +348,11 @@ impl Parser<'_> {
                 break;
             }
         }
-        if trailing && self.nth(0) == Some(close) {
+        // The list takes a TERM before `close`, so a TERM here is taken
+        // whatever follows, and a wrong token after it is the error, as in
+        // Lark. Not after a member that went wrong: recovery skips to the
+        // TERM.
+        if trailing && !self.panicking {
             self.eat_term();
         }
     }

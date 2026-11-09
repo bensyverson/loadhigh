@@ -30,16 +30,17 @@ grammar: whole-word keywords (the postlexer has the lexer accept IDENT in every
 state, so `variable` is never `var iable`), the newline-termination rule
 (02-grammar.md ▸ Lexical rules), applied as a Lark postlexer over _NL and SEMI
 tokens, the reserved-word list (a
-reserved word as a name is D-RESERVED-NAME, named even where the lexer read
-`hud` or `messages` as a scene declaration's keyword; `const` is
+reserved word where a name could stand is D-RESERVED-NAME, named even where the lexer read
+`hud` or `messages` as a scene declaration's keyword, and where no name could stand it is
+D-SYNTAX, `wait press if`; `.start` after anything but a button set's bare name (`held`,
+`pressed`, `released`) is D-RESERVED-NAME (Twenty-third round 3); `const` is
 D-CONST-SPELLING; `else` or `with` starting the line after a `}` is
 D-ELSE-ON-NEW-LINE; `fn`, `proc` or `task` then a name where a member starts,
-inside an owner or a body, is D-CALLABLE-NOT-TOP-LEVEL), the names for a failed parse (a
+inside any declaration (a raster too), is D-CALLABLE-NOT-TOP-LEVEL), the names for a failed parse (a
 contextual keyword that begins a statement, an await or a button wait, written as a name
 there, is D-KEYWORD-AS-NAME, `anim = 3`; any other is D-SYNTAX, `unexpected X; expected
-Y`; rulings ▸ Twenty-third round 2 and 4), and these checks after the parse: `.start`
-after anything but a button set's bare name (`held`, `pressed`, `released`) is
-D-RESERVED-NAME (Twenty-third round 3); a scene setting (`map`,
+Y`, positioned past the last character at the end of the input; rulings ▸ Twenty-third
+round 2 and 4), and these checks after the parse: a scene setting (`map`,
 `hud`, `messages`) inside an actor is D-SCENE-SETTING-IN-ACTOR (rulings ▸
 Twelfth round 19); `animtiles` frame lists of unequal length are
 D-ANIMTILES-UNEQUAL-LISTS (Twelfth round 26); two `asm` bodies or two `sprite`
@@ -100,6 +101,13 @@ CONTINUES_AFTER = frozenset(
 # contextual lexer yields it only where a type may start, so `ring` stays an
 # ordinary IDENT everywhere else (`ring < 4` is a comparison).
 RING_TOKEN = "RING"
+# The "start" terminal, which the contextual lexer yields only after `.`, in ldh.lark's
+# `button_field` (rulings ▸ Twenty-third round 3).
+START_TOKEN = "START"
+# The postlexer's type for a reserved word lexed as IDENT, where the state did not take it
+# as its keyword. No rule takes it, so the parse stops there, and check_code asks the parser
+# whether a name could have stood: D-RESERVED-NAME if so, D-SYNTAX if not.
+RESERVED_TOKEN = "RESERVED"
 LITERAL_TYPES = frozenset(("STRING", "RAWSTRING", "CHAR"))
 
 
@@ -222,13 +230,23 @@ def terminate(tokens):
     opens_member = True  # prev starts a line or follows `{`, where a scene declaration may begin
     angles = 0  # open `ring<` type brackets (S4 edit E2)
     prev_closes_type = False  # prev is the `>` that closed a `ring<…>`, not an operator
+    before = (None, None)  # the two tokens yielded before prev, nearest last
     tokens = iter(tokens)
     for tok in tokens:
         if tok.type == "IDENT" and tok.value in RESERVED:
             starts_member = prev is None or prev.type == "TERM" or prev.value == "{"
             if starts_member and tok.value in CALLABLE_WORDS:
-                raise _callable_or_name(tok, tokens)
-            raise ReservedWordError(tok, after_brace_line=after_brace)
+                misplaced = _misplaced_callable(tok, tokens)
+                if misplaced is not None:
+                    raise misplaced
+            if tok.value == "const" or (after_brace and tok.value in JOINS_PREVIOUS_LINE):
+                raise ReservedWordError(tok, after_brace_line=after_brace)
+            # Whether a name could stand here is the parser's to say: check_code reads its
+            # state when this token, which no rule takes, stops the parse.
+            tok = Tok(RESERVED_TOKEN, tok.value, tok.line, tok.column)
+        if tok.type == START_TOKEN and prev is not None and prev.value == "." \
+                and not _after_bare_button_set(*before):
+            raise ReservedWordError(tok)
         if tok.type in ("_NL", "SEMI"):
             if opens_member and _is_scene_decl_keyword(prev):
                 raise ReservedWordError(prev)  # `hud` alone: a name, since no declaration ends there
@@ -246,28 +264,40 @@ def terminate(tokens):
         yield tok
         opens_member = prev is None or prev.type == "TERM" or prev.value == "{"
         after_brace = tok.type == "TERM" and prev is not None and prev.value == "}"
+        before = (before[1], prev)
         prev, prev_closes_type = tok, closes
     if opens_member and _is_scene_decl_keyword(prev):
         raise ReservedWordError(prev)
 
 
+def _after_bare_button_set(two_back, one_back):
+    """True if `one_back`, the token before a `.`, is a button set's bare name: `held`,
+    `pressed` or `released`, not itself after a `.` (`self.held` is a field). `.start`
+    after anything else is the reserved word written as a name, D-RESERVED-NAME (a field
+    named `start` would read as the start scene's declaration inside an actor, where the
+    owner prefix is optional). Checked as the tokens stream, so it is reported in source
+    order with the parse's own errors."""
+    return (one_back is not None and one_back.type == "IDENT" and one_back.value in BUTTON_SETS
+            and (two_back is None or two_back.value != "."))
+
+
 _IDENT_TEXT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 
 
-def _callable_or_name(tok, tokens):
-    """The error for `fn`, `proc` or `task` lexed as a name where a member starts: a
-    misplaced declaration if a name follows, else the word used as a name. Peeking is
-    safe only here, because both outcomes end the parse."""
+def _misplaced_callable(tok, tokens):
+    """D-CALLABLE-NOT-TOP-LEVEL for `fn`, `proc` or `task` lexed as a name where a member
+    starts, if a name follows; else None, and the word is a reserved word like any other.
+    Peeking is safe only here: either outcome ends the parse, the second at the reserved
+    word, which no rule takes, so the peeked token is never needed."""
     try:
         nxt = next(tokens, None)
     except Exception:  # the lexer may refuse the next token in the parser's stale state
         nxt = None
     # A contextual keyword (`anim`, `set`) lexes as its keyword where a member starts,
     # but it is still a valid name for the misplaced callable.
-    if nxt is not None and (nxt.type == "IDENT" or (
-            _IDENT_TEXT.match(nxt.value) and nxt.value not in RESERVED)):
+    if nxt is not None and _IDENT_TEXT.match(nxt.value) and nxt.value not in RESERVED:
         return ReservedWordError(tok, declares=nxt.value)
-    return ReservedWordError(tok)
+    return None
 
 
 def _grammar(grammar_text):
@@ -346,26 +376,12 @@ def check_tree(tree):
                         f"animtiles {decl.children[0]}: ({lists[0].children[0]}, …) has {first} frames "
                         f"and ({lst.children[0]}, …) has {len(lst.children)}; the lists step together, "
                         f"so each needs the same count")
-    return (_start_after_non_button_set(tree) or _target_twice(tree) or _map_outside_scene(tree)
-            or _bare_payload_pattern(tree))
+    return _target_twice(tree) or _map_outside_scene(tree) or _bare_payload_pattern(tree)
 
 
 # The objects whose fields are the buttons (02 ▸ Lexical rules), after which `start` names
 # the Start button (rulings ▸ Twenty-third round 3).
 BUTTON_SETS = frozenset(("held", "pressed", "released"))
-
-
-def _start_after_non_button_set(tree):
-    """`.start` is a field only of a button set; after anything else `start` is the reserved
-    word written as a name, D-RESERVED-NAME (a field named `start` would read as the start
-    scene's declaration inside an actor, where the owner prefix is optional)."""
-    for n in tree.find_data("button_field"):
-        recv = n.children[0]
-        if getattr(recv, "type", None) == "IDENT" and str(recv) in BUTTON_SETS:
-            continue
-        word = n.children[-1]
-        return f"{word.line}:{word.column}: D-RESERVED-NAME: `start` is a reserved word; rename it"
-    return None
 
 
 def _target_twice(tree):
@@ -483,15 +499,17 @@ def check_code(parser, code):
         if history and _is_scene_decl_keyword(history[-1]) and not (bad.isalnum() or bad == "_"):
             k = history[-1]
             return str(ReservedWordError(Tok(k.type, k.value, k.line, k.column)))
-        # Where no name may start (an item's first word), the lexer itself refuses `const`
-        # before the postlexer sees it; it still gets its own diagnostic.
+        # A reserved word stopped the parse: D-RESERVED-NAME only where a name could stand,
+        # as ldh-syntax gives it (`wait press if` is D-SYNTAX: no name follows `press`).
         got = getattr(e, "token", None)
-        if got is not None and getattr(got, "type", None) == "IDENT" and got.value == "const":
-            return str(ReservedWordError(Tok(got.type, got.value, got.line, got.column)))
+        if got is not None and getattr(got, "type", None) == RESERVED_TOKEN:
+            if _takes_a_name(e):
+                return str(ReservedWordError(Tok(got.type, got.value, got.line, got.column)))
+            return _syntax_error(e, code)
         named = _keyword_as_name(e, getattr(parser.options.postlex, "recent", []))
         if named is not None:
             return named
-        return _syntax_error(e)
+        return _syntax_error(e, code)
     return check_tree(tree)
 
 
@@ -531,22 +549,40 @@ def _keyword_as_name(e, recent):
 ANIM_ASSIGNED = "to set the actor's animation write anim NAME, without =; a variable of your own needs another name"
 
 
-def _syntax_error(e):
-    """D-SYNTAX for a plain parse error: `unexpected X; expected Y` (08 ▸ catalog)."""
+def _expected(e):
+    """The terminal names the parser would have taken where `e` stopped it."""
+    ip = getattr(e, "interactive_parser", None)
+    return ip.choices().keys() if ip is not None else (getattr(e, "expected", None) or [])
+
+
+def _takes_a_name(e):
+    """True if the parser, where `e` stopped it, could have shifted a name. The state's
+    own table is not enough: LALR reduces on lookaheads that the state it reduces to then
+    refuses (after `let x = 1`, IDENT is in the table but no name can follow), so this
+    feeds a name to a copy of the parser, as Lark's InteractiveParser.accepts does."""
+    ip = getattr(e, "interactive_parser", None)
+    return ip is not None and "IDENT" in ip.accepts()
+
+
+def _syntax_error(e, code):
+    """D-SYNTAX for a plain parse error: `unexpected X; expected Y` (08 ▸ catalog). At the
+    end of the input it is positioned just past the last character, as ldh-syntax does;
+    Lark gives the end the position of the last token it read, or 1:1."""
     tok = getattr(e, "token", None)
+    line, column = e.line, e.column
     if tok is None:
         got = f"`{getattr(e, 'char', '')}`"
     elif tok.type == "$END":
         got = "end of input"
+        lines = code.split("\n")
+        line, column = len(lines), len(lines[-1]) + 1
     elif tok.type == "TERM":
         got = "end of line"
     else:
         got = f"`{tok}`"
-    ip = getattr(e, "interactive_parser", None)
-    names = ip.choices().keys() if ip is not None else (getattr(e, "expected", None) or [])
-    exp = sorted(n for n in names if n.isupper() or n.startswith("$"))
+    exp = sorted(n for n in _expected(e) if n.isupper() or n.startswith("$"))
     exp = f"; expected {exp[0]}" if len(exp) == 1 else f"; expected one of {', '.join(exp[:8])}" if exp else ""
-    return f"{e.line}:{e.column}: D-SYNTAX: unexpected {got}{exp}"
+    return f"{line}:{column}: D-SYNTAX: unexpected {got}{exp}"
 
 
 def collect_conflicts(grammar_text=None):

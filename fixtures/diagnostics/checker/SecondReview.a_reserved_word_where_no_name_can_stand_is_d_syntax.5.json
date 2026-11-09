@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "SecondReview.test_a_reserved_word_where_no_name_can_stand_is_d_syntax",
+  "code": "D-SYNTAX",
+  "line": 1,
+  "column": 11,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:11: D-SYNTAX: unexpected `let`; expected one of $END, AMPERSAND, AS, AS_BANG, AT, AXIS, BACK, BIN"
+}

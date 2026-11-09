@@ -87,28 +87,29 @@ pub(super) fn path(p: &mut Parser) {
 }
 
 /// `pattern: "_" | path ("(" pattern ("," pattern)* ")")? | "(" pattern ("," pattern)* ")" | literal`.
+/// Each parenthesized group in it is a nesting level, counted at its `(`.
 pub(super) fn pattern(p: &mut Parser) {
-    p.nest(pattern_body);
-}
-
-fn pattern_body(p: &mut Parser) {
     node(p, N::Pattern, |p| match p.kind() {
         Some(T::LParen) => {
-            p.bump();
-            p.comma_list(T::RParen, true, false, pattern);
-            p.expect(T::RParen, "`)`");
+            p.nest(sub_patterns);
         }
         Some(T::Int | T::Hex | T::Bin | T::Fixed | T::String | T::Char) => p.bump(),
         Some(T::Ident) if matches!(p.text(), "_" | "true" | "false" | "none" | "back") => p.bump(),
         Some(T::Ident) => {
             path(p);
-            if p.eat(T::LParen) {
-                p.comma_list(T::RParen, true, false, pattern);
-                p.expect(T::RParen, "`)`");
+            if p.at(T::LParen) {
+                p.nest(sub_patterns);
             }
         }
         _ => p.error("a pattern"),
     });
+}
+
+/// `( pattern ("," pattern)* )`, at the `(`.
+fn sub_patterns(p: &mut Parser) {
+    p.bump();
+    p.comma_list(T::RParen, true, false, pattern);
+    p.expect(T::RParen, "`)`");
 }
 
 /// `type: path "?"? | type "[" INT "]" | "ring" "<" type "," INT ">" | text | map | …`.
@@ -116,18 +117,22 @@ pub(super) fn ty(p: &mut Parser) {
     let cp = p.checkpoint();
     p.start(N::Type);
     match p.text() {
+        // A ring is a nesting level, counted at `ring`: the type in it is
+        // the only way back in here.
         "ring" if p.at(T::Ident) => {
-            p.bump();
-            p.expect(T::Lt, "`<`");
-            p.nest(ty);
-            p.expect(T::Comma, "`,`");
-            p.expect(T::Int, "an integer");
-            if p.at(T::Ge) {
-                p.split_current(T::Gt, T::Eq);
-            }
-            if p.expect(T::Gt, "`>`") {
-                p.mark_type_closer();
-            }
+            p.nest(|p| {
+                p.bump();
+                p.expect(T::Lt, "`<`");
+                ty(p);
+                p.expect(T::Comma, "`,`");
+                p.expect(T::Int, "an integer");
+                if p.at(T::Ge) {
+                    p.split_current(T::Gt, T::Eq);
+                }
+                if p.expect(T::Gt, "`>`") {
+                    p.mark_type_closer();
+                }
+            });
         }
         "text" | "map" | "sprite" | "tiles" | "palette" | "sfx" | "song" | "picture" | "font"
             if p.at(T::Ident) =>

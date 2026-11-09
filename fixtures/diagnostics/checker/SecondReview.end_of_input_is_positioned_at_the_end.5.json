@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "SecondReview.test_end_of_input_is_positioned_at_the_end",
+  "code": "D-SYNTAX",
+  "line": 5,
+  "column": 1,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "5:1: D-SYNTAX: unexpected end of input; expected one of ALLOW, ANIM, AWAIT, BREAK, CONTINUE, CUT, EMIT, FOR"
+}

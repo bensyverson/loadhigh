@@ -206,7 +206,7 @@ fn belongs_to_check(case: &Case) -> bool {
 
 #[test]
 fn every_syntactic_checker_case_gives_its_code_at_its_position() {
-    run("checker", 114, belongs_to_check);
+    run("checker", 138, belongs_to_check);
 }
 
 /// S6's syntactic programs: 09 (an `else` on a new line) and 10 (`and`).

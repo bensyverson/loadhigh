@@ -86,7 +86,7 @@ impl SyntaxNode {
 /// How deep a tree may be, counted in nodes from the root: deeper, and the
 /// recursive walks over it (`Debug`, `Clone`, drop, and every later pass)
 /// could overflow the stack. tests/deep.rs has the measurement.
-pub(crate) const MAX_DEPTH: usize = 512;
+pub(crate) const MAX_DEPTH: usize = 1024;
 
 /// Builds a tree from start/token/finish calls; a checkpoint lets the parser
 /// wrap what it has already built in a new node (a binary expression around
