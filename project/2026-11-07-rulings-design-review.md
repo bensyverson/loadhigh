@@ -267,8 +267,18 @@ Ben's answers after gbcli settled its font design ([gbcli's settled design for L
 
 ## Twenty-second round: open questions 14–16 (2026-11-09, ninth session)
 
-Ben accepted each recommendation in 11-open-questions.md ▸ 14–16. Not yet applied to 04, 06 or patterns.md: they ride with the next pattern-table touch (leaf `HwXQiq`'s re-lowering, or the Rust backend, whichever comes first). (Applied 2026-11-09 by leaves `QZEpr1` and `HwXQiq`: 04 §3 and §5 and 06 as Revision 12, patterns.md as Errata 6, and S2's interpreter.)
+Ben accepted each recommendation in 11-open-questions.md ▸ 14–16. Not yet applied to 04, 06 or patterns.md: they ride with the next pattern-table touch (leaf `HwXQiq`'s re-lowering, or the Rust backend, whichever comes first). (Applied 2026-11-09 by leaves `QZEpr1` and `HwXQiq`: 04 §3 and §5 and 06 as Revision 13, patterns.md as Errata 6, and S2's interpreter; corrected 2026-11-09, tenth session: this said Revision 12, the number the fonts took when both landed the same day. Errata 7 followed after an independent review, leaf `mk5GSM`.)
 
 1. **Open question 14: an `emit`'s trail finishes its turn when the handler it enters suspends.** A trail freezes at its turn, never in the middle of one; the trails after it in the walk are frozen (as Errata 5 lowers it and 04 §5 states).
 2. **Open question 15: a `suspend others` reached in an `on hit` freezes the later `on hit` entries of that tick.** Each phase-4 entry tests the freeze bits, as K8's entries do (8 M).
 3. **Open question 16: `Kind.alive` reads false for an actor killed this tick.** K6 takes F1's slot test at the same cost, so one "killed this tick" rule covers queries too.
+
+## Twenty-third round: grammar questions from ldh-syntax (2026-11-09, tenth session)
+
+Building the Rust parser (leaf `Wgw0hj`) found places where `scripts/ldh.lark` and 02 disagree, and a gap in 08. Applying these is leaf `SILAmL`.
+
+1. **Keywords match whole words.** `ldh.lark` matched a keyword with no word boundary where a name cannot stand, so `variable: u8 = 0` read as `var iable` and `gameboy { }` as `game boy`. A bug, not a ruling: the grammar gets word boundaries, as the Rust parser already reads.
+2. **A contextual keyword is not a name where its statement could begin; the checker says so by name.** Where both readings parse (`anim walk` against `anim = 3` at a statement's start; `await fade(x)`), the keyword reading wins, as Lark already does, and 02 is amended to say so. Using the word as a name there is a named diagnostic ("`anim` starts an anim statement here; rename the variable"), not a parse error at the token after. Elsewhere contextual keywords stay ordinary names. Ben chose this over accepting the name by lookahead and over reserving the words, following the precedent of S6's `hud` (Revision 9).
+3. **After `held.`, the grammar takes a button name, `start` included.** Ben: `held.start` uses the reserved word for its reserved use. Reserved words stay illegal as field names in general: inside an actor the owner prefix is optional, so a field named `start` would read as `start = 3`, which Ben judged confusing. `start` also declares the start scene and sets a menu's first cursor position; after `held.` only a button can follow, so it is unambiguous there, as in `on press start`.
+4. **A plain parse error gets a code, D-SYNTAX,** with a message of the shape `unexpected X; expected Y`, so every syntax error is an `ldh_diag::Diagnostic`.
+
