@@ -800,9 +800,6 @@ class Cli(unittest.TestCase):
         self.assertIn("failed: 0", out.getvalue())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class CallablePlacement(unittest.TestCase):
     """A `fn`, `proc` or `task` declared inside an owner or a body is a placement error,
@@ -847,3 +844,39 @@ class CallablePlacement(unittest.TestCase):
         """Guard."""
         self.assertIsNone(gc.check_code(
             self.parser, "fn half(x: u8) -> u8 { return x / 2 }\nproc p() { }\ntask t() { wait 1 }\n"))
+
+
+class ReviewFindings(unittest.TestCase):
+    """The 2026-11-09 code review of 3c0ff92 and 9b40be7: a message naming a parse
+    tree, a placement error missed for a contextual-keyword name, and a malformed
+    scene declaration called a name."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.parser = gc.build_parser()
+
+    def err(self, code):
+        e = gc.check_code(self.parser, code)
+        self.assertIsNotNone(e)
+        return e
+
+    def test_asm_target_twice_names_the_asm(self):
+        e = self.err("asm proc p() {\n  model { x = 1 }\n  gb \"\"\"\nnop\n\"\"\"\n  gb \"\"\"\nnop\n\"\"\"\n}\n")
+        self.assertIn("asm p has two gb bodies", e)
+
+    def test_a_callable_named_by_a_contextual_keyword_is_still_misplaced(self):
+        for code in ("scene S {\n  fn anim() { }\n}\n", "scene S {\n  proc allow() { }\n}\n",
+                     "test T \"t\" in S {\n  fn set() { }\n}\n"):
+            with self.subTest(code=code):
+                e = self.err(code)
+                self.assertIn("D-CALLABLE-NOT-TOP-LEVEL", e)
+                self.assertTrue(e.startswith("2:3:"), e)
+
+    def test_a_malformed_hud_declaration_is_not_called_a_name(self):
+        for code in ("scene S {\n  hud left 1\n}\n", "scene S {\n  messages row 4\n}\n"):
+            with self.subTest(code=code):
+                self.assertNotIn("D-RESERVED-NAME", self.err(code))
+
+
+if __name__ == "__main__":
+    unittest.main()

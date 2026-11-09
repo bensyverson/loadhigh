@@ -228,6 +228,9 @@ def terminate(tokens):
         raise ReservedWordError(prev)
 
 
+_IDENT_TEXT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+
+
 def _callable_or_name(tok, tokens):
     """The error for `fn`, `proc` or `task` lexed as a name where a member starts: a
     misplaced declaration if a name follows, else the word used as a name. Peeking is
@@ -236,7 +239,10 @@ def _callable_or_name(tok, tokens):
         nxt = next(tokens, None)
     except Exception:  # the lexer may refuse the next token in the parser's stale state
         nxt = None
-    if nxt is not None and nxt.type == "IDENT":
+    # A contextual keyword (`anim`, `set`) lexes as its keyword where a member starts,
+    # but it is still a valid name for the misplaced callable.
+    if nxt is not None and (nxt.type == "IDENT" or (
+            _IDENT_TEXT.match(nxt.value) and nxt.value not in RESERVED)):
         return ReservedWordError(tok, declares=nxt.value)
     return ReservedWordError(tok)
 
@@ -323,7 +329,7 @@ def _target_twice(tree):
                 continue
             target = str(body.children[0])
             if target in seen:
-                return (f"{body.meta.line}:{body.meta.column}: D-ASM-TARGET-TWICE: asm {item.children[1]} "
+                return (f"{body.meta.line}:{body.meta.column}: D-ASM-TARGET-TWICE: asm {item.children[0]} "
                         f"has two {target} bodies (the first at line {seen[target]}); a build uses one, "
                         f"so delete the other or tag it for its own target")
             seen[target] = body.meta.line
@@ -423,7 +429,9 @@ def check_code(parser, code):
         # The contextual lexer reports the token before a token it could not lex there;
         # after the keyword `hud` or `messages`, that means the word was used as a name.
         history = getattr(e, "token_history", None) or []
-        if history and _is_scene_decl_keyword(history[-1]):
+        # A word after the keyword is a malformed declaration (`hud left 1`), not a name.
+        bad = str(getattr(e, "char", "") or getattr(e, "token", "") or "")[:1]
+        if history and _is_scene_decl_keyword(history[-1]) and not (bad.isalnum() or bad == "_"):
             k = history[-1]
             return str(ReservedWordError(Tok(k.type, k.value, k.line, k.column)))
         # Where no name may start (an item's first word), the lexer itself refuses `const`
