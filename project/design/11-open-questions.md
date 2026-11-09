@@ -8,15 +8,21 @@ New questions go here with options and a recommendation; ruled ones move to the 
 
 Questions 1 (actor references writable without `&`: yes, option a) and 2 (E beside B: yes) were ruled on 2026-11-07: [rulings doc ▸ Fourth round](../2026-11-07-rulings-design-review.md). What remains is for the main thread, not Ben.
 
-### 4. Two `suspend others` issuers in one tick (found 2026-11-08 lowering T16's union)
+### 4. Two `suspend others` issuers in one tick (found 2026-11-08 lowering T16's union) — ruled 2026-11-09
+
+> **Ruled:** option (a), as recommended: the first issuer in walk order wins; a later issuer that tick is frozen from that statement, and its suspension begins when the first ends ([rulings](../2026-11-07-rulings-design-review.md) ▸ Fourteenth round 3). Applied in [04-semantics.md](04-semantics.md) §5 and [06-compilation.md](06-compilation.md) ▸ Lowering waits (Revision 9). Kept here as the record; nothing remains open under this heading.
 
 Two owners can each reach `suspend others` in the same tick, since phase 3 tests `wSuspend` only at its top (patterns.md ▸ §9 *No row: two `others` issuers at once*). 04 §5's "nested suspensions union" read literally freezes both issuers, a deadlock; S2's interp.py instead lets the later overwrite the earlier, which loses a suspension. Options: (a) **first in walk order wins**: a later issuer that tick is itself frozen from that statement, and its suspension begins when the first ends; (b) the union, accepting the deadlock as the author's bug, with a diagnostic where the checker can see two issuers; (c) last wins. **Recommendation: (a)**, deterministic in walk order and no deadlock; both executors already share the walk order.
 
-### 5. A `kill` of the issuing actor inside its suspend body (found 2026-11-08)
+### 5. A `kill` of the issuing actor inside its suspend body (found 2026-11-08) — ruled 2026-11-09
+
+> **Ruled:** as recommended, a slot's death ends its suspensions ([rulings](../2026-11-07-rulings-design-review.md) ▸ Fourteenth round 4). Applied in [04-semantics.md](04-semantics.md) §5 and [06-compilation.md](06-compilation.md) ▸ Lowering waits (Revision 9). Kept here as the record; nothing remains open under this heading.
 
 The kill ends the trail before the body's end clears the bit, so the scene stays frozen for good, in the lowering and in S2's interp.py. 04 doesn't say whether a kill ends a suspension. **Recommendation: a slot's death ends every suspension it issued** (the runtime clears that site's bit when it frees the slot), as a `goto` already leaves nothing set.
 
-### 6. B and F when the `double` lane drains beside the visible lane (found 2026-11-08, leaf GDCyO9)
+### 6. B and F when the `double` lane drains beside the visible lane (found 2026-11-08, leaf GDCyO9) — ruled 2026-11-09
+
+> **Ruled:** option (b), as recommended, with the switch at **14** bytes rather than "about 13": B stays 170; a tick in which both lanes drain is charged a fixed lane switch L = 14 (59 M ÷ 4.5 = 13.1, rounded up), so that tick's items have 156, the budget S3 measured passing 600/600 (13 would leave 157, unmeasured); F becomes 12 ([rulings](../2026-11-07-rulings-design-review.md) ▸ Fourteenth round 2). Applied in [04-semantics.md](04-semantics.md) §7, [05-runtime-kernels.md](05-runtime-kernels.md) ▸ Background and [06-compilation.md](06-compilation.md) ▸ The target seam and ▸ Budgets (Revision 9). Kept here as the record; nothing remains open under this heading.
 
 S3 built the two-lane drain (spikes/s3, `LANES`): ordering and `pending` match the model, but at B = 170 two lanes overrun line 0's mode 3 (stop markers up to 1,223 M against the 1,160 deadline; `b6_lanes` 99/600). The lane switch measures **59 M** (the double-flip rec estimated 15–25), and drain start 358 M, so part 10's formula gives B = ⌊0.95 × (1,160 − 358 − 59) / 4.5⌋ = **156**; at 156 every run passes 600/600, under lag too. A flip measures 53 M against F = 11 × 4.5 = 49.5 charged. Options: (a) **B = 156 whenever a scene has a `double` map**; (b) **keep B = 170 and charge the switch as a fixed ~13 bytes in any tick where both lanes drain**, so a game without a `double` map, or a tick with one lane, loses nothing; F becomes 12 either way. **Recommendation: (b)**, since the cost is paid only where it is incurred, and the checker already sums per tick. Both B and F are semantic constants (04 §7), so this is Ben's. Evidence: [S3(a)(b) finding](../2026-11-07-spike-s3ab-vblank.md) ▸ R17: the tick lock, the lanes and `pending`.
 
