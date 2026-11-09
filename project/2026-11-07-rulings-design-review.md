@@ -174,4 +174,15 @@ Ben accepted the main thread's recommendations, including the places where they 
 27. **A legend spawn sets the actor's `pos` to its cell's top-left pixel** (S4's G23, open until now). *Why:* the S6 primer review found the primer's example silently depending on it; top-left is how a cell's position is already written (05 ▸ std.grid's precondition).
 28. **`&&` and `||` short-circuit, left to right.** *Why:* the design never said, one S6 error program (07) depends on it, and it is the convention every agent knows from C, Rust and Swift; it also makes `i < n && a[i] != 0` safe.
 
-Still open: the two order questions 04 carries (an `emit` into a later actor's waiting handler, and "generation changed" for a slot killed mid-`for`), to pin when S2 or S0 builds a case. The five decisions the fourth session made while Ben was away remain pending his read.
+Still open: the two order questions 04 carries (an `emit` into a later actor's waiting handler, and "generation changed" for a slot killed mid-`for`), to pin when S2 or S0 builds a case. The five decisions the fourth session made while Ben was away were accepted in the thirteenth round.
+
+## Thirteenth round: the fifth session's open items (2026-11-08, sixth session)
+
+Ben ruled at the start of the sixth session, before the S6(3) run.
+
+1. **The fourth session's five decisions are accepted**: the compiled scheduler walk (Eleventh round 3), the `double` drain once per tick (Eleventh round 4), the actor-order wording correction, keeping 04's `rand` (S1's LFSR an erratum), and S3(e)'s count of two white frames for a fading cut. The design's "pending Ben's read" marks become accepted.
+2. **`animtiles` offsets are assigned in order of rate, smallest first, source order breaking ties** (amends Twelfth round 26, which took source order). *Why:* first come, first served in source order let an author's ordering decide whether declarations collide (every 4, every 4, every 2 collide; every 2 first fits all three); smallest rate first fixes that case with no search and is still a rule both executors state in one line. An exact optimum stays out (a search).
+3. **A bare variant pattern does not match a variant with a payload.** `Heal => …` against `Heal(target: …)` is an error with a `fixable` edit to `Heal(_)`, so there is one spelling and an agent's slip is fixed mechanically. (The frozen S6 catalog predates this; if an S6 subject writes it, the finding records it.)
+4. **A legend spawn of a kind with a `cell` field (`Gridded` and its refinements) sets `cell` to the legend cell's grid coordinates**, alongside ruling 27's `pos`, so a grid actor starts aligned.
+
+Not raised, standing as written: a `goto X seamless` reset over B is D-ANIMTILES-OVER-BUDGET (an error, since writes over B break atomicity), and D-ANIMTILES-BASE-TWICE.
