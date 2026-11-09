@@ -27,10 +27,16 @@ lexes as a keyword).
 
 This file also holds the three pieces of the language that are not in the .lark
 grammar: the newline-termination rule (02-grammar.md ▸ Lexical rules), applied
-as a Lark postlexer over _NL and SEMI tokens, the reserved-word list, and three
-checks after the parse: a scene setting (`map`, `hud`, `messages`) inside an
-actor is D-SCENE-SETTING-IN-ACTOR (rulings ▸ Twelfth round 19); `animtiles`
-frame lists of unequal length are D-ANIMTILES-UNEQUAL-LISTS (Twelfth round 26);
+as a Lark postlexer over _NL and SEMI tokens, the reserved-word list (a
+reserved word as a name is D-RESERVED-NAME, named even where the lexer read
+`hud` or `messages` as a scene declaration's keyword; `const` is
+D-CONST-SPELLING; `else` or `with` starting the line after a `}` is
+D-ELSE-ON-NEW-LINE), and these checks after the parse: a scene setting (`map`,
+`hud`, `messages`) inside an actor is D-SCENE-SETTING-IN-ACTOR (rulings ▸
+Twelfth round 19); `animtiles` frame lists of unequal length are
+D-ANIMTILES-UNEQUAL-LISTS (Twelfth round 26); two `asm` bodies or two `sprite`
+overrides for one target are D-ASM-TARGET-TWICE and D-SPRITE-TARGET-TWICE;
+bare `map` outside a scene's body is D-MAP-OUTSIDE-SCENE (Twelfth round 3);
 and D-PATTERN-MISSING-PAYLOAD (Thirteenth round 3): a match-arm, `if let` or
 `let` sub-pattern with no parentheses that is either a single name that some
 union in the same file declares with a payload, when no payload-free variant
@@ -59,11 +65,19 @@ DEFAULT_PATHS = [os.path.join(REPO, "project", "2026-11-07-loadhigh-design.md")]
 # keyword is contextual: a keyword only where the grammar expects it.
 RESERVED = frozenset(
     """actor as asm await back break const continue cut else emit enum every false fn
-    for game goto if in inout is kill let loop map match menu music none on palette par
-    play pool proc protocol race raster record repeat return rng saved say scene sfx song spawn
-    sprite start suspend table task test text tiles true union until use var wait when
+    for game goto hud if in inout is kill let loop map match menu messages music none on palette
+    par play pool proc protocol race raster record repeat return rng saved say scene sfx song
+    spawn sprite start suspend table task test text tiles true union until use var wait when
     while with yield""".split()
 )
+# Reserved words that also open a scene declaration (`hud top 1`, `messages rows 4 at row 14`).
+# Where a member may start, the contextual lexer reads them as that keyword, so a name such
+# as `hud()` in a scene body fails on the token after the keyword; these words say what the
+# keyword opens, so the refusal can name the word (rulings ▸ Fourteenth round 1; S6 gap 8).
+SCENE_DECL_WORDS = {
+    "hud": "it opens a scene's HUD declaration, hud top 1",
+    "messages": "it opens a scene's message-box declaration, messages rows 4 at row 14",
+}
 
 # A newline after one of these continues the statement. The rule looks only at
 # the token before the newline, never at the next one: Lark's contextual lexer
@@ -100,10 +114,33 @@ class FenceError(Exception):
     pass
 
 
+# Reserved words that continue the statement on the line before, as in Go (02 ▸ Lexical rules).
+JOINS_PREVIOUS_LINE = frozenset(("else", "with"))
+
+
 class ReservedWordError(Exception):
-    def __init__(self, tok):
-        super().__init__(f"{tok.line}:{tok.column}: `{tok.value}` is a reserved word")
+    """A reserved word where a name was written: D-RESERVED-NAME, or D-CONST-SPELLING for
+    `const`, which is reserved so that its own diagnostic can fix it, or D-ELSE-ON-NEW-LINE
+    for a reserved `else` or `with` that starts the line after a `}` (08 ▸ catalog)."""
+
+    def __init__(self, tok, after_brace_line=False):
+        if after_brace_line and tok.value in JOINS_PREVIOUS_LINE:
+            msg = (f"D-ELSE-ON-NEW-LINE: {tok.value} must share a line with the }} before it; "
+                   f"ldh fix joins them")
+        elif tok.value == "const":
+            msg = "D-CONST-SPELLING: const is not a declaration in LoadHigh; write let"
+        else:
+            why = SCENE_DECL_WORDS.get(tok.value)
+            why = f" ({why})" if why else ""
+            msg = f"D-RESERVED-NAME: `{tok.value}` is a reserved word{why}; rename it"
+        super().__init__(f"{tok.line}:{tok.column}: {msg}")
         self.tok = tok
+
+
+def _is_scene_decl_keyword(tok):
+    """True for `hud` or `messages` lexed as the keyword, not as a name."""
+    return (tok is not None and tok.type != "IDENT" and tok.type not in LITERAL_TYPES
+            and tok.value in SCENE_DECL_WORDS)
 
 
 _FENCE_OPEN = re.compile(r"^(\s*)```ldh\s*$")
@@ -149,12 +186,16 @@ def terminate(tokens):
     """Apply the newline rule, streaming: _NL and SEMI become TERM, runs of TERM
     collapse to one, and no TERM follows an opener or starts the file."""
     prev = None  # the last token yielded, TERM included
+    after_brace = False  # prev is a TERM that ended a line closing with `}`
+    opens_member = True  # prev starts a line or follows `{`, where a scene declaration may begin
     angles = 0  # open `ring<` type brackets (S4 edit E2)
     prev_closes_type = False  # prev is the `>` that closed a `ring<…>`, not an operator
     for tok in tokens:
         if tok.type == "IDENT" and tok.value in RESERVED:
-            raise ReservedWordError(tok)
+            raise ReservedWordError(tok, after_brace_line=after_brace)
         if tok.type in ("_NL", "SEMI"):
+            if opens_member and _is_scene_decl_keyword(prev):
+                raise ReservedWordError(prev)  # `hud` alone: a name, since no declaration ends there
             if prev is None or prev.type == "TERM":
                 continue
             if tok.type == "_NL" and _continues_after(prev) and not prev_closes_type:
@@ -167,7 +208,11 @@ def terminate(tokens):
             angles -= 1
             closes = True
         yield tok
+        opens_member = prev is None or prev.type == "TERM" or prev.value == "{"
+        after_brace = tok.type == "TERM" and prev is not None and prev.value == "}"
         prev, prev_closes_type = tok, closes
+    if opens_member and _is_scene_decl_keyword(prev):
+        raise ReservedWordError(prev)
 
 
 def _grammar(grammar_text):
@@ -239,7 +284,45 @@ def check_tree(tree):
                         f"animtiles {decl.children[0]}: ({lists[0].children[0]}, …) has {first} frames "
                         f"and ({lst.children[0]}, …) has {len(lst.children)}; the lists step together, "
                         f"so each needs the same count")
-    return _bare_payload_pattern(tree)
+    return _target_twice(tree) or _map_outside_scene(tree) or _bare_payload_pattern(tree)
+
+
+def _target_twice(tree):
+    """One raw body per target in an `asm` item, one override per target on a `sprite`:
+    a second would be parsed and never used (08 ▸ D-ASM-TARGET-TWICE, D-SPRITE-TARGET-TWICE)."""
+    for item in tree.find_data("asm_item"):
+        seen = {}
+        for body in item.children:
+            if getattr(body, "data", None) != "asm_body":
+                continue
+            target = str(body.children[0])
+            if target in seen:
+                return (f"{body.meta.line}:{body.meta.column}: D-ASM-TARGET-TWICE: asm {item.children[1]} "
+                        f"has two {target} bodies (the first at line {seen[target]}); a build uses one, "
+                        f"so delete the other or tag it for its own target")
+            seen[target] = body.meta.line
+    for sprite in tree.find_data("sprite"):
+        kids, seen = sprite.children, set()
+        for tok, nxt in zip(kids, kids[1:]):
+            # An override is a target name followed by its file; frame names follow `(`.
+            if getattr(tok, "type", None) == "IDENT" and getattr(nxt, "type", None) == "STRING" \
+                    and tok is not kids[0]:
+                if str(tok) in seen:
+                    return (f"{tok.line}:{tok.column}: D-SPRITE-TARGET-TWICE: sprite {kids[0]} names "
+                            f"an override for {tok} twice; a build uses one, so delete the other")
+                seen.add(str(tok))
+    return None
+
+
+def _map_outside_scene(tree):
+    """Bare `map` is the current scene's map, so it means something only in a scene's body
+    (03 ▸ Asset handles; rulings ▸ Twelfth round 3); elsewhere it is D-MAP-OUTSIDE-SCENE."""
+    inside = {id(n) for scene in tree.find_data("scene") for n in scene.find_data("scene_map")}
+    for n in tree.find_data("scene_map"):
+        if id(n) not in inside:
+            return (f"{n.meta.line}:{n.meta.column}: D-MAP-OUTSIDE-SCENE: bare map names the current "
+                    f"scene's map only inside a scene's body; name the scene (Level.map) or pass the map in")
+    return None
 
 
 def _bare_payload_pattern(tree):
@@ -311,6 +394,17 @@ def check_code(parser, code):
     except ReservedWordError as e:
         return str(e)
     except UnexpectedInput as e:
+        # The contextual lexer reports the token before a token it could not lex there;
+        # after the keyword `hud` or `messages`, that means the word was used as a name.
+        history = getattr(e, "token_history", None) or []
+        if history and _is_scene_decl_keyword(history[-1]):
+            k = history[-1]
+            return str(ReservedWordError(Tok(k.type, k.value, k.line, k.column)))
+        # Where no name may start (an item's first word), the lexer itself refuses `const`
+        # before the postlexer sees it; it still gets its own diagnostic.
+        got = getattr(e, "token", None)
+        if got is not None and getattr(got, "type", None) == "IDENT" and got.value == "const":
+            return str(ReservedWordError(Tok(got.type, got.value, got.line, got.column)))
         got = getattr(e, "token", None)
         got = f"unexpected `{got}`" if got is not None else "unexpected input"
         exp = sorted(getattr(e, "expected", None) or getattr(e, "allowed", None) or [])

@@ -66,8 +66,9 @@ tiles: "tiles" IDENT ("from" STRING)? "(" IDENT ("," IDENT)* ")"
 // Two or more frames: the first is the base tile kind the map shows, and a step copies the
 // next frame's pixels into its tile data (04 §7 ▸ Background tile animation). One frame
 // animates nothing, so it does not parse. Several lists animate several bases in lockstep
-// (rulings ▸ Twelfth round 26); the checker refuses lists of unequal length.
-animtiles: "animtiles" IDENT animframes+ "every" INT
+// (rulings ▸ Twelfth round 26); the checker refuses lists of unequal length. A long
+// declaration may wrap: a line break is allowed between lists and before `every`.
+animtiles: "animtiles" IDENT animframes (TERM? animframes)* TERM? "every" INT
 animframes: "(" IDENT ("," IDENT)+ ")"
 picture: "picture" IDENT SIZE "from" STRING
 font: "font" IDENT "from" STRING
@@ -99,6 +100,8 @@ owner_body: (member (TERM member)*)? TERM?
 ?member: scene_decl | field | handler | stmt
 // Scene settings parse in any owner body; ldh_grammar_check.check_tree rejects one inside an
 // actor (D-SCENE-SETTING-IN-ACTOR; rulings ▸ Twelfth round 19). `map`: rulings ▸ Sixth round 1.
+// All three words are reserved (`hud`, `messages`: rulings ▸ Fourteenth round 1), so a member
+// that starts with one and does not go on as a declaration is D-RESERVED-NAME, not a parse error.
 ?scene_decl: "map" IDENT ("[" expr "]")? -> map_decl
           | "hud" ("top" | "bottom") INT -> hud_decl
           | "messages" "rows" INT "at" "row" INT -> messages_decl
@@ -128,11 +131,15 @@ test_stmt: "press" button ("," button)*
          | "tick" expr
          | "expect" "within" expr ":" expr
          | "expect" expr
-         | "screen" STRING ("masking" IDENT ("," IDENT)*)?
+         | "screen" STRING ("masking" mask ("," mask)*)?
          | "set" place "=" expr
          | "seed" INT
          | "sram" STRING
          | "power_cycle"
+
+// A region a screenshot comparison ignores (07 ▸ ldh test: sprites, hud, edits); `hud` is
+// reserved (rulings ▸ Fourteenth round 1), so it is spelled out here.
+mask: IDENT | "hud"
 
 // ---- statements ------------------------------------------------------------
 
@@ -144,7 +151,8 @@ block: "{" (stmt (TERM stmt)*)? TERM? "}"
      | text_stmt | await_stmt | wait_stmt | yield_stmt | race_stmt | par_stmt
      | suspend_stmt | cut_stmt | allow_stmt | call_stmt
 
-// `await …` and `spawn …` are right-hand sides, never sub-expressions: their tails
+// `await …` and `spawn …` are right-hand sides (and a spawn the scrutinee of `if let`),
+// never sub-expressions: their tails
 // (`say expr`, `menu … start expr`, `(args)`, `in pool`) are open-ended, so inside an
 // expression the parser could not tell `await say a || b` from `(await say a) || b`.
 // `let` binds a constant, `var` a mutable local (rulings ▸ Seventh round)
@@ -156,7 +164,8 @@ assign_op: "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" |
 place: IDENT | place "." IDENT | place "[" expr "]"
 call_stmt: place "(" args? ")"
 if_stmt: "if" expr block ("else" "if" expr block)* ("else" block)?
-if_let: "if" "let" pattern "=" expr block ("else" block)?
+// A spawn may be the scrutinee, `if let k = spawn K in ks { … }` (rulings ▸ Fourteenth round 1).
+if_let: "if" "let" pattern "=" (expr | spawn_expr) block ("else" block)?
 match_stmt: "match" expr "{" (arm (_arm_sep arm)*)? _arm_sep? "}"
 _arm_sep: TERM | ","
 arm: pattern ("if" expr)? "=>" (expr | block)

@@ -632,6 +632,124 @@ class BarePayloadPattern(unittest.TestCase):
             ["Fight(_, _)", "Fire", "Heal", "Run"], prefix="enum Spell { Heal, Bolt }\n")))
 
 
+class FourteenthRound(unittest.TestCase):
+    """Surface changes from rulings ▸ Fourteenth round 1 (2026-11-09; S6 design gaps 5
+    and 8) and the grammar review's ruling-free gaps (08's principle "nothing parsed is
+    ignored"; sixth-session handoff ▸ The review's design gaps). Tests marked Guard were
+    green before the change and only pin that it kept a form."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.parser = gc.build_parser()
+
+    def ok(self, code):
+        err = gc.check_code(self.parser, code)
+        self.assertIsNone(err, err)
+
+    def bad(self, code, needle=None, at=None):
+        err = gc.check_code(self.parser, code)
+        self.assertIsNotNone(err)
+        if needle is not None:
+            self.assertIn(needle, err)
+        if at is not None:
+            self.assertTrue(err.startswith(at), err)
+        return err
+
+    # S6 gap 5: a spawn may be the scrutinee of `if let`, the Swift idiom.
+    def test_if_let_narrows_a_spawn(self):
+        self.ok("scene S {\n  if let k = spawn K in ks { k.hp = 1 } else { goto Title }\n}\n")
+        self.ok("proc f() {\n  if let s = spawn Slime(pos: (8, 16)) in slimes {\n    s.hp = 2\n  }\n}\n")
+        self.ok("proc f() { if let b = spawn Ball { b.vx = 1 } }\n")
+
+    def test_spawn_is_still_not_a_sub_expression_of_if_let(self):
+        """Guard: green before the change; spawn stays a whole right-hand side."""
+        self.bad("proc f() { if let k = 1 + spawn K { } }\n")
+        self.bad("proc f() { if spawn K { } }\n")
+
+    # S6 gap 8 and R24's fallback: `hud` and `messages` are reserved.
+    def test_hud_and_messages_as_declared_names_are_refused(self):
+        for code in ("var hud: u8 = 0\n", "proc hud() { }\n", "proc f() { let messages = 1 }\n",
+                     "record R { messages: u8 }\n"):
+            with self.subTest(code=code):
+                self.bad(code, "D-RESERVED-NAME")
+
+    def test_a_call_named_hud_in_a_scene_body_is_refused_by_name(self):
+        # Where a scene declaration may start, `hud` lexes as the keyword, so the
+        # refusal must still name the word, not the `(` after it.
+        err = self.bad("scene S {\n  hud()\n}\n", "D-RESERVED-NAME", at="2:3:")
+        self.assertIn("`hud`", err)
+
+    def test_a_field_named_messages_in_an_actor_is_refused_by_name(self):
+        err = self.bad("actor A 8x8 {\n  messages: u8 = 0\n}\n", "D-RESERVED-NAME", at="2:3:")
+        self.assertIn("`messages`", err)
+
+    def test_a_bare_hud_on_its_own_line_is_refused_by_name(self):
+        self.bad("scene S {\n  hud\n  x = 1\n}\n", "D-RESERVED-NAME", at="2:3:")
+        self.bad("scene S {\n  messages = 3\n}\n", "D-RESERVED-NAME", at="2:3:")
+
+    def test_the_newline_rule_refuses_hud_as_an_identifier(self):
+        for word in ("hud", "messages"):
+            with self.subTest(word=word):
+                with self.assertRaises(gc.ReservedWordError):
+                    list(gc.terminate(toks(("IDENT", word))))
+
+    def test_a_screen_test_still_masks_the_hud(self):
+        # 07 ▸ ldh test: `screen "file.png" masking sprites|hud|edits`; `hud` there names
+        # the HUD region, the scroller's X2 (spikes/s4/scroller.ldh).
+        self.ok("test X2 \"end\" in Level {\n  screen \"x2.png\" masking sprites, hud\n  screen \"y.png\" masking hud\n}\n")
+
+    def test_every_reserved_name_carries_a_code(self):
+        self.bad("var loop: u8 = 1\n", "D-RESERVED-NAME")
+        self.bad("const SPEED: fx = 1.5\n", "D-CONST-SPELLING")
+
+    def test_else_on_a_new_line_is_not_called_a_name(self):
+        # spikes/s6/errors/09.ldh: a reserved word at a statement start is not always a
+        # name; `else` after a `}` line is D-ELSE-ON-NEW-LINE (02 ▸ Error recovery).
+        # (`finally` is contextual, so on its own line it is a name and fails later.)
+        for word in ("else", "with"):
+            with self.subTest(word=word):
+                err = self.bad(f"proc f() {{\n  if a {{ x = 1 }}\n  {word} {{ x = 2 }}\n}}\n",
+                               "D-ELSE-ON-NEW-LINE", at="3:3:")
+                self.assertNotIn("D-RESERVED-NAME", err)
+
+    # The review's gaps: input that parsed and was silently ignored.
+    def test_an_asm_body_tagged_twice_for_one_target_is_refused(self):
+        err = self.bad("asm proc p() {\n  model { x = 1 }\n  gb \"\"\"\nnop\n\"\"\"\n  gb \"\"\"\nnop\n\"\"\"\n}\n",
+                       "D-ASM-TARGET-TWICE", at="6:3:")
+        self.assertIn("gb", err)
+
+    def test_a_sprite_override_named_twice_for_one_target_is_refused(self):
+        err = self.bad("sprite s 8x8 from \"a.png\" dmg \"a.png\" dmg \"b.png\" (idle)\n",
+                       "D-SPRITE-TARGET-TWICE", at="1:39:")
+        self.assertIn("dmg", err)
+
+    def test_bare_map_outside_a_scene_is_refused(self):
+        for code, at in (("fn f() -> map { return map }\n", "1:24:"),
+                         ("let m = map\n", "1:9:"),
+                         ("actor A 8x8 {\n  every frame { let t = tile_at(map, 1, 2) }\n}\n", "2:33:")):
+            with self.subTest(code=code):
+                self.bad(code, "D-MAP-OUTSIDE-SCENE", at=at)
+
+    def test_bare_map_inside_a_scene_and_named_maps_outside_still_parse(self):
+        """Guard: green before the check; pins what it must not refuse."""
+        self.ok("scene Level {\n  map LEVELS[k]\n  every frame { let t = tile_at(map, 1, 2) }\n}\n"
+                "fn level() -> map { return Level.map }\nvar shown: map = level1\n")
+
+    # Review nit: `animtiles` lists may wrap across lines.
+    def test_animtiles_lists_wrap_across_lines(self):
+        code = ("animtiles waterfall (fall_top1, fall_top2)\n"
+                "  (fall_body1, fall_body2)\n"
+                "  every 4\n"
+                "animtiles waves (water, water2) every 16\n")
+        self.ok(code)
+        tree = self.parser.parse(code)
+        self.assertEqual([[str(t) for t in lst.children] for lst in tree.find_data("animframes")],
+                         [["fall_top1", "fall_top2"], ["fall_body1", "fall_body2"], ["water", "water2"]])
+
+    def test_wrapped_animtiles_lists_of_unequal_length_are_still_refused(self):
+        self.bad("animtiles w (a1, a2)\n  (b1, b2, b3) every 4\n", "D-ANIMTILES-UNEQUAL-LISTS", at="2:3:")
+
+
 class Cli(unittest.TestCase):
     """main() counts blocks, prints the summary and sets the exit code."""
 
