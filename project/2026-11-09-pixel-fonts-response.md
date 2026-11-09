@@ -69,6 +69,12 @@ gbcli's design rejected a sidecar because it can disagree with the art (its A4).
 
 **The built-in font.** It ships ASCII 32–126 plus a set of symbols (`♥ ● ▼ ▶` today, likely arrows and button icons), drawn originally for LoadHigh, as a `.pixels` file so its symbols have names. Kana could ship as a second built-in font if Japanese is an edition-1 goal. Kanji come by import, not built in.
 
+**Diacritics** (Ben, later the same day: don't over-index on Japanese; how would diacritics work?).
+- **One glyph per accented letter on the cartridge.** After NFC, `é`, `ü`, `ñ` and `ç` are each one character and one glyph, drawn in the 8×8 cell like any other. There is no combining at run time, so the renderer, the interpreter and the oracle never position a mark. Since only used glyphs reach the ROM, a game in French pays for its dozen accented letters and no others.
+- **Composed at build time, so nobody draws two hundred letters.** A font may draw the combining marks as glyphs of their own (`glyph U+0301` for the acute, `U+0308` for the diaeresis, `U+0327` for the cedilla). When a string needs `é` and the font has no `é` glyph, the build makes one by laying the mark's pixels over `e`'s, with `e`'s width. A font that draws `é` itself overrides the composed one. About a dozen marks then cover Latin-1 and most of Latin Extended-A. A sequence with no precomposed form in Unicode (a letter plus two marks) is keyed as its whole cluster and composed the same way.
+- **Capitals are the font's problem, and the build reports it.** An 8-px cell leaves room for a mark above a capital only if the capitals are short (5–6 px) or the marks sit in the cell's top row. When a mark's pixels land on the base's ink, the build warns, naming the glyph (`É: the acute overlaps E at row 1`), and the author draws that one by hand. A person sees the composed glyphs in `gbcli font --preview`, and an agent can promote one to its own `.pixels` block and edit it.
+- **This is gbcli's build, not LoadHigh's language.** LoadHigh asks for the glyphs its strings use, and gbcli returns them composed or drawn. The manifest should say which, so `ldh check` can pass on the overlap warning.
+
 **Who owns what.** gbcli owns the formats: the font kind, the `.chars` sidecar, `.pixels` glyph blocks, BDF import, preview. LoadHigh owns the language side: NFC, the named-glyph escape, subsetting and string encoding, wrapping, and the missing-glyph diagnostic.
 
 ## Questions for Ben
