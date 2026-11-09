@@ -124,7 +124,7 @@ The corpus is to check clean, but at marked gaps it uses names no part declares:
 
 ### 22. Which single names a `let` pattern resolves before binding (found 2026-11-09, leaf YMuyXe) — ruled 2026-11-09
 
-> **Ruled:** the reading must be unambiguous; binding a name that is a member of an enum in scope is an error, so `let down = …` is refused and the corpus renames it (Twenty-fourth round 4). Applying it is leaf `4iXlod`, question 19 leaf `MtMvWz` ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-fourth round).
+> **Ruled, then revised the same day:** members and variants are written Swift-style, `.down` in a typed context or `Dir.down`, and a bare name in a pattern always binds (Twenty-fifth round 1, replacing Twenty-fourth round 4's "binding an enum member's name is an error"). `let down = …` is legal again. Applying it is leaf `4iXlod`, question 19 leaf `MtMvWz` ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-fourth round).
 
 03 ▸ Unions: "a single name in a pattern resolves to a variant in scope before it is taken as a new binder", and 03 ▸ Enums writes members qualified "except as `match` patterns". The corpus binds `let down = try_move(&p, 0, 1)` (`round3-blocks.ldh:75`), `let up = …` and `let fled = …` (`rpg.ldh`), where `down`, `up` (Dir) and `fled` (Outcome) are enum members. **Recommendation:** a single name resolves to a union variant in every pattern, and to an enum member only in a `match` arm; elsewhere it binds. ldh-check does this.
 
