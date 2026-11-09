@@ -1,33 +1,68 @@
-//! `ldh help exit-codes`: the house exit-code table, verbatim (07 ▸ Verbs ▸
-//! Exit codes).
+//! The house exit codes (07 ▸ Verbs ▸ Exit codes): the type `ldh` exits
+//! with, and the table `ldh help exit-codes` prints from it.
+
+use serde::Serialize;
 
 use crate::page::ExitCodeRow;
 
-/// The table. When the executable gains its typed exit code (leaf 7v99iF),
-/// this page should render from that type rather than restate it.
-pub(crate) const ROWS: &[ExitCodeRow] = &[
-    ExitCodeRow {
-        code: 0,
-        meaning: "success",
-    },
-    ExitCodeRow {
-        code: 1,
-        meaning: "clean negative",
-    },
-    ExitCodeRow {
-        code: 2,
-        meaning: "usage",
-    },
-    ExitCodeRow {
-        code: 3,
-        meaning: "conflict or budget",
-    },
-    ExitCodeRow {
-        code: 4,
-        meaning: "target unreadable or unbuildable",
-    },
-    ExitCodeRow {
-        code: 5,
-        meaning: "environment",
-    },
-];
+/// How an `ldh` run ended, as the house table numbers it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ExitCode {
+    Success,
+    /// The check ran and the answer is no: an error was found.
+    No,
+    /// The invocation itself was malformed.
+    Usage,
+    Conflict,
+    /// The target could not be read or built.
+    Unreadable,
+    Environment,
+}
+
+impl ExitCode {
+    /// Every code, in the table's order.
+    pub const ALL: &'static [ExitCode] = &[
+        ExitCode::Success,
+        ExitCode::No,
+        ExitCode::Usage,
+        ExitCode::Conflict,
+        ExitCode::Unreadable,
+        ExitCode::Environment,
+    ];
+
+    /// The process exit status.
+    pub const fn code(self) -> u8 {
+        match self {
+            ExitCode::Success => 0,
+            ExitCode::No => 1,
+            ExitCode::Usage => 2,
+            ExitCode::Conflict => 3,
+            ExitCode::Unreadable => 4,
+            ExitCode::Environment => 5,
+        }
+    }
+
+    /// The table's wording.
+    pub const fn meaning(self) -> &'static str {
+        match self {
+            ExitCode::Success => "success",
+            ExitCode::No => "clean negative",
+            ExitCode::Usage => "usage",
+            ExitCode::Conflict => "conflict or budget",
+            ExitCode::Unreadable => "target unreadable or unbuildable",
+            ExitCode::Environment => "environment",
+        }
+    }
+}
+
+/// The rows of `ldh help exit-codes`.
+pub(crate) fn rows() -> Vec<ExitCodeRow> {
+    ExitCode::ALL
+        .iter()
+        .map(|c| ExitCodeRow {
+            code: c.code(),
+            meaning: c.meaning(),
+        })
+        .collect()
+}

@@ -1,0 +1,28 @@
+ldh check: parse and type a game, and print its diagnostics
+
+USAGE
+  ldh check [PATH] [--deny-warnings] [--json]
+
+PATH is a game directory (default .), whose .ldh files, in every folder
+but hidden ones, are checked together as one game, or a single .ldh file.
+Each diagnostic gives the file, line and column, the item it is in, its
+code, the message and a remedy: FILE:LINE:COL in ITEM: error[CODE]: ...
+ldh help CODE explains a code. Then one rev: line per file gives its
+content hash.
+
+CLASS
+  read: never changes a file; needs no build
+
+FLAGS
+  --deny-warnings  count warnings as errors; they print as error[W-...]
+  --json           print {files, errors, warnings, lints} as one line of JSON
+
+EXIT
+  0  no errors; warnings never change it
+  1  at least one error
+  2  an unknown flag, or more than one PATH
+  4  PATH is missing or unreadable, or holds no .ldh file
+
+EXAMPLE
+  ldh check pong
+    checks every .ldh file under pong/; exit 1 if any has an error

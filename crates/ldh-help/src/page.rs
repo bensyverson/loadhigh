@@ -4,6 +4,8 @@
 use ldh_diag::{Code, Fixability, Severity};
 use serde::Serialize;
 
+use crate::verb::VerbPage;
+
 /// One answer of `ldh help`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -20,6 +22,19 @@ pub enum Page {
     Code(CodePage),
     /// `ldh help exit-codes`: the house table.
     ExitCodes { rows: Vec<ExitCodeRow> },
+    /// `ldh help codes`: every code in the catalog, one row each.
+    Codes { codes: Vec<CodeRow> },
+    /// `ldh help <verb>`, the same as `ldh <verb> --help`.
+    Verb(VerbPage),
+}
+
+/// One line of `ldh help codes`: a code, its severity and its message
+/// template, the columns a reader picks a code page by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct CodeRow {
+    pub code: Code,
+    pub severity: Severity,
+    pub message: &'static str,
 }
 
 /// One line of a list: the name to type after `ldh help` and what it holds.

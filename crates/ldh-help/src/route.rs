@@ -9,29 +9,32 @@ use crate::near::near;
 use crate::page::Page;
 use crate::recipe;
 use crate::topic::Topic;
-
-/// The verbs of 07 ▸ Verbs, whose pages (`ldh help <verb>`, the same as
-/// `ldh <verb> --help`) are not built yet. When the executable's argument
-/// parser (leaf 7v99iF) gains its typed verb list, take it from there.
-const VERBS: &[&str] = &[
-    "help", "doctor", "version", "check", "lint", "budget", "ir", "fmt", "assets", "new", "fix",
-    "run", "test", "build", "trace", "oracle", "measure",
-];
+use crate::verb::Verb;
 
 /// The words after `help` that are layers rather than topics.
 const RECIPES: &str = "recipes";
+const CODES: &str = "codes";
 const STD: &str = "std";
 const SCHEMA: &str = "schema";
 
 /// The page `ldh help <words…>` shows: the topic list, a topic, the recipe
-/// goals or the recipes a word matches, a code page, or the exit codes.
+/// goals or the recipes a word matches, the code list, a code page, or the
+/// exit codes. Every name is read without case.
 pub fn help(words: &[&str]) -> Result<Page, HelpError> {
-    let Some((&first, rest)) = words.split_first() else {
+    let Some((&typed, rest)) = words.split_first() else {
         let topics = Topic::ALL.iter().map(|t| t.row()).collect();
         return Ok(Page::Topics { topics });
     };
+    let lower = typed.to_lowercase();
+    let first = lower.as_str();
     match first {
         RECIPES => return recipes(rest),
+        CODES => {
+            no_more(rest, "ldh help codes")?;
+            return Ok(Page::Codes {
+                codes: code_page::rows(),
+            });
+        }
         STD => return Err(HelpError::NotBuilt { layer: Layer::Std }),
         SCHEMA => {
             return Err(HelpError::NotBuilt {
@@ -40,23 +43,27 @@ pub fn help(words: &[&str]) -> Result<Page, HelpError> {
         }
         _ => {}
     }
-    if let Some(&verb) = VERBS.iter().find(|&&v| v == first) {
-        return Err(HelpError::NotBuilt {
-            layer: Layer::Verb { verb },
-        });
+    if let Some(verb) = Verb::from_name(first) {
+        no_more(rest, "ldh help <verb>")?;
+        return match verb.page() {
+            Some(page) => Ok(Page::Verb(page)),
+            None => Err(HelpError::NotBuilt {
+                layer: Layer::Verb { verb: verb.name() },
+            }),
+        };
     }
-    if let Some(word) = code_page::code_word(first) {
+    if let Some(word) = code_page::code_word(typed) {
         no_more(rest, "ldh help <CODE>")?;
-        return code(first, &word);
+        return code(typed, &word);
     }
     let Some(topic) = Topic::from_name(first) else {
-        return Err(unknown_topic(first));
+        return Err(unknown_topic(typed, first));
     };
     no_more(rest, "ldh help <topic>")?;
     Ok(match topic.doc() {
         Some(doc) => Page::Topic(doc),
         None => Page::ExitCodes {
-            rows: exit_codes::ROWS.to_vec(),
+            rows: exit_codes::rows(),
         },
     })
 }
@@ -112,16 +119,17 @@ fn code(typed: &str, name: &str) -> Result<Page, HelpError> {
     }
 }
 
-/// The error for a word that names nothing; near names come from every
-/// word `ldh help` takes first, the list from the topics.
-fn unknown_topic(word: &str) -> HelpError {
+/// The error for a word (`typed`, `lower` lowercased) that names nothing;
+/// near names come from every word `ldh help` takes first, the list from
+/// the topics.
+fn unknown_topic(typed: &str, lower: &str) -> HelpError {
     let topics = Topic::names();
     let mut candidates = topics.clone();
-    candidates.extend([RECIPES, STD, SCHEMA]);
-    candidates.extend(VERBS);
+    candidates.extend([RECIPES, CODES, STD, SCHEMA]);
+    candidates.extend(Verb::ALL.iter().map(|v| v.name()));
     HelpError::UnknownTopic {
-        word: word.to_owned(),
-        near: near(word, &candidates),
+        word: typed.to_owned(),
+        near: near(lower, &candidates),
         topics,
     }
 }

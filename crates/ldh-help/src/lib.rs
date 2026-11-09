@@ -1,6 +1,8 @@
 //! Topics, recipes and code pages, embedded; the routing and rendering behind
 //! `ldh help` (design part 07 ▸ Documentation layers).
 //!
+//! [`primer`] is what bare `ldh` prints. [`Verb`] is the verb list the
+//! executable parses with, and [`ExitCode`] the house exit codes it ends with.
 //! [`help`] takes the words after `ldh help` and gives a typed [`Page`], or a
 //! [`HelpError`] that is always a usage error (exit 2) carrying the nearest
 //! names and the full list. A page renders to text with [`Page::text`] and
@@ -26,12 +28,17 @@ mod error;
 mod exit_codes;
 mod near;
 mod page;
+mod primer;
 mod recipe;
 mod render;
 mod route;
 mod text;
 mod topic;
+mod verb;
 
 pub use error::{HelpError, Layer, USAGE_EXIT};
-pub use page::{CodePage, Doc, Example, ExitCodeRow, FixKind, Page, Role, Row};
+pub use exit_codes::ExitCode;
+pub use page::{CodePage, CodeRow, Doc, Example, ExitCodeRow, FixKind, Page, Role, Row};
+pub use primer::primer;
 pub use route::help;
+pub use verb::{Class, Flag, Verb, VerbPage, Worked};

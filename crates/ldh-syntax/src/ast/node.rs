@@ -76,16 +76,12 @@ impl<'a> Node<'a> {
         })
     }
 
-    /// The byte range of the node's significant text.
+    /// The byte range of the node's significant text, found by descent to
+    /// its first and last significant tokens: it costs the node's depth, not
+    /// its size.
     pub fn range(self) -> (usize, usize) {
-        let tokens = self.node.tokens();
-        let significant = |t: &&Token| !t.kind.is_trivia() && t.kind != TokenKind::Semi;
-        let start = tokens.iter().find(significant).map_or(0, |t| t.start);
-        let end = tokens
-            .iter()
-            .rev()
-            .find(significant)
-            .map_or(start, |t| t.end());
+        let start = self.node.first_token().map_or(0, |t| t.start);
+        let end = self.node.last_token().map_or(start, |t| t.end());
         (start, end)
     }
 

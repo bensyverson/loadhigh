@@ -18,6 +18,7 @@ dependencies = [
  "ldh-fix",
  "ldh-fmt",
  "ldh-gb",
+ "ldh-help",
  "ldh-interp",
  "ldh-ir",
  "ldh-lint",

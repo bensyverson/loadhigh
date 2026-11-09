@@ -1,6 +1,7 @@
 //! Every name a help text cites resolves (07 ▸ Documentation layers, rule
 //! 2): codes in the catalog, topics and recipes in their lists, and every
-//! `ldh help …` a text tells the reader to type. And every text file under
+//! `ldh help …` a rendered page or a catalog remedy (`(ldh help D-…)`, 07 ▸
+//! Documentation layers ▸ Codes) tells the reader to type. And every text file under
 //! `text/` is reachable through routing, so none sits unembedded or untested.
 //! `std` names wait for ldh-std; no text cites one yet.
 
@@ -11,7 +12,7 @@ use std::fs;
 use std::path::Path;
 
 use ldh_diag::Code;
-use ldh_help::{Doc, help};
+use ldh_help::{Doc, Page, help};
 
 /// The words of `text` shaped like a diagnostic code: `D-`, `W-` or `L-`
 /// then capitals, digits and hyphens.
@@ -26,15 +27,43 @@ fn code_like(text: &str) -> Vec<String> {
 }
 
 /// Every `ldh help …` command in `text`, as its words after `help`, up to
-/// the end of the line or a closing backtick.
+/// the end of the line, a closing backtick or punctuation, and before the
+/// first placeholder (`<topic>`, `[<word>]`), which names no page.
 fn help_commands(text: &str) -> Vec<Vec<String>> {
     text.match_indices("ldh help")
         .map(|(i, m)| {
             let rest = &text[i + m.len()..];
-            let end = rest.find(['\n', '`', ')', ',', ';']).unwrap_or(rest.len());
-            rest[..end].split_whitespace().map(str::to_owned).collect()
+            let end = rest
+                .find(['\n', '`', ')', ',', ';', ':'])
+                .unwrap_or(rest.len());
+            rest[..end]
+                .split_whitespace()
+                .take_while(|w| !w.starts_with(['<', '[']))
+                .map(str::to_owned)
+                .collect()
         })
         .collect()
+}
+
+/// Every page as the reader sees it, rendered, with the name it is
+/// reported under: the lists, every topic, recipe and code page.
+fn rendered_pages() -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for words in [&[][..], &["recipes"][..], &["codes"][..]] {
+        let page = help(words).unwrap_or_else(|e| panic!("ldh help {words:?}: {e:?}"));
+        out.push((format!("ldh help {}", words.join(" ")), page.text()));
+    }
+    for doc in common::topics() {
+        out.push((doc.name.to_owned(), help(&[doc.name]).unwrap().text()));
+    }
+    for doc in common::recipes() {
+        let page = help(&["recipes", doc.name]).unwrap();
+        out.push((format!("recipe {}", doc.name), page.text()));
+    }
+    for page in common::code_pages() {
+        out.push((page.code.name().to_owned(), Page::Code(page).text()));
+    }
+    out
 }
 
 fn all_text(doc: &Doc) -> String {
@@ -87,16 +116,26 @@ fn every_see_also_names_a_topic_or_recipe() {
 }
 
 #[test]
-fn every_help_command_a_text_cites_routes_to_a_page() {
+fn every_help_command_a_page_or_remedy_cites_routes_to_a_page() {
     let mut problems = Vec::new();
-    for doc in docs() {
-        for words in help_commands(&all_text(&doc)) {
+    let mut checked = 0;
+    let mut sources = rendered_pages();
+    for code in Code::ALL {
+        sources.push((code.name().to_owned(), code.remedy_template().to_owned()));
+    }
+    for (name, text) in sources {
+        for words in help_commands(&text) {
+            checked += 1;
             let words: Vec<&str> = words.iter().map(String::as_str).collect();
             if let Err(e) = help(&words) {
-                problems.push(format!("{}: ldh help {words:?}: {e:?}", doc.name));
+                problems.push(format!("{name}: ldh help {words:?}: {e:?}"));
             }
         }
     }
+    assert!(
+        checked > 0,
+        "no `ldh help` command found: the check is vacuous"
+    );
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 

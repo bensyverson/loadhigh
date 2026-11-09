@@ -49,6 +49,11 @@ pub(crate) fn parse(name: &str, text: &'static str) -> Parsed {
                 continue;
             }
         }
+        let trimmed = line.trim_start();
+        if !line.starts_with(FENCE) && (trimmed.starts_with(FENCE) || trimmed.starts_with("~~~")) {
+            // Read as prose, such a block would escape the example check.
+            panic!("{name}: a fence must start its line with ``` (byte {start})");
+        }
         if let Some(info) = line.strip_prefix(FENCE) {
             let role = role(name, info);
             let code_start = offset;
@@ -162,6 +167,18 @@ mod tests {
     #[should_panic(expected = "unknown block")]
     fn refuses_an_unknown_block_language() {
         parse("x", "```sh\nls\n```\n");
+    }
+
+    #[test]
+    #[should_panic(expected = "fence")]
+    fn refuses_an_indented_fence() {
+        parse("x", "Prose.\n  ```ldh\n  game G {}\n  ```\n");
+    }
+
+    #[test]
+    #[should_panic(expected = "fence")]
+    fn refuses_a_tilde_fence() {
+        parse("x", "~~~ldh\ngame G {}\n~~~\n");
     }
 
     #[test]

@@ -4,7 +4,7 @@ use crate::syntax_kind::NodeKind;
 use crate::token::{Token, TokenKind};
 
 use super::Name;
-use super::node::{Node, views};
+use super::node::{Element, Node, views};
 
 views! {
     Literal = Literal;
@@ -404,11 +404,20 @@ impl<'a> ListExpr<'a> {
 
 impl<'a> IfExpr<'a> {
     pub fn cond(&self) -> Option<Expr<'a>> {
-        nth_expr(self.0, 0)
+        nth_expr(self.0, if self.value_first() { 1 } else { 0 })
     }
 
     pub fn then_value(&self) -> Option<Expr<'a>> {
-        nth_expr(self.0, 1)
+        nth_expr(self.0, if self.value_first() { 0 } else { 1 })
+    }
+
+    /// Whether this is Python's `a if c else b`, recovered under
+    /// D-COND-SPELLING, which writes the value before the condition. It
+    /// opens with its value where the other spellings open with `if` or
+    /// with the condition (`c ? a : b`), and holds an `if` of its own.
+    fn value_first(&self) -> bool {
+        let opens_with_node = matches!(self.0.elements().next(), Some(Element::Node(_)));
+        opens_with_node && self.0.has_word("if")
     }
 
     /// The else value: an expression, or a nested `if` expression.

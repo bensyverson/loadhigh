@@ -1,0 +1,24 @@
+ldh help: a topic, a recipe, a code or a verb's page
+
+USAGE
+  ldh help [TOPIC | recipes [WORD] | codes | CODE | VERB] [--json]
+
+ldh help lists the topics. ldh help recipes lists goals, and ldh help
+recipes WORD prints the recipes it matches in full. ldh help codes lists
+every diagnostic code, and ldh help CODE (as ldh help D-LOOP-UNBOUNDED)
+explains one. ldh help VERB is the same page as ldh VERB --help. Names are
+read without case; an unknown one is exit 2 with the nearest names.
+
+CLASS
+  help: no game, build or network needed
+
+FLAGS
+  --json  print the typed result as one line of JSON instead of text
+
+EXIT
+  0  the page printed
+  2  nothing has that name, or the page is not built yet
+
+EXAMPLE
+  ldh help waiting
+    wait, until, race, par and every, with a checked example

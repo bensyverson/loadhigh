@@ -1,0 +1,232 @@
+//! The verbs of 07 ▸ Verbs: their names and classes, which this `ldh` has
+//! built, and the page `ldh <verb> --help` (= `ldh help <verb>`) shows for
+//! a built one. The executable parses its verb with [`Verb::from_name`], so
+//! the primer, the pages and the parser share this one list.
+
+use serde::Serialize;
+
+use crate::exit_codes::ExitCode;
+use crate::page::ExitCodeRow;
+
+/// A verb's class (07 ▸ Verbs): what it may touch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Class {
+    Help,
+    Read,
+    Act,
+}
+
+impl Class {
+    pub const ALL: &'static [Class] = &[Class::Help, Class::Read, Class::Act];
+
+    pub const fn word(self) -> &'static str {
+        match self {
+            Class::Help => "help",
+            Class::Read => "read",
+            Class::Act => "act",
+        }
+    }
+
+    /// One line on what the class's verbs may touch.
+    pub const fn gloss(self) -> &'static str {
+        match self {
+            Class::Help => "no game, build or network needed",
+            Class::Read => "look at a game without changing it",
+            Class::Act => "make, change, run or build a game",
+        }
+    }
+}
+
+macro_rules! verbs {
+    ($($variant:ident = $name:literal, $class:ident;)*) => {
+        /// One verb of `ldh <verb>`.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum Verb {
+            $($variant,)*
+        }
+
+        impl Verb {
+            /// Every verb, in 07's table order.
+            pub const ALL: &'static [Verb] = &[$(Verb::$variant,)*];
+
+            /// The word typed after `ldh`.
+            pub const fn name(self) -> &'static str {
+                match self {
+                    $(Verb::$variant => $name,)*
+                }
+            }
+
+            pub const fn class(self) -> Class {
+                match self {
+                    $(Verb::$variant => Class::$class,)*
+                }
+            }
+        }
+    };
+}
+
+verbs! {
+    Help = "help", Help;
+    Doctor = "doctor", Help;
+    Version = "version", Help;
+    Check = "check", Read;
+    Lint = "lint", Read;
+    Budget = "budget", Read;
+    Ir = "ir", Read;
+    Assets = "assets", Read;
+    New = "new", Act;
+    Fmt = "fmt", Act;
+    Fix = "fix", Act;
+    Run = "run", Act;
+    Test = "test", Act;
+    Build = "build", Act;
+    Trace = "trace", Act;
+    Oracle = "oracle", Act;
+    Measure = "measure", Act;
+}
+
+impl Verb {
+    /// The verb `name` names, read without case.
+    pub fn from_name(name: &str) -> Option<Verb> {
+        Verb::ALL
+            .iter()
+            .copied()
+            .find(|v| v.name().eq_ignore_ascii_case(name))
+    }
+
+    /// Whether this `ldh` runs the verb. One that is not built says so,
+    /// with exit 2, rather than pretending (07 ▸ Verbs).
+    pub const fn is_built(self) -> bool {
+        matches!(self, Verb::Help | Verb::Check)
+    }
+
+    /// The verbs this `ldh` runs, in table order.
+    pub fn built() -> Vec<&'static str> {
+        Verb::ALL
+            .iter()
+            .filter(|v| v.is_built())
+            .map(|v| v.name())
+            .collect()
+    }
+
+    /// The verb's page, `None` while the verb is not built.
+    pub(crate) fn page(self) -> Option<VerbPage> {
+        match self {
+            Verb::Check => Some(check_page()),
+            Verb::Help => Some(help_page()),
+            _ => None,
+        }
+    }
+}
+
+/// `ldh <verb> --help`: what the verb does, its flags, its exit codes and
+/// one worked example.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct VerbPage {
+    pub verb: &'static str,
+    pub summary: &'static str,
+    pub usage: &'static str,
+    /// The prose, paragraphs separated by a blank line.
+    pub body: &'static str,
+    pub class: Class,
+    /// What the class line says beyond the class's gloss.
+    pub needs: &'static str,
+    pub flags: Vec<Flag>,
+    pub exits: Vec<ExitCodeRow>,
+    pub example: Worked,
+}
+
+/// One flag of a verb.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Flag {
+    pub name: &'static str,
+    pub help: &'static str,
+}
+
+/// A worked example: a command and what it shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Worked {
+    pub command: &'static str,
+    pub shows: &'static str,
+}
+
+const fn exit(code: ExitCode, meaning: &'static str) -> ExitCodeRow {
+    ExitCodeRow {
+        code: code.code(),
+        meaning,
+    }
+}
+
+const JSON: Flag = Flag {
+    name: "--json",
+    help: "print the typed result as one line of JSON instead of text",
+};
+
+fn check_page() -> VerbPage {
+    VerbPage {
+        verb: "check",
+        summary: "parse and type a game, and print its diagnostics",
+        usage: "ldh check [PATH] [--deny-warnings] [--json]",
+        body: "\
+PATH is a game directory (default .), whose .ldh files, in every folder
+but hidden ones, are checked together as one game, or a single .ldh file.
+Each diagnostic gives the file, line and column, the item it is in, its
+code, the message and a remedy: FILE:LINE:COL in ITEM: error[CODE]: ...
+ldh help CODE explains a code. Then one rev: line per file gives its
+content hash.",
+        class: Class::Read,
+        needs: "never changes a file; needs no build",
+        flags: vec![
+            Flag {
+                name: "--deny-warnings",
+                help: "count warnings as errors; they print as error[W-...]",
+            },
+            Flag {
+                name: "--json",
+                help: "print {files, errors, warnings, lints} as one line of JSON",
+            },
+        ],
+        exits: vec![
+            exit(ExitCode::Success, "no errors; warnings never change it"),
+            exit(ExitCode::No, "at least one error"),
+            exit(ExitCode::Usage, "an unknown flag, or more than one PATH"),
+            exit(
+                ExitCode::Unreadable,
+                "PATH is missing or unreadable, or holds no .ldh file",
+            ),
+        ],
+        example: Worked {
+            command: "ldh check pong",
+            shows: "checks every .ldh file under pong/; exit 1 if any has an error",
+        },
+    }
+}
+
+fn help_page() -> VerbPage {
+    VerbPage {
+        verb: "help",
+        summary: "a topic, a recipe, a code or a verb's page",
+        usage: "ldh help [TOPIC | recipes [WORD] | codes | CODE | VERB] [--json]",
+        body: "\
+ldh help lists the topics. ldh help recipes lists goals, and ldh help
+recipes WORD prints the recipes it matches in full. ldh help codes lists
+every diagnostic code, and ldh help CODE (as ldh help D-LOOP-UNBOUNDED)
+explains one. ldh help VERB is the same page as ldh VERB --help. Names are
+read without case; an unknown one is exit 2 with the nearest names.",
+        class: Class::Help,
+        needs: "no game, build or network needed",
+        flags: vec![JSON],
+        exits: vec![
+            exit(ExitCode::Success, "the page printed"),
+            exit(
+                ExitCode::Usage,
+                "nothing has that name, or the page is not built yet",
+            ),
+        ],
+        example: Worked {
+            command: "ldh help waiting",
+            shows: "wait, until, race, par and every, with a checked example",
+        },
+    }
+}

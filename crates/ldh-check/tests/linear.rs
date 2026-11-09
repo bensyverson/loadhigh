@@ -102,3 +102,52 @@ fn checking_time_grows_linearly() {
         BASE * 8
     );
 }
+
+/// A deep shape: functions whose one expression is a chain `x + x + … + x`
+/// of `depth` links, a left-nested tree as deep as the chain is long. The
+/// checker keys every node it types (`NodeKey::of`), so a key that costs the
+/// node's subtree makes such a body quadratic in its depth.
+fn deep_program(depth: usize) -> String {
+    let mut s = String::new();
+    for i in 0..20 {
+        s.push_str(&format!(
+            "fn f{i}(x: u16) -> u16 {{\n  return {}x\n}}\n",
+            "x + ".repeat(depth)
+        ));
+    }
+    s
+}
+
+fn time_deep(depth: usize) -> Duration {
+    let parse = ldh_syntax::check("t.ldh", &deep_program(depth));
+    assert!(parse.errors().is_empty(), "{:?}", parse.errors());
+    let parses = [parse];
+    (0..3)
+        .map(|_| {
+            let start = Instant::now();
+            std::hint::black_box(ldh_check::check(&parses));
+            start.elapsed()
+        })
+        .min()
+        .expect("three runs")
+}
+
+#[test]
+fn checking_time_grows_linearly_with_depth() {
+    // 100 to 800 links stays under the tree's depth limit of 1,024. The
+    // bound is the same as the program test's: linear is 8x, quadratic 64x.
+    const BASE: usize = 100;
+    let mut attempts = Vec::new();
+    for _ in 0..3 {
+        let times: Vec<Duration> = (0..4).map(|k| time_deep(BASE << k)).collect();
+        let ratio = times[3].as_secs_f64() / times[0].as_secs_f64().max(1e-6);
+        if ratio < 24.0 {
+            return;
+        }
+        attempts.push(format!("{times:?}: {ratio:.1}x"));
+    }
+    panic!(
+        "depth {BASE} to {} grew more than 24x on every attempt: {attempts:#?}",
+        BASE * 8
+    );
+}

@@ -19,4 +19,4 @@ ldh help <topic> shows one area of the language:
   traps       Code that checks and runs, then goes wrong
   exit-codes  What each exit code of ldh means
 
-Also: ldh help recipes, ldh help <CODE> (as ldh help D-LOOP-UNBOUNDED)
+Also: ldh help recipes, ldh help codes, ldh help <CODE> (as ldh help D-LOOP-UNBOUNDED)

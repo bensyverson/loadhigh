@@ -7,7 +7,7 @@ mod common;
 use std::fs;
 use std::path::Path;
 
-use ldh_help::{HelpError, Layer, Page, USAGE_EXIT, help};
+use ldh_help::{ExitCode, HelpError, Layer, Page, USAGE_EXIT, Verb, help, primer};
 
 fn golden(name: &str) -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -139,12 +139,12 @@ fn std_schema_and_verb_pages_are_not_built_yet() {
         (&["std"][..], Layer::Std),
         (&["std", "math"][..], Layer::Std),
         (&["schema", "ir"][..], Layer::Schema),
-        (&["check"][..], Layer::Verb { verb: "check" }),
+        (&["run"][..], Layer::Verb { verb: "run" }),
     ] {
         assert_eq!(error(words), HelpError::NotBuilt { layer }, "{words:?}");
     }
     assert_eq!(error(&["std"]).text(), golden("error-not-built-std.txt"));
-    assert_eq!(error(&["check"]).text(), golden("error-not-built-verb.txt"));
+    assert_eq!(error(&["run"]).text(), golden("error-not-built-verb.txt"));
 }
 
 #[test]
@@ -181,7 +181,7 @@ fn json_tags_each_page_and_error_by_kind() {
     let v = serde_json::to_value(error(&["trap"])).unwrap();
     assert_eq!(v["kind"], "unknown-topic");
     assert_eq!(v["near"][0], "traps");
-    let v = serde_json::to_value(error(&["check"])).unwrap();
+    let v = serde_json::to_value(error(&["run"])).unwrap();
     assert_eq!(v["layer"]["layer"], "verb");
 }
 
@@ -212,4 +212,119 @@ fn every_page_fits_its_layer_line_budget() {
         over(p.code.name().into(), Page::Code(p.clone()).text(), 20);
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn codes_lists_every_code_one_row_each() {
+    let Page::Codes { codes } = page(&["codes"]) else {
+        panic!("ldh help codes");
+    };
+    let names: Vec<&str> = codes.iter().map(|r| r.code.name()).collect();
+    let all: Vec<&str> = ldh_diag::Code::ALL.iter().map(|c| c.name()).collect();
+    assert_eq!(names, all);
+    assert_eq!(page(&["codes"]).text(), golden("codes.txt"));
+    assert!(matches!(
+        error(&["codes", "more"]),
+        HelpError::ExtraWords { .. }
+    ));
+    let v = serde_json::to_value(page(&["codes"])).unwrap();
+    assert_eq!(v["kind"], "codes");
+    assert_eq!(v["codes"][0]["code"], "D-TASK-NEVER-WAITS");
+    assert_eq!(v["codes"][0]["severity"], "error");
+}
+
+#[test]
+fn the_unknown_code_remedy_is_a_page() {
+    let text = error(&["D-NOPE"]).text();
+    assert!(text.contains("ldh help codes"), "{text}");
+    assert!(page(&["codes"]).text().contains("D-LOOP-UNBOUNDED"));
+}
+
+#[test]
+fn recipe_goal_stop_words_match_nothing() {
+    for word in ["and", "for", "from", "show", "down", "AND"] {
+        assert!(
+            matches!(
+                error(&["recipes", word]),
+                HelpError::UnknownRecipeWord { .. }
+            ),
+            "recipes {word}"
+        );
+    }
+    let Page::RecipeMatches { recipes, .. } = page(&["recipes", "button"]) else {
+        panic!("recipes button");
+    };
+    assert_eq!(recipes[0].name, "wait");
+}
+
+#[test]
+fn topics_and_layers_are_read_in_any_case() {
+    assert_eq!(page(&["WAITING"]), page(&["waiting"]));
+    assert_eq!(page(&["Waiting"]), page(&["waiting"]));
+    assert_eq!(page(&["EXIT-CODES"]), page(&["exit-codes"]));
+    assert_eq!(page(&["RECIPES"]), page(&["recipes"]));
+    assert_eq!(page(&["Codes"]), page(&["codes"]));
+    let HelpError::UnknownTopic { near, .. } = error(&["TRAP"]) else {
+        panic!("TRAP");
+    };
+    assert_eq!(near, ["traps"]);
+}
+
+#[test]
+fn an_empty_word_is_shown_as_empty_quotes() {
+    let text = error(&["types", ""]).text();
+    assert!(!text.contains("``"), "{text}");
+    assert!(text.contains("`\"\"`"), "{text}");
+    let text = error(&[""]).text();
+    assert!(!text.contains("``"), "{text}");
+}
+
+#[test]
+fn a_built_verb_has_a_page_with_usage_flags_exits_and_an_example() {
+    assert_eq!(page(&["check"]).text(), golden("verb-check.txt"));
+    assert_eq!(page(&["help"]).text(), golden("verb-help.txt"));
+    assert_eq!(page(&["CHECK"]), page(&["check"]));
+    let v = serde_json::to_value(page(&["check"])).unwrap();
+    assert_eq!(v["kind"], "verb");
+    assert_eq!(v["verb"], "check");
+    assert_eq!(v["class"], "read");
+    assert_eq!(v["flags"][0]["name"], "--deny-warnings");
+}
+
+#[test]
+fn every_verb_is_built_or_says_it_is_not() {
+    for verb in Verb::ALL {
+        match help(&[verb.name()]) {
+            Ok(Page::Verb(p)) => assert!(verb.is_built(), "{p:?}"),
+            Err(HelpError::NotBuilt { .. }) => assert!(!verb.is_built(), "{verb:?}"),
+            other => panic!("ldh help {}: {other:?}", verb.name()),
+        }
+    }
+}
+
+#[test]
+fn the_primer_follows_gbclis_layout_in_forty_lines() {
+    let text = primer();
+    assert_eq!(text, golden("primer.txt"));
+    assert!(text.lines().count() <= 40, "{} lines", text.lines().count());
+    for verb in Verb::ALL {
+        assert!(
+            text.contains(verb.name()),
+            "the primer names {}",
+            verb.name()
+        );
+    }
+    for label in ["First:", "Learn:", "Help:", "Exit:"] {
+        assert!(text.contains(label), "{label}");
+    }
+}
+
+#[test]
+fn exit_codes_render_from_the_exit_code_type() {
+    let Page::ExitCodes { rows } = page(&["exit-codes"]) else {
+        panic!("exit-codes");
+    };
+    let codes: Vec<u8> = ExitCode::ALL.iter().map(|c| c.code()).collect();
+    assert_eq!(rows.iter().map(|r| r.code).collect::<Vec<_>>(), codes);
+    assert_eq!(ExitCode::Usage.code(), USAGE_EXIT);
 }

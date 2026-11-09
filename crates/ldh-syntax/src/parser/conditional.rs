@@ -30,6 +30,10 @@ pub(super) fn conditional(p: &mut Parser, start: usize, cp: Checkpoint, form: Co
     let mut first = text_since(p, start);
     // Each `(condition, value)` of the chain, in order.
     let mut arms = Vec::new();
+    // The IfExpr nodes open: the outer one, then one per link of a chain,
+    // each nested as the else value of the one before, as the canonical
+    // else-if nests.
+    let mut open = 1;
     let last = loop {
         p.bump();
         let second_start = p.cur_range().0;
@@ -44,7 +48,9 @@ pub(super) fn conditional(p: &mut Parser, start: usize, cp: Checkpoint, form: Co
                 Conditional::Python => "else",
                 Conditional::C => "`:`",
             });
-            p.finish();
+            for _ in 0..open {
+                p.finish();
+            }
             return;
         }
         arms.push(match form {
@@ -52,6 +58,7 @@ pub(super) fn conditional(p: &mut Parser, start: usize, cp: Checkpoint, form: Co
             Conditional::C => (first, second),
         });
         let third_start = p.cur_range().0;
+        let third_cp = p.checkpoint();
         or_expr(p);
         let third = text_since(p, third_start);
         let goes_on = match form {
@@ -61,6 +68,16 @@ pub(super) fn conditional(p: &mut Parser, start: usize, cp: Checkpoint, form: Co
         if !goes_on {
             break third;
         }
+        if !p.wrap_fits(third_cp) {
+            // Too deep, reported: the rest of the chain is not read, so a
+            // rewrite of the part read would be wrong.
+            for _ in 0..open {
+                p.finish();
+            }
+            return;
+        }
+        p.start_at(third_cp, N::IfExpr);
+        open += 1;
         first = third;
     };
     let written = match form {
@@ -88,7 +105,9 @@ pub(super) fn conditional(p: &mut Parser, start: usize, cp: Checkpoint, form: Co
             .expect("D-COND-SPELLING is fixable");
     }
     p.coded(d);
-    p.finish();
+    for _ in 0..open {
+        p.finish();
+    }
 }
 
 /// The source text from `start` to the end of the last token bumped; empty

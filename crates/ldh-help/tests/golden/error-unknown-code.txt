@@ -1,3 +1,3 @@
 unknown code `D-LOOP-UNBOUNDE`; did you mean `ldh help D-LOOP-UNBOUNDED`?
 codes start D- (errors), W- (warnings) or L- (lints);
-ldh help --json D-LOOP-UNBOUNDE lists them all
+ldh help codes lists them all

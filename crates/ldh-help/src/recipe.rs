@@ -15,6 +15,14 @@ const RECIPES: &[(&str, &str)] = &[
 /// `to`) would match half the list.
 const MIN_GOAL_WORD: usize = 3;
 
+/// Goal words that say nothing about a goal: function words, and verbs so
+/// general (`show`, `make`) that they would match most of the list. A word
+/// a recipe should still match on goes in its `Words:` line.
+const STOP_WORDS: &[&str] = &[
+    "and", "the", "for", "from", "with", "into", "onto", "its", "then", "when", "out", "off",
+    "down", "show", "make", "get", "use", "let",
+];
+
 /// One recipe: its page and the lowercase words it matches on.
 struct Recipe {
     doc: Doc,
@@ -31,10 +39,12 @@ fn all() -> Vec<Recipe> {
                 .unwrap_or_else(|| panic!("recipe {name} has no goal"));
             let goal_words = title
                 .split(|c: char| !c.is_alphanumeric())
-                .filter(|w| w.chars().count() >= MIN_GOAL_WORD);
+                .map(str::to_lowercase)
+                .filter(|w| w.chars().count() >= MIN_GOAL_WORD)
+                .filter(|w| !STOP_WORDS.contains(&w.as_str()));
             let mut words: Vec<String> = Vec::new();
-            for w in std::iter::once(name).chain(p.words).chain(goal_words) {
-                let w = w.to_lowercase();
+            let listed = std::iter::once(name).chain(p.words).map(str::to_lowercase);
+            for w in listed.chain(goal_words) {
                 if !words.contains(&w) {
                     words.push(w);
                 }
@@ -65,7 +75,8 @@ pub(crate) fn rows() -> Vec<Row> {
 }
 
 /// The recipes `word` matches, compared without case: by name, by a word
-/// its text lists, or by a word of its goal of three letters or more.
+/// its text lists, or by a content word of its goal of three letters or
+/// more (never a [`STOP_WORDS`] word).
 pub(crate) fn matching(word: &str) -> Vec<Doc> {
     let word = word.to_lowercase();
     all()

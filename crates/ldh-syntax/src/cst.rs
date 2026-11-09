@@ -6,10 +6,28 @@ use crate::syntax_kind::NodeKind;
 use crate::token::{Token, TokenKind};
 
 /// A node: a grammar rule's span of the source, as its children in order.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct SyntaxNode {
     pub kind: NodeKind,
     pub children: Vec<SyntaxElement>,
+    /// The first and last significant tokens under the node, which the
+    /// builder records as it closes the node: every pass keys nodes by
+    /// their range, so finding these by descent on each call would make a
+    /// deep tree quadratic (03 ▸ Inference: checking is linear). Only the
+    /// builder makes nodes; code that edits `children` in place must
+    /// rebuild the tree through it, or these go stale.
+    first: Option<Token>,
+    last: Option<Token>,
+}
+
+// By hand, so the cached tokens stay out of the printed tree.
+impl std::fmt::Debug for SyntaxNode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SyntaxNode")
+            .field("kind", &self.kind)
+            .field("children", &self.children)
+            .finish()
+    }
 }
 
 /// A child of a node: another node or a token.
@@ -67,10 +85,14 @@ impl SyntaxNode {
     }
 
     /// The first significant token: where the node starts for a diagnostic.
+    /// Recorded when the node was built, so this costs nothing.
     pub fn first_token(&self) -> Option<Token> {
-        self.tokens()
-            .into_iter()
-            .find(|t| !t.kind.is_trivia() && t.kind != TokenKind::Semi)
+        self.first
+    }
+
+    /// The last significant token, recorded as [`Self::first_token`] is.
+    pub fn last_token(&self) -> Option<Token> {
+        self.last
     }
 
     /// The source text the node covers, trivia included.
@@ -81,6 +103,32 @@ impl SyntaxNode {
             _ => "",
         }
     }
+
+    fn new(kind: NodeKind, children: Vec<SyntaxElement>) -> SyntaxNode {
+        SyntaxNode {
+            kind,
+            children,
+            first: None,
+            last: None,
+        }
+    }
+
+    /// Records the first and last significant tokens from the children,
+    /// whose own are recorded already: a cost in the number of children.
+    fn seal(&mut self) {
+        let of = |c: &SyntaxElement, last: bool| match c {
+            SyntaxElement::Token(t) => significant(t).then_some(*t),
+            SyntaxElement::Node(n) if last => n.last,
+            SyntaxElement::Node(n) => n.first,
+        };
+        self.first = self.children.iter().find_map(|c| of(c, false));
+        self.last = self.children.iter().rev().find_map(|c| of(c, true));
+    }
+}
+
+/// A token a diagnostic or a range counts: not trivia, not an implied `;`.
+fn significant(t: &Token) -> bool {
+    !t.kind.is_trivia() && t.kind != TokenKind::Semi
 }
 
 /// How deep a tree may be, counted in nodes from the root: deeper, and the
@@ -109,10 +157,7 @@ pub(crate) struct Checkpoint {
 
 impl Builder {
     pub fn start(&mut self, kind: NodeKind) {
-        self.stack.push(SyntaxNode {
-            kind,
-            children: Vec::new(),
-        });
+        self.stack.push(SyntaxNode::new(kind, Vec::new()));
         self.heights.push(Vec::new());
     }
 
@@ -133,6 +178,7 @@ impl Builder {
             self.top_heights().append(&mut heights);
             return false;
         }
+        node.seal();
         self.top().children.push(SyntaxElement::Node(node));
         self.top_heights().push(h);
         true
@@ -151,10 +197,7 @@ impl Builder {
         assert_eq!(cp.depth, self.stack.len(), "a checkpoint in another node");
         let moved = self.top().children.split_off(cp.len);
         let heights = self.top_heights().split_off(cp.len);
-        self.stack.push(SyntaxNode {
-            kind,
-            children: moved,
-        });
+        self.stack.push(SyntaxNode::new(kind, moved));
         self.heights.push(heights);
     }
 
@@ -171,7 +214,9 @@ impl Builder {
     /// The finished root; every node must be closed but it.
     pub fn into_root(mut self) -> SyntaxNode {
         assert_eq!(self.stack.len(), 1, "unclosed nodes");
-        self.stack.pop().expect("a root")
+        let mut root = self.stack.pop().expect("a root");
+        root.seal();
+        root
     }
 
     fn top(&mut self) -> &mut SyntaxNode {

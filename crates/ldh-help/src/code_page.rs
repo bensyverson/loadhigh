@@ -3,7 +3,7 @@
 
 use ldh_diag::Code;
 
-use crate::page::CodePage;
+use crate::page::{CodePage, CodeRow, Example};
 use crate::text;
 
 /// The codes with written examples, as `(code, text)`. Each text holds an
@@ -30,7 +30,7 @@ pub(crate) fn page(code: Code) -> CodePage {
     let examples = EXAMPLES
         .iter()
         .find(|(name, _)| *name == code.name())
-        .map(|&(name, source)| text::parse(name, source).examples)
+        .map(|&(name, source)| examples(name, source))
         .unwrap_or_default();
     CodePage {
         code,
@@ -42,6 +42,21 @@ pub(crate) fn page(code: Code) -> CodePage {
     }
 }
 
+/// The blocks of the code text `source`, which `name` names in a panic.
+/// A code page renders only the catalog row and the blocks, so a text with
+/// anything else would lose it silently: it is refused.
+fn examples(name: &str, source: &'static str) -> Vec<Example> {
+    let p = text::parse(name, source);
+    let extra = p.title.is_some()
+        || !p.body.is_empty()
+        || !p.codes.is_empty()
+        || !p.see_also.is_empty()
+        || p.run.is_some()
+        || !p.words.is_empty();
+    assert!(!extra, "{name}: a code text holds only blocks");
+    p.examples
+}
+
 /// The code a word names, read without case (`d-wait-zero` is
 /// `D-WAIT-ZERO`), or `None` when the word is not shaped like a code.
 pub(crate) fn code_word(word: &str) -> Option<String> {
@@ -51,7 +66,42 @@ pub(crate) fn code_word(word: &str) -> Option<String> {
     shaped.then(|| word.to_ascii_uppercase())
 }
 
+/// The rows of `ldh help codes`, in the catalog's order.
+pub(crate) fn rows() -> Vec<CodeRow> {
+    Code::ALL
+        .iter()
+        .map(|&code| CodeRow {
+            code,
+            severity: code.severity(),
+            message: code.message_template(),
+        })
+        .collect()
+}
+
 /// Every code's name, in the catalog's order.
 pub(crate) fn names() -> Vec<&'static str> {
     Code::ALL.iter().map(|c| c.name()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_code_text_gives_its_blocks() {
+        let ex = examples("D-X", "```ldh failing\na\n```\n\n```ldh fixed\nb\n```\n");
+        assert_eq!(ex.len(), 2);
+    }
+
+    #[test]
+    #[should_panic(expected = "only blocks")]
+    fn a_code_text_with_prose_is_refused() {
+        examples("D-X", "Why it fails.\n\n```ldh failing\na\n```\n");
+    }
+
+    #[test]
+    #[should_panic(expected = "only blocks")]
+    fn a_code_text_with_a_label_is_refused() {
+        examples("D-X", "```ldh failing\na\n```\nSee also: types\n");
+    }
 }

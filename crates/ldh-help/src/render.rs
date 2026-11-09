@@ -4,6 +4,7 @@ use std::fmt::Write;
 
 use crate::error::{HelpError, Layer};
 use crate::page::{CodePage, Doc, Example, FixKind, Page, Role, Row};
+use crate::verb::{Verb, VerbPage};
 
 /// Where a wrapped list breaks.
 const WIDTH: usize = 80;
@@ -17,7 +18,7 @@ impl Page {
                 out.push_str("ldh help <topic> shows one area of the language:\n\n");
                 rows(&mut out, topics);
                 out.push_str(
-                    "\nAlso: ldh help recipes, ldh help <CODE> (as ldh help D-LOOP-UNBOUNDED)\n",
+                    "\nAlso: ldh help recipes, ldh help codes, ldh help <CODE> (as ldh help D-LOOP-UNBOUNDED)\n",
                 );
             }
             Page::Topic(doc) => {
@@ -38,6 +39,20 @@ impl Page {
                 }
             }
             Page::Code(page) => code_page(&mut out, page),
+            Page::Codes { codes } => {
+                out.push_str("ldh help <CODE> shows one code's page:\n\n");
+                let width = codes.iter().map(|r| r.code.name().len()).max().unwrap_or(0);
+                let sev = codes
+                    .iter()
+                    .map(|r| r.severity.word().len())
+                    .max()
+                    .unwrap_or(0);
+                for row in codes {
+                    let (code, severity) = (row.code.name(), row.severity.word());
+                    let _ = writeln!(out, "  {code:width$}  {severity:sev$}  {}", row.message);
+                }
+            }
+            Page::Verb(page) => verb_page(&mut out, page),
             Page::ExitCodes { rows } => {
                 out.push_str("ldh exit codes:\n\n");
                 for row in rows {
@@ -95,6 +110,30 @@ fn source(out: &mut String, ex: &Example) {
     }
 }
 
+/// gbcli's verb page: a title line, then labeled sections.
+fn verb_page(out: &mut String, page: &VerbPage) {
+    let _ = writeln!(out, "ldh {}: {}", page.verb, page.summary);
+    let _ = writeln!(out, "\nUSAGE\n  {}", page.usage);
+    let _ = writeln!(out, "\n{}", page.body);
+    let _ = writeln!(out, "\nCLASS\n  {}: {}", page.class.word(), page.needs);
+    if !page.flags.is_empty() {
+        out.push_str("\nFLAGS\n");
+        let width = page.flags.iter().map(|f| f.name.len()).max().unwrap_or(0);
+        for flag in &page.flags {
+            let _ = writeln!(out, "  {:width$}  {}", flag.name, flag.help);
+        }
+    }
+    out.push_str("\nEXIT\n");
+    for row in &page.exits {
+        let _ = writeln!(out, "  {}  {}", row.code, row.meaning);
+    }
+    let _ = writeln!(
+        out,
+        "\nEXAMPLE\n  {}\n    {}",
+        page.example.command, page.example.shows
+    );
+}
+
 fn code_page(out: &mut String, page: &CodePage) {
     let name = page.code.name();
     let severity = page.severity.word();
@@ -133,17 +172,19 @@ impl HelpError {
             HelpError::UnknownTopic { word, near, topics } => {
                 let _ = writeln!(
                     out,
-                    "unknown help topic `{word}`{}",
+                    "unknown help topic `{}`{}",
+                    shown(word),
                     did_you_mean(near, "ldh help ")
                 );
                 wrapped(&mut out, "topics: ", topics);
-                out.push_str("also: ldh help recipes, ldh help <CODE>\n");
+                out.push_str("also: ldh help recipes, ldh help codes, ldh help <CODE>\n");
             }
             HelpError::UnknownRecipeWord { word, near, goals } => {
                 let near: Vec<&str> = near.iter().map(String::as_str).collect();
                 let _ = writeln!(
                     out,
-                    "no recipe matches `{word}`{}",
+                    "no recipe matches `{}`{}",
+                    shown(word),
                     did_you_mean(&near, "ldh help recipes ")
                 );
                 out.push_str("recipes:\n");
@@ -155,16 +196,16 @@ impl HelpError {
                     "unknown code `{word}`{}",
                     did_you_mean(near, "ldh help ")
                 );
-                // The catalog grows with every round, so the text names where
-                // the list is rather than printing it; --json carries it.
-                let _ = writeln!(
-                    out,
+                // The catalog grows with every round, so the text names the
+                // page that lists it rather than printing it; --json carries it.
+                out.push_str(
                     "codes start D- (errors), W- (warnings) or L- (lints);\n\
-                     ldh help --json {word} lists them all"
+                     ldh help codes lists them all\n",
                 );
             }
             HelpError::NotBuilt { layer } => not_built(&mut out, layer),
             HelpError::ExtraWords { extra, usage } => {
+                let extra: Vec<&str> = extra.iter().map(|w| shown(w)).collect();
                 let _ = writeln!(out, "too many words: `{}`", extra.join(" "));
                 let _ = writeln!(out, "usage: {usage}");
             }
@@ -184,11 +225,17 @@ fn not_built(out: &mut String, layer: &Layer) {
         Layer::Verb { verb } => {
             let _ = writeln!(
                 out,
-                "ldh help {verb} (the same as ldh {verb} --help) is not built yet"
+                "ldh {verb} is not built yet, so neither is its page (ldh help {verb})"
             );
+            let _ = writeln!(out, "built verbs: {}", Verb::built().join(", "));
         }
     }
     out.push_str("for now: ldh help lists the topics; ldh help recipes the recipes\n");
+}
+
+/// A word as an error echoes it: an empty one as `""`, so it stays visible.
+fn shown(word: &str) -> &str {
+    if word.is_empty() { "\"\"" } else { word }
 }
 
 /// `; did you mean `a` or `b`?` when there are near names, else nothing.
@@ -218,6 +265,39 @@ fn wrapped(out: &mut String, label: &str, items: &[&str]) {
             line.push(' ');
         }
         line.push_str(&piece);
+    }
+    let _ = writeln!(out, "{line}");
+}
+
+/// `label` then `items`, each but the last followed by `sep` trimmed of
+/// spaces, wrapped at `width` with continuation lines indented to the
+/// label's width: gbcli's primer lists.
+pub(crate) fn wrapped_words(
+    out: &mut String,
+    label: &str,
+    items: &[&str],
+    sep: &str,
+    width: usize,
+) {
+    let indent = " ".repeat(label.chars().count());
+    let mut line = label.to_owned();
+    let mut fresh = true;
+    for (i, item) in items.iter().enumerate() {
+        let piece = if i + 1 < items.len() {
+            format!("{item}{}", sep.trim_end())
+        } else {
+            (*item).to_owned()
+        };
+        if !fresh && line.chars().count() + 1 + piece.chars().count() > width {
+            let _ = writeln!(out, "{line}");
+            line = indent.clone();
+            fresh = true;
+        }
+        if !fresh {
+            line.push(' ');
+        }
+        line.push_str(&piece);
+        fresh = false;
     }
     let _ = writeln!(out, "{line}");
 }

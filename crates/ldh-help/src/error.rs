@@ -2,10 +2,11 @@
 
 use serde::Serialize;
 
+use crate::exit_codes::ExitCode;
 use crate::page::Row;
 
 /// The house exit code of a usage error (07 ▸ Verbs ▸ Exit codes).
-pub const USAGE_EXIT: u8 = 2;
+pub const USAGE_EXIT: u8 = ExitCode::Usage.code();
 
 /// A help request that names nothing `ldh help` has. Each carries what the
 /// reader needs to retype it: the nearest names and the full list.

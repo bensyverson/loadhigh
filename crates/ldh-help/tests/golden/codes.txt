@@ -1,0 +1,126 @@
+ldh help <CODE> shows one code's page:
+
+  D-TASK-NEVER-WAITS               error    task {task} never reaches a wait on any path
+  D-TASK-WITHOUT-AWAIT             error    {task} is a task; calling it without await discards its waits
+  D-AWAIT-NOT-TASK                 error    await on proc {call}, which cannot wait
+  D-PROC-WAITS                     error    proc {proc} reaches wait at :{line} via {via}
+  D-FN-IMPURE                      error    fn {fn_name} writes field {field} at :{line}
+  D-PROC-IN-EXPRESSION             error    {call} is a proc call inside the expression {expr}
+  D-INOUT-IN-TASK                  error    task {task} takes inout {param}: {ty}; a task would hold the caller's address across a wait
+  D-LOOP-WITHOUT-WAIT              error    loop in {owner} can run forever within one tick: the path {path} reaches the loop head without a wait
+  D-LOOP-UNBOUNDED                 error    {loop_kw} in {owner} has no bound
+  D-RACE-BRANCH-NEVER-WAITS        error    race branch {branch} completes without waiting; the race would end at once
+  D-RECURSION                      error    {kind} {name} calls itself via {via}
+  D-LITERAL-RANGE                  error    {value} does not fit {ty} (max {max}) in {place}
+  D-NEGATE-UNSIGNED                error    -{operand} negates an unsigned {ty}; write the widening out
+  D-NARROWING                      error    assigning {from} ({expr}) to {to} field {field} loses bits
+  D-MIXED-WIDTH                    error    {a_ty} {a} with {b_ty} {b}: {b_ty} holds {range}
+  D-MATCH-NOT-EXHAUSTIVE           error    match on {ty} misses {missing}
+  D-PATTERN-MISSING-PAYLOAD        error    pattern {variant} matches no value: {ty}.{variant} carries a payload ({payload})
+  D-OPTIONAL-UNCHECKED             error    {name} may be none here ({reason})
+  D-ANNOTATION-NEEDED              error    the type of {name} is not known here: {why}
+  D-OPTIONAL-VALUE                 error    {ty}? is not a type; only actor references and Dir are optional
+  D-REF-ACROSS-WAIT                error    {name}: {kind} is held across {wait}, and {kind} can be killed ({site})
+  D-SINGLE-KIND-UNGUARDED          error    {access} in {owner}, which neither spawns {kind} nor tests {kind}.alive
+  D-NOT-SINGLE-KIND                error    {kind}.{field}: {kind} has pool {pool}, so there is no single slot
+  D-PROTOCOL-FIELD-MISSING         error    actor {actor} conforms to {protocol} but has no field {field}: {ty}
+  D-CONST-SPELLING                 error    const is not a declaration in LoadHigh
+  D-LET-REASSIGNED                 error    {name} is a let constant; this assigns it
+  D-SCENE-NOT-CURRENT              error    {actor} can be spawned in {scene}, where {field} does not exist
+  D-PROTOCOL-FIELD-READONLY        error    {place} is read-only through {protocol} (declared let)
+  D-TARGETS-SHAPE                  error    menu targets {list}: record {record} has no {field}: {ty} field
+  D-PARAM-READONLY                 error    {param} is a read-only parameter of {callable}; it writes {place}
+  D-EXCLUSIVITY                    error    {call}: two inout arguments may alias
+  D-SHADOWS-FIELD                  error    local {name} shadows field {name}
+  D-SHADOWS-BUILTIN                error    {decl} shadows the built-in {name}
+  D-UNKNOWN-FRAME                  error    sprite {sprite} has no frame {frame}; nearest: {nearest}
+  D-UNKNOWN-NAME                   error    {name} is not declared; nearest: {nearest}
+  D-AMBIGUOUS-NAME                 error    {name}: {first} and {second} both imported
+  D-TEMPLATE-HOLE-NOT-ADDRESSABLE  error    template stored in {place} has hole {{{expr}}}, which has no address
+  D-WAIT-ZERO                      error    wait 0 waits nothing
+  D-EVENT-CYCLE                    error    emit {event} → {path}
+  D-FINALLY-EFFECT                 error    finally block calls {effect}
+  D-ROM-WRITE                      error    {place} is in ROM
+  D-WRITES-EXCEED-BUDGET           error    {stmt} writes {bytes} bytes in {entries} entries, {bytes} + {entries} × {e} + {h} = {total} in one tick; the budget is {b} outside a cut
+  D-LABEL-SPELLING                 error    {call}: arguments are labeled with :, = assigns
+  D-MAP-NEEDS-STORAGE              error    map {map} is written by {stmt} at :{line} but declares neither ram nor edits
+  D-DOUBLE-WINDOW-ROWS             error    map {map} is double and {rows} rows tall; with {settings} the window needs {more} more rows than the map's 32
+  D-LINK-TWICE                     error    link called twice in tick: {first} at :{first_line} and {second} at :{second_line}
+  D-BAND-NOT-TABLE                 error    band lines {lines} computes {expr} per line (≈ {cost} M-cycles)
+  D-WRAM-OVERFLOW                  error    scene {scene} needs {need} bytes; {available} available. Largest: {largest}
+  D-ROM-OVERFLOW                   error    bank {bank} overflows by {over} bytes: {contents}
+  D-ASM-UNDECLARED-ACCESS          error    asm {asm} writes {symbol}, not in writes []
+  D-ASSET-MISSING                  error    {kind} {name}: {path} not found
+  D-ASSET-FRAME-COUNT              error    {file} has {have} frames; the declaration names {named}
+  D-ASSET-PATH                     error    {kind} {name}: {path} is not in assets/bg/, assets/sprites/ or assets/tiles/
+  D-PALETTE-NAME                   error    palette {name}: a palette name is lowercase letters, digits and _ (and not dmg)
+  D-ORDER                          error    {first} at :{first_line} comes before {second} at :{second_line}
+  D-LOGIC-SPELLING                 error    {word} is spelled {op} in LoadHigh
+  D-COND-SPELLING                  error    {written} is spelled {canonical}
+  D-ELSE-ON-NEW-LINE               error    {word} must share a line with the }} before it
+  D-MAP-EDITS-OVERFLOW             error    map {map} recorded {edits} edits; capacity {capacity}
+  D-SCENE-SETTING-IN-ACTOR         error    {setting} is a scene setting; actor {actor} cannot declare it
+  D-RESERVED-NAME                  error    {decl}: {word} is a reserved word ({why})
+  D-ASM-TARGET-TWICE               error    asm proc {name} has two {target} bodies (the first at line {line})
+  D-SPRITE-TARGET-TWICE            error    sprite {sprite} names an override for {target} twice ({paths})
+  D-CALLABLE-NOT-TOP-LEVEL         error    {kind} {name} is declared inside another declaration; fn, proc and task are top level only
+  D-KEYWORD-AS-NAME                error    {word} starts {construct} here
+  D-SYNTAX                         error    unexpected {found}; expected {expected}
+  D-NESTING-TOO-DEEP               error    {found} nests deeper than {limit} levels
+  D-MAP-OUTSIDE-SCENE              error    bare map in {owner} names no map: it is the current scene's map only inside a scene's body
+  D-KEYS-OPPOSING                  error    key script holds {a} and {b} together at tick {tick}; phase 1 reads that as neither
+  D-PLATFORMER-CELL-SIZE           error    platformer.step reads map {map}, which is cell {cell}; std.platformer needs cell 8 in edition 1
+  D-GRID-CELL-SIZE                 error    grid.push is passed map {map}, which is cell {cell}; std.grid needs cell 16 in edition 1
+  D-GRID-MAP-OPEN                  error    map {map} row {row}, column {column} is not solid and {actor} can reach it; grid.push would walk off the map
+  D-TILE-AT-TILESETS               error    tile_at({map}, …): {map} can hold {options}; a tile kind needs one tileset
+  D-RASTER-TARGET                  error    raster {raster} {target}: a band moves scroll.x or scroll.y
+  D-UNKNOWN-TARGET                 error    {kind} {name}: {target} is not a target; nearest: {nearest}
+  D-ASM-NO-BODY-FOR-TARGET         error    asm proc {name} has no body for target {target} (it has {has})
+  D-TARGET-ONLY                    error    {name} is in {module}; this build targets {target}
+  D-ANIMTILES-TILESET              error    animtiles {name} ({frames}): {a} is a kind of tileset {a_set}, and {b} of tileset {b_set}
+  D-ANIMTILES-FRAME-PLACED         error    {site} places {frame}, which is frame {n} of animtiles {anim}; only its base, {base}, is in video memory
+  D-ANIMTILES-UNEQUAL-LISTS        error    animtiles {name}: ({a_head}, …) has {a_n} frames and ({b_head}, …) has {b_n}; the lists step together, so each needs the same count
+  D-ANIMTILES-BASE-TWICE           error    {base} heads a frame list of animtiles {a} and of animtiles {b}; two schedules would write one tile
+  D-ANIMTILES-OVER-BUDGET          error    scene {scene} runs animtiles {decls}; their rates share no factor, so all {count} step on one tick once every {period} ticks whatever the offsets: {cost}
+  D-LOOP-BOUND-NOT-CONSTANT        error    {loop_kw} in {owner} has max {bound}, and {param} is not known at the call at :{line}
+  D-FONT-MISSING-GLYPH             error    '{ch}' ({code_point}) is not in font {font}
+  D-FONT-NOT-FIXED                 error    font {font} is declared fixed, but its glyph '{ch}' is {width} px wide; a fixed font's glyphs are all 8
+  D-FONT-TOO-MANY-GLYPHS           error    the program draws {count} distinct glyphs in font {font}; a font's strings can encode 766
+  D-VARIABLE-FONT-NO-WAIT          error    {stmt} in {owner} draws in variable font {font}, which waits, and a {kind} cannot wait
+  D-VARIABLE-FONT-FIXED-ONLY       error    {stmt} is in {place}; {rule}, and {font} is variable
+  D-SPEED-FIXED-FONT               error    {stmt} has speed {speed}, but it draws in fixed font {font}, which draws at once
+  D-UNKNOWN-DECOMPOSED             error    {string} holds {base} followed by {mark}, a combining mark the composition table does not join to {base}
+  W-INEXACT-LITERAL                warning  {literal} is not exact in {ty}; using {value} ({num}/256); neighbor {neighbor} ({neighbor_num}/256)
+  W-SHIFT-SIGNED-DIVIDE            warning  {expr} shifts a signed {ty} and feeds arithmetic; it floors (-1 >> {n} is -1) where {quotient} truncates (0)
+  W-TEXT-OVERFLOWS                 warning  the template at :{line} can expand to {max} characters ({why}); {box_decl} holds {room}
+  W-INDEX-UNCHECKED                warning  {array}[{index}]: {index} is a u16, and the ROM does not check it against {array}' {len} entries
+  W-OAM-OVERSUBSCRIBED             warning  scene {scene} can show {count} objects at once ({sum}); OAM holds 40
+  W-RAW-REGISTER                   warning  reg.{reg} is written at :{line} outside a raster band or asm; the raster schedule may overwrite it
+  W-MIXED-U32                      warning  {expr} mixes u32 {a} with {b_ty} {b}; the result is i32 and wraps past 2,147,483,647
+  W-UNREACHABLE                    warning  {stmt} at :{line} follows {exit} at :{exit_line} in the same block and never runs
+  W-PALETTE-COLORS-MERGE           warning  palette {palette}: {a} and {b} are one color in RGB555, which keeps each channel's top 5 bits
+  W-SCENE-INHERITS-SCREEN          warning  scene {scene} has no map and writes no background in its first tick, so it shows what the previous scene left
+  W-SEAMLESS-LAG                   warning  goto {scene} seamless at :{line} costs {cost} M-cycles to change scenes, more than a frame (17,556): the screen holds for {frames} frames
+  W-SEAMLESS-MAY-EXCEED            warning  goto {scene} seamless at :{line} fits a frame alone ({alone} M) but may not with the rest of its tick (upper bound {bound} M)
+  W-TICK-OVERRAN                   warning  ldh measure: scene {scene}, tick {tick} took {cost} M-cycles, over the frame (17,556); the previous frame showed twice
+  W-FONT-COMPOSED-OVERLAP          warning  {glyph} in font {font} is composed from {base} and {mark}, and gbcli reports: {gbcli}
+  L-VAR-NEVER-MUTATED              lint     var {name} is never written after its initializer
+  L-COUNTER-WRAP                   lint     {field} -= 1 in {handler} can wrap {ty} {field} past 0 while {trigger} is waiting
+  L-KILL-AFTER-AWAIT               lint     kill at :{line} follows await {call} in handler {handler}; the trigger keeps firing while it waits
+  L-HANDLER-WAITS                  lint     handler {handler} waits ({wait} at :{line}); {what} during the wait are dropped
+  L-HIT-EDGE-WANTS-LEVEL           lint     on hit {kind} re-checks {timer} == 0; on hit fires when an overlap begins, so a hero still touching when {timer} ends is not hurt again
+  L-EVERY-AWAIT-CADENCE            lint     every {n} { await {call} } at :{line}: {task} waits {m}, and the period stays {n}, not {sum}
+  L-LINK-NOT-FIRST                 lint     link in handler {handler} is not {owner}'s first handler; link exchanges once per tick, in handler order
+  L-VAR-RESET-IN-SCENE             lint     var {name} is set at scene {scene}'s start and read only in {scene}
+  L-WAIT-IN-LOOP-NO-GUARD          lint     {wait} in {owner}'s loop at :{line} counts on while task {task} suspends {set}, a set that leaves {name} out
+  L-SPAWN-ORDER-DEPENDENCE         lint     {a} and {b} read each other's pos in {phase}; which sees the other's new value depends on kind order
+  L-DIVIDE-IN-LOOP                 lint     {expr} in every frame at :{line} divides by a non-constant, a software loop on the SM83, every tick
+  L-SHARED-CURSOR                  lint     menu results at :{a} and :{b} are both assigned to field {field}
+  L-SAVE-WITHOUT-HAS               lint     restore({slot}) in scene {scene} at :{line} is not guarded by has_save({slot})
+  L-TEXT-ON-BG-SCROLLING           lint     {stmt} on bg in scene {scene}, whose camera moves; the text scrolls away
+  L-HARDCODED-MAP                  lint     {owner} passes map {map} at :{line}, where its scene's current map is meant
+  L-INEXACT-DEFAULT-FIELD          lint     field {field}: {ty} = {literal} defaults to an inexact literal; it stores {value} ({num}/256)
+  L-LONG-FILE                      lint     {file} is {lines} lines; a module stays under 400
+  L-UNUSED                         lint     {what} is never read
+  L-MAGIC-NUMBER                   lint     {literal} appears {count} times in {file} ({sites})
+  L-WORD-WIDER-THAN-BOX            lint     say at :{line}: the word {word} is {width} px wide and the box {room}; it breaks at the box's edge
