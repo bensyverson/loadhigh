@@ -220,3 +220,11 @@ Ben accepted the recommendations in 11-open-questions.md ▸ 7–9. Applying the
 
 1. **A marked guess at something the primer already shows or states does not count toward INVENTED.** Ben: such marks are noise from a small model doubting what it was told, not gaps in the primer. INVENTED counts distinct assumptions that go beyond the primer, correct guesses included (Fourteenth round 1 still holds for those). Readings of the game spec are not language assumptions and do not count either. Applied to the S6 re-run in [its finding](2026-11-09-spike-s6-rerun.md); guesses beyond the primer are to be answered by surgical primer additions.
 2. **The primer's cap rises to 1,700 tokens** (by `python3 -I scripts/tokcount.py`). The surgical additions that answer the re-run's remaining guesses and checker findings came to 1,672 after trimming: a bare `spawn K in ks` does nothing when full; integers convert with `(x as px)` as with `(x as fx)`; `fn`, `proc` and `task` are top-level only; owners hold fields, then handlers, then a script; and `none` is reserved. Ben chose the higher cap over cutting real content. Edition 3 of the primer is frozen with them (spikes/s6/FREEZE.md); no S6 run is owed against it, since S6 passes under item 1.
+
+## Seventeenth round: fonts, fixed and variable (2026-11-09, ninth session)
+
+Ben's rulings while weighing gbcli's pixel fonts design ([response](2026-11-09-pixel-fonts-response.md)). They are parked until after the conviction review (backlog ▸ 2026-11-09 — Variable-width fonts) and not yet applied to any design part.
+
+1. **A font is declared fixed or variable.** HUD and real-time displays take fixed fonts only. Variable width is for messages.
+2. **Variable-width text is drawn in at a speed, a tick count per letter, or at max**, and max means "as fast as the write budget allows". It pauses nothing: the game keeps running. Ben withdrew the reading where max pauses everything but the music.
+3. **Max's figure is a static share per scene**: k tiles per tick, with k = ⌊(B − the scene's worst other writes per tick) ÷ (16 + E)⌋, from the analysis `ldh budget --writes` already does. Ben: it works, and is easier to compute than a third queue lane.
