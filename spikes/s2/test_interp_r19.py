@@ -10,7 +10,11 @@ programs.R19_SUSP, R19_KILL and R19_PRESS:
 - nothing enters a slot killed this tick: not an `emit`, not phase 4, and a
   pair with such a slot fires neither side's `on hit` (Nineteenth 3);
 - a `wait press` entered by an `emit` waits for a press in a later tick
-  (Nineteenth 4).
+  (Nineteenth 4);
+- a wait an `emit` enters ahead of the walk is not lengthened when a
+  suspension freezes its record in the entering tick (Errata 6, programs.R19_FREEZE);
+- phase 4's entries test the freeze, and `Kind.alive` reads false once killed
+  this tick (Twenty-second round 2 and 3).
 
 Cases where the old and new rules agree (`wait until` entered ahead, a `wait
 press` entered behind the walk, the body's `s` counts) are not tests here:
@@ -105,6 +109,83 @@ class WaitPressEnteredByEmit(unittest.TestCase):
     def test_a_wait_press_entered_ahead_waits_for_a_later_press(self):
         # entered at 5 by A's emit: not resumed by that A; resumed by A at 8
         self.assertEqual([self.v[t]["g"] for t in range(4, 10)], [0, 1, 1, 1, 2, 2])
+
+
+class FrozenInTheTickAnEmitEntersIt(unittest.TestCase):
+    """r19-freeze (Errata 6): A at 5 and 12 emits go into Late's three `on
+    go`s ahead of Late's turn, then suspends; the body's yield ends it in the
+    scene's turn the next tick. 04 §3: the entering tick's turn neither counts
+    nor resumes; 04 §5: a frozen turn neither runs nor counts; so freezing that
+    turn changes nothing. B at 6 and 14. The `wait press b` (resumed at 6 and
+    14) is not a test here: the interpreter's `since` test already gave it, and
+    the pattern table was the side that waited a tick longer; the ROM
+    comparison (run_all.py, rom/r19_freeze against rom/r19_freeze_e5) covers it."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.v = trace("r19-freeze", 18)
+
+    def first(self, name, after):
+        return next(t for t in range(after, len(self.v)) if self.v[t][name] > self.v[after - 1][name])
+
+    def test_a_yield_resumes_the_next_tick(self):
+        self.assertEqual((self.first("gy", 5), self.first("gy", 12)), (6, 13))
+
+    def test_a_wait_n_is_not_lengthened(self):
+        self.assertEqual((self.first("gw", 5), self.first("gw", 12)), (7, 14))
+
+
+class PhaseFourEntriesTestTheFreeze(unittest.TestCase):
+    """Rulings ▸ Twenty-second round 2 (open question 15): a `suspend others`
+    reached in an `on hit` freezes the later `on hit` entries of that tick.
+    Three overlapping Boxes; Box 1's first `on hit` suspends, once; every other
+    `on hit` that tick counts in `late`."""
+
+    PROG = {
+        "start": "S", "procs": {},
+        "vars": [("late", "u8", 0), ("done", "u8", 0)],
+        "pools": {"bs": ("Box", 3)},
+        "actors": {"Box": {"size": (8, 8), "fields": [("id", "u8", 0)], "main": None, "handlers": [
+            {"on": ("hit", "Box", "o"), "body": [
+                ("if", "id == 1 && done == 0", [("set", "done", "=", "1"), ("suspend", [("wait", 2)])],
+                 [("set", "late", "+=", "1")])]},
+        ]}},
+        "scenes": {"S": {"handlers": [], "main": [
+            ("spawn", "Box", {"id": "1"}, "bs", None), ("spawn", "Box", {"id": "2"}, "bs", None),
+            ("spawn", "Box", {"id": "3"}, "bs", None), ("loop", [("yield",)])]}},
+    }
+
+    def test_later_on_hit_entries_are_frozen(self):
+        m = interp.Machine(self.PROG, lambda t: set())
+        m.tick()
+        m.tick()      # tick 1: the Boxes are live; Box 1's first `on hit` suspends
+        self.assertEqual(m.vars["late"][0], 0)
+
+
+class AliveIsFalseOnceKilled(unittest.TestCase):
+    """Rulings ▸ Twenty-second round 3 (open question 16): `Kind.alive` reads
+    false for an actor killed this tick. Solo kills itself on A; Watch, later
+    in the walk, reads `Solo.alive` in the same tick."""
+
+    PROG = {
+        "start": "S", "procs": {},
+        "vars": [("seen", "u8", 0)],
+        "actors": {
+            "Solo": {"size": (8, 8), "fields": [], "main": None, "handlers": [
+                {"on": ("press", "a"), "body": [("kill",)]}]},
+            "Watch": {"size": (8, 8), "fields": [], "main": None, "handlers": [
+                {"on": ("press", "a"), "body": [("if", "Solo.alive", [("set", "seen", "=", "1")])]}]},
+        },
+        "scenes": {"S": {"handlers": [], "main": [
+            ("spawn", "Solo", {}, None, None), ("spawn", "Watch", {"pos": ("100", "100")}, None, None),
+            ("loop", [("yield",)])]}},
+    }
+
+    def test_a_kill_this_tick_reads_not_alive(self):
+        m = interp.Machine(self.PROG, lambda t: {"a"} if t == 5 else set())
+        for _ in range(7):
+            m.tick()
+        self.assertEqual(m.vars["seen"][0], 0)
 
 
 if __name__ == "__main__":

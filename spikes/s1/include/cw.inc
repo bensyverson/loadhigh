@@ -198,6 +198,122 @@ MACRO EMIT_SLOT ; slot address, skip label
 	jr nc, \2
 ENDM
 
+; Errata 6: the raise list. In a scene with a suspend site, a raised record
+; that a suspension then freezes at its turn in the same tick never has the
+; raise taken back by CW_T, so its wait would end a tick late (04 §3: that
+; turn neither counts nor resumes; 04 §5: a frozen turn neither runs nor
+; counts). Each raise therefore notes the record's timer address in wRaised
+; (count wRaisedN, cleared at the top of phase 3; wRaised directly after it,
+; both in one page), and a
+; CW_SUSP guard whose run holds a record K8 raise can reach skips through
+; RAISE_UNDO_TEST / RAISE_UNDO, which take this tick's raise back.
+;
+; EMIT_RAISE with the note: the raised paths go on to RAISE_NOTE's 19, the
+; no-wait path does not. 11 no wait; 45 after a wait (48 when the low byte
+; carries); 50 after a yield or a `wait press`.
+MACRO EMIT_RAISE_L ; k
+	ld h, d
+	ld a, e
+	add \1 + 2
+	ld l, a
+	ld a, [hl]
+	and a
+	jr z, .x\@
+	dec l
+	dec l
+	ld a, [hl+]
+	or [hl]
+	jr nz, .nz\@
+	dec l
+	ld [hl], 1
+	jr .inc\@
+.nz\@
+	dec l
+.inc\@
+	inc [hl]
+	jr nz, .l\@
+	inc l
+	inc [hl]
+.l\@
+	RAISE_NOTE \1
+.x\@
+ENDM
+
+; The note: append DE + k (the record's timer, which never crosses a page)
+; to wRaised. 19.
+MACRO RAISE_NOTE ; k
+	ld hl, wRaisedN
+	ld a, [hl]
+	inc [hl]
+	add a
+	add LOW(wRaised)
+	ld l, a
+	ld a, e
+	add \1
+	ld [hl+], a
+	ld [hl], d
+ENDM
+
+; At the top of phase 3, in a scene with a suspend site and a raise. 5.
+MACRO RAISE_CLEAR
+	xor a
+	ld [wRaisedN], a
+ENDM
+
+; A guard's skip path: on to the label when nothing was raised this tick. 8
+; empty (to the label); 7 otherwise, then RAISE_UNDO per record.
+MACRO RAISE_UNDO_TEST ; done label
+	ld a, [wRaisedN]
+	and a
+	jr z, \1
+ENDM
+
+; Per record of the run that K8 raise can reach, its timer at a static
+; address (a pooled kind: BC from DE + k per slot). 9 + RaiseUndo.
+MACRO RAISE_UNDO ; timer address
+	ld bc, \1
+	call RaiseUndo
+ENDM
+
+; RaiseUndo: BC = a frozen record's timer; if this tick's list holds it, its
+; timer - 1 (the raise taken back; a record is raised at most once a tick,
+; since K8 enters only an idle trail). The caller has seen wRaisedN > 0.
+; Preserves DE. Setup 10 (after RAISE_UNDO's call); per entry passed 11 (the
+; low byte differs) or 15 (the high byte differs), the last one 1 less, then
+; 7 when not found; the entry that matches 29 (31 with a borrow), its `ret`
+; included.
+MACRO RAISE_UNDO_ROUTINE
+RaiseUndo:
+	push de
+	ld hl, wRaisedN
+	ld a, [hl+]
+	ld e, a
+.loop\@
+	ld a, [hl+]
+	cp c
+	jr nz, .no\@
+	ld a, [hl]
+	cp b
+	jr z, .hit\@
+.no\@
+	inc l
+	dec e
+	jr nz, .loop\@
+	pop de
+	ret
+.hit\@
+	ld h, b
+	ld l, c
+	ld a, [hl]
+	sub 1
+	ld [hl+], a
+	jr nc, .d\@
+	dec [hl]
+.d\@
+	pop de
+	ret
+ENDM
+
 MACRO TR2_RESUME
 	db HIGH(\1), LOW(\1)
 ENDM

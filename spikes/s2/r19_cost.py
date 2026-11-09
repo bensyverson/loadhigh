@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Spike S2: the measured cycle cost of patterns.md Errata 5's new and
+"""Spike S2: the measured cycle cost of patterns.md Errata 5's and 6's new and
 changed rows, on the Nineteenth round's ROMs that lower them
 (include/r19.inc), against the per-instruction counts the table states.
 
   python3 -B -I spikes/s2/r19_cost.py WORKDIR
 
-Builds rom/r19_susp, rom/r19_kill and rom/r19_press into WORKDIR, then runs
+Builds rom/r19_susp, rom/r19_kill, rom/r19_press and rom/r19_freeze into WORKDIR, then runs
 `gbcli measure` between r19.inc's labels (which emit no code) at the tick
 each path is taken:
 
@@ -20,6 +20,14 @@ each path is taken:
   K8 slot test, live                           r19_kill, tick 5 (A): CallerPressA.e0..e0t 9
   K8 slot test, kill-pending                   r19_kill, tick 5 (A): CallerPressA.e1..e2 10
   K8 raise after a `wait press`                r19_press, tick 5 (A): ScnPressA.r0..r0e 31
+
+and Errata 6's raise list, on rom/r19_freeze:
+
+  K8 raise and note after a yield              tick 5 (A): EmitGo.r0..r0e          50
+  K8 raise and note after a wait N             tick 5 (A): EmitGo.r1..r1e          45
+  CW_SUSP at the statement, into the second walk: run   tick 4: Phase3.st..ste     9
+  CW_SUSP at the statement, into the second walk        tick 5 (A): Phase3.st..Phase3S.g0 10
+  the guard's skip path, three raises taken back        tick 5 (A): Phase3S.u1..g1e 187
 
 Tick 8's guard runs because Mid's body ended earlier in that walk (the end at
 the statement); tick 6's is skipped inside the suspension. Prints each span's
@@ -49,6 +57,12 @@ SPANS = [
     ("K8 slot test, live", "r19_kill", 5, None, "CallerPressA.e0", "CallerPressA.e0t", "A@0", 9),
     ("K8 slot test, kill-pending", "r19_kill", 5, None, "CallerPressA.e1", "CallerPressA.e2", "A@0", 10),
     ("K8 raise, wait press", "r19_press", 5, None, "ScnPressA.r0", "ScnPressA.r0e", "A@0", 31),
+    # Errata 6: the raise list
+    ("K8 raise + note, yield", "r19_freeze", 5, None, "EmitGo.r0", "EmitGo.r0e", "A@0", 50),
+    ("K8 raise + note, wait N", "r19_freeze", 5, None, "EmitGo.r1", "EmitGo.r1e", "A@0", 45),
+    ("CW_SUSP stmt, to 2nd walk, run", "r19_freeze", 4, None, "Phase3.st", "Phase3.ste", None, 9),
+    ("CW_SUSP stmt, into 2nd walk", "r19_freeze", 5, None, "Phase3.st", "Phase3S.g0", "A@0", 10),
+    ("guard skip, 3 raises undone", "r19_freeze", 5, None, "Phase3S.u1", "Phase3S.g1e", "A@0", 187),
 ]
 
 

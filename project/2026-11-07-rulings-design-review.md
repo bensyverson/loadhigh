@@ -267,7 +267,7 @@ Ben's answers after gbcli settled its font design ([gbcli's settled design for L
 
 ## Twenty-second round: open questions 14–16 (2026-11-09, ninth session)
 
-Ben accepted each recommendation in 11-open-questions.md ▸ 14–16. Not yet applied to 04, 06 or patterns.md: they ride with the next pattern-table touch (leaf `HwXQiq`'s re-lowering, or the Rust backend, whichever comes first).
+Ben accepted each recommendation in 11-open-questions.md ▸ 14–16. Not yet applied to 04, 06 or patterns.md: they ride with the next pattern-table touch (leaf `HwXQiq`'s re-lowering, or the Rust backend, whichever comes first). (Applied 2026-11-09 by leaves `QZEpr1` and `HwXQiq`: 04 §3 and §5 and 06 as Revision 12, patterns.md as Errata 6, and S2's interpreter.)
 
 1. **Open question 14: an `emit`'s trail finishes its turn when the handler it enters suspends.** A trail freezes at its turn, never in the middle of one; the trails after it in the walk are frozen (as Errata 5 lowers it and 04 §5 states).
 2. **Open question 15: a `suspend others` reached in an `on hit` freezes the later `on hit` entries of that tick.** Each phase-4 entry tests the freeze bits, as K8's entries do (8 M).

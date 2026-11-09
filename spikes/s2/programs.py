@@ -402,11 +402,47 @@ R19_PRESS = {
                  ("loop", [("yield",)])]}},
 }
 
+# Errata 6 (review of f27ec7f): a record an `emit` enters ahead of the walk,
+# frozen at its turn in the same tick by a suspension the emitter then
+# reaches. 04 §3: that turn neither counts the wait nor resumes it; 04 §5: a
+# frozen trail neither runs nor counts; so freezing it changes nothing. As
+# LoadHigh:
+#
+#   var gy, gw, gp, c: u8 = 0
+#   scene F { on press a { emit go; suspend others { yield } }
+#             main { spawn Late; loop { yield } } }
+#   actor Late { every frame { c += 1 }
+#                on go { yield; gy += 1 }
+#                on go { wait 2; gw += 1 }
+#                on go { wait press b; gp += 1 } }
+#
+# r19-freeze: A at 5 enters the three `on go`s ahead of Late's turn, then
+# suspends, so Late is frozen at 5; the body's yield ends the suspension in
+# the scene's turn at 6. The yield resumes at 6, the wait 2 at 7, and the
+# `wait press b` on B at 6, as if the frozen turn were not there. Again with
+# A at 12 and B at 14: 13, 14 and 14.
+R19_FREEZE = {
+    "start": "F", "procs": {},
+    "vars": [("gy", "u8", 0), ("gw", "u8", 0), ("gp", "u8", 0), ("c", "u8", 0)],
+    "actors": {
+        "Late": {"size": (8, 8), "fields": [], "main": None, "handlers": [
+            {"on": ("every",), "body": [("set", "c", "+=", "1")]},
+            {"on": ("event", "go"), "body": [("yield",), ("set", "gy", "+=", "1")]},
+            {"on": ("event", "go"), "body": [("wait", 2), ("set", "gw", "+=", "1")]},
+            {"on": ("event", "go"), "body": [("press", "b"), ("set", "gp", "+=", "1")]},
+        ]},
+    },
+    "scenes": {"F": {
+        "handlers": [{"on": ("press", "a"), "body": [("emit", "go"), ("suspend", [("yield",)])]}],
+        "main": [("spawn", "Late", {}, None, None), ("loop", [("yield",)])]}},
+}
+
 import plat_program  # noqa: E402  (the platformer's level scene, spikes/s4/platformer.ldh)
 
 PROGRAMS = {"pong": PONG, "das": DAS, "event": EVENT, "s0": S0, "plat": plat_program.PLAT,
             "r13-wait": R13_WAIT, "r13-for": R13_FOR, "r13-walk": R13_WALK,
             "r19-susp": R19_SUSP, "r19-kill": R19_KILL, "r19-press": R19_PRESS,
+            "r19-freeze": R19_FREEZE,
             **plat_program.calibrations()}
 
 
@@ -538,6 +574,8 @@ SCRIPTS = {
     "r19-susp": lambda t: {"a"} if t == 5 else {"b"} if t == 12 else set(),
     "r19-kill": lambda t: {"a"} if t == 5 else {"b"} if t == 10 else set(),
     "r19-press": lambda t: {"a"} if t in (5, 8) else {"b"} if t in (15, 18) else set(),
+    # Errata 6: emit and suspend at 5 and 12; the wait presses' B at 6 and 14
+    "r19-freeze": lambda t: {"a"} if t in (5, 12) else {"b"} if t in (6, 14) else set(),
 }
 
 # The platformer's three scripts and their pokes (plat_scripts.py's docstring).

@@ -181,21 +181,21 @@
         "spike_ticks": 3600,
         "bytes": 894557,
         "rom": "spikes/s7/rom/plat",
-        "rom_agrees": false
+        "rom_agrees": true
       },
       "plat-exit": {
         "ticks": 600,
         "spike_ticks": 3600,
         "bytes": 1043837,
         "rom": "spikes/s7/rom/plat",
-        "rom_agrees": false
+        "rom_agrees": true
       },
       "plat-mash": {
         "ticks": 600,
         "spike_ticks": 3600,
         "bytes": 895927,
         "rom": "spikes/s7/rom/plat",
-        "rom_agrees": false
+        "rom_agrees": true
       },
       "das": {
         "ticks": 120,
@@ -252,9 +252,16 @@
         "bytes": 13567,
         "rom": "spikes/s2/rom/r19_press",
         "rom_agrees": true
+      },
+      "r19-freeze": {
+        "ticks": 20,
+        "spike_ticks": 20,
+        "bytes": 8613,
+        "rom": "spikes/s2/rom/r19_freeze",
+        "rom_agrees": true
       }
     },
-    "trace_bytes": 5875446,
+    "trace_bytes": 5884059,
     "numeric": {
       "vectors": 361,
       "by_kind": {

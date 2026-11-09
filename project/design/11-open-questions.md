@@ -76,18 +76,18 @@ Fourteenth round 9 names `wait N` and `yield`. A handler that an emit enters ahe
 
 ### 14. Does an `emit`'s trail finish its turn when the handler it enters suspends? (found 2026-11-09, leaf 24xAuE) — ruled 2026-11-09
 
-> **Ruled:** as recommended ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-second round 1). Not yet applied to 04, 06 or patterns.md.
+> **Ruled:** as recommended ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-second round 1). (Applied 2026-11-09, leaves QZEpr1 and HwXQiq: 04 §5 cites it; patterns.md §9, Errata 6, cites it; Errata 5 already lowered it.)
 
 An `emit` enters a handler synchronously, and that handler can reach `suspend others`. Options: (a) **the emitting trail finishes its turn**; a trail freezes at its turn, never in the middle of one, and the trails after it in the walk are frozen; (b) the emitting trail stops at the emit. **Recommendation: (a)**, which is how Errata 5 lowers it and how 04 §5 now reads ("A trail is frozen at its turn, never in the middle of one").
 
 ### 15. Does a `suspend others` reached in an `on hit` freeze the later `on hit` entries of that tick? (found 2026-11-09, leaf 24xAuE) — ruled 2026-11-09
 
-> **Ruled:** as recommended ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-second round 2). Not yet applied to 04, 06 or patterns.md.
+> **Ruled:** as recommended ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-second round 2). (Applied 2026-11-09, leaves QZEpr1 and HwXQiq: 04 §5 and 06 ▸ Lowering waits, Revision 12; patterns.md §10, Errata 6; S2's interpreter; S7's platformer ROM.)
 
 Phase 4 runs `on hit` handlers pair by pair, and nothing tests the suspension between its entries, in the interpreter or in patterns.md §10. **Recommendation: yes**, by Nineteenth round 2's rule: each phase-4 entry tests the freeze bits as K8's entries do (8 M), and the interpreter tests `frozen` before each `on hit`.
 
 ### 16. Does `Kind.alive` read false for an actor killed this tick? (found 2026-11-09, leaf 24xAuE) — ruled 2026-11-09
 
-> **Ruled:** as recommended ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-second round 3). Not yet applied to 04, 06 or patterns.md.
+> **Ruled:** as recommended ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-second round 3). (Applied 2026-11-09, leaves QZEpr1 and HwXQiq: 04 §3 and 06 ▸ Lowering waits, Revision 12; patterns.md ▸ K6, Errata 6; S2's interpreter.)
 
 K6 reads true until phase 5, while `for`, `any`, `emit` and phase 4 now skip a slot killed this tick. **Recommendation: false**: K6 takes F1's slot test at the same cost, so one "killed this tick" rule covers queries too. Also open, without a ruling needed: a code in 08 for Nineteenth round 5's `wait N` over 65,534, and S2's interpreter does not yet end a killed issuer's suspension in phase 5 (Fourteenth round 4), which no program reaches.

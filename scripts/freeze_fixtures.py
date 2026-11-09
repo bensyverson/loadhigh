@@ -371,9 +371,9 @@ TRACES = (
     ("pong", "pong-idle", 1200, 3600, "spikes/s1/rom/pong", True),
     ("pong", "pong-mash", 600, 3600, "spikes/s1/rom/pong", True),
     ("pong", "pong-track", 600, 3600, "spikes/s1/rom/pong", True),
-    ("plat", "plat-run", 600, 3600, "spikes/s7/rom/plat", False),
-    ("plat", "plat-exit", 600, 3600, "spikes/s7/rom/plat", False),
-    ("plat", "plat-mash", 600, 3600, "spikes/s7/rom/plat", False),
+    ("plat", "plat-run", 600, 3600, "spikes/s7/rom/plat", True),
+    ("plat", "plat-exit", 600, 3600, "spikes/s7/rom/plat", True),
+    ("plat", "plat-mash", 600, 3600, "spikes/s7/rom/plat", True),
     ("das", "das", 120, 120, "spikes/s2/rom/das", True),
     ("event", "event", 60, 60, "spikes/s2/rom/ev", True),
     ("r13-wait", "r13-wait", 60, 60, "spikes/s2/rom/r13_wait", True),
@@ -382,6 +382,7 @@ TRACES = (
     ("r19-susp", "r19-susp", 20, 20, "spikes/s2/rom/r19_susp", True),
     ("r19-kill", "r19-kill", 16, 16, "spikes/s2/rom/r19_kill", True),
     ("r19-press", "r19-press", 24, 24, "spikes/s2/rom/r19_press", True),
+    ("r19-freeze", "r19-freeze", 20, 20, "spikes/s2/rom/r19_freeze", True),
 )
 FLAGS = ["--order", "decl", "--rng", "design"]   # interp.py's defaults, written out
 

@@ -20,6 +20,12 @@
 ;   6 r19-press as Errata 5 lowers it: Late's `wait press` handler is a T
 ;     record, raised by K8 (the yield's branch) when the scene's emit enters it.
 ;   7 r19-press as Errata 4 lowered it (an R record, no raise): must diverge.
+;   8 r19-freeze as Errata 6 lowers it: each raise notes its record in
+;     wRaised, the first walk's test at the statement jumps into the second
+;     walk, and the guard over Late takes back this tick's raises when it
+;     skips, so a record frozen in the tick an emit raised it is not late.
+;   9 r19-freeze as Errata 5 lowered it (no raise list; the test at the
+;     statement to the end): the calibration, which must diverge.
 ;
 ; One tick per frame: wait for LY 144, phase 1 reads the pad, phase 3 walks,
 ; phase 4 (r19-kill only) collides, phase 5 applies kills then makes spawns
@@ -65,7 +71,7 @@ wEnd::
 
 DEF SC_MAIN EQU 1       ; the scene record: +0 id, +1 main (R)
 SECTION "r19 scene", WRAM0, ALIGN[8]
-wSceneRec:: ds 3
+wSceneRec:: ds 5         ; r19-freeze's has two records; the others' one
 
 ; ---------------------------------------------------------------- layouts
 IF PROG <= 3
@@ -106,7 +112,7 @@ wActorsEnd::
 DEF MS0 EQUS "wMs"
 DEF MS1 EQUS "(wMs + M_SIZE)"
 DEF MS2 EQUS "(wMs + 2 * M_SIZE)"
-ELSE
+ELIF PROG <= 7
 ; r19-press. Early: `on back` R at +14: 16 bytes. Late: `on go` (g) at +14,
 ; T in PROG 6 (an emit enters it ahead and it can reach `wait press`), R in
 ; PROG 7 with +16..17 unused, so the layouts align; `on go` (u) R at +18 (its
@@ -128,6 +134,32 @@ wActors::
 wEarly:: ds 16
 wLate:: ds 20
 wActorsEnd::
+ELSE
+; r19-freeze. The scene record: +0 id, +1 `on press a` R (its only wait is the
+; body's yield), +3 main R. Late: `every frame` D; three `on go`s, each a T
+; record (an emit enters it ahead and it can reach a yield, a `wait N` or a
+; `wait press`) at +14, +18, +22: 26 bytes. The one suspend site has bit 0.
+DEF wGy EQUS "wV0"
+DEF wGw EQUS "wV1"
+DEF wGp EQUS "wV2"
+DEF wC EQUS "wV3"
+DEF SC_PRESS EQU 1
+DEF SC_MAIN_F EQU 3
+DEF LK_Y EQU 14
+DEF LK_W EQU 18
+DEF LK_P EQU 22
+DEF SITE EQU %00000001
+DEF SITE_BIT EQU 0
+SECTION "r19 actors", WRAM0, ALIGN[8]
+wActors::
+wLate:: ds 26
+wActorsEnd::
+IF PROG == 8
+; Errata 6's raise list: at most one entry per record K8 raise can reach
+SECTION "r19 raised", WRAM0, ALIGN[8]
+wRaisedN:: db
+wRaised:: ds 2 * 3
+ENDC
 ENDC
 
 ; ---------------------------------------------------------------- runtime
@@ -145,6 +177,8 @@ Start:
 	ld hl, wSceneRec
 	ld [hl+], a
 	ld [hl+], a
+	ld [hl+], a
+	ld [hl+], a
 	ld [hl], a
 	ld hl, wActors
 	ld b, wActorsEnd - wActors
@@ -152,7 +186,15 @@ Start:
 	ld [hl+], a
 	dec b
 	jr nz, .clra
+IF PROG <= 7
 	ld hl, wSceneRec + SC_MAIN
+ELSE
+	ld hl, wSceneRec + SC_PRESS ; `on press a`'s idle resume: its edge block
+	ld [hl], HIGH(ScnPressAE)
+	inc l
+	ld [hl], LOW(ScnPressAE)
+	ld hl, wSceneRec + SC_MAIN_F
+ENDC
 	ld [hl], HIGH(ScnMain)
 	inc l
 	ld [hl], LOW(ScnMain)
@@ -681,7 +723,7 @@ Phase5:
 	ret
 
 ; ================================================================ r19-press
-ELSE
+ELIF PROG <= 7
 ; scene P { on press a { emit go; flag = 1 }
 ;           main { spawn Early; spawn Late; loop { yield } } }
 Phase3:
@@ -808,6 +850,164 @@ Phase4:
 
 Phase5:
 	P5_SLOT wEarly
+	P5_SLOT wLate
+	ret
+
+; ================================================================ r19-freeze
+ELSE
+; scene F { on press a { emit go; suspend others { yield } }
+;           main { spawn Late; loop { yield } } }
+; The first walk: CW_SUSP at the top, and CW_SUSP at the statement after the
+; scene's `on press a`, which holds the site; the scene's main and Late follow.
+Phase3:
+IF PROG == 8
+	RAISE_CLEAR         ; Errata 6: this tick's raise list starts empty
+ENDC
+	ld a, [wSuspend]    ; CW_SUSP
+	and a
+	jp nz, Phase3S
+	ld de, wSceneRec
+	CW_R SC_PRESS
+.st                     ; (r19_cost.py)
+	ld a, [wSuspend]    ; CW_SUSP at the statement
+	and SITE
+IF PROG == 8
+	jp nz, Phase3S.g0   ; Errata 6: a record K8 raise can reach lies later
+ELSE
+	jp nz, .end         ; Errata 5: to the end
+ENDC
+.ste
+	CW_R SC_MAIN_F
+	CW_SLOT wLate, LateWalk
+.end
+	ret
+
+; The second walk: every trail of the first. The scene's `on press a` is the
+; issuing script, with no other site to freeze it, so it has no guard; the
+; main and Late each have one, tested at their turn.
+Phase3S:
+	ld de, wSceneRec
+	CW_R SC_PRESS
+.g0
+	SUSP_GUARD 0, SITE, .g0e
+	CW_R SC_MAIN_F
+.g0e
+.g1
+IF PROG == 8
+	SUSP_GUARD 0, SITE, .u1
+ELSE
+	SUSP_GUARD 0, SITE, .g1e
+ENDC
+	CW_SLOT wLate, LateWalk
+.g1e
+	ret
+IF PROG == 8
+; Errata 6: the guard's skip path over a run holding records K8 raise can
+; reach takes back this tick's raises (r19_cost.py: .u1..g1e at tick 5).
+.u1
+	RAISE_UNDO_TEST .g1e
+	RAISE_UNDO wLate + LK_Y
+	RAISE_UNDO wLate + LK_W
+	RAISE_UNDO wLate + LK_P
+	jr .g1e
+	RAISE_UNDO_ROUTINE
+ENDC
+
+ScnMain:
+	ld hl, wLate
+	ld a, 1
+	call SpawnAt        ; Late's `on go` records start null
+ScnLoop:
+	T7_ SC_MAIN_F, ScnLoop
+
+; `on press a`, a waiting handler: its idle resume is T9's edge block.
+ScnPressAE:
+	ld a, [wPressed]
+	bit BTN_A, a
+	ret z
+	call EmitGo         ; K8
+	ld hl, wSuspend     ; T16: the site's own bit
+	set SITE_BIT, [hl]
+	T7_ SC_PRESS, ScnPressA1    ; the body's yield
+ScnPressA1:
+	ld hl, wSuspend     ; T16: the body's end clears only that bit
+	res SITE_BIT, [hl]
+	T7_ SC_PRESS, ScnPressAE    ; T11: back to the edge block
+
+; emit go into Late, which lies ahead of the scene (static): each `on go`
+; behind K8's freeze test (the scene has a suspend site) and slot test, then
+; the idle test (its T record's resume hi), the entry and the raise; in PROG 8
+; the raise notes the record (Errata 6).
+MACRO GO_ENTRY ; k, entry[, label before the raise, label after it]
+	EMIT_FREEZE 0, SITE, .s\@
+	SLOT_TEST wLate, .s\@
+	ld de, wLate
+	A1K \1 + 2
+	ld a, [hl]
+	and a
+	jr nz, .s\@
+	call \2
+IF _NARG > 2
+\3:
+ENDC
+IF PROG == 8
+	EMIT_RAISE_L \1
+ELSE
+	EMIT_RAISE \1
+ENDC
+IF _NARG > 2
+\4:
+ENDC
+.s\@
+ENDM
+EmitGo:
+	push de
+	GO_ENTRY LK_Y, LateGoY, .r0, .r0e   ; (r19_cost.py: the raise and note after a yield)
+	GO_ENTRY LK_W, LateGoW, .r1, .r1e   ; (and after a wait N)
+	GO_ENTRY LK_P, LateGoP
+	pop de
+	ret
+
+; actor Late { every frame { c += 1 }
+;              on go { yield; gy += 1 }
+;              on go { wait 2; gw += 1 }
+;              on go { wait press b; gp += 1 } }
+LateWalk:
+	CW_D LateEvery
+	CW_T LK_Y
+	CW_T LK_W
+	CW_T LK_P
+	ret
+LateEvery:
+	ld hl, wC
+	inc [hl]
+	ret
+LateGoY:
+	T7_ LK_Y + 2, LateGoY1      ; T7 on a T record
+LateGoY1:
+	ld hl, wGy
+	inc [hl]
+	T10_ LK_Y + 2
+LateGoW:
+	T6_ LK_W, LateGoW1, 2
+LateGoW1:
+	ld hl, wGw
+	inc [hl]
+	T10_ LK_W + 2
+LateGoP:
+	T7_ LK_P + 2, LateGoPE      ; T9: T7 to the edge block, `ret`
+LateGoPE:
+	ld a, [wPressed]
+	bit BTN_B, a
+	ret z
+	ld hl, wGp
+	inc [hl]
+	T10_ LK_P + 2
+
+Phase4:
+	ret
+
+Phase5:
 	P5_SLOT wLate
 	ret
 ENDC

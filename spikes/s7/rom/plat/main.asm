@@ -1,6 +1,8 @@
 ; The platformer's level scene (spikes/s4/platformer.ldh), hand-lowered from
 ; spikes/patterns.md (SHA-256 ce0e0b69…) and S7's composites, on S1's
 ; compiled walk (cw.inc) and S3's hardware layer. Kernels: platformer.inc.
+; The suspension (LevelWalk, LevelWalkS) and phase 4 (LevelCollide) were
+; re-lowered on 2026-11-09 from the table as amended by Errata 6 (leaf HwXQiq).
 INCLUDE "rt7.inc"
 DEF KMAP_W EQU 20       ; Lever 1: the constant map's facts
 DEF KMAP_H EQU 18
@@ -187,19 +189,34 @@ LevelInit:
 	jp MapToVram
 
 ; ---- phase 3: the compiled walk (patterns.md §9) ---------------------------
+; (Re-lowered 2026-11-09 from Errata 6, which keeps Errata 4's and 5's
+; suspension rows here: was Errata 3's, a second walk with the scene's trail
+; alone and no test at the statement. The scene holds no emit, so Errata 6's
+; raise list does not apply.)
 LevelWalk:
 	ld a, [wSuspend]        ; CW_SUSP: the scene has a `suspend others`
 	and a
 	jp nz, LevelWalkS
 	ld de, SCN
 	CW_R SCN_T
+.st
+	ld a, [wSuspend]        ; CW_SUSP at the statement (Errata 4): the site's bit
+	and 1
+	jp nz, .end
 	CW_SLOT HERO0, HeroWalk
 	CW_SLOT WALK0, WalkWalk
 	CW_SLOT WALK1, WalkWalk
+.end
 	ret
-LevelWalkS:
-	ld de, SCN
-	CW_R SCN_T
+LevelWalkS:                 ; Errata 5: every trail; the scene's main is the
+	ld de, SCN              ; issuing script (no other site: no guard), the
+	CW_R SCN_T              ; actors one run under a CW_SUSP guard
+.g
+	SUSP_GUARD 0, 1, .ge
+	CW_SLOT HERO0, HeroWalk
+	CW_SLOT WALK0, WalkWalk
+	CW_SLOT WALK1, WalkWalk
+.ge
 	ret
 HeroWalk:
 	CW_D HeroEF             ; every frame when !dead (never waits: D)
@@ -629,11 +646,19 @@ MACRO PAIR_AXIS ; walker int offset, older's int tmp, bias, span, miss label
 	cp \4
 	jr nc, \5
 ENDM
+; (Re-lowered 2026-11-09 from Errata 6: the pass is skipped while the site's
+; bit is set, §10 (Errata 4); the slot tests are F1's, which skip a slot
+; killed this tick (Errata 5; was K6's `add a` / `jr z` / `jr c`); and the
+; entry passes K8's freeze test (Errata 6, rulings ▸ Twenty-second round 2).
+; The hero's slot test stays once per pass: no `on hit` here can kill.)
 LevelCollide::
-	ld a, [HERO0]           ; the hero live?
-	add a
-	ret z
-	ret c
+	ld a, [wSuspend]        ; §10: no phase 4 while a suspension is active
+	and a
+	ret nz
+	ld a, [HERO0]           ; the hero's slot test (F1's)
+	dec a
+	cp $3F
+	ret nc
 	ld a, [HERO0 + 3]       ; the older owner's pixel x, y: once per pass
 	ld [wPH], a
 	ld a, [HERO0 + 4]
@@ -646,15 +671,16 @@ LevelCollide::
 	xor a
 	ld [wPIdx], a           ; the walker's slot index
 .pair
-	ld a, [de]
-	add a
-	jr z, .next
-	jr c, .next
+	ld a, [de]              ; the walker's slot test (F1's)
+	dec a
+	cp $3F
+	jr nc, .next
 .pb
 	PAIR_AXIS 3, wPH, 13, 27, .next
 	PAIR_AXIS 6, wPH + 2, 14, 30, .next
 .ph
-	push de                 ; enter Hero's on hit with DE = the hero (§10)
+	EMIT_FREEZE 0, 1, .next ; the entry's freeze test (Errata 6)
+	push de                ; enter Hero's on hit with DE = the hero (§10)
 	ld a, [wPIdx]
 	ldh [hT6], a
 	ld de, HERO0

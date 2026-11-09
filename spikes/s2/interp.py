@@ -471,7 +471,8 @@ class Machine:
         if kind == "single":
             a = self.singles.get(where)
             if key == "alive":
-                return (int(a is not None and a.live), N.BOOL)
+                # false once killed this tick (rulings ▸ Twenty-second round 3)
+                return (int(a is not None and a.live and not a.killed), N.BOOL)
             if a is None or not a.live:
                 raise RuntimeError(f"{where}.{key} read while no {where} is live")
             return self.field(a.fields, key)
@@ -732,9 +733,9 @@ class Machine:
                 env[st[1]] = a
                 yield from self.block(st[3], owner, env, label)
         elif op == "wait":
-            yield Wait("tick", self.ticks + st[1])
+            yield Wait("tick", self.ticks + st[1], since=self.ticks)
         elif op == "yield":
-            yield Wait("tick", self.ticks + 1)
+            yield Wait("tick", self.ticks + 1, since=self.ticks)
         elif op == "until":
             c = parse(st[1])
             if not truthy(self.eval(c, env, owner)):
@@ -780,16 +781,19 @@ class Machine:
             return any(self.due(s[1], owner) for s in w.arg)
         return truthy(self.eval(w.arg, w.env, owner))
 
-    @staticmethod
-    def freeze(w):
-        """A frozen owner's tick waits do not count down (04 §5: timers freeze)."""
+    def freeze(self, w):
+        """A frozen owner's tick waits do not count down (04 §5: timers freeze).
+        A wait entered this tick is not counted at this turn anyway (04 §3: an
+        `emit` can enter it ahead of the walk, and that turn neither counts nor
+        resumes it), so freezing that turn moves nothing (Errata 6)."""
         if w is None:
             return
         if w.kind == "tick":
-            w.arg += 1
+            if w.since != self.ticks:
+                w.arg += 1
         elif w.kind == "race":
             for s in w.arg:
-                Machine.freeze(s[1])
+                self.freeze(s[1])
 
     def step(self, owner, gen_holder, idx):
         """Run a trail until it waits or ends; store it back."""
@@ -884,7 +888,10 @@ class Machine:
                         if a.killed or b.killed:
                             break
                         for k, h in enumerate(x.decl.get("handlers", [])):
-                            if h["on"][0] == "hit" and h["on"][1] == y.kind and x.handlers[k] is None:
+                            # each entry tests the freeze, since an earlier `on hit`
+                            # can suspend (rulings ▸ Twenty-second round 2)
+                            if (h["on"][0] == "hit" and h["on"][1] == y.kind and x.handlers[k] is None
+                                    and not self.frozen(x, f"h{k}")):
                                 env = {h["on"][2]: y}
                                 if h.get("when") is None or truthy(self.eval(parse(h["when"]), env, x)):
                                     owner_env = env

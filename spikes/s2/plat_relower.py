@@ -13,6 +13,11 @@ the actors under a CW_SUSP guard (Errata 5; S7 lowered Errata 3's, the
 scene's trail alone). Phase 4: skipped while a suspension is active (§10, as
 the interpreter does; S7's LevelCollide ran regardless). Exits 1 if S7's text
 has changed so either replacement no longer applies.
+
+Retired 2026-11-09 (leaf HwXQiq): S7's main.asm is now itself re-lowered from
+Errata 6, so plain `plat_oracle.py WORKDIR` compares the re-lowered ROM, and
+this script exits 1 by design. It reproduces the S2 finding's Update 6 only
+against S7's text before that change (commit 088314f).
 """
 
 import os

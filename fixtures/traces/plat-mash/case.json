@@ -6,5 +6,5 @@
   "spike_ticks": 3600,
   "command": "python3 -I -B spikes/s2/interp.py plat plat-mash 600 OUT.jsonl --order decl --rng design",
   "rom": "spikes/s7/rom/plat",
-  "rom_agrees": false
+  "rom_agrees": true
 }

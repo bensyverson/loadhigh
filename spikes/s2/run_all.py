@@ -23,6 +23,11 @@
    agree, and against the same program lowered from Errata 4's rows
    (rom/r19_*_e4) or with K8's freeze test left out (rom/r19_susp_nofreeze),
    which must diverge.
+4b. Errata 6: the interpreter's r19-freeze (a record an emit enters ahead,
+   frozen at its turn in the same tick, for a yield, a wait N and a wait
+   press) against rom/r19_freeze, lowered from Errata 6's raise list, which
+   must agree, and rom/r19_freeze_e5, lowered from Errata 5, which must
+   diverge.
 5. Pong in the interpreter: 3,600 ticks under each of the first key scripts,
    traces written to WORKDIR/pong-*.jsonl.
 The numeric cases are num.py's; R15 is r15.py's; the Pong comparison against
@@ -53,7 +58,10 @@ R13 = (("r13_wait", "r13-wait", False, "Errata 4: K8 raise, a T record for the y
        ("r19_kill", "r19-kill", False, "Errata 5: K8's and phase 4's slot test is F1's: must agree"),
        ("r19_kill_e4", "r19-kill", True, "calibration, Errata 4's liveness test enters a killed slot"),
        ("r19_press", "r19-press", False, "Errata 5: a T record raised for a wait press entered ahead: must agree"),
-       ("r19_press_e4", "r19-press", True, "calibration, Errata 4: an R record sees the entering press"))
+       ("r19_press_e4", "r19-press", True, "calibration, Errata 4: an R record sees the entering press"),
+       # Errata 6 (include/r19.inc): a record raised and frozen in one tick
+       ("r19_freeze", "r19-freeze", False, "Errata 6: the raise list, taken back by the skipping guard: must agree"),
+       ("r19_freeze_e5", "r19-freeze", True, "calibration, Errata 5: the frozen raise is never taken back"))
 
 
 def sh(*cmd):
@@ -96,7 +104,7 @@ def main():
         print(f"  -> {'as expected' if ok else 'UNEXPECTED'} ({why})")
         failures += not ok
     for prog, n in (("r13-wait", 60), ("r13-for", 12), ("r13-walk", 20),
-                    ("r19-susp", 20), ("r19-kill", 16), ("r19-press", 24)):
+                    ("r19-susp", 20), ("r19-kill", 16), ("r19-press", 24), ("r19-freeze", 20)):
         rc, out = sh(*PY, os.path.join(HERE, "interp.py"), prog, prog, str(n), os.path.join(work, f"{prog}.jsonl"))
         print(out)
         failures += rc != 0
