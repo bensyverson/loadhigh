@@ -28,21 +28,37 @@ S3 built the two-lane drain (spikes/s3, `LANES`): ordering and `pending` match t
 
 ### 7. Do a killed actor's own trails run for the rest of its tick? (found 2026-11-09, applying Fourteenth round 9) — ruled 2026-11-09
 
-> **Ruled:** as recommended ([rulings](../2026-11-07-rulings-design-review.md) ▸ Fifteenth round 1). Not yet applied to 04 and 06: that rides with leaf `qLcTZY`.
+> **Ruled:** as recommended ([rulings](../2026-11-07-rulings-design-review.md) ▸ Fifteenth round 1). Applied (leaf `qLcTZY`) in [04-semantics.md](04-semantics.md) §3 ▸ Kill during iteration and [06-compilation.md](06-compilation.md) ▸ Lowering waits (Revision 10), and in `spikes/patterns.md` Errata 4 (CW_SLOT, CW_POOL, F1, CW_KILL), where S2 checks it by ROM. Kept here as the record; nothing remains open under this heading.
 
 Kills apply in phase 5 (04 §3 ▸ Lifecycle), and the ruling restates only `for` ("skips a slot killed earlier in the same tick"). patterns.md §9's walk treats a kill-pending slot as live until phase 5, so an actor killed early in the walk still runs its own trails and handlers later that tick. Options: (a) **as now**: a killed actor finishes its tick, and only `for` skips it; (b) the walk also skips a kill-pending slot, so a kill takes effect at once for scheduling too (the walk tests the slot's kill-pending bit 6, as `for` must). **Recommendation: (b)**, so one rule covers "killed this tick" for `for` and the walk alike, and a killed enemy doesn't fire a shot after its death. It costs one bit test per slot visit.
 
 ### 8. When does `suspend others` start freezing: at the statement or the next tick? (found 2026-11-09) — ruled 2026-11-09
 
-> **Ruled:** as recommended ([rulings](../2026-11-07-rulings-design-review.md) ▸ Fifteenth round 2). Not yet applied to 04 and 06: that rides with leaf `qLcTZY`.
+> **Ruled:** as recommended ([rulings](../2026-11-07-rulings-design-review.md) ▸ Fifteenth round 2). Applied (leaf `qLcTZY`) in [04-semantics.md](04-semantics.md) §5 and [06-compilation.md](06-compilation.md) ▸ Lowering waits (Revision 10), and in `spikes/patterns.md` Errata 4 (§9 ▸ Suspension, CW_SUSP at the statement). When a suspension's end takes effect within its tick is a new question (patterns.md ▸ §9 *No row: when a suspension's end takes effect*).
 
 04 §7's cut table says others are frozen "from here", while patterns.md applies a suspension from the next tick's phase 3; Fourteenth round 3's "a later issuer that tick is frozen from that statement" only makes sense under the at-the-statement reading for issuers and leaves non-issuing trails later in the walk unclear. Options: (a) **at the statement**: trails later in this tick's walk are frozen at once; (b) **from the next tick**: every trail finishes this tick, except a later issuer, which ruling 3 freezes. **Recommendation: (a)**, the reading 04 already states and the one ruling 3 assumes; the walk tests `wSuspend` per owner rather than once at its top.
 
 ### 9. A `cut` and a `suspend others` in the same tick (found 2026-11-09) — ruled 2026-11-09
 
-> **Ruled:** as recommended ([rulings](../2026-11-07-rulings-design-review.md) ▸ Fifteenth round 3). Not yet applied to 04 and 06: that rides with leaf `qLcTZY`.
+> **Ruled:** as recommended ([rulings](../2026-11-07-rulings-design-review.md) ▸ Fifteenth round 3). Applied (leaf `qLcTZY`) in [04-semantics.md](04-semantics.md) §5 and [06-compilation.md](06-compilation.md) ▸ Lowering waits (Revision 10), and in `spikes/patterns.md` Errata 4 (T16's park test, T17's bit). Kept here as the record; nothing remains open under this heading.
 
 A `cut` suspends "as by `suspend others`" (04 §7), but ruling 3 speaks only of two `suspend others` issuers. **Recommendation:** treat a `cut` as an issuer under ruling 3's walk-order rule, so a later `cut` that tick waits for the first suspension to end and then runs, and a later `suspend others` waits for the cut.
+
+### 10. When does a suspension's end take effect within its tick? (found 2026-11-09, leaf qLcTZY)
+
+Fifteenth round 2 rules that `suspend others` freezes at the statement. It does not say when the freeze ends. A body ends in the issuer's turn, and the trails after the issuer in that tick's walk could either run that tick or wait for the next. Options: (a) **at the statement too**: they run that tick. In the lowering, the second walk then carries every trail, each frozen one under a guard on its bits (8 M run, 9 skipped, per guard and tick while suspended), so its ROM grows to the first walk's; (b) **from the next tick**: the second walk as it is (patterns.md Errata 3). **Recommendation: (a)**, so freezing is symmetric and a parked issuer "begins when the first ends" within that tick (Fourteenth round 3). A cut is unaffected: 04 §7 lifts it at the start of a tick's phase 3. The detail is in patterns.md ▸ §9 *No row: when a suspension's end takes effect*. S2's interpreter still applies both the start and the end from the next tick, so it needs this ruling and ruling 2 before it can check suspension by ROM.
+
+### 11. Does an `emit` enter a frozen owner's handler? (found 2026-11-09, leaf qLcTZY)
+
+04 §5 freezes "every other script, handler, timer and `when`", but `emit` enters a waiting handler on its idle test alone (04 §3; patterns.md K8). The issuer's body can emit into a frozen owner. Options: (a) **no**: a frozen owner's handlers ignore an emit, as they ignore their own triggers. K8 then tests the freeze bits before each entry where a suspension can be active (about 8 M), and T16's park test (Errata 4) has nothing left to catch; (b) **yes**: the handler runs, and a suspend or cut site in it parks (Errata 4's park test). **Recommendation: (a)**, since frozen means fully frozen (Twelfth round 18).
+
+### 12. Does an `emit`, or a hit, enter a handler of a slot killed this tick? (found 2026-11-09, leaf qLcTZY)
+
+Fifteenth round 1 stops a killed slot's walk for the rest of the tick. Its rationale is that a killed enemy fires nothing after its death. But `emit` and phase 4 still enter a kill-pending slot's handlers, in S2's interpreter and in the table (K8 and phase 4 test liveness, and a kill-pending slot is live until phase 5). Options: (a) **no**: K8's and phase 4's slot tests take F1's test (`dec a` / `cp $3F`, the same cost), so a killed slot is entered by nothing; (b) **yes**, as now: only the walk and `for` skip it. **Recommendation: (a)**, which is one "killed this tick" rule for every way a slot can run.
+
+### 13. Does "a wait counts from the tick after it is entered" cover `wait until` and `wait press`? (found 2026-11-09, leaf qLcTZY)
+
+Fourteenth round 9 names `wait N` and `yield`. A handler that an emit enters ahead of the walk and that reaches `wait until c` or `wait press b` is re-tested at its own turn in the same tick, in both executors. So `on press a { emit ping }` into a later `on ping { wait press a }` resumes in the same tick, on the press that caused it, while the same handler entered behind the walk waits for the next press. Options: (a) **both count from the next tick**: an untimed wait entered ahead of the walk is not tested at its turn in that tick. The lowering needs a mark or a T record raised by 2, about the K8 raise's cost; (b) **neither**: an untimed wait is a test, and a condition already true costs 0 ticks (04 §3); (c) **`wait press` only**, since an edge belongs to its tick, while `wait until` keeps (b). **Recommendation: (c)**. 04 §3 tests `wait until c` at the waiting trail's turn, so a condition made true earlier in the tick is seen there whatever entered the wait, and testing it at an ahead record's turn is that same rule. A `wait press` that sees the very press which entered it is the order surprise R13 is about.
 
 ### 3. gbcli ask: a protocol version on `doctor` (for the main thread, not a ruling) — settled 2026-11-08
 

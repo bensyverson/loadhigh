@@ -821,7 +821,12 @@ class Machine:
                     self.enter(o, i, {})
 
     def turn(self, o):
+        # A slot killed this tick runs nothing more this tick, whether the kill
+        # came before its turn (an earlier owner's emit) or in one of its own
+        # earlier trails (rulings ▸ Fifteenth round 1; 04 §3).
         for i, h in enumerate(o.decl.get("handlers", [])):
+            if o.killed:
+                return
             if o.handlers[i] is not None:
                 if self.due(o.handlers[i][1], o):
                     self.step(o, o.handlers, i)
@@ -834,7 +839,7 @@ class Machine:
                 fired = trig[1] in self.held - self.prev
             if fired:
                 self.enter(o, i, {})
-        if o.main is not None:
+        if o.main is not None and not o.killed:
             holder = [o.main if isinstance(o.main, tuple) else (o.main, None)]
             if holder[0][1] is None or self.due(holder[0][1], o):
                 self.step(o, holder, 0)

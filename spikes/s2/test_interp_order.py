@@ -4,7 +4,10 @@ interpreter, on programs.R13_WAIT and programs.R13_FOR:
 
 - a `wait N` (or `yield`) entered in tick t through an `emit` resumes in tick
   t + N (t + 1), even when the walk reaches the waiting record later in t;
-- `for k in ks` skips a slot killed earlier in the same tick.
+- `for k in ks` skips a slot killed earlier in the same tick;
+- and (rulings ▸ Fifteenth round 1, programs.R13_WALK) a slot killed this tick
+  runs nothing more in it: no later trail of its own, and no turn at all when
+  an earlier owner's emit killed it.
 
   python3 -B -I -m unittest discover -s spikes/s2 -p 'test_interp_order.py'
 """
@@ -77,6 +80,30 @@ class ForSkipsKilledThisTick(unittest.TestCase):
     def test_spawned_this_tick_are_not_visited(self):
         # tick 0: the spawns are reserved until phase 5
         self.assertEqual((self.v[0]["seen"], self.v[0]["idsum"]), (0, 0))
+
+
+class WalkSkipsKilledThisTick(unittest.TestCase):
+    """r13-walk (rulings ▸ Fifteenth round 1): Mortals with ids 1, 2, 4, each
+    adding its id to `after` in its third handler and counting `mains` in its
+    script; at tick 5 Mortal 2 kills itself in its second handler, at tick 10
+    the scene's emit kills Mortal 4 before its turn, and at tick 15 Mortal 1
+    kills itself in its last handler."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.v = trace("r13-walk", 17)
+
+    def test_a_slot_that_kills_itself_runs_no_later_handler_that_tick(self):
+        self.assertEqual(self.v[5]["after"], 5)
+
+    def test_a_slot_that_kills_itself_runs_no_script_that_tick(self):
+        self.assertEqual(self.v[5]["mains"], 2)
+
+    def test_a_slot_killed_by_an_earlier_owner_skips_its_turn(self):
+        self.assertEqual((self.v[10]["after"], self.v[10]["mains"]), (1, 1))
+
+    def test_a_kill_in_the_last_handler_stops_the_script(self):
+        self.assertEqual((self.v[15]["after"], self.v[15]["mains"]), (1, 0))
 
 
 if __name__ == "__main__":

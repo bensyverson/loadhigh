@@ -236,10 +236,49 @@ R13_FOR = {
                  ("loop", [("yield",)])]}},
 }
 
+# Rulings ▸ Fifteenth round 1 (open question 7): a slot killed this tick stops
+# running for the rest of the tick; the walk skips it as `for` does. As LoadHigh:
+#
+#   var after: u8 = 0      var late: u8 = 0      actor Mortal { id: u8
+#   var mains: u8 = 0      var victim: u8 = 0      on doom { if id == 4 { kill } }
+#   scene K {                                      every frame { if id == victim { kill } }
+#     every frame { after = 0; mains = 0 }         every frame { after += id }
+#     on press a { victim = 2 }                    every frame { if id == late { kill } }
+#     on press b { emit doom }                     main { loop { mains += 1; yield } }
+#     on press start { late = 1 }                }
+#     main { spawn Mortal(id: 1) in ms (and 2, 4); loop { yield } }
+#   }
+#
+# r13-walk: at 5 Mortal 2 kills itself in its second handler, so neither its
+# third handler nor its script runs; at 10 the scene's emit kills Mortal 4, so
+# its whole turn is skipped; at 15 Mortal 1 kills itself in its last handler,
+# so its script does not run.
+R13_WALK = {
+    "start": "K", "procs": {},
+    "vars": [("after", "u8", 0), ("mains", "u8", 0), ("victim", "u8", 0), ("late", "u8", 0)],
+    "pools": {"ms": ("Mortal", 3)},
+    "actors": {
+        "Mortal": {"size": (8, 8), "fields": [("id", "u8", 0)],
+                   "main": [("loop", [("set", "mains", "+=", "1"), ("yield",)])], "handlers": [
+            {"on": ("event", "doom"), "body": [("if", "id == 4", [("kill",)])]},
+            {"on": ("every",), "body": [("if", "id == victim", [("kill",)])]},
+            {"on": ("every",), "body": [("set", "after", "+=", "id")]},
+            {"on": ("every",), "body": [("if", "id == late", [("kill",)])]},
+        ]},
+    },
+    "scenes": {"K": {
+        "handlers": [{"on": ("every",), "body": [("set", "after", "=", "0"), ("set", "mains", "=", "0")]},
+                     {"on": ("press", "a"), "body": [("set", "victim", "=", "2")]},
+                     {"on": ("press", "b"), "body": [("emit", "doom")]},
+                     {"on": ("press", "start"), "body": [("set", "late", "=", "1")]}],
+        "main": [("spawn", "Mortal", {"id": "1"}, "ms", None), ("spawn", "Mortal", {"id": "2"}, "ms", None),
+                 ("spawn", "Mortal", {"id": "4"}, "ms", None), ("loop", [("yield",)])]}},
+}
+
 import plat_program  # noqa: E402  (the platformer's level scene, spikes/s4/platformer.ldh)
 
 PROGRAMS = {"pong": PONG, "das": DAS, "event": EVENT, "s0": S0, "plat": plat_program.PLAT,
-            "r13-wait": R13_WAIT, "r13-for": R13_FOR, **plat_program.calibrations()}
+            "r13-wait": R13_WAIT, "r13-for": R13_FOR, "r13-walk": R13_WALK, **plat_program.calibrations()}
 
 
 def lcg_script(seed, choices, hold):
@@ -363,6 +402,8 @@ SCRIPTS = {
     # Fourteenth round 9: ping at 5, pong at 20, back at 40; the kill at 5
     "r13-wait": lambda t: {"a"} if t == 5 else {"b"} if t == 20 else {"start"} if t == 40 else set(),
     "r13-for": lambda t: {"a"} if t == 5 else set(),
+    # Fifteenth round 1: self-kills at 5 and 15, the kill through an emit at 10
+    "r13-walk": lambda t: {"a"} if t == 5 else {"b"} if t == 10 else {"start"} if t == 15 else set(),
 }
 
 # The platformer's three scripts and their pokes (plat_scripts.py's docstring).

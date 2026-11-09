@@ -11,13 +11,20 @@
    resumes a tick early: the finding's table defect); rom/ev_cw_fix adds the
    proposed fix and must agree. The interpreter's cases are
    test_interp_order.py's, run here with test_interp_keys.py's.
-3. Pong in the interpreter: 3,600 ticks under each of the first key scripts,
+3. R13 against the re-frozen table (spikes/patterns.md Errata 4): the
+   interpreter's r13-wait, r13-for and r13-walk cases, each against a ROM
+   lowered from the new rows (include/r13.inc: rom/r13_wait, r13_for,
+   r13_walk), which must agree, and against the same program lowered from
+   Errata 3's rows (rom/r13_*_e3) or with CW_KILL left out
+   (rom/r13_walk_nokill), which must diverge: the calibrations.
+4. Pong in the interpreter: 3,600 ticks under each of the first key scripts,
    traces written to WORKDIR/pong-*.jsonl.
 The numeric cases are num.py's; R15 is r15.py's; the Pong comparison against
 S1's ROM is pong_oracle.py's.
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -25,6 +32,14 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 GBCLI = os.environ.get("GBCLI", "/Users/ben/git/gbcli/target/release/gbcli")
 PY = [sys.executable, "-I", "-B"]   # -I ignores PYTHONDONTWRITEBYTECODE
+# (rom, program and script, must diverge, why): R13 against patterns.md Errata 4
+R13 = (("r13_wait", "r13-wait", False, "Errata 4: K8 raise, a T record for the yield: must agree"),
+       ("r13_wait_e3", "r13-wait", True, "calibration, Errata 3's walk: the wait and the yield resume early"),
+       ("r13_for", "r13-for", False, "Errata 4: F1 skips a kill-pending slot: must agree"),
+       ("r13_for_e3", "r13-for", True, "calibration, Errata 3's slot test visits it"),
+       ("r13_walk", "r13-walk", False, "Errata 4: CW_SLOT's test and CW_KILL: must agree"),
+       ("r13_walk_e3", "r13-walk", True, "calibration, Errata 3's CW_SLOT runs a killed slot"),
+       ("r13_walk_nokill", "r13-walk", True, "calibration, CW_SLOT without CW_KILL runs a self-killed slot on"))
 
 
 def sh(*cmd):
@@ -33,11 +48,20 @@ def sh(*cmd):
     return p.returncode, (p.stdout + p.stderr).strip()
 
 
+def agrees_as_expected(rc, out, expect_div):
+    """oracle.py's verdict against the expectation. A divergence counts only
+    when the oracle ran and reported one: a crash also exits 1, and must not
+    pass a calibration (2026-11-09: two broken layouts did)."""
+    diverged = rc == 1 and re.search(r"divergences [1-9]", out) is not None
+    agreed = rc == 0 and re.search(r"divergences 0\b", out) is not None
+    return diverged if expect_div else agreed
+
+
 def main():
     work = sys.argv[1]
     os.makedirs(work, exist_ok=True)
     failures = 0
-    for name in ("das", "ev", "ev_swapped", "ev_cw", "ev_cw_fix"):
+    for name in ("das", "ev", "ev_swapped", "ev_cw", "ev_cw_fix") + tuple(rom for rom, _, _, _ in R13):
         rc, out = sh(GBCLI, "build", HERE, "--src", f"rom/{name}", "--include", "include",
                      "--include", "../s1/include", "--out", os.path.join(work, f"s2-{name}.gb"))
         if rc:
@@ -52,9 +76,20 @@ def main():
         rc, out = sh(*PY, os.path.join(HERE, "oracle.py"), os.path.join(work, f"{prog}.jsonl"),
                      os.path.join(work, f"s2-{rom}.gb"), os.path.join(HERE, "layout", f"{prog}.json"), prog, work)
         print(out)
-        ok = (rc == 1) if expect_div else (rc == 0)
+        ok = agrees_as_expected(rc, out, expect_div)
         why = {"ev_swapped": "calibration: must diverge",
                "ev_cw": "the frozen table's walk: diverges, a defect"}.get(rom, "must agree")
+        print(f"  -> {'as expected' if ok else 'UNEXPECTED'} ({why})")
+        failures += not ok
+    for prog, n in (("r13-wait", 60), ("r13-for", 12), ("r13-walk", 20)):
+        rc, out = sh(*PY, os.path.join(HERE, "interp.py"), prog, prog, str(n), os.path.join(work, f"{prog}.jsonl"))
+        print(out)
+        failures += rc != 0
+    for rom, prog, expect_div, why in R13:
+        rc, out = sh(*PY, os.path.join(HERE, "oracle.py"), os.path.join(work, f"{prog}.jsonl"),
+                     os.path.join(work, f"s2-{rom}.gb"), os.path.join(HERE, "layout", f"{prog}.json"), prog, work)
+        print(out)
+        ok = agrees_as_expected(rc, out, expect_div)
         print(f"  -> {'as expected' if ok else 'UNEXPECTED'} ({why})")
         failures += not ok
     for tests in ("test_interp_order.py", "test_interp_keys.py"):
