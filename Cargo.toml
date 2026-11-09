@@ -50,3 +50,11 @@ serde_json = "1.0.154"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+
+# clippy.toml lists the std I/O surface for every crate, so these lints are off
+# here and each core crate's lib.rs forbids them, which holds them on for the
+# library alone: its tests and the host crates run only on the host
+# (crates/ldh/tests/core_crates_do_no_io/).
+[workspace.lints.clippy]
+disallowed_methods = "allow"
+disallowed_types = "allow"

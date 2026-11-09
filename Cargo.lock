@@ -27,6 +27,8 @@ dependencies = [
  "ldh-syntax",
  "ldh-tables",
  "ldh-target",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

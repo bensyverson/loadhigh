@@ -23,5 +23,9 @@ ldh-fmt.workspace = true
 ldh-assets.workspace = true
 ldh-oracle.workspace = true
 
+[dev-dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
 [lints]
 workspace = true
