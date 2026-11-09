@@ -7,13 +7,15 @@
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{Block, Expr, Node, Stmt, StmtKind};
 
-use super::body::{Body, BodyKind};
+use super::body::Body;
 use super::callables::{Context, head};
 use super::facts::Waits;
+use super::local::Local;
 
-pub(crate) fn check(body: &Body<'_>, ctx: &Context<'_, '_>) -> Vec<Diagnostic> {
+pub(crate) fn check(body: &Body<'_>, local: &Local<'_>, ctx: &Context<'_, '_>) -> Vec<Diagnostic> {
     let mut c = Cfg {
         body,
+        local,
         ctx,
         out: Vec::new(),
     };
@@ -23,6 +25,7 @@ pub(crate) fn check(body: &Body<'_>, ctx: &Context<'_, '_>) -> Vec<Diagnostic> {
 
 struct Cfg<'c, 'a> {
     body: &'c Body<'a>,
+    local: &'c Local<'a>,
     ctx: &'c Context<'c, 'a>,
     out: Vec<Diagnostic>,
 }
@@ -91,13 +94,6 @@ impl<'a> Cfg<'_, 'a> {
         }
         for b in s.blocks() {
             self.block(b);
-        }
-        for c in n.children() {
-            if c.kind() == ldh_syntax::NodeKind::Handler
-                && let Some(b) = c.child(ldh_syntax::NodeKind::Block)
-            {
-                self.block(Block(b));
-            }
         }
         if let Stmt::Match(m) = s {
             for arm in m.arms() {
@@ -307,32 +303,18 @@ impl<'a> Cfg<'_, 'a> {
         }
     }
 
-    /// Whether an await form (or a value holding one) awaits a callable
-    /// known never to wait: a proc, a fn, or a task whose complete facts
-    /// say so. Anything else counts as waiting.
+    /// Whether an await form (or a value holding one) adds no wait, by the
+    /// same reading as the facts (calls.rs ▸ await_waits): a proc, a fn or
+    /// a built-in (D-AWAIT-NOT-TASK), or a task that never waits.
     fn awaits_nothing(&self, n: Node<'a>) -> bool {
-        let Some(w) = n
-            .node
-            .descendants()
-            .into_iter()
-            .find(|d| d.kind == ldh_syntax::NodeKind::WaitExpr)
-        else {
-            return false;
+        let w = if n.kind() == ldh_syntax::NodeKind::WaitExpr {
+            Some(n)
+        } else {
+            super::walk::descendants(n)
+                .into_iter()
+                .find(|d| d.kind() == ldh_syntax::NodeKind::WaitExpr)
         };
-        let w = Node::new(w, n.source);
-        let Some(place) = w.child(ldh_syntax::NodeKind::Place) else {
-            return false;
-        };
-        let Some(name) = place.words().next() else {
-            return false;
-        };
-        match self.ctx.callable(name.text) {
-            Some(e) => {
-                let is_task = self.ctx.bodies[self.ctx.index[name.text]].kind == BodyKind::Task;
-                !is_task || (e.complete && e.waits == Waits::Never)
-            }
-            None => false,
-        }
+        w.is_some_and(|w| self.ctx.await_waits(self.local, w) == Waits::Never)
     }
 }
 

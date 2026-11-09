@@ -1,0 +1,294 @@
+//! The transitive closure of the effect facts over the call graph.
+//!
+//! The graph is meant to be acyclic (D-RECURSION), but a program with a
+//! cycle still gets facts, and they must not depend on the order bodies are
+//! visited in. So the closure runs over strongly connected components
+//! (Tarjan's algorithm, iterative), callees first: a component without a
+//! cycle is one body, closed over its callees; the members of a cycle
+//! share the component's writes and reads, and take the safe side of the
+//! rest, `Waits::Timed` and `complete: false` (facts.rs ▸ the contract).
+
+use std::collections::{HashMap, HashSet};
+
+use super::body::Body;
+use super::calls::{Callee, call_waits};
+use super::facts::{Effects, Target, Waits};
+use super::local::Local;
+use crate::program::NodeKey;
+
+/// Every body's effects, and each call that closes a cycle in a
+/// depth-first walk in body order (the caller and the callee), which
+/// D-RECURSION reports.
+pub(crate) fn close(
+    bodies: &[Body<'_>],
+    locals: &[Local<'_>],
+    index: &HashMap<&str, usize>,
+) -> (Vec<Effects>, Vec<(usize, usize)>) {
+    // Each call's callee body, when it is a declared callable.
+    let callees: Vec<Vec<Option<usize>>> = locals
+        .iter()
+        .map(|l| {
+            l.calls
+                .iter()
+                .map(|c| match c.callee {
+                    Callee::User(_) => index.get(c.name).copied(),
+                    _ => None,
+                })
+                .collect()
+        })
+        .collect();
+    let edges: Vec<Vec<usize>> = callees
+        .iter()
+        .map(|cs| cs.iter().flatten().copied().collect())
+        .collect();
+    let (sccs, cycles) = tarjan(&edges);
+    let mut comp = vec![0; bodies.len()];
+    for (k, scc) in sccs.iter().enumerate() {
+        for &m in scc {
+            comp[m] = k;
+        }
+    }
+    let g = Graph {
+        bodies,
+        locals,
+        callees: &callees,
+        comp: &comp,
+    };
+    let mut done: Vec<Option<Effects>> = vec![None; bodies.len()];
+    for scc in &sccs {
+        let cyclic = scc.len() > 1 || edges[scc[0]].contains(&scc[0]);
+        if cyclic {
+            close_cycle(&g, scc, &mut done);
+        } else {
+            let i = scc[0];
+            done[i] = Some(close_one(&g, i, &done, None));
+        }
+    }
+    let effects = done
+        .into_iter()
+        .map(|e| e.expect("every body is in a component"))
+        .collect();
+    (effects, cycles)
+}
+
+/// The strongly connected components, each finished before any component
+/// that reaches it, and the calls that close a cycle on the walk's path.
+fn tarjan(edges: &[Vec<usize>]) -> (Vec<Vec<usize>>, Vec<(usize, usize)>) {
+    let n = edges.len();
+    let mut t = Tarjan {
+        order: vec![None; n],
+        low: vec![0; n],
+        on_stack: vec![false; n],
+        on_path: vec![false; n],
+        stack: Vec::new(),
+        work: Vec::new(),
+        next: 0,
+    };
+    let mut sccs = Vec::new();
+    let mut cycles = Vec::new();
+    for root in 0..n {
+        if t.order[root].is_some() {
+            continue;
+        }
+        t.enter(root);
+        while let Some(&(v, e)) = t.work.last() {
+            if let Some(&w) = edges[v].get(e) {
+                t.work.last_mut().expect("the current body").1 += 1;
+                match t.order[w] {
+                    None => t.enter(w),
+                    Some(ow) if t.on_stack[w] => {
+                        t.low[v] = t.low[v].min(ow);
+                        if t.on_path[w] {
+                            cycles.push((v, w));
+                        }
+                    }
+                    Some(_) => {}
+                }
+                continue;
+            }
+            t.work.pop();
+            t.on_path[v] = false;
+            if let Some(&(parent, _)) = t.work.last() {
+                t.low[parent] = t.low[parent].min(t.low[v]);
+            }
+            if Some(t.low[v]) == t.order[v] {
+                let mut scc = Vec::new();
+                while let Some(w) = t.stack.pop() {
+                    t.on_stack[w] = false;
+                    scc.push(w);
+                    if w == v {
+                        break;
+                    }
+                }
+                scc.sort_unstable();
+                sccs.push(scc);
+            }
+        }
+    }
+    (sccs, cycles)
+}
+
+/// Tarjan's walk state: each body's visit order and low link, the
+/// component stack, and the walk's own stack of (body, next edge).
+struct Tarjan {
+    order: Vec<Option<usize>>,
+    low: Vec<usize>,
+    on_stack: Vec<bool>,
+    on_path: Vec<bool>,
+    stack: Vec<usize>,
+    work: Vec<(usize, usize)>,
+    next: usize,
+}
+
+impl Tarjan {
+    fn enter(&mut self, v: usize) {
+        self.order[v] = Some(self.next);
+        self.low[v] = self.next;
+        self.next += 1;
+        self.stack.push(v);
+        self.on_stack[v] = true;
+        self.on_path[v] = true;
+        self.work.push((v, 0));
+    }
+}
+
+/// What a body's callees inside its own cycle give it: the cycle's writes
+/// and reads, with no node of their own.
+struct Cycle {
+    /// The cycle's component, by its number in `comp`.
+    id: usize,
+    writes: Vec<Target>,
+    reads: Vec<Target>,
+}
+
+/// The closure's inputs: each body's callee per call (None for a call of
+/// anything but a declared callable) and each body's component.
+pub(crate) struct Graph<'g, 'c, 'a> {
+    pub bodies: &'g [Body<'a>],
+    pub locals: &'g [Local<'c>],
+    pub callees: &'g [Vec<Option<usize>>],
+    pub comp: &'g [usize],
+}
+
+/// Collects targets in first-seen order, de-duplicated through a set, so
+/// a long chain of callees costs time linear in what it copies.
+struct Targets<T> {
+    list: Vec<T>,
+    seen: HashSet<Target>,
+}
+
+impl<T> Targets<T> {
+    fn new(list: Vec<T>, of: impl Fn(&T) -> &Target) -> Self {
+        let seen = list.iter().map(|x| of(x).clone()).collect();
+        Targets { list, seen }
+    }
+
+    /// Adds `t` (as `x`) unless it is a parameter or already present.
+    fn add(&mut self, t: &Target, x: impl FnOnce() -> T) {
+        if !matches!(t, Target::Param(_)) && !self.seen.contains(t) {
+            self.seen.insert(t.clone());
+            self.list.push(x());
+        }
+    }
+}
+
+/// One body's effects: its own, then each call's callee's, in call order.
+fn close_one(
+    g: &Graph<'_, '_, '_>,
+    i: usize,
+    done: &[Option<Effects>],
+    cycle: Option<&Cycle>,
+) -> Effects {
+    let body = &g.bodies[i];
+    let local = &g.locals[i];
+    let key = |n| NodeKey::of(body.file, n);
+    let mut writes = Targets::new(
+        local
+            .writes
+            .iter()
+            .map(|(t, n)| (t.clone(), key(*n)))
+            .collect(),
+        |(t, _)| t,
+    );
+    let mut reads = Targets::new(local.reads.clone(), |t| t);
+    let mut waits = local
+        .waits
+        .iter()
+        .map(|w| w.waits)
+        .max()
+        .unwrap_or_default();
+    let mut complete = local.complete;
+    for (call, callee) in local.calls.iter().zip(&g.callees[i]) {
+        let Some(j) = *callee else {
+            waits = waits.max(call_waits(call, None));
+            continue;
+        };
+        let at = key(call.node);
+        match cycle {
+            Some(c) if g.comp[j] == c.id => {
+                for t in &c.writes {
+                    writes.add(t, || (t.clone(), at));
+                }
+                for t in &c.reads {
+                    reads.add(t, || t.clone());
+                }
+            }
+            _ => {
+                let e = done[j].as_ref().expect("a callee closes first");
+                waits = waits.max(call_waits(call, Some(e.waits)));
+                complete &= e.complete;
+                for (t, _) in &e.writes {
+                    writes.add(t, || (t.clone(), at));
+                }
+                for t in &e.reads {
+                    reads.add(t, || t.clone());
+                }
+            }
+        }
+    }
+    if body.timed_trigger {
+        waits = Waits::Timed;
+    }
+    Effects {
+        writes: writes.list,
+        reads: reads.list,
+        waits,
+        complete,
+    }
+}
+
+/// The members of a cycle: each its own effects and the cycle's, waits
+/// Timed and the facts incomplete, the same whichever member is reached
+/// first.
+fn close_cycle(g: &Graph<'_, '_, '_>, members: &[usize], done: &mut [Option<Effects>]) {
+    let id = g.comp[members[0]];
+    let none = Cycle {
+        id,
+        writes: Vec::new(),
+        reads: Vec::new(),
+    };
+    // Each member alone, its calls into the cycle left out, gives the
+    // cycle's union.
+    let mut writes = Targets::new(Vec::new(), |t| t);
+    let mut reads = Targets::new(Vec::new(), |t| t);
+    for &m in members {
+        let e = close_one(g, m, done, Some(&none));
+        for (t, _) in &e.writes {
+            writes.add(t, || t.clone());
+        }
+        for t in &e.reads {
+            reads.add(t, || t.clone());
+        }
+    }
+    let cycle = Cycle {
+        id,
+        writes: writes.list,
+        reads: reads.list,
+    };
+    for &m in members {
+        let mut e = close_one(g, m, done, Some(&cycle));
+        e.waits = Waits::Timed;
+        e.complete = false;
+        done[m] = Some(e);
+    }
+}

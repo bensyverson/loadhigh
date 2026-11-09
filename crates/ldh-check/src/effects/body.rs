@@ -3,7 +3,7 @@
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::Parse;
-use ldh_syntax::ast::{Item, ItemKind, Node, Stmt};
+use ldh_syntax::ast::{Handler, Item, ItemKind, Node, Stmt};
 
 use crate::program::NodeKey;
 
@@ -42,6 +42,8 @@ pub(crate) struct Body<'a> {
     pub scene: Option<&'a str>,
     /// An `every N` handler, whose trail counts ticks.
     pub timed_trigger: bool,
+    /// An `on hit K as b` handler's binder and the kind or protocol `K`.
+    pub hit: Option<(&'a str, &'a str)>,
     pub stmts: Vec<Stmt<'a>>,
     /// The item's first token (`task`, `fn`), where a callable's kind is
     /// written.
@@ -97,6 +99,7 @@ fn collect<'a>(file: usize, parse: &'a Parse, item: &Item<'a>, out: &mut Vec<Bod
         actor: None,
         scene: None,
         timed_trigger: false,
+        hit: None,
         stmts: Vec::new(),
         head,
     };
@@ -122,26 +125,16 @@ fn collect<'a>(file: usize, parse: &'a Parse, item: &Item<'a>, out: &mut Vec<Bod
             } else {
                 (None, Some(name))
             };
+            // A handler stands only in an owner's body: the grammar takes
+            // none in a block, so none in a race or par branch (open
+            // question 29).
             for h in item.handlers() {
-                // `every 4` has the one word `every` (the count is a
-                // number); `every frame` names no count and has no timer.
-                let words = h.trigger().map(|t| t.words()).unwrap_or_default();
-                let timed = words.first().is_some_and(|w| w.text == "every")
-                    && words.get(1).is_none_or(|w| w.text != "frame");
-                out.push(Body {
-                    key: NodeKey::of(file, h.0),
+                let b = Body {
                     actor: a,
                     scene: s,
-                    timed_trigger: timed,
-                    stmts: h.body().map(|b| b.stmts().collect()).unwrap_or_default(),
-                    ..base(
-                        BodyKind::Handler,
-                        format!(
-                            "{label}, handler {}",
-                            h.trigger().map_or("", |t| t.0.text())
-                        ),
-                    )
-                });
+                    ..base(BodyKind::Handler, String::new())
+                };
+                out.push(handler(h, &label, b));
             }
             out.push(Body {
                 actor: a,
@@ -151,5 +144,29 @@ fn collect<'a>(file: usize, parse: &'a Parse, item: &Item<'a>, out: &mut Vec<Bod
             });
         }
         _ => {}
+    }
+}
+
+/// Handler `h`'s body, filled in from `base` (its owner's fields).
+fn handler<'a>(h: Handler<'a>, owner: &str, base: Body<'a>) -> Body<'a> {
+    let words = h.trigger().map(|t| t.words()).unwrap_or_default();
+    // `every 4` has the one word `every` (the count is a number); `every
+    // frame` names no count and has no timer.
+    let timed = words.first().is_some_and(|w| w.text == "every")
+        && words.get(1).is_none_or(|w| w.text != "frame");
+    let hit = words.iter().position(|w| w.text == "as").and_then(|i| {
+        let kind = words.get(i.checked_sub(1)?)?;
+        Some((words.get(i + 1)?.text, kind.text))
+    });
+    Body {
+        key: NodeKey::of(base.file, h.0),
+        timed_trigger: timed,
+        hit,
+        stmts: h.body().map(|b| b.stmts().collect()).unwrap_or_default(),
+        label: format!(
+            "{owner}, handler {}",
+            h.trigger().map_or("", |t| t.0.text())
+        ),
+        ..base
     }
 }

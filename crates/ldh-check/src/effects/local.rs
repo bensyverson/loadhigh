@@ -1,40 +1,18 @@
 //! One body's own effects, before its callees': the places it writes and
 //! reads, its primitive waits, the calls it makes and the kinds it kills.
 
+use std::collections::{HashMap, HashSet};
+
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Node, Place};
 
 use super::body::Body;
+use super::calls::{Call, Callee};
 use super::facts::{Device, Target, Waits};
 use crate::builtins;
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::symbols::Def;
 use crate::ty::Ty;
-
-/// What a call's callee is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Callee {
-    /// A declared `fn`, `proc` or `task`.
-    User(Def),
-    /// A callable the language supplies.
-    Builtin,
-    /// A `std` module member or a name the checker does not type yet.
-    Unknown,
-}
-
-/// A call in a body.
-#[derive(Clone, Copy)]
-pub(crate) struct Call<'a> {
-    pub name: &'a str,
-    pub callee: Callee,
-    /// The call: a call statement, a call expression or a wait form.
-    pub node: Node<'a>,
-    /// The `await` keyword, when the call is awaited.
-    pub await_kw: Option<(usize, usize)>,
-    /// Inside an expression: not a statement, nor the whole right-hand
-    /// side of a `let`, `var` or assignment.
-    pub in_expr: bool,
-}
 
 /// A primitive wait (a wait statement, `yield`, `cut`, or an awaited
 /// built-in): where, what it is, and how it counts.
@@ -57,6 +35,8 @@ pub(crate) struct Local<'a> {
     pub reads: Vec<Target>,
     pub waits: Vec<Wait<'a>>,
     pub calls: Vec<Call<'a>>,
+    /// Each awaited call's index in `calls`, by its node.
+    pub awaited: HashMap<super::walk::NodeId, usize>,
     pub kills: Vec<(Killed, Node<'a>)>,
     pub complete: bool,
 }
@@ -78,6 +58,8 @@ pub(crate) fn local<'a>(program: &CheckedProgram<'a>, body: &Body<'a>) -> Local<
             ..Local::default()
         },
         queued: Vec::new(),
+        written: HashSet::new(),
+        read: HashSet::new(),
     };
     // An explicit stack rather than recursion, so an expression as deep as
     // the parser allows costs no call stack. Each visit queues its
@@ -102,6 +84,9 @@ struct Walker<'p, 'a> {
     out: Local<'a>,
     /// The children the current visit leaves for the walk, in order.
     queued: Vec<(Node<'a>, Pos)>,
+    /// The targets in `out.writes` and `out.reads`, for a linear walk.
+    written: HashSet<Target>,
+    read: HashSet<Target>,
 }
 
 impl<'a> Walker<'_, 'a> {
@@ -112,13 +97,13 @@ impl<'a> Walker<'_, 'a> {
     }
 
     fn write(&mut self, t: Target, at: Node<'a>) {
-        if !self.out.writes.iter().any(|(w, _)| *w == t) {
+        if self.written.insert(t.clone()) {
             self.out.writes.push((t, at));
         }
     }
 
     fn read(&mut self, t: Target) {
-        if !self.out.reads.contains(&t) {
+        if self.read.insert(t.clone()) {
             self.out.reads.push(t);
         }
     }
@@ -330,8 +315,8 @@ impl<'a> Walker<'_, 'a> {
     ) {
         let Some(base) = p.base() else { return };
         if !p.segments().is_empty() {
-            // `grid.step(…)`: a module member.
-            self.out.complete = false;
+            // `grid.step(…)`: a module member, whose facts are unknown.
+            self.call(base.text, Callee::Unknown, node, await_kw, in_expr);
             return;
         }
         let kind = self.callee_of(p.0, base.text);
@@ -350,6 +335,11 @@ impl<'a> Walker<'_, 'a> {
             Callee::Builtin => self.builtin(name, node, await_kw.is_some()),
             Callee::Unknown => self.out.complete = false,
             Callee::User(_) => {}
+        }
+        if await_kw.is_some() {
+            self.out
+                .awaited
+                .insert(super::walk::id(node), self.out.calls.len());
         }
         self.out.calls.push(Call {
             name,

@@ -1,6 +1,19 @@
 //! The effect facts the checker computes for every body (03 ▸ Callables):
 //! what it writes, what it reads, and whether and how it waits. The
 //! interpreter and the backend read them from [`crate::CheckedProgram`].
+//!
+//! **The contract: `waits` is an upper bound; `writes` and `reads` are a
+//! lower bound.** The backend sizes each trail record from [`Waits`] and
+//! the lowering asserts it (06 ▸ Trails), so `waits` is never lower than
+//! what the body can do, even where the facts are incomplete: an awaited
+//! callee whose facts are unknown (a `std` member, a provisional name) is
+//! `Timed`, since `await` proves a task; a call of one that is not awaited
+//! adds nothing, since only a task waits and a task must be awaited; a
+//! task called without `await` keeps its waits (D-TASK-WITHOUT-AWAIT); a
+//! body on a cycle, or calling into one, is `Timed` (D-RECURSION rejects
+//! the program, but its facts stay safe). `writes` and `reads` hold what
+//! the checker can see, and [`Effects::complete`] says whether that is all
+//! of it, for the rules that need an effect's absence.
 
 use std::collections::HashMap;
 
@@ -85,9 +98,10 @@ impl std::fmt::Display for Target {
     }
 }
 
-/// One body's effects, its callees' included (the call graph is acyclic,
-/// D-RECURSION, so the closure is well defined; a body on a cycle keeps
-/// what it reaches before the cycle closes).
+/// One body's effects, its callees' included. The call graph is meant to
+/// be acyclic (D-RECURSION); the members of a cycle share the cycle's
+/// writes and reads and are `Timed` and incomplete, whatever order the
+/// bodies are declared in (closure.rs).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Effects {
     /// Each target written, with the node of its first write in this body
@@ -95,10 +109,12 @@ pub struct Effects {
     pub writes: Vec<(Target, NodeKey)>,
     /// Each target read, in first-read order.
     pub reads: Vec<Target>,
+    /// An upper bound (the module's contract), complete or not.
     pub waits: Waits,
     /// False when a callee's facts are unknown (a `std` module member, or
-    /// a name the checker does not type yet): the facts are then a lower
-    /// bound, and a rule that needs the absence of an effect does not fire.
+    /// a name the checker does not type yet) or the body is on a cycle:
+    /// `writes` and `reads` are then a lower bound, and a rule that needs
+    /// the absence of an effect does not fire.
     pub complete: bool,
 }
 

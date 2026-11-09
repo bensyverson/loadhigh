@@ -1,0 +1,73 @@
+//! The calls a body makes, and what each can add to the body's waits.
+
+use ldh_syntax::ast::Node;
+
+use super::facts::Waits;
+use super::local::Local;
+use crate::symbols::Def;
+
+/// What a call's callee is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Callee {
+    /// A declared `fn`, `proc` or `task`.
+    User(Def),
+    /// A callable the language supplies.
+    Builtin,
+    /// A `std` module member or a name the checker does not type yet.
+    Unknown,
+}
+
+/// A call in a body.
+#[derive(Clone, Copy)]
+pub(crate) struct Call<'a> {
+    /// The callee's name; for a module member (`grid.slide`), the module's.
+    pub name: &'a str,
+    pub callee: Callee,
+    /// The call: a call statement, a call expression or a wait form.
+    pub node: Node<'a>,
+    /// The `await` keyword, when the call is awaited.
+    pub await_kw: Option<(usize, usize)>,
+    /// Inside an expression: not a statement, nor the whole right-hand
+    /// side of a `let`, `var` or assignment.
+    pub in_expr: bool,
+}
+
+/// The most a call can add to its caller's waits, given its declared
+/// callee's closed waits: the upper bound of facts.rs's contract.
+///
+/// A declared callee gives its own waits, awaited or not (a task called
+/// bare is D-TASK-WITHOUT-AWAIT, and its waits are kept, not discarded). A
+/// built-in gives none here: the ones that wait are the awaited `say`,
+/// `dialog`, `menu` and `fade`, which local.rs records as primitive waits.
+/// An unknown callee awaited is Timed, since `await` proves a task and its
+/// waits are not known; not awaited it cannot wait, since only a task
+/// waits and a task must be awaited.
+pub(crate) fn call_waits(call: &Call<'_>, callee: Option<Waits>) -> Waits {
+    match call.callee {
+        Callee::User(_) => callee.unwrap_or(Waits::Timed),
+        Callee::Builtin => Waits::Never,
+        Callee::Unknown if call.await_kw.is_some() => Waits::Timed,
+        Callee::Unknown => Waits::Never,
+    }
+}
+
+/// The most the await form `w` (a `WaitExpr`) can wait, given each
+/// declared callable's closed waits. The CFG checks and D-REF-ACROSS-WAIT
+/// read awaits through this, so they and the facts agree.
+pub(crate) fn await_waits(
+    local: &Local<'_>,
+    w: Node<'_>,
+    callable: impl Fn(&str) -> Option<Waits>,
+) -> Waits {
+    match local
+        .awaited
+        .get(&super::walk::id(w))
+        .map(|&i| &local.calls[i])
+    {
+        Some(c) => call_waits(c, callable(c.name)),
+        // `await say`, `dialog`, `menu` and `fade`, which count ticks
+        // (rulings ▸ Twenty-fifth round 8), and anything unrecorded, which
+        // takes the safe side.
+        None => Waits::Timed,
+    }
+}

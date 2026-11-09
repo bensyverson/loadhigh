@@ -4,17 +4,25 @@
 //! it conforms to). The other way a kind is killed, a spawn from a
 //! streamed map's legend, needs the map's size against the screen, which
 //! the asset stage gives; until then it is a missed check.
+//!
+//! The references followed: `let` and `var` locals, `for` and `if let`
+//! binders, an `on hit K as b` binder, and a task's parameters, each a
+//! kind or a protocol. Branches (`if`, `match`, `race`, `par`) each start
+//! from the state before them, and after them a reference is held when any
+//! branch held it.
 
 use std::collections::HashMap;
 
-use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{Block, Node, PatternShape, Stmt, StmtKind};
+use ldh_syntax::ast::{Block, Node, Pattern, PatternShape, Stmt, StmtKind};
 
-use super::body::Body;
-use super::callables::{Context, head};
+use super::body::{Body, BodyKind};
+use super::callables::Context;
+use super::facts::Waits;
+use super::held::Scope;
 use super::local::{Killed, Local};
-use crate::program::{CheckedProgram, NodeKey, Resolution};
+use super::walk::{NodeId, id, preorder_depth};
+use crate::program::{CheckedProgram, NodeKey};
 use crate::ty::Ty;
 
 /// Each killable kind, with the file and offset of a `kill` of it.
@@ -49,72 +57,76 @@ pub(crate) fn killable(
 pub(crate) fn check(
     program: &CheckedProgram<'_>,
     body: &Body<'_>,
+    local: &Local<'_>,
     ctx: &Context<'_, '_>,
     killable: &Killable,
-) -> Vec<Diagnostic> {
-    let mut w = Held {
-        program,
-        body,
+) -> Vec<ldh_diag::Diagnostic> {
+    let mut w = Walk {
+        s: Scope::new(program, body, killable),
+        local,
         ctx,
-        killable,
-        live: Vec::new(),
-        reported: Vec::new(),
-        out: Vec::new(),
+        loop_waits: loop_waits(&body.stmts, local, ctx),
     };
-    if let Some(c) = program
-        .symbols
-        .callables
-        .get(body.name)
-        .filter(|_| body.kind == super::body::BodyKind::Task)
+    if body.kind == BodyKind::Task
+        && let Some(c) = program.symbols.callables.get(body.name)
     {
         for p in &c.params {
-            w.bind(p.name, &p.ty);
+            w.s.bind(p.name, &p.ty);
         }
+    }
+    if let Some((binder, kind)) = body.hit {
+        let ty = w.s.named_ty(kind);
+        w.s.bind(binder, &ty);
     }
     w.stmts(&body.stmts);
-    w.out
+    w.s.out
 }
 
-/// A local holding a killable reference: its name, kind, and the wait it
-/// was last held across (its text and offset), if any.
-struct Ref<'a> {
-    name: &'a str,
-    kind: String,
-    across: Option<(String, usize)>,
-}
-
-struct Held<'c, 'a> {
-    program: &'c CheckedProgram<'a>,
-    body: &'c Body<'a>,
+struct Walk<'c, 'a> {
+    s: Scope<'c, 'a>,
+    local: &'c Local<'a>,
     ctx: &'c Context<'c, 'a>,
-    killable: &'c Killable,
-    live: Vec<Ref<'a>>,
-    reported: Vec<&'a str>,
-    out: Vec<Diagnostic>,
+    /// Each loop's last wait (loop_waits).
+    loop_waits: HashMap<NodeId, Node<'a>>,
 }
 
-impl<'a> Held<'_, 'a> {
-    fn bind(&mut self, name: &'a str, ty: &Ty) {
-        self.live.retain(|r| r.name != name);
-        if let Ty::Kind(k) = ty
-            && self.killable.contains_key(k)
-        {
-            self.live.push(Ref {
-                name,
-                kind: k.clone(),
-                across: None,
-            });
-        }
-    }
-
+impl<'a> Walk<'_, 'a> {
     fn stmts(&mut self, stmts: &[Stmt<'a>]) {
-        let depth = self.live.len();
+        let depth = self.s.live.len();
         for s in stmts {
             self.stmt(*s);
         }
         // Bindings made in the block end with it; the held state of outer
         // ones carries on.
-        self.live.truncate(depth.min(self.live.len()));
+        self.s.live.truncate(depth);
+    }
+
+    fn block(&mut self, b: Block<'a>) {
+        self.stmts(&b.stmts().collect::<Vec<_>>());
+    }
+
+    /// Each block from the same state; after them, a binding is held when
+    /// any of them held it. `bind` is bound at the start of the first.
+    fn branches(&mut self, blocks: &[Block<'a>], bind: Option<(&'a str, Ty)>) {
+        let start = self.s.held();
+        let mut joined = start.clone();
+        for (i, b) in blocks.iter().enumerate() {
+            self.s.set_held(&start);
+            let depth = self.s.live.len();
+            if i == 0
+                && let Some((name, ty)) = &bind
+            {
+                self.s.bind(name, ty);
+            }
+            self.block(*b);
+            self.s.live.truncate(depth);
+            for (j, h) in joined.iter_mut().zip(self.s.held()) {
+                if j.is_none() {
+                    *j = h;
+                }
+            }
+        }
+        self.s.set_held(&joined);
     }
 
     fn stmt(&mut self, s: Stmt<'a>) {
@@ -122,150 +134,222 @@ impl<'a> Held<'_, 'a> {
         let blocks: Vec<Block<'a>> = s.blocks().collect();
         if s.kind() == StmtKind::Wait {
             // `wait until c` evaluates c across the wait.
-            self.held_across(n);
-            self.uses(n);
-        } else if !blocks.is_empty() {
-            self.uses(n);
-            let looping = matches!(
-                s.kind(),
-                StmtKind::Loop | StmtKind::While | StmtKind::Repeat | StmtKind::For
-            );
-            // A loop's body twice, so a use early in it sees a wait late
-            // in it.
-            for _ in 0..if looping { 2 } else { 1 } {
+            self.s.held_across(n);
+        }
+        self.s.uses(n);
+        match s {
+            Stmt::If(_) => self.branches(&blocks, None),
+            Stmt::IfLet(i) => {
+                let bind = i
+                    .pattern()
+                    .zip(i.value())
+                    .and_then(|(p, v)| Some((binder(p)?, unwrap(self.ty(v.syntax())))));
+                let then: Vec<Block<'a>> = i.then_block().into_iter().collect();
+                let rest: Vec<Block<'a>> = i.else_block().into_iter().collect();
+                // The binder is in scope in the first block only.
+                let blocks: Vec<Block<'a>> = then.into_iter().chain(rest).collect();
+                self.branches(&blocks, bind);
+            }
+            Stmt::Match(m) => {
+                let arms: Vec<Block<'a>> = m.arms().filter_map(|a| a.block()).collect();
+                self.branches(&arms, None);
+            }
+            Stmt::For(f) => {
+                let bind = f.pattern().and_then(binder).map(|name| {
+                    (
+                        name,
+                        f.iterable().map_or(Ty::Unknown, |e| self.elem(e.syntax())),
+                    )
+                });
+                // The binder is fresh each iteration, so it is bound after
+                // the loop head's state.
+                self.loop_head(n);
+                let depth = self.s.live.len();
+                if let Some((name, ty)) = &bind {
+                    self.s.bind(name, ty);
+                }
                 for b in &blocks {
-                    self.stmts(&b.stmts().collect::<Vec<_>>());
+                    self.block(*b);
                 }
+                self.s.live.truncate(depth);
             }
-            if let Stmt::Match(m) = s {
-                for arm in m.arms() {
-                    if let Some(b) = arm.block() {
-                        self.stmts(&b.stmts().collect::<Vec<_>>());
+            _ => match s.kind() {
+                StmtKind::Race | StmtKind::Par => {
+                    let mut branches = blocks;
+                    let finally = n.tokens().any(|t| t.text(n.source) == "finally");
+                    let last = if finally { branches.pop() } else { None };
+                    self.branches(&branches, None);
+                    if let Some(f) = last {
+                        self.block(f);
                     }
                 }
-            }
-            if s.kind() == StmtKind::Cut {
-                self.held_across(n);
-            }
-        } else if self.waits(n) {
-            self.uses(n);
-            self.held_across(n);
-        } else {
-            self.uses(n);
+                StmtKind::Loop | StmtKind::While | StmtKind::Repeat => {
+                    self.loop_head(n);
+                    for b in &blocks {
+                        self.block(*b);
+                    }
+                }
+                StmtKind::Wait => {}
+                _ => {
+                    for b in &blocks {
+                        self.block(*b);
+                    }
+                    if s.kind() == StmtKind::Cut || (blocks.is_empty() && self.waits(n)) {
+                        self.s.held_across(n);
+                    }
+                }
+            },
         }
-        if let Stmt::Let(l) = s
-            && let Some(p) = l.pattern()
-            && let PatternShape::Path { path, subs: None } = p.shape()
-            && let [name] = path.as_slice()
-            && let Some(v) = l.value()
-        {
-            let ty = self
-                .program
-                .expr_types
-                .get(&NodeKey::of(self.body.file, v.syntax()));
-            let ty = match (ty, l.else_block()) {
-                (Some(Ty::Optional(inner)), Some(_)) => (**inner).clone(),
-                (Some(t), _) => t.clone(),
-                (None, _) => Ty::Unknown,
-            };
-            self.bind(name.text, &ty);
+        self.binds(s);
+    }
+
+    /// A loop's body is walked once, so a use early in it must see a wait
+    /// late in it, as the second iteration would: at the head, every
+    /// binding in scope is held across the body's last wait.
+    fn loop_head(&mut self, n: Node<'a>) {
+        if let Some(w) = self.loop_waits.get(&id(n)) {
+            self.s.held_across(*w);
         }
     }
 
-    /// Whether statement `n` waits: a primitive wait or an await of a
-    /// callable that can.
-    fn waits(&self, n: Node<'a>) -> bool {
-        let wait_kind = |k: NodeKind| {
-            matches!(
-                k,
-                NodeKind::WaitStmt | NodeKind::YieldStmt | NodeKind::CutStmt
-            )
+    /// The binding a `let` or `var` makes.
+    fn binds(&mut self, s: Stmt<'a>) {
+        let (name, v, unwrapped) = match s {
+            Stmt::Let(l) => {
+                let Some(name) = l.pattern().and_then(binder) else {
+                    return;
+                };
+                (name, l.value(), l.else_block().is_some())
+            }
+            Stmt::Var(v) => {
+                let Some(name) = v.name() else { return };
+                (name.text, v.value(), false)
+            }
+            _ => return,
         };
-        if wait_kind(n.kind()) {
-            return true;
-        }
-        n.node.descendants().into_iter().any(|d| {
-            wait_kind(d.kind)
-                || (d.kind == NodeKind::WaitExpr && {
-                    let w = Node::new(d, n.source);
-                    match w.child(NodeKind::Place).and_then(|p| p.words().next()) {
-                        Some(name) => self
-                            .ctx
-                            .callable(name.text)
-                            .is_none_or(|e| e.waits != super::facts::Waits::Never),
-                        None => true,
-                    }
-                })
-        })
+        let ty = v.map_or(Ty::Unknown, |v| self.ty(v.syntax()));
+        let ty = if unwrapped { unwrap(ty) } else { ty };
+        self.s.bind(name, &ty);
     }
 
-    fn held_across(&mut self, n: Node<'a>) {
-        let text = head(n.text());
-        let at = n.range().0;
-        for r in &mut self.live {
-            r.across = Some((text.clone(), at));
+    fn ty(&self, n: Node<'a>) -> Ty {
+        self.s
+            .program
+            .expr_types
+            .get(&NodeKey::of(self.s.body.file, n))
+            .cloned()
+            .unwrap_or(Ty::Unknown)
+    }
+
+    /// The element type of an iterable: a pool's kind, or an array's or a
+    /// ring's element.
+    fn elem(&self, n: Node<'a>) -> Ty {
+        let pools = &self.s.program.symbols.pools;
+        if n.kind() == NodeKind::NameRef
+            && let Some(kind) = n.words().next().and_then(|w| pools.get(w.text))
+        {
+            return Ty::Kind((*kind).to_owned());
+        }
+        match self.ty(n) {
+            Ty::Array(t, _) | Ty::Ring(t, _) => *t,
+            _ => Ty::Unknown,
         }
     }
 
-    /// Reports each use, in statement `n` outside its blocks, of a
-    /// reference held across a wait.
-    fn uses(&mut self, n: Node<'a>) {
-        let mut nodes = Vec::new();
-        outside_blocks(n, &mut nodes);
-        for d in nodes {
-            if !matches!(d.kind(), NodeKind::NameRef | NodeKind::Place) {
-                continue;
-            }
-            let Some(name) = d.words().next() else {
-                continue;
-            };
-            let key = NodeKey::of(self.body.file, d);
-            if !matches!(
-                self.program.resolutions.get(&key),
-                Some(Resolution::Local | Resolution::Param)
-            ) {
-                continue;
-            }
-            let Some(r) = self.live.iter().find(|r| r.name == name.text) else {
-                continue;
-            };
-            let Some((wait, wait_at)) = &r.across else {
-                continue;
-            };
-            if self.reported.contains(&r.name) {
-                continue;
-            }
-            let (kfile, koff) = self.killable[&r.kind];
-            let site = if kfile == self.body.file {
-                format!(":{}", self.body.line(koff))
-            } else {
-                let p = &self.program.files[kfile];
-                format!("{}:{}", p.file_name(), p.span(koff, koff).line)
-            };
-            let wait = format!("{wait} (:{})", self.body.line(*wait_at));
-            let (name, kind) = (r.name, r.kind.clone());
-            self.reported.push(name);
-            let diag = self.body.at(
-                Code::RefAcrossWait,
-                d,
-                &[
-                    ("name", name),
-                    ("kind", &kind),
-                    ("wait", &wait),
-                    ("site", &site),
-                ],
-            );
-            self.out.push(diag);
-        }
+    /// Whether statement `n` (one without blocks) waits: a primitive wait,
+    /// or an await of a callable that can.
+    fn waits(&self, n: Node<'a>) -> bool {
+        std::iter::once(n)
+            .chain(super::walk::descendants(n))
+            .any(|d| match d.kind() {
+                NodeKind::WaitStmt | NodeKind::YieldStmt | NodeKind::CutStmt => true,
+                NodeKind::WaitExpr => self.ctx.await_waits(self.local, d) != Waits::Never,
+                _ => false,
+            })
     }
 }
 
-/// `n`'s descendants outside its blocks, in source order.
-fn outside_blocks<'a>(n: Node<'a>, out: &mut Vec<Node<'a>>) {
-    for c in n.children() {
-        if c.kind() != NodeKind::Block {
-            out.push(c);
-            outside_blocks(c, out);
+/// A pattern's single binder: `b` in `let b = …`.
+fn binder(p: Pattern<'_>) -> Option<&str> {
+    match p.shape() {
+        PatternShape::Path { path, subs: None } => match path.as_slice() {
+            [name] => Some(name.text),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The value type an optional narrows to.
+fn unwrap(ty: Ty) -> Ty {
+    match ty {
+        Ty::Optional(inner) => *inner,
+        t => t,
+    }
+}
+
+/// Each loop's last wait statement in source order, from one walk over the
+/// body: a wait, `yield` or `cut`, or a statement awaiting something that
+/// can wait (calls.rs ▸ await_waits). Linear in the body, where walking
+/// each loop's body twice would cost 2^depth for nested loops.
+fn loop_waits<'a>(
+    stmts: &[Stmt<'a>],
+    local: &Local<'a>,
+    ctx: &Context<'_, '_>,
+) -> HashMap<NodeId, Node<'a>> {
+    /// A statement the walk is inside, and the last wait seen in it.
+    struct Open<'a> {
+        depth: usize,
+        node: Node<'a>,
+        last: Option<Node<'a>>,
+    }
+    let mut out = HashMap::new();
+    // A closed statement's last wait is the latest its parent has seen.
+    let close = |o: Open<'a>, open: &mut Vec<Open<'a>>, out: &mut HashMap<_, _>| {
+        let last = if o.node.kind() == NodeKind::CutStmt {
+            Some(o.node)
+        } else {
+            o.last
+        };
+        let Some(w) = last else { return };
+        if matches!(
+            StmtKind::of(o.node.kind()),
+            Some(StmtKind::Loop | StmtKind::While | StmtKind::Repeat | StmtKind::For)
+        ) {
+            out.insert(id(o.node), w);
+        }
+        if let Some(p) = open.last_mut() {
+            p.last = Some(w);
+        }
+    };
+    for s in stmts {
+        let mut open: Vec<Open<'a>> = Vec::new();
+        for (d, depth) in preorder_depth(s.syntax()) {
+            while open.last().is_some_and(|o| o.depth >= depth) {
+                let o = open.pop().expect("an open statement");
+                close(o, &mut open, &mut out);
+            }
+            let wait = match d.kind() {
+                NodeKind::WaitStmt | NodeKind::YieldStmt => Some(d),
+                NodeKind::WaitExpr if ctx.await_waits(local, d) != Waits::Never => {
+                    open.last().map(|o| o.node)
+                }
+                _ => None,
+            };
+            if StmtKind::of(d.kind()).is_some() {
+                open.push(Open {
+                    depth,
+                    node: d,
+                    last: None,
+                });
+            }
+            if let (Some(w), Some(o)) = (wait, open.last_mut()) {
+                o.last = Some(w);
+            }
+        }
+        while let Some(o) = open.pop() {
+            close(o, &mut open, &mut out);
         }
     }
+    out
 }

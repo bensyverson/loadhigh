@@ -8,8 +8,9 @@ use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::Node;
 
 use super::body::{Body, BodyKind};
-use super::facts::{Effects, Waits};
-use super::local::{Call, Callee, Local};
+use super::calls::{Call, Callee, call_waits};
+use super::facts::{Effects, Target, Waits};
+use super::local::Local;
 use crate::symbols::Def;
 
 pub(crate) struct Context<'c, 'a> {
@@ -23,6 +24,20 @@ impl<'a> Context<'_, 'a> {
     /// The transitive facts of callable `name`, if it is declared.
     pub fn callable(&self, name: &str) -> Option<&Effects> {
         self.index.get(name).map(|&i| &self.effects[i])
+    }
+
+    /// The most the await form `w` in a body with `local` can wait.
+    pub fn await_waits(&self, local: &Local<'_>, w: Node<'_>) -> Waits {
+        super::calls::await_waits(local, w, |n| self.callable(n).map(|e| e.waits))
+    }
+
+    /// Whether callable `name` gets D-TASK-NEVER-WAITS: a task whose
+    /// complete facts say it never waits.
+    fn never_waits(&self, name: &str) -> bool {
+        self.index.get(name).is_some_and(|&i| {
+            let e = &self.effects[i];
+            self.bodies[i].kind == BodyKind::Task && e.complete && e.waits == Waits::Never
+        })
     }
 
     /// Every call of callable `name` in the program, with its body.
@@ -40,9 +55,8 @@ pub(crate) fn check(ctx: &Context<'_, '_>, cycles: &[(usize, usize)]) -> Vec<Dia
     let mut out = Vec::new();
     for (i, body) in ctx.bodies.iter().enumerate() {
         let local = &ctx.locals[i];
-        let facts = &ctx.effects[i];
         match body.kind {
-            BodyKind::Task if facts.complete && facts.waits == Waits::Never => {
+            BodyKind::Task if ctx.never_waits(body.name) => {
                 out.push(task_never_waits(ctx, body));
             }
             BodyKind::Proc => out.extend(proc_waits(ctx, body, local)),
@@ -50,9 +64,9 @@ pub(crate) fn check(ctx: &Context<'_, '_>, cycles: &[(usize, usize)]) -> Vec<Dia
             _ => {}
         }
         for call in &local.calls {
-            out.extend(call_kind(body, call));
+            out.extend(call_kind(ctx, body, call));
             if call.in_expr && is_proc_call(call) {
-                out.push(proc_in_expression(body, call));
+                out.push(super::hoist::proc_in_expression(ctx, body, call));
             }
         }
     }
@@ -123,7 +137,7 @@ fn proc_waits(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Opti
     };
     let wait = local.waits.first().map(|w| (from(w.node), w.node.text()));
     let awaited = local.calls.iter().find_map(|c| {
-        let waits = ctx.callable(c.name)?.waits;
+        let waits = call_waits(c, ctx.callable(c.name).map(|e| e.waits));
         (c.await_kw.is_some() && waits != Waits::Never).then_some((from(c.node), c.name))
     });
     let ((start, end), via) = [wait, awaited]
@@ -150,12 +164,20 @@ fn fn_impure(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Optio
     let write = local
         .writes
         .iter()
-        .find(|(t, _)| !matches!(t, super::facts::Target::Param(_)))
+        .find(|(t, _)| !matches!(t, Target::Param(_)))
         .map(|(t, n)| (*n, t.to_string()));
+    // A proc call, or a call of a fn that is itself impure, so a chain of
+    // fns over one write is reported, and fixed, at every link at once.
+    let impure_fn = |c: &Call<'_>| {
+        c.callee == Callee::User(Def::Fn)
+            && ctx
+                .callable(c.name)
+                .is_some_and(|e| e.writes.iter().any(|(t, _)| !matches!(t, Target::Param(_))))
+    };
     let proc_call = local
         .calls
         .iter()
-        .find(|c| is_proc_call(c))
+        .find(|c| is_proc_call(c) || impure_fn(c))
         .map(|c| (c.node, format!("{}()", c.name)));
     let (node, field) = [write, proc_call]
         .into_iter()
@@ -186,30 +208,40 @@ fn fn_impure(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Optio
     Some(d)
 }
 
-fn is_proc_call(c: &Call<'_>) -> bool {
+pub(crate) fn is_proc_call(c: &Call<'_>) -> bool {
     matches!(c.callee, Callee::User(Def::Proc)) || (c.callee == Callee::Builtin && c.name == "rand")
 }
 
 /// D-TASK-WITHOUT-AWAIT and D-AWAIT-NOT-TASK.
-fn call_kind(body: &Body<'_>, call: &Call<'_>) -> Option<Diagnostic> {
-    let Callee::User(def) = call.callee else {
-        return None;
-    };
+fn call_kind(ctx: &Context<'_, '_>, body: &Body<'_>, call: &Call<'_>) -> Option<Diagnostic> {
     let text = call.node.text();
-    match (def, call.await_kw) {
-        (Def::Task, None) if !call.in_expr => {
-            let d = body.at(
+    match (call.callee, call.await_kw) {
+        // A task that never waits gets D-TASK-NEVER-WAITS, whose fix makes
+        // it a proc, after which a bare call of it is right: this rule
+        // stays quiet there, so the two fixes compose.
+        (Callee::User(Def::Task), None) if !ctx.never_waits(call.name) => {
+            let mut d = body.at(
                 Code::TaskWithoutAwait,
                 call.node,
                 &[("task", call.name), ("call", text)],
             );
+            if call.in_expr {
+                // `await` is a whole right-hand side, never a sub-expression
+                // (02 ▸ Notes on the grammar), so no edit in place can add it.
+                d.message.push_str(&format!(
+                    "; not fixable: await cannot stand inside an expression; bind it first: let v = await {text}"
+                ));
+                return Some(d);
+            }
             let at = call.node.range().0;
             Some(
                 d.with_fix(body.parse.span(at, at), "", "await ")
                     .expect("an insertion"),
             )
         }
-        (Def::Proc | Def::Fn, Some((kw, _))) => {
+        // A built-in awaited by name never waits: the built-ins that do,
+        // `say`, `dialog`, `menu` and `fade`, are wait forms, not calls.
+        (Callee::User(Def::Proc | Def::Fn) | Callee::Builtin, Some((kw, _))) => {
             let to = callee_start(call.node);
             let d = body.diagnostic(Code::AwaitNotTask, kw, to, &[("call", text)]);
             let old = &body.parse.source()[kw..to];
@@ -220,59 +252,4 @@ fn call_kind(body: &Body<'_>, call: &Call<'_>) -> Option<Diagnostic> {
         }
         _ => None,
     }
-}
-
-/// D-PROC-IN-EXPRESSION, with the fix that hoists the call into a `let` on
-/// the line before its statement.
-fn proc_in_expression(body: &Body<'_>, call: &Call<'_>) -> Diagnostic {
-    let text = call.node.text();
-    let (start, end) = call.node.range();
-    let stmt = body
-        .stmts
-        .iter()
-        .flat_map(|s| {
-            s.syntax()
-                .node
-                .descendants()
-                .into_iter()
-                .map(|n| Node::new(n, s.syntax().source))
-                .chain(std::iter::once(s.syntax()))
-        })
-        .filter(|n| ldh_syntax::ast::StmtKind::of(n.kind()).is_some())
-        .filter(|n| n.range().0 <= start && end <= n.range().1)
-        .min_by_key(|n| n.range().1 - n.range().0);
-    let local = call
-        .name
-        .chars()
-        .next()
-        .map_or("v".to_owned(), |c| c.to_string());
-    let expr = stmt.map_or(text.to_owned(), |s| {
-        let h = head(s.text());
-        if s.text().contains('{') {
-            format!("{h} {{ … }}")
-        } else {
-            h
-        }
-    });
-    let d = body.diagnostic(
-        Code::ProcInExpression,
-        start,
-        end,
-        &[("call", text), ("expr", &expr), ("local", &local)],
-    );
-    let Some(stmt) = stmt else { return d };
-    let src = body.parse.source();
-    let s0 = stmt.range().0;
-    let line_start = src[..s0].rfind('\n').map_or(0, |i| i + 1);
-    let indent = &src[line_start..s0];
-    if !indent.chars().all(|c| c == ' ' || c == '\t') {
-        return d;
-    }
-    d.with_fix(
-        body.parse.span(s0, s0),
-        "",
-        format!("let {local} = {text}\n{indent}"),
-    )
-    .and_then(|d| d.with_fix(body.parse.span(start, end), text, local.clone()))
-    .expect("a hoisting fix")
 }

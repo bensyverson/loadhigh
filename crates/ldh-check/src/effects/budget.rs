@@ -97,6 +97,13 @@ impl<'a> Budget<'_, 'a> {
         match s.kind() {
             StmtKind::Wait | StmtKind::Yield | StmtKind::Await => self.new_tick(),
             StmtKind::Cut => self.new_tick(),
+            // An awaited value, `let n = await t()` or `x = await t()`,
+            // splits the tick as an await statement does.
+            StmtKind::Let | StmtKind::Var | StmtKind::Assign
+                if n.children().any(|c| c.kind() == NodeKind::AwaitExpr) =>
+            {
+                self.new_tick()
+            }
             StmtKind::Allow => t,
             StmtKind::Call => {
                 let Some(size) = self.size(n) else { return t };

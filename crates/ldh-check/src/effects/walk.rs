@@ -1,0 +1,82 @@
+//! Tree walks that iterate rather than recurse, so a body nested as deep as
+//! the parser allows costs no call stack.
+
+use ldh_syntax::NodeKind;
+use ldh_syntax::ast::Node;
+
+/// `n` and its descendants, in source order. With `enter` false for a
+/// node, the node is kept but its descendants are not.
+pub(crate) fn preorder<'a>(n: Node<'a>, enter: impl Fn(Node<'a>) -> bool) -> Vec<Node<'a>> {
+    let mut out = Vec::new();
+    let mut stack = vec![n];
+    while let Some(n) = stack.pop() {
+        out.push(n);
+        if enter(n) {
+            let at = stack.len();
+            stack.extend(n.children());
+            stack[at..].reverse();
+        }
+    }
+    out
+}
+
+/// `n` and its descendants with their depth below `n`, in source order.
+pub(crate) fn preorder_depth(n: Node<'_>) -> Vec<(Node<'_>, usize)> {
+    let mut out = Vec::new();
+    let mut stack = vec![(n, 0)];
+    while let Some((n, d)) = stack.pop() {
+        out.push((n, d));
+        let at = stack.len();
+        stack.extend(n.children().map(|c| (c, d + 1)));
+        stack[at..].reverse();
+    }
+    out
+}
+
+/// A node's identity, for a map keyed by node without reading its range
+/// (which costs the node's whole subtree).
+pub(crate) fn id(n: Node<'_>) -> NodeId {
+    NodeId(std::ptr::from_ref(n.node) as usize)
+}
+
+/// A node's identity: its address in the tree, which outlives every map
+/// keyed by it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct NodeId(usize);
+
+/// `n`'s descendants (not `n`), in source order.
+pub(crate) fn descendants(n: Node<'_>) -> Vec<Node<'_>> {
+    let mut all = preorder(n, |_| true);
+    all.remove(0);
+    all
+}
+
+/// `n`'s descendants outside its blocks, in source order.
+pub(crate) fn outside_blocks(n: Node<'_>) -> Vec<Node<'_>> {
+    let mut all = preorder(n, |c| c.kind() != NodeKind::Block);
+    all.remove(0);
+    all.retain(|c| c.kind() != NodeKind::Block);
+    all
+}
+
+/// The nodes from `root` down to the node of `kind` spanning exactly
+/// `range`, outermost first; empty when there is none.
+pub(crate) fn path_to<'a>(root: Node<'a>, range: (usize, usize), kind: NodeKind) -> Vec<Node<'a>> {
+    let mut path = Vec::new();
+    let mut at = Some(root);
+    while let Some(n) = at {
+        let (s, e) = n.range();
+        if s > range.0 || range.1 > e {
+            return Vec::new();
+        }
+        path.push(n);
+        if n.range() == range && n.kind() == kind {
+            return path;
+        }
+        at = n.children().find(|c| {
+            let (s, e) = c.range();
+            s <= range.0 && range.1 <= e && s < e
+        });
+    }
+    Vec::new()
+}
