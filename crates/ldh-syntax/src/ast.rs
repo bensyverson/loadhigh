@@ -1,0 +1,270 @@
+//! Typed views over the CST: each wraps a node of one kind and reads its
+//! parts. They borrow the tree and the source; nothing is copied, so a view
+//! is as lossless as the tree under it.
+
+use crate::cst::SyntaxNode;
+use crate::syntax_kind::NodeKind;
+use crate::token::{Token, TokenKind};
+
+/// A whole file.
+#[derive(Clone, Copy)]
+pub struct SourceFile<'a> {
+    node: &'a SyntaxNode,
+    source: &'a str,
+}
+
+impl<'a> SourceFile<'a> {
+    pub fn new(node: &'a SyntaxNode, source: &'a str) -> Self {
+        SourceFile { node, source }
+    }
+
+    pub fn syntax(&self) -> &'a SyntaxNode {
+        self.node
+    }
+
+    pub fn source(&self) -> &'a str {
+        self.source
+    }
+
+    /// The top-level items, in order (error nodes left out).
+    pub fn items(&self) -> impl Iterator<Item = Item<'a>> + 'a {
+        let source = self.source;
+        self.node.nodes().filter_map(move |n| {
+            ItemKind::of(n.kind).map(|kind| Item {
+                kind,
+                node: n,
+                source,
+            })
+        })
+    }
+}
+
+/// What a top-level item declares.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ItemKind {
+    Game,
+    Use,
+    Const,
+    Var,
+    Rng,
+    Enum,
+    Union,
+    Record,
+    Protocol,
+    Table,
+    Map,
+    Sprite,
+    Tiles,
+    Animtiles,
+    Picture,
+    Font,
+    Sfx,
+    Song,
+    Palette,
+    Tilepal,
+    Tileprops,
+    Fn,
+    Proc,
+    Task,
+    Asm,
+    Actor,
+    Pool,
+    Scene,
+    Start,
+    Test,
+    Raster,
+}
+
+impl ItemKind {
+    fn of(kind: NodeKind) -> Option<ItemKind> {
+        use NodeKind as N;
+        Some(match kind {
+            N::Game => ItemKind::Game,
+            N::Use => ItemKind::Use,
+            N::Const => ItemKind::Const,
+            N::Var => ItemKind::Var,
+            N::Rng => ItemKind::Rng,
+            N::Enum => ItemKind::Enum,
+            N::Union => ItemKind::Union,
+            N::Record => ItemKind::Record,
+            N::Protocol => ItemKind::Protocol,
+            N::Table => ItemKind::Table,
+            N::Map => ItemKind::Map,
+            N::Sprite => ItemKind::Sprite,
+            N::Tiles => ItemKind::Tiles,
+            N::Animtiles => ItemKind::Animtiles,
+            N::Picture => ItemKind::Picture,
+            N::Font => ItemKind::Font,
+            N::Sfx => ItemKind::Sfx,
+            N::Song => ItemKind::Song,
+            N::Palette => ItemKind::Palette,
+            N::Tilepal => ItemKind::Tilepal,
+            N::Tileprops => ItemKind::Tileprops,
+            N::Fn => ItemKind::Fn,
+            N::Proc => ItemKind::Proc,
+            N::Task => ItemKind::Task,
+            N::AsmItem => ItemKind::Asm,
+            N::Actor => ItemKind::Actor,
+            N::Pool => ItemKind::Pool,
+            N::Scene => ItemKind::Scene,
+            N::StartItem => ItemKind::Start,
+            N::Test => ItemKind::Test,
+            N::Raster => ItemKind::Raster,
+            _ => return None,
+        })
+    }
+}
+
+/// One top-level item.
+#[derive(Clone, Copy)]
+pub struct Item<'a> {
+    pub kind: ItemKind,
+    node: &'a SyntaxNode,
+    source: &'a str,
+}
+
+/// A member of an actor's or scene's body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MemberKind {
+    /// `map`, `hud` or `messages`: a scene setting.
+    SceneSetting(SceneSetting),
+    Field,
+    Handler,
+    /// A statement of the script.
+    Statement,
+}
+
+/// The three scene settings (rulings ▸ Twelfth round 19).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SceneSetting {
+    Map,
+    Hud,
+    Messages,
+}
+
+impl SceneSetting {
+    pub const fn word(self) -> &'static str {
+        match self {
+            SceneSetting::Map => "map",
+            SceneSetting::Hud => "hud",
+            SceneSetting::Messages => "messages",
+        }
+    }
+}
+
+/// One member of an owner body.
+#[derive(Clone, Copy)]
+pub struct Member<'a> {
+    pub kind: MemberKind,
+    pub node: &'a SyntaxNode,
+}
+
+/// A named token: its text and where it stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Name<'a> {
+    pub text: &'a str,
+    pub token: Token,
+}
+
+impl<'a> Item<'a> {
+    pub fn syntax(&self) -> &'a SyntaxNode {
+        self.node
+    }
+
+    /// The declared name: the first word after the keyword (for `asm`,
+    /// after `fn` or `proc`). None for `use` and malformed items.
+    pub fn name(&self) -> Option<Name<'a>> {
+        let skip = match self.kind {
+            ItemKind::Use => return None,
+            ItemKind::Asm => 2,
+            _ => 1,
+        };
+        self.words().nth(skip)
+    }
+
+    fn words(&self) -> impl Iterator<Item = Name<'a>> + 'a {
+        let source = self.source;
+        self.node
+            .significant_tokens()
+            .filter(|t| t.kind == TokenKind::Ident)
+            .map(move |t| Name {
+                text: t.text(source),
+                token: t,
+            })
+    }
+
+    /// An actor's or scene's members; empty for other items.
+    pub fn members(&self) -> Vec<Member<'a>> {
+        let Some(body) = self.node.nodes().find(|n| n.kind == NodeKind::OwnerBody) else {
+            return Vec::new();
+        };
+        body.nodes()
+            .filter(|n| n.kind != NodeKind::Error)
+            .map(|n| Member {
+                kind: match n.kind {
+                    NodeKind::MapDecl => MemberKind::SceneSetting(SceneSetting::Map),
+                    NodeKind::HudDecl => MemberKind::SceneSetting(SceneSetting::Hud),
+                    NodeKind::MessagesDecl => MemberKind::SceneSetting(SceneSetting::Messages),
+                    NodeKind::Field => MemberKind::Field,
+                    NodeKind::Handler => MemberKind::Handler,
+                    _ => MemberKind::Statement,
+                },
+                node: n,
+            })
+            .collect()
+    }
+
+    /// An `animtiles` item's frame lists, each as its frame names, with the
+    /// list's node (for its position).
+    pub fn frame_lists(&self) -> Vec<(&'a SyntaxNode, Vec<Name<'a>>)> {
+        self.child_name_lists(NodeKind::Animframes)
+    }
+
+    /// An `asm` item's raw bodies, each as its target tag.
+    pub fn asm_targets(&self) -> Vec<Name<'a>> {
+        self.child_name_lists(NodeKind::AsmBody)
+            .into_iter()
+            .filter_map(|(_, names)| names.first().copied())
+            .collect()
+    }
+
+    /// A `sprite` item's overrides: each target name and its file's text.
+    pub fn sprite_overrides(&self) -> Vec<(Name<'a>, &'a str)> {
+        let source = self.source;
+        self.node
+            .nodes()
+            .filter(|n| n.kind == NodeKind::SpriteOverride)
+            .filter_map(|n| {
+                let mut toks = n.significant_tokens();
+                let target = toks.next()?;
+                let file = toks.next()?;
+                Some((
+                    Name {
+                        text: target.text(source),
+                        token: target,
+                    },
+                    file.text(source),
+                ))
+            })
+            .collect()
+    }
+
+    fn child_name_lists(&self, kind: NodeKind) -> Vec<(&'a SyntaxNode, Vec<Name<'a>>)> {
+        let source = self.source;
+        self.node
+            .nodes()
+            .filter(|n| n.kind == kind)
+            .map(|n| {
+                let names = n
+                    .significant_tokens()
+                    .filter(|t| t.kind == TokenKind::Ident)
+                    .map(|t| Name {
+                        text: t.text(source),
+                        token: t,
+                    })
+                    .collect();
+                (n, names)
+            })
+            .collect()
+    }
+}

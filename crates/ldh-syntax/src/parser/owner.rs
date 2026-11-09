@@ -1,0 +1,202 @@
+//! Owner bodies and test blocks: ldh.lark's `owner_body`, `?scene_decl`,
+//! `handler`, `test_block` and `test_stmt` rules.
+
+use super::Parser;
+use super::exprs::expr;
+use super::forms::{place, ty};
+use super::items::node;
+use super::stmts::{block, stmt};
+use crate::keyword::BUTTONS;
+use crate::syntax_kind::NodeKind as N;
+use crate::token::TokenKind as T;
+
+/// The members of an actor or scene, up to (not eating) its `}`.
+pub(super) fn owner_body(p: &mut Parser) {
+    node(p, N::OwnerBody, |p| p.term_list(Some(T::RBrace), member));
+}
+
+fn member(p: &mut Parser) {
+    match p.text() {
+        "map" => node(p, N::MapDecl, |p| {
+            p.bump();
+            p.name();
+            if p.eat(T::LBrack) {
+                expr(p);
+                p.expect(T::RBrack, "`]`");
+            }
+        }),
+        "hud" | "messages" if !scene_decl_goes_on(p) => {
+            p.reserved_word();
+            p.bump();
+            p.error("a statement");
+        }
+        "hud" => node(p, N::HudDecl, |p| {
+            p.bump();
+            p.expect_any_word(&["top", "bottom"], "top or bottom");
+            p.expect(T::Int, "an integer");
+        }),
+        "messages" => node(p, N::MessagesDecl, |p| {
+            p.bump();
+            p.expect_word("rows");
+            p.expect(T::Int, "an integer");
+            p.expect_word("at");
+            p.expect_word("row");
+            p.expect(T::Int, "an integer");
+            if p.eat_word("font") {
+                p.name();
+            }
+        }),
+        "on" | "every" | "when" => handler(p),
+        _ if p.at(T::Ident) && p.nth(1) == Some(T::Colon) && !p.nth_term(1) => {
+            node(p, N::Field, |p| {
+                p.name();
+                p.bump();
+                ty(p);
+                if p.eat(T::Eq) {
+                    expr(p);
+                }
+            })
+        }
+        _ => stmt(p),
+    }
+}
+
+/// After `hud` or `messages` where a member starts: a word on the same
+/// line makes it a declaration (a malformed one is a plain error at that
+/// word); anything else means the word was written as a name.
+fn scene_decl_goes_on(p: &Parser) -> bool {
+    p.nth(1) == Some(T::Ident) && !p.nth_term(1)
+}
+
+fn handler(p: &mut Parser) {
+    node(p, N::Handler, |p| {
+        node(p, N::Trigger, |p| {
+            let word = p.text();
+            p.bump();
+            match word {
+                "on" => {
+                    if p.at_any_word(&["press", "release"]) {
+                        p.bump();
+                        button(p);
+                    } else if p.eat_word("hit") {
+                        p.name();
+                        if p.eat_word("as") {
+                            p.name();
+                        }
+                    } else {
+                        p.name();
+                        if p.eat(T::LParen) {
+                            p.comma_list(T::RParen, true, false, |p| {
+                                p.name();
+                            });
+                            p.expect(T::RParen, "`)`");
+                        }
+                    }
+                }
+                "every" => {
+                    if !p.eat(T::Int) {
+                        p.expect_word("frame");
+                    }
+                }
+                _ => expr(p),
+            }
+        });
+        if p.eat_word("when") {
+            expr(p);
+        }
+        block(p);
+    });
+}
+
+pub(super) fn button(p: &mut Parser) {
+    p.expect_any_word(BUTTONS, "a button");
+}
+
+/// `{ (tstmt (TERM tstmt)*)? TERM? }`: statements and the test statements.
+pub(super) fn test_block(p: &mut Parser) {
+    node(p, N::TestBlock, |p| {
+        p.expect(T::LBrace, "`{`");
+        p.term_list(Some(T::RBrace), |p| {
+            if !test_stmt(p) {
+                stmt(p);
+            }
+        });
+        p.expect(T::RBrace, "`}`");
+    });
+}
+
+/// A test statement, or false if the current word starts none.
+fn test_stmt(p: &mut Parser) -> bool {
+    let word = p.text();
+    let known = [
+        "press",
+        "hold",
+        "release",
+        "tick",
+        "expect",
+        "screen",
+        "set",
+        "seed",
+        "sram",
+        "power_cycle",
+    ];
+    if !p.at(T::Ident) || !known.contains(&word) {
+        return false;
+    }
+    node(p, N::TestStmt, |p| {
+        p.bump();
+        match word {
+            "press" => {
+                button(p);
+                while p.eat(T::Comma) {
+                    button(p);
+                }
+            }
+            "hold" => {
+                button(p);
+                if p.eat_word("for") {
+                    expr(p);
+                } else if p.expect_word("until") {
+                    expr(p);
+                    p.expect_word("within");
+                    expr(p);
+                }
+            }
+            "release" => button(p),
+            "tick" => expr(p),
+            "expect" => {
+                if p.eat_word("within") {
+                    expr(p);
+                    p.expect(T::Colon, "`:`");
+                }
+                expr(p);
+            }
+            "screen" => {
+                p.expect(T::String, "a string");
+                if p.eat_word("masking") {
+                    loop {
+                        if !p.eat_word("hud") {
+                            p.name();
+                        }
+                        if !p.eat(T::Comma) {
+                            break;
+                        }
+                    }
+                }
+            }
+            "set" => {
+                place(p);
+                p.expect(T::Eq, "`=`");
+                expr(p);
+            }
+            "seed" => {
+                p.expect(T::Int, "an integer");
+            }
+            "sram" => {
+                p.expect(T::String, "a string");
+            }
+            _ => {}
+        }
+    });
+    true
+}

@@ -119,6 +119,10 @@ version = "0.1.0"
 [[package]]
 name = "ldh-syntax"
 version = "0.1.0"
+dependencies = [
+ "ldh-diag",
+ "serde_json",
+]
 
 [[package]]
 name = "ldh-tables"

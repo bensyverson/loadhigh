@@ -1,5 +1,14 @@
 //! The lexer, parser, lossless CST and AST.
 //!
+//! [`parse`] turns one file's text into a [`Parse`]: a concrete syntax tree
+//! that holds every byte of the source (comments and whitespace included,
+//! so [`Parse::reprint`] gives the source back exactly), and the syntax
+//! errors, several per file, since the parser recovers at each statement.
+//! [`check`] adds the structural checks that 02 puts after the parse
+//! (D-SCENE-SETTING-IN-ACTOR and its kin). [`ast`] gives typed views over the
+//! tree. The grammar is scripts/ldh.lark, with design part 02's lexical
+//! rules; the parser accepts every construct it does.
+//!
 //! A core crate: it does no I/O, spawns no processes, and assumes no threads
 //! and no wall clock (design part 07 ▸ Portability).
 
@@ -13,8 +22,79 @@
     clippy::disallowed_types
 )]
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn crate_builds() {}
+pub mod ast;
+mod cst;
+mod error;
+mod keyword;
+mod lexer;
+mod parser;
+mod syntax_kind;
+mod token;
+mod validate;
+
+pub use cst::{SyntaxElement, SyntaxNode};
+pub use error::{PlainError, PlainErrorKind, SyntaxError};
+pub use keyword::{RESERVED, is_reserved};
+pub use lexer::lex;
+pub use syntax_kind::NodeKind;
+pub use token::{LexError, LexErrorKind, Token, TokenKind};
+
+/// One parsed file: its source, its tree and its syntax errors.
+#[derive(Debug, Clone)]
+pub struct Parse {
+    source: String,
+    root: SyntaxNode,
+    errors: Vec<SyntaxError>,
+}
+
+impl Parse {
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+
+    /// The tree's root, a [`NodeKind::SourceFile`].
+    pub fn root(&self) -> &SyntaxNode {
+        &self.root
+    }
+
+    /// The syntax errors, in source order.
+    pub fn errors(&self) -> &[SyntaxError] {
+        &self.errors
+    }
+
+    /// The text the tree holds, token by token: the source, byte for byte.
+    pub fn reprint(&self) -> String {
+        self.root
+            .tokens()
+            .iter()
+            .map(|t| t.text(&self.source))
+            .collect()
+    }
+
+    /// The typed view of the tree.
+    pub fn file(&self) -> ast::SourceFile<'_> {
+        ast::SourceFile::new(&self.root, &self.source)
+    }
+}
+
+/// Parses `source`, the text of the file `file` names (used in the spans of
+/// the diagnostics).
+pub fn parse(file: &str, source: &str) -> Parse {
+    let (tokens, lex_errors) = lex(source);
+    let (root, errors) = parser::parse_tokens(file, source, tokens, &lex_errors);
+    Parse {
+        source: source.to_owned(),
+        root,
+        errors,
+    }
+}
+
+/// [`parse`], then the structural checks that follow the parse (02 ▸ Notes:
+/// "checked, not parsed"), whose diagnostics join the syntax errors.
+pub fn check(file: &str, source: &str) -> Parse {
+    let mut result = parse(file, source);
+    let mut more = validate::validate(file, &result);
+    result.errors.append(&mut more);
+    result.errors.sort_by_key(|e| e.span().start);
+    result
 }

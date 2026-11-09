@@ -1,0 +1,143 @@
+//! Arguments, places, paths, patterns and types: ldh.lark's `args`, `place`,
+//! `path`, `pattern` and `type` rules.
+
+use ldh_diag::{Code, Diagnostic};
+
+use super::Parser;
+use super::exprs::expr;
+use super::items::node;
+use crate::syntax_kind::NodeKind as N;
+use crate::token::TokenKind as T;
+
+/// `( args? )`, where `args` is `arg ("," arg)* ","? TERM?`.
+pub(super) fn args_paren(p: &mut Parser) {
+    p.expect(T::LParen, "`(`");
+    node(p, N::Args, |p| {
+        p.comma_list(T::RParen, false, true, arg);
+    });
+    p.expect(T::RParen, "`)`");
+}
+
+/// `(IDENT ":")? (expr | "&" place)`; `IDENT =` is D-LABEL-SPELLING.
+fn arg(p: &mut Parser) {
+    node(p, N::Arg, |p| {
+        if p.at(T::Ident) && !p.nth_term(1) {
+            match p.nth(1) {
+                Some(T::Colon) => {
+                    p.name();
+                    p.bump();
+                }
+                Some(T::Eq) => {
+                    p.name();
+                    label_spelling(p);
+                }
+                _ => {}
+            }
+        }
+        if p.eat(T::Amp) {
+            place(p);
+        } else {
+            expr(p);
+        }
+    });
+}
+
+fn label_spelling(p: &mut Parser) {
+    let (start, end) = p.cur_range();
+    let label = p.prev_range(1);
+    let label = p.source()[label.0..label.1].to_owned();
+    let d = Diagnostic::new(
+        Code::LabelSpelling,
+        p.span(start, end),
+        format!("{label} = …: arguments are labeled with :, = assigns"),
+    )
+    .with_remedy(format!("ldh fix rewrites it to {label}: …"))
+    .with_fix(p.span(start, end), "=", ":")
+    .expect("D-LABEL-SPELLING is fixable");
+    p.coded(d);
+    p.bump();
+}
+
+/// `place: IDENT | place "." IDENT | place "[" expr "]"`.
+pub(super) fn place(p: &mut Parser) {
+    let cp = p.checkpoint();
+    p.name();
+    p.start_at(cp, N::Place);
+    loop {
+        if p.eat(T::Dot) {
+            p.name();
+        } else if p.eat(T::LBrack) {
+            expr(p);
+            p.expect(T::RBrack, "`]`");
+        } else {
+            break;
+        }
+    }
+    p.finish();
+}
+
+/// `path: IDENT ("." IDENT)*`.
+pub(super) fn path(p: &mut Parser) {
+    node(p, N::Path, |p| {
+        p.name();
+        while p.eat(T::Dot) {
+            p.name();
+        }
+    });
+}
+
+/// `pattern: "_" | path ("(" pattern ("," pattern)* ")")? | "(" pattern ("," pattern)* ")" | literal`.
+pub(super) fn pattern(p: &mut Parser) {
+    node(p, N::Pattern, |p| match p.kind() {
+        Some(T::LParen) => {
+            p.bump();
+            p.comma_list(T::RParen, true, false, pattern);
+            p.expect(T::RParen, "`)`");
+        }
+        Some(T::Int | T::Hex | T::Bin | T::Fixed | T::String | T::Char) => p.bump(),
+        Some(T::Ident) if matches!(p.text(), "_" | "true" | "false" | "none" | "back") => p.bump(),
+        Some(T::Ident) => {
+            path(p);
+            if p.eat(T::LParen) {
+                p.comma_list(T::RParen, true, false, pattern);
+                p.expect(T::RParen, "`)`");
+            }
+        }
+        _ => p.error("a pattern"),
+    });
+}
+
+/// `type: path "?"? | type "[" INT "]" | "ring" "<" type "," INT ">" | text | map | …`.
+pub(super) fn ty(p: &mut Parser) {
+    let cp = p.checkpoint();
+    p.start(N::Type);
+    match p.text() {
+        "ring" if p.at(T::Ident) => {
+            p.bump();
+            p.expect(T::Lt, "`<`");
+            ty(p);
+            p.expect(T::Comma, "`,`");
+            p.expect(T::Int, "an integer");
+            if p.expect(T::Gt, "`>`") {
+                p.mark_type_closer();
+            }
+        }
+        "text" | "map" | "sprite" | "tiles" | "palette" | "sfx" | "song" | "picture" | "font"
+            if p.at(T::Ident) =>
+        {
+            p.bump();
+        }
+        _ => {
+            path(p);
+            p.eat(T::Question);
+        }
+    }
+    p.finish();
+    while p.at(T::LBrack) {
+        p.start_at(cp, N::Type);
+        p.bump();
+        p.expect(T::Int, "an integer");
+        p.expect(T::RBrack, "`]`");
+        p.finish();
+    }
+}

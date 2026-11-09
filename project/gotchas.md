@@ -65,3 +65,7 @@ Under `-I` the current directory is not on `sys.path`, so `python -I -m unittest
 ## 2026-11-09 — An S6 subject told "use no tools" won't run `ldh check`
 
 S6's re-run had subjects read their prompt file with one Read call and told them otherwise to "use no tools … no shell". Both models then replied DONE without ever running `ldh check`, reading the toolchain as a tool, and Haiku stalled twice more asking for "a turn that allows a tool call". Say in the wrapper that `ldh check` and `ldh fix` are commands written on their own line in the reply, not tool calls (2026-11-09 S6 re-run finding ▸ Caveats).
+
+## 2026-11-09 — The Write tool can turn a `\u` escape into its character
+
+Writing a Rust test with the literal `r#"\u2665"#` through the Write tool put the heart character itself in the file, so a test meant to hold a bad escape held a plain string and failed for the wrong reason (`crates/ldh-syntax/tests/lexer.rs`). The braced form `\u{2665}` survived. After writing escape-heavy text (LoadHigh strings, lexer tests), grep the file for the escape before trusting a red or green; fix it with `sed`.

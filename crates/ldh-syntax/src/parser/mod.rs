@@ -1,0 +1,299 @@
+//! The recursive-descent parser over the token stream.
+//!
+//! **The newline rule.** The parser sees the significant tokens (not trivia,
+//! not `;`) and, between two of them, a *gap*. A gap holds a terminator
+//! (TERM, in ldh.lark's terms) if it holds a `;`, or a newline after a token
+//! that does not continue the line (02 ▸ Lexical rules). That looks only at
+//! the token before the newline, as the rule says, and collapses runs for
+//! free: a gap holds one TERM or none. The gap before the first token never
+//! holds one. The parser reads the TERM as a token of its own: until it is
+//! eaten, no real token is "current". One exception needs the parser: the
+//! `>` that closes a `ring<…>` type is not an operator (S4 edit E2), so the
+//! type parser marks it and the gap after it is read accordingly.
+//!
+//! **Recovery.** The first error in a statement or member is reported and
+//! puts the parser in panic mode, in which further errors are dropped; the
+//! enclosing list then skips to the next TERM or closing bracket (02 ▸
+//! Notes: recovery resynchronizes at TERM and `}`), so one bad line gives
+//! one error and the rest of the file is still parsed.
+
+mod assets;
+mod exprs;
+mod forms;
+mod items;
+mod owner;
+mod recovery;
+mod stmts;
+
+use crate::cst::{Builder, Checkpoint, SyntaxNode};
+use crate::error::{LineIndex, SyntaxError};
+use crate::keyword::{continues_after_word, is_reserved};
+use crate::syntax_kind::NodeKind;
+use crate::token::{LexError, Token, TokenKind};
+
+/// Parses a token stream into a tree and the syntax errors.
+pub(crate) fn parse_tokens(
+    file: &str,
+    source: &str,
+    tokens: Vec<Token>,
+    lex_errors: &[LexError],
+) -> (SyntaxNode, Vec<SyntaxError>) {
+    let sig = (0..tokens.len())
+        .filter(|&i| !tokens[i].kind.is_trivia() && tokens[i].kind != TokenKind::Semi)
+        .collect();
+    let mut p = Parser {
+        file,
+        src: source,
+        tokens,
+        sig,
+        pos: 0,
+        raw: 0,
+        term_used: false,
+        type_closer: None,
+        panicking: false,
+        builder: Builder::default(),
+        errors: Vec::new(),
+        lines: LineIndex::new(source),
+    };
+    for e in lex_errors {
+        p.lex_error(e);
+    }
+    p.builder.start(NodeKind::SourceFile);
+    items::source_file(&mut p);
+    p.flush_until(p.tokens.len());
+    let root = p.builder.into_root();
+    let mut errors = p.errors;
+    errors.sort_by_key(|e| e.span().start);
+    (root, errors)
+}
+
+pub(crate) struct Parser<'a> {
+    file: &'a str,
+    src: &'a str,
+    tokens: Vec<Token>,
+    /// Indices into `tokens` of the significant tokens.
+    sig: Vec<usize>,
+    /// The current significant token, an index into `sig`.
+    pos: usize,
+    /// The first token not yet in the tree, an index into `tokens`.
+    raw: usize,
+    /// The TERM in the gap before `pos` has been eaten.
+    term_used: bool,
+    /// The `sig` index of a `>` that closed a `ring<…>` type.
+    type_closer: Option<usize>,
+    panicking: bool,
+    builder: Builder,
+    errors: Vec<SyntaxError>,
+    lines: LineIndex,
+}
+
+impl<'a> Parser<'a> {
+    // ---- the cursor ---------------------------------------------------------
+
+    fn gap_has_term(&self, i: usize) -> bool {
+        if i == 0 || i > self.sig.len() {
+            return false;
+        }
+        let prev = self.sig[i - 1];
+        let end = self.sig.get(i).copied().unwrap_or(self.tokens.len());
+        let mut newline = false;
+        for t in &self.tokens[prev + 1..end] {
+            match t.kind {
+                TokenKind::Semi => return true,
+                TokenKind::Newline => newline = true,
+                _ => {}
+            }
+        }
+        newline && !self.continues(i - 1)
+    }
+
+    fn continues(&self, i: usize) -> bool {
+        let t = self.tokens[self.sig[i]];
+        match t.kind {
+            TokenKind::Gt if self.type_closer == Some(i) => false,
+            TokenKind::Ident => continues_after_word(t.text(self.src)),
+            k => k.continues_line(),
+        }
+    }
+
+    pub fn at_term(&self) -> bool {
+        !self.term_used && self.gap_has_term(self.pos)
+    }
+
+    pub fn eat_term(&mut self) -> bool {
+        let at = self.at_term();
+        if at {
+            self.term_used = true;
+        }
+        at
+    }
+
+    /// Where the parser stands, for [`Parser::recover`].
+    pub fn mark(&self) -> usize {
+        self.pos
+    }
+
+    pub fn at_eof(&self) -> bool {
+        self.pos >= self.sig.len()
+    }
+
+    /// The current token's kind; None at a TERM or the end.
+    pub fn kind(&self) -> Option<TokenKind> {
+        if self.at_term() {
+            return None;
+        }
+        self.nth(0)
+    }
+
+    /// The kind `n` significant tokens ahead, ignoring TERMs.
+    pub fn nth(&self, n: usize) -> Option<TokenKind> {
+        self.sig.get(self.pos + n).map(|&i| self.tokens[i].kind)
+    }
+
+    pub fn nth_text(&self, n: usize) -> &'a str {
+        self.sig
+            .get(self.pos + n)
+            .map_or("", |&i| self.tokens[i].text(self.src))
+    }
+
+    /// The gap before the token `n` ahead holds a TERM (n ≥ 1).
+    pub fn nth_term(&self, n: usize) -> bool {
+        self.gap_has_term(self.pos + n)
+    }
+
+    pub fn text(&self) -> &'a str {
+        if self.at_term() { "" } else { self.nth_text(0) }
+    }
+
+    pub fn at(&self, kind: TokenKind) -> bool {
+        self.kind() == Some(kind)
+    }
+
+    pub fn at_word(&self, word: &str) -> bool {
+        self.at(TokenKind::Ident) && self.text() == word
+    }
+
+    pub fn at_any_word(&self, words: &[&str]) -> bool {
+        self.at(TokenKind::Ident) && words.contains(&self.text())
+    }
+
+    /// A name may stand here: a word that is not reserved.
+    pub fn at_name(&self) -> bool {
+        self.at(TokenKind::Ident) && !is_reserved(self.text())
+    }
+
+    // ---- building -----------------------------------------------------------
+
+    fn flush_until(&mut self, end: usize) {
+        while self.raw < end {
+            self.builder.token(self.tokens[self.raw]);
+            self.raw += 1;
+        }
+    }
+
+    fn flush_trivia(&mut self) {
+        let end = self.sig.get(self.pos).copied().unwrap_or(self.tokens.len());
+        self.flush_until(end);
+    }
+
+    /// Adds the current token to the tree and moves past it (and past an
+    /// eaten TERM).
+    pub fn bump(&mut self) {
+        if self.at_eof() {
+            return;
+        }
+        self.flush_trivia();
+        self.flush_until(self.sig[self.pos] + 1);
+        self.pos += 1;
+        self.term_used = false;
+    }
+
+    pub fn eat(&mut self, kind: TokenKind) -> bool {
+        let at = self.at(kind);
+        if at {
+            self.bump();
+        }
+        at
+    }
+
+    pub fn eat_word(&mut self, word: &str) -> bool {
+        let at = self.at_word(word);
+        if at {
+            self.bump();
+        }
+        at
+    }
+
+    pub fn expect(&mut self, kind: TokenKind, what: &'static str) -> bool {
+        let at = self.eat(kind);
+        if !at {
+            self.error(what);
+        }
+        at
+    }
+
+    pub fn expect_word(&mut self, word: &'static str) -> bool {
+        let at = self.eat_word(word);
+        if !at {
+            self.error(word);
+        }
+        at
+    }
+
+    /// One of `words`, else an error naming `what`.
+    pub fn expect_any_word(&mut self, words: &[&str], what: &'static str) -> bool {
+        if self.at_any_word(words) {
+            self.bump();
+            true
+        } else {
+            self.error(what);
+            false
+        }
+    }
+
+    pub fn start(&mut self, kind: NodeKind) {
+        self.flush_trivia();
+        self.builder.start(kind);
+    }
+
+    pub fn finish(&mut self) {
+        self.builder.finish();
+    }
+
+    pub fn checkpoint(&mut self) -> Checkpoint {
+        self.flush_trivia();
+        self.builder.checkpoint()
+    }
+
+    pub fn start_at(&mut self, cp: Checkpoint, kind: NodeKind) {
+        self.builder.start_at(cp, kind);
+    }
+
+    /// Marks the token just bumped as the `>` that closes a `ring<…>`.
+    pub fn mark_type_closer(&mut self) {
+        self.type_closer = Some(self.pos - 1);
+    }
+
+    // ---- positions ----------------------------------------------------------
+
+    pub fn cur_range(&self) -> (usize, usize) {
+        match self.sig.get(self.pos) {
+            Some(&i) => (self.tokens[i].start, self.tokens[i].end()),
+            None => (self.src.len(), self.src.len()),
+        }
+    }
+
+    pub fn span(&self, start: usize, end: usize) -> ldh_diag::Span {
+        self.lines.span(self.file, self.src, start, end)
+    }
+
+    /// The span of the token `n` back (1 = the token just bumped).
+    pub fn prev_range(&self, n: usize) -> (usize, usize) {
+        let t = self.tokens[self.sig[self.pos - n]];
+        (t.start, t.end())
+    }
+
+    pub fn source(&self) -> &'a str {
+        self.src
+    }
+}
