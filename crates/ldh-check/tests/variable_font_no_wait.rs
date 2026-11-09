@@ -1,0 +1,130 @@
+//! D-VARIABLE-FONT-NO-WAIT (04 §7 ▸ Fonts in text; 08): `text` in a
+//! variable font waits, so it is refused where waiting is: in a `fn`, a
+//! `proc`, a `finally` and a `cut` body. A raster band holds only an
+//! expression (02 ▸ raster), so no `text` can stand in one.
+
+const FONT: &str = "font talk variable from \"assets/fonts/talk.yaff\"\nfont big fixed from \"assets/fonts/big.yaff\"\n";
+
+fn diags(src: &str) -> Vec<ldh_diag::Diagnostic> {
+    let src = format!("{FONT}{src}");
+    let parses = [ldh_syntax::check("t.ldh", &src)];
+    assert!(parses[0].errors().is_empty(), "{:?}", parses[0].errors());
+    ldh_check::check(&parses).diagnostics
+}
+
+fn codes(src: &str) -> Vec<String> {
+    diags(src)
+        .iter()
+        .map(|d| d.code.name().to_owned())
+        .collect()
+}
+
+fn no_wait(src: &str) -> Vec<ldh_diag::Diagnostic> {
+    diags(src)
+        .into_iter()
+        .filter(|d| d.code.name() == "D-VARIABLE-FONT-NO-WAIT")
+        .collect()
+}
+
+#[test]
+fn in_a_proc_it_is_variable_font_no_wait_and_not_proc_waits() {
+    let src = "proc show_end() {\n  text \"Game over\" at (0, 0) font talk\n}\n";
+    let got = codes(src);
+    assert_eq!(got, ["D-VARIABLE-FONT-NO-WAIT"], "{got:?}");
+    let d = &no_wait(src)[0];
+    assert_eq!(
+        d.message,
+        "text \"Game over\" in proc show_end draws in variable font talk, which waits, and a proc cannot wait"
+    );
+    assert_eq!(
+        d.remedy.as_deref(),
+        Some("make show_end a task and await it, or draw the text in a fixed font")
+    );
+    assert!(d.fixes.is_empty());
+    assert_eq!(d.primary.line, 4);
+}
+
+#[test]
+fn a_proc_that_also_awaits_still_gets_proc_waits() {
+    let src = "proc show() {\n  text \"a\" at (0, 0) font talk\n  wait 1\n}\n";
+    let got = codes(src);
+    assert!(got.contains(&"D-PROC-WAITS".to_owned()), "{got:?}");
+    assert!(
+        got.contains(&"D-VARIABLE-FONT-NO-WAIT".to_owned()),
+        "{got:?}"
+    );
+}
+
+#[test]
+fn in_a_fn() {
+    let src = "fn f() {\n  text \"a\" at (0, 0) font talk\n}\n";
+    let d = no_wait(src);
+    assert_eq!(d.len(), 1, "{:?}", codes(src));
+    assert!(
+        d[0].message
+            .ends_with("in fn f draws in variable font talk, which waits, and a fn cannot wait"),
+        "{}",
+        d[0].message
+    );
+}
+
+#[test]
+fn in_a_finally() {
+    let src = "scene S {\n  race {\n    wait 40\n  } with {\n    wait press a\n  } finally {\n    text \"a\" at (0, 0) font talk\n  }\n}\n";
+    let d = no_wait(src);
+    assert_eq!(d.len(), 1, "{:?}", codes(src));
+    assert!(
+        d[0].message.ends_with("a finally cannot wait"),
+        "{}",
+        d[0].message
+    );
+    assert_eq!(d[0].primary.line, 9);
+}
+
+#[test]
+fn in_a_par_finally() {
+    let src = "task t() {\n  par {\n    wait 40\n  } with {\n    wait 2\n  } finally {\n    text \"a\" at (0, 0) font talk\n  }\n}\nscene S {\n  await t()\n}\n";
+    assert_eq!(no_wait(src).len(), 1, "{:?}", codes(src));
+}
+
+#[test]
+fn in_a_cut_body() {
+    let src = "scene S {\n  wait press a\n  cut {\n    text \"a\" at (0, 0) font talk\n  }\n}\n";
+    let d = no_wait(src);
+    assert_eq!(d.len(), 1, "{:?}", codes(src));
+    assert!(
+        d[0].message.ends_with("a cut body cannot wait"),
+        "{}",
+        d[0].message
+    );
+}
+
+#[test]
+fn nested_in_a_block_of_a_proc() {
+    let src =
+        "var g: u8 = 0\nproc show() {\n  if g > 0 {\n    text \"a\" at (0, 0) font talk\n  }\n}\n";
+    assert_eq!(no_wait(src).len(), 1, "{:?}", codes(src));
+}
+
+#[test]
+fn where_waiting_is_legal_it_is_fine() {
+    for src in [
+        "scene S {\n  text \"a\" at (0, 0) font talk\n}\n",
+        "task t() {\n  text \"a\" at (0, 0) font talk\n}\nscene S {\n  await t()\n}\n",
+        "actor A 8x8 {\n  on press a {\n    text \"a\" at (0, 0) font talk\n  }\n}\n",
+        "scene S {\n  race {\n    text \"a\" at (0, 0) font talk\n  } with {\n    wait press a\n  }\n}\n",
+    ] {
+        assert!(no_wait(src).is_empty(), "{src}: {:?}", codes(src));
+    }
+}
+
+#[test]
+fn a_fixed_font_never_waits() {
+    for src in [
+        "proc show() {\n  text \"a\" at (0, 0) font big\n}\n",
+        "proc show() {\n  text \"a\" at (0, 0)\n}\n",
+        "scene S {\n  wait press a\n  cut {\n    text \"a\" at (0, 0) font big\n  }\n}\n",
+    ] {
+        assert!(no_wait(src).is_empty(), "{src}: {:?}", codes(src));
+    }
+}

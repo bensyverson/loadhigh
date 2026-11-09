@@ -1,7 +1,7 @@
 # agents
 .claude/worktrees/
 .DS_Store
-local/
+/local/
 
 # job
 # Jobs cache and its sidecars — disposable, rebuilt from .jobs/log

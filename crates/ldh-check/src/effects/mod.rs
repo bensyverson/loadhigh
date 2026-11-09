@@ -8,9 +8,11 @@ mod calls;
 mod cfg;
 mod closure;
 mod facts;
+mod fontwait;
 mod held;
 mod hoist;
 mod local;
+mod moves;
 mod names;
 mod refwait;
 mod site;
@@ -58,9 +60,10 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
     let killable = refwait::killable(program, &bodies, &locals);
     for (b, l) in bodies.iter().zip(&locals) {
         diags.extend(cfg::check(b, l, &ctx));
+        diags.extend(fontwait::check(b, l));
         if b.kind.may_wait() {
             diags.extend(refwait::check(program, b, l, &ctx, &killable));
-            diags.extend(budget::check(program, b));
+            diags.extend(budget::check(program, b, l));
         }
     }
 

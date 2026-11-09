@@ -9,11 +9,16 @@ use ldh_syntax::{NodeKind, TokenKind};
 use super::body::Body;
 use super::calls::{Call, Callee};
 use super::facts::{Device, Target, Waits};
+use super::fontwait::text_font;
 use super::names;
-use super::site::{CallPos, Event, Site, StmtSite};
+use super::site::{CallPos, Event, StmtSite};
 use super::walk::{NodeId, id};
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::symbols::Def;
+
+// Not `local/calls.rs`: the repo ignores every `local/` directory.
+#[path = "local_calls.rs"]
+mod calls;
 
 /// A primitive wait (a wait statement, `yield`, `cut`, `text` in a
 /// variable font, or an awaited built-in): where, what it is, and how it
@@ -64,6 +69,17 @@ struct Frame {
     cond: bool,
 }
 
+/// A step of the walk: visit a node, or, once a call's arguments are
+/// walked, record what follows them.
+enum Step<'a> {
+    Visit(Node<'a>, Frame),
+    /// The call at this index of `calls` runs, its arguments evaluated.
+    Leave(usize, Frame),
+    /// A compound assignment reads its target (None: a local or a
+    /// parameter) after the target's indices and before its value.
+    Read(Option<Target>, Frame),
+}
+
 /// `variable_fonts` names the fonts declared `variable`, whose `text` is a
 /// primitive wait (04 §7 ▸ Fonts in text).
 pub(crate) fn local<'a>(
@@ -85,6 +101,7 @@ pub(crate) fn local<'a>(
             ..Local::default()
         },
         queued: Vec::new(),
+        leaves: Vec::new(),
         written: HashSet::new(),
         read: HashSet::new(),
         cur: top,
@@ -92,12 +109,35 @@ pub(crate) fn local<'a>(
     // An explicit stack rather than recursion, so an expression as deep as
     // the parser allows costs no call stack. Each visit queues its
     // children in source order; they go on the stack reversed, so the walk
-    // stays in source order.
-    let mut stack: Vec<(Node<'a>, Frame)> =
-        body.stmts.iter().rev().map(|s| (s.syntax(), top)).collect();
-    while let Some((n, frame)) = stack.pop() {
-        w.enter(n, frame);
-        w.visit(n);
+    // stays in source order, and a statement's events are in evaluation
+    // order: a call follows its arguments.
+    let mut stack: Vec<Step<'a>> = body
+        .stmts
+        .iter()
+        .rev()
+        .map(|s| Step::Visit(s.syntax(), top))
+        .collect();
+    while let Some(step) = stack.pop() {
+        match step {
+            Step::Visit(n, frame) => {
+                w.enter(n, frame);
+                w.visit(n);
+                // A call's leave follows everything its visit queued.
+                let leaves = std::mem::take(&mut w.leaves);
+                w.queued.extend(leaves);
+            }
+            Step::Leave(i, frame) => {
+                w.cur = frame;
+                w.leave(i);
+            }
+            Step::Read(t, frame) => {
+                w.cur = frame;
+                match t {
+                    Some(t) => w.read(t),
+                    None => w.event(Event::ReadLocal),
+                }
+            }
+        }
         stack.extend(w.queued.drain(..).rev());
     }
     w.out
@@ -108,8 +148,11 @@ struct Walker<'p, 'a> {
     body: &'p Body<'a>,
     variable_fonts: &'p HashSet<&'p str>,
     out: Local<'a>,
-    /// The children the current visit leaves for the walk, in order.
-    queued: Vec<(Node<'a>, Frame)>,
+    /// The steps the current visit leaves for the walk, in order.
+    queued: Vec<Step<'a>>,
+    /// The leaves of the calls the current visit records, queued after
+    /// their arguments.
+    leaves: Vec<Step<'a>>,
     /// The targets in `out.writes` and `out.reads`, for a linear walk.
     written: HashSet<Target>,
     read: HashSet<Target>,
@@ -179,7 +222,7 @@ impl<'a> Walker<'_, 'a> {
             pos
         };
         let cond = self.cur.cond || cond;
-        self.queued.push((
+        self.queued.push(Step::Visit(
             c,
             Frame {
                 pos,
@@ -279,10 +322,16 @@ impl<'a> Walker<'_, 'a> {
             }
             N::Assign => {
                 if let Some(p) = n.child(N::Place) {
-                    if let Some(t) = self.place_target(Place(p)) {
-                        self.write(t, n);
+                    let target = self.place_target(Place(p));
+                    if let Some(t) = &target {
+                        self.write(t.clone(), n);
                     }
                     self.children(p, CallPos::Inner);
+                    // `x op= e` reads x before it evaluates e (04 §6).
+                    if compound(n) {
+                        let read = target.filter(|t| !matches!(t, Target::Param(_)));
+                        self.queued.push(Step::Read(read, self.cur));
+                    }
                 }
                 for c in n.children().filter(|c| c.kind() != N::Place) {
                     self.queue(c, CallPos::Whole, false);
@@ -295,10 +344,7 @@ impl<'a> Walker<'_, 'a> {
                 // A variable font draws over ticks (04 §7 ▸ Fonts in text);
                 // `speed N` counts them, and without it the game's typing
                 // speed does.
-                if self
-                    .text_font(n)
-                    .is_some_and(|f| self.variable_fonts.contains(f))
-                {
+                if text_font(n).is_some_and(|f| self.variable_fonts.contains(f)) {
                     self.wait(n, Waits::Timed);
                 }
                 self.device(Device::Background, n)
@@ -358,14 +404,6 @@ impl<'a> Walker<'_, 'a> {
         self.out.waits.push(Wait { node: n, waits });
     }
 
-    /// The font a `text` statement names, the word after `font`; None for
-    /// the game font, which is fixed.
-    fn text_font(&self, n: Node<'a>) -> Option<&'a str> {
-        let mut words = n.words().skip_while(|w| w.text != "font");
-        words.next()?;
-        words.next().map(|w| w.text)
-    }
-
     fn kill(&mut self, n: Node<'a>) {
         if let Some(k) = names::killed(self.program, self.body, n) {
             self.out.kills.push((k, n));
@@ -379,79 +417,12 @@ impl<'a> Walker<'_, 'a> {
     fn callee_of(&self, at: Node<'_>, name: &str) -> Callee {
         names::callee_of(self.program, self.body.file, at, name)
     }
+}
 
-    fn place_call(
-        &mut self,
-        node: Node<'a>,
-        p: Place<'a>,
-        await_kw: Option<(usize, usize)>,
-        pos: CallPos,
-    ) {
-        let Some(base) = p.base() else { return };
-        if !p.segments().is_empty() {
-            // `grid.step(…)`: a module member, whose facts are unknown.
-            self.call(base.text, Callee::Unknown, node, await_kw, pos);
-            return;
-        }
-        let kind = self.callee_of(p.0, base.text);
-        self.call(base.text, kind, node, await_kw, pos);
-    }
-
-    fn call(
-        &mut self,
-        name: &'a str,
-        callee: Callee,
-        node: Node<'a>,
-        await_kw: Option<(usize, usize)>,
-        pos: CallPos,
-    ) {
-        let site = Site {
-            stmt: self.cur.stmt,
-            cond: self.cur.cond,
-            before: self.cur.stmt.map_or(0, |s| self.out.stmts[s].events.len()),
-        };
-        let index = self.out.calls.len();
-        self.event(Event::Call(index));
-        match callee {
-            Callee::Builtin => self.builtin(name, node, await_kw.is_some()),
-            Callee::Unknown => self.out.complete = false,
-            Callee::User(_) => {}
-        }
-        if await_kw.is_some() {
-            self.out.awaited.insert(id(node), index);
-        }
-        self.out.calls.push(Call {
-            name,
-            callee,
-            node,
-            await_kw,
-            pos,
-            site,
-        });
-    }
-
-    /// A built-in's effects (05 ▸ the standard library's core).
-    fn builtin(&mut self, name: &str, at: Node<'a>, awaited: bool) {
-        match name {
-            "rand" => self.write(Target::Device(Device::Random), at),
-            "settile" | "blit" | "clear" | "center" => {
-                self.write(Target::Device(Device::Background), at)
-            }
-            "save" | "restore" => self.write(Target::Device(Device::Save), at),
-            "fade" | "say" | "dialog" | "menu" => {
-                self.write(Target::Device(Device::Background), at);
-                if awaited {
-                    // These draw or fade over counted ticks, so their trail
-                    // has a timer (rulings ▸ Twenty-fifth round 8).
-                    self.wait(at, Waits::Timed);
-                }
-            }
-            // Provisional names from S4 (open question 19): their effects
-            // are not designed.
-            "use_raster" | "scx_on_line" | "set_bgp" | "rotate" | "angle_between" => {
-                self.incomplete()
-            }
-            _ => {}
-        }
-    }
+/// Whether assignment `n` is compound, `x op= e`: its operator is not `=`.
+fn compound(n: Node<'_>) -> bool {
+    n.tokens().any(|t| {
+        let op = t.text(n.source);
+        op.len() > 1 && op.ends_with('=')
+    })
 }

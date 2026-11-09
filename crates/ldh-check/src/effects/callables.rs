@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 
 use ldh_diag::{Code, Diagnostic};
+use ldh_syntax::NodeKind;
 use ldh_syntax::ast::Node;
 
 use super::body::{Body, BodyKind};
@@ -81,10 +82,10 @@ pub(crate) fn check(ctx: &Context<'_, '_>, cycles: &[(usize, usize)]) -> Vec<Dia
             BodyKind::Fn => out.extend(fn_impure(ctx, body, local)),
             _ => {}
         }
-        for call in &local.calls {
+        for (ci, call) in local.calls.iter().enumerate() {
             out.extend(call_kind(ctx, body, call));
             if !call.pos.proc_may_stand() && is_proc_call(call) {
-                out.push(hoists.proc_in_expression(body, local, call));
+                out.push(hoists.proc_in_expression(i, body, local, ci));
             }
         }
     }
@@ -153,7 +154,12 @@ fn proc_waits(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Opti
         let start = before.strip_suffix("await").map_or(start, |b| b.len());
         (start, end)
     };
-    let wait = local.waits.first().map(|w| (from(w.node), w.node.text()));
+    // Text in a variable font is D-VARIABLE-FONT-NO-WAIT (fontwait.rs).
+    let wait = local
+        .waits
+        .iter()
+        .find(|w| w.node.kind() != NodeKind::TextStmt)
+        .map(|w| (from(w.node), w.node.text()));
     let awaited = local.calls.iter().find_map(|c| {
         let waits = call_waits(c, ctx.callable(c.name).map(|e| e.waits));
         (c.await_kw.is_some() && waits != Waits::Never).then_some((from(c.node), c.name))

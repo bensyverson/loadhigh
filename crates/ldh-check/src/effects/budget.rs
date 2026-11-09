@@ -23,6 +23,7 @@ use ldh_syntax::ast::{ItemKind, Node, Stmt, StmtKind};
 
 use super::body::{Body, BodyKind};
 use super::callables::head;
+use super::local::Local;
 use crate::program::CheckedProgram;
 
 /// The `dmg` profile's budget B, per-entry charge E and group header H
@@ -45,13 +46,18 @@ impl Size {
     }
 }
 
-pub(crate) fn check(program: &CheckedProgram<'_>, body: &Body<'_>) -> Vec<Diagnostic> {
+pub(crate) fn check(
+    program: &CheckedProgram<'_>,
+    body: &Body<'_>,
+    local: &Local<'_>,
+) -> Vec<Diagnostic> {
     if body.scene.is_some_and(|s| scene_allows_tear(program, s)) {
         return Vec::new();
     }
     let mut b = Budget {
         program,
         body,
+        local,
         out: Vec::new(),
         reported: false,
     };
@@ -71,6 +77,7 @@ struct Tick {
 struct Budget<'c, 'a> {
     program: &'c CheckedProgram<'a>,
     body: &'c Body<'a>,
+    local: &'c Local<'a>,
     out: Vec<Diagnostic>,
     /// One report per tick.
     reported: bool,
@@ -97,6 +104,10 @@ impl<'a> Budget<'_, 'a> {
         match s.kind() {
             StmtKind::Wait | StmtKind::Yield | StmtKind::Await => self.new_tick(),
             StmtKind::Cut => self.new_tick(),
+            // Text in a variable font is a primitive wait (04 §7 ▸ Fonts in
+            // text); the tick its last tile is queued in is charged nothing
+            // here, like every `text`.
+            StmtKind::Text if self.local.primitive_wait(n) => self.new_tick(),
             // An awaited value, `let n = await t()` or `x = await t()`,
             // splits the tick as an await statement does.
             StmtKind::Let | StmtKind::Var | StmtKind::Assign
