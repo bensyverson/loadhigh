@@ -1,4 +1,4 @@
-# S6 game specs: Bricks and Crossing
+# S6 game specs: Bricks, Crossing and Hornets
 
 Written by the main thread on 2026-11-08, after the S6 freeze (`1612f8b`; spikes/s6/FREEZE.md), for S6(2) (job leaf `EeOOjp`). No agent sees this file before its S6(3) run. Each subject writes both games from the frozen primer alone. The shape follows project/bakeoff/specs.md.
 
@@ -108,3 +108,45 @@ A hopper crosses lanes of traffic, then rides logs over a river to reach one of 
 - **C8** Filling a home with 20 seconds left adds 250 to the score and turns that home's tiles to `home_full`.
 - **C9** After the 4th home fills, all homes are empty and road 1's cars move 1.5 px per frame.
 - **C10** Not moving for 30 seconds loses a life.
+
+---
+
+## C. Hornets
+
+Added 2026-11-09 by the main thread, after the edition-2 freeze (`83e5da3`; spikes/s6/FREEZE.md), as the re-run's third unseen spec (rulings ▸ Fourteenth round 1; leaf `9QWfXU`). No agent saw it before its run.
+
+A ship at the bottom shoots hornets that drift down and drop stings.
+
+**Screens.** Title → Play → Over → Title.
+
+- **Title**: "HORNETS" centered on row 5, "PRESS START" on row 11. Start → Play.
+- **Play**: row 0 shows `SCORE n` at column 0 and `SHIPS n` at column 13. The field is rows 1–17 (y 8–143), all `sky` tiles.
+- **Over**: "GAME OVER" on row 7 and `SCORE n` on row 9, centered. Start → Title.
+
+**Art.** `sprite ship 16x16 (s)`, `sprite shot 8x8 (dot)`, `sprite hornet 16x16 (fly1, fly2)`, `sprite sting 8x8 (st)`, tile `sky`. Sounds `sfx zap`, `sfx pop`, `sfx boom`.
+
+**Entities.**
+
+- **Ship** 16×16 at y = 120, starting at x = 72. Left/Right held moves it 2 px/frame, clamped to 8 ≤ x ≤ 136. Pressing A fires a shot (`sfx zap`) unless 3 shots are already on screen.
+- **Shot** 8×8, appears at (ship x + 4, 112) and moves up 4 px/frame; it is removed once its y < 8.
+- **Hornet** 16×16, at most 4 at once, showing `fly1` and `fly2` alternately, 8 frames each. Every 40 frames of Play, if fewer than 4 are present and the ship is not recovering, one enters at y = 8 and a random x among 8, 16, …, 136, with vx randomly 1 or −1 and vy = 0.75. It moves by (vx, vy) each frame, negating vx when its x would leave 8 ≤ x ≤ 136. It is removed once its y ≥ 136.
+- **Sting** 8×8, at most 4 at once. Each hornet drops one at (its x + 4, its y + 16) every 90 frames after it enters, if fewer than 4 are present. A sting moves down 2 px/frame and is removed once its y ≥ 144.
+
+**Rules.**
+
+- **Hits.** A shot overlapping a hornet removes both, adds 50 to the score and plays `sfx pop`; one shot removes at most one hornet.
+- **Speed.** After every 10th hornet shot, vy of hornets that enter later rises by 0.25, to at most 1.5.
+- **Losing a ship.** A hornet or sting overlapping the ship, unless it is recovering, costs one ship (`sfx boom`): `SHIPS` decreases by 1, every hornet and sting is removed, and the ship recovers for 60 frames, blinking (shown and hidden alternately, 4 frames each, starting and ending shown); while recovering it cannot be hit and no hornet enters. Losing the last ship → Over.
+- Play starts with 3 ships and score 0.
+
+**Acceptance.**
+
+- **H1** Title shows "HORNETS"; pressing Start reaches Play within 1 frame, with `SHIPS 3` and `SCORE 0`.
+- **H2** Holding Left for 40 frames from the start leaves the ship at x = 8.
+- **H3** Pressing A on four consecutive frames puts exactly 3 shots on screen and plays `sfx zap` three times.
+- **H4** The first hornet enters on frame 40 of Play, at y = 8, and is at y = 15.5 ten frames later.
+- **H5** A shot overlapping a hornet removes both and the score becomes 50.
+- **H6** A sting overlapping the ship leaves `SHIPS 2`, no hornets or stings on screen, and the ship hidden 4 frames later; no hornet enters during the next 60 frames.
+- **H7** After the 10th hornet is shot, the next hornet to enter moves down 1 px per frame.
+- **H8** Losing the third ship reaches Over, which shows the final score.
+
