@@ -20,6 +20,7 @@ loadhigh/
     ldh-lint       lint catalog over the typed AST                                    core
     ldh-fix        machine-applicable edits from diagnostics and lints                core
     ldh-fmt        CST → canonical text                                               core
+    ldh-help       topics, recipes, code pages and the std reference, embedded; routing (proposed: ▸ Documentation layers)   core
     ldh-assets     asset manifest: resolves names to files, computes handles, calls gbcli for conversion   host
     ldh-oracle     drives gbcli by its protocol; compares traces                     host
     ldh            the thin executable: argv → library calls → output; holds no decisions   host
@@ -39,7 +40,7 @@ loadhigh/
 | class | verb | does | exit |
 |---|---|---|---|
 | Help | `ldh` | the primer: what it is, verbs by class, the first command (`ldh new mygame && ldh run mygame --ticks 120 --shot first.png`); ≤ 40 lines | 0 |
-| Help | `ldh help <topic>`, `<verb> --help` (one worked example each), `recipes`, `exit-codes`, `schema <grammar|ir|trace|test|diagnostics|tables>`, `doctor`, `version` | no preconditions | 0 |
+| Help | `ldh help <topic>`, `<verb> --help` (one worked example each), `recipes`, `<CODE>`, `std` (▸ Documentation layers), `exit-codes`, `schema <grammar|ir|trace|test|diagnostics|tables>`, `doctor`, `version` | no preconditions | 0 |
 | Read | `check [path] [--deny-warnings]` | parse, type, effects, budgets that need no build; prints diagnostics; **warnings never change the exit code** unless `--deny-warnings` | 0 no errors; 1 errors |
 | Read | `lint [path] [--only CODE] [--deny CODE]` | the lint catalog | 0 / 1 |
 | Read | `budget [path] [--wram] [--rom] [--oam] [--vram] [--writes] [--cycles]` | the static report (06-compilation ▸ Budgets); the cycle figure is labeled an **upper bound** and shown against 100% of the frame with a 60% headroom line (rulings ▸ Twelfth round 25), and OAM shows the spawn-derived worst beside the capacity bound (rulings ▸ Twelfth round 15) | 0; 1 if any budget is over, except the cycle bound, which never sets the exit code alone, since only `measure` can show an overrun |
@@ -69,6 +70,37 @@ Assertion verbs (`check`, `lint`, `budget`, `test`, `oracle`, `fmt --check`) ret
 **Revisions.** `check`, `lint` and `budget` print a content hash **per file** (`rev: src/battle.ldh h-3f9a…`), scoped as narrowly as the data allows (cli-design ▸ Reads carry a revision); `fix` and `fmt` accept `--rev` per file and refuse with exit 3 only for a file that changed, so an agent fixing two files in sequence does not fail its second edit (review F20).
 
 **Identity.** `--as <name>` or `LDH_AS` is recorded in `ldh`'s append-only log (`.ldh/events.jsonl`: verb, args, rev before/after, result) for every mutating verb (`new`, `fmt`, `fix`, `build`). The log is what a future `undo` would read (backlog).
+
+## Documentation layers: `ldh help`
+
+**Status: proposed 2026-11-09 (leaf `9fpFn0`), awaiting Ben's ruling.** Ben asked for an easy-to-reach, CLI-first route to deeper documentation of the language and its library, like gbcli's help, topics and recipes (`gbcli help`, `gbcli recipes`, `gbcli help traps`). Before this section, the primer (S6's `spikes/s6/primer.md`, edition 3, about 1,700 tokens) was the only documentation layer tested, and nothing it mentioned had a lookup. This section follows gbcli's shape, which is already proven with agents. Every layer ships inside the binary and needs no network, game directory or build.
+
+| layer | command | holds | size |
+|---|---|---|---|
+| primer | `ldh` | what it is, the verbs by class, the first command, where help lives | ≤ 40 lines |
+| topic | `ldh help <topic>` | what to type for one area of the language: forms, one checked example, the traps, the codes it raises | ≤ 80 lines each |
+| recipe | `ldh help recipes [<word>]` | goal → smallest complete code → the command to see it work | ≤ 25 lines each |
+| verb | `ldh <verb> --help` (= `ldh help <verb>`) | flags, exit codes, one worked example | as gbcli |
+| code | `ldh help <CODE>` | one diagnostic: the 08 catalog row, a failing example, its fix | ≤ 20 lines |
+| reference | `ldh help std [<module>]` | every `std` declaration's signature and cost | generated |
+| schema | `ldh help schema <…>` | the machine-readable schemas (as the Verbs table) | generated |
+
+**Topics** (one per area an agent writes code in, named by what it is for, not by design part): `types` (integers, `fx`/`px`, records, unions, enums, `T?`, asset handles), `numbers` (04 §6's arithmetic, rounding, saturation, `as`/`as!`), `scripts` (`fn`/`proc`/`task`, `await`, what waits), `waiting` (`wait`, `race`/`par`, `until`, `every`), `actors` (kinds, pools, `spawn`/`kill`, `T?` across waits), `scenes` (scene settings, `goto`, `cut`, `suspend others`), `events` (`emit`, `on`, hits), `input`, `drawing` (maps, tiles, `settile`, `blit`, sprites, `anim`, `animtiles`), `text` (fonts, templates, `say`, `dialog`, `menu`), `raster`, `palettes`, `sound`, `saving`, `tests`, `hardware` (`std.hw.gb.reg`, `asm`, budgets), `traps` (code that checks and runs, then goes wrong; each with a demo program the tests run, as in gbcli), `exit-codes`. An unknown topic is usage error 2 with a nearest-name suggestion and the topic list (gbcli's `near`/`did_you_mean`).
+
+**Recipes.** Format: a goal phrased as the designer would ask it ("Make an actor jump"), then the smallest complete LoadHigh program or fragment that does it, then the command that shows it working (`ldh run … --keys "A@10" --shot jump.png`). `ldh help recipes` lists the goals; `ldh help recipes jump` prints the matching recipes in full. The starting list has one recipe per edition-1 genre, each a playable seed of what `ldh new --kernel` ships: a Pong serve and bounce, a Sokoban push with undo, a platformer run and jump. Then common idioms: wait for a button; a countdown; spawn from a pool and kill; one actor telling another (`emit`/`on`); a scene change with a fade; a score on the HUD; a message box and a choice; save and load; a scrolling map; a raster wave; a screen flash; aim and spread bullets; animated water; play a song and a sound; write a test that presses buttons and checks state. The S4 corpus's invented names (2026-11-09 triage, leaf `MtMvWz`) mark where agents looked for exactly these.
+
+**Codes.** `ldh help D-REF-ACROSS-WAIT` prints the catalog's message template, remedy and fix kind (from `ldh-diag`, one source), a short failing program, the diagnostic it gets, and the fixed program. This decides the leaf's `ldh explain` question: **no separate `explain` verb.** A code is one more thing `help` routes, so the verb list stays short and an agent has one door to learn. A diagnostic's long remedy may end with `(ldh help D-…)`. Every code's example is a fixture where one exists (`fixtures/diagnostics`), or is written for it.
+
+**Where the text comes from, and how it stays in step.** It is written separately from the design parts, not cut from them. The design parts carry rationale, revisions and citations, while help says what to type, in the primer's register. Four rules keep the two in step:
+
+1. **Every example is a test.** A test in the `ldh` crate extracts every code block from every topic, recipe and code page and checks it: a recipe or topic example must pass `ldh check` with no errors (and run its stated ticks without a debug check). A code page's failing example must give exactly its code at its stated position, and its fixed example must check clean. A help text that drifts from the language fails the suite.
+2. **Every name a help text cites resolves.** Codes must exist in the catalog, topics in the topic list, `std` names in `ldh-std`. A test checks this, like gbcli's `check-doc-links`.
+3. **Generated where a table exists.** `ldh help std` is rendered from `ldh-std`'s declarations, and code pages from `ldh-diag`'s catalog. Neither is hand-copied.
+4. **Same-commit rule.** A leaf that changes a language surface updates the topic covering it in the same commit. Rule 1 catches what this misses.
+
+**Where it lives.** A new core crate, `ldh-help`: the topic enum, recipe and topic texts as embedded files (`include_str!`), routing and rendering to typed results. `crates/ldh` prints them, keeping the thin-executable rule. It does no I/O, so the same help can later serve a web playground. Its example-extraction test lives in `crates/ldh`'s tests, since it needs `ldh-check` and the interpreter end to end.
+
+**Pre-registered test (S12, optional, run once the topics and recipes exist).** Does a subject that can run `ldh help` invent fewer names than one with the primer alone? Method: S6's harness and specs, two arms (primer only; primer plus `ldh help` as a command written on its own line, per the S6 gotcha). Count invented names, the S4 measure: a name no design part or `std` declares, at the first `ldh check`. **Decides:** if the help arm invents at least 50% fewer names, the primer stays at its current size and points to help; if not, the gaps found go into the primer. (The 50% bar is a proposal; Ben to rule.)
 
 ## `ldh test`: acceptance behaviors in the language
 
