@@ -119,3 +119,44 @@ Ben accepted the main thread's recommendations.
 3. **R16: the compiler names every section for its source and maps linker messages through that name**, and guards `$0000–$00FF` (S1 5Q9 and its silent null-trail case). Applied to 06. R16 is a FAIL with this fallback adopted.
 4. **Process for the two open design decisions** (the scheduler's cost and the `double` flip delay): if the recommendation and its independent breaker agree, the main thread applies the change, marked as approved under this rule pending Ben's read; a disagreement waits for Ben in plain terms.
 
+
+## Twelfth round: S4(2)'s gaps, the kernels' gaps, and the FAILs (2026-11-08, fifth session)
+
+Ben accepted the main thread's recommendations, including the places where they break from the findings' (marked *against the finding*). Sources: [S4(2)](2026-11-07-spike-s4-typecheck.md) ▸ Design gaps, 05 ▸ std.platformer and std.grid ▸ The bodies, [S7](2026-11-07-spike-s7-kernels.md), [S5](2026-11-07-spike-s5-budgets.md), [S0](2026-11-07-spike-s0-e2e.md), the [portability audit](2026-11-07-portability-audit.md).
+
+**The language (S4(2)'s G-1..G-7).**
+
+1. **G-1:** an actor spawned by a map's legend counts as killable for the across-a-wait rule only when the map is larger than the screen (streamed). *Why:* only streaming despawns; the rule as written blocked Sokoban's own `grid.slide`.
+2. **G-2:** `==` and `!=` on records, field by field, when every field is comparable; an actor reference inside compares by identity, never followed. Unions stay with `is`/`match`. *Why:* records hold plain values, so the compare is a fixed-length, early-exit byte compare (a `Cell` is 2 bytes), not a deep walk.
+3. **G-3, *against the finding*:** asset handles (`map`, `picture`, and the other kinds) are **run-time values**: a read-only reference to the asset's ROM description, storable in a `let` array, a `var` or a field and passable to a `fn`. Bare `map` inside a scene is the scene's current map; `Level.map` outside. What a scene can *show* is still a known set (ninth round 2 holds: `map NAME` or `map LETARRAY[i]`), so budgets stay worst-case over it. The compiler specializes a handle known at compile time (S7's Lever 1). Supersedes 03 ▸ Asset handles' "compile-time names". *Why:* `LEVELS` already treats maps as values; this also covers the RPG's `blit(foe_kinds[k].art)` with no second mechanism.
+4. **G-4:** a tile kind is a comparable value typed by its tileset (never a bare integer, never mixable across tilesets); a tileset and a sprite's frame list are arrays of their names, indexable by an interpreter-checked `u8` (`block.frames[k]`). *Why:* keeps asset typos compile errors while allowing choice by number.
+5. **G-5:** a single kind's bare name (`Hero`) is a reference to its one actor, under the same `Hero.alive` guard `Hero.pos` needs. A single kind is a singleton that may be absent.
+6. **G-6:** `Dir?` is allowed, the one optional value type; it must be narrowed before arithmetic. *Why:* a `none` member on `Dir` would be a hole the checker cannot see.
+7. **G-7, partly *against the finding*:** explicit `as` converts an integer to an enum or table row (interpreter-checked) **and** a `bool` to 0/1 (exact). Never implicit. *Why:* the risk of casts is hiding bugs, and `as` hides nothing; `held.right as i8 - held.left as i8` is the clearest axis.
+
+**The platformer kernel (PG-1..PG-5).**
+
+8. **PG-1:** `props_at(map, cx, cy) -> TileProps` as 05 states it, **plus** `tile_at(map, cx, cy)`, which returns the cell's tile kind (rule 4's type). `exit` joins the standard property names. `std.grid`'s `push` drops its `props` parameter (GG-1).
+9. **PG-2:** a hitbox smaller than its sprite sits bottom-centered by default.
+10. **PG-3:** shifts keep the left operand's type; a `fn` whose body is one shift is the accepted floor-division spelling (or the lint is silenced at the site), as recommended.
+11. **PG-4, *beyond the finding*:** the platformer kernel's maps are `cell 8` in edition 1, with a diagnostic for another cell size. This fixes the **tile** size, not the hero's (as far as the main thread knows, GB Studio also collides on an 8×8 grid with 16×16 actors). The kernel's loop bounds must come from the declared hitbox rather than assume at most 16 px, so a 24- or 32-px character works.
+12. **PG-5:** `max N` counts per entry to the loop; a nested loop's bound is the product.
+
+**The grid kernel.**
+
+13. **Beyond the basics. GG-3:** a shoved crate **glides** beside the mover: `push` returns the shoved actor (`Pushable?`) and the slide moves both. **GG-6:** an actor that cannot be pushed **blocks** a move, through a protocol `push` walks apart from the mover's (a `Blocking`, say) so exclusivity holds. GG-1, GG-2, GG-4 (precondition plus the compile-time check), GG-5 and GG-7 as recommended.
+
+**The FAILs.**
+
+14. **S7:** a scene-change tick does not count against the 60% tick budget, and every scene change runs behind a cut or fade with the display off, where a slow tick cannot be seen. The order of work for the budget: (a) optimization passes over LIR, which help every game: inlining small `fn`s, specializing compile-time-known values (Lever 1), narrowing loop tests whose range is provably 8-bit, and register argument passing between calls made together; (b) Lever 2, the kernel restructure; (c) the OAM tail clear; (d) a cheaper text and `settile` path (digits written as tiles, not built as strings); (e) `asm` with a `model` for `step`, only if still over. Streaming is a runtime routine (one 18-tile column per 8 px scrolled, splittable over two frames), with despawn off-camera; **the acceptance test for (a)–(d) is the scroller fitting with streaming.** S7's FAIL stands, with this fallback adopted.
+15. **S5:** the static cycle estimate stays, labeled an **upper bound**; exclusivity facts the compiler already has (tile-property exclusivity, once-only scene start, handlers that cannot share a tick) are added as they come; `ldh measure` is the authoritative figure. **Memory placement is S7's rule:** each owner starts on a 16-byte boundary, each ring and `ram` map shadow on a page, and no slot crosses a page; it replaces 06's "pools page-aligned". OAM reports the spawn-derived worst beside the capacity bound. *Why:* the rule is internal to the compiler, so it restricts no author, and it is the cheaper of the readings (616 against 1,128 bytes on the platformer); the model is then exact. S5's FAIL stands, with this fallback adopted.
+16. **S0, opposing directions:** phase 1 reads Up+Down (or Left+Right) held together as **neither**, and the ROM enforces it, so the interpreter, emulators and hardware agree; a key script that presses both is an error. The platformer's "both brakes" case goes away. *Why:* a d-pad's rocker prevents it, but worn pads, the Super Game Boy and keyboard emulators can report both (gbcli masks to Up and Right).
+17. **Spec A5** is loosened to **32 ± 4 frames**, which covers the 36 measured for a fading cut that loads tiles.
+
+**Smaller rulings.**
+
+18. **Animation:** assigning a *different* `anim` restarts the cycle at its first frame; assigning the same one is a no-op (so the corpus's `if self.anim != run` guard is unnecessary). Actors frozen by `suspend others` stop animating: frozen means fully frozen; no idle animation is implied.
+19. **Grammar:** the checker rejects scene-only settings (`map`, `hud`, `messages`) inside an actor. **Principle:** the toolchain never silently ignores input it parsed; every construct has a meaning or a diagnostic.
+20. **NES:** the target itself is in the backlog (eighth round holds). Done now, because it is nearly free on paper: R1 (raw registers into `std.hw.gb`, reached by `use`), R2 (`asm` bodies tagged by target), R3 (`raster road scroll.x`: the band's name apart from what it moves), R5 (`bank` takes a named group), R6 (the sprite override takes any target name), R7 (link, when un-parked, is `std.hw.gb.link`), and **R4 *against the audit*: `win` is renamed `fixed`**, since `win` reads as winning beside `wait until won`. 04 is reworded in target-neutral terms (blank frames, the target's limits); the rest of R0's prose moves wait in the backlog. The target seam (06/07/09, `--target`) stays.
+
+Still open: the two order questions 04 carries (an `emit` into a later actor's waiting handler, and "generation changed" for a slot killed mid-`for`), to pin when S2 or S0 builds a case. The five decisions the fourth session made while Ben was away remain pending his read.
