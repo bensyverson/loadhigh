@@ -207,3 +207,11 @@ Ben accepted every recommendation the sixth session's handoff (`project/2026-11-
 9. **04's order questions (R13):**
    - **A wait counts from the tick after it is entered, whatever the owner order.** A `wait N` (or `yield`) entered in tick t through an `emit` resumes in tick t + N (t + 1), even when the walk reaches the waiting record later in tick t.
    - **`for k in ks` skips a slot killed earlier in the same tick.** Kills apply in phase 5, so "its generation changed" could never fire mid-loop; the rule is restated as "killed this tick".
+
+## Fifteenth round: open questions 7–9 (2026-11-09, seventh session)
+
+Ben accepted the recommendations in 11-open-questions.md ▸ 7–9. Applying them to 04 and 06 rides with leaf `qLcTZY` (the patterns.md re-freeze), since all three change the compiled walk.
+
+1. **Open question 7: a slot killed this tick stops running for the rest of the tick.** The walk skips a kill-pending slot, as `for` does (Fourteenth round 9), so one "killed this tick" rule covers both, and a killed enemy fires nothing after its death. It costs one bit test per slot visit.
+2. **Open question 8: `suspend others` freezes at the statement.** Trails later in this tick's walk are frozen at once, as 04 §7 already says, so the walk tests `wSuspend` per owner rather than once at its top.
+3. **Open question 9: a `cut` is a suspend issuer under Fourteenth round 3.** Of a `cut` and a `suspend others` reached in one tick, the first in walk order wins, and the later one begins when the first ends.
