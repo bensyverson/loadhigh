@@ -60,4 +60,4 @@ Under `-I` the current directory is not on `sys.path`, so `python -I -m unittest
 
 ## 2026-11-08 — the system `python3` has no lark, so the grammar suite errors
 
-`python3 -B -I -m unittest discover -s scripts` runs 38 tests with 14 errors (`No module named 'lark'`), which reads like a broken suite. Run it as the test file's docstring says, through uv: `uv run --no-cache --with lark==1.3.1 --with interegular==0.3.3 python -B -I -m unittest discover -s scripts` (101 tests on 2026-11-08).
+`python3 -B -I -m unittest discover -s scripts` runs 38 tests with 14 errors (`No module named 'lark'`), which reads like a broken suite. Run it as the test file's docstring says, through uv: `uv run --no-cache --with lark==1.3.1 --with interegular==0.3.3 python -B -I -m unittest discover -s scripts` (104 tests on 2026-11-08).

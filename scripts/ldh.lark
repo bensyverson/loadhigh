@@ -57,7 +57,7 @@ map_opt: "cell" INT | "bank" ("auto" | IDENT) | "tiles" IDENT | "edits" INT | "r
 legend_entry: CHAR ":" (IDENT | IDENT? "spawn" IDENT ("(" args ")")? ("in" IDENT)? | "point" IDENT)
 
 ?asset: sprite | tiles | animtiles | picture | font | sfx | song | palette | tilepal
-// An override names its target (`dmg "hero.dmg.png"`); the checker checks the name against
+// An override names its target (`dmg "hero.dmg.png"`); `ldh check` (not this grammar checker) checks the name against
 // the Target enum (rulings ▸ Twelfth round 20, R6).
 sprite: "sprite" IDENT SIZE ("from" STRING (IDENT STRING)*)? "(" IDENT ("," IDENT)* ")" anims?
 anims: "{" (anim_def (TERM anim_def)*)? TERM? "}"
@@ -114,7 +114,7 @@ trigger: "on" "press" button | "on" "release" button
 button: "a" | "b" | "start" | "select" | "up" | "down" | "left" | "right"
 
 // The band's name, then what it moves, a target-neutral path such as `scroll.x` (rulings ▸
-// Twelfth round 20, R3); the checker knows the set (D-RASTER-TARGET).
+// Twelfth round 20, R3); `ldh check` (not this grammar checker) knows the set (D-RASTER-TARGET).
 raster: "raster" IDENT path "{" (band (TERM band)*)? TERM? "}"
 band: "lines" INT ".." INT ":" expr
 

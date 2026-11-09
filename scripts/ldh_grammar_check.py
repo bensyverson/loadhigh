@@ -31,8 +31,12 @@ as a Lark postlexer over _NL and SEMI tokens, the reserved-word list, and three
 checks after the parse: a scene setting (`map`, `hud`, `messages`) inside an
 actor is D-SCENE-SETTING-IN-ACTOR (rulings ▸ Twelfth round 19); `animtiles`
 frame lists of unequal length are D-ANIMTILES-UNEQUAL-LISTS (Twelfth round 26);
-and a bare pattern naming a payload variant of a union in the same file is
-D-PATTERN-MISSING-PAYLOAD (Thirteenth round 3).
+and D-PATTERN-MISSING-PAYLOAD (Thirteenth round 3): a match-arm, `if let` or
+`let` sub-pattern with no parentheses that is either a single name that some
+union in the same file declares with a payload, when no payload-free variant
+or enum member in the file has that name, or a two-segment `Union.Name` whose
+union in the file declares `Name` with a payload. The fix text is given unless
+unions sharing the name give it different arities.
 Tests: scripts/test_ldh_grammar_check.py.
 """
 
@@ -241,21 +245,29 @@ def check_tree(tree):
 def _bare_payload_pattern(tree):
     """A bare variant pattern does not match a variant with a payload (03 ▸ Unions;
     rulings ▸ Thirteenth round 3). Without types the checker cannot tell which union
-    a match is on, so it flags only a name that is a payload variant of a union in
-    this file and no payload-free variant or enum member here."""
-    payload, bare = {}, set()
+    a match is on, so in a match arm, `if let` or `let` pattern (nested ones included)
+    it flags a sub-pattern with no parentheses that is either a single name that is a
+    payload variant of some union in this file and no payload-free variant or enum
+    member here, or a two-segment `Union.Name` whose union in this file declares
+    `Name` with a payload. When unions sharing the name give it different arities,
+    the message gives no fix text, since the fix depends on which one is meant."""
+    payload, bare, unions = {}, set(), {}
     for union in tree.find_data("union"):
+        uname = str(union.children[0])
         for variant in union.children[1:]:
+            if getattr(variant, "data", None) != "variant":
+                continue
             name = str(variant.children[0])
             if len(variant.children) > 1:
                 fields = [next(str(c) for c in p.children if getattr(c, "type", None) == "IDENT")
                           for p in variant.children[1].children
                           if getattr(p, "data", None) == "param"]
-                payload[name] = (str(union.children[0]), fields)
+                payload.setdefault(name, []).append((uname, fields))
+                unions[(uname, name)] = fields
             else:
                 bare.add(name)
     for enum in tree.find_data("enum"):
-        bare.update(str(t) for t in enum.children[1:])
+        bare.update(str(t) for t in enum.children[1:] if getattr(t, "type", None) == "IDENT")
     if not payload:
         return None
     hits = []
@@ -268,19 +280,25 @@ def _bare_payload_pattern(tree):
                 if pat.data != "pattern" or len(pat.children) != 1:
                     continue
                 path = pat.children[0]
-                if getattr(path, "data", None) != "path" or len(path.children) != 1:
+                if getattr(path, "data", None) != "path":
                     continue
-                name = str(path.children[0])
-                if name in payload and name not in bare:
-                    hits.append((pat.meta.line, pat.meta.column, name))
+                segs = [str(t) for t in path.children]
+                if len(segs) == 1 and segs[0] in payload and segs[0] not in bare:
+                    hits.append((pat.meta.line, pat.meta.column, segs[0], payload[segs[0]]))
+                elif len(segs) == 2 and tuple(segs) in unions:
+                    hits.append((pat.meta.line, pat.meta.column, ".".join(segs),
+                                 [(segs[0], unions[tuple(segs)])]))
     if not hits:
         return None
-    line, col, name = min(hits)
-    union, fields = payload[name]
-    fix = f"{name}({', '.join('_' for _ in fields)})"
-    return (f"{line}:{col}: D-PATTERN-MISSING-PAYLOAD: pattern {name} matches no value: "
-            f"{union}.{name} carries a payload ({', '.join(fields)}); write {fix} to ignore it "
-            f"(ldh fix writes it), or bind the fields")
+    line, col, written, owners = min(hits, key=lambda h: (h[0], h[1]))
+    name = written.split(".")[-1]
+    carriers = " and ".join(f"{u}.{name} ({', '.join(f)})" for u, f in owners)
+    head = (f"{line}:{col}: D-PATTERN-MISSING-PAYLOAD: pattern {written} matches no value: "
+            f"{carriers} {'carries' if len(owners) == 1 else 'carry'} a payload; ")
+    if len({len(f) for _, f in owners}) > 1:
+        return head + "write one _ per field of the variant meant to ignore it, or bind the fields"
+    fix = f"{written}({', '.join('_' for _ in owners[0][1])})"
+    return head + f"write {fix} to ignore it (ldh fix writes it), or bind the fields"
 
 
 def check_code(parser, code):

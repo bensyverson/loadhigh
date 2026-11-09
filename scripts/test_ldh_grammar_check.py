@@ -343,6 +343,8 @@ class Parse(unittest.TestCase):
         self.ok("proc f(ring: u8) {\n  let ok = ring < 4\n  let b = a >\n    c\n}\n")
 
     def test_gt_continues_after_a_ring_field(self):
+        """Guard: green on the grammar before its ruling landed, so it pins that the
+        change kept this form, not the change itself."""
         self.ok("actor H 16x16 {\n  history: ring<Move, 64>\n  on press b {\n    let q = a >\n      c\n  }\n}\n")
 
     # Negative tests for the new forms: each pins a ruling by what must not parse.
@@ -383,8 +385,10 @@ class Parse(unittest.TestCase):
 
 
 class TwelfthRound(unittest.TestCase):
-    """Surface changes from rulings ▸ Twelfth round (2026-11-08). Each new spelling
-    parses and each old one is refused, so the tests pin the change from both sides."""
+    """Surface changes from rulings ▸ Twelfth round (2026-11-08). Where a ruling
+    replaced a spelling, the new one parses and the old one is refused, pinning the
+    change from both sides; tests marked Guard were green before the change and only
+    pin that it kept a form."""
 
     @classmethod
     def setUpClass(cls):
@@ -446,6 +450,8 @@ class TwelfthRound(unittest.TestCase):
 
     # Ruling 20, R1: raw registers are reached through `use std.hw.gb.reg`.
     def test_registers_through_a_use(self):
+        """Guard: green on the grammar before its ruling landed, so it pins that the
+        change kept this form, not the change itself."""
         self.ok("use std.hw.gb.reg\nproc f() { reg.scx = 0 }\n")
 
     # Ruling 19: scene-only settings inside an actor are a diagnostic, not ignored.
@@ -456,6 +462,8 @@ class TwelfthRound(unittest.TestCase):
                 self.assertTrue(err.startswith("2:"), err)
 
     def test_scene_settings_inside_a_scene_still_parse(self):
+        """Guard: green on the grammar before its ruling landed, so it pins that the
+        change kept this form, not the change itself."""
         self.ok("scene S {\n  map room\n  hud top 1\n  messages rows 4 at row 14\n}\n")
 
     # Ruling 3 (G-3): bare `map` in a scene is its current map; `Level.map` outside.
@@ -464,18 +472,26 @@ class TwelfthRound(unittest.TestCase):
         self.ok("fn level() -> map { return Level.map }\n")
 
     def test_asset_handles_are_storable_values(self):
+        """Guard: green on the grammar before its ruling landed, so it pins that the
+        change kept this form, not the change itself."""
         self.ok("var shown: map = level1\nrecord Foe { art: picture }\n")
 
     # Ruling 6 (G-6): `Dir?` is the one optional value type.
     def test_optional_dir(self):
+        """Guard: green on the grammar before its ruling landed, so it pins that the
+        change kept this form, not the change itself."""
         self.ok("fn current_dir() -> Dir? { if held.up { return Dir.up }; return none }\n")
 
     # Ruling 7 (G-7): `as` from bool and to an enum or table row.
     def test_as_casts_from_bool_and_to_a_row(self):
+        """Guard: green on the grammar before its ruling landed, so it pins that the
+        change kept this form, not the change itself."""
         self.ok("proc f() { let dx = held.right as i8 - held.left as i8; let d = k as Dir; let r = j as spells.Row }\n")
 
     # Ruling 5 (G-5) and ruling 2 (G-2): a single kind's bare name; record equality.
     def test_single_kind_as_a_reference_and_record_equality(self):
+        """Guard: green on the grammar before its ruling landed, so it pins that the
+        change kept this form, not the change itself."""
         self.ok("proc f() { if Hero.alive { grid.place(Hero, m.from) }; let same = a.cell == b.cell }\n")
 
     # Ruling 11 (PG-4): a loop's bound comes from the declared hitbox, so `max` takes an
@@ -575,6 +591,36 @@ class BarePayloadPattern(unittest.TestCase):
         self.assertIsNotNone(err)
         self.assertIn("D-PATTERN-MISSING-PAYLOAD", err)
         self.assertTrue(err.startswith("3:10:"), err)
+
+    # Review of 369552a: a multi-line union without a trailing comma keeps its TERM as
+    # a child, which the check once read as a variant and crashed on.
+    def test_a_multiline_union_without_a_trailing_comma_is_checked(self):
+        union = "union Action {\n  Fight(target: u8),\n  Run\n}\n"
+        body = ("fn cost(a: Action) -> u8 {\n  match a {\n    ARM => { return 1 }\n"
+                "    Run => { return 2 }\n  }\n  return 0\n}\n")
+        self.assertIsNone(gc.check_code(self.parser, union + body.replace("ARM", "Fight(_)")))
+        err = gc.check_code(self.parser, union + body.replace("ARM", "Fight"))
+        self.assertIsNotNone(err)
+        self.assertIn("D-PATTERN-MISSING-PAYLOAD", err)
+
+    def test_a_qualified_bare_payload_variant_is_refused(self):
+        err = gc.check_code(self.parser, self.program(
+            ["Action.Fight(_, _)", "Action.Fire", "Action.Heal", "Action.Run"]))
+        self.assertIsNotNone(err)
+        self.assertIn("D-PATTERN-MISSING-PAYLOAD", err)
+        self.assertIn("Action.Heal(_)", err)
+        self.assertTrue(err.startswith("6:5:"), err)
+
+    def test_payload_variants_of_unequal_arity_in_two_unions_get_no_fix_text(self):
+        code = ("union A { Hit(d: u8), Miss }\nunion B { Hit(d: u8, e: u8), Dodge }\n"
+                "fn f(a: A) -> u8 {\n  match a {\n    Hit => { return 1 }\n"
+                "    Miss => { return 2 }\n  }\n  return 0\n}\n")
+        err = gc.check_code(self.parser, code)
+        self.assertIsNotNone(err)
+        self.assertIn("D-PATTERN-MISSING-PAYLOAD", err)
+        self.assertNotIn("Hit(_", err)
+        self.assertIn("A.Hit", err)
+        self.assertIn("B.Hit", err)
 
     # Guard, green before the check existed: the spellings the ruling keeps, and a
     # name the file also declares payload-free elsewhere (the checker cannot tell
