@@ -1,4 +1,20 @@
-# S6 freeze (2026-11-08)
+# S6 freeze
+
+## Edition 2 (2026-11-09), for the re-run
+
+Frozen at commit 83e5da3 by the main thread, after an independent review (Opus, read-only) whose must-fix and recommended findings were applied in that commit (rulings ▸ Fourteenth round 1; leaf `MtKbtB`). The primer is 1,650 tokens, at the new 1,650 cap, by `python3 -I scripts/tokcount.py spikes/s6/primer.md` (its regex approximation), and parses under `scripts/ldh_grammar_check.py`. The ten programs are unchanged from edition 1. Nothing below may change before the re-run reports; a change voids runs made against these hashes. The third spec is written after this freeze and is not part of the frozen set.
+
+SHA-256 (`shasum -a 256`):
+
+```
+b75e009893cc3add5ad4737ad2155f97333302a8ca28e9d087b2bd6babf195b7  spikes/s6/primer.md
+6b0441804d89291e7158473847e29b83df4c12e24771c8dfc09bff3e0d15b99d  spikes/s6/harness.md
+b4522271ca144d1697606e5b2e8443fa200c707fb7585ebbd60d32e68eaeb724  spikes/s6/diagnostics.md
+```
+
+`errors/01.ldh`–`10.ldh`: as edition 1, below.
+
+## Edition 1 (2026-11-08)
 
 Frozen at commit f117cad by the main thread, after an independent review (Opus, read-only) and the fixes it called for. The primer is 1,500 tokens by `python3 -I scripts/tokcount.py spikes/s6/primer.md` (its regex approximation; harness.md ▸ Freeze note). Nothing below may change before S6(3) reports; a change re-opens S6(1) and voids runs made against the old hashes. KEY.md is not frozen and is never shown to a subject.
 
