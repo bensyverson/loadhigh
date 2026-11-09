@@ -2,8 +2,8 @@
 
 Every value has a type. Integers are u8 i8 u16 i16 u32 i32 and bool; fx is
 fixed point 8.8 for speeds, px is 16.8 for positions, v2 a px pair and vel2 an
-fx pair. enum, record and union declare your own types; T? is a value that may
-be missing.
+fx pair. enum, record and union declare your own types; K? is a reference to
+an actor that may be gone; values are never optional (u8? is an error).
 
 ```ldh
 game Types { target: dmg, edition: 1 }

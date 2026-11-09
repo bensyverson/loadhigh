@@ -1,7 +1,8 @@
 # Arithmetic, widening, narrowing, as and as!
 
-u8 - u8 is i16 and u8 * u8 is u16, so arithmetic never wraps by surprise; x
-op= e keeps x's type. Narrow a wider value with as T (checked by the
+u8 - u8 is i16 and u8 * u8 is u16, so a difference cannot underflow and a
+product cannot overflow unseen; other arithmetic wraps (u8 + u8 stays u8), and
+x op= e keeps x's type. Narrow a wider value with as T (checked by the
 interpreter) or as! T (wraps), and clamp first when it may be negative.
 
 ```ldh

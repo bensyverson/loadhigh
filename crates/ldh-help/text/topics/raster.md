@@ -2,7 +2,9 @@
 
 A raster declaration sets a register line by line: each band names a range of
 lines and the value for it, which may index a table by line. Bands read
-fields, so a frame counter makes them move.
+fields, so a frame counter makes them move. A scene will pick its bands with
+the scene setting raster NAME (ruled, not yet built); until then this example
+only declares the band.
 
 ```ldh
 game Raster { target: dmg, edition: 1 }
