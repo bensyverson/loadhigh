@@ -2,7 +2,7 @@ IMPORTANT: As you implement features, keep the documentation in project/ and REA
 
 ## Overview
 
-LoadHigh (`ldh`) is a high-level language and Rust toolchain for making Game Boy (DMG/GBC) games, designed to be written by AI agents and read by people. A game is typed state plus scripts that wait across frames; the toolchain checks, lints, fixes, formats, interprets (playable before compiling) and compiles it to RGBDS assembly built and run by the sibling low-level kit [gbcli](../gbcli/), which also serves as the test oracle's hardware side. The project is in **design**: no implementation exists yet, by Ben's ruling, until spikes earn confidence. The repo was born as `gbhl` and was renamed `loadhigh` on 2026-11-07.
+LoadHigh (`ldh`) is a high-level language and Rust toolchain for making Game Boy (DMG/GBC) games, designed to be written by AI agents and read by people. A game is typed state plus scripts that wait across frames; the toolchain checks, lints, fixes, formats, interprets (playable before compiling) and compiles it to RGBDS assembly built and run by the sibling low-level kit [gbcli](../gbcli/), which also serves as the test oracle's hardware side. The design phase ended with a go on 2026-11-09 ([conviction review](project/2026-11-09-conviction-review.md); rulings ▸ Twentieth round): implementation of edition 1 is starting, and no production code exists yet. The Python under `spikes/` and `scripts/` is prototype and analysis tooling, not the toolchain. The repo was born as `gbhl` and was renamed `loadhigh` on 2026-11-07.
 
 ## Documentation
 
