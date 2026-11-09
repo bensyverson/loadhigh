@@ -1,0 +1,458 @@
+//! The program's declarations, collected from every file before any body
+//! is checked, so a name may be used before (or in another file than) its
+//! declaration: one namespace for items (03 ▸ Scopes and names).
+
+use std::collections::HashMap;
+
+use ldh_syntax::Parse;
+use ldh_syntax::ast::{Item, ItemKind, TypeRef, TypeShape};
+
+use crate::ty::{AssetKind, IntTy, Ty};
+
+/// What a top-level name declares.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Def {
+    /// A program-wide `var`.
+    Var,
+    /// A top-level `let`: a compile-time constant in ROM.
+    Const,
+    Fn,
+    Proc,
+    Task,
+    Record,
+    Union,
+    Enum,
+    Protocol,
+    Kind,
+    Scene,
+    Pool,
+    Table,
+    Asset(AssetKind),
+    Rng,
+    /// A raster schedule, `raster NAME target { … }`.
+    Raster,
+    /// A module brought in by `use std.m` (named `m`); its members are not
+    /// typed in this part.
+    Module,
+    /// A name brought in by `use std.m { X }`.
+    Imported,
+}
+
+impl Def {
+    pub fn is_callable(self) -> bool {
+        matches!(self, Def::Fn | Def::Proc | Def::Task)
+    }
+}
+
+/// A field of a record, an owner or a protocol, or a parameter.
+#[derive(Debug, Clone)]
+pub struct FieldSig<'a> {
+    pub name: &'a str,
+    pub ty: Ty,
+    /// `inout` for a parameter; `let` (read-only) for a protocol field.
+    pub marked: bool,
+}
+
+/// A union variant and its payload fields.
+#[derive(Debug, Clone)]
+pub struct VariantSig<'a> {
+    pub name: &'a str,
+    pub fields: Vec<FieldSig<'a>>,
+}
+
+/// An actor kind.
+#[derive(Debug, Clone, Default)]
+pub struct KindSig<'a> {
+    pub fields: Vec<FieldSig<'a>>,
+    pub conforms: Vec<&'a str>,
+    /// The pool that holds the kind; None for a single kind.
+    pub pool: Option<&'a str>,
+}
+
+/// A callable's signature.
+#[derive(Debug, Clone)]
+pub struct CallableSig<'a> {
+    pub def: Def,
+    pub params: Vec<FieldSig<'a>>,
+    pub ret: Ty,
+}
+
+/// Every declaration in the program.
+#[derive(Debug, Default)]
+pub struct Symbols<'a> {
+    pub defs: HashMap<&'a str, Def>,
+    pub globals: HashMap<&'a str, Ty>,
+    pub callables: HashMap<&'a str, CallableSig<'a>>,
+    pub records: HashMap<&'a str, Vec<FieldSig<'a>>>,
+    pub unions: HashMap<&'a str, Vec<VariantSig<'a>>>,
+    pub enums: HashMap<&'a str, Vec<&'a str>>,
+    pub protocols: HashMap<&'a str, Vec<FieldSig<'a>>>,
+    pub kinds: HashMap<&'a str, KindSig<'a>>,
+    pub scenes: HashMap<&'a str, Vec<FieldSig<'a>>>,
+    /// Each pool's kind.
+    pub pools: HashMap<&'a str, &'a str>,
+    /// Each table's row record.
+    pub tables: HashMap<&'a str, &'a str>,
+}
+
+/// A written type that does not resolve: the error and where.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TypeError<'a> {
+    Unknown {
+        name: &'a str,
+        start: usize,
+        end: usize,
+    },
+    /// `T?` on a value type (D-OPTIONAL-VALUE): T's text and where.
+    OptionalValue {
+        text: &'a str,
+        start: usize,
+        end: usize,
+    },
+}
+
+impl<'a> Symbols<'a> {
+    /// Collects the declarations of `files`.
+    pub fn collect(files: &'a [Parse]) -> Self {
+        let mut s = Symbols::default();
+        s.defs.insert("Dir", Def::Enum);
+        s.enums.insert("Dir", vec!["up", "down", "left", "right"]);
+        // The menu's one result type (04 ▸ 9. Menus).
+        s.defs.insert("Choice", Def::Union);
+        let index = FieldSig {
+            name: "index",
+            ty: Ty::Int(IntTy::U8),
+            marked: false,
+        };
+        let pick = VariantSig {
+            name: "Pick",
+            fields: vec![index],
+        };
+        let back = VariantSig {
+            name: "Back",
+            fields: Vec::new(),
+        };
+        s.unions.insert("Choice", vec![pick, back]);
+        let items: Vec<Item<'a>> = files
+            .iter()
+            .flat_map(|f| f.file().items().collect::<Vec<_>>())
+            .collect();
+        for item in &items {
+            s.declare(item);
+        }
+        for item in &items {
+            s.fill(item);
+        }
+        s
+    }
+
+    pub fn def(&self, name: &str) -> Option<Def> {
+        self.defs.get(name).copied()
+    }
+
+    pub fn global(&self, name: &str) -> Option<&Ty> {
+        self.globals.get(name)
+    }
+
+    pub fn callable(&self, name: &str) -> Option<&CallableSig<'a>> {
+        self.callables.get(name)
+    }
+
+    fn declare(&mut self, item: &Item<'a>) {
+        if item.kind == ItemKind::Use {
+            let words = item.item_words();
+            // `use std.m { X, Y }`: the item's own words after `use` (the
+            // path's words are its child's).
+            for w in words.iter().skip(1) {
+                self.defs.insert(w.text, Def::Imported);
+            }
+            let path: Vec<&str> = item
+                .syntax()
+                .nodes()
+                .find(|n| n.kind == ldh_syntax::NodeKind::Path)
+                .map(|p| {
+                    p.significant_tokens()
+                        .filter(|t| t.kind == ldh_syntax::TokenKind::Ident)
+                        .map(|t| t.text(item_source(item)))
+                        .collect()
+                })
+                .unwrap_or_default();
+            if let Some(last) = path.last() {
+                self.defs.insert(last, Def::Module);
+            }
+            return;
+        }
+        let def = match item.kind {
+            ItemKind::Var => Def::Var,
+            ItemKind::Const => Def::Const,
+            ItemKind::Fn => Def::Fn,
+            ItemKind::Proc => Def::Proc,
+            ItemKind::Task => Def::Task,
+            ItemKind::Asm => match item.item_words().get(1).map(|w| w.text) {
+                Some("fn") => Def::Fn,
+                _ => Def::Proc,
+            },
+            ItemKind::Record => Def::Record,
+            ItemKind::Union => Def::Union,
+            ItemKind::Enum => Def::Enum,
+            ItemKind::Protocol => Def::Protocol,
+            ItemKind::Actor => Def::Kind,
+            ItemKind::Scene => Def::Scene,
+            ItemKind::Pool => Def::Pool,
+            ItemKind::Table => Def::Table,
+            ItemKind::Rng => Def::Rng,
+            ItemKind::Raster => Def::Raster,
+            ItemKind::Sprite => Def::Asset(AssetKind::Sprite),
+            ItemKind::Tiles | ItemKind::Animtiles => Def::Asset(AssetKind::Tiles),
+            ItemKind::Palette => Def::Asset(AssetKind::Palette),
+            ItemKind::Song => Def::Asset(AssetKind::Song),
+            ItemKind::Map => Def::Asset(AssetKind::Map),
+            ItemKind::Picture => Def::Asset(AssetKind::Picture),
+            ItemKind::Font => Def::Asset(AssetKind::Font),
+            ItemKind::Sfx => {
+                // `sfx a b c` declares several.
+                for w in item.item_words().iter().skip(1) {
+                    self.defs.insert(w.text, Def::Asset(AssetKind::Sfx));
+                }
+                return;
+            }
+            _ => return,
+        };
+        if let Some(name) = item.name() {
+            self.defs.insert(name.text, def);
+        }
+    }
+
+    /// Resolves a written type; errors are reported by the caller, and the
+    /// type is then Unknown.
+    pub fn resolve_type(&self, t: TypeRef<'a>) -> Result<Ty, TypeError<'a>> {
+        let (start, end) = t.syntax().range();
+        Ok(match t.shape() {
+            TypeShape::Keyword(w) => match AssetKind::of_word(w.text) {
+                Some(k) => Ty::Asset(k),
+                None if w.text == "text" => Ty::Text,
+                None => Ty::Unknown,
+            },
+            TypeShape::Array { elem, len } => {
+                Ty::Array(Box::new(self.resolve_type(elem)?), len.unwrap_or(0))
+            }
+            TypeShape::Ring { elem, len } => {
+                Ty::Ring(Box::new(self.resolve_type(elem)?), len.unwrap_or(0))
+            }
+            TypeShape::Named { path, optional } => {
+                let Some(head) = path.first() else {
+                    return Ok(Ty::Unknown);
+                };
+                let base = if path.len() > 1 {
+                    // `foes.Index`, `tbl.Row`, `tiles.Tile`, `m.Type`: the
+                    // head must exist; the member is not typed in this part.
+                    if self.def(head.text).is_none() {
+                        return Err(TypeError::Unknown {
+                            name: head.text,
+                            start: head.token.start,
+                            end: head.token.end(),
+                        });
+                    }
+                    Ty::Unknown
+                } else {
+                    self.named_type(head.text).ok_or(TypeError::Unknown {
+                        name: head.text,
+                        start: head.token.start,
+                        end: head.token.end(),
+                    })?
+                };
+                if !optional {
+                    return Ok(base);
+                }
+                match base {
+                    Ty::Kind(_) | Ty::Protocol(_) | Ty::Unknown => Ty::Optional(Box::new(base)),
+                    Ty::Enum(ref e) if e == "Dir" => Ty::Optional(Box::new(base)),
+                    _ => {
+                        return Err(TypeError::OptionalValue {
+                            text: t.syntax().text().trim_end_matches('?'),
+                            start,
+                            end,
+                        });
+                    }
+                }
+            }
+        })
+    }
+
+    fn named_type(&self, name: &str) -> Option<Ty> {
+        let int = |s, b| Some(Ty::Int(IntTy::new(s, b)));
+        match name {
+            "u8" => return int(false, 8),
+            "i8" => return int(true, 8),
+            "u16" => return int(false, 16),
+            "i16" => return int(true, 16),
+            "u32" => return int(false, 32),
+            "i32" => return int(true, 32),
+            "bool" => return Some(Ty::Bool),
+            "fx" => return Some(Ty::Fx),
+            "px" => return Some(Ty::Px),
+            "v2" => return Some(Ty::V2),
+            "vel2" => return Some(Ty::Vel2),
+            "text" => return Some(Ty::Text),
+            "Actor" => return Some(Ty::Protocol("Actor".to_owned())),
+            _ => {}
+        }
+        let owned = name.to_owned();
+        Some(match self.def(name)? {
+            Def::Record => Ty::Record(owned),
+            Def::Union => Ty::Union(owned),
+            Def::Enum => Ty::Enum(owned),
+            Def::Kind => Ty::Kind(owned),
+            Def::Protocol => Ty::Protocol(owned),
+            _ => Ty::Unknown,
+        })
+    }
+
+    fn ty_or_unknown(&self, t: Option<TypeRef<'a>>) -> Ty {
+        t.and_then(|t| self.resolve_type(t).ok())
+            .unwrap_or(Ty::Unknown)
+    }
+
+    fn fill(&mut self, item: &Item<'a>) {
+        let Some(name) = item.name().map(|n| n.text) else {
+            return;
+        };
+        match item.kind {
+            ItemKind::Var | ItemKind::Const => {
+                let b = item.binding().expect("a binding");
+                let ty = self.ty_or_unknown(b.ty());
+                self.globals.insert(name, ty);
+            }
+            ItemKind::Fn | ItemKind::Proc | ItemKind::Task => {
+                let c = item.callable().expect("a callable");
+                let params = c
+                    .params()
+                    .filter_map(|p| {
+                        Some(FieldSig {
+                            name: p.name()?.text,
+                            ty: self.ty_or_unknown(p.ty()),
+                            marked: p.is_inout(),
+                        })
+                    })
+                    .collect();
+                let ret = c.ret().map_or(Ty::Unit, |t| self.ty_or_unknown(Some(t)));
+                let def = self.def(name).unwrap_or(Def::Proc);
+                self.callables
+                    .insert(name, CallableSig { def, params, ret });
+            }
+            ItemKind::Record => {
+                let fields = item
+                    .record_fields()
+                    .filter_map(|p| {
+                        Some(FieldSig {
+                            name: p.name()?.text,
+                            ty: self.ty_or_unknown(p.ty()),
+                            marked: false,
+                        })
+                    })
+                    .collect();
+                self.records.insert(name, fields);
+            }
+            ItemKind::Union => {
+                let variants = item
+                    .variants()
+                    .iter()
+                    .filter_map(|v| {
+                        Some(VariantSig {
+                            name: v.name()?.text,
+                            fields: v
+                                .fields()
+                                .filter_map(|p| {
+                                    Some(FieldSig {
+                                        name: p.name()?.text,
+                                        ty: self.ty_or_unknown(p.ty()),
+                                        marked: false,
+                                    })
+                                })
+                                .collect(),
+                        })
+                    })
+                    .collect();
+                self.unions.insert(name, variants);
+            }
+            ItemKind::Enum => {
+                let members = item.enum_members().iter().map(|n| n.text).collect();
+                self.enums.insert(name, members);
+            }
+            ItemKind::Protocol => {
+                let fields = item
+                    .proto_fields()
+                    .iter()
+                    .filter_map(|f| {
+                        Some(FieldSig {
+                            name: f.name()?.text,
+                            ty: self.ty_or_unknown(f.ty()),
+                            marked: f.is_let(),
+                        })
+                    })
+                    .collect();
+                self.protocols.insert(name, fields);
+            }
+            ItemKind::Actor | ItemKind::Scene => {
+                let fields: Vec<FieldSig<'a>> = item
+                    .fields()
+                    .iter()
+                    .filter_map(|f| {
+                        Some(FieldSig {
+                            name: f.name()?.text,
+                            ty: self.ty_or_unknown(f.ty()),
+                            marked: false,
+                        })
+                    })
+                    .collect();
+                if item.kind == ItemKind::Scene {
+                    self.scenes.insert(name, fields);
+                } else {
+                    let kind = self.kinds.entry(name).or_default();
+                    kind.fields = fields;
+                    kind.conforms = item.conforms().iter().map(|n| n.text).collect();
+                }
+            }
+            ItemKind::Pool => {
+                if let Some(kind) = item.item_words().get(2) {
+                    self.pools.insert(name, kind.text);
+                    self.kinds.entry(kind.text).or_default().pool = Some(name);
+                }
+            }
+            ItemKind::Table => {
+                if let Some(row) = item.item_words().get(2) {
+                    self.tables.insert(name, row.text);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The payload variants named `name`, in any union: (union, variant).
+    pub fn payload_variants(&self, name: &str) -> Vec<(&'a str, &VariantSig<'a>)> {
+        let mut out: Vec<_> = self
+            .unions
+            .iter()
+            .flat_map(|(u, vs)| vs.iter().map(move |v| (*u, v)))
+            .filter(|(_, v)| v.name == name && !v.fields.is_empty())
+            .collect();
+        out.sort_by_key(|(u, _)| *u);
+        out
+    }
+
+    /// Whether `name` is a payload-free variant anywhere, or, in a `match`
+    /// arm (`in_match`), an enum member: a pattern of that name matches a
+    /// value. Enum members are written qualified except as match patterns
+    /// (03 ▸ Enums), so elsewhere such a name is a binder.
+    pub fn is_plain_member(&self, name: &str, in_match: bool) -> bool {
+        self.unions
+            .values()
+            .flatten()
+            .any(|v| v.name == name && v.fields.is_empty())
+            || (in_match && self.enums.values().flatten().any(|m| *m == name))
+    }
+}
+
+fn item_source<'a>(item: &Item<'a>) -> &'a str {
+    item.source_text()
+}

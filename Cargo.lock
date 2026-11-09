@@ -42,6 +42,7 @@ dependencies = [
  "ldh-diag",
  "ldh-syntax",
  "ldh-target",
+ "serde_json",
 ]
 
 [[package]]

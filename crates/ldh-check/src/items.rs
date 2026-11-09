@@ -1,0 +1,225 @@
+//! The items: callables, owners (actors and scenes) with their fields and
+//! handlers, tests and top-level bindings, and the item-level rule
+//! D-PROTOCOL-FIELD-MISSING.
+
+use ldh_diag::Code;
+use ldh_syntax::ast::{Handler, Item, ItemKind, Node};
+
+use crate::check::{Checker, Local, LocalKind, Owner};
+use crate::symbols::Def;
+use crate::ty::Ty;
+
+impl<'a> Checker<'a, '_> {
+    pub fn item(&mut self, item: &Item<'a>) {
+        let name = item.name().map_or("", |n| n.text);
+        self.guarded.clear();
+        self.spawned.clear();
+        self.scopes.clear();
+        self.push();
+        match item.kind {
+            ItemKind::Fn | ItemKind::Proc | ItemKind::Task => self.callable(item, name),
+            ItemKind::Actor => {
+                self.owner = Owner::Actor(name);
+                self.label = format!("actor {name}");
+                self.conformance(item, name);
+                self.owner_body(item);
+            }
+            ItemKind::Scene => {
+                self.owner = Owner::Scene(name);
+                self.label = format!("scene {name}");
+                self.owner_body(item);
+            }
+            ItemKind::Test => {
+                let words = item.item_words();
+                let scene = words
+                    .iter()
+                    .position(|w| w.text == "in")
+                    .and_then(|i| words.get(i + 1))
+                    .map(|w| w.text);
+                self.owner = Owner::Test(scene);
+                self.label = format!("test {name}");
+                for s in item.script() {
+                    self.stmt(s);
+                }
+            }
+            ItemKind::Var | ItemKind::Const => {
+                self.owner = Owner::Top;
+                self.label = format!(
+                    "{} {name}",
+                    if item.kind == ItemKind::Var {
+                        "var"
+                    } else {
+                        "let"
+                    }
+                );
+                let b = item.binding().expect("a binding");
+                let ty = b.ty().map(|t| self.resolve_type(t));
+                if let Some(init) = b.init() {
+                    let v = self.expr(init);
+                    if let Some(ty) = ty {
+                        self.check_value(
+                            &ty,
+                            &v,
+                            init,
+                            name,
+                            Node::new(item.syntax(), item.source_text()),
+                        );
+                    }
+                }
+            }
+            _ => {}
+        }
+        self.pop();
+    }
+
+    fn callable(&mut self, item: &Item<'a>, name: &'a str) {
+        let c = item.callable().expect("a callable");
+        let def = self.syms.def(name).unwrap_or(Def::Proc);
+        let word = match def {
+            Def::Fn => "fn",
+            Def::Task => "task",
+            _ => "proc",
+        };
+        self.owner = Owner::Callable(name, def);
+        self.label = format!("{word} {name}");
+        for p in c.params() {
+            let Some(pname) = p.name() else { continue };
+            let ty = p.ty().map_or(Ty::Unknown, |t| self.resolve_type(t));
+            if p.is_inout() && def == Def::Task {
+                let tytext = p.ty().map_or("", |t| t.syntax().text());
+                self.report_at(
+                    Code::InoutInTask,
+                    p.syntax(),
+                    &[("task", name), ("param", pname.text), ("ty", tytext)],
+                );
+            }
+            let kind = LocalKind::Param {
+                inout: p.is_inout(),
+            };
+            self.bind(
+                pname,
+                &format!("parameter {}", pname.text),
+                Local { ty, kind },
+            );
+        }
+        if let Some(ret) = c.ret() {
+            self.resolve_type(ret);
+        }
+        if let Some(body) = c.body() {
+            self.block(body);
+        }
+    }
+
+    /// D-PROTOCOL-FIELD-MISSING: a conformer declares every protocol field
+    /// with the protocol's type.
+    fn conformance(&mut self, item: &Item<'a>, kind: &'a str) {
+        let Some(sig) = self.syms.kinds.get(kind) else {
+            return;
+        };
+        for proto in item.conforms() {
+            let Some(fields) = self.syms.protocols.get(proto.text) else {
+                if self.syms.def(proto.text).is_none() {
+                    let nearest = self.nearest(proto.text);
+                    self.report(
+                        Code::UnknownName,
+                        proto.token.start,
+                        proto.token.end(),
+                        &[("name", proto.text), ("nearest", &nearest)],
+                    );
+                }
+                continue;
+            };
+            for f in fields {
+                let has = sig.fields.iter().any(|k| {
+                    k.name == f.name && (k.ty == f.ty || !k.ty.is_known() || !f.ty.is_known())
+                });
+                if !has {
+                    let name = item.name().expect("a named actor");
+                    let ty = f.ty.to_string();
+                    self.report(
+                        Code::ProtocolFieldMissing,
+                        name.token.start,
+                        name.token.end(),
+                        &[
+                            ("actor", kind),
+                            ("protocol", proto.text),
+                            ("field", f.name),
+                            ("ty", &ty),
+                        ],
+                    );
+                }
+            }
+        }
+    }
+
+    fn owner_body(&mut self, item: &Item<'a>) {
+        for f in item.fields() {
+            let ty = f.ty().map_or(Ty::Unknown, |t| self.resolve_type(t));
+            if let (Some(d), Some(n)) = (f.default(), f.name()) {
+                let v = self.expr(d);
+                self.check_value(&ty, &v, d, n.text, f.0);
+            }
+        }
+        let base = self.label.clone();
+        for h in item.handlers() {
+            self.label = format!("{base}, handler {}", h.trigger().map_or("", |t| t.0.text()));
+            self.handler(h);
+        }
+        self.label = base;
+        for s in item.script() {
+            self.stmt(s);
+        }
+    }
+
+    pub fn handler(&mut self, h: Handler<'a>) {
+        self.push();
+        let guards = self.guarded.len();
+        if let Some(t) = h.trigger() {
+            let words = t.words();
+            // `on hit K as p` binds p to the K hit.
+            if let Some(i) = words.iter().position(|w| w.text == "as")
+                && let (Some(kind), Some(binder)) = (words.get(i - 1), words.get(i + 1))
+            {
+                let ty = match self.syms.def(kind.text) {
+                    Some(Def::Kind) => Ty::Kind(kind.text.to_owned()),
+                    Some(Def::Protocol) => Ty::Protocol(kind.text.to_owned()),
+                    _ => Ty::Unknown,
+                };
+                self.bind(
+                    *binder,
+                    &format!("as {}", binder.text),
+                    Local {
+                        ty,
+                        kind: LocalKind::Let,
+                    },
+                );
+            } else if words.first().is_some_and(|w| w.text == "on")
+                && t.0.has_token(ldh_syntax::TokenKind::LParen)
+            {
+                // An event's parameters.
+                for w in words.iter().skip(2) {
+                    self.bind(
+                        *w,
+                        w.text,
+                        Local {
+                            ty: Ty::Unknown,
+                            kind: LocalKind::Let,
+                        },
+                    );
+                }
+            }
+            if let Some(c) = t.condition() {
+                self.expr(c);
+            }
+        }
+        if let Some(g) = h.guard() {
+            self.expr(g);
+            self.collect_guards(g);
+        }
+        if let Some(b) = h.body() {
+            self.block(b);
+        }
+        self.guarded.truncate(guards);
+        self.pop();
+    }
+}

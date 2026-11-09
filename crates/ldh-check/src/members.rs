@@ -1,0 +1,130 @@
+//! Members: `x.f` on a value, `D.m` on a declaration, and the single-kind
+//! rules (D-SINGLE-KIND-UNGUARDED, D-NOT-SINGLE-KIND).
+
+use ldh_diag::Code;
+use ldh_syntax::ast::{Expr, FieldExpr, Node};
+
+use crate::builtins;
+use crate::check::{Checker, Owner};
+use crate::program::Resolution;
+use crate::symbols::Def;
+use crate::ty::{IntTy, Ty};
+
+impl<'a> Checker<'a, '_> {
+    /// D-SINGLE-KIND-UNGUARDED and D-NOT-SINGLE-KIND for a use of kind
+    /// `kind` by name at `at`; `field` for `K.field`.
+    pub fn single_kind(&mut self, kind: &str, at: Node<'a>, access: &str, field: Option<&str>) {
+        let Some(sig) = self.syms.kinds.get(kind) else {
+            return;
+        };
+        if let Some(pool) = sig.pool {
+            if let Some(field) = field {
+                self.report_at(
+                    Code::NotSingleKind,
+                    at,
+                    &[("kind", kind), ("field", field), ("pool", pool)],
+                );
+            }
+            return;
+        }
+        let exempt = matches!(self.owner, Owner::Test(_) | Owner::Top)
+            || matches!(self.owner, Owner::Actor(k) if k == kind)
+            || self.guarded.contains(&kind)
+            || self.spawned.contains(&kind);
+        if !exempt {
+            let owner = self.label.split(',').next().unwrap_or("").to_owned();
+            self.report_at(
+                Code::SingleKindUnguarded,
+                at,
+                &[("access", access), ("owner", &owner), ("kind", kind)],
+            );
+        }
+    }
+
+    /// The type of member `name` of a value of type `base`.
+    pub fn member_type(&self, base: &Ty, name: &str) -> Ty {
+        let find = |fields: &[crate::symbols::FieldSig<'_>]| {
+            fields.iter().find(|f| f.name == name).map(|f| f.ty.clone())
+        };
+        let found = match base {
+            Ty::Kind(k) => self
+                .syms
+                .kinds
+                .get(k.as_str())
+                .and_then(|s| find(&s.fields))
+                .or_else(|| builtins::actor_field(name)),
+            Ty::Protocol(p) => self
+                .syms
+                .protocols
+                .get(p.as_str())
+                .and_then(|f| find(f))
+                .or_else(|| builtins::actor_field(name)),
+            Ty::Record(r) => self.syms.records.get(r.as_str()).and_then(|f| find(f)),
+            Ty::V2 if matches!(name, "x" | "y") => Some(Ty::Px),
+            Ty::Vel2 if matches!(name, "x" | "y") => Some(Ty::Fx),
+            _ => None,
+        };
+        found.unwrap_or(Ty::Unknown)
+    }
+
+    /// Types `base.name`; `access` is the whole chain's text, for messages.
+    pub fn field(&mut self, f: FieldExpr<'a>, access: &str) -> Ty {
+        let Some(name) = f.name() else {
+            return Ty::Unknown;
+        };
+        let base_ty = match f.base() {
+            Some(Expr::Name(n)) => {
+                let text = n.name().map_or("", |w| w.text);
+                let shadowed = self.local(text).is_some()
+                    || self.owner_field(text).is_some()
+                    || text == "self";
+                match (shadowed, self.syms.def(text)) {
+                    (false, Some(def)) => {
+                        let key = self.key(n.0);
+                        self.out.resolutions.insert(key, Resolution::Item(def));
+                        return self.def_member(def, text, name.text, n.0, access);
+                    }
+                    _ => self.expr(Expr::Name(n)),
+                }
+            }
+            Some(Expr::Field(inner)) => {
+                let t = self.field(inner, access);
+                let key = self.key(inner.0);
+                self.out.expr_types.insert(key, t.clone());
+                t
+            }
+            Some(b) => self.expr(b),
+            None => Ty::Unknown,
+        };
+        self.member_type(&base_ty, name.text)
+    }
+
+    /// `D.member` for a declaration D.
+    fn def_member(&mut self, def: Def, d: &str, member: &str, at: Node<'a>, access: &str) -> Ty {
+        match def {
+            Def::Kind if member == "alive" => Ty::Bool,
+            Def::Kind => {
+                self.single_kind(d, at, &format!("{access} read"), Some(member));
+                self.member_type(&Ty::Kind(d.to_owned()), member)
+            }
+            Def::Enum => Ty::Enum(d.to_owned()),
+            Def::Union => Ty::Union(d.to_owned()),
+            Def::Scene => self
+                .syms
+                .scenes
+                .get(d)
+                .and_then(|fs| fs.iter().find(|f| f.name == member))
+                .map_or(Ty::Unknown, |f| f.ty.clone()),
+            Def::Table => match self.syms.tables.get(d) {
+                _ if member == "len" => Ty::Int(IntTy::U8),
+                Some(r) if self.syms.records.contains_key(r) => Ty::Record((*r).to_owned()),
+                _ => Ty::Unknown,
+            },
+            Def::Var | Def::Const => {
+                let t = self.syms.global(d).cloned().unwrap_or(Ty::Unknown);
+                self.member_type(&t, member)
+            }
+            _ => Ty::Unknown,
+        }
+    }
+}

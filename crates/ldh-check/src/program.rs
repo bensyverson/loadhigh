@@ -1,0 +1,65 @@
+//! The checked program: the declarations, the type of every expression and
+//! what every name resolves to, keyed by syntax node, for the passes that
+//! follow (effects and CFG checks, the interpreter, lowering) to annotate
+//! further.
+
+use std::collections::HashMap;
+
+use ldh_syntax::ast::Node;
+use ldh_syntax::{NodeKind, Parse};
+
+use crate::symbols::Def;
+pub use crate::symbols::Symbols;
+use crate::ty::Ty;
+
+/// A syntax node's identity: its file (an index into the checked files),
+/// byte range and kind. Stable for a given parse, so a later pass walking
+/// the same trees finds what this one recorded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct NodeKey {
+    pub file: usize,
+    pub start: usize,
+    pub end: usize,
+    pub kind: NodeKind,
+}
+
+impl NodeKey {
+    pub fn of(file: usize, node: Node<'_>) -> Self {
+        let (start, end) = node.range();
+        NodeKey {
+            file,
+            start,
+            end,
+            kind: node.kind(),
+        }
+    }
+}
+
+/// What a name in an expression refers to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Resolution {
+    /// A `let`, `var` or pattern binder in a body.
+    Local,
+    /// A parameter of the enclosing callable.
+    Param,
+    /// A field of the enclosing actor or scene, named bare.
+    OwnerField,
+    /// A field of the root protocol `Actor` (`pos`, `flip`, …) of the
+    /// enclosing actor.
+    ActorField,
+    /// A top-level declaration.
+    Item(Def),
+    /// A name the language supplies (`held`, `ticks`, `abs`, …).
+    Builtin,
+}
+
+/// The resolved, typed program.
+pub struct CheckedProgram<'a> {
+    pub files: &'a [Parse],
+    pub symbols: Symbols<'a>,
+    /// The type of every expression the checker typed.
+    pub expr_types: HashMap<NodeKey, Ty>,
+    /// What each name reference (a `NameRef`, or a `Place` by its base)
+    /// resolves to.
+    pub resolutions: HashMap<NodeKey, Resolution>,
+}

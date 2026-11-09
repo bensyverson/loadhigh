@@ -51,12 +51,32 @@ pub use token::{LexError, LexErrorKind, Token, TokenKind};
 /// One parsed file: its source, its tree and its syntax errors.
 #[derive(Debug, Clone)]
 pub struct Parse {
+    file: String,
     source: String,
+    line_starts: Vec<usize>,
     root: SyntaxNode,
     errors: Vec<Diagnostic>,
 }
 
 impl Parse {
+    /// The file name the parse was given, as the diagnostics' spans name it.
+    pub fn file_name(&self) -> &str {
+        &self.file
+    }
+
+    /// A diagnostic span over bytes `start..end` of the source.
+    pub fn span(&self, start: usize, end: usize) -> ldh_diag::Span {
+        let line = self.line_starts.partition_point(|&s| s <= start) - 1;
+        let col = self.source[self.line_starts[line]..start].chars().count() + 1;
+        ldh_diag::Span {
+            file: self.file.clone(),
+            start,
+            end,
+            line: (line + 1) as u32,
+            col: col as u32,
+        }
+    }
+
     pub fn source(&self) -> &str {
         &self.source
     }
@@ -91,8 +111,12 @@ impl Parse {
 pub fn parse(file: &str, source: &str) -> Parse {
     let (tokens, lex_errors) = lex(source);
     let (root, errors) = parser::parse_tokens(file, source, tokens, &lex_errors);
+    let mut line_starts = vec![0];
+    line_starts.extend(source.match_indices('\n').map(|(i, _)| i + 1));
     Parse {
+        file: file.to_owned(),
         source: source.to_owned(),
+        line_starts,
         root,
         errors,
     }

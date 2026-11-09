@@ -1,0 +1,440 @@
+//! The walk over every body: scopes, statements and the item-level rules.
+//! Expressions are in expr.rs, writes in write.rs, patterns in patterns.rs
+//! and call exclusivity in exclusivity.rs.
+
+use std::collections::HashMap;
+
+use ldh_diag::{Code, Diagnostic};
+use ldh_syntax::Parse;
+use ldh_syntax::ast::{Block, Expr, Handler, Node, PatternShape, Stmt, StmtKind, TypeRef};
+
+use crate::builtins;
+use crate::program::{NodeKey, Resolution};
+use crate::symbols::{Def, Symbols, TypeError};
+use crate::ty::Ty;
+
+/// What the walk produces.
+#[derive(Default)]
+pub(crate) struct Output {
+    pub diags: Vec<Diagnostic>,
+    pub expr_types: HashMap<NodeKey, Ty>,
+    pub resolutions: HashMap<NodeKey, Resolution>,
+}
+
+/// The body being checked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Owner<'a> {
+    Top,
+    Actor(&'a str),
+    Scene(&'a str),
+    Callable(&'a str, Def),
+    Test(Option<&'a str>),
+}
+
+/// How a local was bound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LocalKind {
+    Let,
+    Var,
+    Param { inout: bool },
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Local {
+    pub ty: Ty,
+    pub kind: LocalKind,
+}
+
+pub(crate) struct Checker<'a, 's> {
+    pub syms: &'s Symbols<'a>,
+    pub parse: &'a Parse,
+    pub file: usize,
+    pub out: &'s mut Output,
+    /// For each callable, which parameters its body writes (exclusivity.rs).
+    pub param_writes: &'s HashMap<&'a str, Vec<bool>>,
+    pub owner: Owner<'a>,
+    pub label: String,
+    pub scopes: Vec<Vec<(&'a str, Local)>>,
+    /// Single kinds whose `alive` an enclosing condition tests.
+    pub guarded: Vec<&'a str>,
+    /// Kinds a `spawn` earlier in this owner spawned.
+    pub spawned: Vec<&'a str>,
+}
+
+impl<'a, 's> Checker<'a, 's> {
+    pub fn new(
+        syms: &'s Symbols<'a>,
+        parse: &'a Parse,
+        file: usize,
+        out: &'s mut Output,
+        param_writes: &'s HashMap<&'a str, Vec<bool>>,
+    ) -> Self {
+        Checker {
+            syms,
+            parse,
+            file,
+            out,
+            param_writes,
+            owner: Owner::Top,
+            label: String::new(),
+            scopes: Vec::new(),
+            guarded: Vec::new(),
+            spawned: Vec::new(),
+        }
+    }
+
+    /// Reports `code` over `start..end`, filling 08's templates with `args`.
+    pub fn report(&mut self, code: Code, start: usize, end: usize, args: &[(&str, &str)]) {
+        let d = self.diagnostic(code, start, end, args);
+        self.out.diags.push(d);
+    }
+
+    pub fn diagnostic(
+        &self,
+        code: Code,
+        start: usize,
+        end: usize,
+        args: &[(&str, &str)],
+    ) -> Diagnostic {
+        let d = Diagnostic::from_catalog(code, self.parse.span(start, end), args)
+            .expect("08's template, filled with its holes");
+        if self.label.is_empty() {
+            d
+        } else {
+            d.with_item(self.label.clone())
+        }
+    }
+
+    pub fn report_at(&mut self, code: Code, node: Node<'_>, args: &[(&str, &str)]) {
+        let (start, end) = node.range();
+        self.report(code, start, end, args);
+    }
+
+    pub fn key(&self, node: Node<'_>) -> NodeKey {
+        NodeKey::of(self.file, node)
+    }
+
+    // ---- scopes -----------------------------------------------------------
+
+    pub fn push(&mut self) {
+        self.scopes.push(Vec::new());
+    }
+
+    pub fn pop(&mut self) {
+        self.scopes.pop();
+    }
+
+    pub fn local(&self, name: &str) -> Option<&Local> {
+        self.scopes
+            .iter()
+            .rev()
+            .flat_map(|s| s.iter().rev())
+            .find(|(n, _)| *n == name)
+            .map(|(_, l)| l)
+    }
+
+    /// Binds a local, refusing a name that shadows a field of the enclosing
+    /// owner or a built-in.
+    pub fn bind(&mut self, name: ldh_syntax::ast::Name<'a>, decl: &str, local: Local) {
+        let (start, end) = (name.token.start, name.token.end());
+        if name.text != "_" {
+            if self.owner_field(name.text).is_some() {
+                self.report(Code::ShadowsField, start, end, &[("name", name.text)]);
+            } else if builtins::SHADOW_GUARDED.contains(&name.text) {
+                self.report(
+                    Code::ShadowsBuiltin,
+                    start,
+                    end,
+                    &[("decl", decl), ("name", name.text)],
+                );
+            }
+        }
+        if let Some(scope) = self.scopes.last_mut() {
+            scope.push((name.text, local));
+        }
+    }
+
+    /// A field of the enclosing actor or scene named bare.
+    pub fn owner_field(&self, name: &str) -> Option<Ty> {
+        let fields = match self.owner {
+            Owner::Actor(k) => &self.syms.kinds.get(k)?.fields,
+            Owner::Scene(s) | Owner::Test(Some(s)) => self.syms.scenes.get(s)?,
+            _ => return None,
+        };
+        fields.iter().find(|f| f.name == name).map(|f| f.ty.clone())
+    }
+
+    /// Resolves a written type, reporting why it does not.
+    pub fn resolve_type(&mut self, t: TypeRef<'a>) -> Ty {
+        match self.syms.resolve_type(t) {
+            Ok(ty) => ty,
+            Err(TypeError::Unknown { name, start, end }) => {
+                let nearest = self.nearest(name);
+                self.report(
+                    Code::UnknownName,
+                    start,
+                    end,
+                    &[("name", name), ("nearest", &nearest)],
+                );
+                Ty::Unknown
+            }
+            Err(TypeError::OptionalValue { text, start, end }) => {
+                self.report(Code::OptionalValue, start, end, &[("ty", text)]);
+                Ty::Unknown
+            }
+        }
+    }
+
+    /// The declared names closest to `name` in spelling, for D-UNKNOWN-NAME.
+    pub fn nearest(&self, name: &str) -> String {
+        let mut names: Vec<&str> = self.syms.defs.keys().copied().collect();
+        names.extend(self.scopes.iter().flatten().map(|(n, _)| *n));
+        let mut best: Vec<(usize, &str)> = names
+            .into_iter()
+            .map(|n| (distance(name, n), n))
+            .filter(|(d, _)| *d <= 2)
+            .collect();
+        best.sort();
+        best.dedup();
+        if best.is_empty() {
+            return "none".to_owned();
+        }
+        let top = best[0].0;
+        best.iter()
+            .filter(|(d, _)| *d == top)
+            .map(|(_, n)| *n)
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    // ---- statements -------------------------------------------------------
+
+    pub fn block(&mut self, b: Block<'a>) {
+        self.push();
+        let guards = self.guarded.len();
+        for s in b.stmts() {
+            self.stmt(s);
+            self.early_exit_guard(s);
+        }
+        self.guarded.truncate(guards);
+        self.pop();
+    }
+
+    /// `if !K.alive { return }`: after an `if` with no `else` whose
+    /// condition is `!K.alive` and whose block leaves, `K` is live for the
+    /// rest of the block.
+    fn early_exit_guard(&mut self, s: Stmt<'a>) {
+        let Stmt::If(i) = s else { return };
+        let branches = i.branches();
+        let [(Some(Expr::Unary(u)), block)] = branches.as_slice() else {
+            return;
+        };
+        let leaves = block.stmts().last().is_some_and(|last| {
+            matches!(
+                last.kind(),
+                StmtKind::Return | StmtKind::Goto | StmtKind::Break | StmtKind::Continue
+            )
+        });
+        if u.op() == Some(ldh_syntax::ast::UnOp::Not)
+            && leaves
+            && let Some(operand) = u.operand()
+        {
+            self.collect_guards(operand);
+        }
+    }
+
+    pub fn stmt(&mut self, s: Stmt<'a>) {
+        match s {
+            Stmt::Let(l) => {
+                let declared = l.ty().map(|t| self.resolve_type(t));
+                let value = l.value();
+                let v = value.map_or(Ty::Unknown, |e| self.expr(e));
+                let narrowed = match (&v, l.else_block()) {
+                    (Ty::Optional(inner), Some(_)) => (**inner).clone(),
+                    _ => v.clone(),
+                };
+                if let (Some(t), Some(e)) = (&declared, value) {
+                    self.check_value(t, &v, e, l.pattern().map_or("", |p| p.0.text()), l.0);
+                }
+                if let Some(b) = l.else_block() {
+                    self.block(b);
+                }
+                let ty = declared.unwrap_or_else(|| local_type(narrowed));
+                if let Some(p) = l.pattern() {
+                    self.bind_pattern(p, &ty, LocalKind::Let, "let");
+                }
+            }
+            Stmt::Var(v) => {
+                let declared = v.ty().map(|t| self.resolve_type(t));
+                let value = v.value();
+                let vt = value.map_or(Ty::Unknown, |e| self.expr(e));
+                if let (Some(t), Some(e)) = (&declared, value) {
+                    self.check_value(t, &vt, e, v.name().map_or("", |n| n.text), v.0);
+                }
+                if let Some(name) = v.name() {
+                    let ty = declared.unwrap_or_else(|| local_type(vt));
+                    let decl = format!("var {}", name.text);
+                    self.bind(
+                        name,
+                        &decl,
+                        Local {
+                            ty,
+                            kind: LocalKind::Var,
+                        },
+                    );
+                }
+            }
+            Stmt::Assign(a) => self.assign(a),
+            Stmt::Call(c) => {
+                if let Some(callee) = c.callee() {
+                    self.call(c.0, Some(callee), None, c.args().collect());
+                }
+            }
+            Stmt::If(i) => {
+                for (cond, block) in i.branches() {
+                    let guards = self.guarded.len();
+                    if let Some(c) = cond {
+                        self.expr(c);
+                        self.collect_guards(c);
+                    }
+                    self.block(block);
+                    self.guarded.truncate(guards);
+                }
+            }
+            Stmt::IfLet(i) => {
+                let v = i.value().map_or(Ty::Unknown, |e| self.expr(e));
+                let inner = match v {
+                    Ty::Optional(t) => *t,
+                    t => t,
+                };
+                self.push();
+                if let Some(p) = i.pattern() {
+                    self.bind_pattern(p, &inner, LocalKind::Let, "if let");
+                }
+                if let Some(b) = i.then_block() {
+                    self.block(b);
+                }
+                self.pop();
+                if let Some(b) = i.else_block() {
+                    self.block(b);
+                }
+            }
+            Stmt::Match(m) => self.match_stmt(m),
+            Stmt::For(f) => {
+                let it = f.iterable().map_or(Ty::Unknown, |e| self.expr(e));
+                let elem = match &it {
+                    Ty::Array(t, _) | Ty::Ring(t, _) => (**t).clone(),
+                    _ => Ty::Unknown,
+                };
+                self.push();
+                if let Some(p) = f.pattern() {
+                    let ty = match (p.shape(), f.iterable()) {
+                        (PatternShape::Tuple(_), _) => Ty::Unknown,
+                        _ => elem,
+                    };
+                    self.bind_pattern(p, &ty, LocalKind::Let, "for");
+                }
+                if let Some(b) = f.body() {
+                    self.block(b);
+                }
+                self.pop();
+            }
+            Stmt::Spawn(sp) => {
+                self.spawn(sp.0, sp.kind_name(), sp.args().collect());
+                if let Some(b) = sp.else_block() {
+                    self.block(b);
+                }
+            }
+            Stmt::Other(kind, n) => self.other(kind, n),
+        }
+    }
+
+    /// A statement this part reads only through its parts.
+    fn other(&mut self, kind: StmtKind, n: Node<'a>) {
+        if kind == StmtKind::Goto
+            && let Some(scene) = n.words().nth(1)
+            && self.syms.def(scene.text) != Some(Def::Scene)
+        {
+            let nearest = self.nearest(scene.text);
+            self.report(
+                Code::UnknownName,
+                scene.token.start,
+                scene.token.end(),
+                &[("name", scene.text), ("nearest", &nearest)],
+            );
+        }
+        self.descend(n);
+    }
+
+    /// Checks every expression, block and statement under `n`.
+    pub fn descend(&mut self, n: Node<'a>) {
+        for c in n.children() {
+            if let Some(e) = Expr::cast(c) {
+                self.expr(e);
+            } else if let Some(b) = Block::cast(c) {
+                self.block(b);
+            } else if let Some(s) = Stmt::cast(c) {
+                self.stmt(s);
+            } else if c.kind() == ldh_syntax::NodeKind::Handler {
+                self.handler(Handler(c));
+            } else {
+                self.descend(c);
+            }
+        }
+    }
+
+    /// Records the single kinds whose `alive` a condition tests on every
+    /// path into its block: the condition or a conjunct of it.
+    pub fn collect_guards(&mut self, e: Expr<'a>) {
+        match e {
+            Expr::Field(f) if f.name().is_some_and(|n| n.text == "alive") => {
+                if let Some(Expr::Name(n)) = f.base()
+                    && let Some(name) = n.name()
+                {
+                    self.guarded.push(name.text);
+                }
+            }
+            Expr::Binary(b) if b.op() == Some(ldh_syntax::ast::BinOp::And) => {
+                if let Some(l) = b.lhs() {
+                    self.collect_guards(l);
+                }
+                if let Some(r) = b.rhs() {
+                    self.collect_guards(r);
+                }
+            }
+            Expr::Paren(p) => {
+                if let Some(i) = p.inner() {
+                    self.collect_guards(i);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The type a local takes from an initializer with no written type. An
+/// untyped literal-only initializer is typed at the declaration from its
+/// first use that needs a wider type (03 ▸ Inference); this part does not
+/// infer that yet, so such a local is Unknown (provisional).
+fn local_type(v: Ty) -> Ty {
+    match v {
+        Ty::IntLit(_) | Ty::FixedLit => Ty::Unknown,
+        t => t,
+    }
+}
+
+/// Levenshtein distance, for the nearest-name suggestion.
+fn distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut prev = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let cur = row[j + 1];
+            row[j + 1] = (prev + usize::from(ca != *cb)).min(row[j] + 1).min(cur + 1);
+            prev = cur;
+        }
+    }
+    row[b.len()]
+}

@@ -1,0 +1,236 @@
+//! Typed views of declarations: callables and their parameters, top-level
+//! bindings, unions, records, protocols, enums, owners' fields and handlers.
+
+use crate::syntax_kind::NodeKind;
+
+use super::expr::{Expr, TypeRef, exprs_of};
+use super::node::{Node, views};
+use super::stmt::{Block, Stmt, stmts_of};
+use super::{Item, ItemKind, Name};
+
+views! {
+    Param = Param;
+    Variant = Variant;
+    ProtoField = ProtoField;
+    FieldDecl = Field;
+    Handler = Handler;
+    Trigger = Trigger;
+}
+
+/// A `fn`, `proc` or `task`.
+#[derive(Clone, Copy)]
+pub struct Callable<'a>(pub Node<'a>);
+
+/// A top-level `var` or `let`.
+#[derive(Clone, Copy)]
+pub struct Binding<'a>(pub Node<'a>);
+
+fn params_of<'a>(n: Node<'a>) -> impl Iterator<Item = Param<'a>> + 'a {
+    n.child(NodeKind::Params)
+        .into_iter()
+        .flat_map(|p| p.children().filter_map(Param::cast))
+}
+
+impl<'a> Callable<'a> {
+    pub fn name(&self) -> Option<Name<'a>> {
+        self.0.words().nth(1)
+    }
+
+    pub fn params(&self) -> impl Iterator<Item = Param<'a>> + 'a {
+        params_of(self.0)
+    }
+
+    /// The written return type, `-> T`.
+    pub fn ret(&self) -> Option<TypeRef<'a>> {
+        self.0.child(NodeKind::Type).map(TypeRef)
+    }
+
+    pub fn body(&self) -> Option<Block<'a>> {
+        self.0.child(NodeKind::Block).map(Block)
+    }
+}
+
+impl<'a> Param<'a> {
+    pub fn is_inout(&self) -> bool {
+        self.0.words().count() > 1 && self.0.words().next().is_some_and(|w| w.text == "inout")
+    }
+
+    pub fn name(&self) -> Option<Name<'a>> {
+        self.0.words().nth(usize::from(self.is_inout()))
+    }
+
+    pub fn ty(&self) -> Option<TypeRef<'a>> {
+        self.0.child(NodeKind::Type).map(TypeRef)
+    }
+
+    pub fn default(&self) -> Option<Expr<'a>> {
+        exprs_of(self.0).next()
+    }
+}
+
+impl<'a> Binding<'a> {
+    pub fn name(&self) -> Option<Name<'a>> {
+        self.0.words().nth(1)
+    }
+
+    pub fn ty(&self) -> Option<TypeRef<'a>> {
+        self.0.child(NodeKind::Type).map(TypeRef)
+    }
+
+    pub fn init(&self) -> Option<Expr<'a>> {
+        exprs_of(self.0).next()
+    }
+
+    /// A `var … saved`.
+    pub fn is_saved(&self) -> bool {
+        self.0.has_word("saved")
+    }
+}
+
+impl<'a> Variant<'a> {
+    pub fn name(&self) -> Option<Name<'a>> {
+        self.0.words().next()
+    }
+
+    /// The payload's fields, in declaration order.
+    pub fn fields(&self) -> impl Iterator<Item = Param<'a>> + 'a {
+        params_of(self.0)
+    }
+}
+
+impl<'a> ProtoField<'a> {
+    /// A field marked `let`: read-only through the protocol.
+    pub fn is_let(&self) -> bool {
+        self.0.words().count() > 1 && self.0.words().next().is_some_and(|w| w.text == "let")
+    }
+
+    pub fn name(&self) -> Option<Name<'a>> {
+        self.0.words().nth(usize::from(self.is_let()))
+    }
+
+    pub fn ty(&self) -> Option<TypeRef<'a>> {
+        self.0.child(NodeKind::Type).map(TypeRef)
+    }
+}
+
+impl<'a> FieldDecl<'a> {
+    pub fn name(&self) -> Option<Name<'a>> {
+        self.0.words().next()
+    }
+
+    pub fn ty(&self) -> Option<TypeRef<'a>> {
+        self.0.child(NodeKind::Type).map(TypeRef)
+    }
+
+    pub fn default(&self) -> Option<Expr<'a>> {
+        exprs_of(self.0).next()
+    }
+}
+
+impl<'a> Handler<'a> {
+    pub fn trigger(&self) -> Option<Trigger<'a>> {
+        self.0.child(NodeKind::Trigger).map(Trigger)
+    }
+
+    /// The `when` guard.
+    pub fn guard(&self) -> Option<Expr<'a>> {
+        exprs_of(self.0).next()
+    }
+
+    pub fn body(&self) -> Option<Block<'a>> {
+        self.0.child(NodeKind::Block).map(Block)
+    }
+}
+
+impl<'a> Trigger<'a> {
+    /// The trigger's words: `on hit Paddle as p` gives on, hit, Paddle, as, p.
+    pub fn words(&self) -> Vec<Name<'a>> {
+        self.0.words().collect()
+    }
+
+    /// A `when`-style trigger's condition expression.
+    pub fn condition(&self) -> Option<Expr<'a>> {
+        exprs_of(self.0).next()
+    }
+}
+
+impl<'a> Item<'a> {
+    /// The source text of the file the item is in.
+    pub fn source_text(&self) -> &'a str {
+        self.source
+    }
+
+    fn view(&self) -> Node<'a> {
+        Node::new(self.node, self.source)
+    }
+
+    pub fn callable(&self) -> Option<Callable<'a>> {
+        matches!(self.kind, ItemKind::Fn | ItemKind::Proc | ItemKind::Task)
+            .then(|| Callable(self.view()))
+    }
+
+    /// A top-level `var` or `let`.
+    pub fn binding(&self) -> Option<Binding<'a>> {
+        matches!(self.kind, ItemKind::Var | ItemKind::Const).then(|| Binding(self.view()))
+    }
+
+    pub fn variants(&self) -> Vec<Variant<'a>> {
+        self.view().children().filter_map(Variant::cast).collect()
+    }
+
+    pub fn record_fields(&self) -> impl Iterator<Item = Param<'a>> + 'a {
+        params_of(self.view())
+    }
+
+    pub fn proto_fields(&self) -> Vec<ProtoField<'a>> {
+        self.view()
+            .children()
+            .filter_map(ProtoField::cast)
+            .collect()
+    }
+
+    /// An enum's members.
+    pub fn enum_members(&self) -> Vec<Name<'a>> {
+        self.view().words().skip(2).collect()
+    }
+
+    /// The protocols an actor conforms to.
+    pub fn conforms(&self) -> Vec<Name<'a>> {
+        self.view()
+            .child(NodeKind::Conforms)
+            .map(|c| c.words().collect())
+            .unwrap_or_default()
+    }
+
+    fn body_view(&self) -> Option<Node<'a>> {
+        self.view().child(NodeKind::OwnerBody)
+    }
+
+    /// An owner's fields.
+    pub fn fields(&self) -> Vec<FieldDecl<'a>> {
+        self.body_view()
+            .map(|b| b.children().filter_map(FieldDecl::cast).collect())
+            .unwrap_or_default()
+    }
+
+    /// An owner's handlers.
+    pub fn handlers(&self) -> Vec<Handler<'a>> {
+        self.body_view()
+            .map(|b| b.children().filter_map(Handler::cast).collect())
+            .unwrap_or_default()
+    }
+
+    /// An owner's script, or a test's statements.
+    pub fn script(&self) -> Vec<Stmt<'a>> {
+        let body = self
+            .body_view()
+            .or_else(|| self.view().child(NodeKind::TestBlock));
+        body.map(|b| stmts_of(b).collect()).unwrap_or_default()
+    }
+
+    /// The words of the item's own tokens: `pool shots: Shot[8]` gives pool,
+    /// shots, Shot.
+    pub fn item_words(&self) -> Vec<Name<'a>> {
+        self.view().words().collect()
+    }
+}
