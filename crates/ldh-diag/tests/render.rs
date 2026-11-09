@@ -43,13 +43,26 @@ fn warning() -> Diagnostic {
     .unwrap()
 }
 
-/// A lint with a fix and no remedy (08 gives lints none).
+/// A lint with a remedy and a fix.
 fn lint() -> Diagnostic {
     let at = span("src/hero.ldh", 40, 43, 3, 3);
     Diagnostic::from_catalog(Code::VarNeverMutated, at.clone(), &[("name", "x")])
         .unwrap()
         .with_item("actor Hero")
         .with_fix(at, "let")
+}
+
+#[test]
+fn a_diagnostic_without_a_remedy_prints_no_remedy_line() {
+    let d = Diagnostic::new(
+        Code::Unreachable,
+        span("src/a.ldh", 0, 6, 4, 3),
+        "return at :4 ends the block",
+    );
+    assert_eq!(
+        text::render(&d, Color::Never),
+        "src/a.ldh:4:3: warning[W-UNREACHABLE]: return at :4 ends the block\n"
+    );
 }
 
 #[test]
@@ -81,6 +94,7 @@ fn a_lint_renders_as_text() {
         text::render(&lint(), Color::Never),
         "src/hero.ldh:3:3 in actor Hero: lint[L-VAR-NEVER-MUTATED]: \
          var x is never written after its initializer\n  \
+         remedy: declare it with let (ldh fix rewrites it)\n  \
          fix: src/hero.ldh:3:3 → \"let\"\n"
     );
 }
@@ -161,7 +175,8 @@ fn a_lint_renders_as_json() {
         json::render(&lint()),
         concat!(
             r#"{"code":"L-VAR-NEVER-MUTATED","severity":"lint","fixable":true,"item":"actor Hero","#,
-            r#""message":"var x is never written after its initializer","remedy":null,"#,
+            r#""message":"var x is never written after its initializer","#,
+            r#""remedy":"declare it with let (ldh fix rewrites it)","#,
             r#""primary":{"file":"src/hero.ldh","start":40,"end":43,"line":3,"col":3},"#,
             r#""secondary":[],"#,
             r#""fixes":[{"span":{"file":"src/hero.ldh","start":40,"end":43,"line":3,"col":3},"#,

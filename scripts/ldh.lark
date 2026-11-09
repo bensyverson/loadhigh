@@ -71,7 +71,9 @@ tiles: "tiles" IDENT ("from" STRING)? "(" IDENT ("," IDENT)* ")"
 animtiles: "animtiles" IDENT animframes (TERM? animframes)* TERM? "every" INT
 animframes: "(" IDENT ("," IDENT)+ ")"
 picture: "picture" IDENT SIZE "from" STRING
-font: "font" IDENT "from" STRING
+// A font is declared fixed or variable (rulings ▸ Seventeenth round 1); its file is a
+// `.yaff`, by convention assets/fonts/NAME.yaff (09-assets.md ▸ Fonts).
+font: "font" IDENT ("fixed" | "variable") ("from" STRING)?
 sfx: "sfx" IDENT+ ("from" STRING)?
 song: "song" IDENT ("from" STRING)?
 palette: "palette" IDENT "(" color ("," color)* ")"
@@ -104,7 +106,7 @@ owner_body: (member (TERM member)*)? TERM?
 // that starts with one and does not go on as a declaration is D-RESERVED-NAME, not a parse error.
 ?scene_decl: "map" IDENT ("[" expr "]")? -> map_decl
           | "hud" ("top" | "bottom") INT -> hud_decl
-          | "messages" "rows" INT "at" "row" INT -> messages_decl
+          | "messages" "rows" INT "at" "row" INT ("font" IDENT)? -> messages_decl
 field: IDENT ":" type ("=" expr)?
 pool: "pool" IDENT ":" IDENT "[" (INT | IDENT) "]"  // a literal or a top-level let (rulings ▸ Tenth round 1)
 start_item: "start" IDENT
@@ -186,7 +188,11 @@ emit_stmt: "emit" IDENT ("(" args ")")?
 play_stmt: "play" IDENT
 music_stmt: "music" (IDENT | "stop" | "pause")
 anim_stmt: "anim" (IDENT | "none")
-text_stmt: "text" expr "at" "(" expr "," expr ")" ("on" layer)?
+// `font NAME` picks the font; without it, the game's font (04 §7 ▸ Fonts in text).
+text_stmt: "text" expr "at" "(" expr "," expr ")" ("on" layer)? ("font" IDENT)? speed?
+// Ticks per letter, or `max`, the scene's static share of the write budget; the checker
+// allows it only for text in a variable font (rulings ▸ Twenty-first round 2; 04 §7).
+speed: "speed" ("max" | expr)
 layer: "bg" | "fixed"  // `fixed` was `win` (rulings ▸ Twelfth round 20, R4)
 await_stmt: "await" wait_expr
 wait_stmt: "wait" (expr | "until" expr | "press" button | "release" button)
@@ -197,7 +203,7 @@ suspend_stmt: "suspend" ("others" | IDENT ("," IDENT)*) block
 cut_stmt: "cut" ("fade" INT)? block
 allow_stmt: "allow" "tear" block
 
-wait_expr: place "(" args? ")" | "say" expr | "fade" ("in" | "out") expr
+wait_expr: place "(" args? ")" | "say" expr speed? |"fade" ("in" | "out") expr
          | "menu" menu_src menu_opt* | "dialog" expr ("choice" expr)?
 menu_src: "[" expr ("," expr)* ","? TERM? "]" | "targets" expr
 menu_opt: "at" "(" expr "," expr ")" | "wrap" | "axis" ("horizontal" | "vertical")
@@ -251,7 +257,9 @@ BIN.2: /0b[01_]+/
 FIXED.2: /[0-9]+\.[0-9]+|\.[0-9]+/
 INT: /[0-9]+/
 RAWSTRING.3: /"""[\s\S]*?"""/
-STRING: /"(\\.|[^"\\\n])*"/
+// Escapes: \" \\ \n, a code point \u{2665}, and a font's named glyph \g{btn_a}
+// (rulings ▸ Twenty-first round 1); any other backslash does not lex.
+STRING: /"(\\["\\n]|\\u\{[0-9A-Fa-f]{1,6}\}|\\g\{[A-Za-z_][A-Za-z0-9_]*\}|[^"\\\n])*"/
 CHAR: /'(\\.|[^'\\])'/
 COLOR: /#[0-9A-Fa-f]{3,6}/
 REG: /(hl|de|bc|a|b|c|d|e|h|l)\b/

@@ -878,5 +878,76 @@ class ReviewFindings(unittest.TestCase):
                 self.assertNotIn("D-RESERVED-NAME", self.err(code))
 
 
+class Fonts(unittest.TestCase):
+    """The language side of fonts (rulings ▸ Seventeenth round 1 and Twenty-first round
+    1-2; leaf vSBc4M): a font is declared fixed or variable from a `.yaff` file, strings
+    take `\\u{…}` and `\\g{…}` escapes, and `say` and `text` take a speed clause. Tests
+    marked Guard were green before the change and only pin that it kept a form."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.parser = gc.build_parser()
+
+    def ok(self, code):
+        err = gc.check_code(self.parser, code)
+        self.assertIsNone(err, err)
+
+    def bad(self, code):
+        self.assertIsNotNone(gc.check_code(self.parser, code), code)
+
+    def test_a_font_is_declared_fixed_or_variable(self):
+        self.ok("font talk variable from \"assets/fonts/talk.yaff\"\n")
+        self.ok("font digits fixed from \"assets/fonts/digits.yaff\"\n")
+
+    def test_a_font_file_is_optional_by_convention(self):
+        self.ok("font talk variable\nfont hudfont fixed\n")
+
+    def test_a_font_without_fixed_or_variable_does_not_parse(self):
+        for code in ("font talk from \"talk.png\"\n", "font talk\n", "font talk wide\n"):
+            with self.subTest(code=code):
+                self.bad(code)
+
+    def test_variable_and_speed_stay_usable_as_names(self):
+        """Guard: they become contextual keywords, never reserved."""
+        self.ok("var speed: u8 = 2\nvar variable: u8 = 0\nproc p() { speed = variable + 1 }\n")
+
+    def test_say_takes_a_speed_clause(self):
+        self.ok("scene S {\n  await say \"Hello\" speed 2\n  await say \"Hi\" speed max\n"
+                "  await say msg speed text_speed\n}\n")
+
+    def test_text_takes_a_speed_clause_after_its_layer(self):
+        self.ok("scene S {\n  text \"Hi\" at (1, 2) speed 3\n  text \"Hi\" at (1, 2) on fixed speed max\n}\n")
+
+    def test_text_and_the_message_box_name_their_font(self):
+        self.ok("scene S {\n  messages rows 4 at row 14 font talk\n"
+                "  text \"Hi\" at (1, 2) font talk\n  text \"Hi\" at (1, 2) on fixed font talk speed 2\n}\n")
+
+    def test_the_font_clause_comes_before_speed(self):
+        """Guard: refused before the clause existed; pins one order after it."""
+        self.bad("scene S {\n  text \"Hi\" at (1, 2) speed 2 font talk\n}\n")
+
+    def test_a_speed_clause_needs_a_value(self):
+        """Guard: refused before the clause existed, and still refused with it."""
+        self.bad("scene S {\n  await say \"Hello\" speed\n}\n")
+
+    def test_say_without_a_speed_still_parses(self):
+        """Guard."""
+        self.ok("scene S {\n  await say \"Hello\"\n  text \"Hi\" at (1, 2) on bg\n}\n")
+
+    def test_strings_take_code_point_and_named_glyph_escapes(self):
+        self.ok("let A: text = \"\\u{2665} \\u{E9} \\u{10FFFF}\"\n")
+        self.ok("let B: text = \"Press \\g{btn_a} or \\g{Heart2}\"\n")
+
+    def test_the_older_escapes_still_lex(self):
+        """Guard."""
+        self.ok("let C: text = \"say \\\"hi\\\" \\\\ then\\n{score}\"\n")
+
+    def test_an_unknown_or_malformed_escape_does_not_lex(self):
+        for body in ("\\q", "\\t", "\\u2665", "\\u{}", "\\u{1234567}", "\\u{zz}",
+                     "\\g{}", "\\g{btn a}", "\\g{9lives}", "\\gheart"):
+            with self.subTest(body=body):
+                self.bad(f"let D: text = \"{body}\"\n")
+
+
 if __name__ == "__main__":
     unittest.main()

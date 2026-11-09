@@ -225,6 +225,8 @@ Ben accepted the recommendations in 11-open-questions.md ▸ 7–9. Applying the
 
 Ben's rulings while weighing gbcli's pixel fonts design ([response](2026-11-09-pixel-fonts-response.md)). They are parked until after the conviction review (backlog ▸ 2026-11-09 — Variable-width fonts) and not yet applied to any design part.
 
+> **Un-parked by the go (Twentieth round 4) and applied the same day** with the Twenty-first round, as Revision 12 of 02, 04, 05, 07, 08 and 09 and in `scripts/ldh.lark` (leaf `vSBc4M`).
+
 1. **A font is declared fixed or variable.** HUD and real-time displays take fixed fonts only. Variable width is for messages.
 2. **Variable-width text is drawn in at a speed, a tick count per letter, or at max**, and max means "as fast as the write budget allows". It pauses nothing: the game keeps running. Ben withdrew the reading where max pauses everything but the music.
 3. **Max's figure is a static share per scene**: k tiles per tick, with k = ⌊(B − the scene's worst other writes per tick) ÷ (16 + E)⌋, from the analysis `ldh budget --writes` already does. Ben: it works, and is easier to compute than a third queue lane.
@@ -256,6 +258,8 @@ Ben ruled question 10 himself ("ideally same frame") and accepted the recommenda
 ## Twenty-first round: the language side of fonts (2026-11-09, ninth session)
 
 Ben's answers after gbcli settled its font design ([gbcli's settled design for LoadHigh](../../gbcli/project/2026-11-09-pixel-fonts-for-loadhigh.md)). Applying them is leaf `vSBc4M`.
+
+> **Applied the same day** as Revision 12 of 02, 04, 05, 07, 08 and 09 and in `scripts/ldh.lark` (leaf `vSBc4M`). Surface choices made there that these rulings did not dictate (how a text picks its font, the `\g{…}` name's spelling, glyph numbering, the new diagnostic codes) are listed in that leaf's notes for Ben.
 
 1. **String escapes:** `\u{2665}` names a glyph by code point, and `\g{btn_a}` names a font's glyph by its name (a YAFF tag), for symbols Unicode lacks.
 2. **Speed clause:** `say "Hello" speed 2` (ticks per letter) or `speed max`; omitted, the game-level typing speed applies. The same clause applies to `text` drawn in a variable font. Max is the static per-scene share of the write budget (Seventeenth round 3).

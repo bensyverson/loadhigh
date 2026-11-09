@@ -27,8 +27,6 @@ pub struct Diagnostic {
 /// Why [`Diagnostic::from_catalog`] could not render a code's wording.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TemplateError {
-    /// 08 gives this code no message wording yet; use [`Diagnostic::new`].
-    NoTemplate(Code),
     /// The template names a hole the arguments do not fill.
     MissingArg { code: Code, name: String },
 }
@@ -57,17 +55,10 @@ impl Diagnostic {
         args: &[(&str, &str)],
     ) -> Result<Self, TemplateError> {
         let missing = |MissingArg(name)| TemplateError::MissingArg { code, name };
-        let template = code
-            .message_template()
-            .ok_or(TemplateError::NoTemplate(code))?;
-        let message = fill(template, args).map_err(missing)?;
-        let remedy = code
-            .remedy_template()
-            .map(|t| fill(t, args))
-            .transpose()
-            .map_err(missing)?;
+        let message = fill(code.message_template(), args).map_err(missing)?;
+        let remedy = fill(code.remedy_template(), args).map_err(missing)?;
         Ok(Diagnostic {
-            remedy,
+            remedy: Some(remedy),
             ..Diagnostic::new(code, primary, message)
         })
     }

@@ -90,14 +90,6 @@ fn from_catalog_names_the_missing_hole() {
 }
 
 #[test]
-fn from_catalog_refuses_a_code_08_gives_no_wording() {
-    assert_eq!(
-        Diagnostic::from_catalog(Code::Unreachable, at(), &[]),
-        Err(TemplateError::NoTemplate(Code::Unreachable))
-    );
-}
-
-#[test]
 fn new_takes_the_message_given_and_the_default_severity() {
     let d = Diagnostic::new(Code::Unreachable, at(), "return at :4 ends the block")
         .with_remedy("delete it");

@@ -4,10 +4,10 @@
 //! test enumerates the catalog, and each example message renders
 //! byte-for-byte).
 //!
-//! 08 lists codes in three places: the first cell of each row in the
-//! diagnostics table and the lint table, and the `**Warnings**` paragraph,
-//! which names warnings that have no row yet. Codes 08 mentions elsewhere
-//! (withdrawn or backlog ones, such as D-DOUBLE-WITH-WINDOW) are not codes.
+//! 08 lists codes in three tables, diagnostics, warnings and lints, as the
+//! first cell of each row, and every row gives a message and a remedy as its
+//! second and third cells. Codes 08 mentions elsewhere (withdrawn or backlog
+//! ones, such as D-DOUBLE-WITH-WINDOW) are not codes.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -19,19 +19,17 @@ use ldh_diag::{Code, Fixability, Severity, fill};
 struct Row {
     name: String,
     line: usize,
-    /// 08 marks it `fixable`, in any column.
+    /// 08 marks it `fixable` in the code column.
     fixable: bool,
     /// The mark is `fixable` when …, a per-site condition.
     conditional: bool,
-    /// The example message: the first code span of the message cell (or the
-    /// lint table's "finds" cell), or the span after the name in the
-    /// warnings paragraph.
+    /// Another column says `(fixable`, which 08 ▸ Style guide 5 forbids:
+    /// the mark has one place.
+    marked_elsewhere: bool,
+    /// The example message: the first code span of the message cell.
     message: Option<String>,
-    /// The first code span of the remedy cell (the diagnostics table only).
+    /// The first code span of the remedy cell.
     remedy: Option<String>,
-    /// From the diagnostics table, which gives every row a message and a
-    /// remedy.
-    full_row: bool,
 }
 
 fn design_08() -> String {
@@ -84,67 +82,26 @@ fn table_row(line_no: usize, line: &str) -> Option<Row> {
     if !is_code_name(&name) {
         return None;
     }
-    let lint = name.starts_with("L-");
     let mark = &cells[0];
-    let rest = cells[1..].join(" | ");
     Some(Row {
         line: line_no,
-        fixable: mark.contains("`fixable`") || rest.contains("(fixable"),
+        fixable: mark.contains("`fixable`"),
         conditional: mark.contains("`fixable` when"),
+        marked_elsewhere: cells[1..].iter().any(|c| c.contains("(fixable")),
         message: cells.get(1).and_then(|c| first_span(c)),
-        remedy: if lint {
-            None
-        } else {
-            cells.get(2).and_then(|c| first_span(c))
-        },
-        full_row: !lint,
+        remedy: cells.get(2).and_then(|c| first_span(c)),
         name,
     })
 }
 
-/// The codes the `**Warnings**` paragraph names.
-fn warnings_paragraph(line_no: usize, line: &str) -> Vec<Row> {
-    let mut rows = Vec::new();
-    let mut at = 0;
-    while let Some(found) = line[at..].find("W-") {
-        let start = at + found;
-        let end = line[start..]
-            .find(|c: char| !(c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-'))
-            .map_or(line.len(), |n| start + n);
-        let name = line[start..end].trim_end_matches('-');
-        at = end.max(start + 2);
-        if !is_code_name(name) {
-            continue;
-        }
-        let after = &line[end..];
-        let (fixable, after) = match after.strip_prefix(" `fixable`") {
-            Some(rest) => (true, rest),
-            None => (false, after),
-        };
-        let message = after.strip_prefix(" (`").and_then(|_| first_span(after));
-        rows.push(Row {
-            name: name.to_string(),
-            line: line_no,
-            fixable,
-            conditional: false,
-            message,
-            remedy: None,
-            full_row: false,
-        });
-    }
-    rows
-}
-
 fn rows_of_08() -> Vec<Row> {
     let text = design_08();
-    let mut rows = Vec::new();
-    for (i, line) in text.lines().enumerate() {
-        if line.starts_with('|') {
-            rows.extend(table_row(i + 1, line));
-        } else if line.starts_with("**Warnings**") {
-            rows.extend(warnings_paragraph(i + 1, line));
-        }
-    }
+    let rows: Vec<Row> = text
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.starts_with('|'))
+        .filter_map(|(i, line)| table_row(i + 1, line))
+        .collect();
     assert!(
         rows.len() > 100,
         "found only {} codes in 08; is the parser lost?",
@@ -214,6 +171,19 @@ fn each_code_has_the_severity_of_its_prefix() {
 }
 
 #[test]
+fn fixable_is_marked_only_in_the_code_column() {
+    let elsewhere: Vec<String> = rows_of_08()
+        .into_iter()
+        .filter(|r| r.marked_elsewhere)
+        .map(|r| format!("{} (08 line {})", r.name, r.line))
+        .collect();
+    assert!(
+        elsewhere.is_empty(),
+        "rows marking fixable outside the code column: {elsewhere:?}"
+    );
+}
+
+#[test]
 fn fixability_matches_08() {
     for row in rows_of_08() {
         let Some(code) = Code::from_name(&row.name) else {
@@ -235,6 +205,22 @@ fn fixability_matches_08() {
 }
 
 #[test]
+fn every_code_has_a_message_and_a_remedy() {
+    for &code in Code::ALL {
+        assert!(
+            !code.message_template().is_empty(),
+            "{}: no message",
+            code.name()
+        );
+        assert!(
+            !code.remedy_template().is_empty(),
+            "{}: no remedy",
+            code.name()
+        );
+    }
+}
+
+#[test]
 fn templates_render_08_examples_byte_for_byte() {
     for row in rows_of_08() {
         let Some(code) = Code::from_name(&row.name) else {
@@ -242,26 +228,19 @@ fn templates_render_08_examples_byte_for_byte() {
         };
         let at = format!("{} (08 line {})", row.name, row.line);
         let args = code.example_args();
-        let rendered = |template: Option<&str>| {
-            template.map(|t| fill(t, args).unwrap_or_else(|e| panic!("{at}: unfilled hole {e:?}")))
+        let rendered = |template: &str| {
+            Some(fill(template, args).unwrap_or_else(|e| panic!("{at}: unfilled hole {e:?}")))
         };
-        let message = rendered(code.message_template());
-        let remedy = rendered(code.remedy_template());
-        if row.full_row {
-            assert!(
-                row.message.is_some() && row.remedy.is_some(),
-                "{at}: 08's row lacks a code span"
-            );
-            assert_eq!(message, row.message, "{at}: message");
-            assert_eq!(remedy, row.remedy, "{at}: remedy");
-        } else {
-            // A lint's "finds" cell or a bare warning may describe rather than
-            // word a message; only a template the enum gives is held to it.
-            if message.is_some() || row.name.starts_with("W-") {
-                assert_eq!(message, row.message, "{at}: message");
-            }
-            assert_eq!(remedy, None, "{at}: 08 gives no remedy");
-        }
+        assert!(
+            row.message.is_some() && row.remedy.is_some(),
+            "{at}: 08's row lacks a code span"
+        );
+        assert_eq!(
+            rendered(code.message_template()),
+            row.message,
+            "{at}: message"
+        );
+        assert_eq!(rendered(code.remedy_template()), row.remedy, "{at}: remedy");
     }
 }
 
@@ -272,7 +251,7 @@ fn every_example_argument_fills_a_hole() {
         for (key, _) in code.example_args() {
             let hole = format!("{{{key}}}");
             assert!(
-                templates.iter().flatten().any(|t| t.contains(&hole)),
+                templates.iter().any(|t| t.contains(&hole)),
                 "{}: example argument {key} fills no hole",
                 code.name()
             );

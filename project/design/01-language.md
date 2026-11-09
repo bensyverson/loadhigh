@@ -267,7 +267,7 @@ raster road scroll.x {
 | Heap, dynamic arrays, `new` | No allocator fits a 8 KB WRAM budget with per-scene overlays; GB Studio, NESFab and Céu all allocate statically [V survey] | pools with capacities; fixed arrays; `ring<T, N>` |
 | Closures, function values | A closure captures a frame that must outlive its scope; the Gen-TS boundary agents kept falling off was closures and spread (ruling 1) | handlers (which the compiler closes over statically), `match` on a union, tables of enum tags dispatched with `match` |
 | Recursion | Trails and task frames are static (06-compilation); a recursive task has no bound | loops with an explicit bound; `ring` for a stack |
-| Runtime strings | No heap; the font is 8×8 tiles, so a string *is* tile writes | literals, tables of literals, templates with typed holes |
+| Runtime strings | No heap; every string is known at compile time, so the compiler encodes it to glyph numbers, and in a fixed font a string *is* tile writes (**Revision 12 (2026-11-09):** said "the font is 8×8 tiles", before variable fonts; 04 §7 ▸ Fonts in text) | literals, tables of literals, templates with typed holes |
 | Floating point | No hardware; a bit-exact oracle needs integers [V GBDK, survey] | `fx` (8.8) and `px` (16.8); `sin`/`aim` tables |
 | Exceptions, `try` | No unwinding on an SM83; a failure is a value | `else` on `spawn`, `bool` from `restore`, `back` from `menu` |
 | Stored references | A reference that outlives its target is the bug class `Kind?` exists to type; an `inout` parameter is the only borrow and it ends with the call | `Kind?` fields, typed indexes `arr.Index`, `inout` |
