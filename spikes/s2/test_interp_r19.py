@@ -187,7 +187,9 @@ class KindsSharedAcrossScenes(unittest.TestCase):
 class TheRaiseFollowsTheEmittersPosition(unittest.TestCase):
     """Errata 9 (review of ad74542): an entry is raised only when the entered
     record's turn is still to come in the walk, whoever emits; on
-    programs.R19_M, R19_NEST, R19_HIT and R19_VEC, and r19-sw on R19_SCENES.
+    programs.R19_M, R19_NEST, R19_HIT and R19_VEC, and r19-sw on R19_SCENES;
+    and (Errata 10) a scene's main's first block emits at the main's first
+    turn, on R19_START.
 
     Guard tests, not red/green: the interpreter enters a handler and counts
     its wait from the entering tick wherever the emit runs, and gave these
@@ -211,6 +213,13 @@ class TheRaiseFollowsTheEmittersPosition(unittest.TestCase):
     def test_scene_bs_own_handler_is_entered_in_b(self):
         v = trace("r19-vec", 14)
         self.assertEqual([v[t]["by"] for t in (10, 11)], [0, 1])
+
+    def test_a_scenes_main_emits_at_its_first_turn(self):
+        # Errata 10: B's main's first block runs at its turn in B's first
+        # tick (4), behind the scene's `on go`, whose yield resumes at 5
+        self.assertEqual([trace("r19-start", 6)[t]["gy"] for t in (4, 5)], [0, 1])
+        self.assertEqual([trace("r19-start", 6, "r19-start2")[t]["gy"] for t in (1, 2, 4, 5)],
+                         [0, 1, 1, 2])
 
     def test_a_goto_inside_a_suspension_leaves_none_in_the_new_scene(self):
         v = trace("r19-scenes", 14, "r19-sw")

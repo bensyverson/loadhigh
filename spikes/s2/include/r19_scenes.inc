@@ -1,4 +1,4 @@
-; Spike S2: patterns.md Errata 8's and 9's cases (programs.py ▸ R19_SCENES and
+; Spike S2: patterns.md Errata 8's to 10's cases (programs.py ▸ R19_SCENES and
 ; the cases built on it), kinds shared by a scene with a suspend site (A,
 ; where L suspends others) and a scene without one (B), lowered from
 ; spikes/patterns.md with spikes/s1/include/cw.inc's shapes. Each row used is
@@ -7,7 +7,7 @@
 ; this program's slots) and says so. The runtime is r19.inc's, copied.
 ;
 ; The including main.asm sets PROG, a program and a lowering:
-;   1 r19-scenes, Errata 9. Every emitter of `go` lies ahead of J, so no
+;   1 r19-scenes, Errata 9 (and 10). Every emitter of `go` lies ahead of J, so no
 ;     dispatch compares the emitter's position, and the code is Errata 8's:
 ;     wSuspend and wRaisedH program-fixed, outside the scene union; K8's
 ;     dispatch per scene, reached from K's shared code through the vector
@@ -34,6 +34,16 @@
 ;     the phase-4 position, so A's dispatch neither raises nor marks.
 ;  11 r19-hit, Errata 8: A's one dispatch raises and marks in phase 4,
 ;     after RAISE_UNMARK.
+;  12 r19-start, Errata 10: scene B's main emits `go` in its first block,
+;     which runs at the main's first turn and stores the main's number, so
+;     B's dispatch does not raise the scene's `on go` (behind it).
+;  13 r19-start, with this include's earlier runtime: the first block run in
+;     the scene change, nothing stored, so its emit reads a stale position
+;     (K's, after K emitted in A). The calibration.
+;  14 r19-start, the earlier runtime with 0 stored first (the review's patch).
+;
+; Every PROG but 13 and 14 starts a scene's main at its first turn (Errata
+; 10); until Errata 10 they ran its first block in the scene change.
 ;
 ; Each owner sits at the same address in both scenes' arms of the union, so
 ; one layout file serves both scenes and PROG 2's shared dispatch enters the
@@ -66,13 +76,29 @@ DEF NEST EQU PROG == 8 || PROG == 9
 DEF HIT EQU PROG == 10 || PROG == 11
 DEF CMP_A EQU E9 && HIT         ; A's dispatch: K (ahead of J) and phase 4 emit `go`
 DEF CMP_B EQU E9 && M_ON        ; B's: K (ahead of J) and M (behind it)
-DEF POSW EQU CMP_A || CMP_B     ; some dispatch reads wEmitPos
+DEF ST EQU PROG >= 12 && PROG <= 14 ; r19-start: B's main emits in its first block
+; Errata 10: a scene's main's first block runs at the main's first turn, in
+; the scene's first tick (04 §3 ▸ Lifecycle; the interpreter's start_scene
+; makes the generator and its first turn steps it). Until Errata 10 this
+; include ran it in the scene change itself (phase 5, or before tick 0),
+; which PROG 13 and 14 keep as calibrations.
+DEF EARLY EQU PROG == 13 || PROG == 14
+DEF ST_MAIN EQU PROG == 12      ; main stores its own number, at its turn
+DEF ST_ZERO EQU PROG == 14      ; the review's patch to the early run: 0 first
+DEF CMP_SB EQU ST               ; B's dispatch compares before the scene's `on go` raise
+DEF POSW EQU CMP_A || CMP_B || CMP_SB ; some dispatch reads wEmitPos
 
 ; Errata 9: walk positions, numbered in walk order where a compare needs
-; them (the scene's trails would come first; none of them emits here).
-DEF POS_K EQU 4                 ; K's `on press a`
-DEF POS_J EQU 6                 ; J's `on go`, the record a raise reaches
-DEF POS_M EQU 7                 ; M's `on press b`
+; them: a scene's own trails per scene, each kind's program-wide above
+; every scene's. Errata 10: 0 is before every turn (a new scene's main's
+; first block, run by the scene change).
+DEF POS_START EQU 0
+DEF POS_BPB EQU 3               ; scene B's `on press b` (r19-start)
+DEF POS_BGO EQU 4               ; scene B's `on go`, a record a raise reaches
+DEF POS_BMAIN EQU 5             ; scene B's main
+DEF POS_K EQU 8                 ; K's `on press a`
+DEF POS_J EQU 10                ; J's `on go`, the record a raise reaches
+DEF POS_M EQU 11                ; M's `on press b`
 DEF POS_P4 EQU $FF              ; phase 4: after every turn
 
 SECTION "Header", ROM0[$0100]
@@ -124,6 +150,7 @@ ENDC
 DEF SC_MAIN EQU 4
 DEF SB_X EQU 1
 DEF SB_Y EQU 2
+DEF SC_GO EQU 6         ; B (r19-start): the scene's `on go`, a T record
 DEF LK_PRESS EQU 14     ; L: `on press a`, an R record (its body yields)
 DEF JK_GO EQU 16        ; J: `on go`, a T record after its link at +14
 DEF SITE EQU %00000001  ; L's suspend site: bit 0
@@ -336,9 +363,13 @@ ENDC
 ; Runtime (§10's scene change, reduced): A = the scene. The union cleared,
 ; and (Errata 8, 9) wSuspend by its own store, since it lies outside the
 ; union, beside the vars; wRaisedH is $FFFF here already, since RAISE_UNMARK
-; has run. Then the new scene's records initialized, the dispatch vector set
-; (Errata 8), and its main's first block run, as the interpreter's
-; start_scene does.
+; has run. Then the new scene's records initialized, its main's R record
+; with its resume at the main's entry, and the dispatch vector set (Errata
+; 8). Errata 10: the main's first block runs at the main's first turn, in
+; the new scene's first tick (04 §3 ▸ Lifecycle: the new scene starts next
+; tick), as the interpreter's does; until Errata 10 this said "and its main's
+; first block run, as the interpreter's start_scene does", which was untrue
+; (start_scene only makes the generator), and ran it here (EARLY keeps it).
 SceneStart:
 	ld [wScene], a
 	ld c, a
@@ -352,6 +383,9 @@ SceneStart:
 IF FIXED && !NOCLR
 	ld [wSuspend], a
 ENDC
+IF ST_ZERO
+	ld [wEmitPos], a    ; PROG 14: 0, before every turn, for the early-run
+ENDC                    ; main's first block (the review's patch)
 	ld a, c
 	ld [wSceneRec], a   ; +0 the scene id
 	ld de, wSceneRec
@@ -367,7 +401,8 @@ ELSE
 	ld [wRaisedH], a
 	ld [wRaisedH + 1], a
 ENDC
-	jp ScnAMain
+	ld hl, ScnAMain
+	jr .main
 .b
 IF FIXED && !STALE
 	ld a, LOW(EmitGoB)
@@ -377,7 +412,17 @@ IF FIXED && !STALE
 ENDC
 	ld a, 6             ; x: u8 = 6 (y: u16 = 0, cleared)
 	ld [wSceneRec + SB_X], a
-	jp ScnBMain
+	ld hl, ScnBMain
+.main
+IF EARLY
+	jp hl               ; the first block run here, in the scene change
+ELSE
+	ld a, h             ; main's R record: its entry, run at its first turn
+	ld [wSceneRec + SC_MAIN], a
+	ld a, l
+	ld [wSceneRec + SC_MAIN + 1], a
+	ret
+ENDC
 
 Phase3:
 	ld a, [wScene]
@@ -536,6 +581,10 @@ Phase3B:
 	ld de, wSceneRec
 	CW_D ScnBEvery
 	ON_PRESS BTN_START, ScnBStart
+IF ST
+	ON_PRESS BTN_B, ScnBPressB
+	CW_T SC_GO
+ENDC
 	CW_R SC_MAIN
 	CW_SLOT wK, KWalk
 	CW_SLOT wJ, JWalk
@@ -568,6 +617,18 @@ IF M_ON
 	ld a, 4
 	call SpawnAt
 ENDC
+IF ST
+	; r19-start: `emit go` in main's first block. Errata 10: the block runs
+	; at main's first turn, so it stores main's number like any block at its
+	; turn, behind the scene's `on go`. PROG 13 runs it in the scene change
+	; with nothing stored (a stale position); PROG 14 there with 0 stored.
+IF ST_MAIN
+	ld a, POS_BMAIN
+	ld [wEmitPos], a
+ENDC
+	ld de, wSceneRec
+	call EmitGoB
+ENDC
 ScnBLoop:
 	T7_ SC_MAIN, ScnBLoop
 
@@ -583,6 +644,24 @@ EmitGoB:
 IF VEC
 	ld de, wSceneRec
 	call ScnBGo
+ENDC
+IF ST
+	; r19-start: scene B's `on go`, a T record: the idle test, the entry,
+	; and the raise behind the position compare, since the scene's `on press
+	; b` (ahead), K (behind) and main's first block (0, ahead) emit `go`.
+	; J's raise stays static: every emitter lies ahead of J.
+	ld de, wSceneRec
+	A1K SC_GO + 2
+	ld a, [hl]
+	and a
+	jr nz, .sg
+	call ScnBGoT
+.c2
+	ld a, [wEmitPos]
+	cp POS_BGO
+	jr nc, .sg
+	EMIT_RAISE SC_GO
+.sg
 ENDC
 	EMIT_SLOT wJ, .s
 	ld de, wJ
@@ -602,6 +681,20 @@ ENDC
 .s
 	pop de
 	ret
+ENDC
+
+IF ST
+ScnBPressB:             ; scene B's `on press b { emit go }`, at its turn
+	ld a, POS_BPB
+	ld [wEmitPos], a
+	call EmitGoB
+	ret
+ScnBGoT:                ; scene B's `on go { yield; gy += 1 }`
+	T7_ SC_GO + 2, ScnBGoT1
+ScnBGoT1:
+	ld hl, wGy
+	inc [hl]
+	T10_ SC_GO + 2
 ENDC
 
 IF VEC

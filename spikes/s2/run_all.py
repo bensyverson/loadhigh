@@ -50,6 +50,11 @@
    change without its clear of wSuspend (rom/r19_scenes_noclr), B's vector
    never written (rom/r19_vec_stale), and Errata 8's one raise per dispatch
    (rom/r19_m_e8, r19_nest_e8, r19_hit_e8).
+4f. Errata 10: r19-start and r19-start2 (scene B's main emits in its first
+   block, which now runs at the main's first turn) against rom/r19_start,
+   which must agree; rom/r19_start_e9 (the block run in the scene change,
+   as include/r19_scenes.inc did until Errata 10), which must diverge on
+   r19-start2; and rom/r19_start_zero, the review's patch to that runtime.
 5. Pong in the interpreter: 3,600 ticks under each of the first key scripts,
    traces written to WORKDIR/pong-*.jsonl.
 The numeric cases are num.py's; R15 is r15.py's; the Pong comparison against
@@ -103,9 +108,14 @@ R13 = (("r13_wait", "r13-wait", False, "Errata 4: K8 raise, a T record for the y
        ("r19_nest", "r19-nest", False, "Errata 9: a nested emit inherits the position: must agree"),
        ("r19_nest_e8", "r19-nest", True, "calibration, Errata 8: the scene's inner emit raises J"),
        ("r19_hit", "r19-hit", False, "Errata 9: phase 4's emit neither raises nor marks: must agree"),
-       ("r19_hit_e8", "r19-hit", True, "calibration, Errata 8: phase 4 raises and marks"))
+       ("r19_hit_e8", "r19-hit", True, "calibration, Errata 8: phase 4 raises and marks"),
+       # Errata 10: a scene's main's first block runs at the main's first turn
+       ("r19_start", "r19-start", False, "Errata 10: main's first block at its turn: must agree"),
+       ("r19_start", "r19-start2", False, "Errata 10: after K's emit in A: must agree"),
+       ("r19_start_e9", "r19-start2", True, "calibration, the block run in the scene change reads K's place"),
+       ("r19_start_zero", "r19-start2", False, "the review's patch to that runtime (0 first): agrees too"))
 # A script run on another script's program; every other script names its own.
-PROGRAM_OF = {"r19-sw": "r19-scenes"}
+PROGRAM_OF = {"r19-sw": "r19-scenes", "r19-start2": "r19-start"}
 
 
 def sh(*cmd):
@@ -150,7 +160,8 @@ def main():
     for prog, n in (("r13-wait", 60), ("r13-for", 12), ("r13-walk", 20),
                     ("r19-susp", 20), ("r19-kill", 16), ("r19-press", 24), ("r19-freeze", 20),
                     ("r19-owner", 20), ("r19-self", 20), ("r19-scenes", 22), ("r19-sw", 22),
-                    ("r19-vec", 22), ("r19-m", 18), ("r19-nest", 18), ("r19-hit", 20)):
+                    ("r19-vec", 22), ("r19-m", 18), ("r19-nest", 18), ("r19-hit", 20),
+                    ("r19-start", 18), ("r19-start2", 18)):
         rc, out = sh(*PY, os.path.join(HERE, "interp.py"), PROGRAM_OF.get(prog, prog), prog, str(n),
                      os.path.join(work, f"{prog}.jsonl"))
         print(out)

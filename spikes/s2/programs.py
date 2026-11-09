@@ -580,6 +580,19 @@ R19_HIT = _r19_scenes_with(
                 ("spawn", "J", {}, None, None), ("spawn", "H", {}, None, None),
                 ("loop", [("yield",)])]})
 R19_HIT["vars"] = R19_SCENES["vars"] + [("arm", "u8", 0)]
+# r19-start (Errata 10, review of 2d6cf0d): scene B gains
+# `on press b { emit go }` and `on go { yield; gy += 1 }`, and its main
+# emits `go` in its first block, which the scene change runs in phase 5,
+# before the next tick's walk: the scene's `on go` is entered ahead of every
+# turn, so its yield resumes in B's first tick. r19-start: Select at 3 (B's
+# first block at 3's phase 5, its yield at 4); B at 8; A at 12. r19-start2:
+# K emits in A at 1 first, so a position left from A would be K's.
+R19_START = _r19_scenes_with(b={
+    "handlers": R19_SCENES["scenes"]["B"]["handlers"] + [
+        {"on": ("press", "b"), "body": [("emit", "go")]},
+        {"on": ("event", "go"), "body": [("yield",), ("set", "gy", "+=", "1")]}],
+    "main": [("spawn", "K", {}, None, None), ("spawn", "J", {}, None, None),
+             ("emit", "go"), ("loop", [("yield",)])]})
 
 import plat_program  # noqa: E402  (the platformer's level scene, spikes/s4/platformer.ldh)
 
@@ -588,7 +601,7 @@ PROGRAMS = {"pong": PONG, "das": DAS, "event": EVENT, "s0": S0, "plat": plat_pro
             "r19-susp": R19_SUSP, "r19-kill": R19_KILL, "r19-press": R19_PRESS,
             "r19-freeze": R19_FREEZE, "r19-owner": R19_OWNER, "r19-self": R19_SELF,
             "r19-scenes": R19_SCENES, "r19-vec": R19_VEC, "r19-m": R19_M, "r19-nest": R19_NEST,
-            "r19-hit": R19_HIT,
+            "r19-hit": R19_HIT, "r19-start": R19_START,
             **plat_program.calibrations()}
 
 
@@ -738,6 +751,9 @@ SCRIPTS = {
     "r19-nest": lambda t: {"select"} if t == 3 else {"b"} if t == 7 else {"a"} if t == 11 else set(),
     "r19-hit": lambda t: {"b"} if t == 3 else {"b", "select"} if t == 8 else {"start"} if t == 11 else
                          {"a"} if t == 15 else set(),
+    # Errata 10 (review of 2d6cf0d): r19-start2 runs on r19-start's program
+    "r19-start": lambda t: {"select"} if t == 3 else {"b"} if t == 8 else {"a"} if t == 12 else set(),
+    "r19-start2": lambda t: {"a"} if t == 1 else {"select"} if t == 3 else {"b"} if t == 8 else set(),
 }
 
 # The platformer's three scripts and their pokes (plat_scripts.py's docstring).

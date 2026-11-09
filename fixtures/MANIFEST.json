@@ -320,9 +320,23 @@
         "bytes": 14389,
         "rom": "spikes/s2/rom/r19_hit",
         "rom_agrees": true
+      },
+      "r19-start": {
+        "ticks": 18,
+        "spike_ticks": 18,
+        "bytes": 9933,
+        "rom": "spikes/s2/rom/r19_start",
+        "rom_agrees": true
+      },
+      "r19-start2": {
+        "ticks": 18,
+        "spike_ticks": 18,
+        "bytes": 9931,
+        "rom": "spikes/s2/rom/r19_start",
+        "rom_agrees": true
       }
     },
-    "trace_bytes": 5982853,
+    "trace_bytes": 6002717,
     "numeric": {
       "vectors": 361,
       "by_kind": {
