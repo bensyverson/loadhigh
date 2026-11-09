@@ -76,6 +76,8 @@ Adopted. Clarified: `suspend others { }` is relative to the *scene*: the suspend
 
 **Shifts** `<<` and `>>` keep the left operand's type; the count is any unsigned integer. A `fn` whose whole body is one shift is the accepted spelling of floor division by a power of two, which W-SHIFT-SIGNED-DIVIDE does not flag (ruled, rulings ▸ Twelfth round 10; 05 ▸ PG-3).
 
+**`&&` and `||` short-circuit, left to right** (ruled, rulings ▸ Twelfth round 28; S6 review): the right operand is evaluated only when the left does not decide the result, so `i < 8 && slots[i] != 0` never indexes out of range and its interpreter bounds check never fires. Expressions are pure (03 ▸ Callables), so the rule is observable only through the interpreter's debug checks (bounds, checked `as`, division by zero), and the ROM evaluates the same way.
+
 **Compound assignment** `x op= e` computes `x op e` in the type of `x`, not in the common type: the right operand is converted to `x`'s type first (interpreter-checked like `as`, so `hp -= d` with a `u8` `d` stays `u8` and wraps per ruling 3), and `+|=`/`-|=` saturate. (**Revision 2:** the rule lived only in part 3; moved here, check m1.)
 
 **Rounding, per operation.**

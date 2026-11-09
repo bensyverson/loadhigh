@@ -12,7 +12,7 @@ proc place(v: u8) {
   let i = first_empty()
   if i < 8 {
     slots[i] = v
-    text "{v}" at (2 * i, 8)
+    text "{v}" at (i, 8)
   }
 }
 

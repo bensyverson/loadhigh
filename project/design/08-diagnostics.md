@@ -25,7 +25,7 @@ Codes are stable identifiers; a code is never reused. `fixable` means `ldh fix` 
 | D-TASK-WITHOUT-AWAIT `fixable` | `step is a task; calling it without await discards its waits` | `write await step(d), or make step a proc` | sokoban/T:61-62 |
 | D-AWAIT-NOT-TASK `fixable` | `await on proc control(), which cannot wait` | `drop the await` | round3/respawn.tick:9 |
 | D-PROC-WAITS | `proc hurt reaches wait at :3 via say` | `declare it task and call it with await` | — |
-| D-FN-IMPURE `fixable` when every call is a statement or a whole right-hand side | `fn score_text writes field msg at :2` | `make it a proc, or return the value` | blocks/T:174-178 |
+| D-FN-IMPURE `fixable` when every call is a statement or a whole right-hand side | `fn score_text writes field msg at :2` (when a call sits inside an expression: `…; not fixable: score_text() is called inside an expression at :9`) | `make it a proc, or return the value; a proc call must be a statement or a whole right-hand side: let t = score_text()` (**Revision 5 (2026-11-08):** the proc-call note is new, so the remedy does not lead to a second error, D-PROC-IN-EXPRESSION; S6 review) | blocks/T:174-178 |
 | D-PROC-IN-EXPRESSION `fixable` | `rand(0, 1) is a proc call inside the expression if rand(0, 1) == 0 { … }` | `let r = rand(0, 1) on the line before (fix hoists it); a proc is a statement or a whole right-hand side` | check m2; 01 Pong |
 | D-INOUT-IN-TASK | `task slide takes inout cell: Cell; a task would hold the caller's address across a wait` | `take the value, or pass the actor itself` | check m3 |
 | D-LOOP-WITHOUT-WAIT | `loop in scene Play can run forever within one tick: the path if leading { … } reaches the loop head without a wait` | `add yield on that path, wait until …, or bound it with max N` | blocks/T:442-466, survey ▸ Céu |
@@ -48,10 +48,10 @@ Codes are stable identifiers; a code is never reused. `fixable` means `ldh fix` 
 | D-PROTOCOL-FIELD-READONLY | `npc.name is read-only through Talkable (declared let)` | `write it through the concrete kind, or drop let from the protocol` | rulings ▸ Fifth round 2 |
 | D-TARGETS-SHAPE | `menu targets party: record Member has no hp: u8 field` | `give the record name: text and hp: u8, or build the menu from texts` | check C3; review F14 |
 | D-PARAM-READONLY | `body is a read-only parameter of step; it writes body.grounded` | `declare it inout body: State and call step(&body, …)` | review F2 |
-| D-EXCLUSIVITY | `step(&party[i], &party[j]): two inout arguments may alias` | `pass one, or split the call` | rulings ▸ 7 |
+| D-EXCLUSIVITY | `step(&party[i], &party[j]): two inout arguments may alias` (also `animate(self, self.body): self is written by animate, and self.body is passed beside it`; **Revision 5**) | `pass one, or split the call` | rulings ▸ 7 |
 | D-SHADOWS-FIELD | `local cpu shadows field cpu` | `rename one` | calibration ▸ Tick name clash |
 | D-SHADOWS-BUILTIN | `let ticks = 0 shadows the built-in ticks` | `rename it` | 02-grammar |
-| D-UNKNOWN-FRAME `fixable` | `sprite hero has no frame run3; nearest: run1, run2` | `use run2, or add the frame to the sheet` | 09-assets |
+| D-UNKNOWN-FRAME `fixable` when exactly one name is nearest | `sprite hero has no frame jmup; nearest: jump` (**Revision 5:** was `run3; nearest: run1, run2`, two nearest names, for which the fix has no single edit) | `use jump, or add the frame to the sheet` | 09-assets |
 | D-UNKNOWN-NAME | `hurt is not declared; nearest: hurt_t, Hurt` | `declare it, or fix the spelling` | round3/respawn.tick:11 |
 | D-AMBIGUOUS-NAME | `step: std.grid.step and std.platformer.step both imported` | `write grid.step or platformer.step` | cli-design |
 | D-TEMPLATE-HOLE-NOT-ADDRESSABLE | `template stored in msg has hole {atk * 2}, which has no address` | `let d = atk * 2 first` | rpg/S:154 |

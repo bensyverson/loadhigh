@@ -1,6 +1,13 @@
 # S6 diagnostics: the catalog's messages
 
-The messages `ldh check` prints, in the format of [08-diagnostics.md](../../project/design/08-diagnostics.md), for S6's Wizard-of-Oz checker (rulings ▸ Second round 6): an agent on a third model applies the catalog to a file, prints each finding as below, and, when the subject runs `ldh fix`, applies the `fixable` edits and nothing else. Codes, wording and remedies are 08's; the rows below add the edit `ldh fix` makes and, for the ten programs under [errors/](errors/), the exact rendering. Written 2026-11-08 for leaf `rkl7BN`.
+The messages `ldh check` prints, in the format of [08-diagnostics.md](../../project/design/08-diagnostics.md), for S6's Wizard-of-Oz checker (rulings ▸ Second round 6): an agent on a third model applies the catalog to a file, prints each finding as below, and, when the subject runs `ldh fix`, applies the `fixable` edits and nothing else. Codes, wording and remedies are 08's; the rows below add the edit `ldh fix` makes and, for the ten programs under [errors/](errors/), the exact rendering. Written 2026-11-08 for leaf `rkl7BN`; revised the same day after an independent review.
+
+## How the checker finds errors
+
+1. **Parse errors come from the grammar, not from emulating it.** Run `uv run --no-cache scripts/ldh_grammar_check.py FILE` from the repo root and report the first error it prints at its line and column. When that error is one of the three recoveries (`else` at the start of a line, `and`/`or`/`not`, `a if c else b` or `c ? a : b`), render it with its code from the Spelling table; otherwise render it as `error: unexpected TOKEN; expected …` with no code. A file that does not parse gets no other finding.
+2. **Type and effect errors come from S4's pre-registered checklist** ([10-risks-spikes.md](../../project/design/10-risks-spikes.md) ▸ S4): walk it item by item over the whole file (every callable's keyword against its body; every proc call's position; every `inout` and actor argument against exclusivity; every single-kind read against its guard; every reference held across a wait; every arithmetic statement's result type and needed `as`; every `while` in a `fn` or `proc` bounded; every protocol conformance; every `menu targets` shape), then the budget and storage rules of 04 §7. Report every violation found, not only the first, so a missed error cannot pass silently.
+3. **For a code not listed below, render 08's row verbatim**, its example message with this file's names and positions substituted, and its remedy as written. Every message below is likewise 08's wording with the file's names put in; where a wording here was new it has been added to 08's row (Revision 5 there).
+4. Render only what the catalog says. Do not explain, hint, or suggest beyond the remedy.
 
 ## Rendering
 
@@ -28,7 +35,7 @@ FILE:LINE:COL in ITEM: error[CODE]: MESSAGE
 | D-TASK-WITHOUT-AWAIT `fixable` | `step is a task; calling it without await discards its waits` | `write await step(d), or make step a proc` | insert `await ` before the call |
 | D-AWAIT-NOT-TASK `fixable` | `await on proc control(), which cannot wait` | `drop the await` | delete `await ` |
 | D-PROC-WAITS | `proc hurt reaches wait at :3 via say` | `declare it task and call it with await` | — |
-| D-FN-IMPURE `fixable` when every call is a statement or a whole right-hand side | `fn bump writes Play.hits at :7` (when a call sits inside an expression, add: `; not fixable: bump() is called inside an expression at :17`) | `make it a proc, or return the value` | the declaration's `fn` → `proc`, only when no call is inside an expression |
+| D-FN-IMPURE `fixable` when every call is a statement or a whole right-hand side | `fn bump writes Play.hits at :7` (when a call sits inside an expression, add: `; not fixable: bump() is called inside an expression at :17`) | `make it a proc, or return the value; a proc call must be a statement or a whole right-hand side: let n = bump()` | the declaration's `fn` → `proc`, only when no call is inside an expression |
 | D-PROC-IN-EXPRESSION `fixable` | `rand(0, 1) is a proc call inside the expression if rand(0, 1) == 0 { … }` | `let r = rand(0, 1) on the line before (fix hoists it); a proc is a statement or a whole right-hand side` | insert `let r = CALL` on the line before the statement, at its indentation; replace the call with `r` |
 | D-INOUT-IN-TASK | `task slide takes inout cell: Cell; a task would hold the caller's address across a wait` | `take the value, or pass the actor itself` | — |
 
@@ -78,8 +85,8 @@ FILE:LINE:COL in ITEM: error[CODE]: MESSAGE
 | code | message | remedy | fixable edit |
 |---|---|---|---|
 | D-UNKNOWN-NAME | `hurt is not declared; nearest: hurt_t, Hurt` | `declare it, or fix the spelling` | — |
-| D-UNKNOWN-FRAME `fixable` | `sprite hero has no frame run3; nearest: run1, run2` | `use run2, or add the frame to the sheet` | the name → the nearest, when exactly one is nearest |
-| D-MATCH-NOT-EXHAUSTIVE `fixable` | `match on Action misses Heal, Run` | `add the arms (fix inserts them with empty bodies)` | insert `Heal => {}` and `Run => {}` before the closing `}` |
+| D-UNKNOWN-FRAME `fixable` when exactly one name is nearest | `sprite hero has no frame jmup; nearest: jump` | `use jump, or add the frame to the sheet` | `jmup` → `jump`; no edit when two names tie |
+| D-MATCH-NOT-EXHAUSTIVE `fixable` | `match on Action misses Heal, Run` | `add the arms (fix inserts them with empty bodies)` | insert one arm per missing variant before the closing `}`: `Heal(_) => {}` for a variant with one payload field (one `_` per field, the pattern form the grammar has), `Run => {}` for one without |
 | D-SHADOWS-FIELD | `local cpu shadows field cpu` | `rename one` | — |
 | D-ORDER | `handler on press a at :12 comes before field hp at :14` | `fields, then handlers, then the script` | — |
 
@@ -100,7 +107,7 @@ What the checker prints for each file in [errors/](errors/) (the injected error 
   remedy: declare it proc; call it without await
   fix: 01.ldh:8 task → proc; 01.ldh:15 delete await
 02.ldh:7:3 in fn bump: error[D-FN-IMPURE]: fn bump writes Play.hits at :7; not fixable: bump() is called inside an expression at :17
-  remedy: make it a proc, or return the value
+  remedy: make it a proc, or return the value; a proc call must be a statement or a whole right-hand side: let n = bump()
 03.ldh:27:5 in actor Hero, handler every frame: error[D-EXCLUSIVITY]: animate(self, self.body): self is written by animate, and self.body is passed beside it
   remedy: pass one, or split the call
 04.ldh:15:8 in actor Guard, handler every frame: error[D-SINGLE-KIND-UNGUARDED]: Thief.pos.x read in actor Guard, which neither spawns Thief nor tests Thief.alive

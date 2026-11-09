@@ -1,64 +1,47 @@
-# LoadHigh primer (edition 1)
-
-LoadHigh makes Game Boy games: typed state plus scripts that wait across ticks. A tick is one frame.
+# LoadHigh primer, edition 1
 
 ```ldh
 game Garden { target: dmg, edition: 1 }
 
-sprite hero 16x16 (stand, walk1, walk2) { walk: [walk1, walk2] every 8 }
-sprite slime 16x16 (s1)
-tiles garden (grass, wall, seed, pond, pond2)
-tileprops garden { solid: [wall, pond], pickup: [seed] }
-animtiles ripple (pond, pond2) every 20
-sfx pick ouch
+sprite hero 8x8 (stand, walk1, walk2) { walk: [walk1, walk2] every 8 }
+sprite slime 8x8 (s1)
+tiles garden (grass, wall, seed)
+tileprops garden { solid: [wall], pickup: [seed] }
 
 map field cell 8 ram legend {
-  '.': grass, '#': wall, 's': seed, '~': pond,
+  '.': grass, '#': wall, 's': seed,
   '@': grass spawn Hero, 'm': grass spawn Slime in slimes,
 } """
-{#*20}
-#@..s..~~..m..s....#
-{#*20}
+{#*10}
+#@.s...sm#
+#........#
+{#*10}
 """
 
-let SPEED: fx = 1.5
-var lives: u8 = 3
+fn tile(v: px) -> i16 { return v as i16 / 8 }
+fn blocked(p: v2) -> bool {
+  return props_at(field, tile(p.x), tile(p.y)).solid || props_at(field, tile(p.x + 7), tile(p.y + 7)).solid
+}
 
-fn cell(v: px) -> i16 { return (v as i16 + 8) / 8 }
-fn blocked(p: v2) -> bool { return props_at(field, cell(p.x), cell(p.y)).solid }
-
-task blink(h: Hero) { repeat 8 { h.visible = !h.visible; wait 4 } }
-
-actor Hero 16x16 hitbox 12x12 sprite hero {
-  on hit Slime {
-    lives -= 1
-    play ouch
-    if lives == 0 { goto Title }
-    await blink(self)
-  }
+actor Hero 8x8 hitbox 6x6 sprite hero {
+  on hit Slime { goto Title }
   every frame {
     var d: vel2 = (0, 0)
-    if held.left { d.x = -SPEED } else if held.right { d.x = SPEED }
+    if held.left { d.x = -1.5 } else if held.right { d.x = 1.5 }
+    if held.up { d.y = -1.5 } else if held.down { d.y = 1.5 }
     if !blocked(pos + d) { pos += d }
-    if d.x != 0 { anim walk } else { anim none }
-    let x = cell(pos.x)
-    let y = cell(pos.y)
-    if props_at(Play.map, x, y).pickup {
-      settile(Play.map, x, y, garden.grass)
+    if d.x != 0 { anim walk } else { anim none; frame = stand }
+    let x = tile(pos.x + 4)
+    let y = tile(pos.y + 4)
+    if props_at(field, x, y).pickup {
+      settile(field, x, y, garden.grass)
       Play.got += 1
-      text "SEEDS {Play.got}" at (0, 0)
-      play pick
     }
   }
 }
 
-actor Slime 16x16 sprite slime {
-  dir: Dir = Dir.left
-  every 30 {
-    let r = rand(0, 3)
-    dir = r as Dir
-  }
-  every frame { if !blocked(pos + dir) { pos += dir } }
+actor Slime 8x8 sprite slime {
+  every frame { if !blocked(pos + Dir.left) { pos += Dir.left } }
 }
 pool slimes: Slime[4]
 
@@ -66,15 +49,14 @@ scene Play {
   map field
   hud top 1
   got: u8 = 0
-  on press start { suspend others { wait press start } }
-  race { wait until got == 2 } with { wait 1800 }
+  wait until got == 2
   cut fade 16 { goto Title }
 }
 
 scene Title {
+  clear(bg)
   center("GARDEN", 6)
   wait press start
-  lives = 3
   goto Play
 }
 
@@ -83,12 +65,13 @@ start Title
 
 ## Rules
 
-- Syntax: braces; a newline ends a statement; } else { stays on one line. Logic is && || ! (not and, or); the conditional is if c { a } else { b }; labels use a colon.
-- Numbers: fx is 8.8 fixed point for speeds, px 16.8 for positions; v2 is (px, px), vel2 (fx, fx); Dir is a unit v2. u8 - u8 is i16 and u8 * u8 is u16, so narrow with as u8 (checked) or as! u8 (wraps): max(0, hp - d) as u8. A u8 or wider meets fx only as (x as fx).
-- Data: enum E { a, b } (E.a), record R { x: u8 = 0 } (R(x: 1)), union U { Hit(d: u8), Miss } with an exhaustive match.
-- fn is pure; proc writes and never waits; task waits and is called with await. Call a proc, rand too, as a statement or a whole right side, never inside an expression. In fn and proc a while needs max N and loop is banned; in scripts every loop path must wait. A proc writes a caller's value through inout v: T, called f(&v); actors pass by reference.
-- Actors: fields, then handlers, then the script. Built in: pos frame flip visible anim self. A kind without a pool is single: read K.x only inside if K.alive { } or after spawn K in that script. spawn K(x: 1) in pool may fail; let s = spawn K() in pool else { return }. kill, kill s, for s in pool, pool.count. An actor of a killable kind held across a wait must be K?, narrowed after it: if let s = r { }.
-- Handlers: on press a (b start select up down left right), on release a, on hit K as k, every frame, every N, when c (as c turns true), on Ev(x) for emit Ev(1); any trigger takes a when guard. A running handler ignores its trigger. Input: held.a pressed.a released.a.
-- Waits: wait N, wait until c, wait press a, yield, await t(), race or par { } with { }, suspend others { }, cut { }, cut fade N { }.
-- Scenes: settings, then fields (reset each start), handlers, script. goto S ends the scene and its actors; var persists.
-- The screen is 20 by 18 tiles. text at (col, row), center(t, row), clear(fixed). settile needs a ram map; tile_at(m, x, y) == set.kind. Place only an animtiles base. A tick writes at most about 170 screen bytes; more needs cut.
+- Braces; newline ends a statement, ; joins two; // comments; } else { on one line. && || ! short-circuit (not and/or); if c { a } else { b } is the conditional; labels use a colon.
+- u8 i8 u16 i16 u32 i32 bool; fx is fixed 8.8, px 16.8, v2 a px pair, vel2 an fx pair; Dir up down left right is a unit v2. An untyped integer local is u8. u8 - u8 is i16 and u8 * u8 u16; narrow by as u8 (checked) or as! u8 (wraps): max(0, hp - d) as u8. x op= e keeps x's type. u8 meets fx as (x as fx). min max clamp abs sign; rand(a, b) includes b.
+- enum E { a, b } (E.a); record R { x: u8 = 0 } built R(x: 1); union U { Hit(d: u8), Miss } takes match u { Hit(d) => f(d), Miss => {} } or u is Miss. Arrays: var a: u8[3] = [1, 2, 3]; a[i]; for i in 0..3 or 0..=2; for (i, x) in a.
+- fn is pure; proc writes, never waits; task waits, called with await. Call procs, rand too, as a statement or a whole right side. fn and proc loop only by while c max N; script and task loops wait on every path or have max N. inout v: T, passed &v, lets a proc write it.
+- Actors hold fields, handlers, script. Built in: pos frame (stand, or hero.stand outside) flip visible anim self. A kind with no pool is single: read K.x in if K.alive { } or after spawn K there. spawn K in ks may fail; let k = spawn K in ks is K?, narrowed by if let; else { goto S } makes it K. Spawns and freed slots act next tick. kill, kill k, for k in ks, ks.count. A kind with any kill is killable: hold one across a wait only as K?.
+- At most 40 objects, 10 per line; 8x8 is 1, 16x16 is 2. Draw still art as tiles.
+- on press a (b start select up down left right), on release a, on hit K as k (on first overlap), every frame, every N, when c (turns true), on Ev for emit Ev; when c guards any. Busy handlers ignore triggers. held.a pressed.a released.a.
+- wait N (ticks are frames), yield, await t(), race or par { } with { }, suspend others { }, cut { }.
+- Scenes hold settings, fields (reset each start), handlers, script. goto S ends the scene and its actors but leaves the picture; var persists. The first tick draws free; others write under about 170 screen bytes, so redraw in cut.
+- The screen is 20 by 18 tiles. text "HP {hp:3}" at (col, row), center(t, row), clear(bg), clear(fixed). A legend spawn sits at its cell's top-left. settile needs a ram map. animtiles a (f1, f2) every N animates tile f1.
