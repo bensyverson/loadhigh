@@ -34,15 +34,15 @@ task choose(m: party.Index) -> Action {             // Back on B from the top me
     if act == Choice.Pick(index: 0) {               // GAP G7
       let t = await menu targets foes axis horizontal
       match t {
-        Pick(k) => { return Action.Fight(who: m, target: k as foes.Index) }
-        Back => {}
+        .Pick(k) => { return Action.Fight(who: m, target: k as foes.Index) }
+        .Back => {}
       }
     } else if act == Choice.Pick(index: 1) {
       if party[m].kind != Class.MAGE { continue }
       let s = await menu ["FIRE  4", "HEAL  3"] at (8, 13)
       match s {
-        Back => { continue }
-        Pick(j) => {
+        .Back => { continue }
+        .Pick(j) => {
           let sp = j as spells.Row                  // G37: ruled (Twelfth round 7)
           if party[m].mp < spells[sp].mp {
             await say "Not enough MP."
@@ -51,16 +51,16 @@ task choose(m: party.Index) -> Action {             // Back on B from the top me
           if sp == spells.FIRE { return Action.Fire(who: m) }
           let a = await menu targets party axis vertical
           match a {
-            Pick(k) => { return Action.Heal(who: m, target: k as party.Index) }
-            Back => {}
+            .Pick(k) => { return Action.Heal(who: m, target: k as party.Index) }
+            .Back => {}
           }
         }
       }
     } else if act == Choice.Pick(index: 2) {
       let a = await menu targets party axis vertical
       match a {
-        Pick(k) => { return Action.Potion(who: m, target: k as party.Index) }
-        Back => {}
+        .Pick(k) => { return Action.Potion(who: m, target: k as party.Index) }
+        .Back => {}
       }
     } else {
       return Action.Run(who: m)
@@ -85,13 +85,13 @@ fn first_living_foe() -> foes.Index {
 
 task act(a: Action) {
   match a {
-    Fight(who, target) => {
+    .Fight(who, target) => {
       let t = if foes[target].hp > 0 { target } else { first_living_foe() }
       await say "{party[who].name} attacks!"
       let r = rand(0, party[who].atk / 4)
       await hurt_foe(t, max(1, party[who].atk * 2 - foes[t].def + r) as u8)
     }
-    Fire(who) => {
+    .Fire(who) => {
       if party[who].mp < 4 { await say "Not enough MP."; return }
       party[who].mp -= 4
       await say "{party[who].name} casts FIRE!"
@@ -112,8 +112,8 @@ task enemy_attack(f: foes.Index) {
 
 fn speed(f: Fighter) -> u8 {
   match f {
-    Ally(i) => { return party[i].spd }
-    Enemy(i) => { return foes[i].spd }
+    .Ally(i) => { return party[i].spd }
+    .Enemy(i) => { return foes[i].spd }
   }
 }
 
@@ -143,7 +143,7 @@ task round() -> Outcome {
   while i < 2 max 8 {                               // GAP G9
     if party[i].hp == 0 { i += 1; continue }
     let a = await choose(i as party.Index)
-    if a is Back {
+    if a is .Back {
       if i > 0 { i -= 1 }                           // B on a top menu returns to the previous member
     } else {
       plan[i] = a
@@ -154,8 +154,8 @@ task round() -> Outcome {
   let n = by_speed(&order)
   for k in 0..n {
     match order[k] {
-      Ally(m) => { if party[m].hp > 0 { await act(plan[m]) } }
-      Enemy(f) => { if foes[f].hp > 0 { await enemy_attack(f) } }
+      .Ally(m) => { if party[m].hp > 0 { await act(plan[m]) } }
+      .Enemy(f) => { if foes[f].hp > 0 { await enemy_attack(f) } }
     }
     if !any(foes, it.hp > 0) { return Outcome.won }
     if !any(party, it.hp > 0) { return Outcome.lost }

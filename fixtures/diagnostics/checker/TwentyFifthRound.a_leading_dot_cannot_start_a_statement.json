@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "TwentyFifthRound.test_a_leading_dot_cannot_start_a_statement",
+  "code": "D-SYNTAX",
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:3: D-SYNTAX: unexpected `.`; expected one of ALLOW, ANIM, AWAIT, BREAK, CONTINUE, CUT, EMIT, FOR"
+}

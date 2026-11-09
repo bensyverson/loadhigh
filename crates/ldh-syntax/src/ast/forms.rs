@@ -63,6 +63,12 @@ pub enum PatternShape<'a> {
         path: Vec<Name<'a>>,
         subs: Option<Vec<Pattern<'a>>>,
     },
+    /// `.Heal(t)`, `.down`: a variant or member of the matched value's type
+    /// (rulings ▸ Twenty-fifth round 1).
+    Member {
+        name: Name<'a>,
+        subs: Option<Vec<Pattern<'a>>>,
+    },
     /// `(a, b)`.
     Tuple(Vec<Pattern<'a>>),
 }
@@ -82,6 +88,13 @@ impl<'a> Pattern<'a> {
             };
         }
         match self.0.tokens().next() {
+            Some(t) if t.kind == TokenKind::Dot => match self.0.words().next() {
+                Some(name) => PatternShape::Member {
+                    name,
+                    subs: self.0.has_token(TokenKind::LParen).then(subs),
+                },
+                None => PatternShape::Wildcard,
+            },
             Some(t) if t.kind == TokenKind::LParen => PatternShape::Tuple(subs()),
             Some(t) if t.kind == TokenKind::Ident => {
                 let name = Name {

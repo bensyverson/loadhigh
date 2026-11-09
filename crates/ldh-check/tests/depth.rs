@@ -160,7 +160,7 @@ fn nested_whiles_if_values_and_sub_patterns_check() {
     };
     let subs = |n: usize| {
         format!(
-            "union Out {{ Wrap(i: u8), Nothing }}\nfn f(o: Out) -> u8 {{\n  match o {{\n    Wrap({}n{}) => {{ return 1 }}\n    Nothing => {{ return 0 }}\n  }}\n  return 0\n}}\n",
+            "union Out {{ Wrap(i: u8), Nothing }}\nfn f(o: Out) -> u8 {{\n  match o {{\n    .Wrap({}n{}) => {{ return 1 }}\n    .Nothing => {{ return 0 }}\n  }}\n  return 0\n}}\n",
             "(n, ".repeat(n),
             ")".repeat(n)
         )

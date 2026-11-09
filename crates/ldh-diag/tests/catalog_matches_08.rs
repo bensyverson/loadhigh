@@ -250,6 +250,42 @@ fn templates_render_08_examples_byte_for_byte() {
     }
 }
 
+/// The code span after `also ` in a message cell: a row's second wording
+/// (open question 18).
+fn also_span(line: &str) -> Option<String> {
+    let cells = cells(line);
+    let message = cells.get(1)?;
+    let after_first = &message[message.find('`')? + 1..];
+    let rest = &after_first[after_first.find('`')? + 1..];
+    let also = rest.find("also `")?;
+    first_span(&rest[also..])
+}
+
+#[test]
+fn second_templates_render_08_also_examples() {
+    let text = design_08();
+    let mut seen = 0;
+    for &code in Code::ALL {
+        if code.also_template().is_none() {
+            continue;
+        }
+        seen += 1;
+        let line = text
+            .lines()
+            .find(|l| l.starts_with(&format!("| {} ", code.name())))
+            .unwrap_or_else(|| panic!("{}: no row in 08", code.name()));
+        let d = Diagnostic::from_catalog_also(code, example_span(), code.also_example_args())
+            .unwrap_or_else(|e| panic!("{}: {e:?}", code.name()));
+        assert_eq!(
+            Some(d.message),
+            also_span(line),
+            "{}: also wording",
+            code.name()
+        );
+    }
+    assert!(seen >= 2, "D-EXCLUSIVITY and D-UNKNOWN-NAME carry one");
+}
+
 #[test]
 fn every_example_argument_fills_a_hole() {
     for &code in Code::ALL {

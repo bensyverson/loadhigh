@@ -24,14 +24,17 @@
 use ldh_diag::Diagnostic;
 use ldh_syntax::Parse;
 
+mod args;
 mod binary;
 mod builtins;
 mod check;
 mod effects;
 mod exclusivity;
 mod expr;
+mod implicit;
 mod items;
 mod members;
+mod mismatch;
 mod nearest;
 mod patterns;
 mod program;

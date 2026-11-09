@@ -5,8 +5,8 @@
   "line": null,
   "column": null,
   "contains": [
-    "Fight(_, _)"
+    ".Fight(_, _)"
   ],
   "lacks": [],
-  "checker_message": "4:5: D-PATTERN-MISSING-PAYLOAD: pattern Fight matches no value: Action.Fight (who, target) carries a payload; write Fight(_, _) to ignore it (ldh fix writes it), or bind the fields"
+  "checker_message": "4:5: D-PATTERN-MISSING-PAYLOAD: pattern .Fight matches no value: Action.Fight (who, target) carries a payload; write .Fight(_, _) to ignore it (ldh fix writes it), or bind the fields"
 }

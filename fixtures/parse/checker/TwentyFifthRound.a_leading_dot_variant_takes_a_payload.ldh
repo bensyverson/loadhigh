@@ -1,0 +1,5 @@
+union Action { Fight(target: u8), Fire, Heal(target: u8), Run }
+proc f() {
+  let a: Action = .Fight(target: 1)
+  let b = Action.Heal(target: 2)
+}

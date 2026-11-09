@@ -30,7 +30,7 @@ fn unit(i: usize, last: bool) -> String {
          \x20 if d > 3 && r.a < 10 {{\n    r.a = (h{i}(r.a) / 2) as u8\n  }}\n\
          \x20 let s: i16 = r.b - 1\n\
          {next}}}\n\
-         proc q{i}(u: U{i}) {{\n  match u {{\n    Hit{i}(n) => {{ g{i} = n }}\n    Miss{i} => {{ g{i} = 0 }}\n  }}\n}}\n\
+         proc q{i}(u: U{i}) {{\n  match u {{\n    .Hit{i}(n) => {{ g{i} = n }}\n    .Miss{i} => {{ g{i} = 0 }}\n  }}\n}}\n\
          task t{i}() {{\n  while K.alive {{\n    K.hp = K.hp + 1\n    yield\n  }}\n}}\n"
     )
 }

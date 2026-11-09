@@ -57,6 +57,7 @@ pub(super) fn at_expr_start(p: &Parser) -> bool {
             | T::Tilde
             | T::Bang,
         ) => true,
+        Some(T::Dot) => !p.dot_touches_operand(),
         _ => false,
     }
 }
@@ -174,9 +175,18 @@ fn cmp_expr(p: &mut Parser) {
         range_expr(p);
         p.finish();
     } else if p.at_word("is") {
+        // `x is .Fire` or `x is Action.Fire` (open question 35).
         p.start_at(cp, N::IsExpr);
         p.bump();
-        p.name();
+        if p.at(T::Dot) && !p.dot_touches_operand() {
+            p.bump();
+            p.name();
+        } else {
+            p.name();
+            if p.expect(T::Dot, "`.`") {
+                p.name();
+            }
+        }
         p.finish();
     }
 }
@@ -247,6 +257,10 @@ fn postfix(p: &mut Parser) {
         if link && !p.wrap_fits(cp) {
             return;
         }
+        // A `.` with a space before it starts an implicit member, not a link.
+        if p.at(T::Dot) && !p.dot_touches_operand() {
+            return;
+        }
         let nested = match p.kind() {
             Some(T::Dot) => {
                 let map = p.nth_text(1) == "map" && !p.nth_term(1);
@@ -309,6 +323,12 @@ fn primary(p: &mut Parser) -> bool {
                 }
                 p.expect(T::RParen, "`)`");
                 p.finish();
+            });
+        }
+        Some(T::Dot) if !p.dot_touches_operand() => {
+            node(p, N::ImplicitMember, |p| {
+                p.bump();
+                p.name();
             });
         }
         Some(T::LBrack) => {

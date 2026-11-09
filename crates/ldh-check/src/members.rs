@@ -2,7 +2,7 @@
 //! rules (D-SINGLE-KIND-UNGUARDED, D-NOT-SINGLE-KIND).
 
 use ldh_diag::Code;
-use ldh_syntax::ast::{Expr, FieldExpr, Node};
+use ldh_syntax::ast::{Expr, FieldExpr, Name, Node};
 
 use crate::builtins;
 use crate::check::{Checker, Owner};
@@ -82,7 +82,7 @@ impl<'a> Checker<'a, '_> {
                     (false, Some(def)) => {
                         let key = self.key(n.0);
                         self.out.resolutions.insert(key, Resolution::Item(def));
-                        return self.def_member(def, text, name.text, n.0, access);
+                        return self.def_member(def, text, name, n.0, access);
                     }
                     _ => self.expr(Expr::Name(n)),
                 }
@@ -99,16 +99,23 @@ impl<'a> Checker<'a, '_> {
         self.member_type(&base_ty, name.text)
     }
 
-    /// `D.member` for a declaration D.
-    fn def_member(&mut self, def: Def, d: &str, member: &str, at: Node<'a>, access: &str) -> Ty {
+    /// `D.member` for a declaration D; `Mood.nosuch` is D-UNKNOWN-NAME.
+    fn def_member(
+        &mut self,
+        def: Def,
+        d: &str,
+        member_name: Name<'a>,
+        at: Node<'a>,
+        access: &str,
+    ) -> Ty {
+        let member = member_name.text;
         match def {
             Def::Kind if member == "alive" => Ty::Bool,
             Def::Kind => {
                 self.single_kind(d, at, &format!("{access} read"), Some(member));
                 self.member_type(&Ty::Kind(d.to_owned()), member)
             }
-            Def::Enum => Ty::Enum(d.to_owned()),
-            Def::Union => Ty::Union(d.to_owned()),
+            Def::Enum | Def::Union => self.qualified_member(def, d, member_name),
             Def::Scene => self
                 .syms
                 .scenes

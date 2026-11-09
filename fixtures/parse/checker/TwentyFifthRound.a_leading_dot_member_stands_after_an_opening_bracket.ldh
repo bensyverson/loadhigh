@@ -1,0 +1,4 @@
+let L: Dir[2] = [.up, .down]
+proc f() {
+  g((.up), .left)
+}

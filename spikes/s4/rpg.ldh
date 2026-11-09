@@ -146,10 +146,10 @@ proc new_game() {
 fn cell_pos(c: Cell) -> v2 { return (c.x * 16, c.y * 16) }
 
 fn held_dir() -> Dir {
-  if held.up { return Dir.up }
-  if held.down { return Dir.down }
-  if held.left { return Dir.left }
-  return Dir.right
+  if held.up { return .up }
+  if held.down { return .down }
+  if held.left { return .left }
+  return .right
 }
 
 fn any_dir_held() -> bool { return held.up || held.down || held.left || held.right }
@@ -186,8 +186,8 @@ fn nth_living_member(k: u8) -> party.Index {
 
 fn speed(f: Fighter) -> u8 {
   match f {
-    Ally(i) => { return party[i].spd }
-    Enemy(i) => { return foes[i].spd }
+    .Ally(i) => { return party[i].spd }
+    .Enemy(i) => { return foes[i].spd }
   }
 }
 
@@ -277,9 +277,9 @@ actor Hero: Gridded 16x16 sprite hero {
 
 proc face(h: Hero, d: Dir) {
   grid.face(h, d)
-  if d == Dir.up { h.anim = hero.walk_up }   // GAP G5: setting another actor's animation
-  if d == Dir.down { h.anim = hero.walk_down }
-  if d == Dir.left || d == Dir.right { h.anim = hero.walk_side; h.flip = d == Dir.left }
+  if d == .up { h.anim = hero.walk_up }   // GAP G5: setting another actor's animation
+  if d == .down { h.anim = hero.walk_down }
+  if d == .left || d == .right { h.anim = hero.walk_side; h.flip = d == .left }
 }
 
 task arrive(h: Hero) {
@@ -298,7 +298,7 @@ task arrive(h: Hero) {
 task inn() {
   let c = await dialog "Rest for 10G?" choice ["YES", "NO"]
   match c {
-    Pick(i) => {
+    .Pick(i) => {
       if i == 0 {
         if gold >= INN_COST {
           gold -= INN_COST
@@ -309,7 +309,7 @@ task inn() {
         }
       }
     }
-    Back => {}
+    .Back => {}
   }
 }
 
@@ -351,20 +351,20 @@ task choose(m: party.Index) -> Action {
     // GAP G8: no conditional `disabled` entry; 4 (past the last item) stands for "none"
     let c = await menu ["FIGHT", "MAGIC", "ITEM", "RUN"] at (1, 14) wrap disabled [if potions == 0 { 2 } else { 4 }]
     match c {
-      Back => { return Action.Back }
-      Pick(i) => {
+      .Back => { return Action.Back }
+      .Pick(i) => {
         if i == 0 {
           let t = await menu targets foes axis horizontal
           match t {
-            Pick(k) => { return Action.Fight(target: k as foes.Index) }
-            Back => { continue }
+            .Pick(k) => { return Action.Fight(target: k as foes.Index) }
+            .Back => { continue }
           }
         } else if i == 1 {
           if party[m].kind != classes.MAGE { continue }
           let s = await menu ["FIRE  4", "HEAL  3"] at (8, 14)
           match s {
-            Back => { continue }
-            Pick(j) => {
+            .Back => { continue }
+            .Pick(j) => {
               if j == 0 {
                 if party[m].mp < 4 { await say "Not enough MP."; continue }
                 return Action.Fire
@@ -372,16 +372,16 @@ task choose(m: party.Index) -> Action {
               if party[m].mp < 3 { await say "Not enough MP."; continue }
               let a = await menu targets party axis vertical
               match a {
-                Pick(k) => { return Action.Heal(target: k as party.Index) }
-                Back => { continue }
+                .Pick(k) => { return Action.Heal(target: k as party.Index) }
+                .Back => { continue }
               }
             }
           }
         } else if i == 2 {
           let a = await menu targets party axis vertical
           match a {
-            Pick(k) => { return Action.Potion(target: k as party.Index) }
-            Back => { continue }
+            .Pick(k) => { return Action.Potion(target: k as party.Index) }
+            .Back => { continue }
           }
         } else {
           return Action.Run
@@ -406,7 +406,7 @@ task hit_member(t: party.Index, d: u8) {
 // Returns true when the party escaped.
 task act(who: party.Index, a: Action) -> bool {
   match a {
-    Fight(target) => {
+    .Fight(target) => {
       let t = if foes[target].hp > 0 { target } else { first_living_foe() }   // specs R1: replaced
       await msg("{party[who].name} attacks!")
       let r = rand(0, party[who].atk / 4)
@@ -414,7 +414,7 @@ task act(who: party.Index, a: Action) -> bool {
       play hit_sfx
       await hit_foe(t, d)
     }
-    Fire => {
+    .Fire => {
       if party[who].mp < 4 { await msg("Not enough MP."); return false }
       party[who].mp -= 4
       await msg("{party[who].name} casts FIRE!")
@@ -425,7 +425,7 @@ task act(who: party.Index, a: Action) -> bool {
         }
       }
     }
-    Heal(target) => {
+    .Heal(target) => {
       if party[who].mp < 3 { await msg("Not enough MP."); return false }
       if party[target].hp == 0 { await msg("Nothing happens."); return false }
       party[who].mp -= 3
@@ -433,19 +433,19 @@ task act(who: party.Index, a: Action) -> bool {
       play heal_sfx
       await msg("{party[target].name} recovers HP.")
     }
-    Potion(target) => {
+    .Potion(target) => {
       if potions == 0 || party[target].hp == 0 { await msg("Nothing happens."); return false }
       potions -= 1
       heal(&party[target], 30)
       play heal_sfx
       await msg("{party[target].name} drinks a potion.")
     }
-    Run => {
+    .Run => {
       let r = rand(0, 1)
       if r == 0 { play flee_sfx; await msg("Got away!"); return true }
       await msg("Couldn't escape!")
     }
-    Back => {}
+    .Back => {}
   }
   return false
 }
@@ -466,7 +466,7 @@ task round() -> Outcome {
   while i < 2 max 8 {                                  // GAP G9: `max` counts B presses too
     if party[i].hp == 0 { i += 1; continue }
     let a = await choose(i as party.Index)
-    if a is Back {
+    if a is .Back {
       if i > 0 { i -= 1 }                              // B on a top menu: back to the previous member
     } else {
       plan[i] = a
@@ -477,13 +477,13 @@ task round() -> Outcome {
   let n = build_order(&order)
   for k in 0..n {
     match order[k] {
-      Ally(m) => {
+      .Ally(m) => {
         if party[m].hp > 0 {
           let fled = await act(m, plan[m])
           if fled { return Outcome.fled }
         }
       }
-      Enemy(f) => {
+      .Enemy(f) => {
         if foes[f].hp > 0 { await enemy_attack(f) }
       }
     }

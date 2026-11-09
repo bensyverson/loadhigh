@@ -6,5 +6,5 @@
   "column": 10,
   "contains": [],
   "lacks": [],
-  "checker_message": "3:10: D-PATTERN-MISSING-PAYLOAD: pattern Heal matches no value: Action.Heal (target) carries a payload; write Heal(_) to ignore it (ldh fix writes it), or bind the fields"
+  "checker_message": "3:10: D-PATTERN-MISSING-PAYLOAD: pattern .Heal matches no value: Action.Heal (target) carries a payload; write .Heal(_) to ignore it (ldh fix writes it), or bind the fields"
 }

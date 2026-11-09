@@ -10,17 +10,39 @@ use crate::builtins;
 use crate::check::{Checker, LocalKind, Owner};
 use crate::program::Resolution;
 use crate::symbols::Def;
-use crate::ty::{IntTy, Ty};
+use crate::ty::Ty;
 
 impl<'a> Checker<'a, '_> {
     pub fn assign(&mut self, a: AssignStmt<'a>) {
         let Some(place) = a.place() else { return };
         let target = self.place(place, true);
         let Some(value) = a.value() else { return };
-        let v = self.expr(value);
-        if !a.is_compound() {
-            let name = place.0.text();
-            self.check_value(&target, &v, value, name, a.0);
+        if a.is_compound() {
+            self.expr(value);
+            return;
+        }
+        let v = self.expr_expecting(value, &target);
+        let what = self.place_kind(place);
+        self.check_value(&target, &v, value, what, place.0.text(), a.0);
+    }
+
+    /// What a place is, for D-NARROWING and D-TYPE-MISMATCH: a `local`, a
+    /// program-wide `var`, or a `field` (rulings ▸ Twenty-fourth round 1).
+    fn place_kind(&self, p: Place<'a>) -> &'static str {
+        let Some(base) = p.base() else {
+            return "field";
+        };
+        if !p.segments().is_empty() {
+            return "field";
+        }
+        if self.local(base.text).is_some() {
+            "local"
+        } else if self.owner_field(base.text).is_some() {
+            "field"
+        } else if self.syms.def(base.text) == Some(Def::Var) {
+            "var"
+        } else {
+            "field"
         }
     }
 
@@ -189,9 +211,17 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// Checks that a value of type `v` (the expression `e`) fits a place of
-    /// type `target` named `name`; `stmt` is the statement, where a
-    /// narrowing is reported.
-    pub fn check_value(&mut self, target: &Ty, v: &Ty, e: Expr<'a>, name: &str, stmt: Node<'a>) {
+    /// type `target` named `name`, a `what` (`local`, `var`, `field`, `let`);
+    /// `stmt` is the statement, where a narrowing is reported.
+    pub fn check_value(
+        &mut self,
+        target: &Ty,
+        v: &Ty,
+        e: Expr<'a>,
+        what: &str,
+        name: &str,
+        stmt: Node<'a>,
+    ) {
         let lit = e.syntax().text();
         let range = |c: &mut Self, ty: &str, max: &str| {
             c.report_at(
@@ -224,37 +254,39 @@ impl<'a> Checker<'a, '_> {
                     _ => {}
                 }
             }
-            (Ty::Int(t), Ty::Int(f)) if !f.fits_in(*t) => self.narrowing(stmt, f, t, lit, name),
-            (Ty::Fx, Ty::Px) => {
-                let d = self.diagnostic_narrowing(stmt, "px", "fx", lit, name);
-                self.out.diags.push(d);
+            (Ty::Int(t), Ty::Int(f)) if !f.fits_in(*t) => {
+                let (from, to) = (f.to_string(), t.to_string());
+                self.narrowing(stmt, &from, &to, lit, what, name);
             }
-            _ => {}
+            (Ty::Fx, Ty::Px) => self.narrowing(stmt, "px", "fx", lit, what, name),
+            _ => {
+                self.check_mismatch(target, v, e, &format!("{what} {name}"));
+            }
         }
     }
 
-    fn narrowing(&mut self, stmt: Node<'a>, from: &IntTy, to: &IntTy, expr: &str, name: &str) {
-        let d = self.diagnostic_narrowing(stmt, &from.to_string(), &to.to_string(), expr, name);
-        self.out.diags.push(d);
-    }
-
-    fn diagnostic_narrowing(
-        &self,
+    fn narrowing(
+        &mut self,
         stmt: Node<'a>,
         from: &str,
         to: &str,
         expr: &str,
+        what: &str,
         name: &str,
-    ) -> ldh_diag::Diagnostic {
+    ) {
         let (start, end) = stmt.range();
-        // 08's template says "field"; the place may be a var or a local,
-        // which the template cannot say (11 ▸ open question 18).
-        self.diagnostic(
+        self.report(
             Code::Narrowing,
             start,
             end,
-            &[("from", from), ("expr", expr), ("to", to), ("field", name)],
-        )
+            &[
+                ("from", from),
+                ("expr", expr),
+                ("to", to),
+                ("what", what),
+                ("field", name),
+            ],
+        );
     }
 
     fn inexact(&mut self, at: Node<'a>, lit: &str, ty: &str, v: &Fixed) {

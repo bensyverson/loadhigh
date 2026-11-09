@@ -17,6 +17,8 @@
 //      folds each keyword literal into IDENT). A keyword literal alone would match the
 //      start of a longer word where no IDENT may stand: `variable` read as `var iable`,
 //      `gameboy` as `game boy` (rulings ▸ Twenty-third round 1).
+//   4. LDOT. A `.` that does not touch a name, a literal or a closing bracket before it
+//      starts an implicit member, `.down`; the postlexer retags it (open question 36).
 //
 // Where a parser state takes both a contextual keyword and a name, the keyword wins:
 // `anim = 3` at a statement's start is an anim statement gone wrong, not an assignment
@@ -25,7 +27,7 @@
 // Everything that is a *contextual* keyword in 02-grammar.md (at, row, top, hold,
 // expect, …) is an anonymous literal here and lexes as IDENT anywhere else.
 
-%declare TERM
+%declare TERM LDOT
 
 start: (item (TERM item)*)? TERM?
 
@@ -218,7 +220,10 @@ menu_src: "[" expr ("," expr)* ","? TERM? "]" | "targets" expr
 menu_opt: "at" "(" expr "," expr ")" | "wrap" | "axis" ("horizontal" | "vertical")
         | "disabled" "[" expr ("," expr)* "]" | "cursor" IDENT | "start" expr
 
-pattern: "_" | path ("(" pattern ("," pattern)* ")")? | "(" pattern ("," pattern)* ")" | literal
+// A member or variant is `.name` (its type from the matched value) or `Type.name`; a bare
+// name binds (rulings ▸ Twenty-fifth round 1).
+pattern: "_" | path ("(" pattern ("," pattern)* ")")? | LDOT IDENT ("(" pattern ("," pattern)* ")")?
+       | "(" pattern ("," pattern)* ")" | literal
 
 // ---- expressions -----------------------------------------------------------
 
@@ -226,7 +231,8 @@ pattern: "_" | path ("(" pattern ("," pattern)* ")")? | "(" pattern ("," pattern
 ?or_expr: and_expr | or_expr "||" and_expr
 ?and_expr: not_expr | and_expr "&&" not_expr
 ?not_expr: "!" not_expr | cmp_expr
-?cmp_expr: range_expr | range_expr cmp_op range_expr | range_expr "is" IDENT
+// `is` takes a variant as a pattern names one, `.Fire` or `Action.Fire` (open question 35).
+?cmp_expr: range_expr | range_expr cmp_op range_expr | range_expr "is" (LDOT IDENT | IDENT "." IDENT)
 cmp_op: "<" | "<=" | ">" | ">=" | "==" | "!="
 ?range_expr: bit_expr | bit_expr (".." | "..=") bit_expr
 ?bit_expr: shift_expr | bit_expr ("&" | "^" | "|") shift_expr
@@ -243,7 +249,12 @@ cmp_op: "<" | "<=" | ">" | ">=" | "==" | "!="
 // D-RESERVED-NAME, unless what precedes is one of the three names.
 !button_field: postfix "." "start"
 // Bare `map` is the current scene's map, `Level.map` a named scene's (rulings ▸ Twelfth round 3).
+// `.down`, `.Fight(target: t)`: an implicit member, typed by the expected type alone
+// (rulings ▸ Twenty-fifth round 1 and 5; 03 ▸ Inference). LDOT is a `.` that does not
+// touch a name, a literal or a closing bracket before it; the postlexer retags it, so
+// `dialog.show()` stays a field access, never `dialog` of `.show()` (open question 36).
 ?primary: literal | IDENT | "map" -> scene_map
+        | LDOT IDENT -> implicit_member
         | "(" expr ")" -> paren_expr  // a node, so `(held).start` is not `held.start`
         | "(" expr ("," expr)+ ")"
         | "[" (expr ("," expr)* ","? TERM?)? "]"

@@ -198,38 +198,37 @@ fn a_let_protocol_field_is_read_only_through_the_protocol() {
 #[test]
 fn a_match_names_every_variant() {
     expect(
-        "union A { Hit(d: u8), Miss, Dodge }\nfn f(a: A) -> u8 {\n  match a {\n    Hit(_) => { return 1 }\n  }\n  return 0\n}\n",
+        "union A { Hit(d: u8), Miss, Dodge }\nfn f(a: A) -> u8 {\n  match a {\n    .Hit(_) => { return 1 }\n  }\n  return 0\n}\n",
         "D-MATCH-NOT-EXHAUSTIVE",
         3,
         3,
     );
     clean(
-        "union A { Hit(d: u8), Miss }\nfn f(a: A) -> u8 {\n  match a {\n    Hit(d) => { return d }\n    Miss => { return 0 }\n  }\n  return 0\n}\n",
+        "union A { Hit(d: u8), Miss }\nfn f(a: A) -> u8 {\n  match a {\n    .Hit(d) => { return d }\n    .Miss => { return 0 }\n  }\n  return 0\n}\n",
     );
     clean(
-        "enum E { a, b }\nfn f(e: E) -> u8 {\n  match e {\n    a => { return 1 }\n    _ => { return 0 }\n  }\n  return 0\n}\n",
+        "enum E { a, b }\nfn f(e: E) -> u8 {\n  match e {\n    .a => { return 1 }\n    _ => { return 0 }\n  }\n  return 0\n}\n",
     );
 }
 
 #[test]
 fn a_bare_payload_variant_matches_nothing() {
     expect(
-        "union A { Hit(d: u8), Miss }\nfn f(a: A) -> u8 {\n  match a {\n    Hit => { return 1 }\n    Miss => { return 0 }\n  }\n  return 0\n}\n",
+        "union A { Hit(d: u8), Miss }\nfn f(a: A) -> u8 {\n  match a {\n    .Hit => { return 1 }\n    .Miss => { return 0 }\n  }\n  return 0\n}\n",
         "D-PATTERN-MISSING-PAYLOAD",
         4,
         5,
     );
     // The slip reports once: the arm still counts toward exhaustiveness.
     let got = diags(
-        "union A { Hit(d: u8), Miss }\nfn f(a: A) -> u8 {\n  match a {\n    Hit => { return 1 }\n    Miss => { return 0 }\n  }\n  return 0\n}\n",
+        "union A { Hit(d: u8), Miss }\nfn f(a: A) -> u8 {\n  match a {\n    .Hit => { return 1 }\n    .Miss => { return 0 }\n  }\n  return 0\n}\n",
     );
     assert_eq!(got.len(), 1, "{got:?}");
-    expect(
-        "union A { door(d: u8), Miss }\nproc f() {\n  let door = 3\n}\n",
-        "D-PATTERN-MISSING-PAYLOAD",
-        3,
-        7,
-    );
+    // Changed by rulings ▸ Twenty-fifth round 1: a bare name in a pattern
+    // always binds, so this was D-PATTERN-MISSING-PAYLOAD under 03's
+    // withdrawn rule (a single name resolved to a variant first) and is
+    // now a binding named door.
+    clean("union A { door(d: u8), Miss }\nproc f() {\n  let door = 3\n}\n");
 }
 
 #[test]
@@ -344,21 +343,21 @@ fn a_narrowed_sub_pattern_covers_nothing() {
     let unions = "union In { Fire, Ice }\nunion Out { Wrap(i: In), Nothing }\n";
     let arms = |a: &str| {
         format!(
-            "{unions}fn f(o: Out) -> u8 {{\n  match o {{\n{a}    Nothing => {{ return 0 }}\n  }}\n  return 0\n}}\n"
+            "{unions}fn f(o: Out) -> u8 {{\n  match o {{\n{a}    .Nothing => {{ return 0 }}\n  }}\n  return 0\n}}\n"
         )
     };
     // Each arm narrows; together they cover Wrap, but the checker does not
     // search for that (rulings ▸ Twenty-fifth round 3).
     expect(
-        &arms("    Wrap(Fire) => { return 1 }\n    Wrap(Ice) => { return 2 }\n"),
+        &arms("    .Wrap(.Fire) => { return 1 }\n    .Wrap(.Ice) => { return 2 }\n"),
         "D-MATCH-NOT-EXHAUSTIVE",
         4,
         3,
     );
     clean(&arms(
-        "    Wrap(Fire) => { return 1 }\n    Wrap(_) => { return 2 }\n",
+        "    .Wrap(.Fire) => { return 1 }\n    .Wrap(_) => { return 2 }\n",
     ));
-    clean(&arms("    Wrap(i) => { return 1 }\n"));
+    clean(&arms("    .Wrap(i) => { return 1 }\n"));
 }
 
 #[test]

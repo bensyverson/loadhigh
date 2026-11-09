@@ -11,8 +11,8 @@ scene Battle {
   loop {
     let c = await menu ["FIGHT", "RUN"] wrap axis vertical
     match c {
-      Pick(i) => { await act(i as party.Index) }
-      Back => { continue }
+      .Pick(i) => { await act(i as party.Index) }
+      .Back => { continue }
     }
     let dmg = await roll_damage()
     score +|= dmg as u32

@@ -1,10 +1,14 @@
-//! Patterns: binders, variants with payloads (D-PATTERN-MISSING-PAYLOAD)
-//! and the exhaustiveness of `match` (D-MATCH-NOT-EXHAUSTIVE), 03 ▸ Unions.
+//! Patterns: binders, members and variants (`.Heal(t)`, `Action.Heal(t)`),
+//! payloads (D-PATTERN-MISSING-PAYLOAD) and the exhaustiveness of `match`
+//! (D-MATCH-NOT-EXHAUSTIVE), 03 ▸ Unions. A bare name always binds (rulings ▸
+//! Twenty-fifth round 1), except that one naming a member of the matched
+//! value's type is D-BARE-MEMBER (open question 37).
 
 use ldh_diag::Code;
 use ldh_syntax::ast::{MatchStmt, Name, Pattern, PatternShape};
 
 use crate::check::{Checker, Local, LocalKind};
+use crate::implicit::Members;
 use crate::symbols::VariantSig;
 use crate::ty::Ty;
 
@@ -14,10 +18,10 @@ impl<'a> Checker<'a, '_> {
         match p.shape() {
             PatternShape::Path { path, subs: None } if path.len() == 1 => {
                 let name = path[0];
-                if self.syms.is_plain_member(name.text, decl == "match") {
-                    return;
-                }
-                if self.missing_payload(p, &path, ty) {
+                if let Some(members) = Members::of(ty)
+                    && self.has_member(members, name.text)
+                {
+                    self.report_bare_member(name, members);
                     return;
                 }
                 let decl = format!("{decl} {}", name.text);
@@ -30,6 +34,15 @@ impl<'a> Checker<'a, '_> {
                     },
                 );
             }
+            PatternShape::Path { path, subs } if path.len() == 1 => {
+                // `Heal(t)`: never a binder, since a binder has no payload.
+                let name = path[0];
+                let variant = self.variant_in(ty, name.text);
+                if let (Some(members), Some(_)) = (Members::of(ty), &variant) {
+                    self.report_bare_member(name, members);
+                }
+                self.bind_subs(subs.unwrap_or_default(), variant.as_ref(), kind, decl);
+            }
             PatternShape::Path { path, subs: None } => {
                 self.missing_payload(p, &path, ty);
             }
@@ -38,12 +51,12 @@ impl<'a> Checker<'a, '_> {
                 subs: Some(subs),
             } => {
                 let variant = self.variant_of(&path, ty).map(|(_, v)| v.clone());
-                for (i, sub) in subs.into_iter().enumerate() {
-                    let fty = variant
-                        .as_ref()
-                        .and_then(|v| v.fields.get(i))
-                        .map_or(Ty::Unknown, |f| f.ty.clone());
-                    self.bind_pattern(sub, &fty, kind, decl);
+                self.bind_subs(subs, variant.as_ref(), kind, decl);
+            }
+            PatternShape::Member { name, subs } => {
+                let variant = self.member_pattern(p, name, subs.is_some(), ty);
+                if let Some(subs) = subs {
+                    self.bind_subs(subs, variant.as_ref(), kind, decl);
                 }
             }
             PatternShape::Tuple(subs) => {
@@ -55,89 +68,124 @@ impl<'a> Checker<'a, '_> {
         }
     }
 
-    /// The variant a pattern path names: in the qualifying union, else in
-    /// the matched value's union, else the first union that declares it.
-    fn variant_of(&self, path: &[Name<'a>], ty: &Ty) -> Option<(&'a str, &VariantSig<'a>)> {
-        let name = path.last()?.text;
-        let union = match (path.len(), ty) {
-            (2, _) => Some(path[0].text),
-            (_, Ty::Union(u)) => Some(u.as_str()),
-            _ => None,
-        };
-        match union {
-            Some(u) => {
-                let (uname, vs) = self.syms.unions.get_key_value(u)?;
-                vs.iter().find(|v| v.name == name).map(|v| (*uname, v))
-            }
-            None => self
-                .syms
-                .unions
-                .iter()
-                .find_map(|(u, vs)| vs.iter().find(|v| v.name == name).map(|v| (*u, v))),
+    /// Binds a variant's sub-patterns, typed by its payload fields in order.
+    fn bind_subs(
+        &mut self,
+        subs: Vec<Pattern<'a>>,
+        variant: Option<&VariantSig<'a>>,
+        kind: LocalKind,
+        decl: &str,
+    ) {
+        for (i, sub) in subs.into_iter().enumerate() {
+            let fty = variant
+                .and_then(|v| v.fields.get(i))
+                .map_or(Ty::Unknown, |f| f.ty.clone());
+            self.bind_pattern(sub, &fty, kind, decl);
         }
     }
 
-    /// D-PATTERN-MISSING-PAYLOAD: a bare name for a variant with a payload.
-    /// True when reported.
-    fn missing_payload(&mut self, p: Pattern<'a>, path: &[Name<'a>], ty: &Ty) -> bool {
-        let Some(last) = path.last() else {
-            return false;
+    /// The variant named `name` of the union `ty` names, if any.
+    fn variant_in(&self, ty: &Ty, name: &str) -> Option<VariantSig<'a>> {
+        let Some(Members::Union(u)) = Members::of(ty) else {
+            return None;
         };
-        let candidates: Vec<(&str, VariantSig<'a>)> = match (path.len(), ty) {
-            (1, Ty::Union(_)) | (2, _) => self
-                .variant_of(path, ty)
-                .filter(|(_, v)| !v.fields.is_empty())
-                .map(|(u, v)| (u, v.clone()))
-                .into_iter()
-                .collect(),
-            _ => self
-                .syms
-                .payload_variants(last.text)
-                .into_iter()
-                .map(|(u, v)| (u, v.clone()))
-                .collect(),
+        self.syms
+            .unions
+            .get(u)?
+            .iter()
+            .find(|v| v.name == name)
+            .cloned()
+    }
+
+    /// `.name` against the matched type: D-UNKNOWN-NAME when the type lacks
+    /// it, D-PATTERN-MISSING-PAYLOAD when a payload variant is written
+    /// without sub-patterns. The variant, for its sub-patterns.
+    fn member_pattern(
+        &mut self,
+        p: Pattern<'a>,
+        name: Name<'a>,
+        has_subs: bool,
+        ty: &Ty,
+    ) -> Option<VariantSig<'a>> {
+        let members = Members::of(ty)?;
+        if !self.has_member(members, name.text) {
+            self.unknown_member(members.name(), name);
+            return None;
+        }
+        let variant = self.variant_in(ty, name.text)?;
+        if !has_subs && !variant.fields.is_empty() {
+            let union = members.name().to_owned();
+            self.report_missing_payload(p, &union, &variant);
+        }
+        Some(variant)
+    }
+
+    /// The variant a qualified pattern path names: in the qualifying union,
+    /// else in the matched value's union.
+    fn variant_of(&self, path: &[Name<'a>], ty: &Ty) -> Option<(&'a str, &VariantSig<'a>)> {
+        let name = path.last()?.text;
+        let union = match (path.len(), ty) {
+            (2, _) => path[0].text,
+            (_, Ty::Union(u)) => u.as_str(),
+            _ => return None,
         };
-        let Some((union, first)) = candidates.first() else {
-            return false;
+        let (uname, vs) = self.syms.unions.get_key_value(union)?;
+        vs.iter().find(|v| v.name == name).map(|v| (*uname, v))
+    }
+
+    /// D-PATTERN-MISSING-PAYLOAD for `Action.Heal`, a qualified payload
+    /// variant with no sub-patterns.
+    fn missing_payload(&mut self, p: Pattern<'a>, path: &[Name<'a>], ty: &Ty) {
+        if path.len() != 2 {
+            return;
+        }
+        let Some((union, variant)) = self
+            .variant_of(path, ty)
+            .filter(|(_, v)| !v.fields.is_empty())
+            .map(|(u, v)| (u, v.clone()))
+        else {
+            return;
         };
-        let payload = first
+        self.report_missing_payload(p, union, &variant);
+    }
+
+    /// Reports D-PATTERN-MISSING-PAYLOAD on `p`, a pattern for `variant` of
+    /// `union` written without its payload; the fix writes one `_` per field.
+    fn report_missing_payload(&mut self, p: Pattern<'a>, union: &str, variant: &VariantSig<'a>) {
+        let payload = variant
             .fields
             .iter()
             .map(|f| format!("{}: {}", f.name, f.ty))
             .collect::<Vec<_>>()
             .join(", ");
-        let binds = first
+        let binds = variant
             .fields
             .iter()
             .map(|f| f.name)
             .collect::<Vec<_>>()
             .join(", ");
         let (start, end) = p.syntax().range();
-        let mut d = self.diagnostic(
-            Code::PatternMissingPayload,
-            start,
-            end,
-            &[
-                ("variant", last.text),
-                ("ty", union),
-                ("payload", &payload),
-                ("binds", &binds),
-            ],
-        );
-        let arity = first.fields.len();
-        if candidates.iter().all(|(_, v)| v.fields.len() == arity) {
-            let written = p.syntax().text();
-            let wildcards = vec!["_"; arity].join(", ");
-            d = d
-                .with_fix(
-                    self.parse.span(start, end),
-                    written,
-                    format!("{written}({wildcards})"),
-                )
-                .expect("D-PATTERN-MISSING-PAYLOAD is fixable");
-        }
+        let written = p.syntax().text();
+        let wildcards = vec!["_"; variant.fields.len()].join(", ");
+        let d = self
+            .diagnostic(
+                Code::PatternMissingPayload,
+                start,
+                end,
+                &[
+                    ("variant", variant.name),
+                    ("ty", union),
+                    ("payload", &payload),
+                    ("binds", &binds),
+                ],
+            )
+            .with_fix(
+                self.parse.span(start, end),
+                written,
+                format!("{written}({wildcards})"),
+            )
+            .expect("D-PATTERN-MISSING-PAYLOAD is fixable");
         self.out.diags.push(d);
-        true
     }
 
     pub fn match_stmt(&mut self, m: MatchStmt<'a>) {
@@ -163,10 +211,7 @@ impl<'a> Checker<'a, '_> {
     fn irrefutable(&self, p: Pattern<'a>) -> bool {
         match p.shape() {
             PatternShape::Wildcard => true,
-            PatternShape::Path { path, subs: None } if path.len() == 1 => {
-                !self.syms.is_plain_member(path[0].text, true)
-                    && self.syms.payload_variants(path[0].text).is_empty()
-            }
+            PatternShape::Path { path, subs: None } => path.len() == 1,
             PatternShape::Tuple(subs) => subs.into_iter().all(|s| self.irrefutable(s)),
             _ => false,
         }
@@ -192,30 +237,29 @@ impl<'a> Checker<'a, '_> {
                 continue;
             }
             let Some(p) = arm.pattern() else { continue };
-            match p.shape() {
+            let (last, subs, bare) = match p.shape() {
                 PatternShape::Wildcard => return,
-                PatternShape::Path { path, subs } => {
-                    let Some(last) = path.last() else { continue };
-                    // A sub-pattern that does not match every value narrows
-                    // the arm, which then covers nothing (rulings ▸
-                    // Twenty-fifth round 3).
-                    let narrowed = subs
-                        .as_ref()
-                        .is_some_and(|s| !s.iter().all(|p| self.irrefutable(*p)));
-                    if narrowed {
-                        continue;
-                    }
-                    if names.contains(&last.text) {
-                        covered.push(last.text);
-                    } else if path.len() == 1
-                        && subs.is_none()
-                        && !self.syms.is_plain_member(last.text, true)
-                        && self.syms.payload_variants(last.text).is_empty()
-                    {
-                        return; // a binder catches everything
-                    }
-                }
-                _ => {}
+                PatternShape::Path { path, subs } => match path.last() {
+                    Some(last) => (last.text, subs, path.len() == 1),
+                    None => continue,
+                },
+                PatternShape::Member { name, subs } => (name.text, subs, false),
+                _ => continue,
+            };
+            // A sub-pattern that does not match every value narrows the
+            // arm, which then covers nothing (rulings ▸ Twenty-fifth round 3).
+            if subs
+                .as_ref()
+                .is_some_and(|s| !s.iter().all(|p| self.irrefutable(*p)))
+            {
+                continue;
+            }
+            if names.contains(&last) {
+                // A bare member is D-BARE-MEMBER, and still counts for its
+                // member, so the slip reports once.
+                covered.push(last);
+            } else if bare && subs.is_none() {
+                return; // a binder catches everything
             }
         }
         let missing: Vec<&str> = names.into_iter().filter(|n| !covered.contains(n)).collect();

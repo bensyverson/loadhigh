@@ -332,6 +332,31 @@ impl<'a> Parser<'a> {
         self.lines.span(self.file, self.src, start, end)
     }
 
+    /// The current token is a `.` that directly follows, with no space, a
+    /// token that can end an operand: a word, a literal or a closing bracket.
+    /// Such a `.` is a field access; any other starts an implicit member,
+    /// `.down` (rulings ▸ Twenty-fifth round 1; open question 36).
+    pub fn dot_touches_operand(&self) -> bool {
+        if self.kind() != Some(TokenKind::Dot) || self.pos == 0 {
+            return false;
+        }
+        let prev = self.tokens[self.sig[self.pos - 1]];
+        prev.end() == self.cur_range().0
+            && matches!(
+                prev.kind,
+                TokenKind::Ident
+                    | TokenKind::Int
+                    | TokenKind::Hex
+                    | TokenKind::Bin
+                    | TokenKind::Fixed
+                    | TokenKind::String
+                    | TokenKind::RawString
+                    | TokenKind::Char
+                    | TokenKind::RParen
+                    | TokenKind::RBrack
+            )
+    }
+
     /// The span of the token `n` back (1 = the token just bumped).
     pub fn prev_range(&self, n: usize) -> (usize, usize) {
         let t = self.tokens[self.sig[self.pos - n]];

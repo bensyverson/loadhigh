@@ -11,5 +11,5 @@
   "lacks": [
     "Hit(_"
   ],
-  "checker_message": "5:5: D-PATTERN-MISSING-PAYLOAD: pattern Hit matches no value: A.Hit (d) and B.Hit (d, e) carry a payload; write one _ per field of the variant meant to ignore it, or bind the fields"
+  "checker_message": "5:5: D-PATTERN-MISSING-PAYLOAD: pattern .Hit matches no value: A.Hit (d) and B.Hit (d, e) carry a payload; write one _ per field of the variant meant to ignore it, or bind the fields"
 }

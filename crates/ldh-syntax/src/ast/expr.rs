@@ -24,6 +24,8 @@ views! {
     SpawnExpr = SpawnExpr;
     AwaitExpr = AwaitExpr;
     SceneMap = SceneMap;
+    /// `.down`: an enum member or union variant named by the expected type.
+    ImplicitMember = ImplicitMember;
     /// One argument of a call: `x`, `label: x` or `&place`.
     Arg = Arg;
     /// An assignable path: `a`, `a.b`, `a[i].b`.
@@ -52,6 +54,7 @@ pub enum Expr<'a> {
     Spawn(SpawnExpr<'a>),
     Await(AwaitExpr<'a>),
     SceneMap(SceneMap<'a>),
+    Member(ImplicitMember<'a>),
 }
 
 impl<'a> Expr<'a> {
@@ -75,6 +78,7 @@ impl<'a> Expr<'a> {
             N::SpawnExpr => Expr::Spawn(SpawnExpr(n)),
             N::AwaitExpr => Expr::Await(AwaitExpr(n)),
             N::SceneMap => Expr::SceneMap(SceneMap(n)),
+            N::ImplicitMember => Expr::Member(ImplicitMember(n)),
             _ => return None,
         })
     }
@@ -98,6 +102,7 @@ impl<'a> Expr<'a> {
             Expr::Spawn(e) => e.0,
             Expr::Await(e) => e.0,
             Expr::SceneMap(e) => e.0,
+            Expr::Member(e) => e.0,
         }
     }
 }
@@ -311,8 +316,22 @@ impl<'a> IsExpr<'a> {
         nth_expr(self.0, 0)
     }
 
+    /// The variant tested: `Fire` in `x is .Fire` and in `x is Action.Fire`.
     pub fn variant(&self) -> Option<Name<'a>> {
         last_word(self.0).filter(|w| w.text != "is")
+    }
+
+    /// The union named before the variant, in `x is Action.Fire`.
+    pub fn qualifier(&self) -> Option<Name<'a>> {
+        let words: Vec<Name<'a>> = self.0.words().skip_while(|w| w.text != "is").collect();
+        (words.len() == 3).then(|| words[1])
+    }
+}
+
+impl<'a> ImplicitMember<'a> {
+    /// The member's name, after the dot.
+    pub fn name(&self) -> Option<Name<'a>> {
+        self.0.words().next()
     }
 }
 

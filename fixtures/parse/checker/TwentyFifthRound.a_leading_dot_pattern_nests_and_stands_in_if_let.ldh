@@ -1,0 +1,10 @@
+union O { wrap(e: E), nothing }
+enum E { fire, ice }
+fn f(o: O) -> u8 {
+  if let .wrap(e) = o { return 1 }
+  match o {
+    .wrap(.fire) => { return 2 }
+    _ => { return 3 }
+  }
+  return 0
+}

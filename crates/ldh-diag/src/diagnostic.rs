@@ -41,6 +41,9 @@ pub enum TemplateError {
     /// A template holds a misspelled hole (`{Task}`); 08's wording is
     /// byte-checked, so this means the catalog itself is wrong.
     MalformedHole { code: Code, hole: String },
+    /// [`Diagnostic::from_catalog_also`] on a code whose row has no second
+    /// wording.
+    NoSecondTemplate { code: Code },
 }
 
 impl TemplateError {
@@ -90,9 +93,32 @@ impl Diagnostic {
         primary: Span,
         args: &[(&str, &str)],
     ) -> Result<Self, TemplateError> {
+        Self::from_templates(code, code.message_template(), primary, args)
+    }
+
+    /// As [`Diagnostic::from_catalog`], with the row's second message
+    /// wording, the one 08 gives after "also" (D-EXCLUSIVITY's written actor,
+    /// D-UNKNOWN-NAME with no nearest name); the remedy is the row's one.
+    pub fn from_catalog_also(
+        code: Code,
+        primary: Span,
+        args: &[(&str, &str)],
+    ) -> Result<Self, TemplateError> {
+        let message = code
+            .also_template()
+            .ok_or(TemplateError::NoSecondTemplate { code })?;
+        Self::from_templates(code, message, primary, args)
+    }
+
+    fn from_templates(
+        code: Code,
+        message_template: &str,
+        primary: Span,
+        args: &[(&str, &str)],
+    ) -> Result<Self, TemplateError> {
         let error = |e| TemplateError::new(code, e);
         let mut used = vec![false; args.len()];
-        let message = fill_marking(code.message_template(), args, &mut used).map_err(error)?;
+        let message = fill_marking(message_template, args, &mut used).map_err(error)?;
         let remedy = fill_marking(code.remedy_template(), args, &mut used).map_err(error)?;
         check_args(args, &used).map_err(error)?;
         Ok(Diagnostic {

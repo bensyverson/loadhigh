@@ -86,7 +86,7 @@ FILE:LINE:COL in ITEM: error[CODE]: MESSAGE
 |---|---|---|---|
 | D-UNKNOWN-NAME | `hurt is not declared; nearest: hurt_t, Hurt` | `declare it, or fix the spelling` | — |
 | D-UNKNOWN-FRAME `fixable` when exactly one name is nearest | `sprite hero has no frame jmup; nearest: jump` | `use jump, or add the frame to the sheet` | `jmup` → `jump`; no edit when two names tie |
-| D-MATCH-NOT-EXHAUSTIVE `fixable` | `match on Action misses Heal, Run` | `add the arms (fix inserts them with empty bodies)` | insert one arm per missing variant before the closing `}`: `Heal(_) => {}` for a variant with one payload field (one `_` per field, the pattern form the grammar has), `Run => {}` for one without |
+| D-MATCH-NOT-EXHAUSTIVE `fixable` | `match on Action misses Heal, Run` | `add the arms (fix inserts them with empty bodies)` | insert one arm per missing variant before the closing `}`: `.Heal(_) => {}` for a variant with one payload field (one `_` per field, the pattern form the grammar has), `.Run => {}` for one without |
 | D-SHADOWS-FIELD | `local cpu shadows field cpu` | `rename one` | — |
 | D-RESERVED-NAME | `on is a reserved word`; for `hud` and `messages` the checker adds what the word opens: `proc hud: hud is a reserved word (it opens a scene's HUD declaration, hud top 1)` | `rename it` | — |
 | D-ORDER | `handler on press a at :12 comes before field hp at :14` | `fields, then handlers, then the script` | — |

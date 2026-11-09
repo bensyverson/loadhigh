@@ -1,5 +1,17 @@
 # S6 freeze
 
+## Edition 4 (2026-11-09), Swift-style members, no re-run
+
+Rewritten for rulings ▸ Twenty-fifth round 1 and 2 (leaf `4iXlod`): an enum member or union variant is written `.name` where its type is expected, or `Type.name` anywhere, and a bare name in a pattern binds. Ben ruled that this does not void S6 and that no re-run is made ("the primer needs a bump"). The primer's one rule line about enums and unions now teaches `E.a` or `.a` with an expected type, `match u { .Hit(d) => f(d), .Miss => {} }`, `u is .Miss`, and that bare pattern names bind; nothing else in it changed. It is 1,700 tokens, at the 1,700 cap (`python3 -I scripts/tokcount.py spikes/s6/primer.md`), and parses under `scripts/ldh_grammar_check.py`. diagnostics.md's D-MATCH-NOT-EXHAUSTIVE row writes the inserted arms `.Heal(_) => {}` and `.Run => {}`; nothing else in it changed. harness.md and the ten programs are unchanged: none of the ten uses an enum or a union.
+
+SHA-256 (`shasum -a 256`):
+
+```
+6144229c3c2a1966b3cec0f0ec272226ec387e8df4f3ebfb47c6bec7e773ad87  spikes/s6/primer.md
+6b0441804d89291e7158473847e29b83df4c12e24771c8dfc09bff3e0d15b99d  spikes/s6/harness.md
+47e10d34267d117e73f66ac7d88918f6920dc5e2c51d9c37c1762e8ec3c89c6d  spikes/s6/diagnostics.md
+```
+
 ## Edition 3 (2026-11-09), after the re-run
 
 Frozen by the main thread after S6's re-run passed under rulings ▸ Sixteenth round 1. The primer gains five surgical additions answering the re-run's guesses beyond the primer and its checker findings (Sixteenth round 2): a bare `spawn K in ks` does nothing when full; `(x as px)`; `fn`/`proc`/`task` top-level only; fields, then handlers, then a script; `none` reserved. It is 1,672 tokens under a cap raised to 1,700 (`python3 -I scripts/tokcount.py spikes/s6/primer.md`), and parses under `scripts/ldh_grammar_check.py`. harness.md, diagnostics.md and the ten programs are unchanged (harness.md's freeze note still names 1,650, edition 2's cap). No S6 run has been made against edition 3.

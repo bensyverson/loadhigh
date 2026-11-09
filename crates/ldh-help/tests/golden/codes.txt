@@ -13,10 +13,12 @@ ldh help <CODE> shows one code's page:
   D-RECURSION                      error    {kind} {name} calls itself via {via}
   D-LITERAL-RANGE                  error    {value} does not fit {ty} (max {max}) in {place}
   D-NEGATE-UNSIGNED                error    -{operand} negates an unsigned {ty}; write the widening out
-  D-NARROWING                      error    assigning {from} ({expr}) to {to} field {field} loses bits
+  D-NARROWING                      error    assigning {from} ({expr}) to {to} {what} {field} loses bits
+  D-TYPE-MISMATCH                  error    expected {want} in {place}, found {got} ({expr})
   D-MIXED-WIDTH                    error    {a_ty} {a} with {b_ty} {b}: {b_ty} holds {range}
   D-MATCH-NOT-EXHAUSTIVE           error    match on {ty} misses {missing}
-  D-PATTERN-MISSING-PAYLOAD        error    pattern {variant} matches no value: {ty}.{variant} carries a payload ({payload})
+  D-PATTERN-MISSING-PAYLOAD        error    pattern .{variant} matches no value: {ty}.{variant} carries a payload ({payload})
+  D-BARE-MEMBER                    error    {name} is a {what} of {ty}, written .{name}; a bare name is never a member or variant
   D-OPTIONAL-UNCHECKED             error    {name} may be none here ({reason})
   D-ANNOTATION-NEEDED              error    the type of {name} is not known here: {why}
   D-OPTIONAL-VALUE                 error    {ty}? is not a type; only actor references and Dir are optional

@@ -117,6 +117,9 @@ pub enum NodeKind {
     IndexExpr,
     CallExpr,
     SceneMap,
+    /// `.down`, `.Fight`: an enum member or union variant typed by the
+    /// expected type (rulings ▸ Twenty-fifth round 1).
+    ImplicitMember,
     Literal,
     NameRef,
     ParenExpr,

@@ -98,11 +98,15 @@ K6 reads true until phase 5, while `for`, `any`, `emit` and phase 4 now skip a s
 
 03 ▸ Parameters rejects `animate(self, self.body)` when `animate` writes `self`, so an actor argument the callee writes overlaps every path through that actor, and S6's program 03 expects that. The S4 corpus has `show_rival(self, who, 60, 255)` (`spikes/s4/raster.ldh:99`), where `show_rival(a: Actor, who: u8, …)` writes `a.visible` and `a.pos` and `who` is the actor's own `u8` field: by the rule as written it is D-EXCLUSIVITY, yet the corpus is meant to check clean, and through `a: Actor` the callee cannot reach `who` at all. Options: (a) whole actor, always (the corpus line is wrong); (b) **a protocol-typed parameter overlaps only the protocol's fields and the root `Actor`'s**, a concrete kind the whole actor; (c) field-granular for every parameter, from the callee's written fields (part 2's effect facts), which would accept S6's 03, since `animate` writes only `frame`. **Recommendation: (b)**: sound by the type alone, keeps S6's 03, accepts the corpus. ldh-check implements (b), marked provisional.
 
+> **Since the ruling (2026-11-09, leaf `4iXlod`):** (b) is in 03 ▸ Parameters (Revision 17) and 08's D-EXCLUSIVITY row, and no longer marked provisional in `crates/ldh-check/src/exclusivity.rs`.
+
 ### 18. Catalog templates that hold one of 08's wordings (found 2026-11-09, leaf YMuyXe) — ruled 2026-11-09
 
 > **Ruled:** as recommended (Twenty-fourth round 1). Applying it is leaf `4iXlod`, question 19 leaf `MtMvWz` ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-fourth round).
 
 Three codes have a second wording in 08 that the catalog's one template cannot print. D-NARROWING says `… to {to} field {field}`, but the place may be a `var` or a local (S6's 06 renders `to u8 var hp`); D-EXCLUSIVITY's Revision 5 wording (`self is written by animate, and self.body is passed beside it`) has no template, so ldh-check fills the first and replaces the message; D-UNKNOWN-NAME always prints `; nearest: …`, with nothing to say when no name is near (ldh-check prints `none`). **Recommendation:** give D-NARROWING a `{what}` hole (`field`, `var`, `local`), let a catalog row carry a second template for an "also" wording, and make D-UNKNOWN-NAME's nearest clause optional.
+
+> **Since the ruling (2026-11-09, leaf `4iXlod`):** applied in 08 (Revision 17) and `crates/ldh-diag`: D-NARROWING takes `{what}` (`field`, `var`, `local`, and `let` for a top-level constant); a row may carry a second message template with its own example arguments, sharing the remedy (`Code::also_template`, `Diagnostic::from_catalog_also`), held to 08's "also" wording by `catalog_matches_08.rs`; D-EXCLUSIVITY's written-actor wording and D-UNKNOWN-NAME without a nearest name (`hurt is not declared`) are the two such rows. ldh-check no longer replaces a message or prints `nearest: none`.
 
 ### 19. Names the S4 corpus invents at its gaps (found 2026-11-09, leaf YMuyXe) — ruled 2026-11-09
 
@@ -116,11 +120,15 @@ The corpus is to check clean, but at marked gaps it uses names no part declares:
 
 05 lists `sign` and 01 uses it (`vx += sign(vx)`), but no part gives its result type. `spikes/s4/scroller.ldh:185` writes `sign(dx) * 0.5` with an `i16` `dx`: if `sign` keeps its operand's type that is D-MIXED-WIDTH (04 ▸ 6: an `i16` with `fx`). **Recommendation: `sign` returns `i8`** (its values are −1, 0 and 1), which mixes exactly with `fx` and `px`. ldh-check does this, provisional.
 
+> **Since the ruling (2026-11-09, leaf `4iXlod`):** in 04 §6 (Revision 16), and no longer marked provisional in `crates/ldh-check/src/builtins.rs`.
+
 ### 21. No code for a plain type mismatch (found 2026-11-09, leaf YMuyXe) — ruled 2026-11-09
 
 > **Ruled:** as recommended, with a fix offered wherever the conversion is evident (Twenty-fourth round 3). Applying it is leaf `4iXlod`, question 19 leaf `MtMvWz` ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-fourth round).
 
 03 ▸ Asset handles names D-TYPE-MISMATCH (a tile kind of another tileset), and 08 has no such row; nor does 08 have any code for `true` into a `u8`, a `Stats` into a `Cell`, or a wrong argument type. ldh-check therefore reports none of these. **Recommendation:** add D-TYPE-MISMATCH to 08, `expected {want} in {place}, found {got} ({expr})`, remedy `convert it (as), or change the declaration`.
+
+> **Since the ruling (2026-11-09, leaf `4iXlod`):** in 08 (Revision 17) and the `ldh-diag` catalog, `fixable` when the conversion is exact. ldh-check (`src/mismatch.rs`, `src/args.rs`) reports it on `let`/`var` with a written type, `=` assignments, field defaults, call arguments to a declared callable, record constructions and spawn arguments, by label or else by position. It compares kinds of type only: numbers among themselves stay D-NARROWING's and D-MIXED-WIDTH's, an optional where a reference is wanted stays D-OPTIONAL-UNCHECKED's, and Unknown never mismatches. The fix writes `e as u8` for a `bool` into an integer, the one exact `as` (04 §6); every widening is already implicit in an assignment, so no widening site needs one. An integer into an enum, which `as` checks at run time, gets the remedy alone (08 ▸ Style guide 5). Tests: `crates/ldh-check/tests/twenty_fourth_round.rs`.
 
 ### 22. Which single names a `let` pattern resolves before binding (found 2026-11-09, leaf YMuyXe) — ruled 2026-11-09
 
@@ -128,11 +136,15 @@ The corpus is to check clean, but at marked gaps it uses names no part declares:
 
 03 ▸ Unions: "a single name in a pattern resolves to a variant in scope before it is taken as a new binder", and 03 ▸ Enums writes members qualified "except as `match` patterns". The corpus binds `let down = try_move(&p, 0, 1)` (`round3-blocks.ldh:75`), `let up = …` and `let fled = …` (`rpg.ldh`), where `down`, `up` (Dir) and `fled` (Outcome) are enum members. **Recommendation:** a single name resolves to a union variant in every pattern, and to an enum member only in a `match` arm; elsewhere it binds. ldh-check does this.
 
+> **Since the ruling (2026-11-09, leaf `4iXlod`):** the Swift style is applied: 02 (Revision 16), both syntax checkers, 03 ▸ Enums and Unions (Revision 17), and ldh-check (`src/implicit.rs`, `src/patterns.rs`), where `.member` is typed only against the expected type in hand (03 ▸ Inference, rule 2) and `let d = .down` is D-ANNOTATION-NEEDED, fixable to `let d: Dir = .down` when one type declares the member. The corpus's `let down`, `let up` and `let fled` stay as written. Three cases the ruling left open are questions 35–37.
+
 ### 23. D-SINGLE-KIND-UNGUARDED in tests and top-level callables (found 2026-11-09, leaf YMuyXe) — ruled 2026-11-09
 
 > **Ruled:** as recommended (Twenty-fourth round 1). Applying it is leaf `4iXlod`, question 19 leaf `MtMvWz` ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-fourth round).
 
 The rule asks for "a dominating `spawn K` in the same owner or a guard on `K.alive`". A `test` is not an owner (Pong's P3 reads `Ball.pos.x` after `tick 2`), and a top-level `proc` runs in its callers' owners. **Recommendation:** a test is exempt (the key script makes the spawn); a top-level callable must guard or spawn within its own body, which shmup's `fire_aimed` does with `if !Ship.alive { return }`, an early exit that ldh-check counts as a guard for the rest of the block, as it counts `K.alive && …` for the right operand. ldh-check does both, provisional.
+
+> **Since the ruling (2026-11-09, leaf `4iXlod`):** in 03 ▸ Single kinds (Revision 17); ldh-check carried no provisional mark for it in code.
 
 ### 24. Whether a `repeat n` or `for` body's wait counts for loop-must-wait (found 2026-11-09, leaf 0rq6Gq) — ruled 2026-11-09
 
@@ -204,3 +216,15 @@ Neither 03 nor 04 §6 defines `-a` where `a` is `u8` or `u16`, and 08 has no cod
 ### 34. `rng NAME seeded 0` never changes (found 2026-11-09, leaf pwu13p; number provisional)
 
 The xorshift `rand` (04 ▸ 6, as drafted) maps state 0 to 0, so a stream seeded 0 returns `a` on every call. Nothing refuses the seed today. Options: (a) D-LITERAL-RANGE on `seeded 0` (the seed is a literal), (b) define seed 0 as some fixed nonzero state, (c) leave it. **Recommendation: (a)**: one check, and the remedy names any other seed.
+
+### 35. How `is` and `as` name a variant once a bare name never does (found 2026-11-09, leaf 4iXlod) — open
+
+Rulings ▸ Twenty-fifth round 1 says "a bare name is always a name … it never resolves to a member or variant", and names the places a member is written with a dot: assignments, comparisons, arguments, returns, `match` subjects and patterns. It does not name `x is Fire` (03 ▸ Unions), whose grammar took a bare `IDENT`, or `x as Fight`, a checked narrowing to a variant written where a type goes. Options for `is`: (a) **`x is .Fire` or `x is Action.Fire`, and a bare `x is Fire` does not parse**: one spelling of a variant everywhere; (b) keep `x is Fire`, since only a variant can follow `is`; (c) accept all three. For `as`: (a) `x as Action.Fight`, a path where a type goes, as today's grammar already parses; (b) `x as .Fight`, which would need a new type form. **Recommendation: (a) for both.** Both syntax checkers do (a) for `is`, provisional (`scripts/ldh.lark` ▸ `cmp_expr`; `crates/ldh-syntax/src/parser/exprs.rs`); `as` needs no grammar change, and ldh-check does not type a cast to a variant yet. 03 ▸ Unions is written to (a). The S4 corpus's two `a is Back` became `a is .Back`.
+
+### 36. Where a leading dot starts an implicit member (found 2026-11-09, leaf 4iXlod) — open
+
+With `.down` an expression, a `.` after an expression that may take one is ambiguous: `await dialog.show()` reads either as a field access on `dialog` written as a name (D-KEYWORD-AS-NAME, ruled in the Twenty-third round 2 and pinned by tests) or as the `dialog` wait form showing the implicit member `.show()`, and `b .c` either as a field access or as a name followed by a member. Options: (a) **whitespace decides, as in Swift: a `.` that touches, with no space, a name, a literal, `)` or `]` before it is a field access, and any other `.` starts an implicit member**; (b) the grammar decides alone, so `await dialog.show()` shows a dialog of `.show()`, and its D-KEYWORD-AS-NAME is lost; (c) forbid an implicit member right after a keyword. **Recommendation: (a)**: it keeps the Twenty-third round's named error, needs no lookahead, and matches how every program in the corpus already writes a field access. Both checkers do (a), provisional: the Lark postlexer retags such a `.` as `LDOT` (`scripts/ldh_grammar_check.py` ▸ `_touches_operand`), and ldh-syntax checks the same at the parse (`Parser::dot_touches_operand`); 02 ▸ Notes says so (Revision 16).
+
+### 37. A bare name written for a member of the matched type (found 2026-11-09, leaf 4iXlod) — open
+
+Under the Twenty-fifth round a bare name in a pattern always binds. An author who writes edition 3's spelling, `match a { Fire => …, Heal(t) => … }`, then gets a binder named `Fire` that catches every value, so every later arm is dead and no diagnostic says why; `Heal(t)` is no binder at all and named nothing. The S6 primer taught that spelling until edition 4, so agents trained on it will write it. Options: (a) **a new error, D-BARE-MEMBER, fixable to `.Fire`, where a bare name in a pattern names a member or variant of the matched value's own type, and where a bare name in an expression names no declaration and is a member of the expected type** (`let x: Action = Run`); (b) a lint, which still compiles the dead arms; (c) nothing, the earlier ruling's stance. **Recommendation: (a)**: it is the matched value's own type, so it is not the action at a distance the Twenty-fifth round removed (a binder `let down = try_move()` is still legal while `Dir` is in scope), and the fix is mechanical. ldh-check does (a), provisional (`crates/ldh-check/src/patterns.rs`, `src/implicit.rs`), with the row in 08 (Revision 17) and the `ldh-diag` catalog; an arm so flagged still counts for its member, so the slip reports once. Where the subject's type is Unknown, nothing is reported.

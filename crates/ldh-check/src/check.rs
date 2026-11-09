@@ -172,13 +172,7 @@ impl<'a, 's> Checker<'a, 's> {
         match self.syms.resolve_type(t) {
             Ok(ty) => ty,
             Err(TypeError::Unknown { name, start, end }) => {
-                let nearest = self.nearest(name);
-                self.report(
-                    Code::UnknownName,
-                    start,
-                    end,
-                    &[("name", name), ("nearest", &nearest)],
-                );
+                self.report_undeclared(name, start, end);
                 Ty::Unknown
             }
             Err(TypeError::OptionalValue { text, start, end }) => {
@@ -229,13 +223,15 @@ impl<'a, 's> Checker<'a, 's> {
             Stmt::Let(l) => {
                 let declared = l.ty().map(|t| self.resolve_type(t));
                 let value = l.value();
-                let v = value.map_or(Ty::Unknown, |e| self.expr(e));
+                let binder = l.pattern().and_then(crate::implicit::single_binder);
+                let v = self.initializer("let", binder, declared.as_ref(), value);
                 let narrowed = match (&v, l.else_block()) {
                     (Ty::Optional(inner), Some(_)) => (**inner).clone(),
                     _ => v.clone(),
                 };
                 if let (Some(t), Some(e)) = (&declared, value) {
-                    self.check_value(t, &v, e, l.pattern().map_or("", |p| p.0.text()), l.0);
+                    let name = l.pattern().map_or("", |p| p.0.text());
+                    self.check_value(t, &v, e, "local", name, l.0);
                 }
                 if let Some(b) = l.else_block() {
                     self.block(b);
@@ -248,9 +244,9 @@ impl<'a, 's> Checker<'a, 's> {
             Stmt::Var(v) => {
                 let declared = v.ty().map(|t| self.resolve_type(t));
                 let value = v.value();
-                let vt = value.map_or(Ty::Unknown, |e| self.expr(e));
+                let vt = self.initializer("var", v.name(), declared.as_ref(), value);
                 if let (Some(t), Some(e)) = (&declared, value) {
-                    self.check_value(t, &vt, e, v.name().map_or("", |n| n.text), v.0);
+                    self.check_value(t, &vt, e, "local", v.name().map_or("", |n| n.text), v.0);
                 }
                 if let Some(name) = v.name() {
                     let ty = declared.unwrap_or_else(|| local_type(vt));
@@ -336,6 +332,19 @@ impl<'a, 's> Checker<'a, 's> {
             self.await_form(n);
             return;
         }
+        if kind == StmtKind::Return {
+            // The callable's return type is the value's expected type.
+            let want = match self.owner {
+                Owner::Callable(c, _) => {
+                    self.syms.callable(c).map_or(Ty::Unknown, |s| s.ret.clone())
+                }
+                _ => Ty::Unknown,
+            };
+            if let Some(e) = n.children().find_map(Expr::cast) {
+                self.expr_expecting(e, &want);
+            }
+            return;
+        }
         if kind == StmtKind::While {
             // `while K.alive { … }`: the condition, the first expression,
             // guards the rest of the loop.
@@ -357,13 +366,7 @@ impl<'a, 's> Checker<'a, 's> {
             && let Some(scene) = n.words().nth(1)
             && self.syms.def(scene.text) != Some(Def::Scene)
         {
-            let nearest = self.nearest(scene.text);
-            self.report(
-                Code::UnknownName,
-                scene.token.start,
-                scene.token.end(),
-                &[("name", scene.text), ("nearest", &nearest)],
-            );
+            self.report_undeclared(scene.text, scene.token.start, scene.token.end());
         }
         self.descend(n);
     }

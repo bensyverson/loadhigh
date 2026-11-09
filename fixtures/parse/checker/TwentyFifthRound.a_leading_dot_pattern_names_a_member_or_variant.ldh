@@ -1,0 +1,10 @@
+union Action { Fight(target: u8), Fire, Heal(target: u8), Run }
+fn cost(a: Action) -> u8 {
+  match a {
+    .Fight(t) => { return t }
+    .Fire => { return 1 }
+    Action.Heal(_) => { return 2 }
+    .Run => { return 3 }
+  }
+  return 0
+}

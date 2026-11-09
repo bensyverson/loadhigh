@@ -170,20 +170,30 @@ impl<'a> Checker<'a, '_> {
                 }
                 let text = call.text();
                 let both_inout = param.marked && sig.params.get(j).is_some_and(|p| p.marked);
-                let mut d = self.diagnostic(
-                    Code::Exclusivity,
-                    call.range().0,
-                    call.range().1,
-                    &[("call", text)],
-                );
-                if !both_inout {
-                    // 08's second wording for D-EXCLUSIVITY (Revision 5),
-                    // which the catalog's one template cannot fill.
+                let (start, end) = call.range();
+                let d = if both_inout {
+                    self.diagnostic(Code::Exclusivity, start, end, &[("call", text)])
+                } else {
+                    // 08's second wording for D-EXCLUSIVITY (Revision 5).
                     let a = arg.syntax().text().trim_start_matches('&');
                     let b = other.syntax().text().trim_start_matches('&');
-                    d.message =
-                        format!("{text}: {a} is written by {callee}, and {b} is passed beside it");
-                }
+                    let d = ldh_diag::Diagnostic::from_catalog_also(
+                        Code::Exclusivity,
+                        self.parse.span(start, end),
+                        &[
+                            ("call", text),
+                            ("written", a),
+                            ("callee", callee),
+                            ("beside", b),
+                        ],
+                    )
+                    .expect("08's second wording for D-EXCLUSIVITY");
+                    if self.label.is_empty() {
+                        d
+                    } else {
+                        d.with_item(self.label.clone())
+                    }
+                };
                 self.out.diags.push(d);
                 return;
             }
@@ -192,8 +202,8 @@ impl<'a> Checker<'a, '_> {
 
     /// Whether `other` names a field of the actor `written` names that a
     /// parameter of type `ty` cannot reach: through a protocol, only the
-    /// protocol's fields and the root `Actor`'s (provisional, open question
-    /// 17).
+    /// protocol's fields and the root `Actor`'s (03 ▸ Parameters; rulings ▸
+    /// Twenty-fourth round 1, open question 17).
     fn out_of_reach(&self, ty: &crate::ty::Ty, written: &[String], other: &[String]) -> bool {
         let crate::ty::Ty::Protocol(p) = ty else {
             return false;

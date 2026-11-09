@@ -1,0 +1,121 @@
+//! D-TYPE-MISMATCH (rulings ▸ Twenty-fourth round 3; 08): a value of one
+//! kind of type where another is expected, in an assignment or an argument.
+//! Numbers among themselves are D-NARROWING's and D-MIXED-WIDTH's, and an
+//! optional where a reference is wanted is D-OPTIONAL-UNCHECKED's, so neither
+//! is a mismatch here; an Unknown side never is (03 ▸ Inference, rule 4). The
+//! fix is attached only where `as` keeps every value (08 ▸ Style guide 5).
+
+use ldh_diag::Code;
+use ldh_syntax::ast::Expr;
+
+use crate::check::Checker;
+use crate::ty::{IntTy, Ty};
+
+/// How a mismatch may be repaired.
+pub(crate) enum Repair {
+    /// `e as T` keeps every value: a `bool` to an integer.
+    ExactAs(IntTy),
+    /// Only the author can say: the remedy alone.
+    Remedy,
+}
+
+impl<'a> Checker<'a, '_> {
+    /// Whether a value of type `got` cannot stand where `want` is expected,
+    /// and how to repair it; None when it can, or when either is not known.
+    pub fn mismatch(&self, want: &Ty, got: &Ty) -> Option<Repair> {
+        use Ty::*;
+        let numeric = |t: &Ty| matches!(t, Int(_) | IntLit(_) | FixedLit | Fx | Px);
+        match (want, got) {
+            (Unknown, _) | (_, Unknown) | (Unit, _) | (_, Unit) => None,
+            (Optional(w), Optional(g)) => self.mismatch(w, g),
+            (Optional(w), g) => self.mismatch(w, g),
+            (_, Optional(_)) => None,
+            (Int(t), Bool) => Some(Repair::ExactAs(*t)),
+            (w, g) if numeric(w) && numeric(g) => None,
+            (Enum(a), Enum(b))
+            | (Union(a), Union(b))
+            | (Record(a), Record(b))
+            | (Kind(a), Kind(b)) => (a != b).then_some(Repair::Remedy),
+            (Protocol(p), Kind(k)) => (!self.conforms(k, p)).then_some(Repair::Remedy),
+            (Protocol(a), Protocol(b)) => (a != b && a != "Actor").then_some(Repair::Remedy),
+            (Asset(a), Asset(b)) => (a != b).then_some(Repair::Remedy),
+            (Array(..) | Ring(..), _) | (_, Array(..) | Ring(..)) => None,
+            (V2, Vel2) | (Vel2, V2) => None,
+            (w, g) if same_kind(w, g) => None,
+            _ => Some(Repair::Remedy),
+        }
+    }
+
+    /// Whether kind `k` conforms to protocol `p`; every kind conforms to
+    /// the root `Actor`.
+    fn conforms(&self, k: &str, p: &str) -> bool {
+        p == "Actor"
+            || self
+                .syms
+                .kinds
+                .get(k)
+                .is_some_and(|s| s.conforms.contains(&p))
+    }
+
+    /// Reports D-TYPE-MISMATCH when `got`, the type of `e`, cannot stand in
+    /// `place` (`local n`, `argument n of step`), which expects `want`. True
+    /// when reported.
+    pub fn check_mismatch(&mut self, want: &Ty, got: &Ty, e: Expr<'a>, place: &str) -> bool {
+        let Some(repair) = self.mismatch(want, got) else {
+            return false;
+        };
+        let text = e.syntax().text();
+        let (start, end) = e.syntax().range();
+        let (want_text, got_text) = (want.to_string(), got.to_string());
+        let mut d = self.diagnostic(
+            Code::TypeMismatch,
+            start,
+            end,
+            &[
+                ("want", &want_text),
+                ("place", place),
+                ("got", &got_text),
+                ("expr", text),
+            ],
+        );
+        if let Repair::ExactAs(t) = repair {
+            let operand = if binds_tighter_than_as(e) {
+                text.to_owned()
+            } else {
+                format!("({text})")
+            };
+            d = d
+                .with_fix(
+                    self.parse.span(start, end),
+                    text,
+                    format!("{operand} as {t}"),
+                )
+                .expect("D-TYPE-MISMATCH is fixable where the conversion is exact");
+        }
+        self.out.diags.push(d);
+        true
+    }
+}
+
+/// Two types of one kind that `mismatch` does not compare further.
+fn same_kind(a: &Ty, b: &Ty) -> bool {
+    std::mem::discriminant(a) == std::mem::discriminant(b)
+}
+
+/// `e as T` reads `e` whole, with no parentheses: a postfix or primary
+/// expression (scripts/ldh.lark: `as` binds below postfix and unary minus,
+/// and `!` below comparisons).
+fn binds_tighter_than_as(e: Expr<'_>) -> bool {
+    matches!(
+        e,
+        Expr::Name(_)
+            | Expr::Literal(_)
+            | Expr::Field(_)
+            | Expr::Call(_)
+            | Expr::Index(_)
+            | Expr::Paren(_)
+            | Expr::Member(_)
+            | Expr::MapOf(_)
+            | Expr::SceneMap(_)
+    )
+}

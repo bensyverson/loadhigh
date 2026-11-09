@@ -439,18 +439,6 @@ impl<'a> Symbols<'a> {
         out.sort_by_key(|(u, _)| *u);
         out
     }
-
-    /// Whether `name` is a payload-free variant anywhere, or, in a `match`
-    /// arm (`in_match`), an enum member: a pattern of that name matches a
-    /// value. Enum members are written qualified except as match patterns
-    /// (03 ▸ Enums), so elsewhere such a name is a binder.
-    pub fn is_plain_member(&self, name: &str, in_match: bool) -> bool {
-        self.unions
-            .values()
-            .flatten()
-            .any(|v| v.name == name && v.fields.is_empty())
-            || (in_match && self.enums.values().flatten().any(|m| *m == name))
-    }
 }
 
 fn item_source<'a>(item: &Item<'a>) -> &'a str {

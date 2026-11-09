@@ -4,8 +4,8 @@ union Action {
 }
 fn cost(a: Action) -> u8 {
   match a {
-    Fight => { return 1 }
-    Run => { return 2 }
+    .Fight => { return 1 }
+    .Run => { return 2 }
   }
   return 0
 }

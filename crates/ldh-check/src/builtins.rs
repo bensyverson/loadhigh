@@ -97,8 +97,8 @@ pub fn call_type(name: &str, args: &[Ty]) -> Ty {
         return fold_literals(name, &v).map_or(Ty::Unknown, Ty::IntLit);
     }
     match name {
-        // Provisional (open question 20): 05 gives sign no type; its values
-        // are -1, 0 and 1, so i8, which mixes with fx (04 ▸ 6).
+        // Its values are -1, 0 and 1, so i8, which mixes with fx (04 ▸ 6;
+        // rulings ▸ Twenty-fourth round 1, open question 20).
         "sign" => Ty::Int(IntTy::I8),
         "abs" | "floor" | "ceil" | "round" if args.len() == 1 => args[0].clone(),
         "min" | "max" if args.len() == 2 => common(args),

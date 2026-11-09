@@ -152,10 +152,10 @@ fn guard_if_let_binder_does_not_leak_to_else() {
 #[test]
 fn guard_match_arm_binder_does_not_leak() {
     expect(
-        "union A { Hit(d: u8), Miss }\nfn f(a: A) -> u8 {\n  match a {\n    Hit(d) => { return d }\n    Miss => { return d }\n  }\n  return 0\n}\n",
+        "union A { Hit(d: u8), Miss }\nfn f(a: A) -> u8 {\n  match a {\n    .Hit(d) => { return d }\n    .Miss => { return d }\n  }\n  return 0\n}\n",
         "D-UNKNOWN-NAME",
         5,
-        22,
+        23, // one column on for the dot of .Miss
     );
 }
 
@@ -216,7 +216,7 @@ fn guard_disjoint_fields_do_not_overlap() {
 #[test]
 fn probe_nested_variant_subpattern_does_not_cover_its_variant() {
     expect(
-        "union In { Fire, Ice }\nunion Out { Wrap(i: In), Nothing }\nfn f(o: Out) -> u8 {\n  match o {\n    Wrap(Fire) => { return 1 }\n    Nothing => { return 0 }\n  }\n  return 0\n}\n",
+        "union In { Fire, Ice }\nunion Out { Wrap(i: In), Nothing }\nfn f(o: Out) -> u8 {\n  match o {\n    .Wrap(.Fire) => { return 1 }\n    .Nothing => { return 0 }\n  }\n  return 0\n}\n",
         "D-MATCH-NOT-EXHAUSTIVE",
         4,
         3,
@@ -541,7 +541,7 @@ fn show_s6_messages_and_items() {
 #[test]
 fn probe_literal_subpattern_does_not_cover_its_variant() {
     expect(
-        "union Out { Wrap(i: u8), Nothing }\nfn f(o: Out) -> u8 {\n  match o {\n    Wrap(3) => { return 1 }\n    Nothing => { return 0 }\n  }\n  return 0\n}\n",
+        "union Out { Wrap(i: u8), Nothing }\nfn f(o: Out) -> u8 {\n  match o {\n    .Wrap(3) => { return 1 }\n    .Nothing => { return 0 }\n  }\n  return 0\n}\n",
         "D-MATCH-NOT-EXHAUSTIVE",
         3,
         3,

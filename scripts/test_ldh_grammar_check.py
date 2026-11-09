@@ -558,9 +558,11 @@ class AnimTiles(unittest.TestCase):
 
 
 class BarePayloadPattern(unittest.TestCase):
-    """A bare variant pattern does not match a variant with a payload (03 ▸ Unions;
-    rulings ▸ Thirteenth round 3). The checker sees it when the union is declared in
-    the same file and the name is no other union's or enum's payload-free member."""
+    """A variant pattern with no sub-patterns does not match a variant with a payload (03 ▸
+    Unions; rulings ▸ Thirteenth round 3). The checker sees it when the union is declared in
+    the same file and the name is no other union's or enum's payload-free member. Since the
+    Twenty-fifth round a variant in a pattern is written `.Heal` or `Action.Heal`; a bare
+    name binds, so it is never this error."""
 
     UNION = "union Action { Fight(who: u8, target: u8), Fire, Heal(target: u8), Run }\n"
 
@@ -574,21 +576,21 @@ class BarePayloadPattern(unittest.TestCase):
                 + "  }\n  return 0\n}\n")
 
     def test_a_bare_payload_variant_in_a_match_arm_is_refused(self):
-        err = gc.check_code(self.parser, self.program(["Fight(_, _)", "Fire", "Heal", "Run"]))
+        err = gc.check_code(self.parser, self.program([".Fight(_, _)", ".Fire", ".Heal", ".Run"]))
         self.assertIsNotNone(err)
         self.assertIn("D-PATTERN-MISSING-PAYLOAD", err)
         self.assertIn("Action.Heal", err)
-        self.assertIn("Heal(_)", err)
+        self.assertIn(".Heal(_)", err)
         self.assertTrue(err.startswith("6:5:"), err)
 
     def test_the_fix_writes_one_wildcard_per_payload_field(self):
-        err = gc.check_code(self.parser, self.program(["Fight", "Fire", "Heal(_)", "Run"]))
+        err = gc.check_code(self.parser, self.program([".Fight", ".Fire", ".Heal(_)", ".Run"]))
         self.assertIsNotNone(err)
         self.assertIn("D-PATTERN-MISSING-PAYLOAD", err)
-        self.assertIn("Fight(_, _)", err)
+        self.assertIn(".Fight(_, _)", err)
 
     def test_a_bare_payload_variant_in_if_let_is_refused(self):
-        code = self.UNION + "fn cost(a: Action) -> u8 {\n  if let Heal = a { return 5 }\n  return 0\n}\n"
+        code = self.UNION + "fn cost(a: Action) -> u8 {\n  if let .Heal = a { return 5 }\n  return 0\n}\n"
         err = gc.check_code(self.parser, code)
         self.assertIsNotNone(err)
         self.assertIn("D-PATTERN-MISSING-PAYLOAD", err)
@@ -599,9 +601,9 @@ class BarePayloadPattern(unittest.TestCase):
     def test_a_multiline_union_without_a_trailing_comma_is_checked(self):
         union = "union Action {\n  Fight(target: u8),\n  Run\n}\n"
         body = ("fn cost(a: Action) -> u8 {\n  match a {\n    ARM => { return 1 }\n"
-                "    Run => { return 2 }\n  }\n  return 0\n}\n")
-        self.assertIsNone(gc.check_code(self.parser, union + body.replace("ARM", "Fight(_)")))
-        err = gc.check_code(self.parser, union + body.replace("ARM", "Fight"))
+                "    .Run => { return 2 }\n  }\n  return 0\n}\n")
+        self.assertIsNone(gc.check_code(self.parser, union + body.replace("ARM", ".Fight(_)")))
+        err = gc.check_code(self.parser, union + body.replace("ARM", ".Fight"))
         self.assertIsNotNone(err)
         self.assertIn("D-PATTERN-MISSING-PAYLOAD", err)
 
@@ -615,8 +617,8 @@ class BarePayloadPattern(unittest.TestCase):
 
     def test_payload_variants_of_unequal_arity_in_two_unions_get_no_fix_text(self):
         code = ("union A { Hit(d: u8), Miss }\nunion B { Hit(d: u8, e: u8), Dodge }\n"
-                "fn f(a: A) -> u8 {\n  match a {\n    Hit => { return 1 }\n"
-                "    Miss => { return 2 }\n  }\n  return 0\n}\n")
+                "fn f(a: A) -> u8 {\n  match a {\n    .Hit => { return 1 }\n"
+                "    .Miss => { return 2 }\n  }\n  return 0\n}\n")
         err = gc.check_code(self.parser, code)
         self.assertIsNotNone(err)
         self.assertIn("D-PATTERN-MISSING-PAYLOAD", err)
@@ -624,14 +626,20 @@ class BarePayloadPattern(unittest.TestCase):
         self.assertIn("A.Hit", err)
         self.assertIn("B.Hit", err)
 
+    def test_a_bare_name_binds_and_is_never_this_error(self):
+        """Twenty-fifth round 1: `Heal` alone in a pattern is a binder named Heal."""
+        self.assertIsNone(gc.check_code(self.parser, self.program(["Heal"])))
+        code = self.UNION + "fn cost(a: Action) -> u8 {\n  let Heal = 3\n  return Heal\n}\n"
+        self.assertIsNone(gc.check_code(self.parser, code))
+
     # Guard, green before the check existed: the spellings the ruling keeps, and a
     # name the file also declares payload-free elsewhere (the checker cannot tell
     # which union the match is on without types, so it stays silent).
     def test_payload_patterns_and_ambiguous_names_still_pass(self):
         self.assertIsNone(gc.check_code(self.parser,
-                                        self.program(["Fight(who, _)", "Fire", "Heal(_)", "Run"])))
+                                        self.program([".Fight(who, _)", ".Fire", ".Heal(_)", ".Run"])))
         self.assertIsNone(gc.check_code(self.parser, self.program(
-            ["Fight(_, _)", "Fire", "Heal", "Run"], prefix="enum Spell { Heal, Bolt }\n")))
+            [".Fight(_, _)", ".Fire", ".Heal", ".Run"], prefix="enum Spell { Heal, Bolt }\n")))
 
 
 class FourteenthRound(unittest.TestCase):
@@ -1134,6 +1142,71 @@ class SecondReview(unittest.TestCase):
         """Guard."""
         self.at("scene S {\n  hud 2\n}\n", "2:7: D-SYNTAX")
         self.at("scene S {\n  messages 4\n}\n", "2:12: D-SYNTAX")
+
+
+class TwentyFifthRound(unittest.TestCase):
+    """Rulings ▸ Twenty-fifth round 1: an enum member or union variant is written `.name`
+    where the type comes from context, or `Type.name` anywhere, in an expression and in a
+    pattern; a bare name in a pattern always binds. `is` takes a variant the same two ways
+    (open question 35, provisional)."""
+
+    UNION = "union Action { Fight(target: u8), Fire, Heal(target: u8), Run }\n"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.parser = gc.build_parser()
+
+    def ok(self, code):
+        self.assertIsNone(gc.check_code(self.parser, code), code)
+
+    def bad(self, code, want):
+        err = gc.check_code(self.parser, code)
+        self.assertIsNotNone(err, code)
+        self.assertIn(want, err)
+        return err
+
+    def test_a_leading_dot_member_is_an_expression(self):
+        self.ok("proc f(d: Dir) {\n  let e: Dir = .down\n  face(.up)\n  if d == .left { turn(to: .right) }\n}\n")
+
+    def test_a_leading_dot_variant_takes_a_payload(self):
+        self.ok(self.UNION + "proc f() {\n  let a: Action = .Fight(target: 1)\n"
+                "  let b = Action.Heal(target: 2)\n}\n")
+
+    def test_a_leading_dot_pattern_names_a_member_or_variant(self):
+        self.ok(self.UNION + "fn cost(a: Action) -> u8 {\n  match a {\n    .Fight(t) => { return t }\n"
+                "    .Fire => { return 1 }\n    Action.Heal(_) => { return 2 }\n    .Run => { return 3 }\n"
+                "  }\n  return 0\n}\n")
+
+    def test_a_leading_dot_pattern_nests_and_stands_in_if_let(self):
+        self.ok("union O { wrap(e: E), nothing }\nenum E { fire, ice }\nfn f(o: O) -> u8 {\n"
+                "  if let .wrap(e) = o { return 1 }\n  match o {\n    .wrap(.fire) => { return 2 }\n"
+                "    _ => { return 3 }\n  }\n  return 0\n}\n")
+
+    def test_a_fixed_point_literal_with_a_leading_dot_is_still_a_number(self):
+        """Guard: `.25` lexes as one number, never a dot and a name."""
+        self.ok("let X: fx = .25\n")
+
+    def test_is_takes_a_dotted_or_qualified_variant(self):
+        self.ok(self.UNION + "fn f(a: Action) -> bool {\n  return a is .Fire || a is Action.Run\n}\n")
+
+    def test_a_leading_dot_member_stands_after_an_opening_bracket(self):
+        self.ok("let L: Dir[2] = [.up, .down]\nproc f() {\n  g((.up), .left)\n}\n")
+
+    def test_a_dot_after_a_space_is_not_a_field_access(self):
+        """Open question 36: a `.` that touches no operand before it starts an implicit
+        member, so `b .c` is a name followed by a member, which does not parse."""
+        self.bad("proc f() {\n  let a = b .c\n}\n", "D-SYNTAX")
+
+    def test_is_with_a_bare_name_is_refused(self):
+        self.bad(self.UNION + "fn f(a: Action) -> bool {\n  return a is Fire\n}\n", "D-SYNTAX")
+
+    def test_a_dot_with_no_name_is_refused(self):
+        """Guard."""
+        self.bad("proc f() {\n  let d: Dir = .\n}\n", "D-SYNTAX")
+
+    def test_a_leading_dot_cannot_start_a_statement(self):
+        """Guard: a statement is never an expression, so `.down` alone does not parse."""
+        self.bad("proc f() {\n  .down\n}\n", "D-SYNTAX")
 
 
 if __name__ == "__main__":

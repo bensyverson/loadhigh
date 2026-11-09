@@ -1,6 +1,5 @@
 //! Typing expressions and resolving the names in them.
 
-use ldh_diag::Code;
 use ldh_syntax::ast::{Arg, Expr, LitKind, Literal, Name, NameRef, Node, Place, UnOp};
 
 use crate::builtins;
@@ -128,6 +127,10 @@ impl<'a> Checker<'a, '_> {
             Expr::Spawn(s) => self.spawn(s.0, s.kind_name(), s.args().collect()),
             Expr::Await(a) => self.await_form(a.0),
             Expr::SceneMap(_) => Ty::Asset(crate::ty::AssetKind::Map),
+            // Reached with no expected type in hand: a context this checker
+            // does not give one, so Unknown (03 ▸ Inference, rule 4); the
+            // contexts that have one type it in implicit.rs.
+            Expr::Member(_) => Ty::Unknown,
         }
     }
 
@@ -185,13 +188,7 @@ impl<'a> Checker<'a, '_> {
             let head = path.split('.').next().unwrap_or("");
             if simple && !self.name_exists(head) {
                 let start = base + open + 1;
-                let nearest = self.nearest(head);
-                self.report(
-                    Code::UnknownName,
-                    start,
-                    start + head.len(),
-                    &[("name", head), ("nearest", &nearest)],
-                );
+                self.report_undeclared(head, start, start + head.len());
             }
         }
     }
@@ -259,13 +256,7 @@ impl<'a> Checker<'a, '_> {
     }
 
     pub fn unknown(&mut self, name: Name<'a>) {
-        let nearest = self.nearest(name.text);
-        self.report(
-            Code::UnknownName,
-            name.token.start,
-            name.token.end(),
-            &[("name", name.text), ("nearest", &nearest)],
-        );
+        self.report_undeclared(name.text, name.token.start, name.token.end());
     }
 
     /// The value a declaration's name denotes.
@@ -322,7 +313,14 @@ impl<'a> Checker<'a, '_> {
         callee: Option<Expr<'a>>,
         args: Vec<Arg<'a>>,
     ) -> Ty {
-        let arg_types: Vec<Ty> = args.iter().map(|a| self.arg(*a)).collect();
+        let single: Option<Name<'a>> = match (place, callee) {
+            (Some(p), _) if p.segments().is_empty() => p.base(),
+            (None, Some(Expr::Name(n))) => n.name(),
+            _ => None,
+        };
+        let params = single.and_then(|n| self.params_of(n.text));
+        let callee_name = single.map_or("", |n| n.text);
+        let arg_types = self.typed_args(callee_name, params.as_deref(), &args);
         // The callee's single name, when it is one.
         let name: Option<Name<'a>> = match (place, callee) {
             (Some(p), _) if p.segments().is_empty() => p.base(),
@@ -372,7 +370,6 @@ impl<'a> Checker<'a, '_> {
             None if builtins::CALLABLES.contains(&name.text) => {
                 builtins::call_type(name.text, &arg_types)
             }
-            None if !self.syms.payload_variants(name.text).is_empty() => Ty::Unknown,
             None => {
                 self.unknown(name);
                 Ty::Unknown
@@ -380,18 +377,12 @@ impl<'a> Checker<'a, '_> {
         }
     }
 
-    fn arg(&mut self, a: Arg<'a>) -> Ty {
-        if let Some(p) = a.place() {
-            return self.place(p, false);
-        }
-        a.value().map_or(Ty::Unknown, |v| self.expr(v))
-    }
-
     /// `spawn K(…) in pool`: the kind must exist; the result may be none.
+    /// Its arguments set the kind's fields, typed against them.
     pub fn spawn(&mut self, _node: Node<'a>, kind: Option<Name<'a>>, args: Vec<Arg<'a>>) -> Ty {
-        for a in &args {
-            self.arg(*a);
-        }
+        let fields = kind.and_then(|k| self.syms.kinds.get(k.text).map(|s| s.fields.clone()));
+        let kind_name = kind.map_or("", |k| k.text);
+        self.typed_args(kind_name, fields.as_deref(), &args);
         let Some(kind) = kind else {
             return Ty::Unknown;
         };

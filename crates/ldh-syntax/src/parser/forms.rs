@@ -86,7 +86,7 @@ pub(super) fn path(p: &mut Parser) {
     });
 }
 
-/// `pattern: "_" | path ("(" pattern ("," pattern)* ")")? | "(" pattern ("," pattern)* ")" | literal`.
+/// `pattern: "_" | path ("(" pattern ("," pattern)* ")")? | LDOT IDENT ("(" … ")")? | "(" pattern ("," pattern)* ")" | literal`.
 /// Each parenthesized group in it is a nesting level, counted at its `(`.
 pub(super) fn pattern(p: &mut Parser) {
     node(p, N::Pattern, |p| match p.kind() {
@@ -97,6 +97,14 @@ pub(super) fn pattern(p: &mut Parser) {
         Some(T::Ident) if matches!(p.text(), "_" | "true" | "false" | "none" | "back") => p.bump(),
         Some(T::Ident) => {
             path(p);
+            if p.at(T::LParen) {
+                p.nest(sub_patterns);
+            }
+        }
+        // `.Heal(t)`, `.down` (rulings ▸ Twenty-fifth round 1).
+        Some(T::Dot) => {
+            p.bump();
+            p.name();
             if p.at(T::LParen) {
                 p.nest(sub_patterns);
             }

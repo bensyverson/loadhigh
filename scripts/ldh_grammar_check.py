@@ -26,7 +26,9 @@ cannot keep the contextual keywords contextual (`dmg` in `game X { target: dmg }
 lexes as a keyword).
 
 This file also holds the pieces of the language that are not in the .lark
-grammar: whole-word keywords (the postlexer has the lexer accept IDENT in every
+grammar: a `.` that touches no operand before it is retagged LDOT, the dot of an
+implicit member `.down` (rulings ▸ Twenty-fifth round 1; open question 36); whole-word
+keywords (the postlexer has the lexer accept IDENT in every
 state, so `variable` is never `var iable`), the newline-termination rule
 (02-grammar.md ▸ Lexical rules), applied as a Lark postlexer over _NL and SEMI
 tokens, the reserved-word list (a
@@ -47,8 +49,8 @@ D-ANIMTILES-UNEQUAL-LISTS (Twelfth round 26); two `asm` bodies or two `sprite`
 overrides for one target are D-ASM-TARGET-TWICE and D-SPRITE-TARGET-TWICE;
 bare `map` outside a scene's body is D-MAP-OUTSIDE-SCENE (Twelfth round 3);
 and D-PATTERN-MISSING-PAYLOAD (Thirteenth round 3): a match-arm, `if let` or
-`let` sub-pattern with no parentheses that is either a single name that some
-union in the same file declares with a payload, when no payload-free variant
+`let` sub-pattern with no parentheses that is either `.Name` where some union
+in the same file declares `Name` with a payload, when no payload-free variant
 or enum member in the file has that name, or a two-segment `Union.Name` whose
 union in the file declares `Name` with a payload. The fix text is given unless
 unions sharing the name give it different arities.
@@ -247,6 +249,8 @@ def terminate(tokens):
         if tok.type == START_TOKEN and prev is not None and prev.value == "." \
                 and not _after_bare_button_set(*before):
             raise ReservedWordError(tok)
+        if tok.type == "DOT" and not _touches_operand(prev, tok):
+            tok = Tok("LDOT", tok.value, tok.line, tok.column)
         if tok.type in ("_NL", "SEMI"):
             if opens_member and _is_scene_decl_keyword(prev):
                 raise ReservedWordError(prev)  # `hud` alone: a name, since no declaration ends there
@@ -268,6 +272,18 @@ def terminate(tokens):
         prev, prev_closes_type = tok, closes
     if opens_member and _is_scene_decl_keyword(prev):
         raise ReservedWordError(prev)
+
+
+def _touches_operand(prev, dot):
+    """True if `dot` directly follows, with no space, a token that can end an operand: a
+    word, a literal or a closing bracket. Such a `.` is a field access; any other starts an
+    implicit member, `.down` (rulings ▸ Twenty-fifth round 1; open question 36), so
+    `dialog.show()` is never `dialog` of `.show()` and `x .y` is not a field access."""
+    if prev is None or prev.type == "TERM" or prev.line != dot.line:
+        return False
+    last = prev.value[-1:] if prev.value else ""
+    return (prev.column + len(prev.value) == dot.column
+            and (last.isalnum() or last in "_)]\"'"))
 
 
 def _after_bare_button_set(two_back, one_back):
@@ -318,7 +334,9 @@ def build_parser(grammar_text=None, debug=False, strict=False):
         # then read as a keyword the state accepts (Lark folds a keyword literal into IDENT
         # when both are in a state), so `variable` is never `var` `iable` (rulings ▸
         # Twenty-third round 1).
-        always_accept = ("_NL", "SEMI", "IDENT")
+        # DOT in every state lets the postlexer retag a `.` as LDOT where an implicit
+        # member, not a field access, may start.
+        always_accept = ("_NL", "SEMI", "IDENT", "DOT")
 
         def process(self, stream):
             # Streaming on purpose: the contextual lexer must not run ahead of the parser.
@@ -423,13 +441,14 @@ def _map_outside_scene(tree):
 
 
 def _bare_payload_pattern(tree):
-    """A bare variant pattern does not match a variant with a payload (03 ▸ Unions;
-    rulings ▸ Thirteenth round 3). Without types the checker cannot tell which union
-    a match is on, so in a match arm, `if let` or `let` pattern (nested ones included)
-    it flags a sub-pattern with no parentheses that is either a single name that is a
-    payload variant of some union in this file and no payload-free variant or enum
-    member here, or a two-segment `Union.Name` whose union in this file declares
-    `Name` with a payload. When unions sharing the name give it different arities,
+    """A variant pattern with no parentheses does not match a variant with a payload (03
+    ▸ Unions; rulings ▸ Thirteenth round 3). Without types the checker cannot tell which
+    union a match is on, so in a match arm, `if let` or `let` pattern (nested ones
+    included) it flags a sub-pattern with no parentheses that is either `.Name` where
+    `Name` is a payload variant of some union in this file and no payload-free variant or
+    enum member here, or a two-segment `Union.Name` whose union in this file declares
+    `Name` with a payload. A bare name binds (Twenty-fifth round 1), so it is never
+    flagged. When unions sharing the name give it different arities,
     the message gives no fix text, since the fix depends on which one is meant."""
     payload, bare, unions = {}, set(), {}
     for union in tree.find_data("union"):
@@ -457,21 +476,24 @@ def _bare_payload_pattern(tree):
             if root is None:
                 continue
             for pat in root.iter_subtrees():
-                if pat.data != "pattern" or len(pat.children) != 1:
+                if pat.data != "pattern":
                     continue
-                path = pat.children[0]
-                if getattr(path, "data", None) != "path":
+                kids = pat.children
+                if len(kids) == 2 and getattr(kids[0], "type", None) == "LDOT":
+                    name = str(kids[1])
+                    if name in payload and name not in bare:
+                        hits.append((pat.meta.line, pat.meta.column, "." + name, payload[name]))
                     continue
-                segs = [str(t) for t in path.children]
-                if len(segs) == 1 and segs[0] in payload and segs[0] not in bare:
-                    hits.append((pat.meta.line, pat.meta.column, segs[0], payload[segs[0]]))
-                elif len(segs) == 2 and tuple(segs) in unions:
+                if len(kids) != 1 or getattr(kids[0], "data", None) != "path":
+                    continue
+                segs = [str(t) for t in kids[0].children]
+                if len(segs) == 2 and tuple(segs) in unions:
                     hits.append((pat.meta.line, pat.meta.column, ".".join(segs),
                                  [(segs[0], unions[tuple(segs)])]))
     if not hits:
         return None
     line, col, written, owners = min(hits, key=lambda h: (h[0], h[1]))
-    name = written.split(".")[-1]
+    name = written.rsplit(".", 1)[-1]
     carriers = " and ".join(f"{u}.{name} ({', '.join(f)})" for u, f in owners)
     head = (f"{line}:{col}: D-PATTERN-MISSING-PAYLOAD: pattern {written} matches no value: "
             f"{carriers} {'carries' if len(owners) == 1 else 'carry'} a payload; ")

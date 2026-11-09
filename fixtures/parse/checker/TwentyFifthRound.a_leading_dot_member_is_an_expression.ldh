@@ -1,0 +1,5 @@
+proc f(d: Dir) {
+  let e: Dir = .down
+  face(.up)
+  if d == .left { turn(to: .right) }
+}

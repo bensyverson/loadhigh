@@ -54,17 +54,21 @@ impl<'a> Checker<'a, '_> {
                 );
                 let b = item.binding().expect("a binding");
                 let ty = b.ty().map(|t| self.resolve_type(t));
-                if let Some(init) = b.init() {
-                    let v = self.expr(init);
-                    if let Some(ty) = ty {
-                        self.check_value(
-                            &ty,
-                            &v,
-                            init,
-                            name,
-                            Node::new(item.syntax(), item.source_text()),
-                        );
-                    }
+                let keyword = if item.kind == ItemKind::Var {
+                    "var"
+                } else {
+                    "let"
+                };
+                let v = self.initializer(keyword, b.name(), ty.as_ref(), b.init());
+                if let (Some(init), Some(ty)) = (b.init(), ty) {
+                    self.check_value(
+                        &ty,
+                        &v,
+                        init,
+                        keyword,
+                        name,
+                        Node::new(item.syntax(), item.source_text()),
+                    );
                 }
             }
             _ => {}
@@ -119,13 +123,7 @@ impl<'a> Checker<'a, '_> {
         for proto in item.conforms() {
             let Some(fields) = self.syms.protocols.get(proto.text) else {
                 if self.syms.def(proto.text).is_none() {
-                    let nearest = self.nearest(proto.text);
-                    self.report(
-                        Code::UnknownName,
-                        proto.token.start,
-                        proto.token.end(),
-                        &[("name", proto.text), ("nearest", &nearest)],
-                    );
+                    self.report_undeclared(proto.text, proto.token.start, proto.token.end());
                 }
                 continue;
             };
@@ -156,8 +154,8 @@ impl<'a> Checker<'a, '_> {
         for f in item.fields() {
             let ty = f.ty().map_or(Ty::Unknown, |t| self.resolve_type(t));
             if let (Some(d), Some(n)) = (f.default(), f.name()) {
-                let v = self.expr(d);
-                self.check_value(&ty, &v, d, n.text, f.0);
+                let v = self.expr_expecting(d, &ty);
+                self.check_value(&ty, &v, d, "field", n.text, f.0);
             }
         }
         let base = self.label.clone();

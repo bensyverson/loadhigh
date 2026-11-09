@@ -310,7 +310,7 @@ fn whole_arm_proc_call_with_wildcard_or_enum_pattern_is_a_statement() {
     );
     lacks(
         &format!(
-            "enum Dir {{ up, down }}\nvar d: Dir = Dir.up\n{base}proc q() {{\n  match d {{\n    up => r(1)\n    down => r(2)\n  }}\n}}\n"
+            "enum Dir {{ up, down }}\nvar d: Dir = Dir.up\n{base}proc q() {{\n  match d {{\n    .up => r(1)\n    .down => r(2)\n  }}\n}}\n"
         ),
         "D-PROC-IN-EXPRESSION",
     );

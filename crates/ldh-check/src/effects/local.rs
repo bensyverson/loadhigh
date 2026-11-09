@@ -277,6 +277,8 @@ impl<'a> Walker<'_, 'a> {
                         let kind = self.callee_of(c, name);
                         self.call(name, kind, n, None, pos);
                     }
+                    // `.Fight(target: t)` builds a variant: no effect.
+                    Some(c) if c.kind() == N::ImplicitMember => {}
                     Some(_) => self.incomplete(),
                     None => {}
                 }

@@ -135,7 +135,7 @@ That is game 1 as specified: 91 lines including comments and blanks, 806 tokens 
 | Mutation through parameters | `inout` on the parameter, `&` at the call site, Swift's exclusivity rule | Rust's `&mut T`; by-value records (the draft) | By-value records lost every kernel's `State` writes (review F2). LoadHigh never stores references, so `&mut T` would read as a storable reference; `inout` says exactly what happens. Ruled (rulings ▸ 7). |
 | Logic and conditionals | `&&`, `||`, `!`, `if c { a } else { b }` | `and`/`or`/`not`, `a if c else b`, `c ? a : b` | The familiar spelling is the one agents guess (ruling 1). The rejected forms are fixable diagnostics, not syntax. Ruled (rulings ▸ 6). |
 | Concurrency | `race { } with { }`, `par { } with { }` | Tick's `---` separator | `---` is also a Markdown rule and a YAML document marker; agents' tooling mangles it. `with` is Céu's word [V survey]. |
-| Branching on a tagged union | `match x { Fire(p) => …, _ => … }` | `if x.kind == FIRE` | Exhaustiveness is checked; the RPG's `Action` is a union with payload per variant. Ruling 1 names it. |
+| Branching on a tagged union | `match x { .Fire(p) => …, _ => … }` | `if x.kind == FIRE` | Exhaustiveness is checked; the RPG's `Action` is a union with payload per variant. Ruling 1 names it. |
 | Fallible spawn | `let s = spawn Shot(…) in shots else { … }`, `if let s = spawn Shot(…) in shots { … } else { … }` (**Revision 9 (2026-11-09, fourteenth round 1)**, S6 gap 5), or `spawn … in shots` as a statement that may silently fail | `none` and a check | The shmup CANNOT was "the sfx can't depend on whether the spawn succeeded" (findings ▸ Learnability). `else` makes the failure path a block, not a flag. |
 | Construction | call-shaped with Swift's labels, `Stats(hp: 1, atk: 2)`, the same for `spawn K(…)`, kernel configs and labeled calls; `=` only assigns | `Stats { hp: 1 }`; `=` as a label | One shape for building anything; `IDENT {` never starts an expression, which is what keeps `if x { … }` unambiguous for an LALR(1) parser ([02-grammar.md](02-grammar.md) ▸ Notes). Ruled (rulings ▸ Second round 2). |
 | `await`/`spawn` placement | the whole right-hand side of a `let` or assignment, or a statement; a spawn is also the whole scrutinee of `if let` (**Revision 9**) | sub-expressions | Their tails are open-ended, so as sub-expressions the grammar was ambiguous (79 LALR conflicts); binding first reads better anyway. |
@@ -210,7 +210,7 @@ scene Boss allow tear {
 
 **Waiting.** `wait N`, `wait until c`, `wait press b`, `wait release b`, `yield`, `await t(…)`, `let x = await t(…)`, `let i = await menu […] …`, `await say "…"`, `await fade out 16`, `cut { }`.
 
-**Expressions.** Arithmetic on sized numbers, comparisons, `&&` `||` `!`, bit ops, field access, indexing, ranges, `if c { a } else { b }`, calls to `fn`s (a `proc` is called only as a statement or as a whole right-hand side, 03-types ▸ Callables), `K.field` (read, and written as `K.field = v`, under the same guard; **Revision 9**) and `K.alive` for the single live actor of kind K, `pool.count`, `pool.first`, `any(pool, it.cond)`, `all(pool, …)` (a protocol name stands where a pool does), `x is Variant`, `x as T` (explicit narrowing, interpreter-checked; also an integer to an enum or table row, interpreter-checked, and a `bool` to 0 or 1, exact; never implicit) and `x as! T` (wraps), `==`/`!=` on records field by field (rulings ▸ Twelfth round 2, 7), bare `map` for the current scene's map, inside a scene's body only (elsewhere D-MAP-OUTSIDE-SCENE, **Revision 9**), and `Level.map` for a named scene's (Twelfth round 3), templates `"{name} takes {d} damage."`, tuples `(1, 2)`, constructions `Stats(hp: 1)`, array literals `[1, 2, 3]`, `none` for an optional reference.
+**Expressions.** Arithmetic on sized numbers, comparisons, `&&` `||` `!`, bit ops, field access, indexing, ranges, `if c { a } else { b }`, calls to `fn`s (a `proc` is called only as a statement or as a whole right-hand side, 03-types ▸ Callables), `K.field` (read, and written as `K.field = v`, under the same guard; **Revision 9**) and `K.alive` for the single live actor of kind K, `pool.count`, `pool.first`, `any(pool, it.cond)`, `all(pool, …)` (a protocol name stands where a pool does), `x is .Variant` (rulings ▸ Twenty-fifth round 1: a member or variant is `.name` where its type is expected, or `Type.name`), `x as T` (explicit narrowing, interpreter-checked; also an integer to an enum or table row, interpreter-checked, and a `bool` to 0 or 1, exact; never implicit) and `x as! T` (wraps), `==`/`!=` on records field by field (rulings ▸ Twelfth round 2, 7), bare `map` for the current scene's map, inside a scene's body only (elsewhere D-MAP-OUTSIDE-SCENE, **Revision 9**), and `Level.map` for a named scene's (Twelfth round 3), templates `"{name} takes {d} damage."`, tuples `(1, 2)`, constructions `Stats(hp: 1)`, array literals `[1, 2, 3]`, `none` for an optional reference.
 
 **The rest of the surface in one scene.** Every remaining construct the review's F4 table named, in a block the checker parses (it is a corpus, not a game):
 
@@ -228,8 +228,8 @@ scene Battle {
   loop {
     let c = await menu ["FIGHT", "RUN"] wrap axis vertical
     match c {
-      Pick(i) => { await act(i as party.Index) }
-      Back => { continue }
+      .Pick(i) => { await act(i as party.Index) }
+      .Back => { continue }
     }
     let dmg = await roll_damage()
     score +|= dmg as u32

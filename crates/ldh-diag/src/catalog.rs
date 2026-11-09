@@ -3,9 +3,11 @@
 //!
 //! Each row gives the variant, the code's name, its [`Fixability`], 08's
 //! message and remedy as templates (08 ▸ Style guide 4: every code has both), and
-//! the arguments that make the templates read exactly as 08's examples. The
-//! test `crates/ldh-diag/tests/catalog_matches_08.rs` reads 08 and holds this
-//! table to it in both directions.
+//! the arguments that make the templates read exactly as 08's examples. A row
+//! may add a second message template, 08's "also" wording, with its own
+//! example arguments; it shares the remedy (rulings ▸ Twenty-fourth round 1,
+//! open question 18). The test `crates/ldh-diag/tests/catalog_matches_08.rs`
+//! reads 08 and holds this table to it in both directions.
 
 use crate::code::Fixability;
 
@@ -13,7 +15,8 @@ macro_rules! catalog {
     ($(
         $variant:ident = $name:literal, $fix:ident,
             $message:expr, $remedy:expr,
-            [$(($key:literal, $value:literal)),* $(,)?];
+            [$(($key:literal, $value:literal)),* $(,)?]
+            $(, also $also:expr, [$(($akey:literal, $avalue:literal)),* $(,)?])?;
     )*) => {
         /// A diagnostic code: one variant per code row in design part 08.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -57,6 +60,24 @@ macro_rules! catalog {
             pub const fn example_args(self) -> &'static [(&'static str, &'static str)] {
                 match self {
                     $(Code::$variant => &[$(($key, $value),)*],)*
+                }
+            }
+
+            /// 08's second wording for the message, the one its row gives
+            /// after "also", if it has one; it shares the remedy.
+            pub const fn also_template(self) -> Option<&'static str> {
+                match self {
+                    $(Code::$variant => {
+                        let t: &[&'static str] = &[$($also)?];
+                        if t.is_empty() { None } else { Some(t[0]) }
+                    })*
+                }
+            }
+
+            /// The arguments that render the second wording as 08's example.
+            pub const fn also_example_args(self) -> &'static [(&'static str, &'static str)] {
+                match self {
+                    $(Code::$variant => &[$($(($akey, $avalue),)*)?],)*
                 }
             }
         }
@@ -118,9 +139,13 @@ catalog! {
         "write -({operand} as {wide})",
         [("operand", "hp"), ("ty", "u8"), ("wide", "i16")];
     Narrowing = "D-NARROWING", Never,
-        "assigning {from} ({expr}) to {to} field {field} loses bits",
+        "assigning {from} ({expr}) to {to} {what} {field} loses bits",
         "write as {to} (interpreter-checked) or as! {to} (wraps); clamp first if it may be negative: max(0, …) as {to}",
-        [("from", "i16"), ("expr", "hp - d"), ("to", "u8"), ("field", "hp")];
+        [("from", "i16"), ("expr", "hp - d"), ("to", "u8"), ("what", "field"), ("field", "hp")];
+    TypeMismatch = "D-TYPE-MISMATCH", Sometimes,
+        "expected {want} in {place}, found {got} ({expr})",
+        "convert it (as), or change the declaration",
+        [("want", "u8"), ("place", "field hp"), ("got", "bool"), ("expr", "alive")];
     MixedWidth = "D-MIXED-WIDTH", Never,
         "{a_ty} {a} with {b_ty} {b}: {b_ty} holds {range}",
         "({a} as {b_ty}) {op} {b} (interpreter-checked), or use px",
@@ -130,9 +155,13 @@ catalog! {
         "add the arms (fix inserts them with empty bodies)",
         [("ty", "Action"), ("missing", "Heal, Run")];
     PatternMissingPayload = "D-PATTERN-MISSING-PAYLOAD", Always,
-        "pattern {variant} matches no value: {ty}.{variant} carries a payload ({payload})",
-        "write {variant}(_) to ignore it, or {variant}({binds}) to bind it (fix writes {variant}(_), one _ per field)",
+        "pattern .{variant} matches no value: {ty}.{variant} carries a payload ({payload})",
+        "write .{variant}(_) to ignore it, or .{variant}({binds}) to bind it (fix writes .{variant}(_), one _ per field)",
         [("variant", "Heal"), ("ty", "Action"), ("payload", "target: party.Index"), ("binds", "target")];
+    BareMember = "D-BARE-MEMBER", Always,
+        "{name} is a {what} of {ty}, written .{name}; a bare name is never a member or variant",
+        "write .{name}, or {ty}.{name}",
+        [("name", "Heal"), ("what", "variant"), ("ty", "Action")];
     OptionalUnchecked = "D-OPTIONAL-UNCHECKED", Never,
         "{name} may be none here ({reason})",
         "use spawn … else { }, or if let {name} = …",
@@ -188,7 +217,9 @@ catalog! {
     Exclusivity = "D-EXCLUSIVITY", Never,
         "{call}: two inout arguments may alias",
         "pass one, or split the call",
-        [("call", "step(&party[i], &party[j])")];
+        [("call", "step(&party[i], &party[j])")],
+        also "{call}: {written} is written by {callee}, and {beside} is passed beside it",
+        [("call", "animate(self, self.body)"), ("written", "self"), ("callee", "animate"), ("beside", "self.body")];
     ShadowsField = "D-SHADOWS-FIELD", Never,
         "local {name} shadows field {name}",
         "rename one",
@@ -204,7 +235,9 @@ catalog! {
     UnknownName = "D-UNKNOWN-NAME", Never,
         "{name} is not declared; nearest: {nearest}",
         "declare it, or fix the spelling",
-        [("name", "hurt"), ("nearest", "hurt_t, Hurt")];
+        [("name", "hurt"), ("nearest", "hurt_t, Hurt")],
+        also "{name} is not declared",
+        [("name", "hurt")];
     AmbiguousName = "D-AMBIGUOUS-NAME", Never,
         "{name}: {first} and {second} both imported",
         "write {first_short} or {second_short}",

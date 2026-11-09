@@ -50,6 +50,18 @@ impl<'a> Checker<'a, '_> {
             spine.push(inner);
         }
         let innermost = *spine.last().expect("one level");
+        // `.calm == m`: the member's expected type is the other side's, so
+        // that side is typed first (rulings ▸ Twenty-fifth round 1).
+        if spine.len() == 1
+            && innermost
+                .op()
+                .is_some_and(|o| matches!(o, BinOp::Eq | BinOp::Ne))
+            && let (Some(lhs @ Expr::Member(_)), Some(rhs)) = (innermost.lhs(), innermost.rhs())
+        {
+            let r = self.expr(rhs);
+            self.expr_expecting(lhs, &r);
+            return Ty::Bool;
+        }
         let mut l = innermost.lhs().map_or(Ty::Unknown, |e| self.expr(e));
         for (i, level) in spine.iter().enumerate().rev() {
             l = self.binary_level(*level, l);
@@ -68,7 +80,13 @@ impl<'a> Checker<'a, '_> {
         if let (Some(BinOp::And), Some(lhs)) = (b.op(), b.lhs()) {
             self.collect_guards(lhs);
         }
-        let r = b.rhs().map_or(Ty::Unknown, |e| self.expr(e));
+        // `m == .calm`: the member is typed against the left side.
+        let comparing = b.op().is_some_and(|o| matches!(o, BinOp::Eq | BinOp::Ne));
+        let r = match b.rhs() {
+            Some(e) if comparing => self.expr_expecting(e, &l),
+            Some(e) => self.expr(e),
+            None => Ty::Unknown,
+        };
         self.guarded.truncate(guards);
         let Some(op) = b.op() else {
             return Ty::Unknown;

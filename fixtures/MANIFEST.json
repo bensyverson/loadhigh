@@ -3,16 +3,16 @@
   "parse": {
     "s4": 12,
     "design": 15,
-    "checker": 71
+    "checker": 80
   },
   "diagnostics": {
     "checker": {
-      "cases": 138,
-      "with_code": 92,
+      "cases": 142,
+      "with_code": 96,
       "without_code": 46,
       "line_and_column": 77,
       "line_only": 4,
-      "no_position": 57,
+      "no_position": 61,
       "line_only_cases": [
         "TwelfthRound.scene_settings_inside_an_actor_are_refused.1",
         "TwelfthRound.scene_settings_inside_an_actor_are_refused.2",
@@ -73,6 +73,10 @@
         "TwelfthRound.raster_without_a_target_is_refused",
         "TwelfthRound.text_on_win_is_refused",
         "TwelfthRound.untagged_asm_body_is_refused",
+        "TwentyFifthRound.a_dot_after_a_space_is_not_a_field_access",
+        "TwentyFifthRound.a_dot_with_no_name_is_refused",
+        "TwentyFifthRound.a_leading_dot_cannot_start_a_statement",
+        "TwentyFifthRound.is_with_a_bare_name_is_refused",
         "TwentyThirdRound.a_malformed_statement_is_not_called_a_name.1",
         "TwentyThirdRound.a_malformed_statement_is_not_called_a_name.2",
         "TwentyThirdRound.a_malformed_statement_is_not_called_a_name.3",
