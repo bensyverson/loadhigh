@@ -1,6 +1,6 @@
 # Plan: implementing LoadHigh edition 1
 
-2026-11-09, ninth session. Ben ruled go on 2026-11-09 ([conviction review](2026-11-09-conviction-review.md); rulings ▸ Twentieth round). This plan stages the Rust toolchain of [design part 07](design/07-toolchain-cli.md) ▸ Rust workspace. **Status: draft, not imported.** It needs a new job root, "Implement LoadHigh edition 1", which Ben is asked to approve, since no existing root fits.
+2026-11-09, ninth session. Ben ruled go on 2026-11-09 ([conviction review](2026-11-09-conviction-review.md); rulings ▸ Twentieth round). This plan stages the Rust toolchain of [design part 07](design/07-toolchain-cli.md) ▸ Rust workspace. **Imported 2026-11-09 as job root `lOMskt`** (Ben approved the new root). The tracker is now the plan: change leaves with `job edit`, not the YAML below.
 
 ## Goal
 
