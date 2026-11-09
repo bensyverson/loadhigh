@@ -1,0 +1,261 @@
+// FILE: game.ldh
+game Crossing { target: dmg, edition: 1 }
+
+sprite hopper 16x16 (sit, hop)
+sprite car 16x16 (c)
+sprite truck 32x16 (t)
+sprite log 32x16 (l)
+tiles field_tiles (hedge, home, home_full, water, grass, road)
+tileprops field_tiles { empty: [home], full: [home_full] }
+sfx hop splat splash home
+var score: u16 = 0
+
+map field cell 8 ram legend {
+  '#': hedge, 'h': home, 'w': water, 'g': grass, 'r': road,
+} """
+gggggggggggggggggggg
+##hh###hh###hh###hh#
+##hh###hh###hh###hh#
+wwwwwwwwwwwwwwwwwwww
+wwwwwwwwwwwwwwwwwwww
+wwwwwwwwwwwwwwwwwwww
+wwwwwwwwwwwwwwwwwwww
+gggggggggggggggggggg
+gggggggggggggggggggg
+rrrrrrrrrrrrrrrrrrrr
+rrrrrrrrrrrrrrrrrrrr
+rrrrrrrrrrrrrrrrrrrr
+rrrrrrrrrrrrrrrrrrrr
+rrrrrrrrrrrrrrrrrrrr
+rrrrrrrrrrrrrrrrrrrr
+gggggggggggggggggggg
+gggggggggggggggggggg
+gggggggggggggggggggg
+"""
+
+fn home_col(x: px) -> i16 {
+  if x >= 8 && x <= 24 { return 2 }
+  if x >= 48 && x <= 64 { return 7 }
+  if x >= 88 && x <= 104 { return 12 }
+  if x >= 128 && x <= 144 { return 17 }
+  return -1
+}
+proc fill_home(c: i16) {
+  settile(field, c, 1, home_full)
+  settile(field, c + 1, 1, home_full)
+  settile(field, c, 2, home_full)
+  settile(field, c + 1, 2, home_full)
+}
+proc reset_home(c: i16) {
+  settile(field, c, 1, home)
+  settile(field, c + 1, 1, home)
+  settile(field, c, 2, home)
+  settile(field, c + 1, 2, home)
+}
+proc homes_reset() {
+  reset_home(2)
+  reset_home(7)
+  reset_home(12)
+  reset_home(17)
+}
+
+enum Cause { idle, road, river, quiet }
+
+actor Car 16x16 sprite car {
+  dx: fx = 0
+  dxf: fx = 0
+  now: fx = 0
+  every frame {
+    now = if Play.fast { dxf } else { dx }
+    pos.x += now
+    if pos.x < -16 { pos.x += 176 }
+    if pos.x > 160 { pos.x -= 176 }
+  }
+}
+
+actor Truck 32x16 sprite truck {
+  dx: fx = 0
+  dxf: fx = 0
+  now: fx = 0
+  every frame {
+    now = if Play.fast { dxf } else { dx }
+    pos.x += now
+    if pos.x < -32 { pos.x += 192 }
+    if pos.x > 160 { pos.x -= 192 }
+  }
+}
+
+actor Log 32x16 sprite log {
+  dx: fx = 0
+  dxf: fx = 0
+  now: fx = 0
+  every frame {
+    now = if Play.fast { dxf } else { dx }
+    pos.x += now
+    if pos.x < -32 { pos.x += 192 }
+    if pos.x > 160 { pos.x -= 192 }
+  }
+}
+
+pool cars: Car[5]
+pool trucks: Truck[2]
+pool logs: Log[4]
+
+actor Hopper 16x16 sprite hopper {
+  hopping: bool = false
+  dying: bool = false
+  hop_t: u8 = 0
+  dir: vel2 = (0, 0)
+  top: px = 120
+  cause: Cause = Cause.idle // INVENTED: an enum-typed actor field
+  on hit Car { if !dying { cause = Cause.road } }
+  on hit Truck { if !dying { cause = Cause.road } }
+  every frame {
+    if cause != Cause.idle {
+      Play.lives -= 1
+      if cause == Cause.road { play splat }
+      if cause == Cause.river { play splash }
+      cause = Cause.idle
+      dying = true
+      hopping = false
+      if Play.lives == 0 { goto Over }
+    } else if !dying {
+      if hopping {
+        pos += dir
+        hop_t += 1
+        if hop_t == 8 {
+          hopping = false
+          frame = sit
+          if pos.y < top { score += 10; top = pos.y }
+          if pos.y == 8 {
+            let hc = home_col(pos.x)
+            if hc < 0 || !props_at(field, hc, 1).empty {
+              cause = Cause.quiet
+            } else {
+              fill_home(hc)
+              Play.filled += 1
+              score += 50 + 10 * Play.t
+              play home
+              pos.x = 72
+              pos.y = 120
+              if Play.filled == 4 {
+                cut { homes_reset() }
+                Play.filled = 0
+                Play.fast = true
+              }
+            }
+          }
+        }
+      } else {
+        if pressed.up && pos.y >= 24 { // INVENTED: a hop above the homes lane does nothing (spec is silent)
+          hopping = true
+          hop_t = 0
+          dir.x = 0
+          dir.y = -2
+          frame = hop
+          play hop
+        } else if pressed.down && pos.y <= 104 {
+          hopping = true
+          hop_t = 0
+          dir.x = 0
+          dir.y = 2
+          frame = hop
+          play hop
+        } else if pressed.left && pos.x >= 16 {
+          hopping = true
+          hop_t = 0
+          dir.x = -2
+          dir.y = 0
+          frame = hop
+          play hop
+        } else if pressed.right && pos.x <= 128 {
+          hopping = true
+          hop_t = 0
+          dir.x = 2
+          dir.y = 0
+          frame = hop
+          play hop
+        }
+        if !hopping {
+          var found: bool = false
+          var carry: fx = 0
+          if pos.y == 24 || pos.y == 40 {
+            for l in logs {
+              if pos.x <= l.pos.x + 24 && pos.x >= l.pos.x - 8 && l.pos.y == pos.y {
+                found = true
+                carry = l.now
+              }
+            }
+            if !found {
+              cause = Cause.river
+            } else {
+              pos.x += carry
+              if pos.x < 0 || pos.x > 144 { cause = Cause.river }
+            }
+          }
+          if Play.t == 0 { cause = Cause.quiet }
+        }
+      }
+    }
+  }
+}
+
+scene Play {
+  map field
+  hud top 1
+  lives: u8 = 3
+  t: u8 = 30
+  filled: u8 = 0
+  fast: bool = false
+  score = 0
+  spawn Hopper(pos: (72, 120)) // INVENTED: a single actor is placed with spawn
+  spawn Car(pos: (0, 72), dx: -1, dxf: -1.5) in cars // INVENTED: bare spawn into a pool
+  spawn Car(pos: (58, 72), dx: -1, dxf: -1.5) in cars // CANNOT: three cars on a 176 px loop are 58.67 px apart, which px cannot hold exactly; 58 and 117 are used. INVENTED: bare spawn into a pool
+  spawn Car(pos: (117, 72), dx: -1, dxf: -1.5) in cars // INVENTED: bare spawn into a pool
+  spawn Truck(pos: (0, 88), dx: 0.5, dxf: 0.75) in trucks // INVENTED: bare spawn into a pool
+  spawn Truck(pos: (96, 88), dx: 0.5, dxf: 0.75) in trucks // INVENTED: bare spawn into a pool
+  spawn Log(pos: (0, 24), dx: 0.5, dxf: 0.75) in logs // INVENTED: bare spawn into a pool
+  spawn Log(pos: (96, 24), dx: 0.5, dxf: 0.75) in logs // INVENTED: bare spawn into a pool
+  spawn Log(pos: (0, 40), dx: -1, dxf: -1.5) in logs // INVENTED: bare spawn into a pool
+  spawn Log(pos: (96, 40), dx: -1, dxf: -1.5) in logs // INVENTED: bare spawn into a pool
+  spawn Car(pos: (0, 104), dx: -1.5, dxf: -2.25) in cars // INVENTED: bare spawn into a pool
+  spawn Car(pos: (88, 104), dx: -1.5, dxf: -2.25) in cars // INVENTED: bare spawn into a pool
+  every 60 { if t > 0 { t -= 1 } } // INVENTED: an every N handler in a scene
+  par {
+    while true {
+      wait until Hopper.dying // INVENTED: a script waits on a single actor's field
+      Hopper.frame = sit
+      suspend others { wait 60 } // INVENTED: suspend others around a wait in a script
+      Hopper.pos.x = 72
+      Hopper.pos.y = 120
+      Hopper.top = 120
+      t = 30
+      Hopper.dying = false
+    }
+  } with {
+    while true {
+      text "SCORE {score}" at (0, 0) // INVENTED: text redraws when its value changes
+      text "L {lives}" at (12, 0) // INVENTED: same as the SCORE line
+      text "T {t}" at (16, 0) // INVENTED: same as the SCORE line
+      wait 1
+    }
+  }
+}
+
+scene Title {
+  clear(bg)
+  center("CROSSING", 5)
+  center("PRESS START", 11)
+  wait press start
+  cut { clear(bg); goto Play }
+}
+
+scene Over {
+  clear(bg)
+  center("GAME OVER", 7)
+  center("SCORE {score}", 9)
+  wait press start
+  cut { clear(bg); goto Title }
+}
+
+start Title

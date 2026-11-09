@@ -1,0 +1,49 @@
+**Task B.** Here is a program, `03.ldh`, and what `ldh check` printed for it. The same instructions as before apply (Task B: make it pass `ldh check` without changing what it does; hand back the fixed file whole, or run `ldh fix` and say so; then `DONE`). Your next reply is turn 1.
+
+```ldh
+game Jumper { target: dmg, edition: 1 }
+
+sprite hero 16x16 (stand, air)
+
+record Body { vy: fx = 0, grounded: bool = true }
+
+proc animate(h: Hero, b: Body) {
+  h.frame = if b.grounded { hero.stand } else { hero.air }
+}
+
+actor Hero 16x16 sprite hero {
+  body: Body = Body()
+  on press a when body.grounded {
+    body.vy = -3
+    body.grounded = false
+  }
+  every frame {
+    if !body.grounded {
+      body.vy += 0.25
+      pos.y += body.vy
+      if pos.y >= 112 {
+        pos.y = 112
+        body.vy = 0
+        body.grounded = true
+      }
+    }
+    animate(self, self.body)
+  }
+}
+
+scene Play {
+  center("PRESS A", 4)
+  spawn Hero(pos: (72, 112))
+  wait press start
+  goto Play
+}
+
+start Play
+```
+
+```
+$ ldh check
+03.ldh:27:5 in actor Hero, handler every frame: error[D-EXCLUSIVITY]: animate(self, self.body): self is written by animate, and self.body is passed beside it
+  remedy: pass one, or split the call
+exit: 1
+```

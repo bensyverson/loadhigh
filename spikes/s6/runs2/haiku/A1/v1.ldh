@@ -1,0 +1,129 @@
+// FILE: game.ldh
+game Bricks { target: dmg, edition: 1 }
+
+sprite paddle 24x8 (p)
+sprite ball 8x8 (b)
+tiles bricks (wall, floor, brick_red, brick_green, brick_blue)
+tileprops bricks { solid: [wall], brick: [brick_red, brick_green, brick_blue], red: [brick_red], green: [brick_green], blue: [brick_blue] }
+sfx bounce crack lose
+var score: u16 = 0
+
+map field cell 8 ram legend {
+  '.': floor, '#': wall, 'r': brick_red, 'g': brick_green, 'b': brick_blue,
+} """
+....................
+####################
+#..................#
+#rrrrrrrrrrrrrrrrrr#
+#gggggggggggggggggg#
+#gggggggggggggggggg#
+#bbbbbbbbbbbbbbbbbb#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+"""
+
+fn tile(v: px) -> i16 { return v as i16 / 8 }
+fn solid_at(x: px, y: px) -> bool { return props_at(field, tile(x), tile(y)).solid }
+
+actor Paddle 24x8 sprite paddle {
+  every frame {
+    if held.left { pos.x = max(pos.x - 2, 8) }
+    if held.right { pos.x = min(pos.x + 2, 128) }
+  }
+}
+
+actor Ball 8x8 sprite ball {
+  resting: bool = true
+  v: vel2 = (0, 0)
+  every frame {
+    if Paddle.alive {
+      if resting {
+        pos.x = Paddle.pos.x + 8
+        pos.y = 120
+        if pressed.a {
+          resting = false
+          v.x = 1
+          v.y = -1.5
+        }
+      } else {
+        pos += v
+        if v.x < 0 && solid_at(pos.x, pos.y + 4) { v.x = -v.x; play bounce }
+        if v.x > 0 && solid_at(pos.x + 7, pos.y + 4) { v.x = -v.x; play bounce }
+        if v.y < 0 && solid_at(pos.x + 4, pos.y) { v.y = -v.y; play bounce }
+        let cx = tile(pos.x + 4)
+        let cy = tile(pos.y + 4)
+        let p = props_at(field, cx, cy)
+        if p.brick {
+          settile(field, cx, cy, bricks.floor)
+          play crack
+          if p.red { score += 30 } else if p.green { score += 20 } else { score += 10 }
+          Play.bricks_left -= 1
+          v.y = -v.y
+          if Play.bricks_left == 0 {
+            Play.bricks_left = 72
+            Play.fast = true
+            resting = true
+            cut { restore(field) } // INVENTED: restore(field) redraws the 72 bricks from the map's original art
+          }
+        }
+        let px = Paddle.pos.x
+        if v.y > 0 && pos.y + 8 >= 128 && pos.y < 136 && pos.x + 8 > px && pos.x < px + 24 {
+          v.y = if Play.fast { -2 } else { -1.5 }
+          if pos.x + 4 < px + 8 { v.x = -1.5 } else if pos.x + 4 < px + 16 { v.x = if v.x < 0 { -0.5 } else { 0.5 } } else { v.x = 1.5 }
+          play bounce
+        }
+        if pos.y >= 144 {
+          play lose
+          Play.balls -= 1
+          resting = true
+          if Play.balls == 0 { goto Over }
+        }
+      }
+    }
+  }
+}
+
+scene Play {
+  map field
+  hud top 1
+  balls: u8 = 3
+  bricks_left: u8 = 72
+  fast: bool = false
+  spawn Paddle(pos: (68, 128)) // INVENTED: single (pool-less) actors are placed with spawn
+  spawn Ball(pos: (76, 120)) // INVENTED: same as Paddle
+  score = 0
+  restore(field) // INVENTED: restore(field) puts the map's original bricks back at scene start
+  while true {
+    text "SCORE {score}" at (0, 0) // INVENTED: text redraws when its value changes
+    text "BALLS {balls}" at (12, 0) // INVENTED: same as the SCORE line
+    wait 1
+  }
+}
+
+scene Title {
+  clear(bg)
+  center("BRICKS", 5)
+  center("PRESS START", 11)
+  wait press start
+  cut { clear(bg); goto Play }
+}
+
+scene Over {
+  clear(bg)
+  center("GAME OVER", 7)
+  center("SCORE {score}", 9)
+  wait press start
+  cut { clear(bg); goto Title }
+}
+
+start Title

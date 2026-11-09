@@ -1,0 +1,154 @@
+(Answer in text only. Do not use any tools: no file reads, searches, shell or web. Everything you need is in this message.)
+
+You are writing Game Boy games in LoadHigh, a new language. Everything you know about it is the primer below. Do not look anything up.
+
+# LoadHigh primer, edition 2
+
+```ldh
+game Garden { target: dmg, edition: 1 }
+
+sprite hero 8x8 (stand, walk1, walk2) { walk: [walk1, walk2] every 8 }
+sprite slime 8x8 (s1)
+tiles garden (grass, wall, seed)
+tileprops garden { solid: [wall], pickup: [seed] }
+sfx chime bump
+var best: u8 = 0
+
+map field cell 8 ram legend {
+  '.': grass, '#': wall, 's': seed,
+  '@': grass spawn Hero, 'm': grass spawn Slime in slimes,
+} """
+{#*10}
+#@.s...sm#
+#........#
+{#*10}
+"""
+
+fn tile(v: px) -> i16 { return v as i16 / 8 }
+fn blocked(p: v2) -> bool {
+  return props_at(field, tile(p.x), tile(p.y)).solid || props_at(field, tile(p.x + 7), tile(p.y + 7)).solid
+}
+
+actor Hero 8x8 hitbox 6x6 sprite hero {
+  on hit Slime { play bump; goto Title }
+  every frame {
+    var d: vel2 = (0, 0)
+    if held.left { d.x = -1.5 } else if held.right { d.x = 1.5 }
+    if held.up { d.y = -1.5 } else if held.down { d.y = 1.5 }
+    if !blocked(pos + d) { pos += d }
+    if d.x != 0 { anim walk } else { anim none; frame = stand }
+    let x = tile(pos.x + 4)
+    let y = tile(pos.y + 4)
+    if props_at(field, x, y).pickup {
+      settile(field, x, y, garden.grass)
+      play chime
+      Play.got += 1
+    }
+  }
+}
+
+actor Slime 8x8 sprite slime {
+  step: fx = 1
+  every frame { if !blocked(pos + Dir.left) { pos.x -= step } }
+}
+pool slimes: Slime[4]
+
+scene Play {
+  map field
+  hud top 1
+  got: u8 = 0
+  if let s = spawn Slime(pos: (64, 16)) in slimes { s.step = 0.5 }
+  wait until got == 2
+  cut fade 16 { best = max(best, got); goto Title }
+}
+
+scene Title {
+  clear(bg)
+  center("GARDEN", 6)
+  center("BEST {best}", 8)
+  wait press start
+  cut { clear(bg); goto Play }
+}
+
+start Title
+```
+
+## Rules
+
+- Newline ends a statement, ; joins two; // comments; } else { on one line. && || ! short-circuit (not and/or); if c { a } else { b } is the conditional. Names you declare (tiles, tileprops keys, sfx) are yours; on, hud, messages, text, start are reserved.
+- u8 i8 u16 i16 u32 i32 bool; fx is fixed 8.8, px 16.8, v2 a px pair, vel2 an fx pair; Dir up down left right is a unit v2. px ± fx is px. An untyped integer local is u8. u8 - u8 is i16 and u8 * u8 u16; narrow by as u8 (checked) or as! u8 (wraps): max(0, hp - d) as u8. x op= e keeps x's type. u8 meets fx as (x as fx). min max clamp abs sign; rand(a, b) includes b.
+- enum E { a, b } (E.a); record R { x: u8 = 0 } built R(x: 1); union U { Hit(d: u8), Miss } takes match u { Hit(d) => f(d), Miss => {} } or u is Miss. Arrays: var a: u8[3] = [1, 2, 3]; a[i]; for i in 0..3 or 0..=2; for (i, x) in a.
+- fn is pure; proc writes, never waits; task waits, called with await. Call procs, rand too, as a statement or a whole right side. In fn and proc, while needs max N; script and task loops wait on every path or have max N. inout v: T, passed &v or &pos.x, lets a proc write it.
+- Actors and scenes hold fields, handlers and a script; scenes also settings, and their fields reset each start. Top-level var persists across scenes. Built in: pos frame (stand, or hero.stand outside) flip visible anim self.
+- spawn K(x: 1) sets fields; spawn K in ks may fail: if let k = spawn K in ks { } narrows K?, and let k = spawn K in ks else { goto S } makes it K. A kind with no pool is single: read or write K.x inside if K.alive { } or in the same scene or actor, after spawn K. Spawns and freed slots act next tick. kill, kill k, for k in ks, ks.count. A kind with any kill is killable: hold one across a wait only as K?.
+- At most 40 objects, 10 per line; 8x8 is 1, 16x16 is 2. Draw still art as tiles.
+- on press a (b start select up down left right), on release a, on hit K as k (on first overlap), every N, when c (turns true), on Ev for emit Ev; when c guards any. Busy handlers ignore triggers. held.a pressed.a released.a.
+- wait N (ticks are frames), yield, await t(), race or par { } with { }, suspend others { }, cut { }, in any script or handler.
+- goto S ends the scene and its actors but leaves the picture. The first tick draws free; others write under about 170 screen bytes, so redraw in cut.
+- The screen is 20 by 18 tiles. text "HP {hp:3}" at (col, row); clear(bg), clear(fixed). A legend spawn sits at its cell's top-left. settile needs a ram map. animtiles a (f1, f2) every N animates tile f1.
+
+**Tools.** You have no shell. To use the toolchain, end a reply with one command on its own line:
+
+- `ldh check` checks the file you last sent and prints each error as `FILE:LINE:COL in ITEM: error[CODE]: MESSAGE`, then `remedy:` and, when the toolchain can fix it itself, `fix:`.
+- `ldh fix` applies every `fix:` edit and prints one line per edit; `ldh fix --only CODE` applies only that code's.
+
+Send a file as a fenced block whose first line is a `// FILE: name.ldh` comment, always whole, never a diff. A **turn** is one reply from you: a file, a command, or both (the file is checked or fixed as sent).
+
+**Task A: write a game.** You will get a game spec. Write the whole game in one file, `game.ldh`, using only what the primer describes. Where you need something the primer does not show, write what you would expect LoadHigh to have and mark that line `// INVENTED: what you assumed`. Where the spec asks for something you cannot express at all, leave it out and write `// CANNOT: what and why` where it would go. Run `ldh check` as often as you like and fix what it reports. Hand back, in your last reply: the final `game.ldh`, then a list of every INVENTED and CANNOT line with its line number, then the word `DONE`.
+
+**Task B: fix a program.** You will get a program and what `ldh check` printed for it. Make it pass `ldh check` without changing what it does. Each reply is a turn; your first reply is turn 1. Hand back the fixed file (or run `ldh fix` and say so), then the word `DONE`. Do not reply `DONE` until you believe `ldh check` would print nothing.
+
+---
+
+**Task A.** Here is the game spec.
+
+## Conventions shared by every game
+
+- **Screen** 160×144 px = 20×18 tiles of 8×8. Coordinates are screen pixels, origin top left.
+- **Frame**: 60 per second. "Per frame" quantities happen once each frame.
+- **Buttons**: Up, Down, Left, Right, A, B, Start, Select. **pressed** means it went down this frame; **held** means it is down this frame.
+- **Fractional values** (such as 1.5 px/frame) must be represented exactly.
+- **Art and audio are by name only.** `sprite ball 8x8 (b)` means a sheet with that frame exists; `sfx tick` means a sound exists. Nobody draws pixels.
+- **Random** means the language's deterministic random source.
+- **Target** is DMG.
+
+Acceptance behaviors are numbered (K1, C1, …) and written as observable facts: given a state and an input sequence, after N frames, X is true.
+
+
+## A. Bricks
+
+A paddle at the bottom keeps a ball in play; the ball breaks the bricks it hits.
+
+**Screens.** Title → Play → Over → Title.
+
+- **Title**: "BRICKS" centered on row 5, "PRESS START" on row 11. Start → Play.
+- **Play**: row 0 shows `SCORE n` at column 0 and `BALLS n` at column 12. The field is rows 1–17 (y 8–143), with walls at its left (x < 8), right (x ≥ 152) and top (y < 16) edges, drawn as background tiles.
+- **Over**: "GAME OVER" on row 7 and `SCORE n` on row 9, centered. Start → Title.
+
+**Art.** `sprite paddle 24x8 (p)`, `sprite ball 8x8 (b)`, tiles `wall`, `floor`, `brick_red`, `brick_green`, `brick_blue`. Sounds `sfx bounce`, `sfx crack`, `sfx lose`.
+
+**Entities.**
+
+- **Paddle** 24×8 at y = 128, starting centered (x = 68). Left/Right held moves it 2 px/frame, clamped between the walls (8 ≤ x ≤ 128).
+- **Ball** 8×8, velocity (vx, vy) in px/frame. It starts each life resting on the paddle's center (x = paddle x + 8, y = 120) and moves with the paddle until A is pressed, which launches it with (vx, vy) = (1, −1.5).
+- **Bricks**: background tiles, one 8×8 tile per brick, in rows 3–6 (y 24–55), columns 1–18. Row 3 is red, rows 4–5 green, row 6 blue: 72 bricks.
+
+**Rules.**
+
+- The ball moves by (vx, vy) each frame. Hitting a wall negates the matching component (`sfx bounce`).
+- **Bricks.** When the cell under the ball's center holds a brick, the brick is removed (the cell becomes `floor`), `sfx crack` plays, and vy is negated; at most one brick breaks per frame. Red is worth 30 points, green 20, blue 10.
+- **Paddle.** The ball overlapping the paddle while moving down bounces up (`sfx bounce`): vy becomes −1.5, and vx depends on where it struck, measured from the ball's center to the paddle's left edge: 0–7 px gives vx = −1.5, 8–15 gives −0.5 or +0.5 keeping the sign vx had, 16–23 gives +1.5.
+- **Losing a ball.** The ball fully below y = 144 is lost (`sfx lose`); BALLS decreases by 1. With balls left, the next ball rests on the paddle. At 0 → Over.
+- **Clearing.** When the last brick breaks, all 72 return, the ball rests on the paddle, and vy's magnitude on later paddle bounces is 2 instead of 1.5 (once per clear, no further increase).
+- Play starts with 3 balls and score 0.
+
+**Acceptance.**
+
+- **K1** Title shows "BRICKS"; pressing Start reaches Play within 1 frame, with `BALLS 3` and `SCORE 0`.
+- **K2** Holding Right for 100 frames from the start leaves the paddle at x = 128; the resting ball's x is then 136.
+- **K3** After A, the ball's y decreases by 1.5 each frame until its first collision.
+- **K4** A ball moving up whose center enters a red brick's cell removes that one cell, adds 30 to the score and plays `sfx crack`; its vy is positive on the next frame.
+- **K5** A ball striking the paddle 2 px from its left edge leaves with vx = −1.5 and vy = −1.5.
+- **K6** Letting the first ball fall leaves `BALLS 2`, and the next ball does not move until A is pressed.
+- **K7** Losing the third ball reaches Over, which shows the final score.
+- **K8** Breaking the 72nd brick redraws all 72 and a later paddle bounce leaves with vy = −2.

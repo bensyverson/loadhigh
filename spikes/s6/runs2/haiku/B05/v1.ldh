@@ -1,0 +1,30 @@
+// FILE: 05.ldh
+game Fuse { target: dmg, edition: 1 }
+
+sprite bomb 8x8 (idle, glow)
+sfx boom
+
+actor Bomb 8x8 sprite bomb {
+  lit: bool = false
+  every frame when lit {
+    pos.y += 1
+    if pos.y > 150 { kill }
+  }
+}
+pool bombs: Bomb[4]
+
+scene Play {
+  center("FUSE", 2)
+  loop {
+    wait press a
+    let b: Bomb? = spawn Bomb(pos: (76, 40)) in bombs
+    wait 30
+    if let k = b {
+      k.lit = true
+      k.frame = bomb.glow
+      play boom
+    }
+  }
+}
+
+start Play

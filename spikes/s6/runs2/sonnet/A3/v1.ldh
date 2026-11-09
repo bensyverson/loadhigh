@@ -1,0 +1,164 @@
+// FILE: game.ldh
+game Hornets { target: dmg, edition: 1 }
+
+sprite ship 16x16 (s)
+sprite shot 8x8 (dot)
+sprite hornet 16x16 (fly1, fly2) { fly: [fly1, fly2] every 8 }
+sprite sting 8x8 (st)
+tiles bgt (sky)
+sfx zap pop boom
+
+var score: u16 = 0
+var ships: u8 = 3
+var since: u8 = 0
+var hvy: fx = 0.75
+
+map field cell 8 legend {
+  '.': sky,
+} """
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+{.*20}
+"""
+
+proc draw_status() {
+  text "SCORE {score}" at (0, 0)
+  text "SHIPS {ships}" at (13, 0)
+}
+
+actor Shot 8x8 sprite shot {
+  spent: bool = false
+  on hit Hornet as h {
+    if !spent {
+      spent = true
+      kill h
+      kill
+      score += 50
+      play pop
+      since += 1
+      if since == 10 { since = 0; hvy = min(hvy + 0.25, 1.5) }
+    }
+  }
+  every frame {
+    pos.y -= 4
+    if pos.y < 8 { kill }
+  }
+}
+pool shots: Shot[3]
+
+actor Sting 8x8 sprite sting {
+  vy: fx = 0
+  every frame {
+    pos.y += vy
+    if pos.y >= 144 { kill }
+  }
+}
+pool stings: Sting[4]
+
+actor Hornet 16x16 sprite hornet {
+  vx: fx = 1
+  vy: fx = 0.75
+  drop: u8 = 0
+  started: bool = false
+  every frame {
+    if !started { started = true; anim fly }
+    if pos.x + vx < 8 || pos.x + vx > 136 { vx = -vx }
+    pos.x += vx
+    pos.y += vy
+    drop += 1
+    if drop == 90 {
+      drop = 0
+      if stings.count < 4 {
+        if let s = spawn Sting(pos: (pos.x + 4, pos.y + 16)) in stings { s.vy = 2 }
+      }
+    }
+    if pos.y >= 136 { kill }
+  }
+}
+pool hornets: Hornet[4]
+
+actor Ship 16x16 sprite ship {
+  recover: u8 = 0
+  blink: u8 = 0
+  struck: bool = false
+  on hit Hornet { if recover == 0 { struck = true } }
+  on hit Sting { if recover == 0 { struck = true } }
+  every frame {
+    if held.left { pos.x -= 2 }
+    if held.right { pos.x += 2 }
+    if pos.x < 8 { pos.x = 8 }
+    if pos.x > 136 { pos.x = 136 }
+    if pressed.a && shots.count < 3 {
+      if let s = spawn Shot(pos: (pos.x + 4, 112)) in shots { play zap }
+    }
+    if recover > 0 {
+      recover -= 1
+      blink += 1
+      if blink == 4 { blink = 0; visible = !visible }
+      if recover == 0 { visible = true }
+    }
+    if struck {
+      struck = false
+      play boom
+      ships -= 1
+      for h in hornets { kill h }
+      for s in stings { kill s }
+      recover = 60
+      blink = 0
+      visible = true
+    }
+  }
+}
+
+scene Play {
+  map field
+  every frame { draw_status() }
+  every 40 {
+    if hornets.count < 4 && Ship.recover == 0 {
+      let k = rand(0, 16)
+      let r = rand(0, 1)
+      let x = 8 + k * 8
+      if let h = spawn Hornet(pos: (x, 8)) in hornets {
+        h.vx = if r == 0 { -1 } else { 1 }
+        h.vy = hvy
+      }
+    }
+  }
+  score = 0; ships = 3; since = 0; hvy = 0.75
+  spawn Ship(pos: (72, 120))
+  wait until ships == 0
+  cut { goto Over }
+}
+
+scene Over {
+  clear(bg)
+  center("GAME OVER", 7)
+  center("SCORE {score}", 9)
+  wait press start
+  cut { clear(bg); goto Title }
+}
+
+scene Title {
+  clear(bg)
+  center("HORNETS", 5)
+  center("PRESS START", 11)
+  wait press start
+  cut { clear(bg); goto Play }
+}
+
+start Title

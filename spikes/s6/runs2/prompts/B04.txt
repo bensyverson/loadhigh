@@ -1,0 +1,38 @@
+**Task B.** Here is a program, `04.ldh`, and what `ldh check` printed for it. The same instructions as before apply (Task B: make it pass `ldh check` without changing what it does; hand back the fixed file whole, or run `ldh fix` and say so; then `DONE`). Your next reply is turn 1.
+
+```ldh
+game Watch { target: dmg, edition: 1 }
+
+sprite guard 16x16 (look)
+sprite thief 16x16 (sneak)
+
+actor Thief 16x16 sprite thief {
+  every frame {
+    if held.left { pos.x -= 1 }
+    if held.right { pos.x += 1 }
+  }
+}
+
+actor Guard 16x16 sprite guard {
+  every frame {
+    if Thief.pos.x < pos.x { flip = true } else { flip = false }
+  }
+}
+
+scene Play {
+  center("SNEAK PAST", 2)
+  spawn Guard(pos: (120, 64))
+  spawn Thief(pos: (16, 64))
+  wait press start
+  goto Play
+}
+
+start Play
+```
+
+```
+$ ldh check
+04.ldh:15:8 in actor Guard, handler every frame: error[D-SINGLE-KIND-UNGUARDED]: Thief.pos.x read in actor Guard, which neither spawns Thief nor tests Thief.alive
+  remedy: wrap it in if Thief.alive { … }, or spawn Thief in this owner first
+exit: 1
+```

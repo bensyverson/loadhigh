@@ -1,0 +1,156 @@
+// FILE: game.ldh
+game Hornets { target: dmg, edition: 1 }
+
+sprite ship 16x16 (s)
+sprite shot 8x8 (dot)
+sprite hornet 16x16 (fly1, fly2) { flap: [fly1, fly2] every 8 }
+sprite sting 8x8 (st)
+tiles field_tiles (sky)
+sfx zap pop boom
+var score: u16 = 0
+
+map field cell 8 legend {
+  '.': sky,
+} """
+....................
+....................
+....................
+....................
+....................
+....................
+....................
+....................
+....................
+....................
+....................
+....................
+....................
+....................
+....................
+....................
+....................
+....................
+"""
+
+pool shots: Shot[3]
+pool hornets: Hornet[4]
+pool stings: Sting[4]
+
+actor Shot 8x8 sprite shot {
+  every frame {
+    pos.y -= 4
+    if pos.y < 8 { kill }
+  }
+  on hit Hornet as h {
+    kill h
+    kill
+    score += 50
+    play pop
+    Play.kills += 1
+    if Play.kills == 10 {
+      Play.kills = 0
+      if Play.hvy < 1.5 { Play.hvy += 0.25 }
+    }
+  }
+}
+
+actor Sting 8x8 sprite sting {
+  every frame {
+    pos.y += 2
+    if pos.y >= 144 { kill }
+  }
+}
+
+actor Hornet 16x16 sprite hornet {
+  v: vel2 = (0, 0)
+  drop: u8 = 0
+  every frame {
+    anim flap
+    if pos.x + v.x < 8 || pos.x + v.x > 136 { v.x = -v.x }
+    pos += v
+    if pos.y >= 136 { kill }
+    drop += 1
+    if drop == 90 {
+      drop = 0
+      spawn Sting(pos: (pos.x + 4, pos.y + 16)) in stings // INVENTED: a bare spawn into a pool from an actor
+    }
+  }
+}
+
+actor Ship 16x16 sprite ship {
+  struck: bool = false
+  recovering: bool = false
+  rec_t: u8 = 0
+  ph: u8 = 0
+  on hit Hornet { if !recovering { struck = true } }
+  on hit Sting { if !recovering { struck = true } }
+  every frame {
+    if struck {
+      struck = false
+      Play.ships -= 1
+      for h in hornets { kill h }
+      for s in stings { kill s }
+      if Play.ships == 0 { goto Over }
+      play boom
+      recovering = true
+      rec_t = 0
+      ph = 0
+      visible = true
+    }
+    if held.left { pos.x = max(pos.x - 2, 8) }
+    if held.right { pos.x = min(pos.x + 2, 136) }
+    if pressed.a { if let s = spawn Shot(pos: (pos.x + 4, 112)) in shots { play zap } }
+    if recovering {
+      rec_t += 1
+      ph += 1
+      if ph == 4 {
+        ph = 0
+        visible = !visible
+      }
+      if rec_t == 60 {
+        recovering = false
+        visible = true
+      }
+    }
+  }
+}
+
+scene Play {
+  map field
+  hud top 1
+  ships: u8 = 3
+  kills: u8 = 0
+  hvy: fx = 0.75
+  every 40 { // INVENTED: an every N handler in a scene
+    if !Ship.recovering {
+      let col = rand(1, 17)
+      let dirn = rand(0, 1)
+      spawn Hornet(pos: ((col * 8) as px, 8), v: (if dirn == 0 { -1 } else { 1 }, hvy)) in hornets // INVENTED: an integer cast to px, and a bare pool spawn
+    }
+  }
+  score = 0
+  spawn Ship(pos: (72, 120)) // INVENTED: a single actor is placed with spawn
+  while true {
+    text "SCORE {score}" at (0, 0) // INVENTED: text redraws when its value changes
+    text "SHIPS {ships}" at (13, 0) // INVENTED: same as the SCORE line
+    wait 1
+  }
+}
+
+scene Title {
+  clear(bg)
+  center("HORNETS", 5)
+  center("PRESS START", 11)
+  wait press start
+  cut { clear(bg); goto Play }
+}
+
+scene Over {
+  clear(bg)
+  center("GAME OVER", 7)
+  center("SCORE {score}", 9)
+  wait press start
+  cut { clear(bg); goto Title }
+}
+
+start Title

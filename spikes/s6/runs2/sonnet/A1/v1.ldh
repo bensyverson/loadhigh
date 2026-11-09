@@ -1,0 +1,133 @@
+// FILE: game.ldh
+game Bricks { target: dmg, edition: 1 }
+
+sprite paddle 24x8 (p)
+sprite ball 8x8 (b)
+tiles brk (floor, wall, brick_red, brick_green, brick_blue)
+tileprops brk { red: [brick_red], green: [brick_green], brick: [brick_red, brick_green, brick_blue] }
+sfx bounce crack lose
+var score: u16 = 0
+var balls: u8 = 0
+var vmag: fx = 1.5
+
+map field cell 8 ram legend {
+  '.': floor, '#': wall, 'r': brick_red, 'g': brick_green, 'b': brick_blue,
+} """
+{.*20}
+{#*20}
+#..................#
+#rrrrrrrrrrrrrrrrrr#
+#gggggggggggggggggg#
+#gggggggggggggggggg#
+#bbbbbbbbbbbbbbbbbb#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+#..................#
+"""
+
+fn tile(v: px) -> i16 { return v as i16 / 8 }
+proc refill() {
+  for c in 1..19 {
+    settile(field, c, 3, brk.brick_red)   // INVENTED: settile may be called from a proc
+    settile(field, c, 4, brk.brick_green)
+    settile(field, c, 5, brk.brick_green)
+    settile(field, c, 6, brk.brick_blue)
+  }
+}
+
+actor Paddle 24x8 sprite paddle {
+  every frame {
+    if held.left { pos.x -= 2 }
+    if held.right { pos.x += 2 }
+    if pos.x < 8 { pos.x = 8 }
+    if pos.x > 128 { pos.x = 128 }
+  }
+}
+
+actor Ball 8x8 sprite ball {
+  resting: bool = true
+  vel: vel2 = (0, 0)
+  on hit Paddle as p {
+    if !resting && vel.y > 0 {
+      let off = (pos.x + 4 - p.pos.x) as i16   // INVENTED: p.pos reads the struck actor's position
+      if off < 8 { vel.x = -1.5 } else if off < 16 { vel.x = if vel.x < 0 { -0.5 } else { 0.5 } } else { vel.x = 1.5 }
+      vel.y = -vmag
+      pos.y = 120
+      play bounce
+    }
+  }
+  every frame {
+    if resting {
+      if Paddle.alive {
+        pos.x = Paddle.pos.x + 8
+        pos.y = 120
+      }
+      if pressed.a { vel = (1, -1.5); resting = false }
+    } else {
+      pos += vel
+      if pos.y >= 144 {
+        play lose
+        balls -= 1
+        resting = true
+        vel = (0, 0)
+      } else {
+        if pos.x < 8 { pos.x = 8; vel.x = -vel.x; play bounce }
+        if pos.x > 144 { pos.x = 144; vel.x = -vel.x; play bounce }
+        if pos.y < 16 { pos.y = 16; vel.y = -vel.y; play bounce }
+        let cx = tile(pos.x + 4)
+        let cy = tile(pos.y + 4)
+        if props_at(field, cx, cy).brick {
+          if props_at(field, cx, cy).red { score += 30 } else if props_at(field, cx, cy).green { score += 20 } else { score += 10 }
+          settile(field, cx, cy, brk.floor)
+          play crack
+          vel.y = -vel.y
+          Play.bricks_left -= 1
+        }
+      }
+    }
+  }
+}
+
+scene Play {
+  map field
+  bricks_left: u8 = 72
+  score = 0; balls = 3; vmag = 1.5
+  spawn Paddle(pos: (68, 128))
+  spawn Ball(pos: (76, 120))
+  every frame {
+    text "SCORE {score}" at (0, 0)
+    text "BALLS {balls}" at (12, 0)
+  }
+  when bricks_left == 0 {
+    vmag = 2
+    cut { refill(); Ball.resting = true; Ball.vel = (0, 0); bricks_left = 72 }
+  }
+  wait until balls == 0
+  cut { goto Over }
+}
+
+scene Over {
+  clear(bg)
+  center("GAME OVER", 7)
+  center("SCORE {score}", 9)
+  wait press start
+  cut { clear(bg); goto Title }
+}
+
+scene Title {
+  clear(bg)
+  center("BRICKS", 5)
+  center("PRESS START", 11)
+  wait press start
+  cut { clear(bg); goto Play }
+}
+
+start Title

@@ -1,0 +1,39 @@
+**Task B.** Here is a program, `09.ldh`, and what `ldh check` printed for it. The same instructions as before apply (Task B: make it pass `ldh check` without changing what it does; hand back the fixed file whole, or run `ldh fix` and say so; then `DONE`). Your next reply is turn 1.
+
+```ldh
+game Lamp { target: dmg, edition: 1 }
+
+sprite lamp 16x16 (dark, bright)
+sfx click
+
+actor Lamp 16x16 sprite lamp {
+  lit: bool = false
+  on press a {
+    lit = !lit
+    if lit {
+      frame = lamp.bright
+    }
+    else {
+      frame = lamp.dark
+    }
+    play click
+  }
+}
+
+scene Room {
+  center("PRESS A", 2)
+  spawn Lamp(pos: (72, 64))
+  wait press start
+  goto Room
+}
+
+start Room
+```
+
+```
+$ ldh check
+09.ldh:13:5 in actor Lamp, handler on press a: error[D-ELSE-ON-NEW-LINE]: else must share a line with the } before it
+  remedy: ldh fix joins them
+  fix: 09.ldh:12 }\n    else → } else
+exit: 1
+```

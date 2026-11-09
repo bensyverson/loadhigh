@@ -1,0 +1,29 @@
+// FILE: 10.ldh
+game Gate { target: dmg, edition: 1 }
+
+sprite gate 16x16 (shut, open)
+sfx chime
+
+actor Gate 16x16 sprite gate {
+  opened: bool = false
+  every frame when !opened {
+    if Yard.keys >= 3 && held.a {
+      opened = true
+      frame = gate.open
+      play chime
+    }
+  }
+}
+
+scene Yard {
+  keys: u8 = 0
+  center("THREE KEYS", 2)
+  spawn Gate(pos: (72, 64))
+  loop {
+    wait press b
+    keys += 1
+    text "KEYS {keys}" at (0, 0)
+  }
+}
+
+start Yard

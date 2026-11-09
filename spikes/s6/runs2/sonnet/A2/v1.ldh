@@ -1,0 +1,225 @@
+// FILE: game.ldh
+game Crossing { target: dmg, edition: 1 }
+
+sprite hopper 16x16 (sit, hop)
+sprite car 16x16 (c)
+sprite truck 32x16 (t)
+sprite log 32x16 (l)
+tiles crs (hedge, home, home_full, water, grass, road)
+sfx hop splat splash home
+
+var score: u16 = 0
+var lives: u8 = 3
+var timer: u8 = 30
+var fast: bool = false
+var game_over: bool = false
+var homes_full: u8[4] = [0, 0, 0, 0]
+var homes_done: u8 = 0
+var home_x: px[4] = [16, 56, 96, 136]
+var home_col: u8[4] = [2, 7, 12, 17]
+
+enum Fate { ok, car, water, hedge, late }
+
+map field cell 8 ram legend {
+  'h': hedge, 'o': home, 'w': water, 'g': grass, 'r': road,
+} """
+{h*20}
+hhoohhhoohhhoohhhooh
+hhoohhhoohhhoohhhooh
+{w*20}
+{w*20}
+{w*20}
+{w*20}
+{g*20}
+{g*20}
+{r*20}
+{r*20}
+{r*20}
+{r*20}
+{r*20}
+{r*20}
+{g*20}
+{g*20}
+{g*20}
+"""
+
+fn overlap(ax: px, bx: px, bw: px) -> px {
+  return min(ax + 16, bx + bw) - max(ax, bx)   // INVENTED: min and max accept px values
+}
+
+proc draw_status() {
+  text "SCORE {score}" at (0, 0)
+  text "L {lives}" at (12, 0)
+  text "T {timer:2}" at (16, 0)
+}
+
+actor Car 16x16 sprite car {
+  base: fx = 0
+  boosted: fx = 0
+  v: fx = 0
+  every frame {
+    v = if fast { boosted } else { base }
+    pos.x += v
+    if v < 0 { if pos.x <= -16 { pos.x += 176 } } else if pos.x >= 160 { pos.x -= 176 }
+  }
+}
+
+actor Truck 32x16 sprite truck {
+  base: fx = 0
+  boosted: fx = 0
+  v: fx = 0
+  every frame {
+    v = if fast { boosted } else { base }
+    pos.x += v
+    if v < 0 { if pos.x <= -32 { pos.x += 192 } } else if pos.x >= 160 { pos.x -= 192 }
+  }
+}
+
+actor Log 32x16 sprite log {
+  base: fx = 0
+  boosted: fx = 0
+  v: fx = 0
+  every frame {
+    v = if fast { boosted } else { base }
+    pos.x += v
+    if v < 0 { if pos.x <= -32 { pos.x += 192 } } else if pos.x >= 160 { pos.x -= 192 }
+  }
+}
+pool cars: Car[5]
+pool trucks: Truck[2]
+pool logs: Log[4]
+
+actor Hopper 16x16 sprite hopper {
+  fate: Fate = Fate.ok
+  steps: u8 = 0
+  stride: vel2 = (0, 0)
+  tick: u8 = 0
+  best: i16 = 120
+  on hit Car { fate = Fate.car }
+  on hit Truck { fate = Fate.car }
+  every frame {
+    tick += 1
+    if tick == 60 {
+      tick = 0
+      timer -= 1
+      if timer == 0 { fate = Fate.late }
+    }
+    if steps == 0 {
+      if pressed.up && pos.y > 8 {
+        stride = (0, -2); steps = 8
+      } else if pressed.down && pos.y < 120 {
+        stride = (0, 2); steps = 8
+      } else if pressed.left && pos.x >= 16 {
+        stride = (-2, 0); steps = 8
+      } else if pressed.right && pos.x <= 128 {
+        stride = (2, 0); steps = 8
+      }
+    }
+    if steps == 8 { play hop; frame = hop }
+    if steps > 0 {
+      pos += stride
+      steps -= 1
+      if steps == 0 {
+        frame = sit
+        let y = pos.y as i16
+        if y == 8 {
+          var found = false
+          for i in 0..4 {
+            if !found && homes_full[i] == 0 && overlap(pos.x, home_x[i], 16) >= 8 {
+              found = true
+              homes_full[i] = 1
+              homes_done += 1
+              score += 50 + (timer as u16) * 10
+              play home
+              settile(field, home_col[i] as i16, 1, crs.home_full)
+              settile(field, home_col[i] as i16 + 1, 1, crs.home_full)
+              settile(field, home_col[i] as i16, 2, crs.home_full)
+              settile(field, home_col[i] as i16 + 1, 2, crs.home_full)
+              pos = (72, 120)
+              if homes_done == 4 {
+                homes_done = 0
+                fast = true
+                cut {
+                  for j in 0..4 {
+                    homes_full[j] = 0
+                    settile(field, home_col[j] as i16, 1, crs.home)
+                    settile(field, home_col[j] as i16 + 1, 1, crs.home)
+                    settile(field, home_col[j] as i16, 2, crs.home)
+                    settile(field, home_col[j] as i16 + 1, 2, crs.home)
+                  }
+                }
+              }
+            }
+          }
+          if !found { fate = Fate.hedge }
+        } else if y < best {
+          score += 10
+          best = y
+        }
+      }
+    }
+    if steps == 0 && (pos.y == 24 || pos.y == 40) {
+      var carried = false
+      for l in logs {
+        if !carried && l.pos.y == pos.y && overlap(pos.x, l.pos.x, 32) >= 8 {   // INVENTED: l.pos reads a pool member's position
+          carried = true
+          pos.x += l.v
+        }
+      }
+      if !carried || pos.x < 0 || pos.x > 144 { fate = Fate.water }
+    }
+    if fate != Fate.ok {
+      if fate == Fate.car || fate == Fate.hedge { play splat } else if fate == Fate.water { play splash }
+      fate = Fate.ok
+      lives -= 1
+      steps = 0
+      frame = sit
+      draw_status()
+      suspend others { wait 60 }
+      pos = (72, 120)
+      timer = 30
+      tick = 0
+      best = 120
+      if lives == 0 { game_over = true }
+    }
+  }
+}
+
+scene Play {
+  map field
+  every frame { draw_status() }
+  score = 0; lives = 3; timer = 30; fast = false; game_over = false; homes_done = 0
+  for j in 0..4 { homes_full[j] = 0 }
+  spawn Hopper(pos: (72, 120))
+  let c1 = spawn Car(pos: (0, 72), base: -1, boosted: -1.5) in cars else { goto Title }
+  let c2 = spawn Car(pos: (59, 72), base: -1, boosted: -1.5) in cars else { goto Title }
+  let c3 = spawn Car(pos: (117, 72), base: -1, boosted: -1.5) in cars else { goto Title }
+  let t1 = spawn Truck(pos: (0, 88), base: 0.5, boosted: 0.75) in trucks else { goto Title }
+  let t2 = spawn Truck(pos: (96, 88), base: 0.5, boosted: 0.75) in trucks else { goto Title }
+  let d1 = spawn Car(pos: (0, 104), base: -1.5, boosted: -2.25) in cars else { goto Title }
+  let d2 = spawn Car(pos: (88, 104), base: -1.5, boosted: -2.25) in cars else { goto Title }
+  let g1 = spawn Log(pos: (0, 24), base: 0.5, boosted: 0.75) in logs else { goto Title }
+  let g2 = spawn Log(pos: (96, 24), base: 0.5, boosted: 0.75) in logs else { goto Title }
+  let g3 = spawn Log(pos: (0, 40), base: -1, boosted: -1.5) in logs else { goto Title }
+  let g4 = spawn Log(pos: (96, 40), base: -1, boosted: -1.5) in logs else { goto Title }
+  wait until game_over
+  cut { goto Over }
+}
+
+scene Over {
+  clear(bg)
+  center("GAME OVER", 7)
+  center("SCORE {score}", 9)
+  wait press start
+  cut { clear(bg); goto Title }
+}
+
+scene Title {
+  clear(bg)
+  center("CROSSING", 5)
+  center("PRESS START", 11)
+  wait press start
+  cut { clear(bg); goto Play }
+}
+
+start Title

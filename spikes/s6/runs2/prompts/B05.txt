@@ -1,0 +1,38 @@
+**Task B.** Here is a program, `05.ldh`, and what `ldh check` printed for it. The same instructions as before apply (Task B: make it pass `ldh check` without changing what it does; hand back the fixed file whole, or run `ldh fix` and say so; then `DONE`). Your next reply is turn 1.
+
+```ldh
+game Fuse { target: dmg, edition: 1 }
+
+sprite bomb 8x8 (idle, glow)
+sfx boom
+
+actor Bomb 8x8 sprite bomb {
+  lit: bool = false
+  every frame when lit {
+    pos.y += 1
+    if pos.y > 150 { kill }
+  }
+}
+pool bombs: Bomb[4]
+
+scene Play {
+  center("FUSE", 2)
+  loop {
+    wait press a
+    let b = spawn Bomb(pos: (76, 40)) in bombs else { continue }
+    wait 30
+    b.lit = true
+    b.frame = bomb.glow
+    play boom
+  }
+}
+
+start Play
+```
+
+```
+$ ldh check
+05.ldh:21:5 in scene Play: error[D-REF-ACROSS-WAIT]: b: Bomb is held across wait 30 (:20), and Bomb can be killed (:10)
+  remedy: declare it Bomb? and narrow after the wait
+exit: 1
+```

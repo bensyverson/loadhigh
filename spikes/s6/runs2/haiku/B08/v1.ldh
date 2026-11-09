@@ -1,0 +1,15 @@
+// FILE: 08.ldh
+game Gallery { target: dmg, edition: 1 }
+
+picture sunset 160x144 from "assets/bg/sunset.png"
+picture forest 160x144 from "assets/bg/forest.png"
+
+scene Show {
+  blit(sunset, 0, 0)
+  wait press a
+  cut { blit(forest, 0, 0) }
+  wait press a
+  goto Show
+}
+
+start Show
