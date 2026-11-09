@@ -221,6 +221,17 @@ def check_tree(tree):
                     word = SCENE_SETTINGS[name]
                     return (f"{member.meta.line}:{member.meta.column}: D-SCENE-SETTING-IN-ACTOR: "
                             f"`{word}` is a scene setting; move it to the scene that shows this actor")
+    # Every list in one declaration steps on the same tick, so each needs the same count
+    # (04 §7 ▸ Background tile animation; rulings ▸ Twelfth round 26).
+    for decl in tree.find_data("animtiles"):
+        lists = [c for c in decl.children if getattr(c, "data", None) == "animframes"]
+        first = len(lists[0].children)
+        for lst in lists[1:]:
+            if len(lst.children) != first:
+                return (f"{lst.meta.line}:{lst.meta.column}: D-ANIMTILES-UNEQUAL-LISTS: "
+                        f"animtiles {decl.children[0]}: ({lists[0].children[0]}, …) has {first} frames "
+                        f"and ({lst.children[0]}, …) has {len(lst.children)}; the lists step together, "
+                        f"so each needs the same count")
     return None
 
 

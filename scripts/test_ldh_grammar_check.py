@@ -496,9 +496,9 @@ class TwelfthRound(unittest.TestCase):
 
 
 class AnimTiles(unittest.TestCase):
-    """`animtiles NAME (f1, f2, …) every N` (04 §7 ▸ Background tile animation, 2026-11-08).
-    The two-or-more-frame form is pinned by the design examples and the S4 scroller,
-    which the Cli test parses; this class pins what the grammar refuses."""
+    """`animtiles NAME (f1, f2, …) (g1, g2, …) every N` (04 §7 ▸ Background tile animation,
+    2026-11-08): one frame list per base, every base stepping together (rulings ▸ Twelfth
+    round 26). This class pins the lists' shape and what the grammar and checker refuse."""
 
     @classmethod
     def setUpClass(cls):
@@ -508,6 +508,35 @@ class AnimTiles(unittest.TestCase):
         err = gc.check_code(self.parser, "animtiles still (water) every 16\n")
         self.assertIsNotNone(err)
         self.assertIn("unexpected `)`", err)
+
+    def frame_lists(self, code):
+        tree = self.parser.parse(code)
+        return [[str(t) for t in lst.children] for lst in tree.find_data("animframes")]
+
+    # Rulings ▸ Twelfth round 26: one frame list per base, every base stepping together.
+    def test_one_list_is_one_base(self):
+        self.assertEqual(self.frame_lists("animtiles waves (water, water2, water3) every 16\n"),
+                         [["water", "water2", "water3"]])
+
+    def test_several_lists_animate_several_bases_in_lockstep(self):
+        code = "animtiles waterfall (fall_top1, fall_top2) (fall_body1, fall_body2) every 4\n"
+        self.assertIsNone(gc.check_code(self.parser, code))
+        self.assertEqual(self.frame_lists(code),
+                         [["fall_top1", "fall_top2"], ["fall_body1", "fall_body2"]])
+
+    def test_a_one_frame_list_in_a_group_is_refused(self):
+        err = gc.check_code(self.parser, "animtiles w (a1, a2) (b1) every 4\n")
+        self.assertIsNotNone(err)
+        self.assertIn("unexpected `)`", err)
+        self.assertTrue(err.startswith("1:25:"), err)
+
+    def test_lists_of_unequal_length_are_refused(self):
+        err = gc.check_code(self.parser, "animtiles w (a1, a2) (b1, b2, b3) every 4\n")
+        self.assertIsNotNone(err)
+        self.assertIn("D-ANIMTILES-UNEQUAL-LISTS", err)
+        self.assertIn("2 frames", err)
+        self.assertIn("3", err)
+        self.assertTrue(err.startswith("1:22:"), err)
 
 
 class Cli(unittest.TestCase):

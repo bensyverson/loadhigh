@@ -65,8 +65,10 @@ anim_def: IDENT ":" "[" IDENT ("," IDENT)* "]" ("every" INT)?
 tiles: "tiles" IDENT ("from" STRING)? "(" IDENT ("," IDENT)* ")"
 // Two or more frames: the first is the base tile kind the map shows, and a step copies the
 // next frame's pixels into its tile data (04 §7 ▸ Background tile animation). One frame
-// animates nothing, so it does not parse.
-animtiles: "animtiles" IDENT "(" IDENT ("," IDENT)+ ")" "every" INT
+// animates nothing, so it does not parse. Several lists animate several bases in lockstep
+// (rulings ▸ Twelfth round 26); the checker refuses lists of unequal length.
+animtiles: "animtiles" IDENT animframes+ "every" INT
+animframes: "(" IDENT ("," IDENT)+ ")"
 picture: "picture" IDENT SIZE "from" STRING
 font: "font" IDENT "from" STRING
 sfx: "sfx" IDENT+ ("from" STRING)?
