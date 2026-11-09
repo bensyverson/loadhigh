@@ -9,6 +9,9 @@ local/
 # This machine's replica id, identity and focus
 .jobs/local.json
 
+# rust
+target/
+
 # python
 __pycache__/
 .gbcli/

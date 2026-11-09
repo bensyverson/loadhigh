@@ -4,6 +4,8 @@ IMPORTANT: As you implement features, keep the documentation in project/ and REA
 
 LoadHigh (`ldh`) is a high-level language and Rust toolchain for making Game Boy (DMG/GBC) games, designed to be written by AI agents and read by people. A game is typed state plus scripts that wait across frames; the toolchain checks, lints, fixes, formats, interprets (playable before compiling) and compiles it to RGBDS assembly built and run by the sibling low-level kit [gbcli](../gbcli/), which also serves as the test oracle's hardware side. The design phase ended with a go on 2026-11-09 ([conviction review](project/2026-11-09-conviction-review.md); rulings ▸ Twentieth round): implementation of edition 1 is starting, and no production code exists yet. The Python under `spikes/` and `scripts/` is prototype and analysis tooling, not the toolchain. The repo was born as `gbhl` and was renamed `loadhigh` on 2026-11-07.
 
+The toolchain is the Cargo workspace at the repo root, one crate per job under `crates/` (design part 07 ▸ Rust workspace); run its suite with `cargo test --workspace`, and the whole pre-commit gate (fmt, clippy, every Rust and Python suite) with `scripts/hooks/pre-commit`. Build cost on 2026-11-09, with the crates still empty: a cold `cargo test --workspace` (after `cargo clean`) took 4.5 s wall and a warm one 0.8–1.2 s (`time cargo test --workspace --quiet`, cargo 1.99.1, Apple M1, 8 cores); re-measure as the crates fill.
+
 ## Documentation
 
 - [README.md](README.md) — what LoadHigh is and where things stand

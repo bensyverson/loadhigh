@@ -1,0 +1,12 @@
+[package]
+name = "ldh-target"
+description = "The Target enum and each target's profile (screen, RAM regions, OAM limits, banks, B and E, palettes, frame rate): the one source for check, budget and the interpreter"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

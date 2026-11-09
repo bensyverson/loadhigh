@@ -1,0 +1,12 @@
+[package]
+name = "ldh-diag"
+description = "The Diagnostic type, its codes, its rendering (text and JSON) and its remedy strings"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

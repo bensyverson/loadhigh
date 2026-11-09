@@ -1,0 +1,13 @@
+[package]
+name = "ldh-gb"
+description = "Turns LIR into RGBDS assembly text; holds the hardware layer's assembly as embedded files and emits the .sym"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ldh-ir.workspace = true
+
+[lints]
+workspace = true

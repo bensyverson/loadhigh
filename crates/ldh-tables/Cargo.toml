@@ -1,0 +1,12 @@
+[package]
+name = "ldh-tables"
+description = "The arithmetic primitives (fx and px multiply, as, division) and SIN, ATAN and rand: one source for both executors"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

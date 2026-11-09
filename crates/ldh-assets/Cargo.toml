@@ -1,0 +1,12 @@
+[package]
+name = "ldh-assets"
+description = "The asset manifest: resolves names to files, computes handles and calls gbcli for conversion"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

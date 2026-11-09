@@ -1,0 +1,50 @@
+[workspace]
+resolver = "3"
+# Listed by name, not globbed, so cargo never reaches into .claude/worktrees/,
+# where each agent's worktree holds a workspace of its own.
+members = [
+    "crates/ldh-syntax",
+    "crates/ldh-check",
+    "crates/ldh-tables",
+    "crates/ldh-target",
+    "crates/ldh-interp",
+    "crates/ldh-lower",
+    "crates/ldh-ir",
+    "crates/ldh-gb",
+    "crates/ldh-std",
+    "crates/ldh-diag",
+    "crates/ldh-lint",
+    "crates/ldh-fix",
+    "crates/ldh-fmt",
+    "crates/ldh-assets",
+    "crates/ldh-oracle",
+    "crates/ldh",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+# Design part 07 ▸ Dependencies: serde, serde_json and gbcli's protocol crate
+# are allowed; add each here only when a crate first needs it.
+[workspace.dependencies]
+ldh-syntax = { path = "crates/ldh-syntax" }
+ldh-check = { path = "crates/ldh-check" }
+ldh-tables = { path = "crates/ldh-tables" }
+ldh-target = { path = "crates/ldh-target" }
+ldh-interp = { path = "crates/ldh-interp" }
+ldh-lower = { path = "crates/ldh-lower" }
+ldh-ir = { path = "crates/ldh-ir" }
+ldh-gb = { path = "crates/ldh-gb" }
+ldh-std = { path = "crates/ldh-std" }
+ldh-diag = { path = "crates/ldh-diag" }
+ldh-lint = { path = "crates/ldh-lint" }
+ldh-fix = { path = "crates/ldh-fix" }
+ldh-fmt = { path = "crates/ldh-fmt" }
+ldh-assets = { path = "crates/ldh-assets" }
+ldh-oracle = { path = "crates/ldh-oracle" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"

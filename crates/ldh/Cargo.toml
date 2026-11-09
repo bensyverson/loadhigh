@@ -1,0 +1,27 @@
+[package]
+name = "ldh"
+description = "The thin executable: argv to library calls to output; holds no decisions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ldh-syntax.workspace = true
+ldh-check.workspace = true
+ldh-tables.workspace = true
+ldh-target.workspace = true
+ldh-interp.workspace = true
+ldh-lower.workspace = true
+ldh-ir.workspace = true
+ldh-gb.workspace = true
+ldh-std.workspace = true
+ldh-diag.workspace = true
+ldh-lint.workspace = true
+ldh-fix.workspace = true
+ldh-fmt.workspace = true
+ldh-assets.workspace = true
+ldh-oracle.workspace = true
+
+[lints]
+workspace = true

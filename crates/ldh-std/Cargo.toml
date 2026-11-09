@@ -1,0 +1,12 @@
+[package]
+name = "ldh-std"
+description = "The std modules and kernels as embedded .ldh sources, plus their tests"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

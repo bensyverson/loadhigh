@@ -1,0 +1,12 @@
+[package]
+name = "ldh-syntax"
+description = "The lexer, parser, lossless CST and AST"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

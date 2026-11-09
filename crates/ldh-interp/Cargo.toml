@@ -1,0 +1,16 @@
+[package]
+name = "ldh-interp"
+description = "The typed-AST interpreter: scheduler, memory model, debug checks, framebuffer and test runner"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ldh-check.workspace = true
+ldh-tables.workspace = true
+ldh-target.workspace = true
+ldh-ir.workspace = true
+
+[lints]
+workspace = true

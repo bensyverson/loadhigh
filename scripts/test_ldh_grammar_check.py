@@ -168,7 +168,7 @@ class Conflicts(unittest.TestCase):
             "import sys; sys.path.insert(0, %r); import ldh_grammar_check as g; "
             "print(len(g.collect_conflicts(%r)))" % (os.path.dirname(os.path.abspath(__file__)), DANGLING_ELSE)
         )
-        out = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=True)
+        out = subprocess.run([sys.executable, "-B", "-I", "-c", code], capture_output=True, text=True, check=True)
         self.assertEqual(out.stdout.strip(), "1", out.stderr)
 
     def test_strict_build_names_the_toy_conflict(self):

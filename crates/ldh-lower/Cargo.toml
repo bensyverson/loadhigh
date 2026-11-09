@@ -1,0 +1,15 @@
+[package]
+name = "ldh-lower"
+description = "Lowers the typed AST to LIR: layouts, schedules, banks and the pattern table"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ldh-check.workspace = true
+ldh-ir.workspace = true
+ldh-target.workspace = true
+
+[lints]
+workspace = true
