@@ -74,14 +74,14 @@ A hopper crosses lanes of traffic, then rides logs over a river to reach one of 
 | river 1 | 24 | logs | right | 0.5 | 2 logs 32×16 |
 | river 2 | 40 | logs | left | 1 | 2 logs 32×16 |
 | bank | 56 | safe | — | — | — |
-| road 1 | 72 | cars | left | 1 | 3 cars 16×16 |
+| road 1 | 72 | cars | left | 1 | 2 cars 16×16 |
 | road 2 | 88 | trucks | right | 0.5 | 2 trucks 32×16 |
 | road 3 | 104 | cars | left | 1.5 | 2 cars 16×16 |
 | start | 120 | safe | — | — | the hopper starts here |
 
 **Art.** `sprite hopper 16x16 (sit, hop)`, `sprite car 16x16 (c)`, `sprite truck 32x16 (t)`, `sprite log 32x16 (l)`, tiles `hedge`, `home`, `home_full`, `water`, `grass`, `road`. Sounds `sfx hop`, `sfx splat`, `sfx splash`, `sfx home`.
 
-**Entities.** (Every lane fits the sprite limits with the hopper in it: at most 10 objects on any line, 36 in all.)
+**Entities.** (Every lane fits the sprite limits with the hopper in it: at most 10 objects on any line, 34 in all.) (**Revised 2026-11-09:** road 1 had 3 cars, evenly spaced 58⅔ px apart on its 176-px loop, a spacing no exact fraction gives and the conventions demand exact ones; Haiku wrote a CANNOT for it, S6 re-run finding ▸ What the inventions were. 2 cars sit 88 px apart, and the count was 36.)
 
 - **Hopper** 16×16, starting at (72, 120), the start lane. A pressed direction starts a hop of exactly 16 px in that direction, taking 8 frames at 2 px/frame and showing frame `hop`, then `sit` (`sfx hop`). Presses during a hop are ignored. A hop that would leave the screen sideways (x < 0 or x > 144) or go below the start lane does nothing.
 - **Traffic and logs** move by their lane's speed each frame and wrap: an object that has left the screen entirely on one side reappears just off the other side, so each lane is a loop 160 + the object's width px long. At Play start, a lane's objects are evenly spaced around its loop, the first at x = 0.

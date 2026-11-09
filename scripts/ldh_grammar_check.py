@@ -31,7 +31,8 @@ as a Lark postlexer over _NL and SEMI tokens, the reserved-word list (a
 reserved word as a name is D-RESERVED-NAME, named even where the lexer read
 `hud` or `messages` as a scene declaration's keyword; `const` is
 D-CONST-SPELLING; `else` or `with` starting the line after a `}` is
-D-ELSE-ON-NEW-LINE), and these checks after the parse: a scene setting (`map`,
+D-ELSE-ON-NEW-LINE; `fn`, `proc` or `task` then a name where a member starts,
+inside an owner or a body, is D-CALLABLE-NOT-TOP-LEVEL), and these checks after the parse: a scene setting (`map`,
 `hud`, `messages`) inside an actor is D-SCENE-SETTING-IN-ACTOR (rulings ▸
 Twelfth round 19); `animtiles` frame lists of unequal length are
 D-ANIMTILES-UNEQUAL-LISTS (Twelfth round 26); two `asm` bodies or two `sprite`
@@ -118,13 +119,21 @@ class FenceError(Exception):
 JOINS_PREVIOUS_LINE = frozenset(("else", "with"))
 
 
+# Keywords that open a callable, which is legal only at the top level (02 ▸ Items).
+CALLABLE_WORDS = frozenset(("fn", "proc", "task"))
+
+
 class ReservedWordError(Exception):
     """A reserved word where a name was written: D-RESERVED-NAME, or D-CONST-SPELLING for
     `const`, which is reserved so that its own diagnostic can fix it, or D-ELSE-ON-NEW-LINE
     for a reserved `else` or `with` that starts the line after a `}` (08 ▸ catalog)."""
 
-    def __init__(self, tok, after_brace_line=False):
-        if after_brace_line and tok.value in JOINS_PREVIOUS_LINE:
+    def __init__(self, tok, after_brace_line=False, declares=None):
+        if declares is not None:
+            msg = (f"D-CALLABLE-NOT-TOP-LEVEL: {tok.value} {declares} is declared inside another "
+                   f"declaration; fn, proc and task are top level only. Move it out, and pass "
+                   f"the actor or values it needs as parameters")
+        elif after_brace_line and tok.value in JOINS_PREVIOUS_LINE:
             msg = (f"D-ELSE-ON-NEW-LINE: {tok.value} must share a line with the }} before it; "
                    f"ldh fix joins them")
         elif tok.value == "const":
@@ -190,8 +199,12 @@ def terminate(tokens):
     opens_member = True  # prev starts a line or follows `{`, where a scene declaration may begin
     angles = 0  # open `ring<` type brackets (S4 edit E2)
     prev_closes_type = False  # prev is the `>` that closed a `ring<…>`, not an operator
+    tokens = iter(tokens)
     for tok in tokens:
         if tok.type == "IDENT" and tok.value in RESERVED:
+            starts_member = prev is None or prev.type == "TERM" or prev.value == "{"
+            if starts_member and tok.value in CALLABLE_WORDS:
+                raise _callable_or_name(tok, tokens)
             raise ReservedWordError(tok, after_brace_line=after_brace)
         if tok.type in ("_NL", "SEMI"):
             if opens_member and _is_scene_decl_keyword(prev):
@@ -213,6 +226,19 @@ def terminate(tokens):
         prev, prev_closes_type = tok, closes
     if opens_member and _is_scene_decl_keyword(prev):
         raise ReservedWordError(prev)
+
+
+def _callable_or_name(tok, tokens):
+    """The error for `fn`, `proc` or `task` lexed as a name where a member starts: a
+    misplaced declaration if a name follows, else the word used as a name. Peeking is
+    safe only here, because both outcomes end the parse."""
+    try:
+        nxt = next(tokens, None)
+    except Exception:  # the lexer may refuse the next token in the parser's stale state
+        nxt = None
+    if nxt is not None and nxt.type == "IDENT":
+        return ReservedWordError(tok, declares=nxt.value)
+    return ReservedWordError(tok)
 
 
 def _grammar(grammar_text):

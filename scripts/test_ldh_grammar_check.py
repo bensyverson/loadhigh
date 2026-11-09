@@ -802,3 +802,48 @@ class Cli(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CallablePlacement(unittest.TestCase):
+    """A `fn`, `proc` or `task` declared inside an owner or a body is a placement error,
+    D-CALLABLE-NOT-TOP-LEVEL, not D-RESERVED-NAME (leaf umO2Wx; S6 re-run finding ▸ What
+    the checker caught: Haiku's `task die(...)` inside actor Hopper). Tests marked Guard
+    were green before the change and only pin what it must not alter."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.parser = gc.build_parser()
+
+    def bad(self, code, needle, at):
+        err = gc.check_code(self.parser, code)
+        self.assertIsNotNone(err)
+        self.assertIn(needle, err)
+        self.assertTrue(err.startswith(at), err)
+        return err
+
+    def test_a_task_inside_an_actor_is_a_placement_error(self):
+        err = self.bad("actor Hopper 8x8 {\n  task die(n: u8) {\n    wait 1\n  }\n}\n",
+                       "D-CALLABLE-NOT-TOP-LEVEL", at="2:3:")
+        self.assertNotIn("D-RESERVED-NAME", err)
+        self.assertIn("task die", err)
+
+    def test_fn_and_proc_inside_a_scene_are_placement_errors(self):
+        for code in ("scene S {\n  proc reset() { }\n}\n",
+                     "scene S {\n  fn half(x: u8) -> u8 { return x / 2 }\n}\n"):
+            with self.subTest(code=code):
+                self.bad(code, "D-CALLABLE-NOT-TOP-LEVEL", at="2:3:")
+
+    def test_a_proc_inside_a_proc_body_is_a_placement_error(self):
+        self.bad("proc f() {\n  proc g() { }\n}\n", "D-CALLABLE-NOT-TOP-LEVEL", at="2:3:")
+
+    def test_the_word_as_a_name_is_still_a_reserved_name(self):
+        """Guard: `task` followed by anything but a name is a name, not a declaration."""
+        for code in ("actor A 8x8 {\n  task: u8 = 0\n}\n", "scene S {\n  task = 3\n}\n",
+                     "proc f() {\n  proc()\n}\n"):
+            with self.subTest(code=code):
+                self.bad(code, "D-RESERVED-NAME", at="2:3:")
+
+    def test_top_level_callables_still_parse(self):
+        """Guard."""
+        self.assertIsNone(gc.check_code(
+            self.parser, "fn half(x: u8) -> u8 { return x / 2 }\nproc p() { }\ntask t() { wait 1 }\n"))
