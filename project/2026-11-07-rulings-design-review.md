@@ -186,3 +186,24 @@ Ben ruled at the start of the sixth session, before the S6(3) run.
 4. **A legend spawn of a kind with a `cell` field (`Gridded` and its refinements) sets `cell` to the legend cell's grid coordinates**, alongside ruling 27's `pos`, so a grid actor starts aligned.
 
 Not raised, standing as written: a `goto X seamless` reset over B is D-ANIMTILES-OVER-BUDGET (an error, since writes over B break atomicity), and D-ANIMTILES-BASE-TWICE.
+
+## Fourteenth round: the sixth session's open items (2026-11-09, seventh session)
+
+Ben accepted every recommendation the sixth session's handoff (`project/2026-11-08-handoff-2.md`) and the seventh session put to him.
+
+1. **S6's FAIL is answered with its FAIL changes, then a re-run.**
+   - **The primer** gains what the inventions point at: `sfx` and `play`; a spawn with arguments; a write through a narrowed handle; a top-level `var`; interpolation in `center`; and "after `spawn K` in the same owner" in place of "after spawn K there".
+   - **R6's primer cap rises from 1,500 to 1,650 tokens** (by `python3 -I scripts/tokcount.py`, its regex approximation), about 10%, so the additions fit after the cuts. Restating what the example already shows is cut first.
+   - **INVENTED counts distinct assumptions, and a correct guess counts.** Each guess, right or wrong, marks a gap in the primer, which is what the criterion measures. The bar stays at ≤ 3 per game.
+   - **Surface changes:** `if let k = spawn K in ks { … }` is legal (S6 gap 5); `hud` and `messages` become reserved words (R24's fallback, "reserve more words"; S6 gap 8); the guard rule for a single kind covers writes as it covers reads (S6 gap 1).
+   - **Crossing's spec is fixed** (its row-0 HUD needs 23 columns), and S6(3) re-runs on a re-frozen primer with fresh agents, the same two specs and a third unseen one written by the main thread after the freeze.
+2. **Open question 6: B stays 170.** A tick in which both lanes drain is charged a fixed lane switch of 14 bytes, so that tick's budget is 156, the figure S3 measured passing 600/600 (59 M ÷ 4.5 = 13.1, rounded up; the recommendation said "about 13", which would leave 157, unmeasured); F becomes 12. A game without a `double` map, or a tick with one lane, pays nothing.
+3. **Open question 4: of two `suspend others` issuers in one tick, the first in walk order wins.** A later issuer that tick is frozen from that statement, and its suspension begins when the first ends.
+4. **Open question 5: a slot's death ends its suspensions.**
+5. **Qf7 (S0's Up+Down criterion) is reworded**, counted as a FAIL with fallback per part 10: "zero divergences on the unmodified pair over the registered scripts that hold no opposing directions; a script that holds them is refused as D-KEYS-OPPOSING; the neither rule agrees between the interpreter's phase 1 and the ROM mask over all 256 samples, with a mutant caught."
+6. **The sixth session's two calls are accepted:** in a pattern a single name resolves to a variant before a binder, as in Rust (03); and the referee rulings of S6's run (relay log).
+7. **R20: `ldh oracle` reports a per-tick write log beside `at`.** `at` cannot name the statement of an order divergence between handlers that never wait; S0's per-tick list of which statement wrote each compared field, recovered on the ROM by write watches, can. The trace's `at` stays.
+8. **R8 and R22 are accepted in writing.** R8 waits for S8, which needs the front end. R22's "re-read against S0's cost" is dropped, since no finding records that cost.
+9. **04's order questions (R13):**
+   - **A wait counts from the tick after it is entered, whatever the owner order.** A `wait N` (or `yield`) entered in tick t through an `emit` resumes in tick t + N (t + 1), even when the walk reaches the waiting record later in tick t.
+   - **`for k in ks` skips a slot killed earlier in the same tick.** Kills apply in phase 5, so "its generation changed" could never fire mid-loop; the rule is restated as "killed this tick".
