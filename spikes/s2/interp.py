@@ -222,10 +222,11 @@ MAP = "map"          # a map handle's type tag: (name, MAP)
 
 
 class Wait:
-    """What a suspended trail is waiting for."""
+    """What a suspended trail is waiting for; `since` is the tick it was
+    entered (a `wait press` sees only a later tick's press)."""
 
-    def __init__(self, kind, arg=None, env=None):
-        self.kind, self.arg, self.env = kind, arg, env
+    def __init__(self, kind, arg=None, env=None, since=None):
+        self.kind, self.arg, self.env, self.since = kind, arg, env, since
 
 
 class Owner:
@@ -701,7 +702,11 @@ class Machine:
                 first = False
                 yield Wait("race", subs)
         elif op == "suspend":  # ("suspend", body): `suspend others { }` (04 §5)
-            self.suspender = owner
+            # The issuing script is (owner, label): a handler or the main
+            # script with its fork branches. It freezes every other trail from
+            # this statement to the body's end, each tested at its own turn
+            # (rulings ▸ Fifteenth round 2, Nineteenth round 1).
+            self.suspender = (owner, label)
             yield from self.block(st[1], owner, env, label)
             self.suspender = None
         elif op == "kill":     # ("kill",): the owner itself; freed in phase 5
@@ -735,7 +740,7 @@ class Machine:
             if not truthy(self.eval(c, env, owner)):
                 yield Wait("until", c, env)
         elif op == "press":
-            yield Wait("press", st[1])
+            yield Wait("press", st[1], since=self.ticks)
         elif op == "spawn":    # ("spawn", kind, args, pool, letname)
             a = self.spawn(st[1], st[2], st[3], env, owner)
             if st[4]:
@@ -768,7 +773,9 @@ class Machine:
         if w.kind == "tick":
             return self.ticks >= w.arg
         if w.kind == "press":
-            return w.arg in self.held - self.prev
+            # a press in a later tick than the wait's entry (rulings ▸
+            # Nineteenth round 4: an `emit` can enter it ahead of its turn)
+            return w.arg in self.held - self.prev and self.ticks > w.since
         if w.kind == "race":
             return any(self.due(s[1], owner) for s in w.arg)
         return truthy(self.eval(w.arg, w.env, owner))
@@ -814,19 +821,35 @@ class Machine:
                 out.append(self.singles[kind])
         return [a for a in out if a.live]
 
+    def frozen(self, o, label):
+        """Whether trail `label` of owner `o` is frozen now: a suspension is
+        active and this is not its issuing script (04 §5)."""
+        s = self.suspender
+        return s is not None and not (s[0] is o and s[1] == label)
+
     def emit(self, event):
+        # Nothing enters a frozen owner's handler or a slot killed this tick
+        # (rulings ▸ Nineteenth round 2 and 3), each tested at the entry, since
+        # an earlier entry of the same emit can suspend or kill.
         for o in [self.scene] + self.owners():
             for i, h in enumerate(o.decl.get("handlers", [])):
-                if h["on"] == ("event", event) and o.handlers[i] is None:
+                if (h["on"] == ("event", event) and o.handlers[i] is None
+                        and not o.killed and not self.frozen(o, f"h{i}")):
                     self.enter(o, i, {})
 
     def turn(self, o):
         # A slot killed this tick runs nothing more this tick, whether the kill
         # came before its turn (an earlier owner's emit) or in one of its own
-        # earlier trails (rulings ▸ Fifteenth round 1; 04 §3).
+        # earlier trails (rulings ▸ Fifteenth round 1; 04 §3). A frozen trail
+        # neither runs nor counts its timer; the suspension is tested at each
+        # trail's turn, so it starts and ends at the statement (04 §5).
         for i, h in enumerate(o.decl.get("handlers", [])):
             if o.killed:
                 return
+            if self.frozen(o, f"h{i}"):
+                if o.handlers[i] is not None:
+                    self.freeze(o.handlers[i][1])
+                continue
             if o.handlers[i] is not None:
                 if self.due(o.handlers[i][1], o):
                     self.step(o, o.handlers, i)
@@ -840,6 +863,10 @@ class Machine:
             if fired:
                 self.enter(o, i, {})
         if o.main is not None and not o.killed:
+            if self.frozen(o, "main"):
+                if isinstance(o.main, tuple):
+                    self.freeze(o.main[1])
+                return
             holder = [o.main if isinstance(o.main, tuple) else (o.main, None)]
             if holder[0][1] is None or self.due(holder[0][1], o):
                 self.step(o, holder, 0)
@@ -851,6 +878,11 @@ class Machine:
             for b in live[i + 1:]:
                 if self.overlap(a, b):
                     for x, y in ((a, b), (b, a)):
+                        # a pair with a slot killed this tick fires neither
+                        # side, even when the first side's handler killed it
+                        # (rulings ▸ Nineteenth round 3)
+                        if a.killed or b.killed:
+                            break
                         for k, h in enumerate(x.decl.get("handlers", [])):
                             if h["on"][0] == "hit" and h["on"][1] == y.kind and x.handlers[k] is None:
                                 env = {h["on"][2]: y}
@@ -897,17 +929,9 @@ class Machine:
             self.poke(path, raw)
         keys = self.script(self.ticks)
         self.prev, self.held = self.held, latch(keys)          # phase 1
-        frozen = self.suspender
         for o in [self.scene] + self.owners():                    # phase 3
-            if frozen is None or o is frozen:
-                self.turn(o)
-            else:                                                  # 04 §5: frozen
-                for i, h in enumerate(o.handlers):
-                    if h is not None:
-                        self.freeze(h[1])
-                if isinstance(o.main, tuple):
-                    self.freeze(o.main[1])
-        if frozen is None:
+            self.turn(o)
+        if self.suspender is None:
             self.collisions()                                      # phase 4 (04 §5: `on hit` frozen too)
         for a in [a for a in self.actors if a.killed]:             # phase 5: kills first
             self.actors.remove(a)

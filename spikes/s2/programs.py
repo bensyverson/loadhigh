@@ -275,10 +275,139 @@ R13_WALK = {
                  ("spawn", "Mortal", {"id": "4"}, "ms", None), ("loop", [("yield",)])]}},
 }
 
+# Rulings ▸ Nineteenth round 1 and 2 (open questions 10 and 11): a suspension
+# starts and ends at the statement, and an `emit` does not enter a frozen
+# owner's handler. As LoadHigh:
+#
+#   var pre, mb, ma, post, pt, s, pg: u8 = 0
+#   scene S { on press b { emit ping }
+#             main { spawn Pre; spawn Mid; spawn Post; loop { yield } } }
+#   actor Pre  { every frame { pre += 1 }  on ping { pg += 1 } }
+#   actor Mid  { every frame { mb += 1 }
+#                on press a { suspend others { s += 1; emit ping; wait 3; emit ping; s += 1 } }
+#                every frame { ma += 1 } }
+#   actor Post { every frame { post += 1 }  on ping { pg += 10 }
+#                main { loop { wait 2; pt += 1 } } }
+#
+# r19-susp: A at 5 suspends from Mid's statement, so Mid's later handler and
+# Post are frozen in tick 5 itself; the body ends in Mid's turn at 8, so Mid's
+# later handler and Post run in tick 8, while Pre and Mid's first handler,
+# before the issuer, stay frozen; neither emit in the body enters anything;
+# B at 12, unsuspended, enters both `on ping`s.
+R19_SUSP = {
+    "start": "S", "procs": {},
+    "vars": [("pre", "u8", 0), ("mb", "u8", 0), ("ma", "u8", 0), ("post", "u8", 0),
+             ("pt", "u8", 0), ("s", "u8", 0), ("pg", "u8", 0)],
+    "actors": {
+        "Pre": {"size": (8, 8), "fields": [], "main": None, "handlers": [
+            {"on": ("every",), "body": [("set", "pre", "+=", "1")]},
+            {"on": ("event", "ping"), "body": [("set", "pg", "+=", "1")]},
+        ]},
+        "Mid": {"size": (8, 8), "fields": [], "main": None, "handlers": [
+            {"on": ("every",), "body": [("set", "mb", "+=", "1")]},
+            {"on": ("press", "a"), "body": [("suspend", [
+                ("set", "s", "+=", "1"), ("emit", "ping"), ("wait", 3), ("emit", "ping"),
+                ("set", "s", "+=", "1")])]},
+            {"on": ("every",), "body": [("set", "ma", "+=", "1")]},
+        ]},
+        "Post": {"size": (8, 8), "fields": [],
+                 "main": [("loop", [("wait", 2), ("set", "pt", "+=", "1")])], "handlers": [
+            {"on": ("every",), "body": [("set", "post", "+=", "1")]},
+            {"on": ("event", "ping"), "body": [("set", "pg", "+=", "10")]},
+        ]},
+    },
+    "scenes": {"S": {
+        "handlers": [{"on": ("press", "b"), "body": [("emit", "ping")]}],
+        "main": [("spawn", "Pre", {}, None, None), ("spawn", "Mid", {}, None, None),
+                 ("spawn", "Post", {}, None, None), ("loop", [("yield",)])]}},
+}
+
+# Rulings ▸ Nineteenth round 3 (open question 12): nothing enters a slot killed
+# this tick, and a pair with such a slot fires neither side's `on hit`. As
+# LoadHigh:
+#
+#   var victim, hv, pinged, hits: u8 = 0
+#   scene K { every frame { hits = 0 }  on press a { victim = 2 }  on press b { hv = 1 }
+#             main { spawn Mortal(id: 1) in ms (and 2, 4); spawn Caller at (100, 100);
+#                    loop { yield } } }
+#   actor Mortal { id: u8
+#     every frame { if id == victim { kill } }
+#     on ping { pinged += id }
+#     on hit Mortal as o { hits += id; if id == hv { kill } } }
+#   actor Caller { on press a { emit ping } }
+#
+# r19-kill: the Mortals overlap (all at (0, 0), 8 by 8), so every pair hits
+# every tick. A at 5: Mortal 2 kills itself in phase 3, then Caller's emit
+# skips it and phase 4 skips both its pairs. B at 10: Mortal 1 kills itself in
+# its own `on hit`, so its partner's side of that pair does not fire.
+R19_KILL = {
+    "start": "K", "procs": {},
+    "vars": [("victim", "u8", 0), ("hv", "u8", 0), ("pinged", "u8", 0), ("hits", "u8", 0)],
+    "pools": {"ms": ("Mortal", 3)},
+    "actors": {
+        "Mortal": {"size": (8, 8), "fields": [("id", "u8", 0)], "main": None, "handlers": [
+            {"on": ("every",), "body": [("if", "id == victim", [("kill",)])]},
+            {"on": ("event", "ping"), "body": [("set", "pinged", "+=", "id")]},
+            {"on": ("hit", "Mortal", "o"), "body": [("set", "hits", "+=", "id"),
+                                                    ("if", "id == hv", [("kill",)])]},
+        ]},
+        "Caller": {"size": (8, 8), "fields": [], "main": None, "handlers": [
+            {"on": ("press", "a"), "body": [("emit", "ping")]},
+        ]},
+    },
+    "scenes": {"K": {
+        "handlers": [{"on": ("every",), "body": [("set", "hits", "=", "0")]},
+                     {"on": ("press", "a"), "body": [("set", "victim", "=", "2")]},
+                     {"on": ("press", "b"), "body": [("set", "hv", "=", "1")]}],
+        "main": [("spawn", "Mortal", {"id": "1"}, "ms", None), ("spawn", "Mortal", {"id": "2"}, "ms", None),
+                 ("spawn", "Mortal", {"id": "4"}, "ms", None),
+                 ("spawn", "Caller", {"pos": ("100", "100")}, None, None),
+                 ("loop", [("yield",)])]}},
+}
+
+# Rulings ▸ Nineteenth round 4 (open question 13): a `wait press` entered by an
+# `emit` waits for a press in a later tick, wherever its record lies; `wait
+# until` is unchanged. As LoadHigh:
+#
+#   var g, u, e, flag: u8 = 0
+#   scene P { on press a { emit go; flag = 1 }
+#             main { spawn Early; spawn Late; loop { yield } } }
+#   actor Early { on back { e += 1; wait press b; e += 1 } }
+#   actor Late  { on go { g += 1; wait press a; g += 1 }
+#                 on go { u += 1; wait until flag == 1; u += 1; flag = 0 }
+#                 on press b { emit back } }
+#
+# r19-press: A at 5 enters both `on go`s ahead of Late's turn: the `wait press
+# a` does not see tick 5's press and resumes on A at 8; the `wait until`,
+# false at entry and made true by the scene before Late's turn, resumes in
+# tick 5. B at 15 enters Early's `on back` behind the walk, which resumes on B
+# at 18 (both rules agree there).
+R19_PRESS = {
+    "start": "P", "procs": {},
+    "vars": [("g", "u8", 0), ("u", "u8", 0), ("e", "u8", 0), ("flag", "u8", 0)],
+    "actors": {
+        "Early": {"size": (8, 8), "fields": [], "main": None, "handlers": [
+            {"on": ("event", "back"), "body": [("set", "e", "+=", "1"), ("press", "b"), ("set", "e", "+=", "1")]},
+        ]},
+        "Late": {"size": (8, 8), "fields": [], "main": None, "handlers": [
+            {"on": ("event", "go"), "body": [("set", "g", "+=", "1"), ("press", "a"), ("set", "g", "+=", "1")]},
+            {"on": ("event", "go"), "body": [("set", "u", "+=", "1"), ("until", "flag == 1"),
+                                             ("set", "u", "+=", "1"), ("set", "flag", "=", "0")]},
+            {"on": ("press", "b"), "body": [("emit", "back")]},
+        ]},
+    },
+    "scenes": {"P": {
+        "handlers": [{"on": ("press", "a"), "body": [("emit", "go"), ("set", "flag", "=", "1")]}],
+        "main": [("spawn", "Early", {}, None, None), ("spawn", "Late", {}, None, None),
+                 ("loop", [("yield",)])]}},
+}
+
 import plat_program  # noqa: E402  (the platformer's level scene, spikes/s4/platformer.ldh)
 
 PROGRAMS = {"pong": PONG, "das": DAS, "event": EVENT, "s0": S0, "plat": plat_program.PLAT,
-            "r13-wait": R13_WAIT, "r13-for": R13_FOR, "r13-walk": R13_WALK, **plat_program.calibrations()}
+            "r13-wait": R13_WAIT, "r13-for": R13_FOR, "r13-walk": R13_WALK,
+            "r19-susp": R19_SUSP, "r19-kill": R19_KILL, "r19-press": R19_PRESS,
+            **plat_program.calibrations()}
 
 
 def lcg_script(seed, choices, hold):
@@ -404,6 +533,11 @@ SCRIPTS = {
     "r13-for": lambda t: {"a"} if t == 5 else set(),
     # Fifteenth round 1: self-kills at 5 and 15, the kill through an emit at 10
     "r13-walk": lambda t: {"a"} if t == 5 else {"b"} if t == 10 else {"start"} if t == 15 else set(),
+    # Nineteenth round: the suspension at 5 (ends at 8) and the emit at 12;
+    # the kills at 5 and 10; the wait presses' A at 5 and 8, B at 15 and 18
+    "r19-susp": lambda t: {"a"} if t == 5 else {"b"} if t == 12 else set(),
+    "r19-kill": lambda t: {"a"} if t == 5 else {"b"} if t == 10 else set(),
+    "r19-press": lambda t: {"a"} if t in (5, 8) else {"b"} if t in (15, 18) else set(),
 }
 
 # The platformer's three scripts and their pokes (plat_scripts.py's docstring).

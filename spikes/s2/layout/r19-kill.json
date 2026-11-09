@@ -1,0 +1,184 @@
+{
+ "$ready": "[wReady] == 1",
+ "ticks": {
+  "address": "wTicks",
+  "type": "u32"
+ },
+ "scene": {
+  "address": "wScene",
+  "type": "enum:K"
+ },
+ "vars.victim": {
+  "address": "wV0",
+  "type": "u8"
+ },
+ "vars.hv": {
+  "address": "wV1",
+  "type": "u8"
+ },
+ "vars.pinged": {
+  "address": "wV2",
+  "type": "u8"
+ },
+ "vars.hits": {
+  "address": "wV3",
+  "type": "u8"
+ },
+ "$live": {
+  "actors.Mortal[0]": "wMs",
+  "actors.Mortal[1]": "wMs+15",
+  "actors.Mortal[2]": "wMs+30",
+  "actors.Caller[0]": "wCaller"
+ },
+ "actors.Mortal[0].gen": {
+  "address": "wMs+1",
+  "type": "u8"
+ },
+ "actors.Mortal[0].pos.x": {
+  "address": "wMs+2",
+  "type": "px"
+ },
+ "actors.Mortal[0].pos.y": {
+  "address": "wMs+5",
+  "type": "px"
+ },
+ "actors.Mortal[0].frame": {
+  "address": "wMs+8",
+  "type": "u8"
+ },
+ "actors.Mortal[0].flip": {
+  "address": "wMs+9",
+  "type": "bool"
+ },
+ "actors.Mortal[0].pal": {
+  "address": "wMs+10",
+  "type": "u8"
+ },
+ "actors.Mortal[0].visible": {
+  "address": "wMs+11",
+  "type": "bool"
+ },
+ "actors.Mortal[0].anim": {
+  "address": "wMs+12",
+  "type": "u8"
+ },
+ "actors.Mortal[0].id": {
+  "address": "wMs+14",
+  "type": "u8"
+ },
+ "actors.Mortal[1].gen": {
+  "address": "wMs+16",
+  "type": "u8"
+ },
+ "actors.Mortal[1].pos.x": {
+  "address": "wMs+17",
+  "type": "px"
+ },
+ "actors.Mortal[1].pos.y": {
+  "address": "wMs+20",
+  "type": "px"
+ },
+ "actors.Mortal[1].frame": {
+  "address": "wMs+23",
+  "type": "u8"
+ },
+ "actors.Mortal[1].flip": {
+  "address": "wMs+24",
+  "type": "bool"
+ },
+ "actors.Mortal[1].pal": {
+  "address": "wMs+25",
+  "type": "u8"
+ },
+ "actors.Mortal[1].visible": {
+  "address": "wMs+26",
+  "type": "bool"
+ },
+ "actors.Mortal[1].anim": {
+  "address": "wMs+27",
+  "type": "u8"
+ },
+ "actors.Mortal[1].id": {
+  "address": "wMs+29",
+  "type": "u8"
+ },
+ "actors.Mortal[2].gen": {
+  "address": "wMs+31",
+  "type": "u8"
+ },
+ "actors.Mortal[2].pos.x": {
+  "address": "wMs+32",
+  "type": "px"
+ },
+ "actors.Mortal[2].pos.y": {
+  "address": "wMs+35",
+  "type": "px"
+ },
+ "actors.Mortal[2].frame": {
+  "address": "wMs+38",
+  "type": "u8"
+ },
+ "actors.Mortal[2].flip": {
+  "address": "wMs+39",
+  "type": "bool"
+ },
+ "actors.Mortal[2].pal": {
+  "address": "wMs+40",
+  "type": "u8"
+ },
+ "actors.Mortal[2].visible": {
+  "address": "wMs+41",
+  "type": "bool"
+ },
+ "actors.Mortal[2].anim": {
+  "address": "wMs+42",
+  "type": "u8"
+ },
+ "actors.Mortal[2].id": {
+  "address": "wMs+44",
+  "type": "u8"
+ },
+ "actors.Caller[0].gen": {
+  "address": "wCaller+1",
+  "type": "u8"
+ },
+ "actors.Caller[0].pos.x": {
+  "address": "wCaller+2",
+  "type": "px"
+ },
+ "actors.Caller[0].pos.y": {
+  "address": "wCaller+5",
+  "type": "px"
+ },
+ "actors.Caller[0].frame": {
+  "address": "wCaller+8",
+  "type": "u8"
+ },
+ "actors.Caller[0].flip": {
+  "address": "wCaller+9",
+  "type": "bool"
+ },
+ "actors.Caller[0].pal": {
+  "address": "wCaller+10",
+  "type": "u8"
+ },
+ "actors.Caller[0].visible": {
+  "address": "wCaller+11",
+  "type": "bool"
+ },
+ "actors.Caller[0].anim": {
+  "address": "wCaller+12",
+  "type": "u8"
+ },
+ "$pools": {
+  "ms": [
+   "actors.Mortal[0]",
+   "actors.Mortal[1]",
+   "actors.Mortal[2]"
+  ]
+ },
+ "$at": {},
+ "$excluded": {
+  "camera.*, rng.*": "the r19 programs move no camera and draw no rand; their ROMs keep neither"
+ }
+}

@@ -2,6 +2,8 @@
 
 2026-11-09, ninth session. Ben asked for LoadHigh's view of [gbcli's pixel fonts design](../../gbcli/project/2026-11-09-pixel-fonts-design.md) (gbcli leaf `5UVSjE`, proposed, nothing built) so that the two repos agree on one font design. This doc answers that design's ten questions from LoadHigh's side, names the one change LoadHigh needs at the seam, and lists what the gbcli design changes in LoadHigh's own design. Nothing here is ruled.
 
+> **gbcli answered the same day ([gbcli's settled design for LoadHigh](../../gbcli/project/2026-11-09-pixel-fonts-for-loadhigh.md), ruled by Ben):** every ask is accepted, with three differences. gbcli writes its own strict-YAFF reader instead of using `libyaff`. Diacritics compose from a mark table gbcli keeps (Latin-1 and Latin Extended-A), with no normalization dependency, and a font file's keys must already be NFC. And the `assets` op returns exactly the characters a request names, with no cap. LoadHigh can consume fonts once gbcli leaf `IQRDj5` lands. gbcli's `PROTOCOL_VERSION` is 2, not the 1 that 07 records. The language-side work is LoadHigh leaf `vSBc4M`.
+
 ## For gbcli: the asks in one list
 
 The rest of this doc grew through a conversation with Ben, so this list is the summary for gbcli's reader. Items marked *Ben ruled* are LoadHigh rulings; every other item is a LoadHigh proposal for gbcli to weigh, and none is a gbcli ruling.

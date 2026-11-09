@@ -12,6 +12,9 @@ every tick boundary through S0's compare.py machinery (trace.md's protocol,
 localization of the first divergence), with one addition: layout/plat.json's
 "$scoped" paths are compared only while both sides are in the named scene
 (the Level scene's field and map cells do not exist in GameOver).
+PLAT_SRC overrides the source directory (default ../s7/rom/plat, relative to
+spikes/s2/), so a copy of S7's main.asm re-lowered from a later table can be
+compared without editing S7's.
 
 Prints, per script, what the interpreter's trace exercised, the divergence
 count, the first divergence with both sides' `at` and the localized writes,
@@ -42,7 +45,8 @@ TICKS = 3600
 
 def build(work):
     out = os.path.join(work, "plat.gb")
-    p = subprocess.run([GBCLI, "build", ".", "--src", "../s7/rom/plat", "--include", "../s7/include",
+    src = os.environ.get("PLAT_SRC", "../s7/rom/plat")   # a re-lowered copy, to check one
+    p = subprocess.run([GBCLI, "build", ".", "--src", src, "--include", "../s7/include",
                         "--include", "../s1/include", "--include", "../s3/include", "--out", out],
                        cwd=HERE, capture_output=True, text=True)
     shutil.rmtree(os.path.join(HERE, "build"), ignore_errors=True)

@@ -136,8 +136,11 @@ ENDM
 ; DE + k, lies ahead of the emitter in this tick's walk, raise its timer by 1
 ; if the entry left its resume set; a yield's timer 0 becomes 2. The walk
 ; takes the extra count back at the record's turn this tick, so the wait
-; resumes at t + N (rulings, Fourteenth round 9).
-; 11 no wait; 26 after a wait (29 when the low byte carries); 31 after a yield.
+; resumes at t + N (rulings, Fourteenth round 9). A `wait press` takes the
+; yield's branch (Errata 5; rulings, Nineteenth round 4): its edge is first
+; tested at t + 1. An entry that can leave only a `wait until` gets no raise.
+; 11 no wait; 26 after a wait (29 when the low byte carries); 31 after a
+; yield or a `wait press`.
 MACRO EMIT_RAISE ; k
 	ld h, d
 	ld a, e
@@ -162,6 +165,37 @@ MACRO EMIT_RAISE ; k
 	inc l
 	inc [hl]
 .x\@
+ENDM
+
+; CW_SUSP guard: skip to the label while any of BITS is set in byte i of
+; wSuspend. In the second walk (patterns.md Errata 5) every trail or run of
+; trails that a suspension can freeze sits under one, testing the bits at its
+; turn, so a suspension that ends in the issuer's turn lets later trails run
+; that tick (rulings, Nineteenth round 1). 8 run; 9 skipped.
+MACRO SUSP_GUARD ; i, BITS, skip label
+	ld a, [wSuspend + \1]
+	and \2
+	jr nz, \3
+ENDM
+
+; K8's freeze test (Errata 5): before an emit's entry into a handler that a
+; suspension can freeze, skip it while any of BITS is set (rulings, Nineteenth
+; round 2: an emit does not enter a frozen owner's handler). 8 run; 9 skipped.
+MACRO EMIT_FREEZE ; i, BITS, skip label
+	ld a, [wSuspend + \1]
+	and \2
+	jr nz, \3
+ENDM
+
+; K8's slot test (Errata 5): F1's test on an actor slot's kind byte before an
+; emit's (or phase 4's) entry, skipping a free, reserved or kill-pending slot
+; (rulings, Nineteenth round 3). 9 live; 10 skipped. (Errata 4 and before:
+; `add a` / `jr z` / `jr c`, which entered a kill-pending slot.)
+MACRO EMIT_SLOT ; slot address, skip label
+	ld a, [\1]
+	dec a
+	cp $3F
+	jr nc, \2
 ENDM
 
 MACRO TR2_RESUME

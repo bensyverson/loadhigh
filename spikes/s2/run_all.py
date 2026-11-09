@@ -17,7 +17,13 @@
    r13_walk), which must agree, and against the same program lowered from
    Errata 3's rows (rom/r13_*_e3) or with CW_KILL left out
    (rom/r13_walk_nokill), which must diverge: the calibrations.
-4. Pong in the interpreter: 3,600 ticks under each of the first key scripts,
+4. The Nineteenth round against Errata 5: the interpreter's r19-susp,
+   r19-kill and r19-press cases, each against a ROM lowered from Errata 5's
+   rows (include/r19.inc: rom/r19_susp, r19_kill, r19_press), which must
+   agree, and against the same program lowered from Errata 4's rows
+   (rom/r19_*_e4) or with K8's freeze test left out (rom/r19_susp_nofreeze),
+   which must diverge.
+5. Pong in the interpreter: 3,600 ticks under each of the first key scripts,
    traces written to WORKDIR/pong-*.jsonl.
 The numeric cases are num.py's; R15 is r15.py's; the Pong comparison against
 S1's ROM is pong_oracle.py's.
@@ -39,7 +45,15 @@ R13 = (("r13_wait", "r13-wait", False, "Errata 4: K8 raise, a T record for the y
        ("r13_for_e3", "r13-for", True, "calibration, Errata 3's slot test visits it"),
        ("r13_walk", "r13-walk", False, "Errata 4: CW_SLOT's test and CW_KILL: must agree"),
        ("r13_walk_e3", "r13-walk", True, "calibration, Errata 3's CW_SLOT runs a killed slot"),
-       ("r13_walk_nokill", "r13-walk", True, "calibration, CW_SLOT without CW_KILL runs a self-killed slot on"))
+       ("r13_walk_nokill", "r13-walk", True, "calibration, CW_SLOT without CW_KILL runs a self-killed slot on"),
+       # the Nineteenth round against patterns.md Errata 5 (include/r19.inc)
+       ("r19_susp", "r19-susp", False, "Errata 5: the second walk carries every trail, K8 freeze test: must agree"),
+       ("r19_susp_e4", "r19-susp", True, "calibration, Errata 4: the end from the next tick, emits enter frozen owners"),
+       ("r19_susp_nofreeze", "r19-susp", True, "calibration, Errata 5's walks without K8's freeze test"),
+       ("r19_kill", "r19-kill", False, "Errata 5: K8's and phase 4's slot test is F1's: must agree"),
+       ("r19_kill_e4", "r19-kill", True, "calibration, Errata 4's liveness test enters a killed slot"),
+       ("r19_press", "r19-press", False, "Errata 5: a T record raised for a wait press entered ahead: must agree"),
+       ("r19_press_e4", "r19-press", True, "calibration, Errata 4: an R record sees the entering press"))
 
 
 def sh(*cmd):
@@ -81,7 +95,8 @@ def main():
                "ev_cw": "the frozen table's walk: diverges, a defect"}.get(rom, "must agree")
         print(f"  -> {'as expected' if ok else 'UNEXPECTED'} ({why})")
         failures += not ok
-    for prog, n in (("r13-wait", 60), ("r13-for", 12), ("r13-walk", 20)):
+    for prog, n in (("r13-wait", 60), ("r13-for", 12), ("r13-walk", 20),
+                    ("r19-susp", 20), ("r19-kill", 16), ("r19-press", 24)):
         rc, out = sh(*PY, os.path.join(HERE, "interp.py"), prog, prog, str(n), os.path.join(work, f"{prog}.jsonl"))
         print(out)
         failures += rc != 0
@@ -92,7 +107,7 @@ def main():
         ok = agrees_as_expected(rc, out, expect_div)
         print(f"  -> {'as expected' if ok else 'UNEXPECTED'} ({why})")
         failures += not ok
-    for tests in ("test_interp_order.py", "test_interp_keys.py"):
+    for tests in ("test_interp_order.py", "test_interp_keys.py", "test_interp_r19.py"):
         rc, out = sh(*PY, "-m", "unittest", "discover", "-s", HERE, "-p", tests)
         print(f"{tests}: {out.splitlines()[-1] if out else ''}")
         failures += rc != 0
