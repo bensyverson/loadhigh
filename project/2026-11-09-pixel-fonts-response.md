@@ -75,6 +75,21 @@ gbcli's design rejected a sidecar because it can disagree with the art (its A4).
 - **Capitals are the font's problem, and the build reports it.** An 8-px cell leaves room for a mark above a capital only if the capitals are short (5–6 px) or the marks sit in the cell's top row. When a mark's pixels land on the base's ink, the build warns, naming the glyph (`É: the acute overlaps E at row 1`), and the author draws that one by hand. A person sees the composed glyphs in `gbcli font --preview`, and an agent can promote one to its own `.pixels` block and edit it.
 - **This is gbcli's build, not LoadHigh's language.** LoadHigh asks for the glyphs its strings use, and gbcli returns them composed or drawn. The manifest should say which, so `ldh check` can pass on the overlap warning.
 
+**Punctuation** (Ben, later the same day: do we pay special attention to punctuation in all languages?). Yes, in three places. The glyphs themselves are not one of them: punctuation draws like any letter.
+- **Line breaking is where punctuation matters most.** `say`'s wrap uses a small table of break classes, a subset of Unicode's line-breaking algorithm (UAX #14), not the whole algorithm:
+  - *closing* (`. , ; : ! ? ) ] » ” ’ …` and `。 、 」`): never starts a line;
+  - *opening* (`( [ « “ ‘ ¿ ¡` and `「`): never ends a line;
+  - *space*: a break opportunity, dropped at the line's end;
+  - *no-break space* (U+00A0, and the narrow U+202F that French uses before `; : ! ?` and inside `« »`): never a break;
+  - *dash and hyphen* (`- – —`): a break after, not before;
+  - *CJK*: a break between any two;
+  - everything else breaks only at spaces.
+
+  The table lives in `ldh-tables`, so the interpreter, the compiler (literal strings, wrapped at compile time) and the ROM's `std` code (strings with holes, wrapped at run time) break identically, and the oracle can compare them. A word longer than the box breaks at the box's edge, with a lint (L-WORD-WIDER-THAN-BOX) rather than an error.
+- **The built-in font covers more than ASCII's punctuation**: `… – — ‘ ’ “ ” « » ¿ ¡ ·`, the degree sign, and both no-break spaces. These are what Western European text needs, and they are cheap, since only used glyphs reach the ROM.
+- **No automatic "smart quotes".** A string holds exactly what was typed. Converting `"` to `“ ”` would make the source and the screen disagree, and it guesses wrong on apostrophes and nested quotes. A font that wants curly marks for straight ones draws its `'` that way. A lint can suggest `…` for `...` if a game cares.
+- **Missing punctuation is the most common gap in an imported font**, so the missing-glyph diagnostic names the character and its code point (`'¿' (U+00BF) is not in font talk; draw it, or add it with gbcli font import --chars`).
+
 **Who owns what.** gbcli owns the formats: the font kind, the `.chars` sidecar, `.pixels` glyph blocks, BDF import, preview. LoadHigh owns the language side: NFC, the named-glyph escape, subsetting and string encoding, wrapping, and the missing-glyph diagnostic.
 
 ## Questions for Ben
