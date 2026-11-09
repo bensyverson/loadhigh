@@ -58,25 +58,3 @@ pub(crate) fn outside_blocks(n: Node<'_>) -> Vec<Node<'_>> {
     all.retain(|c| c.kind() != NodeKind::Block);
     all
 }
-
-/// The nodes from `root` down to the node of `kind` spanning exactly
-/// `range`, outermost first; empty when there is none.
-pub(crate) fn path_to<'a>(root: Node<'a>, range: (usize, usize), kind: NodeKind) -> Vec<Node<'a>> {
-    let mut path = Vec::new();
-    let mut at = Some(root);
-    while let Some(n) = at {
-        let (s, e) = n.range();
-        if s > range.0 || range.1 > e {
-            return Vec::new();
-        }
-        path.push(n);
-        if n.range() == range && n.kind() == kind {
-            return path;
-        }
-        at = n.children().find(|c| {
-            let (s, e) = c.range();
-            s <= range.0 && range.1 <= e && s < e
-        });
-    }
-    Vec::new()
-}

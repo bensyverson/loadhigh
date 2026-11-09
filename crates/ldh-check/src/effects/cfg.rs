@@ -185,6 +185,8 @@ impl<'a> Cfg<'_, 'a> {
         };
         match s.kind() {
             StmtKind::Wait | StmtKind::Yield | StmtKind::Cut => Paths::default(),
+            // `text` in a variable font (04 §7 ▸ Fonts in text).
+            StmtKind::Text if self.local.primitive_wait(n) => Paths::default(),
             StmtKind::Await => {
                 if self.awaits_nothing(n) {
                     through

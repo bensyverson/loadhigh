@@ -11,6 +11,7 @@ use super::body::{Body, BodyKind};
 use super::calls::{Call, Callee, call_waits};
 use super::facts::{Effects, Target, Waits};
 use super::local::Local;
+use super::site::CallPos;
 use crate::symbols::Def;
 
 pub(crate) struct Context<'c, 'a> {
@@ -18,6 +19,23 @@ pub(crate) struct Context<'c, 'a> {
     pub locals: &'c [Local<'a>],
     pub effects: &'c [Effects],
     pub index: &'c HashMap<&'a str, usize>,
+    /// Each declared callee's calls, as (body, call) indices.
+    pub calls: HashMap<&'a str, Vec<(usize, usize)>>,
+}
+
+/// Every call of a declared callable, by callee, from one pass over the
+/// bodies, so each rule that needs a callable's calls finds them without
+/// rescanning the program.
+pub(crate) fn calls_by_callee<'a>(locals: &[Local<'a>]) -> HashMap<&'a str, Vec<(usize, usize)>> {
+    let mut out: HashMap<&'a str, Vec<(usize, usize)>> = HashMap::new();
+    for (b, l) in locals.iter().enumerate() {
+        for (i, c) in l.calls.iter().enumerate() {
+            if matches!(c.callee, Callee::User(_)) {
+                out.entry(c.name).or_default().push((b, i));
+            }
+        }
+    }
+    out
 }
 
 impl<'a> Context<'_, 'a> {
@@ -41,18 +59,18 @@ impl<'a> Context<'_, 'a> {
     }
 
     /// Every call of callable `name` in the program, with its body.
-    fn calls_of(&self, name: &str) -> Vec<(&Body<'a>, &Call<'a>)> {
-        self.bodies
-            .iter()
-            .zip(self.locals)
-            .flat_map(|(b, l)| l.calls.iter().map(move |c| (b, c)))
-            .filter(|(_, c)| c.name == name && matches!(c.callee, Callee::User(_)))
-            .collect()
+    fn calls_of(&self, name: &str) -> impl Iterator<Item = (&Body<'a>, &Call<'a>)> {
+        self.calls
+            .get(name)
+            .into_iter()
+            .flatten()
+            .map(|&(b, i)| (&self.bodies[b], &self.locals[b].calls[i]))
     }
 }
 
 pub(crate) fn check(ctx: &Context<'_, '_>, cycles: &[(usize, usize)]) -> Vec<Diagnostic> {
     let mut out = Vec::new();
+    let mut hoists = super::hoist::Hoists::new(ctx);
     for (i, body) in ctx.bodies.iter().enumerate() {
         let local = &ctx.locals[i];
         match body.kind {
@@ -65,8 +83,8 @@ pub(crate) fn check(ctx: &Context<'_, '_>, cycles: &[(usize, usize)]) -> Vec<Dia
         }
         for call in &local.calls {
             out.extend(call_kind(ctx, body, call));
-            if call.in_expr && is_proc_call(call) {
-                out.push(super::hoist::proc_in_expression(ctx, body, call));
+            if !call.pos.proc_may_stand() && is_proc_call(call) {
+                out.push(hoists.proc_in_expression(body, local, call));
             }
         }
     }
@@ -189,7 +207,9 @@ fn fn_impure(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Optio
         node,
         &[("fn_name", body.name), ("field", &field), ("line", &line)],
     );
-    let inner = ctx.calls_of(body.name).into_iter().find(|(_, c)| c.in_expr);
+    let inner = ctx
+        .calls_of(body.name)
+        .find(|(_, c)| !c.pos.proc_may_stand());
     match inner {
         Some((b, c)) => {
             let at = b.line(c.node.range().0);
@@ -225,7 +245,7 @@ fn call_kind(ctx: &Context<'_, '_>, body: &Body<'_>, call: &Call<'_>) -> Option<
                 call.node,
                 &[("task", call.name), ("call", text)],
             );
-            if call.in_expr {
+            if call.pos != CallPos::Whole {
                 // `await` is a whole right-hand side, never a sub-expression
                 // (02 ▸ Notes on the grammar), so no edit in place can add it.
                 d.message.push_str(&format!(

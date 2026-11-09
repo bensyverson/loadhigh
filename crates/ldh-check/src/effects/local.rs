@@ -3,19 +3,21 @@
 
 use std::collections::{HashMap, HashSet};
 
-use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{Node, Place};
+use ldh_syntax::ast::{Node, Place, StmtKind};
+use ldh_syntax::{NodeKind, TokenKind};
 
 use super::body::Body;
 use super::calls::{Call, Callee};
 use super::facts::{Device, Target, Waits};
-use crate::builtins;
+use super::names;
+use super::site::{CallPos, Event, Site, StmtSite};
+use super::walk::{NodeId, id};
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::symbols::Def;
-use crate::ty::Ty;
 
-/// A primitive wait (a wait statement, `yield`, `cut`, or an awaited
-/// built-in): where, what it is, and how it counts.
+/// A primitive wait (a wait statement, `yield`, `cut`, `text` in a
+/// variable font, or an awaited built-in): where, what it is, and how it
+/// counts.
 #[derive(Clone, Copy)]
 pub(crate) struct Wait<'a> {
     pub node: Node<'a>,
@@ -36,23 +38,48 @@ pub(crate) struct Local<'a> {
     pub waits: Vec<Wait<'a>>,
     pub calls: Vec<Call<'a>>,
     /// Each awaited call's index in `calls`, by its node.
-    pub awaited: HashMap<super::walk::NodeId, usize>,
+    pub awaited: HashMap<NodeId, usize>,
     pub kills: Vec<(Killed, Node<'a>)>,
     pub complete: bool,
+    /// Every statement of the body, for the calls' sites.
+    pub stmts: Vec<StmtSite<'a>>,
+    /// The nodes of `waits`, so a later pass asks whether a statement is a
+    /// primitive wait from the same record.
+    wait_nodes: HashSet<NodeId>,
 }
 
-/// Where a node sits, for whether a call in it is inside an expression.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Pos {
-    /// A statement, or the whole value of a `let`, `var` or assignment.
-    Whole,
-    Inner,
+impl Local<'_> {
+    /// Whether `n` is one of the body's primitive waits.
+    pub fn primitive_wait(&self, n: Node<'_>) -> bool {
+        self.wait_nodes.contains(&id(n))
+    }
 }
 
-pub(crate) fn local<'a>(program: &CheckedProgram<'a>, body: &Body<'a>) -> Local<'a> {
+/// How the walk reaches a node: the position a call there would take, its
+/// innermost statement, and whether it runs conditionally within it.
+#[derive(Clone, Copy)]
+struct Frame {
+    pos: CallPos,
+    stmt: Option<usize>,
+    cond: bool,
+}
+
+/// `variable_fonts` names the fonts declared `variable`, whose `text` is a
+/// primitive wait (04 §7 ▸ Fonts in text).
+pub(crate) fn local<'a>(
+    program: &CheckedProgram<'a>,
+    body: &Body<'a>,
+    variable_fonts: &HashSet<&str>,
+) -> Local<'a> {
+    let top = Frame {
+        pos: CallPos::Whole,
+        stmt: None,
+        cond: false,
+    };
     let mut w = Walker {
         program,
         body,
+        variable_fonts,
         out: Local {
             complete: true,
             ..Local::default()
@@ -60,19 +87,17 @@ pub(crate) fn local<'a>(program: &CheckedProgram<'a>, body: &Body<'a>) -> Local<
         queued: Vec::new(),
         written: HashSet::new(),
         read: HashSet::new(),
+        cur: top,
     };
     // An explicit stack rather than recursion, so an expression as deep as
     // the parser allows costs no call stack. Each visit queues its
     // children in source order; they go on the stack reversed, so the walk
     // stays in source order.
-    let mut stack: Vec<(Node<'a>, Pos)> = body
-        .stmts
-        .iter()
-        .rev()
-        .map(|s| (s.syntax(), Pos::Whole))
-        .collect();
-    while let Some((n, pos)) = stack.pop() {
-        w.visit(n, pos);
+    let mut stack: Vec<(Node<'a>, Frame)> =
+        body.stmts.iter().rev().map(|s| (s.syntax(), top)).collect();
+    while let Some((n, frame)) = stack.pop() {
+        w.enter(n, frame);
+        w.visit(n);
         stack.extend(w.queued.drain(..).rev());
     }
     w.out
@@ -81,12 +106,15 @@ pub(crate) fn local<'a>(program: &CheckedProgram<'a>, body: &Body<'a>) -> Local<
 struct Walker<'p, 'a> {
     program: &'p CheckedProgram<'a>,
     body: &'p Body<'a>,
+    variable_fonts: &'p HashSet<&'p str>,
     out: Local<'a>,
     /// The children the current visit leaves for the walk, in order.
-    queued: Vec<(Node<'a>, Pos)>,
+    queued: Vec<(Node<'a>, Frame)>,
     /// The targets in `out.writes` and `out.reads`, for a linear walk.
     written: HashSet<Target>,
     read: HashSet<Target>,
+    /// The frame of the node being visited.
+    cur: Frame,
 }
 
 impl<'a> Walker<'_, 'a> {
@@ -96,35 +124,105 @@ impl<'a> Walker<'_, 'a> {
             .get(&NodeKey::of(self.body.file, n))
     }
 
+    /// Starts the visit of `n`, reached through `frame`: a statement opens
+    /// a site of its own.
+    fn enter(&mut self, n: Node<'a>, frame: Frame) {
+        self.cur = frame;
+        if StmtKind::of(n.kind()).is_some() {
+            self.cur.stmt = Some(self.out.stmts.len());
+            self.cur.cond = false;
+            self.out.stmts.push(StmtSite {
+                node: n,
+                events: Vec::new(),
+            });
+        }
+    }
+
+    fn event(&mut self, e: Event) {
+        if let Some(s) = self.cur.stmt {
+            self.out.stmts[s].events.push(e);
+        }
+    }
+
+    fn incomplete(&mut self) {
+        self.out.complete = false;
+        self.event(Event::Unknown);
+    }
+
     fn write(&mut self, t: Target, at: Node<'a>) {
+        // A statement's own write follows its expressions, so it is not an
+        // event before any call in them.
+        if self
+            .cur
+            .stmt
+            .is_some_and(|s| id(self.out.stmts[s].node) != id(at))
+        {
+            self.event(Event::Write(t.clone()));
+        }
         if self.written.insert(t.clone()) {
             self.out.writes.push((t, at));
         }
     }
 
     fn read(&mut self, t: Target) {
+        self.event(Event::Read(t.clone()));
         if self.read.insert(t.clone()) {
             self.out.reads.push(t);
         }
     }
 
-    fn children(&mut self, n: Node<'a>, pos: Pos) {
-        for c in n.children() {
-            let p = if c.kind() == NodeKind::Block || n.kind() == NodeKind::Block {
-                Pos::Whole
-            } else {
-                pos
+    /// Queues child `c` of the node being visited at position `pos`.
+    fn queue(&mut self, c: Node<'a>, pos: CallPos, cond: bool) {
+        let pos = if c.kind() == NodeKind::Block {
+            CallPos::Whole
+        } else {
+            pos
+        };
+        let cond = self.cur.cond || cond;
+        self.queued.push((
+            c,
+            Frame {
+                pos,
+                cond,
+                ..self.cur
+            },
+        ));
+    }
+
+    fn children(&mut self, n: Node<'a>, pos: CallPos) {
+        use NodeKind as N;
+        // A condition evaluated each iteration or tick, and evaluation that
+        // depends on a value, run when or as often as the statement does
+        // not.
+        let cond = match n.kind() {
+            N::WhileStmt | N::WaitStmt | N::IfExpr | N::Arm => true,
+            N::BinExpr => n.has_token(TokenKind::AmpAmp) || n.has_token(TokenKind::PipePipe),
+            _ => false,
+        };
+        let last = n.children().count().saturating_sub(1);
+        let mut past_block = false;
+        for (i, c) in n.children().enumerate() {
+            let p = match n.kind() {
+                N::Block => CallPos::Whole,
+                // The arm's expression, after its pattern and guard.
+                N::Arm if i == last && i > 0 => CallPos::Arm,
+                _ => pos,
             };
-            self.queued.push((c, p));
+            // Past an if statement's first block, a condition is an `else
+            // if`'s, evaluated only when the branches before it fail.
+            let else_if = n.kind() == N::IfStmt && past_block;
+            past_block |= c.kind() == N::Block;
+            self.queue(c, p, cond || else_if);
         }
     }
 
-    fn visit(&mut self, n: Node<'a>, pos: Pos) {
+    fn visit(&mut self, n: Node<'a>) {
         use NodeKind as N;
+        let pos = self.cur.pos;
         match n.kind() {
             N::CallStmt => {
                 if let Some(p) = n.child(N::Place) {
-                    self.place_call(n, Place(p), None, false);
+                    self.place_call(n, Place(p), None, CallPos::Whole);
                 }
                 self.args(n);
             }
@@ -134,9 +232,9 @@ impl<'a> Walker<'_, 'a> {
                     Some(c) if c.kind() == N::NameRef => {
                         let name = c.words().next().map_or("", |w| w.text);
                         let kind = self.callee_of(c, name);
-                        self.call(name, kind, n, None, pos == Pos::Inner);
+                        self.call(name, kind, n, None, pos);
                     }
-                    Some(_) => self.out.complete = false,
+                    Some(_) => self.incomplete(),
                     None => {}
                 }
                 self.args(n);
@@ -148,13 +246,13 @@ impl<'a> Walker<'_, 'a> {
                     .map(|t| (t.start, t.end()));
                 if let Some(w) = n.child(N::WaitExpr) {
                     if let Some(p) = w.child(N::Place) {
-                        self.place_call(w, Place(p), kw, false);
+                        self.place_call(w, Place(p), kw, CallPos::Whole);
                     } else if let Some(word) = w.words().next() {
                         self.builtin(word.text, w, true);
                     }
                     self.args(w);
                     for c in w.children().filter(|c| c.kind() != N::Args) {
-                        self.queued.push((c, Pos::Inner));
+                        self.queue(c, CallPos::Inner, false);
                     }
                 }
             }
@@ -170,36 +268,47 @@ impl<'a> Walker<'_, 'a> {
                         Waits::Timed
                     },
                 );
-                self.children(n, Pos::Inner);
+                self.children(n, CallPos::Inner);
             }
             N::YieldStmt => self.wait(n, Waits::Untimed),
             N::CutStmt => {
                 // A cut's timeline counts ticks (04 ▸ 7), so its trail has a
                 // timer (rulings ▸ Twenty-fifth round 8).
                 self.wait(n, Waits::Timed);
-                self.children(n, Pos::Inner);
+                self.children(n, CallPos::Inner);
             }
             N::Assign => {
                 if let Some(p) = n.child(N::Place) {
                     if let Some(t) = self.place_target(Place(p)) {
                         self.write(t, n);
                     }
-                    self.children(p, Pos::Inner);
+                    self.children(p, CallPos::Inner);
                 }
                 for c in n.children().filter(|c| c.kind() != N::Place) {
-                    self.queued.push((c, Pos::Whole));
+                    self.queue(c, CallPos::Whole, false);
                 }
             }
-            N::LetStmt | N::VarStmt => self.children(n, Pos::Whole),
+            N::LetStmt | N::VarStmt => self.children(n, CallPos::Whole),
             N::PlayStmt => self.device(Device::Sound, n),
             N::MusicStmt => self.device(Device::Music, n),
-            N::TextStmt => self.device(Device::Background, n),
+            N::TextStmt => {
+                // A variable font draws over ticks (04 §7 ▸ Fonts in text);
+                // `speed N` counts them, and without it the game's typing
+                // speed does.
+                if self
+                    .text_font(n)
+                    .is_some_and(|f| self.variable_fonts.contains(f))
+                {
+                    self.wait(n, Waits::Timed);
+                }
+                self.device(Device::Background, n)
+            }
             N::SpawnStmt | N::SpawnExpr => self.device(Device::Actors, n),
             N::EmitStmt => self.device(Device::Events, n),
             N::GotoStmt => self.device(Device::Scene, n),
             N::AnimStmt => {
                 self.write(Target::OwnField("anim".to_owned()), n);
-                self.children(n, Pos::Inner);
+                self.children(n, CallPos::Inner);
             }
             N::KillStmt => {
                 self.kill(n);
@@ -212,6 +321,7 @@ impl<'a> Walker<'_, 'a> {
                     Some(Resolution::OwnerField | Resolution::ActorField) => {
                         self.read(Target::OwnField(name.to_owned()))
                     }
+                    Some(Resolution::Local | Resolution::Param) => self.event(Event::ReadLocal),
                     _ => {}
                 }
             }
@@ -226,84 +336,48 @@ impl<'a> Walker<'_, 'a> {
                         field: field.text.to_owned(),
                     });
                 }
-                self.children(n, Pos::Inner);
+                self.children(n, CallPos::Inner);
             }
-            _ => self.children(n, Pos::Inner),
+            _ => self.children(n, CallPos::Inner),
         }
     }
 
     fn args(&mut self, call: Node<'a>) {
         if let Some(args) = call.child(NodeKind::Args) {
-            self.children(args, Pos::Inner);
+            self.children(args, CallPos::Inner);
         }
     }
 
     fn device(&mut self, d: Device, n: Node<'a>) {
         self.write(Target::Device(d), n);
-        self.children(n, Pos::Inner);
+        self.children(n, CallPos::Inner);
     }
 
     fn wait(&mut self, n: Node<'a>, waits: Waits) {
+        self.out.wait_nodes.insert(id(n));
         self.out.waits.push(Wait { node: n, waits });
     }
 
+    /// The font a `text` statement names, the word after `font`; None for
+    /// the game font, which is fixed.
+    fn text_font(&self, n: Node<'a>) -> Option<&'a str> {
+        let mut words = n.words().skip_while(|w| w.text != "font");
+        words.next()?;
+        words.next().map(|w| w.text)
+    }
+
     fn kill(&mut self, n: Node<'a>) {
-        let killed = match n.children().next() {
-            None => self.body.actor.map(|a| Killed::Kind(a.to_owned())),
-            Some(target) => {
-                let key = NodeKey::of(self.body.file, target);
-                match self.program.expr_types.get(&key) {
-                    Some(Ty::Kind(k)) => Some(Killed::Kind(k.clone())),
-                    Some(Ty::Optional(inner)) => match &**inner {
-                        Ty::Kind(k) => Some(Killed::Kind(k.clone())),
-                        Ty::Protocol(p) => Some(Killed::Protocol(p.clone())),
-                        _ => None,
-                    },
-                    Some(Ty::Protocol(p)) => Some(Killed::Protocol(p.clone())),
-                    _ => None,
-                }
-            }
-        };
-        if let Some(k) = killed {
+        if let Some(k) = names::killed(self.program, self.body, n) {
             self.out.kills.push((k, n));
         }
     }
 
-    /// What a written place names beyond the body's locals.
     fn place_target(&self, p: Place<'a>) -> Option<Target> {
-        let base = p.base()?.text;
-        let first = p.segments().into_iter().find_map(|s| match s {
-            ldh_syntax::ast::PlaceSeg::Field(f) => Some(f.text.to_owned()),
-            ldh_syntax::ast::PlaceSeg::Index(_) => None,
-        });
-        Some(match self.resolution(p.0)? {
-            Resolution::Local => return None,
-            Resolution::Param => Target::Param(base.to_owned()),
-            Resolution::OwnerField | Resolution::ActorField => Target::OwnField(base.to_owned()),
-            Resolution::Item(Def::Var) => Target::Global(base.to_owned()),
-            Resolution::Item(Def::Scene | Def::Kind) => Target::Field {
-                owner: base.to_owned(),
-                field: first?,
-            },
-            Resolution::Builtin if base == "self" => Target::OwnField(first?),
-            Resolution::Builtin if base == "camera" => Target::Device(Device::Camera),
-            _ => return None,
-        })
+        names::place_target(self.program, self.body.file, p)
     }
 
     fn callee_of(&self, at: Node<'_>, name: &str) -> Callee {
-        match self.resolution(at) {
-            Some(Resolution::Item(def)) if def.is_callable() => Callee::User(*def),
-            Some(Resolution::Local | Resolution::Param | Resolution::OwnerField) => Callee::Unknown,
-            _ if builtins::CALLABLES.contains(&name) => Callee::Builtin,
-            _ => match self.program.symbols.def(name) {
-                // A record constructor or a union variant: no effect.
-                Some(Def::Record) => Callee::Builtin,
-                Some(def) if def.is_callable() => Callee::User(def),
-                _ if !self.program.symbols.payload_variants(name).is_empty() => Callee::Builtin,
-                _ => Callee::Unknown,
-            },
-        }
+        names::callee_of(self.program, self.body.file, at, name)
     }
 
     fn place_call(
@@ -311,16 +385,16 @@ impl<'a> Walker<'_, 'a> {
         node: Node<'a>,
         p: Place<'a>,
         await_kw: Option<(usize, usize)>,
-        in_expr: bool,
+        pos: CallPos,
     ) {
         let Some(base) = p.base() else { return };
         if !p.segments().is_empty() {
             // `grid.step(…)`: a module member, whose facts are unknown.
-            self.call(base.text, Callee::Unknown, node, await_kw, in_expr);
+            self.call(base.text, Callee::Unknown, node, await_kw, pos);
             return;
         }
         let kind = self.callee_of(p.0, base.text);
-        self.call(base.text, kind, node, await_kw, in_expr);
+        self.call(base.text, kind, node, await_kw, pos);
     }
 
     fn call(
@@ -329,24 +403,30 @@ impl<'a> Walker<'_, 'a> {
         callee: Callee,
         node: Node<'a>,
         await_kw: Option<(usize, usize)>,
-        in_expr: bool,
+        pos: CallPos,
     ) {
+        let site = Site {
+            stmt: self.cur.stmt,
+            cond: self.cur.cond,
+            before: self.cur.stmt.map_or(0, |s| self.out.stmts[s].events.len()),
+        };
+        let index = self.out.calls.len();
+        self.event(Event::Call(index));
         match callee {
             Callee::Builtin => self.builtin(name, node, await_kw.is_some()),
             Callee::Unknown => self.out.complete = false,
             Callee::User(_) => {}
         }
         if await_kw.is_some() {
-            self.out
-                .awaited
-                .insert(super::walk::id(node), self.out.calls.len());
+            self.out.awaited.insert(id(node), index);
         }
         self.out.calls.push(Call {
             name,
             callee,
             node,
             await_kw,
-            in_expr,
+            pos,
+            site,
         });
     }
 
@@ -369,7 +449,7 @@ impl<'a> Walker<'_, 'a> {
             // Provisional names from S4 (open question 19): their effects
             // are not designed.
             "use_raster" | "scx_on_line" | "set_bgp" | "rotate" | "angle_between" => {
-                self.out.complete = false
+                self.incomplete()
             }
             _ => {}
         }

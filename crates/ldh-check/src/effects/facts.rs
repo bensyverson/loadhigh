@@ -25,8 +25,9 @@ use crate::program::NodeKey;
 /// `yield`, …) has a 2-byte `{ resume }`; one that can wait a counted
 /// number of ticks (`wait N`, `every N`, `cut`, an awaited `say`,
 /// `dialog`, `menu` or `fade`) has a
-/// 4-byte `{ timer, resume }`. Ordered, so the join of two facts is their
-/// maximum.
+/// 4-byte `{ timer, resume }`; `text` in a variable font draws over counted
+/// ticks too (04 §7 ▸ Fonts in text), so it is `Timed`. Ordered, so the
+/// join of two facts is their maximum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum Waits {
     #[default]

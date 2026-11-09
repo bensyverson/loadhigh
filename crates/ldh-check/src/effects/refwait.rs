@@ -132,11 +132,30 @@ impl<'a> Walk<'_, 'a> {
     fn stmt(&mut self, s: Stmt<'a>) {
         let n = s.syntax();
         let blocks: Vec<Block<'a>> = s.blocks().collect();
-        if s.kind() == StmtKind::Wait {
-            // `wait until c` evaluates c across the wait.
+        // `wait until c` evaluates c across the wait; `wait N` reads N once,
+        // on entry (04 §3).
+        let until = s.kind() == StmtKind::Wait && n.tokens().any(|t| t.text(n.source) == "until");
+        if until {
             self.s.held_across(n);
         }
-        self.s.uses(n);
+        // A `while` condition is evaluated again after each iteration, so
+        // after the body's waits.
+        if s.kind() == StmtKind::While {
+            self.loop_head(n);
+        }
+        match s {
+            // `b.pos.x = await t()` writes its place after the wait.
+            Stmt::Assign(_) if self.waits(n) => {
+                for c in n.children().filter(|c| c.kind() != NodeKind::Place) {
+                    self.s.uses(c);
+                }
+                self.s.held_across(n);
+                if let Some(p) = n.child(NodeKind::Place) {
+                    self.s.uses(p);
+                }
+            }
+            _ => self.s.uses(n),
+        }
         match s {
             Stmt::If(_) => self.branches(&blocks, None),
             Stmt::IfLet(i) => {
@@ -184,18 +203,33 @@ impl<'a> Walk<'_, 'a> {
                     }
                 }
                 StmtKind::Loop | StmtKind::While | StmtKind::Repeat => {
-                    self.loop_head(n);
+                    // A `while`'s head was taken before its condition.
+                    if s.kind() != StmtKind::While {
+                        self.loop_head(n);
+                    }
                     for b in &blocks {
                         self.block(*b);
                     }
                 }
-                StmtKind::Wait => {}
-                _ => {
+                StmtKind::Wait => {
+                    if !until {
+                        self.s.held_across(n);
+                    }
+                }
+                StmtKind::Cut => {
                     for b in &blocks {
                         self.block(*b);
                     }
-                    if s.kind() == StmtKind::Cut || (blocks.is_empty() && self.waits(n)) {
+                    self.s.held_across(n);
+                }
+                _ => {
+                    // The value is awaited before any block (a `let`'s
+                    // `else`) runs.
+                    if self.waits(n) {
                         self.s.held_across(n);
+                    }
+                    for b in &blocks {
+                        self.block(*b);
                     }
                 }
             },
@@ -256,15 +290,14 @@ impl<'a> Walk<'_, 'a> {
         }
     }
 
-    /// Whether statement `n` (one without blocks) waits: a primitive wait,
-    /// or an await of a callable that can.
+    /// Whether statement `n`, outside its blocks, waits: it is a primitive
+    /// wait, or it awaits a callable that can wait.
     fn waits(&self, n: Node<'a>) -> bool {
         std::iter::once(n)
-            .chain(super::walk::descendants(n))
+            .chain(super::walk::outside_blocks(n))
             .any(|d| match d.kind() {
-                NodeKind::WaitStmt | NodeKind::YieldStmt | NodeKind::CutStmt => true,
                 NodeKind::WaitExpr => self.ctx.await_waits(self.local, d) != Waits::Never,
-                _ => false,
+                _ => self.local.primitive_wait(d),
             })
     }
 }
@@ -330,9 +363,13 @@ fn loop_waits<'a>(
                 close(o, &mut open, &mut out);
             }
             let wait = match d.kind() {
-                NodeKind::WaitStmt | NodeKind::YieldStmt => Some(d),
                 NodeKind::WaitExpr if ctx.await_waits(local, d) != Waits::Never => {
                     open.last().map(|o| o.node)
+                }
+                NodeKind::WaitStmt | NodeKind::YieldStmt | NodeKind::TextStmt
+                    if local.primitive_wait(d) =>
+                {
+                    Some(d)
                 }
                 _ => None,
             };

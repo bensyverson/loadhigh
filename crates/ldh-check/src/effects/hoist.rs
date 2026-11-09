@@ -3,116 +3,123 @@
 //!
 //! A fix must never change meaning (08 ▸ Style guide 5), so the fix is
 //! withheld, and the diagnostic kept, wherever the hoisted call would run
-//! when or as often as the original would not: under `&&` or `||`, inside
-//! an if-expression, in a `while` condition (evaluated each iteration), in
-//! a `wait until` condition (each tick), and in an `else if` condition
-//! (only when the branches before it fail). The hoisted local takes a name
-//! no file of the program uses, so it captures nothing.
+//! when, as often, or in an order the original would not: where it runs
+//! conditionally or repeatedly within its statement (site.rs ▸ Site), and
+//! where something the statement evaluates before the call reads what the
+//! call writes, writes what it reads or writes, or has effects the checker
+//! cannot see (site.rs ▸ reorders).
+//!
+//! The hoisted local takes a name no file of the program spells and no
+//! other hoist in the check has taken: a name taken only from the source
+//! would let two hoists in one statement bind the same local, the second
+//! shadowing the first.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::ast::{Node, StmtKind};
-use ldh_syntax::{NodeKind, TokenKind};
 
 use super::body::Body;
 use super::callables::{Context, head};
 use super::calls::Call;
-use super::walk::path_to;
+use super::local::Local;
+use super::site::reorders;
 
-pub(crate) fn proc_in_expression(
-    ctx: &Context<'_, '_>,
-    body: &Body<'_>,
-    call: &Call<'_>,
-) -> Diagnostic {
-    let text = call.node.text();
-    let (start, end) = call.node.range();
-    let path: Vec<Node<'_>> = body
-        .stmts
-        .iter()
-        .map(|s| path_to(s.syntax(), (start, end), call.node.kind()))
-        .find(|p| !p.is_empty())
-        .unwrap_or_default();
-    let at = path.iter().rposition(|n| StmtKind::of(n.kind()).is_some());
-    let stmt = at.map(|i| path[i]);
-    let local = fresh_name(ctx, call.name);
-    let expr = stmt.map_or(text.to_owned(), |s| {
-        let h = head(s.text());
-        if s.text().contains('{') {
-            format!("{h} {{ … }}")
-        } else {
-            h
-        }
-    });
-    let d = body.diagnostic(
-        Code::ProcInExpression,
-        start,
-        end,
-        &[("call", text), ("expr", &expr), ("local", &local)],
-    );
-    let (Some(stmt), Some(at)) = (stmt, at) else {
-        return d;
-    };
-    if !hoistable(stmt, &path[at + 1..], start) {
-        return d;
-    }
-    let src = body.parse.source();
-    let s0 = stmt.range().0;
-    let line_start = src[..s0].rfind('\n').map_or(0, |i| i + 1);
-    let indent = &src[line_start..s0];
-    if !indent.chars().all(|c| c == ' ' || c == '\t') {
-        return d;
-    }
-    d.with_fix(
-        body.parse.span(s0, s0),
-        "",
-        format!("let {local} = {text}\n{indent}"),
-    )
-    .and_then(|d| d.with_fix(body.parse.span(start, end), text, local.clone()))
-    .expect("a hoisting fix")
+/// The hoist's state across one check: the names the program spells and
+/// the names hoists have taken, read once, so each diagnostic costs only
+/// its own statement.
+pub(crate) struct Hoists<'c, 'a> {
+    ctx: &'c Context<'c, 'a>,
+    /// Every identifier-shaped word of every file.
+    used: HashSet<&'a str>,
+    /// The next number to try for each first letter.
+    next: HashMap<String, usize>,
 }
 
-/// Whether a call at offset `call` in statement `stmt`, reached through
-/// `inner` (the nodes below the statement), runs exactly once, before the
-/// statement's other effects, when the statement runs.
-fn hoistable(stmt: Node<'_>, inner: &[Node<'_>], call: usize) -> bool {
-    let conditional = inner.iter().any(|n| match n.kind() {
-        NodeKind::IfExpr => true,
-        NodeKind::BinExpr => n.has_token(TokenKind::AmpAmp) || n.has_token(TokenKind::PipePipe),
-        _ => false,
-    });
-    if conditional {
-        return false;
-    }
-    match StmtKind::of(stmt.kind()) {
-        Some(StmtKind::While | StmtKind::Wait) => false,
-        // Past the first block, the call is in an `else if` condition.
-        Some(StmtKind::If) => stmt
-            .child(NodeKind::Block)
-            .is_none_or(|b| call < b.range().0),
-        _ => true,
-    }
-}
-
-/// A name for the hoisted local that no file of the program uses: the
-/// callee's first letter, then that letter numbered.
-fn fresh_name(ctx: &Context<'_, '_>, callee: &str) -> String {
-    let mut used: HashSet<&str> = HashSet::new();
-    let mut files = HashSet::new();
-    for b in ctx.bodies {
-        if files.insert(b.file) {
-            used.extend(words(b.parse.source()));
+impl<'c, 'a> Hoists<'c, 'a> {
+    pub fn new(ctx: &'c Context<'c, 'a>) -> Self {
+        let mut used = HashSet::new();
+        let mut files = HashSet::new();
+        for b in ctx.bodies {
+            if files.insert(b.file) {
+                used.extend(words(b.parse.source()));
+            }
+        }
+        Hoists {
+            ctx,
+            used,
+            next: HashMap::new(),
         }
     }
-    let first = callee
-        .chars()
-        .next()
-        .filter(|c| c.is_ascii_alphabetic())
-        .map_or("v".to_owned(), |c| c.to_ascii_lowercase().to_string());
-    std::iter::once(first.clone())
-        .chain((2..).map(|i| format!("{first}{i}")))
-        .find(|n| !used.contains(n.as_str()))
-        .expect("an unused name")
+
+    pub fn proc_in_expression(
+        &mut self,
+        body: &Body<'a>,
+        local: &Local<'a>,
+        call: &Call<'a>,
+    ) -> Diagnostic {
+        let text = call.node.text();
+        let (start, end) = call.node.range();
+        let src = body.parse.source();
+        let stmt = call.site.stmt.map(|i| &local.stmts[i]);
+        let stmt_range = stmt.map(|s| s.node.range());
+        let local_name = self.fresh_name(call.name);
+        let expr = stmt_range.map_or(text.to_owned(), |(s, e)| {
+            let t = &src[s..e];
+            let h = head(t);
+            if t.contains('{') {
+                format!("{h} {{ … }}")
+            } else {
+                h
+            }
+        });
+        let d = body.diagnostic(
+            Code::ProcInExpression,
+            start,
+            end,
+            &[("call", text), ("expr", &expr), ("local", &local_name)],
+        );
+        let (Some(stmt), Some((s0, _))) = (stmt, stmt_range) else {
+            return d;
+        };
+        let before = &stmt.events[..call.site.before];
+        if call.site.cond || reorders(call, before, &local.calls, |n| self.ctx.callable(n)) {
+            return d;
+        }
+        let line_start = src[..s0].rfind('\n').map_or(0, |i| i + 1);
+        let indent = &src[line_start..s0];
+        if !indent.chars().all(|c| c == ' ' || c == '\t') {
+            return d;
+        }
+        d.with_fix(
+            body.parse.span(s0, s0),
+            "",
+            format!("let {local_name} = {text}\n{indent}"),
+        )
+        .and_then(|d| d.with_fix(body.parse.span(start, end), text, local_name.clone()))
+        .expect("a hoisting fix")
+    }
+
+    /// A name for a hoisted local that no file spells and no hoist has
+    /// taken: the callee's first letter, then that letter numbered.
+    fn fresh_name(&mut self, callee: &str) -> String {
+        let first = callee
+            .chars()
+            .next()
+            .filter(|c| c.is_ascii_alphabetic())
+            .map_or("v".to_owned(), |c| c.to_ascii_lowercase().to_string());
+        let n = self.next.entry(first.clone()).or_insert(1);
+        loop {
+            let name = if *n == 1 {
+                first.clone()
+            } else {
+                format!("{first}{n}")
+            };
+            *n += 1;
+            if !self.used.contains(name.as_str()) {
+                return name;
+            }
+        }
+    }
 }
 
 /// The identifier-shaped words of `src`.

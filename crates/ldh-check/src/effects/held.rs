@@ -104,10 +104,10 @@ impl<'c, 'a> Scope<'c, 'a> {
         }
     }
 
-    /// Reports each use, in statement `n` outside its blocks, of a
-    /// reference held across a wait.
+    /// Reports each use, in `n` (a statement, or a part of one) outside its
+    /// blocks, of a reference held across a wait.
     pub fn uses(&mut self, n: Node<'a>) {
-        for d in super::walk::outside_blocks(n) {
+        for d in std::iter::once(n).chain(super::walk::outside_blocks(n)) {
             if !matches!(d.kind(), NodeKind::NameRef | NodeKind::Place) {
                 continue;
             }

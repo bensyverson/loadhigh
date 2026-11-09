@@ -45,6 +45,12 @@ impl<'a> Checker<'a, '_> {
                         v.checked_neg().map_or(Ty::Unknown, Ty::IntLit)
                     }
                     (Some(UnOp::Neg), t @ Ty::Int(IntTy { signed: true, .. })) => t,
+                    (Some(UnOp::Neg), Ty::Int(it)) => {
+                        if let Some(o) = u.operand() {
+                            self.negate_unsigned(u.0, o.syntax(), it);
+                        }
+                        Ty::Unknown
+                    }
                     (Some(UnOp::Neg), t @ (Ty::Fx | Ty::Px | Ty::FixedLit)) => t,
                     (Some(UnOp::BitNot), t @ Ty::Int(_)) => t,
                     _ => Ty::Unknown,

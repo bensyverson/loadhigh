@@ -1,13 +1,46 @@
-//! Binary expressions: the common type of `l op r` (03 ▸ Arithmetic) and
-//! D-MIXED-WIDTH.
+//! Arithmetic rules: the common type of `l op r` (03 ▸ Arithmetic),
+//! D-MIXED-WIDTH, and D-NEGATE-UNSIGNED (04 §6).
 
 use ldh_diag::Code;
-use ldh_syntax::ast::{BinExpr, BinOp, Expr};
+use ldh_syntax::ast::{BinExpr, BinOp, Expr, Node};
 
 use crate::check::Checker;
-use crate::ty::{Arith, ArithError, Ty, arith, shift};
+use crate::ty::{Arith, ArithError, IntTy, Ty, arith, shift};
 
 impl<'a> Checker<'a, '_> {
+    /// Reports D-NEGATE-UNSIGNED on `neg`, the negation of `operand`, an
+    /// unsigned `it`. The fix writes out the widening to the signed type
+    /// twice as wide, which holds every value of `it` negated; a `u32` has
+    /// none, so it has no fix.
+    pub fn negate_unsigned(&mut self, neg: Node<'a>, operand: Node<'a>, it: IntTy) {
+        let wide = match it.bits {
+            8 => Some(IntTy::I16),
+            16 => Some(IntTy::I32),
+            _ => None,
+        };
+        let text = operand.text();
+        let (start, end) = neg.range();
+        let ty = it.to_string();
+        // The catalog's remedy names the wide type; a u32's is replaced.
+        let shown = wide.unwrap_or(IntTy::I32).to_string();
+        let d = self.diagnostic(
+            Code::NegateUnsigned,
+            start,
+            end,
+            &[("operand", text), ("ty", &ty), ("wide", &shown)],
+        );
+        let d = match wide {
+            Some(w) => {
+                let (o0, o1) = operand.range();
+                d.with_fix(self.parse.span(o0, o1), text, format!("({text} as {w})"))
+                    .expect("D-NEGATE-UNSIGNED is fixable")
+            }
+            // 08's wording for this case.
+            None => d.with_remedy(format!("a {ty} has no wider signed type: rethink the type")),
+        };
+        self.out.diags.push(d);
+    }
+
     /// Types a binary expression. A left-nested chain (`a + b + c`, as
     /// deep as the parser allows) is typed bottom-up in a loop rather than
     /// by recursion, so its depth costs no stack.

@@ -4,6 +4,7 @@ use ldh_syntax::ast::Node;
 
 use super::facts::Waits;
 use super::local::Local;
+use super::site::{CallPos, Site};
 use crate::symbols::Def;
 
 /// What a call's callee is.
@@ -27,9 +28,11 @@ pub(crate) struct Call<'a> {
     pub node: Node<'a>,
     /// The `await` keyword, when the call is awaited.
     pub await_kw: Option<(usize, usize)>,
-    /// Inside an expression: not a statement, nor the whole right-hand
-    /// side of a `let`, `var` or assignment.
-    pub in_expr: bool,
+    /// Where the call stands: a statement or whole right-hand side, a
+    /// match arm's whole expression, or inside an expression.
+    pub pos: CallPos,
+    /// The call's statement and what runs before it there.
+    pub site: Site,
 }
 
 /// The most a call can add to its caller's waits, given its declared
