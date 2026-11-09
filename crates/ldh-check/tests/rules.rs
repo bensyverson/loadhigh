@@ -278,12 +278,125 @@ fn an_actor_argument_written_by_the_callee_may_not_overlap_another() {
     clean(
         "record B { g: bool = true }\nproc show(h: H, b: B) {\n  let x = b.g\n}\nactor H 8x8 {\n  body: B = B()\n  every frame {\n    show(self, self.body)\n  }\n}\n",
     );
-    expect(
-        "record B { g: u8 = 0 }\nproc two(inout a: B, inout b: B) {\n  a.g = 1\n}\nvar xs: B[4] = x\nproc f(i: u8, j: u8) {\n  two(&xs[i], &xs[j])\n}\n",
+    only(
+        &format!("{TWO_INOUT}proc f(i: u8, j: u8) {{\n  two(&xs[i], &xs[j])\n}}\n"),
         "D-EXCLUSIVITY",
         7,
         3,
     );
+}
+
+/// A callee with two `inout` records, and an array of them.
+const TWO_INOUT: &str = "record B { g: u8 = 0 }\nproc two(inout a: B, inout b: B) {\n  a.g = 1\n}\nvar xs: B[4] = [B(), B(), B(), B()]\n";
+
+/// The program gives exactly one diagnostic: `code` at `line:col`.
+#[track_caller]
+fn only(src: &str, code: &str, line: u32, col: u32) {
+    let got = diags(src);
+    assert_eq!(
+        got,
+        [(code.to_owned(), line, col)],
+        "want only {code} at {line}:{col}"
+    );
+}
+
+#[test]
+fn constant_indices_overlap_only_when_equal() {
+    clean(&format!(
+        "{TWO_INOUT}proc f() {{\n  two(&xs[0], &xs[3])\n}}\n"
+    ));
+    only(
+        &format!("{TWO_INOUT}proc f() {{\n  two(&xs[1], &xs[1])\n}}\n"),
+        "D-EXCLUSIVITY",
+        7,
+        3,
+    );
+    only(
+        &format!("{TWO_INOUT}proc f(i: u8) {{\n  two(&xs[0], &xs[i])\n}}\n"),
+        "D-EXCLUSIVITY",
+        7,
+        3,
+    );
+}
+
+#[test]
+fn a_while_or_an_if_value_guards_only_its_own_body() {
+    let thief = "actor T 8x8 {\n  hp: u8 = 0\n}\n";
+    clean(&format!(
+        "{thief}proc f() {{\n  while T.alive && T.hp > 0 max 4 {{\n    T.hp -= 1\n  }}\n}}\n"
+    ));
+    expect(
+        &format!("{thief}task f() {{\n  while T.alive {{ yield }}\n  let h = T.hp\n}}\n"),
+        "D-SINGLE-KIND-UNGUARDED",
+        6,
+        11,
+    );
+    expect(
+        &format!("{thief}proc f() {{\n  let h = if T.alive {{ 0 }} else {{ T.hp }}\n}}\n"),
+        "D-SINGLE-KIND-UNGUARDED",
+        5,
+        35,
+    );
+}
+
+#[test]
+fn a_narrowed_sub_pattern_covers_nothing() {
+    let unions = "union In { Fire, Ice }\nunion Out { Wrap(i: In), Nothing }\n";
+    let arms = |a: &str| {
+        format!(
+            "{unions}fn f(o: Out) -> u8 {{\n  match o {{\n{a}    Nothing => {{ return 0 }}\n  }}\n  return 0\n}}\n"
+        )
+    };
+    // Each arm narrows; together they cover Wrap, but the checker does not
+    // search for that (rulings ▸ Twenty-fifth round 3).
+    expect(
+        &arms("    Wrap(Fire) => { return 1 }\n    Wrap(Ice) => { return 2 }\n"),
+        "D-MATCH-NOT-EXHAUSTIVE",
+        4,
+        3,
+    );
+    clean(&arms(
+        "    Wrap(Fire) => { return 1 }\n    Wrap(_) => { return 2 }\n",
+    ));
+    clean(&arms("    Wrap(i) => { return 1 }\n"));
+}
+
+#[test]
+fn a_record_fields_stay_read_only_when_an_actor_inside_is_written() {
+    let k = "actor K 8x8 {\n  hp: u8 = 0\n}\npool ks: K[2]\nrecord Link { a: K }\n";
+    expect(
+        &format!("{k}proc f(l: Link, o: K) {{\n  l.a = o\n}}\n"),
+        "D-PARAM-READONLY",
+        7,
+        3,
+    );
+    expect(
+        &format!("{k}proc f(m: Link, o: K) {{\n  let l = m\n  l.a = o\n}}\n"),
+        "D-LET-REASSIGNED",
+        8,
+        3,
+    );
+    clean(&format!(
+        "{k}proc f(l: Link) {{\n  l.a.hp = 1\n  l.a.hp += 1\n}}\n"
+    ));
+}
+
+#[test]
+fn a_by_value_parameter_may_not_be_reassigned() {
+    // 03 ▸ Parameters: values are passed read-only, without copying.
+    only("proc f(d: u8) {\n  d = 3\n}\n", "D-PARAM-READONLY", 2, 3);
+    clean("proc f(inout d: u8) {\n  d = 3\n}\n");
+}
+
+#[test]
+fn a_template_hole_after_an_escape_resolves() {
+    expect(
+        "proc f() {\n  let t: text = \"\\\\g{nope}\"\n}\n",
+        "D-UNKNOWN-NAME",
+        2,
+        22,
+    );
+    clean("proc f() {\n  let t: text = \"\\u{7B}nope\\u{7D} \\g{btn_a}\"\n}\n");
 }
 
 #[test]

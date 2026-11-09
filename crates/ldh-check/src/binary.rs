@@ -5,7 +5,7 @@ use ldh_diag::Code;
 use ldh_syntax::ast::{BinExpr, BinOp, Expr};
 
 use crate::check::Checker;
-use crate::ty::{Arith, ArithError, Ty, arith};
+use crate::ty::{Arith, ArithError, Ty, arith, shift};
 
 impl<'a> Checker<'a, '_> {
     /// Types a binary expression. A left-nested chain (`a + b + c`, as
@@ -46,9 +46,11 @@ impl<'a> Checker<'a, '_> {
             BinOp::Mul => Arith::Mul,
             BinOp::Div => Arith::Div,
             BinOp::Rem => Arith::Rem,
-            BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor => Arith::Bit,
+            BinOp::BitAnd => Arith::BitAnd,
+            BinOp::BitOr => Arith::BitOr,
+            BinOp::BitXor => Arith::BitXor,
             BinOp::SatAdd | BinOp::SatSub => Arith::Saturating,
-            BinOp::Shl | BinOp::Shr => return l,
+            BinOp::Shl | BinOp::Shr => return shift(op == BinOp::Shl, &l, &r),
             BinOp::Range | BinOp::RangeIncl => return Ty::Unknown,
             _ => {
                 // Comparisons and logic; mixing widths is checked in the

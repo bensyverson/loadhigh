@@ -202,8 +202,9 @@ pub enum Arith {
     Mul,
     Div,
     Rem,
-    /// `& | ^`.
-    Bit,
+    BitAnd,
+    BitOr,
+    BitXor,
     /// `+|`, `-|`: saturating, in the common type.
     Saturating,
 }
@@ -232,18 +233,54 @@ fn int_with_fixed(int: IntTy, fixed: &Ty) -> Result<Ty, ArithError> {
     }
 }
 
+/// The exact value of `x op y` on two integer literals, where 04 §6 defines
+/// it without the context's type: `/` truncates toward zero and `%` takes
+/// the dividend's sign. None where it does not (a saturating operator,
+/// whose bound is the context's type), on division by zero, and on
+/// overflow of the fold itself.
+fn fold(op: Arith, x: i64, y: i64) -> Option<i64> {
+    match op {
+        Arith::Add => x.checked_add(y),
+        Arith::Sub => x.checked_sub(y),
+        Arith::Mul => x.checked_mul(y),
+        Arith::Div => x.checked_div(y),
+        Arith::Rem => x.checked_rem(y),
+        Arith::BitAnd => Some(x & y),
+        Arith::BitOr => Some(x | y),
+        Arith::BitXor => Some(x ^ y),
+        Arith::Saturating => None,
+    }
+}
+
+/// The type of `a << b` (`left`) or `a >> b`: the left operand's (04 §6 ▸
+/// Shifts). Two integer literals fold exactly; a literal shifted by a
+/// typed count takes its context's type, which is not known here, so it is
+/// Unknown.
+pub fn shift(left: bool, a: &Ty, b: &Ty) -> Ty {
+    match (a, b) {
+        (Ty::IntLit(x), Ty::IntLit(n)) => {
+            let Ok(n) = u32::try_from(*n) else {
+                return Ty::Unknown;
+            };
+            let v = if left {
+                2i64.checked_pow(n).and_then(|p| x.checked_mul(p))
+            } else {
+                Some(x.checked_shr(n).unwrap_or(if *x < 0 { -1 } else { 0 }))
+            };
+            v.map_or(Ty::Unknown, Ty::IntLit)
+        }
+        (Ty::IntLit(_), _) => Ty::Unknown,
+        _ => a.clone(),
+    }
+}
+
 /// The result type of `a op b` (04 §6 ▸ Result types). Unknown when either
 /// side is unknown or the combination is not one the table types here.
 pub fn arith(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
     use Ty::*;
     Ok(match (a, b) {
         (Unknown, _) | (_, Unknown) => Unknown,
-        (IntLit(x), IntLit(y)) => match op {
-            Arith::Add => x.checked_add(*y).map_or(Unknown, IntLit),
-            Arith::Sub => x.checked_sub(*y).map_or(Unknown, IntLit),
-            Arith::Mul => x.checked_mul(*y).map_or(Unknown, IntLit),
-            _ => IntLit(*x),
-        },
+        (IntLit(x), IntLit(y)) => fold(op, *x, *y).map_or(Unknown, IntLit),
         // An integer literal takes the other side's type (or the smallest
         // signed type holding both when it does not fit).
         (IntLit(v), Int(t)) | (Int(t), IntLit(v)) => {

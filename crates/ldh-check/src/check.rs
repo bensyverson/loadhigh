@@ -336,6 +336,23 @@ impl<'a, 's> Checker<'a, 's> {
             self.await_form(n);
             return;
         }
+        if kind == StmtKind::While {
+            // `while K.alive { … }`: the condition, the first expression,
+            // guards the rest of the loop.
+            let guards = self.guarded.len();
+            if let Some(cond) = n.children().find_map(Expr::cast) {
+                self.expr(cond);
+                self.collect_guards(cond);
+                for c in n
+                    .children()
+                    .filter(|c| !std::ptr::eq(c.node, cond.syntax().node))
+                {
+                    self.descend_one(c);
+                }
+            }
+            self.guarded.truncate(guards);
+            return;
+        }
         if kind == StmtKind::Goto
             && let Some(scene) = n.words().nth(1)
             && self.syms.def(scene.text) != Some(Def::Scene)
@@ -354,17 +371,22 @@ impl<'a, 's> Checker<'a, 's> {
     /// Checks every expression, block and statement under `n`.
     pub fn descend(&mut self, n: Node<'a>) {
         for c in n.children() {
-            if let Some(e) = Expr::cast(c) {
-                self.expr(e);
-            } else if let Some(b) = Block::cast(c) {
-                self.block(b);
-            } else if let Some(s) = Stmt::cast(c) {
-                self.stmt(s);
-            } else if c.kind() == ldh_syntax::NodeKind::Handler {
-                self.handler(Handler(c));
-            } else {
-                self.descend(c);
-            }
+            self.descend_one(c);
+        }
+    }
+
+    /// Checks child `c` of a node read through its parts.
+    fn descend_one(&mut self, c: Node<'a>) {
+        if let Some(e) = Expr::cast(c) {
+            self.expr(e);
+        } else if let Some(b) = Block::cast(c) {
+            self.block(b);
+        } else if let Some(s) = Stmt::cast(c) {
+            self.stmt(s);
+        } else if c.kind() == ldh_syntax::NodeKind::Handler {
+            self.handler(Handler(c));
+        } else {
+            self.descend(c);
         }
     }
 

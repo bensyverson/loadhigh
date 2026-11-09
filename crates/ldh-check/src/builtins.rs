@@ -1,7 +1,7 @@
 //! The names the language supplies: built-in values, the fields every
 //! actor has, and the built-in callables (02 ▸ Lexical rules, 03, 05).
 
-use crate::ty::{IntTy, Ty};
+use crate::ty::{Arith, IntTy, Ty, arith};
 
 /// Built-in names a declaration may not shadow (02 ▸ Lexical rules:
 /// D-SHADOWS-BUILTIN).
@@ -78,25 +78,66 @@ pub const CALLABLES: &[&str] = &[
     "angle_between",
 ];
 
-/// The type of a call to a built-in, from its arguments' types: the
-/// arithmetic helpers keep their operands' type; the rest are Unknown here.
+/// The type of a call to a built-in, from its arguments' types (03 ▸
+/// Inference, rule 1: one rule each, no candidates). `abs`, `floor`,
+/// `ceil` and `round` keep their operand's type; `min`, `max` and `clamp`
+/// take their arguments' common type by 04 §6, as `+` does. On integer
+/// literals alone each folds to its exact value. The rest are Unknown here.
 pub fn call_type(name: &str, args: &[Ty]) -> Ty {
+    let lits: Option<Vec<i64>> = args
+        .iter()
+        .map(|t| match t {
+            Ty::IntLit(v) => Some(*v),
+            _ => None,
+        })
+        .collect();
+    if let Some(v) = lits.filter(|v| !v.is_empty())
+        && NUMERIC.contains(&name)
+    {
+        return fold_literals(name, &v).map_or(Ty::Unknown, Ty::IntLit);
+    }
     match name {
         // Provisional (open question 20): 05 gives sign no type; its values
         // are -1, 0 and 1, so i8, which mixes with fx (04 ▸ 6).
         "sign" => Ty::Int(IntTy::I8),
-        "abs" | "floor" | "ceil" | "round" => args.first().cloned().unwrap_or(Ty::Unknown),
-        "min" | "max" | "clamp" => {
-            let mut known = args.iter().filter(|t| !matches!(t, Ty::IntLit(_)));
-            let first = known.next().cloned();
-            match first {
-                Some(t) if known.all(|u| *u == t) => t,
-                Some(_) => Ty::Unknown,
-                None => args.first().cloned().unwrap_or(Ty::Unknown),
-            }
-        }
+        "abs" | "floor" | "ceil" | "round" if args.len() == 1 => args[0].clone(),
+        "min" | "max" if args.len() == 2 => common(args),
+        "clamp" if args.len() == 3 => common(args),
         "any" | "all" | "shown" | "played" | "has_save" => Ty::Bool,
         "sin" | "cos" => Ty::Fx,
         _ => Ty::Unknown,
     }
+}
+
+/// The built-ins [`fold_literals`] folds.
+const NUMERIC: &[&str] = &["abs", "floor", "ceil", "round", "min", "max", "clamp"];
+
+/// The exact value of a numeric built-in on integer literals; None where
+/// it has none (a wrong argument count, `abs` of the most negative value,
+/// a `clamp` whose bounds are crossed).
+fn fold_literals(name: &str, v: &[i64]) -> Option<i64> {
+    match (name, v) {
+        ("abs", [x]) => x.checked_abs(),
+        ("floor" | "ceil" | "round", [x]) => Some(*x),
+        ("min", [a, b]) => Some(*a.min(b)),
+        ("max", [a, b]) => Some(*a.max(b)),
+        ("clamp", [x, lo, hi]) if lo <= hi => Some(*x.clamp(lo, hi)),
+        _ => None,
+    }
+}
+
+/// The common type of several arguments, at least one of them typed: the
+/// typed ones first, then each literal against them, so the result holds
+/// every argument (04 §6). A combination 04 §6 does not type, or refuses,
+/// is Unknown.
+fn common(args: &[Ty]) -> Ty {
+    let (lits, typed): (Vec<&Ty>, Vec<&Ty>) = args.iter().partition(|t| matches!(t, Ty::IntLit(_)));
+    let Some((first, rest)) = typed.split_first() else {
+        return Ty::Unknown;
+    };
+    let mut acc = (*first).clone();
+    for t in rest.iter().chain(&lits) {
+        acc = arith(Arith::Add, &acc, t).unwrap_or(Ty::Unknown);
+    }
+    acc
 }

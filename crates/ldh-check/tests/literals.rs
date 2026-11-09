@@ -1,0 +1,141 @@
+//! Literal folding, fixed-point literals and the numeric built-ins: a
+//! literal-only expression folds exactly where 04 §6 defines its value, and
+//! is Unknown (no diagnostic) where it does not (03 ▸ Inference, rule 4).
+
+fn all(src: &str) -> Vec<ldh_diag::Diagnostic> {
+    let parse = ldh_syntax::check("t.ldh", src);
+    assert!(parse.errors().is_empty(), "{:?}", parse.errors());
+    let parses = [parse];
+    ldh_check::check(&parses).diagnostics
+}
+
+fn diags(src: &str) -> Vec<(String, u32, u32)> {
+    all(src)
+        .iter()
+        .map(|d| (d.code.name().to_owned(), d.primary.line, d.primary.col))
+        .collect()
+}
+
+#[track_caller]
+fn expect(src: &str, code: &str, line: u32, col: u32) {
+    let got = diags(src);
+    assert!(
+        got.iter()
+            .any(|(c, l, k)| c == code && *l == line && *k == col),
+        "want {code} at {line}:{col}, got {got:?}"
+    );
+}
+
+#[track_caller]
+fn clean(src: &str) {
+    let got = diags(src);
+    assert!(got.is_empty(), "want nothing, got {got:?}");
+}
+
+fn local(ty: &str, init: &str) -> String {
+    format!("proc f(n: u8) {{\n  let x: {ty} = {init}\n}}\n")
+}
+
+// ---- integer folding -------------------------------------------------------
+
+#[test]
+fn remainder_folds_with_the_dividends_sign() {
+    clean(&local("u8", "300 % 256"));
+    clean(&local("i8", "-300 % 256"));
+}
+
+#[test]
+fn bitwise_operators_fold_exactly() {
+    expect(&local("u8", "1 | 0x100"), "D-LITERAL-RANGE", 2, 15);
+    clean(&local("u8", "0x1FF ^ 0x100"));
+}
+
+#[test]
+fn division_by_zero_does_not_fold() {
+    clean(&local("u8", "256 / 0"));
+    clean(&local("u8", "256 % 0"));
+}
+
+#[test]
+fn saturating_literals_do_not_fold() {
+    // The bound is the context's type, which a literal-only fold lacks.
+    clean(&local("i8", "200 +| 1"));
+    clean(&local("u8", "300 -| 1"));
+}
+
+#[test]
+fn a_literal_shifted_by_a_variable_is_unknown() {
+    clean(&local("u8", "300 >> n"));
+    clean(&local("u8", "300 << n"));
+}
+
+#[test]
+fn a_negative_shift_count_does_not_fold() {
+    clean(&local("u8", "300 << -1"));
+    clean(&local("u8", "300 >> -1"));
+}
+
+#[test]
+fn a_shift_left_that_overflows_does_not_fold() {
+    clean(&local("u8", "300 << 70"));
+}
+
+// ---- the numeric built-ins -------------------------------------------------
+
+#[test]
+fn max_and_clamp_of_literals_fold() {
+    expect(&local("u8", "max(5, 300)"), "D-LITERAL-RANGE", 2, 15);
+    clean(&local("u8", "clamp(300, 0, 255)"));
+    clean(&local("u8", "clamp(-3, 0, 255) + 1"));
+}
+
+#[test]
+fn abs_of_a_literal_folds() {
+    expect(&local("i8", "abs(-128)"), "D-LITERAL-RANGE", 2, 15);
+}
+
+#[test]
+fn min_takes_the_common_type_of_its_arguments() {
+    // 04 §6: u8 with a literal that does not fit it is i16, as for `+`.
+    expect(
+        "var hp: u8 = 0\nproc f() {\n  hp = min(hp, 300)\n}\n",
+        "D-NARROWING",
+        3,
+        3,
+    );
+    // u8 with i8 is i16.
+    expect(
+        "var a: u8 = 0\nvar b: i8 = 0\nvar c: u8 = 0\nproc f() {\n  c = min(a, b)\n}\n",
+        "D-NARROWING",
+        5,
+        3,
+    );
+}
+
+// ---- fixed-point literals ----------------------------------------------------
+
+#[test]
+fn a_negative_inexact_literal_reports_signed_values() {
+    let ds = all("proc f() {\n  var v: fx = -0.3\n}\n");
+    let w = ds
+        .iter()
+        .find(|d| d.code.name() == "W-INEXACT-LITERAL")
+        .expect("a W-INEXACT-LITERAL");
+    assert_eq!(
+        w.message,
+        "-0.3 is not exact in fx; using -0.30078125 (-77/256); neighbor -0.296875 (-76/256)"
+    );
+    assert_eq!(w.fixes[0].replacement, "-0.30078125");
+}
+
+#[test]
+fn px_literals_have_px_bounds() {
+    clean("var p: px = -32768.0\nvar q: px = 32767.5\n");
+    expect("var p: px = -32768.5\n", "D-LITERAL-RANGE", 1, 13);
+    expect(
+        "var p: px = 99999999999999999999999999.5\n",
+        "D-LITERAL-RANGE",
+        1,
+        13,
+    );
+}

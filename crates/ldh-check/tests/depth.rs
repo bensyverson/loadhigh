@@ -115,3 +115,61 @@ fn callee_names_are_resolved() {
     assert_eq!(at(g), vec![Resolution::Item(Def::Proc)]);
     assert_eq!(at(h), vec![Resolution::Item(Def::Fn)]);
 }
+
+/// The largest `n` for which `make(n)` parses with no error: the parser's
+/// real limit for that shape, whatever its tree-depth limit is.
+fn deepest_accepted(make: &dyn Fn(usize) -> String) -> usize {
+    let ok = |n: usize| ldh_syntax::check("t.ldh", &make(n)).errors().is_empty();
+    let (mut lo, mut hi) = (1, 2);
+    while ok(hi) && hi < 2048 {
+        (lo, hi) = (hi, hi * 2);
+    }
+    while hi - lo > 1 {
+        let mid = (lo + hi) / 2;
+        if ok(mid) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+/// The shapes the fixes of the review of part 1 made guard-tracking or
+/// recursive (`while` guards, if-expression guards, nested sub-patterns),
+/// at the parser's real maximum and past it.
+#[test]
+fn nested_whiles_if_values_and_sub_patterns_check() {
+    let kind = "actor T 8x8 {\n  hp: u8 = 0\n}\n";
+    // A proc, not a task: the across-a-wait walk of a task re-walks each
+    // loop body, so nested loops cost 2^depth there (reported, not fixed
+    // here).
+    let whiles = |n: usize| {
+        format!(
+            "{kind}proc f() {{\n  {}T.hp = 1{}\n}}\n",
+            "while T.alive max 2 { ".repeat(n),
+            " }".repeat(n)
+        )
+    };
+    let ifs = |n: usize| {
+        format!(
+            "{kind}proc f() {{\n  let x = {}T.hp{}\n}}\n",
+            "if T.alive { ".repeat(n),
+            " } else { 0 }".repeat(n)
+        )
+    };
+    let subs = |n: usize| {
+        format!(
+            "union Out {{ Wrap(i: u8), Nothing }}\nfn f(o: Out) -> u8 {{\n  match o {{\n    Wrap({}n{}) => {{ return 1 }}\n    Nothing => {{ return 0 }}\n  }}\n  return 0\n}}\n",
+            "(n, ".repeat(n),
+            ")".repeat(n)
+        )
+    };
+    let shapes: [&dyn Fn(usize) -> String; 3] = [&whiles, &ifs, &subs];
+    for make in shapes {
+        let n = deepest_accepted(make);
+        assert!(n > 1, "the shape parses: {}", make(1));
+        check_any(&make(n));
+        check_any(&make(n + 50));
+    }
+}

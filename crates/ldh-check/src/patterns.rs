@@ -158,6 +158,20 @@ impl<'a> Checker<'a, '_> {
         }
     }
 
+    /// Whether a sub-pattern matches every value: `_`, a binder, or a tuple
+    /// of those.
+    fn irrefutable(&self, p: Pattern<'a>) -> bool {
+        match p.shape() {
+            PatternShape::Wildcard => true,
+            PatternShape::Path { path, subs: None } if path.len() == 1 => {
+                !self.syms.is_plain_member(path[0].text, true)
+                    && self.syms.payload_variants(path[0].text).is_empty()
+            }
+            PatternShape::Tuple(subs) => subs.into_iter().all(|s| self.irrefutable(s)),
+            _ => false,
+        }
+    }
+
     /// D-MATCH-NOT-EXHAUSTIVE: a match on a union or enum names every
     /// variant, or has a catch-all arm. A guarded arm covers nothing.
     fn exhaustive(&mut self, m: MatchStmt<'a>, ty: &Ty) {
@@ -182,6 +196,15 @@ impl<'a> Checker<'a, '_> {
                 PatternShape::Wildcard => return,
                 PatternShape::Path { path, subs } => {
                     let Some(last) = path.last() else { continue };
+                    // A sub-pattern that does not match every value narrows
+                    // the arm, which then covers nothing (rulings ▸
+                    // Twenty-fifth round 3).
+                    let narrowed = subs
+                        .as_ref()
+                        .is_some_and(|s| !s.iter().all(|p| self.irrefutable(*p)));
+                    if narrowed {
+                        continue;
+                    }
                     if names.contains(&last.text) {
                         covered.push(last.text);
                     } else if path.len() == 1

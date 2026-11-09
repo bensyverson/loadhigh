@@ -41,7 +41,9 @@ impl<'a> Checker<'a, '_> {
                 let t = u.operand().map_or(Ty::Unknown, |o| self.expr(o));
                 match (u.op(), t) {
                     (Some(UnOp::Not), _) => Ty::Bool,
-                    (Some(UnOp::Neg), Ty::IntLit(v)) => Ty::IntLit(-v),
+                    (Some(UnOp::Neg), Ty::IntLit(v)) => {
+                        v.checked_neg().map_or(Ty::Unknown, Ty::IntLit)
+                    }
                     (Some(UnOp::Neg), t @ Ty::Int(IntTy { signed: true, .. })) => t,
                     (Some(UnOp::Neg), t @ (Ty::Fx | Ty::Px | Ty::FixedLit)) => t,
                     (Some(UnOp::BitNot), t @ Ty::Int(_)) => t,
@@ -105,10 +107,15 @@ impl<'a> Checker<'a, '_> {
                 Ty::Unknown
             }
             Expr::If(i) => {
+                // `if K.alive { K.hp } else { 0 }`: the condition guards
+                // the then value only.
+                let guards = self.guarded.len();
                 if let Some(c) = i.cond() {
                     self.expr(c);
+                    self.collect_guards(c);
                 }
                 let a = i.then_value().map_or(Ty::Unknown, |v| self.expr(v));
+                self.guarded.truncate(guards);
                 let b = i.else_value().map_or(Ty::Unknown, |v| self.expr(v));
                 if a == b { a } else { Ty::Unknown }
             }
@@ -138,19 +145,30 @@ impl<'a> Checker<'a, '_> {
         let base = l.syntax().range().0;
         let bytes = text.as_bytes();
         let mut i = 0;
-        while let Some(off) = text[i..].find('{') {
-            let open = i + off;
-            i = open + 1;
-            if open > 0
-                && matches!(bytes[open - 1], b'u' | b'g')
-                && open > 1
-                && bytes[open - 2] == b'\\'
-            {
-                continue;
+        // Escapes are read before holes (02 ▸ Literals): `\\` and `\"` are
+        // two bytes, and `\u{…}` and `\g{…}` run to their brace.
+        while i < bytes.len() {
+            match bytes[i] {
+                b'\\' => {
+                    let braced = matches!(bytes.get(i + 1), Some(b'u' | b'g'))
+                        && bytes.get(i + 2) == Some(&b'{');
+                    i = match (braced, text[i..].find('}')) {
+                        (true, Some(close)) => i + close + 1,
+                        _ => i + 2,
+                    };
+                    continue;
+                }
+                b'{' => {}
+                _ => {
+                    i += 1;
+                    continue;
+                }
             }
+            let open = i;
             let Some(close) = text[open..].find('}') else {
                 break;
             };
+            i = open + close + 1;
             let inner = &text[open + 1..open + close];
             let path = inner.split(':').next().unwrap_or("");
             let simple = !path.is_empty()
@@ -381,7 +399,7 @@ impl<'a> Checker<'a, '_> {
 }
 
 /// The value of an integer literal: decimal, `0x…` or `0b…`.
-fn parse_int(text: &str) -> Option<i64> {
+pub(crate) fn parse_int(text: &str) -> Option<i64> {
     let t = text.replace('_', "");
     if let Some(h) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
         i64::from_str_radix(h, 16).ok()

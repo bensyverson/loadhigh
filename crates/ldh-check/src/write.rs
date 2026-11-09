@@ -42,12 +42,18 @@ impl<'a> Checker<'a, '_> {
             };
             self.out.resolutions.insert(key, res);
             if write {
-                let value_write = segs.is_empty() || is_value_type(&l.ty);
+                // A write through an actor reference held in the binding
+                // reaches the actor, not the binding (rulings ▸ Twenty-fifth
+                // round 4).
+                let value_write =
+                    segs.is_empty() || (is_value_type(&l.ty) && !self.reaches_actor(&l.ty, &segs));
                 match l.kind {
                     LocalKind::Let if value_write => {
                         self.report_at(Code::LetReassigned, p.0, &[("name", base.text)]);
                     }
-                    LocalKind::Param { inout: false } if value_write && !segs.is_empty() => {
+                    // 03 ▸ Parameters: passed read-only, so neither a field
+                    // nor the parameter itself may be written.
+                    LocalKind::Param { inout: false } if value_write => {
                         let callable = match self.owner {
                             Owner::Callable(c, _) => c,
                             _ => "",
@@ -120,6 +126,25 @@ impl<'a> Checker<'a, '_> {
         ty
     }
 
+    /// Whether a place of base type `ty` with segments `segs` passes through
+    /// an actor reference before its last segment.
+    fn reaches_actor(&self, ty: &Ty, segs: &[PlaceSeg<'a>]) -> bool {
+        let mut ty = ty.clone();
+        for seg in &segs[..segs.len().saturating_sub(1)] {
+            ty = match seg {
+                PlaceSeg::Field(f) => self.member_type(&ty, f.text),
+                PlaceSeg::Index(_) => match ty {
+                    Ty::Array(t, _) | Ty::Ring(t, _) => *t,
+                    _ => Ty::Unknown,
+                },
+            };
+            if ty.is_actor_ref() {
+                return true;
+            }
+        }
+        false
+    }
+
     fn walk_segments(
         &mut self,
         mut ty: Ty,
@@ -184,13 +209,19 @@ impl<'a> Checker<'a, '_> {
                 range(self, "px", "32,767.996")
             }
             (Ty::Fx | Ty::Px, Ty::FixedLit) => {
-                let fx = *target == Ty::Fx;
-                if let Some(exact) = fixed_value(lit) {
-                    if fx && exact.num.abs() > 32767 {
-                        range(self, "fx", "127.996");
-                    } else if !exact.exact {
-                        self.inexact(e.syntax(), lit, if fx { "fx" } else { "px" }, &exact);
+                let (name, max, bits) = if *target == Ty::Fx {
+                    ("fx", "127.996", 16)
+                } else {
+                    ("px", "32,767.996", 24)
+                };
+                let holds = |n: i64| -(1i64 << (bits - 1)) <= n && n < (1i64 << (bits - 1));
+                match fixed_value(lit) {
+                    Some(FixedValue::Rounded(v)) if !holds(v.num) => range(self, name, max),
+                    Some(FixedValue::Rounded(v)) if !v.exact => {
+                        self.inexact(e.syntax(), lit, name, &v)
                     }
+                    Some(FixedValue::Huge) => range(self, name, max),
+                    _ => {}
                 }
             }
             (Ty::Int(t), Ty::Int(f)) if !f.fits_in(*t) => self.narrowing(stmt, f, t, lit, name),
@@ -227,8 +258,7 @@ impl<'a> Checker<'a, '_> {
     }
 
     fn inexact(&mut self, at: Node<'a>, lit: &str, ty: &str, v: &Fixed) {
-        let (lo, hi) = (v.floor, v.floor + 1);
-        let neighbor = if v.num == lo { hi } else { lo };
+        let neighbor = v.neighbor;
         let (value, neighbor_text) = (decimal(v.num), decimal(neighbor));
         let (num, nnum) = (v.num.to_string(), neighbor.to_string());
         let (start, end) = at.range();
@@ -260,43 +290,78 @@ fn is_value_type(t: &Ty) -> bool {
     )
 }
 
-/// A fixed-point literal in 256ths: the rounded value, its floor and
-/// whether it is exact.
+/// A fixed-point literal in 256ths: the rounded value, the other 256th
+/// next to the literal's exact value, and whether the literal is exact.
 struct Fixed {
     num: i64,
-    floor: i64,
+    neighbor: i64,
     exact: bool,
 }
 
-/// Rounds a decimal literal to 1/256, ties away from zero (03 ▸ Numbers).
-fn fixed_value(lit: &str) -> Option<Fixed> {
+/// What a fixed-point literal's text denotes.
+enum FixedValue {
+    Rounded(Fixed),
+    /// Too large to hold in 256ths at all, so out of range for any type.
+    Huge,
+}
+
+/// Rounds a decimal literal, negated by any leading `-` (02 ▸ Literals:
+/// negative by unary minus), to 1/256, ties away from zero (03 ▸
+/// Numbers). None for text that is not a plain decimal, such as `-(0.5)`.
+fn fixed_value(lit: &str) -> Option<FixedValue> {
     let t = lit.replace('_', "");
-    let (int, frac) = t.split_once('.').unwrap_or((&t, ""));
+    let mut digits = t.trim();
+    let mut negative = false;
+    while let Some(rest) = digits.strip_prefix('-') {
+        negative = !negative;
+        digits = rest.trim_start();
+    }
+    let (int, frac) = digits.split_once('.').unwrap_or((digits, ""));
+    let all_digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    if !all_digits(int) || !all_digits(frac) || (int.is_empty() && frac.is_empty()) {
+        return None;
+    }
+    // Digits past the 15th cannot move a 256th, so the scale stays in i64.
     let frac = &frac[..frac.len().min(15)];
-    let int: i64 = if int.is_empty() { 0 } else { int.parse().ok()? };
     let scale = 10i64.pow(frac.len() as u32);
     let f: i64 = if frac.is_empty() {
         0
     } else {
         frac.parse().ok()?
     };
+    let int: i64 = if int.is_empty() {
+        0
+    } else {
+        int.parse().unwrap_or(i64::MAX)
+    };
     let scaled = f * 256;
-    let floor = int * 256 + scaled / scale;
-    let rem = scaled % scale;
-    let num = if rem * 2 >= scale { floor + 1 } else { floor };
-    Some(Fixed {
-        num,
-        floor,
+    let (rem, frac256) = (scaled % scale, scaled / scale);
+    let Some(floor) = int.checked_mul(256).and_then(|w| w.checked_add(frac256)) else {
+        return Some(FixedValue::Huge);
+    };
+    // The magnitude's two neighbors; ties round away from zero.
+    let away = rem * 2 >= scale;
+    let (num, neighbor) = if away {
+        (floor + 1, floor)
+    } else {
+        (floor, floor + 1)
+    };
+    let sign = if negative { -1 } else { 1 };
+    Some(FixedValue::Rounded(Fixed {
+        num: sign * num,
+        neighbor: sign * neighbor,
         exact: rem == 0,
-    })
+    }))
 }
 
 /// `n`/256 as an exact decimal.
 fn decimal(n: i64) -> String {
+    let sign = if n < 0 { "-" } else { "" };
+    let n = n.unsigned_abs();
     let (whole, rem) = (n / 256, n % 256);
     if rem == 0 {
-        return format!("{whole}.0");
+        return format!("{sign}{whole}.0");
     }
     let digits = format!("{:08}", rem * 100_000_000 / 256);
-    format!("{whole}.{}", digits.trim_end_matches('0'))
+    format!("{sign}{whole}.{}", digits.trim_end_matches('0'))
 }

@@ -7,94 +7,136 @@
 use std::collections::HashMap;
 
 use ldh_diag::Code;
-use ldh_syntax::ast::{Arg, Expr, Item, Node, PlaceSeg};
+use ldh_syntax::ast::{Arg, Expr, Item, LitKind, Node, PlaceSeg};
 use ldh_syntax::{NodeKind, Parse};
 
 use crate::check::{Checker, Owner};
 use crate::symbols::Symbols;
 
+/// What one callable's body does with its parameters, before the call
+/// graph is followed.
+struct ParamUse<'a> {
+    /// Parameters the body writes itself: `inout`, assigned through, or
+    /// passed as `&` to any call.
+    direct: Vec<bool>,
+    /// Each parameter passed bare to a call: the callee, the argument's
+    /// position and the parameter's.
+    passed: Vec<(&'a str, usize, usize)>,
+}
+
 /// For each callable, which of its parameters its body writes: assigns
 /// through, passes as `&` to another call, or passes to a parameter the
 /// callee writes. An `inout` parameter counts as written.
+///
+/// One walk of each body, then one visit of each callable in callee-first
+/// order, so the cost is linear in the program (03 ▸ Inference).
 pub(crate) fn param_writes<'a>(
     syms: &Symbols<'a>,
     files: &'a [Parse],
 ) -> HashMap<&'a str, Vec<bool>> {
-    let callables: Vec<(&'a str, Vec<&'a str>, Node<'a>)> = files
+    let mut uses: HashMap<&'a str, ParamUse<'a>> = HashMap::new();
+    let mut order: Vec<&'a str> = Vec::new();
+    for item in files
         .iter()
         .flat_map(|f| f.file().items().collect::<Vec<Item<'a>>>())
-        .filter_map(|item| {
-            let c = item.callable()?;
-            let params = c
-                .params()
-                .filter_map(|p| p.name().map(|n| n.text))
-                .collect();
-            Some((c.name()?.text, params, c.body()?.syntax()))
-        })
-        .collect();
-    let mut writes: HashMap<&'a str, Vec<bool>> = callables
-        .iter()
-        .map(|(name, params, _)| {
-            let sig = syms.callable(name);
-            let marks = (0..params.len())
-                .map(|i| sig.and_then(|s| s.params.get(i)).is_some_and(|p| p.marked))
-                .collect();
-            (*name, marks)
-        })
-        .collect();
-    // A fixed point over the call graph; it is acyclic (D-RECURSION), so
-    // as many rounds as callables suffice.
-    for _ in 0..=callables.len() {
-        let mut changed = false;
-        for (name, params, body) in &callables {
-            for n in body.node.descendants() {
-                let n = Node::new(n, body.source);
-                for (i, p) in params.iter().enumerate() {
-                    if !writes[name][i] && writes_param(n, p, &writes) {
-                        writes.get_mut(name).expect("a callable")[i] = true;
-                        changed = true;
-                    }
-                }
-            }
+    {
+        let Some(c) = item.callable() else { continue };
+        let (Some(name), Some(body)) = (c.name(), c.body()) else {
+            continue;
+        };
+        let params: Vec<&'a str> = c
+            .params()
+            .filter_map(|p| p.name().map(|n| n.text))
+            .collect();
+        let sig = syms.callable(name.text);
+        let direct = (0..params.len())
+            .map(|i| sig.and_then(|s| s.params.get(i)).is_some_and(|p| p.marked))
+            .collect();
+        let mut u = ParamUse {
+            direct,
+            passed: Vec::new(),
+        };
+        let body = body.syntax();
+        for n in body.node.descendants() {
+            param_use(Node::new(n, body.source), &params, &mut u);
         }
-        if !changed {
-            break;
-        }
+        order.push(name.text);
+        uses.insert(name.text, u);
     }
-    writes
+    resolve(&order, &uses)
 }
 
-/// Whether node `n` (one of a body's) writes parameter `p`.
-fn writes_param(n: Node<'_>, p: &str, writes: &HashMap<&str, Vec<bool>>) -> bool {
+/// Records what node `n` (one of a body's) does with the parameters.
+fn param_use<'a>(n: Node<'a>, params: &[&str], u: &mut ParamUse<'a>) {
+    let first_word = |n: Node<'a>| n.child(NodeKind::Place).and_then(|pl| pl.words().next());
     match n.kind() {
-        NodeKind::Assign => n
-            .child(NodeKind::Place)
-            .and_then(|pl| pl.words().next())
-            .is_some_and(|w| w.text == p),
-        NodeKind::Arg => {
-            // `&p…` passed to any call.
-            n.child(NodeKind::Place)
-                .and_then(|pl| pl.words().next())
-                .is_some_and(|w| w.text == p)
+        // An assignment through `p…`, or `&p…` passed to any call.
+        NodeKind::Assign | NodeKind::Arg => {
+            if let Some(w) = first_word(n)
+                && let Some(i) = params.iter().position(|p| *p == w.text)
+            {
+                u.direct[i] = true;
+            }
         }
         NodeKind::CallStmt | NodeKind::CallExpr => {
-            let callee = n.children().next().and_then(|c| c.words().next());
-            let Some(marks) = callee.and_then(|c| writes.get(c.text)) else {
-                return false;
+            let Some(callee) = n.children().next().and_then(|c| c.words().next()) else {
+                return;
             };
             let args = n
                 .child(NodeKind::Args)
-                .map(|a| a.children().collect::<Vec<_>>())
-                .unwrap_or_default();
-            args.iter().enumerate().any(|(i, a)| {
-                marks.get(i).copied().unwrap_or(false)
-                    && a.children()
-                        .next()
-                        .is_some_and(|e| e.kind() == NodeKind::NameRef && e.text() == p)
-            })
+                .into_iter()
+                .flat_map(|a| a.children());
+            for (ai, a) in args.enumerate() {
+                let Some(e) = a.children().next() else {
+                    continue;
+                };
+                if e.kind() != NodeKind::NameRef {
+                    continue;
+                }
+                if let Some(pi) = params.iter().position(|p| *p == e.text()) {
+                    u.passed.push((callee.text, ai, pi));
+                }
+            }
         }
-        _ => false,
+        _ => {}
     }
+}
+
+/// Follows the call graph callee-first, without recursion, so a long call
+/// chain costs no stack. A call that closes a cycle (D-RECURSION, reported
+/// by the effect pass) contributes nothing.
+fn resolve<'a>(
+    order: &[&'a str],
+    uses: &HashMap<&'a str, ParamUse<'a>>,
+) -> HashMap<&'a str, Vec<bool>> {
+    let mut writes: HashMap<&'a str, Vec<bool>> = HashMap::new();
+    let mut entered: std::collections::HashSet<&'a str> = std::collections::HashSet::new();
+    for &root in order {
+        if !entered.insert(root) {
+            continue;
+        }
+        // Each entry: a callable and how many of its calls are visited.
+        let mut stack: Vec<(&'a str, usize)> = vec![(root, 0)];
+        while let Some((name, next)) = stack.last_mut() {
+            let u = &uses[*name];
+            if let Some(&(callee, _, _)) = u.passed.get(*next) {
+                *next += 1;
+                if uses.contains_key(callee) && entered.insert(callee) {
+                    stack.push((callee, 0));
+                }
+                continue;
+            }
+            let mut w = u.direct.clone();
+            for &(callee, ai, pi) in &u.passed {
+                if writes.get(callee).and_then(|c| c.get(ai)) == Some(&true) {
+                    w[pi] = true;
+                }
+            }
+            writes.insert(*name, w);
+            stack.pop();
+        }
+    }
+    writes
 }
 
 impl<'a> Checker<'a, '_> {
@@ -175,7 +217,7 @@ impl<'a> Checker<'a, '_> {
             for s in p.segments() {
                 out.push(match s {
                     PlaceSeg::Field(f) => f.text.to_owned(),
-                    PlaceSeg::Index(_) => "[]".to_owned(),
+                    PlaceSeg::Index(e) => index_step(Some(e)),
                 });
             }
             out
@@ -202,7 +244,7 @@ fn expr_path(e: Expr<'_>) -> Option<Vec<String>> {
         }
         Expr::Index(i) => {
             let mut p = expr_path(i.base()?)?;
-            p.push("[]".to_owned());
+            p.push(index_step(i.index()));
             Some(p)
         }
         Expr::Paren(p) => expr_path(p.inner()?),
@@ -210,10 +252,21 @@ fn expr_path(e: Expr<'_>) -> Option<Vec<String>> {
     }
 }
 
-/// Two paths overlap when one is a prefix of the other; an index overlaps
-/// any index (a dynamic index is rejected conservatively).
+/// The path step of an index: `[3]` for an integer literal, `[]` for any
+/// other (dynamic) index.
+fn index_step(e: Option<Expr<'_>>) -> String {
+    let constant = match e {
+        Some(Expr::Literal(l)) if l.kind() == LitKind::Int => crate::expr::parse_int(l.text()),
+        _ => None,
+    };
+    constant.map_or_else(|| "[]".to_owned(), |v| format!("[{v}]"))
+}
+
+/// Two paths overlap when one is a prefix of the other. Two constant
+/// indices overlap only when equal; a dynamic index overlaps any index, so
+/// overlap that depends on it is rejected conservatively (03 ▸ Parameters).
 fn overlap(a: &[String], b: &[String]) -> bool {
-    a.iter()
-        .zip(b)
-        .all(|(x, y)| x == y || x == "[]" || y == "[]")
+    a.iter().zip(b).all(|(x, y)| {
+        x == y || ((x == "[]" || y == "[]") && x.starts_with('[') && y.starts_with('['))
+    })
 }

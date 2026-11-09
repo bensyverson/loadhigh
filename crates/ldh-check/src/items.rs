@@ -210,6 +210,10 @@ impl<'a> Checker<'a, '_> {
             }
             if let Some(c) = t.condition() {
                 self.expr(c);
+                // `when K.alive { … }` runs its body when the condition holds.
+                if words.first().is_some_and(|w| w.text == "when") {
+                    self.collect_guards(c);
+                }
             }
         }
         if let Some(g) = h.guard() {
