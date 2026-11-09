@@ -259,9 +259,23 @@
         "bytes": 8613,
         "rom": "spikes/s2/rom/r19_freeze",
         "rom_agrees": true
+      },
+      "r19-owner": {
+        "ticks": 20,
+        "spike_ticks": 20,
+        "bytes": 11166,
+        "rom": "spikes/s2/rom/r19_owner",
+        "rom_agrees": true
+      },
+      "r19-self": {
+        "ticks": 20,
+        "spike_ticks": 20,
+        "bytes": 11059,
+        "rom": "spikes/s2/rom/r19_self",
+        "rom_agrees": true
       }
     },
-    "trace_bytes": 5884059,
+    "trace_bytes": 5906284,
     "numeric": {
       "vectors": 361,
       "by_kind": {

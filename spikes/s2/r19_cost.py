@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Spike S2: the measured cycle cost of patterns.md Errata 5's and 6's new and
-changed rows, on the Nineteenth round's ROMs that lower them
+"""Spike S2: the measured cycle cost of patterns.md Errata 5's, 6's and 7's new
+and changed rows, on the Nineteenth round's ROMs that lower them
 (include/r19.inc), against the per-instruction counts the table states.
 
   python3 -B -I spikes/s2/r19_cost.py WORKDIR
 
-Builds rom/r19_susp, rom/r19_kill, rom/r19_press and rom/r19_freeze into WORKDIR, then runs
+Builds rom/r19_susp, r19_kill, r19_press, r19_freeze, r19_owner and r19_self into WORKDIR, then runs
 `gbcli measure` between r19.inc's labels (which emit no code) at the tick
 each path is taken:
 
@@ -21,13 +21,25 @@ each path is taken:
   K8 slot test, kill-pending                   r19_kill, tick 5 (A): CallerPressA.e1..e2 10
   K8 raise after a `wait press`                r19_press, tick 5 (A): ScnPressA.r0..r0e 31
 
-and Errata 6's raise list, on rom/r19_freeze:
+and Errata 6's jump into the second walk and Errata 7's raise marks (which
+replaced Errata 6's list, whose spans, 50, 45 and 187, were measured on
+rom/r19_freeze as Errata 6 lowered it), on rom/r19_freeze:
 
-  K8 raise and note after a yield              tick 5 (A): EmitGo.r0..r0e          50
-  K8 raise and note after a wait N             tick 5 (A): EmitGo.r1..r1e          45
+  K8 raise and mark after a yield              tick 5 (A): EmitGo.r0..r0e          54
+  K8 raise and mark after a wait N             tick 5 (A): EmitGo.r1..r1e          49
   CW_SUSP at the statement, into the second walk: run   tick 4: Phase3.st..ste     9
   CW_SUSP at the statement, into the second walk        tick 5 (A): Phase3.st..Phase3S.g0 10
-  the guard's skip path, three raises taken back        tick 5 (A): Phase3S.u1..g1e 187
+  the guard's skip path, three raises taken back        tick 5 (A): Phase3S.u1..g1e 61
+  RAISE_UNMARK, the chain empty                         tick 4: Start.um..ume      8
+  RAISE_UNMARK, three links                             tick 5 (A): Start.um..ume  79
+
+and Errata 7's owner test, on rom/r19_owner and rom/r19_self:
+
+  the owner test, another slot (low byte differs)  r19_owner, tick 6: WWalkS.ot..skip   17
+  its skip path, one raise taken back              r19_owner, tick 5 (A): WWalkS.skip..done 26
+  its skip path, the chain empty                   r19_owner, tick 6: WWalkS.skip..done 8
+  the owner test, the issuer                       r19_self, tick 6: WWalkS.ot..run     21
+  RAISE_UNMARK, two links                          r19_owner, tick 5 (A): Start.um..ume 62
 
 Tick 8's guard runs because Mid's body ended earlier in that walk (the end at
 the statement); tick 6's is skipped inside the suspension. Prints each span's
@@ -44,7 +56,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 GBCLI = os.environ.get("GBCLI", "/Users/ben/git/gbcli/target/release/gbcli")
 # (name, rom, tick, unused, from label, to label, keys on the measured
-# copy, count); a r19_susp span after tick 5 has the head press A at 5
+# copy, count); a span after tick 5 in a ROM of SUSPENDING has the head
+# press A at 5
 SPANS = [
     ("CW_SUSP stmt, phase 3, run", "r19_susp", 4, None, "Phase3.st", "Phase3.ste", None, 9),
     ("CW_SUSP stmt, phase 3, to end", "r19_susp", 5, None, "Phase3.st", "Phase3.end", "A@0", 10),
@@ -57,13 +70,22 @@ SPANS = [
     ("K8 slot test, live", "r19_kill", 5, None, "CallerPressA.e0", "CallerPressA.e0t", "A@0", 9),
     ("K8 slot test, kill-pending", "r19_kill", 5, None, "CallerPressA.e1", "CallerPressA.e2", "A@0", 10),
     ("K8 raise, wait press", "r19_press", 5, None, "ScnPressA.r0", "ScnPressA.r0e", "A@0", 31),
-    # Errata 6: the raise list
-    ("K8 raise + note, yield", "r19_freeze", 5, None, "EmitGo.r0", "EmitGo.r0e", "A@0", 50),
-    ("K8 raise + note, wait N", "r19_freeze", 5, None, "EmitGo.r1", "EmitGo.r1e", "A@0", 45),
+    # Errata 6: the test at the statement into the second walk
     ("CW_SUSP stmt, to 2nd walk, run", "r19_freeze", 4, None, "Phase3.st", "Phase3.ste", None, 9),
     ("CW_SUSP stmt, into 2nd walk", "r19_freeze", 5, None, "Phase3.st", "Phase3S.g0", "A@0", 10),
-    ("guard skip, 3 raises undone", "r19_freeze", 5, None, "Phase3S.u1", "Phase3S.g1e", "A@0", 187),
+    # Errata 7: the raise marks (Errata 6's list measured 50, 45 and 187 here)
+    ("K8 raise + mark, yield", "r19_freeze", 5, None, "EmitGo.r0", "EmitGo.r0e", "A@0", 54),
+    ("K8 raise + mark, wait N", "r19_freeze", 5, None, "EmitGo.r1", "EmitGo.r1e", "A@0", 49),
+    ("guard skip, 3 raises taken", "r19_freeze", 5, None, "Phase3S.u1", "Phase3S.g1e", "A@0", 61),
+    ("RAISE_UNMARK, empty", "r19_freeze", 4, None, "Start.um", "Start.ume", None, 8),
+    ("RAISE_UNMARK, 3 links", "r19_freeze", 5, None, "Start.um", "Start.ume", "A@0", 79),
+    ("owner test, another slot", "r19_owner", 6, None, "WWalkS.ot", "WWalkS.skip", None, 17),
+    ("owner skip, 1 raise taken", "r19_owner", 5, None, "WWalkS.skip", "WWalkS.done", "A@0", 26),
+    ("owner skip, chain empty", "r19_owner", 6, None, "WWalkS.skip", "WWalkS.done", None, 8),
+    ("owner test, the issuer", "r19_self", 6, None, "WWalkS.ot", "WWalkS.run", None, 21),
+    ("RAISE_UNMARK, 2 links", "r19_owner", 5, None, "Start.um", "Start.ume", "A@0", 62),
 ]
+SUSPENDING = ("r19_susp", "r19_owner", "r19_self")
 
 
 def gbcli(work, *args):
@@ -106,7 +128,7 @@ def main():
         gbcli(work, "run", rom, "--session", session, "--frames", "1")
         # the head: the suspension's A at tick 5 (released at 6) when the span
         # is inside it, then on to the measured tick
-        head = [(None, tick)] if tick <= 5 or name != "r19_susp" else \
+        head = [(None, tick)] if tick <= 5 or name not in SUSPENDING else \
             [(None, 5), ("A@0", 6)] + ([("-A@0", tick)] if tick > 6 else [])
         for k, t in head:
             run = ["run", "--session", session, "--until", f"u16[{s['wTicks']}] == {t}", "--frames", "600"]
@@ -118,7 +140,7 @@ def main():
         m = gbcli(work, *args)["measure"]["m"]
         ok = m["min"] == m["max"] == count
         bad += not ok
-        print(f"{label:31} {name:9} tick {tick:2}  {frm}..{to}: M {m['min']}"
+        print(f"{label:31} {name:10} tick {tick:2}  {frm}..{to}: M {m['min']}"
               f"{'' if m['min'] == m['max'] else '-' + str(m['max'])}  count {count}"
               f"  {'ok' if ok else 'DIFFERS'}")
     print(f"r19_cost: {bad} spans differ from their counts")

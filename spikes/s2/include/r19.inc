@@ -20,12 +20,21 @@
 ;   6 r19-press as Errata 5 lowers it: Late's `wait press` handler is a T
 ;     record, raised by K8 (the yield's branch) when the scene's emit enters it.
 ;   7 r19-press as Errata 4 lowered it (an R record, no raise): must diverge.
-;   8 r19-freeze as Errata 6 lowers it: each raise notes its record in
-;     wRaised, the first walk's test at the statement jumps into the second
-;     walk, and the guard over Late takes back this tick's raises when it
-;     skips, so a record frozen in the tick an emit raised it is not late.
+;   8 r19-freeze as Errata 7 lowers it (Errata 6 did, with its raise list,
+;     until Errata 7): each raise marks its record (the link before it), the
+;     first walk's test at the statement jumps into the second walk, and the
+;     guard over Late takes back each marked record's raise when it skips, so
+;     a record frozen in the tick an emit raised it is not late.
 ;   9 r19-freeze as Errata 5 lowered it (no raise list; the test at the
 ;     statement to the end): the calibration, which must diverge.
+;  10 r19-owner as Errata 7 lowers it: the CW_SUSP owner test's skip path
+;     takes back the skipped slot's raise, and K8's freeze test on W's `on
+;     go` holds the site's own bit.
+;  11 r19-owner as Errata 6 lowered it (the owner test skips with no take-back;
+;     no freeze test, the only site being the entered script's own): must
+;     diverge.
+;  12 r19-self as Errata 7 lowers it (PROG 10's code, the leader in slot 0).
+;  13 r19-self as Errata 6 lowered it (PROG 11's code): must diverge.
 ;
 ; One tick per frame: wait for LY 144, phase 1 reads the pad, phase 3 walks,
 ; phase 4 (r19-kill only) collides, phase 5 applies kills then makes spawns
@@ -38,6 +47,10 @@ DEF BTN_B EQU 1
 DEF RST_JPHL EQU $08
 
 INCLUDE "cw.inc"
+
+; Errata 7's raise marks (8, 10, 12); Errata 6's raise list (11, 13).
+DEF CHAIN EQU PROG == 8 || PROG == 10 || PROG == 12
+DEF LIST6 EQU PROG == 11 || PROG == 13
 
 SECTION "Header", ROM0[$0100]
 	nop
@@ -72,6 +85,7 @@ wEnd::
 DEF SC_MAIN EQU 1       ; the scene record: +0 id, +1 main (R)
 SECTION "r19 scene", WRAM0, ALIGN[8]
 wSceneRec:: ds 5         ; r19-freeze's has two records; the others' one
+wRaisedH:: ds 2          ; Errata 7: the raise chain's head (idle $FFFF)
 
 ; ---------------------------------------------------------------- layouts
 IF PROG <= 3
@@ -134,31 +148,53 @@ wActors::
 wEarly:: ds 16
 wLate:: ds 20
 wActorsEnd::
-ELSE
+ELIF PROG <= 9
 ; r19-freeze. The scene record: +0 id, +1 `on press a` R (its only wait is the
 ; body's yield), +3 main R. Late: `every frame` D; three `on go`s, each a T
 ; record (an emit enters it ahead and it can reach a yield, a `wait N` or a
-; `wait press`) at +14, +18, +22: 26 bytes. The one suspend site has bit 0.
+; `wait press`) at +16, +22, +28, each after its Errata 7 link (+14, +20,
+; +26; unused in PROG 9, so the layouts align): 32 bytes. The one suspend
+; site has bit 0.
 DEF wGy EQUS "wV0"
 DEF wGw EQUS "wV1"
 DEF wGp EQUS "wV2"
 DEF wC EQUS "wV3"
 DEF SC_PRESS EQU 1
 DEF SC_MAIN_F EQU 3
-DEF LK_Y EQU 14
-DEF LK_W EQU 18
-DEF LK_P EQU 22
+DEF LK_Y EQU 16
+DEF LK_W EQU 22
+DEF LK_P EQU 28
 DEF SITE EQU %00000001
 DEF SITE_BIT EQU 0
 SECTION "r19 actors", WRAM0, ALIGN[8]
 wActors::
-wLate:: ds 26
+wLate:: ds 32
 wActorsEnd::
-IF PROG == 8
+ELSE
+; r19-owner (10, 11), r19-self (12, 13). W: lead at +14; `on go`, a T record
+; (an emit enters it ahead and it can reach a yield and a `wait N`), at +17,
+; after its Errata 7 link at +15 (unused in 11 and 13): 21 bytes. Pool ws: two
+; slots. The one suspend site, a pooled `suspend others` in `on go`, has bit 0.
+DEF wGy EQUS "wV0"
+DEF wSus EQUS "wV1"
+DEF W_LEAD EQU 14
+DEF WK_GO EQU 17
+DEF W_SIZE EQU 21
+DEF SITE EQU %00000001
+DEF SITE_BIT EQU 0
+SECTION "r19 actors", WRAM0, ALIGN[8]
+wActors::
+wWs:: ds 2 * W_SIZE
+wActorsEnd::
+DEF W0 EQUS "wWs"
+DEF W1 EQUS "(wWs + W_SIZE)"
+SECTION "r19 owner", WRAM0, ALIGN[1]
+wSuspOwner:: ds 2       ; T16: the issuing slot's base, one word in one page
+IF LIST6
 ; Errata 6's raise list: at most one entry per record K8 raise can reach
 SECTION "r19 raised", WRAM0, ALIGN[8]
 wRaisedN:: db
-wRaised:: ds 2 * 3
+wRaised:: ds 2 * 2
 ENDC
 ENDC
 
@@ -186,7 +222,11 @@ Start:
 	ld [hl+], a
 	dec b
 	jr nz, .clra
-IF PROG <= 7
+IF CHAIN
+	ld a, $FF           ; Errata 7: the chain's head starts empty
+	ld [wRaisedH + 1], a
+ENDC
+IF PROG <= 7 || PROG >= 10
 	ld hl, wSceneRec + SC_MAIN
 ELSE
 	ld hl, wSceneRec + SC_PRESS ; `on press a`'s idle resume: its edge block
@@ -211,6 +251,11 @@ ENDC
 	jr nz, .vb
 	call Phase1
 	call Phase3
+.um                     ; (r19_cost.py)
+IF CHAIN
+	RAISE_UNMARK        ; Errata 7: after phase 3, this tick's marks cleared
+ENDC
+.ume
 	call Phase4
 	call Phase5
 	ld hl, wTicks
@@ -854,15 +899,12 @@ Phase5:
 	ret
 
 ; ================================================================ r19-freeze
-ELSE
+ELIF PROG <= 9
 ; scene F { on press a { emit go; suspend others { yield } }
 ;           main { spawn Late; loop { yield } } }
 ; The first walk: CW_SUSP at the top, and CW_SUSP at the statement after the
 ; scene's `on press a`, which holds the site; the scene's main and Late follow.
 Phase3:
-IF PROG == 8
-	RAISE_CLEAR         ; Errata 6: this tick's raise list starts empty
-ENDC
 	ld a, [wSuspend]    ; CW_SUSP
 	and a
 	jp nz, Phase3S
@@ -872,7 +914,7 @@ ENDC
 	ld a, [wSuspend]    ; CW_SUSP at the statement
 	and SITE
 IF PROG == 8
-	jp nz, Phase3S.g0   ; Errata 6: a record K8 raise can reach lies later
+	jp nz, Phase3S.g0   ; Errata 6, 7: a record K8 raise can reach lies later
 ELSE
 	jp nz, .end         ; Errata 5: to the end
 ENDC
@@ -902,15 +944,16 @@ ENDC
 .g1e
 	ret
 IF PROG == 8
-; Errata 6: the guard's skip path over a run holding records K8 raise can
-; reach takes back this tick's raises (r19_cost.py: .u1..g1e at tick 5).
+; Errata 7: the guard's skip path over a run holding records K8 raise can
+; reach takes back each one's raise if it is marked this tick (r19_cost.py:
+; .u1..g1e at tick 5). Late is a single actor: its records' static addresses.
 .u1
-	RAISE_UNDO_TEST .g1e
-	RAISE_UNDO wLate + LK_Y
-	RAISE_UNDO wLate + LK_W
-	RAISE_UNDO wLate + LK_P
+	RAISE_TAKE_TEST .g1e
+	RAISE_TAKE_A wLate + LK_Y
+	RAISE_TAKE_A wLate + LK_W
+	RAISE_TAKE_A wLate + LK_P
 	jr .g1e
-	RAISE_UNDO_ROUTINE
+	RAISE_UNMARK_ROUTINE
 ENDC
 
 ScnMain:
@@ -937,7 +980,7 @@ ScnPressA1:
 ; emit go into Late, which lies ahead of the scene (static): each `on go`
 ; behind K8's freeze test (the scene has a suspend site) and slot test, then
 ; the idle test (its T record's resume hi), the entry and the raise; in PROG 8
-; the raise notes the record (Errata 6).
+; the raise marks the record (Errata 7).
 MACRO GO_ENTRY ; k, entry[, label before the raise, label after it]
 	EMIT_FREEZE 0, SITE, .s\@
 	SLOT_TEST wLate, .s\@
@@ -951,7 +994,7 @@ IF _NARG > 2
 \3:
 ENDC
 IF PROG == 8
-	EMIT_RAISE_L \1
+	EMIT_RAISE_M \1
 ELSE
 	EMIT_RAISE \1
 ENDC
@@ -962,7 +1005,7 @@ ENDC
 ENDM
 EmitGo:
 	push de
-	GO_ENTRY LK_Y, LateGoY, .r0, .r0e   ; (r19_cost.py: the raise and note after a yield)
+	GO_ENTRY LK_Y, LateGoY, .r0, .r0e   ; (r19_cost.py: the raise and mark after a yield)
 	GO_ENTRY LK_W, LateGoW, .r1, .r1e   ; (and after a wait N)
 	GO_ENTRY LK_P, LateGoP
 	pop de
@@ -1009,5 +1052,181 @@ Phase4:
 
 Phase5:
 	P5_SLOT wLate
+	ret
+
+; ================================================================ r19-owner, r19-self
+ELSE
+; pool ws: W[2]
+; scene F { on press a { emit go }
+;           main { spawn W(lead) in ws; spawn W(lead) in ws; loop { yield } } }
+; The first walk: CW_SUSP at the top. The scene's `on press a`, a D handler
+; that reaches W's site only through its emit, is followed by the test at the
+; statement into the second walk (Errata 5's emit-reached form); W's slot 0,
+; which holds the site, by the test into the second walk too, since slot 1's
+; record, which K8 raise can reach, lies later (Errata 6). Slot 1 is the
+; walk's last, and `on go` its kind walk's last trail, so neither needs one.
+Phase3:
+IF LIST6
+	RAISE_CLEAR         ; Errata 6: this tick's raise list starts empty
+ENDC
+	ld a, [wSuspend]    ; CW_SUSP
+	and a
+	jp nz, Phase3S
+	ld de, wSceneRec
+	ON_PRESS BTN_A, ScnPressA
+	ld a, [wSuspend]    ; CW_SUSP at the statement, emit-reached
+	and SITE
+	jp nz, Phase3S.g1
+	CW_R SC_MAIN
+	CW_SLOT W0, WWalk
+	ld a, [wSuspend]    ; CW_SUSP at the statement, a record later
+	and SITE
+	jp nz, Phase3S.w1
+	CW_SLOT W1, WWalk
+	ret
+
+; The second walk: every trail of the first. The scene's trails are frozen
+; by the site's bit; W's `on go` is the issuing script, with no other site to
+; guard it on, so each slot visits it behind the CW_SUSP owner test.
+Phase3S:
+	ld de, wSceneRec
+	SUSP_GUARD 0, SITE, .g1
+	ON_PRESS BTN_A, ScnPressA
+.g1
+	SUSP_GUARD 0, SITE, .g1e
+	CW_R SC_MAIN
+.g1e
+	CW_SLOT W0, WWalkS
+.w1
+	CW_SLOT W1, WWalkS
+	ret
+
+WWalk:
+	CW_T WK_GO
+	ret
+; The CW_SUSP owner test (Errata 5): the slot is the issuer, or the site's bit
+; is clear. Its skip path takes back the slot's raise in PROG 10 and 12
+; (Errata 7); Errata 6's skipped with none (r19_cost.py: .ot..run for the
+; issuer, .ot..skip for another slot, .skip..done for the take-back).
+WWalkS:
+.ot
+	ld a, [wSuspend]
+	and SITE
+	jr z, .run
+	ld hl, wSuspOwner
+	ld a, [hl+]
+	cp e
+	jr nz, .skip
+	ld a, [hl]
+	cp d
+	jr nz, .skip
+.run
+	CW_T WK_GO
+	ret
+.skip
+IF CHAIN
+	RAISE_TAKE_TEST .done
+	RAISE_TAKE WK_GO
+ENDC
+.done
+	ret
+IF CHAIN
+	RAISE_UNMARK_ROUTINE
+ENDC
+
+DEF LEAD0 EQU PROG >= 12   ; r19-self: the leader in slot 0
+ScnMain:
+	ld hl, W0
+	ld a, 1
+	call SpawnAt
+	ld a, l             ; lead (S4 by the spawn's arguments)
+	add W_LEAD
+	ld l, a
+	ld [hl], LEAD0
+	ld hl, W1
+	ld a, 1
+	call SpawnAt
+	ld a, l
+	add W_LEAD
+	ld l, a
+	ld [hl], 1 - LEAD0
+ScnLoop:
+	T7_ SC_MAIN, ScnLoop
+
+ScnPressA:
+	jp EmitGo
+
+; emit go into W's slots, which lie ahead of the scene (static): each behind
+; K8's freeze test (Errata 7: FREEZE holds the site's own bit, the site being
+; in the entered script; Errata 6 left that bit out, which left no bit, so no
+; test) and slot test, then the idle test, the entry and the raise, which
+; marks the record (Errata 7) or notes it in the list (Errata 6).
+MACRO W_GO ; slot[, label before the raise, label after it]
+IF CHAIN
+	EMIT_FREEZE 0, SITE, .s\@
+ENDC
+	SLOT_TEST \1, .s\@
+	ld de, \1
+	A1K WK_GO + 2
+	ld a, [hl]
+	and a
+	jr nz, .s\@
+	call WGo
+IF _NARG > 1
+\2:
+ENDC
+IF CHAIN
+	EMIT_RAISE_M WK_GO
+ELSE
+	EMIT_RAISE_L WK_GO
+ENDC
+IF _NARG > 1
+\3:
+ENDC
+.s\@
+ENDM
+EmitGo:
+	push de
+	W_GO W0, .r0, .r0e      ; (r19_cost.py: r19-owner's follower, a yield)
+	W_GO W1, .r1, .r1e      ; (and its leader, a wait 3)
+	pop de
+	ret
+
+; actor W { lead: bool
+;   on go { if lead { suspend others { wait 3 }; sus += 1; lead = false }
+;           else { yield; gy += 1 } } }
+WGo:
+	A1K W_LEAD          ; T3 on a stored bool
+	ld a, [hl]
+	and a
+	jr z, .f
+	ld hl, wSuspOwner   ; T16, a pooled `others`: the owner first
+	ld [hl], e
+	inc l
+	ld [hl], d
+	ld hl, wSuspend     ; the site's own bit
+	set SITE_BIT, [hl]
+	T6_ WK_GO, WGo1, 3
+.f
+	T7_ WK_GO + 2, WGoY1        ; T7 on a T record
+WGo1:
+	ld hl, wSuspend     ; T16: the body's end clears only that bit
+	res SITE_BIT, [hl]
+	ld hl, wSus         ; B5
+	inc [hl]
+	A1K W_LEAD          ; S5
+	ld [hl], 0
+	T10_ WK_GO + 2
+WGoY1:
+	ld hl, wGy
+	inc [hl]
+	T10_ WK_GO + 2
+
+Phase4:
+	ret
+
+Phase5:
+	P5_SLOT W0
+	P5_SLOT W1
 	ret
 ENDC

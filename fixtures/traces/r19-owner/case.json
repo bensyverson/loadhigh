@@ -1,0 +1,10 @@
+{
+  "kind": "trace",
+  "program": "r19-owner",
+  "script": "r19-owner",
+  "ticks": 20,
+  "spike_ticks": 20,
+  "command": "python3 -I -B spikes/s2/interp.py r19-owner r19-owner 20 OUT.jsonl --order decl --rng design",
+  "rom": "spikes/s2/rom/r19_owner",
+  "rom_agrees": true
+}

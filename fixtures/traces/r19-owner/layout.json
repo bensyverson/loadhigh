@@ -1,0 +1,115 @@
+{
+  "$ready": "[wReady] == 1",
+  "ticks": {
+    "address": "wTicks",
+    "type": "u32"
+  },
+  "scene": {
+    "address": "wScene",
+    "type": "enum:F"
+  },
+  "vars.gy": {
+    "address": "wV0",
+    "type": "u8"
+  },
+  "vars.sus": {
+    "address": "wV1",
+    "type": "u8"
+  },
+  "actors.W[0].gen": {
+    "address": "wWs+1",
+    "type": "u8"
+  },
+  "actors.W[0].pos.x": {
+    "address": "wWs+2",
+    "type": "px"
+  },
+  "actors.W[0].pos.y": {
+    "address": "wWs+5",
+    "type": "px"
+  },
+  "actors.W[0].frame": {
+    "address": "wWs+8",
+    "type": "u8"
+  },
+  "actors.W[0].flip": {
+    "address": "wWs+9",
+    "type": "bool"
+  },
+  "actors.W[0].pal": {
+    "address": "wWs+10",
+    "type": "u8"
+  },
+  "actors.W[0].visible": {
+    "address": "wWs+11",
+    "type": "bool"
+  },
+  "actors.W[0].anim": {
+    "address": "wWs+12",
+    "type": "u8"
+  },
+  "actors.W[0].lead": {
+    "address": "wWs+14",
+    "type": "bool"
+  },
+  "actors.W[1].gen": {
+    "address": "wWs+22",
+    "type": "u8"
+  },
+  "actors.W[1].pos.x": {
+    "address": "wWs+23",
+    "type": "px"
+  },
+  "actors.W[1].pos.y": {
+    "address": "wWs+26",
+    "type": "px"
+  },
+  "actors.W[1].frame": {
+    "address": "wWs+29",
+    "type": "u8"
+  },
+  "actors.W[1].flip": {
+    "address": "wWs+30",
+    "type": "bool"
+  },
+  "actors.W[1].pal": {
+    "address": "wWs+31",
+    "type": "u8"
+  },
+  "actors.W[1].visible": {
+    "address": "wWs+32",
+    "type": "bool"
+  },
+  "actors.W[1].anim": {
+    "address": "wWs+33",
+    "type": "u8"
+  },
+  "actors.W[1].lead": {
+    "address": "wWs+35",
+    "type": "bool"
+  },
+  "$live": {
+    "actors.W[0]": "wWs",
+    "actors.W[1]": "wWs+21"
+  },
+  "$pools": {
+    "ws": [
+      "actors.W[0]",
+      "actors.W[1]"
+    ]
+  },
+  "$at": {
+    "F": [
+      "wSceneRec+1"
+    ],
+    "W[0]": [
+      "wWs+19"
+    ],
+    "W[1]": [
+      "wWs+40"
+    ]
+  },
+  "$excluded": {
+    "camera.*, rng.*": "the r19 programs move no camera and draw no rand; their ROMs keep neither"
+  }
+}

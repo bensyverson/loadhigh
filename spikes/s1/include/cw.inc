@@ -314,6 +314,141 @@ RaiseUndo:
 	ret
 ENDM
 
+; Errata 7: the raise marks, replacing Errata 6's list (kept above for S2's
+; calibrations). Every raisable record (a T record K8 raise can reach, in a
+; scene with a suspend site) has a 2-byte link directly before it, at k - 2
+; (lo) and k - 1 (hi), 0 while unmarked. A raise links the record into this
+; tick's chain, its link taking the old head and the head (wRaisedH, a word
+; in the scene record, never crossing a page) taking the link's address. The
+; chain ends at a head whose hi byte is $FF (no WRAM address), the head's idle
+; value, so a marked link's hi byte is never 0: one test reads "raised this
+; tick" at the record itself. Every path that skips a raisable record's turn
+; takes the raise back through RAISE_TAKE in O(1); RAISE_UNMARK, after phase 3,
+; unmarks the chain in O(raises). No bound: each record holds its own link.
+;
+; EMIT_RAISE with the mark: the raised paths go on to RAISE_MARK's 23, the
+; no-wait path does not. 11 no wait; 49 after a wait (52 when the low byte
+; carries); 54 after a yield or a `wait press`.
+MACRO EMIT_RAISE_M ; k
+	ld h, d
+	ld a, e
+	add \1 + 2
+	ld l, a
+	ld a, [hl]
+	and a
+	jr z, .x\@
+	dec l
+	dec l
+	ld a, [hl+]
+	or [hl]
+	jr nz, .nz\@
+	dec l
+	ld [hl], 1
+	jr .inc\@
+.nz\@
+	dec l
+.inc\@
+	inc [hl]
+	jr nz, .l\@
+	inc l
+	inc [hl]
+.l\@
+	RAISE_MARK \1
+.x\@
+ENDM
+
+; The mark: link DE + k - 2 into the chain. Clobbers BC. 23.
+MACRO RAISE_MARK ; k
+	ld hl, wRaisedH
+	ld a, [hl+]
+	ld c, a
+	ld b, [hl]
+	ld [hl], d
+	dec l
+	ld a, e
+	add \1 - 2
+	ld [hl], a
+	ld l, a
+	ld h, d
+	ld [hl], c
+	inc l
+	ld [hl], b
+ENDM
+
+; A skip path's first test: on to the label when nothing was raised this
+; tick. 8 empty (to the label); 7 otherwise, then RAISE_TAKE per record.
+MACRO RAISE_TAKE_TEST ; done label
+	ld a, [wRaisedH + 1]
+	inc a
+	jr z, \1
+ENDM
+
+; Per raisable record the path skips, DE = its owner, the record at k: if it
+; was raised this tick, its timer - 1. 11 not raised; 19 taken back (21 with
+; a borrow).
+MACRO RAISE_TAKE ; k
+	ld h, d
+	ld a, e
+	add \1 - 1
+	ld l, a
+	ld a, [hl+]
+	and a
+	jr z, .n\@
+	ld a, [hl]
+	sub 1
+	ld [hl+], a
+	jr nc, .n\@
+	dec [hl]
+.n\@
+ENDM
+
+; The same at a static address (a slot named absolutely): 9; 17 (19).
+MACRO RAISE_TAKE_A ; the record's timer address
+	ld hl, \1 - 1
+	ld a, [hl+]
+	and a
+	jr z, .n\@
+	ld a, [hl]
+	sub 1
+	ld [hl+], a
+	jr nc, .n\@
+	dec [hl]
+.n\@
+ENDM
+
+; After phase 3, in a scene with a suspend site and a raise: unmark this
+; tick's chain. 8 empty; else 13 + RaiseUnmark (28 + 17n in all).
+MACRO RAISE_UNMARK
+	ld a, [wRaisedH + 1]
+	inc a
+	jr z, .d\@
+	call RaiseUnmark
+.d\@
+ENDM
+
+; RaiseUnmark: zero each link of the chain and leave it empty. Clobbers HL,
+; A, B. Setup 12; 17 per link (16 the last); `ret` 4: 15 + 17n.
+MACRO RAISE_UNMARK_ROUTINE
+RaiseUnmark:
+	ld hl, wRaisedH
+	ld a, [hl+]
+	ld b, [hl]
+	ld [hl], $FF
+	ld l, a
+	ld h, b
+.loop\@
+	ld a, [hl]
+	ld [hl], 0
+	inc l
+	ld b, [hl]
+	ld [hl], 0
+	ld l, a
+	ld h, b
+	inc b
+	jr nz, .loop\@
+	ret
+ENDM
+
 MACRO TR2_RESUME
 	db HIGH(\1), LOW(\1)
 ENDM

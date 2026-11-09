@@ -12,7 +12,10 @@ programs.R19_SUSP, R19_KILL and R19_PRESS:
 - a `wait press` entered by an `emit` waits for a press in a later tick
   (Nineteenth 4);
 - a wait an `emit` enters ahead of the walk is not lengthened when a
-  suspension freezes its record in the entering tick (Errata 6, programs.R19_FREEZE);
+  suspension freezes its record in the entering tick (Errata 6, programs.R19_FREEZE),
+  nor when the frozen record is another slot of the issuer's pooled kind, and
+  an `emit` does not enter that script on a slot the issuer froze (Errata 7,
+  programs.R19_OWNER and R19_SELF; guard tests);
 - phase 4's entries test the freeze, and `Kind.alive` reads false once killed
   this tick (Twenty-second round 2 and 3).
 
@@ -133,6 +136,32 @@ class FrozenInTheTickAnEmitEntersIt(unittest.TestCase):
 
     def test_a_wait_n_is_not_lengthened(self):
         self.assertEqual((self.first("gw", 5), self.first("gw", 12)), (7, 14))
+
+
+class PooledSuspendWithRaisedSlots(unittest.TestCase):
+    """Errata 7 (review of 27f487b), programs.R19_OWNER and R19_SELF: a pooled
+    kind's `on go` either suspends others (the leader) or yields, entered in
+    both slots by the scene's emit at 5 and again at 14 (no leader left).
+
+    Guard tests, not red/green: the interpreter already gave these ticks, which
+    a hand trace of 04 §3 and §5 gives too; the pattern table was the side
+    that differed (a follower frozen in its entering tick by the owner test
+    waited a tick late; the same script on a later slot was entered after the
+    leader suspended). The ROM comparison (run_all.py) covers the table."""
+
+    def test_a_follower_frozen_in_its_entering_tick_is_not_late(self):
+        # r19-owner: the follower (slot 0) is frozen 5-8, the leader's body
+        # ends at 8, and the yield resumes at the follower's next turn, 9
+        v = trace("r19-owner", 17)
+        self.assertEqual([(v[t]["gy"], v[t]["sus"]) for t in (7, 8, 9, 14, 15)],
+                         [(0, 0), (0, 1), (1, 1), (1, 1), (3, 1)])
+
+    def test_an_emit_skips_the_same_handler_on_a_frozen_slot(self):
+        # r19-self: the leader (slot 0) suspends at its entry, so slot 1's
+        # entry is into a frozen owner (rulings ▸ Nineteenth round 2)
+        v = trace("r19-self", 17)
+        self.assertEqual([(v[t]["gy"], v[t]["sus"]) for t in (5, 8, 9, 13, 15)],
+                         [(0, 0), (0, 1), (0, 1), (0, 1), (2, 1)])
 
 
 class PhaseFourEntriesTestTheFreeze(unittest.TestCase):

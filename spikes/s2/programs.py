@@ -437,12 +437,56 @@ R19_FREEZE = {
         "main": [("spawn", "Late", {}, None, None), ("loop", [("yield",)])]}},
 }
 
+# Errata 7 (review of 27f487b): a pooled kind whose one handler either
+# suspends others (the leader) or yields (a follower), entered in both slots
+# by the scene's emit, ahead of the walk. As LoadHigh:
+#
+#   var gy, sus: u8 = 0
+#   pool ws: W[2]
+#   actor W { lead: bool
+#     on go { if lead { suspend others { wait 3 }; sus += 1; lead = false }
+#             else { yield; gy += 1 } } }
+#   scene F { on press a { emit go }
+#             main { spawn W(lead: false) in ws; spawn W(lead: true) in ws; loop { yield } } }
+#
+# r19-owner (the follower in slot 0, the leader in slot 1): A at 5 enters the
+# follower (its yield) and then the leader, who suspends; the follower, before
+# the issuer in the walk, is frozen from 5 through 8, so its entering turn is
+# frozen and its yield resumes at its first turn after, 9 (04 §3, §5); the
+# leader's body ends at 8. A at 14, with no leader left: both yield, 15.
+# r19-self (the leader in slot 0): the leader suspends at its entry, so the
+# emit's next entry, the same handler on slot 1, is into a frozen owner and is
+# not made (rulings ▸ Nineteenth round 2): gy stays 0; A at 14: 15, both.
+_W = {"size": (8, 8), "fields": [("lead", "bool", "false")], "main": None, "handlers": [
+    {"on": ("event", "go"), "body": [
+        ("if", "lead",
+         [("suspend", [("wait", 3)]), ("set", "sus", "+=", "1"), ("set", "lead", "=", "false")],
+         [("yield",), ("set", "gy", "+=", "1")])]}]}
+
+
+def _r19_pool(first_lead):
+    return {
+        "start": "F", "procs": {},
+        "vars": [("gy", "u8", 0), ("sus", "u8", 0)],
+        "pools": {"ws": ("W", 2)},
+        "actors": {"W": _W},
+        "scenes": {"F": {
+            "handlers": [{"on": ("press", "a"), "body": [("emit", "go")]}],
+            "main": [("spawn", "W", {"lead": "true" if first_lead else "false"}, "ws", None),
+                     ("spawn", "W", {"lead": "false" if first_lead else "true"}, "ws", None),
+                     ("loop", [("yield",)])]}},
+    }
+
+
+R19_OWNER = _r19_pool(False)
+R19_SELF = _r19_pool(True)
+
 import plat_program  # noqa: E402  (the platformer's level scene, spikes/s4/platformer.ldh)
 
 PROGRAMS = {"pong": PONG, "das": DAS, "event": EVENT, "s0": S0, "plat": plat_program.PLAT,
             "r13-wait": R13_WAIT, "r13-for": R13_FOR, "r13-walk": R13_WALK,
             "r19-susp": R19_SUSP, "r19-kill": R19_KILL, "r19-press": R19_PRESS,
-            "r19-freeze": R19_FREEZE,
+            "r19-freeze": R19_FREEZE, "r19-owner": R19_OWNER, "r19-self": R19_SELF,
             **plat_program.calibrations()}
 
 
@@ -576,6 +620,9 @@ SCRIPTS = {
     "r19-press": lambda t: {"a"} if t in (5, 8) else {"b"} if t in (15, 18) else set(),
     # Errata 6: emit and suspend at 5 and 12; the wait presses' B at 6 and 14
     "r19-freeze": lambda t: {"a"} if t in (5, 12) else {"b"} if t in (6, 14) else set(),
+    # Errata 7: the emit into the pool at 5 (a leader suspends) and at 14 (none)
+    "r19-owner": lambda t: {"a"} if t in (5, 14) else set(),
+    "r19-self": lambda t: {"a"} if t in (5, 14) else set(),
 }
 
 # The platformer's three scripts and their pokes (plat_scripts.py's docstring).

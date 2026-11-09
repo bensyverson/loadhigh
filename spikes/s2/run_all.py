@@ -25,9 +25,16 @@
    which must diverge.
 4b. Errata 6: the interpreter's r19-freeze (a record an emit enters ahead,
    frozen at its turn in the same tick, for a yield, a wait N and a wait
-   press) against rom/r19_freeze, lowered from Errata 6's raise list, which
-   must agree, and rom/r19_freeze_e5, lowered from Errata 5, which must
-   diverge.
+   press) against rom/r19_freeze, lowered from Errata 6's raise list until
+   Errata 7 and from Errata 7's raise marks since, which must agree, and
+   rom/r19_freeze_e5, lowered from Errata 5, which must diverge.
+4c. Errata 7: the interpreter's r19-owner (a pooled kind's leader suspends
+   others after the same emit raised a follower's slot, which the CW_SUSP
+   owner test skips) and r19-self (the leader in slot 0: the emit's later
+   entry of the same script on slot 1 is into a frozen owner) against
+   rom/r19_owner and rom/r19_self, lowered from Errata 7, which must agree,
+   and rom/r19_owner_e6 and rom/r19_self_e6, lowered from Errata 6, which
+   must diverge.
 5. Pong in the interpreter: 3,600 ticks under each of the first key scripts,
    traces written to WORKDIR/pong-*.jsonl.
 The numeric cases are num.py's; R15 is r15.py's; the Pong comparison against
@@ -60,8 +67,13 @@ R13 = (("r13_wait", "r13-wait", False, "Errata 4: K8 raise, a T record for the y
        ("r19_press", "r19-press", False, "Errata 5: a T record raised for a wait press entered ahead: must agree"),
        ("r19_press_e4", "r19-press", True, "calibration, Errata 4: an R record sees the entering press"),
        # Errata 6 (include/r19.inc): a record raised and frozen in one tick
-       ("r19_freeze", "r19-freeze", False, "Errata 6: the raise list, taken back by the skipping guard: must agree"),
-       ("r19_freeze_e5", "r19-freeze", True, "calibration, Errata 5: the frozen raise is never taken back"))
+       ("r19_freeze", "r19-freeze", False, "Errata 7: the raise marks, taken back by the skipping guard: must agree"),
+       ("r19_freeze_e5", "r19-freeze", True, "calibration, Errata 5: the frozen raise is never taken back"),
+       # Errata 7 (include/r19.inc): a pooled kind's `suspend others` and raised slots
+       ("r19_owner", "r19-owner", False, "Errata 7: the owner test's skip takes the raise back: must agree"),
+       ("r19_owner_e6", "r19-owner", True, "calibration, Errata 6: the owner test skips with the raise standing"),
+       ("r19_self", "r19-self", False, "Errata 7: K8's freeze test holds the entered script's own bit: must agree"),
+       ("r19_self_e6", "r19-self", True, "calibration, Errata 6: the emit enters the script on a frozen slot"))
 
 
 def sh(*cmd):
@@ -104,7 +116,8 @@ def main():
         print(f"  -> {'as expected' if ok else 'UNEXPECTED'} ({why})")
         failures += not ok
     for prog, n in (("r13-wait", 60), ("r13-for", 12), ("r13-walk", 20),
-                    ("r19-susp", 20), ("r19-kill", 16), ("r19-press", 24), ("r19-freeze", 20)):
+                    ("r19-susp", 20), ("r19-kill", 16), ("r19-press", 24), ("r19-freeze", 20),
+                    ("r19-owner", 20), ("r19-self", 20)):
         rc, out = sh(*PY, os.path.join(HERE, "interp.py"), prog, prog, str(n), os.path.join(work, f"{prog}.jsonl"))
         print(out)
         failures += rc != 0

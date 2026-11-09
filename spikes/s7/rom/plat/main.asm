@@ -2,7 +2,8 @@
 ; spikes/patterns.md (SHA-256 ce0e0b69…) and S7's composites, on S1's
 ; compiled walk (cw.inc) and S3's hardware layer. Kernels: platformer.inc.
 ; The suspension (LevelWalk, LevelWalkS) and phase 4 (LevelCollide) were
-; re-lowered on 2026-11-09 from the table as amended by Errata 6 (leaf HwXQiq).
+; re-lowered on 2026-11-09 from the table as amended by Errata 6 (leaf HwXQiq);
+; Errata 7 dropped phase 4's dead freeze test (leaf mk5GSM).
 INCLUDE "rt7.inc"
 DEF KMAP_W EQU 20       ; Lever 1: the constant map's facts
 DEF KMAP_H EQU 18
@@ -648,9 +649,11 @@ MACRO PAIR_AXIS ; walker int offset, older's int tmp, bias, span, miss label
 ENDM
 ; (Re-lowered 2026-11-09 from Errata 6: the pass is skipped while the site's
 ; bit is set, §10 (Errata 4); the slot tests are F1's, which skip a slot
-; killed this tick (Errata 5; was K6's `add a` / `jr z` / `jr c`); and the
-; entry passes K8's freeze test (Errata 6, rulings ▸ Twenty-second round 2).
-; The hero's slot test stays once per pass: no `on hit` here can kill.)
+; killed this tick (Errata 5; was K6's `add a` / `jr z` / `jr c`). The
+; hero's slot test stays once per pass: no `on hit` here can kill. Errata 6
+; also put K8's freeze test before the entry (rulings ▸ Twenty-second round
+; 2); Errata 7 drops it, as §10 allows: no `on hit` here reaches a site, so
+; no bit can be set within the pass, and the pass returns above while one is.)
 LevelCollide::
 	ld a, [wSuspend]        ; §10: no phase 4 while a suspension is active
 	and a
@@ -679,7 +682,6 @@ LevelCollide::
 	PAIR_AXIS 3, wPH, 13, 27, .next
 	PAIR_AXIS 6, wPH + 2, 14, 30, .next
 .ph
-	EMIT_FREEZE 0, 1, .next ; the entry's freeze test (Errata 6)
 	push de                ; enter Hero's on hit with DE = the hero (§10)
 	ld a, [wPIdx]
 	ldh [hT6], a
