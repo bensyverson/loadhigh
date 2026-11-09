@@ -10,6 +10,8 @@ LoadHigh (`ldh`) is a high-level language and Rust toolchain for making Game Boy
 - [project/](project/) — dated plans, findings and decisions
 - [scripts/](scripts/) — analysis tooling (`tokcount.py`: token sizes of notation files; `ldh_grammar_check.py`: the executable grammar's checker)
 
+Review baseline: 2026-11-09T00:00:00-06:00
+
 <!-- agents:begin core@c84939 -->
 ## Working rules
 
