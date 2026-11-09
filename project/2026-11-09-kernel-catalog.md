@@ -131,6 +131,14 @@ Five directions Ben asked to consider. Each is beyond games-as-genres, and toget
 - **Gaps:** arbitrary writes to tile *pixels* need `canvas` or a smaller tile-write call; palette effects need the parked palette animation (`project/2026-11-09-palette-animation-proposal.md`).
 - **Daylight:** large and cheap to see: it is the most visible effect for the least new runtime.
 
+### A drawing app with stamps and shapes (Ben, 2026-11-09: "to stress the pixel canvas")
+
+- **What it is:** a cursor, a pen, lines, rectangles, circles, flood fill, stamps, clear, and save. It is a utility app and a `canvas` test at once.
+- **Why it stresses the canvas well:** its operations span both ends of the cost range. A pen stroke dirties one or two tiles a tick. A tile is 16 bytes, so with the entry cost E = 5 about eight tiles fit the 170-byte write budget (04 §7), and small edits could ride the write queue that exists. A flood fill or a clear dirties the whole picture, about 3 KB, and can only go through a bulk path spread over frames. One program needs both, so it shows whether `canvas` hides that seam from the author.
+- **What it forces the design to decide:** the canvas's size. The screen is 360 tiles and one tile-data addressing mode reaches 256, so a full-screen canvas needs the mid-frame switch of the tile-data area, a raster trick, while a canvas of 16×12 tiles (192) leaves room for a toolbar and the font with no trick. Also: dirty-tile tracking, whether a stamp is a sprite frame blitted into the buffer, whether shapes preview as sprites before they commit, undo (a second 3 KB buffer, or none), and saving 3 KB to SRAM.
+- **Modules:** `canvas` (plot, line, rect, circle, fill, blit, with dirty tracking), `ui` for the toolbar, `save`.
+- **Fit:** good as a kernel-on-a-service example, and unlike wireframe 3D it needs no fast math, so it tests `canvas` alone.
+
 ## What the use cases ask of the runtime
 
 Four services come up more than once:
