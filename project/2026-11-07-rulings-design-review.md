@@ -260,3 +260,11 @@ Ben's answers after gbcli settled its font design ([gbcli's settled design for L
 1. **String escapes:** `\u{2665}` names a glyph by code point, and `\g{btn_a}` names a font's glyph by its name (a YAFF tag), for symbols Unicode lacks.
 2. **Speed clause:** `say "Hello" speed 2` (ticks per letter) or `speed max`; omitted, the game-level typing speed applies. The same clause applies to `text` drawn in a variable font. Max is the static per-scene share of the write budget (Seventeenth round 3).
 3. **NFC through one shared composition table, no Unicode dependency:** gbcli's mark table (Latin-1 and Latin Extended-A), published once in `gbcli_protocol` and extended with the kana voicing marks (U+3099, U+309A), normalizes LoadHigh's strings; a decomposed sequence the table lacks is a diagnostic. **This is an ask for gbcli:** publish the table in `gbcli_protocol`, with the kana marks.
+
+## Twenty-second round: open questions 14–16 (2026-11-09, ninth session)
+
+Ben accepted each recommendation in 11-open-questions.md ▸ 14–16. Not yet applied to 04, 06 or patterns.md: they ride with the next pattern-table touch (leaf `HwXQiq`'s re-lowering, or the Rust backend, whichever comes first).
+
+1. **Open question 14: an `emit`'s trail finishes its turn when the handler it enters suspends.** A trail freezes at its turn, never in the middle of one; the trails after it in the walk are frozen (as Errata 5 lowers it and 04 §5 states).
+2. **Open question 15: a `suspend others` reached in an `on hit` freezes the later `on hit` entries of that tick.** Each phase-4 entry tests the freeze bits, as K8's entries do (8 M).
+3. **Open question 16: `Kind.alive` reads false for an actor killed this tick.** K6 takes F1's slot test at the same cost, so one "killed this tick" rule covers queries too.
