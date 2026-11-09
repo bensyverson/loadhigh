@@ -83,6 +83,12 @@ Formats: `{n}` minimal digits, `{n:3}` right-aligned width 3, `{n:03}` zero-padd
   > **Revision 1:** the draft inferred `i8` here with a warning (review N4); under the wrapping policy that was an exception for no gain.
 - Field and parameter types are always written. Return types are written; `-> T` is required when any `return e` exists.
 - Generic built-ins (`T[N]`, `ring<T,N>`, `Kind?`) infer `T` from use; no user generics (01-language ▸ absent).
+- **Checking stays linear; the checker never searches** (ruled, rulings ▸ Twenty-fifth round 5). Ben: "we need to prevent the type checker from becoming turing complete. This is what kills Swift builds." Swift's slow builds come from its constraint solver, which searches over overloads, literal types and implicit members together. LoadHigh's checker has no solver. Each expression is typed once, in one pass, bidirectionally: an expected type flows down from its context (a declaration, a parameter, a comparison's other side, a `match` subject), and a type flows up from the operands. Four rules keep it that way:
+  1. **No overloading.** A name means one declaration. A built-in that takes several numeric types (`min`, `abs`, `clamp`) has one rule from 04 §6's tables, not a set of candidates.
+  2. **`.member` needs a type known before it is visited.** An implicit member (Twenty-fifth round 1) resolves only against the expected type already in hand. It never takes part in finding that type. With none, it is an error whose fix is `Type.member`.
+  3. **No backtracking.** A typing choice made at one node is never revisited because of a later node. The one exception is the literal-local promotion above, which is a single forward scan of one function, recorded at the declaration.
+  4. **Unknown, not a guess.** A construct the checker cannot type exactly becomes Unknown, which absorbs later checks. It never gets an approximate type that could yield a confident wrong error (the review of 1a011c8 found every false error it saw came from such a guess).
+  Together these make checking time linear in program size. A test in `ldh-check` pins that with a generated program whose size doubles, checked against a time bound.
 
 ## What the types enforce about the machine
 
