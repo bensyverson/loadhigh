@@ -156,8 +156,8 @@ match_stmt: "match" expr "{" (arm (_arm_sep arm)*)? _arm_sep? "}"
 _arm_sep: TERM | ","
 arm: pattern ("if" expr)? "=>" (expr | block)
 // `max` takes an expression the compiler evaluates for each call: literals, top-level `let`s,
-// pure `fn`s over them, and parameters every call site binds to such values (proposed with
-// rulings ▸ Twelfth round 11, PG-4, pending Ben; 03 ▸ Callables).
+// pure `fn`s over them, and parameters every call site binds to such values (ruled,
+// rulings ▸ Twelfth round 22, from PG-4; 03 ▸ Callables).
 while_stmt: "while" expr ("max" expr)? block
 loop_stmt: "loop" block
 repeat_stmt: "repeat" expr block

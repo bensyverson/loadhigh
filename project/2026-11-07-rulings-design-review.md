@@ -161,4 +161,10 @@ Ben accepted the main thread's recommendations, including the places where they 
 
 21. **The adventure kernel (`std.topdown`, GB Studio's "Adventure" scene type) is not in edition 1**; it is held for the next set of kernel development, with its signatures as 05 states them. *Why:* building it is roughly the platformer's work again (bodies, S7 and S2 runs), and edition 1's three games do not need it.
 
+**Follow-ups to the apply agent's report (same day).**
+
+22. **The expression `max` rule is accepted**: a `while` bound in a `fn` or `proc` may use literals, top-level `let`s, pure `fn`s over them, and parameters every call site binds to such values; the compiler specializes per distinct value, and anything else is D-LOOP-BOUND-NOT-CONSTANT (03 ▸ Callables). *Why:* it is the smallest rule that lets the platformer's loop bounds follow the declared hitbox (ruling 11).
+23. **`goto X seamless` is charged to its tick, and the compiler checks it**: the change's own cost (union clear, initialization, `finally`s) is static, so over the budget it is D-SEAMLESS-OVER-BUDGET; fitting alone but not with the issuing block's loose upper bound is W-SEAMLESS-MAY-EXCEED (06 ▸ Budgets, 08). *Why:* ruling 14's display-off exemption cannot cover a change that keeps the display on, and Ben asked that an over-budget seamless change be caught at compile time.
+24. **GG-6's price is accepted for now** (a `Blocking` kind cannot be moved by `push`, and two movers cannot block each other), with a standing instruction: **watch for places where the engine's design constricts what a game can do**, and record each one in the backlog with what would lift it. *Why:* no edition-1 game is affected, but each such price narrows what authors can make; S6's CANNOT count and the conviction review are where they surface.
+
 Still open: the two order questions 04 carries (an `emit` into a later actor's waiting handler, and "generation changed" for a slot killed mid-`for`), to pin when S2 or S0 builds a case. The five decisions the fourth session made while Ben was away remain pending his read.

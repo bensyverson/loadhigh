@@ -479,7 +479,7 @@ class TwelfthRound(unittest.TestCase):
         self.ok("proc f() { if Hero.alive { grid.place(Hero, m.from) }; let same = a.cell == b.cell }\n")
 
     # Ruling 11 (PG-4): a loop's bound comes from the declared hitbox, so `max` takes an
-    # expression the compiler evaluates per call (proposed rule, pending Ben; 03 ▸ Callables).
+    # expression the compiler evaluates per call (rulings ▸ Twelfth round 22; 03 ▸ Callables).
     def test_loop_bound_may_be_an_expression(self):
         self.ok("fn f(k: Body, r0: i16, r1: i16) -> bool {\n  var r = r0\n  while r <= r1 max span_cells(k.box_h) { r += 1 }\n  return true\n}\n")
         self.ok("fn f(n: u8) -> u8 { while n > 0 max MAX_N + 1 { n -= 1 }; return n }\n")
