@@ -92,30 +92,44 @@ Phase 4 runs `on hit` handlers pair by pair, and nothing tests the suspension be
 
 K6 reads true until phase 5, while `for`, `any`, `emit` and phase 4 now skip a slot killed this tick. **Recommendation: false**: K6 takes F1's slot test at the same cost, so one "killed this tick" rule covers queries too. Also open, without a ruling needed: a code in 08 for Nineteenth round 5's `wait N` over 65,534, and S2's interpreter does not yet end a killed issuer's suspension in phase 5 (Fourteenth round 4), which no program reaches.
 
-### 17. Exclusivity: the whole actor, or only what the parameter can reach? (found 2026-11-09, leaf YMuyXe)
+### 17. Exclusivity: the whole actor, or only what the parameter can reach? (found 2026-11-09, leaf YMuyXe) — ruled 2026-11-09
+
+> **Ruled:** as recommended, (b) (Twenty-fourth round 1). Applying it is leaf `4iXlod`, question 19 leaf `MtMvWz` ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-fourth round).
 
 03 ▸ Parameters rejects `animate(self, self.body)` when `animate` writes `self`, so an actor argument the callee writes overlaps every path through that actor, and S6's program 03 expects that. The S4 corpus has `show_rival(self, who, 60, 255)` (`spikes/s4/raster.ldh:99`), where `show_rival(a: Actor, who: u8, …)` writes `a.visible` and `a.pos` and `who` is the actor's own `u8` field: by the rule as written it is D-EXCLUSIVITY, yet the corpus is meant to check clean, and through `a: Actor` the callee cannot reach `who` at all. Options: (a) whole actor, always (the corpus line is wrong); (b) **a protocol-typed parameter overlaps only the protocol's fields and the root `Actor`'s**, a concrete kind the whole actor; (c) field-granular for every parameter, from the callee's written fields (part 2's effect facts), which would accept S6's 03, since `animate` writes only `frame`. **Recommendation: (b)**: sound by the type alone, keeps S6's 03, accepts the corpus. ldh-check implements (b), marked provisional.
 
-### 18. Catalog templates that hold one of 08's wordings (found 2026-11-09, leaf YMuyXe)
+### 18. Catalog templates that hold one of 08's wordings (found 2026-11-09, leaf YMuyXe) — ruled 2026-11-09
+
+> **Ruled:** as recommended (Twenty-fourth round 1). Applying it is leaf `4iXlod`, question 19 leaf `MtMvWz` ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-fourth round).
 
 Three codes have a second wording in 08 that the catalog's one template cannot print. D-NARROWING says `… to {to} field {field}`, but the place may be a `var` or a local (S6's 06 renders `to u8 var hp`); D-EXCLUSIVITY's Revision 5 wording (`self is written by animate, and self.body is passed beside it`) has no template, so ldh-check fills the first and replaces the message; D-UNKNOWN-NAME always prints `; nearest: …`, with nothing to say when no name is near (ldh-check prints `none`). **Recommendation:** give D-NARROWING a `{what}` hole (`field`, `var`, `local`), let a catalog row carry a second template for an "also" wording, and make D-UNKNOWN-NAME's nearest clause optional.
 
-### 19. Names the S4 corpus invents at its gaps (found 2026-11-09, leaf YMuyXe)
+### 19. Names the S4 corpus invents at its gaps (found 2026-11-09, leaf YMuyXe) — ruled 2026-11-09
+
+> **Ruled:** the invented names are clues to what `std` should hold, or to a gap in the help and documentation; each is decided on its merits, not added wholesale (Twenty-fourth round 2). Until then they stay provisional built-ins. Applying it is leaf `4iXlod`, question 19 leaf `MtMvWz` ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-fourth round).
 
 The corpus is to check clean, but at marked gaps it uses names no part declares: `use_raster` (G51), `scx_on_line` and `stat.mode3_writes` (G49), `set_bgp` (G4), `rotate` and `angle_between` (G43). **Recommendation:** rule each gap (a `std` declaration, or a corpus edit to the ruled form); until then ldh-check accepts these six as built-ins, marked provisional in `crates/ldh-check/src/builtins.rs`, so D-UNKNOWN-NAME stays on for every other name.
 
-### 20. The type of `sign` (found 2026-11-09, leaf YMuyXe)
+### 20. The type of `sign` (found 2026-11-09, leaf YMuyXe) — ruled 2026-11-09
+
+> **Ruled:** as recommended, `i8` (Twenty-fourth round 1). Applying it is leaf `4iXlod`, question 19 leaf `MtMvWz` ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-fourth round).
 
 05 lists `sign` and 01 uses it (`vx += sign(vx)`), but no part gives its result type. `spikes/s4/scroller.ldh:185` writes `sign(dx) * 0.5` with an `i16` `dx`: if `sign` keeps its operand's type that is D-MIXED-WIDTH (04 ▸ 6: an `i16` with `fx`). **Recommendation: `sign` returns `i8`** (its values are −1, 0 and 1), which mixes exactly with `fx` and `px`. ldh-check does this, provisional.
 
-### 21. No code for a plain type mismatch (found 2026-11-09, leaf YMuyXe)
+### 21. No code for a plain type mismatch (found 2026-11-09, leaf YMuyXe) — ruled 2026-11-09
+
+> **Ruled:** as recommended, with a fix offered wherever the conversion is evident (Twenty-fourth round 3). Applying it is leaf `4iXlod`, question 19 leaf `MtMvWz` ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-fourth round).
 
 03 ▸ Asset handles names D-TYPE-MISMATCH (a tile kind of another tileset), and 08 has no such row; nor does 08 have any code for `true` into a `u8`, a `Stats` into a `Cell`, or a wrong argument type. ldh-check therefore reports none of these. **Recommendation:** add D-TYPE-MISMATCH to 08, `expected {want} in {place}, found {got} ({expr})`, remedy `convert it (as), or change the declaration`.
 
-### 22. Which single names a `let` pattern resolves before binding (found 2026-11-09, leaf YMuyXe)
+### 22. Which single names a `let` pattern resolves before binding (found 2026-11-09, leaf YMuyXe) — ruled 2026-11-09
+
+> **Ruled:** the reading must be unambiguous; binding a name that is a member of an enum in scope is an error, so `let down = …` is refused and the corpus renames it (Twenty-fourth round 4). Applying it is leaf `4iXlod`, question 19 leaf `MtMvWz` ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-fourth round).
 
 03 ▸ Unions: "a single name in a pattern resolves to a variant in scope before it is taken as a new binder", and 03 ▸ Enums writes members qualified "except as `match` patterns". The corpus binds `let down = try_move(&p, 0, 1)` (`round3-blocks.ldh:75`), `let up = …` and `let fled = …` (`rpg.ldh`), where `down`, `up` (Dir) and `fled` (Outcome) are enum members. **Recommendation:** a single name resolves to a union variant in every pattern, and to an enum member only in a `match` arm; elsewhere it binds. ldh-check does this.
 
-### 23. D-SINGLE-KIND-UNGUARDED in tests and top-level callables (found 2026-11-09, leaf YMuyXe)
+### 23. D-SINGLE-KIND-UNGUARDED in tests and top-level callables (found 2026-11-09, leaf YMuyXe) — ruled 2026-11-09
+
+> **Ruled:** as recommended (Twenty-fourth round 1). Applying it is leaf `4iXlod`, question 19 leaf `MtMvWz` ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-fourth round).
 
 The rule asks for "a dominating `spawn K` in the same owner or a guard on `K.alive`". A `test` is not an owner (Pong's P3 reads `Ball.pos.x` after `tick 2`), and a top-level `proc` runs in its callers' owners. **Recommendation:** a test is exempt (the key script makes the spawn); a top-level callable must guard or spawn within its own body, which shmup's `fire_aimed` does with `if !Ship.alive { return }`, an early exit that ldh-check counts as a guard for the rest of the block, as it counts `K.alive && …` for the right operand. ldh-check does both, provisional.
