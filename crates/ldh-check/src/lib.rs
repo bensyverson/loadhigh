@@ -4,8 +4,9 @@
 //! [`check`] takes a program's parsed files and gives a [`CheckedProgram`]
 //! (the declarations, the type of every expression, what every name
 //! resolves to) and the diagnostics of name resolution and the type system
-//! of design part 03. Effects and the CFG checks (part 2) are a later pass
-//! over the same program.
+//! of design part 03, then annotates the same program with every body's
+//! effect facts (writes, reads, waits; [`EffectFacts`]) and gives the
+//! diagnostics of the rules that read them and of the CFG checks.
 //!
 //! A core crate: it does no I/O, spawns no processes, and assumes no threads
 //! and no wall clock (design part 07 ▸ Portability).
@@ -23,18 +24,22 @@
 use ldh_diag::Diagnostic;
 use ldh_syntax::Parse;
 
+mod binary;
 mod builtins;
 mod check;
+mod effects;
 mod exclusivity;
 mod expr;
 mod items;
 mod members;
+mod nearest;
 mod patterns;
 mod program;
 mod symbols;
 pub mod ty;
 mod write;
 
+pub use effects::{Device, EffectFacts, Effects, Target, Waits};
 pub use program::{CheckedProgram, NodeKey, Resolution};
 pub use symbols::{CallableSig, Def, FieldSig, KindSig, Symbols, VariantSig};
 
@@ -57,18 +62,23 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
             checker.item(&item);
         }
     }
+    let mut program = CheckedProgram {
+        files,
+        symbols,
+        expr_types: out.expr_types,
+        resolutions: out.resolutions,
+        effects: EffectFacts::default(),
+    };
+    let (effects, effect_diags) = effects::analyze(&program);
+    program.effects = effects;
     let mut diagnostics = out.diags;
+    diagnostics.extend(effect_diags);
     diagnostics.sort_by(|a, b| {
         (&a.primary.file, a.primary.start).cmp(&(&b.primary.file, b.primary.start))
     });
     diagnostics.dedup();
     Checked {
-        program: CheckedProgram {
-            files,
-            symbols,
-            expr_types: out.expr_types,
-            resolutions: out.resolutions,
-        },
+        program,
         diagnostics,
     }
 }

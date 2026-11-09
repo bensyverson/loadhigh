@@ -318,7 +318,7 @@ fn an_early_exit_or_a_conjunct_guards_a_single_kind() {
 
 #[test]
 fn an_enum_member_binds_outside_a_match() {
-    clean("proc f() {\n  let down = true\n  if down { yield }\n}\n");
+    clean("task f() {\n  let down = true\n  if down { yield }\n}\n");
 }
 
 #[test]

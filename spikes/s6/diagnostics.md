@@ -95,7 +95,7 @@ FILE:LINE:COL in ITEM: error[CODE]: MESSAGE
 
 | code | message | remedy | fixable edit |
 |---|---|---|---|
-| D-WRITES-EXCEED-BUDGET | `blit forest writes 360 bytes in 18 entries = 360 + 18 × E = 450 in one tick; the budget is B = 170 outside a cut` | `wrap it in cut { }, declare the map double, or opt in with allow tear { }` | — |
+| D-WRITES-EXCEED-BUDGET | `blit forest writes 360 bytes in 18 entries = 360 + 18 × E + H = 458 in one tick; the budget is B = 170 outside a cut` | `wrap it in cut { }, declare the map double, or opt in with allow tear { }` | — |
 | D-MAP-NEEDS-STORAGE | `map level is written by settile at :40 but declares neither ram nor edits` | `map level … ram (80 bytes) or … edits 64` | — |
 | D-ANIMTILES-FRAME-PLACED | `map level1's legend places water2, which is frame 2 of animtiles waves; only its base, water, is in video memory` | `place the base water; it shows each frame in turn` | — |
 
@@ -119,7 +119,7 @@ What the checker prints for each file in [errors/](errors/) (the injected error 
   remedy: write as u8 (interpreter-checked) or as! u8 (wraps); clamp first if it may be negative: max(0, …) as u8
 07.ldh:7:3 in fn first_empty: error[D-LOOP-UNBOUNDED]: while in fn first_empty has no bound
   remedy: write while c max 8 { }
-08.ldh:9:3 in scene Show: error[D-WRITES-EXCEED-BUDGET]: blit forest writes 360 bytes in 18 entries = 360 + 18 × E = 450 in one tick; the budget is B = 170 outside a cut
+08.ldh:9:3 in scene Show: error[D-WRITES-EXCEED-BUDGET]: blit forest writes 360 bytes in 18 entries = 360 + 18 × E + H = 458 in one tick; the budget is B = 170 outside a cut
   remedy: wrap it in cut { }, declare the map double, or opt in with allow tear { }
 09.ldh:13:5 in actor Lamp, handler on press a: error[D-ELSE-ON-NEW-LINE]: else must share a line with the } before it
   remedy: ldh fix joins them

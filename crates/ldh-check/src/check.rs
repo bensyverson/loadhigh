@@ -55,6 +55,8 @@ pub(crate) struct Checker<'a, 's> {
     pub owner: Owner<'a>,
     pub label: String,
     pub scopes: Vec<Vec<(&'a str, Local)>>,
+    /// How deep the expression being typed is (expr.rs).
+    pub depth: usize,
     /// Single kinds whose `alive` an enclosing condition tests.
     pub guarded: Vec<&'a str>,
     /// Kinds a `spawn` earlier in this owner spawned.
@@ -78,6 +80,7 @@ impl<'a, 's> Checker<'a, 's> {
             owner: Owner::Top,
             label: String::new(),
             scopes: Vec::new(),
+            depth: 0,
             guarded: Vec::new(),
             spawned: Vec::new(),
         }
@@ -183,28 +186,6 @@ impl<'a, 's> Checker<'a, 's> {
                 Ty::Unknown
             }
         }
-    }
-
-    /// The declared names closest to `name` in spelling, for D-UNKNOWN-NAME.
-    pub fn nearest(&self, name: &str) -> String {
-        let mut names: Vec<&str> = self.syms.defs.keys().copied().collect();
-        names.extend(self.scopes.iter().flatten().map(|(n, _)| *n));
-        let mut best: Vec<(usize, &str)> = names
-            .into_iter()
-            .map(|n| (distance(name, n), n))
-            .filter(|(d, _)| *d <= 2)
-            .collect();
-        best.sort();
-        best.dedup();
-        if best.is_empty() {
-            return "none".to_owned();
-        }
-        let top = best[0].0;
-        best.iter()
-            .filter(|(d, _)| *d == top)
-            .map(|(_, n)| *n)
-            .collect::<Vec<_>>()
-            .join(", ")
     }
 
     // ---- statements -------------------------------------------------------
@@ -351,6 +332,10 @@ impl<'a, 's> Checker<'a, 's> {
 
     /// A statement this part reads only through its parts.
     fn other(&mut self, kind: StmtKind, n: Node<'a>) {
+        if kind == StmtKind::Await {
+            self.await_form(n);
+            return;
+        }
         if kind == StmtKind::Goto
             && let Some(scene) = n.words().nth(1)
             && self.syms.def(scene.text) != Some(Def::Scene)
@@ -421,20 +406,4 @@ fn local_type(v: Ty) -> Ty {
         Ty::IntLit(_) | Ty::FixedLit => Ty::Unknown,
         t => t,
     }
-}
-
-/// Levenshtein distance, for the nearest-name suggestion.
-fn distance(a: &str, b: &str) -> usize {
-    let b: Vec<char> = b.chars().collect();
-    let mut row: Vec<usize> = (0..=b.len()).collect();
-    for (i, ca) in a.chars().enumerate() {
-        let mut prev = row[0];
-        row[0] = i + 1;
-        for (j, cb) in b.iter().enumerate() {
-            let cur = row[j + 1];
-            row[j + 1] = (prev + usize::from(ca != *cb)).min(row[j] + 1).min(cur + 1);
-            prev = cur;
-        }
-    }
-    row[b.len()]
 }

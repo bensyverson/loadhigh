@@ -1,8 +1,8 @@
-//! The frozen fixtures (fixtures/README.md) for resolution and typing: every
-//! checker case whose code is ldh-check's, and every S6 program classified
-//! as typing, gives its expected code at its expected position; the S4
-//! corpus resolves and types with no errors (a warning, such as shmup's
-//! inexact `0.349`, is not one).
+//! The frozen fixtures (fixtures/README.md) for the checker: every checker
+//! case whose code is ldh-check's, and every S6 error program that is not
+//! syntax, gives its expected code at its expected position; the S4 corpus
+//! checks with no errors (a warning, such as shmup's inexact `0.349`, is
+//! not one).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,11 +13,11 @@ use serde_json::Value;
 /// The codes of resolution and typing that the checker fixtures expect.
 const TYPING_CODES: &[&str] = &["D-PATTERN-MISSING-PAYLOAD"];
 
-/// The S6 programs whose error is resolution or typing (this part); the
-/// others are syntax (09, 10: ldh-syntax), effects (01 D-TASK-NEVER-WAITS,
-/// 02 D-FN-IMPURE, 05 D-REF-ACROSS-WAIT), CFG (07 D-LOOP-UNBOUNDED) or
-/// budgets (08 D-WRITES-EXCEED-BUDGET), all for ldh-check part 2 or later.
-const S6_TYPING: &[&str] = &["03", "04", "06"];
+/// The S6 programs whose error is ldh-check's: resolution and typing (03,
+/// 04, 06), effects (01 D-TASK-NEVER-WAITS, 02 D-FN-IMPURE, 05
+/// D-REF-ACROSS-WAIT), the CFG (07 D-LOOP-UNBOUNDED) and the write budget
+/// (08 D-WRITES-EXCEED-BUDGET). 09 and 10 are syntax (ldh-syntax).
+const S6_CHECKER: &[&str] = &["01", "02", "03", "04", "05", "06", "07", "08"];
 
 /// `contains` texts a typed checker does not reproduce, with why.
 const CONTAINS_EXCEPTIONS: &[(&str, &str)] = &[(
@@ -134,9 +134,9 @@ fn every_typing_checker_case_gives_its_code_at_its_position() {
 }
 
 #[test]
-fn every_typing_s6_program_gives_its_code_at_its_position() {
+fn every_checker_s6_program_gives_its_code_at_its_position() {
     let mut problems = Vec::new();
-    for name in S6_TYPING {
+    for name in S6_CHECKER {
         let json = root().join("diagnostics/s6").join(format!("{name}.json"));
         problems.extend(judge("s6", &json));
     }
@@ -144,7 +144,7 @@ fn every_typing_s6_program_gives_its_code_at_its_position() {
 }
 
 #[test]
-fn the_s4_corpus_resolves_and_types_clean() {
+fn the_s4_corpus_checks_clean() {
     let mut problems = Vec::new();
     let mut count = 0;
     for path in files(&root().join("parse/s4"), "ldh") {

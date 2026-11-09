@@ -12,6 +12,12 @@ c7e45b8971f462a389dd54870c0f1af647bbb9b179980dce35195e4208d1e650  spikes/s6/prim
 b4522271ca144d1697606e5b2e8443fa200c707fb7585ebbd60d32e68eaeb724  spikes/s6/diagnostics.md
 ```
 
+> **2026-11-09, diagnostics.md revised (Ben).** Program 08's D-WRITES-EXCEED-BUDGET message now charges the group header, `= 360 + 18 × E + H = 458 in one tick`, where it read `= 360 + 18 × E = 450`, per rulings ▸ Twenty-fifth round 7 (08's row, Revision 13). Nothing else in the file changed, and no S6 run was made against it. New SHA-256 (`shasum -a 256`):
+>
+> ```
+> 15811db291d4def8d3118dff6e9484e0df6eef8c5d311cf46e7a0db0a197e769  spikes/s6/diagnostics.md
+> ```
+
 ## Edition 2 (2026-11-09), for the re-run
 
 Frozen at commit 83e5da3 by the main thread, after an independent review (Opus, read-only) whose must-fix and recommended findings were applied in that commit (rulings ▸ Fourteenth round 1; leaf `MtKbtB`). The primer is 1,650 tokens, at the new 1,650 cap, by `python3 -I scripts/tokcount.py spikes/s6/primer.md` (its regex approximation), and parses under `scripts/ldh_grammar_check.py`. The ten programs are unchanged from edition 1. Nothing below may change before the re-run reports; a change voids runs made against these hashes. The third spec is written after this freeze and is not part of the frozen set.

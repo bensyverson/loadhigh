@@ -227,9 +227,9 @@ catalog! {
         "copy the row into a record first",
         [("place", "foe_kinds.SLIME.hp")];
     WritesExceedBudget = "D-WRITES-EXCEED-BUDGET", Never,
-        "{stmt} writes {bytes} bytes in {entries} entries, {bytes} + {entries} × {e} = {total} in one tick; the budget is {b} outside a cut",
+        "{stmt} writes {bytes} bytes in {entries} entries, {bytes} + {entries} × {e} + {h} = {total} in one tick; the budget is {b} outside a cut",
         "wrap it in cut { }, declare the map double, or opt in with allow tear { }",
-        [("stmt", "blit title_pic"), ("bytes", "360"), ("entries", "18"), ("e", "5"), ("total", "450"), ("b", "170")];
+        [("stmt", "blit title_pic"), ("bytes", "360"), ("entries", "18"), ("e", "5"), ("h", "8"), ("total", "458"), ("b", "170")];
     LabelSpelling = "D-LABEL-SPELLING", Always,
         "{call}: arguments are labeled with :, = assigns",
         "ldh fix rewrites it to {label}: {value}",

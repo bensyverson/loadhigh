@@ -1,0 +1,360 @@
+//! The CFG checks (04 ▸ 4. Waiting): in a fn or proc every `while` carries
+//! `max N` and there is no `loop` (D-LOOP-UNBOUNDED); in a script, handler
+//! or task an unbounded loop has a wait on every path back to its head
+//! (D-LOOP-WITHOUT-WAIT). Also a statement after `goto`, `return`, `break`
+//! or `continue` in the same block (W-UNREACHABLE), and `wait 0`.
+
+use ldh_diag::{Code, Diagnostic};
+use ldh_syntax::ast::{Block, Expr, Node, Stmt, StmtKind};
+
+use super::body::{Body, BodyKind};
+use super::callables::{Context, head};
+use super::facts::Waits;
+
+pub(crate) fn check(body: &Body<'_>, ctx: &Context<'_, '_>) -> Vec<Diagnostic> {
+    let mut c = Cfg {
+        body,
+        ctx,
+        out: Vec::new(),
+    };
+    c.stmts(&body.stmts);
+    c.out
+}
+
+struct Cfg<'c, 'a> {
+    body: &'c Body<'a>,
+    ctx: &'c Context<'c, 'a>,
+    out: Vec<Diagnostic>,
+}
+
+/// The wait-free paths through a statement or a sequence: to its normal
+/// completion, to a `continue` of the enclosing loop, and to a `break` of
+/// it. Each holds a witness for the message, the branch the path takes
+/// (empty for a straight path), when such a path exists.
+#[derive(Default, Clone)]
+struct Paths {
+    through: Option<String>,
+    cont: Option<String>,
+    brk: Option<String>,
+}
+
+const STRAIGHT: &str = "";
+
+impl<'a> Cfg<'_, 'a> {
+    fn stmts(&mut self, stmts: &[Stmt<'a>]) {
+        let mut exit: Option<Stmt<'a>> = None;
+        for s in stmts {
+            // One warning per diverging statement: the statement after it.
+            if let Some(e) = exit.take() {
+                self.unreachable(*s, e);
+            }
+            self.stmt(*s);
+            if matches!(
+                s.kind(),
+                StmtKind::Goto | StmtKind::Return | StmtKind::Break | StmtKind::Continue
+            ) {
+                exit = Some(*s);
+            }
+        }
+    }
+
+    fn unreachable(&mut self, s: Stmt<'a>, exit: Stmt<'a>) {
+        let stmt = head(s.syntax().text());
+        let exit_text = head(exit.syntax().text());
+        let kw = exit_text.split_whitespace().next().unwrap_or("").to_owned();
+        let line = self.body.line(s.syntax().range().0).to_string();
+        let exit_line = self.body.line(exit.syntax().range().0).to_string();
+        let d = self.body.at(
+            Code::Unreachable,
+            s.syntax(),
+            &[
+                ("stmt", &stmt),
+                ("line", &line),
+                ("exit", &exit_text),
+                ("exit_line", &exit_line),
+                ("exit_kw", &kw),
+            ],
+        );
+        self.out.push(d);
+    }
+
+    /// Checks the rules inside statement `s`.
+    fn stmt(&mut self, s: Stmt<'a>) {
+        let n = s.syntax();
+        match s.kind() {
+            StmtKind::While | StmtKind::Loop => self.loop_rules(s),
+            StmtKind::Wait if is_wait_zero(n) => {
+                let d = self.body.at(Code::WaitZero, n, &[]);
+                self.out.push(d);
+            }
+            _ => {}
+        }
+        for b in s.blocks() {
+            self.block(b);
+        }
+        for c in n.children() {
+            if c.kind() == ldh_syntax::NodeKind::Handler
+                && let Some(b) = c.child(ldh_syntax::NodeKind::Block)
+            {
+                self.block(Block(b));
+            }
+        }
+        if let Stmt::Match(m) = s {
+            for arm in m.arms() {
+                if let Some(b) = arm.block() {
+                    self.block(b);
+                }
+            }
+        }
+    }
+
+    fn block(&mut self, b: Block<'a>) {
+        let stmts: Vec<Stmt<'a>> = b.stmts().collect();
+        self.stmts(&stmts);
+    }
+
+    fn loop_rules(&mut self, s: Stmt<'a>) {
+        let n = s.syntax();
+        let bounded = s.kind() == StmtKind::While && has_text(n, "max");
+        if bounded {
+            return;
+        }
+        let kw = if s.kind() == StmtKind::Loop {
+            "loop"
+        } else {
+            "while"
+        };
+        if !self.body.kind.may_wait() {
+            let d = self.body.at(
+                Code::LoopUnbounded,
+                n,
+                &[("loop_kw", kw), ("owner", &self.body.label)],
+            );
+            self.out.push(d);
+            return;
+        }
+        let Some(body) = s.blocks().next() else {
+            return;
+        };
+        let paths = self.seq(&body.stmts().collect::<Vec<_>>());
+        if let Some(w) = paths.through.or(paths.cont) {
+            let path = if w.is_empty() {
+                "through the body".to_owned()
+            } else {
+                w
+            };
+            let d = self.body.at(
+                Code::LoopWithoutWait,
+                n,
+                &[("owner", &self.body.label), ("path", &path)],
+            );
+            self.out.push(d);
+        }
+    }
+
+    fn seq(&self, stmts: &[Stmt<'a>]) -> Paths {
+        let mut out = Paths::default();
+        let mut reach: Option<String> = Some(STRAIGHT.to_owned());
+        for s in stmts {
+            let Some(w) = reach.clone() else { break };
+            let p = self.paths(*s);
+            let pick =
+                |inner: Option<String>| inner.map(|i| if w.is_empty() { i } else { w.clone() });
+            out.cont = out.cont.or(pick(p.cont));
+            out.brk = out.brk.or(pick(p.brk));
+            reach = pick(p.through);
+        }
+        out.through = reach;
+        out
+    }
+
+    fn block_paths(&self, b: Option<Block<'a>>) -> Paths {
+        b.map_or(
+            Paths {
+                through: Some(STRAIGHT.to_owned()),
+                ..Paths::default()
+            },
+            |b| self.seq(&b.stmts().collect::<Vec<_>>()),
+        )
+    }
+
+    /// The wait-free paths through statement `s`. Where the design leaves
+    /// the shape open, the answer is the one that reports nothing.
+    fn paths(&self, s: Stmt<'a>) -> Paths {
+        let n = s.syntax();
+        let straight = Some(STRAIGHT.to_owned());
+        let through = Paths {
+            through: straight.clone(),
+            ..Paths::default()
+        };
+        match s.kind() {
+            StmtKind::Wait | StmtKind::Yield | StmtKind::Cut => Paths::default(),
+            StmtKind::Await => {
+                if self.awaits_nothing(n) {
+                    through
+                } else {
+                    Paths::default()
+                }
+            }
+            StmtKind::Let | StmtKind::Var | StmtKind::Assign => {
+                if n.children()
+                    .any(|c| c.kind() == ldh_syntax::NodeKind::AwaitExpr && !self.awaits_nothing(c))
+                {
+                    Paths::default()
+                } else {
+                    through
+                }
+            }
+            StmtKind::Break => Paths {
+                brk: straight,
+                ..Paths::default()
+            },
+            StmtKind::Continue => Paths {
+                cont: straight,
+                ..Paths::default()
+            },
+            StmtKind::Return | StmtKind::Goto => Paths::default(),
+            StmtKind::If => {
+                let Stmt::If(i) = s else { return through };
+                let branches = i.branches();
+                let mut out = Paths::default();
+                for (cond, b) in &branches {
+                    let p = self.seq(&b.stmts().collect::<Vec<_>>());
+                    let name = match cond {
+                        Some(c) => format!("if {} {{ … }}", expr_text(*c)),
+                        None => "else { … }".to_owned(),
+                    };
+                    let w =
+                        |x: Option<String>| x.map(|x| if x.is_empty() { name.clone() } else { x });
+                    out.through = out.through.or(w(p.through));
+                    out.cont = out.cont.or(w(p.cont));
+                    out.brk = out.brk.or(w(p.brk));
+                }
+                if branches.last().is_some_and(|(c, _)| c.is_some()) && out.through.is_none() {
+                    let last = branches
+                        .last()
+                        .and_then(|(c, _)| *c)
+                        .map_or(String::new(), expr_text);
+                    out.through = Some(format!("if {last} with no else"));
+                }
+                out
+            }
+            StmtKind::IfLet => {
+                let Stmt::IfLet(i) = s else { return through };
+                let a = self.block_paths(i.then_block());
+                let b = self.block_paths(i.else_block());
+                union(a, b)
+            }
+            StmtKind::Match => {
+                let Stmt::Match(m) = s else { return through };
+                m.arms()
+                    .map(|arm| self.block_paths(arm.block()))
+                    .reduce(union)
+                    .unwrap_or(through)
+            }
+            StmtKind::Loop => {
+                let inner = self.block_paths(s.blocks().next());
+                Paths {
+                    through: inner.brk,
+                    ..Paths::default()
+                }
+            }
+            // A nested `while` may not enter its body.
+            StmtKind::While => through,
+            // `repeat n` and `for` are read as running their body at least
+            // once, so a wait in it counts, though a count of 0 or an empty
+            // pool runs it never (rulings ▸ Twenty-fifth round 6).
+            StmtKind::Repeat | StmtKind::For => {
+                let inner = self.block_paths(s.blocks().next());
+                Paths {
+                    through: inner.through.or(inner.cont).or(inner.brk),
+                    ..Paths::default()
+                }
+            }
+            StmtKind::Suspend | StmtKind::Allow => {
+                let b = self.block_paths(s.blocks().next());
+                Paths {
+                    through: b.through,
+                    ..Paths::default()
+                }
+            }
+            StmtKind::Race | StmtKind::Par => {
+                // A race ends with its first branch, a par with its last;
+                // `finally` (the third block of a race with one) does not
+                // decide when it ends.
+                let has_finally = has_text(n, "finally");
+                let mut blocks: Vec<Block<'a>> = s.blocks().collect();
+                if has_finally {
+                    blocks.pop();
+                }
+                let each: Vec<Option<String>> = blocks
+                    .iter()
+                    .map(|b| self.block_paths(Some(*b)).through)
+                    .collect();
+                let through = if s.kind() == StmtKind::Race {
+                    each.into_iter().flatten().next()
+                } else if each.iter().all(Option::is_some) {
+                    straight
+                } else {
+                    None
+                };
+                Paths {
+                    through,
+                    ..Paths::default()
+                }
+            }
+            _ => through,
+        }
+    }
+
+    /// Whether an await form (or a value holding one) awaits a callable
+    /// known never to wait: a proc, a fn, or a task whose complete facts
+    /// say so. Anything else counts as waiting.
+    fn awaits_nothing(&self, n: Node<'a>) -> bool {
+        let Some(w) = n
+            .node
+            .descendants()
+            .into_iter()
+            .find(|d| d.kind == ldh_syntax::NodeKind::WaitExpr)
+        else {
+            return false;
+        };
+        let w = Node::new(w, n.source);
+        let Some(place) = w.child(ldh_syntax::NodeKind::Place) else {
+            return false;
+        };
+        let Some(name) = place.words().next() else {
+            return false;
+        };
+        match self.ctx.callable(name.text) {
+            Some(e) => {
+                let is_task = self.ctx.bodies[self.ctx.index[name.text]].kind == BodyKind::Task;
+                !is_task || (e.complete && e.waits == Waits::Never)
+            }
+            None => false,
+        }
+    }
+}
+
+fn union(a: Paths, b: Paths) -> Paths {
+    Paths {
+        through: a.through.or(b.through),
+        cont: a.cont.or(b.cont),
+        brk: a.brk.or(b.brk),
+    }
+}
+
+fn expr_text(e: Expr<'_>) -> String {
+    e.syntax().text().to_owned()
+}
+
+/// Whether one of the node's own tokens reads `text`, keyword or word.
+fn has_text(n: Node<'_>, text: &str) -> bool {
+    n.tokens().any(|t| t.text(n.source) == text)
+}
+
+fn is_wait_zero(n: Node<'_>) -> bool {
+    n.tokens().count() == 1
+        && n.children().count() == 1
+        && n.children().next().is_some_and(|c| c.text() == "0")
+}

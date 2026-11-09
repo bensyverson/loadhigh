@@ -4,7 +4,7 @@
   "line": 9,
   "column": 3,
   "item": "scene Show",
-  "message": "blit forest writes 360 bytes in 18 entries = 360 + 18 × E = 450 in one tick; the budget is B = 170 outside a cut",
+  "message": "blit forest writes 360 bytes in 18 entries = 360 + 18 × E + H = 458 in one tick; the budget is B = 170 outside a cut",
   "remedy": "wrap it in cut { }, declare the map double, or opt in with allow tear { }",
   "fix": null,
   "checker_message": null

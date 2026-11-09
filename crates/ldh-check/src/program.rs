@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use ldh_syntax::ast::Node;
 use ldh_syntax::{NodeKind, Parse};
 
+use crate::effects::EffectFacts;
 use crate::symbols::Def;
 pub use crate::symbols::Symbols;
 use crate::ty::Ty;
@@ -62,4 +63,6 @@ pub struct CheckedProgram<'a> {
     /// What each name reference (a `NameRef`, or a `Place` by its base)
     /// resolves to.
     pub resolutions: HashMap<NodeKey, Resolution>,
+    /// Every body's writes, reads and waits (part 2).
+    pub effects: EffectFacts,
 }

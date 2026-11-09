@@ -1,0 +1,145 @@
+//! The effect facts the checker computes for every body (03 ▸ Callables):
+//! what it writes, what it reads, and whether and how it waits. The
+//! interpreter and the backend read them from [`crate::CheckedProgram`].
+
+use std::collections::HashMap;
+
+use crate::program::NodeKey;
+
+/// Whether, and how, a body can wait: the three-valued fact that decides a
+/// trail's shape (06 ▸ Trails). A body that never waits has no trail
+/// record; one whose waits are all untimed (`wait until`, `wait press`,
+/// `yield`, …) has a 2-byte `{ resume }`; one that can wait a counted
+/// number of ticks (`wait N`, `every N`, `cut`, an awaited `say`,
+/// `dialog`, `menu` or `fade`) has a
+/// 4-byte `{ timer, resume }`. Ordered, so the join of two facts is their
+/// maximum.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub enum Waits {
+    #[default]
+    Never,
+    Untimed,
+    Timed,
+}
+
+/// State the language keeps outside any declared field, which statements
+/// and built-ins write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Device {
+    /// `play`.
+    Sound,
+    /// `music`.
+    Music,
+    /// The background and window: `text`, `settile`, `blit`, `clear`,
+    /// `center`, `fade` and the message built-ins.
+    Background,
+    /// The actor slots: `spawn` and `kill`.
+    Actors,
+    /// `emit`.
+    Events,
+    /// `goto`, which changes the scene.
+    Scene,
+    /// A random stream, which `rand` advances.
+    Random,
+    /// The save slots: `save` and `restore`.
+    Save,
+    /// The camera.
+    Camera,
+}
+
+/// A place a body writes or reads beyond its own locals.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Target {
+    /// A program-wide `var`.
+    Global(String),
+    /// A field of a named scene or actor kind: `Play.hits`, `Ball.pos`.
+    Field { owner: String, field: String },
+    /// A field of the enclosing actor or scene, named bare or through
+    /// `self` (the root protocol's `pos`, `frame`, … included).
+    OwnField(String),
+    /// A parameter of the enclosing callable, written through (`inout`, or
+    /// an actor reference). A callee's parameter writes are not mapped to
+    /// the caller's arguments; the caller's own facts name what it passes.
+    Param(String),
+    /// State the language keeps.
+    Device(Device),
+}
+
+impl std::fmt::Display for Target {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Target::Global(n) | Target::OwnField(n) | Target::Param(n) => f.write_str(n),
+            Target::Field { owner, field } => write!(f, "{owner}.{field}"),
+            Target::Device(d) => f.write_str(match d {
+                Device::Sound => "sound",
+                Device::Music => "music",
+                Device::Background => "background",
+                Device::Actors => "actor slots",
+                Device::Events => "events",
+                Device::Scene => "scene",
+                Device::Random => "random stream",
+                Device::Save => "save slots",
+                Device::Camera => "camera",
+            }),
+        }
+    }
+}
+
+/// One body's effects, its callees' included (the call graph is acyclic,
+/// D-RECURSION, so the closure is well defined; a body on a cycle keeps
+/// what it reaches before the cycle closes).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Effects {
+    /// Each target written, with the node of its first write in this body
+    /// (or of the call that reaches a callee's write), in source order.
+    pub writes: Vec<(Target, NodeKey)>,
+    /// Each target read, in first-read order.
+    pub reads: Vec<Target>,
+    pub waits: Waits,
+    /// False when a callee's facts are unknown (a `std` module member, or
+    /// a name the checker does not type yet): the facts are then a lower
+    /// bound, and a rule that needs the absence of an effect does not fire.
+    pub complete: bool,
+}
+
+impl Effects {
+    pub fn writes_target(&self, t: &Target) -> bool {
+        self.writes.iter().any(|(w, _)| w == t)
+    }
+}
+
+/// The effect facts of every body in the program.
+#[derive(Debug, Default)]
+pub struct EffectFacts {
+    /// Keyed by the body's node: a callable's item, an actor's or scene's
+    /// item (for its script), or a handler.
+    pub bodies: HashMap<NodeKey, Effects>,
+    /// Each callable's item node, by name.
+    pub callables: HashMap<String, NodeKey>,
+    /// Each actor's or scene's item node, by name.
+    pub owners: HashMap<String, NodeKey>,
+    /// Each owner's handlers' nodes, in source order.
+    pub handlers: HashMap<String, Vec<NodeKey>>,
+}
+
+impl EffectFacts {
+    /// The facts of the callable `name`.
+    pub fn callable(&self, name: &str) -> Option<&Effects> {
+        self.bodies.get(self.callables.get(name)?)
+    }
+
+    /// The facts of the script of actor or scene `owner`.
+    pub fn script(&self, owner: &str) -> Option<&Effects> {
+        self.bodies.get(self.owners.get(owner)?)
+    }
+
+    /// The facts of each handler of actor or scene `owner`, in source order.
+    pub fn handlers(&self, owner: &str) -> Vec<&Effects> {
+        self.handlers
+            .get(owner)
+            .into_iter()
+            .flatten()
+            .filter_map(|k| self.bodies.get(k))
+            .collect()
+    }
+}

@@ -1,20 +1,32 @@
 //! Typing expressions and resolving the names in them.
 
 use ldh_diag::Code;
-use ldh_syntax::ast::{
-    Arg, BinExpr, BinOp, Expr, LitKind, Literal, Name, NameRef, Node, Place, UnOp,
-};
+use ldh_syntax::ast::{Arg, Expr, LitKind, Literal, Name, NameRef, Node, Place, UnOp};
 
 use crate::builtins;
 use crate::check::{Checker, LocalKind, Owner};
 use crate::program::Resolution;
 use crate::symbols::Def;
-use crate::ty::{Arith, ArithError, IntTy, Ty, arith};
+use crate::ty::{IntTy, Ty};
+
+/// How deep a recursion over expressions goes before giving up (Unknown):
+/// half the parser's nesting limit of 512, which keeps a debug build's
+/// frames within a 2 MiB thread stack.
+pub(crate) const MAX_EXPR_DEPTH: usize = 256;
 
 impl<'a> Checker<'a, '_> {
-    /// Types `e`, recording its type.
+    /// Types `e`, recording its type. An expression nested deeper than
+    /// [`MAX_EXPR_DEPTH`] is Unknown, unchecked, so typing stays within the
+    /// stack at the parser's nesting limit; the left-nested binary chains
+    /// and nested parens the parser accepts that deep are typed in loops
+    /// and do not count.
     pub fn expr(&mut self, e: Expr<'a>) -> Ty {
+        if self.depth >= MAX_EXPR_DEPTH {
+            return Ty::Unknown;
+        }
+        self.depth += 1;
         let ty = self.expr_inner(e);
+        self.depth -= 1;
         let key = self.key(e.syntax());
         self.out.expr_types.insert(key, ty.clone());
         ty
@@ -66,7 +78,20 @@ impl<'a> Checker<'a, '_> {
                 }
             }
             Expr::Call(c) => self.call(c.0, None, c.callee(), c.args().collect()),
-            Expr::Paren(p) => p.inner().map_or(Ty::Unknown, |i| self.expr(i)),
+            Expr::Paren(p) => {
+                // Nested parens in a loop, not by recursion.
+                let mut parens = vec![p];
+                while let Some(Expr::Paren(inner)) = parens.last().and_then(|p| p.inner()) {
+                    parens.push(inner);
+                }
+                let innermost = parens.last().and_then(|p| p.inner());
+                let ty = innermost.map_or(Ty::Unknown, |i| self.expr(i));
+                for p in &parens[1..] {
+                    let key = self.key(p.0);
+                    self.out.expr_types.insert(key, ty.clone());
+                }
+                ty
+            }
             Expr::Tuple(t) => {
                 for i in t.items() {
                     self.expr(i);
@@ -88,7 +113,7 @@ impl<'a> Checker<'a, '_> {
                 if a == b { a } else { Ty::Unknown }
             }
             Expr::Spawn(s) => self.spawn(s.0, s.kind_name(), s.args().collect()),
-            Expr::Await(a) => a.awaited().map_or(Ty::Unknown, |w| self.expr(w)),
+            Expr::Await(a) => self.await_form(a.0),
             Expr::SceneMap(_) => Ty::Asset(crate::ty::AssetKind::Map),
         }
     }
@@ -244,75 +269,24 @@ impl<'a> Checker<'a, '_> {
         }
     }
 
-    fn binary(&mut self, b: BinExpr<'a>) -> Ty {
-        let l = b.lhs().map_or(Ty::Unknown, |e| self.expr(e));
-        // `K.alive && …`: the right side runs only where the left holds.
-        let guards = self.guarded.len();
-        if let (Some(BinOp::And), Some(lhs)) = (b.op(), b.lhs()) {
-            self.collect_guards(lhs);
-        }
-        let r = b.rhs().map_or(Ty::Unknown, |e| self.expr(e));
-        self.guarded.truncate(guards);
-        let Some(op) = b.op() else {
+    /// Types an `await` (statement or value): an awaited call is typed as
+    /// any call, its callee resolved and its arguments checked; a built-in
+    /// wait form (`await say "…"`) through its parts.
+    pub fn await_form(&mut self, n: Node<'a>) -> Ty {
+        let Some(w) = n.child(ldh_syntax::NodeKind::WaitExpr) else {
+            self.descend(n);
             return Ty::Unknown;
         };
-        let arith_op = match op {
-            BinOp::Add => Arith::Add,
-            BinOp::Sub => Arith::Sub,
-            BinOp::Mul => Arith::Mul,
-            BinOp::Div => Arith::Div,
-            BinOp::Rem => Arith::Rem,
-            BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor => Arith::Bit,
-            BinOp::SatAdd | BinOp::SatSub => Arith::Saturating,
-            BinOp::Shl | BinOp::Shr => return l,
-            BinOp::Range | BinOp::RangeIncl => return Ty::Unknown,
-            _ => {
-                // Comparisons and logic; mixing widths is checked in the
-                // common type all the same.
-                if op.is_comparison() {
-                    self.mixed(b, &l, &r, Arith::Add);
-                }
-                return Ty::Bool;
-            }
+        let Some(place) = w.child(ldh_syntax::NodeKind::Place) else {
+            self.descend(w);
+            return Ty::Unknown;
         };
-        self.mixed(b, &l, &r, arith_op)
-    }
-
-    /// The common type of `l op r`, reporting D-MIXED-WIDTH.
-    fn mixed(&mut self, b: BinExpr<'a>, l: &Ty, r: &Ty, op: Arith) -> Ty {
-        match arith(op, l, r) {
-            Ok(t) => t,
-            Err(ArithError::MixedWidth { int, fixed }) => {
-                let (lhs, rhs) = (b.lhs(), b.rhs());
-                let text = |e: Option<Expr<'a>>| e.map_or("", |e| e.syntax().text());
-                let int_first = matches!(l, Ty::Int(_));
-                let (a, bb) = if int_first {
-                    (text(lhs), text(rhs))
-                } else {
-                    (text(rhs), text(lhs))
-                };
-                let fixed_name = fixed.to_string();
-                let range = if fixed == Ty::Fx {
-                    "±127.996"
-                } else {
-                    "±32,767.996"
-                };
-                let op_text = b.op_token().map_or("", |t| t.text(b.0.source));
-                self.report_at(
-                    Code::MixedWidth,
-                    b.0,
-                    &[
-                        ("a_ty", &int.to_string()),
-                        ("a", a),
-                        ("b_ty", &fixed_name),
-                        ("b", bb),
-                        ("range", range),
-                        ("op", op_text),
-                    ],
-                );
-                Ty::Unknown
-            }
-        }
+        let args: Vec<Arg<'a>> = w
+            .child(ldh_syntax::NodeKind::Args)
+            .into_iter()
+            .flat_map(|a| a.children().filter_map(Arg::cast))
+            .collect();
+        self.call(w, Some(Place(place)), None, args)
     }
 
     /// Types a call: a statement's callee is a place, an expression's an
@@ -359,6 +333,11 @@ impl<'a> Checker<'a, '_> {
         }
         match self.syms.def(name.text) {
             Some(def) if def.is_callable() => {
+                // The callee, for the effect pass to find.
+                if let Some(at) = place.map(|p| p.0).or(callee.map(|c| c.syntax())) {
+                    let key = self.key(at);
+                    self.out.resolutions.insert(key, Resolution::Item(def));
+                }
                 self.exclusivity(node, name.text, &args);
                 self.syms
                     .callable(name.text)
