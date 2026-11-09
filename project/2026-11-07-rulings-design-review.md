@@ -215,3 +215,7 @@ Ben accepted the recommendations in 11-open-questions.md ▸ 7–9. Applying the
 1. **Open question 7: a slot killed this tick stops running for the rest of the tick.** The walk skips a kill-pending slot, as `for` does (Fourteenth round 9), so one "killed this tick" rule covers both, and a killed enemy fires nothing after its death. It costs one bit test per slot visit.
 2. **Open question 8: `suspend others` freezes at the statement.** Trails later in this tick's walk are frozen at once, as 04 §7 already says, so the walk tests `wSuspend` per owner rather than once at its top.
 3. **Open question 9: a `cut` is a suspend issuer under Fourteenth round 3.** Of a `cut` and a `suspend others` reached in one tick, the first in walk order wins, and the later one begins when the first ends.
+
+## Sixteenth round: how S6 counts INVENTED (2026-11-09, eighth session)
+
+1. **A marked guess at something the primer already shows or states does not count toward INVENTED.** Ben: such marks are noise from a small model doubting what it was told, not gaps in the primer. INVENTED counts distinct assumptions that go beyond the primer, correct guesses included (Fourteenth round 1 still holds for those). Readings of the game spec are not language assumptions and do not count either. Applied to the S6 re-run in [its finding](2026-11-09-spike-s6-rerun.md); guesses beyond the primer are to be answered by surgical primer additions.

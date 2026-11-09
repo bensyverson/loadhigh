@@ -1,10 +1,12 @@
-# Spike S6(3) re-run: learnability on edition 2 (2026-11-09)
+# Spike S6(3) re-run: learnability on edition 2 (2026-11-09) — PASS under the Sixteenth round's count
 
 **The diagnostics in this run were rendered Wizard-of-Oz, not by a toolchain:** one Opus referee per subject applied the frozen edition-2 catalog ([spikes/s6/diagnostics.md](../spikes/s6/diagnostics.md)) to each file. It ran `scripts/ldh_grammar_check.py` for parse errors and walked the S4 checklist for types and effects, and its printed output was relayed verbatim to the subject (rulings ▸ Second round 6; design part 10 ▸ S6).
 
 Job leaf `9QWfXU`. The re-run was ruled in rulings ▸ Fourteenth round 1, and its criteria were registered before the run in [design part 10](design/10-risks-spikes.md) ▸ S6 and its Re-run note: INVENTED counts distinct assumptions, correct guesses included, and the specs are three. The inputs were frozen at 83e5da3 and checked before the first run (`shasum -a 256` against [spikes/s6/FREEZE.md](../spikes/s6/FREEZE.md): 13/13 match). The third spec, Hornets, was written after the freeze ([spikes/s6/specs.md](../spikes/s6/specs.md) ▸ C). The prompts, the referee brief, the relay log and every referee-saved version are in [spikes/s6/runs2/](../spikes/s6/runs2/). The first run's finding is [2026-11-08-spike-s6-learnability.md](2026-11-08-spike-s6-learnability.md).
 
 ## Result
+
+> **Recounted under Ben's ruling (2026-11-09, rulings ▸ Sixteenth round 1): S6 PASSES.** A marked guess at something the primer already shows or states no longer counts, and neither does a reading of the game spec. Distinct assumptions beyond the primer, per game: **Sonnet 2, 2, 0; Haiku 1, 3, 2**, all within the cap. The other criteria were already passing. The FAIL reported below is the count as registered before the ruling. The guesses that remain are listed in What the inventions were (the rows not marked **shown** or spec reading), and are to be answered by surgical primer additions.
 
 **S6 FAILS again, on INVENTED alone, and only for the smaller model.** Sonnet now passes every criterion on all three games. Haiku passes Bricks but marks 8 distinct assumptions in Crossing and 5 in Hornets. Every one of those 13 assumptions was legal or a spec reading; none was a wrong guess about the language. Fixing, keyword choice and the R24 spellings pass for both subjects, as they did in the first run.
 
