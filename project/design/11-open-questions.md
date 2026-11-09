@@ -26,6 +26,18 @@ The kill ends the trail before the body's end clears the bit, so the scene stays
 
 S3 built the two-lane drain (spikes/s3, `LANES`): ordering and `pending` match the model, but at B = 170 two lanes overrun line 0's mode 3 (stop markers up to 1,223 M against the 1,160 deadline; `b6_lanes` 99/600). The lane switch measures **59 M** (the double-flip rec estimated 15–25), and drain start 358 M, so part 10's formula gives B = ⌊0.95 × (1,160 − 358 − 59) / 4.5⌋ = **156**; at 156 every run passes 600/600, under lag too. A flip measures 53 M against F = 11 × 4.5 = 49.5 charged. Options: (a) **B = 156 whenever a scene has a `double` map**; (b) **keep B = 170 and charge the switch as a fixed ~13 bytes in any tick where both lanes drain**, so a game without a `double` map, or a tick with one lane, loses nothing; F becomes 12 either way. **Recommendation: (b)**, since the cost is paid only where it is incurred, and the checker already sums per tick. Both B and F are semantic constants (04 §7), so this is Ben's. Evidence: [S3(a)(b) finding](../2026-11-07-spike-s3ab-vblank.md) ▸ R17: the tick lock, the lanes and `pending`.
 
+### 7. Do a killed actor's own trails run for the rest of its tick? (found 2026-11-09, applying Fourteenth round 9)
+
+Kills apply in phase 5 (04 §3 ▸ Lifecycle), and the ruling restates only `for` ("skips a slot killed earlier in the same tick"). patterns.md §9's walk treats a kill-pending slot as live until phase 5, so an actor killed early in the walk still runs its own trails and handlers later that tick. Options: (a) **as now**: a killed actor finishes its tick, and only `for` skips it; (b) the walk also skips a kill-pending slot, so a kill takes effect at once for scheduling too (the walk tests the slot's kill-pending bit 6, as `for` must). **Recommendation: (b)**, so one rule covers "killed this tick" for `for` and the walk alike, and a killed enemy doesn't fire a shot after its death. It costs one bit test per slot visit.
+
+### 8. When does `suspend others` start freezing: at the statement or the next tick? (found 2026-11-09)
+
+04 §7's cut table says others are frozen "from here", while patterns.md applies a suspension from the next tick's phase 3; Fourteenth round 3's "a later issuer that tick is frozen from that statement" only makes sense under the at-the-statement reading for issuers and leaves non-issuing trails later in the walk unclear. Options: (a) **at the statement**: trails later in this tick's walk are frozen at once; (b) **from the next tick**: every trail finishes this tick, except a later issuer, which ruling 3 freezes. **Recommendation: (a)**, the reading 04 already states and the one ruling 3 assumes; the walk tests `wSuspend` per owner rather than once at its top.
+
+### 9. A `cut` and a `suspend others` in the same tick (found 2026-11-09)
+
+A `cut` suspends "as by `suspend others`" (04 §7), but ruling 3 speaks only of two `suspend others` issuers. **Recommendation:** treat a `cut` as an issuer under ruling 3's walk-order rule, so a later `cut` that tick waits for the first suspension to end and then runs, and a later `suspend others` waits for the cut.
+
 ### 3. gbcli ask: a protocol version on `doctor` (for the main thread, not a ruling) — settled 2026-11-08
 
 > **Settled:** gbcli answered with a `version` op (`VersionMade { gbcli, protocol, sameboy, patch_set }`, `PROTOCOL_VERSION` 1; leaf `sUOJQb`), not a field on `DoctorMade`, and its `assets` op (leaf `7gGMeZ`) has landed too; `ldh doctor` uses the op ([07-toolchain-cli.md](07-toolchain-cli.md) ▸ gbcli). Kept here as the record; nothing remains open under this heading.
