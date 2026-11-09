@@ -5,9 +5,15 @@
 ; The program supplies, per scene id: SceneInitTbl, SceneWalkTbl,
 ; SceneCollideTbl, SceneDrawTbl (dw each), ProgLifecycle, START_SCENE,
 ; and a "union" WRAMX-free layout at UNION_BASE (UNION_PAGES pages).
+; A ROM measured at another drain budget (S3(b)'s 170) defines DRAIN_B or
+; DRAIN_E before including this; S1's and S0's ROMs take the defaults.
 
+IF !DEF(DRAIN_B)
 DEF DRAIN_B EQU 176   ; S3(a)'s measured B
+ENDC
+IF !DEF(DRAIN_E)
 DEF DRAIN_E EQU 5     ; S3(a)'s measured E
+ENDC
 INCLUDE "hardware.inc"
 INCLUDE "hwlayer.inc"
 INCLUDE "rows.inc"

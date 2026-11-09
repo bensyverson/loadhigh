@@ -35,7 +35,7 @@ Job leaf `4UqWgo`, under the [spikes plan](2026-11-07-spikes-plan.md). The metho
 
 | id | criterion | result |
 |---|---|---|
-| w7u | patterns.md exists and its hash was recorded before any lowering | **PASS**: `826be57b…`, noted before lowering. The errata step (D1) gives the hash `79e5e674…`; Errata 2 (2026-11-07, fourth session: the compiled walk and 04 §6's `rand`) gives the table now in force `ce0e0b69…` (`shasum -a 256 spikes/patterns.md`) |
+| w7u | patterns.md exists and its hash was recorded before any lowering | **PASS**: `826be57b…`, noted before lowering. The errata step (D1) gives the hash `79e5e674…`; Errata 2 (2026-11-07, fourth session: the compiled walk and 04 §6's `rand`) gives `ce0e0b69…`; Errata 3 (2026-11-08: T16's suspension union and a pooled `suspend others`, rows S1 never lowered) gives the table now in force `0714ba1c25a8b590fff607f38a7c601f6400b3a4fffb26803bd27b6aebc0600c` (`shasum -a 256 spikes/patterns.md`) |
 | PsM | Pong and the platformer scene run correctly per their tests on gbcli | **PASS** (updated 2026-11-07): Pong 7/7; the platformer F1–F8 8/8 on S7's `rom/plat`, and 8/8 on the interpreter ([below](#the-platformers-tests-on-gbcli-2026-11-07)). *Was:* "Platformer not measured … its kernels have no body in the design and are S7's to lower"; 05's bodies and S7's lowering of them have since landed |
 | But | scheduler ≤ 400 M per tick at 11 trails, ≤ 1,500 at 64 | **FAIL**: 498 at 11, 2,929 at 64 |
 | hoj | Pong actor slot ≤ 48 B; platformer scene ≤ 1,024 B of scene union | **PASS**: Paddle 20, Ball 27; platformer 469 B |
