@@ -90,6 +90,8 @@ gbcli's design rejected a sidecar because it can disagree with the art (its A4).
 - **No automatic "smart quotes".** A string holds exactly what was typed. Converting `"` to `“ ”` would make the source and the screen disagree, and it guesses wrong on apostrophes and nested quotes. A font that wants curly marks for straight ones draws its `'` that way. A lint can suggest `…` for `...` if a game cares.
 - **Missing punctuation is the most common gap in an imported font**, so the missing-glyph diagnostic names the character and its code point (`'¿' (U+00BF) is not in font talk; draw it, or add it with gbcli font import --chars`).
 
+**Authoring by hand, step by step** (Ben, later the same day). Mostly image editing, starting from an existing font: `gbcli font export builtin --png fonts/talk.png` writes the grid and its `talk.chars`, and `gbcli font new talk --chars latin1` writes an empty grid with its `.chars` for starting from scratch. Both are asks for gbcli beyond its design. Then draw in any pixel editor (glyph at the cell's left, trailing columns clear, spacing in the paper color), add rows of cells and lines of `.chars` for new characters, or draw only the combining marks and let the build compose the letters. Check with `gbcli font … --preview --sample`, and declare `font talk variable from "fonts/talk.png"`. An agent does the same in `.pixels` glyph blocks, and the two forms convert into each other losslessly.
+
 **Who owns what.** gbcli owns the formats: the font kind, the `.chars` sidecar, `.pixels` glyph blocks, BDF import, preview. LoadHigh owns the language side: NFC, the named-glyph escape, subsetting and string encoding, wrapping, and the missing-glyph diagnostic.
 
 ## Questions for Ben
