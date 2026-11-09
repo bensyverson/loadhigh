@@ -1,0 +1,3 @@
+D-AWAIT-NOT-TASK: error; ldh fix applies it
+message: await on proc {call}, which cannot wait
+remedy: drop the await

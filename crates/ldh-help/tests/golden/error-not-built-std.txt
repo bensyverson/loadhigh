@@ -1,0 +1,2 @@
+ldh help std is not built yet: it comes with the standard library
+for now: ldh help lists the topics; ldh help recipes the recipes

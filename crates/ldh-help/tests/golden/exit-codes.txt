@@ -1,0 +1,8 @@
+ldh exit codes:
+
+  0  success
+  1  clean negative
+  2  usage
+  3  conflict or budget
+  4  target unreadable or unbuildable
+  5  environment

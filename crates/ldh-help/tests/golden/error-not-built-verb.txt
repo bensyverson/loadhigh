@@ -1,0 +1,2 @@
+ldh help check (the same as ldh check --help) is not built yet
+for now: ldh help lists the topics; ldh help recipes the recipes

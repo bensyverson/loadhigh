@@ -16,6 +16,7 @@ members = [
     "crates/ldh-lint",
     "crates/ldh-fix",
     "crates/ldh-fmt",
+    "crates/ldh-help",
     "crates/ldh-assets",
     "crates/ldh-oracle",
     "crates/ldh",
@@ -43,6 +44,7 @@ ldh-diag = { path = "crates/ldh-diag" }
 ldh-lint = { path = "crates/ldh-lint" }
 ldh-fix = { path = "crates/ldh-fix" }
 ldh-fmt = { path = "crates/ldh-fmt" }
+ldh-help = { path = "crates/ldh-help" }
 ldh-assets = { path = "crates/ldh-assets" }
 ldh-oracle = { path = "crates/ldh-oracle" }
 serde = { version = "1.0.229", features = ["derive"] }

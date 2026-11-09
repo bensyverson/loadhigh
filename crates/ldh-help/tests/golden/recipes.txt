@@ -1,0 +1,5 @@
+ldh help recipes <word> shows the matching recipes in full:
+
+  wait       Wait for a button
+  countdown  Count down and show it
+  pool       Spawn from a pool and kill

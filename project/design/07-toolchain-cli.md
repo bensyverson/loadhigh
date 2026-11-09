@@ -20,7 +20,7 @@ loadhigh/
     ldh-lint       lint catalog over the typed AST                                    core
     ldh-fix        machine-applicable edits from diagnostics and lints                core
     ldh-fmt        CST → canonical text                                               core
-    ldh-help       topics, recipes, code pages and the std reference, embedded; routing (proposed: ▸ Documentation layers)   core
+    ldh-help       topics, recipes, code pages and the std reference, embedded; routing (▸ Documentation layers)   core
     ldh-assets     asset manifest: resolves names to files, computes handles, calls gbcli for conversion   host
     ldh-oracle     drives gbcli by its protocol; compares traces                     host
     ldh            the thin executable: argv → library calls → output; holds no decisions   host
@@ -93,12 +93,12 @@ Assertion verbs (`check`, `lint`, `budget`, `test`, `oracle`, `fmt --check`) ret
 
 **Where the text comes from, and how it stays in step.** It is written separately from the design parts, not cut from them. The design parts carry rationale, revisions and citations, while help says what to type, in the primer's register. Four rules keep the two in step:
 
-1. **Every example is a test.** A test in the `ldh` crate extracts every code block from every topic, recipe and code page and checks it: a recipe or topic example must pass `ldh check` with no errors (and run its stated ticks without a debug check). A code page's failing example must give exactly its code at its stated position, and its fixed example must check clean. A help text that drifts from the language fails the suite.
+1. **Every example is a test.** A test in `ldh-help`'s tests (`crates/ldh-help/tests/examples_check.rs`) takes every code block from every topic, recipe and code page and checks it through `ldh-syntax` and `ldh-check`: a recipe or topic example must check with no errors (and, once the interpreter exists, run its stated ticks without a debug check). A code page's failing example must give exactly its code at its stated position, and its fixed example must check clean. A help text that drifts from the language fails the suite.
 2. **Every name a help text cites resolves.** Codes must exist in the catalog, topics in the topic list, `std` names in `ldh-std`. A test checks this, like gbcli's `check-doc-links`.
 3. **Generated where a table exists.** `ldh help std` is rendered from `ldh-std`'s declarations, and code pages from `ldh-diag`'s catalog. Neither is hand-copied.
 4. **Same-commit rule.** A leaf that changes a language surface updates the topic covering it in the same commit. Rule 1 catches what this misses.
 
-**Where it lives.** A new core crate, `ldh-help`: the topic enum, recipe and topic texts as embedded files (`include_str!`), routing and rendering to typed results. `crates/ldh` prints them, keeping the thin-executable rule. It does no I/O, so the same help can later serve a web playground. Its example-extraction test lives in `crates/ldh`'s tests, since it needs `ldh-check` and the interpreter end to end.
+**Where it lives.** A new core crate, `ldh-help`: the topic enum, recipe and topic texts as embedded files (`include_str!`), routing and rendering to typed results. `crates/ldh` prints them, keeping the thin-executable rule. It does no I/O, so the same help can later serve a web playground. Its example and name-resolution tests live in its own `tests/`, with `ldh-syntax` and `ldh-check` as dev-dependencies: the library itself never depends on the checker, and the texts sit beside the test that checks them; running each example's ticks adds `ldh-interp` as a dev-dependency there when the interpreter exists. A code page shows the failing program's code and position, not its rendered message, which only the checker can produce. Code-page examples are written short for the page's 20 lines (the S6 fixtures run 14 to 38 lines and stay the checker's own tests). `ldh help std`, `ldh help schema` and `ldh help <verb>` are usage error 2 saying the layer is not built yet, until `ldh-std`, the schemas and the argument parser exist. (**Revision 16 (2026-11-09, leaf `siXRHf`):** the crate is built; this paragraph and rule 1 above had put the tests in `crates/ldh`'s tests. An unknown code's text names the code prefixes and `ldh help --json`, which lists every code, instead of printing the whole catalog.)
 
 > **Not adopted (Twenty-sixth round 1):** Ben declined S12; its measure is kept in `project/backlog.md` for later game-design tests.
 

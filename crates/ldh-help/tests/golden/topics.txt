@@ -1,0 +1,22 @@
+ldh help <topic> shows one area of the language:
+
+  types       Integers, fx and px, records, unions, enums and optionals
+  numbers     Arithmetic, widening, narrowing, as and as!
+  scripts     fn, proc and task: what may write and what may wait
+  waiting     wait, until, race, par and every
+  actors      Actor kinds, pools, spawn and kill
+  scenes      Scenes, goto and cut
+  events      Hits and handlers
+  input       Buttons: held, pressed and released
+  drawing     Maps, tiles, sprites and animation
+  text        Text on screen, templates, say and menu
+  raster      Per-line effects with raster bands
+  palettes    Palettes and shades
+  sound       Sound effects and music
+  saving      Saving to the cartridge
+  tests       Tests that press buttons and check state
+  hardware    Budgets, registers and asm
+  traps       Code that checks and runs, then goes wrong
+  exit-codes  What each exit code of ldh means
+
+Also: ldh help recipes, ldh help <CODE> (as ldh help D-LOOP-UNBOUNDED)
