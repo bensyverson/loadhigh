@@ -11,8 +11,8 @@ proc auto(inout cool: u8, g: Gun, into: pool Projectile, from: v2, toward: u8) -
 }
 
 proc home(b: Projectile, at: v2, turn: u8, speed: fx) {    // steer b toward `at`, `turn` at most per call
-  let cur = direction(b.vel)
-  let want = angle(b.pos, at)
+  let cur = angle_of(b.vel)
+  let want = bearing(b.pos, at)
   let off = ((want as i16) - (cur as i16)) as! i8          // the short way round, -128 to 127
   let d = clamp(off as i16, -(turn as i16), turn as i16)
   b.vel = heading(((cur as i16) + d) as! u8, speed)

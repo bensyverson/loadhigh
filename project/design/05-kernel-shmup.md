@@ -11,7 +11,7 @@ Evidence markers are the design set's: **[V]** verified against a named source, 
 | pool parameters | a callee may spawn into, walk and kill in a pool the caller passes | [03-types.md](03-types.md) ▸ Callables ▸ Pool parameters (rulings ▸ Twenty-eighth round 6, Thirty-first round 3) |
 | recycling pools | `pool shots: Shot[32] recycle`: a spawn into a full pool replaces the oldest member | [04-semantics.md](04-semantics.md) §3 ▸ Recycling pools (Thirty-first round 1) |
 | sprite cycling | `sprites cycle keep Ship`: more objects than the machine draws take turns | 04 §7 ▸ Sprites (Thirty-first round 2); ▸ Sprite cycling below |
-| byte angles | `angle`, `direction`, `heading`: one angle unit for aiming | proposed for 04 §6; [open question 65](11-open-questions.md) |
+| byte angles | `rotated` and `angle_of`, in 256ths of a turn | already ruled (rulings ▸ Twenty-sixth round 2; [triage](../2026-11-09-invented-names-triage.md)); the kernel adds no built-in |
 | `std.shmup` | moving and culling bullets, patterns, homing, orbits, a pulse, the shield, auto-fire, ranks, wave helpers | this part |
 
 ## What it looks like in a game
@@ -86,7 +86,9 @@ Each is stated in full in the part named in the table above; this section is the
 
 **Sprite cycling.** The Game Boy draws 40 objects, and the first 10 on any line. A scene that declares `sprites cycle` rebuilds the object table in a different order each tick, so that when there are too many, actors take turns and none is permanently invisible. `keep K, …` names kinds that never take a turn out: they go into the table first on every tick. ▸ Sprite cycling below.
 
-**Byte angles (proposed).** An angle is a `u8`, 256 to a turn, 0 pointing right and 64 down, which is the index of the `SIN` table (04 §6) and what `ldh-tables` already calls a byte angle. Three built-ins use it: `angle(from: v2, to: v2) -> u8`, the direction from one point to another; `direction(v: vel2) -> u8`, the direction of a velocity; and `heading(a: u8, speed: fx) -> vel2`, the velocity at that angle and speed. `aim(from, to, speed, dirs)` is then `heading` of `angle` snapped to `dirs`, with the same arithmetic. They replace the corpus's provisional `rotate` and `angle_between` (S4 G43). **The bodies below use them as proposed.**
+**Byte angles.** An angle is a `u8`, 256 to a turn, 0 pointing right and 64 down: the index of the `SIN` table (04 §6). It is already ruled (rulings ▸ Twenty-sixth round 2, answering S4's G43), with two built-ins: `angle_of(v: vel2) -> u8` and `rotated(v: vel2, by: u8) -> vel2`. With `aim(from, to, speed, dirs)` they are all the kernel needs, and it wraps them in two small `fn`s of its own, `heading(a, speed)` and `bearing(from, to)` (▸ The kernel, angles).
+
+> **Corrected 2026-11-09, the same session.** This paragraph first proposed three new built-ins, `angle`, `direction` and `heading`, as open question 65, having missed that the Twenty-sixth round had ruled the unit and `rotated` and `angle_of`. The bodies are rewritten onto the ruled built-ins and the question is withdrawn.
 
 ## Sprite cycling
 
@@ -151,7 +153,7 @@ fn offscreen(a: Actor, margin: u8 = 16) -> bool {   // wholly off, for a sprite 
 // ---- patterns: each spawns into the caller's pool ---------------------------------
 
 proc aimed(into: pool Projectile, from: v2, at: v2, speed: fx) {
-  spawn Projectile(pos: from, vel: heading(angle(from, at), speed)) in into
+  spawn Projectile(pos: from, vel: aim(from, at, speed, 256)) in into
 }
 
 proc fan(into: pool Projectile, from: v2, toward: u8, count: u8, gap: u8, speed: fx) -> u8 {
@@ -208,8 +210,8 @@ proc auto(inout cool: u8, g: Gun, into: pool Projectile, from: v2, toward: u8) -
 }
 
 proc home(b: Projectile, at: v2, turn: u8, speed: fx) {    // steer b toward `at`, `turn` at most per call
-  let cur = direction(b.vel)
-  let want = angle(b.pos, at)
+  let cur = angle_of(b.vel)
+  let want = bearing(b.pos, at)
   let off = ((want as i16) - (cur as i16)) as! i8          // the short way round, -128 to 127
   let d = clamp(off as i16, -(turn as i16), turn as i16)
   b.vel = heading(((cur as i16) + d) as! u8, speed)
@@ -286,6 +288,10 @@ proc gain(inout r: Rank, n: u16, step: u16) -> bool {       // true on the call 
 
 // ---- angles ---------------------------------------------------------------------------
 
+fn heading(a: u8, speed: fx) -> vel2 { return rotated((speed, 0), a) }         // `speed` along angle a
+
+fn bearing(from: v2, to: v2) -> u8 { return angle_of(aim(from, to, 1, 256)) }  // the angle from one point to another
+
 fn turned(a: u8, by: u8) -> u8 { return ((a as u16) + (by as u16)) as! u8 }   // a + by, round the circle
 
 fn fan_first(toward: u8, count: u8, gap: u8) -> u8 {        // toward - gap·(count - 1)/2
@@ -312,13 +318,14 @@ fn fan_first(toward: u8, count: u8, gap: u8) -> u8 {        // toward - gap·(co
 - *Angles wrap on purpose.* Angle sums are written in `u16` or `i16` and narrowed with `as!`, which is never checked, so going round the circle is not reported as an overflow by the interpreter's debug check: `turned`, `home`'s `off` (the difference taken as `i8` is the short way round) and its new heading. `~half` then `turned(…, 1)` is the two's-complement negation, for the same reason.
 - *Widths.* `gap * (count -| 1)` is `u8 × u8`, a `u16` that cannot wrap; `-|` keeps `u8`, so a `count` of 0 gives 0, not −1. `256 / (count as u16)` is `u16`; a `count` of 0 divides by zero, which the interpreter stops on (a precondition, below). `cool = g.pace -| 1` stays `u8`. `(a.pos.x as i16) - (camera.x as i16)` is `i16 − i16`, an `i16`; both conversions floor and fit, since a `px`'s integer part is an `i16`. `-(turn as i16)` is a minus on a signed value (D-NEGATE-UNSIGNED does not apply).
 - *Fixed point.* `b.pos += b.vel` is `v2 += vel2`, exact. `heading(a, 1)` takes the literal as `fx`; `(u.x as px) * radius` is `px × u8`, a `px`, so a radius up to 255 is exact where `fx × u8` would be D-MIXED-WIDTH.
+- *Angles from the ruled built-ins.* `heading` passes `(speed, 0)` where `rotated` expects a `vel2`, so the tuple and its literal take that type. `bearing` asks `aim` for a unit-speed velocity at 256 directions, which is the unsnapped angle's cosine and sine, and reads its angle back; it costs a lookup more than a built-in two-point angle would, which is the price of adding none.
 - *Callables and effects.* Everything that spawns, kills or writes through `inout` or an actor is a `proc`; `spiral` and `stream` wait, so they are tasks and take no `inout`; `offscreen`, `nearest`, `turned` and `fan_first` only read. Each proc call is a statement or a whole right-hand side (`let n = fan(…)`, `let took = shmup.absorb(…)`). No proc calls `rand`, so patterns are the same on every run.
 - *Exclusivity.* `orbit` and `pulse` write or kill through `pool Actor`, which can reach any actor's `pos`. So `shmup.orbit(orbs, Ship.pos, 24, t)` is refused: it passes by value a place the callee can write (03 ▸ Parameters; D-EXCLUSIVITY). The author passes a computed center, `Ship.pos + (4, 4)`, or a local, which names no place. `home(m, Ship.pos, …)` is legal as written: `home` writes only `Projectile.vel`.
 - *Loops.* `for` over a pool and `repeat count` are bounded by construction. `count` is bound to a literal or a table cell at each call, so the compiler specializes it (06 ▸ Optimization passes 2) and `ldh budget` charges the exact figure; a `count` it cannot evaluate is charged 255.
 - *A task's arguments.* `spiral` and `stream` read `from` after a wait. The bodies assume a task's by-value arguments are copied into its frame at the call, so a pattern keeps the origin it was given while its caller moves ([open question 66](11-open-questions.md)).
 - *Preconditions, not checked:* `burst`'s `count` and `Gun.pace` are at least 1; `spiral`'s and `stream`'s `pace` is at least 1 (`wait 0` is D-WAIT-ZERO for a constant, and stops the interpreter for a variable); `home`'s `turn` is at most 127; a sprite passed to `offscreen` is no wider or taller than its `margin`.
 
-**Bit-determinism.** Integers and fixed point only, one rounding rule per operation (04 §6); the three angle built-ins are table lookups from `ldh-tables`, shared by both executors; no `rand`; pool walks visit slots in index order; and a recycling pool's victim is fixed by spawn order, which is compared state (04 §3 ▸ Recycling pools).
+**Bit-determinism.** Integers and fixed point only, one rounding rule per operation (04 §6); `aim`, `rotated` and `angle_of` are table lookups from `ldh-tables`, shared by both executors; no `rand`; pool walks visit slots in index order; and a recycling pool's victim is fixed by spawn order, which is compared state (04 §3 ▸ Recycling pools).
 
 ### Cost, and what fits in a frame
 
@@ -332,10 +339,10 @@ All figures here are estimates [I: composed from `spikes/patterns.md`'s rows and
 | a pair that overlaps on x | 95–100 M | [V S7 ▸ FVf] |
 | the object table, per one-object actor | ≈ 100 M | half of S7's ≈ 200 M per two-object actor [V S7 ▸ Where a worst tick goes], halved [I] |
 | the table's clear | 960 M, or the tail only | [V S7] |
-| `heading` | ≈ 300 M | two table reads and two `fx × fx` products |
-| `angle`, `direction` | ≈ 350 M | one 16-bit divide (S7 measured a `u16 / u8` at 260 M) and a table read |
-| `aimed` | ≈ 900 M | `angle`, `heading` and `__spawn` |
-| `home` | ≈ 1,100 M | `direction`, `angle`, `heading`; call it every few ticks, not every tick |
+| `heading` | ≈ 300 M | `rotated` of a vector whose y is the constant 0: two table reads and two `fx × fx` products once the zero terms fold (four products, ≈ 600 M, if they do not) |
+| `angle_of`, and `aim` at 256 directions | ≈ 350 M, ≈ 650 M | `angle_of`: one 16-bit divide (S7 measured a `u16 / u8` at 260 M) and a table read; `aim` adds two products. `bearing` is both, ≈ 1,000 M |
+| `aimed` | ≈ 900 M | `aim` and `__spawn` |
+| `home` | ≈ 1,650 M | `angle_of`, `bearing`, `heading`; call it every few ticks, not every tick |
 
 **The full envelope does not fit at 24-bit positions.** A tick of the example at its fullest, with 32 enemy bullets, 8 shots, 8 two-object foes and the ship:
 
@@ -362,16 +369,16 @@ Specs H1–H8 ([specs.md](../bakeoff/specs.md) ▸ 5), by reading the bodies [I:
 
 - **H1** (a shot on frames 0, 8, 16, …, never more than 4): `auto` with `pace: 8` fires on the first held tick and every 8th after. "Never more than 4" is a pool of 4 that is not `recycle`: `fan` then counts 0 and `auto` returns false, so no sound plays for a shot that was not fired (the bake-off's shmup CANNOT, 01 ▸ Fallible spawn).
 - **H2** (the fifth dart at t = 60 + 4 · 20): `stream(darts, (24, -16), (24, 0), 5, 20)` spawns at ticks 0, 20, 40, 60 and 80 of its call. The sine sway is the dart's own script.
-- **H3** (aim error at most 360°/16): `aimed` uses `angle` unsnapped. The octant table is exact to half a byte angle, 0.7° [I: `ATAN` rounds to the nearest of 256 directions; 360 ÷ 256 ÷ 2], plus the whole-pixel rounding of the two points.
+- **H3** (aim error at most 360°/16): `aimed` is `aim` at 256 directions, unsnapped. The octant table is exact to half a byte angle, 0.7° [I: `ATAN` rounds to the nearest of 256 directions; 360 ÷ 256 ÷ 2], plus the whole-pixel rounding of the two points.
 - **H4**, **H7**, **H8**: scene script, the author's invulnerability counter and `suspend others`; no kernel piece.
-- **H5** (a three-way spread at ±20°): `fan(ebullets, from, angle(from, ship), 3, 14, 1.5)`. A gap of 14 byte angles is 19.7° [I: 14 × 360 ÷ 256].
+- **H5** (a three-way spread at ±20°): `fan(ebullets, from, shmup.bearing(from, ship), 3, 14, 1.5)`. A gap of 14 byte angles is 19.7° [I: 14 × 360 ÷ 256].
 - **H6** (12 bullets on a line, each drawn in one of every two frames): `sprites cycle`, whose rule must meet it (▸ Sprite cycling 4).
 
 ### Gaps these bodies hit
 
 Each is a design question. The bodies use the recommended answer.
 
-- **SG-1. One angle unit, and what replaces `rotate` and `angle_between`.** S4's G43 left `aim`'s companions open, and the corpus calls two provisional names. *Recommend:* byte angles and the three built-ins above. [Open question 65](11-open-questions.md).
+- **SG-1. Withdrawn.** It asked for an angle unit and three built-ins; both were already ruled (above, corrected).
 - **SG-2. Is a task's by-value argument copied at the call?** Rulings ▸ Twenty-eighth round 8 made a by-value argument a reference for the length of the call, which for a task spans waits. *Recommend:* a task copies its by-value arguments into its frame at the call; only procs and fns borrow. [Open question 66](11-open-questions.md).
 - **SG-3. The budget needs 16-bit positions.** Above. *Recommend:* un-park the backlog item for kinds that opt in. [Open question 67](11-open-questions.md).
 - **SG-4. A kernel cannot name the screen's size.** `offscreen` writes 160 and 144, the `dmg` profile's figures, as module constants. *Recommend:* leave it until a second target exists, then read them from the profile (the portability audit's rule for `std`).

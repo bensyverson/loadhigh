@@ -29,6 +29,10 @@ proc gain(inout r: Rank, n: u16, step: u16) -> bool {       // true on the call 
 
 // ---- angles ---------------------------------------------------------------------------
 
+fn heading(a: u8, speed: fx) -> vel2 { return rotated((speed, 0), a) }         // `speed` along angle a
+
+fn bearing(from: v2, to: v2) -> u8 { return angle_of(aim(from, to, 1, 256)) }  // the angle from one point to another
+
 fn turned(a: u8, by: u8) -> u8 { return ((a as u16) + (by as u16)) as! u8 }   // a + by, round the circle
 
 fn fan_first(toward: u8, count: u8, gap: u8) -> u8 {        // toward - gap·(count - 1)/2

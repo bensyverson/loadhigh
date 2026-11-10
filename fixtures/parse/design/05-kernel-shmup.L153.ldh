@@ -1,7 +1,7 @@
 // ---- patterns: each spawns into the caller's pool ---------------------------------
 
 proc aimed(into: pool Projectile, from: v2, at: v2, speed: fx) {
-  spawn Projectile(pos: from, vel: heading(angle(from, at), speed)) in into
+  spawn Projectile(pos: from, vel: aim(from, at, speed, 256)) in into
 }
 
 proc fan(into: pool Projectile, from: v2, toward: u8, count: u8, gap: u8, speed: fx) -> u8 {

@@ -85,3 +85,7 @@ The release binary at `../gbcli/target/release/gbcli` was built on 2026-11-07 an
 ## 2026-11-09 — The drift test needs a name filter, and parallel agents collide on revision numbers
 
 `LDH_DRIFT_CASES=<file> cargo test -p ldh-syntax --test drift -- --ignored` also runs the `--report` test, which panics without `LDH_DRIFT_RUST`; add the filter `the_parser_accepts` before `--`. Separately, two agents editing one design part in parallel each took the next "Revision N" (03, 07, 08 all got two Revision 20s on 2026-11-09), and two agents adding a help code page each bumped `examples_check`'s page count to the same number; give each agent a revision number per part in the brief, or renumber at integration.
+
+## 2026-11-09 — A ruling can be ruled and not yet in the design parts
+
+The Twenty-sixth round ruled byte angles, `rotated`, `angle_of` and `raster NAME` as a scene setting, but its application (leaf `MtMvWz`) is still open, so parts 04 and 05 and the S4 corpus still show the old provisional names and question 21's "rule each gap". The shmup kernel's design was written from the parts and proposed three built-ins that duplicated the ruling. Before proposing a name or filing an open question, grep the rulings log and `job ls` for the gap's id (`G43`, `G51`), not only the design parts.

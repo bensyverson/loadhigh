@@ -328,11 +328,9 @@ Since std members are typed (leaf `2mxZBI`), `spikes/s4/scroller.ldh:134`, `if l
 
 > **Ruled:** (a) ([rulings](../2026-11-07-rulings-design-review.md) ▸ Thirtieth round 2). Waits on the scroller un-parking; a known finding in the corpus test until then.
 
-### 65. One angle unit, and what replaces `rotate` and `angle_between` (found 2026-11-09, leaf k4N9jX) — open
+### 65. One angle unit, and what replaces `rotate` and `angle_between` (found 2026-11-09, leaf k4N9jX) — withdrawn
 
-S4's G43 left open `aim`'s signature, a vector rotation and angle units, and the corpus calls two provisional names, `rotate(v, radians)` and `angle_between(v, w)` (question 21's list). The shmup kernel needs to aim, fan and steer, and a rotation of a vector costs four fixed-point products where a table lookup by angle costs two.
-
-**Recommendation:** an angle is a `u8`, 256 to a turn, 0 pointing right and 64 down: the `SIN` table's own index, which `ldh-tables` already calls a byte angle. Three built-ins in 04 §6: `angle(from: v2, to: v2) -> u8` (`atan2_byte` of the whole-pixel difference), `direction(v: vel2) -> u8` (the same of a velocity's raw components), and `heading(a: u8, speed: fx) -> vel2` (`speed` times the cosine and sine, by the `fx × fx` rule), so that `aim(from, to, speed, dirs)` is `heading` of `angle` snapped to `dirs`. `rotate` and `angle_between` leave the corpus: a spread is `heading(angle(from, to) + 14, 1.5)`, and H3's check compares two `u8` angles. [05-kernel-shmup.md](05-kernel-shmup.md)'s bodies are written this way.
+> **Withdrawn 2026-11-09, the same session.** This question recommended byte angles and three new built-ins. The unit, `rotated(v: vel2, by: u8)` and `angle_of(v: vel2) -> u8` were already ruled (rulings ▸ Twenty-sixth round 2; `project/2026-11-09-invented-names-triage.md`), which the integrator had not read before filing it. [05-kernel-shmup.md](05-kernel-shmup.md) now uses the ruled built-ins and adds none. What is still owed is that ruling's application to 04 §6, 05 and the corpus (leaf `MtMvWz`).
 
 ### 66. Is a task's by-value argument copied at the call? (found 2026-11-09, leaf k4N9jX) — open
 
