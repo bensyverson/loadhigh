@@ -369,3 +369,11 @@ Not covered by this round: the three questions of the [pool parameters proposal]
 
 1. **Question 63, as recommended: D-ARG-COUNT stays**, for a call or construction with too many arguments, or one leaving a parameter or field without a default unbound; not fixable. It was applied provisionally in `42de835`. Ben: "Both sound good."
 2. **Question 64, as recommended:** `platformer.ride` is added to 05's std.platformer when the scroller un-parks, designed then with its lift protocol; until then `spikes/s4/scroller.ldh:134` is a known finding of the S4 corpus test.
+
+## Thirty-first round: the shmup's three language questions (2026-11-09, sixteenth session)
+
+Asked while designing the shmup's kernel (leaf `k4N9jX`). Ben's condition on 1 and 3 was that the feature be generally useful, not for one game; the integrator judged that it is, for the reasons given, and Ben may overrule.
+
+1. **A pool may be declared `recycle`:** `pool shots: Shot[64] recycle`. A spawn into a full recycling pool replaces its oldest member. Ben: "Do we think 1 would be generally useful? If so, I'm in. I don't want to add language features just for one game though." Judged general: particles, afterimages, damage numbers and debris all want the newest to win, and the catalog's `particles` module needs it. The meaning is 04 §3 ▸ Recycling pools.
+2. **Sprite multiplexing is a scene declaration, `sprites cycle`, with `keep` naming the kinds that never take a turn out:** `sprites cycle keep Ship`. It replaces the sketch `shmup.flicker()`. Ben: "let's think about side effects. Could you know all the fixed kinds that should be solid at compile time? 1 sounds good otherwise." They are known: `keep` names them, so the checker sums their worst case, and 10 objects or fewer is a static guarantee. The side effect is that the order of two overlapping sprites at one x alternates by tick. The meaning is 04 §7 ▸ Sprites.
+3. **A callee may `kill` an actor it reaches through a pool parameter.** Ben: "Again, if this is generally useful then 1 is fine." Judged general: any kernel that manages lifetimes needs it (particles that expire, projectiles that leave the screen). The checker counts it as a kill of the passed pool's kind. This amends the pool parameters proposal's rule 5.
