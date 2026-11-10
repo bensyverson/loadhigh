@@ -1,0 +1,73 @@
+// ---- shapes: tasks, `rate` units a tick ---------------------------------------------
+
+task line(c: canvas, x0: u8, y0: u8, x1: u8, y1: u8, ink: u8, rate: u8) {   // `rate` pixels a tick
+  let dx = abs((x1 as i16) - (x0 as i16))
+  let dy = abs((y1 as i16) - (y0 as i16))
+  let sx: i16 = if x0 < x1 { 1 } else { -1 }
+  let sy: i16 = if y0 < y1 { 1 } else { -1 }
+  var x = x0 as i16
+  var y = y0 as i16
+  var err = dx - dy
+  var left = rate
+  while x != (x1 as i16) || y != (y1 as i16) max rate {
+    plot(c, x as u8, y as u8, ink)
+    let e2 = err + err
+    if e2 > -dy {
+      err -= dy
+      x += sx
+    }
+    if e2 < dx {
+      err += dx
+      y += sy
+    }
+    left -= 1
+    if left == 0 {
+      yield
+      left = rate
+    }
+  }
+  plot(c, x1, y1, ink)
+}
+
+task block(c: canvas, x0: u8, y0: u8, x1: u8, y1: u8, ink: u8, rate: u8) {   // filled; `rate` rows a tick
+  var y = y0
+  var left = rate
+  while y <= y1 max rate {
+    hline(c, x0, x1, y, ink)
+    if y == 255 { return }
+    y += 1
+    left -= 1
+    if left == 0 {
+      yield
+      left = rate
+    }
+  }
+}
+
+task circle(c: canvas, cx: u8, cy: u8, r: u8, ink: u8) {    // an outline; 32 pixels a tick
+  var x: i16 = r as i16
+  var y: i16 = 0
+  var err: i16 = 1 - x
+  while x >= y max 4 {
+    plot8(c, cx as i16, cy as i16, x, y, ink)
+    y += 1
+    if err < 0 {
+      err += y + y + 1
+    } else {
+      x -= 1
+      err += (y - x) + (y - x) + 1
+    }
+    if (y & 3) == 0 { yield }
+  }
+}
+
+proc plot8(c: canvas, ox: i16, oy: i16, x: i16, y: i16, ink: u8) {   // one step's eight mirror points
+  put(c, ox + x, oy + y, ink)
+  put(c, ox - x, oy + y, ink)
+  put(c, ox + x, oy - y, ink)
+  put(c, ox - x, oy - y, ink)
+  put(c, ox + y, oy + x, ink)
+  put(c, ox - y, oy + x, ink)
+  put(c, ox + y, oy - x, ink)
+  put(c, ox - y, oy - x, ink)
+}

@@ -2,7 +2,7 @@
   "generated_by": "scripts/freeze_fixtures.py",
   "parse": {
     "s4": 12,
-    "design": 20,
+    "design": 25,
     "checker": 80
   },
   "diagnostics": {

@@ -346,3 +346,11 @@ The backlog's "16-bit positions per kind" (2026-11-07) waits on a measured need.
 
 **Options:** (a) un-park it, as an opt-in per kind for actors that stay near the screen, designed before the example games are built; (b) leave it, and let the example shmup slow down at its fullest, which the tick model allows; (c) measure first, when the backend can run the kernel. **Recommendation:** (c), then (a) if the measurement agrees: the estimate is too loose to design a language feature on.
 
+### 68. The canvas: a declaration, a handle and pixel built-ins (found 2026-11-09, leaf oEJ1fu) — open
+
+Ben chose the drawing app and the canvas service under it (rulings ▸ Twenty-ninth round 13). Its surface is new language, so it is put for a ruling before any part states it: [05-kernel-draw.md](05-kernel-draw.md) holds the whole proposal and the kernel written against it.
+
+**Recommendation:** (1) a top-level item `canvas NAME WxH [saved]`, sides multiples of 8, shown with the existing `blit`; (2) six built-ins, `plot`, `hline`, `vline`, `stamp`, `ink_at`, `extent`, plus `wipe`, with drawing clipped to the canvas and reads outside it a checked precondition; (3) the screen follows by a per-tick trickle of dirty tiles at the static share `speed max` text already uses, or all at once at the end of a `cut`; (4) no undo buffer: undo is `save` and `restore`; (5) the canvas plus the scene's other background tiles stay within 256, so a full-screen canvas is out (backlog).
+
+**For Ben:** the declaration's spelling; whether `saved` on a canvas is the right way to keep a picture (it takes 3 KB of an 8 KB save for the example's 128×96); and whether clipping silently is right, or a draw outside the canvas should stop the interpreter as an out-of-range index does.
+

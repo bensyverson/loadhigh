@@ -123,3 +123,8 @@ What: an S6-style test with two arms, the primer alone and the primer plus `ldh 
 ## 2026-11-09 — Palette animation: `flash` and `animpal` over a layer model
 
 What: the proposal in `project/2026-11-09-palette-animation-proposal.md` (leaf `jWGuTD`): a four-layer palette model (base, `animpal`, `flash`, `fade`, with `fade` restated in it), a non-waiting one-shot `flash (lit 2, none 3, lit 1)` over the background and both sprite palettes (a DMG lightning strike), `animpal bg (…) every N` as a looping scene setting (shimmering water), D-ANIMPAL-TWICE and D-BG-PAL-ANIMATED, and the effective palettes in the oracle's compared state. Until then, `bg.pal = NAME` from a task covers a background-only loop or flash by hand. Why parked: Ben, 2026-11-09 (rulings ▸ Twenty-sixth round 7): "we can backlog it for now, but I don't want to forget about it." No edition-1 spec game needs it. Un-park: a game that wants a flash over sprites or a looping palette, or the next design round after `bg.pal` lands (leaf `MtMvWz`). The proposal's three questions (which option, whether `flash` waits, the compared state) are still open.
+
+## 2026-11-09 — A full-screen canvas
+
+What: a canvas of 20 × 18 tiles, the whole screen. Why parked: that is 360 tiles and the background reaches 256 tile slots at a time, so it needs the tile-data area switched partway down the frame, a raster effect the canvas design does not include (`project/design/05-kernel-draw.md` ▸ The limits, DG-4). What would un-park it: a program that needs more than 256 canvas and background tiles on screen at once, such as a full-screen wireframe view.
+

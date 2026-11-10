@@ -1,0 +1,37 @@
+// ---- playful tools ---------------------------------------------------------------------
+
+proc wobble(inout p: Pen, reach: u8) {       // an unsteady hand: move the pen up to `reach` each way
+  let dx = rand(0, reach + reach)
+  let dy = rand(0, reach + reach)
+  p.x = clamp((p.x as i16) + (dx as i16) - (reach as i16), 0, 255) as u8
+  p.y = clamp((p.y as i16) + (dy as i16) - (reach as i16), 0, 255) as u8
+}
+
+proc spray(c: canvas, p: Pen, reach: u8, count: u8) {       // `count` dots scattered round the pen
+  repeat count {
+    let dx = rand(0, reach + reach)
+    let dy = rand(0, reach + reach)
+    put(c, (p.x as i16) + (dx as i16) - (reach as i16), (p.y as i16) + (dy as i16) - (reach as i16), p.ink)
+  }
+}
+
+proc confetti(c: canvas, count: u8) {        // the randomizer: short dashes of any ink, anywhere
+  repeat count {
+    let x = rand(0, c.width -| 1)
+    let y = rand(0, c.height -| 1)
+    let n = rand(1, 6)
+    let ink = rand(0, 3)
+    hline(c, x, x +| n, y, ink)
+  }
+}
+
+task bomb(c: canvas, x: u8, y: u8, reach: u8) {             // blow a hole: debris flies out, a crater is left
+  var r: u8 = 2
+  while r <= reach max 1 {
+    spray(c, Pen(x: x, y: y, ink: 3), r, 8)                 // dark sparks at this radius
+    spray(c, Pen(x: x, y: y, ink: 0), r, 24)                // and the picture eaten away
+    r +|= 2
+    wait 2
+  }
+  await block(c, x -| (reach >> 1), y -| (reach >> 1), x +| (reach >> 1), y +| (reach >> 1), 0, 4)
+}

@@ -1,0 +1,24 @@
+// std.draw. Coordinates are canvas pixels, u8, (0, 0) at the top left; ink is 0 to 3.
+record Pen { x: u8 = 0, y: u8 = 0, ink: u8 = 3, size: u8 = 1 }
+record Seed { x: u8, y: u8 }
+
+// ---- marks: one call, one tick ---------------------------------------------------
+
+proc dab(c: canvas, p: Pen) {                // a square of p.size, its top left at the pen
+  var r: u8 = 0
+  while r < p.size max 8 {
+    hline(c, p.x, p.x +| (p.size -| 1), p.y +| r, p.ink)
+    r += 1
+  }
+}
+
+proc box(c: canvas, x0: u8, y0: u8, x1: u8, y1: u8, ink: u8) {   // an outline; x0 <= x1, y0 <= y1
+  hline(c, x0, x1, y0, ink)
+  hline(c, x0, x1, y1, ink)
+  vline(c, x0, y0, y1, ink)
+  vline(c, x1, y0, y1, ink)
+}
+
+proc put(c: canvas, x: i16, y: i16, ink: u8) {              // plot, for coordinates that may be off the canvas
+  if x >= 0 && y >= 0 && x < 256 && y < 256 { plot(c, x as u8, y as u8, ink) }
+}
