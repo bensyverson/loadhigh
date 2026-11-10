@@ -14,6 +14,10 @@ The example music program is a band of creatures, not a hex tracker (rulings ▸
 - **An untouched pattern is a copy of the one you arrived from, and becomes its own at its first change.** Pressing right evolves the song; there is no copy and paste.
 - **Notes are stored as scale degrees on steps.** A tapped note sounds at once and is stored on the nearest step. Changing the key or scale later re-voices the whole song.
 
+## Starting up
+
+There is no load screen. The app opens in the band view on pattern 1 of the last song that was open, playing (rulings ▸ Thirty-sixth round 14). Song slots, key, scale and tempo are all in the song's options and can change at any time (round 15). What a cartridge with no saved song opens on is not ruled; the integrator's default is an empty song in C major at 120.
+
 ## The buttons
 
 Up and down pick from the list at the left edge. Left and right move through time.
@@ -47,9 +51,8 @@ Paused, the app is a step editor: walk to a beat, pick a note, press A. In the c
 
 ## Open
 
-1. **Is there a load screen at start?** (Ben, 2026-11-10.) The integrator recommends none: the app opens on the last song, already playing, and the song slots are the first row of the song's options.
-2. **Are key, scale and tempo chosen only for a new song?** (Ben, 2026-11-10.) The integrator recommends they stay changeable in the song's options at any time: tempo obviously, and key and scale because notes are scale degrees, so a change cannot break a song.
-3. **A song view** that chains patterns is not in the first cut (rulings ▸ Thirty-sixth round 5).
-4. **Echo** needs a second voice or is faked with quieter repeats in the gaps; not designed.
-5. **The roster:** which creatures, how many per family, and their art.
-6. **What the kernel must offer** for this (recording to the nearest step, pattern inheritance, costumes as per-pattern data, auditioning a candidate in time) is not yet written; `05-kernel-tracker.md`'s hex-grid helpers and question 76 wait on it.
+1. **A song view** that chains patterns is not in the first cut (rulings ▸ Thirty-sixth round 5).
+2. **Echo** needs a second voice or is faked with quieter repeats in the gaps; not designed.
+3. **The roster:** which creatures, how many per family, and their art.
+4. **What the kernel must offer** for this (recording to the nearest step, pattern inheritance, costumes as per-pattern data, auditioning a candidate in time) is not yet written; `05-kernel-tracker.md`'s hex-grid helpers and question 76 wait on it.
+5. **The costume and specialist picker** is not drawn.
