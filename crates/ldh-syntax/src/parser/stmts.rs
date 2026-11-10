@@ -127,7 +127,11 @@ pub(super) fn stmt(p: &mut Parser) {
         "goto" => node(p, N::GotoStmt, |p| {
             p.bump();
             p.name();
-            p.eat_word("seamless");
+            // `fade N` only after `seamless` (rulings ▸ Thirty-seventh round
+            // 1 and 3).
+            if p.eat_word("seamless") && p.eat_word("fade") {
+                p.expect(T::Int, "an integer");
+            }
         }),
         "emit" => node(p, N::EmitStmt, |p| {
             p.bump();

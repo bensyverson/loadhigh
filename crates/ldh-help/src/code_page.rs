@@ -35,6 +35,22 @@ const EXAMPLES: &[(&str, &str)] = &[
         "D-UNKNOWN-TARGET",
         include_str!("../text/codes/D-UNKNOWN-TARGET.md"),
     ),
+    (
+        "D-BUILTIN-READONLY",
+        include_str!("../text/codes/D-BUILTIN-READONLY.md"),
+    ),
+    (
+        "D-PART-NAME-TAKEN",
+        include_str!("../text/codes/D-PART-NAME-TAKEN.md"),
+    ),
+    (
+        "D-PART-TYPE-WRITTEN",
+        include_str!("../text/codes/D-PART-TYPE-WRITTEN.md"),
+    ),
+    (
+        "W-PARTS-SHARED",
+        include_str!("../text/codes/W-PARTS-SHARED.md"),
+    ),
 ];
 
 /// The page of `code`.

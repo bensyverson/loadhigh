@@ -39,6 +39,8 @@ mod items;
 mod members;
 mod mismatch;
 mod nearest;
+mod parts;
+mod parts_shared;
 mod patterns;
 mod program;
 mod refutable;
@@ -97,6 +99,7 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
     program.effects = effects;
     let mut diagnostics = out.diags;
     diagnostics.extend(effect_diags);
+    diagnostics.extend(parts_shared::check(files, &program.symbols));
     // Each module used once, however many files name it (std_modules.rs).
     let mut used: Vec<&StdModule> = program.symbols.modules.values().copied().collect();
     used.sort_by_key(|m| m.module);

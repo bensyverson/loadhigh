@@ -322,7 +322,7 @@ impl<'a> Checker<'a, '_> {
                 Some(vs) => (u, vs.iter().map(|v| v.name).collect()),
                 None => return,
             },
-            Ty::Enum(e) => match self.syms.enums.get(e.as_str()) {
+            Ty::Enum(e) => match self.syms.enum_members(e.as_str()) {
                 Some(ms) => (e, ms.clone()),
                 None => return,
             },

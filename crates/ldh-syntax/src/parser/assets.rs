@@ -247,6 +247,21 @@ fn sprite(p: &mut Parser) {
         }
     }
     paren_names(p);
+    // Parts follow the frame list on its line: the first names no sheet,
+    // every later one names its own (ldh.lark's first_part, later_part).
+    let mut first = true;
+    while p.at_word("part") {
+        node(p, N::SpritePart, |p| {
+            p.bump();
+            p.name();
+            if !first {
+                p.expect_word("from");
+                p.expect(T::String, "a string");
+            }
+            paren_names(p);
+        });
+        first = false;
+    }
     if p.eat(T::LBrace) {
         node(p, N::Anims, |p| {
             p.term_list(Some(T::RBrace), |p| {

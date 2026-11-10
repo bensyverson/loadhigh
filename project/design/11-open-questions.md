@@ -526,3 +526,27 @@ A creature in the music app wears a hat and one trick's accessory, per pattern (
 **Ruled 2026-11-10 (rulings ▸ Thirty-seventh round 4): (a). Ben: "Sounds good." Applied the same day to 04 §7 ▸ Speed and 05-kernel-draw.md ▸ The trickle and Cost.**
 
 Tile streaming takes ⌊(B − w) ÷ 21⌋ tiles a tick with the group header H = 8 in w, so 7 with nothing else written (04 §7 ▸ Tile data under `seamless`). Two older rules give 8 at W = 0 with no header: 04 §7 ▸ Fonts in text ▸ Speed, and [05-kernel-draw.md](05-kernel-draw.md) ▸ The trickle, k = ⌊(B − W) ÷ 21⌋. By 04's own charges 8 × 21 + 8 = 176 is over B = 170. Options: (a) **both count H, so 7 tiles a tick, and the canvas's worked figures (a wipe of `pad` in 24 ticks) are redone**; (b) the header is not charged to a lane whose only entries are tile data. **Recommendation: (a)**: one rule for every tile copy. Spike S14's drain did 200 charged bytes with no audio driver in VBlank, so there may be room to raise B instead; that is a measurement on the real runtime, not a ruling.
+
+### 94. What does `goto X fade N`, with no `seamless`, report? (found 2026-11-10, leaf `WjOBei`) — the builder's choice, awaiting Ben
+
+**Built 2026-11-10: (a), D-SYNTAX at `fade` (02 ▸ Revision 24).**
+
+`fade N` belongs only after `seamless` (02 ▸ Revision 23), and an author who knows `cut fade N` may write `goto Options fade 4`. Options: (a) **plain D-SYNTAX, `unexpected fade; expected …`**, what both syntax checkers say with no rule added; (b) a named code with a fix, D-FADE-NEEDS-SEAMLESS, `goto Options fade 4 fades only a seamless change` fixed to `goto Options seamless fade 4`, which needs a row in 08, a catalog entry, a help page and the same recovery in both parsers; (c) accept it as `cut fade N { goto X }`, a second spelling of one thing. **Chosen: (a)**: conservative and reversible, since a named code can replace a D-SYNTAX later without changing what parses. Its cost: the message names what was expected, not the fix.
+
+### 95. May a line start with `part`? (found 2026-11-10, leaf `WjOBei`) — the builder's choice, awaiting Ben
+
+**Built 2026-11-10: (a), parts on the frame list's line (02 ▸ Revision 24).**
+
+02's production for a sprite's parts holds no line break, and the newline rule ends the declaration at the frame list's `)`, since it looks only at the token before a newline. A sprite with three parts is then one long logical line, written wrapped inside its variant lists (05-kernel-sequencer.md ▸ What it looks like in a program, where every line of a row sprite ends in `(`); the proposal showed each part on a line of its own. Options: (a) **as written: no break before `part`**; (b) a break before `part` allowed, as before `every` in `animtiles` (Revision 9); here that is not free, because a sprite's parts are optional and the item may end at the `)`: Lark's LALR(1) cannot tell a terminator from a continuation without seeing the word after it, so the newline rule would need a look ahead (a TERM dropped when the next line starts with `part` after a sprite's frame list) in both checkers, which 02 ▸ Lexical rules says the rule never does. **Chosen: (a)**: conservative and reversible, since allowing a break later breaks no program. **Recommendation for Ben: (b)**, if one look ahead in the newline rule is acceptable; the four row sprites read badly without it.
+
+### 96. May a part's enum be written as a type? (found 2026-11-10, leaf `WjOBei`) — the builder's choice, awaiting Ben
+
+**Built 2026-11-10: (a), inferred only; a written one is D-PART-TYPE-WRITTEN (03 ▸ Revision 26, 08 ▸ Revision 25).**
+
+03 names a part's enum `lead.Hat` for `part hat` of sprite `lead`. Options: (a) **inferred only in edition 1**: `var look = lead.hat` and `lead.hat = .narrow` work, and `lead.Hat` in a type annotation or after `as` is refused, D-PART-TYPE-WRITTEN; (b) nameable wherever a type stands, `var kept: lead.Hat = .bare`, `n as lead.Hat`; it commits to the `sprite.Capitalized` spelling, and a qualified name whose head is a sprite becomes a type path the resolver must know. **Chosen: (a)**: conservative and reversible, since a program written for (a) is legal under (b). Its cost is real: a top-level `var` needs a written type, so a look kept across scenes (04 §7 ▸ Sprite parts: "keeps it in a `var` and assigns it back") is kept as a number and turned back with a `match` (question 97); and D-TYPE-MISMATCH's remedy, `convert it (as)`, points at a cast this choice refuses.
+
+### 97. How does a number a song stores become a part's variant? (found 2026-11-10, leaf `WjOBei`) — the builder's choice, awaiting Ben
+
+**Built 2026-11-10: (a), a `match` the program writes.**
+
+The sequencer's song stores a part's hat as a `u8` and its trick as `Trick`; the program sets each row sprite's `hat` and `trick` from them after `dress`. Options: (a) **no conversion in the language: the program matches**, `match pt.hat { 0 => { lead.hat = .eighth }, … }`, one arm a variant; (b) an integer to a part's enum with `as`, interpreter-checked like `min(part.hat, 2) as sound.Duty` (05-kernel-sequencer.md ▸ Typing notes), which needs question 96's (b); (c) a built-in that sets a part by variant index, `lead.hat = lead.Hat(n)`, a new form. **Chosen: (a)**: no new rule, and reversible. Its cost, measured on the example: `wear` is four procs of ten lines (05-kernel-sequencer.md ▸ What it looks like in a program), where (b) would make each `match pt.hat` one line; the `Trick` to accessory match stays under any option, since the two enums are different types.

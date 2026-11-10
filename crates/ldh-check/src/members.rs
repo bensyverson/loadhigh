@@ -132,6 +132,9 @@ impl<'a> Checker<'a, '_> {
                 self.member_type(&t, member)
             }
             Def::Module => self.std_value(d, at, member_name),
+            Def::Asset(crate::ty::AssetKind::Sprite) => {
+                self.syms.sprite_member(d, member).unwrap_or(Ty::Unknown)
+            }
             _ => Ty::Unknown,
         }
     }

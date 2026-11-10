@@ -8,8 +8,11 @@ mod decl;
 mod expr;
 mod forms;
 mod node;
+mod sprite;
 mod stmt;
 mod table;
+
+pub use sprite::{GotoStmt, SpritePart};
 
 pub use decl::{
     Binding, Callable, FieldDecl, Handler, Param, ProtoField, SpritesDecl, Trigger, Variant,

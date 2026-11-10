@@ -12,7 +12,7 @@ use super::storage::{ACTORS, Storage, builtin_read};
 use crate::builtins;
 use crate::program::Resolution;
 use crate::symbols::{Def, FieldSig};
-use crate::ty::Ty;
+use crate::ty::{AssetKind, Ty};
 
 /// One step of a path.
 #[derive(Clone, Copy)]
@@ -109,6 +109,18 @@ impl Scope<'_, '_> {
                 Def::Protocol => {
                     let ty = Ty::Array(Box::new(Ty::Protocol(base.into())), 0);
                     (Some(ACTORS), ty, steps)
+                }
+                // A part, or a parted sprite's `pending`: a field of the
+                // sprite, `lead.hat` (04 §7 ▸ Sprite parts).
+                Def::Asset(AssetKind::Sprite)
+                    if matches!(steps.first(), Some(Step::Field(f))
+                        if syms.sprite_member(base, f).is_some()) =>
+                {
+                    let Some((Step::Field(f), rest)) = steps.split_first() else {
+                        return unknown();
+                    };
+                    let ty = syms.sprite_member(base, f).unwrap_or(Ty::Unknown);
+                    (Some(field_of(base, f)), ty, rest)
                 }
                 Def::Const | Def::Table | Def::Asset(_) | Def::Enum | Def::Record => {
                     // Constants: read, never written (D-ROM-WRITE and

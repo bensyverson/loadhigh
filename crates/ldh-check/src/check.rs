@@ -192,6 +192,12 @@ impl<'a, 's> Checker<'a, 's> {
                 self.report(Code::OptionalValue, start, end, &[("ty", text)]);
                 Ty::Unknown
             }
+            Err(TypeError::PartType {
+                sprite,
+                part,
+                start,
+                end,
+            }) => self.part_type_written(sprite, part, start, end),
         }
     }
 

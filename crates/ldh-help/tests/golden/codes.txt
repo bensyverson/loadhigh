@@ -100,6 +100,9 @@ ldh help <CODE> shows one code's page:
   D-VARIABLE-FONT-FIXED-ONLY       error    {stmt} is in {place}; {rule}, and {font} is variable
   D-SPEED-FIXED-FONT               error    {stmt} has speed {speed}, but it draws in fixed font {font}, which draws at once
   D-UNKNOWN-DECOMPOSED             error    {string} holds {base} followed by {mark}, a combining mark the composition table does not join to {base}
+  D-BUILTIN-READONLY               error    {place} is read-only; the runtime sets it
+  D-PART-NAME-TAKEN                error    part {part} of sprite {sprite} has the name of {other}
+  D-PART-TYPE-WRITTEN              error    {ty} is the type of {sprite}.{part}, which edition 1 infers; a program does not write it
   W-INEXACT-LITERAL                warning  {literal} is not exact in {ty}; using {value} ({num}/256); neighbor {neighbor} ({neighbor_num}/256)
   W-SHIFT-SIGNED-DIVIDE            warning  {expr} shifts a signed {ty} and feeds arithmetic; it floors (-1 >> {n} is -1) where {quotient} truncates (0)
   W-TEXT-OVERFLOWS                 warning  the template at :{line} can expand to {max} characters ({why}); {box_decl} holds {room}

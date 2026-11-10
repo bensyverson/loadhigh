@@ -501,6 +501,18 @@ catalog! {
         "{string} holds {base} followed by {mark}, a combining mark the composition table does not join to {base}",
         "write the composed character, or draw the cluster as a named glyph and write it by its name",
         [("string", "\"Cafe…\""), ("base", "e"), ("mark", "U+0331")];
+    BuiltinReadonly = "D-BUILTIN-READONLY", Never,
+        "{place} is read-only; the runtime sets it",
+        "read it instead, as in wait until !{place}",
+        [("place", "lead.pending")];
+    PartNameTaken = "D-PART-NAME-TAKEN", Never,
+        "part {part} of sprite {sprite} has the name of {other}",
+        "rename the part",
+        [("part", "sing"), ("sprite", "lead"), ("other", "its frame sing")];
+    PartTypeWritten = "D-PART-TYPE-WRITTEN", Never,
+        "{ty} is the type of {sprite}.{part}, which edition 1 infers; a program does not write it",
+        "let it be inferred, var look = {sprite}.{part}, or keep a number and match on it to assign a variant",
+        [("ty", "lead.Hat"), ("sprite", "lead"), ("part", "hat")];
 
     InexactLiteral = "W-INEXACT-LITERAL", Always,
         "{literal} is not exact in {ty}; using {value} ({num}/256); neighbor {neighbor} ({neighbor_num}/256)",

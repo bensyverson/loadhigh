@@ -7,8 +7,12 @@ use crate::ty::{Arith, IntTy, Ty, arith};
 /// Built-in names a declaration may not shadow anywhere (02 ▸ Lexical
 /// rules: D-SHADOWS-BUILTIN; rulings ▸ Twenty-ninth round 10).
 pub const GLOBAL_GUARDED: &[&str] = &[
-    "camera", "held", "pressed", "released", "it", "line", "ticks",
+    "camera", "held", "pressed", "released", "it", "line", "ticks", "loading",
 ];
+
+/// Built-in values a program reads and the runtime sets
+/// (D-BUILTIN-READONLY). `ticks` is read-only too and not yet refused.
+pub const READ_ONLY: &[&str] = &["loading"];
 
 /// An actor's own built-ins, which a declaration may not shadow inside an
 /// actor; elsewhere they name nothing for it to hide (Twenty-ninth round
@@ -50,6 +54,9 @@ pub fn actor_field(name: &str) -> Option<Ty> {
 pub fn value(name: &str) -> Option<Ty> {
     Some(match name {
         "ticks" => Ty::Int(IntTy::U32),
+        // Whether the current scene's tiles and map are still streaming in
+        // after a seamless change (03; 04 §7 ▸ Tile data under `seamless`).
+        "loading" => Ty::Bool,
         "camera" | "held" | "pressed" | "released" | "it" | "line" | "self" | "none" | "screen"
         | "reg" | "oam" | "bg" | "fixed" => Ty::Unknown,
         // The ROM's tear and lag counters, which tests read (04 ▸ 7, 11).

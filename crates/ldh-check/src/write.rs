@@ -9,7 +9,7 @@ use ldh_syntax::ast::{AssignStmt, BinOp, Expr, Node, Place, PlaceSeg};
 use crate::check::{Checker, LocalKind, Owner};
 use crate::program::Resolution;
 use crate::symbols::Def;
-use crate::ty::Ty;
+use crate::ty::{AssetKind, Ty};
 use crate::{binary, builtins};
 
 impl<'a> Checker<'a, '_> {
@@ -142,11 +142,20 @@ impl<'a> Checker<'a, '_> {
                         .map_or(Ty::Unknown, |x| x.ty.clone());
                     return self.walk_segments(t, &segs[1..], text, p.0.range().0, write);
                 }
+                Def::Asset(AssetKind::Sprite) => {
+                    if let Some(t) = self.sprite_place(base.text, &segs, text, p.0, write) {
+                        let start = p.0.range().0;
+                        return self.walk_segments(t, &segs[1..], text, start, write);
+                    }
+                    self.def_value(def, base, p.0)
+                }
                 d => self.def_value(d, base, p.0),
             };
         } else {
             if builtins::value(base.text).is_none() {
                 self.unknown(base);
+            } else if write && segs.is_empty() && builtins::READ_ONLY.contains(&base.text) {
+                self.report_at(Code::BuiltinReadonly, p.0, &[("place", base.text)]);
             }
             ty = Ty::Unknown;
         }

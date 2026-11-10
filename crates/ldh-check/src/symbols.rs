@@ -97,6 +97,8 @@ pub struct Symbols<'a> {
     pub pools: HashMap<&'a str, &'a str>,
     /// Each table's row record.
     pub tables: HashMap<&'a str, &'a str>,
+    /// Each parted sprite's parts, in order (parts.rs).
+    pub sprite_parts: HashMap<&'a str, Vec<crate::parts::PartSig<'a>>>,
     /// Each embedded std module the program uses, by the name it is
     /// reached by; its items are in the maps above as `m.item`
     /// (std_modules.rs).
@@ -108,6 +110,14 @@ pub struct Symbols<'a> {
 pub enum TypeError<'a> {
     Unknown {
         name: &'a str,
+        start: usize,
+        end: usize,
+    },
+    /// A part's enum written as a type (D-PART-TYPE-WRITTEN): its sprite
+    /// and part, and where.
+    PartType {
+        sprite: &'a str,
+        part: &'a str,
         start: usize,
         end: usize,
     },
@@ -260,6 +270,15 @@ impl<'a> Symbols<'a> {
                 };
                 let base = if let Some(member) = self.std_type(head, &path, t) {
                     member?
+                } else if let Some((sprite, part)) = self.part_of_type(&path) {
+                    // A part's enum is inferred, never written, in edition
+                    // 1 (open question 96).
+                    return Err(TypeError::PartType {
+                        sprite,
+                        part,
+                        start,
+                        end,
+                    });
                 } else if path.len() > 1 {
                     // `foes.Index`, `tbl.Row`, `tiles.Tile`, the type of a
                     // module ldh-std does not embed: the head must exist;
@@ -442,6 +461,7 @@ impl<'a> Symbols<'a> {
                     self.kinds.entry(kind.text).or_default().pool = Some(name);
                 }
             }
+            ItemKind::Sprite => self.fill_sprite(name, item),
             ItemKind::Table => {
                 if let Some(row) = item.table_type() {
                     self.tables.insert(name, row.syntax().text());

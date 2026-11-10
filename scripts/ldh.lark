@@ -71,7 +71,12 @@ legend_entry: CHAR ":" (IDENT | IDENT? "spawn" IDENT ("(" args ")")? ("in" IDENT
 ?asset: sprite | tiles | animtiles | picture | font | sfx | song | palette | tilepal
 // An override names its target (`dmg "hero.dmg.png"`); `ldh check` (not this grammar checker) checks the name against
 // the Target enum (rulings ▸ Twelfth round 20, R6).
-sprite: "sprite" IDENT SIZE ("from" STRING (IDENT STRING)*)? "(" IDENT ("," IDENT)* ")" anims?
+// Parts (rulings ▸ Thirty-seventh round 2 and 3; 04 §7 ▸ Sprite parts) follow the frame list on
+// its line: the first takes no `from` (its variants are the rows of the sprite's own sheet) and
+// every later part names its sheet (09 ▸ Sprite parts). `part` is contextual, a keyword only here.
+sprite: "sprite" IDENT SIZE ("from" STRING (IDENT STRING)*)? "(" IDENT ("," IDENT)* ")" (first_part later_part*)? anims?
+first_part: "part" IDENT "(" IDENT ("," IDENT)* ")"
+later_part: "part" IDENT "from" STRING "(" IDENT ("," IDENT)* ")"
 anims: "{" (anim_def (TERM anim_def)*)? TERM? "}"
 anim_def: IDENT ":" "[" IDENT ("," IDENT)* "]" ("every" INT)?
 tiles: "tiles" IDENT ("from" STRING)? "(" IDENT ("," IDENT)* ")"
@@ -200,7 +205,9 @@ continue_stmt: "continue"
 return_stmt: "return" expr?
 spawn_stmt: "spawn" IDENT ("(" args ")")? ("in" IDENT)? ("else" block)?
 kill_stmt: "kill" expr?
-goto_stmt: "goto" IDENT "seamless"?
+// `fade N` only after `seamless` (rulings ▸ Thirty-seventh round 1 and 3; 04 §7 ▸ Tile data
+// under `seamless`); `goto X fade N` does not parse (open question 94).
+goto_stmt: "goto" IDENT ("seamless" ("fade" INT)?)?
 emit_stmt: "emit" IDENT ("(" args ")")?
 play_stmt: "play" IDENT
 music_stmt: "music" (IDENT | "stop" | "pause")

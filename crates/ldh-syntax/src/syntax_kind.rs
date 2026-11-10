@@ -30,6 +30,9 @@ pub enum NodeKind {
     LegendEntry,
     Sprite,
     SpriteOverride,
+    /// `part hat from "hats.png" (bare, wide)` (rulings ▸ Thirty-seventh
+    /// round 2 and 3).
+    SpritePart,
     Anims,
     AnimDef,
     Tiles,

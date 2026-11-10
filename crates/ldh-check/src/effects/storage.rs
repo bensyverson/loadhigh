@@ -116,6 +116,15 @@ impl Scope<'_, '_> {
                         field: field.to_owned(),
                     })];
                 }
+                // A part of a sprite, or its `pending` (04 §7 ▸ Sprite parts).
+                Some(Resolution::Item(Def::Asset(AssetKind::Sprite)))
+                    if self.program.symbols.sprite_member(name, field).is_some() =>
+                {
+                    return vec![Storage::Target(Target::Field {
+                        owner: name.to_owned(),
+                        field: field.to_owned(),
+                    })];
+                }
                 // A constant's member, or a name whose own read already says
                 // what this reads (a module's: Unknown).
                 Some(Resolution::Item(d)) if !matches!(d, Def::Kind | Def::Var) => {
@@ -225,8 +234,9 @@ pub(crate) fn builtin_read(name: &str) -> Option<Storage> {
     match name {
         // The input sample and the tick count are fixed for the tick
         // (04 ▸ 3); a band's line for the band; `self` is the body's own
-        // reference; `none` a literal.
-        "ticks" | "held" | "pressed" | "released" | "line" | "self" | "none" => None,
+        // reference; `none` a literal; `loading` changes only as the
+        // queue drains, between ticks (04 §7 ▸ Tile data under `seamless`).
+        "ticks" | "held" | "pressed" | "released" | "line" | "self" | "none" | "loading" => None,
         "camera" => Some(Storage::Target(Target::Device(Device::Camera))),
         "bg" => Some(Storage::Target(Target::Device(Device::Background))),
         _ => Some(Storage::Unknown),

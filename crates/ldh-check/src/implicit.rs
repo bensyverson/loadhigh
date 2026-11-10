@@ -196,7 +196,10 @@ impl<'a> Checker<'a, '_> {
     /// Whether the enum or union has a member or variant named `name`.
     pub fn has_member(&self, members: Members<'_>, name: &str) -> bool {
         match members {
-            Members::Enum(e) => self.syms.enums.get(e).is_some_and(|ms| ms.contains(&name)),
+            Members::Enum(e) => self
+                .syms
+                .enum_members(e)
+                .is_some_and(|ms| ms.contains(&name)),
             Members::Union(u) => self
                 .syms
                 .unions
@@ -208,7 +211,7 @@ impl<'a> Checker<'a, '_> {
     /// D-UNKNOWN-NAME for member `name` that type `ty` lacks, named with its
     /// type (`Dir.sideways`), the nearest members suggested.
     pub fn unknown_member(&mut self, ty: &str, name: Name<'a>) {
-        let members: Vec<&str> = match self.syms.enums.get(ty) {
+        let members: Vec<&str> = match self.syms.enum_members(ty) {
             Some(ms) => ms.clone(),
             None => self
                 .syms

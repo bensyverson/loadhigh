@@ -235,6 +235,9 @@ impl<'a> Checker<'a, '_> {
         }
         match self.def_name(n) {
             Some(def) => self.def_value(def, name, n.0),
+            // Built-in values read as Unknown until leaf Y4AjbJ types them;
+            // `loading` is typed already, as its rules need (03).
+            None if name.text == "loading" => Ty::Bool,
             None => Ty::Unknown,
         }
     }

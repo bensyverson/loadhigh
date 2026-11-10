@@ -95,6 +95,11 @@ impl<'a> Checker<'a, '_> {
                 self.label = format!("game {name}");
                 self.game_target(item, name);
             }
+            ItemKind::Sprite => {
+                self.owner = Owner::Top;
+                self.label = format!("sprite {name}");
+                self.part_names(item, name);
+            }
             ItemKind::Rng => {
                 self.owner = Owner::Top;
                 self.label = format!("rng {name}");

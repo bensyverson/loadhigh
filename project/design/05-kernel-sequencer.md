@@ -2,7 +2,7 @@
 
 Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md), under [05-runtime-kernels.md](05-runtime-kernels.md) ▸ Kernels. Written 2026-11-10 (leaf `5vUXyz`) for the example-games test (leaf `TLRpK3`), on the model of [05-kernel-shmup.md](05-kernel-shmup.md) and, for a surface that is still a proposal, [05-kernel-draw.md](05-kernel-draw.md). Revised the same day (leaf `9BWfvG`) when the example changed from a hex tracker to a band of creatures.
 
-**Status: the sound service and the kernel's five questions are ruled, and the bodies follow all five.** Ben ruled questions 86 to 90 on 2026-11-10 (rulings ▸ Thirty-sixth round 25 to 29). The fifth named the kernel `std.sequencer`; it was `std.tracker`, and this file `05-kernel-tracker.md`, until Revision 4. Ben ruled how a program plays the sound channels, who owns a voice, and what an effect is (questions 74, 75 and 77; rulings ▸ Thirty-fourth round 9, Thirty-fifth round 1). He then ruled that the music example is not a hex tracker but a band of creatures a child plays in (rulings ▸ Thirty-fourth round 10, Thirty-fifth round 5, Thirty-sixth round; [the interface](../2026-11-10-music-app-interface.md)), and `std.sequencer` below is redesigned for that. Nothing here is in parts 02 to 09 yet; ▸ Where it lands lists what each would gain. The bodies below parse and their names resolve today (▸ What was checked; a clean `ldh check` does not yet prove typing, gotchas 2026-11-10); the one new piece of syntax, the scene declaration `voices`, does not, and is shown in prose and in a comment.
+**Status: the sound service and the kernel's five questions are ruled, and the bodies follow all five.** Ben ruled questions 86 to 90 on 2026-11-10 (rulings ▸ Thirty-sixth round 25 to 29). The fifth named the kernel `std.sequencer`; it was `std.tracker`, and this file `05-kernel-tracker.md`, until Revision 4. Ben ruled how a program plays the sound channels, who owns a voice, and what an effect is (questions 74, 75 and 77; rulings ▸ Thirty-fourth round 9, Thirty-fifth round 1). He then ruled that the music example is not a hex tracker but a band of creatures a child plays in (rulings ▸ Thirty-fourth round 10, Thirty-fifth round 5, Thirty-sixth round; [the interface](../2026-11-10-music-app-interface.md)), and `std.sequencer` below is redesigned for that. Nothing here is in parts 02 to 09 yet; ▸ Where it lands lists what each would gain. The bodies below parse and their names resolve today (▸ What was checked; a clean `ldh check` does not yet prove typing, gotchas 2026-11-10); the one new piece of syntax, the scene declaration `voices`, does not, and is shown in prose and in a comment. **Revision 5 (2026-11-10, leaf `WjOBei`):** the example is now the app's four scenes, Stage, Chooser, Flair and Options, changed with `goto … seamless fade 4`, and its four row sprites have parts that `wear` sets after `dress` (rulings ▸ Thirty-seventh round; 04 §7); both pieces of syntax parse and check.
 
 Evidence markers are the design set's: **[V]** verified against a named source, **[I]** inference with the arithmetic shown, **[R]** recollection.
 
@@ -125,38 +125,171 @@ Finer timing would mean running the player from the timer interrupt, outside the
 
 ## What it looks like in a program
 
-The music app's band view and creature view, cut down to one creature. `voices all` cannot be parsed yet, so it is a comment here. The program also declares `sprite froggy 32x32 (rest, sing)`.
+The music app as four scenes (rulings ▸ Thirty-seventh round 1; 04 §7 ▸ Tile data under `seamless`): **Stage**, the band view and the creature view, which are one scene with two modes; **Chooser**, who plays the picked row; **Flair**, the pattern's hat and trick for the picked row; and **Options**, the song's key and tempo. Select walks Stage, Chooser, Flair, Options and back to Stage, and B leaves any of the other three for Stage; the real app's buttons are the [interface](../2026-11-10-music-app-interface.md)'s. Every change is `goto … seamless fade 4`, so ticks never stop and each scene steps the song from its own `every frame` (`run`). The four rows are four sprites, each with three parts (04 §7 ▸ Sprite parts): who stands there, the hat and the trick's accessory. After `dress` changes a pattern's flair, and whenever the pattern shown turns, `wear` sets the row's parts from the pattern. `voices all` cannot be parsed yet, so it is a comment here.
 
 ```ldh
 use std.sound
 use std.sequencer
 
+// A row of the band: who stands there, the hat (the wave's shape) and the trick's accessory,
+// each a part drawn over both poses. A part's variant list may wrap after its `(`, not before `part`.
+sprite lead 32x32 from "lead.png" (rest, sing) part who (
+  froggy, mimi, moss) part hat from "lead-hats.png" (
+  eighth, quarter, half) part trick from "lead-tricks.png" (
+  plain, shades, phones, bowtie, feather, patch)
+sprite harmony 32x32 from "harmony.png" (rest, sing) part who (
+  bun, amelia, sophia) part hat from "harmony-hats.png" (
+  eighth, quarter, half) part trick from "harmony-tricks.png" (
+  plain, shades, phones, bowtie, feather, patch)
+sprite bass 32x32 from "bass.png" (rest, sing) part who (
+  breadcat, huggy, zoey) part hat from "bass-hats.png" (
+  triangle, saw, round, square) part trick from "bass-tricks.png" (
+  plain, shades, phones, bowtie, feather, patch)
+sprite drums 32x32 from "drums.png" (rest, sing) part who (
+  pip, rumble, tock) part hat from "drums-hats.png" (
+  hiss, buzz) part trick from "drums-tricks.png" (
+  plain, shades, phones, bowtie, feather, patch)
+
 var piece: sequencer.Song saved                // the song: 1,159 bytes, in the save record
 var deck: sequencer.Player
-var who: u8 = 0                              // the part picked, 0 to 3
-var close: bool = false                      // false: the band view; true: the creature view
-var place: u8 = 7                            // the row picked in the creature view, 0 to 13
+var pick: u8 = 0                             // the row picked, 0 to 3
+var close: bool = false                      // the Stage's mode: false the band view, true the creature view
+var place: u8 = 7                            // the row of notes picked in the creature view, 0 to 13
+var worn: u8 = 8                             // the pattern the band is dressed for; 8: none yet
 
-actor Froggy 32x32 sprite froggy {           // the lead; the other three differ only in their part and art
+// ---- the band ---------------------------------------------------------------------------------
+
+fn high(i: u8) -> px {                       // a row's height on screen, one pixel down on the beat
+  var y: px = 16 + 32 * i
+  if sequencer.bop(deck) && sequencer.awake(piece, deck, i) { y += 1 }
+  return y
+}
+
+fn singing(i: u8) -> bool { return sequencer.sounding(deck, i) && sequencer.awake(piece, deck, i) }
+
+actor Lead 32x32 sprite lead {
   every frame {
-    var y: px = 16
-    if sequencer.bop(deck) && sequencer.awake(piece, deck, 0) { y = 17 }   // one pixel down on the beat
-    pos = (0, y)
-    if sequencer.sounding(deck, 0) && sequencer.awake(piece, deck, 0) { frame = froggy.sing } else { frame = froggy.rest }
+    pos = (0, high(0))
+    if singing(0) { frame = lead.sing } else { frame = lead.rest }
   }
 }
 
+actor Harmony 32x32 sprite harmony {
+  every frame {
+    pos = (0, high(1))
+    if singing(1) { frame = harmony.sing } else { frame = harmony.rest }
+  }
+}
+
+actor Bass 32x32 sprite bass {
+  every frame {
+    pos = (0, high(2))
+    if singing(2) { frame = bass.sing } else { frame = bass.rest }
+  }
+}
+
+actor Drums 32x32 sprite drums {
+  every frame {
+    pos = (0, high(3))
+    if singing(3) { frame = drums.sing } else { frame = drums.rest }
+  }
+}
+
+proc show(i: u8) {                           // one row's creature, for a scene that shows only the picked row
+  match i & 3 {
+    0 => { spawn Lead(pos: (64, 48)) }
+    1 => { spawn Harmony(pos: (64, 48)) }
+    2 => { spawn Bass(pos: (64, 48)) }
+    _ => { spawn Drums(pos: (64, 48)) }
+  }
+}
+
+// ---- dressing the band: a part's variant from what the song stores ---------------------------
+
+proc wear(i: u8) {                           // row i shows who plays it and the flair of the pattern shown
+  let pt = piece.patterns[deck.shown].parts[i & 3]
+  let who = piece.lineup[i & 3]
+  match i & 3 {
+    0 => { wear_lead(who, pt) }
+    1 => { wear_harmony(who, pt) }
+    2 => { wear_bass(who, pt) }
+    _ => { wear_drums(who, pt) }
+  }
+}
+
+proc wear_lead(who: u8, pt: sequencer.Part) {
+  match who { 0 => { lead.who = .froggy }, 1 => { lead.who = .mimi }, _ => { lead.who = .moss } }
+  match pt.hat { 0 => { lead.hat = .eighth }, 1 => { lead.hat = .quarter }, _ => { lead.hat = .half } }
+  match pt.trick {
+    .plain => { lead.trick = .plain }
+    .arp => { lead.trick = .shades }
+    .echo => { lead.trick = .phones }
+    .swing => { lead.trick = .bowtie }
+    .bend => { lead.trick = .feather }
+    .sync => { lead.trick = .patch }
+  }
+}
+
+proc wear_harmony(who: u8, pt: sequencer.Part) {
+  match who { 0 => { harmony.who = .bun }, 1 => { harmony.who = .amelia }, _ => { harmony.who = .sophia } }
+  match pt.hat { 0 => { harmony.hat = .eighth }, 1 => { harmony.hat = .quarter }, _ => { harmony.hat = .half } }
+  match pt.trick {
+    .plain => { harmony.trick = .plain }
+    .arp => { harmony.trick = .shades }
+    .echo => { harmony.trick = .phones }
+    .swing => { harmony.trick = .bowtie }
+    .bend => { harmony.trick = .feather }
+    .sync => { harmony.trick = .patch }
+  }
+}
+
+proc wear_bass(who: u8, pt: sequencer.Part) {
+  match who { 0 => { bass.who = .breadcat }, 1 => { bass.who = .huggy }, _ => { bass.who = .zoey } }
+  match pt.hat { 0 => { bass.hat = .triangle }, 1 => { bass.hat = .saw }, 2 => { bass.hat = .round }, _ => { bass.hat = .square } }
+  match pt.trick {
+    .plain => { bass.trick = .plain }
+    .arp => { bass.trick = .shades }
+    .echo => { bass.trick = .phones }
+    .swing => { bass.trick = .bowtie }
+    .bend => { bass.trick = .feather }
+    .sync => { bass.trick = .patch }
+  }
+}
+
+proc wear_drums(who: u8, pt: sequencer.Part) {
+  match who { 0 => { drums.who = .pip }, 1 => { drums.who = .rumble }, _ => { drums.who = .tock } }
+  match pt.hat { 0 => { drums.hat = .hiss }, _ => { drums.hat = .buzz } }
+  match pt.trick {
+    .plain => { drums.trick = .plain }
+    .arp => { drums.trick = .shades }
+    .echo => { drums.trick = .phones }
+    .swing => { drums.trick = .bowtie }
+    .bend => { drums.trick = .feather }
+    .sync => { drums.trick = .patch }
+  }
+}
+
+proc run() {                                 // every scene, every tick: the song goes on, dressed for its pattern
+  sequencer.step(&deck, piece)
+  if deck.shown != worn {
+    worn = deck.shown
+    for i in 0..4 { wear(i) }
+  }
+}
+
+// ---- Stage: the band view and the creature view -------------------------------------------------
+
 proc label(row: u8) {                        // a row of the creature view: its note's name, "C4" or "F#5"
-  let n = sequencer.row_tone(piece, who, 13 -| row)
+  let n = sequencer.row_tone(piece, pick, 13 -| row)
   text "{sequencer.keys[sequencer.key_of(n)].name}{sequencer.octave_of(n)}" at (0, 4 + row)
 }
 
-scene Band {
-  // voices all                              (this scene plays all four voices itself)
+scene Stage {
+  // voices all                              (each scene plays all four voices itself)
   every frame {
-    sequencer.step(&deck, piece)
-    if close && held.a { sequencer.hold(&piece, &deck, who) } else { sequencer.lift(&deck, who) }
-    if close && held.b && deck.playing { sequencer.erase(&piece, &deck, who) }
+    run()
+    if close && held.a { sequencer.hold(&piece, &deck, pick) } else { sequencer.lift(&deck, pick) }
+    if close && held.b && deck.playing { sequencer.erase(&piece, &deck, pick) }
   }
   on press start {
     if deck.playing {
@@ -169,36 +302,119 @@ scene Band {
   on press right { sequencer.shift(&deck, piece, true) }     // a pattern while playing, a step while paused
   on press left { sequencer.shift(&deck, piece, false) }
   on press up {
-    if close { place = min(place + 1, 13) } else { who = (who + 3) & 3 }
+    if close { place = min(place + 1, 13) } else { pick = (pick + 3) & 3 }
   }
   on press down {
-    if close { place = place -| 1 } else { who = (who + 1) & 3 }
+    if close { place = place -| 1 } else { pick = (pick + 1) & 3 }
   }
-  on press a {                               // put in: a note, or the creature
-    if close { sequencer.tap(&piece, &deck, who, place) } else { sequencer.sit(&piece, &deck, who, false) }
-  }
-  on press b {                               // take out
-    let k = deck.step
-    if !close { sequencer.sit(&piece, &deck, who, true) }
-    if close && !deck.playing { sequencer.clear(&piece, &deck, who, k) }
-  }
-  on press select {                          // the real app tells a tap from a hold, which opens the options
-    close = !close
+  on press a {                               // the band view: wake the creature, then open its view; the creature view: a note
     if close {
+      sequencer.tap(&piece, &deck, pick, place)
+    } else if !sequencer.awake(piece, deck, pick) {
+      sequencer.sit(&piece, &deck, pick, false)
+    } else {
+      close = true
       for r in 0..14 { label(r) }
     }
   }
+  on press b {                               // take out
+    let k = deck.step
+    if !close { sequencer.sit(&piece, &deck, pick, true) }
+    if close && !deck.playing { sequencer.clear(&piece, &deck, pick, k) }
+  }
+  on press select {
+    if close { close = false } else { goto Chooser seamless fade 4 }
+  }
+  spawn Lead(pos: (0, 16))
+  spawn Harmony(pos: (0, 48))
+  spawn Bass(pos: (0, 80))
+  spawn Drums(pos: (0, 112))
+  loop { yield }
+}
+
+// ---- Chooser: who plays the picked row ----------------------------------------------------------
+
+scene Chooser {
+  every frame { run() }
+  on press right when !loading {             // the next of the row's three creatures; the look changes in view
+    piece.lineup[pick] = (piece.lineup[pick] + 1) % 3
+    wear(pick)                               // the program also copies the creature's Inst into the song from its own cast
+  }
+  on press a { goto Stage seamless fade 4 }
+  on press b { goto Stage seamless fade 4 }
+  on press select { goto Flair seamless fade 4 }
+  show(pick)
+  loop { yield }
+}
+
+// ---- Flair: the pattern's hat and trick for the picked row --------------------------------------
+
+fn trick_of(n: u8) -> sequencer.Trick {
+  match n {
+    0 => { return .plain }
+    1 => { return .arp }
+    2 => { return .echo }
+    3 => { return .swing }
+    4 => { return .bend }
+    _ => { return .sync }
+  }
+  return .plain
+}
+
+scene Flair {
+  hat: u8 = 0                                // the hat and trick being tried, by number as the song stores them
+  trick: u8 = 0
+  every frame { run() }
+  on press up when !loading {
+    hat = (hat + 1) % 4
+    sequencer.dress(&piece, &deck, pick, hat, trick_of(trick))
+    wear(pick)                               // the row's sprite shows it as soon as the tiles land
+  }
+  on press right when !loading {
+    trick = (trick + 1) % 6
+    sequencer.dress(&piece, &deck, pick, hat, trick_of(trick))
+    wear(pick)
+  }
+  on press b { goto Stage seamless fade 4 }
+  on press select { goto Options seamless fade 4 }
+  hat = piece.patterns[deck.shown].parts[pick].hat
+  show(pick)
+  loop { yield }
+}
+
+// ---- Options: the song's key and tempo -------------------------------------------------------
+
+proc options() {
+  text "KEY {sequencer.keys[piece.key].name}  " at (2, 4)
+  text "TEMPO {piece.tempo}  " at (2, 6)
+}
+
+scene Options {
+  every frame { run() }
+  on press right { piece.key = (piece.key + 1) % 12; options() }
+  on press left { piece.key = (piece.key + 11) % 12; options() }
+  on press up { piece.tempo = min(piece.tempo + 1, 12); options() }
+  on press down { piece.tempo = piece.tempo -| 1; options() }
+  on press b { goto Stage seamless fade 4 }
+  on press select { goto Stage seamless fade 4 }
+  options()
+  loop { yield }
+}
+
+scene Begin {                                // power-on: the song comes back, and the band starts playing
   let loaded = restore(0)
   if !loaded { sequencer.reset(&piece) }
   sequencer.rewind(&deck)                      // pattern 1, step 1, whatever song came back
-  spawn Froggy(pos: (0, 16))
   sequencer.resume(&deck)
-  loop { yield }
+  goto Stage seamless
 }
+
+start Begin
 ```
 
-Every effect is visible where it happens: `&deck` is the player that gets stepped, `piece` is read by the engine and written only by the calls that take `&piece`, each of which is a thing the player did with a button. The creature is a sprite, so its bop costs no writes.
+Every effect is visible where it happens: `&deck` is the player that gets stepped, `piece` is read by the engine and written only by the calls that take `&piece`, each of which is a thing the player did with a button. The creatures are sprites, so their bop costs no writes; a change of creature, hat or trick copies only the tiles that part draws in, a few ticks' worth, while the song plays on (04 §7 ▸ Sprite parts, ▸ Cost).
 
+**What the parts cost the program to write.** A part's enum is not written as a type in edition 1, and a song keeps a hat as a number, so `wear` turns numbers and the kernel's `Trick` into each sprite's variants one `match` at a time ([questions 96 and 97](11-open-questions.md), the builder's choices awaiting Ben); with `as lead.Hat` allowed, each `match pt.hat` would be one line. The sprite declarations wrap inside their variant lists because a line break before `part` ends the declaration ([question 95](11-open-questions.md)).
 
 ## The module, `std.sound`
 
@@ -1067,6 +1283,8 @@ The bodies were taken from this part's code blocks by a scratch script and run t
 - **`std.sequencer` and the example as printed**, in one file after `std.sound`, with the `use` lines removed and the prefixes `sound.` and `sequencer.` taken off, since `ldh-std` does not embed the two modules, and with the example's two declarations (`game`, `sprite froggy`) added: clean.
 - **Both files through the executable grammar**, `uv run --no-cache --with lark==1.3.1 --with interegular==0.3.3 scripts/ldh_grammar_check.py FILE FILE`: 2 parsed, 0 failed.
 
+> **Revision 5 (2026-11-10, leaf `WjOBei`).** The four-scene example was checked the same way, every `ldh` block of this part in one file (`std.sound`, `std.sequencer`, the example; `use` lines removed, the two prefixes taken off, a `game` line added; it declares its sprites itself now): `cargo run -q -p ldh -- check FILE` printed no diagnostic, and two seeded errors (`lead.hat = .tall`, `drums.who = 3`) were both reported, D-UNKNOWN-NAME and D-TYPE-MISMATCH, so the part fields are typed. `ldh_grammar_check.py project/design/05-kernel-sequencer.md FILE`: 9 blocks, 9 parsed, 0 failed. Unchanged: the checker does not type the bodies beyond names, the part fields, `loading` and `pending`.
+
 What that does not show: a clean check proves parsing and names, not types (gotchas 2026-11-10), so the typing notes above are by hand; the checker accepts the `voices` comment as a comment, so the declaration is unparsed; and no body has been run, by the interpreter or as a ROM.
 
 ### Where it lands
@@ -1107,7 +1325,7 @@ Each is a design question or a limit. The bodies use the recommended answer.
 
 ## Questions for Ben
 
-None outstanding. Spike S13 raised two about the app more than the kernel, **91** (how a program changes screens without stopping its song) and **92** (how a sprite's picture changes at run time, which flair needs), and both are ruled and in 04 §7 (rulings ▸ Thirty-seventh round). The program, not the kernel, carries a part's flair to the screen: after `dress` it assigns the row's sprite parts from the pattern's hat and trick. The example below still shows one scene and no parts; it gains both when the syntax parses (leaf `WjOBei`). Questions 74, 75 and 77 are ruled and 76 is withdrawn. Revision 2 raised five, in [11-open-questions.md](11-open-questions.md), all ruled on 2026-11-10 (rulings ▸ Thirty-sixth round 25 to 31):
+None outstanding. Spike S13 raised two about the app more than the kernel, **91** (how a program changes screens without stopping its song) and **92** (how a sprite's picture changes at run time, which flair needs), and both are ruled and in 04 §7 (rulings ▸ Thirty-seventh round). The program, not the kernel, carries a part's flair to the screen: after `dress` it assigns the row's sprite parts from the pattern's hat and trick. The example (▸ What it looks like in a program) shows both since Revision 5. Questions 74, 75 and 77 are ruled and 76 is withdrawn. Revision 2 raised five, in [11-open-questions.md](11-open-questions.md), all ruled on 2026-11-10 (rulings ▸ Thirty-sixth round 25 to 31):
 
 - **86.** The kernel is `std.sequencer`. Applied in Revision 4.
 - **87.** Paused, left and right move a step: `shift` does.
