@@ -1,22 +1,21 @@
 //! What the names of one body hold, for storage.rs: each parameter's type
-//! and whether it is `inout`, and each local's type.
+//! and whether it is `inout`, each local's type, and what `it` is where
+//! the walk stands.
 //!
 //! The checker types each local in its scope but does not record it, so
-//! this reads the binders again, flow-insensitively: a local name has a
-//! type only when every binding of that name in the body has the same
-//! known type, and is Unknown otherwise. Shadowing can then never give a
-//! name a wrong type, only none, and an Unknown type is read on the safe
-//! side (storage.rs). The binders are the ones the checker binds: `let`,
-//! `var`, `for`, `if let` and `match` patterns, an `on hit K as b` binder
-//! and an event's parameters.
+//! this reads the binders again (binders.rs), flow-insensitively: a local
+//! name has a type only when every binding of that name in the body has
+//! the same known type, and is Unknown otherwise. Shadowing can then never
+//! give a name a wrong type, only none, and an Unknown type is read on the
+//! safe side (storage.rs). The binders are the ones the checker binds:
+//! `let`, `var`, `for`, `if let` and `match` patterns, an `on hit K as b`
+//! binder and an event's parameters.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
-use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{Node, Pattern, PatternShape, Stmt};
+use ldh_syntax::ast::Node;
 
 use super::body::{Body, BodyKind};
-use super::walk::{NodeId, id, preorder};
 use crate::program::{CheckedProgram, NodeKey};
 use crate::symbols::Def;
 use crate::ty::Ty;
@@ -33,6 +32,12 @@ pub(crate) struct Scope<'p, 'a> {
     params: HashMap<&'a str, (Ty, bool)>,
     /// Each local's type, None where its bindings disagree or are unknown.
     locals: HashMap<&'a str, Option<Ty>>,
+    /// Whether every binding of each local is a `let` of ROM data.
+    rom: HashMap<&'a str, bool>,
+    /// The element type of each any/all predicate the walk has entered,
+    /// and which one `it` names where the walk stands (None outside one).
+    its: Vec<Ty>,
+    it: Option<usize>,
 }
 
 impl<'p, 'a> Scope<'p, 'a> {
@@ -77,6 +82,9 @@ impl<'p, 'a> Scope<'p, 'a> {
             scene,
             params: HashMap::new(),
             locals: HashMap::new(),
+            rom: HashMap::new(),
+            its: Vec::new(),
+            it: None,
         }
     }
 
@@ -100,6 +108,17 @@ impl<'p, 'a> Scope<'p, 'a> {
         self.locals.contains_key(name) || self.params.contains_key(name)
     }
 
+    /// Whether `name` is both a parameter and bound by a statement of the
+    /// body, so which one a use names depends on where it stands.
+    pub fn param_and_local(&self, name: &str) -> bool {
+        self.locals.contains_key(name) && self.params.contains_key(name)
+    }
+
+    /// Whether every binding of local `name` is a `let` of ROM data.
+    pub fn rom_local(&self, name: &str) -> bool {
+        self.rom.get(name).copied().unwrap_or(false)
+    }
+
     /// The type the checker gave expression node `n`, Unknown if none.
     pub fn ty(&self, n: Node<'_>) -> Ty {
         self.program
@@ -109,7 +128,34 @@ impl<'p, 'a> Scope<'p, 'a> {
             .unwrap_or(Ty::Unknown)
     }
 
-    fn bind(&mut self, name: &'a str, ty: Ty) {
+    /// Opens an any/all predicate over elements of type `ty`, returning
+    /// the index [`Scope::set_it`] takes inside it.
+    pub fn open_it(&mut self, ty: Ty) -> usize {
+        self.its.push(ty);
+        self.its.len() - 1
+    }
+
+    /// Which predicate `it` names where the walk now stands.
+    pub fn set_it(&mut self, it: Option<usize>) {
+        self.it = it;
+    }
+
+    /// What `it` names here: None outside a predicate, Some(Unknown)
+    /// inside one over elements this cannot type.
+    pub fn it(&self) -> Option<&Ty> {
+        self.it.map(|i| &self.its[i])
+    }
+
+    pub(super) fn bind(&mut self, name: &'a str, ty: Ty) {
+        self.bind_as(name, ty, false);
+    }
+
+    /// Binds `name` to ROM data of type `ty`.
+    pub(super) fn bind_rom(&mut self, name: &'a str, ty: Ty) {
+        self.bind_as(name, ty, true);
+    }
+
+    fn bind_as(&mut self, name: &'a str, ty: Ty, rom: bool) {
         let ty = ty.is_known().then_some(ty);
         self.locals
             .entry(name)
@@ -119,92 +165,9 @@ impl<'p, 'a> Scope<'p, 'a> {
                 }
             })
             .or_insert(ty);
-    }
-
-    /// Records every binding under statement `n`, from one walk.
-    fn binders(&mut self, n: Node<'a>) {
-        let mut typed: HashSet<NodeId> = HashSet::new();
-        for d in preorder(n, |_| true) {
-            if let Some(s) = Stmt::cast(d) {
-                self.typed_binder(s, &mut typed);
-            }
-            if d.kind() == NodeKind::VarStmt
-                && let Stmt::Var(v) = Stmt::cast(d).expect("a var statement")
-                && let Some(name) = v.name()
-            {
-                let ty = v
-                    .ty()
-                    .and_then(|t| self.program.symbols.resolve_type(t).ok())
-                    .or_else(|| v.value().map(|e| self.ty(e.syntax())))
-                    .unwrap_or(Ty::Unknown);
-                self.bind(name.text, ty);
-            }
-            if d.kind() == NodeKind::Pattern && !typed.contains(&id(d)) {
-                // Any other pattern binds names whose types this does not
-                // read: each of its words is a local of unknown type.
-                for p in preorder(d, |_| true) {
-                    for w in p.words() {
-                        self.bind(w.text, Ty::Unknown);
-                    }
-                }
-            }
-        }
-    }
-
-    /// A `let`, `for` or `if let` with a single binder: its type, as the
-    /// checker gives it (check.rs ▸ stmt).
-    fn typed_binder(&mut self, s: Stmt<'a>, typed: &mut HashSet<NodeId>) {
-        let (pattern, ty) = match s {
-            Stmt::Let(l) => {
-                let ty = match l.ty() {
-                    Some(t) => self.program.symbols.resolve_type(t).unwrap_or(Ty::Unknown),
-                    None => {
-                        let v = l.value().map_or(Ty::Unknown, |e| self.ty(e.syntax()));
-                        if l.else_block().is_some() {
-                            unwrap(v)
-                        } else {
-                            v
-                        }
-                    }
-                };
-                (l.pattern(), ty)
-            }
-            Stmt::For(f) => {
-                let ty = match f.iterable().map(|e| self.ty(e.syntax())) {
-                    Some(Ty::Array(t, _) | Ty::Ring(t, _)) => *t,
-                    _ => Ty::Unknown,
-                };
-                (f.pattern(), ty)
-            }
-            Stmt::IfLet(i) => {
-                let v = i.value().map_or(Ty::Unknown, |e| self.ty(e.syntax()));
-                (i.pattern(), unwrap(v))
-            }
-            _ => return,
-        };
-        let Some(p) = pattern else { return };
-        if let Some(name) = binder(p) {
-            typed.insert(id(p.0));
-            self.bind(name, ty);
-        }
-    }
-}
-
-/// A pattern's single binder: `b` in `let b = …`.
-fn binder(p: Pattern<'_>) -> Option<&str> {
-    match p.shape() {
-        PatternShape::Path { path, subs: None } => match path.as_slice() {
-            [name] => Some(name.text),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-/// The value type an optional narrows to.
-fn unwrap(ty: Ty) -> Ty {
-    match ty {
-        Ty::Optional(inner) => *inner,
-        t => t,
+        self.rom
+            .entry(name)
+            .and_modify(|r| *r &= rom)
+            .or_insert(rom);
     }
 }

@@ -1,0 +1,160 @@
+//! A method call on a value, `hist.push(x)` (03 ▸ ring), as a statement
+//! or inside an expression: what it reads and writes of its receiver. A
+//! method this cannot read on a value is a write it cannot place, which
+//! still makes a fn impure; a member of a module (`grid.step(…)`) is a
+//! call whose facts are unknown, as before.
+
+use ldh_syntax::NodeKind;
+use ldh_syntax::ast::{Node, Place, PlaceSeg};
+
+use super::Walker;
+use crate::effects::calls::Callee;
+use crate::effects::paths::Step;
+use crate::effects::site::CallPos;
+use crate::effects::storage::Storage;
+use crate::program::Resolution;
+use crate::symbols::Def;
+use crate::ty::Ty;
+
+/// The methods of `ring<T, N>` that change the ring, and those that read
+/// it (03 ▸ ring).
+const RING_WRITES: &[&str] = &["push", "pop", "clear"];
+const RING_READS: &[&str] = &["size", "top"];
+
+/// A receiver path: its base, resolved, and its steps.
+struct Receiver<'s> {
+    res: Option<Resolution>,
+    base: &'s str,
+    steps: Vec<Step<'s>>,
+    indexed: bool,
+}
+
+impl<'a> Walker<'_, 'a> {
+    /// Call statement `node`, `place(…)`, whose place has segments: a
+    /// method of a value, or a module's member. Returns whether the place
+    /// was a value's method.
+    pub(super) fn method_stmt(&mut self, node: Node<'a>, p: Place<'a>) -> bool {
+        let segs = p.segments();
+        let (Some(base), Some((PlaceSeg::Field(m), recv))) = (p.base(), segs.split_last()) else {
+            return false;
+        };
+        // The checker records no resolution for a call statement's place;
+        // the base is resolved as a template hole's head is (holes.rs).
+        let r = Receiver {
+            res: self
+                .resolution(p.0)
+                .cloned()
+                .or_else(|| self.scope.resolve(base.text)),
+            base: base.text,
+            steps: recv.iter().map(step).collect(),
+            indexed: recv.iter().any(|s| matches!(s, PlaceSeg::Index(_))),
+        };
+        if !is_value(r.res.as_ref(), r.base) {
+            return false;
+        }
+        let text = p.0.text();
+        let text = text.rsplit_once('.').map_or(text, |(t, _)| t);
+        self.method(&r, m.text, node, text, true);
+        true
+    }
+
+    /// Call `node` whose callee is field expression `callee`,
+    /// `recv.method(…)`.
+    pub(super) fn method_expr(&mut self, node: Node<'a>, callee: Node<'a>, pos: CallPos) {
+        let (Some(recv), Some(m)) = (callee.children().next(), callee.words().next()) else {
+            self.incomplete();
+            return;
+        };
+        // The receiver is evaluated as an expression: its reads are its own.
+        self.queue(recv, CallPos::Inner, false);
+        match self.receiver(recv) {
+            Some(r) if is_value(r.res.as_ref(), r.base) => {
+                self.method(&r, m.text, node, recv.text(), false);
+            }
+            // A module's member, or a method of a computed value.
+            Some(r) => self.call(r.base, Callee::Unknown, node, None, pos),
+            None => self.incomplete(),
+        }
+    }
+
+    /// Method `m` of receiver `r`, called at `node`; `text` is the
+    /// receiver's source. `reads` says whether the receiver's reads are
+    /// still to be recorded (a statement's place is not walked).
+    fn method(&mut self, r: &Receiver<'a>, m: &str, node: Node<'a>, text: &'a str, reads: bool) {
+        if r.indexed {
+            // An element of an array of rings: placed by no rule here.
+            self.unplaced(node, text);
+            return;
+        }
+        let (mut all, ty) = self.scope.typed_path(r.res.as_ref(), r.base, &r.steps);
+        let to = all.pop().unwrap_or(Storage::Unknown);
+        let through = if reads { all } else { Vec::new() };
+        match ty {
+            Ty::Ring(..) if RING_WRITES.contains(&m) => {
+                if reads {
+                    for s in through.iter().cloned() {
+                        self.read_storage(s);
+                    }
+                    self.read_storage(to.clone());
+                }
+                self.land(to, Vec::new(), node, text);
+            }
+            Ty::Ring(..) if RING_READS.contains(&m) => {
+                if reads {
+                    for s in through {
+                        self.read_storage(s);
+                    }
+                    self.read_storage(to);
+                }
+            }
+            _ => self.unplaced(node, text),
+        }
+    }
+
+    /// Expression `e` as a receiver path: a name, then fields and
+    /// elements; None for anything else.
+    fn receiver(&self, e: Node<'a>) -> Option<Receiver<'a>> {
+        let mut steps = Vec::new();
+        let mut indexed = false;
+        let mut n = e;
+        loop {
+            match n.kind() {
+                NodeKind::FieldExpr => steps.push(Step::Field(n.words().next()?.text)),
+                NodeKind::IndexExpr => {
+                    steps.push(Step::Index);
+                    indexed = true;
+                }
+                NodeKind::ParenExpr => {}
+                NodeKind::NameRef => break,
+                _ => return None,
+            }
+            n = n.children().next()?;
+        }
+        steps.reverse();
+        Some(Receiver {
+            res: self.resolution(n).cloned(),
+            base: n.words().next()?.text,
+            steps,
+            indexed,
+        })
+    }
+}
+
+fn step<'s>(s: &PlaceSeg<'s>) -> Step<'s> {
+    match s {
+        PlaceSeg::Field(f) => Step::Field(f.text),
+        PlaceSeg::Index(_) => Step::Index,
+    }
+}
+
+/// Whether a path from `base`, resolved as `res`, starts at a value (state
+/// a method can change) rather than a module.
+fn is_value(res: Option<&Resolution>, base: &str) -> bool {
+    match res {
+        Some(
+            Resolution::Local | Resolution::Param | Resolution::OwnerField | Resolution::ActorField,
+        ) => true,
+        Some(Resolution::Item(d)) => matches!(d, Def::Var | Def::Kind | Def::Pool | Def::Scene),
+        Some(Resolution::Builtin) | None => matches!(base, "self" | "it" | "camera"),
+    }
+}

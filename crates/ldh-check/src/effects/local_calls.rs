@@ -22,6 +22,9 @@ impl<'a> Walker<'_, 'a> {
     ) {
         let Some(base) = p.base() else { return };
         if !p.segments().is_empty() {
+            if await_kw.is_none() && self.method_stmt(node, p) {
+                return;
+            }
             // `grid.step(…)`: a module member, whose facts are unknown.
             self.call(base.text, Callee::Unknown, node, await_kw, pos);
             return;
@@ -102,10 +105,10 @@ impl<'a> Walker<'_, 'a> {
                     Some(p) => {
                         self.place_write(p, c.node);
                     }
-                    None => self.incomplete(),
+                    None => self.unplaced(c.node, a.0.text()),
                 }
             } else if sig.and_then(|s| s.params.get(i)).is_some_and(|p| p.marked) {
-                self.incomplete();
+                self.unplaced(c.node, a.0.text());
             }
         }
     }

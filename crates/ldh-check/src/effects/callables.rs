@@ -2,7 +2,7 @@
 //! a proc that waits, an impure fn, a task called without `await` and a
 //! proc or fn awaited, a proc call inside an expression, and recursion.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
@@ -22,6 +22,11 @@ pub(crate) struct Context<'c, 'a> {
     pub index: &'c HashMap<&'a str, usize>,
     /// Each declared callee's calls, as (body, call) indices.
     pub calls: HashMap<&'a str, Vec<(usize, usize)>>,
+    /// The callables that reach a callee whose facts are unknown
+    /// (reach.rs).
+    pub unknown_callees: HashSet<&'a str>,
+    /// The fns that write a place the facts cannot name (reach.rs).
+    pub unplaced_fns: HashSet<&'a str>,
 }
 
 /// Every call of a declared callable, by callee, from one pass over the
@@ -50,12 +55,17 @@ impl<'a> Context<'_, 'a> {
         super::calls::await_waits(local, w, |n| self.callable(n).map(|e| e.waits))
     }
 
-    /// Whether callable `name` gets D-TASK-NEVER-WAITS: a task whose
-    /// complete facts say it never waits.
+    /// Whether callable `name` gets D-TASK-NEVER-WAITS: a task whose facts
+    /// say it never waits. `waits` is an upper bound even where the facts
+    /// are incomplete (facts.rs), so a read or write they cannot place
+    /// does not silence the rule; a callee whose facts are unknown does,
+    /// since it may be a task called without `await` (no rule reports it).
     fn never_waits(&self, name: &str) -> bool {
         self.index.get(name).is_some_and(|&i| {
             let e = &self.effects[i];
-            self.bodies[i].kind == BodyKind::Task && e.complete && e.waits == Waits::Never
+            self.bodies[i].kind == BodyKind::Task
+                && e.waits == Waits::Never
+                && !self.unknown_callees.contains(name)
         })
     }
 
@@ -189,30 +199,42 @@ fn fn_impure(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Optio
         .writes
         .iter()
         .find(|(t, _)| !matches!(t, Target::Param(_)))
-        .map(|(t, n)| (*n, t.to_string()));
+        .map(|(t, n)| (*n, t.to_string(), None));
+    // A write the facts cannot name is still a write: it may reach an
+    // actor or a global, and a fn must be shown pure (03 ▸ Callables).
+    let unplaced = local
+        .unplaced
+        .first()
+        .map(|&(n, text)| (n, text.to_owned(), Some(text)));
     // A proc call, or a call of a fn that is itself impure, so a chain of
     // fns over one write is reported, and fixed, at every link at once.
     let impure_fn = |c: &Call<'_>| {
         c.callee == Callee::User(Def::Fn)
-            && ctx
-                .callable(c.name)
-                .is_some_and(|e| e.writes.iter().any(|(t, _)| !matches!(t, Target::Param(_))))
+            && (ctx.unplaced_fns.contains(c.name)
+                || ctx
+                    .callable(c.name)
+                    .is_some_and(|e| e.writes.iter().any(|(t, _)| !matches!(t, Target::Param(_)))))
     };
     let proc_call = local
         .calls
         .iter()
         .find(|c| is_proc_call(c) || impure_fn(c))
-        .map(|c| (c.node, format!("{}()", c.name)));
-    let (node, field) = [write, proc_call]
+        .map(|c| (c.node, format!("{}()", c.name), None));
+    let (node, field, unnamed) = [write, unplaced, proc_call]
         .into_iter()
         .flatten()
-        .min_by_key(|(n, _)| n.range().0)?;
+        .min_by_key(|(n, _, _)| n.range().0)?;
     let line = body.line(node.range().0).to_string();
     let mut d = body.at(
         Code::FnImpure,
         node,
         &[("fn_name", body.name), ("field", &field), ("line", &line)],
     );
+    if let Some(text) = unnamed {
+        d.message.push_str(&format!(
+            "; the checker cannot tell what {text} refers to here, so it counts as a write beyond the fn"
+        ));
+    }
     let inner = ctx
         .calls_of(body.name)
         .find(|(_, c)| !c.pos.proc_may_stand());

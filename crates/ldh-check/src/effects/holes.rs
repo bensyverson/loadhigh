@@ -4,11 +4,13 @@
 //! it again, in the checker's order (a local, a field of the owner, an
 //! actor's built-in field, a declaration, a built-in value), and reads the
 //! hole's path through storage.rs. A hole this cannot read, and a head
-//! bound as a local somewhere in the body that also names something else
-//! (shadowing this cannot place without scopes), reads Unknown.
+//! bound as a local somewhere in the body that also names something else,
+//! a parameter included (shadowing this cannot place without scopes),
+//! reads Unknown.
 
+use super::paths::Step;
 use super::scope::Scope;
-use super::storage::{Step, Storage};
+use super::storage::Storage;
 use crate::builtins;
 use crate::program::Resolution;
 
@@ -45,7 +47,7 @@ impl Scope<'_, '_> {
 
     /// What bare name `name` resolves to, as the checker would resolve it
     /// in this body; None where that cannot be told.
-    fn resolve(&self, name: &str) -> Option<Resolution> {
+    pub(super) fn resolve(&self, name: &str) -> Option<Resolution> {
         let syms = &self.program.symbols;
         let owner_field = self.actor.map_or_else(
             || self.scene.and_then(|s| syms.scenes.get(s)),
@@ -56,7 +58,14 @@ impl Scope<'_, '_> {
         let def = syms.def(name);
         let builtin = builtins::value(name).is_some();
         if self.is_local(name) {
-            if is_owner_field || is_actor_field || def.is_some() || builtin {
+            // A parameter also bound by a statement is the parameter
+            // before the binding and the local after it.
+            if is_owner_field
+                || is_actor_field
+                || def.is_some()
+                || builtin
+                || self.param_and_local(name)
+            {
                 return None;
             }
             return Some(if self.param(name).is_some() {

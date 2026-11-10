@@ -47,6 +47,9 @@ pub(crate) struct Body<'a> {
     /// An event handler's parameters, `a` and `b` in `on ping(a, b)`.
     pub event_params: Vec<&'a str>,
     pub stmts: Vec<Stmt<'a>>,
+    /// A handler's conditions, evaluated by the runtime each tick before
+    /// its body may run: a `when` trigger's and the guard after `when`.
+    pub conds: Vec<Node<'a>>,
     /// The item's first token (`task`, `fn`), where a callable's kind is
     /// written.
     pub head: (usize, usize),
@@ -104,6 +107,7 @@ fn collect<'a>(file: usize, parse: &'a Parse, item: &Item<'a>, out: &mut Vec<Bod
         hit: None,
         event_params: Vec::new(),
         stmts: Vec::new(),
+        conds: Vec::new(),
         head,
     };
     match item.kind {
@@ -177,6 +181,13 @@ fn handler<'a>(h: Handler<'a>, owner: &str, base: Body<'a>) -> Body<'a> {
         hit,
         event_params,
         stmts: h.body().map(|b| b.stmts().collect()).unwrap_or_default(),
+        conds: h
+            .trigger()
+            .and_then(|t| t.condition())
+            .into_iter()
+            .chain(h.guard())
+            .map(|e| e.syntax())
+            .collect(),
         label: format!(
             "{owner}, handler {}",
             h.trigger().map_or("", |t| t.0.text())

@@ -1,6 +1,7 @@
 //! Part 2 of the checker: the effect facts (writes, reads, waits) of every
 //! body, and the rules that read them (03 ▸ Callables; 04 ▸ 4. Waiting).
 
+mod binders;
 mod body;
 mod budget;
 mod callables;
@@ -16,6 +17,8 @@ mod holes;
 mod local;
 mod moves;
 mod names;
+mod paths;
+mod reach;
 mod refwait;
 mod scope;
 mod site;
@@ -51,12 +54,15 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
     let (effects, cycles) = closure::close(&bodies, &locals, &index);
 
     let mut diags = Vec::new();
+    let calls = callables::calls_by_callee(&locals);
     let ctx = callables::Context {
         bodies: &bodies,
         locals: &locals,
         effects: &effects,
         index: &index,
-        calls: callables::calls_by_callee(&locals),
+        unknown_callees: reach::unknown_callees(&bodies, &locals, &calls),
+        unplaced_fns: reach::unplaced_fns(&bodies, &locals, &calls),
+        calls,
     };
     diags.extend(callables::check(&ctx, &cycles));
     let killable = refwait::killable(program, &bodies, &locals);

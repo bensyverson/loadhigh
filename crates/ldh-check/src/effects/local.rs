@@ -9,7 +9,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use ldh_syntax::ast::{Node, Place, StmtKind};
+use ldh_syntax::ast::{Arg, Node, Place};
 use ldh_syntax::{NodeKind, TokenKind};
 
 use super::body::Body;
@@ -19,14 +19,20 @@ use super::facts::{Device, Target, Waits};
 use super::fontwait::text_font;
 use super::names;
 use super::scope::Scope;
-use super::site::{CallPos, Event, StmtSite};
+use super::site::{CallPos, StmtSite};
 use super::storage::Storage;
 use super::walk::{NodeId, id};
-use crate::program::{CheckedProgram, NodeKey, Resolution};
+use crate::program::{CheckedProgram, Resolution};
+use crate::symbols::Def;
+use crate::ty::Ty;
 
 // Not `local/calls.rs`: the repo ignores every `local/` directory.
 #[path = "local_calls.rs"]
 mod calls;
+#[path = "local_methods.rs"]
+mod methods;
+#[path = "local_record.rs"]
+mod record;
 
 /// A primitive wait (a wait statement, `yield`, `cut`, `text` in a
 /// variable font, or an awaited built-in): where, what it is, and how it
@@ -54,6 +60,9 @@ pub(crate) struct Local<'a> {
     pub awaited: HashMap<NodeId, usize>,
     pub kills: Vec<(Killed, Node<'a>)>,
     pub complete: bool,
+    /// Each write whose place the facts cannot name, at its node, with
+    /// the place's text: still a write, for D-FN-IMPURE.
+    pub unplaced: Vec<(Node<'a>, &'a str)>,
     /// Every statement of the body, for the calls' sites.
     pub stmts: Vec<StmtSite<'a>>,
     /// The nodes of `waits`, so a later pass asks whether a statement is a
@@ -75,6 +84,8 @@ struct Frame {
     pos: CallPos,
     stmt: Option<usize>,
     cond: bool,
+    /// The any/all predicate `it` names here (scope.rs ▸ open_it).
+    it: Option<usize>,
 }
 
 /// A step of the walk: visit a node, or, once a call's arguments are
@@ -94,6 +105,7 @@ pub(crate) fn local<'a>(program: &CheckedProgram<'a>, body: &Body<'a>, env: &Env
         pos: CallPos::Whole,
         stmt: None,
         cond: false,
+        it: None,
     };
     let mut w = Walker {
         program,
@@ -115,11 +127,21 @@ pub(crate) fn local<'a>(program: &CheckedProgram<'a>, body: &Body<'a>, env: &Env
     // children in source order; they go on the stack reversed, so the walk
     // stays in source order, and a statement's events are in evaluation
     // order: a call follows its arguments.
+    //
+    // A handler's conditions come first: the runtime evaluates them each
+    // tick, outside any statement, so a call there has no line before it
+    // to move to, and runs as often as the conditions are tested.
+    let cond = Frame {
+        pos: CallPos::Inner,
+        cond: true,
+        ..top
+    };
     let mut stack: Vec<Step<'a>> = body
         .stmts
         .iter()
         .rev()
         .map(|s| Step::Visit(s.syntax(), top))
+        .chain(body.conds.iter().rev().map(|&c| Step::Visit(c, cond)))
         .collect();
     while let Some(step) = stack.pop() {
         match step {
@@ -163,92 +185,14 @@ struct Walker<'p, 'a> {
 }
 
 impl<'a> Walker<'_, 'a> {
-    fn resolution(&self, n: Node<'_>) -> Option<&Resolution> {
-        self.program
-            .resolutions
-            .get(&NodeKey::of(self.body.file, n))
-    }
-
-    /// Starts the visit of `n`, reached through `frame`: a statement opens
-    /// a site of its own.
-    fn enter(&mut self, n: Node<'a>, frame: Frame) {
-        self.cur = frame;
-        if StmtKind::of(n.kind()).is_some() {
-            self.cur.stmt = Some(self.out.stmts.len());
-            self.cur.cond = false;
-            self.out.stmts.push(StmtSite {
-                node: n,
-                events: Vec::new(),
-            });
-        }
-    }
-
-    fn event(&mut self, e: Event) {
-        if let Some(s) = self.cur.stmt {
-            self.out.stmts[s].events.push(e);
-        }
-    }
-
-    fn incomplete(&mut self) {
-        self.out.complete = false;
-        self.event(Event::Unknown);
-    }
-
-    /// Whether a write at `at` is an event: a statement's own write follows
-    /// its expressions, so it is not an event before any call in them.
-    fn writes_mid_statement(&self, at: Node<'a>) -> bool {
-        self.cur
-            .stmt
-            .is_some_and(|s| id(self.out.stmts[s].node) != id(at))
-    }
-
-    fn write(&mut self, t: Target, at: Node<'a>) {
-        if self.writes_mid_statement(at) {
-            self.event(Event::Write(t.clone()));
-        }
-        if self.written.insert(t.clone()) {
-            self.out.writes.push((t, at));
-        }
-    }
-
-    fn read(&mut self, t: Target) {
-        self.event(Event::Read(t.clone()));
-        if self.read.insert(t.clone()) {
-            self.out.reads.push(t);
-        }
-    }
-
-    fn read_storage(&mut self, s: Storage) {
-        match s {
-            Storage::Target(t) => self.read(t),
-            Storage::Local(n) => self.event(Event::ReadLocal(n)),
-            Storage::Unknown => self.incomplete(),
-        }
-    }
-
-    pub(super) fn write_storage(&mut self, s: Storage, at: Node<'a>) {
-        match s {
-            Storage::Target(t) => self.write(t, at),
-            Storage::Local(n) if self.writes_mid_statement(at) => self.event(Event::WriteLocal(n)),
-            Storage::Local(_) => {}
-            Storage::Unknown => self.incomplete(),
-        }
-    }
-
-    /// Written place `p`, written at `at`: the references it goes through
-    /// are read now, before anything after them in the statement, and
-    /// where it lands is returned.
-    pub(super) fn place_write(&mut self, p: Place<'a>, at: Node<'a>) -> Storage {
-        let (to, through) = self.scope.place(p);
-        for s in through {
-            self.read_storage(s);
-        }
-        self.write_storage(to.clone(), at);
-        to
-    }
-
     /// Queues child `c` of the node being visited at position `pos`.
     fn queue(&mut self, c: Node<'a>, pos: CallPos, cond: bool) {
+        let it = self.cur.it;
+        self.queue_in(c, pos, cond, it);
+    }
+
+    /// [`Walker::queue`], where `it` names predicate `it` (scope.rs).
+    fn queue_in(&mut self, c: Node<'a>, pos: CallPos, cond: bool, it: Option<usize>) {
         let pos = if c.kind() == NodeKind::Block {
             CallPos::Whole
         } else {
@@ -260,6 +204,7 @@ impl<'a> Walker<'_, 'a> {
             Frame {
                 pos,
                 cond,
+                it,
                 ..self.cur
             },
         ));
@@ -282,10 +227,13 @@ impl<'a> Walker<'_, 'a> {
             }
             _ => None,
         };
+        // A spawn's arguments: a full pool fails the spawn at the statement
+        // (04 ▸ 3), and whether they are evaluated then is not designed.
+        let spawn = matches!(n.kind(), N::SpawnStmt | N::SpawnExpr);
         let last = n.children().count().saturating_sub(1);
         let mut past_block = false;
         for (i, c) in n.children().enumerate() {
-            let cond = cond_from.is_some_and(|k| i >= k);
+            let cond = cond_from.is_some_and(|k| i >= k) || spawn && c.kind() == N::Args;
             let p = match n.kind() {
                 N::Block => CallPos::Whole,
                 // The arm's expression, after its pattern and guard.
@@ -317,9 +265,14 @@ impl<'a> Walker<'_, 'a> {
                         let name = c.words().next().map_or("", |w| w.text);
                         let kind = self.callee_of(c, name);
                         self.call(name, kind, n, None, pos);
+                        if kind == Callee::Builtin && matches!(name, "any" | "all") {
+                            self.predicate(n);
+                            return;
+                        }
                     }
                     // `.Fight(target: t)` builds a variant: no effect.
                     Some(c) if c.kind() == N::ImplicitMember => {}
+                    Some(c) if c.kind() == N::FieldExpr => self.method_expr(n, c, pos),
                     Some(_) => self.incomplete(),
                     None => {}
                 }
@@ -450,6 +403,45 @@ impl<'a> Walker<'_, 'a> {
     fn args(&mut self, call: Node<'a>) {
         if let Some(args) = call.child(NodeKind::Args) {
             self.children(args, CallPos::Inner);
+        }
+    }
+
+    /// The arguments of `any(pool, predicate)` or `all(…)`: the pool once,
+    /// then the predicate once per live actor, stopping early, and never
+    /// for an empty pool (05 ▸ core), with `it` naming the actor.
+    fn predicate(&mut self, call: Node<'a>) {
+        let Some(args) = call.child(NodeKind::Args) else {
+            return;
+        };
+        let mut it = None;
+        for (i, a) in args.children().enumerate() {
+            if i == 0 {
+                let ty = self.element_ty(a);
+                it = Some(self.scope.open_it(ty));
+                self.queue(a, CallPos::Inner, false);
+            } else {
+                self.queue_in(a, CallPos::Inner, true, it);
+            }
+        }
+    }
+
+    /// The element type of the pool, protocol or array argument `a`.
+    fn element_ty(&self, a: Node<'_>) -> Ty {
+        let Some(e) = Arg::cast(a).and_then(|a| a.value()).map(|e| e.syntax()) else {
+            return Ty::Unknown;
+        };
+        let name = e.words().next().map_or("", |w| w.text);
+        match (self.scope.ty(e), self.resolution(e)) {
+            (Ty::Array(t, _) | Ty::Ring(t, _), _) => *t,
+            (_, Some(Resolution::Item(Def::Pool))) => self
+                .program
+                .symbols
+                .pools
+                .get(name)
+                .map_or(Ty::Unknown, |k| Ty::Kind((*k).to_owned())),
+            (_, Some(Resolution::Item(Def::Protocol))) => Ty::Protocol(name.to_owned()),
+            (_, Some(Resolution::Item(Def::Kind))) => Ty::Kind(name.to_owned()),
+            _ => Ty::Unknown,
         }
     }
 
