@@ -13,19 +13,15 @@ use crate::effects::paths::Step;
 use crate::effects::site::CallPos;
 use crate::effects::storage::Storage;
 use crate::program::Resolution;
+use crate::ring_method::{RING_READS, RING_WRITES};
 use crate::symbols::Def;
 use crate::ty::Ty;
 
-/// The methods of `ring<T, N>` that change the ring, and those that read
-/// it (03 ▸ ring).
-const RING_WRITES: &[&str] = &["push", "pop", "clear"];
-const RING_READS: &[&str] = &["size", "top"];
-
 /// A receiver path: its base, resolved, and its steps.
-struct Receiver<'s> {
-    res: Option<Resolution>,
-    base: &'s str,
-    steps: Vec<Step<'s>>,
+pub(super) struct Receiver<'s> {
+    pub res: Option<Resolution>,
+    pub base: &'s str,
+    pub steps: Vec<Step<'s>>,
     indexed: bool,
 }
 
@@ -49,11 +45,17 @@ impl<'a> Walker<'_, 'a> {
             steps: recv.iter().map(step).collect(),
             indexed: recv.iter().any(|s| matches!(s, PlaceSeg::Index(_))),
         };
+        let text = p.0.text();
+        let text = text.rsplit_once('.').map_or(text, |(t, _)| t);
+        if r.res.is_none() && self.scope.is_local(r.base) {
+            // Bound in the body and also naming something else: which one
+            // the base is here cannot be told, but it is a value either way.
+            self.unplaced(node, text);
+            return true;
+        }
         if !is_value(r.res.as_ref(), r.base) {
             return false;
         }
-        let text = p.0.text();
-        let text = text.rsplit_once('.').map_or(text, |(t, _)| t);
         self.method(&r, m.text, node, text, true);
         true
     }
@@ -62,7 +64,7 @@ impl<'a> Walker<'_, 'a> {
     /// `recv.method(…)`.
     pub(super) fn method_expr(&mut self, node: Node<'a>, callee: Node<'a>, pos: CallPos) {
         let (Some(recv), Some(m)) = (callee.children().next(), callee.words().next()) else {
-            self.incomplete();
+            self.unplaced(node, callee.text());
             return;
         };
         // The receiver is evaluated as an expression: its reads are its own.
@@ -71,9 +73,11 @@ impl<'a> Walker<'_, 'a> {
             Some(r) if is_value(r.res.as_ref(), r.base) => {
                 self.method(&r, m.text, node, recv.text(), false);
             }
-            // A module's member, or a method of a computed value.
+            // A module's member.
             Some(r) => self.call(r.base, Callee::Unknown, node, None, pos),
-            None => self.incomplete(),
+            // A method of a computed value: a read only if it names one.
+            None if RING_READS.contains(&m.text) => self.incomplete(),
+            None => self.unplaced(node, recv.text()),
         }
     }
 
@@ -113,7 +117,7 @@ impl<'a> Walker<'_, 'a> {
 
     /// Expression `e` as a receiver path: a name, then fields and
     /// elements; None for anything else.
-    fn receiver(&self, e: Node<'a>) -> Option<Receiver<'a>> {
+    pub(super) fn receiver(&self, e: Node<'a>) -> Option<Receiver<'a>> {
         let mut steps = Vec::new();
         let mut indexed = false;
         let mut n = e;

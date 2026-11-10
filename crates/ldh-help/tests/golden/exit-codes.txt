@@ -9,6 +9,5 @@ Exit codes, one table for every verb; errors print to stderr as
   3  conflict or budget
   4  target unreadable or unbuildable: source_unreadable (a PATH, folder or file
      that is missing, unreadable or not UTF-8, a folder with no .ldh file, or a
-     folder link that loops) unknown_target (the game's target: is not one this
-     ldh builds)
+     folder link that loops)
   5  environment

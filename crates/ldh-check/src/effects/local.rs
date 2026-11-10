@@ -27,6 +27,8 @@ use crate::symbols::Def;
 use crate::ty::Ty;
 
 // Not `local/calls.rs`: the repo ignores every `local/` directory.
+#[path = "local_args.rs"]
+mod args;
 #[path = "local_calls.rs"]
 mod calls;
 #[path = "local_methods.rs"]
@@ -63,6 +65,9 @@ pub(crate) struct Local<'a> {
     /// Each write whose place the facts cannot name, at its node, with
     /// the place's text: still a write, for D-FN-IMPURE.
     pub unplaced: Vec<(Node<'a>, &'a str)>,
+    /// Each by-value argument of a declared callee that names a place
+    /// beyond the body's locals (ruling 38's exclusivity; by_value.rs).
+    pub passed: Vec<args::Passed<'a>>,
     /// Every statement of the body, for the calls' sites.
     pub stmts: Vec<StmtSite<'a>>,
     /// The nodes of `waits`, so a later pass asks whether a statement is a

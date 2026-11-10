@@ -31,6 +31,10 @@ const EXAMPLES: &[(&str, &str)] = &[
         "D-REF-ACROSS-WAIT",
         include_str!("../text/codes/D-REF-ACROSS-WAIT.md"),
     ),
+    (
+        "D-UNKNOWN-TARGET",
+        include_str!("../text/codes/D-UNKNOWN-TARGET.md"),
+    ),
 ];
 
 /// The page of `code`.

@@ -4,7 +4,8 @@
 
   python3 -I spikes/s2/r15.py
 
-It measures the 127-scaled draft table (SINFX, what rom/num builds) and the
+It measures the 127-scaled draft table (SINFX, which rom/num built until
+ruling 30 moved it to the 256 table, rulings ▸ Twenty-eighth round 7) and the
 design's 256-scaled table (SIN256FX, 04 §6 since rulings ▸ Tenth round 2),
 against the original 1/256 bound and the adopted 4/256 bound. It exits 1 if
 any configuration of the design's table exceeds 4/256.
@@ -57,7 +58,7 @@ def representable():
 
 
 BOUND = 4  # the adopted per-component bound, in 1/256 (rulings ▸ Tenth round 2)
-TABLES = (("127 (draft, rom/num)", N.SINFX), ("256 (design, 04 §6)", N.SIN256FX))
+TABLES = (("127 (draft)", N.SINFX), ("256 (design, 04 §6)", N.SIN256FX))
 
 
 def aim_errors(speed, dirs, table):

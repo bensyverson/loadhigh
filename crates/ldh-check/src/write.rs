@@ -76,21 +76,7 @@ impl<'a> Checker<'a, '_> {
                     // 03 ▸ Parameters: passed read-only, so neither a field
                     // nor the parameter itself may be written.
                     LocalKind::Param { inout: false } if value_write => {
-                        let callable = match self.owner {
-                            Owner::Callable(c, _) => c,
-                            _ => "",
-                        };
-                        let tytext = l.ty.to_string();
-                        self.report_at(
-                            Code::ParamReadonly,
-                            p.0,
-                            &[
-                                ("param", base.text),
-                                ("callable", callable),
-                                ("place", text),
-                                ("ty", &tytext),
-                            ],
-                        );
+                        self.param_readonly(p.0, base.text, &l.ty, text);
                     }
                     _ => {}
                 }

@@ -3,6 +3,7 @@
 //! D-PROTOCOL-FIELD-MISSING.
 
 use ldh_diag::Code;
+use ldh_syntax::TokenKind;
 use ldh_syntax::ast::{Handler, Item, ItemKind, Node};
 
 use crate::check::{Checker, Local, LocalKind, Owner};
@@ -72,9 +73,60 @@ impl<'a> Checker<'a, '_> {
                     );
                 }
             }
+            ItemKind::Game => {
+                self.owner = Owner::Top;
+                self.label = format!("game {name}");
+                self.game_target(item, name);
+            }
+            ItemKind::Rng => {
+                self.owner = Owner::Top;
+                self.label = format!("rng {name}");
+                self.rng_seed(item, name);
+            }
             _ => {}
         }
         self.pop();
+    }
+
+    /// D-UNKNOWN-TARGET, in its second wording: manifest `game`'s `target:`
+    /// names no target this toolchain builds (rulings ▸ Twenty-ninth round
+    /// 5).
+    fn game_target(&mut self, game: &Item<'a>, name: &str) {
+        let Some(value) = crate::check_sources::target_value(game) else {
+            return;
+        };
+        let written = value.text().trim();
+        if written.parse::<ldh_target::Target>().is_ok() {
+            return;
+        }
+        let targets: Vec<&str> = ldh_target::Target::ALL.iter().map(|t| t.name()).collect();
+        let (start, end) = value.range();
+        let d = ldh_diag::Diagnostic::from_catalog_also(
+            Code::UnknownTarget,
+            self.parse.span(start, end),
+            &[
+                ("kind", "game"),
+                ("name", name),
+                ("target", written),
+                ("valid", &targets.join(", ")),
+            ],
+        )
+        .expect("08's second wording for D-UNKNOWN-TARGET")
+        .with_item(self.label.clone());
+        self.out.diags.push(d);
+    }
+
+    /// D-RNG-SEED-ZERO: `rng name seeded 0`, which would never change
+    /// (rulings ▸ Twenty-eighth round 7).
+    fn rng_seed(&mut self, item: &Item<'a>, name: &str) {
+        let node = Node::new(item.syntax(), item.source_text());
+        let source = item.source_text();
+        let seed = node.tokens().find(|t| t.kind == TokenKind::Int);
+        if let Some(t) = seed
+            && t.text(source).bytes().all(|b| b == b'0')
+        {
+            self.report(Code::RngSeedZero, t.start, t.end(), &[("stream", name)]);
+        }
     }
 
     fn callable(&mut self, item: &Item<'a>, name: &'a str) {

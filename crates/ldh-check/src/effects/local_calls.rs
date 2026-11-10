@@ -77,6 +77,9 @@ impl<'a> Walker<'_, 'a> {
         if c.callee != Callee::Builtin {
             self.inout_args(&c);
         }
+        if matches!(c.callee, Callee::User(_)) {
+            self.by_value_args(&c, index);
+        }
         if let Some(s) = self.cur.stmt {
             self.out.calls[index].site.end = self.out.stmts[s].events.len();
         }

@@ -34,7 +34,7 @@ pub use arith::{
 pub use convert::{Narrowing, bit_not, ceil, checked_as, convert, floor, neg, round, shl, shr};
 pub use linebreak::{BreakClass, Gap, PAIR_CLASSES, PAIR_TABLE, break_allowed, break_class};
 pub use literal::{Literal, LiteralError, fixed_literal};
-pub use rand::{DEFAULT_SEED, RandStream, xorshift16};
+pub use rand::{DEFAULT_SEED, RandStream, ZeroSeed, xorshift16};
 pub use scalar::{SCALARS, Scalar, UnknownScalar, Value};
 pub use trig::{ATAN, Aim, BadDirs, SIN, SinTable, aim, atan2_byte, sin_index};
 pub use wrap::{Line, LineEnd, Opportunity, next_line, opportunities, wrap};

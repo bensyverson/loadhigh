@@ -4,6 +4,7 @@
 mod binders;
 mod body;
 mod budget;
+mod by_value;
 mod callables;
 mod calls;
 mod cfg;
@@ -69,6 +70,7 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
     for (b, l) in bodies.iter().zip(&locals) {
         diags.extend(cfg::check(b, l, &ctx));
         diags.extend(fontwait::check(b, l));
+        diags.extend(by_value::check(program, b, l, &ctx));
         if b.kind.may_wait() {
             diags.extend(refwait::check(program, b, l, &ctx, &killable));
             diags.extend(budget::check(program, b, l));

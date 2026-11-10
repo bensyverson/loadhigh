@@ -41,6 +41,7 @@ mod nearest;
 mod patterns;
 mod program;
 mod refutable;
+mod ring_method;
 mod sources;
 mod symbols;
 mod table;

@@ -76,8 +76,11 @@ impl Scope<'_, '_> {
     }
 
     /// A parameter as a base: an `inout` one is the caller's storage, and
-    /// any other a copy the body owns (the S2 interpreter copies a
-    /// by-value argument).
+    /// any other is read here as a local of the body. A by-value argument
+    /// is not copied (rulings ▸ Twenty-eighth round 8), but nothing writes
+    /// it during the call: the body may not (D-PARAM-READONLY), and a call
+    /// passing a place its callee writes is refused (by_value.rs), so the
+    /// caller's place and a copy read the same.
     pub(super) fn param_root(&self, name: &str) -> Storage {
         match self.param(name) {
             Some((_, true)) => Storage::Target(Target::Param(name.to_owned())),

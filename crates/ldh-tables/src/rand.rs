@@ -17,9 +17,24 @@ pub const fn xorshift16(x: u16) -> u16 {
     x ^ (x << 8)
 }
 
+/// A stream seeded 0, which the xorshift would keep at 0 forever: refused
+/// (D-RNG-SEED-ZERO; rulings ▸ Twenty-eighth round 7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ZeroSeed;
+
 impl RandStream {
-    pub const fn new(seed: u16) -> Self {
-        RandStream { state: seed }
+    /// The stream at power-on: [`DEFAULT_SEED`].
+    pub const DEFAULT: RandStream = RandStream {
+        state: DEFAULT_SEED,
+    };
+
+    /// A stream seeded `seed`, which must not be 0.
+    pub const fn new(seed: u16) -> Result<Self, ZeroSeed> {
+        if seed == 0 {
+            Err(ZeroSeed)
+        } else {
+            Ok(RandStream { state: seed })
+        }
     }
 
     /// The state, as the trace's `rng` records it.
@@ -51,17 +66,24 @@ mod tests {
     }
 
     #[test]
+    fn a_zero_seed_is_refused() {
+        // Rulings ▸ Twenty-eighth round 7: state 0 never leaves 0.
+        assert_eq!(RandStream::new(0), Err(ZeroSeed));
+        assert_eq!(RandStream::new(7).map(RandStream::state), Ok(7));
+    }
+
+    #[test]
     fn rand_reduces_the_next_state_into_the_range() {
-        let mut s = RandStream::new(DEFAULT_SEED);
+        let mut s = RandStream::DEFAULT;
         assert_eq!(s.rand(0, 1), 1);
         assert_eq!(s.state(), 33153);
-        let mut s = RandStream::new(DEFAULT_SEED);
+        let mut s = RandStream::DEFAULT;
         assert_eq!(s.rand(10, 10), 10);
     }
 
     #[test]
     fn the_full_range_takes_the_whole_step() {
-        let mut s = RandStream::new(DEFAULT_SEED);
+        let mut s = RandStream::DEFAULT;
         let want = (i32::from(i16::MIN) + 33153) as i16;
         assert_eq!(s.rand(i16::MIN, i16::MAX), want);
     }

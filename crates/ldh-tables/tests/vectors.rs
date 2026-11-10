@@ -193,7 +193,7 @@ fn every_aim_vector_is_reproduced_by_sin() {
 #[test]
 fn every_rand_vector_is_reproduced_in_stream_order() {
     // num.interp_vectors seeds stream 0 with 1 and stream 1 with 7.
-    let mut streams = [RandStream::new(1), RandStream::new(7)];
+    let mut streams = [RandStream::new(1).unwrap(), RandStream::new(7).unwrap()];
     let mut seen = 0;
     for v in vectors().iter().filter(|v| v["kind"] == "rand") {
         seen += 1;

@@ -10,7 +10,7 @@ sprite block 8x8 (I, O, T, S, Z, J, L)        // the falling piece and NEXT are 
 tiles field_tiles (empty, wall, panel, bI, bO, bT, bS, bZ, bJ, bL)
 sfx lock_sfx clear_sfx four_sfx over_sfx
 
-rng bag seeded 0                              // the 7-bag's own stream
+rng bag seeded 1                              // the 7-bag's own stream
 
 let W: u8 = 10
 let H: u8 = 18

@@ -81,8 +81,12 @@ pub const CALLABLES: &[&str] = &[
 /// The type of a call to a built-in, from its arguments' types (03 ▸
 /// Inference, rule 1: one rule each, no candidates). `abs`, `floor`,
 /// `ceil` and `round` keep their operand's type; `min`, `max` and `clamp`
-/// take their arguments' common type by 04 §6, as `+` does. On integer
-/// literals alone each folds to its exact value. The rest are Unknown here.
+/// take their arguments' common type by 04 §6, as `+` does (rulings ▸
+/// Twenty-ninth round 3). On integer literals alone each folds to its
+/// exact value. `rand` with a typed bound takes the bounds' common type
+/// (Twenty-ninth round 11); on two literals it takes its expected type,
+/// which does not reach here, so it is Unknown until expecting_inner
+/// (implicit.rs) types it. The rest are Unknown here.
 pub fn call_type(name: &str, args: &[Ty]) -> Ty {
     let lits: Option<Vec<i64>> = args
         .iter()
@@ -103,6 +107,7 @@ pub fn call_type(name: &str, args: &[Ty]) -> Ty {
         "abs" | "floor" | "ceil" | "round" if args.len() == 1 => args[0].clone(),
         "min" | "max" if args.len() == 2 => common(args),
         "clamp" if args.len() == 3 => common(args),
+        "rand" if args.len() == 2 => common(args),
         "any" | "all" | "shown" | "played" | "has_save" => Ty::Bool,
         "sin" | "cos" => Ty::Fx,
         _ => Ty::Unknown,

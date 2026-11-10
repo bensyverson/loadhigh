@@ -337,7 +337,7 @@ fn fixes_applied_recheck_clean() {
 // ---- open question 38, ruled (b) -----------------------------------------------
 
 #[test]
-#[ignore = "jTjxSP: ruling 38"]
+
 fn passing_a_global_the_callee_writes_by_value_is_refused() {
     // Rulings ▸ Twenty-eighth round 8: a by-value argument is not copied,
     // and the checker refuses a call that passes a place the callee writes.

@@ -1,8 +1,9 @@
 //! Exclusivity at a call (03 ▸ Callables ▸ Parameters; check m3): an
 //! `inout` argument, or an actor argument the callee writes, may not
-//! overlap another argument of the same call. Overlap with the globals and
-//! fields the callee reads or writes needs the effect facts, which come
-//! with part 2.
+//! overlap another argument of the same call. A by-value argument naming
+//! a place the callee writes is refused from the effect facts
+//! (effects/by_value.rs); an `inout` or actor argument overlapping a
+//! global or field the callee reads or writes is not checked yet.
 
 use std::collections::HashMap;
 

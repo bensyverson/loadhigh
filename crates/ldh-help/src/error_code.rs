@@ -21,8 +21,6 @@ pub enum ErrorCode {
     NotBuilt,
     /// The sources a PATH names could not be loaded.
     SourceUnreadable,
-    /// The game's `target:` names a machine this `ldh` does not build.
-    UnknownTarget,
 }
 
 impl ErrorCode {
@@ -31,7 +29,6 @@ impl ErrorCode {
         ErrorCode::BadRequest,
         ErrorCode::NotBuilt,
         ErrorCode::SourceUnreadable,
-        ErrorCode::UnknownTarget,
     ];
 
     /// The snake_case name printed after `ldh: `.
@@ -40,7 +37,6 @@ impl ErrorCode {
             ErrorCode::BadRequest => "bad_request",
             ErrorCode::NotBuilt => "not_built",
             ErrorCode::SourceUnreadable => "source_unreadable",
-            ErrorCode::UnknownTarget => "unknown_target",
         }
     }
 
@@ -48,7 +44,7 @@ impl ErrorCode {
     pub const fn exit(self) -> ExitCode {
         match self {
             ErrorCode::BadRequest | ErrorCode::NotBuilt => ExitCode::Usage,
-            ErrorCode::SourceUnreadable | ErrorCode::UnknownTarget => ExitCode::Unreadable,
+            ErrorCode::SourceUnreadable => ExitCode::Unreadable,
         }
     }
 
@@ -62,7 +58,6 @@ impl ErrorCode {
                 "a PATH, folder or file that is missing, unreadable or not UTF-8, a folder \
                  with no .ldh file, or a folder link that loops",
             ),
-            ErrorCode::UnknownTarget => Some("the game's target: is not one this ldh builds"),
         }
     }
 }

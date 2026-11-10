@@ -134,6 +134,10 @@ catalog! {
         "{value} does not fit {ty} (max {max}) in {place}",
         "use px, or a smaller value",
         [("value", "144"), ("ty", "fx"), ("max", "127.996"), ("place", "vel.x")];
+    RngSeedZero = "D-RNG-SEED-ZERO", Never,
+        "rng {stream} seeded 0 never changes: a stream at state 0 stays at 0",
+        "seed it with any other value, such as seeded 1",
+        [("stream", "bag")];
     NegateUnsigned = "D-NEGATE-UNSIGNED", Sometimes,
         "-{operand} negates an unsigned {ty}; write the widening out",
         "write -({operand} as {wide})",
@@ -416,7 +420,9 @@ catalog! {
     UnknownTarget = "D-UNKNOWN-TARGET", Never,
         "{kind} {name}: {target} is not a target; nearest: {nearest}",
         "use a target name: {valid}",
-        [("kind", "sprite"), ("name", "boss"), ("target", "nez"), ("nearest", "nes"), ("valid", "dmg")];
+        [("kind", "sprite"), ("name", "boss"), ("target", "nez"), ("nearest", "nes"), ("valid", "dmg")],
+        also "{kind} {name}: {target} is not a target this ldh builds",
+        [("kind", "game"), ("name", "Demo"), ("target", "nes"), ("valid", "dmg")];
     AsmNoBodyForTarget = "D-ASM-NO-BODY-FOR-TARGET", Never,
         "asm proc {name} has no body for target {target} (it has {has})",
         r#"add a {target} """…""" body, or build for dmg"#,
@@ -621,7 +627,7 @@ catalog! {
         [("literal", "144"), ("count", "3"), ("file", "play.ldh"), ("sites", ":12, :40, :71"),
          ("name", "SCREEN_H"), ("ty", "u8")];
     WordWiderThanBox = "L-WORD-WIDER-THAN-BOX", Never,
-        "say at :{line}: the word {word} is {width} px wide and the box {room}; it breaks at the box's edge",
+        "say at :{line}: the word {word} is {width} px wide and the box {room}; it breaks after the last glyph that fits",
         "shorten the word, or add a hyphen where it may break",
         [("line", "30"), ("word", "Llanfairpwllgwyngyll"), ("width", "176"), ("room", "160")];
 }

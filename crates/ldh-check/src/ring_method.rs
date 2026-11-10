@@ -1,0 +1,129 @@
+//! A ring method that changes its ring (03 ▸ ring: `push`, `pop`,
+//! `clear`) is a write to the ring's place, so on a read-only parameter it
+//! is D-PARAM-READONLY just as `h = []` is (03 ▸ Parameters).
+
+use ldh_diag::Code;
+use ldh_syntax::ast::{Expr, Name, Node, Place, PlaceSeg};
+
+use crate::check::{Checker, LocalKind, Owner};
+use crate::ty::Ty;
+
+/// The methods of `ring<T, N>` that change the ring, and those that read
+/// it (03 ▸ ring).
+pub const RING_WRITES: &[&str] = &["push", "pop", "clear"];
+pub const RING_READS: &[&str] = &["size", "top"];
+
+/// One step of a receiver path: a field, or an element.
+enum Seg<'s> {
+    Field(&'s str),
+    Index,
+}
+
+impl<'a> Checker<'a, '_> {
+    /// Call statement place `p`, `recv.method`: checks a ring write
+    /// through a read-only parameter.
+    pub fn ring_method_place(&mut self, p: Place<'a>) {
+        let segs = p.segments();
+        let (Some(base), Some((PlaceSeg::Field(m), recv))) = (p.base(), segs.split_last()) else {
+            return;
+        };
+        let steps: Vec<Seg<'_>> = recv
+            .iter()
+            .map(|s| match s {
+                PlaceSeg::Field(f) => Seg::Field(f.text),
+                PlaceSeg::Index(_) => Seg::Index,
+            })
+            .collect();
+        let text = p.0.text();
+        let text = text.rsplit_once('.').map_or(text, |(t, _)| t);
+        self.ring_write(base, &steps, m.text, p.0, text);
+    }
+
+    /// Method-call callee `callee`, `recv.method` in an expression: checks
+    /// a ring write through a read-only parameter.
+    pub fn ring_method_expr(&mut self, callee: Expr<'a>) {
+        let Expr::Field(f) = callee else { return };
+        let (Some(m), Some(recv)) = (f.name(), f.base()) else {
+            return;
+        };
+        let mut steps = Vec::new();
+        let mut e = recv;
+        let base = loop {
+            e = match e {
+                Expr::Field(x) => {
+                    steps.push(Seg::Field(x.name().map_or("", |n| n.text)));
+                    let Some(b) = x.base() else { return };
+                    b
+                }
+                Expr::Index(x) => {
+                    steps.push(Seg::Index);
+                    let Some(b) = x.base() else { return };
+                    b
+                }
+                Expr::Paren(x) => {
+                    let Some(b) = x.inner() else { return };
+                    b
+                }
+                Expr::Name(n) => match n.name() {
+                    Some(name) => break name,
+                    None => return,
+                },
+                _ => return,
+            };
+        };
+        steps.reverse();
+        self.ring_write(base, &steps, m.text, recv.syntax(), recv.syntax().text());
+    }
+
+    /// Method `m` of the path `base` then `steps`, at `at` (whose source,
+    /// the receiver, is `text`).
+    fn ring_write(&mut self, base: Name<'a>, steps: &[Seg<'_>], m: &str, at: Node<'a>, text: &str) {
+        if !RING_WRITES.contains(&m) {
+            return;
+        }
+        let Some(l) = self.local(base.text).cloned() else {
+            return;
+        };
+        if !matches!(l.kind, LocalKind::Param { inout: false }) {
+            return;
+        }
+        // A ring reached through an actor reference is the actor's, which
+        // a read-only parameter may change (rulings ▸ Twenty-fifth round 4).
+        let mut ty = l.ty.clone();
+        for s in steps {
+            if ty.is_actor_ref() {
+                return;
+            }
+            ty = match s {
+                Seg::Field(f) => self.member_type(&ty, f),
+                Seg::Index => match ty {
+                    Ty::Array(t, _) | Ty::Ring(t, _) => *t,
+                    _ => Ty::Unknown,
+                },
+            };
+        }
+        if matches!(ty, Ty::Ring(..)) {
+            self.param_readonly(at, base.text, &l.ty, text);
+        }
+    }
+
+    /// D-PARAM-READONLY: read-only parameter `param`, of type `ty`, is
+    /// written at `at`, through place `place`.
+    pub fn param_readonly(&mut self, at: Node<'a>, param: &str, ty: &Ty, place: &str) {
+        let callable = match self.owner {
+            Owner::Callable(c, _) => c,
+            _ => "",
+        };
+        let tytext = ty.to_string();
+        self.report_at(
+            Code::ParamReadonly,
+            at,
+            &[
+                ("param", param),
+                ("callable", callable),
+                ("place", place),
+                ("ty", &tytext),
+            ],
+        );
+    }
+}

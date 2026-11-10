@@ -123,14 +123,6 @@ impl From<TargetError> for CliError {
                 format!("the game declares target: {declared}, not {given}"),
                 format!("pass --target {declared}, or leave it out"),
             ),
-            TargetError::UnknownInManifest { file, written } => CliError::new(
-                ErrorCode::UnknownTarget,
-                format!("{file} declares target: {written}, which this ldh does not build"),
-                format!(
-                    "this ldh builds: {}; set the game's target: to one",
-                    targets()
-                ),
-            ),
         }
     }
 }
@@ -228,9 +220,9 @@ mod tests {
                 target: "p".into(),
             })
             .into(),
-            TargetError::UnknownInManifest {
-                file: "g.ldh".into(),
-                written: "nes".into(),
+            TargetError::NotDeclared {
+                given: ldh_target::Target::Dmg,
+                declared: ldh_target::Target::Dmg,
             }
             .into(),
             CliError::not_built(Verb::Run),

@@ -6,7 +6,7 @@
 
 use std.blocks { Playfield }
 
-rng bag seeded 0
+rng bag seeded 1
 
 let GRAVITY: u8[11] = [48, 43, 38, 33, 28, 23, 18, 13, 8, 6, 5]
 let DAS_FIRST: u8 = 16

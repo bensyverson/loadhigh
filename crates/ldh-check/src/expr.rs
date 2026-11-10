@@ -52,6 +52,12 @@ impl<'a> Checker<'a, '_> {
                     }
                     (Some(UnOp::Neg), t @ (Ty::Fx | Ty::Px | Ty::FixedLit)) => t,
                     (Some(UnOp::BitNot), t @ Ty::Int(_)) => t,
+                    (Some(UnOp::BitNot), t) if !crate::binary::takes_bits(&t) => {
+                        if let Some(o) = u.operand() {
+                            self.not_an_integer("~", o, &t);
+                        }
+                        Ty::Unknown
+                    }
                     _ => Ty::Unknown,
                 }
             }
@@ -325,10 +331,12 @@ impl<'a> Checker<'a, '_> {
                 {
                     self.unknown(base);
                 }
+                self.ring_method_place(p);
                 return Ty::Unknown;
             }
             (None, Some(Expr::Name(n))) => n.name(),
             (None, Some(e)) => {
+                self.ring_method_expr(e);
                 if let Expr::Field(f) = e
                     && let Some(Expr::Name(n)) = f.base()
                 {

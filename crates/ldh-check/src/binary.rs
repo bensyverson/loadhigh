@@ -1,5 +1,6 @@
 //! Arithmetic rules: the common type of `l op r` (03 ▸ Arithmetic),
-//! D-MIXED-WIDTH, and D-NEGATE-UNSIGNED (04 §6).
+//! D-MIXED-WIDTH, D-NEGATE-UNSIGNED, and bitwise operators on integers only
+//! (04 §6).
 
 use ldh_diag::Code;
 use ldh_syntax::ast::{BinExpr, BinOp, Expr, Node};
@@ -112,7 +113,35 @@ impl<'a> Checker<'a, '_> {
                 return Ty::Bool;
             }
         };
+        if matches!(arith_op, Arith::BitAnd | Arith::BitOr | Arith::BitXor) {
+            let op_text = b.op_token().map_or("", |t| t.text(b.0.source));
+            let wrong = [(b.lhs(), &l), (b.rhs(), &r)]
+                .into_iter()
+                .find(|(_, t)| !takes_bits(t));
+            if let Some((Some(e), t)) = wrong {
+                self.not_an_integer(op_text, e, t);
+                return Ty::Unknown;
+            }
+        }
         self.mixed(b, &l, &r, arith_op)
+    }
+
+    /// D-TYPE-MISMATCH, with no fix: operand `e`, of type `t`, of the
+    /// bitwise operator `op`, is not an integer (04 ▸ 6; rulings ▸
+    /// Twenty-ninth round 4).
+    pub fn not_an_integer(&mut self, op: &str, e: Expr<'a>, t: &Ty) {
+        let place = format!("operand of {op}");
+        let got = t.to_string();
+        self.report_at(
+            Code::TypeMismatch,
+            e.syntax(),
+            &[
+                ("want", "an integer"),
+                ("place", &place),
+                ("got", &got),
+                ("expr", e.syntax().text()),
+            ],
+        );
     }
 
     /// The common type of `l op r`, reporting D-MIXED-WIDTH.
@@ -151,4 +180,10 @@ impl<'a> Checker<'a, '_> {
             }
         }
     }
+}
+
+/// Whether a bitwise operator takes an operand of type `t`: an integer, or
+/// a type not known here (reported elsewhere, if at all).
+pub fn takes_bits(t: &Ty) -> bool {
+    matches!(t, Ty::Int(_) | Ty::IntLit(_) | Ty::Unknown)
 }

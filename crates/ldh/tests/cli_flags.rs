@@ -87,7 +87,10 @@ fn a_target_this_ldh_does_not_build_is_a_usage_error_listing_the_valid_ones() {
 }
 
 #[test]
-fn a_manifest_target_this_ldh_does_not_build_is_exit_4() {
+fn a_manifest_target_this_ldh_does_not_build_is_a_diagnostic_and_exit_1() {
+    // Rulings ▸ Twenty-ninth round 5 (open question 55): it was the CLI
+    // error unknown_target, exit 4; it is a mistake at a position in the
+    // program, so it is a diagnostic with the rest.
     let dir = scratch("manifest-nes");
     write(
         &dir,
@@ -95,13 +98,14 @@ fn a_manifest_target_this_ldh_does_not_build_is_exit_4() {
         CLEAN.replace("target: dmg", "target: nes").as_bytes(),
     );
     let o = ldh(&dir, &["check", "g.ldh"]);
-    assert_eq!(code(&o), Some(4));
+    assert_eq!(code(&o), Some(1), "{}{}", out(&o), err(&o));
+    assert!(err(&o).is_empty(), "{}", err(&o));
     assert!(
-        err(&o).starts_with(
-            "ldh: unknown_target: g.ldh declares target: nes, which this ldh does not build\n"
+        out(&o).starts_with(
+            "g.ldh:1:21 in game Demo: error[D-UNKNOWN-TARGET]: game Demo: nes is not a target this ldh builds\n  remedy: use a target name: dmg\n"
         ),
         "{}",
-        err(&o)
+        out(&o)
     );
 }
 

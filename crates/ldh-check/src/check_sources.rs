@@ -6,7 +6,7 @@
 
 use ldh_diag::{Diagnostic, Severity};
 use ldh_syntax::NodeKind;
-use ldh_syntax::ast::ItemKind;
+use ldh_syntax::ast::{Item, ItemKind, Node};
 use ldh_target::Target;
 
 /// The target a game with no `target:` in its manifest is checked for:
@@ -51,14 +51,14 @@ impl SourcesReport {
 pub enum TargetError {
     /// `--target` names a target the manifest does not declare.
     NotDeclared { given: Target, declared: Target },
-    /// The manifest's `target:` is no target this toolchain builds.
-    UnknownInManifest { file: String, written: String },
 }
 
 /// Checks `sources` as one game. A file with syntax errors reports those;
 /// the checker runs only when every file parses, so a broken parse never
 /// cascades into type errors. The target is the manifest's `target:`
-/// (else [`DEFAULT_TARGET`]); a `--target` must agree with it.
+/// (else [`DEFAULT_TARGET`]); a `--target` must agree with it. A `target:`
+/// this toolchain does not build is the checker's D-UNKNOWN-TARGET, and the
+/// game is then checked for the flag's target or the default.
 pub fn check_sources(
     sources: &[SourceFile],
     options: &CheckOptions,
@@ -91,22 +91,10 @@ fn resolve_target(
     parses: &[ldh_syntax::Parse],
     given: Option<Target>,
 ) -> Result<Target, TargetError> {
-    let declared = match parses
+    let declared = parses
         .iter()
-        .find_map(|p| manifest_target(p).map(|t| (p, t)))
-    {
-        None => None,
-        Some((parse, written)) => {
-            Some(
-                written
-                    .parse::<Target>()
-                    .map_err(|_| TargetError::UnknownInManifest {
-                        file: parse.file_name().to_owned(),
-                        written: written.to_owned(),
-                    })?,
-            )
-        }
-    };
+        .find_map(manifest_target)
+        .and_then(|written| written.parse::<Target>().ok());
     match (given, declared) {
         (Some(given), Some(declared)) if given != declared => {
             Err(TargetError::NotDeclared { given, declared })
@@ -117,8 +105,13 @@ fn resolve_target(
 
 /// The text of the `target:` field of the file's `game` manifest, if any.
 fn manifest_target(parse: &ldh_syntax::Parse) -> Option<&str> {
-    let source = parse.source();
     let game = parse.file().items().find(|i| i.kind == ItemKind::Game)?;
+    target_value(&game).map(|v| v.text().trim())
+}
+
+/// The value of manifest `game`'s `target:` field, if it has one.
+pub(crate) fn target_value<'a>(game: &Item<'a>) -> Option<Node<'a>> {
+    let source = game.source_text();
     game.syntax()
         .nodes()
         .filter(|n| n.kind == NodeKind::FieldInit)
@@ -128,7 +121,7 @@ fn manifest_target(parse: &ldh_syntax::Parse) -> Option<&str> {
                 .is_some_and(|t| t.text(source) == "target")
         })
         .and_then(|n| n.nodes().next())
-        .map(|value| value.text(source).trim())
+        .map(|value| Node::new(value, source))
 }
 
 #[cfg(test)]
@@ -221,14 +214,20 @@ mod tests {
     }
 
     #[test]
-    fn a_manifest_target_this_toolchain_does_not_build_is_an_error() {
+    fn a_manifest_target_this_toolchain_does_not_build_is_a_diagnostic() {
+        // Rulings ▸ Twenty-ninth round 5: a positioned diagnostic with the
+        // rest, not an error that stops the check.
         let nes = CLEAN.replace("target: dmg", "target: nes");
-        assert_eq!(
-            check_sources(&[src("g.ldh", &nes)], &CheckOptions::default()).unwrap_err(),
-            TargetError::UnknownInManifest {
-                file: "g.ldh".into(),
-                written: "nes".into()
-            }
-        );
+        let r = check(&[src("g.ldh", &nes)], CheckOptions::default());
+        assert_eq!(codes(&r), [("D-UNKNOWN-TARGET", Severity::Error)]);
+        assert!(r.has_errors());
+        assert_eq!(r.target, DEFAULT_TARGET);
+        let dmg = CheckOptions {
+            target: Some(Target::Dmg),
+            ..CheckOptions::default()
+        };
+        let r = check(&[src("g.ldh", &nes)], dmg);
+        assert_eq!(codes(&r), [("D-UNKNOWN-TARGET", Severity::Error)]);
+        assert_eq!(r.target, Target::Dmg);
     }
 }
