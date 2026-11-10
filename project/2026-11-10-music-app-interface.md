@@ -70,7 +70,15 @@ The integrator proposed these on 2026-11-10 and Ben ruled items 1 to 4 and 6 the
 2. **The hat is the waveform, drawn as a hat.** A pulse creature has three: the crown's width is the duty cycle, an eighth, a quarter or a half of the brim (three quarters sounds the same as a quarter, so it has no hat). A wave creature has four, shaped as the wave is: triangle, saw, round, square. A noise creature has two: hiss (the long noise) and buzz (the short one).
 3. **One trick at a time for each creature in each pattern,** from none, arp (sunglasses), echo (headphones), swing (bow tie), bend (feather) and sync (eye patch). One accessory slot keeps the picker a single row and the creature readable at 32 pixels.
 4. **Echo stays on its own voice.** The note repeats three steps later at half volume and three after that at a quarter, wherever those steps are empty. It takes no second voice, so it never silences another creature, and the wave voice's three volumes are exactly enough.
-5. **The roster is thirteen** *(proposed, not ruled)*: five pulse creatures (Froggy the frog, Bun the bunny, Mimi the cat, Pip the chick, Zorp the alien), four wave creatures (Moss the bear, Hubert the hippo, Boo the ghost, and a whale), four noise creatures (Tusk the elephant, Dot the panda, an octopus and a dragon). Nine are drawn as placeholders. By arithmetic, thirteen 16 × 16 candidates are 52 tiles and the four 32 × 32 players on stage are 64 for each pose.
+5. **The roster is Ben's daughter's stuffed animals** (rulings ▸ Thirty-sixth round 33), fourteen so far, with more to come and photos to draw from when the art is made. The split into families below is the integrator's proposal, by size as round 8 asks (small ones lead, big ones play bass and drums):
+
+   | family | rows | creatures |
+   |---|---|---|
+   | pulse | Lead, Harmony | Froggy (smiley green frog), Little Miss Amelia (small gray bunny), Sophia (hot pink sea otter), Breadcat (a cat that is a loaf of bread), Huggy (pink alien), Zoey (shaggy white dog) |
+   | wave | Bass | Floppy (big light-pink bunny), Cinnamon (super round light brown bear), Snowy (big white bear), Sunny (big yellow sun) |
+   | noise | Drums | Stripey (tiger), Chocolate (brown bear), Jizo (gray dog with a white muzzle, belly and legs), Ketchup (plush ketchup bottle) |
+
+   Six candidates fit a chooser row at 16 pixels. By arithmetic, fourteen 16 × 16 candidates are 56 tiles and the four 32 × 32 players on stage are 64 for each pose. The placeholder art (a frog, bunnies, a cat, a chick, an alien, bears, a hippo, an elephant, a ghost) stands in until the real ones are drawn. Two things to settle then: several of these are known by their color (hot pink, light pink, yellow, brown), which four shades of gray cannot show, so the app may want Game Boy Color palettes; and Breadcat should be drawn as the family's own bread cat, not as the branded character the toy is.
 6. **The chooser of the whole band ("Pick your band") opens when a new song is started;** after that a creature is swapped in its own flair screen.
 
 ## Open
