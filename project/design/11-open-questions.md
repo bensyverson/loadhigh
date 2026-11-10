@@ -589,6 +589,8 @@ Neither 02 nor 04 §7a says what `voices wave, wave`, `voices all` beside `voice
 
 ### 121. Is a test observable refused outside a test? (found 2026-11-10, leaf `MtMvWz`, applying question 19)
 
+> **Corrected 2026-11-10 (review of `35bfe6d`).** This is not open for `scroll_x_at` and `scroll_y_at`: rulings ▸ Twenty-sixth round 2 already says they are "legal only in `test` blocks", so option (b) is ruled out for them and the rule is ruled but unbuilt (leaf `W60lgB`). What remains Ben's is the code's name and whether `shown`, `played` and `show_at` take the same rule.
+
 The triage the Twenty-sixth round adopted says `scroll_x_at(line)` and `scroll_y_at(line)` are "legal only in `test` blocks (like `shown` and `played`)", and [05-kernel-rogue.md](05-kernel-rogue.md) says the same of `show_at`. No part names a code for it, and nothing refuses `shown` or `played` outside a test today. Options: (a) **a new code, D-TEST-ONLY** (`scroll_x_at is read only in a test block`, remedy `move the expect into a test, or keep the value in a var the test reads`), for all four and for `show_at` when it lands; (b) allow them anywhere, since the interpreter can compute each in a game too, and a game that reads its own scroll is harmless; (c) leave them unchecked. **Built: (c)**, the builder's choice, awaiting Ben: the four have real signatures (a wrong argument is D-TYPE-MISMATCH, a wrong count D-ARG-COUNT) and no placement rule, which refuses no program and is undone by adding the code. **Recommendation: (a)**: on the ROM `shown` and `scroll_x_at` read the harness (a screenshot, gbcli's raster trace), so a game could not run them, and the rule is one check at each call.
 
 ### 122. What shade does a color give on the DMG? (found 2026-11-10, leaf `MtMvWz`, applying question 19)
@@ -600,6 +602,8 @@ The Twenty-sixth round made a DMG `palette` a shade map, so `bg.pal = NAME` sets
 The triage says only that `bg.pal = NAME` is a palette-shadow write applied at VBlank. Options: (a) **it starts as the identity map, BGP `$E4`, and keeps its value across scenes, as a `var` does**; (b) each scene starts at the identity, so a flash cut short by a `goto` cannot leak into the next scene; (c) a scene may declare its palette (`pal NAME` beside `map`), which it starts with. **Built: (a)** in the design text, the builder's choice, awaiting Ben: nothing in the checker depends on it. **Recommendation: (b)**: a scene is the unit that owns the screen (its map, its bands, its voices), and a palette left inverted by an interrupted flash is a bug the author did not write; (c) can follow if a game needs a dark scene from its first frame.
 
 ### 124. What is `angle_of((0, 0))`? (found 2026-11-10, leaf `MtMvWz`, applying question 19)
+
+> **Corrected 2026-11-10 (review of `35bfe6d`).** "Built: nothing" below is wrong: the shared table model already returns 0 for a zero vector (`crates/ldh-tables/src/trig.rs`, `atan2_byte`), which is option (a). What is missing is the sentence in 04 §6.
 
 04 §6 ▸ Byte angles defines `angle_of` as the `ATAN` lookup `aim` makes, and no part says what either gives for a zero vector (`aim(p, p, …)`), which a homing bullet on top of its target reaches. Options: (a) **0, pointing right, from both executors**, an entry the table fixes; (b) an interpreter stop, as a division by zero is. **Built:** nothing (no executor exists). **Recommendation: (a)**: it is total, cheap and bit-exact, and a stop in a shooter's hot path would end a game for a frame where the answer does not matter.
 
