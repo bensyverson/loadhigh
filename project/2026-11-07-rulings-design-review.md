@@ -346,3 +346,15 @@ Not covered by this round: the three questions of the [pool parameters proposal]
 8. **Open question 38: a by-value argument is not copied, and the checker refuses a call that passes a place the callee writes** (option b). Ben: "Yeah, I think to do real COW we would need more of a runtime." Recorded as ruled on that sentence and the integrator's recommendation; Ben went on to ask whether the language has value and reference types, so confirm with him if a later answer changes the picture. **Question 31** (the trace record's shape) is not ruled: Ben asked what a trace record is.
 9. **Question 31, as recommended:** 06's trace record is amended to the frozen files' shape. Ben: "sounds like a doc staleness issue, not a code issue then."
 10. **`record` stays, and `struct` becomes a recognized slip with an auto-fix.** Ben asked whether `record` should be `struct`. No reason for the word was on record: it came from the first draft. No S6 subject wrote `struct` (`grep -rniw struct spikes/s6`, no hits). `record` is kept because it sits beside `union`, which here is tagged and safe, and `struct` with `union` reads as C's untagged pair; `struct` also suggests a fixed memory layout the compiler does not promise. An agent that writes `struct R { … }` gets a coded error fixable to `record`, as D-CONST-SPELLING does for `const`. Ben: "Yes, let's give it an auto-fix."
+
+## Twenty-ninth round: open questions 40, 41, 47, 50, 55, 56 and the tick-budget flag (2026-11-09, fifteenth session)
+
+1. **Question 40: a table cell may be `.member`,** typed by its column's field in the table's record. Ben: "Yes, we should allow .up. It's unambiguous, right?" It is: the header names the record and the column names the field, so the cell has one expected type, as a labeled argument does.
+2. **Question 41: `class` waits** (option c). Ben: "let's hold, because `actor` and `Class` are not as equivalent as `record` and `struct`."
+3. **Question 47, as recommended:** `min`, `max` and `clamp` take their arguments' common type by 04 ▸ 6, `clamp(v, lo, hi)` is `min(max(v, lo), hi)`, and `abs` keeps its operand's type, with `abs` of a signed type's minimum an interpreter-checked overflow. Ben: "sounds good."
+4. **Question 50: integers only** (option a). Ben: "Integers." `fx & fx` and the other fixed-point, pixel and bool arms become D-TYPE-MISMATCH with no fix.
+5. **Question 55: a manifest `target:` this `ldh` does not build is a positioned diagnostic** at the manifest's value, exit 1 with the rest. Ben: "Yes."
+6. **Question 56: the test statement `sram "file"` becomes `sav "file"`.** Ben: "Yes."
+7. **The tick-budget flag is `--logic-ticks`.** Ben: "I also signed off on the tick-budget flag."
+
+Discussed and not yet ruled: questions 39, 45, 46 and 48 (Ben asked what each means), and ruling 32's reading for `-|` (Ben: "it should widen"; the consequence for `u8 -| u8` was put back to him). The example kernels (leaf `Jj4eY1`): Ben asked for the most diverse and interesting set, with at least one non-game such as a music app; the integrator's proposal is awaiting his word.
