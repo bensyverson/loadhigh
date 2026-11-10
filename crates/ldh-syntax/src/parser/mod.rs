@@ -7,9 +7,11 @@
 //! the token before the newline, as the rule says, and collapses runs for
 //! free: a gap holds one TERM or none. The gap before the first token never
 //! holds one. The parser reads the TERM as a token of its own: until it is
-//! eaten, no real token is "current". One exception needs the parser: the
+//! eaten, no real token is "current". Two exceptions need the parser: the
 //! `>` that closes a `ring<…>` type is not an operator (S4 edit E2), so the
-//! type parser marks it and the gap after it is read accordingly.
+//! type parser marks it and the gap after it is read accordingly; and the
+//! rule's one look ahead, a break before `part` after a sprite's frame list
+//! or a part, which the sprite parser drops (`assets::eat_break_before_part`).
 //!
 //! **Recovery.** The first error in a statement or member is reported and
 //! puts the parser in panic mode, in which further errors are dropped; the

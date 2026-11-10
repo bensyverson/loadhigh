@@ -3,9 +3,8 @@
 //! Sprite parts): `loading`, a read-only bool built-in no declaration may
 //! shadow; a parted sprite's part fields, one enum per part, written where
 //! `settile` may be called (a `fn` may only read them), and its read-only
-//! `pending`; what a part may be named (D-PART-NAME-TAKEN); a part's enum
-//! not written as a type in edition 1 (D-PART-TYPE-WRITTEN, open question
-//! 96); and W-PARTS-SHARED where a scene's own spawns, its map's legend and
+//! `pending`; what a part may be named (D-PART-NAME-TAKEN); and
+//! W-PARTS-SHARED where a scene's own spawns, its map's legend and
 //! its actors' spawns show it can hold two actors showing one parted sprite.
 
 use ldh_diag::Diagnostic;
@@ -276,39 +275,8 @@ fn distinct_part_names_are_clean() {
     clean(LEAD);
 }
 
-// ---- D-PART-TYPE-WRITTEN ---------------------------------------------------
-
-#[test]
-fn a_parts_enum_written_as_a_type_is_refused() {
-    assert_eq!(
-        of(
-            &with_lead("var saved_hat: lead.Hat = .bare\n"),
-            "D-PART-TYPE-WRITTEN"
-        ),
-        ["lead.Hat is the type of lead.hat, which edition 1 infers; a program does not write it"]
-    );
-}
-
-#[test]
-fn a_parts_enum_is_refused_after_as() {
-    assert_eq!(
-        of(
-            &with_lead("proc p(n: u8) {\n  lead.hat = n as lead.Hat\n}\n"),
-            "D-PART-TYPE-WRITTEN"
-        )
-        .len(),
-        1
-    );
-}
-
-#[test]
-fn another_dotted_type_is_still_accepted() {
-    // Guard: `tbl.Row`-style paths stay untyped, not refused.
-    assert_eq!(
-        of(&with_lead("var x: lead.Other = 0\n"), "D-PART-TYPE-WRITTEN"),
-        Vec::<String>::new()
-    );
-}
+// D-PART-TYPE-WRITTEN was retired by rulings ▸ Thirty-ninth round 3: a
+// part's enum as a written type is pinned in thirty_ninth_round.rs.
 
 // ---- W-PARTS-SHARED --------------------------------------------------------
 

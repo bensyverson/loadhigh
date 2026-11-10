@@ -88,6 +88,9 @@ impl<'a> Checker<'a, '_> {
                 }
             }
             Some(Expr::Field(inner)) => {
+                if let Some(t) = self.part_variant_access(inner, name) {
+                    return t;
+                }
                 let t = self.field(inner, access);
                 let key = self.key(inner.0);
                 self.out.expr_types.insert(key, t.clone());
@@ -97,6 +100,26 @@ impl<'a> Checker<'a, '_> {
             None => Ty::Unknown,
         };
         self.member_type(&base_ty, name.text)
+    }
+
+    /// `lead.Hat.narrow`, where `inner` is `lead.Hat` on a sprite named by
+    /// its declaration and `Hat` is a part's enum, not a frame, an animation
+    /// or a part field: the variant's type. None for anything else.
+    fn part_variant_access(&mut self, inner: FieldExpr<'a>, member: Name<'a>) -> Option<Ty> {
+        let (Some(Expr::Name(n)), Some(ty)) = (inner.base(), inner.name()) else {
+            return None;
+        };
+        let sprite = n.name()?.text;
+        let shadowed =
+            self.local(sprite).is_some() || self.owner_field(sprite).is_some() || sprite == "self";
+        let def = self.syms.def(sprite)?;
+        if shadowed || def != Def::Asset(crate::ty::AssetKind::Sprite) {
+            return None;
+        }
+        let t = self.qualified_part_variant(sprite, ty.text, member)?;
+        let key = self.key(n.0);
+        self.out.resolutions.insert(key, Resolution::Item(def));
+        Some(t)
     }
 
     /// `D.member` for a declaration D; `Mood.nosuch` is D-UNKNOWN-NAME.

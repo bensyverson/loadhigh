@@ -2,23 +2,23 @@ use std.sound
 use std.sequencer
 
 // A row of the band: who stands there, the hat (the wave's shape) and the trick's accessory,
-// each a part drawn over both poses. A part's variant list may wrap after its `(`, not before `part`.
-sprite lead 32x32 from "lead.png" (rest, sing) part who (
-  froggy, mimi, moss) part hat from "lead-hats.png" (
-  eighth, quarter, half) part trick from "lead-tricks.png" (
-  plain, shades, phones, bowtie, feather, patch)
-sprite harmony 32x32 from "harmony.png" (rest, sing) part who (
-  bun, amelia, sophia) part hat from "harmony-hats.png" (
-  eighth, quarter, half) part trick from "harmony-tricks.png" (
-  plain, shades, phones, bowtie, feather, patch)
-sprite bass 32x32 from "bass.png" (rest, sing) part who (
-  breadcat, huggy, zoey) part hat from "bass-hats.png" (
-  triangle, saw, round, square) part trick from "bass-tricks.png" (
-  plain, shades, phones, bowtie, feather, patch)
-sprite drums 32x32 from "drums.png" (rest, sing) part who (
-  pip, rumble, tock) part hat from "drums-hats.png" (
-  hiss, buzz) part trick from "drums-tricks.png" (
-  plain, shades, phones, bowtie, feather, patch)
+// each a part drawn over both poses.
+sprite lead 32x32 from "lead.png" (rest, sing)
+  part who (froggy, mimi, moss)
+  part hat from "lead-hats.png" (eighth, quarter, half)
+  part trick from "lead-tricks.png" (plain, shades, phones, bowtie, feather, patch)
+sprite harmony 32x32 from "harmony.png" (rest, sing)
+  part who (bun, amelia, sophia)
+  part hat from "harmony-hats.png" (eighth, quarter, half)
+  part trick from "harmony-tricks.png" (plain, shades, phones, bowtie, feather, patch)
+sprite bass 32x32 from "bass.png" (rest, sing)
+  part who (breadcat, huggy, zoey)
+  part hat from "bass-hats.png" (triangle, saw, round, square)
+  part trick from "bass-tricks.png" (plain, shades, phones, bowtie, feather, patch)
+sprite drums 32x32 from "drums.png" (rest, sing)
+  part who (pip, rumble, tock)
+  part hat from "drums-hats.png" (hiss, buzz)
+  part trick from "drums-tricks.png" (plain, shades, phones, bowtie, feather, patch)
 
 var piece: sequencer.Song saved                // the song: 1,159 bytes, in the save record
 var deck: sequencer.Player
@@ -87,9 +87,11 @@ proc wear(i: u8) {                           // row i shows who plays it and the
   }
 }
 
+// A number becomes a part's variant with `as`, kept below the part's count with `min` as the
+// `match`es' last arms did; the kernel's Trick and a row's accessories are different enums.
 proc wear_lead(who: u8, pt: sequencer.Part) {
-  match who { 0 => { lead.who = .froggy }, 1 => { lead.who = .mimi }, _ => { lead.who = .moss } }
-  match pt.hat { 0 => { lead.hat = .eighth }, 1 => { lead.hat = .quarter }, _ => { lead.hat = .half } }
+  lead.who = min(who, 2) as lead.Who
+  lead.hat = min(pt.hat, 2) as lead.Hat
   match pt.trick {
     .plain => { lead.trick = .plain }
     .arp => { lead.trick = .shades }
@@ -101,8 +103,8 @@ proc wear_lead(who: u8, pt: sequencer.Part) {
 }
 
 proc wear_harmony(who: u8, pt: sequencer.Part) {
-  match who { 0 => { harmony.who = .bun }, 1 => { harmony.who = .amelia }, _ => { harmony.who = .sophia } }
-  match pt.hat { 0 => { harmony.hat = .eighth }, 1 => { harmony.hat = .quarter }, _ => { harmony.hat = .half } }
+  harmony.who = min(who, 2) as harmony.Who
+  harmony.hat = min(pt.hat, 2) as harmony.Hat
   match pt.trick {
     .plain => { harmony.trick = .plain }
     .arp => { harmony.trick = .shades }
@@ -114,8 +116,8 @@ proc wear_harmony(who: u8, pt: sequencer.Part) {
 }
 
 proc wear_bass(who: u8, pt: sequencer.Part) {
-  match who { 0 => { bass.who = .breadcat }, 1 => { bass.who = .huggy }, _ => { bass.who = .zoey } }
-  match pt.hat { 0 => { bass.hat = .triangle }, 1 => { bass.hat = .saw }, 2 => { bass.hat = .round }, _ => { bass.hat = .square } }
+  bass.who = min(who, 2) as bass.Who
+  bass.hat = min(pt.hat, 3) as bass.Hat
   match pt.trick {
     .plain => { bass.trick = .plain }
     .arp => { bass.trick = .shades }
@@ -127,8 +129,8 @@ proc wear_bass(who: u8, pt: sequencer.Part) {
 }
 
 proc wear_drums(who: u8, pt: sequencer.Part) {
-  match who { 0 => { drums.who = .pip }, 1 => { drums.who = .rumble }, _ => { drums.who = .tock } }
-  match pt.hat { 0 => { drums.hat = .hiss }, _ => { drums.hat = .buzz } }
+  drums.who = min(who, 2) as drums.Who
+  drums.hat = min(pt.hat, 1) as drums.Hat
   match pt.trick {
     .plain => { drums.trick = .plain }
     .arp => { drums.trick = .shades }
@@ -219,35 +221,24 @@ scene Chooser {
 
 // ---- Flair: the pattern's hat and trick for the picked row --------------------------------------
 
-fn trick_of(n: u8) -> sequencer.Trick {
-  match n {
-    0 => { return .plain }
-    1 => { return .arp }
-    2 => { return .echo }
-    3 => { return .swing }
-    4 => { return .bend }
-    _ => { return .sync }
-  }
-  return .plain
-}
-
 scene Flair {
-  hat: u8 = 0                                // the hat and trick being tried, by number as the song stores them
-  trick: u8 = 0
+  hat: u8 = 0                                // the hat and trick being tried, typed as the song stores them
+  trick: sequencer.Trick = .plain
   every frame { run() }
   on press up when !loading {
     hat = (hat + 1) % 4
-    sequencer.dress(&piece, &deck, pick, hat, trick_of(trick))
+    sequencer.dress(&piece, &deck, pick, hat, trick)
     wear(pick)                               // the row's sprite shows it as soon as the tiles land
   }
   on press right when !loading {
-    trick = (trick + 1) % 6
-    sequencer.dress(&piece, &deck, pick, hat, trick_of(trick))
+    trick = ((trick as u8 + 1) % 6) as sequencer.Trick
+    sequencer.dress(&piece, &deck, pick, hat, trick)
     wear(pick)
   }
   on press b { goto Stage seamless fade 4 }
   on press select { goto Options seamless fade 4 }
   hat = piece.patterns[deck.shown].parts[pick].hat
+  trick = piece.patterns[deck.shown].parts[pick].trick
   show(pick)
   loop { yield }
 }

@@ -529,10 +529,6 @@ catalog! {
         "part {part} of sprite {sprite} has the name of {other}",
         "rename the part",
         [("part", "sing"), ("sprite", "lead"), ("other", "its frame sing")];
-    PartTypeWritten = "D-PART-TYPE-WRITTEN", Never,
-        "{ty} is the type of {sprite}.{part}, which edition 1 infers; a program does not write it",
-        "let it be inferred, var look = {sprite}.{part}, or keep a number and match on it to assign a variant",
-        [("ty", "lead.Hat"), ("sprite", "lead"), ("part", "hat")];
     CountRange = "D-COUNT-RANGE", Never,
         "{form} {value} is out of range: it counts ticks from {min} to {max}",
         "write a count from {min} to {max}",

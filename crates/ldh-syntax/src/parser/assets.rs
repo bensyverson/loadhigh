@@ -247,10 +247,11 @@ fn sprite(p: &mut Parser) {
         }
     }
     paren_names(p);
-    // Parts follow the frame list on its line: the first names no sheet,
-    // every later one names its own (ldh.lark's first_part, later_part).
+    // Parts follow the frame list, each on its line or the line before's: the
+    // first names no sheet, every later one names its own (ldh.lark's
+    // first_part, later_part).
     let mut first = true;
-    while p.at_word("part") {
+    while p.at_word("part") || eat_break_before_part(p) {
         node(p, N::SpritePart, |p| {
             p.bump();
             p.name();
@@ -277,6 +278,22 @@ fn sprite(p: &mut Parser) {
         });
         p.expect(T::RBrace, "`}`");
     }
+}
+
+/// Drops the TERM before the current token when it comes from line breaks
+/// alone (no `;`) and the next line starts with the word `part`: the newline
+/// rule's one look ahead, after a sprite's frame list or a part (02 ▸
+/// Lexical rules).
+fn eat_break_before_part(p: &mut Parser) -> bool {
+    if !p.at_term() || p.nth(0) != Some(T::Ident) || p.nth_text(0) != "part" {
+        return false;
+    }
+    let (prev, end) = (p.sig[p.pos - 1], p.sig[p.pos]);
+    if p.tokens[prev + 1..end].iter().any(|t| t.kind == T::Semi) {
+        return false;
+    }
+    p.term_used = true;
+    true
 }
 
 /// `( IDENT ("," IDENT)+ )`: two or more frames.

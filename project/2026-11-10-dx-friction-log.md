@@ -10,12 +10,13 @@ Every brief for an agent that writes LoadHigh source should point here and ask f
 
 | # | friction | hit by | count | status |
 |---|---|---|---|---|
-| 1 | A `fn` cannot return a part's enum. | music example (`WjOBei`) | 1 | resolved by question 96 (b), when applied |
+| 1 | A `fn` cannot return a part's enum. | music example (`WjOBei`) | 1 | resolved: question 96 (b), applied 2026-11-10 (leaf `loCO0j`): `fn pick() -> lead.Hat` |
 | 2 | Every assignment arm of a `match` needs braces (`0 => { lead.hat = .eighth }`). | music example (`WjOBei`) | 1 | open |
 | 3 | A `match` arm takes no comma-joined alternatives. | music example (`WjOBei`) | 1 | open |
 | 4 | A sprite cannot be chosen at run time, so four rows that differ only by sprite are four near-identical actor kinds. | music example (`WjOBei`) | 1 | open |
 | 5 | Natural names are taken: `row` (by `messages rows N at row M`), and `none`, `cut`, `song`, `on`, `line`, `start`, `back` (reserved or built-in). | music example; tracker, roguelike and sequencer designers (`project/gotchas.md`, 2026-11-10) | 3 | open; the nearest to a pattern |
-| 6 | A number stored in a song became a part's variant only through a hand-written `match`. | music example (`WjOBei`) | 1 | resolved by question 97 (b), when applied |
+| 6 | A number stored in a song became a part's variant only through a hand-written `match`. | music example (`WjOBei`) | 1 | resolved: question 97 (b), applied 2026-11-10 (leaf `loCO0j`): `min(pt.hat, 2) as lead.Hat` |
+| 7 | An enum's member count cannot be named, so clamping a stored number to a part (`min(pt.hat, 2) as lead.Hat`) or cycling an enum (`((trick as u8 + 1) % 6) as sequencer.Trick`) writes the count by hand, and it goes stale when a variant is added. | music example rewrite (`loCO0j`) | 1 | open |
 
 ## To measure, not yet observed
 

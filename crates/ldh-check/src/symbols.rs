@@ -126,14 +126,6 @@ pub enum TypeError<'a> {
         start: usize,
         end: usize,
     },
-    /// A part's enum written as a type (D-PART-TYPE-WRITTEN): its sprite
-    /// and part, and where.
-    PartType {
-        sprite: &'a str,
-        part: &'a str,
-        start: usize,
-        end: usize,
-    },
     /// `T?` on a value type (D-OPTIONAL-VALUE): T's text and where.
     OptionalValue {
         text: &'a str,
@@ -172,7 +164,10 @@ impl<'a> Symbols<'a> {
         for item in &items {
             s.declare(item);
         }
-        for item in &items {
+        // Sprites first: any written type may name a part's enum, `lead.Hat`.
+        let (sprites, rest): (Vec<_>, Vec<_>) =
+            items.iter().partition(|i| i.kind == ItemKind::Sprite);
+        for item in sprites.into_iter().chain(rest) {
             s.fill(item);
         }
         s
@@ -281,15 +276,8 @@ impl<'a> Symbols<'a> {
                 };
                 let base = if let Some(member) = self.std_type(head, &path, t) {
                     member?
-                } else if let Some((sprite, part)) = self.part_of_type(&path) {
-                    // A part's enum is inferred, never written, in edition
-                    // 1 (open question 96).
-                    return Err(TypeError::PartType {
-                        sprite,
-                        part,
-                        start,
-                        end,
-                    });
+                } else if let Some(part) = self.part_type(head, &path, t) {
+                    part?
                 } else if path.len() > 1 {
                     // `foes.Index`, `tbl.Row`, `tiles.Tile`, the type of a
                     // module ldh-std does not embed: the head must exist;

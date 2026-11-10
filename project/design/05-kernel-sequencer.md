@@ -132,23 +132,23 @@ use std.sound
 use std.sequencer
 
 // A row of the band: who stands there, the hat (the wave's shape) and the trick's accessory,
-// each a part drawn over both poses. A part's variant list may wrap after its `(`, not before `part`.
-sprite lead 32x32 from "lead.png" (rest, sing) part who (
-  froggy, mimi, moss) part hat from "lead-hats.png" (
-  eighth, quarter, half) part trick from "lead-tricks.png" (
-  plain, shades, phones, bowtie, feather, patch)
-sprite harmony 32x32 from "harmony.png" (rest, sing) part who (
-  bun, amelia, sophia) part hat from "harmony-hats.png" (
-  eighth, quarter, half) part trick from "harmony-tricks.png" (
-  plain, shades, phones, bowtie, feather, patch)
-sprite bass 32x32 from "bass.png" (rest, sing) part who (
-  breadcat, huggy, zoey) part hat from "bass-hats.png" (
-  triangle, saw, round, square) part trick from "bass-tricks.png" (
-  plain, shades, phones, bowtie, feather, patch)
-sprite drums 32x32 from "drums.png" (rest, sing) part who (
-  pip, rumble, tock) part hat from "drums-hats.png" (
-  hiss, buzz) part trick from "drums-tricks.png" (
-  plain, shades, phones, bowtie, feather, patch)
+// each a part drawn over both poses.
+sprite lead 32x32 from "lead.png" (rest, sing)
+  part who (froggy, mimi, moss)
+  part hat from "lead-hats.png" (eighth, quarter, half)
+  part trick from "lead-tricks.png" (plain, shades, phones, bowtie, feather, patch)
+sprite harmony 32x32 from "harmony.png" (rest, sing)
+  part who (bun, amelia, sophia)
+  part hat from "harmony-hats.png" (eighth, quarter, half)
+  part trick from "harmony-tricks.png" (plain, shades, phones, bowtie, feather, patch)
+sprite bass 32x32 from "bass.png" (rest, sing)
+  part who (breadcat, huggy, zoey)
+  part hat from "bass-hats.png" (triangle, saw, round, square)
+  part trick from "bass-tricks.png" (plain, shades, phones, bowtie, feather, patch)
+sprite drums 32x32 from "drums.png" (rest, sing)
+  part who (pip, rumble, tock)
+  part hat from "drums-hats.png" (hiss, buzz)
+  part trick from "drums-tricks.png" (plain, shades, phones, bowtie, feather, patch)
 
 var piece: sequencer.Song saved                // the song: 1,159 bytes, in the save record
 var deck: sequencer.Player
@@ -217,9 +217,11 @@ proc wear(i: u8) {                           // row i shows who plays it and the
   }
 }
 
+// A number becomes a part's variant with `as`, kept below the part's count with `min` as the
+// `match`es' last arms did; the kernel's Trick and a row's accessories are different enums.
 proc wear_lead(who: u8, pt: sequencer.Part) {
-  match who { 0 => { lead.who = .froggy }, 1 => { lead.who = .mimi }, _ => { lead.who = .moss } }
-  match pt.hat { 0 => { lead.hat = .eighth }, 1 => { lead.hat = .quarter }, _ => { lead.hat = .half } }
+  lead.who = min(who, 2) as lead.Who
+  lead.hat = min(pt.hat, 2) as lead.Hat
   match pt.trick {
     .plain => { lead.trick = .plain }
     .arp => { lead.trick = .shades }
@@ -231,8 +233,8 @@ proc wear_lead(who: u8, pt: sequencer.Part) {
 }
 
 proc wear_harmony(who: u8, pt: sequencer.Part) {
-  match who { 0 => { harmony.who = .bun }, 1 => { harmony.who = .amelia }, _ => { harmony.who = .sophia } }
-  match pt.hat { 0 => { harmony.hat = .eighth }, 1 => { harmony.hat = .quarter }, _ => { harmony.hat = .half } }
+  harmony.who = min(who, 2) as harmony.Who
+  harmony.hat = min(pt.hat, 2) as harmony.Hat
   match pt.trick {
     .plain => { harmony.trick = .plain }
     .arp => { harmony.trick = .shades }
@@ -244,8 +246,8 @@ proc wear_harmony(who: u8, pt: sequencer.Part) {
 }
 
 proc wear_bass(who: u8, pt: sequencer.Part) {
-  match who { 0 => { bass.who = .breadcat }, 1 => { bass.who = .huggy }, _ => { bass.who = .zoey } }
-  match pt.hat { 0 => { bass.hat = .triangle }, 1 => { bass.hat = .saw }, 2 => { bass.hat = .round }, _ => { bass.hat = .square } }
+  bass.who = min(who, 2) as bass.Who
+  bass.hat = min(pt.hat, 3) as bass.Hat
   match pt.trick {
     .plain => { bass.trick = .plain }
     .arp => { bass.trick = .shades }
@@ -257,8 +259,8 @@ proc wear_bass(who: u8, pt: sequencer.Part) {
 }
 
 proc wear_drums(who: u8, pt: sequencer.Part) {
-  match who { 0 => { drums.who = .pip }, 1 => { drums.who = .rumble }, _ => { drums.who = .tock } }
-  match pt.hat { 0 => { drums.hat = .hiss }, _ => { drums.hat = .buzz } }
+  drums.who = min(who, 2) as drums.Who
+  drums.hat = min(pt.hat, 1) as drums.Hat
   match pt.trick {
     .plain => { drums.trick = .plain }
     .arp => { drums.trick = .shades }
@@ -349,35 +351,24 @@ scene Chooser {
 
 // ---- Flair: the pattern's hat and trick for the picked row --------------------------------------
 
-fn trick_of(n: u8) -> sequencer.Trick {
-  match n {
-    0 => { return .plain }
-    1 => { return .arp }
-    2 => { return .echo }
-    3 => { return .swing }
-    4 => { return .bend }
-    _ => { return .sync }
-  }
-  return .plain
-}
-
 scene Flair {
-  hat: u8 = 0                                // the hat and trick being tried, by number as the song stores them
-  trick: u8 = 0
+  hat: u8 = 0                                // the hat and trick being tried, typed as the song stores them
+  trick: sequencer.Trick = .plain
   every frame { run() }
   on press up when !loading {
     hat = (hat + 1) % 4
-    sequencer.dress(&piece, &deck, pick, hat, trick_of(trick))
+    sequencer.dress(&piece, &deck, pick, hat, trick)
     wear(pick)                               // the row's sprite shows it as soon as the tiles land
   }
   on press right when !loading {
-    trick = (trick + 1) % 6
-    sequencer.dress(&piece, &deck, pick, hat, trick_of(trick))
+    trick = ((trick as u8 + 1) % 6) as sequencer.Trick
+    sequencer.dress(&piece, &deck, pick, hat, trick)
     wear(pick)
   }
   on press b { goto Stage seamless fade 4 }
   on press select { goto Options seamless fade 4 }
   hat = piece.patterns[deck.shown].parts[pick].hat
+  trick = piece.patterns[deck.shown].parts[pick].trick
   show(pick)
   loop { yield }
 }
@@ -414,7 +405,7 @@ start Begin
 
 Every effect is visible where it happens: `&deck` is the player that gets stepped, `piece` is read by the engine and written only by the calls that take `&piece`, each of which is a thing the player did with a button. The creatures are sprites, so their bop costs no writes; a change of creature, hat or trick copies only the tiles that part draws in, a few ticks' worth, while the song plays on (04 §7 ▸ Sprite parts, ▸ Cost).
 
-**What the parts cost the program to write.** A part's enum is not written as a type in edition 1, and a song keeps a hat as a number, so `wear` turns numbers and the kernel's `Trick` into each sprite's variants one `match` at a time ([questions 96 and 97](11-open-questions.md), the builder's choices awaiting Ben); with `as lead.Hat` allowed, each `match pt.hat` would be one line. The sprite declarations wrap inside their variant lists because a line break before `part` ends the declaration ([question 95](11-open-questions.md)).
+**What the parts cost the program to write.** A song keeps a hat and the lineup as numbers, and each becomes a row's variant with `as`, `min(pt.hat, 2) as lead.Hat`, where `min` keeps it below the part's count as the earlier `match`es' last arms did (an `as` past the count stops the interpreter). The kernel's `Trick` and a row's accessories are different enums, so that `match` stays, six arms in each `wear` proc. Flair keeps the trick it is trying as a `sequencer.Trick`, the type the song stores, and starts from the pattern's own. Each part stands on its own line (**Revision 6 (2026-11-10, leaf `loCO0j`; rulings ▸ Thirty-ninth round 2 to 4, [questions 95 to 97](11-open-questions.md), option b each):** the sprites wrapped inside their variant lists, since a line break before `part` ended the declaration; a part's enum could not be written, so `wear` turned each number into a variant with a `match` of up to four arms and Flair turned its trick's number into a `Trick` with a `fn` of six; Flair also started its trick at `plain` whatever the pattern held, so the first press of up re-dressed the row with no trick).
 
 ## The module, `std.sound`
 
@@ -1284,6 +1275,8 @@ The bodies were taken from this part's code blocks by a scratch script and run t
 - **Both files through the executable grammar**, `uv run --no-cache --with lark==1.3.1 --with interegular==0.3.3 scripts/ldh_grammar_check.py FILE FILE`: 2 parsed, 0 failed.
 
 > **Revision 5 (2026-11-10, leaf `WjOBei`).** The four-scene example was checked the same way, every `ldh` block of this part in one file (`std.sound`, `std.sequencer`, the example; `use` lines removed, the two prefixes taken off, a `game` line added; it declares its sprites itself now): `cargo run -q -p ldh -- check FILE` printed no diagnostic, and two seeded errors (`lead.hat = .tall`, `drums.who = 3`) were both reported, D-UNKNOWN-NAME and D-TYPE-MISMATCH, so the part fields are typed. `ldh_grammar_check.py project/design/05-kernel-sequencer.md FILE`: 9 blocks, 9 parsed, 0 failed. Unchanged: the checker does not type the bodies beyond names, the part fields, `loading` and `pending`.
+
+> **Revision 6 (2026-11-10, leaf `loCO0j`).** The rewritten example (each part on its own line, `as` to a part's enum) was checked the same way: `ldh check` printed no diagnostic, and four seeded errors in a proc added to the file were all reported: `lead.hat = min(pt.hat, 2) as harmony.Hat` and `lead.who = min(who, 2) as lead.Hat` (D-TYPE-MISMATCH, each naming both enums), `as drums.Nope` (D-UNKNOWN-NAME) and `var t: Trick = 3` (D-TYPE-MISMATCH). `uv run --no-cache --with lark==1.3.1 --with interegular==0.3.3 scripts/ldh_grammar_check.py project/design/05-kernel-sequencer.md`: 8 blocks, 8 parsed, 0 failed.
 
 What that does not show: a clean check proves parsing and names, not types (gotchas 2026-11-10), so the typing notes above are by hand; the checker accepts the `voices` comment as a comment, so the declaration is unparsed; and no body has been run, by the interpreter or as a ROM.
 

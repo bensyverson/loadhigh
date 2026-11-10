@@ -4,7 +4,8 @@ crates/ldh-syntax/tests/thirty_seventh_round.rs pins them for the Rust parser.
 `goto X seamless fade N` (04 §7 ▸ Tile data under `seamless`): `fade` and an integer may
 follow `seamless`, and nothing else takes them; `goto X fade N` is D-SYNTAX (open question
 94). A sprite's parts (04 §7 ▸ Sprite parts): after the frame list and before the
-animations, on the frame list's line, `part NAME (variants)` for the first part, which takes
+animations (on the frame list's line until the thirty-ninth round, which allows a break
+before each; test_ldh_grammar_thirty_ninth.py), `part NAME (variants)` for the first part, which takes
 no `from`, and `part NAME from "file" (variants)` for every later part, which needs one (02 ▸
 Revision 23; 09 ▸ Sprite parts). `part` is contextual: a keyword only there, a name
 elsewhere. What a part may be named is ldh-check's rule (D-PART-NAME-TAKEN), not the
@@ -105,9 +106,10 @@ class ThirtySeventhRound(unittest.TestCase):
     def test_a_later_part_needs_a_file(self):
         self.bad(LEAD + " part who (froggy) part hat (bare, wide)\n", "D-SYNTAX", at="1:76:")
 
-    def test_a_part_on_its_own_line_is_refused(self):
-        """The frame list's `)` ends the line (02 ▸ Lexical rules; open question 95)."""
-        self.bad(LEAD + "\n  part hat (bare, wide)\n", "D-SYNTAX", at="2:3:")
+    def test_a_part_on_its_own_line_is_accepted(self):
+        """Was refused until rulings ▸ Thirty-ninth round 2 (open question 95, option b)
+        allowed a break before `part`; test_ldh_grammar_thirty_ninth.py pins it."""
+        self.ok(LEAD + "\n  part hat (bare, wide)\n")
 
     def test_a_part_needs_variants(self):
         self.bad(LEAD + " part hat ()\n", "D-SYNTAX")

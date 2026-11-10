@@ -6,9 +6,10 @@
 //
 // Three things live outside this file, in scripts/ldh_grammar_check.py:
 //   1. Newline termination. The lexer emits _NL and SEMI; the postlexer turns them
-//      into TERM per 02-grammar.md ▸ Lexical rules, looking only at the token before
-//      the newline, collapsing runs, and emitting none after an opening bracket or at
-//      the start of the file. So every list below is TERM-separated, with an optional
+//      into TERM per 02-grammar.md ▸ Lexical rules, looking at the token before the
+//      newline (and, in one place, at the word after it: `part` after a sprite's `)`),
+//      collapsing runs, and emitting none after an opening bracket or at the start of
+//      the file. So every list below is TERM-separated, with an optional
 //      TERM before its closing bracket and none after its opening one.
 //   2. Reserved words. Lark's contextual lexer makes every keyword contextual; the
 //      postlexer rejects an IDENT whose text is in the reserved list.
@@ -71,9 +72,11 @@ legend_entry: CHAR ":" (IDENT | IDENT? "spawn" IDENT ("(" args ")")? ("in" IDENT
 ?asset: sprite | tiles | animtiles | picture | font | sfx | song | palette | tilepal
 // An override names its target (`dmg "hero.dmg.png"`); `ldh check` (not this grammar checker) checks the name against
 // the Target enum (rulings ▸ Twelfth round 20, R6).
-// Parts (rulings ▸ Thirty-seventh round 2 and 3; 04 §7 ▸ Sprite parts) follow the frame list on
-// its line: the first takes no `from` (its variants are the rows of the sprite's own sheet) and
-// every later part names its sheet (09 ▸ Sprite parts). `part` is contextual, a keyword only here.
+// Parts (rulings ▸ Thirty-seventh round 2 and 3; 04 §7 ▸ Sprite parts) follow the frame list: the
+// first takes no `from` (its variants are the rows of the sprite's own sheet) and every later part
+// names its sheet (09 ▸ Sprite parts). `part` is contextual, a keyword only here. No TERM stands
+// before a part: the postlexer drops the newline before a line that starts with `part` after a
+// sprite's `)`, the newline rule's one look ahead (rulings ▸ Thirty-ninth round 2).
 sprite: "sprite" IDENT SIZE ("from" STRING (IDENT STRING)*)? "(" IDENT ("," IDENT)* ")" (first_part later_part*)? anims?
 first_part: "part" IDENT "(" IDENT ("," IDENT)* ")"
 later_part: "part" IDENT "from" STRING "(" IDENT ("," IDENT)* ")"

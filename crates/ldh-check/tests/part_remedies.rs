@@ -1,5 +1,6 @@
 //! Leaf gXo9PK (2) and (3): a part's diagnostics give remedies a program
-//! can follow; a plain enum's keep theirs.
+//! can follow; a plain enum's keep theirs. Since rulings ▸ Thirty-ninth
+//! round 4 a part's D-TYPE-MISMATCH remedy is an enum's.
 
 use ldh_diag::Diagnostic;
 
@@ -22,11 +23,13 @@ fn remedy(body: &str, code: &str) -> String {
 }
 
 #[test]
-fn a_number_set_to_a_part_is_not_offered_a_conversion() {
+fn a_number_set_to_a_part_is_offered_the_conversion() {
+    // The part's own remedy (assign a variant, or match) existed because
+    // `as` could not reach a part's enum; rulings ▸ Thirty-ninth round 4
+    // (open question 97, option b) made `n as drums.Who` legal, so a part
+    // gets an enum's remedy.
     let r = remedy("  drums.who = 3\n", "D-TYPE-MISMATCH");
-    assert!(!r.contains("(as)"), "{r}");
-    assert!(r.contains("drums.who = .kick"), "{r}");
-    assert!(r.contains("match"), "{r}");
+    assert_eq!(r, "convert it (as), or change the declaration");
 }
 
 #[test]

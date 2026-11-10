@@ -107,7 +107,6 @@ ldh help <CODE> shows one code's page:
   D-UNKNOWN-DECOMPOSED             error    {string} holds {base} followed by {mark}, a combining mark the composition table does not join to {base}
   D-BUILTIN-READONLY               error    {place} is read-only; the runtime sets it
   D-PART-NAME-TAKEN                error    part {part} of sprite {sprite} has the name of {other}
-  D-PART-TYPE-WRITTEN              error    {ty} is the type of {sprite}.{part}, which edition 1 infers; a program does not write it
   D-COUNT-RANGE                    error    {form} {value} is out of range: it counts ticks from {min} to {max}
   D-MEMBER-TWICE                   error    {member} is named twice in {owner}
   W-INEXACT-LITERAL                warning  {literal} is not exact in {ty}; using {value} ({num}/256); neighbor {neighbor} ({neighbor_num}/256)

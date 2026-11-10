@@ -142,11 +142,16 @@ fn pending_on_a_sprite_without_parts_or_such_a_frame_is_still_unknown() {
 }
 
 #[test]
-fn a_parts_enum_written_as_a_value_with_no_such_frame_is_still_refused() {
-    has(
-        "sprite lead 16x16 (rest) part hat (bare, wide)\nactor Singer 16x16 sprite lead {\n  frame = lead.Hat\n  wait 1\n}\nscene Main {\n  spawn Singer\n  wait 1\n}\n",
-        "D-PART-TYPE-WRITTEN",
-    );
+fn a_parts_enum_written_as_a_value_reads_as_a_declared_enums_name_does() {
+    // It was D-PART-TYPE-WRITTEN, retired by rulings ▸ Thirty-ninth round 3
+    // (open question 96, option b): a part's enum is a type like any enum,
+    // so its name alone as a value gets what `Mood` alone gets.
+    let actor = |value: &str| {
+        format!(
+            "enum Mood {{ calm }}\nsprite lead 16x16 (rest) part hat (bare, wide)\nactor Singer 16x16 sprite lead {{\n  frame = {value}\n  wait 1\n}}\nscene Main {{\n  spawn Singer\n  wait 1\n}}\n"
+        )
+    };
+    assert_eq!(names(&actor("lead.Hat")), names(&actor("Mood")));
 }
 
 // ---- M1: every integer literal's speed is counted -------------------------

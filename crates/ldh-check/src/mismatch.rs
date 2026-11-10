@@ -94,9 +94,7 @@ impl<'a> Checker<'a, '_> {
                 ("expr", text),
             ],
         );
-        if let Some(r) = self.syms.part_mismatch_remedy(want) {
-            d = d.with_remedy(r);
-        } else if let Repair::Length = repair {
+        if let Repair::Length = repair {
             d = d.with_remedy(LENGTH_REMEDY);
         } else if let Repair::ExactAs(t) = repair
             && !self.stands_alone(e)

@@ -245,10 +245,12 @@ fn variants_shared_by_two_parts_and_members_of_two_enums_are_clean() {
 }
 
 #[test]
-fn a_parts_enum_written_qualified_in_an_expression_is_refused() {
-    let src = "sprite lead 16x16 (rest) part hat (bare, narrow)\nproc p() {\n  lead.hat = lead.Hat.narrow\n}\n";
-    let m = only(src, "D-PART-TYPE-WRITTEN");
-    assert!(m.contains("lead.Hat is the type of lead.hat"), "{m}");
+fn a_parts_enum_written_qualified_in_an_expression_is_accepted() {
+    // It was D-PART-TYPE-WRITTEN until rulings ▸ Thirty-ninth round 3 (open
+    // question 96, option b); thirty_ninth_round.rs shows it is typed.
+    clean(
+        "sprite lead 16x16 (rest) part hat (bare, narrow)\nproc p() {\n  lead.hat = lead.Hat.narrow\n}\n",
+    );
 }
 
 #[test]

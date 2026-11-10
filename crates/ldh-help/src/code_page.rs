@@ -58,10 +58,6 @@ const EXAMPLES: &[(&str, &str)] = &[
         include_str!("../text/codes/D-PART-NAME-TAKEN.md"),
     ),
     (
-        "D-PART-TYPE-WRITTEN",
-        include_str!("../text/codes/D-PART-TYPE-WRITTEN.md"),
-    ),
-    (
         "D-COUNT-RANGE",
         include_str!("../text/codes/D-COUNT-RANGE.md"),
     ),

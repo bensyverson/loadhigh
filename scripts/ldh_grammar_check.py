@@ -91,10 +91,17 @@ SCENE_DECL_WORDS = {
 }
 
 # A newline after one of these continues the statement. The rule looks only at
-# the token before the newline, never at the next one: Lark's contextual lexer
-# lexes each token in the parser's current state, so a postlexer cannot peek.
-# The grammar therefore accepts a TERM before a closing bracket, and `else`,
-# `with` and `finally` must share a line with the `}` before them, as in Go.
+# the token before the newline, never at the next one, with one exception below:
+# Lark's contextual lexer lexes each token in the parser's current state, so a
+# postlexer cannot peek at tokens. The grammar therefore accepts a TERM before a
+# closing bracket, and `else`, `with` and `finally` must share a line with the `}`
+# before them, as in Go.
+#
+# The exception (rulings ▸ Thirty-ninth round 2; open question 95): a line break
+# before `part` after the `)` of a sprite's frame list or of a part continues the
+# sprite. The look ahead reads the source text after the break, not a token, so the
+# lexer never runs ahead of the parser.
+PART_WORD = re.compile(r"(?:\s|//[^\n]*)*part(?![A-Za-z0-9_])")
 CONTINUES_AFTER = frozenset(
     """+ - * / % & | ^ << >> && || == != < <= > >= .. ..= +| -| , ( [ { = += -= *= /= %=
     &= |= ^= <<= >>= +|= -|= => -> else with finally""".split()
@@ -119,6 +126,7 @@ class Tok:
     value: str
     line: int
     column: int
+    end: int = None  # the offset just past the token in the source, where known
 
 
 @dataclass
@@ -296,6 +304,8 @@ class NewlineState:
         self.dots, self.dots_start = 0, None  # the run of touching dot tokens ending at prev
         self.test_armed = False  # a `test` item has begun and its block not yet opened
         self.test_depth = None  # the brace depth of an open test block's body
+        self.in_sprite = False  # a sprite item has begun and no TERM or `{` has followed
+        self.text = None  # the source, for the one look ahead (PART_WORD); None: no look ahead
 
 
 def terminate(tokens, state=None):
@@ -308,6 +318,7 @@ def terminate(tokens, state=None):
     angles, prev_closes_type, before = s.angles, s.prev_closes_type, s.before
     depth, dots, dots_start = s.depth, s.dots, s.dots_start
     test_armed, test_depth = s.test_armed, s.test_depth
+    in_sprite = s.in_sprite
     tokens = iter(tokens)
     for tok in tokens:
         # `...` lexes as `..` then a `.`, `.5` or another dot: D-RANGE-SPELLING at the run.
@@ -355,6 +366,9 @@ def terminate(tokens, state=None):
                 continue
             if tok.type == "_NL" and _continues_after(prev) and not prev_closes_type:
                 continue
+            if tok.type == "_NL" and in_sprite and prev.value == ")" \
+                    and prev.type not in LITERAL_TYPES and _part_follows(s.text, tok.end):
+                continue
             tok = Tok("TERM", "", tok.line, tok.column)
         closes = False
         if tok.value == "<" and prev is not None and prev.type == RING_TOKEN:
@@ -362,6 +376,11 @@ def terminate(tokens, state=None):
         elif tok.value == ">" and angles > 0:
             angles -= 1
             closes = True
+        if tok.type == "TERM" or (tok.value == "{" and tok.type not in LITERAL_TYPES):
+            in_sprite = False
+        elif tok.value == "sprite" and tok.type not in ("IDENT", RESERVED_TOKEN) and depth == 0 \
+                and (prev is None or prev.type == "TERM"):
+            in_sprite = True
         opens_member = prev is None or prev.type == "TERM" or prev.value == "{"
         after_brace = tok.type == "TERM" and prev is not None and prev.value == "}"
         before = (before[1], prev)
@@ -371,9 +390,16 @@ def terminate(tokens, state=None):
         s.angles, s.prev_closes_type, s.before = angles, prev_closes_type, before
         s.depth, s.dots, s.dots_start = depth, dots, dots_start
         s.test_armed, s.test_depth = test_armed, test_depth
+        s.in_sprite = in_sprite
         yield tok
     if opens_member and _is_scene_decl_keyword(prev):
         raise ReservedWordError(prev)
+
+
+def _part_follows(text, at):
+    """True if the next word in `text` after offset `at`, past blanks, line breaks and
+    comments, is `part`: the newline rule's one look ahead."""
+    return text is not None and at is not None and PART_WORD.match(text, at) is not None
 
 
 def _touches_operand(prev, dot):
@@ -451,15 +477,23 @@ def build_parser(grammar_text=None, debug=False, strict=False):
             resume, self.resume = getattr(self, "resume", None), None
             if resume is None:
                 self.recent, self.state = [], NewlineState()
+                self.state.text = getattr(self, "text", None)
             else:
                 self.state.prev = resume
-            toks = (Tok(t.type, str(t), t.line, t.column) for t in stream)
+            toks = (Tok(t.type, str(t), t.line, t.column, t.end_pos) for t in stream)
             for t in terminate(toks, self.state):
                 self.recent = self.recent[-2:] + [t]
                 yield Token(t.type, t.value, line=t.line, column=t.column)
 
-    return Lark(_grammar(grammar_text), parser="lalr", lexer="contextual",
-                postlex=LdhPostLexer(), debug=debug, strict=strict, propagate_positions=True)
+    class LdhLark(Lark):
+        # The postlexer's one look ahead reads the source text (PART_WORD), which Lark
+        # does not hand a postlexer, so every parse gives it the text first.
+        def parse(self, text, start=None, on_error=None):
+            self.options.postlex.text = text
+            return super().parse(text, start=start, on_error=on_error)
+
+    return LdhLark(_grammar(grammar_text), parser="lalr", lexer="contextual",
+                   postlex=LdhPostLexer(), debug=debug, strict=strict, propagate_positions=True)
 
 
 def strict_error(grammar_text=None):

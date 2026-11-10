@@ -2,16 +2,16 @@
 //! ▸ Sprite parts): each part declares an enum of its variants, named for
 //! the part with a capital (`lead.Hat` for `part hat`), and a field of that
 //! type on the sprite's name; a parted sprite also has a read-only
-//! `pending`. Here: collecting them, D-PART-NAME-TAKEN, and
-//! D-PART-TYPE-WRITTEN (a part's enum is inferred and never written in
-//! edition 1, open question 96).
+//! `pending`. Here: collecting them, D-PART-NAME-TAKEN, and a part's enum
+//! as a type wherever a type stands (open question 96, option b) and as
+//! the qualifier of a variant, `lead.Hat.narrow`.
 
 use ldh_diag::Code;
-use ldh_syntax::ast::{Item, Name, Node, PlaceSeg};
+use ldh_syntax::ast::{Item, Name, Node, PlaceSeg, TypeRef};
 
 use crate::check::Checker;
-use crate::symbols::Symbols;
-use crate::ty::Ty;
+use crate::symbols::{Def, Symbols, TypeError};
+use crate::ty::{AssetKind, Ty};
 
 /// The read-only field every parted sprite has.
 pub const PENDING: &str = "pending";
@@ -115,19 +115,6 @@ impl<'a> Symbols<'a> {
         Some((*sprite, parts.iter().find(|p| p.enum_name == name)?))
     }
 
-    /// D-TYPE-MISMATCH's remedy where the place is a part (08's wording for
-    /// that case): its enum is never written, so `as` cannot convert to it
-    /// (open questions 96 and 97).
-    pub fn part_mismatch_remedy(&self, want: &Ty) -> Option<String> {
-        let Ty::Enum(name) = want else { return None };
-        let (sprite, part) = self.part_of_enum(name)?;
-        let first = part.variants.first()?;
-        Some(format!(
-            "assign one of its variants, {sprite}.{} = .{first}, or match on the number to choose one",
-            part.name
-        ))
-    }
-
     /// D-UNKNOWN-NAME's remedy for `.member` that part enum `ty` lacks
     /// (08's wording for that case): a variant is declared only in the
     /// sprite's part list.
@@ -140,18 +127,42 @@ impl<'a> Symbols<'a> {
         ))
     }
 
-    /// The part whose enum a written type path names, `lead.Hat`: (sprite,
-    /// part).
-    pub fn part_of_type(&self, path: &[Name<'a>]) -> Option<(&'a str, &'a str)> {
-        let [sprite, ty] = path else {
+    /// A written type path whose head is a sprite: the part's enum it
+    /// names, `lead.Hat`, or D-UNKNOWN-NAME for the whole path, since a
+    /// sprite's only types are its parts' enums (a frame is no type). None
+    /// where the head is not a sprite.
+    pub(crate) fn part_type(
+        &self,
+        head: &Name<'a>,
+        path: &[Name<'a>],
+        t: TypeRef<'a>,
+    ) -> Option<Result<Ty, TypeError<'a>>> {
+        if path.len() < 2 || self.def(head.text) != Some(Def::Asset(AssetKind::Sprite)) {
             return None;
+        }
+        let found = match path {
+            [_, ty] => self.part_enum(head.text, ty.text),
+            _ => None,
         };
-        let want = format!("{}.{}", sprite.text, ty.text);
+        Some(found.ok_or_else(|| {
+            let (start, end) = (head.token.start, path[path.len() - 1].token.end());
+            TypeError::Unknown {
+                name: &t.syntax().source[start..end],
+                start,
+                end,
+            }
+        }))
+    }
+
+    /// The enum of sprite `sprite`'s part whose enum's last segment is
+    /// `ty` (`Hat` in `lead.Hat`), as a type.
+    pub fn part_enum(&self, sprite: &str, ty: &str) -> Option<Ty> {
+        let want = format!("{sprite}.{ty}");
         self.sprite_parts
-            .get(sprite.text)?
+            .get(sprite)?
             .iter()
             .find(|p| p.enum_name == want)
-            .map(|p| (sprite.text, p.name))
+            .map(|p| Ty::Enum(p.enum_name.clone()))
     }
 }
 
@@ -189,28 +200,35 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// Member `m` of a sprite that has no such part, from `start`:
-    /// `pending` on a sprite without parts is D-UNKNOWN-NAME, and a part's
-    /// enum named as a value (`lead.Hat` in `lead.Hat.narrow`) is
-    /// D-PART-TYPE-WRITTEN; either is Unknown. None for anything else, a
-    /// frame or an animation first, whatever its name.
+    /// `pending` on a sprite without parts is D-UNKNOWN-NAME, and Unknown.
+    /// None for anything else: a frame or an animation first, whatever its
+    /// name, and a part's enum named alone, as a declared enum's name
+    /// written as a value is.
     fn sprite_lacks(&mut self, sprite: &str, m: Name<'a>, start: usize) -> Option<Ty> {
-        if self.syms.sprite_look(sprite, m.text) {
+        if m.text != PENDING || self.syms.sprite_look(sprite, m.text) {
             return None;
         }
-        let end = m.token.end();
-        if m.text == PENDING {
-            self.report_unknown(&format!("{sprite}.{PENDING}"), "", start, end);
-            return Some(Ty::Unknown);
+        self.report_unknown(&format!("{sprite}.{PENDING}"), "", start, m.token.end());
+        Some(Ty::Unknown)
+    }
+
+    /// `sprite.Ty.member` in a value position, where `Ty` names one of the
+    /// sprite's parts' enums and is neither a frame, an animation nor a part
+    /// field (each of which wins): the variant, typed as `Dir.up` is. None
+    /// where `Ty` is any of those, or no part's enum.
+    pub fn qualified_part_variant(
+        &mut self,
+        sprite: &str,
+        ty: &str,
+        member: Name<'a>,
+    ) -> Option<Ty> {
+        if self.syms.sprite_member(sprite, ty).is_some() || self.syms.sprite_look(sprite, ty) {
+            return None;
         }
-        let want = format!("{sprite}.{}", m.text);
-        let part = self
-            .syms
-            .sprite_parts
-            .get(sprite)?
-            .iter()
-            .find(|p| p.enum_name == want)?
-            .name;
-        Some(self.part_type_written(sprite, part, start, end))
+        let Ty::Enum(name) = self.syms.part_enum(sprite, ty)? else {
+            return None;
+        };
+        Some(self.qualified_member(Def::Enum, &name, member))
     }
 
     /// D-BUILTIN-READONLY for a write to `pending` on map `map`, where it
@@ -238,19 +256,6 @@ impl<'a> Checker<'a, '_> {
                 );
             }
         }
-    }
-
-    /// D-PART-TYPE-WRITTEN at `start..end`, where a type names part
-    /// `part`'s enum; the type is then Unknown.
-    pub fn part_type_written(&mut self, sprite: &str, part: &str, start: usize, end: usize) -> Ty {
-        let ty = enum_name(sprite, part);
-        self.report(
-            Code::PartTypeWritten,
-            start,
-            end,
-            &[("ty", &ty), ("sprite", sprite), ("part", part)],
-        );
-        Ty::Unknown
     }
 
     /// D-PART-NAME-TAKEN: a part named `pending`, like one of the sprite's
