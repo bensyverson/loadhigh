@@ -1,6 +1,6 @@
 # The music app's interface (2026-11-10)
 
-The example music program is a band of creatures, not a hex tracker (rulings ▸ Thirty-fourth round 10, Thirty-fifth round 5). This is the interface as ruled so far (rulings ▸ Thirty-sixth round), a first mockup of its screens, and what is still open. Leaf `ngJ8lC`. It is a design in progress: nothing here is in the shared design parts, and `05-kernel-tracker.md`'s editor half is not yet revised to it.
+The example music program is a band of creatures, not a hex tracker (rulings ▸ Thirty-fourth round 10, Thirty-fifth round 5). This is the interface as ruled so far (rulings ▸ Thirty-sixth round), a first mockup of its screens, and what is still open. Leaf `ngJ8lC`. It is a design in progress: nothing here is in the shared design parts. `05-kernel-tracker.md` was revised to it the same day (▸ Open, 4).
 
 ## The mockup
 
@@ -68,4 +68,4 @@ These are the integrator's, made on 2026-11-10 when Ben asked for the picker, th
 1. **A song view** that chains patterns is not in the first cut (rulings ▸ Thirty-sixth round 5).
 2. **The creatures' art,** and the tile fonts. Each creature keeps a margin inside its 32 × 32 cell (rulings ▸ Thirty-sixth round 20); the placeholder elephant and bear run to the edge.
 3. **Animation's cost** in tiles and sprites: spike S12 (`spikes/s12/`) builds the band view as a ROM to measure it and to let Ben judge the motion.
-4. **What the kernel must offer** for this (recording to the nearest step, pattern inheritance, costumes as per-pattern data, auditioning a candidate in time) is not yet written; `05-kernel-tracker.md`'s hex-grid helpers and question 76 wait on it.
+4. **The kernel.** [design/05-kernel-tracker.md](design/05-kernel-tracker.md), Revision 2, is redesigned to this interface: the song, the engine, playing a note in, flair and the tricks. It is a proposal with five questions for Ben ([open questions](design/11-open-questions.md) 86 to 90): the kernel's name, whether paused left and right move a step or a beat, whether sitting out is stored in the pattern, the tricks, and A and B in the option screens.
