@@ -1,0 +1,51 @@
+// Spike S2's `r19-m` order case (spikes/s2/programs.py ▸ R19_M; patterns.md
+// Errata 9), statement for statement: r19-scenes.ldh with kind M, declared
+// after J and living in B only, whose `on press b { emit go }` lies behind J
+// in the walk. Its trace: fixtures/traces/r19-m/.
+
+game R19M { target: dmg, edition: 1 }
+
+var gy: u8 = 0
+var by: u16 = 0
+
+actor K 8x8 {
+  on press a { emit go }
+}
+
+actor L 8x8 {
+  on press a {
+    suspend others { yield }
+  }
+}
+
+actor J 8x8 {
+  on go {
+    yield
+    gy += 1
+  }
+}
+
+actor M 8x8 {
+  on press b { emit go }
+}
+
+scene A {
+  on press select { goto B }
+  spawn K
+  spawn L
+  spawn J
+  loop { yield }
+}
+
+scene B {
+  x: u8 = 6
+  y: u16 = 0
+  every frame { by = y }
+  on press start { goto A }
+  spawn K
+  spawn J
+  spawn M
+  loop { yield }
+}
+
+start A

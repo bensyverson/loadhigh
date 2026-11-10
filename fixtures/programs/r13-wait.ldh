@@ -1,0 +1,50 @@
+// Spike S2's `r13-wait` order case (spikes/s2/programs.py ▸ R13_WAIT; rulings
+// ▸ Fourteenth round 9), statement for statement: a wait entered through an
+// emit counts from the next tick, whether the walk reaches the waiting record
+// later in the tick or has passed it. Its trace: fixtures/traces/r13-wait/.
+// The AST's event `back` is `retreat` here: `back` is a reserved word (02),
+// and no trace field names an event.
+
+game R13Wait { target: dmg, edition: 1 }
+
+var b: u8 = 0
+var c: u8 = 0
+var d: u8 = 0
+var e: u8 = 0
+
+actor Early 8x8 {
+  on press b { emit pong }
+  on retreat {
+    e += 1
+    wait 2
+    e += 1
+  }
+}
+
+actor Late 8x8 {
+  on ping {
+    b += 1
+    wait 2
+    b += 1
+  }
+  on ping {
+    c += 1
+    yield
+    c += 1
+  }
+  on pong {
+    d += 1
+    wait 3
+    d += 1
+  }
+  on press start { emit retreat }
+}
+
+scene W {
+  on press a { emit ping }
+  spawn Early
+  spawn Late
+  loop { yield }
+}
+
+start W

@@ -1,0 +1,22 @@
+// Spike S2's `das` order case (spikes/s2/programs.py ▸ DAS), statement for
+// statement: a held Right repeats after 16 ticks, then every 6.
+// Its trace: fixtures/traces/das/.
+
+game Das { target: dmg, edition: 1 }
+
+scene Das {
+  x: u8 = 0
+  seen: u8 = 0
+  on press right {
+    x += 1
+    wait 16
+    while held.right max 255 {
+      x += 1
+      wait 6
+    }
+  }
+  every frame { seen = x }
+  loop { yield }
+}
+
+start Das

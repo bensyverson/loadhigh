@@ -1,0 +1,46 @@
+// Spike S2's `r13-walk` order case (spikes/s2/programs.py ▸ R13_WALK; rulings
+// ▸ Fifteenth round 1), statement for statement: a slot killed this tick
+// stops running for the rest of the tick, and the walk skips it as `for`
+// does. Its trace: fixtures/traces/r13-walk/.
+
+game R13Walk { target: dmg, edition: 1 }
+
+var after: u8 = 0
+var mains: u8 = 0
+var victim: u8 = 0
+var late: u8 = 0
+
+actor Mortal 8x8 {
+  id: u8 = 0
+  on doom {
+    if id == 4 { kill }
+  }
+  every frame {
+    if id == victim { kill }
+  }
+  every frame { after += id }
+  every frame {
+    if id == late { kill }
+  }
+  loop {
+    mains += 1
+    yield
+  }
+}
+pool ms: Mortal[3]
+
+scene K {
+  every frame {
+    after = 0
+    mains = 0
+  }
+  on press a { victim = 2 }
+  on press b { emit doom }
+  on press start { late = 1 }
+  spawn Mortal(id: 1) in ms
+  spawn Mortal(id: 2) in ms
+  spawn Mortal(id: 4) in ms
+  loop { yield }
+}
+
+start K

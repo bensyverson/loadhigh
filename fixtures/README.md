@@ -2,7 +2,7 @@
 
 The spikes' outputs, frozen as data the Rust crates must reproduce (rulings ▸ Twentieth round 2; [edition-1 plan](../project/2026-11-09-edition-1-plan.md) ▸ build order 1). Everything here is data: no Python is called from Rust. `crates/ldh/tests/fixtures.rs` checks that each set is present, non-empty and well-formed, and that `MANIFEST.json` agrees with what is on disk; each crate adds the assertions about what it computes (parse, diagnose, interpret) once it exists.
 
-First frozen on 2026-11-09 from base commit `90e5964`. Everything except this README is written by one command, run from the repo root:
+First frozen on 2026-11-09 from base commit `90e5964`. Everything except this README and [`programs/`](#programs--the-traced-programs-as-ldh-source) is written by one command, run from the repo root:
 
 ```
 uv run --no-cache scripts/freeze_fixtures.py          # all sets
@@ -73,8 +73,17 @@ One directory per case, from `spikes/s2/interp.py` at base, which includes the N
 
 > **Correction (2026-11-09):** first frozen with `rom_agrees` false, because S7's ROM then still lowered suspension from Errata 3 and diverged inside the frozen prefix (`plat-exit`, on `actors.Hero[0].pos.x`).
 
-Not frozen: S0's cases (`s0-*`), the platformer's calibration mutants (`plat-cal-*`) and the calibration configurations (`--order singles-first`, `--rng s1-lfsr`), which exist to prove the oracle can fail. The programs themselves are Python ASTs in `spikes/s2/programs.py` and `plat_program.py`; they are to be rewritten as `.ldh` (plan ▸ The spikes carry forward as test data).
+Not frozen: S0's cases (`s0-*`), the platformer's calibration mutants (`plat-cal-*`) and the calibration configurations (`--order singles-first`, `--rng s1-lfsr`), which exist to prove the oracle can fail. The programs the traces ran are Python ASTs in `spikes/s2/programs.py` and `plat_program.py`; their `.ldh` source is [`programs/`](#programs--the-traced-programs-as-ldh-source).
 
 ### traces/numeric/
 
 `vectors.jsonl`: `spikes/s2/num.py`'s numeric torture test, the interpreter's side (`num.interp_vectors`, `num.mixed_width_vectors`), one vector per line with its `kind`: `arith` (`op`, operands `a`, `b` with types `ta`, `tb`, the type `tc` it runs in, the result `value` and `type`), `sin`, `rand` (two streams, in order), `aim`, fixed-point `literal` (with `exact`; an inexact one is W-INEXACT-LITERAL), and `mixed-width` pairs that are D-MIXED-WIDTH. Every vector but `mixed-width` has `want`, the little-endian bytes `rom/num` writes, which matched for all of them (`python3 -I -B spikes/s2/num.py WORKDIR`, 2026-11-09: no mismatches). The `sin` and `aim` vectors use the draft's 127 sine table, which `rom/num` still builds, not the 256 table 04 ▸ 6 rules, so `crates/ldh-tables/tests/vectors.rs` runs them over the draft table built in test code ([open question 30](../project/design/11-open-questions.md)).
+
+## programs/ — the traced programs as .ldh source
+
+One `.ldh` per distinct `program` a `traces/*/case.json` names, `programs/<program>.ldh`, written by hand on 2026-11-09 (leaf `l3pgqW`), not by the extractor: `scripts/freeze_fixtures.py` deletes and rewrites only `parse/`, `diagnostics/` and `traces/` (its `fresh()` calls), and its `MANIFEST.json` update keeps sections it does not write, so this directory and its absence from the manifest are both safe across a re-run. Each file is a statement-for-statement transcription of its Python AST in `spikes/s2/programs.py` or `plat_program.py`, and its header says where the source had to differ from the AST and why (a reserved event name, a corpus form the AST has no shape for). These are the interpreter's inputs: stage 3 is done when each reproduces its traces byte for byte ([stage-3 plan](../project/2026-11-09-stage-3-plan.md)).
+
+- `pong.ldh` is `spikes/s4/pong.ldh`'s program without its tests; `plat.ldh` is `spikes/s4/platformer.ldh`'s with walker 0 moved to the cell S7's ROM places it, and holds `spikes/s2/plat_tests.py`'s F1–F8 as `test` blocks. It reaches the platformer kernel with `use std.platformer`; the kernel's source is `crates/ldh-std/std/platformer.ldh` (05 ▸ std.platformer ▸ The bodies), not a copy here.
+- `r19-scenes.ldh` serves the `r19-scenes` and `r19-sw` cases, and `r19-start.ldh` serves `r19-start` and `r19-start2`.
+
+`crates/ldh/tests/fixtures.rs` ▸ `every_traced_program_has_a_source_that_checks_clean` asserts that the set matches the cases' `program` names exactly and that each file checks clean (no error, warning or lint) through ldh-syntax and ldh-check, as `ldh check` does. Checking clean is not proof of correctness: the checker still types some things as Unknown, and the platformer's `platformer.*` members are not resolved at all until `use` resolves embedded modules.

@@ -1,0 +1,39 @@
+// Spike S2's `r13-for` order case (spikes/s2/programs.py ▸ R13_FOR; rulings
+// ▸ Fourteenth round 9), statement for statement: `for k in ms` skips a slot
+// killed earlier in the same tick. Its trace: fixtures/traces/r13-for/.
+
+game R13For { target: dmg, edition: 1 }
+
+var seen: u8 = 0
+var idsum: u8 = 0
+var victim: u8 = 0
+
+actor Mortal 8x8 {
+  id: u8 = 0
+  every frame {
+    if id == victim { kill }
+  }
+}
+pool ms: Mortal[3]
+
+actor Counter 8x8 {
+  every frame {
+    seen = 0
+    idsum = 0
+    for k in ms {
+      seen += 1
+      idsum += k.id
+    }
+  }
+}
+
+scene F {
+  on press a { victim = 2 }
+  spawn Mortal(id: 1) in ms
+  spawn Mortal(id: 2) in ms
+  spawn Mortal(id: 4) in ms
+  spawn Counter
+  loop { yield }
+}
+
+start F

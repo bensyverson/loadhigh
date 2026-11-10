@@ -1,0 +1,52 @@
+// Spike S2's `r19-nest` order case (spikes/s2/programs.py ▸ R19_NEST;
+// patterns.md Errata 9), statement for statement: as r19-m.ldh, but M emits
+// `ping`, and scene B's `on ping { emit go }` makes the entry into J, inside
+// M's emit, at M's turn. Its trace: fixtures/traces/r19-nest/.
+
+game R19Nest { target: dmg, edition: 1 }
+
+var gy: u8 = 0
+var by: u16 = 0
+
+actor K 8x8 {
+  on press a { emit go }
+}
+
+actor L 8x8 {
+  on press a {
+    suspend others { yield }
+  }
+}
+
+actor J 8x8 {
+  on go {
+    yield
+    gy += 1
+  }
+}
+
+actor M 8x8 {
+  on press b { emit ping }
+}
+
+scene A {
+  on press select { goto B }
+  spawn K
+  spawn L
+  spawn J
+  loop { yield }
+}
+
+scene B {
+  x: u8 = 6
+  y: u16 = 0
+  every frame { by = y }
+  on press start { goto A }
+  on ping { emit go }
+  spawn K
+  spawn J
+  spawn M
+  loop { yield }
+}
+
+start A

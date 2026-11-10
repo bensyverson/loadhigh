@@ -1,0 +1,186 @@
+// std.platformer, edition 1. Maps are `cell 8`; positions are px, speeds fx, cells i16.
+// The bodies as project/design/05-runtime-kernels.md ▸ std.platformer ▸ The bodies
+// writes them, unchanged; a game reaches them with `use std.platformer`.
+let TILE_SHIFT: u8 = 3                       // 8 px cells (PG-4)
+
+record Body {                                // the author's tuning, a top-level `let`
+  accel: fx, decel: fx, max_x: fx,           // px/f² while held, px/f² braking, px/f cap
+  gravity: fx, max_fall: fx,                 // px/f², px/f terminal
+  jump: fx, release: fx,                     // vel.y on a jump; the rise a release cuts to
+  coyote: u8, buffer: u8,                    // ticks of ledge grace, ticks a press is kept
+  box_x: u8 = 2, box_y: u8 = 1,              // the hitbox inside the sprite: 12x15 bottom-centered in 16x16 (PG-2)
+  box_w: u8 = 12, box_h: u8 = 15,
+}
+record State {
+  grounded: bool = false, was_grounded: bool = false,
+  coyote_left: u8 = 0, buffer_left: u8 = 0, hurt: bool = false,
+}
+record TileCell { x: u8 = 0, y: u8 = 0 }
+record Hit {                                 // what one step met; `hurt` latches in State
+  ground: bool = false, exit: bool = false,
+  picked: bool = false, pickup: TileCell = TileCell(),
+}
+
+// ---- control: velocities -----------------------------------------------------
+
+proc control(inout vel: vel2, inout body: State, k: Body) {
+  accelerate(&vel, k)
+  apply_gravity(&vel, k)
+  try_jump(&vel, &body, k)
+}
+
+proc accelerate(inout vel: vel2, k: Body) {
+  if held.right {                            // phase 1 never reports Left and Right together (04 §3)
+    vel.x += k.accel
+    if vel.x > k.max_x { vel.x = k.max_x }
+  } else if held.left {
+    vel.x -= k.accel
+    if vel.x < -k.max_x { vel.x = -k.max_x }
+  } else if vel.x > 0 {                      // neither: brake to a stop
+    vel.x -= k.decel
+    if vel.x < 0 { vel.x = 0 }
+  } else if vel.x < 0 {
+    vel.x += k.decel
+    if vel.x > 0 { vel.x = 0 }
+  }
+}
+
+proc apply_gravity(inout vel: vel2, k: Body) {
+  vel.y += k.gravity
+  if vel.y > k.max_fall { vel.y = k.max_fall }
+}
+
+proc try_jump(inout vel: vel2, inout body: State, k: Body) {
+  let want = pressed.a || body.buffer_left > 0      // a press is kept `buffer` more ticks
+  let can = body.grounded || body.coyote_left > 0   // a ledge forgives `coyote` ticks
+  if pressed.a { body.buffer_left = k.buffer } else if body.buffer_left > 0 { body.buffer_left -= 1 }
+  if !body.grounded && body.coyote_left > 0 { body.coyote_left -= 1 }
+  if want && can {
+    vel.y = k.jump                           // replaces this tick's gravity (F2)
+    body.buffer_left = 0
+    body.coyote_left = 0
+  }
+  if released.a && vel.y < k.release { vel.y = k.release }   // variable height (F3)
+}
+
+// ---- step: positions, axis by axis -------------------------------------------
+
+proc step(inout pos: v2, inout vel: vel2, inout body: State, k: Body, level: map) -> Hit {
+  move_x(&pos, &vel, k, level)
+  let landed = move_y(&pos, &vel, k, level)
+  body.was_grounded = body.grounded
+  body.grounded = landed
+  if landed { body.coyote_left = k.coyote }
+  var hit = touch(&body, pos, k, level)
+  hit.ground = landed
+  return hit
+}
+
+proc move_x(inout pos: v2, inout vel: vel2, k: Body, level: map) {
+  if vel.x == 0 { return }
+  pos.x += vel.x
+  let r0 = cell_of(box_top(pos, k))
+  let r1 = cell_of(box_bottom(pos, k))
+  if vel.x > 0 {
+    let edge = box_right(pos, k)
+    let c = cell_of(edge)
+    if col_blocks(level, c, r0, r1, k) {
+      pos.x = ceil(pos.x) - (edge - cell_start(c) + 1)     // last pixel just left of column c
+      vel.x = 0
+    }
+  } else {
+    let edge = box_left(pos, k)
+    let c = cell_of(edge)
+    if col_blocks(level, c, r0, r1, k) {
+      pos.x = floor(pos.x) + (cell_start(c + 1) - edge)    // first pixel at column c + 1
+      vel.x = 0
+    }
+  }
+}
+
+proc move_y(inout pos: v2, inout vel: vel2, k: Body, level: map) -> bool {
+  let was_bottom = box_bottom(pos, k)
+  pos.y += vel.y
+  let c0 = cell_of(box_left(pos, k))
+  let c1 = cell_of(box_right(pos, k))
+  if vel.y > 0 {
+    let edge = box_bottom(pos, k)
+    let r = cell_of(edge)
+    let from_above = was_bottom < cell_start(r)          // feet clear of row r before the move (F8)
+    if row_blocks(level, r, c0, c1, from_above, k) {
+      pos.y = ceil(pos.y) - (edge - cell_start(r) + 1)     // feet on row r's top
+      vel.y = 0
+      return true
+    }
+  } else if vel.y < 0 {
+    let edge = box_top(pos, k)
+    let r = cell_of(edge)
+    if row_blocks(level, r, c0, c1, false, k) {          // a ceiling; one-way tiles let a rise through
+      pos.y = floor(pos.y) + (cell_start(r + 1) - edge)
+      vel.y = 0
+    }
+  }
+  return false
+}
+
+proc touch(inout body: State, pos: v2, k: Body, level: map) -> Hit {
+  var hit = Hit()
+  let c0 = cell_of(box_left(pos, k))
+  let c1 = cell_of(box_right(pos, k))
+  let r1 = cell_of(box_bottom(pos, k))
+  var r = cell_of(box_top(pos, k))
+  while r <= r1 max span_cells(k.box_h) {    // bounds from the declared hitbox (PG-4)
+    touch_row(&body, &hit, level, r, c0, c1, k)
+    r += 1
+  }
+  return hit
+}
+
+proc touch_row(inout body: State, inout hit: Hit, level: map, r: i16, c0: i16, c1: i16, k: Body) {
+  var c = c0
+  while c <= c1 max span_cells(k.box_w) {
+    let p = props_at(level, c, r)
+    if p.hazard { body.hurt = true }
+    if p.exit { hit.exit = true }
+    if p.pickup && !hit.picked {             // the first in reading order; another waits a tick
+      hit.picked = true
+      hit.pickup = TileCell(x: c as u8, y: r as u8)
+    }
+    c += 1
+  }
+}
+
+// ---- queries -------------------------------------------------------------------
+
+fn solid_at(m: map, x: px, y: px) -> bool {  // the walkers' wall and ledge probe
+  return props_at(m, cell_of(x as i16), cell_of(y as i16)).solid
+}
+
+fn col_blocks(m: map, c: i16, r0: i16, r1: i16, k: Body) -> bool {
+  var r = r0
+  while r <= r1 max span_cells(k.box_h) {
+    if props_at(m, c, r).solid { return true }
+    r += 1
+  }
+  return false
+}
+
+fn row_blocks(m: map, r: i16, c0: i16, c1: i16, ledges: bool, k: Body) -> bool {
+  var c = c0
+  while c <= c1 max span_cells(k.box_w) {
+    let p = props_at(m, c, r)
+    if p.solid || (ledges && p.oneway) { return true }
+    c += 1
+  }
+  return false
+}
+
+// The hitbox's first and last pixel on each axis: a box whose top is at y 120.25 covers pixel 136.
+fn box_left(pos: v2, k: Body) -> i16 { return (pos.x as i16) + k.box_x }
+fn box_right(pos: v2, k: Body) -> i16 { return (ceil(pos.x) as i16) + k.box_x + k.box_w - 1 }
+fn box_top(pos: v2, k: Body) -> i16 { return (pos.y as i16) + k.box_y }
+fn box_bottom(pos: v2, k: Body) -> i16 { return (ceil(pos.y) as i16) + k.box_y + k.box_h - 1 }
+fn cell_of(p: i16) -> i16 { return p >> TILE_SHIFT }       // floor(p / 8), negatives too
+fn cell_start(c: i16) -> i16 { return c << TILE_SHIFT }
+// The most cells a box n px long can touch at a fraction: its n + 1 pixels, worst aligned.
+fn span_cells(n: u8) -> u8 { return ((((n as u16) + 7) >> TILE_SHIFT) as u8) + 1 }

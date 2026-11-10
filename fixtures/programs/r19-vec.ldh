@@ -1,0 +1,47 @@
+// Spike S2's `r19-vec` order case (spikes/s2/programs.py ▸ R19_VEC;
+// patterns.md Errata 9), statement for statement: r19-scenes.ldh with scene
+// B's `on go { y += 1 }`, a handler only B's dispatch enters.
+// Its trace: fixtures/traces/r19-vec/.
+
+game R19Vec { target: dmg, edition: 1 }
+
+var gy: u8 = 0
+var by: u16 = 0
+
+actor K 8x8 {
+  on press a { emit go }
+}
+
+actor L 8x8 {
+  on press a {
+    suspend others { yield }
+  }
+}
+
+actor J 8x8 {
+  on go {
+    yield
+    gy += 1
+  }
+}
+
+scene A {
+  on press select { goto B }
+  spawn K
+  spawn L
+  spawn J
+  loop { yield }
+}
+
+scene B {
+  x: u8 = 6
+  y: u16 = 0
+  every frame { by = y }
+  on press start { goto A }
+  on go { y += 1 }
+  spawn K
+  spawn J
+  loop { yield }
+}
+
+start A

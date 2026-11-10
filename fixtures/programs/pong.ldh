@@ -1,0 +1,115 @@
+// Spike S2's `pong` (spikes/s2/programs.py ▸ PONG), statement for statement.
+// The AST is spikes/s4/pong.ldh's program with its tests left out, so this is
+// that program, changed only where the AST differs from it (below). Its
+// traces: fixtures/traces/pong-{idle,mash,rally,score,track}/.
+//
+// Where the AST has no form of its own, this follows the corpus:
+// - the AST's spawn has no `else`, but `let b = spawn Ball(…)` is a `Ball?`
+//   that must be narrowed before `b.pos` (03 ▸ Optional references), so the
+//   corpus's `else { goto Title }` stays; Play's first spawn of its single
+//   kind never fails, so the branch is never taken;
+// - the AST's `text` takes only a string, so `center(…, row)` and `text … at`
+//   keep the corpus's positions, and Result's `("text", "YOU WIN / CPU WINS")`
+//   is the corpus's `center(if p1 == 5 { … } else { … }, 8)`. The program
+//   declares no display, so no text is charged or traced.
+
+game Pong { target: dmg, edition: 1 }
+
+sprite paddle 8x24 (bar)
+sprite ball 8x8 (dot)
+sfx blip bloop point
+
+enum Side { player, cpu }
+
+var p1: u8 = 0
+var p2: u8 = 0
+var loser: Side = Side.player
+pool paddles: Paddle[2]
+
+actor Paddle 8x24 sprite paddle {
+  cpu: bool = false
+  every frame {
+    if cpu {
+      if Ball.alive {
+        let d = Ball.pos.y + 4 - (pos.y + 12)
+        if d > 4 { pos.y += 1 }
+        if d < -4 { pos.y -= 1 }
+      }
+    } else {
+      if held.up { pos.y -= 2 }
+      if held.down { pos.y += 2 }
+    }
+    pos.y = clamp(pos.y, 8, 120)
+  }
+}
+
+actor Ball 8x8 sprite ball {
+  vx: i8 = 1
+  vy: i8 = 1
+  moving: bool = false
+  hits: u8 = 0
+  on hit Paddle as p when moving {
+    if (vx < 0) == (p.pos.x < pos.x) {
+      vx = -vx
+      hits += 1
+      if hits % 4 == 0 && abs(vx) < 3 { vx += sign(vx) }
+      play blip
+    }
+  }
+  every frame when moving {
+    pos.x += vx
+    pos.y += vy
+    if pos.y <= 8 && vy < 0 || pos.y >= 136 && vy > 0 {
+      vy = -vy
+      play bloop
+    }
+  }
+}
+
+proc show_scores() { text "P1 {p1}   CPU {p2}" at (1, 0) }
+
+scene Play {
+  spawn Paddle(pos: (8, 64)) in paddles
+  spawn Paddle(pos: (144, 64), cpu: true) in paddles
+  let b = spawn Ball(pos: (76, 72)) else { goto Title }
+  show_scores()
+  loop {
+    b.pos = (76, 72)
+    b.hits = 0
+    b.moving = false
+    b.vx = if loser == Side.player { -1 } else { 1 }
+    let r = rand(0, 1)
+    b.vy = if r == 0 { -1 } else { 1 }
+    wait 60
+    b.moving = true
+    wait until b.pos.x <= -8 || b.pos.x >= 160
+    if b.pos.x < 0 {
+      p2 += 1
+      loser = Side.player
+    } else {
+      p1 += 1
+      loser = Side.cpu
+    }
+    play point
+    show_scores()
+    if p1 == 5 || p2 == 5 { goto Result }
+  }
+}
+
+scene Result {
+  center(if p1 == 5 { "YOU WIN" } else { "CPU WINS" }, 8)
+  wait press start
+  goto Title
+}
+
+scene Title {
+  center("PONG", 6)
+  center("PRESS START", 12)
+  wait press start
+  p1 = 0
+  p2 = 0
+  loser = Side.player
+  goto Play
+}
+
+start Title

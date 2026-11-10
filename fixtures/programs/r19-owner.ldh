@@ -1,0 +1,36 @@
+// Spike S2's `r19-owner` order case (spikes/s2/programs.py ▸ R19_OWNER, which
+// is `_r19_pool(False)`; patterns.md Errata 7), statement for statement: the
+// follower in slot 0, the leader in slot 1. A pooled kind whose one handler
+// either suspends others (the leader) or yields (a follower), entered in both
+// slots by the scene's emit, ahead of the walk.
+// Its trace: fixtures/traces/r19-owner/. r19-self.ldh differs only in which
+// slot leads.
+
+game R19Owner { target: dmg, edition: 1 }
+
+var gy: u8 = 0
+var sus: u8 = 0
+
+actor W 8x8 {
+  lead: bool = false
+  on go {
+    if lead {
+      suspend others { wait 3 }
+      sus += 1
+      lead = false
+    } else {
+      yield
+      gy += 1
+    }
+  }
+}
+pool ws: W[2]
+
+scene F {
+  on press a { emit go }
+  spawn W(lead: false) in ws
+  spawn W(lead: true) in ws
+  loop { yield }
+}
+
+start F

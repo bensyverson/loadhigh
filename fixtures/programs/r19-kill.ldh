@@ -1,0 +1,41 @@
+// Spike S2's `r19-kill` order case (spikes/s2/programs.py ▸ R19_KILL;
+// rulings ▸ Nineteenth round 3), statement for statement: nothing enters a
+// slot killed this tick, and a pair with such a slot fires neither side's
+// `on hit`. Its trace: fixtures/traces/r19-kill/.
+
+game R19Kill { target: dmg, edition: 1 }
+
+var victim: u8 = 0
+var hv: u8 = 0
+var pinged: u8 = 0
+var hits: u8 = 0
+
+actor Mortal 8x8 {
+  id: u8 = 0
+  every frame {
+    if id == victim { kill }
+  }
+  on ping { pinged += id }
+  on hit Mortal as o {
+    hits += id
+    if id == hv { kill }
+  }
+}
+pool ms: Mortal[3]
+
+actor Caller 8x8 {
+  on press a { emit ping }
+}
+
+scene K {
+  every frame { hits = 0 }
+  on press a { victim = 2 }
+  on press b { hv = 1 }
+  spawn Mortal(id: 1) in ms
+  spawn Mortal(id: 2) in ms
+  spawn Mortal(id: 4) in ms
+  spawn Caller(pos: (100, 100))
+  loop { yield }
+}
+
+start K

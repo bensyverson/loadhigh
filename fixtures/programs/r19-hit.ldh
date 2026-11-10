@@ -1,0 +1,57 @@
+// Spike S2's `r19-hit` order case (spikes/s2/programs.py ▸ R19_HIT;
+// patterns.md Errata 9), statement for statement: r19-scenes.ldh with kind H,
+// declared after J, whose `on hit J` emits into J in phase 4, after the walk;
+// scene A's `on press b` arms it. Every actor is 8x8 at (0, 0), so H overlaps
+// J every tick. Its trace: fixtures/traces/r19-hit/.
+
+game R19Hit { target: dmg, edition: 1 }
+
+var gy: u8 = 0
+var by: u16 = 0
+var arm: u8 = 0
+
+actor K 8x8 {
+  on press a { emit go }
+}
+
+actor L 8x8 {
+  on press a {
+    suspend others { yield }
+  }
+}
+
+actor J 8x8 {
+  on go {
+    yield
+    gy += 1
+  }
+}
+
+actor H 8x8 {
+  on hit J as j when arm == 1 {
+    arm = 0
+    emit go
+  }
+}
+
+scene A {
+  on press select { goto B }
+  on press b { arm = 1 }
+  spawn K
+  spawn L
+  spawn J
+  spawn H
+  loop { yield }
+}
+
+scene B {
+  x: u8 = 6
+  y: u16 = 0
+  every frame { by = y }
+  on press start { goto A }
+  spawn K
+  spawn J
+  loop { yield }
+}
+
+start A

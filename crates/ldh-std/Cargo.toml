@@ -8,5 +8,11 @@ publish.workspace = true
 
 [dependencies]
 
+# The sources' check sits beside them, as ldh-help's examples' does; the
+# library itself never depends on the checker.
+[dev-dependencies]
+ldh-syntax.workspace = true
+ldh-check.workspace = true
+
 [lints]
 workspace = true

@@ -430,6 +430,74 @@ fn trace_sets_are_present_and_well_formed() {
     assert_no_problems("fixtures/traces", &problems);
 }
 
+/// The distinct `program` names of the trace cases, sorted.
+fn traced_programs(problems: &mut Vec<String>) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    for case_dir in subdirs(&root().join("traces")) {
+        let Some(case) = read_json(&case_dir.join("case.json"), problems) else {
+            continue;
+        };
+        if let Some(name) = case.get("program").and_then(Value::as_str) {
+            names.insert(name.to_owned());
+        }
+    }
+    names
+}
+
+/// What `ldh check` reports for one file: its syntax errors if it has any,
+/// else the checker's diagnostics (crates/ldh/src/check.rs does the same).
+fn check_diagnostics(path: &Path) -> Result<Vec<String>, String> {
+    let text = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let name = path.display().to_string();
+    let parse = ldh_syntax::check(&name, &text);
+    let found = if parse.errors().is_empty() {
+        let parses = [parse];
+        ldh_check::check(&parses).diagnostics
+    } else {
+        parse.errors().to_vec()
+    };
+    Ok(found
+        .iter()
+        .map(|d| {
+            let (line, col) = (d.primary.line, d.primary.col);
+            format!("{name}:{line}:{col}: {}: {}", d.code.name(), d.message)
+        })
+        .collect())
+}
+
+/// Every program a trace case names has its source in `fixtures/programs/`,
+/// every source there is named by a case, and each checks clean: no error,
+/// warning or lint (fixtures/README.md ▸ programs/).
+#[test]
+fn every_traced_program_has_a_source_that_checks_clean() {
+    let mut problems = Vec::new();
+    let dir = root().join("programs");
+    let named = traced_programs(&mut problems);
+    if named.is_empty() {
+        problems.push("fixtures/traces: no case names a program".into());
+    }
+    let present: BTreeSet<String> = files(&dir, "ldh")
+        .iter()
+        .filter_map(|p| p.file_stem().and_then(|s| s.to_str()).map(str::to_owned))
+        .collect();
+    for name in named.difference(&present) {
+        problems.push(format!("{}: no {name}.ldh", dir.display()));
+    }
+    for name in present.difference(&named) {
+        problems.push(format!(
+            "{}: {name}.ldh is named by no trace case",
+            dir.display()
+        ));
+    }
+    for name in named.intersection(&present) {
+        match check_diagnostics(&dir.join(format!("{name}.ldh"))) {
+            Ok(found) => problems.extend(found),
+            Err(e) => problems.push(e),
+        }
+    }
+    assert_no_problems("fixtures/programs", &problems);
+}
+
 /// `MANIFEST.json`, which the extractor writes, agrees with what is on disk,
 /// so the counts the README points to cannot drift from the fixtures.
 #[test]

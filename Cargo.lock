@@ -133,6 +133,10 @@ dependencies = [
 [[package]]
 name = "ldh-std"
 version = "0.1.0"
+dependencies = [
+ "ldh-check",
+ "ldh-syntax",
+]
 
 [[package]]
 name = "ldh-syntax"

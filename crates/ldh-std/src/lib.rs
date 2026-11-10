@@ -1,7 +1,8 @@
 //! The std modules and kernels as embedded `.ldh` sources, plus their tests.
 //!
 //! A core crate: it does no I/O, spawns no processes, and assumes no threads
-//! and no wall clock (design part 07 ▸ Portability).
+//! and no wall clock (design part 07 ▸ Portability). The sources are compiled
+//! in with `include_str!`, so a caller gets text, never a path to open.
 
 // The I/O lints: clippy.toml lists the std I/O surface, and forbid keeps any
 // inner allow from switching them off (crates/ldh/tests/core_crates_do_no_io/).
@@ -13,8 +14,91 @@
     clippy::disallowed_types
 )]
 
+/// A std module written in LoadHigh, which a game reaches with `use` and
+/// its [`Module::path`] (05 ▸ Kernels).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Module {
+    /// `std.platformer`: 05 ▸ std.platformer ▸ The bodies.
+    Platformer,
+}
+
+impl Module {
+    /// Every embedded module, in a fixed order.
+    pub const ALL: [Module; 1] = [Module::Platformer];
+
+    /// The dotted path a `use` names, as `std.platformer`.
+    pub fn path(self) -> &'static str {
+        match self {
+            Module::Platformer => "std.platformer",
+        }
+    }
+
+    /// The name a game refers to its members by, the path's last part
+    /// (`platformer.step`).
+    pub fn name(self) -> &'static str {
+        match self {
+            Module::Platformer => "platformer",
+        }
+    }
+
+    /// The file name diagnostics report for the source, as `std/platformer.ldh`.
+    pub fn file(self) -> &'static str {
+        match self {
+            Module::Platformer => "std/platformer.ldh",
+        }
+    }
+
+    /// The module's LoadHigh source.
+    pub fn source(self) -> &'static str {
+        match self {
+            Module::Platformer => include_str!("../std/platformer.ldh"),
+        }
+    }
+
+    /// The module a `use` path names, if it is embedded here.
+    pub fn from_path(path: &str) -> Option<Module> {
+        Module::ALL.into_iter().find(|m| m.path() == path)
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
-    fn crate_builds() {}
+    fn a_use_path_finds_its_module_and_no_other() {
+        assert_eq!(
+            Module::from_path("std.platformer"),
+            Some(Module::Platformer)
+        );
+        assert_eq!(Module::from_path("std.grid"), None);
+        assert_eq!(Module::from_path("platformer"), None);
+    }
+
+    #[test]
+    fn every_module_names_itself_by_its_path_and_file() {
+        for m in Module::ALL {
+            let last = m.path().rsplit('.').next().unwrap();
+            assert_eq!(m.name(), last);
+            assert_eq!(m.file(), format!("std/{last}.ldh"));
+        }
+    }
+
+    #[test]
+    fn the_platformer_source_is_05s_bodies() {
+        let src = Module::Platformer.source();
+        assert!(src.starts_with("// std.platformer, edition 1."));
+        for item in [
+            "record Body {",
+            "record State {",
+            "record TileCell {",
+            "record Hit {",
+            "proc control(",
+            "proc step(",
+            "fn solid_at(",
+            "fn span_cells(",
+        ] {
+            assert!(src.contains(item), "no `{item}`");
+        }
+    }
 }

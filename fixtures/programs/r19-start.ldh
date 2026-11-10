@@ -1,0 +1,54 @@
+// Spike S2's `r19-start` order case (spikes/s2/programs.py ▸ R19_START;
+// patterns.md Errata 10), statement for statement: r19-scenes.ldh with scene
+// B's `on press b { emit go }` and `on go { yield; gy += 1 }`, and an `emit go`
+// in B's first block, which the scene change runs in phase 5, ahead of every
+// turn of the next tick. Its traces: fixtures/traces/r19-start/ and
+// fixtures/traces/r19-start2/.
+
+game R19Start { target: dmg, edition: 1 }
+
+var gy: u8 = 0
+var by: u16 = 0
+
+actor K 8x8 {
+  on press a { emit go }
+}
+
+actor L 8x8 {
+  on press a {
+    suspend others { yield }
+  }
+}
+
+actor J 8x8 {
+  on go {
+    yield
+    gy += 1
+  }
+}
+
+scene A {
+  on press select { goto B }
+  spawn K
+  spawn L
+  spawn J
+  loop { yield }
+}
+
+scene B {
+  x: u8 = 6
+  y: u16 = 0
+  every frame { by = y }
+  on press start { goto A }
+  on press b { emit go }
+  on go {
+    yield
+    gy += 1
+  }
+  spawn K
+  spawn J
+  emit go
+  loop { yield }
+}
+
+start A

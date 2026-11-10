@@ -1,0 +1,27 @@
+// Spike S2's `event` order case (spikes/s2/programs.py ▸ EVENT), statement
+// for statement: an `emit` runs its handler synchronously, and the handler's
+// wait counts from the next tick. Its trace: fixtures/traces/event/.
+
+game Event { target: dmg, edition: 1 }
+
+scene Ev {
+  a: u8 = 0
+  b: u8 = 0
+  snap: u8 = 0
+  n: u8 = 0
+  on press a {
+    a += 1
+    emit ping
+    a += 10
+  }
+  every frame { snap = b }
+  on ping {
+    b = a
+    wait 3
+    b += 100
+    n += 1
+  }
+  loop { yield }
+}
+
+start Ev
