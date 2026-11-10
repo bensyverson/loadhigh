@@ -1,0 +1,120 @@
+game Depths { target: dmg, edition: 1 }
+
+use std.grid { Cell, Gridded }
+use std.wipes
+use std.bigsprite { Big }
+
+tiles crypt (rock, floor, stairs, torch, torch2, torch3, water, water2, water3, water4)
+tileprops crypt { solid: [rock, torch], hazard: [water], exit: [stairs] }
+animtiles flame (torch, torch2, torch3) every 8
+animtiles ripple (water, water2, water3, water4) every 12
+
+picture ogre_idle 48x48 from "assets/bg/ogre_idle.png"
+picture ogre_roar 48x48 from "assets/bg/ogre_roar.png"
+sprite hero 16x16 (down, up, side)
+palette plain (white, lightgray, darkgray, black)
+palette struck (black, darkgray, lightgray, white)
+
+var depth: u8 = 1 saved
+var veil: u8 = 255                           // shut at power-on, so the first floor opens with a wipe
+
+raster curtain show {
+  lines 8..144: wipes.SHUTTER[line >> 3] >= veil     // lines 0..8 are the HUD's row and stay
+}
+
+map lair cell 16 tiles crypt ram legend { '#': rock, '.': floor, 't': torch, '~': water, '>': stairs } """
+##########
+#t......t#
+#........#
+#..~~....#
+#........#
+#.......>#
+#........#
+#........#
+##########
+"""
+
+actor Hero: Gridded 16x16 sprite hero {
+  cell: Cell = Cell(x: 1, y: 6)
+  on press up { await step(self, Dir.up) }
+  on press down { await step(self, Dir.down) }
+  on press left { await step(self, Dir.left) }
+  on press right { await step(self, Dir.right) }
+}
+
+actor Ogre: Big 48x48 {                      // no sprite: its picture is background tiles
+  cell: Cell = Cell(x: 4, y: 1)
+  wide: u8 = 3
+  tall: u8 = 3
+  art: picture = ogre_idle
+  shown: bool = false
+  hp: u8 = 12
+  loop {                                     // its turn: a step down, a step back
+    wait 90
+    let down = Cell(x: cell.x, y: cell.y + 1)
+    let clear = Hero.alive && bigsprite.fits(self, lair, down) && !bigsprite.inside(Hero.cell, down, wide, tall)
+    if clear { await bigsprite.stride(self, lair, down) }
+    wait 90
+    await bigsprite.stride(self, lair, Cell(x: 4, y: 1))
+  }
+}
+
+task step(h: Hero, d: Dir) {
+  let to = grid.ahead(h.cell, d)
+  if Ogre.alive {
+    if bigsprite.covers(Ogre, to) {          // the ogre stands there: strike it instead of moving
+      await strike()
+      return
+    }
+  }
+  let from = h.cell
+  let shoved = grid.push(h, d, lair)
+  if h.cell != from { await grid.slide(h, d, 8, shoved) }
+}
+
+task strike() {
+  if !Ogre.alive { return }
+  Ogre.hp -|= 3
+  bigsprite.pose(Ogre, ogre_roar)
+  bg.pal = struck                            // a flash: the whole background, for four ticks
+  wait 4
+  bg.pal = plain
+  wait 8
+  if !Ogre.alive { return }
+  if Ogre.hp > 0 {
+    bigsprite.pose(Ogre, ogre_idle)
+    return
+  }
+  suspend others {                           // it falls: nothing else moves while it goes
+    if Ogre.alive { await bigsprite.vanish(Ogre, lair) }
+  }
+  if Ogre.alive { kill Ogre }
+}
+
+scene Lair {
+  hud top 1
+  map lair
+  // raster curtain                          the scene setting that selects the band (see the note below)
+  spawn Hero(pos: (16, 96))
+  let o = spawn Ogre(pos: (64, 16)) else { goto Lair }
+  bigsprite.show(o)
+  text "FLOOR {depth}" at (0, 0)
+  suspend others {
+    while veil > wipes.OPEN max 1 {          // open: 32 ticks at 8 a tick
+      veil -|= 8
+      yield
+    }
+  }
+  wait until !Ogre.alive
+  wait 30
+  suspend others {
+    while veil < wipes.SHUT max 1 {
+      veil +|= 8
+      yield
+    }
+    depth += 1
+    goto Lair
+  }
+}
+
+start Lair

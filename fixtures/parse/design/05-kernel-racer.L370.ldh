@@ -1,0 +1,31 @@
+// ---- the tables' entries, evaluated at compile time ---------------------------------
+
+fn sway_at(i: u16) -> i8 {                   // the scroll that puts the road bend × far² / 512 px to the right
+  if i < 72 { return 0 }
+  let j = i - 72
+  let bend = ((j / 72) as i16) - 8
+  let far = 71 - ((j % 72) as i16)           // lines up from the bottom of the screen
+  return (-bend * far * far / 512) as i8
+}
+
+fn roll_at(i: u16) -> u8 {                   // the picture row shown on a line, less the line
+  if i < 72 { return 0 }
+  let j = i - 72
+  let pitch = (((j / 576) as i16) - 4) << 1
+  let phase = ((j / 72) % 8) as i16
+  let y = 72 + ((j % 72) as i16)
+  let top = HORIZON - pitch                  // the horizon's line under this hill
+  if y < top { return pitch as! u8 }         // above it: the haze, moved with the sky
+  let row = (y - top) * 64 / (64 + pitch)    // 0 at the horizon to 63 under the car
+  let dark = ((ahead_of(row as i16) + phase * 8) / 32) & 1
+  return (HORIZON + row + dark * 64 - y) as! u8
+}
+
+fn line_at(i: u16) -> u8 {                   // the first line that shows road row i % 64 under hill i / 64
+  let pitch = (((i / 64) as i16) - 4) << 1
+  let row = (i % 64) as i16
+  return min(HORIZON - pitch + (row * (64 + pitch) + 63) / 64, 143) as u8
+}
+
+fn ahead_of(row: i16) -> i16 { return 1024 / (row + 1) - 16 }            // road units from the car to a row
+fn row_at(gap: u16) -> u8 { return (1024 / (gap + 16) - 1) as u8 }       // and back: 63 at 0, 2 at 255

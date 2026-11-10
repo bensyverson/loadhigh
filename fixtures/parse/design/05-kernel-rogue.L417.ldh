@@ -1,0 +1,26 @@
+// ---- queries ---------------------------------------------------------------------
+
+fn covers(b: Big, c: Cell) -> bool { return inside(c, b.cell, b.wide, b.tall) }
+
+fn part(b: Big, c: Cell) -> u8 {             // which of its cells `c` is, row by row from 0
+  let dx = ((c.x as i16) - (b.cell.x as i16)) as u8
+  let dy = ((c.y as i16) - (b.cell.y as i16)) as u8
+  return (dy * b.wide + dx) as u8
+}
+
+fn fits(b: Big, level: map, to: Cell) -> bool {   // no solid map cell under the box at `to`
+  for dy in 0..b.tall {
+    for dx in 0..b.wide {
+      if props_at(level, (to.x as i16) + (dx as i16), (to.y as i16) + (dy as i16)).solid { return false }
+    }
+  }
+  return true
+}
+
+fn inside(c: Cell, at: Cell, wide: u8, tall: u8) -> bool {
+  let dx = (c.x as i16) - (at.x as i16)
+  let dy = (c.y as i16) - (at.y as i16)
+  return dx >= 0 && dx < (wide as i16) && dy >= 0 && dy < (tall as i16)
+}
+
+fn cell_px(n: i8) -> px { return ((n as i16) << CELL_SHIFT) as px }

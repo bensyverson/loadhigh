@@ -1,0 +1,86 @@
+// ---- the engine: once a tick -------------------------------------------------------------
+
+proc step(inout p: Player, s: Song) {
+  if !p.playing { return }
+  if p.left == 0 {
+    enter(&p, s)                             // a step's first tick: read it on every track
+  } else {
+    for i in 0..4 { carry(&p.tracks[i], i) } // its later ticks: the commands in force
+  }
+  p.left -= 1
+  if p.left == 0 { advance(&p, s) }
+}
+
+proc enter(inout p: Player, s: Song) {
+  for i in 0..4 {
+    let n = p.tracks[i].phrase
+    if n != 0 {
+      let st = s.phrases[n -| 1].steps[p.step]
+      if st.cmd == .groove {
+        p.groove = st.arg & 3
+        p.beat = 0
+      }
+      if st.cmd == .hop { p.hop = true }
+      strike(&p.tracks[i], s, i, st)
+    }
+  }
+  var t = s.grooves[p.groove].ticks[p.beat]
+  if t == 0 { t = 6 }                        // an empty groove plays at 6
+  p.left = t
+  p.beat = (p.beat + 1) & 7
+  if s.grooves[p.groove].ticks[p.beat] == 0 { p.beat = 0 }
+}
+
+proc advance(inout p: Player, s: Song) {     // after a step's last tick
+  p.step += 1
+  if p.step < 16 && !p.hop { return }
+  p.step = 0
+  p.hop = false
+  if p.looping { return }
+  p.row += 1
+  if p.row >= rows_of(s) { p.row = 0 }
+  load_row(&p, s)
+}
+
+proc strike(inout t: Track, s: Song, i: u8, st: Step) {
+  t.cmd = st.cmd
+  t.arg = st.arg
+  t.age = 0
+  if st.inst != 0 { t.inst = min(st.inst, 15) }
+  if st.note == OFF || (st.cmd == .chop && st.arg == 0) {
+    t.note = 0
+    sound.stop(i as sound.Voice)
+    return
+  }
+  if st.note == 0 { return }                 // an empty step: its command works on the note still sounding
+  t.note = min(st.note, 84)
+  t.phase = 0
+  t.bend = 0
+  if t.muted || t.inst == 0 { return }
+  sing(&t, s, i)
+}
+
+proc sing(inout t: Track, s: Song, i: u8) {  // strike the track's note with its instrument
+  let k = s.insts[t.inst -| 1]
+  var e = k.env
+  if t.cmd == .vol { e.level = min(t.arg, 15) }
+  let p = sound.pitch(t.note)
+  if i == 0 { sound.pulse(.one, sound.Tone(duty: k.duty, env: e, length: k.length), p) }
+  if i == 1 { sound.pulse(.two, sound.Tone(duty: k.duty, env: e, length: k.length), p) }
+  if i == 2 {
+    let w = k.shape & 3
+    if t.loaded != w + 1 {
+      sound.shape(s.waves[w].samples)
+      t.loaded = w + 1
+    }
+    sound.wave(wave_level(e.level), p, k.length)
+  }
+  if i == 3 { sound.noise(k.hiss, e, t.note -| 1, k.length) }
+}
+
+fn wave_level(v: u8) -> sound.Level {        // the wave voice has four volumes and no envelope
+  if v == 0 { return .silent }
+  if v < 6 { return .quarter }
+  if v < 12 { return .half }
+  return .full
+}

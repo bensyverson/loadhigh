@@ -1,0 +1,48 @@
+use std.sound
+use std.tracker
+
+var piece: tracker.Song saved                // the song: 2,442 bytes, in the save record
+var deck: tracker.Player
+var at: u8 = 1                               // the phrase on screen, 1 to 32
+
+actor Caret 8x8 sprite caret {
+  cur: tracker.Cursor = tracker.Cursor()
+  every frame {
+    if !held.a { tracker.steer(&cur, 4, 16) }
+    pos = ((cur.col as px) * 24 + 16, (cur.row as px) * 8 + 8)
+  }
+}
+
+proc edit(c: tracker.Cursor) {               // A held: the pad changes the value under the caret
+  let was = piece.phrases[at -| 1].steps[c.row]
+  var st = was
+  if c.col == 0 { st.note = tracker.nudge(st.note, 1, 84, 1, 12) }
+  if c.col == 1 { st.inst = tracker.nudge(st.inst, 0, 15, 1, 4) }
+  if c.col == 2 { st.cmd = tracker.nudge(st.cmd as u8, 0, 7, 1, 1) as tracker.Cmd }
+  if c.col == 3 { st.arg = tracker.nudge(st.arg, 0, 255, 1, 16) }
+  if st != was {
+    piece.phrases[at -| 1].steps[c.row] = st
+    tracker.show_step(st, 2, 1 + c.row)
+    if c.col < 2 { tracker.preview(&deck, piece, 0, st.note, st.inst) }   // hear it as it is entered
+  }
+}
+
+scene Edit {
+  // voices all                              (proposed: this scene plays all four voices itself)
+  every frame { tracker.step(&deck, piece) }
+  on press start {
+    if deck.playing { tracker.halt(&deck) } else { tracker.audition(&deck, at, 0) }
+  }
+  on press select { tracker.solo(&deck, 0) }
+  let loaded = restore(0)
+  if !loaded { tracker.reset(&piece) }
+  spawn Caret(pos: (16, 8))
+  tracker.show_rows(piece.phrases[at -| 1], 2, 1, 0, 8)     // 8 rows a tick stays inside the write budget
+  yield
+  tracker.show_rows(piece.phrases[at -| 1], 2, 1, 8, 8)
+  loop {
+    yield
+    if held.a { edit(Caret.cur) }
+    if pressed.b { save(0) }
+  }
+}

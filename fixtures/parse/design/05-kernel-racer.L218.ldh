@@ -1,0 +1,29 @@
+// std.racer. Distances along the road are in units (px); a lane is in pixels on the road's nearest row.
+let CENTER: i16 = 80                         // the road's middle on screen, on its nearest row
+let HORIZON: i16 = 80                        // the horizon's screen line on flat ground
+let FAR: i16 = 255                           // rivals farther ahead than this are not drawn
+let ROAD_HALF: px = 64                       // half the road's width on its nearest row
+let LANE_MAX: px = 72                        // how far a car may leave the middle
+let CAR_LEN: px = 8                          // a car's length in units
+let CAR_WIDE: px = 24                        // two cars this close across are in each other's way
+let EASE: u8 = 3                             // ticks skipped between steps of the shown curve and hill
+let SKY_DRIFT: fx = 0.015625                 // sky pixels per unit of speed × bend: a quarter of Tune.drift
+let WIDTH: u8[4] = [32, 16, 8, 4]            // the art's width at each size, left-aligned in its frame
+
+record Segment { length: u16, curve: i8 = 0, hill: i8 = 0, gate: bool = false }
+record Tune {
+  top: fx = 4, accel: fx = 0.05078125, coast: fx = 0.01953125,   // units a tick; 13/256 and 5/256 a tick
+  brake: fx = 0.125, steer: fx = 1,          // per tick; lane pixels a tick
+  drift: fx = 0.0625, rough: fx = 1,         // lane pixels per unit of speed × bend; the cap off the road
+}
+record Controls { gas: bool = false, brake: bool = false, steer: i8 = 0 }
+record Car { speed: fx = 0, lane: px = 0, off: bool = false }
+record Run { seg: u8 = 0, into: px = 0, lap: u8 = 0, odo: fx = 0 }
+record Passed { gate: bool = false, lap: bool = false }
+record View {
+  bend: i8 = 0, tilt: i8 = 0, hold: u8 = 0,  // the curve shown, -8 to 8; the hill shown, -4 to 4
+  sky: px = 0,
+  sky_x: u8 = 0, sky_y: u8 = 0,              // what the bands read above the road
+  x_row: u16 = 576, y_row: u16 = 2304,       // where this bend, and this hill and phase, start in SWAY and ROLL
+}
+protocol Rival { gap: px, lane: i8, pace: fx }   // units ahead of the player; lane; units a tick

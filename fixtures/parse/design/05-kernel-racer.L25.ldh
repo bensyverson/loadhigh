@@ -1,0 +1,77 @@
+game Racer { target: dmg, edition: 1 }
+
+use std.racer
+use std.racer { Rival }
+
+picture course 256x208 from "assets/bg/course.png"
+sprite kart 32x16 (ahead)
+sprite rival 32x16 (near, mid, far, dot)     // one car at four sizes, each left-aligned in its frame
+sfx crash from "assets/sfx/game.sfx"
+
+let TUNE = racer.Tune()
+table track: racer.Segment (length, curve, hill, gate) {
+  GRID:   300  0  0 false
+  SWEEP:  200 -4  0 false
+  CREST:  150  0  3 true
+  HAIR:   250  8 -2 false
+  HOME:   100  0  0 true
+}
+
+var view: racer.View = racer.View()
+
+raster curve scroll.x {
+  lines 16..72: view.sky_x
+  lines 72..144: racer.SWAY[view.x_row + line] as! u8
+}
+raster hills scroll.y {
+  lines 16..72: view.sky_y
+  lines 72..144: racer.ROLL[view.y_row + line]
+}
+
+actor Kart 32x16 sprite kart {
+  every frame { pos.x = racer.car_x(Race.me.lane, 32) }
+}
+
+actor Other: Rival 32x16 sprite rival {
+  gap: px = 0
+  lane: i8 = 0
+  pace: fx = 2.5
+  every frame { frame = rival.frames[racer.size(racer.row_of(gap))] }
+}
+pool others: Other[5]
+
+scene Race {
+  hud top 2
+  // raster curve                            the ruled scene setting (rulings ▸ Twenty-sixth round 2);
+  // raster hills                            comments here only until the parser has it (leaf MtMvWz)
+  sprites cycle keep Kart
+  me: racer.Car = racer.Car()
+  run: racer.Run = racer.Run()
+  done: bool = false
+  every frame when !done {
+    let pad = racer.Controls(gas: held.a, brake: held.b, steer: (held.right as i8) - (held.left as i8))
+    racer.drive(&me, TUNE, pad, view.bend)
+    let hit = racer.bump(&me, others)
+    if hit { play crash }
+    racer.cruise(others, me.speed)
+    let passed = racer.travel(&run, track[run.seg], track.len, me.speed)
+    if passed.lap && run.lap == 3 { done = true }
+    racer.look(&view, track[run.seg], run.odo, me.speed)
+    racer.show(others, view)
+  }
+  every 6 {                                  // the status line costs about 800 M, so not on every tick
+    let rank = racer.place(others)
+    text "LAP {run.lap}/3  P{rank}  {me.speed:fx}" at (0, 0)
+  }
+  blit(course, 0, 0)
+  spawn Kart(pos: (64, 128))
+  spawn Other(gap: 30, lane: -32, pace: 2.5) in others
+  spawn Other(gap: 70, lane: 32, pace: 3) in others
+  spawn Other(gap: 120, lane: 0, pace: 3.25) in others
+  wait until done
+  center("FINISH", 8)
+  wait press start
+  goto Race
+}
+
+start Race

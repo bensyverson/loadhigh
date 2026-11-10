@@ -1,0 +1,50 @@
+// std.bigsprite. A big sprite is an actor with no sprite of its own: its picture is drawn on
+// the background, over the map cells it stands on. Maps are `cell 16`, as std.grid's are.
+record Cell { x: i8, y: i8 }                 // std.grid's; `use std.grid { Cell }` in the module
+
+let CELL_SHIFT: u8 = 4                       // 16 px cells
+let NOWHERE: i8 = -128                       // a cell no box reaches
+
+protocol Big {
+  cell: Cell,                                // its top-left cell
+  let wide: u8, let tall: u8,                // its size in cells
+  art: picture,                              // the pose it shows: wide*16 by tall*16 pixels
+  shown: bool,                               // true while its picture is on the background
+}
+
+// ---- drawing ---------------------------------------------------------------------
+
+proc show(b: Big) {                          // draw it where it stands
+  paint(b)
+  b.shown = true
+}
+
+proc hide(b: Big, level: map) {              // put the map's own cells back
+  if !b.shown { return }
+  mend(level, b.cell, b.wide, b.tall, Cell(x: NOWHERE, y: NOWHERE))
+  b.shown = false
+}
+
+proc pose(b: Big, art: picture) {            // change its picture; same size
+  b.art = art
+  if b.shown { paint(b) }
+}
+
+proc move(b: Big, level: map, to: Cell) {    // step or jump to `to`, in one commit group
+  vacate(b, level, to)
+  settle(b, to)
+}
+
+proc vacate(b: Big, level: map, to: Cell) {  // first half of a move: mend the cells it will leave
+  if b.shown { mend(level, b.cell, b.wide, b.tall, to) }
+}
+
+proc settle(b: Big, to: Cell) {              // second half: stand on `to` and draw there
+  b.cell = to
+  b.pos = (cell_px(to.x), cell_px(to.y))
+  if b.shown { paint(b) }
+}
+
+proc paint(b: Big) {                         // the picture, at its cell's tiles (two tiles to a cell)
+  blit(b.art, (b.cell.x as u8) << 1, (b.cell.y as u8) << 1)
+}

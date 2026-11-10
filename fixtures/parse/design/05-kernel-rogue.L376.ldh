@@ -1,0 +1,38 @@
+// ---- over ticks: for a picture too big for one tick's writes ------------------------
+
+task stride(who: Big?, level: map, to: Cell) {    // a move in two ticks: leave, then arrive
+  if let b = who { vacate(b, level, to) }
+  yield
+  if let b = who { settle(b, to) }
+}
+
+task vanish(who: Big?, level: map) {         // take it off the background a row a tick, top first
+  var row: i8 = 0
+  loop {
+    if let b = who {
+      if !b.shown || row >= (b.tall as i8) {
+        b.shown = false
+        return
+      }
+      mend(level, Cell(x: b.cell.x, y: b.cell.y + row), b.wide, 1, Cell(x: NOWHERE, y: NOWHERE))
+      row += 1
+    } else {
+      return
+    }
+    yield
+  }
+}
+
+proc mend(level: map, at: Cell, wide: u8, tall: u8, keep: Cell) {
+  var y = at.y                               // redraw each cell of the box at `at` that the
+  repeat tall {                              // same-sized box at `keep` does not cover
+    var x = at.x
+    repeat wide {
+      if !inside(Cell(x: x, y: y), keep, wide, tall) {
+        settile(level, x as i16, y as i16, tile_at(level, x as i16, y as i16))
+      }
+      x += 1
+    }
+    y += 1
+  }
+}

@@ -352,3 +352,83 @@ Ben chose the drawing app and the canvas service under it (rulings ▸ Twenty-ni
 
 **For Ben:** the declaration's spelling; whether `saved` on a canvas is the right way to keep a picture (it takes 3 KB of an 8 KB save for the example's 128×96); and whether clipping silently is right, or a draw outside the canvas should stop the interpreter as an out-of-range index does.
 
+### 69. How is a computed table written? (found 2026-11-10, leaf VUhtxg) — open
+
+The whole proposal, with the racer kernel written against it, is [05-kernel-racer.md](05-kernel-racer.md); "▸" references in questions 69 to 71 are to that part.
+
+S4's gap G50. A band's table has 72 to 144 entries and the racer's largest 5,256; an array literal lists every element, there is no fill form, and a local array `var` must have an initializer (a top-level one need not, and what it then starts as is unstated). Every program with a buffer or a lookup table meets this, not only the racer.
+
+**Options:** (a) **an array rule, `[for i in 0..N: expr]`**, usable wherever an array literal is: evaluated at compile time in a top-level `let`, a charged loop elsewhere, and a fill when the expression is a constant; (b) a fill literal `[v; N]` plus `fn`s that may return arrays, the table built by a loop over a local, which needs two rules and a mutable local where (a) needs one form; (c) tables generated outside the language and pasted in as literals, which works today and puts 7,000 numbers in the kernel's source; (d) the tables emitted by the toolchain, as `SIN` is, which moves a kernel's data out of LoadHigh. **Recommendation:** (a).
+
+**For Ben:** the spelling; and whether the rule is allowed outside a top-level `let`, where it is a run-time loop.
+
+### 70. What do two raster bands in one scene mean? (found 2026-11-10, leaf VUhtxg) — open
+
+The Twenty-sixth round made `raster NAME` a scene setting, and the [triage](../2026-11-09-invented-names-triage.md) it adopted left two settings on one target to "a new code". The racer needs `scroll.x` and `scroll.y` on the same 72 lines.
+
+**Recommendation:** (1) a scene names at most one band for each target; a second for the same target is D-RASTER-TARGET-TWICE; (2) a line that no band names keeps the scene's own scroll; (3) the two bands compile to one schedule, a line that varies in both costing about 66 M-cycles against the 54 measured for one, an estimate to be measured before it is relied on; (4) D-BAND-NOT-TABLE is stated as ▸ What a band expression may hold: `line` inside an index or `sin`, indexes may nest, no multiply or divide on anything that depends on `line`. **Alternatives:** several bands on one target, the later overriding line by line (the picture then depends on the order of two settings); or one band item that names both targets per range, `lines 72..144: (x, y)`, which is new syntax for what two items already say.
+
+**For Ben:** whether one band per target is the right limit; and whether the second write's margin, about 6 M-cycles by arithmetic, is acceptable to design on before it is measured.
+
+### 71. Does a sprite frame cost an object for an empty cell? (found 2026-11-10, leaf VUhtxg) — open
+
+S4's gap G47. Scaling by depth is frames of one sprite, which needs nothing new, but a 32 × 16 sprite is four objects in every frame as the design stands, so five far cars put 20 objects on lines that show 10.
+
+**Options:** (a) **the object list is per frame: one object for each 8 × 16 cell of the current frame with a pixel in it**, from the `null` cells gbcli already reports; a sprite's worst case is its largest frame; (b) leave it, and scale with three kinds per rival as S4 did, which costs three pools and a `visible` toggle for each car; (c) a kind may name several sprites of different sizes and switch between them, which is more language for the same picture. **Recommendation:** (a). It changes no picture, only which objects are spent, so it is safe for every existing program; both executors must count the same way, since dropped objects are compared.
+
+**For Ben:** (a), (b) or (c).
+
+### 74. How a program plays the sound channels (found 2026-11-10, leaf `5vUXyz`) — open
+
+The whole proposal is [05-kernel-tracker.md](05-kernel-tracker.md).
+
+The tracker needs to set pitch, duty, envelope, length, sweep, the wave's shape, noise, pan and volume itself. Options: (a) **`std.sound`, a `std` module in LoadHigh whose calls write an image of the voices that the VBlank handler applies with each published frame**, in typed terms (a pitch in 256ths of a semitone, an `Env` record, enums), with one small routine added to the hardware layer; (b) the same calls, but each writes its registers at the statement: simpler, but a note's start then wanders with the tick's load, a tick can write a voice many times, and the oracle has to match writes scattered through the frame; (c) built-in statements (`strike pulse1 …`), which add grammar for what a module already says; (d) nothing new: the raw registers through `use std.hw.gb.reg` (05 ▸ Hardware access), which is register names and magic numbers, `dmg` only, and warns on every write. **Recommendation: (a).** It is general, not for the tracker alone: sound toys, a rhythm game's hit sounds, a racer's engine note tuned every tick, and effects built in code all use it. The pitch unit is part of this question: 256ths of a semitone keeps notes, slides and vibrato in one integer and the same on a second target; the alternatives are the machine's period values (exact, but `dmg` only and uneven across the range) or `fx` semitones (cannot hold a `u8` note above 127 without a checked conversion).
+
+### 75. Who owns a voice when music and effects also play (found 2026-11-10, leaf `5vUXyz`) — open
+
+hUGEDriver writes every channel it is not told to leave. Options: (a) **a scene declaration, `voices pulse2, noise` or `voices all`: those voices are the program's in that scene, effects borrow from the music, music has the rest, and the driver is linked only when a `song` is declared**; (b) the same declaration once for the whole program, in the `game` header: one rule fewer at scene changes, but a rhythm game cannot give its title music all four voices; (c) a claim and release at run time (`sound.claim(.pulse2)`): most flexible, and nothing is known statically, so no check and no budget line; (d) a program that uses `std.sound` has no music driver at all: simplest, and it rules out a hit sound over a song, the rhythm game's case. **Recommendation: (a).** It is the form `sprites cycle` took for the same reason: a fixed fact the checker and `ldh budget` can read.
+
+### 76. Hexadecimal in a text template (found 2026-11-10, leaf `5vUXyz`) — open
+
+03 ▸ Templates has decimal formats only. A tracker shows bytes in hex, and so would a level editor, a memory viewer, a debug overlay or a color value. Options: (a) **add `{n:x}` and `{n:02x}`, upper-case digits**; (b) leave it: a 16-row table of digit texts works today, as this part's bodies show, at one long template a row. **Recommendation: (a)**; it is a format in the hole grammar and a digit loop the runtime already has for decimal.
+
+### 77. What `play` is underneath (found 2026-11-10, leaf `5vUXyz`) — open
+
+05 ▸ Audio glue gives effects one sentence, 09 sketches a `.sfx` text of register-level steps, and gbcli has not built that format. With `std.sound` in the design there are two ways to play an effect. Options: (a) **an effect is a short list of timed strikes in `std.sound`'s terms, run by a `std` player through the same image, on a voice borrowed from the music**: one path to the registers, the oracle compares effects as it compares the tracker, and an effect works in a program with no driver; (b) effects stay with the music driver's side, as the sketch has it, and `std.sound` is a separate path beside them: two writers to reason about per voice. **Recommendation: (a)**, decided when effects are next worked on; nothing in the tracker depends on it, since the tracker plays no effects.
+
+### 79. A raster target that blanks lines, `show` (found 2026-11-10, leaf ETnBkt) — open
+
+The whole proposal is [05-kernel-rogue.md](05-kernel-rogue.md); "this part" in questions 79 to 81 means it.
+
+**What.** The roguelike's wipes between floors need to blank screen lines, and a band can only scroll them (04 §7: `scroll.x`, `scroll.y`). **Options.** (a) A third target, `raster NAME show { lines A..B: BOOL }`: false blanks the line (background, fixed layer and sprites) to the color a `cut` shows; wipes are then pattern tables in `std.wipes` and a `u8` the author moves; a test-only `show_at(line)` reads it. (b) A statement, `cut wipe NAME N { … }`, with the patterns built into the runtime: one line for the author and a timeline as exact as `cut fade`'s, but new syntax, a closed list of patterns, and nothing for letterboxes or reveals. (c) Nothing new: a wipe that scrolls each line to a blank row of the map, with the author hiding every sprite by hand and keeping a blank row in every map. **Recommend (a).** It is one word, it is general (letterbox bars, a row-by-row reveal, a power-down, a blank bar in a split screen), and a wipe across a `goto` falls out of the implicit cut with no new rule (this part ▸ A wipe across a scene change). It asks six things of the raster service (W1–W6), of which W3, an idle band costing nothing, decides whether it is affordable. (b) can be added later as sugar over (a).
+
+### 80. Four things 04 does not say about writing a map (found 2026-11-10, leaf ETnBkt) — open
+
+**What.** The big boss draws a picture over a `ram` map and later puts the map back, and a generated floor may be larger than the hardware's map. Four cases are unstated. **Recommend stating each as follows:**
+
+1. *"`settile(m, x, y, k)` writes the shadow and queues the cell even when the cell already holds `k`."* So `settile(m, x, y, tile_at(m, x, y))` redraws a cell from the map. It is what `spikes/s2/interp.py` does [V `settile`, line 637: it appends an item unconditionally]. The alternative, eliding an unchanged write, saves bytes and would then need a separate "redraw this cell" built-in.
+2. *"`blit(p, col, row)` writes the picture's tiles into the background at a tile position in the map's space. It does not change a `ram` map's shadow or an edit log: `tile_at` and `props_at` still read the map under the picture."* A picture's tiles are not kinds of the map's tileset, so the shadow could not hold them. The unit is the 8-pixel tile [V `spikes/s4/rpg.ldh:537` places 48-pixel pictures 6 apart].
+3. *"A `settile` to a map the running scene does not show changes that map's shadow or edit log and queues nothing."* The alternative is an error. A roguelike would use this to keep the true floor in one map and the fogged one on screen; without it the truth lives in the kernel's own array, which works.
+4. *"The streamer draws a `ram` map's columns and rows from its shadow."* 05 ▸ Camera and streaming names only ROM data and the edit log. Without it a generated floor cannot be larger than 32 × 32 tiles. The alternative is to say a `ram` map may not be larger than that (a diagnostic), which keeps the streamer as it is and is enough for this example.
+
+Sentences 1 and 2 are needed by `std.bigsprite`; 3 and 4 only widen what the roguelike's kernel may do. Recommend 1, 2 and 3 now, and for 4 the diagnostic, with streaming of `ram` maps left until a game needs a bigger generated floor.
+
+### 81. Seeding a random stream at run time (found 2026-11-10, leaf ETnBkt) — open
+
+**What.** `rng NAME seeded N` takes a literal (02; `scripts/ldh.lark:47`), and the power-on seed is 1 (04 ▸ Semantics the draft didn't cover). So no program can start a stream from a saved value or from the moment the player pressed Start: a roguelike cannot rebuild a floor after `restore`, and every game plays the same after power-on until the player's timing happens to change how many numbers were drawn. **Options.** (a) `NAME.reseed(n)`, a proc-level built-in on a named stream, taking a `u16`; `reseed(0)` is an interpreter-checked precondition, since state 0 never changes (D-RNG-SEED-ZERO's reason). (b) `rng NAME seeded N saved`, putting the stream's state in the save record: it restores a stream mid-sequence but still cannot start one from `ticks`. (c) Nothing: a kernel that needs it writes its own xorshift on a `u16`, three lines, which works today and leaves two generators in one program. **Recommend (a).** It is general, since every game with randomness wants a different run each play and replays, daily seeds and link play all want to set a seed; it is one built-in; and the stream's state is already compared (04 §11), so the oracle needs nothing. The name avoids `seed`, which is a test statement.
+
+### 82. A positional argument after a labeled one (found 2026-11-10, review of 42de835) — open
+
+03 ▸ Callables states no rule. Today, with `proc p(a: u8, b: u8 = 0)`, the call `p(b: 3, 1)` binds the `1` to `b` by position and reports D-ARG-COUNT for `a`, and `p(1, a: 3)` binds `a` twice and checks clean (`crates/ldh-check/src/args.rs` ▸ `param_for`; probe `rv1_positional_after_label`). **Options:** (a) **a positional argument after a labeled one is an error**, and so is binding one parameter twice, as in Swift; (b) positional arguments fill the unlabeled parameters left to right, whatever labels precede them. **Recommendation:** (a): it keeps a call readable left to right and needs no binding rule to learn.
+
+### 83. The range of an rng stream's seed (found 2026-11-10, review of ea473b6) — open
+
+`rng NAME seeded N` takes an integer literal and no part gives its type. The stream's state is a `u16`, so `rng bag seeded 65536` is accepted and is state 0, the seed the Twenty-eighth round made an error (probe `a_seed_that_wraps_to_zero_in_u16_is_refused`, ignored). **Recommendation:** the seed is a `u16` literal from 1 to 65535; anything else is D-LITERAL-RANGE, with 0 staying D-RNG-SEED-ZERO. Question 81's `reseed(n: u16)` would take the same range.
+
+### 84. `rand` on two bare literals with no expected type (found 2026-11-10, review of 60c664d) — open
+
+Twenty-ninth round 11 says two bare literals with no context "take the literal default, `u8`", and the checker range-checks them against it: `let dx = rand(-1, 1)` is D-LITERAL-RANGE, and so is `let big = rand(0, 300)` later stored in a `u16`. A plain `let b = -1` or `let a = 300` is accepted, since 03 promotes a literal-only initializer by its first use. **Options:** (a) **`rand` on two bare literals is typed as a bare literal is**, by its first use, with no check against `u8`; (b) keep the letter of the ruling, so a signed or wide random `let` needs an annotation (`let dx: i8 = rand(-1, 1)`). **Recommendation:** (a): the ruling's own sentence was "rand types as a literal does", and a random signed step is a common idiom. Tests `rand_of_a_negative_literal_with_no_context_is_out_of_range` and `rand_of_literals_with_no_context_is_u8` pin (b) today.
+
+### 85. A `let` of a union's only variant (found 2026-11-10, review of c1dae46) — open
+
+D-LET-REFUTABLE is decided "by the pattern's shape alone" (03, Revision 20), so `let .Only(v) = w` on a one-variant union and `let .solo = o` on a one-member enum are errors though they cannot fail. Question 39's recommendation said such patterns "need not be special-cased". **Options:** (a) **leave it**: the shape rule is simple, the case is rare and `if let` works; (b) count a pattern naming a type's only variant as irrefutable. **Recommendation:** (a), confirmed by Ben since the checker's contract is no false errors and this is one by the letter.

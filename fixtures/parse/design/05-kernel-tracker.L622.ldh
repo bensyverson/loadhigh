@@ -1,0 +1,126 @@
+// ---- the editor's helpers -------------------------------------------------------------------
+
+record Name { name: text }
+table keys: Name (name) {
+  "C-"
+  "C#"
+  "D-"
+  "D#"
+  "E-"
+  "F-"
+  "F#"
+  "G-"
+  "G#"
+  "A-"
+  "A#"
+  "B-"
+}
+table hex: Name (name) {
+  "0"
+  "1"
+  "2"
+  "3"
+  "4"
+  "5"
+  "6"
+  "7"
+  "8"
+  "9"
+  "A"
+  "B"
+  "C"
+  "D"
+  "E"
+  "F"
+}
+table marks: Name (name) {                   // one letter a command, in Cmd's order
+  "-"
+  "A"
+  "S"
+  "V"
+  "C"
+  "L"
+  "H"
+  "G"
+}
+
+fn key_of(note: u8) -> u8 {                  // which of the twelve, 0 to 11
+  var n = note
+  while n >= 12 max 8 { n -= 12 }
+  return n
+}
+
+fn octave_of(note: u8) -> u8 {               // note 0 is C1
+  var n = note
+  var o: u8 = 1
+  while n >= 12 max 8 {
+    n -= 12
+    o += 1
+  }
+  return o
+}
+
+proc show_step(st: Step, col: u8, row: u8) { // ten cells: "C-4 01 A37"
+  if st.note == 0 {
+    text "---" at (col, row)
+  } else if st.note == OFF {
+    text "OFF" at (col, row)
+  } else {
+    text "{keys[key_of(st.note)].name}{octave_of(st.note)}" at (col, row)
+  }
+  text "{hex[st.inst >> 4].name}{hex[st.inst & 15].name} {marks[st.cmd as u8].name}{hex[st.arg >> 4].name}{hex[st.arg & 15].name}" at (col + 4, row)
+}
+
+proc show_rows(ph: Phrase, col: u8, row: u8, first: u8, count: u8) {   // `count` steps from `first`, one a line
+  var k = first
+  repeat count {
+    if k < 16 { show_step(ph.steps[k], col, row + k) }
+    k += 1
+  }
+}
+
+proc show_cells(r: Row, col: u8, row: u8) {  // a song row, eleven cells: "01 02 00 0A"
+  text "{hex[r.cells[0] >> 4].name}{hex[r.cells[0] & 15].name} {hex[r.cells[1] >> 4].name}{hex[r.cells[1] & 15].name} {hex[r.cells[2] >> 4].name}{hex[r.cells[2] & 15].name} {hex[r.cells[3] >> 4].name}{hex[r.cells[3] & 15].name}" at (col, row)
+}
+
+record Cursor { col: u8 = 0, row: u8 = 0, hold: u8 = 0 }
+
+proc steer(inout c: Cursor, cols: u8, rows: u8) -> bool {   // move with the pad, wrapping; true when it moved
+  var dx: i8 = 0
+  var dy: i8 = 0
+  if held.left { dx = -1 }
+  if held.right { dx = 1 }
+  if held.up { dy = -1 }
+  if held.down { dy = 1 }
+  if dx == 0 && dy == 0 {
+    c.hold = 0
+    return false
+  }
+  c.hold += 1
+  if c.hold == 20 { c.hold = 16 }            // held: again after 16 ticks, then every 4
+  if c.hold != 1 && c.hold != 16 { return false }
+  c.col = wrapped(c.col, dx, cols)
+  c.row = wrapped(c.row, dy, rows)
+  return true
+}
+
+fn wrapped(v: u8, d: i8, n: u8) -> u8 {
+  if d > 0 {
+    if v + 1 >= n { return 0 }
+    return v + 1
+  }
+  if d < 0 {
+    if v == 0 { return n -| 1 }
+    return v - 1
+  }
+  return v
+}
+
+fn nudge(v: u8, lo: u8, hi: u8, small: u8, big: u8) -> u8 {   // the pad's presses change a value, within lo to hi
+  var n = v as i16
+  if pressed.right { n += small as i16 }
+  if pressed.left { n -= small as i16 }
+  if pressed.up { n += big as i16 }
+  if pressed.down { n -= big as i16 }
+  return clamp(n, lo as i16, hi as i16) as u8
+}

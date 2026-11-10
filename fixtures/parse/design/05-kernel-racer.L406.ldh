@@ -1,0 +1,6 @@
+fn wave_at(i: u16, amp: i8) -> i8 { return floor(amp * sin(i as u8, 32)) as i8 }   // amp × sin, period 32
+
+fn bow_at(i: u16, k: i8) -> i8 {             // k × (143 − line)² / 256: spec 9's road, i the line
+  let far = 143 - (i as i16)
+  return ((k as i16) * far * far / 256) as! i8
+}

@@ -1,0 +1,67 @@
+// std.sound. A pitch is a u16 in 256ths of a semitone: 0 is C1 (32.7 Hz), 256 a semitone.
+enum Pulse { one, two }
+enum Voice { pulse1, pulse2, wave, noise }
+enum Duty { eighth, quarter, half, wide }    // 12.5%, 25%, 50%, 75% of the cycle high
+enum Way { down, up }
+enum Level { silent, full, half, quarter }   // the wave voice's volume
+enum Hiss { long, short }                    // noise: the full sequence, or the short metallic one
+enum Pan { off, right, left, both }
+
+record Env { level: u8 = 15, way: Way = .down, pace: u8 = 0 }    // pace 0 holds; else a step every pace/64 s
+record Sweep { pace: u8 = 0, way: Way = .up, shift: u8 = 0 }     // pace 0 is off; else a step every pace/128 s
+record Tone { duty: Duty = .half, env: Env = Env(), length: u8 = 0 }   // length 0 rings on; else length/256 s
+
+// ---- the image: what the next published frame's sound step writes --------------------
+enum Pending { idle, tune, strike, stop }
+
+let P1: u8 = 0                               // offsets into `image`, one run of bytes a voice
+let P2: u8 = 5
+let WV: u8 = 9
+let NS: u8 = 14
+let LOW: u8[3] = [3, 7, 12]                  // where each pitched voice keeps its period
+let FRESH_SHAPE: u8 = 1
+let FRESH_MIX: u8 = 2
+
+var image: u8[18]
+var cells: u8[16]                            // the wave voice's 32 samples, two to a byte
+var pending: Pending[4]
+var fresh: u8 = 0
+var mix_master: u8 = 0x77
+var mix_pan: u8 = 0xFF
+
+// Periods for C2 to C8 on a pulse voice: round(2048 - 131072 / f), f = 440 * 2^((n - 33) / 12).
+let PERIODS: u16[73] = [
+  44, 157, 263, 363, 457, 547, 631, 711, 786, 856, 923, 986,
+  1046, 1102, 1155, 1205, 1253, 1297, 1339, 1379, 1417, 1452, 1486, 1517,
+  1547, 1575, 1602, 1627, 1650, 1673, 1694, 1714, 1732, 1750, 1767, 1783,
+  1798, 1812, 1825, 1837, 1849, 1860, 1871, 1881, 1890, 1899, 1907, 1915,
+  1923, 1930, 1936, 1943, 1949, 1954, 1959, 1964, 1969, 1974, 1978, 1982,
+  1985, 1989, 1992, 1995, 1998, 2001, 2004, 2006, 2009, 2011, 2013, 2015,
+  2017,
+]
+
+fn pitch(note: u8, fine: u8 = 0) -> u16 { return ((note as u16) << 8) | (fine as u16) }
+
+fn period_at(step: u16) -> u16 {             // step: 256ths of a semitone above the table's first entry
+  let top: u16 = 72 << 8
+  let s = min(step, top)
+  let n = (s >> 8) as u8
+  let f = (s & 255) as u8
+  let a = PERIODS[n]
+  if f == 0 { return a }
+  let gap = (PERIODS[n + 1] -| a) as u8      // at most 113
+  return a + ((gap * f) >> 8)
+}
+
+fn pulse_period(p: u16) -> u16 { return period_at(p -| (12 << 8)) }   // a pulse voice starts at C2
+
+fn wave_period(p: u16) -> u16 { return period_at(p) }                 // the wave voice sounds an octave lower
+
+fn env_byte(e: Env) -> u8 {
+  return (min(e.level, 15) << 4) | ((e.way as u8) << 3) | min(e.pace, 7)
+}
+
+fn length_bit(length: u8) -> u8 {
+  if length == 0 { return 0 }
+  return 0x40
+}

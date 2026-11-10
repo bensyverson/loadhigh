@@ -1,0 +1,66 @@
+// ---- commands, on a step's later ticks --------------------------------------------------
+
+let TRI: i8[8] = [0, 2, 4, 2, 0, -2, -4, -2]
+
+proc carry(inout t: Track, i: u8) {
+  if t.note == 0 || t.muted { return }
+  t.age +|= 1
+  let v = i as sound.Voice
+  let base = (t.note as i16) << 8
+  match t.cmd {
+    .arp => {
+      t.phase = if t.phase >= 2 { 0 } else { t.phase + 1 }
+      var up: u8 = 0
+      if t.phase == 1 { up = t.arg >> 4 }
+      if t.phase == 2 { up = t.arg & 15 }
+      sound.tune(v, bent(base + ((up as i16) << 8)))
+    }
+    .slide => {
+      t.bend +|= ((t.arg as! i8) as i16) << 4
+      sound.tune(v, bent(base + t.bend))
+    }
+    .vib => {
+      t.phase = ((t.phase as u16) + (((t.arg >> 4) as u16) << 3)) as! u8
+      sound.tune(v, bent(base + ((TRI[t.phase >> 5] as i16) << (t.arg & 7))))
+    }
+    .chop => {
+      if t.age == t.arg {
+        sound.stop(v)
+        t.note = 0
+      }
+    }
+    _ => {}
+  }
+}
+
+fn bent(p: i16) -> u16 { return clamp(p, 0, TOP) as u16 }
+
+// ---- preview, mute and solo ---------------------------------------------------------------
+
+proc preview(inout p: Player, s: Song, track: u8, note: u8, inst: u8) {   // sound one note now
+  let i = track & 3
+  if note == 0 || note == OFF || inst == 0 { return }
+  p.tracks[i].note = min(note, 84)
+  p.tracks[i].inst = min(inst, 15)
+  p.tracks[i].cmd = .plain
+  sing(&p.tracks[i], s, i)
+}
+
+proc release(inout p: Player, track: u8) {   // end a previewed note
+  p.tracks[track & 3].note = 0
+  sound.stop((track & 3) as sound.Voice)
+}
+
+proc mute(inout p: Player, track: u8, hushed: bool) {
+  let i = track & 3
+  p.tracks[i].muted = hushed
+  if hushed { sound.stop(i as sound.Voice) }
+}
+
+proc solo(inout p: Player, track: u8) {      // mute every track but one
+  for i in 0..4 { mute(&p, i, i != (track & 3)) }
+}
+
+proc unmute(inout p: Player) {
+  for i in 0..4 { p.tracks[i].muted = false }
+}

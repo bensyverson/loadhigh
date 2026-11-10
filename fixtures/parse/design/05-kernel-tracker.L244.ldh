@@ -1,0 +1,71 @@
+// ---- striking ------------------------------------------------------------------------
+
+proc pulse(which: Pulse, t: Tone, p: u16) {
+  let per = pulse_period(p)
+  let len = (64 -| min(t.length, 64)) & 63
+  let b: u8 = if which == .one { P1 + 1 } else { P2 }
+  image[b] = ((t.duty as u8) << 6) | len
+  image[b + 1] = env_byte(t.env)
+  image[b + 2] = (per & 255) as u8
+  image[b + 3] = ((per >> 8) as u8) | length_bit(t.length)
+  pending[which as u8] = .strike
+}
+
+proc sweep(s: Sweep) {                       // pulse one's; kept until changed, heard from its next strike
+  image[P1] = (min(s.pace, 7) << 4) | (((s.way == .down) as u8) << 3) | min(s.shift, 7)
+}
+
+proc wave(level: Level, p: u16, length: u8 = 0) {
+  let per = wave_period(p)
+  image[WV] = 0x80
+  image[WV + 1] = (0 - length) as! u8
+  image[WV + 2] = (level as u8) << 5
+  image[WV + 3] = (per & 255) as u8
+  image[WV + 4] = ((per >> 8) as u8) | length_bit(length)
+  pending[2] = .strike
+}
+
+proc shape(samples: u8[32]) {                // 32 samples, 0 to 15 each; the wave voice stops until its next strike
+  for i in 0..16 {
+    cells[i] = ((samples[i * 2] & 15) << 4) | (samples[i * 2 + 1] & 15)
+  }
+  fresh = fresh | FRESH_SHAPE
+  if pending[2] != .strike { pending[2] = .stop }
+}
+
+proc noise(kind: Hiss, e: Env, rate: u8, length: u8 = 0) {
+  let r = min(rate, 59)
+  var poly: u8 = 59 -| r                     // rates 56 to 59: the four fastest
+  if r < 56 { poly = ((13 -| (r >> 2)) << 4) | (7 -| (r & 3)) }
+  image[NS] = (64 -| min(length, 64)) & 63
+  image[NS + 1] = env_byte(e)
+  image[NS + 2] = poly | ((kind as u8) << 3)
+  image[NS + 3] = length_bit(length)
+  pending[3] = .strike
+}
+
+// ---- while a note sounds ---------------------------------------------------------------
+
+proc tune(v: Voice, p: u16) {                // move a sounding note's pitch; noise has none
+  if v == .noise { return }
+  let per = if v == .wave { wave_period(p) } else { pulse_period(p) }
+  let b = LOW[v as u8]
+  image[b] = (per & 255) as u8
+  image[b + 1] = (image[b + 1] & 0x40) | ((per >> 8) as u8)
+  if pending[v as u8] == .idle { pending[v as u8] = .tune }
+}
+
+proc stop(v: Voice) { pending[v as u8] = .stop }
+
+proc pan(v: Voice, to: Pan) {
+  let n = v as u8
+  let right = ((to as u8) & 1) << n
+  let left = (((to as u8) >> 1) << 4) << n
+  mix_pan = (mix_pan & ~(0x11 << n)) | left | right
+  fresh = fresh | FRESH_MIX
+}
+
+proc master(left: u8, right: u8) {           // 0 to 7 each
+  mix_master = (min(left, 7) << 4) | min(right, 7)
+  fresh = fresh | FRESH_MIX
+}

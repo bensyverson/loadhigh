@@ -1,0 +1,35 @@
+// ---- reads ------------------------------------------------------------------------
+
+fn place(cars: pool Rival) -> u8 {           // the player's place: 1 for the lead
+  var n: u8 = 1
+  for c in cars {
+    if c.gap > 0 { n += 1 }
+  }
+  return n
+}
+
+fn autopilot(car: Car, bend: i8) -> Controls {   // a driver for attract mode: holds the middle, lifts in hard curves
+  let hard = abs(bend) >= 6 && car.speed > 3
+  return Controls(gas: !hard, brake: false, steer: -sign(car.lane))
+}
+
+fn car_x(lane: px, wide: u8) -> px { return lane + CENTER - (wide / 2) }   // pos.x for the player's sprite
+
+fn size(row: u8) -> u8 {                     // 0 the nearest size … 3 a dot
+  return if row >= 47 { 0 } else if row >= 23 { 1 } else if row >= 11 { 2 } else { 3 }
+}
+
+fn row_of(gap: px) -> u8 { return ROW_OF[clamp(gap as i16, 0, FAR) as u8] }
+
+fn line_of(row: u8, tilt: i8) -> i16 {       // the screen line a road row is drawn on
+  return LINE[((((tilt as i16) + 4) << 6) as u16) + row] as i16
+}
+
+fn road_mid(v: View, y: i16) -> i16 {        // the road's middle on screen line y, 72 to 143
+  return CENTER - (SWAY[v.x_row + (y as u16)] as i16)
+}
+
+fn pitch_of(tilt: i8) -> i16 { return (tilt as i16) << 1 }               // screen lines the horizon rises
+fn sway_row(bend: i8) -> u16 { return (((bend as i16) + 8) * 72) as u16 }
+fn roll_row(tilt: i8, phase: u8) -> u16 { return ((((tilt as i16) + 4) * 8 + (phase as i16)) * 72) as u16 }
+fn div64(n: i16) -> i16 { return n >> 6 }                                // floor(n / 64), negatives too

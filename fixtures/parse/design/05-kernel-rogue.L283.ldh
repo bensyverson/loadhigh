@@ -1,0 +1,4 @@
+tiles crypt (rock, floor, stairs, torch, torch2, torch3, water, water2, water3, water4)
+tileprops crypt { solid: [rock, torch], hazard: [water], exit: [stairs] }
+animtiles flame (torch, torch2, torch3) every 8
+animtiles ripple (water, water2, water3, water4) every 12
