@@ -470,3 +470,16 @@ Ruled in conversation, after the review of `e155cfb` found that `text "{twice(ra
 
 1. **A proc call inside a template hole is refused.** Ben: "we can refuse this … They just need to use a temp var, right?" It is 03's existing rule (a proc call is a statement or a whole right-hand side) applied to holes, so the code is D-PROC-IN-EXPRESSION, an error, and the remedy is the temp: `let v = twice(n)`, then `{v}`. A `fn` call or arithmetic in a hole of a template shown immediately stays legal. Applied by leaf `kbU08G`: 03 ▸ Templates (Revision 25), 08's row (Revision 24), `crates/ldh-check/src/hole_calls.rs`. The checker offers no fix in a hole, and does not yet look at qualified calls (`m.f()`) or tasks there.
 2. **Question 106: a pool's capacity decides whether a scene can hold two.** Ben: "I trust you on this. We can do a)". W-PARTS-SHARED warns wherever a scene spawns a kind whose sprite is parted and whose pool holds two or more, however many `spawn` statements the scene has; the remedy is a pool of one or a single kind. As built in `1a34a6f`. Applied by leaf `JYAUtz`: 04 §7 ▸ Sprite parts (Revision 28) says "can hold" means capacity, and the help page's example spawns two.
+
+## Thirty-ninth round: the music example's builder's choices (2026-11-10, twenty-first session)
+
+Ruled in conversation on questions 94 to 97, which leaf `WjOBei`'s builder had each built the conservative way.
+
+1. **Question 94: `goto X fade N` with no `seamless` stays a syntax error.** Ben: "Yeah, maybe syntax error if the fade depends on seamless." Option (a), as built; nothing to apply.
+2. **Question 95: a line may start with `part`.** Ben: "Yes, we can allow it." Option (b): a break is allowed before `part` after a sprite's frame list, which gives the newline rule its one look ahead; 02 ▸ Lexical rules must say so. Ben also asked whether expressions that are "just words separated by spaces" are clear as well as token efficient; that is recorded as something to measure, not ruled ([DX friction log](2026-11-10-dx-friction-log.md)).
+3. **Question 96: a part's enum may be written as a type.** Ben: "can you store an enum? I would think so. In Swift it would be like `let x: Direction = .up`." Option (b): `lead.Hat` stands wherever a type stands, so `var kept: lead.Hat = .bare` is legal and a `fn` may return it. D-PART-TYPE-WRITTEN is retired.
+4. **Question 97: an integer becomes a part's variant with `as`.** Ben: "Yeah, sounds good." Option (b): `n as lead.Hat`, checked by the interpreter like `as sound.Duty`. The sequencer example's `wear` procs shrink to match.
+5. **D-LET-NOT-CONSTANT stands as built.** Ben: "`let` is just our name for `const`, right?" At the top level it is (03: each is evaluated at compile time), so the code covers every top-level `let`; a `let` inside a body is a run-time binding and is untouched.
+6. **Language friction is collected, not ruled one item at a time.** Ben: "I'd like us to get further with game design and then figure out what multiple agents hit." It goes in the [DX friction log](2026-11-10-dx-friction-log.md); an item is raised as a question when a second builder hits it or it is plainly a defect.
+
+Items 2 to 4 are applied by leaf `loCO0j`.

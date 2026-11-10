@@ -2931,6 +2931,7 @@
                   "y": 0
                 },
                 {
+                  "enabled": true,
                   "fill": "$s2",
                   "geometry": "M3 10h2v1h-2zM12 10h1v1h-1z",
                   "height": 16,
