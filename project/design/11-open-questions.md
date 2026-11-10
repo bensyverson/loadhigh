@@ -275,7 +275,7 @@ Rulings ▸ Twenty-eighth round 10 made `struct` a recognized slip (D-RECORD-SPE
 
 04 ▸ 7 says a scene's map is the one it "shows and spawns from", and 05 ▸ Spawn points that in a one-screen map "every point spawns at scene start", but neither says in which tick those actors are first live (04 §3's lifecycle makes a statement's spawn live on the next tick), nor whether re-entering a scene restores a `ram` map's shadow from the map's data. `interp.py` ▸ `start_map` makes both choices, marked SPIKE CHOICE: legend spawns are live in the scene's first tick, and the shadow is rebuilt on every entry. The platformer's frozen traces depend on both: the hero and walkers are live in record 1 (walker 0 already 0.5 px along), and `plat-mash` re-enters Level after GameOver, where interp.py reloads the map's coins while `restart()` resets only the count. S7's ROM agrees, so the choice is already the compiled behavior. Options: (a) **adopt interp.py's choices in 04 ▸ 7: a scene's legend spawns are made by the scene start, before its first tick, and live in it; a `ram` map's shadow is loaded from its data at every scene start**; (b) legend spawns go live on the second tick, as a statement's do; (c) the shadow persists across scenes. **Recommendation: (a)**: it matches the traces and the ROM, and a level that keeps its collected coins across a restart is what `edits N` is for.
 
-> **Ruled:** (a) ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-ninth round 9). Not yet written into 04 ▸ 7.
+> **Ruled:** (a) ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-ninth round 9). Applied in 04 ▸ 7, Revision 18.
 
 ### 49. Where the platformer's F1–F8 live (found 2026-11-09, leaf l3pgqW) — open
 
