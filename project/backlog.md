@@ -136,3 +136,7 @@ Open question 76 asked for hex formats in templates because the first music exam
 ## 2026-11-10 — The hex tracker's song model: phrases, song rows, per-step commands, grooves
 
 The first version of `05-kernel-tracker.md` (commit `09ab673`) had a song of rows naming a 16-step phrase for each track, a 15-instrument list, per-step commands (arp, slide, vib, chop, vol, hop, groove) and editor helpers that drew steps in hex. Revision 2 replaced it with patterns of scale-degree notes for the band-of-creatures app. Phrases reused across rows were the compact way to write a long song. **Un-park when** the music app gains a song view that chains patterns and its eight patterns prove too few, or a second program wants a tracker.
+
+## 2026-11-10 — Color for the music app's creatures
+
+The roster is Ben's daughter's stuffed animals (rulings ▸ Thirty-sixth round 33), and several are known by their color: a hot pink otter, a light-pink bunny, a yellow sun, a pink alien. The app is designed in the DMG's four shades, which cannot show that. Ben held it (round 34). **Un-park when** `ldh` supports the Game Boy Color target; then the creatures get palettes, and S12's sprite arithmetic changes with them (a GBC sprite has eight palettes of three colors).
