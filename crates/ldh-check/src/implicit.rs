@@ -9,6 +9,7 @@
 use ldh_diag::Code;
 use ldh_syntax::ast::{Arg, CallExpr, Expr, ImplicitMember, IsExpr, Name, Pattern, PatternShape};
 
+use crate::args::param_for;
 use crate::check::Checker;
 use crate::expr::MAX_EXPR_DEPTH;
 use crate::symbols::Def;
@@ -79,9 +80,11 @@ impl<'a> Checker<'a, '_> {
             Expr::Member(m) => self.implicit_member(m, want),
             Expr::Call(c) => match c.callee() {
                 // `rand` types as a literal does (rulings ▸ Twenty-ninth
-                // round 11): its literal bounds take the expected type.
+                // round 11): its literal bounds take an integer expected
+                // type, and any other known one is checked as a literal's
+                // would be (builtins.rs ▸ rand_type).
                 Some(Expr::Name(n))
-                    if matches!(want, Ty::Int(_))
+                    if want.is_known()
                         && n.name().is_some_and(|w| w.text == "rand")
                         && self.syms.def("rand").is_none() =>
                 {
@@ -259,21 +262,22 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// Types a variant's payload arguments, `.Fight(target: t)`, against its
-    /// fields, by label or else by position.
+    /// fields, by label or else by position, as a call's bind
+    /// ([`param_for`]).
     fn variant_args(&mut self, c: CallExpr<'a>, want: &Ty, name: Option<Name<'a>>) {
-        let fields: Vec<Ty> = match (Members::of(want), name) {
+        let fields = match (Members::of(want), name) {
             (Some(Members::Union(u)), Some(n)) => self
                 .syms
                 .unions
                 .get(u)
                 .and_then(|vs| vs.iter().find(|v| v.name == n.text))
-                .map(|v| v.fields.iter().map(|f| f.ty.clone()).collect())
+                .map(|v| v.fields.clone())
                 .unwrap_or_default(),
             _ => Vec::new(),
         };
         let args: Vec<Arg<'a>> = c.args().collect();
         for (i, a) in args.iter().enumerate() {
-            let want = fields.get(i).cloned().unwrap_or(Ty::Unknown);
+            let want = param_for(&fields, i, *a).map_or(Ty::Unknown, |(_, f)| f.ty.clone());
             match (a.place(), a.value()) {
                 (Some(p), _) => {
                     self.place(p, false);

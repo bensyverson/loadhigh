@@ -61,6 +61,7 @@ pub(crate) struct Hoists<'c, 'a> {
 
 /// One reported call's message parts and fix.
 struct Plan<'a> {
+    /// The hoisted local's head as its `let` writes it (`r: u16`).
     local: String,
     expr: String,
     /// Where the statement starts, the `let` lines to insert there, and
@@ -119,7 +120,7 @@ impl<'c, 'a> Hoists<'c, 'a> {
             &[("call", text), ("expr", &plan.expr), ("local", &plan.local)],
         );
         let Some((at, lets, replaced)) = plan.fix else {
-            return d;
+            return crate::hole_calls::without_fix_claim(d);
         };
         let mut d = d
             .with_fix(body.parse.span(at, at), "", lets)
@@ -268,7 +269,7 @@ impl<'c, 'a> Hoists<'c, 'a> {
             out.insert(
                 calls[j],
                 Plan {
-                    local: names.remove(&j).expect("a reported call's name"),
+                    local: heads.get(&j).cloned().expect("a reported call's head"),
                     expr: expr.clone(),
                     fix,
                 },

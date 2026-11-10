@@ -186,8 +186,7 @@ impl<'a> Checker<'a, '_> {
                     self.diagnostic(Code::Exclusivity, start, end, &[("call", text)])
                 } else {
                     // 08's second wording for D-EXCLUSIVITY (Revision 5).
-                    let a = arg.syntax().text().trim_start_matches('&');
-                    let b = other.syntax().text().trim_start_matches('&');
+                    let (a, b) = (arg_place_text(*arg), arg_place_text(*other));
                     let d = ldh_diag::Diagnostic::from_catalog_also(
                         Code::Exclusivity,
                         self.parse.span(start, end),
@@ -283,6 +282,16 @@ fn index_step(e: Option<Expr<'_>>) -> String {
         _ => None,
     };
     constant.map_or_else(|| "[]".to_owned(), |v| format!("[{v}]"))
+}
+
+/// The place an argument names, as 08's second wording prints it: its
+/// place or value without a label or `&` (`a: &h` is `h`).
+fn arg_place_text<'s>(a: Arg<'s>) -> &'s str {
+    match (a.place(), a.value()) {
+        (Some(p), _) => p.0.text(),
+        (None, Some(v)) => v.syntax().text(),
+        _ => a.syntax().text().trim_start_matches('&'),
+    }
 }
 
 /// Two paths overlap when one is a prefix of the other. Two constant

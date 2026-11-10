@@ -35,8 +35,9 @@ impl<'a> Walker<'_, 'a> {
         let (Some(base), Some((PlaceSeg::Field(m), recv))) = (p.base(), segs.split_last()) else {
             return false;
         };
-        // The checker records no resolution for a call statement's place;
-        // the base is resolved as a template hole's head is (holes.rs).
+        // The checker records what a call statement's base names where it
+        // stands (ring_method.rs); failing that, the base is resolved as a
+        // template hole's head is (holes.rs).
         let r = Receiver {
             res: self
                 .resolution(p.0)

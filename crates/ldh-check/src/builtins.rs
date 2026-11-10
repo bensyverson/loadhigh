@@ -174,11 +174,14 @@ fn common(args: &[Ty]) -> Ty {
 
 impl<'a> crate::check::Checker<'a, '_> {
     /// The type of `rand(a, b)` at `node` (rulings ▸ Twenty-ninth round 11,
-    /// Thirty-third round 2): as a literal, two literal bounds take the
-    /// expected type `want`, each bound checked against it
-    /// (D-LITERAL-RANGE); with no expected type they are typed as a bare
-    /// literal is, by first use, and not range-checked; a typed bound gives
-    /// the bounds' common type.
+    /// Thirty-third round 2): as a literal, two literal bounds take an
+    /// integer expected type `want`, each bound checked against it
+    /// (D-LITERAL-RANGE). Where a literal could not stand in `want` (a
+    /// `bool`, an enum) it is the bounds' default type, so the place
+    /// reports D-TYPE-MISMATCH as it would for a literal. With no expected
+    /// type, or one a literal may stand in without taking it (`fx`), two
+    /// literal bounds are Unknown. A typed bound gives the bounds' common
+    /// type.
     pub fn rand_type(
         &mut self,
         node: ldh_syntax::ast::Node<'a>,
@@ -192,8 +195,13 @@ impl<'a> crate::check::Checker<'a, '_> {
         }
         let ty = match want {
             Some(t @ Ty::Int(_)) => t,
-            // Promotion by first use is not built, so this is Unknown, as
-            // a literal-only `let`'s initializer is (check.rs ▸ local_type).
+            Some(t) if self.mismatch(&t, &arg_types[0]).is_some() => {
+                let defaulted: Vec<Ty> = arg_types.iter().map(|t| t.clone().defaulted()).collect();
+                return common(&defaulted);
+            }
+            // No expected type: typed by first use (03 ▸ let), which is not
+            // built, so Unknown, as a literal-only `let`'s initializer is
+            // (check.rs ▸ local_type).
             _ => return Ty::Unknown,
         };
         for (a, t) in args.iter().zip(arg_types) {

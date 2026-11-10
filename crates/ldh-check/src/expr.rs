@@ -187,9 +187,11 @@ impl<'a> Checker<'a, '_> {
                 })
                 && !path.as_bytes()[0].is_ascii_digit();
             let head = path.split('.').next().unwrap_or("");
+            let start = base + open + 1;
             if simple && !self.name_exists(head) {
-                let start = base + open + 1;
                 self.report_undeclared(head, start, start + head.len());
+            } else if !simple {
+                self.hole_proc_calls(inner, start);
             }
         }
     }

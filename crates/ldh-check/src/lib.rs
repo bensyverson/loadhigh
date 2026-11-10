@@ -33,6 +33,7 @@ mod check_sources;
 mod effects;
 mod exclusivity;
 mod expr;
+mod hole_calls;
 mod implicit;
 mod items;
 mod members;

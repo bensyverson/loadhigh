@@ -18,11 +18,17 @@ impl<'a> Checker<'a, '_> {
         let target = self.place(place, true);
         let Some(value) = a.value() else { return };
         if let Some(op) = a.op() {
-            // `x op= v` is `x = x op v`: the value expects the place's type
-            // as a plain assignment's does, and a bitwise operator's
+            // `x op= v` is `x = x op v`, so the value is an operand of `op`:
+            // against an integer place a literal (or `rand`) takes the
+            // place's type, as a literal operand takes the other operand's
+            // (04 ▸ 6); against any other, nothing expects a type, so
+            // `spot += .up` on a `v2` asks for one. A bitwise operator's
             // operands must be integers. The other operators' results are
             // not typed against the place yet.
-            let v = self.expr_expecting(value, &target);
+            let v = match target {
+                Ty::Int(_) => self.expr_expecting(value, &target),
+                _ => self.expr(value),
+            };
             if binary::is_bitwise(op) {
                 let op_text =
                     a.0.tokens()

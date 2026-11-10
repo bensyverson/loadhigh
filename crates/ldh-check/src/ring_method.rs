@@ -1,11 +1,14 @@
 //! A ring method that changes its ring (03 ▸ ring: `push`, `pop`,
 //! `clear`) is a write to the ring's place, so on a read-only parameter it
-//! is D-PARAM-READONLY just as `h = []` is (03 ▸ Parameters).
+//! is D-PARAM-READONLY just as `h = []` is (03 ▸ Parameters). A call
+//! statement's receiver base is resolved here too, for the effect pass.
 
 use ldh_diag::Code;
 use ldh_syntax::ast::{Expr, Name, Node, Place, PlaceSeg};
 
+use crate::builtins;
 use crate::check::{Checker, LocalKind, Owner};
+use crate::program::Resolution;
 use crate::ty::Ty;
 
 /// The methods of `ring<T, N>` that change the ring, and those that read
@@ -37,6 +40,42 @@ impl<'a> Checker<'a, '_> {
         let text = p.0.text();
         let text = text.rsplit_once('.').map_or(text, |(t, _)| t);
         self.ring_write(base, &steps, m.text, p.0, text);
+        // What the base names here, for the effect pass, whose own reading
+        // of the body's names cannot tell a local from a global of that
+        // name (effects/local_methods.rs ▸ method_stmt).
+        if let Some(res) = self.bare_resolution(base.text) {
+            let key = self.key(p.0);
+            self.out.resolutions.insert(key, res);
+        }
+    }
+
+    /// What bare name `name` resolves to where the check stands, in
+    /// name_value's order (expr.rs); None for a name that resolves to
+    /// nothing.
+    fn bare_resolution(&self, name: &str) -> Option<Resolution> {
+        if let Some(l) = self.local(name) {
+            return Some(match l.kind {
+                LocalKind::Param { .. } => Resolution::Param,
+                _ => Resolution::Local,
+            });
+        }
+        if self.owner_field(name).is_some() {
+            return Some(Resolution::OwnerField);
+        }
+        if matches!(self.owner, Owner::Actor(_)) {
+            if name == "self" {
+                return Some(Resolution::Builtin);
+            }
+            if builtins::actor_field(name).is_some() {
+                return Some(Resolution::ActorField);
+            }
+        }
+        if let Some(def) = self.syms.def(name) {
+            return Some(Resolution::Item(def));
+        }
+        builtins::value(name)
+            .is_some()
+            .then_some(Resolution::Builtin)
     }
 
     /// Method-call callee `callee`, `recv.method` in an expression: checks
