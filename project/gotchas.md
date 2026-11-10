@@ -105,3 +105,7 @@ Found by the tracker's and roguelike's designers. `ldh check` accepts any templa
 ## 2026-11-10 — The pre-commit gate can pass two minutes after a crate changes
 
 A commit that followed a one-line change in `crates/ldh-diag` ran past the Bash tool's default 120 s and was moved to the background, where it finished and pushed on its own. Give a commit after any Rust change `timeout: 300000`, and do not start a second commit while one is still running. Separately, `job split` refuses a leaf with pending criteria: mark them `skipped` first and put them on the children.
+
+## 2026-11-10 — A help page's line budget counts rendered lines; a length of 0 once meant "unknown"
+
+`every_page_fits_its_layer_line_budget` reports a code page's rendered length, which is two or three lines more than its markdown file's, so trim a page under `crates/ldh-help/text/codes/` to about 17 lines, not 20. Separately, when a commit adds a comparison over a type's field (array lengths, in `bbe2808`), grep for every place that field is built with a placeholder: `Ty::Array(_, 0)` stood for "unknown length" in three files, and the new check refused a table passed as an array until `25a2b2a` made the length optional. `Ty::Ring`'s length still uses `unwrap_or(0)`.
