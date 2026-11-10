@@ -556,6 +556,14 @@ catalog! {
         "goto {scene} seamless at :{line} fits a frame alone ({alone} M) but may not with the rest of its tick (upper bound {bound} M)",
         "check with ldh measure, or drop seamless",
         [("scene", "Shop"), ("line", "88"), ("alone", "6,200"), ("bound", "21,900")];
+    SeamlessStreams = "W-SEAMLESS-STREAMS", Never,
+        "goto {scene} seamless at :{line} streams {tiles} tiles over {ticks} ticks in view of the old screen",
+        "add fade N: goto {scene} seamless fade 4",
+        [("scene", "Options"), ("line", "88"), ("tiles", "150"), ("ticks", "19")];
+    PartsShared = "W-PARTS-SHARED", Never,
+        "scene {scene} can hold two actors showing sprite {sprite}, which has parts: both show one look",
+        "give each actor its own sprite, or drop the parts",
+        [("scene", "Stage"), ("sprite", "lead")];
     TickOverran = "W-TICK-OVERRAN", Never,
         "ldh measure: scene {scene}, tick {tick} took {cost} M-cycles, over the frame (17,556); the previous frame showed twice",
         "see the tick's top statements in the report",

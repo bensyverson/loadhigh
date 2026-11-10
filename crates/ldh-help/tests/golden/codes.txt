@@ -113,6 +113,8 @@ ldh help <CODE> shows one code's page:
   W-SCENE-INHERITS-SCREEN          warning  scene {scene} has no map and writes no background in its first tick, so it shows what the previous scene left
   W-SEAMLESS-LAG                   warning  goto {scene} seamless at :{line} costs {cost} M-cycles to change scenes, more than a frame (17,556): the screen holds for {frames} frames
   W-SEAMLESS-MAY-EXCEED            warning  goto {scene} seamless at :{line} fits a frame alone ({alone} M) but may not with the rest of its tick (upper bound {bound} M)
+  W-SEAMLESS-STREAMS               warning  goto {scene} seamless at :{line} streams {tiles} tiles over {ticks} ticks in view of the old screen
+  W-PARTS-SHARED                   warning  scene {scene} can hold two actors showing sprite {sprite}, which has parts: both show one look
   W-TICK-OVERRAN                   warning  ldh measure: scene {scene}, tick {tick} took {cost} M-cycles, over the frame (17,556); the previous frame showed twice
   W-FONT-COMPOSED-OVERLAP          warning  {glyph} in font {font} is composed from {base} and {mark}, and gbcli reports: {gbcli}
   L-VAR-NEVER-MUTATED              lint     var {name} is never written after its initializer
