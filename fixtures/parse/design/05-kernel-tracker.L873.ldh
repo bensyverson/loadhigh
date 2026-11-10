@@ -1,0 +1,78 @@
+// ---- what a screen needs to know -------------------------------------------------------------
+
+fn bop(p: Player) -> bool {                  // down for the first half of every beat
+  return p.playing && (p.step & 3) < 2
+}
+
+fn sounding(p: Player, i: u8) -> bool { return p.tracks[i & 3].note != 0 }
+
+fn awake(s: Song, p: Player, i: u8) -> bool { return !s.patterns[p.source].parts[i & 3].resting }
+
+fn row_tone(s: Song, i: u8, place: u8) -> u8 {   // the semitone a row plays, for its label
+  return tone(s, s.insts[i & 3].low, place)
+}
+
+record Name { name: text }
+table keys: Name (name) {
+  "C"
+  "C#"
+  "D"
+  "D#"
+  "E"
+  "F"
+  "F#"
+  "G"
+  "G#"
+  "A"
+  "A#"
+  "B"
+}
+
+fn key_of(note: u8) -> u8 {                  // which of the twelve, 0 to 11
+  var n = note
+  while n >= 12 max 8 { n -= 12 }
+  return n
+}
+
+fn octave_of(note: u8) -> u8 {               // note 0 is C1
+  var n = note
+  var o: u8 = 1
+  while n >= 12 max 8 {
+    n -= 12
+    o += 1
+  }
+  return o
+}
+
+record Cursor { col: u8 = 0, row: u8 = 0, hold: u8 = 0 }
+
+proc steer(inout c: Cursor, cols: u8, rows: u8) -> bool {   // move with the pad, wrapping; true when it moved
+  var dx: i8 = 0
+  var dy: i8 = 0
+  if held.left { dx = -1 }
+  if held.right { dx = 1 }
+  if held.up { dy = -1 }
+  if held.down { dy = 1 }
+  if dx == 0 && dy == 0 {
+    c.hold = 0
+    return false
+  }
+  c.hold += 1
+  if c.hold == 20 { c.hold = 16 }            // held: again after 16 ticks, then every 4
+  if c.hold != 1 && c.hold != 16 { return false }
+  c.col = wrapped(c.col, dx, cols)
+  c.row = wrapped(c.row, dy, rows)
+  return true
+}
+
+fn wrapped(v: u8, d: i8, n: u8) -> u8 {
+  if d > 0 {
+    if v + 1 >= n { return 0 }
+    return v + 1
+  }
+  if d < 0 {
+    if v == 0 { return n -| 1 }
+    return v -| 1
+  }
+  return v
+}

@@ -1,0 +1,81 @@
+// std.tracker. A song is eight patterns of sixteen steps for four parts, one a voice.
+// A note is a place in the song's scale, counted up from the part's lowest row.
+use std.sound
+
+enum Scale { major, minor, penta, blues }
+enum Trick { plain, arp, echo, swing, bend, sync }
+
+record Step { note: u8 = 0, len: u8 = 0 }    // note: a place plus 1 (1 to 14; a drum, 1 to 3), 0 empty. len: steps it lasts
+record Part {
+  steps: Step[16],
+  hat: u8 = 0,                               // the wave's shape: a duty, one of four shapes, or a kind of noise
+  trick: Trick = .plain,
+  resting: bool = false,                     // sitting this pattern out; its notes are kept
+}
+record Pattern { parts: Part[4], own: bool = false }   // not own: it plays the pattern it was arrived at from
+record Inst {
+  env: sound.Env = sound.Env(),              // how a note starts and fades
+  length: u8 = 0,                            // 0 rings for the note's steps; else the note ends itself, in 256ths of a second
+  wobble: u8 = 0,                            // 0 steady; 1 to 3, a deeper waver
+  low: u8 = 36,                              // the semitone of the lowest row in the key of C; 36 is C4
+}
+record Song {
+  key: u8 = 0,                               // semitones above C, 0 to 11
+  scale: Scale = .major,
+  tempo: u8 = 6,                             // which of TICKS: 60 to 180 beats a minute by tens; 6 is 120
+  lineup: u8[4],                             // the author's: who plays each part
+  insts: Inst[4],
+  patterns: Pattern[8],
+}
+
+record Track {
+  note: u8 = 0,                              // the place sounding, plus 1; 0: nothing
+  next: u8 = 0,                              // the place about to be struck, plus 1
+  left: u8 = 0,                              // steps the note still lasts
+  soft: u8 = 0,                              // an echo: 1 at half the level, 2 at a quarter
+  age: u8 = 0, delay: u8 = 0,                // ticks into the step; the tick a held-back note starts on
+  phase: u8 = 0, turn: u8 = 0,               // the arp's member; the waver's angle
+  pitch: u16 = 0, bend: u16 = 0, under: bool = false,   // the note's pitch; how far a bend has to go, and from which side
+  rec: u8 = 0, skip: bool = false,           // the step a held key is writing, plus 1; a tapped note its step must not strike twice
+  loaded: u8 = 0,                            // the wave shape in the voice, plus 1
+}
+record Player {
+  playing: bool = false,
+  fresh: bool = false,                       // this tick began a step
+  shown: u8 = 0,                             // the pattern on screen and under the keys, 0 to 7
+  source: u8 = 0,                            // the pattern heard: `shown`, or the one it plays for
+  next: u8 = 0,                              // the pattern asked for, plus 1
+  step: u8 = 0, left: u8 = 0, span: u8 = 0, frac: u8 = 0,   // left: ticks left in this step, of span
+  tracks: Track[4],
+}
+
+let MAJOR: u8[7] = [0, 2, 4, 5, 7, 9, 11]
+let MINOR: u8[7] = [0, 2, 3, 5, 7, 8, 10]
+let PENTA: u8[5] = [0, 2, 4, 7, 9]
+let BLUES: u8[6] = [0, 3, 5, 6, 7, 10]
+
+// Ticks a step, in 256ths: round(59.7275 * 60 / 4 * 256 / bpm) for bpm = 60, 70, ... 180.
+let TICKS: u16[13] = [3823, 3276, 2867, 2548, 2294, 2085, 1911, 1764, 1638, 1529, 1433, 1349, 1274]
+let SWING: u8 = 2                            // ticks an off-beat step is held back
+
+let TRIANGLE: u8[32] = [
+  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+  15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0,
+]
+let SAW: u8[32] = [
+  0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7,
+  8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15,
+]
+let ROUND: u8[32] = [                        // round(7.5 + 7.5 * sin(2 * pi * (i + 0.5) / 32))
+  8, 10, 11, 12, 13, 14, 15, 15, 15, 15, 14, 13, 12, 11, 10, 8,
+  7, 5, 4, 3, 2, 1, 0, 0, 0, 0, 1, 2, 3, 4, 5, 7,
+]
+let SQUARE: u8[32] = [
+  15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+]
+
+let DRUM_RATE: u8[3] = [14, 38, 56]          // kick, snare, hat: `sound.noise`'s rate
+let DRUM_PACE: u8[3] = [2, 2, 1]             // how fast each fades
+let DRUM_LEN: u8[3] = [40, 28, 8]            // 256ths of a second
+let WAVER: u8[8] = [4, 6, 8, 6, 4, 2, 0, 2]  // a triangle around 4

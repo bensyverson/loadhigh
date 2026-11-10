@@ -1,0 +1,70 @@
+// ---- a new song, and starting and stopping ---------------------------------------------
+
+proc reset(inout s: Song) {                  // an empty song in C major at 120
+  s.key = 0
+  s.scale = .major
+  s.tempo = 6
+  for i in 0..4 { s.insts[i] = Inst() }
+  s.insts[2].low = 12                        // the bass sits two octaves down, at C2
+  for n in 0..8 { s.patterns[n].own = false }
+  blank(&s.patterns[0])
+  s.patterns[0].own = true
+}
+
+proc blank(inout pt: Pattern) {
+  for i in 0..4 {
+    for k in 0..16 { pt.parts[i].steps[k] = Step() }
+    pt.parts[i].hat = 0
+    pt.parts[i].trick = .plain
+    pt.parts[i].resting = false
+  }
+}
+
+proc resume(inout p: Player) {               // play on from the step the player is at
+  p.left = 0
+  p.playing = true
+}
+
+proc halt(inout p: Player) {                 // pause: silence the voices and keep the place
+  p.playing = false
+  p.next = 0
+  for i in 0..4 { hush(&p.tracks[i], i) }
+}
+
+proc hush(inout t: Track, i: u8) {
+  t.note = 0
+  t.left = 0
+  t.delay = 0
+  t.bend = 0
+  sound.stop(i as sound.Voice)
+}
+
+proc turn_to(inout p: Player, s: Song, n: u8) {   // an untouched pattern keeps the notes it is arrived at with
+  p.shown = min(n, 7)
+  if s.patterns[p.shown].own { p.source = p.shown }
+}
+
+proc shift(inout p: Player, s: Song, forward: bool) {   // right or left: a pattern while playing, a step while paused
+  var at = p.shown
+  if p.playing {
+    if p.next != 0 { at = p.next -| 1 }
+    at = if forward { (at + 1) & 7 } else { (at + 7) & 7 }
+    p.next = at + 1                          // it turns at the next bar
+    return
+  }
+  if forward {
+    if p.step < 15 {
+      p.step += 1
+      return
+    }
+    p.step = 0
+    turn_to(&p, s, (at + 1) & 7)
+  } else {
+    if p.step > 0 {
+      p.step -= 1
+      return
+    }
+    p.step = 15
+    turn_to(&p, s, (at + 7) & 7)
+  }
+}

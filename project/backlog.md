@@ -128,3 +128,11 @@ What: the proposal in `project/2026-11-09-palette-animation-proposal.md` (leaf `
 
 What: a canvas of 20 × 18 tiles, the whole screen. Why parked: that is 360 tiles and the background reaches 256 tile slots at a time, so it needs the tile-data area switched partway down the frame, a raster effect the canvas design does not include (`project/design/05-kernel-draw.md` ▸ The limits, DG-4). What would un-park it: a program that needs more than 256 canvas and background tiles on screen at once, such as a full-screen wireframe view.
 
+
+## 2026-11-10 — Hexadecimal in a text template (`{n:x}`, `{n:02x}`)
+
+Open question 76 asked for hex formats in templates because the first music example was a hex tracker. Ben ruled the tracker out (rulings ▸ Thirty-fourth round 10) and no other designed program shows a byte in hex, so the question was withdrawn. A 16-row table of digit texts works today. **Un-park when** a program in the design has to show hex: a level editor, a memory viewer, a debug overlay.
+
+## 2026-11-10 — The hex tracker's song model: phrases, song rows, per-step commands, grooves
+
+The first version of `05-kernel-tracker.md` (commit `09ab673`) had a song of rows naming a 16-step phrase for each track, a 15-instrument list, per-step commands (arp, slide, vib, chop, vol, hop, groove) and editor helpers that drew steps in hex. Revision 2 replaced it with patterns of scale-degree notes for the band-of-creatures app. Phrases reused across rows were the compact way to write a long song. **Un-park when** the music app gains a song view that chains patterns and its eight patterns prove too few, or a second program wants a tracker.

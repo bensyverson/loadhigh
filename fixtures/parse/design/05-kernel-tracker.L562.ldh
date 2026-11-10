@@ -1,0 +1,191 @@
+// ---- the engine: once a tick -------------------------------------------------------------
+
+proc step(inout p: Player, s: Song) {
+  p.fresh = false
+  if !p.playing { return }
+  let src = p.source
+  if p.left == 0 {
+    p.fresh = true                           // a step's first tick: read it for every part
+    let k = p.step
+    for i in 0..4 { begin(&p.tracks[i], s, s.patterns[src].parts[i], i, k) }
+    let total = TICKS[min(s.tempo, 12)] + (p.frac as u16)
+    p.span = (total >> 8) as u8              // the whole ticks; the 256ths are carried to the next step
+    p.frac = (total & 255) as u8
+    p.left = p.span
+  } else {
+    for i in 0..4 { carry(&p.tracks[i], s, s.patterns[src].parts[i], i) }
+  }
+  p.left -= 1
+  if p.left == 0 { advance(&p, s) }
+}
+
+proc advance(inout p: Player, s: Song) {     // after a step's last tick
+  p.step += 1
+  if p.step < 16 { return }
+  p.step = 0                                 // the bar loops, or turns to the pattern asked for
+  if p.next != 0 {
+    let n = p.next -| 1
+    p.next = 0
+    turn_to(&p, s, n)
+  }
+}
+
+proc begin(inout t: Track, s: Song, part: Part, i: u8, k: u8) {   // a step's first tick, for one part
+  t.age = 0
+  t.delay = 0
+  if t.rec != 0 {                            // a key is held: the part listens to the key alone
+    if t.rec == k + 1 { t.skip = false }
+    return
+  }
+  if t.skip {                                // tapped a moment ago for this step, and sounding already
+    t.skip = false
+    t.left = max(part.steps[k].len, 1)
+    return
+  }
+  if t.left != 0 {
+    t.left -= 1
+    if t.left == 0 && t.note != 0 { hush(&t, i) }   // its note has run its steps
+  }
+  var st = part.steps[k]
+  var soft: u8 = 0
+  if part.trick == .sync {
+    if (k & 3) == 0 && st.note != 0 && part.steps[k + 1].note == 0 { return }   // held back a step
+    if (k & 3) == 1 && st.note == 0 { st = part.steps[k -| 1] }
+  }
+  if part.trick == .echo && st.note == 0 && t.note == 0 {
+    st = part.steps[(k + 13) & 15]           // the step 3 back, round the bar
+    soft = 1
+    if st.note == 0 {
+      st = part.steps[(k + 10) & 15]         // 6 back
+      soft = 2
+    }
+    st.len = 1
+  }
+  if st.note == 0 { return }
+  t.left = max(st.len, 1)
+  t.next = st.note
+  t.soft = soft
+  if part.trick == .swing && (k & 1) == 1 {
+    t.delay = SWING                          // `carry` strikes it
+    return
+  }
+  strike(&t, s, part, i)
+}
+
+proc strike(inout t: Track, s: Song, part: Part, i: u8) {   // start the part's next note
+  let was = t.pitch
+  t.note = t.next
+  t.phase = 0
+  t.bend = 0
+  if i != 3 {
+    t.pitch = sound.pitch(tone(s, s.insts[i].low, t.note -| 1))
+    if part.trick == .bend && was != 0 {
+      t.under = was < t.pitch
+      t.bend = if t.under { t.pitch -| was } else { was -| t.pitch }
+    }
+  }
+  if part.resting { return }
+  sing(&t, s, part, i)
+}
+
+proc sing(inout t: Track, s: Song, part: Part, i: u8) {   // strike the voice: creature, hat and level
+  let k = s.insts[i]
+  var e = k.env
+  if t.soft == 1 { e.level = e.level >> 1 }
+  if t.soft == 2 { e.level = e.level >> 2 }
+  let p = bent(t.pitch, t.bend, t.under)
+  if i < 2 {
+    let duty = min(part.hat, 2) as sound.Duty
+    if i == 0 {
+      sound.pulse(.one, sound.Tone(duty: duty, env: e, length: k.length), p)
+    } else {
+      sound.pulse(.two, sound.Tone(duty: duty, env: e, length: k.length), p)
+    }
+  }
+  if i == 2 {
+    let w = part.hat & 3
+    if t.loaded != w + 1 {
+      load(w)
+      t.loaded = w + 1
+    }
+    sound.wave(wave_level(e.level), p, k.length)
+  }
+  if i == 3 {
+    let d = clamp(t.note, 1, 3) -| 1
+    sound.noise(min(part.hat, 1) as sound.Hiss, sound.Env(level: e.level, way: .down, pace: DRUM_PACE[d]), DRUM_RATE[d], DRUM_LEN[d])
+  }
+}
+
+proc load(w: u8) {                           // put one of the four shapes in the wave voice
+  if w == 0 { sound.shape(TRIANGLE) }
+  if w == 1 { sound.shape(SAW) }
+  if w == 2 { sound.shape(ROUND) }
+  if w == 3 { sound.shape(SQUARE) }
+}
+
+fn wave_level(v: u8) -> sound.Level {        // the wave voice has four volumes and no envelope
+  if v == 0 { return .silent }
+  if v < 6 { return .quarter }
+  if v < 12 { return .half }
+  return .full
+}
+
+fn bent(pitch: u16, bend: u16, under: bool) -> u16 {
+  if under { return pitch -| bend }
+  return pitch + bend
+}
+
+proc carry(inout t: Track, s: Song, part: Part, i: u8) {   // a step's later ticks
+  t.age +|= 1
+  if t.delay != 0 && t.age == t.delay {
+    t.delay = 0
+    strike(&t, s, part, i)
+    return
+  }
+  if t.note == 0 || part.resting || i == 3 { return }
+  let v = i as sound.Voice
+  if part.trick == .arp {
+    if (t.age & 1) == 0 {
+      t.phase = if t.phase >= 2 { 0 } else { t.phase + 1 }
+      sound.tune(v, sound.pitch(tone(s, s.insts[i].low, (t.note -| 1) + (t.phase << 1))))
+    }
+    return
+  }
+  if t.bend != 0 {
+    t.bend = t.bend >> 1
+    sound.tune(v, bent(t.pitch, t.bend, t.under))
+    return
+  }
+  let w = min(s.insts[i].wobble, 3)
+  if w != 0 {
+    let mid: u16 = 4
+    t.turn = (((t.turn as u16) + 24) & 255) as u8
+    sound.tune(v, (t.pitch + ((WAVER[t.turn >> 5] as u16) << w)) -| (mid << w))
+  }
+}
+
+// ---- the scale ---------------------------------------------------------------------------
+
+fn size_of(sc: Scale) -> u8 {                // the notes in an octave of the scale
+  if sc == .penta { return 5 }
+  if sc == .blues { return 6 }
+  return 7
+}
+
+fn semis(sc: Scale, n: u8) -> u8 {           // semitones above the key, for n below size_of(sc)
+  if sc == .minor { return MINOR[n] }
+  if sc == .penta { return PENTA[n] }
+  if sc == .blues { return BLUES[n] }
+  return MAJOR[n]
+}
+
+fn tone(s: Song, low: u8, place: u8) -> u8 { // the semitone of a place: 0 is C1, as `sound.pitch` counts
+  let n = size_of(s.scale)
+  var at = place
+  var up: u8 = 0
+  while at >= n max 8 {
+    at -= n
+    up += 12
+  }
+  return low + min(s.key, 11) + up + semis(s.scale, at)
+}
