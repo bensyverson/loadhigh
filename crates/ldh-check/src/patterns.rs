@@ -134,7 +134,15 @@ impl<'a> Checker<'a, '_> {
         has_subs: bool,
         ty: &Ty,
     ) -> Option<VariantSig<'a>> {
-        let members = Members::of(ty)?;
+        let Some(members) = Members::of(ty) else {
+            // `.up` against a `u8`: as an is test's `x is .up` is
+            // (implicit.rs ▸ member_of_memberless, private there).
+            if has_no_members(ty) {
+                let qualified = format!("{}.{}", ty.clone().defaulted(), name.text);
+                self.report_unknown(&qualified, "", name.token.start, name.token.end());
+            }
+            return None;
+        };
         if !self.has_member(members, name.text) {
             self.unknown_member(members.name(), name);
             return None;
@@ -200,7 +208,7 @@ impl<'a> Checker<'a, '_> {
         ty: &Ty,
         decl: &str,
     ) -> bool {
-        let (Some(subject), [qualifier, _]) = (Members::of(ty), path) else {
+        let [qualifier, _] = path else {
             return false;
         };
         let named = match self.syms.def(qualifier.text) {
@@ -208,12 +216,17 @@ impl<'a> Checker<'a, '_> {
             Some(Def::Union) => Ty::Union(qualifier.text.to_owned()),
             _ => return false,
         };
-        if qualifier.text == subject.name() {
-            return false;
-        }
+        // A matched type with no members (`u8`) is another type too, as in
+        // an is test (implicit.rs ▸ is_test); an Unknown one says nothing.
+        let want = match Members::of(ty) {
+            Some(subject) if qualifier.text == subject.name() => return false,
+            Some(subject) => subject.name().to_owned(),
+            None if has_no_members(ty) => ty.clone().defaulted().to_string(),
+            None => return false,
+        };
         let (start, end) = p.syntax().range();
         let place = format!("{} {decl} pattern", article(decl));
-        let (want, got) = (subject.name().to_owned(), named.to_string());
+        let got = named.to_string();
         let d = self.diagnostic(
             Code::TypeMismatch,
             start,
@@ -367,6 +380,13 @@ impl<'a> Checker<'a, '_> {
             );
         }
     }
+}
+
+/// Whether `ty` is a known type that has no members or variants, against
+/// which a member pattern matches nothing: not Unknown (which absorbs),
+/// not an enum or union.
+fn has_no_members(ty: &Ty) -> bool {
+    !matches!(ty, Ty::Unknown | Ty::Unit) && Members::of(ty).is_none()
 }
 
 /// The article for a pattern's site: `an if let pattern`, `a match pattern`.

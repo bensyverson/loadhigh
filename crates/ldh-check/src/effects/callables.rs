@@ -20,6 +20,8 @@ pub(crate) struct Context<'c, 'a> {
     pub locals: &'c [Local<'a>],
     pub effects: &'c [Effects],
     pub index: &'c HashMap<&'a str, usize>,
+    /// The type the checker gave each expression (CheckedProgram).
+    pub expr_types: &'c HashMap<crate::program::NodeKey, crate::ty::Ty>,
     /// The std modules' callables' facts, by qualified name (closure.rs).
     pub external: &'c HashMap<&'c str, &'c Effects>,
     /// Each declared callee's calls, as (body, call) indices.

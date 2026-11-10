@@ -54,7 +54,7 @@ impl<'a> Checker<'a, '_> {
                     (Some(UnOp::BitNot), t @ Ty::Int(_)) => t,
                     (Some(UnOp::BitNot), t) if !crate::binary::takes_bits(&t) => {
                         if let Some(o) = u.operand() {
-                            self.not_an_integer("~", o, &t);
+                            self.not_an_integer("~", o.syntax(), &t);
                         }
                         Ty::Unknown
                     }

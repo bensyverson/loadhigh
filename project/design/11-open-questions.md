@@ -332,7 +332,9 @@ Since std members are typed (leaf `2mxZBI`), `spikes/s4/scroller.ldh:134`, `if l
 
 > **Withdrawn 2026-11-09, the same session.** This question recommended byte angles and three new built-ins. The unit, `rotated(v: vel2, by: u8)` and `angle_of(v: vel2) -> u8` were already ruled (rulings ▸ Twenty-sixth round 2; `project/2026-11-09-invented-names-triage.md`), which the integrator had not read before filing it. [05-kernel-shmup.md](05-kernel-shmup.md) now uses the ruled built-ins and adds none. What is still owed is that ruling's application to 04 §6, 05 and the corpus (leaf `MtMvWz`).
 
-### 66. Is a task's by-value argument copied at the call? (found 2026-11-09, leaf k4N9jX) — open
+### 66. Is a task's by-value argument copied at the call? (found 2026-11-09, leaf k4N9jX) — ruled
+
+**Ruled 2026-11-10 (rulings ▸ Thirty-third round 3): as recommended, a task copies; a large by-value record or array to a task is a warning.** Not yet applied.
 
 Rulings ▸ Twenty-eighth round 8 made a by-value argument a reference for the length of the call, with the aliasing call refused. A task's call spans waits: `await shmup.spiral(ebullets, pos + (12, 28), …)` reads its origin after each wait, and `await shmup.spiral(ebullets, Boss.pos, …)` would hold a place in a slot that can be killed or replaced meanwhile, which is what D-INOUT-IN-TASK exists to prevent.
 
@@ -352,7 +354,9 @@ Ben chose the drawing app and the canvas service under it (rulings ▸ Twenty-ni
 
 **For Ben:** the declaration's spelling; whether `saved` on a canvas is the right way to keep a picture (it takes 3 KB of an 8 KB save for the example's 128×96); and whether clipping silently is right, or a draw outside the canvas should stop the interpreter as an out-of-range index does.
 
-### 69. How is a computed table written? (found 2026-11-10, leaf VUhtxg) — open
+### 69. How is a computed table written? (found 2026-11-10, leaf VUhtxg) — ruled
+
+**Ruled 2026-11-10 (rulings ▸ Thirty-third round 1): option (a), narrowed.** `[for i in 0..N: expr]` is evaluated at compile time in a top-level `let`; anywhere else the expression must be a constant that does not use `i`, so it is a fill. Not yet applied.
 
 The whole proposal, with the racer kernel written against it, is [05-kernel-racer.md](05-kernel-racer.md); "▸" references in questions 69 to 71 are to that part.
 
@@ -425,7 +429,9 @@ Sentences 1 and 2 are needed by `std.bigsprite`; 3 and 4 only widen what the rog
 
 `rng NAME seeded N` takes an integer literal and no part gives its type. The stream's state is a `u16`, so `rng bag seeded 65536` is accepted and is state 0, the seed the Twenty-eighth round made an error (probe `a_seed_that_wraps_to_zero_in_u16_is_refused`, ignored). **Recommendation:** the seed is a `u16` literal from 1 to 65535; anything else is D-LITERAL-RANGE, with 0 staying D-RNG-SEED-ZERO. Question 81's `reseed(n: u16)` would take the same range.
 
-### 84. `rand` on two bare literals with no expected type (found 2026-11-10, review of 60c664d) — open
+### 84. `rand` on two bare literals with no expected type (found 2026-11-10, review of 60c664d) — ruled
+
+**Ruled 2026-11-10 (rulings ▸ Thirty-third round 2): option (a), overriding the last clause of Twenty-ninth round 11.**
 
 Twenty-ninth round 11 says two bare literals with no context "take the literal default, `u8`", and the checker range-checks them against it: `let dx = rand(-1, 1)` is D-LITERAL-RANGE, and so is `let big = rand(0, 300)` later stored in a `u16`. A plain `let b = -1` or `let a = 300` is accepted, since 03 promotes a literal-only initializer by its first use. **Options:** (a) **`rand` on two bare literals is typed as a bare literal is**, by its first use, with no check against `u8`; (b) keep the letter of the ruling, so a signed or wide random `let` needs an annotation (`let dx: i8 = rand(-1, 1)`). **Recommendation:** (a): the ruling's own sentence was "rand types as a literal does", and a random signed step is a common idiom. Tests `rand_of_a_negative_literal_with_no_context_is_out_of_range` and `rand_of_literals_with_no_context_is_u8` pin (b) today.
 

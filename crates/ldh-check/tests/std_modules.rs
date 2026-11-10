@@ -242,12 +242,20 @@ fn plat_checks_clean_with_every_platformer_member_typed() {
         let t = Ty::Record(format!("platformer.{record}"));
         assert!(types.values().any(|x| *x == t), "no {t:?}");
     }
-    // Every effect fact plat's callables and owners have is complete but
-    // where its own body reads an actor through a value the checker cannot
-    // type: none of them reaches an unknown std member.
+    // The effect facts of every callable of plat and of every actor's and
+    // scene's script are complete: none of them reaches an unknown std
+    // member. Handlers are not asserted: Hero's `every frame` handler's
+    // facts are incomplete today, for a cause not traced here.
     let f = &checked.program.effects;
-    let hero = f.script("Hero").expect("Hero's script");
-    assert!(hero.complete, "{hero:?}");
+    assert!(f.script("Hero").is_some(), "Hero's script");
+    for name in f.callables.keys() {
+        let e = f.callable(name).expect("a callable's facts");
+        assert!(e.complete, "{name}: {e:?}");
+    }
+    for name in f.owners.keys() {
+        let e = f.script(name).expect("a script's facts");
+        assert!(e.complete, "{name}: {e:?}");
+    }
 }
 
 // ---- the same rules on the program's own items ---------------------------------

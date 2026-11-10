@@ -50,8 +50,20 @@ impl<'a> Walker<'_, 'a> {
         let text = text.rsplit_once('.').map_or(text, |(t, _)| t);
         if r.res.is_none() && self.scope.is_local(r.base) {
             // Bound in the body and also naming something else: which one
-            // the base is here cannot be told, but it is a value either way.
-            self.unplaced(node, text);
+            // the base is here cannot be told. When the other is a value
+            // too, a ring write is a write this cannot place; a ring read,
+            // or a base that may be a module (a member call, whose facts
+            // are unknown), is only incomplete.
+            let other_is_value = self
+                .program
+                .symbols
+                .def(r.base)
+                .is_none_or(|d| is_value(Some(&Resolution::Item(d)), r.base));
+            if other_is_value && !RING_READS.contains(&m.text) {
+                self.unplaced(node, text);
+            } else {
+                self.incomplete();
+            }
             return true;
         }
         if !is_value(r.res.as_ref(), r.base) {

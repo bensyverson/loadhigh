@@ -175,18 +175,19 @@ fn rand_of_literals_takes_its_expected_type() {
 }
 
 #[test]
-fn rand_of_literals_with_no_context_is_u8() {
+fn rand_of_literals_with_no_context_is_typed_as_a_literal_by_its_use() {
+    // Thirty-third round 2: with no expected type, rand on two bare
+    // literals is typed as a bare literal is, by its first use, so storing
+    // it in an i8 is no narrowing (a literal-only local is Unknown until
+    // promotion by first use is built; check.rs ▸ local_type).
     let got = names("proc f() -> i8 {\n  let r = rand(0, 1)\n  let z: i8 = r\n  return z\n}\n");
-    assert!(got.iter().any(|d| d.starts_with("D-NARROWING")), "{got:#?}");
+    assert!(got.is_empty(), "{got:#?}");
 }
 
 #[test]
-fn rand_of_a_negative_literal_with_no_context_is_out_of_range() {
-    // Twenty-ninth round 11: with no expected type two literal bounds take
-    // the literal default, u8, which cannot hold -1.
+fn rand_of_a_negative_literal_with_no_context_is_not_range_checked() {
+    // Thirty-third round 2: no range check against u8 with no expected
+    // type, so a random step of -1 or 1 is clean.
     let got = names("proc f() {\n  let r = rand(-1, 1)\n}\n");
-    assert!(
-        got.iter().any(|d| d.starts_with("D-LITERAL-RANGE")),
-        "{got:#?}"
-    );
+    assert!(got.is_empty(), "{got:#?}");
 }

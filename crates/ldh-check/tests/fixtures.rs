@@ -29,7 +29,7 @@ const CONTAINS_EXCEPTIONS: &[(&str, &str)] = &[(
 
 /// Errors in the S4 corpus that are findings against the design, each
 /// exactly as described, with where it is open. Removing one here is how a
-/// ruling that fixes it lands.
+/// ruling that fixes it lands: one that no longer fires fails the test.
 const S4_FINDINGS: &[&str] = &[
     // The paper scroller calls `platformer.ride`, which 05's std.platformer
     // bodies (crates/ldh-std) do not declare; std members are typed since
@@ -156,6 +156,7 @@ fn every_checker_s6_program_gives_its_code_at_its_position() {
 #[test]
 fn the_s4_corpus_checks_clean() {
     let mut problems = Vec::new();
+    let mut seen = Vec::new();
     let mut count = 0;
     for path in files(&root().join("parse/s4"), "ldh") {
         count += 1;
@@ -164,8 +165,19 @@ fn the_s4_corpus_checks_clean() {
             .filter(|d| d.severity == Severity::Error)
             .collect();
         let found = format!("{}: {}", stem(&path), describe(&ds));
-        if !ds.is_empty() && !S4_FINDINGS.contains(&found.as_str()) {
+        if ds.is_empty() {
+            continue;
+        }
+        if S4_FINDINGS.contains(&found.as_str()) {
+            seen.push(found);
+        } else {
             problems.push(found);
+        }
+    }
+    // A finding that stops firing must leave the list with its ruling.
+    for f in S4_FINDINGS {
+        if !seen.iter().any(|s| s == f) {
+            problems.push(format!("listed in S4_FINDINGS but not found: {f}"));
         }
     }
     assert_eq!(count, 12);

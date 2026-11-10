@@ -3,7 +3,7 @@
 //! follow (effects and CFG checks, the interpreter, lowering) to annotate
 //! further.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ldh_syntax::ast::Node;
 use ldh_syntax::{NodeKind, Parse};
@@ -63,6 +63,11 @@ pub struct CheckedProgram<'a> {
     /// What each name reference (a `NameRef`, or a `Place` by its base)
     /// resolves to.
     pub resolutions: HashMap<NodeKey, Resolution>,
+    /// The calls D-EXCLUSIVITY refused for overlapping arguments, an
+    /// `inout` or written actor argument beside another (exclusivity.rs).
+    /// A call gets one D-EXCLUSIVITY, so the by-value rule
+    /// (effects/by_value.rs) leaves these to it.
+    pub exclusive_calls: HashSet<NodeKey>,
     /// Every body's writes, reads and waits (part 2).
     pub effects: EffectFacts,
 }

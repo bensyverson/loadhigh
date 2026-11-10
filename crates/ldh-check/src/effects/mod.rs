@@ -67,6 +67,7 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
         locals: &locals,
         effects: &effects,
         index: &index,
+        expr_types: &program.expr_types,
         external: &external,
         unknown_callees: reach::unknown_callees(&bodies, &locals, &calls),
         unplaced_fns: reach::unplaced_fns(&bodies, &locals, &calls),

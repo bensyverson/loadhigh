@@ -6,6 +6,7 @@ use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Arg, Node, Place, PlaceSeg};
 
 use super::{Step, Walker};
+use crate::args::param_for;
 use crate::builtins;
 use crate::effects::calls::{Call, Callee};
 use crate::effects::facts::{Device, Target, Waits};
@@ -133,7 +134,10 @@ impl<'a> Walker<'_, 'a> {
                     }
                     None => self.unplaced(c.node, a.0.text()),
                 }
-            } else if sig.and_then(|s| s.params.get(i)).is_some_and(|p| p.marked) {
+            } else if sig
+                .and_then(|s| param_for(&s.params, i, a))
+                .is_some_and(|(_, p)| p.marked)
+            {
                 self.unplaced(c.node, a.0.text());
             }
         }

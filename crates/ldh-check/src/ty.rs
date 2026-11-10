@@ -151,6 +151,19 @@ impl Ty {
         }
     }
 
+    /// The type as an annotation spells it (`u16`, `K?`, `ring<u8, 4>`);
+    /// None for a type the source cannot name: Unknown, no value, or a
+    /// literal's type not yet given by a context.
+    pub fn annotation(&self) -> Option<String> {
+        match self {
+            Ty::Unknown | Ty::Unit | Ty::IntLit(_) | Ty::FixedLit => None,
+            Ty::Optional(t) | Ty::Array(t, _) | Ty::Ring(t, _) => {
+                t.annotation().map(|_| self.to_string())
+            }
+            _ => Some(self.to_string()),
+        }
+    }
+
     /// An actor reference, of a kind or a protocol, optional or not.
     pub fn is_actor_ref(&self) -> bool {
         match self {

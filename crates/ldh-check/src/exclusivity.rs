@@ -2,8 +2,10 @@
 //! `inout` argument, or an actor argument the callee writes, may not
 //! overlap another argument of the same call. A by-value argument naming
 //! a place the callee writes is refused from the effect facts
-//! (effects/by_value.rs); an `inout` or actor argument overlapping a
-//! global or field the callee reads or writes is not checked yet.
+//! (effects/by_value.rs), which skips a call refused here; an `inout` or
+//! actor argument overlapping a global or field the callee reads or writes
+//! is not checked yet. Each argument binds its parameter by label or else
+//! by position (args.rs ▸ param_for).
 
 use std::collections::HashMap;
 
@@ -11,6 +13,7 @@ use ldh_diag::Code;
 use ldh_syntax::ast::{Arg, Expr, Item, LitKind, Node, PlaceSeg};
 use ldh_syntax::{NodeKind, Parse};
 
+use crate::args::param_for;
 use crate::check::{Checker, Owner};
 use crate::symbols::Symbols;
 
@@ -20,8 +23,8 @@ struct ParamUse<'a> {
     /// Parameters the body writes itself: `inout`, assigned through, or
     /// passed as `&` to any call.
     direct: Vec<bool>,
-    /// Each parameter passed bare to a call: the callee, the argument's
-    /// position and the parameter's.
+    /// Each parameter passed bare to a call: the callee, the index of the
+    /// callee's parameter the argument binds, and this parameter's.
     passed: Vec<(&'a str, usize, usize)>,
 }
 
@@ -59,7 +62,7 @@ pub(crate) fn param_writes<'a>(
         };
         let body = body.syntax();
         for n in body.node.descendants() {
-            param_use(Node::new(n, body.source), &params, &mut u);
+            param_use(syms, Node::new(n, body.source), &params, &mut u);
         }
         order.push(name.text);
         uses.insert(name.text, u);
@@ -68,7 +71,7 @@ pub(crate) fn param_writes<'a>(
 }
 
 /// Records what node `n` (one of a body's) does with the parameters.
-fn param_use<'a>(n: Node<'a>, params: &[&str], u: &mut ParamUse<'a>) {
+fn param_use<'a>(syms: &Symbols<'a>, n: Node<'a>, params: &[&str], u: &mut ParamUse<'a>) {
     let first_word = |n: Node<'a>| n.child(NodeKind::Place).and_then(|pl| pl.words().next());
     match n.kind() {
         // An assignment through `p…`, or `&p…` passed to any call.
@@ -83,19 +86,25 @@ fn param_use<'a>(n: Node<'a>, params: &[&str], u: &mut ParamUse<'a>) {
             let Some(callee) = n.children().next().and_then(|c| c.words().next()) else {
                 return;
             };
+            // A callee with no signature has no parameter writes to follow.
+            let Some(sig) = syms.callable(callee.text) else {
+                return;
+            };
             let args = n
                 .child(NodeKind::Args)
                 .into_iter()
-                .flat_map(|a| a.children());
+                .flat_map(|a| a.children().filter_map(Arg::cast));
             for (ai, a) in args.enumerate() {
-                let Some(e) = a.children().next() else {
+                let Some(e) = a.value().map(|v| v.syntax()) else {
                     continue;
                 };
                 if e.kind() != NodeKind::NameRef {
                     continue;
                 }
-                if let Some(pi) = params.iter().position(|p| *p == e.text()) {
-                    u.passed.push((callee.text, ai, pi));
+                if let Some(pi) = params.iter().position(|p| *p == e.text())
+                    && let Some((ci, _)) = param_for(&sig.params, ai, a)
+                {
+                    u.passed.push((callee.text, ci, pi));
                 }
             }
         }
@@ -128,8 +137,8 @@ fn resolve<'a>(
                 continue;
             }
             let mut w = u.direct.clone();
-            for &(callee, ai, pi) in &u.passed {
-                if writes.get(callee).and_then(|c| c.get(ai)) == Some(&true) {
+            for &(callee, ci, pi) in &u.passed {
+                if writes.get(callee).and_then(|c| c.get(ci)) == Some(&true) {
                     w[pi] = true;
                 }
             }
@@ -148,11 +157,11 @@ impl<'a> Checker<'a, '_> {
         };
         let writes = self.param_writes.get(callee);
         for (i, arg) in args.iter().enumerate() {
-            let Some(param) = sig.params.get(i) else {
-                break;
+            let Some((pidx, param)) = param_for(&sig.params, i, *arg) else {
+                continue;
             };
             let written_ref =
-                param.ty.is_actor_ref() && writes.is_some_and(|w| w.get(i) == Some(&true));
+                param.ty.is_actor_ref() && writes.is_some_and(|w| w.get(pidx) == Some(&true));
             if !(param.marked || written_ref) {
                 continue;
             }
@@ -170,7 +179,8 @@ impl<'a> Checker<'a, '_> {
                     continue;
                 }
                 let text = call.text();
-                let both_inout = param.marked && sig.params.get(j).is_some_and(|p| p.marked);
+                let both_inout = param.marked
+                    && param_for(&sig.params, j, *other).is_some_and(|(_, p)| p.marked);
                 let (start, end) = call.range();
                 let d = if both_inout {
                     self.diagnostic(Code::Exclusivity, start, end, &[("call", text)])
@@ -196,6 +206,8 @@ impl<'a> Checker<'a, '_> {
                     }
                 };
                 self.out.diags.push(d);
+                let key = self.key(call);
+                self.out.exclusive_calls.insert(key);
                 return;
             }
         }

@@ -113,33 +113,48 @@ impl<'a> Checker<'a, '_> {
                 return Ty::Bool;
             }
         };
-        if matches!(arith_op, Arith::BitAnd | Arith::BitOr | Arith::BitXor) {
+        if is_bitwise(op) {
             let op_text = b.op_token().map_or("", |t| t.text(b.0.source));
-            let wrong = [(b.lhs(), &l), (b.rhs(), &r)]
-                .into_iter()
-                .find(|(_, t)| !takes_bits(t));
-            if let Some((Some(e), t)) = wrong {
-                self.not_an_integer(op_text, e, t);
+            let operands = [
+                (b.lhs().map(|e| e.syntax()), &l),
+                (b.rhs().map(|e| e.syntax()), &r),
+            ];
+            if !self.bitwise_operands(op_text, operands) {
                 return Ty::Unknown;
             }
         }
         self.mixed(b, &l, &r, arith_op)
     }
 
-    /// D-TYPE-MISMATCH, with no fix: operand `e`, of type `t`, of the
+    /// Whether both operands of bitwise operator `op` (spelled `op`, or its
+    /// compound form `&=`) take bits; if not, D-TYPE-MISMATCH on the first
+    /// that does not (04 ▸ 6), so two wrong operands report once.
+    pub fn bitwise_operands(&mut self, op: &str, operands: [(Option<Node<'a>>, &Ty); 2]) -> bool {
+        let wrong = operands.into_iter().find(|(_, t)| !takes_bits(t));
+        match wrong {
+            Some((Some(n), t)) => {
+                self.not_an_integer(op, n, t);
+                false
+            }
+            Some((None, _)) => false,
+            None => true,
+        }
+    }
+
+    /// D-TYPE-MISMATCH, with no fix: operand `n`, of type `t`, of the
     /// bitwise operator `op`, is not an integer (04 ▸ 6; rulings ▸
     /// Twenty-ninth round 4).
-    pub fn not_an_integer(&mut self, op: &str, e: Expr<'a>, t: &Ty) {
+    pub fn not_an_integer(&mut self, op: &str, n: Node<'a>, t: &Ty) {
         let place = format!("operand of {op}");
         let got = t.to_string();
         self.report_at(
             Code::TypeMismatch,
-            e.syntax(),
+            n,
             &[
                 ("want", "an integer"),
                 ("place", &place),
                 ("got", &got),
-                ("expr", e.syntax().text()),
+                ("expr", n.text()),
             ],
         );
     }
@@ -180,6 +195,12 @@ impl<'a> Checker<'a, '_> {
             }
         }
     }
+}
+
+/// Whether `op` is a bitwise operator, `&`, `|` or `^`, whose operands
+/// must be integers (04 ▸ 6).
+pub fn is_bitwise(op: BinOp) -> bool {
+    matches!(op, BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor)
 }
 
 /// Whether a bitwise operator takes an operand of type `t`: an integer, or

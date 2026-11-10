@@ -1,7 +1,9 @@
 //! Exclusivity for by-value arguments (rulings ▸ Twenty-eighth round 8,
 //! open question 38): a by-value argument is not copied, so a call may not
 //! pass a place its callee writes, its callees' writes included.
-//! D-EXCLUSIVITY in its second wording, at the call.
+//! D-EXCLUSIVITY in its second wording, at the call. A call exclusivity.rs
+//! already refused for overlapping arguments is left to it
+//! ([`CheckedProgram::exclusive_calls`]): one call, one D-EXCLUSIVITY.
 //!
 //! The facts name a place by its variable or field (facts.rs ▸ Target), so
 //! passing `stats.hp` to a callee that writes `stats.mp` is refused, and a
@@ -14,7 +16,7 @@ use super::body::Body;
 use super::callables::Context;
 use super::facts::Target;
 use super::local::Local;
-use crate::program::CheckedProgram;
+use crate::program::{CheckedProgram, NodeKey};
 
 /// The calls in body `b` (whose own facts are `l`) that pass a place the
 /// callee writes by value.
@@ -31,6 +33,12 @@ pub(crate) fn check(
             continue;
         }
         let call = &l.calls[p.call];
+        if program
+            .exclusive_calls
+            .contains(&NodeKey::of(b.file, call.node))
+        {
+            continue;
+        }
         let Some(effects) = ctx.callable(call.name) else {
             continue;
         };

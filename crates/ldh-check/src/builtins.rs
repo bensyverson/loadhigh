@@ -173,10 +173,12 @@ fn common(args: &[Ty]) -> Ty {
 }
 
 impl<'a> crate::check::Checker<'a, '_> {
-    /// The type of `rand(a, b)` at `node` (rulings ▸ Twenty-ninth round 11):
-    /// as a literal, two literal bounds take the expected type `want`, else
-    /// the literal default `u8`, each bound checked against it
-    /// (D-LITERAL-RANGE); a typed bound gives the bounds' common type.
+    /// The type of `rand(a, b)` at `node` (rulings ▸ Twenty-ninth round 11,
+    /// Thirty-third round 2): as a literal, two literal bounds take the
+    /// expected type `want`, each bound checked against it
+    /// (D-LITERAL-RANGE); with no expected type they are typed as a bare
+    /// literal is, by first use, and not range-checked; a typed bound gives
+    /// the bounds' common type.
     pub fn rand_type(
         &mut self,
         node: ldh_syntax::ast::Node<'a>,
@@ -190,7 +192,9 @@ impl<'a> crate::check::Checker<'a, '_> {
         }
         let ty = match want {
             Some(t @ Ty::Int(_)) => t,
-            _ => Ty::Int(IntTy::U8),
+            // Promotion by first use is not built, so this is Unknown, as
+            // a literal-only `let`'s initializer is (check.rs ▸ local_type).
+            _ => return Ty::Unknown,
         };
         for (a, t) in args.iter().zip(arg_types) {
             if let Some(e) = a.value() {

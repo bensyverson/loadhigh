@@ -33,9 +33,12 @@ use ldh_syntax::ast::Node;
 
 use super::body::Body;
 use super::callables::{Context, is_proc_call};
+use super::calls::Callee;
 use super::local::Local;
 use super::moves::movable;
 use super::walk::start;
+use crate::program::NodeKey;
+use crate::ty::Ty;
 
 /// The longest statement head a message quotes; past it, the head is cut
 /// with an ellipsis, so N calls in one long statement cost N short
@@ -213,6 +216,27 @@ impl<'c, 'a> Hoists<'c, 'a> {
             open.push(j);
         }
         let range = |j: usize| local.calls[calls[j]].node.range();
+        // Each hoisted local's `let` head. A declared callable's call has
+        // its return type wherever it stands, so its `let` needs no
+        // annotation; any other call (`rand`) may take its type from its
+        // context (a `-> u16` proc's return), so its `let` is annotated
+        // with the type the checker gave it there.
+        let heads: HashMap<usize, String> = names
+            .iter()
+            .map(|(&j, name)| {
+                let c = &local.calls[calls[j]];
+                let key = NodeKey::of(body.file, c.node);
+                let ty = match c.callee {
+                    Callee::User(_) => None,
+                    _ => ctx.expr_types.get(&key).and_then(Ty::annotation),
+                };
+                let head = match ty {
+                    Some(ty) => format!("{name}: {ty}"),
+                    None => name.clone(),
+                };
+                (j, head)
+            })
+            .collect();
         // One insertion per statement, so no two fixes insert at one offset,
         // whose order would be the applier's: the first fixable outermost
         // call's fix hoists every fixable outermost call, each with its
@@ -224,7 +248,7 @@ impl<'c, 'a> Hoists<'c, 'a> {
         tops.sort_by_key(|&j| site(j).end);
         let lets: String = tops
             .iter()
-            .map(|&j| nest_lets(j, &kids, &names, &range, src, indent))
+            .map(|&j| nest_lets(j, &kids, (&heads, &names), &range, src, indent))
             .collect();
         let replaced: Replacements<'a> = tops
             .iter()
@@ -276,11 +300,12 @@ impl<'c, 'a> Hoists<'c, 'a> {
 }
 
 /// The `let` lines that hoist call `top` and the calls folded into it,
-/// innermost first, each line followed by a line break and `indent`.
+/// innermost first, each line followed by a line break and `indent`. Each
+/// call's line opens with its head (`r: u16`) and reads its kids by name.
 fn nest_lets(
     top: usize,
     kids: &[Vec<usize>],
-    names: &HashMap<usize, String>,
+    (heads, names): (&HashMap<usize, String>, &HashMap<usize, String>),
     range: &impl Fn(usize) -> (usize, usize),
     src: &str,
     indent: &str,
@@ -295,7 +320,7 @@ fn nest_lets(
             continue;
         }
         let (mut at, end) = range(j);
-        out.push_str(&format!("let {} = ", names[&j]));
+        out.push_str(&format!("let {} = ", heads[&j]));
         for &k in &kids[j] {
             let (ks, ke) = range(k);
             out.push_str(&src[at..ks]);

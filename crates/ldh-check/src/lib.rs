@@ -89,6 +89,7 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
         symbols,
         expr_types: out.expr_types,
         resolutions: out.resolutions,
+        exclusive_calls: out.exclusive_calls,
         effects: EffectFacts::default(),
     };
     let (effects, effect_diags) = effects::analyze(&program);

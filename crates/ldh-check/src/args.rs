@@ -13,6 +13,20 @@ use crate::program::Resolution;
 use crate::symbols::{Def, FieldSig};
 use crate::ty::Ty;
 
+/// The parameter argument `i` (`a`) binds, with its index in `params`: the
+/// one its label names, or else the one at its position. Every rule that
+/// pairs an argument with a parameter binds through this.
+pub(crate) fn param_for<'p, 'a>(
+    params: &'p [FieldSig<'a>],
+    i: usize,
+    a: Arg<'_>,
+) -> Option<(usize, &'p FieldSig<'a>)> {
+    match a.label() {
+        Some(l) => params.iter().enumerate().find(|(_, p)| p.name == l.text),
+        None => params.get(i).map(|p| (i, p)),
+    }
+}
+
 impl<'a> Checker<'a, '_> {
     /// The parameters a call to `name` binds: a callable's, or a record's
     /// fields for a construction; None for anything else (a built-in, a
@@ -26,15 +40,6 @@ impl<'a> Checker<'a, '_> {
             d if d.is_callable() => self.syms.callable(name).map(|c| c.params.clone()),
             Def::Record => self.syms.records.get(name).cloned(),
             _ => None,
-        }
-    }
-
-    /// The parameter argument `i` (`a`) binds: the one its label names, or
-    /// else the one at its position.
-    fn param_for<'p>(params: &'p [FieldSig<'a>], i: usize, a: Arg<'a>) -> Option<&'p FieldSig<'a>> {
-        match a.label() {
-            Some(l) => params.iter().find(|p| p.name == l.text),
-            None => params.get(i),
         }
     }
 
@@ -61,7 +66,7 @@ impl<'a> Checker<'a, '_> {
                 out.push(Ty::Unknown);
                 continue;
             };
-            let param = params.and_then(|ps| Self::param_for(ps, i, *a));
+            let param = params.and_then(|ps| param_for(ps, i, *a)).map(|(_, p)| p);
             let want = param.map_or(Ty::Unknown, |p| p.ty.clone());
             let got = self.expr_expecting(v, &want);
             if let Some(p) = param {
@@ -156,7 +161,7 @@ impl<'a> Checker<'a, '_> {
         let bound: Vec<&str> = args
             .iter()
             .enumerate()
-            .filter_map(|(i, a)| Self::param_for(params, i, *a).map(|p| p.name))
+            .filter_map(|(i, a)| param_for(params, i, *a).map(|(_, p)| p.name))
             .collect();
         let missing: Vec<String> = params
             .iter()

@@ -4,21 +4,35 @@
 //! W-INEXACT-LITERAL).
 
 use ldh_diag::Code;
-use ldh_syntax::ast::{AssignStmt, Expr, Node, Place, PlaceSeg};
+use ldh_syntax::ast::{AssignStmt, BinOp, Expr, Node, Place, PlaceSeg};
 
-use crate::builtins;
 use crate::check::{Checker, LocalKind, Owner};
 use crate::program::Resolution;
 use crate::symbols::Def;
 use crate::ty::Ty;
+use crate::{binary, builtins};
 
 impl<'a> Checker<'a, '_> {
     pub fn assign(&mut self, a: AssignStmt<'a>) {
         let Some(place) = a.place() else { return };
         let target = self.place(place, true);
         let Some(value) = a.value() else { return };
-        if a.is_compound() {
-            self.expr(value);
+        if let Some(op) = a.op() {
+            // `x op= v` is `x = x op v`: the value expects the place's type
+            // as a plain assignment's does, and a bitwise operator's
+            // operands must be integers. The other operators' results are
+            // not typed against the place yet.
+            let v = self.expr_expecting(value, &target);
+            if binary::is_bitwise(op) {
+                let op_text =
+                    a.0.tokens()
+                        .find(|t| BinOp::of(t.kind).is_some())
+                        .map_or("", |t| t.text(a.0.source));
+                self.bitwise_operands(
+                    op_text,
+                    [(Some(place.0), &target), (Some(value.syntax()), &v)],
+                );
+            }
             return;
         }
         let v = self.expr_expecting(value, &target);

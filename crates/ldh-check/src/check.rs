@@ -2,7 +2,7 @@
 //! Expressions are in expr.rs, writes in write.rs, patterns in patterns.rs
 //! and call exclusivity in exclusivity.rs.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::Parse;
@@ -20,6 +20,8 @@ pub(crate) struct Output {
     pub diags: Vec<Diagnostic>,
     pub expr_types: HashMap<NodeKey, Ty>,
     pub resolutions: HashMap<NodeKey, Resolution>,
+    /// Calls refused for overlapping arguments (exclusivity.rs).
+    pub exclusive_calls: HashSet<NodeKey>,
 }
 
 /// The body being checked.
