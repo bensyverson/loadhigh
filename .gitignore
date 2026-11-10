@@ -16,3 +16,6 @@ target/
 __pycache__/
 .gbcli/
 spikes/**/build/
+
+# PNG renders of the mockups: derived from the .umbra files (woodcase shot)
+project/mockups/*-png/
