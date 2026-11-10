@@ -2,6 +2,8 @@
 
 2026-11-09, thirteenth session. For Ben's ruling. Part of the kernel design work (leaf `Jj4eY1`). It would un-park the backlog entry "Pool-typed parameters and the shmup's pattern tasks" (2026-11-07).
 
+> **Accepted 2026-11-09** (rulings ▸ Twenty-eighth round 6), all three questions as recommended, and stated in design 03 ▸ Pool parameters. Two things changed after it: a callee may `kill` a member it reaches through a pool parameter (Thirty-first round 3, against rule 5 below), and pools are declared at the top level, not in a scene as the example below shows. The two unverified lowering points are answered in design 05-kernel-shmup ▸ The language and runtime under it.
+
 **Status: proposed, not ruled.** Nothing here is in the design parts yet. Two claims below are marked *unverified*; they need a read of the lowering before this is applied.
 
 ## The problem

@@ -233,6 +233,7 @@ fn heading_error(v: vel2, from: v2, to: v2) -> u8 { return angle_between(v, to -
 scene Stage {
   hud top 1
   map sky
+  sprites cycle keep Ship                    // over 10 on a line, or 40 in all, take turns (04 §7)
   t: u16 = 0
   on press start {
     suspend others {                         // H8: the wave clock is an owner too
@@ -246,7 +247,6 @@ scene Stage {
     t += 1
     star_sub += 1
     if star_sub == 2 { star_sub = 0; star_y -= 1 }   // 0.5 px a tick, downward
-    shmup.flicker()                          // rotates OAM priority when a line has > 10
   }
   draw_hud()
   spawn Ship(pos: (72, 120))

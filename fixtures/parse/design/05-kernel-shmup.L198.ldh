@@ -1,0 +1,57 @@
+// ---- weapons ----------------------------------------------------------------------
+
+proc auto(inout cool: u8, g: Gun, into: pool Projectile, from: v2, toward: u8) -> bool {
+  if cool > 0 {                              // call it on every tick the trigger is held
+    cool -= 1
+    return false
+  }
+  cool = g.pace -| 1                         // a volley every `pace` ticks: 0, pace, 2·pace, …
+  let n = fan(into, from, toward, g.count, g.gap, g.speed)
+  return n > 0
+}
+
+proc home(b: Projectile, at: v2, turn: u8, speed: fx) {    // steer b toward `at`, `turn` at most per call
+  let cur = direction(b.vel)
+  let want = angle(b.pos, at)
+  let off = ((want as i16) - (cur as i16)) as! i8          // the short way round, -128 to 127
+  let d = clamp(off as i16, -(turn as i16), turn as i16)
+  b.vel = heading(((cur as i16) + d) as! u8, speed)
+}
+
+fn nearest(of: pool Actor, to: v2) -> Actor? {             // by |dx| + |dy|; the first on a tie
+  var best: Actor? = none
+  var best_d: i16 = 32767
+  for a in of {
+    let d = abs((a.pos.x as i16) - (to.x as i16)) + abs((a.pos.y as i16) - (to.y as i16))
+    if d < best_d {
+      best_d = d
+      best = a
+    }
+  }
+  return best
+}
+
+proc orbit(orbs: pool Actor, center: v2, radius: u8, phase: u8) {   // place the members evenly on a circle
+  if orbs.count == 0 { return }
+  let gap = (256 / (orbs.count as u16)) as! u8
+  var a = phase
+  for o in orbs {
+    let u = heading(a, 1)
+    o.pos = (center.x + (u.x as px) * radius, center.y + (u.y as px) * radius)
+    a = turned(a, gap)
+  }
+}
+
+proc pulse(victims: pool Actor, center: v2, radius: u8) -> u8 {     // remove every member in the box; how many
+  let r = radius as i16
+  var n: u8 = 0
+  for v in victims {
+    let dx = abs((v.pos.x as i16) - (center.x as i16))
+    let dy = abs((v.pos.y as i16) - (center.y as i16))
+    if dx <= r && dy <= r {
+      kill v
+      n += 1
+    }
+  }
+  return n
+}

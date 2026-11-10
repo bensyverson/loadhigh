@@ -202,6 +202,14 @@ catalog! {
         "actor {actor} conforms to {protocol} but has no field {field}: {ty}",
         "add the field, or drop the conformance",
         [("actor", "Crate"), ("protocol", "Pushable"), ("field", "cell"), ("ty", "Cell")];
+    PoolTypePlace = "D-POOL-TYPE-PLACE", Never,
+        "{place} {name}: pool {kind}: a pool can be a parameter's type only",
+        "take the pool as a parameter, proc f(into: pool {kind}), and pass it at each call",
+        [("place", "field"), ("name", "targets"), ("kind", "Shot")];
+    CycleKeepOver = "D-CYCLE-KEEP-OVER", Never,
+        "scene {scene} keeps {count} objects ({sum}); the object table holds 40",
+        "keep fewer kinds, or shrink a kept pool",
+        [("scene", "Stage"), ("count", "44"), ("sum", "Boss 8, pool guards 18 × 2")];
     ConstSpelling = "D-CONST-SPELLING", Always,
         "const is not a declaration in LoadHigh",
         "write let {name}: {ty} = {value}",
@@ -514,8 +522,12 @@ catalog! {
         [("array", "tiles"), ("index", "i"), ("len", "64")];
     OamOversubscribed = "W-OAM-OVERSUBSCRIBED", Never,
         "scene {scene} can show {count} objects at once ({sum}); OAM holds 40",
-        "shrink a pool, or call shmup.flicker() so the excess takes turns",
+        "shrink a pool, or declare sprites cycle in the scene so the excess takes turns",
         [("scene", "Stage"), ("count", "48"), ("sum", "pool shots 16 × 1, pool foes 12 × 2, Ship 8")];
+    CycleKeepLine = "W-CYCLE-KEEP-LINE", Never,
+        "scene {scene} keeps {count} objects ({sum}); a line shows 10, so a kept sprite can still drop out",
+        "keep 10 objects or fewer to guarantee they never flicker",
+        [("scene", "Stage"), ("count", "12"), ("sum", "Ship 2, Boss 8, Option 2")];
     RawRegister = "W-RAW-REGISTER", Never,
         "reg.{reg} is written at :{line} outside a raster band or asm; the raster schedule may overwrite it",
         "declare a band, raster NAME {target} { … }, or move the write into asm",

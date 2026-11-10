@@ -1,0 +1,34 @@
+// std.shmup. Angles are u8, 256 to a turn: 0 points right, 64 down. Speeds are fx.
+let SCREEN_W: i16 = 160                      // the dmg screen; the profile's when a second target exists
+let SCREEN_H: i16 = 144
+
+protocol Projectile { vel: vel2 }            // anything the kernel fires and moves
+
+record Gun {                                 // one level of one weapon: a fan of `count`, `gap` apart
+  pace: u8,                                  // ticks between volleys, 1 or more
+  count: u8 = 1, gap: u8 = 0,
+  speed: fx,
+}
+record ShieldSpec {
+  full: u8 = 120,                            // the most energy
+  drain: u8 = 2, cost: u8 = 40,              // per tick held up; per hit absorbed
+  regen: u8 = 1, rest: u8 = 30,              // per tick down; ticks before it starts to refill
+}
+record Shield { energy: u8 = 120, up: bool = false, resting: u8 = 0 }
+record Rank { xp: u16 = 0, level: u8 = 1, next: u16 = 10 }
+
+// ---- every tick -----------------------------------------------------------------
+
+proc advance(into: pool Projectile) {        // move every member; remove those off the screen
+  for b in into {
+    b.pos += b.vel
+    if offscreen(b) { kill b }
+  }
+}
+
+fn offscreen(a: Actor, margin: u8 = 16) -> bool {   // wholly off, for a sprite up to `margin` px a side
+  let x = (a.pos.x as i16) - (camera.x as i16)
+  let y = (a.pos.y as i16) - (camera.y as i16)
+  let m = margin as i16
+  return x <= -m || x >= SCREEN_W || y <= -m || y >= SCREEN_H
+}

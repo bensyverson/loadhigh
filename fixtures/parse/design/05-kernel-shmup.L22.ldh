@@ -1,0 +1,53 @@
+use std.shmup { Projectile }
+
+let SHIELD = shmup.ShieldSpec(full: 120, drain: 2, cost: 40, regen: 1, rest: 30)
+table guns: shmup.Gun (pace, count, gap, speed) {
+  PEA:    8 1 0 4
+  TWIN:   8 2 6 4
+  TRIPLE: 7 3 10 4.5
+}
+
+actor Ship 16x16 hitbox 4x4 at (6, 6) sprite ship {
+  guard: shmup.Shield = shmup.Shield()
+  gun: guns.Row = .PEA
+  cool: u8 = 0
+  hit: bool = false
+  on hit EBullet as b {
+    kill b
+    let took = shmup.absorb(&guard, SHIELD)       // true: the shield paid for it
+    if !took { hit = true }
+  }
+  every frame {
+    shmup.shield(&guard, SHIELD, held.b)
+    if held.a {
+      let fired = shmup.auto(&cool, guns[gun], shots, pos + (4, -8), 192)   // 192 is straight up
+      if fired { play shoot_sfx }
+    }
+  }
+}
+
+actor Shot: Projectile 8x8 sprite shot { vel: vel2 = (0, 0) }
+actor EBullet: Projectile 8x8 sprite ebullet { vel: vel2 = (0, 0) }
+pool shots: Shot[8] recycle
+pool ebullets: EBullet[32] recycle
+
+actor Turret 16x16 sprite turret {
+  every 45 {
+    if Ship.alive { shmup.aimed(ebullets, pos + (4, 12), Ship.pos + (8, 8), 1.5) }
+  }
+}
+pool turrets: Turret[2]
+
+scene Stage {
+  hud top 1
+  map sky
+  sprites cycle keep Ship
+  every frame {
+    shmup.advance(shots)                          // move, and remove what left the screen
+    shmup.advance(ebullets)
+  }
+  spawn Ship(pos: (72, 120))
+  wait 60
+  await shmup.stream(darts, (24, -16), (24, 0), 5, 20)   // five darts, 24 px apart, 20 ticks apart
+  wait until darts.count == 0
+}

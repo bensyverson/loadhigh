@@ -1,0 +1,44 @@
+// ---- patterns: each spawns into the caller's pool ---------------------------------
+
+proc aimed(into: pool Projectile, from: v2, at: v2, speed: fx) {
+  spawn Projectile(pos: from, vel: heading(angle(from, at), speed)) in into
+}
+
+proc fan(into: pool Projectile, from: v2, toward: u8, count: u8, gap: u8, speed: fx) -> u8 {
+  var a = fan_first(toward, count, gap)      // `count` shots centered on `toward`
+  var n: u8 = 0
+  repeat count {
+    if let b = spawn Projectile(pos: from, vel: heading(a, speed)) in into { n += 1 }
+    a = turned(a, gap)
+  }
+  return n                                   // how many the pool took
+}
+
+proc burst(into: pool Projectile, from: v2, count: u8, phase: u8, speed: fx) -> u8 {
+  let gap = (256 / (count as u16)) as! u8    // `count` shots evenly round the circle
+  var a = phase
+  var n: u8 = 0
+  repeat count {
+    if let b = spawn Projectile(pos: from, vel: heading(a, speed)) in into { n += 1 }
+    a = turned(a, gap)
+  }
+  return n
+}
+
+task spiral(into: pool Projectile, from: v2, first: u8, count: u8, gap: u8, pace: u8, speed: fx) {
+  var a = first                              // one shot every `pace` ticks, turning `gap` each time
+  repeat count {
+    spawn Projectile(pos: from, vel: heading(a, speed)) in into
+    a = turned(a, gap)
+    wait pace
+  }
+}
+
+task stream(into: pool Actor, from: v2, step: v2, count: u8, pace: u8) {
+  var p = from                               // a wave: `count` actors, `step` apart, `pace` ticks apart
+  repeat count {
+    spawn Actor(pos: p) in into
+    p += step
+    wait pace
+  }
+}

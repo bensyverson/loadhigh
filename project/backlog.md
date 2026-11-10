@@ -78,6 +78,8 @@ Format: one dated H2 per entry, a headline, then what it is, why it's parked, an
 
 ## 2026-11-07 — Pool-typed parameters and the shmup's pattern tasks
 
+> **Un-parked 2026-11-09** (rulings ▸ Twenty-eighth round 6): pool parameters are accepted, stated in design 03 ▸ Pool parameters, and the pattern tasks are designed in `project/design/05-kernel-shmup.md`. Kept here as history.
+
 What: `std.shmup.spread(from, n, speed)` and `aimed(from, to, speed)`, which need a pool-typed parameter (`into: pool Shot`) so a library task can spawn the author's bullet kind. Why parked: the shmup is not an edition-1 game, no edition-1 kernel needs kind or pool parameters, and the author's own `fire_aimed` is three lines with `aim` (S4 G40; rulings ▸ Sixth round 4). Un-park: the shmup joins an edition, or a second kernel needs to spawn into the author's pool.
 
 ## 2026-11-07 — `show map m`: swapping a scene's map at run time

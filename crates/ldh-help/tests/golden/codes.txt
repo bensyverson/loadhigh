@@ -28,6 +28,8 @@ ldh help <CODE> shows one code's page:
   D-SINGLE-KIND-UNGUARDED          error    {access} in {owner}, which neither spawns {kind} nor tests {kind}.alive
   D-NOT-SINGLE-KIND                error    {kind}.{field}: {kind} has pool {pool}, so there is no single slot
   D-PROTOCOL-FIELD-MISSING         error    actor {actor} conforms to {protocol} but has no field {field}: {ty}
+  D-POOL-TYPE-PLACE                error    {place} {name}: pool {kind}: a pool can be a parameter's type only
+  D-CYCLE-KEEP-OVER                error    scene {scene} keeps {count} objects ({sum}); the object table holds 40
   D-CONST-SPELLING                 error    const is not a declaration in LoadHigh
   D-RECORD-SPELLING                error    struct is not a declaration in LoadHigh
   D-LET-REASSIGNED                 error    {name} is a let constant; this assigns it
@@ -103,6 +105,7 @@ ldh help <CODE> shows one code's page:
   W-TEXT-OVERFLOWS                 warning  the template at :{line} can expand to {max} characters ({why}); {box_decl} holds {room}
   W-INDEX-UNCHECKED                warning  {array}[{index}]: {index} is a u16, and the ROM does not check it against {array}' {len} entries
   W-OAM-OVERSUBSCRIBED             warning  scene {scene} can show {count} objects at once ({sum}); OAM holds 40
+  W-CYCLE-KEEP-LINE                warning  scene {scene} keeps {count} objects ({sum}); a line shows 10, so a kept sprite can still drop out
   W-RAW-REGISTER                   warning  reg.{reg} is written at :{line} outside a raster band or asm; the raster schedule may overwrite it
   W-MIXED-U32                      warning  {expr} mixes u32 {a} with {b_ty} {b}; the result is i32 and wraps past 2,147,483,647
   W-UNREACHABLE                    warning  {stmt} at :{line} follows {exit} at :{exit_line} in the same block and never runs

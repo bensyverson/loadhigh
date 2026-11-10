@@ -1,0 +1,37 @@
+// ---- the shield, and ranks ----------------------------------------------------------
+
+proc shield(inout s: Shield, k: ShieldSpec, want: bool) {   // every tick; `want` is the author's button
+  if want && s.energy > 0 {
+    s.up = true
+    s.energy -|= k.drain
+    s.resting = k.rest
+  } else {
+    s.up = false
+    if s.resting > 0 { s.resting -= 1 } else { s.energy = min(s.energy +| k.regen, k.full) }
+  }
+}
+
+proc absorb(inout s: Shield, k: ShieldSpec) -> bool {       // on a hit: true when the shield took it
+  if !s.up { return false }
+  s.energy -|= k.cost
+  s.resting = k.rest
+  if s.energy == 0 { s.up = false }
+  return true
+}
+
+proc gain(inout r: Rank, n: u16, step: u16) -> bool {       // true on the call that reaches a level
+  r.xp +|= n
+  if r.xp < r.next { return false }
+  r.level +|= 1
+  r.next +|= step
+  return true
+}
+
+// ---- angles ---------------------------------------------------------------------------
+
+fn turned(a: u8, by: u8) -> u8 { return ((a as u16) + (by as u16)) as! u8 }   // a + by, round the circle
+
+fn fan_first(toward: u8, count: u8, gap: u8) -> u8 {        // toward - gap·(count - 1)/2
+  let half = ((gap * (count -| 1)) / 2) as! u8
+  return turned(toward, turned(~half, 1))
+}

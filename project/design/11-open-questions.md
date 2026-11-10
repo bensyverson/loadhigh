@@ -327,3 +327,22 @@ The leaf typing `std` members needed `platformer.solid_at(1, 2, 3, 4)` to be an 
 Since std members are typed (leaf `2mxZBI`), `spikes/s4/scroller.ldh:134`, `if let l2 = l { platformer.ride(&h.pos, l2) }`, is D-UNKNOWN-NAME, `platformer.ride is not declared`: 05 ▸ std.platformer ▸ The bodies (embedded as `crates/ldh-std/std/platformer.ldh`) has no `ride`. S4 accepted it as a proc taking an `inout` field and a distinct `Lift` (S4 finding ▸ scroller, :130 and the table at :204), when std members were untyped. The scroller is a paper game (05 ▸ Coverage), so nothing built needs it yet. Options: (a) **add `ride` to 05's std.platformer when the scroller un-parks**, designed then with its lift protocol, and until then record the diagnostic as a known finding of the corpus; (b) write it into 05 and the embedded source now; (c) change the corpus to carry the lift itself (`h.pos += l2.delta`). **Recommendation: (a)**: the scroller is not built in edition 1, and S4's corpus is a frozen record of what S4 wrote. Until it is ruled, `crates/ldh-check/tests/fixtures.rs` ▸ `S4_FINDINGS` expects exactly this one diagnostic, so the corpus test fails if it changes or another appears.
 
 > **Ruled:** (a) ([rulings](../2026-11-07-rulings-design-review.md) ▸ Thirtieth round 2). Waits on the scroller un-parking; a known finding in the corpus test until then.
+
+### 65. One angle unit, and what replaces `rotate` and `angle_between` (found 2026-11-09, leaf k4N9jX) — open
+
+S4's G43 left open `aim`'s signature, a vector rotation and angle units, and the corpus calls two provisional names, `rotate(v, radians)` and `angle_between(v, w)` (question 21's list). The shmup kernel needs to aim, fan and steer, and a rotation of a vector costs four fixed-point products where a table lookup by angle costs two.
+
+**Recommendation:** an angle is a `u8`, 256 to a turn, 0 pointing right and 64 down: the `SIN` table's own index, which `ldh-tables` already calls a byte angle. Three built-ins in 04 §6: `angle(from: v2, to: v2) -> u8` (`atan2_byte` of the whole-pixel difference), `direction(v: vel2) -> u8` (the same of a velocity's raw components), and `heading(a: u8, speed: fx) -> vel2` (`speed` times the cosine and sine, by the `fx × fx` rule), so that `aim(from, to, speed, dirs)` is `heading` of `angle` snapped to `dirs`. `rotate` and `angle_between` leave the corpus: a spread is `heading(angle(from, to) + 14, 1.5)`, and H3's check compares two `u8` angles. [05-kernel-shmup.md](05-kernel-shmup.md)'s bodies are written this way.
+
+### 66. Is a task's by-value argument copied at the call? (found 2026-11-09, leaf k4N9jX) — open
+
+Rulings ▸ Twenty-eighth round 8 made a by-value argument a reference for the length of the call, with the aliasing call refused. A task's call spans waits: `await shmup.spiral(ebullets, pos + (12, 28), …)` reads its origin after each wait, and `await shmup.spiral(ebullets, Boss.pos, …)` would hold a place in a slot that can be killed or replaced meanwhile, which is what D-INOUT-IN-TASK exists to prevent.
+
+**Recommendation:** a task copies its by-value arguments into its frame at the call (06 ▸ Frames already nests a task's frame in its caller's); only a `fn` or `proc` borrows. Then ruling 38's refusal applies to procs and fns only, and a pattern keeps the origin it was given.
+
+### 67. Un-park 16-bit positions per kind for the shmup? (found 2026-11-09, leaf k4N9jX) — open
+
+The backlog's "16-bit positions per kind" (2026-11-07) waits on a measured need. S7 measured a collision pair at 58–63 M-cycles at 24 bits and put a 16-bit one at about 40 [I]. The example shmup at its fullest (32 enemy bullets, 8 shots, 8 foes) is estimated at 110% of a frame at 24 bits and 78% at 16 ([05-kernel-shmup.md](05-kernel-shmup.md) ▸ Cost; estimates, ±40%).
+
+**Options:** (a) un-park it, as an opt-in per kind for actors that stay near the screen, designed before the example games are built; (b) leave it, and let the example shmup slow down at its fullest, which the tick model allows; (c) measure first, when the backend can run the kernel. **Recommendation:** (c), then (a) if the measurement agrees: the estimate is too loose to design a language feature on.
+
