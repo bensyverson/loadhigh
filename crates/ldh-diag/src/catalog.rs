@@ -559,7 +559,7 @@ catalog! {
     SeamlessStreams = "W-SEAMLESS-STREAMS", Never,
         "goto {scene} seamless at :{line} streams {tiles} tiles over {ticks} ticks in view of the old screen",
         "add fade N: goto {scene} seamless fade 4",
-        [("scene", "Options"), ("line", "88"), ("tiles", "150"), ("ticks", "19")];
+        [("scene", "Options"), ("line", "88"), ("tiles", "150"), ("ticks", "22")];
     PartsShared = "W-PARTS-SHARED", Never,
         "scene {scene} can hold two actors showing sprite {sprite}, which has parts: both show one look",
         "give each actor its own sprite, or drop the parts",
