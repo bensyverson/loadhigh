@@ -411,6 +411,10 @@ catalog! {
         "{word} starts {construct} here",
         "rename the {thing}",
         [("word", "anim"), ("construct", "an anim statement"), ("thing", "variable")];
+    StatementInArm = "D-STATEMENT-IN-ARM", Never,
+        "{word} starts a statement; a match arm's body is an expression or a block",
+        "write the statement in a block: {{ {word} … }}",
+        [("word", "return")];
     Syntax = "D-SYNTAX", Never,
         "unexpected {found}; expected {expected}",
         "rewrite the code here as the grammar allows (02-grammar)",
@@ -529,6 +533,14 @@ catalog! {
         "{ty} is the type of {sprite}.{part}, which edition 1 infers; a program does not write it",
         "let it be inferred, var look = {sprite}.{part}, or keep a number and match on it to assign a variant",
         [("ty", "lead.Hat"), ("sprite", "lead"), ("part", "hat")];
+    CountRange = "D-COUNT-RANGE", Never,
+        "{form} {value} is out of range: it counts ticks from {min} to {max}",
+        "write a count from {min} to {max}",
+        [("form", "seamless fade"), ("value", "0"), ("min", "1"), ("max", "255")];
+    MemberTwice = "D-MEMBER-TWICE", Never,
+        "{member} is named twice in {owner}",
+        "delete one, or rename it",
+        [("member", "bare"), ("owner", "part hat of sprite lead")];
 
     InexactLiteral = "W-INEXACT-LITERAL", Always,
         "{literal} is not exact in {ty}; using {value} ({num}/256); neighbor {neighbor} ({neighbor_num}/256)",

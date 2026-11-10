@@ -640,6 +640,9 @@ def check_code(parser, code):
         # as ldh-syntax gives it (`wait press if` is D-SYNTAX: no name follows `press`).
         got = getattr(e, "token", None)
         if got is not None and getattr(got, "type", None) == RESERVED_TOKEN:
+            before = _before_failure(e, getattr(parser.options.postlex, "recent", []))
+            if got.value in STATEMENT_ONLY and before and before[-1].value == "=>":
+                return _statement_in_arm(got)
             if _takes_a_name(e):
                 return str(ReservedWordError(Tok(got.type, got.value, got.line, got.column)))
             return _syntax_error(e, code)
@@ -704,6 +707,21 @@ def _before_failure(e, recent):
     handed = recent and (recent[-1].type, recent[-1].line, recent[-1].column) == (
         bad.type, bad.line, bad.column)
     return recent[:-1] if handed else recent
+
+
+# The reserved words that start a statement and never an expression; one written where a
+# match arm's body stands is D-STATEMENT-IN-ARM (ldh-syntax's keyword::STATEMENT_ONLY).
+STATEMENT_ONLY = frozenset(
+    """break continue cut emit for goto kill let loop music par play race repeat return
+    suspend text var wait while yield""".split()
+)
+
+
+def _statement_in_arm(tok):
+    """D-STATEMENT-IN-ARM at `tok`, a statement's first word after an arm's `=>`."""
+    return (f"{tok.line}:{tok.column}: D-STATEMENT-IN-ARM: {tok.value} starts a statement; "
+            f"a match arm's body is an expression or a block; write the statement in a block: "
+            f"{{ {tok.value} … }}")
 
 
 def _bare_variant_after_is(e, recent):

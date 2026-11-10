@@ -2,15 +2,15 @@
 //! so two actors showing one parted sprite show one look, and a scene that
 //! can hold two is warned.
 //!
-//! What a scene can hold is decided from the source alone, and only where
-//! it is sure: the kinds the scene's own body spawns (its script and
-//! handlers), the kinds its map's legend spawns, and, transitively, the
-//! kinds those actors' bodies spawn. A kind counts twice when its pool
-//! holds two or more (a literal size or a top-level `let` of one); a single
-//! kind has one slot (03 ▸ Single kinds). Spawns made in a proc or task the
-//! scene calls, and a map chosen from a set (`map LEVELS[i]`), are not
-//! followed, so the warning can be missed there; it is never given where a
-//! scene cannot hold two.
+//! "Can hold" means capacity (rulings ▸ Thirty-eighth round 2, question
+//! 106): the kinds the scene's own body spawns (its script and handlers),
+//! the kinds its map's legend spawns, and, transitively, the kinds those
+//! actors' bodies spawn and the kinds spawned by the program's procs and
+//! tasks that any of them calls. A kind counts twice when its pool holds
+//! two or more (a literal size or a top-level `let` of one), however many
+//! `spawn` statements name it; a single kind has one slot (03 ▸ Single
+//! kinds). A map chosen from a set (`map LEVELS[i]`) and a pool sized by
+//! anything else are not followed, so the warning can be missed there.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -31,6 +31,36 @@ struct Facts<'a> {
     pool_sizes: HashMap<&'a str, u64>,
     /// Each top-level `let` whose value is an integer literal.
     consts: HashMap<&'a str, u64>,
+    /// Each proc's and task's spawns.
+    callables: HashMap<&'a str, Vec<&'a str>>,
+    /// The names each item's body calls, by the item's name.
+    calls: HashMap<&'a str, Vec<&'a str>>,
+}
+
+/// The callee head of each call under `n`: `fill` in `fill()` and in
+/// `await fill()`, `m` in `m.f()`. Only a name that is a proc or task is
+/// followed, so a head that is anything else does no harm.
+fn called<'a>(n: Node<'a>) -> Vec<&'a str> {
+    let calls = [
+        NodeKind::CallStmt,
+        NodeKind::CallExpr,
+        NodeKind::AwaitStmt,
+        NodeKind::AwaitExpr,
+    ];
+    n.node
+        .descendants()
+        .into_iter()
+        .filter(|d| calls.contains(&d.kind))
+        .filter_map(|d| {
+            d.descendants()
+                .into_iter()
+                .flat_map(|x| x.significant_tokens().collect::<Vec<_>>())
+                .filter(|t| t.text(n.source) != "await")
+                .min_by_key(|t| t.start)
+                .filter(|t| t.kind == ldh_syntax::TokenKind::Ident)
+                .map(|t| t.text(n.source))
+        })
+        .collect()
 }
 
 /// The kinds the `spawn` nodes and legend entries under `n` name.
@@ -78,7 +108,11 @@ impl<'a> Facts<'a> {
             let Some(name) = item.name().map(|n| n.text) else {
                 continue;
             };
+            f.calls.insert(name, called(item_node(&item)));
             match item.kind {
+                ItemKind::Proc | ItemKind::Task => {
+                    f.callables.insert(name, spawned(item_node(&item)));
+                }
                 ItemKind::Actor => {
                     let sprite = after(&item, "sprite");
                     f.actors.insert(name, (sprite, spawned(item_node(&item))));
@@ -120,7 +154,8 @@ impl<'a> Facts<'a> {
     }
 
     /// The kinds scene `scene` can hold: its own spawns, its map's
-    /// legend's, and what those actors spawn, transitively.
+    /// legend's, and what those actors and the callables any of them
+    /// calls spawn, transitively.
     fn held(&self, scene: &Item<'a>) -> BTreeSet<&'a str> {
         let node = item_node(scene);
         let mut todo = spawned(node);
@@ -135,11 +170,26 @@ impl<'a> Facts<'a> {
             todo.extend(legend.iter().copied());
         }
         let mut held = BTreeSet::new();
-        while let Some(kind) = todo.pop() {
-            if held.insert(kind)
-                && let Some((_, more)) = self.actors.get(kind)
-            {
-                todo.extend(more.iter().copied());
+        let mut callers = vec![scene.name().map_or("", |n| n.text)];
+        let mut visited = BTreeSet::new();
+        loop {
+            // Each caller's callees, and theirs, add their spawns.
+            while let Some(caller) = callers.pop() {
+                for callee in self.calls.get(caller).into_iter().flatten() {
+                    if let Some(spawns) = self.callables.get(callee)
+                        && visited.insert(*callee)
+                    {
+                        todo.extend(spawns.iter().copied());
+                        callers.push(callee);
+                    }
+                }
+            }
+            let Some(kind) = todo.pop() else { break };
+            if held.insert(kind) {
+                if let Some((_, more)) = self.actors.get(kind) {
+                    todo.extend(more.iter().copied());
+                }
+                callers.push(kind);
             }
         }
         held

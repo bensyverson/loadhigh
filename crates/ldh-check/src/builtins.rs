@@ -11,8 +11,8 @@ pub const GLOBAL_GUARDED: &[&str] = &[
 ];
 
 /// Built-in values a program reads and the runtime sets
-/// (D-BUILTIN-READONLY). `ticks` is read-only too and not yet refused.
-pub const READ_ONLY: &[&str] = &["loading"];
+/// (D-BUILTIN-READONLY).
+pub const READ_ONLY: &[&str] = &["loading", "ticks"];
 
 /// An actor's own built-ins, which a declaration may not shadow inside an
 /// actor; elsewhere they name nothing for it to hide (Twenty-ninth round

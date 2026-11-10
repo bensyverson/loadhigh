@@ -87,6 +87,22 @@ impl Parser<'_> {
         self.coded(d);
     }
 
+    /// D-STATEMENT-IN-ARM at the current word, which starts a statement
+    /// where a match arm's body (an expression or a block) stands; enters
+    /// panic mode, so the arm's recovery skips the statement unreported.
+    pub fn statement_in_arm(&mut self) {
+        let word = self.nth_text(0);
+        let (start, end) = self.cur_range();
+        let d = Diagnostic::from_catalog(
+            Code::StatementInArm,
+            self.span(start, end),
+            &[("word", word)],
+        )
+        .expect("08's template, filled with its holes");
+        self.coded(d);
+        self.panicking = true;
+    }
+
     /// The previous token is a `}` that ended its line, and the current one
     /// starts the next line.
     pub fn after_brace_line(&self) -> bool {

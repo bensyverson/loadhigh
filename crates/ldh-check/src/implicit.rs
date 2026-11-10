@@ -232,6 +232,11 @@ impl<'a> Checker<'a, '_> {
             name.token.start,
             name.token.end(),
         );
+        if let Some(r) = self.syms.part_variant_remedy(ty, name.text)
+            && let Some(d) = self.out.diags.pop()
+        {
+            self.out.diags.push(d.with_remedy(r));
+        }
     }
 
     /// D-BARE-MEMBER where a bare `name` that names nothing in scope is a

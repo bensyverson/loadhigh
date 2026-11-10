@@ -46,6 +46,10 @@ const EXAMPLES: &[(&str, &str)] = &[
         include_str!("../text/codes/D-UNKNOWN-TARGET.md"),
     ),
     (
+        "D-STATEMENT-IN-ARM",
+        include_str!("../text/codes/D-STATEMENT-IN-ARM.md"),
+    ),
+    (
         "D-BUILTIN-READONLY",
         include_str!("../text/codes/D-BUILTIN-READONLY.md"),
     ),
@@ -56,6 +60,14 @@ const EXAMPLES: &[(&str, &str)] = &[
     (
         "D-PART-TYPE-WRITTEN",
         include_str!("../text/codes/D-PART-TYPE-WRITTEN.md"),
+    ),
+    (
+        "D-COUNT-RANGE",
+        include_str!("../text/codes/D-COUNT-RANGE.md"),
+    ),
+    (
+        "D-MEMBER-TWICE",
+        include_str!("../text/codes/D-MEMBER-TWICE.md"),
     ),
     (
         "W-PARTS-SHARED",

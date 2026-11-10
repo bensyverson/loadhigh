@@ -36,26 +36,31 @@ pub fn enum_name(sprite: &str, part: &str) -> String {
 }
 
 impl<'a> Symbols<'a> {
-    /// Collects sprite `item`'s parts, if it has any.
+    /// Collects sprite `item`'s parts, if it has any. A part whose enum's
+    /// name an earlier part's has is D-PART-NAME-TAKEN and left out, so
+    /// its uses are untyped rather than read as the earlier part's.
     pub(crate) fn fill_sprite(&mut self, name: &'a str, item: &Item<'a>) {
-        let parts: Vec<PartSig<'a>> = item
-            .sprite_parts()
-            .iter()
-            .filter_map(|p| {
-                let part = p.name()?.text;
-                Some(PartSig {
-                    name: part,
-                    enum_name: enum_name(name, part),
-                    variants: p.variants().iter().map(|v| v.text).collect(),
-                })
-            })
-            .collect();
+        let mut parts: Vec<PartSig<'a>> = Vec::new();
+        for p in item.sprite_parts() {
+            let Some(part) = p.name().map(|n| n.text) else {
+                continue;
+            };
+            let enum_name = enum_name(name, part);
+            if parts.iter().any(|q| q.enum_name == enum_name) {
+                continue;
+            }
+            parts.push(PartSig {
+                name: part,
+                enum_name,
+                variants: p.variants().iter().map(|v| v.text).collect(),
+            });
+        }
         if !parts.is_empty() {
             self.sprite_parts.insert(name, parts);
         }
     }
 
-    /// Part `field` of sprite `sprite`; the first, if two share the name.
+    /// Part `field` of sprite `sprite`.
     pub fn sprite_part(&self, sprite: &str, field: &str) -> Option<&PartSig<'a>> {
         self.sprite_parts
             .get(sprite)?
@@ -85,6 +90,38 @@ impl<'a> Symbols<'a> {
             .iter()
             .find(|p| p.enum_name == name)
             .map(|p| &p.variants)
+    }
+
+    /// The sprite and part whose enum is `name`, `lead.Hat`.
+    pub fn part_of_enum(&self, name: &str) -> Option<(&'a str, &PartSig<'a>)> {
+        let (sprite, _) = name.split_once('.')?;
+        let (sprite, parts) = self.sprite_parts.get_key_value(sprite)?;
+        Some((*sprite, parts.iter().find(|p| p.enum_name == name)?))
+    }
+
+    /// D-TYPE-MISMATCH's remedy where the place is a part (08's wording for
+    /// that case): its enum is never written, so `as` cannot convert to it
+    /// (open questions 96 and 97).
+    pub fn part_mismatch_remedy(&self, want: &Ty) -> Option<String> {
+        let Ty::Enum(name) = want else { return None };
+        let (sprite, part) = self.part_of_enum(name)?;
+        let first = part.variants.first()?;
+        Some(format!(
+            "assign one of its variants, {sprite}.{} = .{first}, or match on the number to choose one",
+            part.name
+        ))
+    }
+
+    /// D-UNKNOWN-NAME's remedy for `.member` that part enum `ty` lacks
+    /// (08's wording for that case): a variant is declared only in the
+    /// sprite's part list.
+    pub fn part_variant_remedy(&self, ty: &str, member: &str) -> Option<String> {
+        let (sprite, part) = self.part_of_enum(ty)?;
+        Some(format!(
+            "use one of its variants ({}), or add {member} to the list of part {} of sprite {sprite}",
+            part.variants.join(", "),
+            part.name
+        ))
     }
 
     /// The part whose enum a written type path names, `lead.Hat`: (sprite,
@@ -117,11 +154,69 @@ impl<'a> Checker<'a, '_> {
         let Some(PlaceSeg::Field(f)) = segs.first() else {
             return None;
         };
-        let ty = self.syms.sprite_member(sprite, f.text)?;
+        let Some(ty) = self.syms.sprite_member(sprite, f.text) else {
+            return self.sprite_lacks(sprite, *f, place.range().0);
+        };
         if write && f.text == PENDING && segs.len() == 1 {
             self.report_at(Code::BuiltinReadonly, place, &[("place", text)]);
         }
         Some(ty)
+    }
+
+    /// `sprite.member` read in an expression, from `start`: a part, a
+    /// parted sprite's `pending`, or Unknown (a frame).
+    pub fn sprite_field(&mut self, sprite: &str, member: Name<'a>, start: usize) -> Ty {
+        self.syms
+            .sprite_member(sprite, member.text)
+            .or_else(|| self.sprite_lacks(sprite, member, start))
+            .unwrap_or(Ty::Unknown)
+    }
+
+    /// Member `m` of a sprite that has no such part, from `start`:
+    /// `pending` on a sprite without parts is D-UNKNOWN-NAME, and a part's
+    /// enum named as a value (`lead.Hat` in `lead.Hat.narrow`) is
+    /// D-PART-TYPE-WRITTEN; either is Unknown. None for anything else.
+    fn sprite_lacks(&mut self, sprite: &str, m: Name<'a>, start: usize) -> Option<Ty> {
+        let end = m.token.end();
+        if m.text == PENDING {
+            self.report_unknown(&format!("{sprite}.{PENDING}"), "", start, end);
+            return Some(Ty::Unknown);
+        }
+        let want = format!("{sprite}.{}", m.text);
+        let part = self
+            .syms
+            .sprite_parts
+            .get(sprite)?
+            .iter()
+            .find(|p| p.enum_name == want)?
+            .name;
+        Some(self.part_type_written(sprite, part, start, end))
+    }
+
+    /// D-BUILTIN-READONLY for a write to `pending` on map `map`, where it
+    /// is a `double` map (04 §7 ▸ A back buffer).
+    pub fn map_place(&mut self, map: &str, segs: &[PlaceSeg<'a>], text: &str, place: Node<'a>) {
+        if let [PlaceSeg::Field(f)] = segs
+            && f.text == PENDING
+            && self.syms.double_maps.contains(map)
+        {
+            self.report_at(Code::BuiltinReadonly, place, &[("place", text)]);
+        }
+    }
+
+    /// D-MEMBER-TWICE at each of `names` an earlier one repeats, in
+    /// `owner` (`enum Dir`, `part hat of sprite lead`).
+    pub fn names_twice(&mut self, names: &[Name<'a>], owner: &str) {
+        for (i, n) in names.iter().enumerate() {
+            if names[..i].iter().any(|m| m.text == n.text) {
+                self.report(
+                    Code::MemberTwice,
+                    n.token.start,
+                    n.token.end(),
+                    &[("member", n.text), ("owner", owner)],
+                );
+            }
+        }
     }
 
     /// D-PART-TYPE-WRITTEN at `start..end`, where a type names part
@@ -138,7 +233,9 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// D-PART-NAME-TAKEN: a part named `pending`, like one of the sprite's
-    /// frames or animations, or like an earlier part (02 ▸ Revision 23).
+    /// frames or animations, or like an earlier part, or whose enum's name
+    /// an earlier part's has (02 ▸ Revision 23); and D-MEMBER-TWICE for a
+    /// variant named twice in one part.
     pub fn part_names(&mut self, item: &Item<'a>, sprite: &str) {
         let frames = item.sprite_frames();
         let anims = item.sprite_anims();
@@ -146,6 +243,9 @@ impl<'a> Checker<'a, '_> {
         for part in item.sprite_parts() {
             let Some(name) = part.name() else { continue };
             let n = name.text;
+            self.names_twice(&part.variants(), &format!("part {n} of sprite {sprite}"));
+            let enum_of = enum_name(sprite, n);
+            let same_enum = seen.iter().find(|s| enum_name(sprite, s) == enum_of);
             let other = if n == PENDING {
                 Some(format!("its built-in {n}"))
             } else if frames.iter().any(|f| f.text == n) {
@@ -155,7 +255,7 @@ impl<'a> Checker<'a, '_> {
             } else if seen.contains(&n) {
                 Some(format!("its part {n}"))
             } else {
-                None
+                same_enum.map(|s| format!("its part {s} (both enums would be {enum_of})"))
             };
             if let Some(other) = other {
                 self.report(

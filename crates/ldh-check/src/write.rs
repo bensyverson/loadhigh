@@ -149,6 +149,12 @@ impl<'a> Checker<'a, '_> {
                     }
                     self.def_value(def, base, p.0)
                 }
+                Def::Asset(AssetKind::Map) => {
+                    if write {
+                        self.map_place(base.text, &segs, text, p.0);
+                    }
+                    self.def_value(def, base, p.0)
+                }
                 d => self.def_value(d, base, p.0),
             };
         } else {

@@ -79,6 +79,7 @@ ldh help <CODE> shows one code's page:
   D-SPRITE-TARGET-TWICE            error    sprite {sprite} names an override for {target} twice ({paths})
   D-CALLABLE-NOT-TOP-LEVEL         error    {kind} {name} is declared inside another declaration; fn, proc and task are top level only
   D-KEYWORD-AS-NAME                error    {word} starts {construct} here
+  D-STATEMENT-IN-ARM               error    {word} starts a statement; a match arm's body is an expression or a block
   D-SYNTAX                         error    unexpected {found}; expected {expected}
   D-NESTING-TOO-DEEP               error    {found} nests deeper than {limit} levels
   D-MAP-OUTSIDE-SCENE              error    bare map in {owner} names no map: it is the current scene's map only inside a scene's body
@@ -107,6 +108,8 @@ ldh help <CODE> shows one code's page:
   D-BUILTIN-READONLY               error    {place} is read-only; the runtime sets it
   D-PART-NAME-TAKEN                error    part {part} of sprite {sprite} has the name of {other}
   D-PART-TYPE-WRITTEN              error    {ty} is the type of {sprite}.{part}, which edition 1 infers; a program does not write it
+  D-COUNT-RANGE                    error    {form} {value} is out of range: it counts ticks from {min} to {max}
+  D-MEMBER-TWICE                   error    {member} is named twice in {owner}
   W-INEXACT-LITERAL                warning  {literal} is not exact in {ty}; using {value} ({num}/256); neighbor {neighbor} ({neighbor_num}/256)
   W-SHIFT-SIGNED-DIVIDE            warning  {expr} shifts a signed {ty} and feeds arithmetic; it floors (-1 >> {n} is -1) where {quotient} truncates (0)
   W-TEXT-OVERFLOWS                 warning  the template at :{line} can expand to {max} characters ({why}); {box_decl} holds {room}

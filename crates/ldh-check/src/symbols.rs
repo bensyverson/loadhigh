@@ -99,6 +99,8 @@ pub struct Symbols<'a> {
     pub tables: HashMap<&'a str, &'a str>,
     /// Each parted sprite's parts, in order (parts.rs).
     pub sprite_parts: HashMap<&'a str, Vec<crate::parts::PartSig<'a>>>,
+    /// The maps declared `double`, each with a read-only `pending`.
+    pub double_maps: std::collections::HashSet<&'a str>,
     /// Each embedded std module the program uses, by the name it is
     /// reached by; its items are in the maps above as `m.item`
     /// (std_modules.rs).
@@ -462,6 +464,16 @@ impl<'a> Symbols<'a> {
                 }
             }
             ItemKind::Sprite => self.fill_sprite(name, item),
+            ItemKind::Map => {
+                let node = ldh_syntax::ast::Node::new(item.syntax(), item.source_text());
+                let double = node
+                    .children()
+                    .filter(|c| c.kind() == ldh_syntax::NodeKind::MapOpt)
+                    .any(|c| c.words().next().is_some_and(|w| w.text == "double"));
+                if double {
+                    self.double_maps.insert(name);
+                }
+            }
             ItemKind::Table => {
                 if let Some(row) = item.table_type() {
                     self.tables.insert(name, row.syntax().text());

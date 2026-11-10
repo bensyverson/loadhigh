@@ -83,7 +83,9 @@ impl<'a> Checker<'a, '_> {
                 ("expr", text),
             ],
         );
-        if let Repair::ExactAs(t) = repair
+        if let Some(r) = self.syms.part_mismatch_remedy(want) {
+            d = d.with_remedy(r);
+        } else if let Repair::ExactAs(t) = repair
             && !self.stands_alone(e)
         {
             let operand = if binds_tighter_than_as(e) {

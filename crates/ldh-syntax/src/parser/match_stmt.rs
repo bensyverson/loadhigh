@@ -30,6 +30,8 @@ pub(super) fn match_stmt(p: &mut Parser) {
                 p.expect(T::FatArrow, "`=>`");
                 if p.at(T::LBrace) {
                     block(p);
+                } else if p.at(T::Ident) && crate::keyword::starts_statement_only(p.nth_text(0)) {
+                    p.statement_in_arm();
                 } else {
                     expr(p);
                 }

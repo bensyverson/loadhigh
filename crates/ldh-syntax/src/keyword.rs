@@ -16,6 +16,18 @@ pub fn is_reserved(word: &str) -> bool {
     RESERVED.contains(&word)
 }
 
+/// The reserved words that start a statement and never an expression, so
+/// one where a match arm's body stands is D-STATEMENT-IN-ARM, not a name
+/// (ldh_grammar_check.py's STATEMENT_ONLY holds the same words).
+pub const STATEMENT_ONLY: &[&str] = &[
+    "break", "continue", "cut", "emit", "for", "goto", "kill", "let", "loop", "music", "par",
+    "play", "race", "repeat", "return", "suspend", "text", "var", "wait", "while", "yield",
+];
+
+pub fn starts_statement_only(word: &str) -> bool {
+    STATEMENT_ONLY.contains(&word)
+}
+
 /// Words after which a newline continues the statement, as in Go: `else`,
 /// `with` and `finally` (02 ▸ Lexical rules).
 pub fn continues_after_word(word: &str) -> bool {

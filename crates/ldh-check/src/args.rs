@@ -35,7 +35,8 @@ impl<'a> Checker<'a, '_> {
     /// `params` (None: no expected types), reporting D-TYPE-MISMATCH for a
     /// value argument of the wrong kind and D-UNKNOWN-NAME for a label that
     /// names no parameter, and the binding rule's D-ARG-ORDER and
-    /// D-ARG-TWICE. An `inout` argument is a place, typed as one.
+    /// D-ARG-TWICE. An `inout` argument is a place, typed and checked as
+    /// one an assignment writes.
     pub fn typed_args(
         &mut self,
         callee: &str,
@@ -51,7 +52,9 @@ impl<'a> Checker<'a, '_> {
                 self.label(callee, ps, *a);
             }
             if let Some(p) = a.place() {
-                out.push(self.place(p, false));
+                // `&x` lends x to be written, so x must be writable, as an
+                // assignment's place must.
+                out.push(self.place(p, true));
                 continue;
             }
             let Some(v) = a.value() else {

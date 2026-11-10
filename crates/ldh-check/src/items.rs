@@ -102,6 +102,11 @@ impl<'a> Checker<'a, '_> {
                 self.label = format!("sprite {name}");
                 self.part_names(item, name);
             }
+            ItemKind::Enum => {
+                self.owner = Owner::Top;
+                self.label = format!("enum {name}");
+                self.names_twice(&item.enum_members(), &format!("enum {name}"));
+            }
             ItemKind::Rng => {
                 self.owner = Owner::Top;
                 self.label = format!("rng {name}");

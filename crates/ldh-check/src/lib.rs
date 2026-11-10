@@ -33,6 +33,7 @@ mod builtins;
 mod check;
 mod check_sources;
 mod const_let;
+mod counts;
 mod effects;
 mod exclusivity;
 mod expr;
@@ -105,6 +106,7 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
     diagnostics.extend(effect_diags);
     diagnostics.extend(const_let::check(&program));
     diagnostics.extend(parts_shared::check(files, &program.symbols));
+    diagnostics.extend(counts::check(files));
     // Each module used once, however many files name it (std_modules.rs).
     let mut used: Vec<&StdModule> = program.symbols.modules.values().copied().collect();
     used.sort_by_key(|m| m.module);

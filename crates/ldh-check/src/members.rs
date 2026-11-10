@@ -133,7 +133,7 @@ impl<'a> Checker<'a, '_> {
             }
             Def::Module => self.std_value(d, at, member_name),
             Def::Asset(crate::ty::AssetKind::Sprite) => {
-                self.syms.sprite_member(d, member).unwrap_or(Ty::Unknown)
+                self.sprite_field(d, member_name, at.range().0)
             }
             _ => Ty::Unknown,
         }

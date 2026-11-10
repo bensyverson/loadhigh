@@ -61,7 +61,7 @@ impl<'a> GotoStmt<'a> {
     }
 
     /// The `fade` count's value (u64::MAX when no u64 holds it); None
-    /// without `fade`. Its range is ldh-check's (D-LITERAL-RANGE).
+    /// without `fade`. Its range is ldh-check's (D-COUNT-RANGE).
     pub fn fade(&self) -> Option<u64> {
         let source = self.0.source;
         let t = self.0.tokens().find(|t| t.kind == TokenKind::Int)?;
