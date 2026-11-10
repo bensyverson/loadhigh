@@ -62,17 +62,13 @@ Under `-I` the current directory is not on `sys.path`, so `python -I -m unittest
 
 `python3 -B -I -m unittest discover -s scripts` runs 38 tests with 14 errors (`No module named 'lark'`), which reads like a broken suite. Run it as the test file's docstring says, through uv: `uv run --no-cache --with lark==1.3.1 --with interegular==0.3.3 python -B -I -m unittest discover -s scripts` (104 tests on 2026-11-08).
 
-## 2026-11-09 — An S6 subject told "use no tools" won't run `ldh check`
-
-S6's re-run had subjects read their prompt file with one Read call and told them otherwise to "use no tools … no shell". Both models then replied DONE without ever running `ldh check`, reading the toolchain as a tool, and Haiku stalled twice more asking for "a turn that allows a tool call". Say in the wrapper that `ldh check` and `ldh fix` are commands written on their own line in the reply, not tool calls (2026-11-09 S6 re-run finding ▸ Caveats).
-
 ## 2026-11-09 — The Write tool can turn a `\u` escape into its character
 
 Writing a Rust test with the literal `r#"\u2665"#` through the Write tool put the heart character itself in the file, so a test meant to hold a bad escape held a plain string and failed for the wrong reason (`crates/ldh-syntax/tests/lexer.rs`). The braced form `\u{2665}` survived. After writing escape-heavy text (LoadHigh strings, lexer tests), grep the file for the escape before trusting a red or green; fix it with `sed`.
 
 ## 2026-11-09 — `../gbcli/target/release/gbcli` is stale, and an agent's open-question numbers collide
 
-The release binary at `../gbcli/target/release/gbcli` was built on 2026-11-07 and reports protocol 1; `target/debug/gbcli` is current (protocol 5), and `gbcli` is not on `PATH` in agent shells. Point briefs at the debug binary or rebuild. Separately, two agents appending to `design/11-open-questions.md` in parallel both took numbers 30–32, and the second one's numbers were cited in thirteen files by the time it merged. Give each parallel agent its own number range in the brief.
+The release binary at `../gbcli/target/release/gbcli` was built on 2026-11-07 and reports protocol 1 (still so on 2026-11-10); `target/debug/gbcli` is the current build, and `gbcli` is not on `PATH` in agent shells. Point briefs at the debug binary or rebuild. Separately, two agents appending to `design/11-open-questions.md` in parallel both took numbers 30–32, and the second one's numbers were cited in thirteen files by the time it merged. Give each parallel agent its own number range in the brief.
 
 ## 2026-11-09 — rule: a brief that names a design part must also name the guide that part calls binding
 
@@ -88,7 +84,7 @@ The release binary at `../gbcli/target/release/gbcli` was built on 2026-11-07 an
 
 ## 2026-11-09 — A ruling can be ruled and not yet in the design parts
 
-The Twenty-sixth round ruled byte angles, `rotated`, `angle_of` and `raster NAME` as a scene setting a day before leaf `MtMvWz` applied them (2026-11-10), and in that day the shmup kernel's design, written from the parts, proposed three built-ins that duplicated the ruling. Questions 70, 79 and 80 are ruled and only partly applied the same way. Before proposing a name or filing an open question, grep the rulings log and `job ls` for the gap's id (`G43`, `G51`), not only the design parts.
+A round of rulings can sit in the rulings log for a day before a leaf applies it to the design parts, and a design written from the parts in that gap duplicates it (the shmup kernel proposed three built-ins the Twenty-sixth round had already ruled). On 2026-11-10 the Fortieth round (leaf `pdoED6`) and parts of questions 70 and 79 are in that state. Before proposing a name or filing an open question, grep the rulings log and `job ls` for the gap's id (`G43`, `G51`), not only the design parts.
 
 ## 2026-11-10 — A clean `ldh check` proves parsing and names, not types; a new kernel's example checks only joined to its kernel
 
