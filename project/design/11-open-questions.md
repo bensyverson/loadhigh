@@ -292,7 +292,9 @@ Rulings ▸ Twenty-eighth round 10 made `struct` a recognized slip (D-RECORD-SPE
 
 > **Ruled:** (a) ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-ninth round 9). Applied in 04 ▸ 7, Revision 18.
 
-### 49. Where the platformer's F1–F8 live (found 2026-11-09, leaf l3pgqW) — open
+### 49. Where the platformer's F1–F8 live (found 2026-11-09, leaf l3pgqW) — ruled
+
+**Ruled 2026-11-10 (rulings ▸ Thirty-fourth round 8: option (a)).** Not yet applied.
 
 05 ▸ std.platformer says "Specs F1–F8 are the kernel's tests, written as `test` blocks in the kernel's module and run by `ldh test --std`". They cannot be: every one names the game's `Hero`, `walkers`, `level`, `coins` or `lives`, and starts `in Level`, so they exist only in a game that uses the kernel. They are now `test` blocks in `fixtures/programs/plat.ldh`, as in `spikes/s4/platformer.ldh`. Options: (a) **F1–F8 are the example platformer's tests (the game `ldh new --kernel platformer` makes, and the fixture); `ldh test --std` runs tests that each std module carries against a small fixture game embedded beside it in `ldh-std`**; (b) a std module may declare a fixture game for its own tests inline; (c) drop `--std`. **Recommendation: (a)**, and 05's sentence corrected to say so; what a std module's own test fixture looks like waits for the first such test.
 
@@ -340,13 +342,17 @@ Rulings ▸ Twenty-eighth round 8 made a by-value argument a reference for the l
 
 **Recommendation:** a task copies its by-value arguments into its frame at the call (06 ▸ Frames already nests a task's frame in its caller's); only a `fn` or `proc` borrows. Then ruling 38's refusal applies to procs and fns only, and a pattern keeps the origin it was given.
 
-### 67. Un-park 16-bit positions per kind for the shmup? (found 2026-11-09, leaf k4N9jX) — open
+### 67. Un-park 16-bit positions per kind for the shmup? (found 2026-11-09, leaf k4N9jX) — ruled
+
+**Ruled 2026-11-10 (rulings ▸ Thirty-fourth round 6: measure first).** Not yet applied.
 
 The backlog's "16-bit positions per kind" (2026-11-07) waits on a measured need. S7 measured a collision pair at 58–63 M-cycles at 24 bits and put a 16-bit one at about 40 [I]. The example shmup at its fullest (32 enemy bullets, 8 shots, 8 foes) is estimated at 110% of a frame at 24 bits and 78% at 16 ([05-kernel-shmup.md](05-kernel-shmup.md) ▸ Cost; estimates, ±40%).
 
 **Options:** (a) un-park it, as an opt-in per kind for actors that stay near the screen, designed before the example games are built; (b) leave it, and let the example shmup slow down at its fullest, which the tick model allows; (c) measure first, when the backend can run the kernel. **Recommendation:** (c), then (a) if the measurement agrees: the estimate is too loose to design a language feature on.
 
-### 68. The canvas: a declaration, a handle and pixel built-ins (found 2026-11-09, leaf oEJ1fu) — open
+### 68. The canvas: a declaration, a handle and pixel built-ins (found 2026-11-09, leaf oEJ1fu) — ruled
+
+**Ruled 2026-11-10 (rulings ▸ Thirty-fourth round 7: as proposed; clip silently, `fill` not `wipe`, an impossible canvas is a compile-time error).** Not yet applied.
 
 Ben chose the drawing app and the canvas service under it (rulings ▸ Twenty-ninth round 13). Its surface is new language, so it is put for a ruling before any part states it: [05-kernel-draw.md](05-kernel-draw.md) holds the whole proposal and the kernel written against it.
 
@@ -366,7 +372,9 @@ S4's gap G50. A band's table has 72 to 144 entries and the racer's largest 5,256
 
 **For Ben:** the spelling; and whether the rule is allowed outside a top-level `let`, where it is a run-time loop.
 
-### 70. What do two raster bands in one scene mean? (found 2026-11-10, leaf VUhtxg) — open
+### 70. What do two raster bands in one scene mean? (found 2026-11-10, leaf VUhtxg) — ruled
+
+**Ruled 2026-11-10 (rulings ▸ Thirty-third round 4): as recommended, relaxed:** several bands per target are allowed when their lines do not overlap; the same target on the same line twice is the error. The two-write timing is to be measured. Not yet applied.
 
 The Twenty-sixth round made `raster NAME` a scene setting, and the [triage](../2026-11-09-invented-names-triage.md) it adopted left two settings on one target to "a new code". The racer needs `scroll.x` and `scroll.y` on the same 72 lines.
 
@@ -374,7 +382,9 @@ The Twenty-sixth round made `raster NAME` a scene setting, and the [triage](../2
 
 **For Ben:** whether one band per target is the right limit; and whether the second write's margin, about 6 M-cycles by arithmetic, is acceptable to design on before it is measured.
 
-### 71. Does a sprite frame cost an object for an empty cell? (found 2026-11-10, leaf VUhtxg) — open
+### 71. Does a sprite frame cost an object for an empty cell? (found 2026-11-10, leaf VUhtxg) — ruled
+
+**Ruled 2026-11-10 (rulings ▸ Thirty-fourth round 1: option (a)).** Not yet applied.
 
 S4's gap G47. Scaling by depth is frames of one sprite, which needs nothing new, but a 32 × 16 sprite is four objects in every frame as the design stands, so five far cars put 20 objects on lines that show 10.
 
@@ -384,29 +394,41 @@ S4's gap G47. Scaling by depth is frames of one sprite, which needs nothing new,
 
 ### 74. How a program plays the sound channels (found 2026-11-10, leaf `5vUXyz`) — open
 
+> Direction 2026-11-10 (rulings ▸ Thirty-fourth round 9): effects are tiny songs on several voices that steal the voices they need. Whether `std.sound` stands as proposed is pending.
+
 The whole proposal is [05-kernel-tracker.md](05-kernel-tracker.md).
 
 The tracker needs to set pitch, duty, envelope, length, sweep, the wave's shape, noise, pan and volume itself. Options: (a) **`std.sound`, a `std` module in LoadHigh whose calls write an image of the voices that the VBlank handler applies with each published frame**, in typed terms (a pitch in 256ths of a semitone, an `Env` record, enums), with one small routine added to the hardware layer; (b) the same calls, but each writes its registers at the statement: simpler, but a note's start then wanders with the tick's load, a tick can write a voice many times, and the oracle has to match writes scattered through the frame; (c) built-in statements (`strike pulse1 …`), which add grammar for what a module already says; (d) nothing new: the raw registers through `use std.hw.gb.reg` (05 ▸ Hardware access), which is register names and magic numbers, `dmg` only, and warns on every write. **Recommendation: (a).** It is general, not for the tracker alone: sound toys, a rhythm game's hit sounds, a racer's engine note tuned every tick, and effects built in code all use it. The pitch unit is part of this question: 256ths of a semitone keeps notes, slides and vibrato in one integer and the same on a second target; the alternatives are the machine's period values (exact, but `dmg` only and uneven across the range) or `fx` semitones (cannot hold a `u8` note above 127 without a checked conversion).
 
 ### 75. Who owns a voice when music and effects also play (found 2026-11-10, leaf `5vUXyz`) — open
 
+> Direction 2026-11-10 (rulings ▸ Thirty-fourth round 9): an effect steals its voices for its length with no declaration and the music keeps its time. Whether `voices` remains for a program that plays voices directly is pending.
+
 hUGEDriver writes every channel it is not told to leave. Options: (a) **a scene declaration, `voices pulse2, noise` or `voices all`: those voices are the program's in that scene, effects borrow from the music, music has the rest, and the driver is linked only when a `song` is declared**; (b) the same declaration once for the whole program, in the `game` header: one rule fewer at scene changes, but a rhythm game cannot give its title music all four voices; (c) a claim and release at run time (`sound.claim(.pulse2)`): most flexible, and nothing is known statically, so no check and no budget line; (d) a program that uses `std.sound` has no music driver at all: simplest, and it rules out a hit sound over a song, the rhythm game's case. **Recommendation: (a).** It is the form `sprites cycle` took for the same reason: a fixed fact the checker and `ldh budget` can read.
 
 ### 76. Hexadecimal in a text template (found 2026-11-10, leaf `5vUXyz`) — open
+
+> Waits on leaf `ngJ8lC` (rulings ▸ Thirty-fourth round 10): the music app is not to be a hex tracker.
 
 03 ▸ Templates has decimal formats only. A tracker shows bytes in hex, and so would a level editor, a memory viewer, a debug overlay or a color value. Options: (a) **add `{n:x}` and `{n:02x}`, upper-case digits**; (b) leave it: a 16-row table of digit texts works today, as this part's bodies show, at one long template a row. **Recommendation: (a)**; it is a format in the hole grammar and a digit loop the runtime already has for decimal.
 
 ### 77. What `play` is underneath (found 2026-11-10, leaf `5vUXyz`) — open
 
+> Direction 2026-11-10 (rulings ▸ Thirty-fourth round 9): an effect is a tiny song, several voices and many notes; the part is to be revised.
+
 05 ▸ Audio glue gives effects one sentence, 09 sketches a `.sfx` text of register-level steps, and gbcli has not built that format. With `std.sound` in the design there are two ways to play an effect. Options: (a) **an effect is a short list of timed strikes in `std.sound`'s terms, run by a `std` player through the same image, on a voice borrowed from the music**: one path to the registers, the oracle compares effects as it compares the tracker, and an effect works in a program with no driver; (b) effects stay with the music driver's side, as the sketch has it, and `std.sound` is a separate path beside them: two writers to reason about per voice. **Recommendation: (a)**, decided when effects are next worked on; nothing in the tracker depends on it, since the tracker plays no effects.
 
-### 79. A raster target that blanks lines, `show` (found 2026-11-10, leaf ETnBkt) — open
+### 79. A raster target that blanks lines, `show` (found 2026-11-10, leaf ETnBkt) — ruled
+
+**Ruled 2026-11-10 (rulings ▸ Thirty-fourth round 2: option (a)).** Not yet applied.
 
 The whole proposal is [05-kernel-rogue.md](05-kernel-rogue.md); "this part" in questions 79 to 81 means it.
 
 **What.** The roguelike's wipes between floors need to blank screen lines, and a band can only scroll them (04 §7: `scroll.x`, `scroll.y`). **Options.** (a) A third target, `raster NAME show { lines A..B: BOOL }`: false blanks the line (background, fixed layer and sprites) to the color a `cut` shows; wipes are then pattern tables in `std.wipes` and a `u8` the author moves; a test-only `show_at(line)` reads it. (b) A statement, `cut wipe NAME N { … }`, with the patterns built into the runtime: one line for the author and a timeline as exact as `cut fade`'s, but new syntax, a closed list of patterns, and nothing for letterboxes or reveals. (c) Nothing new: a wipe that scrolls each line to a blank row of the map, with the author hiding every sprite by hand and keeping a blank row in every map. **Recommend (a).** It is one word, it is general (letterbox bars, a row-by-row reveal, a power-down, a blank bar in a split screen), and a wipe across a `goto` falls out of the implicit cut with no new rule (this part ▸ A wipe across a scene change). It asks six things of the raster service (W1–W6), of which W3, an idle band costing nothing, decides whether it is affordable. (b) can be added later as sugar over (a).
 
 ### 80. Four things 04 does not say about writing a map (found 2026-11-10, leaf ETnBkt) — open
+
+> Sentences 1 to 3 are ruled (rulings ▸ Thirty-fourth round 3). Sentence 4 is pending: Ben asked why a generated map should be limited more than an authored one, and the integrator now recommends the streamer read a `ram` map's shadow.
 
 **What.** The big boss draws a picture over a `ram` map and later puts the map back, and a generated floor may be larger than the hardware's map. Four cases are unstated. **Recommend stating each as follows:**
 
@@ -423,9 +445,13 @@ Sentences 1 and 2 are needed by `std.bigsprite`; 3 and 4 only widen what the rog
 
 ### 82. A positional argument after a labeled one (found 2026-11-10, review of 42de835) — open
 
+> Pending (rulings ▸ Thirty-fourth round 11): Ben offered all-labeled arguments; the integrator recommends positional first, then labeled.
+
 03 ▸ Callables states no rule. Today, with `proc p(a: u8, b: u8 = 0)`, the call `p(b: 3, 1)` binds the `1` to `b` by position and reports D-ARG-COUNT for `a`, and `p(1, a: 3)` binds `a` twice and checks clean (`crates/ldh-check/src/args.rs` ▸ `param_for`; probe `rv1_positional_after_label`). **Options:** (a) **a positional argument after a labeled one is an error**, and so is binding one parameter twice, as in Swift; (b) positional arguments fill the unlabeled parameters left to right, whatever labels precede them. **Recommendation:** (a): it keeps a call readable left to right and needs no binding rule to learn.
 
-### 83. The range of an rng stream's seed (found 2026-11-10, review of ea473b6) — open
+### 83. The range of an rng stream's seed (found 2026-11-10, review of ea473b6) — ruled
+
+**Ruled 2026-11-10 (rulings ▸ Thirty-fourth round 4: a seed is 1 to 65535).** Not yet applied.
 
 `rng NAME seeded N` takes an integer literal and no part gives its type. The stream's state is a `u16`, so `rng bag seeded 65536` is accepted and is state 0, the seed the Twenty-eighth round made an error (probe `a_seed_that_wraps_to_zero_in_u16_is_refused`, ignored). **Recommendation:** the seed is a `u16` literal from 1 to 65535; anything else is D-LITERAL-RANGE, with 0 staying D-RNG-SEED-ZERO. Question 81's `reseed(n: u16)` would take the same range.
 
@@ -435,6 +461,8 @@ Sentences 1 and 2 are needed by `std.bigsprite`; 3 and 4 only widen what the rog
 
 Twenty-ninth round 11 says two bare literals with no context "take the literal default, `u8`", and the checker range-checks them against it: `let dx = rand(-1, 1)` is D-LITERAL-RANGE, and so is `let big = rand(0, 300)` later stored in a `u16`. A plain `let b = -1` or `let a = 300` is accepted, since 03 promotes a literal-only initializer by its first use. **Options:** (a) **`rand` on two bare literals is typed as a bare literal is**, by its first use, with no check against `u8`; (b) keep the letter of the ruling, so a signed or wide random `let` needs an annotation (`let dx: i8 = rand(-1, 1)`). **Recommendation:** (a): the ruling's own sentence was "rand types as a literal does", and a random signed step is a common idiom. Tests `rand_of_a_negative_literal_with_no_context_is_out_of_range` and `rand_of_literals_with_no_context_is_u8` pin (b) today.
 
-### 85. A `let` of a union's only variant (found 2026-11-10, review of c1dae46) — open
+### 85. A `let` of a union's only variant (found 2026-11-10, review of c1dae46) — ruled
+
+**Ruled 2026-11-10 (rulings ▸ Thirty-fourth round 5: option (a), it stays an error).** Not yet applied.
 
 D-LET-REFUTABLE is decided "by the pattern's shape alone" (03, Revision 20), so `let .Only(v) = w` on a one-variant union and `let .solo = o` on a one-member enum are errors though they cannot fail. Question 39's recommendation said such patterns "need not be special-cased". **Options:** (a) **leave it**: the shape rule is simple, the case is rare and `if let` works; (b) count a pattern naming a type's only variant as irrefutable. **Recommendation:** (a), confirmed by Ben since the checker's contract is no false errors and this is one by the letter.
