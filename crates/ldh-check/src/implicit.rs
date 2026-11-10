@@ -77,7 +77,13 @@ impl<'a> Checker<'a, '_> {
     /// The type of `e` against `want`, or None to type it as usual.
     fn expecting_inner(&mut self, e: Expr<'a>, want: &Ty) -> Option<Ty> {
         Some(match e {
-            Expr::Member(m) => self.implicit_member(m, want),
+            Expr::Member(m) => {
+                let ty = self.implicit_member(m, want);
+                if let Some(name) = m.name() {
+                    self.bare_variant_value(m.syntax(), want, name);
+                }
+                ty
+            }
             Expr::Call(c) => match c.callee() {
                 // `rand` types as a literal does (rulings ▸ Twenty-ninth
                 // round 11): its literal bounds take an integer expected

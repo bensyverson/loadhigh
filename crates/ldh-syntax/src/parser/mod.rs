@@ -59,6 +59,7 @@ pub(crate) fn parse_tokens(
         term_used: false,
         type_closer: None,
         panicking: false,
+        arm_if: false,
         depth: 0,
         lex_error_starts: lex_errors.iter().map(|e| e.start).collect(),
         deep_item: false,
@@ -95,6 +96,9 @@ pub(crate) struct Parser<'a> {
     /// The `sig` index of a `>` that closed a `ring<…>` type.
     type_closer: Option<usize>,
     panicking: bool,
+    /// The expression about to be parsed is a match arm's body that starts
+    /// with `if`; taken by that if expression (conditional.rs ▸ if_expr).
+    arm_if: bool,
     /// How many [`Parser::nest`] levels enclose the current token.
     depth: usize,
     /// Where each lex error starts, in order: the tokens already reported.
@@ -230,6 +234,13 @@ impl<'a> Parser<'a> {
             self.bump();
         }
         at
+    }
+
+    /// Eats a `.` only where it touches the operand before it: a path's or
+    /// a place's dot. A spaced one is left for the caller's error, as
+    /// ldh.lark's postlexer retags it LDOT, which no path takes.
+    pub fn eat_touching_dot(&mut self) -> bool {
+        self.dot_touches_operand() && self.eat(TokenKind::Dot)
     }
 
     pub fn eat_word(&mut self, word: &str) -> bool {

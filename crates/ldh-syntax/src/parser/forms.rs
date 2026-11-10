@@ -64,7 +64,7 @@ pub(super) fn place(p: &mut Parser) {
     p.name();
     p.start_at(cp, N::Place);
     loop {
-        if p.eat(T::Dot) {
+        if p.eat_touching_dot() {
             p.name();
         } else if p.eat(T::LBrack) {
             expr(p);
@@ -80,7 +80,7 @@ pub(super) fn place(p: &mut Parser) {
 pub(super) fn path(p: &mut Parser) {
     node(p, N::Path, |p| {
         p.name();
-        while p.eat(T::Dot) {
+        while p.eat_touching_dot() {
             p.name();
         }
     });

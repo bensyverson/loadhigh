@@ -414,7 +414,9 @@ catalog! {
     StatementInArm = "D-STATEMENT-IN-ARM", Never,
         "{word} starts a statement; a match arm's body is an expression or a block",
         "write the statement in a block: {{ {word} … }}",
-        [("word", "return")];
+        [("word", "return")],
+        also "{word} starts a statement; an if standing as a match arm's body is an expression, and its branches are values",
+        [("word", "break")];
     Syntax = "D-SYNTAX", Never,
         "unexpected {found}; expected {expected}",
         "rewrite the code here as the grammar allows (02-grammar)",
@@ -528,7 +530,9 @@ catalog! {
     PartNameTaken = "D-PART-NAME-TAKEN", Never,
         "part {part} of sprite {sprite} has the name of {other}",
         "rename the part",
-        [("part", "sing"), ("sprite", "lead"), ("other", "its frame sing")];
+        [("part", "sing"), ("sprite", "lead"), ("other", "its frame sing")],
+        also "{kind} pending of sprite {sprite} has the name of its built-in pending, which a sprite with parts has",
+        [("kind", "frame"), ("sprite", "lead")];
     CountRange = "D-COUNT-RANGE", Never,
         "{form} {value} is out of range: it counts ticks from {min} to {max}",
         "write a count from {min} to {max}",

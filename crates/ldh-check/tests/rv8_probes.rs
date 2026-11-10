@@ -1,5 +1,5 @@
-//! Probes of the review of 638f08a (rv8). Each is red until its finding is
-//! fixed; the ignore names the finding.
+//! Probes of the review of 638f08a (rv8), each red until its finding was
+//! fixed (leaf yLYYMw); each doc comment names its finding.
 
 fn parse_ok(src: &str) -> ldh_syntax::Parse {
     let parse = ldh_syntax::check("t.ldh", src);
@@ -24,7 +24,7 @@ fn has(src: &str, want: &str) {
     );
 }
 
-// ---- Findings: each probe is red until fixed ------------------------------
+// ---- Findings ---------------------------------------------------------------
 
 /// A payload variant written without its payload, `.Move` or `Act.Move`
 /// where `Move(by: i8)` has no default, builds an `Act` whose `by` was
@@ -35,7 +35,6 @@ fn has(src: &str, want: &str) {
 /// a variant that is not called without looking at its fields; only a
 /// call reaches variant_args.rs.
 #[test]
-#[ignore = "rv8 finding M1: a payload variant written without its payload is accepted"]
 fn a_payload_variant_written_without_its_payload_is_refused() {
     for init in [".Move", "Act.Move"] {
         has(
@@ -53,7 +52,6 @@ fn a_payload_variant_written_without_its_payload_is_refused() {
 /// label. Cause: items.rs runs `names_twice` over the variants' names
 /// only, never over each variant's fields.
 #[test]
-#[ignore = "rv8 finding L1: a payload field named twice is accepted"]
 fn a_payload_field_named_twice_is_refused() {
     has(
         "union V { C(n: u8, n: u8), D }\nscene Main {\n  var v: V = .D\n  wait 1\n}\n",
@@ -61,19 +59,25 @@ fn a_payload_field_named_twice_is_refused() {
     );
 }
 
-/// On a parted sprite with a frame named `pending`, `lead.pending` is now
-/// the frame (04 Revision 29), so writing it is accepted: before 638f08a
-/// it was D-BUILTIN-READONLY, and a write to a frame is refused by nothing
-/// (a sprite's frame is untyped as a place). The checker should refuse
-/// something here: the write, or the frame's name, which hides the
-/// built-in a parted sprite's program waits on.
-/// Cause: parts.rs `sprite_member` returns None for a frame before the
-/// `pending` rule, and write.rs gives an untyped sprite member no check.
+/// rv8 finding L2. On a parted sprite with a frame named `pending`,
+/// `lead.pending` is the frame (04 Revision 29), so writing it was
+/// accepted: before 638f08a it was D-BUILTIN-READONLY, and a write to a
+/// frame is refused by nothing (a sprite's frame is untyped as a place).
+/// The probe asked only for some diagnostic. As built (the builder's
+/// choice awaiting Ben, open question 113, option a), the frame's name is
+/// refused at its declaration, D-PART-NAME-TAKEN's second wording, since
+/// it hides the built-in a parted sprite's program waits on; the write
+/// then names the frame and adds nothing. So the probe now pins that
+/// refusal and that it is the only one.
 #[test]
-#[ignore = "rv8 finding L2: a frame named pending on a parted sprite hides the built-in silently"]
 fn writing_a_parted_sprites_frame_named_pending_is_refused() {
     let got = names(
         "sprite lead 16x16 (rest, pending) part hat (bare, wide)\nscene Main {\n  lead.hat = .wide\n  lead.pending = true\n  wait 1\n}\n",
     );
-    assert!(!got.is_empty(), "want a diagnostic, got none");
+    assert_eq!(
+        got,
+        vec![
+            "D-PART-NAME-TAKEN frame pending of sprite lead has the name of its built-in pending, which a sprite with parts has"
+        ]
+    );
 }

@@ -142,16 +142,22 @@ fn pending_on_a_sprite_without_parts_or_such_a_frame_is_still_unknown() {
 }
 
 #[test]
-fn a_parts_enum_written_as_a_value_reads_as_a_declared_enums_name_does() {
+fn a_parts_enum_written_as_a_value_is_unknown() {
     // It was D-PART-TYPE-WRITTEN, retired by rulings ▸ Thirty-ninth round 3
     // (open question 96, option b): a part's enum is a type like any enum,
-    // so its name alone as a value gets what `Mood` alone gets.
+    // and a type is no value, so its name alone where a value stands is
+    // D-UNKNOWN-NAME, the part's field suggested (review rv9, F3).
     let actor = |value: &str| {
         format!(
-            "enum Mood {{ calm }}\nsprite lead 16x16 (rest) part hat (bare, wide)\nactor Singer 16x16 sprite lead {{\n  frame = {value}\n  wait 1\n}}\nscene Main {{\n  spawn Singer\n  wait 1\n}}\n"
+            "sprite lead 16x16 (rest) part hat (bare, wide)\nactor Singer 16x16 sprite lead {{\n  frame = {value}\n  wait 1\n}}\nscene Main {{\n  spawn Singer\n  wait 1\n}}\n"
         )
     };
-    assert_eq!(names(&actor("lead.Hat")), names(&actor("Mood")));
+    has(&actor("lead.Hat"), "D-UNKNOWN-NAME");
+    assert!(
+        names(&actor("lead.rest")).is_empty(),
+        "{:?}",
+        names(&actor("lead.rest"))
+    );
 }
 
 // ---- M1: every integer literal's speed is counted -------------------------

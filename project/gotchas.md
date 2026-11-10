@@ -113,3 +113,7 @@ A commit that followed a one-line change in `crates/ldh-diag` ran past the Bash 
 ## 2026-11-10 — One more call in ldh-check's `Checker::call` overflows `tests/depth.rs`
 
 Adding a single helper call (with an `Option::flatten`) to the body of `Checker::call` in `crates/ldh-check/src/expr.rs` made `right_nested_calls_and_sums_check` abort with a stack overflow in debug builds, even with the helper `#[inline(never)]`: `call` recurses once per nested call, so its own frame is the budget. Put per-call bookkeeping in a callee that already runs out of line (`std_callee` in `std_members.rs`, leaf `5vUXyz`), not in `call`, and run `cargo test -p ldh-check --test depth` after touching it.
+
+## 2026-11-10 — The Rust parser's `nth` sees past a pending TERM, `at` and `eat` do not
+
+In crates/ldh-syntax, `Parser::nth(0)` ignores TERMs while `kind()`, `at()` and `eat()` return None for a newline not yet eaten, so a recovery that skips tokens by `nth` to a `}` on the next line then calls `eat(RBrace)` eats nothing, and the arm's recovery closes the enclosing `match` at that `}` instead (leaf `yLYYMw`, `statement_in_arm_if`). Call `eat_term()` before eating a closer found by `nth`. Separately, an owner's field is written `hp: u8 = 1`; `var hp: u8` in an actor or scene body is a local of its script, so "an actor's field declared twice" means the first form.

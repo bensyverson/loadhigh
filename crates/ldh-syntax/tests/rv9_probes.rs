@@ -1,6 +1,5 @@
-//! Review rv9 of 55ad4f1, syntax side. Each probe is ignored and fails as
-//! the code stands; it asserts what scripts/ldh.lark and ldh_grammar_check
-//! decide, so it is the fix's red test.
+//! Review rv9 of 55ad4f1, syntax side. The probe was red until leaf ufD4N6
+//! fixed it; it asserts what scripts/ldh.lark and ldh_grammar_check decide.
 
 use ldh_syntax::check;
 
@@ -17,7 +16,6 @@ fn rejects(src: &str) -> bool {
 /// ldh_grammar_check refuses all four. Expressions agree (`Dir .up` there
 /// is refused by both).
 #[test]
-#[ignore = "rv9 probe: fails until ldh-syntax refuses a spaced dot in a path"]
 fn a_path_with_a_dot_after_a_space_is_refused_as_the_grammar_does() {
     for src in [
         "var x: Dir .up\n",

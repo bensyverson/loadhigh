@@ -33,7 +33,9 @@ pub(super) fn match_stmt(p: &mut Parser) {
                 } else if p.at(T::Ident) && crate::keyword::starts_statement_only(p.nth_text(0)) {
                     p.statement_in_arm();
                 } else {
+                    p.arm_if = p.at_word("if");
                     expr(p);
+                    p.arm_if = false;
                 }
             });
             if !p.at_term() && !p.at(T::Comma) && !p.at(T::RBrace) && !p.at_eof() {

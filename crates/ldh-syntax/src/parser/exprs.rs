@@ -5,7 +5,7 @@
 use ldh_diag::{Code, Diagnostic};
 
 use super::Parser;
-use super::conditional::{Conditional, conditional};
+use super::conditional::{Conditional, conditional, if_expr};
 use super::forms::{args_paren, ty};
 use super::items::node;
 use super::stmts::wait_expr;
@@ -315,7 +315,10 @@ fn primary(p: &mut Parser) -> bool {
         Some(T::Ident) => match p.text() {
             "true" | "false" | "none" | "back" => node(p, N::Literal, |p| p.bump()),
             "map" => node(p, N::SceneMap, |p| p.bump()),
-            "if" => return p.nest(if_expr),
+            "if" => {
+                let in_arm = std::mem::take(&mut p.arm_if);
+                return p.nest(|p| if_expr(p, in_arm));
+            }
             w if is_reserved(w) => {
                 p.misplaced_reserved_word();
             }
@@ -377,26 +380,4 @@ fn array_rule(p: &mut Parser) {
         p.eat_term();
         p.expect(T::RBrack, "`]`");
     });
-}
-
-/// `if expr { expr TERM? } else ({ expr TERM? } | if_expr)`.
-fn if_expr(p: &mut Parser) {
-    node(p, N::IfExpr, |p| {
-        p.bump();
-        expr(p);
-        braced_expr(p);
-        p.expect_word("else");
-        if p.at_word("if") {
-            p.nest(if_expr);
-        } else {
-            braced_expr(p);
-        }
-    });
-}
-
-fn braced_expr(p: &mut Parser) {
-    p.expect(T::LBrace, "`{`");
-    expr(p);
-    p.eat_term();
-    p.expect(T::RBrace, "`}`");
 }

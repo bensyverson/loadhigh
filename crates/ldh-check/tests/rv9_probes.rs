@@ -1,7 +1,7 @@
 //! Review rv9 of 55ad4f1 (rulings ▸ Thirty-ninth round 3 and 4, open
-//! questions 96 and 97), checker side. Each probe is ignored and fails as
-//! the code stands; it asserts the behavior a fix should give, so it is the
-//! fix's red test. Helpers follow thirty_ninth_round.rs.
+//! questions 96 and 97), checker side. Each probe was red until leaf
+//! ufD4N6 fixed its finding; it asserts the behavior the fix gives.
+//! Helpers follow thirty_ninth_round.rs.
 
 use ldh_diag::Diagnostic;
 
@@ -39,7 +39,6 @@ const TWO: &str = "sprite lead 16x16 (rest) part hat (eighth, quarter, half)\nsp
 /// not exhaustive (03 ▸ Unions, Revision 19); 03 Revision 30 says a part's
 /// variant is written qualified "as `Dir.up` is".
 #[test]
-#[ignore = "rv9 probe: fails until qualified part-variant patterns are checked"]
 fn a_match_arm_of_another_sprites_part_enum_is_a_mismatch() {
     let src = format!(
         "{TWO}proc p() {{\n  match lead.hat {{\n    harmony.Hat.eighth => {{}}\n    harmony.Hat.quarter => {{}}\n    harmony.Hat.half => {{}}\n  }}\n}}\n"
@@ -55,7 +54,6 @@ fn a_match_arm_of_another_sprites_part_enum_is_a_mismatch() {
 
 /// As above, with two parts of one sprite whose variants share names.
 #[test]
-#[ignore = "rv9 probe: fails until qualified part-variant patterns are checked"]
 fn a_match_arm_of_another_part_of_the_same_sprite_is_a_mismatch() {
     let src = "sprite lead 16x16 (rest) part hat (bare, wide) part trick from \"t.png\" (bare, wide)\nproc p() {\n  match lead.hat {\n    lead.Trick.bare => {}\n    lead.Trick.wide => {}\n  }\n}\n";
     assert_eq!(of(src, "D-TYPE-MISMATCH").len(), 2, "{:?}", all(src));
@@ -64,7 +62,6 @@ fn a_match_arm_of_another_part_of_the_same_sprite_is_a_mismatch() {
 
 /// The same gap in an `if let` pattern (patterns.rs `bind_pattern`).
 #[test]
-#[ignore = "rv9 probe: fails until qualified part-variant patterns are checked"]
 fn an_if_let_pattern_of_another_sprites_part_enum_is_a_mismatch() {
     let src = format!(
         "{TWO}proc p() {{\n  if let harmony.Hat.eighth = lead.hat {{\n    lead.hat = .half\n  }}\n}}\n"
@@ -77,7 +74,6 @@ fn an_if_let_pattern_of_another_sprites_part_enum_is_a_mismatch() {
 /// segments only), where `Mood.nosuch` and `lead.Hat.nosuch` in an
 /// expression are D-UNKNOWN-NAME. Recorded by the builder as a gap.
 #[test]
-#[ignore = "rv9 probe: fails until qualified part-variant patterns are checked"]
 fn a_match_arm_naming_a_variant_the_part_lacks_is_unknown() {
     let src = "sprite lead 16x16 (rest) part hat (bare, wide)\nproc p() {\n  match lead.hat {\n    lead.Hat.bare => {}\n    lead.Hat.wide => {}\n    lead.Hat.nosuch => {}\n  }\n}\n";
     assert_eq!(of(src, "D-UNKNOWN-NAME").len(), 1, "{:?}", all(src));
@@ -89,7 +85,6 @@ fn a_match_arm_naming_a_variant_the_part_lacks_is_unknown() {
 /// `sprite_lacks` returns None for every member but `pending`. The write
 /// sets nothing a program can read.
 #[test]
-#[ignore = "rv9 probe: fails until a write to a part's enum name is refused"]
 fn writing_to_a_parts_enum_name_is_refused() {
     let src = "sprite lead 16x16 (rest) part hat (bare, wide)\nproc p() {\n  lead.Hat = .wide\n}\n";
     assert!(!all(src).is_empty(), "lead.Hat = .wide checks clean");
@@ -99,7 +94,6 @@ fn writing_to_a_parts_enum_name_is_refused() {
 /// 55ad4f1 (D-PART-TYPE-WRITTEN), now Unknown and silent, as `Mood` alone
 /// is (the builder's gap 4). rv7_fixes.rs pins only that the two agree.
 #[test]
-#[ignore = "rv9 probe: fails until an enum's name as a value is refused"]
 fn a_parts_enum_named_as_a_value_is_refused() {
     let src =
         "sprite lead 16x16 (rest) part hat (bare, wide)\nproc p() {\n  let x: u8 = lead.Hat\n}\n";

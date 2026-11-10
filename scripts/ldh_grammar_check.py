@@ -476,18 +476,21 @@ def build_parser(grammar_text=None, debug=False, strict=False):
 
         def process(self, stream):
             # Streaming on purpose: the contextual lexer must not run ahead of the parser.
-            # The last few tokens handed to the parser are kept for check_code's diagnostics.
+            # The last few tokens handed to the parser are kept for check_code's diagnostics,
+            # and all of them in `history`, for the one that must look back past a branch's
+            # condition (_in_arms_if_branch).
             # A resumed parse (check_code's retry) calls this again mid-file: the newline
             # rule goes on, its state kept, from the token fed in place of the keyword.
             resume, self.resume = getattr(self, "resume", None), None
             if resume is None:
-                self.recent, self.state = [], NewlineState()
+                self.recent, self.history, self.state = [], [], NewlineState()
                 self.state.text = getattr(self, "text", None)
             else:
                 self.state.prev = resume
             toks = (Tok(t.type, str(t), t.line, t.column, t.end_pos) for t in stream)
             for t in terminate(toks, self.state):
                 self.recent = self.recent[-2:] + [t]
+                self.history.append(t)
                 yield Token(t.type, t.value, line=t.line, column=t.column)
 
     class LdhLark(Lark):
@@ -682,6 +685,9 @@ def check_code(parser, code):
             before = _before_failure(e, getattr(parser.options.postlex, "recent", []))
             if got.value in STATEMENT_ONLY and before and before[-1].value == "=>":
                 return _statement_in_arm(got)
+            history = _before_failure(e, getattr(parser.options.postlex, "history", []))
+            if got.value in STATEMENT_ONLY and _in_arms_if_branch(history):
+                return _statement_in_arms_if(got)
             if _takes_a_name(e):
                 return str(ReservedWordError(Tok(got.type, got.value, got.line, got.column)))
             return _syntax_error(e, code)
@@ -761,6 +767,44 @@ def _statement_in_arm(tok):
     return (f"{tok.line}:{tok.column}: D-STATEMENT-IN-ARM: {tok.value} starts a statement; "
             f"a match arm's body is an expression or a block; write the statement in a block: "
             f"{{ {tok.value} … }}")
+
+
+def _in_arms_if_branch(before):
+    """True if `before`, the tokens handed to the parser before a failure, ends with the `{`
+    of a branch of an if expression that is a match arm's whole body: walking back over the
+    branch's condition (and, for an else branch or an else-if, the branches before it)
+    reaches an `if` right after `=>`. ldh-syntax's conditional.rs ▸ if_expr is told the
+    same by the arm."""
+    if not before or before[-1].value != "{" or before[-1].type in LITERAL_TYPES:
+        return False
+    depth = 0
+    for i in range(len(before) - 2, -1, -1):
+        tok = before[i]
+        if tok.type in LITERAL_TYPES:
+            continue
+        if tok.value in (")", "]", "}"):
+            depth += 1
+        elif tok.value in ("(", "[", "{"):
+            if depth == 0:
+                return False
+            depth -= 1
+        elif depth == 0 and (tok.type == "TERM" or tok.value == "=>"):
+            return False
+        elif depth == 0 and tok.value == "if":
+            prev = before[i - 1] if i > 0 else None
+            if prev is not None and prev.value == "=>":
+                return True
+            if prev is None or prev.value != "else":
+                return False
+    return False
+
+
+def _statement_in_arms_if(tok):
+    """D-STATEMENT-IN-ARM at `tok`, a statement's first word as a branch's value of an if
+    expression that is a match arm's body (open question 114, the builder's choice)."""
+    return (f"{tok.line}:{tok.column}: D-STATEMENT-IN-ARM: {tok.value} starts a statement; "
+            f"an if standing as a match arm's body is an expression, and its branches are "
+            f"values; make the arm a block: => {{ if … {{ {tok.value} … }} }}")
 
 
 def _bare_variant_after_is(e, recent):

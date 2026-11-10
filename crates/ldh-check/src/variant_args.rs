@@ -3,9 +3,13 @@
 //! bind to its parameters (arg_binding.rs), and are checked as a call's
 //! are (args.rs): D-TYPE-MISMATCH for a value of the wrong kind,
 //! D-UNKNOWN-NAME for a label naming no field, D-ARG-COUNT for a field
-//! left unbound or an argument too many.
+//! left unbound or an argument too many. Also D-ARG-COUNT for `Act.Idle()`,
+//! parentheses on a variant that has no payload, and for `.Move` written
+//! as a value with no payload where a field has no default (a pattern or
+//! an `is` test needs none, 03 ▸ Unions).
 
-use ldh_syntax::ast::{Arg, CallExpr, Expr, Name};
+use ldh_diag::Code;
+use ldh_syntax::ast::{Arg, CallExpr, Expr, Name, Node};
 
 use crate::arg_binding::param_for;
 use crate::check::Checker;
@@ -19,15 +23,7 @@ impl<'a> Checker<'a, '_> {
     /// of variant `name` of the union `want` names. Where that is not a
     /// known variant, each argument is typed with no expectation.
     pub(crate) fn variant_args(&mut self, c: CallExpr<'a>, want: &Ty, name: Option<Name<'a>>) {
-        let variant = match (Members::of(want), name) {
-            (Some(Members::Union(u)), Some(n)) => self
-                .syms
-                .unions
-                .get(u)
-                .and_then(|vs| vs.iter().find(|v| v.name == n.text))
-                .map(|v| (format!("{u}.{}", n.text), v.fields.clone())),
-            _ => None,
-        };
+        let variant = self.variant_fields(want, name);
         let args: Vec<Arg<'a>> = c.args().collect();
         let Some((callee, fields)) = variant else {
             for a in &args {
@@ -43,6 +39,10 @@ impl<'a> Checker<'a, '_> {
             }
             return;
         };
+        if fields.is_empty() && args.is_empty() {
+            self.parens_on_bare_variant(c, &callee);
+            return;
+        }
         self.arg_binding(&callee, &fields, &args);
         for (i, a) in args.iter().enumerate() {
             self.label(&callee, &fields, *a);
@@ -63,6 +63,52 @@ impl<'a> Checker<'a, '_> {
             }
         }
         self.arg_count(c.syntax(), &callee, &fields, &args);
+    }
+
+    /// Variant `name` of the union `want` names, as `Union.name`, with its
+    /// payload's fields; None where it is not a known variant.
+    fn variant_fields(
+        &self,
+        want: &Ty,
+        name: Option<Name<'a>>,
+    ) -> Option<(String, Vec<crate::symbols::FieldSig<'a>>)> {
+        let (Some(Members::Union(u)), Some(n)) = (Members::of(want), name) else {
+            return None;
+        };
+        let v = self.syms.unions.get(u)?.iter().find(|v| v.name == n.text)?;
+        Some((format!("{u}.{}", n.text), v.fields.clone()))
+    }
+
+    /// D-ARG-COUNT for `Act.Idle()`: the variant has no payload, so it is
+    /// written without parentheses.
+    fn parens_on_bare_variant(&mut self, c: CallExpr<'a>, callee: &str) {
+        let written = c.callee().map_or(callee, |e| e.syntax().text());
+        let remedy = format!("write {written}, without parentheses");
+        let (start, end) = c.syntax().range();
+        let d = self
+            .diagnostic(
+                Code::ArgCount,
+                start,
+                end,
+                &[
+                    ("callee", callee),
+                    ("takes", "no payload"),
+                    ("passes", "an empty ()"),
+                ],
+            )
+            .with_remedy(remedy);
+        self.out.diags.push(d);
+    }
+
+    /// `.Move` or `Act.Move` as a value, at `node`: D-ARG-COUNT naming the
+    /// payload's fields that have no default, as `.Move()` would be. A
+    /// variant whose every field has a default is whole bare.
+    pub(crate) fn bare_variant_value(&mut self, node: Node<'a>, want: &Ty, name: Name<'a>) {
+        if let Some((callee, fields)) = self.variant_fields(want, Some(name))
+            && !fields.is_empty()
+        {
+            self.arg_count(node, &callee, &fields, &[]);
+        }
     }
 
     /// `Action.Heal(target: t)`: a variant written with its union's name,

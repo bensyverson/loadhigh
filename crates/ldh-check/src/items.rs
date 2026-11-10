@@ -55,6 +55,11 @@ impl<'a> Checker<'a, '_> {
                 self.label = format!("union {name}");
                 let variants: Vec<_> = item.variants().iter().filter_map(|v| v.name()).collect();
                 self.names_twice(&variants, &format!("union {name}"));
+                for v in item.variants() {
+                    let fields: Vec<_> = v.fields().filter_map(|f| f.name()).collect();
+                    let variant = v.name().map_or("", |n| n.text);
+                    self.names_twice(&fields, &format!("variant {variant} of union {name}"));
+                }
             }
             ItemKind::Table => self.table(item, name),
             ItemKind::Use => self.use_path(item),
@@ -181,6 +186,8 @@ impl<'a> Checker<'a, '_> {
         };
         self.owner = Owner::Callable(name, def);
         self.label = format!("{word} {name}");
+        let params: Vec<_> = c.params().filter_map(|p| p.name()).collect();
+        self.names_twice(&params, &format!("the parameters of {word} {name}"));
         for p in c.params() {
             let Some(pname) = p.name() else { continue };
             let ty = p.ty().map_or(Ty::Unknown, |t| self.resolve_type(t));
@@ -260,6 +267,9 @@ impl<'a> Checker<'a, '_> {
     }
 
     fn owner_body(&mut self, item: &Item<'a>) {
+        let fields: Vec<_> = item.fields().iter().filter_map(|f| f.name()).collect();
+        let label = self.label.clone();
+        self.names_twice(&fields, &label);
         for f in item.fields() {
             let ty = f.ty().map_or(Ty::Unknown, |t| self.resolve_type(t));
             if let (Some(d), Some(n)) = (f.default(), f.name()) {

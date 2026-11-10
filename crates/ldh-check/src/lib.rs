@@ -47,6 +47,7 @@ mod parts;
 mod parts_shared;
 mod patterns;
 mod program;
+mod qualified_pattern;
 mod refutable;
 mod ring_method;
 mod sources;

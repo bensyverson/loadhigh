@@ -82,7 +82,11 @@ impl<'a> Checker<'a, '_> {
                     (false, Some(def)) => {
                         let key = self.key(n.0);
                         self.out.resolutions.insert(key, Resolution::Item(def));
-                        return self.def_member(def, text, name, n.0, access);
+                        let ty = self.def_member(def, text, name, n.0, access);
+                        if def == Def::Union {
+                            self.bare_variant_value(f.0, &ty, name);
+                        }
+                        return ty;
                     }
                     _ => self.expr(Expr::Name(n)),
                 }

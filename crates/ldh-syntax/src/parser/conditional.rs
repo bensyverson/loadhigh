@@ -1,12 +1,14 @@
-//! The Python and C conditionals, `a if c else b` and `c ? a : b`: parsed
-//! as recovery and reported as D-COND-SPELLING (02 ▸ Notes), with the fix
-//! that spells them `if c { a } else { b }`.
+//! The conditional expression, `if c { a } else { b }`; and the Python and
+//! C conditionals, `a if c else b` and `c ? a : b`, parsed as recovery and
+//! reported as D-COND-SPELLING (02 ▸ Notes), with the fix that spells them
+//! `if c { a } else { b }`.
 
 use ldh_diag::{Code, Diagnostic};
 
 use super::Parser;
 use super::depth::NESTING_LIMIT;
-use super::exprs::or_expr;
+use super::exprs::{expr, or_expr};
+use super::items::node;
 use crate::cst::Checkpoint;
 use crate::syntax_kind::NodeKind as N;
 use crate::token::TokenKind as T;
@@ -119,4 +121,71 @@ pub(super) fn conditional(p: &mut Parser, start: usize, cp: Checkpoint, form: Co
 fn text_since(p: &Parser, start: usize) -> String {
     let end = p.prev_range(1).1;
     p.source().get(start..end).unwrap_or("").to_owned()
+}
+
+/// `if expr { expr TERM? } else ({ expr TERM? } | if_expr)`. `in_arm`: it
+/// is a match arm's whole body, whose branches may hold a statement written
+/// by mistake (open question 114).
+pub(super) fn if_expr(p: &mut Parser, in_arm: bool) {
+    node(p, N::IfExpr, |p| {
+        p.bump();
+        expr(p);
+        // After a statement in a branch, the arm's recovery skips the rest,
+        // which may not hold an `else` (`2 => if c { break }`).
+        if !braced_expr(p, in_arm) {
+            return;
+        }
+        p.expect_word("else");
+        if p.at_word("if") {
+            p.nest(|p| if_expr(p, in_arm));
+        } else {
+            braced_expr(p, in_arm);
+        }
+    });
+}
+
+/// A branch's `{ expr }`; false where it held a statement, reported.
+fn braced_expr(p: &mut Parser, in_arm: bool) -> bool {
+    p.expect(T::LBrace, "`{`");
+    if in_arm && p.at(T::Ident) && crate::keyword::starts_statement_only(p.nth_text(0)) {
+        statement_in_arm_if(p);
+        return false;
+    }
+    expr(p);
+    p.eat_term();
+    p.expect(T::RBrace, "`}`");
+    true
+}
+
+/// D-STATEMENT-IN-ARM at the current word, which starts a statement as
+/// a branch's value of an if expression that is a match arm's body
+/// (open question 114, the builder's choice). Skips the branch to its
+/// `}`, and enters panic mode, so the arm's recovery skips the rest.
+fn statement_in_arm_if(p: &mut Parser) {
+    let word = p.nth_text(0);
+    let (start, end) = p.cur_range();
+    let remedy = format!("make the arm a block: => {{ if … {{ {word} … }} }}");
+    let d =
+        Diagnostic::from_catalog_also(Code::StatementInArm, p.span(start, end), &[("word", word)])
+            .expect("08's second template, filled with its holes")
+            .with_remedy(remedy);
+    p.coded(d);
+    p.start(N::Error);
+    let mut depth = 0usize;
+    while !p.at_eof() {
+        match p.nth(0) {
+            Some(T::RBrace) if depth == 0 => break,
+            Some(T::LBrace | T::LParen | T::LBrack) => depth += 1,
+            Some(T::RBrace | T::RParen | T::RBrack) => {
+                depth = depth.saturating_sub(1);
+            }
+            _ => {}
+        }
+        p.term_used = false;
+        p.bump();
+    }
+    p.finish();
+    p.eat_term();
+    p.eat(T::RBrace);
+    p.panicking = true;
 }

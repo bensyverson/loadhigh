@@ -9,7 +9,8 @@ use ldh_syntax::ast::{MatchStmt, Name, Pattern, PatternShape};
 
 use crate::check::{Checker, Local, LocalKind};
 use crate::implicit::Members;
-use crate::symbols::{Def, VariantSig};
+use crate::qualified_pattern::{Qualifier, has_no_members};
+use crate::symbols::VariantSig;
 use crate::ty::Ty;
 
 /// Where a pattern stands. A single name at the root of a `let`, `if let`
@@ -168,80 +169,6 @@ impl<'a> Checker<'a, '_> {
         vs.iter().find(|v| v.name == name).map(|v| (*uname, v))
     }
 
-    /// A qualified pattern that names nothing: `Mod.calm` (no such type),
-    /// `Rr.calm` (`Rr` a record), `Mood.nosuch` (no such member) are
-    /// D-UNKNOWN-NAME, and match nothing. True when reported.
-    fn qualified_names_nothing(&mut self, path: &[Name<'a>]) -> bool {
-        let [q, member] = path else {
-            return false;
-        };
-        if self.qualifier_names_nothing(*q, *member) {
-            return true;
-        }
-        let members = match self.syms.def(q.text) {
-            Some(Def::Enum) => Members::Enum(q.text),
-            Some(Def::Union) => Members::Union(q.text),
-            _ => return false,
-        };
-        if self.has_member(members, member.text) {
-            return false;
-        }
-        self.unknown_member(q.text, *member);
-        true
-    }
-
-    /// Whether `Q.member`'s qualifier names an enum or union.
-    fn qualifier_is_typed(&self, path: &[Name<'a>]) -> bool {
-        matches!(
-            path,
-            [q, _] if matches!(self.syms.def(q.text), Some(Def::Enum | Def::Union))
-        )
-    }
-
-    /// `Mood.up` matched against a `Dir`: a qualified pattern whose type is
-    /// another enum or union than the matched value's is D-TYPE-MISMATCH,
-    /// and matches nothing. True when reported.
-    fn qualified_of_another_type(
-        &mut self,
-        p: Pattern<'a>,
-        path: &[Name<'a>],
-        ty: &Ty,
-        decl: &str,
-    ) -> bool {
-        let [qualifier, _] = path else {
-            return false;
-        };
-        let named = match self.syms.def(qualifier.text) {
-            Some(Def::Enum) => Ty::Enum(qualifier.text.to_owned()),
-            Some(Def::Union) => Ty::Union(qualifier.text.to_owned()),
-            _ => return false,
-        };
-        // A matched type with no members (`u8`) is another type too, as in
-        // an is test (implicit.rs ▸ is_test); an Unknown one says nothing.
-        let want = match Members::of(ty) {
-            Some(subject) if qualifier.text == subject.name() => return false,
-            Some(subject) => subject.name().to_owned(),
-            None if has_no_members(ty) => ty.clone().defaulted().to_string(),
-            None => return false,
-        };
-        let (start, end) = p.syntax().range();
-        let place = format!("{} {decl} pattern", article(decl));
-        let got = named.to_string();
-        let d = self.diagnostic(
-            Code::TypeMismatch,
-            start,
-            end,
-            &[
-                ("want", &want),
-                ("place", &place),
-                ("got", &got),
-                ("expr", p.syntax().text()),
-            ],
-        );
-        self.out.diags.push(d);
-        true
-    }
-
     /// D-PATTERN-MISSING-PAYLOAD for `Action.Heal`, a qualified payload
     /// variant with no sub-patterns.
     fn missing_payload(&mut self, p: Pattern<'a>, path: &[Name<'a>], ty: &Ty) {
@@ -338,18 +265,16 @@ impl<'a> Checker<'a, '_> {
                 PatternShape::Wildcard => return,
                 // A qualifier that names nothing is D-UNKNOWN-NAME; counting
                 // its arm missing too would report the one slip twice.
-                PatternShape::Path { path, .. }
-                    if path.len() == 2 && !self.qualifier_is_typed(&path) =>
-                {
-                    return;
-                }
-                // A qualified pattern of another type matches nothing.
-                PatternShape::Path { path, .. } if path.len() == 2 && path[0].text != tname => {
-                    continue;
-                }
-                PatternShape::Path { path, subs } => match path.last() {
-                    Some(last) => (last.text, subs, path.len() == 1),
-                    None => continue,
+                PatternShape::Path { path, subs } => match self.pattern_qualifier(&path) {
+                    Qualifier::Untyped => return,
+                    // A qualified pattern of another type matches nothing.
+                    Qualifier::Typed(q, _) if Members::of(&q).map(Members::name) != Some(tname) => {
+                        continue;
+                    }
+                    _ => match path.last() {
+                        Some(last) => (last.text, subs, path.len() == 1),
+                        None => continue,
+                    },
                 },
                 PatternShape::Member { name, subs } => (name.text, subs, false),
                 _ => continue,
@@ -380,16 +305,4 @@ impl<'a> Checker<'a, '_> {
             );
         }
     }
-}
-
-/// Whether `ty` is a known type that has no members or variants, against
-/// which a member pattern matches nothing: not Unknown (which absorbs),
-/// not an enum or union.
-fn has_no_members(ty: &Ty) -> bool {
-    !matches!(ty, Ty::Unknown | Ty::Unit) && Members::of(ty).is_none()
-}
-
-/// The article for a pattern's site: `an if let pattern`, `a match pattern`.
-fn article(decl: &str) -> &'static str {
-    if decl.starts_with('i') { "an" } else { "a" }
 }

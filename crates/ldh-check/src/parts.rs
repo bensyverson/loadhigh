@@ -6,7 +6,7 @@
 //! as a type wherever a type stands (open question 96, option b) and as
 //! the qualifier of a variant, `lead.Hat.narrow`.
 
-use ldh_diag::Code;
+use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{Item, Name, Node, PlaceSeg, TypeRef};
 
 use crate::check::Checker;
@@ -199,16 +199,34 @@ impl<'a> Checker<'a, '_> {
             .unwrap_or(Ty::Unknown)
     }
 
-    /// Member `m` of a sprite that has no such part, from `start`:
-    /// `pending` on a sprite without parts is D-UNKNOWN-NAME, and Unknown.
-    /// None for anything else: a frame or an animation first, whatever its
-    /// name, and a part's enum named alone, as a declared enum's name
-    /// written as a value is.
+    /// Member `m` of a sprite that has no such part, from `start`, as a
+    /// place or a value: `pending` on a sprite without parts is
+    /// D-UNKNOWN-NAME, and so is a part's enum named alone (`lead.Hat`), a
+    /// type, which is no value and no place; each is Unknown. None for
+    /// anything else, and for a frame or an animation first, whatever its
+    /// name.
     fn sprite_lacks(&mut self, sprite: &str, m: Name<'a>, start: usize) -> Option<Ty> {
-        if m.text != PENDING || self.syms.sprite_look(sprite, m.text) {
+        if self.syms.sprite_look(sprite, m.text) {
             return None;
         }
-        self.report_unknown(&format!("{sprite}.{PENDING}"), "", start, m.token.end());
+        if m.text == PENDING {
+            self.report_unknown(&format!("{sprite}.{PENDING}"), "", start, m.token.end());
+            return Some(Ty::Unknown);
+        }
+        let (enum_name, part) = self
+            .syms
+            .part_of_enum(&format!("{sprite}.{}", m.text))
+            .map(|(_, p)| (p.enum_name.clone(), p.clone()))?;
+        let field = format!("{sprite}.{}", part.name);
+        self.report_unknown(&enum_name, &field, start, m.token.end());
+        let variant = part.variants.first().copied().unwrap_or("…");
+        let remedy = format!(
+            "{enum_name} is the enum of part {}, a type: write the part, {field}, or one of its variants, {enum_name}.{variant}",
+            part.name
+        );
+        if let Some(d) = self.out.diags.pop() {
+            self.out.diags.push(d.with_remedy(remedy));
+        }
         Some(Ty::Unknown)
     }
 
@@ -292,6 +310,28 @@ impl<'a> Checker<'a, '_> {
                 );
             }
             seen.push(n);
+        }
+        if !seen.is_empty() {
+            self.look_named_pending(&frames, "frame", sprite);
+            self.look_named_pending(&anims, "animation", sprite);
+        }
+    }
+
+    /// D-PART-NAME-TAKEN's second wording for a frame or an animation (its
+    /// `kind`) named `pending` on a sprite with parts, which would hide the
+    /// built-in a program waits on: the builder's choice awaiting Ben (open
+    /// question 113, option a). A sprite without parts may have one.
+    fn look_named_pending(&mut self, looks: &[Name<'a>], kind: &str, sprite: &str) {
+        for look in looks.iter().filter(|l| l.text == PENDING) {
+            let d = Diagnostic::from_catalog_also(
+                Code::PartNameTaken,
+                self.parse.span(look.token.start, look.token.end()),
+                &[("kind", kind), ("sprite", sprite)],
+            )
+            .expect("08's second wording for D-PART-NAME-TAKEN")
+            .with_remedy(format!("rename the {kind}"))
+            .with_item(self.label.clone());
+            self.out.diags.push(d);
         }
     }
 }
