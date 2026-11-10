@@ -1,6 +1,6 @@
 # Spike S13: the music app's tiles, counted (2026-11-10)
 
-The music app's two piano rolls need no tiles made at run time: every cell an edited roll can show is one of 91 fixed tiles. The band view and the creature view fit one scene together, at 163 of the background's 256 tiles as mocked. All five screens do not: they need about 700. So the app cannot be one scene whose screens are modes, as [05-kernel-sequencer.md](design/05-kernel-sequencer.md) ▸ Timing said, and the design has no way yet to change a sprite's pixels as the program runs, which flair needs. Both are put to Ben as open questions 91 and 92. Leaf `uBdrg8`; the design is [2026-11-10-music-app-interface.md](2026-11-10-music-app-interface.md).
+The music app's two piano rolls need no tiles made at run time: every cell an edited roll can show is one of 91 fixed tiles. The band view and the creature view fit one scene together, at 163 of the background's 256 tiles as mocked. All five screens do not: they need about 700. So the app cannot be one scene whose screens are modes, as [05-kernel-sequencer.md](design/05-kernel-sequencer.md) ▸ Timing said, and the design has no way yet to change a sprite's pixels as the program runs, which flair needs. Ben ruled both the same day (open questions 91 and 92; ▸ The two questions). Leaf `uBdrg8`; the design is [2026-11-10-music-app-interface.md](2026-11-10-music-app-interface.md).
 
 This spike is a count and arithmetic. No ROM was built.
 
@@ -46,7 +46,7 @@ By arithmetic, from 04 §7: a tick may queue B = 170 bytes of background writes,
 | A screen's tiles brought in | 16 bytes a tile | 21 a tile, 8 a tick | 150 tiles: 19 ticks, a third of a second |
 | A creature's flair changes | 16 tiles a pose | 336 a pose | 2 a pose; three poses, 6; all four creatures, 24 |
 
-A step lasts 7.5 ticks at 120 beats a minute, so a playhead written over two ticks has settled long before it moves again. The last two rows are what a mechanism would cost if the design had one (below).
+A step lasts 7.5 ticks at 120 beats a minute, so a playhead written over two ticks has settled long before it moves again. The last two rows are what a mechanism would cost if the design had one (below); the flair row is the whole creature, which the ruled mechanism does not copy (▸ The two questions).
 
 ## What it means for the design
 
@@ -58,10 +58,10 @@ A step lasts 7.5 ticks at 120 beats a minute, so a playhead written over two tic
 
 ## The two questions
 
-Both are in [11-open-questions.md](design/11-open-questions.md) with their options.
+Both are in [11-open-questions.md](design/11-open-questions.md) with their options, and Ben ruled both on 2026-11-10 (rulings ▸ Thirty-seventh round).
 
-- **91. How the app changes screens without stopping the song.** Recommended: separate scenes joined by `goto … seamless`, with 04 §7 saying what it does not say today, how a seamless change brings the new scene's tiles in (through the write queue, a few a tick, behind a fade). The song keeps playing and a screen takes about half a second to arrive.
-- **92. How a creature's flair reaches its sprite.** Recommended: an actor can show a canvas. The app stamps the creature's pose, its hat and its trick's accessory into a canvas, and the canvas's trickle carries the tiles to the screen.
+- **91. How the app changes screens without stopping the song.** Ruled as recommended: separate scenes joined by `goto … seamless`, with 04 §7 saying what it does not say today, how a seamless change brings the new scene's tiles in (through the write queue, a few a tick, behind a fade). The song keeps playing and a screen takes about half a second to arrive.
+- **92. How a creature's flair reaches its sprite.** The integrator recommended an actor that shows a canvas. Ben proposed something better and ruled it: a sprite has parts (a hat, a trick's accessory), the build stores each tile once for each combination of the parts that draw in it, and a change of part copies only the changed tiles from ROM. No RAM, and by arithmetic 6 to 10 tiles a change against the canvas's 48.
 
 ## What is not done
 
