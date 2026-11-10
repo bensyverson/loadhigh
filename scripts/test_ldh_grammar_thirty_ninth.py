@@ -12,6 +12,7 @@ Run with the rest of the scripts suite (see test_ldh_grammar_check.py's docstrin
 
 import os
 import sys
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -103,6 +104,19 @@ class ThirtyNinthRound(unittest.TestCase):
     def test_a_sprite_named_part_then_a_part_line(self):
         """Guard: the look ahead keys on the word after the break, not the sprite's name."""
         self.ok("sprite part 8x8 (a)\n  part hat (b, c)\n")
+
+    def test_a_banner_of_slashes_after_a_sprite_checks_at_once(self):
+        """The look ahead must not backtrack over a comment: a banner of slashes after a
+        sprite once took seconds at 38 slashes and doubled with every slash or so."""
+        start = time.perf_counter()
+        self.ok("sprite a 8x8 (r)\n" + "/" * 80 + "\nlet x = 1\n")
+        self.assertLess(time.perf_counter() - start, 0.25)
+
+    def test_a_comment_between_the_frame_list_and_a_part_is_passed_over(self):
+        self.ok("sprite a 8x8 (r)\n// part of the band\n//// hats\n  part hat (b, c)\n")
+
+    def test_the_word_part_in_a_comment_continues_nothing(self):
+        self.bad("sprite a 8x8 (r)\n// part hat\n(b, c)\n", "D-SYNTAX", at="3:1:")
 
 
 if __name__ == "__main__":

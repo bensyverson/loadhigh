@@ -101,7 +101,10 @@ SCENE_DECL_WORDS = {
 # before `part` after the `)` of a sprite's frame list or of a part continues the
 # sprite. The look ahead reads the source text after the break, not a token, so the
 # lexer never runs ahead of the parser.
-PART_WORD = re.compile(r"(?:\s|//[^\n]*)*part(?![A-Za-z0-9_])")
+# A comment is taken whole, to its line's end, so nothing inside it can be read a second
+# way: a pattern that let `//` start a comment anywhere backtracked without bound over a
+# banner of slashes.
+PART_WORD = re.compile(r"(?:\s+|//[^\n]*(?:\n|\Z))*+part(?![A-Za-z0-9_])")
 CONTINUES_AFTER = frozenset(
     """+ - * / % & | ^ << >> && || == != < <= > >= .. ..= +| -| , ( [ { = += -= *= /= %=
     &= |= ^= <<= >>= +|= -|= => -> else with finally""".split()
