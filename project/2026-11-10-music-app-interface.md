@@ -32,7 +32,7 @@ Up and down pick from the list at the left edge. Left and right move through tim
 | Select, hold | the song's options | the flair screen |
 | Start | play and pause | play and pause |
 
-Paused, the app is a step editor: walk to a beat, pick a note, press A. Left and right mean time on every screen, the flair screen and the options included (rulings ▸ Thirty-sixth round 18): there, up and down pick a row, A steps its choice forward and B steps it back, and left and right still change the pattern, so a creature can be dressed for one pattern after another without leaving. A long-press is never put on A, which must sound on the press.
+Paused, the app is a step editor: walk to a beat, pick a note, press A. **Left and right are time wherever a pattern can be seen, and select options elsewhere** (rulings ▸ Thirty-sixth round 28). In the flair screen they still change the pattern, so a creature can be dressed for one pattern after another without leaving; there, up and down pick a row, A steps its choice forward and B steps it back. The band chooser and the song's options show no pattern and no pattern number, and there left and right change the focused row's choice. Paused, left and right move one step (round 26). A long-press is never put on A, which must sound on the press.
 
 ## The screens
 
@@ -41,7 +41,7 @@ Paused, the app is a step editor: walk to a beat, pick a note, press A. Left and
 - **Band view.** A 16-pixel banner (the song's name, as "Song 2", a play mark, and a row of pattern dots: the current one large, changed ones medium, untouched ones small), then four 32-pixel rows: the creature at the left in a 32 × 32 cell, and its bar as a small piano roll across the other 128 pixels (16 steps of 8). A resting creature's notes are dimmed and it sleeps.
 - **Creature view.** A 32-pixel header (the portrait, the name, the voice and costume), then a piano roll of 14 rows of 8 pixels: two octaves of a seven-note scale, labeled with real note names and octaves (C4 to B5 in C major; the names follow the key), with the tonic's rows tinted. The top bar is dark on every screen, and the note-name column is dark gray (Ben's suggestion, 2026-11-10), so the grid's rules end at a column of another color; the tonic's and the selected row's tints run through the column into the grid.
 - **Chooser.** Each slot stays a row. The focused candidate is the 32 × 32 portrait at the left; the candidates beside it are 16 × 16. Hovering a candidate makes it sing over the pattern that is playing.
-- **Flair** (proposed; Ben named it, rulings ▸ Thirty-sixth round 19). One creature's rows: who it is (for the whole song), its hat and its trick (for this pattern), then its bar, so a change is seen and heard at once.
+- **Flair** (Ben named it, rulings ▸ Thirty-sixth round 19). One creature's rows: who it is (for the whole song), its hat and its trick (for this pattern), then its bar, so a change is seen and heard at once.
 - **Song options.** Four rows: song slot, key, scale (drawn as its steps out of twelve), tempo.
 
 **Two sizes of creature, 32 and 16.** One size serves the band view, the creature view and the chooser's portrait. The chooser's candidates are smaller because of video memory, by arithmetic and not yet measured: a 32 × 32 creature is 16 tiles, the background can address 256, and twenty candidates at that size would be 320.
@@ -58,24 +58,24 @@ Spike S12 built the band view as a ROM that moves, plays and takes buttons: `spi
 
 - **The animation is cheap.** Each creature is eight sprites; the bop moves them and the sing pose swaps their tiles. The worst frame used 39% of the main loop's time.
 - **Flair has to be drawn into the creature, not laid over it.** The band view already puts 10 sprites on one line, the machine's limit, when the selected creature bops onto the row below, and only 4 of the 40 sprites are spare. So a hat or sunglasses cannot be extra sprites: the creature's tiles are redrawn with its flair when the pattern changes. Not built or measured.
-- **The lighter ground behind the selected creature costs sprites.** A sprite has three shades and the art uses four, so the selected creature needs 2 to 4 extra sprites. Marking the selection with the cursor bar alone would save them.
-- **A third pose fits; a fourth is at the edge** of the tiles sprites can use.
+- **The lighter ground behind the selected creature cost sprites,** 2 to 4 of them, since a sprite has three shades and the art uses four. Ben ruled it out: the selection is the cursor bar alone (rulings ▸ Thirty-sixth round 23), and the mockup's band view now shows that.
+- **A third pose fits; a fourth is at the edge** of the tiles sprites can use. The third is ruled: a half-open "changing notes" mouth for a couple of frames where one note gives way to the next, so a run of touching notes reads as several notes (round 22).
 - **A roll the player edits needs its tiles made as the song changes,** from a fixed set of cell kinds. S12 precomputed them for one song. Not measured.
 
-## Proposed, not yet ruled
+## Flair, the tricks and the band
 
-These are the integrator's, made on 2026-11-10 when Ben asked for the picker, the roster and echo to be settled; each is a two-way door until he rules.
+The integrator proposed these on 2026-11-10 and Ben ruled items 1 to 4 and 6 the same day (rulings ▸ Thirty-sixth round 29 to 32). Item 5, the roster, is still a proposal.
 
 1. **Three things make a player's sound, and each has one place.** The creature is how a note starts and ends (its envelope, and a wobble for some): Froggy plucks, Bun holds, Mimi wavers. The hat is the wave's shape. The trick is a behavior over the notes. A child changes one thing and hears one thing change.
 2. **The hat is the waveform, drawn as a hat.** A pulse creature has three: the crown's width is the duty cycle, an eighth, a quarter or a half of the brim (three quarters sounds the same as a quarter, so it has no hat). A wave creature has four, shaped as the wave is: triangle, saw, round, square. A noise creature has two: hiss (the long noise) and buzz (the short one).
 3. **One trick at a time for each creature in each pattern,** from none, arp (sunglasses), echo (headphones), swing (bow tie), bend (feather) and sync (eye patch). One accessory slot keeps the picker a single row and the creature readable at 32 pixels.
 4. **Echo stays on its own voice.** The note repeats three steps later at half volume and three after that at a quarter, wherever those steps are empty. It takes no second voice, so it never silences another creature, and the wave voice's three volumes are exactly enough.
-5. **The roster is thirteen:** five pulse creatures (Froggy the frog, Bun the bunny, Mimi the cat, Pip the chick, Zorp the alien), four wave creatures (Moss the bear, Hubert the hippo, Boo the ghost, and a whale), four noise creatures (Tusk the elephant, Dot the panda, an octopus and a dragon). Nine are drawn as placeholders. By arithmetic, thirteen 16 × 16 candidates are 52 tiles and the four 32 × 32 players on stage are 64 for each pose.
+5. **The roster is thirteen** *(proposed, not ruled)*: five pulse creatures (Froggy the frog, Bun the bunny, Mimi the cat, Pip the chick, Zorp the alien), four wave creatures (Moss the bear, Hubert the hippo, Boo the ghost, and a whale), four noise creatures (Tusk the elephant, Dot the panda, an octopus and a dragon). Nine are drawn as placeholders. By arithmetic, thirteen 16 × 16 candidates are 52 tiles and the four 32 × 32 players on stage are 64 for each pose.
 6. **The chooser of the whole band ("Pick your band") opens when a new song is started;** after that a creature is swapped in its own flair screen.
 
 ## Open
 
 1. **A song view** that chains patterns is not in the first cut (rulings ▸ Thirty-sixth round 5).
 2. **The creatures' art,** and the tile fonts. Each creature keeps a margin inside its 32 × 32 cell (rulings ▸ Thirty-sixth round 20); the placeholder elephant and bear run to the edge.
-3. **What spike S12 leaves open.** The roll's tiles for a song that changes (S12's are precomputed for one song), and whether a singing mouth should close between notes that touch.
-4. **The kernel.** [design/05-kernel-tracker.md](design/05-kernel-tracker.md), Revision 2, is redesigned to this interface: the song, the engine, playing a note in, flair and the tricks. It is a proposal with five questions for Ben ([open questions](design/11-open-questions.md) 86 to 90): the kernel's name, whether paused left and right move a step or a beat, whether sitting out is stored in the pattern, the tricks, and A and B in the option screens.
+3. **The editable piano roll's tiles** (round 24): S12's roll was precomputed for one song. The creature view has one animated creature, not four, which leaves it more sprites and tiles to work with. To be designed and measured.
+4. **The kernel.** [design/05-kernel-tracker.md](design/05-kernel-tracker.md), Revision 2, is redesigned to this interface: the song, the engine, playing a note in, flair and the tricks. Ben ruled its five questions (open questions 86 to 90; rulings ▸ Thirty-sixth round 25 to 29): it becomes `std.sequencer`, which is not yet applied; the bodies already match the other four.

@@ -148,16 +148,6 @@
         {
           "children": [
             {
-              "fill": "$s1",
-              "height": 32,
-              "id": "EHfPM",
-              "name": "Selected",
-              "type": "rectangle",
-              "width": 32,
-              "x": 0,
-              "y": 0
-            },
-            {
               "children": [
                 {
                   "fill": "$s0",
@@ -413,8 +403,8 @@
               "id": "hFcOp",
               "name": "Cursor",
               "type": "rectangle",
-              "width": 2,
-              "x": 31,
+              "width": 3,
+              "x": 30,
               "y": 0
             }
           ],
@@ -2035,17 +2025,6 @@
               "type": "text",
               "x": 4,
               "y": -1
-            },
-            {
-              "content": "3",
-              "fill": "$s0",
-              "fontFamily": "Jersey 25",
-              "fontSize": 24,
-              "id": "t5IKo",
-              "name": "Pattern",
-              "type": "text",
-              "x": 146,
-              "y": -4
             }
           ],
           "clip": true,

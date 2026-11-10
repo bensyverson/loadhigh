@@ -479,22 +479,32 @@ Twenty-ninth round 11 says two bare literals with no context "take the literal d
 
 D-LET-REFUTABLE is decided "by the pattern's shape alone" (03, Revision 20), so `let .Only(v) = w` on a one-variant union and `let .solo = o` on a one-member enum are errors though they cannot fail. Question 39's recommendation said such patterns "need not be special-cased". **Options:** (a) **leave it**: the shape rule is simple, the case is rare and `if let` works; (b) count a pattern naming a type's only variant as irrefutable. **Recommendation:** (a), confirmed by Ben since the checker's contract is no false errors and this is one by the letter.
 
-### 86. The music kernel's name (found 2026-11-10, leaf `9BWfvG`) — open
+### 86. The music kernel's name (found 2026-11-10, leaf `9BWfvG`) — ruled
+
+**Ruled 2026-11-10 (rulings ▸ Thirty-sixth round 25): (b), `std.sequencer`. Not yet applied.**
 
 `std.tracker` was named for a hex tracker, and Revision 2 of [05-kernel-tracker.md](05-kernel-tracker.md) is a step sequencer for a band of creatures. Options: (a) keep `std.tracker`: no churn, and the name misleads; (b) **`std.sequencer`**: what it is, and the catalog already has a `sequencer` row; (c) `std.band`: the example's word, which fits the app and not the next program that sequences sound. **Recommendation: (b)**, applied when the part lands, with the file renamed to match.
 
-### 87. Paused, do left and right move a step or a beat? (found 2026-11-10, leaf `9BWfvG`) — open
+### 87. Paused, do left and right move a step or a beat? (found 2026-11-10, leaf `9BWfvG`) — ruled
+
+**Ruled 2026-11-10 (rulings ▸ Thirty-sixth round 26): (a), a step.**
 
 Ben asked for left and right to "step through the beats" while paused (rulings ▸ Thirty-sixth round 1). A bar is sixteen steps, four to a beat. Options: (a) **a step**: every place a note can go is reachable, which step entry needs; a bar is sixteen presses, or held with the pad's repeat; (b) a beat: four presses a bar, and notes off the beat can only be played in live. **Recommendation: (a)**; `tracker.shift` moves a step.
 
-### 88. Is sitting a creature out part of the song? (found 2026-11-10, leaf `9BWfvG`) — open
+### 88. Is sitting a creature out part of the song? (found 2026-11-10, leaf `9BWfvG`) — ruled
+
+**Ruled 2026-11-10 (rulings ▸ Thirty-sixth round 27): (b), stored in the pattern.**
 
 In the band view A brings a creature in and B sits it out (rulings ▸ Thirty-sixth round 1). Options: (a) it is a live gesture, kept in the player and forgotten when the app closes; (b) **it is stored in the pattern**, like the hat and the trick: a pattern where the lead rests is an arrangement, it comes back with the saved song, and its first use makes an untouched pattern its own, as any change does. **Recommendation: (b)**; the bodies store `Part.resting`. The cost is that a mute played live changes the song, and A undoes it.
 
-### 89. The tricks: one at a time, and what each does (found 2026-11-10, leaf `9BWfvG`) — open
+### 89. The tricks: one at a time, and what each does (found 2026-11-10, leaf `9BWfvG`) — ruled
+
+**Ruled 2026-11-10 (rulings ▸ Thirty-sixth round 29 to 31): one trick at a time, creature, hat and trick as proposed, echo on its own voice. Each trick's numbers are still to be tuned by ear.**
 
 Ben listed arpeggiation, echo, swing, syncopation and pitch bend as specialist behaviors (rulings ▸ Thirty-sixth round 4). The integrator's proposals, in [the interface doc](../2026-11-10-music-app-interface.md) ▸ Proposed and in 05-kernel-tracker.md ▸ The tricks: **one trick for each creature in each pattern**; arp steps through a chord of the scale every 2 ticks; echo repeats a note 3 and 6 steps later, quieter, on its own voice, where those steps are empty; swing starts odd steps 2 ticks late; bend slides in from the note before; sync plays a note written on a beat one step late. The alternative to one at a time is a set of tricks a part, which needs a second row of accessories on a 32-pixel creature. **Recommendation: as proposed**, with the numbers tuned by ear.
 
-### 90. In the option screens, A and B step a row's choice (found 2026-11-10, leaf `9BWfvG`) — open
+### 90. In the option screens, A and B step a row's choice (found 2026-11-10, leaf `9BWfvG`) — ruled
+
+**Ruled 2026-11-10 (rulings ▸ Thirty-sixth round 28): neither option as written. Left and right are time wherever a pattern can be seen (band view, creature view, flair), where A and B step a row's choice; in the band chooser and the song's options, which show no pattern, left and right change the row's choice.**
 
 Ben ruled that left and right switch the pattern in the flair screen too (rulings ▸ Thirty-sixth round 18), so they cannot also change a row's value there. Options: (a) **A steps the focused row's choice forward and B steps it back, in the flair screen, the band chooser and the song's options alike**, so left and right mean time on every screen; (b) the same in the flair screen only, with left and right changing values in the song's options, where the pattern does not matter. **Recommendation: (a)**: one rule.

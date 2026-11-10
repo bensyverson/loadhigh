@@ -438,3 +438,15 @@ Ruled in conversation on leaf `ngJ8lC`. The scheme is Ben's, with the integrator
 18. **Left and right switch the pattern in the dressing room too.** Ben: "Pressing left/right should switch the pattern in that view, right?" So left and right mean time on every screen. *The integrator's consequence, to confirm:* in the dressing room, the chooser and the song's options, A steps the focused row's choice forward and B steps it back. The dressing room's rows carry no "whole song" or "this pattern" text ("They'll figure it out").
 19. **The screen where a creature's hat and trick are chosen is called "Flair"** ("Let's change Dress Up to 'Flair'").
 20. **A creature keeps a margin inside its 32 × 32 cell** (an art note for when the creatures are drawn): "the avatars should have a little more margin within their hero cells (elephant goes right to the edge)."
+21. **Ben played spike S12's ROM: "The motion looks great!"** Leaf `gvvG49`'s last criterion.
+22. **A third mouth pose, "changing notes",** not fully closed, shown for a couple of frames where one note gives way to the next. Ben: "Otherwise froggy's mouth just stays open, which doesn't look active." S12 measured that a third pose fits.
+23. **The selected creature is marked by a cursor bar, not a lighter ground.** Ben: "We can use a cursor bar instead of background." This frees the 2 to 4 overlay sprites S12 needed for it.
+24. **The editable piano roll is to be designed** (*direction*): "let's figure out how to do it. Hopefully dropping to one animated avatar in that screen helps."
+25. **Question 86: the music kernel is `std.sequencer`.** Not yet applied: the part is still `05-kernel-tracker.md` and its bodies say `std.tracker`.
+26. **Question 87: paused, left and right move one step.**
+27. **Question 88: sitting a creature out is stored in the pattern.**
+28. **Question 90, and item 18 amended: left and right are time wherever a pattern can be seen, and select options elsewhere.** Ben: "how do you select a band member in the chooser if it's not left/right? I feel like left-right should always be time when you can see a pattern, otherwise, it can select options. That's the most intuitive." So in the band view, the creature view and the flair screen left and right move through time, and in flair A steps a row's choice forward and B back; in the band chooser and the song's options, which show no pattern, left and right change the focused row's choice. The pattern number is shown on exactly the screens where left and right are time, so the chooser no longer shows it.
+29. **Question 89: one trick at a time** for a creature in a pattern.
+30. **Creature, hat and trick are three separate parts of a sound,** as proposed: the creature is how a note starts and fades, the hat is the wave's shape, the trick is a behavior.
+31. **Echo stays on the creature's own voice:** the note repeats 3 and 6 steps later, quieter, where those steps are empty.
+32. **"Pick your band" opens for a new song only;** after that a creature is swapped on its flair screen.

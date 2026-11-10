@@ -2,7 +2,7 @@
 
 Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md), under [05-runtime-kernels.md](05-runtime-kernels.md) ▸ Kernels. Written 2026-11-10 (leaf `5vUXyz`) for the example-games test (leaf `TLRpK3`), on the model of [05-kernel-shmup.md](05-kernel-shmup.md) and, for a surface that is still a proposal, [05-kernel-draw.md](05-kernel-draw.md). Revised the same day (leaf `9BWfvG`) when the example changed from a hex tracker to a band of creatures.
 
-**Status: the sound service is ruled; the kernel is a proposal with five questions outstanding** (86–90, ▸ Questions for Ben). Ben ruled how a program plays the sound channels, who owns a voice, and what an effect is (questions 74, 75 and 77; rulings ▸ Thirty-fourth round 9, Thirty-fifth round 1). He then ruled that the music example is not a hex tracker but a band of creatures a child plays in (rulings ▸ Thirty-fourth round 10, Thirty-fifth round 5, Thirty-sixth round; [the interface](../2026-11-10-music-app-interface.md)), and `std.tracker` below is redesigned for that. Nothing here is in parts 02 to 09 yet; ▸ Where it lands lists what each would gain. The bodies below parse and their names resolve today (▸ What was checked; a clean `ldh check` does not yet prove typing, gotchas 2026-11-10); the one new piece of syntax, the scene declaration `voices`, does not, and is shown in prose and in a comment.
+**Status: the sound service and the kernel's five questions are ruled; one ruling is not yet applied.** Ben ruled questions 86 to 90 on 2026-11-10 (rulings ▸ Thirty-sixth round 25 to 29). The bodies already follow four of them; the fifth renames the kernel `std.sequencer`, and until that is applied this part and its bodies still say `std.tracker`. Ben ruled how a program plays the sound channels, who owns a voice, and what an effect is (questions 74, 75 and 77; rulings ▸ Thirty-fourth round 9, Thirty-fifth round 1). He then ruled that the music example is not a hex tracker but a band of creatures a child plays in (rulings ▸ Thirty-fourth round 10, Thirty-fifth round 5, Thirty-sixth round; [the interface](../2026-11-10-music-app-interface.md)), and `std.tracker` below is redesigned for that. Nothing here is in parts 02 to 09 yet; ▸ Where it lands lists what each would gain. The bodies below parse and their names resolve today (▸ What was checked; a clean `ldh check` does not yet prove typing, gotchas 2026-11-10); the one new piece of syntax, the scene declaration `voices`, does not, and is shown in prose and in a comment.
 
 Evidence markers are the design set's: **[V]** verified against a named source, **[I]** inference with the arithmetic shown, **[R]** recollection.
 
@@ -1103,10 +1103,10 @@ Each is a design question or a limit. The bodies use the recommended answer.
 
 ## Questions for Ben
 
-Questions 74, 75 and 77 are ruled, and 76 is withdrawn. This revision raises five, in [11-open-questions.md](11-open-questions.md):
+None outstanding. Questions 74, 75 and 77 are ruled and 76 is withdrawn. Revision 2 raised five, in [11-open-questions.md](11-open-questions.md), all ruled on 2026-11-10 (rulings ▸ Thirty-sixth round 25 to 31):
 
-- **86.** The kernel's name, now that it is not a tracker.
-- **87.** Paused, do left and right move a step or a beat?
-- **88.** Is sitting a creature out part of the song?
-- **89.** The tricks: one at a time, and what each does.
-- **90.** In the option screens, A and B step a row's choice.
+- **86.** The kernel is `std.sequencer`. *Not yet applied.*
+- **87.** Paused, left and right move a step: `shift` does.
+- **88.** Sitting a creature out is stored in the pattern: `Part.resting`.
+- **89.** One trick at a time, with the tricks as tabled; echo stays on its own voice. The numbers (`SWING`, the arp's ticks, the drums) are still to be tuned by ear.
+- **90.** Left and right are time wherever a pattern can be seen, and select options elsewhere. That is the program's to wire; the kernel's `shift` is the time half.
