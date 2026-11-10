@@ -60,7 +60,9 @@ The ten sprites on line 48 are Froggy's bottom four, its two overlay sprites (it
 
     python3 -B spikes/s12/rebuild.py
 
-This renders the mockup (woodcase), runs `convert.py` to write `band-view/include/gen.inc`, deletes `band-view/build` and `band-view/.gbcli`, builds, copies the ROM to `spikes/s12/s12-band-view.gb`, takes and checks the shots, and measures. It ran from clean on 2026-11-10 and passed. `gen.inc` is committed, so `gbcli build` in `spikes/s12/band-view/` alone also builds the ROM. gbcli is `/Users/ben/git/gbcli/target/debug/gbcli` (env `GBCLI`).
+This renders the mockup (woodcase), runs `convert.py` to write `band-view/include/gen.inc`, deletes `band-view/build` and `band-view/.gbcli`, builds, copies the ROM to `spikes/s12/s12-band-view.gb`, takes and checks the shots, and measures. It ran from clean on 2026-11-10 and passed.
+
+> **Corrected 2026-11-10.** It no longer passes: the mockup's band view was edited after this spike (the selection is now a cursor bar, rulings ▸ Thirty-sixth round 23), so `convert.py`'s first check stops on 536 differing pixels. The ROM is unchanged. Spike S14's `rebuild.py` rebuilds this background without that check. `gen.inc` is committed, so `gbcli build` in `spikes/s12/band-view/` alone also builds the ROM. gbcli is `/Users/ben/git/gbcli/target/debug/gbcli` (env `GBCLI`).
 
 Files: `spikes/s12/convert.py` (art, notes and mockup to `gen.inc`, and the screenshot check), `spikes/s12/rebuild.py`, `spikes/s12/pngio.py` (copied from S11), `spikes/s12/band-view/` (the gbcli project: `src/main.asm`, `src/sound.asm`, `src/oam_dma.asm`, `include/gen.inc`).
 
