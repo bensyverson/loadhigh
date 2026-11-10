@@ -40,6 +40,9 @@ impl<'a> Symbols<'a> {
     /// name an earlier part's has is D-PART-NAME-TAKEN and left out, so
     /// its uses are untyped rather than read as the earlier part's.
     pub(crate) fn fill_sprite(&mut self, name: &'a str, item: &Item<'a>) {
+        let looks = item.sprite_frames().into_iter().chain(item.sprite_anims());
+        self.sprite_looks
+            .insert(name, looks.map(|n| n.text).collect());
         let mut parts: Vec<PartSig<'a>> = Vec::new();
         for p in item.sprite_parts() {
             let Some(part) = p.name().map(|n| n.text) else {
@@ -68,9 +71,22 @@ impl<'a> Symbols<'a> {
             .find(|p| p.name == field)
     }
 
+    /// Whether `field` is one of sprite `sprite`'s frames or animations.
+    /// Such a member is that frame or animation whatever it is named
+    /// (04 §7 ▸ Sprite parts, Revision 29), so it is asked first.
+    pub fn sprite_look(&self, sprite: &str, field: &str) -> bool {
+        self.sprite_looks
+            .get(sprite)
+            .is_some_and(|ls| ls.contains(&field))
+    }
+
     /// The type of member `field` of sprite `sprite` where it is a part or
-    /// a parted sprite's `pending`; None for anything else (a frame).
+    /// a parted sprite's `pending`; None for anything else (a frame or an
+    /// animation).
     pub fn sprite_member(&self, sprite: &str, field: &str) -> Option<Ty> {
+        if self.sprite_look(sprite, field) {
+            return None;
+        }
         if field == PENDING && self.sprite_parts.contains_key(sprite) {
             return Some(Ty::Bool);
         }
@@ -175,8 +191,12 @@ impl<'a> Checker<'a, '_> {
     /// Member `m` of a sprite that has no such part, from `start`:
     /// `pending` on a sprite without parts is D-UNKNOWN-NAME, and a part's
     /// enum named as a value (`lead.Hat` in `lead.Hat.narrow`) is
-    /// D-PART-TYPE-WRITTEN; either is Unknown. None for anything else.
+    /// D-PART-TYPE-WRITTEN; either is Unknown. None for anything else, a
+    /// frame or an animation first, whatever its name.
     fn sprite_lacks(&mut self, sprite: &str, m: Name<'a>, start: usize) -> Option<Ty> {
+        if self.syms.sprite_look(sprite, m.text) {
+            return None;
+        }
         let end = m.token.end();
         if m.text == PENDING {
             self.report_unknown(&format!("{sprite}.{PENDING}"), "", start, end);
@@ -205,7 +225,8 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// D-MEMBER-TWICE at each of `names` an earlier one repeats, in
-    /// `owner` (`enum Dir`, `part hat of sprite lead`).
+    /// `owner` (`enum Dir`, `union Act`, `record Point`, `part hat of
+    /// sprite lead`).
     pub fn names_twice(&mut self, names: &[Name<'a>], owner: &str) {
         for (i, n) in names.iter().enumerate() {
             if names[..i].iter().any(|m| m.text == n.text) {

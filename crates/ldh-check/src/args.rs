@@ -78,7 +78,7 @@ impl<'a> Checker<'a, '_> {
     /// here, so the frames of the recursion over nested calls stay small
     /// (expr.rs ▸ MAX_EXPR_DEPTH).
     #[inline(never)]
-    fn label(&mut self, callee: &str, params: &[FieldSig<'a>], a: Arg<'a>) {
+    pub(crate) fn label(&mut self, callee: &str, params: &[FieldSig<'a>], a: Arg<'a>) {
         let Some(l) = a.label() else { return };
         if params.iter().any(|p| p.name == l.text) {
             return;
@@ -135,7 +135,7 @@ impl<'a> Checker<'a, '_> {
     /// argument (D-ARG-ORDER) an unbound parameter is not reported, since
     /// that argument may have been meant for it.
     #[inline(never)]
-    fn arg_count(
+    pub(crate) fn arg_count(
         &mut self,
         node: Node<'a>,
         callee: &str,

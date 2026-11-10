@@ -18,7 +18,13 @@ pub(crate) enum Repair {
     ExactAs(IntTy),
     /// Only the author can say: the remedy alone.
     Remedy,
+    /// Two arrays of different lengths, which `as` cannot convert.
+    Length,
 }
+
+/// D-TYPE-MISMATCH's remedy for two arrays of different lengths (08's
+/// wording for that case).
+const LENGTH_REMEDY: &str = "use an array of the expected length, or change the declaration";
 
 impl<'a> Checker<'a, '_> {
     /// Whether a value of type `got` cannot stand where `want` is expected,
@@ -45,8 +51,8 @@ impl<'a> Checker<'a, '_> {
             // element types are not compared yet (a listed literal is
             // Unknown, an array rule carries its length, array_rule.rs).
             (Array(w, n), Array(g, m)) => match (n, m, &**w, &**g) {
-                (Some(n), Some(m), ..) if n != m => Some(Repair::Remedy),
-                (_, _, Array(..), Array(..)) => self.mismatch(w, g).map(|_| Repair::Remedy),
+                (Some(n), Some(m), ..) if n != m => Some(Repair::Length),
+                (_, _, Array(..), Array(..)) => self.mismatch(w, g),
                 _ => None,
             },
             (Array(..) | Ring(..), _) | (_, Array(..) | Ring(..)) => None,
@@ -90,6 +96,8 @@ impl<'a> Checker<'a, '_> {
         );
         if let Some(r) = self.syms.part_mismatch_remedy(want) {
             d = d.with_remedy(r);
+        } else if let Repair::Length = repair {
+            d = d.with_remedy(LENGTH_REMEDY);
         } else if let Repair::ExactAs(t) = repair
             && !self.stands_alone(e)
         {

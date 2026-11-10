@@ -41,8 +41,6 @@ fn has(src: &str, want: &str) {
 /// that spawns makes the scene "hold" what the proc spawns, though the
 /// scene never calls it.
 #[test]
-#[ignore = "red until leaf LUuocK
-  OSRTs9 now has 8 children; complete them all to auto-close the parent. fixes the review of 50ef93d and 25a2b2a"]
 fn a_ring_local_named_like_a_spawning_proc_does_not_make_the_scene_hold_its_kind() {
     clean(
         "sprite lead 16x16 (rest) part hat (bare, wide)\nactor Singer 16x16 sprite lead { }\npool band: Singer[2]\nproc fill() {\n  spawn Singer in band\n}\nscene Stage {\n  var fill: ring<u8, 4> = []\n  fill.push(1)\n  wait 1\n}\n",
@@ -54,8 +52,6 @@ fn a_ring_local_named_like_a_spawning_proc_does_not_make_the_scene_hold_its_kind
 /// parts.rs `sprite_lacks` reports `pending` on a sprite without parts
 /// before asking whether `pending` is one of its frames.
 #[test]
-#[ignore = "red until leaf LUuocK
-  OSRTs9 now has 8 children; complete them all to auto-close the parent. fixes the review of 50ef93d and 25a2b2a"]
 fn a_frame_named_pending_on_a_sprite_without_parts_is_a_frame() {
     clean(
         "sprite flag 8x8 (waving, pending)\nactor Pole 8x8 sprite flag {\n  frame = flag.pending\n  wait 1\n}\nscene Main {\n  spawn Pole\n  wait 1\n}\n",
@@ -65,8 +61,6 @@ fn a_frame_named_pending_on_a_sprite_without_parts_is_a_frame() {
 /// parts.rs `sprite_lacks` reads `lead.Hat` as the part's enum written as a
 /// value before asking whether `Hat` is one of the sprite's frames.
 #[test]
-#[ignore = "red until leaf LUuocK
-  OSRTs9 now has 8 children; complete them all to auto-close the parent. fixes the review of 50ef93d and 25a2b2a"]
 fn a_frame_named_like_a_parts_enum_is_a_frame() {
     clean(
         "sprite lead 16x16 (Hat, rest) part hat (bare, wide)\nactor Singer 16x16 sprite lead {\n  frame = lead.Hat\n  wait 1\n}\nscene Main {\n  spawn Singer\n  wait 1\n}\n",
@@ -79,8 +73,6 @@ fn a_frame_named_like_a_parts_enum_is_a_frame() {
 /// hexadecimal or binary `speed` count escapes the range (`seamless fade`
 /// and `animtiles … every` take only a decimal INT in the grammar).
 #[test]
-#[ignore = "red until leaf LUuocK
-  OSRTs9 now has 8 children; complete them all to auto-close the parent. fixes the review of 50ef93d and 25a2b2a"]
 fn a_hex_speed_of_zero_is_out_of_range() {
     has(
         "font f fixed\nscene Title {\n  text \"hi\" at (1, 2) speed 0x00\n  wait 1\n}\n",
@@ -89,8 +81,6 @@ fn a_hex_speed_of_zero_is_out_of_range() {
 }
 
 #[test]
-#[ignore = "red until leaf LUuocK
-  OSRTs9 now has 8 children; complete them all to auto-close the parent. fixes the review of 50ef93d and 25a2b2a"]
 fn a_binary_speed_of_zero_is_out_of_range() {
     has(
         "font f fixed\nscene Title {\n  text \"hi\" at (1, 2) speed 0b0\n  wait 1\n}\n",
@@ -99,8 +89,6 @@ fn a_binary_speed_of_zero_is_out_of_range() {
 }
 
 #[test]
-#[ignore = "red until leaf LUuocK
-  OSRTs9 now has 8 children; complete them all to auto-close the parent. fixes the review of 50ef93d and 25a2b2a"]
 fn a_hex_speed_over_255_is_out_of_range() {
     has(
         "font f fixed\nscene Title {\n  text \"hi\" at (1, 2) speed 0x100\n  wait 1\n}\n",
@@ -114,8 +102,6 @@ fn a_hex_speed_over_255_is_out_of_range() {
 /// (`loading`, `pending`); `ticks` is a number, so `!ticks` is not a
 /// program to write.
 #[test]
-#[ignore = "red until leaf LUuocK
-  OSRTs9 now has 8 children; complete them all to auto-close the parent. fixes the review of 50ef93d and 25a2b2a"]
 fn writing_ticks_is_not_told_to_negate_it() {
     let ds = diags("scene Main {\n  ticks = 0\n  wait 1\n}\n");
     let d = ds
@@ -131,8 +117,6 @@ fn writing_ticks_is_not_told_to_negate_it() {
 /// items.rs runs `names_twice` for an enum and a part only; a union's
 /// variant named twice is accepted.
 #[test]
-#[ignore = "red until leaf LUuocK
-  OSRTs9 now has 8 children; complete them all to auto-close the parent. fixes the review of 50ef93d and 25a2b2a"]
 fn a_union_variant_named_twice_is_refused() {
     has(
         "union U { A, B(n: u8), A }\nscene Main {\n  var u: U = .A\n  wait 1\n}\n",
@@ -144,8 +128,6 @@ fn a_union_variant_named_twice_is_refused() {
 /// type as the expectation but never checks it against the field, for
 /// `Union.Variant(...)` as for `.Variant(...)`.
 #[test]
-#[ignore = "red until leaf LUuocK
-  OSRTs9 now has 8 children; complete them all to auto-close the parent. fixes the review of 50ef93d and 25a2b2a"]
 fn a_qualified_variant_payload_of_the_wrong_kind_is_a_mismatch() {
     has(
         "union Act { Idle, Move(by: i8) }\nscene Main {\n  var a: Act = Act.Move(by: true)\n  wait 1\n}\n",

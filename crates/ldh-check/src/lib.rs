@@ -56,6 +56,7 @@ mod symbols;
 mod table;
 mod task_copy;
 pub mod ty;
+mod variant_args;
 mod write;
 
 pub use check_sources::{
@@ -105,7 +106,7 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
     let mut diagnostics = out.diags;
     diagnostics.extend(effect_diags);
     diagnostics.extend(const_let::check(&program));
-    diagnostics.extend(parts_shared::check(files, &program.symbols));
+    diagnostics.extend(parts_shared::check(&program));
     diagnostics.extend(counts::check(files));
     // Each module used once, however many files name it (std_modules.rs).
     let mut used: Vec<&StdModule> = program.symbols.modules.values().copied().collect();

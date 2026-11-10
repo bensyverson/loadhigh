@@ -72,8 +72,11 @@ fn a_variant_payload_by_position_is_clean_in_order() {
 
 #[test]
 fn a_variant_payload_by_position_out_of_order_is_refused() {
+    // A payload is checked against its fields as a call's arguments are, so
+    // the 3 bound to `mood` is a mismatch too.
     let src = format!("{ACT}fn mk() -> Act {{\n  return .Move(.calm, 3)\n}}\n");
-    exactly(&src, "D-UNKNOWN-NAME", 4, "u8.calm");
+    has(&src, "D-UNKNOWN-NAME", 4);
+    has(&src, "D-TYPE-MISMATCH", 4);
 }
 
 #[test]

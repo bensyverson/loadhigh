@@ -46,7 +46,15 @@ impl<'a> Checker<'a, '_> {
             ItemKind::Record => {
                 self.owner = Owner::Top;
                 self.label = format!("record {name}");
+                let fields: Vec<_> = item.record_fields().filter_map(|f| f.name()).collect();
+                self.names_twice(&fields, &format!("record {name}"));
                 self.record_defaults(item);
+            }
+            ItemKind::Union => {
+                self.owner = Owner::Top;
+                self.label = format!("union {name}");
+                let variants: Vec<_> = item.variants().iter().filter_map(|v| v.name()).collect();
+                self.names_twice(&variants, &format!("union {name}"));
             }
             ItemKind::Table => self.table(item, name),
             ItemKind::Use => self.use_path(item),

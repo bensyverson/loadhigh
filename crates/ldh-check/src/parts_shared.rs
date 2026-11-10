@@ -15,10 +15,15 @@
 use std::collections::{BTreeSet, HashMap};
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::ast::{Item, ItemKind, Node};
-use ldh_syntax::{NodeKind, Parse};
+use ldh_syntax::ast::{Item, ItemKind, Node, Place};
+use ldh_syntax::{NodeKind, SyntaxNode};
 
-use crate::symbols::Symbols;
+use crate::program::{CheckedProgram, NodeKey, Resolution};
+use crate::symbols::Def;
+
+/// An item a body belongs to. A test may share its scene's name, so a
+/// name alone does not tell their bodies apart.
+type Caller<'a> = (ItemKind, &'a str);
 
 /// What the whole program declares that the rule reads.
 #[derive(Default)]
@@ -31,35 +36,45 @@ struct Facts<'a> {
     pool_sizes: HashMap<&'a str, u64>,
     /// Each top-level `let` whose value is an integer literal.
     consts: HashMap<&'a str, u64>,
-    /// Each proc's and task's spawns.
-    callables: HashMap<&'a str, Vec<&'a str>>,
-    /// The names each item's body calls, by the item's name.
-    calls: HashMap<&'a str, Vec<&'a str>>,
+    /// Each proc's and task's kind and spawns.
+    callables: HashMap<&'a str, (ItemKind, Vec<&'a str>)>,
+    /// The procs and tasks each item's body calls.
+    calls: HashMap<Caller<'a>, Vec<&'a str>>,
 }
 
-/// The callee head of each call under `n`: `fill` in `fill()` and in
-/// `await fill()`, `m` in `m.f()`. Only a name that is a proc or task is
-/// followed, so a head that is anything else does no harm.
-fn called<'a>(n: Node<'a>) -> Vec<&'a str> {
-    let calls = [
-        NodeKind::CallStmt,
-        NodeKind::CallExpr,
-        NodeKind::AwaitStmt,
-        NodeKind::AwaitExpr,
-    ];
+/// The procs and tasks the calls under `n`, in file `file`, resolve to:
+/// `fill` in `fill()` and in `await fill()`. The checker's resolution
+/// decides, so a local, a parameter or a field named like a proc (`fill`
+/// in `fill.push(1)`) is never followed.
+fn called<'a>(program: &CheckedProgram<'_>, file: usize, n: Node<'a>) -> Vec<&'a str> {
+    let callee = |d: &'a SyntaxNode| -> Option<Node<'a>> {
+        let call = Node::new(d, n.source);
+        let place = match d.kind {
+            NodeKind::CallStmt => call.child(NodeKind::Place),
+            NodeKind::AwaitStmt | NodeKind::AwaitExpr => call
+                .child(NodeKind::WaitExpr)
+                .and_then(|w| w.child(NodeKind::Place)),
+            NodeKind::CallExpr => {
+                return call
+                    .children()
+                    .next()
+                    .filter(|c| c.kind() == NodeKind::NameRef);
+            }
+            _ => None,
+        }?;
+        Place(place).segments().is_empty().then_some(place)
+    };
     n.node
         .descendants()
         .into_iter()
-        .filter(|d| calls.contains(&d.kind))
-        .filter_map(|d| {
-            d.descendants()
-                .into_iter()
-                .flat_map(|x| x.significant_tokens().collect::<Vec<_>>())
-                .filter(|t| t.text(n.source) != "await")
-                .min_by_key(|t| t.start)
-                .filter(|t| t.kind == ldh_syntax::TokenKind::Ident)
-                .map(|t| t.text(n.source))
+        .filter_map(callee)
+        .filter(|at| {
+            matches!(
+                program.resolutions.get(&NodeKey::of(file, *at)),
+                Some(Resolution::Item(Def::Proc | Def::Task))
+            )
         })
+        .filter_map(|at| at.words().next().map(|w| w.text))
         .collect()
 }
 
@@ -98,50 +113,51 @@ fn integer(text: &str) -> Option<u64> {
 }
 
 impl<'a> Facts<'a> {
-    fn collect(files: &'a [Parse]) -> Self {
+    fn collect(program: &CheckedProgram<'a>) -> Self {
         let mut f = Facts::default();
         let mut pools: Vec<(&'a str, &'a str)> = Vec::new();
-        for item in files
-            .iter()
-            .flat_map(|p| p.file().items().collect::<Vec<_>>())
-        {
-            let Some(name) = item.name().map(|n| n.text) else {
-                continue;
-            };
-            f.calls.insert(name, called(item_node(&item)));
-            match item.kind {
-                ItemKind::Proc | ItemKind::Task => {
-                    f.callables.insert(name, spawned(item_node(&item)));
-                }
-                ItemKind::Actor => {
-                    let sprite = after(&item, "sprite");
-                    f.actors.insert(name, (sprite, spawned(item_node(&item))));
-                }
-                ItemKind::Map => {
-                    f.maps.insert(name, spawned(item_node(&item)));
-                }
-                ItemKind::Pool => {
-                    // `pool band: A[4]`: the word or number inside the brackets.
-                    let size = item
-                        .syntax()
-                        .significant_tokens()
-                        .skip_while(|t| t.kind != ldh_syntax::TokenKind::LBrack)
-                        .nth(1)
-                        .map(|t| t.text(item.source_text()));
-                    if let Some(size) = size {
-                        pools.push((name, size));
+        for (file, parse) in program.files.iter().enumerate() {
+            for item in parse.file().items() {
+                let Some(name) = item.name().map(|n| n.text) else {
+                    continue;
+                };
+                f.calls
+                    .insert((item.kind, name), called(program, file, item_node(&item)));
+                match item.kind {
+                    ItemKind::Proc | ItemKind::Task => {
+                        f.callables
+                            .insert(name, (item.kind, spawned(item_node(&item))));
                     }
-                }
-                ItemKind::Const => {
-                    let value = item
-                        .binding()
-                        .and_then(|b| b.init())
-                        .and_then(|e| integer(e.syntax().text()));
-                    if let Some(v) = value {
-                        f.consts.insert(name, v);
+                    ItemKind::Actor => {
+                        let sprite = after(&item, "sprite");
+                        f.actors.insert(name, (sprite, spawned(item_node(&item))));
                     }
+                    ItemKind::Map => {
+                        f.maps.insert(name, spawned(item_node(&item)));
+                    }
+                    ItemKind::Pool => {
+                        // `pool band: A[4]`: the word or number inside the brackets.
+                        let size = item
+                            .syntax()
+                            .significant_tokens()
+                            .skip_while(|t| t.kind != ldh_syntax::TokenKind::LBrack)
+                            .nth(1)
+                            .map(|t| t.text(item.source_text()));
+                        if let Some(size) = size {
+                            pools.push((name, size));
+                        }
+                    }
+                    ItemKind::Const => {
+                        let value = item
+                            .binding()
+                            .and_then(|b| b.init())
+                            .and_then(|e| integer(e.syntax().text()));
+                        if let Some(v) = value {
+                            f.consts.insert(name, v);
+                        }
+                    }
+                    _ => {}
                 }
-                _ => {}
             }
         }
         for (pool, size) in pools {
@@ -170,17 +186,18 @@ impl<'a> Facts<'a> {
             todo.extend(legend.iter().copied());
         }
         let mut held = BTreeSet::new();
-        let mut callers = vec![scene.name().map_or("", |n| n.text)];
+        let mut callers: Vec<Caller<'a>> =
+            vec![(ItemKind::Scene, scene.name().map_or("", |n| n.text))];
         let mut visited = BTreeSet::new();
         loop {
             // Each caller's callees, and theirs, add their spawns.
             while let Some(caller) = callers.pop() {
-                for callee in self.calls.get(caller).into_iter().flatten() {
-                    if let Some(spawns) = self.callables.get(callee)
+                for callee in self.calls.get(&caller).into_iter().flatten() {
+                    if let Some((kind, spawns)) = self.callables.get(*callee)
                         && visited.insert(*callee)
                     {
                         todo.extend(spawns.iter().copied());
-                        callers.push(callee);
+                        callers.push((*kind, callee));
                     }
                 }
             }
@@ -189,7 +206,7 @@ impl<'a> Facts<'a> {
                 if let Some((_, more)) = self.actors.get(kind) {
                     todo.extend(more.iter().copied());
                 }
-                callers.push(kind);
+                callers.push((ItemKind::Actor, kind));
             }
         }
         held
@@ -197,13 +214,14 @@ impl<'a> Facts<'a> {
 }
 
 /// W-PARTS-SHARED for every scene of the program.
-pub(crate) fn check(files: &[Parse], syms: &Symbols<'_>) -> Vec<Diagnostic> {
+pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
+    let syms = &program.symbols;
     if syms.sprite_parts.is_empty() {
         return Vec::new();
     }
-    let facts = Facts::collect(files);
+    let facts = Facts::collect(program);
     let mut out = Vec::new();
-    for parse in files {
+    for parse in program.files {
         for scene in parse.file().items().filter(|i| i.kind == ItemKind::Scene) {
             let Some(name) = scene.name() else { continue };
             let mut counts: HashMap<&str, u64> = HashMap::new();

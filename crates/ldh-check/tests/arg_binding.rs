@@ -162,7 +162,10 @@ fn a_record_field_passed_twice_is_refused() {
 
 #[test]
 fn a_variant_payload_field_passed_twice_is_refused() {
-    let src = "union Act { Heal(target: u8, amount: u8), Run }\nlet a: Act = .Heal(1, target: 2)\n";
+    // `amount` has a default, as `b` has in `P`: a payload is counted as a
+    // call is, so an unbound field without one would add D-ARG-COUNT.
+    let src =
+        "union Act { Heal(target: u8, amount: u8 = 0), Run }\nlet a: Act = .Heal(1, target: 2)\n";
     exactly(
         src,
         "D-ARG-TWICE",

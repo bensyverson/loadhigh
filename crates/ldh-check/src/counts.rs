@@ -77,6 +77,11 @@ pub(crate) fn check(files: &[Parse]) -> Vec<Diagnostic> {
     out
 }
 
+/// Whether `t` is an integer literal, in any base.
+fn is_int(t: &Token) -> bool {
+    matches!(t.kind, TokenKind::Int | TokenKind::Hex | TokenKind::Bin)
+}
+
 /// Records `t` under `form` when it is an integer out of 1–255.
 fn push<'s>(
     found: &mut Vec<(&'s str, Token, String)>,
@@ -85,7 +90,7 @@ fn push<'s>(
     source: &str,
     label: &Option<String>,
 ) {
-    if t.kind != TokenKind::Int {
+    if !is_int(&t) {
         return;
     }
     let fits = parse_int(t.text(source)).is_some_and(|v| (MIN..=MAX).contains(&v));
@@ -104,7 +109,7 @@ fn lone_int(speed: Node<'_>) -> Option<Token> {
         .filter(|t| t.text(speed.source) != "speed")
         .collect();
     match toks.as_slice() {
-        [t] if t.kind == TokenKind::Int => Some(*t),
+        [t] if is_int(t) => Some(*t),
         _ => None,
     }
 }

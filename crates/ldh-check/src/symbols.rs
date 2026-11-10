@@ -108,6 +108,8 @@ pub struct Symbols<'a> {
     pub tables: HashMap<&'a str, TableSig<'a>>,
     /// Each parted sprite's parts, in order (parts.rs).
     pub sprite_parts: HashMap<&'a str, Vec<crate::parts::PartSig<'a>>>,
+    /// Each sprite's frames and animations, by name (parts.rs).
+    pub sprite_looks: HashMap<&'a str, Vec<&'a str>>,
     /// The maps declared `double`, each with a read-only `pending`.
     pub double_maps: std::collections::HashSet<&'a str>,
     /// Each embedded std module the program uses, by the name it is

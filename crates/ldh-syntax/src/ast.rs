@@ -69,7 +69,7 @@ impl<'a> SourceFile<'a> {
 }
 
 /// What a top-level item declares.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ItemKind {
     Game,
     Use,

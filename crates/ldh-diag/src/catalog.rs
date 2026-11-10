@@ -523,7 +523,7 @@ catalog! {
         [("string", "\"Cafe…\""), ("base", "e"), ("mark", "U+0331")];
     BuiltinReadonly = "D-BUILTIN-READONLY", Never,
         "{place} is read-only; the runtime sets it",
-        "read it instead, as in wait until !{place}",
+        "read {place} instead; a value the program sets belongs in a var of its own",
         [("place", "lead.pending")];
     PartNameTaken = "D-PART-NAME-TAKEN", Never,
         "part {part} of sprite {sprite} has the name of {other}",
