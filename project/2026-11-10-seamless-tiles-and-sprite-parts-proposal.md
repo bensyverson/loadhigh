@@ -1,6 +1,6 @@
 # Proposal: tiles that arrive during a seamless change, and sprites with parts (2026-11-10)
 
-Ben ruled both directions on 2026-11-10 (rulings ▸ Thirty-seventh round; open questions 91 and 92): the music app's option screens are scenes reached by a seamless change that brings their tiles in while the song plays, and a creature's flair is a swap of tiles by parts. This is the integrator's proposal for the surface and the rules of each. **Nothing here is in the design parts yet, and three spellings are Ben's to confirm (▸ For Ben).** Leaf `uBdrg8`; the count that led here is [spike S13](2026-11-10-spike-s13-tile-census.md). Every cost below is arithmetic from 04 §7's figures (B = 170, E = 5), not a measurement.
+Ben ruled both directions on 2026-11-10 (rulings ▸ Thirty-seventh round; open questions 91 and 92): the music app's option screens are scenes reached by a seamless change that brings their tiles in while the song plays, and a creature's flair is a swap of tiles by parts. This is the integrator's proposal for the surface and the rules of each. **Nothing here is in the design parts yet. Ben left the spellings to the integrator on 2026-11-10 (rulings ▸ Thirty-seventh round 3), so they stand as written (▸ For Ben).** Leaf `uBdrg8`; the count that led here is [spike S13](2026-11-10-spike-s13-tile-census.md). Every cost below is arithmetic from 04 §7's figures (B = 170, E = 5), not a measurement.
 
 Both mechanisms are one runtime service seen twice: **tile data copied from ROM to video memory through the write queue, a few tiles a tick, with a flag that says when it has landed.** `animtiles` already does this on a timer; here a scene change or the program asks for it.
 
@@ -75,8 +75,10 @@ A **look** is one variant of every part. The sprite shows one look at a time, in
 
 ## For Ben
 
-1. **`goto X seamless fade N`** as the spelling, and `loading` as the scene's flag.
-2. **`part NAME (variants)`** on a sprite, set by assignment (`lead.hat = .narrow`), with **the creature as the first part** of each row's sprite.
-3. **The sheets' layout** (▸ Where the art comes from), or leave it until the creatures are drawn.
+Settled 2026-11-10 (rulings ▸ Thirty-seventh round 3). Ben: "You'll know better than me the best syntax decisions. 1 reads fine to me."
 
-After that: apply to the parts and the grammar, then a ROM that measures a screen change and a change of flair on a DMG.
+1. **`goto X seamless fade N`**, and `loading` as the scene's flag.
+2. **`part NAME (variants)`** on a sprite, set by assignment (`lead.hat = .narrow`), with **the creature as the first part** of each row's sprite. Ben asked whether a hat could be a separate actor drawn on top. Not here: four creatures use 32 of the 40 objects and put 8 on a line when one bops (spike S12), so a hat and an accessory of two objects each need 48 and pass the ten-a-line limit, unless every creature is drawn at most 24 pixels wide.
+3. **The sheets' layout** as above; a part that differs by pose waits for the art.
+
+Next: apply to the parts and the grammar, then a ROM that measures a screen change and a change of flair on a DMG.
