@@ -483,3 +483,23 @@ Ruled in conversation on questions 94 to 97, which leaf `WjOBei`'s builder had e
 6. **Language friction is collected, not ruled one item at a time.** Ben: "I'd like us to get further with game design and then figure out what multiple agents hit." It goes in the [DX friction log](2026-11-10-dx-friction-log.md); an item is raised as a question when a second builder hits it or it is plainly a defect.
 
 Items 2 to 4 are applied by leaf `loCO0j`.
+
+## Fortieth round: the twenty-first session's choices (2026-11-10, twenty-first session)
+
+Ruled in conversation. The integrator put twenty-one items to Ben with a recommendation each; he discussed three and said of the others: "For the rest, I agree with your recommendations." Nothing here is applied yet (leaf `pdoED6`), except where an item keeps what is built.
+
+1. **`ldh` takes gbcli's protocol crate as a git dependency pinned by rev** (leaf `x2zDAS`). Ben: "We can do pinned git … I guess we just rip the bandaid." Both repos are private, so cargo fetches over SSH; `net.git-fetch-with-cli = true` in `~/.cargo/config.toml` is the likely need, and a sandboxed worktree must be shown to build from cargo's cache after one fetch on the main checkout. Neither was tried in the session that ruled it.
+2. **`==` and `!=` on a union are refused; a union is tested with `is` and `match`.** Ben: "`is` is more of a type match than a value match. I would refuse `==` and require it to be `is`." This confirms Twelfth round G-2 and asks the checker to enforce it, with a new code whose remedy offers `a is .Variant`. The integrator had offered full equality, as Swift has; Ben chose refusal.
+3. **Question 109: an effect is written in LoadHigh's own format, in a `.sfx` file that `ldh` reads.** Ben: "we can come up with our own format and store it in .sfx … it does feel like an ldh concern, not gbcli." Option (a): `ldh-assets` reads it; the spelling is designed when effects are built. An effect stays what Thirty-fifth round 1 ruled, a tiny song of strikes in `std.sound`'s terms, of which a single tone is the one-note case; it is not a `.uge`, which the music driver plays on its own beat.
+4. **Question 123: `bg.pal` starts each scene at the identity map.** Option (b), where the design text built (a).
+5. **Question 122: a color's DMG shade is gbcli's shade rule,** with gbcli returning each palette's shade byte. Option (a); an ask of gbcli.
+6. **Question 107: D-VOICES-UNDECLARED stays as built,** the program's own voice calls, and widens to calls reached through std modules when the checker traces calls across modules.
+7. **Question 121: a test observable outside a test is refused, with one code, D-TEST-ONLY,** for `scroll_x_at`, `scroll_y_at`, `shown`, `played` and `show_at`. The Twenty-sixth round had already ruled it for the first two.
+8. **Kept as built:** question 113 (a frame or animation named `pending` on a sprite with parts is refused at its declaration); question 114 (D-STATEMENT-IN-ARM covers a statement in an arm's `if`); question 108 (D-VOICE-NOT-OWNED); `Act.Idle()` is D-ARG-COUNT; a variant that needs a payload written bare as a value is D-ARG-COUNT unless every field has a default; the mute mask written after `music NAME` keeps the bits a running effect holds (04 Revision 32).
+9. **Question 124: `angle_of((0, 0))` is 0,** as the table model already gives; 04 §6 is to say so.
+10. **Question 110: a voice named twice, or a second `voices` line in a scene, is refused,** at the later one; the same for a second `sprites cycle` line.
+11. **`_` is a discard name for a parameter** and may repeat: `proc s(_: u8, _: u8)` is legal.
+12. **A name declared twice is refused in a protocol's fields and for two locals of one name in one scope,** as it now is in every other owner.
+13. **A table column may not hold a union that has a payload,** until a program needs it.
+14. **An enum's or union's bare name written as a value (`let x: u8 = Mood`) is refused,** as a part's enum now is.
+15. **The friction log stands as the place language friction waits** for a second builder.
