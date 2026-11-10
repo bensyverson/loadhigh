@@ -22,6 +22,7 @@ mod json;
 mod layout;
 mod ordered;
 mod trace;
+mod unique;
 
 pub use address::{Address, AddressBase, BadAddress};
 pub use input::{Button, Input, KeyChange, Poke, PokeGroup};

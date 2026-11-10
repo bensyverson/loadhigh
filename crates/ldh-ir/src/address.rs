@@ -1,21 +1,31 @@
 //! A layout address: a symbol with an optional offset (`wEarly+2`,
 //! `wUnion+0x2F`), an absolute address (`$C5A0`), or a JSON number. The
-//! spelling read is the spelling written back.
+//! spelling read is the spelling written back while it still names the
+//! address; once `base` or `offset` changes, the canonical one is.
 
 use std::fmt;
 use std::str::FromStr;
 
 use serde::de::{Deserialize, Deserializer, Error, Visitor};
-use serde::ser::{Serialize, Serializer};
+use serde::ser::{Error as _, Serialize, Serializer};
 
-/// Where a value lives on the ROM side, resolved through the `.sym`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Where a value lives on the ROM side, resolved through the `.sym`. Two
+/// addresses are equal when their base and offset are, however spelled.
+#[derive(Clone, Debug)]
 pub struct Address {
     pub base: AddressBase,
     /// Bytes past `base`.
     pub offset: u32,
     spelling: Spelling,
 }
+
+impl PartialEq for Address {
+    fn eq(&self, other: &Self) -> bool {
+        (&self.base, self.offset) == (&other.base, other.offset)
+    }
+}
+
+impl Eq for Address {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AddressBase {
@@ -42,13 +52,10 @@ impl fmt::Display for BadAddress {
 impl Address {
     /// `name`, or `name+offset` in decimal.
     pub fn symbol(name: &str, offset: u32) -> Self {
-        let text = if offset == 0 {
-            name.to_owned()
-        } else {
-            format!("{name}+{offset}")
-        };
+        let base = AddressBase::Symbol(name.to_owned());
+        let text = canonical(&base, offset).expect("a symbol always has a spelling");
         Address {
-            base: AddressBase::Symbol(name.to_owned()),
+            base,
             offset,
             spelling: Spelling::Text(text),
         }
@@ -62,40 +69,65 @@ impl Address {
             spelling: Spelling::Text(format!("${address:04X}")),
         }
     }
+
+    /// Whether the spelling read or built still names this address.
+    fn spelling_names_it(&self) -> bool {
+        match &self.spelling {
+            Spelling::Text(t) => parts(t).is_ok_and(|(b, o)| (&b, o) == (&self.base, self.offset)),
+            Spelling::Number => matches!(self.base, AddressBase::Absolute(_)) && self.offset == 0,
+        }
+    }
+}
+
+/// The spelling `Address::symbol` and `Address::absolute` build; None for
+/// an absolute address whose offset carries it past $FFFF.
+fn canonical(base: &AddressBase, offset: u32) -> Option<String> {
+    match base {
+        AddressBase::Symbol(name) if offset == 0 => Some(name.clone()),
+        AddressBase::Symbol(name) => Some(format!("{name}+{offset}")),
+        AddressBase::Absolute(n) => {
+            let at = u16::try_from(u32::from(*n) + offset).ok()?;
+            Some(format!("${at:04X}"))
+        }
+    }
 }
 
 impl FromStr for Address {
     type Err = BadAddress;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let bad = || BadAddress(s.to_owned());
-        let (base, offset) = if let Some(hex) = s.strip_prefix('$') {
-            let ok = (1..=4).contains(&hex.len()) && hex.bytes().all(|b| b.is_ascii_hexdigit());
-            let n = u16::from_str_radix(hex, 16)
-                .ok()
-                .filter(|_| ok)
-                .ok_or_else(bad)?;
-            (AddressBase::Absolute(n), 0)
-        } else {
-            let (name, offset) = match s.split_once('+') {
-                Some((name, n)) => (name, Some(n)),
-                None => (s, None),
-            };
-            if !is_symbol(name) {
-                return Err(bad());
-            }
-            let offset = match offset {
-                None => 0,
-                Some(n) => parse_offset(n).ok_or_else(bad)?,
-            };
-            (AddressBase::Symbol(name.to_owned()), offset)
-        };
+        let (base, offset) = parts(s)?;
         Ok(Address {
             base,
             offset,
             spelling: Spelling::Text(s.to_owned()),
         })
     }
+}
+
+/// The base and offset `s` names.
+fn parts(s: &str) -> Result<(AddressBase, u32), BadAddress> {
+    let bad = || BadAddress(s.to_owned());
+    if let Some(hex) = s.strip_prefix('$') {
+        let ok = (1..=4).contains(&hex.len()) && hex.bytes().all(|b| b.is_ascii_hexdigit());
+        let n = u16::from_str_radix(hex, 16)
+            .ok()
+            .filter(|_| ok)
+            .ok_or_else(bad)?;
+        return Ok((AddressBase::Absolute(n), 0));
+    }
+    let (name, offset) = match s.split_once('+') {
+        Some((name, n)) => (name, Some(n)),
+        None => (s, None),
+    };
+    if !is_symbol(name) {
+        return Err(bad());
+    }
+    let offset = match offset {
+        None => 0,
+        Some(n) => parse_offset(n).ok_or_else(bad)?,
+    };
+    Ok((AddressBase::Symbol(name.to_owned()), offset))
 }
 
 /// An RGBDS label: a letter, `_` or `.` first, then letters, digits, `_`,
@@ -123,11 +155,17 @@ fn parse_offset(n: &str) -> Option<u32> {
 impl Serialize for Address {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         match (&self.spelling, &self.base) {
-            (Spelling::Text(t), _) => s.serialize_str(t),
-            (Spelling::Number, AddressBase::Absolute(n)) => s.serialize_u16(*n),
-            (Spelling::Number, AddressBase::Symbol(_)) => {
-                unreachable!("only an absolute address is spelled as a number")
+            (Spelling::Text(t), _) if self.spelling_names_it() => s.serialize_str(t),
+            (Spelling::Number, AddressBase::Absolute(n)) if self.spelling_names_it() => {
+                s.serialize_u16(*n)
             }
+            _ => match canonical(&self.base, self.offset) {
+                Some(t) => s.serialize_str(&t),
+                None => Err(S::Error::custom(format!(
+                    "address {:?} + {} is over $FFFF",
+                    self.base, self.offset
+                ))),
+            },
         }
     }
 }
@@ -208,6 +246,37 @@ mod tests {
         let n: Address = serde_json::from_str("49152").unwrap();
         assert_eq!(n.base, AddressBase::Absolute(0xC000));
         assert!(serde_json::from_str::<Address>("65536").is_err());
+    }
+
+    #[test]
+    fn equality_is_by_base_and_offset_not_spelling() {
+        assert_eq!(parse("wX+3"), parse("wX+0x03"));
+        assert_eq!(parse("wX"), parse("wX+0"));
+        let n: Address = serde_json::from_str("49152").unwrap();
+        assert_eq!(n, parse("$C000"));
+        assert_ne!(parse("wX+3"), parse("wX+4"));
+    }
+
+    /// The spelling read is kept only while it still names the address;
+    /// after a field changes, the address writes its canonical spelling.
+    #[test]
+    fn a_changed_field_writes_the_new_address() {
+        let json = |a: &Address| serde_json::to_string(a).unwrap();
+        let mut a = parse("wUnion+0x01");
+        a.offset = 5;
+        assert_eq!(json(&a), r#""wUnion+5""#);
+        a.offset = 1;
+        assert_eq!(json(&a), r#""wUnion+0x01""#, "the spelling names it again");
+        let mut n: Address = serde_json::from_str("49152").unwrap();
+        n.base = AddressBase::Symbol("wX".into());
+        assert_eq!(json(&n), r#""wX""#);
+        let mut abs = Address::absolute(0xC000);
+        abs.offset = 3;
+        assert_eq!(json(&abs), r#""$C003""#);
+        let mut over = Address::absolute(0xFFFF);
+        over.offset = 1;
+        let err = serde_json::to_string(&over).unwrap_err();
+        assert!(err.to_string().contains("over $FFFF"), "{err}");
     }
 
     #[test]

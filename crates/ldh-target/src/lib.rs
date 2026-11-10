@@ -78,6 +78,7 @@ pub struct Profile {
     pub screen: Screen,
     /// The background tile maps the hardware holds.
     pub maps: Maps,
+    pub vram: Vram,
     pub oam: Oam,
     pub wram: Region,
     pub hram: Region,
@@ -115,6 +116,15 @@ pub struct Maps {
     pub count: u8,
 }
 
+/// Video RAM's tile slots (06 ▸ Budgets, `ldh budget`'s VRAM line).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Vram {
+    /// Tile slots in all, background, window and sprites together.
+    pub tiles: u16,
+    /// Tiles one background map can index.
+    pub tiles_per_map: u16,
+}
+
 /// Object attribute memory: how many sprites exist and show on one line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Oam {
@@ -122,16 +132,46 @@ pub struct Oam {
     pub per_line: u8,
 }
 
-/// A RAM region: `len` bytes from `start`.
+/// A RAM region: `len` bytes from `start`, at least one, ending at or
+/// below $FFFF. The fields are private so that every region is one
+/// [`Region::new`] accepted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Region {
-    pub start: u16,
-    pub len: u16,
+    start: u16,
+    len: u16,
 }
 
 impl Region {
+    /// None for an empty region or one that runs past $FFFF.
+    pub const fn new(start: u16, len: u16) -> Option<Region> {
+        if len == 0 || start as u32 + len as u32 > 0x1_0000 {
+            None
+        } else {
+            Some(Region { start, len })
+        }
+    }
+
+    /// `Region::new` for a profile's constant: a bad region fails the build.
+    pub(crate) const fn fixed(start: u16, len: u16) -> Region {
+        match Region::new(start, len) {
+            Some(r) => r,
+            None => panic!("a profile's region is nonempty and ends by $FFFF"),
+        }
+    }
+
+    pub const fn start(self) -> u16 {
+        self.start
+    }
+
+    // A region is never empty, so there is no `is_empty`.
+    #[allow(clippy::len_without_is_empty)]
+    pub const fn len(self) -> u16 {
+        self.len
+    }
+
     /// The last address in the region.
     pub const fn end(self) -> u16 {
+        // `new` keeps start + len - 1 within u16.
         self.start + (self.len - 1)
     }
 }
@@ -158,7 +198,10 @@ pub struct Palettes {
     pub shades: u8,
 }
 
-/// The write queue's drain costs, in byte-equivalents (04 ▸ 7).
+/// The write queue's drain costs, in byte-equivalents (04 ▸ 7). The
+/// shaping function both executors call (06 ▸ The target seam) belongs
+/// beside these figures, and arrives with the interpreter's write queue,
+/// whose entry type it takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WriteBudget {
     /// B: what one drain may spend.

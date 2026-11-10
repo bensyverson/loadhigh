@@ -75,7 +75,7 @@ Each service below names what is `std.hw` (asm plus a model) and what is `std` (
   | CJK | – | B | – | – | B | B |
   | other | – | – | – | – | B | – |
 
-  So a CJK character next to an `other` one is a break in either order (`日本|Game`), a dash followed by a closing character is not (`—.`), and Latin text with no space in it never breaks (`3.14`, `a,b`, `f(x)`).
+  So a CJK character next to an `other` one is a break in either order (`日本|Game`), a dash followed by a closing character is not (`—.`), and Latin letters, digits and closing punctuation with no space between them do not break (`3.14`, `a,b`, `f(x)`), though a hyphen does (`well-|known`). (Corrected 2026-11-09: this said Latin text with no space in it never breaks, which the table's dash row contradicts; the table stands.) A run of spaces at the very start of a text is not an opportunity, having nothing before it; a run at its end is one, so trailing spaces never take a line of their own. A forced break keeps at least one glyph, and a dropped run's width does not count toward whether the line fits. [I: these three are the implementer's, `ldh-tables` ▸ `wrap`, for Ben to overrule.]
 
   **Spaces.** A run of one or more `space` characters between a character X and a character Y is a break opportunity unless X is `opening` or Y is `closing` or `dash`, whatever the pair table says for X and Y. So the space in `( word` is not an opportunity, since taking it would leave the opening character at the line's end. Taking the opportunity drops the whole run: the line ends with X and the next starts with Y. Spaces not at a taken break are drawn. [I: the ruling's answers cover one space; "the whole run" is the integrator's reading, for Ben to overrule.]
 

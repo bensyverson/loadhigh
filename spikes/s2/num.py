@@ -247,7 +247,7 @@ def write_vectors(cs):
         raw += [(a >> (8 * i)) & 0xFF for i in range(6)] + [(b >> (8 * i)) & 0xFF for i in range(6)]
         out.append("\tdb " + ", ".join(f"${x:02X}" for x in raw) + f"  ; {k['row']}")
     out.append("\tdb 0")
-    out.append("Sin8:\n\tdb " + ", ".join(str(s & 0xFF) for s in N.SIN8))
+    out.append("SinFx:\n\tdw " + ", ".join(str(s & 0xFFFF) for s in N.SIN256FX))
     out.append("AtanTab:\n\tdb " + ", ".join(str(s) for s in N.ATAN))
     out.append("SinVecs:")
     for t, p in SIN_VECS:

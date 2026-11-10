@@ -13,7 +13,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::json::{JsonError, compact};
+use crate::json::{JsonError, compact_ascii};
+use crate::unique;
 
 /// A value as its type's raw bits (04 ▸ 6), read signed for a signed type.
 pub type RawValue = i64;
@@ -26,6 +27,7 @@ pub struct TraceRecord {
     pub actors: Vec<ActorRecord>,
     /// Each owner's trails' resume points, by owner (`Hero`, `Walker[0]`)
     /// then trail (`main`, `h1`): a source statement. Not compared.
+    #[serde(deserialize_with = "unique::nested")]
     pub at: BTreeMap<String, BTreeMap<String, String>>,
     /// Reported, not compared; null on the interpreter's side.
     pub budget: Option<Budget>,
@@ -36,18 +38,26 @@ pub struct TraceRecord {
     pub display: Option<Display>,
     /// The cells of `ram` maps that the program lists as traced, by map then
     /// cell (`r11c19`), each its tile kind's index.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "unique::optional_nested"
+    )]
     pub maps: Option<BTreeMap<String, BTreeMap<String, RawValue>>>,
     /// The ROM's own measurements; null on the interpreter's side.
     pub measured: Option<Measured>,
     /// Each pool's live count.
+    #[serde(deserialize_with = "unique::map")]
     pub pools: BTreeMap<String, u32>,
     /// Each random stream's state (`default` for the scene's stream).
+    #[serde(deserialize_with = "unique::map")]
     pub rng: BTreeMap<String, u16>,
     pub scene: String,
+    #[serde(deserialize_with = "unique::map")]
     pub scene_fields: BTreeMap<String, RawValue>,
     /// `ticks` after the tick: record k's `tick` is k.
     pub tick: u32,
+    #[serde(deserialize_with = "unique::map")]
     pub vars: BTreeMap<String, RawValue>,
     /// The tick's writes to compared fields, in order, to localize a
     /// divergence (06 ▸ Trace format ▸ write log). Not compared.
@@ -60,6 +70,7 @@ pub struct TraceRecord {
 #[serde(deny_unknown_fields)]
 pub struct ActorRecord {
     /// By field path, a record's fields flattened (`pos.x`, `body.hurt`).
+    #[serde(deserialize_with = "unique::map")]
     pub fields: BTreeMap<String, RawValue>,
     /// The slot's generation (`gen`), which a reference checks.
     #[serde(rename = "gen")]
@@ -148,7 +159,7 @@ impl TraceRecord {
     /// The record as one line, without a newline: the same record always
     /// gives the same bytes.
     pub fn to_json_line(&self) -> String {
-        compact(self)
+        compact_ascii(self)
     }
 }
 
@@ -177,6 +188,68 @@ mod tests {
         assert!(line.contains(r#""measured": {"lag": 2, "lcd_off": 1, "tear_unallowed": 0}"#));
         assert!(line.ends_with(r#""wrote": []}"#), "{line}");
         assert_eq!(TraceRecord::from_json_line(&line).unwrap(), r);
+    }
+
+    /// A key twice in any of a record's maps is refused, as OrderedMap and
+    /// the struct fields refuse theirs, rather than taken last-wins.
+    #[test]
+    fn a_duplicate_key_in_any_map_is_refused() {
+        let actor = r#"{"fields": {"hp": 1, "hp": 2}, "gen": 0, "kind": "K", "slot": 0}"#;
+        let cases = [
+            (r#""vars": {"by": -3}"#, r#""vars": {"by": -3, "by": 5}"#),
+            (r#""pools": {}"#, r#""pools": {"P": 1, "P": 1}"#),
+            (
+                r#""rng": {"default": 1}"#,
+                r#""rng": {"default": 1, "default": 2}"#,
+            ),
+            (
+                r#""scene_fields": {}"#,
+                r#""scene_fields": {"a": 1, "a": 1}"#,
+            ),
+            (
+                r#""at": {"A": {"main": "yield"}}"#,
+                r#""at": {"A": {"main": "yield"}, "A": {}}"#,
+            ),
+            (
+                r#""at": {"A": {"main": "yield"}}"#,
+                r#""at": {"A": {"main": "x", "main": "y"}}"#,
+            ),
+            (r#""actors": []"#, &format!(r#""actors": [{actor}]"#)),
+            (
+                r#""measured": null"#,
+                r#""maps": {"m": {"r0c0": 1, "r0c0": 2}}, "measured": null"#,
+            ),
+            (
+                r#""measured": null"#,
+                r#""maps": {"m": {}, "m": {}}, "measured": null"#,
+            ),
+        ];
+        for (from, to) in cases {
+            let line = MINIMAL.replace(from, to);
+            assert_ne!(line, MINIMAL, "{to}");
+            let err = TraceRecord::from_json_line(&line).expect_err(to);
+            assert!(err.to_string().contains("duplicate key"), "{to}: {err}");
+        }
+        let maps = MINIMAL.replace(
+            r#""measured": null"#,
+            r#""maps": {"m": {"r0c0": 1}}, "measured": null"#,
+        );
+        let r = TraceRecord::from_json_line(&maps).expect("the control parses");
+        assert_eq!(r.to_json_line(), maps);
+    }
+
+    /// Trace lines are `json.dumps(record, sort_keys=True)`, which escapes
+    /// non-ASCII (`ensure_ascii`); a raw non-ASCII line reads, and writes
+    /// back escaped.
+    #[test]
+    fn a_record_writes_non_ascii_escaped() {
+        let raw = MINIMAL.replace(r#""scene": "A""#, "\"scene\": \"Caf\u{e9}\"");
+        let r = TraceRecord::from_json_line(&raw).unwrap();
+        let escaped = MINIMAL.replace(
+            r#""scene": "A""#,
+            &format!("\"scene\": \"Caf{}u00e9\"", '\\'),
+        );
+        assert_eq!(r.to_json_line(), escaped);
     }
 
     #[test]

@@ -2,7 +2,9 @@
 //! Docs' as 04 ▸ 7 and 06 cite them; the write budget's are S3's
 //! measurements (04 ▸ 7, rulings ▸ Fourteenth round 2).
 
-use crate::{FrameRate, Maps, Oam, Palettes, Profile, Region, Rom, Screen, Target, WriteBudget};
+use crate::{
+    FrameRate, Maps, Oam, Palettes, Profile, Region, Rom, Screen, Target, Vram, WriteBudget,
+};
 
 pub(crate) const PROFILE: Profile = Profile {
     target: Target::Dmg,
@@ -16,18 +18,18 @@ pub(crate) const PROFILE: Profile = Profile {
         height_tiles: 32,
         count: 2,
     },
+    // $8000-$97FF holds 384 tiles; a map's byte indexes 256 of them
+    // (06 ▸ Budgets).
+    vram: Vram {
+        tiles: 384,
+        tiles_per_map: 256,
+    },
     oam: Oam {
         sprites: 40,
         per_line: 10,
     },
-    wram: Region {
-        start: 0xC000,
-        len: 8 * 1024,
-    },
-    hram: Region {
-        start: 0xFF80,
-        len: 127,
-    },
+    wram: Region::fixed(0xC000, 8 * 1024),
+    hram: Region::fixed(0xFF80, 127),
     // MBC5, ruled (06 ▸ Banking).
     rom: Rom {
         bank_bytes: 16 * 1024,

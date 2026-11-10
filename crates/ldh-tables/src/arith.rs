@@ -1,7 +1,7 @@
 //! Binary arithmetic: the common type of 04 ▸ 6's first table and each
 //! operation's rounding from its second.
 
-use crate::convert::convert;
+use crate::convert::{Narrowing, checked_as, convert};
 use crate::scalar::{Scalar, Value};
 
 /// A binary operator whose operands convert to a common type.
@@ -18,6 +18,10 @@ pub enum BinOp {
     Ge,
     Eq,
     Ne,
+    /// `&`, `|`, `^`: integers only, in the common type (open question 50).
+    BitAnd,
+    BitOr,
+    BitXor,
 }
 
 impl BinOp {
@@ -27,6 +31,11 @@ impl BinOp {
             self,
             BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge | BinOp::Eq | BinOp::Ne
         )
+    }
+
+    /// `&`, `|` or `^`, which take integers only.
+    pub const fn bitwise(self) -> bool {
+        matches!(self, BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor)
     }
 }
 
@@ -50,6 +59,11 @@ pub enum ArithError {
     /// `bool` with anything but `bool`, or `bool` under an operator other
     /// than `==` and `!=`.
     NotNumeric,
+    /// A bitwise operator on fixed point (open question 50).
+    NotInteger,
+    /// A compound assignment's right operand does not fit the target's
+    /// type, which is checked like `as` (04 ▸ 6, compound assignment).
+    Narrowing(Narrowing),
 }
 
 /// The common type of `a op b` (04 ▸ 6, first table).
@@ -62,6 +76,9 @@ pub fn common(op: BinOp, a: Scalar, b: Scalar) -> Result<Scalar, ArithError> {
         } else {
             Err(ArithError::NotNumeric)
         };
+    }
+    if op.bitwise() && (a.fixed() || b.fixed()) {
+        return Err(ArithError::NotInteger);
     }
     if a.fixed() || b.fixed() {
         if a.fixed() && b.fixed() {
@@ -102,9 +119,9 @@ pub fn common(op: BinOp, a: Scalar, b: Scalar) -> Result<Scalar, ArithError> {
 
 /// `a op b` in the common type (04 ▸ 6).
 pub fn binop(op: BinOp, a: Value, b: Value) -> Result<Value, ArithError> {
-    let t = common(op, a.ty, b.ty)?;
-    let x = i128::from(convert(a, t).raw);
-    let y = i128::from(convert(b, t).raw);
+    let t = common(op, a.ty(), b.ty())?;
+    let x = i128::from(convert(a, t).raw());
+    let y = i128::from(convert(b, t).raw());
     let r = match op {
         BinOp::Lt => return Ok(Value::bool(x < y)),
         BinOp::Le => return Ok(Value::bool(x <= y)),
@@ -121,6 +138,11 @@ pub fn binop(op: BinOp, a: Value, b: Value) -> Result<Value, ArithError> {
         BinOp::Div => trunc_div(x << t.frac(), y)?,
         BinOp::Rem if t.fixed() => return Err(ArithError::RemOnFixed),
         BinOp::Rem => x - trunc_div(x, y)? * y,
+        // Two's complement in i128 agrees with the common type's own bits
+        // once wrapped.
+        BinOp::BitAnd => x & y,
+        BinOp::BitOr => x | y,
+        BinOp::BitXor => x ^ y,
     };
     Ok(Value::new_wide(r, t))
 }
@@ -135,24 +157,44 @@ fn trunc_div(x: i128, y: i128) -> Result<i128, ArithError> {
     Ok(x / y)
 }
 
-/// `x op= e`: `e` converts to `x`'s type first, the operation runs there,
-/// and the result converts back to `x`'s type (04 ▸ 6, compound
-/// assignment), so `hp -= d` with `u8` operands stays `u8` and wraps.
+/// `x op= e`: `e` converts to `x`'s type first, checked like `as`, the
+/// operation runs there, and the result converts back to `x`'s type (04 ▸
+/// 6, compound assignment), so `hp -= d` with `u8` operands stays `u8` and
+/// wraps, and a `u16` `d` of 300 is `Narrowing`.
 pub fn compound(op: BinOp, x: Value, e: Value) -> Result<Value, ArithError> {
-    let r = binop(op, x, convert(e, x.ty))?;
-    Ok(convert(r, x.ty))
+    let r = binop(op, x, checked_as(e, x.ty()).map_err(ArithError::Narrowing)?)?;
+    Ok(convert(r, x.ty()))
 }
 
-/// `a +| b` or `a -| b` on two values of one type, clamped to its bounds.
+/// `x +|= e` or `x -|= e`: `e` converts to `x`'s type as in [`compound`],
+/// and the operation saturates there.
+pub fn compound_saturating(op: SatOp, x: Value, e: Value) -> Result<Value, ArithError> {
+    let e = checked_as(e, x.ty()).map_err(ArithError::Narrowing)?;
+    saturating(op, x, e)
+}
+
+/// The type `a +| b` and `a -| b` saturate in: the operands' common type
+/// (ruling 32), by the table's same- and mixed-signedness rows. The rows for
+/// `-` and `*` on two integers widen and do not apply here, since `u8 -| u8`
+/// widened to `i16` would never clamp at 0.
+pub fn saturating_common(a: Scalar, b: Scalar) -> Result<Scalar, ArithError> {
+    common(BinOp::Add, a, b)
+}
+
+/// `a +| b` or `a -| b`: both convert to [`saturating_common`], and the
+/// result is clamped to its bounds.
 pub fn saturating(op: SatOp, a: Value, b: Value) -> Result<Value, ArithError> {
-    if a.ty != b.ty {
-        return Err(ArithError::MixedWidth { a: a.ty, b: b.ty });
-    }
+    let t = saturating_common(a.ty(), b.ty())?;
+    let x = i128::from(convert(a, t).raw());
+    let y = i128::from(convert(b, t).raw());
     let r = match op {
-        SatOp::Add => a.raw + b.raw,
-        SatOp::Sub => a.raw - b.raw,
+        SatOp::Add => x + y,
+        SatOp::Sub => x - y,
     };
-    Ok(Value::new(r.clamp(a.ty.lo(), a.ty.hi()), a.ty))
+    Ok(Value::new_wide(
+        r.clamp(i128::from(t.lo()), i128::from(t.hi())),
+        t,
+    ))
 }
 
 /// The larger of two values, in their common type.
@@ -166,9 +208,13 @@ pub fn min(a: Value, b: Value) -> Result<Value, ArithError> {
 }
 
 fn extreme(a: Value, b: Value, keep_a: BinOp) -> Result<Value, ArithError> {
-    let t = common(keep_a, a.ty, b.ty)?;
+    let t = common(keep_a, a.ty(), b.ty())?;
     let (x, y) = (convert(a, t), convert(b, t));
-    Ok(if binop(keep_a, x, y)?.raw == 1 { x } else { y })
+    Ok(if binop(keep_a, x, y)?.raw() == 1 {
+        x
+    } else {
+        y
+    })
 }
 
 #[cfg(test)]
@@ -247,14 +293,89 @@ mod tests {
     }
 
     #[test]
-    fn saturation_clamps_and_needs_one_type() {
+    fn compound_assignment_checks_its_right_operand_like_as() {
+        // `hp -= d`, u8 hp 5, u16 d 300: 300 does not fit u8 (04 ▸ 6).
+        assert_eq!(
+            compound(BinOp::Sub, v(5, U8), v(300, U16)),
+            Err(ArithError::Narrowing(Narrowing {
+                from: v(300, U16),
+                to: U8
+            }))
+        );
+        assert_eq!(compound(BinOp::Add, v(5, U8), v(250, U16)), Ok(v(255, U8)));
+    }
+
+    #[test]
+    fn saturating_compound_assignment_clamps_in_the_targets_type() {
+        let sat = compound_saturating;
+        assert_eq!(sat(SatOp::Add, v(250, U8), v(10, U16)), Ok(v(255, U8)));
+        assert_eq!(sat(SatOp::Sub, v(5, U8), v(7, U8)), Ok(v(0, U8)));
+        assert_eq!(
+            sat(SatOp::Add, v(1, U8), v(300, U16)),
+            Err(ArithError::Narrowing(Narrowing {
+                from: v(300, U16),
+                to: U8
+            }))
+        );
+    }
+
+    /// Ruling 32: `a +| b` saturates in the operands' common type. Was
+    /// "needs one type", refusing `u8 +| u16` as MixedWidth.
+    #[test]
+    fn saturation_clamps_in_the_common_type() {
         let add = saturating(SatOp::Add, v(250, U8), v(10, U8));
         assert_eq!(add, Ok(v(255, U8)));
         let sub = saturating(SatOp::Sub, v(-120, I8), v(10, I8));
         assert_eq!(sub, Ok(v(-128, I8)));
+        let sat = |op, a, b| saturating(op, a, b);
+        assert_eq!(sat(SatOp::Add, v(1, U8), v(1, U16)), Ok(v(2, U16)));
+        assert_eq!(sat(SatOp::Add, v(250, U8), v(10, I8)), Ok(v(260, I16)));
         assert_eq!(
-            saturating(SatOp::Add, v(1, U8), v(1, U16)),
-            Err(ArithError::MixedWidth { a: U8, b: U16 })
+            sat(SatOp::Add, v(32767, I16), v(255, U8)),
+            Ok(v(32767, I16))
+        );
+        // `-|` on two unsigned operands stays unsigned and clamps at 0: the
+        // `-` row's widening would leave nothing to saturate.
+        assert_eq!(saturating_common(U8, U8), Ok(U8));
+        assert_eq!(sat(SatOp::Sub, v(5, U8), v(7, U8)), Ok(v(0, U8)));
+        assert_eq!(sat(SatOp::Sub, v(0, U32), v(1, U32)), Ok(v(0, U32)));
+        // u32 with a signed type is i32, as the table's mixed row says.
+        assert_eq!(saturating_common(U32, I8), Ok(I32));
+        assert_eq!(sat(SatOp::Add, v(-128, Fx), v(-1, I8)), Ok(v(-384, Fx)));
+        assert_eq!(
+            sat(SatOp::Add, v(1, U16), v(1, Px)),
+            Err(ArithError::MixedWidth { a: U16, b: Px })
+        );
+        assert_eq!(
+            sat(SatOp::Add, Value::bool(true), Value::bool(true)),
+            Err(ArithError::NotNumeric)
+        );
+    }
+
+    #[test]
+    fn bitwise_operators_run_in_the_common_type_of_two_integers() {
+        assert_eq!(common(BinOp::BitAnd, U8, U8), Ok(U8));
+        assert_eq!(common(BinOp::BitOr, U8, U16), Ok(U16));
+        assert_eq!(common(BinOp::BitXor, U8, I8), Ok(I16));
+        assert_eq!(common(BinOp::BitAnd, U32, I8), Ok(I32));
+        let and = binop(BinOp::BitAnd, v(0xF0, U8), v(0x3C, U8));
+        assert_eq!(and, Ok(v(0x30, U8)));
+        let or = binop(BinOp::BitOr, v(200, U8), v(-1, I8));
+        assert_eq!(or, Ok(v(-1, I16)));
+        let xor = binop(BinOp::BitXor, v(0xFF, U8), v(0x0F, U16));
+        assert_eq!(xor, Ok(v(0xF0, U16)));
+        let wide = binop(BinOp::BitOr, v(u32::MAX as i64, U32), v(0, I8));
+        assert_eq!(wide, Ok(v(-1, I32)));
+    }
+
+    #[test]
+    fn bitwise_operators_refuse_fixed_point_and_bool() {
+        assert_eq!(common(BinOp::BitAnd, Fx, Fx), Err(ArithError::NotInteger));
+        assert_eq!(common(BinOp::BitOr, I8, Fx), Err(ArithError::NotInteger));
+        assert_eq!(common(BinOp::BitXor, Px, U8), Err(ArithError::NotInteger));
+        assert_eq!(
+            common(BinOp::BitAnd, Bool, Bool),
+            Err(ArithError::NotNumeric)
         );
     }
 

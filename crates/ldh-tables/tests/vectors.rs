@@ -7,8 +7,8 @@
 use std::path::Path;
 
 use ldh_tables::{
-    ArithError, BinOp, RandStream, SatOp, Scalar, SinTable, Value, aim, binop, ceil, compound,
-    convert, fixed_literal, floor, max, neg, round, saturating, shr,
+    ArithError, BinOp, RandStream, SIN, SatOp, Scalar, Value, aim, binop, ceil, compound, convert,
+    fixed_literal, floor, max, neg, round, saturating, shr,
 };
 use serde_json::Value as Json;
 
@@ -50,10 +50,10 @@ fn le(raw: i64, n: usize) -> Vec<u8> {
 /// The value's own bytes at its type's width, then the ROM's sign or zero
 /// extension to `want`'s length.
 fn assert_bytes(value: Value, want: &[u8], what: &str) {
-    let own = value.ty.to_le_bytes(value.raw);
-    assert_eq!(own.len(), value.ty.bytes(), "{what}: width");
+    let own = value.ty().to_le_bytes(value.raw());
+    assert_eq!(own.len(), value.ty().bytes(), "{what}: width");
     assert_eq!(&want[..own.len()], own.as_slice(), "{what}: own bytes");
-    assert_eq!(le(value.raw, want.len()), want, "{what}: extended bytes");
+    assert_eq!(le(value.raw(), want.len()), want, "{what}: extended bytes");
 }
 
 fn binary(op: &str) -> Option<BinOp> {
@@ -79,30 +79,41 @@ fn dispatch(v: &Json) -> Result<Value, ArithError> {
         // The ROM routines named for a type run in that type: mul8 on u8,
         // fxmul16 on fx, div16s and mod16s on i16.
         let (a, b) = match op {
-            "mul8" => (Value::new(a.raw, Scalar::U8), Value::new(b.raw, Scalar::U8)),
-            "fxmul16" => (Value::new(a.raw, Scalar::Fx), Value::new(b.raw, Scalar::Fx)),
+            "mul8" => (
+                Value::new(a.raw(), Scalar::U8),
+                Value::new(b.raw(), Scalar::U8),
+            ),
+            "fxmul16" => (
+                Value::new(a.raw(), Scalar::Fx),
+                Value::new(b.raw(), Scalar::Fx),
+            ),
             "div16s" | "mod16s" => (
-                Value::new(a.raw, Scalar::I16),
-                Value::new(b.raw, Scalar::I16),
+                Value::new(a.raw(), Scalar::I16),
+                Value::new(b.raw(), Scalar::I16),
             ),
             _ => (a, b),
         };
-        let common = ldh_tables::common(bin, a.ty, b.ty)?;
+        let common = ldh_tables::common(bin, a.ty(), b.ty())?;
         return if common == tc {
             binop(bin, a, b)
         } else {
             // A compound assignment: the vector's tc is the target's type.
-            assert_eq!(a.ty, tc, "a compound assignment runs in its target's type");
+            assert_eq!(
+                a.ty(),
+                tc,
+                "a compound assignment runs in its target's type"
+            );
             compound(bin, a, b)
         };
     }
     match op {
-        "+|" => saturating(SatOp::Add, convert(a, tc), convert(b, tc)),
-        "-|" => saturating(SatOp::Sub, convert(a, tc), convert(b, tc)),
+        // Ruling 32: the common type is ldh-tables' decision, not the test's.
+        "+|" => saturating(SatOp::Add, a, b),
+        "-|" => saturating(SatOp::Sub, a, b),
         "max" => max(convert(a, tc), convert(b, tc)),
         "asint" | "cast" => Ok(convert(a, tb)),
         "neg" => Ok(neg(a)),
-        "shr" => Ok(shr(a, u32::try_from(b.raw).expect("a shift count"))),
+        "shr" => Ok(shr(a, u32::try_from(b.raw()).expect("a shift count"))),
         "floor" => Ok(floor(a)),
         "ceil" => Ok(ceil(a)),
         "round" => Ok(round(a)),
@@ -126,31 +137,18 @@ fn every_arith_vector_is_reproduced_value_and_bytes() {
             continue;
         }
         let got = dispatch(v).unwrap_or_else(|e| panic!("{row}: {e:?}"));
-        assert_eq!(got.ty, scalar(v, "type"), "{row}: type");
-        assert_eq!(got.raw, int(v, "value"), "{row}: value");
+        assert_eq!(got.ty(), scalar(v, "type"), "{row}: type");
+        assert_eq!(got.raw(), int(v, "value"), "{row}: value");
         assert_bytes(got, &want(v), row);
     }
     assert_eq!(seen, 249, "every arith vector");
 }
 
-/// The draft's sine table, which `rom/num` still builds and the frozen sin
-/// and aim vectors therefore use: trunc(round(127·sin) · 256 / 127). The
-/// design's table is round(256·sin) (04 ▸ 6, rulings ▸ Tenth round 2), so
-/// these vectors run the shared index and angle code over the draft's
-/// entries (design/11-open-questions.md, the frozen numeric vectors).
-fn draft_table() -> SinTable {
-    let mut t = [0i16; 256];
-    for (i, e) in t.iter_mut().enumerate() {
-        let s8 = (127.0 * (2.0 * std::f64::consts::PI * i as f64 / 256.0).sin()).round() as i32;
-        let q = (s8 * 256).abs() / 127;
-        *e = i16::try_from(if s8 < 0 { -q } else { q }).expect("an fx entry");
-    }
-    SinTable::new(t)
-}
-
+/// `rom/num` builds the design's table, round(256·sin) (04 ▸ 6; ruling 30,
+/// rulings ▸ Twenty-eighth round 7), so the sin and aim vectors prove `SIN`.
 #[test]
-fn every_sin_vector_is_reproduced_over_the_draft_table() {
-    let table = draft_table();
+fn every_sin_vector_is_reproduced_by_sin() {
+    let table = SIN;
     let mut seen = 0;
     for v in vectors().iter().filter(|v| v["kind"] == "sin") {
         seen += 1;
@@ -159,19 +157,19 @@ fn every_sin_vector_is_reproduced_over_the_draft_table() {
         let index = ldh_tables::sin_index(t, p).expect("a nonzero period");
         let (s, c) = (table.sin(t, p).unwrap(), table.cos(t, p).unwrap());
         assert_eq!(i64::from(index), int(v, "index"), "{v}");
-        assert_eq!(s.raw, int(v, "sin"), "{v}");
-        assert_eq!(c.raw, int(v, "cos"), "{v}");
+        assert_eq!(s.raw(), int(v, "sin"), "{v}");
+        assert_eq!(c.raw(), int(v, "cos"), "{v}");
         let mut bytes = vec![index];
-        bytes.extend(s.ty.to_le_bytes(s.raw));
-        bytes.extend(c.ty.to_le_bytes(c.raw));
+        bytes.extend(s.ty().to_le_bytes(s.raw()));
+        bytes.extend(c.ty().to_le_bytes(c.raw()));
         assert_eq!(bytes, want(v), "{v}");
     }
     assert_eq!(seen, 15);
 }
 
 #[test]
-fn every_aim_vector_is_reproduced_over_the_draft_table() {
-    let table = draft_table();
+fn every_aim_vector_is_reproduced_by_sin() {
+    let table = SIN;
     let mut seen = 0;
     for v in vectors().iter().filter(|v| v["kind"] == "aim") {
         seen += 1;
@@ -182,11 +180,11 @@ fn every_aim_vector_is_reproduced_over_the_draft_table() {
         let dirs = u16::try_from(int(v, "dirs")).unwrap();
         let got = aim(&table, dx, dy, Value::new(speed.raw, Scalar::Fx), dirs).expect("valid dirs");
         assert_eq!(i64::from(got.angle), int(v, "angle"), "{v}");
-        assert_eq!(got.vx.raw, int(v, "vx"), "{v}");
-        assert_eq!(got.vy.raw, int(v, "vy"), "{v}");
+        assert_eq!(got.vx.raw(), int(v, "vx"), "{v}");
+        assert_eq!(got.vy.raw(), int(v, "vy"), "{v}");
         let mut bytes = vec![got.angle];
-        bytes.extend(got.vx.ty.to_le_bytes(got.vx.raw));
-        bytes.extend(got.vy.ty.to_le_bytes(got.vy.raw));
+        bytes.extend(got.vx.ty().to_le_bytes(got.vx.raw()));
+        bytes.extend(got.vy.ty().to_le_bytes(got.vy.raw()));
         assert_eq!(bytes, want(v), "{v}");
     }
     assert_eq!(seen, 36);

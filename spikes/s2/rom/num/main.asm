@@ -1,6 +1,7 @@
 ; Spike S2: the ROM side of the numeric torture test (10 ▸ S2, 04 §6).
-; num.py writes ../../include/num_vectors.inc: the case records, the SIN8 and
-; ATAN tables, the sin/rand/aim vectors and the literal cases. This ROM runs
+; num.py writes ../../include/num_vectors.inc: the case records, the SinFx
+; (round(256·sin), 04 §6) and ATAN tables, the sin/rand/aim vectors and the
+; literal cases. This ROM runs
 ; every case through SM83 routines and stores the results in wOut; num.py
 ; reads them back and compares them with ldh_num.py, the interpreter's core.
 ;
@@ -61,7 +62,6 @@ wSgn:: db
 wOutPtr:: dw
 wRng0:: dw          ; the scene's default stream, seeded 1
 wRng1:: dw          ; `rng bag seeded 7`
-wSinFx:: ds 512     ; trunc(SIN8[i] * 256 / 127), computed here at boot
 
 SECTION "num out", WRAMX
 wOut:: ds 4000
@@ -78,7 +78,6 @@ Start:
 	ld [wOutPtr], a
 	ld a, h
 	ld [wOutPtr+1], a
-	call BuildSinFx
 	call RunCases
 	call RunSin
 	call RunRand
@@ -977,50 +976,12 @@ DoMod16s:
 
 ; ---- sin, rand, aim, literals -------------------------------------------------
 
-; wSinFx[i] = trunc(SIN8[i] * 256 / 127) through the signed divider
-BuildSinFx:
-	ld c, 0
-.l
-	push bc
-	CLEAR6 wX
-	pop bc
-	push bc
-	ld b, 0
-	ld hl, Sin8
-	add hl, bc
-	ld a, [hl]
-	ld [wX+1], a   ; SIN8[i] << 8
-	add a
-	sbc a
-	ld [wX+2], a
-	ld [wX+3], a
-	ld [wX+4], a
-	ld [wX+5], a
-	CLEAR6 wY
-	ld a, 127
-	ld [wY], a
-	call SDiv6
-	pop bc
-	push bc
-	ld b, 0
-	ld hl, wSinFx
-	add hl, bc
-	add hl, bc
-	ld a, [wQ]
-	ld [hl+], a
-	ld a, [wQ+1]
-	ld [hl], a
-	pop bc
-	inc c
-	jr nz, .l
-	ret
-
-; a = byte index: de = wSinFx[a]
+; a = byte index: de = SinFx[a], the ROM table read directly as fx
 SinAt:
 	ld l, a
 	ld h, 0
 	add hl, hl
-	ld de, wSinFx
+	ld de, SinFx
 	add hl, de
 	ld a, [hl+]
 	ld e, a

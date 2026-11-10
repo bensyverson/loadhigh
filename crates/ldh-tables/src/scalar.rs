@@ -92,6 +92,14 @@ impl Scalar {
         !self.fixed() && !matches!(self, Scalar::Bool)
     }
 
+    /// Bits that carry the value: a `bool` stores one in its byte.
+    const fn value_bits(self) -> u32 {
+        match self {
+            Scalar::Bool => 1,
+            _ => self.bits(),
+        }
+    }
+
     /// The smallest raw value.
     pub const fn lo(self) -> i64 {
         if self.signed() {
@@ -106,14 +114,14 @@ impl Scalar {
         if self.signed() {
             (1 << (self.bits() - 1)) - 1
         } else {
-            (1 << self.bits()) - 1
+            (1 << self.value_bits()) - 1
         }
     }
 
-    /// The low `bits()` bits of `n`, read signed if the type is signed:
-    /// what every wrapping operation leaves (04 ▸ 6, ruling 3).
+    /// The low bits of `n`, read signed if the type is signed: what every
+    /// wrapping operation leaves (04 ▸ 6, ruling 3). A `bool` keeps one.
     pub const fn wrap(self, n: i128) -> i64 {
-        let mask = (1i128 << self.bits()) - 1;
+        let mask = (1i128 << self.value_bits()) - 1;
         let mut m = n & mask;
         if self.signed() && (m >> (self.bits() - 1)) != 0 {
             m -= 1i128 << self.bits();
@@ -128,7 +136,8 @@ impl Scalar {
     }
 
     /// The raw value of `bytes` read little-endian at the type's width.
-    /// None when `bytes` is not exactly that wide.
+    /// None when `bytes` is not exactly that wide, or is a `bool` byte other
+    /// than 0 or 1, which no executor writes.
     pub fn from_le_bytes(self, bytes: &[u8]) -> Option<i64> {
         if bytes.len() != self.bytes() {
             return None;
@@ -137,6 +146,9 @@ impl Scalar {
             .iter()
             .rev()
             .fold(0i128, |acc, &b| (acc << 8) | i128::from(b));
+        if self == Scalar::Bool && n > 1 {
+            return None;
+        }
         Some(self.wrap(n))
     }
 }
@@ -160,10 +172,16 @@ impl FromStr for Scalar {
 
 /// A raw value of a scalar type: the type's two's-complement bits, read
 /// signed for a signed type (`fx` and `px` in 256ths).
+///
+/// Its fields are private, so every value is in its type's range:
+///
+/// ```compile_fail
+/// let v = ldh_tables::Value { raw: i64::MAX, ty: ldh_tables::Scalar::U8 };
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Value {
-    pub raw: i64,
-    pub ty: Scalar,
+    raw: i64,
+    ty: Scalar,
 }
 
 impl Value {
@@ -181,6 +199,15 @@ impl Value {
             raw: ty.wrap(raw),
             ty,
         }
+    }
+
+    /// The raw bits, in the type's range.
+    pub const fn raw(self) -> i64 {
+        self.raw
+    }
+
+    pub const fn ty(self) -> Scalar {
+        self.ty
     }
 
     pub const fn bool(b: bool) -> Self {
@@ -211,7 +238,30 @@ mod tests {
             (-(1 << 23), (1 << 23) - 1)
         );
         assert_eq!((Scalar::U32.lo(), Scalar::U32.hi()), (0, u32::MAX as i64));
-        assert_eq!((Scalar::Bool.lo(), Scalar::Bool.hi()), (0, 255));
+        // A bool is 0 or 1 in one byte; its range is its values, not its
+        // byte's (was (0, 255), which let `Value::new(2, Bool)` stand).
+        assert_eq!((Scalar::Bool.lo(), Scalar::Bool.hi()), (0, 1));
+        assert_eq!(Scalar::Bool.bytes(), 1);
+    }
+
+    #[test]
+    fn every_built_value_is_in_its_types_range() {
+        for t in SCALARS {
+            for raw in [i64::MIN, -1, 0, 2, 255, 256, i64::MAX] {
+                let v = Value::new(raw, t);
+                assert!((t.lo()..=t.hi()).contains(&v.raw()), "{raw} {t}");
+                assert_eq!(v.ty(), t);
+            }
+        }
+        // A bool keeps its low bit, as every other type keeps its low bits.
+        assert_eq!(Value::new(2, Scalar::Bool), Value::bool(false));
+        assert_eq!(Value::new(3, Scalar::Bool), Value::bool(true));
+    }
+
+    #[test]
+    fn a_bool_byte_other_than_0_or_1_is_not_a_bool() {
+        assert_eq!(Scalar::Bool.from_le_bytes(&[1]), Some(1));
+        assert_eq!(Scalar::Bool.from_le_bytes(&[2]), None);
     }
 
     #[test]

@@ -37,13 +37,20 @@ fn the_write_budget_is_b_170_e_5_h_8_f_12_l_14() {
 fn ram_is_8_kib_of_wram_and_127_bytes_of_hram() {
     let p = dmg();
     assert_eq!(
-        (p.wram.start, p.wram.len, p.wram.end()),
+        (p.wram.start(), p.wram.len(), p.wram.end()),
         (0xC000, 8192, 0xDFFF)
     );
     assert_eq!(
-        (p.hram.start, p.hram.len, p.hram.end()),
+        (p.hram.start(), p.hram.len(), p.hram.end()),
         (0xFF80, 127, 0xFFFE)
     );
+}
+
+/// 06 ▸ Budgets: "VRAM tiles used/256 per map and /384 total with sprites".
+#[test]
+fn vram_holds_384_tiles_and_a_map_reaches_256() {
+    let v = dmg().vram;
+    assert_eq!((v.tiles, v.tiles_per_map), (384, 256));
 }
 
 #[test]

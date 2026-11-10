@@ -254,14 +254,14 @@
 {"cos": 251, "index": 8, "kind": "sin", "period": 32, "sin": 50, "t": 1, "want": [8, 50, 0, 251, 0]}
 {"cos": 251, "index": 248, "kind": "sin", "period": 32, "sin": -50, "t": 31, "want": [248, 206, 255, 251, 0]}
 {"cos": 126, "index": 213, "kind": "sin", "period": 120, "sin": -223, "t": 100, "want": [213, 33, 255, 126, 0]}
-{"cos": 256, "index": 253, "kind": "sin", "period": 120, "sin": -18, "t": 119, "want": [253, 238, 255, 0, 1]}
+{"cos": 255, "index": 253, "kind": "sin", "period": 120, "sin": -19, "t": 119, "want": [253, 237, 255, 255, 0]}
 {"cos": 256, "index": 0, "kind": "sin", "period": 120, "sin": 0, "t": 120, "want": [0, 0, 0, 0, 1]}
 {"cos": 181, "index": 32, "kind": "sin", "period": 120, "sin": 181, "t": 65535, "want": [32, 181, 0, 181, 0]}
-{"cos": -256, "index": 125, "kind": "sin", "period": 120, "sin": 18, "t": 59, "want": [125, 18, 0, 0, 255]}
+{"cos": -255, "index": 125, "kind": "sin", "period": 120, "sin": 19, "t": 59, "want": [125, 19, 0, 1, 255]}
 {"cos": -126, "index": 85, "kind": "sin", "period": 3, "sin": 223, "t": 7, "want": [85, 223, 0, 130, 255]}
 {"cos": 50, "index": 200, "kind": "sin", "period": 255, "sin": -251, "t": 200, "want": [200, 5, 255, 50, 0]}
-{"cos": 157, "index": 219, "kind": "sin", "period": 7, "sin": -201, "t": 1000, "want": [219, 55, 255, 157, 0]}
-{"cos": -213, "index": 104, "kind": "sin", "period": 32, "sin": 143, "t": 109, "want": [104, 143, 0, 43, 255]}
+{"cos": 157, "index": 219, "kind": "sin", "period": 7, "sin": -202, "t": 1000, "want": [219, 54, 255, 157, 0]}
+{"cos": -213, "index": 104, "kind": "sin", "period": 32, "sin": 142, "t": 109, "want": [104, 142, 0, 43, 255]}
 {"hi": 1, "kind": "rand", "lo": 0, "state": 33153, "stream": 0, "value": 1, "want": [1, 0, 129, 129]}
 {"hi": 1, "kind": "rand", "lo": 0, "state": 24609, "stream": 0, "value": 1, "want": [1, 0, 33, 96]}
 {"hi": 1, "kind": "rand", "lo": 0, "state": 59801, "stream": 0, "value": 1, "want": [1, 0, 153, 233]}
@@ -316,9 +316,9 @@
 {"angle": 96, "dirs": 16, "dx": -7, "dy": 7, "kind": "aim", "speed": 1.5, "vx": -272, "vy": 271, "want": [96, 240, 254, 15, 1]}
 {"angle": 96, "dirs": 256, "dx": -7, "dy": 7, "kind": "aim", "speed": 1.5, "vx": -272, "vy": 271, "want": [96, 240, 254, 15, 1]}
 {"angle": 96, "dirs": 32, "dx": -7, "dy": 7, "kind": "aim", "speed": 1, "vx": -181, "vy": 181, "want": [96, 75, 255, 181, 0]}
-{"angle": 16, "dirs": 16, "dx": 100, "dy": 37, "kind": "aim", "speed": 1.5, "vx": 352, "vy": 147, "want": [16, 96, 1, 147, 0]}
+{"angle": 16, "dirs": 16, "dx": 100, "dy": 37, "kind": "aim", "speed": 1.5, "vx": 355, "vy": 147, "want": [16, 99, 1, 147, 0]}
 {"angle": 14, "dirs": 256, "dx": 100, "dy": 37, "kind": "aim", "speed": 1.5, "vx": 361, "vy": 129, "want": [14, 105, 1, 129, 0]}
-{"angle": 16, "dirs": 32, "dx": 100, "dy": 37, "kind": "aim", "speed": 1, "vx": 235, "vy": 98, "want": [16, 235, 0, 98, 0]}
+{"angle": 16, "dirs": 32, "dx": 100, "dy": 37, "kind": "aim", "speed": 1, "vx": 237, "vy": 98, "want": [16, 237, 0, 98, 0]}
 {"angle": 192, "dirs": 16, "dx": -3, "dy": -100, "kind": "aim", "speed": 1.5, "vx": 0, "vy": -384, "want": [192, 0, 0, 128, 254]}
 {"angle": 191, "dirs": 256, "dx": -3, "dy": -100, "kind": "aim", "speed": 1.5, "vx": -9, "vy": -384, "want": [191, 247, 255, 128, 254]}
 {"angle": 192, "dirs": 32, "dx": -3, "dy": -100, "kind": "aim", "speed": 1, "vx": 0, "vy": -256, "want": [192, 0, 0, 0, 255]}
@@ -328,9 +328,9 @@
 {"angle": 128, "dirs": 16, "dx": -1000, "dy": 1, "kind": "aim", "speed": 1.5, "vx": -384, "vy": 0, "want": [128, 128, 254, 0, 0]}
 {"angle": 128, "dirs": 256, "dx": -1000, "dy": 1, "kind": "aim", "speed": 1.5, "vx": -384, "vy": 0, "want": [128, 128, 254, 0, 0]}
 {"angle": 128, "dirs": 32, "dx": -1000, "dy": 1, "kind": "aim", "speed": 1, "vx": -256, "vy": 0, "want": [128, 0, 255, 0, 0]}
-{"angle": 240, "dirs": 16, "dx": 5, "dy": -2, "kind": "aim", "speed": 1.5, "vx": 352, "vy": -147, "want": [240, 96, 1, 109, 255]}
-{"angle": 241, "dirs": 256, "dx": 5, "dy": -2, "kind": "aim", "speed": 1.5, "vx": 355, "vy": -138, "want": [241, 99, 1, 118, 255]}
-{"angle": 240, "dirs": 32, "dx": 5, "dy": -2, "kind": "aim", "speed": 1, "vx": 235, "vy": -98, "want": [240, 235, 0, 158, 255]}
+{"angle": 240, "dirs": 16, "dx": 5, "dy": -2, "kind": "aim", "speed": 1.5, "vx": 355, "vy": -147, "want": [240, 99, 1, 109, 255]}
+{"angle": 241, "dirs": 256, "dx": 5, "dy": -2, "kind": "aim", "speed": 1.5, "vx": 358, "vy": -138, "want": [241, 102, 1, 118, 255]}
+{"angle": 240, "dirs": 32, "dx": 5, "dy": -2, "kind": "aim", "speed": 1, "vx": 237, "vy": -98, "want": [240, 237, 0, 158, 255]}
 {"angle": 0, "dirs": 16, "dx": 0, "dy": 0, "kind": "aim", "speed": 1.5, "vx": 384, "vy": 0, "want": [0, 128, 1, 0, 0]}
 {"angle": 0, "dirs": 256, "dx": 0, "dy": 0, "kind": "aim", "speed": 1.5, "vx": 384, "vy": 0, "want": [0, 128, 1, 0, 0]}
 {"angle": 0, "dirs": 32, "dx": 0, "dy": 0, "kind": "aim", "speed": 1, "vx": 256, "vy": 0, "want": [0, 0, 1, 0, 0]}

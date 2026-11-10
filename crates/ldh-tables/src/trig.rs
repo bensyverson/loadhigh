@@ -192,7 +192,7 @@ mod tests {
     fn aim_snaps_to_dirs_and_refuses_a_bad_count() {
         let speed = Value::new(384, Scalar::Fx);
         let got = aim(&SIN, 0, 10, speed, 4).unwrap();
-        assert_eq!((got.angle, got.vx.raw, got.vy.raw), (64, 0, 384));
+        assert_eq!((got.angle, got.vx.raw(), got.vy.raw()), (64, 0, 384));
         assert_eq!(aim(&SIN, 1, 1, speed, 0), Err(BadDirs(0)));
         assert_eq!(aim(&SIN, 1, 1, speed, 3), Err(BadDirs(3)));
         assert_eq!(aim(&SIN, 1, 1, speed, 512), Err(BadDirs(512)));

@@ -1,5 +1,5 @@
-//! The arithmetic primitives (fx and px multiply, `as`, division), SIN, ATAN
-//! and rand, and the line-breaking classes: one source for both executors
+//! The arithmetic primitives (fx and px multiply, `as`, division, bitwise),
+//! SIN, ATAN and rand, and line breaking: one source for both executors
 //! (04 ▸ 6 is the definition; 07 ▸ Rust workspace).
 //!
 //! Values are raw: a [`Value`] holds its type's two's-complement bits read
@@ -25,11 +25,16 @@ mod literal;
 mod rand;
 mod scalar;
 mod trig;
+mod wrap;
 
-pub use arith::{ArithError, BinOp, SatOp, binop, common, compound, max, min, saturating};
-pub use convert::{Narrowing, ceil, checked_as, convert, floor, neg, round, shl, shr};
-pub use linebreak::{BreakClass, break_class};
+pub use arith::{
+    ArithError, BinOp, SatOp, binop, common, compound, compound_saturating, max, min, saturating,
+    saturating_common,
+};
+pub use convert::{Narrowing, bit_not, ceil, checked_as, convert, floor, neg, round, shl, shr};
+pub use linebreak::{BreakClass, Gap, PAIR_CLASSES, PAIR_TABLE, break_allowed, break_class};
 pub use literal::{Literal, LiteralError, fixed_literal};
 pub use rand::{DEFAULT_SEED, RandStream, xorshift16};
 pub use scalar::{SCALARS, Scalar, UnknownScalar, Value};
 pub use trig::{ATAN, Aim, BadDirs, SIN, SinTable, aim, atan2_byte, sin_index};
+pub use wrap::{Line, LineEnd, Opportunity, next_line, opportunities, wrap};

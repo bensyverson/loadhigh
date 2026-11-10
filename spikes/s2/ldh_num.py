@@ -174,12 +174,14 @@ def literal(text, t=FX):
 SIN8 = [round(127 * math.sin(2 * math.pi * i / 256)) for i in range(256)]
 # SPIKE CHOICE (04 §6 says "as drafted"; the draft's `SIN[i] / 127 as an fx`
 # does not say how the division rounds): trunc(SIN[i] * 256 / 127), which is
-# fx ÷ int under 04 §6's `fx ÷ fx` row, and what rom/num computes.
+# fx ÷ int under 04 §6's `fx ÷ fx` row, and what rom/num computed until
+# ruling 30. Superseded; kept for r15.py.
 SINFX = [trunc_div(s * 256, 127) for s in SIN8]
 # The design's table since rulings ▸ Tenth round 2 (04 §6): round(256·sin),
-# read directly as fx. rom/num still builds the 127 draft (SINFX), so the 8p8
-# comparison keeps SINFX; r15.py measures both. No entry is within 0.0007 of
-# a rounding tie, so the tie rule does not matter.
+# read directly as fx. rom/num builds it (ruling 30, rulings ▸ Twenty-eighth
+# round 7; it built the 127 draft, SINFX, until 2026-11-09), so sin, cos and
+# aim use it; r15.py still measures both. No entry is within 0.0007 of a
+# rounding tie, so the tie rule does not matter.
 SIN256FX = [round(256 * math.sin(2 * math.pi * i / 256)) for i in range(256)]
 # SPIKE CHOICE (the draft says only "an atan2 table of 256 entries"): one
 # octant, ATAN[r] = round(atan(r / 256) * 128 / pi), byte angles 0..32.
@@ -194,11 +196,11 @@ def sin_index(t, period):
 
 
 def sin(t, period):
-    return SINFX[sin_index(t, period)]
+    return SIN256FX[sin_index(t, period)]
 
 
 def cos(t, period):
-    return SINFX[(sin_index(t, period) + 64) & 0xFF]
+    return SIN256FX[(sin_index(t, period) + 64) & 0xFF]
 
 
 def xorshift16(x):
@@ -236,11 +238,11 @@ def atan2_byte(dx, dy):
     return a & 0xFF
 
 
-def aim(dx, dy, speed, dirs, table=SINFX):
+def aim(dx, dy, speed, dirs, table=SIN256FX):
     """aim(from, to, speed, dirs) with (dx, dy) = to - from in whole pixels
     (i16), speed: fx, dirs a power of two <= 256. Returns (vx, vy) as fx.
-    `table` is the fx sine table: SINFX (the 127 draft, rom/num's) or
-    SIN256FX (the design's)."""
+    `table` is the fx sine table: SIN256FX (the design's, rom/num's) or
+    SINFX (the 127 draft, for r15.py's comparison)."""
     a = atan2_byte(dx, dy)
     step = 256 // dirs
     a = ((a + step // 2) & ~(step - 1)) & 0xFF

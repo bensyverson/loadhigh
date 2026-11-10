@@ -79,6 +79,8 @@ Adopted. Clarified: `suspend others { }` is relative to the *scene*: the suspend
 
 **Shifts** `<<` and `>>` keep the left operand's type; the count is any unsigned integer. A `fn` whose whole body is one shift is the accepted spelling of floor division by a power of two, which W-SHIFT-SIGNED-DIVIDE does not flag (ruled, rulings ▸ Twelfth round 10; 05 ▸ PG-3).
 
+**Bitwise `&`, `|`, `^` and `~`** are not typed by this section yet: [11-open-questions.md](11-open-questions.md) ▸ 50 recommends integers only, `& | ^` in the common type by the same- and mixed-signedness rows and `~` keeping its operand's type, which `ldh-tables` implements provisionally (**Revision 17**).
+
 **`&&` and `||` short-circuit, left to right** (ruled, rulings ▸ Twelfth round 28; S6 review): the right operand is evaluated only when the left does not decide the result, so `i < 8 && slots[i] != 0` never indexes out of range and its interpreter bounds check never fires. Expressions are pure (03 ▸ Callables), so the rule is observable only through the interpreter's debug checks (bounds, checked `as`, division by zero), and the ROM evaluates the same way.
 
 **Compound assignment** `x op= e` computes `x op e` in the type of `x`, not in the common type: the right operand is converted to `x`'s type first (interpreter-checked like `as`, so `hp -= d` with a `u8` `d` stays `u8` and wraps per ruling 3), and `+|=`/`-|=` saturate. (**Revision 2:** the rule lived only in part 3; moved here, check m1.) It reads `x` before it evaluates `e`, as `x = x op e` does left to right (**Revision 15 (2026-11-09, leaf dZIdTa):** unstated before; expressions are pure, so the order shows only in what `ldh fix` may hoist out of `e`: a proc call there that writes `x` stays put, since running it first would change the `x` that is read, 03 ▸ Where a proc may be called).
@@ -101,7 +103,7 @@ Adopted. Clarified: `suspend others { }` is relative to the *scene*: the suspend
 | `floor`, `ceil`, `round` | explicit, on `fx`/`px`, returning the same type with a zero fraction; `round` is half away from zero | as named |
 | `>>` on a signed value | arithmetic shift | floor (W-SHIFT-SIGNED-DIVIDE when it feeds arithmetic; raster/S:14) |
 | literals | round to nearest 1/256, ties away from zero, with W-INEXACT-LITERAL (ruling 5) | nearest |
-| `+|`, `+|=`, `-|`, `-|=` | saturating add and subtract at the type's bounds (ruling 3, Zig's spelling) | n/a |
+| `+|`, `+|=`, `-|`, `-|=` | saturating add and subtract at the type's bounds (ruling 3, Zig's spelling): `a +| b` in the operands' common type by the same- and mixed-signedness rows above, never the widening `-` and `*` rows, so `u8 -| u8` is `u8` and clamps at 0; `x +|= e` in `x`'s type, as compound assignment says (**Revision 17 (2026-11-09, rulings ▸ Twenty-eighth round 7, open question 32):** "the type's" did not say which for two types) | n/a |
 | everything else | wraps (ruling 3) | n/a |
 
 **Changed** from the draft: fixed-point products floor (arithmetic shift) rather than truncating toward zero, because that is what the SM83 does in bounded cycles and what every GBDK fixed-point library does [R]; `as` to an integer floors for the same reason. **Revision 1:** the draft had the product rule both ways between parts 3 and 4 (review F3); the subtraction and product widening rules are new, chosen so the review's two cited bugs (`hp - d` underflow, `56 * age` overflow) are caught or prevented by type, which the draft claimed and did not deliver. Both are in S2's torture corpus.
