@@ -85,7 +85,10 @@ impl<'a> Checker<'a, '_> {
                     _ => Ty::Unknown,
                 }
             }
-            Expr::Call(c) => self.call(c.0, None, c.callee(), c.args().collect()),
+            Expr::Call(c) => match self.qualified_variant_call(c) {
+                Some(t) => t,
+                None => self.call(c.0, None, c.callee(), c.args().collect()),
+            },
             Expr::Paren(p) => {
                 // Nested parens in a loop, not by recursion.
                 let mut parens = vec![p];
@@ -275,14 +278,16 @@ impl<'a> Checker<'a, '_> {
                 self.single_kind(name.text, at, &format!("{} used", name.text), None);
                 Ty::Kind(text)
             }
+            // How many of a pool's or a protocol's actors are live is known
+            // only at run time.
             Def::Pool => match self.syms.pools.get(name.text) {
-                Some(k) => Ty::Array(Box::new(Ty::Kind((*k).to_owned())), 0),
+                Some(k) => Ty::Array(Box::new(Ty::Kind((*k).to_owned())), None),
                 None => Ty::Unknown,
             },
-            Def::Protocol => Ty::Array(Box::new(Ty::Protocol(text)), 0),
+            Def::Protocol => Ty::Array(Box::new(Ty::Protocol(text)), None),
             Def::Table => match self.syms.tables.get(name.text) {
-                Some(r) if self.syms.records.contains_key(r) => {
-                    Ty::Array(Box::new(Ty::Record((*r).to_owned())), 0)
+                Some(t) if self.syms.records.contains_key(t.row) => {
+                    Ty::Array(Box::new(Ty::Record(t.row.to_owned())), t.rows)
                 }
                 _ => Ty::Unknown,
             },

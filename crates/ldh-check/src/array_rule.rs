@@ -51,9 +51,14 @@ impl<'a> Checker<'a, '_> {
             (Some(Ty::IntLit(a)), Some(Ty::IntLit(b))) if b >= a => u32::try_from(b - a).ok(),
             _ => None,
         };
-        let elem = if elem_want.is_known() { elem_want } else { got };
+        // A nested rule's own type, so its length is compared and named.
+        let elem = match got {
+            Ty::Array(..) => got,
+            _ if elem_want.is_known() => elem_want,
+            _ => got,
+        };
         match len {
-            Some(n) if elem.is_known() => Ty::Array(Box::new(elem), n),
+            Some(n) if elem.is_known() => Ty::Array(Box::new(elem), Some(n)),
             _ => Ty::Unknown,
         }
     }

@@ -12,9 +12,27 @@ use crate::symbols::FieldSig;
 
 /// The parameter `args[i]` binds, with its index in `params`: the one its
 /// label names, or else the one at its position, unless a labeled argument
-/// comes before it, when it binds nothing. Every rule that pairs an
-/// argument with a parameter binds through this.
+/// comes before it, or an earlier argument binds that parameter already
+/// (D-ARG-TWICE), when it binds nothing. Every rule that pairs an argument
+/// with a parameter binds through this.
 pub(crate) fn param_for<'p, 'a>(
+    params: &'p [FieldSig<'a>],
+    args: &[Arg<'_>],
+    i: usize,
+) -> Option<(usize, &'p FieldSig<'a>)> {
+    let (p, param) = names(params, args, i)?;
+    // An earlier argument names `p` by its position (positional arguments
+    // come first, so it is argument `p`) or by its label.
+    let by_position = p < i && args[p].label().is_none() && !misplaced(args, p);
+    let by_label = args[..i]
+        .iter()
+        .any(|a| a.label().is_some_and(|l| l.text == param.name));
+    (!by_position && !by_label).then_some((p, param))
+}
+
+/// The parameter `args[i]` names by its label or position, whether or not
+/// an earlier argument names it too.
+fn names<'p, 'a>(
     params: &'p [FieldSig<'a>],
     args: &[Arg<'_>],
     i: usize,
@@ -57,13 +75,11 @@ impl<'a> Checker<'a, '_> {
                 &[("callee", callee), ("arg", arg), ("label", label)],
             );
         }
-        let mut bound: Vec<usize> = Vec::with_capacity(args.len());
         for i in 0..args.len() {
-            let Some((p, param)) = param_for(params, args, i) else {
+            let Some((_, param)) = names(params, args, i) else {
                 continue;
             };
-            if !bound.contains(&p) {
-                bound.push(p);
+            if param_for(params, args, i).is_some() {
                 continue;
             }
             let Some(l) = args[i].label() else { continue };

@@ -102,12 +102,12 @@ impl Scope<'_, '_> {
                 Def::Kind => (Some(ACTORS), Ty::Kind(base.into()), steps),
                 Def::Pool => {
                     let ty = syms.pools.get(base).map_or(Ty::Unknown, |k| {
-                        Ty::Array(Box::new(Ty::Kind((*k).to_owned())), 0)
+                        Ty::Array(Box::new(Ty::Kind((*k).to_owned())), None)
                     });
                     (Some(ACTORS), ty, steps)
                 }
                 Def::Protocol => {
-                    let ty = Ty::Array(Box::new(Ty::Protocol(base.into())), 0);
+                    let ty = Ty::Array(Box::new(Ty::Protocol(base.into())), None);
                     (Some(ACTORS), ty, steps)
                 }
                 // A part, or a parted sprite's `pending`: a field of the

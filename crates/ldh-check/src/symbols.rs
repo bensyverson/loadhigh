@@ -73,6 +73,15 @@ pub struct KindSig<'a> {
     pub pool: Option<&'a str>,
 }
 
+/// A table: its row record and how many rows it has (every row is written
+/// in its body, 02 ▸ the grammar's `table`).
+#[derive(Debug, Clone, Copy)]
+pub struct TableSig<'a> {
+    pub row: &'a str,
+    /// The array length a use of the table has.
+    pub rows: Option<u32>,
+}
+
 /// A callable's signature.
 #[derive(Debug, Clone)]
 pub struct CallableSig<'a> {
@@ -95,8 +104,8 @@ pub struct Symbols<'a> {
     pub scenes: HashMap<&'a str, Vec<FieldSig<'a>>>,
     /// Each pool's kind.
     pub pools: HashMap<&'a str, &'a str>,
-    /// Each table's row record.
-    pub tables: HashMap<&'a str, &'a str>,
+    /// Each table's row record and row count.
+    pub tables: HashMap<&'a str, TableSig<'a>>,
     /// Each parted sprite's parts, in order (parts.rs).
     pub sprite_parts: HashMap<&'a str, Vec<crate::parts::PartSig<'a>>>,
     /// The maps declared `double`, each with a read-only `pending`.
@@ -257,9 +266,7 @@ impl<'a> Symbols<'a> {
                 None if w.text == "text" => Ty::Text,
                 None => Ty::Unknown,
             },
-            TypeShape::Array { elem, len } => {
-                Ty::Array(Box::new(self.resolve_type(elem)?), len.unwrap_or(0))
-            }
+            TypeShape::Array { elem, len } => Ty::Array(Box::new(self.resolve_type(elem)?), len),
             TypeShape::Ring { elem, len } => {
                 Ty::Ring(Box::new(self.resolve_type(elem)?), len.unwrap_or(0))
             }
@@ -476,7 +483,11 @@ impl<'a> Symbols<'a> {
             }
             ItemKind::Table => {
                 if let Some(row) = item.table_type() {
-                    self.tables.insert(name, row.syntax().text());
+                    let sig = TableSig {
+                        row: row.syntax().text(),
+                        rows: u32::try_from(item.table_rows().len()).ok(),
+                    };
+                    self.tables.insert(name, sig);
                 }
             }
             _ => {}

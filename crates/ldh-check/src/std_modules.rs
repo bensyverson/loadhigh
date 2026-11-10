@@ -22,7 +22,9 @@ use ldh_syntax::ast::{Name, TypeRef};
 
 use crate::effects::{Effects, Target};
 use crate::program::CheckedProgram;
-use crate::symbols::{CallableSig, Def, FieldSig, KindSig, Symbols, TypeError, VariantSig};
+use crate::symbols::{
+    CallableSig, Def, FieldSig, KindSig, Symbols, TableSig, TypeError, VariantSig,
+};
 use crate::ty::Ty;
 
 /// One embedded std module, checked on its own.
@@ -234,8 +236,12 @@ impl Qualifier {
         for (n, k) in s.pools.iter().filter(|(n, _)| mine(n)) {
             out.pools.insert(q(n), q(k));
         }
-        for (n, r) in s.tables.iter().filter(|(n, _)| mine(n)) {
-            out.tables.insert(q(n), q(r));
+        for (n, t) in s.tables.iter().filter(|(n, _)| mine(n)) {
+            let t = TableSig {
+                row: q(&t.row),
+                rows: t.rows,
+            };
+            out.tables.insert(q(n), t);
         }
         out
     }

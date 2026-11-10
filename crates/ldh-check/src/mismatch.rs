@@ -40,10 +40,15 @@ impl<'a> Checker<'a, '_> {
             (Protocol(p), Kind(k)) => (!self.conforms(k, p)).then_some(Repair::Remedy),
             (Protocol(a), Protocol(b)) => (a != b && a != "Actor").then_some(Repair::Remedy),
             (Asset(a), Asset(b)) => (a != b).then_some(Repair::Remedy),
-            // Two arrays of different lengths; element types are not
-            // compared yet (a listed literal is Unknown, an array rule
-            // carries its length, array_rule.rs).
-            (Array(_, n), Array(_, m)) if n != m => Some(Repair::Remedy),
+            // Two arrays of different lengths, at any level of nesting; a
+            // length the checker does not know is compared with none, and
+            // element types are not compared yet (a listed literal is
+            // Unknown, an array rule carries its length, array_rule.rs).
+            (Array(w, n), Array(g, m)) => match (n, m, &**w, &**g) {
+                (Some(n), Some(m), ..) if n != m => Some(Repair::Remedy),
+                (_, _, Array(..), Array(..)) => self.mismatch(w, g).map(|_| Repair::Remedy),
+                _ => None,
+            },
             (Array(..) | Ring(..), _) | (_, Array(..) | Ring(..)) => None,
             (V2, Vel2) | (Vel2, V2) => None,
             (w, g) if same_kind(w, g) => None,

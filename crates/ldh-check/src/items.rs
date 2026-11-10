@@ -43,6 +43,11 @@ impl<'a> Checker<'a, '_> {
                     self.stmt(s);
                 }
             }
+            ItemKind::Record => {
+                self.owner = Owner::Top;
+                self.label = format!("record {name}");
+                self.record_defaults(item);
+            }
             ItemKind::Table => self.table(item, name),
             ItemKind::Use => self.use_path(item),
             ItemKind::Var | ItemKind::Const => {
@@ -230,6 +235,18 @@ impl<'a> Checker<'a, '_> {
                         ],
                     );
                 }
+            }
+        }
+    }
+
+    /// A record field's default, typed against its field as an actor's or
+    /// a scene's is; an array rule there is a fill (03 ▸ Arrays).
+    fn record_defaults(&mut self, item: &Item<'a>) {
+        for f in item.record_fields() {
+            let ty = f.ty().map_or(Ty::Unknown, |t| self.resolve_type(t));
+            if let (Some(d), Some(n)) = (f.default(), f.name()) {
+                let v = self.expr_expecting(d, &ty);
+                self.check_value(&ty, &v, d, "field", n.text, f.0);
             }
         }
     }

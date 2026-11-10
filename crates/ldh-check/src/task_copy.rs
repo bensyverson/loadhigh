@@ -49,8 +49,8 @@ impl<'a> Checker<'a, '_> {
 /// Sizes values in bytes: 03 ▸ Numbers' widths, an enum's tag byte, a
 /// record's fields summed, a union's tag plus its largest payload. None for
 /// a type whose size the design does not fix yet (a `text`, an asset
-/// handle, a reference, a ring), one the checker cannot type, or a record
-/// that holds itself, so it never warns on a guess. Each record and union
+/// handle, a reference, a ring), one the checker cannot type, a record
+/// that holds itself, or a size beyond `u32`, so it never warns on a guess. Each record and union
 /// is sized once, so the walk stays linear in the declarations.
 struct Sizer<'s, 'a> {
     syms: &'s Symbols<'a>,
@@ -68,7 +68,7 @@ impl Sizer<'_, '_> {
             Ty::Px => Some(3),
             Ty::V2 => Some(6),
             Ty::Vel2 => Some(4),
-            Ty::Array(elem, n) => self.size_of(elem)?.checked_mul(*n),
+            Ty::Array(elem, n) => self.size_of(elem)?.checked_mul((*n)?),
             Ty::Record(name) | Ty::Union(name) => self.aggregate(ty, name),
             _ => None,
         }
@@ -97,14 +97,18 @@ impl Sizer<'_, '_> {
 
     fn union(&mut self, name: &str) -> Option<u32> {
         let variants = self.syms.unions.get(name)?;
-        let mut largest = 0;
+        let mut largest: u32 = 0;
         for v in variants {
             largest = largest.max(self.sum(&v.fields)?);
         }
-        Some(1 + largest)
+        largest.checked_add(1)
     }
 
     fn sum(&mut self, fields: &[FieldSig<'_>]) -> Option<u32> {
-        fields.iter().map(|f| self.size_of(&f.ty)).sum()
+        let mut total: u32 = 0;
+        for f in fields {
+            total = total.checked_add(self.size_of(&f.ty)?)?;
+        }
+        Some(total)
     }
 }

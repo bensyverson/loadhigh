@@ -124,7 +124,7 @@ impl<'a> Checker<'a, '_> {
                 .map_or(Ty::Unknown, |f| f.ty.clone()),
             Def::Table => match self.syms.tables.get(d) {
                 _ if member == "len" => Ty::Int(IntTy::U8),
-                Some(r) if self.syms.records.contains_key(r) => Ty::Record((*r).to_owned()),
+                Some(t) if self.syms.records.contains_key(t.row) => Ty::Record(t.row.to_owned()),
                 _ => Ty::Unknown,
             },
             Def::Var | Def::Const => {

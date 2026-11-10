@@ -131,7 +131,10 @@ pub enum Ty {
     /// A reference to an actor conforming to this protocol.
     Protocol(String),
     Optional(Box<Ty>),
-    Array(Box<Ty>, u32),
+    /// An array and its length; None where the checker does not know the
+    /// length (a pool's or a protocol's live actors, a written length
+    /// beyond `u32`), which no length is compared with.
+    Array(Box<Ty>, Option<u32>),
     Ring(Box<Ty>, u32),
 }
 
@@ -156,7 +159,7 @@ impl Ty {
     /// literal's type not yet given by a context.
     pub fn annotation(&self) -> Option<String> {
         match self {
-            Ty::Unknown | Ty::Unit | Ty::IntLit(_) | Ty::FixedLit => None,
+            Ty::Unknown | Ty::Unit | Ty::IntLit(_) | Ty::FixedLit | Ty::Array(_, None) => None,
             Ty::Optional(t) | Ty::Array(t, _) | Ty::Ring(t, _) => {
                 t.annotation().map(|_| self.to_string())
             }
@@ -201,7 +204,8 @@ impl fmt::Display for Ty {
                 write!(f, "{n}")
             }
             Ty::Optional(t) => write!(f, "{t}?"),
-            Ty::Array(t, n) => write!(f, "{t}[{n}]"),
+            Ty::Array(t, Some(n)) => write!(f, "{t}[{n}]"),
+            Ty::Array(t, None) => write!(f, "{t}[?]"),
             Ty::Ring(t, n) => write!(f, "ring<{t}, {n}>"),
         }
     }
