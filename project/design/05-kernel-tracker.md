@@ -548,8 +548,11 @@ proc hush(inout t: Track, i: u8) {
 proc turn_to(inout p: Player, s: Song, n: u8) {   // an untouched pattern keeps the notes it is arrived at with
   p.shown = min(n, 7)
   if s.patterns[p.shown].own { p.source = p.shown }
+  let live = p.playing
   for i in 0..4 {                            // a key held across the turn stops writing: its note stays where it was tapped
-    if p.tracks[i].rec != 0 { p.tracks[i].left = 1 }
+    if p.tracks[i].rec != 0 {
+      if live { p.tracks[i].left = 1 } else { hush(&p.tracks[i], i) }   // paused, nothing else would end it
+    }
     p.tracks[i].rec = 0
     p.tracks[i].skip = false
   }
@@ -775,7 +778,7 @@ fn tone(s: Song, low: u8, place: u8) -> u8 { // the semitone of a place: 0 is C1
 }
 ```
 
-**Playing it in** (rulings ▸ Thirty-fifth round 5, Thirty-sixth round 1). The program calls `tap` when the key goes down, `hold` every tick it stays down, and `lift` when it comes up. `tap` sounds the note at once and stores it on the **nearest step**: the step being played if less than half of it has gone, otherwise the next one. While the key is down the part plays the key and not its written notes, and each new step that begins makes the stored note one step longer and empties the step it grew over. Paused, the same `tap` stores the note on the step the player stands on, and holding the key while walking right (`shift`) grows it a step at a time; `put` writes a note of any length. **A part holds one note at a time:** a note written inside a longer one ends the longer one there (`vacate`), so the roll and the engine never disagree. Tapping a creature that is sitting out wakes it. A key held while the pattern turns, or through a pause, stops writing: its note stays in the pattern and on the step where it was tapped.
+**Playing it in** (rulings ▸ Thirty-fifth round 5, Thirty-sixth round 1). The program calls `tap` when the key goes down, `hold` every tick it stays down, and `lift` when it comes up. `tap` sounds the note at once and stores it on the **nearest step**: the step being played if less than half of it has gone, otherwise the next one. While the key is down the part plays the key and not its written notes, and each new step that begins makes the stored note one step longer and empties the step it grew over. Paused, the same `tap` stores the note on the step the player stands on, and holding the key while walking right (`shift`) grows it a step at a time; `put` writes a note of any length. **A part holds one note at a time:** a note written inside a longer one ends the longer one there (`vacate`), so a roll drawn through `cover` and the engine never disagree. (A long note written by `put` over later notes leaves them in place; each cuts it short when it starts, in the engine and in `cover` alike.) Tapping a creature that is sitting out wakes it. A key held while the pattern turns, or through a pause, stops writing: its note stays in the pattern and on the step where it was tapped.
 
 ```ldh
 // ---- changing the song ----------------------------------------------------------------------
@@ -999,7 +1002,7 @@ fn wrapped(v: u8, d: i8, n: u8) -> u8 {
 - *Passing a part on.* `begin(&p.tracks[i], …)` and `carry(&p.tracks[i], …)` lend one element of an `inout` record for the call; `strike(&t, s, part, i)` and `sing(&t, s, part, i)` pass an `inout` parameter on. A `Part` passed by value is 35 bytes read in place.
 - *Nothing in the kernel is a task* (rulings ▸ Thirty-third round, question 66: a task copies its by-value arguments), so no song is ever copied by a call.
 - *Zero is empty.* A step's note 0, `Track.note` 0, `Track.rec` 0, `Player.next` 0 and `Track.loaded` 0 all mean "none", and an all-zero `Player` is a stopped player on pattern 1. A pattern that is not `own` is never read once the player is rewound (`rewind`, which a program calls after `reset` or after loading another song, so that `source` cannot be left on a pattern the new song does not own), so `reset` clears one pattern and not eight, and the bodies are right whether an array field of a record starts as zeros or as its element's defaults (TG-2).
-- *Everything is unsigned.* Subtractions are `-|`, which keeps its operands' type (04 §6), since `-` on two unsigned operands widens to a signed type: `p.next -| 1`, `((k + 16) -| ago) & 15`, `t.pitch -| was`. A bend is a distance and a side (`bend`, `under`), and the waver is a triangle around 4 with the 4 taken back off, so no pitch is ever signed. `t.phase << 1` is used where `t.phase * 2` would widen to `u16`.
+- *Everything is unsigned.* Subtractions are `-|`, which keeps its operands' type (04 §6), since `-` on two unsigned operands widens to a signed type: `p.next -| 1`, `((k + 16) -| ago) & 15`, `t.pitch -| was`. A bend is a distance and a side (`bend`, `under`), and the waver is a triangle around 4 with the 4 taken back off, so no pitch is ever signed. The arp's member is `t.phase & 6`, places 0, 2 and 4, with no multiplication to widen it.
 - *Ranges.* A place is at most 13, and 17 with an arp, so `tone`'s loop runs at most 3 times for the five-note scale; `max 8` is its bound. The highest semitone asked for is 87 (the lead in the key of B on the five-note scale, at an arp's top member: 36 + 11 + 36 + 4), three above the 84 that is C8, and `std.sound` gives a pitch outside a voice's range the nearest it has. `total` is at most 3,823 + 255, so a step is at most 15 ticks and at least 4.
 - *Enums from numbers.* `min(part.hat, 2) as sound.Duty` and `min(part.hat, 1) as sound.Hiss` are an integer to an enum, interpreter-checked, clamped first so the check cannot fail; the three duties and the two kinds are the first members of each enum, in the hardware's order. `i as sound.Voice` has `i` from `0..4` or masked with `& 3`.
 - *Wrapping on purpose.* The waver's angle goes round a `u8` circle, written in `u16` and masked before it is narrowed.

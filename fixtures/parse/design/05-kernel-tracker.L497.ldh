@@ -52,8 +52,11 @@ proc hush(inout t: Track, i: u8) {
 proc turn_to(inout p: Player, s: Song, n: u8) {   // an untouched pattern keeps the notes it is arrived at with
   p.shown = min(n, 7)
   if s.patterns[p.shown].own { p.source = p.shown }
+  let live = p.playing
   for i in 0..4 {                            // a key held across the turn stops writing: its note stays where it was tapped
-    if p.tracks[i].rec != 0 { p.tracks[i].left = 1 }
+    if p.tracks[i].rec != 0 {
+      if live { p.tracks[i].left = 1 } else { hush(&p.tracks[i], i) }   // paused, nothing else would end it
+    }
     p.tracks[i].rec = 0
     p.tracks[i].skip = false
   }
