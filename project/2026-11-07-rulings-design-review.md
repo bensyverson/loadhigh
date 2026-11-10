@@ -434,3 +434,4 @@ Ruled in conversation on leaf `ngJ8lC`. The scheme is Ben's, with the integrator
 14. **No load screen.** Ben: "Starting the game should put you right into the Band View, pattern 1 … of the last song you had open." The song slots are the first row of the song's options. As the integrator recommended and Ben agreed to, the song is playing when the app opens.
 15. **Key, scale and tempo are changeable at any time,** in the song's options, not only for a new song. Ben: "I agree on both open questions."
 16. **The pattern number is always at the top right, at one size and in one color,** "so it's the one consistent element."
+17. **The band view's banner names the song** ("Song 2") and does not show the key or the tempo, which live in the song's options. Ben: "not sure we need C major and 120 in the Band View at all."

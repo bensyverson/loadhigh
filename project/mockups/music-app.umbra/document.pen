@@ -26,28 +26,6 @@
               "y": -4
             },
             {
-              "content": "C MAJOR",
-              "fill": "$s1",
-              "fontFamily": "Tiny5",
-              "fontSize": 8,
-              "id": "KMy8a",
-              "name": "Key",
-              "type": "text",
-              "x": 4,
-              "y": 1
-            },
-            {
-              "content": "120",
-              "fill": "$s1",
-              "fontFamily": "Tiny5",
-              "fontSize": 8,
-              "id": "rJzgs",
-              "name": "Tempo",
-              "type": "text",
-              "x": 110,
-              "y": 1
-            },
-            {
               "fill": "$s1",
               "geometry": "M1 1h1v1h-1zM2 1h1v1h-1zM1 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM1 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM5 3h1v1h-1zM6 3h1v1h-1zM1 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1z",
               "height": 8,
@@ -61,8 +39,8 @@
                 8
               ],
               "width": 8,
-              "x": 98,
-              "y": 0
+              "x": 132,
+              "y": 4
             },
             {
               "fill": "$s1",
@@ -71,8 +49,8 @@
               "name": "Dot 1",
               "type": "rectangle",
               "width": 4,
-              "x": 5,
-              "y": 10
+              "x": 67,
+              "y": 6
             },
             {
               "fill": "$s1",
@@ -81,8 +59,8 @@
               "name": "Dot 2",
               "type": "rectangle",
               "width": 4,
-              "x": 13,
-              "y": 10
+              "x": 75,
+              "y": 6
             },
             {
               "fill": "$s0",
@@ -91,8 +69,8 @@
               "name": "Dot 3",
               "type": "rectangle",
               "width": 6,
-              "x": 20,
-              "y": 9
+              "x": 82,
+              "y": 5
             },
             {
               "fill": "$s1",
@@ -101,8 +79,8 @@
               "name": "Dot 4",
               "type": "rectangle",
               "width": 4,
-              "x": 29,
-              "y": 10
+              "x": 91,
+              "y": 6
             },
             {
               "fill": "$s2",
@@ -111,8 +89,8 @@
               "name": "Dot 5",
               "type": "rectangle",
               "width": 2,
-              "x": 38,
-              "y": 11
+              "x": 100,
+              "y": 7
             },
             {
               "fill": "$s2",
@@ -121,8 +99,8 @@
               "name": "Dot 6",
               "type": "rectangle",
               "width": 2,
-              "x": 46,
-              "y": 11
+              "x": 108,
+              "y": 7
             },
             {
               "fill": "$s2",
@@ -131,8 +109,8 @@
               "name": "Dot 7",
               "type": "rectangle",
               "width": 2,
-              "x": 54,
-              "y": 11
+              "x": 116,
+              "y": 7
             },
             {
               "fill": "$s2",
@@ -141,8 +119,20 @@
               "name": "Dot 8",
               "type": "rectangle",
               "width": 2,
-              "x": 62,
-              "y": 11
+              "x": 124,
+              "y": 7
+            },
+            {
+              "content": "SONG 2",
+              "fill": "$s0",
+              "fontFamily": "Pixelify Sans",
+              "fontSize": 14,
+              "fontWeight": "700",
+              "id": "gGfsO",
+              "name": "Title",
+              "type": "text",
+              "x": 4,
+              "y": -1
             }
           ],
           "clip": true,
