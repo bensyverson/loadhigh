@@ -112,6 +112,7 @@ impl<'a> Checker<'a, '_> {
                 }
                 Ty::Unknown
             }
+            Expr::Rule(r) => self.array_rule(r, &Ty::Unknown),
             Expr::If(i) => {
                 // `if K.alive { K.hp } else { 0 }`: the condition guards
                 // the then value only.

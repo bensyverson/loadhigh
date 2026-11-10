@@ -250,12 +250,18 @@ fn an_awaited_call_resolves_its_callee_and_checks_exclusivity() {
         "task walk() { wait 1 }\nscene S {\n  await walk()\n}\n",
         "D-UNKNOWN-NAME",
     );
-    // The callee writes its actor argument, passed beside its own field.
-    expect(
+    // The callee writes its actor argument, passed beside its own field: a
+    // task copies the field at the call (rulings ▸ Thirty-third round 3), so
+    // the call is clean; the same call to a proc is refused.
+    lacks(
         "record Body { vy: fx = 0 }\ntask hop(h: Hero, b: Body) {\n  h.pos.y = 1\n  wait 1\n}\nactor Hero 8x8 {\n  body: Body = Body()\n  on press a {\n    await hop(self, self.body)\n  }\n}\n",
         "D-EXCLUSIVITY",
-        9,
-        11,
+    );
+    expect(
+        "record Body { vy: fx = 0 }\nproc hop(h: Hero, b: Body) {\n  h.pos.y = 1\n}\nactor Hero 8x8 {\n  body: Body = Body()\n  on press a {\n    hop(self, self.body)\n  }\n}\n",
+        "D-EXCLUSIVITY",
+        8,
+        5,
     );
 }
 

@@ -156,6 +156,22 @@ catalog! {
         [("callee", "platformer.solid_at"), ("takes", "3 arguments"), ("passes", "4")],
         also "{callee}: nothing is passed for {params}, declared without a default",
         [("callee", "platformer.step"), ("params", "k: Body")];
+    ArgOrder = "D-ARG-ORDER", Never,
+        "{callee}: the positional argument {arg} follows the labeled argument {label}",
+        "write positional arguments first, then labeled ones, or label this one too",
+        [("callee", "move_to"), ("arg", "4"), ("label", "speed")];
+    ArgTwice = "D-ARG-TWICE", Never,
+        "{callee}: {param} is passed twice",
+        "pass each parameter once; a positional argument binds the parameter in its position",
+        [("callee", "move_to"), ("param", "speed")];
+    ArrayRuleNotFill = "D-ARRAY-RULE-NOT-FILL", Never,
+        "an array rule outside a top-level let is a fill, so it cannot use {what} ({expr})",
+        "compute the table in a top-level let, or fill it with a constant",
+        [("what", "its name i"), ("expr", "i * 2")];
+    LetNotConstant = "D-LET-NOT-CONSTANT", Never,
+        "let {name} is evaluated at compile time, so it cannot read {state} ({expr})",
+        "read only literals, top-level lets and fns over them, or make it a var set at run time",
+        [("name", "SWAY"), ("state", "var bend"), ("expr", "sway_at(i)")];
     MixedWidth = "D-MIXED-WIDTH", Never,
         "{a_ty} {a} with {b_ty} {b}: {b_ty} holds {range}",
         "({a} as {b_ty}) {op} {b} (interpreter-checked), or use px",
@@ -576,6 +592,10 @@ catalog! {
         "scene {scene} can hold two actors showing sprite {sprite}, which has parts: both show one look",
         "give each actor its own sprite, or drop the parts",
         [("scene", "Stage"), ("sprite", "lead")];
+    TaskCopiesArg = "W-TASK-COPIES-ARG", Never,
+        "task {task} copies {param}: {ty}, {bytes} bytes, at each call",
+        "pass an actor that holds it, or call a proc from a loop",
+        [("task", "spiral"), ("param", "path"), ("ty", "Path"), ("bytes", "24")];
     TickOverran = "W-TICK-OVERRAN", Never,
         "ldh measure: scene {scene}, tick {tick} took {cost} M-cycles, over the frame (17,556); the previous frame showed twice",
         "see the tick's top statements in the report",

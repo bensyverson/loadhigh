@@ -66,6 +66,9 @@ pub(crate) struct Checker<'a, 's> {
     pub guarded: Vec<&'a str>,
     /// Kinds a `spawn` earlier in this owner spawned.
     pub spawned: Vec<&'a str>,
+    /// Typing a top-level `let`'s initializer, which is evaluated at
+    /// compile time, so an array rule in it is not a fill (array_rule.rs).
+    pub top_let: bool,
 }
 
 impl<'a, 's> Checker<'a, 's> {
@@ -89,6 +92,7 @@ impl<'a, 's> Checker<'a, 's> {
             rand_want: None,
             guarded: Vec::new(),
             spawned: Vec::new(),
+            top_let: false,
         }
     }
 

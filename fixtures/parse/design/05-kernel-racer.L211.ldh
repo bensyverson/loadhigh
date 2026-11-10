@@ -1,0 +1,4 @@
+let SWAY: i8[1296]  = [for i in 0..1296: sway_at(i)]     // scroll.x by bend and line: 72 unused, then 17 × 72
+let ROLL: u8[5256]  = [for i in 0..5256: roll_at(i)]     // scroll.y by hill, phase and line: 72 unused, then 9 × 8 × 72
+let ROW_OF: u8[256] = [for i in 0..256: row_at(i)]       // the road row of a car `gap` units ahead
+let LINE: u8[576]   = [for i in 0..576: line_at(i)]      // the screen line of a road row, by hill: 9 × 64

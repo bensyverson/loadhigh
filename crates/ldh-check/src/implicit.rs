@@ -9,7 +9,7 @@
 use ldh_diag::Code;
 use ldh_syntax::ast::{Arg, CallExpr, Expr, ImplicitMember, IsExpr, Name, Pattern, PatternShape};
 
-use crate::args::param_for;
+use crate::arg_binding::param_for;
 use crate::check::Checker;
 use crate::expr::MAX_EXPR_DEPTH;
 use crate::symbols::Def;
@@ -137,6 +137,7 @@ impl<'a> Checker<'a, '_> {
                 }
                 Ty::Unknown
             }
+            Expr::Rule(r) => self.array_rule(r, want),
             _ => return None,
         })
     }
@@ -265,22 +266,26 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// Types a variant's payload arguments, `.Fight(target: t)`, against its
-    /// fields, by label or else by position, as a call's bind
-    /// ([`param_for`]).
+    /// fields, bound as a call's are ([`param_for`]), with the binding
+    /// rule's D-ARG-ORDER and D-ARG-TWICE named `Union.Variant`.
     fn variant_args(&mut self, c: CallExpr<'a>, want: &Ty, name: Option<Name<'a>>) {
-        let fields = match (Members::of(want), name) {
+        let variant = match (Members::of(want), name) {
             (Some(Members::Union(u)), Some(n)) => self
                 .syms
                 .unions
                 .get(u)
                 .and_then(|vs| vs.iter().find(|v| v.name == n.text))
-                .map(|v| v.fields.clone())
-                .unwrap_or_default(),
-            _ => Vec::new(),
+                .map(|v| (format!("{u}.{}", n.text), v.fields.clone())),
+            _ => None,
         };
         let args: Vec<Arg<'a>> = c.args().collect();
-        for (i, a) in args.iter().enumerate() {
-            let want = param_for(&fields, i, *a).map_or(Ty::Unknown, |(_, f)| f.ty.clone());
+        if let Some((callee, fields)) = &variant {
+            self.arg_binding(callee, fields, &args);
+        }
+        let fields = variant.map(|(_, f)| f).unwrap_or_default();
+        for i in 0..args.len() {
+            let a = &args[i];
+            let want = param_for(&fields, &args, i).map_or(Ty::Unknown, |(_, f)| f.ty.clone());
             match (a.place(), a.value()) {
                 (Some(p), _) => {
                     self.place(p, false);

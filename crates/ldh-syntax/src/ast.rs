@@ -4,6 +4,7 @@
 //! expressions, types, patterns, declarations and tables are in the
 //! submodules and re-exported here.
 
+mod array_rule;
 mod decl;
 mod expr;
 mod forms;
@@ -18,9 +19,9 @@ pub use decl::{
     Binding, Callable, FieldDecl, Handler, Param, ProtoField, SpritesDecl, Trigger, Variant,
 };
 pub use expr::{
-    Arg, AwaitExpr, BinExpr, BinOp, CallExpr, CastExpr, CastKind, Expr, FieldExpr, IfExpr,
-    ImplicitMember, IndexExpr, IsExpr, ListExpr, LitKind, Literal, MapOf, NameRef, ParenExpr,
-    Pattern, Place, SceneMap, SpawnExpr, TupleExpr, TypeRef, UnOp, UnaryExpr, exprs_of,
+    Arg, ArrayRule, AwaitExpr, BinExpr, BinOp, CallExpr, CastExpr, CastKind, Expr, FieldExpr,
+    IfExpr, ImplicitMember, IndexExpr, IsExpr, ListExpr, LitKind, Literal, MapOf, NameRef,
+    ParenExpr, Pattern, Place, SceneMap, SpawnExpr, TupleExpr, TypeRef, UnOp, UnaryExpr, exprs_of,
 };
 pub use forms::{PatternShape, PlaceSeg, TypeShape};
 pub use node::{Element, Node};

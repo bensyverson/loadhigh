@@ -6,7 +6,7 @@ use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Arg, Node};
 
 use super::Walker;
-use crate::args::param_for;
+use crate::arg_binding::param_for;
 use crate::effects::calls::Call;
 use crate::effects::facts::Target;
 use crate::effects::storage::Storage;
@@ -31,9 +31,10 @@ impl<'a> Walker<'_, 'a> {
             .node
             .child(NodeKind::Args)
             .into_iter()
-            .flat_map(|a| a.children().filter_map(Arg::cast));
-        for (i, a) in args.enumerate() {
-            let Some((_, param)) = param_for(&sig.params, i, a) else {
+            .flat_map(|a| a.children().filter_map(Arg::cast))
+            .collect::<Vec<_>>();
+        for (i, &a) in args.iter().enumerate() {
+            let Some((_, param)) = param_for(&sig.params, &args, i) else {
                 continue;
             };
             if a.is_ref() || param.marked || param.ty.is_actor_ref() {

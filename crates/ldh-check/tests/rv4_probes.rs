@@ -165,15 +165,13 @@ fn a_fn_pushing_its_own_local_ring_named_like_a_global_is_pure() {
 /// `p(a: 1, a: 2)` binds `a` twice and `b` has a default, so arg_count
 /// finds nothing missing and nothing reports the repeated label. Not
 /// introduced by e155cfb (param_for only moved), but the commit claims
-/// labels bind by name everywhere.
+/// labels bind by name everywhere. Open question 82, ruled in the
+/// Thirty-fifth round 4, makes it D-ARG-TWICE (08 Revision 26).
 #[test]
-#[ignore = "08 names no code for a parameter bound twice: open question 82 is ruled (Thirty-fifth round 4) and not applied"]
 fn a_label_passed_twice_is_reported() {
-    let got = names(
+    exactly(
         "var g: u8 = 0\nproc p(a: u8, b: u8 = 0) {\n  g = a + b\n}\nproc r() {\n  p(a: 1, a: 2)\n}\n",
-    );
-    assert!(
-        got.iter().any(|d| d.contains(":6")),
-        "want a diagnostic at :6, got {got:#?}"
+        "D-ARG-TWICE",
+        6,
     );
 }

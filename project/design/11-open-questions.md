@@ -336,7 +336,7 @@ Since std members are typed (leaf `2mxZBI`), `spikes/s4/scroller.ldh:134`, `if l
 
 ### 66. Is a task's by-value argument copied at the call? (found 2026-11-09, leaf k4N9jX) — ruled
 
-**Ruled 2026-11-10 (rulings ▸ Thirty-third round 3): as recommended, a task copies; a large by-value record or array to a task is a warning.** Not yet applied.
+**Ruled 2026-11-10 (rulings ▸ Thirty-third round 3): as recommended, a task copies; a large by-value record or array to a task is a warning.** Applied 2026-11-10 (leaf `kmLkwh`): 03 Revision 28, 04 Revision 27, 06 Revision 16, 08 Revision 27 (W-TASK-COPIES-ARG); `crates/ldh-check/src/effects/by_value.rs` and `exclusivity.rs` skip a task's by-value arguments, and `task_copy.rs` warns.
 
 Rulings ▸ Twenty-eighth round 8 made a by-value argument a reference for the length of the call, with the aliasing call refused. A task's call spans waits: `await shmup.spiral(ebullets, pos + (12, 28), …)` reads its origin after each wait, and `await shmup.spiral(ebullets, Boss.pos, …)` would hold a place in a slot that can be killed or replaced meanwhile, which is what D-INOUT-IN-TASK exists to prevent.
 
@@ -362,7 +362,7 @@ Ben chose the drawing app and the canvas service under it (rulings ▸ Twenty-ni
 
 ### 69. How is a computed table written? (found 2026-11-10, leaf VUhtxg) — ruled
 
-**Ruled 2026-11-10 (rulings ▸ Thirty-third round 1): option (a), narrowed.** `[for i in 0..N: expr]` is evaluated at compile time in a top-level `let`; anywhere else the expression must be a constant that does not use `i`, so it is a fill. Not yet applied.
+**Ruled 2026-11-10 (rulings ▸ Thirty-third round 1): option (a), narrowed.** `[for i in 0..N: expr]` is evaluated at compile time in a top-level `let`; anywhere else the expression must be a constant that does not use `i`, so it is a fill. Applied 2026-11-10 (leaf `Jhsmmz`): 02 Revision 25, 03 Revision 29 (Arrays), 08 Revision 28 (D-ARRAY-RULE-NOT-FILL, D-LET-NOT-CONSTANT); `scripts/ldh.lark`, ldh-syntax and ldh-check; the compile-time evaluation waits on the interpreter and backend.
 
 The whole proposal, with the racer kernel written against it, is [05-kernel-racer.md](05-kernel-racer.md); "▸" references in questions 69 to 71 are to that part.
 
@@ -455,7 +455,7 @@ Sentences 1 and 2 are needed by `std.bigsprite`; 3 and 4 only widen what the rog
 
 ### 82. A positional argument after a labeled one (found 2026-11-10, review of 42de835) — ruled
 
-**Ruled 2026-11-10 (rulings ▸ Thirty-fifth round 4: option (a)).** Not yet applied.
+**Ruled 2026-11-10 (rulings ▸ Thirty-fifth round 4: option (a)).** Applied 2026-11-10 (leaf `BE6kUr`): 03 Revision 27 (Callables ▸ Arguments), 08 Revision 26 (D-ARG-ORDER and D-ARG-TWICE), `crates/ldh-check/src/arg_binding.rs`.
 
 > Pending (rulings ▸ Thirty-fourth round 11): Ben offered all-labeled arguments; the integrator recommends positional first, then labeled.
 

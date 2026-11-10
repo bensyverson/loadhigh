@@ -19,6 +19,16 @@ const EXAMPLES: &[(&str, &str)] = &[
         include_str!("../text/codes/D-LOOP-UNBOUNDED.md"),
     ),
     ("D-NARROWING", include_str!("../text/codes/D-NARROWING.md")),
+    ("D-ARG-ORDER", include_str!("../text/codes/D-ARG-ORDER.md")),
+    ("D-ARG-TWICE", include_str!("../text/codes/D-ARG-TWICE.md")),
+    (
+        "D-ARRAY-RULE-NOT-FILL",
+        include_str!("../text/codes/D-ARRAY-RULE-NOT-FILL.md"),
+    ),
+    (
+        "D-LET-NOT-CONSTANT",
+        include_str!("../text/codes/D-LET-NOT-CONSTANT.md"),
+    ),
     (
         "D-RECORD-SPELLING",
         include_str!("../text/codes/D-RECORD-SPELLING.md"),
@@ -50,6 +60,10 @@ const EXAMPLES: &[(&str, &str)] = &[
     (
         "W-PARTS-SHARED",
         include_str!("../text/codes/W-PARTS-SHARED.md"),
+    ),
+    (
+        "W-TASK-COPIES-ARG",
+        include_str!("../text/codes/W-TASK-COPIES-ARG.md"),
     ),
 ];
 

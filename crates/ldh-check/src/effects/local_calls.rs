@@ -6,7 +6,7 @@ use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Arg, Node, Place, PlaceSeg};
 
 use super::{Step, Walker};
-use crate::args::param_for;
+use crate::arg_binding::param_for;
 use crate::builtins;
 use crate::effects::calls::{Call, Callee};
 use crate::effects::facts::{Device, Target, Waits};
@@ -121,12 +121,13 @@ impl<'a> Walker<'_, 'a> {
             .node
             .child(NodeKind::Args)
             .into_iter()
-            .flat_map(|a| a.children().filter_map(Arg::cast));
+            .flat_map(|a| a.children().filter_map(Arg::cast))
+            .collect::<Vec<_>>();
         let sig = match c.callee {
             Callee::User(_) => self.program.symbols.callable(c.name),
             _ => None,
         };
-        for (i, a) in args.enumerate() {
+        for (i, &a) in args.iter().enumerate() {
             if a.is_ref() {
                 match a.place() {
                     Some(p) => {
@@ -135,7 +136,7 @@ impl<'a> Walker<'_, 'a> {
                     None => self.unplaced(c.node, a.0.text()),
                 }
             } else if sig
-                .and_then(|s| param_for(&s.params, i, a))
+                .and_then(|s| param_for(&s.params, &args, i))
                 .is_some_and(|(_, p)| p.marked)
             {
                 self.unplaced(c.node, a.0.text());

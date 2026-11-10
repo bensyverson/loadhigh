@@ -239,9 +239,13 @@ fn rv1_labeled_args_out_of_order_typed_by_label() {
 
 #[test]
 fn rv1_positional_after_label() {
-    // The language does not say whether this is legal; report what it does.
+    // Ruled (rulings ▸ Thirty-fifth round 4, open question 82): positional
+    // arguments first, then labeled; a parameter bound twice is an error.
     let got = diags("proc p(a: u8, b: u8 = 0) { }\nscene Main {\n  p(b: 3, 1)\n}\n");
-    eprintln!("positional after label: {got:#?}");
+    assert_eq!(
+        got,
+        ["t.ldh:3:11 D-ARG-ORDER p: the positional argument 1 follows the labeled argument b"],
+    );
     let got = diags("proc p(a: u8, b: u8 = 0) { }\nscene Main {\n  p(1, a: 3)\n}\n");
-    eprintln!("label rebinding a positional: {got:#?}");
+    assert_eq!(got, ["t.ldh:3:8 D-ARG-TWICE p: a is passed twice"]);
 }

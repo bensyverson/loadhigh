@@ -1,11 +1,13 @@
 //! Exclusivity at a call (03 ▸ Callables ▸ Parameters; check m3): an
 //! `inout` argument, or an actor argument the callee writes, may not
-//! overlap another argument of the same call. A by-value argument naming
+//! overlap another argument of the same call, except a by-value argument
+//! to a task, which the task copies at the call (rulings ▸ Thirty-third
+//! round 3). A by-value argument naming
 //! a place the callee writes is refused from the effect facts
 //! (effects/by_value.rs), which skips a call refused here; an `inout` or
 //! actor argument overlapping a global or field the callee reads or writes
 //! is not checked yet. Each argument binds its parameter by label or else
-//! by position (args.rs ▸ param_for).
+//! by position (arg_binding.rs ▸ param_for).
 
 use std::collections::HashMap;
 
@@ -13,9 +15,9 @@ use ldh_diag::Code;
 use ldh_syntax::ast::{Arg, Expr, Item, LitKind, Node, PlaceSeg};
 use ldh_syntax::{NodeKind, Parse};
 
-use crate::args::param_for;
+use crate::arg_binding::param_for;
 use crate::check::{Checker, Owner};
-use crate::symbols::Symbols;
+use crate::symbols::{Def, Symbols};
 
 /// What one callable's body does with its parameters, before the call
 /// graph is followed.
@@ -90,11 +92,12 @@ fn param_use<'a>(syms: &Symbols<'a>, n: Node<'a>, params: &[&str], u: &mut Param
             let Some(sig) = syms.callable(callee.text) else {
                 return;
             };
-            let args = n
+            let args: Vec<Arg<'_>> = n
                 .child(NodeKind::Args)
                 .into_iter()
-                .flat_map(|a| a.children().filter_map(Arg::cast));
-            for (ai, a) in args.enumerate() {
+                .flat_map(|a| a.children().filter_map(Arg::cast))
+                .collect();
+            for (ai, a) in args.iter().enumerate() {
                 let Some(e) = a.value().map(|v| v.syntax()) else {
                     continue;
                 };
@@ -102,7 +105,7 @@ fn param_use<'a>(syms: &Symbols<'a>, n: Node<'a>, params: &[&str], u: &mut Param
                     continue;
                 }
                 if let Some(pi) = params.iter().position(|p| *p == e.text())
-                    && let Some((ci, _)) = param_for(&sig.params, ai, a)
+                    && let Some((ci, _)) = param_for(&sig.params, &args, ai)
                 {
                     u.passed.push((callee.text, ci, pi));
                 }
@@ -157,7 +160,7 @@ impl<'a> Checker<'a, '_> {
         };
         let writes = self.param_writes.get(callee);
         for (i, arg) in args.iter().enumerate() {
-            let Some((pidx, param)) = param_for(&sig.params, i, *arg) else {
+            let Some((pidx, param)) = param_for(&sig.params, args, i) else {
                 continue;
             };
             let written_ref =
@@ -172,6 +175,13 @@ impl<'a> Checker<'a, '_> {
                 if i == j {
                     continue;
                 }
+                // A task copies a by-value argument at the call (rulings ▸
+                // Thirty-third round 3), so nothing it writes can reach it.
+                let by_value = !param_for(&sig.params, args, j)
+                    .is_some_and(|(_, p)| p.marked || p.ty.is_actor_ref());
+                if sig.def == Def::Task && by_value {
+                    continue;
+                }
                 let Some(pj) = self.arg_path(*other) else {
                     continue;
                 };
@@ -179,8 +189,8 @@ impl<'a> Checker<'a, '_> {
                     continue;
                 }
                 let text = call.text();
-                let both_inout = param.marked
-                    && param_for(&sig.params, j, *other).is_some_and(|(_, p)| p.marked);
+                let both_inout =
+                    param.marked && param_for(&sig.params, args, j).is_some_and(|(_, p)| p.marked);
                 let (start, end) = call.range();
                 let d = if both_inout {
                     self.diagnostic(Code::Exclusivity, start, end, &[("call", text)])

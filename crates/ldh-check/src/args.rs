@@ -1,31 +1,19 @@
 //! Arguments against parameters: each argument is typed against the
-//! parameter it binds, by label or else by position, so an implicit member
+//! parameter it binds (arg_binding.rs ▸ param_for), so an implicit member
 //! there has its expected type (rulings ▸ Twenty-fifth round 1), and a value
 //! of the wrong kind is D-TYPE-MISMATCH (rulings ▸ Twenty-fourth round 3). A
 //! label naming no parameter is D-UNKNOWN-NAME, and too many arguments, or a
-//! parameter without a default left unbound, D-ARG-COUNT.
+//! parameter without a default left unbound, D-ARG-COUNT; the binding
+//! rule's own errors are arg_binding.rs's.
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{Arg, Node};
 
+use crate::arg_binding::{first_misplaced, param_for};
 use crate::check::Checker;
 use crate::program::Resolution;
 use crate::symbols::{Def, FieldSig};
 use crate::ty::Ty;
-
-/// The parameter argument `i` (`a`) binds, with its index in `params`: the
-/// one its label names, or else the one at its position. Every rule that
-/// pairs an argument with a parameter binds through this.
-pub(crate) fn param_for<'p, 'a>(
-    params: &'p [FieldSig<'a>],
-    i: usize,
-    a: Arg<'_>,
-) -> Option<(usize, &'p FieldSig<'a>)> {
-    match a.label() {
-        Some(l) => params.iter().enumerate().find(|(_, p)| p.name == l.text),
-        None => params.get(i).map(|p| (i, p)),
-    }
-}
 
 impl<'a> Checker<'a, '_> {
     /// The parameters a call to `name` binds: a callable's, or a record's
@@ -46,13 +34,17 @@ impl<'a> Checker<'a, '_> {
     /// Types the arguments of a call to `callee`, whose parameters are
     /// `params` (None: no expected types), reporting D-TYPE-MISMATCH for a
     /// value argument of the wrong kind and D-UNKNOWN-NAME for a label that
-    /// names no parameter. An `inout` argument is a place, typed as one.
+    /// names no parameter, and the binding rule's D-ARG-ORDER and
+    /// D-ARG-TWICE. An `inout` argument is a place, typed as one.
     pub fn typed_args(
         &mut self,
         callee: &str,
         params: Option<&[FieldSig<'a>]>,
         args: &[Arg<'a>],
     ) -> Vec<Ty> {
+        if let Some(ps) = params {
+            self.arg_binding(callee, ps, args);
+        }
         let mut out = Vec::with_capacity(args.len());
         for (i, a) in args.iter().enumerate() {
             if let Some(ps) = params {
@@ -66,7 +58,7 @@ impl<'a> Checker<'a, '_> {
                 out.push(Ty::Unknown);
                 continue;
             };
-            let param = params.and_then(|ps| param_for(ps, i, *a)).map(|(_, p)| p);
+            let param = params.and_then(|ps| param_for(ps, args, i)).map(|(_, p)| p);
             let want = param.map_or(Ty::Unknown, |p| p.ty.clone());
             let got = self.expr_expecting(v, &want);
             if let Some(p) = param {
@@ -136,7 +128,9 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// D-ARG-COUNT: more arguments than `params`, or a parameter without a
-    /// default that no argument binds.
+    /// default that no argument binds. After a misplaced positional
+    /// argument (D-ARG-ORDER) an unbound parameter is not reported, since
+    /// that argument may have been meant for it.
     #[inline(never)]
     fn arg_count(
         &mut self,
@@ -158,10 +152,13 @@ impl<'a> Checker<'a, '_> {
             );
             return;
         }
+        if first_misplaced(args).is_some() {
+            return;
+        }
         let bound: Vec<&str> = args
             .iter()
             .enumerate()
-            .filter_map(|(i, a)| param_for(params, i, *a).map(|(_, p)| p.name))
+            .filter_map(|(i, _)| param_for(params, args, i).map(|(_, p)| p.name))
             .collect();
         let missing: Vec<String> = params
             .iter()

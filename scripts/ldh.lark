@@ -271,7 +271,11 @@ cmp_op: "<" | "<=" | ">" | ">=" | "==" | "!="
         | "(" expr ")" -> paren_expr  // a node, so `(held).start` is not `held.start`
         | "(" expr ("," expr)+ ")"
         | "[" (expr ("," expr)* ","? TERM?)? "]"
+        | array_rule
         | if_expr
+// An array written as a rule: B - A elements, EXPR evaluated for each value of the name
+// (rulings ▸ Thirty-third round 1, open question 69). What EXPR may read is ldh-check's rule.
+array_rule: "[" "for" IDENT "in" bit_expr ".." bit_expr ":" expr TERM? "]"
 if_expr: "if" expr "{" expr TERM? "}" "else" ("{" expr TERM? "}" | if_expr)
 spawn_expr: "spawn" IDENT ("(" args ")")? ("in" IDENT)?
 await_expr: "await" wait_expr

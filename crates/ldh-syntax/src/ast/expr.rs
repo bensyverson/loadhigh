@@ -20,6 +20,8 @@ views! {
     ParenExpr = ParenExpr;
     TupleExpr = TupleExpr;
     ListExpr = ListExpr;
+    /// `[for i in 0..N: e]`: an array written as a rule.
+    ArrayRule = ArrayRule;
     IfExpr = IfExpr;
     SpawnExpr = SpawnExpr;
     AwaitExpr = AwaitExpr;
@@ -50,6 +52,7 @@ pub enum Expr<'a> {
     Paren(ParenExpr<'a>),
     Tuple(TupleExpr<'a>),
     List(ListExpr<'a>),
+    Rule(ArrayRule<'a>),
     If(IfExpr<'a>),
     Spawn(SpawnExpr<'a>),
     Await(AwaitExpr<'a>),
@@ -74,6 +77,7 @@ impl<'a> Expr<'a> {
             N::ParenExpr => Expr::Paren(ParenExpr(n)),
             N::TupleExpr => Expr::Tuple(TupleExpr(n)),
             N::ListExpr => Expr::List(ListExpr(n)),
+            N::ArrayRule => Expr::Rule(ArrayRule(n)),
             N::IfExpr => Expr::If(IfExpr(n)),
             N::SpawnExpr => Expr::Spawn(SpawnExpr(n)),
             N::AwaitExpr => Expr::Await(AwaitExpr(n)),
@@ -98,6 +102,7 @@ impl<'a> Expr<'a> {
             Expr::Paren(e) => e.0,
             Expr::Tuple(e) => e.0,
             Expr::List(e) => e.0,
+            Expr::Rule(e) => e.0,
             Expr::If(e) => e.0,
             Expr::Spawn(e) => e.0,
             Expr::Await(e) => e.0,

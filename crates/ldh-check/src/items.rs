@@ -78,7 +78,9 @@ impl<'a> Checker<'a, '_> {
                 } else {
                     "let"
                 };
+                self.top_let = item.kind == ItemKind::Const;
                 let v = self.initializer(keyword, b.name(), ty.as_ref(), b.init());
+                self.top_let = false;
                 if let (Some(init), Some(ty)) = (b.init(), ty) {
                     self.check_value(
                         &ty,
@@ -171,6 +173,8 @@ impl<'a> Checker<'a, '_> {
                     p.syntax(),
                     &[("task", name), ("param", pname.text), ("ty", tytext)],
                 );
+            } else if def == Def::Task {
+                self.task_copy(name, p, &ty);
             }
             let kind = LocalKind::Param {
                 inout: p.is_inout(),

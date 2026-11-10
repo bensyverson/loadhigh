@@ -1,6 +1,9 @@
 //! Exclusivity for by-value arguments (rulings ▸ Twenty-eighth round 8,
-//! open question 38): a by-value argument is not copied, so a call may not
-//! pass a place its callee writes, its callees' writes included.
+//! open question 38): a by-value argument to a `fn` or `proc` is not
+//! copied, so a call may not pass a place its callee writes, its callees'
+//! writes included. A task copies its by-value arguments at the call
+//! (rulings ▸ Thirty-third round 3, open question 66), so a task's call is
+//! never refused here.
 //! D-EXCLUSIVITY in its second wording, at the call. A call exclusivity.rs
 //! already refused for overlapping arguments is left to it
 //! ([`CheckedProgram::exclusive_calls`]): one call, one D-EXCLUSIVITY.
@@ -17,6 +20,7 @@ use super::callables::Context;
 use super::facts::Target;
 use super::local::Local;
 use crate::program::{CheckedProgram, NodeKey};
+use crate::symbols::Def;
 
 /// The calls in body `b` (whose own facts are `l`) that pass a place the
 /// callee writes by value.
@@ -33,6 +37,10 @@ pub(crate) fn check(
             continue;
         }
         let call = &l.calls[p.call];
+        let task = program.symbols.callable(call.name).map(|s| s.def) == Some(Def::Task);
+        if task {
+            continue;
+        }
         if program
             .exclusive_calls
             .contains(&NodeKey::of(b.file, call.node))

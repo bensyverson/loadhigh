@@ -341,6 +341,9 @@ fn primary(p: &mut Parser) -> bool {
                 p.name();
             });
         }
+        Some(T::LBrack) if p.nth_text(1) == "for" && !p.nth_term(1) => {
+            return p.nest(array_rule);
+        }
         Some(T::LBrack) => {
             return p.nest(|p| {
                 node(p, N::ListExpr, |p| {
@@ -356,6 +359,24 @@ fn primary(p: &mut Parser) -> bool {
         }
     }
     true
+}
+
+/// `[for NAME in A..B: EXPR TERM?]`, at `[`: an array written as a rule
+/// (rulings ▸ Thirty-third round 1).
+fn array_rule(p: &mut Parser) {
+    node(p, N::ArrayRule, |p| {
+        p.bump();
+        p.bump();
+        p.name();
+        p.expect_word("in");
+        bit_expr(p);
+        p.expect(T::DotDot, "`..`");
+        bit_expr(p);
+        p.expect(T::Colon, "`:`");
+        expr(p);
+        p.eat_term();
+        p.expect(T::RBrack, "`]`");
+    });
 }
 
 /// `if expr { expr TERM? } else ({ expr TERM? } | if_expr)`.

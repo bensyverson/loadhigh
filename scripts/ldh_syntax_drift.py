@@ -58,7 +58,8 @@ _TOKEN = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\w+|\.\.=|<<=|>>=|[-+]\
 _JUNK = ["}", "{", "(", ")", "else", "with", "=", ",", "and", "if", "let", "var", "spawn", "await",
          "map", "hud", "fn x()", "ring", "<", ">", "\n", ";", "max", "speed", "at", "_", "0x10", "8x8",
          "pool", "recycle", "sprites", "cycle", "keep", "sprites cycle", "?",
-         "part", "part x (a)", "from \"f.png\"", "seamless", "fade", "seamless fade 4"]
+         "part", "part x (a)", "from \"f.png\"", "seamless", "fade", "seamless fade 4",
+         "for", "in", "..", "..=", ":", "[for i in 0..2: i]", "for i in"]
 
 
 def accepts(message):

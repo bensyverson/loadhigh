@@ -1,0 +1,3 @@
+let WAVE: i8[32]   = [for i in 0..32: bands.wave_at(i, 2)]
+let SWAY: i8[1296] = [for i in 0..1296: sway_at(i)]
+var grid: u8[144]  = [for i in 0..144: 0]

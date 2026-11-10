@@ -17,6 +17,10 @@ ldh help <CODE> shows one code's page:
   D-NARROWING                      error    assigning {from} ({expr}) to {to} {what} {field} loses bits
   D-TYPE-MISMATCH                  error    expected {want} in {place}, found {got} ({expr})
   D-ARG-COUNT                      error    {callee} takes {takes}; this call passes {passes}
+  D-ARG-ORDER                      error    {callee}: the positional argument {arg} follows the labeled argument {label}
+  D-ARG-TWICE                      error    {callee}: {param} is passed twice
+  D-ARRAY-RULE-NOT-FILL            error    an array rule outside a top-level let is a fill, so it cannot use {what} ({expr})
+  D-LET-NOT-CONSTANT               error    let {name} is evaluated at compile time, so it cannot read {state} ({expr})
   D-MIXED-WIDTH                    error    {a_ty} {a} with {b_ty} {b}: {b_ty} holds {range}
   D-MATCH-NOT-EXHAUSTIVE           error    match on {ty} misses {missing}
   D-PATTERN-MISSING-PAYLOAD        error    pattern {written} matches no value: {ty}.{variant} carries a payload ({payload})
@@ -118,6 +122,7 @@ ldh help <CODE> shows one code's page:
   W-SEAMLESS-MAY-EXCEED            warning  goto {scene} seamless at :{line} fits a frame alone ({alone} M) but may not with the rest of its tick (upper bound {bound} M)
   W-SEAMLESS-STREAMS               warning  goto {scene} seamless at :{line} streams {tiles} tiles over {ticks} ticks in view of the old screen
   W-PARTS-SHARED                   warning  scene {scene} can hold two actors showing sprite {sprite}, which has parts: both show one look
+  W-TASK-COPIES-ARG                warning  task {task} copies {param}: {ty}, {bytes} bytes, at each call
   W-TICK-OVERRAN                   warning  ldh measure: scene {scene}, tick {tick} took {cost} M-cycles, over the frame (17,556); the previous frame showed twice
   W-FONT-COMPOSED-OVERLAP          warning  {glyph} in font {font} is composed from {base} and {mark}, and gbcli reports: {gbcli}
   L-VAR-NEVER-MUTATED              lint     var {name} is never written after its initializer

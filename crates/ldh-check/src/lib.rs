@@ -25,11 +25,14 @@ use ldh_diag::Diagnostic;
 use ldh_syntax::Parse;
 
 mod annotation;
+mod arg_binding;
 mod args;
+mod array_rule;
 mod binary;
 mod builtins;
 mod check;
 mod check_sources;
+mod const_let;
 mod effects;
 mod exclusivity;
 mod expr;
@@ -50,6 +53,7 @@ mod std_members;
 mod std_modules;
 mod symbols;
 mod table;
+mod task_copy;
 pub mod ty;
 mod write;
 
@@ -99,6 +103,7 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
     program.effects = effects;
     let mut diagnostics = out.diags;
     diagnostics.extend(effect_diags);
+    diagnostics.extend(const_let::check(&program));
     diagnostics.extend(parts_shared::check(files, &program.symbols));
     // Each module used once, however many files name it (std_modules.rs).
     let mut used: Vec<&StdModule> = program.symbols.modules.values().copied().collect();

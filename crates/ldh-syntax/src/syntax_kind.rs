@@ -130,6 +130,9 @@ pub enum NodeKind {
     ParenExpr,
     TupleExpr,
     ListExpr,
+    /// `[for i in 0..N: e]`: an array written as a rule (rulings ▸
+    /// Thirty-third round 1).
+    ArrayRule,
     IfExpr,
     SpawnExpr,
     AwaitExpr,

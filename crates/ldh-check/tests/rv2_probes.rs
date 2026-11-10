@@ -76,18 +76,11 @@ fn a_labeled_by_value_argument_at_an_actor_position_is_not_skipped() {
 
 #[test]
 fn passing_a_global_to_a_task_that_writes_it_is_held_for_question_66() {
-    // Open question 66 recommends that a task copies its by-value
-    // arguments; ruling 38's refusal would then not apply to tasks.
-    // Informational: records today's behavior.
-    let src = format!(
+    // Question 66, ruled (rulings ▸ Thirty-third round 3): a task copies its
+    // by-value arguments at the call, so ruling 38's refusal does not apply.
+    clean(&format!(
         "{STATS}task t(h: u8) {{\n  wait 1\n  stats.hp = h\n}}\nactor K 8x8 {{\n  await t(stats.hp)\n  wait 1\n}}\n"
-    );
-    let got = names(&src);
-    eprintln!("task call today: {got:#?}");
-    assert!(
-        got.iter().any(|d| d.starts_with("D-EXCLUSIVITY")),
-        "{got:#?}"
-    );
+    ));
 }
 
 #[test]

@@ -143,9 +143,9 @@ The fill is then a lookup and at most an add per line, the 12 M-cycles a line 06
 
 ### Computed tables (question 69, S4's gap G50)
 
-A band's table has 72 or 144 entries, and the racer's largest has 5,256. The language can type one (`let SWAY: i8[1296] = …`) and cannot write one: an array literal lists every element, there is no fill form, and a local `var t: i8[96]` without an initializer is a syntax error [V: `ldh check` on a probe, 2026-11-10; `[0; 4]` is refused too]. (A top-level `var a: u8[18]` with no initializer does parse [V: the same check, at integration]; what it starts as is not stated, which [05-kernel-sequencer.md](05-kernel-sequencer.md) records as TG-2.). S4 invented `bands.wave_table(2, 32)` for this and marked it a gap. Proposed, the smallest form that covers it:
+A band's table has 72 or 144 entries, and the racer's largest has 5,256. The language can type one (`let SWAY: i8[1296] = …`) and cannot write one: an array literal lists every element, there is no fill form, and a local `var t: i8[96]` without an initializer is a syntax error [V: `ldh check` on a probe, 2026-11-10; `[0; 4]` is refused too]. (A top-level `var a: u8[18]` with no initializer does parse [V: the same check, at integration]; what it starts as is not stated, which [05-kernel-sequencer.md](05-kernel-sequencer.md) records as TG-2.). S4 invented `bands.wave_table(2, 32)` for this and marked it a gap. Proposed, the smallest form that covers it (ruled in rulings ▸ Thirty-third round 1 with a narrowing: outside a top-level `let` the expression must be a constant that does not use the name, so the form there is a fill and never the charged loop described below; applied in 02 Revision 25 and 03 ▸ Arrays, Revision 29):
 
-```text
+```ldh
 let WAVE: i8[32]   = [for i in 0..32: bands.wave_at(i, 2)]
 let SWAY: i8[1296] = [for i in 0..1296: sway_at(i)]
 var grid: u8[144]  = [for i in 0..144: 0]
@@ -153,7 +153,7 @@ var grid: u8[144]  = [for i in 0..144: 0]
 
 `[for NAME in A..B: EXPR]` is an array literal of B − A elements, the expression evaluated once for each value of the name, in order. The bounds are constants. The expression is pure, as every expression is (03 ▸ Callables), so the order cannot be observed. The name is a `u16`, or the type the context asks for. In a top-level `let` it is evaluated at compile time like any initializer (03 ▸ Scopes: "every top-level initializer is evaluated at compile time") and costs ROM only. As a `var`'s or a field's default it is a loop that `ldh budget` charges, and with a constant expression it is a fill. A length that does not match the declared type is D-TYPE-MISMATCH, as for a listed literal.
 
-It is general: it is also the fill literal every buffer wants (the corpus writes `[0, 0, 0, 0]` by hand, and nothing larger is writable), and it builds any lookup table a game precomputes: easing curves, damage curves, a level's heights. The alternatives are in question 69. One of them parses today, a `fn` that returns an array it filled in a loop over a local declared `= []`; the scratch copy of this kernel uses it as a stand-in. It needs two things no part states: what `= []` means for a sized array, and that a `fn` may return an array.
+It is general: it is also the fill literal every buffer wants (the corpus writes `[0, 0, 0, 0]` by hand, and nothing larger is writable), and it builds any lookup table a game precomputes: easing curves, damage curves, a level's heights. The alternatives are in question 69. One of them parses today, a `fn` that returns an array it filled in a loop over a local declared `= []`; the scratch copy of this kernel uses it as a stand-in. It needs two things no part states: what `= []` means for a sized array, and that a `fn` may return an array. (*Applied 2026-11-10, leaf `Jhsmmz`:* the array rule parses and is checked, so the stand-in is no longer needed; the tables below are `ldh` blocks.)
 
 ## Sprite scaling by depth
 
@@ -205,9 +205,9 @@ They cost 7,384 bytes of ROM [I: 1,296 + 5,256 + 256 + 576], less than half of o
 
 ## The kernel
 
-Records configure, procs step, `fn`s read; the kernel owns no state and no loop (05 ▸ Kernels). The tables first, in the form of question 69, which does not parse today:
+Records configure, procs step, `fn`s read; the kernel owns no state and no loop (05 ▸ Kernels). The tables first, in the form of question 69 (ruled, rulings ▸ Thirty-third round 1; 03 ▸ Arrays):
 
-```text
+```ldh
 let SWAY: i8[1296]  = [for i in 0..1296: sway_at(i)]     // scroll.x by bend and line: 72 unused, then 17 × 72
 let ROLL: u8[5256]  = [for i in 0..5256: roll_at(i)]     // scroll.y by hill, phase and line: 72 unused, then 9 × 8 × 72
 let ROW_OF: u8[256] = [for i in 0..256: row_at(i)]       // the road row of a car `gap` units ahead
@@ -506,8 +506,8 @@ Each row is for the integrator, and waits on the question named.
 
 | part | gains | waits on |
 |---|---|---|
-| 02 and `scripts/ldh.lark` | `array_lit: "[" "for" NAME "in" expr ".." expr ":" expr "]"` beside the listed literal | 69 |
-| 03 ▸ Arrays | "**An array may be written as a rule**, `[for i in 0..N: e]`: N elements, `e` evaluated for each `i` in order, `i` a `u16` unless the context asks otherwise, the bounds constant. In a top-level `let` it is evaluated at compile time; elsewhere it is a loop `ldh budget` charges." | 69 |
+| 02 and `scripts/ldh.lark` | `array_lit: "[" "for" NAME "in" expr ".." expr ":" expr "]"` beside the listed literal | 69; *applied 2026-11-10 (leaf `Jhsmmz`) as `array_rule`, its bounds at `bit_expr`, 02 Revision 25* |
+| 03 ▸ Arrays | "**An array may be written as a rule**, `[for i in 0..N: e]`: N elements, `e` evaluated for each `i` in order, `i` a `u16` unless the context asks otherwise, the bounds constant. In a top-level `let` it is evaluated at compile time; elsewhere it is a loop `ldh budget` charges." | 69; *applied 2026-11-10 (leaf `Jhsmmz`), 03 Revision 29, narrowed by the ruling: outside a top-level `let` it is a fill, not a charged loop* |
 | 04 §7 ▸ Raster bands | "A scene shows a band by naming it, `raster NAME`, at most one for each target; a line no band names keeps the scene's own scroll. Where two bands cover a line, both values are written in that line's blank." Then the three bullets of ▸ What a band expression may hold, replacing "may use `line` only as an index". | 70; the first clause is leaf `MtMvWz`'s |
 | 04 §7 ▸ Sprites | after "a sprite is one or more 8×16 objects": "**one for each cell of the actor's current frame that holds a pixel**; a sprite's worst case is its largest frame" | 71 |
 | 05 ▸ Raster bands | the four kinds of stretch and their costs (▸ Two bands, 3); one 256-byte page per per-line target, double-buffered, in place of "a 144-byte table" | 70 |
