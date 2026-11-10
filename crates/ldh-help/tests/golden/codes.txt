@@ -89,6 +89,7 @@ ldh help <CODE> shows one code's page:
   D-GRID-MAP-OPEN                  error    map {map} row {row}, column {column} is not solid and {actor} can reach it; grid.push would walk off the map
   D-TILE-AT-TILESETS               error    tile_at({map}, …): {map} can hold {options}; a tile kind needs one tileset
   D-RASTER-TARGET                  error    raster {raster} {target}: a band moves scroll.x or scroll.y
+  D-RASTER-TARGET-TWICE            error    scene {scene} gives {target} two values on lines {lines}: band {first} at :{first_line} and band {second} at :{second_line}
   D-UNKNOWN-TARGET                 error    {kind} {name}: {target} is not a target; nearest: {nearest}
   D-ASM-NO-BODY-FOR-TARGET         error    asm proc {name} has no body for target {target} (it has {has})
   D-TARGET-ONLY                    error    {name} is in {module}; this build targets {target}

@@ -56,12 +56,11 @@ fn fn_pushing_a_global_ring_after_an_inner_shadow_is_impure() {
 // ---- unknown effects in a fn ----------------------------------------------------
 
 #[test]
-#[ignore = "F4: a provisional built-in's effects are undesigned (set_bgp has no effect facts yet)"]
-fn fn_calling_a_provisional_builtin_that_writes_hardware_is_impure() {
-    // `set_bgp` (S4's GAP G4) writes the background palette; its effects
-    // are not designed (local_calls.rs ▸ builtin: incomplete), so the fn
-    // cannot be shown pure.
-    let src = "fn w() -> u8 {\n  set_bgp(0)\n  return 1\n}\n";
+fn fn_setting_the_background_palette_is_impure() {
+    // S4's GAP G4 was the provisional `set_bgp`; the ruled form is the
+    // place `bg.pal` (rulings ▸ Twenty-sixth round 2), a write to the
+    // display that no fn may make.
+    let src = "palette dark (black, black, black, black)\nfn w() -> u8 {\n  bg.pal = dark\n  return 1\n}\n";
     impure(src);
 }
 

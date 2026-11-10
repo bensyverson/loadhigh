@@ -94,7 +94,7 @@ task strike() {
 scene Lair {
   hud top 1
   map lair
-  // raster curtain                          the scene setting that selects the band (see the note below)
+  raster curtain                             // the scene setting that selects the band (see the note below)
   spawn Hero(pos: (16, 96))
   let o = spawn Ogre(pos: (64, 16)) else { goto Lair }
   bigsprite.show(o)

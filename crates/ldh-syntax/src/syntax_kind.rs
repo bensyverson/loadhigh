@@ -66,6 +66,9 @@ pub enum NodeKind {
     /// `voices pulse2, noise` or `voices all` (rulings ▸ Thirty-fifth round
     /// 1).
     VoicesDecl,
+    /// `raster road`, the band a scene shows (rulings ▸ Twenty-sixth round
+    /// 2).
+    RasterDecl,
     Field,
     Pool,
     StartItem,

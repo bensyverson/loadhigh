@@ -2,7 +2,7 @@
 //! actor has, and the built-in callables (02 ▸ Lexical rules, 03, 05).
 
 use crate::symbols::FieldSig;
-use crate::ty::{Arith, IntTy, Ty, arith};
+use crate::ty::{Arith, AssetKind, IntTy, Ty, arith};
 
 /// Built-in names a declaration may not shadow anywhere (02 ▸ Lexical
 /// rules: D-SHADOWS-BUILTIN; rulings ▸ Twenty-ninth round 10).
@@ -61,9 +61,6 @@ pub fn value(name: &str) -> Option<Ty> {
         | "reg" | "oam" | "bg" | "fixed" => Ty::Unknown,
         // The ROM's tear and lag counters, which tests read (04 ▸ 7, 11).
         "tear" | "lag" => Ty::Unknown,
-        // Provisional (open question 19): S4's names for gaps the design
-        // has not ruled on, accepted so the corpus checks; GAP G49.
-        "stat" => Ty::Unknown,
         _ => return None,
     })
 }
@@ -101,13 +98,43 @@ pub const CALLABLES: &[&str] = &[
     "dialog",
     "say",
     "menu",
-    // Provisional (open question 19): S4's GAP G51, G49, G4 and G43.
-    "use_raster",
-    "scx_on_line",
-    "set_bgp",
-    "rotate",
-    "angle_between",
+    // Byte angles (05 ▸ Math tables; rulings ▸ Twenty-sixth round 2).
+    "rotated",
+    "angle_of",
+    // A line's scroll, which tests read (07 ▸ Tests).
+    "scroll_x_at",
+    "scroll_y_at",
 ];
+
+/// The parameters and result of a built-in whose signature is fixed (05 ▸
+/// Math tables, 07 ▸ Tests), so its arguments are typed and counted as a
+/// declared callable's are; None for the rest, whose rules are
+/// [`call_type`]'s.
+pub fn signature(name: &str) -> Option<(Vec<FieldSig<'static>>, Ty)> {
+    let param = |name: &'static str, ty: Ty| FieldSig {
+        name,
+        ty,
+        marked: false,
+        defaulted: false,
+    };
+    let angle = Ty::Int(IntTy::U8);
+    Some(match name {
+        "rotated" => (vec![param("v", Ty::Vel2), param("by", angle)], Ty::Vel2),
+        "angle_of" => (vec![param("v", Ty::Vel2)], angle),
+        "scroll_x_at" | "scroll_y_at" => (vec![param("line", angle.clone())], angle),
+        _ => return None,
+    })
+}
+
+/// The type of member `field` of built-in value `base`, where the design
+/// gives it one: `bg.pal`, the background's palette (04 §7 ▸ The
+/// background's palette).
+pub fn member(base: &str, field: &str) -> Option<Ty> {
+    match (base, field) {
+        ("bg", "pal") => Some(Ty::Asset(AssetKind::Palette)),
+        _ => None,
+    }
+}
 
 /// The type of a call to a built-in, from its arguments' types (03 ▸
 /// Inference, rule 1: one rule each, no candidates). `abs`, `floor`,

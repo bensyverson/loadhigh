@@ -68,6 +68,12 @@ fn member(p: &mut Parser) {
                 p.name();
             }
         }),
+        // Reserved, so a `raster` that does not go on as a setting stays
+        // D-RESERVED-NAME, as `hud` does (rulings ▸ Twenty-sixth round 2).
+        "raster" if scene_decl_goes_on(p) => node(p, N::RasterDecl, |p| {
+            p.bump();
+            p.name();
+        }),
         "on" | "every" | "when" => handler(p),
         // `anim` and `allow` begin statements, so here they are never a
         // field's name (rulings ▸ Twenty-third round 2).

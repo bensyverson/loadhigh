@@ -88,6 +88,13 @@ impl<'a> Checker<'a, '_> {
                         }
                         return ty;
                     }
+                    (false, None) => {
+                        let t = self.expr(Expr::Name(n));
+                        if let Some(m) = builtins::member(text, name.text) {
+                            return m;
+                        }
+                        t
+                    }
                     _ => self.expr(Expr::Name(n)),
                 }
             }

@@ -48,6 +48,7 @@ mod parts_shared;
 mod patterns;
 mod program;
 mod qualified_pattern;
+mod raster;
 mod refutable;
 mod ring_method;
 mod sources;
@@ -111,6 +112,7 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
     diagnostics.extend(parts_shared::check(&program));
     diagnostics.extend(counts::check(files));
     diagnostics.extend(voices::check(&program, out.first_voice_call));
+    diagnostics.extend(raster::check(&program));
     // Each module used once, however many files name it (std_modules.rs).
     let mut used: Vec<&StdModule> = program.symbols.modules.values().copied().collect();
     used.sort_by_key(|m| m.module);

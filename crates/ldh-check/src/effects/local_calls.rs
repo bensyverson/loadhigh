@@ -154,10 +154,13 @@ impl<'a> Walker<'_, 'a> {
             // callee_of): a value.
             _ if !builtins::CALLABLES.contains(&name) => {}
             "abs" | "sign" | "min" | "max" | "clamp" | "floor" | "ceil" | "round" | "sin"
-            | "cos" | "aim" | "len" | "any" | "all" => {}
+            | "cos" | "aim" | "rotated" | "angle_of" | "len" | "any" | "all" => {}
             "rand" => self.write(Target::Device(Device::Random), at),
             "settile" | "blit" | "clear" | "center" => self.write(background, at),
-            "tile_at" | "props_at" | "shown" => self.read(background),
+            // A line's scroll is what the screen shows there.
+            "tile_at" | "props_at" | "shown" | "scroll_x_at" | "scroll_y_at" => {
+                self.read(background)
+            }
             "played" => {
                 self.read(Target::Device(Device::Sound));
                 self.read(Target::Device(Device::Music));
@@ -186,8 +189,7 @@ impl<'a> Walker<'_, 'a> {
                     self.wait(at, Waits::Timed);
                 }
             }
-            // Provisional names from S4 (open question 19), whose effects
-            // are not designed, and any built-in not named above.
+            // A built-in added without its effects named here.
             _ => self.incomplete(),
         }
     }

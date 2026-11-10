@@ -10,24 +10,56 @@ use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{Arg, Node};
 
 use crate::arg_binding::{first_misplaced, param_for};
+use crate::builtins;
 use crate::check::Checker;
 use crate::program::Resolution;
 use crate::symbols::{Def, FieldSig};
 use crate::ty::Ty;
 
 impl<'a> Checker<'a, '_> {
-    /// The parameters a call to `name` binds: a callable's, or a record's
-    /// fields for a construction; None for anything else (a built-in, a
-    /// member of a module ldh-std does not embed, a local), whose arguments
-    /// have no expected type here.
+    /// The parameters a call to `name` binds: a callable's, a record's
+    /// fields for a construction, or a built-in's with a fixed signature
+    /// (builtins.rs ▸ signature); None for anything else (another built-in,
+    /// a member of a module ldh-std does not embed, a local), whose
+    /// arguments have no expected type here.
+    #[inline(never)]
     pub fn params_of(&self, name: &str) -> Option<Vec<FieldSig<'a>>> {
         if self.local(name).is_some() || self.owner_field(name).is_some() {
             return None;
         }
-        match self.syms.def(name)? {
+        let Some(def) = self.syms.def(name) else {
+            return builtins::signature(name).map(|(params, _)| params);
+        };
+        match def {
             d if d.is_callable() => self.syms.callable(name).map(|c| c.params.clone()),
             Def::Record => self.syms.records.get(name).cloned(),
             _ => None,
+        }
+    }
+
+    /// The type of a call to built-in `name` at `node`: `rand` by
+    /// [`Checker::rand_type`] with its expected type `rand_want`; one with a
+    /// fixed signature has its arguments counted (D-ARG-COUNT) and gives
+    /// its result; the rest are typed by [`builtins::call_type`]. Out of
+    /// line, so `call`'s frame stays small (expr.rs ▸ MAX_EXPR_DEPTH).
+    #[inline(never)]
+    pub(crate) fn builtin_call(
+        &mut self,
+        node: Node<'a>,
+        name: &str,
+        args: &[Arg<'a>],
+        arg_types: &[Ty],
+        rand_want: Option<Ty>,
+    ) -> Ty {
+        if name == "rand" {
+            return self.rand_type(node, args, arg_types, rand_want);
+        }
+        match builtins::signature(name) {
+            Some((params, ret)) => {
+                self.arg_count(node, name, &params, args);
+                ret
+            }
+            None => builtins::call_type(name, arg_types),
         }
     }
 

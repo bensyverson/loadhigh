@@ -254,6 +254,25 @@ def _is_scene_decl_keyword(tok):
             and tok.value in SCENE_DECL_WORDS)
 
 
+def _raster_setting_word(e):
+    """The keyword `raster` just shifted in an owner body, where the parse failed on what
+    follows it, or None. A top-level band's `raster` is not this: there the failure is the
+    band's D-SYNTAX, as in ldh-syntax. An owner body's `scene` or `actor` token is still on
+    the value stack, unreduced, while its members parse."""
+    ip = getattr(e, "interactive_parser", None)
+    stack = getattr(getattr(ip, "parser_state", None), "value_stack", None) or []
+    if not stack:
+        return None
+    last = stack[-1]
+    if getattr(last, "value", None) != "raster" or getattr(last, "type", "IDENT") == "IDENT":
+        return None
+    owners = ("scene", "actor")
+    if any(getattr(v, "type", "IDENT") != "IDENT" and getattr(v, "value", None) in owners
+           for v in stack):
+        return last
+    return None
+
+
 _FENCE_OPEN = re.compile(r"^(\s*)```ldh\s*$")
 _FENCE_LIKE = re.compile(r"^\s*(```+|~~~+)\s*ldh", re.IGNORECASE)
 _FENCE_CLOSE = re.compile(r"^\s*```\s*$")
@@ -524,7 +543,7 @@ def strict_error(grammar_text=None):
 # named diagnostic rather than a bare parse error (rulings ▸ Twelfth round 19: the
 # toolchain never silently ignores input it parsed).
 SCENE_SETTINGS = {"map_decl": "map", "hud_decl": "hud", "messages_decl": "messages",
-                  "sprites_decl": "sprites", "voices_decl": "voices"}
+                  "sprites_decl": "sprites", "voices_decl": "voices", "raster_decl": "raster"}
 
 
 def check_tree(tree):
@@ -677,6 +696,9 @@ def check_code(parser, code):
         bad = str(getattr(e, "char", "") or getattr(e, "token", "") or "")[:1]
         if history and _is_scene_decl_keyword(history[-1]) and not (bad.isalnum() or bad == "_"):
             k = history[-1]
+            return str(ReservedWordError(Tok(k.type, k.value, k.line, k.column)))
+        k = _raster_setting_word(e)
+        if k is not None and not (bad.isalnum() or bad == "_"):
             return str(ReservedWordError(Tok(k.type, k.value, k.line, k.column)))
         # A reserved word stopped the parse: D-RESERVED-NAME only where a name could stand,
         # as ldh-syntax gives it (`wait press if` is D-SYNTAX: no name follows `press`).

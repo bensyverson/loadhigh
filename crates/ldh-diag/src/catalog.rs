@@ -453,6 +453,10 @@ catalog! {
         "raster {raster} {target}: a band moves scroll.x or scroll.y",
         "name one of the targets listed",
         [("raster", "road"), ("target", "scroll.z")];
+    RasterTargetTwice = "D-RASTER-TARGET-TWICE", Never,
+        "scene {scene} gives {target} two values on lines {lines}: band {first} at :{first_line} and band {second} at :{second_line}",
+        "move one band's lines off the other's, or merge them into one band",
+        [("scene", "Race"), ("target", "scroll.x"), ("lines", "72..96"), ("first", "road"), ("first_line", "40"), ("second", "sway"), ("second_line", "41")];
     UnknownTarget = "D-UNKNOWN-TARGET", Never,
         "{kind} {name}: {target} is not a target; nearest: {nearest}",
         "use a target name: {valid}",

@@ -392,9 +392,10 @@ impl<'a> Checker<'a, '_> {
                 self.declared_call(node, at, name.text, &args)
             }
             Some(_) => Ty::Unknown,
-            None if name.text == "rand" => self.rand_type(node, &args, &arg_types, rand_want),
+            // One call site for every built-in: each one more in this frame
+            // costs the nested-call depth (tests/depth.rs).
             None if builtins::CALLABLES.contains(&name.text) => {
-                builtins::call_type(name.text, &arg_types)
+                self.builtin_call(node, name.text, &args, &arg_types, rand_want)
             }
             None => {
                 self.unknown(name);

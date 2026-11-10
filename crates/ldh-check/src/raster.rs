@@ -1,0 +1,135 @@
+//! Which bands a scene shows (04 §7 ▸ Raster bands; rulings ▸ Twenty-sixth
+//! round 2, Thirty-third round 4, question 70).
+//!
+//! A scene's `raster NAME` names a band declared at the top level; any
+//! other name is D-UNKNOWN-NAME, as a `goto` naming no scene is. A scene may
+//! name several bands, and several may move one target, but two that give
+//! one target a value on the same line are D-RASTER-TARGET-TWICE: the
+//! picture would depend on which setting came first.
+
+use std::collections::HashMap;
+
+use ldh_diag::{Code, Diagnostic};
+use ldh_syntax::ast::ItemKind;
+use ldh_syntax::{NodeKind, Parse, TokenKind};
+
+use crate::expr::parse_int;
+use crate::nearest::closest;
+use crate::program::CheckedProgram;
+
+/// A top-level band: what it moves, as written (`scroll.x`), and the lines
+/// of each `lines A..B` item, half-open.
+struct Band {
+    target: String,
+    lines: Vec<(i64, i64)>,
+}
+
+/// The raster diagnostics of every scene in the program.
+pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
+    let bands = bands(program.files);
+    let mut out = Vec::new();
+    for parse in program.files {
+        for scene in parse.file().items().filter(|i| i.kind == ItemKind::Scene) {
+            let scene_name = scene.name().map_or("", |n| n.text);
+            let label = format!("scene {scene_name}");
+            // Each setting that names a band: its name and line.
+            let mut shown: Vec<(&str, u32)> = Vec::new();
+            for setting in scene.raster_settings() {
+                let Some(name) = setting.band() else { continue };
+                let span = parse.span(name.token.start, name.token.end());
+                let line = span.line;
+                if !bands.contains_key(name.text) {
+                    let near = closest(name.text, bands.keys().copied()).join(", ");
+                    out.push(unknown(name.text, &near, span).with_item(label.clone()));
+                    continue;
+                }
+                let band = &bands[name.text];
+                let clash = shown.iter().find_map(|(earlier, at)| {
+                    let other = &bands[earlier];
+                    (other.target == band.target)
+                        .then(|| shared(&other.lines, &band.lines))
+                        .flatten()
+                        .map(|lines| (*earlier, *at, lines))
+                });
+                if let Some((earlier, at, (lo, hi))) = clash {
+                    let d = Diagnostic::from_catalog(
+                        Code::RasterTargetTwice,
+                        span,
+                        &[
+                            ("scene", scene_name),
+                            ("target", &band.target),
+                            ("lines", &format!("{lo}..{hi}")),
+                            ("first", earlier),
+                            ("first_line", &at.to_string()),
+                            ("second", name.text),
+                            ("second_line", &line.to_string()),
+                        ],
+                    )
+                    .expect("08's template, filled with its holes")
+                    .with_item(label.clone());
+                    out.push(d);
+                }
+                shown.push((name.text, line));
+            }
+        }
+    }
+    out
+}
+
+/// D-UNKNOWN-NAME for `name`, with the nearest band names when any is near.
+fn unknown(name: &str, nearest: &str, span: ldh_diag::Span) -> Diagnostic {
+    let d = if nearest.is_empty() {
+        Diagnostic::from_catalog_also(Code::UnknownName, span, &[("name", name)])
+    } else {
+        Diagnostic::from_catalog(
+            Code::UnknownName,
+            span,
+            &[("name", name), ("nearest", nearest)],
+        )
+    };
+    d.expect("08's template for D-UNKNOWN-NAME")
+}
+
+/// The first range of lines two bands both give a value on, if any.
+fn shared(a: &[(i64, i64)], b: &[(i64, i64)]) -> Option<(i64, i64)> {
+    a.iter()
+        .flat_map(|x| b.iter().map(move |y| (x.0.max(y.0), x.1.min(y.1))))
+        .filter(|(lo, hi)| lo < hi)
+        .min()
+}
+
+/// Every top-level band, by name. A band whose lines are not literals
+/// (a malformed one, already a syntax error) holds the lines that are.
+fn bands(files: &[Parse]) -> HashMap<&str, Band> {
+    let mut out = HashMap::new();
+    for parse in files {
+        let source = parse.source();
+        for item in parse.file().items().filter(|i| i.kind == ItemKind::Raster) {
+            let Some(name) = item.name() else { continue };
+            let node = item.syntax();
+            let target = node
+                .nodes()
+                .find(|n| n.kind == NodeKind::Path)
+                .map_or(String::new(), |p| {
+                    p.significant_tokens().map(|t| t.text(source)).collect()
+                });
+            let lines = node
+                .nodes()
+                .filter(|n| n.kind == NodeKind::Band)
+                .filter_map(|b| {
+                    let ints: Vec<i64> = b
+                        .significant_tokens()
+                        .filter(|t| t.kind == TokenKind::Int)
+                        .filter_map(|t| parse_int(t.text(source)))
+                        .collect();
+                    match ints.as_slice() {
+                        [lo, hi, ..] => Some((*lo, *hi)),
+                        _ => None,
+                    }
+                })
+                .collect();
+            out.insert(name.text, Band { target, lines });
+        }
+    }
+    out
+}

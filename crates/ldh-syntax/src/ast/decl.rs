@@ -22,6 +22,16 @@ views! {
     /// `voices pulse2, noise` or `voices all`, a scene setting (rulings ▸
     /// Thirty-fifth round 1).
     VoicesDecl = VoicesDecl;
+    /// `raster road`, a scene setting naming a top-level band (rulings ▸
+    /// Twenty-sixth round 2).
+    RasterDecl = RasterDecl;
+}
+
+impl<'a> RasterDecl<'a> {
+    /// The band named; None when the setting is malformed.
+    pub fn band(&self) -> Option<Name<'a>> {
+        self.0.words().nth(1)
+    }
 }
 
 impl<'a> VoicesDecl<'a> {
@@ -259,6 +269,14 @@ impl<'a> Item<'a> {
         self.body_view()
             .into_iter()
             .flat_map(|b| b.children().filter_map(VoicesDecl::cast))
+    }
+
+    /// An owner's `raster` settings, every one in order: a scene shows
+    /// each band it names (rulings ▸ Thirty-third round 4).
+    pub fn raster_settings(&self) -> impl Iterator<Item = RasterDecl<'a>> + 'a {
+        self.body_view()
+            .into_iter()
+            .flat_map(|b| b.children().filter_map(RasterDecl::cast))
     }
 
     /// A pool declared `recycle`: a full pool's spawn reuses its oldest

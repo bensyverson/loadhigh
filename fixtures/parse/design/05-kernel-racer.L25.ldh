@@ -42,8 +42,8 @@ pool others: Other[5]
 
 scene Race {
   hud top 2
-  // raster curve                            the ruled scene setting (rulings ▸ Twenty-sixth round 2);
-  // raster hills                            comments here only until the parser has it (leaf MtMvWz)
+  raster curve                               // the scene shows both bands (rulings ▸ Twenty-sixth round 2)
+  raster hills
   sprites cycle keep Kart
   me: racer.Car = racer.Car()
   run: racer.Run = racer.Run()

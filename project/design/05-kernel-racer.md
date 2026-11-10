@@ -66,8 +66,8 @@ pool others: Other[5]
 
 scene Race {
   hud top 2
-  // raster curve                            the ruled scene setting (rulings ▸ Twenty-sixth round 2);
-  // raster hills                            comments here only until the parser has it (leaf MtMvWz)
+  raster curve                               // the scene shows both bands (rulings ▸ Twenty-sixth round 2)
+  raster hills
   sprites cycle keep Kart
   me: racer.Car = racer.Car()
   run: racer.Run = racer.Run()
@@ -100,6 +100,8 @@ scene Race {
 
 start Race
 ```
+
+> **Corrected 2026-11-10 (leaf `MtMvWz`).** The two `raster` lines stood as comments "until the parser has it"; the setting is now in 02 (Revision 28) and both checkers, and the scene checks with them.
 
 Every effect is visible where it happens. `&me`, `&run` and `&view` name the records that get written, `others` the pool that gets moved and placed, and the buttons are the author's: `drive` takes a `Controls` value, so the same step drives the player, an attract-mode driver (`racer.autopilot`) or a recorded lap. The bands read `view`, a `var`, because a band is a top-level item and a scene's fields are not in its scope.
 

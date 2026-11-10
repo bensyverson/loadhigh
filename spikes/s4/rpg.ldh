@@ -19,6 +19,8 @@ picture golem_art 48x48 from "assets/bg/golem.png"
 sfx hit_sfx heal_sfx flee_sfx
 song overworld_song
 song battle_song
+palette plain (white, lightgray, darkgray, black)       // the shades as drawn (BGP $E4 on dmg)
+palette inverted (black, darkgray, lightgray, white)    // the battle flash (BGP $1B)
 
 // ---- data ------------------------------------------------------------------
 
@@ -248,9 +250,9 @@ task msg(t: text) {
 
 task flash_transition() {
   repeat 3 {
-    set_bgp(0x1B)                             // GAP G4: no palette-inversion form; invented std proc
+    bg.pal = inverted                         // G4, ruled: the background's palette (rulings ▸ Twenty-sixth round 2)
     wait 4
-    set_bgp(0xE4)
+    bg.pal = plain
     wait 4
   }
 }

@@ -127,11 +127,14 @@ owner_body: (member (TERM member)*)? TERM?
 // parse error. `sprites cycle` (rulings ▸ Thirty-first round) is contextual: at a member's start
 // the keyword wins, so `sprites = 3` there is D-KEYWORD-AS-NAME, as `anim = 3` is. `voices`
 // (rulings ▸ Thirty-fifth round 1) is contextual the same way; `all` stands alone after it.
+// `raster NAME` (rulings ▸ Twenty-sixth round 2) names a top-level band; `raster` is reserved,
+// so it is D-RESERVED-NAME where it does not go on as the setting, as `hud` is.
 ?scene_decl: "map" IDENT ("[" expr "]")? -> map_decl
           | "hud" ("top" | "bottom") INT -> hud_decl
           | "messages" "rows" INT "at" "row" INT ("font" IDENT)? -> messages_decl
           | "sprites" "cycle" ("keep" IDENT ("," IDENT)*)? -> sprites_decl
           | "voices" (all_voices | IDENT ("," IDENT)*) -> voices_decl
+          | "raster" IDENT -> raster_decl
 all_voices: "all"
 field: IDENT ":" type ("=" expr)?
 // The size is a literal or a top-level let (rulings ▸ Tenth round 1); `recycle` lets a full

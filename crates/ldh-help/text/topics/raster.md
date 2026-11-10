@@ -2,9 +2,9 @@
 
 A raster declaration sets a register line by line: each band names a range of
 lines and the value for it, which may index a table by line. Bands read
-fields, so a frame counter makes them move. A scene will pick its bands with
-the scene setting raster NAME (ruled, not yet built); until then this example
-only declares the band.
+fields, so a frame counter makes them move. A scene shows a band by naming
+it, raster NAME, beside map and hud; two bands that move one target on the
+same line are refused. A test reads a line's scroll with scroll_x_at(line).
 
 ```ldh
 game Raster { target: dmg, edition: 1 }
@@ -17,6 +17,7 @@ raster water scroll.x {
 }
 
 scene Play {
+  raster water
   every frame { t += 1 }
   wait press start
   goto Play

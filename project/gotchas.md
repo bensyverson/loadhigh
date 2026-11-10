@@ -88,7 +88,7 @@ The release binary at `../gbcli/target/release/gbcli` was built on 2026-11-07 an
 
 ## 2026-11-09 — A ruling can be ruled and not yet in the design parts
 
-The Twenty-sixth round ruled byte angles, `rotated`, `angle_of` and `raster NAME` as a scene setting, but its application (leaf `MtMvWz`) is still open, so parts 04 and 05 and the S4 corpus still show the old provisional names and question 21's "rule each gap". The shmup kernel's design was written from the parts and proposed three built-ins that duplicated the ruling. Before proposing a name or filing an open question, grep the rulings log and `job ls` for the gap's id (`G43`, `G51`), not only the design parts.
+The Twenty-sixth round ruled byte angles, `rotated`, `angle_of` and `raster NAME` as a scene setting a day before leaf `MtMvWz` applied them (2026-11-10), and in that day the shmup kernel's design, written from the parts, proposed three built-ins that duplicated the ruling. Questions 70, 79 and 80 are ruled and only partly applied the same way. Before proposing a name or filing an open question, grep the rulings log and `job ls` for the gap's id (`G43`, `G51`), not only the design parts.
 
 ## 2026-11-10 — A clean `ldh check` proves parsing and names, not types; a new kernel's example checks only joined to its kernel
 

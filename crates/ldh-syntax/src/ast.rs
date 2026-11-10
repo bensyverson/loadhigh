@@ -16,8 +16,8 @@ mod table;
 pub use sprite::{GotoStmt, SpritePart};
 
 pub use decl::{
-    Binding, Callable, FieldDecl, Handler, Param, ProtoField, SpritesDecl, Trigger, Variant,
-    VoicesDecl,
+    Binding, Callable, FieldDecl, Handler, Param, ProtoField, RasterDecl, SpritesDecl, Trigger,
+    Variant, VoicesDecl,
 };
 pub use expr::{
     Arg, ArrayRule, AwaitExpr, BinExpr, BinOp, CallExpr, CastExpr, CastKind, Expr, FieldExpr,
@@ -156,7 +156,8 @@ pub struct Item<'a> {
 /// A member of an actor's or scene's body.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MemberKind {
-    /// `map`, `hud`, `messages`, `sprites` or `voices`: a scene setting.
+    /// `map`, `hud`, `messages`, `sprites`, `voices` or `raster`: a scene
+    /// setting.
     SceneSetting(SceneSetting),
     Field,
     Handler,
@@ -165,7 +166,7 @@ pub enum MemberKind {
 }
 
 /// The scene settings (rulings ▸ Twelfth round 19; `sprites`: Thirty-first
-/// round; `voices`: Thirty-fifth round 1).
+/// round; `voices`: Thirty-fifth round 1; `raster`: Twenty-sixth round 2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SceneSetting {
     Map,
@@ -173,6 +174,7 @@ pub enum SceneSetting {
     Messages,
     Sprites,
     Voices,
+    Raster,
 }
 
 impl SceneSetting {
@@ -183,6 +185,7 @@ impl SceneSetting {
             SceneSetting::Messages => "messages",
             SceneSetting::Sprites => "sprites",
             SceneSetting::Voices => "voices",
+            SceneSetting::Raster => "raster",
         }
     }
 }
@@ -242,6 +245,7 @@ impl<'a> Item<'a> {
                     NodeKind::MessagesDecl => MemberKind::SceneSetting(SceneSetting::Messages),
                     NodeKind::SpritesDecl => MemberKind::SceneSetting(SceneSetting::Sprites),
                     NodeKind::VoicesDecl => MemberKind::SceneSetting(SceneSetting::Voices),
+                    NodeKind::RasterDecl => MemberKind::SceneSetting(SceneSetting::Raster),
                     NodeKind::Field => MemberKind::Field,
                     NodeKind::Handler => MemberKind::Handler,
                     _ => MemberKind::Statement,

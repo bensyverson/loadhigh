@@ -39,9 +39,9 @@ raster water scroll.x {
 }
 
 scene Title {
+  raster water                                 // G51, ruled: a scene setting (rulings ▸ Twenty-sixth round 2)
   every frame { t += 1 }                       // wraps at 256, a multiple of the period 32
   blit(title_art, 0, 0)
-  use_raster(water)                            // GAP G51: how a scene selects its schedule
   wait press start
   goto Race
 }
@@ -128,6 +128,7 @@ proc draw_status() {
 }
 
 scene Race {
+  raster road
   every frame when !finished {
     frames += 1
     dist += car_speed
@@ -139,7 +140,6 @@ scene Race {
     draw_status()
   }
   blit(road_art, 0, 0)
-  use_raster(road)
   spawn Car(pos: (64, 124))
   spawn Rival(speed: 2.5, ahead: 30) in rivals
   spawn Rival(speed: 3, ahead: 70) in rivals
@@ -170,19 +170,19 @@ test Q1 "the status bar is identical in every frame of a lap, apart from the dig
 test Q2 "on a curve, line 120's scroll equals offset(120) exactly" in Race {
   set dist = 350                               // inside the left curve
   tick 1
-  expect scx_on_line(120) == (ROAD_LEFT[120] as! u8)    // GAP G49: reading a line's register
+  expect scroll_x_at(120) == (ROAD_LEFT[120] as! u8)    // G49, ruled: a test observable
 }
 
-test Q3 "no SCX write lands during mode 3" in Race {
-  hold up for 600
-  expect stat.mode3_writes == 0                // GAP G49; ROM-only, gbcli's cycle trace
-}
+// Q3 ("no SCX write lands during mode 3") is not a game's test: it is a timing property of
+// the compiler's STAT handler, which the interpreter cannot observe. The toolchain holds it:
+// spike S3(c)'s measured worst case, the budget check (05 ▸ Raster bands) and the oracle's
+// raster comparison (G49, ruled: rulings ▸ Twenty-sixth round 2).
 
 test Q4 "each line of the title water matches its formula in every frame" in Title {
   tick 1
-  expect scx_on_line(100) == (WAVE[(100 + t) & 31] as! u8)
+  expect scroll_x_at(100) == (WAVE[(100 + t) & 31] as! u8)
   tick 1
-  expect scx_on_line(143) == (WAVE[(143 + t) & 31] as! u8)
+  expect scroll_x_at(143) == (WAVE[(143 + t) & 31] as! u8)
 }
 
 test Q5 "the 3-lap time with Up held is identical on both sides" in Race {

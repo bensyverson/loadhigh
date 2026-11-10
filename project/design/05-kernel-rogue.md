@@ -116,7 +116,7 @@ task strike() {
 scene Lair {
   hud top 1
   map lair
-  // raster curtain                          the scene setting that selects the band (see the note below)
+  raster curtain                             // the scene setting that selects the band (see the note below)
   spawn Hero(pos: (16, 96))
   let o = spawn Ogre(pos: (64, 16)) else { goto Lair }
   bigsprite.show(o)
@@ -143,6 +143,8 @@ start Lair
 ```
 
 **The one line that does not parse yet.** A scene selects a band with the scene setting `raster curtain`, beside `hud` and `map`. That setting is ruled (rulings ▸ Twenty-sixth round 2) and not yet applied (leaf `MtMvWz`), so today's checker refuses it [V: `ldh check` gives D-RESERVED-NAME on the line, 2026-11-10]. It stands above as a comment so that the block parses; read it as the setting.
+
+> **Corrected 2026-11-10 (leaf `MtMvWz`).** The setting is applied (02 Revision 28; both checkers parse it), so the line above is no longer a comment. The paragraph is the record of how it stood.
 
 Every effect is visible where it happens. The wipe is the author's own `var` and an eight-word band. The torch and the water are two declarations. The boss is an actor, so its turn is a script, its health is a field, and killing it is `kill`.
 

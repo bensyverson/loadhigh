@@ -163,6 +163,11 @@ impl<'a> Checker<'a, '_> {
             } else if write && segs.is_empty() && builtins::READ_ONLY.contains(&base.text) {
                 self.report_at(Code::BuiltinReadonly, p.0, &[("place", base.text)]);
             }
+            if let Some(PlaceSeg::Field(f)) = segs.first()
+                && let Some(t) = builtins::member(base.text, f.text)
+            {
+                return self.walk_segments(t, &segs[1..], text, p.0.range().0, write);
+            }
             ty = Ty::Unknown;
         }
         ty = self.walk_segments(ty, &segs, text, p.0.range().0, write);

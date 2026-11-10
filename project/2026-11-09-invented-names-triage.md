@@ -4,7 +4,9 @@ Leaf `MtMvWz`; rulings ▸ Twenty-fourth round 2 ("take invented items as clues 
 
 Each name falls into one of three classes: (a) a `std` declaration, (b) an existing spelling the agent missed, which becomes an `ldh help` topic or recipe (input to leaf `9fpFn0`), or (c) a corpus edit. **None of the six is (b).** Four are real gaps in the design. The corpus agent invented a name because no form existed, not because it couldn't find one.
 
-**Status: accepted as recommended on 2026-11-09 (rulings ▸ Twenty-sixth round 2); applying it is leaf `MtMvWz`.**
+**Status: accepted as recommended on 2026-11-09 (rulings ▸ Twenty-sixth round 2); applied 2026-11-10 by leaf `MtMvWz`** ([11-open-questions.md](design/11-open-questions.md) ▸ 19 lists where each landed, and questions 121 to 124 what applying it found).
+
+> **Corrections (2026-11-10, leaf `MtMvWz`).** (1) "`angle_of(b) - angle_of(a)` with `u8` wrapping" is not what the language does: subtracting two `u8`s widens to `i16` (04 §6), so the difference is written `(angle_of(b) - angle_of(a)) as! u8`. (2) A later ruling settled the "new code" for two settings on one target: several bands may move one target where their lines do not overlap, and only a shared line is the error, D-RASTER-TARGET-TWICE (rulings ▸ Thirty-third round 4, question 70); that is what was built. (3) The corpus's H3 threshold was `22`, in no stated unit; in 256ths of a turn the spec's 360°/16 is `16`, and the corpus's `heading_error` now gives the angle either way round.
 
 | name | gap | class | recommendation |
 |---|---|---|---|
