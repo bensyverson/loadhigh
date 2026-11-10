@@ -398,7 +398,7 @@ S4's gap G47. Scaling by depth is frames of one sprite, which needs nothing new,
 
 > Direction 2026-11-10 (rulings ▸ Thirty-fourth round 9): effects are tiny songs on several voices that steal the voices they need. Whether `std.sound` stands as proposed is pending.
 
-The whole proposal is [05-kernel-tracker.md](05-kernel-tracker.md).
+The whole proposal is [05-kernel-sequencer.md](05-kernel-sequencer.md).
 
 The tracker needs to set pitch, duty, envelope, length, sweep, the wave's shape, noise, pan and volume itself. Options: (a) **`std.sound`, a `std` module in LoadHigh whose calls write an image of the voices that the VBlank handler applies with each published frame**, in typed terms (a pitch in 256ths of a semitone, an `Env` record, enums), with one small routine added to the hardware layer; (b) the same calls, but each writes its registers at the statement: simpler, but a note's start then wanders with the tick's load, a tick can write a voice many times, and the oracle has to match writes scattered through the frame; (c) built-in statements (`strike pulse1 …`), which add grammar for what a module already says; (d) nothing new: the raw registers through `use std.hw.gb.reg` (05 ▸ Hardware access), which is register names and magic numbers, `dmg` only, and warns on every write. **Recommendation: (a).** It is general, not for the tracker alone: sound toys, a rhythm game's hit sounds, a racer's engine note tuned every tick, and effects built in code all use it. The pitch unit is part of this question: 256ths of a semitone keeps notes, slides and vibrato in one integer and the same on a second target; the alternatives are the machine's period values (exact, but `dmg` only and uneven across the range) or `fx` semitones (cannot hold a `u8` note above 127 without a checked conversion).
 
@@ -412,7 +412,7 @@ hUGEDriver writes every channel it is not told to leave. Options: (a) **a scene 
 
 ### 76. Hexadecimal in a text template (found 2026-11-10, leaf `5vUXyz`) — withdrawn
 
-> **Withdrawn 2026-11-10 (leaf `9BWfvG`).** The question came from the hex tracker, which Ben ruled out (rulings ▸ Thirty-fourth round 10). [05-kernel-tracker.md](05-kernel-tracker.md), Revision 2, shows no byte in hex, and no other program in the design does. Parked in [backlog.md](../backlog.md) with what would un-park it. The text below is the question as asked.
+> **Withdrawn 2026-11-10 (leaf `9BWfvG`).** The question came from the hex tracker, which Ben ruled out (rulings ▸ Thirty-fourth round 10). [05-kernel-sequencer.md](05-kernel-sequencer.md), Revision 2, shows no byte in hex, and no other program in the design does. Parked in [backlog.md](../backlog.md) with what would un-park it. The text below is the question as asked.
 
 03 ▸ Templates has decimal formats only. A tracker shows bytes in hex, and so would a level editor, a memory viewer, a debug overlay or a color value. Options: (a) **add `{n:x}` and `{n:02x}`, upper-case digits**; (b) leave it: a 16-row table of digit texts works today, as this part's bodies show, at one long template a row. **Recommendation: (a)**; it is a format in the hole grammar and a digit loop the runtime already has for decimal.
 
@@ -481,9 +481,9 @@ D-LET-REFUTABLE is decided "by the pattern's shape alone" (03, Revision 20), so 
 
 ### 86. The music kernel's name (found 2026-11-10, leaf `9BWfvG`) — ruled
 
-**Ruled 2026-11-10 (rulings ▸ Thirty-sixth round 25): (b), `std.sequencer`. Not yet applied.**
+**Ruled 2026-11-10 (rulings ▸ Thirty-sixth round 25): (b), `std.sequencer`. Applied 2026-11-10: the part is [05-kernel-sequencer.md](05-kernel-sequencer.md), Revision 4.**
 
-`std.tracker` was named for a hex tracker, and Revision 2 of [05-kernel-tracker.md](05-kernel-tracker.md) is a step sequencer for a band of creatures. Options: (a) keep `std.tracker`: no churn, and the name misleads; (b) **`std.sequencer`**: what it is, and the catalog already has a `sequencer` row; (c) `std.band`: the example's word, which fits the app and not the next program that sequences sound. **Recommendation: (b)**, applied when the part lands, with the file renamed to match.
+`std.tracker` was named for a hex tracker, and Revision 2 of [05-kernel-sequencer.md](05-kernel-sequencer.md) is a step sequencer for a band of creatures. Options: (a) keep `std.tracker`: no churn, and the name misleads; (b) **`std.sequencer`**: what it is, and the catalog already has a `sequencer` row; (c) `std.band`: the example's word, which fits the app and not the next program that sequences sound. **Recommendation: (b)**, applied when the part lands, with the file renamed to match.
 
 ### 87. Paused, do left and right move a step or a beat? (found 2026-11-10, leaf `9BWfvG`) — ruled
 
@@ -501,7 +501,7 @@ In the band view A brings a creature in and B sits it out (rulings ▸ Thirty-si
 
 **Ruled 2026-11-10 (rulings ▸ Thirty-sixth round 29 to 31): one trick at a time, creature, hat and trick as proposed, echo on its own voice. Each trick's numbers are still to be tuned by ear.**
 
-Ben listed arpeggiation, echo, swing, syncopation and pitch bend as specialist behaviors (rulings ▸ Thirty-sixth round 4). The integrator's proposals, in [the interface doc](../2026-11-10-music-app-interface.md) ▸ Proposed and in 05-kernel-tracker.md ▸ The tricks: **one trick for each creature in each pattern**; arp steps through a chord of the scale every 2 ticks; echo repeats a note 3 and 6 steps later, quieter, on its own voice, where those steps are empty; swing starts odd steps 2 ticks late; bend slides in from the note before; sync plays a note written on a beat one step late. The alternative to one at a time is a set of tricks a part, which needs a second row of accessories on a 32-pixel creature. **Recommendation: as proposed**, with the numbers tuned by ear.
+Ben listed arpeggiation, echo, swing, syncopation and pitch bend as specialist behaviors (rulings ▸ Thirty-sixth round 4). The integrator's proposals, in [the interface doc](../2026-11-10-music-app-interface.md) ▸ Proposed and in 05-kernel-sequencer.md ▸ The tricks: **one trick for each creature in each pattern**; arp steps through a chord of the scale every 2 ticks; echo repeats a note 3 and 6 steps later, quieter, on its own voice, where those steps are empty; swing starts odd steps 2 ticks late; bend slides in from the note before; sync plays a note written on a beat one step late. The alternative to one at a time is a set of tricks a part, which needs a second row of accessories on a 32-pixel creature. **Recommendation: as proposed**, with the numbers tuned by ear.
 
 ### 90. In the option screens, A and B step a row's choice (found 2026-11-10, leaf `9BWfvG`) — ruled
 

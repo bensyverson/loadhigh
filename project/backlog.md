@@ -135,7 +135,7 @@ Open question 76 asked for hex formats in templates because the first music exam
 
 ## 2026-11-10 — The hex tracker's song model: phrases, song rows, per-step commands, grooves
 
-The first version of `05-kernel-tracker.md` (commit `09ab673`) had a song of rows naming a 16-step phrase for each track, a 15-instrument list, per-step commands (arp, slide, vib, chop, vol, hop, groove) and editor helpers that drew steps in hex. Revision 2 replaced it with patterns of scale-degree notes for the band-of-creatures app. Phrases reused across rows were the compact way to write a long song. **Un-park when** the music app gains a song view that chains patterns and its eight patterns prove too few, or a second program wants a tracker.
+The first version of `05-kernel-sequencer.md` (commit `09ab673`, when it was `05-kernel-tracker.md`) had a song of rows naming a 16-step phrase for each track, a 15-instrument list, per-step commands (arp, slide, vib, chop, vol, hop, groove) and editor helpers that drew steps in hex. Revision 2 replaced it with patterns of scale-degree notes for the band-of-creatures app. Phrases reused across rows were the compact way to write a long song. **Un-park when** the music app gains a song view that chains patterns and its eight patterns prove too few, or a second program wants a tracker.
 
 ## 2026-11-10 — Color for the music app's creatures
 

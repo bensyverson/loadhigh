@@ -143,7 +143,7 @@ The fill is then a lookup and at most an add per line, the 12 M-cycles a line 06
 
 ### Computed tables (question 69, S4's gap G50)
 
-A band's table has 72 or 144 entries, and the racer's largest has 5,256. The language can type one (`let SWAY: i8[1296] = …`) and cannot write one: an array literal lists every element, there is no fill form, and a local `var t: i8[96]` without an initializer is a syntax error [V: `ldh check` on a probe, 2026-11-10; `[0; 4]` is refused too]. (A top-level `var a: u8[18]` with no initializer does parse [V: the same check, at integration]; what it starts as is not stated, which [05-kernel-tracker.md](05-kernel-tracker.md) records as TG-2.). S4 invented `bands.wave_table(2, 32)` for this and marked it a gap. Proposed, the smallest form that covers it:
+A band's table has 72 or 144 entries, and the racer's largest has 5,256. The language can type one (`let SWAY: i8[1296] = …`) and cannot write one: an array literal lists every element, there is no fill form, and a local `var t: i8[96]` without an initializer is a syntax error [V: `ldh check` on a probe, 2026-11-10; `[0; 4]` is refused too]. (A top-level `var a: u8[18]` with no initializer does parse [V: the same check, at integration]; what it starts as is not stated, which [05-kernel-sequencer.md](05-kernel-sequencer.md) records as TG-2.). S4 invented `bands.wave_table(2, 32)` for this and marked it a gap. Proposed, the smallest form that covers it:
 
 ```text
 let WAVE: i8[32]   = [for i in 0..32: bands.wave_at(i, 2)]

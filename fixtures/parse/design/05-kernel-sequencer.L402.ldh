@@ -1,4 +1,4 @@
-// std.tracker. A song is eight patterns of sixteen steps for four parts, one a voice.
+// std.sequencer. A song is eight patterns of sixteen steps for four parts, one a voice.
 // A note is a place in the song's scale, counted up from the part's lowest row.
 use std.sound
 

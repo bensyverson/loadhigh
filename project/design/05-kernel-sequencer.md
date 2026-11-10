@@ -1,8 +1,8 @@
-# LoadHigh: the sound service and the tracker kernel, `std.sound` and `std.tracker`
+# LoadHigh: the sound service and the sequencer kernel, `std.sound` and `std.sequencer`
 
 Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md), under [05-runtime-kernels.md](05-runtime-kernels.md) ▸ Kernels. Written 2026-11-10 (leaf `5vUXyz`) for the example-games test (leaf `TLRpK3`), on the model of [05-kernel-shmup.md](05-kernel-shmup.md) and, for a surface that is still a proposal, [05-kernel-draw.md](05-kernel-draw.md). Revised the same day (leaf `9BWfvG`) when the example changed from a hex tracker to a band of creatures.
 
-**Status: the sound service and the kernel's five questions are ruled; one ruling is not yet applied.** Ben ruled questions 86 to 90 on 2026-11-10 (rulings ▸ Thirty-sixth round 25 to 29). The bodies already follow four of them; the fifth renames the kernel `std.sequencer`, and until that is applied this part and its bodies still say `std.tracker`. Ben ruled how a program plays the sound channels, who owns a voice, and what an effect is (questions 74, 75 and 77; rulings ▸ Thirty-fourth round 9, Thirty-fifth round 1). He then ruled that the music example is not a hex tracker but a band of creatures a child plays in (rulings ▸ Thirty-fourth round 10, Thirty-fifth round 5, Thirty-sixth round; [the interface](../2026-11-10-music-app-interface.md)), and `std.tracker` below is redesigned for that. Nothing here is in parts 02 to 09 yet; ▸ Where it lands lists what each would gain. The bodies below parse and their names resolve today (▸ What was checked; a clean `ldh check` does not yet prove typing, gotchas 2026-11-10); the one new piece of syntax, the scene declaration `voices`, does not, and is shown in prose and in a comment.
+**Status: the sound service and the kernel's five questions are ruled, and the bodies follow all five.** Ben ruled questions 86 to 90 on 2026-11-10 (rulings ▸ Thirty-sixth round 25 to 29). The fifth named the kernel `std.sequencer`; it was `std.tracker`, and this file `05-kernel-tracker.md`, until Revision 4. Ben ruled how a program plays the sound channels, who owns a voice, and what an effect is (questions 74, 75 and 77; rulings ▸ Thirty-fourth round 9, Thirty-fifth round 1). He then ruled that the music example is not a hex tracker but a band of creatures a child plays in (rulings ▸ Thirty-fourth round 10, Thirty-fifth round 5, Thirty-sixth round; [the interface](../2026-11-10-music-app-interface.md)), and `std.sequencer` below is redesigned for that. Nothing here is in parts 02 to 09 yet; ▸ Where it lands lists what each would gain. The bodies below parse and their names resolve today (▸ What was checked; a clean `ldh check` does not yet prove typing, gotchas 2026-11-10); the one new piece of syntax, the scene declaration `voices`, does not, and is shown in prose and in a comment.
 
 Evidence markers are the design set's: **[V]** verified against a named source, **[I]** inference with the arithmetic shown, **[R]** recollection.
 
@@ -13,7 +13,7 @@ Evidence markers are the design set's: **[V]** verified against a named source, 
 | `std.sound` | the sound service: a program strikes, tunes and stops the machine's four voices in typed terms | no: a `std` module in LoadHigh, with one step in the hardware layer |
 | `voices` | a scene declaration naming the voices the program plays itself, directly and continuously, in that scene; music and effects keep the rest | **yes**: one scene declaration (question 75, ruled) |
 | effects | what `play` is underneath: a tiny song on the voices it needs, which it holds for its length | no new syntax here; the `sfx` format is 09's |
-| `std.tracker` | a step sequencer for a program that makes music as it runs: the song (patterns of notes in a scale), the play engine, playing a note in, a pattern's flair, and what a screen needs to know | no |
+| `std.sequencer` | a step sequencer for a program that makes music as it runs: the song (patterns of notes in a scale), the play engine, playing a note in, a pattern's flair, and what a screen needs to know | no |
 
 The music app is an original small program: a band of four creatures, one a voice, whose bars you play in and loop. It copies no existing program's screens, names or look.
 
@@ -109,7 +109,7 @@ This replaces the first version's "an effect borrows one voice". What the `sfx` 
 |---|---|---|---|---|
 | beats a minute | 179.2 | 149.3 | 128.0 | 112.0 |
 
-Those jumps are too wide, and the cure is steps of unequal length. `std.tracker` keeps a step's length in 256ths of a tick and carries the remainder from step to step (▸ The kernel, `TICKS`): at 120 beats a minute a step is 7.46 ticks, played as sevens and eights, and the beat does not drift. (This part's first version got the same result from a "groove", a list of tick counts the user typed; Revision 2 replaced it with a tempo.) The price is that single steps differ by one tick, 16.7 ms. That is the grid every once-a-frame music driver has, hUGEDriver with its timer off included [V `gbcli help music` ▸ `timer off | timer on D`].
+Those jumps are too wide, and the cure is steps of unequal length. `std.sequencer` keeps a step's length in 256ths of a tick and carries the remainder from step to step (▸ The kernel, `TICKS`): at 120 beats a minute a step is 7.46 ticks, played as sevens and eights, and the beat does not drift. (This part's first version got the same result from a "groove", a list of tick counts the user typed; Revision 2 replaced it with a tempo.) The price is that single steps differ by one tick, 16.7 ms. That is the grid every once-a-frame music driver has, hUGEDriver with its timer off included [V `gbcli help music` ▸ `timer off | timer on D`].
 
 Finer timing would mean running the player from the timer interrupt, outside the tick. Then the interpreter, which has no timing model (04 §11), could not say when a note starts, and the oracle would have nothing to compare. **Recommend: stay on the tick.** If a later program needs a tempo the grid cannot give, the place to look is the tick's own rate, not a second clock.
 
@@ -127,10 +127,10 @@ The music app's band view and creature view, cut down to one creature. `voices a
 
 ```ldh
 use std.sound
-use std.tracker
+use std.sequencer
 
-var piece: tracker.Song saved                // the song: 1,159 bytes, in the save record
-var deck: tracker.Player
+var piece: sequencer.Song saved                // the song: 1,159 bytes, in the save record
+var deck: sequencer.Player
 var who: u8 = 0                              // the part picked, 0 to 3
 var close: bool = false                      // false: the band view; true: the creature view
 var place: u8 = 7                            // the row picked in the creature view, 0 to 13
@@ -138,34 +138,34 @@ var place: u8 = 7                            // the row picked in the creature v
 actor Froggy 32x32 sprite froggy {           // the lead; the other three differ only in their part and art
   every frame {
     var y: px = 16
-    if tracker.bop(deck) && tracker.awake(piece, deck, 0) { y = 17 }   // one pixel down on the beat
+    if sequencer.bop(deck) && sequencer.awake(piece, deck, 0) { y = 17 }   // one pixel down on the beat
     pos = (0, y)
-    if tracker.sounding(deck, 0) && tracker.awake(piece, deck, 0) { frame = froggy.sing } else { frame = froggy.rest }
+    if sequencer.sounding(deck, 0) && sequencer.awake(piece, deck, 0) { frame = froggy.sing } else { frame = froggy.rest }
   }
 }
 
 proc label(row: u8) {                        // a row of the creature view: its note's name, "C4" or "F#5"
-  let n = tracker.row_tone(piece, who, 13 -| row)
-  text "{tracker.keys[tracker.key_of(n)].name}{tracker.octave_of(n)}" at (0, 4 + row)
+  let n = sequencer.row_tone(piece, who, 13 -| row)
+  text "{sequencer.keys[sequencer.key_of(n)].name}{sequencer.octave_of(n)}" at (0, 4 + row)
 }
 
 scene Band {
   // voices all                              (this scene plays all four voices itself)
   every frame {
-    tracker.step(&deck, piece)
-    if close && held.a { tracker.hold(&piece, &deck, who) } else { tracker.lift(&deck, who) }
-    if close && held.b && deck.playing { tracker.erase(&piece, &deck, who) }
+    sequencer.step(&deck, piece)
+    if close && held.a { sequencer.hold(&piece, &deck, who) } else { sequencer.lift(&deck, who) }
+    if close && held.b && deck.playing { sequencer.erase(&piece, &deck, who) }
   }
   on press start {
     if deck.playing {
-      tracker.halt(&deck)
+      sequencer.halt(&deck)
       save(0)                                // the band remembers
     } else {
-      tracker.resume(&deck)
+      sequencer.resume(&deck)
     }
   }
-  on press right { tracker.shift(&deck, piece, true) }     // a pattern while playing, a step while paused
-  on press left { tracker.shift(&deck, piece, false) }
+  on press right { sequencer.shift(&deck, piece, true) }     // a pattern while playing, a step while paused
+  on press left { sequencer.shift(&deck, piece, false) }
   on press up {
     if close { place = min(place + 1, 13) } else { who = (who + 3) & 3 }
   }
@@ -173,12 +173,12 @@ scene Band {
     if close { place = place -| 1 } else { who = (who + 1) & 3 }
   }
   on press a {                               // put in: a note, or the creature
-    if close { tracker.tap(&piece, &deck, who, place) } else { tracker.sit(&piece, &deck, who, false) }
+    if close { sequencer.tap(&piece, &deck, who, place) } else { sequencer.sit(&piece, &deck, who, false) }
   }
   on press b {                               // take out
     let k = deck.step
-    if !close { tracker.sit(&piece, &deck, who, true) }
-    if close && !deck.playing { tracker.clear(&piece, &deck, who, k) }
+    if !close { sequencer.sit(&piece, &deck, who, true) }
+    if close && !deck.playing { sequencer.clear(&piece, &deck, who, k) }
   }
   on press select {                          // the real app tells a tap from a hold, which opens the options
     close = !close
@@ -187,10 +187,10 @@ scene Band {
     }
   }
   let loaded = restore(0)
-  if !loaded { tracker.reset(&piece) }
-  tracker.rewind(&deck)                      // pattern 1, step 1, whatever song came back
+  if !loaded { sequencer.reset(&piece) }
+  sequencer.rewind(&deck)                      // pattern 1, step 1, whatever song came back
   spawn Froggy(pos: (0, 16))
-  tracker.resume(&deck)
+  sequencer.resume(&deck)
   loop { yield }
 }
 ```
@@ -370,15 +370,17 @@ The marks are then idle. The handoff is in two halves so that neither executor s
 
 - *Widths.* `-|` keeps its operands' type (04 §6), so `64 -| min(t.length, 64)`, `59 -| r` and `PERIODS[n + 1] -| a` stay unsigned where `-` would widen to a signed type. `gap * f` is `u8 × u8`, a `u16` that cannot wrap; adding `a` stays `u16`. `(0 - length) as! u8` is 256 − length on purpose, the wave voice's length counter.
 - *Enums as numbers.* `t.duty as u8`, `level as u8`, `v as u8` and `which as u8` read a member's tag; the members are declared in the hardware's order, so no table is needed. `(s.way == .down) as u8` is 0 or 1 (04 §6 ▸ `as` from `bool`). The sweep's bit is set for *down* and the envelope's for *up* because that is how the two registers read [R].
-- *Fine pitch.* `period_at` reads one table entry when `fine` is 0, which is every note a tracker strikes, and interpolates between two when it is not. The table is a top-level `let`, so it is a constant in ROM (03 ▸ Inference), written out with the formula that makes it. hUGEDriver's own table, taken from an older published list, differs from it in 6 of its 72 entries, by 1 in five and by 2 in one [V: `python3 -B -I scripts/sound_periods_compare.py ../gbcli/crates/build/data/hUGEDriver/hUGE_note_table.inc`; `scripts/sound_periods.py` prints the table].
+- *Fine pitch.* `period_at` reads one table entry when `fine` is 0, which is every note a sequencer strikes, and interpolates between two when it is not. The table is a top-level `let`, so it is a constant in ROM (03 ▸ Inference), written out with the formula that makes it. hUGEDriver's own table, taken from an older published list, differs from it in 6 of its 72 entries, by 1 in five and by 2 in one [V: `python3 -B -I scripts/sound_periods_compare.py ../gbcli/crates/build/data/hUGEDriver/hUGE_note_table.inc`; `scripts/sound_periods.py` prints the table].
 - *Callables.* Everything that writes the image is a `proc`, so a strike is a statement and never part of an expression. `pitch` and the period helpers are `fn`s.
-- *Preconditions.* None stop the program: every argument is clamped to its range (`min(e.level, 15)`, `min(rate, 59)`), since a tracker passes values a user typed.
+- *Preconditions.* None stop the program: every argument is clamped to its range (`min(e.level, 15)`, `min(rate, 59)`), since a sequencer passes values a user typed.
 
-## The kernel, `std.tracker`
+## The kernel, `std.sequencer`
 
 > **Revision 2 (2026-11-10, leaf `9BWfvG`; rulings ▸ Thirty-fourth round 10, Thirty-fifth round 5, Thirty-sixth round).** The first version of this half was a hex tracker's: songs of rows of phrase numbers, instruments and commands typed in hexadecimal, and helpers that drew a step as `C-4 01 A37`. Ben ruled the example is a band of creatures that a child plays in, and this half is redesigned for it ([the interface](../2026-11-10-music-app-interface.md)). Gone: `Row`, `Phrase`, `Cmd`, the song-wide instrument list, grooves, `audition`, `solo`, and the helpers `show_step`, `show_rows`, `show_cells`, `nudge` and the digit tables. `std.sound` above is unchanged.
 
 > **Revision 3 (2026-11-10, the same leaf, after an independent review).** Fixed: a key held across a turn of pattern or a pause wrote into the wrong pattern or left the part silent (`turn_to` and `hush` now end the recording); `source` could stay on a pattern a new song does not own (`rewind`); two notes could overlap in the data (`vacate`); a held key made no long note while paused; a tap on a resting creature was silent; a drum could be stored above the hat; the arp restarted at every step. In ▸ Effects, the mute bits and the interpreter's ownership stop are now stated so that they agree with ▸ Who owns a voice.
+
+> **Revision 4 (2026-11-10, the same leaf; rulings ▸ Thirty-sixth round 25, question 86).** The kernel is `std.sequencer`. It was `std.tracker`, named for the hex tracker it no longer is, and this file was `05-kernel-tracker.md`. Only names changed: the module, the `sequencer.` prefix in the example, and the file.
 
 Records hold the song and the player, procs step and edit; the kernel owns no state and no loop (05 ▸ Kernels). The author declares the song and the player, and calls `step` from their own `every frame`. **The kernel draws nothing**: the screens are the program's, and the kernel answers what they need to know (what sounds at a step, a row's note name, whether a creature is singing).
 
@@ -397,7 +399,7 @@ Records hold the song and the player, procs step and edit; the kernel owns no st
 **An untouched pattern plays the pattern you arrived from** (rulings ▸ Thirty-sixth round 7). A pattern is `own` or not. The player keeps two numbers: `shown`, the pattern on screen, and `source`, the pattern whose notes are heard. Turning to an own pattern makes it the source; turning to one that is not own leaves the source alone, so the band keeps playing what it was playing. The first change made while such a pattern is shown copies the source into it, 141 bytes, and marks it own (`claim`). Pattern 1 is always own. Nothing is ever copied for a pattern nobody changes.
 
 ```ldh
-// std.tracker. A song is eight patterns of sixteen steps for four parts, one a voice.
+// std.sequencer. A song is eight patterns of sixteen steps for four parts, one a voice.
 // A note is a place in the song's scale, counted up from the part's lowest row.
 use std.sound
 
@@ -997,7 +999,7 @@ fn wrapped(v: u8, d: i8, n: u8) -> u8 {
 
 ### Typing notes
 
-- *The song is read by the engine and written by the editing procs.* `step`, `shift` and `preview` take `s: Song` by value, which passes the author's 1,159 bytes without copying (03 ▸ Parameters); `tap`, `hold`, `put`, `clear`, `erase`, `sit`, `dress` and `claim` take it `inout`, and `reset` and `blank` take what they write `inout`. `tracker.step(&deck, piece)` and `tracker.tap(&piece, &deck, who, place)` each lend two different variables, so both pass exclusivity.
+- *The song is read by the engine and written by the editing procs.* `step`, `shift` and `preview` take `s: Song` by value, which passes the author's 1,159 bytes without copying (03 ▸ Parameters); `tap`, `hold`, `put`, `clear`, `erase`, `sit`, `dress` and `claim` take it `inout`, and `reset` and `blank` take what they write `inout`. `sequencer.step(&deck, piece)` and `sequencer.tap(&piece, &deck, who, place)` each lend two different variables, so both pass exclusivity.
 - *No argument reads what the call lends.* Where a proc would pass `&p` and a field of `p` together, it reads the field into a `let` first (`src`, `k`, `shown`, `n`): `turn_to(&p, s, n)`, `strike(&p.tracks[tr], s, s.patterns[shown].parts[tr], tr)`.
 - *Passing a part on.* `begin(&p.tracks[i], …)` and `carry(&p.tracks[i], …)` lend one element of an `inout` record for the call; `strike(&t, s, part, i)` and `sing(&t, s, part, i)` pass an `inout` parameter on. A `Part` passed by value is 35 bytes read in place.
 - *Nothing in the kernel is a task* (rulings ▸ Thirty-third round, question 66: a task copies its by-value arguments), so no song is ever copied by a call.
@@ -1009,7 +1011,7 @@ fn wrapped(v: u8, d: i8, n: u8) -> u8 {
 - *Loops.* `for` over a range is bounded by construction; `cover` looks back at most 16 steps; `key_of` and `octave_of` loop at most 7 times for a semitone up to 87.
 - *Preconditions, not checked:* `steer`'s `cols` and `rows` are at least 1; a drum's place is 0 to 2 (`sing` clamps it).
 
-**Bit-determinism.** Integers only. Both executors run the same `std.sound` and `std.tracker` source; the tables are ROM constants; the engine reads no `rand`, and a step's length comes from an integer sum whose remainder is carried; and the sound step is defined write by write, so the trace's `sound` list is a function of the image and the marks.
+**Bit-determinism.** Integers only. Both executors run the same `std.sound` and `std.sequencer` source; the tables are ROM constants; the engine reads no `rand`, and a step's length comes from an integer sum whose remainder is carried; and the sound step is defined write by write, so the trace's `sound` list is a function of the image and the marks.
 
 ### Cost
 
@@ -1060,7 +1062,7 @@ There is no bake-off spec for the music app. These are the behaviors the example
 The bodies were taken from this part's code blocks by a scratch script and run through the toolchain's checker, `cargo run -q -p ldh -- check FILE`, on 2026-11-10:
 
 - **`std.sound` as printed**, with a `game` line and a scene added, since `ldh check` takes a program: clean.
-- **`std.tracker` and the example as printed**, in one file after `std.sound`, with the `use` lines removed and the prefixes `sound.` and `tracker.` taken off, since `ldh-std` does not embed the two modules, and with the example's two declarations (`game`, `sprite froggy`) added: clean.
+- **`std.sequencer` and the example as printed**, in one file after `std.sound`, with the `use` lines removed and the prefixes `sound.` and `sequencer.` taken off, since `ldh-std` does not embed the two modules, and with the example's two declarations (`game`, `sprite froggy`) added: clean.
 - **Both files through the executable grammar**, `uv run --no-cache --with lark==1.3.1 --with interegular==0.3.3 scripts/ldh_grammar_check.py FILE FILE`: 2 parsed, 0 failed.
 
 What that does not show: a clean check proves parsing and names, not types (gotchas 2026-11-10), so the typing notes above are by hand; the checker accepts the `voices` comment as a comment, so the declaration is unparsed; and no body has been run, by the interpreter or as a ROM.
@@ -1074,8 +1076,8 @@ When this half's questions are ruled, each part gains:
 | 02 and `scripts/ldh.lark` | the scene declaration `voices NAME, …` and `voices all`; `voices` joins the words the lexer reads as a scene declaration at the start of a scene's line, as `sprites` does |
 | 04, a new section "Sound" after §7 | this part's ▸ The sound service (the three verbs, the units, "published with the frame"), ▸ Who owns a voice and ▸ Effects, as the normative text; in §11, the image is compared as `var`s and the `sound` writes are compared for a tick that published any |
 | 05 ▸ the layer table | the hardware layer row gains "the sound step"; the runtime row's "audio glue" becomes "`std.sound`, the effect player, the music glue" |
-| 05 ▸ Audio glue | replaced by: "**Sound.** A program plays the voices itself through `std.sound` ([05-kernel-tracker.md](05-kernel-tracker.md)): its calls write an image that the VBlank handler's sound step applies for each published tick. `music song` calls hUGEDriver's `hUGE_dosound` once per frame from the handler, after the sound step; the driver is linked only when the program declares a `song`. A scene's `voices` are the program's: the runtime sets the driver's mute mask for them at the scene's start and after every `music NAME`, since `hUGE_init` clears it. `play` runs an effect, a tiny song of timed strikes on one or more voices, through the same image; it starts with the next published frame and holds the voices it uses for its length, the music keeping its time on the rest; a strike on a voice the scene owns is dropped. The interpreter runs `std.sound` like any LoadHigh and models `play` and `music` as events; the oracle compares the image as state, the events, and the sound step's register writes against `gbcli run --audio-log`. Sound output is gbcli's job." |
-| 05 ▸ Kernels | `std.sound` and `std.tracker` in the list, with a link here; the catalog's `apu`, `sequencer` and `trackerui` rows point here |
+| 05 ▸ Audio glue | replaced by: "**Sound.** A program plays the voices itself through `std.sound` ([05-kernel-sequencer.md](05-kernel-sequencer.md)): its calls write an image that the VBlank handler's sound step applies for each published tick. `music song` calls hUGEDriver's `hUGE_dosound` once per frame from the handler, after the sound step; the driver is linked only when the program declares a `song`. A scene's `voices` are the program's: the runtime sets the driver's mute mask for them at the scene's start and after every `music NAME`, since `hUGE_init` clears it. `play` runs an effect, a tiny song of timed strikes on one or more voices, through the same image; it starts with the next published frame and holds the voices it uses for its length, the music keeping its time on the rest; a strike on a voice the scene owns is dropped. The interpreter runs `std.sound` like any LoadHigh and models `play` and `music` as events; the oracle compares the image as state, the events, and the sound step's register writes against `gbcli run --audio-log`. Sound output is gbcli's job." |
+| 05 ▸ Kernels | `std.sound` and `std.sequencer` in the list, with a link here; the catalog's `apu`, `sequencer` and `trackerui` rows point here |
 | 06 ▸ The target seam | the profile lists the target's voices and each one's pitch range |
 | 06 ▸ Memory layout | the hardware layer row gains the sound latch (5 bytes, in HRAM); `std.sound`'s 41 bytes are `var`s; hUGEDriver's ~100 bytes only when a `song` is declared |
 | 06 ▸ Interrupts ▸ VBlank handler | after `ei` and before the audio tick: "if the sound latch is set, run the sound step and clear it". `Publish` moves the marks into the latch |
@@ -1083,7 +1085,7 @@ When this half's questions are ruled, each part gains:
 | 06 ▸ Trace | `sound?: [[addr, value], …]`, the sound step's writes for the tick, compared; the ROM side is the audio log's rows whose writer is the sound step, grouped by frame |
 | 08 | D-VOICE-UNKNOWN (`voices` names something that is not one of the target's voices; lists them); D-VOICES-UNDECLARED (the program calls `std.sound` and no scene declares `voices`); L-SFX-VOICE-OWNED (a scene's own `play` of an effect that strikes a voice the scene owns); W-SONG-SETS-MIX (a scene with `voices` plays a song that uses effect 5 or 8); and the interpreter's stop, "scene Title does not own pulse2" |
 | 09 ▸ Authoring forms | an `sfx` is a tiny song: timed strikes in `std.sound`'s terms, each naming its voice, on as many voices as it needs (rulings ▸ Thirty-fourth round 9) |
-| `ldh-std`, `ldh help sound` | embed `std/sound.ldh` and `std/tracker.ldh`; the help page gains the three verbs, `voices`, and a pointer to `std.tracker` |
+| `ldh-std`, `ldh help sound` | embed `std/sound.ldh` and `std/sequencer.ldh`; the help page gains the three verbs, `voices`, and a pointer to `std.sequencer` |
 
 03 ▸ Templates gains nothing: [question 76](11-open-questions.md) (hexadecimal in a template) is withdrawn, since nothing here shows a byte in hex any more.
 
@@ -1105,7 +1107,7 @@ Each is a design question or a limit. The bodies use the recommended answer.
 
 None outstanding. Questions 74, 75 and 77 are ruled and 76 is withdrawn. Revision 2 raised five, in [11-open-questions.md](11-open-questions.md), all ruled on 2026-11-10 (rulings ▸ Thirty-sixth round 25 to 31):
 
-- **86.** The kernel is `std.sequencer`. *Not yet applied.*
+- **86.** The kernel is `std.sequencer`. Applied in Revision 4.
 - **87.** Paused, left and right move a step: `shift` does.
 - **88.** Sitting a creature out is stored in the pattern: `Part.resting`.
 - **89.** One trick at a time, with the tricks as tabled; echo stays on its own voice. The numbers (`SWING`, the arp's ticks, the drums) are still to be tuned by ear.
