@@ -392,7 +392,9 @@ S4's gap G47. Scaling by depth is frames of one sprite, which needs nothing new,
 
 **For Ben:** (a), (b) or (c).
 
-### 74. How a program plays the sound channels (found 2026-11-10, leaf `5vUXyz`) — open
+### 74. How a program plays the sound channels (found 2026-11-10, leaf `5vUXyz`) — ruled
+
+**Ruled 2026-11-10 (rulings ▸ Thirty-fifth round 1: option (a)).** Not yet applied.
 
 > Direction 2026-11-10 (rulings ▸ Thirty-fourth round 9): effects are tiny songs on several voices that steal the voices they need. Whether `std.sound` stands as proposed is pending.
 
@@ -400,7 +402,9 @@ The whole proposal is [05-kernel-tracker.md](05-kernel-tracker.md).
 
 The tracker needs to set pitch, duty, envelope, length, sweep, the wave's shape, noise, pan and volume itself. Options: (a) **`std.sound`, a `std` module in LoadHigh whose calls write an image of the voices that the VBlank handler applies with each published frame**, in typed terms (a pitch in 256ths of a semitone, an `Env` record, enums), with one small routine added to the hardware layer; (b) the same calls, but each writes its registers at the statement: simpler, but a note's start then wanders with the tick's load, a tick can write a voice many times, and the oracle has to match writes scattered through the frame; (c) built-in statements (`strike pulse1 …`), which add grammar for what a module already says; (d) nothing new: the raw registers through `use std.hw.gb.reg` (05 ▸ Hardware access), which is register names and magic numbers, `dmg` only, and warns on every write. **Recommendation: (a).** It is general, not for the tracker alone: sound toys, a rhythm game's hit sounds, a racer's engine note tuned every tick, and effects built in code all use it. The pitch unit is part of this question: 256ths of a semitone keeps notes, slides and vibrato in one integer and the same on a second target; the alternatives are the machine's period values (exact, but `dmg` only and uneven across the range) or `fx` semitones (cannot hold a `u8` note above 127 without a checked conversion).
 
-### 75. Who owns a voice when music and effects also play (found 2026-11-10, leaf `5vUXyz`) — open
+### 75. Who owns a voice when music and effects also play (found 2026-11-10, leaf `5vUXyz`) — ruled
+
+**Ruled 2026-11-10 (rulings ▸ Thirty-fifth round 1: option (a), with `voices` only for continuous direct play; effects steal their voices with no declaration).** Not yet applied.
 
 > Direction 2026-11-10 (rulings ▸ Thirty-fourth round 9): an effect steals its voices for its length with no declaration and the music keeps its time. Whether `voices` remains for a program that plays voices directly is pending.
 
@@ -412,7 +416,9 @@ hUGEDriver writes every channel it is not told to leave. Options: (a) **a scene 
 
 03 ▸ Templates has decimal formats only. A tracker shows bytes in hex, and so would a level editor, a memory viewer, a debug overlay or a color value. Options: (a) **add `{n:x}` and `{n:02x}`, upper-case digits**; (b) leave it: a 16-row table of digit texts works today, as this part's bodies show, at one long template a row. **Recommendation: (a)**; it is a format in the hole grammar and a digit loop the runtime already has for decimal.
 
-### 77. What `play` is underneath (found 2026-11-10, leaf `5vUXyz`) — open
+### 77. What `play` is underneath (found 2026-11-10, leaf `5vUXyz`) — ruled
+
+**Ruled 2026-11-10 (rulings ▸ Thirty-fifth round 1: option (a), an effect being a tiny song on several voices that starts at the next published frame).** Not yet applied.
 
 > Direction 2026-11-10 (rulings ▸ Thirty-fourth round 9): an effect is a tiny song, several voices and many notes; the part is to be revised.
 
@@ -426,7 +432,9 @@ The whole proposal is [05-kernel-rogue.md](05-kernel-rogue.md); "this part" in q
 
 **What.** The roguelike's wipes between floors need to blank screen lines, and a band can only scroll them (04 §7: `scroll.x`, `scroll.y`). **Options.** (a) A third target, `raster NAME show { lines A..B: BOOL }`: false blanks the line (background, fixed layer and sprites) to the color a `cut` shows; wipes are then pattern tables in `std.wipes` and a `u8` the author moves; a test-only `show_at(line)` reads it. (b) A statement, `cut wipe NAME N { … }`, with the patterns built into the runtime: one line for the author and a timeline as exact as `cut fade`'s, but new syntax, a closed list of patterns, and nothing for letterboxes or reveals. (c) Nothing new: a wipe that scrolls each line to a blank row of the map, with the author hiding every sprite by hand and keeping a blank row in every map. **Recommend (a).** It is one word, it is general (letterbox bars, a row-by-row reveal, a power-down, a blank bar in a split screen), and a wipe across a `goto` falls out of the implicit cut with no new rule (this part ▸ A wipe across a scene change). It asks six things of the raster service (W1–W6), of which W3, an idle band costing nothing, decides whether it is affordable. (b) can be added later as sugar over (a).
 
-### 80. Four things 04 does not say about writing a map (found 2026-11-10, leaf ETnBkt) — open
+### 80. Four things 04 does not say about writing a map (found 2026-11-10, leaf ETnBkt) — ruled
+
+**Ruled 2026-11-10: all four sentences as first worded** (rulings ▸ Thirty-fourth round 3, Thirty-fifth round 2); the diagnostic recommended for sentence 4 is dropped. Not yet applied.
 
 > Sentences 1 to 3 are ruled (rulings ▸ Thirty-fourth round 3). Sentence 4 is pending: Ben asked why a generated map should be limited more than an authored one, and the integrator now recommends the streamer read a `ram` map's shadow.
 
@@ -439,11 +447,15 @@ The whole proposal is [05-kernel-rogue.md](05-kernel-rogue.md); "this part" in q
 
 Sentences 1 and 2 are needed by `std.bigsprite`; 3 and 4 only widen what the roguelike's kernel may do. Recommend 1, 2 and 3 now, and for 4 the diagnostic, with streaming of `ram` maps left until a game needs a bigger generated floor.
 
-### 81. Seeding a random stream at run time (found 2026-11-10, leaf ETnBkt) — open
+### 81. Seeding a random stream at run time (found 2026-11-10, leaf ETnBkt) — ruled
+
+**Ruled 2026-11-10 (rulings ▸ Thirty-fifth round 3: option (a)).** Not yet applied.
 
 **What.** `rng NAME seeded N` takes a literal (02; `scripts/ldh.lark:47`), and the power-on seed is 1 (04 ▸ Semantics the draft didn't cover). So no program can start a stream from a saved value or from the moment the player pressed Start: a roguelike cannot rebuild a floor after `restore`, and every game plays the same after power-on until the player's timing happens to change how many numbers were drawn. **Options.** (a) `NAME.reseed(n)`, a proc-level built-in on a named stream, taking a `u16`; `reseed(0)` is an interpreter-checked precondition, since state 0 never changes (D-RNG-SEED-ZERO's reason). (b) `rng NAME seeded N saved`, putting the stream's state in the save record: it restores a stream mid-sequence but still cannot start one from `ticks`. (c) Nothing: a kernel that needs it writes its own xorshift on a `u16`, three lines, which works today and leaves two generators in one program. **Recommend (a).** It is general, since every game with randomness wants a different run each play and replays, daily seeds and link play all want to set a seed; it is one built-in; and the stream's state is already compared (04 §11), so the oracle needs nothing. The name avoids `seed`, which is a test statement.
 
-### 82. A positional argument after a labeled one (found 2026-11-10, review of 42de835) — open
+### 82. A positional argument after a labeled one (found 2026-11-10, review of 42de835) — ruled
+
+**Ruled 2026-11-10 (rulings ▸ Thirty-fifth round 4: option (a)).** Not yet applied.
 
 > Pending (rulings ▸ Thirty-fourth round 11): Ben offered all-labeled arguments; the integrator recommends positional first, then labeled.
 
