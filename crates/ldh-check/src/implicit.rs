@@ -78,6 +78,18 @@ impl<'a> Checker<'a, '_> {
         Some(match e {
             Expr::Member(m) => self.implicit_member(m, want),
             Expr::Call(c) => match c.callee() {
+                // `rand` types as a literal does (rulings ▸ Twenty-ninth
+                // round 11): its literal bounds take the expected type.
+                Some(Expr::Name(n))
+                    if matches!(want, Ty::Int(_))
+                        && n.name().is_some_and(|w| w.text == "rand")
+                        && self.syms.def("rand").is_none() =>
+                {
+                    self.rand_want = Some(want.clone());
+                    let ty = self.expr(e);
+                    self.rand_want = None;
+                    ty
+                }
                 Some(Expr::Member(m)) => {
                     let ty = self.implicit_member(m, want);
                     self.variant_args(c, want, m.name());

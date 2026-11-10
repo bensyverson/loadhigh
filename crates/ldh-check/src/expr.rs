@@ -321,6 +321,13 @@ impl<'a> Checker<'a, '_> {
         };
         let params = single.and_then(|n| self.params_of(n.text));
         let callee_name = single.map_or("", |n| n.text);
+        // Taken before the arguments are typed, so a `rand` among them
+        // does not take this call's expected type.
+        let rand_want = if callee_name == "rand" {
+            self.rand_want.take()
+        } else {
+            None
+        };
         let arg_types = self.typed_args(callee_name, params.as_deref(), &args);
         // The callee's single name, when it is one.
         let name: Option<Name<'a>> = match (place, callee) {
@@ -370,6 +377,7 @@ impl<'a> Checker<'a, '_> {
             }
             Some(Def::Record) => Ty::Record(name.text.to_owned()),
             Some(_) => Ty::Unknown,
+            None if name.text == "rand" => self.rand_type(node, &args, &arg_types, rand_want),
             None if builtins::CALLABLES.contains(&name.text) => {
                 builtins::call_type(name.text, &arg_types)
             }

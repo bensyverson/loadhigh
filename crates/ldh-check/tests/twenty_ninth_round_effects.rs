@@ -165,7 +165,6 @@ fn rand_with_a_typed_bound_takes_the_bounds_common_type() {
 }
 
 #[test]
-#[ignore = "rand's expected type needs an arm in implicit.rs ▸ expecting_inner, owned by syn2 when epYPmg ran"]
 fn rand_of_literals_takes_its_expected_type() {
     clean("proc f() -> i8 {\n  let x: i8 = rand(-1, 1)\n  return x\n}\n");
     let got = names("proc f() -> u8 {\n  let x: u8 = rand(0, 300)\n  return x\n}\n");
@@ -176,8 +175,18 @@ fn rand_of_literals_takes_its_expected_type() {
 }
 
 #[test]
-#[ignore = "rand's literal default needs the expected-type arm first (implicit.rs ▸ expecting_inner), or it would refuse rand(-1, 1) in an i8"]
 fn rand_of_literals_with_no_context_is_u8() {
     let got = names("proc f() -> i8 {\n  let r = rand(0, 1)\n  let z: i8 = r\n  return z\n}\n");
     assert!(got.iter().any(|d| d.starts_with("D-NARROWING")), "{got:#?}");
+}
+
+#[test]
+fn rand_of_a_negative_literal_with_no_context_is_out_of_range() {
+    // Twenty-ninth round 11: with no expected type two literal bounds take
+    // the literal default, u8, which cannot hold -1.
+    let got = names("proc f() {\n  let r = rand(-1, 1)\n}\n");
+    assert!(
+        got.iter().any(|d| d.starts_with("D-LITERAL-RANGE")),
+        "{got:#?}"
+    );
 }

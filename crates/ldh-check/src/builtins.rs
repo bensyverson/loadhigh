@@ -84,9 +84,10 @@ pub const CALLABLES: &[&str] = &[
 /// take their arguments' common type by 04 §6, as `+` does (rulings ▸
 /// Twenty-ninth round 3). On integer literals alone each folds to its
 /// exact value. `rand` with a typed bound takes the bounds' common type
-/// (Twenty-ninth round 11); on two literals it takes its expected type,
-/// which does not reach here, so it is Unknown until expecting_inner
-/// (implicit.rs) types it. The rest are Unknown here.
+/// (Twenty-ninth round 11); on two literals the checker types it with
+/// its expected type ([`Checker::rand_type`]). The rest are Unknown here.
+///
+/// [`Checker::rand_type`]: crate::check::Checker::rand_type
 pub fn call_type(name: &str, args: &[Ty]) -> Ty {
     let lits: Option<Vec<i64>> = args
         .iter()
@@ -145,4 +146,33 @@ fn common(args: &[Ty]) -> Ty {
         acc = arith(Arith::Add, &acc, t).unwrap_or(Ty::Unknown);
     }
     acc
+}
+
+impl<'a> crate::check::Checker<'a, '_> {
+    /// The type of `rand(a, b)` at `node` (rulings ▸ Twenty-ninth round 11):
+    /// as a literal, two literal bounds take the expected type `want`, else
+    /// the literal default `u8`, each bound checked against it
+    /// (D-LITERAL-RANGE); a typed bound gives the bounds' common type.
+    pub fn rand_type(
+        &mut self,
+        node: ldh_syntax::ast::Node<'a>,
+        args: &[ldh_syntax::ast::Arg<'a>],
+        arg_types: &[Ty],
+        want: Option<Ty>,
+    ) -> Ty {
+        let literal = |t: &Ty| matches!(t, Ty::IntLit(_));
+        if arg_types.len() != 2 || !arg_types.iter().all(literal) {
+            return call_type("rand", arg_types);
+        }
+        let ty = match want {
+            Some(t @ Ty::Int(_)) => t,
+            _ => Ty::Int(IntTy::U8),
+        };
+        for (a, t) in args.iter().zip(arg_types) {
+            if let Some(e) = a.value() {
+                self.check_value(&ty, t, e, "argument", "rand", node);
+            }
+        }
+        ty
+    }
 }

@@ -58,6 +58,8 @@ pub(crate) struct Checker<'a, 's> {
     pub scopes: Vec<Vec<(&'a str, Local)>>,
     /// How deep the expression being typed is (expr.rs).
     pub depth: usize,
+    /// The expected type handed to the next `rand` call (implicit.rs).
+    pub rand_want: Option<Ty>,
     /// Single kinds whose `alive` an enclosing condition tests.
     pub guarded: Vec<&'a str>,
     /// Kinds a `spawn` earlier in this owner spawned.
@@ -82,6 +84,7 @@ impl<'a, 's> Checker<'a, 's> {
             label: String::new(),
             scopes: Vec::new(),
             depth: 0,
+            rand_want: None,
             guarded: Vec::new(),
             spawned: Vec::new(),
         }
