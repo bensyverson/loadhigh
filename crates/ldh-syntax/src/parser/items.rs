@@ -117,12 +117,16 @@ fn item(p: &mut Parser) {
             p.expect(T::Colon, "`:`");
             p.name();
             p.expect(T::LBrack, "`[`");
-            if !p.eat(T::Int) && !p.at_name() {
-                p.error("an integer or a name");
-            } else if p.at_name() {
-                p.bump();
+            // A reserved word there is named, since a name may stand.
+            if !p.eat(T::Int) {
+                if p.at(T::Ident) {
+                    p.name();
+                } else {
+                    p.error("an integer or a name");
+                }
             }
             p.expect(T::RBrack, "`]`");
+            p.eat_word("recycle");
         }),
         "scene" => node(p, N::Scene, |p| {
             p.bump();

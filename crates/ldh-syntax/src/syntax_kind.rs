@@ -58,6 +58,8 @@ pub enum NodeKind {
     MapDecl,
     HudDecl,
     MessagesDecl,
+    /// `sprites cycle keep Ship, Boss` (rulings ▸ Thirty-first round).
+    SpritesDecl,
     Field,
     Pool,
     StartItem,

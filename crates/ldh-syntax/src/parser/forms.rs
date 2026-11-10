@@ -121,7 +121,7 @@ fn sub_patterns(p: &mut Parser) {
     p.expect(T::RParen, "`)`");
 }
 
-/// `type: path "?"? | type "[" INT "]" | "ring" "<" type "," INT ">" | text | map | …`.
+/// `type: path "?"? | "pool" path | type "[" INT "]" | "ring" "<" type "," INT ">" | text | map | …`.
 pub(super) fn ty(p: &mut Parser) {
     let cp = p.checkpoint();
     p.start(N::Type);
@@ -147,6 +147,12 @@ pub(super) fn ty(p: &mut Parser) {
             if p.at(T::Ident) =>
         {
             p.bump();
+        }
+        // A pool parameter's type (rulings ▸ Twenty-eighth round 6); never
+        // optional, so no `?` follows.
+        "pool" if p.at(T::Ident) => {
+            p.bump();
+            path(p);
         }
         _ => {
             path(p);

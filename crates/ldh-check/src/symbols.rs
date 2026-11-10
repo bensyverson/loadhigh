@@ -251,6 +251,9 @@ impl<'a> Symbols<'a> {
             TypeShape::Ring { elem, len } => {
                 Ty::Ring(Box::new(self.resolve_type(elem)?), len.unwrap_or(0))
             }
+            // Pool parameters are typed by a later leaf (rulings ▸
+            // Twenty-eighth round 6); until then the type is unknown.
+            TypeShape::Pool { .. } => Ty::Unknown,
             TypeShape::Named { path, optional } => {
                 let Some(head) = path.first() else {
                     return Ok(Ty::Unknown);

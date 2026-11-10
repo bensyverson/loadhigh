@@ -43,7 +43,7 @@ contextual keyword that begins a statement, an await or a button wait, written a
 there, is D-KEYWORD-AS-NAME, `anim = 3`; any other is D-SYNTAX, `unexpected X; expected
 Y`, positioned past the last character at the end of the input; rulings ▸ Twenty-third
 round 2 and 4), and these checks after the parse: a scene setting (`map`,
-`hud`, `messages`) inside an actor is D-SCENE-SETTING-IN-ACTOR (rulings ▸
+`hud`, `messages`, `sprites`) inside an actor is D-SCENE-SETTING-IN-ACTOR (rulings ▸
 Twelfth round 19); `animtiles` frame lists of unequal length are
 D-ANIMTILES-UNEQUAL-LISTS (Twelfth round 26); two `asm` bodies or two `sprite`
 overrides for one target are D-ASM-TARGET-TWICE and D-SPRITE-TARGET-TWICE;
@@ -149,7 +149,10 @@ STATEMENT_START = "statement start"
 TEST_WORDS = ("press", "hold", "release", "tick", "expect", "screen", "set", "seed", "sav",
               "power_cycle")
 KEYWORD_STARTS = {
+    # `sprites` begins a scene setting only where an owner's member starts, the one state in
+    # which the lexer reads it as the keyword (rulings ▸ Thirty-first round).
     STATEMENT_START: {"anim": "an anim statement", "allow": "an allow tear block",
+                      "sprites": "a scene's sprite setting, sprites cycle",
                       **{w: f"a test's {w} statement" for w in TEST_WORDS}},
     "await": {"fade": "a screen fade, await fade out 8", "dialog": "a dialog box, await dialog lines"},
     "wait": {"press": "a button wait, wait press a", "release": "a button wait, wait release a"},
@@ -478,7 +481,8 @@ def strict_error(grammar_text=None):
 # A scene setting parses in any owner body, so that an actor that declares one gets a
 # named diagnostic rather than a bare parse error (rulings ▸ Twelfth round 19: the
 # toolchain never silently ignores input it parsed).
-SCENE_SETTINGS = {"map_decl": "map", "hud_decl": "hud", "messages_decl": "messages"}
+SCENE_SETTINGS = {"map_decl": "map", "hud_decl": "hud", "messages_decl": "messages",
+                  "sprites_decl": "sprites"}
 
 
 def check_tree(tree):

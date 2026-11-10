@@ -114,13 +114,18 @@ owner_body: (member (TERM member)*)? TERM?
 ?member: scene_decl | field | handler | stmt
 // Scene settings parse in any owner body; ldh_grammar_check.check_tree rejects one inside an
 // actor (D-SCENE-SETTING-IN-ACTOR; rulings ▸ Twelfth round 19). `map`: rulings ▸ Sixth round 1.
-// All three words are reserved (`hud`, `messages`: rulings ▸ Fourteenth round 1), so a member
-// that starts with one and does not go on as a declaration is D-RESERVED-NAME, not a parse error.
+// `map`, `hud` and `messages` are reserved (`hud`, `messages`: rulings ▸ Fourteenth round 1), so
+// a member that starts with one and does not go on as a declaration is D-RESERVED-NAME, not a
+// parse error. `sprites cycle` (rulings ▸ Thirty-first round) is contextual: at a member's start
+// the keyword wins, so `sprites = 3` there is D-KEYWORD-AS-NAME, as `anim = 3` is.
 ?scene_decl: "map" IDENT ("[" expr "]")? -> map_decl
           | "hud" ("top" | "bottom") INT -> hud_decl
           | "messages" "rows" INT "at" "row" INT ("font" IDENT)? -> messages_decl
+          | "sprites" "cycle" ("keep" IDENT ("," IDENT)*)? -> sprites_decl
 field: IDENT ":" type ("=" expr)?
-pool: "pool" IDENT ":" IDENT "[" (INT | IDENT) "]"  // a literal or a top-level let (rulings ▸ Tenth round 1)
+// The size is a literal or a top-level let (rulings ▸ Tenth round 1); `recycle` lets a full
+// pool's spawn reuse its oldest member (rulings ▸ Thirty-first round).
+pool: "pool" IDENT ":" IDENT "[" (INT | IDENT) "]" "recycle"?
 start_item: "start" IDENT
 
 handler: trigger ("when" expr)? block
@@ -271,7 +276,10 @@ arg: (IDENT ":")? (expr | "&" place)
 field_init: IDENT ":" expr
 literal: INT | HEX | BIN | FIXED | STRING | CHAR | "true" | "false" | "none" | "back"
 
+// `pool P`: a pool of kind P, passed as a parameter (rulings ▸ Twenty-eighth round 6); where it
+// may stand is the checker's rule. A pool is never optional, so `pool P?` does not parse.
 type: path "?"?
+    | "pool" path
     | type "[" INT "]"
     | "ring" "<" type "," INT ">"
     | "text" | "map" | "sprite" | "tiles" | "palette" | "sfx" | "song" | "picture" | "font"

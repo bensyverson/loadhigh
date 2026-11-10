@@ -2,9 +2,10 @@
 //! bindings, unions, records, protocols, enums, owners' fields and handlers.
 
 use crate::syntax_kind::NodeKind;
+use crate::token::TokenKind;
 
 use super::expr::{Expr, TypeRef, exprs_of};
-use super::node::{Node, views};
+use super::node::{Element, Node, views};
 use super::stmt::{Block, Stmt, stmts_of};
 use super::{Item, ItemKind, Name};
 
@@ -15,6 +16,20 @@ views! {
     FieldDecl = Field;
     Handler = Handler;
     Trigger = Trigger;
+    /// `sprites cycle keep Ship, Boss`, a scene setting (rulings ▸
+    /// Thirty-first round).
+    SpritesDecl = SpritesDecl;
+}
+
+impl<'a> SpritesDecl<'a> {
+    /// The kinds named after `keep`, in order; empty without `keep`.
+    pub fn kept(&self) -> Vec<Name<'a>> {
+        let mut words = self.0.words().skip(2);
+        match words.next() {
+            Some(w) if w.text == "keep" => words.collect(),
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// A `fn`, `proc` or `task`.
@@ -211,6 +226,30 @@ impl<'a> Item<'a> {
         self.body_view()
             .map(|b| b.children().filter_map(FieldDecl::cast).collect())
             .unwrap_or_default()
+    }
+
+    /// An owner's `sprites cycle` setting, the first if it has several.
+    pub fn sprites_setting(&self) -> Option<SpritesDecl<'a>> {
+        self.body_view()
+            .and_then(|b| b.children().find_map(SpritesDecl::cast))
+    }
+
+    /// A pool declared `recycle`: a full pool's spawn reuses its oldest
+    /// member (rulings ▸ Thirty-first round). False for other items.
+    pub fn pool_recycles(&self) -> bool {
+        if self.kind != ItemKind::Pool {
+            return false;
+        }
+        // The word after the size's `]`, so a pool named `recycle` is not one.
+        let mut after_size = false;
+        self.view().elements().any(|el| match el {
+            Element::Token(t) if t.kind == TokenKind::RBrack => {
+                after_size = true;
+                false
+            }
+            Element::Token(t) => after_size && t.kind == TokenKind::Ident,
+            Element::Node(_) => false,
+        })
     }
 
     /// An owner's handlers.

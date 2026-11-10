@@ -125,6 +125,9 @@ pub enum TypeShape<'a> {
     Array { elem: TypeRef<'a>, len: Option<u32> },
     /// `ring<T, N>`.
     Ring { elem: TypeRef<'a>, len: Option<u32> },
+    /// `pool Shot`: a pool of a kind, passed as a parameter (rulings ▸
+    /// Twenty-eighth round 6); where it may stand is ldh-check's rule.
+    Pool { path: Vec<Name<'a>> },
 }
 
 fn int_token(n: Node<'_>) -> Option<u32> {
@@ -145,6 +148,11 @@ impl<'a> TypeRef<'a> {
             };
         }
         if let Some(path) = n.child(NodeKind::Path) {
+            if n.has_word("pool") {
+                return TypeShape::Pool {
+                    path: path.words().collect(),
+                };
+            }
             return TypeShape::Named {
                 path: path.words().collect(),
                 optional: n.has_token(TokenKind::Question),

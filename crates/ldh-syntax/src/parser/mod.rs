@@ -196,11 +196,6 @@ impl<'a> Parser<'a> {
         self.at(TokenKind::Ident) && words.contains(&self.text())
     }
 
-    /// A name may stand here: a word that is not reserved.
-    pub fn at_name(&self) -> bool {
-        self.at(TokenKind::Ident) && !is_reserved(self.text())
-    }
-
     // ---- building -----------------------------------------------------------
 
     fn flush_until(&mut self, end: usize) {

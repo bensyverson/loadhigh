@@ -63,6 +63,7 @@ pub fn keyword_construct(context: KeywordContext, word: &str) -> Option<&'static
     Some(match (context, word) {
         (KeywordContext::Statement, "anim") => "an anim statement",
         (KeywordContext::Statement, "allow") => "an allow tear block",
+        (KeywordContext::Statement, "sprites") => "a scene's sprite setting, sprites cycle",
         (KeywordContext::Statement, "press") => "a test's press statement",
         (KeywordContext::Statement, "hold") => "a test's hold statement",
         (KeywordContext::Statement, "release") => "a test's release statement",

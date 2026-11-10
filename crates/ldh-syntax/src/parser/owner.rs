@@ -44,6 +44,19 @@ fn member(p: &mut Parser) {
                 p.name();
             }
         }),
+        // Contextual, and the keyword wins where a member starts, so
+        // `sprites = 3` here is D-KEYWORD-AS-NAME (rulings ▸ Thirty-first
+        // round).
+        "sprites" if p.at(T::Ident) => node(p, N::SpritesDecl, |p| {
+            p.bump_keyword(KeywordContext::Statement);
+            p.expect_word("cycle");
+            if p.eat_word("keep") {
+                p.name();
+                while p.eat(T::Comma) {
+                    p.name();
+                }
+            }
+        }),
         "on" | "every" | "when" => handler(p),
         // `anim` and `allow` begin statements, so here they are never a
         // field's name (rulings ▸ Twenty-third round 2).

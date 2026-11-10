@@ -11,7 +11,9 @@ mod node;
 mod stmt;
 mod table;
 
-pub use decl::{Binding, Callable, FieldDecl, Handler, Param, ProtoField, Trigger, Variant};
+pub use decl::{
+    Binding, Callable, FieldDecl, Handler, Param, ProtoField, SpritesDecl, Trigger, Variant,
+};
 pub use expr::{
     Arg, AwaitExpr, BinExpr, BinOp, CallExpr, CastExpr, CastKind, Expr, FieldExpr, IfExpr,
     ImplicitMember, IndexExpr, IsExpr, ListExpr, LitKind, Literal, MapOf, NameRef, ParenExpr,
@@ -149,7 +151,7 @@ pub struct Item<'a> {
 /// A member of an actor's or scene's body.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MemberKind {
-    /// `map`, `hud` or `messages`: a scene setting.
+    /// `map`, `hud`, `messages` or `sprites`: a scene setting.
     SceneSetting(SceneSetting),
     Field,
     Handler,
@@ -157,12 +159,14 @@ pub enum MemberKind {
     Statement,
 }
 
-/// The three scene settings (rulings ▸ Twelfth round 19).
+/// The scene settings (rulings ▸ Twelfth round 19; `sprites`: Thirty-first
+/// round).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SceneSetting {
     Map,
     Hud,
     Messages,
+    Sprites,
 }
 
 impl SceneSetting {
@@ -171,6 +175,7 @@ impl SceneSetting {
             SceneSetting::Map => "map",
             SceneSetting::Hud => "hud",
             SceneSetting::Messages => "messages",
+            SceneSetting::Sprites => "sprites",
         }
     }
 }
@@ -228,6 +233,7 @@ impl<'a> Item<'a> {
                     NodeKind::MapDecl => MemberKind::SceneSetting(SceneSetting::Map),
                     NodeKind::HudDecl => MemberKind::SceneSetting(SceneSetting::Hud),
                     NodeKind::MessagesDecl => MemberKind::SceneSetting(SceneSetting::Messages),
+                    NodeKind::SpritesDecl => MemberKind::SceneSetting(SceneSetting::Sprites),
                     NodeKind::Field => MemberKind::Field,
                     NodeKind::Handler => MemberKind::Handler,
                     _ => MemberKind::Statement,

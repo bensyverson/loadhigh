@@ -56,7 +56,8 @@ _TOKEN = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\w+|\.\.=|<<=|>>=|[-+]\
 
 # Words and symbols a replacement may write.
 _JUNK = ["}", "{", "(", ")", "else", "with", "=", ",", "and", "if", "let", "var", "spawn", "await",
-         "map", "hud", "fn x()", "ring", "<", ">", "\n", ";", "max", "speed", "at", "_", "0x10", "8x8"]
+         "map", "hud", "fn x()", "ring", "<", ">", "\n", ";", "max", "speed", "at", "_", "0x10", "8x8",
+         "pool", "recycle", "sprites", "cycle", "keep", "sprites cycle", "?"]
 
 
 def accepts(message):
