@@ -22,7 +22,7 @@
               "id": "KVr2R",
               "name": "Pattern",
               "type": "text",
-              "x": 10,
+              "x": 146,
               "y": -4
             },
             {
@@ -33,7 +33,7 @@
               "id": "KMy8a",
               "name": "Key",
               "type": "text",
-              "x": 36,
+              "x": 4,
               "y": 1
             },
             {
@@ -44,7 +44,7 @@
               "id": "rJzgs",
               "name": "Tempo",
               "type": "text",
-              "x": 132,
+              "x": 110,
               "y": 1
             },
             {
@@ -61,7 +61,7 @@
                 8
               ],
               "width": 8,
-              "x": 120,
+              "x": 98,
               "y": 0
             },
             {
@@ -71,7 +71,7 @@
               "name": "Dot 1",
               "type": "rectangle",
               "width": 4,
-              "x": 37,
+              "x": 5,
               "y": 10
             },
             {
@@ -81,7 +81,7 @@
               "name": "Dot 2",
               "type": "rectangle",
               "width": 4,
-              "x": 45,
+              "x": 13,
               "y": 10
             },
             {
@@ -91,7 +91,7 @@
               "name": "Dot 3",
               "type": "rectangle",
               "width": 6,
-              "x": 52,
+              "x": 20,
               "y": 9
             },
             {
@@ -101,7 +101,7 @@
               "name": "Dot 4",
               "type": "rectangle",
               "width": 4,
-              "x": 61,
+              "x": 29,
               "y": 10
             },
             {
@@ -111,7 +111,7 @@
               "name": "Dot 5",
               "type": "rectangle",
               "width": 2,
-              "x": 70,
+              "x": 38,
               "y": 11
             },
             {
@@ -121,7 +121,7 @@
               "name": "Dot 6",
               "type": "rectangle",
               "width": 2,
-              "x": 78,
+              "x": 46,
               "y": 11
             },
             {
@@ -131,7 +131,7 @@
               "name": "Dot 7",
               "type": "rectangle",
               "width": 2,
-              "x": 86,
+              "x": 54,
               "y": 11
             },
             {
@@ -141,7 +141,7 @@
               "name": "Dot 8",
               "type": "rectangle",
               "width": 2,
-              "x": 94,
+              "x": 62,
               "y": 11
             }
           ],
@@ -1358,14 +1358,14 @@
               "content": "3",
               "fill": "$s0",
               "fontFamily": "Jersey 25",
-              "fontSize": 32,
+              "fontSize": 24,
               "id": "rvkrR",
               "name": "Pattern",
-              "textAlign": "center",
-              "textGrowth": "fixed-width",
+              "textAlign": "left",
+              "textGrowth": "auto",
               "type": "text",
-              "width": 32,
-              "x": 128,
+              "width": "fit_content",
+              "x": 146,
               "y": -4
             },
             {
@@ -2048,7 +2048,7 @@
             },
             {
               "content": "3",
-              "fill": "$s1",
+              "fill": "$s0",
               "fontFamily": "Jersey 25",
               "fontSize": 24,
               "id": "t5IKo",

@@ -433,3 +433,4 @@ Ruled in conversation on leaf `ngJ8lC`. The scheme is Ben's, with the integrator
 13. **The pattern number has no leading zero** ("no leading zero please"). The song's options do not show it: on that screen it read as a song number.
 14. **No load screen.** Ben: "Starting the game should put you right into the Band View, pattern 1 … of the last song you had open." The song slots are the first row of the song's options. As the integrator recommended and Ben agreed to, the song is playing when the app opens.
 15. **Key, scale and tempo are changeable at any time,** in the song's options, not only for a new song. Ben: "I agree on both open questions."
+16. **The pattern number is always at the top right, at one size and in one color,** "so it's the one consistent element."
