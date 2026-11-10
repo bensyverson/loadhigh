@@ -3,7 +3,7 @@
 //! a statement's events stay in evaluation order.
 
 use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{Arg, Node, Place};
+use ldh_syntax::ast::{Arg, Node, Place, PlaceSeg};
 
 use super::{Step, Walker};
 use crate::builtins;
@@ -11,6 +11,7 @@ use crate::effects::calls::{Call, Callee};
 use crate::effects::facts::{Device, Target, Waits};
 use crate::effects::site::{CallPos, Event, Site};
 use crate::effects::walk::id;
+use crate::symbols::Def;
 
 impl<'a> Walker<'_, 'a> {
     pub(super) fn place_call(
@@ -25,12 +26,34 @@ impl<'a> Walker<'_, 'a> {
             if await_kw.is_none() && self.method_stmt(node, p) {
                 return;
             }
-            // `grid.step(…)`: a module member, whose facts are unknown.
-            self.call(base.text, Callee::Unknown, node, await_kw, pos);
+            // `platformer.step(…)`: a member of an embedded std module, with
+            // its facts; `grid.step(…)`, of one not embedded, whose facts
+            // are unknown.
+            let (name, kind) = match p.segments().as_slice() {
+                [PlaceSeg::Field(m)] => self.std_callee(base.text, m.text),
+                _ => None,
+            }
+            .unwrap_or((base.text, Callee::Unknown));
+            self.call(name, kind, node, await_kw, pos);
             return;
         }
         let kind = self.callee_of(p.0, base.text);
         self.call(base.text, kind, node, await_kw, pos);
+    }
+
+    /// `module.member` as a callee, when `module` is an embedded std module
+    /// the body does not shadow: the member's qualified name and kind (a
+    /// record constructs a value). None for anything else.
+    pub(super) fn std_callee(&self, module: &str, member: &str) -> Option<(&'a str, Callee)> {
+        if self.scope.is_local(module) {
+            return None;
+        }
+        let (q, def) = self.program.symbols.std_member(module, member)?;
+        Some(match def {
+            Def::Record => (q, Callee::Builtin),
+            d if d.is_callable() => (q, Callee::User(d)),
+            _ => (q, Callee::Unknown),
+        })
     }
 
     /// Records a call reached by the walk, before its arguments, and

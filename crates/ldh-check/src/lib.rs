@@ -43,6 +43,8 @@ mod program;
 mod refutable;
 mod ring_method;
 mod sources;
+mod std_members;
+mod std_modules;
 mod symbols;
 mod table;
 pub mod ty;
@@ -57,6 +59,7 @@ pub use sources::{
     DirId, Entry, EntryKind, ListError, Listing, SOURCE_EXTENSION, file_name, is_source_name,
     name_under, source_files,
 };
+pub use std_modules::{StdModule, std_module};
 pub use symbols::{CallableSig, Def, FieldSig, KindSig, Symbols, VariantSig};
 
 /// The result of checking a program: the typed program and its diagnostics,
@@ -70,7 +73,10 @@ pub struct Checked<'a> {
 /// syntax errors are theirs to report).
 pub fn check(files: &[Parse]) -> Checked<'_> {
     let symbols = Symbols::collect(files);
-    let writes = exclusivity::param_writes(&symbols, files);
+    let mut writes = exclusivity::param_writes(&symbols, files);
+    for m in symbols.modules.values() {
+        writes.extend(m.param_writes.iter().map(|(k, v)| (*k, v.clone())));
+    }
     let mut out = check::Output::default();
     for (i, parse) in files.iter().enumerate() {
         let mut checker = check::Checker::new(&symbols, parse, i, &mut out, &writes);
@@ -89,6 +95,13 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
     program.effects = effects;
     let mut diagnostics = out.diags;
     diagnostics.extend(effect_diags);
+    // Each module used once, however many files name it (std_modules.rs).
+    let mut used: Vec<&StdModule> = program.symbols.modules.values().copied().collect();
+    used.sort_by_key(|m| m.module);
+    used.dedup_by_key(|m| m.module);
+    for m in used {
+        diagnostics.extend(m.diagnostics.iter().cloned());
+    }
     diagnostics.sort_by(|a, b| {
         (&a.primary.file, a.primary.start).cmp(&(&b.primary.file, b.primary.start))
     });

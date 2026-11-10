@@ -41,6 +41,7 @@ name = "ldh-check"
 version = "0.1.0"
 dependencies = [
  "ldh-diag",
+ "ldh-std",
  "ldh-syntax",
  "ldh-target",
  "serde_json",

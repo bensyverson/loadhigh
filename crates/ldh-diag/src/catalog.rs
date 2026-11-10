@@ -150,6 +150,12 @@ catalog! {
         "expected {want} in {place}, found {got} ({expr})",
         "convert it (as), or change the declaration",
         [("want", "u8"), ("place", "field hp"), ("got", "bool"), ("expr", "alive")];
+    ArgCount = "D-ARG-COUNT", Never,
+        "{callee} takes {takes}; this call passes {passes}",
+        "pass one argument per parameter; one declared with a default may be left out",
+        [("callee", "platformer.solid_at"), ("takes", "3 arguments"), ("passes", "4")],
+        also "{callee}: nothing is passed for {params}, declared without a default",
+        [("callee", "platformer.step"), ("params", "k: Body")];
     MixedWidth = "D-MIXED-WIDTH", Never,
         "{a_ty} {a} with {b_ty} {b}: {b_ty} holds {range}",
         "({a} as {b_ty}) {op} {b} (interpreter-checked), or use px",

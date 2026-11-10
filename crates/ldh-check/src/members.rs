@@ -131,6 +131,7 @@ impl<'a> Checker<'a, '_> {
                 let t = self.syms.global(d).cloned().unwrap_or(Ty::Unknown);
                 self.member_type(&t, member)
             }
+            Def::Module => self.std_value(d, at, member_name),
             _ => Ty::Unknown,
         }
     }

@@ -1,6 +1,7 @@
 //! The names the language supplies: built-in values, the fields every
 //! actor has, and the built-in callables (02 ▸ Lexical rules, 03, 05).
 
+use crate::symbols::FieldSig;
 use crate::ty::{Arith, IntTy, Ty, arith};
 
 /// Built-in names a declaration may not shadow anywhere (02 ▸ Lexical
@@ -13,6 +14,25 @@ pub const GLOBAL_GUARDED: &[&str] = &[
 /// actor; elsewhere they name nothing for it to hide (Twenty-ninth round
 /// 10, open question 45).
 pub const OWNER_GUARDED: &[&str] = &["self", "pos", "frame", "flip", "pal", "visible"];
+
+/// The names of the fields of the root protocol `Actor`, [`actor_field`]'s.
+pub const ACTOR_FIELDS: &[&str] = &["pos", "frame", "flip", "pal", "visible", "anim"];
+
+/// A kind's `fields` and the root `Actor`'s it does not declare itself,
+/// which a spawn may set by label (`spawn Ball(pos: (8, 64))`).
+pub fn with_actor_fields(mut fields: Vec<FieldSig<'_>>) -> Vec<FieldSig<'_>> {
+    for name in ACTOR_FIELDS {
+        if !fields.iter().any(|f| f.name == *name) {
+            fields.push(FieldSig {
+                name,
+                ty: actor_field(name).unwrap_or(Ty::Unknown),
+                marked: false,
+                defaulted: true,
+            });
+        }
+    }
+    fields
+}
 
 /// The fields of the root protocol `Actor`, which every kind has (03 ▸
 /// Protocols), with their types.

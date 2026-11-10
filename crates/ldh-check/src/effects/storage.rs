@@ -67,6 +67,17 @@ impl Scope<'_, '_> {
             Some(Resolution::Param) => Some(self.param_root(name)),
             Some(Resolution::OwnerField) => Some(field(self.owner())),
             Some(Resolution::ActorField) => Some(field(self.actor)),
+            // An embedded std module without a `var` holds no state: its
+            // members are constants, types and callables.
+            Some(Resolution::Item(Def::Module))
+                if self
+                    .program
+                    .symbols
+                    .std_module(name)
+                    .is_some_and(|m| !m.has_state) =>
+            {
+                None
+            }
             Some(Resolution::Item(def)) => def_read(*def, name),
             // An any/all predicate's element is bound by the walk, not
             // state: reading it reads nothing; its fields are field reads.

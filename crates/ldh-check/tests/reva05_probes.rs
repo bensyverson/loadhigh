@@ -66,7 +66,7 @@ fn fn_calling_a_provisional_builtin_that_writes_hardware_is_impure() {
 }
 
 #[test]
-#[ignore = "F3: follows leaf 2mxZBI, which types std members; counting unknown callees before then refuses fns calling pure std members"]
+#[ignore = "F3: std.grid is not embedded in ldh-std, so grid.place is still an unknown callee; leaf 2mxZBI types embedded modules' members, and std_modules.rs ▸ a_fn_calling_a_std_proc_is_impure is this probe on std.platformer. Un-ignore when std.grid is embedded"]
 fn fn_calling_a_module_proc_is_impure() {
     // `grid.place` is a std proc that writes the mover's cell (05 ▸ grid);
     // its facts are unknown, so the fn cannot be shown pure.

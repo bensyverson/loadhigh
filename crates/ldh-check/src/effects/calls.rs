@@ -10,18 +10,22 @@ use crate::symbols::Def;
 /// What a call's callee is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Callee {
-    /// A declared `fn`, `proc` or `task`.
+    /// A declared `fn`, `proc` or `task`: the program's own, or an embedded
+    /// std module's.
     User(Def),
     /// A callable the language supplies.
     Builtin,
-    /// A `std` module member or a name the checker does not type yet.
+    /// A member of a `std` module ldh-std does not embed, or a name the
+    /// checker does not type yet.
     Unknown,
 }
 
 /// A call in a body.
 #[derive(Clone, Copy)]
 pub(crate) struct Call<'a> {
-    /// The callee's name; for a module member (`grid.slide`), the module's.
+    /// The callee's name: an embedded std member's qualified
+    /// (`platformer.step`); for a member of a module not embedded
+    /// (`grid.slide`), the module's.
     pub name: &'a str,
     pub callee: Callee,
     /// The call: a call statement, a call expression or a wait form.

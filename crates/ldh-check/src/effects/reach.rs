@@ -38,7 +38,8 @@ fn reach<'a>(
 }
 
 /// The callables that call, directly or through their callees, a callee
-/// whose facts are unknown (a `std` member, a provisional name).
+/// whose facts are unknown (a member of a `std` module ldh-std does not
+/// embed, a provisional name).
 pub(crate) fn unknown_callees<'a>(
     bodies: &[Body<'a>],
     locals: &[Local<'a>],

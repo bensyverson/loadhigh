@@ -20,6 +20,8 @@ pub(crate) struct Context<'c, 'a> {
     pub locals: &'c [Local<'a>],
     pub effects: &'c [Effects],
     pub index: &'c HashMap<&'a str, usize>,
+    /// The std modules' callables' facts, by qualified name (closure.rs).
+    pub external: &'c HashMap<&'c str, &'c Effects>,
     /// Each declared callee's calls, as (body, call) indices.
     pub calls: HashMap<&'a str, Vec<(usize, usize)>>,
     /// The callables that reach a callee whose facts are unknown
@@ -45,9 +47,13 @@ pub(crate) fn calls_by_callee<'a>(locals: &[Local<'a>]) -> HashMap<&'a str, Vec<
 }
 
 impl<'a> Context<'_, 'a> {
-    /// The transitive facts of callable `name`, if it is declared.
+    /// The transitive facts of callable `name`, if it is declared: the
+    /// program's own, or a std module's by its qualified name.
     pub fn callable(&self, name: &str) -> Option<&Effects> {
-        self.index.get(name).map(|&i| &self.effects[i])
+        match self.index.get(name) {
+            Some(&i) => Some(&self.effects[i]),
+            None => self.external.get(name).copied(),
+        }
     }
 
     /// The most the await form `w` in a body with `local` can wait.

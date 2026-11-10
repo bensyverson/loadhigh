@@ -1,8 +1,9 @@
 //! A method call on a value, `hist.push(x)` (03 ▸ ring), as a statement
 //! or inside an expression: what it reads and writes of its receiver. A
 //! method this cannot read on a value is a write it cannot place, which
-//! still makes a fn impure; a member of a module (`grid.step(…)`) is a
-//! call whose facts are unknown, as before.
+//! still makes a fn impure. A member of a module is a call: of an embedded
+//! std module (`platformer.State()`), with its facts; of one ldh-std does
+//! not embed (`grid.step(…)`), whose facts are unknown.
 
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Node, Place, PlaceSeg};
@@ -73,8 +74,16 @@ impl<'a> Walker<'_, 'a> {
             Some(r) if is_value(r.res.as_ref(), r.base) => {
                 self.method(&r, m.text, node, recv.text(), false);
             }
-            // A module's member.
-            Some(r) => self.call(r.base, Callee::Unknown, node, None, pos),
+            // A module's member: an embedded std module's with its facts.
+            Some(r) => {
+                let (name, kind) = r
+                    .steps
+                    .is_empty()
+                    .then(|| self.std_callee(r.base, m.text))
+                    .flatten()
+                    .unwrap_or((r.base, Callee::Unknown));
+                self.call(name, kind, node, None, pos);
+            }
             // A method of a computed value: a read only if it names one.
             None if RING_READS.contains(&m.text) => self.incomplete(),
             None => self.unplaced(node, recv.text()),

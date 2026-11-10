@@ -314,13 +314,19 @@ impl<'a> Checker<'a, '_> {
         callee: Option<Expr<'a>>,
         args: Vec<Arg<'a>>,
     ) -> Ty {
+        let std = self.std_callee(place, callee);
         let single: Option<Name<'a>> = match (place, callee) {
             (Some(p), _) if p.segments().is_empty() => p.base(),
             (None, Some(Expr::Name(n))) => n.name(),
             _ => None,
         };
-        let params = single.and_then(|n| self.params_of(n.text));
-        let callee_name = single.map_or("", |n| n.text);
+        let callee_name = match std {
+            Some(member) => member.unwrap_or(""),
+            None => single.map_or("", |n| n.text),
+        };
+        let params = Some(callee_name)
+            .filter(|n| !n.is_empty())
+            .and_then(|n| self.params_of(n));
         // Taken before the arguments are typed, so a `rand` among them
         // does not take this call's expected type.
         let rand_want = if callee_name == "rand" {
@@ -329,6 +335,13 @@ impl<'a> Checker<'a, '_> {
             None
         };
         let arg_types = self.typed_args(callee_name, params.as_deref(), &args);
+        let at = place.map(|p| p.0).or(callee.map(|c| c.syntax()));
+        if let Some(member) = std {
+            return match member {
+                Some(q) => self.declared_call(node, at, q, &args),
+                None => Ty::Unknown,
+            };
+        }
         // The callee's single name, when it is one.
         let name: Option<Name<'a>> = match (place, callee) {
             (Some(p), _) if p.segments().is_empty() => p.base(),
@@ -364,18 +377,9 @@ impl<'a> Checker<'a, '_> {
             return Ty::Unknown;
         }
         match self.syms.def(name.text) {
-            Some(def) if def.is_callable() => {
-                // The callee, for the effect pass to find.
-                if let Some(at) = place.map(|p| p.0).or(callee.map(|c| c.syntax())) {
-                    let key = self.key(at);
-                    self.out.resolutions.insert(key, Resolution::Item(def));
-                }
-                self.exclusivity(node, name.text, &args);
-                self.syms
-                    .callable(name.text)
-                    .map_or(Ty::Unknown, |c| c.ret.clone())
+            Some(def) if def.is_callable() || def == Def::Record => {
+                self.declared_call(node, at, name.text, &args)
             }
-            Some(Def::Record) => Ty::Record(name.text.to_owned()),
             Some(_) => Ty::Unknown,
             None if name.text == "rand" => self.rand_type(node, &args, &arg_types, rand_want),
             None if builtins::CALLABLES.contains(&name.text) => {
@@ -391,7 +395,9 @@ impl<'a> Checker<'a, '_> {
     /// `spawn K(…) in pool`: the kind must exist; the result may be none.
     /// Its arguments set the kind's fields, typed against them.
     pub fn spawn(&mut self, _node: Node<'a>, kind: Option<Name<'a>>, args: Vec<Arg<'a>>) -> Ty {
-        let fields = kind.and_then(|k| self.syms.kinds.get(k.text).map(|s| s.fields.clone()));
+        let fields = kind
+            .and_then(|k| self.syms.kinds.get(k.text))
+            .map(|s| builtins::with_actor_fields(s.fields.clone()));
         let kind_name = kind.map_or("", |k| k.text);
         self.typed_args(kind_name, fields.as_deref(), &args);
         let Some(kind) = kind else {

@@ -172,7 +172,7 @@ impl<'a> Checker<'a, '_> {
 
     /// `Q.member` where `Q` names no enum or union: D-UNKNOWN-NAME on `Q`
     /// when it is not declared, else on the whole path (`Rr.calm`, `Rr` a
-    /// record). An imported name or a module is not typed in this part, so
+    /// record). An imported name or a module's member is not read here, so
     /// it says nothing. False when `Q` is an enum or union.
     pub fn qualifier_names_nothing(&mut self, q: Name<'a>, member: Name<'a>) -> bool {
         match self.syms.def(q.text) {

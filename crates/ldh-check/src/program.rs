@@ -66,3 +66,11 @@ pub struct CheckedProgram<'a> {
     /// Every body's writes, reads and waits (part 2).
     pub effects: EffectFacts,
 }
+
+impl CheckedProgram<'_> {
+    /// The std module the program reaches as `name` (`platformer` for
+    /// `use std.platformer`), when ldh-std embeds it.
+    pub fn std_module(&self, name: &str) -> Option<&'static crate::StdModule> {
+        self.symbols.std_module(name)
+    }
+}

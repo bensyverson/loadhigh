@@ -23,6 +23,7 @@ pub(crate) fn close(
     bodies: &[Body<'_>],
     locals: &[Local<'_>],
     index: &HashMap<&str, usize>,
+    external: &HashMap<&str, &Effects>,
 ) -> (Vec<Effects>, Vec<(usize, usize)>) {
     // Each call's callee body, when it is a declared callable.
     let callees: Vec<Vec<Option<usize>>> = locals
@@ -53,6 +54,7 @@ pub(crate) fn close(
         locals,
         callees: &callees,
         comp: &comp,
+        external,
     };
     let mut done: Vec<Option<Effects>> = vec![None; bodies.len()];
     for scc in &sccs {
@@ -168,6 +170,8 @@ pub(crate) struct Graph<'g, 'c, 'a> {
     pub locals: &'g [Local<'c>],
     pub callees: &'g [Vec<Option<usize>>],
     pub comp: &'g [usize],
+    /// The std modules' callables, closed: by qualified name.
+    pub external: &'g HashMap<&'g str, &'g Effects>,
 }
 
 /// Collects targets in first-seen order, de-duplicated through a set, so
@@ -219,31 +223,35 @@ fn close_one(
         .unwrap_or_default();
     let mut complete = local.complete;
     for (call, callee) in local.calls.iter().zip(&g.callees[i]) {
-        let Some(j) = *callee else {
+        let at = key(call.node);
+        let closed = match *callee {
+            Some(j) => match cycle {
+                Some(c) if g.comp[j] == c.id => {
+                    for t in &c.writes {
+                        writes.add(t, || (t.clone(), at));
+                    }
+                    for t in &c.reads {
+                        reads.add(t, || t.clone());
+                    }
+                    continue;
+                }
+                _ => Some(done[j].as_ref().expect("a callee closes first")),
+            },
+            // A std module's callable: its facts, closed in its own module.
+            None if matches!(call.callee, Callee::User(_)) => g.external.get(call.name).copied(),
+            None => None,
+        };
+        let Some(e) = closed else {
             waits = waits.max(call_waits(call, None));
             continue;
         };
-        let at = key(call.node);
-        match cycle {
-            Some(c) if g.comp[j] == c.id => {
-                for t in &c.writes {
-                    writes.add(t, || (t.clone(), at));
-                }
-                for t in &c.reads {
-                    reads.add(t, || t.clone());
-                }
-            }
-            _ => {
-                let e = done[j].as_ref().expect("a callee closes first");
-                waits = waits.max(call_waits(call, Some(e.waits)));
-                complete &= e.complete;
-                for (t, _) in &e.writes {
-                    writes.add(t, || (t.clone(), at));
-                }
-                for t in &e.reads {
-                    reads.add(t, || t.clone());
-                }
-            }
+        waits = waits.max(call_waits(call, Some(e.waits)));
+        complete &= e.complete;
+        for (t, _) in &e.writes {
+            writes.add(t, || (t.clone(), at));
+        }
+        for t in &e.reads {
+            reads.add(t, || t.clone());
         }
     }
     if body.timed_trigger {

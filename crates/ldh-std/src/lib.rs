@@ -61,6 +61,21 @@ impl Module {
     }
 }
 
+/// The std paths the design names (05 ▸ Kernels, 05 ▸ Hardware access)
+/// whose sources this crate does not embed yet. A `use` of one is legal and
+/// its members are not typed until it is embedded; a `use` of a path that is
+/// neither here nor a [`Module`] names nothing (D-UNKNOWN-NAME).
+pub const UNEMBEDDED: [&str; 8] = [
+    "std.grid",
+    "std.topdown",
+    "std.shmup",
+    "std.battle",
+    "std.blocks",
+    "std.ui",
+    "std.bands",
+    "std.hw.gb.reg",
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -73,6 +88,15 @@ mod tests {
         );
         assert_eq!(Module::from_path("std.grid"), None);
         assert_eq!(Module::from_path("platformer"), None);
+    }
+
+    #[test]
+    fn a_path_05_names_but_this_crate_does_not_embed_is_listed_and_no_module() {
+        assert!(UNEMBEDDED.contains(&"std.grid"));
+        assert!(UNEMBEDDED.contains(&"std.hw.gb.reg"));
+        for path in UNEMBEDDED {
+            assert_eq!(Module::from_path(path), None, "{path}");
+        }
     }
 
     #[test]

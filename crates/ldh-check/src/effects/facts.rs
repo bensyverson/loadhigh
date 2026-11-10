@@ -6,8 +6,9 @@
 //! lower bound.** The backend sizes each trail record from [`Waits`] and
 //! the lowering asserts it (06 ▸ Trails), so `waits` is never lower than
 //! what the body can do, even where the facts are incomplete: an awaited
-//! callee whose facts are unknown (a `std` member, a provisional name) is
-//! `Timed`, since `await` proves a task; a call of one that is not awaited
+//! callee whose facts are unknown (a member of a `std` module ldh-std does
+//! not embed, a provisional name) is `Timed`, since `await` proves a task;
+//! a call of one that is not awaited
 //! adds nothing, since only a task waits and a task must be awaited; a
 //! task called without `await` keeps its waits (D-TASK-WITHOUT-AWAIT); a
 //! body on a cycle, or calling into one, is `Timed` (D-RECURSION rejects
@@ -120,8 +121,9 @@ pub struct Effects {
     pub reads: Vec<Target>,
     /// An upper bound (the module's contract), complete or not.
     pub waits: Waits,
-    /// False when a callee's facts are unknown (a `std` module member, or
-    /// a name the checker does not type yet), the body reads or writes a
+    /// False when a callee's facts are unknown (a member of a `std` module
+    /// ldh-std does not embed, or a name the checker does not type yet),
+    /// the body reads or writes a
     /// place storage.rs cannot name (a field of a value of unknown type,
     /// which may be an actor reference), or the body is on a cycle:
     /// `writes` and `reads` are then a lower bound, and a rule that needs

@@ -44,6 +44,7 @@ impl<'a> Checker<'a, '_> {
                 }
             }
             ItemKind::Table => self.table(item, name),
+            ItemKind::Use => self.use_path(item),
             ItemKind::Var | ItemKind::Const => {
                 self.owner = Owner::Top;
                 self.label = format!(

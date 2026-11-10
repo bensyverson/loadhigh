@@ -1,18 +1,23 @@
 //! Arguments against parameters: each argument is typed against the
 //! parameter it binds, by label or else by position, so an implicit member
 //! there has its expected type (rulings ▸ Twenty-fifth round 1), and a value
-//! of the wrong kind is D-TYPE-MISMATCH (rulings ▸ Twenty-fourth round 3).
+//! of the wrong kind is D-TYPE-MISMATCH (rulings ▸ Twenty-fourth round 3). A
+//! label naming no parameter is D-UNKNOWN-NAME, and too many arguments, or a
+//! parameter without a default left unbound, D-ARG-COUNT.
 
-use ldh_syntax::ast::Arg;
+use ldh_diag::{Code, Diagnostic};
+use ldh_syntax::ast::{Arg, Node};
 
 use crate::check::Checker;
+use crate::program::Resolution;
 use crate::symbols::{Def, FieldSig};
 use crate::ty::Ty;
 
 impl<'a> Checker<'a, '_> {
     /// The parameters a call to `name` binds: a callable's, or a record's
     /// fields for a construction; None for anything else (a built-in, a
-    /// `std` member, a local), whose arguments have no expected type here.
+    /// member of a module ldh-std does not embed, a local), whose arguments
+    /// have no expected type here.
     pub fn params_of(&self, name: &str) -> Option<Vec<FieldSig<'a>>> {
         if self.local(name).is_some() || self.owner_field(name).is_some() {
             return None;
@@ -35,8 +40,8 @@ impl<'a> Checker<'a, '_> {
 
     /// Types the arguments of a call to `callee`, whose parameters are
     /// `params` (None: no expected types), reporting D-TYPE-MISMATCH for a
-    /// value argument of the wrong kind. An `inout` argument is a place,
-    /// typed as one.
+    /// value argument of the wrong kind and D-UNKNOWN-NAME for a label that
+    /// names no parameter. An `inout` argument is a place, typed as one.
     pub fn typed_args(
         &mut self,
         callee: &str,
@@ -45,6 +50,9 @@ impl<'a> Checker<'a, '_> {
     ) -> Vec<Ty> {
         let mut out = Vec::with_capacity(args.len());
         for (i, a) in args.iter().enumerate() {
+            if let Some(ps) = params {
+                self.label(callee, ps, *a);
+            }
             if let Some(p) = a.place() {
                 out.push(self.place(p, false));
                 continue;
@@ -63,5 +71,112 @@ impl<'a> Checker<'a, '_> {
             out.push(got);
         }
         out
+    }
+
+    /// D-UNKNOWN-NAME for argument `a`'s label when it names none of
+    /// `params`, as `callee.label`. Out of line, as are the other reports
+    /// here, so the frames of the recursion over nested calls stay small
+    /// (expr.rs ▸ MAX_EXPR_DEPTH).
+    #[inline(never)]
+    fn label(&mut self, callee: &str, params: &[FieldSig<'a>], a: Arg<'a>) {
+        let Some(l) = a.label() else { return };
+        if params.iter().any(|p| p.name == l.text) {
+            return;
+        }
+        let qualified = format!("{callee}.{}", l.text);
+        let near = crate::nearest::closest(l.text, params.iter().map(|p| p.name));
+        let nearest: Vec<String> = near.iter().map(|n| format!("{callee}.{n}")).collect();
+        self.report_unknown(
+            &qualified,
+            &nearest.join(", "),
+            l.token.start,
+            l.token.end(),
+        );
+    }
+
+    /// A call of declared callable or record `name` (the program's own, or
+    /// a std member's qualified name) at `node`, whose callee is `at`: its
+    /// resolution, exclusivity and argument count, and its type.
+    #[inline(never)]
+    pub fn declared_call(
+        &mut self,
+        node: Node<'a>,
+        at: Option<Node<'a>>,
+        name: &'a str,
+        args: &[Arg<'a>],
+    ) -> Ty {
+        match self.syms.def(name) {
+            Some(def) if def.is_callable() => {
+                // The callee, for the effect pass to find.
+                if let Some(at) = at {
+                    let key = self.key(at);
+                    self.out.resolutions.insert(key, Resolution::Item(def));
+                }
+                self.exclusivity(node, name, args);
+                let Some(sig) = self.syms.callable(name) else {
+                    return Ty::Unknown;
+                };
+                let (params, ret) = (sig.params.clone(), sig.ret.clone());
+                self.arg_count(node, name, &params, args);
+                ret
+            }
+            Some(Def::Record) => {
+                if let Some(fields) = self.syms.records.get(name).cloned() {
+                    self.arg_count(node, name, &fields, args);
+                }
+                Ty::Record(name.to_owned())
+            }
+            _ => Ty::Unknown,
+        }
+    }
+
+    /// D-ARG-COUNT: more arguments than `params`, or a parameter without a
+    /// default that no argument binds.
+    #[inline(never)]
+    fn arg_count(
+        &mut self,
+        node: Node<'a>,
+        callee: &str,
+        params: &[FieldSig<'a>],
+        args: &[Arg<'a>],
+    ) {
+        let (start, end) = node.range();
+        if args.len() > params.len() {
+            let n = params.len();
+            let takes = format!("{n} argument{}", if n == 1 { "" } else { "s" });
+            let passes = args.len().to_string();
+            self.report(
+                Code::ArgCount,
+                start,
+                end,
+                &[("callee", callee), ("takes", &takes), ("passes", &passes)],
+            );
+            return;
+        }
+        let bound: Vec<&str> = args
+            .iter()
+            .enumerate()
+            .filter_map(|(i, a)| Self::param_for(params, i, *a).map(|p| p.name))
+            .collect();
+        let missing: Vec<String> = params
+            .iter()
+            .filter(|p| !p.defaulted && !bound.contains(&p.name))
+            .map(|p| format!("{}: {}", p.name, p.ty))
+            .collect();
+        if missing.is_empty() {
+            return;
+        }
+        let d = Diagnostic::from_catalog_also(
+            Code::ArgCount,
+            self.parse.span(start, end),
+            &[("callee", callee), ("params", &missing.join(", "))],
+        )
+        .expect("08's second wording for D-ARG-COUNT");
+        let d = if self.label.is_empty() {
+            d
+        } else {
+            d.with_item(self.label.clone())
+        };
+        self.out.diags.push(d);
     }
 }

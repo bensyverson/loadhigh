@@ -16,6 +16,7 @@ ldh help <CODE> shows one code's page:
   D-NEGATE-UNSIGNED                error    -{operand} negates an unsigned {ty}; write the widening out
   D-NARROWING                      error    assigning {from} ({expr}) to {to} {what} {field} loses bits
   D-TYPE-MISMATCH                  error    expected {want} in {place}, found {got} ({expr})
+  D-ARG-COUNT                      error    {callee} takes {takes}; this call passes {passes}
   D-MIXED-WIDTH                    error    {a_ty} {a} with {b_ty} {b}: {b_ty} holds {range}
   D-MATCH-NOT-EXHAUSTIVE           error    match on {ty} misses {missing}
   D-PATTERN-MISSING-PAYLOAD        error    pattern {written} matches no value: {ty}.{variant} carries a payload ({payload})

@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use ldh_syntax::Parse;
 use ldh_syntax::ast::{Item, ItemKind, TypeRef, TypeShape};
 
+use crate::std_modules::StdModule;
 use crate::ty::{AssetKind, IntTy, Ty};
 
 /// What a top-level name declares.
@@ -31,8 +32,9 @@ pub enum Def {
     Rng,
     /// A raster schedule, `raster NAME target { … }`.
     Raster,
-    /// A module brought in by `use std.m` (named `m`); its members are not
-    /// typed in this part.
+    /// A module brought in by `use std.m` (named `m`). An embedded one's
+    /// items are declared as `m.item` beside it (std_modules.rs); a module
+    /// ldh-std does not embed has untyped members.
     Module,
     /// A name brought in by `use std.m { X }`.
     Imported,
@@ -51,6 +53,8 @@ pub struct FieldSig<'a> {
     pub ty: Ty,
     /// `inout` for a parameter; `let` (read-only) for a protocol field.
     pub marked: bool,
+    /// Declared with a default, so a call or construction may leave it out.
+    pub defaulted: bool,
 }
 
 /// A union variant and its payload fields.
@@ -93,6 +97,10 @@ pub struct Symbols<'a> {
     pub pools: HashMap<&'a str, &'a str>,
     /// Each table's row record.
     pub tables: HashMap<&'a str, &'a str>,
+    /// Each embedded std module the program uses, by the name it is
+    /// reached by; its items are in the maps above as `m.item`
+    /// (std_modules.rs).
+    pub modules: HashMap<&'a str, &'static StdModule>,
 }
 
 /// A written type that does not resolve: the error and where.
@@ -123,6 +131,7 @@ impl<'a> Symbols<'a> {
             name: "index",
             ty: Ty::Int(IntTy::U8),
             marked: false,
+            defaulted: false,
         };
         let pick = VariantSig {
             name: "Pick",
@@ -179,6 +188,9 @@ impl<'a> Symbols<'a> {
                 .unwrap_or_default();
             if let Some(last) = path.last() {
                 self.defs.insert(last, Def::Module);
+                if let Some(m) = ldh_std::Module::from_path(&path.join(".")) {
+                    self.import(last, crate::std_modules::std_module(m));
+                }
             }
             return;
         }
@@ -243,9 +255,12 @@ impl<'a> Symbols<'a> {
                 let Some(head) = path.first() else {
                     return Ok(Ty::Unknown);
                 };
-                let base = if path.len() > 1 {
-                    // `foes.Index`, `tbl.Row`, `tiles.Tile`, `m.Type`: the
-                    // head must exist; the member is not typed in this part.
+                let base = if let Some(member) = self.std_type(head, &path, t) {
+                    member?
+                } else if path.len() > 1 {
+                    // `foes.Index`, `tbl.Row`, `tiles.Tile`, the type of a
+                    // module ldh-std does not embed: the head must exist;
+                    // the member is not typed in this part.
                     if self.def(head.text).is_none() {
                         return Err(TypeError::Unknown {
                             name: head.text,
@@ -279,7 +294,7 @@ impl<'a> Symbols<'a> {
         })
     }
 
-    fn named_type(&self, name: &str) -> Option<Ty> {
+    pub(crate) fn named_type(&self, name: &str) -> Option<Ty> {
         let int = |s, b| Some(Ty::Int(IntTy::new(s, b)));
         match name {
             "u8" => return int(false, 8),
@@ -332,6 +347,7 @@ impl<'a> Symbols<'a> {
                             name: p.name()?.text,
                             ty: self.ty_or_unknown(p.ty()),
                             marked: p.is_inout(),
+                            defaulted: p.default().is_some(),
                         })
                     })
                     .collect();
@@ -348,6 +364,7 @@ impl<'a> Symbols<'a> {
                             name: p.name()?.text,
                             ty: self.ty_or_unknown(p.ty()),
                             marked: false,
+                            defaulted: p.default().is_some(),
                         })
                     })
                     .collect();
@@ -367,6 +384,7 @@ impl<'a> Symbols<'a> {
                                         name: p.name()?.text,
                                         ty: self.ty_or_unknown(p.ty()),
                                         marked: false,
+                                        defaulted: p.default().is_some(),
                                     })
                                 })
                                 .collect(),
@@ -388,6 +406,7 @@ impl<'a> Symbols<'a> {
                             name: f.name()?.text,
                             ty: self.ty_or_unknown(f.ty()),
                             marked: f.is_let(),
+                            defaulted: false,
                         })
                     })
                     .collect();
@@ -402,6 +421,7 @@ impl<'a> Symbols<'a> {
                             name: f.name()?.text,
                             ty: self.ty_or_unknown(f.ty()),
                             marked: false,
+                            defaulted: f.default().is_some(),
                         })
                     })
                     .collect();

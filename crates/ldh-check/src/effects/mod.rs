@@ -52,7 +52,13 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
         .filter(|(_, b)| matches!(b.kind, BodyKind::Fn | BodyKind::Proc | BodyKind::Task))
         .map(|(i, b)| (b.name, i))
         .collect();
-    let (effects, cycles) = closure::close(&bodies, &locals, &index);
+    let external: HashMap<&str, &Effects> = program
+        .symbols
+        .modules
+        .values()
+        .flat_map(|m| m.effects.iter().map(|(k, e)| (*k, e)))
+        .collect();
+    let (effects, cycles) = closure::close(&bodies, &locals, &index, &external);
 
     let mut diags = Vec::new();
     let calls = callables::calls_by_callee(&locals);
@@ -61,6 +67,7 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
         locals: &locals,
         effects: &effects,
         index: &index,
+        external: &external,
         unknown_callees: reach::unknown_callees(&bodies, &locals, &calls),
         unplaced_fns: reach::unplaced_fns(&bodies, &locals, &calls),
         calls,

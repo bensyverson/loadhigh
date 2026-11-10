@@ -1,0 +1,111 @@
+//! Members of an embedded std module, `m.item` (std_modules.rs): a value,
+//! a callee, or a name the module lacks (D-UNKNOWN-NAME). A module ldh-std
+//! does not embed is opaque here, its members Unknown; a `use` of a path
+//! that is neither is D-UNKNOWN-NAME at the path.
+
+use ldh_syntax::ast::{Expr, Item, Name, Node, Place, PlaceSeg};
+
+use crate::check::Checker;
+use crate::program::Resolution;
+use crate::symbols::Def;
+use crate::ty::Ty;
+
+impl<'a> Checker<'a, '_> {
+    /// `m.member` as a value, `m` the module reached by `base` (at `at`).
+    pub fn std_value(&mut self, module: &str, at: Node<'a>, member: Name<'a>) -> Ty {
+        if self.syms.std_module(module).is_none() {
+            return Ty::Unknown;
+        }
+        match self.syms.std_member(module, member.text) {
+            Some((q, Def::Var | Def::Const)) => self.syms.global(q).cloned().unwrap_or(Ty::Unknown),
+            Some(_) => Ty::Unknown,
+            None => {
+                self.unknown_std_member(module, at.range().0, member);
+                Ty::Unknown
+            }
+        }
+    }
+
+    /// When a call's callee is `m.f` for an embedded std module `m`:
+    /// `Some(Some(m.f))`, its qualified name, or `Some(None)` after
+    /// D-UNKNOWN-NAME when the module has no `f`. None for any other callee.
+    #[inline(never)]
+    pub fn std_callee(
+        &mut self,
+        place: Option<Place<'a>>,
+        callee: Option<Expr<'a>>,
+    ) -> Option<Option<&'a str>> {
+        let (base, member, base_node) = match (place, callee) {
+            (Some(p), _) => match (p.base(), p.segments().as_slice()) {
+                (Some(b), [PlaceSeg::Field(m)]) => (b, *m, None),
+                _ => return None,
+            },
+            (None, Some(Expr::Field(f))) => match (f.base(), f.name()) {
+                (Some(Expr::Name(n)), Some(m)) => (n.name()?, m, Some(n.0)),
+                _ => return None,
+            },
+            _ => return None,
+        };
+        if self.local(base.text).is_some()
+            || self.owner_field(base.text).is_some()
+            || self.syms.def(base.text) != Some(Def::Module)
+        {
+            return None;
+        }
+        self.syms.std_module(base.text)?;
+        if let Some(n) = base_node {
+            let key = self.key(n);
+            self.out
+                .resolutions
+                .insert(key, Resolution::Item(Def::Module));
+        }
+        match self.syms.std_member(base.text, member.text) {
+            Some((q, _)) => Some(Some(q)),
+            None => {
+                self.unknown_std_member(base.text, base.token.start, member);
+                Some(None)
+            }
+        }
+    }
+
+    /// D-UNKNOWN-NAME for `module.member`, from `start` to the member's end.
+    fn unknown_std_member(&mut self, module: &str, start: usize, member: Name<'a>) {
+        let qualified = format!("{module}.{}", member.text);
+        let nearest = self.nearest(&qualified);
+        self.report_unknown(&qualified, &nearest, start, member.token.end());
+    }
+
+    /// `use P`: D-UNKNOWN-NAME when P is neither a module ldh-std embeds
+    /// nor one the design names that it does not embed yet.
+    pub fn use_path(&mut self, item: &Item<'a>) {
+        let Some(path) = item
+            .syntax()
+            .nodes()
+            .find(|n| n.kind == ldh_syntax::NodeKind::Path)
+        else {
+            return;
+        };
+        let source = item.source_text();
+        let words: Vec<&str> = path
+            .significant_tokens()
+            .filter(|t| t.kind == ldh_syntax::TokenKind::Ident)
+            .map(|t| t.text(source))
+            .collect();
+        let written = words.join(".");
+        if ldh_std::Module::from_path(&written).is_some()
+            || ldh_std::UNEMBEDDED.contains(&written.as_str())
+        {
+            return;
+        }
+        let (Some(first), Some(last)) = (path.first_token(), path.last_token()) else {
+            return;
+        };
+        let (start, end) = (first.start, last.end());
+        let known = ldh_std::Module::ALL
+            .iter()
+            .map(|m| m.path())
+            .chain(ldh_std::UNEMBEDDED);
+        let nearest = crate::nearest::closest(&written, known).join(", ");
+        self.report_unknown(&written, &nearest, start, end);
+    }
+}
