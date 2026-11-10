@@ -23,42 +23,12 @@ fn diagnostics(m: Module) -> Vec<(u32, String, String)> {
         .collect()
 }
 
-/// Every module but the platformer checks clean (there are none yet; the
-/// loop is the rule the next module joins).
+/// Every module checks clean. std.platformer's `pos` parameters are
+/// allowed since rulings ▸ Twenty-ninth round 10 (open question 45): an
+/// actor's own built-ins are guarded only inside an actor.
 #[test]
-fn every_other_module_checks_clean() {
+fn every_module_checks_clean() {
     for m in Module::ALL {
-        if m == Module::Platformer {
-            continue;
-        }
         assert_eq!(diagnostics(m), [], "{}", m.path());
     }
-}
-
-/// std.platformer checks clean except where 05's bodies and 02 disagree:
-/// eight procs and fns take a parameter named `pos`, a built-in name the
-/// checker refuses to shadow (02 ▸ Notes: D-SHADOWS-BUILTIN). That is open
-/// question 45 in design/11-open-questions.md, not a defect of either side.
-/// When it is ruled, this test fails and becomes "checks clean".
-#[test]
-fn the_platformer_checks_clean_but_for_open_question_45() {
-    let src: Vec<&str> = Module::Platformer.source().lines().collect();
-    let mut heads = Vec::new();
-    for (line, code, message) in diagnostics(Module::Platformer) {
-        assert_eq!(code, "D-SHADOWS-BUILTIN", "{line}: {message}");
-        assert_eq!(message, "parameter pos shadows the built-in pos", "{line}");
-        let text = src[line as usize - 1];
-        heads.push(text.split_inclusive('(').next().unwrap_or(text));
-    }
-    let expected = [
-        "proc step(",
-        "proc move_x(",
-        "proc move_y(",
-        "proc touch(",
-        "fn box_left(",
-        "fn box_right(",
-        "fn box_top(",
-        "fn box_bottom(",
-    ];
-    assert_eq!(heads, expected);
 }

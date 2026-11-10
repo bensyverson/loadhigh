@@ -3,12 +3,16 @@
 
 use crate::ty::{Arith, IntTy, Ty, arith};
 
-/// Built-in names a declaration may not shadow (02 ▸ Lexical rules:
-/// D-SHADOWS-BUILTIN).
-pub const SHADOW_GUARDED: &[&str] = &[
-    "self", "camera", "held", "pressed", "released", "it", "line", "ticks", "pos", "frame", "flip",
-    "pal", "visible",
+/// Built-in names a declaration may not shadow anywhere (02 ▸ Lexical
+/// rules: D-SHADOWS-BUILTIN; rulings ▸ Twenty-ninth round 10).
+pub const GLOBAL_GUARDED: &[&str] = &[
+    "camera", "held", "pressed", "released", "it", "line", "ticks",
 ];
+
+/// An actor's own built-ins, which a declaration may not shadow inside an
+/// actor; elsewhere they name nothing for it to hide (Twenty-ninth round
+/// 10, open question 45).
+pub const OWNER_GUARDED: &[&str] = &["self", "pos", "frame", "flip", "pal", "visible"];
 
 /// The fields of the root protocol `Actor`, which every kind has (03 ▸
 /// Protocols), with their types.

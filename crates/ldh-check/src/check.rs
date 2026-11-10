@@ -147,7 +147,7 @@ impl<'a, 's> Checker<'a, 's> {
         if name.text != "_" {
             if self.owner_field(name.text).is_some() {
                 self.report(Code::ShadowsField, start, end, &[("name", name.text)]);
-            } else if builtins::SHADOW_GUARDED.contains(&name.text) {
+            } else if self.guards(name.text) {
                 self.report(
                     Code::ShadowsBuiltin,
                     start,
@@ -159,6 +159,13 @@ impl<'a, 's> Checker<'a, 's> {
         if let Some(scope) = self.scopes.last_mut() {
             scope.push((name.text, local));
         }
+    }
+
+    /// Whether a declaration named `name` here would hide a built-in: a
+    /// global one anywhere, an actor's own only inside an actor.
+    pub fn guards(&self, name: &str) -> bool {
+        builtins::GLOBAL_GUARDED.contains(&name)
+            || (matches!(self.owner, Owner::Actor(_)) && builtins::OWNER_GUARDED.contains(&name))
     }
 
     /// A field of the enclosing actor or scene named bare.

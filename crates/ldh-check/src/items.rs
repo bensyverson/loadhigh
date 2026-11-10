@@ -55,6 +55,22 @@ impl<'a> Checker<'a, '_> {
                     }
                 );
                 let b = item.binding().expect("a binding");
+                if let Some(n) = b.name()
+                    && self.guards(n.text)
+                {
+                    let word = if item.kind == ItemKind::Var {
+                        "var"
+                    } else {
+                        "let"
+                    };
+                    let decl = format!("{word} {}", n.text);
+                    self.report(
+                        Code::ShadowsBuiltin,
+                        n.token.start,
+                        n.token.end(),
+                        &[("decl", &decl), ("name", n.text)],
+                    );
+                }
                 let ty = b.ty().map(|t| self.resolve_type(t));
                 let keyword = if item.kind == ItemKind::Var {
                     "var"
