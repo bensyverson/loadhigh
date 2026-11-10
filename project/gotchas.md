@@ -77,3 +77,7 @@ The release binary at `../gbcli/target/release/gbcli` was built on 2026-11-07 an
 ## 2026-11-09 — rule: a brief that names a design part must also name the guide that part calls binding
 
 `design/07-toolchain-cli.md` opens by naming `agents-md/modules/cli-design.md` as its binding guide. The brief for the `ldh` executable pointed at 07 and gbcli's primer only, and the result differed from gbcli in twenty places (`project/2026-11-09-cli-conformance-audit.md`). delegation.md's "restate anything the agent cannot proceed without" did not predict this, because the agent could proceed. When a task builds a surface that has a house guide, the guide goes in the brief's reading list by path.
+
+## 2026-11-09 — `job issue` has no issue-tree root here, and fixtures are named by design-doc line
+
+`job issue` fails with "no issue-tree root in this database": found work is filed as an ordinary leaf under the tree it belongs to (`job add <parent> … --found-in <id>`), so a brief must not tell an agent to run `job issue`; have it leave the finding as a `job note` on its leaf. Separately, `fixtures/parse/design/*.L<line>.ldh` are named by the line of their block in the design part, so any edit above a block renames fixtures: after integrating design edits, re-run `uv run --no-cache scripts/freeze_fixtures.py syntax` on main rather than trusting an agent's re-freeze from an older base. And the pre-commit hook prints about 400 lines: send a commit's output to a scratch file (`git commit … > file 2>&1; echo $?`), never to the conversation.
