@@ -60,7 +60,7 @@ Spike S12 built the band view as a ROM that moves, plays and takes buttons: `spi
 - **Flair has to be drawn into the creature, not laid over it.** The band view already puts 10 sprites on one line, the machine's limit, when the selected creature bops onto the row below, and only 4 of the 40 sprites are spare. So a hat or sunglasses cannot be extra sprites: the creature's tiles are redrawn with its flair when the pattern changes. Not built or measured.
 - **The lighter ground behind the selected creature cost sprites,** 2 to 4 of them, since a sprite has three shades and the art uses four. Ben ruled it out: the selection is the cursor bar alone (rulings ▸ Thirty-sixth round 23), and the mockup's band view now shows that.
 - **A third pose fits; a fourth is at the edge** of the tiles sprites can use. The third is ruled: a half-open "changing notes" mouth for a couple of frames where one note gives way to the next, so a run of touching notes reads as several notes (round 22).
-- **A roll the player edits needs its tiles made as the song changes,** from a fixed set of cell kinds. S12 precomputed them for one song. Not measured.
+- **A roll the player edits is a fixed set of tiles** (corrected 2026-11-10: this said its tiles must be made as the song changes). Spike S13 counted every cell an edited roll can show: 91 tiles for both rolls, placed with map writes ([finding](2026-11-10-spike-s13-tile-census.md)).
 
 ## Flair, the tricks and the band
 
@@ -85,5 +85,5 @@ The integrator proposed these on 2026-11-10 and Ben ruled items 1 to 4 and 6 the
 
 1. **A song view** that chains patterns is not in the first cut (rulings ▸ Thirty-sixth round 5).
 2. **The creatures' art,** and the tile fonts. Each creature keeps a margin inside its 32 × 32 cell (rulings ▸ Thirty-sixth round 20); the placeholder elephant and bear run to the edge.
-3. **The editable piano roll's tiles** (round 24): S12's roll was precomputed for one song. The creature view has one animated creature, not four, which leaves it more sprites and tiles to work with. To be designed and measured.
+3. **How the app changes screens, and how flair reaches a creature** (leaf `uBdrg8`). Spike S13 settled the rolls (91 fixed tiles) and found two gaps ([finding](2026-11-10-spike-s13-tile-census.md)): the five screens need about 700 background tiles and one scene has 256, so only the band view and the creature view can share a scene (open question 91); and nothing in the design changes a sprite's pixels at run time, which flair needs (open question 92). Both are Ben's to rule.
 4. **The kernel.** [design/05-kernel-sequencer.md](design/05-kernel-sequencer.md), Revision 2 and after, is redesigned to this interface: the song, the engine, playing a note in, flair and the tricks. Ben ruled its five questions (open questions 86 to 90; rulings ▸ Thirty-sixth round 25 to 29): it is `std.sequencer` (applied in Revision 4); the bodies already matched the other four.

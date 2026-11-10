@@ -71,6 +71,8 @@ Files: `spikes/s12/convert.py` (art, notes and mockup to `gen.inc`, and the scre
 - **The 32-pixel cell is full.** The art fills all 32 lines, so a drop always reaches the next row, and the line count rests on how much lightest shade the art has. Drawing creatures 31 lines tall does not help, since a sprite counts on every line it spans. A sleeping creature never moves, so it could be drawn in the background and give up its sprites. That would end the limit worry, but its tiles then depend on the ground behind it.
 - **The selection ground costs sprites, not tiles.** Making the selected ground shade 0 and marking selection only with the cursor would drop the overlay altogether.
 - **An editable roll cannot be precomputed.** The 142 background tiles cover this one song in every state. Notes that a child edits need roll tiles made at run time from a fixed set of cell kinds (a bar at one of four heights in a tile row, full width or ending, under a beat rule or not, lit or not, dim or not). By arithmetic that set is a few hundred tiles at most before shared tiles are merged, so it needs planning against the 256 the background can address. Not measured.
+
+  > **Corrected 2026-11-10 (spike S13, [finding](2026-11-10-spike-s13-tile-census.md)).** Counted: 83 tiles for the band view's rolls and 10 for the creature view's, 91 together. They are a fixed set placed with map writes, so nothing is made at run time.
 - **Back-to-back notes hold the mouth open.** Froggy's notes touch, so he sings from step 0 to step 14 without a break, and Bun, brought in, sings through all 16 steps. If a sing should read as one note, the mouth could close for a frame or two between notes. This is for Ben to judge by playing.
 
 ## What is not done
