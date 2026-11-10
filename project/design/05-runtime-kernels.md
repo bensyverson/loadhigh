@@ -56,13 +56,32 @@ Each service below names what is `std.hw` (asm plus a model) and what is `std` (
   |---|---|---|
   | closing | `. , ; : ! ? ) ] » ” ’ …`, `。 、 」 』 ）`, and the small kana `ぁ ぃ ぅ ぇ ぉ っ ゃ ゅ ょ ゎ ァ ィ ゥ ェ ォ ッ ャ ュ ョ ヮ ヵ ヶ` and `ー` | never starts a line |
   | opening | `( [ « “ ‘ ¿ ¡`, `「 『 （` | never ends a line |
-  | space | U+0020 | a break opportunity, dropped at the line's end |
+  | space | U+0020, U+3000 (the ideographic space; **Revision 13**) | a break opportunity, dropped at the line's end |
   | no-break space | U+00A0, U+202F (the narrow one French uses before `; : ! ?` and inside `« »`) | never a break |
   | dash | `- – —` | a break after, not before |
   | CJK | kana and kanji (U+3040–U+30FF, U+4E00–U+9FFF) | a break between any two, unless the closing or opening rule forbids it |
   | other | everything else | breaks only at spaces |
 
-  A line ends at the last opportunity whose text fits the box's width (160 px; a variable font's glyphs by their widths, a fixed font's 8 px each). A word wider than the box breaks at the box's edge, with the lint **L-WORD-WIDER-THAN-BOX** rather than an error. There are no automatic smart quotes: a string holds exactly what was typed.
+  A line ends at the last opportunity whose text fits the box's width (160 px; a variable font's glyphs by their widths, a fixed font's 8 px each). A word wider than the box breaks after the last glyph that fits (**Revision 13:** was "at the box's edge", which did not say glyph or tile), with the lint **L-WORD-WIDER-THAN-BOX** rather than an error. There are no automatic smart quotes: a string holds exactly what was typed.
+
+  **How classes combine (Revision 13, 2026-11-09;** rulings ▸ Twenty-eighth round 7, open question 33). The table above gives each class's rule; this one gives every pair, so the three implementations agree to the character. For two characters with nothing between them, the row is the character before the candidate break and the column the one after; **B** is a break opportunity and **–** is none:
+
+  | before ↓ / after → | closing | opening | no-break space | dash | CJK | other |
+  |---|---|---|---|---|---|---|
+  | closing | – | B | – | – | B | – |
+  | opening | – | – | – | – | – | – |
+  | no-break space | – | – | – | – | – | – |
+  | dash | – | B | – | – | B | B |
+  | CJK | – | B | – | – | B | B |
+  | other | – | – | – | – | B | – |
+
+  So a CJK character next to an `other` one is a break in either order (`日本|Game`), a dash followed by a closing character is not (`—.`), and Latin text with no space in it never breaks (`3.14`, `a,b`, `f(x)`).
+
+  **Spaces.** A run of one or more `space` characters between a character X and a character Y is a break opportunity unless X is `opening` or Y is `closing` or `dash`, whatever the pair table says for X and Y. So the space in `( word` is not an opportunity, since taking it would leave the opening character at the line's end. Taking the opportunity drops the whole run: the line ends with X and the next starts with Y. Spaces not at a taken break are drawn. [I: the ruling's answers cover one space; "the whole run" is the integrator's reading, for Ben to overrule.]
+
+  **A word wider than the box.** When no opportunity on the line fits, the line ends after the last glyph that fits, whatever the two tables say about that position, and the lint fires. This is the only break the tables do not license.
+
+  `ldh-tables` holds the pair function beside the classes (`break_class`); nothing else decides a break.
 
 **Menus.** `menu` is a `std` task (04 §9): cursor glyph, wrap, axis, disabled indexes, `targets`, start index. Its cursor state is in the caller's frame.
 
