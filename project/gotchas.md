@@ -81,3 +81,7 @@ The release binary at `../gbcli/target/release/gbcli` was built on 2026-11-07 an
 ## 2026-11-09 — `job issue` has no issue-tree root here, and fixtures are named by design-doc line
 
 `job issue` fails with "no issue-tree root in this database": found work is filed as an ordinary leaf under the tree it belongs to (`job add <parent> … --found-in <id>`), so a brief must not tell an agent to run `job issue`; have it leave the finding as a `job note` on its leaf. Separately, `fixtures/parse/design/*.L<line>.ldh` are named by the line of their block in the design part, so any edit above a block renames fixtures: after integrating design edits, re-run `uv run --no-cache scripts/freeze_fixtures.py syntax` on main rather than trusting an agent's re-freeze from an older base. And the pre-commit hook prints about 400 lines: send a commit's output to a scratch file (`git commit … > file 2>&1; echo $?`), never to the conversation.
+
+## 2026-11-09 — The drift test needs a name filter, and parallel agents collide on revision numbers
+
+`LDH_DRIFT_CASES=<file> cargo test -p ldh-syntax --test drift -- --ignored` also runs the `--report` test, which panics without `LDH_DRIFT_RUST`; add the filter `the_parser_accepts` before `--`. Separately, two agents editing one design part in parallel each took the next "Revision N" (03, 07, 08 all got two Revision 20s on 2026-11-09), and two agents adding a help code page each bumped `examples_check`'s page count to the same number; give each agent a revision number per part in the brief, or renumber at integration.
