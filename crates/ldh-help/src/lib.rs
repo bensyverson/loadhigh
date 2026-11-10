@@ -25,6 +25,7 @@
 
 mod code_page;
 mod error;
+mod error_code;
 mod exit_codes;
 mod near;
 mod page;
@@ -37,8 +38,11 @@ mod topic;
 mod verb;
 
 pub use error::{HelpError, Layer, USAGE_EXIT};
+pub use error_code::ErrorCode;
 pub use exit_codes::ExitCode;
-pub use page::{CodePage, CodeRow, Doc, Example, ExitCodeRow, FixKind, Page, Role, Row};
+pub use page::{
+    CodePage, CodeRow, Doc, ErrorCodeRow, Example, ExitCodeRow, FixKind, Page, Role, Row,
+};
 pub use primer::primer;
 pub use route::help;
 pub use verb::{Class, Flag, Verb, VerbPage, Worked};

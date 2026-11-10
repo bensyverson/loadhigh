@@ -3,7 +3,8 @@
 
 use serde::Serialize;
 
-use crate::page::ExitCodeRow;
+use crate::error_code::ErrorCode;
+use crate::page::{ErrorCodeRow, ExitCodeRow};
 
 /// How an `ldh` run ended, as the house table numbers it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -56,13 +57,21 @@ impl ExitCode {
     }
 }
 
-/// The rows of `ldh help exit-codes`.
+/// The rows of `ldh help exit-codes`, each with its CLI error codes.
 pub(crate) fn rows() -> Vec<ExitCodeRow> {
     ExitCode::ALL
         .iter()
-        .map(|c| ExitCodeRow {
+        .map(|&c| ExitCodeRow {
             code: c.code(),
             meaning: c.meaning(),
+            errors: ErrorCode::ALL
+                .iter()
+                .filter(|e| e.exit() == c)
+                .map(|e| ErrorCodeRow {
+                    code: e.name(),
+                    gloss: e.gloss(),
+                })
+                .collect(),
         })
         .collect()
 }

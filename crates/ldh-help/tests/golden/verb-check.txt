@@ -1,27 +1,33 @@
 ldh check: parse and type a game, and print its diagnostics
 
 USAGE
-  ldh check [PATH] [--deny-warnings] [--json]
+  ldh check [PATH] [--target T] [--deny-warnings] [--color] [--json] [--]
 
 PATH is a game directory (default .), whose .ldh files, in every folder
-but hidden ones, are checked together as one game, or a single .ldh file.
-Each diagnostic gives the file, line and column, the item it is in, its
-code, the message and a remedy: FILE:LINE:COL in ITEM: error[CODE]: ...
-ldh help CODE explains a code. Then one rev: line per file gives its
-content hash.
+but hidden ones and through folder links, are checked together as one
+game, or a single .ldh file. Files are named from where ldh runs, so
+every name opens from there. Each diagnostic gives the file, line and
+column, the item it is in when there is one, its code, the message and a
+remedy: FILE:LINE:COL[ in ITEM]: error[CODE]: ... ldh help CODE explains
+a code. Then one rev FILE h-... line per file gives its content hash. A
+PATH that starts with - goes after --.
 
 CLASS
   read: never changes a file; needs no build
 
 FLAGS
+  --target T       the machine to check for (default: the game's target:); this ldh builds dmg
   --deny-warnings  count warnings as errors; they print as error[W-...]
-  --json           print {files, errors, warnings, lints} as one line of JSON
+  --color          color the severity labels with ANSI escapes
+  --json           print {ok, result: {target, files, errors, warnings, lints}, warnings} as one line
 
 EXIT
   0  no errors; warnings never change it
   1  at least one error
-  2  an unknown flag, or more than one PATH
-  4  PATH is missing or unreadable, or holds no .ldh file
+  2  an unknown flag, more than one PATH, a file that is not .ldh, or a --target
+     this ldh does not build or the game does not declare
+  4  PATH is missing or unreadable, holds no .ldh file, or a folder link loops;
+     or the game's target: is not one this ldh builds
 
 EXAMPLE
   ldh check pong

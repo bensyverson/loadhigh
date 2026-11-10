@@ -3,7 +3,8 @@
 use std::fmt::Write;
 
 use crate::error::{HelpError, Layer};
-use crate::page::{CodePage, Doc, Example, FixKind, Page, Role, Row};
+use crate::error_code::ErrorCode;
+use crate::page::{CodePage, Doc, Example, ExitCodeRow, FixKind, Page, Role, Row};
 use crate::verb::{Verb, VerbPage};
 
 /// Where a wrapped list breaks.
@@ -54,9 +55,13 @@ impl Page {
             }
             Page::Verb(page) => verb_page(&mut out, page),
             Page::ExitCodes { rows } => {
-                out.push_str("ldh exit codes:\n\n");
+                out.push_str(
+                    "Exit codes, one table for every verb; errors print to stderr as\n\
+                     `ldh: CODE: message` and `remedy: next command`, and with --json also as\n\
+                     {\"ok\":false,\"error\":{code,exit,message,remedy}} on stdout.\n\n",
+                );
                 for row in rows {
-                    let _ = writeln!(out, "  {}  {}", row.code, row.meaning);
+                    exit_row(&mut out, row);
                 }
             }
         }
@@ -84,7 +89,7 @@ fn doc_body(out: &mut String, doc: &Doc) {
         out.push('\n');
     }
     if let Some(run) = doc.run {
-        let _ = writeln!(out, "Run: {run}");
+        let _ = writeln!(out, "Run: {run}{}", not_built_note(run));
     }
     if !doc.codes.is_empty() {
         let _ = writeln!(out, "Codes: {}", doc.codes.join(", "));
@@ -125,7 +130,7 @@ fn verb_page(out: &mut String, page: &VerbPage) {
     }
     out.push_str("\nEXIT\n");
     for row in &page.exits {
-        let _ = writeln!(out, "  {}  {}", row.code, row.meaning);
+        exit_row(out, row);
     }
     let _ = writeln!(
         out,
@@ -164,73 +169,86 @@ fn code_page(out: &mut String, page: &CodePage) {
     }
 }
 
-impl HelpError {
-    /// The error as `ldh help` prints it, ending in a newline.
-    pub fn text(&self) -> String {
-        let mut out = String::new();
-        match self {
-            HelpError::UnknownTopic { word, near, topics } => {
-                let _ = writeln!(
-                    out,
-                    "unknown help topic `{}`{}",
-                    shown(word),
-                    did_you_mean(near, "ldh help ")
-                );
-                wrapped(&mut out, "topics: ", topics);
-                out.push_str("also: ldh help recipes, ldh help codes, ldh help <CODE>\n");
-            }
-            HelpError::UnknownRecipeWord { word, near, goals } => {
-                let near: Vec<&str> = near.iter().map(String::as_str).collect();
-                let _ = writeln!(
-                    out,
-                    "no recipe matches `{}`{}",
-                    shown(word),
-                    did_you_mean(&near, "ldh help recipes ")
-                );
-                out.push_str("recipes:\n");
-                rows(&mut out, goals);
-            }
-            HelpError::UnknownCode { word, near, .. } => {
-                let _ = writeln!(
-                    out,
-                    "unknown code `{word}`{}",
-                    did_you_mean(near, "ldh help ")
-                );
-                // The catalog grows with every round, so the text names the
-                // page that lists it rather than printing it; --json carries it.
-                out.push_str(
-                    "codes start D- (errors), W- (warnings) or L- (lints);\n\
-                     ldh help codes lists them all\n",
-                );
-            }
-            HelpError::NotBuilt { layer } => not_built(&mut out, layer),
-            HelpError::ExtraWords { extra, usage } => {
-                let extra: Vec<&str> = extra.iter().map(|w| shown(w)).collect();
-                let _ = writeln!(out, "too many words: `{}`", extra.join(" "));
-                let _ = writeln!(out, "usage: {usage}");
-            }
-        }
-        out
-    }
-}
+/// What every help layer's not-built remedy offers instead.
+const FOR_NOW: &str = "`ldh help` lists the topics; `ldh help recipes` the recipes";
 
-fn not_built(out: &mut String, layer: &Layer) {
-    match layer {
-        Layer::Std => {
-            out.push_str("ldh help std is not built yet: it comes with the standard library\n")
-        }
-        Layer::Schema => out.push_str(
-            "ldh help schema is not built yet: the schemas come with the verbs that print them\n",
-        ),
-        Layer::Verb { verb } => {
-            let _ = writeln!(
-                out,
-                "ldh {verb} is not built yet, so neither is its page (ldh help {verb})"
-            );
-            let _ = writeln!(out, "built verbs: {}", Verb::built().join(", "));
+impl HelpError {
+    /// The CLI error code: every help error is a usage error.
+    pub const fn code(&self) -> ErrorCode {
+        match self {
+            HelpError::NotBuilt { .. } => ErrorCode::NotBuilt,
+            _ => ErrorCode::BadRequest,
         }
     }
-    out.push_str("for now: ldh help lists the topics; ldh help recipes the recipes\n");
+
+    /// What happened, on one line.
+    pub fn message(&self) -> String {
+        match self {
+            HelpError::UnknownTopic { word, .. } => format!("no help topic `{}`", shown(word)),
+            HelpError::UnknownRecipeWord { word, .. } => {
+                format!("no recipe matches `{}`", shown(word))
+            }
+            HelpError::UnknownCode { word, .. } => format!("no code `{word}`"),
+            HelpError::NotBuilt { layer } => match layer {
+                Layer::Std => {
+                    "ldh help std is not built yet: it comes with the standard library".into()
+                }
+                Layer::Schema => "ldh help schema is not built yet: the schemas come with the \
+                                  verbs that print them"
+                    .into(),
+                Layer::Verb { verb } => {
+                    format!("ldh {verb} is not built yet, so neither is its page")
+                }
+            },
+            HelpError::ExtraWords { extra, .. } => {
+                let extra: Vec<&str> = extra.iter().map(|w| shown(w)).collect();
+                format!("too many words: `{}`", extra.join(" "))
+            }
+        }
+    }
+
+    /// The next command, on one line: the nearest names first, then the
+    /// full list, as gbcli's remedies give them.
+    pub fn remedy(&self) -> String {
+        match self {
+            HelpError::UnknownTopic { near, topics, .. } => format!(
+                "{}topics: {}; also `ldh help recipes`, `ldh help codes`, `ldh help CODE`",
+                did_you_mean(near, "ldh help "),
+                topics.join(", ")
+            ),
+            HelpError::UnknownRecipeWord { near, goals, .. } => {
+                let near: Vec<&str> = near.iter().map(String::as_str).collect();
+                let names: Vec<&str> = goals.iter().map(|g| g.name).collect();
+                format!(
+                    "{}recipes: {}; `ldh help recipes` lists their goals",
+                    did_you_mean(&near, "ldh help recipes "),
+                    names.join(", ")
+                )
+            }
+            // The catalog grows with every round, so the remedy names the
+            // page that lists it rather than printing it.
+            HelpError::UnknownCode { near, .. } => format!(
+                "{}codes start D- (errors), W- (warnings) or L- (lints); `ldh help codes` \
+                 lists them all",
+                did_you_mean(near, "ldh help ")
+            ),
+            HelpError::NotBuilt {
+                layer: Layer::Verb { .. },
+            } => format!("built verbs: {}; {FOR_NOW}", Verb::built().join(", ")),
+            HelpError::NotBuilt { .. } => FOR_NOW.into(),
+            HelpError::ExtraWords { usage, .. } => format!("usage: {usage}"),
+        }
+    }
+
+    /// The error as `ldh` prints it: `ldh: CODE: message`, then `remedy:`.
+    pub fn text(&self) -> String {
+        format!(
+            "ldh: {}: {}\nremedy: {}\n",
+            self.code().name(),
+            self.message(),
+            self.remedy()
+        )
+    }
 }
 
 /// A word as an error echoes it: an empty one as `""`, so it stays visible.
@@ -238,35 +256,62 @@ fn shown(word: &str) -> &str {
     if word.is_empty() { "\"\"" } else { word }
 }
 
-/// `; did you mean `a` or `b`?` when there are near names, else nothing.
+/// `did you mean `a` or `b`? ` when there are near names, else nothing.
 fn did_you_mean(near: &[&str], prefix: &str) -> String {
     if near.is_empty() {
         return String::new();
     }
     let quoted: Vec<String> = near.iter().map(|n| format!("`{prefix}{n}`")).collect();
-    format!("; did you mean {}?", quoted.join(" or "))
+    format!("did you mean {}? ", quoted.join(" or "))
 }
 
-/// `label` then `items` comma-separated, wrapped at [`WIDTH`] with the
-/// continuation lines indented two spaces.
-fn wrapped(out: &mut String, label: &str, items: &[&str]) {
-    let mut line = label.to_owned();
-    for (i, item) in items.iter().enumerate() {
-        let piece = if i + 1 < items.len() {
-            format!("{item},")
-        } else {
-            (*item).to_owned()
-        };
-        let fresh = line.len() == label.len() || line == "  ";
-        if !fresh && line.len() + 1 + piece.len() > WIDTH {
+/// `first` then `text` word-wrapped at [`WIDTH`], continuation lines
+/// indented by `indent` spaces: an exit row of a page.
+fn wrapped_row(out: &mut String, first: &str, text: &str, indent: usize) {
+    let mut line = first.to_owned();
+    let mut fresh = true;
+    for word in text.split_whitespace() {
+        if !fresh && line.chars().count() + 1 + word.chars().count() > WIDTH {
             let _ = writeln!(out, "{line}");
-            line = "  ".to_owned();
-        } else if !fresh {
+            line = " ".repeat(indent);
+            fresh = true;
+        }
+        if !fresh {
             line.push(' ');
         }
-        line.push_str(&piece);
+        line.push_str(word);
+        fresh = false;
     }
     let _ = writeln!(out, "{line}");
+}
+
+/// One exit row: the code, its meaning, and the CLI error codes it has.
+fn exit_row(out: &mut String, row: &ExitCodeRow) {
+    let mut text = row.meaning.to_owned();
+    if !row.errors.is_empty() {
+        text.push(':');
+        for e in &row.errors {
+            text.push(' ');
+            text.push_str(e.code);
+            if let Some(gloss) = e.gloss {
+                text.push_str(&format!(" ({gloss})"));
+            }
+        }
+    }
+    wrapped_row(out, &format!("  {}  ", row.code), &text, 5);
+}
+
+/// The end of a recipe's `Run:` line when its verb is not built yet, so the
+/// command is not mistaken for one that works today; on the same line, to
+/// keep the recipe within its line budget.
+fn not_built_note(run: &str) -> String {
+    match run.split_whitespace().nth(1).and_then(Verb::from_name) {
+        Some(verb) if !verb.is_built() => format!(
+            "  (ldh {} is not built yet; ldh check checks the code for now)",
+            verb.name()
+        ),
+        _ => String::new(),
+    }
 }
 
 /// `label` then `items`, each but the last followed by `sep` trimmed of

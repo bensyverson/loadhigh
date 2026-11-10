@@ -77,18 +77,22 @@ pub fn render(diagnostic: &Diagnostic, color: Color) -> String {
     out
 }
 
-/// One edit of a `fix:` line, in S6's form.
+/// One edit of a `fix:` line, in S6's form. Trailing whitespace of the
+/// edit's text is not shown: an edit that takes a word's following space
+/// with it (`await `) would otherwise end the line, or meet the `; ` that
+/// joins edits, with a space no reader can see; `--json` keeps it exactly.
 fn edit(edit: &Edit) -> String {
     let at = &edit.span;
     let (old, new) = (one_line(&edit.old), one_line(&edit.replacement));
     let file = one_line(&at.file);
-    if old.is_empty() {
+    let shown = if old.is_empty() {
         format!("{file}:{}:{} insert {new}", at.line, at.col)
     } else if new.is_empty() {
         format!("{file}:{} delete {old}", at.line)
     } else {
         format!("{file}:{} {old} → {new}", at.line)
-    }
+    };
+    shown.trim_end().to_owned()
 }
 
 /// `text` with each line break written as an escape, so it stays on one line.

@@ -123,7 +123,9 @@ fn ldh_help_json_prints_the_typed_page_on_one_line() {
         let out = stdout(&o);
         assert_eq!(out.lines().count(), 1, "{out}");
         let v: serde_json::Value = serde_json::from_str(&out).unwrap();
-        assert_eq!(v["kind"], "codes");
+        assert_eq!(v["ok"], true);
+        assert_eq!(v["result"]["kind"], "codes");
+        assert_eq!(v["warnings"], serde_json::json!([]));
     }
 }
 
@@ -136,8 +138,14 @@ fn an_unknown_help_name_is_exit_2_on_stderr() {
     assert_eq!(stderr(&o), help(&["trap"]).unwrap_err().text());
     let o = ldh(&dir, &["help", "--json", "trap"]);
     exits(&o, 2);
+    let e = help(&["trap"]).unwrap_err();
+    assert_eq!(stderr(&o), e.text());
     let v: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
-    assert_eq!(v["kind"], "unknown-topic");
+    assert_eq!(v["ok"], false);
+    assert_eq!(v["error"]["code"], "bad_request");
+    assert_eq!(v["error"]["exit"], 2);
+    assert_eq!(v["error"]["message"], e.message());
+    assert_eq!(v["error"]["remedy"], e.remedy());
 }
 
 #[test]
@@ -169,7 +177,7 @@ fn an_unbuilt_verb_says_so_and_exits_2() {
         assert!(stdout(&o).is_empty(), "{args:?}");
         let verb = args[0];
         assert!(
-            stderr(&o).starts_with(&format!("ldh {verb} is not built yet")),
+            stderr(&o).starts_with(&format!("ldh: not_built: ldh {verb} is not built yet")),
             "{}",
             stderr(&o)
         );
@@ -184,10 +192,9 @@ fn an_unknown_verb_is_exit_2_with_the_verb_list() {
     assert!(stdout(&o).is_empty());
     assert_eq!(
         stderr(&o),
-        "ldh: unknown verb `frob`\n\
-         verbs: help, doctor, version, check, lint, budget, ir, assets, new, fmt, fix,\n  \
-         run, test, build, trace, oracle, measure\n\
-         remedy: ldh (no arguments) shows what each does\n"
+        "ldh: bad_request: unknown verb `frob`\n\
+         remedy: `ldh` lists the verbs: help, doctor, version, check, lint, budget, ir, \
+         assets, new, fmt, fix, run, test, build, trace, oracle, measure\n"
     );
 }
 
@@ -199,7 +206,7 @@ fn check_a_clean_file_prints_its_rev_and_exits_0() {
     write(&dir, "clean.ldh", CLEAN);
     let o = ldh(&dir, &["check", "clean.ldh"]);
     exits(&o, 0);
-    assert_eq!(stdout(&o), "rev: clean.ldh h-acc05ce474412a07\n");
+    assert_eq!(stdout(&o), "rev clean.ldh h-acc05ce474412a07\n");
     assert!(stderr(&o).is_empty());
 }
 
@@ -213,8 +220,8 @@ fn check_a_failing_file_prints_the_diagnostic_and_exits_1() {
         stdout(&o),
         "bad.ldh:3:1 in task bump: error[D-TASK-NEVER-WAITS]: task bump never reaches a wait on any path\n\
          \x20 remedy: declare it proc; call it without await\n\
-         \x20 fix: bad.ldh:3 task → proc; bad.ldh:8 delete await \n\
-         rev: bad.ldh h-281cff8ebd1c2d28\n"
+         \x20 fix: bad.ldh:3 task → proc; bad.ldh:8 delete await\n\
+         rev bad.ldh h-281cff8ebd1c2d28\n"
     );
     assert!(stderr(&o).is_empty());
 }
@@ -249,10 +256,10 @@ fn check_a_directory_checks_every_ldh_file_under_it_but_hidden_ones() {
     let o = ldh(&dir, &["check", "pong"]);
     exits(&o, 0);
     let out = stdout(&o);
-    let revs: Vec<&str> = out.lines().filter(|l| l.starts_with("rev: ")).collect();
+    let revs: Vec<&str> = out.lines().filter(|l| l.starts_with("rev ")).collect();
     assert_eq!(revs.len(), 2, "{out}");
-    assert!(revs[0].starts_with("rev: game.ldh h-"), "{out}");
-    assert!(revs[1].starts_with("rev: src/more.ldh h-"), "{out}");
+    assert!(revs[0].starts_with("rev pong/game.ldh h-"), "{out}");
+    assert!(revs[1].starts_with("rev pong/src/more.ldh h-"), "{out}");
 }
 
 #[test]
@@ -273,11 +280,16 @@ fn check_json_groups_by_severity_and_carries_each_files_rev() {
     let out = stdout(&o);
     assert_eq!(out.lines().count(), 1, "{out}");
     let v: serde_json::Value = serde_json::from_str(&out).unwrap();
-    assert_eq!(v["files"][0]["file"], "bad.ldh");
-    assert!(v["files"][0]["rev"].as_str().unwrap().starts_with("h-"));
-    assert_eq!(v["errors"][0]["code"], "D-TASK-NEVER-WAITS");
-    assert_eq!(v["warnings"].as_array().unwrap().len(), 0);
-    assert_eq!(v["lints"].as_array().unwrap().len(), 0);
+    assert_eq!(v["ok"], true);
+    assert_eq!(v["warnings"], serde_json::json!([]));
+    let r = &v["result"];
+    assert_eq!(r["target"], "dmg");
+    assert_eq!(r["files"][0]["file"], "bad.ldh");
+    assert!(r["files"][0]["rev"].as_str().unwrap().starts_with("h-"));
+    assert_eq!(r["errors"][0]["code"], "D-TASK-NEVER-WAITS");
+    assert_eq!(r["warnings"].as_array().unwrap().len(), 0);
+    assert_eq!(r["lints"].as_array().unwrap().len(), 0);
+    assert!(stderr(&o).is_empty());
 }
 
 #[test]
@@ -290,24 +302,28 @@ fn check_load_and_usage_errors_exit_4_and_2_on_stderr() {
         (
             &["check", "nosuch"][..],
             4,
-            "ldh check: no file or directory `nosuch`\n",
+            "ldh: source_unreadable: no file or directory `nosuch`\n",
         ),
         (
             &["check", "empty"][..],
             4,
-            "ldh check: no .ldh file under `empty`\n",
+            "ldh: source_unreadable: no .ldh file under `empty`\n",
         ),
         (
             &["check", "readme.txt"][..],
             2,
-            "ldh check: `readme.txt` is not a .ldh file\n",
+            "ldh: bad_request: `readme.txt` is not a .ldh file\n",
         ),
         (
             &["check", "a.ldh", "b.ldh"][..],
             2,
-            "ldh check: one PATH only; got `b.ldh` too\n",
+            "ldh: bad_request: `ldh check` takes one PATH; got `b.ldh` too\n",
         ),
-        (&["check", "--nope"][..], 2, "ldh check: no flag --nope\n"),
+        (
+            &["check", "--nope"][..],
+            2,
+            "ldh: bad_request: `ldh check` has no flag --nope\n",
+        ),
     ] {
         let o = ldh(&dir, args);
         exits(&o, code);

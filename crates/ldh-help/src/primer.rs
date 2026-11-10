@@ -15,7 +15,7 @@ const WIDTH: usize = 78;
 
 /// The first command 07 gives, once `new` and `run` are built; until then
 /// the first command is one this `ldh` runs.
-const FIRST: &str = "ldh new mygame && ldh run mygame --ticks 120 --shot first.png";
+const FIRST: &str = "ldh new mygame && ldh run mygame --logic-ticks 120 --shot first.png";
 const FIRST_FOR_NOW: &str = "ldh check game.ldh    (or a game directory; default .)";
 
 /// The primer, ending in a newline.

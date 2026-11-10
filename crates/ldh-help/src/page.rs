@@ -113,9 +113,20 @@ impl From<Fixability> for FixKind {
     }
 }
 
-/// One row of the house exit-code table.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+/// One row of the house exit-code table: on `ldh help exit-codes`, with the
+/// CLI error codes that end with it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ExitCodeRow {
     pub code: u8,
     pub meaning: &'static str,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub errors: Vec<ErrorCodeRow>,
+}
+
+/// A CLI error code under its exit, and what it covers when the name alone
+/// does not say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct ErrorCodeRow {
+    pub code: &'static str,
+    pub gloss: Option<&'static str>,
 }

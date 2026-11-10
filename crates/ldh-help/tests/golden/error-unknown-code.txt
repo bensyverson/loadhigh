@@ -1,3 +1,2 @@
-unknown code `D-LOOP-UNBOUNDE`; did you mean `ldh help D-LOOP-UNBOUNDED`?
-codes start D- (errors), W- (warnings) or L- (lints);
-ldh help codes lists them all
+ldh: bad_request: no code `D-LOOP-UNBOUNDE`
+remedy: did you mean `ldh help D-LOOP-UNBOUNDED`? codes start D- (errors), W- (warnings) or L- (lints); `ldh help codes` lists them all

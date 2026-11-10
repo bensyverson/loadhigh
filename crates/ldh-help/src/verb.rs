@@ -155,45 +155,61 @@ const fn exit(code: ExitCode, meaning: &'static str) -> ExitCodeRow {
     ExitCodeRow {
         code: code.code(),
         meaning,
+        errors: Vec::new(),
     }
 }
 
 const JSON: Flag = Flag {
     name: "--json",
-    help: "print the typed result as one line of JSON instead of text",
+    help: "print {ok, result | error, warnings} as one line of JSON instead of text",
 };
 
 fn check_page() -> VerbPage {
     VerbPage {
         verb: "check",
         summary: "parse and type a game, and print its diagnostics",
-        usage: "ldh check [PATH] [--deny-warnings] [--json]",
+        usage: "ldh check [PATH] [--target T] [--deny-warnings] [--color] [--json] [--]",
         body: "\
 PATH is a game directory (default .), whose .ldh files, in every folder
-but hidden ones, are checked together as one game, or a single .ldh file.
-Each diagnostic gives the file, line and column, the item it is in, its
-code, the message and a remedy: FILE:LINE:COL in ITEM: error[CODE]: ...
-ldh help CODE explains a code. Then one rev: line per file gives its
-content hash.",
+but hidden ones and through folder links, are checked together as one
+game, or a single .ldh file. Files are named from where ldh runs, so
+every name opens from there. Each diagnostic gives the file, line and
+column, the item it is in when there is one, its code, the message and a
+remedy: FILE:LINE:COL[ in ITEM]: error[CODE]: ... ldh help CODE explains
+a code. Then one rev FILE h-... line per file gives its content hash. A
+PATH that starts with - goes after --.",
         class: Class::Read,
         needs: "never changes a file; needs no build",
         flags: vec![
+            Flag {
+                name: "--target T",
+                help: "the machine to check for (default: the game's target:); this ldh builds dmg",
+            },
             Flag {
                 name: "--deny-warnings",
                 help: "count warnings as errors; they print as error[W-...]",
             },
             Flag {
+                name: "--color",
+                help: "color the severity labels with ANSI escapes",
+            },
+            Flag {
                 name: "--json",
-                help: "print {files, errors, warnings, lints} as one line of JSON",
+                help: "print {ok, result: {target, files, errors, warnings, lints}, warnings} as one line",
             },
         ],
         exits: vec![
             exit(ExitCode::Success, "no errors; warnings never change it"),
             exit(ExitCode::No, "at least one error"),
-            exit(ExitCode::Usage, "an unknown flag, or more than one PATH"),
+            exit(
+                ExitCode::Usage,
+                "an unknown flag, more than one PATH, a file that is not .ldh, or a \
+                 --target this ldh does not build or the game does not declare",
+            ),
             exit(
                 ExitCode::Unreadable,
-                "PATH is missing or unreadable, or holds no .ldh file",
+                "PATH is missing or unreadable, holds no .ldh file, or a folder link \
+                 loops; or the game's target: is not one this ldh builds",
             ),
         ],
         example: Worked {
@@ -210,10 +226,11 @@ fn help_page() -> VerbPage {
         usage: "ldh help [TOPIC | recipes [WORD] | codes | CODE | VERB] [--json]",
         body: "\
 ldh help lists the topics. ldh help recipes lists goals, and ldh help
-recipes WORD prints the recipes it matches in full. ldh help codes lists
-every diagnostic code, and ldh help CODE (as ldh help D-LOOP-UNBOUNDED)
-explains one. ldh help VERB is the same page as ldh VERB --help. Names are
-read without case; an unknown one is exit 2 with the nearest names.",
+recipes WORD prints the recipes it matches in full; ldh recipes is the
+same. ldh help codes lists every diagnostic code, and ldh help CODE (as
+ldh help D-LOOP-UNBOUNDED) explains one. ldh help VERB is the same page as
+ldh VERB --help. Names are read without case; an unknown one is exit 2
+with the nearest names.",
         class: Class::Help,
         needs: "no game, build or network needed",
         flags: vec![JSON],

@@ -7,7 +7,7 @@ mod common;
 use std::fs;
 use std::path::Path;
 
-use ldh_help::{ExitCode, HelpError, Layer, Page, USAGE_EXIT, Verb, help, primer};
+use ldh_help::{ErrorCode, ExitCode, HelpError, Layer, Page, USAGE_EXIT, Verb, help, primer};
 
 fn golden(name: &str) -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -105,9 +105,84 @@ fn an_unknown_topic_with_nothing_near_still_lists_the_topics() {
     };
     assert!(near.is_empty());
     assert!(
-        e.text().starts_with("unknown help topic `zzzzzz`\n"),
+        e.text()
+            .starts_with("ldh: bad_request: no help topic `zzzzzz`\nremedy: topics: types,"),
         "{}",
         e.text()
+    );
+}
+
+#[test]
+fn every_help_error_is_one_coded_line_and_a_remedy() {
+    for words in [
+        &["trap"][..],
+        &["recipes", "countdwn"][..],
+        &["D-NOPE"][..],
+        &["std"][..],
+        &["schema", "ir"][..],
+        &["run"][..],
+        &["types", "more"][..],
+    ] {
+        let e = error(words);
+        let text = e.text();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 2, "{text}");
+        let code = e.code();
+        assert_eq!(
+            lines[0],
+            format!("ldh: {}: {}", code.name(), e.message()),
+            "{words:?}"
+        );
+        assert_eq!(lines[1], format!("remedy: {}", e.remedy()), "{words:?}");
+        assert!(text.ends_with('\n'));
+        assert_eq!(code.exit(), ExitCode::Usage, "{words:?}");
+    }
+    assert_eq!(error(&["run"]).code(), ErrorCode::NotBuilt);
+    assert_eq!(error(&["std"]).code(), ErrorCode::NotBuilt);
+    assert_eq!(error(&["trap"]).code(), ErrorCode::BadRequest);
+}
+
+#[test]
+fn every_error_code_is_listed_under_its_exit() {
+    let Page::ExitCodes { rows } = page(&["exit-codes"]) else {
+        panic!("exit-codes");
+    };
+    for code in ErrorCode::ALL {
+        let row = rows
+            .iter()
+            .find(|r| r.code == code.exit().code())
+            .expect("a row per exit");
+        assert!(
+            row.errors.iter().any(|e| e.code == code.name()),
+            "{} under exit {}",
+            code.name(),
+            row.code
+        );
+    }
+    let v = serde_json::to_value(page(&["exit-codes"])).unwrap();
+    assert_eq!(v["rows"][2]["errors"][0]["code"], "bad_request");
+}
+
+#[test]
+fn error_codes_are_snake_case_and_bad_request_is_gbclis() {
+    for code in ErrorCode::ALL {
+        let name = code.name();
+        assert!(
+            name.chars().all(|c| c.is_ascii_lowercase() || c == '_'),
+            "{name}"
+        );
+    }
+    assert_eq!(ErrorCode::BadRequest.name(), "bad_request");
+    assert_eq!(ErrorCode::BadRequest.exit(), ExitCode::Usage);
+    assert_eq!(ErrorCode::SourceUnreadable.exit(), ExitCode::Unreadable);
+}
+
+#[test]
+fn a_recipe_whose_command_is_not_built_says_so() {
+    let text = page(&["recipes", "countdown"]).text();
+    assert!(
+        text.contains("(ldh run is not built yet; ldh check checks the code for now)"),
+        "{text}"
     );
 }
 
@@ -288,7 +363,7 @@ fn a_built_verb_has_a_page_with_usage_flags_exits_and_an_example() {
     assert_eq!(v["kind"], "verb");
     assert_eq!(v["verb"], "check");
     assert_eq!(v["class"], "read");
-    assert_eq!(v["flags"][0]["name"], "--deny-warnings");
+    assert_eq!(v["flags"][0]["name"], "--target T");
 }
 
 #[test]

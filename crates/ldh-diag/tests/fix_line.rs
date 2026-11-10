@@ -36,6 +36,31 @@ fn s6_program_01_two_edits_share_one_line() {
     );
 }
 
+/// The checker deletes `await ` with its space, so the next token closes
+/// up; the line shows the word and never ends in a space (the CLI audit's
+/// trailing-space observation).
+#[test]
+fn a_deletion_with_trailing_space_prints_no_trailing_space() {
+    let d = Diagnostic::new(Code::TaskNeverWaits, span("01.ldh", 90, 94, 8, 1), "m")
+        .with_fix(span("01.ldh", 90, 94, 8, 1), "task", "proc")
+        .unwrap()
+        .with_fix(span("01.ldh", 200, 206, 15, 3), "await ", "")
+        .unwrap();
+    assert_eq!(
+        fix_line(&d).as_deref(),
+        Some("  fix: 01.ldh:8 task → proc; 01.ldh:15 delete await")
+    );
+    let d = Diagnostic::new(Code::TaskNeverWaits, span("01.ldh", 200, 206, 15, 3), "m")
+        .with_fix(span("01.ldh", 200, 206, 15, 3), "await ", "")
+        .unwrap()
+        .with_fix(span("01.ldh", 90, 94, 8, 1), "task", "proc")
+        .unwrap();
+    assert_eq!(
+        fix_line(&d).as_deref(),
+        Some("  fix: 01.ldh:15 delete await; 01.ldh:8 task → proc")
+    );
+}
+
 #[test]
 fn s6_program_09_a_line_break_in_the_old_text_prints_as_backslash_n() {
     let old = "}\n    else";

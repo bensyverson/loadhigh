@@ -5,6 +5,7 @@
 use ldh_diag::{Code, Diagnostic};
 
 use super::Parser;
+use super::depth::NESTING_LIMIT;
 use super::exprs::or_expr;
 use crate::cst::Checkpoint;
 use crate::syntax_kind::NodeKind as N;
@@ -92,8 +93,11 @@ pub(super) fn conditional(p: &mut Parser, start: usize, cp: Checkpoint, form: Co
     )
     .expect("08's template");
     // The rewrite is built from the operands' text, so it would drop a
-    // comment between them.
-    if !p.comment_within(start, end) {
+    // comment between them. Its else-if chain nests one `if` per link, so
+    // past the nesting limit it would not parse; the chain itself is capped
+    // only by the deeper tree limit.
+    let rewrite_fits = p.depth + arms.len() <= NESTING_LIMIT;
+    if rewrite_fits && !p.comment_within(start, end) {
         let ifs: Vec<String> = arms
             .iter()
             .map(|(c, a)| format!("if {c} {{ {a} }}"))

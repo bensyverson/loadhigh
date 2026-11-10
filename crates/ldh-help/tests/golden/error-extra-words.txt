@@ -1,2 +1,2 @@
-too many words: `more`
-usage: ldh help <topic>
+ldh: bad_request: too many words: `more`
+remedy: usage: ldh help <topic>

@@ -28,6 +28,7 @@ mod args;
 mod binary;
 mod builtins;
 mod check;
+mod check_sources;
 mod effects;
 mod exclusivity;
 mod expr;
@@ -38,12 +39,20 @@ mod mismatch;
 mod nearest;
 mod patterns;
 mod program;
+mod sources;
 mod symbols;
 pub mod ty;
 mod write;
 
+pub use check_sources::{
+    CheckOptions, DEFAULT_TARGET, SourceFile, SourcesReport, TargetError, check_sources,
+};
 pub use effects::{Device, EffectFacts, Effects, Target, Waits};
 pub use program::{CheckedProgram, NodeKey, Resolution};
+pub use sources::{
+    DirId, Entry, EntryKind, ListError, Listing, SOURCE_EXTENSION, file_name, is_source_name,
+    name_under, source_files,
+};
 pub use symbols::{CallableSig, Def, FieldSig, KindSig, Symbols, VariantSig};
 
 /// The result of checking a program: the typed program and its diagnostics,

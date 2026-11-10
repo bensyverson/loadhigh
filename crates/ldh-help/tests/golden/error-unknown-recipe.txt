@@ -1,5 +1,2 @@
-no recipe matches `countdwn`; did you mean `ldh help recipes countdown` or `ldh help recipes count`?
-recipes:
-  wait       Wait for a button
-  countdown  Count down and show it
-  pool       Spawn from a pool and kill
+ldh: bad_request: no recipe matches `countdwn`
+remedy: did you mean `ldh help recipes countdown` or `ldh help recipes count`? recipes: wait, countdown, pool; `ldh help recipes` lists their goals

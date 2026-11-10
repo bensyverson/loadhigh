@@ -18,4 +18,4 @@ A scene field counts down once a second; the loop redraws it and ends at zero.
 
   start Play
 
-Run: ldh run countdown.ldh --ticks 330 --shot countdown.png
+Run: ldh run countdown.ldh --ticks 330 --shot countdown.png  (ldh run is not built yet; ldh check checks the code for now)

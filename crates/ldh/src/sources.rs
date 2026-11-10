@@ -1,23 +1,13 @@
-//! Which files a PATH means, read: the one place `ldh` reads source files
-//! (a host crate; 07 ▸ Portability keeps the core crates free of I/O).
-//!
-//! A PATH is a game directory or one `.ldh` file (07 ▸ Verbs). A directory
-//! means every `.ldh` file under it, in every folder but hidden ones (a name
-//! starting with `.`, such as `.ldh/` or `.gbcli/`), sorted by path, each
-//! named relative to the directory with `/` separators, as diagnostics name
-//! files (ldh-diag ▸ Span). A file is named as the user typed it.
+//! Reading the sources a PATH means: the one place `ldh` reads source files
+//! (a host crate; 07 ▸ Portability keeps the core crates free of I/O). Which
+//! files a PATH means, and what each is named, is `ldh-check`'s policy
+//! ([`ldh_check::source_files`]); this module only lists folders, follows
+//! links and reads files for it.
 
 use std::fs;
 use std::path::Path;
 
-use ldh_help::ExitCode;
-
-/// One source file: its name in diagnostics, and its text.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Source {
-    pub name: String,
-    pub text: String,
-}
+use ldh_check::{DirId, Entry, EntryKind, ListError, Listing, SourceFile};
 
 /// Why a PATH gave no sources.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,9 +19,6 @@ pub enum LoadError {
     NotLdh {
         path: String,
     },
-    NoSources {
-        dir: String,
-    },
     Unreadable {
         path: String,
         why: String,
@@ -39,109 +26,77 @@ pub enum LoadError {
     NotUtf8 {
         path: String,
     },
+    /// The directory's file list could not be made.
+    List(ListError<String>),
 }
 
-const EXTENSION: &str = "ldh";
-
-/// The sources `path` means.
-pub fn load(path: &str) -> Result<Vec<Source>, LoadError> {
-    let at = Path::new(path);
-    let meta = fs::metadata(at).map_err(|e| match e.kind() {
+/// The sources `path` means, named as `ldh-check` names them.
+pub fn load(path: &str) -> Result<Vec<SourceFile>, LoadError> {
+    let meta = fs::metadata(path).map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => LoadError::Missing { path: path.into() },
         _ => unreadable(path, &e),
     })?;
-    if meta.is_file() {
-        if at.extension().is_none_or(|x| x != EXTENSION) {
-            return Err(LoadError::NotLdh { path: path.into() });
+    if !meta.is_dir() {
+        let name = ldh_check::file_name(path);
+        let file = Path::new(path).file_name().and_then(|n| n.to_str());
+        if !file.is_some_and(ldh_check::is_source_name) {
+            return Err(LoadError::NotLdh { path: name });
         }
-        return Ok(vec![read(at, path.to_owned(), path)?]);
+        return Ok(vec![read(path, name)?]);
     }
-    let mut names = Vec::new();
-    walk(at, "", path, &mut names)?;
-    if names.is_empty() {
-        return Err(LoadError::NoSources { dir: path.into() });
-    }
-    names.sort();
+    let root = dir_id(path).map_err(|e| unreadable(path, &e))?;
+    let names = ldh_check::source_files(path, root, &mut Folders).map_err(LoadError::List)?;
     names
         .into_iter()
-        .map(|name| {
-            let shown = format!("{}/{name}", path.trim_end_matches('/'));
-            read(&at.join(&name), name, &shown)
-        })
+        .map(|name| read(&name, name.clone()))
         .collect()
 }
 
-/// Pushes the `.ldh` files under `dir` onto `out`, as paths relative to the
-/// top directory with `prefix` before them. Symbolic links to folders are
-/// not followed, so a link cycle cannot loop.
-fn walk(dir: &Path, prefix: &str, shown: &str, out: &mut Vec<String>) -> Result<(), LoadError> {
-    let entries = fs::read_dir(dir).map_err(|e| unreadable(shown, &e))?;
-    for entry in entries {
-        let entry = entry.map_err(|e| unreadable(shown, &e))?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') {
-            continue;
+/// The file system, listed for `ldh-check`'s policy: a link is followed, so
+/// it lists as what it leads to; a link that leads nowhere lists as a file,
+/// so a dangling `.ldh` link fails to read under its own name.
+struct Folders;
+
+impl Listing for Folders {
+    type Error = String;
+
+    fn list(&mut self, dir: &str) -> Result<Vec<Entry>, String> {
+        let mut out = Vec::new();
+        for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let path = entry.path();
+            let kind = match fs::metadata(&path) {
+                Ok(m) if m.is_dir() => {
+                    EntryKind::Dir(dir_id(&path.to_string_lossy()).map_err(|e| e.to_string())?)
+                }
+                _ => EntryKind::File,
+            };
+            out.push(Entry {
+                name: entry.file_name().to_string_lossy().into_owned(),
+                kind,
+            });
         }
-        let rel = format!("{prefix}{name}");
-        let kind = entry.file_type().map_err(|e| unreadable(&rel, &e))?;
-        if kind.is_dir() {
-            walk(&entry.path(), &format!("{rel}/"), shown, out)?;
-        } else if Path::new(&name).extension().is_some_and(|x| x == EXTENSION) {
-            out.push(rel);
-        }
+        Ok(out)
     }
-    Ok(())
 }
 
-/// Reads the file at `at` as the source `name`; `shown` names it in errors.
-fn read(at: &Path, name: String, shown: &str) -> Result<Source, LoadError> {
-    let bytes = fs::read(at).map_err(|e| unreadable(shown, &e))?;
-    let text = String::from_utf8(bytes).map_err(|_| LoadError::NotUtf8 {
-        path: shown.to_owned(),
-    })?;
-    Ok(Source { name, text })
+/// A folder's identity however it is reached: its canonical path.
+fn dir_id(path: &str) -> std::io::Result<DirId> {
+    let canonical = fs::canonicalize(path)?;
+    Ok(DirId(canonical.to_string_lossy().into_owned()))
+}
+
+/// Reads the file at `path` as the source `name`.
+fn read(path: &str, name: String) -> Result<SourceFile, LoadError> {
+    let bytes = fs::read(path).map_err(|e| unreadable(&name, &e))?;
+    let text = String::from_utf8(bytes).map_err(|_| LoadError::NotUtf8 { path: name.clone() })?;
+    Ok(SourceFile { name, text })
 }
 
 fn unreadable(path: &str, e: &std::io::Error) -> LoadError {
     LoadError::Unreadable {
-        path: path.to_owned(),
+        path: ldh_check::file_name(path),
         why: e.to_string(),
-    }
-}
-
-impl LoadError {
-    pub const fn exit_code(&self) -> ExitCode {
-        match self {
-            LoadError::NotLdh { .. } => ExitCode::Usage,
-            _ => ExitCode::Unreadable,
-        }
-    }
-
-    /// The error as `verb` prints it on stderr, with a remedy.
-    pub fn text(&self, verb: &str) -> String {
-        let (what, remedy) = match self {
-            LoadError::Missing { path } => (
-                format!("no file or directory `{path}`"),
-                "give a game directory or a .ldh file; with no PATH, ldh uses .",
-            ),
-            LoadError::NotLdh { path } => (
-                format!("`{path}` is not a .ldh file"),
-                "give a game directory or a .ldh file",
-            ),
-            LoadError::NoSources { dir } => (
-                format!("no .ldh file under `{dir}`"),
-                "give the game's directory, or a .ldh file (hidden folders are skipped)",
-            ),
-            LoadError::Unreadable { path, why } => (
-                format!("cannot read `{path}`: {why}"),
-                "check the path's permissions",
-            ),
-            LoadError::NotUtf8 { path } => (
-                format!("`{path}` is not UTF-8 text"),
-                "save the file as UTF-8",
-            ),
-        };
-        format!("ldh {verb}: {what}\nremedy: {remedy}\n")
     }
 }
 
@@ -157,89 +112,60 @@ mod tests {
         dir
     }
 
-    fn write(dir: &Path, rel: &str, text: &str) {
+    fn write(dir: &Path, rel: &str, text: &[u8]) {
         let path = dir.join(rel);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
     }
 
-    fn names(sources: &[Source]) -> Vec<&str> {
-        sources.iter().map(|s| s.name.as_str()).collect()
+    fn s(p: &Path) -> String {
+        p.to_string_lossy().into_owned()
     }
 
     #[test]
-    fn a_file_is_itself_named_as_typed() {
-        let dir = scratch("file");
-        write(&dir, "a.ldh", "var a: u8 = 1\n");
-        let path = dir.join("a.ldh").to_string_lossy().into_owned();
-        let sources = load(&path).unwrap();
-        assert_eq!(names(&sources), [path.as_str()]);
+    fn a_file_is_itself_and_a_directory_its_files_named_from_the_path() {
+        let dir = scratch("names");
+        write(&dir, "game/main.ldh", b"var a: u8 = 1\n");
+        write(&dir, "game/src/b.ldh", b"");
+        write(&dir, "game/.ldh/x.ldh", b"");
+        let file = s(&dir.join("game/main.ldh"));
+        let sources = load(&file).unwrap();
+        assert_eq!(sources[0].name, file);
         assert_eq!(sources[0].text, "var a: u8 = 1\n");
+        let game = s(&dir.join("game"));
+        let names: Vec<String> = load(&game).unwrap().into_iter().map(|f| f.name).collect();
+        assert_eq!(
+            names,
+            [format!("{game}/main.ldh"), format!("{game}/src/b.ldh")]
+        );
     }
 
     #[test]
-    fn a_directory_is_every_ldh_file_under_it_but_hidden_ones_sorted() {
-        let dir = scratch("dir");
-        write(&dir, "game.ldh", "");
-        write(&dir, "src/z.ldh", "");
-        write(&dir, "src/a.ldh", "");
-        write(&dir, "src/notes.md", "");
-        write(&dir, ".ldh/x.ldh", "");
-        write(&dir, "src/.hidden.ldh", "");
-        let sources = load(&dir.to_string_lossy()).unwrap();
-        assert_eq!(names(&sources), ["game.ldh", "src/a.ldh", "src/z.ldh"]);
-    }
-
-    #[test]
-    fn a_missing_path_or_an_empty_directory_is_unreadable() {
+    fn missing_not_ldh_not_utf8_and_empty_are_errors() {
         let dir = scratch("errors");
-        write(&dir, "notes.txt", "");
-        let missing = dir.join("nosuch").to_string_lossy().into_owned();
+        write(&dir, "notes.txt", b"");
+        write(&dir, "bad.ldh", &[0xff, 0xfe]);
+        let missing = s(&dir.join("nosuch"));
         assert_eq!(
             load(&missing),
             Err(LoadError::Missing {
                 path: missing.clone()
             })
         );
-        let d = dir.to_string_lossy().into_owned();
-        assert_eq!(load(&d), Err(LoadError::NoSources { dir: d.clone() }));
-        assert_eq!(load(&d).unwrap_err().exit_code(), ExitCode::Unreadable);
-    }
-
-    #[test]
-    fn a_file_that_is_not_ldh_is_a_usage_error() {
-        let dir = scratch("notldh");
-        write(&dir, "notes.txt", "");
-        let path = dir.join("notes.txt").to_string_lossy().into_owned();
-        let e = load(&path).unwrap_err();
-        assert_eq!(e, LoadError::NotLdh { path });
-        assert_eq!(e.exit_code(), ExitCode::Usage);
-    }
-
-    #[test]
-    fn a_file_that_is_not_utf8_is_unreadable() {
-        let dir = scratch("utf8");
-        fs::write(dir.join("bad.ldh"), [0xff, 0xfe]).unwrap();
-        let path = dir.join("bad.ldh").to_string_lossy().into_owned();
-        assert_eq!(load(&path), Err(LoadError::NotUtf8 { path }));
-    }
-
-    #[test]
-    fn every_load_error_names_the_path_and_a_remedy() {
-        for e in [
-            LoadError::Missing { path: "p".into() },
-            LoadError::NotLdh { path: "p".into() },
-            LoadError::NoSources { dir: "p".into() },
-            LoadError::Unreadable {
-                path: "p".into(),
-                why: "denied".into(),
-            },
-            LoadError::NotUtf8 { path: "p".into() },
-        ] {
-            let text = e.text("check");
-            assert!(text.starts_with("ldh check: "), "{text}");
-            assert!(text.contains("`p`"), "{text}");
-            assert!(text.contains("\nremedy: "), "{text}");
-        }
+        let notes = s(&dir.join("notes.txt"));
+        assert_eq!(
+            load(&notes),
+            Err(LoadError::NotLdh {
+                path: notes.clone()
+            })
+        );
+        let bad = s(&dir.join("bad.ldh"));
+        assert_eq!(load(&bad), Err(LoadError::NotUtf8 { path: bad.clone() }));
+        let empty = scratch("empty");
+        write(&empty, "notes.txt", b"");
+        assert_eq!(
+            load(&s(&empty)),
+            Err(LoadError::List(ListError::NoSources { dir: s(&empty) }))
+        );
     }
 }
