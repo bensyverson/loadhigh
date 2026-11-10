@@ -430,3 +430,4 @@ Ruled in conversation on leaf `ngJ8lC`. The scheme is Ben's, with the integrator
 10. **The piano roll's rows carry real note names** (C, D, E), not do, re, mi. Ben: "Let's make these actual note titles."
 11. **The app quietly teaches real concepts** (*direction*). Ben: "I love that we're low key teaching kids about things like waveform shape and arpeggiation. They'll recognize that as they progress." So the voice glyphs are the real waveforms and the specialists keep their real names.
 12. **The creatures animate:** each moves as it plays a note, "and perhaps rock or bop to the beat."
+13. **The pattern number has no leading zero** ("no leading zero please"). The song's options do not show it: on that screen it read as a song number.

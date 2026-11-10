@@ -15,14 +15,14 @@
               "y": 0
             },
             {
-              "content": "03",
+              "content": "3",
               "fill": "$s0",
               "fontFamily": "Jersey 25",
               "fontSize": 24,
               "id": "KVr2R",
               "name": "Pattern",
               "type": "text",
-              "x": 3,
+              "x": 10,
               "y": -4
             },
             {
@@ -1355,7 +1355,7 @@
               "y": 0
             },
             {
-              "content": "03",
+              "content": "3",
               "fill": "$s0",
               "fontFamily": "Jersey 25",
               "fontSize": 32,
@@ -2047,14 +2047,14 @@
               "y": -1
             },
             {
-              "content": "03",
+              "content": "3",
               "fill": "$s1",
               "fontFamily": "Jersey 25",
               "fontSize": 24,
               "id": "t5IKo",
               "name": "Pattern",
               "type": "text",
-              "x": 136,
+              "x": 146,
               "y": -4
             }
           ],
@@ -4102,17 +4102,6 @@
               "type": "text",
               "x": 4,
               "y": -1
-            },
-            {
-              "content": "03",
-              "fill": "$s1",
-              "fontFamily": "Jersey 25",
-              "fontSize": 24,
-              "id": "jKfv2",
-              "name": "Pattern",
-              "type": "text",
-              "x": 136,
-              "y": -4
             }
           ],
           "clip": true,
