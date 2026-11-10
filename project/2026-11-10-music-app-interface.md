@@ -52,6 +52,16 @@ Paused, the app is a step editor: walk to a beat, pick a note, press A. Left and
 
 **Fonts.** Three faces, each a tile set in the ROM: tall jersey-style numerals for the pattern number (Jersey 25 in the mockup), a chunky rounded face for names and titles (Pixelify Sans), and a five-pixel face for labels (Tiny5). The mockup's fonts are Google Fonts stand-ins for tile fonts still to be drawn.
 
+## What the prototype showed
+
+Spike S12 built the band view as a ROM that moves, plays and takes buttons: `spikes/s12/s12-band-view.gb`, which runs in any Game Boy emulator ([finding](2026-11-10-spike-s12-band-view.md), with every figure's command). What it means for this design:
+
+- **The animation is cheap.** Each creature is eight sprites; the bop moves them and the sing pose swaps their tiles. The worst frame used 39% of the main loop's time.
+- **Flair has to be drawn into the creature, not laid over it.** The band view already puts 10 sprites on one line, the machine's limit, when the selected creature bops onto the row below, and only 4 of the 40 sprites are spare. So a hat or sunglasses cannot be extra sprites: the creature's tiles are redrawn with its flair when the pattern changes. Not built or measured.
+- **The lighter ground behind the selected creature costs sprites.** A sprite has three shades and the art uses four, so the selected creature needs 2 to 4 extra sprites. Marking the selection with the cursor bar alone would save them.
+- **A third pose fits; a fourth is at the edge** of the tiles sprites can use.
+- **A roll the player edits needs its tiles made as the song changes,** from a fixed set of cell kinds. S12 precomputed them for one song. Not measured.
+
 ## Proposed, not yet ruled
 
 These are the integrator's, made on 2026-11-10 when Ben asked for the picker, the roster and echo to be settled; each is a two-way door until he rules.
@@ -67,5 +77,5 @@ These are the integrator's, made on 2026-11-10 when Ben asked for the picker, th
 
 1. **A song view** that chains patterns is not in the first cut (rulings ▸ Thirty-sixth round 5).
 2. **The creatures' art,** and the tile fonts. Each creature keeps a margin inside its 32 × 32 cell (rulings ▸ Thirty-sixth round 20); the placeholder elephant and bear run to the edge.
-3. **Animation's cost** in tiles and sprites: spike S12 (`spikes/s12/`) builds the band view as a ROM to measure it and to let Ben judge the motion.
+3. **What spike S12 leaves open.** The roll's tiles for a song that changes (S12's are precomputed for one song), and whether a singing mouth should close between notes that touch.
 4. **The kernel.** [design/05-kernel-tracker.md](design/05-kernel-tracker.md), Revision 2, is redesigned to this interface: the song, the engine, playing a note in, flair and the tricks. It is a proposal with five questions for Ben ([open questions](design/11-open-questions.md) 86 to 90): the kernel's name, whether paused left and right move a step or a beat, whether sitting out is stored in the pattern, the tricks, and A and B in the option screens.
