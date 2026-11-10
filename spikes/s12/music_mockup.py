@@ -536,7 +536,7 @@ HATS = [("hat2", "THIN", 2), ("hat4", "NARROW", 4), ("hat8", "SQUARE", 8)]
 
 def dressing_room():
     head = [R("Bar", 0, 0, 160, 16, 3),
-            T("Title", 4, -1, "DRESS UP", 14, 0, NAME, fontWeight="700"),
+            T("Title", 4, -1, "FLAIR", 14, 0, NAME, fontWeight="700"),
             T("Pattern", 146, -4, "3", 24, 0, NUM)]
     kids = [F("Header", 0, 0, 160, 16, head)]
     focus = 2
@@ -590,7 +590,7 @@ def dressing_room():
         for a in range(ln * 2):
             roll.append(R(f"Note {j}.{a}", st * 8 + a * 4, 2 + (13 - p - (0, 2, 4)[a % 3]) * 2 + 4, 3, 2, 3))
     kids.append(F("Bar Preview", 0, 112, 160, 32, [T("Label", 4, 11, "BAR", 8, 2), F("Roll", 32, 0, 128, 32, roll)]))
-    return screen("Dressing Room", kids)
+    return screen("Flair", kids)
 
 
 def sprites(out):

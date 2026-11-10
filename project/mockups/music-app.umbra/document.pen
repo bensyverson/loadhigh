@@ -4898,7 +4898,7 @@
               "y": 0
             },
             {
-              "content": "DRESS UP",
+              "content": "FLAIR",
               "fill": "$s0",
               "fontFamily": "Pixelify Sans",
               "fontSize": 14,
@@ -6494,7 +6494,7 @@
       "height": 144,
       "id": "sV7qL",
       "layout": "none",
-      "name": "Dressing Room",
+      "name": "Flair",
       "type": "frame",
       "width": 160,
       "x": 800,
