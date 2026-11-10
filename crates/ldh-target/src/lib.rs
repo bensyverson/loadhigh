@@ -86,6 +86,25 @@ pub struct Profile {
     pub palettes: Palettes,
     pub write_budget: WriteBudget,
     pub frame_rate: FrameRate,
+    /// The sound voices, in the order `std.sound`'s `Voice` declares them
+    /// (04 §7a); a scene's `voices` names these.
+    pub voices: &'static [Voice],
+}
+
+impl Profile {
+    /// The voice named `name`, if the target has one.
+    pub fn voice(&self, name: &str) -> Option<&'static Voice> {
+        self.voices.iter().find(|v| v.name == name)
+    }
+}
+
+/// One sound voice: the name `voices` takes, and the semitones it can sound
+/// as `(lowest, highest)` above C1, which is `std.sound`'s pitch 0; None for
+/// a voice with no pitch (noise).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Voice {
+    pub name: &'static str,
+    pub pitches: Option<(u8, u8)>,
 }
 
 /// The visible screen.

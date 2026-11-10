@@ -63,6 +63,9 @@ pub enum NodeKind {
     MessagesDecl,
     /// `sprites cycle keep Ship, Boss` (rulings ▸ Thirty-first round).
     SpritesDecl,
+    /// `voices pulse2, noise` or `voices all` (rulings ▸ Thirty-fifth round
+    /// 1).
+    VoicesDecl,
     Field,
     Pool,
     StartItem,

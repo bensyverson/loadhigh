@@ -107,6 +107,8 @@ Five directions Ben asked to consider. Each is beyond games-as-genres, and toget
 ### Sound toys and composition (an LSDJ-style mini tracker)
 
 - **Modules:** `apu` (set a channel's pitch, envelope, duty, wave), `sequencer` (a pattern grid stepped on ticks), `trackerui`.
+
+  > **Updated 2026-11-10 (leaf `5vUXyz`).** These three rows are designed and ruled in [05-kernel-sequencer.md](design/05-kernel-sequencer.md): `apu` became the sound service `std.sound`, with the scene declaration `voices` as the rule for who owns a voice (questions 74, 75 and 77; [04-semantics.md](design/04-semantics.md) §7a); `sequencer` is `std.sequencer`; and `trackerui` has no module, since the example became a band of creatures whose screens are the program's (rulings ▸ Thirty-fourth round 10).
 - **Fit:** the sequencer and UI are a natural fit. The sound itself is the problem.
 - **Gaps:** direct control of the sound channels. Today the language has `play sfx` and `music song` through hUGEDriver, which owns the channels. A tracker needs either an `apu` module beside the driver, with a rule for who owns which channel when, or no driver in that game. This is a design question with real size.
 - **Daylight:** large, and gbcli's rhythm example shows the audio log can check it.

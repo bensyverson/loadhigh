@@ -2,7 +2,7 @@
 
 Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md), under [05-runtime-kernels.md](05-runtime-kernels.md) ▸ Kernels. Written 2026-11-10 (leaf `5vUXyz`) for the example-games test (leaf `TLRpK3`), on the model of [05-kernel-shmup.md](05-kernel-shmup.md) and, for a surface that is still a proposal, [05-kernel-draw.md](05-kernel-draw.md). Revised the same day (leaf `9BWfvG`) when the example changed from a hex tracker to a band of creatures.
 
-**Status: the sound service and the kernel's five questions are ruled, and the bodies follow all five.** Ben ruled questions 86 to 90 on 2026-11-10 (rulings ▸ Thirty-sixth round 25 to 29). The fifth named the kernel `std.sequencer`; it was `std.tracker`, and this file `05-kernel-tracker.md`, until Revision 4. Ben ruled how a program plays the sound channels, who owns a voice, and what an effect is (questions 74, 75 and 77; rulings ▸ Thirty-fourth round 9, Thirty-fifth round 1). He then ruled that the music example is not a hex tracker but a band of creatures a child plays in (rulings ▸ Thirty-fourth round 10, Thirty-fifth round 5, Thirty-sixth round; [the interface](../2026-11-10-music-app-interface.md)), and `std.sequencer` below is redesigned for that. Nothing here is in parts 02 to 09 yet; ▸ Where it lands lists what each would gain. The bodies below parse and their names resolve today (▸ What was checked; a clean `ldh check` does not yet prove typing, gotchas 2026-11-10); the one new piece of syntax, the scene declaration `voices`, does not, and is shown in prose and in a comment. **Revision 5 (2026-11-10, leaf `WjOBei`):** the example is now the app's four scenes, Stage, Chooser, Flair and Options, changed with `goto … seamless fade 4`, and its four row sprites have parts that `wear` sets after `dress` (rulings ▸ Thirty-seventh round; 04 §7); both pieces of syntax parse and check.
+**Status: the sound service and the kernel's five questions are ruled, and the bodies follow all five.** Ben ruled questions 86 to 90 on 2026-11-10 (rulings ▸ Thirty-sixth round 25 to 29). The fifth named the kernel `std.sequencer`; it was `std.tracker`, and this file `05-kernel-tracker.md`, until Revision 4. Ben ruled how a program plays the sound channels, who owns a voice, and what an effect is (questions 74, 75 and 77; rulings ▸ Thirty-fourth round 9, Thirty-fifth round 1). He then ruled that the music example is not a hex tracker but a band of creatures a child plays in (rulings ▸ Thirty-fourth round 10, Thirty-fifth round 5, Thirty-sixth round; [the interface](../2026-11-10-music-app-interface.md)), and `std.sequencer` below is redesigned for that. Since Revision 7 the sound service is in parts 02 to 09 (04 §7a is normative; ▸ Where it lands lists what each part gained). The bodies below parse and their names resolve today (▸ What was checked; a clean `ldh check` does not yet prove typing, gotchas 2026-11-10); the one new piece of syntax, the scene declaration `voices`, parses since Revision 7. **Revision 5 (2026-11-10, leaf `WjOBei`):** the example is now the app's four scenes, Stage, Chooser, Flair and Options, changed with `goto … seamless fade 4`, and its four row sprites have parts that `wear` sets after `dress` (rulings ▸ Thirty-seventh round; 04 §7); both pieces of syntax parse and check.
 
 Evidence markers are the design set's: **[V]** verified against a named source, **[I]** inference with the arithmetic shown, **[R]** recollection.
 
@@ -11,7 +11,7 @@ Evidence markers are the design set's: **[V]** verified against a named source, 
 | piece | what it is | new language? |
 |---|---|---|
 | `std.sound` | the sound service: a program strikes, tunes and stops the machine's four voices in typed terms | no: a `std` module in LoadHigh, with one step in the hardware layer |
-| `voices` | a scene declaration naming the voices the program plays itself, directly and continuously, in that scene; music and effects keep the rest | **yes**: one scene declaration (question 75, ruled) |
+| `voices` | a scene declaration naming the voices the program plays itself, directly and continuously, in that scene; music and effects keep the rest | **yes**: one scene declaration (question 75, ruled; 02 ▸ Revision 27) |
 | effects | what `play` is underneath: a tiny song on the voices it needs, which it holds for its length | no new syntax here; the `sfx` format is 09's |
 | `std.sequencer` | a step sequencer for a program that makes music as it runs: the song (patterns of notes in a scale), the play engine, playing a note in, a pattern's flair, and what a screen needs to know | no |
 
@@ -57,21 +57,9 @@ A second target keeps the calls and changes the profile: the NES has two pulse v
 
 Three things want the voices: the program through `std.sound`, `play` and `music`. hUGEDriver, which plays `music`, writes every voice it has not been told to leave alone, on every tick [V `crates/build/data/hUGEDriver/hUGEDriver.asm` in gbcli, `hUGE_dosound`]. So the rule has to be known before a note sounds.
 
-**The declaration** (proposed), in a scene's body beside `hud` and `sprites cycle`:
+> **Revision 7 (2026-11-10, leaf `5vUXyz`; questions 74, 75 and 77 applied).** The rules of this section, of ▸ The sound service and of ▸ Effects are normative in [04-semantics.md](04-semantics.md) §7a: the declaration `voices NAME, …` or `voices all` in a scene's body (02 ▸ Revision 27), the order program, then effects, then music, the interpreter's stop for a call on a voice the scene does not own (D-VOICE-NOT-OWNED), D-VOICES-UNDECLARED, and what a scene's start stops. They were stated here, and this section keeps the reasoning and the evidence. Where the two differ, 04 wins.
 
-`voices pulse2, noise` &nbsp; or &nbsp; `voices all`
-
-**In this scene the program plays these voices itself.** Like `sprites cycle` it is a fixed fact about the scene, so the checker, `ldh budget` and the runtime all know it without running anything.
-
-**The order is program, then effects, then music:**
-
-1. **A voice the scene declares is the program's alone.** The music driver is told to leave it alone, and an effect's strike on it is dropped (lint L-SFX-VOICE-OWNED where the checker can see it; the trace's sound events mark it `dropped`). The declaration is for a program that plays a voice directly and continuously: the music app, an engine note (rulings ▸ Thirty-fifth round 1).
-2. **An effect takes the voices it needs from the music** for as long as it lasts, with no declaration, and hands them back (▸ Effects).
-3. **Music has the rest.**
-
-A `std.sound` call on a voice the scene does not own stops the interpreter, naming the voice and the scene; the ROM does not check. A program that calls `std.sound` and declares `voices` in no scene is D-VOICES-UNDECLARED.
-
-**At a scene's start** every voice the new scene owns is stopped, and so is every voice the old scene owned and the new one does not; the music picks such a voice up again at its next note that names an instrument [V the driver skips a muted channel's instrument writes, `hUGEDriver.asm` `checkMute 0, .do_setvol1`, so nothing restores them sooner]. A `goto X seamless` between two scenes that both own a voice leaves it sounding.
+The declaration is for a program that plays a voice directly and continuously: the music app, an engine note (rulings ▸ Thirty-fifth round 1). Like `sprites cycle` it is a fixed fact about the scene, so the checker, `ldh budget` and the runtime all know it without running anything. A scene's start leaves the music to pick a voice up again at its next note that names an instrument because the driver skips a muted channel's instrument writes [V `hUGEDriver.asm` `checkMute 0, .do_setvol1`], so nothing restores them sooner.
 
 **No driver in a program that needs none.** hUGEDriver is linked only when the program declares a `song`. The music app declares none and owns all four voices, so it carries neither the driver's 100 bytes of RAM [V 06 ▸ Memory layout] nor its tick of 357 to 1,287 M-cycles [V [S3(c)(d)](../2026-11-07-spike-s3cd-stat.md) ▸ audio]. Nothing has to be said to get this.
 
@@ -87,13 +75,9 @@ A `std.sound` call on a voice the scene does not own stops the interpreter, nami
 
 **An effect is a tiny song** (rulings ▸ Thirty-fourth round 9, Thirty-fifth round 1). Ben's example is a coin: "three rapid notes, on different voices, with different properties." So an `sfx` is a short list of strikes, each with a time in ticks from the effect's start, a voice, and what `std.sound` would be given for it. It may use several voices and many notes.
 
-- **It starts at once.** `play NAME` is heard with the next frame the tick publishes, at most one frame after the statement, and never waits for the music's beat.
-- **It holds the voices it uses, and only those, for its length.** At its start the runtime sets the music driver's mute bit for each voice the effect names that the scene does not own; when the effect ends, a voice's bit is cleared only if the scene does not own it and no other running effect holds it. Nothing is declared.
-- **The music keeps its time.** The driver ticks on with the voices it has left, so there is no hitch, and it picks a returned voice up at its next note that names an instrument (▸ Who owns a voice, "At a scene's start").
-- **It goes through the same image.** The effect player is runtime LoadHigh that makes `std.sound`'s calls on each published tick, so an effect's writes are published with the frame, land at the same point in VBlank, and are compared like any program's (▸ Timing and the oracle). The player drops a strike on a voice the scene owns before it makes the call, so the interpreter's stop for a program's call on a voice its scene does not own (▸ Who owns a voice) is the program's alone and never fires for an effect.
-- **Two effects at once** *(the integrator's, not ruled)*: a new effect takes the voices it needs, and an older effect that loses a voice plays on with the ones it still has.
+What an effect does (it starts with the next published frame, holds the voices it uses for its length, lets the music keep its time, goes through the same image, and is dropped on a voice the scene owns) is normative in 04 §7a ▸ Effects since Revision 7, and two effects at once are still the integrator's, not ruled. The player drops a strike on an owned voice before it makes the call, which is why the interpreter's stop (▸ Who owns a voice) is the program's alone.
 
-This replaces the first version's "an effect borrows one voice". What the `sfx` text looks like is 09's (▸ Where it lands).
+This replaces the first version's "an effect borrows one voice". What the `sfx` text looks like is 09's (▸ Where it lands), and who reads it is [question 109](11-open-questions.md).
 
 ## Timing and the oracle
 
@@ -125,7 +109,7 @@ Finer timing would mean running the player from the timer interrupt, outside the
 
 ## What it looks like in a program
 
-The music app as four scenes (rulings ▸ Thirty-seventh round 1; 04 §7 ▸ Tile data under `seamless`): **Stage**, the band view and the creature view, which are one scene with two modes; **Chooser**, who plays the picked row; **Flair**, the pattern's hat and trick for the picked row; and **Options**, the song's key and tempo. Select walks Stage, Chooser, Flair, Options and back to Stage, and B leaves any of the other three for Stage; the real app's buttons are the [interface](../2026-11-10-music-app-interface.md)'s. Every change is `goto … seamless fade 4`, so ticks never stop and each scene steps the song from its own `every frame` (`run`). The four rows are four sprites, each with three parts (04 §7 ▸ Sprite parts): who stands there, the hat and the trick's accessory. After `dress` changes a pattern's flair, and whenever the pattern shown turns, `wear` sets the row's parts from the pattern. `voices all` cannot be parsed yet, so it is a comment here.
+The music app as four scenes (rulings ▸ Thirty-seventh round 1; 04 §7 ▸ Tile data under `seamless`): **Stage**, the band view and the creature view, which are one scene with two modes; **Chooser**, who plays the picked row; **Flair**, the pattern's hat and trick for the picked row; and **Options**, the song's key and tempo. Select walks Stage, Chooser, Flair, Options and back to Stage, and B leaves any of the other three for Stage; the real app's buttons are the [interface](../2026-11-10-music-app-interface.md)'s. Every change is `goto … seamless fade 4`, so ticks never stop and each scene steps the song from its own `every frame` (`run`). The four rows are four sprites, each with three parts (04 §7 ▸ Sprite parts): who stands there, the hat and the trick's accessory. After `dress` changes a pattern's flair, and whenever the pattern shown turns, `wear` sets the row's parts from the pattern. Every scene declares `voices all`, since each plays all four voices itself: the four screens step the song, and Begin's `rewind` stops every voice (04 §7a: a `std.sound` call on a voice the scene does not own stops the interpreter). (**Revision 7 (2026-11-10, leaf `5vUXyz`):** the declaration was a comment in Stage alone, since it did not parse; the other four scenes lacked it, and Begin's `rewind`, which calls `halt` and so `sound.stop` on each voice, would have stopped the interpreter.)
 
 ```ldh
 use std.sound
@@ -287,7 +271,7 @@ proc label(row: u8) {                        // a row of the creature view: its 
 }
 
 scene Stage {
-  // voices all                              (each scene plays all four voices itself)
+  voices all                                 // each scene plays all four voices itself
   every frame {
     run()
     if close && held.a { sequencer.hold(&piece, &deck, pick) } else { sequencer.lift(&deck, pick) }
@@ -337,6 +321,7 @@ scene Stage {
 // ---- Chooser: who plays the picked row ----------------------------------------------------------
 
 scene Chooser {
+  voices all
   every frame { run() }
   on press right when !loading {             // the next of the row's three creatures; the look changes in view
     piece.lineup[pick] = (piece.lineup[pick] + 1) % 3
@@ -352,6 +337,7 @@ scene Chooser {
 // ---- Flair: the pattern's hat and trick for the picked row --------------------------------------
 
 scene Flair {
+  voices all
   hat: u8 = 0                                // the hat and trick being tried, typed as the song stores them
   trick: sequencer.Trick = .plain
   every frame { run() }
@@ -381,6 +367,7 @@ proc options() {
 }
 
 scene Options {
+  voices all
   every frame { run() }
   on press right { piece.key = (piece.key + 1) % 12; options() }
   on press left { piece.key = (piece.key + 11) % 12; options() }
@@ -393,6 +380,7 @@ scene Options {
 }
 
 scene Begin {                                // power-on: the song comes back, and the band starts playing
+  voices all
   let loaded = restore(0)
   if !loaded { sequencer.reset(&piece) }
   sequencer.rewind(&deck)                      // pattern 1, step 1, whatever song came back
@@ -1278,11 +1266,13 @@ The bodies were taken from this part's code blocks by a scratch script and run t
 
 > **Revision 6 (2026-11-10, leaf `loCO0j`).** The rewritten example (each part on its own line, `as` to a part's enum) was checked the same way: `ldh check` printed no diagnostic, and four seeded errors in a proc added to the file were all reported: `lead.hat = min(pt.hat, 2) as harmony.Hat` and `lead.who = min(who, 2) as lead.Hat` (D-TYPE-MISMATCH, each naming both enums), `as drums.Nope` (D-UNKNOWN-NAME) and `var t: Trick = 3` (D-TYPE-MISMATCH). `uv run --no-cache --with lark==1.3.1 --with interegular==0.3.3 scripts/ldh_grammar_check.py project/design/05-kernel-sequencer.md`: 8 blocks, 8 parsed, 0 failed.
 
-What that does not show: a clean check proves parsing and names, not types (gotchas 2026-11-10), so the typing notes above are by hand; the checker accepts the `voices` comment as a comment, so the declaration is unparsed; and no body has been run, by the interpreter or as a ROM.
+> **Revision 7 (2026-11-10, leaf `5vUXyz`).** ldh-std now embeds both modules, `std/sound.ldh` and `std/sequencer.ldh`, which are this part's blocks byte for byte (`crates/ldh-std/tests/design_blocks.rs` compares them, so an edit to either side alone fails), and each checks clean on its own (`crates/ldh-std/tests/check.rs`). The example is checked as printed, `use` lines and prefixes kept, by `crates/ldh-check/tests/sound.rs` ▸ `the_parts_music_example_checks_clean`: no diagnostic, with `voices all` in each scene. Members resolve: seeded `sound.strum`, `sound.Env(lvl: 3)` and `sequencer.strum` are D-UNKNOWN-NAME, `sound.stop(.wave, 1)` is D-ARG-COUNT, and a `sound.Tone` or a `sequencer.Trick` stored in a `u8` is D-TYPE-MISMATCH. `uv run --no-cache --with lark==1.3.1 --with interegular==0.3.3 scripts/ldh_grammar_check.py project/design/05-kernel-sequencer.md`: 8 blocks, 8 parsed, 0 failed.
+
+What that does not show: a clean check proves parsing and names, not types (gotchas 2026-11-10), so the typing notes above are by hand; and no body has been run, by the interpreter or as a ROM. (Before Revision 7 the `voices` declaration was a comment, so it was unparsed.)
 
 ### Where it lands
 
-When this half's questions are ruled, each part gains:
+When this half's questions were ruled, each part was to gain the row below. **Applied 2026-11-10 (Revision 7, leaf `5vUXyz`)**: every row's design text is in its part (04 Revision 31, 05 Revision 17, 06 Revision 17, 08 Revision 33, 09 Revision 16, 02 Revision 27), `voices` parses in both syntax checkers, ldh-std embeds both modules, ldh-check reports D-VOICE-UNKNOWN and D-VOICES-UNDECLARED, and `ldh help sound` has the verbs; L-SFX-VOICE-OWNED, W-SONG-SETS-MIX and D-VOICE-NOT-OWNED have 08 rows and catalog entries and no emitter, since they need an `sfx`'s voices, a converted song's effects or the interpreter. Nothing runs sound yet.
 
 | part | gains |
 |---|---|

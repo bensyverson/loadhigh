@@ -109,6 +109,9 @@ ldh help <CODE> shows one code's page:
   D-PART-NAME-TAKEN                error    part {part} of sprite {sprite} has the name of {other}
   D-COUNT-RANGE                    error    {form} {value} is out of range: it counts ticks from {min} to {max}
   D-MEMBER-TWICE                   error    {member} is named twice in {owner}
+  D-VOICE-UNKNOWN                  error    voices {name} in scene {scene} names no voice; {target} has {voices}
+  D-VOICES-UNDECLARED              error    the program calls {call}, but no scene declares the voices it plays
+  D-VOICE-NOT-OWNED                error    scene {scene} does not own {voice}, which {call} plays
   W-INEXACT-LITERAL                warning  {literal} is not exact in {ty}; using {value} ({num}/256); neighbor {neighbor} ({neighbor_num}/256)
   W-SHIFT-SIGNED-DIVIDE            warning  {expr} shifts a signed {ty} and feeds arithmetic; it floors (-1 >> {n} is -1) where {quotient} truncates (0)
   W-TEXT-OVERFLOWS                 warning  the template at :{line} can expand to {max} characters ({why}); {box_decl} holds {room}
@@ -124,6 +127,7 @@ ldh help <CODE> shows one code's page:
   W-SEAMLESS-MAY-EXCEED            warning  goto {scene} seamless at :{line} fits a frame alone ({alone} M) but may not with the rest of its tick (upper bound {bound} M)
   W-SEAMLESS-STREAMS               warning  goto {scene} seamless at :{line} streams {tiles} tiles over {ticks} ticks in view of the old screen
   W-PARTS-SHARED                   warning  scene {scene} can hold two actors showing sprite {sprite}, which has parts: both show one look
+  W-SONG-SETS-MIX                  warning  scene {scene} declares voices and plays song {song}, whose effect {effect} rewrites the {setting} that std.sound sets
   W-TASK-COPIES-ARG                warning  task {task} copies {param}: {ty}, {bytes} bytes, at each call
   W-TICK-OVERRAN                   warning  ldh measure: scene {scene}, tick {tick} took {cost} M-cycles, over the frame (17,556); the previous frame showed twice
   W-FONT-COMPOSED-OVERLAP          warning  {glyph} in font {font} is composed from {base} and {mark}, and gbcli reports: {gbcli}
@@ -133,6 +137,7 @@ ldh help <CODE> shows one code's page:
   L-HANDLER-WAITS                  lint     handler {handler} waits ({wait} at :{line}); {what} during the wait are dropped
   L-HIT-EDGE-WANTS-LEVEL           lint     on hit {kind} re-checks {timer} == 0; on hit fires when an overlap begins, so a hero still touching when {timer} ends is not hurt again
   L-EVERY-AWAIT-CADENCE            lint     every {n} { await {call} } at :{line}: {task} waits {m}, and the period stays {n}, not {sum}
+  L-SFX-VOICE-OWNED                lint     play {sfx} in scene {scene} strikes {voice}, which {scene} declares in voices: the strike is dropped
   L-LINK-NOT-FIRST                 lint     link in handler {handler} is not {owner}'s first handler; link exchanges once per tick, in handler order
   L-VAR-RESET-IN-SCENE             lint     var {name} is set at scene {scene}'s start and read only in {scene}
   L-WAIT-IN-LOOP-NO-GUARD          lint     {wait} in {owner}'s loop at :{line} counts on while task {task} suspends {set}, a set that leaves {name} out

@@ -109,3 +109,7 @@ A commit that followed a one-line change in `crates/ldh-diag` ran past the Bash 
 ## 2026-11-10 — A help page's line budget counts rendered lines; a length of 0 once meant "unknown"
 
 `every_page_fits_its_layer_line_budget` reports a code page's rendered length, which is two or three lines more than its markdown file's, so trim a page under `crates/ldh-help/text/codes/` to about 17 lines, not 20. Separately, when a commit adds a comparison over a type's field (array lengths, in `bbe2808`), grep for every place that field is built with a placeholder: `Ty::Array(_, 0)` stood for "unknown length" in three files, and the new check refused a table passed as an array until `25a2b2a` made the length optional. `Ty::Ring`'s length still uses `unwrap_or(0)`.
+
+## 2026-11-10 — One more call in ldh-check's `Checker::call` overflows `tests/depth.rs`
+
+Adding a single helper call (with an `Option::flatten`) to the body of `Checker::call` in `crates/ldh-check/src/expr.rs` made `right_nested_calls_and_sums_check` abort with a stack overflow in debug builds, even with the helper `#[inline(never)]`: `call` recurses once per nested call, so its own frame is the budget. Put per-call bookkeeping in a callee that already runs out of line (`std_callee` in `std_members.rs`, leaf `5vUXyz`), not in `call`, and run `cargo test -p ldh-check --test depth` after touching it.

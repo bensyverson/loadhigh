@@ -57,6 +57,17 @@ fn member(p: &mut Parser) {
                 }
             }
         }),
+        // Contextual as `sprites` is (rulings ▸ Thirty-fifth round 1).
+        "voices" if p.at(T::Ident) => node(p, N::VoicesDecl, |p| {
+            p.bump_keyword(KeywordContext::Statement);
+            if p.eat_word("all") {
+                return;
+            }
+            p.name();
+            while p.eat(T::Comma) {
+                p.name();
+            }
+        }),
         "on" | "every" | "when" => handler(p),
         // `anim` and `allow` begin statements, so here they are never a
         // field's name (rulings ▸ Twenty-third round 2).

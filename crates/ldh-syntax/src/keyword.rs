@@ -76,6 +76,7 @@ pub fn keyword_construct(context: KeywordContext, word: &str) -> Option<&'static
         (KeywordContext::Statement, "anim") => "an anim statement",
         (KeywordContext::Statement, "allow") => "an allow tear block",
         (KeywordContext::Statement, "sprites") => "a scene's sprite setting, sprites cycle",
+        (KeywordContext::Statement, "voices") => "a scene's voices setting, voices all",
         (KeywordContext::Statement, "press") => "a test's press statement",
         (KeywordContext::Statement, "hold") => "a test's hold statement",
         (KeywordContext::Statement, "release") => "a test's release statement",

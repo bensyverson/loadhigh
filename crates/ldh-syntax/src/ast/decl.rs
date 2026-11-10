@@ -19,6 +19,25 @@ views! {
     /// `sprites cycle keep Ship, Boss`, a scene setting (rulings ▸
     /// Thirty-first round).
     SpritesDecl = SpritesDecl;
+    /// `voices pulse2, noise` or `voices all`, a scene setting (rulings ▸
+    /// Thirty-fifth round 1).
+    VoicesDecl = VoicesDecl;
+}
+
+impl<'a> VoicesDecl<'a> {
+    /// Whether it is `voices all`.
+    pub fn all(&self) -> bool {
+        let words: Vec<Name<'a>> = self.0.words().skip(1).collect();
+        matches!(words.as_slice(), [only] if only.text == "all")
+    }
+
+    /// The voices named, in order; empty for `voices all`.
+    pub fn names(&self) -> Vec<Name<'a>> {
+        if self.all() {
+            return Vec::new();
+        }
+        self.0.words().skip(1).collect()
+    }
 }
 
 impl<'a> SpritesDecl<'a> {
@@ -232,6 +251,14 @@ impl<'a> Item<'a> {
     pub fn sprites_setting(&self) -> Option<SpritesDecl<'a>> {
         self.body_view()
             .and_then(|b| b.children().find_map(SpritesDecl::cast))
+    }
+
+    /// An owner's `voices` settings, every one in order: a scene owns what
+    /// all of them name (open question 110).
+    pub fn voices_settings(&self) -> impl Iterator<Item = VoicesDecl<'a>> + 'a {
+        self.body_view()
+            .into_iter()
+            .flat_map(|b| b.children().filter_map(VoicesDecl::cast))
     }
 
     /// A pool declared `recycle`: a full pool's spawn reuses its oldest

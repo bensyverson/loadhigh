@@ -3,7 +3,7 @@
 //! measurements (04 ▸ 7, rulings ▸ Fourteenth round 2).
 
 use crate::{
-    FrameRate, Maps, Oam, Palettes, Profile, Region, Rom, Screen, Target, Vram, WriteBudget,
+    FrameRate, Maps, Oam, Palettes, Profile, Region, Rom, Screen, Target, Voice, Vram, WriteBudget,
 };
 
 pub(crate) const PROFILE: Profile = Profile {
@@ -54,4 +54,25 @@ pub(crate) const PROFILE: Profile = Profile {
         clock_hz: 4_194_304,
         cycles_per_frame: 70_224,
     },
+    // A pulse voice's period reaches C2 to C8 and the wave voice, an
+    // octave lower for the same period, C1 to C7 (05-kernel-sequencer.md
+    // ▸ The sound service).
+    voices: &[
+        Voice {
+            name: "pulse1",
+            pitches: Some((12, 84)),
+        },
+        Voice {
+            name: "pulse2",
+            pitches: Some((12, 84)),
+        },
+        Voice {
+            name: "wave",
+            pitches: Some((0, 72)),
+        },
+        Voice {
+            name: "noise",
+            pitches: None,
+        },
+    ],
 };

@@ -88,3 +88,21 @@ fn targets_are_named_and_parsed() {
     assert_eq!(Target::ALL, [Target::Dmg]);
     assert_eq!(dmg().target, Target::Dmg);
 }
+
+#[test]
+fn the_four_voices_are_named_with_their_pitch_ranges() {
+    // Semitones above C1 (04 §7a): a pulse voice reaches C2 to C8, the
+    // wave voice C1 to C7; noise has no pitch.
+    let voices: Vec<_> = dmg().voices.iter().map(|v| (v.name, v.pitches)).collect();
+    assert_eq!(
+        voices,
+        [
+            ("pulse1", Some((12, 84))),
+            ("pulse2", Some((12, 84))),
+            ("wave", Some((0, 72))),
+            ("noise", None),
+        ]
+    );
+    assert_eq!(dmg().voice("wave").map(|v| v.name), Some("wave"));
+    assert!(dmg().voice("pulse3").is_none());
+}

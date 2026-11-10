@@ -59,7 +59,8 @@ _JUNK = ["}", "{", "(", ")", "else", "with", "=", ",", "and", "if", "let", "var"
          "map", "hud", "fn x()", "ring", "<", ">", "\n", ";", "max", "speed", "at", "_", "0x10", "8x8",
          "pool", "recycle", "sprites", "cycle", "keep", "sprites cycle", "?",
          "part", "part x (a)", "from \"f.png\"", "seamless", "fade", "seamless fade 4",
-         "for", "in", "..", "..=", ":", "[for i in 0..2: i]", "for i in"]
+         "for", "in", "..", "..=", ":", "[for i in 0..2: i]", "for i in",
+         "voices", "all", "voices all", "voices wave, noise"]
 
 
 def accepts(message):

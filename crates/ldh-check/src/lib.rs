@@ -57,6 +57,7 @@ mod table;
 mod task_copy;
 pub mod ty;
 mod variant_args;
+mod voices;
 mod write;
 
 pub use check_sources::{
@@ -108,6 +109,7 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
     diagnostics.extend(const_let::check(&program));
     diagnostics.extend(parts_shared::check(&program));
     diagnostics.extend(counts::check(files));
+    diagnostics.extend(voices::check(&program, out.first_voice_call));
     // Each module used once, however many files name it (std_modules.rs).
     let mut used: Vec<&StdModule> = program.symbols.modules.values().copied().collect();
     used.sort_by_key(|m| m.module);

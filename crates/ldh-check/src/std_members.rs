@@ -60,7 +60,10 @@ impl<'a> Checker<'a, '_> {
                 .insert(key, Resolution::Item(Def::Module));
         }
         match self.syms.std_member(base.text, member.text) {
-            Some((q, _)) => Some(Some(q)),
+            Some((q, _)) => {
+                self.note_voice_call(q, base.token.start, member.token.end());
+                Some(Some(q))
+            }
             None => {
                 self.unknown_std_member(base.text, base.token.start, member);
                 Some(None)

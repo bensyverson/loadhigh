@@ -22,6 +22,9 @@ pub(crate) struct Output {
     pub resolutions: HashMap<NodeKey, Resolution>,
     /// Calls refused for overlapping arguments (exclusivity.rs).
     pub exclusive_calls: HashSet<NodeKey>,
+    /// D-VOICES-UNDECLARED at the first call that plays a voice, reported
+    /// only if no scene declares `voices` (voices.rs).
+    pub first_voice_call: Option<Diagnostic>,
 }
 
 /// The body being checked.

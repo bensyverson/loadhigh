@@ -392,9 +392,9 @@ S4's gap G47. Scaling by depth is frames of one sprite, which needs nothing new,
 
 **For Ben:** (a), (b) or (c).
 
-### 74. How a program plays the sound channels (found 2026-11-10, leaf `5vUXyz`) — ruled
+### 74. How a program plays the sound channels (found 2026-11-10, leaf `5vUXyz`) — ruled and applied
 
-**Ruled 2026-11-10 (rulings ▸ Thirty-fifth round 1: option (a)).** Not yet applied.
+**Ruled 2026-11-10 (rulings ▸ Thirty-fifth round 1: option (a)).** Applied 2026-11-10 (leaf `5vUXyz`): 04 §7a (Revision 31) is the normative text, with §11; 02 Revision 27, 05 Revision 17, 06 Revision 17, 08 Revision 33, 09 Revision 16; ldh-std embeds `std/sound.ldh` and `std/sequencer.ldh`; [05-kernel-sequencer.md](05-kernel-sequencer.md) Revision 7.
 
 > Direction 2026-11-10 (rulings ▸ Thirty-fourth round 9): effects are tiny songs on several voices that steal the voices they need. Whether `std.sound` stands as proposed is pending.
 
@@ -402,9 +402,9 @@ The whole proposal is [05-kernel-sequencer.md](05-kernel-sequencer.md).
 
 The tracker needs to set pitch, duty, envelope, length, sweep, the wave's shape, noise, pan and volume itself. Options: (a) **`std.sound`, a `std` module in LoadHigh whose calls write an image of the voices that the VBlank handler applies with each published frame**, in typed terms (a pitch in 256ths of a semitone, an `Env` record, enums), with one small routine added to the hardware layer; (b) the same calls, but each writes its registers at the statement: simpler, but a note's start then wanders with the tick's load, a tick can write a voice many times, and the oracle has to match writes scattered through the frame; (c) built-in statements (`strike pulse1 …`), which add grammar for what a module already says; (d) nothing new: the raw registers through `use std.hw.gb.reg` (05 ▸ Hardware access), which is register names and magic numbers, `dmg` only, and warns on every write. **Recommendation: (a).** It is general, not for the tracker alone: sound toys, a rhythm game's hit sounds, a racer's engine note tuned every tick, and effects built in code all use it. The pitch unit is part of this question: 256ths of a semitone keeps notes, slides and vibrato in one integer and the same on a second target; the alternatives are the machine's period values (exact, but `dmg` only and uneven across the range) or `fx` semitones (cannot hold a `u8` note above 127 without a checked conversion).
 
-### 75. Who owns a voice when music and effects also play (found 2026-11-10, leaf `5vUXyz`) — ruled
+### 75. Who owns a voice when music and effects also play (found 2026-11-10, leaf `5vUXyz`) — ruled and applied
 
-**Ruled 2026-11-10 (rulings ▸ Thirty-fifth round 1: option (a), with `voices` only for continuous direct play; effects steal their voices with no declaration).** Not yet applied.
+**Ruled 2026-11-10 (rulings ▸ Thirty-fifth round 1: option (a), with `voices` only for continuous direct play; effects steal their voices with no declaration).** Applied 2026-11-10 (leaf `5vUXyz`): 04 §7a (Revision 31) is the normative text, with §11; 02 Revision 27, 05 Revision 17, 06 Revision 17, 08 Revision 33, 09 Revision 16; ldh-std embeds `std/sound.ldh` and `std/sequencer.ldh`; [05-kernel-sequencer.md](05-kernel-sequencer.md) Revision 7. The declaration parses in both syntax checkers, and ldh-check reports D-VOICE-UNKNOWN and D-VOICES-UNDECLARED; questions 107, 108 and 110 are what applying it found.
 
 > Direction 2026-11-10 (rulings ▸ Thirty-fourth round 9): an effect steals its voices for its length with no declaration and the music keeps its time. Whether `voices` remains for a program that plays voices directly is pending.
 
@@ -416,9 +416,9 @@ hUGEDriver writes every channel it is not told to leave. Options: (a) **a scene 
 
 03 ▸ Templates has decimal formats only. A tracker shows bytes in hex, and so would a level editor, a memory viewer, a debug overlay or a color value. Options: (a) **add `{n:x}` and `{n:02x}`, upper-case digits**; (b) leave it: a 16-row table of digit texts works today, as this part's bodies show, at one long template a row. **Recommendation: (a)**; it is a format in the hole grammar and a digit loop the runtime already has for decimal.
 
-### 77. What `play` is underneath (found 2026-11-10, leaf `5vUXyz`) — ruled
+### 77. What `play` is underneath (found 2026-11-10, leaf `5vUXyz`) — ruled and applied
 
-**Ruled 2026-11-10 (rulings ▸ Thirty-fifth round 1: option (a), an effect being a tiny song on several voices that starts at the next published frame).** Not yet applied.
+**Ruled 2026-11-10 (rulings ▸ Thirty-fifth round 1: option (a), an effect being a tiny song on several voices that starts at the next published frame).** Applied 2026-11-10 (leaf `5vUXyz`): 04 §7a (Revision 31) is the normative text, with §11; 02 Revision 27, 05 Revision 17, 06 Revision 17, 08 Revision 33, 09 Revision 16; ldh-std embeds `std/sound.ldh` and `std/sequencer.ldh`; [05-kernel-sequencer.md](05-kernel-sequencer.md) Revision 7. Nothing runs an effect yet (no interpreter); question 109 is what applying it found.
 
 > Direction 2026-11-10 (rulings ▸ Thirty-fourth round 9): an effect is a tiny song, several voices and many notes; the part is to be revised.
 
@@ -556,3 +556,20 @@ The sequencer's song stores a part's hat as a `u8` and its trick as `Trick`; the
 **Ruled 2026-11-10 (rulings ▸ Thirty-eighth round 2): (a). Ben: "I trust you on this. We can do a)". Applied 2026-11-10 by leaf `JYAUtz`: 04 §7 ▸ Sprite parts (Revision 28) says "can hold" means capacity, W-PARTS-SHARED's help page example spawns two, and the three probes below assert the warning.**
 
 04 §7 ▸ Sprite parts warns W-PARTS-SHARED on a scene that can hold two actors showing one parted sprite. As built (04 Revision 26, `crates/ldh-check/src/parts_shared.rs`), a kind the scene spawns counts twice whenever its pool holds two or more. So `pool band: Singer[4]` with one straight-line `spawn Singer in band` in the scene's script warns, though that scene only ever holds one Singer (a new scene's pools start empty); it is the warning's own help example. Options: (a) **keep capacity as the test**: a pool of two or more of a kind whose sprite is parted warns wherever the scene spawns the kind; simple to predict, and the remedy is to size the pool to 1 or make the kind single; (b) count what the scene can spawn: one `spawn` statement outside any loop, handler or `every` counts once, anything repeated counts twice; quieter, but the warning then appears when a spawn moves into a handler; (c) (b), and also follow `kill` before `spawn`. **Recommendation: (a)**, with the help page's example changed to one that plainly holds two, and 04 saying "can hold" means the pool's capacity: a pool sized for four singers that share one look is the mistake the warning exists for, whether or not the second spawn is written yet. The reviewer's probes for (b) are `one_spawn_into_a_pool_of_four_cannot_hold_two` and two neighbors (leaf `JYAUtz`).
+
+### 107. Which calls make D-VOICES-UNDECLARED? (found 2026-11-10, leaf `5vUXyz`, applying question 75)
+
+04 §7a says "a program that calls `std.sound` and declares `voices` in no scene is D-VOICES-UNDECLARED". It does not say whether a call made inside another std module counts: the music app reaches `std.sound` mostly through `std.sequencer` (`sequencer.step` strikes every voice), and would stop at its first `step` if no scene declared voices. Nor whether `sound.master`, which acts on no voice and so never stops the interpreter, or the `fn` `sound.pitch` count. Options: (a) **the program's own calls of a `std.sound` proc that acts on a voice** (`pulse`, `sweep`, `wave`, `shape`, `noise`, `tune`, `stop`, `pan`), never `master`, `pitch`, a type or a constant, and never a call made inside another std module; (b) (a), and also a call of any std callable that reaches one of those procs (`sequencer.step`), which needs the checker to carry "reaches `std.sound`" through each module's call graph, as it carries effects; (c) any use of `std.sound` at all, a `use` line included. **Built: (a)**: conservative, since it never fires where a stop could not happen, and reversible, since (b) only adds reports. A file with no scene at all (a std module, or one file of a program checked alone) is not a whole game and is never told. **Recommendation: (b)**, once the checker tracks calls across modules; a program that uses `std.sequencer` and declares no voices is the likeliest way to meet this stop. With either, a program that declares `voices` in any scene is silent, so the music app, whose scenes each declare `voices all`, is.
+
+### 108. The interpreter's ownership stop needs a code (found 2026-11-10, leaf `5vUXyz`, applying question 75)
+
+05-kernel-sequencer.md ▸ Where it lands gives 08 "the interpreter's stop, 'scene Title does not own pulse2'" with no code, and 08 ▸ Style guide 8 makes the catalog the only source of codes. Options: (a) **D-VOICE-NOT-OWNED (interpreter, run time)**, as D-MAP-EDITS-OVERFLOW is for the edit log; (b) one shared run-time code for every interpreter stop, with the specific text in its message. **Built: (a)**, in 08 (Revision 33) and the catalog, with no emitter until the interpreter is built. **Recommendation: (a)**; it is a name, and renaming it before anything emits it costs nothing.
+
+### 109. Who reads the `.sfx` text, and how is it spelled? (found 2026-11-10, leaf `5vUXyz`, applying question 77)
+
+09 ▸ Authoring forms said gbcli's music crate owns the `.sfx` format, a register-level text gbcli never built. Under question 77 an effect is a list of strikes in `std.sound`'s terms, which the effect player, runtime LoadHigh, runs; nothing about it is the music driver's. Options: (a) **`ldh-assets` reads it** and lowers each effect to a table the effect player walks, with the spelling designed beside it; (b) gbcli's music crate reads it, as 09 said, and hands `ldh` the table; (c) an effect is written in the `.ldh` source, a `table` of strikes, with no asset file. **Built: nothing**; 09 (Revision 16) says the reader and spelling are not designed. **Recommendation: (a) or (c)**, decided when effects are next worked on: the terms are `ldh`'s own, so a second tool reading them would need `std.sound`'s units twice.
+
+### 110. A voice named twice, or two `voices` in one scene (found 2026-11-10, leaf `5vUXyz`, applying question 75)
+
+Neither 02 nor 04 §7a says what `voices wave, wave`, `voices all` beside `voices pulse1`, or two `voices` lines in one scene mean. Options: (a) **accept them: the scene owns the union of what its lines name**, as a second `sprites cycle` line is accepted today; (b) refuse a voice named twice and a second line, D-MEMBER-TWICE's shape, at the later one. **Built: (a)**, the conservative reading: no program is refused, and the union is the only meaning either spelling could have. **Recommendation: (b)**, since a repeated name or line is a slip and never a second meaning; it is cheap, and would want the same for `sprites cycle`.
+

@@ -20,16 +20,23 @@
 pub enum Module {
     /// `std.platformer`: 05 ▸ std.platformer ▸ The bodies.
     Platformer,
+    /// `std.sound`, the sound service: 05-kernel-sequencer.md ▸ The module.
+    Sound,
+    /// `std.sequencer`, the music app's kernel: 05-kernel-sequencer.md ▸
+    /// The kernel. It uses `std.sound`.
+    Sequencer,
 }
 
 impl Module {
     /// Every embedded module, in a fixed order.
-    pub const ALL: [Module; 1] = [Module::Platformer];
+    pub const ALL: [Module; 3] = [Module::Platformer, Module::Sound, Module::Sequencer];
 
     /// The dotted path a `use` names, as `std.platformer`.
     pub fn path(self) -> &'static str {
         match self {
             Module::Platformer => "std.platformer",
+            Module::Sound => "std.sound",
+            Module::Sequencer => "std.sequencer",
         }
     }
 
@@ -38,6 +45,8 @@ impl Module {
     pub fn name(self) -> &'static str {
         match self {
             Module::Platformer => "platformer",
+            Module::Sound => "sound",
+            Module::Sequencer => "sequencer",
         }
     }
 
@@ -45,6 +54,8 @@ impl Module {
     pub fn file(self) -> &'static str {
         match self {
             Module::Platformer => "std/platformer.ldh",
+            Module::Sound => "std/sound.ldh",
+            Module::Sequencer => "std/sequencer.ldh",
         }
     }
 
@@ -52,6 +63,10 @@ impl Module {
     pub fn source(self) -> &'static str {
         match self {
             Module::Platformer => include_str!("../std/platformer.ldh"),
+            // These two are 05-kernel-sequencer.md's blocks, byte for byte
+            // (tests/design_blocks.rs).
+            Module::Sound => include_str!("../std/sound.ldh"),
+            Module::Sequencer => include_str!("../std/sequencer.ldh"),
         }
     }
 
@@ -86,8 +101,11 @@ mod tests {
             Module::from_path("std.platformer"),
             Some(Module::Platformer)
         );
+        assert_eq!(Module::from_path("std.sound"), Some(Module::Sound));
+        assert_eq!(Module::from_path("std.sequencer"), Some(Module::Sequencer));
         assert_eq!(Module::from_path("std.grid"), None);
         assert_eq!(Module::from_path("platformer"), None);
+        assert_eq!(Module::from_path("sound"), None);
     }
 
     #[test]

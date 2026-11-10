@@ -66,6 +66,14 @@ const EXAMPLES: &[(&str, &str)] = &[
         include_str!("../text/codes/D-MEMBER-TWICE.md"),
     ),
     (
+        "D-VOICE-UNKNOWN",
+        include_str!("../text/codes/D-VOICE-UNKNOWN.md"),
+    ),
+    (
+        "D-VOICES-UNDECLARED",
+        include_str!("../text/codes/D-VOICES-UNDECLARED.md"),
+    ),
+    (
         "W-PARTS-SHARED",
         include_str!("../text/codes/W-PARTS-SHARED.md"),
     ),

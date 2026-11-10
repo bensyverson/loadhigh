@@ -537,6 +537,18 @@ catalog! {
         "{member} is named twice in {owner}",
         "delete one, or rename it",
         [("member", "bare"), ("owner", "part hat of sprite lead")];
+    VoiceUnknown = "D-VOICE-UNKNOWN", Never,
+        "voices {name} in scene {scene} names no voice; {target} has {voices}",
+        "name a voice listed, or write voices all",
+        [("name", "pulse3"), ("scene", "Stage"), ("target", "dmg"), ("voices", "pulse1, pulse2, wave and noise")];
+    VoicesUndeclared = "D-VOICES-UNDECLARED", Never,
+        "the program calls {call}, but no scene declares the voices it plays",
+        "declare them in each scene that plays them: voices pulse1, pulse2 (or voices all)",
+        [("call", "sound.pulse")];
+    VoiceNotOwned = "D-VOICE-NOT-OWNED", Never,
+        "scene {scene} does not own {voice}, which {call} plays",
+        "add {voice} to {scene}'s voices, or make the call only in a scene that declares it",
+        [("scene", "Title"), ("voice", "pulse2"), ("call", "sound.pulse")];
 
     InexactLiteral = "W-INEXACT-LITERAL", Always,
         "{literal} is not exact in {ty}; using {value} ({num}/256); neighbor {neighbor} ({neighbor_num}/256)",
@@ -600,6 +612,10 @@ catalog! {
         "scene {scene} can hold two actors showing sprite {sprite}, which has parts: both show one look",
         "give each actor its own sprite, or drop the parts",
         [("scene", "Stage"), ("sprite", "lead")];
+    SongSetsMix = "W-SONG-SETS-MIX", Never,
+        "scene {scene} declares voices and plays song {song}, whose effect {effect} rewrites the {setting} that std.sound sets",
+        "remove effects 5 and 8 from {song}, or leave the mix to the song in this scene",
+        [("scene", "Stage"), ("song", "theme"), ("effect", "5"), ("setting", "master volume")];
     TaskCopiesArg = "W-TASK-COPIES-ARG", Never,
         "task {task} copies {param}: {ty}, {bytes} bytes, at each call",
         "pass an actor that holds it, or call a proc from a loop",
@@ -638,6 +654,10 @@ catalog! {
         "every {n} { await {call} } at :{line}: {task} waits {m}, and the period stays {n}, not {sum}",
         "if {sum} is meant, write loop { await {call}; wait {n} }",
         [("n", "30"), ("call", "blink()"), ("line", "162"), ("task", "blink"), ("m", "8"), ("sum", "38")];
+    SfxVoiceOwned = "L-SFX-VOICE-OWNED", Never,
+        "play {sfx} in scene {scene} strikes {voice}, which {scene} declares in voices: the strike is dropped",
+        "play an effect on a voice the scene leaves to the music, or drop {voice} from voices",
+        [("sfx", "coin"), ("scene", "Stage"), ("voice", "pulse2")];
     LinkNotFirst = "L-LINK-NOT-FIRST", Never,
         "link in handler {handler} is not {owner}'s first handler; link exchanges once per tick, in handler order",
         "move the link call into the owner's first handler",

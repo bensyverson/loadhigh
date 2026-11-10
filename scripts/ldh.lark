@@ -125,11 +125,14 @@ owner_body: (member (TERM member)*)? TERM?
 // `map`, `hud` and `messages` are reserved (`hud`, `messages`: rulings ▸ Fourteenth round 1), so
 // a member that starts with one and does not go on as a declaration is D-RESERVED-NAME, not a
 // parse error. `sprites cycle` (rulings ▸ Thirty-first round) is contextual: at a member's start
-// the keyword wins, so `sprites = 3` there is D-KEYWORD-AS-NAME, as `anim = 3` is.
+// the keyword wins, so `sprites = 3` there is D-KEYWORD-AS-NAME, as `anim = 3` is. `voices`
+// (rulings ▸ Thirty-fifth round 1) is contextual the same way; `all` stands alone after it.
 ?scene_decl: "map" IDENT ("[" expr "]")? -> map_decl
           | "hud" ("top" | "bottom") INT -> hud_decl
           | "messages" "rows" INT "at" "row" INT ("font" IDENT)? -> messages_decl
           | "sprites" "cycle" ("keep" IDENT ("," IDENT)*)? -> sprites_decl
+          | "voices" (all_voices | IDENT ("," IDENT)*) -> voices_decl
+all_voices: "all"
 field: IDENT ":" type ("=" expr)?
 // The size is a literal or a top-level let (rulings ▸ Tenth round 1); `recycle` lets a full
 // pool's spawn reuse its oldest member (rulings ▸ Thirty-first round).
