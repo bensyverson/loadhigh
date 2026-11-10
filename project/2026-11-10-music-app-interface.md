@@ -1,0 +1,55 @@
+# The music app's interface (2026-11-10)
+
+The example music program is a band of creatures, not a hex tracker (rulings ▸ Thirty-fourth round 10, Thirty-fifth round 5). This is the interface as ruled so far (rulings ▸ Thirty-sixth round), a first mockup of its screens, and what is still open. Leaf `ngJ8lC`. It is a design in progress: nothing here is in the shared design parts, and `05-kernel-tracker.md`'s editor half is not yet revised to it.
+
+## The mockup
+
+[mockups/music-app.umbra](mockups/music-app.umbra) holds four screens at Game Boy size (160 × 144, one unit a pixel), in four shades held as the variables `s0` to `s3` with two palettes (`dmg`, `pocket`). Render one with `woodcase shot project/mockups/music-app.umbra "Band View" --out band.png --scale 4`; the others are `"Creature View"`, `"Chooser"` and `"Song Options"`. The creatures are placeholder art, generated from ellipses by a throwaway script; the layouts are the point.
+
+## The model
+
+- **Four players, one per sound channel, in a fixed order of rows:** Lead (pulse 1), Harmony (pulse 2), Bass (wave), Drums (noise). A row's position is its channel; a small glyph (square wave, narrow pulse, wave, static) names the sound without a word of jargon.
+- **Three families of creature.** A pulse creature fits either of the top two rows, a wave creature the third, a noise creature the fourth. Small animals lead; big ones play bass and drums; a few are weird (aliens, fairies, mythical creatures).
+- **A pattern is the whole band's bar** of 16 steps. The lineup is per song; a creature's costume is per pattern. A specialist behavior (arpeggio, echo, swing, syncopation, pitch bend) attaches to a player and shows as a costume: sunglasses for the arpeggio, a hat for the wave shape.
+- **An untouched pattern is a copy of the one you arrived from, and becomes its own at its first change.** Pressing right evolves the song; there is no copy and paste.
+- **Notes are stored as scale degrees on steps.** A tapped note sounds at once and is stored on the nearest step. Changing the key or scale later re-voices the whole song.
+
+## The buttons
+
+Up and down pick from the list at the left edge. Left and right move through time.
+
+| Button | Band view | Creature view |
+|---|---|---|
+| Up/down | pick a creature | pick a note |
+| Left/right | a pattern at a time while playing; a beat at a time while paused | the same |
+| A | bring the creature in | set a note; hold for a long one |
+| B | sit the creature out | clear at the playhead; hold to keep clearing |
+| Select, tap | zoom in on the creature | back to the band |
+| Select, hold | the song's options | the chooser |
+| Start | play and pause | play and pause |
+
+Paused, the app is a step editor: walk to a beat, pick a note, press A. In the chooser and the options, up and down pick a row and left and right change its value. A long-press is never put on A, which must sound on the press.
+
+## The screens
+
+- **Band view.** A 16-pixel header (the pattern number in tall numerals, key, scale, tempo, and a row of pattern dots: the current one large, changed ones medium, untouched ones small), then four 32-pixel rows: the creature at the left in a 32 × 32 cell, and its bar as a small piano roll across the other 128 pixels (16 steps of 8). A resting creature's notes are dimmed and it sleeps.
+- **Creature view.** A 32-pixel header (the portrait, the name, the voice and costume, the pattern number at 32 pixels tall), then a piano roll of 14 rows of 8 pixels: two octaves of a seven-note scale, labeled with real note names and octaves (C4 to B5 in C major; the names follow the key), with the tonic's rows tinted. The top bar is dark on every screen, and the note-name column is dark gray (Ben's suggestion, 2026-11-10), so the grid's rules end at a column of another color; the tonic's and the selected row's tints run through the column into the grid.
+- **Chooser.** Each slot stays a row. The focused candidate is the 32 × 32 portrait at the left; the candidates beside it are 16 × 16. Hovering a candidate makes it sing over the pattern that is playing.
+- **Song options.** Four rows: song slot, key, scale (drawn as its steps out of twelve), tempo.
+
+**Two sizes of creature, 32 and 16.** One size serves the band view, the creature view and the chooser's portrait. The chooser's candidates are smaller because of video memory, by arithmetic and not yet measured: a 32 × 32 creature is 16 tiles, the background can address 256, and twenty candidates at that size would be 320.
+
+**Animation** (ruled, not yet designed). Each creature moves as it plays a note and bops to the beat; a creature sitting out sleeps and keeps still, so the band view shows who is playing without reading the rolls. The integrator's sketch: a bop is the creature drawn one pixel lower on the beat, and singing swaps a second mouth pose in on a note. What that costs in tiles and sprites is unmeasured.
+
+**It teaches by showing.** The voice glyphs are the real waveforms and the specialists keep their real names (arpeggio, echo), so what a child learns here is what they meet later (rulings ▸ Thirty-sixth round 11).
+
+**Fonts.** Three faces, each a tile set in the ROM: tall jersey-style numerals for the pattern number (Jersey 25 in the mockup), a chunky rounded face for names and titles (Pixelify Sans), and a five-pixel face for labels (Tiny5). The mockup's fonts are Google Fonts stand-ins for tile fonts still to be drawn.
+
+## Open
+
+1. **Is there a load screen at start?** (Ben, 2026-11-10.) The integrator recommends none: the app opens on the last song, already playing, and the song slots are the first row of the song's options.
+2. **Are key, scale and tempo chosen only for a new song?** (Ben, 2026-11-10.) The integrator recommends they stay changeable in the song's options at any time: tempo obviously, and key and scale because notes are scale degrees, so a change cannot break a song.
+3. **A song view** that chains patterns is not in the first cut (rulings ▸ Thirty-sixth round 5).
+4. **Echo** needs a second voice or is faked with quieter repeats in the gaps; not designed.
+5. **The roster:** which creatures, how many per family, and their art.
+6. **What the kernel must offer** for this (recording to the nearest step, pattern inheritance, costumes as per-pattern data, auditioning a candidate in time) is not yet written; `05-kernel-tracker.md`'s hex-grid helpers and question 76 wait on it.
