@@ -209,6 +209,8 @@ Neither 03 nor 04 §6 defines `-a` where `a` is `u8` or `u16`, and 08 has no cod
 
 04 ▸ 6 says `+|` and `-|` saturate "at the type's bounds" without saying which type for a binary `a +| b` of two types; `+|=` is clear (the target's, by compound assignment). `spikes/s2/num.py` runs `+|` in the left operand's type; ldh-check types `a +| b` by the common type (`crates/ldh-check/src/ty.rs` ▸ `arith`). `ldh_tables::saturating` takes two values of one type and refuses a mixed pair, so the caller must choose. Options: (a) the common type, as every other binary operator; (b) the left operand's type, as the spike did. **Recommendation: (a)**, which is what the checker already reports as the result type; the interpreter then converts both operands to it and calls `saturating`.
 
+> **Confirmed (2026-11-09, [rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-ninth round 12):** the saturating operators never widen; `u8 -| u8` is `u8` and `u16 -| u16` is `u16`.
+
 ### 33. What 05's line-breaking table leaves to the wrapper (found 2026-11-09, leaf pwu13p) — ruled 2026-11-09 and applied (rulings ▸ Twenty-eighth round 7 and 9)
 
 05 ▸ Text and font ▸ Line breaking fully specifies the classes, and `ldh_tables::break_class` implements them; it does not fully specify how classes combine into break opportunities, which the interpreter, the compiler and the ROM's `std` wrapper must agree on to the character. Unstated: (i) whether a CJK character next to an `other` one (`日本Game`) is a break; (ii) an `opening` character followed by a space (`( word`): the space is a break, but taking it leaves the opening character at the line's end; (iii) a dash followed by a closing character (`—.`); (iv) where a word wider than the box breaks (08's L-WORD-WIDER-THAN-BOX says "at the box's edge", by glyph or by tile); (v) U+3000, the ideographic space, which is `other` by the table although it is a space. **Recommendation:** add a pair table to 05 (UAX #14's style: for each class pair, break, no break, or break only when the line is full), with (i) a break, (ii) no break after an opening character even at a space, (iii) no break, (iv) at the last glyph that fits, (v) U+3000 in `space`; `ldh-tables` then gains the pair function beside the classes.
@@ -257,13 +259,17 @@ Rulings ▸ Twenty-eighth round 10 made `struct` a recognized slip (D-RECORD-SPE
 
 > **Ruled:** (c): `class` waits; `actor` and a class are not as close as `record` and `struct` ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-ninth round 2).
 
-### 45. 05's platformer bodies name a parameter `pos`, a built-in name (found 2026-11-09, leaf l3pgqW) — open
+### 45. 05's platformer bodies name a parameter `pos`, a built-in name (found 2026-11-09, leaf l3pgqW) — ruled
 
 02 ▸ Notes lists `pos` among the built-in names "the checker refuses to shadow (D-SHADOWS-BUILTIN)", with no exception. 05 ▸ std.platformer ▸ The bodies takes a parameter `pos: v2` in eight callables (`step`, `move_x`, `move_y`, `touch`, `box_left`, `box_right`, `box_top`, `box_bottom`), so the kernel as 05 writes it fails `ldh check` with eight D-SHADOWS-BUILTIN (`crates/ldh-std/std/platformer.ldh`, pinned by `crates/ldh-std/tests/check.rs`). Renamed, it checks clean. In a top-level `fn` or `proc` no owner is in scope, so `pos`, like `frame`, `flip`, `pal`, `visible` and `self`, names nothing there for the parameter to hide. Options: (a) rename the parameter in 05 (`at` is contextual, so say `p` or `where`); (b) **D-SHADOWS-BUILTIN applies to the owner's own built-ins (`self pos frame flip pal visible`) only inside an actor, and to the global ones (`camera held pressed released it line ticks`) everywhere**, so a top-level callable may take a `pos`; (c) keep both and exempt std sources. **Recommendation: (b)**: `pos: v2` is the parameter every movement helper wants, agents will write it in their own procs as 05 does, and the rule's purpose, not hiding a name the code could otherwise reach, holds. Leaf `QOglyj` (the rule misses parameters elsewhere) should follow the ruling.
 
-### 46. The type of `rand(a, b)` (found 2026-11-09, leaf l3pgqW) — open
+> **Ruled:** (b), with no diagnostic (not a warning) outside an actor ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-ninth round 10). Not yet applied: leaf QOglyj, and l3pgqW's kernel then checks clean.
+
+### 46. The type of `rand(a, b)` (found 2026-11-09, leaf l3pgqW) — ruled
 
 04 ▸ 6 takes `rand` "as drafted", and the draft defines its value (`a + next() mod (b − a + 1)`) but no part gives its argument or result type; ldh-check types it Unknown (`crates/ldh-check/src/builtins.rs` ▸ `call_type`). Pong writes `let r = rand(0, 1)` and then `r == 0`; `spikes/s2/interp.py` converts both bounds to `i16` and returns an `i16`, so the frozen Pong traces follow that, though only the stream's state is traced. Options: (a) **the common type of `a` and `b` by 04 ▸ 6, as `min`, `max` and `clamp` take (question 47), with two integer literals giving `i16`**; (b) always `i16`; (c) always the type of `a`. **Recommendation: (a)**: `rand(0, len)` with a `u8` `len` stays `u8`, and the literal case agrees with the traces.
+
+> **Ruled:** a variant of (a): `rand` types as a literal does, taking the expected type when there is one, else the bounds' common type, with two bare literals giving `u8` ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-ninth round 11). Not yet applied.
 
 ### 47. The types of `min`, `max`, `clamp` and `abs` (found 2026-11-09, leaf l3pgqW) — ruled
 
