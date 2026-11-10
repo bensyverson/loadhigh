@@ -357,4 +357,7 @@ Not covered by this round: the three questions of the [pool parameters proposal]
 6. **Question 56: the test statement `sram "file"` becomes `sav "file"`.** Ben: "Yes."
 7. **The tick-budget flag is `--logic-ticks`.** Ben: "I also signed off on the tick-budget flag."
 
-Discussed and not yet ruled: questions 39, 45, 46 and 48 (Ben asked what each means), and ruling 32's reading for `-|` (Ben: "it should widen"; the consequence for `u8 -| u8` was put back to him). The example kernels (leaf `Jj4eY1`): Ben asked for the most diverse and interesting set, with at least one non-game such as a music app; the integrator's proposal is awaiting his word.
+8. **Question 39: a refutable pattern in a `let` with no `else` is an error** (option a, D-LET-REFUTABLE, not fixable; the remedy names `if let` and `else { … }`). Ben, told that `let .right = turn(d)` binds nothing and only tests: "Yes, `if let` works."
+9. **Question 48, as recommended:** a scene's legend spawns are made at scene start and live in its first tick, and a `ram` map's shadow reloads from its data at every scene start. Ben: "Yes. That's more of a game design question, but I think a scene resets itself."
+
+Discussed and not yet ruled: questions 45 and 46 (Ben asked what each means; 46 now turns on whether `rand` takes its expected type as a literal does), and ruling 32's reading for `-|` (Ben: "it should widen"; the consequence for `u8 -| u8` was put back to him). The example kernels (leaf `Jj4eY1`): Ben asked for the most diverse and interesting set, with at least one non-game such as a music app; the integrator's proposal is awaiting his word.

@@ -239,9 +239,11 @@ Under the Twenty-fifth round a bare name in a pattern always binds. An author wh
 
 03 ▸ Parameters says values, records, arrays and rings are passed "read-only, without copying". If no copy is made, a callee that writes the global its by-value argument came from (`proc p(r: Stats) { stats.hp = 0; … r.hp … }` called as `p(stats)`) reads the new value through `r`, and exclusivity (D-EXCLUSIVITY) covers `inout` arguments only. `spikes/s2/interp.py` copies a by-value argument, so the frozen traces follow copy semantics, and the effect facts (`crates/ldh-check/src/effects/storage.rs` ▸ `param_root`) treat a by-value parameter as a local the body owns. Options: (a) the meaning is a copy, and "without copying" is the compiler's optimization where it can prove no such write (03 reworded); (b) the meaning is a reference, and the checker refuses a call that passes a place the callee writes (exclusivity extended to by-value arguments); (c) as (a), with the checker warning where the copy cannot be elided. **Recommendation: (b)**: it keeps the cheap lowering 03 promises on a CPU where copying a record costs cycles, the effect facts already know what each callee writes, and the refusal is the rule `inout` already has. Until ruled, the interpreter and the facts follow copy semantics, which agree with (b) on every program (b) accepts.
 
-### 39. A refutable pattern in a `let` with no `else` (found 2026-11-09, leaf uqoIRB) — open
+### 39. A refutable pattern in a `let` with no `else` (found 2026-11-09, leaf uqoIRB) — ruled
 
 02 and 03 give `let … else` for a pattern that may fail (`let b = spawn Ball() else { … }`, `let (a, b) = history.pop() else { return }`), but say nothing of a refutable pattern with no `else`: `let .right = turn(d)`, `let .Heal(t) = a`, `let 3 = n`. Both syntax checkers accept them, and ldh-check binds what they bind and reports nothing, so the statement's meaning when the value does not match is undefined. The review of 43d5326 met it as D-BARE-MEMBER's fix on a `let` binder (since withdrawn). Options: (a) **an error, a new code D-LET-REFUTABLE: `let .right = turn(d) may not match; a let pattern without else must match every value`, remedy `add else { … }, or use if let`**, not fixable, since what to do on a mismatch is the author's; (b) the interpreter traps on a mismatch, as `as` does, and the ROM is unchecked; (c) the grammar refuses a member, variant or literal pattern in a `let` without `else`. **Recommendation: (a)**: it is the rule Rust and Swift have, it is decided by the pattern's shape and the matched type alone (a single name, `_` or a tuple of those is irrefutable; a member pattern of a one-member enum would be too, and need not be special-cased), and (c) would split one pattern grammar in two. Nothing implements it yet.
+
+> **Ruled:** (a), D-LET-REFUTABLE ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-ninth round 8). Not yet applied.
 
 ### 40. An implicit member in a table cell (found 2026-11-09, leaf uqoIRB) — ruled
 
@@ -269,9 +271,11 @@ Rulings ▸ Twenty-eighth round 10 made `struct` a recognized slip (D-RECORD-SPE
 
 > **Ruled:** (a) ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-ninth round 3). Not yet written into 04 ▸ 6.
 
-### 48. When a scene's legend spawns go live, and whether a `ram` map survives a `goto` (found 2026-11-09, leaf l3pgqW) — open
+### 48. When a scene's legend spawns go live, and whether a `ram` map survives a `goto` (found 2026-11-09, leaf l3pgqW) — ruled
 
 04 ▸ 7 says a scene's map is the one it "shows and spawns from", and 05 ▸ Spawn points that in a one-screen map "every point spawns at scene start", but neither says in which tick those actors are first live (04 §3's lifecycle makes a statement's spawn live on the next tick), nor whether re-entering a scene restores a `ram` map's shadow from the map's data. `interp.py` ▸ `start_map` makes both choices, marked SPIKE CHOICE: legend spawns are live in the scene's first tick, and the shadow is rebuilt on every entry. The platformer's frozen traces depend on both: the hero and walkers are live in record 1 (walker 0 already 0.5 px along), and `plat-mash` re-enters Level after GameOver, where interp.py reloads the map's coins while `restart()` resets only the count. S7's ROM agrees, so the choice is already the compiled behavior. Options: (a) **adopt interp.py's choices in 04 ▸ 7: a scene's legend spawns are made by the scene start, before its first tick, and live in it; a `ram` map's shadow is loaded from its data at every scene start**; (b) legend spawns go live on the second tick, as a statement's do; (c) the shadow persists across scenes. **Recommendation: (a)**: it matches the traces and the ROM, and a level that keeps its collected coins across a restart is what `edits N` is for.
+
+> **Ruled:** (a) ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-ninth round 9). Not yet written into 04 ▸ 7.
 
 ### 49. Where the platformer's F1–F8 live (found 2026-11-09, leaf l3pgqW) — open
 
