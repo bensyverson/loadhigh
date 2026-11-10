@@ -204,6 +204,10 @@ catalog! {
         "{name} is a let constant; this assigns it",
         "declare it with var",
         [("name", "x")];
+    LetRefutable = "D-LET-REFUTABLE", Never,
+        "let {pattern} = {value} may not match; a let pattern without else must match every value",
+        "add else { … }, or use if let",
+        [("pattern", ".right"), ("value", "turn(d)")];
     SceneNotCurrent = "D-SCENE-NOT-CURRENT", Never,
         "{actor} can be spawned in {scene}, where {field} does not exist",
         "move the field to a program-wide var, or read it only from {owner}'s own code",
@@ -329,9 +333,13 @@ catalog! {
         "{word} is spelled {op} in LoadHigh",
         "ldh fix rewrites it",
         [("word", "and"), ("op", "&&")];
-    RangeSpelling = "D-RANGE-SPELLING", Always,
+    RangeSpelling = "D-RANGE-SPELLING", Sometimes,
         "... is spelled ..= in LoadHigh",
-        "ldh fix rewrites it; .. is the range that stops before its end",
+        "write ..=; .. is the range that stops before its end",
+        [];
+    SavSpelling = "D-SAV-SPELLING", Always,
+        "sram is spelled sav in a test",
+        "ldh fix rewrites it",
         [];
     CondSpelling = "D-COND-SPELLING", Always,
         "{written} is spelled {canonical}",

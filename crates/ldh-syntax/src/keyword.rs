@@ -71,7 +71,7 @@ pub fn keyword_construct(context: KeywordContext, word: &str) -> Option<&'static
         (KeywordContext::Statement, "screen") => "a test's screen statement",
         (KeywordContext::Statement, "set") => "a test's set statement",
         (KeywordContext::Statement, "seed") => "a test's seed statement",
-        (KeywordContext::Statement, "sram") => "a test's sram statement",
+        (KeywordContext::Statement, "sav") => "a test's sav statement",
         (KeywordContext::Statement, "power_cycle") => "a test's power_cycle statement",
         (KeywordContext::Await, "fade") => "a screen fade, await fade out 8",
         (KeywordContext::Await, "dialog") => "a dialog box, await dialog lines",

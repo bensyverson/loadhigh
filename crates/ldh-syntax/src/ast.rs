@@ -1,14 +1,15 @@
 //! Typed views over the CST: each wraps a node of one kind and reads its
 //! parts. They borrow the tree and the source; nothing is copied, so a view
 //! is as lossless as the tree under it. The views of statements,
-//! expressions, types, patterns and declarations are in the submodules and
-//! re-exported here.
+//! expressions, types, patterns, declarations and tables are in the
+//! submodules and re-exported here.
 
 mod decl;
 mod expr;
 mod forms;
 mod node;
 mod stmt;
+mod table;
 
 pub use decl::{Binding, Callable, FieldDecl, Handler, Param, ProtoField, Trigger, Variant};
 pub use expr::{
@@ -22,6 +23,7 @@ pub use stmt::{
     Arm, AssignStmt, Block, CallStmt, ForStmt, IfLetStmt, IfStmt, LetStmt, MatchStmt, SpawnStmt,
     Stmt, StmtKind, VarStmt, stmts_of,
 };
+pub use table::{Cell, Row};
 
 use crate::cst::SyntaxNode;
 use crate::syntax_kind::NodeKind;

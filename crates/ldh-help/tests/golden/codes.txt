@@ -29,6 +29,7 @@ ldh help <CODE> shows one code's page:
   D-CONST-SPELLING                 error    const is not a declaration in LoadHigh
   D-RECORD-SPELLING                error    struct is not a declaration in LoadHigh
   D-LET-REASSIGNED                 error    {name} is a let constant; this assigns it
+  D-LET-REFUTABLE                  error    let {pattern} = {value} may not match; a let pattern without else must match every value
   D-SCENE-NOT-CURRENT              error    {actor} can be spawned in {scene}, where {field} does not exist
   D-PROTOCOL-FIELD-READONLY        error    {place} is read-only through {protocol} (declared let)
   D-TARGETS-SHAPE                  error    menu targets {list}: record {record} has no {field}: {ty} field
@@ -60,6 +61,7 @@ ldh help <CODE> shows one code's page:
   D-ORDER                          error    {first} at :{first_line} comes before {second} at :{second_line}
   D-LOGIC-SPELLING                 error    {word} is spelled {op} in LoadHigh
   D-RANGE-SPELLING                 error    ... is spelled ..= in LoadHigh
+  D-SAV-SPELLING                   error    sram is spelled sav in a test
   D-COND-SPELLING                  error    {written} is spelled {canonical}
   D-ELSE-ON-NEW-LINE               error    {word} must share a line with the }} before it
   D-MAP-EDITS-OVERFLOW             error    map {map} recorded {edits} edits; capacity {capacity}

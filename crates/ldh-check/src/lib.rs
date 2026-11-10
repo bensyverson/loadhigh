@@ -40,8 +40,10 @@ mod mismatch;
 mod nearest;
 mod patterns;
 mod program;
+mod refutable;
 mod sources;
 mod symbols;
+mod table;
 pub mod ty;
 mod write;
 

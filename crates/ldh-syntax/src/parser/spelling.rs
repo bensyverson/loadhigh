@@ -1,7 +1,8 @@
 //! Spellings from other languages that the parser recognizes, reports with a
 //! fix, and reads as LoadHigh's own so the rest of the file still parses:
 //! `...` (D-RANGE-SPELLING), `struct` (D-RECORD-SPELLING) and `x is Fire`
-//! (D-BARE-MEMBER), rulings ▸ Twenty-eighth round 1, 5 and 10. The others,
+//! (D-BARE-MEMBER), rulings ▸ Twenty-eighth round 1, 5 and 10, and the test
+//! statement's old `sram` (D-SAV-SPELLING, Twenty-ninth round 6). The others,
 //! `const`, `and`/`or`/`not` and the conditionals, live beside the forms
 //! they recover (recovery.rs, exprs.rs, conditional.rs).
 
@@ -34,6 +35,23 @@ impl Parser<'_> {
         self.lex_error_starts.sort_unstable();
     }
 
+    /// The parse failed at the current token. If it is a `...`, no range
+    /// stands there (`g(...)`), so `..=` would not parse either: its
+    /// D-RANGE-SPELLING keeps the message and loses the fix.
+    pub(super) fn withhold_range_fix(&mut self) {
+        if self.kind() != Some(TokenKind::DotDotDot) {
+            return;
+        }
+        let start = self.cur_range().0;
+        if let Some(d) = self
+            .errors
+            .iter_mut()
+            .find(|d| d.code == Code::RangeSpelling && d.primary.start == start)
+        {
+            d.fixes.clear();
+        }
+    }
+
     /// At an item's start: `struct` then a name on the same line, which is
     /// D-RECORD-SPELLING, read as `record`. `struct` is not reserved, so a
     /// field or local may be named it.
@@ -56,6 +74,25 @@ impl Parser<'_> {
         .expect("08's template")
         .with_fix(span, "struct", "record")
         .expect("D-RECORD-SPELLING is fixable");
+        self.coded(d);
+    }
+
+    /// At a test statement's start: `sram` then a string on the same line,
+    /// the save-loading statement's spelling before rulings ▸ Twenty-ninth
+    /// round 6. `sram` is otherwise an ordinary name.
+    pub(super) fn at_sav_spelling(&self) -> bool {
+        self.at_word("sram") && self.nth(1) == Some(TokenKind::String) && !self.nth_term(1)
+    }
+
+    /// Reports D-SAV-SPELLING at the current `sram`; the statement then
+    /// parses as `sav`.
+    pub(super) fn sav_spelling(&mut self) {
+        let (start, end) = self.cur_range();
+        let span = self.span(start, end);
+        let d = Diagnostic::from_catalog(Code::SavSpelling, span.clone(), &[])
+            .expect("08's template")
+            .with_fix(span, "sram", "sav")
+            .expect("D-SAV-SPELLING is fixable");
         self.coded(d);
     }
 

@@ -245,13 +245,13 @@ Under the Twenty-fifth round a bare name in a pattern always binds. An author wh
 
 02 and 03 give `let … else` for a pattern that may fail (`let b = spawn Ball() else { … }`, `let (a, b) = history.pop() else { return }`), but say nothing of a refutable pattern with no `else`: `let .right = turn(d)`, `let .Heal(t) = a`, `let 3 = n`. Both syntax checkers accept them, and ldh-check binds what they bind and reports nothing, so the statement's meaning when the value does not match is undefined. The review of 43d5326 met it as D-BARE-MEMBER's fix on a `let` binder (since withdrawn). Options: (a) **an error, a new code D-LET-REFUTABLE: `let .right = turn(d) may not match; a let pattern without else must match every value`, remedy `add else { … }, or use if let`**, not fixable, since what to do on a mismatch is the author's; (b) the interpreter traps on a mismatch, as `as` does, and the ROM is unchecked; (c) the grammar refuses a member, variant or literal pattern in a `let` without `else`. **Recommendation: (a)**: it is the rule Rust and Swift have, it is decided by the pattern's shape and the matched type alone (a single name, `_` or a tuple of those is irrefutable; a member pattern of a one-member enum would be too, and need not be special-cased), and (c) would split one pattern grammar in two. Nothing implements it yet.
 
-> **Ruled:** (a), D-LET-REFUTABLE ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-ninth round 8). Not yet applied.
+> **Ruled:** (a), D-LET-REFUTABLE ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-ninth round 8). Applied (2026-11-09, leaf CzoTo8).
 
 ### 40. An implicit member in a table cell (found 2026-11-09, leaf uqoIRB) — ruled
 
 A table row's cells (`ldh.lark` ▸ `cell`) are literals, signed numbers, paths and parenthesized cells; a leading `.` is not among them, so `SLIME: 12 .up` is a syntax error in both checkers, and a column of an enum type must be written qualified, `Dir.up`. No ruling lists a table row among the places an expected type comes from (rulings ▸ Twenty-fifth round 1 names assignments, comparisons, arguments, returns, `match` subjects and patterns), though the column's type is declared in the record the table names. Options: (a) **a cell may be `.member`, typed by its column's field in the table's record**, so `foes: Stats (hp, facing)` takes `SLIME: 12 .left`; (b) keep cells qualified, and add D-SYNTAX's remedy a hint to write `Dir.up`. **Recommendation: (a)**: a row is a construction with its labels written once in the header, so it is the same context as `Stats(hp: 12, facing: .left)`, which already takes the member, and the cost is one alternative in `cell` (`LDOT IDENT`) and one expected type per column in ldh-check. A `.` before a cell must then touch nothing (open question 36), so `SLIME: 12 .left` and `SLIME: 12.left` differ, as everywhere else.
 
-> **Ruled:** (a): a cell may be `.member`, typed by its column's field ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-ninth round 1). Not yet applied.
+> **Ruled:** (a): a cell may be `.member`, typed by its column's field ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-ninth round 1). Applied (2026-11-09, leaf CzoTo8).
 
 ### 41. `class`, and whether spelling slips get one code (found 2026-11-09, leaf Yu2nQ0) — ruled
 
@@ -303,4 +303,4 @@ The grammar has the four bitwise operators (`scripts/ldh.lark` ▸ `bit_expr`, `
 
 07 Revision 19 renamed `run --sram f` to gbcli's `--sav f` (CLI audit row 13). The `test` statement that loads a save is still spelled `sram "file"` (07 ▸ `ldh test`; 02's grammar). Options: (a) **`sav "file"`, one word for one thing across the flag, the statement and gbcli**; (b) keep `sram`, the hardware's name for the memory, and let the flag differ. **Recommendation: (a)**; it is a grammar change in 02 and both syntax checkers, with `sram` as a recognized slip if any taught text has shown it.
 
-> **Ruled:** (a): `sav "file"` ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-ninth round 6). Not yet applied.
+> **Ruled:** (a): `sav "file"` ([rulings](../2026-11-07-rulings-design-review.md) ▸ Twenty-ninth round 6). Applied (2026-11-09, leaf CzoTo8): 02 and 07 had taught `sram "file"`, so it is a recognized slip, D-SAV-SPELLING, fixable to `sav`.

@@ -136,10 +136,7 @@ impl<'a> Checker<'a, '_> {
             return Ty::Unknown;
         };
         let Some(members) = Members::of(want) else {
-            if !matches!(want, Ty::Unknown | Ty::Unit) {
-                let qualified = format!("{want}.{}", name.text);
-                self.report_unknown(&qualified, "", name.token.start, name.token.end());
-            }
+            self.member_of_memberless(want, name);
             return Ty::Unknown;
         };
         if self.has_member(members, name.text) {
@@ -147,6 +144,37 @@ impl<'a> Checker<'a, '_> {
         } else {
             self.unknown_member(members.name(), name);
             Ty::Unknown
+        }
+    }
+
+    /// D-UNKNOWN-NAME for `.name` where `want` is a known type with no
+    /// members (`u8.up`); nothing when `want` is not known. A literal's type
+    /// is named by its default (`u8`), never by its value.
+    fn member_of_memberless(&mut self, want: &Ty, name: Name<'a>) {
+        if matches!(want, Ty::Unknown | Ty::Unit) {
+            return;
+        }
+        let qualified = format!("{}.{}", want.clone().defaulted(), name.text);
+        self.report_unknown(&qualified, "", name.token.start, name.token.end());
+    }
+
+    /// `Q.member` where `Q` names no enum or union: D-UNKNOWN-NAME on `Q`
+    /// when it is not declared, else on the whole path (`Rr.calm`, `Rr` a
+    /// record). An imported name or a module is not typed in this part, so
+    /// it says nothing. False when `Q` is an enum or union.
+    pub fn qualifier_names_nothing(&mut self, q: Name<'a>, member: Name<'a>) -> bool {
+        match self.syms.def(q.text) {
+            Some(Def::Enum | Def::Union) => false,
+            Some(Def::Imported | Def::Module) => true,
+            Some(_) => {
+                let qualified = format!("{}.{}", q.text, member.text);
+                self.report_unknown(&qualified, "", q.token.start, member.token.end());
+                true
+            }
+            None => {
+                self.unknown(q);
+                true
+            }
         }
     }
 
@@ -252,37 +280,57 @@ impl<'a> Checker<'a, '_> {
     /// D-TYPE-MISMATCH. An operand of Unknown type says nothing.
     pub fn is_test(&mut self, i: IsExpr<'a>) -> Ty {
         let ty = i.operand().map_or(Ty::Unknown, |o| self.expr(o));
-        let (Some(members), Some(variant)) = (Members::of(&ty), i.variant()) else {
+        let Some(variant) = i.variant() else {
+            return Ty::Bool;
+        };
+        if let Some(q) = i.qualifier()
+            && self.qualifier_names_nothing(q, variant)
+        {
+            return Ty::Bool;
+        }
+        let Some(members) = Members::of(&ty) else {
+            match i.qualifier() {
+                Some(q) if ty.is_known() => {
+                    let want = ty.clone().defaulted().to_string();
+                    self.is_of_another_type(i, &want, q, variant);
+                }
+                Some(q) => {
+                    if let Some(def) = self.syms.def(q.text) {
+                        self.qualified_member(def, q.text, variant);
+                    }
+                }
+                None => self.member_of_memberless(&ty, variant),
+            }
             return Ty::Bool;
         };
         if let Some(q) = i.qualifier()
             && q.text != members.name()
         {
-            match self.syms.def(q.text) {
-                Some(Def::Enum | Def::Union) => {
-                    let (start, end) = i.syntax().range();
-                    let written = &self.parse.source()[q.token.start..variant.token.end()];
-                    let d = self.diagnostic(
-                        Code::TypeMismatch,
-                        start,
-                        end,
-                        &[
-                            ("want", members.name()),
-                            ("place", "an is test"),
-                            ("got", q.text),
-                            ("expr", written),
-                        ],
-                    );
-                    self.out.diags.push(d);
-                }
-                _ => self.unknown(q),
-            }
+            self.is_of_another_type(i, members.name(), q, variant);
             return Ty::Bool;
         }
         if !self.has_member(members, variant.text) {
             self.unknown_member(members.name(), variant);
         }
         Ty::Bool
+    }
+
+    /// D-TYPE-MISMATCH for `x is Q.variant` where `Q` is not `x`'s type.
+    fn is_of_another_type(&mut self, i: IsExpr<'a>, want: &str, q: Name<'a>, variant: Name<'a>) {
+        let (start, end) = i.syntax().range();
+        let written = &self.parse.source()[q.token.start..variant.token.end()];
+        let d = self.diagnostic(
+            Code::TypeMismatch,
+            start,
+            end,
+            &[
+                ("want", want),
+                ("place", "an is test"),
+                ("got", q.text),
+                ("expr", written),
+            ],
+        );
+        self.out.diags.push(d);
     }
 
     /// `Mood.calm`, `Action.Run`: the enum's or union's type, after checking

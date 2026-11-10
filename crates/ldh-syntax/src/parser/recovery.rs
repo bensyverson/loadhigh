@@ -151,6 +151,7 @@ impl Parser<'_> {
                 .binary_search(&self.cur_range().0)
                 .is_ok();
         if lexed_badly {
+            self.withhold_range_fix();
             return;
         }
         let (start, end, found) = if self.at_term() {

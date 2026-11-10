@@ -34,6 +34,11 @@ pub(super) fn table(p: &mut Parser) {
 }
 
 fn at_cell(p: &Parser) -> bool {
+    // `.left`: a member, typed by its column (rulings ▸ Twenty-ninth round
+    // 1); a dot touching the cell before it is a field access, never a cell.
+    if p.at(T::Dot) {
+        return !p.dot_touches_operand();
+    }
     matches!(
         p.kind(),
         Some(
@@ -72,6 +77,10 @@ fn cell(p: &mut Parser) {
         }
         Some(T::Ident) if matches!(p.text(), "true" | "false" | "none" | "back") => p.bump(),
         Some(T::Ident) => path(p),
+        Some(T::Dot) => node(p, N::ImplicitMember, |p| {
+            p.bump();
+            p.name();
+        }),
         _ => p.bump(),
     });
 }

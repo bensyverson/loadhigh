@@ -24,6 +24,10 @@ const EXAMPLES: &[(&str, &str)] = &[
         include_str!("../text/codes/D-RECORD-SPELLING.md"),
     ),
     (
+        "D-LET-REFUTABLE",
+        include_str!("../text/codes/D-LET-REFUTABLE.md"),
+    ),
+    (
         "D-REF-ACROSS-WAIT",
         include_str!("../text/codes/D-REF-ACROSS-WAIT.md"),
     ),

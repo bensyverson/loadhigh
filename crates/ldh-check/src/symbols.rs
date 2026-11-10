@@ -420,8 +420,8 @@ impl<'a> Symbols<'a> {
                 }
             }
             ItemKind::Table => {
-                if let Some(row) = item.item_words().get(2) {
-                    self.tables.insert(name, row.text);
+                if let Some(row) = item.table_type() {
+                    self.tables.insert(name, row.syntax().text());
                 }
             }
             _ => {}

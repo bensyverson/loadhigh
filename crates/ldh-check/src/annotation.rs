@@ -107,8 +107,19 @@ impl<'a> Checker<'a, '_> {
             ],
         );
         if let [only] = owners.as_slice() {
+            // `return.angry` may touch a keyword, which the type must not
+            // glue onto (`returnMood.angry`).
+            let touches_word = self.parse.source()[..start]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_alphanumeric() || c == '_');
+            let insert = if touches_word {
+                format!(" {only}")
+            } else {
+                (*only).to_owned()
+            };
             d = d
-                .with_fix(self.parse.span(start, start), "", *only)
+                .with_fix(self.parse.span(start, start), "", insert)
                 .expect("D-ANNOTATION-NEEDED is fixable when one type declares the member");
         }
         self.out.diags.push(d);

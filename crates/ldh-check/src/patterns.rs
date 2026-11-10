@@ -35,7 +35,8 @@ impl<'a> Checker<'a, '_> {
     ) {
         let shape = p.shape();
         if let PatternShape::Path { path, subs } = &shape
-            && self.qualified_of_another_type(p, path, ty, decl)
+            && (self.qualified_names_nothing(path)
+                || self.qualified_of_another_type(p, path, ty, decl))
         {
             self.bind_subs(subs.clone().unwrap_or_default(), None, kind, decl);
             return;
@@ -159,6 +160,36 @@ impl<'a> Checker<'a, '_> {
         vs.iter().find(|v| v.name == name).map(|v| (*uname, v))
     }
 
+    /// A qualified pattern that names nothing: `Mod.calm` (no such type),
+    /// `Rr.calm` (`Rr` a record), `Mood.nosuch` (no such member) are
+    /// D-UNKNOWN-NAME, and match nothing. True when reported.
+    fn qualified_names_nothing(&mut self, path: &[Name<'a>]) -> bool {
+        let [q, member] = path else {
+            return false;
+        };
+        if self.qualifier_names_nothing(*q, *member) {
+            return true;
+        }
+        let members = match self.syms.def(q.text) {
+            Some(Def::Enum) => Members::Enum(q.text),
+            Some(Def::Union) => Members::Union(q.text),
+            _ => return false,
+        };
+        if self.has_member(members, member.text) {
+            return false;
+        }
+        self.unknown_member(q.text, *member);
+        true
+    }
+
+    /// Whether `Q.member`'s qualifier names an enum or union.
+    fn qualifier_is_typed(&self, path: &[Name<'a>]) -> bool {
+        matches!(
+            path,
+            [q, _] if matches!(self.syms.def(q.text), Some(Def::Enum | Def::Union))
+        )
+    }
+
     /// `Mood.up` matched against a `Dir`: a qualified pattern whose type is
     /// another enum or union than the matched value's is D-TYPE-MISMATCH,
     /// and matches nothing. True when reported.
@@ -270,17 +301,6 @@ impl<'a> Checker<'a, '_> {
         }
     }
 
-    /// Whether a sub-pattern matches every value: `_`, a binder, or a tuple
-    /// of those.
-    fn irrefutable(&self, p: Pattern<'a>) -> bool {
-        match p.shape() {
-            PatternShape::Wildcard => true,
-            PatternShape::Path { path, subs: None } => path.len() == 1,
-            PatternShape::Tuple(subs) => subs.into_iter().all(|s| self.irrefutable(s)),
-            _ => false,
-        }
-    }
-
     /// D-MATCH-NOT-EXHAUSTIVE: a match on a union or enum names every
     /// variant, or has a catch-all arm. A guarded arm covers nothing.
     fn exhaustive(&mut self, m: MatchStmt<'a>, ty: &Ty) {
@@ -303,6 +323,13 @@ impl<'a> Checker<'a, '_> {
             let Some(p) = arm.pattern() else { continue };
             let (last, subs, bare) = match p.shape() {
                 PatternShape::Wildcard => return,
+                // A qualifier that names nothing is D-UNKNOWN-NAME; counting
+                // its arm missing too would report the one slip twice.
+                PatternShape::Path { path, .. }
+                    if path.len() == 2 && !self.qualifier_is_typed(&path) =>
+                {
+                    return;
+                }
                 // A qualified pattern of another type matches nothing.
                 PatternShape::Path { path, .. } if path.len() == 2 && path[0].text != tname => {
                     continue;
@@ -318,7 +345,7 @@ impl<'a> Checker<'a, '_> {
             // arm, which then covers nothing (rulings ▸ Twenty-fifth round 3).
             if subs
                 .as_ref()
-                .is_some_and(|s| !s.iter().all(|p| self.irrefutable(*p)))
+                .is_some_and(|s| !s.iter().all(|p| crate::refutable::irrefutable(*p)))
             {
                 continue;
             }

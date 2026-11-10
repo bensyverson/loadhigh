@@ -143,11 +143,15 @@ fn test_stmt(p: &mut Parser) -> bool {
         "screen",
         "set",
         "seed",
-        "sram",
+        "sav",
         "power_cycle",
     ];
-    if !p.at(T::Ident) || !known.contains(&word) {
+    let slip = p.at_sav_spelling();
+    if !p.at(T::Ident) || !(known.contains(&word) || slip) {
         return false;
+    }
+    if slip {
+        p.sav_spelling();
     }
     node(p, N::TestStmt, |p| {
         p.bump_keyword(KeywordContext::Statement);
@@ -198,7 +202,7 @@ fn test_stmt(p: &mut Parser) -> bool {
             "seed" => {
                 p.expect(T::Int, "an integer");
             }
-            "sram" => {
+            "sav" | "sram" => {
                 p.expect(T::String, "a string");
             }
             _ => {}

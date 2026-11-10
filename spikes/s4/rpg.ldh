@@ -611,7 +611,7 @@ test R4 "a save round-trips a power cycle; a flipped byte hides CONTINUE" in Ove
   press down                    // CONTINUE
   press a
   expect within 5: gold == 77 && potions == 1 && party[1].xp == 25 && hero_cell == Cell(x: 9, y: 4)
-  sram "fixtures/rpg-one-byte-flipped.sav"
+  sav "fixtures/rpg-one-byte-flipped.sav"
   power_cycle
   expect within 5: !continue_shown
 }

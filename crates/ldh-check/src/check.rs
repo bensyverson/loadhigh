@@ -236,6 +236,8 @@ impl<'a, 's> Checker<'a, 's> {
                 }
                 if let Some(b) = l.else_block() {
                     self.block(b);
+                } else {
+                    self.let_refutable(l);
                 }
                 let ty = declared.unwrap_or_else(|| local_type(narrowed));
                 if let Some(p) = l.pattern() {

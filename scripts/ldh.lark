@@ -59,7 +59,8 @@ param: "inout"? IDENT ":" type ("=" expr)?
 
 table: "table" IDENT ":" type "(" IDENT ("," IDENT)* ")" "{" (row (TERM row)*)? TERM? "}"
 row: (IDENT ":")? cell+
-cell: literal | "-" (INT | FIXED) | path | "(" cell ("," cell)* ")"
+// `.left`: a member, typed by its column's field in the row record (rulings ▸ Twenty-ninth round 1).
+cell: literal | "-" (INT | FIXED) | path | LDOT IDENT | "(" cell ("," cell)* ")"
 
 map: "map" IDENT map_opt* "legend" "{" legend_entry ("," legend_entry)* ","? TERM? "}" RAWSTRING
 // `bank` names a group the compiler places in one bank, or `auto` (rulings ▸ Twelfth round 20, R5).
@@ -147,7 +148,7 @@ test_stmt: "press" button ("," button)*
          | "screen" STRING ("masking" mask ("," mask)*)?
          | "set" place "=" expr
          | "seed" INT
-         | "sram" STRING
+         | "sav" STRING
          | "power_cycle"
 
 // A region a screenshot comparison ignores (07 ▸ ldh test: sprites, hud, edits); `hud` is

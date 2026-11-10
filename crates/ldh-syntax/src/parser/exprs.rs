@@ -188,7 +188,10 @@ fn cmp_expr(p: &mut Parser) {
                 if p.dot_touches_operand() {
                     p.bump();
                     p.name();
-                } else if !reserved {
+                } else if !reserved && !p.at(T::Dot) && !p.at(T::LParen) {
+                    // Before a spaced dot or a call (`is Action . Fire`,
+                    // `is Fire(1)`) a dot written in would not parse, so
+                    // the slip is plain D-SYNTAX at that token.
                     p.bare_variant_after_is();
                 }
             }

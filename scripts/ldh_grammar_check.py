@@ -146,7 +146,7 @@ CALLABLE_WORDS = frozenset(("fn", "proc", "task"))
 # 2). Keyed by the token before the word (STATEMENT_START for a statement's start), then
 # the word, giving what it begins.
 STATEMENT_START = "statement start"
-TEST_WORDS = ("press", "hold", "release", "tick", "expect", "screen", "set", "seed", "sram",
+TEST_WORDS = ("press", "hold", "release", "tick", "expect", "screen", "set", "seed", "sav",
               "power_cycle")
 KEYWORD_STARTS = {
     STATEMENT_START: {"anim": "an anim statement", "allow": "an allow tear block",
@@ -277,19 +277,34 @@ def _continues_after(tok):
     return tok.type not in LITERAL_TYPES and tok.value in CONTINUES_AFTER
 
 
-def terminate(tokens, resume=None):
+class NewlineState:
+    """What the newline rule knows at the last token it yielded. A parse that resumes
+    (check_code's retry of a keyword as a name) goes on with it, so the rule carries on
+    from mid-file rather than from the start of one."""
+
+    def __init__(self):
+        self.prev = None  # the last token yielded, TERM included
+        self.after_brace = False  # prev is a TERM that ended a line closing with `}`
+        self.opens_member = True  # prev starts a line or follows `{`: a scene declaration may begin
+        self.angles = 0  # open `ring<` type brackets (S4 edit E2)
+        self.prev_closes_type = False  # prev is the `>` that closed a `ring<…>`, not an operator
+        self.before = (None, None)  # the two tokens yielded before prev, nearest last
+        self.depth = 0  # open braces: 0 is the top level, where items start
+        self.dots, self.dots_start = 0, None  # the run of touching dot tokens ending at prev
+        self.test_armed = False  # a `test` item has begun and its block not yet opened
+        self.test_depth = None  # the brace depth of an open test block's body
+
+
+def terminate(tokens, state=None):
     """Apply the newline rule, streaming: _NL and SEMI become TERM, runs of TERM
-    collapse to one, and no TERM follows an opener or starts the file. `resume` is the
-    token yielded last before a parse resumed (check_code's retry of a keyword as a name),
-    so the rule goes on from it rather than from the start of a file."""
-    prev = resume  # the last token yielded, TERM included
-    after_brace = False  # prev is a TERM that ended a line closing with `}`
-    opens_member = True  # prev starts a line or follows `{`, where a scene declaration may begin
-    angles = 0  # open `ring<` type brackets (S4 edit E2)
-    prev_closes_type = False  # prev is the `>` that closed a `ring<…>`, not an operator
-    before = (None, None)  # the two tokens yielded before prev, nearest last
-    depth = 0  # open braces: 0 is the top level, where items start
-    dots, dots_start = 0, None  # the dots in the run of touching dot tokens ending at prev
+    collapse to one, and no TERM follows an opener or starts the file. `state`, a
+    NewlineState, is updated before each token is yielded, so a resumed parse can hand
+    it back in."""
+    s = NewlineState() if state is None else state
+    prev, after_brace, opens_member = s.prev, s.after_brace, s.opens_member
+    angles, prev_closes_type, before = s.angles, s.prev_closes_type, s.before
+    depth, dots, dots_start = s.depth, s.dots, s.dots_start
+    test_armed, test_depth = s.test_armed, s.test_depth
     tokens = iter(tokens)
     for tok in tokens:
         # `...` lexes as `..` then a `.`, `.5` or another dot: D-RANGE-SPELLING at the run.
@@ -308,6 +323,12 @@ def terminate(tokens, resume=None):
                 raise misspelled
         if tok.type not in LITERAL_TYPES:
             depth += {"{": 1, "}": -1}.get(tok.value, 0)
+            if tok.value == "{" and test_armed:
+                test_armed, test_depth = False, depth
+            elif tok.value == "}" and test_depth is not None and depth < test_depth:
+                test_depth = None
+        if tok.type not in LITERAL_TYPES and tok.value == "test" and depth == 0:
+            test_armed = True
         if tok.type == "IDENT" and tok.value in RESERVED:
             starts_member = prev is None or prev.type == "TERM" or prev.value == "{"
             if starts_member and tok.value in CALLABLE_WORDS:
@@ -338,11 +359,16 @@ def terminate(tokens, resume=None):
         elif tok.value == ">" and angles > 0:
             angles -= 1
             closes = True
-        yield tok
         opens_member = prev is None or prev.type == "TERM" or prev.value == "{"
         after_brace = tok.type == "TERM" and prev is not None and prev.value == "}"
         before = (before[1], prev)
         prev, prev_closes_type = tok, closes
+        # Saved before the yield: a failed parse never asks for the next token.
+        s.prev, s.after_brace, s.opens_member = prev, after_brace, opens_member
+        s.angles, s.prev_closes_type, s.before = angles, prev_closes_type, before
+        s.depth, s.dots, s.dots_start = depth, dots, dots_start
+        s.test_armed, s.test_depth = test_armed, test_depth
+        yield tok
     if opens_member and _is_scene_decl_keyword(prev):
         raise ReservedWordError(prev)
 
@@ -418,11 +444,14 @@ def build_parser(grammar_text=None, debug=False, strict=False):
             # Streaming on purpose: the contextual lexer must not run ahead of the parser.
             # The last few tokens handed to the parser are kept for check_code's diagnostics.
             # A resumed parse (check_code's retry) calls this again mid-file: the newline
-            # rule goes on from the token fed in place of the keyword.
+            # rule goes on, its state kept, from the token fed in place of the keyword.
             resume, self.resume = getattr(self, "resume", None), None
-            self.recent = [] if resume is None else self.recent
+            if resume is None:
+                self.recent, self.state = [], NewlineState()
+            else:
+                self.state.prev = resume
             toks = (Tok(t.type, str(t), t.line, t.column) for t in stream)
-            for t in terminate(toks, resume):
+            for t in terminate(toks, self.state):
                 self.recent = self.recent[-2:] + [t]
                 yield Token(t.type, t.value, line=t.line, column=t.column)
 
@@ -612,7 +641,8 @@ def check_code(parser, code):
             return _syntax_error(e, code)
         recent = getattr(parser.options.postlex, "recent", [])
         named = (_range_spelling_at(e, code) or _keyword_as_name(e, recent)
-                 or _bare_variant_after_is(e, recent))
+                 or _bare_variant_after_is(e, recent)
+                 or _sav_spelling(e, recent, parser.options.postlex.state))
         if named is not None:
             return named
         return _syntax_error(e, code)
@@ -674,18 +704,38 @@ def _before_failure(e, recent):
 
 def _bare_variant_after_is(e, recent):
     """D-BARE-MEMBER, if the parse failed right after `is` and a name that no `.` follows:
-    `x is Fire`, whose fix writes `.Fire` (rulings ▸ Twenty-eighth round 1)."""
+    `x is Fire`, whose fix writes `.Fire` (rulings ▸ Twenty-eighth round 1). Before a
+    spaced dot or a call (`is Action . Fire`, `is Fire(1)`) the dot would not parse either,
+    so that is plain D-SYNTAX."""
     from lark.exceptions import UnexpectedToken
 
     if not isinstance(e, UnexpectedToken):
         return None
     before = _before_failure(e, recent)
     if len(before) < 2 or before[-1].type != "IDENT" or before[-2].value != "is" \
-            or before[-2].type in ("IDENT", RESERVED_TOKEN) or e.token.type == "DOT":
+            or before[-2].type in ("IDENT", RESERVED_TOKEN) \
+            or e.token.type in ("DOT", "LDOT", "LPAR"):
         return None
     name = before[-1]
     return (f"{name.line}:{name.column}: D-BARE-MEMBER: {name.value} after is names a variant, "
             f"written .{name.value}; a bare name is never a member or variant")
+
+
+def _sav_spelling(e, recent, state):
+    """D-SAV-SPELLING, if the parse failed at a string right after `sram` at the start of a
+    statement in a test block's body: the save-loading statement's spelling before rulings ▸
+    Twenty-ninth round 6. `sram` is not a test word, so the parse read it as a name."""
+    from lark.exceptions import UnexpectedToken
+
+    if not isinstance(e, UnexpectedToken) or e.token.type != "STRING":
+        return None
+    before = _before_failure(e, recent)
+    if len(before) < 2 or before[-1].type != "IDENT" or before[-1].value != "sram" \
+            or not (before[-2].type == "TERM" or before[-2].value == "{") \
+            or state.test_depth is None or state.depth != state.test_depth:
+        return None
+    word = before[-1]
+    return f"{word.line}:{word.column}: D-SAV-SPELLING: sram is spelled sav in a test"
 
 
 def _keyword_as_name(e, recent):

@@ -42,6 +42,7 @@ impl<'a> Checker<'a, '_> {
                     self.stmt(s);
                 }
             }
+            ItemKind::Table => self.table(item, name),
             ItemKind::Var | ItemKind::Const => {
                 self.owner = Owner::Top;
                 self.label = format!(
