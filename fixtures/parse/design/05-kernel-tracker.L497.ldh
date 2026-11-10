@@ -20,15 +20,23 @@ proc blank(inout pt: Pattern) {
   }
 }
 
-proc resume(inout p: Player) {               // play on from the step the player is at
+proc resume(inout p: Player) {               // play on from the start of the step the player is at
   p.left = 0
   p.playing = true
 }
 
 proc halt(inout p: Player) {                 // pause: silence the voices and keep the place
   p.playing = false
-  p.next = 0
+  p.next = 0                                 // a pattern asked for and not yet reached is forgotten
   for i in 0..4 { hush(&p.tracks[i], i) }
+}
+
+proc rewind(inout p: Player) {               // after `reset` or loading a song: stop, on pattern 1, step 1
+  halt(&p)
+  p.shown = 0
+  p.source = 0
+  p.step = 0
+  p.frac = 0
 }
 
 proc hush(inout t: Track, i: u8) {
@@ -36,12 +44,19 @@ proc hush(inout t: Track, i: u8) {
   t.left = 0
   t.delay = 0
   t.bend = 0
+  t.rec = 0                                  // a key still down plays nothing more until it is pressed again
+  t.skip = false
   sound.stop(i as sound.Voice)
 }
 
 proc turn_to(inout p: Player, s: Song, n: u8) {   // an untouched pattern keeps the notes it is arrived at with
   p.shown = min(n, 7)
   if s.patterns[p.shown].own { p.source = p.shown }
+  for i in 0..4 {                            // a key held across the turn stops writing: its note stays where it was tapped
+    if p.tracks[i].rec != 0 { p.tracks[i].left = 1 }
+    p.tracks[i].rec = 0
+    p.tracks[i].skip = false
+  }
 }
 
 proc shift(inout p: Player, s: Song, forward: bool) {   // right or left: a pattern while playing, a step while paused

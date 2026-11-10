@@ -145,9 +145,9 @@ proc carry(inout t: Track, s: Song, part: Part, i: u8) {   // a step's later tic
   if t.note == 0 || part.resting || i == 3 { return }
   let v = i as sound.Voice
   if part.trick == .arp {
-    if (t.age & 1) == 0 {
-      t.phase = if t.phase >= 2 { 0 } else { t.phase + 1 }
-      sound.tune(v, sound.pitch(tone(s, s.insts[i].low, (t.note -| 1) + (t.phase << 1))))
+    t.phase = if t.phase >= 5 { 0 } else { t.phase + 1 }   // six ticks round: two for each member
+    if (t.phase & 1) == 0 {
+      sound.tune(v, sound.pitch(tone(s, s.insts[i].low, (t.note -| 1) + (t.phase & 6))))
     }
     return
   }

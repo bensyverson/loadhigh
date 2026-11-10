@@ -88,9 +88,9 @@ A `std.sound` call on a voice the scene does not own stops the interpreter, nami
 **An effect is a tiny song** (rulings ▸ Thirty-fourth round 9, Thirty-fifth round 1). Ben's example is a coin: "three rapid notes, on different voices, with different properties." So an `sfx` is a short list of strikes, each with a time in ticks from the effect's start, a voice, and what `std.sound` would be given for it. It may use several voices and many notes.
 
 - **It starts at once.** `play NAME` is heard with the next frame the tick publishes, at most one frame after the statement, and never waits for the music's beat.
-- **It holds the voices it uses, and only those, for its length.** At its start the runtime sets the music driver's mute bit for each voice the effect names; at its end it clears them. Nothing is declared.
+- **It holds the voices it uses, and only those, for its length.** At its start the runtime sets the music driver's mute bit for each voice the effect names that the scene does not own; when the effect ends, a voice's bit is cleared only if the scene does not own it and no other running effect holds it. Nothing is declared.
 - **The music keeps its time.** The driver ticks on with the voices it has left, so there is no hitch, and it picks a returned voice up at its next note that names an instrument (▸ Who owns a voice, "At a scene's start").
-- **It goes through the same image.** The effect player is runtime LoadHigh that makes `std.sound`'s calls on each published tick, so an effect's writes are published with the frame, land at the same point in VBlank, and are compared like any program's (▸ Timing and the oracle).
+- **It goes through the same image.** The effect player is runtime LoadHigh that makes `std.sound`'s calls on each published tick, so an effect's writes are published with the frame, land at the same point in VBlank, and are compared like any program's (▸ Timing and the oracle). The player drops a strike on a voice the scene owns before it makes the call, so the interpreter's stop for a program's call on a voice its scene does not own (▸ Who owns a voice) is the program's alone and never fires for an effect.
 - **Two effects at once** *(the integrator's, not ruled)*: a new effect takes the voices it needs, and an older effect that loses a voice plays on with the ones it still has.
 
 This replaces the first version's "an effect borrows one voice". What the `sfx` text looks like is 09's (▸ Where it lands).
@@ -180,9 +180,15 @@ scene Band {
     if !close { tracker.sit(&piece, &deck, who, true) }
     if close && !deck.playing { tracker.clear(&piece, &deck, who, k) }
   }
-  on press select { close = !close }
+  on press select {                          // the real app tells a tap from a hold, which opens the options
+    close = !close
+    if close {
+      for r in 0..14 { label(r) }
+    }
+  }
   let loaded = restore(0)
   if !loaded { tracker.reset(&piece) }
+  tracker.rewind(&deck)                      // pattern 1, step 1, whatever song came back
   spawn Froggy(pos: (0, 16))
   tracker.resume(&deck)
   loop { yield }
@@ -372,6 +378,8 @@ The marks are then idle. The handoff is in two halves so that neither executor s
 
 > **Revision 2 (2026-11-10, leaf `9BWfvG`; rulings ▸ Thirty-fourth round 10, Thirty-fifth round 5, Thirty-sixth round).** The first version of this half was a hex tracker's: songs of rows of phrase numbers, instruments and commands typed in hexadecimal, and helpers that drew a step as `C-4 01 A37`. Ben ruled the example is a band of creatures that a child plays in, and this half is redesigned for it ([the interface](../2026-11-10-music-app-interface.md)). Gone: `Row`, `Phrase`, `Cmd`, the song-wide instrument list, grooves, `audition`, `solo`, and the helpers `show_step`, `show_rows`, `show_cells`, `nudge` and the digit tables. `std.sound` above is unchanged.
 
+> **Revision 3 (2026-11-10, the same leaf, after an independent review).** Fixed: a key held across a turn of pattern or a pause wrote into the wrong pattern or left the part silent (`turn_to` and `hush` now end the recording); `source` could stay on a pattern a new song does not own (`rewind`); two notes could overlap in the data (`vacate`); a held key made no long note while paused; a tap on a resting creature was silent; a drum could be stored above the hat; the arp restarted at every step. In ▸ Effects, the mute bits and the interpreter's ownership stop are now stated so that they agree with ▸ Who owns a voice.
+
 Records hold the song and the player, procs step and edit; the kernel owns no state and no loop (05 ▸ Kernels). The author declares the song and the player, and calls `step` from their own `every frame`. **The kernel draws nothing**: the screens are the program's, and the kernel answers what they need to know (what sounds at a step, a row's note name, whether a creature is singing).
 
 **The song.** A song is eight **patterns**. A pattern is one bar for the whole band: four **parts** of sixteen **steps**, one part a voice, in the order pulse one, pulse two, wave, noise (the app's Lead, Harmony, Bass and Drums). A step is empty or starts a note, and a note has a length in steps.
@@ -477,7 +485,7 @@ let WAVER: u8[8] = [4, 6, 8, 6, 4, 2, 0, 2]  // a triangle around 4
 | trick | wears | does |
 |---|---|---|
 | `plain` | nothing | nothing |
-| `arp` | sunglasses | while a note sounds, its pitch steps through the place, two places up and four places up (a chord of the scale), changing every 2 ticks |
+| `arp` | sunglasses | while a note sounds, its pitch steps through the place, two places up and four places up (a chord of the scale), changing every 2 ticks (3 for a member that spans a step's first tick, which `carry` does not see) |
 | `echo` | headphones | a note sounds again 3 steps later at half its level and 6 steps later at a quarter, where those steps are empty and nothing is sounding. It stays on its own voice |
 | `swing` | bow tie | a note on an odd step starts 2 ticks late |
 | `bend` | feather | a note starts at the pitch of the note before it and closes half the distance every tick |
@@ -508,15 +516,23 @@ proc blank(inout pt: Pattern) {
   }
 }
 
-proc resume(inout p: Player) {               // play on from the step the player is at
+proc resume(inout p: Player) {               // play on from the start of the step the player is at
   p.left = 0
   p.playing = true
 }
 
 proc halt(inout p: Player) {                 // pause: silence the voices and keep the place
   p.playing = false
-  p.next = 0
+  p.next = 0                                 // a pattern asked for and not yet reached is forgotten
   for i in 0..4 { hush(&p.tracks[i], i) }
+}
+
+proc rewind(inout p: Player) {               // after `reset` or loading a song: stop, on pattern 1, step 1
+  halt(&p)
+  p.shown = 0
+  p.source = 0
+  p.step = 0
+  p.frac = 0
 }
 
 proc hush(inout t: Track, i: u8) {
@@ -524,12 +540,19 @@ proc hush(inout t: Track, i: u8) {
   t.left = 0
   t.delay = 0
   t.bend = 0
+  t.rec = 0                                  // a key still down plays nothing more until it is pressed again
+  t.skip = false
   sound.stop(i as sound.Voice)
 }
 
 proc turn_to(inout p: Player, s: Song, n: u8) {   // an untouched pattern keeps the notes it is arrived at with
   p.shown = min(n, 7)
   if s.patterns[p.shown].own { p.source = p.shown }
+  for i in 0..4 {                            // a key held across the turn stops writing: its note stays where it was tapped
+    if p.tracks[i].rec != 0 { p.tracks[i].left = 1 }
+    p.tracks[i].rec = 0
+    p.tracks[i].skip = false
+  }
 }
 
 proc shift(inout p: Player, s: Song, forward: bool) {   // right or left: a pattern while playing, a step while paused
@@ -706,9 +729,9 @@ proc carry(inout t: Track, s: Song, part: Part, i: u8) {   // a step's later tic
   if t.note == 0 || part.resting || i == 3 { return }
   let v = i as sound.Voice
   if part.trick == .arp {
-    if (t.age & 1) == 0 {
-      t.phase = if t.phase >= 2 { 0 } else { t.phase + 1 }
-      sound.tune(v, sound.pitch(tone(s, s.insts[i].low, (t.note -| 1) + (t.phase << 1))))
+    t.phase = if t.phase >= 5 { 0 } else { t.phase + 1 }   // six ticks round: two for each member
+    if (t.phase & 1) == 0 {
+      sound.tune(v, sound.pitch(tone(s, s.insts[i].low, (t.note -| 1) + (t.phase & 6))))
     }
     return
   }
@@ -752,7 +775,7 @@ fn tone(s: Song, low: u8, place: u8) -> u8 { // the semitone of a place: 0 is C1
 }
 ```
 
-**Playing it in** (rulings ▸ Thirty-fifth round 5, Thirty-sixth round 1). The program calls `tap` when the key goes down, `hold` every tick it stays down, and `lift` when it comes up. `tap` sounds the note at once and stores it on the **nearest step**: the step being played if less than half of it has gone, otherwise the next one. While the key is down the part plays the key and not its written notes, and each new step that begins makes the stored note one step longer and empties the step it grew over. Paused, the same `tap` stores the note on the step the player stands on, and `put` writes a note of any length there.
+**Playing it in** (rulings ▸ Thirty-fifth round 5, Thirty-sixth round 1). The program calls `tap` when the key goes down, `hold` every tick it stays down, and `lift` when it comes up. `tap` sounds the note at once and stores it on the **nearest step**: the step being played if less than half of it has gone, otherwise the next one. While the key is down the part plays the key and not its written notes, and each new step that begins makes the stored note one step longer and empties the step it grew over. Paused, the same `tap` stores the note on the step the player stands on, and holding the key while walking right (`shift`) grows it a step at a time; `put` writes a note of any length. **A part holds one note at a time:** a note written inside a longer one ends the longer one there (`vacate`), so the roll and the engine never disagree. Tapping a creature that is sitting out wakes it. A key held while the pattern turns, or through a pause, stops writing: its note stays in the pattern and on the step where it was tapped.
 
 ```ldh
 // ---- changing the song ----------------------------------------------------------------------
@@ -777,22 +800,37 @@ fn cover(part: Part, k: u8) -> u8 {          // the step whose note sounds at st
   return 0
 }
 
+fn top(tr: u8) -> u8 {                       // the highest place a part has: three drums, or fourteen rows
+  if tr == 3 { return 2 }
+  return 13
+}
+
+proc vacate(inout pt: Pattern, tr: u8, k: u8) {   // empty step k, or end the longer note that reaches it
+  let j = cover(pt.parts[tr], k)
+  if j == 0 { return }
+  if j -| 1 == k {
+    pt.parts[tr].steps[k] = Step()
+  } else {
+    pt.parts[tr].steps[j -| 1].len = ((k + 16) -| (j -| 1)) & 15
+  }
+}
+
 proc put(inout s: Song, inout p: Player, i: u8, k: u8, place: u8, len: u8) {   // write a note
+  let tr = i & 3
+  let at = k & 15
   claim(&s, &p)
-  s.patterns[p.shown].parts[i & 3].steps[k & 15] = Step(note: min(place, 13) + 1, len: clamp(len, 1, 16))
+  let shown = p.shown
+  vacate(&s.patterns[shown], tr, at)         // one note at a time: a note it lands inside ends here
+  s.patterns[shown].parts[tr].steps[at] = Step(note: min(place, top(tr)) + 1, len: clamp(len, 1, 16))
 }
 
 proc clear(inout s: Song, inout p: Player, i: u8, k: u8) {   // empty a step, or end the longer note that reaches it
   let tr = i & 3
   let at = k & 15
-  let j = cover(s.patterns[p.source].parts[tr], at)
-  if j == 0 { return }                       // nothing there: the pattern stays untouched
+  if cover(s.patterns[p.source].parts[tr], at) == 0 { return }   // nothing there: the pattern stays untouched
   claim(&s, &p)
-  if j -| 1 == at {
-    s.patterns[p.shown].parts[tr].steps[at] = Step()
-  } else {
-    s.patterns[p.shown].parts[tr].steps[j -| 1].len = ((at + 16) -| (j -| 1)) & 15
-  }
+  let shown = p.shown
+  vacate(&s.patterns[shown], tr, at)
 }
 
 proc erase(inout s: Song, inout p: Player, i: u8) {   // B held while playing: clear under the playhead
@@ -815,22 +853,24 @@ proc tap(inout s: Song, inout p: Player, i: u8, place: u8) {   // sound a note n
   }
   claim(&s, &p)
   let shown = p.shown
-  s.patterns[shown].parts[tr].steps[k] = Step(note: min(place, 13) + 1, len: 1)
+  vacate(&s.patterns[shown], tr, k)
+  s.patterns[shown].parts[tr].steps[k] = Step(note: min(place, top(tr)) + 1, len: 1)
+  s.patterns[shown].parts[tr].resting = false   // playing a creature wakes it
   p.tracks[tr].rec = k + 1
   p.tracks[tr].skip = ahead
-  p.tracks[tr].next = min(place, 13) + 1
+  p.tracks[tr].next = min(place, top(tr)) + 1
   p.tracks[tr].soft = 0
   p.tracks[tr].delay = 0
   strike(&p.tracks[tr], s, s.patterns[shown].parts[tr], tr)
 }
 
-proc hold(inout s: Song, inout p: Player, i: u8) {   // every tick the key stays down: the note grows with each new step
+proc hold(inout s: Song, inout p: Player, i: u8) {   // every tick the key stays down: the note grows a step at a time
   let tr = i & 3
   let r = p.tracks[tr].rec
-  if r == 0 || !p.fresh || p.step == r -| 1 { return }
+  if r == 0 || (p.playing && !p.fresh) { return }
   let shown = p.shown
   let n = s.patterns[shown].parts[tr].steps[r -| 1].len
-  if n >= 16 { return }
+  if n >= 16 || p.step != (((r -| 1) + n) & 15) { return }   // only when the player stands on the step after the note's last
   s.patterns[shown].parts[tr].steps[r -| 1].len = n + 1
   s.patterns[shown].parts[tr].steps[p.step] = Step()
 }
@@ -846,7 +886,7 @@ proc lift(inout p: Player, i: u8) {          // the key is up: the note ends wit
 proc preview(inout p: Player, s: Song, i: u8, place: u8) {   // sound a note and keep nothing
   let tr = i & 3
   let src = p.source
-  p.tracks[tr].next = min(place, 13) + 1
+  p.tracks[tr].next = min(place, top(tr)) + 1
   p.tracks[tr].soft = 0
   p.tracks[tr].left = 1
   strike(&p.tracks[tr], s, s.patterns[src].parts[tr], tr)
@@ -958,7 +998,7 @@ fn wrapped(v: u8, d: i8, n: u8) -> u8 {
 - *No argument reads what the call lends.* Where a proc would pass `&p` and a field of `p` together, it reads the field into a `let` first (`src`, `k`, `shown`, `n`): `turn_to(&p, s, n)`, `strike(&p.tracks[tr], s, s.patterns[shown].parts[tr], tr)`.
 - *Passing a part on.* `begin(&p.tracks[i], …)` and `carry(&p.tracks[i], …)` lend one element of an `inout` record for the call; `strike(&t, s, part, i)` and `sing(&t, s, part, i)` pass an `inout` parameter on. A `Part` passed by value is 35 bytes read in place.
 - *Nothing in the kernel is a task* (rulings ▸ Thirty-third round, question 66: a task copies its by-value arguments), so no song is ever copied by a call.
-- *Zero is empty.* A step's note 0, `Track.note` 0, `Track.rec` 0, `Player.next` 0 and `Track.loaded` 0 all mean "none", and an all-zero `Player` is a stopped player on pattern 1. A pattern that is not `own` is never read, so `reset` clears one pattern and not eight, and the bodies are right whether an array field of a record starts as zeros or as its element's defaults (TG-2).
+- *Zero is empty.* A step's note 0, `Track.note` 0, `Track.rec` 0, `Player.next` 0 and `Track.loaded` 0 all mean "none", and an all-zero `Player` is a stopped player on pattern 1. A pattern that is not `own` is never read once the player is rewound (`rewind`, which a program calls after `reset` or after loading another song, so that `source` cannot be left on a pattern the new song does not own), so `reset` clears one pattern and not eight, and the bodies are right whether an array field of a record starts as zeros or as its element's defaults (TG-2).
 - *Everything is unsigned.* Subtractions are `-|`, which keeps its operands' type (04 §6), since `-` on two unsigned operands widens to a signed type: `p.next -| 1`, `((k + 16) -| ago) & 15`, `t.pitch -| was`. A bend is a distance and a side (`bend`, `under`), and the waver is a triangle around 4 with the 4 taken back off, so no pitch is ever signed. `t.phase << 1` is used where `t.phase * 2` would widen to `u16`.
 - *Ranges.* A place is at most 13, and 17 with an arp, so `tone`'s loop runs at most 3 times for the five-note scale; `max 8` is its bound. The highest semitone asked for is 87 (the lead in the key of B on the five-note scale, at an arp's top member: 36 + 11 + 36 + 4), three above the 84 that is C8, and `std.sound` gives a pitch outside a voice's range the nearest it has. `total` is at most 3,823 + 255, so a step is at most 15 ticks and at least 4.
 - *Enums from numbers.* `min(part.hat, 2) as sound.Duty` and `min(part.hat, 1) as sound.Hiss` are an integer to an enum, interpreter-checked, clamped first so the check cannot fail; the three duties and the two kinds are the first members of each enum, in the hardware's order. `i as sound.Voice` has `i` from `0..4` or masked with `& 3`.
@@ -992,9 +1032,9 @@ fn wrapped(v: u8, d: i8, n: u8) -> u8 {
 | `step`, a step's first tick, four parts striking | ≈ 2,600 M | per part: the step's address, the scale walk in `tone`, the instrument, a `Tone`, the strike, about 650 M |
 | `step`, a later tick, four tricks running | ≈ 1,800 M | `carry`, `tone` and `tune`, about 450 M a part; about 40 M for a part with none |
 | `claim`, the first change to an untouched pattern | ≈ 900 M, once | a 141-byte copy at about 6 M a byte |
-| `tap` | ≈ 700 M, plus `claim` when it copies | one store and a strike |
+| `tap` | ≈ 800 M, plus `claim` when it copies | `vacate`'s look back, one store and a strike |
 
-So a playing tick is at most about 2,900 M with the sound step, 17% of a frame, with no music driver in the program to add to it. What the screens cost (the roll's tiles, the creatures' poses) is the program's, and spike S12 measures it for the band view.
+So a playing tick is at most about 2,900 M with the sound step, 17% of a frame, and about 4,600 M, 26%, on the one tick where a tap also makes a pattern its own. There is no music driver in the program to add to it. What the screens cost (the roll's tiles, the creatures' poses) is the program's, and spike S12 measures it for the band view.
 
 ### Checked against what it must do
 
@@ -1003,9 +1043,9 @@ There is no bake-off spec for the music app. These are the behaviors the example
 - **K1. A step lasts its tempo's ticks, and no beat drifts.** At 120, `TICKS` gives 1,911 256ths: steps of 7, 7, 8, 7, 8, 7, 8, 7 … ticks, 7.46 on average, as `step` carries `frac`.
 - **K2. A note starts on its step's first tick, on its part's voice, and ends after its steps.** `begin` strikes it; each later call of `begin` for the part counts `left` down, and the one that reaches 0 calls `hush`.
 - **K3. The bar loops, and a pattern asked for starts at the next bar.** `advance` wraps `step` at 16 and turns to `next` there; `shift` only sets `next` while playing.
-- **K4. An untouched pattern plays the one you came from, and its first change makes it its own.** `turn_to` leaves `source` alone for a pattern that is not own; every editing proc calls `claim` first; `clear` and `sit` change nothing, and so claim nothing, when there is nothing to change.
+- **K4. An untouched pattern plays the one you came from, and its first change makes it its own.** `turn_to` leaves `source` alone for a pattern that is not own; `tap`, `put`, `clear`, `sit` and `dress` call `claim` before they write; `hold` writes only the pattern its `tap` claimed, since a turn ends the recording; `clear` and `sit` change nothing, and so claim nothing, when there is nothing to change.
 - **K5. A tapped note sounds at once, lands on the nearest step, and is not struck twice.** `tap` strikes and stores; `skip` covers the case where the stored step is still to come.
-- **K6. A held key makes a longer note.** `hold` adds a step at each new step while `rec` is set; `lift` ends it.
+- **K6. A held key makes a longer note, in the pattern and on the step where it was tapped.** `hold` adds a step each time the player reaches the step after the note's last, playing or walked to while paused; `lift`, a pause or a turn of pattern ends it.
 - **K7. A part sitting out makes no sound and keeps its notes.** `strike` records the note and returns before `sing`; `carry` returns at once; `sit` stops the voice.
 - **K8. A new key or scale re-voices the song.** Nothing stores a pitch: `strike` asks `tone` every time.
 - **K9. Each trick does what its row says.** `begin` (echo, swing, sync) and `carry` (arp, bend, swing's late strike).

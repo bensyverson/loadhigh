@@ -52,9 +52,15 @@ scene Band {
     if !close { tracker.sit(&piece, &deck, who, true) }
     if close && !deck.playing { tracker.clear(&piece, &deck, who, k) }
   }
-  on press select { close = !close }
+  on press select {                          // the real app tells a tap from a hold, which opens the options
+    close = !close
+    if close {
+      for r in 0..14 { label(r) }
+    }
+  }
   let loaded = restore(0)
   if !loaded { tracker.reset(&piece) }
+  tracker.rewind(&deck)                      // pattern 1, step 1, whatever song came back
   spawn Froggy(pos: (0, 16))
   tracker.resume(&deck)
   loop { yield }

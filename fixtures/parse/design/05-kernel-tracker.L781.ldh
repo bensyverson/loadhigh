@@ -20,22 +20,37 @@ fn cover(part: Part, k: u8) -> u8 {          // the step whose note sounds at st
   return 0
 }
 
+fn top(tr: u8) -> u8 {                       // the highest place a part has: three drums, or fourteen rows
+  if tr == 3 { return 2 }
+  return 13
+}
+
+proc vacate(inout pt: Pattern, tr: u8, k: u8) {   // empty step k, or end the longer note that reaches it
+  let j = cover(pt.parts[tr], k)
+  if j == 0 { return }
+  if j -| 1 == k {
+    pt.parts[tr].steps[k] = Step()
+  } else {
+    pt.parts[tr].steps[j -| 1].len = ((k + 16) -| (j -| 1)) & 15
+  }
+}
+
 proc put(inout s: Song, inout p: Player, i: u8, k: u8, place: u8, len: u8) {   // write a note
+  let tr = i & 3
+  let at = k & 15
   claim(&s, &p)
-  s.patterns[p.shown].parts[i & 3].steps[k & 15] = Step(note: min(place, 13) + 1, len: clamp(len, 1, 16))
+  let shown = p.shown
+  vacate(&s.patterns[shown], tr, at)         // one note at a time: a note it lands inside ends here
+  s.patterns[shown].parts[tr].steps[at] = Step(note: min(place, top(tr)) + 1, len: clamp(len, 1, 16))
 }
 
 proc clear(inout s: Song, inout p: Player, i: u8, k: u8) {   // empty a step, or end the longer note that reaches it
   let tr = i & 3
   let at = k & 15
-  let j = cover(s.patterns[p.source].parts[tr], at)
-  if j == 0 { return }                       // nothing there: the pattern stays untouched
+  if cover(s.patterns[p.source].parts[tr], at) == 0 { return }   // nothing there: the pattern stays untouched
   claim(&s, &p)
-  if j -| 1 == at {
-    s.patterns[p.shown].parts[tr].steps[at] = Step()
-  } else {
-    s.patterns[p.shown].parts[tr].steps[j -| 1].len = ((at + 16) -| (j -| 1)) & 15
-  }
+  let shown = p.shown
+  vacate(&s.patterns[shown], tr, at)
 }
 
 proc erase(inout s: Song, inout p: Player, i: u8) {   // B held while playing: clear under the playhead
@@ -58,22 +73,24 @@ proc tap(inout s: Song, inout p: Player, i: u8, place: u8) {   // sound a note n
   }
   claim(&s, &p)
   let shown = p.shown
-  s.patterns[shown].parts[tr].steps[k] = Step(note: min(place, 13) + 1, len: 1)
+  vacate(&s.patterns[shown], tr, k)
+  s.patterns[shown].parts[tr].steps[k] = Step(note: min(place, top(tr)) + 1, len: 1)
+  s.patterns[shown].parts[tr].resting = false   // playing a creature wakes it
   p.tracks[tr].rec = k + 1
   p.tracks[tr].skip = ahead
-  p.tracks[tr].next = min(place, 13) + 1
+  p.tracks[tr].next = min(place, top(tr)) + 1
   p.tracks[tr].soft = 0
   p.tracks[tr].delay = 0
   strike(&p.tracks[tr], s, s.patterns[shown].parts[tr], tr)
 }
 
-proc hold(inout s: Song, inout p: Player, i: u8) {   // every tick the key stays down: the note grows with each new step
+proc hold(inout s: Song, inout p: Player, i: u8) {   // every tick the key stays down: the note grows a step at a time
   let tr = i & 3
   let r = p.tracks[tr].rec
-  if r == 0 || !p.fresh || p.step == r -| 1 { return }
+  if r == 0 || (p.playing && !p.fresh) { return }
   let shown = p.shown
   let n = s.patterns[shown].parts[tr].steps[r -| 1].len
-  if n >= 16 { return }
+  if n >= 16 || p.step != (((r -| 1) + n) & 15) { return }   // only when the player stands on the step after the note's last
   s.patterns[shown].parts[tr].steps[r -| 1].len = n + 1
   s.patterns[shown].parts[tr].steps[p.step] = Step()
 }
@@ -89,7 +106,7 @@ proc lift(inout p: Player, i: u8) {          // the key is up: the note ends wit
 proc preview(inout p: Player, s: Song, i: u8, place: u8) {   // sound a note and keep nothing
   let tr = i & 3
   let src = p.source
-  p.tracks[tr].next = min(place, 13) + 1
+  p.tracks[tr].next = min(place, top(tr)) + 1
   p.tracks[tr].soft = 0
   p.tracks[tr].left = 1
   strike(&p.tracks[tr], s, s.patterns[src].parts[tr], tr)
