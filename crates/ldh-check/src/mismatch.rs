@@ -9,6 +9,7 @@ use ldh_diag::Code;
 use ldh_syntax::ast::Expr;
 
 use crate::check::Checker;
+use crate::symbols::Def;
 use crate::ty::{IntTy, Ty};
 
 /// How a mismatch may be repaired.
@@ -78,7 +79,9 @@ impl<'a> Checker<'a, '_> {
                 ("expr", text),
             ],
         );
-        if let Repair::ExactAs(t) = repair {
+        if let Repair::ExactAs(t) = repair
+            && !self.stands_alone(e)
+        {
             let operand = if binds_tighter_than_as(e) {
                 text.to_owned()
             } else {
@@ -94,6 +97,24 @@ impl<'a> Checker<'a, '_> {
         }
         self.out.diags.push(d);
         true
+    }
+
+    /// `e` may stand only as a whole right-hand side, so `e as T` would not
+    /// be legal: an `await` does not parse inside an expression, and a proc
+    /// or task call there is D-PROC-IN-EXPRESSION or D-TASK-WITHOUT-AWAIT
+    /// (03 ▸ Callables). The `as` fix is withheld there.
+    fn stands_alone(&self, e: Expr<'a>) -> bool {
+        match e {
+            Expr::Await(_) => true,
+            Expr::Call(c) => match c.callee() {
+                Some(Expr::Name(n)) => n.name().is_some_and(|n| {
+                    self.local(n.text).is_none()
+                        && matches!(self.syms.def(n.text), Some(Def::Proc | Def::Task))
+                }),
+                _ => false,
+            },
+            _ => false,
+        }
     }
 }
 

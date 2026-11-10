@@ -101,8 +101,9 @@ pub(super) fn pattern(p: &mut Parser) {
                 p.nest(sub_patterns);
             }
         }
-        // `.Heal(t)`, `.down` (rulings ▸ Twenty-fifth round 1).
-        Some(T::Dot) => {
+        // `.Heal(t)`, `.down` (rulings ▸ Twenty-fifth round 1). A `.` that
+        // touches an operand is a field access, which no pattern starts with.
+        Some(T::Dot) if !p.dot_touches_operand() => {
             p.bump();
             p.name();
             if p.at(T::LParen) {
@@ -135,7 +136,7 @@ pub(super) fn ty(p: &mut Parser) {
                 p.expect(T::Comma, "`,`");
                 p.expect(T::Int, "an integer");
                 if p.at(T::Ge) {
-                    p.split_current(T::Gt, T::Eq);
+                    p.split_current(1, T::Gt, T::Eq);
                 }
                 if p.expect(T::Gt, "`>`") {
                     p.mark_type_closer();

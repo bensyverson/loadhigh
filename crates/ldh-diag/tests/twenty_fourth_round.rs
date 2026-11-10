@@ -108,5 +108,10 @@ fn bare_member_is_in_the_catalog_and_fixable() {
         d.message,
         "Heal is a variant of Action, written .Heal; a bare name is never a member or variant"
     );
-    assert_eq!(d.remedy.as_deref(), Some("write .Heal, or Action.Heal"));
+    // The remedy no longer names the type, which the syntax checkers'
+    // `x is Fire` wording does not know (rulings ▸ Twenty-eighth round 1).
+    assert_eq!(
+        d.remedy.as_deref(),
+        Some("write .Heal, or qualify it with its type")
+    );
 }

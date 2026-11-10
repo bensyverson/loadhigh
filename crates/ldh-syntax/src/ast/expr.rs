@@ -209,7 +209,7 @@ impl BinOp {
             T::Gt => BinOp::Gt,
             T::Ge => BinOp::Ge,
             T::DotDot => BinOp::Range,
-            T::DotDotEq => BinOp::RangeIncl,
+            T::DotDotEq | T::DotDotDot => BinOp::RangeIncl,
             T::Amp | T::AmpEq => BinOp::BitAnd,
             T::Caret | T::CaretEq => BinOp::BitXor,
             T::Pipe | T::PipeEq => BinOp::BitOr,

@@ -9,6 +9,7 @@ use ldh_syntax::Parse;
 use ldh_syntax::ast::{Block, Expr, Handler, Node, PatternShape, Stmt, StmtKind, TypeRef};
 
 use crate::builtins;
+use crate::patterns::PatternAt;
 use crate::program::{NodeKey, Resolution};
 use crate::symbols::{Def, Symbols, TypeError};
 use crate::ty::Ty;
@@ -238,7 +239,7 @@ impl<'a, 's> Checker<'a, 's> {
                 }
                 let ty = declared.unwrap_or_else(|| local_type(narrowed));
                 if let Some(p) = l.pattern() {
-                    self.bind_pattern(p, &ty, LocalKind::Let, "let");
+                    self.bind_pattern(p, &ty, PatternAt::Binding, LocalKind::Let, "let");
                 }
             }
             Stmt::Var(v) => {
@@ -286,7 +287,7 @@ impl<'a, 's> Checker<'a, 's> {
                 };
                 self.push();
                 if let Some(p) = i.pattern() {
-                    self.bind_pattern(p, &inner, LocalKind::Let, "if let");
+                    self.bind_pattern(p, &inner, PatternAt::Binding, LocalKind::Let, "if let");
                 }
                 if let Some(b) = i.then_block() {
                     self.block(b);
@@ -309,7 +310,7 @@ impl<'a, 's> Checker<'a, 's> {
                         (PatternShape::Tuple(_), _) => Ty::Unknown,
                         _ => elem,
                     };
-                    self.bind_pattern(p, &ty, LocalKind::Let, "for");
+                    self.bind_pattern(p, &ty, PatternAt::Binding, LocalKind::Let, "for");
                 }
                 if let Some(b) = f.body() {
                     self.block(b);

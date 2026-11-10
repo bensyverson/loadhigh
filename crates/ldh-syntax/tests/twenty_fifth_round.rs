@@ -139,10 +139,13 @@ fn is_takes_a_dotted_or_qualified_variant() {
     assert_parses(&src);
 }
 
+/// Refused with D-BARE-MEMBER and the fix `.Fire` since the ruling on open
+/// question 35 (rulings ▸ Twenty-eighth round 1); it was D-SYNTAX at the
+/// token after the name. twenty_eighth_round.rs pins the rest.
 #[test]
 fn is_with_a_bare_name_is_refused() {
     let src = format!("{UNION}fn f(a: Action) -> bool {{\n  return a is Fire\n}}\n");
-    assert_eq!(first_code(&src), Code::Syntax);
+    assert_eq!(first_code(&src), Code::BareMember);
 }
 
 /// Guard.

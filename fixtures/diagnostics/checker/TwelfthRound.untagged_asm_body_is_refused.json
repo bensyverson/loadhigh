@@ -6,5 +6,5 @@
   "column": null,
   "contains": [],
   "lacks": [],
-  "checker_message": "3:3: D-SYNTAX: unexpected `\"\"\"\nnop\n\"\"\"`; expected IDENT"
+  "checker_message": "3:3: D-SYNTAX: unexpected `\"\"\"\\nnop\\n\"\"\"`; expected IDENT"
 }

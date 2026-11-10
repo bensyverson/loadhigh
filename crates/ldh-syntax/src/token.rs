@@ -28,6 +28,9 @@ pub enum TokenKind {
     Dot,
     DotDot,
     DotDotEq,
+    /// `...`, which no rule takes: D-RANGE-SPELLING, read as `..=`
+    /// (rulings ▸ Twenty-eighth round 5).
+    DotDotDot,
     Semi,
     Arrow,
     FatArrow,
@@ -113,6 +116,7 @@ impl TokenKind {
                 | Ge
                 | DotDot
                 | DotDotEq
+                | DotDotDot
                 | SatAdd
                 | SatSub
                 | Comma

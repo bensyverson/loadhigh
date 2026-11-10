@@ -9,16 +9,42 @@ use ldh_syntax::ast::{MatchStmt, Name, Pattern, PatternShape};
 
 use crate::check::{Checker, Local, LocalKind};
 use crate::implicit::Members;
-use crate::symbols::VariantSig;
+use crate::symbols::{Def, VariantSig};
 use crate::ty::Ty;
+
+/// Where a pattern stands. A single name at the root of a `let`, `if let`
+/// or `for` pattern only binds, since nothing else could stand there; in a
+/// `match` arm or a variant's sub-pattern it could have meant a member,
+/// which D-BARE-MEMBER catches (the note under rulings ▸ Twenty-eighth
+/// round 4).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PatternAt {
+    Binding,
+    Matching,
+}
 
 impl<'a> Checker<'a, '_> {
     /// Binds the names `p` introduces, typed from `ty` (the value matched).
-    pub fn bind_pattern(&mut self, p: Pattern<'a>, ty: &Ty, kind: LocalKind, decl: &str) {
-        match p.shape() {
+    pub fn bind_pattern(
+        &mut self,
+        p: Pattern<'a>,
+        ty: &Ty,
+        at: PatternAt,
+        kind: LocalKind,
+        decl: &str,
+    ) {
+        let shape = p.shape();
+        if let PatternShape::Path { path, subs } = &shape
+            && self.qualified_of_another_type(p, path, ty, decl)
+        {
+            self.bind_subs(subs.clone().unwrap_or_default(), None, kind, decl);
+            return;
+        }
+        match shape {
             PatternShape::Path { path, subs: None } if path.len() == 1 => {
                 let name = path[0];
                 if let Some(members) = Members::of(ty)
+                    && at == PatternAt::Matching
                     && self.has_member(members, name.text)
                 {
                     self.report_bare_member(name, members);
@@ -61,7 +87,7 @@ impl<'a> Checker<'a, '_> {
             }
             PatternShape::Tuple(subs) => {
                 for sub in subs {
-                    self.bind_pattern(sub, &Ty::Unknown, kind, decl);
+                    self.bind_pattern(sub, &Ty::Unknown, at, kind, decl);
                 }
             }
             _ => {}
@@ -80,7 +106,7 @@ impl<'a> Checker<'a, '_> {
             let fty = variant
                 .and_then(|v| v.fields.get(i))
                 .map_or(Ty::Unknown, |f| f.ty.clone());
-            self.bind_pattern(sub, &fty, kind, decl);
+            self.bind_pattern(sub, &fty, PatternAt::Matching, kind, decl);
         }
     }
 
@@ -133,6 +159,45 @@ impl<'a> Checker<'a, '_> {
         vs.iter().find(|v| v.name == name).map(|v| (*uname, v))
     }
 
+    /// `Mood.up` matched against a `Dir`: a qualified pattern whose type is
+    /// another enum or union than the matched value's is D-TYPE-MISMATCH,
+    /// and matches nothing. True when reported.
+    fn qualified_of_another_type(
+        &mut self,
+        p: Pattern<'a>,
+        path: &[Name<'a>],
+        ty: &Ty,
+        decl: &str,
+    ) -> bool {
+        let (Some(subject), [qualifier, _]) = (Members::of(ty), path) else {
+            return false;
+        };
+        let named = match self.syms.def(qualifier.text) {
+            Some(Def::Enum) => Ty::Enum(qualifier.text.to_owned()),
+            Some(Def::Union) => Ty::Union(qualifier.text.to_owned()),
+            _ => return false,
+        };
+        if qualifier.text == subject.name() {
+            return false;
+        }
+        let (start, end) = p.syntax().range();
+        let place = format!("{} {decl} pattern", article(decl));
+        let (want, got) = (subject.name().to_owned(), named.to_string());
+        let d = self.diagnostic(
+            Code::TypeMismatch,
+            start,
+            end,
+            &[
+                ("want", &want),
+                ("place", &place),
+                ("got", &got),
+                ("expr", p.syntax().text()),
+            ],
+        );
+        self.out.diags.push(d);
+        true
+    }
+
     /// D-PATTERN-MISSING-PAYLOAD for `Action.Heal`, a qualified payload
     /// variant with no sub-patterns.
     fn missing_payload(&mut self, p: Pattern<'a>, path: &[Name<'a>], ty: &Ty) {
@@ -167,23 +232,22 @@ impl<'a> Checker<'a, '_> {
         let (start, end) = p.syntax().range();
         let written = p.syntax().text();
         let wildcards = vec!["_"; variant.fields.len()].join(", ");
+        let ignored = format!("{written}({wildcards})");
         let d = self
             .diagnostic(
                 Code::PatternMissingPayload,
                 start,
                 end,
                 &[
-                    ("variant", variant.name),
+                    ("written", written),
                     ("ty", union),
+                    ("variant", variant.name),
                     ("payload", &payload),
+                    ("ignored", &ignored),
                     ("binds", &binds),
                 ],
             )
-            .with_fix(
-                self.parse.span(start, end),
-                written,
-                format!("{written}({wildcards})"),
-            )
+            .with_fix(self.parse.span(start, end), written, ignored.clone())
             .expect("D-PATTERN-MISSING-PAYLOAD is fixable");
         self.out.diags.push(d);
     }
@@ -194,7 +258,7 @@ impl<'a> Checker<'a, '_> {
         for arm in m.arms() {
             self.push();
             if let Some(p) = arm.pattern() {
-                self.bind_pattern(p, &ty, LocalKind::Let, "match");
+                self.bind_pattern(p, &ty, PatternAt::Matching, LocalKind::Let, "match");
             }
             for e in arm.exprs() {
                 self.expr(e);
@@ -239,6 +303,10 @@ impl<'a> Checker<'a, '_> {
             let Some(p) = arm.pattern() else { continue };
             let (last, subs, bare) = match p.shape() {
                 PatternShape::Wildcard => return,
+                // A qualified pattern of another type matches nothing.
+                PatternShape::Path { path, .. } if path.len() == 2 && path[0].text != tname => {
+                    continue;
+                }
                 PatternShape::Path { path, subs } => match path.last() {
                     Some(last) => (last.text, subs, path.len() == 1),
                     None => continue,
@@ -272,4 +340,9 @@ impl<'a> Checker<'a, '_> {
             );
         }
     }
+}
+
+/// The article for a pattern's site: `an if let pattern`, `a match pattern`.
+fn article(decl: &str) -> &'static str {
+    if decl.starts_with('i') { "an" } else { "a" }
 }

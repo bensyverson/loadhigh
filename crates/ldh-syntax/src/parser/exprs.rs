@@ -175,16 +175,22 @@ fn cmp_expr(p: &mut Parser) {
         range_expr(p);
         p.finish();
     } else if p.at_word("is") {
-        // `x is .Fire` or `x is Action.Fire` (open question 35).
+        // `x is .Fire` or `x is Action.Fire`; a bare `x is Fire` is
+        // D-BARE-MEMBER, read as `.Fire` (rulings ▸ Twenty-eighth round 1).
         p.start_at(cp, N::IsExpr);
         p.bump();
         if p.at(T::Dot) && !p.dot_touches_operand() {
             p.bump();
             p.name();
         } else {
-            p.name();
-            if p.expect(T::Dot, "`.`") {
-                p.name();
+            let reserved = p.at(T::Ident) && is_reserved(p.text());
+            if p.name() {
+                if p.dot_touches_operand() {
+                    p.bump();
+                    p.name();
+                } else if !reserved {
+                    p.bare_variant_after_is();
+                }
             }
         }
         p.finish();
@@ -194,7 +200,8 @@ fn cmp_expr(p: &mut Parser) {
 fn range_expr(p: &mut Parser) {
     let cp = p.checkpoint();
     bit_expr(p);
-    if matches!(p.kind(), Some(T::DotDot | T::DotDotEq)) {
+    // `...` was reported where it was lexed (D-RANGE-SPELLING): read as `..=`.
+    if matches!(p.kind(), Some(T::DotDot | T::DotDotEq | T::DotDotDot)) {
         p.start_at(cp, N::BinExpr);
         p.bump();
         bit_expr(p);

@@ -20,5 +20,5 @@ scene Play {
 start Play
 ```
 
-Run: ldh run countdown.ldh --ticks 330 --shot countdown.png
+Run: ldh run countdown.ldh --logic-ticks 330 --shot countdown.png
 Words: timer, count

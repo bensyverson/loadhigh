@@ -155,13 +155,15 @@ catalog! {
         "add the arms (fix inserts them with empty bodies)",
         [("ty", "Action"), ("missing", "Heal, Run")];
     PatternMissingPayload = "D-PATTERN-MISSING-PAYLOAD", Always,
-        "pattern .{variant} matches no value: {ty}.{variant} carries a payload ({payload})",
-        "write .{variant}(_) to ignore it, or .{variant}({binds}) to bind it (fix writes .{variant}(_), one _ per field)",
-        [("variant", "Heal"), ("ty", "Action"), ("payload", "target: party.Index"), ("binds", "target")];
+        "pattern {written} matches no value: {ty}.{variant} carries a payload ({payload})",
+        "write {ignored} to ignore it, or {written}({binds}) to bind it (fix writes {ignored}, one _ per field)",
+        [("written", ".Heal"), ("ty", "Action"), ("variant", "Heal"), ("payload", "target: party.Index"), ("ignored", ".Heal(_)"), ("binds", "target")];
     BareMember = "D-BARE-MEMBER", Always,
         "{name} is a {what} of {ty}, written .{name}; a bare name is never a member or variant",
-        "write .{name}, or {ty}.{name}",
-        [("name", "Heal"), ("what", "variant"), ("ty", "Action")];
+        "write .{name}, or qualify it with its type",
+        [("name", "Heal"), ("what", "variant"), ("ty", "Action")],
+        also "{name} after is names a variant, written .{name}; a bare name is never a member or variant",
+        [("name", "Fire")];
     OptionalUnchecked = "D-OPTIONAL-UNCHECKED", Never,
         "{name} may be none here ({reason})",
         "use spawn … else { }, or if let {name} = …",
@@ -194,6 +196,10 @@ catalog! {
         "const is not a declaration in LoadHigh",
         "write let {name}: {ty} = {value}",
         [("name", "SPEED"), ("ty", "fx"), ("value", "1.5")];
+    RecordSpelling = "D-RECORD-SPELLING", Always,
+        "struct is not a declaration in LoadHigh",
+        "write record {name}",
+        [("name", "Stats")];
     LetReassigned = "D-LET-REASSIGNED", Always,
         "{name} is a let constant; this assigns it",
         "declare it with var",
@@ -323,6 +329,10 @@ catalog! {
         "{word} is spelled {op} in LoadHigh",
         "ldh fix rewrites it",
         [("word", "and"), ("op", "&&")];
+    RangeSpelling = "D-RANGE-SPELLING", Always,
+        "... is spelled ..= in LoadHigh",
+        "ldh fix rewrites it; .. is the range that stops before its end",
+        [];
     CondSpelling = "D-COND-SPELLING", Always,
         "{written} is spelled {canonical}",
         "ldh fix rewrites it",

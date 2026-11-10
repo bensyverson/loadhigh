@@ -179,6 +179,59 @@ class ReservedWordError(Exception):
         self.tok = tok
 
 
+class SpellingError(Exception):
+    """A spelling from another language that the checker names (rulings ▸ Twenty-eighth
+    round 5 and 10): `...` is D-RANGE-SPELLING, and `struct` then a name at an item's start
+    is D-RECORD-SPELLING. `struct` is not reserved, so a field or local may be named it."""
+
+    def __init__(self, tok, message):
+        super().__init__(f"{tok.line}:{tok.column}: {message}")
+
+
+RANGE_SPELLING = "D-RANGE-SPELLING: ... is spelled ..= in LoadHigh"
+
+
+def _record_spelling(tok, tokens):
+    """D-RECORD-SPELLING for `struct` at an item's start when a name follows on its line;
+    else None. Peeking is safe: an item never starts with a name, so either way the parse
+    ends at `struct`, and the peeked token is never needed."""
+    try:
+        nxt = next(tokens, None)
+    except Exception:  # the lexer may refuse the next token in the parser's stale state
+        nxt = None
+    if nxt is not None and nxt.line == tok.line and _IDENT_TEXT.match(nxt.value) \
+            and nxt.value not in RESERVED:
+        return SpellingError(tok, f"D-RECORD-SPELLING: struct is not a declaration in LoadHigh; "
+                                  f"write record {nxt.value}")
+    return None
+
+
+def _leading_dots(value):
+    return len(value) - len(value.lstrip("."))
+
+
+def _adjacent(prev, tok):
+    return (prev is not None and prev.line == tok.line
+            and prev.column + len(prev.value) == tok.column)
+
+
+def escape_text(text):
+    """`text` with every character that does not print written as an escape: `\\n`, `\\r`
+    and `\\t` by name, any other control, format or non-space blank as `\\u{…}`, as
+    ldh-syntax writes them (rulings ▸ Twenty-eighth round 3)."""
+    named = {"\n": "\\n", "\r": "\\r", "\t": "\\t"}
+    return "".join(named.get(c) or (c if _prints(c) else f"\\u{{{ord(c):x}}}") for c in text)
+
+
+def _prints(c):
+    """Whether `c` shows as a visible mark or a plain space: not a control (Cc), a format
+    character (Cf) or a separator (Zl, Zp), and no blank but the space."""
+    import unicodedata
+
+    category = unicodedata.category(c)
+    return c == " " or (category not in ("Cc", "Cf", "Zl", "Zp", "Zs") and not c.isspace())
+
+
 def _is_scene_decl_keyword(tok):
     """True for `hud` or `messages` lexed as the keyword, not as a name."""
     return (tok is not None and tok.type != "IDENT" and tok.type not in LITERAL_TYPES
@@ -224,17 +277,37 @@ def _continues_after(tok):
     return tok.type not in LITERAL_TYPES and tok.value in CONTINUES_AFTER
 
 
-def terminate(tokens):
+def terminate(tokens, resume=None):
     """Apply the newline rule, streaming: _NL and SEMI become TERM, runs of TERM
-    collapse to one, and no TERM follows an opener or starts the file."""
-    prev = None  # the last token yielded, TERM included
+    collapse to one, and no TERM follows an opener or starts the file. `resume` is the
+    token yielded last before a parse resumed (check_code's retry of a keyword as a name),
+    so the rule goes on from it rather than from the start of a file."""
+    prev = resume  # the last token yielded, TERM included
     after_brace = False  # prev is a TERM that ended a line closing with `}`
     opens_member = True  # prev starts a line or follows `{`, where a scene declaration may begin
     angles = 0  # open `ring<` type brackets (S4 edit E2)
     prev_closes_type = False  # prev is the `>` that closed a `ring<…>`, not an operator
     before = (None, None)  # the two tokens yielded before prev, nearest last
+    depth = 0  # open braces: 0 is the top level, where items start
+    dots, dots_start = 0, None  # the dots in the run of touching dot tokens ending at prev
     tokens = iter(tokens)
     for tok in tokens:
+        # `...` lexes as `..` then a `.`, `.5` or another dot: D-RANGE-SPELLING at the run.
+        lead = _leading_dots(tok.value) if tok.type not in LITERAL_TYPES else 0
+        touching = dots and _adjacent(prev, tok)
+        if lead and touching and dots + lead >= 3:
+            raise SpellingError(dots_start, RANGE_SPELLING)
+        if lead and lead == len(tok.value):
+            dots, dots_start = (dots + lead, dots_start) if touching else (lead, tok)
+        else:
+            dots = 0
+        if tok.type == "IDENT" and tok.value == "struct" and depth == 0 \
+                and (prev is None or prev.type == "TERM"):
+            misspelled = _record_spelling(tok, tokens)
+            if misspelled is not None:
+                raise misspelled
+        if tok.type not in LITERAL_TYPES:
+            depth += {"{": 1, "}": -1}.get(tok.value, 0)
         if tok.type == "IDENT" and tok.value in RESERVED:
             starts_member = prev is None or prev.type == "TERM" or prev.value == "{"
             if starts_member and tok.value in CALLABLE_WORDS:
@@ -276,10 +349,13 @@ def terminate(tokens):
 
 def _touches_operand(prev, dot):
     """True if `dot` directly follows, with no space, a token that can end an operand: a
-    word, a literal or a closing bracket. Such a `.` is a field access; any other starts an
-    implicit member, `.down` (rulings ▸ Twenty-fifth round 1; open question 36), so
-    `dialog.show()` is never `dialog` of `.show()` and `x .y` is not a field access."""
+    word that is not reserved, a literal or a closing bracket. Such a `.` is a field access;
+    any other starts an implicit member, `.down` (rulings ▸ Twenty-fifth round 1 and
+    Twenty-eighth round 5), so `dialog.show()` is never `dialog` of `.show()`, `x .y` is not
+    a field access, and `return.up` returns `.up`."""
     if prev is None or prev.type == "TERM" or prev.line != dot.line:
+        return False
+    if prev.type not in LITERAL_TYPES and prev.value in RESERVED:
         return False
     last = prev.value[-1:] if prev.value else ""
     return (prev.column + len(prev.value) == dot.column
@@ -341,9 +417,12 @@ def build_parser(grammar_text=None, debug=False, strict=False):
         def process(self, stream):
             # Streaming on purpose: the contextual lexer must not run ahead of the parser.
             # The last few tokens handed to the parser are kept for check_code's diagnostics.
-            self.recent = []
+            # A resumed parse (check_code's retry) calls this again mid-file: the newline
+            # rule goes on from the token fed in place of the keyword.
+            resume, self.resume = getattr(self, "resume", None), None
+            self.recent = [] if resume is None else self.recent
             toks = (Tok(t.type, str(t), t.line, t.column) for t in stream)
-            for t in terminate(toks):
+            for t in terminate(toks, resume):
                 self.recent = self.recent[-2:] + [t]
                 yield Token(t.type, t.value, line=t.line, column=t.column)
 
@@ -508,9 +587,12 @@ def check_code(parser, code):
     `line:col: message`."""
     from lark.exceptions import UnexpectedInput
 
+    # One leading byte-order mark is accepted silently (rulings ▸ Twenty-eighth round 3).
+    code = code[1:] if code.startswith(BOM) else code
+    parser.options.postlex.resume = None
     try:
-        tree = parser.parse(code)
-    except ReservedWordError as e:
+        tree = parser.parse(code, on_error=lambda e: _keyword_read_as_name(parser, e))
+    except (ReservedWordError, SpellingError) as e:
         return str(e)
     except UnexpectedInput as e:
         # The contextual lexer reports the token before a token it could not lex there;
@@ -528,11 +610,82 @@ def check_code(parser, code):
             if _takes_a_name(e):
                 return str(ReservedWordError(Tok(got.type, got.value, got.line, got.column)))
             return _syntax_error(e, code)
-        named = _keyword_as_name(e, getattr(parser.options.postlex, "recent", []))
+        recent = getattr(parser.options.postlex, "recent", [])
+        named = (_range_spelling_at(e, code) or _keyword_as_name(e, recent)
+                 or _bare_variant_after_is(e, recent))
         if named is not None:
             return named
         return _syntax_error(e, code)
     return check_tree(tree)
+
+
+BOM = "\ufeff"
+
+
+def _keyword_read_as_name(parser, e):
+    """Lark's on_error hook: if the parse failed at a contextual keyword that no rule takes
+    where it stands but a name could, feed it as a name and resume (02 ▸ Lexical rules: a
+    contextual keyword is a name wherever it is not a keyword). The contextual lexer reads
+    the keyword where the parser state, before its reductions, takes it for another rule:
+    after a table cell's number, `at` is in the state's set because `text "x" at (1, 1)`
+    shares it. ldh-syntax decides keywords in the parser, so it never meets this. True to
+    resume; a keyword the state does take (`anim = 3`) fails at the next token instead,
+    which this leaves alone."""
+    from lark import Token
+    from lark.exceptions import UnexpectedToken
+
+    tok = getattr(e, "token", None)
+    if not isinstance(e, UnexpectedToken) or tok is None or tok.type in (
+            "IDENT", RESERVED_TOKEN, "$END") or not _IDENT_TEXT.match(str(tok)) \
+            or str(tok) in RESERVED or "IDENT" not in e.interactive_parser.accepts():
+        return False
+    name = Token("IDENT", str(tok), line=tok.line, column=tok.column)
+    e.interactive_parser.feed_token(name)
+    parser.options.postlex.resume = Tok("IDENT", str(tok), tok.line, tok.column)
+    return True
+
+
+def _range_spelling_at(e, code):
+    """D-RANGE-SPELLING, if the parse failed at a dot in a run of three or more: where no
+    range may stand, the lexer splits `...` into single dots and the parse fails at the
+    second, before the postlexer has seen the run whole (`g(...)`)."""
+    line, column = getattr(e, "line", None), getattr(e, "column", None)
+    if not isinstance(line, int) or not isinstance(column, int) or line < 1 or column < 1:
+        return None
+    lines = code.split("\n")
+    text = lines[line - 1] if line <= len(lines) else ""
+    at = column - 1
+    if at >= len(text) or text[at] != ".":
+        return None
+    start = len(text[:at].rstrip("."))
+    run =len(text[start:]) - len(text[start:].lstrip("."))
+    if run < 3:
+        return None
+    return f"{line}:{start + 1}: {RANGE_SPELLING}"
+
+
+def _before_failure(e, recent):
+    """The tokens handed to the parser before the one `e` stopped it at."""
+    bad = e.token
+    handed = recent and (recent[-1].type, recent[-1].line, recent[-1].column) == (
+        bad.type, bad.line, bad.column)
+    return recent[:-1] if handed else recent
+
+
+def _bare_variant_after_is(e, recent):
+    """D-BARE-MEMBER, if the parse failed right after `is` and a name that no `.` follows:
+    `x is Fire`, whose fix writes `.Fire` (rulings ▸ Twenty-eighth round 1)."""
+    from lark.exceptions import UnexpectedToken
+
+    if not isinstance(e, UnexpectedToken):
+        return None
+    before = _before_failure(e, recent)
+    if len(before) < 2 or before[-1].type != "IDENT" or before[-2].value != "is" \
+            or before[-2].type in ("IDENT", RESERVED_TOKEN) or e.token.type == "DOT":
+        return None
+    name = before[-1]
+    return (f"{name.line}:{name.column}: D-BARE-MEMBER: {name.value} after is names a variant, "
+            f"written .{name.value}; a bare name is never a member or variant")
 
 
 def _keyword_as_name(e, recent):
@@ -544,9 +697,7 @@ def _keyword_as_name(e, recent):
     if not isinstance(e, UnexpectedToken):
         return None  # a token that does not lex is D-SYNTAX wherever it stands
     bad = e.token
-    handed = recent and (recent[-1].type, recent[-1].line, recent[-1].column) == (
-        bad.type, bad.line, bad.column)
-    before = recent[:-1] if handed else recent
+    before = _before_failure(e, recent)
     if not before:
         return None
     word = before[-1]
@@ -593,7 +744,7 @@ def _syntax_error(e, code):
     tok = getattr(e, "token", None)
     line, column = e.line, e.column
     if tok is None:
-        got = f"`{getattr(e, 'char', '')}`"
+        got = f"`{escape_text(getattr(e, 'char', ''))}`"
     elif tok.type == "$END":
         got = "end of input"
         lines = code.split("\n")
@@ -601,7 +752,7 @@ def _syntax_error(e, code):
     elif tok.type == "TERM":
         got = "end of line"
     else:
-        got = f"`{tok}`"
+        got = f"`{escape_text(str(tok))}`"
     exp = sorted(n for n in _expected(e) if n.isupper() or n.startswith("$"))
     exp = f"; expected {exp[0]}" if len(exp) == 1 else f"; expected one of {', '.join(exp[:8])}" if exp else ""
     return f"{line}:{column}: D-SYNTAX: unexpected {got}{exp}"

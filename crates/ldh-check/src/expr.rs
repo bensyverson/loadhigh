@@ -61,12 +61,7 @@ impl<'a> Checker<'a, '_> {
                 }
                 c.ty().map_or(Ty::Unknown, |t| self.resolve_type(t))
             }
-            Expr::Is(i) => {
-                if let Some(o) = i.operand() {
-                    self.expr(o);
-                }
-                Ty::Bool
-            }
+            Expr::Is(i) => self.is_test(i),
             Expr::Field(f) => self.field(f, f.0.text()),
             Expr::MapOf(m) => {
                 if let Some(Expr::Name(n)) = m.base() {
@@ -127,10 +122,10 @@ impl<'a> Checker<'a, '_> {
             Expr::Spawn(s) => self.spawn(s.0, s.kind_name(), s.args().collect()),
             Expr::Await(a) => self.await_form(a.0),
             Expr::SceneMap(_) => Ty::Asset(crate::ty::AssetKind::Map),
-            // Reached with no expected type in hand: a context this checker
-            // does not give one, so Unknown (03 ▸ Inference, rule 4); the
-            // contexts that have one type it in implicit.rs.
-            Expr::Member(_) => Ty::Unknown,
+            // Reached with no expected type in hand (the contexts that have
+            // one type it in implicit.rs): D-ANNOTATION-NEEDED (03 ▸
+            // Inference, rule 2).
+            Expr::Member(m) => self.member_without_type(m),
         }
     }
 

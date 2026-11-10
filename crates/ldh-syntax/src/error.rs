@@ -11,7 +11,7 @@ use crate::token::LexErrorKind;
 /// `end of line` at a line's end and `end of input` at the file's.
 pub(crate) fn found_text(found: &str, at_eof: bool) -> String {
     if !found.is_empty() {
-        format!("`{found}`")
+        format!("`{}`", escape_text(found))
     } else if at_eof {
         "end of input".to_owned()
     } else {
@@ -73,13 +73,74 @@ impl LineIndex {
 
     pub fn span(&self, file: &str, source: &str, start: usize, end: usize) -> Span {
         let line = self.starts.partition_point(|&s| s <= start) - 1;
-        let col = source[self.starts[line]..start].chars().count() + 1;
         Span {
             file: file.to_owned(),
             start,
             end,
             line: (line + 1) as u32,
-            col: col as u32,
+            col: column(source, self.starts[line], start),
         }
     }
+}
+
+/// The 1-based character column of byte `start`, on the line that begins
+/// at byte `line_start`. A leading byte-order mark takes no column, as no
+/// editor shows one (rulings ▸ Twenty-eighth round 3).
+pub(crate) fn column(source: &str, line_start: usize, start: usize) -> u32 {
+    let from = if line_start == 0 && source.starts_with(crate::lexer::BOM) {
+        crate::lexer::BOM.len().min(start)
+    } else {
+        line_start
+    };
+    (source[from..start].chars().count() + 1) as u32
+}
+
+/// `text` with every character that does not print written as an escape:
+/// `\n`, `\r` and `\t` by name, any other control, format or non-space
+/// blank as `\u{…}`, so a message never carries an invisible character
+/// (rulings ▸ Twenty-eighth round 3).
+pub(crate) fn escape_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if !prints(c) => out.push_str(&format!("\\u{{{:x}}}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Whether `c` shows as a visible mark or a plain space: not a control, a
+/// format character (Unicode's Cf, listed here, as `ldh_grammar_check` reads
+/// it from `unicodedata`), a line or paragraph separator, or a blank other
+/// than the space.
+fn prints(c: char) -> bool {
+    let format = matches!(
+        c,
+        '\u{ad}'
+            | '\u{600}'..='\u{605}'
+            | '\u{61c}'
+            | '\u{6dd}'
+            | '\u{70f}'
+            | '\u{890}'..='\u{891}'
+            | '\u{8e2}'
+            | '\u{180e}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{206f}'
+            | '\u{feff}'
+            | '\u{fff9}'..='\u{fffb}'
+            | '\u{110bd}'
+            | '\u{110cd}'
+            | '\u{13430}'..='\u{1343f}'
+            | '\u{1bca0}'..='\u{1bca3}'
+            | '\u{1d173}'..='\u{1d17a}'
+            | '\u{e0001}'
+            | '\u{e0020}'..='\u{e007f}'
+    );
+    !(c.is_control() || format || (c.is_whitespace() && c != ' '))
 }

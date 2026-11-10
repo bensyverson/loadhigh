@@ -24,6 +24,7 @@
 use ldh_diag::Diagnostic;
 use ldh_syntax::Parse;
 
+mod annotation;
 mod args;
 mod binary;
 mod builtins;

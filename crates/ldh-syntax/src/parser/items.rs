@@ -78,15 +78,11 @@ fn item(p: &mut Parser) {
                 })
             });
         }),
-        "record" => node(p, N::Record, |p| {
-            p.bump();
-            p.name();
-            p.expect(T::LBrace, "`{`");
-            if !misplaced_first_member(p) {
-                params(p, T::RBrace, true);
-            }
-            p.expect(T::RBrace, "`}`");
-        }),
+        "struct" if p.at_struct() => {
+            p.record_spelling();
+            record(p);
+        }
+        "record" => record(p),
         "protocol" => node(p, N::Protocol, |p| {
             p.bump();
             p.name();
@@ -171,6 +167,19 @@ fn item(p: &mut Parser) {
         _ if asset(p) => {}
         _ => p.error("a declaration"),
     }
+}
+
+/// `record IDENT { params }`, at `record` (or at `struct`, already reported).
+fn record(p: &mut Parser) {
+    node(p, N::Record, |p| {
+        p.bump();
+        p.name();
+        p.expect(T::LBrace, "`{`");
+        if !misplaced_first_member(p) {
+            params(p, T::RBrace, true);
+        }
+        p.expect(T::RBrace, "`}`");
+    });
 }
 
 /// Wraps what `f` parses in a node of `kind`.

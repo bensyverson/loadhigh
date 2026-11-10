@@ -56,13 +56,11 @@ fn a_non_utf8_argument_is_an_error_not_a_panic() {
 }
 
 /// RULED (rulings > Twenty-eighth round 3): the lexer accepts a leading BOM.
-/// That change is agent syn's (ldh-syntax); this stays red here until it
-/// lands. The rev hashes the raw bytes, BOM included (tests/cli_flags.rs).
+/// The rev hashes the raw bytes, BOM included (tests/cli_flags.rs).
 /// DEFECT (medium; the remedy needs a ruling): a clean program saved with a
 /// UTF-8 byte-order mark (Windows editors) fails with D-SYNTAX at 1:1 whose
 /// message quotes an invisible character: "unexpected `\u{feff}`".
 #[test]
-#[ignore = "waits for the lexer's BOM change (leaf ZBvfeb item 2, agent syn)"]
 fn a_clean_program_with_a_bom_checks_clean() {
     let dir = scratch("bom");
     let mut text = b"\xef\xbb\xbf".to_vec();

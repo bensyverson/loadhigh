@@ -1198,7 +1198,9 @@ class TwentyFifthRound(unittest.TestCase):
         self.bad("proc f() {\n  let a = b .c\n}\n", "D-SYNTAX")
 
     def test_is_with_a_bare_name_is_refused(self):
-        self.bad(self.UNION + "fn f(a: Action) -> bool {\n  return a is Fire\n}\n", "D-SYNTAX")
+        """D-BARE-MEMBER since the ruling on open question 35 (Twenty-eighth round 1); it was
+        D-SYNTAX at the token after the name. test_ldh_grammar_twenty_eighth pins the rest."""
+        self.bad(self.UNION + "fn f(a: Action) -> bool {\n  return a is Fire\n}\n", "D-BARE-MEMBER")
 
     def test_a_dot_with_no_name_is_refused(self):
         """Guard."""

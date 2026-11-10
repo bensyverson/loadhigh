@@ -20,6 +20,10 @@ const EXAMPLES: &[(&str, &str)] = &[
     ),
     ("D-NARROWING", include_str!("../text/codes/D-NARROWING.md")),
     (
+        "D-RECORD-SPELLING",
+        include_str!("../text/codes/D-RECORD-SPELLING.md"),
+    ),
+    (
         "D-REF-ACROSS-WAIT",
         include_str!("../text/codes/D-REF-ACROSS-WAIT.md"),
     ),

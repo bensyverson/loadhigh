@@ -17,5 +17,5 @@ scene Play {
 start Play
 ```
 
-Run: ldh run wait.ldh --ticks 60 --keys "A@30" --shot wait.png
+Run: ldh run wait.ldh --logic-ticks 60 --keys "A@30" --shot wait.png
 Words: button, press

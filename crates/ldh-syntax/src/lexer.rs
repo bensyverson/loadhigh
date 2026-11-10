@@ -8,6 +8,9 @@
 
 use crate::token::{LexError, LexErrorKind, Token, TokenKind};
 
+/// The UTF-8 byte-order mark, U+FEFF.
+pub(crate) const BOM: &str = "\u{feff}";
+
 /// Lexes `source` into tokens covering every byte, and the lexing problems.
 /// A string that does not lex still becomes a `String` token (to the end of
 /// its line at most), so the parser can go on past it.
@@ -19,6 +22,16 @@ pub fn lex(source: &str) -> (Vec<Token>, Vec<LexError>) {
         tokens: Vec::new(),
         errors: Vec::new(),
     };
+    // One leading byte-order mark is whitespace (rulings ▸ Twenty-eighth
+    // round 3); any other is a character no token starts with.
+    if source.starts_with(BOM) {
+        lexer.pos = BOM.len();
+        lexer.tokens.push(Token {
+            kind: TokenKind::Whitespace,
+            start: 0,
+            len: BOM.len(),
+        });
+    }
     while lexer.pos < lexer.src.len() {
         let start = lexer.pos;
         let kind = lexer.next_kind();
@@ -56,6 +69,7 @@ const OPERATORS: &[(&str, TokenKind)] = {
         ("-|=", SatSubEq),
         ("<<=", ShlEq),
         (">>=", ShrEq),
+        ("...", DotDotDot),
         ("..=", DotDotEq),
         ("+|", SatAdd),
         ("-|", SatSub),

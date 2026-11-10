@@ -46,11 +46,18 @@ fn at_cell(p: &Parser) -> bool {
                 | T::Minus
                 | T::LParen
                 | T::Ident
+                | T::Size
         )
     )
 }
 
 fn cell(p: &mut Parser) {
+    // No SIZE goes where a cell does, so Lark's contextual lexer reads
+    // `8x8` there as INT `8` and IDENT `x8`: two cells in a row.
+    if p.at(T::Size) {
+        let digits = p.text().bytes().take_while(u8::is_ascii_digit).count();
+        p.split_current(digits, T::Int, T::Ident);
+    }
     node(p, N::Cell, |p| match p.kind() {
         Some(T::Minus) => {
             p.bump();

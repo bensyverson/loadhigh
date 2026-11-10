@@ -24,5 +24,5 @@ scene Play {
 start Play
 ```
 
-Run: ldh run pool.ldh --ticks 90 --keys "A@10 -A@11 A@20" --shot pool.png
+Run: ldh run pool.ldh --logic-ticks 90 --keys "A@10 -A@11 A@20" --shot pool.png
 Words: spawn, kill, bullet, shot

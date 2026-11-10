@@ -7,7 +7,7 @@
 //! the type lacks is D-UNKNOWN-NAME.
 
 use ldh_diag::Code;
-use ldh_syntax::ast::{Arg, CallExpr, Expr, ImplicitMember, Name, Pattern, PatternShape};
+use ldh_syntax::ast::{Arg, CallExpr, Expr, ImplicitMember, IsExpr, Name, Pattern, PatternShape};
 
 use crate::check::Checker;
 use crate::expr::MAX_EXPR_DEPTH;
@@ -96,6 +96,23 @@ impl<'a> Checker<'a, '_> {
                 Some(inner) => self.expr_expecting(inner, want),
                 None => Ty::Unknown,
             },
+            // `if c { .up } else { .down }`: each value is the whole
+            // expression's, so each expects its type.
+            Expr::If(i) => {
+                let guards = self.guarded.len();
+                if let Some(c) = i.cond() {
+                    self.expr(c);
+                    self.collect_guards(c);
+                }
+                let a = i
+                    .then_value()
+                    .map_or(Ty::Unknown, |v| self.expr_expecting(v, want));
+                self.guarded.truncate(guards);
+                let b = i
+                    .else_value()
+                    .map_or(Ty::Unknown, |v| self.expr_expecting(v, want));
+                if a == b { a } else { Ty::Unknown }
+            }
             Expr::List(l) => {
                 let Ty::Array(elem, _) = want else {
                     return None;
@@ -110,10 +127,19 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// `.name` against `want`: the type when `want` names an enum or union
-    /// that has the member; D-UNKNOWN-NAME when it lacks it; Unknown, silently,
-    /// when `want` names neither (03 ▸ Inference, rule 4).
+    /// that has the member; D-UNKNOWN-NAME when it lacks it, or when `want`
+    /// is a known type with no members at all (`let x: u8 = .up`, 03 ▸
+    /// Inference, rule 2); Unknown, silently, when `want` is not known
+    /// (rule 4).
     fn implicit_member(&mut self, m: ImplicitMember<'a>, want: &Ty) -> Ty {
-        let (Some(name), Some(members)) = (m.name(), Members::of(want)) else {
+        let Some(name) = m.name() else {
+            return Ty::Unknown;
+        };
+        let Some(members) = Members::of(want) else {
+            if !matches!(want, Ty::Unknown | Ty::Unit) {
+                let qualified = format!("{want}.{}", name.text);
+                self.report_unknown(&qualified, "", name.token.start, name.token.end());
+            }
             return Ty::Unknown;
         };
         if self.has_member(members, name.text) {
@@ -220,101 +246,43 @@ impl<'a> Checker<'a, '_> {
         }
     }
 
-    /// Types an initializer: against the written type when there is one;
-    /// with none, an implicit member has no expected type, D-ANNOTATION-NEEDED
-    /// (03 ▸ Inference, rule 5), and the binding is Unknown.
-    pub fn initializer(
-        &mut self,
-        keyword: &str,
-        binder: Option<Name<'a>>,
-        declared: Option<&Ty>,
-        value: Option<Expr<'a>>,
-    ) -> Ty {
-        let Some(e) = value else {
-            return Ty::Unknown;
+    /// `x is .Fire`, `x is Action.Fire`: the variant must be one of the
+    /// operand's own type (03 ▸ Inference, rule 2), so a variant it lacks is
+    /// D-UNKNOWN-NAME, and a qualifier naming another enum or union is
+    /// D-TYPE-MISMATCH. An operand of Unknown type says nothing.
+    pub fn is_test(&mut self, i: IsExpr<'a>) -> Ty {
+        let ty = i.operand().map_or(Ty::Unknown, |o| self.expr(o));
+        let (Some(members), Some(variant)) = (Members::of(&ty), i.variant()) else {
+            return Ty::Bool;
         };
-        match declared {
-            Some(t) => self.expr_expecting(e, t),
-            None if self.annotation_needed(keyword, binder, e) => Ty::Unknown,
-            None => self.expr(e),
+        if let Some(q) = i.qualifier()
+            && q.text != members.name()
+        {
+            match self.syms.def(q.text) {
+                Some(Def::Enum | Def::Union) => {
+                    let (start, end) = i.syntax().range();
+                    let written = &self.parse.source()[q.token.start..variant.token.end()];
+                    let d = self.diagnostic(
+                        Code::TypeMismatch,
+                        start,
+                        end,
+                        &[
+                            ("want", members.name()),
+                            ("place", "an is test"),
+                            ("got", q.text),
+                            ("expr", written),
+                        ],
+                    );
+                    self.out.diags.push(d);
+                }
+                _ => self.unknown(q),
+            }
+            return Ty::Bool;
         }
-    }
-
-    /// D-ANNOTATION-NEEDED for `let`/`var` `binder` = `value` with no written
-    /// type, when `value` is an implicit member (03 ▸ Inference, rule 5): no
-    /// type is expected there, so the checker asks for one. The fix writes
-    /// the type when exactly one enum or union has the member. True when
-    /// reported.
-    pub fn annotation_needed(
-        &mut self,
-        keyword: &str,
-        binder: Option<Name<'a>>,
-        value: Expr<'a>,
-    ) -> bool {
-        let member = match value {
-            Expr::Member(m) => m,
-            Expr::Call(c) => match c.callee() {
-                Some(Expr::Member(m)) => m,
-                _ => return false,
-            },
-            _ => return false,
-        };
-        let Some(name) = member.name() else {
-            return false;
-        };
-        let owners = self.types_with_member(name.text);
-        let binder_text = binder.map_or("x", |b| b.text);
-        let value_text = value.syntax().text();
-        if owners.is_empty() {
-            self.report_unknown(
-                &format!(".{}", name.text),
-                "",
-                name.token.start,
-                name.token.end(),
-            );
-            return true;
+        if !self.has_member(members, variant.text) {
+            self.unknown_member(members.name(), variant);
         }
-        let example = owners
-            .iter()
-            .map(|t| format!("{keyword} {binder_text}: {t} = {value_text}"))
-            .collect::<Vec<_>>()
-            .join(" or ");
-        let why = format!(".{} needs an expected type", name.text);
-        let (start, end) = value.syntax().range();
-        let mut d = self.diagnostic(
-            Code::AnnotationNeeded,
-            start,
-            end,
-            &[("name", binder_text), ("why", &why), ("example", &example)],
-        );
-        if let ([only], Some(b)) = (owners.as_slice(), binder) {
-            let at = b.token.end();
-            d = d
-                .with_fix(self.parse.span(at, at), "", format!(": {only}"))
-                .expect("D-ANNOTATION-NEEDED is fixable when one type is evident");
-        }
-        self.out.diags.push(d);
-        true
-    }
-
-    /// The enums and unions that declare a member or variant `name`, sorted.
-    fn types_with_member(&self, name: &str) -> Vec<&'a str> {
-        let mut out: Vec<&'a str> = self
-            .syms
-            .enums
-            .iter()
-            .filter(|(_, ms)| ms.contains(&name))
-            .map(|(e, _)| *e)
-            .chain(
-                self.syms
-                    .unions
-                    .iter()
-                    .filter(|(_, vs)| vs.iter().any(|v| v.name == name))
-                    .map(|(u, _)| *u),
-            )
-            .collect();
-        out.sort_unstable();
-        out
+        Ty::Bool
     }
 
     /// `Mood.calm`, `Action.Run`: the enum's or union's type, after checking

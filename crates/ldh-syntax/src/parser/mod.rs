@@ -26,6 +26,7 @@ mod items;
 mod match_stmt;
 mod owner;
 mod recovery;
+mod spelling;
 mod stmts;
 
 use crate::cst::{Builder, Checkpoint, MAX_DEPTH, SyntaxNode};
@@ -67,6 +68,7 @@ pub(crate) fn parse_tokens(
     for e in lex_errors {
         p.lex_error(e);
     }
+    p.range_spellings();
     p.builder.start(NodeKind::SourceFile);
     items::source_file(&mut p);
     p.flush_until(p.tokens.len());
@@ -288,24 +290,24 @@ impl<'a> Parser<'a> {
         self.builder.start_at(cp, kind);
     }
 
-    /// Splits the current token into its first byte, as `first`, and the
-    /// rest, as `rest`: where only the shorter token can come, Lark's
+    /// Splits the current token into its first `len` bytes, as `first`, and
+    /// the rest, as `rest`: where only the shorter token can come, Lark's
     /// contextual lexer reads it so (`>=` after a ring's size is `>` `=`).
-    pub fn split_current(&mut self, first: TokenKind, rest: TokenKind) {
+    pub fn split_current(&mut self, len: usize, first: TokenKind, rest: TokenKind) {
         let i = self.sig[self.pos];
         let t = self.tokens[i];
-        debug_assert!(t.len > 1);
+        debug_assert!(0 < len && len < t.len);
         self.tokens[i] = Token {
             kind: first,
             start: t.start,
-            len: 1,
+            len,
         };
         self.tokens.insert(
             i + 1,
             Token {
                 kind: rest,
-                start: t.start + 1,
-                len: t.len - 1,
+                start: t.start + len,
+                len: t.len - len,
             },
         );
         for s in &mut self.sig[self.pos + 1..] {
@@ -333,28 +335,31 @@ impl<'a> Parser<'a> {
     }
 
     /// The current token is a `.` that directly follows, with no space, a
-    /// token that can end an operand: a word, a literal or a closing bracket.
-    /// Such a `.` is a field access; any other starts an implicit member,
-    /// `.down` (rulings ▸ Twenty-fifth round 1; open question 36).
+    /// token that can end an operand: a word that is not reserved, a literal
+    /// or a closing bracket. Such a `.` is a field access; any other starts
+    /// an implicit member, `.down`, so `return.up` returns `.up` (rulings ▸
+    /// Twenty-fifth round 1, Twenty-eighth round 5).
     pub fn dot_touches_operand(&self) -> bool {
         if self.kind() != Some(TokenKind::Dot) || self.pos == 0 {
             return false;
         }
         let prev = self.tokens[self.sig[self.pos - 1]];
         prev.end() == self.cur_range().0
-            && matches!(
-                prev.kind,
-                TokenKind::Ident
-                    | TokenKind::Int
-                    | TokenKind::Hex
-                    | TokenKind::Bin
-                    | TokenKind::Fixed
-                    | TokenKind::String
-                    | TokenKind::RawString
-                    | TokenKind::Char
-                    | TokenKind::RParen
-                    | TokenKind::RBrack
-            )
+            && match prev.kind {
+                TokenKind::Ident => !is_reserved(prev.text(self.src)),
+                k => matches!(
+                    k,
+                    TokenKind::Int
+                        | TokenKind::Hex
+                        | TokenKind::Bin
+                        | TokenKind::Fixed
+                        | TokenKind::String
+                        | TokenKind::RawString
+                        | TokenKind::Char
+                        | TokenKind::RParen
+                        | TokenKind::RBrack
+                ),
+            }
     }
 
     /// The span of the token `n` back (1 = the token just bumped).
