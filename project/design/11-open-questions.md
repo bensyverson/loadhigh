@@ -895,7 +895,7 @@ Rulings ▸ Forty-sixth round 6 promotes a literal-only local on an assignment o
 
 Rulings ▸ Forty-sixth round 8 gives `for (i, x) in arr` an `arr.Index` over a top-level array of records and a `u8` over a byte array. Over `i16[4]`, `Dir[8]`, a field's array of records, or a byte array longer than 256, it is unstated. Built: untyped. Options: (a) **a `u8` for an array of up to 256 elements and a `u16` past that, whatever the element**, the rule `arr.Index` already uses for its width; (b) as built. **Recommendation: (a)**: the index's range depends on the length, not on the element.
 
-### 213. Is a fixed-point value in an integer place a mismatch? (found 2026-11-11, leaf `nEpixS`)
+### 213. Is a fixed-point value in an integer place a mismatch? (found 2026-11-11, leaf `nEpixS`) — ruled 2026-11-11 (rulings ▸ Forty-seventh round 12): an error, with a fix; not yet applied
 
 Rulings ▸ Forty-sixth round 7 says `speed = 1.5` on a `u8` local "is the mismatch a `fx` value into a `u8` place already is", but ldh-check refuses none: `let k: u8 = 1.5`, `n = f` with `f: fx`, and `speed = 1.5` all check clean (`mismatch.rs` lets any two number types meet; `write.rs` ▸ check_value checks a literal's range and an integer's width only). 03 ▸ Numbers says narrowing is explicit with `as` but does not name a fixed-point value into an integer. Options: (a) **D-TYPE-MISMATCH for a `fx`, `px` or fixed-point literal where an integer is expected**, fixable with `as` where it stands alone; (b) D-NARROWING, since bits are lost; (c) as built. **Recommendation: (a)**, with a survey of the corpus first, since every such place is touched.
 

@@ -150,3 +150,13 @@ The roster is Ben's daughter's stuffed animals (rulings ▸ Thirty-sixth round 3
 **Why it's parked (Ben, 2026-11-11):** edition 1 has no program that needs it, and it is additive, so no program written now would break when it lands. The cheaper half, the compiler packing `bool` fields into bits with no new syntax, is noted on Stage 4's leaf `5lqJZQ` for its detail pass; that saves the RAM but gives no set operations.
 
 **What would un-park it:** a corpus program that hand-rolls bit constants, a pool whose `bool` fields cost RAM that matters, or a need to pass or store a set of flags as one value.
+
+## 2026-11-11 — Actor scheduling tiers, a clock, and music under lag
+
+**Ben's idea:** let an actor declare how it must run: `actor realtime` or `sync` (must run every tick), `actor lazy`, `bg` or `drop` (may skip), or tiers with a default (`high` must run, `med` may exceed the budget, `low` may be dropped at run time). His reason: "For some routines, you really need it every frame. For others (like music) you'd rather it skip than take longer than 1 frame."
+
+**The integrator's reading (2026-11-11), not a ruling.** A drop decided at run time from load cannot be the same in the interpreter and the ROM, so the oracle could no longer compare them tick for tick, and an actor's script would move at a speed that depends on load. The deterministic form of "low" is a declared rate with a compile-time stagger: the actor's script and handlers run every Nth tick, offset so that such actors do not all land on one tick, which is what `animtiles` already does for its steps (04 ▸ Rate and offset). It is sugar over `every N`, the budget report can count it, and both sides compute it alike. "Must run even when the tick is late" means running at interrupt time, which is preemption: it fits only code that owns its state (the sound driver, raster effects, the input latch), so it belongs to the runtime and its kernels, not to an actor tier. A clock (elapsed frames) would be an input latched once per tick and recorded in the trace, like the buttons, so logic stays in ticks and a replay sees the same values.
+
+**Why it's parked:** nothing is measured yet; the backend, `ldh budget` and `ldh measure` are not built, and Stage 4's first gate (the two edition-1 scenes at 60% of a frame or less) says whether there is a problem to solve. Every form above is additive.
+
+**What would un-park it:** a scene that misses that gate for work that could run less often; a game that needs elapsed real time (a play clock, an RTC cartridge); or the sound kernel's build, which must first answer one question whatever else happens: does a lagging tick slow the music? Check that when the sound work is detailed.
