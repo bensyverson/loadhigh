@@ -30,7 +30,7 @@ fn format_byte(b: u8) -> bool {
 /// The string literal at the current token.
 pub(super) fn string_literal(p: &mut Parser) {
     let (start, end) = p.cur_range();
-    let lexed_cleanly = p.lex_error_starts.binary_search(&start).is_err();
+    let lexed_cleanly = !p.reported_at(start);
     let parts = if lexed_cleanly {
         pieces(p.src, start + 1, end - 1)
     } else {
@@ -182,7 +182,10 @@ impl Parser<'_> {
             }
             self.finish();
         }
-        self.flush_until(self.sig[window]);
+        // The window as it stands now: a token split in the hole (`>=` into
+        // `>` `=`, split_current) moved the closer up a place.
+        let closer_at = self.window.unwrap_or(window);
+        self.flush_until(self.sig[closer_at]);
         self.tokens = saved.tokens;
         self.sig = saved.sig;
         self.pos = saved.pos;
@@ -197,8 +200,7 @@ impl Parser<'_> {
 
     fn sub_lex_error(&mut self, e: LexError) {
         self.lex_error(&e);
-        let at = self.lex_error_starts.partition_point(|&s| s < e.start);
-        self.lex_error_starts.insert(at, e.start);
+        self.late_error_starts.insert(e.start);
     }
 
     /// D-SYNTAX over `start..end`, where the parser wanted `expected`;

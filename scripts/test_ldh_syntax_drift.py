@@ -42,6 +42,15 @@ class Mutants(unittest.TestCase):
         inside = [t for _, t in cases if t.startswith('let A = "') and t.endswith('"\n')]
         self.assertTrue(any("{" in t[9:] and t != 'let A = "{a:3}"\n' for t in inside), inside[:5])
 
+    def test_the_sample_puts_each_hole_body_in_a_sources_first_hole(self):
+        """A hole body only a post-parse check judges, in the source's own context, inside
+        a scene's body or not (review rv15 M3)."""
+        src = [("h", 'scene S {\n  let A = "x {a:3} {b}"\n}\n'), ("n", "let B = 1\n")]
+        cases = drift.hole_bodies(src)
+        self.assertEqual([t for _, t in cases],
+                         ['scene S {\n  let A = "x {' + body + '} {b}"\n}\n' for body in drift.HOLE_BODIES])
+        self.assertIn(cases[0], drift.sample(src, 0, seed=1))
+
     def test_the_sample_keeps_the_sources_themselves(self):
         cases = drift.sample(self.SOURCES, 10, seed=1)
         self.assertEqual(cases[:2], self.SOURCES)

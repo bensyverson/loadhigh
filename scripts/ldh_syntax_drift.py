@@ -11,7 +11,9 @@ Usage:
 Takes every program under fixtures/parse/, adds N damaged copies of them
 (a token deleted, duplicated, swapped with its neighbor, moved to a new line,
 or replaced by a grammar word, or a string with a template hole damaged inside
-its quotes; default N=2000, seed 1), asks
+its quotes; default N=2000, seed 1), and for each program with a template
+hole, copies whose first hole holds a body only a post-parse check judges
+(HOLE_BODIES: bare `map`, refused outside a scene's body), asks
 ldh_grammar_check.check_code whether each is accepted, writes the sample as
 JSON lines, and runs `cargo test -p ldh-syntax --test drift -- --ignored`
 on it, which fails listing each program the two parsers judge differently.
@@ -65,9 +67,12 @@ _JUNK = ["}", "{", "(", ")", "else", "with", "=", ",", "and", "if", "let", "var"
          "raster", "raster road", "raster road scroll.x { lines 0..8: 0 }"]
 
 # What a damaged template hole (rulings ▸ Forty-second round 5) may gain: braces, a
-# format's colon, operators, words, a stray escape, and whole holes.
+# format's colon, operators, words, a stray escape, and whole holes, among them holes
+# that only the post-parse checks refuse, and only outside a scene's body (bare `map`,
+# review rv15 M3).
 HOLE_JUNK = ["{", "}", ":", ":3", ":fx", ":", " ", "+", "(", ")", "[", ".", ",", ";", "'",
-             "x", "if", "let", "\\u{7B}", "{a}", "{a:03}", "{}", "{a b}", "{f(1)}", "..."]
+             "x", "if", "let", "\\u{7B}", "{a}", "{a:03}", "{}", "{a b}", "{f(1)}", "...",
+             "{map}", "{map:3}", "{f(map)}", "map"]
 
 
 def accepts(message):
@@ -161,8 +166,35 @@ def damage_hole(text, span, rng):
 
 
 def sample(sources, n, seed):
-    """The sources themselves, then n mutants of them."""
-    return list(sources) + mutants(sources, n, seed)
+    """The sources themselves, their hole bodies, then n mutants of them."""
+    return list(sources) + hole_bodies(sources) + mutants(sources, n, seed)
+
+
+# Hole bodies that parse and that only a post-parse check judges: bare `map` is refused
+# outside a scene's body and accepted inside one (review rv15 M3).
+HOLE_BODIES = ["map", "f(map):3"]
+
+
+def hole_bodies(sources):
+    """For each source with a template hole, one copy per HOLE_BODIES entry with the
+    body of its first hole replaced, so the hole lands in the source's own context."""
+    sys.path.insert(0, HERE)
+    from ldh_template import template_pieces
+
+    out = []
+    for name, text in sources:
+        for m in _TOKEN.finditer(text):
+            a, b = m.span()
+            if text[a] != '"' or text.startswith('"""', a):
+                continue
+            holes = [p for p in template_pieces(text[a + 1:b - 1]) if p[0] == "hole"]
+            if holes:
+                _, open_at, _, close = holes[0]
+                start, end = a + 1 + open_at + 1, a + 1 + close
+                out += [(f"{name}#hole-{body}", text[:start] + body + text[end:])
+                        for body in HOLE_BODIES]
+                break
+    return out
 
 
 def load_sources():

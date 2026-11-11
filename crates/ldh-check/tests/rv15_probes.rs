@@ -1,9 +1,7 @@
 //! Probes from the independent review rv15 of the commits that parse
 //! template holes into the tree and add L-SHADOWS-FRAME, D-SHADOWS-LOCAL,
 //! D-EMIT-MISMATCH and D-SRAM-SIZE (and of nfc.rs/strings.rs). Each asserts
-//! the behavior the design states and is `#[ignore]`d because the code
-//! does not do it yet; run them with
-//! `cargo test -p ldh-check --test rv15_probes -- --ignored`.
+//! the behavior the design states; all pass since leaf `QIgc3T`.
 
 use ldh_diag::Diagnostic;
 
@@ -46,7 +44,6 @@ fn of(src: &str, code: &str) -> Vec<Diagnostic> {
 /// `str::parse::<u32>`, which takes only decimal digits, and reports
 /// `sram: 0x2000 is no size a dmg cartridge offers`: false.
 #[test]
-#[ignore = "rv15: game_sram parses only decimal, so 0x2000 (8192) is refused"]
 fn sram_written_in_hex_is_the_byte_count_it_spells() {
     let src = "game G { target: dmg, edition: 1, sram: 0x2000 }\n";
     assert_eq!(all(src), Vec::<String>::new());
@@ -63,7 +60,6 @@ fn sram_written_in_hex_is_the_byte_count_it_spells() {
 /// `event_types` then maps that `IntLit` to Unknown: the binder is untyped
 /// and the mismatch is lost.
 #[test]
-#[ignore = "rv15: a literal emitted first leaves the binder untyped despite a typed later emit"]
 fn a_literal_emitted_first_constrains_nothing() {
     let src = "var p: u16 = 0\nproc a() {\n  emit Scored(1)\n  emit Scored(p)\n}\nscene S {\n  on Scored(n) {\n    let b: bool = n\n  }\n}\n";
     let got = of(src, "D-TYPE-MISMATCH");
@@ -78,7 +74,6 @@ fn a_literal_emitted_first_constrains_nothing() {
 /// `numeric(w) && numeric(g)` arm), so nothing is reported and the
 /// binder is silently a `u8` that an `fx` is passed to.
 #[test]
-#[ignore = "rv15: numeric types never disagree, so u8 and fx emits pass"]
 fn emits_of_a_u8_and_an_fx_disagree_in_type() {
     let src = "var p: u8 = 0\nvar f: fx = 0.5\nproc a() {\n  emit Scored(p)\n  emit Scored(f)\n}\n";
     let got = of(src, "D-EMIT-MISMATCH");
@@ -94,7 +89,6 @@ fn emits_of_a_u8_and_an_fx_disagree_in_type() {
 /// Literals and the parser read it (question 140 (2)), so it names `}` as
 /// the base: "holds } followed by U+0301 ... does not join to }".
 #[test]
-#[ignore = "rv15: strings.rs units ends a hole at its first }, not the matching one"]
 fn a_mark_after_a_hole_holding_braces_names_the_hole() {
     let src = "let A = \"{if true {1} else {2}}\u{301}\"\n";
     let got = of(src, "D-UNKNOWN-DECOMPOSED");
@@ -117,7 +111,6 @@ fn a_mark_after_a_hole_holding_braces_names_the_hole() {
 /// (shadows_frame.rs), which expr.rs `template` never reaches, so a field
 /// read only in a hole hides the frame silently.
 #[test]
-#[ignore = "rv15: a bare use inside a template hole never reaches shadows_frame"]
 fn a_field_read_in_a_hole_names_the_frame_it_hides() {
     let src = "game Drawing { target: dmg, edition: 1 }\nsprite hero 8x8 (stand, walk1) {\n  walk: [stand, walk1] every 8\n}\nactor Hero 8x8 sprite hero {\n  stand: u8 = 0\n  every frame {\n    text \"{stand}\" at (0, 0)\n  }\n}\n";
     assert_eq!(of(src, "L-SHADOWS-FRAME").len(), 1, "{:#?}", all(src));
@@ -131,7 +124,6 @@ fn a_field_read_in_a_hole_names_the_frame_it_hides() {
 /// older than the hole commit; the probe stands for part (b) of question
 /// 133, which types a hole as any expression.)
 #[test]
-#[ignore = "rv15: expr.rs template calls a literal word in a hole undeclared"]
 fn a_literal_word_in_a_hole_is_no_undeclared_name() {
     let src = "proc p() {\n  text \"{true} {false}\" at (0, 0)\n}\n";
     assert_eq!(of(src, "D-UNKNOWN-NAME").len(), 0, "{:#?}", all(src));

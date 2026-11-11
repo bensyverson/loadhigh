@@ -180,7 +180,8 @@ impl<'a, 's> Checker<'a, 's> {
     /// owner or a built-in, one this scope already binds (D-MEMBER-TWICE;
     /// a callable's parameters are its own check, items.rs), or one an
     /// enclosing scope binds (D-SHADOWS-LOCAL, rulings ▸ Forty-first round
-    /// 2). Each scope is asked through its name index, never scanned.
+    /// 2), unless the name is a field's, whose D-SHADOWS-FIELD says it
+    /// alone. Each scope is asked through its name index, never scanned.
     pub fn bind(&mut self, name: ldh_syntax::ast::Name<'a>, decl: &str, local: Local) {
         let (start, end) = (name.token.start, name.token.end());
         if name.text != "_" && !matches!(local.kind, LocalKind::Param { .. }) {
@@ -196,7 +197,9 @@ impl<'a, 's> Checker<'a, 's> {
                     end,
                     &[("member", name.text), ("owner", &owner)],
                 );
-            } else if let Some(outer) = self.local(name.text) {
+            } else if let Some(outer) = self.local(name.text)
+                && self.owner_field(name.text).is_none()
+            {
                 let outer = match outer.kind {
                     LocalKind::Param { .. } => "parameter",
                     _ => "outer local",

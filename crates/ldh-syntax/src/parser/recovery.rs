@@ -161,11 +161,7 @@ impl Parser<'_> {
             return;
         }
         self.panicking = true;
-        let lexed_badly = !self.at_term()
-            && self
-                .lex_error_starts
-                .binary_search(&self.cur_range().0)
-                .is_ok();
+        let lexed_badly = !self.at_term() && self.reported_at(self.cur_range().0);
         if lexed_badly {
             self.withhold_range_fix();
             return;

@@ -5,8 +5,8 @@
 //! game as the CLI does; which files make the game is [`crate::source_files`].
 
 use ldh_diag::{Diagnostic, Severity};
-use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{Item, ItemKind, Node};
+use ldh_syntax::ast::{Item, ItemKind, Name, Node};
+use ldh_syntax::{NodeKind, SyntaxElement, SyntaxNode, TokenKind};
 use ldh_target::Target;
 
 /// The target a game with no `target:` in its manifest is checked for:
@@ -120,13 +120,45 @@ pub(crate) fn field_value<'a>(game: &Item<'a>, field: &str) -> Option<Node<'a>> 
     game.syntax()
         .nodes()
         .filter(|n| n.kind == NodeKind::FieldInit)
-        .find(|n| {
-            n.significant_tokens()
-                .next()
-                .is_some_and(|t| t.text(source) == field)
-        })
+        .find(|n| field_name(n, source) == Some(field))
         .and_then(|n| n.nodes().next())
         .map(|value| Node::new(value, source))
+}
+
+/// The names of manifest `game`'s fields, in source order.
+pub(crate) fn field_names<'a>(game: &Item<'a>) -> Vec<Name<'a>> {
+    let source = game.source_text();
+    game.syntax()
+        .nodes()
+        .filter(|n| n.kind == NodeKind::FieldInit)
+        .filter_map(|n| n.significant_tokens().next())
+        .map(|token| Name {
+            text: token.text(source),
+            token,
+        })
+        .collect()
+}
+
+/// Whether manifest `game`'s first field `field` is followed by the `,` or
+/// `}` that ends it; a field the parser stopped inside is not.
+pub(crate) fn field_closed(game: &Item<'_>, field: &str) -> bool {
+    let source = game.source_text();
+    let mut after = game.syntax().children.iter().skip_while(|c| {
+        !matches!(c, SyntaxElement::Node(n)
+            if n.kind == NodeKind::FieldInit && field_name(n, source) == Some(field))
+    });
+    after.next();
+    let next = after.find_map(|c| match c {
+        SyntaxElement::Token(t) if t.kind.is_trivia() => None,
+        SyntaxElement::Token(t) => Some(Some(t.kind)),
+        SyntaxElement::Node(_) => Some(None),
+    });
+    matches!(next, Some(Some(TokenKind::Comma | TokenKind::RBrace)))
+}
+
+/// The name a field initializer starts with.
+fn field_name<'a>(init: &SyntaxNode, source: &'a str) -> Option<&'a str> {
+    init.significant_tokens().next().map(|t| t.text(source))
 }
 
 #[cfg(test)]

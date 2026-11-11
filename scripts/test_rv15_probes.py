@@ -1,5 +1,5 @@
 """Probes from review rv15 of the commit that parses template holes (syntax side). Each case
-asserts what ldh-syntax gives where ldh_grammar_check gives otherwise; skipped until fixed.
+asserts what ldh-syntax gives where ldh_grammar_check gave otherwise; all pass since leaf QIgc3T.
 
 Run: uv run --no-cache --with lark==1.3.1 --with interegular==0.3.3 python -B -I scripts/test_rv15_probes.py
 """
@@ -17,7 +17,6 @@ class Rv15Probes(unittest.TestCase):
     def setUpClass(cls):
         cls.parser = gc.build_parser()
 
-    @unittest.skip("rv15: check_holes parses a hole but never runs check_tree's rules on it")
     def test_bare_map_in_a_hole_outside_a_scene_is_refused_as_in_ldh_syntax(self):
         """ldh-syntax: `1:11: D-MAP-OUTSIDE-SCENE` (validate.rs walks the whole tree, holes
         included, since a hole is a node). ldh_grammar_check accepts: check_code runs

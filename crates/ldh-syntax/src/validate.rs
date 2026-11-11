@@ -25,16 +25,18 @@ pub(crate) fn validate(file: &str, parse: &Parse) -> Vec<Diagnostic> {
     // recovery's guess, and a count or placement read from it could be wrong.
     // The item runs to where the next one starts, since what recovery skipped
     // after an error lies outside the item's node (an Error node beside it).
+    // The parse's errors are in order of where they start (lib.rs `parse`),
+    // so each item looks up its first error rather than scanning them all,
+    // which cost items times errors (review rv15 M1).
     let start = |item: &Item| item.syntax().first_token().map(|t| t.start);
+    let errors = parse.errors();
     let broken = |i: usize| {
         let Some(a) = start(&items[i]) else {
             return true;
         };
         let b = items[i + 1..].iter().find_map(start).unwrap_or(usize::MAX);
-        parse
-            .errors()
-            .iter()
-            .any(|e| (a..b).contains(&e.primary.start))
+        let first = errors.partition_point(|e| e.primary.start < a);
+        errors.get(first).is_some_and(|e| e.primary.start < b)
     };
     for item in (0..items.len()).filter(|&i| !broken(i)).map(|i| &items[i]) {
         match item.kind {

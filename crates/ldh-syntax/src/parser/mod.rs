@@ -64,6 +64,7 @@ pub(crate) fn parse_tokens(
         window: None,
         depth: 0,
         lex_error_starts: lex_errors.iter().map(|e| e.start).collect(),
+        late_error_starts: std::collections::HashSet::new(),
         deep_item: false,
         keyword_use: None,
         builder: Builder::default(),
@@ -107,8 +108,13 @@ pub(crate) struct Parser<'a> {
     window: Option<usize>,
     /// How many [`Parser::nest`] levels enclose the current token.
     depth: usize,
-    /// Where each lex error starts, in order: the tokens already reported.
+    /// Where each of the file's lex errors starts, in order: tokens already
+    /// reported.
     lex_error_starts: Vec<usize>,
+    /// Where each token already reported after lexing starts: a hole's lex
+    /// errors and every `...`. A set, so that many of them, each found
+    /// while the file's own errors are already in order, cost no shifting.
+    late_error_starts: std::collections::HashSet<usize>,
     /// The current item already reached the tree's depth limit.
     deep_item: bool,
     builder: Builder,

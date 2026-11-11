@@ -133,3 +133,7 @@ A help code page under `crates/ldh-help/text/codes/` must also be listed in `cra
 ## 2026-11-10 — rule: `contextfill` inside a subagent can report the parent's fill
 
 `harness.md` ▸ Your context fill says a subagent reads its own fill with `contextfill`. Three agents this session (twenty-second) saw the main session's figure, unchanged across many calls, and could not find their 40% line. Until the tool or the rule is fixed, give a brief a second stop rule in tool calls (about 250), and read each agent's real fill from its completion notice.
+
+## 2026-11-10 — A hole parsed from `expr` can be a lark Token; the drift sample's random junk rarely lands where you need it
+
+In `scripts/ldh_grammar_check.py`, `_parse(parser, "score", "expr")` returns a bare `Token`, not a `Tree`, for a hole holding one name or number, so a post-parse rule run on it (`find_data`) raises AttributeError, which the drift script counts as a rejection: 53 false disagreements. Separately, a body added to `HOLE_JUNK` in `scripts/ldh_syntax_drift.py` was drawn into 0 of 2148 default-sample programs where it mattered (`{map}` outside a scene); a construct the drift test must see goes in a deterministic list (`HOLE_BODIES`), not the random junk.

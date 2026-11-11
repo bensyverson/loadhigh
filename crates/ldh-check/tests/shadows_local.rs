@@ -72,6 +72,22 @@ fn two_handlers_and_the_script_of_one_owner_are_siblings() {
     assert_eq!(all(src), Vec::<String>::new());
 }
 
+/// A nested local named like an outer local and like a field of its owner
+/// is D-SHADOWS-FIELD alone, as the outer one is: one name, one diagnostic
+/// per token (review rv15 L4).
+#[test]
+fn a_nested_local_named_like_a_field_is_shadows_field_alone() {
+    let src = "game G { target: dmg, edition: 1 }\nsprite dot 8x8 (d)\nactor Hero 8x8 sprite dot {\n  hp: u8 = 3\n  every frame {\n    let hp: u8 = 1\n    if hp > 0 {\n      let hp: u8 = 2\n    }\n  }\n}\n";
+    let codes: Vec<String> = all(src)
+        .into_iter()
+        .map(|d| {
+            let (code, rest) = d.split_once(':').unwrap_or(("", ""));
+            format!("{code} {}", rest.rsplit(':').nth(1).unwrap_or(""))
+        })
+        .collect();
+    assert_eq!(codes, vec!["D-SHADOWS-FIELD 6", "D-SHADOWS-FIELD 8"]);
+}
+
 #[test]
 fn two_locals_in_one_scope_stay_member_twice_alone() {
     let src = "proc p() {\n  let x: u8 = 1\n  let x: u8 = 2\n}\n";

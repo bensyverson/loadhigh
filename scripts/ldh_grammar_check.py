@@ -550,8 +550,9 @@ SCENE_SETTINGS = {"map_decl": "map", "hud_decl": "hud", "messages_decl": "messag
                   "sprites_decl": "sprites", "voices_decl": "voices", "raster_decl": "raster"}
 
 
-def check_tree(tree):
-    """Checks that sit after the parse; return None or `line:col: message`."""
+def check_tree(tree, in_scene=False):
+    """Checks that sit after the parse; return None or `line:col: message`. `in_scene`
+    says `tree` lies in a scene's body, as a template hole's may (check_holes)."""
     for actor in tree.find_data("actor"):
         for body in actor.find_data("owner_body"):
             for member in body.children:
@@ -571,7 +572,8 @@ def check_tree(tree):
                         f"animtiles {decl.children[0]}: ({lists[0].children[0]}, …) has {first} frames "
                         f"and ({lst.children[0]}, …) has {len(lst.children)}; the lists step together, "
                         f"so each needs the same count")
-    return _target_twice(tree) or _map_outside_scene(tree) or _bare_payload_pattern(tree)
+    return (_target_twice(tree) or (None if in_scene else _map_outside_scene(tree))
+            or _bare_payload_pattern(tree))
 
 
 # The objects whose fields are the buttons (02 ▸ Lexical rules), after which `start` names
@@ -697,11 +699,21 @@ def check_code(parser, code):
     return check_holes(parser, tree) or check_tree(tree)
 
 
-def check_holes(parser, tree):
-    """The first malformed template hole in `tree` (ldh_template), or None."""
+def check_holes(parser, tree, in_scene=False):
+    """The first malformed template hole in `tree` (ldh_template), or None. A hole is an
+    expression in the tree as ldh-syntax parses it, so its own tree gets the post-parse
+    checks, in its place: bare `map` in a hole is D-MAP-OUTSIDE-SCENE outside a scene's
+    body, and the holes of a string inside a hole are checked too."""
+    from lark import Tree
     from ldh_template import check_holes as first_bad_hole
 
-    return first_bad_hole(tree, lambda text: _parse(parser, text, "expr")[1])
+    def parse_hole(text, scene):
+        hole, err = _parse(parser, text, "expr")
+        if err is not None or not isinstance(hole, Tree):  # a lone name or number is a token
+            return err
+        return check_holes(parser, hole, scene) or check_tree(hole, scene)
+
+    return first_bad_hole(tree, parse_hole, in_scene)
 
 
 def _parse(parser, code, start):

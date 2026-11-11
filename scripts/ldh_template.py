@@ -70,24 +70,29 @@ def _format_colon(body, start, end):
     return None
 
 
-def template_strings(tree):
-    """The STRING tokens of the literals in `tree` that stand as expressions, in order."""
+def template_strings(tree, in_scene=False):
+    """The STRING tokens of the literals in `tree` that stand as expressions, in order,
+    each with whether it lies in a scene's body (where bare `map` names something), as
+    `in_scene` says `tree` itself does."""
     from lark import Tree
 
-    out, stack = [], [(tree, None)]
+    out, stack = [], [(tree, None, in_scene)]
     while stack:
-        node, parent = stack.pop()
+        node, parent, scene = stack.pop()
+        scene = scene or node.data == "scene"
         if node.data == "literal" and parent not in NOT_TEMPLATES:
-            out.extend(t for t in node.children if getattr(t, "type", None) == "STRING")
-        stack.extend((c, node.data) for c in reversed(node.children) if isinstance(c, Tree))
-    return sorted(out, key=lambda t: (t.line, t.column))
+            out.extend((t, scene) for t in node.children if getattr(t, "type", None) == "STRING")
+        stack.extend((c, node.data, scene) for c in reversed(node.children) if isinstance(c, Tree))
+    return sorted(out, key=lambda ts: (ts[0].line, ts[0].column))
 
 
-def check_holes(tree, parse_expr):
+def check_holes(tree, parse_expr, in_scene=False):
     """The first malformed hole in `tree`, as `line:col: message`, or None. `parse_expr`
-    parses a hole's text from `expr` and returns None or `line:col: message`."""
-    for tok in template_strings(tree):
-        err = _check_string(tok, parse_expr)
+    takes a hole's text and whether the hole lies in a scene's body; it parses the text
+    from `expr`, checks the hole's tree as the file's is checked after the parse, and
+    returns None or `line:col: message`."""
+    for tok, scene in template_strings(tree, in_scene):
+        err = _check_string(tok, lambda text, scene=scene: parse_expr(text, scene))
         if err is not None:
             return err
     return None

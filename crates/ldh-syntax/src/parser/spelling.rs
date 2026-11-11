@@ -36,9 +36,15 @@ impl Parser<'_> {
                 .with_fix(span, "...", "..=")
                 .expect("D-RANGE-SPELLING is fixable");
             self.errors.push(d);
-            self.lex_error_starts.push(start);
+            self.late_error_starts.insert(start);
         }
-        self.lex_error_starts.sort_unstable();
+    }
+
+    /// Whether the token starting at `start` was already reported, by the
+    /// lexer or as a `...`.
+    pub(super) fn reported_at(&self, start: usize) -> bool {
+        self.lex_error_starts.binary_search(&start).is_ok()
+            || self.late_error_starts.contains(&start)
     }
 
     /// The parse failed at the current token. If it is a `...`, no range

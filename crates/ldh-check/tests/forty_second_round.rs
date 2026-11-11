@@ -54,6 +54,42 @@ fn any_other_sram_size_is_refused_at_the_value() {
     );
 }
 
+/// A second `sram:` was silently ignored, the first one read; like any
+/// member an owner names twice, the later one is D-MEMBER-TWICE (review
+/// rv15 H1). So is every other manifest field written twice.
+#[test]
+fn a_manifest_field_written_twice_is_refused_at_the_later_one() {
+    let src = "game G { target: dmg, edition: 1, sram: 8192, sram: 32768 }\n";
+    assert_eq!(
+        all(src),
+        vec!["D-MEMBER-TWICE: sram is named twice in game G | delete one, or rename it :1:47"]
+    );
+    let src = "game G { target: dmg, target: dmg, edition: 1 }\n";
+    assert_eq!(
+        all(src),
+        vec!["D-MEMBER-TWICE: target is named twice in game G | delete one, or rename it :1:23"]
+    );
+}
+
+/// `sram: 8k` is a syntax error at `k`; the checker, run on that tree,
+/// must not add `sram: 8 is no size` for the half it parsed (review rv15
+/// H1).
+#[test]
+fn a_size_the_parser_refused_gets_no_second_diagnostic() {
+    let parse = ldh_syntax::check("t.ldh", "game G { target: dmg, edition: 1, sram: 8k }\n");
+    assert!(!parse.errors().is_empty());
+    let parses = [parse];
+    let got: Vec<String> = ldh_check::check(&parses)
+        .diagnostics
+        .iter()
+        .map(|d| format!("{}: {}", d.code.name(), d.message))
+        .collect();
+    assert!(
+        got.iter().all(|d| !d.starts_with("D-SRAM-SIZE")),
+        "{got:#?}"
+    );
+}
+
 #[test]
 fn has_save_is_a_read_in_any_expression() {
     let src = "game G { target: dmg, edition: 1, sram: 8192 }\nscene Title {\n  if has_save(0) {\n    let ok = restore(0)\n  }\n  let both: bool = has_save(0) && has_save(1)\n  wait 1\n}\nstart Title\n";

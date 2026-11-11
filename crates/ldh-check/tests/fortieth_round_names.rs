@@ -115,7 +115,7 @@ fn a_pattern_binding_one_name_twice_is_member_twice() {
 /// 125) a local may not hide an outer local or a parameter
 /// (tests/shadows_local.rs).
 #[test]
-fn a_local_in_a_nested_block_hides_nothing_since_the_forty_first_round() {
+fn a_local_in_a_nested_block_hides_an_outer_one_since_the_forty_first_round() {
     exactly(
         "proc p(n: u8) {\n  let x: u8 = 1\n  if n > 0 {\n    let x: u8 = 2\n  }\n  for n in 0..3 {\n  }\n}\n",
         &[

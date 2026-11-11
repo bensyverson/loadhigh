@@ -124,6 +124,8 @@ impl<'a> Checker<'a, '_> {
                 self.label = format!("game {name}");
                 self.game_target(item, name);
                 self.game_sram(item);
+                let fields = crate::check_sources::field_names(item);
+                self.names_twice(&fields, &format!("game {name}"));
             }
             ItemKind::Sprite => {
                 self.owner = Owner::Top;
@@ -175,15 +177,19 @@ impl<'a> Checker<'a, '_> {
 
     /// D-SRAM-SIZE: manifest `game`'s `sram:` is not a byte count from the
     /// sizes the target's cartridge offers (rulings ▸ Forty-second round 2).
+    /// A value the parser stopped inside (`sram: 8k`, a syntax error at
+    /// `k`) is not judged: its syntax error is the one diagnostic.
     fn game_sram(&mut self, game: &Item<'a>) {
         let Some(value) = crate::check_sources::field_value(game, "sram") else {
             return;
         };
+        if !crate::check_sources::field_closed(game, "sram") {
+            return;
+        }
         let written = value.text().trim();
         let profile = crate::check_sources::DEFAULT_TARGET.profile();
-        if written
-            .parse::<u32>()
-            .is_ok_and(|n| profile.sram_sizes.contains(&n))
+        if crate::expr::parse_int(written)
+            .is_some_and(|n| u32::try_from(n).is_ok_and(|n| profile.sram_sizes.contains(&n)))
         {
             return;
         }
