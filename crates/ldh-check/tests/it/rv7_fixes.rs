@@ -122,7 +122,7 @@ fn a_spawning_task_awaited_inside_an_if_still_counts() {
 #[test]
 fn an_animation_named_pending_on_a_sprite_without_parts_is_an_animation() {
     clean(
-        "sprite flag 8x8 (up, down) {\n  pending: [up, down] every 8\n}\nactor Pole 8x8 sprite flag { }\nscene Main {\n  let p = spawn Pole\n  p.anim = flag.pending\n  wait 1\n}\n",
+        "sprite flag 8x8 (up, down) {\n  pending: [up, down] every 8\n}\nactor Pole 8x8 sprite flag { }\nscene Main {\n  let p = spawn Pole else { return }\n  p.anim = flag.pending\n  wait 1\n}\n",
     );
 }
 

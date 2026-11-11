@@ -25,9 +25,10 @@ use crate::symbols::Def;
 /// name alone does not tell their bodies apart.
 type Caller<'a> = (ItemKind, &'a str);
 
-/// What the whole program declares that the rule reads.
+/// What the whole program declares that the rule reads; D-SCENE-NOT-CURRENT
+/// reads the same kinds a scene can hold (scene_current.rs).
 #[derive(Default)]
-struct Facts<'a> {
+pub(crate) struct Facts<'a> {
     /// Each actor kind's sprite and the kinds its body spawns.
     actors: HashMap<&'a str, (Option<&'a str>, Vec<&'a str>)>,
     /// The kinds each map's legend spawns.
@@ -113,7 +114,7 @@ fn integer(text: &str) -> Option<u64> {
 }
 
 impl<'a> Facts<'a> {
-    fn collect(program: &CheckedProgram<'a>) -> Self {
+    pub(crate) fn collect(program: &CheckedProgram<'a>) -> Self {
         let mut f = Facts::default();
         let mut pools: Vec<(&'a str, &'a str)> = Vec::new();
         for (file, parse) in program.files.iter().enumerate() {
@@ -172,7 +173,7 @@ impl<'a> Facts<'a> {
     /// The kinds scene `scene` can hold: its own spawns, its map's
     /// legend's, and what those actors and the callables any of them
     /// calls spawn, transitively.
-    fn held(&self, scene: &Item<'a>) -> BTreeSet<&'a str> {
+    pub(crate) fn held(&self, scene: &Item<'a>) -> BTreeSet<&'a str> {
         let node = item_node(scene);
         let mut todo = spawned(node);
         let map = node

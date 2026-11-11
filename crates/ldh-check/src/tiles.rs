@@ -8,8 +8,10 @@
 //! none or several do, its kind is Unknown. Only the file being
 //! checked is read, so a map or tileset declared in another file of the
 //! game leaves the kind Unknown, the silent side. A map handle the call
-//! does not name (a parameter, `Level.map`, `level()`) is Unknown too: what
-//! tileset it can hold is D-TILE-AT-TILESETS's analysis, not built.
+//! does not name (a parameter, `Level.map`, `level()`) is Unknown too:
+//! whether the maps it can hold share a tileset is D-TILE-AT-TILESETS's
+//! analysis (tile_handles.rs), which runs after the walk and so does not
+//! type the result.
 
 use std::collections::HashMap;
 
@@ -84,6 +86,11 @@ impl<'a> TileIndex<'a> {
             }
         }
         index
+    }
+
+    /// Map `name`'s tileset, where it is known.
+    pub(crate) fn map_set(&self, name: &str) -> Option<&'a str> {
+        self.map_sets.get(name).copied()
     }
 }
 

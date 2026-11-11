@@ -57,6 +57,7 @@ mod mismatch;
 mod nearest;
 pub mod nfc;
 mod no_result;
+mod optional_flow;
 mod palette_colors;
 mod parts;
 mod parts_shared;
@@ -67,14 +68,17 @@ mod raster;
 mod refutable;
 mod returns;
 mod ring_method;
+mod scene_current;
 mod shadows_frame;
 mod sources;
 mod std_members;
 mod std_modules;
+mod stored_templates;
 mod strings;
 mod symbols;
 mod table;
 mod task_copy;
+mod tile_handles;
 mod tiles;
 mod tuples;
 pub mod ty;
@@ -106,8 +110,12 @@ pub struct Checked<'a> {
 
 /// The rules on top-level declarations that read the checked program:
 /// D-LET-NOT-CONSTANT and the calls in a top-level template's holes
-/// (const_let.rs), a name both declared and imported (imports.rs), and a
-/// top-level name declared twice (declared_twice.rs).
+/// (const_let.rs), a name both declared and imported (imports.rs), a
+/// top-level name declared twice (declared_twice.rs), `tile_at` through a
+/// handle of two tilesets (tile_handles.rs), a stored template's holes
+/// (stored_templates.rs), a scene's field named by an actor that can be
+/// live in another scene (scene_current.rs), and a field reached through an
+/// unnarrowed optional reference (optional_flow.rs).
 /// Out of line: each temporary in `check`'s own frame sits under the whole
 /// walk, and tests/review_probes2.rs's deepest expression has bytes to
 /// spare (project/gotchas.md).
@@ -121,6 +129,10 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     out.extend(declared_twice::declared_twice(program.files));
     out.extend(asset_names::animtiles(program.files));
     out.extend(palette_colors::palette_colors(program.files));
+    out.extend(tile_handles::check(program));
+    out.extend(stored_templates::check(program));
+    out.extend(scene_current::check(program));
+    out.extend(optional_flow::check(program));
     out
 }
 

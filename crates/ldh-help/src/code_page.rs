@@ -128,6 +128,22 @@ const EXAMPLES: &[(&str, &str)] = &[
         include_str!("../text/codes/D-LITERAL-RANGE.md"),
     ),
     ("D-NO-RESULT", include_str!("../text/codes/D-NO-RESULT.md")),
+    (
+        "D-TILE-AT-TILESETS",
+        include_str!("../text/codes/D-TILE-AT-TILESETS.md"),
+    ),
+    (
+        "D-TEMPLATE-HOLE-NOT-ADDRESSABLE",
+        include_str!("../text/codes/D-TEMPLATE-HOLE-NOT-ADDRESSABLE.md"),
+    ),
+    (
+        "D-SCENE-NOT-CURRENT",
+        include_str!("../text/codes/D-SCENE-NOT-CURRENT.md"),
+    ),
+    (
+        "D-OPTIONAL-UNCHECKED",
+        include_str!("../text/codes/D-OPTIONAL-UNCHECKED.md"),
+    ),
 ];
 
 /// The page of `code`.
