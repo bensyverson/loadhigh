@@ -139,7 +139,9 @@ fn a_scene_fields_typed_index_says_a_typed_index_is_top_level() {
     assert_eq!(ds[0].message, "squad.Index is not declared");
     assert_eq!(
         ds[0].remedy.as_deref(),
-        Some("a typed index is of a top-level array of records, and squad is none: use u8")
+        // "of records" went with rulings ▸ Forty-eighth round 25: every
+        // top-level array has a typed index.
+        Some("a typed index is of a top-level array, and squad is none: use u8")
     );
 }
 

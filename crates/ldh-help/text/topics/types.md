@@ -22,6 +22,9 @@ Dir { up, down, left, right } is built in and acts as a unit v2: pos +
 d * 8. With no expected type, write the type: let m: Mood = .calm. An
 integer becomes an enum only by as: k as Dir.
 
+A tuple is a v2 or vel2 by its context: pos + (4, -8). let (a, b, c) =
+(1, 2, 3) is sugar: abc is not a tuple, it's three variables.
+
 Matching: match must cover every variant. A variant with a payload takes
 one pattern per field, .Hit(d) or .Hit(_). A bare name in a pattern binds.
 x is .Miss tests the tag alone.

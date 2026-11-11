@@ -394,8 +394,11 @@ fn a_sprite_without_parts_has_no_enum_types() {
 
 #[test]
 fn another_dotted_type_is_untouched() {
-    // Guard: `tbl.Row`-style paths on other heads stay as they were.
-    clean("table foes: u8 (hp) { SLIME: 3 }\nvar r: foes.Row = 0\n");
+    // Guard: `tbl.Row`-style paths on other heads are not a part's enum.
+    // This initialized `r` with `0`, clean while `foes.Row` was untyped;
+    // rulings ▸ Forty-eighth round 21 built `t.Row`, which a row name makes
+    // and a literal does not.
+    clean("table foes: u8 (hp) { SLIME: 3 }\nvar r: foes.Row = foes.SLIME\n");
 }
 
 #[test]

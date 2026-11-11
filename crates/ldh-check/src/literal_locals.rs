@@ -17,8 +17,9 @@
 //! (question 201), but its type is known only to the walk, so such a local
 //! is untyped until the walk reaches its first typed assignment, and from
 //! there is the smallest type holding that value and its literals
-//! ([`Checker::promote_by_assignment`]; question 211). A local passed as
-//! `&x` stays untyped (question 210).
+//! ([`Checker::promote_by_assignment`]); a use before a write that widens
+//! it is D-ANNOTATION-NEEDED (question 211), and `&x` against an `inout`
+//! promotes it as an assignment does (question 210; literal_widen.rs).
 //!
 //! A step, `k = k + 1` (a value of the local itself and literals alone),
 //! is typed at the declaration: an integer local takes the smallest
@@ -35,6 +36,7 @@ use ldh_syntax::ast::{Expr, Name, NameRef, Place};
 
 use crate::check::{Checker, Local, LocalKind};
 use crate::literal_scan::{Lit, Written, literal, rand_bounds, scan};
+use crate::literal_widen::{DeclSite, Widening};
 use crate::patterns::PatternAt;
 use crate::ty::{IntTy, Ty};
 use crate::write::holds_fixed;
@@ -59,6 +61,10 @@ enum Steps {
     /// gives at most an `i32`, so only literals no `i32` holds (`var k =
     /// 4000000000`, a `u32`) come here.
     Inconsistent(Ty),
+    /// The first type every step fits, but only because a step's row stops
+    /// at 32 bits (rulings ▸ Forty-eighth round 24): D-ANNOTATION-NEEDED
+    /// (literal_widen.rs).
+    Capped(Ty),
     /// Not typed by its steps: untyped until the walk reaches a typed
     /// assignment, as before the ruling.
     Untyped,
@@ -72,6 +78,23 @@ enum Steps {
 pub(crate) struct Promotable {
     pub ty: Ty,
     pub range: Option<(i64, i64)>,
+    /// Where the local is declared, for D-ANNOTATION-NEEDED at a use before
+    /// a write that widens it (literal_widen.rs); None for a binder, and
+    /// once that is reported.
+    pub decl: Option<std::rc::Rc<DeclSite>>,
+    /// Read since its type was last set.
+    pub read: bool,
+}
+
+impl Promotable {
+    pub(crate) fn new(ty: Ty, range: Option<(i64, i64)>) -> Promotable {
+        Promotable {
+            ty,
+            range,
+            decl: None,
+            read: false,
+        }
+    }
 }
 
 /// The smallest integer type holding `min..=max`, unsigned when `min` is
@@ -114,8 +137,8 @@ impl<'a> Checker<'a, '_> {
         v: Ty,
         value: Option<Expr<'a>>,
     ) {
-        if declared.is_none() {
-            self.destructured_tuple(p, value);
+        if declared.is_none() && self.destructured_locals(p, value) {
+            return;
         }
         let (ty, literal) = match declared {
             Some(t) => (t, None),
@@ -154,14 +177,14 @@ impl<'a> Checker<'a, '_> {
     /// a typed value is assigned to, other than steps that keep its type,
     /// is untyped until the walk reaches that assignment
     /// ([`Self::promote_by_assignment`]).
-    fn untyped_local(
+    pub(crate) fn untyped_local(
         &mut self,
         keyword: &str,
         name: Option<Name<'a>>,
         v: Ty,
         value: Option<Expr<'a>>,
     ) -> (Ty, Option<Promotable>) {
-        match self.literal_type(name, &v, value) {
+        let (ty, literal) = match self.literal_type(name, &v, value) {
             Some(Some((p, w))) if !w.other => (p.ty.clone(), Some(p)),
             Some(Some((mut p, w))) if !w.foreign => match self.steps_type(name, &p) {
                 Steps::Typed(ty) => {
@@ -172,12 +195,24 @@ impl<'a> Checker<'a, '_> {
                     self.steps_need_annotation(keyword, name, value, &widest);
                     (Ty::Unknown, None)
                 }
+                Steps::Capped(ty) => {
+                    self.capped_need_annotation(keyword, name, value, &p.ty, &ty);
+                    (Ty::Unknown, None)
+                }
                 Steps::Untyped => (Ty::Unknown, Some(p)),
             },
             Some(Some((p, _))) => (Ty::Unknown, Some(p)),
             Some(None) => (Ty::Unknown, None),
             None => (v, None),
-        }
+        };
+        let literal = match (literal, name, value) {
+            (Some(mut p), Some(n), Some(e)) => {
+                p.decl = Some(DeclSite::new(keyword, n, e));
+                Some(p)
+            }
+            (p, ..) => p,
+        };
+        (ty, literal)
     }
 
     /// The type the steps written to the local `name` declares
@@ -248,6 +283,9 @@ impl<'a> Checker<'a, '_> {
         }
         self.out.diags.truncate(reported);
         match found {
+            // The last try typed is the one found, so the recorded types
+            // are its.
+            Some(ty) if self.steps_capped(&steps) => Steps::Capped(ty),
             Some(ty) => Steps::Typed(ty),
             None if only_wider => Steps::Inconsistent(widest),
             None => Steps::Untyped,
@@ -328,9 +366,6 @@ impl<'a> Checker<'a, '_> {
             return Some(None);
         };
         let w = writes.of(name.token.start);
-        if w.by_ref {
-            return Some(None);
-        }
         Some(promoted(init, w).map(|p| (p, w)))
     }
 
@@ -338,10 +373,19 @@ impl<'a> Checker<'a, '_> {
     /// its kind: the local becomes the smallest type holding `v` and every
     /// value it was given before, its literals' range and not its type's
     /// (review rv20 F1), from here on, and `target`, the place's type, with
-    /// it (question 201). Out of line, so the statement walk's frame stays
-    /// small.
+    /// it (question 201); `&x` against an `inout` comes here too (question
+    /// 210). Where the local was read since its type was last set and
+    /// `write` widens it, D-ANNOTATION-NEEDED at its declaration, once
+    /// (question 211; literal_widen.rs). Out of line, so the statement
+    /// walk's frame stays small.
     #[inline(never)]
-    pub(crate) fn promote_by_assignment(&mut self, place: Place<'a>, v: &Ty, target: &mut Ty) {
+    pub(crate) fn promote_by_assignment(
+        &mut self,
+        place: Place<'a>,
+        v: &Ty,
+        target: &mut Ty,
+        write: Widening<'_>,
+    ) {
         if !place.segments().is_empty() {
             return;
         }
@@ -362,16 +406,18 @@ impl<'a> Checker<'a, '_> {
                 let (lo, hi) = lit.range.map_or((b.min(), b.max()), |(lo, hi)| {
                     (lo.min(b.min()), hi.max(b.max()))
                 });
-                int_holding(lo, hi).map(|ty| Promotable {
-                    ty,
-                    range: Some((lo, hi)),
-                })
+                int_holding(lo, hi).map(|ty| Promotable::new(ty, Some((lo, hi))))
             }
             (Ty::Fx, Ty::Fx) => Some(fixed(Ty::Fx)),
             (Ty::Fx | Ty::Px, Ty::Px) | (Ty::Px, Ty::Fx) => Some(fixed(Ty::Px)),
             _ => None,
         };
-        if let Some(p) = joined {
+        if let Some(mut p) = joined {
+            p.decl = lit.decl.clone();
+            let widened = lit.read && p.ty != *current;
+            if widened && let Some(site) = p.decl.take() {
+                self.used_before_widening(&site, write, &p.ty);
+            }
             *target = p.ty.clone();
             self.set_local_ty(name.text, p);
         }
@@ -389,7 +435,7 @@ impl<'a> Checker<'a, '_> {
 
 /// A fixed-point local's promotable type, which has no range to join.
 fn fixed(ty: Ty) -> Promotable {
-    Promotable { ty, range: None }
+    Promotable::new(ty, None)
 }
 
 /// The literal type of a local initialized with `init` and given `w`, with
@@ -400,10 +446,7 @@ fn promoted(init: Lit, w: Written) -> Option<Promotable> {
         // it (question 202): the walk finds that assignment a mismatch.
         Lit::Int(lo, hi) => {
             let (min, max) = w.int.map_or((lo, hi), |(a, b)| (a.min(lo), b.max(hi)));
-            int_holding(min, max).map(|ty| Promotable {
-                ty,
-                range: Some((min, max)),
-            })
+            int_holding(min, max).map(|ty| Promotable::new(ty, Some((min, max))))
         }
         Lit::Fixed(lo, hi) => {
             let fx = |v: i64| holds_fixed(&Ty::Fx, v) == Some(true);

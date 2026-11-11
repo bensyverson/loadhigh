@@ -191,7 +191,11 @@ impl<'a> Checker<'a, '_> {
                     .rows
                     .map_or(Ty::Int(IntTy::U8), crate::array_members::len_ty),
                 _ if member == crate::array_members::LEN => Ty::Int(IntTy::U8),
-                Some(t) if self.syms.records.contains_key(t.row) => Ty::Record(t.row.to_owned()),
+                // A row name is a row of the table, which reads the row
+                // record's fields (rulings ▸ Forty-eighth round 21).
+                Some(t) if self.syms.records.contains_key(t.row) => {
+                    self.syms.row_of(d).unwrap_or(Ty::Unknown)
+                }
                 _ => Ty::Unknown,
             },
             Def::Var | Def::Const => {

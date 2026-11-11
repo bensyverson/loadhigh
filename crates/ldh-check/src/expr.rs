@@ -62,7 +62,7 @@ impl<'a> Checker<'a, '_> {
                     }
                     (Some(UnOp::Neg), t @ Ty::Int(IntTy { signed: true, .. })) => t,
                     // A typed index is its integer to every number rule.
-                    (Some(UnOp::Neg), t @ (Ty::Int(_) | Ty::Index(..))) => {
+                    (Some(UnOp::Neg), t @ (Ty::Int(_) | Ty::Index(..) | Ty::Row(..))) => {
                         if let (Some(o), Ty::Int(it)) = (u.operand(), t.numeric()) {
                             self.negate_unsigned(u.0, o.syntax(), *it);
                         }
@@ -190,6 +190,9 @@ impl<'a> Checker<'a, '_> {
                 LocalKind::Param { .. } => (l.ty.clone(), Resolution::Param),
                 _ => (l.ty.clone(), Resolution::Local),
             };
+            if l.literal.is_some() {
+                self.literal_local_read(name.text);
+            }
             self.out.resolutions.insert(key, res);
             return ty;
         }

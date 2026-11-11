@@ -31,6 +31,8 @@ impl<'a> Checker<'a, '_> {
             [q, member] => match self.syms.def(q.text) {
                 Some(Def::Enum) => Qualifier::Typed(Ty::Enum(q.text.to_owned()), *member),
                 Some(Def::Union) => Qualifier::Typed(Ty::Union(q.text.to_owned()), *member),
+                // A table's row as a pattern is not ruled (question 300).
+                Some(Def::Table) => Qualifier::None,
                 _ => Qualifier::Untyped,
             },
             [sprite, ty, member] if self.is_sprite(sprite.text) => {

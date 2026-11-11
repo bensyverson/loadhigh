@@ -42,10 +42,8 @@ pub(crate) struct Written {
     /// only by the walk (literal_locals.rs ▸ promote_by_assignment).
     pub other: bool,
     /// Such an assignment whose value is not a step: it reads something
-    /// other than the local and literals.
+    /// other than the local and literals; or an `inout` argument, `&x`.
     pub foreign: bool,
-    /// An `inout` argument, `&x`.
-    pub by_ref: bool,
 }
 
 /// What one write gives a local.
@@ -72,7 +70,12 @@ impl Written {
                 self.other = true;
                 self.foreign = true;
             }
-            Given::ByRef => self.by_ref = true,
+            // A write of the parameter's type, which only the walk knows
+            // (rulings ▸ Forty-eighth round 1, question 210).
+            Given::ByRef => {
+                self.other = true;
+                self.foreign = true;
+            }
         }
     }
 }

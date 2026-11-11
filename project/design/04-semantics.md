@@ -72,7 +72,7 @@ Adopted. Clarified: `suspend others { }` is relative to the *scene*: the suspend
 | `bool` with `bool`, `enum E` with the same `E`, `text` with `text` | `==` and `!=` only; the result is `bool` | `(vx < 0) == (p.pos.x < pos.x)` |
 | a record with a record of the same type, every field comparable | `==` and `!=` only, field by field in declaration order, exiting at the first difference; an actor reference field compares by identity (slot and generation), never followed; a union is not comparable (`is`, `match`) | `h.cell == from` (**Revision 4:** new, rulings ▸ Twelfth round 2; S4 G-2) |
 | a tile kind with one of the same tileset | `==` and `!=` only | `tile_at(level, 19, 11) == level_tiles.door_open` (**Revision 4:** rulings ▸ Twelfth round 4) |
-| `v2` with `v2`, `vel2` with `vel2` | `+`, `-`, `==`, `!=` componentwise in `px` (`fx`) | `pos - c.pos` |
+| `v2` with `v2`, `vel2` with `vel2` | `+`, `-`, `==`, `!=` componentwise in `px` (`fx`): `v2 ± v2` is a `v2`, `vel2 ± vel2` a `vel2`; a tuple on either side takes the other operand's type (**Revision 47 (2026-11-11, rulings ▸ Forty-eighth round 2, question 215, leaf `pwSnlo`):** the result type was unstated, and ldh-check left vector arithmetic untyped and a tuple on the left too; both are built, 03 ▸ Revision 68. The scalar row below is not built yet, question 302) | `pos - c.pos`, `(4, -8) + pos` |
 | `v2` with `vel2` | `+`, `-` componentwise by the `fx` with `px` row: `v2` | `pos += vel` |
 | `v2` or `vel2` with a scalar | `*`, `/` on both components by the scalar rows (`px × fx`, `px × int`, …); `Dir` is a unit `v2` here | `pos + d * 16` |
 | integer literal | takes the context's type; an integer literal with a scalar fixed-point operand is that operand's type | `pos.y + 4` is `px` |

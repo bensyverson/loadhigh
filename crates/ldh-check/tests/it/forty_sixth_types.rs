@@ -111,17 +111,26 @@ fn an_assignment_of_a_typed_value_promotes_the_local() {
 
 #[test]
 fn a_typed_value_that_fits_keeps_the_local_and_checks_clean() {
-    clean(&body("  var c = 0\n  c = n\n  n = c\n  c = w\n  w = c\n"));
+    // This program read `c` (`n = c`) before `c = w` widened it, and was
+    // clean; rulings ▸ Forty-eighth round 19 (question 211) refuses that
+    // use, so the reads now follow the widening assignment.
+    clean(&body(
+        "  var c = 0\n  c = n\n  c = w\n  n = c as u8\n  w = c\n",
+    ));
 }
 
 #[test]
-fn a_local_passed_inout_stays_untyped() {
-    // Question 210: `&x` is not an assignment, and the ruling does not say
-    // whether it promotes; the local stays untyped, as before.
-    clean(&format!(
-        "proc twice(inout x: u8) {{\n  x = 2\n}}\n{}",
-        body("  var e = 0\n  twice(&e)\n  g = e\n")
-    ));
+fn a_local_passed_inout_is_typed_by_the_parameter() {
+    // Question 210 left `&x` untyped; rulings ▸ Forty-eighth round 1 types
+    // it as an assignment of the parameter's type, so `g = e` with `g:
+    // bool` is now the mismatch it is for any `u8`.
+    assert_eq!(
+        all(&format!(
+            "proc twice(inout x: u8) {{\n  x = 2\n}}\n{}",
+            body("  var e = 0\n  twice(&e)\n  g = e\n")
+        )),
+        vec!["D-TYPE-MISMATCH: expected bool in var g, found u8 (e) :12"]
+    );
 }
 
 // ---- question 202: no promotion across kinds -------------------------------
@@ -159,10 +168,12 @@ fn a_literal_range_binder_takes_the_smallest_type() {
 }
 
 #[test]
-fn a_pair_binders_index_over_a_byte_array_is_a_u8() {
+fn a_pair_binders_index_over_a_byte_array_is_its_index() {
+    // Was a plain `u8`; rulings ▸ Forty-eighth round 25 gives every
+    // top-level array `arr.Index`, and a pair binder over one that type.
     assert_eq!(
         all(&body("  for (i, x) in xs {\n    g = i\n  }\n")),
-        vec!["D-TYPE-MISMATCH: expected bool in var g, found u8 (i) :8"]
+        vec!["D-TYPE-MISMATCH: expected bool in var g, found xs.Index (i) :8"]
     );
     clean(&body(
         "  for (i, x) in xs {\n    n = i\n    xs[i] = x\n  }\n",
@@ -231,17 +242,15 @@ fn a_tuple_of_other_than_two_components_where_a_v2_is_expected_is_a_mismatch() {
 }
 
 #[test]
-fn a_destructured_tuple_literal_needs_an_annotation() {
-    let src = actor("  let (a, b) = (1, 2)\n");
+fn a_destructured_tuple_literal_is_two_locals() {
+    // Rulings ▸ Forty-sixth round 11 made this D-ANNOTATION-NEEDED, since
+    // an annotation could make it a `v2`; Forty-eighth round 3 (question
+    // 216) makes a destructured tuple several locals and no tuple, so with
+    // no written type `a` and `b` are two `u8` locals.
+    let src = actor("  let (a, b) = (1, 2)\n  let c: bool = b\n");
     assert_eq!(
         all(&src),
-        vec![
-            "D-ANNOTATION-NEEDED: the type of (a, b) is not known here: (1, 2) needs an expected type :5"
-        ]
-    );
-    assert_eq!(
-        checked(&src)[0].remedy.as_deref(),
-        Some("write the type: let (a, b): v2 = (1, 2) or let (a, b): vel2 = (1, 2)")
+        vec!["D-TYPE-MISMATCH: expected bool in local c, found u8 (b) :6"]
     );
 }
 

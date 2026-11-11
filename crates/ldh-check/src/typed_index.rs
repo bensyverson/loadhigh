@@ -1,6 +1,7 @@
-//! Indexes: the typed index `arr.Index` of a named array of records (03 ▸
-//! Arrays), and a constant index outside its array, which is D-LITERAL-RANGE
-//! at the index (rulings ▸ Forty-third round 5).
+//! Indexes: the typed index `arr.Index` of a top-level array and a
+//! table's row type `t.Row` (03 ▸ Arrays, Tables; rulings ▸ Forty-eighth
+//! round 21 and 25), and a constant index outside its array, which is
+//! D-LITERAL-RANGE at the index (rulings ▸ Forty-third round 5).
 //!
 //! An index is constant when it types as an integer literal: a literal, a
 //! negated one, or an expression of literals the checker folds (`2 + 1`).
@@ -24,8 +25,10 @@ fn remedy(len: u32) -> String {
 }
 
 impl Symbols<'_> {
-    /// `foes.Index`, where `foes` is a top-level array of records with a
-    /// known length (03 ▸ Arrays: every named array of records has one).
+    /// `foes.Index`, where `foes` is a top-level array of known length (03
+    /// ▸ Arrays: every one has one, whatever its elements; rulings ▸
+    /// Forty-eighth round 25), or `foe_kinds.Row`, where `foe_kinds` is a
+    /// table (rulings ▸ Forty-eighth round 21).
     pub(crate) fn typed_index(&self, t: TypeRef<'_>) -> Option<Ty> {
         let TypeShape::Named {
             path,
@@ -37,24 +40,42 @@ impl Symbols<'_> {
         let [arr, index] = path.as_slice() else {
             return None;
         };
-        if index.text != "Index" {
-            return None;
+        match index.text {
+            "Index" => self.index_of(arr.text),
+            "Row" => self.row_of(arr.text),
+            _ => None,
         }
-        let len = self.index_len(arr.text)?;
+    }
+
+    /// The typed index of top-level array `arr`, if it has one.
+    pub(crate) fn index_of(&self, arr: &str) -> Option<Ty> {
+        let len = self.index_len(arr)?;
         Some(Ty::Index(
-            arr.text.to_owned(),
+            arr.to_owned(),
             crate::array_types::index_int(len),
         ))
     }
 
-    /// The length of top-level array `arr`, where it is an array of records
-    /// of known length, the arrays that have a typed index.
+    /// The row type of table `table`, if it is one.
+    pub(crate) fn row_of(&self, table: &str) -> Option<Ty> {
+        if self.def(table) != Some(Def::Table) {
+            return None;
+        }
+        let rows = self.tables.get(table)?.rows.unwrap_or(0);
+        Some(Ty::Row(
+            table.to_owned(),
+            crate::array_types::index_int(rows),
+        ))
+    }
+
+    /// The length of top-level array `arr`, where it is an array of known
+    /// length, the arrays that have a typed index.
     pub(crate) fn index_len(&self, arr: &str) -> Option<u32> {
         if !matches!(self.def(arr), Some(Def::Var | Def::Const)) {
             return None;
         }
         match self.global(arr)? {
-            Ty::Array(elem, Some(n)) if matches!(**elem, Ty::Record(_)) => Some(*n),
+            Ty::Array(_, Some(n)) => Some(*n),
             _ => None,
         }
     }
@@ -102,11 +123,17 @@ impl<'a> Checker<'a, '_> {
             t.shape(),
             TypeShape::Named { path, .. }
                 if path.len() == 2 && path[0].text == name && path[1].text == "Index"
-        ) && self.owner_field(name).is_some();
-        if !field_index {
+        );
+        let Some(field) = self.owner_field(name).filter(|_| field_index) else {
             self.report_undeclared(name, start, end);
             return;
-        }
+        };
+        // An array field's index is a plain integer by its length (rulings
+        // ▸ Forty-eighth round 25).
+        let int = match field {
+            Ty::Array(_, Some(n)) => crate::array_types::index_int(n),
+            _ => crate::ty::IntTy::U8,
+        };
         let (start, end) = t.syntax().range();
         let written = t.syntax().text().trim_end_matches('?');
         let d = Diagnostic::from_catalog_also(
@@ -116,7 +143,7 @@ impl<'a> Checker<'a, '_> {
         )
         .expect("08's second wording for D-UNKNOWN-NAME")
         .with_remedy(format!(
-            "a typed index is of a top-level array of records, and {name} is none: use u8"
+            "a typed index is of a top-level array, and {name} is none: use {int}"
         ));
         let d = if self.label.is_empty() {
             d

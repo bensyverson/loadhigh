@@ -51,6 +51,7 @@ mod imports;
 mod items;
 mod literal_locals;
 mod literal_scan;
+mod literal_widen;
 mod looks;
 mod loop_binders;
 mod members;

@@ -31,6 +31,16 @@ impl<'a> Checker<'a, '_> {
     /// of an array of known length; any other type's member as
     /// `checked_member` types it.
     pub(crate) fn value_member(&mut self, base: &Ty, written: &str, name: Name<'a>) -> Ty {
+        // A table's row reads its row record's fields (rulings ▸
+        // Forty-eighth round 21).
+        if let Ty::Row(table, _) = base {
+            let record = self
+                .syms
+                .tables
+                .get(table.as_str())
+                .map_or(Ty::Unknown, |t| Ty::Record(t.row.to_owned()));
+            return self.checked_member(&record, name);
+        }
         let Ty::Array(_, Some(n)) = base else {
             return self.checked_member(base, name);
         };

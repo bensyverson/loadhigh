@@ -96,10 +96,8 @@ impl<'a> Checker<'a, '_> {
             if let Some(ps) = params {
                 self.label(callee, ps, *a);
             }
-            if let Some(p) = a.place() {
-                // `&x` lends x to be written, so x must be writable, as an
-                // assignment's place must.
-                out.push(self.place(p, true));
+            if a.place().is_some() {
+                out.push(self.ref_argument(callee, params, args, i));
                 continue;
             }
             let Some(v) = a.value() else {

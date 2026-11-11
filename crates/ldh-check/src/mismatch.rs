@@ -44,6 +44,18 @@ impl<'a> Checker<'a, '_> {
             (Index(..), IntLit(_)) => None,
             (Index(..), _) => Some(Repair::Remedy),
             (w, Index(..)) => self.mismatch(w, got.numeric()),
+            // A row likewise, made by a row name, a pair binder or a cast,
+            // and never by a literal (rulings ▸ Forty-eighth round 21).
+            (Row(a, _), Row(b, _)) => (a != b).then_some(Repair::Remedy),
+            (Row(..), _) => Some(Repair::Remedy),
+            // Where its record is expected a row stands for the row it
+            // names, copied (03 ▸ Records: a ROM record copies into RAM).
+            (Record(r), Row(t, _))
+                if self.syms.tables.get(t.as_str()).is_some_and(|s| s.row == r) =>
+            {
+                None
+            }
+            (w, Row(..)) => self.mismatch(w, got.numeric()),
             (Tile(a), Tile(b)) => (a != b).then_some(Repair::Remedy),
             // unit4 (leaf hMtGeg) integration arm: a frame or an animation
             // of another sprite (03 ▸ Asset handles).
@@ -156,7 +168,8 @@ impl<'a> Checker<'a, '_> {
         match (want, got) {
             (Ty::Optional(w), g) => self.as_converts(w, g),
             (Ty::Index(..), g) => number(g) || matches!(g, Ty::Index(..)),
-            (w, Ty::Index(..)) => self.as_converts(w, got.numeric()),
+            (w, Ty::Index(..) | Ty::Row(..)) => self.as_converts(w, got.numeric()),
+            (Ty::Row(..), g) => number(g),
             (w, g) if number(w) => number(g) || matches!(g, Ty::Bool | Ty::Enum(_)),
             (Ty::Enum(_), g) => int(g),
             (Ty::Record(r), g) => int(g) && self.syms.tables.values().any(|t| t.row == r),

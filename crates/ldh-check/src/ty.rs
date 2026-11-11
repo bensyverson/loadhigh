@@ -135,6 +135,12 @@ pub enum Ty {
     /// Arithmetic and every number rule read it as that integer
     /// ([`Ty::numeric`]).
     Index(String, IntTy),
+    /// A row of the named table, `foe_kinds.Row` (03 ▸ Tables: the row
+    /// names are an implicit enum; rulings ▸ Forty-eighth round 21):
+    /// comparable with its own table's rows, reading the row record's
+    /// fields, and an integer to every number rule as an index is, a `u8`
+    /// for up to 256 rows and a `u16` past that.
+    Row(String, IntTy),
     /// A frame of the named sprite (03 ▸ Asset handles: frames are values
     /// typed by their asset), which no annotation names.
     Frame(String),
@@ -153,8 +159,8 @@ impl Ty {
         const U8: Ty = Ty::Int(IntTy::U8);
         const U16: Ty = Ty::Int(IntTy::U16);
         match self {
-            Ty::Index(_, int) if *int == IntTy::U16 => &U16,
-            Ty::Index(..) => &U8,
+            Ty::Index(_, int) | Ty::Row(_, int) if *int == IntTy::U16 => &U16,
+            Ty::Index(..) | Ty::Row(..) => &U8,
             t => t,
         }
     }
@@ -208,7 +214,14 @@ impl Ty {
             Ty::Record(_) | Ty::Array(..) | Ty::Ring(..) | Ty::V2 | Ty::Vel2 | Ty::Union(_)
         ) || matches!(
             self,
-            Ty::Int(_) | Ty::Fx | Ty::Px | Ty::Bool | Ty::Enum(_) | Ty::Tile(_) | Ty::Index(..)
+            Ty::Int(_)
+                | Ty::Fx
+                | Ty::Px
+                | Ty::Bool
+                | Ty::Enum(_)
+                | Ty::Tile(_)
+                | Ty::Index(..)
+                | Ty::Row(..)
         )
     }
 }
@@ -249,6 +262,7 @@ impl fmt::Display for Ty {
             Ty::Ring(t, n) => write!(f, "ring<{t}, {n}>"),
             Ty::Tile(set) => write!(f, "{set}.Tile"),
             Ty::Index(arr, _) => write!(f, "{arr}.Index"),
+            Ty::Row(table, _) => write!(f, "{table}.Row"),
             Ty::Frame(sprite) => write!(f, "frame of {sprite}"),
             Ty::Anim(sprite) => write!(f, "animation of {sprite}"),
         }
@@ -331,14 +345,7 @@ pub fn arith(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
         // An integer literal takes the other side's type (or the smallest
         // signed type holding both when it does not fit).
         (IntLit(v), Int(t)) | (Int(t), IntLit(v)) => {
-            let lit = if t.holds(*v) {
-                *t
-            } else if IntTy::I16.holds(*v) {
-                IntTy::I16
-            } else {
-                IntTy::I32
-            };
-            return arith(op, &Int(*t), &Int(lit));
+            return arith(op, &Int(*t), &Int(literal_beside(*t, *v)));
         }
         // A literal beside a fixed-point operand is that operand's type.
         (IntLit(_) | FixedLit, f @ (Fx | Px)) | (f @ (Fx | Px), IntLit(_) | FixedLit) => {
@@ -349,8 +356,49 @@ pub fn arith(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
         // A fixed-point literal beside an integer is an `fx`.
         (i @ Int(_), FixedLit) => return common(op, i, &Fx),
         (FixedLit, i @ Int(_)) => return common(op, &Fx, i),
+        (x @ (V2 | Vel2), y @ (V2 | Vel2)) if matches!(op, Arith::Add | Arith::Sub) => {
+            return vector_sum(op, x, y);
+        }
         (x, y) => return common(op, x, y),
     })
+}
+
+/// `a ± b` on two vectors (04 §6: componentwise, a component by the scalar
+/// rows; rulings ▸ Forty-eighth round 2): the vector of the components'
+/// common type, so `v2 ± v2` is a `v2`, `vel2 ± vel2` a `vel2`, and a `v2`
+/// with a `vel2` a `v2` (`px` with `fx` is `px`).
+fn vector_sum(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
+    let component = |t: &Ty| if *t == Ty::V2 { Ty::Px } else { Ty::Fx };
+    Ok(match common(op, &component(a), &component(b))? {
+        Ty::Px => Ty::V2,
+        Ty::Fx => Ty::Vel2,
+        _ => Ty::Unknown,
+    })
+}
+
+/// The type an integer literal `v` takes beside an operand of type `t`:
+/// `t` where it holds `v`, or else the smallest signed type holding it (04
+/// §6).
+fn literal_beside(t: IntTy, v: i64) -> IntTy {
+    if t.holds(v) {
+        t
+    } else if IntTy::I16.holds(v) {
+        IntTy::I16
+    } else {
+        IntTy::I32
+    }
+}
+
+/// Whether `a op b` holds its values only because its row stops at 32 bits
+/// (ldh-tables ▸ capped; rulings ▸ Forty-eighth round 24), a literal
+/// operand typed as [`arith`] types it.
+pub fn capped(op: Arith, a: &Ty, b: &Ty) -> bool {
+    match (a.numeric(), b.numeric()) {
+        (Ty::IntLit(v), Ty::Int(t)) | (Ty::Int(t), Ty::IntLit(v)) => {
+            crate::table_types::capped(op, &Ty::Int(*t), &Ty::Int(literal_beside(*t, *v)))
+        }
+        (x, y) => crate::table_types::capped(op, x, y),
+    }
 }
 
 #[cfg(test)]

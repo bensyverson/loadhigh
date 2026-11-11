@@ -6,18 +6,20 @@
 //! `px` or `fx`, as a value of that type is; where it expects any other
 //! known type, the tuple is a mismatch there ([`Ty::Tuple`]); and a
 //! binding's whole initializer with no written type is D-ANNOTATION-NEEDED,
-//! since the annotation chooses between the two, and so is a destructuring
-//! of a tuple literal, `let (a, b) = (1, 2)`. The right operand of an
-//! arithmetic operator whose left is a `v2` or `vel2` takes that type, as a
-//! literal operand takes the other's (rulings ▸ Forty-sixth round 11,
-//! question 204: `pos + (4, -8)`); a tuple on the left is left untyped
-//! (question 215). Where a `v2` or `vel2` is expected, a tuple of other
-//! than two components is a mismatch.
+//! since the annotation chooses between the two. A tuple operand of
+//! arithmetic beside a `v2` or `vel2`, on either side, takes that type, as a
+//! literal operand takes the other's (rulings ▸ Forty-sixth round 11 and
+//! Forty-eighth round 2, questions 204 and 215: `pos + (4, -8)`, `(4, -8) +
+//! pos`). Where a `v2` or `vel2` is expected, a tuple of other than two
+//! components is a mismatch. A destructuring with no written type, `let (a,
+//! b, c) = (1, 2, 3)`, is several locals and no tuple (rulings ▸
+//! Forty-eighth round 3, question 216).
 
 use ldh_diag::Code;
 use ldh_syntax::ast::{BinExpr, Expr, Name, Pattern, PatternShape, TupleExpr};
 
-use crate::check::Checker;
+use crate::check::{Checker, LocalKind};
+use crate::patterns::PatternAt;
 use crate::ty::Ty;
 
 /// The component type of a `v2` or `vel2`.
@@ -113,33 +115,36 @@ impl<'a> Checker<'a, '_> {
         ty
     }
 
-    /// D-ANNOTATION-NEEDED for `let p = value` with no written type, where
-    /// `p` destructures and `value` is a tuple of two number literals
-    /// (question 204), as for a single name: nothing says whether it is a
-    /// `v2` or a `vel2`.
+    /// Binds `let (a, b, …) = (x, y, …)` with no written type as that many
+    /// locals, each typed by its component as `let a = x` would be (a
+    /// literal component makes a literal-only local): no tuple exists at
+    /// run time (rulings ▸ Forty-eighth round 3, question 216). True when
+    /// bound; false, binding nothing, unless `p` is a tuple pattern and
+    /// `value` a tuple of as many components.
     #[inline(never)]
-    pub(crate) fn destructured_tuple(&mut self, p: Pattern<'a>, value: Option<Expr<'a>>) {
-        let (Some(value), PatternShape::Tuple(_)) = (value, p.shape()) else {
-            return;
+    pub(crate) fn destructured_locals(&mut self, p: Pattern<'a>, value: Option<Expr<'a>>) -> bool {
+        let (Some(t), PatternShape::Tuple(subs)) = (value.and_then(whole_tuple), p.shape()) else {
+            return false;
         };
-        // Two number literals, which a `v2` and a `vel2` would both take; a
-        // tuple of other components or another count is question 216's.
-        let Some(t) = whole_tuple(value) else { return };
         let items: Vec<Expr<'a>> = t.items().collect();
-        let literal = |e: &Expr<'a>| crate::literal_scan::literal(*e, false).is_some();
-        if items.len() != 2 || !items.iter().all(literal) {
-            return;
+        if items.len() != subs.len() {
+            return false;
         }
-        let (name, text) = (p.0.text(), value.syntax().text());
-        let why = format!("{text} needs an expected type");
-        let example = format!("let {name}: v2 = {text} or let {name}: vel2 = {text}");
-        let (start, end) = value.syntax().range();
-        self.report(
-            Code::AnnotationNeeded,
-            start,
-            end,
-            &[("name", name), ("why", &why), ("example", &example)],
-        );
+        for (sub, item) in subs.into_iter().zip(items) {
+            let v = self
+                .out
+                .expr_types
+                .get(&self.key(item.syntax()))
+                .cloned()
+                .unwrap_or(Ty::Unknown);
+            let binder = crate::implicit::single_binder(sub);
+            let (ty, literal) = self.untyped_local("let", binder, v, Some(item));
+            self.bind_pattern(sub, &ty, PatternAt::Binding, LocalKind::Let, "let");
+            if let (Some(lit), Some(b)) = (literal, binder) {
+                self.set_literal(b.text, lit);
+            }
+        }
+        true
     }
 
     /// D-ANNOTATION-NEEDED for `let`/`var` `binder` = `value` with no

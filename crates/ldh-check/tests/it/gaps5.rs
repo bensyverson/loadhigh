@@ -194,7 +194,9 @@ fn a_compound_assignment_keeps_the_default() {
 /// or wider initializer takes the smallest type holding it, a typed value
 /// assigned promotes the local, and a fixed-point literal does not, so each
 /// is typed; these stayed untyped, and checked clean, before the ruling.
-/// `&x` still leaves the local untyped (question 210).
+/// `&x` against `inout x: u8` types the local as an assignment of a `u8`
+/// does (rulings ▸ Forty-eighth round 1, question 210; it was untyped, and
+/// `g = e` clean).
 #[test]
 fn a_negative_wider_or_typed_write_types_the_local() {
     let got = all(&with(
@@ -208,6 +210,7 @@ fn a_negative_wider_or_typed_write_types_the_local() {
             "D-TYPE-MISMATCH: expected bool in var g, found u16 (b)",
             "D-TYPE-MISMATCH: expected bool in var g, found u16 (c)",
             "D-TYPE-MISMATCH: expected bool in var g, found u8 (d)",
+            "D-TYPE-MISMATCH: expected bool in var g, found u8 (e)",
         ]
     );
 }
@@ -274,7 +277,9 @@ fn a_pair_binder_is_the_typed_index_and_the_row() {
 
 /// The row of an array with no typed index, and over a byte array the
 /// index a `u8` (rulings ▸ Forty-sixth round 8, question 203; it was
-/// untyped, and `g = i` clean, before the ruling).
+/// untyped, and `g = i` clean, before the ruling). Since rulings ▸
+/// Forty-eighth round 25 the index over a top-level array is its typed
+/// index, `xs.Index`, not a plain `u8`.
 #[test]
 fn a_pair_binder_over_a_byte_array() {
     one(
@@ -283,6 +288,6 @@ fn a_pair_binder_over_a_byte_array() {
     );
     one(
         &with("proc p() {\n  for (i, x) in xs { g = i }\n}\n"),
-        "D-TYPE-MISMATCH: expected bool in var g, found u8 (i)",
+        "D-TYPE-MISMATCH: expected bool in var g, found xs.Index (i)",
     );
 }

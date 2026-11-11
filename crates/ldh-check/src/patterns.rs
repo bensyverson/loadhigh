@@ -226,6 +226,13 @@ impl<'a> Checker<'a, '_> {
 
     pub fn match_stmt(&mut self, m: MatchStmt<'a>) {
         let ty = m.scrutinee().map_or(Ty::Unknown, |e| self.expr(e));
+        // How a match on a table's row is written is not ruled (question
+        // 300): its arms are read against no type, judged by nothing.
+        let ty = if matches!(ty, Ty::Row(..)) {
+            Ty::Unknown
+        } else {
+            ty
+        };
         self.exhaustive(m, &ty);
         for arm in m.arms() {
             self.push();

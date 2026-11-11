@@ -173,6 +173,25 @@ pub fn compound_saturating(op: SatOp, x: Value, e: Value) -> Result<Value, Arith
     saturating(op, x, e)
 }
 
+/// Whether the row for `a op b` widens past both operands and has no wider
+/// type to give: a product, an unsigned difference or mixed signedness
+/// whose result is held to 32 bits (rulings ▸ Forty-eighth round 24). A
+/// sum of one signedness never widens, so it is never capped; it wraps at
+/// every width alike.
+pub fn capped(op: BinOp, a: Scalar, b: Scalar) -> bool {
+    use Scalar::*;
+    if a == Bool || b == Bool || a.fixed() || b.fixed() || op.compares() {
+        return false;
+    }
+    let wide = a.bits().max(b.bits());
+    match op {
+        BinOp::Mul => wide == 32,
+        BinOp::Sub if !a.signed() && !b.signed() => wide == 32,
+        _ if a.signed() != b.signed() => a == U32 || b == U32,
+        _ => false,
+    }
+}
+
 /// The type `a +| b` and `a -| b` saturate in: the operands' common type
 /// (ruling 32), by the table's same- and mixed-signedness rows. The rows for
 /// `-` and `*` on two integers widen and do not apply here, since `u8 -| u8`
@@ -224,6 +243,26 @@ mod tests {
 
     fn v(raw: i64, ty: Scalar) -> Value {
         Value::new(raw, ty)
+    }
+
+    /// Rulings ▸ Forty-eighth round 24: the rows that widen (a product, an
+    /// unsigned difference, mixed signedness) stop at 32 bits, so there the
+    /// result holds the operation's values only by the cap.
+    #[test]
+    fn a_widening_row_is_capped_at_32_bits_only() {
+        assert!(capped(BinOp::Mul, U32, U32));
+        assert!(capped(BinOp::Mul, U32, U8));
+        assert!(capped(BinOp::Mul, I32, I8));
+        assert!(capped(BinOp::Sub, U32, U32));
+        assert!(capped(BinOp::Add, U32, I8));
+        assert!(!capped(BinOp::Mul, U16, U16));
+        assert!(!capped(BinOp::Mul, I16, U16));
+        assert!(!capped(BinOp::Sub, U16, U8));
+        assert!(!capped(BinOp::Sub, I32, I32));
+        assert!(!capped(BinOp::Add, U32, U32));
+        assert!(!capped(BinOp::Add, I32, U8));
+        assert!(!capped(BinOp::Mul, Fx, Fx));
+        assert!(!capped(BinOp::Lt, U32, I8));
     }
 
     #[test]

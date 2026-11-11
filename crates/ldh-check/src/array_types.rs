@@ -7,7 +7,7 @@ use ldh_syntax::ast::{TypeRef, TypeShape};
 use crate::symbols::{Symbols, TypeError};
 use crate::ty::{IntTy, Ty};
 
-/// The integer type of the typed index of an array of `len` records: a
+/// The integer type of the index of an array of `len` elements: a
 /// `u8` up to 256 elements, a `u16` past that. The length is a constant, so
 /// the width is chosen where the array is declared.
 pub(crate) fn index_int(len: u32) -> IntTy {

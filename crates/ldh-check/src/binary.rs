@@ -54,13 +54,14 @@ impl<'a> Checker<'a, '_> {
         // `.calm == m && k`: a variant on the left of the innermost
         // comparison takes the other side's type, so that side is typed
         // first (rulings ▸ Twenty-fifth round 1); the comparison is a bool.
-        let left_variant = self.left_variant_compared(innermost);
-        let mut l = if left_variant {
-            Ty::Bool
-        } else {
-            innermost.lhs().map_or(Ty::Unknown, |e| self.expr(e))
-        };
-        let levels = spine.len() - usize::from(left_variant);
+        // `.calm == m` and `(4, -8) + pos`: the left side takes the right
+        // side's type, so that innermost level is typed whole first.
+        let mut l = Ty::Unknown;
+        let left_done = self.innermost_left_typed(innermost, &mut l);
+        if !left_done {
+            l = innermost.lhs().map_or(Ty::Unknown, |e| self.expr(e));
+        }
+        let levels = spine.len() - usize::from(left_done);
         for (i, level) in spine.iter().enumerate().take(levels).rev() {
             l = self.binary_level(*level, l);
             if i > 0 {
@@ -69,6 +70,37 @@ impl<'a> Checker<'a, '_> {
             }
         }
         l
+    }
+
+    /// Types `b`, the innermost level of a chain, into `l` when its left
+    /// side takes its type from the right: a variant compared
+    /// ([`Self::left_variant_compared`]), or a tuple operand of arithmetic,
+    /// which takes a `v2` or `vel2` right operand's type (rulings ▸
+    /// Forty-eighth round 2, question 215). False, typing nothing, for any
+    /// other `b`. Out of line, so `binary`'s frame stays small
+    /// (tests/depth.rs).
+    #[inline(never)]
+    fn innermost_left_typed(&mut self, b: BinExpr<'a>, l: &mut Ty) -> bool {
+        if self.left_variant_compared(b) {
+            *l = Ty::Bool;
+            return true;
+        }
+        let (Some(lhs), Some(rhs), Some(op)) = (b.lhs(), b.rhs(), b.op().and_then(arith_of)) else {
+            return false;
+        };
+        if !crate::tuples::is_tuple(lhs) {
+            return false;
+        }
+        let r = self.expr(rhs);
+        let left = if matches!(r, Ty::V2 | Ty::Vel2) {
+            self.tuple_operand(b, lhs, &r)
+        } else {
+            self.expr(lhs)
+        };
+        *l = self.mixed(b, &left, &r, op);
+        let key = self.key(b.0);
+        self.out.expr_types.insert(key, l.clone());
+        true
     }
 
     /// Types comparison `b` when a variant stands on its left (`.calm ==
@@ -192,14 +224,17 @@ impl<'a> Checker<'a, '_> {
 
     /// The operands of comparison `b`, typed `l` and `r`: D-MIXED-WIDTH as
     /// for arithmetic, and D-TYPE-MISMATCH at the right side for tile kinds
-    /// of two tilesets, naming both (03 ▸ Asset handles; review rv18 F2).
+    /// of two tilesets or rows of two tables, naming both (03 ▸ Asset
+    /// handles; review rv18 F2; rulings ▸ Forty-eighth round 21).
     /// Out of line, so `binary_level`'s frame stays small (tests/depth.rs).
     #[inline(never)]
     fn compared_operands(&mut self, b: BinExpr<'a>, l: &Ty, r: &Ty) {
         self.mixed(b, l, r, Arith::Add);
-        if let (Ty::Tile(x), Ty::Tile(y), Some(lhs), Some(rhs)) = (l, r, b.lhs(), b.rhs())
-            && x != y
-        {
+        let two_sets = match (l, r) {
+            (Ty::Tile(x), Ty::Tile(y)) | (Ty::Row(x, _), Ty::Row(y, _)) => x != y,
+            _ => false,
+        };
+        if let (true, Some(lhs), Some(rhs)) = (two_sets, b.lhs(), b.rhs()) {
             let place = format!("a comparison with {}", lhs.syntax().text());
             self.check_mismatch(l, r, rhs, &place);
         }
@@ -257,6 +292,23 @@ impl<'a> Checker<'a, '_> {
     }
 }
 
+/// The arithmetic operator `op` is, if it is one whose result type 04 §6
+/// defines by the common type (not a shift, a range, a comparison or a
+/// saturating operator).
+pub(crate) fn arith_of(op: BinOp) -> Option<Arith> {
+    Some(match op {
+        BinOp::Add => Arith::Add,
+        BinOp::Sub => Arith::Sub,
+        BinOp::Mul => Arith::Mul,
+        BinOp::Div => Arith::Div,
+        BinOp::Rem => Arith::Rem,
+        BinOp::BitAnd => Arith::BitAnd,
+        BinOp::BitOr => Arith::BitOr,
+        BinOp::BitXor => Arith::BitXor,
+        _ => return None,
+    })
+}
+
 /// Whether `op` is a bitwise operator, `&`, `|` or `^`, whose operands
 /// must be integers (04 ▸ 6).
 pub fn is_bitwise(op: BinOp) -> bool {
@@ -271,5 +323,8 @@ fn is_fixed(t: &Ty) -> bool {
 /// Whether a bitwise operator takes an operand of type `t`: an integer, or
 /// a type not known here (reported elsewhere, if at all).
 pub fn takes_bits(t: &Ty) -> bool {
-    matches!(t, Ty::Int(_) | Ty::IntLit(_) | Ty::Index(..) | Ty::Unknown)
+    matches!(
+        t,
+        Ty::Int(_) | Ty::IntLit(_) | Ty::Index(..) | Ty::Row(..) | Ty::Unknown
+    )
 }

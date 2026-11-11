@@ -193,6 +193,16 @@ impl<'a, 's> Checker<'a, 's> {
             .find_map(|(scope, names)| names.get(name).map(|&i| &scope[i].1))
     }
 
+    /// The local `name` means here, to change, found as [`Self::local`]
+    /// finds it.
+    pub fn local_mut(&mut self, name: &str) -> Option<&mut Local> {
+        self.scopes
+            .iter_mut()
+            .zip(&self.scope_names)
+            .rev()
+            .find_map(|(scope, names)| names.get(name).map(|&i| &mut scope[i].1))
+    }
+
     /// Binds a local, refusing a name that shadows a field of the enclosing
     /// owner or a built-in, one this scope already binds (D-MEMBER-TWICE;
     /// a callable's parameters are its own check, items.rs), or one an

@@ -28,8 +28,8 @@ mod trig;
 mod wrap;
 
 pub use arith::{
-    ArithError, BinOp, SatOp, binop, common, compound, compound_saturating, max, min, saturating,
-    saturating_common,
+    ArithError, BinOp, SatOp, binop, capped, common, compound, compound_saturating, max, min,
+    saturating, saturating_common,
 };
 pub use convert::{Narrowing, bit_not, ceil, checked_as, convert, floor, neg, round, shl, shr};
 pub use linebreak::{BreakClass, Gap, PAIR_CLASSES, PAIR_TABLE, break_allowed, break_class};

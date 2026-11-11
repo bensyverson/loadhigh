@@ -50,7 +50,8 @@ impl<'a> Checker<'a, '_> {
             return;
         }
         let v = self.expr_expecting(value, &target);
-        self.promote_by_assignment(place, &v, &mut target);
+        let write = crate::literal_widen::Widening::Assign(a.0.text().trim());
+        self.promote_by_assignment(place, &v, &mut target, write);
         let what = self.place_kind(place);
         self.check_value(&target, &v, value, what, place.0.text(), a.0);
     }
@@ -273,7 +274,7 @@ impl<'a> Checker<'a, '_> {
         };
         // A typed index is its integer to the number rules; a mismatch names it.
         let found = v;
-        let v = if matches!(target, Ty::Index(..)) {
+        let v = if matches!(target, Ty::Index(..) | Ty::Row(..)) {
             v
         } else {
             v.numeric()

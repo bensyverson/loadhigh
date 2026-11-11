@@ -13,18 +13,8 @@ pub(crate) fn common(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
     let (Some(x), Some(y)) = (scalar(a), scalar(b)) else {
         return Ok(Ty::Unknown);
     };
-    let table_op = match op {
-        Arith::Add => BinOp::Add,
-        Arith::Sub => BinOp::Sub,
-        Arith::Mul => BinOp::Mul,
-        Arith::Div => BinOp::Div,
-        Arith::Rem => BinOp::Rem,
-        Arith::BitAnd => BinOp::BitAnd,
-        Arith::BitOr => BinOp::BitOr,
-        Arith::BitXor => BinOp::BitXor,
-        Arith::Saturating => {
-            return typed(ldh_tables::saturating_common(x, y), a, b);
-        }
+    let Some(table_op) = table_op(op) else {
+        return typed(ldh_tables::saturating_common(x, y), a, b);
     };
     let t = ldh_tables::common(table_op, x, y);
     // `%` on fixed point has a common type by the first table, and no
@@ -33,6 +23,31 @@ pub(crate) fn common(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
         return Ok(Ty::Unknown);
     }
     typed(t, a, b)
+}
+
+/// Whether ldh-tables' row for `a op b`, two typed numbers, widens past
+/// both and is held to 32 bits; false where a side is no number.
+pub(crate) fn capped(op: Arith, a: &Ty, b: &Ty) -> bool {
+    match (scalar(a), scalar(b), table_op(op)) {
+        (Some(x), Some(y), Some(op)) => ldh_tables::capped(op, x, y),
+        _ => false,
+    }
+}
+
+/// The table's operator for `op`; None for a saturating one, whose rows
+/// are [`ldh_tables::saturating_common`]'s.
+fn table_op(op: Arith) -> Option<BinOp> {
+    Some(match op {
+        Arith::Add => BinOp::Add,
+        Arith::Sub => BinOp::Sub,
+        Arith::Mul => BinOp::Mul,
+        Arith::Div => BinOp::Div,
+        Arith::Rem => BinOp::Rem,
+        Arith::BitAnd => BinOp::BitAnd,
+        Arith::BitOr => BinOp::BitOr,
+        Arith::BitXor => BinOp::BitXor,
+        Arith::Saturating => return None,
+    })
 }
 
 /// A number type as ldh-tables names it; None for any other type.

@@ -1,17 +1,18 @@
 //! A `for` statement's binders: over an array, a ring, a pool or a
 //! protocol, the element; over a range `a..b` or `a..=b`, the type its
-//! bounds give; and a pair `for (i, x) in arr` over a top-level array of
-//! records, its typed index `arr.Index` and its row (03 ▸ Arrays; rulings ▸
-//! Forty-third round 4).
+//! bounds give; and a pair `for (i, x) in arr` over a top-level array, its
+//! typed index `arr.Index` and its element, over a table its row type
+//! `t.Row` and its row (03 ▸ Arrays; rulings ▸ Forty-third round 4,
+//! Forty-eighth round 20, 21 and 25).
 //!
 //! A range's binder takes the bounds' common type by 04 §6's rows, as
 //! `rand(0, len)` does, a typed index counting as the integer it is; two
 //! integer literal bounds give the smallest type holding every value of the
 //! range, as a literal-only local's literals do (03 ▸ Inference; rulings ▸
-//! Forty-sixth round 5 and 8). A pair's index over a byte array is a `u8`
-//! (question 203). Anything else is untyped: a fixed-point bound, a pair's
-//! index over a pool, a table (`t.Row` is not built, question 214) or an
-//! array of other elements (question 212).
+//! Forty-sixth round 5 and 8). A pair's index over an array that is a field
+//! or a local is a plain `u8` up to 256 elements and a `u16` past that,
+//! whatever the element (question 212). Anything else is untyped: a
+//! fixed-point bound, and a pair's index over a pool, which has none.
 
 use ldh_syntax::ast::{BinExpr, BinOp, Expr, ForStmt, PatternShape};
 
@@ -19,7 +20,7 @@ use crate::check::{Checker, LocalKind};
 use crate::implicit::single_binder;
 use crate::literal_locals::int_holding;
 use crate::patterns::PatternAt;
-use crate::ty::{Arith, IntTy, Ty, arith};
+use crate::ty::{Arith, Ty, arith};
 
 impl<'a> Checker<'a, '_> {
     /// Checks `for p in e { … }`, binding `p` in the body's scope. Out of
@@ -38,7 +39,7 @@ impl<'a> Checker<'a, '_> {
                     let index = f
                         .iterable()
                         .and_then(|e| self.pair_index(e))
-                        .or_else(|| byte_index(&it))
+                        .or_else(|| plain_index(&it))
                         .unwrap_or(Ty::Unknown);
                     let two = subs.len() == 2;
                     for (k, sub) in subs.into_iter().enumerate() {
@@ -68,20 +69,16 @@ impl<'a> Checker<'a, '_> {
         self.pop();
     }
 
-    /// The typed index of the array `e` names, when it is a top-level array
-    /// of records (typed_index.rs ▸ index_len) not hidden by a local or a
-    /// field.
+    /// The typed index of the array `e` names, when it is a top-level
+    /// array (typed_index.rs ▸ index_of), or the row type of the table it
+    /// names, not hidden by a local or a field.
     fn pair_index(&self, e: Expr<'a>) -> Option<Ty> {
         let Expr::Name(n) = e else { return None };
         let name = n.name()?.text;
         if self.local(name).is_some() || self.owner_field(name).is_some() {
             return None;
         }
-        let len = self.syms.index_len(name)?;
-        Some(Ty::Index(
-            name.to_owned(),
-            crate::array_types::index_int(len),
-        ))
+        self.syms.index_of(name).or_else(|| self.syms.row_of(name))
     }
 
     /// The type of a range's binder, from its bounds' recorded types, and
@@ -114,14 +111,12 @@ impl<'a> Checker<'a, '_> {
     }
 }
 
-/// A pair binder's index over a byte array of up to 256 elements, a `u8`
-/// (rulings ▸ Forty-sixth round 8, question 203); an array of other
-/// elements with no typed index is question 212's.
-fn byte_index(it: &Ty) -> Option<Ty> {
+/// A pair binder's index over an array with no typed index (a field's or a
+/// local's): a `u8` up to 256 elements and a `u16` past that, whatever the
+/// element (rulings ▸ Forty-eighth round 20, question 212).
+fn plain_index(it: &Ty) -> Option<Ty> {
     match it {
-        Ty::Array(elem, Some(n)) if **elem == Ty::Int(IntTy::U8) && *n <= 256 => {
-            Some(Ty::Int(IntTy::U8))
-        }
+        Ty::Array(_, Some(n)) => Some(Ty::Int(crate::array_types::index_int(*n))),
         _ => None,
     }
 }
