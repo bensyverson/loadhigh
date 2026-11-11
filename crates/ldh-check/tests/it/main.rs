@@ -70,6 +70,7 @@ mod rv20_fixes;
 mod rv20_probes;
 mod rv21_fixes;
 mod rv21_probes;
+mod rv23_probes;
 mod rv2_probes;
 mod rv3_probes;
 mod rv4_fixes;
