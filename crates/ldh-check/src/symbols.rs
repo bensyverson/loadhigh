@@ -10,6 +10,9 @@ use ldh_syntax::ast::{Item, ItemKind, Name, TypeRef, TypeShape};
 use crate::std_modules::StdModule;
 use crate::ty::{AssetKind, IntTy, Ty};
 
+/// The built-in record `props_at` returns (symbols.rs ▸ `tile_props`).
+pub(crate) const TILE_PROPS: &str = "TileProps";
+
 /// What a top-level name declares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Def {
@@ -148,9 +151,9 @@ impl<'a> Symbols<'a> {
     /// Collects the declarations of `files`.
     pub fn collect(files: &'a [Parse]) -> Self {
         let mut s = Symbols::default();
-        s.defs.insert("Dir", Def::Enum);
-        s.enums.insert("Dir", vec!["up", "down", "left", "right"]);
-        // The menu's one result type (04 ▸ 9. Menus).
+        // The menu's one result type (04 ▸ 9. Menus), declared first, so a
+        // program's own `Choice` is a second declaration, refused
+        // (D-SHADOWS-BUILTIN, declared_twice.rs) and never meant.
         s.defs.insert("Choice", Def::Union);
         let index = FieldSig {
             name: "index",
@@ -171,12 +174,20 @@ impl<'a> Symbols<'a> {
             .iter()
             .flat_map(|f| f.file().items().collect::<Vec<_>>())
             .collect();
-        for item in &items {
-            s.declare(item);
+        // A name declared twice means its first declaration, whatever the
+        // kinds and their order (rulings ▸ Forty-fourth round 1): a later
+        // one is refused (declared_twice.rs) and never filled in.
+        let items: Vec<&Item<'a>> = items.iter().filter(|item| s.declare(item)).collect();
+        // `Dir` is the built-in direction unless the program declares its
+        // own, which replaces it (no ruling refuses that yet).
+        if !s.defs.contains_key("Dir") {
+            s.defs.insert("Dir", Def::Enum);
+            s.enums.insert("Dir", vec!["up", "down", "left", "right"]);
         }
+        s.tile_props(files);
         // Sprites first: any written type may name a part's enum, `lead.Hat`.
         let (sprites, rest): (Vec<_>, Vec<_>) =
-            items.iter().partition(|i| i.kind == ItemKind::Sprite);
+            items.into_iter().partition(|i| i.kind == ItemKind::Sprite);
         // Then the globals, since a written type may name an array's typed
         // index, `foes.Index` (typed_index.rs), wherever the array stands;
         // twice, for a global whose own type is another's index.
@@ -195,6 +206,45 @@ impl<'a> Symbols<'a> {
         s
     }
 
+    /// The built-in record `TileProps`, `props_at`'s result (rulings ▸
+    /// Forty-fourth round 2): a `bool` for each of 05's five standard
+    /// properties and each name any tileset's `tileprops` declares, in that
+    /// order. A program's own `TileProps` is left as declared.
+    fn tile_props(&mut self, files: &'a [Parse]) {
+        if self.defs.contains_key(TILE_PROPS) {
+            return;
+        }
+        let mut names: Vec<&'a str> = crate::builtins::STANDARD_PROPS.to_vec();
+        let mut seen: std::collections::HashSet<&'a str> = names.iter().copied().collect();
+        for f in files {
+            for item in f.file().items().filter(|i| i.kind == ItemKind::Tileprops) {
+                let source = item.source_text();
+                for prop in item.syntax().descendants() {
+                    if prop.kind != ldh_syntax::NodeKind::Prop {
+                        continue;
+                    }
+                    let node = ldh_syntax::ast::Node::new(prop, source);
+                    if let Some(w) = node.words().next()
+                        && seen.insert(w.text)
+                    {
+                        names.push(w.text);
+                    }
+                }
+            }
+        }
+        let fields = names
+            .into_iter()
+            .map(|name| FieldSig {
+                name,
+                ty: Ty::Bool,
+                marked: false,
+                defaulted: true,
+            })
+            .collect();
+        self.defs.insert(TILE_PROPS, Def::Record);
+        self.records.insert(TILE_PROPS, fields);
+    }
+
     pub fn def(&self, name: &str) -> Option<Def> {
         self.defs.get(name).copied()
     }
@@ -207,7 +257,11 @@ impl<'a> Symbols<'a> {
         self.callables.get(name)
     }
 
-    fn declare(&mut self, item: &Item<'a>) {
+    /// Declares `item`'s names; false for an item whose name an earlier
+    /// item (or a built-in type, or a module's reach) already declared,
+    /// which is refused and never filled in. A name brought in by `use m {
+    /// x }` gives way to a declaration in either order (question 155).
+    fn declare(&mut self, item: &Item<'a>) -> bool {
         if item.kind == ItemKind::Use {
             let words = item.item_words();
             // `use std.m { X, Y }`: the item's own words after `use` (the
@@ -222,17 +276,30 @@ impl<'a> Symbols<'a> {
                 for w in words.iter().skip(1) {
                     self.note_import(w.text, path.join("."), last);
                 }
-                self.defs.insert(last, Def::Module);
+                // A declaration of the reach's name, earlier, keeps it.
+                if matches!(
+                    self.defs.get(last),
+                    None | Some(Def::Imported | Def::Module)
+                ) {
+                    self.defs.insert(last, Def::Module);
+                }
                 if let Some(m) = ldh_std::Module::from_path(&path.join(".")) {
                     self.import(last, crate::std_modules::std_module(m));
                 }
             }
-            return;
+            return true;
         }
-        let Some(def) = item_def(item) else { return };
+        let Some(def) = item_def(item) else {
+            return true;
+        };
+        let mut first = false;
         for name in declared_names(item) {
-            self.defs.insert(name.text, def);
+            if matches!(self.defs.get(name.text), None | Some(Def::Imported)) {
+                self.defs.insert(name.text, def);
+                first = true;
+            }
         }
+        first
     }
 
     /// Resolves a written type; errors are reported by the caller, and the

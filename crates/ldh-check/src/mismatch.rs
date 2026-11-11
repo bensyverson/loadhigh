@@ -88,6 +88,12 @@ impl<'a> Checker<'a, '_> {
     /// `place` (`local n`, `argument n of step`), which expects `want`. True
     /// when reported.
     pub fn check_mismatch(&mut self, want: &Ty, got: &Ty, e: Expr<'a>, place: &str) -> bool {
+        // A literal where a typed index is expected must be in range, here
+        // as in check_value: an argument, a payload, a construction and a
+        // return come this way (review rv18 F1).
+        if let (Ty::Index(arr), Ty::IntLit(x)) = (want, got) {
+            return self.index_literal_reported(arr, *x, e, place);
+        }
         let Some(repair) = self.mismatch(want, got) else {
             return false;
         };

@@ -141,3 +141,7 @@ In `scripts/ldh_grammar_check.py`, `_parse(parser, "score", "expr")` returns a b
 ## 2026-11-11 — ldh-check resolves a written type in two places
 
 `Checker::resolve_type` (check.rs) types a local's annotation and a cast; a parameter's, field's, payload's, return's and global's written type is resolved earlier by `Symbols::resolve_type` (symbols.rs) and never passes through the checker's. So a type built only in the first (`foes.Index`, leaf `LbZ4Us`) is typed in `let i: foes.Index` and `k as foes.Index` and Unknown in `proc f(i: foes.Index)`. Add a new written type in symbols.rs, or in both.
+
+## 2026-11-11 — `cargo test` takes one test filter before `--`
+
+`cargo test -p ldh-check --test it depth:: review_probes2::` (as the review_probes2 entry above and agent briefs write it) fails with `unexpected argument`: cargo passes only one positional filter to the harness. Put several after `--`: `cargo test -p ldh-check --test it -- depth:: review_probes2::` (leaf `kjpIxc`).

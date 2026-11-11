@@ -7,7 +7,7 @@
 //! A top-level `let` is not followed. Any other index is the interpreter's
 //! check (03 ▸ Arrays).
 
-use ldh_diag::Code;
+use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{Expr, IndexExpr, TypeRef, TypeShape};
 
 use crate::check::Checker;
@@ -61,14 +61,66 @@ impl<'a> Checker<'a, '_> {
     /// A literal `x` given where `arr.Index` is expected, at `e`, in place
     /// `place`: D-LITERAL-RANGE unless it is below the array's length.
     pub(crate) fn index_literal(&mut self, arr: &str, x: i64, e: Expr<'a>, place: &str) {
+        self.index_literal_reported(arr, x, e, place);
+    }
+
+    /// As [`Self::index_literal`]; true when reported.
+    pub(crate) fn index_literal_reported(
+        &mut self,
+        arr: &str,
+        x: i64,
+        e: Expr<'a>,
+        place: &str,
+    ) -> bool {
         let Some(len) = self.syms.index_len(arr) else {
-            return;
+            return false;
         };
         if (0..i64::from(len)).contains(&x) {
-            return;
+            return false;
         }
         let ty = format!("{arr}.Index");
         self.range(e.syntax(), &x.to_string(), &ty, len, place);
+        true
+    }
+
+    /// D-UNKNOWN-NAME for written type `t`, whose name `name` (at
+    /// `start..end`) is not declared. `squad.Index` where `squad` is a field
+    /// of the owner is named whole, with a remedy that says a typed index
+    /// is of a top-level array (review rv18 F8; whether a field array has
+    /// one is question 176, so it is not typed).
+    pub(crate) fn undeclared_type_head(
+        &mut self,
+        t: TypeRef<'a>,
+        name: &'a str,
+        start: usize,
+        end: usize,
+    ) {
+        let field_index = matches!(
+            t.shape(),
+            TypeShape::Named { path, .. }
+                if path.len() == 2 && path[0].text == name && path[1].text == "Index"
+        ) && self.owner_field(name).is_some();
+        if !field_index {
+            self.report_undeclared(name, start, end);
+            return;
+        }
+        let (start, end) = t.syntax().range();
+        let written = t.syntax().text().trim_end_matches('?');
+        let d = Diagnostic::from_catalog_also(
+            Code::UnknownName,
+            self.parse.span(start, end),
+            &[("name", written)],
+        )
+        .expect("08's second wording for D-UNKNOWN-NAME")
+        .with_remedy(format!(
+            "a typed index is of a top-level array of records, and {name} is none: use u8"
+        ));
+        let d = if self.label.is_empty() {
+            d
+        } else {
+            d.with_item(self.label.clone())
+        };
+        self.out.diags.push(d);
     }
 
     /// D-LITERAL-RANGE at `at`: `value` does not fit `ty`, an index below
@@ -81,10 +133,24 @@ impl<'a> Checker<'a, '_> {
         len: u32,
         place: &str,
     ) {
-        let max = len.saturating_sub(1).to_string();
         let (start, end) = at.range();
-        let d = self
-            .diagnostic(
+        let d = if len == 0 {
+            // An array of no elements has no largest index to name (review
+            // rv18 F5): 08's second wording.
+            let d = Diagnostic::from_catalog_also(
+                Code::LiteralRange,
+                self.parse.span(start, end),
+                &[("value", value), ("ty", ty), ("place", place)],
+            )
+            .expect("08's second wording for D-LITERAL-RANGE");
+            if self.label.is_empty() {
+                d
+            } else {
+                d.with_item(self.label.clone())
+            }
+        } else {
+            let max = (len - 1).to_string();
+            self.diagnostic(
                 Code::LiteralRange,
                 start,
                 end,
@@ -95,7 +161,8 @@ impl<'a> Checker<'a, '_> {
                     ("place", place),
                 ],
             )
-            .with_remedy(remedy(len));
+        }
+        .with_remedy(remedy(len));
         self.out.diags.push(d);
     }
 

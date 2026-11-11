@@ -3,8 +3,9 @@
 //! Twelfth round 4 and 8, Forty-third round 3).
 //!
 //! A map's tileset is the one its `tiles NAME` option names, or else the
-//! one that declares its legend's first tile kind (09 ▸ the checker rejects
-//! a kind from another tileset in a map's legend). Only the file being
+//! one tileset that declares every tile kind of its legend (09 ▸ the
+//! checker rejects a kind from another tileset in a map's legend); where
+//! none or several do, its kind is Unknown. Only the file being
 //! checked is read, so a map or tileset declared in another file of the
 //! game leaves the kind Unknown, the silent side. A map handle the call
 //! does not name (a parameter, `Level.map`, `level()`) is Unknown too: what
@@ -29,10 +30,11 @@ pub(crate) struct TileIndex<'a> {
 }
 
 impl<'a> TileIndex<'a> {
-    fn build(parse: &'a ldh_syntax::Parse) -> Self {
+    pub(crate) fn build(parse: &'a ldh_syntax::Parse) -> Self {
         let mut index = TileIndex::default();
-        let mut legends: Vec<(&'a str, &'a str)> = Vec::new();
-        let mut order: Vec<&'a str> = Vec::new();
+        let mut legends: Vec<(&'a str, Vec<&'a str>)> = Vec::new();
+        // Each kind's tilesets, so a map asks only those of its first kind.
+        let mut sets_of: HashMap<&'a str, Vec<&'a str>> = HashMap::new();
         for item in parse.file().items() {
             let words = item.item_words();
             let Some(name) = item.name().map(|n| n.text) else {
@@ -40,35 +42,44 @@ impl<'a> TileIndex<'a> {
             };
             match item.kind {
                 ItemKind::Tiles => {
-                    let kinds = words
+                    let kinds: Vec<&'a str> = words
                         .iter()
                         .skip(2)
                         .map(|w| w.text)
                         .filter(|w| *w != "from")
                         .collect();
+                    for k in &kinds {
+                        sets_of.entry(k).or_default().push(name);
+                    }
                     index.kinds.insert(name, kinds);
-                    order.push(name);
                 }
                 ItemKind::Map => {
                     if let Some(at) = words.iter().position(|w| w.text == "tiles")
                         && let Some(set) = words.get(at + 1)
                     {
                         index.map_sets.insert(name, set.text);
-                    } else if let Some(kind) = first_legend_kind(item.syntax(), item.source_text())
-                    {
-                        legends.push((name, kind));
+                    } else {
+                        let kinds = legend_kinds(item.syntax(), item.source_text());
+                        if !kinds.is_empty() {
+                            legends.push((name, kinds));
+                        }
                     }
                 }
                 _ => {}
             }
         }
-        // In declaration order, so a kind two tilesets declare (refused
-        // elsewhere) picks the same one on every run.
-        for (map, kind) in legends {
-            if let Some(set) = order
-                .iter()
-                .find(|s| index.kinds.get(*s).is_some_and(|ks| ks.contains(&kind)))
-            {
+        // The one tileset that declares every kind of the legend (09: a
+        // legend's kinds are one tileset's); none, or two that both do
+        // (kinds are an enum per tileset, so names may repeat), leave the
+        // map's kind untyped (review rv18 F4).
+        for (map, kinds) in legends {
+            let mut fits = sets_of.get(kinds[0]).into_iter().flatten().filter(|s| {
+                index
+                    .kinds
+                    .get(*s)
+                    .is_some_and(|ks| kinds.iter().all(|k| ks.contains(k)))
+            });
+            if let (Some(set), None) = (fits.next(), fits.next()) {
                 index.map_sets.insert(map, set);
             }
         }
@@ -76,22 +87,26 @@ impl<'a> TileIndex<'a> {
     }
 }
 
-/// The tile kind a map's first legend entry names: `empty` in
-/// `'@': empty spawn Hero`, none in `'w': spawn Walker`.
-fn first_legend_kind<'a>(item: &'a ldh_syntax::SyntaxNode, source: &'a str) -> Option<&'a str> {
+/// The tile kinds a map's legend names, each entry's first word: `empty`
+/// in `'@': empty spawn Hero`, none in `'w': spawn Walker`.
+fn legend_kinds<'a>(item: &'a ldh_syntax::SyntaxNode, source: &'a str) -> Vec<&'a str> {
     item.descendants()
         .into_iter()
         .filter(|d| d.kind == NodeKind::LegendEntry)
-        .find_map(|d| {
+        .filter_map(|d| {
             let first = Node::new(d, source).words().next()?;
             (!matches!(first.text, "spawn" | "point")).then_some(first.text)
         })
+        .collect()
 }
 
 impl<'a> Checker<'a, '_> {
-    fn tile_index(&self) -> &TileIndex<'a> {
+    /// This file's index, built at the first tile kind typed, or handed
+    /// over by the event pre-pass, which builds one per file for all the
+    /// checkers it makes (review rv18 F6).
+    pub(crate) fn tile_index(&self) -> &TileIndex<'a> {
         self.tiles
-            .get_or_init(|| Box::new(TileIndex::build(self.parse)))
+            .get_or_init(|| std::rc::Rc::new(TileIndex::build(self.parse)))
     }
 
     /// `ts.wall`: a kind of tileset `set`, typed `ts.Tile`; a name the

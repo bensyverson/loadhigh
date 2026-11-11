@@ -133,7 +133,9 @@ catalog! {
     LiteralRange = "D-LITERAL-RANGE", Never,
         "{value} does not fit {ty} (max {max}) in {place}",
         "use px, or a smaller value",
-        [("value", "144"), ("ty", "fx"), ("max", "127.996"), ("place", "vel.x")];
+        [("value", "144"), ("ty", "fx"), ("max", "127.996"), ("place", "vel.x")],
+        also "{value} does not fit {ty} in {place}",
+        [("value", "0"), ("ty", "an index of slots"), ("place", "slots[0]")];
     RngSeedZero = "D-RNG-SEED-ZERO", Never,
         "rng {stream} seeded 0 never changes: a stream at state 0 stays at 0",
         "seed it with any other value, such as seeded 1",
@@ -562,7 +564,7 @@ catalog! {
         "{form} {value} is out of range: it counts ticks from {min} to {max}",
         "write a count from {min} to {max}",
         [("form", "seamless fade"), ("value", "0"), ("min", "1"), ("max", "255")];
-    MemberTwice = "D-MEMBER-TWICE", Never,
+    MemberTwice = "D-MEMBER-TWICE", Sometimes,
         "{member} is named twice in {owner}",
         "delete one, or rename it",
         [("member", "bare"), ("owner", "part hat of sprite lead")];

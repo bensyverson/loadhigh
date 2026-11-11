@@ -64,7 +64,7 @@ var star_sub: u8 = 0
 
 // The star field scrolls down 0.5 px a tick under the one-row HUD: one constant band.
 // GAP G38: a camera over a 32-row map cannot loop, so the scroll is a raster band.
-raster stars scroll.y {
+raster drift scroll.y {
   lines 8..144: star_y
 }
 

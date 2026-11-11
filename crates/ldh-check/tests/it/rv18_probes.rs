@@ -258,7 +258,6 @@ fn an_out_of_range_index_through_an_index_subscript() {
 /// argument, a payload, a field default? and a return go through
 /// check_mismatch, whose `(Index, IntLit)` arm is silent (mismatch.rs:44).
 #[test]
-#[ignore = "rv18 F1: a literal typed index out of range is silent as an argument"]
 fn a_literal_index_out_of_range_as_an_argument() {
     has(
         &with("proc hit(t: foes.Index) {\n  n = t\n}\nproc p() {\n  hit(4)\n}\n"),
@@ -267,7 +266,6 @@ fn a_literal_index_out_of_range_as_an_argument() {
 }
 
 #[test]
-#[ignore = "rv18 F1: a literal typed index out of range is silent in a payload"]
 fn a_literal_index_out_of_range_in_a_payload() {
     has(
         &with(
@@ -278,7 +276,6 @@ fn a_literal_index_out_of_range_in_a_payload() {
 }
 
 #[test]
-#[ignore = "rv18 F1: a literal typed index out of range is silent in a record construction"]
 fn a_literal_index_out_of_range_in_a_construction() {
     has(
         &with("record Aim { t: foes.Index }\nproc p() {\n  let a = Aim(t: 9)\n}\n"),
@@ -287,7 +284,6 @@ fn a_literal_index_out_of_range_in_a_construction() {
 }
 
 #[test]
-#[ignore = "rv18 F1: a literal typed index out of range is silent in a return"]
 fn a_literal_index_out_of_range_in_a_return() {
     has(
         &with("fn first() -> foes.Index {\n  return 4\n}\n"),
@@ -342,7 +338,6 @@ fn shared_kind_names_are_clean_alone() {
 }
 
 #[test]
-#[ignore = "rv18 F4: a map whose first legend kind two tilesets share takes the wrong tileset"]
 fn a_map_whose_first_kind_two_tilesets_share_takes_its_own_tileset() {
     clean(&format!(
         "{SHARED}proc p() {{\n  settile(cave, 0, 0, other.rock)\n  g = tile_at(cave, 0, 0) == other.rock\n  let k: bool = tile_at(cave, 0, 0) == other.empty\n}}\n"
@@ -390,7 +385,6 @@ fn another_tilesets_kind_to_settile() {
 /// checked; 08 ▸ D-TYPE-MISMATCH Revision 40 says two values of other kinds
 /// compared are "not yet checked", so this may be a known gap.
 #[test]
-#[ignore = "rv18 F2: comparing kinds of two tilesets is silent"]
 fn another_tilesets_kind_in_a_compare() {
     has(
         &with("proc p() {\n  g = tile_at(cave, 0, 0) == ts.wall\n}\n"),
@@ -402,7 +396,6 @@ fn another_tilesets_kind_in_a_compare() {
 /// (ty.rs:142); `-n` on a `u8` is D-NEGATE-UNSIGNED, `-i` on an index is
 /// silent (expr.rs:43-61 has no arm for Ty::Index).
 #[test]
-#[ignore = "rv18 F3: negating a typed index is silent where a u8's is refused"]
 fn negating_a_typed_index_is_negate_unsigned() {
     has(
         "var a: u8 = 3\nproc p() {\n  let k = -a\n}\n",
@@ -665,7 +658,6 @@ fn menu_options_and_say_speed_are_not_items() {
 /// that fits as `max`; for a length of 0 there is none, and `(max 0)` says
 /// index 0 fits while the same diagnostic refuses it (typed_index.rs:84).
 #[test]
-#[ignore = "rv18 F5: an index into an empty array names max 0"]
 fn an_index_into_an_empty_array_names_no_max_of_zero() {
     let src = with("var empty0: u8[0]\nproc p() {\n  n = empty0[0]\n}\n");
     let got = all(&src);
@@ -676,23 +668,32 @@ fn an_index_into_an_empty_array_names_no_max_of_zero() {
     assert!(got.iter().all(|d| !d.contains("(max 0)")), "{got:#?}");
 }
 
-/// Design question: may a program declare its own `Choice`? Nothing guards
-/// the name (builtins.rs GLOBAL_GUARDED), and symbols.rs keeps the built-in
-/// union`s variants beside the program`s declaration. Pins what happens.
+/// Design question: may a program declare its own `Choice`? Pinned clean
+/// when found; question 174, applied by leaf `Jo0dxB`, refuses the
+/// declaration (D-SHADOWS-BUILTIN) and keeps `Choice` the built-in, so the
+/// program's `.yes` and `.no` are members it lacks.
 #[test]
 fn a_program_choice_beside_a_menu() {
     let src = with(
         "enum Choice { yes, no }\nvar pick: Choice = .yes\ntask t() {\n  let c = await menu [\"A\"]\n  if c is .Back { return }\n  pick = .no\n}\n",
     );
-    clean(&src);
+    assert_eq!(
+        all(&src),
+        vec![
+            "D-SHADOWS-BUILTIN: enum Choice shadows the built-in Choice :18",
+            "D-UNKNOWN-NAME: Choice.yes is not declared :19",
+            "D-UNKNOWN-NAME: Choice.no is not declared :23",
+        ]
+    );
 }
 
 /// event_types.rs makes a Checker per item that holds an `emit`, and each
 /// Checker builds its own TileIndex (tiles.rs:92) by walking every item of
 /// the file: n items that each emit and read a tile kind cost n squared.
+/// Fixed by building the index once per file (rv18 F6).
 #[test]
-#[ignore = "rv18 F6: each emitting item rebuilds the file's tile index, n squared"]
-fn many_emitting_items_that_read_tile_kinds_check_in_linear_time() {
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_many_emitting_items_that_read_tile_kinds_check_in_linear_time() {
     let time = |n: usize| {
         let mut src = String::from("tiles ts (a, b)\nvar g: bool = false\n");
         for i in 0..n {
@@ -740,7 +741,6 @@ fn prerelease_many_emitting_items_without_tiles_check_in_linear_time() {
 /// D-MEMBER-TWICE also tells the author to write `platformer.nosuch`, which
 /// names nothing (imports.rs:120-123).
 #[test]
-#[ignore = "rv18 F7: D-MEMBER-TWICE offers the qualified form of a name the module lacks"]
 fn declared_and_imported_name_the_module_lacks_offers_no_qualified_form() {
     let src = "use std.platformer { nosuch }\nvar nosuch: u8 = 0\n";
     let got = all(src);
@@ -789,7 +789,6 @@ fn an_event_binder_takes_an_index_and_a_tile_kind() {
 /// two-part written type must be a top-level name). May predate these
 /// commits.
 #[test]
-#[ignore = "rv18 F8: a scene field array's Index says the field is not declared"]
 fn a_scene_fields_typed_index() {
     let src = with(
         "scene S {\n  squad: Foe[3] = [Foe(name: \"a\", hp: 1), Foe(name: \"b\", hp: 1), Foe(name: \"c\", hp: 1)]\n  cur: squad.Index = 0\n  yield\n}\n",

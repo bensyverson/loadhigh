@@ -143,10 +143,10 @@ pub fn signature(name: &str) -> Option<(Vec<FieldSig<'static>>, Ty)> {
         "angle_of" => (vec![param("v", Ty::Vel2)], angle),
         "scroll_x_at" | "scroll_y_at" => (vec![param("line", angle.clone())], angle),
         // A map's cell, in cells from its top-left (05 ▸ std.platformer:
-        // `props_at(m: map, cx: i16, cy: i16) -> TileProps`). The results
-        // are the checker's: tile_at's is the map's tile kind where the
-        // call names the map (tiles.rs), and TileProps is not typed.
-        "tile_at" | "props_at" => (
+        // `props_at(m: map, cx: i16, cy: i16) -> TileProps`, rulings ▸
+        // Forty-fourth round 2). tile_at's result is the checker's: the
+        // map's tile kind where the call names the map (tiles.rs).
+        "tile_at" => (
             vec![
                 param("m", map),
                 param("cx", cell.clone()),
@@ -154,9 +154,18 @@ pub fn signature(name: &str) -> Option<(Vec<FieldSig<'static>>, Ty)> {
             ],
             Ty::Unknown,
         ),
+        "props_at" => (
+            vec![
+                param("m", map),
+                param("cx", cell.clone()),
+                param("cy", cell),
+            ],
+            Ty::Record(crate::symbols::TILE_PROPS.to_owned()),
+        ),
         // `settile(m, x, y, tile)`, the only form (rulings ▸ Forty-third
-        // round 3); the tile is checked against the map's tileset by
-        // tiles.rs, so its parameter has no type here.
+        // round 3), with no result (Forty-fourth round 3); the tile is
+        // checked against the map's tileset by tiles.rs, so its parameter
+        // has no type here.
         "settile" => (
             vec![
                 param("m", map),
@@ -164,13 +173,13 @@ pub fn signature(name: &str) -> Option<(Vec<FieldSig<'static>>, Ty)> {
                 param("y", cell),
                 param("tile", Ty::Unknown),
             ],
-            Ty::Unknown,
+            Ty::Unit,
         ),
-        // `center(t, row)` (05 ▸ Text and font): a text; the row's type is
-        // not stated.
+        // `center(t: text, row: u8)`, a background row, with no result
+        // (05 ▸ Text and font; rulings ▸ Forty-fourth round 3).
         "center" => (
-            vec![param("t", Ty::Text), param("row", Ty::Unknown)],
-            Ty::Unknown,
+            vec![param("t", Ty::Text), param("row", Ty::Int(IntTy::U8))],
+            Ty::Unit,
         ),
         _ => return None,
     })
@@ -182,6 +191,10 @@ pub use ldh_syntax::BUTTONS;
 
 /// The built-in values whose members are the buttons.
 pub const INPUTS: &[&str] = &["held", "pressed", "released"];
+
+/// 05's five standard tile properties, the first fields of `TileProps`
+/// (rulings ▸ Forty-fourth round 2).
+pub const STANDARD_PROPS: &[&str] = &["solid", "oneway", "hazard", "pickup", "exit"];
 
 /// The type of member `field` of built-in value `base`, where the design
 /// gives it one: `bg.pal`, the background's palette (04 §7 ▸ The
@@ -265,6 +278,57 @@ fn common(args: &[Ty]) -> Ty {
 }
 
 impl<'a> crate::check::Checker<'a, '_> {
+    /// Built-in value `name` named bare as a value: its type, where the
+    /// design states one. `held`, `pressed` and `released` alone are a set
+    /// of buttons, no value (rulings ▸ Forty-fourth round 4): D-TYPE-AS-
+    /// VALUE in its third wording, carried here since the catalog holds
+    /// two. Out of line, so the walk's frames stay small (tests/depth.rs).
+    #[inline(never)]
+    pub fn builtin_value(&mut self, name: ldh_syntax::ast::Name<'a>) -> Ty {
+        if INPUTS.contains(&name.text) {
+            let set = name.text;
+            let span = self.parse.span(name.token.start, name.token.end());
+            let d = ldh_diag::Diagnostic::new(
+                ldh_diag::Code::TypeAsValue,
+                span,
+                format!("{set} is a set of buttons, not a value"),
+            )
+            .with_remedy(format!("read one button of it, {set}.left"));
+            let d = if self.label.is_empty() {
+                d
+            } else {
+                d.with_item(self.label.clone())
+            };
+            self.out.diags.push(d);
+            return Ty::Unknown;
+        }
+        value(name.text)
+            .or_else(|| self.own_look_type(name.text))
+            .unwrap_or(Ty::Unknown)
+    }
+
+    /// `held.left`: a button of set `n` (`held`, `pressed`, `released`),
+    /// whose base is no value alone but is here; D-UNKNOWN-NAME with the
+    /// nearest button for one the pad lacks.
+    #[inline(never)]
+    pub fn button(
+        &mut self,
+        n: ldh_syntax::ast::NameRef<'a>,
+        set: &'a str,
+        button: ldh_syntax::ast::Name<'a>,
+    ) -> Ty {
+        let key = self.key(n.0);
+        self.out
+            .resolutions
+            .insert(key, crate::program::Resolution::Builtin);
+        self.out.expr_types.insert(key, Ty::Unknown);
+        if let Some(m) = member(set, button.text) {
+            return m;
+        }
+        self.unknown_field(set, BUTTONS, button);
+        Ty::Unknown
+    }
+
     /// The type of `rand(a, b)` at `node` (rulings ▸ Twenty-ninth round 11,
     /// Thirty-third round 2): as a literal, two literal bounds take an
     /// integer expected type `want`, each bound checked against it

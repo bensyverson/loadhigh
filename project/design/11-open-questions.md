@@ -755,25 +755,35 @@ With `proc step(x: u8)` and `use std.platformer { step }`, `step(3)` means the p
 
 **Applied 2026-11-11 (leaf `va2Fvz`, 08 ▸ D-TASK-WITHOUT-AWAIT and D-LET-NOT-CONSTANT ▸ Revision 47):** a task called in a hole of a top-level `let`'s or `var`'s template, bare or qualified, is D-TASK-WITHOUT-AWAIT with `; not fixable: await cannot stand inside an expression` and the remedy `call it in a task, keep its result in a var, and name the var in the hole`, no fix; a task that never waits draws neither, as in a body. With it, review rv17 F5 and F6: a qualified proc call in such a hole, and a proc in a hole of a top-level `var`'s template, are D-PROC-IN-EXPRESSION (both were silent). `const_let.rs` `calls_in_holes`; `crates/ldh-check/tests/forty_third_round.rs`, `tests/rv17_fixes.rs`, `tests/proc_in_hole.rs` (its test of the old D-LET-NOT-CONSTANT rewritten to the ruling). The survey changed no diagnostic.
 
-### 160. What type does `props_at` return, and what fields has `TileProps`? (found 2026-11-11, leaf `LbZ4Us`) — ruled 2026-11-11 (rulings ▸ Forty-fourth round 2)
+### 160. What type does `props_at` return, and what fields has `TileProps`? (found 2026-11-11, leaf `LbZ4Us`) — ruled 2026-11-11 (rulings ▸ Forty-fourth round 2); applied
 
 05 writes `props_at(m: map, cx: i16, cy: i16) -> TileProps` and names five standard properties (`solid`, `oneway`, `hazard`, `pickup`, `exit`), and 09 lets a tileset's `tileprops` name others; no part says what `TileProps` holds, whether a property a map's tileset does not name is false or refused, or whether each is a `bool`. ldh-check counts and types `props_at`'s arguments and leaves its result Unknown, so `props_at(level, 1, 2).nosuch` is clean. **Recommendation:** a built-in record of `bool` fields, the five standard names plus every name any tileset's `tileprops` declares, all false where a tileset does not set them; an unknown property is then D-UNKNOWN-NAME with the nearest name.
 
-### 161. What does `center` take, and do `settile` and `center` have a result? (found 2026-11-11, leaf `LbZ4Us`) — ruled 2026-11-11 (rulings ▸ Forty-fourth round 3)
+**Applied 2026-11-11 (leaf `Jo0dxB`, rulings ▸ Forty-fourth round 2):** `TileProps` is a built-in record of `bool` fields, the five standard names then every name a `tileprops` of the program declares (`crates/ldh-check/src/symbols.rs` ▸ `tile_props`); `props_at` returns it, `let k: TileProps = …` resolves, and `props_at(level, 1, 2).sold` is `TileProps.sold is not declared; nearest: TileProps.solid`. 05 ▸ std.platformer Revision 36, 09 Revision 20. A program's own `TileProps` is left as declared and replaces the built-in (question 181).
+
+### 161. What does `center` take, and do `settile` and `center` have a result? (found 2026-11-11, leaf `LbZ4Us`) — ruled 2026-11-11 (rulings ▸ Forty-fourth round 3); applied
 
 05 writes `center(t, row)` with no types and `settile`'s result nowhere. ldh-check counts `center`'s two arguments and holds `t` to `text`, leaves `row` untyped, and gives neither call a result type. **Recommendation:** `row: u8` (a background row, 0 to 31), and both are statements with no value, so `let x = settile(…)` is refused as any proc's missing result would be.
 
-### 162. What are `held`, `pressed` and `released` as values? (found 2026-11-11, leaf `LbZ4Us`) — ruled 2026-11-11 (rulings ▸ Forty-fourth round 4)
+**Applied 2026-11-11 (leaf `Jo0dxB`, rulings ▸ Forty-fourth round 3):** `center(t: text, row: u8)`, so `center("hi", true)` is D-TYPE-MISMATCH; `center` and `settile` are typed as a proc without a return type is, `()`. That refuses nothing: a proc's missing result used as a value (`let x = p()`, `n = p()`) is accepted today, so "refused as any proc's missing result would be" has no rule to follow; question 180 asks for one. 05 Revision 36.
+
+### 162. What are `held`, `pressed` and `released` as values? (found 2026-11-11, leaf `LbZ4Us`) — ruled 2026-11-11 (rulings ▸ Forty-fourth round 4); applied
 
 04 §3 and 03 ▸ Numbers make each button's state a `bool` (`held.right as i8`), which ldh-check now types, with D-UNKNOWN-NAME and the nearest button for `held.nosuch`; nothing says what `held` alone is, so `let h = held` is untyped. **Recommendation:** no value: `held` alone is refused (D-TYPE-AS-VALUE's sense, "a set of buttons, read one of them"), until a program needs to pass the pad's state whole.
 
-### 163. Does a tileset have members other than its kinds? (found 2026-11-11, leaf `LbZ4Us`) — ruled 2026-11-11 (rulings ▸ Forty-fourth round 5)
+**Applied 2026-11-11 (leaf `Jo0dxB`, rulings ▸ Forty-fourth round 4):** `held`, `pressed` and `released` alone as a value are D-TYPE-AS-VALUE in a third wording, `held is a set of buttons, not a value`, remedy `read one button of it, held.left` (no catalog wording fits a set of buttons, and the catalog holds two per code, so it is carried in `crates/ldh-check/src/builtins.rs`); `held.left` is unchanged. 03 Revision 42, 08 Revision 48.
+
+### 163. Does a tileset have members other than its kinds? (found 2026-11-11, leaf `LbZ4Us`) — ruled 2026-11-11 (rulings ▸ Forty-fourth round 5); applied
 
 03 ▸ Asset handles calls a tileset an array of its kinds (`field_tiles[k]`), and ldh-check now types `level_tiles.door` as a `level_tiles.Tile` and refuses a name the tileset does not declare (D-UNKNOWN-NAME); an array has `len`, so `level_tiles.len` is refused today unless it is one of the kinds. **Recommendation:** no other members in edition 1; nothing in the corpus reads one.
 
-### 170. Is a top-level name declared twice refused? (found 2026-11-11, leaf `va2Fvz`) — ruled 2026-11-11 (rulings ▸ Forty-fourth round 1)
+**Applied 2026-11-11 (leaf `Jo0dxB`, rulings ▸ Forty-fourth round 5):** stated in 03 ▸ Asset handles (Revision 42); ldh-check already refused any other member (D-UNKNOWN-NAME with the nearest kind).
+
+### 170. Is a top-level name declared twice refused? (found 2026-11-11, leaf `va2Fvz`) — ruled 2026-11-11 (rulings ▸ Forty-fourth round 1); applied
 
 `proc step(x: u8) {}` and `var step: u8 = 0` in one program, or two `record R`s, check clean: `symbols.rs` keeps one map of names and the later declaration wins, so which one a use means depends on item order, the fault question 155 fixed for a declared-and-imported name. Question 155's ruling says "as a name declared twice is", but nothing refuses that at the top level; D-MEMBER-TWICE covers the members of one owner. The same holds for a declaration named like a module's reach, `proc platformer` beside `use std.platformer`. Options: (a) **D-MEMBER-TWICE at the later, `step is named twice in the program`**, as question 155 now reports; (b) a new code. **Recommendation: (a)**, one code for a name bound twice in one namespace. The survey programs would show whether any program relies on it.
+
+**Applied 2026-11-11 (leaf `Jo0dxB`, rulings ▸ Forty-fourth round 1):** `crates/ldh-check/src/declared_twice.rs`: two top-level declarations of one name are D-MEMBER-TWICE at the later, `step is named twice in the program; it is declared at :1, and again here`, and a declaration named like a module's reach likewise at the later of the two; the bare name means the first (`symbols.rs` ▸ `declare`). No kinds were found that may share a name: 03 gives items one namespace, and the corpus's one pair, `spikes/s4/shmup.ldh`'s tileset `stars` and raster band `stars` (which the old rule resolved to the band), was renamed, the band to `drift`. A program's own `Dir` still replaces the built-in enum unrefused (question 181). Ben added a fix for question 155's case on 2026-11-11: leaving the name out of the `use`'s braces. 03 Revision 42, 08 Revision 48.
 
 ### 171. With two typings of a cycle of relays, which one do the binders take? (found 2026-11-11, review rv17) — ruled 2026-11-11 (rulings ▸ Forty-fourth round 6); as built
 
@@ -787,9 +797,11 @@ With `proc step(x: u8)` and `use std.platformer { step }`, `step(3)` means the p
 
 03 ▸ Arrays calls `arr.Index` "a `u8` the checker knows is `< len(arr)`". For `mobs: Mob[300]` ldh-check accepts `let i: mobs.Index = 299` and then `let b: u8 = i`. Options: (a) **the index is a `u16` when the array is longer than 256**, and every number rule reads it so; (b) an array of records longer than 256 has no typed index. **Recommendation: (a)**; WRAM rarely leaves room for such an array, but a table in ROM can be that long.
 
-### 174. May a program declare its own `Choice`? (found 2026-11-11, review rv18) — ruled 2026-11-11 (rulings ▸ Forty-fifth round 5)
+### 174. May a program declare its own `Choice`? (found 2026-11-11, review rv18) — ruled 2026-11-11 (rulings ▸ Forty-fifth round 5); applied
 
 `Choice` is the menu's built-in result union (04 ▸ Menus); a program's `union Choice { … }` checks clean and the built-in's variants stay beside the program's. **Recommendation:** refuse it as question 170's ruling refuses a name declared twice (D-MEMBER-TWICE, or D-SHADOWS-BUILTIN if that reads better at the declaration); a two-way door the integrator will take with leaf `Jo0dxB` unless Ben objects.
+
+**Applied 2026-11-11 (leaf `Jo0dxB`, the integrator's decision with Ben's addition of 2026-11-11):** a program's `Choice` of any kind is D-SHADOWS-BUILTIN, `union Choice shadows the built-in Choice`, remedy `rename it`, no fix (no module qualifies the built-in); `Choice` stays the built-in, so the program's members are names it lacks. 03 Revision 42, 08 Revision 48.
 
 ### 175. Do `min`, `max` and `abs` of typed indexes keep the index type? (found 2026-11-11, review rv18) — ruled 2026-11-11 (rulings ▸ Forty-fifth round 3); as built
 
@@ -798,6 +810,14 @@ With `proc step(x: u8)` and `use std.platformer { step }`, `step(3)` means the p
 ### 176. Has a scene's or an actor's field array of records a typed index? (found 2026-11-11, review rv18) — ruled 2026-11-11 (rulings ▸ Forty-fifth round 4); as built
 
 03 ▸ Arrays gives one to "every named array of records"; ldh-check types it for a top-level `var` or `let` only, and `cur: squad.Index` with `squad` a scene field is D-UNKNOWN-NAME (`squad is not declared`, which leaf `kjpIxc` rewords). Options: (a) **top-level arrays only**, said in 03, since a field's array lives and dies with its owner and `Scene.squad.Index` would need a three-part type; (b) fields too. **Recommendation: (a)** until a program needs (b).
+
+### 180. Is a call that has no result refused as a value? (found 2026-11-11, leaf `Jo0dxB`)
+
+Rulings ▸ Forty-fourth round 3 refuses `let x = settile(…)` "as a proc's missing result is", but nothing refuses that: `proc p() {}` then `let x = p()`, `n = p()` and `f(p())` check clean (the last is D-PROC-IN-EXPRESSION, for being a proc, not for its missing result). ldh-check types such a call `()` and compares `()` with nothing. Options: (a) **a new code, D-NO-RESULT**, `settile(level, 0, 0, ts.wall) has no result, so it is no value`, remedy `call it as a statement`, at any call with no result where a value stands (a `let`, an assignment's right side, an argument, an operand, a condition); (b) D-TYPE-MISMATCH with `found no value`, which covers only places with an expected type and misses `let x = p()`. **Recommendation: (a)**; a new code needs its help page in `crates/ldh-help`.
+
+### 181. May a program declare its own `Dir` or `TileProps`? (found 2026-11-11, leaf `Jo0dxB`)
+
+Question 174 refuses a program's `Choice`. `Dir` (the built-in direction enum) and `TileProps` (`props_at`'s result, question 160) are built-in types too, and a program's declaration of either still replaces the built-in silently, as `Choice`'s did; several of ldh-check's own tests declare `enum Dir`. Options: (a) **refuse both as `Choice` is** (D-SHADOWS-BUILTIN), and rewrite those tests; (b) as built. **Recommendation: (a)**, one rule for every built-in type.
 
 ### 190. Are a sprite's frames and its animations one type, and what type has an actor's `anim`? (found 2026-11-11, leaf `hMtGeg`)
 

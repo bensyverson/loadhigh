@@ -44,9 +44,10 @@ impl<'a> Checker<'a, '_> {
                         v.checked_neg().map_or(Ty::Unknown, Ty::IntLit)
                     }
                     (Some(UnOp::Neg), t @ Ty::Int(IntTy { signed: true, .. })) => t,
-                    (Some(UnOp::Neg), Ty::Int(it)) => {
-                        if let Some(o) = u.operand() {
-                            self.negate_unsigned(u.0, o.syntax(), it);
+                    // A typed index is a `u8` to every number rule.
+                    (Some(UnOp::Neg), t @ (Ty::Int(_) | Ty::Index(_))) => {
+                        if let (Some(o), Ty::Int(it)) = (u.operand(), t.numeric()) {
+                            self.negate_unsigned(u.0, o.syntax(), *it);
                         }
                         Ty::Unknown
                     }
@@ -192,11 +193,9 @@ impl<'a> Checker<'a, '_> {
         match self.def_name(n) {
             Some(def) => self.def_value(def, name, n.0),
             // A built-in value has its type where the design states one
-            // (builtins.rs ▸ value); a frame or an animation of the actor's
-            // sprite is typed by the sprite (looks.rs).
-            None => builtins::value(name.text)
-                .or_else(|| self.own_look_type(name.text))
-                .unwrap_or(Ty::Unknown),
+            // (builtins.rs ▸ builtin_value); a frame or an animation of the
+            // actor's sprite is typed by the sprite (looks.rs).
+            None => self.builtin_value(name),
         }
     }
 

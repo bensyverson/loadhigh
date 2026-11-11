@@ -35,6 +35,7 @@ mod check;
 mod check_sources;
 mod const_let;
 mod counts;
+mod declared_twice;
 mod effects;
 mod event_types;
 mod events;
@@ -97,14 +98,19 @@ pub struct Checked<'a> {
 
 /// The rules on top-level declarations that read the checked program:
 /// D-LET-NOT-CONSTANT and the calls in a top-level template's holes
-/// (const_let.rs), and a name both declared and imported (imports.rs).
+/// (const_let.rs), a name both declared and imported (imports.rs), and a
+/// top-level name declared twice (declared_twice.rs).
 /// Out of line: each temporary in `check`'s own frame sits under the whole
 /// walk, and tests/review_probes2.rs's deepest expression has bytes to
 /// spare (project/gotchas.md).
 #[inline(never)]
 fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     let mut out = const_let::check(program);
-    out.extend(imports::declared_and_imported(program.files));
+    out.extend(imports::declared_and_imported(
+        program.files,
+        &program.symbols,
+    ));
+    out.extend(declared_twice::declared_twice(program.files));
     out.extend(asset_names::animtiles(program.files));
     out
 }

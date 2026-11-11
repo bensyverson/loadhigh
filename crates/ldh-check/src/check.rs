@@ -93,8 +93,9 @@ pub(crate) struct Checker<'a, 's> {
     /// marked one is checked as anywhere else (review rv13 H2).
     pub quiet_payload: Option<NodeKey>,
     /// This file's tilesets and maps, read at the first tile kind typed
-    /// (tiles.rs); boxed, so the walk's frames carry one pointer.
-    pub tiles: std::cell::OnceCell<Box<crate::tiles::TileIndex<'a>>>,
+    /// (tiles.rs); behind a pointer, so the walk's frames carry one, and
+    /// shared, so the event pre-pass builds one per file (event_types.rs).
+    pub tiles: std::cell::OnceCell<std::rc::Rc<crate::tiles::TileIndex<'a>>>,
 }
 
 impl<'a, 's> Checker<'a, 's> {
@@ -261,7 +262,7 @@ impl<'a, 's> Checker<'a, 's> {
             Ok(Ty::Unknown) => self.syms.typed_index(t).unwrap_or(Ty::Unknown),
             Ok(ty) => ty,
             Err(TypeError::Unknown { name, start, end }) => {
-                self.report_undeclared(name, start, end);
+                self.undeclared_type_head(t, name, start, end);
                 Ty::Unknown
             }
             Err(TypeError::OptionalValue { text, start, end }) => {

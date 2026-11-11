@@ -117,14 +117,14 @@ impl<'a> Checker<'a, '_> {
                         return ty;
                     }
                     (false, None) => {
+                        // `held.left`: the set is no value alone, so its
+                        // name is not typed as one (builtins.rs).
+                        if builtins::INPUTS.contains(&text) {
+                            return self.button(n, text, name);
+                        }
                         let t = self.expr(Expr::Name(n));
                         if let Some(m) = builtins::member(text, name.text) {
                             return m;
-                        }
-                        if builtins::INPUTS.contains(&text) {
-                            // `held.nosuch`: the buttons are the members.
-                            self.unknown_field(text, builtins::BUTTONS, name);
-                            return Ty::Unknown;
                         }
                         // `camera.x`: a member of the value's type.
                         t

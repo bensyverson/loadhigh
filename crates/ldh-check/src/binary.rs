@@ -123,7 +123,7 @@ impl<'a> Checker<'a, '_> {
                 // Comparisons and logic; mixing widths is checked in the
                 // common type all the same.
                 if op.is_comparison() {
-                    self.mixed(b, &l, &r, Arith::Add);
+                    self.compared_operands(b, &l, &r);
                 }
                 return Ty::Bool;
             }
@@ -172,6 +172,21 @@ impl<'a> Checker<'a, '_> {
                 ("expr", n.text()),
             ],
         );
+    }
+
+    /// The operands of comparison `b`, typed `l` and `r`: D-MIXED-WIDTH as
+    /// for arithmetic, and D-TYPE-MISMATCH at the right side for tile kinds
+    /// of two tilesets, naming both (03 ▸ Asset handles; review rv18 F2).
+    /// Out of line, so `binary_level`'s frame stays small (tests/depth.rs).
+    #[inline(never)]
+    fn compared_operands(&mut self, b: BinExpr<'a>, l: &Ty, r: &Ty) {
+        self.mixed(b, l, r, Arith::Add);
+        if let (Ty::Tile(x), Ty::Tile(y), Some(lhs), Some(rhs)) = (l, r, b.lhs(), b.rhs())
+            && x != y
+        {
+            let place = format!("a comparison with {}", lhs.syntax().text());
+            self.check_mismatch(l, r, rhs, &place);
+        }
     }
 
     /// The common type of `l op r`, reporting D-MIXED-WIDTH.
