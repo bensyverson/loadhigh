@@ -200,8 +200,17 @@ catalog! {
         [("name", "Fire")];
     OptionalUnchecked = "D-OPTIONAL-UNCHECKED", Never,
         "{name} may be none here ({reason})",
-        "use spawn … else { }, or if let {name} = …",
+        "unwrap it: if let {name} { … }, or guard let {name} else { … }, or use spawn … else { }",
         [("name", "w"), ("reason", "spawn in walkers can fail")];
+    NeverNone = "D-NEVER-NONE", Never,
+        "{subject} cannot be none here ({why}), so {test} {outcome}",
+        "{action}",
+        [("subject", "b"), ("why", "its type is Ball"), ("test", "b != none"),
+         ("outcome", "is always true"), ("action", "drop the test; b is already known to exist")];
+    UnwrapNotLocal = "D-UNWRAP-NOT-LOCAL", Never,
+        "let {name} unwraps a {what}, which anything may write between statements",
+        "bind a new name: {example}",
+        [("name", "target"), ("what", "field"), ("example", "if let t = target { … }")];
     AnnotationNeeded = "D-ANNOTATION-NEEDED", Sometimes,
         "the type of {name} is not known here: {why}",
         "write the type: {example}",
@@ -250,6 +259,10 @@ catalog! {
         "let {pattern} = {value} may not match; a let pattern without else must match every value",
         "add else { … }, or use if let",
         [("pattern", ".right"), ("value", "turn(d)")];
+    ElseMustLeave = "D-ELSE-MUST-LEAVE", Never,
+        "the else block of {form} reaches its end; it must leave",
+        "end it with return, break, continue or goto",
+        [("form", "guard let s = b")];
     SceneNotCurrent = "D-SCENE-NOT-CURRENT", Never,
         "{actor} can be spawned in {scene}, where {field} does not exist",
         "move the field to a program-wide var, or read it only from {owner}'s own code",

@@ -178,8 +178,7 @@ pub(crate) fn diagnostic(
         (Why::Waited(w, line), _) => (
             format!("checked before {w} (:{line})"),
             Some(format!(
-                "check it again after the wait: if {name} != none {{ … }}, or bind a new name: if let {} = {name} {{ … }}",
-                new_name(a.through)
+                "check it again after the wait: if let {name} {{ … }}, or guard let {name} else {{ … }}"
             )),
         ),
         (Why::Unnarrowed { .. }, Through::Field(_)) => (
@@ -192,7 +191,7 @@ pub(crate) fn diagnostic(
         (Why::Unnarrowed { spawned: Some(s) }, _) => (s.clone(), None),
         (Why::Unnarrowed { spawned: None }, _) => (
             format!("its type is {}", a.ty),
-            Some(unspawned_remedy(name, new_name(a.through))),
+            Some(unspawned_remedy(name)),
         ),
     };
     let span = program.files[file].span(a.at, a.at + name.len());
@@ -223,12 +222,10 @@ fn new_name(t: Through<'_>) -> &'static str {
 }
 
 /// The remedy where no spawn bound `name` (a parameter, a declared
-/// `Ball?`), whose `if let {name} = …` would shadow it (rulings ▸
-/// Forty-seventh round 7): test it, or bind a name other than its own.
-fn unspawned_remedy(name: &str, new: &str) -> String {
-    format!(
-        "check it: if {name} != none {{ … }}, or bind a new name: if let {new} = {name} {{ … }}"
-    )
+/// `Ball?`): unwrap it under its own name (rulings ▸ Forty-eighth round
+/// 22; `if let b` is no shadow, Forty-seventh round 8).
+fn unspawned_remedy(name: &str) -> String {
+    format!("unwrap it: if let {name} {{ … }}, or guard let {name} else {{ … }}")
 }
 
 /// "spawn in shots can fail", or "spawn of Ball can fail" for a kind with

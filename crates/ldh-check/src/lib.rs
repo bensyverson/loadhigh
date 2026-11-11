@@ -40,6 +40,7 @@ mod const_let;
 mod counts;
 mod declared_twice;
 mod effects;
+mod else_leaves;
 mod event_types;
 mod events;
 mod exclusivity;

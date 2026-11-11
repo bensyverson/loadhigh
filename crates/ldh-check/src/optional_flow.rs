@@ -52,6 +52,10 @@ use ldh_syntax::ast::{BinExpr, BinOp, Expr, FieldExpr, IfExpr, Item, Node, Place
 
 use crate::literal_scan::{Visible, declared};
 
+#[path = "optional_clauses.rs"]
+mod clauses;
+#[path = "optional_never.rs"]
+mod never;
 #[path = "optional_stmts.rs"]
 mod stmts;
 use crate::optional_conds::rules_out;
@@ -197,8 +201,13 @@ impl<'a> Walk<'_, 'a> {
             // A statement's narrowing of a field ends with it.
             N::Block => self.children(n, &[]),
             N::IfStmt => self.if_stmt(n, narrowed),
+            N::GuardStmt => self.guard_stmt(n, narrowed),
             N::IfExpr => self.if_expr(IfExpr(n), narrowed),
             N::BinExpr if short_circuit(n) => self.operands(BinExpr(n), narrowed),
+            N::BinExpr => {
+                self.none_test(n, narrowed);
+                self.children(n, narrowed);
+            }
             N::WhileStmt | N::LoopStmt | N::RepeatStmt | N::ForStmt => self.looped(n, narrowed),
             N::WaitStmt => self.wait_stmt(n, narrowed),
             N::MatchStmt => self.match_stmt(n, narrowed),
@@ -207,8 +216,8 @@ impl<'a> Walk<'_, 'a> {
             N::VarStmt => self.var_stmt(n, narrowed),
             N::Assign => self.assign(n, narrowed),
             N::Arg => {
-                self.lent(n);
                 self.children(n, narrowed);
+                self.lent(n);
             }
             N::ReturnStmt | N::BreakStmt | N::ContinueStmt | N::GotoStmt => {
                 self.leaves(n, narrowed);

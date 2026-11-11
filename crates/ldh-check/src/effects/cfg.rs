@@ -294,21 +294,20 @@ impl<'a> Cfg<'_, 'a> {
                 if has_finally {
                     blocks.pop();
                 }
-                let each: Vec<Option<String>> = blocks
-                    .iter()
-                    .map(|b| self.block_paths(Some(*b)).through)
-                    .collect();
+                let each: Vec<Paths> = blocks.iter().map(|b| self.block_paths(Some(*b))).collect();
+                // A branch's `continue` or `break` (a guard's exit, rulings
+                // ▸ Forty-seventh round 10) leaves the race or par, after
+                // its `finally`, which may not wait.
+                let cont = each.iter().find_map(|p| p.cont.clone());
+                let brk = each.iter().find_map(|p| p.brk.clone());
                 let through = if s.kind() == StmtKind::Race {
-                    each.into_iter().flatten().next()
-                } else if each.iter().all(Option::is_some) {
+                    each.into_iter().find_map(|p| p.through)
+                } else if each.iter().all(|p| p.through.is_some()) {
                     straight
                 } else {
                     None
                 };
-                Paths {
-                    through,
-                    ..Paths::default()
-                }
+                Paths { through, cont, brk }
             }
             _ => through,
         }

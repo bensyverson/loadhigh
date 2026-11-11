@@ -1,18 +1,21 @@
 //! Conditions as clauses (rulings ▸ Forty-seventh round 8, 9 and 13; 02 ▸
 //! Notes): the `if` statement, whose branches chain clauses, and `guard`.
 //!
-//! What this part checks is what the forms had before they chained: a test
-//! is checked as an `if`'s condition was, and `let x = e` as `if let`'s
-//! was, each clause seeing the bindings before it. The rest is leaf
-//! `VFAGKn`'s checker half, at the seams named below: `let b` neither types
-//! nor narrows `b` ([`Checker::unwrap_clause`]), and a guard's `else` is
-//! not yet required to leave, so no binding or test of a guard narrows
-//! what follows it ([`Checker::guard_stmt`]).
+//! A test is checked as an `if`'s condition was, and `let x = e` as `if
+//! let`'s was, each clause seeing the bindings before it. `let b` keeps
+//! `b` the optional it is, as `if b != none` does: the flow walk
+//! (optional_flow.rs) narrows it where the clause holds, so a wait ends
+//! that narrowing as it ends any other (Forty-seventh round 14). A guard's
+//! `else` must leave (else_leaves.rs), so its bindings and its tests'
+//! `K.alive` guards last to the end of the enclosing block.
 
+use ldh_diag::Code;
 use ldh_syntax::ast::{Clause, Expr, GuardStmt, IfStmt, LetClause, Pattern, UnwrapClause};
 
 use crate::check::{Checker, LocalKind};
 use crate::patterns::PatternAt;
+use crate::program::Resolution;
+use crate::symbols::Def;
 use crate::ty::Ty;
 
 impl<'a> Checker<'a, '_> {
@@ -42,7 +45,7 @@ impl<'a> Checker<'a, '_> {
             }
             Clause::Bind(l) => self.bind_clause(l, decl),
             Clause::Unwrap(u) => {
-                self.unwrap_clause(u);
+                self.unwrap_clause(u, decl);
                 None
             }
         }
@@ -69,34 +72,73 @@ impl<'a> Checker<'a, '_> {
         Some((p, inner))
     }
 
-    /// Seam for leaf `VFAGKn`'s checker half: `let b` (rulings ▸
-    /// Forty-seventh round 8) should resolve `b`, refuse a `b` that is not
-    /// optional, and narrow it where the clause holds, with no
-    /// D-SHADOWS-LOCAL. Until then nothing is bound or narrowed, so `b`
-    /// stays the optional it was and every use of it is judged unchecked:
-    /// a refusal too many, never an acceptance.
-    fn unwrap_clause(&mut self, _u: UnwrapClause<'a>) {}
+    /// `let b` (rulings ▸ Forty-seventh round 8): `b` must be a local or a
+    /// parameter. Its type and what it is are recorded at the clause, for
+    /// the flow walk, which narrows it and refuses it where it cannot be
+    /// none (D-NEVER-NONE, Forty-eighth round 26). A field or a top-level
+    /// `var` is narrowed only within one statement (03 ▸ Optional
+    /// references), so unwrapping one under its own name is refused.
+    fn unwrap_clause(&mut self, u: UnwrapClause<'a>, decl: &str) {
+        let Some(name) = u.name() else { return };
+        let key = self.key(u.0);
+        if let Some(l) = self.local(name.text) {
+            let r = match l.kind {
+                LocalKind::Param { .. } => Resolution::Param,
+                _ => Resolution::Local,
+            };
+            let ty = l.ty.clone();
+            self.out.expr_types.insert(key, ty);
+            self.out.resolutions.insert(key, r);
+            return;
+        }
+        let (what, r) = if self.owner_field(name.text).is_some() {
+            ("field", Resolution::OwnerField)
+        } else if self.syms.def(name.text) == Some(Def::Var) {
+            ("top-level var", Resolution::Item(Def::Var))
+        } else {
+            if self.syms.def(name.text).is_none() {
+                self.report_undeclared(name.text, name.token.start, name.token.end());
+            }
+            return;
+        };
+        self.out.resolutions.insert(key, r);
+        let new = if name.text == "t" { "s" } else { "t" };
+        let example = match decl {
+            "guard let" => format!("guard let {new} = {} else {{ … }}", name.text),
+            _ => format!("if let {new} = {} {{ … }}", name.text),
+        };
+        self.report(
+            Code::UnwrapNotLocal,
+            name.token.start,
+            name.token.end(),
+            &[("name", name.text), ("what", what), ("example", &example)],
+        );
+    }
 
     /// `guard CLAUSES else { }`: the clauses, each seeing the bindings
-    /// before it, then the `else` block, which sees none of them, then
-    /// the bindings again for the rest of the enclosing block (rulings ▸
-    /// Forty-seventh round 9). Seam for leaf `VFAGKn`'s checker half: the
-    /// `else` must leave, which is not checked yet, so a test's `K.alive`
-    /// guards nothing after the guard.
+    /// before it, then the `else` block, which sees none of them and must
+    /// leave, then the bindings again, and the tests' `K.alive` guards,
+    /// for the rest of the enclosing block (rulings ▸ Forty-seventh round
+    /// 9).
     #[inline(never)]
     pub(crate) fn guard_stmt(&mut self, g: GuardStmt<'a>) {
+        let clauses = g.clauses();
         self.push();
-        let bound: Vec<(Pattern<'a>, Ty)> = g
-            .clauses()
-            .into_iter()
-            .filter_map(|c| self.clause(c, false, "guard let"))
+        let bound: Vec<(Pattern<'a>, Ty)> = clauses
+            .iter()
+            .filter_map(|c| self.clause(*c, false, "guard let"))
             .collect();
         self.pop();
         if let Some(b) = g.else_block() {
-            self.block(b);
+            self.else_block(g.0, b);
         }
         for (p, ty) in bound {
             self.bind_pattern(p, &ty, PatternAt::Binding, LocalKind::Let, "guard let");
+        }
+        for c in clauses {
+            if let Clause::Test(e) = c {
+                self.collect_guards(e);
+            }
         }
     }
 }

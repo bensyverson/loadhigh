@@ -370,7 +370,7 @@ impl<'a, 's> Checker<'a, 's> {
                     self.check_value(t, &v, e, "local", name, l.0);
                 }
                 if let Some(b) = l.else_block() {
-                    self.block(b);
+                    self.else_block(l.0, b);
                 } else {
                     self.let_refutable(l);
                 }

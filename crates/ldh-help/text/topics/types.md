@@ -30,11 +30,11 @@ one pattern per field, .Hit(d) or .Hit(_). A bare name in a pattern binds.
 x is .Miss tests the tag alone.
 
 Optionals: only references are optional. Hero? is an actor or none; Dir?
-is a direction or none. Narrow before use, with if let h = x { }, let h =
-x else { ... }, match, or a test that rules none out (if x != none { },
-or if x == none { return } before). A wait ends a narrowing, and a field
-is narrowed only within one statement. u8? is refused: use a union or a
-sentinel.
+is a direction or none. Unwrap before use: if let h { } or guard let h
+else { return } keep the name h; if let t = x, t.hp < 3 { } chains like
+&&; let t = x else { ... } and match work too. A guard's else must leave.
+A wait ends an unwrap; testing what cannot be none is refused. A field is
+unwrapped only into a new name. u8? is refused: use a union or sentinel.
 
 Traps: a union is never compared with ==; use is or match. Mood alone is
 not a value; write Mood.calm. A record copies on assignment, a table row
@@ -71,5 +71,5 @@ scene Play {
 start Play
 ```
 
-Codes: D-LITERAL-RANGE, D-ANNOTATION-NEEDED, D-BARE-MEMBER, D-TYPE-MISMATCH, D-MATCH-NOT-EXHAUSTIVE, D-PATTERN-MISSING-PAYLOAD, D-LET-REFUTABLE, D-OPTIONAL-VALUE, D-OPTIONAL-UNCHECKED, D-ROM-WRITE, D-UNION-EQUALITY, D-TYPE-AS-VALUE
+Codes: D-LITERAL-RANGE, D-ANNOTATION-NEEDED, D-BARE-MEMBER, D-TYPE-MISMATCH, D-MATCH-NOT-EXHAUSTIVE, D-PATTERN-MISSING-PAYLOAD, D-LET-REFUTABLE, D-OPTIONAL-VALUE, D-OPTIONAL-UNCHECKED, D-NEVER-NONE, D-ELSE-MUST-LEAVE, D-UNWRAP-NOT-LOCAL, D-ROM-WRITE, D-UNION-EQUALITY, D-TYPE-AS-VALUE
 See also: numbers, actors, scripts

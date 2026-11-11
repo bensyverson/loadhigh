@@ -80,7 +80,7 @@ pub(crate) fn loop_facts<'a>(
 }
 
 /// The name `n` may make none: `b = v` with `v` of a type that may be
-/// none (any type but a reference), or `&b`.
+/// none (any type but a reference), or `&b` (not `&b.vx`).
 fn killed<'a>(program: &CheckedProgram<'a>, file: usize, n: Node<'a>) -> Option<&'a str> {
     match n.kind() {
         NodeKind::Assign => {
@@ -100,7 +100,9 @@ fn killed<'a>(program: &CheckedProgram<'a>, file: usize, n: Node<'a>) -> Option<
             if !a.is_ref() {
                 return None;
             }
-            a.place().and_then(|p| p.base()).map(|b| b.text)
+            // `&b.vx` lends a field, which cannot make `b` none.
+            let p = a.place().filter(|p| p.segments().is_empty())?;
+            p.base().map(|b| b.text)
         }
         _ => None,
     }

@@ -38,6 +38,14 @@ const EXAMPLES: &[(&str, &str)] = &[
         include_str!("../text/codes/D-LET-REFUTABLE.md"),
     ),
     (
+        "D-ELSE-MUST-LEAVE",
+        include_str!("../text/codes/D-ELSE-MUST-LEAVE.md"),
+    ),
+    (
+        "D-NEVER-NONE",
+        include_str!("../text/codes/D-NEVER-NONE.md"),
+    ),
+    (
         "D-REF-ACROSS-WAIT",
         include_str!("../text/codes/D-REF-ACROSS-WAIT.md"),
     ),

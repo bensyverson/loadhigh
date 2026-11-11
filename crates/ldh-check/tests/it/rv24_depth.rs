@@ -62,27 +62,36 @@ fn nested_chains_and_guards_check_at_the_parsers_limit() {
     }
 }
 
-/// `n` clauses, each a test of `b` then a read through it.
+// The three shapes below tested `b` again after it was narrowed until leaf
+// `VFAGKn` made that D-NEVER-NONE (rulings ▸ Forty-eighth round 26): each
+// now tests once, then reads, or ends the narrowing before testing again,
+// so the walk still narrows and reads at every step.
+
+/// A test of `b`, then `2n` clauses, alternately a read through it and a
+/// test of the flag.
 fn clause_chain(n: usize) -> String {
     format!(
-        "{DECLS}proc f(b: Ball?) {{\n  if {}flag {{\n    b.vx = 1\n  }}\n}}\n",
-        "b != none, b.vx > 0, ".repeat(n)
+        "{DECLS}proc f(b: Ball?) {{\n  if b != none, {}flag {{\n    b.vx = 1\n  }}\n}}\n",
+        "b.vx > 0, flag, ".repeat(n)
     )
 }
 
-/// `n` operands of one `&&` chain, alternately a test of `b` and a read.
+/// One `&&` chain: a test of `b`, then `2n` operands, alternately a read
+/// through it and a test of the flag.
 fn and_chain(n: usize) -> String {
     format!(
-        "{DECLS}proc f(b: Ball?) {{\n  flag = {}flag\n}}\n",
-        "b != none && b.vx > 0 && ".repeat(n)
+        "{DECLS}proc f(b: Ball?) {{\n  flag = b != none && {}flag\n}}\n",
+        "b.vx > 0 && flag && ".repeat(n)
     )
 }
 
-/// `n` statements of early exits and reads.
+/// `n` statements of early exits and reads, each ending the narrowing.
 fn early_exits(n: usize) -> String {
-    let mut s = format!("{DECLS}proc f(b: Ball?, c: Ball?) {{\n");
+    let mut s = format!("{DECLS}proc f(p: Ball?, c: Ball?) {{\n  var b: Ball? = p\n");
     for _ in 0..n {
-        s.push_str("  if b == none { return }\n  b.vx = 1\n  if flag, c != none { c.vx = 1 }\n");
+        s.push_str(
+            "  if b == none { return }\n  b.vx = 1\n  b = c\n  if flag, c != none { c.vx = 1 }\n",
+        );
     }
     s.push_str("}\n");
     s

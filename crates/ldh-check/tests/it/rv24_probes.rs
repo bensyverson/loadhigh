@@ -60,7 +60,6 @@ fn unchecked_lines(body: &str) -> Vec<u32> {
 /// So after any guard whose `else` leaves, nothing in the rest of the
 /// block is judged, here an access through a second, never-tested `c`.
 #[test]
-#[ignore = "rv24: after a guard whose else leaves, the flow walk judges nothing for the rest of the block"]
 fn a_guard_whose_else_leaves_keeps_judging_what_follows() {
     let body = "proc a(b: Ball?, c: Ball?) {
   guard let s = b else { return }
@@ -89,7 +88,6 @@ proc u(c: Ball?, n: u8) {
 /// block's end. Here `b` is surely none in the `else`, and `c` was never
 /// tested.
 #[test]
-#[ignore = "rv24: a branch whose clauses are all let clauses loses its failing path: the else and what follows go unjudged"]
 fn a_branch_of_only_let_clauses_keeps_its_failing_path() {
     let body = "proc a(b: Ball?) {
   if let b {
@@ -139,7 +137,6 @@ fn pin_a_branch_ending_in_a_test_clause_keeps_its_failing_path() {
 /// own doc says its seams give "a refusal too many, never an acceptance";
 /// this one is an acceptance. Some diagnostic must stand here.
 #[test]
-#[ignore = "rv24: guard let whose else falls through leaves a none binding typed as a reference, silently"]
 fn a_guard_let_whose_else_falls_through_is_not_silent() {
     let got = all(&with(
         "proc a(b: Ball?) {\n  guard let s = b else { g = 1 }\n  s.vx = 1\n}\n",
@@ -156,7 +153,6 @@ fn a_guard_let_whose_else_falls_through_is_not_silent() {
 /// itself is judged un-narrowed. Both lines of `a`, and the first iteration
 /// of `r`'s loop, are false D-OPTIONAL-UNCHECKED today.
 #[test]
-#[ignore = "rv24: passing &b.vx to an inout ends b's narrowing, before the argument itself is judged"]
 fn lending_a_field_of_a_narrowed_reference_keeps_it_narrowed() {
     clean(&with(
         "proc bump(inout v: i8) {
@@ -185,7 +181,6 @@ proc r(b: Ball?) {
 /// a later clause, the block, and the paths after a block that falls
 /// through read `b` as un-narrowed.
 #[test]
-#[ignore = "rv24: a let clause in a chain does not narrow its value's name as if let does"]
 fn a_let_clause_in_a_chain_narrows_its_value_as_if_let_does() {
     clean(&with(
         "proc a(b: Ball?) {

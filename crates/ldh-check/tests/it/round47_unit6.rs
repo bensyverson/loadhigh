@@ -173,41 +173,46 @@ fn pin_a_local_template_keeps_the_let_remedy() {
 }
 
 // ---- ruling 7: D-OPTIONAL-UNCHECKED's remedy where no spawn bound it ------
+//
+// Changed by leaf `VFAGKn` (rulings ▸ Forty-eighth round 22): once `if let
+// b` and `guard let b` were built, every remedy leads with them; the new
+// name ruling 7 asked for is no longer needed, since `if let b` is no
+// shadow (Forty-seventh round 8).
 
 const DECLS: &str = "actor Ball 8x8 {\n  vx: i8 = 0\n}\n";
 
 #[test]
-fn a_parameter_is_told_to_check_or_bind_a_new_name() {
+fn a_parameter_is_told_to_unwrap_it() {
     let got = all(&format!("{DECLS}proc p(b: Ball?) {{\n  b.vx = 1\n}}\n"));
     assert_eq!(
         got,
         vec![
-            "D-OPTIONAL-UNCHECKED: b may be none here (its type is Ball?) | check it: if b != none { … }, or bind a new name: if let s = b { … } :5"
+            "D-OPTIONAL-UNCHECKED: b may be none here (its type is Ball?) | unwrap it: if let b { … }, or guard let b else { … } :5"
         ]
     );
 }
 
 #[test]
-fn a_declared_optional_is_told_to_check_or_bind_a_new_name() {
+fn a_declared_optional_is_told_to_unwrap_it() {
     let got = all(&format!(
         "{DECLS}scene Main {{\n  var t: Ball? = none\n  t.vx = 2\n}}\n"
     ));
     assert_eq!(
         got,
         vec![
-            "D-OPTIONAL-UNCHECKED: t may be none here (its type is Ball?) | check it: if t != none { … }, or bind a new name: if let s = t { … } :6"
+            "D-OPTIONAL-UNCHECKED: t may be none here (its type is Ball?) | unwrap it: if let t { … }, or guard let t else { … } :6"
         ]
     );
 }
 
-/// The new name is not the name read, which would shadow it.
+/// A parameter named `s` is unwrapped under its own name too.
 #[test]
-fn a_parameter_named_s_is_told_a_new_name_other_than_s() {
+fn a_parameter_named_s_is_told_to_unwrap_s() {
     let got = all(&format!("{DECLS}proc p(s: Ball?) {{\n  s.vx = 1\n}}\n"));
     assert_eq!(
         got,
         vec![
-            "D-OPTIONAL-UNCHECKED: s may be none here (its type is Ball?) | check it: if s != none { … }, or bind a new name: if let t = s { … } :5"
+            "D-OPTIONAL-UNCHECKED: s may be none here (its type is Ball?) | unwrap it: if let s { … }, or guard let s else { … } :5"
         ]
     );
 }
@@ -217,7 +222,7 @@ fn pin_a_spawned_local_keeps_the_spawn_remedy_at_every_access() {
     let got = all(&format!(
         "{DECLS}scene Main {{\n  let b = spawn Ball(pos: (8, 8))\n  b.vx = 2\n  b.vx = 3\n}}\n"
     ));
-    let remedy = "use spawn … else { }, or if let b = …";
+    let remedy = "unwrap it: if let b { … }, or guard let b else { … }, or use spawn … else { }";
     assert_eq!(
         got,
         vec![

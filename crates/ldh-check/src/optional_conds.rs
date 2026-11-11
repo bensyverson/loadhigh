@@ -36,6 +36,25 @@ pub(crate) fn subject_text<'a>(e: Expr<'a>) -> &'a str {
     t.strip_prefix("self.").unwrap_or(t)
 }
 
+/// `s != none` or `s == none` (either side), for D-NEVER-NONE: the side
+/// that is not `none`, and whether the operator is `!=`.
+pub(crate) fn none_test(b: ldh_syntax::ast::BinExpr<'_>) -> Option<(Expr<'_>, bool)> {
+    let ne = match b.op()? {
+        BinOp::Ne => true,
+        BinOp::Eq => false,
+        _ => return None,
+    };
+    let (l, r) = (b.lhs(), b.rhs());
+    let s = if is_none(r) {
+        l
+    } else if is_none(l) {
+        r
+    } else {
+        None
+    };
+    Some((s?, ne))
+}
+
 /// The operands of the `op` chain `e` is, in source order: `a`, `b`, `c`
 /// of `a && b && c`. Iterative, as long as the chain is.
 pub(crate) fn chain<'a>(e: Expr<'a>, op: BinOp) -> Vec<Expr<'a>> {

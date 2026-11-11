@@ -40,16 +40,16 @@ fn with(body: &str) -> String {
     format!("{DECLS}{body}")
 }
 
-/// The remedy names a spawn only where a spawn bound the name; elsewhere it
-/// tests the name or binds a new one (rulings ▸ Forty-seventh round 7,
-/// leaf `UdWh4z`; before, every remedy was the spawn one).
+/// The remedy names a spawn only where a spawn bound the name (rulings ▸
+/// Forty-seventh round 7, leaf `UdWh4z`); every remedy leads with `if let
+/// b` and `guard let b` (Forty-eighth round 22, leaf `VFAGKn`; before, it
+/// led with `if b != none` and a new name, since `if let b` was not built).
 fn refused(at: &str, name: &str, reason: &str) -> String {
+    let unwrap = format!("unwrap it: if let {name} {{ … }}, or guard let {name} else {{ … }}");
     let remedy = if reason.starts_with("spawn") {
-        format!("use spawn … else {{ }}, or if let {name} = …")
+        format!("{unwrap}, or use spawn … else {{ }}")
     } else {
-        format!(
-            "check it: if {name} != none {{ … }}, or bind a new name: if let s = {name} {{ … }}"
-        )
+        unwrap
     };
     format!("{at} D-OPTIONAL-UNCHECKED: {name} may be none here ({reason}) | {remedy}")
 }

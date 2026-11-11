@@ -276,13 +276,15 @@ fn an_initializer_known_to_exist_narrows_the_declared_optional() {
 
 // ---- (6) a wait ends every narrowing ----------------------------------------
 
+/// The remedy leads with `if let b` since leaf `VFAGKn` (rulings ▸
+/// Forty-eighth round 22); it led with `if b != none` and a new name.
 #[test]
 fn a_wait_ends_a_narrowing() {
     let got = report("task t(b: Ball?) {\n  if b != none {\n    wait 1\n    b.vx = 1\n  }\n}\n");
     assert_eq!(
         got,
         [
-            "D-OPTIONAL-UNCHECKED :4 b may be none here (checked before wait 1 (:14)) | check it again after the wait: if b != none { … }, or bind a new name: if let s = b { … }"
+            "D-OPTIONAL-UNCHECKED :4 b may be none here (checked before wait 1 (:14)) | check it again after the wait: if let b { … }, or guard let b else { … }"
         ]
     );
 }

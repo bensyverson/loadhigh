@@ -7,6 +7,7 @@ use ldh_syntax::ast::{
     Arg, AssignStmt, BinExpr, BinOp, Expr, IfExpr, LetStmt, Name, VarStmt, exprs_of,
 };
 
+use super::never::Form;
 use super::{Decl, Flow, Key, Narrowed, State, Walk, join};
 use crate::implicit::single_binder;
 use crate::optional_conds::chain;
@@ -15,49 +16,6 @@ use crate::program::{NodeKey, Resolution};
 use ldh_syntax::ast::Node;
 
 impl<'a> Walk<'_, 'a> {
-    /// `if c1 { … } else if c2 { … } else { … }`: each block is narrowed by
-    /// what its condition rules out true, on the path where the conditions
-    /// before it were false; after the `if`, the paths that reach its end
-    /// meet. A condition may be several clauses (a chain): each later
-    /// clause, and the block, see what the earlier ones narrowed.
-    pub(super) fn if_stmt(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
-        let mut cur = self.state.take();
-        // The paths on which the current branch's clauses failed.
-        let mut failed: State<'a> = None;
-        let mut exits: State<'a> = None;
-        let mut clauses: Vec<Key<'a>> = Vec::new();
-        for c in n.children() {
-            if let Some(cond) = Expr::cast(c) {
-                self.state = cur;
-                let inner = self.with(narrowed, &clauses);
-                self.node(c, &inner);
-                let after = self.state.take();
-                let (t, f) = (self.tested(cond, true), self.tested(cond, false));
-                self.state = after.clone();
-                self.narrow(&f);
-                failed = join(failed, self.state.take());
-                self.state = after;
-                self.narrow(&t);
-                cur = self.state.take();
-                clauses.extend(t);
-            } else if c.kind() == NodeKind::Block {
-                self.state = cur;
-                self.node(c, &[]);
-                exits = join(exits, self.state.take());
-                // The next condition, or the `else`, runs where these failed.
-                cur = std::mem::take(&mut failed);
-                clauses.clear();
-            } else {
-                self.state = cur;
-                let inner = self.with(narrowed, &clauses);
-                self.node(c, &inner);
-                cur = self.state.take();
-            }
-        }
-        // With no `else`, the last conditions' failure falls through.
-        self.state = join(exits, cur);
-    }
-
     /// `if c { a } else { b }` as an expression: `a` is narrowed by what
     /// `c` rules out true, `b` by what it rules out false.
     #[inline(never)]
@@ -228,6 +186,10 @@ impl<'a> Walk<'_, 'a> {
                     subject.extend(self.key_of(e));
                 }
                 self.node(c, narrowed);
+                if let Some(l) = ldh_syntax::ast::LetClause::cast(c) {
+                    let binder = l.pattern().map_or("", |p| p.0.text().trim());
+                    self.judge_value(c, value, Form::Bind(binder));
+                }
                 continue;
             }
             if first {
@@ -253,6 +215,8 @@ impl<'a> Walk<'_, 'a> {
         }
         let binder = s.pattern().and_then(single_binder);
         if let Some(b) = s.else_block() {
+            let p = s.pattern().map_or("", |p| p.0.text().trim());
+            self.judge_value(n, s.value(), Form::LetElse(p));
             let normal = self.state.clone();
             self.node(b.0, &[]);
             let otherwise = self.state.take();
@@ -314,12 +278,15 @@ impl<'a> Walk<'_, 'a> {
         }
     }
 
-    /// `&b`: `b` may be none from here.
+    /// `&b`: `b` may be none from here. `&b.vx` lends a field, which
+    /// cannot make `b` none.
     #[inline(never)]
     pub(super) fn lent(&mut self, n: Node<'a>) {
         let a = Arg(n);
         if a.is_ref()
-            && let Some(b) = a.place().and_then(|p| p.base())
+            && let Some(p) = a.place()
+            && p.segments().is_empty()
+            && let Some(b) = p.base()
         {
             let k = Key::Local(self.decl(b.text));
             self.kill(k);
