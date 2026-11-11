@@ -73,10 +73,10 @@ impl<'a> Checker<'a, '_> {
         }
     }
 
-    /// A callee `f` that `use std.m { f }` brought, untyped (03 ▸ Scopes
-    /// and names): counted as `m.f` toward D-VOICES-UNDECLARED, the one
-    /// rule that reads it (leaf `0QkMkq`). Always None, so the call stays
-    /// untyped.
+    /// A callee `f` that `use std.m { f }` brought (imports.rs): typed as
+    /// `m.f` when its module is embedded and has it, and counted as `m.f`
+    /// toward D-VOICES-UNDECLARED (leaf `0QkMkq`); `Some(None)` after
+    /// D-AMBIGUOUS-NAME; None, an untyped call, otherwise.
     fn imported_callee(&mut self, name: Name<'a>) -> Option<Option<&'a str>> {
         if self.local(name.text).is_some()
             || self.owner_field(name.text).is_some()
@@ -84,16 +84,22 @@ impl<'a> Checker<'a, '_> {
         {
             return None;
         }
-        let module = *self.syms.imports.get(name.text)?;
-        self.syms.std_module(module)?;
-        if let Some((q, _)) = self.syms.std_member(module, name.text) {
-            self.note_voice_call(q, name.token.start, name.token.end());
+        if self
+            .syms
+            .imports
+            .get(name.text)
+            .is_some_and(|m| m.len() > 1)
+        {
+            self.imported(name);
+            return Some(None);
         }
-        None
+        let (q, _) = self.imported(name)?;
+        self.note_voice_call(q, name.token.start, name.token.end());
+        Some(Some(q))
     }
 
     /// D-UNKNOWN-NAME for `module.member`, from `start` to the member's end.
-    fn unknown_std_member(&mut self, module: &str, start: usize, member: Name<'a>) {
+    pub(crate) fn unknown_std_member(&mut self, module: &str, start: usize, member: Name<'a>) {
         let qualified = format!("{module}.{}", member.text);
         let nearest = self.nearest(&qualified);
         self.report_unknown(&qualified, &nearest, start, member.token.end());
@@ -116,9 +122,13 @@ impl<'a> Checker<'a, '_> {
             .map(|t| t.text(source))
             .collect();
         let written = words.join(".");
-        if ldh_std::Module::from_path(&written).is_some()
-            || ldh_std::UNEMBEDDED.contains(&written.as_str())
-        {
+        if ldh_std::Module::from_path(&written).is_some() {
+            if let Some(reach) = words.last() {
+                self.selective_names(item, reach);
+            }
+            return;
+        }
+        if ldh_std::UNEMBEDDED.contains(&written.as_str()) {
             return;
         }
         let (Some(first), Some(last)) = (path.first_token(), path.last_token()) else {

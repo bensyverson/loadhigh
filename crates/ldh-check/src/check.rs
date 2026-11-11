@@ -420,16 +420,7 @@ impl<'a, 's> Checker<'a, 's> {
             return;
         }
         if kind == StmtKind::Return {
-            // The callable's return type is the value's expected type.
-            let want = match self.owner {
-                Owner::Callable(c, _) => {
-                    self.syms.callable(c).map_or(Ty::Unknown, |s| s.ret.clone())
-                }
-                _ => Ty::Unknown,
-            };
-            if let Some(e) = n.children().find_map(Expr::cast) {
-                self.expr_expecting(e, &want);
-            }
+            self.return_value(n);
             return;
         }
         if kind == StmtKind::While {

@@ -191,8 +191,15 @@ fn rv1_user_item_named_like_the_module() {
 }
 
 #[test]
-fn rv1_imported_member_stays_untyped() {
-    clean("use std.platformer { step }\nproc p() {\n  step(1)\n}\n");
+fn rv1_imported_member_is_typed_as_the_qualified_one() {
+    // It stayed untyped while 03 ▸ Scopes and names left a selectively
+    // imported name untyped; the checker gap audit's unit 2 (leaf `Fu9zoe`)
+    // types it as `platformer.step`, so the one argument is counted.
+    has(
+        "use std.platformer { step }\nproc p() {\n  step(1)\n}\n",
+        "D-ARG-COUNT",
+        "platformer.step",
+    );
 }
 
 #[test]

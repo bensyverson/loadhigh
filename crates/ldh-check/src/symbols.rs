@@ -120,11 +120,12 @@ pub struct Symbols<'a> {
     /// reached by; its items are in the maps above as `m.item`
     /// (std_modules.rs).
     pub modules: HashMap<&'a str, &'static StdModule>,
-    /// Each name a selective import brings (`use std.sound { pulse }`), by
-    /// the name its module is reached by. Such a name is untyped (03 ▸
-    /// Scopes and names); this is read only to count a voice call
-    /// (voices.rs).
-    pub imports: HashMap<&'a str, &'a str>,
+    /// Each name a selective import brings (`use std.sound { pulse }`): every
+    /// module that brings it, as (written path, the name it is reached by),
+    /// sorted; two or more is D-AMBIGUOUS-NAME at a use (imports.rs). One
+    /// map, not two: a field more in `Symbols`, live in `check`'s frame
+    /// under the whole walk, overflowed tests/review_probes2.rs.
+    pub imports: HashMap<&'a str, Vec<(String, &'a str)>>,
 }
 
 /// A written type that does not resolve: the error and where.
@@ -215,7 +216,7 @@ impl<'a> Symbols<'a> {
                 .unwrap_or_default();
             if let Some(last) = path.last() {
                 for w in words.iter().skip(1) {
-                    self.imports.insert(w.text, last);
+                    self.note_import(w.text, path.join("."), last);
                 }
                 self.defs.insert(last, Def::Module);
                 if let Some(m) = ldh_std::Module::from_path(&path.join(".")) {

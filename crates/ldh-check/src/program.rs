@@ -58,7 +58,9 @@ pub enum Resolution {
 pub struct CheckedProgram<'a> {
     pub files: &'a [Parse],
     pub symbols: Symbols<'a>,
-    /// The type of every expression the checker typed.
+    /// The type of every expression the checker typed, and of each
+    /// `Place`'s base where the checker knows it (keyed by the place, as
+    /// its resolution is).
     pub expr_types: HashMap<NodeKey, Ty>,
     /// What each name reference (a `NameRef`, or a `Place` by its base)
     /// resolves to.

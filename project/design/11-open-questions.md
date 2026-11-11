@@ -707,18 +707,24 @@ Two parts disagree. 08's L-HIT-EDGE-WANTS-LEVEL row (and the catalog, so `ldh he
 
 05 states `props_at`'s and `tile_at`'s signatures and not `settile`'s, and does not say whether its tile argument is typed by the map's tileset, as D-TILE-AT-TILESETS types `tile_at`'s result. **Recommendation:** `settile(map, x, y, tile)` and the short form `settile(x, y, tile)`, the tile a member of the map's tileset, under the same rule as `tile_at`.
 
-### 150. Does an unknown field's message name the type or the written path? (found 2026-11-10, the same audit) — decided by the integrator 2026-11-10, a two-way door: the type
+### 150. Does an unknown field's message name the type or the written path? (found 2026-11-10, the same audit) — decided by the integrator 2026-11-10, a two-way door: the type; applied
 
 `r.nosuch` on a record `Stats`: `Stats.nosuch is not declared`, as 08's D-UNKNOWN-NAME row words `Stats(nosuch: 12)`, or `r.nosuch`? **Chosen: the type** (`Stats.nosuch`, `u8.nosuch`), since the nearest name comes from the type's fields and the span already shows the path.
 
-### 151. What does D-TYPE-MISMATCH's remedy say where `as` cannot convert? (found 2026-11-10, leaf `Y4AjbJ`'s notes and the same audit) — decided by the integrator 2026-11-10, a two-way door
+**Applied 2026-11-10 (leaf `GaU6rN`, Revision 42; 08 ▸ D-UNKNOWN-NAME ▸ Revision 44):** a field a known type lacks, read or written, is D-UNKNOWN-NAME named with the type, with the nearest of that type's fields (`crates/ldh-check/src/field_names.rs`, `tests/gaps1.rs`). A base the checker cannot type stays silent.
+
+### 151. What does D-TYPE-MISMATCH's remedy say where `as` cannot convert? (found 2026-11-10, leaf `Y4AjbJ`'s notes and the same audit) — decided by the integrator 2026-11-10, a two-way door; applied
 
 Two enums, or an integer where a record is wanted, get "convert it (as)", which is not possible. **Chosen:** where no `as` conversion exists between the two types the remedy names the wanted type and offers no conversion (`write a value of Mood`); 08's row gains that second remedy.
+
+**Applied 2026-11-10 (leaf `GaU6rN`, Revision 42; 08 ▸ D-TYPE-MISMATCH ▸ Revision 44):** the remedy reads `write a value of Mood, or change the declaration`, ending as the row's other remedies do. "No `as` conversion" is read from 03 ▸ Numbers: `as` converts among numbers, a `bool` to a number and an integer to an enum or a table row; any other pair gets the new remedy. Like the array-length remedy it is carried in `crates/ldh-check/src/mismatch.rs`, since the catalog holds one remedy per code.
 
 ### 152. What type has an unannotated tuple, and is a table's tuple binder typed by its Index? (found 2026-11-10, the same audit)
 
 `let p = (1, 2)` is Unknown: `v2`, `vel2`, or D-ANNOTATION-NEEDED? And is `i` in `for (i, f) in foes` a `foes.Index`? Neither is stated. **Recommendation:** D-ANNOTATION-NEEDED for the tuple, as for any literal whose type the context does not give, and `i: foes.Index`, `f` the row.
 
-### 153. Where is D-AMBIGUOUS-NAME reported? (found 2026-11-10, the same audit) — decided by the integrator 2026-11-10, a two-way door: at the use
+### 153. Where is D-AMBIGUOUS-NAME reported? (found 2026-11-10, the same audit) — decided by the integrator 2026-11-10, a two-way door: at the use; applied
 
 Two `use` lines that bring in one name: at the second `use`, or where the name is used? **Chosen: at each use of the name**, as 08's message words it; two imports of a name that is never used are harmless.
+
+**Applied 2026-11-10 (leaf `Fu9zoe`, Revision 42; 03 ▸ Revision 38; 08 ▸ D-AMBIGUOUS-NAME ▸ Revision 44):** at each call and each value use of the name, `step: std.platformer.step and std.sequencer.step both imported`, the first two modules by path when more bring it; one module's name imported twice is not ambiguous, and a qualified use stays legal (`crates/ldh-check/src/imports.rs`, `tests/gaps2.rs`). A use as a written type is not reported yet, since an imported type is not typed (03 ▸ Revision 38).

@@ -138,7 +138,7 @@ impl<'a> Checker<'a, '_> {
             Some(b) => self.expr(b),
             None => Ty::Unknown,
         };
-        self.member_type(&base_ty, name.text)
+        self.checked_member(&base_ty, name)
     }
 
     /// `lead.Hat.narrow`, where `inner` is `lead.Hat` on a sprite named by
@@ -175,15 +175,10 @@ impl<'a> Checker<'a, '_> {
             Def::Kind if member == "alive" => Ty::Bool,
             Def::Kind => {
                 self.single_kind(d, at, &format!("{access} read"), Some(member));
-                self.member_type(&Ty::Kind(d.to_owned()), member)
+                self.checked_member(&Ty::Kind(d.to_owned()), member_name)
             }
             Def::Enum | Def::Union => self.qualified_member(def, d, member_name),
-            Def::Scene => self
-                .syms
-                .scenes
-                .get(d)
-                .and_then(|fs| fs.iter().find(|f| f.name == member))
-                .map_or(Ty::Unknown, |f| f.ty.clone()),
+            Def::Scene => self.checked_scene_field(d, member_name),
             Def::Table => match self.syms.tables.get(d) {
                 _ if member == "len" => Ty::Int(IntTy::U8),
                 Some(t) if self.syms.records.contains_key(t.row) => Ty::Record(t.row.to_owned()),
@@ -191,7 +186,7 @@ impl<'a> Checker<'a, '_> {
             },
             Def::Var | Def::Const => {
                 let t = self.syms.global(d).cloned().unwrap_or(Ty::Unknown);
-                self.member_type(&t, member)
+                self.checked_member(&t, member_name)
             }
             Def::Module => self.std_value(d, at, member_name),
             Def::Asset(crate::ty::AssetKind::Sprite) => {

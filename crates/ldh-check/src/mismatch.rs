@@ -96,6 +96,14 @@ impl<'a> Checker<'a, '_> {
         );
         if let Repair::Length = repair {
             d = d.with_remedy(LENGTH_REMEDY);
+        } else if let Repair::Remedy = repair
+            && !self.as_converts(want, got)
+        {
+            // Question 151: "convert it (as)" sent the author to a cast
+            // that is refused.
+            d = d.with_remedy(format!(
+                "write a value of {want_text}, or change the declaration"
+            ));
         } else if let Repair::ExactAs(t) = repair
             && !self.stands_alone(e)
         {
@@ -114,6 +122,27 @@ impl<'a> Checker<'a, '_> {
         }
         self.out.diags.push(d);
         true
+    }
+
+    /// Whether some `e as T` turns a `got` into a `want` (03 ▸ Numbers:
+    /// among numbers, a `bool` to a number, an integer to an enum or a
+    /// table row). Erring toward yes keeps the conversion remedy, which
+    /// was the only one before question 151.
+    fn as_converts(&self, want: &Ty, got: &Ty) -> bool {
+        let int = |t: &Ty| matches!(t, Ty::Int(_) | Ty::IntLit(_));
+        let number = |t: &Ty| {
+            matches!(
+                t,
+                Ty::Int(_) | Ty::IntLit(_) | Ty::FixedLit | Ty::Fx | Ty::Px
+            )
+        };
+        match (want, got) {
+            (Ty::Optional(w), g) => self.as_converts(w, g),
+            (w, g) if number(w) => number(g) || matches!(g, Ty::Bool | Ty::Enum(_)),
+            (Ty::Enum(_), g) => int(g),
+            (Ty::Record(r), g) => int(g) && self.syms.tables.values().any(|t| t.row == r),
+            _ => false,
+        }
     }
 
     /// `e` may stand only as a whole right-hand side, so `e as T` would not

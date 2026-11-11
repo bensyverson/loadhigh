@@ -75,7 +75,7 @@ impl<'a> Checker<'a, '_> {
         let segs = p.segments();
         let key = self.key(p.0);
         let text = p.0.text();
-        let mut ty;
+        let ty;
         if let Some(l) = self.local(base.text).cloned() {
             ty = l.ty.clone();
             let res = if matches!(l.kind, LocalKind::Param { .. }) {
@@ -106,6 +106,7 @@ impl<'a> Checker<'a, '_> {
             self.out.resolutions.insert(key, Resolution::OwnerField);
             ty = t;
         } else if let (Owner::Actor(k), true) = (self.owner, base.text == "self") {
+            self.out.resolutions.insert(key, Resolution::Builtin);
             ty = Ty::Kind(k.to_owned());
         } else if let (Owner::Actor(_), Some(t)) = (self.owner, builtins::actor_field(base.text)) {
             self.out.resolutions.insert(key, Resolution::ActorField);
@@ -135,12 +136,7 @@ impl<'a> Checker<'a, '_> {
                     let Some(PlaceSeg::Field(f)) = segs.first() else {
                         return Ty::Unknown;
                     };
-                    let t = self
-                        .syms
-                        .scenes
-                        .get(base.text)
-                        .and_then(|fs| fs.iter().find(|x| x.name == f.text))
-                        .map_or(Ty::Unknown, |x| x.ty.clone());
+                    let t = self.checked_scene_field(base.text, *f);
                     return self.walk_segments(t, &segs[1..], text, p.0.range().0, write);
                 }
                 Def::Asset(AssetKind::Sprite) => {
@@ -161,8 +157,12 @@ impl<'a> Checker<'a, '_> {
         } else {
             if builtins::value(base.text).is_none() {
                 self.unknown(base);
-            } else if write && segs.is_empty() && builtins::READ_ONLY.contains(&base.text) {
-                self.report_at(Code::BuiltinReadonly, p.0, &[("place", base.text)]);
+            } else {
+                // `camera.x` resolves as the name `camera` does (expr.rs).
+                self.out.resolutions.insert(key, Resolution::Builtin);
+                if write && segs.is_empty() && builtins::READ_ONLY.contains(&base.text) {
+                    self.report_at(Code::BuiltinReadonly, p.0, &[("place", base.text)]);
+                }
             }
             if let Some(PlaceSeg::Field(f)) = segs.first()
                 && let Some(t) = builtins::member(base.text, f.text)
@@ -171,8 +171,12 @@ impl<'a> Checker<'a, '_> {
             }
             ty = Ty::Unknown;
         }
-        ty = self.walk_segments(ty, &segs, text, p.0.range().0, write);
-        ty
+        // A place's type entry is its base's, as its resolution is
+        // (program.rs), so the effects pass need not work it out again.
+        if ty.is_known() {
+            self.out.expr_types.insert(key, ty.clone());
+        }
+        self.walk_segments(ty, &segs, text, p.0.range().0, write)
     }
 
     /// Whether a place of base type `ty` with segments `segs` passes through
@@ -223,7 +227,7 @@ impl<'a> Checker<'a, '_> {
                             &[("place", upto), ("protocol", &p)],
                         );
                     }
-                    self.member_type(&ty, f.text)
+                    self.checked_member(&ty, *f)
                 }
                 PlaceSeg::Index(e) => {
                     self.expr(*e);

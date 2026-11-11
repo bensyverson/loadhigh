@@ -136,8 +136,9 @@ impl Scope<'_, '_> {
                 | Def::Module
                 | Def::Imported => return unknown(),
             },
-            // The checker records no resolution for `self`, `camera` or
-            // `it` as a place's base (write.rs ▸ place).
+            // `self` and `camera` as a place's base resolve as built-ins
+            // (write.rs ▸ place); `it`, and a field read or hole's base,
+            // may have no resolution.
             Some(Resolution::Builtin) | None => match (base, self.actor, self.it()) {
                 ("self", Some(a), _) => (None, Ty::Kind(a.into()), steps),
                 ("camera", _, _) => (
