@@ -923,7 +923,7 @@ Rulings ▸ Forty-sixth round 11 makes `let (a, b) = (1, 2)` D-ANNOTATION-NEEDED
 
 **Applied 2026-11-11 (leaf `pwSnlo`, rulings ▸ Forty-eighth round 3; 03 ▸ Revision 69, 08 ▸ Revision 66):** with no written type, `let (a, b, c) = (x, y, z)` binds each name as `let a = x` would (tuples.rs ▸ destructured_locals), a literal component making a literal-only local; `let (a, b) = (1, 2)` is two `u8` locals, no longer D-ANNOTATION-NEEDED (the test `forty_sixth_types.rs` ▸ a_destructured_tuple_literal_needs_an_annotation became a_destructured_tuple_literal_is_two_locals, with the reason); annotated `v2` or `vel2`, it destructures that vector as before. 03 and `ldh help types` say, in Ben's words, that abc is not a tuple, it's three variables.
 
-### 302. Is a vector with a scalar typed by 04 §6's row now? (found 2026-11-11, leaf `pwSnlo`, building rulings ▸ Forty-eighth round 2)
+### 302. Is a vector with a scalar typed by 04 §6's row now? (found 2026-11-11, leaf `pwSnlo`, building rulings ▸ Forty-eighth round 2) — ruled 2026-11-11 (rulings ▸ Forty-ninth round 21)
 
 04 §6 has a row "`v2` or `vel2` with a scalar: `*`, `/` on both components by the scalar rows; `Dir` is a unit `v2` here", but the Forty-eighth round ruled only `v2 ± v2` and a tuple operand, and the brief said to build no row the ruling lacks. Built: `pos * 2`, `2 * pos`, `pos / 2`, `sp * 0.5` and `d * 16` with a `Dir` are untyped (Unknown), so `let b: bool = pos * 2` checks clean and `pos + d * 16` is untyped as a whole. `scalar / v2` and `scalar - v2` are leaf `1RMWGH`'s question, not this one. Options: (a) **type the row as written: `v2 * s`, `s * v2` and `v2 / s` a `v2` and the same for `vel2`, each component by the scalar row with `s` (D-MIXED-WIDTH where a component's row is an error, `sp * n` with `n: u8`), and `Dir * s` a `v2` whose components take `s`'s row with an `i8`**; (b) as built. **Recommendation: (a)**: the row is in the design, the corpus writes `pos + d * 16` throughout, and an untyped product hides every error past it.
 
@@ -1021,15 +1021,15 @@ The grammar's `if let` takes one binding (`if_let: "if" "let" pattern "=" (expr 
 
 `finally` is a clause of `race` and `par` only, so a proc, a task or a plain block has no way to say "run this however I leave". Ben finds Swift's `guard` "extremely useful, and can be paired with `defer`". Options: (a) **`finally { … }` after any block-bodied statement and as the last clause of a proc's or task's body**, running on every exit (`return`, `break`, `continue`, `goto`, an abort of the trail, a kill), under `finally`'s existing rules (it may not wait; it runs before the leaving code continues); (b) a `defer { … }` statement, Swift's, run at the end of the enclosing block in reverse order; (c) as designed. **Recommendation: (a), after edition 1's interpreter runs tasks**: one word and one set of rules instead of two, and the place a reader looks for cleanup is the end of the block; (b)'s reverse-order stack is more machinery than a game script needs. It is additive.
 
-### 270. Is `%` on fixed point an error, and under which code? (found 2026-11-11, leaf `BrXUtN`) — built provisionally as (a)
+### 270. Is `%` on fixed point an error, and under which code? (found 2026-11-11, leaf `BrXUtN`) — built provisionally as (a) — ruled 2026-11-11 (rulings ▸ Forty-ninth round 3)
 
 04 ▸ 6's first table gives `+ - * / %` a common type, so `fx % fx` has one, `fx`; but its rounding table defines `%` only for integers (integer `/`: "`%` takes the dividend's sign"), and no part says what a fixed-point remainder is. `ldh-tables` refuses it (`binop` ▸ `ArithError::RemOnFixed`), so the interpreter would stop on a line `ldh check` passed: until this leaf the checker typed `a % b` on two `fx` as `fx`, silently. No ruling names it (searched: the rulings log and this file for `%` on fixed point; question 50 ruled the bitwise operators only). Options: (a) **D-TYPE-MISMATCH at the first fixed-point operand, `expected an integer in operand of %, found fx (a)`, with no fix, as question 50 ruled for `& | ^`; `x %= e` is refused only where `x` is fixed point, since it runs in `x`'s type**; (b) define it: the truncating remainder of the two raw values in the common type (`a - trunc(a / b) * b`, exact, the dividend's sign), so `angle % 360.0` wraps a fixed-point angle; (c) a code of its own, say D-REM-FIXED, with a remedy naming `floor` or an integer cast. **Recommendation: (a)**: a fixed-point remainder is rare in a Game Boy game (an angle is a `u8`, 256 to a turn, 04 ▸ 6 ▸ Byte angles), `(x as i16) % 8` says what it does, and (a) needs no new code or table row. Built as (a) (04 Revision 46, 08 Revision 62; `crates/ldh-check/src/binary.rs` ▸ `integer_operands`; tests `crates/ldh-check/tests/it/number_tables.rs`); (b) would also need a row in 04's rounding table and `ldh-tables`' `binop`.
 
-### 271. Does D-SHADOWS-BUILTIN cover a record's or a protocol's field? (found 2026-11-11, leaf `QOglyj`) — built as (a)
+### 271. Does D-SHADOWS-BUILTIN cover a record's or a protocol's field? (found 2026-11-11, leaf `QOglyj`) — built as (a) — ruled 2026-11-11 (rulings ▸ Forty-ninth round 4)
 
 02 ▸ Reserved words guards the built-in names from being shadowed and (Revision 21) says "a field named like a global built-in is not yet refused". An actor's or a scene's field is read bare in its owner's bodies (03 ▸ Scopes and names: "inside an actor: fields, then the enclosing module"), so `ticks: u16 = 0` there hides the global `ticks`, and in an actor `pos: v2` its own `pos`: those are now refused (`field ticks shadows the built-in ticks`, at the field's name; `crates/ldh-check/src/items.rs` ▸ `fields_shadow_builtins`, tests `crates/ldh-check/tests/it/shadows_builtin_fields.rs`). A record's field is never read bare, only through a dot (`run.ticks`), and neither is a protocol's through a reference (`m.cell`); a conforming kind declares the field again itself, and that declaration is checked as the kind's. Neither part says whether such a field counts. Options: (a) **not refused: a field reached only through a dot hides nothing, so `record Run { ticks: u16 = 0 }` and `protocol Timed { ticks: u16 }` are clean**; (b) refused like an owner's field, for one rule everywhere ("no declaration may be named like a built-in"). **Recommendation: (a)**: the rule exists so a bare name always means the built-in, and a dotted name never was the built-in; refusing it would rule out natural names (`line`, `ticks`) for data that cannot be confused. Built as (a): ldh-check refuses neither. 02 Revision 21's "not yet refused, leaf `QOglyj`" is now untrue for an owner's field and needs a revision (02 was being edited by another agent on 2026-11-11, so this leaf left it).
 
-### 272. How is an `inout` argument the callee only reads reported, and how is an actor argument checked against the callee's facts? (found 2026-11-11, leaf `FsvTEA`)
+### 272. How is an `inout` argument the callee only reads reported, and how is an actor argument checked against the callee's facts? (found 2026-11-11, leaf `FsvTEA`) — ruled 2026-11-11 (rulings ▸ Forty-ninth round 5 and 6)
 
 03 ▸ Callables ▸ Parameters ▸ Exclusivity: "an `inout` or actor-reference argument may not overlap … any global, scene field or actor field the callee reads or writes". Built (08 Revision 63; `crates/ldh-check/src/effects/local_args.rs`, `by_value.rs`; tests `crates/ldh-check/tests/it/exclusivity_callee.rs`): an `inout` argument naming a place the callee *writes* other than through that parameter, its callees' included, is D-EXCLUSIVITY in the second wording, `p(&stats): stats is written by p, and stats is passed beside it`, as a by-value argument is. Two halves are not built, for two reasons.
 
@@ -1037,78 +1037,78 @@ The grammar's `if let` takes one binding (`if_let: "if" "let" pattern "=" (expr 
 
 (2) **An actor argument.** The effect facts name an actor's field by its kind however it is reached (`facts.rs` ▸ `Target::Field`), so a callee `hurt(e: Enemy)` that writes `e.hp` through its own parameter has the fact `Enemy.hp`, the same as one that writes `hp` of every enemy in a pool; checked against those facts, every call that passes an actor its callee writes would be refused. Options: (a) **give each body's facts a second set, the accesses not made through an actor parameter, carried through the call graph as `inout`'s `Param` is (a callee's access through its parameter becomes, at each call, an access through the argument passed: through the caller's own parameter if the argument is one, a foreign access otherwise), and check an actor argument against that set by what its parameter's type can reach (03: the whole actor through a kind; the protocol's and the root `Actor`'s fields through a protocol)**; (b) leave the actor half to the interpreter's dynamic check (03: "the interpreter also checks it dynamically"); (c) refuse conservatively from today's facts, which refuses almost every call that passes an actor. **Recommendation: (a)**, as its own leaf; it changes the facts the interpreter and backend read, so it wants the effects pass's owner.
 
-### 260. Does `while` take a chain of clauses, or `while let`? (found 2026-11-11, leaf `VFAGKn`, building rulings ▸ Forty-seventh round 9)
+### 260. Does `while` take a chain of clauses, or `while let`? (found 2026-11-11, leaf `VFAGKn`, building rulings ▸ Forty-seventh round 9) — ruled 2026-11-11 (rulings ▸ Forty-ninth round 2)
 
 Round 9 made the condition of an `if`, an `else if` and a `guard` a list of clauses (02 ▸ Notes, Revision 32); a `while` condition is still one expression, and a match arm's `if` guard and an `if` expression's condition too. Swift also chains `while let x = next(), x > 0 { … }`. Options: (a) **as built: `while` takes one expression**, and a loop that unwraps writes `loop { guard let x = next() else { break } … }`; (b) `while` takes the same clause list as `if`, its bindings fresh each iteration; (c) only `while let x = e`, one clause. **Recommendation: (a) until a program needs more**: no corpus program or design example wants it, `loop` with `guard` says the same in one more line, and (b) is additive later; a `while` bounded by `max N` (02 ▸ Notes) would also have to say whether a failed clause counts as an iteration.
 
-### 280. Does `b.alive` narrow `b`? (found 2026-11-11, leaf `U2NIKF`) — built provisionally as (a)
+### 280. Does `b.alive` narrow `b`? (found 2026-11-11, leaf `U2NIKF`) — built provisionally as (a) — ruled 2026-11-11 (rulings ▸ Forty-ninth round 7)
 
 Options: (a) **yes, as `b != none`**, since it is false for none and `K.alive` already guards a single kind; (b) no. **Recommendation: (a).**
 
-### 281. Is `kill self` an exit for flow typing? (found 2026-11-11, leaf `U2NIKF`) — built provisionally as (b)
+### 281. Is `kill self` an exit for flow typing? (found 2026-11-11, leaf `U2NIKF`) — built provisionally as (b) — ruled 2026-11-11 (rulings ▸ Forty-ninth round 8)
 
 04 says a slot killed in a trail runs none of its later trails that tick, but not whether the current trail stops at the statement (rulings ▸ Forty-eighth round 11 runs its `finally` there). Options: (a) it leaves, like `goto`, so `if b == none { kill self }` narrows what follows; (b) it does not. Built: (b), conservative. **Recommendation: say in 04 that the trail stops at its own `kill`, then (a).**
 
-### 282. Does a wait end the narrowing of a kind nothing kills? (found 2026-11-11, leaf `U2NIKF`) — built as (a)
+### 282. Does a wait end the narrowing of a kind nothing kills? (found 2026-11-11, leaf `U2NIKF`) — built as (a) — ruled 2026-11-11 (rulings ▸ Forty-ninth round 9)
 
 D-REF-ACROSS-WAIT judges only killable kinds. Options: (a) every narrowing ends at a wait, the letter of rulings ▸ Forty-seventh round 14; (b) only a killable kind's, to match D-REF-ACROSS-WAIT. Built: (a). **Recommendation: (b)**, one rule about what a wait can do to a reference.
 
-### 283. Does a handler's `when target != none` narrow a field in its body? (found 2026-11-11, leaf `U2NIKF`) — built as (a)
+### 283. Does a handler's `when target != none` narrow a field in its body? (found 2026-11-11, leaf `U2NIKF`) — built as (a) — ruled 2026-11-11 (rulings ▸ Forty-ninth round 10)
 
 A handler's body sees none of its owner's locals, so its `when` almost always tests a field, and a field is narrowed only within one statement. Options: (a) **no; bind the field to a local in the body**; (b) up to the body's first call or wait. Built: (a), so `when` narrows only locals such as event binders. **Recommendation: (a)**, the simplest to explain.
 
-### 284. Does `b == c` with `c` narrowed narrow `b`? (found 2026-11-11, leaf `U2NIKF`) — built as no
+### 284. Does `b == c` with `c` narrowed narrow `b`? (found 2026-11-11, leaf `U2NIKF`) — built as no — ruled 2026-11-11 (rulings ▸ Forty-ninth round 11)
 
 TypeScript's `===` does. **Recommendation: no**; it is rare and the test reads as a comparison.
 
-### 285. What survives a `par`? (found 2026-11-11, leaf `U2NIKF`) — built conservatively
+### 285. What survives a `par`? (found 2026-11-11, leaf `U2NIKF`) — built conservatively — ruled 2026-11-11 (rulings ▸ Forty-ninth round 12)
 
 After a `par` the walk keeps only narrowings that held at the end of every branch, though all branches finish. **Recommendation: keep it.**
 
-### 286. Does an assignment of a narrowed optional in a loop's body end the narrowing at the loop's top? (found 2026-11-11, leaf `U2NIKF`) — built as yes
+### 286. Does an assignment of a narrowed optional in a loop's body end the narrowing at the loop's top? (found 2026-11-11, leaf `U2NIKF`) — built as yes — ruled 2026-11-11 (rulings ▸ Forty-ninth round 13)
 
 At a loop's top, an assignment in the body of an optional-typed value counts as ending the narrowing even when that value is narrowed there (`d = c` under `if c != none`): a possible false "may be none". **Recommendation: accept it until a program shows it.**
 
-### 290. With an `emit`, is the first issuer of `suspend others` the first in walk order or the first in time? (found 2026-11-11, leaf `B1jbog`) — built as first in time
+### 290. With an `emit`, is the first issuer of `suspend others` the first in walk order or the first in time? (found 2026-11-11, leaf `B1jbog`) — built as first in time — ruled 2026-11-11 (rulings ▸ Forty-ninth round 14)
 
 Rulings ▸ Fourteenth round 3 makes the first issuer in walk order win. A handler an `emit` enters runs inside the emitting statement, so it can issue before an owner earlier in the walk reaches its own `suspend`. Built: the suspension already in force wins, and the later issuer is frozen at its statement and issues when the first ends. **Recommendation: as built**, since "in force" is what the ROM can test.
 
-### 291. What is a scalar before a vector under `/` or `-`? (found 2026-11-11, review rv22 M13, leaf `B1jbog`)
+### 291. What is a scalar before a vector under `/` or `-`? (found 2026-11-11, review rv22 M13, leaf `B1jbog`) — ruled 2026-11-11 (rulings ▸ Forty-ninth round 15)
 
 04 §6 gives `v2 * scalar` and `v2 / scalar`. `ldh check` accepts `64 / p`; the interpreter computed `p / 64`, and now stops with a typed Unsupported (`16 * d` is computed as `d * 16`). **Recommendation: D-TYPE-MISMATCH in the checker** (leaf `1RMWGH`), with the 04 §6 row saying so.
 
-### 292. At its own depth limit, ldh-check leaves the innermost name unresolved and reports nothing (found 2026-11-11, leaf `B1jbog`)
+### 292. At its own depth limit, ldh-check leaves the innermost name unresolved and reports nothing (found 2026-11-11, leaf `B1jbog`) — ruled 2026-11-11 (rulings ▸ Forty-ninth round 16)
 
 At exactly 256 nesting levels the checker stops resolving names and still reports no error, so the interpreter meets an unresolved name. **Recommendation: report the depth limit as a diagnostic** (leaf `1RMWGH`).
 
-### 293. Should ldh-check bound fn-call chains and race nesting? (found 2026-11-11, leaf `B1jbog`)
+### 293. Should ldh-check bound fn-call chains and race nesting? (found 2026-11-11, leaf `B1jbog`) — ruled 2026-11-11 (rulings ▸ Forty-ninth round 17)
 
 The interpreter's depth guard stops a chain of fns each calling the next near 60 levels and nested races near 160 (a debug build on a 2 MiB stack); the checker bounds neither. Options: (a) a checker bound both executors honor, stated in 04; (b) the interpreter's typed limit only. **Recommendation: (a) once the ROM's stack budget is known (Stage 4).**
 
-### 294. Should `emit` nesting count against the interpreter's depth guard? (found 2026-11-11, leaf `B1jbog`)
+### 294. Should `emit` nesting count against the interpreter's depth guard? (found 2026-11-11, leaf `B1jbog`) — ruled 2026-11-11 (rulings ▸ Forty-ninth round 18)
 
 It is bounded only by `EMIT_DEPTH` (64); 61 levels ran. The checker's emit depth and cycle bound (04 §3) is not built (leaf `1RMWGH`). **Recommendation: decide with that bound.**
 
-### 300. How is a `match` on a table's row written and judged? (found 2026-11-11, leaf `pwSnlo`, building rulings ▸ Forty-eighth round 21)
+### 300. How is a `match` on a table's row written and judged? (found 2026-11-11, leaf `pwSnlo`, building rulings ▸ Forty-eighth round 21) — ruled 2026-11-11 (rulings ▸ Forty-ninth round 19)
 
 `t.Row` is now a type (03 ▸ Tables, Revision 67), an enum of the table's row names, but no part says how a `match` names a row: qualified (`foe_kinds.SLIME => …`), with a leading dot (`.SLIME => …`, as an enum member is where the scrutinee's type names it), or both, nor whether such a match must be exhaustive over the rows. Built: a `match` whose scrutinee is a row judges neither its arms nor its exhaustiveness (patterns.rs ▸ match_stmt reads it against no type, and qualified_pattern.rs reads a table's name as a qualifier it does not judge), so neither spelling draws a false D-UNKNOWN-NAME and a missing row draws nothing. Options: (a) **both spellings, as for an enum: `foe_kinds.SLIME` anywhere and `.SLIME` where a row is expected, and exhaustive over the rows, with D-MATCH-NOT-EXHAUSTIVE's fix adding the missing rows**; (b) qualified only, exhaustive; (c) as built: not judged. **Recommendation: (a)**: 03 calls the row names an implicit enum, and an enum's spelling and exhaustiveness are what an author will reach for; it needs the row names in `TableSig` (today only their count).
 
-### 301. Where its record is expected, does a row stand for its row? (found 2026-11-11, leaf `pwSnlo`, building rulings ▸ Forty-eighth round 21)
+### 301. Where its record is expected, does a row stand for its row? (found 2026-11-11, leaf `pwSnlo`, building rulings ▸ Forty-eighth round 21) — ruled 2026-11-11 (rulings ▸ Forty-ninth round 20): option (a), as built
 
 Before `t.Row` was built a row name was typed as the row record, so `let s: Stats = foes.SLIME` copied the row and checked clean (`review_r24_probes.rs` ▸ guard_tuples_rows_and_indexes_are_not_mismatches pins it). With rows a type of their own, that line is a row where a record is expected. Built: accepted where the record is the table's own row record (mismatch.rs), as before; a record of another type is D-TYPE-MISMATCH. Options: (a) **as built: a row reads as its row where its record is expected**, as it reads its fields (`foes.SLIME.hp`); (b) D-TYPE-MISMATCH, remedy `foes[foes.SLIME]`, so a row is only ever an enum value. **Recommendation: (a)**: it is the reading `foes.SLIME.hp` already makes, it changes no program, and the copy is the one 03 ▸ Records already describes; (b) is the stricter spelling if Ben prefers rows to read only as numbers.
 
-### 310. Should D-NEVER-NONE offer a fix? (found 2026-11-11, leaf `VFAGKn`, building rulings ▸ Forty-eighth round 26) — built as no fix
+### 310. Should D-NEVER-NONE offer a fix? (found 2026-11-11, leaf `VFAGKn`, building rulings ▸ Forty-eighth round 26) — built as no fix — ruled 2026-11-11 (rulings ▸ Forty-ninth round 22)
 
 Ben's rule is "if we *can* offer a fixit, we should" (rulings ▸ Forty-seventh round 1), and removing a test that is always true cannot change what the program does. But the rewrite is structural: `if b != none { X } else { Y }` becomes `X` lifted out of its block (and `Y` deleted), `b == none` the reverse, `let s = b` becomes every `s` renamed to `b`; `ldh fix` (crates/ldh-fix) has no edit that lifts a block. Options: (a) **as built: no fix, the remedy says what to remove**; (b) a fix for the forms that are one span (`let s = b else { … }` → `let s = b`, `let b,` dropped from a chain of clauses, `b != none &&` dropped from an `&&` chain), applied by default, and none for an `if` whose block would be lifted; (c) all forms, the block lifted and reindented. **Recommendation: (b) with the Stage 5 lint verb**, which needs the same rewrites for `!= none` → `if let b` (rulings ▸ Forty-eighth round 22).
 
-### 311. Is a `match` with a `none =>` arm on a value known to exist D-NEVER-NONE? (found 2026-11-11, leaf `VFAGKn`) — built as not judged
+### 311. Is a `match` with a `none =>` arm on a value known to exist D-NEVER-NONE? (found 2026-11-11, leaf `VFAGKn`) — built as not judged — ruled 2026-11-11 (rulings ▸ Forty-ninth round 23)
 
 `match b { none => { … } k => { … } }` where `b` is narrowed or a plain `Ball` has a `none =>` arm that never runs, the same mistake as `if b == none` (rulings ▸ Forty-eighth round 26 names tests and unwraps only). Options: (a) **D-NEVER-NONE at the `none` pattern, `so none => never matches`, remedy `drop the none arm`**; (b) as built: not judged. **Recommendation: (a)**, one rule for every form that asks whether a known value is none; it needs the flow state at the `match`'s subject, which optional_flow.rs ▸ match_stmt has.
 
-### 312. May `let b` unwrap a field or a top-level `var`? (found 2026-11-11, leaf `VFAGKn`, building rulings ▸ Forty-seventh round 8) — built as refused (D-UNWRAP-NOT-LOCAL)
+### 312. May `let b` unwrap a field or a top-level `var`? (found 2026-11-11, leaf `VFAGKn`, building rulings ▸ Forty-seventh round 8) — built as refused (D-UNWRAP-NOT-LOCAL) — ruled 2026-11-11 (rulings ▸ Forty-ninth round 24)
 
 `if let target { target.vx = 1 }` with `target` a field or a top-level `var`: the ruling says `let b` unwraps "the optional `b`", and 03 ▸ Optional references narrows a field only within one statement, because anything (a callee, a handler, another owner) may write it between statements, so `target` read again in the block may be none. Options: (a) **as built: refused, remedy `bind a new name: if let t = target { … }`**; (b) allowed, meaning `if let target = target` with a fresh local named like the field (a shadow of the field, which D-SHADOWS-FIELD refuses for a `let`); (c) allowed and narrowed for the block, unsoundly. **Recommendation: (a)**: (b) is the Swift reading but needs a second exception to the shadow rules, and (c) breaks 03's reason for narrowing a field within one statement only.
 
-### 313. Is the unwrapped `b` of `if let b` the reference type or the optional narrowed? (found 2026-11-11, leaf `VFAGKn`) — built as the optional narrowed
+### 313. Is the unwrapped `b` of `if let b` the reference type or the optional narrowed? (found 2026-11-11, leaf `VFAGKn`) — built as the optional narrowed — ruled 2026-11-11 (rulings ▸ Forty-ninth round 26)
 
 The brief said "typed as the reference by check.rs". Built instead: `b` keeps its type `Ball?` and the flow walk narrows it, exactly as after `if b != none` (check.rs gives a narrowed `b` no type of its own either). So a wait ends the unwrap and an access after it is D-OPTIONAL-UNCHECKED with the wait named, a recheck there is legal, and D-REF-ACROSS-WAIT (which judges references that are not optional) never fires on it: one mistake, one diagnostic. Typed as `Ball`, the same access would be D-REF-ACROSS-WAIT only where `Ball` can be killed, and silent elsewhere, and a recheck after the wait would be D-NEVER-NONE (a plain `Ball` cannot be none), against Forty-eighth round 26 ("after a wait the value is optional again"). Options: (a) **as built**; (b) typed as the reference within the clause's scope, with D-REF-ACROSS-WAIT owning the wait. **Recommendation: (a)**. Either way check.rs still accepts a `Ball?` where a `Ball` is expected (`take(b)` unchecked is silent), a gap this leaf did not open: where the flow walk is silent, the argument is not judged.
