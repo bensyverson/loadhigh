@@ -936,3 +936,15 @@ Rulings ▸ Forty-sixth round 11 makes `let (a, b) = (1, 2)` D-ANNOTATION-NEEDED
 ### 232. What does a declared name used as a palette color report? (found 2026-11-11, review rv20 F6) — ruled 2026-11-11 (rulings ▸ Forty-seventh round 3): D-TYPE-MISMATCH; applied by leaf `MhSE3w` (08 ▸ Revision 59)
 
 ### 233. Do uses of a refused built-in type's name report? (found 2026-11-11, review rv20 Q1) — ruled 2026-11-11 (rulings ▸ Forty-seventh round 2): they go quiet; applied by leaf `MhSE3w` (08 ▸ Revision 59)
+
+### 234. Are unit 6's diagnostics reported at every use, or once per cause? (found 2026-11-11, review rv21)
+
+D-OPTIONAL-UNCHECKED fires at each unchecked access of a name, D-SCENE-NOT-CURRENT at each `Level.won` in an actor, D-TILE-AT-TILESETS at each `tile_at(m, …)` in a proc; 08 Revisions 57 and 58 say "at each place", and 08's style guide rule 3 says one diagnostic per cause. Options: (a) as built: each place is an edit the author must make (an unchecked access), so each is its own cause; (b) once per name per item (optional), once per actor and field (scene), once per handle and callable (tiles), the message counting the other places. **Recommendation: (a) for D-OPTIONAL-UNCHECKED**, where one narrowing may not cover every access, **and (b) for the other two**, where one change (where the actor is spawned, which maps are passed) cures every place.
+
+### 235. What does D-TEMPLATE-HOLE-NOT-ADDRESSABLE's remedy say for a top-level or field-default template? (found 2026-11-11, review rv21 F8)
+
+The remedy `let d = atk * 2 first` cannot be followed for a top-level `var` or `let` template (the `let` is D-LET-NOT-CONSTANT) or a field default (no statement stands before it). Options: (a) **a second wording there**: `keep the value in a var, update it where atk changes, and name the var in the hole`; (b) as built. **Recommendation: (a)**, the form D-TASK-WITHOUT-AWAIT's top-level remedy already takes (08 Revision 47).
+
+### 236. What does D-OPTIONAL-UNCHECKED's remedy say for a parameter or a declared optional? (found 2026-11-11, review rv21 F8)
+
+For `b: Ball?` the remedy `if let b = …` becomes `if let b = b`, which is D-SHADOWS-LOCAL, and for a spawned local the same. Options: (a) **`if b != none { … }`, or bind a new name, `if let s = b { … }`**, where no spawn expression is at hand, and `let b = spawn … else { … }` only at a spawn; (b) as built. **Recommendation: (a)**.
