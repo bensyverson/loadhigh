@@ -19,7 +19,7 @@ tune a sounding note's pitch without restarting it, and stop a voice:
   sound.pitch(36)              a pitch: 36 semitones above C1, middle C
 A pitch is a u16 in 256ths of a semitone. Tone holds the duty, the volume
 envelope (Env: level 0 to 15, way, pace) and a length; a new volume needs
-a new strike. Every value is clamped to its range, so no call stops a game.
+a new strike. Every value is clamped to its range, so no value stops a game.
 
 A scene that plays voices itself owns them, and says so as a setting:
   voices pulse1, wave      or  voices all

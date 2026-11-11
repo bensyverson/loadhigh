@@ -5,8 +5,8 @@ What checks also fits the machine; ldh budget shows how close you are.
   ldh budget               every budget, per scene
   ldh budget --wram        RAM: 8,192 bytes for vars, scene fields, pools
   ldh budget --oam         sprite objects: 40 on screen, 10 on one line
-  ldh budget --writes      background writes per tick: 170 bytes, each
-                           write costing its length + 5
+  ldh budget --writes      background writes per tick: 170 bytes; a write
+                           costs its length + 5, and a tick 8 more
   ldh budget --rom         ROM by bank;  --vram  tile memory
   ldh budget --cycles      an upper bound on a tick's time, shown against
                            the frame with a 60% headroom line

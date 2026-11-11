@@ -636,3 +636,27 @@ The Fortieth round 12 refuses "two locals of one name in one scope", and 03 ▸ 
 ### 126. Should a part's enum named alone move to D-TYPE-AS-VALUE? (found 2026-11-10, leaf `pdoED6`, applying rulings ▸ Fortieth round 14)
 
 The Fortieth round 14 refuses an enum's or union's bare name as a value "as a part's enum now is". A part's enum alone (`let x: u8 = lead.Hat`) is D-UNKNOWN-NAME, `lead.Hat is not declared; nearest: lead.hat`, with a remedy naming the type (08 ▸ D-UNKNOWN-NAME, Revision 34). For a declared enum `Mood`, "Mood is not declared" would be false, so the ruling is built as a new code, D-TYPE-AS-VALUE, `Mood is the enum Mood, a type, not a value`. Options: (a) **leave the two as they are**: the part's wording stays D-UNKNOWN-NAME, since `lead.Hat` is reached through a sprite and suggests the field `lead.hat`; (b) move the part's enum to D-TYPE-AS-VALUE (`lead.Hat is the enum of part hat, a type, not a value`, remedy `write the part, lead.hat, or one of its variants, lead.Hat.bare`), so one slip has one code. **Built: (a)**, since it changes nothing built. **Recommendation: (b)**: the same slip should read the same, and D-UNKNOWN-NAME's "not declared" is false for a part's enum too.
+
+### 127. Does `on hit` fire in every tick of an overlap, or once when it begins? (found 2026-11-10, review of `5f747fd`, the help pages)
+
+Two parts disagree. 08's L-HIT-EDGE-WANTS-LEVEL row (and the catalog, so `ldh help L-HIT-EDGE-WANTS-LEVEL`) says "on hit fires when an overlap begins, so a hero still touching when invuln ends is not hurt again". 04 §3 ▸ Collision pairs enters `on hit` handlers in phase 4 for each overlapping pair and names no edge; 01's Pong ball guards its `on hit Paddle` with "only while moving toward it", which makes sense only if the hit fires again; the S2 interpreter fires on every overlapping tick (`spikes/s2/interp.py`), and the frozen `r19-kill` trace has every pair hitting every tick. Options: (a) **every tick the pair overlaps**, what the executors' model and the fixtures do; the lint's row is rewritten (its advice becomes the opposite: a handler that wants one hit per touch needs a guard or a kill); (b) once per touch, an edge the runtime tracks per pair, which costs a bit per pair and changes the frozen traces. **Built:** the help pages (`ldh help events`, trap 1 of `ldh help traps`) say (a), and `events` no longer lists the lint until this is ruled. **Recommendation: (a)**: it is what is frozen, it needs no per-pair state, and the trap page already teaches the guard.
+
+### 128. How is the cartridge's save memory written in the `game` header? (found 2026-11-10, leaf `0qr9f8`)
+
+05 ▸ Save/SRAM writes `game { sram: 8k }`, which does not parse, and no part gives the value's unit or legal sizes. The help pages write `sram: 8192`, which checks, as any number does. Options: (a) **a byte count from the sizes the MBC offers (8192, 32768)**, checked against the target profile; (b) a suffix literal `8k`, new syntax for one field. **Recommendation: (a)**, with a code for a size no cartridge has; correct 05.
+
+### 129. Is `has_save` a proc? (found 2026-11-10, review of `5f747fd`)
+
+05 ▸ Save/SRAM calls `save`, `restore` and `has_save` "`std` procs", which under 03 ▸ Where a proc may be called makes `if has_save(0) { … }` D-PROC-IN-EXPRESSION; 08's L-SAVE-WITHOUT-HAS remedy says "test has_save(0) first", and the checker types it as a `bool` read (`builtins.rs`). **Recommendation:** `has_save` is a pure read, legal in any expression; `save` and `restore` are procs. Correct 05's sentence.
+
+### 130. Is an event declared, and how are its values typed? (found 2026-11-10, review of `5f747fd`)
+
+01 gives only `emit Event(args)` and `on Event(args)`. No part says whether an event needs a declaration, what types `on Scored(points)` gives `points`, or what happens when two `emit`s of one name pass different types or counts. The checker accepts any. The help page says "An event needs no declaration". **Recommendation:** no declaration; each binder takes the type of the matching `emit` argument, and `emit`s of one name that disagree in count or type are refused at the later one (a new code).
+
+### 131. What is an actor's `pal`, and what does it do on the DMG? (found 2026-11-10, leaf `0qr9f8`)
+
+03 lists `pal` among an actor's built-in fields and 09 says "sprites take `pal` per actor", but no part gives its type (`palette`? `palette?`, with `none` for the sheet's own?) or says what a DMG build does with it (OBP0 or OBP1, a shade map as `bg.pal` is, or nothing). 09 Revision 17 says only that it "is not changed by this revision". The help pages leave `pal` unexplained. **Recommendation:** decide with the GBC build; until then say in 03 that `pal` is a `palette?` that edition 1 checks and the DMG ignores.
+
+### 132. What are the signatures of `shown` and `played`? (found 2026-11-10, leaf `0qr9f8`)
+
+07 ▸ `ldh test` names `shown` and `played` as test observables, and D-TEST-ONLY now guards them, but no part gives their arguments or results, and `builtins.rs` gives them no signature. The tests help page leaves them out. **Recommendation:** state them in 07 beside `scroll_x_at` when the interpreter's test runner is built (leaf `7v8RO7`'s successors), since what the harness can observe decides them.

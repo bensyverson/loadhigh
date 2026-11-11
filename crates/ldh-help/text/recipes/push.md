@@ -14,7 +14,7 @@ actor Hero: Gridded 16x16 sprite hero {
   cell: Cell = Cell(x: 0, y: 0)
   on press right {
     let from = cell; let box = grid.push(self, Dir.right, yard)
-    if cell != from { undo.push(Move(from: from, box: box)) }
+    if cell != from { undo.push(Move(from: from, box: box)); await grid.slide(self, Dir.right, 8, box) }
   }
   on press b { if let m = undo.pop() { grid.place(self, m.from)
     if let c = m.box { grid.place(c, Cell(x: c.cell.x - 1, y: c.cell.y)) } } }
@@ -23,6 +23,6 @@ scene Level { map yard; wait press start; goto Level }
 start Level
 ```
 
-Run: ldh run push.ldh --logic-ticks 30 --keys "RIGHT@5 -RIGHT@6 B@20" --state
+Run: ldh run push.ldh --logic-ticks 60 --keys "RIGHT@5 -RIGHT@6 RIGHT@20 -RIGHT@21 B@40" --state
 Words: genre, sokoban, crate, grid, undo
 See also: actors, types

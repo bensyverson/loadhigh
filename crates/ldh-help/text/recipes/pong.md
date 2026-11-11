@@ -24,5 +24,5 @@ scene Play {
 start Play
 ```
 
-Run: ldh run pong.ldh --logic-ticks 240 --keys "UP@70 -UP@90" --shot pong.png
+Run: ldh run pong.ldh --logic-ticks 240 --keys "DOWN@70 -DOWN@100" --shot pong.png
 Words: genre, paddle, bounce, serve

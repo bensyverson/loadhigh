@@ -8,8 +8,8 @@ shade shows, in order:
   palette red (white, #fca, #a54, #000)    colors count on the GBC
 
 On the DMG a palette is a shade map: entry i is the gray that shade i
-shows. Only the four grays (white, lightgray, darkgray, black) are certain
-there. Names are lowercase letters, digits and _, and never dmg.
+shows. The four grays (white, lightgray, darkgray, black) are shades 0 to
+3; any other color shows as the shade of the nearest. Names are lowercase letters, digits and _, and never dmg.
 
   bg.pal = inverted        the background (and the fixed layer) now draws
                            through inverted; reading bg.pal gives it back
