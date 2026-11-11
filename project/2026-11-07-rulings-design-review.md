@@ -566,7 +566,7 @@ Ruled in conversation. Items 1 and 2 are leaf `szXrFg`; item 5 rides with leaf `
 
 ## Forty-sixth round: the questions checker gap units 3 to 5 raised (2026-11-11, twenty-fifth session)
 
-Ruled in conversation. Ben, on the items he did not ask about: "The rest: I like your recommendations". Not yet applied. Question 204 is still open: Ben asked whether tuples are implicit ("I like the idea that they are essentially strongly typed vectors under the hood"), was told a tuple is only ever a `v2` or a `vel2` typed by its context, and has not yet said yes to the recommendation.
+Ruled in conversation. Ben, on the items he did not ask about: "The rest: I like your recommendations". Not yet applied.
 
 1. **Question 181: a program's own `Dir` or `TileProps` is refused,** as `Choice` is (D-SHADOWS-BUILTIN); the tests that declare `enum Dir` are rewritten.
 2. **Question 190: a sprite's frames and its animations are two types, and an actor's `anim` is an optional animation of its kind's sprite,** untyped through a protocol as `frame` is.
@@ -581,3 +581,4 @@ Ruled in conversation. Ben, on the items he did not ask about: "The rest: I like
 
    > **Correction (2026-11-11, same session):** this item said "03 gave `.len` to tables only". That was wrong: 03 ▸ Arrays already says of `T[N]` that "`len` is a constant", and calls a sprite's frame list an array. The rule was in the design; the checker did not build it. The ruling stands, and the work is the checker's alone.
  The looping idiom is `hero.frames[k % hero.frames.len]`; a computed index stays an interpreter check.
+11. **Question 204: an operand gives a tuple its type.** In `pos + (4, -8)` the other operand's `v2` or `vel2` types the tuple, as the other operand types a literal (04 §6); a tuple of other than two components where a `v2` or `vel2` is expected is D-TYPE-MISMATCH; a destructuring of a tuple literal, `let (a, b) = (1, 2)`, is D-ANNOTATION-NEEDED. Ben asked whether tuples are implicit: "I like the idea that they are essentially strongly typed vectors under the hood". They are: a tuple is only ever a `v2` or a `vel2`, typed by its context (03 ▸ Composite types). Ben: "Yes, sounds good".
