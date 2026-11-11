@@ -774,3 +774,23 @@ With `proc step(x: u8)` and `use std.platformer { step }`, `step(3)` means the p
 ### 171. With two typings of a cycle of relays, which one do the binders take? (found 2026-11-11, review rv17) — ruled 2026-11-11 (rulings ▸ Forty-fourth round 6); as built
 
 `on A(x) { emit B(x) }`, `on B(y) { emit A(y) }`, `emit A(p)` (a `u8`) and `emit B(w)` (a `u16`): every binder `u8` or every binder `u16` both satisfy 04 ▸ Events' rule (each position typed by its earliest `emit` with a known value), and the checker takes the one its worklist reaches by visiting handlers in source order, so swapping the two relaying items moves the one D-EMIT-MISMATCH from `emit B(w)` to `emit A(p)` (`crates/ldh-check/tests/rv17_probes.rs` ▸ `two_fixed_points_give_one_mismatch_in_either_item_order`). Either way the program is refused once, at an `emit` that disagrees. Options: (a) **as built**, documented in 04 Revision 40; (b) prefer the typing grounded in the earliest typed `emit` that is not a relay, which is independent of where the handlers stand. **Recommendation: (a)**: both reports are true, the program must change either way, and (b) costs a second rule for a program that is wrong anyway.
+
+### 172. Which way does a nested array type read? (found 2026-11-11, review rv18)
+
+`var grid: u8[2][90]`: ldh-check reads it as 90 arrays of 2, so `grid[1][89]` is D-LITERAL-RANGE (since a constant index is checked, rulings ▸ Forty-third round 5) and `grid[89][1]` is clean; a C or Rust reader expects the opposite. No part gives a nested array type a meaning (05-kernel-racer ▸ RG-8). Options: (a) **the sizes read in the order the indexes are written**, so `u8[2][90]` is indexed `grid[i][j]` with `i < 2` and `j < 90`; (b) as built, the type read inside out. **Recommendation: (a)**: the declaration then looks like its use, and the corpus's two-level arrays can be checked against it (probe `a_two_level_array_is_read_outer_last` pins today's (b)).
+
+### 173. What is the typed index of an array of records longer than 256? (found 2026-11-11, review rv18)
+
+03 ▸ Arrays calls `arr.Index` "a `u8` the checker knows is `< len(arr)`". For `mobs: Mob[300]` ldh-check accepts `let i: mobs.Index = 299` and then `let b: u8 = i`. Options: (a) **the index is a `u16` when the array is longer than 256**, and every number rule reads it so; (b) an array of records longer than 256 has no typed index. **Recommendation: (a)**; WRAM rarely leaves room for such an array, but a table in ROM can be that long.
+
+### 174. May a program declare its own `Choice`? (found 2026-11-11, review rv18)
+
+`Choice` is the menu's built-in result union (04 ▸ Menus); a program's `union Choice { … }` checks clean and the built-in's variants stay beside the program's. **Recommendation:** refuse it as question 170's ruling refuses a name declared twice (D-MEMBER-TWICE, or D-SHADOWS-BUILTIN if that reads better at the declaration); a two-way door the integrator will take with leaf `Jo0dxB` unless Ben objects.
+
+### 175. Do `min`, `max` and `abs` of typed indexes keep the index type? (found 2026-11-11, review rv18)
+
+03 ▸ Arrays says arithmetic on a typed index yields a plain `u8`; `min(i, j)` of two indexes of one array is typed `foes.Index` as built, since the built-in's result takes its arguments' type. **Recommendation: as built**: the smaller or larger of two valid indexes is a valid index, and `abs` of one is itself.
+
+### 176. Has a scene's or an actor's field array of records a typed index? (found 2026-11-11, review rv18)
+
+03 ▸ Arrays gives one to "every named array of records"; ldh-check types it for a top-level `var` or `let` only, and `cur: squad.Index` with `squad` a scene field is D-UNKNOWN-NAME (`squad is not declared`, which leaf `kjpIxc` rewords). Options: (a) **top-level arrays only**, said in 03, since a field's array lives and dies with its owner and `Scene.squad.Index` would need a three-part type; (b) fields too. **Recommendation: (a)** until a program needs (b).
