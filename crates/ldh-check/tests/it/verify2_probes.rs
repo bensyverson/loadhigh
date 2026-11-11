@@ -407,7 +407,8 @@ fn nested_ifs_on_one_line(n: usize) -> String {
 }
 
 #[test]
-fn nested_statements_on_one_line_are_linear() {
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_nested_statements_on_one_line_are_linear() {
     let a = time(&nested_ifs_on_one_line(60));
     let b = time(&nested_ifs_on_one_line(240));
     let a = a.max(std::time::Duration::from_millis(2));
@@ -431,7 +432,8 @@ fn many_calls(n: usize) -> String {
 }
 
 #[test]
-fn many_calls_in_one_statement_are_linear_at_scale() {
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_many_calls_in_one_statement_are_linear_at_scale() {
     let a = time(&many_calls(1000));
     let b = time(&many_calls(4000));
     let a = a.max(std::time::Duration::from_millis(2));
@@ -455,7 +457,8 @@ fn deep_nest(n: usize) -> String {
 }
 
 #[test]
-fn a_deep_nest_is_linear_and_one_fix() {
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_a_deep_nest_is_linear_and_one_fix() {
     // The check is superlinear in nesting depth (capped at 256) with or
     // without the hoist (control_deep_fn_nest_timing); assert only that the
     // hoist's share stays a constant factor of the fn nest's cost.
@@ -479,7 +482,8 @@ fn a_deep_nest_is_linear_and_one_fix() {
 /// Control for the deep nest: the same nest of a fn, which no hoist
 /// reports. Not a finding by itself; it separates the hoist's cost.
 #[test]
-fn control_deep_fn_nest_timing() {
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_control_deep_fn_nest_timing() {
     let f = |n: usize| {
         deep_nest(n).replace("proc p(x: u8) -> u8 {\n  g = x\n", "fn p(x: u8) -> u8 {\n")
     };

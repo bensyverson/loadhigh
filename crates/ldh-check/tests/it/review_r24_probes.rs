@@ -346,7 +346,8 @@ fn probe_for_binder_named_like_a_member_binds() {
 /// Guard: a long array of members and many enums check in linear time
 /// (a rough bound: 8x the input costs well under 64x the time).
 #[test]
-fn guard_many_members_check_linearly() {
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_guard_many_members_check_linearly() {
     let make = |n: usize| {
         let mut s = String::new();
         for i in 0..n {

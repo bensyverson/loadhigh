@@ -22,7 +22,28 @@ echo "pre-commit: cargo clippy" >&2
 cargo clippy --quiet --workspace --all-targets -- -D warnings
 
 echo "pre-commit: cargo test" >&2
+# Build first so the timing is the suite alone. The warm suite must stay
+# under 30 s on a quiet machine (AGENTS.md ▸ Overview), and this warns when it
+# does not: a target, not a gate, as in gbcli (Ben, 2026-11-11). Agents
+# usually load the machine, so under load only a run past 60 s warns.
+cargo test --quiet --workspace --no-run
+cpus=$(getconf _NPROCESSORS_ONLN)
+if [ -r /proc/loadavg ]; then
+    load=$(cut -d' ' -f1 /proc/loadavg)
+else
+    load=$(sysctl -n vm.loadavg | awk '{print $2}')
+fi
+start=$(date +%s)
 cargo test --quiet --workspace
+elapsed=$(( $(date +%s) - start ))
+if awk "BEGIN { exit !($load <= $cpus / 2.0) }"; then
+    limit=30 state="on a quiet machine"
+else
+    limit=60 state="under load"
+fi
+if [ "$elapsed" -gt "$limit" ]; then
+    echo "pre-commit: WARNING: the test suite took $elapsed s $state (load $load on $cpus CPUs), over the $limit s limit. Find the slow tests with python3 -I scripts/suite_times.py and move them to the pre-release suite or speed them up" >&2
+fi
 
 # The prototype and analysis suites, until the Rust crates retire them
 # (project/2026-11-09-edition-1-plan.md ▸ What binds every leaf).

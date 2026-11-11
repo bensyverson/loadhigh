@@ -200,11 +200,13 @@ fn a_long_chain_types_its_last_binder() {
 }
 
 #[test]
-fn a_chain_of_relaying_actors_is_linear() {
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_a_chain_of_relaying_actors_is_linear() {
     grows_at_most(&chain_of_actors(500), &chain_of_actors(2000), 8.0);
 }
 
 #[test]
-fn a_chain_of_relaying_handlers_in_one_scene_is_linear() {
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_a_chain_of_relaying_handlers_in_one_scene_is_linear() {
     grows_at_most(&chain_in_one_scene(500), &chain_in_one_scene(2000), 8.0);
 }

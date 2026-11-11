@@ -44,7 +44,8 @@ fn time_lex_errors(n: usize) -> Duration {
 /// 6.5 s): validate.rs scanned every error for each item to find the
 /// items with one. Linear would take about 4 times; this allows 8.
 #[test]
-fn lex_errors_in_holes_parse_in_linear_time() {
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_lex_errors_in_holes_parse_in_linear_time() {
     let small = time_lex_errors(10_000);
     let large = time_lex_errors(40_000);
     let ratio = large.as_secs_f64() / small.as_secs_f64();

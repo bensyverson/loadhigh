@@ -192,7 +192,8 @@ fn time(src: &str) -> std::time::Duration {
 /// Twenty-fifth round 5: "Checking time is linear in program size".
 /// Low: a real sprite has tens of frames, not thousands.
 #[test]
-fn a_bare_frame_costs_no_scan_of_its_sprite() {
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_a_bare_frame_costs_no_scan_of_its_sprite() {
     let mk = |n: usize, bare: bool| {
         let frames: Vec<String> = (0..n).map(|i| format!("f{i}")).collect();
         let mut s = format!(

@@ -153,7 +153,8 @@ fn fan_in(n: usize) -> String {
 /// same handlers with `let y = x` for the emit) measures about that; the
 /// fan-in measured 9.3 times from 1,000 to 4,000 alone (debug build, M1).
 #[test]
-fn many_handlers_emitting_one_event_are_linear() {
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_many_handlers_emitting_one_event_are_linear() {
     let (a, b) = (time(&fan_in(1000)), time(&fan_in(8000)));
     eprintln!("1000: {a:?}  8000: {b:?}");
     assert!(
@@ -164,7 +165,8 @@ fn many_handlers_emitting_one_event_are_linear() {
 
 /// The control for the above: the same handlers without an emit are linear.
 #[test]
-fn many_handlers_without_an_emit_are_linear() {
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_many_handlers_without_an_emit_are_linear() {
     let control = |n| fan_in(n).replace("emit E(x)", "let y = x");
     let (a, b) = (time(&control(1000)), time(&control(8000)));
     eprintln!("1000: {a:?}  8000: {b:?}");
@@ -177,7 +179,8 @@ fn many_handlers_without_an_emit_are_linear() {
 /// An event that re-emits itself from its own handler, many times over,
 /// and a long cycle of handlers: both settle quickly.
 #[test]
-fn self_emitting_events_and_long_cycles_settle() {
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_self_emitting_events_and_long_cycles_settle() {
     let mut s = String::from("var w: u16 = 0\nscene S {\n");
     for i in 0..500 {
         s.push_str(&format!(
@@ -412,7 +415,8 @@ fn holes_in_a_top_level_let_are_judged_as_built() {
 
 /// Thousands of top-level lets with holes are linear.
 #[test]
-fn many_top_level_lets_with_holes_are_linear() {
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_many_top_level_lets_with_holes_are_linear() {
     let mk = |n: usize| {
         let mut s = String::from("var n: u8 = 0\n");
         for i in 0..n {

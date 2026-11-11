@@ -234,7 +234,8 @@ fn grows_at_most(small: std::time::Duration, large: std::time::Duration, factor:
 }
 
 #[test]
-fn normalization_is_linear_in_the_string() {
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_normalization_is_linear_in_the_string() {
     let mk = |n: usize| "e\u{301}\u{304b}\u{3099}A\u{30c}x".repeat(n);
     let (a, b) = (mk(20_000), mk(80_000));
     grows_at_most(
@@ -245,7 +246,8 @@ fn normalization_is_linear_in_the_string() {
 }
 
 #[test]
-fn checking_a_long_marked_string_is_linear() {
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_checking_a_long_marked_string_is_linear() {
     let mk = |n: usize| in_scene(&"e\u{301}\\u{3099}\u{304b}\u{3099}\\g{g}{ticks}".repeat(n));
     let (a, b) = (mk(2_000), mk(8_000));
     let run = |src: &str| {
