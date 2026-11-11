@@ -17,7 +17,7 @@ hole, copies whose first hole holds a body only a post-parse check judges
 brace escapes `\\{` and `\\}` around and inside the first hole and in the first
 string with no brace (BRACE_ESCAPES, BRACE_TEXT), asks
 ldh_grammar_check.check_code whether each is accepted, writes the sample as
-JSON lines, and runs `cargo test -p ldh-syntax --test drift -- --ignored`
+JSON lines, and runs `cargo test -p ldh-syntax --test it -- --ignored drift::`
 on it, which fails listing each program the two parsers judge differently.
 D-PATTERN-MISSING-PAYLOAD counts as accepted: it is ldh-check's, not the
 parser's. Exit status is cargo's. --keep DIR writes the sample to
@@ -281,17 +281,17 @@ def main(argv=None):
                 f.write(json.dumps({"name": name, "source": text, "accepts": ok, "python": message}) + "\n")
         print(f"{len(cases)} programs, {accepted} accepted by ldh_grammar_check; sample in {path}", flush=True)
         env = dict(os.environ, LDH_DRIFT_CASES=path)
-        cmd = ["cargo", "test", "--quiet", "-p", "ldh-syntax", "--test", "drift", "--"]
+        cmd = ["cargo", "test", "--quiet", "-p", "ldh-syntax", "--test", "it", "--"]
         if args.report:
             print("\n".join(compare_positions(path, env, cmd)))
-        return subprocess.call(cmd + ["--ignored", "the_parser_accepts"], cwd=REPO, env=env)
+        return subprocess.call(cmd + ["--ignored", "drift::the_parser_accepts"], cwd=REPO, env=env)
 
 
 def compare_positions(path, env, cmd):
     """Runs the drift test that writes Rust's first diagnostic per case, then compares it
     with the Python message in the sample at `path`: the --report lines."""
     rust_path = os.path.join(os.path.dirname(path), "drift-rust.jsonl")
-    status = subprocess.call(cmd + ["--ignored", "--exact", "write_the_first_diagnostic_of_each_case"],
+    status = subprocess.call(cmd + ["--ignored", "--exact", "drift::write_the_first_diagnostic_of_each_case"],
                              cwd=REPO, env=dict(env, LDH_DRIFT_RUST=rust_path))
     if status != 0:
         return [f"--report: cargo exited {status}; no comparison"]

@@ -103,7 +103,8 @@ fn ldh_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
 /// on every .ldh in the repo and on every truncation and line-deletion of
 /// each (error-recovered trees), plus depth-capped and trivia-only trees.
 #[test]
-fn cached_ends_match_a_scan_on_the_corpus_and_its_damage() {
+#[ignore = "pre-release: 14 s; an exhaustive scan of every corpus file and its damaged copies"]
+fn prerelease_cached_ends_match_a_scan_on_the_corpus_and_its_damage() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut files = Vec::new();
     ldh_files(&root.join("fixtures"), &mut files);

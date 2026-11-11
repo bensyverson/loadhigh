@@ -109,7 +109,7 @@ fn a_program_may_use_std_sequencer_without_std_sound() {
 /// program, as printed, its `use` lines included.
 #[test]
 fn the_parts_music_example_checks_clean() {
-    const PART: &str = include_str!("../../../project/design/05-kernel-sequencer.md");
+    const PART: &str = include_str!("../../../../project/design/05-kernel-sequencer.md");
     let section = PART
         .split("\n## What it looks like in a program\n")
         .nth(1)

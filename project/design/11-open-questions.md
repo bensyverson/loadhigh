@@ -751,26 +751,26 @@ With `proc step(x: u8)` and `use std.platformer { step }`, `step(3)` means the p
 
 **Applied 2026-11-11 (leaf `va2Fvz`, 08 ▸ D-TASK-WITHOUT-AWAIT and D-LET-NOT-CONSTANT ▸ Revision 47):** a task called in a hole of a top-level `let`'s or `var`'s template, bare or qualified, is D-TASK-WITHOUT-AWAIT with `; not fixable: await cannot stand inside an expression` and the remedy `call it in a task, keep its result in a var, and name the var in the hole`, no fix; a task that never waits draws neither, as in a body. With it, review rv17 F5 and F6: a qualified proc call in such a hole, and a proc in a hole of a top-level `var`'s template, are D-PROC-IN-EXPRESSION (both were silent). `const_let.rs` `calls_in_holes`; `crates/ldh-check/tests/forty_third_round.rs`, `tests/rv17_fixes.rs`, `tests/proc_in_hole.rs` (its test of the old D-LET-NOT-CONSTANT rewritten to the ruling). The survey changed no diagnostic.
 
-### 160. What type does `props_at` return, and what fields has `TileProps`? (found 2026-11-11, leaf `LbZ4Us`)
+### 160. What type does `props_at` return, and what fields has `TileProps`? (found 2026-11-11, leaf `LbZ4Us`) — ruled 2026-11-11 (rulings ▸ Forty-fourth round 2)
 
 05 writes `props_at(m: map, cx: i16, cy: i16) -> TileProps` and names five standard properties (`solid`, `oneway`, `hazard`, `pickup`, `exit`), and 09 lets a tileset's `tileprops` name others; no part says what `TileProps` holds, whether a property a map's tileset does not name is false or refused, or whether each is a `bool`. ldh-check counts and types `props_at`'s arguments and leaves its result Unknown, so `props_at(level, 1, 2).nosuch` is clean. **Recommendation:** a built-in record of `bool` fields, the five standard names plus every name any tileset's `tileprops` declares, all false where a tileset does not set them; an unknown property is then D-UNKNOWN-NAME with the nearest name.
 
-### 161. What does `center` take, and do `settile` and `center` have a result? (found 2026-11-11, leaf `LbZ4Us`)
+### 161. What does `center` take, and do `settile` and `center` have a result? (found 2026-11-11, leaf `LbZ4Us`) — ruled 2026-11-11 (rulings ▸ Forty-fourth round 3)
 
 05 writes `center(t, row)` with no types and `settile`'s result nowhere. ldh-check counts `center`'s two arguments and holds `t` to `text`, leaves `row` untyped, and gives neither call a result type. **Recommendation:** `row: u8` (a background row, 0 to 31), and both are statements with no value, so `let x = settile(…)` is refused as any proc's missing result would be.
 
-### 162. What are `held`, `pressed` and `released` as values? (found 2026-11-11, leaf `LbZ4Us`)
+### 162. What are `held`, `pressed` and `released` as values? (found 2026-11-11, leaf `LbZ4Us`) — ruled 2026-11-11 (rulings ▸ Forty-fourth round 4)
 
 04 §3 and 03 ▸ Numbers make each button's state a `bool` (`held.right as i8`), which ldh-check now types, with D-UNKNOWN-NAME and the nearest button for `held.nosuch`; nothing says what `held` alone is, so `let h = held` is untyped. **Recommendation:** no value: `held` alone is refused (D-TYPE-AS-VALUE's sense, "a set of buttons, read one of them"), until a program needs to pass the pad's state whole.
 
-### 163. Does a tileset have members other than its kinds? (found 2026-11-11, leaf `LbZ4Us`)
+### 163. Does a tileset have members other than its kinds? (found 2026-11-11, leaf `LbZ4Us`) — ruled 2026-11-11 (rulings ▸ Forty-fourth round 5)
 
 03 ▸ Asset handles calls a tileset an array of its kinds (`field_tiles[k]`), and ldh-check now types `level_tiles.door` as a `level_tiles.Tile` and refuses a name the tileset does not declare (D-UNKNOWN-NAME); an array has `len`, so `level_tiles.len` is refused today unless it is one of the kinds. **Recommendation:** no other members in edition 1; nothing in the corpus reads one.
 
-### 170. Is a top-level name declared twice refused? (found 2026-11-11, leaf `va2Fvz`)
+### 170. Is a top-level name declared twice refused? (found 2026-11-11, leaf `va2Fvz`) — ruled 2026-11-11 (rulings ▸ Forty-fourth round 1)
 
 `proc step(x: u8) {}` and `var step: u8 = 0` in one program, or two `record R`s, check clean: `symbols.rs` keeps one map of names and the later declaration wins, so which one a use means depends on item order, the fault question 155 fixed for a declared-and-imported name. Question 155's ruling says "as a name declared twice is", but nothing refuses that at the top level; D-MEMBER-TWICE covers the members of one owner. The same holds for a declaration named like a module's reach, `proc platformer` beside `use std.platformer`. Options: (a) **D-MEMBER-TWICE at the later, `step is named twice in the program`**, as question 155 now reports; (b) a new code. **Recommendation: (a)**, one code for a name bound twice in one namespace. The survey programs would show whether any program relies on it.
 
-### 171. With two typings of a cycle of relays, which one do the binders take? (found 2026-11-11, review rv17)
+### 171. With two typings of a cycle of relays, which one do the binders take? (found 2026-11-11, review rv17) — ruled 2026-11-11 (rulings ▸ Forty-fourth round 6); as built
 
 `on A(x) { emit B(x) }`, `on B(y) { emit A(y) }`, `emit A(p)` (a `u8`) and `emit B(w)` (a `u16`): every binder `u8` or every binder `u16` both satisfy 04 ▸ Events' rule (each position typed by its earliest `emit` with a known value), and the checker takes the one its worklist reaches by visiting handlers in source order, so swapping the two relaying items moves the one D-EMIT-MISMATCH from `emit B(w)` to `emit A(p)` (`crates/ldh-check/tests/rv17_probes.rs` ▸ `two_fixed_points_give_one_mismatch_in_either_item_order`). Either way the program is refused once, at an `emit` that disagrees. Options: (a) **as built**, documented in 04 Revision 40; (b) prefer the typing grounded in the earliest typed `emit` that is not a relay, which is independent of where the handlers stand. **Recommendation: (a)**: both reports are true, the program must change either way, and (b) costs a second rule for a program that is wrong anyway.

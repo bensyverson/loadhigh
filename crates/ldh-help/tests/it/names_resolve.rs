@@ -5,7 +5,7 @@
 //! `text/` is reachable through routing, so none sits unembedded or untested.
 //! `std` names wait for ldh-std; no text cites one yet.
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeSet;
 use std::fs;

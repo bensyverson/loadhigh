@@ -9,7 +9,7 @@
 
 use ldh_std::Module;
 
-const PART: &str = include_str!("../../../project/design/05-kernel-sequencer.md");
+const PART: &str = include_str!("../../../../project/design/05-kernel-sequencer.md");
 
 /// The `ldh` blocks between the heading `heading` and the next `## `
 /// heading, joined by one blank line.

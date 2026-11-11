@@ -5,7 +5,7 @@ Run (from the repo root):
       scripts/test_rev92_probes.py [OUT.jsonl]
 
 With OUT.jsonl it writes each case with Python's verdict, for
-`LDH_DRIFT_CASES=OUT.jsonl cargo test -p ldh-syntax --test drift -- --ignored`.
+`LDH_DRIFT_CASES=OUT.jsonl cargo test -p ldh-syntax --test it -- --ignored drift::`.
 """
 
 import json

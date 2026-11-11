@@ -2,7 +2,7 @@
 //! `tests/golden/`: a changed page is a changed expectation, reviewed in the
 //! diff.
 
-mod common;
+use crate::common;
 
 use std::fs;
 use std::path::Path;

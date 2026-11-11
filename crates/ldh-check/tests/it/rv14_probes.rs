@@ -151,7 +151,7 @@ fn c_eq_back_is_told_to_write_c_is_back() {
 /// second half: `act == .Back` on a menu's result is silent too).
 #[test]
 fn the_corpus_compares_no_choice_with_eq() {
-    let file = include_str!("../../../spikes/s4/round3-battle.ldh");
+    let file = include_str!("../../../../spikes/s4/round3-battle.ldh");
     assert!(
         !file.contains("act == back"),
         "round3-battle.ldh still compares a Choice with =="

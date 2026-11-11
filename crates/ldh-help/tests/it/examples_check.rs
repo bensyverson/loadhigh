@@ -9,7 +9,7 @@
 //! texts and their check sit side by side. Running each example's stated
 //! ticks waits for the interpreter (ldh-interp).
 
-mod common;
+use crate::common;
 
 use ldh_diag::{Diagnostic, Severity};
 use ldh_help::{Doc, Example, Role};

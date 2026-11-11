@@ -64,7 +64,7 @@ Under `-I` the current directory is not on `sys.path`, so `python -I -m unittest
 
 ## 2026-11-09 — The Write tool can turn a `\u` escape into its character
 
-Writing a Rust test with the literal `r#"\u2665"#` through the Write tool put the heart character itself in the file, so a test meant to hold a bad escape held a plain string and failed for the wrong reason (`crates/ldh-syntax/tests/lexer.rs`). The braced form `\u{2665}` survived. After writing escape-heavy text (LoadHigh strings, lexer tests), grep the file for the escape before trusting a red or green; fix it with `sed`.
+Writing a Rust test with the literal `r#"\u2665"#` through the Write tool put the heart character itself in the file, so a test meant to hold a bad escape held a plain string and failed for the wrong reason (`crates/ldh-syntax/tests/it/lexer.rs`). The braced form `\u{2665}` survived. After writing escape-heavy text (LoadHigh strings, lexer tests), grep the file for the escape before trusting a red or green; fix it with `sed`.
 
 ## 2026-11-09 — `../gbcli/target/release/gbcli` is stale, and an agent's open-question numbers collide
 
@@ -80,7 +80,7 @@ The release binary at `../gbcli/target/release/gbcli` was built on 2026-11-07 an
 
 ## 2026-11-09 — The drift test needs a name filter, and parallel agents collide on revision numbers
 
-`LDH_DRIFT_CASES=<file> cargo test -p ldh-syntax --test drift -- --ignored` also runs the `--report` test, which panics without `LDH_DRIFT_RUST`; add the filter `the_parser_accepts` before `--`. Separately, two agents editing one design part in parallel each took the next "Revision N" (03, 07, 08 all got two Revision 20s on 2026-11-09), and two agents adding a help code page each bumped `examples_check`'s page count to the same number; give each agent a revision number per part in the brief, or renumber at integration.
+`LDH_DRIFT_CASES=<file> cargo test -p ldh-syntax --test it -- --ignored` also runs the `--report` test, which panics without `LDH_DRIFT_RUST`; use `-- --ignored drift::the_parser_accepts`. Separately, two agents editing one design part in parallel each took the next "Revision N" (03, 07, 08 all got two Revision 20s on 2026-11-09), and two agents adding a help code page each bumped `examples_check`'s page count to the same number; give each agent a revision number per part in the brief, or renumber at integration.
 
 ## 2026-11-09 — A ruling can be ruled and not yet in the design parts
 
@@ -110,9 +110,9 @@ A commit that followed a one-line change in `crates/ldh-diag` ran past the Bash 
 
 `crates/ldh-help` renders a topic or recipe as title, then every prose line, then every code block, then `Run:`/`Codes:`/`See also:`, wherever the block sits in the `.md` file; a block mid-page leaves a double blank line and a lead-in like "as below:" dangling. Put each page's block after the prose, just before `Codes:`. Recipe lines are tight: with no prose a recipe's code may be 20 lines (header, blanks, `Run:` and `See also:` take 5; `Words:` is not printed).
 
-## 2026-11-10 — One more call in ldh-check's `Checker::call` overflows `tests/depth.rs`
+## 2026-11-10 — One more call in ldh-check's `Checker::call` overflows `tests/it/depth.rs`
 
-Adding a single helper call (with an `Option::flatten`) to the body of `Checker::call` in `crates/ldh-check/src/expr.rs` made `right_nested_calls_and_sums_check` abort with a stack overflow in debug builds, even with the helper `#[inline(never)]`: `call` recurses once per nested call, so its own frame is the budget. Put per-call bookkeeping in a callee that already runs out of line (`std_callee` in `std_members.rs`, leaf `5vUXyz`), not in `call`, and run `cargo test -p ldh-check --test depth` after touching it. Debug builds do not inline, so `#[inline(never)]` changes nothing: what costs is any new temporary in the body of a function on the nested-call cycle (`call`, `expecting_inner`, `binary_level`). Leaf `pdoED6` overflowed `g(g(…))` 600 deep by passing one more argument, `&args`, from `call` to an existing callee, and fixed it by running the check from `stmt` instead; a match arm that only forwards to a helper (`Expr::Field(f) => self.helper(f, want)?`) fit.
+Adding a single helper call (with an `Option::flatten`) to the body of `Checker::call` in `crates/ldh-check/src/expr.rs` made `right_nested_calls_and_sums_check` abort with a stack overflow in debug builds, even with the helper `#[inline(never)]`: `call` recurses once per nested call, so its own frame is the budget. Put per-call bookkeeping in a callee that already runs out of line (`std_callee` in `std_members.rs`, leaf `5vUXyz`), not in `call`, and run `cargo test -p ldh-check --test it depth::` after touching it. Debug builds do not inline, so `#[inline(never)]` changes nothing: what costs is any new temporary in the body of a function on the nested-call cycle (`call`, `expecting_inner`, `binary_level`). Leaf `pdoED6` overflowed `g(g(…))` 600 deep by passing one more argument, `&args`, from `call` to an existing callee, and fixed it by running the check from `stmt` instead; a match arm that only forwards to a helper (`Expr::Field(f) => self.helper(f, want)?`) fit.
 
 ## 2026-11-10 — The Rust parser's `nth` sees past a pending TERM, `at` and `eat` do not
 
@@ -120,7 +120,7 @@ In crates/ldh-syntax, `Parser::nth(0)` ignores TERMs while `kind()`, `at()` and 
 
 ## 2026-11-10 — `review_probes2`'s 256 nested calls run within a few KB of the test thread's stack
 
-`deep_expression_beyond_the_guard_gives_no_false_error` (crates/ldh-check/tests/review_probes2.rs) overflowed after a struct update, `Output { event_types: …, ..Default::default() }`, was written in `ldh_check::check`'s own frame: that frame sits under the whole walk, and the debug build needed between 2,097,152 and 2,105,000 bytes (`RUST_MIN_STACK=2105000 cargo test -p ldh-check --test review_probes2 deep_expression` passed, the default 2 MiB did not). Building the value in an out-of-line helper (`events::output_with_event_types`) fixed it. Not only `Checker::call`'s frame counts: anything live in `check`, `item` or `stmt` during the walk does. An overflow aborts the test binary without a `FAILED` line, so grep a run for `has overflowed`, not only `FAILED`. The margin is now bytes, not KB: one more `HashMap` field in `Symbols` (48 bytes; why so little costs so much is not measured) overflowed the same test on 2026-11-10 (leaf `Fu9zoe`), and widening an existing map's value instead fixed it; add no field to `Symbols` or `Output` without running it.
+`deep_expression_beyond_the_guard_gives_no_false_error` (crates/ldh-check/tests/it/review_probes2.rs) overflowed after a struct update, `Output { event_types: …, ..Default::default() }`, was written in `ldh_check::check`'s own frame: that frame sits under the whole walk, and the debug build needed between 2,097,152 and 2,105,000 bytes (`RUST_MIN_STACK=2105000 cargo test -p ldh-check --test it review_probes2::deep_expression` passed, the default 2 MiB did not). Building the value in an out-of-line helper (`events::output_with_event_types`) fixed it. Not only `Checker::call`'s frame counts: anything live in `check`, `item` or `stmt` during the walk does. An overflow aborts the test binary without a `FAILED` line, so grep a run for `has overflowed`, not only `FAILED`. The margin is now bytes, not KB: one more `HashMap` field in `Symbols` (48 bytes; why so little costs so much is not measured) overflowed the same test on 2026-11-10 (leaf `Fu9zoe`), and widening an existing map's value instead fixed it; add no field to `Symbols` or `Output` without running it.
 
 ## 2026-11-10 — `unittest -k` takes no `or`
 
@@ -128,7 +128,7 @@ In crates/ldh-syntax, `Parser::nth(0)` ignores TERMs while `kind()`, `at()` and 
 
 ## 2026-11-10 — A new code page touches four files; a probe script the gate cannot see; a per-`let` scan fails the gate
 
-A help code page under `crates/ldh-help/text/codes/` must also be listed in `crates/ldh-help/src/code_page.rs` ▸ `EXAMPLES`, counted in `tests/examples_check.rs`, and its row regenerated in `tests/golden/codes.txt`; new recipes likewise touch `src/recipe.rs`, `tests/routing.rs` and four goldens. Give one agent all of `crates/ldh-help` or name these files in both briefs. A Python probe file must be named `test_*.py` or the gate's `unittest discover -s scripts` never runs it (`rv12_probes.py` sat unseen for a session). And `tests/review_probes3.rs` times the checker on bodies of thousands of locals: a rule that scans a scope at every `let` (the first duplicate-local test, `a2f99e2`) passes an agent's quiet run and fails the gate under load, so index, never scan, in `bind` and `local`.
+A help code page under `crates/ldh-help/text/codes/` must also be listed in `crates/ldh-help/src/code_page.rs` ▸ `EXAMPLES`, counted in `tests/it/examples_check.rs`, and its row regenerated in `tests/golden/codes.txt`; new recipes likewise touch `src/recipe.rs`, `tests/it/routing.rs` and four goldens. Give one agent all of `crates/ldh-help` or name these files in both briefs. A Python probe file must be named `test_*.py` or the gate's `unittest discover -s scripts` never runs it (`rv12_probes.py` sat unseen for a session). And `tests/it/review_probes3.rs` times the checker on bodies of thousands of locals: a rule that scans a scope at every `let` (the first duplicate-local test, `a2f99e2`) passes an agent's quiet run and fails the gate under load, so index, never scan, in `bind` and `local`.
 
 ## 2026-11-10 — rule: `contextfill` inside a subagent can report the parent's fill
 

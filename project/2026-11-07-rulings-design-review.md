@@ -542,3 +542,14 @@ Ruled in conversation at the start of the session. Ben, on every item he did not
 8. **Question 141: as built.** Each format stands alone; a width, a zero-padded width and `+` take a number; `fx` takes `fx` or `px`; a value of unknown type is not judged.
 9. **Question 154: as built.** A top-level `let` may hold a template whose holes read a `var`; the holes are read where the template is shown.
 10. **Question 156: a task called in a hole of a top-level `let` is D-TASK-WITHOUT-AWAIT,** option (b), with the top-level remedy D-PROC-IN-EXPRESSION got.
+
+## Forty-fourth round: the questions the Forty-third round's builders raised (2026-11-11, twenty-fourth session)
+
+Ruled in conversation. Ben, on the items he did not speak to: "For the rest, I agree with your take". Applied by leaf `Jo0dxB` except item 6, which is as built.
+
+1. **Question 170: a top-level name declared twice is refused.** Ben: "I think shadowing is an anti-pattern, and we should error on it." D-MEMBER-TWICE at the later declaration, `step is named twice in the program`, as question 155's report reads; the same for a declaration named like a module's reach (`proc platformer` beside `use std.platformer`).
+2. **Question 160: `TileProps` is a built-in record of `bool` fields,** the five standard names plus every name any tileset's `tileprops` declares, false where a tileset does not set one; an unknown property is D-UNKNOWN-NAME with the nearest name.
+3. **Question 161: `center(t: text, row: u8)`, and `center` and `settile` have no result.**
+4. **Question 162: `held`, `pressed` and `released` alone are refused.** Ben: "Yes, because the program can always test the held members. I'm not sure why you'd ever need all states in one variable."
+5. **Question 163: a tileset has no members but its kinds** in edition 1.
+6. **Question 171: as built.** With two typings of a cycle of relays the program is refused once, at an `emit` that disagrees; which one follows source order (04 ▸ Events, Revision 40).
