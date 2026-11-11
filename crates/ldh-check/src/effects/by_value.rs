@@ -1,9 +1,16 @@
-//! Exclusivity for by-value arguments (rulings ▸ Twenty-eighth round 8,
-//! open question 38): a by-value argument to a `fn` or `proc` is not
-//! copied, so a call may not pass a place its callee writes, its callees'
-//! writes included. A task copies its by-value arguments at the call
-//! (rulings ▸ Thirty-third round 3, open question 66), so a task's call is
-//! never refused here.
+//! Exclusivity against the callee's writes: a by-value argument to a `fn`
+//! or `proc` is not copied (rulings ▸ Twenty-eighth round 8, open question
+//! 38), and an `inout` argument is written through its parameter (03 ▸
+//! Parameters ▸ Exclusivity), so a call may pass neither as a place its
+//! callee writes otherwise, its callees' writes included. A callee's
+//! writes through its own `inout` parameters are `Param` in its facts and
+//! overlap nothing here. A task copies its by-value arguments at the call
+//! (rulings ▸ Thirty-third round 3, open question 66), and takes no
+//! `inout` (D-INOUT-IN-TASK), so a task's call is never refused here. An
+//! `inout` argument overlapping a place the callee only reads, and an
+//! actor argument against the callee's facts, are not checked (open
+//! question 272; the facts name an actor's field by kind, so a write
+//! through the callee's own parameter would overlap its argument).
 //! D-EXCLUSIVITY in its second wording, at the call. A call exclusivity.rs
 //! already refused for overlapping arguments is left to it
 //! ([`CheckedProgram::exclusive_calls`]): one call, one D-EXCLUSIVITY.

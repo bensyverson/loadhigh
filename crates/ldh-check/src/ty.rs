@@ -1,6 +1,9 @@
-//! The types of design part 03, and the arithmetic result rules of 04 §6.
+//! The types of design part 03, and the arithmetic result rules of 04 §6,
+//! whose common types ldh-tables owns (table_types.rs).
 
 use std::fmt;
+
+use crate::table_types::common;
 
 /// An integer type: width and sign.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -44,24 +47,6 @@ impl IntTy {
     /// Every value of `self` is a value of `to`.
     pub fn fits_in(self, to: IntTy) -> bool {
         to.min() <= self.min() && self.max() <= to.max()
-    }
-
-    /// The next width up, keeping the sign; 32 bits stay (04 §6: they wrap).
-    fn widened(self) -> IntTy {
-        IntTy::new(self.signed, (self.bits * 2).min(32))
-    }
-
-    /// The common type of two integers (04 §6, the first two rows).
-    fn common(a: IntTy, b: IntTy) -> IntTy {
-        if a.signed == b.signed {
-            return IntTy::new(a.signed, a.bits.max(b.bits));
-        }
-        let (min, max) = (a.min().min(b.min()), a.max().max(b.max()));
-        if IntTy::I16.holds(min) && IntTy::I16.holds(max) {
-            IntTy::I16
-        } else {
-            IntTy::I32
-        }
     }
 }
 
@@ -293,22 +278,6 @@ pub enum ArithError {
     MixedWidth { int: Ty, fixed: Ty },
 }
 
-fn int_with_fixed(int: IntTy, fixed: &Ty) -> Result<Ty, ArithError> {
-    let ok = match fixed {
-        // An `i8` converts exactly into fx; a `u8` of 128 or more does not.
-        Ty::Fx => int == IntTy::I8,
-        _ => int.fits_in(IntTy::I16),
-    };
-    if ok {
-        Ok(fixed.clone())
-    } else {
-        Err(ArithError::MixedWidth {
-            int: Ty::Int(int),
-            fixed: fixed.clone(),
-        })
-    }
-}
-
 /// The exact value of `x op y` on two integer literals, where 04 §6 defines
 /// it without the context's type: `/` truncates toward zero and `%` takes
 /// the dividend's sign. None where it does not (a saturating operator,
@@ -371,25 +340,16 @@ pub fn arith(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
             };
             return arith(op, &Int(*t), &Int(lit));
         }
-        (Int(x), Int(y)) => {
-            let both_unsigned = !x.signed && !y.signed;
-            match op {
-                Arith::Sub if both_unsigned => {
-                    let w = x.bits.max(y.bits);
-                    Int(IntTy::new(true, (w * 2).min(32)))
-                }
-                Arith::Mul => Int(IntTy::common(*x, *y).widened()),
-                _ => Int(IntTy::common(*x, *y)),
-            }
+        // A literal beside a fixed-point operand is that operand's type.
+        (IntLit(_) | FixedLit, f @ (Fx | Px)) | (f @ (Fx | Px), IntLit(_) | FixedLit) => {
+            return common(op, f, f);
         }
-        (IntLit(_) | FixedLit, f @ (Fx | Px)) | (f @ (Fx | Px), IntLit(_) | FixedLit) => f.clone(),
         (FixedLit, FixedLit) => FixedLit,
         (IntLit(_), FixedLit) | (FixedLit, IntLit(_)) => FixedLit,
-        (Int(i), FixedLit) | (FixedLit, Int(i)) => int_with_fixed(*i, &Fx)?,
-        (Int(i), f @ (Fx | Px)) | (f @ (Fx | Px), Int(i)) => int_with_fixed(*i, f)?,
-        (Fx, Fx) => Fx,
-        (Fx | Px, Fx | Px) => Px,
-        _ => Unknown,
+        // A fixed-point literal beside an integer is an `fx`.
+        (i @ Int(_), FixedLit) => return common(op, i, &Fx),
+        (FixedLit, i @ Int(_)) => return common(op, &Fx, i),
+        (x, y) => return common(op, x, y),
     })
 }
 

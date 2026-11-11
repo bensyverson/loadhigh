@@ -10,6 +10,10 @@ pub struct Literal {
     pub raw: i64,
     /// False when rounding changed the value: W-INEXACT-LITERAL.
     pub exact: bool,
+    /// In 256ths, the other value beside the literal's exact one, which
+    /// rounding did not choose (W-INEXACT-LITERAL names it); `raw` when the
+    /// literal is exact.
+    pub neighbor: i64,
 }
 
 /// Why a literal's text has no value in the type.
@@ -53,14 +57,24 @@ pub fn fixed_literal(text: &str, ty: Scalar) -> Result<Literal, LiteralError> {
     let scale = 10i128.pow(head.len() as u32);
     let scaled = parse(head) * 256;
     let away = (scaled % scale) * 2 >= scale && !head.is_empty();
-    let magnitude = whole * 256 + scaled / scale + i128::from(away);
-    let raw = if negative { -magnitude } else { magnitude };
+    let toward = whole * 256 + scaled / scale;
+    let magnitude = toward + i128::from(away);
+    let signed = |m: i128| if negative { -m } else { m };
+    let raw = signed(magnitude);
     if raw < i128::from(ty.lo()) || raw > i128::from(ty.hi()) {
         return Err(LiteralError::OutOfRange);
     }
+    let exact = exact(&frac);
+    let other = match (exact, away) {
+        (true, _) => magnitude,
+        (false, true) => toward,
+        (false, false) => toward + 1,
+    };
     Ok(Literal {
         raw: raw as i64,
-        exact: exact(&frac),
+        exact,
+        // Within 1/256 of an in-range value, so well inside an i64.
+        neighbor: signed(other) as i64,
     })
 }
 
@@ -104,12 +118,21 @@ fn exact(frac: &str) -> bool {
 mod tests {
     use super::*;
 
-    fn lit(text: &str) -> Result<Literal, LiteralError> {
+    fn full(text: &str) -> Result<Literal, LiteralError> {
         fixed_literal(text, Scalar::Fx)
     }
 
-    fn ok(raw: i64, exact: bool) -> Result<Literal, LiteralError> {
-        Ok(Literal { raw, exact })
+    /// A literal's value and exactness; its neighbor has its own test.
+    fn ok(raw: i64, exact: bool) -> Result<(i64, bool), LiteralError> {
+        Ok((raw, exact))
+    }
+
+    fn lit(text: &str) -> Result<(i64, bool), LiteralError> {
+        full(text).map(|l| (l.raw, l.exact))
+    }
+
+    fn px(text: &str) -> Result<(i64, bool), LiteralError> {
+        fixed_literal(text, Scalar::Px).map(|l| (l.raw, l.exact))
     }
 
     #[test]
@@ -118,7 +141,7 @@ mod tests {
         assert_eq!(lit("0.001953125"), ok(1, false));
         assert_eq!(lit("-0.001953125"), ok(-1, false));
         assert_eq!(lit("1_000.5"), Err(LiteralError::OutOfRange));
-        assert_eq!(fixed_literal("1_000.5", Scalar::Px), ok(256_128, true));
+        assert_eq!(px("1_000.5"), ok(256_128, true));
     }
 
     #[test]
@@ -129,6 +152,18 @@ mod tests {
         // Just either side of a tie.
         assert_eq!(lit("0.0019531250000000000000000000000000001"), ok(1, false));
         assert_eq!(lit("0.0019531249999999999999999999999999999"), ok(0, false));
+    }
+
+    #[test]
+    fn the_neighbor_is_the_256th_rounding_did_not_choose() {
+        let n = |text| full(text).map(|l| l.neighbor);
+        assert_eq!(n("0.05"), Ok(12)); // 12.8/256 rounds to 13
+        assert_eq!(n("0.3"), Ok(76)); // 76.8 to 77
+        assert_eq!(n("-0.3"), Ok(-76));
+        assert_eq!(n("0.001953125"), Ok(0)); // a tie, rounded away
+        assert_eq!(n("0.0000000000000000000000000000000001"), Ok(1));
+        assert_eq!(n("-0.0000000000000000000000000000000001"), Ok(-1));
+        assert_eq!(n("0.25"), Ok(64)); // exact: the value itself
     }
 
     #[test]

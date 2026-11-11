@@ -326,15 +326,17 @@ fn mixed_remedies(body: &str) -> Vec<String> {
         .collect()
 }
 
+/// `f % n` left this list in leaf `BrXUtN`: `%` on fixed point is
+/// D-TYPE-MISMATCH at `f` (number_tables.rs), so the remedy it gave,
+/// `f % (n as fx)`, led to a line refused again.
 #[test]
 fn a_fixed_left_operand_stays_on_the_left_for_each_operator() {
-    let got = mixed_remedies("  f = f * n\n  f = f + w\n  f = f % n\n  let c = f < n\n");
+    let got = mixed_remedies("  f = f * n\n  f = f + w\n  let c = f < n\n");
     assert_eq!(
         got,
         [
             "f * (n as fx) (interpreter-checked), or use px",
             "f + (w as fx) (interpreter-checked), or use px",
-            "f % (n as fx) (interpreter-checked), or use px",
             "f < (n as fx) (interpreter-checked), or use px",
         ]
     );

@@ -345,6 +345,7 @@ impl<'a> Checker<'a, '_> {
         let fields: Vec<_> = item.fields().iter().filter_map(|f| f.name()).collect();
         let label = self.label.clone();
         self.names_twice(&fields, &label);
+        self.fields_shadow_builtins(&fields);
         for f in item.fields() {
             let ty = f.ty().map_or(Ty::Unknown, |t| self.resolve_type(t));
             if let (Some(d), Some(n)) = (f.default(), f.name()) {
@@ -360,6 +361,27 @@ impl<'a> Checker<'a, '_> {
         self.label = base;
         for s in item.script() {
             self.stmt(s);
+        }
+    }
+
+    /// D-SHADOWS-BUILTIN at each of the owner's `fields` that is named like
+    /// a built-in it would hide: an owner's bodies read its fields bare, so
+    /// `ticks: u16 = 0` hides the global `ticks` there, and in an actor
+    /// `pos: v2` its own `pos` (rulings ▸ Twenty-ninth round 10). A record's
+    /// field is reached through a dot and hides nothing (question 271).
+    /// Out of line, so `owner_body`'s frame stays as it was (tests/depth.rs).
+    #[inline(never)]
+    fn fields_shadow_builtins(&mut self, fields: &[ldh_syntax::ast::Name<'a>]) {
+        for n in fields {
+            if self.guards(n.text) {
+                let decl = format!("field {}", n.text);
+                self.report(
+                    Code::ShadowsBuiltin,
+                    n.token.start,
+                    n.token.end(),
+                    &[("decl", &decl), ("name", n.text)],
+                );
+            }
         }
     }
 

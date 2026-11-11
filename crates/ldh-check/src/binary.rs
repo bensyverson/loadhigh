@@ -129,24 +129,39 @@ impl<'a> Checker<'a, '_> {
                 return Ty::Bool;
             }
         };
-        if is_bitwise(op) {
+        if is_bitwise(op) || op == BinOp::Rem {
             let op_text = b.op_token().map_or("", |t| t.text(b.0.source));
             let operands = [
                 (b.lhs().map(|e| e.syntax()), &l),
                 (b.rhs().map(|e| e.syntax()), &r),
             ];
-            if !self.bitwise_operands(op_text, operands) {
+            if !self.integer_operands(op, op_text, operands) {
                 return Ty::Unknown;
             }
         }
         self.mixed(b, &l, &r, arith_op)
     }
 
-    /// Whether both operands of bitwise operator `op` (spelled `op`, or its
-    /// compound form `&=`) take bits; if not, D-TYPE-MISMATCH on the first
-    /// that does not (04 ▸ 6), so two wrong operands report once.
-    pub fn bitwise_operands(&mut self, op: &str, operands: [(Option<Node<'a>>, &Ty); 2]) -> bool {
-        let wrong = operands.into_iter().find(|(_, t)| !takes_bits(t));
+    /// Whether both operands of `op` (spelled `op_text`, or its compound
+    /// form `&=`) are of a type it takes: a bitwise operator takes bits, and
+    /// `%` no fixed point, which 04 ▸ 6 gives no remainder. If not,
+    /// D-TYPE-MISMATCH on the first that is not, so two wrong operands
+    /// report once.
+    pub fn integer_operands(
+        &mut self,
+        op: BinOp,
+        op_text: &str,
+        operands: [(Option<Node<'a>>, &Ty); 2],
+    ) -> bool {
+        let takes = |t: &Ty| {
+            if op == BinOp::Rem {
+                !is_fixed(t)
+            } else {
+                takes_bits(t)
+            }
+        };
+        let wrong = operands.into_iter().find(|(_, t)| !takes(t));
+        let op = op_text;
         match wrong {
             Some((Some(n), t)) => {
                 self.not_an_integer(op, n, t);
@@ -246,6 +261,11 @@ impl<'a> Checker<'a, '_> {
 /// must be integers (04 ▸ 6).
 pub fn is_bitwise(op: BinOp) -> bool {
     matches!(op, BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor)
+}
+
+/// A fixed-point operand, typed or a literal.
+fn is_fixed(t: &Ty) -> bool {
+    matches!(t, Ty::Fx | Ty::Px | Ty::FixedLit)
 }
 
 /// Whether a bitwise operator takes an operand of type `t`: an integer, or

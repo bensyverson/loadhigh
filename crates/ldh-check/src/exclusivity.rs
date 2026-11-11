@@ -2,12 +2,13 @@
 //! `inout` argument, or an actor argument the callee writes, may not
 //! overlap another argument of the same call, except a by-value argument
 //! to a task, which the task copies at the call (rulings ▸ Thirty-third
-//! round 3). A by-value argument naming
-//! a place the callee writes is refused from the effect facts
-//! (effects/by_value.rs), which skips a call refused here; an `inout` or
-//! actor argument overlapping a global or field the callee reads or writes
-//! is not checked yet. Each argument binds its parameter by label or else
-//! by position (arg_binding.rs ▸ param_for).
+//! round 3). A by-value or `inout` argument naming a place the callee
+//! writes is refused from the effect facts (effects/by_value.rs), which
+//! skips a call refused here; an `inout` argument overlapping a place the
+//! callee only reads, and an actor argument overlapping a field the callee
+//! reads or writes, are not checked yet (open question 272). Each argument
+//! binds its parameter by label or else by position (arg_binding.rs ▸
+//! param_for).
 
 use std::collections::HashMap;
 

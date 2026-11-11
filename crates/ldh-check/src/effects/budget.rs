@@ -14,24 +14,26 @@
 //! trails' writes in the same tick, a scene's worst `animtiles` tick (08's
 //! `plus 69`), `text`, writes made in a called proc, writes to a `double`
 //! map. They need the
-//! write-queue shaping function and the cost model of the target profile
-//! (06 ▸ The target seam), which come with `ldh-target` in stage 3.
+//! write-queue shaping function and the rest of the target profile's cost
+//! model (06 ▸ The target seam).
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{ItemKind, Node, Stmt, StmtKind};
+use ldh_target::WriteBudget;
 
 use super::body::{Body, BodyKind};
 use super::callables::head;
 use super::local::Local;
+use crate::check_sources::DEFAULT_TARGET;
 use crate::program::CheckedProgram;
 
-/// The `dmg` profile's budget B, per-entry charge E and group header H
-/// (04 ▸ 7; 06 ▸ The target seam). Provisional here: they belong to
-/// `ldh-target`'s profile, which stage 3 builds.
-const B: u32 = 170;
-const E: u32 = 5;
-const H: u32 = 8;
+/// The budget B, per-entry charge E and group header H (04 ▸ 7; 06 ▸ The
+/// target seam), from the profile of the target the checker checks for, as
+/// voices.rs reads its voices.
+fn figures() -> &'static WriteBudget {
+    &DEFAULT_TARGET.profile().write_budget
+}
 
 /// One write's size: bytes and queue entries.
 #[derive(Clone, Copy, Default)]
@@ -42,7 +44,7 @@ struct Size {
 
 impl Size {
     fn charge(self) -> u32 {
-        self.bytes + self.entries * E
+        self.bytes + self.entries * figures().entry
     }
 }
 
@@ -120,7 +122,7 @@ impl<'a> Budget<'_, 'a> {
                 let Some(size) = self.size(n) else { return t };
                 let sum = t.sum + size.charge();
                 // The tick's writes share one group header.
-                if sum + H > B && !t.exempt && !self.reported {
+                if sum + figures().group_header > figures().budget && !t.exempt && !self.reported {
                     self.reported = true;
                     let d = self.report(n, size);
                     self.out.push(d);
@@ -155,7 +157,8 @@ impl<'a> Budget<'_, 'a> {
                 format!("{f} {}", args.split(',').next().unwrap_or("").trim())
             });
         let (bytes, entries) = (size.bytes.to_string(), size.entries.to_string());
-        let total = (size.charge() + H).to_string();
+        let f = figures();
+        let total = (size.charge() + f.group_header).to_string();
         self.body.at(
             Code::WritesExceedBudget,
             n,
@@ -163,10 +166,10 @@ impl<'a> Budget<'_, 'a> {
                 ("stmt", &stmt),
                 ("bytes", &bytes),
                 ("entries", &entries),
-                ("e", &E.to_string()),
-                ("h", &H.to_string()),
+                ("e", &f.entry.to_string()),
+                ("h", &f.group_header.to_string()),
                 ("total", &total),
-                ("b", &B.to_string()),
+                ("b", &f.budget.to_string()),
             ],
         )
     }

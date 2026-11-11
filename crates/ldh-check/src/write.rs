@@ -33,14 +33,18 @@ impl<'a> Checker<'a, '_> {
                 }
                 _ => self.expr(value),
             };
-            if binary::is_bitwise(op) {
+            if binary::is_bitwise(op) || op == BinOp::Rem {
                 let op_text =
                     a.0.tokens()
                         .find(|t| BinOp::of(t.kind).is_some())
                         .map_or("", |t| t.text(a.0.source));
-                self.bitwise_operands(
+                // `x %= e` runs in `x`'s type (04 ▸ 6, compound
+                // assignment), so only a fixed-point place has no remainder.
+                let v = if op == BinOp::Rem { &Ty::Unknown } else { &v };
+                self.integer_operands(
+                    op,
                     op_text,
-                    [(Some(place.0), &target), (Some(value.syntax()), &v)],
+                    [(Some(place.0), &target), (Some(value.syntax()), v)],
                 );
             }
             return;
@@ -416,57 +420,34 @@ struct Fixed {
 /// What a fixed-point literal's text denotes.
 enum FixedValue {
     Rounded(Fixed),
-    /// Too large to hold in 256ths at all, so out of range for any type.
+    /// Outside `px`, the widest fixed-point type, so out of range for any.
     Huge,
 }
 
-/// Rounds a decimal literal, negated by any leading `-` (02 ▸ Literals:
-/// negative by unary minus), to 1/256, ties away from zero (03 ▸
-/// Numbers). None for text that is not a plain decimal, such as `-(0.5)`.
+/// A decimal literal, negated by any leading `-` (02 ▸ Literals: negative
+/// by unary minus), rounded by ldh-tables, which owns the rule (04 ▸ 6,
+/// literals). None for text that is not a plain decimal, such as `-(0.5)`.
 fn fixed_value(lit: &str) -> Option<FixedValue> {
-    let t = lit.replace('_', "");
-    let mut digits = t.trim();
+    let mut digits = lit.trim();
     let mut negative = false;
     while let Some(rest) = digits.strip_prefix('-') {
         negative = !negative;
         digits = rest.trim_start();
     }
-    let (int, frac) = digits.split_once('.').unwrap_or((digits, ""));
-    let all_digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
-    if !all_digits(int) || !all_digits(frac) || (int.is_empty() && frac.is_empty()) {
-        return None;
+    let text = if negative {
+        format!("-{digits}")
+    } else {
+        digits.to_owned()
+    };
+    match ldh_tables::fixed_literal(&text, ldh_tables::Scalar::Px) {
+        Ok(v) => Some(FixedValue::Rounded(Fixed {
+            num: v.raw,
+            neighbor: v.neighbor,
+            exact: v.exact,
+        })),
+        Err(ldh_tables::LiteralError::OutOfRange) => Some(FixedValue::Huge),
+        Err(_) => None,
     }
-    // Digits past the 15th cannot move a 256th, so the scale stays in i64.
-    let frac = &frac[..frac.len().min(15)];
-    let scale = 10i64.pow(frac.len() as u32);
-    let f: i64 = if frac.is_empty() {
-        0
-    } else {
-        frac.parse().ok()?
-    };
-    let int: i64 = if int.is_empty() {
-        0
-    } else {
-        int.parse().unwrap_or(i64::MAX)
-    };
-    let scaled = f * 256;
-    let (rem, frac256) = (scaled % scale, scaled / scale);
-    let Some(floor) = int.checked_mul(256).and_then(|w| w.checked_add(frac256)) else {
-        return Some(FixedValue::Huge);
-    };
-    // The magnitude's two neighbors; ties round away from zero.
-    let away = rem * 2 >= scale;
-    let (num, neighbor) = if away {
-        (floor + 1, floor)
-    } else {
-        (floor, floor + 1)
-    };
-    let sign = if negative { -1 } else { 1 };
-    Some(FixedValue::Rounded(Fixed {
-        num: sign * num,
-        neighbor: sign * neighbor,
-        exact: rem == 0,
-    }))
 }
 
 /// `n`/256 as an exact decimal.

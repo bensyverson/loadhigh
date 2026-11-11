@@ -77,6 +77,7 @@ mod stored_templates;
 mod strings;
 mod symbols;
 mod table;
+mod table_types;
 mod task_copy;
 mod tile_handles;
 mod tiles;
