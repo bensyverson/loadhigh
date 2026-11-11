@@ -97,15 +97,19 @@ fn a_scenes_map_named_from_outside_is_a_field_too() {
 }
 
 #[test]
-fn each_use_is_reported_naming_the_first_other_scene() {
+fn each_actor_and_field_is_reported_once_naming_the_first_other_scene() {
     let src = format!(
         "actor Coin 8x8 {{\n  every frame {{\n    Level.won = true\n    if Level.won {{ kill self }}\n  }}\n}}\n{LEVEL}scene Bonus {{\n  spawn Coin(pos: (8, 8))\n}}\nscene Extra {{\n  spawn Coin(pos: (8, 8))\n}}\n"
     );
     assert_eq!(
         all(&src),
+        // Once per actor and field since the Forty-seventh round 5 (leaf
+        // `UdWh4z`); it was at each use.
         vec![
-            refused("3:5", "Coin", "Bonus", "Level.won", "Level"),
-            refused("4:8", "Coin", "Bonus", "Level.won", "Level"),
+            refused("3:5", "Coin", "Bonus", "Level.won", "Level").replace(
+                "does not exist |",
+                "does not exist; and 1 more place in actor Coin |"
+            )
         ]
     );
 }

@@ -253,7 +253,10 @@ catalog! {
     SceneNotCurrent = "D-SCENE-NOT-CURRENT", Never,
         "{actor} can be spawned in {scene}, where {field} does not exist",
         "move the field to a program-wide var, or read it only from {owner}'s own code",
-        [("actor", "Coin"), ("scene", "Bonus"), ("field", "Level.won"), ("owner", "Level")];
+        [("actor", "Coin"), ("scene", "Bonus"), ("field", "Level.won"), ("owner", "Level")],
+        also "{actor} can be spawned in {scene}, where {field} does not exist; and {more} in {item}",
+        [("actor", "Coin"), ("scene", "Bonus"), ("field", "Level.won"), ("owner", "Level"),
+         ("more", "2 more places"), ("item", "actor Coin")];
     ProtocolFieldReadonly = "D-PROTOCOL-FIELD-READONLY", Never,
         "{place} is read-only through {protocol} (declared let)",
         "write it through the concrete kind, or drop let from the protocol",
@@ -475,7 +478,10 @@ catalog! {
     TileAtTilesets = "D-TILE-AT-TILESETS", Never,
         "{call}({map}, …): {map} can hold {options}; a tile kind needs one tileset",
         "split the set, or use props_at, which needs none",
-        [("call", "tile_at"), ("map", "m"), ("options", "level1 (tiles forest) and level2 (tiles cave)")];
+        [("call", "tile_at"), ("map", "m"), ("options", "level1 (tiles forest) and level2 (tiles cave)")],
+        also "{call}({map}, …): {map} can hold {options}; a tile kind needs one tileset; and {more} in {item}",
+        [("call", "tile_at"), ("map", "m"), ("options", "level1 (tiles forest) and level2 (tiles cave)"),
+         ("more", "2 more places"), ("item", "proc probe")];
     RasterTarget = "D-RASTER-TARGET", Never,
         "raster {raster} {target}: a band moves scroll.x, scroll.y or show",
         "name one of the targets listed",

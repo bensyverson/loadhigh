@@ -14,10 +14,20 @@
 //! (question 223): every later access to a name once it is tested in any
 //! other way (`if b == none { return }`, a `while`, `wait until`, a
 //! handler's `when`, `||`), once it is the value of `if let`, `let … else`
-//! or `match` or a `match` arm's binder, once it is assigned whole or passed as `&b`, and after an
-//! `if b != none` that has an `else`. Narrowing is not ended by a wait,
-//! which 03 says it should be ("not across a wait"; question 223), and a
-//! field, a `var` or a single kind's bare name is not judged.
+//! or `match` or a `match` arm's binder, once it is assigned whole or
+//! passed as `&b`, and after an `if b != none` that has an `else`. A
+//! condition tests a name it mentions other than as the base of a field
+//! read: `b.vx > 0` reads a field through `b` and is judged like any other
+//! read (review rv21 F1), while `b.alive`, `f(b)` and `b == c` test `b`.
+//! Narrowing is not ended by a wait, which 03 says it should be ("not
+//! across a wait"; question 223), and a field, a `var` or a single kind's
+//! bare name is not judged.
+//!
+//! What is read as checked, and why a local may be none, belong to its
+//! declaration, not its name (review rv21 F3, F4): two locals of one name
+//! stand only in sibling scopes, and the one a name means is found as
+//! literal_scan.rs finds it ([`Visible`]). A name no `let` or `var` of one
+//! name declares (a parameter, a binder) is keyed by its text.
 //!
 //! One walk over each item's tree, in source order.
 
@@ -26,37 +36,60 @@ use std::collections::{HashMap, HashSet};
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{
-    Arg, AssignStmt, BinOp, Expr, FieldExpr, IfExpr, Item, LetStmt, LitKind, Node, Place, PlaceSeg,
-    SpawnExpr, VarStmt, exprs_of,
+    Arg, AssignStmt, BinOp, Expr, FieldExpr, IfExpr, Item, LetStmt, LitKind, MatchStmt, Name, Node,
+    Place, PlaceSeg, SpawnExpr, VarStmt, exprs_of,
 };
 
+use crate::implicit::single_binder;
+use crate::literal_scan::{Visible, declared};
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::tile_handles::label;
 use crate::ty::Ty;
+
+/// The local a name means: the `let` or `var` declaring it, by the offset
+/// of its declaring name, or, for a name no such local holds (a parameter,
+/// a binder), the name itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Decl<'a> {
+    At(usize),
+    Name(&'a str),
+}
 
 struct Walk<'p, 'a> {
     program: &'p CheckedProgram<'a>,
     file: usize,
     item: Item<'a>,
-    /// Names read as checked from here to the end of the item.
-    silenced: HashSet<&'a str>,
+    /// Locals read as checked from here to the end of the item.
+    silenced: HashSet<Decl<'a>>,
     /// Why a local may be none, where a spawn bound it.
-    reasons: HashMap<&'a str, String>,
+    reasons: HashMap<Decl<'a>, String>,
+    /// The locals visible at this point of the walk.
+    visible: Visible<'a>,
     out: Vec<Diagnostic>,
     depth: usize,
 }
 
-/// The names `e` mentions.
-fn mentions<'a>(e: Node<'a>) -> Vec<&'a str> {
+/// The names `e` tests: each it mentions, except as the base of a field
+/// read (`b.vx`); `b.alive` tests `b`. Iterative, as deep as `e` goes.
+fn tested<'a>(e: Node<'a>) -> Vec<&'a str> {
     let mut out = Vec::new();
-    let mut nodes = vec![e.node];
-    nodes.extend(e.node.descendants());
-    for d in nodes {
-        let n = Node::new(d, e.source);
+    let mut stack = vec![e];
+    while let Some(n) = stack.pop() {
         match n.kind() {
+            NodeKind::FieldExpr => {
+                let f = FieldExpr(n);
+                let read = matches!(f.base(), Some(Expr::Name(_)))
+                    && f.name().is_some_and(|w| w.text != "alive");
+                if !read {
+                    stack.extend(n.children());
+                }
+            }
             NodeKind::NameRef => out.extend(n.words().next().map(|w| w.text)),
-            NodeKind::Place => out.extend(n.words().next().map(|w| w.text)),
-            _ => {}
+            NodeKind::Place => {
+                out.extend(n.words().next().map(|w| w.text));
+                stack.extend(n.children());
+            }
+            _ => stack.extend(n.children()),
         }
     }
     out
@@ -107,8 +140,49 @@ impl<'a> Walk<'_, 'a> {
             return;
         }
         self.depth += 1;
+        self.enter(n);
         self.visit(n, narrowed);
+        self.leave(n);
         self.depth -= 1;
+    }
+
+    /// Opens the scope `n` opens, as literal_scan.rs ▸ scan does: a block
+    /// or a match arm, or a handler, which sees none of its owner's locals.
+    #[inline(never)]
+    fn enter(&mut self, n: Node<'a>) {
+        match n.kind() {
+            NodeKind::Block | NodeKind::Arm => self.visible.open(false),
+            NodeKind::Handler => self.visible.open(true),
+            _ => {}
+        }
+    }
+
+    /// Closes the scope `n` opened, or declares the local `n` declares.
+    #[inline(never)]
+    fn leave(&mut self, n: Node<'a>) {
+        match n.kind() {
+            NodeKind::Block | NodeKind::Arm | NodeKind::Handler => self.visible.close(),
+            _ => {
+                if let Some(name) = declared(n) {
+                    self.visible.declare(name.text, name.token.start);
+                }
+            }
+        }
+    }
+
+    /// The local `name` means here.
+    fn decl(&self, name: &'a str) -> Decl<'a> {
+        self.visible
+            .resolve(name)
+            .map_or(Decl::Name(name), Decl::At)
+    }
+
+    /// Reads the locals `names` mean here as checked.
+    fn silence(&mut self, names: impl IntoIterator<Item = &'a str>) {
+        for name in names {
+            let d = self.decl(name);
+            self.silenced.insert(d);
+        }
     }
 
     #[inline(never)]
@@ -121,60 +195,26 @@ impl<'a> Walk<'_, 'a> {
             | NodeKind::Trigger
             | NodeKind::IfLet
             | NodeKind::MatchStmt => {
-                // A test or a binding of each name the condition, value or
-                // scrutinee mentions: read as checked from here on.
-                for e in exprs_of(n) {
-                    self.silenced.extend(mentions(e.syntax()));
-                }
-                // A match arm's binder is typed as the scrutinee is, though
-                // its arm may exclude none (`none => …`, then `k => …`).
-                if n.kind() == NodeKind::MatchStmt {
-                    for d in n.node.descendants() {
-                        if d.kind == NodeKind::Pattern {
-                            let mut inner = vec![d];
-                            inner.extend(d.descendants());
-                            for i in inner {
-                                self.silenced
-                                    .extend(Node::new(i, n.source).words().map(|w| w.text));
-                            }
-                        }
-                    }
-                }
+                self.tests_and_binders(n);
                 self.children(n, narrowed);
             }
             NodeKind::LetStmt => {
-                let s = LetStmt(n);
-                if s.else_block().is_some()
-                    && let Some(v) = s.value()
-                {
-                    self.silenced.extend(mentions(v.syntax()));
-                }
+                self.let_else_value(n);
                 self.children(n, narrowed);
-                let name = s.pattern().map(|p| p.0.text().trim());
-                self.bound(name, s.value());
+                let s = LetStmt(n);
+                self.bound(s.pattern().and_then(single_binder), s.value());
             }
             NodeKind::VarStmt => {
                 let s = VarStmt(n);
                 self.children(n, narrowed);
-                self.bound(s.name().map(|n| n.text), s.value());
+                self.bound(s.name(), s.value());
             }
             NodeKind::Assign => {
-                let s = AssignStmt(n);
                 self.children(n, narrowed);
-                if let Some(p) = s.place()
-                    && p.segments().is_empty()
-                    && let Some(b) = p.base()
-                {
-                    self.silenced.insert(b.text);
-                }
+                self.assigned_whole(n);
             }
             NodeKind::Arg => {
-                let a = Arg(n);
-                if a.is_ref()
-                    && let Some(b) = a.place().and_then(|p| p.base())
-                {
-                    self.silenced.insert(b.text);
-                }
+                self.lent(n);
                 self.children(n, narrowed);
             }
             NodeKind::FieldExpr => {
@@ -197,39 +237,96 @@ impl<'a> Walk<'_, 'a> {
         }
     }
 
+    /// A `while`, a wait, a `when`, an `if let` or a `match`: a test or a
+    /// binding of each name its condition, value or scrutinee tests, read
+    /// as checked from here on. A match arm's binder is typed as the
+    /// scrutinee is, though its arm may exclude none (`none => …`, then `k
+    /// => …`); only the match's own arms bind, so a `let` in an arm's body
+    /// is judged (review rv21 F2). The helpers here run out of line, so
+    /// `visit`'s frame stays small (tests/it/depth.rs).
+    #[inline(never)]
+    fn tests_and_binders(&mut self, n: Node<'a>) {
+        for e in exprs_of(n) {
+            self.silence(tested(e.syntax()));
+        }
+        if let Some(m) = MatchStmt::cast(n) {
+            for p in m.arms().filter_map(|a| a.pattern()) {
+                let mut inner = vec![p.0.node];
+                inner.extend(p.0.node.descendants());
+                for i in inner {
+                    self.silence(Node::new(i, n.source).words().map(|w| w.text));
+                }
+            }
+        }
+    }
+
+    /// `let s = v else { }`: what `v` tests is read as checked.
+    #[inline(never)]
+    fn let_else_value(&mut self, n: Node<'a>) {
+        let s = LetStmt(n);
+        if s.else_block().is_some()
+            && let Some(v) = s.value()
+        {
+            self.silence(tested(v.syntax()));
+        }
+    }
+
+    /// `b = …`: `b` is read as checked.
+    #[inline(never)]
+    fn assigned_whole(&mut self, n: Node<'a>) {
+        if let Some(p) = AssignStmt(n).place()
+            && p.segments().is_empty()
+            && let Some(b) = p.base()
+        {
+            self.silence([b.text]);
+        }
+    }
+
+    /// `&b`: `b` is read as checked.
+    #[inline(never)]
+    fn lent(&mut self, n: Node<'a>) {
+        let a = Arg(n);
+        if a.is_ref()
+            && let Some(b) = a.place().and_then(|p| p.base())
+        {
+            self.silence([b.text]);
+        }
+    }
+
     fn children(&mut self, n: Node<'a>, narrowed: &[&'a str]) {
         for c in n.children() {
             self.node(c, narrowed);
         }
     }
 
-    /// Records why `name` may be none, where a spawn bound it.
-    fn bound(&mut self, name: Option<&'a str>, value: Option<Expr<'a>>) {
+    /// Records why the local declared by `name` may be none, where a spawn
+    /// bound it.
+    fn bound(&mut self, name: Option<Name<'a>>, value: Option<Expr<'a>>) {
         let (Some(name), Some(Expr::Spawn(s))) = (name, value) else {
             return;
         };
         let reason = spawn_reason(self.program, s);
-        self.reasons.insert(name, reason);
+        self.reasons.insert(Decl::At(name.token.start), reason);
     }
 
     /// `if c1 { … } else if c2 { … } else { … }`: each branch's block
     /// narrows the names its own condition tests with `!= none`.
     fn if_stmt(&mut self, n: Node<'a>, narrowed: &[&'a str]) {
-        let mut tested: Vec<&'a str> = Vec::new();
+        let mut tested_ne: Vec<&'a str> = Vec::new();
         let mut branch: Vec<&'a str> = Vec::new();
         let mut blocks = 0;
         for c in n.children() {
             if let Some(cond) = Expr::cast(c) {
                 branch.clear();
                 narrowed_by(cond, &mut branch);
-                let others: Vec<&'a str> = mentions(c)
+                let others: Vec<&'a str> = tested(c)
                     .into_iter()
                     .filter(|m| !branch.contains(m))
                     .collect();
-                self.silenced.extend(others);
+                self.silence(others);
                 let inner: Vec<&'a str> = narrowed.iter().chain(&branch).copied().collect();
                 self.node(c, &inner);
-                tested.extend(branch.iter().copied());
+                tested_ne.extend(branch.iter().copied());
             } else if c.kind() == NodeKind::Block {
                 blocks += 1;
                 let inner: Vec<&'a str> = narrowed.iter().chain(&branch).copied().collect();
@@ -242,7 +339,7 @@ impl<'a> Walk<'_, 'a> {
         // An `else` that leaves would narrow what follows by flow, which
         // 03 does not state: read as checked.
         if blocks > 1 {
-            self.silenced.extend(tested);
+            self.silence(tested_ne);
         }
     }
 
@@ -253,11 +350,11 @@ impl<'a> Walk<'_, 'a> {
         };
         let mut branch = Vec::new();
         narrowed_by(cond, &mut branch);
-        let others: Vec<&'a str> = mentions(cond.syntax())
+        let others: Vec<&'a str> = tested(cond.syntax())
             .into_iter()
             .filter(|m| !branch.contains(m))
             .collect();
-        self.silenced.extend(others);
+        self.silence(others);
         let inner: Vec<&'a str> = narrowed.iter().chain(&branch).copied().collect();
         let then = e.then_value().map(|t| t.syntax().range());
         for c in exprs_of(e.0) {
@@ -270,7 +367,8 @@ impl<'a> Walk<'_, 'a> {
     /// D-OPTIONAL-UNCHECKED at `field` read or written through `name`,
     /// whose type and resolution are keyed by `key`.
     fn judge(&mut self, key: Node<'a>, name: &'a str, field: &str, narrowed: &[&'a str]) {
-        if field == "alive" || narrowed.contains(&name) || self.silenced.contains(name) {
+        let decl = self.decl(name);
+        if field == "alive" || narrowed.contains(&name) || self.silenced.contains(&decl) {
             return;
         }
         let k = NodeKey::of(self.file, key);
@@ -286,10 +384,9 @@ impl<'a> Walk<'_, 'a> {
         if !inner.is_actor_ref() {
             return;
         }
-        let reason = self
-            .reasons
-            .get(name)
-            .cloned()
+        let spawned = self.reasons.get(&decl).cloned();
+        let reason = spawned
+            .clone()
             .unwrap_or_else(|| format!("its type is {ty}"));
         let (start, _) = key.range();
         let end = start + name.len();
@@ -300,8 +397,22 @@ impl<'a> Walk<'_, 'a> {
         )
         .expect("08's template, filled with its holes")
         .with_item(label(&self.item, start));
+        let d = match spawned {
+            Some(_) => d,
+            None => d.with_remedy(unspawned_remedy(name)),
+        };
         self.out.push(d);
     }
+}
+
+/// The remedy where no spawn bound `name` (a parameter, a declared
+/// `Ball?`), whose `if let {name} = …` would shadow it (rulings ▸
+/// Forty-seventh round 7): test it, or bind a name other than its own.
+fn unspawned_remedy(name: &str) -> String {
+    let new = if name == "s" { "t" } else { "s" };
+    format!(
+        "check it: if {name} != none {{ … }}, or bind a new name: if let {new} = {name} {{ … }}"
+    )
 }
 
 /// "spawn in shots can fail", or "spawn of Ball can fail" for a kind with
@@ -330,9 +441,11 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                 item,
                 silenced: HashSet::new(),
                 reasons: HashMap::new(),
+                visible: Visible::default(),
                 out: Vec::new(),
                 depth: 0,
             };
+            walk.visible.open(false);
             walk.node(Node::new(item.syntax(), item.source_text()), &[]);
             out.extend(walk.out);
         }

@@ -2,9 +2,10 @@
 //! 2): outside its scene a scene's field (`Level.won`, and `Level.map`,
 //! named under the same rule, 03 ▸ Asset handles) is legal only while that
 //! scene is current, and scene fields share the scene union's WRAM, so an
-//! actor that names one and can be live in another scene is refused, at
-//! each place it names one, naming the first such scene in declaration
-//! order.
+//! actor that names one and can be live in another scene is refused, once
+//! per actor and field at the first place it names it, counting the
+//! others (rulings ▸ Forty-seventh round 5), naming the first such scene
+//! in declaration order.
 //!
 //! Where a kind can be live is W-PARTS-SHARED's "can hold"
 //! (parts_shared.rs ▸ Facts::held, computed once per scene): the kinds a
@@ -20,7 +21,7 @@ use std::collections::HashMap;
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{Expr, FieldExpr, ItemKind, MapOf, Node, Place, PlaceSeg};
+use ldh_syntax::ast::{Expr, FieldExpr, Item, ItemKind, MapOf, Node, Place, PlaceSeg};
 
 use crate::parts_shared::Facts;
 use crate::program::{CheckedProgram, NodeKey, Resolution};
@@ -28,7 +29,9 @@ use crate::symbols::Def;
 use crate::tile_handles::label;
 
 /// The scene and field a node names from outside, `Level.won` as
-/// (`Level`, `won`), when its base resolves to a scene.
+/// (`Level`, `won`), when its base resolves to a scene that declares the
+/// field. A field it does not declare is D-UNKNOWN-NAME's alone (08 style
+/// rule 3; review rv21 F5).
 fn scene_field<'a>(
     program: &CheckedProgram<'_>,
     file: usize,
@@ -36,6 +39,13 @@ fn scene_field<'a>(
 ) -> Option<(&'a str, &'a str)> {
     let is_scene = |at: Node<'_>| {
         program.resolutions.get(&NodeKey::of(file, at)) == Some(&Resolution::Item(Def::Scene))
+    };
+    let declared = |scene: &str, field: &str| {
+        program
+            .symbols
+            .scenes
+            .get(scene)
+            .is_some_and(|fs| fs.iter().any(|f| f.name == field))
     };
     match n.kind() {
         NodeKind::Place => {
@@ -45,7 +55,8 @@ fn scene_field<'a>(
                 _ => return None,
             };
             is_scene(n).then_some(())?;
-            Some((n.words().next()?.text, field))
+            let scene = n.words().next()?.text;
+            declared(scene, field).then_some((scene, field))
         }
         NodeKind::FieldExpr => {
             let f = FieldExpr(n);
@@ -53,7 +64,8 @@ fn scene_field<'a>(
                 return None;
             };
             is_scene(base.0).then_some(())?;
-            Some((base.name()?.text, f.name()?.text))
+            let (scene, field) = (base.name()?.text, f.name()?.text);
+            declared(scene, field).then_some((scene, field))
         }
         NodeKind::MapOf => {
             let Some(Expr::Name(base)) = MapOf(n).base() else {
@@ -98,7 +110,11 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
             }
         }
     }
-    let mut out = Vec::new();
+    // Once per actor and field, at its first place in source order, the
+    // others counted (rulings ▸ Forty-seventh round 5): one change, where
+    // the actor is spawned or where the field lives, cures them all.
+    let mut causes: Vec<Cause<'_>> = Vec::new();
+    let mut index: HashMap<(&str, &str, &str), usize> = HashMap::new();
     for (file, item, n, scene, field) in uses {
         let Some(actor) = item.name().map(|n| n.text) else {
             continue;
@@ -109,21 +125,68 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
         else {
             continue;
         };
-        let (start, end) = n.range();
-        let named = format!("{scene}.{field}");
-        let d = Diagnostic::from_catalog(
-            Code::SceneNotCurrent,
-            program.files[file].span(start, end),
-            &[
-                ("actor", actor),
-                ("scene", other),
-                ("field", &named),
-                ("owner", scene),
-            ],
-        )
-        .expect("08's template, filled with its holes")
-        .with_item(label(&item, start));
-        out.push(d);
+        match index.get(&(actor, scene, field)) {
+            Some(&i) => causes[i].more += 1,
+            None => {
+                index.insert((actor, scene, field), causes.len());
+                causes.push(Cause {
+                    file,
+                    item,
+                    n,
+                    actor,
+                    scene,
+                    field,
+                    other,
+                    more: 0,
+                });
+            }
+        }
     }
-    out
+    causes.into_iter().map(|c| c.diagnostic(program)).collect()
+}
+
+/// One actor naming one scene's field: its first place and how many more.
+struct Cause<'a> {
+    file: usize,
+    item: Item<'a>,
+    n: Node<'a>,
+    actor: &'a str,
+    scene: &'a str,
+    field: &'a str,
+    other: &'a str,
+    more: usize,
+}
+
+impl Cause<'_> {
+    fn diagnostic(&self, program: &CheckedProgram<'_>) -> Diagnostic {
+        let (start, end) = self.n.range();
+        let named = format!("{}.{}", self.scene, self.field);
+        let span = program.files[self.file].span(start, end);
+        let args = [
+            ("actor", self.actor),
+            ("scene", self.other),
+            ("field", named.as_str()),
+            ("owner", self.scene),
+        ];
+        let d = if self.more == 0 {
+            Diagnostic::from_catalog(Code::SceneNotCurrent, span, &args)
+        } else {
+            let (more, item) = (more_places(self.more), format!("actor {}", self.actor));
+            let mut all = args.to_vec();
+            all.extend([("more", more.as_str()), ("item", item.as_str())]);
+            Diagnostic::from_catalog_also(Code::SceneNotCurrent, span, &all)
+        };
+        d.expect("08's template, filled with its holes")
+            .with_item(label(&self.item, start))
+    }
+}
+
+/// "1 more place", "2 more places": the others a once-per-cause
+/// diagnostic counts (rulings ▸ Forty-seventh round 5).
+pub(crate) fn more_places(n: usize) -> String {
+    if n == 1 {
+        "1 more place".to_owned()
+    } else {
+        format!("{n} more places")
+    }
 }

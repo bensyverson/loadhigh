@@ -247,7 +247,8 @@ impl<'p, 'a> Facts<'p, 'a> {
                     Some(Resolution::Item(Def::Asset(AssetKind::Map))) => {
                         out.maps.extend(self.map_index.get(name).copied());
                     }
-                    Some(Resolution::Item(Def::Const)) => self.array(name, out),
+                    // A whole `let` array is not a handle: D-TYPE-MISMATCH
+                    // (tiles.rs ▸ array_as_map; review rv21 F6).
                     Some(Resolution::Param) => {
                         let callable = ctx.name();
                         let at = self
@@ -315,35 +316,44 @@ impl<'p, 'a> Facts<'p, 'a> {
         }
     }
 
-    /// Each slot's maps, to a fixed point over the slots that feed it.
+    /// Each slot's maps, to a fixed point over the slots that feed it: a
+    /// worklist, so a slot is revisited only when a slot it feeds from
+    /// gains a map, and a chain of `n` parameters settles in `n` steps per
+    /// map (review rv21 F7).
     fn solve(&self) -> HashMap<Slot<'a>, BTreeSet<usize>> {
-        let mut direct: HashMap<Slot<'a>, Held<'a>> = HashMap::new();
+        let mut value: HashMap<Slot<'a>, BTreeSet<usize>> = HashMap::new();
+        // The slots each slot feeds.
+        let mut feeds: HashMap<Slot<'a>, Vec<Slot<'a>>> = HashMap::new();
         for (slot, srcs) in &self.sources {
-            let held = direct.entry(*slot).or_default();
+            let mut held = Held::default();
             for (ctx, e) in srcs {
-                self.held(*ctx, *e, held);
+                self.held(*ctx, *e, &mut held);
             }
+            for dep in held.slots {
+                feeds.entry(dep).or_default().push(*slot);
+            }
+            value.entry(*slot).or_default().extend(held.maps);
         }
-        let mut value: HashMap<Slot<'a>, BTreeSet<usize>> =
-            direct.iter().map(|(s, h)| (*s, h.maps.clone())).collect();
-        loop {
-            let mut changed = false;
-            for (slot, h) in &direct {
-                let mut add = BTreeSet::new();
-                for dep in &h.slots {
-                    if let Some(v) = value.get(dep) {
-                        add.extend(v.iter().copied());
-                    }
-                }
-                let v = value.entry(*slot).or_default();
+        let mut work: Vec<Slot<'a>> = value
+            .iter()
+            .filter(|(_, v)| !v.is_empty())
+            .map(|(s, _)| *s)
+            .collect();
+        while let Some(from) = work.pop() {
+            let Some(users) = feeds.get(&from) else {
+                continue;
+            };
+            let maps = value.get(&from).cloned().unwrap_or_default();
+            for to in users {
+                let v = value.entry(*to).or_default();
                 let before = v.len();
-                v.extend(add);
-                changed |= v.len() != before;
-            }
-            if !changed {
-                break value;
+                v.extend(maps.iter().copied());
+                if v.len() != before {
+                    work.push(*to);
+                }
             }
         }
+        value
     }
 }
 
@@ -420,7 +430,8 @@ pub(crate) fn label(item: &Item<'_>, at: usize) -> String {
     base
 }
 
-/// D-TILE-AT-TILESETS at each `tile_at` and `settile` whose handle can
+/// D-TILE-AT-TILESETS once per handle and callable, at the first `tile_at`
+/// or `settile` (counting the others) whose handle can
 /// hold maps of two tilesets.
 pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     let uses = uses(program);
@@ -429,7 +440,11 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     }
     let facts = Facts::collect(program);
     let solved = facts.solve();
-    let mut out = Vec::new();
+    // Once per handle and callable, at its first use in source order, the
+    // others counted (rulings ▸ Forty-seventh round 5): one change, which
+    // maps are passed, cures them all.
+    let mut causes: Vec<(Use<'_>, String, usize)> = Vec::new();
+    let mut index: HashMap<(usize, usize, &str), usize> = HashMap::new();
     for u in uses {
         let mut held = Held::default();
         facts.held(u.ctx, u.handle, &mut held);
@@ -448,21 +463,44 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
         if sets.len() < 2 {
             continue;
         }
-        let parse = &program.files[u.ctx.file];
-        let (start, end) = u.handle.syntax().range();
-        let text = u.handle.syntax().text().trim();
-        let d = Diagnostic::from_catalog(
-            Code::TileAtTilesets,
-            parse.span(start, end),
-            &[
-                ("call", u.call),
-                ("map", text),
-                ("options", &options(&sets)),
-            ],
-        )
-        .expect("08's template, filled with its holes")
-        .with_item(label(&u.ctx.item, start));
-        out.push(d);
+        let (item_at, _) = Node::new(u.ctx.item.syntax(), u.ctx.item.source_text()).range();
+        let key = (u.ctx.file, item_at, u.handle.syntax().text().trim());
+        match index.get(&key) {
+            Some(&i) => causes[i].2 += 1,
+            None => {
+                index.insert(key, causes.len());
+                causes.push((u, options(&sets), 0));
+            }
+        }
     }
-    out
+    causes
+        .into_iter()
+        .map(|(u, options, more)| diagnostic(program, &u, &options, more))
+        .collect()
+}
+
+/// D-TILE-AT-TILESETS at use `u`, whose handle can hold `options` (one
+/// map per tileset), counting `more` other uses of the handle in its
+/// callable.
+fn diagnostic(program: &CheckedProgram<'_>, u: &Use<'_>, options: &str, more: usize) -> Diagnostic {
+    let parse = &program.files[u.ctx.file];
+    let (start, end) = u.handle.syntax().range();
+    let text = u.handle.syntax().text().trim();
+    let args = [("call", u.call), ("map", text), ("options", options)];
+    let span = parse.span(start, end);
+    let d = if more == 0 {
+        Diagnostic::from_catalog(Code::TileAtTilesets, span, &args)
+    } else {
+        let more = crate::scene_current::more_places(more);
+        let item = format!(
+            "{} {}",
+            u.ctx.item.item_words().first().map_or("", |w| w.text),
+            u.ctx.name()
+        );
+        let mut all = args.to_vec();
+        all.extend([("more", more.as_str()), ("item", item.as_str())]);
+        Diagnostic::from_catalog_also(Code::TileAtTilesets, span, &all)
+    };
+    d.expect("08's template, filled with its holes")
+        .with_item(label(&u.ctx.item, start))
 }

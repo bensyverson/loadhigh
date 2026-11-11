@@ -41,6 +41,53 @@ enum Verdict {
     Left,
 }
 
+/// Where a template is stored, for the remedy: a local store can put a
+/// `let` before it; a top-level `var` or `let` and a field default cannot
+/// (rulings ▸ Forty-seventh round 6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Store {
+    Local,
+    Fixed,
+}
+
+/// The names hole `e` reads, each once, in order: not a call's callee.
+fn names_read<'a>(e: Expr<'a>) -> Vec<&'a str> {
+    let root = e.syntax();
+    let mut nodes = vec![root.node];
+    nodes.extend(root.node.descendants());
+    let callees: Vec<_> = nodes
+        .iter()
+        .filter(|d| d.kind == NodeKind::CallExpr)
+        .filter_map(|d| Node::new(d, root.source).children().next())
+        .map(|c| c.range())
+        .collect();
+    let mut out: Vec<&'a str> = Vec::new();
+    for d in nodes {
+        let n = Node::new(d, root.source);
+        if n.kind() == NodeKind::NameRef
+            && !callees.contains(&n.range())
+            && let Some(w) = n.words().next()
+            && !out.contains(&w.text)
+        {
+            out.push(w.text);
+        }
+    }
+    out
+}
+
+/// The remedy for a hole `e` of a template stored where no `let` can
+/// stand before it.
+fn fixed_remedy(e: Expr<'_>) -> String {
+    let names = names_read(e);
+    if names.is_empty() {
+        return "keep the value in a var and name the var in the hole".to_owned();
+    }
+    format!(
+        "keep the value in a var, update it where {} changes, and name the var in the hole",
+        names.join(" or ")
+    )
+}
+
 /// The string literal with holes that `e` is, through parentheses.
 fn template(e: Expr<'_>) -> Option<ldh_syntax::ast::Literal<'_>> {
     match e {
@@ -114,7 +161,7 @@ impl<'a> Pass<'_, 'a> {
     }
 
     /// Judges each hole of `value`, when it is a template stored in `place`.
-    fn stored(&mut self, item: &Item<'a>, place: &str, value: Option<Expr<'a>>) {
+    fn stored(&mut self, item: &Item<'a>, place: &str, value: Option<Expr<'a>>, store: Store) {
         let Some(l) = value.and_then(template) else {
             return;
         };
@@ -133,6 +180,10 @@ impl<'a> Pass<'_, 'a> {
             )
             .expect("08's template, filled with its holes")
             .with_item(label(item, start));
+            let d = match store {
+                Store::Local => d,
+                Store::Fixed => d.with_remedy(fixed_remedy(e)),
+            };
             self.out.push(d);
         }
     }
@@ -148,13 +199,13 @@ impl<'a> Pass<'_, 'a> {
                     let s = LetStmt(n);
                     let name = s.pattern().map(|p| p.0.text().trim());
                     if let Some(name) = name.filter(|t| is_name(t)) {
-                        self.stored(item, name, s.value());
+                        self.stored(item, name, s.value(), Store::Local);
                     }
                 }
                 NodeKind::VarStmt => {
                     let s = VarStmt(n);
                     if let Some(name) = s.name() {
-                        self.stored(item, name.text, s.value());
+                        self.stored(item, name.text, s.value(), Store::Local);
                     }
                 }
                 NodeKind::Assign => {
@@ -162,13 +213,13 @@ impl<'a> Pass<'_, 'a> {
                     if !s.is_compound()
                         && let Some(p) = s.place()
                     {
-                        self.stored(item, p.0.text().trim(), s.value());
+                        self.stored(item, p.0.text().trim(), s.value(), Store::Local);
                     }
                 }
                 NodeKind::Field => {
                     let f = FieldDecl(n);
                     if let Some(name) = f.name() {
-                        self.stored(item, name.text, f.default());
+                        self.stored(item, name.text, f.default(), Store::Fixed);
                     }
                 }
                 _ => self.task_args(item, n),
@@ -199,7 +250,7 @@ impl<'a> Pass<'_, 'a> {
             };
             if let Some(param) = param {
                 let place = format!("parameter {param} of task {task}");
-                self.stored(item, &place, a.value());
+                self.stored(item, &place, a.value(), Store::Local);
             }
         }
     }
@@ -225,7 +276,7 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                     if let Some(b) = item.binding()
                         && let Some(name) = b.name()
                     {
-                        pass.stored(&item, name.text, b.init());
+                        pass.stored(&item, name.text, b.init(), Store::Fixed);
                     }
                 }
                 _ => pass.body(&item),

@@ -383,23 +383,88 @@ fn a_fixed_point_step_keeps_fx() {
     assert_eq!(found(&src), ["fx (x) :9"]);
 }
 
-/// Question 230 (a pin of today's behavior, not a ruling): `k - 1` on a
-/// `u8` is an `i16` (04 §6), so the step does not keep `u8`, and the local
-/// stays untyped at every use, as before review rv20.
+/// Question 230, ruled (Forty-seventh round 4): the smallest consistent
+/// type. `k - 1` on a `u8` is an `i16` (04 §6), which a `u8` cannot hold,
+/// but on an `i8` it is an `i8`, so `k` is an `i8` at every use. (This
+/// test pinned the local untyped before the ruling; leaf `q7cxbM`.)
 #[test]
-fn question_230_a_step_that_changes_the_type_leaves_the_local_untyped() {
-    clean(&in_proc(
-        "  var k = 0\n  let a: bool = k\n  k = k - 1\n  let b: bool = k\n",
-    ));
+fn question_230_a_step_down_from_zero_is_an_i8() {
+    let src = in_proc("  var k = 0\n  let a: bool = k\n  k = k - 1\n  let b: bool = k\n");
+    assert_eq!(found(&src), ["i8 (k) :8", "i8 (k) :10"]);
 }
 
-/// One step that changes the type is enough to leave it untyped
-/// (question 230's pin).
+/// Every step must fit: `k + 1` fits a `u8` but `k - 1` does not, so both
+/// are tried on an `i8`, where both fit. (Pinned untyped before the
+/// ruling.)
 #[test]
-fn question_230_one_changing_step_among_keeping_ones_leaves_it_untyped() {
-    clean(&in_proc(
-        "  var k = 0\n  k = k + 1\n  k = k - 1\n  let b: bool = k\n",
-    ));
+fn question_230_a_keeping_step_and_a_step_down_make_an_i8() {
+    let src = in_proc("  var k = 0\n  k = k + 1\n  k = k - 1\n  let b: bool = k\n");
+    assert_eq!(found(&src), ["i8 (k) :10"]);
+}
+
+/// 200 is no `i8`, and `k - 1` on a `u16` is an `i32`: `i16`.
+#[test]
+fn question_230_two_hundred_stepped_down_is_an_i16() {
+    let src = in_proc("  var k = 200\n  k = k - 1\n  let b: bool = k\n");
+    assert_eq!(found(&src), ["i16 (k) :9"]);
+}
+
+/// The literal on the left: `0 - k` on an `i8` is an `i8`.
+#[test]
+fn question_230_a_negating_step_is_an_i8() {
+    let src = in_proc("  var k = 1\n  k = 0 - k\n  let b: bool = k\n");
+    assert_eq!(found(&src), ["i8 (k) :9"]);
+}
+
+/// A literal written later counts too: 300 rules out `u8` and `i8`, and
+/// the step rules out `u16`.
+#[test]
+fn question_230_a_later_literal_and_a_step_down_make_an_i16() {
+    let src = in_proc("  var k = 100\n  k = k - 1\n  k = 300\n  let b: bool = k\n");
+    assert_eq!(found(&src), ["i16 (k) :10"]);
+}
+
+/// Only a `u32` holds 4000000000, and `k - 1` on it is an `i32` (the
+/// checker's arithmetic stops at 32 bits), which a `u32` cannot hold: no
+/// type is consistent, D-ANNOTATION-NEEDED at the declaration, and
+/// nothing else.
+#[test]
+fn question_230_no_consistent_type_needs_an_annotation() {
+    let ds = checked(&in_proc("  var k = 4000000000\n  k = k - 1\n  let j = k\n"));
+    let got: Vec<String> = ds
+        .iter()
+        .map(|d| {
+            format!(
+                "{}: {} | {} :{}",
+                d.code.name(),
+                d.message,
+                d.remedy.as_deref().unwrap_or(""),
+                d.primary.line
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            "D-ANNOTATION-NEEDED: the type of k is not known here: no integer type holds every value assigned to k | write the type: var k: u32 = 4000000000 :7"
+        ]
+    );
+}
+
+/// `k - 1` on an `i32` is an `i32`: a step down from a value only an `i32`
+/// of the signed types holds is consistent, never an annotation.
+#[test]
+fn question_230_a_large_counter_stepped_down_is_an_i32() {
+    let src = in_proc("  var k = 70000\n  k = k - 1\n  let b: bool = k\n");
+    assert_eq!(found(&src), ["i32 (k) :9"]);
+}
+
+/// A compound assignment computes in the place's type (04 §6): `k -= 1`
+/// is no step, and `k` stays `u8` (a pin of the ruling's last sentence).
+#[test]
+fn pin_question_230_a_compound_step_keeps_u8() {
+    let src = in_proc("  var k = 0\n  k -= 1\n  let b: bool = k\n");
+    assert_eq!(found(&src), ["u8 (k) :9"]);
 }
 
 /// A step is typed at the declaration, in a scope of its own, and again
@@ -416,13 +481,15 @@ fn a_stepped_local_in_a_handler_is_typed_and_its_shadowing_told_once() {
 }
 
 /// Two locals of one name in sibling blocks: one's step does not type the
-/// other (the scan's identity rule).
+/// other (the scan's identity rule): the first is a `u8`, the second, by
+/// question 230's ruling, an `i8` (it was untyped before the ruling, leaf
+/// `q7cxbM`).
 #[test]
 fn sibling_counters_are_apart() {
     let src = format!(
         "{DECLS}task q() {{\n  race {{\n    var x = 0\n    x = x + 1\n    let b: bool = x\n  }} with {{\n    var x = 0\n    x = x - 1\n    let c: bool = x\n  }}\n}}\n"
     );
-    assert_eq!(found(&src), ["u8 (x) :10"]);
+    assert_eq!(found(&src), ["u8 (x) :10", "i8 (x) :14"]);
 }
 
 /// A clean program: counters stepped by themselves, used as counters.

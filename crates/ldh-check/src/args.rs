@@ -60,6 +60,9 @@ impl<'a> Checker<'a, '_> {
         match builtins::signature(name) {
             Some((params, ret)) => {
                 self.arg_count(node, name, &params, args);
+                if matches!(name, "tile_at" | "settile" | "props_at") {
+                    self.array_as_map(name, args);
+                }
                 match name {
                     "tile_at" => self.tile_at_type(args),
                     "settile" => {

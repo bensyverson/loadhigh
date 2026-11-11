@@ -128,7 +128,6 @@ proc e(b: Ball?, c: Ball?) {
 /// `silenced` before it walks the condition (line 229), so the read in the
 /// condition is never judged, and nor is any later access to `s`.
 #[test]
-#[ignore = "red: optional_flow.rs if_stmt silences every name its condition mentions before judging the condition's own field reads"]
 fn a_field_read_in_an_if_condition_is_unchecked() {
     let got = all(&with(
         "proc a() {\n  let s = spawn Shot(pos: (8, 8))\n  if s.vx > 0 {\n    g = 1\n  }\n}\n",
@@ -140,7 +139,6 @@ fn a_field_read_in_an_if_condition_is_unchecked() {
 /// the write after the `if` is unchecked too (each access is reported,
 /// optional_flow.rs's own test `each_unchecked_access_is_reported`).
 #[test]
-#[ignore = "red: optional_flow.rs if_stmt silences s for the rest of the item once its condition mentions s.vx"]
 fn a_field_read_in_a_condition_does_not_check_later_accesses() {
     let got = all(&with(
         "proc a() {\n  let s = spawn Shot(pos: (8, 8))\n  if s.vx > 0 {\n    g = 1\n  }\n  s.vx = 3\n}\n",
@@ -158,7 +156,6 @@ fn a_field_read_in_a_condition_does_not_check_later_accesses() {
 /// same read, silenced the same way (`visit` for MatchStmt and WhileStmt,
 /// lines 119 to 128; `if_expr`, line 260).
 #[test]
-#[ignore = "red: optional_flow.rs silences the names a match scrutinee, a while condition or an if expression's condition mentions before judging them"]
 fn a_field_read_as_a_scrutinee_or_loop_condition_is_unchecked() {
     let got = all(&with(
         "proc b(t: Ball?) {\n  match t.vx {\n    0 => { g = 1 }\n    _ => { g = 2 }\n  }\n}\nproc c(t: Ball?) {\n  let v: i8 = if t.vx > 0 { 1 } else { 2 }\n}\nproc d(t: Ball?) {\n  while t.vx > 0 max 4 {\n    g = 1\n  }\n}\n",
@@ -181,7 +178,6 @@ fn a_field_read_as_a_scrutinee_or_loop_condition_is_unchecked() {
 /// node among the match's descendants, which includes the pattern of each
 /// `let` in an arm's body.
 #[test]
-#[ignore = "red: optional_flow.rs silences the words of every Pattern under a match, a let's pattern in an arm included"]
 fn a_spawn_bound_in_a_match_arm_is_still_judged() {
     let got = all(&with(
         "proc m() {\n  match g {\n    0 => {\n      let b = spawn Shot(pos: (8, 8))\n      b.vx = 1\n    }\n    _ => { }\n  }\n}\n",
@@ -195,7 +191,6 @@ fn a_spawn_bound_in_a_match_arm_is_still_judged() {
 /// unchecked. `silenced` is a set of names per item (optional_flow.rs line
 /// 42), so the first block's `if let … = b` silences the second `b`.
 #[test]
-#[ignore = "red: optional_flow.rs keys silenced by name, so a test of one local silences a different local of the same name in a sibling block"]
 fn a_test_of_one_local_does_not_check_a_sibling_of_the_same_name() {
     let got = all(&with(
         "proc r2(c: Ball?) {\n  if flag {\n    let b = spawn Shot(pos: (8, 8))\n    if let k = b { k.vx = 1 }\n  }\n  if flag {\n    let b = c\n    b.vx = 2\n  }\n}\n",
@@ -208,7 +203,6 @@ fn a_test_of_one_local_does_not_check_a_sibling_of_the_same_name() {
 /// 213), so a sibling block's spawn into `shots` is blamed for a `b` that
 /// holds the parameter `c`.
 #[test]
-#[ignore = "red: optional_flow.rs keeps a sibling block's spawn reason for a later local of the same name"]
 fn the_reason_belongs_to_the_local_that_is_read() {
     let got = all(&with(
         "proc r(c: Ball?) {\n  if flag {\n    let b = spawn Shot(pos: (8, 8)) else { return }\n    b.vx = 1\n  } else {\n    let b = c\n    b.vx = 2\n  }\n}\n",
@@ -271,7 +265,6 @@ test T1 \"level\" in Level {
 /// scene, so the same token also draws D-SCENE-NOT-CURRENT, which says
 /// `Level.wno` exists in Level.
 #[test]
-#[ignore = "red: scene_current.rs judges a field the scene does not declare, beside D-UNKNOWN-NAME"]
 fn a_misspelled_scene_field_is_only_unknown() {
     let src = "actor Coin 8x8 {\n  every frame {\n    Level.wno = true\n  }\n}\nscene Level {\n  won: bool = false\n  spawn Coin(pos: (8, 8))\n}\nscene Bonus {\n  spawn Coin(pos: (8, 8))\n}\n";
     assert_eq!(codes(src), vec![Code::UnknownName]);
@@ -389,7 +382,6 @@ scene Main {{
 /// reported as D-TILE-AT-TILESETS, "LEVELS can hold level1 … and level2",
 /// and nothing says the argument is not a map.
 #[test]
-#[ignore = "red: tile_handles.rs held reads an unindexed let array as a handle, and the checker does not refuse an array as tile_at's map"]
 fn a_whole_array_of_maps_passed_as_a_handle_is_a_type_mismatch() {
     let src = format!(
         "{MAPS}let LEVELS = [level1, level2]\nproc a() {{\n  let t = tile_at(LEVELS, 0, 0)\n}}\n"
@@ -402,6 +394,8 @@ fn a_whole_array_of_maps_passed_as_a_handle_is_a_type_mismatch() {
 /// may move the maps only one link, so the rounds grow with the chain:
 /// measured 2026-11-11 with the release `ldh check`, 2,000 links 0.18 s
 /// and 4,000 links 0.72 s (0.03 s with `props_at`, which skips the pass).
+/// Fixed by a worklist (leaf `TyuGsy`): the test below, debug build, took
+/// 0.39 s in all, down from about 5 s.
 fn chain(n: usize) -> String {
     let mut s = String::from(MAPS);
     s.push_str("proc p0(m: map) {\n  let t = tile_at(m, 0, 0)\n}\n");
@@ -416,8 +410,8 @@ fn chain(n: usize) -> String {
 }
 
 #[test]
-#[ignore = "red: tile_handles.rs solve re-scans every slot each round, and a chain of n parameters takes up to n rounds"]
-fn a_long_chain_of_map_parameters_settles_in_linear_time() {
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_a_long_chain_of_map_parameters_settles_in_linear_time() {
     // Debug build, 2026-11-11: 500 then 4,000 links took 0.16 s then 8.7 s.
     let (small, large) = (chain(200), chain(1600));
     assert_eq!(codes(&small), vec![Code::TileAtTilesets]);

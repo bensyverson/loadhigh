@@ -21,13 +21,16 @@
 //! `&x` stays untyped (question 210).
 //!
 //! A step, `k = k + 1` (a value of the local itself and literals alone),
-//! is typed at the declaration with the local read as its literal type:
-//! where every step gives that same type back, the steps keep it and the
-//! local is that type at every use, as if only literals were assigned
-//! ([`Checker::steps_keep`]). A step that gives another type (`k = k - 1`
-//! on a `u8` is an `i16`, 04 §6) leaves the local untyped, as any other
-//! typed assignment does before the walk reaches it (question 230).
+//! is typed at the declaration: an integer local takes the smallest
+//! consistent type, the first of `u8`, `i8`, `u16`, `i16`, `u32`, `i32`
+//! holding its literals into which every step fits with the local read as
+//! that type (rulings ▸ Forty-seventh round 4, question 230), so `k = k -
+//! 1` from 0 is an `i8`; where none is, D-ANNOTATION-NEEDED. The local is
+//! that type at every use ([`Checker::steps_type`]). A step that gives no
+//! integer, and a local with steps and another typed write, leave it
+//! untyped, as any typed assignment does before the walk reaches it.
 
+use ldh_diag::Code;
 use ldh_syntax::ast::{Expr, Name, NameRef, Place};
 
 use crate::check::{Checker, Local, LocalKind};
@@ -35,6 +38,31 @@ use crate::literal_scan::{Lit, Written, literal, rand_bounds, scan};
 use crate::patterns::PatternAt;
 use crate::ty::{IntTy, Ty};
 use crate::write::holds_fixed;
+
+/// The types a literal-only integer local with steps is tried as, in order
+/// (rulings ▸ Forty-seventh round 4, question 230).
+const STEP_TRIES: [IntTy; 6] = [
+    IntTy::U8,
+    IntTy::I8,
+    IntTy::U16,
+    IntTy::I16,
+    IntTy::U32,
+    IntTy::I32,
+];
+
+/// What the steps written to a literal-only local make of it.
+enum Steps {
+    /// The first type every step fits.
+    Typed(Ty),
+    /// Each try gave an integer too wide for it: D-ANNOTATION-NEEDED, whose
+    /// example writes the widest type tried. The checker's arithmetic
+    /// gives at most an `i32`, so only literals no `i32` holds (`var k =
+    /// 4000000000`, a `u32`) come here.
+    Inconsistent(Ty),
+    /// Not typed by its steps: untyped until the walk reaches a typed
+    /// assignment, as before the ruling.
+    Untyped,
+}
 
 /// What a literal-only local may still be promoted from: its type so far
 /// and, for an integer local, the range of the values it is given so far,
@@ -91,7 +119,7 @@ impl<'a> Checker<'a, '_> {
         }
         let (ty, literal) = match declared {
             Some(t) => (t, None),
-            None => self.untyped_local(binder, v, value),
+            None => self.untyped_local("let", binder, v, value),
         };
         self.bind_pattern(p, &ty, PatternAt::Binding, LocalKind::Let, "let");
         if let (Some(t), Some(b)) = (literal, binder) {
@@ -110,7 +138,7 @@ impl<'a> Checker<'a, '_> {
     ) {
         let (ty, literal) = match declared {
             Some(t) => (t, None),
-            None => self.untyped_local(Some(name), v, value),
+            None => self.untyped_local("var", Some(name), v, value),
         };
         let decl = format!("var {}", name.text);
         let local = Local {
@@ -128,48 +156,133 @@ impl<'a> Checker<'a, '_> {
     /// ([`Self::promote_by_assignment`]).
     fn untyped_local(
         &mut self,
+        keyword: &str,
         name: Option<Name<'a>>,
         v: Ty,
         value: Option<Expr<'a>>,
     ) -> (Ty, Option<Promotable>) {
         match self.literal_type(name, &v, value) {
             Some(Some((p, w))) if !w.other => (p.ty.clone(), Some(p)),
-            Some(Some((p, w))) if !w.foreign && self.steps_keep(name, &p.ty) => {
-                (p.ty.clone(), Some(p))
-            }
+            Some(Some((mut p, w))) if !w.foreign => match self.steps_type(name, &p) {
+                Steps::Typed(ty) => {
+                    p.ty = ty.clone();
+                    (ty, Some(p))
+                }
+                Steps::Inconsistent(widest) => {
+                    self.steps_need_annotation(keyword, name, value, &widest);
+                    (Ty::Unknown, None)
+                }
+                Steps::Untyped => (Ty::Unknown, Some(p)),
+            },
             Some(Some((p, _))) => (Ty::Unknown, Some(p)),
             Some(None) => (Ty::Unknown, None),
             None => (v, None),
         }
     }
 
-    /// Whether every step written to the local `name` declares
-    /// (literal_scan.rs) types as `ty` with the local read as `ty`. Each
-    /// value is typed here, at the declaration, in a scope of its own, and
-    /// what typing it reports is dropped: the walk types it again where it
-    /// stands. A step reads only the local and literals, so typing it early
-    /// sees nothing the walk would not.
-    fn steps_keep(&mut self, name: Option<Name<'a>>, ty: &Ty) -> bool {
-        let Some(name) = name else { return false };
+    /// The type the steps written to the local `name` declares
+    /// (literal_scan.rs) give it (rulings ▸ Forty-seventh round 4, question
+    /// 230): for an integer local, the first of `u8`, `i8`, `u16`, `i16`,
+    /// `u32`, `i32` that holds its literals' range `p.range` and holds what
+    /// every step gives with the local read as that type; for a fixed-point
+    /// one, its literal type, where every step gives it back. Each value is
+    /// typed here, at the declaration, in a scope of its own, at most six
+    /// times, and what typing it reports is dropped: the walk types it again
+    /// where it stands. A step reads only the local and literals, so typing
+    /// it early sees nothing the walk would not.
+    fn steps_type(&mut self, name: Option<Name<'a>>, p: &Promotable) -> Steps {
+        let Some(name) = name else {
+            return Steps::Untyped;
+        };
         let steps = match self.literal_writes.as_deref() {
             Some(w) => w.steps(name.token.start).to_vec(),
-            None => return false,
+            None => return Steps::Untyped,
         };
         if steps.is_empty() {
-            return false;
+            return Steps::Untyped;
         }
-        let reported = self.out.diags.len();
-        self.push();
-        let local = Local {
-            ty: ty.clone(),
-            kind: LocalKind::Var,
-            literal: None,
+        let tries: Vec<Ty> = match (&p.ty, p.range) {
+            (Ty::Int(_), Some((lo, hi))) => STEP_TRIES
+                .into_iter()
+                .filter(|t| t.holds(lo) && t.holds(hi))
+                .map(Ty::Int)
+                .collect(),
+            (ty, _) => vec![ty.clone()],
         };
-        self.bind(name, "var", local);
-        let keeps = steps.into_iter().all(|e| self.expr_expecting(e, ty) == *ty);
-        self.pop();
+        let Some(widest) = tries.last().cloned() else {
+            return Steps::Untyped;
+        };
+        let reported = self.out.diags.len();
+        // Whether every try failed only on an integer too wide for it.
+        let mut only_wider = true;
+        let mut found = None;
+        for ty in tries {
+            self.push();
+            let local = Local {
+                ty: ty.clone(),
+                kind: LocalKind::Var,
+                literal: None,
+            };
+            self.bind(name, "var", local);
+            let mut fits = true;
+            for e in &steps {
+                let got = self.expr_expecting(*e, &ty);
+                match (&ty, got.numeric()) {
+                    (Ty::Int(t), Ty::Int(g)) if t.holds(g.min()) && t.holds(g.max()) => {}
+                    (Ty::Int(_), Ty::Int(_)) => fits = false,
+                    _ if got == ty => {}
+                    _ => {
+                        fits = false;
+                        only_wider = false;
+                    }
+                }
+                if !fits {
+                    break;
+                }
+            }
+            self.pop();
+            if fits {
+                found = Some(ty);
+                break;
+            }
+        }
         self.out.diags.truncate(reported);
-        keeps
+        match found {
+            Some(ty) => Steps::Typed(ty),
+            None if only_wider => Steps::Inconsistent(widest),
+            None => Steps::Untyped,
+        }
+    }
+
+    /// D-ANNOTATION-NEEDED at the local `name` declares, which no type of
+    /// [`STEP_TRIES`] holds with its steps (question 230).
+    #[inline(never)]
+    fn steps_need_annotation(
+        &mut self,
+        keyword: &str,
+        name: Option<Name<'a>>,
+        value: Option<Expr<'a>>,
+        widest: &Ty,
+    ) {
+        let (Some(name), Some(value)) = (name, value) else {
+            return;
+        };
+        let why = format!(
+            "no integer type holds every value assigned to {}",
+            name.text
+        );
+        let example = format!(
+            "{keyword} {}: {widest} = {}",
+            name.text,
+            value.syntax().text().trim()
+        );
+        let start = name.token.start;
+        self.report(
+            Code::AnnotationNeeded,
+            start,
+            start + name.text.len(),
+            &[("name", name.text), ("why", &why), ("example", &example)],
+        );
     }
 
     /// The literal type of the local declared by `name` whose initializer

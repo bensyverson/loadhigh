@@ -15,7 +15,7 @@
 //!
 //! A write whose value is made of the local itself and literals alone
 //! (`k = k + 1`, a step) is kept apart from other writes, so the walk can
-//! type it at the local's declaration (literal_locals.rs ▸ steps_keep).
+//! type it at the local's declaration (literal_locals.rs ▸ steps_type).
 
 use std::collections::HashMap;
 
@@ -100,9 +100,10 @@ impl<'a> LiteralWrites<'a> {
 /// The locals visible at one point of the scan: each name to the stack of
 /// its declarations' offsets, latest last, and for each open scope the
 /// names it declared, to undo at its end. A scope's lookup and its undo
-/// cost one step per name, never a scan of the scope.
+/// cost one step per name, never a scan of the scope. optional_flow.rs
+/// keys its facts by declaration with it too.
 #[derive(Default)]
-struct Visible<'a> {
+pub(crate) struct Visible<'a> {
     names: HashMap<&'a str, Vec<usize>>,
     scopes: Vec<Scope<'a>>,
 }
@@ -115,7 +116,7 @@ struct Scope<'a> {
 }
 
 impl<'a> Visible<'a> {
-    fn open(&mut self, barrier: bool) {
+    pub(crate) fn open(&mut self, barrier: bool) {
         let hidden = barrier.then(|| std::mem::take(&mut self.names));
         self.scopes.push(Scope {
             declared: Vec::new(),
@@ -123,7 +124,7 @@ impl<'a> Visible<'a> {
         });
     }
 
-    fn close(&mut self) {
+    pub(crate) fn close(&mut self) {
         let Some(scope) = self.scopes.pop() else {
             return;
         };
@@ -137,14 +138,14 @@ impl<'a> Visible<'a> {
         }
     }
 
-    fn declare(&mut self, name: &'a str, at: usize) {
+    pub(crate) fn declare(&mut self, name: &'a str, at: usize) {
         self.names.entry(name).or_default().push(at);
         if let Some(scope) = self.scopes.last_mut() {
             scope.declared.push(name);
         }
     }
 
-    fn resolve(&self, name: &str) -> Option<usize> {
+    pub(crate) fn resolve(&self, name: &str) -> Option<usize> {
         self.names.get(name).and_then(|d| d.last()).copied()
     }
 }
@@ -255,7 +256,7 @@ fn is_step(value: Node<'_>, name: &str) -> bool {
 }
 
 /// The local node `n` declares, if it is a `var` or a `let` of one name.
-fn declared(n: Node<'_>) -> Option<ldh_syntax::ast::Name<'_>> {
+pub(crate) fn declared(n: Node<'_>) -> Option<ldh_syntax::ast::Name<'_>> {
     match n.kind() {
         NodeKind::VarStmt => VarStmt(n).name(),
         NodeKind::LetStmt => LetStmt(n)

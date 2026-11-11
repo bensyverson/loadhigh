@@ -11,12 +11,14 @@
 //! does not name (a parameter, `Level.map`, `level()`) is Unknown too:
 //! whether the maps it can hold share a tileset is D-TILE-AT-TILESETS's
 //! analysis (tile_handles.rs), which runs after the walk and so does not
-//! type the result.
+//! type the result. A whole top-level `let` array of maps given as the map
+//! is D-TYPE-MISMATCH ([`Checker::array_as_map`]).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
+use ldh_diag::Code;
 use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{Arg, Expr, ItemKind, Name, Node};
+use ldh_syntax::ast::{Arg, Expr, ItemKind, Name, Node, exprs_of};
 
 use crate::check::Checker;
 use crate::symbols::Def;
@@ -29,6 +31,9 @@ pub(crate) struct TileIndex<'a> {
     kinds: HashMap<&'a str, Vec<&'a str>>,
     /// Each map's tileset.
     map_sets: HashMap<&'a str, &'a str>,
+    /// Each top-level `let` whose value is an array literal of this file's
+    /// maps alone, with its length.
+    map_arrays: HashMap<&'a str, u32>,
 }
 
 impl<'a> TileIndex<'a> {
@@ -37,6 +42,8 @@ impl<'a> TileIndex<'a> {
         let mut legends: Vec<(&'a str, Vec<&'a str>)> = Vec::new();
         // Each kind's tilesets, so a map asks only those of its first kind.
         let mut sets_of: HashMap<&'a str, Vec<&'a str>> = HashMap::new();
+        let mut maps: HashSet<&'a str> = HashSet::new();
+        let mut lists: Vec<(&'a str, Vec<Option<&'a str>>)> = Vec::new();
         for item in parse.file().items() {
             let words = item.item_words();
             let Some(name) = item.name().map(|n| n.text) else {
@@ -55,7 +62,19 @@ impl<'a> TileIndex<'a> {
                     }
                     index.kinds.insert(name, kinds);
                 }
+                ItemKind::Const => {
+                    if let Some(Expr::List(l)) = item.binding().and_then(|b| b.init()) {
+                        let names = exprs_of(l.0)
+                            .map(|e| match e {
+                                Expr::Name(n) => n.name().map(|w| w.text),
+                                _ => None,
+                            })
+                            .collect();
+                        lists.push((name, names));
+                    }
+                }
                 ItemKind::Map => {
+                    maps.insert(name);
                     if let Some(at) = words.iter().position(|w| w.text == "tiles")
                         && let Some(set) = words.get(at + 1)
                     {
@@ -83,6 +102,14 @@ impl<'a> TileIndex<'a> {
             });
             if let (Some(set), None) = (fits.next(), fits.next()) {
                 index.map_sets.insert(map, set);
+            }
+        }
+        for (name, elems) in lists {
+            if !elems.is_empty()
+                && elems.iter().all(|e| e.is_some_and(|e| maps.contains(e)))
+                && let Ok(len) = u32::try_from(elems.len())
+            {
+                index.map_arrays.insert(name, len);
             }
         }
         index
@@ -148,6 +175,53 @@ impl<'a> Checker<'a, '_> {
             .map_sets
             .get(name)
             .map(|s| (*s).to_owned())
+    }
+
+    /// D-TYPE-MISMATCH where `call` (`tile_at`, `settile`, `props_at`) is
+    /// given a whole top-level `let` array of maps as its map, as
+    /// `tile_at(5, 0, 0)` is refused (review rv21 F6). Such a `let` is
+    /// untyped, so the argument's own check cannot see it.
+    pub(crate) fn array_as_map(&mut self, call: &str, args: &[Arg<'a>]) {
+        let arg = args
+            .iter()
+            .find(|a| a.label().is_some_and(|l| l.text == "m"))
+            .or_else(|| args.first().filter(|a| a.label().is_none()));
+        let Some(v @ Expr::Name(n)) = arg.and_then(|a| a.value()) else {
+            return;
+        };
+        let Some(name) = n.name().map(|w| w.text) else {
+            return;
+        };
+        if self.local(name).is_some()
+            || self.owner_field(name).is_some()
+            || self.syms.def(name) != Some(Def::Const)
+            || self.syms.global(name).is_some_and(|t| *t != Ty::Unknown)
+        {
+            return;
+        }
+        let Some(len) = self.tile_index().map_arrays.get(name).copied() else {
+            return;
+        };
+        // Built here, not by check_mismatch, which leaves every array
+        // unjudged against a non-array (mismatch.rs: element types are not
+        // compared yet).
+        let got = Ty::Array(Box::new(Ty::Asset(AssetKind::Map)), Some(len)).to_string();
+        let place = format!("argument m of {call}");
+        let (start, end) = v.syntax().range();
+        let d = self
+            .diagnostic(
+                Code::TypeMismatch,
+                start,
+                end,
+                &[
+                    ("want", "map"),
+                    ("place", &place),
+                    ("got", &got),
+                    ("expr", v.syntax().text()),
+                ],
+            )
+            .with_remedy("write a value of map, or change the declaration");
+        self.out.diags.push(d);
     }
 
     /// The result of `tile_at(m, cx, cy)`: the kind of `m`'s tileset, where

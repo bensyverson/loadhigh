@@ -43,6 +43,15 @@ fn refused(at: &str, place: &str, expr: &str) -> String {
     )
 }
 
+/// As [`refused`], for a template stored where no `let` can stand before
+/// it, a top-level `var` or `let` or a field default (rulings ▸
+/// Forty-seventh round 6), whose hole reads `name`.
+fn refused_fixed(at: &str, place: &str, expr: &str, name: &str) -> String {
+    format!(
+        "{at} D-TEMPLATE-HOLE-NOT-ADDRESSABLE: template stored in {place} has hole {{{expr}}}, which has no address | keep the value in a var, update it where {name} changes, and name the var in the hole"
+    )
+}
+
 fn clean(src: &str) {
     assert_eq!(all(src), Vec::<String>::new(), "{src}");
 }
@@ -68,13 +77,21 @@ fn an_assignment_to_a_var_is_refused() {
 #[test]
 fn a_fields_default_is_refused() {
     let src = with("actor Tag 8x8 {\n  tag: text = \"{atk * 2}\"\n}\n");
-    assert_eq!(all(&src), vec![refused("9:17", "tag", "atk * 2")]);
+    // The remedy changed with the Forty-seventh round 6 (leaf `UdWh4z`).
+    assert_eq!(
+        all(&src),
+        vec![refused_fixed("9:17", "tag", "atk * 2", "atk")]
+    );
 }
 
 #[test]
 fn a_top_level_let_is_refused() {
     let src = with("let T = \"hp {atk - 1}\"\n");
-    assert_eq!(all(&src), vec![refused("8:14", "T", "atk - 1")]);
+    // The remedy changed with the Forty-seventh round 6 (leaf `UdWh4z`).
+    assert_eq!(
+        all(&src),
+        vec![refused_fixed("8:14", "T", "atk - 1", "atk")]
+    );
 }
 
 #[test]
