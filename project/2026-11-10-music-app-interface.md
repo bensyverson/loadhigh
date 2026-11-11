@@ -70,15 +70,33 @@ The integrator proposed these on 2026-11-10 and Ben ruled items 1 to 4 and 6 the
 2. **The hat is the waveform, drawn as a hat.** A pulse creature has three: the crown's width is the duty cycle, an eighth, a quarter or a half of the brim (three quarters sounds the same as a quarter, so it has no hat). A wave creature has four, shaped as the wave is: triangle, saw, round, square. A noise creature has two: hiss (the long noise) and buzz (the short one). Each creature has its own drawing of each hat, and all keep the one feature that teaches, the crown's width for the pulse's width (rulings ▸ Thirty-seventh round 5).
 3. **One trick at a time for each creature in each pattern,** from none, arp (sunglasses), echo (headphones), swing (bow tie), bend (feather) and sync (eye patch). One accessory slot keeps the picker a single row and the creature readable at 32 pixels.
 4. **Echo stays on its own voice.** The note repeats three steps later at half volume and three after that at a quarter, wherever those steps are empty. It takes no second voice, so it never silences another creature, and the wave voice's three volumes are exactly enough.
-5. **The roster is Ben's daughter's stuffed animals** (rulings ▸ Thirty-sixth round 33), fourteen so far, with more to come and photos to draw from when the art is made. The split into families below is the integrator's proposal, by size as round 8 asks (small ones lead, big ones play bass and drums):
+5. **The roster is Ben's daughter's stuffed animals** (rulings ▸ Thirty-sixth round 33), fifteen so far, with more to come. Ben's photos of twelve are in `local/creature-photos/`, which is ignored and exists only on his machine; what they show is under the table (rulings ▸ Forty-second round 6 to 8). The split into families below is the integrator's proposal, by size as round 8 asks (small ones lead, big ones play bass and drums):
 
    | family | rows | creatures |
    |---|---|---|
-   | pulse | Lead, Harmony | Froggy (smiley green frog), Little Miss Amelia (small gray bunny), Sophia (hot pink sea otter), Breadcat (a cat that is a loaf of bread), Huggy (pink alien), Zoey (shaggy white dog) |
-   | wave | Bass | Floppy (big light-pink bunny), Cinnamon (super round light brown bear), Snowy (big white bear), Sunny (big yellow sun) |
+   | pulse | Lead, Harmony | Froggy (smiley green frog), Little Miss Amelia (small dusty-pink bunny), Sophia (hot pink sea otter), Breadcat (a cat that is a loaf of bread), Huggy (pink alien), Zoey (shaggy white dog) |
+   | wave | Bass | Floppy (big light-pink bunny), Cinnamon (super round light brown bear), Snowy (big white bear), Sunny (big yellow sun), Beijo (orange tabby cat, the one real animal) |
    | noise | Drums | Stripey (tiger), Chocolate (brown bear), Jizo (gray dog with a white muzzle, belly and legs), Ketchup (plush ketchup bottle) |
 
-   **The two pulse rows share the pulse family's six** (rulings ▸ Thirty-sixth round 35): any of them can sing lead or harmony, and a creature is in one slot at a time, so the one in the other pulse row shows as taken. Six candidates fit a chooser row at 16 pixels. By arithmetic, fourteen 16 × 16 candidates are 56 tiles and the four 32 × 32 players on stage are 64 for each pose. The placeholder art (a frog, bunnies, a cat, a chick, an alien, bears, a hippo, an elephant, a ghost) stands in until the real ones are drawn. Two things to settle then: several of these are known by their color (hot pink, light pink, yellow, brown), which four shades of gray cannot show, and Ben held color until `ldh` supports the Game Boy Color (rulings ▸ Thirty-sixth round 34; [backlog](backlog.md)); and Breadcat should be drawn as the family's own bread cat, not as the branded character the toy is.
+   > **Corrected 2026-11-10 (rulings ▸ Forty-second round 6 and 7):** this table said fourteen, called Little Miss Amelia gray, and had no Beijo; the tile count below was 56 for fourteen.
+
+   **What the photos show** (read 2026-11-10 from `local/creature-photos/`; no photo yet of Snowy or Sunny):
+
+   - **Froggy:** a lanky green frog with long thin arms and legs, bulging eyes on top of the head and a very wide open smile.
+   - **Little Miss Amelia:** a slim dusty-pink bunny with long ears that hang past her shoulders, tiny eyes and a pale nose.
+   - **Sophia:** a hot-pink sea otter lying flat, with a cream face, a large black nose, round black eyes and flippers.
+   - **Breadcat:** a slice of bread with a darker crust, two small ears, three whiskers a side, dot eyes and pink cheeks.
+   - **Huggy:** a flat pastel tie-dye alien (pink, yellow, blue) with two long drooping ears, closed crescent eyes and one wide line of a smile.
+   - **Zoey:** a shaggy cream-white dog, eyes half hidden under the fur, a black nose and flop ears.
+   - **Floppy:** a big light-pink bunny, about twice Chocolate's height seated, with very long ears lined a darker pink and long legs.
+   - **Cinnamon:** an egg-shaped light-brown bear with no neck, tiny round ears, a tan belly patch and an open pink mouth.
+   - **Beijo:** an orange tabby with a white chest and muzzle, green eyes and a pink nose. The one real animal.
+   - **Stripey:** an orange tiger with black stripes, white ear tufts and a white muzzle.
+   - **Chocolate:** a dark brown bear with a wide lighter-brown muzzle. His eyes are small, dark and close above the muzzle, and nearly lost in the fur: the drawing will need to make them lighter or ring them.
+   - **Jizo:** a gray-brown dog with a white muzzle, chest and legs, a black nose and flop ears.
+   - **Ketchup:** a red bottle with a ribbed cap, a green label reading KETCHUP, stub arms and a small smiling face under the label.
+
+   **The two pulse rows share the pulse family's six** (rulings ▸ Thirty-sixth round 35): any of them can sing lead or harmony, and a creature is in one slot at a time, so the one in the other pulse row shows as taken. Six candidates fit a chooser row at 16 pixels. By arithmetic, fifteen 16 × 16 candidates are 60 tiles and the four 32 × 32 players on stage are 64 for each pose. The placeholder art (a frog, bunnies, a cat, a chick, an alien, bears, a hippo, an elephant, a ghost) stands in until the real ones are drawn. Two things to settle then: several of these are known by their color (hot pink, light pink, yellow, brown), which four shades of gray cannot show, and Ben held color until `ldh` supports the Game Boy Color (rulings ▸ Thirty-sixth round 34; [backlog](backlog.md)); and Breadcat should be drawn as the family's own bread cat, not as the branded character the toy is.
 6. **The chooser of the whole band ("Pick your band") opens when a new song is started;** after that a creature is swapped in its own flair screen.
 
 ## Open
