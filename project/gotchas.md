@@ -118,9 +118,9 @@ Adding a single helper call (with an `Option::flatten`) to the body of `Checker:
 
 In crates/ldh-syntax, `Parser::nth(0)` ignores TERMs while `kind()`, `at()` and `eat()` return None for a newline not yet eaten, so a recovery that skips tokens by `nth` to a `}` on the next line then calls `eat(RBrace)` eats nothing, and the arm's recovery closes the enclosing `match` at that `}` instead (leaf `yLYYMw`, `statement_in_arm_if`). Call `eat_term()` before eating a closer found by `nth`. Separately, an owner's field is written `hp: u8 = 1`; `var hp: u8` in an actor or scene body is a local of its script, so "an actor's field declared twice" means the first form.
 
-## 2026-11-10 — `unittest -k` takes no `or`; a path dependency on `../gbcli` breaks in a worktree
+## 2026-11-10 — `unittest -k` takes no `or`
 
-`python -m unittest discover -k "a or b"` matches nothing and prints "NO TESTS RAN" (pytest's syntax, not unittest's): pass `-k a -k b`. A test that hangs under `timeout … | tail` shows exit 0 from `tail`, so read the missing "Ran N tests" line, not the status. Separately, a harness worktree lives at `.claude/worktrees/<name>`, so a Cargo path dependency written `../gbcli/…` from the repo root resolves to `.claude/worktrees/gbcli` there and every worktree agent's build fails (leaf `x2zDAS`).
+`python -m unittest discover -k "a or b"` matches nothing and prints "NO TESTS RAN" (pytest's syntax, not unittest's): pass `-k a -k b`. A test that hangs under `timeout … | tail` shows exit 0 from `tail`, so read the missing "Ran N tests" line, not the status.
 
 ## 2026-11-10 — A new code page touches four files; a probe script the gate cannot see; a per-`let` scan fails the gate
 

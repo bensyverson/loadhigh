@@ -3,6 +3,29 @@
 version = 4
 
 [[package]]
+name = "gbcli-core"
+version = "0.1.0"
+source = "git+ssh://git@github.com/bensyverson/gbcli.git?rev=464d66a004f5f9245fa24bcdaec7d7e82cdd08f5#464d66a004f5f9245fa24bcdaec7d7e82cdd08f5"
+dependencies = [
+ "gbcli-flash",
+]
+
+[[package]]
+name = "gbcli-flash"
+version = "0.1.0"
+source = "git+ssh://git@github.com/bensyverson/gbcli.git?rev=464d66a004f5f9245fa24bcdaec7d7e82cdd08f5#464d66a004f5f9245fa24bcdaec7d7e82cdd08f5"
+
+[[package]]
+name = "gbcli-protocol"
+version = "0.1.0"
+source = "git+ssh://git@github.com/bensyverson/gbcli.git?rev=464d66a004f5f9245fa24bcdaec7d7e82cdd08f5#464d66a004f5f9245fa24bcdaec7d7e82cdd08f5"
+dependencies = [
+ "gbcli-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -40,6 +63,7 @@ version = "0.1.0"
 name = "ldh-check"
 version = "0.1.0"
 dependencies = [
+ "gbcli-protocol",
  "ldh-diag",
  "ldh-std",
  "ldh-syntax",

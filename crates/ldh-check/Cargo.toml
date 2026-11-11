@@ -11,6 +11,7 @@ ldh-syntax.workspace = true
 ldh-diag.workspace = true
 ldh-target.workspace = true
 ldh-std.workspace = true
+gbcli-protocol.workspace = true
 
 [lints]
 workspace = true

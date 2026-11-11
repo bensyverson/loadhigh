@@ -653,11 +653,11 @@ Two parts disagree. 08's L-HIT-EDGE-WANTS-LEVEL row (and the catalog, so `ldh he
 
 01 gives only `emit Event(args)` and `on Event(args)`. No part says whether an event needs a declaration, what types `on Scored(points)` gives `points`, or what happens when two `emit`s of one name pass different types or counts. The checker accepts any. The help page says "An event needs no declaration". **Recommendation:** no declaration; each binder takes the type of the matching `emit` argument, and `emit`s of one name that disagree in count or type are refused at the later one (a new code).
 
-### 131. What is an actor's `pal`, and what does it do on the DMG? (found 2026-11-10, leaf `0qr9f8`)
+### 131. What is an actor's `pal`, and what does it do on the DMG? (found 2026-11-10, leaf `0qr9f8`) — held by Ben on 2026-11-10 until the GBC build
 
 03 lists `pal` among an actor's built-in fields and 09 says "sprites take `pal` per actor", but no part gives its type (`palette`? `palette?`, with `none` for the sheet's own?) or says what a DMG build does with it (OBP0 or OBP1, a shade map as `bg.pal` is, or nothing). 09 Revision 17 says only that it "is not changed by this revision". The help pages leave `pal` unexplained. **Recommendation:** decide with the GBC build; until then say in 03 that `pal` is a `palette?` that edition 1 checks and the DMG ignores.
 
-### 132. What are the signatures of `shown` and `played`? (found 2026-11-10, leaf `0qr9f8`)
+### 132. What are the signatures of `shown` and `played`? (found 2026-11-10, leaf `0qr9f8`) — held by Ben on 2026-11-10 until the interpreter's test runner is built
 
 07 ▸ `ldh test` names `shown` and `played` as test observables, and D-TEST-ONLY now guards them, but no part gives their arguments or results, and `builtins.rs` gives them no signature. The tests help page leaves them out. **Recommendation:** state them in 07 beside `scroll_x_at` when the interpreter's test runner is built (leaf `7v8RO7`'s successors), since what the harness can observe decides them.
 

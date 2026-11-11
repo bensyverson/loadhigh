@@ -43,6 +43,7 @@ mod items;
 mod members;
 mod mismatch;
 mod nearest;
+pub mod nfc;
 mod parts;
 mod parts_shared;
 mod patterns;
@@ -54,6 +55,7 @@ mod ring_method;
 mod sources;
 mod std_members;
 mod std_modules;
+mod strings;
 mod symbols;
 mod table;
 mod task_copy;
@@ -112,6 +114,7 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
     diagnostics.extend(const_let::check(&program));
     diagnostics.extend(parts_shared::check(&program));
     diagnostics.extend(counts::check(files));
+    diagnostics.extend(strings::check(files));
     diagnostics.extend(voices::check(&program, out.first_voice_call));
     diagnostics.extend(raster::check(&program));
     // Each module used once, however many files name it (std_modules.rs).
