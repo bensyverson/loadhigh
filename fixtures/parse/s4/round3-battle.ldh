@@ -30,7 +30,7 @@ enum Outcome { won, lost, next }
 task choose(m: party.Index) -> Action {             // Back on B from the top menu
   loop {
     let act = await menu ["FIGHT", "MAGIC", "ITEM", "RUN"] at (1, 13) wrap disabled [if potions == 0 { 2 } else { 4 }]   // GAP G8
-    if act == back { return Action.Back }
+    if act is .Back { return Action.Back }
     var pick: u8 = 3                                // G7: a union is read with match, not == (rulings ▸ Fortieth round 2)
     match act {
       .Pick(i) => { pick = i }

@@ -25,14 +25,16 @@ fn facts(src: &str, f: impl FnOnce(&ldh_check::EffectFacts)) {
     f(&ldh_check::check(&parses).program.effects);
 }
 
-/// `call` is reported with no fix, and nothing else is reported.
+/// `call` is reported with no fix, and nothing else is reported but the
+/// D-SHADOWS-LOCAL a hiding local has been since rulings ▸ Forty-first
+/// round 2 (these programs were clean before it).
 #[track_caller]
 fn withheld(src: &str, call: &str) {
     let ds = full(src);
     let others: Vec<_> = ds
         .iter()
         .map(|d| d.code.name())
-        .filter(|c| *c != "D-PROC-IN-EXPRESSION")
+        .filter(|c| *c != "D-PROC-IN-EXPRESSION" && *c != "D-SHADOWS-LOCAL")
         .collect();
     assert!(others.is_empty(), "{others:?}\n{src}");
     let d = ds

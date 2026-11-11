@@ -13,8 +13,9 @@ them after their fields and before their script.
 
 Telling another owner: emit Scored(10) runs every on Scored handler of the
 scene and its actors at once, inside the emit statement, owners in order.
-An event needs no declaration. An event whose handler emits it again is
-refused.
+An event needs no declaration: on Scored(n) gives n the type emit passes,
+and every emit of one event must pass the same (D-EMIT-MISMATCH). An event
+whose handler emits it again is refused.
 
 on hit runs in every tick the two hitboxes overlap, not only the first:
 end the touch in the handler (kill c, move away) or guard it with a field.
@@ -58,5 +59,5 @@ scene Play {
 start Play
 ```
 
-Codes: D-EVENT-CYCLE, L-HANDLER-WAITS, L-KILL-AFTER-AWAIT, L-SPAWN-ORDER-DEPENDENCE
+Codes: D-EVENT-CYCLE, D-EMIT-MISMATCH, L-HANDLER-WAITS, L-HIT-EDGE-WANTS-LEVEL, L-KILL-AFTER-AWAIT, L-SPAWN-ORDER-DEPENDENCE
 See also: actors, input, waiting, traps

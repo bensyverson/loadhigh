@@ -111,6 +111,11 @@ fn manifest_target(parse: &ldh_syntax::Parse) -> Option<&str> {
 
 /// The value of manifest `game`'s `target:` field, if it has one.
 pub(crate) fn target_value<'a>(game: &Item<'a>) -> Option<Node<'a>> {
+    field_value(game, "target")
+}
+
+/// The value of manifest `game`'s field `field`, if it has one.
+pub(crate) fn field_value<'a>(game: &Item<'a>, field: &str) -> Option<Node<'a>> {
     let source = game.source_text();
     game.syntax()
         .nodes()
@@ -118,7 +123,7 @@ pub(crate) fn target_value<'a>(game: &Item<'a>) -> Option<Node<'a>> {
         .find(|n| {
             n.significant_tokens()
                 .next()
-                .is_some_and(|t| t.text(source) == "target")
+                .is_some_and(|t| t.text(source) == field)
         })
         .and_then(|n| n.nodes().next())
         .map(|value| Node::new(value, source))

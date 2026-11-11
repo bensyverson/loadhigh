@@ -6,10 +6,10 @@ game Platformer { target: dmg, edition: 1 }
 
 use std.platformer
 
-sprite hero 16x16 (idle, run1, run2, jump, fall, dead) {
+sprite hero 16x16 (idle, run1, run2, jump, fall, slain) {
   run: [run1, run2] every 8
 }
-sprite walker 16x16 (walk1, walk2, squashed) {
+sprite walker 16x16 (walk1, walk2, flat) {
   walk: [walk1, walk2] every 8
 }
 tiles level_tiles (empty, wall, ledge, spike, coin, door, door_open)
@@ -77,7 +77,7 @@ actor Hero 16x16 hitbox 12x15 sprite hero {
     wait until body.hurt || killed
     dead = true
     anim none
-    frame = hero.dead
+    frame = hero.slain
     play die_sfx
     vel = (0, -3)
     race {
@@ -127,7 +127,7 @@ actor Walker 16x16 sprite walker {
   anim walk
   wait until squashed
   anim none
-  frame = walker.squashed
+  frame = walker.flat
   wait 30
   kill
 }

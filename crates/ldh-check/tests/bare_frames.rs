@@ -2,8 +2,8 @@
 //! sprite's (03 ▸ Asset handles: "inside an actor whose sprite is `hero`,
 //! bare `run1` resolves to it"; 09 ▸ `self.anim == run`; leaf `TffoXe`).
 //! A local, a field or a top-level declaration of the same name is found
-//! first, so no name that resolved before changes meaning (open question
-//! 134).
+//! first, so no name that resolved before changes meaning (question 134,
+//! ruled in rulings ▸ Forty-second round 4, which adds L-SHADOWS-FRAME).
 
 use ldh_diag::Diagnostic;
 
@@ -51,12 +51,17 @@ fn a_frame_name_outside_the_actor_or_of_another_sprite_is_unknown() {
 }
 
 /// The actor's field `stand` is found first: `stand = true` writes the
-/// field, as fixtures/programs/plat.ldh's `dead` field beside the frame
-/// `hero.dead` needs.
+/// field. Since rulings ▸ Forty-second round 4 (question 134) the pair is
+/// named by the lint L-SHADOWS-FRAME (tests/shadows_frame.rs); this test
+/// asserted no diagnostic at all before the lint existed.
 #[test]
 fn a_field_named_like_a_frame_wins() {
     let src = format!(
         "{HEAD}actor Hero 8x8 sprite hero {{\n  stand: bool = false\n  every frame {{\n    stand = true\n    let s: bool = stand\n  }}\n}}\n"
     );
-    assert_eq!(all(&src), Vec::<String>::new());
+    let codes: Vec<String> = all(&src)
+        .into_iter()
+        .map(|d| d.split(':').next().unwrap_or("").to_owned())
+        .collect();
+    assert_eq!(codes, vec!["L-SHADOWS-FRAME"]);
 }

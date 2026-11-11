@@ -118,6 +118,10 @@ Adding a single helper call (with an `Option::flatten`) to the body of `Checker:
 
 In crates/ldh-syntax, `Parser::nth(0)` ignores TERMs while `kind()`, `at()` and `eat()` return None for a newline not yet eaten, so a recovery that skips tokens by `nth` to a `}` on the next line then calls `eat(RBrace)` eats nothing, and the arm's recovery closes the enclosing `match` at that `}` instead (leaf `yLYYMw`, `statement_in_arm_if`). Call `eat_term()` before eating a closer found by `nth`. Separately, an owner's field is written `hp: u8 = 1`; `var hp: u8` in an actor or scene body is a local of its script, so "an actor's field declared twice" means the first form.
 
+## 2026-11-10 — `review_probes2`'s 256 nested calls run within a few KB of the test thread's stack
+
+`deep_expression_beyond_the_guard_gives_no_false_error` (crates/ldh-check/tests/review_probes2.rs) overflowed after a struct update, `Output { event_types: …, ..Default::default() }`, was written in `ldh_check::check`'s own frame: that frame sits under the whole walk, and the debug build needed between 2,097,152 and 2,105,000 bytes (`RUST_MIN_STACK=2105000 cargo test -p ldh-check --test review_probes2 deep_expression` passed, the default 2 MiB did not). Building the value in an out-of-line helper (`events::output_with_event_types`) fixed it. Not only `Checker::call`'s frame counts: anything live in `check`, `item` or `stmt` during the walk does. An overflow aborts the test binary without a `FAILED` line, so grep a run for `has overflowed`, not only `FAILED`.
+
 ## 2026-11-10 — `unittest -k` takes no `or`
 
 `python -m unittest discover -k "a or b"` matches nothing and prints "NO TESTS RAN" (pytest's syntax, not unittest's): pass `-k a -k b`. A test that hangs under `timeout … | tail` shows exit 0 from `tail`, so read the missing "Ran N tests" line, not the status.

@@ -35,6 +35,8 @@ pub(crate) const PROFILE: Profile = Profile {
         bank_bytes: 16 * 1024,
         max_bytes: 8 * 1024 * 1024,
     },
+    // MBC5 save RAM: one 8 KiB bank, or four (05 ▸ Save/SRAM).
+    sram_sizes: &[8 * 1024, 32 * 1024],
     // BGP, OBP0 and OBP1.
     palettes: Palettes {
         background: 1,

@@ -98,6 +98,15 @@ const EXAMPLES: &[(&str, &str)] = &[
         "W-TASK-COPIES-ARG",
         include_str!("../text/codes/W-TASK-COPIES-ARG.md"),
     ),
+    ("D-SRAM-SIZE", include_str!("../text/codes/D-SRAM-SIZE.md")),
+    (
+        "D-EMIT-MISMATCH",
+        include_str!("../text/codes/D-EMIT-MISMATCH.md"),
+    ),
+    (
+        "L-SHADOWS-FRAME",
+        include_str!("../text/codes/L-SHADOWS-FRAME.md"),
+    ),
 ];
 
 /// The page of `code`.

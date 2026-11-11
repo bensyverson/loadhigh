@@ -151,43 +151,49 @@ fn a_sprite_qualifier_naming_no_parts_enum_is_unknown_once() {
 }
 
 // ---- F3: a part's enum named as a place or a value -------------------------
+//
+// These were D-UNKNOWN-NAME, `lead.Hat is not declared; nearest: lead.hat`,
+// until rulings ▸ Forty-second round 1 (question 126) moved a part's enum
+// named alone to D-TYPE-AS-VALUE: "not declared" was false for it.
 
-const LEAD_ENUM_REMEDY: &str = "lead.Hat is the enum of part hat, a type: write the part, lead.hat, or one of its variants, lead.Hat.bare";
+const LEAD_ENUM_REMEDY: &str = "write the part, lead.hat, or one of its variants, lead.Hat.bare";
 
-fn unknown_with_remedy(src: &str) -> Vec<(String, String)> {
+fn type_as_value(src: &str) -> Vec<(String, String)> {
     checked(src)
         .iter()
-        .filter(|d| d.code.name() == "D-UNKNOWN-NAME")
+        .filter(|d| d.code.name() == "D-TYPE-AS-VALUE")
         .map(|d| (d.message.clone(), d.remedy.clone().unwrap_or_default()))
         .collect()
 }
 
 #[test]
-fn writing_a_parts_enum_name_is_unknown_and_suggests_the_part() {
+fn writing_a_parts_enum_name_is_type_as_value_and_suggests_the_part() {
     let src = format!("{LEAD}proc p() {{\n  lead.Hat = .wide\n}}\n");
     assert_eq!(
-        unknown_with_remedy(&src),
+        type_as_value(&src),
         vec![(
-            "lead.Hat is not declared; nearest: lead.hat".to_owned(),
+            "lead.Hat is the enum of part hat, a type, not a value".to_owned(),
             LEAD_ENUM_REMEDY.to_owned()
         )],
         "{:?}",
         all(&src)
     );
+    assert!(of(&src, "D-UNKNOWN-NAME").is_empty(), "{:?}", all(&src));
 }
 
 #[test]
-fn reading_a_parts_enum_name_as_a_value_is_unknown_and_suggests_the_part() {
+fn reading_a_parts_enum_name_as_a_value_is_type_as_value_and_suggests_the_part() {
     let src = format!("{LEAD}proc p() {{\n  let x: u8 = lead.Hat\n}}\n");
     assert_eq!(
-        unknown_with_remedy(&src),
+        type_as_value(&src),
         vec![(
-            "lead.Hat is not declared; nearest: lead.hat".to_owned(),
+            "lead.Hat is the enum of part hat, a type, not a value".to_owned(),
             LEAD_ENUM_REMEDY.to_owned()
         )],
         "{:?}",
         all(&src)
     );
+    assert!(of(&src, "D-UNKNOWN-NAME").is_empty(), "{:?}", all(&src));
 }
 
 #[test]

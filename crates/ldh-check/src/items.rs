@@ -123,6 +123,7 @@ impl<'a> Checker<'a, '_> {
                 self.owner = Owner::Top;
                 self.label = format!("game {name}");
                 self.game_target(item, name);
+                self.game_sram(item);
             }
             ItemKind::Sprite => {
                 self.owner = Owner::Top;
@@ -170,6 +171,34 @@ impl<'a> Checker<'a, '_> {
         .expect("08's second wording for D-UNKNOWN-TARGET")
         .with_item(self.label.clone());
         self.out.diags.push(d);
+    }
+
+    /// D-SRAM-SIZE: manifest `game`'s `sram:` is not a byte count from the
+    /// sizes the target's cartridge offers (rulings ▸ Forty-second round 2).
+    fn game_sram(&mut self, game: &Item<'a>) {
+        let Some(value) = crate::check_sources::field_value(game, "sram") else {
+            return;
+        };
+        let written = value.text().trim();
+        let profile = crate::check_sources::DEFAULT_TARGET.profile();
+        if written
+            .parse::<u32>()
+            .is_ok_and(|n| profile.sram_sizes.contains(&n))
+        {
+            return;
+        }
+        let sizes: Vec<String> = profile.sram_sizes.iter().map(u32::to_string).collect();
+        let (start, end) = value.range();
+        self.report(
+            Code::SramSize,
+            start,
+            end,
+            &[
+                ("value", written),
+                ("target", profile.target.name()),
+                ("sizes", &sizes.join(", ")),
+            ],
+        );
     }
 
     /// D-RNG-SEED-ZERO: `rng name seeded 0`, which would never change
@@ -327,13 +356,15 @@ impl<'a> Checker<'a, '_> {
             } else if words.first().is_some_and(|w| w.text == "on")
                 && t.0.has_token(ldh_syntax::TokenKind::LParen)
             {
-                // An event's parameters.
-                for w in words.iter().skip(2) {
+                // An event's parameters, typed by its emits (events.rs).
+                let event = words.get(1).map_or("", |w| w.text);
+                for (i, w) in words.iter().skip(2).enumerate() {
+                    let ty = self.event_binder_type(event, i);
                     self.bind(
                         *w,
                         w.text,
                         Local {
-                            ty: Ty::Unknown,
+                            ty,
                             kind: LocalKind::Let,
                         },
                     );

@@ -203,13 +203,20 @@ impl<'a> Checker<'a, '_> {
     }
 
     pub fn name_exists(&self, name: &str) -> bool {
+        self.name_declared(name) || self.own_sprite_look(name)
+    }
+
+    /// Whether `name` names something in scope other than a frame or an
+    /// animation of the actor's sprite: a local, a field, a built-in or a
+    /// declaration, each found before such a frame (rulings ▸ Forty-second
+    /// round 4).
+    pub fn name_declared(&self, name: &str) -> bool {
         self.local(name).is_some()
             || self.owner_field(name).is_some()
             || (matches!(self.owner, Owner::Actor(_)) && builtins::actor_field(name).is_some())
             || self.syms.def(name).is_some()
             || builtins::value(name).is_some()
             || builtins::CALLABLES.contains(&name)
-            || self.own_sprite_look(name)
     }
 
     /// Resolves a bare name used as a value.
@@ -217,6 +224,7 @@ impl<'a> Checker<'a, '_> {
         let Some(name) = n.name() else {
             return Ty::Unknown;
         };
+        self.shadows_frame(name);
         let key = self.key(n.0);
         if let Some(l) = self.local(name.text) {
             let (ty, res) = match l.kind {

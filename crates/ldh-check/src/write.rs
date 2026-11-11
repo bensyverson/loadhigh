@@ -71,6 +71,7 @@ impl<'a> Checker<'a, '_> {
         let Some(base) = p.base() else {
             return Ty::Unknown;
         };
+        self.shadows_frame(base);
         let segs = p.segments();
         let key = self.key(p.0);
         let text = p.0.text();

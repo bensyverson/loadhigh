@@ -142,17 +142,18 @@ fn pending_on_a_sprite_without_parts_or_such_a_frame_is_still_unknown() {
 }
 
 #[test]
-fn a_parts_enum_written_as_a_value_is_unknown() {
+fn a_parts_enum_written_as_a_value_is_type_as_value() {
     // It was D-PART-TYPE-WRITTEN, retired by rulings ▸ Thirty-ninth round 3
     // (open question 96, option b): a part's enum is a type like any enum,
-    // and a type is no value, so its name alone where a value stands is
-    // D-UNKNOWN-NAME, the part's field suggested (review rv9, F3).
+    // and a type is no value, so its name alone where a value stands was
+    // D-UNKNOWN-NAME (review rv9, F3), and is D-TYPE-AS-VALUE since rulings
+    // ▸ Forty-second round 1 (question 126).
     let actor = |value: &str| {
         format!(
             "sprite lead 16x16 (rest) part hat (bare, wide)\nactor Singer 16x16 sprite lead {{\n  frame = {value}\n  wait 1\n}}\nscene Main {{\n  spawn Singer\n  wait 1\n}}\n"
         )
     };
-    has(&actor("lead.Hat"), "D-UNKNOWN-NAME");
+    has(&actor("lead.Hat"), "D-TYPE-AS-VALUE");
     assert!(
         names(&actor("lead.rest")).is_empty(),
         "{:?}",

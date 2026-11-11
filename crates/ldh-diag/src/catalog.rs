@@ -268,6 +268,10 @@ catalog! {
         "local {name} shadows field {name}",
         "rename one",
         [("name", "cpu")];
+    ShadowsLocal = "D-SHADOWS-LOCAL", Never,
+        "local {name} hides the {outer} {name}",
+        "rename one; a name means one thing in one body",
+        [("name", "n"), ("outer", "parameter")];
     ShadowsBuiltin = "D-SHADOWS-BUILTIN", Never,
         "{decl} shadows the built-in {name}",
         "rename it",
@@ -299,6 +303,12 @@ catalog! {
         "emit {event} → {path}",
         "break the cycle",
         [("event", "Hit"), ("path", "on Hit emits Hit")];
+    EmitMismatch = "D-EMIT-MISMATCH", Never,
+        "emit {event} passes {count}, and the emit at :{line} passes {first}",
+        "pass what every emit {event} passes; an event's values take their types from its emits",
+        [("event", "Scored"), ("count", "2 values"), ("line", "40"), ("first", "1 value")],
+        also "emit {event} passes {got} as value {n}, and the emit at :{line} passes {want}",
+        [("event", "Scored"), ("got", "bool"), ("n", "1"), ("line", "40"), ("want", "u16")];
     FinallyEffect = "D-FINALLY-EFFECT", Never,
         "finally block calls {effect}",
         "finally may only write; move the {effect} after the race",
@@ -578,7 +588,13 @@ catalog! {
     TypeAsValue = "D-TYPE-AS-VALUE", Never,
         "{name} is the {kind} {name}, a type, not a value",
         "write one of its {what}, {example}",
-        [("name", "Mood"), ("kind", "enum"), ("what", "members"), ("example", "Mood.calm")];
+        [("name", "Mood"), ("kind", "enum"), ("what", "members"), ("example", "Mood.calm")],
+        also "{name} is the enum of part {part}, a type, not a value",
+        [("name", "lead.Hat"), ("part", "hat"), ("what", "variants"), ("example", "lead.Hat.bare")];
+    SramSize = "D-SRAM-SIZE", Never,
+        "sram: {value} is no size a {target} cartridge offers",
+        "write one of {sizes}, a byte count",
+        [("value", "8000"), ("target", "dmg"), ("sizes", "8192, 32768")];
 
     InexactLiteral = "W-INEXACT-LITERAL", Always,
         "{literal} is not exact in {ty}; using {value} ({num}/256); neighbor {neighbor} ({neighbor_num}/256)",
@@ -677,9 +693,9 @@ catalog! {
         "set a timer field in the handler and wait in the script, so the handler returns at once",
         [("handler", "on hit Slime"), ("wait", "wait 30"), ("line", "63"), ("what", "hits")];
     HitEdgeWantsLevel = "L-HIT-EDGE-WANTS-LEVEL", Never,
-        "on hit {kind} re-checks {timer} == 0; on hit fires when an overlap begins, so a hero still touching when {timer} ends is not hurt again",
-        "test the overlap every frame while {timer} counts down, or knock the hero clear on the hit so the overlap ends",
-        [("kind", "Spike"), ("timer", "invuln")];
+        "on hit {kind} changes {field} with no guard; on hit fires in every tick the pair overlaps, so one touch changes {field} in each of its ticks",
+        "guard the handler with a timer field it sets, on hit {kind} when {timer} == 0, or kill one of the pair so the touch ends",
+        [("kind", "Spike"), ("field", "hp"), ("timer", "invuln")];
     EveryAwaitCadence = "L-EVERY-AWAIT-CADENCE", Never,
         "every {n} { await {call} } at :{line}: {task} waits {m}, and the period stays {n}, not {sum}",
         "if {sum} is meant, write loop { await {call}; wait {n} }",
@@ -746,4 +762,8 @@ catalog! {
         "say at :{line}: the word {word} is {width} px wide and the box {room}; it breaks after the last glyph that fits",
         "shorten the word, or add a hyphen where it may break",
         [("line", "30"), ("word", "Llanfairpwllgwyngyll"), ("width", "176"), ("room", "160")];
+    ShadowsFrame = "L-SHADOWS-FRAME", Never,
+        "{name} in actor {actor} names {what}, which hides {look} {name} of sprite {sprite}",
+        "rename one of the two, or write the {look} as {sprite}.{name}",
+        [("name", "dead"), ("actor", "Hero"), ("what", "its field"), ("look", "frame"), ("sprite", "hero")];
 }

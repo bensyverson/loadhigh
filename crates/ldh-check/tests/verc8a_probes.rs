@@ -51,9 +51,12 @@ fn apply(src: &str, ds: &[ldh_diag::Diagnostic]) -> String {
 /// The program is accepted apart from its D-PROC-IN-EXPRESSION calls.
 #[track_caller]
 fn only_hoists(src: &str) {
+    // A local hiding a parameter is D-SHADOWS-LOCAL since rulings ▸
+    // Forty-first round 2; the hoist under it must still be withheld.
     let got = codes(src);
     assert!(
-        got.iter().all(|c| c == "D-PROC-IN-EXPRESSION"),
+        got.iter()
+            .all(|c| c == "D-PROC-IN-EXPRESSION" || c == "D-SHADOWS-LOCAL"),
         "the program must be accepted apart from the hoist: {got:?}"
     );
 }
@@ -110,7 +113,7 @@ fn hole_through_a_local_shadowing_a_parameter() {
     let got = codes(&src);
     assert!(
         !got.iter()
-            .any(|c| c.starts_with("D-") && c != "D-PROC-IN-EXPRESSION"),
+            .any(|c| c.starts_with("D-") && c != "D-PROC-IN-EXPRESSION" && c != "D-SHADOWS-LOCAL"),
         "the program must be accepted apart from the hoist: {got:?}"
     );
     withheld(&src, "hurt(j)");

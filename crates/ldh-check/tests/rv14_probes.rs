@@ -1,10 +1,10 @@
 //! Probes from the independent review rv14 of 3aeb0d0 (D-UNION-EQUALITY's
 //! left-variant path, the one-node quiet payload mark, `let` keywords as
 //! D-RESERVED-NAME, bare frames inside an actor, and the corpus rewrites).
-//! Each is `#[ignore]`d and states what it shows and which design text it
-//! contradicts; a probe that fails shows the finding, and becomes the fix's
-//! red test. Run with
-//! `cargo test -p ldh-check --test rv14_probes -- --ignored`.
+//! Each states what it shows and which design text it contradicts; leaf
+//! `zhP8OR` fixed them. Two stay `#[ignore]`d for leaf `Y4AjbJ`, which
+//! types frames by their sprite and a menu's result as `Choice`; run them
+//! with `cargo test -p ldh-check --test rv14_probes -- --ignored`.
 
 use ldh_diag::Diagnostic;
 
@@ -57,7 +57,6 @@ const UNIONS: &str =
 /// member is written `.stand`. Either D-BARE-MEMBER or D-TYPE-MISMATCH
 /// must stand; nothing does.
 #[test]
-#[ignore]
 fn a_frame_named_like_a_member_of_the_expected_enum_is_not_silently_taken() {
     let src = format!(
         "{HERO}enum Pose {{ stand, sit }}\nactor Hero 8x8 sprite hero {{\n  pose: Pose = .sit\n  every frame {{ pose = stand }}\n}}\n"
@@ -73,6 +72,8 @@ fn a_frame_named_like_a_member_of_the_expected_enum_is_not_silently_taken() {
 /// Not new in kind: the qualified `hero.stand` is Unknown too
 /// (parts.rs `sprite_field`), so this probe is low; 03's Revision 34 says
 /// "built in ldh-check" without saying the frame is untyped.
+/// Left ignored for leaf `Y4AjbJ` (type frames by their sprite); 03 ▸
+/// Asset handles, Revision 35, says a frame is untyped until then.
 #[test]
 #[ignore]
 fn a_bare_frame_is_not_an_integer() {
@@ -94,7 +95,6 @@ fn a_bare_frame_is_not_an_integer() {
 /// "itself D-UNKNOWN-NAME"; the brief's bar: each remedy must itself be
 /// legal code.
 #[test]
-#[ignore]
 fn a_remedy_never_tests_a_variant_the_subject_lacks() {
     for cmp in ["Act.Idle == m", "m == Act.Idle"] {
         let src = format!("{UNIONS}proc p(m: Mood) {{\n  if {cmp} {{ }}\n}}\n");
@@ -115,7 +115,6 @@ fn a_remedy_never_tests_a_variant_the_subject_lacks() {
 /// offered, `write Act.Move is .Idle`, is also not legal code (a bare
 /// payload variant as a value is D-ARG-COUNT, rulings ▸ Fortieth round 8).
 #[test]
-#[ignore]
 fn two_variant_literals_report_alike_in_either_order() {
     let count = |cmp: &str| {
         let src = format!("{UNIONS}proc p() {{\n  if {cmp} {{ }}\n}}\n");
@@ -129,7 +128,6 @@ fn two_variant_literals_report_alike_in_either_order() {
 /// (`if c == back`) and its replacement `if c is .Back`. 08's row allows
 /// `.Variant` "where no variant is written", and `back` does name one. Low.
 #[test]
-#[ignore]
 fn c_eq_back_is_told_to_write_c_is_back() {
     let src = "proc p(c: Choice) {\n  if c == back {\n  }\n}\n";
     let d = of(src, "D-UNION-EQUALITY");
@@ -152,13 +150,19 @@ fn c_eq_back_is_told_to_write_c_is_back() {
 /// passes it because `await menu [...]` is typed Unknown (shown by the
 /// second half: `act == .Back` on a menu's result is silent too).
 #[test]
-#[ignore]
 fn the_corpus_compares_no_choice_with_eq() {
     let file = include_str!("../../../spikes/s4/round3-battle.ldh");
     assert!(
         !file.contains("act == back"),
         "round3-battle.ldh still compares a Choice with =="
     );
+}
+
+/// The probe's second half, split off and left ignored for leaf `Y4AjbJ`,
+/// which types a menu's result as `Choice`.
+#[test]
+#[ignore]
+fn a_menus_result_compared_with_eq_is_d_union_equality() {
     let src = "task t() {\n  let act = await menu [\"A\", \"B\"]\n  if act == .Back {\n  }\n}\n";
     assert_eq!(of(src, "D-UNION-EQUALITY").len(), 1, "{:#?}", all(src));
 }
@@ -188,7 +192,6 @@ fn time(src: &str) -> std::time::Duration {
 /// Twenty-fifth round 5: "Checking time is linear in program size".
 /// Low: a real sprite has tens of frames, not thousands.
 #[test]
-#[ignore]
 fn a_bare_frame_costs_no_scan_of_its_sprite() {
     let mk = |n: usize, bare: bool| {
         let frames: Vec<String> = (0..n).map(|i| format!("f{i}")).collect();

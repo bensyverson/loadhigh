@@ -83,6 +83,9 @@ pub struct Profile {
     pub wram: Region,
     pub hram: Region,
     pub rom: Rom,
+    /// The save memory sizes a cartridge offers, in bytes: what `game {
+    /// sram: N }` may name (rulings ▸ Forty-second round 2).
+    pub sram_sizes: &'static [u32],
     pub palettes: Palettes,
     pub write_budget: WriteBudget,
     pub frame_rate: FrameRate,

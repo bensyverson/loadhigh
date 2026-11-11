@@ -35,6 +35,7 @@ mod check_sources;
 mod const_let;
 mod counts;
 mod effects;
+mod events;
 mod exclusivity;
 mod expr;
 mod hole_calls;
@@ -52,6 +53,7 @@ mod qualified_pattern;
 mod raster;
 mod refutable;
 mod ring_method;
+mod shadows_frame;
 mod sources;
 mod std_members;
 mod std_modules;
@@ -92,7 +94,7 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
     for m in symbols.modules.values() {
         writes.extend(m.param_writes.iter().map(|(k, v)| (*k, v.clone())));
     }
-    let mut out = check::Output::default();
+    let mut out = events::output_with_event_types(&symbols, files, &writes);
     for (i, parse) in files.iter().enumerate() {
         let mut checker = check::Checker::new(&symbols, parse, i, &mut out, &writes);
         for item in parse.file().items() {

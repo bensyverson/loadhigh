@@ -25,6 +25,12 @@ pub(crate) struct Output {
     /// D-VOICES-UNDECLARED at the first call that plays a voice, reported
     /// only if no scene declares `voices` (voices.rs).
     pub first_voice_call: Option<Diagnostic>,
+    /// Each actor and name already told L-SHADOWS-FRAME (shadows_frame.rs).
+    pub shadowed_frames: HashSet<(String, String)>,
+    /// What each event's `emit`s passed so far (events.rs).
+    pub emits: HashMap<String, crate::events::EmitSig>,
+    /// Each event's binder types, read from every `emit` before the walk.
+    pub event_types: HashMap<String, Vec<Ty>>,
 }
 
 /// The body being checked.
@@ -171,16 +177,18 @@ impl<'a, 's> Checker<'a, 's> {
     }
 
     /// Binds a local, refusing a name that shadows a field of the enclosing
-    /// owner or a built-in, or one this scope already binds (D-MEMBER-TWICE;
-    /// a callable's parameters are its own check, items.rs).
+    /// owner or a built-in, one this scope already binds (D-MEMBER-TWICE;
+    /// a callable's parameters are its own check, items.rs), or one an
+    /// enclosing scope binds (D-SHADOWS-LOCAL, rulings ▸ Forty-first round
+    /// 2). Each scope is asked through its name index, never scanned.
     pub fn bind(&mut self, name: ldh_syntax::ast::Name<'a>, decl: &str, local: Local) {
         let (start, end) = (name.token.start, name.token.end());
-        if name.text != "_" {
+        if name.text != "_" && !matches!(local.kind, LocalKind::Param { .. }) {
             let twice = self
                 .scope_names
                 .last()
                 .is_some_and(|names| names.contains_key(name.text));
-            if twice && !matches!(local.kind, LocalKind::Param { .. }) {
+            if twice {
                 let owner = format!("one scope of {}", self.label);
                 self.report(
                     Code::MemberTwice,
@@ -188,7 +196,20 @@ impl<'a, 's> Checker<'a, 's> {
                     end,
                     &[("member", name.text), ("owner", &owner)],
                 );
+            } else if let Some(outer) = self.local(name.text) {
+                let outer = match outer.kind {
+                    LocalKind::Param { .. } => "parameter",
+                    _ => "outer local",
+                };
+                self.report(
+                    Code::ShadowsLocal,
+                    start,
+                    end,
+                    &[("name", name.text), ("outer", outer)],
+                );
             }
+        }
+        if name.text != "_" {
             if self.owner_field(name.text).is_some() {
                 self.report(Code::ShadowsField, start, end, &[("name", name.text)]);
             } else if self.guards(name.text) {
@@ -389,6 +410,10 @@ impl<'a, 's> Checker<'a, 's> {
     fn other(&mut self, kind: StmtKind, n: Node<'a>) {
         if kind == StmtKind::Await {
             self.await_form(n);
+            return;
+        }
+        if kind == StmtKind::Emit {
+            self.emit(n);
             return;
         }
         if kind == StmtKind::Return {

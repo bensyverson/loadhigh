@@ -110,11 +110,18 @@ fn a_pattern_binding_one_name_twice_is_member_twice() {
     );
 }
 
+/// This program checked clean under the Fortieth round 12, which refused
+/// only two locals in one scope; since the Forty-first round 2 (question
+/// 125) a local may not hide an outer local or a parameter
+/// (tests/shadows_local.rs).
 #[test]
-fn a_local_in_a_nested_block_may_hide_an_outer_one() {
+fn a_local_in_a_nested_block_hides_nothing_since_the_forty_first_round() {
     exactly(
         "proc p(n: u8) {\n  let x: u8 = 1\n  if n > 0 {\n    let x: u8 = 2\n  }\n  for n in 0..3 {\n  }\n}\n",
-        &[],
+        &[
+            "D-SHADOWS-LOCAL local x hides the outer local x :4",
+            "D-SHADOWS-LOCAL local n hides the parameter n :6",
+        ],
     );
 }
 

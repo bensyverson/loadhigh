@@ -44,6 +44,7 @@ ldh help <CODE> shows one code's page:
   D-PARAM-READONLY                 error    {param} is a read-only parameter of {callable}; it writes {place}
   D-EXCLUSIVITY                    error    {call}: two inout arguments may alias
   D-SHADOWS-FIELD                  error    local {name} shadows field {name}
+  D-SHADOWS-LOCAL                  error    local {name} hides the {outer} {name}
   D-SHADOWS-BUILTIN                error    {decl} shadows the built-in {name}
   D-UNKNOWN-FRAME                  error    sprite {sprite} has no frame {frame}; nearest: {nearest}
   D-UNKNOWN-NAME                   error    {name} is not declared; nearest: {nearest}
@@ -51,6 +52,7 @@ ldh help <CODE> shows one code's page:
   D-TEMPLATE-HOLE-NOT-ADDRESSABLE  error    template stored in {place} has hole {{{expr}}}, which has no address
   D-WAIT-ZERO                      error    wait 0 waits nothing
   D-EVENT-CYCLE                    error    emit {event} → {path}
+  D-EMIT-MISMATCH                  error    emit {event} passes {count}, and the emit at :{line} passes {first}
   D-FINALLY-EFFECT                 error    finally block calls {effect}
   D-ROM-WRITE                      error    {place} is in ROM
   D-WRITES-EXCEED-BUDGET           error    {stmt} writes {bytes} bytes in {entries} entries, {bytes} + {entries} × {e} + {h} = {total} in one tick; the budget is {b} outside a cut
@@ -118,6 +120,7 @@ ldh help <CODE> shows one code's page:
   D-TABLE-PAYLOAD-UNION            error    column {column} of table {table} is {ty}, a union with a payload, which a table may not hold
   D-SETTING-TWICE                  error    scene {scene} has a second {setting} line; the first is at :{line}
   D-TYPE-AS-VALUE                  error    {name} is the {kind} {name}, a type, not a value
+  D-SRAM-SIZE                      error    sram: {value} is no size a {target} cartridge offers
   W-INEXACT-LITERAL                warning  {literal} is not exact in {ty}; using {value} ({num}/256); neighbor {neighbor} ({neighbor_num}/256)
   W-SHIFT-SIGNED-DIVIDE            warning  {expr} shifts a signed {ty} and feeds arithmetic; it floors (-1 >> {n} is -1) where {quotient} truncates (0)
   W-TEXT-OVERFLOWS                 warning  the template at :{line} can expand to {max} characters ({why}); {box_decl} holds {room}
@@ -141,7 +144,7 @@ ldh help <CODE> shows one code's page:
   L-COUNTER-WRAP                   lint     {field} -= 1 in {handler} can wrap {ty} {field} past 0 while {trigger} is waiting
   L-KILL-AFTER-AWAIT               lint     kill at :{line} follows await {call} in handler {handler}; the trigger keeps firing while it waits
   L-HANDLER-WAITS                  lint     handler {handler} waits ({wait} at :{line}); {what} during the wait are dropped
-  L-HIT-EDGE-WANTS-LEVEL           lint     on hit {kind} re-checks {timer} == 0; on hit fires when an overlap begins, so a hero still touching when {timer} ends is not hurt again
+  L-HIT-EDGE-WANTS-LEVEL           lint     on hit {kind} changes {field} with no guard; on hit fires in every tick the pair overlaps, so one touch changes {field} in each of its ticks
   L-EVERY-AWAIT-CADENCE            lint     every {n} { await {call} } at :{line}: {task} waits {m}, and the period stays {n}, not {sum}
   L-SFX-VOICE-OWNED                lint     play {sfx} in scene {scene} strikes {voice}, which {scene} declares in voices: the strike is dropped
   L-LINK-NOT-FIRST                 lint     link in handler {handler} is not {owner}'s first handler; link exchanges once per tick, in handler order
@@ -158,3 +161,4 @@ ldh help <CODE> shows one code's page:
   L-UNUSED                         lint     {what} is never read
   L-MAGIC-NUMBER                   lint     {literal} appears {count} times in {file} ({sites})
   L-WORD-WIDER-THAN-BOX            lint     say at :{line}: the word {word} is {width} px wide and the box {room}; it breaks after the last glyph that fits
+  L-SHADOWS-FRAME                  lint     {name} in actor {actor} names {what}, which hides {look} {name} of sprite {sprite}

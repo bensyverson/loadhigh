@@ -16,6 +16,23 @@ use crate::ty::{AssetKind, Ty};
 /// The read-only field every parted sprite has.
 pub const PENDING: &str = "pending";
 
+/// What a sprite's name for one of its looks is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Look {
+    Frame,
+    Anim,
+}
+
+impl Look {
+    /// The word a message uses: `frame` or `animation`.
+    pub const fn word(self) -> &'static str {
+        match self {
+            Look::Frame => "frame",
+            Look::Anim => "animation",
+        }
+    }
+}
+
 /// One part of a sprite.
 #[derive(Debug, Clone)]
 pub struct PartSig<'a> {
@@ -40,9 +57,14 @@ impl<'a> Symbols<'a> {
     /// name an earlier part's has is D-PART-NAME-TAKEN and left out, so
     /// its uses are untyped rather than read as the earlier part's.
     pub(crate) fn fill_sprite(&mut self, name: &'a str, item: &Item<'a>) {
-        let looks = item.sprite_frames().into_iter().chain(item.sprite_anims());
-        self.sprite_looks
-            .insert(name, looks.map(|n| n.text).collect());
+        let frames = item.sprite_frames().into_iter().map(|n| (n, Look::Frame));
+        let anims = item.sprite_anims().into_iter().map(|n| (n, Look::Anim));
+        let mut looks = std::collections::HashMap::new();
+        // A name that is both keeps its first meaning, the frame's.
+        for (n, look) in frames.chain(anims) {
+            looks.entry(n.text).or_insert(look);
+        }
+        self.sprite_looks.insert(name, looks);
         let mut parts: Vec<PartSig<'a>> = Vec::new();
         for p in item.sprite_parts() {
             let Some(part) = p.name().map(|n| n.text) else {
@@ -75,9 +97,12 @@ impl<'a> Symbols<'a> {
     /// Such a member is that frame or animation whatever it is named
     /// (04 §7 ▸ Sprite parts, Revision 29), so it is asked first.
     pub fn sprite_look(&self, sprite: &str, field: &str) -> bool {
-        self.sprite_looks
-            .get(sprite)
-            .is_some_and(|ls| ls.contains(&field))
+        self.sprite_look_of(sprite, field).is_some()
+    }
+
+    /// Whether `field` is a frame or an animation of sprite `sprite`.
+    pub fn sprite_look_of(&self, sprite: &str, field: &str) -> Option<Look> {
+        self.sprite_looks.get(sprite)?.get(field).copied()
     }
 
     /// The type of member `field` of sprite `sprite` where it is a part or
@@ -195,14 +220,17 @@ impl<'a> Checker<'a, '_> {
     /// found after its locals, fields and every declaration (open question
     /// 134).
     pub fn own_sprite_look(&self, name: &str) -> bool {
+        self.own_sprite_look_of(name).is_some()
+    }
+
+    /// The enclosing actor's sprite and what `name` is in it, where it is
+    /// a frame or an animation of that sprite.
+    pub fn own_sprite_look_of(&self, name: &str) -> Option<(&'a str, Look)> {
         let crate::check::Owner::Actor(k) = self.owner else {
-            return false;
+            return None;
         };
-        self.syms
-            .kinds
-            .get(k)
-            .and_then(|k| k.sprite)
-            .is_some_and(|s| self.syms.sprite_look(s, name))
+        let sprite = self.syms.kinds.get(k)?.sprite?;
+        Some((sprite, self.syms.sprite_look_of(sprite, name)?))
     }
 
     /// `sprite.member` read in an expression, from `start`: a part, a
@@ -232,17 +260,40 @@ impl<'a> Checker<'a, '_> {
             .syms
             .part_of_enum(&format!("{sprite}.{}", m.text))
             .map(|(_, p)| (p.enum_name.clone(), p.clone()))?;
-        let field = format!("{sprite}.{}", part.name);
-        self.report_unknown(&enum_name, &field, start, m.token.end());
-        let variant = part.variants.first().copied().unwrap_or("…");
-        let remedy = format!(
-            "{enum_name} is the enum of part {}, a type: write the part, {field}, or one of its variants, {enum_name}.{variant}",
-            part.name
-        );
-        if let Some(d) = self.out.diags.pop() {
-            self.out.diags.push(d.with_remedy(remedy));
-        }
+        self.part_enum_as_value(sprite, &enum_name, &part, start, m.token.end());
         Some(Ty::Unknown)
+    }
+
+    /// D-TYPE-AS-VALUE's second wording for part `part`'s enum named alone
+    /// over `start..end` (rulings ▸ Forty-second round 1, question 126): it
+    /// was D-UNKNOWN-NAME, whose "not declared" was false.
+    fn part_enum_as_value(
+        &mut self,
+        sprite: &str,
+        enum_name: &str,
+        part: &PartSig<'a>,
+        start: usize,
+        end: usize,
+    ) {
+        let field = format!("{sprite}.{}", part.name);
+        let variant = format!(
+            "{enum_name}.{}",
+            part.variants.first().copied().unwrap_or("…")
+        );
+        let args = [
+            ("name", enum_name),
+            ("part", part.name),
+            ("what", "variants"),
+            ("example", variant.as_str()),
+        ];
+        let d =
+            Diagnostic::from_catalog_also(Code::TypeAsValue, self.parse.span(start, end), &args)
+                .expect("08's second wording for D-TYPE-AS-VALUE")
+                .with_remedy(format!(
+                    "write the part, {field}, or one of its variants, {variant}"
+                ))
+                .with_item(self.label.clone());
+        self.out.diags.push(d);
     }
 
     /// `sprite.Ty.member` in a value position, where `Ty` names one of the

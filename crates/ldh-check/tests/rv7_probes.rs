@@ -69,12 +69,13 @@ fn a_frame_named_like_a_parts_enum_is_a_frame() {
 
 /// The twin of the probe above: without the frame, `lead.Hat` is the
 /// part's enum, a type, and refused as a value (review rv9, F3), so the
-/// probe's clean result is the frame's doing.
+/// probe's clean result is the frame's doing. D-UNKNOWN-NAME until rulings
+/// ▸ Forty-second round 1 made it D-TYPE-AS-VALUE (question 126).
 #[test]
 fn without_the_frame_a_parts_enum_as_a_value_is_refused() {
     has(
         "sprite lead 16x16 (rest) part hat (bare, wide)\nactor Singer 16x16 sprite lead {\n  frame = lead.Hat\n  wait 1\n}\nscene Main {\n  spawn Singer\n  wait 1\n}\n",
-        "D-UNKNOWN-NAME",
+        "D-TYPE-AS-VALUE",
     );
 }
 

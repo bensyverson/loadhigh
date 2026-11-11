@@ -165,11 +165,15 @@ fn fn_popping_a_parameters_ring_in_an_expression_after_an_inner_shadow_is_impure
     has(src, "D-FN-IMPURE");
 }
 
+/// The inner shadow is D-SHADOWS-LOCAL since rulings ▸ Forty-first round 2
+/// (this asserted no diagnostic at all before); the effect facts must still
+/// find the fn pure, so that is the only diagnostic.
 #[test]
 fn fn_reading_a_parameters_ring_after_an_inner_shadow_is_pure() {
-    clean(
-        "actor K 8x8 {\n  trail: ring<u8, 4>\n}\npool ks: K[2]\nfn w(k: K) -> u8 {\n  if true {\n    let k: u8 = 1\n    return k\n  }\n  return k.trail.size()\n}\n",
-    );
+    let src = "actor K 8x8 {\n  trail: ring<u8, 4>\n}\npool ks: K[2]\nfn w(k: K) -> u8 {\n  if true {\n    let k: u8 = 1\n    return k\n  }\n  return k.trail.size()\n}\n";
+    let got = names(src);
+    assert_eq!(got.len(), 1, "{got:#?}");
+    assert!(got[0].starts_with("D-SHADOWS-LOCAL"), "{got:#?}");
 }
 
 #[test]

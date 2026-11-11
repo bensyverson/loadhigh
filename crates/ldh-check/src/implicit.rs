@@ -268,11 +268,13 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// D-BARE-MEMBER where a bare `name` that names nothing in scope is a
-    /// member of the type `want` names: the fix writes the dot. The member's
+    /// member of the type `want` names: the fix writes the dot. A frame of
+    /// the actor's sprite does not stop it: the expected type's member is
+    /// meant (rulings ▸ Forty-second round 4; review rv14 H1). The member's
     /// type, or None when it is not such a name.
     pub fn bare_member(&mut self, name: Name<'a>, want: &Ty) -> Option<Ty> {
         let members = Members::of(want)?;
-        if self.name_exists(name.text) || !self.has_member(members, name.text) {
+        if self.name_declared(name.text) || !self.has_member(members, name.text) {
             return None;
         }
         self.report_bare_member(name, members);
