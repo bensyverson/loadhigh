@@ -107,6 +107,42 @@ fn a_task_inside_an_expression_carries_08s_note() {
     );
 }
 
+/// The remedy is one that can be followed where the call stands (review
+/// rv16): `write await step(2)` is right for a call that is a statement or
+/// a whole right-hand side, and its fix writes it; inside an expression or
+/// a hole, `await` cannot stand, so the call is awaited in a statement
+/// before and its result used; as a whole match arm, the arm becomes a
+/// block.
+#[test]
+fn a_task_inside_an_expression_or_a_hole_is_told_to_await_it_before() {
+    let task = "task step(d: u8) -> u8 {\n  wait 1\n  return d\n}\n";
+    let inner = "await it in a statement before and use the result: let v = await step(2), or make step a proc";
+    for body in [
+        "  let x = step(2) + 1\n",
+        "  text \"{step(2)}\" at (0, 0)\n",
+    ] {
+        let src = format!("{task}scene S {{\n{body}  wait 1\n}}\n");
+        let d = first(&src, "D-TASK-WITHOUT-AWAIT");
+        assert_eq!(d.remedy.as_deref(), Some(inner), "{body}");
+        assert!(d.fixes.is_empty(), "{body}");
+    }
+    let src = format!(
+        "var g: u8 = 0\n{task}scene S {{\n  match g {{\n    0 => step(2)\n    _ => {{ g = 2 }}\n  }}\n  wait 1\n}}\n"
+    );
+    let d = first(&src, "D-TASK-WITHOUT-AWAIT");
+    assert_eq!(
+        d.remedy.as_deref(),
+        Some("write the arm as a block, { await step(2) }, or make step a proc")
+    );
+    let src = format!("{task}scene S {{\n  step(2)\n  wait 1\n}}\n");
+    let d = first(&src, "D-TASK-WITHOUT-AWAIT");
+    assert_eq!(
+        d.remedy.as_deref(),
+        Some("write await step(2), or make step a proc")
+    );
+    assert!(!d.fixes.is_empty());
+}
+
 // ---- the hoist keeps the statement's order ------------------------------------
 
 const PROCS: &str = "var g: u8 = 0\nvar h: u8 = 0\nproc ph() -> u8 {\n  h += 1\n  return 1\n}\nproc pg() -> u8 {\n  g = h\n  return g\n}\n";

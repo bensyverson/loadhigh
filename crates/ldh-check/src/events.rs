@@ -1,7 +1,7 @@
 //! Events (rulings ▸ Forty-first round 3, question 130): an event is not
 //! declared. Each binder of `on Event(a, b)` takes the type of the matching
 //! argument of the event's `emit`s, wherever they are, so the `emit`s are
-//! read first ([`event_types`]); `emit`s of one name that disagree in count
+//! read first (event_types.rs); `emit`s of one name that disagree in count
 //! or type are D-EMIT-MISMATCH at the later one.
 
 use std::collections::HashMap;
@@ -13,6 +13,53 @@ use ldh_syntax::{NodeKind, Parse};
 use crate::check::{Checker, Output};
 use crate::symbols::Symbols;
 use crate::ty::Ty;
+use crate::write::{fixed_num, holds_fixed, holds_int};
+
+/// One value an `emit` passes. A literal constrains nothing (04 ▸ Events)
+/// but must fit the typed values' type, so it keeps its value.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Value {
+    /// A value with a type, which may be Unknown.
+    Typed(Ty),
+    /// An integer literal.
+    Int(i64),
+    /// A fixed-point literal in 256ths (write.rs `fixed_num`); None where
+    /// its value is not judged.
+    Fixed(Option<i64>),
+}
+
+impl Value {
+    /// The value of type `t`, written `text`.
+    fn of(t: Ty, text: &str) -> Value {
+        match t {
+            Ty::IntLit(v) => Value::Int(v),
+            Ty::FixedLit => Value::Fixed(fixed_num(text)),
+            t => Value::Typed(t),
+        }
+    }
+
+    /// The value's type where it has a known one; a literal has none.
+    fn typed(&self) -> Option<&Ty> {
+        match self {
+            Value::Typed(t) if t.is_known() => Some(t),
+            _ => None,
+        }
+    }
+
+    fn literal(&self) -> bool {
+        !matches!(self, Value::Typed(_))
+    }
+}
+
+/// One `emit` as the pass before the walk records it (event_types.rs):
+/// where it stands, the event, its values and its line.
+#[derive(Debug, Clone)]
+pub(crate) struct RawEmit {
+    pub offset: usize,
+    pub event: String,
+    pub values: Vec<Value>,
+    pub line: u32,
+}
 
 /// What the `emit`s of one event passed so far: the first's count and line,
 /// and what each value has been.
@@ -21,6 +68,16 @@ pub(crate) struct EmitSig {
     count: usize,
     line: u32,
     values: Vec<Slot>,
+}
+
+impl EmitSig {
+    /// Each value's type, the binders' types: Unknown until a typed value.
+    pub(crate) fn types(&self) -> Vec<Ty> {
+        self.values
+            .iter()
+            .map(|v| v.typed.as_ref().map_or(Ty::Unknown, |(t, _)| t.clone()))
+            .collect()
+    }
 }
 
 /// One value of an event's `emit`s. A literal constrains nothing (04 ▸
@@ -32,53 +89,82 @@ struct Slot {
     /// The first typed value's type and line.
     typed: Option<(Ty, u32)>,
     /// Of the literals passed before it, only those a type could refuse
-    /// first, each with its line, so many `emit`s cost no more than three:
-    /// the least integer, the greatest, and the first fixed-point one.
+    /// first, each with its line, so many `emit`s cost no more than five:
+    /// the least integer and the greatest, the first fixed-point one (no
+    /// integer type holds it), and the least fixed-point one and the
+    /// greatest (an `fx` or a `px` may not).
     least: Option<(i64, u32)>,
     greatest: Option<(i64, u32)>,
     fixed: Option<u32>,
+    fixed_least: Option<(i64, u32)>,
+    fixed_greatest: Option<(i64, u32)>,
+}
+
+/// Keeps `(v, line)` in `slot` if it is less than what it holds (`less`),
+/// or if it holds nothing.
+fn keep(slot: &mut Option<(i64, u32)>, v: i64, line: u32, less: bool) {
+    if slot.is_none_or(|(x, _)| if less { v < x } else { v > x }) {
+        *slot = Some((v, line));
+    }
 }
 
 impl Slot {
-    /// Records the first `emit`'s value of type `t`, passed at `line`.
-    fn pass(&mut self, t: &Ty, line: u32) {
-        if literal(t) {
-            self.wait(t, line);
-        } else if t.is_known() {
+    /// Records the first `emit`'s value `v`, passed at `line`.
+    fn pass(&mut self, v: &Value, line: u32) {
+        if v.literal() {
+            self.wait(v, line);
+        } else if let Some(t) = v.typed() {
             self.typed = Some((t.clone(), line));
         }
     }
 
-    /// Records literal `t`, passed at `line`, before any typed value.
-    fn wait(&mut self, t: &Ty, line: u32) {
-        match *t {
-            Ty::IntLit(v) => {
-                if self.least.is_none_or(|(x, _)| v < x) {
-                    self.least = Some((v, line));
-                }
-                if self.greatest.is_none_or(|(x, _)| v > x) {
-                    self.greatest = Some((v, line));
-                }
+    /// Records literal `v`, passed at `line`, before any typed value.
+    fn wait(&mut self, v: &Value, line: u32) {
+        match *v {
+            Value::Int(n) => {
+                keep(&mut self.least, n, line, true);
+                keep(&mut self.greatest, n, line, false);
             }
-            _ => {
+            Value::Fixed(n) => {
                 self.fixed.get_or_insert(line);
+                if let Some(n) = n {
+                    keep(&mut self.fixed_least, n, line, true);
+                    keep(&mut self.fixed_greatest, n, line, false);
+                }
             }
+            Value::Typed(_) => {}
         }
     }
 
     /// The literals that waited, in the order they were passed.
-    fn waited(&self) -> Vec<(Ty, u32)> {
+    fn waited(&self) -> Vec<(Value, u32)> {
         let ints = [self.least, self.greatest].into_iter().flatten();
-        let mut all: Vec<(Ty, u32)> = ints.map(|(v, line)| (Ty::IntLit(v), line)).collect();
-        all.extend(self.fixed.map(|line| (Ty::FixedLit, line)));
+        let mut all: Vec<(Value, u32)> = ints.map(|(v, line)| (Value::Int(v), line)).collect();
+        all.extend(self.fixed.map(|line| (Value::Fixed(None), line)));
+        let fixed = [self.fixed_least, self.fixed_greatest]
+            .into_iter()
+            .flatten();
+        all.extend(fixed.map(|(v, line)| (Value::Fixed(Some(v)), line)));
         all.sort_by_key(|(_, line)| *line);
         all
     }
 }
 
-/// Whether `t` is a literal, which constrains nothing.
-fn literal(t: &Ty) -> bool {
-    matches!(t, Ty::IntLit(_) | Ty::FixedLit)
+/// Why an `emit` disagrees with the earlier `emit`s of its event.
+pub(crate) enum Refusal {
+    /// It passes `count` values where the first passed `first`, at `line`.
+    Count {
+        count: usize,
+        first: usize,
+        line: u32,
+    },
+    /// Its value `i` (from 0) is `got`, where the emit at `at` passed `want`.
+    Value {
+        i: usize,
+        want: Value,
+        at: u32,
+        got: Value,
+    },
 }
 
 /// The walk's empty output, holding each event's binder types. Built here,
@@ -93,45 +179,9 @@ pub(crate) fn output_with_event_types<'a>(
     writes: &HashMap<&'a str, Vec<bool>>,
 ) -> Output {
     Output {
-        event_types: event_types(symbols, files, writes),
+        event_types: crate::event_types::event_types(symbols, files, writes),
         ..Default::default()
     }
-}
-
-/// Each event's binder types, from every `emit` of the program: an item
-/// with an `emit` is typed once beforehand into a scratch output, its
-/// diagnostics dropped, so a handler checked before its event's `emit` is
-/// typed all the same.
-fn event_types<'a>(
-    symbols: &Symbols<'a>,
-    files: &'a [Parse],
-    writes: &HashMap<&'a str, Vec<bool>>,
-) -> HashMap<String, Vec<Ty>> {
-    let mut scratch = Output::default();
-    for (i, parse) in files.iter().enumerate() {
-        let mut checker = Checker::new(symbols, parse, i, &mut scratch, writes);
-        for item in parse.file().items() {
-            let emits = item
-                .syntax()
-                .descendants()
-                .iter()
-                .any(|n| n.kind == NodeKind::EmitStmt);
-            if emits {
-                checker.item(&item);
-            }
-        }
-    }
-    scratch
-        .emits
-        .into_iter()
-        .map(|(event, sig)| {
-            let tys = sig
-                .values
-                .into_iter()
-                .map(|v| v.typed.map_or(Ty::Unknown, |(t, _)| t));
-            (event, tys.collect())
-        })
-        .collect()
 }
 
 /// A count of values as the message names it: `no values`, `1 value`.
@@ -143,12 +193,13 @@ fn values(n: usize) -> String {
     }
 }
 
-/// A value's type as the message names it; an integer literal, by its
+/// A value as the message names it: a type, or an integer literal by its
 /// value, which is what a type failed to hold.
-fn described(t: &Ty) -> String {
-    match t {
-        Ty::FixedLit => "a fixed-point literal".to_owned(),
-        t => t.to_string(),
+fn described(v: &Value) -> String {
+    match v {
+        Value::Typed(t) => t.to_string(),
+        Value::Int(n) => n.to_string(),
+        Value::Fixed(_) => "a fixed-point literal".to_owned(),
     }
 }
 
@@ -164,7 +215,7 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// `emit Event(args)`: types its values and holds them to the event's
-    /// earlier `emit`s.
+    /// earlier `emit`s; before the walk, only records them.
     pub(crate) fn emit(&mut self, n: Node<'a>) {
         let Some(event) = n.words().nth(1) else {
             self.descend(n);
@@ -175,92 +226,120 @@ impl<'a> Checker<'a, '_> {
             .into_iter()
             .flat_map(|a| a.children().filter_map(Arg::cast))
             .collect();
-        let tys: Vec<Ty> = args
+        let vals: Vec<Value> = args
             .iter()
             .map(|a| match (a.value(), a.place()) {
-                (Some(e), _) => self.expr(e),
-                (None, Some(p)) => self.place(p, false),
-                _ => Ty::Unknown,
+                (Some(e), _) => Value::of(self.expr(e), e.syntax().text()),
+                (None, Some(p)) => Value::Typed(self.place(p, false)),
+                _ => Value::Typed(Ty::Unknown),
             })
             .collect();
         let (start, end) = (event.token.start, event.token.end());
         let line = self.parse.span(start, end).line;
-        let Some(mut sig) = self.out.emits.remove(event.text) else {
-            let mut values = vec![Slot::default(); tys.len()];
-            for (slot, t) in values.iter_mut().zip(&tys) {
-                slot.pass(t, line);
-            }
-            let sig = EmitSig {
-                count: tys.len(),
+        if let Some(raw) = self.out.raw_emits.as_mut() {
+            let event = event.text.to_owned();
+            raw.push(RawEmit {
+                offset: start,
+                event,
+                values: vals,
                 line,
-                values,
-            };
-            self.out.emits.insert(event.text.to_owned(), sig);
-            return;
-        };
-        if sig.count != tys.len() {
-            let (count, first, at) = (values(tys.len()), values(sig.count), sig.line.to_string());
-            self.out.emits.insert(event.text.to_owned(), sig);
-            let args = [
-                ("event", event.text),
-                ("count", count.as_str()),
-                ("line", &at),
-                ("first", &first),
-            ];
-            self.report(Code::EmitMismatch, start, end, &args);
+            });
             return;
         }
-        let disagrees = self.emit_against(event.text, &mut sig, &tys, &args, line);
-        self.out.emits.insert(event.text.to_owned(), sig);
-        if let Some(d) = disagrees {
-            self.out.diags.push(d);
+        let mut sig = self.out.emits.remove(event.text);
+        let refusal = self.admit(&mut sig, &vals, line);
+        if let Some(sig) = sig {
+            self.out.emits.insert(event.text.to_owned(), sig);
+        }
+        match refusal {
+            Some(Refusal::Count { count, first, line }) => {
+                let (count, first, at) = (values(count), values(first), line.to_string());
+                let args = [
+                    ("event", event.text),
+                    ("count", count.as_str()),
+                    ("line", &at),
+                    ("first", &first),
+                ];
+                self.report(Code::EmitMismatch, start, end, &args);
+            }
+            Some(Refusal::Value { i, want, at, got }) => {
+                let d = self.emit_mismatch(event.text, i, &want, at, &got, args[i].0);
+                self.out.diags.push(d);
+            }
+            None => {}
         }
     }
 
-    /// Holds an `emit`'s values `tys`, passed at `line`, to the values the
-    /// earlier `emit`s of `event` passed (`sig`), as many as these, and
-    /// records them there: D-EMIT-MISMATCH at the first that disagrees, and
-    /// none of the values after it recorded.
-    fn emit_against(
+    /// Holds an `emit`'s values `vals`, passed at `line`, to what the
+    /// earlier `emit`s of its event passed (`sig`, None before the first)
+    /// and records them there: the refusal at the first value that
+    /// disagrees, and none of the values after it recorded. The walk and
+    /// the pass before it (event_types.rs) both read the `emit`s through
+    /// this, so a binder's type is what D-EMIT-MISMATCH names.
+    pub(crate) fn admit(
         &self,
-        event: &str,
-        sig: &mut EmitSig,
-        tys: &[Ty],
-        args: &[Arg<'a>],
+        sig: &mut Option<EmitSig>,
+        vals: &[Value],
         line: u32,
-    ) -> Option<Diagnostic> {
-        for (i, (t, arg)) in tys.iter().zip(args).enumerate() {
+    ) -> Option<Refusal> {
+        let Some(sig) = sig else {
+            let mut slots = vec![Slot::default(); vals.len()];
+            for (slot, v) in slots.iter_mut().zip(vals) {
+                slot.pass(v, line);
+            }
+            *sig = Some(EmitSig {
+                count: vals.len(),
+                line,
+                values: slots,
+            });
+            return None;
+        };
+        if sig.count != vals.len() {
+            return Some(Refusal::Count {
+                count: vals.len(),
+                first: sig.count,
+                line: sig.line,
+            });
+        }
+        for (i, v) in vals.iter().enumerate() {
             let slot = &mut sig.values[i];
-            match &slot.typed {
+            let refused = |want: Value, at: u32, got: Value| Refusal::Value { i, want, at, got };
+            match (&slot.typed, v.typed()) {
                 // A literal agrees with the type it fits; two typed values,
                 // only with the same type (04 Revision 38).
-                Some((want, at)) if literal(t) && !self.fits(t, want) => {
-                    return Some(self.emit_mismatch(event, i, want, *at, t, arg.0));
+                (Some((want, at)), _) if v.literal() && !self.fits(v, want) => {
+                    return Some(refused(Value::Typed(want.clone()), *at, v.clone()));
                 }
-                Some((want, at)) if !literal(t) && t.is_known() && !self.same(want, t) => {
-                    return Some(self.emit_mismatch(event, i, want, *at, t, arg.0));
+                (Some((want, at)), Some(t)) if !self.same(want, t) => {
+                    return Some(refused(Value::Typed(want.clone()), *at, v.clone()));
                 }
-                Some(_) => {}
-                None if literal(t) => slot.wait(t, line),
-                None if t.is_known() => {
-                    let refused = slot.waited().into_iter().find(|(l, _)| !self.fits(l, t));
-                    if let Some((l, at)) = refused {
-                        return Some(self.emit_mismatch(event, i, &l, at, t, arg.0));
+                (Some(_), _) => {}
+                (None, _) if v.literal() => slot.wait(v, line),
+                (None, Some(t)) => {
+                    let mut waited = slot.waited().into_iter();
+                    if let Some((l, at)) = waited.find(|(l, _)| !self.fits(l, t)) {
+                        return Some(refused(l, at, v.clone()));
                     }
                     slot.typed = Some((t.clone(), line));
                 }
-                None => {}
+                (None, None) => {}
             }
         }
         None
     }
 
-    /// Whether literal `lit` is a value of type `t`.
-    fn fits(&self, lit: &Ty, t: &Ty) -> bool {
+    /// Whether literal `lit` is a value of type `t`: within a number
+    /// type's range as a write to it is held (write.rs), or, for any other
+    /// type, a value it takes.
+    fn fits(&self, lit: &Value, t: &Ty) -> bool {
         match (lit, t) {
-            (Ty::IntLit(v), Ty::Int(it)) => it.holds(*v),
-            (Ty::FixedLit, Ty::Int(_)) => false,
-            _ => self.mismatch(t, lit).is_none(),
+            (Value::Int(v), t) => {
+                holds_int(t, *v).unwrap_or_else(|| self.mismatch(t, &Ty::IntLit(*v)).is_none())
+            }
+            (Value::Fixed(_), Ty::Int(_)) => false,
+            (Value::Fixed(n), Ty::Fx | Ty::Px) => n.and_then(|n| holds_fixed(t, n)).unwrap_or(true),
+            (Value::Fixed(_), t) => self.mismatch(t, &Ty::FixedLit).is_none(),
+            (Value::Typed(_), _) => true,
         }
     }
 
@@ -276,14 +355,14 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// D-EMIT-MISMATCH's second wording, at value `i` (from 0) of an
-    /// `emit`, of type `got` where the emit at line `at` passed `want`.
+    /// `emit`, `got` where the emit at line `at` passed `want`.
     fn emit_mismatch(
         &self,
         event: &str,
         i: usize,
-        want: &Ty,
+        want: &Value,
         at: u32,
-        got: &Ty,
+        got: &Value,
         value: Node<'a>,
     ) -> Diagnostic {
         let (start, end) = value.range();

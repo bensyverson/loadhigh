@@ -262,26 +262,22 @@ impl<'a> Checker<'a, '_> {
             );
         };
         match (target, v) {
-            (Ty::Int(t), Ty::IntLit(x)) if !t.holds(*x) => {
-                range(self, &t.to_string(), &t.max().to_string())
-            }
-            (Ty::Fx, Ty::IntLit(x)) if !(-128..=127).contains(x) => range(self, "fx", "127.996"),
-            (Ty::Px, Ty::IntLit(x)) if !(-32768..=32767).contains(x) => {
-                range(self, "px", "32,767.996")
+            (Ty::Int(_) | Ty::Fx | Ty::Px, Ty::IntLit(x))
+                if holds_int(target, *x) == Some(false) =>
+            {
+                let (ty, max) = range_words(target);
+                range(self, &ty, &max)
             }
             (Ty::Fx | Ty::Px, Ty::FixedLit) => {
-                let (name, max, bits) = if *target == Ty::Fx {
-                    ("fx", "127.996", 16)
-                } else {
-                    ("px", "32,767.996", 24)
-                };
-                let holds = |n: i64| -(1i64 << (bits - 1)) <= n && n < (1i64 << (bits - 1));
+                let (name, max) = range_words(target);
                 match fixed_value(lit) {
-                    Some(FixedValue::Rounded(v)) if !holds(v.num) => range(self, name, max),
-                    Some(FixedValue::Rounded(v)) if !v.exact => {
-                        self.inexact(e.syntax(), lit, name, &v)
+                    Some(FixedValue::Rounded(v)) if holds_fixed(target, v.num) == Some(false) => {
+                        range(self, &name, &max)
                     }
-                    Some(FixedValue::Huge) => range(self, name, max),
+                    Some(FixedValue::Rounded(v)) if !v.exact => {
+                        self.inexact(e.syntax(), lit, &name, &v)
+                    }
+                    Some(FixedValue::Huge) => range(self, &name, &max),
                     _ => {}
                 }
             }
@@ -351,6 +347,48 @@ fn is_value_type(t: &Ty) -> bool {
         t,
         Ty::Record(_) | Ty::Array(..) | Ty::Ring(..) | Ty::V2 | Ty::Vel2
     )
+}
+
+/// D-LITERAL-RANGE's ranges, which an `emit`'s literal is held to as well
+/// (events.rs). Whether integer literal `x` is a value of `t`; None where
+/// `t` is not a number type.
+pub(crate) fn holds_int(t: &Ty, x: i64) -> Option<bool> {
+    match t {
+        Ty::Int(it) => Some(it.holds(x)),
+        // An integer too large to count in 256ths fits no fixed-point type.
+        _ => holds_fixed(t, x.checked_mul(256).unwrap_or(i64::MAX)),
+    }
+}
+
+/// Whether a fixed-point value of `num` 256ths is a value of `t`, which is
+/// `fx` (8.8 bits) or `px` (16.8 bits); None for any other type.
+pub(crate) fn holds_fixed(t: &Ty, num: i64) -> Option<bool> {
+    let bits = match t {
+        Ty::Fx => 16,
+        Ty::Px => 24,
+        _ => return None,
+    };
+    Some(-(1i64 << (bits - 1)) <= num && num < (1i64 << (bits - 1)))
+}
+
+/// Number type `t`'s name and greatest value, as D-LITERAL-RANGE writes
+/// them.
+fn range_words(t: &Ty) -> (String, String) {
+    match t {
+        Ty::Int(it) => (it.to_string(), it.max().to_string()),
+        Ty::Fx => ("fx".into(), "127.996".into()),
+        _ => ("px".into(), "32,767.996".into()),
+    }
+}
+
+/// Fixed-point literal `lit` in 256ths, rounded; `i64::MAX`, which no type
+/// holds, for one too large to count in 256ths; None for text that is not
+/// a plain decimal, whose value is not judged.
+pub(crate) fn fixed_num(lit: &str) -> Option<i64> {
+    match fixed_value(lit)? {
+        FixedValue::Rounded(v) => Some(v.num),
+        FixedValue::Huge => Some(i64::MAX),
+    }
 }
 
 /// A fixed-point literal in 256ths: the rounded value, the other 256th

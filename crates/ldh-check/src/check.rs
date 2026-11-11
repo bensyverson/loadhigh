@@ -31,6 +31,9 @@ pub(crate) struct Output {
     pub emits: HashMap<String, crate::events::EmitSig>,
     /// Each event's binder types, read from every `emit` before the walk.
     pub event_types: HashMap<String, Vec<Ty>>,
+    /// Set before the walk only (event_types.rs): each `emit` checked is
+    /// recorded here, not held to the others.
+    pub raw_emits: Option<Vec<crate::events::RawEmit>>,
 }
 
 /// The body being checked.

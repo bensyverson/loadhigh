@@ -287,7 +287,19 @@ fn call_kind(ctx: &Context<'_, '_>, body: &Body<'_>, call: &Call<'_>) -> Option<
                 d.message.push_str(&format!(
                     "; not fixable: await cannot stand inside an expression; bind it first: let v = await {text}"
                 ));
-                return Some(d);
+                // The catalog's "write await …" cannot be followed here.
+                let remedy = if call.pos == CallPos::Arm {
+                    format!(
+                        "write the arm as a block, {{ await {text} }}, or make {} a proc",
+                        call.name
+                    )
+                } else {
+                    format!(
+                        "await it in a statement before and use the result: let v = await {text}, or make {} a proc",
+                        call.name
+                    )
+                };
+                return Some(d.with_remedy(remedy));
             }
             let at = call.node.range().0;
             Some(

@@ -6,7 +6,9 @@
 //! reads its effect facts give, which is why this runs after the effect
 //! analysis, and by the run-time built-ins its body reads, its callees'
 //! included, which the effect facts leave out since none changes within a
-//! tick (effects/storage.rs ▸ builtin_read). Reported once per `let`, at the
+//! tick (effects/storage.rs ▸ builtin_read). A template's holes are not
+//! searched: a stored template reads them where it is shown (question 154).
+//! Reported once per `let`, at the
 //! first such name or call. A trap during the evaluation is the evaluator's
 //! to report (the interpreter's and the backend's).
 
@@ -60,6 +62,7 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
             let (Some(name), Some(init)) = (b.name(), b.init()) else {
                 continue;
             };
+            out.extend(procs_in_holes(program, file, name.text, init.syntax()));
             let mut walk = Walk {
                 program,
                 fns: &fns,
@@ -87,6 +90,70 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     out
 }
 
+/// D-PROC-IN-EXPRESSION's remedy for a proc in a hole of a top-level `let`,
+/// where there is no line before to hoist it to: a top-level `let` there
+/// would be evaluated at compile time too.
+const TOP_LET_PROC_REMEDY: &str =
+    "call it in a proc, keep its result in a var, and name the var in the hole";
+
+/// D-PROC-IN-EXPRESSION at each proc call (`rand` included) in a hole of
+/// top-level `let` `name`'s initializer `n`, in `file`. The effect analysis
+/// finds the calls in holes in bodies; a top-level `let` is no body, and
+/// its holes are not searched for run-time state (question 154), so a
+/// proc there is found here.
+fn procs_in_holes(
+    program: &CheckedProgram<'_>,
+    file: usize,
+    name: &str,
+    n: Node<'_>,
+) -> Vec<Diagnostic> {
+    let parse = &program.files[file];
+    let mut out = Vec::new();
+    for hole in descendants(n).filter(|d| d.kind() == NodeKind::Hole) {
+        let hole_text = {
+            let (start, end) = hole.range();
+            &parse.source()[start..end]
+        };
+        for call in descendants(hole).filter(|d| d.kind() == NodeKind::CallExpr) {
+            let Some(callee) = call
+                .children()
+                .next()
+                .filter(|c| c.kind() == NodeKind::NameRef)
+            else {
+                continue;
+            };
+            let text = callee.text();
+            let proc = match program.resolutions.get(&NodeKey::of(file, callee)) {
+                Some(Resolution::Item(Def::Proc)) => true,
+                _ => text == "rand" && program.symbols.def(text).is_none(),
+            };
+            if !proc {
+                continue;
+            }
+            let (start, end) = call.range();
+            let d = Diagnostic::from_catalog(
+                Code::ProcInExpression,
+                parse.span(start, end),
+                &[("call", call.text()), ("expr", hole_text), ("local", "v")],
+            )
+            .expect("08's template for D-PROC-IN-EXPRESSION")
+            .with_remedy(TOP_LET_PROC_REMEDY)
+            .with_item(format!("let {name}"));
+            out.push(d);
+        }
+    }
+    out
+}
+
+/// `n` and every node under it, in source order.
+fn descendants<'n>(n: Node<'n>) -> impl Iterator<Item = Node<'n>> {
+    let source = n.source;
+    n.node
+        .descendants()
+        .into_iter()
+        .map(move |d| Node::new(d, source))
+}
+
 /// One `let`'s search for run-time state.
 struct Walk<'p, 'a> {
     program: &'p CheckedProgram<'a>,
@@ -104,6 +171,21 @@ impl<'a> Walk<'_, 'a> {
         let program = self.program;
         let resolution = |n: Node<'_>| program.resolutions.get(&NodeKey::of(file, n));
         match n.kind() {
+            // A template's holes are read where it is shown, not where it
+            // is stored (03 ▸ Templates; question 154); a proc in one is
+            // D-PROC-IN-EXPRESSION's ([`procs_in_holes`]). A task in one
+            // is still reported here, where it was (question 156).
+            NodeKind::Hole => {
+                return descendants(n).find_map(|c| {
+                    let callee = c
+                        .children()
+                        .next()
+                        .filter(|_| c.kind() == NodeKind::CallExpr)
+                        .filter(|f| f.kind() == NodeKind::NameRef)?;
+                    let task = resolution(callee) == Some(&Resolution::Item(Def::Task));
+                    task.then(|| (c, format!("task {}", callee.text())))
+                });
+            }
             NodeKind::NameRef => {
                 let text = n.text();
                 return match resolution(n)? {

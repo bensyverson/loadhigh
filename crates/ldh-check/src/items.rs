@@ -176,7 +176,7 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// D-SRAM-SIZE: manifest `game`'s `sram:` is not a byte count from the
-    /// sizes the target's cartridge offers (rulings ▸ Forty-second round 2).
+    /// sizes its target's cartridge offers (rulings ▸ Forty-second round 2).
     /// A value the parser stopped inside (`sram: 8k`, a syntax error at
     /// `k`) is not judged: its syntax error is the one diagnostic.
     fn game_sram(&mut self, game: &Item<'a>) {
@@ -187,7 +187,13 @@ impl<'a> Checker<'a, '_> {
             return;
         }
         let written = value.text().trim();
-        let profile = crate::check_sources::DEFAULT_TARGET.profile();
+        // The manifest's own target where it names one this toolchain
+        // builds; an unknown one is D-UNKNOWN-TARGET's, and the default's
+        // sizes stand in.
+        let target = crate::check_sources::target_value(game)
+            .and_then(|v| v.text().trim().parse::<ldh_target::Target>().ok())
+            .unwrap_or(crate::check_sources::DEFAULT_TARGET);
+        let profile = target.profile();
         if crate::expr::parse_int(written)
             .is_some_and(|n| u32::try_from(n).is_ok_and(|n| profile.sram_sizes.contains(&n)))
         {
@@ -335,6 +341,23 @@ impl<'a> Checker<'a, '_> {
         for s in item.script() {
             self.stmt(s);
         }
+    }
+
+    /// Handler `h` of actor or scene `item` alone, as `item` checks it, so
+    /// the pass before the walk can type one handler again
+    /// (event_types.rs). Anything else is not checked.
+    pub(crate) fn owner_handler(&mut self, item: &Item<'a>, h: Handler<'a>) {
+        let name = item.name().map_or("", |n| n.text);
+        self.owner = match item.kind {
+            ItemKind::Actor => Owner::Actor(name),
+            ItemKind::Scene => Owner::Scene(name),
+            _ => return,
+        };
+        self.guarded.clear();
+        self.spawned.clear();
+        self.reset_scopes();
+        self.handler(h);
+        self.pop();
     }
 
     pub fn handler(&mut self, h: Handler<'a>) {

@@ -131,3 +131,45 @@ fn literals_around_typed_values_leave_the_binder_its_type() {
         "{got:#?}"
     );
 }
+
+/// A literal is held to an `fx`'s or a `px`'s range as a write to one is
+/// (write.rs `check_value`'s D-LITERAL-RANGE ranges; review rv16 F2): 128
+/// and 200.5 are no `fx`, 32768 is no `px`, and each is reported.
+#[test]
+fn a_literal_out_of_an_fx_or_px_range_disagrees() {
+    let src = format!(
+        "{HEAD}var f: fx = 0.5\nvar q: px = 0\nproc p() {{\n  emit Big(f)\n  emit Big(128)\n  emit Big(200.5)\n  emit Far(q)\n  emit Far(32768)\n}}\n"
+    );
+    let got = all(&src);
+    assert_eq!(
+        got,
+        vec![
+            "D-EMIT-MISMATCH: emit Big passes 128 as value 1, and the emit at :5 passes fx | pass what every emit Big passes; an event's values take their types from its emits :6:12",
+            "D-EMIT-MISMATCH: emit Big passes a fixed-point literal as value 1, and the emit at :5 passes fx | pass what every emit Big passes; an event's values take their types from its emits :7:12",
+            "D-EMIT-MISMATCH: emit Far passes 32768 as value 1, and the emit at :8 passes px | pass what every emit Far passes; an event's values take their types from its emits :9:12",
+        ]
+    );
+}
+
+/// The same ranges for literals that came before the typed value: the
+/// typed value is the later emit and is reported.
+#[test]
+fn a_typed_fx_after_a_literal_it_cannot_hold_disagrees() {
+    let src =
+        format!("{HEAD}var f: fx = 0.5\nproc p() {{\n  emit Big(-200.25)\n  emit Big(f)\n}}\n");
+    assert_eq!(
+        all(&src),
+        vec![
+            "D-EMIT-MISMATCH: emit Big passes fx as value 1, and the emit at :4 passes a fixed-point literal | pass what every emit Big passes; an event's values take their types from its emits :5:12"
+        ]
+    );
+}
+
+/// Literals inside the ranges agree, at their edges included.
+#[test]
+fn literals_an_fx_or_px_holds_agree() {
+    let src = format!(
+        "{HEAD}var f: fx = 0.5\nvar q: px = 0\nproc p() {{\n  emit Big(127)\n  emit Big(-128)\n  emit Big(f)\n  emit Big(127.99)\n  emit Big(-0.5)\n  emit Far(q)\n  emit Far(32767)\n  emit Far(-32768)\n  emit Far(300.5)\n}}\n"
+    );
+    assert_eq!(all(&src), Vec::<String>::new());
+}

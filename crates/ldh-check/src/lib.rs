@@ -35,6 +35,7 @@ mod check_sources;
 mod const_let;
 mod counts;
 mod effects;
+mod event_types;
 mod events;
 mod exclusivity;
 mod expr;

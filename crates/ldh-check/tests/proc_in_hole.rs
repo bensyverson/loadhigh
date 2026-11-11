@@ -102,3 +102,61 @@ fn variable_field_and_table_cell_holes_are_clean() {
         "record S { x: u8 }\nvar s: S = S(x: 0)\nvar hp: u8 = 3\nlet NAMES: u8[2] = [4, 5]\nproc show() {\n  text \"{hp} {s.x} {NAMES[1]}\" at (0, 0)\n}\n",
     );
 }
+
+/// A top-level `let` of a template is a stored template, whose holes are
+/// read where it is shown (03 ▸ Templates; question 154): D-LET-NOT-CONSTANT
+/// does not look inside them, so a `var`, a field or a button in a hole is
+/// clean, and a proc in one is D-PROC-IN-EXPRESSION alone.
+#[test]
+fn a_top_level_let_of_a_template_may_hold_run_time_state_in_its_holes() {
+    clean(
+        "record S { x: u8 }\nvar s: S = S(x: 0)\nvar hp: u8 = 3\nlet T: text = \"hp {hp} {s.x} {ticks}\"\nproc show() {\n  text T at (0, 0)\n}\n",
+    );
+}
+
+#[test]
+fn a_proc_in_a_hole_of_a_top_level_let_is_refused_once() {
+    let src = "let L = \"{rand(0, 3)}\"\nproc show() {\n  text L at (0, 0)\n}\n";
+    let got = names(src);
+    assert!(
+        got.len() == 1 && got[0].starts_with("D-PROC-IN-EXPRESSION :1:"),
+        "got {got:#?}"
+    );
+    // No line before a top-level `let` can hold the call: a `let` there is
+    // evaluated at compile time too.
+    let d = &diags(src)[0];
+    assert_eq!(
+        d.remedy.as_deref(),
+        Some("call it in a proc, keep its result in a var, and name the var in the hole")
+    );
+    assert!(d.fixes.is_empty());
+    let src = format!("{TWICE}let M: text = \"hp {{twice(3)}}\"\n");
+    let got = names(&src);
+    assert!(
+        got.len() == 1 && got[0].starts_with("D-PROC-IN-EXPRESSION :6:"),
+        "got {got:#?}"
+    );
+}
+
+/// A task in a hole of a top-level `let` stays D-LET-NOT-CONSTANT, as it
+/// was before holes were skipped (question 156).
+#[test]
+fn a_task_in_a_hole_of_a_top_level_let_is_still_let_not_constant() {
+    let got = names("task t() -> u8 {\n  wait 1\n  return 1\n}\nlet T = \"{t()}\"\n");
+    assert!(
+        got.len() == 1
+            && got[0].starts_with("D-LET-NOT-CONSTANT :5:")
+            && got[0].contains("cannot read task t (t())"),
+        "got {got:#?}"
+    );
+}
+
+/// Outside a hole the `let` is still held to compile-time values.
+#[test]
+fn a_top_level_let_beside_a_template_still_reads_no_var() {
+    let got = names("var hp: u8 = 3\nlet N: u8 = hp\n");
+    assert!(
+        got.len() == 1 && got[0].starts_with("D-LET-NOT-CONSTANT :2:"),
+        "got {got:#?}"
+    );
+}

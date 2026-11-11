@@ -47,7 +47,6 @@ fn of(src: &str, code: &str) -> Vec<Diagnostic> {
 /// (`Output::default()`, line 110), where `c` is Unknown, so `D`'s value is
 /// never typed and the mismatch is lost.
 #[test]
-#[ignore = "rv16: an event re-emitted from a handler leaves its binder untyped (events.rs:105)"]
 fn an_event_emitted_with_a_binder_types_its_own_binder() {
     let src = "var w: u16 = 0\nproc a() {\n  emit C(w)\n}\nactor X 8x8 {\n  on C(c) {\n    emit D(c)\n  }\n  yield\n}\nscene S {\n  on D(z) {\n    let b: bool = z\n  }\n  yield\n}\n";
     assert_eq!(of(src, "D-TYPE-MISMATCH").len(), 1, "{:#?}", all(src));
@@ -62,7 +61,6 @@ fn an_event_emitted_with_a_binder_types_its_own_binder() {
 /// diagnostics contradict each other, and an agent following the second
 /// rewrites a correct handler.
 #[test]
-#[ignore = "rv16: the binder's type (pre-pass) and D-EMIT-MISMATCH (walk) disagree (events.rs:105)"]
 fn a_binder_has_the_type_the_emit_mismatch_names() {
     let src = "enum Mood { calm, angry }\nvar m: Mood = .calm\nproc a() {\n  emit A(m)\n}\nactor X 8x8 {\n  on A(x) {\n    emit B(x)\n  }\n  yield\n}\nscene S {\n  on B(y) {\n    let mm: Mood = y\n  }\n  yield\n}\nproc c2() {\n  emit B(Dir.up)\n}\n";
     let got = all(src);
@@ -77,7 +75,6 @@ fn a_binder_has_the_type_the_emit_mismatch_names() {
 /// `px`, yet events.rs `fits` (line 259) bounds only an integer type and
 /// sends the rest to `mismatch`, which lets any number stand for any number.
 #[test]
-#[ignore = "rv16: an integer literal is never held to fx's or px's range in an emit (events.rs:259)"]
 fn a_literal_an_fx_or_px_cannot_hold_disagrees_with_it() {
     let src = "var f: fx = 0.5\nvar q: px = 0\nproc a() {\n  emit Big(f)\n  emit Big(300)\n  emit Far(q)\n  emit Far(40000)\n}\n";
     assert_eq!(of(src, "D-EMIT-MISMATCH").len(), 2, "{:#?}", all(src));
@@ -108,7 +105,7 @@ fn a_negative_literal_and_a_later_item_are_held_to_the_first_typed_emit() {
 /// name both declared and imported is legal; whatever it rules, the order
 /// of two top-level items must not decide it (items are order-free).
 #[test]
-#[ignore = "rv16: a name declared and imported resolves by item order (symbols.rs:204, :265)"]
+#[ignore = "waits on question 155: a name both declared and imported resolves by item order (symbols.rs:204, :265)"]
 fn a_declared_and_imported_name_does_not_depend_on_item_order() {
     let body = "proc p() {\n  step(3)\n}\n";
     let decl = "proc step(x: u8) {\n}\n";
@@ -142,7 +139,6 @@ fn a_local_or_parameter_hides_an_ambiguous_import() {
 /// conflict and the design does not say which wins: this probe takes 03 ▸
 /// Templates' side, and needs a ruling.
 #[test]
-#[ignore = "rv16: design conflict, 03 Templates vs D-LET-NOT-CONSTANT, on a stored template's var hole"]
 fn a_stored_template_in_a_top_level_let_may_name_a_var() {
     let src = "var n: u8 = 0\nlet T: text = \"hp {n}\"\nproc p() {\n  text T at (0, 0)\n}\n";
     assert_eq!(all(src), Vec::<String>::new());
