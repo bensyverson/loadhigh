@@ -7,10 +7,10 @@
 //! (symbols.rs `declare`), so what a use resolves to never depends on
 //! which item comes later. No fix: no edit keeps every use's meaning.
 //!
-//! A program's own `Choice`, the menu's built-in result union, is
-//! D-SHADOWS-BUILTIN at its declaration (question 174), and `Choice`
-//! stays the built-in. A name both declared and brought in by `use m { x }`
-//! is imports.rs's.
+//! A program's own `Choice` (the menu's result union, question 174), `Dir`
+//! or `TileProps` (question 181) is D-SHADOWS-BUILTIN at its declaration,
+//! and the name stays the built-in. A name both declared and brought in by
+//! `use m { x }` is imports.rs's.
 
 use std::collections::HashMap;
 
@@ -28,8 +28,8 @@ enum First {
     Reach(Span, String),
 }
 
-/// The built-in type a program may not declare again.
-const CHOICE: &str = "Choice";
+/// The built-in types a program may not declare again.
+const BUILT_IN_TYPES: [&str; 3] = ["Choice", "Dir", crate::symbols::TILE_PROPS];
 
 /// The diagnostics for `files`' top-level names declared twice.
 pub(crate) fn declared_twice(files: &[Parse]) -> Vec<Diagnostic> {
@@ -60,14 +60,14 @@ pub(crate) fn declared_twice(files: &[Parse]) -> Vec<Diagnostic> {
             }
             for name in declared_names(&item) {
                 let here = name_span(files, f, name);
-                if name.text == CHOICE {
+                if BUILT_IN_TYPES.contains(&name.text) {
                     let keyword = item.item_words().first().map_or("", |w| w.text);
-                    let decl = format!("{keyword} {CHOICE}");
+                    let decl = format!("{keyword} {}", name.text);
                     out.push(
                         Diagnostic::from_catalog(
                             Code::ShadowsBuiltin,
                             here,
-                            &[("decl", &decl), ("name", CHOICE)],
+                            &[("decl", &decl), ("name", name.text)],
                         )
                         .expect("08's template for D-SHADOWS-BUILTIN"),
                     );

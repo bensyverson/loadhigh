@@ -113,11 +113,13 @@ fn known_fields_and_built_in_fields_stay_legal() {
 
 #[test]
 fn a_field_of_a_base_of_unknown_type_stays_silent() {
-    // A local from a bare literal is Unknown (03 ▸ Inference, provisional).
-    // `held.nosuch` was here until unit 3 typed the buttons (gaps3.rs).
-    let body = "  var x = 0\n  g = x.nosuch\n  let q = self_like()\n";
+    // A local from a bare literal passed as `&x` stays untyped (question
+    // 210); one with no other write is its literal type since rulings ▸
+    // Forty-sixth round 6, so `x.nosuch` there is D-UNKNOWN-NAME. `held.nosuch`
+    // was here until unit 3 typed the buttons (gaps3.rs).
+    let body = "  var x = 0\n  touch(&x)\n  g = x.nosuch\n  let q = self_like()\n";
     let got = all(&format!(
-        "{DECLS}fn self_like() -> foes.Index {{ return 0 }}\nproc p() {{\n{body}}}\n"
+        "{DECLS}proc touch(inout v: u8) {{\n  v = 1\n}}\nfn self_like() -> foes.Index {{ return 0 }}\nproc p() {{\n{body}}}\n"
     ));
     let unknown: Vec<&String> = got
         .iter()

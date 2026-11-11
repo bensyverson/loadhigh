@@ -5,7 +5,10 @@
 
 use ldh_diag::{Code, Diagnostic};
 
-const DECLS: &str = "union Action { Fight(target: u8), Fire, Heal(target: u8), Run }\nenum Dir { up, down, left, right }\n";
+// `Dir` is the built-in: a program's own is refused (question 181); the
+// comment keeps every line where it was.
+const DECLS: &str =
+    "union Action { Fight(target: u8), Fire, Heal(target: u8), Run }\n// Dir is built in\n";
 
 /// Syntax errors and the checker's diagnostics.
 fn both(src: &str) -> (Vec<Diagnostic>, Vec<Diagnostic>) {

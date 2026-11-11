@@ -104,8 +104,10 @@ fn a_var_after_a_let_of_one_name_in_a_scene_script_is_member_twice() {
 
 #[test]
 fn a_pattern_binding_one_name_twice_is_member_twice() {
+    // Annotated: a tuple literal destructured with no type is
+    // D-ANNOTATION-NEEDED since rulings ▸ Forty-sixth round 11.
     exactly(
-        "proc p() {\n  let (a, a) = (1, 2)\n}\n",
+        "proc p() {\n  let (a, a): v2 = (1, 2)\n}\n",
         &["D-MEMBER-TWICE a is named twice in one scope of proc p :2"],
     );
 }
@@ -127,8 +129,9 @@ fn a_local_in_a_nested_block_hides_an_outer_one_since_the_forty_first_round() {
 
 #[test]
 fn discards_and_separate_arms_are_clean() {
+    // Annotated, as above (Forty-sixth round 11).
     exactly(
-        "union U { A(n: u8), B(n: u8) }\nproc p(u: U) {\n  let (_, _) = (1, 2)\n  match u {\n    .A(n) => {}\n    .B(n) => {}\n  }\n}\n",
+        "union U { A(n: u8), B(n: u8) }\nproc p(u: U) {\n  let (_, _): v2 = (1, 2)\n  match u {\n    .A(n) => {}\n    .B(n) => {}\n  }\n}\n",
         &[],
     );
 }

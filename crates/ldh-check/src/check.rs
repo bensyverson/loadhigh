@@ -59,7 +59,8 @@ pub(crate) struct Local {
     pub ty: Ty,
     pub kind: LocalKind,
     /// A literal-only local's type by 03 ▸ Inference (literal_locals.rs),
-    /// read only where its context expects a type; `ty` is then Unknown.
+    /// which an assignment of a typed value may still promote; `ty` is the
+    /// same, or Unknown until the walk reaches such an assignment.
     pub literal: Option<Ty>,
 }
 
@@ -253,6 +254,20 @@ impl<'a, 's> Checker<'a, 's> {
             && let Some(&i) = names.get(name)
         {
             scope[i].1.literal = Some(ty);
+        }
+    }
+
+    /// Gives the local `name` means here, in whichever scope, the type
+    /// `ty` as its type and its literal type (literal_locals.rs ▸
+    /// promote_by_assignment), found through each scope's index.
+    pub fn set_local_ty(&mut self, name: &str, ty: Ty) {
+        let scopes = self.scopes.iter_mut().zip(&self.scope_names).rev();
+        for (scope, names) in scopes {
+            if let Some(&i) = names.get(name) {
+                scope[i].1.ty = ty.clone();
+                scope[i].1.literal = Some(ty);
+                return;
+            }
         }
     }
 

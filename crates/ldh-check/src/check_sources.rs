@@ -143,7 +143,7 @@ pub(crate) fn field_names<'a>(game: &Item<'a>) -> Vec<Name<'a>> {
 /// `}` that ends it; a field the parser stopped inside is not.
 pub(crate) fn field_closed(game: &Item<'_>, field: &str) -> bool {
     let source = game.source_text();
-    let mut after = game.syntax().children.iter().skip_while(|c| {
+    let mut after = game.syntax().children().iter().skip_while(|c| {
         !matches!(c, SyntaxElement::Node(n)
             if n.kind == NodeKind::FieldInit && field_name(n, source) == Some(field))
     });

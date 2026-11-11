@@ -175,6 +175,11 @@ impl<'a> Symbols<'a> {
             fields: Vec::new(),
         };
         s.unions.insert("Choice", vec![pick, back]);
+        // `Dir` and `TileProps` likewise (question 181): a program's own is
+        // refused and the built-in stays meant.
+        s.defs.insert("Dir", Def::Enum);
+        s.enums.insert("Dir", vec!["up", "down", "left", "right"]);
+        s.defs.insert(TILE_PROPS, Def::Record);
         let items: Vec<Item<'a>> = files
             .iter()
             .flat_map(|f| f.file().items().collect::<Vec<_>>())
@@ -191,12 +196,6 @@ impl<'a> Symbols<'a> {
             }
         }
         let items = kept;
-        // `Dir` is the built-in direction unless the program declares its
-        // own, which replaces it (no ruling refuses that yet).
-        if !s.defs.contains_key("Dir") {
-            s.defs.insert("Dir", Def::Enum);
-            s.enums.insert("Dir", vec!["up", "down", "left", "right"]);
-        }
         s.tile_props(files);
         // Sprites first: any written type may name a part's enum, `lead.Hat`.
         let (sprites, rest): (Vec<_>, Vec<_>) =
@@ -222,11 +221,8 @@ impl<'a> Symbols<'a> {
     /// The built-in record `TileProps`, `props_at`'s result (rulings ▸
     /// Forty-fourth round 2): a `bool` for each of 05's five standard
     /// properties and each name any tileset's `tileprops` declares, in that
-    /// order. A program's own `TileProps` is left as declared.
+    /// order. A program's own `TileProps` is refused (declared_twice.rs).
     fn tile_props(&mut self, files: &'a [Parse]) {
-        if self.defs.contains_key(TILE_PROPS) {
-            return;
-        }
         let mut names: Vec<&'a str> = crate::builtins::STANDARD_PROPS.to_vec();
         let mut seen: std::collections::HashSet<&'a str> = names.iter().copied().collect();
         for f in files {
@@ -254,7 +250,6 @@ impl<'a> Symbols<'a> {
                 defaulted: true,
             })
             .collect();
-        self.defs.insert(TILE_PROPS, Def::Record);
         self.records.insert(TILE_PROPS, fields);
     }
 

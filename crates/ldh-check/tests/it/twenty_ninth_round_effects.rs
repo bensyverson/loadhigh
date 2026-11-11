@@ -175,13 +175,18 @@ fn rand_of_literals_takes_its_expected_type() {
 }
 
 #[test]
-fn rand_of_literals_with_no_context_is_typed_as_a_literal_by_its_use() {
+fn rand_of_literals_with_no_context_is_typed_as_a_literal_is() {
     // Thirty-third round 2: with no expected type, rand on two bare
-    // literals is typed as a bare literal is, by its first use, so storing
-    // it in an i8 is no narrowing (a literal-only local is Unknown until
-    // promotion by first use is built; check.rs ▸ local_type).
+    // literals is typed as a bare literal is, and a use as a value never
+    // promotes such a local (rulings ▸ Forty-sixth round 6, question 201):
+    // `r` is a `u8`, so storing it in an i8 is D-NARROWING. This pinned it
+    // clean before that ruling.
     let got = names("proc f() -> i8 {\n  let r = rand(0, 1)\n  let z: i8 = r\n  return z\n}\n");
-    assert!(got.is_empty(), "{got:#?}");
+    assert_eq!(got.len(), 1, "{got:#?}");
+    assert!(
+        got[0].starts_with("D-NARROWING :3:3 assigning u8 (r) to i8 local z loses bits"),
+        "{got:#?}"
+    );
 }
 
 #[test]

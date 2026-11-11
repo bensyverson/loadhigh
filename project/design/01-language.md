@@ -154,7 +154,7 @@ Every construct maps to a bounded hardware cost; the mapping is in [06-compilati
 let SPEED: fx = 1.5                         // ROM constant
 var gold: u16 = 20 saved                      // scene-independent global; `saved` joins the SRAM record
 rng bag seeded 7                              // a named random stream
-enum Dir { up, down, left, right }            // Dir is also a unit v2 (03-types)
+enum Mood { calm, cross }                     // u8 tags; the built-in Dir is also a unit v2 (03-types)
 record Stats { hp: u8, atk: u8, def: u8 }
 union Action { Fight(target: foes.Index), Fire, Heal(target: party.Index), Run }
 table foe_kinds: Stats (hp, atk, def) {       // ROM table; rows by name or index
@@ -170,7 +170,7 @@ tiles level (wall, floor, coin)
 tileprops level { solid: [wall, floor], pickup: [coin] }
 sfx blip
 song overworld                                // audio by name, hUGEDriver via gbcli
-palette red (white, lightgray, darkgray, red) // on DMG a shade map, set by bg.pal = red (Revision 13)
+palette red (white, lightgray, darkgray, #f00) // a gray or #rgb; on DMG a shade map, set by bg.pal = red (Revision 13)
 fn clamp8(x: i16) -> u8 { return clamp(x, 0, 255) as u8 }
 proc hurt(inout t: Stats, d: u8) { t.hp = max(0, t.hp - d) as u8 }
 task shake(n: u8) { repeat n { camera.x += 1; yield; camera.x -= 1; yield } }
@@ -181,6 +181,8 @@ start Title
 `hurt` is the review's example (F3): `t.hp - d` is `i16` under the subtraction rule, so the assignment needs the `as u8`, and without the `max(0, …)` the checker would still accept the cast but the interpreter's checked narrowing would stop on the first underflow ([04-semantics.md](04-semantics.md) ▸ Numbers). `foes.Index` is the typed index of a record array ([03-types.md](03-types.md) ▸ Arrays).
 
 > **Revision 13 (2026-11-10, rulings ▸ Twenty-sixth round 2; leaf `MtMvWz`).** The `palette` line's comment read "GBC; validated, ignored on DMG". A declared palette now counts on the DMG too, as a shade map: entry i is the shade index i shows, and `bg.pal = NAME` sets the background's ([04-semantics.md](04-semantics.md) §7 ▸ The background's palette). The same ruling made `raster NAME` a scene setting, shown under Raster bands below.
+
+> **Revision 14 (2026-11-11, rulings ▸ Forty-sixth round 1 and 4, questions 181 and 192; leaf `nEpixS`).** The block declared `enum Dir { up, down, left, right }` and `palette red (white, lightgray, darkgray, red)`. `Dir` is built in, and a program's own is D-SHADOWS-BUILTIN, so the enum example is now `Mood`; a palette color is one of the four grays or a hex color, and any other name is D-UNKNOWN-NAME, so `red` is written `#f00`.
 
 **Actor body**: fields, handlers, then the main script. `pos`, `frame`, `flip`, `pal`, `visible`, `anim` exist on every actor (they are the fields of the root protocol `Actor`, [03-types.md](03-types.md) ▸ Protocols); `K.alive` is a kind-level `bool` for a single kind, and the bare kind name `K` is a reference to its one actor under the same guard (rulings ▸ Twelfth round 5); `self` is implicit. A `hitbox` smaller than the sprite sits **bottom-centered** unless `at (x, y)` places it (`hitbox 12x15` in a 16×16 sprite is at (2, 1); rulings ▸ Twelfth round 9). Scene settings (`map`, `hud`, `messages`) are not actor members: one inside an actor is D-SCENE-SETTING-IN-ACTOR (rulings ▸ Twelfth round 19). All three words are reserved, so none names a field, a proc or a local (D-RESERVED-NAME; **Revision 9 (2026-11-09, fourteenth round 1):** `hud` and `messages` were contextual, and a proc named `hud` called in a scene body did not parse; S6 gap 8). A kind lists the protocols it conforms to after its name: `actor Crate: Gridded, Pushable 16x16 sprite crate { … }`.
 

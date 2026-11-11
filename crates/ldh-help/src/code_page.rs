@@ -127,6 +127,7 @@ const EXAMPLES: &[(&str, &str)] = &[
         "D-LITERAL-RANGE",
         include_str!("../text/codes/D-LITERAL-RANGE.md"),
     ),
+    ("D-NO-RESULT", include_str!("../text/codes/D-NO-RESULT.md")),
 ];
 
 /// The page of `code`.

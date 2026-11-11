@@ -233,7 +233,8 @@ fn two_variants_whose_payloads_share_a_field_name_are_clean() {
 
 // ---- L2: a variant's payload is checked against its fields -----------------
 
-const ACT: &str = "union Act { Idle, Move(by: i8), Go(dir: Dir) }\nenum Dir { up, down }\n";
+// `Dir` is the built-in: a program's own is refused (question 181).
+const ACT: &str = "union Act { Idle, Move(by: i8), Go(dir: Dir) }\n// Dir is built in\n";
 
 #[test]
 fn an_implicit_variant_payload_of_the_wrong_kind_is_a_mismatch() {

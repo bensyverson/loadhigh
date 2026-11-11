@@ -6,12 +6,16 @@
 //! `px` or `fx`, as a value of that type is; where it expects any other
 //! known type, the tuple is a mismatch there ([`Ty::Tuple`]); and a
 //! binding's whole initializer with no written type is D-ANNOTATION-NEEDED,
-//! since the annotation chooses between the two. A tuple anywhere else (an
-//! operand, `pos + (4, -8)`) is left untyped: the ruling names no such
-//! context.
+//! since the annotation chooses between the two, and so is a destructuring
+//! of a tuple literal, `let (a, b) = (1, 2)`. The right operand of an
+//! arithmetic operator whose left is a `v2` or `vel2` takes that type, as a
+//! literal operand takes the other's (rulings ▸ Forty-sixth round 11,
+//! question 204: `pos + (4, -8)`); a tuple on the left is left untyped
+//! (question 215). Where a `v2` or `vel2` is expected, a tuple of other
+//! than two components is a mismatch.
 
 use ldh_diag::Code;
-use ldh_syntax::ast::{Expr, Name, TupleExpr};
+use ldh_syntax::ast::{BinExpr, Expr, Name, Pattern, PatternShape, TupleExpr};
 
 use crate::check::Checker;
 use crate::ty::Ty;
@@ -43,6 +47,12 @@ pub(crate) fn is_tuple(e: Expr<'_>) -> bool {
     whole_tuple(e).is_some()
 }
 
+/// Whether `e` is a tuple operand beside a left operand of type `l`, a
+/// `v2` or `vel2`, which gives it its type (question 204).
+pub(crate) fn tuple_beside(l: &Ty, e: Expr<'_>) -> bool {
+    matches!(l, Ty::V2 | Ty::Vel2) && is_tuple(e)
+}
+
 impl<'a> Checker<'a, '_> {
     /// Types tuple `t` where its context expects `want`: the type when
     /// `want` is a `v2` or `vel2` and the tuple has two components, each
@@ -63,7 +73,11 @@ impl<'a> Checker<'a, '_> {
         };
         let items: Vec<Expr<'a>> = t.items().collect();
         if items.len() != 2 {
-            return None;
+            // Question 204: not two components, so no `v2` or `vel2`.
+            for item in items {
+                self.expr(item);
+            }
+            return Some(Ty::Tuple);
         }
         let text = t.0.text();
         for (axis, e) in ["x", "y"].into_iter().zip(items) {
@@ -72,6 +86,67 @@ impl<'a> Checker<'a, '_> {
             self.check_value(&comp, &v, e, "component", &place, e.syntax());
         }
         Some(want.clone())
+    }
+
+    /// Types tuple operand `e` of `b`, whose left operand is `l`, a `v2` or
+    /// `vel2`: its type, its components checked against `l`'s; a tuple of
+    /// other than two components is D-TYPE-MISMATCH. Out of line: this runs
+    /// from the expression walk (tests/depth.rs).
+    #[inline(never)]
+    pub(crate) fn tuple_operand(&mut self, b: BinExpr<'a>, e: Expr<'a>, l: &Ty) -> Ty {
+        let Some(t) = whole_tuple(e) else {
+            return self.expr(e);
+        };
+        let ty = match self.tuple_expecting(t, l) {
+            Some(Ty::Tuple) => {
+                let op = b.op_token().map_or("", |t| t.text(b.0.source));
+                let (want, place) = (l.to_string(), format!("operand of {op}"));
+                self.report_at(
+                    Code::TypeMismatch,
+                    e.syntax(),
+                    &[
+                        ("want", &want),
+                        ("place", &place),
+                        ("got", "a tuple"),
+                        ("expr", e.syntax().text()),
+                    ],
+                );
+                Ty::Unknown
+            }
+            t => t.unwrap_or(Ty::Unknown),
+        };
+        let key = self.key(e.syntax());
+        self.out.expr_types.insert(key, ty.clone());
+        ty
+    }
+
+    /// D-ANNOTATION-NEEDED for `let p = value` with no written type, where
+    /// `p` destructures and `value` is a tuple of two number literals
+    /// (question 204), as for a single name: nothing says whether it is a
+    /// `v2` or a `vel2`.
+    #[inline(never)]
+    pub(crate) fn destructured_tuple(&mut self, p: Pattern<'a>, value: Option<Expr<'a>>) {
+        let (Some(value), PatternShape::Tuple(_)) = (value, p.shape()) else {
+            return;
+        };
+        // Two number literals, which a `v2` and a `vel2` would both take; a
+        // tuple of other components or another count is question 216's.
+        let Some(t) = whole_tuple(value) else { return };
+        let items: Vec<Expr<'a>> = t.items().collect();
+        let literal = |e: &Expr<'a>| crate::literal_scan::literal(*e, false).is_some();
+        if items.len() != 2 || !items.iter().all(literal) {
+            return;
+        }
+        let (name, text) = (p.0.text(), value.syntax().text());
+        let why = format!("{text} needs an expected type");
+        let example = format!("let {name}: v2 = {text} or let {name}: vel2 = {text}");
+        let (start, end) = value.syntax().range();
+        self.report(
+            Code::AnnotationNeeded,
+            start,
+            end,
+            &[("name", name), ("why", &why), ("example", &example)],
+        );
     }
 
     /// D-ANNOTATION-NEEDED for `let`/`var` `binder` = `value` with no

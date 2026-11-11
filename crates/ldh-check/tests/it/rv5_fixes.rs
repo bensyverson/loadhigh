@@ -232,15 +232,15 @@ fn a_variant_named_twice_in_one_part_is_refused() {
 
 #[test]
 fn a_member_named_twice_in_an_enum_is_refused() {
-    let src = "enum Dir { up, down, up }\n";
+    let src = "enum Heading { up, down, up }\n";
     let m = only(src, "D-MEMBER-TWICE");
-    assert!(m.contains("up is named twice in enum Dir"), "{m}");
+    assert!(m.contains("up is named twice in enum Heading"), "{m}");
 }
 
 #[test]
 fn variants_shared_by_two_parts_and_members_of_two_enums_are_clean() {
     clean(
-        "enum Dir { up, down }\nenum Way { up, down }\nsprite lead 16x16 (rest) part hat (bare, wide) part shoe from \"s.png\" (bare, wide)\n",
+        "enum Heading { up, down }\nenum Way { up, down }\nsprite lead 16x16 (rest) part hat (bare, wide) part shoe from \"s.png\" (bare, wide)\n",
     );
 }
 

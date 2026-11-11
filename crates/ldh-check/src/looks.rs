@@ -7,7 +7,7 @@
 //! kind's sprite; through a protocol, which names no sprite, it stays
 //! untyped (05-kernel-racer ▸ It does not set `frame`), and so does every
 //! `anim` field (open question 190). A sprite's `frames` is an array of its
-//! frames (09 ▸ A sprite's frame list), of a length not read here.
+//! frames (09 ▸ A sprite's frame list), as long as its frame count.
 //!
 //! A bare name inside an actor still resolves to a local, a field, a
 //! built-in or a declaration before a frame (question 134); D-UNKNOWN-FRAME
@@ -72,12 +72,14 @@ impl<'a> Checker<'a, '_> {
     /// A root `Actor` field `name` of an actor of kind `kind`: its `frame`
     /// is a frame of the kind's sprite; the rest as for every actor.
     pub(crate) fn kind_actor_field(&self, kind: &str, name: &str) -> Option<Ty> {
-        if name == "frame"
-            && let Some(sprite) = self.syms.kinds.get(kind).and_then(|k| k.sprite)
-        {
-            return Some(Ty::Frame(sprite.to_owned()));
+        let sprite = self.syms.kinds.get(kind).and_then(|k| k.sprite);
+        match (name, sprite) {
+            ("frame", Some(s)) => Some(Ty::Frame(s.to_owned())),
+            // An optional animation of the sprite (rulings ▸ Forty-sixth
+            // round 2, question 190): `h.anim = none` clears it.
+            ("anim", Some(s)) => Some(Ty::Optional(Box::new(Ty::Anim(s.to_owned())))),
+            _ => builtins::actor_field(name),
         }
-        builtins::actor_field(name)
     }
 
     /// The enclosing actor's own root `Actor` field `name`, read bare.
@@ -94,7 +96,20 @@ impl<'a> Checker<'a, '_> {
         if let Some(look) = self.syms.sprite_look_of(sprite, member) {
             return Some(look_ty(sprite, look));
         }
-        (member == FRAMES).then(|| Ty::Array(Box::new(Ty::Frame(sprite.to_owned())), None))
+        (member == FRAMES).then(|| {
+            Ty::Array(
+                Box::new(Ty::Frame(sprite.to_owned())),
+                self.frame_count(sprite),
+            )
+        })
+    }
+
+    /// How many frames sprite `sprite` declares, the length of its frame
+    /// list (rulings ▸ Forty-sixth round 10, question 193).
+    fn frame_count(&self, sprite: &str) -> Option<u32> {
+        let looks = self.syms.sprite_looks.get(sprite)?;
+        let n = looks.values().filter(|l| **l == Look::Frame).count();
+        u32::try_from(n).ok()
     }
 
     /// D-UNKNOWN-FRAME at bare `name` where `want`, the expected type, is a

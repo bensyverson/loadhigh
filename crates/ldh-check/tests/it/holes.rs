@@ -125,7 +125,16 @@ fn a_task_called_in_a_hole_is_task_without_await_without_a_fix() {
 #[test]
 fn a_qualified_proc_call_in_a_hole_is_proc_in_expression() {
     let src = show("use std.sound\n", "{sound.master(1, 2)}");
-    let d = one(&src, "D-PROC-IN-EXPRESSION", 3, "sound.master");
+    // `sound.master` has no result, so the hole holds no value as well
+    // (D-NO-RESULT, rulings ▸ Forty-sixth round 9).
+    let ds = checked(&src);
+    let codes: Vec<_> = ds.iter().map(|d| d.code.name()).collect();
+    assert_eq!(codes, ["D-NO-RESULT", "D-PROC-IN-EXPRESSION"], "{src}");
+    let d = &ds[1];
+    assert_eq!(
+        (d.primary.line as usize, d.primary.col as usize),
+        (3, col(&src, 3, "sound.master"))
+    );
     assert!(
         d.message
             .ends_with("inside the expression {sound.master(1, 2)}"),

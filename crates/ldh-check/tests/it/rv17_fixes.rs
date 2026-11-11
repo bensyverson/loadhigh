@@ -150,7 +150,14 @@ fn rings_and_nested_arrays_of_different_number_types_disagree() {
 #[test]
 fn a_proc_in_a_hole_of_a_top_level_var_has_the_top_level_remedy() {
     let src = "use std.sequencer\nvar T: text = \"a {sequencer.load(1)} {rand(0, 3)}\"\n";
-    let got = all(src);
+    // `sequencer.load` has no result, so its hole is D-NO-RESULT as well
+    // (rulings ▸ Forty-sixth round 9), first, at the same place.
+    let mut got = all(src);
+    assert!(
+        got[0].starts_with("D-NO-RESULT: sequencer.load(1) has no result"),
+        "{got:#?}"
+    );
+    got.remove(0);
     assert_eq!(got.len(), 2, "{got:#?}");
     for d in &got {
         assert!(d.starts_with("D-PROC-IN-EXPRESSION"), "{got:#?}");

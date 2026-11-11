@@ -325,11 +325,7 @@ fn unmodeled_second_wordings(text: &str) -> Vec<String> {
 /// Second wordings 08 gives that the catalog does not model, pinned as of
 /// 2026-11-11; a code leaves this list in the commit that gives it a second
 /// template, and the test fails on a stale entry as on a new gap.
-const UNMODELED_SECOND_WORDINGS: &[&str] = &[
-    // `loop in proc scan has no bound`, the same message with `loop` for
-    // `while`: a second wording the catalog's one template does not render.
-    "D-LOOP-UNBOUNDED (08 line 32)",
-];
+const UNMODELED_SECOND_WORDINGS: &[&str] = &[];
 
 #[test]
 fn every_second_wording_in_08_has_a_second_template() {

@@ -87,7 +87,8 @@ fn the_name_is_scoped_to_the_rule() {
 
 #[test]
 fn the_element_type_is_expected_in_the_body() {
-    clean("enum Dir { up, down }\nlet T: Dir[2] = [for i in 0..2: .up]\n");
+    // The built-in `Dir`: a program's own is refused (question 181).
+    clean("let T: Dir[2] = [for i in 0..2: .up]\n");
 }
 
 // ---- outside a top-level let: a fill --------------------------------------------

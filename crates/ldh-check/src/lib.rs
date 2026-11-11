@@ -27,6 +27,7 @@ use ldh_syntax::Parse;
 mod annotation;
 mod arg_binding;
 mod args;
+mod array_members;
 mod array_rule;
 mod array_types;
 mod asset_names;
@@ -55,6 +56,8 @@ mod members;
 mod mismatch;
 mod nearest;
 pub mod nfc;
+mod no_result;
+mod palette_colors;
 mod parts;
 mod parts_shared;
 mod patterns;
@@ -117,6 +120,7 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     ));
     out.extend(declared_twice::declared_twice(program.files));
     out.extend(asset_names::animtiles(program.files));
+    out.extend(palette_colors::palette_colors(program.files));
     out
 }
 

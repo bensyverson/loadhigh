@@ -4,10 +4,11 @@
 //! `animtiles` a tile kind. A name that names nothing there is D-UNKNOWN-NAME
 //! with the nearest names of the kind expected, not of every declaration.
 //!
-//! A name that resolves to something of another kind is left as it was:
-//! what that is, a mismatch or an unknown name, the design does not say
-//! (open question 191), except for a test's scene, which is held to a scene
-//! as a `goto`'s is.
+//! A name that resolves to something of another kind is D-TYPE-MISMATCH
+//! against the asset type or kind expected (rulings ▸ Forty-sixth round 3,
+//! question 191): `expected sfx in play, found song (tune)`, and so is a
+//! local or field whose type is known and no sound; a test's scene is held
+//! to a scene as a `goto`'s is.
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{ItemKind, Name, Node, StmtKind};
@@ -16,7 +17,7 @@ use ldh_syntax::{Parse, TokenKind};
 use crate::check::Checker;
 use crate::nearest::closest;
 use crate::symbols::Def;
-use crate::ty::AssetKind;
+use crate::ty::{AssetKind, Ty};
 
 impl<'a> Checker<'a, '_> {
     /// D-UNKNOWN-NAME for `name` with the nearest of the declarations
@@ -38,15 +39,83 @@ impl<'a> Checker<'a, '_> {
         if kind == StmtKind::Music && matches!(name.text, "stop" | "pause") {
             return;
         }
-        if self.name_exists(name.text) {
-            return;
-        }
         let want = if kind == StmtKind::Play {
             AssetKind::Sfx
         } else {
             AssetKind::Song
         };
-        self.unknown_of(name, |d| d == Def::Asset(want));
+        if !self.name_exists(name.text) {
+            self.unknown_of(name, |d| d == Def::Asset(want));
+            return;
+        }
+        let Some(got) = self.named_kind(name.text) else {
+            return;
+        };
+        if got != Ty::Asset(want).to_string() {
+            let place = if kind == StmtKind::Play {
+                "play"
+            } else {
+                "music"
+            };
+            let want = Ty::Asset(want).to_string();
+            let remedy = format!("write a value of {want}, or change the declaration");
+            self.wrong_kind(name, &want, place, &got, &remedy);
+        }
+    }
+
+    /// What `name` names, as a mismatch's `found` reads it: its type where
+    /// it is a value of a known type, else the word of its declaration;
+    /// None where the type is not known.
+    fn named_kind(&self, name: &str) -> Option<String> {
+        let known = |t: Ty| (t != Ty::Unknown).then(|| t.to_string());
+        if let Some(l) = self.local(name) {
+            return known(l.ty.clone());
+        }
+        if let Some(t) = self
+            .owner_field(name)
+            .or_else(|| self.own_actor_field(name))
+        {
+            return known(t);
+        }
+        let word = match self.syms.def(name)? {
+            Def::Var | Def::Const => return known(self.syms.global(name)?.clone()),
+            Def::Asset(k) => return Some(Ty::Asset(k).to_string()),
+            Def::Fn => "fn",
+            Def::Proc => "proc",
+            Def::Task => "task",
+            Def::Record => "record",
+            Def::Union => "union",
+            Def::Enum => "enum",
+            Def::Protocol => "protocol",
+            Def::Kind => "actor kind",
+            Def::Scene => "scene",
+            Def::Pool => "pool",
+            Def::Table => "table",
+            Def::Rng => "rng",
+            Def::Raster => "raster",
+            Def::Module => "module",
+            Def::Imported => return None,
+        };
+        Some(word.to_owned())
+    }
+
+    /// D-TYPE-MISMATCH at `name`, which names `got` where `place` expects
+    /// `want`.
+    fn wrong_kind(&mut self, name: Name<'a>, want: &str, place: &str, got: &str, remedy: &str) {
+        let d = self
+            .diagnostic(
+                Code::TypeMismatch,
+                name.token.start,
+                name.token.end(),
+                &[
+                    ("want", want),
+                    ("place", place),
+                    ("got", got),
+                    ("expr", name.text),
+                ],
+            )
+            .with_remedy(remedy);
+        self.out.diags.push(d);
     }
 
     /// `on hit K`, with or without `as`: K is a kind or a protocol.
@@ -57,10 +126,21 @@ impl<'a> Checker<'a, '_> {
         if on.text != "on" || hit.text != "hit" {
             return;
         }
-        if self.syms.def(kind.text).is_some() {
-            return;
+        match self.syms.def(kind.text) {
+            None => self.unknown_of(*kind, |d| matches!(d, Def::Kind | Def::Protocol)),
+            Some(Def::Kind | Def::Protocol | Def::Imported) => {}
+            Some(_) => {
+                if let Some(got) = self.named_kind(kind.text) {
+                    self.wrong_kind(
+                        *kind,
+                        "an actor kind or protocol",
+                        "on hit",
+                        &got,
+                        "name an actor kind or a protocol",
+                    );
+                }
+            }
         }
-        self.unknown_of(*kind, |d| matches!(d, Def::Kind | Def::Protocol));
     }
 
     /// `test … in S`: S is a scene, as a `goto`'s is.

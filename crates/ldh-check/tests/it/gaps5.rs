@@ -163,13 +163,25 @@ fn a_wider_fixed_literal_promotes_to_px() {
     );
 }
 
-/// Question 201: a use against another number type, or with no expected
-/// type, does not judge a literal-only local, as before.
+/// Question 201 (rulings ▸ Forty-sixth round 6): a use never promotes a
+/// literal-only local; it is its type at every use. This pinned the four
+/// uses clean, untyped, before the ruling.
 #[test]
-fn a_literal_local_is_not_judged_against_another_number_type() {
-    clean(&with(
+fn a_literal_local_is_its_type_against_another_number_type() {
+    let got = all(&with(
         "proc p() {\n  let r = rand(0, 1)\n  let z: i8 = r\n  var x = 0\n  let i: foes.Index = x\n  let v: fx = x * 0.5\n  let m = -x\n  x = 2\n}\n",
     ));
+    let codes: Vec<&str> = got.iter().map(|d| d.split(':').next().unwrap()).collect();
+    assert_eq!(
+        codes,
+        [
+            "D-NARROWING",
+            "D-TYPE-MISMATCH",
+            "D-MIXED-WIDTH",
+            "D-NEGATE-UNSIGNED"
+        ],
+        "{got:#?}"
+    );
 }
 
 /// 03 ▸ Inference: compound assignment never changes the inferred type.
@@ -178,14 +190,26 @@ fn a_compound_assignment_keeps_the_default() {
     clean(&with("proc p() {\n  var x = 0\n  x -= 1\n  n = x\n}\n"));
 }
 
-/// Where 03 does not say what the local becomes, it stays untyped, as
-/// before: a negative or wider initializer, a value that is not a literal,
-/// a fixed-point literal assigned to an integer local, and `&x`.
+/// Rulings ▸ Forty-sixth round 5 to 7 (questions 200 to 202): a negative
+/// or wider initializer takes the smallest type holding it, a typed value
+/// assigned promotes the local, and a fixed-point literal does not, so each
+/// is typed; these stayed untyped, and checked clean, before the ruling.
+/// `&x` still leaves the local untyped (question 210).
 #[test]
-fn an_unstated_literal_local_stays_untyped() {
-    clean(&with(
+fn a_negative_wider_or_typed_write_types_the_local() {
+    let got = all(&with(
         "proc bump(v: u16) {\n  w = v\n}\nproc twice(inout x: u8) {\n  x = 2\n}\nproc p() {\n  var a = -1\n  g = a\n  var b = 300\n  g = b\n  var c = 0\n  c = w\n  g = c\n  var d = 0\n  d = 1.5\n  g = d\n  var e = 0\n  twice(&e)\n  g = e\n}\n",
     ));
+    let found: Vec<&str> = got.iter().map(|d| d.split(" | ").next().unwrap()).collect();
+    assert_eq!(
+        found,
+        [
+            "D-TYPE-MISMATCH: expected bool in var g, found i8 (a)",
+            "D-TYPE-MISMATCH: expected bool in var g, found u16 (b)",
+            "D-TYPE-MISMATCH: expected bool in var g, found u16 (c)",
+            "D-TYPE-MISMATCH: expected bool in var g, found u8 (d)",
+        ]
+    );
 }
 
 // ---- rand ---------------------------------------------------------------------
@@ -198,9 +222,14 @@ fn rand_on_two_literals_types_its_local_as_a_literal() {
         &with("proc p() {\n  let r = rand(0, 3)\n  g = r\n}\n"),
         "D-TYPE-MISMATCH: expected bool in var g, found u8 (r)",
     );
-    clean(&with(
+    // A negative or wider range takes the smallest type holding it
+    // (question 200); both were untyped before.
+    let got = all(&with(
         "proc p() {\n  let dx = rand(-1, 1)\n  let big = rand(0, 300)\n  g = dx\n  g = big\n}\n",
     ));
+    assert_eq!(got.len(), 2, "{got:#?}");
+    assert!(got[0].contains("found i8 (dx)"), "{got:#?}");
+    assert!(got[1].contains("found u16 (big)"), "{got:#?}");
 }
 
 // ---- binders --------------------------------------------------------------------
@@ -224,7 +253,7 @@ fn a_range_binder_takes_its_bounds_type() {
 #[test]
 fn a_range_binder_passes_where_its_type_fits() {
     clean(&with(
-        "proc p() {\n  for i in 0..4 { n = xs[i] }\n  for i in 0..256 { n = i }\n  for i in 1..=n { w = i }\n  for i in 0..300 { g = i }\n}\n",
+        "proc p() {\n  for i in 0..4 { n = xs[i] }\n  for i in 0..256 { n = i }\n  for i in 1..=n { w = i }\n  for i in 0..300 { w = i }\n}\n",
     ));
 }
 
@@ -243,13 +272,17 @@ fn a_pair_binder_is_the_typed_index_and_the_row() {
     ));
 }
 
-/// The row of an array with no typed index; its index's type 03 does not
-/// state, so it stays untyped.
+/// The row of an array with no typed index, and over a byte array the
+/// index a `u8` (rulings ▸ Forty-sixth round 8, question 203; it was
+/// untyped, and `g = i` clean, before the ruling).
 #[test]
 fn a_pair_binder_over_a_byte_array() {
     one(
         &with("proc p() {\n  for (i, x) in xs { g = x }\n}\n"),
         "D-TYPE-MISMATCH: expected bool in var g, found u8 (x)",
     );
-    clean(&with("proc p() {\n  for (i, x) in xs { g = i }\n}\n"));
+    one(
+        &with("proc p() {\n  for (i, x) in xs { g = i }\n}\n"),
+        "D-TYPE-MISMATCH: expected bool in var g, found u8 (i)",
+    );
 }

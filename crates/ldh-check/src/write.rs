@@ -15,7 +15,7 @@ use crate::{binary, builtins};
 impl<'a> Checker<'a, '_> {
     pub fn assign(&mut self, a: AssignStmt<'a>) {
         let Some(place) = a.place() else { return };
-        let target = self.place(place, true);
+        let mut target = self.place(place, true);
         let Some(value) = a.value() else { return };
         if let Some(op) = a.op() {
             // `x op= v` is `x = x op v`, so the value is an operand of `op`:
@@ -46,6 +46,7 @@ impl<'a> Checker<'a, '_> {
             return;
         }
         let v = self.expr_expecting(value, &target);
+        self.promote_by_assignment(place, &v, &mut target);
         let what = self.place_kind(place);
         self.check_value(&target, &v, value, what, place.0.text(), a.0);
     }

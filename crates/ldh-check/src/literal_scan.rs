@@ -34,8 +34,19 @@ pub(crate) enum Lit {
 pub(crate) struct Written {
     pub int: Option<(i64, i64)>,
     pub fixed: Option<(i64, i64)>,
-    /// A write the scan cannot read as a literal.
+    /// An assignment of a value the scan cannot read as a literal, typed
+    /// only by the walk (literal_locals.rs ▸ promote_by_assignment).
     pub other: bool,
+    /// An `inout` argument, `&x`.
+    pub by_ref: bool,
+}
+
+/// What one write gives a local.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Given {
+    Literal(Lit),
+    Other,
+    ByRef,
 }
 
 fn widen(range: Option<(i64, i64)>, lo: i64, hi: i64) -> Option<(i64, i64)> {
@@ -43,11 +54,12 @@ fn widen(range: Option<(i64, i64)>, lo: i64, hi: i64) -> Option<(i64, i64)> {
 }
 
 impl Written {
-    fn add(&mut self, lit: Option<Lit>) {
-        match lit {
-            Some(Lit::Int(lo, hi)) => self.int = widen(self.int, lo, hi),
-            Some(Lit::Fixed(lo, hi)) => self.fixed = widen(self.fixed, lo, hi),
-            None => self.other = true,
+    fn add(&mut self, given: Given) {
+        match given {
+            Given::Literal(Lit::Int(lo, hi)) => self.int = widen(self.int, lo, hi),
+            Given::Literal(Lit::Fixed(lo, hi)) => self.fixed = widen(self.fixed, lo, hi),
+            Given::Other => self.other = true,
+            Given::ByRef => self.by_ref = true,
         }
     }
 }
@@ -160,10 +172,9 @@ pub(crate) fn scan<'a>(node: &'a SyntaxNode, source: &'a str, rand_builtin: bool
     LiteralWrites(out)
 }
 
-/// The bare name node `n` writes and the literal it writes (None for a
-/// value the scan cannot read, or an `inout` argument), if `n` is a plain
+/// The bare name node `n` writes and what it gives it, if `n` is a plain
 /// assignment to a bare name or a `&name`.
-fn write<'a>(n: Node<'a>, rand_builtin: bool) -> Option<(&'a str, Option<Lit>)> {
+fn write<'a>(n: Node<'a>, rand_builtin: bool) -> Option<(&'a str, Given)> {
     match n.kind() {
         NodeKind::Assign => {
             let a = AssignStmt::cast(n)?;
@@ -174,15 +185,18 @@ fn write<'a>(n: Node<'a>, rand_builtin: bool) -> Option<(&'a str, Option<Lit>)> 
             if !p.segments().is_empty() {
                 return None;
             }
-            let lit = a.value().and_then(|e| literal(e, rand_builtin));
-            Some((p.base()?.text, lit))
+            let given = a
+                .value()
+                .and_then(|e| literal(e, rand_builtin))
+                .map_or(Given::Other, Given::Literal);
+            Some((p.base()?.text, given))
         }
         NodeKind::Arg => {
             let arg = Arg::cast(n)?;
             if !arg.is_ref() {
                 return None;
             }
-            Some((arg.place()?.base()?.text, None))
+            Some((arg.place()?.base()?.text, Given::ByRef))
         }
         _ => None,
     }

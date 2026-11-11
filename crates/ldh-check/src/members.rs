@@ -144,7 +144,8 @@ impl<'a> Checker<'a, '_> {
             Some(b) => self.expr(b),
             None => Ty::Unknown,
         };
-        self.checked_member(&base_ty, name)
+        let written = f.base().map_or("", |b| b.syntax().text());
+        self.value_member(&base_ty, written, name)
     }
 
     /// `lead.Hat.narrow`, where `inner` is `lead.Hat` on a sprite named by
@@ -186,13 +187,16 @@ impl<'a> Checker<'a, '_> {
             Def::Enum | Def::Union => self.qualified_member(def, d, member_name),
             Def::Scene => self.checked_scene_field(d, member_name),
             Def::Table => match self.syms.tables.get(d) {
-                _ if member == "len" => Ty::Int(IntTy::U8),
+                Some(t) if member == crate::array_members::LEN => t
+                    .rows
+                    .map_or(Ty::Int(IntTy::U8), crate::array_members::len_ty),
+                _ if member == crate::array_members::LEN => Ty::Int(IntTy::U8),
                 Some(t) if self.syms.records.contains_key(t.row) => Ty::Record(t.row.to_owned()),
                 _ => Ty::Unknown,
             },
             Def::Var | Def::Const => {
                 let t = self.syms.global(d).cloned().unwrap_or(Ty::Unknown);
-                self.checked_member(&t, member_name)
+                self.value_member(&t, d, member_name)
             }
             Def::Module => self.std_value(d, at, member_name),
             Def::Asset(crate::ty::AssetKind::Sprite) => {

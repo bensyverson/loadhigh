@@ -121,7 +121,9 @@ catalog! {
     LoopUnbounded = "D-LOOP-UNBOUNDED", Never,
         "{loop_kw} in {owner} has no bound",
         "write while c max 8 { }",
-        [("loop_kw", "while"), ("owner", "proc find_target")];
+        [("loop_kw", "while"), ("owner", "proc find_target")],
+        also "{loop_kw} in {owner} has no bound",
+        [("loop_kw", "loop"), ("owner", "proc scan")];
     RaceBranchNeverWaits = "D-RACE-BRANCH-NEVER-WAITS", Never,
         "race branch {branch} completes without waiting; the race would end at once",
         "wait in the branch (wait until …), or move its statements before the race",
@@ -152,6 +154,10 @@ catalog! {
         "expected {want} in {place}, found {got} ({expr})",
         "convert it (as), or change the declaration",
         [("want", "u8"), ("place", "field hp"), ("got", "bool"), ("expr", "alive")];
+    NoResult = "D-NO-RESULT", Never,
+        "{call} has no result, so it is no value",
+        "call it as a statement",
+        [("call", "settile(level, 0, 0, ts.wall)")];
     ArgCount = "D-ARG-COUNT", Never,
         "{callee} takes {takes}; this call passes {passes}",
         "pass one argument per parameter; one declared with a default may be left out",

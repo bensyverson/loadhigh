@@ -1,7 +1,7 @@
 let SPEED: fx = 1.5                         // ROM constant
 var gold: u16 = 20 saved                      // scene-independent global; `saved` joins the SRAM record
 rng bag seeded 7                              // a named random stream
-enum Dir { up, down, left, right }            // Dir is also a unit v2 (03-types)
+enum Mood { calm, cross }                     // u8 tags; the built-in Dir is also a unit v2 (03-types)
 record Stats { hp: u8, atk: u8, def: u8 }
 union Action { Fight(target: foes.Index), Fire, Heal(target: party.Index), Run }
 table foe_kinds: Stats (hp, atk, def) {       // ROM table; rows by name or index
@@ -17,7 +17,7 @@ tiles level (wall, floor, coin)
 tileprops level { solid: [wall, floor], pickup: [coin] }
 sfx blip
 song overworld                                // audio by name, hUGEDriver via gbcli
-palette red (white, lightgray, darkgray, red) // on DMG a shade map, set by bg.pal = red (Revision 13)
+palette red (white, lightgray, darkgray, #f00) // a gray or #rgb; on DMG a shade map, set by bg.pal = red (Revision 13)
 fn clamp8(x: i16) -> u8 { return clamp(x, 0, 255) as u8 }
 proc hurt(inout t: Stats, d: u8) { t.hp = max(0, t.hp - d) as u8 }
 task shake(n: u8) { repeat n { camera.x += 1; yield; camera.x -= 1; yield } }

@@ -6,15 +6,18 @@
 //!
 //! A range's binder takes the bounds' common type by 04 §6's rows, as
 //! `rand(0, len)` does, a typed index counting as the integer it is; two
-//! integer literal bounds give the literal default, `u8`, where every value
-//! of the range fits it (03 ▸ Inference). Anything else is untyped: a
-//! negative or wider literal range, a fixed-point bound, and a pair's index
-//! over anything but an array of records (question 203).
+//! integer literal bounds give the smallest type holding every value of the
+//! range, as a literal-only local's literals do (03 ▸ Inference; rulings ▸
+//! Forty-sixth round 5 and 8). A pair's index over a byte array is a `u8`
+//! (question 203). Anything else is untyped: a fixed-point bound, a pair's
+//! index over a pool, a table (`t.Row` is not built, question 214) or an
+//! array of other elements (question 212).
 
 use ldh_syntax::ast::{BinExpr, BinOp, Expr, ForStmt, PatternShape};
 
 use crate::check::{Checker, LocalKind};
 use crate::implicit::single_binder;
+use crate::literal_locals::int_holding;
 use crate::patterns::PatternAt;
 use crate::ty::{Arith, IntTy, Ty, arith};
 
@@ -35,6 +38,7 @@ impl<'a> Checker<'a, '_> {
                     let index = f
                         .iterable()
                         .and_then(|e| self.pair_index(e))
+                        .or_else(|| byte_index(&it))
                         .unwrap_or(Ty::Unknown);
                     let two = subs.len() == 2;
                     for (k, sub) in subs.into_iter().enumerate() {
@@ -96,8 +100,8 @@ impl<'a> Checker<'a, '_> {
                 } else {
                     z.saturating_sub(1)
                 };
-                let fits = *a >= 0 && IntTy::U8.holds(last.max(*a));
-                (Ty::Unknown, fits.then_some(Ty::Int(IntTy::U8)))
+                let t = int_holding((*a).min(last), (*a).max(last)).unwrap_or(Ty::Unknown);
+                (t, None)
             }
             (Ty::Int(_) | Ty::IntLit(_), Ty::Int(_) | Ty::IntLit(_)) => {
                 match arith(Arith::Add, &lo, &hi) {
@@ -107,6 +111,18 @@ impl<'a> Checker<'a, '_> {
             }
             _ => (Ty::Unknown, None),
         }
+    }
+}
+
+/// A pair binder's index over a byte array of up to 256 elements, a `u8`
+/// (rulings ▸ Forty-sixth round 8, question 203); an array of other
+/// elements with no typed index is question 212's.
+fn byte_index(it: &Ty) -> Option<Ty> {
+    match it {
+        Ty::Array(elem, Some(n)) if **elem == Ty::Int(IntTy::U8) && *n <= 256 => {
+            Some(Ty::Int(IntTy::U8))
+        }
+        _ => None,
     }
 }
 

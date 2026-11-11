@@ -100,6 +100,7 @@ impl<'a> Checker<'a, '_> {
         let comparing = b.op().is_some_and(|o| matches!(o, BinOp::Eq | BinOp::Ne));
         let r = match b.rhs() {
             Some(e) if comparing => self.compared(b, e, &l),
+            Some(e) if crate::tuples::tuple_beside(&l, e) => self.tuple_operand(b, e, &l),
             Some(e) => self.expr(e),
             None => Ty::Unknown,
         };

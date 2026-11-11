@@ -393,8 +393,15 @@ fn a_proc_in_a_hole_of_a_top_level_var_is_refused() {
 fn holes_in_a_top_level_let_are_judged_as_built() {
     // An imported proc by its bare name, a proc inside a fn's argument, two
     // holes: each call is reported once, and nothing else.
+    // `load` has no result: D-NO-RESULT as well (Forty-sixth round 9).
     let src = "use std.sequencer { load }\nlet T: text = \"a {load(1)}\"\n";
-    assert_eq!(all(src).len(), 1, "{:#?}", all(src));
+    assert_eq!(
+        all(src),
+        [
+            "D-NO-RESULT: load(1) has no result, so it is no value :2",
+            "D-PROC-IN-EXPRESSION: load(1) is a proc call inside the expression {load(1)} :2"
+        ],
+    );
     let src =
         "fn f(x: u8) -> u8 {\n  return x\n}\nlet T: text = \"{f(rand(0, 3))} {rand(0, 3)}\"\n";
     let got = all(src);
