@@ -140,3 +140,13 @@ The first version of `05-kernel-sequencer.md` (commit `09ab673`, when it was `05
 ## 2026-11-10 — Color for the music app's creatures
 
 The roster is Ben's daughter's stuffed animals (rulings ▸ Thirty-sixth round 33), and several are known by their color: a hot pink otter, a light-pink bunny, a yellow sun, a pink alien. The app is designed in the DMG's four shades, which cannot show that. Ben held it (round 34). **Un-park when** `ldh` supports the Game Boy Color target; then the creatures get palettes, and S12's sprite arithmetic changes with them (a GBC sprite has eight palettes of three colors).
+
+## 2026-11-11 — A flag-set type, as Swift's OptionSet
+
+**Named bits on an integer, checked by type.** Something like `flags Status: u8 { poisoned, asleep, burning, flying }`, with a set written `[.poisoned, .flying]`, `s.has(.asleep)`, `s.insert(.burning)`, union and intersection, and `s as u8` for the raw bits. The backing type may be any integer (Ben: "the nice thing is it can be any int"), and the checker refuses more members than it has bits. The language already has two built-in relatives: the button sets `held`, `pressed` and `released`, and `TileProps`.
+
+**Why it would matter here:** a `bool` takes a byte (03 ▸ the scalar table), an actor's fields are multiplied by its pool's size, and save RAM is small; the SM83 tests, sets and clears one bit of a byte in one instruction, so a flag costs about what a `bool` does to read. Today a program that wants compact flags writes integer constants and masks by hand with `&`, `|`, `^`, `~` and the shifts, which the checker types as plain integers.
+
+**Why it's parked (Ben, 2026-11-11):** edition 1 has no program that needs it, and it is additive, so no program written now would break when it lands. The cheaper half, the compiler packing `bool` fields into bits with no new syntax, is noted on Stage 4's leaf `5lqJZQ` for its detail pass; that saves the RAM but gives no set operations.
+
+**What would un-park it:** a corpus program that hand-rolls bit constants, a pool whose `bool` fields cost RAM that matters, or a need to pass or store a set of flags as one value.
