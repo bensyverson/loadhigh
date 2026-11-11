@@ -84,6 +84,7 @@ mod rv23_probes;
 mod rv24_depth;
 mod rv24_probes;
 mod rv24_tables;
+mod rv26_probes;
 mod rv2_probes;
 mod rv3_probes;
 mod rv4_fixes;
