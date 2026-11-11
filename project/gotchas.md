@@ -104,7 +104,7 @@ A commit that followed a one-line change in `crates/ldh-diag` ran past the Bash 
 
 ## 2026-11-10 — A help page's line budget counts rendered lines; a length of 0 once meant "unknown"
 
-`every_page_fits_its_layer_line_budget` reports a code page's rendered length, which is two or three lines more than its markdown file's, so trim a page under `crates/ldh-help/text/codes/` to about 17 lines, not 20. Separately, when a commit adds a comparison over a type's field (array lengths, in `bbe2808`), grep for every place that field is built with a placeholder: `Ty::Array(_, 0)` stood for "unknown length" in three files, and the new check refused a table passed as an array until `25a2b2a` made the length optional. `Ty::Ring`'s length still uses `unwrap_or(0)`.
+A code page under `crates/ldh-help/text/codes/` is exactly one `ldh failing L:C` block and one `ldh fixed` block and no prose (`code_page.rs` ▸ `examples()` refuses anything else; the message and remedy come from the catalog), so a new case is shown only by adding lines to those two programs. `every_page_fits_its_layer_line_budget` counts the rendered page, 20 lines with seven of overhead: about 13 code lines across both blocks (agent help25, 2026-11-11; this entry said "about 17 lines" of file, which was wrong). Separately, when a commit adds a comparison over a type's field (array lengths, in `bbe2808`), grep for every place that field is built with a placeholder: `Ty::Array(_, 0)` stood for "unknown length" in three files, and the new check refused a table passed as an array until `25a2b2a` made the length optional. `Ty::Ring`'s length still uses `unwrap_or(0)`.
 
 ## 2026-11-10 — A help page prints its examples after all its prose
 
@@ -126,9 +126,9 @@ In crates/ldh-syntax, `Parser::nth(0)` ignores TERMs while `kind()`, `at()` and 
 
 `python -m unittest discover -k "a or b"` matches nothing and prints "NO TESTS RAN" (pytest's syntax, not unittest's): pass `-k a -k b`. A test that hangs under `timeout … | tail` shows exit 0 from `tail`, so read the missing "Ran N tests" line, not the status.
 
-## 2026-11-10 — A new code page touches four files; a probe script the gate cannot see; a per-`let` scan fails the gate
+## 2026-11-10 — A new code page touches three files; a probe script the gate cannot see; a per-`let` scan fails the gate
 
-A help code page under `crates/ldh-help/text/codes/` must also be listed in `crates/ldh-help/src/code_page.rs` ▸ `EXAMPLES`, counted in `tests/it/examples_check.rs`, and its row regenerated in `tests/golden/codes.txt`; new recipes likewise touch `src/recipe.rs`, `tests/it/routing.rs` and four goldens. Give one agent all of `crates/ldh-help` or name these files in both briefs. A Python probe file must be named `test_*.py` or the gate's `unittest discover -s scripts` never runs it (`rv12_probes.py` sat unseen for a session). And `tests/it/review_probes3.rs` times the checker on bodies of thousands of locals: a rule that scans a scope at every `let` (the first duplicate-local test, `a2f99e2`) passes an agent's quiet run and fails the gate under load, so index, never scan, in `bind` and `local`.
+A help code page under `crates/ldh-help/text/codes/` must also be listed in `crates/ldh-help/src/code_page.rs` ▸ `EXAMPLES`, and counted in `tests/it/examples_check.rs` (`tests/golden/codes.txt` lists catalog rows and changes only with the catalog, not with a page); new recipes likewise touch `src/recipe.rs`, `tests/it/routing.rs` and four goldens. Give one agent all of `crates/ldh-help` or name these files in both briefs. A Python probe file must be named `test_*.py` or the gate's `unittest discover -s scripts` never runs it (`rv12_probes.py` sat unseen for a session). And `tests/it/review_probes3.rs` times the checker on bodies of thousands of locals: a rule that scans a scope at every `let` (the first duplicate-local test, `a2f99e2`) passes an agent's quiet run and fails the gate under load, so index, never scan, in `bind` and `local`.
 
 ## 2026-11-10 — rule: `contextfill` inside a subagent can report the parent's fill
 

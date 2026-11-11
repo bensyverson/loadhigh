@@ -57,6 +57,7 @@ mod rv17_fixes;
 mod rv17_probes;
 mod rv18_fixes;
 mod rv18_probes;
+mod rv19_probes;
 mod rv1_probes;
 mod rv2_probes;
 mod rv3_probes;
