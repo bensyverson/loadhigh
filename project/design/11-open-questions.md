@@ -813,43 +813,43 @@ With `proc step(x: u8)` and `use std.platformer { step }`, `step(3)` means the p
 
 03 ▸ Arrays gives one to "every named array of records"; ldh-check types it for a top-level `var` or `let` only, and `cur: squad.Index` with `squad` a scene field is D-UNKNOWN-NAME (`squad is not declared`, which leaf `kjpIxc` rewords). Options: (a) **top-level arrays only**, said in 03, since a field's array lives and dies with its owner and `Scene.squad.Index` would need a three-part type; (b) fields too. **Recommendation: (a)** until a program needs (b).
 
-### 180. Is a call that has no result refused as a value? (found 2026-11-11, leaf `Jo0dxB`)
+### 180. Is a call that has no result refused as a value? (found 2026-11-11, leaf `Jo0dxB`) — ruled 2026-11-11 (rulings ▸ Forty-sixth round); not yet applied
 
 Rulings ▸ Forty-fourth round 3 refuses `let x = settile(…)` "as a proc's missing result is", but nothing refuses that: `proc p() {}` then `let x = p()`, `n = p()` and `f(p())` check clean (the last is D-PROC-IN-EXPRESSION, for being a proc, not for its missing result). ldh-check types such a call `()` and compares `()` with nothing. Options: (a) **a new code, D-NO-RESULT**, `settile(level, 0, 0, ts.wall) has no result, so it is no value`, remedy `call it as a statement`, at any call with no result where a value stands (a `let`, an assignment's right side, an argument, an operand, a condition); (b) D-TYPE-MISMATCH with `found no value`, which covers only places with an expected type and misses `let x = p()`. **Recommendation: (a)**; a new code needs its help page in `crates/ldh-help`.
 
-### 181. May a program declare its own `Dir` or `TileProps`? (found 2026-11-11, leaf `Jo0dxB`)
+### 181. May a program declare its own `Dir` or `TileProps`? (found 2026-11-11, leaf `Jo0dxB`) — ruled 2026-11-11 (rulings ▸ Forty-sixth round); not yet applied
 
 Question 174 refuses a program's `Choice`. `Dir` (the built-in direction enum) and `TileProps` (`props_at`'s result, question 160) are built-in types too, and a program's declaration of either still replaces the built-in silently, as `Choice`'s did; several of ldh-check's own tests declare `enum Dir`. Options: (a) **refuse both as `Choice` is** (D-SHADOWS-BUILTIN), and rewrite those tests; (b) as built. **Recommendation: (a)**, one rule for every built-in type.
 
-### 190. Are a sprite's frames and its animations one type, and what type has an actor's `anim`? (found 2026-11-11, leaf `hMtGeg`)
+### 190. Are a sprite's frames and its animations one type, and what type has an actor's `anim`? (found 2026-11-11, leaf `hMtGeg`) — ruled 2026-11-11 (rulings ▸ Forty-sixth round); not yet applied
 
 03 ▸ Asset handles types frames by their sprite and says nothing of animations' type, nor of the type of the root `Actor`'s `anim` and `frame` fields (03 ▸ Protocols lists them untyped). Leaf `hMtGeg` built (1) a frame of `hero` and an animation of `hero` as two types, so `frame = walk` with `walk` an animation is D-TYPE-MISMATCH; (2) an actor's `frame` as a frame of its kind's sprite, untyped through a protocol (05-kernel-racer ▸ It does not set `frame` reads it so); (3) `anim` untyped everywhere, since `h.anim = none` (the S4 platformer) needs it optional and `anim none` is a statement of its own. Options for (1): (a) **two types, as built**; (b) one type, a look of `hero`, which lets a frame stand where an animation is expected. For (3): (a) **`anim` is an optional animation of the kind's sprite**, `h.anim = none` and `self.anim == run` typed, untyped through a protocol as `frame` is; (b) leave it untyped. **Recommendation: (1a) and (3a)**: assigning a frame where a cycle is meant is the mistake a type should catch, and (3a) types the comparisons 09 ▸ Animations already writes.
 
-### 191. What is a `play`, `music` or `on hit` name declared as another kind? (found 2026-11-11, leaf `hMtGeg`)
+### 191. What is a `play`, `music` or `on hit` name declared as another kind? (found 2026-11-11, leaf `hMtGeg`) — ruled 2026-11-11 (rulings ▸ Forty-sixth round); not yet applied
 
 Question 148's ruling covers a name that names nothing. `play tune` with `tune` a song, `music blip` with `blip` a sound, and `on hit Play` with `Play` a scene are still clean, and so is `play s` for any local `s`, though a handle is a value (09 ▸ Handles) and a `sfx` local is the one that fits. Options: (a) **D-TYPE-MISMATCH** against the expected asset type or kind, `expected sfx in play, found song (tune)`, with places 08 would gain; (b) D-UNKNOWN-NAME with the nearest of the right kind, as a `goto` naming a non-scene is. **Recommendation: (a)**: the name is declared, so "not declared" would be false, the reason Revision 40 moved a part's enum named alone to D-TYPE-AS-VALUE.
 
-### 192. Which names may a palette color be? (found 2026-11-11, leaf `hMtGeg`)
+### 192. Which names may a palette color be? (found 2026-11-11, leaf `hMtGeg`) — ruled 2026-11-11 (rulings ▸ Forty-sixth round); not yet applied
 
 Question 148 rules an unknown palette color D-UNKNOWN-NAME with the nearest color, but no part lists the color names: 01 writes `palette red (white, lightgray, darkgray, red)`, 04 and 09 name the four grays as shades 0 to 3 and send "any other color" to gbcli's shade rule, and ldh.lark's `color` is any `IDENT` or `#rgb`. Options: (a) **the four grays only**, every other color written `#rgb`, and 01's example rewritten; (b) a named set, such as CSS's basic sixteen, listed in 09; (c) any name, unchecked, as built. **Recommendation: (a)**: it is the set every part already agrees on, a `#rgb` says exactly what a name would only approximate, and (b) can be added later without breaking a program.
 
-### 193. Is a sprite's `frames` as long as its frame list, for a constant index? (found 2026-11-11, leaf `hMtGeg`)
+### 193. Is a sprite's `frames` as long as its frame list, for a constant index? (found 2026-11-11, leaf `hMtGeg`) — ruled 2026-11-11 (rulings ▸ Forty-sixth round); not yet applied
 
 `hero.frames` is built as an array of `hero`'s frames of unknown length, so `hero.frames[9]` on a three-frame sprite is left to the interpreter, while rulings ▸ Forty-third round 5 refuses a constant index outside any array the checker knows the length of. Options: (a) **the frame count as its length**, so a constant index outside it is D-LITERAL-RANGE; (b) leave it to the interpreter, as 05-kernel-draw ▸ DG-3 says of a frame number. **Recommendation: (a)**: the count is known at compile time, and the ruling's reason, an index known to be wrong, applies.
 
-### 200. Does a literal-only local promote on a negative or wider initializer, or a negative literal assigned? (found 2026-11-11, leaf `Migi0K`)
+### 200. Does a literal-only local promote on a negative or wider initializer, or a negative literal assigned? (found 2026-11-11, leaf `Migi0K`) — ruled 2026-11-11 (rulings ▸ Forty-sixth round); not yet applied
 
 03 ▸ Inference gives `u8` by default and `var x = 0; x = 300` as making `x: u16`; it does not say what `var d = -1`, `var big = 300`, or `var x = 0; x = -1` make (`u8` does not hold the value, and "a wider type" does not name a signed one; 03 also says a signed counter is written `var x: i8 = 0`). Built: such a local stays untyped, as before. **Recommendation:** the smallest type holding every literal the local is given (`i8` for `-1`, `u16` for `300`), as a literal operand already takes the smallest signed type holding both sides (04 §6), so `var d = -1` is an `i8`.
 
-### 201. Does a use of a literal-only local promote it, or only an assignment? (found 2026-11-11, leaf `Migi0K`)
+### 201. Does a use of a literal-only local promote it, or only an assignment? (found 2026-11-11, leaf `Migi0K`) — ruled 2026-11-11 (rulings ▸ Forty-sixth round); not yet applied
 
 03 ▸ Inference promotes on "the first use that needs a wider type", with an assignment as its example; rulings ▸ Thirty-third round 2 types `rand` on two literals "by its first use", and `tests/it/twenty_ninth_round_effects.rs` pins `let r = rand(0, 1)` then `let z: i8 = r` as clean. Whether a use as a value (into an `i8` place, beside an `fx` operand, negated) types the local is not stated, nor is a non-literal assignment (`x = some_u16`), whose type the forward scan cannot know before the walk. Built: a literal-only local's type is read only where its context expects a type that is no number (`let b: bool = x` is D-TYPE-MISMATCH), where its type fits, or where a promoted local meets a narrower unsigned or `fx` place (D-NARROWING); against any other number type, and with no expected type (an operand, a condition, an index), it is untyped, as before; a non-literal assignment or `&x` anywhere in the item leaves it untyped. **Recommendation:** an assignment of a typed value promotes as a literal does (`x = some_u16` makes `x: u16`), and a use as a value never does: the local is its default type there, so `let z: i8 = r` is D-NARROWING, as 03's signed-counter sentence implies.
 
-### 202. Does a fixed-point literal assigned to an integer literal local promote it to `fx`? (found 2026-11-11, leaf `Migi0K`)
+### 202. Does a fixed-point literal assigned to an integer literal local promote it to `fx`? (found 2026-11-11, leaf `Migi0K`) — ruled 2026-11-11 (rulings ▸ Forty-sixth round); not yet applied
 
 `var speed = 0` then `speed = 1.5`: 03 types the initializer `u8` and says nothing of a fixed-point value given later. Built: untyped, as before. **Recommendation:** no promotion across kinds: write `var speed = 0.0` or `var speed: fx = 0`, and `speed = 1.5` on a `u8` local is the mismatch a `fx` value into a `u8` place already is.
 
-### 203. What type has a range's binder, and a pair binder's index over a table, a pool or a byte array? (found 2026-11-11, leaf `Migi0K`)
+### 203. What type has a range's binder, and a pair binder's index over a table, a pool or a byte array? (found 2026-11-11, leaf `Migi0K`) — ruled 2026-11-11 (rulings ▸ Forty-sixth round); not yet applied
 
 No part states the type of `i` in `for i in a..b`; 03 ▸ Arrays gives an array rule's `i` a `u16` "unless the context asks otherwise", a different construct. Built, as the leaf's brief asked: the bounds' common type by 04 §6's rows (`0..n` with `n: u8` is `u8`, `0..w` with `w: u16` is `u16`, an `Index` bound counting as `u8`), and two integer literal bounds type the binder as a literal-only local, `u8` where every value of the range fits (`0..256` is `u8`, `0..300` untyped). `for (i, x) in t` over a table (`t.Row`?), a pool, or an array of non-records gives `x` the element and leaves `i` untyped. **Recommendation:** state the built rule in 03 ▸ Arrays; a table's `i` a `t.Row`, a pool's untyped (a pool has no index), a byte array's `u8`.
 
