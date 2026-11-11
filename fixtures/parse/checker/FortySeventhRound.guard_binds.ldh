@@ -1,0 +1,3 @@
+proc p() {
+  guard let x = f(), let k = spawn K in ks else { return }
+}

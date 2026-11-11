@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 
 use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{Node, Pattern, PatternShape, Stmt};
+use ldh_syntax::ast::{LetClause, Node, Pattern, PatternShape, Stmt};
 
 use super::scope::Scope;
 use super::walk::{NodeId, id, preorder};
@@ -20,6 +20,15 @@ impl<'a> Scope<'_, 'a> {
         for d in preorder(n, |_| true) {
             if let Some(s) = Stmt::cast(d) {
                 self.typed_binder(s, &mut typed);
+            }
+            // `let PATTERN = e` in a condition: an `if let`'s, a chain's or
+            // a guard's, bound to the value of the optional `e`. `let b`
+            // binds nothing new (leaf `VFAGKn`'s checker half narrows it).
+            if let Some(l) = LetClause::cast(d)
+                && let Some(p) = l.pattern()
+            {
+                let v = l.value().map_or(Ty::Unknown, |e| self.ty(e.syntax()));
+                self.bind_pattern(p, &unwrap(v), &mut typed);
             }
             if d.kind() == NodeKind::VarStmt
                 && let Stmt::Var(v) = Stmt::cast(d).expect("a var statement")
@@ -55,7 +64,7 @@ impl<'a> Scope<'_, 'a> {
         }
     }
 
-    /// A `let`, `for` or `if let`: its pattern, bound to the type the
+    /// A `let` or `for`: its pattern, bound to the type the
     /// checker gives the value (check.rs ▸ stmt).
     fn typed_binder(&mut self, s: Stmt<'a>, typed: &mut HashSet<NodeId>) {
         let (pattern, ty) = match s {
@@ -89,10 +98,6 @@ impl<'a> Scope<'_, 'a> {
                     _ => Ty::Unknown,
                 };
                 (f.pattern(), ty)
-            }
-            Stmt::IfLet(i) => {
-                let v = i.value().map_or(Ty::Unknown, |e| self.ty(e.syntax()));
-                (i.pattern(), unwrap(v))
             }
             _ => return,
         };

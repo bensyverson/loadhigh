@@ -35,6 +35,7 @@ mod binary;
 mod builtins;
 mod check;
 mod check_sources;
+mod conditions;
 mod const_let;
 mod counts;
 mod declared_twice;

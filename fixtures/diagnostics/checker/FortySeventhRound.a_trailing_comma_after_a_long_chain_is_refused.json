@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_forty_seventh.py",
+  "test": "FortySeventhRound.test_a_trailing_comma_after_a_long_chain_is_refused",
+  "code": "D-SYNTAX",
+  "line": 2,
+  "column": 12,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:12: D-SYNTAX: unexpected `{`; expected one of BACK, BANG, BIN, CHAR, FALSE, FIXED, HEX, IDENT"
+}

@@ -20,7 +20,7 @@ DEFAULT_PATHS = [os.path.join(REPO, "project", "2026-11-07-loadhigh-design.md")]
 # keyword is contextual: a keyword only where the grammar expects it.
 RESERVED = frozenset(
     """actor as asm await back break const continue cut else emit enum every false fn
-    for game goto hud if in inout is kill let loop map match menu messages music none on palette
+    for game goto guard hud if in inout is kill let loop map match menu messages music none on palette
     par play pool proc protocol race raster record repeat return rng saved say scene sfx song
     spawn sprite start suspend table task test text tiles true union until use var wait when
     while with yield""".split()
@@ -129,7 +129,7 @@ BOM = "\ufeff"
 # The reserved words that start a statement and never an expression; one written where a
 # match arm's body stands is D-STATEMENT-IN-ARM (ldh-syntax's keyword::STATEMENT_ONLY).
 STATEMENT_ONLY = frozenset(
-    """break continue cut emit for goto kill let loop music par play race repeat return
+    """break continue cut emit for goto guard kill let loop music par play race repeat return
     suspend text var wait while yield""".split()
 )
 

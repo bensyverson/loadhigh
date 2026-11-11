@@ -249,8 +249,11 @@ impl<'a> Walker<'_, 'a> {
                 _ => pos,
             };
             // Past an if statement's first block, a condition is an `else
-            // if`'s, evaluated only when the branches before it fail.
-            let else_if = n.kind() == N::IfStmt && past_block;
+            // if`'s, evaluated only when the branches before it fail; past
+            // a condition's first clause, a clause is evaluated only when
+            // those before it hold (an `if`'s or a guard's chain).
+            let chained = i > 0 && c.kind() != N::Block;
+            let else_if = matches!(n.kind(), N::IfStmt | N::GuardStmt) && (past_block || chained);
             past_block |= c.kind() == N::Block;
             self.queue(c, p, cond || else_if);
         }

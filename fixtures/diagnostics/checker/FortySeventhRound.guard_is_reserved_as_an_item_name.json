@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_forty_seventh.py",
+  "test": "FortySeventhRound.test_guard_is_reserved_as_an_item_name",
+  "code": "D-RESERVED-NAME",
+  "line": 1,
+  "column": 6,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:6: D-RESERVED-NAME: `guard` is a reserved word; rename it"
+}

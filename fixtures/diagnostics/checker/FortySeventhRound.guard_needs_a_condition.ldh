@@ -1,0 +1,3 @@
+proc p() {
+  guard else { return }
+}

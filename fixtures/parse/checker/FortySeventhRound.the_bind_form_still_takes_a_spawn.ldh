@@ -1,0 +1,3 @@
+proc p() {
+  if let k = spawn K in ks { x = 1 }
+}

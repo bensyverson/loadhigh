@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_forty_seventh.py",
+  "test": "FortySeventhRound.test_guard_needs_its_else",
+  "code": "D-SYNTAX",
+  "line": 2,
+  "column": 15,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:15: D-SYNTAX: unexpected `{`; expected ELSE"
+}

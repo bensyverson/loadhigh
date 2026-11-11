@@ -1,0 +1,5 @@
+proc p() {
+  match a {
+    1 => guard a else { return }
+  }
+}

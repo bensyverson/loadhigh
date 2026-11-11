@@ -1,0 +1,3 @@
+proc p() {
+  if a, let k = spawn K(hp: 1) in ks, k.hp > 0 { x = 1 }
+}

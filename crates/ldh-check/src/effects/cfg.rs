@@ -5,7 +5,7 @@
 //! or `continue` in the same block (W-UNREACHABLE), and `wait 0`.
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::ast::{Block, Expr, Node, Stmt, StmtKind};
+use ldh_syntax::ast::{Block, Clause, Expr, Node, Stmt, StmtKind};
 
 use super::body::Body;
 use super::callables::{Context, head};
@@ -214,12 +214,16 @@ impl<'a> Cfg<'_, 'a> {
             StmtKind::Return | StmtKind::Goto => Paths::default(),
             StmtKind::If => {
                 let Stmt::If(i) = s else { return through };
-                let branches = i.branches();
+                let branches: Vec<(Option<String>, Block<'a>)> = i
+                    .if_branches()
+                    .into_iter()
+                    .map(|b| (cond_text(&b.clauses), b.block))
+                    .collect();
                 let mut out = Paths::default();
                 for (cond, b) in &branches {
                     let p = self.seq(&b.stmts().collect::<Vec<_>>());
                     let name = match cond {
-                        Some(c) => format!("if {} {{ … }}", expr_text(*c)),
+                        Some(c) => format!("if {c} {{ … }}"),
                         None => "else { … }".to_owned(),
                     };
                     let w =
@@ -231,8 +235,8 @@ impl<'a> Cfg<'_, 'a> {
                 if branches.last().is_some_and(|(c, _)| c.is_some()) && out.through.is_none() {
                     let last = branches
                         .last()
-                        .and_then(|(c, _)| *c)
-                        .map_or(String::new(), expr_text);
+                        .and_then(|(c, _)| c.clone())
+                        .unwrap_or_default();
                     out.through = Some(format!("if {last} with no else"));
                 }
                 out
@@ -242,6 +246,11 @@ impl<'a> Cfg<'_, 'a> {
                 let a = self.block_paths(i.then_block());
                 let b = self.block_paths(i.else_block());
                 union(a, b)
+            }
+            // The clauses hold and it goes on, or its `else` runs.
+            StmtKind::Guard => {
+                let Stmt::Guard(g) = s else { return through };
+                union(through, self.block_paths(g.else_block()))
             }
             StmtKind::Match => {
                 let Stmt::Match(m) = s else { return through };
@@ -330,6 +339,22 @@ fn union(a: Paths, b: Paths) -> Paths {
 
 fn expr_text(e: Expr<'_>) -> String {
     e.syntax().text().to_owned()
+}
+
+/// A branch's condition as written, its clauses joined by `, `; None for
+/// the final `else`.
+fn cond_text(clauses: &[Clause<'_>]) -> Option<String> {
+    match clauses {
+        [] => None,
+        [Clause::Test(e)] => Some(expr_text(*e)),
+        _ => Some(
+            clauses
+                .iter()
+                .map(|c| c.syntax().text().trim().to_owned())
+                .collect::<Vec<_>>()
+                .join(", "),
+        ),
+    }
 }
 
 /// Whether one of the node's own tokens reads `text`, keyword or word.

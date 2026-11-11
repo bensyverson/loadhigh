@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::Parse;
-use ldh_syntax::ast::{Block, Expr, Handler, Node, Stmt, StmtKind, TypeRef};
+use ldh_syntax::ast::{Block, Clause, Expr, Handler, IfBranch, Node, Stmt, StmtKind, TypeRef};
 
 use crate::builtins;
 use crate::patterns::PatternAt;
@@ -323,8 +323,11 @@ impl<'a, 's> Checker<'a, 's> {
     /// rest of the block.
     fn early_exit_guard(&mut self, s: Stmt<'a>) {
         let Stmt::If(i) = s else { return };
-        let branches = i.branches();
-        let [(Some(Expr::Unary(u)), block)] = branches.as_slice() else {
+        let branches = i.if_branches();
+        let [IfBranch { clauses, block }] = branches.as_slice() else {
+            return;
+        };
+        let [Clause::Test(Expr::Unary(u))] = clauses.as_slice() else {
             return;
         };
         let leaves = block.stmts().last().is_some_and(|last| {
@@ -383,17 +386,8 @@ impl<'a, 's> Checker<'a, 's> {
                 }
                 self.pushed_variant(c);
             }
-            Stmt::If(i) => {
-                for (cond, block) in i.branches() {
-                    let guards = self.guarded.len();
-                    if let Some(c) = cond {
-                        self.expr(c);
-                        self.collect_guards(c);
-                    }
-                    self.block(block);
-                    self.guarded.truncate(guards);
-                }
-            }
+            Stmt::If(i) => self.if_stmt(i),
+            Stmt::Guard(g) => self.guard_stmt(g),
             Stmt::IfLet(i) => {
                 let v = i.value().map_or(Ty::Unknown, |e| self.expr(e));
                 let inner = match v {

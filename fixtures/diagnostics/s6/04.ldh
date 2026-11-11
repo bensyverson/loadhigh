@@ -1,6 +1,6 @@
 game Watch { target: dmg, edition: 1 }
 
-sprite guard 16x16 (look)
+sprite watcher 16x16 (look)
 sprite thief 16x16 (sneak)
 
 actor Thief 16x16 sprite thief {
@@ -10,7 +10,7 @@ actor Thief 16x16 sprite thief {
   }
 }
 
-actor Guard 16x16 sprite guard {
+actor Guard 16x16 sprite watcher {
   every frame {
     if Thief.pos.x < pos.x { flip = true } else { flip = false }
   }

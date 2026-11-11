@@ -1,0 +1,4 @@
+proc p() {
+  guard let b else { return }
+  b.hp = 1
+}

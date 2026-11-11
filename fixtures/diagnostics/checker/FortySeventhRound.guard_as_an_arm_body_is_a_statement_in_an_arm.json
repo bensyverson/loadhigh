@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_forty_seventh.py",
+  "test": "FortySeventhRound.test_guard_as_an_arm_body_is_a_statement_in_an_arm",
+  "code": "D-STATEMENT-IN-ARM",
+  "line": 3,
+  "column": 10,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "3:10: D-STATEMENT-IN-ARM: guard starts a statement; a match arm's body is an expression or a block; write the statement in a block: { guard … }"
+}

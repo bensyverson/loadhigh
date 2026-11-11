@@ -21,6 +21,7 @@ pub fn stmt_label(s: &Stmt<'_>) -> &'static str {
         StmtKind::Assign => "set",
         StmtKind::Call => "pcall",
         StmtKind::If | StmtKind::IfLet => "if",
+        StmtKind::Guard => "guard",
         StmtKind::Match => "match",
         StmtKind::While => "while",
         StmtKind::Loop => "loop",
@@ -111,13 +112,20 @@ impl<'a> Exec<'_, 'a> {
                 Flow::Next
             }
             Stmt::If(i) => {
-                for (cond, body) in i.branches() {
-                    let taken = match cond {
-                        Some(c) => self.eval(c, env, base)?.truth(at)?,
-                        None => true,
+                // Conditions as clauses (rulings ▸ Forty-seventh round 8, 9
+                // and 13) are leaf VFAGKn's interpreter half.
+                if !i.is_plain() {
+                    return Err(
+                        Unsupported::new("a chained condition or a `let` clause", at).into(),
+                    );
+                }
+                for b in i.if_branches() {
+                    let taken = match b.clauses.first() {
+                        Some(ast::Clause::Test(c)) => self.eval(*c, env, base)?.truth(at)?,
+                        _ => true,
                     };
                     if taken {
-                        return Ok(Flow::Push(Frame::block(body, env.slots.len())));
+                        return Ok(Flow::Push(Frame::block(b.block, env.slots.len())));
                     }
                 }
                 Flow::Next

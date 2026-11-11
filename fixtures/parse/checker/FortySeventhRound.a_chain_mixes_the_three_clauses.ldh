@@ -1,0 +1,3 @@
+proc p() {
+  if let b, b.hp < 3, let target = nearest(b) { x = 1 } else { x = 2 }
+}

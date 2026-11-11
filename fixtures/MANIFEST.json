@@ -3,14 +3,14 @@
   "parse": {
     "s4": 12,
     "design": 47,
-    "checker": 178
+    "checker": 195
   },
   "diagnostics": {
     "checker": {
-      "cases": 253,
-      "with_code": 196,
+      "cases": 266,
+      "with_code": 209,
       "without_code": 57,
-      "line_and_column": 141,
+      "line_and_column": 154,
       "line_only": 4,
       "no_position": 108,
       "line_only_cases": [

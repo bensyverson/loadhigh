@@ -14,7 +14,7 @@
 use std::collections::HashMap;
 
 use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{Block, Node, Pattern, PatternShape, Stmt, StmtKind};
+use ldh_syntax::ast::{Block, Clause, LetClause, Node, Pattern, PatternShape, Stmt, StmtKind};
 
 use super::body::{Body, BodyKind};
 use super::callables::Context;
@@ -108,14 +108,23 @@ impl<'a> Walk<'_, 'a> {
     /// Each block from the same state; after them, a binding is held when
     /// any of them held it. `bind` is bound at the start of the first.
     fn branches(&mut self, blocks: &[Block<'a>], bind: Option<(&'a str, Ty)>) {
+        let mut bind = bind;
+        let each: Vec<_> = blocks
+            .iter()
+            .map(|b| (*b, bind.take().into_iter().collect()))
+            .collect();
+        self.bound_branches(&each);
+    }
+
+    /// As `branches`, each block with the bindings bound at its start (a
+    /// chained condition's `let x = e` clauses).
+    fn bound_branches(&mut self, blocks: &[(Block<'a>, Vec<(&'a str, Ty)>)]) {
         let start = self.s.held();
         let mut joined = start.clone();
-        for (i, b) in blocks.iter().enumerate() {
+        for (b, binds) in blocks {
             self.s.set_held(&start);
             let depth = self.s.live.len();
-            if i == 0
-                && let Some((name, ty)) = &bind
-            {
+            for (name, ty) in binds {
                 self.s.bind(name, ty);
             }
             self.block(*b);
@@ -157,7 +166,14 @@ impl<'a> Walk<'_, 'a> {
             _ => self.s.uses(n),
         }
         match s {
-            Stmt::If(_) => self.branches(&blocks, None),
+            Stmt::If(i) => {
+                let each: Vec<_> = i
+                    .if_branches()
+                    .into_iter()
+                    .map(|b| (b.block, self.clause_binds(&b.clauses)))
+                    .collect();
+                self.bound_branches(&each);
+            }
             Stmt::IfLet(i) => {
                 let bind = i
                     .pattern()
@@ -246,8 +262,31 @@ impl<'a> Walk<'_, 'a> {
         }
     }
 
-    /// The binding a `let` or `var` makes.
+    /// The bindings of a condition's `let x = e` clauses, each the value of
+    /// its optional. `let b` binds nothing new.
+    fn clause_binds(&self, clauses: &[Clause<'a>]) -> Vec<(&'a str, Ty)> {
+        let bind = |l: &LetClause<'a>| {
+            let name = binder(l.pattern()?)?;
+            Some((name, unwrap(self.ty(l.value()?.syntax()))))
+        };
+        clauses
+            .iter()
+            .filter_map(|c| match c {
+                Clause::Bind(l) => bind(l),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The binding a `let` or `var` makes, or the bindings of a guard,
+    /// which last to the end of its block.
     fn binds(&mut self, s: Stmt<'a>) {
+        if let Stmt::Guard(g) = s {
+            for (name, ty) in self.clause_binds(&g.clauses()) {
+                self.s.bind(name, &ty);
+            }
+            return;
+        }
         let (name, v, unwrapped) = match s {
             Stmt::Let(l) => {
                 let Some(name) = l.pattern().and_then(binder) else {

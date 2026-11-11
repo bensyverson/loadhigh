@@ -168,8 +168,41 @@ def damage_hole(text, span, rng):
 
 
 def sample(sources, n, seed):
-    """The sources themselves, their hole bodies and brace escapes, then n mutants of them."""
-    return list(sources) + hole_bodies(sources) + brace_escapes(sources) + mutants(sources, n, seed)
+    """The sources themselves, their hole bodies and brace escapes, the condition
+    programs, then n mutants of the sources."""
+    return (list(sources) + hole_bodies(sources) + brace_escapes(sources) + conditions()
+            + mutants(sources, n, seed))
+
+
+# Conditions (rulings ▸ Forty-seventh round 8, 9 and 13): `if let b`, chains, `guard`,
+# whole and half-written, each the statement before `y = 2` in a proc, so a refusal
+# shows whether the parse goes on. Words a pattern takes (`_`, `none`) after `let`.
+CONDITION_STMTS = [
+    "if let b { x = 1 }", "if let b { x = 1 } else { x = 2 }",
+    "if let b, b.hp < 3, let t = near(b) { x = 1 } else { x = 2 }", "if a, b { x = 1 }",
+    "if f(a, b), (c, d) == e, [g, h][0] { x = 1 }", "if let x = a, b { x = 1 }",
+    "if a, let k = spawn K(hp: 1) in ks, k.hp > 0 { x = 1 }",
+    "if a { x = 1 } else if let b, b > 1 { x = 2 } else if let c = d { x = 3 } else { x = 4 }",
+    "if let s = b { x = 1 } else if c { x = 2 }", "if let b,\n     b < 3 { x = 1 }",
+    "if let (a, b) = p, a > b { x = 1 }", "if let .Some(v) = o, let w = v { x = 1 }",
+    "guard let b, b < 3 else { return }", "guard a else { return }",
+    "guard let x = f(), let k = spawn K in ks else { return }",
+    "guard let b, let c = d, e else { return }",
+    "if let { x = 1 }", "if a, { x = 1 }", "if a, b, { x = 1 }", "if , a { x = 1 }",
+    "if a,, b { x = 1 }", "if let b, else { x = 1 }", "if let b.c { x = 1 }",
+    "if let _ { x = 1 }", "if let none { x = 1 }", "if let if { x = 1 }", "if let b = { x = 1 }",
+    "if let b c { x = 1 }", "if let b { x = 1 }\n  else { x = 2 }", "if let b { } else if { }",
+    "x = if a, b { 1 } else { 2 }", "guard let b { x = 1 }", "guard else { return }",
+    "guard a, else { return }", "guard let b", "guard let b\n  else { return }",
+    "guard a else return", "guard a else { return } else { x = 1 }", "var guard = 1",
+    "guard = 1", "x = guard", "match a {\n    1 => guard a else { return }\n  }",
+]
+
+
+def conditions():
+    """Each of CONDITION_STMTS as the first statement of a proc."""
+    return [(f"condition#{i}", "proc p() {\n  " + s + "\n  y = 2\n}\n")
+            for i, s in enumerate(CONDITION_STMTS)]
 
 
 # Hole bodies that parse and that only a post-parse check judges: bare `map` is refused

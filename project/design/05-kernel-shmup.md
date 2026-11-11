@@ -29,17 +29,17 @@ table guns: shmup.Gun (pace, count, gap, speed) {
 }
 
 actor Ship 16x16 hitbox 4x4 at (6, 6) sprite ship {
-  guard: shmup.Shield = shmup.Shield()
+  ward: shmup.Shield = shmup.Shield()
   gun: guns.Row = .PEA
   cool: u8 = 0
   hit: bool = false
   on hit EBullet as b {
     kill b
-    let took = shmup.absorb(&guard, SHIELD)       // true: the shield paid for it
+    let took = shmup.absorb(&ward, SHIELD)        // true: the shield paid for it
     if !took { hit = true }
   }
   every frame {
-    shmup.shield(&guard, SHIELD, held.b)
+    shmup.shield(&ward, SHIELD, held.b)
     if held.a {
       let fired = shmup.auto(&cool, guns[gun], shots, pos + (4, -8), 192)   // 192 is straight up
       if fired { play shoot_sfx }
@@ -74,7 +74,7 @@ scene Stage {
 }
 ```
 
-Every effect is visible where it happens: `shots` and `ebullets` name the pools that get spawned into and culled, `&guard` and `&cool` the records that get written, and `held.b` the button, which is the author's choice and not the kernel's.
+Every effect is visible where it happens: `shots` and `ebullets` name the pools that get spawned into and culled, `&ward` and `&cool` the records that get written, and `held.b` the button, which is the author's choice and not the kernel's.
 
 ## The language and runtime under it
 

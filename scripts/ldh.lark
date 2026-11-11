@@ -178,7 +178,7 @@ mask: IDENT | "hud"
 
 block: "{" (stmt (TERM stmt)*)? TERM? "}"
 
-?stmt: let_stmt | assign | if_stmt | if_let | match_stmt | while_stmt | loop_stmt
+?stmt: let_stmt | assign | if_stmt | guard_stmt | match_stmt | while_stmt | loop_stmt
      | repeat_stmt | for_stmt | break_stmt | continue_stmt | return_stmt
      | spawn_stmt | kill_stmt | goto_stmt | emit_stmt | play_stmt | music_stmt | anim_stmt
      | text_stmt | await_stmt | wait_stmt | yield_stmt | race_stmt | par_stmt
@@ -196,9 +196,20 @@ rhs: expr | await_expr | spawn_expr
 assign_op: "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" | SAT_ADD_EQ | SAT_SUB_EQ
 place: IDENT | place "." IDENT | place "[" expr "]"
 call_stmt: place "(" args? ")"
-if_stmt: "if" expr block ("else" "if" expr block)* ("else" block)?
+if_stmt: "if" cond block ("else" "if" cond block)* ("else" block)?
+// The early exit: its bindings last to the end of the enclosing block, and its `else` must
+// leave (rulings ▸ Forty-seventh round 9). `let x = e else { … }` is its one-clause form.
+guard_stmt: "guard" cond "else" block
+// A condition is clauses separated by commas, tried left to right, each seeing the bindings
+// before it; a chain of plain tests means `&&` (rulings ▸ Forty-seventh round 9 and 13). No
+// comma trails the last clause. A comma inside a call, a tuple or an array belongs to its
+// expression, and no expression goes on with `{`, so the block's brace ends the condition.
+cond: _clause ("," _clause)*
+_clause: expr | if_let | let_unwrap
 // A spawn may be the scrutinee, `if let k = spawn K in ks { … }` (rulings ▸ Fourteenth round 1).
-if_let: "if" "let" pattern "=" (expr | spawn_expr) block ("else" block)?
+if_let: "let" pattern "=" (expr | spawn_expr)
+// `if let b { … }`: the optional `b` unwrapped under its own name (rulings ▸ Forty-seventh round 8).
+let_unwrap: "let" IDENT
 match_stmt: "match" expr "{" (arm (_arm_sep arm)*)? _arm_sep? "}"
 _arm_sep: TERM | ","
 arm: pattern ("if" expr)? "=>" (expr | block)

@@ -193,7 +193,7 @@ impl<'a> Walk<'_, 'a> {
             NodeKind::WhileStmt
             | NodeKind::WaitStmt
             | NodeKind::Trigger
-            | NodeKind::IfLet
+            | NodeKind::LetClause
             | NodeKind::MatchStmt => {
                 self.tests_and_binders(n);
                 self.children(n, narrowed);
@@ -237,7 +237,8 @@ impl<'a> Walk<'_, 'a> {
         }
     }
 
-    /// A `while`, a wait, a `when`, an `if let` or a `match`: a test or a
+    /// A `while`, a wait, a `when`, a condition's `let x = e` (an `if let`'s,
+    /// a chain's, a guard's) or a `match`: a test or a
     /// binding of each name its condition, value or scrutinee tests, read
     /// as checked from here on. A match arm's binder is typed as the
     /// scrutinee is, though its arm may exclude none (`none => …`, then `k
@@ -317,7 +318,9 @@ impl<'a> Walk<'_, 'a> {
         let mut blocks = 0;
         for c in n.children() {
             if let Some(cond) = Expr::cast(c) {
-                branch.clear();
+                // A chain's tests are `&&`: a later clause and the block see
+                // what the earlier ones narrowed (rulings ▸ Forty-seventh
+                // round 13). A branch's narrowing ends at its block.
                 narrowed_by(cond, &mut branch);
                 let others: Vec<&'a str> = tested(c)
                     .into_iter()
@@ -333,7 +336,9 @@ impl<'a> Walk<'_, 'a> {
                 self.node(c, &inner);
                 branch.clear();
             } else {
-                self.node(c, narrowed);
+                // A `let` clause sees the tests before it.
+                let inner: Vec<&'a str> = narrowed.iter().chain(&branch).copied().collect();
+                self.node(c, &inner);
             }
         }
         // An `else` that leaves would narrow what follows by flow, which

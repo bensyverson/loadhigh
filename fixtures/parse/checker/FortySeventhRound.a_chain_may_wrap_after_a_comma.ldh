@@ -1,0 +1,6 @@
+proc p() {
+  if let b,
+     b < 3 {
+    x = 1
+  }
+}

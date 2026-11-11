@@ -1,0 +1,3 @@
+proc p() {
+  if let b { x = 1 } else { x = 2 }
+}

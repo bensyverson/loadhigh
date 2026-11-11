@@ -87,6 +87,12 @@ pub enum NodeKind {
     CallStmt,
     IfStmt,
     IfLet,
+    /// `guard CLAUSES else { … }` (rulings ▸ Forty-seventh round 9).
+    GuardStmt,
+    /// A condition's clause `let PATTERN = e`.
+    LetClause,
+    /// A condition's clause `let NAME`, the optional unwrapped in place.
+    UnwrapClause,
     MatchStmt,
     Arm,
     WhileStmt,

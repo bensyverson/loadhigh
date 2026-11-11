@@ -4,6 +4,7 @@ use crate::syntax_kind::NodeKind;
 use crate::token::TokenKind;
 
 use super::Name;
+use super::condition::GuardStmt;
 use super::expr::{Arg, BinOp, Expr, Pattern, Place, TypeRef, args_of, exprs_of};
 use super::node::{Node, views};
 
@@ -30,6 +31,7 @@ pub enum StmtKind {
     Call,
     If,
     IfLet,
+    Guard,
     Match,
     While,
     Loop,
@@ -68,6 +70,7 @@ impl StmtKind {
             N::CallStmt => StmtKind::Call,
             N::IfStmt => StmtKind::If,
             N::IfLet => StmtKind::IfLet,
+            N::GuardStmt => StmtKind::Guard,
             N::MatchStmt => StmtKind::Match,
             N::WhileStmt => StmtKind::While,
             N::LoopStmt => StmtKind::Loop,
@@ -109,6 +112,7 @@ pub enum Stmt<'a> {
     Call(CallStmt<'a>),
     If(IfStmt<'a>),
     IfLet(IfLetStmt<'a>),
+    Guard(GuardStmt<'a>),
     Match(MatchStmt<'a>),
     For(ForStmt<'a>),
     Spawn(SpawnStmt<'a>),
@@ -125,6 +129,7 @@ impl<'a> Stmt<'a> {
             StmtKind::Call => Stmt::Call(CallStmt(n)),
             StmtKind::If => Stmt::If(IfStmt(n)),
             StmtKind::IfLet => Stmt::IfLet(IfLetStmt(n)),
+            StmtKind::Guard => Stmt::Guard(GuardStmt(n)),
             StmtKind::Match => Stmt::Match(MatchStmt(n)),
             StmtKind::For => Stmt::For(ForStmt(n)),
             StmtKind::Spawn => Stmt::Spawn(SpawnStmt(n)),
@@ -144,6 +149,7 @@ impl<'a> Stmt<'a> {
             Stmt::Call(s) => s.0,
             Stmt::If(s) => s.0,
             Stmt::IfLet(s) => s.0,
+            Stmt::Guard(s) => s.0,
             Stmt::Match(s) => s.0,
             Stmt::For(s) => s.0,
             Stmt::Spawn(s) => s.0,
@@ -241,40 +247,6 @@ impl<'a> CallStmt<'a> {
 
     pub fn args(&self) -> impl Iterator<Item = Arg<'a>> + 'a {
         args_of(self.0)
-    }
-}
-
-impl<'a> IfStmt<'a> {
-    /// Each branch: its condition (None for the final `else`) and block.
-    pub fn branches(&self) -> Vec<(Option<Expr<'a>>, Block<'a>)> {
-        let mut out = Vec::new();
-        let mut cond = None;
-        for n in self.0.children() {
-            if let Some(b) = Block::cast(n) {
-                out.push((cond.take(), b));
-            } else if let Some(e) = Expr::cast(n) {
-                cond = Some(e);
-            }
-        }
-        out
-    }
-}
-
-impl<'a> IfLetStmt<'a> {
-    pub fn pattern(&self) -> Option<Pattern<'a>> {
-        self.0.child(NodeKind::Pattern).map(Pattern)
-    }
-
-    pub fn value(&self) -> Option<Expr<'a>> {
-        value_of(self.0)
-    }
-
-    pub fn then_block(&self) -> Option<Block<'a>> {
-        self.0.children().filter_map(Block::cast).next()
-    }
-
-    pub fn else_block(&self) -> Option<Block<'a>> {
-        self.0.children().filter_map(Block::cast).nth(1)
     }
 }
 

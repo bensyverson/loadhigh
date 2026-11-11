@@ -70,7 +70,17 @@ class Mutants(unittest.TestCase):
     def test_the_sample_keeps_the_sources_themselves(self):
         cases = drift.sample(self.SOURCES, 10, seed=1)
         self.assertEqual(cases[:2], self.SOURCES)
-        self.assertEqual(len(cases), 12)
+        self.assertEqual(len(cases), 12 + len(drift.CONDITION_STMTS))
+
+    def test_the_sample_holds_each_condition_statement_in_a_proc(self):
+        """Chained conditions, `if let b` and `guard` (rulings ▸ Forty-seventh round 8, 9
+        and 13), whole and half-written, where the random damage rarely lands."""
+        cases = drift.sample([], 0, seed=1)
+        self.assertEqual(cases, [(f"condition#{i}", "proc p() {\n  " + s + "\n  y = 2\n}\n")
+                                 for i, s in enumerate(drift.CONDITION_STMTS)])
+        for stmt in ("if let b { x = 1 }", "if a, b { x = 1 }", "guard let b, b < 3 else { return }",
+                     "if a, { x = 1 }", "guard let b { x = 1 }"):
+            self.assertIn(stmt, drift.CONDITION_STMTS)
 
 
 class Verdict(unittest.TestCase):

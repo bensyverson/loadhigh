@@ -1,0 +1,3 @@
+proc p() {
+  guard let b, b < 3 else { return }
+}

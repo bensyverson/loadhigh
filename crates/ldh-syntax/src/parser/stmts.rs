@@ -2,6 +2,7 @@
 //! D-ELSE-ON-NEW-LINE recovery for `else` and `with`.
 
 use super::Parser;
+use super::condition::{guard_stmt, if_stmt};
 use super::exprs::{at_expr_start, expr, rhs, spawn_tail};
 use super::forms::{args_paren, pattern, place, ty};
 use super::items::{misplaced_callable, node};
@@ -31,7 +32,7 @@ pub(super) fn body(p: &mut Parser) {
 
 /// `else` or `with` after a block that takes one: on the same line, or,
 /// joined by recovery, at the start of the next (D-ELSE-ON-NEW-LINE).
-fn eat_joined(p: &mut Parser, word: &str) -> bool {
+pub(super) fn eat_joined(p: &mut Parser, word: &str) -> bool {
     if p.nth_text(0) == word && p.after_brace_line() {
         p.else_on_new_line(Joinable::Yes);
     }
@@ -62,35 +63,8 @@ pub(super) fn stmt(p: &mut Parser) {
             p.expect(T::Eq, "`=`");
             rhs(p);
         }),
-        "if" if p.nth_text(1) == "let" && !p.nth_term(1) => node(p, N::IfLet, |p| {
-            p.bump();
-            p.bump();
-            pattern(p);
-            p.expect(T::Eq, "`=`");
-            if p.at_word("spawn") {
-                node(p, N::SpawnExpr, spawn_tail);
-            } else {
-                expr(p);
-            }
-            block(p);
-            if eat_joined(p, "else") {
-                block(p);
-            }
-        }),
-        "if" => node(p, N::IfStmt, |p| {
-            p.bump();
-            expr(p);
-            block(p);
-            while eat_joined(p, "else") {
-                if p.eat_word("if") {
-                    expr(p);
-                    block(p);
-                } else {
-                    block(p);
-                    break;
-                }
-            }
-        }),
+        "if" => if_stmt(p),
+        "guard" => guard_stmt(p),
         "match" => match_stmt(p),
         "while" => node(p, N::WhileStmt, |p| {
             p.bump();
