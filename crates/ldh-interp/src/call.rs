@@ -6,10 +6,17 @@ use ldh_check::{Def, Resolution};
 use ldh_syntax::ast::{Arg, CallExpr, Expr};
 
 use crate::depth::{BODY_WEIGHT, BUILTIN_WEIGHT, CALL_WEIGHT};
-use crate::error::{R, Unsupported};
+use crate::error::{Fault, R, Unsupported};
 use crate::exec::{Exec, Outcome};
 use crate::trail::{Env, Frame};
 use crate::value::{Storage, Val, store_as};
+
+/// The unwinding a call that stopped its trail starts; out of line, off
+/// the frame nested calls stack.
+#[inline(never)]
+fn stopped(at: &str) -> Fault {
+    Fault::Stopped(at.to_owned())
+}
 
 /// How a `fn` or `proc` call ended.
 pub enum Called<'a> {
@@ -51,9 +58,7 @@ impl<'a> Exec<'_, 'a> {
         self.shallower(CALL_WEIGHT);
         match out? {
             Called::Value(v) => Ok(v),
-            Called::Stopped => {
-                Err(Unsupported::new("a call in an expression that stops its trail", at).into())
-            }
+            Called::Stopped => Err(stopped(at)),
         }
     }
 

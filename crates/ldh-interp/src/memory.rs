@@ -54,8 +54,9 @@ pub struct OwnerState<'a> {
     pub edges: Vec<bool>,
     /// Each `every N` handler's ticks to its next firing; unused for others.
     pub every: Vec<u32>,
-    /// Each `every N` handler whose countdown reached zero in this tick's
-    /// phase 2.
+    /// Each `every N` handler whose countdown reached zero in a phase 2
+    /// since its last unfrozen turn (rulings ▸ Fiftieth round 3: a firing
+    /// is delayed past frozen turns, never dropped by them).
     pub every_due: Vec<bool>,
     /// Each trail's resume point, as the trace's `at` names it.
     pub at: BTreeMap<TrailLabel, &'static str>,

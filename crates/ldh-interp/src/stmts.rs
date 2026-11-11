@@ -251,6 +251,12 @@ impl<'a> Exec<'_, 'a> {
             // An untyped local: the operation as written.
             return arith(table(op, at)?, cur, &v, at);
         };
+        // A shift's count is any unsigned integer, never converted to the
+        // target's type (04 ▸ 6, shifts).
+        if let S::Shl | S::Shr = op {
+            let shifted = shift(op == S::Shl, cur, &v, at)?;
+            return store_like(shifted, cur, at);
+        }
         let e = match &v {
             Val::Num(e) => *e,
             lit => crate::value::to_scalar(lit, x.ty(), at)?,
@@ -258,10 +264,6 @@ impl<'a> Exec<'_, 'a> {
         let r = match op {
             S::SatAdd => ldh_tables::compound_saturating(SatOp::Add, *x, e),
             S::SatSub => ldh_tables::compound_saturating(SatOp::Sub, *x, e),
-            S::Shl | S::Shr => {
-                let shifted = shift(op == S::Shl, cur, v.int(at)?, at)?;
-                return store_like(shifted, cur, at);
-            }
             _ => ldh_tables::compound(table(op, at)?, *x, e),
         };
         r.map(Val::Num).map_err(|err| Fault::arith(err, at))

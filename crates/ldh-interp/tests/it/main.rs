@@ -1,8 +1,10 @@
 mod debug_checks;
+mod fiftieth;
 mod race;
 mod rv22;
 mod rv25;
 mod rv25_probes;
+mod rv27;
 mod rv27_probes;
 mod semantics;
 mod support;

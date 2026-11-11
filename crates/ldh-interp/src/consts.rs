@@ -1,7 +1,9 @@
 //! Top-level constants: each is evaluated once, at its first read, and
 //! kept, as the ROM folds them at build time. The constants a definition
 //! names are evaluated before it in an explicit walk, so a long chain of
-//! constants needs no deep recursion (review rv25 F2, F3).
+//! constants needs no deep recursion (review rv25 F2, F3); a fault met
+//! there is kept, and reported only when a read reaches that constant
+//! (review rv27 F2; open question 351, option (a), provisional).
 
 use std::collections::HashSet;
 
@@ -18,6 +20,10 @@ pub enum Constant<'a> {
     /// Its definition is being evaluated: a read now is a cycle.
     Evaluating,
     Done(Val<'a>),
+    /// Its definition stopped with this fault, which a read reaching it
+    /// reports. A constant cannot vary (the checker refuses one that
+    /// could), so evaluating it again would give the same fault.
+    Failed(Fault),
 }
 
 impl<'a> Exec<'_, 'a> {
@@ -31,14 +37,18 @@ impl<'a> Exec<'_, 'a> {
         }
         match self.world.consts.get(name) {
             Some(Constant::Done(v)) => Ok(v.clone()),
+            Some(Constant::Failed(f)) => Err(f.clone()),
             _ => Err(Fault::limit(Limit::ConstantCycle, at)),
         }
     }
 
     /// Evaluates `name` and each constant its definition names that has no
-    /// value yet, depth first, each after the constants it names. A
-    /// constant read only inside a `fn` the definition calls is not seen
-    /// here; its read evaluates it then, through `constant`.
+    /// state yet, depth first, each after the constants it names. A name
+    /// that closes a cycle is left to the read that reaches it, which finds
+    /// it `Evaluating`; so is a constant read only inside a `fn` the
+    /// definition calls, which its read evaluates then, through `constant`.
+    /// Gives back only `name`'s own depth or cycle fault
+    /// (`evaluate_constant`).
     fn settle(&mut self, name: &'a str) -> R<()> {
         let mut stack = vec![(name, self.const_deps(name), 0)];
         let mut on_stack = HashSet::from([name]);
@@ -47,16 +57,14 @@ impl<'a> Exec<'_, 'a> {
             let Some(&dep) = deps.get(*next) else {
                 stack.pop();
                 on_stack.remove(top);
-                self.evaluate_constant(top)?;
+                let out = self.evaluate_constant(top);
+                if stack.is_empty() {
+                    return out;
+                }
                 continue;
             };
             *next += 1;
-            if on_stack.contains(dep) {
-                let at = self.model.consts[dep].1.syntax().text();
-                return Err(Fault::limit(Limit::ConstantCycle, at));
-            }
-            // One being evaluated already is a cycle its read reports.
-            if self.world.consts.contains_key(dep) {
+            if on_stack.contains(dep) || self.world.consts.contains_key(dep) {
                 continue;
             }
             on_stack.insert(dep);
@@ -65,6 +73,10 @@ impl<'a> Exec<'_, 'a> {
         Ok(())
     }
 
+    /// Evaluates `name`'s definition and keeps its value or its fault. A
+    /// depth fault depends on how deep the read began, and a cycle on which
+    /// constants were being evaluated around it, not on the definition, so
+    /// either is given back instead, and the next read tries again.
     fn evaluate_constant(&mut self, name: &'a str) -> R<()> {
         let (file, init) = self.model.consts[name];
         self.world.consts.insert(name, Constant::Evaluating);
@@ -74,13 +86,18 @@ impl<'a> Exec<'_, 'a> {
         match v {
             Ok(v) => {
                 self.world.consts.insert(name, Constant::Done(v));
-                Ok(())
+            }
+            Err(e @ Fault::Limit(Limit::Depth | Limit::ConstantCycle, _)) => {
+                self.world.consts.remove(name);
+                return Err(e);
             }
             Err(e) => {
-                self.world.consts.remove(name);
-                Err(e)
+                self.world
+                    .consts
+                    .insert(name, Constant::Failed(e.outside_trail()));
             }
         }
+        Ok(())
     }
 
     /// The constants `name`'s definition names, by the checker's

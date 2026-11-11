@@ -166,7 +166,7 @@ impl<'a> Exec<'_, 'a> {
             }
         };
         match op {
-            S::Shl | S::Shr => shift(op == S::Shl, &l, r.int(at)?, at),
+            S::Shl | S::Shr => shift(op == S::Shl, &l, &r, at),
             S::SatAdd => saturate(SatOp::Add, &l, &r, at),
             S::SatSub => saturate(SatOp::Sub, &l, &r, at),
             _ => match table_op(op) {

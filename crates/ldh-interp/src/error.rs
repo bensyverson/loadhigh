@@ -22,6 +22,9 @@ pub enum DebugCheck {
     Bounds { index: i64, len: usize },
     /// A `while … max N` that began an iteration past N (04 ▸ 4).
     LoopBound { max: u32 },
+    /// A `wait n` whose count is 0 at run time (04 ▸ 4; rulings ▸
+    /// Fiftieth round 2), as a constant 0 is D-WAIT-ZERO.
+    WaitZero,
     /// A field read or written through a reference to an actor that is no
     /// longer live (its slot was freed or reused).
     DeadActor,
@@ -108,6 +111,13 @@ pub(crate) enum Fault {
     Check(DebugCheck),
     Limit(Limit, String),
     Unsupported(Unsupported),
+    /// A `fn` or `proc` called in an expression at `at` stopped its
+    /// caller's trail (`goto`, the owner's `kill`, an `emit` that killed
+    /// it). Not an error: it unwinds the expression to the statement,
+    /// whose `run` stops the trail there (question 352). Where no trail is
+    /// running (a field default, a guard), it ends as the Unsupported
+    /// `outside_trail` gives.
+    Stopped(String),
 }
 
 impl From<DebugCheck> for Fault {
@@ -128,6 +138,17 @@ impl Fault {
             Fault::Check(check) => RunError::Debug { tick, check },
             Fault::Limit(limit, at) => RunError::Limit { tick, limit, at },
             Fault::Unsupported(u) => RunError::Unsupported(u),
+            Fault::Stopped(at) => RunError::Unsupported(stops_outside_a_trail(at)),
+        }
+    }
+
+    /// This fault, met where no trail can stop: a `Stopped` becomes the
+    /// Unsupported it was before question 352, so it never reaches the
+    /// `run` of a trail it does not belong to (a spawner's, an emitter's).
+    pub(crate) fn outside_trail(self) -> Fault {
+        match self {
+            Fault::Stopped(at) => Fault::Unsupported(stops_outside_a_trail(at)),
+            f => f,
         }
     }
 
@@ -144,6 +165,10 @@ impl Fault {
             _ => Fault::Unsupported(Unsupported::new("operands the checker should refuse", at)),
         }
     }
+}
+
+fn stops_outside_a_trail(at: String) -> Unsupported {
+    Unsupported::new("a call in an expression that stops its trail", at)
 }
 
 pub(crate) type R<T> = Result<T, Fault>;

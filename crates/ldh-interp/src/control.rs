@@ -67,6 +67,11 @@ impl<'a> Exec<'_, 'a> {
             };
             Fault::limit(limit, at)
         })?;
+        // A zero period is a mistake, as D-WAIT-ZERO says of a constant 0
+        // (04 ▸ 4; rulings ▸ Fiftieth round 2).
+        if count == 0 {
+            return Err(DebugCheck::WaitZero.into());
+        }
         // A wait past the last tick a run can reach never ends; saturating
         // keeps it so.
         Ok(Flow::Wait(Wait::Tick {
@@ -112,11 +117,13 @@ impl<'a> Exec<'_, 'a> {
     /// returned before the handlers run, off the frame each nested `emit`
     /// stacks (depth.rs). A trail whose own slot a handler it entered
     /// killed stops when the `emit` returns, as at its own `kill self`
-    /// (04 ▸ 3; open question 320, provisional).
+    /// (04 ▸ 3; rulings ▸ Fiftieth round 1). A slot killed before the
+    /// `emit` (a `finally` run for a dead slot) goes on (review rv27 F1).
     fn emit_stmt(&mut self, n: Node<'a>, env: &mut Env<'a>, base: usize) -> R<Flow<'a>> {
         let vals = self.emit_args(n, env, base)?;
+        let was_killed = self.world.killed(self.owner);
         self.emit(n.words().nth(1).map_or("", |w| w.text), vals)?;
-        Ok(if self.world.killed(self.owner) {
+        Ok(if !was_killed && self.world.killed(self.owner) {
             Flow::Stop
         } else {
             Flow::Next

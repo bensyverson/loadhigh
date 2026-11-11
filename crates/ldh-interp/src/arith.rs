@@ -61,6 +61,8 @@ fn fold(op: BinOp, a: i64, b: i64, at: &str) -> R<Val<'static>> {
         BinOp::Mul => exact(a.checked_mul(b))?,
         BinOp::Div | BinOp::Rem if b == 0 => return Err(DebugCheck::DivisionByZero.into()),
         BinOp::Div => exact(a.checked_div(b))?,
+        // `i64::MIN % -1` is exactly 0, which `checked_rem` cannot give.
+        BinOp::Rem if b == -1 => 0,
         BinOp::Rem => exact(a.checked_rem(b))?,
         BinOp::BitAnd => a & b,
         BinOp::BitOr => a | b,
@@ -181,13 +183,29 @@ pub fn saturate<'a>(op: SatOp, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>>
         .map_err(|e| Fault::arith(e, at))
 }
 
-/// `v << n` or `v >> n`: the left operand's type (04 ▸ 6, shifts).
-pub fn shift<'a>(left: bool, v: &Val<'a>, n: i64, at: &str) -> R<Val<'a>> {
+/// `v << n` or `v >> n`: the left operand's type, the count never masked,
+/// and a count at or past the width giving 0, or the sign for `>>` (04 ▸
+/// 6, shifts; rulings ▸ Fiftieth round 9).
+pub fn shift<'a>(left: bool, v: &Val<'a>, count: &Val<'a>, at: &str) -> R<Val<'a>> {
+    let n = count.int(at)?;
     let n = u32::try_from(n).map_err(|_| Unsupported::new("a negative shift count", at))?;
-    match v {
-        Val::Num(x) => Ok(Val::Num(if left { shl(*x, n) } else { shr(*x, n) })),
-        Val::IntLit(x) if left => Ok(Val::IntLit(x << n.min(62))),
-        Val::IntLit(x) => Ok(Val::IntLit(x >> n.min(63))),
+    match (v, count) {
+        (Val::Num(x), _) => Ok(Val::Num(if left { shl(*x, n) } else { shr(*x, n) })),
+        // On literals alone a shift is exact (04 ▸ 6), as `fold` is.
+        (Val::IntLit(x), Val::IntLit(_)) if left => {
+            let wide = if n < 64 {
+                i128::from(*x) << n
+            } else {
+                i128::from(*x != 0) << 64
+            };
+            i64::try_from(wide)
+                .map(Val::IntLit)
+                .map_err(|_| Fault::limit(Limit::LiteralOverflow, at))
+        }
+        // A literal shifted by a typed count takes its context's type, which
+        // the store applies; the low 64 bits are what any such type keeps.
+        (Val::IntLit(x), _) if left => Ok(Val::IntLit(if n < 64 { x << n } else { 0 })),
+        (Val::IntLit(x), _) => Ok(Val::IntLit(x >> n.min(63))),
         _ => Err(Unsupported::new("a shift of a value that is not an integer", at).into()),
     }
 }

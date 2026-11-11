@@ -59,11 +59,11 @@ start S
     assert_eq!(var(&r, "after"), [0, 0, 0]);
 }
 
-/// S2: a `wait z` with `z` 0 at run time waits one tick, as `yield` does.
-/// D-WAIT-ZERO refuses only a constant; 05-kernel-shmup.md says a variable
-/// 0 "stops the interpreter", which it does not.
+/// S2: a `wait z` with `z` 0 at run time. Built first as a `yield`; ruled
+/// a debug check (question 321 (c), rulings ▸ Fiftieth round 2), as
+/// D-WAIT-ZERO refuses a constant 0 and 05-kernel-shmup.md said.
 #[test]
-fn s2_a_runtime_wait_of_zero_acts_as_a_yield() {
+fn s2_a_runtime_wait_of_zero_is_a_debug_check() {
     let src = "var z: u8 = 0
 var k: u8 = 0
 scene S {
@@ -73,16 +73,24 @@ scene S {
 }
 start S
 ";
-    let r = records(src, 3, &[]);
-    assert_eq!(var(&r, "k"), [0, 1, 1]);
+    match outcome(src, 3, &[]) {
+        Err(RunError::Debug {
+            tick: 0,
+            check: ldh_interp::DebugCheck::WaitZero,
+        }) => {}
+        other => panic!("{:?}", other.map(|r| var(&r, "k"))),
+    }
 }
 
 /// S3: P's `every 3` (P live from tick 1) is due in tick 4. The scene
 /// issues `suspend others` in tick 4's phase 3, after phase 2 counted P's
-/// timer to 0; P is frozen at its turn, the firing is dropped, and the timer
-/// was already reset, so P next fires in tick 8, not 5.
+/// timer to 0; P is frozen at its turn. Built first: the firing was
+/// dropped, so P next fired in tick 8. Ruled delayed (question 322 (b),
+/// rulings ▸ Fiftieth round 3): it runs at P's first unfrozen turn, tick 5
+/// (the body ends in the scene's turn, before P's), and the timer, reset
+/// in tick 4 and not counted in tick 5, next fires in tick 8.
 #[test]
-fn s3_an_every_due_in_a_tick_frozen_after_phase_2_is_skipped() {
+fn s3_an_every_due_in_a_tick_frozen_after_phase_2_is_delayed() {
     let src = "var n: u8 = 0
 actor P 8x8 {
   every 3 {
@@ -101,7 +109,7 @@ scene S {
 start S
 ";
     let r = records(src, 10, &[]);
-    assert_eq!(var(&r, "n"), [0, 0, 0, 0, 0, 0, 0, 0, 1, 1]);
+    assert_eq!(var(&r, "n"), [0, 0, 0, 0, 0, 1, 1, 1, 2, 2]);
 }
 
 /// Question 244 (c), built in scheduler.rs ▸ logic and covered by no rv22

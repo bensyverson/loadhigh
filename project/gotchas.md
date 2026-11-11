@@ -178,6 +178,10 @@ A frame on `eval`, `binary`, the call path or `race_turn` that grows past its we
 
 `crates/ldh-interp/tests/it/support.rs` ▸ `run` asserts the checker gives no error before it runs a program, so a new refusal in ldh-check fails every interpreter probe that pinned the old defect with the refused program (leaf `1RMWGH`: nine rv22 probes, each a panic that looked like an interpreter bug). Such a probe still matters, since the interpreter must not panic on what a caller hands it unchecked: run it through `rv22/mod.rs` ▸ `refused`, which asserts the checker's one error and runs past it. A checker leaf should run `cargo test -p ldh-interp` too, not only ldh-check's suite.
 
+## 2026-11-11 — A Rust mutation restored with `mv file.bak file` is not rebuilt
+
+`sed -i '.bak' …` to plant a mutant, then `mv x.rs.bak x.rs` to restore it, gives the restored file the backup's mtime, older than the mutant's build, so cargo keeps the mutant binary and the next run fails against correct code (leaf `cLnmx7`: two tests "failed" after the restore). `touch` the restored files before testing again; the same holds for any restore that keeps an old mtime (`cp -p`, `git stash`-style tools).
+
 ## 2026-11-11 — Under worktree isolation a heredoc is refused with no `$` in it
 
 The entry of 2026-11-08 names heredocs holding `$`; in leaf `mPaBV2` `cat >> file <<'EOF'` of plain Rust, and `python3 - <<'EOF'` scripts holding `{s}` and `&`, were refused as "too complex to verify", while other heredocs passed, with no pattern found. Write the script with the Write tool into the scratchpad and run `python3 /path/script.py ARGS` as a plain command; that never failed.

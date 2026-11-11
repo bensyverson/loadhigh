@@ -169,7 +169,13 @@ impl<'w, 'a> Exec<'w, 'a> {
             if frames.is_empty() {
                 return Ok(Outcome::Done);
             }
-            let flow = self.step(frames, env, base)?;
+            // A call in the statement's expression stopped this trail
+            // (question 352): it stops here, as a `goto` would.
+            let flow = match self.step(frames, env, base) {
+                Ok(flow) => flow,
+                Err(Fault::Stopped(_)) => Flow::Stop,
+                Err(e) => return Err(e),
+            };
             if let Some(out) = self.apply(flow, frames, env, base)? {
                 return Ok(out);
             }

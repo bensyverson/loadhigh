@@ -179,6 +179,13 @@ impl<'w, 'a> Exec<'w, 'a> {
                 }
                 continue;
             }
+            // An `every` firing is kept across frozen turns and taken at the
+            // handler's first unfrozen one, which runs it if the handler is
+            // idle and drops it if not (rulings ▸ Fiftieth round 3).
+            let every_due = self
+                .world
+                .owner_mut(o)
+                .is_some_and(|s| std::mem::take(&mut s.every_due[i]));
             if !self.world.owner(o).is_some_and(|s| s.handlers[i].is_idle()) {
                 self.resume(o, label, true)?;
                 // A waiting `when` handler still tracks its condition, so a
@@ -191,7 +198,7 @@ impl<'w, 'a> Exec<'w, 'a> {
             }
             let fired = match &h.trigger {
                 Trigger::EveryFrame => true,
-                Trigger::Every(_) => self.world.owner(o).is_some_and(|s| s.every_due[i]),
+                Trigger::Every(_) => every_due,
                 Trigger::Press(b) => self.world.pressed(*b),
                 Trigger::Release(b) => self.world.released(*b),
                 Trigger::When(c) => self.edge(o, i, *c, def.file)?,
@@ -296,7 +303,9 @@ impl<'w, 'a> Exec<'w, 'a> {
             slots: locals.to_vec(),
         };
         let mut exec = self.other(owner, TrailLabel::Handler(i), file);
-        exec.eval(g, &mut env, 0)?.truth(g.syntax().text())
+        exec.eval(g, &mut env, 0)
+            .map_err(Fault::outside_trail)?
+            .truth(g.syntax().text())
     }
 
     /// Whether two actors' boxes overlap: each its sprite size at its
@@ -337,7 +346,6 @@ pub fn logic<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
             let Some(s) = exec.world.owner_mut(o) else {
                 continue;
             };
-            s.every_due[i] = false;
             if let (Trigger::Every(n), false) = (&h.trigger, frozen) {
                 let period = match u32::try_from(*n) {
                     Ok(0) => return Err(Fault::limit(Limit::EveryZero, h.body.0.text())),

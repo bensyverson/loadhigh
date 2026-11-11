@@ -4,7 +4,7 @@
 
 use ldh_syntax::ast::Block;
 
-use crate::error::R;
+use crate::error::{Fault, R};
 use crate::exec::{Exec, Flow, Outcome};
 use crate::trail::{Branch, Env, Frame, Wait};
 
@@ -234,7 +234,12 @@ impl<'a> Exec<'_, 'a> {
             Some(Wait::Tick { until, .. }) => w.ticks >= until,
             Some(Wait::Press { button, since }) => w.pressed(button) && w.ticks > since,
             Some(Wait::Release { button, since }) => w.released(button) && w.ticks > since,
-            Some(Wait::Until(c)) => self.eval(c, env, base)?.truth(c.syntax().text())?,
+            // The race frame is off the trail while its turn runs, so a
+            // stop here could not abort it.
+            Some(Wait::Until(c)) => self
+                .eval(c, env, base)
+                .map_err(Fault::outside_trail)?
+                .truth(c.syntax().text())?,
             Some(Wait::Issue) => w.suspension.is_none(),
         })
     }

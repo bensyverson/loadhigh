@@ -36,7 +36,6 @@ fn var(records: &[TraceRecord], name: &str) -> Vec<i64> {
 /// was killed before), so question 320 (b) does not apply, and 04 ▸ 4
 /// runs a `finally` whole. Before 83a7edc `fin = 1` ran.
 #[test]
-#[ignore = "rv27 F1: an emit in a finally of an already-killed owner skips the rest of the finally"]
 fn f1_a_finally_after_kill_self_runs_past_its_emit() {
     let src = "var fin: u8 = 0
 var pinged: u8 = 0
@@ -68,7 +67,6 @@ start S
 /// The same when phase 5 aborts a slot another owner killed: its trails'
 /// `finally` bodies run whole.
 #[test]
-#[ignore = "rv27 F1: an emit in a finally run by phase 5's abort skips the rest of the finally"]
 fn f1_a_finally_run_by_phase5_runs_past_its_emit() {
     let src = "var fin: u8 = 0
 var pinged: u8 = 0
@@ -241,7 +239,6 @@ start S
 /// under question 320 (b) the trail stops; it must not be a typed
 /// Unsupported on a program that ran before 83a7edc.
 #[test]
-#[ignore = "rv27 F3: a proc in an expression whose emit kills its caller is a typed Unsupported"]
 fn f3_a_proc_in_an_expression_whose_emit_kills_the_caller() {
     let src = "var after: u8 = 0
 var v: u8 = 0
@@ -275,7 +272,6 @@ start S
 /// A constant read only in the right operand of a `&&` whose left is
 /// false is never needed; evaluating it anyway must not stop the run.
 #[test]
-#[ignore = "rv27 F2: a constant named in an untaken operand is evaluated, and its fault stops the run"]
 fn f2_a_constant_behind_a_false_and_is_not_needed() {
     let src = "fn zero() -> u8 {
   return 0

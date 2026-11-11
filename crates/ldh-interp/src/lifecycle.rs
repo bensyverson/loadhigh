@@ -33,7 +33,9 @@ impl<'a> Exec<'_, 'a> {
             let v = match (plain_init(f), f.init) {
                 (Some(v), _) => v,
                 (None, Init::Expr(e)) => {
-                    let v = exec.eval(e, &mut Env::default(), 0)?;
+                    let v = exec
+                        .eval(e, &mut Env::default(), 0)
+                        .map_err(Fault::outside_trail)?;
                     store_as(v, &f.storage, e.syntax().text())?
                 }
                 (None, _) => unreachable!("plain_init covers every other start"),
@@ -100,7 +102,11 @@ impl<'a> Exec<'_, 'a> {
             let i = def
                 .field(label.text)
                 .ok_or_else(|| Unsupported::new("a spawn argument naming no field", at))?;
-            let v = self.eval(self.need(a.value(), at)?, env, base)?;
+            // A stop here would leave the slot half made, reserved but in
+            // no walk order: kept the Unsupported it was.
+            let v = self
+                .eval(self.need(a.value(), at)?, env, base)
+                .map_err(Fault::outside_trail)?;
             let place = crate::place::PlaceRef {
                 root: crate::place::Root::Field(id, i),
                 path: Vec::new(),
