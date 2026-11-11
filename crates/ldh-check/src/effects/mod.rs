@@ -14,7 +14,6 @@ mod facts;
 mod fontwait;
 mod held;
 mod hoist;
-mod holes;
 mod local;
 mod moves;
 mod names;

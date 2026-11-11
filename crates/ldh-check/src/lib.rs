@@ -38,7 +38,7 @@ mod effects;
 mod events;
 mod exclusivity;
 mod expr;
-mod hole_calls;
+mod holes;
 mod implicit;
 mod items;
 mod members;

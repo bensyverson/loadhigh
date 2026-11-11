@@ -50,6 +50,7 @@ ldh help <CODE> shows one code's page:
   D-UNKNOWN-NAME                   error    {name} is not declared; nearest: {nearest}
   D-AMBIGUOUS-NAME                 error    {name}: {first} and {second} both imported
   D-TEMPLATE-HOLE-NOT-ADDRESSABLE  error    template stored in {place} has hole {{{expr}}}, which has no address
+  D-HOLE-FORMAT                    error    {hole} has the format {format}, which no template defines
   D-WAIT-ZERO                      error    wait 0 waits nothing
   D-EVENT-CYCLE                    error    emit {event} → {path}
   D-EMIT-MISMATCH                  error    emit {event} passes {count}, and the emit at :{line} passes {first}

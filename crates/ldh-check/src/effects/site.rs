@@ -68,6 +68,9 @@ pub(crate) struct Site {
     /// a match arm or guard, a `while` or `wait until` condition, or an
     /// `else if` condition.
     pub cond: bool,
+    /// The byte range of the template hole the call is in, if any: the
+    /// expression its D-PROC-IN-EXPRESSION quotes, and never fixable.
+    pub hole: Option<(usize, usize)>,
     /// The index of the statement's first event in the call's arguments:
     /// the events before it run before the call and everything in it.
     pub start: usize,

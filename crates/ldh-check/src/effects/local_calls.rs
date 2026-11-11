@@ -71,6 +71,7 @@ impl<'a> Walker<'_, 'a> {
         let site = Site {
             stmt: self.cur.stmt,
             cond: self.cur.cond,
+            hole: self.cur.hole,
             start,
             end: start,
         };

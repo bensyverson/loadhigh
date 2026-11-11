@@ -1,13 +1,16 @@
 //! D-UNKNOWN-DECOMPOSED: each `"…"` literal's value, read as 02 ▸ Literals
-//! reads it (escapes first, then holes), composed by [`crate::nfc`]; the
+//! reads it (its characters and escapes, and each hole the parser found
+//! as one unit that is no character), composed by [`crate::nfc`]; the
 //! first combining mark the table does not join is reported at the mark as
 //! written, a character or its `\u{…}` escape. One per literal: the message
 //! names one cluster, and the fix for one is the fix for the rest. A raw
 //! `"""…"""` string holds a map or an asm body, never text drawn in a font,
 //! so it is not normalized.
 
+use std::collections::HashMap;
+
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::Parse;
+use ldh_syntax::{NodeKind, Parse};
 
 use crate::nfc::{self, Unjoined};
 
@@ -29,9 +32,17 @@ pub(crate) fn check(files: &[Parse]) -> Vec<Diagnostic> {
                 .zip(item.item_words().first().map(|w| w.text))
                 .map(|(n, k)| format!("{k} {}", n.text));
             // A literal with holes is split into quotes, text and holes in
-            // the tree; its range is still the whole literal.
+            // the tree; its range is still the whole literal, and each hole
+            // is found by where it starts.
+            let holes: HashMap<usize, usize> = item
+                .syntax()
+                .descendants()
+                .into_iter()
+                .filter(|n| n.kind == NodeKind::Hole)
+                .filter_map(|n| Some((n.first_token()?.start, n.last_token()?.end())))
+                .collect();
             for (start, end) in item.syntax().string_ranges() {
-                let composed = nfc::compose(units(source, start, end));
+                let composed = nfc::compose(units(source, start, end, &holes));
                 let Some(first) = composed.unjoined.first() else {
                     continue;
                 };
@@ -79,8 +90,10 @@ fn code_point(c: char) -> String {
 }
 
 /// The value of the literal at `start..end` in `source`, quotes included,
-/// as units placed by their bytes in the file.
-fn units(source: &str, start: usize, end: usize) -> Vec<Unit> {
+/// as units placed by their bytes in the file; `holes` gives the end of
+/// each hole by its start. A brace that starts no hole is a character (a
+/// string that is no template, or a hole the parser refused).
+fn units(source: &str, start: usize, end: usize, holes: &HashMap<usize, usize>) -> Vec<Unit> {
     let text = &source[start..end];
     let bytes = text.as_bytes();
     // An unterminated literal has no closing quote to leave out.
@@ -91,18 +104,12 @@ fn units(source: &str, start: usize, end: usize) -> Vec<Unit> {
     };
     let mut out = Vec::new();
     let mut i = 1;
-    // Once a brace finds no `}` after it, none after it will, so each byte
-    // is searched at most once.
-    let mut unclosed = false;
     while i < stop {
         let (unit, len) = match bytes[i] {
             b'\\' => escape(&text[i..stop]),
-            b'{' if !unclosed => match text[i..stop].find('}') {
-                Some(close) => (None, close + 1),
-                None => {
-                    unclosed = true;
-                    (Some('{'), 1)
-                }
+            b'{' => match holes.get(&(start + i)) {
+                Some(&e) if e > start + i => (None, e - (start + i)),
+                _ => (Some('{'), 1),
             },
             _ => {
                 let c = text[i..].chars().next().expect("a character at a boundary");

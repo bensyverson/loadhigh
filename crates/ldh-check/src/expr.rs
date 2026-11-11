@@ -152,56 +152,6 @@ impl<'a> Checker<'a, '_> {
         }
     }
 
-    /// Resolves the head of every simple hole of a template, `{name}` or
-    /// `{a.b:3}`; other holes are not checked in this part.
-    fn template(&mut self, l: Literal<'a>) {
-        let text = l.text();
-        let base = l.syntax().range().0;
-        let bytes = text.as_bytes();
-        let mut i = 0;
-        // Escapes are read before holes (02 ▸ Literals): `\\` and `\"` are
-        // two bytes, and `\u{…}` and `\g{…}` run to their brace.
-        while i < bytes.len() {
-            match bytes[i] {
-                b'\\' => {
-                    let braced = matches!(bytes.get(i + 1), Some(b'u' | b'g'))
-                        && bytes.get(i + 2) == Some(&b'{');
-                    i = match (braced, text[i..].find('}')) {
-                        (true, Some(close)) => i + close + 1,
-                        _ => i + 2,
-                    };
-                    continue;
-                }
-                b'{' => {}
-                _ => {
-                    i += 1;
-                    continue;
-                }
-            }
-            let open = i;
-            let Some(close) = text[open..].find('}') else {
-                break;
-            };
-            i = open + close + 1;
-            let inner = &text[open + 1..open + close];
-            let path = inner.split(':').next().unwrap_or("");
-            let simple = !path.is_empty()
-                && path.split('.').all(|s| {
-                    !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-                })
-                && !path.as_bytes()[0].is_ascii_digit();
-            let head = path.split('.').next().unwrap_or("");
-            let start = base + open + 1;
-            if simple && !self.name_exists(head) {
-                self.report_undeclared(head, start, start + head.len());
-            } else if simple && head == path {
-                self.hole_type_as_value(head, start);
-            } else if !simple {
-                self.hole_proc_calls(inner, start);
-            }
-        }
-    }
-
     pub fn name_exists(&self, name: &str) -> bool {
         self.name_declared(name) || self.own_sprite_look(name)
     }

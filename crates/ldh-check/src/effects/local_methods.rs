@@ -36,8 +36,8 @@ impl<'a> Walker<'_, 'a> {
             return false;
         };
         // The checker records what a call statement's base names where it
-        // stands (ring_method.rs); failing that, the base is resolved as a
-        // template hole's head is (holes.rs).
+        // stands (ring_method.rs); failing that, the base is resolved in
+        // the checker's order (scope.rs ▸ resolve).
         let r = Receiver {
             res: self
                 .resolution(p.0)

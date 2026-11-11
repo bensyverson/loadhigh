@@ -107,6 +107,10 @@ const EXAMPLES: &[(&str, &str)] = &[
         "L-SHADOWS-FRAME",
         include_str!("../text/codes/L-SHADOWS-FRAME.md"),
     ),
+    (
+        "D-HOLE-FORMAT",
+        include_str!("../text/codes/D-HOLE-FORMAT.md"),
+    ),
 ];
 
 /// The page of `code`.

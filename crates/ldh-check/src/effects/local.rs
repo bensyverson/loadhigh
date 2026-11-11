@@ -91,6 +91,8 @@ struct Frame {
     cond: bool,
     /// The any/all predicate `it` names here (scope.rs ▸ open_it).
     it: Option<usize>,
+    /// The byte range of the template hole the node is in, if any.
+    hole: Option<(usize, usize)>,
 }
 
 /// A step of the walk: visit a node, or, once a call's arguments are
@@ -111,6 +113,7 @@ pub(crate) fn local<'a>(program: &CheckedProgram<'a>, body: &Body<'a>, env: &Env
         stmt: None,
         cond: false,
         it: None,
+        hole: None,
     };
     let mut w = Walker {
         program,
@@ -393,13 +396,11 @@ impl<'a> Walker<'_, 'a> {
                     self.queued.push(Step::Read(s, self.cur));
                 }
             }
-            N::Literal => {
-                let text = n.text();
-                if text.starts_with('"') {
-                    for s in self.scope.template_reads(text) {
-                        self.read_storage(s);
-                    }
-                }
+            N::Hole => {
+                // A call in a hole stands inside its string, where no fix
+                // can hoist it (03 ▸ Templates); hoist.rs reads this.
+                self.cur.hole = Some(n.range());
+                self.children(n, CallPos::Inner);
             }
             _ => self.children(n, CallPos::Inner),
         }

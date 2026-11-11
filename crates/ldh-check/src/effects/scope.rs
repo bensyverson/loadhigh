@@ -16,11 +16,12 @@ use std::collections::HashMap;
 use ldh_syntax::ast::Node;
 
 use super::body::{Body, BodyKind};
-use crate::program::{CheckedProgram, NodeKey};
+use crate::builtins;
+use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::symbols::Def;
 use crate::ty::Ty;
 
-/// The names a body's places and template holes start from.
+/// The names a body's places start from.
 pub(crate) struct Scope<'p, 'a> {
     pub program: &'p CheckedProgram<'a>,
     pub file: usize,
@@ -169,5 +170,51 @@ impl<'p, 'a> Scope<'p, 'a> {
             .entry(name)
             .and_modify(|r| *r &= rom)
             .or_insert(rom);
+    }
+}
+
+impl Scope<'_, '_> {
+    /// What bare name `name` resolves to, as the checker would resolve it
+    /// in this body; None where that cannot be told.
+    pub(super) fn resolve(&self, name: &str) -> Option<Resolution> {
+        let syms = &self.program.symbols;
+        let owner_field = self.actor.map_or_else(
+            || self.scene.and_then(|s| syms.scenes.get(s)),
+            |a| syms.kinds.get(a).map(|k| &k.fields),
+        );
+        let is_owner_field = owner_field.is_some_and(|fs| fs.iter().any(|f| f.name == name));
+        let is_actor_field = self.actor.is_some() && builtins::actor_field(name).is_some();
+        let def = syms.def(name);
+        let builtin = builtins::value(name).is_some();
+        if self.is_local(name) {
+            // A parameter also bound by a statement is the parameter
+            // before the binding and the local after it.
+            if is_owner_field
+                || is_actor_field
+                || def.is_some()
+                || builtin
+                || self.param_and_local(name)
+            {
+                return None;
+            }
+            return Some(if self.param(name).is_some() {
+                Resolution::Param
+            } else {
+                Resolution::Local
+            });
+        }
+        if is_owner_field {
+            return Some(Resolution::OwnerField);
+        }
+        if name == "self" && self.actor.is_some() {
+            return Some(Resolution::Builtin);
+        }
+        if is_actor_field {
+            return Some(Resolution::ActorField);
+        }
+        if let Some(d) = def {
+            return Some(Resolution::Item(d));
+        }
+        builtin.then_some(Resolution::Builtin)
     }
 }

@@ -194,11 +194,9 @@ fn an_enums_name_in_a_template_hole_is_type_as_value() {
 /// `text "{a == .Idle}"`: a union compared in a hole is silent; the same
 /// comparison in `wait until` reports. Holes other than a simple path are
 /// not typed (expr.rs ▸ `template`), so every hole-only rule misses here.
-/// Left ignored by leaf `06tGCO`: a hole is lexed, never parsed, so typing
-/// one needs the parser to hand the checker each hole's expression, a
-/// change to how holes are checked, not to this rule (open question 133).
+/// Left ignored by leaf `06tGCO` while a hole was lexed, never parsed;
+/// leaf `OWfXTx` checks each hole as an expression (question 133).
 #[test]
-#[ignore = "holes other than a simple name are not typed (open question 133)"]
 fn a_union_comparison_in_a_template_hole_is_union_equality() {
     let src = format!(
         "{ACT}var a: Act = Act.Idle\nscene S {{\n  text \"{{a == .Idle}}\" at (0, 0)\n  loop {{ yield }}\n}}\nstart S\n"

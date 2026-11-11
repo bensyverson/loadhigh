@@ -23,6 +23,10 @@
 //! would let two hoists in one statement bind the same local, the second
 //! shadowing the first.
 //!
+//! A call inside a template hole is reported with the hole as its
+//! expression and never fixed: it stands inside a string, where no `let`
+//! can replace it (03 ▸ Templates; rulings ▸ Thirty-eighth round 1).
+//!
 //! Each statement is planned once, linear in its events and calls.
 
 use std::collections::{HashMap, HashSet};
@@ -39,6 +43,18 @@ use super::moves::movable;
 use super::walk::start;
 use crate::program::NodeKey;
 use crate::ty::Ty;
+
+/// The clause of 08's D-PROC-IN-EXPRESSION remedy that promises the fix.
+const FIX_CLAIM: &str = " (fix hoists it)";
+
+/// D-PROC-IN-EXPRESSION's remedy without its promise of a fix, for a site
+/// where none is attached (08's wording for that case).
+fn without_fix_claim(d: Diagnostic) -> Diagnostic {
+    match d.remedy.as_deref().map(|r| r.replacen(FIX_CLAIM, "", 1)) {
+        Some(r) => d.with_remedy(r),
+        None => d,
+    }
+}
 
 /// The longest statement head a message quotes; past it, the head is cut
 /// with an ellipsis, so N calls in one long statement cost N short
@@ -109,7 +125,11 @@ impl<'c, 'a> Hoists<'c, 'a> {
             Some(p) => p,
             None => Plan {
                 local: self.fresh_name(call.name),
-                expr: text.to_owned(),
+                expr: call
+                    .site
+                    .hole
+                    .map_or(text, |(a, b)| &body.parse.source()[a..b])
+                    .to_owned(),
                 fix: None,
             },
         };
@@ -120,7 +140,7 @@ impl<'c, 'a> Hoists<'c, 'a> {
             &[("call", text), ("expr", &plan.expr), ("local", &plan.local)],
         );
         let Some((at, lets, replaced)) = plan.fix else {
-            return crate::hole_calls::without_fix_claim(d);
+            return without_fix_claim(d);
         };
         let mut d = d
             .with_fix(body.parse.span(at, at), "", lets)
@@ -183,7 +203,10 @@ impl<'c, 'a> Hoists<'c, 'a> {
         let can_move = movable(&stmt.events, &local.calls, calls, |n| ctx.callable(n));
         let site = |j: usize| local.calls[calls[j]].site;
         let fixable: Vec<bool> = (0..calls.len())
-            .map(|j| reported(calls[j]) && !site(j).cond && can_move[j] && indent_ok)
+            .map(|j| {
+                let s = site(j);
+                reported(calls[j]) && !s.cond && s.hole.is_none() && can_move[j] && indent_ok
+            })
             .collect();
         // Locals in evaluation order, so the lets read in the order they run.
         let mut by_run: Vec<usize> = (0..calls.len()).filter(|&j| reported(calls[j])).collect();
@@ -270,7 +293,9 @@ impl<'c, 'a> Hoists<'c, 'a> {
                 calls[j],
                 Plan {
                     local: heads.get(&j).cloned().expect("a reported call's head"),
-                    expr: expr.clone(),
+                    expr: site(j)
+                        .hole
+                        .map_or_else(|| expr.clone(), |(a, b)| src[a..b].to_owned()),
                     fix,
                 },
             );
