@@ -937,14 +937,22 @@ Rulings ▸ Forty-sixth round 11 makes `let (a, b) = (1, 2)` D-ANNOTATION-NEEDED
 
 ### 233. Do uses of a refused built-in type's name report? (found 2026-11-11, review rv20 Q1) — ruled 2026-11-11 (rulings ▸ Forty-seventh round 2): they go quiet; applied by leaf `MhSE3w` (08 ▸ Revision 59)
 
-### 234. Are unit 6's diagnostics reported at every use, or once per cause? (found 2026-11-11, review rv21)
+### 234. Are unit 6's diagnostics reported at every use, or once per cause? (found 2026-11-11, review rv21) — ruled 2026-11-11 (rulings ▸ Forty-seventh round 5); not yet applied
 
 D-OPTIONAL-UNCHECKED fires at each unchecked access of a name, D-SCENE-NOT-CURRENT at each `Level.won` in an actor, D-TILE-AT-TILESETS at each `tile_at(m, …)` in a proc; 08 Revisions 57 and 58 say "at each place", and 08's style guide rule 3 says one diagnostic per cause. Options: (a) as built: each place is an edit the author must make (an unchecked access), so each is its own cause; (b) once per name per item (optional), once per actor and field (scene), once per handle and callable (tiles), the message counting the other places. **Recommendation: (a) for D-OPTIONAL-UNCHECKED**, where one narrowing may not cover every access, **and (b) for the other two**, where one change (where the actor is spawned, which maps are passed) cures every place.
 
-### 235. What does D-TEMPLATE-HOLE-NOT-ADDRESSABLE's remedy say for a top-level or field-default template? (found 2026-11-11, review rv21 F8)
+### 235. What does D-TEMPLATE-HOLE-NOT-ADDRESSABLE's remedy say for a top-level or field-default template? (found 2026-11-11, review rv21 F8) — ruled 2026-11-11 (rulings ▸ Forty-seventh round 6); not yet applied
 
 The remedy `let d = atk * 2 first` cannot be followed for a top-level `var` or `let` template (the `let` is D-LET-NOT-CONSTANT) or a field default (no statement stands before it). Options: (a) **a second wording there**: `keep the value in a var, update it where atk changes, and name the var in the hole`; (b) as built. **Recommendation: (a)**, the form D-TASK-WITHOUT-AWAIT's top-level remedy already takes (08 Revision 47).
 
-### 236. What does D-OPTIONAL-UNCHECKED's remedy say for a parameter or a declared optional? (found 2026-11-11, review rv21 F8)
+### 236. What does D-OPTIONAL-UNCHECKED's remedy say for a parameter or a declared optional? (found 2026-11-11, review rv21 F8) — ruled 2026-11-11 (rulings ▸ Forty-seventh round 7); not yet applied
 
 For `b: Ball?` the remedy `if let b = …` becomes `if let b = b`, which is D-SHADOWS-LOCAL, and for a spawned local the same. Options: (a) **`if b != none { … }`, or bind a new name, `if let s = b { … }`**, where no spawn expression is at hand, and `let b = spawn … else { … }` only at a spawn; (b) as built. **Recommendation: (a)**.
+
+### 237. Does the guard take the short form too, `let b else { return }`? (found 2026-11-11, rulings ▸ Forty-seventh round 8)
+
+Ben ruled `if let b { … }` in: it unwraps the optional `b` under its own name and is no shadow. Swift's `guard let b else { return }` is the same convenience for the early exit, and LoadHigh's guard is `let x = … else { … }`. Options: (a) **`let b else { … }` too**, narrowing `b` for the rest of the block; (b) only `if let b`. **Recommendation: (a)**: the early exit is the commoner shape in a handler or a task (every corpus spawn uses `else`), and one rule, "`let b` with no `=` unwraps `b`", covers both.
+
+### 238. May a stored template's hole be any pure expression over state that outlives it? (found 2026-11-11, Ben's question on question 235)
+
+A stored template keeps references to its holes' sources and reads them when shown (03 ▸ Text), so a hole with arithmetic or a call is D-TEMPLATE-HOLE-NOT-ADDRESSABLE. Ben asked whether the restriction could be relaxed for top-level definitions, or whether templates need variables of their own (`{$val * 2}`). Options: (a) **lazy holes**: a stored template's hole may be any pure expression (arithmetic, `fn` calls) over globals, fields, table cells and constants, compiled as a small routine run when the template is shown; only a hole that reads a local, which the template may outlive, stays refused; no new syntax; (b) a marked hole, `{$atk * 2}`, meaning the same; (c) as designed: addresses only, with the remedy of question 235. **Recommendation: (c) for edition 1, and decide (a) when the backend's text lowering is designed (stage 4)**: (a) costs a routine per computed hole in ROM where today a hole is an address and a format, and that cost is not measured; (b) adds a spelling for what the compiler can see for itself.
