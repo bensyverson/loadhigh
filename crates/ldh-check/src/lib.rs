@@ -128,7 +128,10 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     ));
     out.extend(declared_twice::declared_twice(program.files));
     out.extend(asset_names::animtiles(program.files));
-    out.extend(palette_colors::palette_colors(program.files));
+    out.extend(palette_colors::palette_colors(
+        program.files,
+        &program.symbols,
+    ));
     out.extend(tile_handles::check(program));
     out.extend(stored_templates::check(program));
     out.extend(scene_current::check(program));

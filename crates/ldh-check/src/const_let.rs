@@ -21,6 +21,7 @@ use ldh_syntax::ast::{Expr, ItemKind, Node};
 use crate::effects::{Target, Waits};
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::symbols::Def;
+use crate::ty::Ty;
 
 /// The built-in values that are run-time state, so a top-level `let` may not
 /// read them: the buttons (03 ▸ Arrays names "a button"), sampled each tick,
@@ -115,7 +116,8 @@ const TOP_TASK_REMEDY: &str =
 /// calls in holes in bodies; a top-level declaration is no body, and a
 /// top-level `let`'s holes are not searched for run-time state (question
 /// 154), so these are found here. A task that never waits draws neither,
-/// as in a body: its D-TASK-NEVER-WAITS makes it a proc.
+/// as in a body: its D-TASK-NEVER-WAITS makes it a proc; nor does a proc
+/// with no result, whose D-NO-RESULT is its one diagnostic.
 fn calls_in_holes<'a>(
     program: &CheckedProgram<'a>,
     file: usize,
@@ -136,6 +138,13 @@ fn calls_in_holes<'a>(
             let (start, end) = call.range();
             let span = parse.span(start, end);
             let d = match def {
+                // A proc with no result is D-NO-RESULT alone (rulings ▸
+                // Forty-seventh round 1).
+                Def::Proc
+                    if program.expr_types.get(&NodeKey::of(file, call)) == Some(&Ty::Unit) =>
+                {
+                    continue;
+                }
                 Def::Proc => Diagnostic::from_catalog(
                     Code::ProcInExpression,
                     span,

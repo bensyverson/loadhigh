@@ -9,8 +9,10 @@
 //!
 //! A program's own `Choice` (the menu's result union, question 174), `Dir`
 //! or `TileProps` (question 181) is D-SHADOWS-BUILTIN at its declaration,
-//! and the name stays the built-in. A name both declared and brought in by
-//! `use m { x }` is imports.rs's.
+//! and that is the one diagnostic: the program's uses of the name go quiet
+//! (rulings ▸ Forty-seventh round 2; symbols.rs ▸ quiet_built_in_type),
+//! while a built-in's own value keeps the built-in type. A name both
+//! declared and brought in by `use m { x }` is imports.rs's.
 
 use std::collections::HashMap;
 
@@ -29,7 +31,7 @@ enum First {
 }
 
 /// The built-in types a program may not declare again.
-const BUILT_IN_TYPES: [&str; 3] = ["Choice", "Dir", crate::symbols::TILE_PROPS];
+pub(crate) const BUILT_IN_TYPES: [&str; 3] = ["Choice", "Dir", crate::symbols::TILE_PROPS];
 
 /// The diagnostics for `files`' top-level names declared twice.
 pub(crate) fn declared_twice(files: &[Parse]) -> Vec<Diagnostic> {

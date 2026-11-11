@@ -102,7 +102,7 @@ pub(crate) fn check(ctx: &Context<'_, '_>, cycles: &[(usize, usize)]) -> Vec<Dia
         }
         for (ci, call) in local.calls.iter().enumerate() {
             out.extend(call_kind(ctx, body, call));
-            if !call.pos.proc_may_stand() && is_proc_call(call) {
+            if proc_in_expression(ctx, body.file, call) {
                 out.push(hoists.proc_in_expression(i, body, local, ci));
             }
         }
@@ -202,6 +202,9 @@ pub(crate) fn head(text: &str) -> String {
     text[..cut].trim().to_owned()
 }
 
+/// D-FN-IMPURE's remedy for a fn that declares no result.
+const NO_RESULT_FN_REMEDY: &str = "make it a proc; it has no result, so call it as a statement";
+
 fn fn_impure(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Option<Diagnostic> {
     let write = local
         .writes
@@ -238,6 +241,11 @@ fn fn_impure(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Optio
         node,
         &[("fn_name", body.name), ("field", &field), ("line", &line)],
     );
+    if !body.returns {
+        // 08's remedy binds the call's value, `let t = f()`, which is
+        // D-NO-RESULT for a fn with no result (review rv20 F2).
+        d = d.with_remedy(NO_RESULT_FN_REMEDY);
+    }
     if let Some(text) = unnamed {
         d.message.push_str(&format!(
             "; the checker cannot tell what {text} refers to here, so it counts as a write beyond the fn"
@@ -262,6 +270,20 @@ fn fn_impure(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Optio
         }
     }
     Some(d)
+}
+
+/// Whether call `c`, in file `file`, is D-PROC-IN-EXPRESSION's: a proc
+/// call inside an expression whose callee gives a value. One with no
+/// result there is D-NO-RESULT alone (rulings ▸ Forty-seventh round 1: one
+/// diagnostic per cause), and has nothing to hoist.
+pub(crate) fn proc_in_expression(ctx: &Context<'_, '_>, file: usize, c: &Call<'_>) -> bool {
+    !c.pos.proc_may_stand() && is_proc_call(c) && !no_result(ctx, file, c)
+}
+
+/// Whether the checker typed call `c` `()`: its callee declares no result.
+fn no_result(ctx: &Context<'_, '_>, file: usize, c: &Call<'_>) -> bool {
+    let key = crate::program::NodeKey::of(file, c.node);
+    ctx.expr_types.get(&key) == Some(&crate::ty::Ty::Unit)
 }
 
 pub(crate) fn is_proc_call(c: &Call<'_>) -> bool {

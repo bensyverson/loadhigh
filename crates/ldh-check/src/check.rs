@@ -58,10 +58,10 @@ pub(crate) enum LocalKind {
 pub(crate) struct Local {
     pub ty: Ty,
     pub kind: LocalKind,
-    /// A literal-only local's type by 03 ▸ Inference (literal_locals.rs),
-    /// which an assignment of a typed value may still promote; `ty` is the
-    /// same, or Unknown until the walk reaches such an assignment.
-    pub literal: Option<Ty>,
+    /// A literal-only local's type by 03 ▸ Inference and its values' range
+    /// (literal_locals.rs), which a typed assignment may still promote; `ty`
+    /// is the same, or Unknown until the walk reaches such an assignment.
+    pub literal: Option<Box<crate::literal_locals::Promotable>>,
 }
 
 pub(crate) struct Checker<'a, 's> {
@@ -103,7 +103,7 @@ pub(crate) struct Checker<'a, 's> {
     /// The item's literal writes by the local written, read before its
     /// walk, which type its literal-only locals (literal_scan.rs); None
     /// where no scan ran, which leaves them untyped. Boxed, as `tiles` is.
-    pub literal_writes: Option<Box<crate::literal_scan::LiteralWrites>>,
+    pub literal_writes: Option<Box<crate::literal_scan::LiteralWrites<'a>>>,
 }
 
 impl<'a, 's> Checker<'a, 's> {
@@ -249,23 +249,23 @@ impl<'a, 's> Checker<'a, 's> {
 
     /// Gives the latest local named `name` in the innermost scope its
     /// literal type (literal_locals.rs), found through the scope's index.
-    pub fn set_literal(&mut self, name: &str, ty: Ty) {
+    pub fn set_literal(&mut self, name: &str, p: crate::literal_locals::Promotable) {
         if let (Some(scope), Some(names)) = (self.scopes.last_mut(), self.scope_names.last())
             && let Some(&i) = names.get(name)
         {
-            scope[i].1.literal = Some(ty);
+            scope[i].1.literal = Some(Box::new(p));
         }
     }
 
-    /// Gives the local `name` means here, in whichever scope, the type
-    /// `ty` as its type and its literal type (literal_locals.rs ▸
-    /// promote_by_assignment), found through each scope's index.
-    pub fn set_local_ty(&mut self, name: &str, ty: Ty) {
+    /// Gives the local `name` means here, in whichever scope, `p`'s type as
+    /// its type, and `p` (literal_locals.rs ▸ promote_by_assignment), found
+    /// through each scope's index.
+    pub fn set_local_ty(&mut self, name: &str, p: crate::literal_locals::Promotable) {
         let scopes = self.scopes.iter_mut().zip(&self.scope_names).rev();
         for (scope, names) in scopes {
             if let Some(&i) = names.get(name) {
-                scope[i].1.ty = ty.clone();
-                scope[i].1.literal = Some(ty);
+                scope[i].1.ty = p.ty.clone();
+                scope[i].1.literal = Some(Box::new(p));
                 return;
             }
         }

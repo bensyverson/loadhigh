@@ -197,7 +197,9 @@ impl<'a> Checker<'a, '_> {
             Err(ArithError::MixedWidth { int, fixed }) => {
                 let (lhs, rhs) = (b.lhs(), b.rhs());
                 let text = |e: Option<Expr<'a>>| e.map_or("", |e| e.syntax().text());
-                let int_first = matches!(l, Ty::Int(_));
+                // The message names the integer first; the remedy keeps the
+                // operands where they stand (review rv20 F3).
+                let int_first = !matches!(l, Ty::Fx | Ty::Px);
                 let (a, bb) = if int_first {
                     (text(lhs), text(rhs))
                 } else {
@@ -210,9 +212,11 @@ impl<'a> Checker<'a, '_> {
                     "±32,767.996"
                 };
                 let op_text = b.op_token().map_or("", |t| t.text(b.0.source));
-                self.report_at(
+                let (start, end) = b.0.range();
+                let d = self.diagnostic(
                     Code::MixedWidth,
-                    b.0,
+                    start,
+                    end,
                     &[
                         ("a_ty", &int.to_string()),
                         ("a", a),
@@ -222,6 +226,16 @@ impl<'a> Checker<'a, '_> {
                         ("op", op_text),
                     ],
                 );
+                let d = if int_first {
+                    d
+                } else {
+                    // 08's template writes the integer first; with the
+                    // fixed-point operand on the left, it stays there.
+                    d.with_remedy(format!(
+                        "{bb} {op_text} ({a} as {fixed_name}) (interpreter-checked), or use px"
+                    ))
+                };
+                self.out.diags.push(d);
                 Ty::Unknown
             }
         }

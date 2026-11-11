@@ -176,7 +176,8 @@ impl<'a> Symbols<'a> {
         };
         s.unions.insert("Choice", vec![pick, back]);
         // `Dir` and `TileProps` likewise (question 181): a program's own is
-        // refused and the built-in stays meant.
+        // refused, and the program's uses of the name go quiet
+        // (quiet_built_in_type).
         s.defs.insert("Dir", Def::Enum);
         s.enums.insert("Dir", vec!["up", "down", "left", "right"]);
         s.defs.insert(TILE_PROPS, Def::Record);
@@ -193,6 +194,7 @@ impl<'a> Symbols<'a> {
                 kept.push(item);
             } else {
                 s.refused.insert(node_address(item));
+                s.quiet_built_in_type(item);
             }
         }
         let items = kept;
@@ -216,6 +218,21 @@ impl<'a> Symbols<'a> {
             s.fill(item);
         }
         s
+    }
+
+    /// Where refused `item` is a program's own `Choice`, `Dir` or
+    /// `TileProps` (D-SHADOWS-BUILTIN, declared_twice.rs), the program's
+    /// uses of the name go quiet: one diagnostic for the one mistake
+    /// (rulings ▸ Forty-seventh round 2, question 233). The name is then
+    /// held as a name whose facts are not known, as an imported one is, so
+    /// a written `Dir`, `Dir.north` and `.north` against it are untyped and
+    /// draw nothing; a built-in's own value (`dir_of`) keeps its type.
+    fn quiet_built_in_type(&mut self, item: &Item<'a>) {
+        for name in declared_names(item) {
+            if crate::declared_twice::BUILT_IN_TYPES.contains(&name.text) {
+                self.defs.insert(name.text, Def::Imported);
+            }
+        }
     }
 
     /// The built-in record `TileProps`, `props_at`'s result (rulings ▸
@@ -613,15 +630,15 @@ fn item_def(item: &Item<'_>) -> Option<Def> {
     })
 }
 
-/// The names top-level item `item` declares, a `use` none: one, or for
-/// `sfx a b c from "file"` several, the words before its `from` (09 ▸
-/// Assets; the parser takes the first word as a name whatever it is).
 /// An item's identity for the whole check: its node's address, which the
 /// parses, borrowed throughout, keep fixed.
 fn node_address(item: &Item<'_>) -> usize {
     std::ptr::from_ref(item.syntax()) as usize
 }
 
+/// The names top-level item `item` declares, a `use` none: one, or for
+/// `sfx a b c from "file"` several, the words before its `from` (09 ▸
+/// Assets; the parser takes the first word as a name whatever it is).
 pub(crate) fn declared_names<'a>(item: &Item<'a>) -> Vec<Name<'a>> {
     if item.kind == ItemKind::Use || item_def(item).is_none() {
         return Vec::new();

@@ -668,8 +668,11 @@ fn an_index_into_an_empty_array_names_no_max_of_zero() {
 
 /// Design question: may a program declare its own `Choice`? Pinned clean
 /// when found; question 174, applied by leaf `Jo0dxB`, refuses the
-/// declaration (D-SHADOWS-BUILTIN) and keeps `Choice` the built-in, so the
-/// program's `.yes` and `.no` are members it lacks.
+/// declaration (D-SHADOWS-BUILTIN). Rulings ▸ Forty-seventh round 2
+/// (question 233): that refusal is the one diagnostic, and the program's
+/// uses of the name (`pick: Choice`, `.yes`, `.no`) go quiet; this expected
+/// D-UNKNOWN-NAME at `.yes` and `.no` as well before. The menu's own result
+/// keeps the built-in type, so `c is .Back` checks as before.
 #[test]
 fn a_program_choice_beside_a_menu() {
     let src = with(
@@ -677,11 +680,7 @@ fn a_program_choice_beside_a_menu() {
     );
     assert_eq!(
         all(&src),
-        vec![
-            "D-SHADOWS-BUILTIN: enum Choice shadows the built-in Choice :18",
-            "D-UNKNOWN-NAME: Choice.yes is not declared :19",
-            "D-UNKNOWN-NAME: Choice.no is not declared :23",
-        ]
+        vec!["D-SHADOWS-BUILTIN: enum Choice shadows the built-in Choice :18"]
     );
 }
 

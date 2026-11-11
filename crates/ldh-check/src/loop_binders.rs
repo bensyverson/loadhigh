@@ -87,7 +87,7 @@ impl<'a> Checker<'a, '_> {
     /// The type of a range's binder, from its bounds' recorded types, and
     /// its literal type when both bounds are integer literals: the binder
     /// is then typed as a literal-only local is (literal_locals.rs).
-    fn range_binder(&self, b: BinExpr<'a>) -> (Ty, Option<Ty>) {
+    fn range_binder(&self, b: BinExpr<'a>) -> (Ty, Option<crate::literal_locals::Promotable>) {
         let bound = |e: Option<Expr<'a>>| {
             e.and_then(|e| self.out.expr_types.get(&self.key(e.syntax())))
                 .map_or(Ty::Unknown, |t| t.numeric().clone())

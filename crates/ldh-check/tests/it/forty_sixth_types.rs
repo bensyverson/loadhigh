@@ -102,7 +102,10 @@ fn an_assignment_of_a_typed_value_promotes_the_local() {
     );
     assert_eq!(
         all(&body("  var c = 0\n  c = s\n  g = c\n")),
-        vec!["D-TYPE-MISMATCH: expected bool in var g, found i16 (c) :9"]
+        // `0` and an `i8` fit an `i8` (03 ▸ Inference: the value and the
+        // literals); this said `i16`, the join with u8's whole range
+        // (review rv20 F1).
+        vec!["D-TYPE-MISMATCH: expected bool in var g, found i8 (c) :9"]
     );
 }
 

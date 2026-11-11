@@ -1,5 +1,8 @@
 //! D-PROC-IN-EXPRESSION, with the fix that hoists the call into a `let` on
-//! the line before its statement (03 ▸ Where a proc may be called).
+//! the line before its statement (03 ▸ Where a proc may be called). A call
+//! with no result is D-NO-RESULT alone, never this code, and has nothing to
+//! hoist (rulings ▸ Forty-seventh round 1; callables.rs ▸
+//! proc_in_expression).
 //!
 //! A fix must never change meaning (08 ▸ Style guide 5), so the fix is
 //! withheld, and the diagnostic kept, wherever the hoisted call would run
@@ -36,7 +39,7 @@ use ldh_syntax::NodeKind;
 use ldh_syntax::ast::Node;
 
 use super::body::Body;
-use super::callables::{Context, is_proc_call};
+use super::callables::{Context, proc_in_expression};
 use super::calls::Callee;
 use super::local::Local;
 use super::moves::movable;
@@ -156,10 +159,8 @@ impl<'c, 'a> Hoists<'c, 'a> {
     /// The plans of every D-PROC-IN-EXPRESSION call of a body, statement
     /// by statement.
     fn plan_body(&mut self, body: &Body<'a>, local: &Local<'a>) -> HashMap<usize, Plan<'a>> {
-        let reported = |i: usize| {
-            let c = &local.calls[i];
-            !c.pos.proc_may_stand() && is_proc_call(c)
-        };
+        let ctx = self.ctx;
+        let reported = |i: usize| proc_in_expression(ctx, body.file, &local.calls[i]);
         let mut by_stmt: HashMap<usize, Vec<usize>> = HashMap::new();
         let mut order = Vec::new();
         for (i, c) in local.calls.iter().enumerate() {

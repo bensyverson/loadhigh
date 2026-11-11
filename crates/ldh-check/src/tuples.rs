@@ -99,18 +99,11 @@ impl<'a> Checker<'a, '_> {
         };
         let ty = match self.tuple_expecting(t, l) {
             Some(Ty::Tuple) => {
+                // As a local's place does: no `as` makes a tuple a `v2`, so
+                // the remedy names the expected type (08 ▸ D-TYPE-MISMATCH
+                // ▸ Revision 44; review rv20 F5).
                 let op = b.op_token().map_or("", |t| t.text(b.0.source));
-                let (want, place) = (l.to_string(), format!("operand of {op}"));
-                self.report_at(
-                    Code::TypeMismatch,
-                    e.syntax(),
-                    &[
-                        ("want", &want),
-                        ("place", &place),
-                        ("got", "a tuple"),
-                        ("expr", e.syntax().text()),
-                    ],
-                );
+                self.check_mismatch(l, &Ty::Tuple, e, &format!("operand of {op}"));
                 Ty::Unknown
             }
             t => t.unwrap_or(Ty::Unknown),

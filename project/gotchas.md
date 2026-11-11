@@ -153,3 +153,7 @@ In `scripts/ldh_grammar_check.py`, `_parse(parser, "score", "expr")` returns a b
 ## 2026-11-11 — The gate's 30 s warning also fires on a build
 
 `scripts/hooks/pre-commit` times `cargo test --workspace` whole, so a commit after any change that makes cargo rebuild (a test file, a crate, even a docs-only commit that follows a `cargo run`) warns "the test suite took 80 s … over the 30 s limit" while the warm suite is 11 s (`cargo test --workspace` run again right after, wall by `date +%s`; `python3 -I scripts/suite_times.py`: 5.6 s of binaries). Before hunting a slow test, run the suite a second time and read that figure.
+
+## 2026-11-11 — `ldh_check::check` drops identical diagnostics, so a test cannot see one reported twice
+
+`crates/ldh-check/src/lib.rs` sorts the diagnostics and calls `dedup()`, so a rule that reports the same diagnostic twice (say, a value typed twice) passes any test of its output. A test meant to catch double reporting passed with the guard it tested removed (leaf `MhSE3w`, `literal_locals.rs ▸ steps_keep`'s truncate): only a diagnostic whose text differs between the two reports can show it. Prove such a guard by mutation, and expect it may be unobservable.

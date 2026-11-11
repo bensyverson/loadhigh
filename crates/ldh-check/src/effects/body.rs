@@ -53,6 +53,8 @@ pub(crate) struct Body<'a> {
     /// The item's first token (`task`, `fn`), where a callable's kind is
     /// written.
     pub head: (usize, usize),
+    /// A callable that declares a result (`-> u8`).
+    pub returns: bool,
 }
 
 impl Body<'_> {
@@ -109,6 +111,7 @@ fn collect<'a>(file: usize, parse: &'a Parse, item: &Item<'a>, out: &mut Vec<Bod
         stmts: Vec::new(),
         conds: Vec::new(),
         head,
+        returns: false,
     };
     match item.kind {
         ItemKind::Fn | ItemKind::Proc | ItemKind::Task => {
@@ -121,6 +124,7 @@ fn collect<'a>(file: usize, parse: &'a Parse, item: &Item<'a>, out: &mut Vec<Bod
             let stmts = c.body().map(|b| b.stmts().collect()).unwrap_or_default();
             out.push(Body {
                 stmts,
+                returns: c.ret().is_some(),
                 ..base(kind, format!("{word} {name}"))
             });
         }

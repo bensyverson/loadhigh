@@ -229,9 +229,12 @@ fn a_misspelled_gray_names_the_nearest_gray() {
 
 #[test]
 fn a_palette_color_named_like_a_declaration_is_still_no_color() {
+    // A declared name is D-TYPE-MISMATCH against a color, naming what it
+    // is; this expected `red is not declared`, which is false (review rv20
+    // F6, after question 191's pattern).
     assert_eq!(
         all("var red: u8 = 0\npalette p (white, red, #864, black)\n"),
-        vec!["D-UNKNOWN-NAME: red is not declared :2:19"]
+        vec!["D-TYPE-MISMATCH: expected a color in palette p, found u8 (red) :2:19"]
     );
 }
 

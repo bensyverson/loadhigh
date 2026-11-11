@@ -12,6 +12,10 @@
 //! its statement to the end of its scope, and a handler sees none of its
 //! owner's script locals. A write to a name no such local holds (a field,
 //! a global, a parameter, a binder) is no literal local's and is dropped.
+//!
+//! A write whose value is made of the local itself and literals alone
+//! (`k = k + 1`, a step) is kept apart from other writes, so the walk can
+//! type it at the local's declaration (literal_locals.rs ▸ steps_keep).
 
 use std::collections::HashMap;
 
@@ -37,14 +41,19 @@ pub(crate) struct Written {
     /// An assignment of a value the scan cannot read as a literal, typed
     /// only by the walk (literal_locals.rs ▸ promote_by_assignment).
     pub other: bool,
+    /// Such an assignment whose value is not a step: it reads something
+    /// other than the local and literals.
+    pub foreign: bool,
     /// An `inout` argument, `&x`.
     pub by_ref: bool,
 }
 
 /// What one write gives a local.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Given {
+#[derive(Clone, Copy)]
+enum Given<'a> {
     Literal(Lit),
+    /// A value of the local itself and literals alone.
+    Step(Expr<'a>),
     Other,
     ByRef,
 }
@@ -54,25 +63,37 @@ fn widen(range: Option<(i64, i64)>, lo: i64, hi: i64) -> Option<(i64, i64)> {
 }
 
 impl Written {
-    fn add(&mut self, given: Given) {
+    fn add(&mut self, given: Given<'_>) {
         match given {
             Given::Literal(Lit::Int(lo, hi)) => self.int = widen(self.int, lo, hi),
             Given::Literal(Lit::Fixed(lo, hi)) => self.fixed = widen(self.fixed, lo, hi),
-            Given::Other => self.other = true,
+            Given::Step(_) => self.other = true,
+            Given::Other => {
+                self.other = true;
+                self.foreign = true;
+            }
             Given::ByRef => self.by_ref = true,
         }
     }
 }
 
 /// The literal writes of one item, by the offset of the declaring name of
-/// the local written ([`scan`]).
+/// the local written ([`scan`]), and the values of each local's steps.
 #[derive(Default)]
-pub(crate) struct LiteralWrites(HashMap<usize, Written>);
+pub(crate) struct LiteralWrites<'a> {
+    written: HashMap<usize, Written>,
+    steps: HashMap<usize, Vec<Expr<'a>>>,
+}
 
-impl LiteralWrites {
+impl<'a> LiteralWrites<'a> {
     /// What the item writes to the local declared by the name at `decl`.
     pub fn of(&self, decl: usize) -> Written {
-        self.0.get(&decl).copied().unwrap_or_default()
+        self.written.get(&decl).copied().unwrap_or_default()
+    }
+
+    /// The values of the steps written to the local declared at `decl`.
+    pub fn steps(&self, decl: usize) -> &[Expr<'a>] {
+        self.steps.get(&decl).map_or(&[], Vec::as_slice)
     }
 }
 
@@ -132,12 +153,16 @@ impl<'a> Visible<'a> {
 /// item `node`, once, crediting each to the local it writes.
 /// `rand_builtin` says whether `rand` is the built-in (no declaration of
 /// the program's own takes its name). Iterative, as deep as the tree goes.
-pub(crate) fn scan<'a>(node: &'a SyntaxNode, source: &'a str, rand_builtin: bool) -> LiteralWrites {
+pub(crate) fn scan<'a>(
+    node: &'a SyntaxNode,
+    source: &'a str,
+    rand_builtin: bool,
+) -> LiteralWrites<'a> {
     enum Step<'a> {
         Enter(&'a SyntaxNode),
         Leave(&'a SyntaxNode),
     }
-    let mut out: HashMap<usize, Written> = HashMap::new();
+    let mut out = LiteralWrites::default();
     let mut visible = Visible::default();
     visible.open(false);
     let mut steps = vec![Step::Enter(node)];
@@ -152,7 +177,10 @@ pub(crate) fn scan<'a>(node: &'a SyntaxNode, source: &'a str, rand_builtin: bool
                 if let Some((name, lit)) = write(Node::new(n, source), rand_builtin)
                     && let Some(decl) = visible.resolve(name)
                 {
-                    out.entry(decl).or_default().add(lit);
+                    out.written.entry(decl).or_default().add(lit);
+                    if let Given::Step(e) = lit {
+                        out.steps.entry(decl).or_default().push(e);
+                    }
                 }
                 steps.push(Step::Leave(n));
                 let first = steps.len();
@@ -169,12 +197,12 @@ pub(crate) fn scan<'a>(node: &'a SyntaxNode, source: &'a str, rand_builtin: bool
             },
         }
     }
-    LiteralWrites(out)
+    out
 }
 
 /// The bare name node `n` writes and what it gives it, if `n` is a plain
 /// assignment to a bare name or a `&name`.
-fn write<'a>(n: Node<'a>, rand_builtin: bool) -> Option<(&'a str, Given)> {
+fn write<'a>(n: Node<'a>, rand_builtin: bool) -> Option<(&'a str, Given<'a>)> {
     match n.kind() {
         NodeKind::Assign => {
             let a = AssignStmt::cast(n)?;
@@ -185,11 +213,16 @@ fn write<'a>(n: Node<'a>, rand_builtin: bool) -> Option<(&'a str, Given)> {
             if !p.segments().is_empty() {
                 return None;
             }
-            let given = a
-                .value()
-                .and_then(|e| literal(e, rand_builtin))
-                .map_or(Given::Other, Given::Literal);
-            Some((p.base()?.text, given))
+            let name = p.base()?.text;
+            let given = match a.value() {
+                Some(e) => match literal(e, rand_builtin) {
+                    Some(l) => Given::Literal(l),
+                    None if is_step(e.syntax(), name) => Given::Step(e),
+                    None => Given::Other,
+                },
+                None => Given::Other,
+            };
+            Some((name, given))
         }
         NodeKind::Arg => {
             let arg = Arg::cast(n)?;
@@ -200,6 +233,25 @@ fn write<'a>(n: Node<'a>, rand_builtin: bool) -> Option<(&'a str, Given)> {
         }
         _ => None,
     }
+}
+
+/// Whether `value` is made of the name `name` and literals alone, joined by
+/// operators and parentheses, and reads `name` at least once. Iterative, as
+/// deep as the value goes.
+fn is_step(value: Node<'_>, name: &str) -> bool {
+    let mut reads = false;
+    let mut stack = vec![value];
+    while let Some(n) = stack.pop() {
+        match n.kind() {
+            NodeKind::BinExpr | NodeKind::UnaryExpr | NodeKind::ParenExpr => {
+                stack.extend(n.children());
+            }
+            NodeKind::Literal => {}
+            NodeKind::NameRef if n.has_word(name) => reads = true,
+            _ => return false,
+        }
+    }
+    reads
 }
 
 /// The local node `n` declares, if it is a `var` or a `let` of one name.

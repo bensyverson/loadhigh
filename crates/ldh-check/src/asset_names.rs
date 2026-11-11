@@ -16,7 +16,7 @@ use ldh_syntax::{Parse, TokenKind};
 
 use crate::check::Checker;
 use crate::nearest::closest;
-use crate::symbols::Def;
+use crate::symbols::{Def, Symbols};
 use crate::ty::{AssetKind, Ty};
 
 impl<'a> Checker<'a, '_> {
@@ -77,28 +77,41 @@ impl<'a> Checker<'a, '_> {
         {
             return known(t);
         }
-        let word = match self.syms.def(name)? {
-            Def::Var | Def::Const => return known(self.syms.global(name)?.clone()),
-            Def::Asset(k) => return Some(Ty::Asset(k).to_string()),
-            Def::Fn => "fn",
-            Def::Proc => "proc",
-            Def::Task => "task",
-            Def::Record => "record",
-            Def::Union => "union",
-            Def::Enum => "enum",
-            Def::Protocol => "protocol",
-            Def::Kind => "actor kind",
-            Def::Scene => "scene",
-            Def::Pool => "pool",
-            Def::Table => "table",
-            Def::Rng => "rng",
-            Def::Raster => "raster",
-            Def::Module => "module",
-            Def::Imported => return None,
-        };
-        Some(word.to_owned())
+        declared_kind(self.syms, name)
     }
+}
 
+/// What the top-level declaration `name` is, as a mismatch's `found` reads
+/// it: a global's type where it is known, an asset's type, else the word
+/// of its declaration (`proc`); None where it is not declared or its type
+/// is not known.
+pub(crate) fn declared_kind(syms: &Symbols<'_>, name: &str) -> Option<String> {
+    let word = match syms.def(name)? {
+        Def::Var | Def::Const => {
+            let t = syms.global(name)?;
+            return (*t != Ty::Unknown).then(|| t.to_string());
+        }
+        Def::Asset(k) => return Some(Ty::Asset(k).to_string()),
+        Def::Fn => "fn",
+        Def::Proc => "proc",
+        Def::Task => "task",
+        Def::Record => "record",
+        Def::Union => "union",
+        Def::Enum => "enum",
+        Def::Protocol => "protocol",
+        Def::Kind => "actor kind",
+        Def::Scene => "scene",
+        Def::Pool => "pool",
+        Def::Table => "table",
+        Def::Rng => "rng",
+        Def::Raster => "raster",
+        Def::Module => "module",
+        Def::Imported => return None,
+    };
+    Some(word.to_owned())
+}
+
+impl<'a> Checker<'a, '_> {
     /// D-TYPE-MISMATCH at `name`, which names `got` where `place` expects
     /// `want`.
     fn wrong_kind(&mut self, name: Name<'a>, want: &str, place: &str, got: &str, remedy: &str) {

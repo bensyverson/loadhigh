@@ -122,25 +122,14 @@ fn a_task_called_in_a_hole_is_task_without_await_without_a_fix() {
 
 /// The lexing this replaced looked only at bare names (rulings ▸
 /// Thirty-eighth round 1: "does not yet look at qualified calls").
+/// `sound.master` has no result, so the hole holds no value (D-NO-RESULT,
+/// rulings ▸ Forty-sixth round 9), and that is its one diagnostic: a call
+/// with no result is not D-PROC-IN-EXPRESSION as well (rulings ▸
+/// Forty-seventh round 1; this expected both before).
 #[test]
-fn a_qualified_proc_call_in_a_hole_is_proc_in_expression() {
+fn a_qualified_no_result_proc_call_in_a_hole_is_no_result_alone() {
     let src = show("use std.sound\n", "{sound.master(1, 2)}");
-    // `sound.master` has no result, so the hole holds no value as well
-    // (D-NO-RESULT, rulings ▸ Forty-sixth round 9).
-    let ds = checked(&src);
-    let codes: Vec<_> = ds.iter().map(|d| d.code.name()).collect();
-    assert_eq!(codes, ["D-NO-RESULT", "D-PROC-IN-EXPRESSION"], "{src}");
-    let d = &ds[1];
-    assert_eq!(
-        (d.primary.line as usize, d.primary.col as usize),
-        (3, col(&src, 3, "sound.master"))
-    );
-    assert!(
-        d.message
-            .ends_with("inside the expression {sound.master(1, 2)}"),
-        "{}",
-        d.message
-    );
+    let d = one(&src, "D-NO-RESULT", 3, "sound.master");
     assert!(d.fixes.is_empty(), "{:?}", d.fixes);
 }
 

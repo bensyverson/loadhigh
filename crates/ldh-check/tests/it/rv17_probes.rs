@@ -369,15 +369,19 @@ fn two_fixed_points_give_one_mismatch_in_either_item_order() {
 /// limit, not a slip: const_let.rs:117-124 takes only a `NameRef` callee.
 #[test]
 fn a_qualified_proc_in_a_hole_of_a_top_level_let_is_refused() {
+    // `sequencer.load` has no result: D-NO-RESULT, and not
+    // D-PROC-IN-EXPRESSION as well (rulings ▸ Forty-seventh round 1; this
+    // expected D-PROC-IN-EXPRESSION before), in a body and at top level.
     let body = "use std.sequencer\nproc q() {\n  text \"a {sequencer.load(1)}\" at (0, 0)\n}\n";
     assert_eq!(
-        of(body, "D-PROC-IN-EXPRESSION").len(),
-        1,
-        "{:#?}",
-        all(body)
+        all(body),
+        ["D-NO-RESULT: sequencer.load(1) has no result, so it is no value :3"]
     );
     let top = "use std.sequencer\nlet T: text = \"a {sequencer.load(1)}\"\n";
-    assert_eq!(of(top, "D-PROC-IN-EXPRESSION").len(), 1, "{:#?}", all(top));
+    assert_eq!(
+        all(top),
+        ["D-NO-RESULT: sequencer.load(1) has no result, so it is no value :2"]
+    );
 }
 
 /// A top-level `var`'s template with a proc in a hole: a body would refuse
@@ -394,13 +398,12 @@ fn holes_in_a_top_level_let_are_judged_as_built() {
     // An imported proc by its bare name, a proc inside a fn's argument, two
     // holes: each call is reported once, and nothing else.
     // `load` has no result: D-NO-RESULT as well (Forty-sixth round 9).
+    // A call with no result is that alone, not D-PROC-IN-EXPRESSION as well
+    // (rulings ▸ Forty-seventh round 1; this expected both before).
     let src = "use std.sequencer { load }\nlet T: text = \"a {load(1)}\"\n";
     assert_eq!(
         all(src),
-        [
-            "D-NO-RESULT: load(1) has no result, so it is no value :2",
-            "D-PROC-IN-EXPRESSION: load(1) is a proc call inside the expression {load(1)} :2"
-        ],
+        ["D-NO-RESULT: load(1) has no result, so it is no value :2"],
     );
     let src =
         "fn f(x: u8) -> u8 {\n  return x\n}\nlet T: text = \"{f(rand(0, 3))} {rand(0, 3)}\"\n";

@@ -51,7 +51,6 @@ fn with(body: &str) -> String {
 /// bits. `promote_by_assignment` joins the range of the local's current
 /// *type* (`u8`, 0 to 255) instead of its literals, which gives `i16`.
 #[test]
-#[ignore = "red: promote_by_assignment joins the u8 type's range, not the literals', so an i8 makes it i16"]
 fn an_i8_assigned_to_a_zero_local_makes_it_an_i8() {
     clean(&with("proc q() {\n  var d = 0\n  d = s\n  s = d\n}\n"));
 }
@@ -60,7 +59,6 @@ fn an_i8_assigned_to_a_zero_local_makes_it_an_i8() {
 /// `sign` is an `i8`, so `d * 0.5` is clean; an `i16` with `fx` is
 /// D-MIXED-WIDTH, which is what the wrong join yields today.
 #[test]
-#[ignore = "red: promote_by_assignment makes d an i16, so d * 0.5 is a false D-MIXED-WIDTH"]
 fn a_sign_kept_in_a_zero_local_multiplies_with_fx() {
     clean(&with(
         "proc q() {\n  var d = 0\n  d = sign(f)\n  f = d * 0.5\n}\n",
@@ -85,7 +83,6 @@ fn wider_typed_assignments_promote_as_ruled() {
 /// stays untyped for the rest of the item: the commonest counter is never
 /// typed, which no question records.
 #[test]
-#[ignore = "red: k = k + 1 reads k untyped, so no typed assignment is ever seen and k stays untyped"]
 fn a_counter_incremented_by_itself_is_typed() {
     let got = all(&with(
         "proc q() {\n  var k = 0\n  k = k + 1\n  let b: bool = k\n}\n",
@@ -200,7 +197,6 @@ fn sibling_locals_in_race_par_and_arms_are_apart() {
 /// beside `fx` was untyped, so few programs reached this remedy; now every
 /// `let step = 1` does. The remedy keeps the operands' order.
 #[test]
-#[ignore = "red: binary.rs mixed writes the integer operand first, so f - step's remedy is (step as fx) - f"]
 fn a_mixed_width_remedy_keeps_the_operands_order() {
     let ds = checked(&with(
         "proc q() {\n  let step = 1\n  f = f - step\n  f = f / n\n}\n",
@@ -226,7 +222,6 @@ fn a_mixed_width_remedy_keeps_the_operands_order() {
 /// trades one error for another. A no-result call has nothing to hoist, so
 /// D-PROC-IN-EXPRESSION beside D-NO-RESULT should carry no fix.
 #[test]
-#[ignore = "red: the hoisting fix of D-PROC-IN-EXPRESSION writes let p2 = p(), itself D-NO-RESULT"]
 fn a_no_result_proc_in_an_expression_offers_no_hoisting_fix() {
     let src = with(
         "proc p() {\n  n = 1\n}\nproc take(x: u8) {\n  n = x\n}\nproc q() {\n  take(p())\n}\n",
@@ -257,7 +252,6 @@ fn no_result_calls_as_statements_are_silent() {
 /// place says so (`write a value of v2, …`), the operand's place still
 /// sends the author to `as`.
 #[test]
-#[ignore = "red: a tuple operand's mismatch keeps the generic remedy, convert it (as)"]
 fn a_three_component_tuple_operand_offers_no_conversion() {
     let ds = checked(&with("proc t(q: v2) {\n  let r = q + (1, 2, 3)\n}\n"));
     assert_eq!(ds.len(), 1, "{:#?}", show(&ds));
@@ -303,7 +297,6 @@ fn palette_colors_are_exact_names_or_hex() {
 /// wording. Which code and wording fit is the user's call; this asserts
 /// only that the message does not deny the declaration.
 #[test]
-#[ignore = "red (wording a question for the user): palette_colors.rs says a declared name is not declared"]
 fn a_declared_name_as_a_color_is_not_called_undeclared() {
     let got = all(
         "palette p (white, lightgray, darkgray, black)\npalette q (white, p, darkgray, black)\n",
