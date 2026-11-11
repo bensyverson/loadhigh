@@ -5,7 +5,9 @@
 //! other name is D-UNKNOWN-NAME, as a `goto` naming no scene is. A scene may
 //! name several bands, and several may move one target, but two that give
 //! one target a value on the same line are D-RASTER-TARGET-TWICE: the
-//! picture would depend on which setting came first.
+//! picture would depend on which setting came first. One band named twice
+//! is the same code in its second wording, whatever its lines (review rv12
+//! L2).
 
 use std::collections::HashMap;
 
@@ -43,6 +45,12 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                     out.push(unknown(name.text, &near, span).with_item(label.clone()));
                     continue;
                 }
+                if let Some((_, at)) = shown.iter().find(|(earlier, _)| *earlier == name.text) {
+                    out.push(
+                        named_twice(scene_name, name.text, *at, span).with_item(label.clone()),
+                    );
+                    continue;
+                }
                 let band = &bands[name.text];
                 let clash = shown.iter().find_map(|(earlier, at)| {
                     let other = &bands[earlier];
@@ -74,6 +82,24 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
         }
     }
     out
+}
+
+/// D-RASTER-TARGET-TWICE's second wording: band `band`, first named at
+/// `first`, named again at `span` (review rv12 L2), whatever its lines.
+fn named_twice(scene: &str, band: &str, first: u32, span: ldh_diag::Span) -> Diagnostic {
+    let second = span.line.to_string();
+    Diagnostic::from_catalog_also(
+        Code::RasterTargetTwice,
+        span,
+        &[
+            ("scene", scene),
+            ("band", band),
+            ("first_line", &first.to_string()),
+            ("second_line", &second),
+        ],
+    )
+    .expect("08's second wording for D-RASTER-TARGET-TWICE")
+    .with_remedy(format!("delete one of the two raster {band} settings"))
 }
 
 /// D-UNKNOWN-NAME for `name`, with the nearest band names when any is near.

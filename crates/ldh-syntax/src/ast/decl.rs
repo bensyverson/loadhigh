@@ -263,8 +263,16 @@ impl<'a> Item<'a> {
             .and_then(|b| b.children().find_map(SpritesDecl::cast))
     }
 
-    /// An owner's `voices` settings, every one in order: a scene owns what
-    /// all of them name (open question 110).
+    /// An owner's `sprites cycle` settings, every one in order: a second
+    /// is D-SETTING-TWICE (rulings ▸ Fortieth round 10).
+    pub fn sprites_settings(&self) -> impl Iterator<Item = SpritesDecl<'a>> + 'a {
+        self.body_view()
+            .into_iter()
+            .flat_map(|b| b.children().filter_map(SpritesDecl::cast))
+    }
+
+    /// An owner's `voices` settings, every one in order; a second is
+    /// D-SETTING-TWICE (rulings ▸ Fortieth round 10, question 110).
     pub fn voices_settings(&self) -> impl Iterator<Item = VoicesDecl<'a>> + 'a {
         self.body_view()
             .into_iter()

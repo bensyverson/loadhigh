@@ -1,7 +1,6 @@
 //! Probes from the independent review (rv10) of 0f12cf1, the sound service:
-//! `voices`, D-VOICE-UNKNOWN and D-VOICES-UNDECLARED. Each is ignored and
-//! fails while the behavior it names is missing; run them with
-//! `cargo test -p ldh-check --test rv10_probes -- --ignored`.
+//! `voices`, D-VOICE-UNKNOWN and D-VOICES-UNDECLARED. Red until leaf
+//! `0QkMkq` fixed it.
 
 fn check_any(src: &str) -> Vec<(String, u32)> {
     let parses = [ldh_syntax::check("t.ldh", src)];
@@ -26,7 +25,6 @@ fn diags(src: &str) -> Vec<(String, u32)> {
 /// because `note_voice_call` runs only from `std_callee`, which sees only
 /// the `sound.f` spelling (crates/ldh-check/src/std_members.rs:64).
 #[test]
-#[ignore = "rv10: a call through `use std.sound { pulse }` is not counted"]
 fn a_selectively_imported_voice_call_is_voices_undeclared() {
     let src = "use std.sound { pulse, Tone }\nscene Title {\n  pulse(.one, Tone(), 0)\n  loop { yield }\n}\n";
     let got = diags(src);

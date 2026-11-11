@@ -11,7 +11,7 @@ use ldh_syntax::ast::{Arg, Node};
 
 use crate::arg_binding::{first_misplaced, param_for};
 use crate::builtins;
-use crate::check::Checker;
+use crate::check::{Checker, Owner};
 use crate::program::Resolution;
 use crate::symbols::{Def, FieldSig};
 use crate::ty::Ty;
@@ -53,6 +53,9 @@ impl<'a> Checker<'a, '_> {
     ) -> Ty {
         if name == "rand" {
             return self.rand_type(node, args, arg_types, rand_want);
+        }
+        if builtins::TEST_ONLY.contains(&name) && !matches!(self.owner, Owner::Test(_)) {
+            self.report_at(Code::TestOnly, node, &[("name", name)]);
         }
         match builtins::signature(name) {
             Some((params, ret)) => {

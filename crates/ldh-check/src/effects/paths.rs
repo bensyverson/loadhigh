@@ -147,10 +147,20 @@ impl Scope<'_, '_> {
                 ),
                 // An any/all predicate's element: a binder of the walk.
                 ("it", _, Some(t)) => (None, t.clone(), steps),
-                _ => match builtin_read(base) {
-                    None if steps.is_empty() => return (Vec::new(), Ty::Unknown),
-                    _ => return unknown(),
-                },
+                _ => {
+                    // A device's member the design types, `bg.pal`, is the
+                    // device's own state (04 §7 ▸ The background's palette).
+                    if let [Step::Field(f)] = steps
+                        && let Some(ty) = builtins::member(base, f)
+                        && let Some(device) = builtin_read(base)
+                    {
+                        return (vec![device], ty);
+                    }
+                    match builtin_read(base) {
+                        None if steps.is_empty() => return (Vec::new(), Ty::Unknown),
+                        _ => return unknown(),
+                    }
+                }
             },
         };
         let mut out: Vec<Storage> = root.into_iter().collect();

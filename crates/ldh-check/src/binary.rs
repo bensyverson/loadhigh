@@ -59,8 +59,7 @@ impl<'a> Checker<'a, '_> {
                 .is_some_and(|o| matches!(o, BinOp::Eq | BinOp::Ne))
             && let (Some(lhs @ Expr::Member(_)), Some(rhs)) = (innermost.lhs(), innermost.rhs())
         {
-            let r = self.expr(rhs);
-            self.expr_expecting(lhs, &r);
+            self.member_compared(innermost, lhs, rhs);
             return Ty::Bool;
         }
         let mut l = innermost.lhs().map_or(Ty::Unknown, |e| self.expr(e));
@@ -84,7 +83,7 @@ impl<'a> Checker<'a, '_> {
         // `m == .calm`: the member is typed against the left side.
         let comparing = b.op().is_some_and(|o| matches!(o, BinOp::Eq | BinOp::Ne));
         let r = match b.rhs() {
-            Some(e) if comparing => self.expr_expecting(e, &l),
+            Some(e) if comparing => self.compared(b, e, &l),
             Some(e) => self.expr(e),
             None => Ty::Unknown,
         };

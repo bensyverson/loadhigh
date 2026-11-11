@@ -58,6 +58,9 @@ impl<'a> Checker<'a, '_> {
                 if let [q, member] = path {
                     return self.qualifier_names_nothing(*q, *member);
                 }
+                if let Some(reported) = self.through_part_field(path) {
+                    return reported;
+                }
                 let (start, end) = (path[0].token.start, path[1].token.end());
                 let name = &self.parse.source()[start..end];
                 self.report_unknown(name, "", start, end);
@@ -73,6 +76,28 @@ impl<'a> Checker<'a, '_> {
         }
         self.unknown_member(members.name(), member);
         true
+    }
+
+    /// `lead.hat.bare` as a pattern, through the part's field where its
+    /// enum `lead.Hat` belongs (review rv11 L1): D-UNKNOWN-NAME for the
+    /// whole path, the enum's variant suggested. Some(true) when reported;
+    /// None where the middle segment is not a part's field.
+    fn through_part_field(&mut self, path: &[Name<'a>]) -> Option<bool> {
+        let [sprite, field, member] = path else {
+            return None;
+        };
+        let Ty::Enum(enum_name) = self.syms.sprite_member(sprite.text, field.text)? else {
+            return None;
+        };
+        let suggested = if self.has_member(Members::Enum(&enum_name), member.text) {
+            format!("{enum_name}.{}", member.text)
+        } else {
+            enum_name.clone()
+        };
+        let (start, end) = (sprite.token.start, member.token.end());
+        let written = &self.parse.source()[start..end];
+        self.report_unknown(written, &suggested, start, end);
+        Some(true)
     }
 
     /// `Mood.up` matched against a `Dir`: a qualified pattern whose type is

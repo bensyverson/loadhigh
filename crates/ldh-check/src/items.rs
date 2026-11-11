@@ -15,8 +15,7 @@ impl<'a> Checker<'a, '_> {
         let name = item.name().map_or("", |n| n.text);
         self.guarded.clear();
         self.spawned.clear();
-        self.scopes.clear();
-        self.push();
+        self.reset_scopes();
         match item.kind {
             ItemKind::Fn | ItemKind::Proc | ItemKind::Task => self.callable(item, name),
             ItemKind::Actor => {
@@ -60,6 +59,16 @@ impl<'a> Checker<'a, '_> {
                     let variant = v.name().map_or("", |n| n.text);
                     self.names_twice(&fields, &format!("variant {variant} of union {name}"));
                 }
+            }
+            ItemKind::Protocol => {
+                self.owner = Owner::Top;
+                self.label = format!("protocol {name}");
+                let fields: Vec<_> = item
+                    .proto_fields()
+                    .iter()
+                    .filter_map(|f| f.name())
+                    .collect();
+                self.names_twice(&fields, &format!("protocol {name}"));
             }
             ItemKind::Table => self.table(item, name),
             ItemKind::Use => self.use_path(item),
@@ -186,7 +195,12 @@ impl<'a> Checker<'a, '_> {
         };
         self.owner = Owner::Callable(name, def);
         self.label = format!("{word} {name}");
-        let params: Vec<_> = c.params().filter_map(|p| p.name()).collect();
+        // `_` is a discard, and may repeat (rulings ▸ Fortieth round 11).
+        let params: Vec<_> = c
+            .params()
+            .filter_map(|p| p.name())
+            .filter(|n| n.text != "_")
+            .collect();
         self.names_twice(&params, &format!("the parameters of {word} {name}"));
         for p in c.params() {
             let Some(pname) = p.name() else { continue };

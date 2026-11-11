@@ -4,7 +4,7 @@
 //! statement's receiver base is resolved here too, for the effect pass.
 
 use ldh_diag::Code;
-use ldh_syntax::ast::{Expr, Name, Node, Place, PlaceSeg};
+use ldh_syntax::ast::{Arg, CallStmt, Expr, Name, Node, Place, PlaceSeg};
 
 use crate::builtins;
 use crate::check::{Checker, LocalKind, Owner};
@@ -22,6 +22,16 @@ enum Seg<'s> {
     Index,
 }
 
+/// The steps of a place's receiver segments.
+fn steps_of<'s>(recv: &[PlaceSeg<'s>]) -> Vec<Seg<'s>> {
+    recv.iter()
+        .map(|s| match s {
+            PlaceSeg::Field(f) => Seg::Field(f.text),
+            PlaceSeg::Index(_) => Seg::Index,
+        })
+        .collect()
+}
+
 impl<'a> Checker<'a, '_> {
     /// Call statement place `p`, `recv.method`: checks a ring write
     /// through a read-only parameter.
@@ -30,13 +40,7 @@ impl<'a> Checker<'a, '_> {
         let (Some(base), Some((PlaceSeg::Field(m), recv))) = (p.base(), segs.split_last()) else {
             return;
         };
-        let steps: Vec<Seg<'_>> = recv
-            .iter()
-            .map(|s| match s {
-                PlaceSeg::Field(f) => Seg::Field(f.text),
-                PlaceSeg::Index(_) => Seg::Index,
-            })
-            .collect();
+        let steps = steps_of(recv);
         let text = p.0.text();
         let text = text.rsplit_once('.').map_or(text, |(t, _)| t);
         self.ring_write(base, &steps, m.text, p.0, text);
@@ -112,6 +116,50 @@ impl<'a> Checker<'a, '_> {
         };
         steps.reverse();
         self.ring_write(base, &steps, m.text, recv.syntax(), recv.syntax().text());
+    }
+
+    /// Call statement `c`, when it is `r.push(.Move)` on a ring of a union:
+    /// the argument is checked as a value of the ring's element type, so a
+    /// bare payload variant is D-ARG-COUNT as `r.push(Act.Move)` is (review
+    /// rv11 L5). Only that rule: push's argument is otherwise typed with no
+    /// expected type. A statement's, since push gives no value; run from
+    /// `stmt`, not `call`, whose frame a chain of nested calls repeats
+    /// (tests/depth.rs).
+    pub fn pushed_variant(&mut self, c: CallStmt<'a>) {
+        let Some(p) = c.callee() else { return };
+        let segs = p.segments();
+        let (Some(base), Some((PlaceSeg::Field(m), recv))) = (p.base(), segs.split_last()) else {
+            return;
+        };
+        if m.text != "push" {
+            return;
+        }
+        let steps = steps_of(recv);
+        let args: Vec<Arg<'a>> = c.args().collect();
+        let Some(mut ty) = self
+            .local(base.text)
+            .map(|l| l.ty.clone())
+            .or_else(|| self.owner_field(base.text))
+            .or_else(|| self.syms.global(base.text).cloned())
+        else {
+            return;
+        };
+        for s in steps {
+            ty = match s {
+                Seg::Field(f) => self.member_type(&ty, f),
+                Seg::Index => match ty {
+                    Ty::Array(t, _) | Ty::Ring(t, _) => *t,
+                    _ => Ty::Unknown,
+                },
+            };
+        }
+        let Ty::Ring(elem, _) = ty else { return };
+        if let [arg] = args.as_slice()
+            && let Some(Expr::Member(v)) = arg.value()
+            && let Some(name) = v.name()
+        {
+            self.bare_variant_value(v.syntax(), &elem, name);
+        }
     }
 
     /// Method `m` of the path `base` then `steps`, at `at` (whose source,

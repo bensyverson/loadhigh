@@ -41,6 +41,34 @@ impl<'a> Checker<'a, '_> {
         }
     }
 
+    /// Records the single kinds whose `alive` a condition tests on every
+    /// path into its block: the condition or a conjunct of it.
+    pub fn collect_guards(&mut self, e: Expr<'a>) {
+        match e {
+            Expr::Field(f) if f.name().is_some_and(|n| n.text == "alive") => {
+                if let Some(Expr::Name(n)) = f.base()
+                    && let Some(name) = n.name()
+                {
+                    self.guarded.push(name.text);
+                }
+            }
+            Expr::Binary(b) if b.op() == Some(ldh_syntax::ast::BinOp::And) => {
+                if let Some(l) = b.lhs() {
+                    self.collect_guards(l);
+                }
+                if let Some(r) = b.rhs() {
+                    self.collect_guards(r);
+                }
+            }
+            Expr::Paren(p) => {
+                if let Some(i) = p.inner() {
+                    self.collect_guards(i);
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// The type of member `name` of a value of type `base`.
     pub fn member_type(&self, base: &Ty, name: &str) -> Ty {
         let find = |fields: &[crate::symbols::FieldSig<'_>]| {

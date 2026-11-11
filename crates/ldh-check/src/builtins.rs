@@ -106,6 +106,11 @@ pub const CALLABLES: &[&str] = &[
     "scroll_y_at",
 ];
 
+/// The test observables, read only in a `test` block (D-TEST-ONLY; rulings
+/// ▸ Fortieth round 7). `show_at` lands with the `show` raster target
+/// (05-kernel-rogue.md) and is no callable until then.
+pub const TEST_ONLY: &[&str] = &["scroll_x_at", "scroll_y_at", "shown", "played", "show_at"];
+
 /// The parameters and result of a built-in whose signature is fixed (05 ▸
 /// Math tables, 07 ▸ Tests), so its arguments are typed and counted as a
 /// declared callable's are; None for the rest, whose rules are
@@ -119,6 +124,16 @@ pub fn signature(name: &str) -> Option<(Vec<FieldSig<'static>>, Ty)> {
     };
     let angle = Ty::Int(IntTy::U8);
     Some(match name {
+        // `dirs` is a power of two up to 256, so a u16 (ldh-tables' trig.rs).
+        "aim" => (
+            vec![
+                param("from", Ty::V2),
+                param("to", Ty::V2),
+                param("speed", Ty::Fx),
+                param("dirs", Ty::Int(IntTy::U16)),
+            ],
+            Ty::Vel2,
+        ),
         "rotated" => (vec![param("v", Ty::Vel2), param("by", angle)], Ty::Vel2),
         "angle_of" => (vec![param("v", Ty::Vel2)], angle),
         "scroll_x_at" | "scroll_y_at" => (vec![param("line", angle.clone())], angle),

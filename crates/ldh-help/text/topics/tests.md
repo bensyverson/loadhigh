@@ -65,5 +65,5 @@ test T2 "gold never goes below zero" in Shop {
 }
 ```
 
-Codes: D-SAV-SPELLING
+Codes: D-SAV-SPELLING, D-TEST-ONLY
 See also: input, saving, raster

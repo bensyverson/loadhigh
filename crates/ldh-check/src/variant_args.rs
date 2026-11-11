@@ -104,11 +104,33 @@ impl<'a> Checker<'a, '_> {
     /// payload's fields that have no default, as `.Move()` would be. A
     /// variant whose every field has a default is whole bare.
     pub(crate) fn bare_variant_value(&mut self, node: Node<'a>, want: &Ty, name: Name<'a>) {
+        if self.quiet_payload {
+            return;
+        }
         if let Some((callee, fields)) = self.variant_fields(want, Some(name))
             && !fields.is_empty()
         {
             self.arg_count(node, &callee, &fields, &[]);
         }
+    }
+
+    /// Types `e` against `want` with [`Checker::quiet_payload`] set.
+    pub(crate) fn expr_quietly(&mut self, e: Expr<'a>, want: &Ty) -> Ty {
+        let was = std::mem::replace(&mut self.quiet_payload, true);
+        let ty = self.expr_expecting(e, want);
+        self.quiet_payload = was;
+        ty
+    }
+
+    /// The union `Q` when `f` is `Q.V` and `Q` names a union here (not a
+    /// local or field named like it).
+    pub(crate) fn qualifying_union(&self, f: ldh_syntax::ast::FieldExpr<'a>) -> Option<&'a str> {
+        let Some(Expr::Name(n)) = f.base() else {
+            return None;
+        };
+        let q = n.name()?.text;
+        let shadowed = self.local(q).is_some() || self.owner_field(q).is_some();
+        (!shadowed && self.syms.def(q) == Some(Def::Union)).then_some(q)
     }
 
     /// `Action.Heal(target: t)`: a variant written with its union's name,

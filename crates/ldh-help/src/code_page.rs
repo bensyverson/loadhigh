@@ -74,6 +74,23 @@ const EXAMPLES: &[(&str, &str)] = &[
         include_str!("../text/codes/D-VOICES-UNDECLARED.md"),
     ),
     (
+        "D-UNION-EQUALITY",
+        include_str!("../text/codes/D-UNION-EQUALITY.md"),
+    ),
+    ("D-TEST-ONLY", include_str!("../text/codes/D-TEST-ONLY.md")),
+    (
+        "D-TABLE-PAYLOAD-UNION",
+        include_str!("../text/codes/D-TABLE-PAYLOAD-UNION.md"),
+    ),
+    (
+        "D-SETTING-TWICE",
+        include_str!("../text/codes/D-SETTING-TWICE.md"),
+    ),
+    (
+        "D-TYPE-AS-VALUE",
+        include_str!("../text/codes/D-TYPE-AS-VALUE.md"),
+    ),
+    (
         "W-PARTS-SHARED",
         include_str!("../text/codes/W-PARTS-SHARED.md"),
     ),

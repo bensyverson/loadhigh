@@ -676,6 +676,12 @@ def _bare_payload_pattern(tree):
     return head + f"write {fix} to ignore it (ldh fix writes it), or bind the fields"
 
 
+def _starts_a_name(ch):
+    """Whether `ch` can start a name: an ASCII letter, digit or `_`, as ldh-syntax's lexer
+    reads one (`str.isalnum` alone takes `é`, which starts no token there)."""
+    return ch == "_" or (ch.isascii() and ch.isalnum())
+
+
 def check_code(parser, code):
     """Parse one program and run the post-parse checks; return None on success or
     `line:col: message`."""
@@ -694,11 +700,11 @@ def check_code(parser, code):
         history = getattr(e, "token_history", None) or []
         # A word after the keyword is a malformed declaration (`hud left 1`), not a name.
         bad = str(getattr(e, "char", "") or getattr(e, "token", "") or "")[:1]
-        if history and _is_scene_decl_keyword(history[-1]) and not (bad.isalnum() or bad == "_"):
+        if history and _is_scene_decl_keyword(history[-1]) and not _starts_a_name(bad):
             k = history[-1]
             return str(ReservedWordError(Tok(k.type, k.value, k.line, k.column)))
         k = _raster_setting_word(e)
-        if k is not None and not (bad.isalnum() or bad == "_"):
+        if k is not None and not _starts_a_name(bad):
             return str(ReservedWordError(Tok(k.type, k.value, k.line, k.column)))
         # A reserved word stopped the parse: D-RESERVED-NAME only where a name could stand,
         # as ldh-syntax gives it (`wait press if` is D-SYNTAX: no name follows `press`).

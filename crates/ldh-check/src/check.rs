@@ -61,6 +61,10 @@ pub(crate) struct Checker<'a, 's> {
     pub owner: Owner<'a>,
     pub label: String,
     pub scopes: Vec<Vec<(&'a str, Local)>>,
+    /// Each scope's names, to the index of the latest binding in `scopes`:
+    /// a lookup or a twice-bound test that scanned the scope made a body of
+    /// n locals cost n squared (tests/review_probes3.rs).
+    scope_names: Vec<std::collections::HashMap<&'a str, usize>>,
     /// How deep the expression being typed is (expr.rs).
     pub depth: usize,
     /// The expected type handed to the next `rand` call (implicit.rs).
@@ -72,6 +76,11 @@ pub(crate) struct Checker<'a, 's> {
     /// Typing a top-level `let`'s initializer, which is evaluated at
     /// compile time, so an array rule in it is not a fill (array_rule.rs).
     pub top_let: bool,
+    /// Typing a value whose bare payload variant is reported otherwise: a
+    /// side of a union's refused `==` (D-UNION-EQUALITY), a variant of
+    /// another type than the context's (D-TYPE-MISMATCH), a cell of a
+    /// refused column; `bare_variant_value` says nothing (variant_args.rs).
+    pub quiet_payload: bool,
 }
 
 impl<'a, 's> Checker<'a, 's> {
@@ -91,11 +100,13 @@ impl<'a, 's> Checker<'a, 's> {
             owner: Owner::Top,
             label: String::new(),
             scopes: Vec::new(),
+            scope_names: Vec::new(),
             depth: 0,
             rand_want: None,
             guarded: Vec::new(),
             spawned: Vec::new(),
             top_let: false,
+            quiet_payload: false,
         }
     }
 
@@ -132,28 +143,50 @@ impl<'a, 's> Checker<'a, 's> {
 
     // ---- scopes -----------------------------------------------------------
 
+    /// One empty scope, an item's outermost.
+    pub fn reset_scopes(&mut self) {
+        self.scopes.clear();
+        self.scope_names.clear();
+        self.push();
+    }
+
     pub fn push(&mut self) {
         self.scopes.push(Vec::new());
+        self.scope_names.push(Default::default());
     }
 
     pub fn pop(&mut self) {
         self.scopes.pop();
+        self.scope_names.pop();
     }
 
     pub fn local(&self, name: &str) -> Option<&Local> {
         self.scopes
             .iter()
+            .zip(&self.scope_names)
             .rev()
-            .flat_map(|s| s.iter().rev())
-            .find(|(n, _)| *n == name)
-            .map(|(_, l)| l)
+            .find_map(|(scope, names)| names.get(name).map(|&i| &scope[i].1))
     }
 
     /// Binds a local, refusing a name that shadows a field of the enclosing
-    /// owner or a built-in.
+    /// owner or a built-in, or one this scope already binds (D-MEMBER-TWICE;
+    /// a callable's parameters are its own check, items.rs).
     pub fn bind(&mut self, name: ldh_syntax::ast::Name<'a>, decl: &str, local: Local) {
         let (start, end) = (name.token.start, name.token.end());
         if name.text != "_" {
+            let twice = self
+                .scope_names
+                .last()
+                .is_some_and(|names| names.contains_key(name.text));
+            if twice && !matches!(local.kind, LocalKind::Param { .. }) {
+                let owner = format!("one scope of {}", self.label);
+                self.report(
+                    Code::MemberTwice,
+                    start,
+                    end,
+                    &[("member", name.text), ("owner", &owner)],
+                );
+            }
             if self.owner_field(name.text).is_some() {
                 self.report(Code::ShadowsField, start, end, &[("name", name.text)]);
             } else if self.guards(name.text) {
@@ -165,7 +198,8 @@ impl<'a, 's> Checker<'a, 's> {
                 );
             }
         }
-        if let Some(scope) = self.scopes.last_mut() {
+        if let (Some(scope), Some(names)) = (self.scopes.last_mut(), self.scope_names.last_mut()) {
+            names.insert(name.text, scope.len());
             scope.push((name.text, local));
         }
     }
@@ -288,6 +322,7 @@ impl<'a, 's> Checker<'a, 's> {
                 if let Some(callee) = c.callee() {
                     self.call(c.0, Some(callee), None, c.args().collect());
                 }
+                self.pushed_variant(c);
             }
             Stmt::If(i) => {
                 for (cond, block) in i.branches() {
@@ -412,34 +447,6 @@ impl<'a, 's> Checker<'a, 's> {
             self.handler(Handler(c));
         } else {
             self.descend(c);
-        }
-    }
-
-    /// Records the single kinds whose `alive` a condition tests on every
-    /// path into its block: the condition or a conjunct of it.
-    pub fn collect_guards(&mut self, e: Expr<'a>) {
-        match e {
-            Expr::Field(f) if f.name().is_some_and(|n| n.text == "alive") => {
-                if let Some(Expr::Name(n)) = f.base()
-                    && let Some(name) = n.name()
-                {
-                    self.guarded.push(name.text);
-                }
-            }
-            Expr::Binary(b) if b.op() == Some(ldh_syntax::ast::BinOp::And) => {
-                if let Some(l) = b.lhs() {
-                    self.collect_guards(l);
-                }
-                if let Some(r) = b.rhs() {
-                    self.collect_guards(r);
-                }
-            }
-            Expr::Paren(p) => {
-                if let Some(i) = p.inner() {
-                    self.collect_guards(i);
-                }
-            }
-            _ => {}
         }
     }
 }

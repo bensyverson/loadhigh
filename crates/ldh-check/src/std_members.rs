@@ -38,8 +38,10 @@ impl<'a> Checker<'a, '_> {
         let (base, member, base_node) = match (place, callee) {
             (Some(p), _) => match (p.base(), p.segments().as_slice()) {
                 (Some(b), [PlaceSeg::Field(m)]) => (b, *m, None),
+                (Some(b), []) => return self.imported_callee(b),
                 _ => return None,
             },
+            (None, Some(Expr::Name(n))) => return self.imported_callee(n.name()?),
             (None, Some(Expr::Field(f))) => match (f.base(), f.name()) {
                 (Some(Expr::Name(n)), Some(m)) => (n.name()?, m, Some(n.0)),
                 _ => return None,
@@ -69,6 +71,25 @@ impl<'a> Checker<'a, '_> {
                 Some(None)
             }
         }
+    }
+
+    /// A callee `f` that `use std.m { f }` brought, untyped (03 ▸ Scopes
+    /// and names): counted as `m.f` toward D-VOICES-UNDECLARED, the one
+    /// rule that reads it (leaf `0QkMkq`). Always None, so the call stays
+    /// untyped.
+    fn imported_callee(&mut self, name: Name<'a>) -> Option<Option<&'a str>> {
+        if self.local(name.text).is_some()
+            || self.owner_field(name.text).is_some()
+            || self.syms.def(name.text) != Some(Def::Imported)
+        {
+            return None;
+        }
+        let module = *self.syms.imports.get(name.text)?;
+        self.syms.std_module(module)?;
+        if let Some((q, _)) = self.syms.std_member(module, name.text) {
+            self.note_voice_call(q, name.token.start, name.token.end());
+        }
+        None
     }
 
     /// D-UNKNOWN-NAME for `module.member`, from `start` to the member's end.

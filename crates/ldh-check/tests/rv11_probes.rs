@@ -1,6 +1,7 @@
-//! Review rv11 of d090267, checker side. Each probe is ignored and fails as
-//! the code stands; it asserts the behavior a fix should give, so it is the
-//! fix's red test. Helpers follow rv9_fixes.rs.
+//! Review rv11 of d090267, checker side: six probes, red until leaf
+//! `Vi7kd0` fixed them. L2 and L4 are rewritten to rulings ▸ Fortieth round
+//! 2 and 13, which replaced what the reviewer asked for. Helpers follow
+//! rv9_fixes.rs.
 
 use ldh_diag::Diagnostic;
 
@@ -37,7 +38,6 @@ const ACT: &str = "union Act { Idle, Move(by: i8) }\nenum Mode { Move, Stop }\n"
 /// the `Qualifier::Untyped` arm for a three-part path, reports the first
 /// two segments with `report_unknown` whatever they name.
 #[test]
-#[ignore = "rv11 L1: lead.hat.bare as a pattern says the declared part lead.hat is not declared"]
 fn a_pattern_through_the_parts_field_does_not_call_the_part_undeclared() {
     let src = format!(
         "{LEAD}proc p() {{\n  match lead.hat {{\n    lead.hat.bare => {{}}\n    _ => {{}}\n  }}\n}}\n"
@@ -60,14 +60,21 @@ fn a_pattern_through_the_parts_field_does_not_call_the_part_undeclared() {
 /// the slip is the comparison (`a is .Move`). Cause: binary.rs types the
 /// right side with `expr_expecting(e, &l)`, and implicit.rs
 /// `expecting_inner` now runs `bare_variant_value` for every
-/// `Expr::Member` against a union.
+/// `Expr::Member` against a union. Rulings ▸ Fortieth round 2 refuse `==`
+/// on a union outright: each comparison is D-UNION-EQUALITY, whose remedy
+/// is the `is` test, and nothing else.
 #[test]
-#[ignore = "rv11 L2: a == .Move is D-ARG-COUNT, whose remedy keeps the illegal union =="]
 fn comparing_a_union_with_a_bare_payload_variant_is_not_an_arg_count() {
     let src = format!(
         "{ACT}proc p(a: Act) {{\n  if a == .Move {{\n  }}\n  if a == Act.Move {{\n  }}\n}}\n"
     );
     assert!(of(&src, "D-ARG-COUNT").is_empty(), "{:?}", all(&src));
+    let ds = of(&src, "D-UNION-EQUALITY");
+    assert_eq!(ds.len(), 2, "{:?}", all(&src));
+    assert_eq!(
+        ds[0].remedy.as_deref(),
+        Some("write a is .Move, or match on a to read its payload")
+    );
 }
 
 /// rv11 L3. `var m: Mode = Act.Move`, a variant of the wrong type, gets
@@ -77,7 +84,6 @@ fn comparing_a_union_with_a_bare_payload_variant_is_not_an_arg_count() {
 /// Cause: members.rs `field` runs `bare_variant_value` against the
 /// variant's own union, without asking what the context expects.
 #[test]
-#[ignore = "rv11 L3: a payload variant of the wrong type reports D-ARG-COUNT beside the mismatch"]
 fn a_bare_payload_variant_of_another_type_reports_the_mismatch_alone() {
     let src = format!("{ACT}proc p() {{\n  var m: Mode = Act.Move\n}}\n");
     assert_eq!(
@@ -92,12 +98,15 @@ fn a_bare_payload_variant_of_another_type_reports_the_mismatch_alone() {
 /// the call remedy `pass one argument per parameter`, which no cell can
 /// follow. Cause: table.rs `cell` types a `.member` cell through
 /// `expr_expecting`, which reaches implicit.rs `bare_variant_value`; the
-/// remedy is variant_args.rs `arg_count`'s.
+/// remedy is variant_args.rs `arg_count`'s. Rulings ▸ Fortieth round 13: a
+/// table column may not hold a union with a payload, so the column is
+/// D-TABLE-PAYLOAD-UNION, whose remedy a table can follow, and its cells say
+/// nothing more.
 #[test]
-#[ignore = "rv11 L4: a table cell's bare payload variant gets a remedy a cell cannot follow"]
 fn a_payload_variant_in_a_table_cell_gets_a_remedy_a_cell_can_follow() {
     let src = format!("{ACT}record R {{ a: Act }}\ntable rows: R (a) {{ ONE: .Move }}\n");
-    let ds = of(&src, "D-ARG-COUNT");
+    assert!(of(&src, "D-ARG-COUNT").is_empty(), "{:?}", all(&src));
+    let ds = of(&src, "D-TABLE-PAYLOAD-UNION");
     assert_eq!(ds.len(), 1, "{:?}", all(&src));
     let remedy = ds[0].remedy.clone().unwrap_or_default();
     assert!(!remedy.starts_with("pass one argument"), "{remedy}");
@@ -109,7 +118,6 @@ fn a_payload_variant_in_a_table_cell_gets_a_remedy_a_cell_can_follow() {
 /// `bare_variant_value`. The two spellings of one variant should check
 /// alike (03 ▸ Unions: written like an enum member).
 #[test]
-#[ignore = "rv11 L5: r.push(.Move) is silent where r.push(Act.Move) is D-ARG-COUNT"]
 fn a_bare_payload_variant_pushed_on_a_ring_is_refused_in_both_spellings() {
     let src = format!(
         "{ACT}proc p() {{\n  var r: ring<Act, 4> = []\n  r.push(.Move)\n  r.push(Act.Move)\n}}\n"
@@ -124,7 +132,6 @@ fn a_bare_payload_variant_pushed_on_a_ring_is_refused_in_both_spellings() {
 /// `names_twice` for unions, callables and owners, never over a
 /// protocol's fields.
 #[test]
-#[ignore = "rv11 L6: a protocol's field named twice is accepted"]
 fn a_protocols_field_named_twice_is_refused() {
     let src = "protocol Hp { hp: u8, hp: u8 }\nactor K: Hp 8x8 {\n  hp: u8 = 3\n  wait 1\n}\npool ks: K[2]\n";
     assert_eq!(of(src, "D-MEMBER-TWICE").len(), 1, "{:?}", all(src));

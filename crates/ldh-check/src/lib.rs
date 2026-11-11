@@ -58,6 +58,7 @@ mod symbols;
 mod table;
 mod task_copy;
 pub mod ty;
+mod union_eq;
 mod variant_args;
 mod voices;
 mod write;

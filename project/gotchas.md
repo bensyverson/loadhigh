@@ -112,7 +112,7 @@ A commit that followed a one-line change in `crates/ldh-diag` ran past the Bash 
 
 ## 2026-11-10 — One more call in ldh-check's `Checker::call` overflows `tests/depth.rs`
 
-Adding a single helper call (with an `Option::flatten`) to the body of `Checker::call` in `crates/ldh-check/src/expr.rs` made `right_nested_calls_and_sums_check` abort with a stack overflow in debug builds, even with the helper `#[inline(never)]`: `call` recurses once per nested call, so its own frame is the budget. Put per-call bookkeeping in a callee that already runs out of line (`std_callee` in `std_members.rs`, leaf `5vUXyz`), not in `call`, and run `cargo test -p ldh-check --test depth` after touching it.
+Adding a single helper call (with an `Option::flatten`) to the body of `Checker::call` in `crates/ldh-check/src/expr.rs` made `right_nested_calls_and_sums_check` abort with a stack overflow in debug builds, even with the helper `#[inline(never)]`: `call` recurses once per nested call, so its own frame is the budget. Put per-call bookkeeping in a callee that already runs out of line (`std_callee` in `std_members.rs`, leaf `5vUXyz`), not in `call`, and run `cargo test -p ldh-check --test depth` after touching it. Debug builds do not inline, so `#[inline(never)]` changes nothing: what costs is any new temporary in the body of a function on the nested-call cycle (`call`, `expecting_inner`, `binary_level`). Leaf `pdoED6` overflowed `g(g(…))` 600 deep by passing one more argument, `&args`, from `call` to an existing callee, and fixed it by running the check from `stmt` instead; a match arm that only forwards to a helper (`Expr::Field(f) => self.helper(f, want)?`) fit.
 
 ## 2026-11-10 — The Rust parser's `nth` sees past a pending TERM, `at` and `eat` do not
 

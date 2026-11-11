@@ -456,7 +456,9 @@ catalog! {
     RasterTargetTwice = "D-RASTER-TARGET-TWICE", Never,
         "scene {scene} gives {target} two values on lines {lines}: band {first} at :{first_line} and band {second} at :{second_line}",
         "move one band's lines off the other's, or merge them into one band",
-        [("scene", "Race"), ("target", "scroll.x"), ("lines", "72..96"), ("first", "road"), ("first_line", "40"), ("second", "sway"), ("second_line", "41")];
+        [("scene", "Race"), ("target", "scroll.x"), ("lines", "72..96"), ("first", "road"), ("first_line", "40"), ("second", "sway"), ("second_line", "41")],
+        also "scene {scene} names band {band} twice, at :{first_line} and :{second_line}",
+        [("scene", "Race"), ("band", "road"), ("first_line", "40"), ("second_line", "41")];
     UnknownTarget = "D-UNKNOWN-TARGET", Never,
         "{kind} {name}: {target} is not a target; nearest: {nearest}",
         "use a target name: {valid}",
@@ -557,6 +559,26 @@ catalog! {
         "scene {scene} does not own {voice}, which {call} plays",
         "add {voice} to {scene}'s voices, or make the call only in a scene that declares it",
         [("scene", "Title"), ("voice", "pulse2"), ("call", "sound.pulse")];
+    UnionEquality = "D-UNION-EQUALITY", Never,
+        "{expr} compares union {ty} with {op}; a union is tested with is or match",
+        "write {test}, or match on {subject} to read its payload",
+        [("expr", "a == .Idle"), ("ty", "Act"), ("op", "=="), ("test", "a is .Idle"), ("subject", "a")];
+    TestOnly = "D-TEST-ONLY", Never,
+        "{name} is read only in a test block",
+        "move the expect into a test, or keep the value in a var the test reads",
+        [("name", "scroll_x_at")];
+    TablePayloadUnion = "D-TABLE-PAYLOAD-UNION", Never,
+        "column {column} of table {table} is {ty}, a union with a payload, which a table may not hold",
+        "keep the variant in an enum column and its payload in columns of their own",
+        [("column", "act"), ("table", "foes"), ("ty", "Action")];
+    SettingTwice = "D-SETTING-TWICE", Never,
+        "scene {scene} has a second {setting} line; the first is at :{line}",
+        "merge them into one {setting} line",
+        [("scene", "Stage"), ("setting", "voices"), ("line", "12")];
+    TypeAsValue = "D-TYPE-AS-VALUE", Never,
+        "{name} is the {kind} {name}, a type, not a value",
+        "write one of its {what}, {example}",
+        [("name", "Mood"), ("kind", "enum"), ("what", "members"), ("example", "Mood.calm")];
 
     InexactLiteral = "W-INEXACT-LITERAL", Always,
         "{literal} is not exact in {ty}; using {value} ({num}/256); neighbor {neighbor} ({neighbor_num}/256)",

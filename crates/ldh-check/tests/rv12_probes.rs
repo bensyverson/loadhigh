@@ -1,7 +1,6 @@
 //! Probes from review rv12 of 35bfe6d (the Twenty-sixth round's six names,
-//! checker side). Each is ignored and fails when run with `-- --ignored`:
-//! it asserts what the design or the rulings say, which the checker does
-//! not yet do.
+//! checker side). Each was red until leaf `W60lgB` fixed it: it asserts
+//! what the design or the rulings say. More cases are in rv12_fixes.rs.
 
 fn parse_ok(src: &str) -> ldh_syntax::Parse {
     let parse = ldh_syntax::check("t.ldh", src);
@@ -30,7 +29,6 @@ const PALS: &str = "palette plain (white, lightgray, darkgray, black)\npalette i
 /// background. The twenty_sixth_round and reva05 tests that pin this pass
 /// for that reason.
 #[test]
-#[ignore = "rv12: bg.pal is an unknown place to the effect pass"]
 fn a_fn_writing_bg_pal_is_impure_as_a_screen_write() {
     let got = diags(&format!(
         "{PALS}fn w() -> u8 {{\n  bg.pal = plain\n  return 1\n}}\n"
@@ -48,7 +46,6 @@ fn a_fn_writing_bg_pal_is_impure_as_a_screen_write() {
 /// `bg.pal = plain` has incomplete facts, as if it wrote through an
 /// unknown reference, while a proc calling `clear(bg)` is complete.
 #[test]
-#[ignore = "rv12: bg.pal is an unknown place to the effect pass"]
 fn a_proc_writing_bg_pal_has_complete_effects() {
     let src = format!("{PALS}proc w() {{\n  bg.pal = plain\n}}\nproc c() {{\n  clear(bg)\n}}\n");
     let parses = [parse_ok(&src)];
@@ -66,7 +63,6 @@ fn a_proc_writing_bg_pal_has_complete_effects() {
 /// `RUN_TIME_BUILTINS`, and `bg.pal` is new in 35bfe6d. (`let X = ticks`
 /// and `let X = camera.x` are refused.)
 #[test]
-#[ignore = "rv12: a top-level let may read bg.pal"]
 fn a_top_level_let_reading_bg_pal_is_not_constant() {
     let got = diags(&format!(
         "{PALS}let START: palette = bg.pal\nscene S {{\n  wait 1\n}}\nstart S\n"
@@ -82,7 +78,6 @@ fn a_top_level_let_reading_bg_pal_is_not_constant() {
 /// the same. raster.rs finds a clash only through a shared line, so a band
 /// with no `lines` items (which parses) named twice is clean.
 #[test]
-#[ignore = "rv12: a band with no lines named twice is clean"]
 fn one_band_with_no_lines_named_twice_is_target_twice() {
     let got =
         diags("raster a scroll.x {\n}\nscene S {\n  raster a\n  raster a\n  wait 1\n}\nstart S\n");
@@ -97,7 +92,6 @@ fn one_band_with_no_lines_named_twice_is_target_twice() {
 /// body; question 121 files the placement as open, with "allow them
 /// anywhere" among its options.
 #[test]
-#[ignore = "rv12: the ruled test-only rule is not built"]
 fn scroll_x_at_outside_a_test_is_refused() {
     let got = diags("scene S {\n  let x: u8 = scroll_x_at(3)\n  wait 1\n}\nstart S\n");
     assert!(!got.is_empty(), "scroll_x_at in a scene body is clean");

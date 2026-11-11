@@ -109,13 +109,16 @@ fn bands_on_one_target_that_share_a_line_are_target_twice() {
     );
 }
 
+/// The second wording since leaf `W60lgB` (08 ▸ D-RASTER-TARGET-TWICE,
+/// Revision 37): one band named twice is that slip whatever its lines, so
+/// it is no longer found through the lines it shares with itself.
 #[test]
 fn one_band_named_twice_is_target_twice() {
     expect(
         &race("  raster sway\n  raster sway\n"),
         "D-RASTER-TARGET-TWICE",
         17,
-        "scroll.x two values on lines 16..96",
+        "scene Race names band sway twice, at :16 and :17",
     );
 }
 

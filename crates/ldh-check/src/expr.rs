@@ -292,6 +292,7 @@ impl<'a> Checker<'a, '_> {
                 _ => Ty::Unknown,
             },
             Def::Asset(k) => Ty::Asset(k),
+            Def::Enum | Def::Union => self.type_as_value(def, name),
             _ => Ty::Unknown,
         }
     }

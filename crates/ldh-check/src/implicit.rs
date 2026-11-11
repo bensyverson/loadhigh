@@ -113,6 +113,7 @@ impl<'a> Checker<'a, '_> {
                 _ => return None,
             },
             Expr::Name(n) => self.bare_member(n.name()?, want)?,
+            Expr::Field(f) => self.variant_of_another_type(f, want)?,
             Expr::Paren(p) => match p.inner() {
                 Some(inner) => self.expr_expecting(inner, want),
                 None => Ty::Unknown,
@@ -146,6 +147,27 @@ impl<'a> Checker<'a, '_> {
             Expr::Rule(r) => self.array_rule(r, want),
             _ => return None,
         })
+    }
+
+    /// `var m: Mode = Act.Move`: a variant of another type than the
+    /// context's is that mismatch alone (the caller's), not also a missing
+    /// payload (review rv11 L3). Its type; None for any other field access,
+    /// typed as usual. Out of line: this runs once per nested call
+    /// (tests/depth.rs).
+    #[inline(never)]
+    fn variant_of_another_type(
+        &mut self,
+        f: ldh_syntax::ast::FieldExpr<'a>,
+        want: &Ty,
+    ) -> Option<Ty> {
+        let u = self.qualifying_union(f)?;
+        if !want.is_known() || Members::of(want).is_some_and(|m| m.name() == u) {
+            return None;
+        }
+        let was = std::mem::replace(&mut self.quiet_payload, true);
+        let ty = self.expr(Expr::Field(f));
+        self.quiet_payload = was;
+        Some(ty)
     }
 
     /// `.name` against `want`: the type when `want` names an enum or union
@@ -333,6 +355,43 @@ impl<'a> Checker<'a, '_> {
             ],
         );
         self.out.diags.push(d);
+    }
+
+    /// D-TYPE-AS-VALUE: enum or union `name` written alone where a value
+    /// stands (rulings ▸ Fortieth round 14); Unknown. Out of line, so the
+    /// frame of the recursion over expressions stays small (tests/depth.rs).
+    #[inline(never)]
+    pub fn type_as_value(&mut self, def: Def, name: Name<'a>) -> Ty {
+        let (kind, what, first) = match def {
+            Def::Enum => (
+                "enum",
+                "members",
+                self.syms
+                    .enum_members(name.text)
+                    .and_then(|m| m.first().copied()),
+            ),
+            _ => (
+                "union",
+                "variants",
+                self.syms
+                    .unions
+                    .get(name.text)
+                    .and_then(|vs| vs.first().map(|v| v.name)),
+            ),
+        };
+        let example = format!("{}.{}", name.text, first.unwrap_or("…"));
+        self.report(
+            Code::TypeAsValue,
+            name.token.start,
+            name.token.end(),
+            &[
+                ("name", name.text),
+                ("kind", kind),
+                ("what", what),
+                ("example", &example),
+            ],
+        );
+        Ty::Unknown
     }
 
     /// `Mood.calm`, `Action.Run`: the enum's or union's type, after checking

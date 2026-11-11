@@ -133,7 +133,7 @@ pool ebullets: EBullet[12]
 // Aimed fire, written by hand with `aim`: a kernel pattern cannot spawn the author's kind (backlog).
 proc fire_aimed(from: v2, angle_offset: u8) {
   if !Ship.alive { return }
-  let v = rotated(aim(from, Ship.pos + (8, 8), 1.5), angle_offset)
+  let v = rotated(aim(from, Ship.pos + (8, 8), 1.5, 256), angle_offset)
   let b = spawn EBullet(pos: from, vel: v) in ebullets else { return }
 }
 
@@ -230,7 +230,7 @@ proc draw_hud() { text "SCORE {score:06}  {HEARTS[lives]}" at (0, 0) on fixed }
 // For H3: the angle between a bullet's heading and the line to where the ship was, either
 // way round, in 256ths of a turn (G43, ruled: angle_between is a difference of angle_of).
 fn heading_error(v: vel2, from: v2, to: v2) -> u8 {
-  let d = (angle_of(aim(from, to, 1)) - angle_of(v)) as! u8
+  let d = (angle_of(aim(from, to, 1, 256)) - angle_of(v)) as! u8
   return min(d, (0 - d) as! u8)
 }
 

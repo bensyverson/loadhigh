@@ -113,6 +113,11 @@ ldh help <CODE> shows one code's page:
   D-VOICE-UNKNOWN                  error    voices {name} in scene {scene} names no voice; {target} has {voices}
   D-VOICES-UNDECLARED              error    the program calls {call}, but no scene declares the voices it plays
   D-VOICE-NOT-OWNED                error    scene {scene} does not own {voice}, which {call} plays
+  D-UNION-EQUALITY                 error    {expr} compares union {ty} with {op}; a union is tested with is or match
+  D-TEST-ONLY                      error    {name} is read only in a test block
+  D-TABLE-PAYLOAD-UNION            error    column {column} of table {table} is {ty}, a union with a payload, which a table may not hold
+  D-SETTING-TWICE                  error    scene {scene} has a second {setting} line; the first is at :{line}
+  D-TYPE-AS-VALUE                  error    {name} is the {kind} {name}, a type, not a value
   W-INEXACT-LITERAL                warning  {literal} is not exact in {ty}; using {value} ({num}/256); neighbor {neighbor} ({neighbor_num}/256)
   W-SHIFT-SIGNED-DIVIDE            warning  {expr} shifts a signed {ty} and feeds arithmetic; it floors (-1 >> {n} is -1) where {quotient} truncates (0)
   W-TEXT-OVERFLOWS                 warning  the template at :{line} can expand to {max} characters ({why}); {box_decl} holds {room}
