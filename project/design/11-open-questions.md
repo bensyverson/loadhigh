@@ -728,3 +728,11 @@ Two enums, or an integer where a record is wanted, get "convert it (as)", which 
 Two `use` lines that bring in one name: at the second `use`, or where the name is used? **Chosen: at each use of the name**, as 08's message words it; two imports of a name that is never used are harmless.
 
 **Applied 2026-11-10 (leaf `Fu9zoe`, Revision 42; 03 ▸ Revision 38; 08 ▸ D-AMBIGUOUS-NAME ▸ Revision 44):** at each call and each value use of the name, `step: std.platformer.step and std.sequencer.step both imported`, the first two modules by path when more bring it; one module's name imported twice is not ambiguous, and a qualified use stays legal (`crates/ldh-check/src/imports.rs`, `tests/gaps2.rs`). A use as a written type is not reported yet, since an imported type is not typed (03 ▸ Revision 38).
+
+### 154. May a top-level `let` hold a template whose holes read a `var`? (found 2026-11-10, review rv16)
+
+03 ▸ Templates allows a stored template whose holes are variables or fields, read when it is shown; 08's D-LET-NOT-CONSTANT refuses a top-level `let` that reads a `var`. Since holes are checked as expressions (`040f052`), `let T: text = "hp {n}"` with `n` a `var` is D-LET-NOT-CONSTANT, where it was clean. **Built (leaf `X0eepg`): 03's side**, a hole is not read at the `let`, so the code does not look inside one; this restores what programs could write before. **Recommendation:** keep it, and say in 08's row that a template's holes are read where the template is shown.
+
+### 155. Is a name both declared and brought in by `use std.m { x }` legal? (found 2026-11-10, review rv16)
+
+With `proc step(x: u8)` and `use std.platformer { step }`, `step(3)` means the proc when the `use` comes first and platformer's `step` when it comes second, and neither order is reported (`symbols.rs`: one map, the later write wins). 03 ▸ Scopes and names does not say. Options: (a) **refused at the later of the two**, as a name declared twice is; (b) the declaration wins, with a lint. **Recommendation: (a)**, since Ben refused shadowing in question 125 and a name should mean one thing.
