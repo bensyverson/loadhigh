@@ -13,7 +13,9 @@ Takes every program under fixtures/parse/, adds N damaged copies of them
 or replaced by a grammar word, or a string with a template hole damaged inside
 its quotes; default N=2000, seed 1), and for each program with a template
 hole, copies whose first hole holds a body only a post-parse check judges
-(HOLE_BODIES: bare `map`, refused outside a scene's body), asks
+(HOLE_BODIES: bare `map`, refused outside a scene's body), copies with the
+brace escapes `\\{` and `\\}` around and inside the first hole and in the first
+string with no brace (BRACE_ESCAPES, BRACE_TEXT), asks
 ldh_grammar_check.check_code whether each is accepted, writes the sample as
 JSON lines, and runs `cargo test -p ldh-syntax --test drift -- --ignored`
 on it, which fails listing each program the two parsers judge differently.
@@ -71,7 +73,7 @@ _JUNK = ["}", "{", "(", ")", "else", "with", "=", ",", "and", "if", "let", "var"
 # that only the post-parse checks refuse, and only outside a scene's body (bare `map`,
 # review rv15 M3).
 HOLE_JUNK = ["{", "}", ":", ":3", ":fx", ":", " ", "+", "(", ")", "[", ".", ",", ";", "'",
-             "x", "if", "let", "\\u{7B}", "{a}", "{a:03}", "{}", "{a b}", "{f(1)}", "...",
+             "x", "if", "let", "\\u{7B}", "\\{", "\\}", "{a}", "{a:03}", "{}", "{a b}", "{f(1)}", "...",
              "{map}", "{map:3}", "{f(map)}", "map"]
 
 
@@ -166,8 +168,8 @@ def damage_hole(text, span, rng):
 
 
 def sample(sources, n, seed):
-    """The sources themselves, their hole bodies, then n mutants of them."""
-    return list(sources) + hole_bodies(sources) + mutants(sources, n, seed)
+    """The sources themselves, their hole bodies and brace escapes, then n mutants of them."""
+    return list(sources) + hole_bodies(sources) + brace_escapes(sources) + mutants(sources, n, seed)
 
 
 # Hole bodies that parse and that only a post-parse check judges: bare `map` is refused
@@ -193,6 +195,49 @@ def hole_bodies(sources):
                 start, end = a + 1 + open_at + 1, a + 1 + close
                 out += [(f"{name}#hole-{body}", text[:start] + body + text[end:])
                         for body in HOLE_BODIES]
+                break
+    return out
+
+
+# `\{` and `\}` (rulings ▸ Forty-third round 7), written over a source's first hole:
+# `<hole>` is the hole as written, `<body>` what lies between its braces. Beside the hole
+# an escaped brace is text; inside it, it opens and closes nothing, so the last three are
+# refused.
+BRACE_ESCAPES = ["\\{<hole>\\}", "\\}<hole>", "<hole>\\{", "\\\\<hole>\\\\\\{",
+                 "{\\{<body>}", "{<body>\\}}", "{<body>\\}"]
+
+# Written after the opening quote of a source's first string with no brace, template or
+# not: text either way.
+BRACE_TEXT = "\\{x\\}"
+
+
+def brace_escapes(sources):
+    """For each source, one copy per BRACE_ESCAPES entry written over its first hole, then
+    one with BRACE_TEXT in its first string that holds no brace."""
+    sys.path.insert(0, HERE)
+    from ldh_template import template_pieces
+
+    out = []
+    for name, text in sources:
+        holed = plain = False
+        for m in _TOKEN.finditer(text):
+            a, b = m.span()
+            if text[a] != '"' or text.startswith('"""', a):
+                continue
+            body = text[a + 1:b - 1]
+            holes = [p for p in template_pieces(body) if p[0] == "hole"]
+            if holes and not holed:
+                holed = True
+                _, open_at, _, close = holes[0]
+                start, end = a + 1 + open_at, a + 1 + close + 1
+                hole, inner = text[start:end], text[start + 1:end - 1]
+                out += [(f"{name}#brace-{i}",
+                         text[:start] + e.replace("<hole>", hole).replace("<body>", inner) + text[end:])
+                        for i, e in enumerate(BRACE_ESCAPES)]
+            elif "{" not in body and "}" not in body and not plain:
+                plain = True
+                out.append((f"{name}#brace-text", text[:a + 1] + BRACE_TEXT + text[a + 1:]))
+            if holed and plain:
                 break
     return out
 

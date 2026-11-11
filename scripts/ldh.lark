@@ -313,11 +313,12 @@ BIN.2: /0b[01_]+/
 FIXED.2: /[0-9]+\.[0-9]+|\.[0-9]+/
 INT: /[0-9]+/
 RAWSTRING.3: /"""[\s\S]*?"""/
-// Escapes: \" \\ \n, a code point \u{2665}, and a font's named glyph \g{btn_a}
-// (rulings ▸ Twenty-first round 1); any other backslash does not lex. A STRING
-// standing as an expression is a template, whose `{…}` holes ldh_template.py
-// reads after the parse, each from `expr` (02 ▸ Literals, Revision 30).
-STRING: /"(\\["\\n]|\\u\{[0-9A-Fa-f]{1,6}\}|\\g\{[A-Za-z_][A-Za-z0-9_]*\}|[^"\\\n])*"/
+// Escapes: \" \\ \n, a literal brace \{ \} (rulings ▸ Forty-third round 7), a code
+// point \u{2665}, and a font's named glyph \g{btn_a} (rulings ▸ Twenty-first round 1);
+// any other backslash does not lex. A STRING standing as an expression is a template,
+// whose `{…}` holes ldh_template.py reads after the parse, each from `expr` (02 ▸
+// Literals, Revisions 30 and 31).
+STRING: /"(\\["\\n{}]|\\u\{[0-9A-Fa-f]{1,6}\}|\\g\{[A-Za-z_][A-Za-z0-9_]*\}|[^"\\\n])*"/
 CHAR: /'(\\.|[^'\\])'/
 COLOR: /#[0-9A-Fa-f]{3,6}/
 // Above IDENT, which the checker's lexer accepts in every state (whole words, below).

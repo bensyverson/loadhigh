@@ -51,6 +51,22 @@ class Mutants(unittest.TestCase):
                          ['scene S {\n  let A = "x {' + body + '} {b}"\n}\n' for body in drift.HOLE_BODIES])
         self.assertIn(cases[0], drift.sample(src, 0, seed=1))
 
+    def test_the_sample_puts_brace_escapes_around_and_inside_a_sources_first_hole(self):
+        """`\\{` and `\\}` (rulings ▸ Forty-third round 7) beside a real hole and inside one,
+        where the random damage rarely lands (gotchas, 2026-11-10)."""
+        src = [("h", 'let A = "x {a:3} {b}"\n'), ("n", "let B = 1\n")]
+        texts = [t for _, t in drift.brace_escapes(src)]
+        self.assertEqual(texts, ['let A = "x ' + e.replace("<hole>", "{a:3}").replace("<body>", "a:3")
+                                 + ' {b}"\n' for e in drift.BRACE_ESCAPES])
+        self.assertIn('let A = "x \\{{a:3}\\} {b}"\n', texts)
+        self.assertIn('let A = "x {a:3\\}} {b}"\n', texts)
+        self.assertIn(drift.brace_escapes(src)[0], drift.sample(src, 0, seed=1))
+
+    def test_the_sample_puts_a_brace_escape_in_a_sources_first_string_with_no_brace(self):
+        src = [("s", 'sprite s 8x8 from "s.png" (a)\nlet A = "{a}"\n')]
+        texts = [t for _, t in drift.brace_escapes(src)]
+        self.assertIn('sprite s 8x8 from "\\{x\\}s.png" (a)\nlet A = "{a}"\n', texts)
+
     def test_the_sample_keeps_the_sources_themselves(self):
         cases = drift.sample(self.SOURCES, 10, seed=1)
         self.assertEqual(cases[:2], self.SOURCES)

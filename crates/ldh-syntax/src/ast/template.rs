@@ -22,7 +22,7 @@ pub enum TemplatePart<'a> {
 }
 
 /// A run of a string's text between its quotes and holes, as written:
-/// escapes are not read (`\u{7B}` is six bytes here).
+/// escapes are not read (`\u{7B}` is six bytes here, `\{` two).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TextPart<'a> {
     pub text: &'a str,

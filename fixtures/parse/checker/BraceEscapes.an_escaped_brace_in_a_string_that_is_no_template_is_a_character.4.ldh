@@ -1,0 +1,4 @@
+record R { s: text }
+table T: R (s) {
+  A: "\{n\}"
+}

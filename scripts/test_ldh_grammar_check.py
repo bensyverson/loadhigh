@@ -12,6 +12,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ldh_grammar_check as gc  # noqa: E402
+import ldh_template  # noqa: E402
 
 
 def toks(*pairs):
@@ -1286,6 +1287,66 @@ class TemplateHoles(unittest.TestCase):
 
     def test_holes_in_a_later_string_are_checked_too(self):
         self.bad("let A = \"{a}\"\nlet B = \"{b c}\"\n", "D-SYNTAX", at="2:13:")
+
+
+class BraceEscapes(unittest.TestCase):
+    """`\\{` and `\\}` are escapes for a literal brace in any string, beside `\\u{7B}` and
+    `\\u{7D}` (rulings ▸ Forty-third round 7, open question 140; 02 ▸ Literals). Escapes are
+    read before holes, so an escaped brace never opens or closes a hole, inside a hole's
+    text included. crates/ldh-syntax/tests/brace_escapes.rs holds the Rust parser to the
+    same verdicts and positions."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.parser = gc.build_parser()
+
+    def ok(self, code):
+        err = gc.check_code(self.parser, code)
+        self.assertIsNone(err, err)
+
+    def bad(self, code, at):
+        err = gc.check_code(self.parser, code)
+        self.assertIsNotNone(err, code)
+        self.assertIn("D-SYNTAX", err)
+        self.assertTrue(err.startswith(at), err)
+        return err
+
+    def test_a_string_takes_the_brace_escapes(self):
+        self.ok("let A = \"a\\{b\\}c\"\n")
+        self.ok("let A = \"\\\\\\{n\\}\"\n")
+
+    def test_escaped_braces_stand_beside_a_real_hole(self):
+        self.ok("let A = \"\\{ {n} \\}\"\n")
+        self.assertEqual(ldh_template.template_pieces("\\{ {n} \\}"), [("hole", 3, None, 5)])
+
+    def test_escaped_braces_alone_are_no_hole(self):
+        """Guard: template_pieces already skipped any two-byte escape."""
+        self.assertEqual(ldh_template.template_pieces("\\{nosuch\\}"), [])
+
+    def test_an_escaped_brace_may_end_the_string(self):
+        self.ok("let A = \"{n}\\{\"\n")
+        self.ok("let A = \"\\{\"\n")
+
+    def test_an_escaped_brace_in_a_string_that_is_no_template_is_a_character(self):
+        self.ok("sprite hero 8x8 from \"a\\{b\\}.png\" (idle)\n")
+        self.ok("test t \"x \\} y \\{\" {\n  tick 1\n}\n")
+        self.ok("fn f(s: text) -> u8 {\n  match s {\n    \"\\{a\\}\" => 1,\n    _ => 0\n  }\n  return 0\n}\n")
+        self.ok("record R { s: text }\ntable T: R (s) {\n  A: \"\\{n\\}\"\n}\n")
+
+    def test_an_escaped_close_brace_in_a_hole_does_not_close_it(self):
+        self.bad("let A = \"{n \\}}\"\n", at="1:13:")
+        self.bad("let A = \"{n \\}\"\n", at="1:10:")
+
+    def test_an_escaped_open_brace_in_a_hole_opens_nothing(self):
+        self.bad("let A = \"{\\{n}\"\n", at="1:11:")
+
+    def test_a_lone_close_brace_and_a_doubled_open_brace_stay_errors(self):
+        self.bad("let A = \"\\{ } b\"\n", at="1:13:")
+        self.bad("let A = \"{{a}}\\}\"\n", at="1:11:")
+
+    def test_the_stray_brace_errors_name_the_short_escapes(self):
+        self.assertIn("`\\}`", self.bad("let A = \"a } b\"\n", at="1:12:"))
+        self.assertIn("`\\{`", self.bad("let A = \"a { b\"\n", at="1:12:"))
 
 
 if __name__ == "__main__":

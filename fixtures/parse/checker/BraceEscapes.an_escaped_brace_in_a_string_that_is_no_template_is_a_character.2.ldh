@@ -1,0 +1,3 @@
+test t "x \} y \{" {
+  tick 1
+}

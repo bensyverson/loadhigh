@@ -50,7 +50,7 @@ pub(crate) fn too_deep(span: Span, found: &str, limit: usize) -> Diagnostic {
 fn lex_expected(kind: LexErrorKind) -> &'static str {
     match kind {
         LexErrorKind::BadEscape => {
-            "a string whose escapes are \\\" \\\\ \\n \\u{hex} and \\g{name}"
+            "a string whose escapes are \\\" \\\\ \\n \\{ \\} \\u{hex} and \\g{name}"
         }
         LexErrorKind::UnterminatedString => "a closing quote on the string's line",
         LexErrorKind::UnterminatedRawString => "a closing \"\"\"",

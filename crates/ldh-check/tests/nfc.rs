@@ -178,6 +178,18 @@ fn an_escaped_brace_is_a_character_not_a_hole() {
 }
 
 #[test]
+fn a_short_escaped_brace_is_a_character_too() {
+    // `\{` is the same brace (02 ▸ Literals, Revision 31).
+    let ds = decomposed(&in_scene("\\{\u{301}"));
+    assert_eq!(ds.len(), 1);
+    assert!(
+        ds[0].message.contains("holds { followed by U+0301"),
+        "{}",
+        ds[0].message
+    );
+}
+
+#[test]
 fn one_diagnostic_per_string_literal() {
     let src =
         "scene S {\n  text \"e\u{331} a\u{331}\" at (0, 0)\n  text \"o\u{331}\" at (0, 1)\n}\n";

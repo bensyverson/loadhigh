@@ -6,5 +6,5 @@
   "column": 13,
   "contains": [],
   "lacks": [],
-  "checker_message": "1:13: D-SYNTAX: unexpected `}`; expected text, or `\\u{7D}` for a literal brace"
+  "checker_message": "1:13: D-SYNTAX: unexpected `}`; expected text, or `\\}` for a literal brace"
 }

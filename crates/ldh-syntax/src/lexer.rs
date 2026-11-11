@@ -261,7 +261,7 @@ impl Lexer<'_> {
         TokenKind::RawString
     }
 
-    /// `"…"` with the escapes `\" \\ \n \u{1–6 hex} \g{identifier}`.
+    /// `"…"` with the escapes `\" \\ \n \{ \} \u{1–6 hex} \g{identifier}`.
     fn string(&mut self) -> TokenKind {
         let start = self.pos;
         self.pos += 1;
@@ -294,14 +294,14 @@ impl Lexer<'_> {
         TokenKind::String
     }
 
-    /// Reads one escape at a backslash; false if it is not one of the four.
+    /// Reads one escape at a backslash; false if it is not one of them.
     /// Always moves past the backslash (and a following character on the
     /// same line), so a bad escape is skipped, not re-read.
     fn escape(&mut self) -> bool {
         self.pos += 1;
         let c = self.peek(0);
         match c {
-            b'"' | b'\\' | b'n' => {
+            b'"' | b'\\' | b'n' | b'{' | b'}' => {
                 self.pos += 1;
                 true
             }

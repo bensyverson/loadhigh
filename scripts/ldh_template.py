@@ -3,9 +3,10 @@
 02 ▸ Literals: a string's holes are "a second small grammar applied to the string's
 text, not part of the token grammar", so ldh.lark's STRING stays one token and this
 module reads its holes after the parse, as crates/ldh-syntax's template.rs does. Escapes
-are read first, so `\\u{7B}` is text. A hole runs from `{` to the `}` that matches it; its
-format starts at the first `:` outside any bracket and holds letters, digits, `_` and
-`+`; its expression is parsed from ldh.lark's `expr` rule. A `}` closing no hole and a
+are read first, so `\\{` and `\\u{7B}` are text, and an escaped brace inside a hole opens
+and closes nothing (rulings ▸ Forty-third round 7). A hole runs from `{` to the `}`
+that matches it; its format starts at the first `:` outside any bracket and holds
+letters, digits, `_` and `+`; its expression is parsed from ldh.lark's `expr` rule. A `}` closing no hole and a
 `{` that no `}` closes are errors. Only a string standing as an expression is a
 template: an asset's file, a test's name, a pattern and a table cell are not.
 """
@@ -27,8 +28,7 @@ def template_pieces(body):
     while i < n:
         c = body[i]
         if c == "\\":
-            close = body.find("}", i + 3) if body[i + 1:i + 2] in ("u", "g") and body[i + 2:i + 3] == "{" else -1
-            i = close + 1 if close >= 0 else min(i + 2, n)
+            i = _escape_end(body, i, n)
         elif c == "{":
             close = _matching_close(body, i)
             if close is None:
@@ -45,28 +45,49 @@ def template_pieces(body):
     return out
 
 
+def _escape_end(body, i, end):
+    """Past the escape at the backslash at `i`: `\\u{…}` and `\\g{…}` run to their brace,
+    the others (`\\{` and `\\}` among them) are two characters."""
+    if body[i + 1:i + 2] in ("u", "g") and body[i + 2:i + 3] == "{":
+        close = body.find("}", i + 3, end)
+        if close >= 0:
+            return close + 1
+    return min(i + 2, end)
+
+
 def _matching_close(body, open_at):
-    depth = 0
-    for k in range(open_at, len(body)):
-        if body[k] == "{":
+    """The `}` that closes the `{` at `open_at`; an escape is skipped whole."""
+    depth, k, n = 0, open_at, len(body)
+    while k < n:
+        c = body[k]
+        if c == "\\":
+            k = _escape_end(body, k, n)
+            continue
+        if c == "{":
             depth += 1
-        elif body[k] == "}":
+        elif c == "}":
             depth -= 1
             if depth == 0:
                 return k
+        k += 1
     return None
 
 
 def _format_colon(body, start, end):
-    depth = 0
-    for k in range(start, end):
+    """The first `:` in `start..end` outside any bracket; an escape is skipped whole."""
+    depth, k = 0, start
+    while k < end:
         c = body[k]
+        if c == "\\":
+            k = _escape_end(body, k, end)
+            continue
         if c in "([{":
             depth += 1
         elif c in ")]}":
             depth = max(depth - 1, 0)
         elif c == ":" and depth == 0:
             return k
+        k += 1
     return None
 
 
@@ -108,10 +129,10 @@ def _check_string(tok, parse_expr):
     for piece in template_pieces(body):
         kind, k = piece[0], piece[1]
         if kind == "stray":
-            return f"{at(k)}: D-SYNTAX: unexpected `}}`; expected text, or `\\u{{7D}}` for a literal brace"
+            return f"{at(k)}: D-SYNTAX: unexpected `}}`; expected text, or `\\}}` for a literal brace"
         if kind == "unclosed":
             return (f"{at(k)}: D-SYNTAX: unexpected `{{`; expected a `}}` closing the hole, "
-                    f"or `\\u{{7B}}` for a literal brace")
+                    f"or `\\{{` for a literal brace")
         _, open_at, colon, close = piece
         end = close if colon is None else colon
         err = parse_expr(body[open_at + 1:end])

@@ -1,11 +1,12 @@
 //! The hole grammar's outline: where a string literal's holes are, read
 //! from its text (02 ▸ Literals: "a second small grammar applied to the
-//! string's text"). Escapes are read first, so `\u{7B}` is text, never a
-//! hole. A hole runs from `{` to the `}` that matches it, so an `if`
-//! expression's braces stand inside one; its format starts at the first `:`
-//! outside any bracket. The parser (parser/template.rs) parses what lies
-//! between with the ordinary expression parser. ldh_grammar_check's
-//! `template_pieces` reads a literal the same way.
+//! string's text"). Escapes are read first, so `\{` and `\u{7B}` are text,
+//! never a hole, and an escaped brace inside a hole neither opens nor
+//! closes a bracket there. A hole runs from `{` to the `}` that matches
+//! it, so an `if` expression's braces stand inside one; its format starts
+//! at the first `:` outside any bracket. The parser (parser/template.rs)
+//! parses what lies between with the ordinary expression parser.
+//! ldh_grammar_check's `template_pieces` reads a literal the same way.
 
 /// A piece of a string literal's body, by byte offsets into the file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,7 +72,7 @@ pub(crate) fn pieces(src: &str, start: usize, end: usize) -> Vec<Piece> {
 }
 
 /// Past the escape at the backslash at `i`: `\u{…}` and `\g{…}` run to
-/// their brace, the others are two bytes.
+/// their brace, the others (`\{` and `\}` among them) are two bytes.
 fn escape_end(b: &[u8], i: usize, end: usize) -> usize {
     let braced = matches!(b.get(i + 1), Some(b'u' | b'g')) && b.get(i + 2) == Some(&b'{');
     if braced && let Some(close) = b[i + 3..end].iter().position(|&c| c == b'}') {
@@ -80,11 +81,16 @@ fn escape_end(b: &[u8], i: usize, end: usize) -> usize {
     (i + 2).min(end)
 }
 
-/// The `}` that closes the `{` at `open`.
+/// The `}` that closes the `{` at `open`; an escape is skipped whole.
 fn matching_close(b: &[u8], open: usize, end: usize) -> Option<usize> {
     let mut depth = 0usize;
-    for (k, &c) in b.iter().enumerate().take(end).skip(open) {
-        match c {
+    let mut k = open;
+    while k < end {
+        match b[k] {
+            b'\\' => {
+                k = escape_end(b, k, end);
+                continue;
+            }
             b'{' => depth += 1,
             b'}' => {
                 depth -= 1;
@@ -94,20 +100,28 @@ fn matching_close(b: &[u8], open: usize, end: usize) -> Option<usize> {
             }
             _ => {}
         }
+        k += 1;
     }
     None
 }
 
-/// The first `:` in `from..to` outside any bracket.
+/// The first `:` in `from..to` outside any bracket; an escape is skipped
+/// whole.
 fn format_colon(b: &[u8], from: usize, to: usize) -> Option<usize> {
     let mut depth = 0usize;
-    for (k, &c) in b.iter().enumerate().take(to).skip(from) {
-        match c {
+    let mut k = from;
+    while k < to {
+        match b[k] {
+            b'\\' => {
+                k = escape_end(b, k, to);
+                continue;
+            }
             b'(' | b'[' | b'{' => depth += 1,
             b')' | b']' | b'}' => depth = depth.saturating_sub(1),
             b':' if depth == 0 => return Some(k),
             _ => {}
         }
+        k += 1;
     }
     None
 }

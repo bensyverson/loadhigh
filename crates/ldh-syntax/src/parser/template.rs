@@ -46,7 +46,7 @@ pub(super) fn string_literal(p: &mut Parser) {
         match piece {
             Piece::Text(s, e) => p.builder.token(token(T::StringText, s, e)),
             Piece::Stray(at) => {
-                p.error_at(at, at + 1, "text, or `\\u{7D}` for a literal brace");
+                p.error_at(at, at + 1, "text, or `\\}` for a literal brace");
                 p.start(N::Error);
                 p.builder.token(token(T::RBrace, at, at + 1));
                 p.finish();
@@ -55,7 +55,7 @@ pub(super) fn string_literal(p: &mut Parser) {
                 p.error_at(
                     open,
                     open + 1,
-                    "a `}` closing the hole, or `\\u{7B}` for a literal brace",
+                    "a `}` closing the hole, or `\\{` for a literal brace",
                 );
                 p.start(N::Hole);
                 p.builder.token(token(T::LBrace, open, open + 1));

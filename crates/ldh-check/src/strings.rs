@@ -131,6 +131,8 @@ fn escape(rest: &str) -> (Option<char>, usize) {
         Some(b'"') => (Some('"'), 2),
         Some(b'\\') => (Some('\\'), 2),
         Some(b'n') => (Some('\n'), 2),
+        Some(b'{') => (Some('{'), 2),
+        Some(b'}') => (Some('}'), 2),
         Some(k @ (b'u' | b'g')) if b.get(2) == Some(&b'{') => {
             let body = b[3..]
                 .iter()

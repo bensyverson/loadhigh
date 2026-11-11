@@ -1,0 +1,7 @@
+fn f(s: text) -> u8 {
+  match s {
+    "\{a\}" => 1,
+    _ => 0
+  }
+  return 0
+}

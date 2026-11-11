@@ -208,7 +208,7 @@ fn a_brace_closing_no_hole_is_an_error() {
 
 #[test]
 fn a_doubled_brace_is_not_a_literal_brace() {
-    // 02 ▸ Literals: a literal brace is `\u{7B}`; `{{a}}` is a hole whose
+    // 02 ▸ Literals: a literal brace is `\{` or `\u{7B}`; `{{a}}` is a hole whose
     // expression starts with `{`, which no expression does.
     let p = check("t.ldh", "let A = \"{{a}}\"\n");
     assert_eq!(errors(&p), [("D-SYNTAX", 1, 11)]);

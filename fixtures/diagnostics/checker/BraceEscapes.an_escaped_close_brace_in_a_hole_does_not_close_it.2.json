@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "BraceEscapes.test_an_escaped_close_brace_in_a_hole_does_not_close_it",
+  "code": "D-SYNTAX",
+  "line": 1,
+  "column": 10,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:10: D-SYNTAX: unexpected `{`; expected a `}` closing the hole, or `\\{` for a literal brace"
+}
