@@ -93,6 +93,25 @@ fn right_nested_calls_and_sums_check() {
     }
 }
 
+/// `g(a == g(a == … a))`, `a` and g's result a union: a refused union
+/// comparison in each of a chain of nested calls (review rv13 H1; it
+/// overflowed at 150 levels while the union path typed the other side from
+/// inside the frame that built the diagnostic's strings). Also with the
+/// variant on the left, `g(.Idle == g(…) && k)`, which types the right
+/// side first.
+#[test]
+fn nested_union_comparisons_in_calls_check() {
+    for n in [250, 600, 10000] {
+        for (open, close) in [("g(a == ", ")"), ("g(.Idle == ", ") && k")] {
+            check_any(&format!(
+                "union Act {{ Idle, Move(by: i8) }}\nfn g(x: bool) -> Act {{ return .Idle }}\nvar a: Act = Act.Idle\nvar k: bool = true\nproc f() {{\n  let x = {}a{}\n}}\n",
+                open.repeat(n),
+                close.repeat(n)
+            ));
+        }
+    }
+}
+
 /// program.rs: `resolutions` holds what each name reference resolves to; a
 /// callee is one, and the effect pass's call graph reads it.
 #[test]

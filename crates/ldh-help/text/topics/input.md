@@ -34,7 +34,7 @@ game Input { target: dmg, edition: 1 }
 sprite dot 8x8 (lit, dim)
 
 actor Dot 8x8 sprite dot {
-  on press a { frame = if frame == dot.lit { dot.dim } else { dot.lit } }
+  on press a { frame = if frame == lit { dim } else { lit } }
   every frame {
     let dx = held.right as i8 - held.left as i8
     let dy = held.down as i8 - held.up as i8

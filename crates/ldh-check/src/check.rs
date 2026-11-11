@@ -76,11 +76,13 @@ pub(crate) struct Checker<'a, 's> {
     /// Typing a top-level `let`'s initializer, which is evaluated at
     /// compile time, so an array rule in it is not a fill (array_rule.rs).
     pub top_let: bool,
-    /// Typing a value whose bare payload variant is reported otherwise: a
+    /// The one variant whose missing payload is reported otherwise, so
+    /// `bare_variant_value` says nothing of that node (variant_args.rs): a
     /// side of a union's refused `==` (D-UNION-EQUALITY), a variant of
     /// another type than the context's (D-TYPE-MISMATCH), a cell of a
-    /// refused column; `bare_variant_value` says nothing (variant_args.rs).
-    pub quiet_payload: bool,
+    /// refused column. A node, not a flag: an expression nested inside the
+    /// marked one is checked as anywhere else (review rv13 H2).
+    pub quiet_payload: Option<NodeKey>,
 }
 
 impl<'a, 's> Checker<'a, 's> {
@@ -106,7 +108,7 @@ impl<'a, 's> Checker<'a, 's> {
             guarded: Vec::new(),
             spawned: Vec::new(),
             top_let: false,
-            quiet_payload: false,
+            quiet_payload: None,
         }
     }
 

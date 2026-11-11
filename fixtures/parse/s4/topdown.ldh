@@ -159,7 +159,12 @@ task talk_old_man() {
     } else {
       await say "It's dangerous to go alone."
       let c = await dialog "Want my key?" choice ["YES", "NO"]   // GAP G36: a choice's axis
-      if c == Choice.Pick(index: 0) {
+      var yes = false                       // G7: a union is read with match, not == (rulings ▸ Fortieth round 2)
+      match c {
+        .Pick(i) => { yes = i == 0 }
+        .Back => {}
+      }
+      if yes {
         await say "Take this KEY."
         has_key = true
         play item_sfx

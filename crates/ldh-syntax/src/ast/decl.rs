@@ -238,6 +238,17 @@ impl<'a> Item<'a> {
         self.view().words().skip(2).collect()
     }
 
+    /// The sprite an actor is drawn with, the word after `sprite` in
+    /// `actor Hero 8x8 sprite hero { … }`.
+    pub fn actor_sprite(&self) -> Option<Name<'a>> {
+        if self.kind != ItemKind::Actor {
+            return None;
+        }
+        let mut words = self.view().words();
+        words.find(|w| w.text == "sprite")?;
+        words.next()
+    }
+
     /// The protocols an actor conforms to.
     pub fn conforms(&self) -> Vec<Name<'a>> {
         self.view()

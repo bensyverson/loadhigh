@@ -51,19 +51,17 @@ impl<'a> Checker<'a, '_> {
             spine.push(inner);
         }
         let innermost = *spine.last().expect("one level");
-        // `.calm == m`: the member's expected type is the other side's, so
-        // that side is typed first (rulings ▸ Twenty-fifth round 1).
-        if spine.len() == 1
-            && innermost
-                .op()
-                .is_some_and(|o| matches!(o, BinOp::Eq | BinOp::Ne))
-            && let (Some(lhs @ Expr::Member(_)), Some(rhs)) = (innermost.lhs(), innermost.rhs())
-        {
-            self.member_compared(innermost, lhs, rhs);
-            return Ty::Bool;
-        }
-        let mut l = innermost.lhs().map_or(Ty::Unknown, |e| self.expr(e));
-        for (i, level) in spine.iter().enumerate().rev() {
+        // `.calm == m && k`: a variant on the left of the innermost
+        // comparison takes the other side's type, so that side is typed
+        // first (rulings ▸ Twenty-fifth round 1); the comparison is a bool.
+        let left_variant = self.left_variant_compared(innermost);
+        let mut l = if left_variant {
+            Ty::Bool
+        } else {
+            innermost.lhs().map_or(Ty::Unknown, |e| self.expr(e))
+        };
+        let levels = spine.len() - usize::from(left_variant);
+        for (i, level) in spine.iter().enumerate().take(levels).rev() {
             l = self.binary_level(*level, l);
             if i > 0 {
                 let key = self.key(level.0);
@@ -71,6 +69,24 @@ impl<'a> Checker<'a, '_> {
             }
         }
         l
+    }
+
+    /// Types comparison `b` when a variant stands on its left (`.calm ==
+    /// m`, `(.Idle) == a`, `Act.Idle == a`), recording its type where it is
+    /// not the whole chain; false, typing nothing, for any other `b`.
+    #[inline(never)]
+    fn left_variant_compared(&mut self, b: BinExpr<'a>) -> bool {
+        let comparing = b.op().is_some_and(|o| matches!(o, BinOp::Eq | BinOp::Ne));
+        let (Some(lhs), Some(rhs)) = (b.lhs(), b.rhs()) else {
+            return false;
+        };
+        if !comparing || !self.is_variant(lhs) {
+            return false;
+        }
+        self.member_compared(b, lhs, rhs);
+        let key = self.key(b.0);
+        self.out.expr_types.insert(key, Ty::Bool);
+        true
     }
 
     /// One level of a binary chain, its left side typed `l`.

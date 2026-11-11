@@ -19,10 +19,11 @@ copy in RAM, edits 64 keeps a log of 64 changes for a big map.
   blit(title_art, 0, 2)          draw a picture as background tiles
   camera = (x, y)                scroll a map larger than the screen
 
-On an actor: frame = hero.stand picks a frame; anim walk plays an
-animation (the one already playing goes on; a new one starts over); anim
-none stops it; flip, visible and pal do what they say. A sprite part, part
-hat (bare, cap), swaps tiles in every frame: hero.hat = .cap.
+On an actor: frame = stand picks a frame of its sprite (hero.stand from
+elsewhere); anim walk plays an animation (the one already playing goes on;
+a new one starts over); anim none stops it; flip, visible and pal do what
+they say. A sprite part, part hat (bare, cap), swaps tiles in every frame:
+hero.hat = .cap.
 
 Each tick may write about 170 bytes of background (a write of n bytes costs
 n + 5). A scene's first tick, and the body of a cut, are free. For a bigger
@@ -53,7 +54,7 @@ actor Hero 8x8 sprite hero {
   every frame {
     let x = cell(pos.x + 4)
     let y = cell(pos.y + 4)
-    if held.right && !props_at(field, x + 1, y).solid { pos.x += 1; anim walk } else { anim none; frame = hero.stand }
+    if held.right && !props_at(field, x + 1, y).solid { pos.x += 1; anim walk } else { anim none; frame = stand }
     if props_at(field, x, y).pickup { settile(field, x, y, garden.grass) }
   }
 }

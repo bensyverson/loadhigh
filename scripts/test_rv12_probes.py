@@ -1,7 +1,7 @@
 """Probes from review rv12 of 35bfe6d (`raster NAME`, syntax side). Each case asserts what
 ldh-syntax gives; ldh_grammar_check gave otherwise until leaf W60lgB.
 
-Run: uv run --no-cache --with lark==1.3.1 --with interegular==0.3.3 python -B -I scripts/rv12_probes.py
+Run: uv run --no-cache --with lark==1.3.1 --with interegular==0.3.3 python -B -I scripts/test_rv12_probes.py
 """
 
 import os

@@ -164,7 +164,7 @@ impl<'a> Checker<'a, '_> {
         if !want.is_known() || Members::of(want).is_some_and(|m| m.name() == u) {
             return None;
         }
-        let was = std::mem::replace(&mut self.quiet_payload, true);
+        let was = self.mark_quiet(Expr::Field(f));
         let ty = self.expr(Expr::Field(f));
         self.quiet_payload = was;
         Some(ty)
@@ -362,36 +362,35 @@ impl<'a> Checker<'a, '_> {
     /// frame of the recursion over expressions stays small (tests/depth.rs).
     #[inline(never)]
     pub fn type_as_value(&mut self, def: Def, name: Name<'a>) -> Ty {
+        self.type_as_value_at(def, name.text, name.token.start, name.token.end());
+        Ty::Unknown
+    }
+
+    /// D-TYPE-AS-VALUE for `name`, written over `start..end` (a template's
+    /// simple hole, `{Mood}`, has no syntax node of its own).
+    pub(crate) fn type_as_value_at(&mut self, def: Def, name: &str, start: usize, end: usize) {
         let (kind, what, first) = match def {
             Def::Enum => (
                 "enum",
                 "members",
                 self.syms
-                    .enum_members(name.text)
-                    .and_then(|m| m.first().copied()),
+                    .enum_members(name)
+                    .and_then(|m| m.first().map(|m| m.to_string())),
             ),
-            _ => (
-                "union",
-                "variants",
-                self.syms
-                    .unions
-                    .get(name.text)
-                    .and_then(|vs| vs.first().map(|v| v.name)),
-            ),
+            _ => ("union", "variants", self.union_example(name)),
         };
-        let example = format!("{}.{}", name.text, first.unwrap_or("…"));
+        let example = format!("{name}.{}", first.as_deref().unwrap_or("…"));
         self.report(
             Code::TypeAsValue,
-            name.token.start,
-            name.token.end(),
+            start,
+            end,
             &[
-                ("name", name.text),
+                ("name", name),
                 ("kind", kind),
                 ("what", what),
                 ("example", &example),
             ],
         );
-        Ty::Unknown
     }
 
     /// `Mood.calm`, `Action.Run`: the enum's or union's type, after checking

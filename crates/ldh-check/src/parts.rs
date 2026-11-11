@@ -190,6 +190,21 @@ impl<'a> Checker<'a, '_> {
         Some(ty)
     }
 
+    /// Whether `name` is a frame or animation of the sprite the enclosing
+    /// actor is drawn with (03 ▸ Asset handles): bare inside the actor,
+    /// found after its locals, fields and every declaration (open question
+    /// 134).
+    pub fn own_sprite_look(&self, name: &str) -> bool {
+        let crate::check::Owner::Actor(k) = self.owner else {
+            return false;
+        };
+        self.syms
+            .kinds
+            .get(k)
+            .and_then(|k| k.sprite)
+            .is_some_and(|s| self.syms.sprite_look(s, name))
+    }
+
     /// `sprite.member` read in an expression, from `start`: a part, a
     /// parted sprite's `pending`, or Unknown (a frame).
     pub fn sprite_field(&mut self, sprite: &str, member: Name<'a>, start: usize) -> Ty {

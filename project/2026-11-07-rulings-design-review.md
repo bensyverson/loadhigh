@@ -503,3 +503,12 @@ Ruled in conversation. The integrator put twenty-one items to Ben with a recomme
 13. **A table column may not hold a union that has a payload,** until a program needs it.
 14. **An enum's or union's bare name written as a value (`let x: u8 = Mood`) is refused,** as a part's enum now is.
 15. **The friction log stands as the place language friction waits** for a second builder.
+
+## Forty-first round: the twenty-second session's questions (2026-11-10, twenty-second session)
+
+Ruled in conversation, on three of the eight questions the session opened (125 to 132). Nothing here is applied yet (leaf `75ssuz`).
+
+1. **Question 127: `on hit` fires in every tick the pair overlaps.** Ben: "We can go with the recommendation." Option (a): what 04 §3, the S2 interpreter and the frozen traces do. 08's L-HIT-EDGE-WANTS-LEVEL row and its catalog text, which say it fires when an overlap begins, are to be rewritten: a handler that wants one hit per touch needs a guard or a kill. 04 §3 ▸ Collision pairs is to say "every tick" in so many words.
+2. **Question 125: a local may not hide another.** Ben: "I'd refuse variable shadowing if that's what 125 is about." Option (b): within one callable or owner body, a local named like a local of an enclosing scope, or like a parameter, is refused, where the Fortieth round 12 refused only two in one scope. Two locals of one name in sibling scopes (two `if` blocks, two `match` arms, two handlers) hide nothing and stay legal. The integrator's reading, not Ben's words: the code is D-MEMBER-TWICE's kin or a D-SHADOWS-LOCAL of its own, the builder's choice, recorded when built.
+3. **Question 130: an event is not declared.** Ben: "I'll take your recommendation." Each binder of `on Event(a, b)` takes the type of the matching `emit` argument, and `emit`s of one name that disagree in count or type are refused at the later one, with a new code.
+4. **Questions 126, 128, 129, 131 and 132 stay open.** Ben: "Not sure about the others."

@@ -31,13 +31,18 @@ task choose(m: party.Index) -> Action {             // Back on B from the top me
   loop {
     let act = await menu ["FIGHT", "MAGIC", "ITEM", "RUN"] at (1, 13) wrap disabled [if potions == 0 { 2 } else { 4 }]   // GAP G8
     if act == back { return Action.Back }
-    if act == Choice.Pick(index: 0) {               // GAP G7
+    var pick: u8 = 3                                // G7: a union is read with match, not == (rulings ▸ Fortieth round 2)
+    match act {
+      .Pick(i) => { pick = i }
+      .Back => {}
+    }
+    if pick == 0 {
       let t = await menu targets foes axis horizontal
       match t {
         .Pick(k) => { return Action.Fight(who: m, target: k as foes.Index) }
         .Back => {}
       }
-    } else if act == Choice.Pick(index: 1) {
+    } else if pick == 1 {
       if party[m].kind != Class.MAGE { continue }
       let s = await menu ["FIRE  4", "HEAL  3"] at (8, 13)
       match s {
@@ -56,7 +61,7 @@ task choose(m: party.Index) -> Action {             // Back on B from the top me
           }
         }
       }
-    } else if act == Choice.Pick(index: 2) {
+    } else if pick == 2 {
       let a = await menu targets party axis vertical
       match a {
         .Pick(k) => { return Action.Potion(who: m, target: k as party.Index) }

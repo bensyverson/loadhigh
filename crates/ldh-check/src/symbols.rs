@@ -71,6 +71,9 @@ pub struct KindSig<'a> {
     pub conforms: Vec<&'a str>,
     /// The pool that holds the kind; None for a single kind.
     pub pool: Option<&'a str>,
+    /// The sprite it is drawn with (`sprite hero`), whose frames and
+    /// animations its body names bare (03 ▸ Asset handles).
+    pub sprite: Option<&'a str>,
 }
 
 /// A table: its row record and how many rows it has (every row is written
@@ -460,6 +463,7 @@ impl<'a> Symbols<'a> {
                     let kind = self.kinds.entry(name).or_default();
                     kind.fields = fields;
                     kind.conforms = item.conforms().iter().map(|n| n.text).collect();
+                    kind.sprite = item.actor_sprite().map(|n| n.text);
                 }
             }
             ItemKind::Pool => {

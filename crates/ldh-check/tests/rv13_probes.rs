@@ -1,8 +1,9 @@
 //! Probes from the independent review rv13 of a2f99e2 (the Fortieth round's
 //! checker codes). Each is `#[ignore]`d and states what it shows and which
 //! design text it contradicts; a probe that fails shows the finding, and
-//! becomes the fix's red test. Run them with
-//! `cargo test -p ldh-check --test rv13_probes -- --ignored`.
+//! becomes the fix's red test. Leaf `06tGCO` fixed all but one, still
+//! ignored with its reason; the depth probe moved to tests/depth.rs, and
+//! the tests after the probes are the fix's own.
 
 use ldh_diag::Diagnostic;
 
@@ -48,7 +49,6 @@ const ACT: &str = "union Act { Idle, Move(by: i8) }\nunion Two { One, Pair(n: u8
 /// operand, not only its top-level variant. 08 ▸ D-UNION-EQUALITY says only
 /// "the variant side says nothing more" of the compared variant itself.
 #[test]
-#[ignore]
 fn a_bare_payload_variant_in_a_call_argument_of_a_compared_operand_reports() {
     let src = format!(
         "{ACT}fn f(x: Two) -> Act {{\n  return .Idle\n}}\nproc p(a: Act) {{\n  if a == f(.Pair) {{\n  }}\n}}\n"
@@ -60,7 +60,6 @@ fn a_bare_payload_variant_in_a_call_argument_of_a_compared_operand_reports() {
 /// payload argument, D-ARG-COUNT as in `let b: Act = .Wrap(t: .Pair)`;
 /// inside the compared operand it is silent (same cause).
 #[test]
-#[ignore]
 fn a_bare_payload_variant_nested_in_a_compared_payload_reports() {
     let src = "union Two { One, Pair(n: u8) }\nunion Act { Idle, Wrap(t: Two) }\nproc p(a: Act) {\n  if a == .Wrap(t: .Pair) {\n  }\n}\n";
     assert_eq!(of(src, "D-ARG-COUNT").len(), 1, "{:#?}", all(src));
@@ -76,7 +75,6 @@ fn a_bare_payload_variant_nested_in_a_compared_payload_reports() {
 /// (rpg.ldh:320, :557, topdown.ldh:162, round3-battle.ldh:34) are this
 /// spelling and check clean.
 #[test]
-#[ignore]
 fn a_union_variant_on_the_right_of_an_unknown_left_side_is_union_equality() {
     let src = "scene S {\n  messages rows 4 at row 14\n  let c = await menu [\"A\", \"B\"] at (1, 15)\n  if c == Choice.Pick(index: 1) {\n  }\n  goto S\n}\nstart S\n";
     assert_eq!(of(src, "D-UNION-EQUALITY").len(), 1, "{:#?}", all(src));
@@ -87,7 +85,6 @@ fn a_union_variant_on_the_right_of_an_unknown_left_side_is_union_equality() {
 /// Act.Move(by: …)`, the very case 08 ▸ D-UNION-EQUALITY Revision 37 says
 /// the code replaced ("a == .Move got D-ARG-COUNT … still illegal").
 #[test]
-#[ignore]
 fn a_payload_variant_on_the_right_of_an_unknown_side_is_not_arg_count() {
     let src =
         format!("{ACT}var r: ring<Act, 4>\nproc p() {{\n  if r.pop() == Act.Move {{\n  }}\n}}\n");
@@ -103,7 +100,6 @@ fn a_payload_variant_on_the_right_of_an_unknown_side_is_not_arg_count() {
 /// D-ANNOTATION-NEEDED on legal code (03 ▸ Enums: "a comparison's other
 /// side"), older than a2f99e2.
 #[test]
-#[ignore]
 fn a_variant_on_the_left_inside_and_is_read_as_its_twin_is() {
     let src = format!("{ACT}proc p(a: Act, k: bool) {{\n  if .Idle == a && k {{\n  }}\n}}\n");
     assert_eq!(
@@ -123,7 +119,6 @@ fn a_variant_on_the_left_inside_and_is_read_as_its_twin_is() {
 /// `(.Idle) == a`: a parenthesized variant on the left is D-ANNOTATION-NEEDED,
 /// where `.Idle == a` is D-UNION-EQUALITY (and `a == (.Idle)` is too).
 #[test]
-#[ignore]
 fn a_parenthesized_variant_on_the_left_is_union_equality() {
     let src = format!("{ACT}proc p(a: Act) {{\n  if (.Idle) == a {{\n  }}\n}}\n");
     assert_eq!(of(&src, "D-UNION-EQUALITY").len(), 1, "{:#?}", all(&src));
@@ -137,7 +132,6 @@ fn a_parenthesized_variant_on_the_left_is_union_equality() {
 /// union_eq.rs ▸ `compared` passes the left side as the subject whenever it
 /// is the union, even when it is the variant.
 #[test]
-#[ignore]
 fn a_qualified_variant_on_the_left_offers_the_is_test_of_the_other_side() {
     let src = format!("{ACT}proc p(a: Act) {{\n  if Act.Idle == a {{\n  }}\n}}\n");
     let ds = of(&src, "D-UNION-EQUALITY");
@@ -154,7 +148,6 @@ fn a_qualified_variant_on_the_left_offers_the_is_test_of_the_other_side() {
 /// the honest form. union_eq.rs ▸ `variant_named` does not check
 /// membership.
 #[test]
-#[ignore]
 fn an_unknown_variant_is_not_offered_in_the_remedy() {
     let src = format!("{ACT}proc p(a: Act) {{\n  if a == .Nope {{\n  }}\n}}\n");
     let ds = of(&src, "D-UNION-EQUALITY");
@@ -172,7 +165,6 @@ fn an_unknown_variant_is_not_offered_in_the_remedy() {
 /// first variant has a payload. implicit.rs ▸ `type_as_value` takes the
 /// first variant whatever its payload.
 #[test]
-#[ignore]
 fn the_type_as_value_remedy_names_a_variant_that_needs_no_payload() {
     for (src, bad) in [
         ("proc p() {\n  let x: Choice = Choice\n}\n", "Choice.Pick"),
@@ -194,7 +186,6 @@ fn the_type_as_value_remedy_names_a_variant_that_needs_no_payload() {
 /// D-TYPE-AS-VALUE), as `f(Mood)` on the next line reports; a simple hole
 /// is only checked for existence (expr.rs ▸ `template`).
 #[test]
-#[ignore]
 fn an_enums_name_in_a_template_hole_is_type_as_value() {
     let src = "enum Mood { calm, cross }\nscene S {\n  text \"{Mood}\" at (0, 0)\n  loop { yield }\n}\nstart S\n";
     assert_eq!(of(src, "D-TYPE-AS-VALUE").len(), 1, "{:#?}", all(src));
@@ -203,8 +194,11 @@ fn an_enums_name_in_a_template_hole_is_type_as_value() {
 /// `text "{a == .Idle}"`: a union compared in a hole is silent; the same
 /// comparison in `wait until` reports. Holes other than a simple path are
 /// not typed (expr.rs ▸ `template`), so every hole-only rule misses here.
+/// Left ignored by leaf `06tGCO`: a hole is lexed, never parsed, so typing
+/// one needs the parser to hand the checker each hole's expression, a
+/// change to how holes are checked, not to this rule (open question 133).
 #[test]
-#[ignore]
+#[ignore = "holes other than a simple name are not typed (open question 133)"]
 fn a_union_comparison_in_a_template_hole_is_union_equality() {
     let src = format!(
         "{ACT}var a: Act = Act.Idle\nscene S {{\n  text \"{{a == .Idle}}\" at (0, 0)\n  loop {{ yield }}\n}}\nstart S\n"
@@ -212,32 +206,56 @@ fn a_union_comparison_in_a_template_hole_is_union_equality() {
     assert_eq!(of(&src, "D-UNION-EQUALITY").len(), 1, "{:#?}", all(&src));
 }
 
-// ---- depth -------------------------------------------------------------------
+// ---- the fix's own tests (leaf 06tGCO) ---------------------------------------
 
-/// Checks `src`, syntax errors and all (tests/depth.rs's helper).
-fn check_any(src: &str) -> usize {
-    let parses = [ldh_syntax::check("t.ldh", src)];
-    ldh_check::check(&parses).diagnostics.len()
+/// L3: a union none of whose variants has a payload has nothing for a
+/// match to read, so the remedy does not promise one.
+#[test]
+fn a_payload_free_unions_remedy_does_not_mention_a_payload() {
+    let src = "union Lit { On, Off }\nproc p(a: Lit) {\n  if a == .On {\n  }\n}\n";
+    let ds = of(src, "D-UNION-EQUALITY");
+    assert_eq!(ds.len(), 1, "{:#?}", all(src));
+    assert_eq!(
+        ds[0].remedy.as_deref(),
+        Some("write a is .On, or match on a")
+    );
 }
 
-/// `g(a == g(a == … a))`, `a` and g's result a union: a union comparison
-/// in each of a chain of nested calls. The parser accepts 250 levels with
-/// no error, and tests/depth.rs's rule is that whatever the parser accepts
-/// checks on the test harness's 2 MiB thread in a debug build; this aborts
-/// with a stack overflow at 150 levels (fine at 120). The same shape with
-/// `a: u8` or an enum checks at 250, so the cost is the union path:
-/// binary.rs ▸ `binary_level` → union_eq.rs ▸ `compared` →
-/// `union_equality` → `expr_quietly` → `expr_expecting`, where the other
-/// side is typed from inside `union_equality`'s frame (its `format!`s and
-/// hole array are live on the cycle). Run alone: an overflow aborts the
-/// whole binary (`-- --ignored --exact nested_union_comparisons_in_calls_check`).
+/// A payload variant on the left, written with its payload or parenthesized
+/// bare, reads as its twin on the right: one D-UNION-EQUALITY whose remedy
+/// tests the other side, and no D-ARG-COUNT for the compared variant.
 #[test]
-#[ignore]
-fn nested_union_comparisons_in_calls_check() {
-    for n in [250, 600] {
-        let (open, close) = ("g(a == ".repeat(n), ")".repeat(n));
-        check_any(&format!(
-            "union Act {{ Idle, Move(by: i8) }}\nfn g(x: bool) -> Act {{ return .Idle }}\nvar a: Act = Act.Idle\nproc f() {{\n  let x = {open}a{close}\n}}\n"
-        ));
+fn variants_on_the_left_in_every_spelling_offer_the_other_sides_is_test() {
+    for (cond, test) in [
+        (".Move(by: 1) == a", "a is .Move"),
+        ("(.Move) == a", "a is .Move"),
+        ("Act.Move != a", "!(a is .Move)"),
+        ("k || Act.Move == a", "a is .Move"),
+    ] {
+        let src = format!("{ACT}proc p(a: Act, k: bool) {{\n  if {cond} {{\n  }}\n}}\n");
+        let ds = of(&src, "D-UNION-EQUALITY");
+        assert_eq!(ds.len(), 1, "{cond}: {:#?}", all(&src));
+        let want = format!("write {test}, or match on a to read its payload");
+        assert_eq!(ds[0].remedy.as_deref(), Some(want.as_str()), "{cond}");
+        assert!(
+            of(&src, "D-ARG-COUNT").is_empty(),
+            "{cond}: {:#?}",
+            all(&src)
+        );
+    }
+}
+
+/// The enum twins of the left-variant spellings stay clean (03 ▸ Enums).
+#[test]
+fn enum_members_on_the_left_in_a_larger_expression_stay_clean() {
+    for cond in [
+        "(.calm) == m",
+        "k || .calm != m",
+        ".calm == m && .cross != m",
+    ] {
+        let src = format!(
+            "enum Mood {{ calm, cross }}\nproc p(m: Mood, k: bool) {{\n  if {cond} {{\n  }}\n}}\n"
+        );
+        assert_eq!(all(&src), Vec::<String>::new(), "{cond}");
     }
 }

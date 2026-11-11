@@ -14,7 +14,7 @@ use ldh_syntax::ast::{Arg, CallExpr, Expr, Name, Node};
 use crate::arg_binding::param_for;
 use crate::check::Checker;
 use crate::implicit::Members;
-use crate::program::Resolution;
+use crate::program::{NodeKey, Resolution};
 use crate::symbols::Def;
 use crate::ty::Ty;
 
@@ -104,7 +104,7 @@ impl<'a> Checker<'a, '_> {
     /// payload's fields that have no default, as `.Move()` would be. A
     /// variant whose every field has a default is whole bare.
     pub(crate) fn bare_variant_value(&mut self, node: Node<'a>, want: &Ty, name: Name<'a>) {
-        if self.quiet_payload {
+        if self.quiet_payload == Some(self.key(node)) {
             return;
         }
         if let Some((callee, fields)) = self.variant_fields(want, Some(name))
@@ -114,12 +114,48 @@ impl<'a> Checker<'a, '_> {
         }
     }
 
-    /// Types `e` against `want` with [`Checker::quiet_payload`] set.
+    /// A variant of union `u` as a remedy writes it: the first that needs
+    /// no payload (`Back`), else the first with its payload's fields that
+    /// have no default (`Pick(index: …)`), since a payload variant written
+    /// bare is D-ARG-COUNT (review rv13 M4).
+    pub(crate) fn union_example(&self, u: &str) -> Option<String> {
+        let vs = self.syms.unions.get(u)?;
+        if let Some(v) = vs.iter().find(|v| v.fields.iter().all(|f| f.defaulted)) {
+            return Some(v.name.to_string());
+        }
+        let v = vs.first()?;
+        let fields: Vec<String> = v
+            .fields
+            .iter()
+            .filter(|f| !f.defaulted)
+            .map(|f| format!("{}: …", f.name))
+            .collect();
+        Some(format!("{}({})", v.name, fields.join(", ")))
+    }
+
+    /// Types `e` against `want` with [`Checker::quiet_payload`] marking
+    /// `e` itself, parentheses aside: a bare payload variant nested inside
+    /// it (`f(.Pair)`, `.Wrap(t: .Pair)`) still reports.
     pub(crate) fn expr_quietly(&mut self, e: Expr<'a>, want: &Ty) -> Ty {
-        let was = std::mem::replace(&mut self.quiet_payload, true);
+        let was = self.mark_quiet(e);
         let ty = self.expr_expecting(e, want);
         self.quiet_payload = was;
         ty
+    }
+
+    /// Marks `e`, parentheses aside, as [`Checker::quiet_payload`]; the
+    /// mark it replaces. Out of line: `expr_quietly` is on the cycle of
+    /// nested calls (tests/depth.rs).
+    #[inline(never)]
+    pub(crate) fn mark_quiet(&mut self, e: Expr<'a>) -> Option<NodeKey> {
+        let mut inner = e;
+        while let Expr::Paren(p) = inner {
+            match p.inner() {
+                Some(i) => inner = i,
+                None => break,
+            }
+        }
+        self.quiet_payload.replace(self.key(inner.syntax()))
     }
 
     /// The union `Q` when `f` is `Q.V` and `Q` names a union here (not a

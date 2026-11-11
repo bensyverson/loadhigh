@@ -194,6 +194,8 @@ impl<'a> Checker<'a, '_> {
             let start = base + open + 1;
             if simple && !self.name_exists(head) {
                 self.report_undeclared(head, start, start + head.len());
+            } else if simple && head == path {
+                self.hole_type_as_value(head, start);
             } else if !simple {
                 self.hole_proc_calls(inner, start);
             }
@@ -207,6 +209,7 @@ impl<'a> Checker<'a, '_> {
             || self.syms.def(name).is_some()
             || builtins::value(name).is_some()
             || builtins::CALLABLES.contains(&name)
+            || self.own_sprite_look(name)
     }
 
     /// Resolves a bare name used as a value.
@@ -255,7 +258,12 @@ impl<'a> Checker<'a, '_> {
             self.out.resolutions.insert(key, Resolution::Item(def));
             return Some(def);
         }
-        if builtins::value(name.text).is_some() || builtins::CALLABLES.contains(&name.text) {
+        // A frame or animation of the actor's sprite, a constant of the
+        // sprite as a built-in value is (03 ▸ Asset handles).
+        if builtins::value(name.text).is_some()
+            || builtins::CALLABLES.contains(&name.text)
+            || self.own_sprite_look(name.text)
+        {
             self.out.resolutions.insert(key, Resolution::Builtin);
             return None;
         }

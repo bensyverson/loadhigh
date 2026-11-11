@@ -317,7 +317,10 @@ task inn() {
 
 task crystal() {
   let c = await dialog "Save?" choice ["YES", "NO"]
-  if c == Choice.Pick(index: 0) { save(0) }   // GAP G7: comparing a Choice to a payload variant
+  match c {                                   // G7: a union is read with match, not == (rulings ▸ Fortieth round 2)
+    .Pick(i) => { if i == 0 { save(0) } }
+    .Back => {}
+  }
 }
 
 scene Overworld {
@@ -554,9 +557,14 @@ scene Title {
   continue_shown = ok
   if ok {
     let c = await menu ["NEW GAME", "CONTINUE"] at (6, 10) wrap axis vertical
-    if c == Choice.Pick(index: 1) {
-      let loaded = restore(0)
-      if loaded { goto Overworld }
+    match c {
+      .Pick(i) => {
+        if i == 1 {
+          let loaded = restore(0)
+          if loaded { goto Overworld }
+        }
+      }
+      .Back => {}
     }
   } else {
     await menu ["NEW GAME"] at (6, 10)

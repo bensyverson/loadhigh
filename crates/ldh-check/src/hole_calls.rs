@@ -26,6 +26,19 @@ pub(crate) fn without_fix_claim(d: Diagnostic) -> Diagnostic {
 }
 
 impl<'a> Checker<'a, '_> {
+    /// `{Mood}`: a simple hole holding only an enum's or union's name, which
+    /// no local or field hides, is D-TYPE-AS-VALUE (rulings ▸ Fortieth
+    /// round 14). Other holes are only lexed, so a rule that needs a hole's
+    /// types (D-UNION-EQUALITY in `{a == .Idle}`) does not run in one.
+    pub(crate) fn hole_type_as_value(&mut self, name: &str, start: usize) {
+        if self.local(name).is_some() || self.owner_field(name).is_some() {
+            return;
+        }
+        if let Some(def @ (Def::Enum | Def::Union)) = self.syms.def(name) {
+            self.type_as_value_at(def, name, start, start + name.len());
+        }
+    }
+
     /// Reports each proc call in the hole whose text, braces excluded, is
     /// `inner`, starting at byte `at` of the file.
     pub fn hole_proc_calls(&mut self, inner: &str, at: usize) {

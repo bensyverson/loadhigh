@@ -121,3 +121,11 @@ In crates/ldh-syntax, `Parser::nth(0)` ignores TERMs while `kind()`, `at()` and 
 ## 2026-11-10 — `unittest -k` takes no `or`; a path dependency on `../gbcli` breaks in a worktree
 
 `python -m unittest discover -k "a or b"` matches nothing and prints "NO TESTS RAN" (pytest's syntax, not unittest's): pass `-k a -k b`. A test that hangs under `timeout … | tail` shows exit 0 from `tail`, so read the missing "Ran N tests" line, not the status. Separately, a harness worktree lives at `.claude/worktrees/<name>`, so a Cargo path dependency written `../gbcli/…` from the repo root resolves to `.claude/worktrees/gbcli` there and every worktree agent's build fails (leaf `x2zDAS`).
+
+## 2026-11-10 — A new code page touches four files; a probe script the gate cannot see; a per-`let` scan fails the gate
+
+A help code page under `crates/ldh-help/text/codes/` must also be listed in `crates/ldh-help/src/code_page.rs` ▸ `EXAMPLES`, counted in `tests/examples_check.rs`, and its row regenerated in `tests/golden/codes.txt`; new recipes likewise touch `src/recipe.rs`, `tests/routing.rs` and four goldens. Give one agent all of `crates/ldh-help` or name these files in both briefs. A Python probe file must be named `test_*.py` or the gate's `unittest discover -s scripts` never runs it (`rv12_probes.py` sat unseen for a session). And `tests/review_probes3.rs` times the checker on bodies of thousands of locals: a rule that scans a scope at every `let` (the first duplicate-local test, `a2f99e2`) passes an agent's quiet run and fails the gate under load, so index, never scan, in `bind` and `local`.
+
+## 2026-11-10 — rule: `contextfill` inside a subagent can report the parent's fill
+
+`harness.md` ▸ Your context fill says a subagent reads its own fill with `contextfill`. Three agents this session (twenty-second) saw the main session's figure, unchanged across many calls, and could not find their 40% line. Until the tool or the rule is fixed, give a brief a second stop rule in tool calls (about 250), and read each agent's real fill from its completion notice.
