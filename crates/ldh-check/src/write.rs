@@ -24,9 +24,13 @@ impl<'a> Checker<'a, '_> {
             // (04 ▸ 6); against any other, nothing expects a type, so
             // `spot += .up` on a `v2` asks for one. A bitwise operator's
             // operands must be integers. The other operators' results are
-            // not typed against the place yet.
+            // not typed against the place yet. A tuple added to a `v2` or
+            // `vel2` takes its type (rulings ▸ Forty-third round 4).
             let v = match target {
                 Ty::Int(_) => self.expr_expecting(value, &target),
+                Ty::V2 | Ty::Vel2 if crate::tuples::is_tuple(value) => {
+                    self.expr_expecting(value, &target)
+                }
                 _ => self.expr(value),
             };
             if binary::is_bitwise(op) {

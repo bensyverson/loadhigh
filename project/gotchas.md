@@ -145,3 +145,7 @@ In `scripts/ldh_grammar_check.py`, `_parse(parser, "score", "expr")` returns a b
 ## 2026-11-11 — `cargo test` takes one test filter before `--`
 
 `cargo test -p ldh-check --test it depth:: review_probes2::` (as the review_probes2 entry above and agent briefs write it) fails with `unexpected argument`: cargo passes only one positional filter to the harness. Put several after `--`: `cargo test -p ldh-check --test it -- depth:: review_probes2::` (leaf `kjpIxc`).
+
+## 2026-11-11 — The effects pass types binders itself; a local's type is not in `expr_types`
+
+`crates/ldh-check/src/effects/binders.rs` re-derives every `let`, `var`, `for` and `match` binder's type from the recorded expression types (the checker records no binder's type), with its own rules: a pair `for (i, f)` binds both Unknown there, whatever check.rs gives them. So typing a binder in check.rs (leaf `Migi0K`'s `foes.Index` and row) does not reach the effects pass; change binders.rs too. Separately, a literal-only local keeps `Local::ty` Unknown and its type in `Local::literal`, read only through an expected type (literal_locals.rs), so a use with no expected type records Unknown.

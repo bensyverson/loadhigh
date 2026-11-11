@@ -112,7 +112,7 @@ impl<'a> Checker<'a, '_> {
                 }
                 _ => return None,
             },
-            Expr::Name(n) => self.bare_name_expecting(n.name()?, want)?,
+            Expr::Name(n) => self.name_expecting(n, want)?,
             Expr::Field(f) => self.variant_of_another_type(f, want)?,
             Expr::Paren(p) => match p.inner() {
                 Some(inner) => self.expr_expecting(inner, want),
@@ -145,6 +145,7 @@ impl<'a> Checker<'a, '_> {
                 Ty::Unknown
             }
             Expr::Rule(r) => self.array_rule(r, want),
+            Expr::Tuple(t) => self.tuple_expecting(t, want)?,
             _ => return None,
         })
     }
@@ -270,7 +271,7 @@ impl<'a> Checker<'a, '_> {
     /// A bare `name` where `want` is expected: D-UNKNOWN-FRAME where a look
     /// of the actor's sprite is expected and the name resolves to nothing
     /// (rulings ▸ Forty-third round 1), else as [`Self::bare_member`].
-    fn bare_name_expecting(&mut self, name: Name<'a>, want: &Ty) -> Option<Ty> {
+    pub(crate) fn bare_name_expecting(&mut self, name: Name<'a>, want: &Ty) -> Option<Ty> {
         if self.unknown_bare_look(name, want) {
             return Some(Ty::Unknown);
         }

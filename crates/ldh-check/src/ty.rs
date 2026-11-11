@@ -117,6 +117,10 @@ pub enum Ty {
     /// A fixed-point literal not yet given a type: `fx` unless the context
     /// asks for `px`.
     FixedLit,
+    /// A tuple where a type other than `v2` or `vel2` is expected (03 ▸
+    /// Composite types: a tuple is only one of those two, or a pattern), so
+    /// that place can name it in its mismatch. Nothing else is this type.
+    Tuple,
     Fx,
     Px,
     V2,
@@ -181,7 +185,12 @@ impl Ty {
     /// literal's type not yet given by a context.
     pub fn annotation(&self) -> Option<String> {
         match self {
-            Ty::Unknown | Ty::Unit | Ty::IntLit(_) | Ty::FixedLit | Ty::Array(_, None) => None,
+            Ty::Unknown
+            | Ty::Unit
+            | Ty::IntLit(_)
+            | Ty::FixedLit
+            | Ty::Tuple
+            | Ty::Array(_, None) => None,
             Ty::Optional(t) | Ty::Array(t, _) | Ty::Ring(t, _) => {
                 t.annotation().map(|_| self.to_string())
             }
@@ -220,6 +229,7 @@ impl fmt::Display for Ty {
             Ty::Int(t) => write!(f, "{t}"),
             Ty::IntLit(v) => write!(f, "{v}"),
             Ty::FixedLit | Ty::Fx => write!(f, "fx"),
+            Ty::Tuple => write!(f, "a tuple"),
             Ty::Px => write!(f, "px"),
             Ty::V2 => write!(f, "v2"),
             Ty::Vel2 => write!(f, "vel2"),

@@ -43,6 +43,9 @@ impl<'a> Checker<'a, '_> {
         binder: Option<Name<'a>>,
         value: Expr<'a>,
     ) -> bool {
+        if self.tuple_needs_annotation(keyword, binder, value) {
+            return true;
+        }
         let Some(name) = whole_member(value).and_then(|m| m.name()) else {
             return false;
         };

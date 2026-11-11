@@ -35,6 +35,7 @@ impl<'a> Checker<'a, '_> {
             let local = Local {
                 ty: Ty::Unknown,
                 kind: LocalKind::Let,
+                literal: None,
             };
             self.bind(name, &format!("array rule name {}", name.text), local);
         }

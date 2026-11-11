@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::Parse;
-use ldh_syntax::ast::{Block, Expr, Handler, Node, PatternShape, Stmt, StmtKind, TypeRef};
+use ldh_syntax::ast::{Block, Expr, Handler, Node, Stmt, StmtKind, TypeRef};
 
 use crate::builtins;
 use crate::patterns::PatternAt;
@@ -58,6 +58,9 @@ pub(crate) enum LocalKind {
 pub(crate) struct Local {
     pub ty: Ty,
     pub kind: LocalKind,
+    /// A literal-only local's type by 03 ▸ Inference (literal_locals.rs),
+    /// read only where its context expects a type; `ty` is then Unknown.
+    pub literal: Option<Ty>,
 }
 
 pub(crate) struct Checker<'a, 's> {
@@ -96,6 +99,10 @@ pub(crate) struct Checker<'a, 's> {
     /// (tiles.rs); behind a pointer, so the walk's frames carry one, and
     /// shared, so the event pre-pass builds one per file (event_types.rs).
     pub tiles: std::cell::OnceCell<std::rc::Rc<crate::tiles::TileIndex<'a>>>,
+    /// The item's literal writes by name, read before its walk, which type
+    /// its literal-only locals (literal_locals.rs); None where no scan ran,
+    /// which leaves them untyped. Boxed, as `tiles` is.
+    pub literal_writes: Option<Box<crate::literal_locals::LiteralWrites<'a>>>,
 }
 
 impl<'a, 's> Checker<'a, 's> {
@@ -123,6 +130,7 @@ impl<'a, 's> Checker<'a, 's> {
             top_let: false,
             quiet_payload: None,
             tiles: std::cell::OnceCell::new(),
+            literal_writes: None,
         }
     }
 
@@ -238,6 +246,16 @@ impl<'a, 's> Checker<'a, 's> {
         }
     }
 
+    /// Gives the latest local named `name` in the innermost scope its
+    /// literal type (literal_locals.rs), found through the scope's index.
+    pub fn set_literal(&mut self, name: &str, ty: Ty) {
+        if let (Some(scope), Some(names)) = (self.scopes.last_mut(), self.scope_names.last())
+            && let Some(&i) = names.get(name)
+        {
+            scope[i].1.literal = Some(ty);
+        }
+    }
+
     /// Whether a declaration named `name` here would hide a built-in: a
     /// global one anywhere, an actor's own only inside an actor.
     pub fn guards(&self, name: &str) -> bool {
@@ -328,9 +346,8 @@ impl<'a, 's> Checker<'a, 's> {
                 } else {
                     self.let_refutable(l);
                 }
-                let ty = declared.unwrap_or_else(|| local_type(narrowed));
                 if let Some(p) = l.pattern() {
-                    self.bind_pattern(p, &ty, PatternAt::Binding, LocalKind::Let, "let");
+                    self.bind_let(p, binder, declared, narrowed, value);
                 }
             }
             Stmt::Var(v) => {
@@ -341,16 +358,7 @@ impl<'a, 's> Checker<'a, 's> {
                     self.check_value(t, &vt, e, "local", v.name().map_or("", |n| n.text), v.0);
                 }
                 if let Some(name) = v.name() {
-                    let ty = declared.unwrap_or_else(|| local_type(vt));
-                    let decl = format!("var {}", name.text);
-                    self.bind(
-                        name,
-                        &decl,
-                        Local {
-                            ty,
-                            kind: LocalKind::Var,
-                        },
-                    );
+                    self.bind_var(name, declared, vt, value);
                 }
             }
             Stmt::Assign(a) => self.assign(a),
@@ -390,25 +398,7 @@ impl<'a, 's> Checker<'a, 's> {
                 }
             }
             Stmt::Match(m) => self.match_stmt(m),
-            Stmt::For(f) => {
-                let it = f.iterable().map_or(Ty::Unknown, |e| self.expr(e));
-                let elem = match &it {
-                    Ty::Array(t, _) | Ty::Ring(t, _) => (**t).clone(),
-                    _ => Ty::Unknown,
-                };
-                self.push();
-                if let Some(p) = f.pattern() {
-                    let ty = match (p.shape(), f.iterable()) {
-                        (PatternShape::Tuple(_), _) => Ty::Unknown,
-                        _ => elem,
-                    };
-                    self.bind_pattern(p, &ty, PatternAt::Binding, LocalKind::Let, "for");
-                }
-                if let Some(b) = f.body() {
-                    self.block(b);
-                }
-                self.pop();
-            }
+            Stmt::For(f) => self.for_stmt(f),
             Stmt::Spawn(sp) => {
                 self.spawn(sp.0, sp.kind_name(), sp.args().collect());
                 if let Some(b) = sp.else_block() {
@@ -484,16 +474,5 @@ impl<'a, 's> Checker<'a, 's> {
         } else {
             self.descend(c);
         }
-    }
-}
-
-/// The type a local takes from an initializer with no written type. An
-/// untyped literal-only initializer is typed at the declaration from its
-/// first use that needs a wider type (03 ▸ Inference); this part does not
-/// infer that yet, so such a local is Unknown (provisional).
-fn local_type(v: Ty) -> Ty {
-    match v {
-        Ty::IntLit(_) | Ty::FixedLit => Ty::Unknown,
-        t => t,
     }
 }

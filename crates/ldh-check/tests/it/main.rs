@@ -22,6 +22,7 @@ mod gaps1;
 mod gaps2;
 mod gaps3;
 mod gaps4;
+mod gaps5;
 mod hoist_aliasing;
 mod hoist_moves;
 mod hoist_once;

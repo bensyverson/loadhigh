@@ -59,6 +59,7 @@ impl<'a> Checker<'a, '_> {
                     Local {
                         ty: ty.clone(),
                         kind,
+                        literal: None,
                     },
                 );
             }
