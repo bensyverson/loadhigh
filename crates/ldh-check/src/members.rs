@@ -121,6 +121,12 @@ impl<'a> Checker<'a, '_> {
                         if let Some(m) = builtins::member(text, name.text) {
                             return m;
                         }
+                        if builtins::INPUTS.contains(&text) {
+                            // `held.nosuch`: the buttons are the members.
+                            self.unknown_field(text, builtins::BUTTONS, name);
+                            return Ty::Unknown;
+                        }
+                        // `camera.x`: a member of the value's type.
                         t
                     }
                     _ => self.expr(Expr::Name(n)),
@@ -192,6 +198,7 @@ impl<'a> Checker<'a, '_> {
             Def::Asset(crate::ty::AssetKind::Sprite) => {
                 self.sprite_field(d, member_name, at.range().0)
             }
+            Def::Asset(crate::ty::AssetKind::Tiles) => self.tileset_member(d, member_name),
             _ => Ty::Unknown,
         }
     }

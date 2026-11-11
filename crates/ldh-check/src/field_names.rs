@@ -66,7 +66,7 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// D-UNKNOWN-NAME for `name` on type `ty`, whose members are `members`.
-    fn unknown_field(&mut self, ty: &str, members: &[&str], name: Name<'a>) {
+    pub(crate) fn unknown_field(&mut self, ty: &str, members: &[&str], name: Name<'a>) {
         let near: Vec<String> = crate::nearest::closest(name.text, members.iter().copied())
             .into_iter()
             .map(|m| format!("{ty}.{m}"))

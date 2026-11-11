@@ -46,7 +46,7 @@ mod token;
 mod validate;
 
 pub use cst::{SyntaxElement, SyntaxNode};
-pub use keyword::{RESERVED, is_reserved};
+pub use keyword::{BUTTONS, RESERVED, is_reserved};
 pub use lexer::lex;
 pub use syntax_kind::NodeKind;
 pub use token::{LexError, LexErrorKind, Token, TokenKind};

@@ -137,3 +137,7 @@ A help code page under `crates/ldh-help/text/codes/` must also be listed in `cra
 ## 2026-11-10 — A hole parsed from `expr` can be a lark Token; the drift sample's random junk rarely lands where you need it
 
 In `scripts/ldh_grammar_check.py`, `_parse(parser, "score", "expr")` returns a bare `Token`, not a `Tree`, for a hole holding one name or number, so a post-parse rule run on it (`find_data`) raises AttributeError, which the drift script counts as a rejection: 53 false disagreements. Separately, a body added to `HOLE_JUNK` in `scripts/ldh_syntax_drift.py` was drawn into 0 of 2148 default-sample programs where it mattered (`{map}` outside a scene); a construct the drift test must see goes in a deterministic list (`HOLE_BODIES`), not the random junk.
+
+## 2026-11-11 — ldh-check resolves a written type in two places
+
+`Checker::resolve_type` (check.rs) types a local's annotation and a cast; a parameter's, field's, payload's, return's and global's written type is resolved earlier by `Symbols::resolve_type` (symbols.rs) and never passes through the checker's. So a type built only in the first (`foes.Index`, leaf `LbZ4Us`) is typed in `let i: foes.Index` and `k as foes.Index` and Unknown in `proc f(i: foes.Index)`. Add a new written type in symbols.rs, or in both.

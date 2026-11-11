@@ -1,0 +1,167 @@
+//! Indexes: the typed index `arr.Index` of a named array of records (03 ▸
+//! Arrays), and a constant index outside its array, which is D-LITERAL-RANGE
+//! at the index (rulings ▸ Forty-third round 5).
+//!
+//! An index is constant when it types as an integer literal: a literal, a
+//! negated one, or an expression of literals the checker folds (`2 + 1`).
+//! A top-level `let` is not followed. Any other index is the interpreter's
+//! check (03 ▸ Arrays).
+
+use ldh_diag::Code;
+use ldh_syntax::ast::{Expr, IndexExpr, TypeRef, TypeShape};
+
+use crate::check::Checker;
+use crate::symbols::{Def, Symbols};
+use crate::ty::Ty;
+
+/// D-LITERAL-RANGE's remedy for an index, which the catalog's (`use px`)
+/// does not fit.
+fn remedy(len: u32) -> String {
+    match len {
+        0 => "the array has no elements to index".to_owned(),
+        n => format!("use an index from 0 to {}, or lengthen the array", n - 1),
+    }
+}
+
+impl Symbols<'_> {
+    /// `foes.Index`, where `foes` is a top-level array of records with a
+    /// known length (03 ▸ Arrays: every named array of records has one).
+    pub(crate) fn typed_index(&self, t: TypeRef<'_>) -> Option<Ty> {
+        let TypeShape::Named {
+            path,
+            optional: false,
+        } = t.shape()
+        else {
+            return None;
+        };
+        let [arr, index] = path.as_slice() else {
+            return None;
+        };
+        if index.text != "Index" {
+            return None;
+        }
+        self.index_len(arr.text)?;
+        Some(Ty::Index(arr.text.to_owned()))
+    }
+
+    /// The length of top-level array `arr`, where it is an array of records
+    /// of known length, the arrays that have a typed index.
+    pub(crate) fn index_len(&self, arr: &str) -> Option<u32> {
+        if !matches!(self.def(arr), Some(Def::Var | Def::Const)) {
+            return None;
+        }
+        match self.global(arr)? {
+            Ty::Array(elem, Some(n)) if matches!(**elem, Ty::Record(_)) => Some(*n),
+            _ => None,
+        }
+    }
+}
+
+impl<'a> Checker<'a, '_> {
+    /// A literal `x` given where `arr.Index` is expected, at `e`, in place
+    /// `place`: D-LITERAL-RANGE unless it is below the array's length.
+    pub(crate) fn index_literal(&mut self, arr: &str, x: i64, e: Expr<'a>, place: &str) {
+        let Some(len) = self.syms.index_len(arr) else {
+            return;
+        };
+        if (0..i64::from(len)).contains(&x) {
+            return;
+        }
+        let ty = format!("{arr}.Index");
+        self.range(e.syntax(), &x.to_string(), &ty, len, place);
+    }
+
+    /// D-LITERAL-RANGE at `at`: `value` does not fit `ty`, an index below
+    /// `len`, in `place`.
+    fn range(
+        &mut self,
+        at: ldh_syntax::ast::Node<'a>,
+        value: &str,
+        ty: &str,
+        len: u32,
+        place: &str,
+    ) {
+        let max = len.saturating_sub(1).to_string();
+        let (start, end) = at.range();
+        let d = self
+            .diagnostic(
+                Code::LiteralRange,
+                start,
+                end,
+                &[
+                    ("value", value),
+                    ("ty", ty),
+                    ("max", &max),
+                    ("place", place),
+                ],
+            )
+            .with_remedy(remedy(len));
+        self.out.diags.push(d);
+    }
+
+    /// Types `base[index]`, refusing a constant index outside an array of
+    /// known length. Out of line, so the expression walk's frame stays
+    /// small (expr.rs ▸ MAX_EXPR_DEPTH).
+    #[inline(never)]
+    pub(crate) fn index_expr(&mut self, i: IndexExpr<'a>) -> Ty {
+        let base = i.base().map_or(Ty::Unknown, |b| self.expr(b));
+        if let Some(ix) = i.index() {
+            let t = self.expr(ix);
+            let base_text = i.base().map_or("", |b| b.syntax().text());
+            self.constant_index(&base, base_text, &t, ix, i.0.text());
+        }
+        match base {
+            Ty::Array(t, _) | Ty::Ring(t, _) => *t,
+            _ => Ty::Unknown,
+        }
+    }
+
+    /// Types index `e` of a place, the segment after a value of type `base`
+    /// in place `text` (which starts at byte `place_start`), refusing a
+    /// constant outside the array (`xs[89] = 1`).
+    #[inline(never)]
+    pub(crate) fn place_index(
+        &mut self,
+        base: &Ty,
+        e: Expr<'a>,
+        text: &str,
+        place_start: usize,
+    ) -> Ty {
+        let t = self.expr(e);
+        let (start, end) = e.syntax().range();
+        let before = text.get(..start.saturating_sub(place_start)).unwrap_or("");
+        let base_text = before.trim_end().trim_end_matches('[').trim_end();
+        let after = end.saturating_sub(place_start);
+        let close = text
+            .get(after..)
+            .and_then(|rest| rest.find(']'))
+            .map_or(text.len(), |at| after + at + 1);
+        let place = text.get(..close).unwrap_or(text);
+        self.constant_index(base, base_text, &t, e, place);
+        t
+    }
+
+    /// D-LITERAL-RANGE when index `ix`, of type `t`, is a constant outside
+    /// `base`, an array of known length written `base_text`; `place` is
+    /// the indexing's text (`xs[89]`).
+    #[inline(never)]
+    pub(crate) fn constant_index(
+        &mut self,
+        base: &Ty,
+        base_text: &str,
+        t: &Ty,
+        ix: Expr<'a>,
+        place: &str,
+    ) {
+        let (Ty::Array(_, Some(len)), Ty::IntLit(x)) = (base, t) else {
+            return;
+        };
+        if (0..i64::from(*len)).contains(x) {
+            return;
+        }
+        let ty = format!("an index of {base_text}");
+        // The value, not the text, which may be `0x10` or `2 + 2`; the
+        // place quotes the source.
+        self.range(ix.syntax(), &x.to_string(), &ty, *len, place);
+    }
+}

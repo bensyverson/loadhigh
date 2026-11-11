@@ -92,6 +92,9 @@ pub(crate) struct Checker<'a, 's> {
     /// refused column. A node, not a flag: an expression nested inside the
     /// marked one is checked as anywhere else (review rv13 H2).
     pub quiet_payload: Option<NodeKey>,
+    /// This file's tilesets and maps, read at the first tile kind typed
+    /// (tiles.rs); boxed, so the walk's frames carry one pointer.
+    pub tiles: std::cell::OnceCell<Box<crate::tiles::TileIndex<'a>>>,
 }
 
 impl<'a, 's> Checker<'a, 's> {
@@ -118,6 +121,7 @@ impl<'a, 's> Checker<'a, 's> {
             spawned: Vec::new(),
             top_let: false,
             quiet_payload: None,
+            tiles: std::cell::OnceCell::new(),
         }
     }
 
@@ -253,6 +257,8 @@ impl<'a, 's> Checker<'a, 's> {
     /// Resolves a written type, reporting why it does not.
     pub fn resolve_type(&mut self, t: TypeRef<'a>) -> Ty {
         match self.syms.resolve_type(t) {
+            // `foes.Index`, which symbols.rs leaves Unknown (typed_index.rs).
+            Ok(Ty::Unknown) => self.syms.typed_index(t).unwrap_or(Ty::Unknown),
             Ok(ty) => ty,
             Err(TypeError::Unknown { name, start, end }) => {
                 self.report_undeclared(name, start, end);

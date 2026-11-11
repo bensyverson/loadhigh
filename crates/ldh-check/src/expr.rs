@@ -75,16 +75,7 @@ impl<'a> Checker<'a, '_> {
                 }
                 Ty::Asset(crate::ty::AssetKind::Map)
             }
-            Expr::Index(i) => {
-                let base = i.base().map_or(Ty::Unknown, |b| self.expr(b));
-                if let Some(ix) = i.index() {
-                    self.expr(ix);
-                }
-                match base {
-                    Ty::Array(t, _) | Ty::Ring(t, _) => *t,
-                    _ => Ty::Unknown,
-                }
-            }
+            Expr::Index(i) => self.index_expr(i),
             Expr::Call(c) => match self.qualified_variant_call(c) {
                 Some(t) => t,
                 None => self.call(c.0, None, c.callee(), c.args().collect()),
@@ -200,10 +191,9 @@ impl<'a> Checker<'a, '_> {
         }
         match self.def_name(n) {
             Some(def) => self.def_value(def, name, n.0),
-            // Built-in values read as Unknown until leaf Y4AjbJ types them;
-            // `loading` is typed already, as its rules need (03).
-            None if name.text == "loading" => Ty::Bool,
-            None => Ty::Unknown,
+            // A built-in value has its type where the design states one
+            // (builtins.rs ▸ value); a frame of the actor's sprite is Unknown.
+            None => builtins::value(name.text).unwrap_or(Ty::Unknown),
         }
     }
 
@@ -273,8 +263,7 @@ impl<'a> Checker<'a, '_> {
             return Ty::Unknown;
         };
         let Some(place) = w.child(ldh_syntax::NodeKind::Place) else {
-            self.descend(w);
-            return Ty::Unknown;
+            return self.wait_form(w);
         };
         let args: Vec<Arg<'a>> = w
             .child(ldh_syntax::NodeKind::Args)

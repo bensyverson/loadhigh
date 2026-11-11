@@ -169,7 +169,8 @@ impl<'a> Checker<'a, '_> {
             {
                 return self.walk_segments(t, &segs[1..], text, p.0.range().0, write);
             }
-            ty = Ty::Unknown;
+            // `camera.x = 4`: a member of the value's type (builtins.rs).
+            ty = builtins::value(base.text).unwrap_or(Ty::Unknown);
         }
         // A place's type entry is its base's, as its resolution is
         // (program.rs), so the effects pass need not work it out again.
@@ -230,7 +231,7 @@ impl<'a> Checker<'a, '_> {
                     self.checked_member(&ty, *f)
                 }
                 PlaceSeg::Index(e) => {
-                    self.expr(*e);
+                    self.place_index(&ty, *e, text, place_start);
                     match ty {
                         Ty::Array(t, _) | Ty::Ring(t, _) => *t,
                         _ => Ty::Unknown,
@@ -261,7 +262,15 @@ impl<'a> Checker<'a, '_> {
                 &[("value", lit), ("ty", ty), ("max", max), ("place", name)],
             );
         };
+        // A typed index is a `u8` to the number rules; a mismatch names it.
+        let found = v;
+        let v = if matches!(target, Ty::Index(_)) {
+            v
+        } else {
+            v.numeric()
+        };
         match (target, v) {
+            (Ty::Index(arr), Ty::IntLit(x)) => self.index_literal(arr, *x, e, name),
             (Ty::Int(_) | Ty::Fx | Ty::Px, Ty::IntLit(x))
                 if holds_int(target, *x) == Some(false) =>
             {
@@ -287,7 +296,7 @@ impl<'a> Checker<'a, '_> {
             }
             (Ty::Fx, Ty::Px) => self.narrowing(stmt, "px", "fx", lit, what, name),
             _ => {
-                self.check_mismatch(target, v, e, &format!("{what} {name}"));
+                self.check_mismatch(target, found, e, &format!("{what} {name}"));
             }
         }
     }

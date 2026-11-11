@@ -136,11 +136,27 @@ pub enum Ty {
     /// beyond `u32`), which no length is compared with.
     Array(Box<Ty>, Option<u32>),
     Ring(Box<Ty>, u32),
+    /// A tile kind of the named tileset, `level_tiles.Tile` (03 ▸ Asset
+    /// handles): comparable with its own tileset's kinds only.
+    Tile(String),
+    /// The typed index of the named array of records, `foes.Index` (03 ▸
+    /// Arrays): a `u8` known to be below the array's length. Arithmetic
+    /// and every number rule read it as a `u8` ([`Ty::numeric`]).
+    Index(String),
 }
 
 impl Ty {
     pub fn is_known(&self) -> bool {
         *self != Ty::Unknown
+    }
+
+    /// The type as a number rule reads it: a typed index is a `u8`.
+    pub fn numeric(&self) -> &Ty {
+        const U8: Ty = Ty::Int(IntTy::U8);
+        match self {
+            Ty::Index(_) => &U8,
+            t => t,
+        }
     }
 
     /// The type a literal takes with no context: `u8` or `fx` (03 ▸ Numbers).
@@ -182,7 +198,10 @@ impl Ty {
         matches!(
             self,
             Ty::Record(_) | Ty::Array(..) | Ty::Ring(..) | Ty::V2 | Ty::Vel2 | Ty::Union(_)
-        ) || matches!(self, Ty::Int(_) | Ty::Fx | Ty::Px | Ty::Bool | Ty::Enum(_))
+        ) || matches!(
+            self,
+            Ty::Int(_) | Ty::Fx | Ty::Px | Ty::Bool | Ty::Enum(_) | Ty::Tile(_) | Ty::Index(_)
+        )
     }
 }
 
@@ -207,6 +226,8 @@ impl fmt::Display for Ty {
             Ty::Array(t, Some(n)) => write!(f, "{t}[{n}]"),
             Ty::Array(t, None) => write!(f, "{t}[?]"),
             Ty::Ring(t, n) => write!(f, "ring<{t}, {n}>"),
+            Ty::Tile(set) => write!(f, "{set}.Tile"),
+            Ty::Index(arr) => write!(f, "{arr}.Index"),
         }
     }
 }
@@ -274,7 +295,7 @@ fn fold(op: Arith, x: i64, y: i64) -> Option<i64> {
 /// typed count takes its context's type, which is not known here, so it is
 /// Unknown.
 pub fn shift(left: bool, a: &Ty, b: &Ty) -> Ty {
-    match (a, b) {
+    match (a.numeric(), b.numeric()) {
         (Ty::IntLit(x), Ty::IntLit(n)) => {
             let Ok(n) = u32::try_from(*n) else {
                 return Ty::Unknown;
@@ -287,15 +308,17 @@ pub fn shift(left: bool, a: &Ty, b: &Ty) -> Ty {
             v.map_or(Ty::Unknown, Ty::IntLit)
         }
         (Ty::IntLit(_), _) => Ty::Unknown,
-        _ => a.clone(),
+        (a, _) => a.clone(),
     }
 }
 
 /// The result type of `a op b` (04 §6 ▸ Result types). Unknown when either
-/// side is unknown or the combination is not one the table types here.
+/// side is unknown or the combination is not one the table types here. A
+/// typed index takes part as the `u8` it is, so arithmetic on one yields a
+/// plain `u8` (03 ▸ Arrays).
 pub fn arith(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
     use Ty::*;
-    Ok(match (a, b) {
+    Ok(match (a.numeric(), b.numeric()) {
         (Unknown, _) | (_, Unknown) => Unknown,
         (IntLit(x), IntLit(y)) => fold(op, *x, *y).map_or(Unknown, IntLit),
         // An integer literal takes the other side's type (or the smallest

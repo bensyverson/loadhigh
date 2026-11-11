@@ -709,6 +709,8 @@ Two parts disagree. 08's L-HIT-EDGE-WANTS-LEVEL row (and the catalog, so `ldh he
 
 05 states `props_at`'s and `tile_at`'s signatures and not `settile`'s, and does not say whether its tile argument is typed by the map's tileset, as D-TILE-AT-TILESETS types `tile_at`'s result. **Recommendation:** `settile(map, x, y, tile)` and the short form `settile(x, y, tile)`, the tile a member of the map's tileset, under the same rule as `tile_at`.
 
+**Applied 2026-11-11 (leaf `LbZ4Us`, checker gap audit unit 3; 05 ▸ Revision 35, 03 ▸ Revision 39):** without the short form, as ruled. 05 states `settile(m: map, x: i16, y: i16, tile)` beside `tile_at`, and ldh-check counts and types its arguments as `tile_at`'s and `props_at`'s: `settile(level, true, false, 7)` draws D-TYPE-MISMATCH at each coordinate and at the tile, and a three-argument call is D-ARG-COUNT. The tile is checked against the map's tileset where the call names a map declared in the same file (its `tiles` option, or else the tileset of its legend's first kind): `expected level_tiles.Tile in argument tile of settile, found cave_tiles.Tile (cave_tiles.rock)`. A map handle held in a parameter, `Level.map` or a `fn`'s result is not judged, which is D-TILE-AT-TILESETS's analysis (unit 6). `crates/ldh-check/src/tiles.rs`, `tests/gaps3.rs`. The survey (spikes/s4, fixtures/programs, the embedded std, the help examples and the design parts' blocks through the suite) changed no diagnostic.
+
 ### 150. Does an unknown field's message name the type or the written path? (found 2026-11-10, the same audit) — decided by the integrator 2026-11-10, a two-way door: the type; applied
 
 `r.nosuch` on a record `Stats`: `Stats.nosuch is not declared`, as 08's D-UNKNOWN-NAME row words `Stats(nosuch: 12)`, or `r.nosuch`? **Chosen: the type** (`Stats.nosuch`, `u8.nosuch`), since the nearest name comes from the type's fields and the span already shows the path.
@@ -748,6 +750,22 @@ With `proc step(x: u8)` and `use std.platformer { step }`, `step(3)` means the p
 `let T = "{t()}"`, `t` a task. In a body, a task in a hole is D-TASK-WITHOUT-AWAIT without a fix (08 ▸ D-PROC-IN-EXPRESSION ▸ Revision 42); at the top level it was D-LET-NOT-CONSTANT (`cannot read task t (t())`), and after question 154 it still is, though the code no longer looks inside a hole for anything else: a top-level `let` is no body, so the effect pass never sees it. Neither code's remedy fits: there is no statement before a top-level `let` to `await` in, and its holes are read at run time, so "evaluated at compile time" is not why it is wrong. Options: (a) **keep D-LET-NOT-CONSTANT**, as built; (b) D-TASK-WITHOUT-AWAIT with the top-level remedy D-PROC-IN-EXPRESSION got (`call it in a task, keep its result in a var, and name the var in the hole`). **Recommendation: (b)**, so a call in a hole draws the code it draws in a body, wherever the template is stored.
 
 **Applied 2026-11-11 (leaf `va2Fvz`, 08 ▸ D-TASK-WITHOUT-AWAIT and D-LET-NOT-CONSTANT ▸ Revision 47):** a task called in a hole of a top-level `let`'s or `var`'s template, bare or qualified, is D-TASK-WITHOUT-AWAIT with `; not fixable: await cannot stand inside an expression` and the remedy `call it in a task, keep its result in a var, and name the var in the hole`, no fix; a task that never waits draws neither, as in a body. With it, review rv17 F5 and F6: a qualified proc call in such a hole, and a proc in a hole of a top-level `var`'s template, are D-PROC-IN-EXPRESSION (both were silent). `const_let.rs` `calls_in_holes`; `crates/ldh-check/tests/forty_third_round.rs`, `tests/rv17_fixes.rs`, `tests/proc_in_hole.rs` (its test of the old D-LET-NOT-CONSTANT rewritten to the ruling). The survey changed no diagnostic.
+
+### 160. What type does `props_at` return, and what fields has `TileProps`? (found 2026-11-11, leaf `LbZ4Us`)
+
+05 writes `props_at(m: map, cx: i16, cy: i16) -> TileProps` and names five standard properties (`solid`, `oneway`, `hazard`, `pickup`, `exit`), and 09 lets a tileset's `tileprops` name others; no part says what `TileProps` holds, whether a property a map's tileset does not name is false or refused, or whether each is a `bool`. ldh-check counts and types `props_at`'s arguments and leaves its result Unknown, so `props_at(level, 1, 2).nosuch` is clean. **Recommendation:** a built-in record of `bool` fields, the five standard names plus every name any tileset's `tileprops` declares, all false where a tileset does not set them; an unknown property is then D-UNKNOWN-NAME with the nearest name.
+
+### 161. What does `center` take, and do `settile` and `center` have a result? (found 2026-11-11, leaf `LbZ4Us`)
+
+05 writes `center(t, row)` with no types and `settile`'s result nowhere. ldh-check counts `center`'s two arguments and holds `t` to `text`, leaves `row` untyped, and gives neither call a result type. **Recommendation:** `row: u8` (a background row, 0 to 31), and both are statements with no value, so `let x = settile(…)` is refused as any proc's missing result would be.
+
+### 162. What are `held`, `pressed` and `released` as values? (found 2026-11-11, leaf `LbZ4Us`)
+
+04 §3 and 03 ▸ Numbers make each button's state a `bool` (`held.right as i8`), which ldh-check now types, with D-UNKNOWN-NAME and the nearest button for `held.nosuch`; nothing says what `held` alone is, so `let h = held` is untyped. **Recommendation:** no value: `held` alone is refused (D-TYPE-AS-VALUE's sense, "a set of buttons, read one of them"), until a program needs to pass the pad's state whole.
+
+### 163. Does a tileset have members other than its kinds? (found 2026-11-11, leaf `LbZ4Us`)
+
+03 ▸ Asset handles calls a tileset an array of its kinds (`field_tiles[k]`), and ldh-check now types `level_tiles.door` as a `level_tiles.Tile` and refuses a name the tileset does not declare (D-UNKNOWN-NAME); an array has `len`, so `level_tiles.len` is refused today unless it is one of the kinds. **Recommendation:** no other members in edition 1; nothing in the corpus reads one.
 
 ### 170. Is a top-level name declared twice refused? (found 2026-11-11, leaf `va2Fvz`)
 

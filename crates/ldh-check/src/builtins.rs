@@ -57,8 +57,12 @@ pub fn value(name: &str) -> Option<Ty> {
         // Whether the current scene's tiles and map are still streaming in
         // after a seamless change (03; 04 §7 ▸ Tile data under `seamless`).
         "loading" => Ty::Bool,
-        "camera" | "held" | "pressed" | "released" | "it" | "line" | "self" | "none" | "screen"
-        | "reg" | "oam" | "bg" | "fixed" => Ty::Unknown,
+        // The camera's position in map pixels, writable (04 §7 ▸ Camera).
+        "camera" => Ty::V2,
+        // The buttons' states are typed as members ([`member`]); the
+        // value itself has no type the design states.
+        "held" | "pressed" | "released" | "it" | "line" | "self" | "none" | "screen" | "reg"
+        | "oam" | "bg" | "fixed" => Ty::Unknown,
         // The ROM's tear and lag counters, which tests read (04 ▸ 7, 11).
         "tear" | "lag" => Ty::Unknown,
         _ => return None,
@@ -123,6 +127,7 @@ pub fn signature(name: &str) -> Option<(Vec<FieldSig<'static>>, Ty)> {
         defaulted: false,
     };
     let angle = Ty::Int(IntTy::U8);
+    let (map, cell) = (Ty::Asset(AssetKind::Map), Ty::Int(IntTy::I16));
     Some(match name {
         // `dirs` is a power of two up to 256, so a u16 (ldh-tables' trig.rs).
         "aim" => (
@@ -137,16 +142,54 @@ pub fn signature(name: &str) -> Option<(Vec<FieldSig<'static>>, Ty)> {
         "rotated" => (vec![param("v", Ty::Vel2), param("by", angle)], Ty::Vel2),
         "angle_of" => (vec![param("v", Ty::Vel2)], angle),
         "scroll_x_at" | "scroll_y_at" => (vec![param("line", angle.clone())], angle),
+        // A map's cell, in cells from its top-left (05 ▸ std.platformer:
+        // `props_at(m: map, cx: i16, cy: i16) -> TileProps`). The results
+        // are the checker's: tile_at's is the map's tile kind where the
+        // call names the map (tiles.rs), and TileProps is not typed.
+        "tile_at" | "props_at" => (
+            vec![
+                param("m", map),
+                param("cx", cell.clone()),
+                param("cy", cell),
+            ],
+            Ty::Unknown,
+        ),
+        // `settile(m, x, y, tile)`, the only form (rulings ▸ Forty-third
+        // round 3); the tile is checked against the map's tileset by
+        // tiles.rs, so its parameter has no type here.
+        "settile" => (
+            vec![
+                param("m", map),
+                param("x", cell.clone()),
+                param("y", cell),
+                param("tile", Ty::Unknown),
+            ],
+            Ty::Unknown,
+        ),
+        // `center(t, row)` (05 ▸ Text and font): a text; the row's type is
+        // not stated.
+        "center" => (
+            vec![param("t", Ty::Text), param("row", Ty::Unknown)],
+            Ty::Unknown,
+        ),
         _ => return None,
     })
 }
 
+/// The buttons, whose states `held`, `pressed` and `released` hold (04 §3:
+/// each a `bool`, 03 ▸ Numbers: `held.right as i8`): the parser's list.
+pub use ldh_syntax::BUTTONS;
+
+/// The built-in values whose members are the buttons.
+pub const INPUTS: &[&str] = &["held", "pressed", "released"];
+
 /// The type of member `field` of built-in value `base`, where the design
 /// gives it one: `bg.pal`, the background's palette (04 §7 ▸ The
-/// background's palette).
+/// background's palette), and a button's state.
 pub fn member(base: &str, field: &str) -> Option<Ty> {
     match (base, field) {
         ("bg", "pal") => Some(Ty::Asset(AssetKind::Palette)),
+        (b, f) if INPUTS.contains(&b) && BUTTONS.contains(&f) => Some(Ty::Bool),
         _ => None,
     }
 }

@@ -1,0 +1,149 @@
+//! Tile kinds typed by their tileset (03 ▸ Asset handles): a tileset's
+//! members, `tile_at`'s result and `settile`'s tile (05 ▸ Maps; rulings ▸
+//! Twelfth round 4 and 8, Forty-third round 3).
+//!
+//! A map's tileset is the one its `tiles NAME` option names, or else the
+//! one that declares its legend's first tile kind (09 ▸ the checker rejects
+//! a kind from another tileset in a map's legend). Only the file being
+//! checked is read, so a map or tileset declared in another file of the
+//! game leaves the kind Unknown, the silent side. A map handle the call
+//! does not name (a parameter, `Level.map`, `level()`) is Unknown too: what
+//! tileset it can hold is D-TILE-AT-TILESETS's analysis, not built.
+
+use std::collections::HashMap;
+
+use ldh_syntax::NodeKind;
+use ldh_syntax::ast::{Arg, Expr, ItemKind, Name, Node};
+
+use crate::check::Checker;
+use crate::symbols::Def;
+use crate::ty::{AssetKind, Ty};
+
+/// The tilesets and maps of one file.
+#[derive(Default)]
+pub(crate) struct TileIndex<'a> {
+    /// Each tileset's kinds, in declaration order.
+    kinds: HashMap<&'a str, Vec<&'a str>>,
+    /// Each map's tileset.
+    map_sets: HashMap<&'a str, &'a str>,
+}
+
+impl<'a> TileIndex<'a> {
+    fn build(parse: &'a ldh_syntax::Parse) -> Self {
+        let mut index = TileIndex::default();
+        let mut legends: Vec<(&'a str, &'a str)> = Vec::new();
+        let mut order: Vec<&'a str> = Vec::new();
+        for item in parse.file().items() {
+            let words = item.item_words();
+            let Some(name) = item.name().map(|n| n.text) else {
+                continue;
+            };
+            match item.kind {
+                ItemKind::Tiles => {
+                    let kinds = words
+                        .iter()
+                        .skip(2)
+                        .map(|w| w.text)
+                        .filter(|w| *w != "from")
+                        .collect();
+                    index.kinds.insert(name, kinds);
+                    order.push(name);
+                }
+                ItemKind::Map => {
+                    if let Some(at) = words.iter().position(|w| w.text == "tiles")
+                        && let Some(set) = words.get(at + 1)
+                    {
+                        index.map_sets.insert(name, set.text);
+                    } else if let Some(kind) = first_legend_kind(item.syntax(), item.source_text())
+                    {
+                        legends.push((name, kind));
+                    }
+                }
+                _ => {}
+            }
+        }
+        // In declaration order, so a kind two tilesets declare (refused
+        // elsewhere) picks the same one on every run.
+        for (map, kind) in legends {
+            if let Some(set) = order
+                .iter()
+                .find(|s| index.kinds.get(*s).is_some_and(|ks| ks.contains(&kind)))
+            {
+                index.map_sets.insert(map, set);
+            }
+        }
+        index
+    }
+}
+
+/// The tile kind a map's first legend entry names: `empty` in
+/// `'@': empty spawn Hero`, none in `'w': spawn Walker`.
+fn first_legend_kind<'a>(item: &'a ldh_syntax::SyntaxNode, source: &'a str) -> Option<&'a str> {
+    item.descendants()
+        .into_iter()
+        .filter(|d| d.kind == NodeKind::LegendEntry)
+        .find_map(|d| {
+            let first = Node::new(d, source).words().next()?;
+            (!matches!(first.text, "spawn" | "point")).then_some(first.text)
+        })
+}
+
+impl<'a> Checker<'a, '_> {
+    fn tile_index(&self) -> &TileIndex<'a> {
+        self.tiles
+            .get_or_init(|| Box::new(TileIndex::build(self.parse)))
+    }
+
+    /// `ts.wall`: a kind of tileset `set`, typed `ts.Tile`; a name the
+    /// tileset does not declare is D-UNKNOWN-NAME. Unknown where the
+    /// tileset is declared in another file.
+    pub(crate) fn tileset_member(&mut self, set: &str, member: Name<'a>) -> Ty {
+        let Some(kinds) = self.tile_index().kinds.get(set) else {
+            return Ty::Unknown;
+        };
+        if kinds.contains(&member.text) {
+            return Ty::Tile(set.to_owned());
+        }
+        let kinds = kinds.clone();
+        self.unknown_field(set, &kinds, member);
+        Ty::Unknown
+    }
+
+    /// The tileset of the map a call names as its first argument, where the
+    /// argument is a map's declared name.
+    fn map_tileset(&self, args: &[Arg<'a>]) -> Option<String> {
+        let Some(Expr::Name(n)) = args.first().and_then(|a| a.value()) else {
+            return None;
+        };
+        let name = n.name()?.text;
+        if self.local(name).is_some()
+            || self.owner_field(name).is_some()
+            || self.syms.def(name) != Some(Def::Asset(AssetKind::Map))
+        {
+            return None;
+        }
+        self.tile_index()
+            .map_sets
+            .get(name)
+            .map(|s| (*s).to_owned())
+    }
+
+    /// The result of `tile_at(m, cx, cy)`: the kind of `m`'s tileset, where
+    /// the call names the map.
+    pub(crate) fn tile_at_type(&self, args: &[Arg<'a>]) -> Ty {
+        self.map_tileset(args).map_or(Ty::Unknown, Ty::Tile)
+    }
+
+    /// `settile(m, x, y, tile)`: the tile must be a kind of `m`'s tileset,
+    /// where the call names the map (rulings ▸ Forty-third round 3).
+    pub(crate) fn settile_tile(&mut self, args: &[Arg<'a>], arg_types: &[Ty]) {
+        let (Some(set), Some(tile), Some(got)) = (
+            self.map_tileset(args),
+            args.get(3).and_then(|a| a.value()),
+            arg_types.get(3),
+        ) else {
+            return;
+        };
+        self.check_mismatch(&Ty::Tile(set), got, tile, "argument tile of settile");
+    }
+}

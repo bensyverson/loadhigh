@@ -37,6 +37,14 @@ impl<'a> Checker<'a, '_> {
             (Optional(w), Optional(g)) => self.mismatch(w, g),
             (Optional(w), g) => self.mismatch(w, g),
             (_, Optional(_)) => None,
+            // A typed index is made by a literal in range (checked by
+            // check_value), a binder or a cast, never by another index or
+            // a plain number (03 ▸ Arrays); elsewhere it is a `u8`.
+            (Index(a), Index(b)) => (a != b).then_some(Repair::Remedy),
+            (Index(_), IntLit(_)) => None,
+            (Index(_), _) => Some(Repair::Remedy),
+            (w, Index(_)) => self.mismatch(w, got.numeric()),
+            (Tile(a), Tile(b)) => (a != b).then_some(Repair::Remedy),
             (Int(t), Bool) => Some(Repair::ExactAs(*t)),
             (w, g) if numeric(w) && numeric(g) => None,
             (Enum(a), Enum(b))
@@ -138,6 +146,8 @@ impl<'a> Checker<'a, '_> {
         };
         match (want, got) {
             (Ty::Optional(w), g) => self.as_converts(w, g),
+            (Ty::Index(_), g) => number(g) || matches!(g, Ty::Index(_)),
+            (w, Ty::Index(_)) => self.as_converts(w, got.numeric()),
             (w, g) if number(w) => number(g) || matches!(g, Ty::Bool | Ty::Enum(_)),
             (Ty::Enum(_), g) => int(g),
             (Ty::Record(r), g) => int(g) && self.syms.tables.values().any(|t| t.row == r),

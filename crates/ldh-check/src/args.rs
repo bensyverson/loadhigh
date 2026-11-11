@@ -60,7 +60,14 @@ impl<'a> Checker<'a, '_> {
         match builtins::signature(name) {
             Some((params, ret)) => {
                 self.arg_count(node, name, &params, args);
-                ret
+                match name {
+                    "tile_at" => self.tile_at_type(args),
+                    "settile" => {
+                        self.settile_tile(args, arg_types);
+                        ret
+                    }
+                    _ => ret,
+                }
             }
             None => builtins::call_type(name, arg_types),
         }
@@ -201,7 +208,12 @@ impl<'a> Checker<'a, '_> {
         let missing: Vec<String> = params
             .iter()
             .filter(|p| !p.defaulted && !bound.contains(&p.name))
-            .map(|p| format!("{}: {}", p.name, p.ty))
+            .map(|p| match p.ty {
+                // A built-in parameter whose type the call decides
+                // (`settile`'s tile) or the design does not state.
+                Ty::Unknown => p.name.to_owned(),
+                _ => format!("{}: {}", p.name, p.ty),
+            })
             .collect();
         if missing.is_empty() {
             return;

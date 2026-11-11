@@ -65,10 +65,13 @@ mod strings;
 mod symbols;
 mod table;
 mod task_copy;
+mod tiles;
 pub mod ty;
+mod typed_index;
 mod union_eq;
 mod variant_args;
 mod voices;
+mod wait_forms;
 mod write;
 
 pub use check_sources::{

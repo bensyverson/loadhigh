@@ -177,7 +177,19 @@ impl<'a> Symbols<'a> {
         // Sprites first: any written type may name a part's enum, `lead.Hat`.
         let (sprites, rest): (Vec<_>, Vec<_>) =
             items.iter().partition(|i| i.kind == ItemKind::Sprite);
-        for item in sprites.into_iter().chain(rest) {
+        // Then the globals, since a written type may name an array's typed
+        // index, `foes.Index` (typed_index.rs), wherever the array stands;
+        // twice, for a global whose own type is another's index.
+        let (globals, rest): (Vec<_>, Vec<_>) = rest
+            .into_iter()
+            .partition(|i: &&Item<'a>| matches!(i.kind, ItemKind::Var | ItemKind::Const));
+        let globals_again = globals.clone();
+        for item in sprites
+            .into_iter()
+            .chain(globals)
+            .chain(globals_again)
+            .chain(rest)
+        {
             s.fill(item);
         }
         s
@@ -251,7 +263,7 @@ impl<'a> Symbols<'a> {
                 } else if path.len() > 1 {
                     // `foes.Index`, `tbl.Row`, `tiles.Tile`, the type of a
                     // module ldh-std does not embed: the head must exist;
-                    // the member is not typed in this part.
+                    // only the typed index is typed (typed_index.rs).
                     if self.def(head.text).is_none() {
                         return Err(TypeError::Unknown {
                             name: head.text,
@@ -259,7 +271,7 @@ impl<'a> Symbols<'a> {
                             end: head.token.end(),
                         });
                     }
-                    Ty::Unknown
+                    self.typed_index(t).unwrap_or(Ty::Unknown)
                 } else {
                     self.named_type(head.text).ok_or(TypeError::Unknown {
                         name: head.text,
