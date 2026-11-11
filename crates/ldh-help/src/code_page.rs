@@ -119,6 +119,14 @@ const EXAMPLES: &[(&str, &str)] = &[
         "D-RASTER-TARGET",
         include_str!("../text/codes/D-RASTER-TARGET.md"),
     ),
+    (
+        "D-SHADOWS-BUILTIN",
+        include_str!("../text/codes/D-SHADOWS-BUILTIN.md"),
+    ),
+    (
+        "D-LITERAL-RANGE",
+        include_str!("../text/codes/D-LITERAL-RANGE.md"),
+    ),
 ];
 
 /// The page of `code`.

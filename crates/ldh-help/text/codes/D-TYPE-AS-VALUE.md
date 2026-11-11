@@ -2,6 +2,7 @@
 enum Mood { calm, cross }
 proc start_day() {
   var m: Mood = Mood
+  let h = held
 }
 ```
 
@@ -9,5 +10,6 @@ proc start_day() {
 enum Mood { calm, cross }
 proc start_day() {
   var m: Mood = Mood.calm
+  let h = held.a
 }
 ```
