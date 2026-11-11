@@ -8,6 +8,8 @@
 //! example arguments; it shares the remedy (rulings ▸ Twenty-fourth round 1,
 //! open question 18). The test `crates/ldh-diag/tests/catalog_matches_08.rs`
 //! reads 08 and holds this table to it in both directions.
+//!
+//! file-length: exempt (one table, one row per diagnostic code; split, it could not be scanned or audited whole)
 
 use crate::code::Fixability;
 

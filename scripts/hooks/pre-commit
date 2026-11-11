@@ -45,6 +45,15 @@ if [ "$elapsed" -gt "$limit" ]; then
     echo "pre-commit: WARNING: the test suite took $elapsed s $state (load $load on $cpus CPUs), over the $limit s limit. Find the slow tests with python3 -I scripts/suite_times.py and move them to the pre-release suite or speed them up" >&2
 fi
 
+# Source files past 500 lines are named at every commit: a warning, not a
+# gate (Ben, 2026-11-11). A file long for a reason declares it in its head,
+# `// file-length: exempt (why)`; scripts/file_lengths.py has the rules.
+long_files=$(python3 -B -I scripts/file_lengths.py)
+if [ -n "$long_files" ]; then
+    echo "pre-commit: WARNING: source files past the line limit; split them, or declare an exemption with its reason (python3 -B -I scripts/file_lengths.py):" >&2
+    echo "$long_files" | sed 's/^/pre-commit:   /' >&2
+fi
+
 # The prototype and analysis suites, until the Rust crates retire them
 # (project/2026-11-09-edition-1-plan.md ▸ What binds every leaf).
 echo "pre-commit: grammar checker tests (scripts/)" >&2
