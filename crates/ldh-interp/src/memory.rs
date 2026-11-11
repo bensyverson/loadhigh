@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use ldh_ir::Button;
 use ldh_tables::RandStream;
 
+use crate::error::DebugCheck;
 use crate::trail::{Trail, TrailLabel};
 use crate::value::{ActorRef, Val};
 
@@ -77,10 +78,11 @@ pub struct Actor<'a> {
     pub killed: bool,
 }
 
-/// One walk group's slots and their generations.
+/// One walk group's slots and their generations. A generation counts every
+/// reuse here; the ROM and the trace keep its low 8 bits, which wrap.
 pub struct Group<'a> {
     pub slots: Vec<Option<Actor<'a>>>,
-    pub generations: Vec<u8>,
+    pub generations: Vec<u32>,
 }
 
 /// The input latch's sample: the buttons held, opposing directions masked.
@@ -110,6 +112,15 @@ impl Buttons {
     }
 }
 
+/// The `suspend others` in force: the trail that issued it, and how many
+/// of its bodies that trail is inside. Nested suspensions union, so it
+/// ends when the last of them is left (04 ▸ 5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Suspension {
+    pub issuer: (OwnerId, TrailLabel),
+    pub depth: u32,
+}
+
 /// The whole mutable state of a run.
 pub struct World<'a> {
     pub vars: Vec<Val<'a>>,
@@ -124,12 +135,16 @@ pub struct World<'a> {
     /// The scene's default stream, then the named streams in declaration
     /// order.
     pub rng: Vec<RandStream>,
-    /// The issuer of the `suspend others` in force: its owner and trail.
-    pub suspender: Option<(OwnerId, TrailLabel)>,
+    /// The `suspend others` in force, if one is.
+    pub suspension: Option<Suspension>,
     /// The scene a `goto` issued this tick changes to in phase 5.
     pub goto: Option<usize>,
     /// How deep `emit`s are nested now.
     pub emit_depth: u32,
+    /// How deep `eval` is nested now, in depth.rs's units.
+    pub depth: u32,
+    /// The steps this tick has run (exec.rs ▸ STEPS_PER_TICK).
+    pub steps: u32,
 }
 
 impl<'a> World<'a> {
@@ -164,12 +179,28 @@ impl<'a> World<'a> {
     }
 
     /// The actor a reference names, if its slot still holds that
-    /// generation.
-    pub fn resolve(&self, r: ActorRef) -> Option<&Actor<'a>> {
+    /// generation; this is the one test of whether a reference reads as
+    /// `none` (03 ▸ Optional references). The ROM keeps only a generation's
+    /// low 8 bits, so a reference that differs from its slot past them
+    /// would read as live there: a debug check (03 ▸ Actor references).
+    pub fn resolve(&self, r: ActorRef) -> Result<Option<&Actor<'a>>, DebugCheck> {
         let g = &self.groups[r.group];
-        (g.generations[r.slot] == r.generation)
-            .then(|| g.slots[r.slot].as_ref())
-            .flatten()
+        let now = g.generations[r.slot];
+        if now == r.generation {
+            return Ok(g.slots[r.slot].as_ref());
+        }
+        if now as u8 == r.generation as u8 && g.slots[r.slot].is_some() {
+            return Err(DebugCheck::WrappedGeneration);
+        }
+        Ok(None)
+    }
+
+    /// `r` as it reads now: None once its slot is freed or reused.
+    pub fn present(&self, r: Option<ActorRef>) -> Result<Option<ActorRef>, DebugCheck> {
+        match r {
+            Some(r) if self.resolve(r)?.is_some() => Ok(Some(r)),
+            _ => Ok(None),
+        }
     }
 
     /// A reference to the actor in a slot now.
@@ -198,7 +229,43 @@ impl<'a> World<'a> {
     /// Whether trail `label` of `owner` is frozen now: a `suspend others`
     /// is in force and this is not its issuer (04 ▸ 5).
     pub fn frozen(&self, owner: OwnerId, label: TrailLabel) -> bool {
-        self.suspender.is_some_and(|s| s != (owner, label))
+        self.suspension.is_some_and(|s| s.issuer != (owner, label))
+    }
+
+    /// Trail `me` reaches a `suspend others`: whether it issues now. It
+    /// does when none is in force or its own is (nesting); otherwise the
+    /// one in force came first and `me` waits for it to end (04 ▸ 5).
+    pub fn issue(&mut self, me: (OwnerId, TrailLabel)) -> bool {
+        match &mut self.suspension {
+            None => {
+                self.suspension = Some(Suspension {
+                    issuer: me,
+                    depth: 1,
+                });
+                true
+            }
+            Some(s) if s.issuer == me => {
+                s.depth += 1;
+                true
+            }
+            Some(_) => false,
+        }
+    }
+
+    /// Trail `me` has left `n` of its `suspend others` bodies; the
+    /// suspension ends with the last.
+    pub fn release(&mut self, me: (OwnerId, TrailLabel), n: u32) {
+        if n == 0 {
+            return;
+        }
+        if let Some(s) = &mut self.suspension
+            && s.issuer == me
+        {
+            s.depth = s.depth.saturating_sub(n);
+            if s.depth == 0 {
+                self.suspension = None;
+            }
+        }
     }
 
     pub fn pressed(&self, b: Button) -> bool {

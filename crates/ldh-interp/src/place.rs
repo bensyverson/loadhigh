@@ -50,7 +50,7 @@ fn step<'v, 'a>(v: &'v mut Val<'a>, seg: Seg, at: &str) -> R<&'v mut Val<'a>> {
 impl<'a> Exec<'_, 'a> {
     /// The field `name` of the actor `r` names, as a root.
     pub fn actor_field(&self, r: ActorRef, name: &str, at: &str) -> R<Root> {
-        if self.world.resolve(r).is_none() {
+        if self.world.resolve(r)?.is_none() {
             return Err(DebugCheck::DeadActor.into());
         }
         let kind = self.model.groups[r.group].kind;

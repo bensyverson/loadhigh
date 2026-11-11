@@ -3,123 +3,46 @@
 
 use ldh_check::ty::Ty;
 use ldh_check::{Def, Resolution};
-use ldh_syntax::ast::{self, BinExpr, Expr, LitKind, UnOp};
-use ldh_tables::{SatOp, Scalar, Value, bit_not, checked_as, convert, neg};
+use ldh_syntax::ast::{self, BinExpr, Expr};
+use ldh_tables::{SatOp, Scalar, Value, checked_as, convert};
 
-use crate::error::{DebugCheck, Fault, R, Unsupported};
+use crate::error::{DebugCheck, Fault, Limit, R, Unsupported};
 use crate::exec::Exec;
 use crate::model::button;
 use crate::trail::Env;
 use crate::value::{Val, scalar_of, to_scalar};
 
-use crate::arith::{arith, int_literal, saturate, shift, table_op};
+use crate::arith::{arith, saturate, shift, table_op};
+use crate::depth::{EVAL_WEIGHT, MAX_DEPTH};
+
+/// The limit `eval` stops with past `MAX_DEPTH`; out of line, off `eval`'s
+/// frame.
+fn too_deep(e: Expr<'_>) -> Fault {
+    Fault::limit(Limit::Depth, e.syntax().text())
+}
 
 impl<'a> Exec<'_, 'a> {
     /// The value of `e`, with `env` the trail's locals above `base`.
+    ///
+    /// Every arm only forwards to a helper: `eval` is on every recursion
+    /// through an expression, so its own frame is the budget for the
+    /// checker's deepest programs (forms.rs; tests/it/rv22/limits.rs).
     pub fn eval(&mut self, e: Expr<'a>, env: &mut Env<'a>, base: usize) -> R<Val<'a>> {
-        let at = e.syntax().text();
-        match e {
-            Expr::Literal(l) => match l.kind() {
-                LitKind::Int => int_literal(l.text())
-                    .map(Val::IntLit)
-                    .ok_or_else(|| Unsupported::new("an integer literal", at).into()),
-                LitKind::Fixed => Ok(Val::FixedLit(l.text())),
-                LitKind::True => Ok(Val::Num(Value::bool(true))),
-                LitKind::False => Ok(Val::Num(Value::bool(false))),
-                LitKind::None => Ok(Val::Actor(None)),
-                _ => Err(Unsupported::new("a text or character value", at).into()),
-            },
-            Expr::Name(n) => self.name(n.name().map(|n| n.text).unwrap_or(""), e, env, base),
-            Expr::Paren(p) => self.eval(self.need(p.inner(), at)?, env, base),
-            Expr::Binary(b) => self.binary(b, env, base),
-            Expr::Unary(u) => {
-                let v = self.eval(self.need(u.operand(), at)?, env, base)?;
-                match (u.op(), v) {
-                    (Some(UnOp::Not), v) => Ok(Val::Num(Value::bool(!v.truth(at)?))),
-                    (Some(UnOp::Neg), Val::IntLit(n)) => Ok(Val::IntLit(-n)),
-                    (Some(UnOp::Neg), Val::Num(n)) => Ok(Val::Num(neg(n))),
-                    (Some(UnOp::Neg), v @ Val::FixedLit(_)) => {
-                        Ok(Val::Num(neg(to_scalar(&v, Scalar::Fx, at)?)))
-                    }
-                    (Some(UnOp::Neg), Val::Vec2(x, y)) => Ok(Val::Vec2(neg(x), neg(y))),
-                    (Some(UnOp::BitNot), Val::Num(n)) => bit_not(n)
-                        .map(Val::Num)
-                        .map_err(|err| Fault::arith(err, at)),
-                    (Some(UnOp::BitNot), Val::IntLit(n)) => Ok(Val::IntLit(!n)),
-                    _ => Err(Unsupported::new("a unary operand", at).into()),
-                }
-            }
-            Expr::Cast(c) => {
-                let v = self.eval(self.need(c.operand(), at)?, env, base)?;
-                self.cast(v, self.ty(e.syntax()), c.kind(), at)
-            }
-            Expr::Field(f) => self.field(f, env, base),
-            Expr::Index(ix) => {
-                let v = self.eval(self.need(ix.base(), at)?, env, base)?;
-                let i = self.eval(self.need(ix.index(), at)?, env, base)?.int(at)?;
-                match v {
-                    Val::Array(items) => {
-                        let len = items.len();
-                        usize::try_from(i)
-                            .ok()
-                            .and_then(|i| items.into_iter().nth(i))
-                            .ok_or_else(|| DebugCheck::Bounds { index: i, len }.into())
-                    }
-                    _ => Err(
-                        Unsupported::new("an index into a value that is not an array", at).into(),
-                    ),
-                }
-            }
-            Expr::Call(c) => self.call(c, env, base),
-            Expr::If(i) => {
-                let c = self.eval(self.need(i.cond(), at)?, env, base)?;
-                let branch = if c.truth(at)? {
-                    i.then_value()
-                } else {
-                    i.else_value()
-                };
-                self.eval(self.need(branch, at)?, env, base)
-            }
-            Expr::Tuple(t) => {
-                let items: Vec<Expr<'a>> = t.items().collect();
-                let comp = match self.ty(e.syntax()) {
-                    Some(Ty::V2) => Scalar::Px,
-                    Some(Ty::Vel2) => Scalar::Fx,
-                    _ => {
-                        return Err(Unsupported::new(
-                            "a tuple the checker did not type as v2 or vel2",
-                            at,
-                        )
-                        .into());
-                    }
-                };
-                let [x, y] = items.as_slice() else {
-                    return Err(Unsupported::new("a tuple of other than two", at).into());
-                };
-                let x = self.eval(*x, env, base)?;
-                let y = self.eval(*y, env, base)?;
-                Ok(Val::Vec2(
-                    to_scalar(&x, comp, at)?,
-                    to_scalar(&y, comp, at)?,
-                ))
-            }
-            Expr::Member(m) => match self.ty(e.syntax()) {
-                Some(Ty::Enum(name)) => {
-                    let member = m.name().map(|n| n.text).unwrap_or("");
-                    self.enum_member(&name.clone(), member, at)
-                }
-                _ => Err(
-                    Unsupported::new("an implicit member of a type other than an enum", at).into(),
-                ),
-            },
-            Expr::Spawn(s) => {
-                let kind = s.kind_name().map(|n| n.text).unwrap_or("");
-                let pool = s.pool().map(|n| n.text);
-                let r = self.spawn(kind, pool, s.args().collect(), env, base, at)?;
-                Ok(Val::Actor(r))
-            }
-            _ => Err(Unsupported::new("an expression the interpreter does not run yet", at).into()),
+        if self.world.depth + EVAL_WEIGHT > MAX_DEPTH {
+            return Err(too_deep(e));
         }
+        self.world.depth += EVAL_WEIGHT;
+        let out = match e {
+            Expr::Name(n) => self.name_expr(n, e, env, base),
+            Expr::Paren(p) => self.paren(p, env, base),
+            Expr::Binary(b) => self.binary(b, env, base),
+            Expr::Unary(u) => self.unary(u, env, base),
+            Expr::Call(c) => self.call(c, env, base),
+            Expr::Field(f) => self.field(f, env, base),
+            _ => self.eval_form(e, env, base),
+        };
+        self.world.depth -= EVAL_WEIGHT;
+        out
     }
 
     pub fn need<T>(&self, x: Option<T>, at: &str) -> R<T> {
@@ -139,7 +62,13 @@ impl<'a> Exec<'_, 'a> {
             .ok_or_else(|| Unsupported::new("an enum member", at).into())
     }
 
-    fn name(&mut self, name: &str, e: Expr<'a>, env: &mut Env<'a>, base: usize) -> R<Val<'a>> {
+    pub(crate) fn name(
+        &mut self,
+        name: &str,
+        e: Expr<'a>,
+        env: &mut Env<'a>,
+        base: usize,
+    ) -> R<Val<'a>> {
         let at = e.syntax().text();
         let res = self.res(e.syntax()).cloned();
         if let Some(p) = self.name_root(name, res.as_ref(), env, base)? {
@@ -169,41 +98,90 @@ impl<'a> Exec<'_, 'a> {
         }
     }
 
+    /// `a op b`. Only the left operand is evaluated here, since a
+    /// left-nested sum stacks this frame once per term (`binary_rest`).
     fn binary(&mut self, b: BinExpr<'a>, env: &mut Env<'a>, base: usize) -> R<Val<'a>> {
+        let lhs = self.need(b.lhs(), b.0.text())?;
+        let l = self.eval(lhs, env, base)?;
+        self.binary_rest(b, l, env, base)
+    }
+
+    fn binary_rest(
+        &mut self,
+        b: BinExpr<'a>,
+        l: Val<'a>,
+        env: &mut Env<'a>,
+        base: usize,
+    ) -> R<Val<'a>> {
         use ast::BinOp as S;
         let at = b.0.text();
         let op = self.need(b.op(), at)?;
-        let lhs = self.need(b.lhs(), at)?;
         let rhs = self.need(b.rhs(), at)?;
-        let l = self.eval(lhs, env, base)?;
         // `&&` and `||` short-circuit, left to right (04 ▸ 6).
         if let S::And | S::Or = op {
             let lt = l.truth(at)?;
             if lt == (op == S::Or) {
                 return Ok(Val::Num(Value::bool(lt)));
             }
-            let r = self.eval(rhs, env, base)?.truth(at)?;
+            let r = self.rhs(rhs, env, base, at)?.truth(at)?;
             return Ok(Val::Num(Value::bool(r)));
         }
-        let r = self.eval(rhs, env, base)?;
+        let r = self.rhs(rhs, env, base, at)?;
+        self.operate(op, l, r, at)
+    }
+
+    /// A binary operator's right operand, weighed for the frames a
+    /// right-nested chain stacks (depth.rs).
+    fn rhs(&mut self, rhs: Expr<'a>, env: &mut Env<'a>, base: usize, at: &str) -> R<Val<'a>> {
+        self.deeper(crate::depth::RHS_WEIGHT, at)?;
+        let out = self.eval(rhs, env, base);
+        self.shallower(crate::depth::RHS_WEIGHT);
+        out
+    }
+
+    /// `l op r` once both are evaluated: a reference compares as it reads
+    /// now, so one to a freed or reused slot equals `none`. Out of
+    /// `binary`'s frame, which a left-nested sum stacks once per term.
+    fn operate(&self, op: ast::BinOp, l: Val<'a>, r: Val<'a>, at: &str) -> R<Val<'a>> {
+        use ast::BinOp as S;
+        let now = |v: Val<'a>| -> R<Val<'a>> {
+            match v {
+                Val::Actor(x) => Ok(Val::Actor(self.world.present(x)?)),
+                v => Ok(v),
+            }
+        };
         match op {
             S::Shl | S::Shr => shift(op == S::Shl, &l, r.int(at)?, at),
             S::SatAdd => saturate(SatOp::Add, &l, &r, at),
             S::SatSub => saturate(SatOp::Sub, &l, &r, at),
             _ => match table_op(op) {
-                Some(t) => arith(t, &l, &r, at),
+                Some(t) => arith(t, &now(l)?, &now(r)?, at),
                 None => Err(Unsupported::new("a range outside a `for`", at).into()),
             },
         }
     }
 
     /// `v as T` or `v as! T`, T the checker's type of the cast (04 ▸ 6).
-    fn cast(&self, v: Val<'a>, ty: Option<&Ty>, kind: ast::CastKind, at: &str) -> R<Val<'a>> {
+    pub(crate) fn cast(
+        &self,
+        v: Val<'a>,
+        ty: Option<&Ty>,
+        kind: ast::CastKind,
+        at: &str,
+    ) -> R<Val<'a>> {
         let ty = ty.ok_or_else(|| Unsupported::new("a cast the checker did not type", at))?;
         let target = scalar_of(ty)
             .ok_or_else(|| Unsupported::new("a cast to a type that is not a number", at))?;
         let checked = kind == ast::CastKind::Checked;
         let out = match v {
+            // A literal's value is exact, so a checked `as` checks it.
+            Val::IntLit(n) if checked => {
+                let wide = [Scalar::I32, Scalar::U32]
+                    .into_iter()
+                    .find(|s| s.lo() <= n && n <= s.hi())
+                    .ok_or_else(|| Fault::limit(Limit::LiteralOverflow, at))?;
+                checked_as(Value::new(n, wide), target).map_err(DebugCheck::Narrowing)?
+            }
             Val::IntLit(_) | Val::FixedLit(_) => to_scalar(&v, target, at)?,
             Val::Num(n) if checked => checked_as(n, target).map_err(DebugCheck::Narrowing)?,
             Val::Num(n) => convert(n, target),
@@ -249,7 +227,7 @@ impl<'a> Exec<'_, 'a> {
                     if field == "alive" {
                         // False once killed this tick (04 ▸ 3).
                         let alive = match self.single(name, at) {
-                            Ok(r) => self.world.resolve(r).is_some_and(|a| a.live && !a.killed),
+                            Ok(r) => self.world.resolve(r)?.is_some_and(|a| a.live && !a.killed),
                             Err(_) => false,
                         };
                         return Ok(Val::Num(Value::bool(alive)));

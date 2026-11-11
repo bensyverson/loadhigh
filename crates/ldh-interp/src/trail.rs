@@ -6,6 +6,7 @@ use std::fmt;
 
 use ldh_ir::Button;
 use ldh_syntax::ast::{Block, Expr, Stmt};
+use ldh_tables::Scalar;
 
 use crate::value::Val;
 
@@ -50,6 +51,10 @@ pub enum Wait<'a> {
     /// A `race` or `par` whose branches wait: the frame on top of the
     /// trail holds each branch's own wait.
     Branches,
+    /// A `suspend others` reached while another trail's suspension is in
+    /// force: frozen from that statement, it issues at its first turn
+    /// after that suspension ends (04 ▸ 5; rulings ▸ Fourteenth round 3).
+    Issue,
 }
 
 /// One level of a trail's control stack.
@@ -85,6 +90,17 @@ pub enum Frame<'a> {
         body: Block<'a>,
         env_len: usize,
     },
+    /// `for i in a..b`: the values still to visit, `next` up to `end`
+    /// exclusive, counted rather than listed; `ty` is the binder's type,
+    /// None for a range of literals.
+    Range {
+        binder: &'a str,
+        next: i64,
+        end: i64,
+        ty: Option<Scalar>,
+        body: Block<'a>,
+        env_len: usize,
+    },
     /// `race` (`all` false) or `par` (`all` true): the branches, the
     /// `finally` body, whether the branches have had their first turn, and
     /// the locals' length at the statement, where each branch's own locals
@@ -96,9 +112,14 @@ pub enum Frame<'a> {
         started: bool,
         prefix: usize,
     },
-    /// The end of a `suspend others` body: the suspension ends here (04 ▸
-    /// 5).
+    /// The end of a `suspend others` body: one level of the trail's
+    /// suspension ends when this frame is left, by any path (04 ▸ 5).
     Suspend,
+    /// A `suspend others` not yet issued (Wait::Issue): its body runs
+    /// once it issues.
+    Issue {
+        body: Block<'a>,
+    },
 }
 
 impl<'a> Frame<'a> {
@@ -113,7 +134,11 @@ impl<'a> Frame<'a> {
     pub fn is_loop(&self) -> bool {
         matches!(
             self,
-            Frame::Loop { .. } | Frame::While { .. } | Frame::Repeat { .. } | Frame::For { .. }
+            Frame::Loop { .. }
+                | Frame::While { .. }
+                | Frame::Repeat { .. }
+                | Frame::For { .. }
+                | Frame::Range { .. }
         )
     }
 }

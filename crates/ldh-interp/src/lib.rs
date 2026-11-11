@@ -21,10 +21,13 @@
 )]
 
 mod arith;
+mod builtins;
 mod call;
+mod depth;
 mod error;
 mod eval;
 mod exec;
+mod forms;
 mod lifecycle;
 mod memory;
 mod model;
@@ -36,7 +39,7 @@ mod trace;
 mod trail;
 mod value;
 
-pub use error::{DebugCheck, RunError, Unsupported};
+pub use error::{DebugCheck, Limit, RunError, Unsupported};
 
 use ldh_check::CheckedProgram;
 use ldh_ir::{Button, Input, Poke, TraceRecord};
@@ -75,9 +78,11 @@ impl<'a> Interp<'a> {
             held: Buttons::default(),
             prev: Buttons::default(),
             rng,
-            suspender: None,
+            suspension: None,
             goto: None,
             emit_depth: 0,
+            depth: 0,
+            steps: 0,
         };
         for (v, &file) in model.vars.iter().zip(&model.var_files) {
             let value = match (plain_init(v), v.init) {
@@ -106,6 +111,7 @@ impl<'a> Interp<'a> {
     /// Runs one tick with `held` the buttons held: phases 1 to 6 (04 ▸ 3).
     pub fn tick(&mut self, held: &[Button]) -> Result<(), RunError> {
         let tick = self.world.ticks;
+        self.world.steps = 0;
         // Phase 1: the latch, opposing directions masked.
         self.world.prev = self.world.held;
         self.world.held = Buttons::latch(held);

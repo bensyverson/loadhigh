@@ -4,7 +4,7 @@
 use ldh_syntax::ast;
 use ldh_tables::{BinOp, SatOp, Scalar, Value, shl, shr};
 
-use crate::error::{DebugCheck, Fault, R, Unsupported};
+use crate::error::{DebugCheck, Fault, Limit, R, Unsupported};
 use crate::value::{Val, to_scalar};
 
 /// The value of an integer literal's text: decimal, `0x` or `0b`, with `_`.
@@ -51,16 +51,17 @@ pub fn table_op(op: ast::BinOp) -> Option<BinOp> {
 }
 
 /// Two literals folded to their exact value (04 ▸ 6: on literals alone an
-/// operation is exact).
-fn fold(op: BinOp, a: i64, b: i64) -> R<Val<'static>> {
+/// operation is exact); one past 64 bits is a limit, not a wrap.
+fn fold(op: BinOp, a: i64, b: i64, at: &str) -> R<Val<'static>> {
     let cmp = |c: bool| Ok(Val::Num(Value::bool(c)));
+    let exact = |r: Option<i64>| r.ok_or_else(|| Fault::limit(Limit::LiteralOverflow, at));
     Ok(Val::IntLit(match op {
-        BinOp::Add => a + b,
-        BinOp::Sub => a - b,
-        BinOp::Mul => a * b,
+        BinOp::Add => exact(a.checked_add(b))?,
+        BinOp::Sub => exact(a.checked_sub(b))?,
+        BinOp::Mul => exact(a.checked_mul(b))?,
         BinOp::Div | BinOp::Rem if b == 0 => return Err(DebugCheck::DivisionByZero.into()),
-        BinOp::Div => a / b,
-        BinOp::Rem => a % b,
+        BinOp::Div => exact(a.checked_div(b))?,
+        BinOp::Rem => exact(a.checked_rem(b))?,
         BinOp::BitAnd => a & b,
         BinOp::BitOr => a | b,
         BinOp::BitXor => a ^ b,
@@ -103,8 +104,19 @@ pub fn typed_pair(a: &Val<'_>, b: &Val<'_>, at: &str) -> R<(Value, Value)> {
 
 /// `a op b` for values, by 04 ▸ 6.
 pub fn arith<'a>(op: BinOp, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>> {
+    // A literal beside a typed number compares exactly: `w < 256` with a
+    // `u8` `w` is true, where wrapping 256 into `u8` first would make it 0.
+    let scaled = |x: &Value, n: i64| (i128::from(x.raw()), i128::from(n) << x.ty().frac());
     match (a, b) {
-        (Val::IntLit(x), Val::IntLit(y)) => fold(op, *x, *y),
+        (Val::IntLit(x), Val::IntLit(y)) => fold(op, *x, *y, at),
+        (Val::Num(x), Val::IntLit(n)) if op.compares() && x.ty() != Scalar::Bool => {
+            let (l, r) = scaled(x, *n);
+            Ok(compare(op, l, r))
+        }
+        (Val::IntLit(n), Val::Num(x)) if op.compares() && x.ty() != Scalar::Bool => {
+            let (r, l) = scaled(x, *n);
+            Ok(compare(op, l, r))
+        }
         (Val::Vec2(ax, ay), Val::Vec2(bx, by)) => {
             let x = ldh_tables::binop(op, *ax, *bx).map_err(|e| Fault::arith(e, at))?;
             let y = ldh_tables::binop(op, *ay, *by).map_err(|e| Fault::arith(e, at))?;
@@ -114,7 +126,7 @@ pub fn arith<'a>(op: BinOp, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>> {
                 _ => Val::Vec2(x, y),
             })
         }
-        (Val::Vec2(x, y), s) | (s, Val::Vec2(x, y)) => {
+        (Val::Vec2(x, y), s) => {
             let (x, s1) = typed_pair(&Val::Num(*x), s, at)?;
             let (y, s2) = typed_pair(&Val::Num(*y), s, at)?;
             let x = ldh_tables::binop(op, x, s1).map_err(|e| Fault::arith(e, at))?;
@@ -122,6 +134,21 @@ pub fn arith<'a>(op: BinOp, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>> {
             // The component type stays the v2's: `pos + d * 16` is a v2.
             Ok(Val::Vec2(x, y))
         }
+        // A scalar first: `16 * d` is `d * 16`, in its own order. 04 ▸ 6
+        // gives a vector no other operator after a scalar; `64 / p` is
+        // for the checker to refuse (leaf 1RMWGH).
+        (s, Val::Vec2(x, y)) if op == BinOp::Mul => {
+            let (s1, x) = typed_pair(s, &Val::Num(*x), at)?;
+            let (s2, y) = typed_pair(s, &Val::Num(*y), at)?;
+            let x = ldh_tables::binop(op, s1, x).map_err(|e| Fault::arith(e, at))?;
+            let y = ldh_tables::binop(op, s2, y).map_err(|e| Fault::arith(e, at))?;
+            Ok(Val::Vec2(x, y))
+        }
+        (Val::Num(_) | Val::IntLit(_) | Val::FixedLit(_), Val::Vec2(..)) => Err(Unsupported::new(
+            "a scalar before a vector under an operator other than `*` (04 ▸ 6 defines none)",
+            at,
+        )
+        .into()),
         (Val::Actor(x), Val::Actor(y)) if matches!(op, BinOp::Eq | BinOp::Ne) => {
             Ok(Val::Num(Value::bool((x == y) == (op == BinOp::Eq))))
         }
@@ -132,6 +159,18 @@ pub fn arith<'a>(op: BinOp, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>> {
                 .map_err(|e| Fault::arith(e, at))
         }
     }
+}
+
+/// `l op r` for a comparison `op`, on exact values.
+fn compare(op: BinOp, l: i128, r: i128) -> Val<'static> {
+    Val::Num(Value::bool(match op {
+        BinOp::Lt => l < r,
+        BinOp::Le => l <= r,
+        BinOp::Gt => l > r,
+        BinOp::Ge => l >= r,
+        BinOp::Eq => l == r,
+        _ => l != r,
+    }))
 }
 
 /// `a +| b` and `a -| b` (04 ▸ 6, saturating).

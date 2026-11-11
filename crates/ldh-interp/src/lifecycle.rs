@@ -8,32 +8,40 @@ use ldh_check::{Def, Resolution};
 use ldh_syntax::ast::{Arg, Expr, ForStmt};
 
 use crate::arith::typed_pair;
-use crate::error::{R, Unsupported};
+use crate::error::{Fault, Limit, R, Unsupported};
 use crate::exec::{Exec, Flow};
 use crate::memory::{Actor, Group, OwnerId, OwnerState, TrailSlot, World};
 use crate::model::{Init, Model, OwnerDef, Trigger, plain_init};
-use crate::race::finally_bodies;
 use crate::trail::{Env, Frame, Trail};
-use crate::value::{ActorRef, Val, store_as, store_like};
+use crate::value::{ActorRef, Val, store_as};
 
 impl<'a> Exec<'_, 'a> {
-    /// Each field's starting value: its default, else its zero.
-    pub fn start_fields(&mut self, def: &OwnerDef<'a>) -> R<Vec<Val<'a>>> {
-        let mut out = Vec::with_capacity(def.fields.len());
+    /// Sets the fields of `owner`, whose state starts with none, each to
+    /// its default, else its zero, in declaration order. A default runs
+    /// with `owner` as its owner, so a field it names (and `self`) is the
+    /// new owner's, never the spawner's; a field below it has no value yet.
+    pub fn start_fields(&mut self, owner: OwnerId, def: &OwnerDef<'a>) -> R<()> {
+        let mut exec = Exec {
+            model: self.model,
+            world: &mut *self.world,
+            owner,
+            label: None,
+            file: def.file,
+        };
         for f in &def.fields {
             let v = match (plain_init(f), f.init) {
                 (Some(v), _) => v,
                 (None, Init::Expr(e)) => {
-                    let saved = std::mem::replace(&mut self.file, def.file);
-                    let v = self.eval(e, &mut Env::default(), 0);
-                    self.file = saved;
-                    store_as(v?, &f.storage, e.syntax().text())?
+                    let v = exec.eval(e, &mut Env::default(), 0)?;
+                    store_as(v, &f.storage, e.syntax().text())?
                 }
                 (None, _) => unreachable!("plain_init covers every other start"),
             };
-            out.push(v);
+            if let Some(o) = exec.world.owner_mut(owner) {
+                o.fields.push(v);
+            }
         }
-        Ok(out)
+        Ok(())
     }
 
     /// `spawn kind(args) [in pool]`: the lowest free slot is reserved now,
@@ -60,7 +68,14 @@ impl<'a> Exec<'_, 'a> {
             return Ok(None);
         };
         let def = &self.model.kinds[k];
-        let mut fields = self.start_fields(def)?;
+        // The slot is reserved before the defaults run, so they run in it.
+        self.world.groups[g].slots[slot] = Some(Actor {
+            state: start_state(def, Vec::new()),
+            live: false,
+            killed: false,
+        });
+        let id = OwnerId::Actor { group: g, slot };
+        self.start_fields(id, def)?;
         for a in &args {
             let label = a
                 .label()
@@ -69,14 +84,12 @@ impl<'a> Exec<'_, 'a> {
                 .field(label.text)
                 .ok_or_else(|| Unsupported::new("a spawn argument naming no field", at))?;
             let v = self.eval(self.need(a.value(), at)?, env, base)?;
-            fields[i] = store_like(v, &fields[i], at)?;
+            let place = crate::place::PlaceRef {
+                root: crate::place::Root::Field(id, i),
+                path: Vec::new(),
+            };
+            self.write(&place, v, env, at)?;
         }
-        let state = start_state(def, fields);
-        self.world.groups[g].slots[slot] = Some(Actor {
-            state,
-            live: false,
-            killed: false,
-        });
         self.world.spawn_order.push((g, slot));
         Ok(Some(self.world.reference(g, slot)))
     }
@@ -127,15 +140,31 @@ impl<'a> Exec<'_, 'a> {
                 let lo = self.eval(self.need(b.lhs(), at)?, env, base)?;
                 let hi = self.eval(self.need(b.rhs(), at)?, env, base)?;
                 let incl = i64::from(b.op() == Some(ldh_syntax::ast::BinOp::RangeIncl));
-                match (&lo, &hi) {
-                    (Val::IntLit(a), Val::IntLit(z)) => (*a..*z + incl).map(Val::IntLit).collect(),
+                let (next, last, ty) = match (&lo, &hi) {
+                    (Val::IntLit(a), Val::IntLit(z)) => (*a, *z, None),
                     _ => {
                         let (a, z) = typed_pair(&lo, &hi, at)?;
-                        (a.raw()..z.raw() + incl)
-                            .map(|i| Val::Num(ldh_tables::Value::new(i, a.ty())))
-                            .collect()
+                        // Stand-in (leaf r1IqLV): ldh-check types the
+                        // binder (loop_binders.rs ▸ range_binder) but does
+                        // not record it; it is the bounds' common type
+                        // under `+`, which ldh-tables gives.
+                        let t = ldh_tables::common(ldh_tables::BinOp::Add, a.ty(), z.ty())
+                            .map_err(|e| Fault::arith(e, at))?;
+                        let (a, z) = (ldh_tables::convert(a, t), ldh_tables::convert(z, t));
+                        (a.raw(), z.raw(), Some(t))
                     }
-                }
+                };
+                let end = last
+                    .checked_add(incl)
+                    .ok_or_else(|| Fault::limit(Limit::LiteralOverflow, at))?;
+                return Ok(Flow::Push(Frame::Range {
+                    binder,
+                    next,
+                    end,
+                    ty,
+                    body,
+                    env_len: env.slots.len(),
+                }));
             }
             e => match self.eval(e, env, base)? {
                 Val::Array(items) => items,
@@ -172,7 +201,7 @@ pub fn start_state<'a>(def: &OwnerDef<'a>, fields: Vec<Val<'a>>) -> OwnerState<'
             .handlers
             .iter()
             .map(|h| match h.trigger {
-                Trigger::Every(k) => k + 1,
+                Trigger::Every(k) => k.saturating_add(1),
                 _ => 0,
             })
             .collect(),
@@ -201,19 +230,17 @@ pub fn start_scene<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize) -
     // so a default cannot read the old scene's fields.
     world.scene = start_state(def, Vec::new());
     world.scene_index = index;
-    let fields = Exec {
+    Exec {
         model,
         world: &mut *world,
         owner: OwnerId::Scene,
         label: None,
         file: def.file,
     }
-    .start_fields(def)?;
-    world.scene = start_state(def, fields);
-    world.scene_index = index;
+    .start_fields(OwnerId::Scene, def)?;
     world.groups = empty_groups(model);
     world.spawn_order.clear();
-    world.suspender = None;
+    world.suspension = None;
     Ok(())
 }
 
@@ -235,11 +262,6 @@ fn abort_trails<'a>(model: &Model<'a>, world: &mut World<'a>, owner: OwnerId) ->
         }
     }
     for mut t in trails {
-        let mut bodies = Vec::new();
-        finally_bodies(&t.frames, &mut bodies);
-        if bodies.is_empty() {
-            continue;
-        }
         let mut exec = Exec {
             model,
             world: &mut *world,
@@ -247,7 +269,8 @@ fn abort_trails<'a>(model: &Model<'a>, world: &mut World<'a>, owner: OwnerId) ->
             label: None,
             file: t.file,
         };
-        exec.run_finally(bodies, &mut t.env, 0)?;
+        // The slot's death or the scene change ends any suspension here.
+        exec.abort(&mut t.frames, &mut t.env, 0)?;
     }
     Ok(())
 }
@@ -265,11 +288,13 @@ pub fn phase5<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
                 world.groups[g].slots[s] = None;
                 world.groups[g].generations[s] = world.groups[g].generations[s].wrapping_add(1);
                 world.spawn_order.retain(|&x| x != (g, s));
+                // A slot's death ends its suspension (04 ▸ 5; rulings ▸
+                // Fourteenth round 4).
                 if world
-                    .suspender
-                    .is_some_and(|(o, _)| o == OwnerId::Actor { group: g, slot: s })
+                    .suspension
+                    .is_some_and(|x| x.issuer.0 == OwnerId::Actor { group: g, slot: s })
                 {
-                    world.suspender = None;
+                    world.suspension = None;
                 }
             }
         }

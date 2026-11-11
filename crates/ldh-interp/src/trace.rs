@@ -62,7 +62,8 @@ pub fn record(model: &Model<'_>, world: &World<'_>) -> TraceRecord {
             let def = &model.kinds[model.groups[g].kind];
             Some(ActorRecord {
                 fields: fields(&def.fields, &a.state.fields),
-                generation: world.groups[g].generations[s],
+                // The ROM's 8-bit counter.
+                generation: world.groups[g].generations[s] as u8,
                 kind: def.name.to_owned(),
                 slot: s as u8,
             })

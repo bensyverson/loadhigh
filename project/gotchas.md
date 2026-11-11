@@ -165,3 +165,11 @@ In ldh-syntax, a `let`/`for` pattern's name is in a `Path` child, so `pattern.0.
 ## 2026-11-11 — optional_flow.rs ▸ `visit` is on a deep recursion too
 
 The stack entries above name `Checker::call`, `expr` and `check`; the D-OPTIONAL-UNCHECKED walk (crates/ldh-check/src/optional_flow.rs, `node` → `visit` → `children`, 640 nodes deep) is a fourth. Moving a few lines of silencing logic inline into `visit`'s match arms (leaf `TyuGsy`) overflowed `tests/it/depth.rs` (`right_nested_calls_and_sums_check`, `nested_union_comparisons_in_calls_check`); moving each arm's body into an `#[inline(never)]` helper fixed it. Keep `visit`'s arms to one helper call plus `children`.
+
+## 2026-11-11 — ldh-interp's stack is budgeted by weights in `src/depth.rs`
+
+A frame on `eval`, `binary`, the call path or `race_turn` that grows past its weight in `crates/ldh-interp/src/depth.rs` overflows `rv22::limits::the_deepest_*` (an abort with no `FAILED` line). The weights were measured in a debug build on one machine, not proved; re-measure as depth.rs says after changing any of those functions.
+
+## 2026-11-11 — A dirty `.jobs/log` blocks a squash merge; a reviewer's SUSPECTED items reach nobody unless the integrator files them
+
+`git merge --squash` of an agent's snapshot refuses with "local changes would be overwritten" when `.jobs/log/*.jsonl` is modified (every `job` call modifies it): copy it aside, `git restore --staged --worktree` it, merge, and copy it back. Separately, a fix brief that points at "the reviewer's note" for its suspected items gave the fixer nothing, since the reviewer's `job note` held only the confirmed findings: paste suspected items into the fix leaf.

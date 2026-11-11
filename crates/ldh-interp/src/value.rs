@@ -12,7 +12,8 @@ use crate::error::{Fault, R, Unsupported};
 pub struct ActorRef {
     pub group: usize,
     pub slot: usize,
-    pub generation: u8,
+    /// Every reuse counted, unwrapped (memory.rs ▸ Group).
+    pub generation: u32,
 }
 
 /// A value as evaluation produces it.

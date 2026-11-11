@@ -5,7 +5,7 @@ use ldh_syntax::ast::{self, Expr, Node, Stmt, StmtKind};
 use ldh_tables::{BinOp, SatOp};
 
 use crate::arith::{arith, shift};
-use crate::error::{DebugCheck, Fault, R, Unsupported};
+use crate::error::{DebugCheck, Fault, Limit, R, Unsupported};
 use crate::exec::{Exec, Flow};
 use crate::memory::OwnerId;
 use crate::model::button;
@@ -85,7 +85,9 @@ impl<'a> Exec<'_, 'a> {
             }
             Stmt::Let(l) => {
                 let v = self.eval(self.need(l.value(), at)?, env, base)?;
-                if let (Val::Actor(None), Some(b)) = (&v, l.else_block()) {
+                if let (Val::Actor(r), Some(b)) = (&v, l.else_block())
+                    && self.world.present(*r)?.is_none()
+                {
                     return Ok(Flow::Push(Frame::block(b, env.slots.len())));
                 }
                 let name = l
@@ -108,8 +110,10 @@ impl<'a> Exec<'_, 'a> {
                 let callee = self.need(c.callee(), at)?;
                 let name = callee.base().map(|n| n.text).unwrap_or("");
                 let args: Vec<_> = c.args().collect();
-                self.user_call(name, &args, env, base, at)?;
-                Flow::Next
+                match self.user_call(name, &args, env, base, at)? {
+                    crate::call::Called::Value(_) => Flow::Next,
+                    crate::call::Called::Stopped => Flow::Stop,
+                }
             }
             Stmt::If(i) => {
                 // Conditions as clauses (rulings ▸ Forty-seventh round 8, 9
@@ -177,7 +181,7 @@ impl<'a> Exec<'_, 'a> {
                     }
                     Some(e) => match self.eval(*e, env, base)? {
                         Val::Actor(Some(r)) => {
-                            if self.world.resolve(r).is_none() {
+                            if self.world.resolve(r)?.is_none() {
                                 return Err(DebugCheck::DeadActor.into());
                             }
                             self.kill(r.into());
@@ -245,15 +249,10 @@ impl<'a> Exec<'_, 'a> {
                             Unsupported::new("`suspend` of named kinds (stage C)", at).into()
                         );
                     }
-                    let label = self
-                        .label
-                        .ok_or_else(|| Unsupported::new("`suspend` outside a trail", at))?;
-                    self.world.suspender = Some((self.owner, label));
-                    // The body runs above the marker that ends it.
-                    Flow::Push2(
-                        Frame::Suspend,
-                        Frame::block(self.need(block(0), at)?, env.slots.len()),
-                    )
+                    // It issues, or waits to, on the run loop's next step.
+                    Flow::Push(Frame::Issue {
+                        body: self.need(block(0), at)?,
+                    })
                 }
                 _ => {
                     return Err(Unsupported::new(
@@ -337,8 +336,11 @@ impl<'a> Exec<'_, 'a> {
         let count = self
             .eval(self.need(exprs.first().copied(), at)?, env, base)?
             .int(at)?;
+        let count = u32::try_from(count).map_err(|_| Fault::limit(Limit::NegativeWait, at))?;
+        // A wait past the last tick a run can reach never ends; saturating
+        // keeps it so.
         Ok(Flow::Wait(Wait::Tick {
-            until: since + count as u32,
+            until: since.saturating_add(count),
             since,
         }))
     }

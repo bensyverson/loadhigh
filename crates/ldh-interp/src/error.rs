@@ -25,6 +25,10 @@ pub enum DebugCheck {
     /// A field read or written through a reference to an actor that is no
     /// longer live (its slot was freed or reused).
     DeadActor,
+    /// A reference to a slot reused a multiple of 256 times since it was
+    /// made, which the ROM's 8-bit generation would read as live (03 ▸
+    /// Actor references).
+    WrappedGeneration,
 }
 
 /// A construct the interpreter does not run (yet), or a fact the checked
@@ -47,6 +51,26 @@ impl Unsupported {
     }
 }
 
+/// A program the interpreter cannot run to the end without guessing or
+/// exhausting the host: an input the checker should refuse and does not
+/// yet (leaf 1RMWGH), or one of the interpreter's own bounds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Limit {
+    /// `every 0`, which has no period.
+    EveryZero,
+    /// `wait n` with a negative `n`.
+    NegativeWait,
+    /// An operation on literals alone whose exact value is past 64 bits.
+    LiteralOverflow,
+    /// A tick that ran more statements than any real program's tick needs
+    /// (exec.rs ▸ STEPS_PER_TICK): a loop or `emit` cycle the checker
+    /// should refuse.
+    StepBudget,
+    /// Expressions or calls nested deeper than the interpreter's stack is
+    /// sized for (eval.rs ▸ MAX_DEPTH).
+    Depth,
+}
+
 /// Why a run stopped before its last tick.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RunError {
@@ -54,6 +78,12 @@ pub enum RunError {
     Debug {
         tick: u32,
         check: DebugCheck,
+    },
+    /// A limit was reached in `tick`, at the source text `at`.
+    Limit {
+        tick: u32,
+        limit: Limit,
+        at: String,
     },
     Unsupported(Unsupported),
     /// A poke names no field the program has.
@@ -70,6 +100,7 @@ impl From<Unsupported> for RunError {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Fault {
     Check(DebugCheck),
+    Limit(Limit, String),
     Unsupported(Unsupported),
 }
 
@@ -89,8 +120,13 @@ impl Fault {
     pub(crate) fn at_tick(self, tick: u32) -> RunError {
         match self {
             Fault::Check(check) => RunError::Debug { tick, check },
+            Fault::Limit(limit, at) => RunError::Limit { tick, limit, at },
             Fault::Unsupported(u) => RunError::Unsupported(u),
         }
+    }
+
+    pub(crate) fn limit(limit: Limit, at: &str) -> Fault {
+        Fault::Limit(limit, at.to_owned())
     }
 
     /// An arithmetic error from ldh-tables: a debug check where 04 makes it

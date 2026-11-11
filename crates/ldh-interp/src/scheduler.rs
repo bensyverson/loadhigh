@@ -4,7 +4,7 @@
 
 use ldh_syntax::ast::Expr;
 
-use crate::error::{R, Unsupported};
+use crate::error::{Fault, Limit, R, Unsupported};
 use crate::exec::{Exec, Outcome};
 use crate::memory::{OwnerId, TrailSlot, World};
 use crate::model::{Model, Trigger};
@@ -82,6 +82,7 @@ impl<'w, 'a> Exec<'w, 'a> {
             Some(Wait::Press { button, since }) => w.pressed(button) && w.ticks > since,
             Some(Wait::Release { button, since }) => w.released(button) && w.ticks > since,
             Some(Wait::Until(c)) => self.eval(c, &mut t.env, 0)?.truth(c.syntax().text())?,
+            Some(Wait::Issue) => w.suspension.is_none(),
         })
     }
 
@@ -131,7 +132,17 @@ impl<'w, 'a> Exec<'w, 'a> {
                 if *event != name || !self.enterable(o, i) {
                     continue;
                 }
-                let locals = binders.iter().copied().zip(vals.iter().cloned()).collect();
+                let locals: Vec<_> = binders.iter().copied().zip(vals.iter().cloned()).collect();
+                // The guard is a level test at the entry, binders bound
+                // (04 ▸ 3).
+                match self.guard_holds(o, i, h.guard, &locals, def.file) {
+                    Ok(true) => {}
+                    Ok(false) => continue,
+                    Err(e) => {
+                        out = Err(e);
+                        break 'walk;
+                    }
+                }
                 if let Err(e) = self.enter(o, i, locals) {
                     out = Err(e);
                     break 'walk;
@@ -171,7 +182,6 @@ impl<'w, 'a> Exec<'w, 'a> {
                 }
                 continue;
             }
-            let at = h.body.0.text();
             let fired = match &h.trigger {
                 Trigger::EveryFrame => true,
                 Trigger::Every(_) => self.world.owner(o).is_some_and(|s| s.every_due[i]),
@@ -182,13 +192,8 @@ impl<'w, 'a> Exec<'w, 'a> {
             };
             // A `when` guard on another trigger is a level test (04 ▸ 3).
             let fired = fired
-                && match h.guard {
-                    Some(g) if !matches!(h.trigger, Trigger::When(_)) => {
-                        let mut exec = self.other(o, label, def.file);
-                        exec.eval(g, &mut Default::default(), 0)?.truth(at)?
-                    }
-                    _ => true,
-                };
+                && (matches!(h.trigger, Trigger::When(_))
+                    || self.guard_holds(o, i, h.guard, &[], def.file)?);
             if fired {
                 self.enter(o, i, Vec::new())?;
             }
@@ -261,18 +266,30 @@ impl<'w, 'a> Exec<'w, 'a> {
                 continue;
             }
             let locals: Vec<_> = binder.iter().map(|b| (*b, other.clone())).collect();
-            if let Some(g) = h.guard {
-                let mut env = crate::trail::Env {
-                    slots: locals.clone(),
-                };
-                let mut exec = self.other(x, TrailLabel::Handler(k), def.file);
-                if !exec.eval(g, &mut env, 0)?.truth(g.syntax().text())? {
-                    continue;
-                }
+            if !self.guard_holds(x, k, h.guard, &locals, def.file)? {
+                continue;
             }
             self.enter(x, k, locals)?;
         }
         Ok(())
+    }
+
+    /// Whether handler `i` of `owner`'s `when` guard holds with `locals`
+    /// (its binders) bound; true with no guard.
+    fn guard_holds(
+        &mut self,
+        owner: OwnerId,
+        i: usize,
+        guard: Option<Expr<'a>>,
+        locals: &[(&'a str, Val<'a>)],
+        file: usize,
+    ) -> R<bool> {
+        let Some(g) = guard else { return Ok(true) };
+        let mut env = crate::trail::Env {
+            slots: locals.to_vec(),
+        };
+        let mut exec = self.other(owner, TrailLabel::Handler(i), file);
+        exec.eval(g, &mut env, 0)?.truth(g.syntax().text())
     }
 
     /// Whether two actors' boxes overlap: each its sprite size at its
@@ -314,6 +331,9 @@ pub fn logic<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
             };
             s.every_due[i] = false;
             if let (Trigger::Every(n), false) = (&h.trigger, frozen) {
+                if *n == 0 {
+                    return Err(Fault::limit(Limit::EveryZero, h.body.0.text()));
+                }
                 s.every[i] -= 1;
                 if s.every[i] == 0 {
                     s.every_due[i] = true;
@@ -327,7 +347,7 @@ pub fn logic<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
         exec.turn(o)?;
     }
     // Phase 4: `on hit` is frozen with the rest (04 ▸ 5).
-    if exec.world.suspender.is_none() {
+    if exec.world.suspension.is_none() {
         exec.collisions()?;
     }
     Ok(())

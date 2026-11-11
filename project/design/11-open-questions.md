@@ -1052,3 +1052,23 @@ After a `par` the walk keeps only narrowings that held at the end of every branc
 ### 286. Does an assignment of a narrowed optional in a loop's body end the narrowing at the loop's top? (found 2026-11-11, leaf `U2NIKF`) — built as yes
 
 At a loop's top, an assignment in the body of an optional-typed value counts as ending the narrowing even when that value is narrowed there (`d = c` under `if c != none`): a possible false "may be none". **Recommendation: accept it until a program shows it.**
+
+### 290. With an `emit`, is the first issuer of `suspend others` the first in walk order or the first in time? (found 2026-11-11, leaf `B1jbog`) — built as first in time
+
+Rulings ▸ Fourteenth round 3 makes the first issuer in walk order win. A handler an `emit` enters runs inside the emitting statement, so it can issue before an owner earlier in the walk reaches its own `suspend`. Built: the suspension already in force wins, and the later issuer is frozen at its statement and issues when the first ends. **Recommendation: as built**, since "in force" is what the ROM can test.
+
+### 291. What is a scalar before a vector under `/` or `-`? (found 2026-11-11, review rv22 M13, leaf `B1jbog`)
+
+04 §6 gives `v2 * scalar` and `v2 / scalar`. `ldh check` accepts `64 / p`; the interpreter computed `p / 64`, and now stops with a typed Unsupported (`16 * d` is computed as `d * 16`). **Recommendation: D-TYPE-MISMATCH in the checker** (leaf `1RMWGH`), with the 04 §6 row saying so.
+
+### 292. At its own depth limit, ldh-check leaves the innermost name unresolved and reports nothing (found 2026-11-11, leaf `B1jbog`)
+
+At exactly 256 nesting levels the checker stops resolving names and still reports no error, so the interpreter meets an unresolved name. **Recommendation: report the depth limit as a diagnostic** (leaf `1RMWGH`).
+
+### 293. Should ldh-check bound fn-call chains and race nesting? (found 2026-11-11, leaf `B1jbog`)
+
+The interpreter's depth guard stops a chain of fns each calling the next near 60 levels and nested races near 160 (a debug build on a 2 MiB stack); the checker bounds neither. Options: (a) a checker bound both executors honor, stated in 04; (b) the interpreter's typed limit only. **Recommendation: (a) once the ROM's stack budget is known (Stage 4).**
+
+### 294. Should `emit` nesting count against the interpreter's depth guard? (found 2026-11-11, leaf `B1jbog`)
+
+It is bounded only by `EMIT_DEPTH` (64); 61 levels ran. The checker's emit depth and cycle bound (04 §3) is not built (leaf `1RMWGH`). **Recommendation: decide with that bound.**
