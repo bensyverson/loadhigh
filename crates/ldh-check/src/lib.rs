@@ -42,7 +42,6 @@ mod counts;
 mod declared_twice;
 mod depth_limit;
 mod effects;
-mod else_leaves;
 mod event_types;
 mod events;
 mod every_zero;

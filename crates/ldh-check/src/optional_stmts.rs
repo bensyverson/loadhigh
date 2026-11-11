@@ -13,7 +13,17 @@ use crate::implicit::single_binder;
 use crate::optional_conds::chain;
 use crate::optional_judge::spawn_reason;
 use crate::program::{NodeKey, Resolution};
+use crate::ty::Ty;
 use ldh_syntax::ast::Node;
+
+/// Whether `e` is the literal `true`, parenthesized or not.
+fn is_true(e: Expr<'_>) -> bool {
+    match e {
+        Expr::Paren(p) => p.inner().is_some_and(is_true),
+        Expr::Literal(l) => l.text() == "true",
+        _ => false,
+    }
+}
 
 impl<'a> Walk<'_, 'a> {
     /// `if c { a } else { b }` as an expression: `a` is narrowed by what
@@ -83,14 +93,22 @@ impl<'a> Walk<'_, 'a> {
                         exit = self.state.clone();
                     }
                 }
+                // A `for`'s binders are the body's.
+                self.visible.open(false);
+                if kind == NodeKind::ForStmt {
+                    self.bind_pattern(ldh_syntax::ast::ForStmt(n).pattern());
+                }
                 self.node(c, &[]);
+                self.visible.close();
             } else if let (true, false, Some(cond)) = (is_while, cond_seen, Expr::cast(c)) {
                 cond_seen = true;
                 self.node(c, narrowed);
                 let after = self.state.take();
                 self.state = after.clone();
                 self.narrow(&self.tested(cond, false));
-                exit = self.state.take();
+                // `while true` leaves only by a `break`, as `loop` does
+                // (review rv26 F7).
+                exit = self.state.take().filter(|_| !is_true(cond));
                 self.state = after;
                 self.narrow(&self.tested(cond, true));
             } else {
@@ -139,15 +157,24 @@ impl<'a> Walk<'_, 'a> {
     /// unless a binder or `_` arm catches everything.
     pub(super) fn match_stmt(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
         let mut subject = None;
-        for c in n.children().filter(|c| c.kind() != NodeKind::Arm) {
-            if subject.is_none() {
+        // A union or an enum is matched exhaustively, or the checker says
+        // D-MATCH-NOT-EXHAUSTIVE; a number may match no arm.
+        let mut total = false;
+        for (i, c) in n
+            .children()
+            .filter(|c| c.kind() != NodeKind::Arm)
+            .enumerate()
+        {
+            if i == 0 {
                 subject = Expr::cast(c).and_then(|e| self.key_of(e));
+                let ty = self.program.expr_types.get(&NodeKey::of(self.file, c));
+                total = matches!(ty, Some(Ty::Union(_) | Ty::Enum(_)));
             }
             self.node(c, narrowed);
         }
         let entry = self.state.take();
         let mut after: State<'a> = None;
-        let (mut seen_none, mut total) = (false, false);
+        let mut seen_none = false;
         for arm in n.children().filter(|c| c.kind() == NodeKind::Arm) {
             self.state = entry.clone();
             let pattern = arm.child(NodeKind::Pattern);
@@ -157,13 +184,17 @@ impl<'a> Walk<'_, 'a> {
                 .and_then(single_binder);
             let catches = text == "_" || binder.is_some();
             total |= catches;
+            // The arm's binders are its own locals.
+            self.visible.open(false);
+            self.bind_pattern(pattern.map(ldh_syntax::ast::Pattern));
             if catches && seen_none {
                 let mut keys: Vec<Key<'a>> = subject.into_iter().collect();
-                keys.extend(binder.map(|b| Key::Local(Decl::Name(b.text))));
+                keys.extend(binder.map(|b| Key::Local(self.decl(b.text))));
                 self.narrow(&keys);
             }
             seen_none |= text == "none";
             self.node(arm, &[]);
+            self.visible.close();
             after = join(after, self.state.take());
         }
         self.state = if total { after } else { join(after, entry) };
@@ -176,6 +207,7 @@ impl<'a> Walk<'_, 'a> {
         let mut cur: State<'a> = None;
         let mut exits: State<'a> = None;
         let mut first = true;
+        let mut opened = false;
         for c in n.children() {
             if c.kind() != NodeKind::Block {
                 // The value sits inside the `if let`'s `LetClause`.
@@ -189,6 +221,9 @@ impl<'a> Walk<'_, 'a> {
                 if let Some(l) = ldh_syntax::ast::LetClause::cast(c) {
                     let binder = l.pattern().map_or("", |p| p.0.text().trim());
                     self.judge_value(c, value, Form::Bind(binder));
+                    self.visible.open(false);
+                    opened = true;
+                    self.bind_pattern(l.pattern());
                 }
                 continue;
             }
@@ -202,8 +237,25 @@ impl<'a> Walk<'_, 'a> {
             self.node(c, &[]);
             exits = join(exits, self.state.take());
         }
+        if opened {
+            self.visible.close();
+        }
         // With no `else`, the failed test falls through.
         self.state = join(exits, cur);
+    }
+
+    /// `spawn K in pool else { … }`: the `else` runs only when the pool is
+    /// full, so the paths through it and past it meet.
+    #[inline(never)]
+    pub(super) fn spawn_stmt(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+        for c in n.children().filter(|c| c.kind() != NodeKind::Block) {
+            self.node(c, narrowed);
+        }
+        let normal = self.state.clone();
+        for b in n.children().filter(|c| c.kind() == NodeKind::Block) {
+            self.node(b, &[]);
+        }
+        self.state = join(normal, self.state.take());
     }
 
     /// `let p = v` (or `let s = v else { … }`): the binder is narrowed
@@ -218,7 +270,7 @@ impl<'a> Walk<'_, 'a> {
             let p = s.pattern().map_or("", |p| p.0.text().trim());
             self.judge_value(n, s.value(), Form::LetElse(p));
             let normal = self.state.clone();
-            self.node(b.0, &[]);
+            self.else_block(n, b.0);
             let otherwise = self.state.take();
             self.state = normal;
             if let Some(k) = s.value().and_then(|v| self.key_of(v)) {
@@ -337,12 +389,17 @@ impl<'a> Walk<'_, 'a> {
         let is_last = |b: &Node<'a>| last.is_some_and(|l| l.range() == b.range());
         let entry = self.state.take();
         let mut after: State<'a> = None;
+        // A par ends when every branch has, so a branch that always leaves
+        // leaves it (a race ends with whichever branch ends first).
+        let mut left = false;
         for b in blocks.iter().filter(|b| !is_last(b)) {
             self.state = entry.clone();
             self.node(*b, &[]);
+            left |= self.state.is_none();
             after = join(after, self.state.take());
         }
-        self.state = after;
+        let par = n.kind() == NodeKind::ParStmt;
+        self.state = after.filter(|_| !(par && left));
         if let Some(f) = last {
             self.node(f, &[]);
         }

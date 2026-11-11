@@ -28,7 +28,7 @@ mod storage;
 mod wait_nodes;
 pub(crate) mod walk;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ldh_diag::Diagnostic;
 
@@ -78,18 +78,22 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
     diags.extend(callables::check(&ctx, &cycles));
     diags.extend(emit_cycles::check(&ctx));
     let killable = refwait::killable(program, &bodies, &locals);
+    let mut stale_refs = HashSet::new();
     for (b, l) in bodies.iter().zip(&locals) {
         diags.extend(cfg::check(b, l, &ctx));
         diags.extend(fontwait::check(b, l));
         diags.extend(by_value::check(program, b, l, &ctx));
         if b.kind.may_wait() {
-            diags.extend(refwait::check(program, b, l, &ctx, &killable));
+            let (d, stale) = refwait::check(program, b, l, &ctx, &killable);
+            diags.extend(d);
+            stale_refs.extend(stale);
             diags.extend(budget::check(program, b, l));
         }
     }
 
     let mut facts = EffectFacts {
         wait_nodes: wait_nodes::wait_nodes(&bodies, &locals, &ctx),
+        stale_refs,
         ..EffectFacts::default()
     };
     for (b, e) in bodies.iter().zip(effects) {

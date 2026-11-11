@@ -60,7 +60,7 @@ pub(crate) fn check(
     local: &Local<'_>,
     ctx: &Context<'_, '_>,
     killable: &Killable,
-) -> Vec<ldh_diag::Diagnostic> {
+) -> (Vec<ldh_diag::Diagnostic>, Vec<NodeKey>) {
     let mut w = Walk {
         s: Scope::new(program, body, killable),
         local,
@@ -79,7 +79,7 @@ pub(crate) fn check(
         w.s.bind(binder, &ty);
     }
     w.stmts(&body.stmts);
-    w.s.out
+    (w.s.out, w.s.stale)
 }
 
 struct Walk<'c, 'a> {

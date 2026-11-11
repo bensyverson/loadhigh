@@ -158,18 +158,15 @@ impl<'a> Prefix<'_, 'a> {
                     ..Flow::default()
                 }
             }
-            StmtKind::Suspend | StmtKind::Allow => Flow {
-                through: self.block(s.blocks().next()).through,
-                ..Flow::default()
-            },
+            // A `continue` or `break` inside leaves it (review rv26 F1).
+            StmtKind::Suspend | StmtKind::Allow => self.block(s.blocks().next()),
             StmtKind::Race | StmtKind::Par => self.branches(s),
-            // A spawn's `else`, run when the pool is full.
-            _ => {
-                for b in s.blocks() {
-                    self.block(Some(b));
-                }
-                Flow::THROUGH
-            }
+            // A spawn's `else`, run when the pool is full, and a `let …
+            // else`'s: the statement goes on, or the `else` runs, and its
+            // `continue` or `break` leaves (review rv26 F1).
+            _ => s
+                .blocks()
+                .fold(Flow::THROUGH, |out, b| out.or(self.block(Some(b)))),
         }
     }
 

@@ -152,6 +152,9 @@ pub struct EffectFacts {
     /// Every node where a body can wait (wait_nodes.rs), for the rules that
     /// end something at a wait.
     pub(crate) wait_nodes: HashSet<NodeKey>,
+    /// Every use of a non-optional reference held across a wait that can
+    /// kill it (held.rs), where D-NEVER-NONE must not say it exists.
+    pub(crate) stale_refs: HashSet<NodeKey>,
 }
 
 impl EffectFacts {

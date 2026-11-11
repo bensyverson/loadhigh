@@ -250,6 +250,7 @@ impl<'a> Checker<'a, '_> {
         ix: Expr<'a>,
         place: &str,
     ) {
+        self.foreign_index(base_text, t, ix);
         let (Ty::Array(_, Some(len)), Ty::IntLit(x)) = (base, t) else {
             return;
         };
@@ -260,5 +261,26 @@ impl<'a> Checker<'a, '_> {
         // The value, not the text, which may be `0x10` or `2 + 2`; the
         // place quotes the source.
         self.range(ix.syntax(), &x.to_string(), &ty, *len, place);
+    }
+
+    /// D-TYPE-MISMATCH where index `ix`, of type `t`, is another array's
+    /// typed index or another table's row, subscripting the top-level
+    /// array or table `base_text`: a subscript is a place where that
+    /// array's index is expected (03 ▸ Arrays; question 332). A plain
+    /// integer, and any index of an array that has no typed index, are
+    /// not judged here.
+    fn foreign_index(&mut self, base_text: &str, t: &Ty, ix: Expr<'a>) {
+        let theirs = match t {
+            Ty::Index(a, _) | Ty::Row(a, _) => a.as_str(),
+            _ => return,
+        };
+        let base = base_text.trim();
+        if theirs == base {
+            return;
+        }
+        let Some(want) = self.syms.index_of(base).or_else(|| self.syms.row_of(base)) else {
+            return;
+        };
+        self.check_mismatch(&want, t, ix, &format!("an index of {base}"));
     }
 }

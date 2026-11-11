@@ -199,6 +199,11 @@ impl<'a> Cfg<'_, 'a> {
                     .any(|c| c.kind() == ldh_syntax::NodeKind::AwaitExpr && !self.awaits_nothing(c))
                 {
                     Paths::default()
+                } else if let Stmt::Let(l) = s
+                    && let Some(b) = l.else_block()
+                {
+                    // It binds and goes on, or its `else` runs (review rv26 F1).
+                    union(through, named(self.block_paths(Some(b)), n))
                 } else {
                     through
                 }
@@ -250,7 +255,7 @@ impl<'a> Cfg<'_, 'a> {
             // The clauses hold and it goes on, or its `else` runs.
             StmtKind::Guard => {
                 let Stmt::Guard(g) = s else { return through };
-                union(through, self.block_paths(g.else_block()))
+                union(through, named(self.block_paths(g.else_block()), n))
             }
             StmtKind::Match => {
                 let Stmt::Match(m) = s else { return through };
@@ -278,11 +283,20 @@ impl<'a> Cfg<'_, 'a> {
                     ..Paths::default()
                 }
             }
+            // A `continue` or `break` inside leaves it, as a race branch's
+            // does (review rv26 F1).
             StmtKind::Suspend | StmtKind::Allow => {
                 let b = self.block_paths(s.blocks().next());
+                let exits = named(
+                    Paths {
+                        through: None,
+                        ..b.clone()
+                    },
+                    n,
+                );
                 Paths {
                     through: b.through,
-                    ..Paths::default()
+                    ..exits
                 }
             }
             StmtKind::Race | StmtKind::Par => {
@@ -333,6 +347,18 @@ fn union(a: Paths, b: Paths) -> Paths {
         through: a.through.or(b.through),
         cont: a.cont.or(b.cont),
         brk: a.brk.or(b.brk),
+    }
+}
+
+/// `p` with each straight witness named by the statement `n` it runs in,
+/// `guard flag else { … }`, so the message points at it.
+fn named(p: Paths, n: Node<'_>) -> Paths {
+    let name = format!("{} {{ … }}", head(n.text()));
+    let w = |x: Option<String>| x.map(|x| if x.is_empty() { name.clone() } else { x });
+    Paths {
+        through: w(p.through),
+        cont: w(p.cont),
+        brk: w(p.brk),
     }
 }
 

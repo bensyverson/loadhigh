@@ -38,7 +38,8 @@ unwrapped only into a new name. u8? is refused: use a union or sentinel.
 
 Traps: a union is never compared with ==; use is or match. Mood alone is
 not a value; write Mood.calm. A record copies on assignment, a table row
-included; writing a table is refused.
+too where a record is declared (var s: Stats = foes.SLIME); var r =
+foes.SLIME holds the row, and writing a table, through r too, is refused.
 
 ```ldh
 game Types { target: dmg, edition: 1 }

@@ -39,8 +39,10 @@
 //!
 //! What a local is belongs to its declaration, not its name (review rv21
 //! F3, F4): the one a name means is found as literal_scan.rs finds it
-//! ([`Visible`]); a name no `let` or `var` declares (a parameter, a
-//! binder) is keyed by its text.
+//! ([`Visible`]), and a binder (of a `for`, a match arm, `let s = v` in a
+//! condition) is declared there too, within its scope, so two binders of
+//! one name are two locals (review rv26 F10); a parameter, which no
+//! other local of its body shares a name with, is keyed by its text.
 //!
 //! One walk over each item's tree, in source order.
 
@@ -48,14 +50,15 @@ use std::collections::{HashMap, HashSet};
 
 use ldh_diag::Diagnostic;
 use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{BinExpr, BinOp, Expr, FieldExpr, IfExpr, Item, Node, Place};
+use ldh_syntax::ast::{BinExpr, BinOp, Expr, FieldExpr, IfExpr, Item, Node, Pattern, Place};
 
 use crate::literal_scan::{Visible, declared};
+use crate::patterns::binders;
 
 #[path = "optional_clauses.rs"]
 mod clauses;
 #[path = "optional_never.rs"]
-mod never;
+pub(crate) mod never;
 #[path = "optional_stmts.rs"]
 mod stmts;
 use crate::optional_conds::rules_out;
@@ -133,6 +136,9 @@ struct Walk<'p, 'a> {
     breaks: Vec<Vec<State<'a>>>,
     out: Vec<Diagnostic>,
     depth: usize,
+    /// Whether the walk skipped a subtree past [`MAX_NODE_DEPTH`], so a
+    /// path it did not follow may leave.
+    truncated: bool,
 }
 
 /// How deep the walk follows the tree. Past the checker's own guard
@@ -150,6 +156,7 @@ fn short_circuit(n: Node<'_>) -> bool {
 impl<'a> Walk<'_, 'a> {
     fn node(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
         if self.depth >= MAX_NODE_DEPTH {
+            self.truncated = true;
             return;
         }
         self.depth += 1;
@@ -179,7 +186,9 @@ impl<'a> Walk<'_, 'a> {
             NodeKind::Block | NodeKind::Arm | NodeKind::Handler => self.visible.close(),
             NodeKind::WaitStmt => {}
             _ => {
-                if let Some(name) = declared(n) {
+                if n.kind() == NodeKind::LetStmt {
+                    self.bind_pattern(ldh_syntax::ast::LetStmt(n).pattern());
+                } else if let Some(name) = declared(n) {
                     self.visible.declare(name.text, name.token.start);
                 }
                 if self
@@ -224,6 +233,7 @@ impl<'a> Walk<'_, 'a> {
             }
             N::Handler => self.handler(n),
             N::RaceStmt | N::ParStmt => self.branches(n, narrowed),
+            N::SpawnStmt => self.spawn_stmt(n, narrowed),
             N::FieldExpr => {
                 self.field_expr(n, narrowed);
                 self.children(n, narrowed);
@@ -243,6 +253,15 @@ impl<'a> Walk<'_, 'a> {
     }
 
     // ---- keys and the state ------------------------------------------------
+
+    /// Declares the names pattern `p` binds in the current scope, each as
+    /// its own local: two binders of one name never share a key, so what
+    /// one was narrowed to cannot reach the other (review rv26 F10).
+    fn bind_pattern(&mut self, p: Option<Pattern<'a>>) {
+        for name in p.map(binders).unwrap_or_default() {
+            self.visible.declare(name.text, name.token.start);
+        }
+    }
 
     /// The local `name` means here.
     fn decl(&self, name: &'a str) -> Decl<'a> {
@@ -406,6 +425,7 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                 breaks: Vec::new(),
                 out: Vec::new(),
                 depth: 0,
+                truncated: false,
             };
             walk.visible.open(false);
             walk.node(root, &[]);

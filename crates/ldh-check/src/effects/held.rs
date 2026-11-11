@@ -34,6 +34,9 @@ pub(crate) struct Scope<'c, 'a> {
     pub live: Vec<Ref<'a>>,
     reported: Vec<&'a str>,
     pub out: Vec<Diagnostic>,
+    /// Every use of a reference held across a wait, reported or not: no
+    /// rule may say there that it is known to exist (review rv26 F5).
+    pub stale: Vec<NodeKey>,
 }
 
 impl<'c, 'a> Scope<'c, 'a> {
@@ -49,6 +52,7 @@ impl<'c, 'a> Scope<'c, 'a> {
             live: Vec::new(),
             reported: Vec::new(),
             out: Vec::new(),
+            stale: Vec::new(),
         }
     }
 
@@ -128,6 +132,7 @@ impl<'c, 'a> Scope<'c, 'a> {
             else {
                 continue;
             };
+            self.stale.push(key);
             if self.reported.contains(&r.name) {
                 continue;
             }

@@ -21,7 +21,7 @@ use std::rc::Rc;
 
 use ldh_diag::Code;
 use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{Arg, BinOp, Expr, Name, Node};
+use ldh_syntax::ast::{Arg, BinOp, Expr, Name, Node, Place};
 
 use crate::binary::arith_of;
 use crate::check::Checker;
@@ -168,6 +168,37 @@ impl<'a> Checker<'a, '_> {
         }
     }
 
+    /// Types `value`, assigned to `place` of type `target`. Where `place`
+    /// is a literal-only local the walk has not typed yet, the value reads
+    /// it as its literals' type, so `c = c + w` is typed, and the write
+    /// that widens it from there is judged as a read before the widening
+    /// write (rulings ▸ Forty-eighth round 19; review rv26 F4): untyped,
+    /// `c + w` was untyped too and `c` stayed so, silently.
+    #[inline(never)]
+    pub(crate) fn assigned_value(&mut self, place: Place<'a>, value: Expr<'a>, target: &Ty) -> Ty {
+        let untyped = match (place.segments().is_empty(), place.base()) {
+            (true, Some(b)) => self
+                .local(b.text)
+                .filter(|l| !l.ty.is_known())
+                .and_then(|l| l.literal.as_deref())
+                .map(|p| (b.text, p.ty.clone())),
+            _ => None,
+        };
+        let Some((name, lit)) = untyped else {
+            return self.expr_expecting(value, target);
+        };
+        self.retype_local(name, lit);
+        let v = self.expr_expecting(value, target);
+        self.retype_local(name, Ty::Unknown);
+        v
+    }
+
+    fn retype_local(&mut self, name: &str, ty: Ty) {
+        if let Some(l) = self.local_mut(name) {
+            l.ty = ty;
+        }
+    }
+
     /// D-ANNOTATION-NEEDED at `site`: its local, read before `write`, is
     /// made `ty` there.
     #[inline(never)]
@@ -214,7 +245,48 @@ impl<'a> Checker<'a, '_> {
         if let Some(param) = param.filter(|p| p.marked) {
             let mut target = ty.clone();
             self.promote_by_assignment(p, &param.ty, &mut target, Widening::Ref(callee));
+            self.inout_mismatch(callee, param, p, &target);
         }
         ty
+    }
+
+    /// D-TYPE-MISMATCH where `&p`, of type `got`, is passed to `inout`
+    /// parameter `param` of `callee` and is not exactly its type: the
+    /// callee writes through it, so a wider place would take a value its
+    /// own type was not checked for, and a narrower one a value it cannot
+    /// hold (review rv26 F12). No number widens here.
+    fn inout_mismatch(&mut self, callee: &str, param: &FieldSig<'a>, p: Place<'a>, got: &Ty) {
+        let want = &param.ty;
+        let numeric = |t: &Ty| {
+            matches!(
+                t,
+                Ty::Int(_) | Ty::Fx | Ty::Px | Ty::Index(..) | Ty::Row(..)
+            )
+        };
+        let differs =
+            want.is_known() && got.is_known() && want != got && (numeric(want) || numeric(got));
+        if !differs && self.mismatch(want, got).is_none() {
+            return;
+        }
+        let (want_text, got_text) = (want.to_string(), got.to_string());
+        let place = format!("argument {} of {callee}", param.name);
+        let expr = format!("&{}", p.0.text().trim());
+        let (start, end) = p.0.range();
+        let d = self
+            .diagnostic(
+                Code::TypeMismatch,
+                start,
+                end,
+                &[
+                    ("want", &want_text),
+                    ("place", &place),
+                    ("got", &got_text),
+                    ("expr", &expr),
+                ],
+            )
+            .with_remedy(format!(
+                "pass a place of type {want_text}: inout writes through it, so its type must be exactly the parameter's"
+            ));
+        self.out.diags.push(d);
     }
 }

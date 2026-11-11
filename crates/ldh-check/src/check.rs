@@ -9,7 +9,6 @@ use ldh_syntax::Parse;
 use ldh_syntax::ast::{Block, Clause, Expr, Handler, IfBranch, Node, Stmt, StmtKind, TypeRef};
 
 use crate::builtins;
-use crate::patterns::PatternAt;
 use crate::program::{NodeKey, Resolution};
 use crate::symbols::{Def, Symbols, TypeError};
 use crate::ty::Ty;
@@ -382,7 +381,7 @@ impl<'a, 's> Checker<'a, 's> {
                     self.check_value(t, &v, e, "local", name, l.0);
                 }
                 if let Some(b) = l.else_block() {
-                    self.else_block(l.0, b);
+                    self.block(b);
                 } else {
                     self.let_refutable(l);
                 }
@@ -410,24 +409,7 @@ impl<'a, 's> Checker<'a, 's> {
             }
             Stmt::If(i) => self.if_stmt(i),
             Stmt::Guard(g) => self.guard_stmt(g),
-            Stmt::IfLet(i) => {
-                let v = i.value().map_or(Ty::Unknown, |e| self.expr(e));
-                let inner = match v {
-                    Ty::Optional(t) => *t,
-                    t => t,
-                };
-                self.push();
-                if let Some(p) = i.pattern() {
-                    self.bind_pattern(p, &inner, PatternAt::Binding, LocalKind::Let, "if let");
-                }
-                if let Some(b) = i.then_block() {
-                    self.block(b);
-                }
-                self.pop();
-                if let Some(b) = i.else_block() {
-                    self.block(b);
-                }
-            }
+            Stmt::IfLet(i) => self.if_let_stmt(i),
             Stmt::Match(m) => self.match_stmt(m),
             Stmt::For(f) => self.for_stmt(f),
             Stmt::Spawn(sp) => {

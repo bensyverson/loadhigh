@@ -64,4 +64,32 @@ impl<'a> Checker<'a, '_> {
             self.cell(c, want, quiet);
         }
     }
+
+    /// `r.hp = 3` where local `r` (named `name`) is a table's row: the
+    /// write reaches the table, in ROM. A `let` or `var` that holds a row
+    /// can hold a copy instead (question 330), so its remedy says how.
+    #[inline(never)]
+    pub(crate) fn row_local_write(
+        &mut self,
+        p: ldh_syntax::ast::Place<'a>,
+        name: &str,
+        l: &crate::check::Local,
+    ) -> Ty {
+        let text = p.0.text().trim();
+        let (start, end) = p.0.range();
+        let mut d = self.diagnostic(Code::RomWrite, start, end, &[("place", text)]);
+        if let (Ty::Row(table, _), crate::check::LocalKind::Let | crate::check::LocalKind::Var) =
+            (&l.ty, l.kind)
+            && let Some(t) = self.syms.tables.get(table.as_str())
+        {
+            d = d.with_remedy(format!(
+                "write var {name}: {} where {name} is declared, so it holds a copy of the row",
+                t.row
+            ));
+        }
+        self.out.diags.push(d);
+        let segs = p.segments();
+        self.walk_segments(l.ty.clone(), &segs, text, start, false);
+        Ty::Unknown
+    }
 }

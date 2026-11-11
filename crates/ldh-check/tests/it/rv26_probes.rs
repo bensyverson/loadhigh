@@ -72,7 +72,6 @@ fn with(body: &str) -> String {
 /// suspend, an allow or a `let … else` is lost. A guard's (the same
 /// `continue`) is seen, so the guard and its one-clause form disagree.
 #[test]
-#[ignore = "rv26 F1: cfg.rs drops continue/break out of suspend, allow and let … else"]
 fn a_continue_out_of_suspend_allow_or_let_else_is_a_path_back() {
     let body = "fn maybe() -> Ball? {
   return none
@@ -144,7 +143,6 @@ task a() {
 /// unchecked would be silent. The same name in two binders is common
 /// (`t`, `b`, `x`).
 #[test]
-#[ignore = "rv26 F10: a match binder's narrowing leaks to a later for binder of the same name"]
 fn a_later_binder_of_the_same_name_is_not_narrowed() {
     let body = "var slots: Ball?[4] = [none, none, none, none]
 proc a(b: Ball?) {
@@ -173,7 +171,7 @@ proc c(b: Ball?) {
   }
 }
 ";
-    assert_eq!(codes(&with(body)), ["D-OPTIONAL-UNCHECKED :33"]);
+    assert_eq!(codes(&with(body)), ["D-OPTIONAL-UNCHECKED :32"]);
 }
 
 // ---- F2: D-ELSE-MUST-LEAVE counts a block statement as completing ---------
@@ -184,7 +182,6 @@ proc c(b: Ball?) {
 /// follow. The flow walk (optional_flow.rs, `children`) agrees the block
 /// leaves, so the two passes disagree.
 #[test]
-#[ignore = "rv26 F2: else_leaves.rs reads suspend/cut/allow as completing"]
 fn an_else_that_leaves_from_inside_suspend_cut_or_allow_leaves() {
     clean(&with(
         "task a(b: Ball?) {
@@ -222,7 +219,6 @@ task d(b: Ball?) {
 /// else_leaves.rs counts only `loop`. A false D-ELSE-MUST-LEAVE, minor
 /// since `loop` is the idiom.
 #[test]
-#[ignore = "rv26 F7: else_leaves.rs reads while true as completing"]
 fn an_else_ending_in_while_true_leaves() {
     clean(&with(
         "task a(b: Ball?) {
@@ -323,7 +319,6 @@ table bosses: Foe (hp, atk) {
 /// type again), which hides the gap. `arr.Index` is resolved in the same
 /// pass and works, because the globals are filled twice.
 #[test]
-#[ignore = "rv26 F3: a global's t.Row is resolved before the tables are filled"]
 fn a_top_level_var_or_let_of_a_row_type_is_a_row() {
     let src = format!(
         "{TABLES}var cur: foe_kinds.Row = foe_kinds.SLIME
@@ -349,7 +344,6 @@ proc q() {{
 /// `is_value_type` (line 364) lacks `Ty::Row`, so a `let` row's field
 /// write is no write to the binding either.
 #[test]
-#[ignore = "rv26 F9: a field written through a row-typed local is silent"]
 fn a_field_written_through_a_row_local_is_refused() {
     let src = format!(
         "{TABLES}proc q2() {{
@@ -405,7 +399,6 @@ proc q(r: foe_kinds.Row) {{
 /// total = 0; for x in xs { total = total + x }`, is silently untyped, so
 /// every later use of it is unchecked.
 #[test]
-#[ignore = "rv26 F4: c = c + w leaves a literal-only c untyped, silently"]
 fn a_local_read_in_its_own_widening_write_needs_a_type() {
     let src = "var w: u16 = 0
 var xs: u16[4] = [1, 2, 3, 4]
@@ -486,7 +479,6 @@ proc f() {
 /// makes `k` a `u16` and passes it silently. (The gap predates 04ede11;
 /// the commit rewrote the line and built round 1 on it.)
 #[test]
-#[ignore = "rv26 F12: &x is not checked against the inout parameter's type"]
 fn an_inout_argument_of_another_type_is_refused() {
     let src = "proc bump8(inout x: u8) {
   x = x + 1
@@ -518,7 +510,6 @@ proc c() {
 /// false after the wait. optional_never.rs ▸ `never_none` refuses any
 /// `Ty::Kind` subject, waits or not.
 #[test]
-#[ignore = "rv26 F5: D-NEVER-NONE doubles D-REF-ACROSS-WAIT with a contrary remedy"]
 fn a_test_of_a_killable_reference_after_a_wait_reports_once() {
     let body = "proc k(b: Ball) {
   kill b
@@ -548,7 +539,6 @@ task t(b: Ball) {
 /// it is silent. Overlaps Forty-ninth round 25 (`if let x = 5`), not
 /// built; the short form is the Forty-seventh round's.
 #[test]
-#[ignore = "rv26 F6: if let n with n: u8 is silent"]
 fn let_of_a_number_is_refused() {
     let got = codes(&with("proc a(n: u8) {\n  if let n {\n    g = 1\n  }\n}\n"));
     assert_eq!(got.len(), 1, "{got:#?}");
@@ -559,7 +549,6 @@ fn let_of_a_number_is_refused() {
 /// name, and returns silently for any other declaration (lines 136 to
 /// 145): a proc, a constant.
 #[test]
-#[ignore = "rv26 F6: if let of a proc or a constant is silent"]
 fn let_of_a_proc_or_a_constant_is_refused() {
     let got = codes(&with(
         "let K: u8 = 3
@@ -606,11 +595,11 @@ fn time(src: &str) -> std::time::Duration {
 /// binary.rs ▸ `binary_level` calls `collect_guards(lhs)` at every `&&`
 /// level (line 129), and the left side of a level is the whole chain
 /// before it, which members.rs ▸ `collect_guards` walks to its end: n
-/// levels, each O(n). A timing bound: named so pre-release.sh's
-/// `prerelease_` filter does not pick it up while it is red; run it alone.
+/// levels, each O(n). Fixed by binary.rs ▸ `chain_guards`, which collects
+/// each conjunct once along the chain; a timing bound, so pre-release.
 #[test]
-#[ignore = "rv26 F8: collect_guards re-walks the && prefix at every level (a timing bound; run alone)"]
-fn rv26_timing_a_long_and_chain_is_linear() {
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_a_long_and_chain_is_linear() {
     let (a, b) = (time(&and_chain(250)), time(&and_chain(1000)));
     let a = a.max(std::time::Duration::from_millis(2));
     assert!(b.as_secs_f64() <= a.as_secs_f64() * 8.0, "{a:?} then {b:?}");
@@ -898,7 +887,6 @@ proc r() {
 /// (1, 2, 3)` is clean, and `x`, `y` are untyped. A pattern that does not
 /// match its value's shape should be refused.
 #[test]
-#[ignore = "rv26 F11: let (x, y) = (1, 2, 3) is silent"]
 fn a_destructuring_of_the_wrong_count_is_refused() {
     let got = codes("proc q() {\n  let (x, y) = (1, 2, 3)\n}\n");
     assert_eq!(got.len(), 1, "{got:#?}");

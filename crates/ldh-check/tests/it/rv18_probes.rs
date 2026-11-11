@@ -75,10 +75,14 @@ fn the_declarations_are_clean() {
 
 // ---- a typed index where the design allows it ------------------------------
 
+/// "Others" are arrays with no typed index of their own, a local's here:
+/// since every top-level array has one (rulings ▸ Forty-eighth round 25),
+/// `xs[i]` subscripts `xs` with `foes`'s index, D-TYPE-MISMATCH (question
+/// 332; leaf `mPaBV2` changed this probe's `xs[i]`).
 #[test]
 fn an_index_subscripts_its_array_and_others() {
     clean(&with(
-        "proc p() {\n  let i: foes.Index = 1\n  n = foes[i].hp\n  foes[i].hp = 2\n  n = xs[i]\n}\n",
+        "proc p() {\n  let i: foes.Index = 1\n  n = foes[i].hp\n  foes[i].hp = 2\n  var ys: u8[4] = [0, 0, 0, 0]\n  n = ys[i]\n}\n",
     ));
 }
 

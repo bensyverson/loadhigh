@@ -132,11 +132,12 @@ fn prerelease_a_long_clause_chain_is_linear() {
     linear(&clause_chain, 1000);
 }
 
-/// A long `&&` chain is superlinear in the checker before flow typing sees
+/// A long `&&` chain was superlinear in the checker before flow typing saw
 /// it (rv24 measured `flag && flag && …`, 1,017 operands against 255:
-/// 13 ms then 169 ms, debug build, so not this walk's), so this bounds
-/// what the walk's tests and reads add: at most twice the plain chain's
-/// time (rv24: 1.6 times).
+/// 13 ms then 169 ms, debug build, so not this walk's; fixed in review
+/// rv26 F8, rv26_probes.rs ▸ prerelease_a_long_and_chain_is_linear), so
+/// this bounds what the walk's tests and reads add: at most twice the
+/// plain chain's time (rv24: 1.6 times).
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
 fn prerelease_a_long_and_chain_of_tests_costs_about_a_plain_one() {

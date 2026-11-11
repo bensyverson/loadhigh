@@ -16,7 +16,7 @@
 //! Forty-eighth round 3, question 216).
 
 use ldh_diag::Code;
-use ldh_syntax::ast::{BinExpr, Expr, Name, Pattern, PatternShape, TupleExpr};
+use ldh_syntax::ast::{BinExpr, Expr, Name, Node, Pattern, PatternShape, TupleExpr};
 
 use crate::check::{Checker, LocalKind};
 use crate::patterns::PatternAt;
@@ -128,6 +128,7 @@ impl<'a> Checker<'a, '_> {
         };
         let items: Vec<Expr<'a>> = t.items().collect();
         if items.len() != subs.len() {
+            self.destructuring_count(p, t.0, subs.len(), items.len());
             return false;
         }
         for (sub, item) in subs.into_iter().zip(items) {
@@ -145,6 +146,31 @@ impl<'a> Checker<'a, '_> {
             }
         }
         true
+    }
+
+    /// D-TYPE-MISMATCH for `let (a, b) = (1, 2, 3)`: a pattern of `names`
+    /// binders against a tuple `value` of `items` components binds nothing
+    /// it can type (review rv26 F11).
+    fn destructuring_count(&mut self, p: Pattern<'a>, value: Node<'a>, names: usize, items: usize) {
+        let want = format!("{names} components");
+        let got = format!("{items} components");
+        let place = format!("let {}", p.0.text().trim());
+        let expr = value.text().trim();
+        let (start, end) = value.range();
+        let d = self
+            .diagnostic(
+                Code::TypeMismatch,
+                start,
+                end,
+                &[
+                    ("want", &want),
+                    ("place", &place),
+                    ("got", &got),
+                    ("expr", expr),
+                ],
+            )
+            .with_remedy("give the pattern one name for each component");
+        self.out.diags.push(d);
     }
 
     /// D-ANNOTATION-NEEDED for `let`/`var` `binder` = `value` with no

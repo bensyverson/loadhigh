@@ -49,7 +49,7 @@ impl<'a> Checker<'a, '_> {
             }
             return;
         }
-        let v = self.expr_expecting(value, &target);
+        let v = self.assigned_value(place, value, &target);
         let write = crate::literal_widen::Widening::Assign(a.0.text().trim());
         self.promote_by_assignment(place, &v, &mut target, write);
         let what = self.place_kind(place);
@@ -94,6 +94,9 @@ impl<'a> Checker<'a, '_> {
                 Resolution::Local
             };
             self.out.resolutions.insert(key, res);
+            if write && !segs.is_empty() && matches!(l.ty, Ty::Row(..)) {
+                return self.row_local_write(p, base.text, &l);
+            }
             if write {
                 // A write through an actor reference held in the binding
                 // reaches the actor, not the binding (rulings ▸ Twenty-fifth
@@ -209,17 +212,24 @@ impl<'a> Checker<'a, '_> {
         false
     }
 
-    fn walk_segments(
+    pub(crate) fn walk_segments(
         &mut self,
         mut ty: Ty,
         segs: &[PlaceSeg<'a>],
         text: &str,
         place_start: usize,
-        write: bool,
+        mut write: bool,
     ) -> Ty {
+        let mut rom = false;
         for seg in segs {
             ty = match seg {
                 PlaceSeg::Field(f) => {
+                    // A row's fields are its table's, in ROM (review rv26 F9).
+                    if write && matches!(ty, Ty::Row(..)) {
+                        let end = place_start + text.trim_end().len();
+                        self.report(Code::RomWrite, place_start, end, &[("place", text.trim())]);
+                        (write, rom) = (false, true);
+                    }
                     if write
                         && let Ty::Protocol(p) = &ty
                         && self
@@ -249,7 +259,7 @@ impl<'a> Checker<'a, '_> {
                 }
             };
         }
-        ty
+        if rom { Ty::Unknown } else { ty }
     }
 
     /// Checks that a value of type `v` (the expression `e`) fits a place of

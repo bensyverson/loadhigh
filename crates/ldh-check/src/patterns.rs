@@ -326,3 +326,20 @@ impl<'a> Checker<'a, '_> {
         }
     }
 }
+
+/// Every name pattern `p` binds: a lone name, and the lone names inside a
+/// tuple's or a variant's parentheses. Iterative, as deep as `p` goes.
+pub(crate) fn binders(p: Pattern<'_>) -> Vec<Name<'_>> {
+    let mut out = Vec::new();
+    let mut stack = vec![p];
+    while let Some(p) = stack.pop() {
+        match p.shape() {
+            PatternShape::Path { path, subs: None } if path.len() == 1 => out.push(path[0]),
+            PatternShape::Path { subs: Some(s), .. }
+            | PatternShape::Member { subs: Some(s), .. }
+            | PatternShape::Tuple(s) => stack.extend(s),
+            _ => {}
+        }
+    }
+    out
+}

@@ -199,9 +199,12 @@ impl<'a> Symbols<'a> {
         }
         let items = kept;
         s.tile_props(files);
-        // Sprites first: any written type may name a part's enum, `lead.Hat`.
-        let (sprites, rest): (Vec<_>, Vec<_>) =
-            items.into_iter().partition(|i| i.kind == ItemKind::Sprite);
+        // Sprites and tables first: any written type may name a part's
+        // enum, `lead.Hat`, or a table's row, `foes.Row` (review rv26 F3);
+        // neither's own facts depend on another item's.
+        let (sprites, rest): (Vec<_>, Vec<_>) = items
+            .into_iter()
+            .partition(|i| matches!(i.kind, ItemKind::Sprite | ItemKind::Table));
         // Then the globals, since a written type may name an array's typed
         // index, `foes.Index` (typed_index.rs), wherever the array stands;
         // twice, for a global whose own type is another's index.

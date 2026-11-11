@@ -18,7 +18,7 @@ use crate::tile_handles::label;
 use crate::ty::Ty;
 
 /// What a refused test or unwrap is: its text and what it then always does.
-pub(super) enum Form<'s> {
+pub(crate) enum Form<'s> {
     /// `s != none` (true) or `s == none`.
     Test(bool),
     /// `let b`.
@@ -36,7 +36,16 @@ impl<'a> Walk<'_, 'a> {
         if self.state.is_none() || !matches!(key, Key::Local(_)) {
             return None;
         }
-        match self.program.expr_types.get(&NodeKey::of(self.file, typed)) {
+        let at = NodeKey::of(self.file, typed);
+        match self.program.expr_types.get(&at) {
+            // Held across a wait that can kill it, it may be gone: that is
+            // D-REF-ACROSS-WAIT's to say, with the opposite remedy (review
+            // rv26 F5).
+            Some(Ty::Kind(_) | Ty::Protocol(_))
+                if self.program.effects.stale_refs.contains(&at) =>
+            {
+                None
+            }
             Some(t @ (Ty::Kind(_) | Ty::Protocol(_))) => Some(format!("its type is {t}")),
             Some(Ty::Optional(_)) if self.is_narrowed(key, narrowed) => {
                 Some("already checked".into())
@@ -98,33 +107,7 @@ impl<'a> Walk<'_, 'a> {
     }
 
     fn refuse(&mut self, at: Node<'a>, s: &str, why: &str, form: Form<'_>) {
-        let (test, outcome, action) = match form {
-            Form::Test(true) => (
-                format!("{s} != none"),
-                "is always true",
-                format!("drop the test; {s} is already known to exist"),
-            ),
-            Form::Test(false) => (
-                format!("{s} == none"),
-                "is always false",
-                "drop the test and what runs only when it holds".to_owned(),
-            ),
-            Form::Unwrap => (
-                format!("let {s}"),
-                "always holds",
-                format!("drop let {s}; {s} is already known to exist"),
-            ),
-            Form::Bind(p) => (
-                format!("let {p} = {s}"),
-                "always holds",
-                format!("drop let {p} = {s} and write {s} for {p}"),
-            ),
-            Form::LetElse(p) => (
-                format!("let {p} = {s}"),
-                "never runs its else",
-                format!("drop the else: let {p} = {s}"),
-            ),
-        };
+        let (test, outcome, action) = wording(&form, s, true);
         let (start, end) = at.range();
         let span = self.program.files[self.file].span(start, end);
         let d = Diagnostic::from_catalog(
@@ -141,5 +124,44 @@ impl<'a> Walk<'_, 'a> {
         .expect("08's template, filled with its holes")
         .with_item(label(&self.item, start));
         self.out.push(d);
+    }
+}
+
+/// D-NEVER-NONE's `test`, `outcome` and `action` for `form` on subject
+/// `s`. `reference`: `s` is a reference known to exist; otherwise a value
+/// of a type that has no none at all, such as `5` (rulings ▸ Forty-ninth
+/// round 25), which no wording should call "known to exist".
+pub(crate) fn wording(form: &Form<'_>, s: &str, reference: bool) -> (String, &'static str, String) {
+    match form {
+        Form::Test(true) => (
+            format!("{s} != none"),
+            "is always true",
+            format!("drop the test; {s} is already known to exist"),
+        ),
+        Form::Test(false) => (
+            format!("{s} == none"),
+            "is always false",
+            "drop the test and what runs only when it holds".to_owned(),
+        ),
+        Form::Unwrap if reference => (
+            format!("let {s}"),
+            "always holds",
+            format!("drop let {s}; {s} is already known to exist"),
+        ),
+        Form::Unwrap => (
+            format!("let {s}"),
+            "always holds",
+            format!("drop let {s}; {s} is not an optional"),
+        ),
+        Form::Bind(p) => (
+            format!("let {p} = {s}"),
+            "always holds",
+            format!("drop let {p} = {s} and write {s} for {p}"),
+        ),
+        Form::LetElse(p) => (
+            format!("let {p} = {s}"),
+            "never runs its else",
+            format!("drop the else: let {p} = {s}"),
+        ),
     }
 }

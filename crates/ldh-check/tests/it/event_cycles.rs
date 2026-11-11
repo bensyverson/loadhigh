@@ -232,3 +232,34 @@ fn an_emit_in_the_deepest_nested_blocks_is_found() {
     let names: Vec<&str> = got.iter().map(|d| d.code.name()).collect();
     assert!(names.contains(&"D-EVENT-CYCLE"), "{names:?}");
 }
+
+/// A `break` out of an `allow` or a `suspend`, or out of a `let … else`,
+/// leaves its loop before the loop's wait, so the `emit` after the loop
+/// is reached wait-free (review rv26 F1: the prefix walk kept only the
+/// block's normal end, as cfg.rs did).
+#[test]
+fn a_break_out_of_allow_suspend_or_let_else_reaches_an_emit() {
+    for body in [
+        "    loop {\n      allow tear {\n        if n > 0 { break }\n      }\n      wait 1\n    }",
+        "    loop {\n      suspend P {\n        if n > 0 { break }\n      }\n      wait 1\n    }",
+        "    loop {\n      let q = maybe() else { break }\n      n = 1\n      wait 1\n    }",
+    ] {
+        let handlers = format!("  on ping {{\n{body}\n    emit ping\n  }}");
+        cycle(&program(
+            &handlers,
+            "fn maybe() -> P? {\n  return none\n}\n",
+        ));
+    }
+}
+
+/// A `for` or `repeat n` whose body waits is read as running it, as
+/// cfg.rs reads it for D-LOOP-WITHOUT-WAIT (rulings ▸ Twenty-fifth round
+/// 6, question 24): an `emit` after it runs in a later turn, though an
+/// empty pool or a count of 0 would skip the wait (question 334).
+#[test]
+fn an_emit_after_a_loop_whose_body_waits_is_not_a_cycle() {
+    clean(&program(
+        "  on ping {\n    for p in ps {\n      wait 1\n    }\n    repeat n {\n      wait 1\n    }\n    emit ping\n  }",
+        "",
+    ));
+}

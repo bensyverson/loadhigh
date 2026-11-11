@@ -3,8 +3,11 @@
 //! clauses (rulings ▸ Forty-seventh round 8, 9 and 13), and what each
 //! clause narrows where it holds and where it fails.
 
+use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Clause, Node, UnwrapClause};
+
+use crate::tile_handles::label;
 
 use super::never::Form;
 use super::{Key, Narrowed, State, Walk, join};
@@ -22,6 +25,8 @@ impl<'a> Walk<'_, 'a> {
         let mut failed: State<'a> = None;
         let mut exits: State<'a> = None;
         let mut inner = narrowed.to_vec();
+        // The clauses' binders are the `if`'s (a guard's, its block's).
+        self.visible.open(false);
         for c in n.children() {
             self.state = cur;
             if c.kind() == NodeKind::Block {
@@ -35,6 +40,7 @@ impl<'a> Walk<'_, 'a> {
                 cur = self.state.take();
             }
         }
+        self.visible.close();
         // With no `else`, the last conditions' failure falls through.
         self.state = join(exits, cur);
     }
@@ -42,7 +48,7 @@ impl<'a> Walk<'_, 'a> {
     /// `guard CLAUSES else { … }`: the `else` runs on the paths where a
     /// clause failed; after the guard, the path where every clause held
     /// meets the `else`'s end, which is no path when it leaves (as the
-    /// checker requires: else_leaves.rs).
+    /// D-ELSE-MUST-LEAVE requires: else_block).
     #[inline(never)]
     pub(super) fn guard_stmt(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
         let mut failed: State<'a> = None;
@@ -57,9 +63,34 @@ impl<'a> Walk<'_, 'a> {
         }
         let held = std::mem::replace(&mut self.state, failed);
         if let Some(b) = otherwise {
-            self.node(b, &[]);
+            self.else_block(n, b);
         }
         self.state = join(held, self.state.take());
+    }
+
+    /// The `else` block `b` of statement `s`, a `guard` or a `let … else`,
+    /// walked from the paths where its clauses failed: D-ELSE-MUST-LEAVE
+    /// where a path reaches its end (rulings ▸ Forty-seventh round 9). What
+    /// the walk counts as leaving is what lets the code after `s` read the
+    /// bindings, so the rule and the narrowing are one judgment (review
+    /// rv26 F2, F7). An `else` no path enters, or one nested past the
+    /// walk's depth, is not judged.
+    #[inline(never)]
+    pub(super) fn else_block(&mut self, s: Node<'a>, b: Node<'a>) {
+        let outer = std::mem::replace(&mut self.truncated, false);
+        let entered = self.state.is_some();
+        self.node(b, &[]);
+        if entered && self.state.is_some() && !self.truncated {
+            let head = &s.text()[..b.range().0.saturating_sub(s.range().0)];
+            let form = head.trim_end().strip_suffix("else").unwrap_or(head).trim();
+            let (start, end) = b.range();
+            let span = self.program.files[self.file].span(start, end);
+            let d = Diagnostic::from_catalog(Code::ElseMustLeave, span, &[("form", form)])
+                .expect("08's template, filled with its holes")
+                .with_item(label(&self.item, start));
+            self.out.push(d);
+        }
+        self.truncated |= outer;
     }
 
     /// One clause of a condition, walked from the current state: the state
@@ -76,6 +107,7 @@ impl<'a> Walk<'_, 'a> {
                 let binder = l.pattern().map_or("", |p| p.0.text().trim());
                 self.judge_value(c, l.value(), Form::Bind(binder));
                 let k = l.value().and_then(|v| self.key_of(v));
+                self.bind_pattern(l.pattern());
                 (k.into_iter().collect(), Vec::new())
             }
             Some(Clause::Unwrap(u)) => {
