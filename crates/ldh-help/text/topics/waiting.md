@@ -26,8 +26,9 @@ Handlers start code from a trigger (ldh help events):
 
 Traps: a loop in a script must wait on every path, or the tick never ends.
 A race branch that never waits ends the race at once. A handler that is
-still waiting ignores its trigger; nothing is queued. wait 0 is refused:
-write nothing, or yield. when c fires once at the start if c already holds.
+still waiting ignores its trigger; nothing is queued. wait 0 and every 0
+are refused: write nothing, yield or every frame. wait n counts ticks with
+an unsigned n. when c fires once at the start if c already holds.
 
 ```ldh
 game Waiting { target: dmg, edition: 1 }

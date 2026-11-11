@@ -9,6 +9,8 @@ mod callables;
 mod calls;
 mod cfg;
 mod closure;
+mod emit_cycles;
+mod emit_graph;
 mod env;
 mod facts;
 mod fontwait;
@@ -24,7 +26,7 @@ mod scope;
 mod site;
 mod storage;
 mod wait_nodes;
-mod walk;
+pub(crate) mod walk;
 
 use std::collections::HashMap;
 
@@ -74,6 +76,7 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
         calls,
     };
     diags.extend(callables::check(&ctx, &cycles));
+    diags.extend(emit_cycles::check(&ctx));
     let killable = refwait::killable(program, &bodies, &locals);
     for (b, l) in bodies.iter().zip(&locals) {
         diags.extend(cfg::check(b, l, &ctx));

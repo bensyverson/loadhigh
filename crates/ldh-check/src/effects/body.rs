@@ -46,6 +46,9 @@ pub(crate) struct Body<'a> {
     pub hit: Option<(&'a str, &'a str)>,
     /// An event handler's parameters, `a` and `b` in `on ping(a, b)`.
     pub event_params: Vec<&'a str>,
+    /// The event an `on Event` handler is entered by: not `press`,
+    /// `release` or `hit`, which name input and collisions.
+    pub event: Option<&'a str>,
     pub stmts: Vec<Stmt<'a>>,
     /// A handler's conditions, evaluated by the runtime each tick before
     /// its body may run: a `when` trigger's and the guard after `when`.
@@ -108,6 +111,7 @@ fn collect<'a>(file: usize, parse: &'a Parse, item: &Item<'a>, out: &mut Vec<Bod
         timed_trigger: false,
         hit: None,
         event_params: Vec::new(),
+        event: None,
         stmts: Vec::new(),
         conds: Vec::new(),
         head,
@@ -184,6 +188,13 @@ fn handler<'a>(h: Handler<'a>, owner: &str, base: Body<'a>) -> Body<'a> {
         timed_trigger: timed,
         hit,
         event_params,
+        event: match words.first().map(|w| w.text) {
+            Some("on") => words
+                .get(1)
+                .map(|w| w.text)
+                .filter(|w| !matches!(*w, "press" | "release" | "hit")),
+            _ => None,
+        },
         stmts: h.body().map(|b| b.stmts().collect()).unwrap_or_default(),
         conds: h
             .trigger()

@@ -290,6 +290,9 @@ pub enum ArithError {
     /// An integer too wide for the fixed-point operand (D-MIXED-WIDTH): the
     /// integer's type and the fixed-point type.
     MixedWidth { int: Ty, fixed: Ty },
+    /// Two integer literals whose exact result is past 64 bits, which the
+    /// checker does not hold (D-LITERAL-RANGE).
+    LiteralOverflow,
 }
 
 /// The exact value of `x op y` on two integer literals, where 04 §6 defines
@@ -303,6 +306,8 @@ fn fold(op: Arith, x: i64, y: i64) -> Option<i64> {
         Arith::Sub => x.checked_sub(y),
         Arith::Mul => x.checked_mul(y),
         Arith::Div => x.checked_div(y),
+        // Exactly 0, where `i64::MIN % -1` overflows the machine's remainder.
+        Arith::Rem if y == -1 => Some(0),
         Arith::Rem => x.checked_rem(y),
         Arith::BitAnd => Some(x & y),
         Arith::BitOr => Some(x | y),
@@ -341,7 +346,13 @@ pub fn arith(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
     use Ty::*;
     Ok(match (a.numeric(), b.numeric()) {
         (Unknown, _) | (_, Unknown) => Unknown,
-        (IntLit(x), IntLit(y)) => fold(op, *x, *y).map_or(Unknown, IntLit),
+        (IntLit(x), IntLit(y)) => match fold(op, *x, *y) {
+            Some(v) => IntLit(v),
+            // Division by zero is the interpreter's to stop at (04 §6).
+            None if matches!(op, Arith::Div | Arith::Rem) && *y == 0 => Unknown,
+            None if op == Arith::Saturating => Unknown,
+            None => return Err(ArithError::LiteralOverflow),
+        },
         // An integer literal takes the other side's type (or the smallest
         // signed type holding both when it does not fit).
         (IntLit(v), Int(t)) | (Int(t), IntLit(v)) => {

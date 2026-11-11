@@ -21,6 +21,7 @@ impl<'a> Checker<'a, '_> {
     /// and do not count.
     pub fn expr(&mut self, e: Expr<'a>) -> Ty {
         if self.depth >= MAX_EXPR_DEPTH {
+            self.too_deep(e);
             return Ty::Unknown;
         }
         self.depth += 1;
@@ -38,6 +39,7 @@ impl<'a> Checker<'a, '_> {
     /// without D-NO-RESULT, since nothing reads its value.
     pub fn statement_expr(&mut self, e: Expr<'a>) -> Ty {
         if self.depth >= MAX_EXPR_DEPTH {
+            self.too_deep(e);
             return Ty::Unknown;
         }
         self.depth += 1;
@@ -57,9 +59,13 @@ impl<'a> Checker<'a, '_> {
                 let t = u.operand().map_or(Ty::Unknown, |o| self.expr(o));
                 match (u.op(), t) {
                     (Some(UnOp::Not), _) => Ty::Bool,
-                    (Some(UnOp::Neg), Ty::IntLit(v)) => {
-                        v.checked_neg().map_or(Ty::Unknown, Ty::IntLit)
-                    }
+                    (Some(UnOp::Neg), Ty::IntLit(v)) => match v.checked_neg() {
+                        Some(n) => Ty::IntLit(n),
+                        None => {
+                            self.literal_overflow(e);
+                            Ty::Unknown
+                        }
+                    },
                     (Some(UnOp::Neg), t @ Ty::Int(IntTy { signed: true, .. })) => t,
                     // A typed index is its integer to every number rule.
                     (Some(UnOp::Neg), t @ (Ty::Int(_) | Ty::Index(..) | Ty::Row(..))) => {
@@ -79,12 +85,7 @@ impl<'a> Checker<'a, '_> {
                     _ => Ty::Unknown,
                 }
             }
-            Expr::Cast(c) => {
-                if let Some(o) = c.operand() {
-                    self.expr(o);
-                }
-                c.ty().map_or(Ty::Unknown, |t| self.resolve_type(t))
-            }
+            Expr::Cast(c) => self.cast(c),
             Expr::Is(i) => self.is_test(i),
             Expr::Field(f) => self.field(f, f.0.text()),
             Expr::MapOf(m) => {

@@ -173,3 +173,7 @@ A frame on `eval`, `binary`, the call path or `race_turn` that grows past its we
 ## 2026-11-11 — A dirty `.jobs/log` blocks a squash merge; a reviewer's SUSPECTED items reach nobody unless the integrator files them
 
 `git merge --squash` of an agent's snapshot refuses with "local changes would be overwritten" when `.jobs/log/*.jsonl` is modified (every `job` call modifies it): copy it aside, `git restore --staged --worktree` it, merge, and copy it back. Separately, a fix brief that points at "the reviewer's note" for its suspected items gave the fixer nothing, since the reviewer's `job note` held only the confirmed findings: paste suspected items into the fix leaf.
+
+## 2026-11-11 — ldh-interp's tests run only programs ldh-check accepts
+
+`crates/ldh-interp/tests/it/support.rs` ▸ `run` asserts the checker gives no error before it runs a program, so a new refusal in ldh-check fails every interpreter probe that pinned the old defect with the refused program (leaf `1RMWGH`: nine rv22 probes, each a panic that looked like an interpreter bug). Such a probe still matters, since the interpreter must not panic on what a caller hands it unchecked: run it through `rv22/mod.rs` ▸ `refused`, which asserts the checker's one error and runs past it. A checker leaf should run `cargo test -p ldh-interp` too, not only ldh-check's suite.

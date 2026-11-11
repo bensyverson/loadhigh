@@ -27,6 +27,7 @@ use ldh_syntax::Parse;
 mod annotation;
 mod arg_binding;
 mod args;
+mod arith_refusals;
 mod array_members;
 mod array_rule;
 mod array_types;
@@ -39,10 +40,12 @@ mod conditions;
 mod const_let;
 mod counts;
 mod declared_twice;
+mod depth_limit;
 mod effects;
 mod else_leaves;
 mod event_types;
 mod events;
+mod every_zero;
 mod exclusivity;
 mod expr;
 mod field_names;
@@ -50,6 +53,7 @@ mod holes;
 mod implicit;
 mod imports;
 mod items;
+mod literal_fit;
 mod literal_locals;
 mod literal_scan;
 mod literal_widen;
@@ -94,6 +98,7 @@ mod typed_index;
 mod union_eq;
 mod variant_args;
 mod voices;
+mod wait_counts;
 mod wait_forms;
 mod write;
 
@@ -144,6 +149,7 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     out.extend(stored_templates::check(program));
     out.extend(scene_current::check(program));
     out.extend(optional_flow::check(program));
+    out.extend(every_zero::check(program.files));
     out
 }
 

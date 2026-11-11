@@ -60,6 +60,7 @@ impl<'a> Checker<'a, '_> {
     /// type comes from the context read `want`; any other is typed as usual.
     pub fn expr_expecting(&mut self, e: Expr<'a>, want: &Ty) -> Ty {
         if self.depth >= MAX_EXPR_DEPTH {
+            self.too_deep(e);
             return Ty::Unknown;
         }
         self.depth += 1;

@@ -4,6 +4,10 @@
 //! another file. A binder's type and the type D-EMIT-MISMATCH names for the
 //! same value are the same type, and the mismatch is reported once, at the
 //! later emit (review rv16 F1).
+//!
+//! A cycle of relays here waits (`yield`) before one of its `emit`s, which
+//! keeps it legal: D-EVENT-CYCLE refuses a cycle of `emit`s an entry
+//! block reaches before any wait (leaf `1RMWGH`).
 
 use ldh_diag::Diagnostic;
 
@@ -54,7 +58,7 @@ fn a_value_re_emitted_through_three_handlers_types_the_last_binder() {
 
 #[test]
 fn a_cycle_of_handlers_with_one_typed_emit_types_every_binder() {
-    let src = "actor X 8x8 {\n  on A(x) {\n    emit B(x)\n  }\n  yield\n}\nscene S {\n  on B(y) {\n    emit A(y)\n    let q: bool = y\n  }\n  yield\n}\nvar w: u16 = 0\nproc c() {\n  emit A(w)\n}\n";
+    let src = "actor X 8x8 {\n  on A(x) {\n    yield\n    emit B(x)\n  }\n  yield\n}\nscene S {\n  on B(y) {\n    emit A(y)\n    let q: bool = y\n  }\n  yield\n}\nvar w: u16 = 0\nproc c() {\n  emit A(w)\n}\n";
     let got = all(src);
     assert_eq!(got.len(), 1, "{got:#?}");
     assert!(
@@ -67,7 +71,7 @@ fn a_cycle_of_handlers_with_one_typed_emit_types_every_binder() {
 fn an_event_that_re_emits_itself_keeps_its_type() {
     // The binder is a u16, named by the one mismatch, and the re-emit
     // agrees with the typed emit (review rv17: green with no binder typed).
-    let src = "var w: u16 = 0\nscene S {\n  on A(x) {\n    emit A(x)\n    let n: bool = x\n  }\n  yield\n}\nproc c() {\n  emit A(w)\n}\n";
+    let src = "var w: u16 = 0\nscene S {\n  on A(x) {\n    yield\n    emit A(x)\n    let n: bool = x\n  }\n  yield\n}\nproc c() {\n  emit A(w)\n}\n";
     let got = all(src);
     assert_eq!(got.len(), 1, "{got:#?}");
     assert!(
@@ -81,7 +85,7 @@ fn a_cycle_with_two_typed_emits_that_disagree_is_one_mismatch_the_binders_agree_
     // A's typed emit (u8) types B through X's handler; B's own typed emit,
     // a Dir, comes later in the walk and is refused, naming u8, which is
     // what both binders are.
-    let src = "var p: u8 = 0\nvar d: Dir = .up\nactor X 8x8 {\n  on A(x) {\n    emit B(x)\n    let k: u8 = x\n  }\n  yield\n}\nscene S {\n  on B(y) {\n    emit A(y)\n    let j: u8 = y\n  }\n  yield\n}\nproc a() {\n  emit A(p)\n}\nproc b() {\n  emit B(d)\n}\n";
+    let src = "var p: u8 = 0\nvar d: Dir = .up\nactor X 8x8 {\n  on A(x) {\n    yield\n    emit B(x)\n    let k: u8 = x\n  }\n  yield\n}\nscene S {\n  on B(y) {\n    emit A(y)\n    let j: u8 = y\n  }\n  yield\n}\nproc a() {\n  emit A(p)\n}\nproc b() {\n  emit B(d)\n}\n";
     let got = all(src);
     assert_eq!(got.len(), 1, "{got:#?}");
     assert!(
@@ -89,7 +93,7 @@ fn a_cycle_with_two_typed_emits_that_disagree_is_one_mismatch_the_binders_agree_
         "{got:#?}"
     );
     assert!(got[0].contains("passes u8"), "{got:#?}");
-    assert!(got[0].ends_with(":f0.ldh:21"), "{got:#?}");
+    assert!(got[0].ends_with(":f0.ldh:22"), "{got:#?}");
 }
 
 #[test]

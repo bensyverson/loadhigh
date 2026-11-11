@@ -331,6 +331,8 @@ catalog! {
     WaitZero = "D-WAIT-ZERO", Never,
         "wait 0 waits nothing",
         "delete it, or yield",
+        [],
+        also "every 0 waits nothing between runs",
         [];
     EventCycle = "D-EVENT-CYCLE", Never,
         "emit {event} → {path}",

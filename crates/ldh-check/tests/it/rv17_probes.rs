@@ -177,14 +177,16 @@ fn prerelease_many_handlers_without_an_emit_are_linear() {
 }
 
 /// An event that re-emits itself from its own handler, many times over,
-/// and a long cycle of handlers: both settle quickly.
+/// and a long cycle of handlers: both settle quickly. Each handler waits
+/// first, which keeps the cycles legal (D-EVENT-CYCLE counts only the
+/// `emit`s before a wait; leaf `1RMWGH`).
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
 fn prerelease_self_emitting_events_and_long_cycles_settle() {
     let mut s = String::from("var w: u16 = 0\nscene S {\n");
     for i in 0..500 {
         s.push_str(&format!(
-            "  on E{i}(x) {{\n    emit E{i}(x)\n    emit E{}(x)\n  }}\n",
+            "  on E{i}(x) {{\n    yield\n    emit E{i}(x)\n    emit E{}(x)\n  }}\n",
             (i + 1) % 500
         ));
     }
@@ -346,9 +348,11 @@ fn a_top_level_let_in_an_emit_has_one_type_in_both_passes() {
 /// one D-EMIT-MISMATCH from `emit B(w)` to `emit A(p)`. The design says
 /// "the fixed point" without saying which, so this probe only asserts one
 /// mismatch either way (design question for the report).
+/// X's handler waits before its relay, so the cycle is legal (D-EVENT-CYCLE
+/// counts only the `emit`s before a wait; leaf `1RMWGH`).
 #[test]
 fn two_fixed_points_give_one_mismatch_in_either_item_order() {
-    let x = "actor X 8x8 {\n  on A(x) {\n    emit B(x)\n  }\n  yield\n}\n";
+    let x = "actor X 8x8 {\n  on A(x) {\n    yield\n    emit B(x)\n  }\n  yield\n}\n";
     let s = "scene S {\n  on B(y) {\n    emit A(y)\n  }\n  yield\n}\n";
     let tail = "proc a() {\n  emit A(p)\n}\nproc b() {\n  emit B(w)\n}\n";
     let head = "var p: u8 = 0\nvar w: u16 = 0\n";

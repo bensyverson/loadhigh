@@ -392,7 +392,7 @@ pub(crate) fn holds_fixed(t: &Ty, num: i64) -> Option<bool> {
 
 /// Number type `t`'s name and greatest value, as D-LITERAL-RANGE writes
 /// them.
-fn range_words(t: &Ty) -> (String, String) {
+pub(crate) fn range_words(t: &Ty) -> (String, String) {
     match t {
         Ty::Int(it) => (it.to_string(), it.max().to_string()),
         Ty::Fx => ("fx".into(), "127.996".into()),

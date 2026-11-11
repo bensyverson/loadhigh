@@ -149,7 +149,8 @@ fn a_stored_template_in_a_top_level_let_may_name_a_var() {
 
 /// review_probes2's deepest accepted right-nested expressions, inside a
 /// hole of a `text` statement: the hole's frames (`descend`, the literal,
-/// `template`) sit under the same walk. No overflow, no diagnostic.
+/// `template`) sit under the same walk. No overflow, and no diagnostic but
+/// the checker's own depth limit.
 #[test]
 fn the_deepest_expression_a_hole_accepts_checks() {
     let mk = |n: usize, open: &str, close: &str| {
@@ -170,7 +171,10 @@ fn the_deepest_expression_a_hole_accepts_checks() {
         let src = mk(n, open, close);
         let parses = [ldh_syntax::check("t.ldh", &src)];
         let got = ldh_check::check(&parses).diagnostics;
-        assert!(got.is_empty(), "{open} x{n}: {got:?}");
+        // Past its guard the checker reports its own limit, once, and
+        // nothing else (rulings ▸ Forty-ninth round 16; leaf `1RMWGH`).
+        let only_limit = got.len() == 1 && got[0].code == ldh_diag::Code::NestingTooDeep;
+        assert!(got.is_empty() || only_limit, "{open} x{n}: {got:?}");
     }
 }
 

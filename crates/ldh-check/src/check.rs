@@ -157,6 +157,18 @@ impl<'a, 's> Checker<'a, 's> {
         }
     }
 
+    /// As [`Self::diagnostic`] at `node`, with the row's second wording.
+    pub fn also_diagnostic(&self, code: Code, node: Node<'_>, args: &[(&str, &str)]) -> Diagnostic {
+        let (start, end) = node.range();
+        let d = Diagnostic::from_catalog_also(code, self.parse.span(start, end), args)
+            .expect("08's second wording, filled with its holes");
+        if self.label.is_empty() {
+            d
+        } else {
+            d.with_item(self.label.clone())
+        }
+    }
+
     pub fn report_at(&mut self, code: Code, node: Node<'_>, args: &[(&str, &str)]) {
         let (start, end) = node.range();
         self.report(code, start, end, args);
@@ -436,6 +448,10 @@ impl<'a, 's> Checker<'a, 's> {
         }
         if kind == StmtKind::Emit {
             self.emit(n);
+            return;
+        }
+        if kind == StmtKind::Wait {
+            self.wait_stmt(n);
             return;
         }
         if kind == StmtKind::Return {

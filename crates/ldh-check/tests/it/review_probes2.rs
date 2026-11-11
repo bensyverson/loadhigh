@@ -401,7 +401,12 @@ fn deep_expression_beyond_the_guard_gives_no_false_error() {
         eprintln!("{open}: max accepted {n}");
         let src = mk(n, open, close);
         let got = check_any(&src);
-        assert!(got.is_empty(), "{open} x{n}: {got:?}");
+        // Past the guard the checker reports its own limit, once, and
+        // nothing else (rulings ▸ Forty-ninth round 16; leaf `1RMWGH`).
+        assert!(
+            got.is_empty() || got == ["D-NESTING-TOO-DEEP"],
+            "{open} x{n}: {got:?}"
+        );
     }
 }
 

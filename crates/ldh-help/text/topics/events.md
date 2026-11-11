@@ -15,7 +15,8 @@ Telling another owner: emit Scored(10) runs every on Scored handler of the
 scene and its actors at once, inside the emit statement, owners in order.
 An event needs no declaration: on Scored(n) gives n the type emit passes,
 and every emit of one event must pass the same (D-EMIT-MISMATCH). An event
-whose handler emits it again is refused.
+whose handler emits it again before a wait, itself or through other events,
+is refused (D-EVENT-CYCLE): the nesting would never end.
 
 on hit runs in every tick the two hitboxes overlap, not only the first:
 end the touch in the handler (kill c, move away) or guard it with a field.

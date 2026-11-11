@@ -230,6 +230,7 @@ impl<'a> Checker<'a, '_> {
     #[inline(never)]
     fn compared_operands(&mut self, b: BinExpr<'a>, l: &Ty, r: &Ty) {
         self.mixed(b, l, r, Arith::Add);
+        self.compared_literal(b, l, r);
         let two_sets = match (l, r) {
             (Ty::Tile(x), Ty::Tile(y)) | (Ty::Row(x, _), Ty::Row(y, _)) => x != y,
             _ => false,
@@ -242,8 +243,15 @@ impl<'a> Checker<'a, '_> {
 
     /// The common type of `l op r`, reporting D-MIXED-WIDTH.
     fn mixed(&mut self, b: BinExpr<'a>, l: &Ty, r: &Ty, op: Arith) -> Ty {
+        if self.scalar_before_vector(b, l, r, op) {
+            return Ty::Unknown;
+        }
         match arith(op, l, r) {
             Ok(t) => t,
+            Err(ArithError::LiteralOverflow) => {
+                self.literal_overflow(Expr::Binary(b));
+                Ty::Unknown
+            }
             Err(ArithError::MixedWidth { int, fixed }) => {
                 let (lhs, rhs) = (b.lhs(), b.rhs());
                 let text = |e: Option<Expr<'a>>| e.map_or("", |e| e.syntax().text());

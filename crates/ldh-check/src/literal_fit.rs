@@ -1,0 +1,85 @@
+//! An integer literal takes its context's type (04 §6), and two contexts
+//! that did not check the value against it are checked here (review rv22,
+//! leaf `1RMWGH`): a comparison's other side (03 ▸ Checking: the expected
+//! type a comparison gives), so `w < 256` with a `u8` `w` is D-LITERAL-RANGE
+//! rather than a test that is always true, and a checked cast, so
+//! `(0 - 1) as u8` is D-LITERAL-RANGE rather than a check that always
+//! fires; `as!` takes the low bits and is not checked.
+
+use ldh_diag::Code;
+use ldh_syntax::ast::{BinExpr, CastExpr, CastKind, Expr};
+
+use crate::check::Checker;
+use crate::ty::Ty;
+use crate::write::{holds_int, range_words};
+
+impl<'a> Checker<'a, '_> {
+    /// Types cast `c`: its operand, then the written type it converts to.
+    /// Out of line, so `expr_inner`'s frame stays small (tests/depth.rs).
+    #[inline(never)]
+    pub(crate) fn cast(&mut self, c: CastExpr<'a>) -> Ty {
+        let operand = c.operand().map(|o| (o, self.expr(o)));
+        let target = c.ty().map_or(Ty::Unknown, |t| self.resolve_type(t));
+        if let (Some((o, Ty::IntLit(v))), CastKind::Checked) = (operand, c.kind())
+            && holds_int(&target, v) == Some(false)
+        {
+            let (ty, max) = range_words(&target);
+            let d = self
+                .diagnostic_at(
+                    Code::LiteralRange,
+                    o,
+                    &[
+                        ("value", o.syntax().text()),
+                        ("ty", &ty),
+                        ("max", &max),
+                        ("place", "a cast"),
+                    ],
+                )
+                .with_remedy(format!(
+                    "write as! {ty} to take the low bits, or a value the type holds"
+                ));
+            self.out.diags.push(d);
+        }
+        target
+    }
+
+    /// D-LITERAL-RANGE at an integer literal operand of comparison `b`
+    /// that the other operand's type, `l` or `r`, does not hold.
+    pub(crate) fn compared_literal(&mut self, b: BinExpr<'a>, l: &Ty, r: &Ty) {
+        let (Some(lhs), Some(rhs)) = (b.lhs(), b.rhs()) else {
+            return;
+        };
+        let (lit, v, other, ty) = match (l.numeric(), r.numeric()) {
+            (Ty::IntLit(v), t) => (lhs, *v, rhs, t.clone()),
+            (t, Ty::IntLit(v)) => (rhs, *v, lhs, t.clone()),
+            _ => return,
+        };
+        if holds_int(&ty, v) != Some(false) {
+            return;
+        }
+        let (name, max) = range_words(&ty);
+        let place = format!("a comparison with {}", other.syntax().text());
+        let d = self.diagnostic_at(
+            Code::LiteralRange,
+            lit,
+            &[
+                ("value", lit.syntax().text()),
+                ("ty", &name),
+                ("max", &max),
+                ("place", &place),
+            ],
+        );
+        self.out.diags.push(d);
+    }
+
+    /// As [`Self::diagnostic`], spanning expression `e`.
+    fn diagnostic_at(
+        &self,
+        code: Code,
+        e: Expr<'a>,
+        args: &[(&str, &str)],
+    ) -> ldh_diag::Diagnostic {
+        let (start, end) = e.syntax().range();
+        self.diagnostic(code, start, end, args)
+    }
+}

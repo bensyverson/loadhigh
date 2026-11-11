@@ -4,11 +4,11 @@
 use ldh_interp::{Limit, RunError};
 use ldh_ir::Button::A;
 
-use super::{outcome, var};
+use super::{outcome, refused, var};
 use crate::support::{input, parse_clean, run};
 
-/// `every 0` passes `ldh check`; whatever it means, the run must not panic
-/// (it underflows phase 2's countdown today).
+/// `every 0` is D-WAIT-ZERO (leaf `1RMWGH`); whatever it means, the run
+/// must not panic (it underflowed phase 2's countdown).
 #[test]
 fn every_zero_does_not_panic() {
     let src = "var n: u8 = 0
@@ -20,21 +20,21 @@ scene S {
 }
 start S
 ";
-    assert_eq!(limit(src, 3), Limit::EveryZero);
+    assert_eq!(limit_refused(src, 3, "D-WAIT-ZERO"), Limit::EveryZero);
 }
 
-/// The run of `src` for `ticks` must stop with a typed limit, never a
-/// panic; that limit.
-fn limit(src: &str, ticks: u32) -> Limit {
-    let out = std::panic::catch_unwind(|| outcome(src, ticks, &[]));
+/// The run of `src`, which `ldh check` refuses with `code`, for `ticks`
+/// must stop with a typed limit, never a panic; that limit.
+fn limit_refused(src: &str, ticks: u32, code: &str) -> Limit {
+    let out = std::panic::catch_unwind(|| refused(src, ticks, &[], code));
     match out.expect("the run panicked") {
         Err(RunError::Limit { limit, .. }) => limit,
         other => panic!("expected a limit, got {other:?}"),
     }
 }
 
-/// 04 ▸ 6: on literals alone an operation is exact; a product past i64
-/// must not panic the host (it overflows `fold` today).
+/// 04 ▸ 6: on literals alone an operation is exact; a product past i64 is
+/// D-LITERAL-RANGE (leaf `1RMWGH`) and must not panic the host.
 #[test]
 fn a_huge_literal_product_does_not_panic() {
     let src = "var big: bool = false
@@ -44,7 +44,10 @@ scene S {
 }
 start S
 ";
-    assert_eq!(limit(src, 1), Limit::LiteralOverflow);
+    assert_eq!(
+        limit_refused(src, 1, "D-LITERAL-RANGE"),
+        Limit::LiteralOverflow
+    );
 }
 
 /// A `wait` whose count is a `u32` near its maximum (which `ldh check`
@@ -87,8 +90,8 @@ start S
     assert!(out.expect("the run panicked").is_ok());
 }
 
-/// `wait m` with an `i8` of -1 passes `ldh check`; the run must not panic
-/// (a refusal or a debug check would do).
+/// `wait m` with an `i8` of -1 is D-TYPE-MISMATCH (leaf `1RMWGH`); the run
+/// must not panic.
 #[test]
 fn a_negative_wait_does_not_panic() {
     let src = "var m: i8 = -1
@@ -99,7 +102,10 @@ scene S {
 }
 start S
 ";
-    assert_eq!(limit(src, 3), Limit::NegativeWait);
+    assert_eq!(
+        limit_refused(src, 3, "D-TYPE-MISMATCH"),
+        Limit::NegativeWait
+    );
 }
 
 /// Negating the most negative literal is past 64 bits.
@@ -112,11 +118,14 @@ scene S {
 }
 start S
 ";
-    assert_eq!(limit(src, 1), Limit::LiteralOverflow);
+    assert_eq!(
+        limit_refused(src, 1, "D-LITERAL-RANGE"),
+        Limit::LiteralOverflow
+    );
 }
 
-/// `on ping { emit ping }` in every slot of a pool of `k` passes `ldh
-/// check` (04 ▸ 3's compile-time depth bound, ruling 2, is not built). Each
+/// `on ping { emit ping }` in every slot of a pool of `k` is D-EVENT-CYCLE
+/// (04 ▸ 3's compile-time depth bound, ruling 2; leaf `1RMWGH`). Each
 /// entry's `emit` re-walks every owner and re-enters each slot that has
 /// finished, so one `emit` makes a(k) = k·a(k-1) + 1 entries, factorial
 /// growth. The run of tick 1 (the press).
@@ -141,7 +150,7 @@ scene S {{
 start S
 "
     );
-    outcome(&src, 2, &[(1, &[A])])
+    refused(&src, 2, &[(1, &[A])], "D-EVENT-CYCLE")
 }
 
 /// Up to 6 slots the entries fit the tick's step budget and grow as a(k)
