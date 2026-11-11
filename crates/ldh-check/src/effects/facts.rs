@@ -16,7 +16,7 @@
 //! the checker can see, and [`Effects::complete`] says whether that is all
 //! of it, for the rules that need an effect's absence.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::program::NodeKey;
 
@@ -149,6 +149,9 @@ pub struct EffectFacts {
     pub owners: HashMap<String, NodeKey>,
     /// Each owner's handlers' nodes, in source order.
     pub handlers: HashMap<String, Vec<NodeKey>>,
+    /// Every node where a body can wait (wait_nodes.rs), for the rules that
+    /// end something at a wait.
+    pub(crate) wait_nodes: HashSet<NodeKey>,
 }
 
 impl EffectFacts {

@@ -271,8 +271,22 @@ impl<'a> Checker<'a, '_> {
             "no integer type holds every value assigned to {}",
             name.text
         );
+        // The annotation alone leaves the step too wide for the type (review
+        // rv23 F5): the example casts the first step back to it.
+        let step = self
+            .literal_writes
+            .as_deref()
+            .and_then(|w| w.steps(name.token.start).first().copied())
+            .map(|e| {
+                format!(
+                    ", and cast each step: {} = ({}) as {widest}",
+                    name.text,
+                    e.syntax().text().trim()
+                )
+            })
+            .unwrap_or_default();
         let example = format!(
-            "{keyword} {}: {widest} = {}",
+            "{keyword} {}: {widest} = {}{step}",
             name.text,
             value.syntax().text().trim()
         );

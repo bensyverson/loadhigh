@@ -1,0 +1,494 @@
+//! Leaf `U2NIKF`: flow typing of optional references as TypeScript's
+//! (question 223 option (a), rulings ▸ Forty-eighth round 7 and 23): a
+//! test narrows every path it dominates, early and `else` exits included;
+//! `while`, `wait until` and a handler's `when` narrow; `||` narrows its
+//! right operand by what its left rules out; an assignment or an
+//! initializer re-types the name; a wait ends every narrowing; a match
+//! arm's binder after `none =>` is the reference; a field or a `var` is
+//! narrowed within one statement only; a write is a read.
+
+/// A single kind Ball, a pooled kind Shot and a scene Main (lines 1 to
+/// 11); a body's lines are counted from the line after.
+const DECLS: &str = "actor Ball 8x8 {
+  vx: i8 = 0
+}
+actor Shot 8x8 {
+  vx: i8 = 0
+}
+pool shots: Shot[4]
+var flag: bool = false
+scene Main {
+  yield
+}
+";
+
+const DECL_LINES: u32 = 11;
+
+/// Each diagnostic as `CODE :line name (reason) | remedy`, its line counted
+/// within `body`.
+fn report(body: &str) -> Vec<String> {
+    let src = format!("{DECLS}{body}");
+    let parse = ldh_syntax::check("t.ldh", &src);
+    assert!(parse.errors().is_empty(), "{src}\n{:?}", parse.errors());
+    let parses = [parse];
+    ldh_check::check(&parses)
+        .diagnostics
+        .iter()
+        .map(|d| {
+            format!(
+                "{} :{} {} | {}",
+                d.code.name(),
+                d.primary.line - DECL_LINES,
+                d.message,
+                d.remedy.as_deref().unwrap_or("")
+            )
+        })
+        .collect()
+}
+
+/// The D-OPTIONAL-UNCHECKED lines of `body`, as `:line name`, asserting
+/// it draws no other diagnostic.
+fn unchecked(body: &str) -> Vec<String> {
+    let all = report(body);
+    let mut out = Vec::new();
+    for d in &all {
+        let Some(rest) = d.strip_prefix("D-OPTIONAL-UNCHECKED ") else {
+            panic!("another diagnostic: {all:#?}\n{body}");
+        };
+        let (at, msg) = rest.split_once(' ').expect("a line and a message");
+        let name = msg.split(' ').next().unwrap_or("");
+        out.push(format!("{at} {name}"));
+    }
+    out
+}
+
+fn clean(body: &str) {
+    assert_eq!(report(body), Vec::<String>::new(), "{body}");
+}
+
+// ---- (1) early exits --------------------------------------------------------
+
+#[test]
+fn an_early_return_narrows_the_rest_of_the_block() {
+    clean("proc p(b: Ball?) {\n  if b == none { return }\n  b.vx = 1\n}\n");
+    clean(
+        "proc p(b: Ball?) {\n  if none == b {\n    flag = true\n    return\n  }\n  b.vx = 1\n}\n",
+    );
+}
+
+#[test]
+fn an_early_break_and_continue_narrow_the_rest_of_the_loop_body() {
+    clean("proc p(b: Ball?) {\n  repeat 3 {\n    if b == none { break }\n    b.vx = 1\n  }\n}\n");
+    clean(
+        "proc p(b: Ball?) {\n  for s in shots {\n    if b == none { continue }\n    s.vx = b.vx\n  }\n}\n",
+    );
+}
+
+#[test]
+fn an_early_goto_narrows_the_rest_of_the_block() {
+    clean(
+        "scene Two {\n  let b = spawn Ball(pos: (8, 8))\n  if b == none { goto Main }\n  b.vx = 2\n  yield\n}\n",
+    );
+}
+
+#[test]
+fn a_test_whose_branch_does_not_leave_narrows_nothing_after() {
+    assert_eq!(
+        unchecked("proc p(b: Ball?) {\n  if b == none { flag = true }\n  b.vx = 1\n}\n"),
+        [":3 b"]
+    );
+}
+
+#[test]
+fn leaving_when_the_reference_exists_leaves_it_none_after() {
+    assert_eq!(
+        unchecked("proc p(b: Ball?) {\n  if b != none { return }\n  b.vx = 1\n}\n"),
+        [":3 b"]
+    );
+}
+
+#[test]
+fn a_negated_test_narrows_as_its_operand_rules_out() {
+    clean("proc p(b: Ball?) {\n  if !(b != none) { return }\n  b.vx = 1\n}\n");
+}
+
+/// `kill self` is not read as leaving (question 281): accesses after it
+/// are judged.
+#[test]
+fn a_kill_of_self_is_not_an_exit() {
+    assert_eq!(
+        unchecked(
+            "actor Hunter 8x8 {\n  let s = spawn Shot(pos: (0, 0))\n  if s == none { kill self }\n  s.vx = 1\n  yield\n}\n"
+        ),
+        [":4 s"]
+    );
+}
+
+// ---- (2) an else that leaves -----------------------------------------------
+
+#[test]
+fn an_else_that_leaves_narrows_what_follows() {
+    clean(
+        "proc p(b: Ball?) {\n  if b != none {\n    flag = true\n  } else {\n    return\n  }\n  b.vx = 1\n}\n",
+    );
+}
+
+#[test]
+fn an_else_if_path_that_falls_through_keeps_it_unnarrowed() {
+    assert_eq!(
+        unchecked(
+            "proc p(b: Ball?, c: Ball?) {\n  if b != none {\n    flag = true\n  } else if c != none {\n    c.vx = 1\n  } else {\n    return\n  }\n  b.vx = 1\n}\n"
+        ),
+        [":9 b"]
+    );
+}
+
+#[test]
+fn an_else_that_falls_through_narrows_nothing_after() {
+    assert_eq!(
+        unchecked(
+            "proc p(b: Ball?) {\n  if b != none {\n    b.vx = 1\n  } else {\n    flag = true\n  }\n  b.vx = 2\n}\n"
+        ),
+        [":7 b"]
+    );
+}
+
+// ---- (3) while, wait until, a handler's when --------------------------------
+
+#[test]
+fn a_while_narrows_its_body_each_iteration() {
+    clean(
+        "proc p(b: Ball?, c: Ball?) {\n  var d: Ball? = b\n  while d != none max 4 {\n    d.vx = 1\n    d = c\n  }\n}\n",
+    );
+}
+
+#[test]
+fn a_while_that_exits_when_none_is_ruled_out_narrows_after() {
+    clean("task t(b: Ball?) {\n  while b == none {\n    wait 1\n  }\n  b.vx = 1\n}\n");
+}
+
+#[test]
+fn a_narrowing_from_before_a_loop_holds_in_a_body_that_keeps_it() {
+    clean(
+        "proc p(b: Ball?) {\n  if b == none { return }\n  repeat 3 {\n    b.vx = 1\n  }\n  b.vx = 2\n}\n",
+    );
+}
+
+/// The body's assignment ends the narrowing, so the second iteration
+/// enters with `d` unnarrowed.
+#[test]
+fn an_assignment_late_in_a_loop_body_unnarrows_its_top() {
+    assert_eq!(
+        unchecked(
+            "proc p(b: Ball?, c: Ball?) {\n  var d: Ball? = b\n  if d == none { return }\n  repeat 3 {\n    d.vx = 1\n    d = c\n  }\n}\n"
+        ),
+        [":5 d"]
+    );
+}
+
+#[test]
+fn a_wait_late_in_a_loop_body_unnarrows_its_top() {
+    assert_eq!(
+        unchecked(
+            "task t(b: Ball?) {\n  if b == none { return }\n  loop {\n    b.vx = 1\n    wait 1\n  }\n}\n"
+        ),
+        [":4 b"]
+    );
+}
+
+#[test]
+fn wait_until_narrows_what_follows() {
+    clean("task t(b: Ball?) {\n  wait until b != none\n  b.vx = 1\n}\n");
+}
+
+#[test]
+fn a_handlers_when_narrows_its_body() {
+    clean(
+        "actor Seeker 8x8 {\n  on Found(b) when b != none {\n    b.vx = 1\n  }\n  yield\n}\nproc e(x: Ball?) {\n  emit Found(x)\n}\n",
+    );
+    assert_eq!(
+        unchecked(
+            "actor Seeker 8x8 {\n  on Found(b) {\n    b.vx = 1\n  }\n  yield\n}\nproc e(x: Ball?) {\n  emit Found(x)\n}\n"
+        ),
+        [":3 b"]
+    );
+}
+
+// ---- (4) || -----------------------------------------------------------------
+
+#[test]
+fn an_or_narrows_its_right_operand_by_what_its_left_rules_out() {
+    clean(
+        "proc p(b: Ball?) {\n  if b == none || b.vx > 0 {\n    flag = true\n  }\n  let k = b == none || b.vx == 0\n}\n",
+    );
+    assert_eq!(
+        unchecked("proc p(b: Ball?) {\n  flag = b != none || b.vx > 0\n}\n"),
+        [":2 b"]
+    );
+}
+
+// ---- (5) assignments and initializers ---------------------------------------
+
+#[test]
+fn an_assignment_of_a_reference_narrows_from_there() {
+    clean("proc p(s: Ball) {\n  var t: Ball? = none\n  t = s\n  t.vx = 1\n}\n");
+}
+
+#[test]
+fn an_assignment_of_a_narrowed_name_narrows_from_there() {
+    clean(
+        "proc p(c: Ball?) {\n  var t: Ball? = none\n  if c != none {\n    t = c\n  }\n  if c == none { return }\n  t = c\n  t.vx = 1\n}\n",
+    );
+}
+
+#[test]
+fn an_assignment_of_an_optional_or_none_ends_a_narrowing() {
+    assert_eq!(
+        unchecked(
+            "proc p(s: Ball, c: Ball?) {\n  var t: Ball? = s\n  t.vx = 1\n  t = c\n  t.vx = 2\n  t = s\n  t = none\n  t.vx = 3\n}\n"
+        ),
+        [":5 t", ":8 t"]
+    );
+}
+
+#[test]
+fn lending_a_name_to_an_inout_ends_its_narrowing() {
+    assert_eq!(
+        unchecked(
+            "proc q(inout t: Ball?) { }\nproc p(s: Ball) {\n  var t: Ball? = s\n  q(&t)\n  t.vx = 1\n}\n"
+        ),
+        [":5 t"]
+    );
+}
+
+/// Rulings ▸ Forty-eighth round 23: a declared optional initialized from a
+/// value known to exist is narrowed from there.
+#[test]
+fn an_initializer_known_to_exist_narrows_the_declared_optional() {
+    clean("proc p(s: Ball) {\n  var b: Ball? = s\n  b.vx = 1\n}\n");
+    clean("proc p(c: Ball?) {\n  if c != none {\n    var b: Ball? = c\n    b.vx = 1\n  }\n}\n");
+    clean("proc p(c: Ball?) {\n  if c != none {\n    let b = c\n    b.vx = 1\n  }\n}\n");
+    assert_eq!(
+        unchecked("proc p(c: Ball?) {\n  var b: Ball? = c\n  b.vx = 1\n}\n"),
+        [":3 b"]
+    );
+}
+
+// ---- (6) a wait ends every narrowing ----------------------------------------
+
+#[test]
+fn a_wait_ends_a_narrowing() {
+    let got = report("task t(b: Ball?) {\n  if b != none {\n    wait 1\n    b.vx = 1\n  }\n}\n");
+    assert_eq!(
+        got,
+        [
+            "D-OPTIONAL-UNCHECKED :4 b may be none here (checked before wait 1 (:14)) | check it again after the wait: if b != none { … }, or bind a new name: if let s = b { … }"
+        ]
+    );
+}
+
+#[test]
+fn an_await_of_a_task_that_waits_ends_a_narrowing() {
+    assert_eq!(
+        unchecked(
+            "task w() { wait 1 }\ntask t(b: Ball?) {\n  if b == none { return }\n  await w()\n  b.vx = 1\n}\n"
+        ),
+        [":5 b"]
+    );
+}
+
+#[test]
+fn a_call_that_cannot_wait_keeps_a_narrowing() {
+    clean(
+        "proc n() { }\ntask t(b: Ball?) {\n  wait 1\n  if b == none { return }\n  n()\n  b.vx = 1\n}\n",
+    );
+}
+
+/// `text` in a variable font waits (04 §7 ▸ Fonts in text); in a fixed
+/// font it does not.
+#[test]
+fn a_waiting_text_ends_a_narrowing_and_a_fixed_one_does_not() {
+    let fonts = "font talk variable from \"assets/fonts/talk.yaff\"\nfont plain fixed from \"assets/fonts/plain.yaff\"\n";
+    assert_eq!(
+        unchecked(&format!(
+            "{fonts}task t(b: Ball?) {{\n  if b == none {{ return }}\n  text \"hi\" at (0, 0) font plain\n  b.vx = 1\n  text \"hi\" at (0, 0) font talk\n  b.vx = 2\n}}\n"
+        )),
+        [":8 b"]
+    );
+}
+
+#[test]
+fn a_wait_until_ends_other_narrowings() {
+    assert_eq!(
+        unchecked(
+            "task t(b: Ball?, c: Ball?) {\n  if b == none { return }\n  wait until c != none\n  c.vx = 1\n  b.vx = 1\n}\n"
+        ),
+        [":5 b"]
+    );
+}
+
+#[test]
+fn a_place_written_after_its_values_await_is_past_the_wait() {
+    assert_eq!(
+        unchecked(
+            "task w() -> i8 {\n  wait 1\n  return 1\n}\ntask t(b: Ball?) {\n  if b == none { return }\n  b.vx = await w()\n}\n"
+        ),
+        [":7 b"]
+    );
+}
+
+/// One mistake, one report: a reference bound by `if let` and held across
+/// a wait is D-REF-ACROSS-WAIT's; a narrowed optional is this rule's.
+#[test]
+fn a_wait_reports_once_beside_ref_across_wait() {
+    let kills = "proc k(b: Ball) {\n  kill b\n}\n";
+    let bound = report(&format!(
+        "{kills}task t(b: Ball?) {{\n  if let s = b {{\n    wait 1\n    s.vx = 1\n  }}\n}}\n"
+    ));
+    assert_eq!(bound.len(), 1, "{bound:#?}");
+    assert!(bound[0].starts_with("D-REF-ACROSS-WAIT"), "{bound:#?}");
+    let narrowed = report(&format!(
+        "{kills}task t(b: Ball?) {{\n  if b != none {{\n    wait 1\n    b.vx = 1\n  }}\n}}\n"
+    ));
+    assert_eq!(narrowed.len(), 1, "{narrowed:#?}");
+    assert!(
+        narrowed[0].starts_with("D-OPTIONAL-UNCHECKED"),
+        "{narrowed:#?}"
+    );
+}
+
+// ---- (7) fields and vars ------------------------------------------------------
+
+const SEEKER: &str = "actor Seeker 8x8 {
+  target: Ball? = none
+  every frame {
+";
+
+#[test]
+fn a_field_of_an_optional_type_is_judged() {
+    let got = report(&format!("{SEEKER}    target.vx = 1\n  }}\n  yield\n}}\n"));
+    assert_eq!(
+        got,
+        [
+            "D-OPTIONAL-UNCHECKED :4 target may be none here (its type is Ball?) | bind it to a local first, since anything may write a field between statements: if let t = target { … }"
+        ]
+    );
+}
+
+#[test]
+fn a_field_is_narrowed_within_one_statement() {
+    clean(&format!(
+        "{SEEKER}    if target != none && target.vx > 0 {{\n      flag = true\n    }}\n    if let t = target {{\n      t.vx = 1\n    }}\n  }}\n  yield\n}}\n"
+    ));
+}
+
+#[test]
+fn a_field_is_not_narrowed_across_statements() {
+    assert_eq!(
+        unchecked(&format!(
+            "{SEEKER}    if target != none {{\n      target.vx = 1\n    }}\n    if self.target == none {{ return }}\n    self.target.vx = 2\n  }}\n  yield\n}}\n"
+        )),
+        [":5 target", ":8 self.target"]
+    );
+}
+
+#[test]
+fn a_global_var_of_an_optional_type_is_judged() {
+    assert_eq!(
+        unchecked(
+            "var hero: Ball? = none\nproc p() {\n  hero.vx = 1\n  flag = hero != none && hero.vx > 0\n}\n"
+        ),
+        [":3 hero"]
+    );
+}
+
+// ---- (8) a match arm's binder -----------------------------------------------
+
+#[test]
+fn a_binder_after_a_none_arm_is_the_reference() {
+    clean(
+        "proc p(b: Ball?) {\n  match b {\n    none => { return }\n    k => { k.vx = 1 }\n  }\n  b.vx = 1\n}\n",
+    );
+}
+
+#[test]
+fn a_binder_with_no_none_arm_before_it_may_be_none() {
+    assert_eq!(
+        unchecked("proc p(b: Ball?) {\n  match b {\n    k => { k.vx = 1 }\n  }\n}\n"),
+        [":3 k"]
+    );
+}
+
+#[test]
+fn after_a_match_whose_none_arm_falls_through_the_name_is_unnarrowed() {
+    assert_eq!(
+        unchecked(
+            "proc p(b: Ball?) {\n  match b {\n    none => { flag = true }\n    k => { k.vx = 1 }\n  }\n  b.vx = 1\n}\n"
+        ),
+        [":6 b"]
+    );
+}
+
+// ---- tests that no longer narrow ----------------------------------------------
+
+/// A call's argument or a comparison with another reference does not rule
+/// out none: an access under it is judged.
+#[test]
+fn a_call_or_a_comparison_with_a_reference_does_not_narrow() {
+    assert_eq!(
+        unchecked(
+            "fn ok(b: Ball?) -> bool {\n  return true\n}\nproc p(b: Ball?, c: Ball?) {\n  if ok(b) { b.vx = 1 }\n  if b == c { b.vx = 2 }\n}\n"
+        ),
+        [":5 b", ":6 b"]
+    );
+}
+
+/// `b.alive` is false for none, as `K.alive` guards a single kind (03 ▸
+/// Single kinds): it narrows as `b != none` does (question 280).
+#[test]
+fn alive_narrows_as_a_none_test() {
+    clean(
+        "proc p(b: Ball?) {\n  if b.alive { b.vx = 1 }\n  if !b.alive { return }\n  b.vx = 2\n}\n",
+    );
+}
+
+/// The fastest of three checks of `src`.
+fn time(src: &str) -> std::time::Duration {
+    let parses = [ldh_syntax::check("t.ldh", src)];
+    assert!(parses[0].errors().is_empty(), "{:?}", parses[0].errors());
+    (0..3)
+        .map(|_| {
+            let t = std::time::Instant::now();
+            let _ = ldh_check::check(&parses);
+            t.elapsed()
+        })
+        .min()
+        .expect("three runs")
+}
+
+/// Every early exit adds a narrowing that holds to the end of the body,
+/// so each later `if` starts from all of them: the state an `if` copies
+/// must not make the walk quadratic.
+#[test]
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_many_early_exits_then_ifs_are_linear() {
+    let mk = |n: usize| {
+        let mut s = String::new();
+        s.push_str("proc p() {\n");
+        for k in 0..n {
+            s.push_str(&format!(
+                "  let b{k} = spawn Shot(pos: (8, 8))\n  if b{k} == none {{ return }}\n  if flag {{\n    b{k}.vx = 1\n  }}\n"
+            ));
+        }
+        s.push_str("}\n");
+        s
+    };
+    let (small, large) = (mk(200), mk(800));
+    assert_eq!(report(&small), Vec::<String>::new());
+    let (a, b) = (
+        time(&format!("{DECLS}{small}")),
+        time(&format!("{DECLS}{large}")),
+    );
+    let a = a.max(std::time::Duration::from_millis(2));
+    assert!(b.as_secs_f64() <= a.as_secs_f64() * 8.0, "{a:?} then {b:?}");
+}

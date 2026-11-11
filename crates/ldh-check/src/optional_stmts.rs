@@ -1,0 +1,383 @@
+//! D-OPTIONAL-UNCHECKED's walk of each statement (optional_flow.rs has
+//! the rule and its state): how each one narrows, joins the paths through
+//! it, or ends a narrowing.
+
+use ldh_syntax::NodeKind;
+use ldh_syntax::ast::{
+    Arg, AssignStmt, BinExpr, BinOp, Expr, IfExpr, LetStmt, Name, VarStmt, exprs_of,
+};
+
+use super::{Decl, Flow, Key, Narrowed, State, Walk, join};
+use crate::implicit::single_binder;
+use crate::optional_conds::chain;
+use crate::optional_judge::spawn_reason;
+use crate::program::{NodeKey, Resolution};
+use ldh_syntax::ast::Node;
+
+impl<'a> Walk<'_, 'a> {
+    /// `if c1 { … } else if c2 { … } else { … }`: each block is narrowed by
+    /// what its condition rules out true, on the path where the conditions
+    /// before it were false; after the `if`, the paths that reach its end
+    /// meet. A condition may be several clauses (a chain): each later
+    /// clause, and the block, see what the earlier ones narrowed.
+    pub(super) fn if_stmt(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+        let mut cur = self.state.take();
+        // The paths on which the current branch's clauses failed.
+        let mut failed: State<'a> = None;
+        let mut exits: State<'a> = None;
+        let mut clauses: Vec<Key<'a>> = Vec::new();
+        for c in n.children() {
+            if let Some(cond) = Expr::cast(c) {
+                self.state = cur;
+                let inner = self.with(narrowed, &clauses);
+                self.node(c, &inner);
+                let after = self.state.take();
+                let (t, f) = (self.tested(cond, true), self.tested(cond, false));
+                self.state = after.clone();
+                self.narrow(&f);
+                failed = join(failed, self.state.take());
+                self.state = after;
+                self.narrow(&t);
+                cur = self.state.take();
+                clauses.extend(t);
+            } else if c.kind() == NodeKind::Block {
+                self.state = cur;
+                self.node(c, &[]);
+                exits = join(exits, self.state.take());
+                // The next condition, or the `else`, runs where these failed.
+                cur = std::mem::take(&mut failed);
+                clauses.clear();
+            } else {
+                self.state = cur;
+                let inner = self.with(narrowed, &clauses);
+                self.node(c, &inner);
+                cur = self.state.take();
+            }
+        }
+        // With no `else`, the last conditions' failure falls through.
+        self.state = join(exits, cur);
+    }
+
+    /// `if c { a } else { b }` as an expression: `a` is narrowed by what
+    /// `c` rules out true, `b` by what it rules out false.
+    #[inline(never)]
+    pub(super) fn if_expr(&mut self, e: IfExpr<'a>, narrowed: &Narrowed<'a>) {
+        let Some(cond) = e.cond() else {
+            return self.children(e.0, narrowed);
+        };
+        let then = e.then_value().map(|t| t.syntax().range());
+        let range = cond.syntax().range();
+        for c in exprs_of(e.0) {
+            let r = c.syntax().range();
+            let keys = if r == range {
+                Vec::new()
+            } else if Some(r) == then {
+                self.tested(cond, true)
+            } else {
+                self.tested(cond, false)
+            };
+            let inner = self.with(narrowed, &keys);
+            self.node(c.syntax(), &inner);
+        }
+    }
+
+    /// `a && b`, `a || b`: `b` runs only where `a` did not decide, so it
+    /// is narrowed by what `a` rules out true (`&&`) or false (`||`). A
+    /// chain of one operator is walked as a list, each operand narrowed by
+    /// those before it, so a long chain costs neither stack nor a scan per
+    /// operand (tests/it/depth.rs).
+    #[inline(never)]
+    pub(super) fn operands(&mut self, b: BinExpr<'a>, narrowed: &Narrowed<'a>) {
+        let op = if b.op() == Some(BinOp::And) {
+            BinOp::And
+        } else {
+            BinOp::Or
+        };
+        let mut inner = narrowed.to_vec();
+        let mut before: Option<Expr<'a>> = None;
+        for o in chain(Expr::Binary(b), op) {
+            if let Some(p) = before {
+                let keys = self.tested(p, op == BinOp::And);
+                inner.extend(keys.into_iter().map(|k| (k, self.waits)));
+            }
+            self.node(o.syntax(), &inner);
+            before = Some(o);
+        }
+    }
+
+    /// A loop: its top drops what the body can end (optional_loops.rs); a
+    /// `while`'s condition narrows the body, and its falsehood what
+    /// follows; a `loop` leaves only by `break`.
+    pub(super) fn looped(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+        let kind = n.kind();
+        let is_while = kind == NodeKind::WhileStmt;
+        if is_while {
+            self.loop_top(n);
+        }
+        self.breaks.push(Vec::new());
+        let mut exit: State<'a> = None;
+        let mut cond_seen = false;
+        for c in n.children() {
+            if c.kind() == NodeKind::Block {
+                if !is_while {
+                    self.loop_top(n);
+                    if kind != NodeKind::LoopStmt {
+                        exit = self.state.clone();
+                    }
+                }
+                self.node(c, &[]);
+            } else if let (true, false, Some(cond)) = (is_while, cond_seen, Expr::cast(c)) {
+                cond_seen = true;
+                self.node(c, narrowed);
+                let after = self.state.take();
+                self.state = after.clone();
+                self.narrow(&self.tested(cond, false));
+                exit = self.state.take();
+                self.state = after;
+                self.narrow(&self.tested(cond, true));
+            } else {
+                self.node(c, narrowed);
+            }
+        }
+        let breaks = self.breaks.pop().unwrap_or_default();
+        self.state = breaks.into_iter().fold(exit, join);
+    }
+
+    /// The top of loop `n`: what a later iteration may enter without.
+    pub(super) fn loop_top(&mut self, n: Node<'a>) {
+        let Some(facts) = self.loops.get(&n.range().0) else {
+            return;
+        };
+        let (wait, kills) = (facts.last_wait, facts.kills.clone());
+        if let Some(w) = wait {
+            self.waited(w);
+        }
+        if let Some(f) = &mut self.state {
+            let dead = |k: &Key<'a>| matches!(k, Key::Local(d) if kills.contains(d.name()));
+            f.narrowed.retain(|k| !dead(k));
+            f.ended.retain(|k, _| !dead(k));
+        }
+    }
+
+    /// A wait statement ends every narrowing; `wait until c` then narrows
+    /// by `c`, which is evaluated after waiting.
+    pub(super) fn wait_stmt(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+        let until = n.tokens().any(|t| t.text(n.source) == "until");
+        if until {
+            self.waited(n);
+        }
+        self.children(n, narrowed);
+        if !until {
+            self.waited(n);
+        }
+        if until && let Some(cond) = exprs_of(n).next() {
+            self.narrow(&self.tested(cond, true));
+        }
+    }
+
+    /// `match s { … }`: each arm from the state before it; a binder (or
+    /// `_`) arm after a `none =>` arm binds the reference and narrows `s`;
+    /// after the match, the arms' ends meet, and the state before it too
+    /// unless a binder or `_` arm catches everything.
+    pub(super) fn match_stmt(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+        let mut subject = None;
+        for c in n.children().filter(|c| c.kind() != NodeKind::Arm) {
+            if subject.is_none() {
+                subject = Expr::cast(c).and_then(|e| self.key_of(e));
+            }
+            self.node(c, narrowed);
+        }
+        let entry = self.state.take();
+        let mut after: State<'a> = None;
+        let (mut seen_none, mut total) = (false, false);
+        for arm in n.children().filter(|c| c.kind() == NodeKind::Arm) {
+            self.state = entry.clone();
+            let pattern = arm.child(NodeKind::Pattern);
+            let text = pattern.map_or("", |p| p.text().trim());
+            let binder = pattern
+                .and_then(ldh_syntax::ast::Pattern::cast)
+                .and_then(single_binder);
+            let catches = text == "_" || binder.is_some();
+            total |= catches;
+            if catches && seen_none {
+                let mut keys: Vec<Key<'a>> = subject.into_iter().collect();
+                keys.extend(binder.map(|b| Key::Local(Decl::Name(b.text))));
+                self.narrow(&keys);
+            }
+            seen_none |= text == "none";
+            self.node(arm, &[]);
+            after = join(after, self.state.take());
+        }
+        self.state = if total { after } else { join(after, entry) };
+    }
+
+    /// `if let s = v { … } else { … }`: `s` is the reference; the block is
+    /// narrowed by `v` too when `v` is a name.
+    pub(super) fn if_let(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+        let mut subject = Vec::new();
+        let mut cur: State<'a> = None;
+        let mut exits: State<'a> = None;
+        let mut first = true;
+        for c in n.children() {
+            if c.kind() != NodeKind::Block {
+                // The value sits inside the `if let`'s `LetClause`.
+                let value = ldh_syntax::ast::LetClause::cast(c)
+                    .and_then(|l| l.value())
+                    .or_else(|| Expr::cast(c));
+                if let Some(e) = value {
+                    subject.extend(self.key_of(e));
+                }
+                self.node(c, narrowed);
+                continue;
+            }
+            if first {
+                cur = self.state.clone();
+                self.narrow(&subject);
+                first = false;
+            } else {
+                self.state = cur.take();
+            }
+            self.node(c, &[]);
+            exits = join(exits, self.state.take());
+        }
+        // With no `else`, the failed test falls through.
+        self.state = join(exits, cur);
+    }
+
+    /// `let p = v` (or `let s = v else { … }`): the binder is narrowed
+    /// when `v` is known to exist; after a `let … else`, `v` is too.
+    pub(super) fn let_stmt(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+        let s = LetStmt(n);
+        for c in n.children().filter(|c| c.kind() != NodeKind::Block) {
+            self.node(c, narrowed);
+        }
+        let binder = s.pattern().and_then(single_binder);
+        if let Some(b) = s.else_block() {
+            let normal = self.state.clone();
+            self.node(b.0, &[]);
+            let otherwise = self.state.take();
+            self.state = normal;
+            if let Some(k) = s.value().and_then(|v| self.key_of(v)) {
+                self.narrow(&[k]);
+            }
+            self.state = join(self.state.take(), otherwise);
+        } else {
+            self.bound(binder, s.value());
+        }
+    }
+
+    pub(super) fn var_stmt(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+        self.children(n, narrowed);
+        let s = VarStmt(n);
+        self.bound(s.name(), s.value());
+    }
+
+    /// The local declared by `name` with value `v`: narrowed when `v` is
+    /// known to exist (rulings ▸ Forty-eighth round 23); the reason it may
+    /// be none, where a spawn bound it.
+    pub(super) fn bound(&mut self, name: Option<Name<'a>>, v: Option<Expr<'a>>) {
+        let Some(name) = name else { return };
+        let decl = Decl::At(name.token.start, name.text);
+        if self.exists(v) {
+            self.narrow(&[Key::Local(decl)]);
+        }
+        if let Some(Expr::Spawn(s)) = v {
+            let reason = spawn_reason(self.program, s);
+            self.reasons.insert(decl, reason);
+        }
+    }
+
+    /// `b = v`: the value first (it may wait), then the place; `b` is
+    /// narrowed from here when `v` is known to exist, else it may be none.
+    pub(super) fn assign(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+        for c in n.children().filter(|c| c.kind() != NodeKind::Place) {
+            self.node(c, narrowed);
+        }
+        let a = AssignStmt(n);
+        let Some(p) = a.place() else { return };
+        self.node(p.0, narrowed);
+        let key = NodeKey::of(self.file, p.0);
+        if !p.segments().is_empty()
+            || !matches!(
+                self.program.resolutions.get(&key),
+                Some(Resolution::Local | Resolution::Param)
+            )
+        {
+            return;
+        }
+        let Some(base) = p.base() else { return };
+        let k = Key::Local(self.decl(base.text));
+        if self.exists(a.value()) {
+            self.narrow(&[k]);
+        } else {
+            self.kill(k);
+        }
+    }
+
+    /// `&b`: `b` may be none from here.
+    #[inline(never)]
+    pub(super) fn lent(&mut self, n: Node<'a>) {
+        let a = Arg(n);
+        if a.is_ref()
+            && let Some(b) = a.place().and_then(|p| p.base())
+        {
+            let k = Key::Local(self.decl(b.text));
+            self.kill(k);
+        }
+    }
+
+    /// `return`, `break`, `continue`, `goto`: no path goes on; a `break`'s
+    /// state reaches the end of its loop.
+    pub(super) fn leaves(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+        self.children(n, narrowed);
+        let state = self.state.take();
+        if n.kind() == NodeKind::BreakStmt
+            && let Some(b) = self.breaks.last_mut()
+        {
+            b.push(state);
+        }
+    }
+
+    /// A handler: its own walk from nothing narrowed, its body narrowed by
+    /// its `when`; the owner's state is untouched.
+    pub(super) fn handler(&mut self, n: Node<'a>) {
+        let owner = self.state.replace(Flow::default());
+        for c in n.children() {
+            self.node(c, &[]);
+            if let Some(cond) = Expr::cast(c) {
+                self.narrow(&self.tested(cond, true));
+            }
+        }
+        self.state = owner;
+    }
+
+    /// `race` and `par`: each branch from the state before; after them the
+    /// branches' ends meet, then `finally` runs.
+    pub(super) fn branches(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+        let finally = n.tokens().any(|t| t.text(n.source) == "finally");
+        let blocks: Vec<Node<'a>> = n
+            .children()
+            .filter(|c| c.kind() == NodeKind::Block)
+            .collect();
+        for c in n.children().filter(|c| c.kind() != NodeKind::Block) {
+            self.node(c, narrowed);
+        }
+        let last = if finally {
+            blocks.last().copied()
+        } else {
+            None
+        };
+        let is_last = |b: &Node<'a>| last.is_some_and(|l| l.range() == b.range());
+        let entry = self.state.take();
+        let mut after: State<'a> = None;
+        for b in blocks.iter().filter(|b| !is_last(b)) {
+            self.state = entry.clone();
+            self.node(*b, &[]);
+            after = join(after, self.state.take());
+        }
+        self.state = after;
+        if let Some(f) = last {
+            self.node(f, &[]);
+        }
+    }
+}

@@ -448,7 +448,7 @@ fn question_230_no_consistent_type_needs_an_annotation() {
     assert_eq!(
         got,
         [
-            "D-ANNOTATION-NEEDED: the type of k is not known here: no integer type holds every value assigned to k | write the type: var k: u32 = 4000000000 :7"
+            "D-ANNOTATION-NEEDED: the type of k is not known here: no integer type holds every value assigned to k | write the type: var k: u32 = 4000000000, and cast each step: k = (k - 1) as u32 :7"
         ]
     );
 }

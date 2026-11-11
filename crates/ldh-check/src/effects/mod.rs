@@ -23,6 +23,7 @@ mod refwait;
 mod scope;
 mod site;
 mod storage;
+mod wait_nodes;
 mod walk;
 
 use std::collections::HashMap;
@@ -84,7 +85,10 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
         }
     }
 
-    let mut facts = EffectFacts::default();
+    let mut facts = EffectFacts {
+        wait_nodes: wait_nodes::wait_nodes(&bodies, &locals, &ctx),
+        ..EffectFacts::default()
+    };
     for (b, e) in bodies.iter().zip(effects) {
         facts.bodies.insert(b.key, e);
         match b.kind {

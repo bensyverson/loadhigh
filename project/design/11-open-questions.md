@@ -1024,3 +1024,31 @@ The grammar's `if let` takes one binding (`if_let: "if" "let" pattern "=" (expr 
 ### 260. Does `while` take a chain of clauses, or `while let`? (found 2026-11-11, leaf `VFAGKn`, building rulings ▸ Forty-seventh round 9)
 
 Round 9 made the condition of an `if`, an `else if` and a `guard` a list of clauses (02 ▸ Notes, Revision 32); a `while` condition is still one expression, and a match arm's `if` guard and an `if` expression's condition too. Swift also chains `while let x = next(), x > 0 { … }`. Options: (a) **as built: `while` takes one expression**, and a loop that unwraps writes `loop { guard let x = next() else { break } … }`; (b) `while` takes the same clause list as `if`, its bindings fresh each iteration; (c) only `while let x = e`, one clause. **Recommendation: (a) until a program needs more**: no corpus program or design example wants it, `loop` with `guard` says the same in one more line, and (b) is additive later; a `while` bounded by `max N` (02 ▸ Notes) would also have to say whether a failed clause counts as an iteration.
+
+### 280. Does `b.alive` narrow `b`? (found 2026-11-11, leaf `U2NIKF`) — built provisionally as (a)
+
+Options: (a) **yes, as `b != none`**, since it is false for none and `K.alive` already guards a single kind; (b) no. **Recommendation: (a).**
+
+### 281. Is `kill self` an exit for flow typing? (found 2026-11-11, leaf `U2NIKF`) — built provisionally as (b)
+
+04 says a slot killed in a trail runs none of its later trails that tick, but not whether the current trail stops at the statement (rulings ▸ Forty-eighth round 11 runs its `finally` there). Options: (a) it leaves, like `goto`, so `if b == none { kill self }` narrows what follows; (b) it does not. Built: (b), conservative. **Recommendation: say in 04 that the trail stops at its own `kill`, then (a).**
+
+### 282. Does a wait end the narrowing of a kind nothing kills? (found 2026-11-11, leaf `U2NIKF`) — built as (a)
+
+D-REF-ACROSS-WAIT judges only killable kinds. Options: (a) every narrowing ends at a wait, the letter of rulings ▸ Forty-seventh round 14; (b) only a killable kind's, to match D-REF-ACROSS-WAIT. Built: (a). **Recommendation: (b)**, one rule about what a wait can do to a reference.
+
+### 283. Does a handler's `when target != none` narrow a field in its body? (found 2026-11-11, leaf `U2NIKF`) — built as (a)
+
+A handler's body sees none of its owner's locals, so its `when` almost always tests a field, and a field is narrowed only within one statement. Options: (a) **no; bind the field to a local in the body**; (b) up to the body's first call or wait. Built: (a), so `when` narrows only locals such as event binders. **Recommendation: (a)**, the simplest to explain.
+
+### 284. Does `b == c` with `c` narrowed narrow `b`? (found 2026-11-11, leaf `U2NIKF`) — built as no
+
+TypeScript's `===` does. **Recommendation: no**; it is rare and the test reads as a comparison.
+
+### 285. What survives a `par`? (found 2026-11-11, leaf `U2NIKF`) — built conservatively
+
+After a `par` the walk keeps only narrowings that held at the end of every branch, though all branches finish. **Recommendation: keep it.**
+
+### 286. Does an assignment of a narrowed optional in a loop's body end the narrowing at the loop's top? (found 2026-11-11, leaf `U2NIKF`) — built as yes
+
+At a loop's top, an assignment in the body of an optional-typed value counts as ending the narrowing even when that value is narrowed there (`d = c` under `if c != none`): a possible false "may be none". **Recommendation: accept it until a program shows it.**

@@ -106,11 +106,15 @@ fn pin_a_field_read_after_an_early_exit_checks_clean() {
     ));
 }
 
+/// A test narrows only what runs after it (rulings ▸ Forty-eighth round 7, leaf
+/// `U2NIKF`): `c.vx > 0 || c == none` reads `c.vx` first. Before, this was
+/// `pin_an_or_with_a_none_test_stays_silent`, clean.
 #[test]
-fn pin_an_or_with_a_none_test_stays_silent() {
-    clean(&with(
+fn an_or_narrows_only_its_later_operand() {
+    let got = all(&with(
         "proc a(b: Ball?, c: Ball?) {\n  if b == none || b.vx > 0 {\n    g = 1\n  }\n  if c.vx > 0 || c == none {\n    g = 2\n  }\n}\n",
     ));
+    assert_eq!(got, vec![unchecked("c", BALL, 14)]);
 }
 
 #[test]
@@ -127,25 +131,38 @@ fn pin_alive_in_a_condition_is_a_test() {
     ));
 }
 
+/// `wait until` and `while` narrow; after a match whose `none =>` arm falls
+/// through, `d` may be none (question 223 ruled, leaf `U2NIKF`). Before,
+/// this was `pin_a_name_tested_by_while_wait_or_match_checks_clean`, clean.
 #[test]
-fn pin_a_name_tested_by_while_wait_or_match_checks_clean() {
-    clean(&with(
+fn a_name_tested_by_while_wait_or_match() {
+    let got = all(&with(
         "task a(b: Ball?, c: Ball?, d: Ball?) {\n  wait until b != none\n  b.vx = 1\n  while c != none max 4 {\n    c.vx = 1\n    wait 1\n  }\n  match d {\n    none => { }\n    k => { k.vx = 1 }\n  }\n  if d.vx > 0 { g = 1 }\n}\n",
     ));
+    assert_eq!(got, vec![unchecked("d", BALL, 21)]);
 }
 
+/// `if let k = b` narrows its block only, so `b.vx` after it is judged;
+/// `let j = c else { return }` narrows `c` after it (question 223 ruled,
+/// leaf `U2NIKF`). Before, this was
+/// `pin_if_let_and_let_else_values_then_used_check_clean`, clean.
 #[test]
-fn pin_if_let_and_let_else_values_then_used_check_clean() {
-    clean(&with(
+fn if_let_narrows_its_block_and_let_else_what_follows() {
+    let got = all(&with(
         "proc a(b: Ball?, c: Ball?) {\n  if let k = b {\n    if k.vx > 0 { k.vx = 1 }\n  }\n  b.vx = 2\n  let j = c else { return }\n  if j.vx > 0 { j.vx = 1 }\n  c.vx = 1\n}\n",
     ));
+    assert_eq!(got, vec![unchecked("b", BALL, 14)]);
 }
 
+/// A call's argument proves nothing (question 223 ruled, leaf `U2NIKF`).
+/// Before, this was `pin_a_name_passed_to_a_call_in_a_condition_stays_silent`,
+/// clean.
 #[test]
-fn pin_a_name_passed_to_a_call_in_a_condition_stays_silent() {
-    clean(&with(
+fn a_name_passed_to_a_call_in_a_condition_is_not_narrowed() {
+    let got = all(&with(
         "fn near(b: Ball?) -> bool {\n  return flag\n}\nproc a(b: Ball?) {\n  if near(b) {\n    b.vx = 1\n  }\n}\n",
     ));
+    assert_eq!(got, vec![unchecked("b", BALL, 15)]);
 }
 
 // ---- F2: only a match's own arm patterns are binders -----------------------

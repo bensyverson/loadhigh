@@ -28,7 +28,10 @@ x is .Miss tests the tag alone.
 
 Optionals: only references are optional. Hero? is an actor or none; Dir?
 is a direction or none. Narrow before use, with if let h = x { }, let h =
-x else { ... }, or match. u8? is refused: use a union or a sentinel.
+x else { ... }, match, or a test that rules none out (if x != none { },
+or if x == none { return } before). A wait ends a narrowing, and a field
+is narrowed only within one statement. u8? is refused: use a union or a
+sentinel.
 
 Traps: a union is never compared with ==; use is or match. Mood alone is
 not a value; write Mood.calm. A record copies on assignment, a table row

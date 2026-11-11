@@ -45,7 +45,6 @@ fn with(body: &str) -> String {
 /// expression is clean as an `if` condition (rv21_fixes.rs ▸
 /// pin_an_and_chain_with_a_none_test_checks_clean).
 #[test]
-#[ignore = "rv23: `b != none && b.vx > 0` outside an if condition is D-OPTIONAL-UNCHECKED"]
 fn an_and_chain_outside_an_if_narrows_its_later_operands() {
     clean(&with(
         "fn moving(b: Ball?) -> bool {
@@ -63,7 +62,6 @@ proc a(b: Ball?) {
 /// (rv21_fixes.rs ▸ pin_an_or_with_a_none_test_stays_silent) and correct by
 /// short-circuit; as an assignment's value it is reported.
 #[test]
-#[ignore = "rv23: `b == none || b.vx == 0` as a value is D-OPTIONAL-UNCHECKED, silent as a condition"]
 fn an_or_with_a_none_test_outside_an_if_is_silent_as_inside() {
     clean(&with(
         "proc c(b: Ball?) {\n  flag = b == none || b.vx == 0\n}\n",
@@ -76,7 +74,6 @@ fn an_or_with_a_none_test_outside_an_if_is_silent_as_inside() {
 /// optional_flow.rs judges `c` by that type with no record that its value
 /// was a narrowed name.
 #[test]
-#[ignore = "rv23: `let c = b` inside `if b != none` makes `c.vx` D-OPTIONAL-UNCHECKED"]
 fn a_copy_of_a_narrowed_optional_is_not_unchecked() {
     clean(&with(
         "proc a(b: Ball?) {
@@ -96,7 +93,6 @@ fn a_copy_of_a_narrowed_optional_is_not_unchecked() {
 /// `if_stmt` walks the whole condition narrowed, so a read before the test
 /// is silent, and it runs first, when `b` may be none.
 #[test]
-#[ignore = "rv23: a field read before the `!= none` test of an && chain is narrowed"]
 fn a_field_read_before_the_none_test_in_an_and_chain_is_unchecked() {
     let got = all(&with(
         "var g: i8 = 0\nproc c(b: Ball?) {\n  if b.vx > 0 && b != none {\n    g = 1\n  }\n}\n",
@@ -126,7 +122,6 @@ let LEVELS = [level1, level2]
 /// keys a cause by the handle's source text, so `LEVELS[i]`, `LEVELS[j]`
 /// and `LEVELS[i + 1]` in one proc are three diagnostics.
 #[test]
-#[ignore = "rv23: indexes of one map array in one callable report once per index text"]
 fn indexes_of_one_map_array_in_one_callable_are_one_cause() {
     let got = all(&format!(
         "{MAPS}proc a(i: u8, j: u8) {{\n  let t = tile_at(LEVELS[i], 0, 0)\n  let u = tile_at(LEVELS[j], 0, 0)\n  let v = tile_at(LEVELS[i + 1], 0, 0)\n}}\n"
@@ -144,15 +139,25 @@ fn indexes_of_one_map_array_in_one_callable_are_one_cause() {
 /// 230) says `write the type: var k: u32 = 4000000000`; written, the step
 /// `k = k - 1` is then D-NARROWING, so following the remedy trades one
 /// error for another. A remedy should leave a program that checks.
+///
+/// Leaf `A0A2yv` changed how this probe follows the remedy: no type
+/// written on the declaration alone makes `k - 1` fit (`u32 - u32` is
+/// past the checker's `i32`), so the remedy now names the step's cast too,
+/// `…, and cast each step: k = (k - 1) as u32`, and the probe applies both
+/// parts.
 #[test]
-#[ignore = "rv23: D-ANNOTATION-NEEDED's example for a stepped local leads to D-NARROWING"]
 fn a_stepped_locals_annotation_example_checks_clean_when_written() {
     let src = "proc h() {\n  var k = 4000000000\n  k = k - 1\n}\n";
     let ds = checked(src);
     assert_eq!(ds.len(), 1, "{:#?}", all(src));
     let remedy = ds[0].remedy.clone().unwrap_or_default();
     let example = remedy.trim_start_matches("write the type: ");
-    let fixed = src.replace("var k = 4000000000", example);
+    let (decl, step) = example
+        .split_once(", and cast each step: ")
+        .unwrap_or((example, "k = k - 1"));
+    let fixed = src
+        .replace("var k = 4000000000", decl)
+        .replace("k = k - 1", step);
     clean(&fixed);
 }
 
@@ -160,7 +165,6 @@ fn a_stepped_locals_annotation_example_checks_clean_when_written() {
 /// because "saying it is not declared would be false" (palette_colors.rs).
 /// The same holds for a built-in callable: `rand is not declared` is false.
 #[test]
-#[ignore = "rv23: a built-in callable's name as a palette color is called not declared"]
 fn a_built_in_name_as_a_palette_color_is_not_called_undeclared() {
     let got = all("palette q (white, rand, darkgray, black)\n");
     assert_eq!(got.len(), 1, "{got:#?}");

@@ -2,8 +2,8 @@
 //! unit 6, leaf `6rUrBq`): a field read or written through a local or
 //! parameter of type `Kind?` that is not narrowed. 03's narrowing forms
 //! are `let s = … else { }`, `if let s = … { }`, `match` and `if s != none
-//! { … s … }` within its block; every form 03 does not state is read as
-//! checked (silent), and recorded as question 223.
+//! { … s … }` within its block; question 223's other forms are ruled
+//! (option (a), flow typing as TypeScript's) and tested in flow_typing.rs.
 
 fn all(src: &str) -> Vec<String> {
     let parse = ldh_syntax::check("t.ldh", src);
@@ -128,13 +128,19 @@ fn pin_a_none_test_narrows_its_block_and_and_chains() {
     ));
 }
 
+/// Question 223's forms, ruled option (a) (rulings ▸ Forty-eighth round
+/// 7, leaf `U2NIKF`): an early return, a while, an else that leaves and an
+/// assignment of a reference narrow; a name lent to an `inout` may be none
+/// after. Before the ruling every form here was read as checked, and this
+/// test was `pin_forms_03_does_not_state_are_read_as_checked`, all clean.
 #[test]
-fn pin_forms_03_does_not_state_are_read_as_checked() {
-    // An early return, a while, an else that leaves, an assignment, an
-    // inout argument: question 223.
-    clean(&with(
-        "proc q(inout t: Ball?) { }\nproc p(b: Ball?, d: Ball?, f: Ball, h: Ball?) {\n  if b == none { return }\n  b.vx = 1\n  var c: Ball? = h\n  while c != none max 4 {\n    c.vx = 1\n    c = none\n  }\n  if d != none { } else { return }\n  d.vx = 1\n  var e: Ball? = none\n  e = f\n  e.vx = 1\n  var g: Ball? = none\n  q(&g)\n  g.vx = 1\n}\n",
-    ));
+fn question_223_forms_narrow_and_a_lent_name_does_not() {
+    assert_eq!(
+        all(&with(
+            "proc q(inout t: Ball?) { }\nproc p(b: Ball?, d: Ball?, f: Ball, h: Ball?) {\n  if b == none { return }\n  b.vx = 1\n  var c: Ball? = h\n  while c != none max 4 {\n    c.vx = 1\n    c = none\n  }\n  if d != none { } else { return }\n  d.vx = 1\n  var e: Ball? = none\n  e = f\n  e.vx = 1\n  var g: Ball? = none\n  q(&g)\n  g.vx = 1\n}\n",
+        )),
+        vec![refused("25:3", "g", "its type is Ball?")]
+    );
 }
 
 #[test]
@@ -173,11 +179,19 @@ fn pin_an_if_expression_narrows_its_then_value() {
     ));
 }
 
+/// `b.alive` narrows (question 280); a handler's `if let` binds; after a
+/// match whose `none =>` arm falls through, `c` may be none (question 223
+/// ruled, leaf `U2NIKF`). Before the ruling the last access was read as
+/// checked, and this test, `pin_alive_a_handler_guard_and_match_are_read_as_checked`,
+/// was clean.
 #[test]
-fn pin_alive_a_handler_guard_and_match_are_read_as_checked() {
-    clean(&with(
-        "actor Seeker 8x8 {\n  target: Ball? = none\n  every frame {\n    let t = target\n    if let u = t { u.vx = 1 }\n  }\n}\nproc p(b: Ball?, c: Ball?) {\n  if b.alive { b.vx = 1 }\n  match c {\n    none => { }\n    k => { k.vx = 1 }\n  }\n  c.vx = 2\n}\n",
-    ));
+fn alive_a_handler_binding_and_a_match_that_falls_through() {
+    assert_eq!(
+        all(&with(
+            "actor Seeker 8x8 {\n  target: Ball? = none\n  every frame {\n    let t = target\n    if let u = t { u.vx = 1 }\n  }\n}\nproc p(b: Ball?, c: Ball?) {\n  if b.alive { b.vx = 1 }\n  match c {\n    none => { }\n    k => { k.vx = 1 }\n  }\n  c.vx = 2\n}\n",
+        )),
+        vec![refused("22:3", "c", "its type is Ball?")]
+    );
 }
 
 /// The fastest of three checks of `src`.
