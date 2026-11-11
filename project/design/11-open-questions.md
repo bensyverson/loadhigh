@@ -694,3 +694,31 @@ Two parts disagree. 08's L-HIT-EDGE-WANTS-LEVEL row (and the catalog, so `ldh he
 ### 141. Which formats fit which values, and may formats combine? (found 2026-11-10, leaf `OWfXTx`, building question 133's part (b))
 
 03 ▸ Templates lists five formats, `{n}`, `{n:3}`, `{n:03}`, `{n:+}` and `{x:fx}`, each shown on one kind of value, but says neither what a format does on another type nor whether two combine. D-HOLE-FORMAT (08 ▸ Revision 42) needs both. **Built, the conservative reading:** (1) each format stands alone, so `{n:+3}` and `{x:fx3}` are refused, and a width of `0` is refused; (2) a width, a zero-padded width and `+` take a number, an integer or `fx` or `px`, so `{name:5}` on a `text` and `{m:3}` on an enum are refused; (3) `+` is accepted on an unsigned value, where it always prints `+`; (4) `fx` takes `fx` or `px` only; (5) a value whose type the checker does not know is not judged. Options for (2): (a) **as built**; (b) a width also pads `text` and an enum's name, which a menu's aligned columns would use. For (1): (a) **as built**; (b) allow a sign with a width, `{n:+3}`, as Python's `{n:+3}` does. **Recommendation: (a) for each**: every reading refuses what 03 does not define, so any can be relaxed later without breaking a program, and (2b) and (1b) wait for a program that needs them.
+
+### 147. Is a bare unknown name where a frame is expected D-UNKNOWN-FRAME, and does that code cover animations? (found 2026-11-10, the [checker gap audit](../2026-11-10-checker-gap-audit.md))
+
+`frame = jmup` in an actor with a sprite is D-UNKNOWN-NAME today, with no nearest name; `frame = hero.jmup`, `anim nosuch` and `[walk1, nosuch] every 8` are clean. 08's D-UNKNOWN-FRAME row speaks only of frames. **Recommendation:** D-UNKNOWN-FRAME wherever a frame or an animation of a known sprite is expected, bare or qualified, with the nearest name from that sprite's looks; the row's wording gains "or animation".
+
+### 148. What code refuses an unknown palette color, kind, scene or button? (found 2026-11-10, the same audit)
+
+`palette p (nosuch, …)`, `on hit NoSuch as c`, `test … in NoSuch` and `held.nosuch` are all clean, and 08 gives none a code of its own. **Recommendation:** D-UNKNOWN-NAME for all four, with the nearest name from the set that was expected (the colors, the kinds, the scenes, the buttons).
+
+### 149. What is `settile`'s signature? (found 2026-11-10, the same audit)
+
+05 states `props_at`'s and `tile_at`'s signatures and not `settile`'s, and does not say whether its tile argument is typed by the map's tileset, as D-TILE-AT-TILESETS types `tile_at`'s result. **Recommendation:** `settile(map, x, y, tile)` and the short form `settile(x, y, tile)`, the tile a member of the map's tileset, under the same rule as `tile_at`.
+
+### 150. Does an unknown field's message name the type or the written path? (found 2026-11-10, the same audit) — decided by the integrator 2026-11-10, a two-way door: the type
+
+`r.nosuch` on a record `Stats`: `Stats.nosuch is not declared`, as 08's D-UNKNOWN-NAME row words `Stats(nosuch: 12)`, or `r.nosuch`? **Chosen: the type** (`Stats.nosuch`, `u8.nosuch`), since the nearest name comes from the type's fields and the span already shows the path.
+
+### 151. What does D-TYPE-MISMATCH's remedy say where `as` cannot convert? (found 2026-11-10, leaf `Y4AjbJ`'s notes and the same audit) — decided by the integrator 2026-11-10, a two-way door
+
+Two enums, or an integer where a record is wanted, get "convert it (as)", which is not possible. **Chosen:** where no `as` conversion exists between the two types the remedy names the wanted type and offers no conversion (`write a value of Mood`); 08's row gains that second remedy.
+
+### 152. What type has an unannotated tuple, and is a table's tuple binder typed by its Index? (found 2026-11-10, the same audit)
+
+`let p = (1, 2)` is Unknown: `v2`, `vel2`, or D-ANNOTATION-NEEDED? And is `i` in `for (i, f) in foes` a `foes.Index`? Neither is stated. **Recommendation:** D-ANNOTATION-NEEDED for the tuple, as for any literal whose type the context does not give, and `i: foes.Index`, `f` the row.
+
+### 153. Where is D-AMBIGUOUS-NAME reported? (found 2026-11-10, the same audit) — decided by the integrator 2026-11-10, a two-way door: at the use
+
+Two `use` lines that bring in one name: at the second `use`, or where the name is used? **Chosen: at each use of the name**, as 08's message words it; two imports of a name that is never used are harmless.
