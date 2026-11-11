@@ -90,6 +90,19 @@ pub struct Checked<'a> {
     pub diagnostics: Vec<Diagnostic>,
 }
 
+/// The rules on top-level declarations that read the checked program:
+/// D-LET-NOT-CONSTANT and the calls in a top-level template's holes
+/// (const_let.rs), and a name both declared and imported (imports.rs).
+/// Out of line: each temporary in `check`'s own frame sits under the whole
+/// walk, and tests/review_probes2.rs's deepest expression has bytes to
+/// spare (project/gotchas.md).
+#[inline(never)]
+fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
+    let mut out = const_let::check(program);
+    out.extend(imports::declared_and_imported(program.files));
+    out
+}
+
 /// Resolves and types the program `files` make up (already parsed; their
 /// syntax errors are theirs to report).
 pub fn check(files: &[Parse]) -> Checked<'_> {
@@ -117,7 +130,7 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
     program.effects = effects;
     let mut diagnostics = out.diags;
     diagnostics.extend(effect_diags);
-    diagnostics.extend(const_let::check(&program));
+    diagnostics.extend(top_level_checks(&program));
     diagnostics.extend(parts_shared::check(&program));
     diagnostics.extend(counts::check(files));
     diagnostics.extend(strings::check(files));

@@ -43,7 +43,6 @@ const NO_FIXED_POINT: &str = "var p: u8 = 0\nvar w: u16 = 0\nproc e1() {\n  emit
 /// silent beside the cycle. 04 ▸ Events types `C`'s binder from `C`'s
 /// emits; nothing in the cycle touches them.
 #[test]
-#[ignore = "rv17 F1: a cycle with no fixed point spends the budget and untypes every event, unrelated ones too (event_types.rs:88-90)"]
 fn a_cycle_with_no_fixed_point_does_not_untype_an_unrelated_event() {
     let unrelated = "scene T {\n  on C(c) {\n    let b: bool = c\n  }\n  yield\n}\nproc e4() {\n  emit C(w)\n}\n";
     let control = format!("var w: u16 = 0\n{unrelated}");
@@ -68,7 +67,6 @@ fn a_cycle_with_no_fixed_point_does_not_untype_an_unrelated_event() {
 /// spent every binder is Unknown, the walk sees `B(u8, 0)`, `B(?, u16)`,
 /// `B(u8, ?)`, which agree, and the program checks clean.
 #[test]
-#[ignore = "rv17 F2: emits that disagree in type go silent when the pre-pass gives up (event_types.rs:88-90)"]
 fn emits_that_disagree_around_a_cycle_with_no_fixed_point_are_reported() {
     let src = "var p: u8 = 0\nvar w: u16 = 0\nproc e1() {\n  emit B(p, 0)\n}\nactor X 8x8 {\n  on A(x) {\n    emit B(x, w)\n  }\n  yield\n}\nactor Y 8x8 {\n  on D(z) {\n    emit B(p, z)\n  }\n  yield\n}\nscene S {\n  on B(a, y) {\n    emit A(y)\n  }\n  yield\n}\nproc e4() {\n  emit D(p)\n}\n";
     let got = all(src);
@@ -87,7 +85,6 @@ fn emits_that_disagree_around_a_cycle_with_no_fixed_point_are_reported() {
 /// program cannot reach the budget (each value changes once, from
 /// Unknown), so this needs nine.
 #[test]
-#[ignore = "rv17 F3: a legal event of nine values relayed to many handlers spends the budget and untypes every binder (event_types.rs:86)"]
 fn a_legal_event_of_nine_values_keeps_its_binders_typed() {
     // The control: with 10 handlers (9k = 99 against 8(k + 10) = 160)
     // the binder is typed; with 200 (1,809 against 1,680) it is not.
@@ -156,7 +153,6 @@ fn fan_in(n: usize) -> String {
 /// same handlers with `let y = x` for the emit) measures about that; the
 /// fan-in measured 9.3 times from 1,000 to 4,000 alone (debug build, M1).
 #[test]
-#[ignore = "rv17 F4: many handlers emitting one event make the pre-pass quadratic (event_types.rs:99-100, merged and record)"]
 fn many_handlers_emitting_one_event_are_linear() {
     let (a, b) = (time(&fan_in(1000)), time(&fan_in(8000)));
     eprintln!("1000: {a:?}  8000: {b:?}");
@@ -291,7 +287,6 @@ fn the_cycle_probes_are_deterministic() {
 /// (line 349) compares numbers exactly only at the top level and sends an
 /// array to `mismatch`, where a number is never a mismatch for a number.
 #[test]
-#[ignore = "rv17 F7: arrays of different number types agree in an emit (events.rs:349-355, same)"]
 fn arrays_of_different_number_types_disagree() {
     let pairs = [
         ("var a: u8[3] = [1, 2, 3]", "var b: u16[3] = [1, 2, 3]"),
@@ -370,7 +365,6 @@ fn two_fixed_points_give_one_mismatch_in_either_item_order() {
 /// top-level `let` case is "a bare-name call only", so this is a stated
 /// limit, not a slip: const_let.rs:117-124 takes only a `NameRef` callee.
 #[test]
-#[ignore = "rv17 F5: a qualified proc call in a hole of a top-level let is silent (const_let.rs:118-124), as 08 Revision 45 states"]
 fn a_qualified_proc_in_a_hole_of_a_top_level_let_is_refused() {
     let body = "use std.sequencer\nproc q() {\n  text \"a {sequencer.load(1)}\" at (0, 0)\n}\n";
     assert_eq!(
@@ -387,7 +381,6 @@ fn a_qualified_proc_in_a_hole_of_a_top_level_let_is_refused() {
 /// it (Revision 24) and a top-level `let` does now (Revision 45), but a
 /// `var`'s initializer is neither, and it is silent.
 #[test]
-#[ignore = "rv17 F6: a proc in a hole of a top-level var's template is silent (neither the effect pass nor const_let.rs reads it)"]
 fn a_proc_in_a_hole_of_a_top_level_var_is_refused() {
     let src = "var T: text = \"{rand(0, 3)}\"\n";
     assert_eq!(of(src, "D-PROC-IN-EXPRESSION").len(), 1, "{:#?}", all(src));

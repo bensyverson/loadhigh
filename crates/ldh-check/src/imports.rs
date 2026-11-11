@@ -8,13 +8,120 @@
 //! An imported type (`use std.platformer { Body }`) is still Unknown as a
 //! written type: a kind conforming to an imported protocol records it by
 //! its bare name, which a qualified type would not match.
+//!
+//! A name both declared and brought in by `use m { x }` is D-MEMBER-TWICE
+//! at the later of the two (rulings ▸ Forty-third round 6, question 155),
+//! and means the declaration either way (symbols.rs `declare`); the
+//! qualified form, `platformer.step`, stays legal beside it.
 
-use ldh_diag::Code;
-use ldh_syntax::ast::{Item, Name};
+use std::collections::{HashMap, HashSet};
+
+use ldh_diag::{Code, Diagnostic};
+use ldh_syntax::Parse;
+use ldh_syntax::ast::{Item, ItemKind, Name};
 
 use crate::check::Checker;
-use crate::symbols::{Def, Symbols};
+use crate::symbols::{Def, Symbols, declared_names, use_path};
 use crate::ty::Ty;
+
+/// One name a `use` brings in: its file, the name, the path written and
+/// the module's reach (the path's last word).
+struct Brought<'a> {
+    file: usize,
+    name: Name<'a>,
+    path: String,
+    reach: &'a str,
+}
+
+/// D-MEMBER-TWICE for each name of `files` both declared and brought in by
+/// `use m { x }`, at the later of the two in source order (file, then
+/// offset): at each such `use` after the declaration, and once at the
+/// declaration when a `use` comes before it.
+pub(crate) fn declared_and_imported(files: &[Parse]) -> Vec<Diagnostic> {
+    let mut declared: HashMap<&str, (usize, Name<'_>)> = HashMap::new();
+    let mut brought: Vec<Brought<'_>> = Vec::new();
+    for (file, parse) in files.iter().enumerate() {
+        for item in parse.file().items() {
+            if item.kind != ItemKind::Use {
+                for name in declared_names(&item) {
+                    declared.entry(name.text).or_insert((file, name));
+                }
+                continue;
+            }
+            let path = use_path(&item);
+            let Some(&reach) = path.last() else { continue };
+            for &name in item.item_words().iter().skip(1) {
+                let path = path.join(".");
+                brought.push(Brought {
+                    file,
+                    name,
+                    path,
+                    reach,
+                });
+            }
+        }
+    }
+    let mut out = Vec::new();
+    let mut at_declaration: HashSet<&str> = HashSet::new();
+    for b in &brought {
+        let Some(&(file, decl)) = declared.get(b.name.text) else {
+            continue;
+        };
+        let later = (b.file, b.name.token.start) > (file, decl.token.start);
+        if !later && !at_declaration.insert(decl.text) {
+            continue;
+        }
+        let (at, other) = if later {
+            ((b.file, b.name), (file, decl))
+        } else {
+            ((file, decl), (b.file, b.name))
+        };
+        out.push(twice(files, b, at, other, later));
+    }
+    out
+}
+
+/// The diagnostic at `at` for the name `b` brings in and a declaration
+/// also binds; `other` is the earlier of the two, and `import_later` says
+/// which `at` is.
+fn twice(
+    files: &[Parse],
+    b: &Brought<'_>,
+    (file, at): (usize, Name<'_>),
+    (other_file, other): (usize, Name<'_>),
+    import_later: bool,
+) -> Diagnostic {
+    let span = |f: usize, n: Name<'_>| files[f].span(n.token.start, n.token.end());
+    let here = span(file, at);
+    let there = span(other_file, other);
+    let place = if there.file == here.file {
+        format!(":{}", there.line)
+    } else {
+        format!("{}:{}", there.file, there.line)
+    };
+    let name = b.name.text;
+    let mut d = Diagnostic::from_catalog(
+        Code::MemberTwice,
+        here,
+        &[("member", name), ("owner", "the program")],
+    )
+    .expect("08's template for D-MEMBER-TWICE");
+    d.message.push_str(&if import_later {
+        format!(
+            "; it is declared at {place}, and use {} brings it in here",
+            b.path
+        )
+    } else {
+        format!(
+            "; use {} brings it in at {place}, and it is declared here",
+            b.path
+        )
+    });
+    d.with_remedy(format!(
+        "leave {name} out of the braces of use {} and write it qualified, {}.{name}, or rename the declaration",
+        b.path, b.reach
+    ))
+}
 
 impl<'a> Symbols<'a> {
     /// Records that `use PATH { name }` brings `name` from the module reached

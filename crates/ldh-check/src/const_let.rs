@@ -18,7 +18,7 @@ use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Expr, ItemKind, Node};
 
-use crate::effects::Target;
+use crate::effects::{Target, Waits};
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::symbols::Def;
 
@@ -55,14 +55,20 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     for (file, parse) in program.files.iter().enumerate() {
         for item in parse.file().items() {
-            if item.kind != ItemKind::Const {
-                continue;
-            }
+            let decl = match item.kind {
+                ItemKind::Const => "let",
+                ItemKind::Var => "var",
+                _ => continue,
+            };
             let Some(b) = item.binding() else { continue };
             let (Some(name), Some(init)) = (b.name(), b.init()) else {
                 continue;
             };
-            out.extend(procs_in_holes(program, file, name.text, init.syntax()));
+            let label = format!("{decl} {}", name.text);
+            out.extend(calls_in_holes(program, file, &label, init.syntax()));
+            if item.kind != ItemKind::Const {
+                continue;
+            }
             let mut walk = Walk {
                 program,
                 fns: &fns,
@@ -90,22 +96,31 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     out
 }
 
-/// D-PROC-IN-EXPRESSION's remedy for a proc in a hole of a top-level `let`,
-/// where there is no line before to hoist it to: a top-level `let` there
-/// would be evaluated at compile time too.
-const TOP_LET_PROC_REMEDY: &str =
+/// D-PROC-IN-EXPRESSION's remedy for a proc in a hole of a top-level `let`
+/// or `var`, where there is no line before to hoist it to: a top-level
+/// `let` there would be evaluated at compile time too.
+const TOP_PROC_REMEDY: &str =
     "call it in a proc, keep its result in a var, and name the var in the hole";
 
-/// D-PROC-IN-EXPRESSION at each proc call (`rand` included) in a hole of
-/// top-level `let` `name`'s initializer `n`, in `file`. The effect analysis
-/// finds the calls in holes in bodies; a top-level `let` is no body, and
-/// its holes are not searched for run-time state (question 154), so a
-/// proc there is found here.
-fn procs_in_holes(
-    program: &CheckedProgram<'_>,
+/// D-TASK-WITHOUT-AWAIT's remedy there (question 156): no statement stands
+/// before a top-level declaration to `await` in.
+const TOP_TASK_REMEDY: &str =
+    "call it in a task, keep its result in a var, and name the var in the hole";
+
+/// D-PROC-IN-EXPRESSION at each proc call (`rand` included) and
+/// D-TASK-WITHOUT-AWAIT at each task call in a hole of the initializer `n`
+/// of top-level declaration `label` (`let T`, `var T`), in `file`, by a
+/// bare name or qualified (`sequencer.load(1)`), as a body draws them (08
+/// ▸ D-PROC-IN-EXPRESSION ▸ Revision 42). The effect analysis finds the
+/// calls in holes in bodies; a top-level declaration is no body, and a
+/// top-level `let`'s holes are not searched for run-time state (question
+/// 154), so these are found here. A task that never waits draws neither,
+/// as in a body: its D-TASK-NEVER-WAITS makes it a proc.
+fn calls_in_holes<'a>(
+    program: &CheckedProgram<'a>,
     file: usize,
-    name: &str,
-    n: Node<'_>,
+    label: &str,
+    n: Node<'a>,
 ) -> Vec<Diagnostic> {
     let parse = &program.files[file];
     let mut out = Vec::new();
@@ -115,34 +130,74 @@ fn procs_in_holes(
             &parse.source()[start..end]
         };
         for call in descendants(hole).filter(|d| d.kind() == NodeKind::CallExpr) {
-            let Some(callee) = call
-                .children()
-                .next()
-                .filter(|c| c.kind() == NodeKind::NameRef)
-            else {
+            let Some((def, name)) = hole_callee(program, file, call) else {
                 continue;
             };
-            let text = callee.text();
-            let proc = match program.resolutions.get(&NodeKey::of(file, callee)) {
-                Some(Resolution::Item(Def::Proc)) => true,
-                _ => text == "rand" && program.symbols.def(text).is_none(),
-            };
-            if !proc {
-                continue;
-            }
             let (start, end) = call.range();
-            let d = Diagnostic::from_catalog(
-                Code::ProcInExpression,
-                parse.span(start, end),
-                &[("call", call.text()), ("expr", hole_text), ("local", "v")],
-            )
-            .expect("08's template for D-PROC-IN-EXPRESSION")
-            .with_remedy(TOP_LET_PROC_REMEDY)
-            .with_item(format!("let {name}"));
-            out.push(d);
+            let span = parse.span(start, end);
+            let d = match def {
+                Def::Proc => Diagnostic::from_catalog(
+                    Code::ProcInExpression,
+                    span,
+                    &[("call", call.text()), ("expr", hole_text), ("local", "v")],
+                )
+                .expect("08's template for D-PROC-IN-EXPRESSION")
+                .with_remedy(TOP_PROC_REMEDY),
+                _ => {
+                    let waits = program.effects.callable(name);
+                    if waits.is_some_and(|e| e.complete && e.waits == Waits::Never) {
+                        continue;
+                    }
+                    let mut d = Diagnostic::from_catalog(
+                        Code::TaskWithoutAwait,
+                        span,
+                        &[("task", name), ("call", call.text())],
+                    )
+                    .expect("08's template for D-TASK-WITHOUT-AWAIT");
+                    d.message
+                        .push_str("; not fixable: await cannot stand inside an expression");
+                    d.with_remedy(TOP_TASK_REMEDY)
+                }
+            };
+            out.push(d.with_item(label.to_owned()));
         }
     }
     out
+}
+
+/// What call `call` calls when it is a proc (`rand` included) or a task,
+/// bare or a member of an embedded std module, and its name as the effect
+/// facts key it (`sequencer.load`).
+fn hole_callee<'a>(
+    program: &CheckedProgram<'a>,
+    file: usize,
+    call: Node<'a>,
+) -> Option<(Def, &'a str)> {
+    let callee = call.children().next()?;
+    match callee.kind() {
+        NodeKind::NameRef => {
+            let text = callee.text();
+            match program.resolutions.get(&NodeKey::of(file, callee)) {
+                Some(Resolution::Item(def @ (Def::Proc | Def::Task))) => Some((*def, text)),
+                _ if text == "rand" && program.symbols.def(text).is_none() => {
+                    Some((Def::Proc, "rand"))
+                }
+                _ => None,
+            }
+        }
+        NodeKind::FieldExpr => {
+            let base = callee.children().next()?;
+            let member = callee.words().next()?;
+            if base.kind() != NodeKind::NameRef {
+                return None;
+            }
+            match program.symbols.std_member(base.text(), member.text)? {
+                (q, def @ (Def::Proc | Def::Task)) => Some((def, q)),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
 }
 
 /// `n` and every node under it, in source order.
@@ -172,20 +227,9 @@ impl<'a> Walk<'_, 'a> {
         let resolution = |n: Node<'_>| program.resolutions.get(&NodeKey::of(file, n));
         match n.kind() {
             // A template's holes are read where it is shown, not where it
-            // is stored (03 ▸ Templates; question 154); a proc in one is
-            // D-PROC-IN-EXPRESSION's ([`procs_in_holes`]). A task in one
-            // is still reported here, where it was (question 156).
-            NodeKind::Hole => {
-                return descendants(n).find_map(|c| {
-                    let callee = c
-                        .children()
-                        .next()
-                        .filter(|_| c.kind() == NodeKind::CallExpr)
-                        .filter(|f| f.kind() == NodeKind::NameRef)?;
-                    let task = resolution(callee) == Some(&Resolution::Item(Def::Task));
-                    task.then(|| (c, format!("task {}", callee.text())))
-                });
-            }
+            // is stored (03 ▸ Templates; question 154); a proc or a task
+            // in one is reported by [`calls_in_holes`] (question 156).
+            NodeKind::Hole => return None,
             NodeKind::NameRef => {
                 let text = n.text();
                 return match resolution(n)? {

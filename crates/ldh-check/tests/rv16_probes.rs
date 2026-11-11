@@ -104,8 +104,9 @@ fn a_negative_literal_and_a_later_item_are_held_to_the_first_typed_emit() {
 /// first the call is clean. 03 ▸ Scopes and names does not say whether a
 /// name both declared and imported is legal; whatever it rules, the order
 /// of two top-level items must not decide it (items are order-free).
+/// Question 155 (rulings ▸ Forty-third round 6): the pair is D-MEMBER-TWICE
+/// at the later of the two, and the bare name means the declaration.
 #[test]
-#[ignore = "waits on question 155: a name both declared and imported resolves by item order (symbols.rs:204, :265)"]
 fn a_declared_and_imported_name_does_not_depend_on_item_order() {
     let body = "proc p() {\n  step(3)\n}\n";
     let decl = "proc step(x: u8) {\n}\n";

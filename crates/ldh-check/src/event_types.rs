@@ -1,13 +1,27 @@
 //! Each event's binder types (04 ▸ Events), read from every `emit` of the
-//! program before the walk. An `emit`'s value can be another event's binder
-//! (`on A(x) { emit B(x) }`), so the types are found to a fixed point: each
-//! item that holds an `emit` is typed once, each event's types are its
-//! `emit`s' replayed in the walk's order through `Checker::admit`, and a
-//! handler that holds an `emit` is typed again whenever an event it binds
-//! changes, until none does. The walk reads every `emit` with those types,
-//! so a binder's type is the one D-EMIT-MISMATCH names (review rv16 F1).
-//! The unit typed again is a handler, not its item, so a chain of relays in
-//! one scene costs each link once (tests/event_binders.rs).
+//! program before the walk. Each value position of an event is typed on its
+//! own, by the earliest `emit` in source order (file, then offset) that
+//! passes as many values as the event's earliest `emit` and whose value at
+//! that position has a known type, whatever its other values do; a literal
+//! types nothing. The walk reads the `emit`s by the same rule
+//! (events.rs `admit`), so a binder's type is the one D-EMIT-MISMATCH
+//! names (review rv16 F1).
+//!
+//! An `emit`'s value can be another event's binder (`on A(x) { emit B(x) }`),
+//! so the types are found by a worklist: each item that holds an `emit` is
+//! typed once, then a handler that holds an `emit` is typed again whenever
+//! an event it binds changes type. A position's type changes only to the
+//! type of an earlier `emit` than the one that gave it, never back to
+//! Unknown and never at the same `emit` (review rv17 F1-F3: a refusal at
+//! one value once untyped the values after it, so the types could cycle
+//! with no fixed point, and the pass gave up and cleared every event). Each
+//! position therefore changes at most once per `emit` of its event and the
+//! pass ends with no budget; in a legal program, where an `emit`'s typed
+//! values never change type, each position changes once, from Unknown.
+//! Each change costs its event's handlers one re-type each, and each
+//! re-type costs its own `emit`s, never the event's others (review rv17
+//! F4). The unit typed again is a handler, not its item, so a chain of
+//! relays in one scene costs each link once (tests/event_binders.rs).
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -15,7 +29,7 @@ use ldh_syntax::ast::{Handler, Item, ItemKind, Node};
 use ldh_syntax::{NodeKind, Parse};
 
 use crate::check::{Checker, Output};
-use crate::events::{EmitSig, RawEmit};
+use crate::events::{RawEmit, Value};
 use crate::symbols::Symbols;
 use crate::ty::Ty;
 
@@ -26,13 +40,57 @@ type Unit = (usize, usize);
 /// The whole item, for a handler that is not one of an owner's own.
 const WHOLE: usize = usize::MAX;
 
-/// How many times, on average, each unit may be typed again. Types only
-/// settle earlier in the walk as binders become known, so a program
-/// settles in about one round per unit; a program whose types do not
-/// settle within this many has every binder left Unknown, which the walk
-/// reads as it reads any value the checker does not know, so the two still
-/// never contradict each other.
-const ROUNDS: usize = 8;
+/// Where an `emit` stands in source order: its item, of those that hold an
+/// `emit` (in file order, then item order), and its offset in its file.
+type Rank = (usize, usize);
+
+/// One event's binder types as the pass has them so far.
+struct EventTypes {
+    /// How many values the event's earliest `emit` passes. An `emit` of
+    /// another count is D-EMIT-MISMATCH whole and types nothing.
+    count: usize,
+    /// Each value's type and the `emit` that gave it; None until an `emit`
+    /// passes a value of known type there.
+    values: Vec<Option<(Rank, Ty)>>,
+}
+
+impl EventTypes {
+    fn new(count: usize) -> Self {
+        EventTypes {
+            count,
+            values: vec![None; count],
+        }
+    }
+
+    /// Records the `emit` at `rank`, passing `values`: each position it
+    /// passes a known type at takes that type if no earlier `emit` gave
+    /// one. Whether any position's type changed.
+    fn record(&mut self, rank: Rank, values: &[Value]) -> bool {
+        if values.len() != self.count {
+            return false;
+        }
+        let mut changed = false;
+        for (slot, v) in self.values.iter_mut().zip(values) {
+            let Some(t) = v.typed() else { continue };
+            // An earlier `emit`, or this one typed before, keeps the
+            // position: a type moves only to an earlier `emit`'s.
+            if slot.as_ref().is_some_and(|(r, _)| *r <= rank) {
+                continue;
+            }
+            changed |= slot.as_ref().is_none_or(|(_, old)| old != t);
+            *slot = Some((rank, t.clone()));
+        }
+        changed
+    }
+
+    /// The binders' types: Unknown where no `emit` typed the position.
+    fn types(&self) -> Vec<Ty> {
+        self.values
+            .iter()
+            .map(|v| v.as_ref().map_or(Ty::Unknown, |(_, t)| t.clone()))
+            .collect()
+    }
+}
 
 /// Each event's binder types, from every `emit` of the program.
 pub(crate) fn event_types<'a>(
@@ -48,11 +106,9 @@ pub(crate) fn event_types<'a>(
             }
         }
     }
-    let Some(&(first, _)) = items.first() else {
+    if items.is_empty() {
         return HashMap::new();
-    };
-    let mut judge_out = Output::default();
-    let judge = Checker::new(symbols, &files[first], first, &mut judge_out, writes);
+    }
     let mut scratch = Output {
         raw_emits: Some(Vec::new()),
         ..Default::default()
@@ -64,43 +120,45 @@ pub(crate) fn event_types<'a>(
             None => checker.item(&item),
         }
         scratch.diags.clear();
-        scratch.raw_emits.replace(Vec::new()).unwrap_or_default()
+        let mut got = scratch.raw_emits.replace(Vec::new()).unwrap_or_default();
+        got.sort_by_key(|e| e.offset);
+        got
     };
-    let mut emits = Emits::default();
+    // Items in order, each one's `emit`s by offset: source order, so the
+    // first `emit` of an event met is its earliest, which sets its count.
+    let mut events: HashMap<String, EventTypes> = HashMap::new();
     for (i, &unit) in items.iter().enumerate() {
-        let got = retype(&mut scratch, unit, None);
-        emits.record(i, (0, usize::MAX), got);
-    }
-    for event in emits.by_item.keys() {
-        scratch
-            .event_types
-            .insert(event.clone(), emits.merged(&judge, event));
+        for RawEmit {
+            offset,
+            event,
+            values,
+            ..
+        } in retype(&mut scratch, unit, None)
+        {
+            events
+                .entry(event)
+                .or_insert_with(|| EventTypes::new(values.len()))
+                .record((i, offset), &values);
+        }
     }
     let Binders { units, handlers } = binders(&items);
     let mut queue: BTreeSet<Unit> = BTreeSet::new();
-    for (event, tys) in &scratch.event_types {
-        if tys.iter().any(Ty::is_known) {
+    for (event, types) in &events {
+        scratch.event_types.insert(event.clone(), types.types());
+        if types.values.iter().any(Option::is_some) {
             queue.extend(units.get(event.as_str()).into_iter().flatten());
         }
     }
-    let mut budget = ROUNDS * (units.values().map(Vec::len).sum::<usize>() + 1);
     while let Some((i, k)) = queue.pop_first() {
-        if budget == 0 {
-            scratch.event_types.clear();
-            break;
-        }
-        budget -= 1;
         let handler = (k != WHOLE).then(|| handlers[&i][k]);
-        let range = handler.map_or((0, usize::MAX), |h| {
-            let (start, end) = h.0.range();
-            (start, end + 1)
-        });
-        let got = retype(&mut scratch, items[i], handler);
-        for event in emits.record(i, range, got) {
-            let tys = emits.merged(&judge, &event);
-            if scratch.event_types.get(&event) != Some(&tys) {
-                queue.extend(units.get(event.as_str()).into_iter().flatten());
-                scratch.event_types.insert(event, tys);
+        for e in retype(&mut scratch, items[i], handler) {
+            // The first pass met every `emit`, so its event is here.
+            let Some(types) = events.get_mut(&e.event) else {
+                continue;
+            };
+            if types.record((i, e.offset), &e.values) {
+                queue.extend(units.get(e.event.as_str()).into_iter().flatten());
+                scratch.event_types.insert(e.event, types.types());
             }
         }
     }
@@ -113,55 +171,6 @@ fn holds_emit(n: Node<'_>) -> bool {
         .descendants()
         .iter()
         .any(|d| d.kind == NodeKind::EmitStmt)
-}
-
-/// Every `emit` the pass has typed, by event and then by item.
-#[derive(Default)]
-struct Emits {
-    /// For each event, the items whose `emit`s of it were typed, in the
-    /// walk's order, and those `emit`s in source order.
-    by_item: HashMap<String, Vec<(usize, Vec<RawEmit>)>>,
-}
-
-impl Emits {
-    /// Replaces item `i`'s `emit`s between offsets `range` with `got`, its
-    /// `emit`s there as just typed, and gives the events they pass.
-    fn record(&mut self, i: usize, (lo, hi): (usize, usize), got: Vec<RawEmit>) -> Vec<String> {
-        let mut fresh: HashMap<String, Vec<RawEmit>> = HashMap::new();
-        for e in got {
-            fresh.entry(e.event.clone()).or_default().push(e);
-        }
-        let mut events = Vec::with_capacity(fresh.len());
-        for (event, mut new) in fresh {
-            new.sort_by_key(|e| e.offset);
-            let items = self.by_item.entry(event.clone()).or_default();
-            let at = match items.binary_search_by_key(&i, |(j, _)| *j) {
-                Ok(at) => at,
-                Err(at) => {
-                    items.insert(at, (i, Vec::new()));
-                    at
-                }
-            };
-            let list = &mut items[at].1;
-            let a = list.partition_point(|e| e.offset < lo);
-            let b = list.partition_point(|e| e.offset < hi);
-            list.splice(a..b, new);
-            events.push(event);
-        }
-        events
-    }
-
-    /// `event`'s binder types: its `emit`s read in the walk's order, as the
-    /// walk reads them.
-    fn merged(&self, judge: &Checker<'_, '_>, event: &str) -> Vec<Ty> {
-        let mut sig: Option<EmitSig> = None;
-        for (_, list) in self.by_item.get(event).into_iter().flatten() {
-            for e in list {
-                judge.admit(&mut sig, &e.values, e.line);
-            }
-        }
-        sig.map(|s| s.types()).unwrap_or_default()
-    }
 }
 
 /// The units whose `emit`s can read an event's binders.
@@ -181,6 +190,10 @@ fn binders<'a>(items: &[(usize, Item<'a>)]) -> Binders<'a> {
             ItemKind::Actor | ItemKind::Scene => item.handlers(),
             _ => Vec::new(),
         };
+        // The owner's handlers' ranges, in source order, searched by
+        // binary search: a scan per handler made an owner of n handlers
+        // cost n squared (review rv17 F4).
+        let ranges: Vec<(usize, usize)> = own.iter().map(|o| o.0.range()).collect();
         let source = item.source_text();
         for n in item.syntax().descendants() {
             let node = Node::new(n, source);
@@ -194,12 +207,10 @@ fn binders<'a>(items: &[(usize, Item<'a>)]) -> Binders<'a> {
                 continue;
             }
             let (start, end) = node.range();
-            let k = own
-                .iter()
-                .position(|o| {
-                    let (s, e) = o.0.range();
-                    s <= start && end <= e
-                })
+            let k = ranges
+                .partition_point(|(s, _)| *s <= start)
+                .checked_sub(1)
+                .filter(|&k| end <= ranges[k].1)
                 .unwrap_or(WHOLE);
             units.entry(event).or_default().push((i, k));
         }

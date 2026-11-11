@@ -65,8 +65,15 @@ fn a_cycle_of_handlers_with_one_typed_emit_types_every_binder() {
 
 #[test]
 fn an_event_that_re_emits_itself_keeps_its_type() {
-    let src = "var w: u16 = 0\nscene S {\n  on A(x) {\n    emit A(x)\n    let n: u16 = x\n  }\n  yield\n}\nproc c() {\n  emit A(w)\n}\n";
-    assert_eq!(all(src), Vec::<String>::new());
+    // The binder is a u16, named by the one mismatch, and the re-emit
+    // agrees with the typed emit (review rv17: green with no binder typed).
+    let src = "var w: u16 = 0\nscene S {\n  on A(x) {\n    emit A(x)\n    let n: bool = x\n  }\n  yield\n}\nproc c() {\n  emit A(w)\n}\n";
+    let got = all(src);
+    assert_eq!(got.len(), 1, "{got:#?}");
+    assert!(
+        got[0].starts_with("D-TYPE-MISMATCH: expected bool in local n, found u16 (x)"),
+        "{got:#?}"
+    );
 }
 
 #[test]
@@ -116,8 +123,17 @@ fn a_mismatch_across_files_names_the_type_the_binder_has() {
 
 #[test]
 fn an_event_never_emitted_with_a_typed_value_leaves_its_binders_unknown() {
-    let src = "scene S {\n  on N(v) {\n    emit M(v)\n  }\n  on M(u) {\n    let b: bool = u\n    let c: u8 = u\n  }\n  yield\n}\nproc a() {\n  emit N(3)\n}\n";
-    assert_eq!(all(src), Vec::<String>::new());
+    // `K`, emitted with a typed value through the same relay, is typed
+    // and its mismatch reported; `N` and `M`, emitted only with a literal,
+    // stay Unknown and draw nothing (review rv17: green with no binder
+    // typed, before `K` was added).
+    let src = "var w: u16 = 0\nscene S {\n  on N(v) {\n    emit M(v)\n  }\n  on M(u) {\n    let b: bool = u\n    let c: u8 = u\n  }\n  on J(j) {\n    emit K(j)\n  }\n  on K(k) {\n    let d: bool = k\n  }\n  yield\n}\nproc a() {\n  emit N(3)\n  emit J(w)\n}\n";
+    let got = all(src);
+    assert_eq!(got.len(), 1, "{got:#?}");
+    assert!(
+        got[0].starts_with("D-TYPE-MISMATCH: expected bool in local d, found u16 (k)"),
+        "{got:#?}"
+    );
 }
 
 // ---- cost --------------------------------------------------------------------

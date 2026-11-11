@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use ldh_syntax::Parse;
-use ldh_syntax::ast::{Item, ItemKind, TypeRef, TypeShape};
+use ldh_syntax::ast::{Item, ItemKind, Name, TypeRef, TypeShape};
 
 use crate::std_modules::StdModule;
 use crate::ty::{AssetKind, IntTy, Ty};
@@ -199,21 +199,13 @@ impl<'a> Symbols<'a> {
         if item.kind == ItemKind::Use {
             let words = item.item_words();
             // `use std.m { X, Y }`: the item's own words after `use` (the
-            // path's words are its child's).
+            // path's words are its child's). A name the program declares
+            // too means the declaration, whichever comes first; the pair is
+            // D-MEMBER-TWICE (imports.rs, question 155).
             for w in words.iter().skip(1) {
-                self.defs.insert(w.text, Def::Imported);
+                self.defs.entry(w.text).or_insert(Def::Imported);
             }
-            let path: Vec<&str> = item
-                .syntax()
-                .nodes()
-                .find(|n| n.kind == ldh_syntax::NodeKind::Path)
-                .map(|p| {
-                    p.significant_tokens()
-                        .filter(|t| t.kind == ldh_syntax::TokenKind::Ident)
-                        .map(|t| t.text(item_source(item)))
-                        .collect()
-                })
-                .unwrap_or_default();
+            let path = use_path(item);
             if let Some(last) = path.last() {
                 for w in words.iter().skip(1) {
                     self.note_import(w.text, path.join("."), last);
@@ -225,43 +217,8 @@ impl<'a> Symbols<'a> {
             }
             return;
         }
-        let def = match item.kind {
-            ItemKind::Var => Def::Var,
-            ItemKind::Const => Def::Const,
-            ItemKind::Fn => Def::Fn,
-            ItemKind::Proc => Def::Proc,
-            ItemKind::Task => Def::Task,
-            ItemKind::Asm => match item.item_words().get(1).map(|w| w.text) {
-                Some("fn") => Def::Fn,
-                _ => Def::Proc,
-            },
-            ItemKind::Record => Def::Record,
-            ItemKind::Union => Def::Union,
-            ItemKind::Enum => Def::Enum,
-            ItemKind::Protocol => Def::Protocol,
-            ItemKind::Actor => Def::Kind,
-            ItemKind::Scene => Def::Scene,
-            ItemKind::Pool => Def::Pool,
-            ItemKind::Table => Def::Table,
-            ItemKind::Rng => Def::Rng,
-            ItemKind::Raster => Def::Raster,
-            ItemKind::Sprite => Def::Asset(AssetKind::Sprite),
-            ItemKind::Tiles | ItemKind::Animtiles => Def::Asset(AssetKind::Tiles),
-            ItemKind::Palette => Def::Asset(AssetKind::Palette),
-            ItemKind::Song => Def::Asset(AssetKind::Song),
-            ItemKind::Map => Def::Asset(AssetKind::Map),
-            ItemKind::Picture => Def::Asset(AssetKind::Picture),
-            ItemKind::Font => Def::Asset(AssetKind::Font),
-            ItemKind::Sfx => {
-                // `sfx a b c` declares several.
-                for w in item.item_words().iter().skip(1) {
-                    self.defs.insert(w.text, Def::Asset(AssetKind::Sfx));
-                }
-                return;
-            }
-            _ => return,
-        };
-        if let Some(name) = item.name() {
+        let Some(def) = item_def(item) else { return };
+        for name in declared_names(item) {
             self.defs.insert(name.text, def);
         }
     }
@@ -513,4 +470,65 @@ impl<'a> Symbols<'a> {
 
 fn item_source<'a>(item: &Item<'a>) -> &'a str {
     item.source_text()
+}
+
+/// The words of `use` item `item`'s path: `["std", "platformer"]`.
+pub(crate) fn use_path<'a>(item: &Item<'a>) -> Vec<&'a str> {
+    item.syntax()
+        .nodes()
+        .find(|n| n.kind == ldh_syntax::NodeKind::Path)
+        .map(|p| {
+            p.significant_tokens()
+                .filter(|t| t.kind == ldh_syntax::TokenKind::Ident)
+                .map(|t| t.text(item_source(item)))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// What a top-level item other than a `use` declares; None for one that
+/// declares no name (a test, a manifest).
+fn item_def(item: &Item<'_>) -> Option<Def> {
+    Some(match item.kind {
+        ItemKind::Var => Def::Var,
+        ItemKind::Const => Def::Const,
+        ItemKind::Fn => Def::Fn,
+        ItemKind::Proc => Def::Proc,
+        ItemKind::Task => Def::Task,
+        ItemKind::Asm => match item.item_words().get(1).map(|w| w.text) {
+            Some("fn") => Def::Fn,
+            _ => Def::Proc,
+        },
+        ItemKind::Record => Def::Record,
+        ItemKind::Union => Def::Union,
+        ItemKind::Enum => Def::Enum,
+        ItemKind::Protocol => Def::Protocol,
+        ItemKind::Actor => Def::Kind,
+        ItemKind::Scene => Def::Scene,
+        ItemKind::Pool => Def::Pool,
+        ItemKind::Table => Def::Table,
+        ItemKind::Rng => Def::Rng,
+        ItemKind::Raster => Def::Raster,
+        ItemKind::Sprite => Def::Asset(AssetKind::Sprite),
+        ItemKind::Tiles | ItemKind::Animtiles => Def::Asset(AssetKind::Tiles),
+        ItemKind::Palette => Def::Asset(AssetKind::Palette),
+        ItemKind::Song => Def::Asset(AssetKind::Song),
+        ItemKind::Map => Def::Asset(AssetKind::Map),
+        ItemKind::Picture => Def::Asset(AssetKind::Picture),
+        ItemKind::Font => Def::Asset(AssetKind::Font),
+        ItemKind::Sfx => Def::Asset(AssetKind::Sfx),
+        _ => return None,
+    })
+}
+
+/// The names top-level item `item` declares, a `use` none: one, or for
+/// `sfx a b c` several.
+pub(crate) fn declared_names<'a>(item: &Item<'a>) -> Vec<Name<'a>> {
+    if item.kind == ItemKind::Use || item_def(item).is_none() {
+        return Vec::new();
+    }
+    if item.kind == ItemKind::Sfx {
+        return item.item_words().into_iter().skip(1).collect();
+    }
+    item.name().into_iter().collect()
 }

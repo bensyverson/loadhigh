@@ -138,15 +138,13 @@ fn a_proc_in_a_hole_of_a_top_level_let_is_refused_once() {
     );
 }
 
-/// A task in a hole of a top-level `let` stays D-LET-NOT-CONSTANT, as it
-/// was before holes were skipped (question 156).
+/// A task in a hole of a top-level `let` is D-TASK-WITHOUT-AWAIT, as in a
+/// body (question 156, ruled 2026-11-11: it was D-LET-NOT-CONSTANT).
 #[test]
-fn a_task_in_a_hole_of_a_top_level_let_is_still_let_not_constant() {
+fn a_task_in_a_hole_of_a_top_level_let_is_task_without_await() {
     let got = names("task t() -> u8 {\n  wait 1\n  return 1\n}\nlet T = \"{t()}\"\n");
     assert!(
-        got.len() == 1
-            && got[0].starts_with("D-LET-NOT-CONSTANT :5:")
-            && got[0].contains("cannot read task t (t())"),
+        got.len() == 1 && got[0].starts_with("D-TASK-WITHOUT-AWAIT :5:"),
         "got {got:#?}"
     );
 }
