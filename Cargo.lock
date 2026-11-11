@@ -117,9 +117,12 @@ name = "ldh-interp"
 version = "0.1.0"
 dependencies = [
  "ldh-check",
+ "ldh-diag",
  "ldh-ir",
+ "ldh-syntax",
  "ldh-tables",
  "ldh-target",
+ "serde_json",
 ]
 
 [[package]]

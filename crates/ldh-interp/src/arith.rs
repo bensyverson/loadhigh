@@ -1,0 +1,154 @@
+//! The arithmetic of values over ldh-tables' primitives (04 ▸ 6): literals
+//! taking their context's type, folding, shifts and saturation.
+
+use ldh_syntax::ast;
+use ldh_tables::{BinOp, SatOp, Scalar, Value, shl, shr};
+
+use crate::error::{DebugCheck, Fault, R, Unsupported};
+use crate::value::{Val, to_scalar};
+
+/// The value of an integer literal's text: decimal, `0x` or `0b`, with `_`.
+pub fn int_literal(text: &str) -> Option<i64> {
+    let t = text.replace('_', "");
+    if let Some(h) = t.strip_prefix("0x") {
+        i64::from_str_radix(h, 16).ok()
+    } else if let Some(b) = t.strip_prefix("0b") {
+        i64::from_str_radix(b, 2).ok()
+    } else {
+        t.parse().ok()
+    }
+}
+
+/// The name a pattern binds, when it is a plain name.
+pub fn binder<'a>(p: &ast::Pattern<'a>) -> Option<&'a str> {
+    match p.shape() {
+        ast::PatternShape::Path { path, subs: None } if path.len() == 1 => Some(path[0].text),
+        _ => None,
+    }
+}
+
+/// The ldh-tables operator for a syntax operator that converts both
+/// operands to a common type.
+pub fn table_op(op: ast::BinOp) -> Option<BinOp> {
+    use ast::BinOp as S;
+    Some(match op {
+        S::Add => BinOp::Add,
+        S::Sub => BinOp::Sub,
+        S::Mul => BinOp::Mul,
+        S::Div => BinOp::Div,
+        S::Rem => BinOp::Rem,
+        S::Lt => BinOp::Lt,
+        S::Le => BinOp::Le,
+        S::Gt => BinOp::Gt,
+        S::Ge => BinOp::Ge,
+        S::Eq => BinOp::Eq,
+        S::Ne => BinOp::Ne,
+        S::BitAnd => BinOp::BitAnd,
+        S::BitOr => BinOp::BitOr,
+        S::BitXor => BinOp::BitXor,
+        _ => return None,
+    })
+}
+
+/// Two literals folded to their exact value (04 ▸ 6: on literals alone an
+/// operation is exact).
+fn fold(op: BinOp, a: i64, b: i64) -> R<Val<'static>> {
+    let cmp = |c: bool| Ok(Val::Num(Value::bool(c)));
+    Ok(Val::IntLit(match op {
+        BinOp::Add => a + b,
+        BinOp::Sub => a - b,
+        BinOp::Mul => a * b,
+        BinOp::Div | BinOp::Rem if b == 0 => return Err(DebugCheck::DivisionByZero.into()),
+        BinOp::Div => a / b,
+        BinOp::Rem => a % b,
+        BinOp::BitAnd => a & b,
+        BinOp::BitOr => a | b,
+        BinOp::BitXor => a ^ b,
+        BinOp::Lt => return cmp(a < b),
+        BinOp::Le => return cmp(a <= b),
+        BinOp::Gt => return cmp(a > b),
+        BinOp::Ge => return cmp(a >= b),
+        BinOp::Eq => return cmp(a == b),
+        BinOp::Ne => return cmp(a != b),
+    }))
+}
+
+/// Two numbers as values of one operation: a literal takes the other
+/// operand's type, and a fixed-point literal is `px` beside a `px` and `fx`
+/// otherwise (04 ▸ 6).
+pub fn typed_pair(a: &Val<'_>, b: &Val<'_>, at: &str) -> R<(Value, Value)> {
+    let fixed_ty = |other: &Val<'_>| match other {
+        Val::Num(n) if n.ty() == Scalar::Px => Scalar::Px,
+        _ => Scalar::Fx,
+    };
+    Ok(match (a, b) {
+        (Val::Num(x), Val::Num(y)) => (*x, *y),
+        (Val::Num(x), Val::IntLit(_)) => (*x, to_scalar(b, x.ty(), at)?),
+        (Val::IntLit(_), Val::Num(y)) => (to_scalar(a, y.ty(), at)?, *y),
+        (Val::FixedLit(_), _) => {
+            let t = fixed_ty(b);
+            let y = match b {
+                Val::Num(y) => *y,
+                _ => to_scalar(b, t, at)?,
+            };
+            (to_scalar(a, t, at)?, y)
+        }
+        (_, Val::FixedLit(_)) => {
+            let (y, x) = typed_pair(b, a, at)?;
+            (x, y)
+        }
+        _ => return Err(Unsupported::new("operands that are not numbers", at).into()),
+    })
+}
+
+/// `a op b` for values, by 04 ▸ 6.
+pub fn arith<'a>(op: BinOp, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>> {
+    match (a, b) {
+        (Val::IntLit(x), Val::IntLit(y)) => fold(op, *x, *y),
+        (Val::Vec2(ax, ay), Val::Vec2(bx, by)) => {
+            let x = ldh_tables::binop(op, *ax, *bx).map_err(|e| Fault::arith(e, at))?;
+            let y = ldh_tables::binop(op, *ay, *by).map_err(|e| Fault::arith(e, at))?;
+            Ok(match op {
+                BinOp::Eq => Val::Num(Value::bool(x.raw() == 1 && y.raw() == 1)),
+                BinOp::Ne => Val::Num(Value::bool(x.raw() == 1 || y.raw() == 1)),
+                _ => Val::Vec2(x, y),
+            })
+        }
+        (Val::Vec2(x, y), s) | (s, Val::Vec2(x, y)) => {
+            let (x, s1) = typed_pair(&Val::Num(*x), s, at)?;
+            let (y, s2) = typed_pair(&Val::Num(*y), s, at)?;
+            let x = ldh_tables::binop(op, x, s1).map_err(|e| Fault::arith(e, at))?;
+            let y = ldh_tables::binop(op, y, s2).map_err(|e| Fault::arith(e, at))?;
+            // The component type stays the v2's: `pos + d * 16` is a v2.
+            Ok(Val::Vec2(x, y))
+        }
+        (Val::Actor(x), Val::Actor(y)) if matches!(op, BinOp::Eq | BinOp::Ne) => {
+            Ok(Val::Num(Value::bool((x == y) == (op == BinOp::Eq))))
+        }
+        _ => {
+            let (x, y) = typed_pair(a, b, at)?;
+            ldh_tables::binop(op, x, y)
+                .map(Val::Num)
+                .map_err(|e| Fault::arith(e, at))
+        }
+    }
+}
+
+/// `a +| b` and `a -| b` (04 ▸ 6, saturating).
+pub fn saturate<'a>(op: SatOp, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>> {
+    let (x, y) = typed_pair(a, b, at)?;
+    ldh_tables::saturating(op, x, y)
+        .map(Val::Num)
+        .map_err(|e| Fault::arith(e, at))
+}
+
+/// `v << n` or `v >> n`: the left operand's type (04 ▸ 6, shifts).
+pub fn shift<'a>(left: bool, v: &Val<'a>, n: i64, at: &str) -> R<Val<'a>> {
+    let n = u32::try_from(n).map_err(|_| Unsupported::new("a negative shift count", at))?;
+    match v {
+        Val::Num(x) => Ok(Val::Num(if left { shl(*x, n) } else { shr(*x, n) })),
+        Val::IntLit(x) if left => Ok(Val::IntLit(x << n.min(62))),
+        Val::IntLit(x) => Ok(Val::IntLit(x >> n.min(63))),
+        _ => Err(Unsupported::new("a shift of a value that is not an integer", at).into()),
+    }
+}

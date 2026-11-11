@@ -157,3 +157,7 @@ In `scripts/ldh_grammar_check.py`, `_parse(parser, "score", "expr")` returns a b
 ## 2026-11-11 — `ldh_check::check` drops identical diagnostics, so a test cannot see one reported twice
 
 `crates/ldh-check/src/lib.rs` sorts the diagnostics and calls `dedup()`, so a rule that reports the same diagnostic twice (say, a value typed twice) passes any test of its output. A test meant to catch double reporting passed with the guard it tested removed (leaf `MhSE3w`, `literal_locals.rs ▸ steps_keep`'s truncate): only a diagnostic whose text differs between the two reports can show it. Prove such a guard by mutation, and expect it may be unobservable.
+
+## 2026-11-11 — A `Pattern` has no words of its own
+
+In ldh-syntax, a `let`/`for` pattern's name is in a `Path` child, so `pattern.0.words()` is empty and reads as "no binder": `for k in ms` looked like a destructuring pattern to the interpreter. Read a binder with `Pattern::shape()` (`PatternShape::Path { path, subs: None }`), as `crates/ldh-interp/src/arith.rs` ▸ `binder` does.
