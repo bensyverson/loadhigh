@@ -1,0 +1,6 @@
+actor Shot 8x8 {
+  vel: v2
+}
+task spiral(into: pool Shot, from: v2, n: u8) {
+  spawn Shot(pos: from) in into
+}

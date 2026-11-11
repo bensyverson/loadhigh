@@ -1,0 +1,3 @@
+sprite lead 32x32 from "pulse.png" (rest, sing)
+  part hat (bare, wide)
+sprite other 8x8 (a)

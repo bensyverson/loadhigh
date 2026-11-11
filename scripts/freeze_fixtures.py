@@ -16,7 +16,7 @@ its section of fixtures/MANIFEST.json (the counts) is rewritten. fixtures/README
 documents the format and provenance; it holds no counts and is not written here.
 
 parse: spikes/s4/*.ldh, every ```ldh block in project/design/*.md, and every
-check_code input in scripts/test_ldh_grammar_check.py that a test expects to
+check_code input in scripts/test_ldh_grammar_*.py that a test expects to
 pass. Each is checked with ldh_grammar_check.check_code first; one that fails is
 printed and left out, and the run exits 1.
 
@@ -47,7 +47,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 FIXTURES = os.path.join(REPO, "fixtures")
 S2 = os.path.join(REPO, "spikes", "s2")
-TEST_FILE = os.path.join(HERE, "test_ldh_grammar_check.py")
 BUTTONS = ["a", "b", "select", "start", "right", "left", "up", "down"]  # interp.BUTTONS' order
 
 _CODE = re.compile(r"^D-[A-Z0-9]+(?:-[A-Z0-9]+)*$")
@@ -68,8 +67,8 @@ class Record:
     """One check_code call made by a test: its input, its result, and what the
     test then asserted about the result (logged by RecordedStr)."""
 
-    def __init__(self, test, code, message):
-        self.test, self.code, self.message = test, code, message
+    def __init__(self, test, code, message, source=None):
+        self.test, self.code, self.message, self.source = test, code, message, source
         self.contains = []   # (needle, result of `needle in message`)
         self.prefixes = []   # (prefix, result of message.startswith(prefix))
 
@@ -118,6 +117,13 @@ def expectation(rec):
         "lacks": lacks,
         "checker_message": str.__str__(rec.message),
     }
+
+
+def grammar_test_files(directory):
+    """Every `test_ldh_grammar_*.py` in `directory`, by name: the files whose tests
+    call the grammar checker and so supply fixtures."""
+    return sorted(os.path.join(directory, f) for f in os.listdir(directory)
+                  if re.fullmatch(r"test_ldh_grammar_\w+\.py", f))
 
 
 def case_names(tests):
@@ -254,39 +260,42 @@ def write_rows_json(path, obj):
 # ---- syntax: parse and diagnostics --------------------------------------------
 
 def record_checker_tests(gc):
-    """Run the grammar checker's suite with check_code wrapped; return every call a
-    test made directly, as Records in call order. Exits if the suite fails."""
+    """Run every grammar test file's suite with check_code wrapped; return every call
+    a test made directly, as Records in call order. Exits if a suite fails."""
     sys.path.insert(0, HERE)
-    tests = importlib.import_module("test_ldh_grammar_check")
-    if tests.gc is not gc:
-        raise SystemExit("test_ldh_grammar_check imported a second ldh_grammar_check")
+    files = grammar_test_files(HERE)
+    modules = {os.path.realpath(f): importlib.import_module(os.path.basename(f)[:-3]) for f in files}
+    for path, mod in modules.items():
+        if mod.gc is not gc:
+            raise SystemExit(f"{mod.__name__} imported a second ldh_grammar_check")
     original, records, current = gc.check_code, [], [None]
-    test_file = os.path.realpath(TEST_FILE)
 
     def check_code(parser, code):
         msg = original(parser, code)
-        if os.path.realpath(sys._getframe(1).f_code.co_filename) != test_file:
+        caller = os.path.realpath(sys._getframe(1).f_code.co_filename)
+        if caller not in modules:
             return msg   # main() or another helper of the checker, not a test's own call
-        rec = Record(current[0], code, msg)
+        rec = Record(current[0], code, msg, source=rel(caller))
         records.append(rec)
         return None if msg is None else RecordedStr(msg, rec)
 
     class Result(unittest.TextTestResult):
         def startTest(self, test):
-            current[0] = test.id().removeprefix("test_ldh_grammar_check.")
+            current[0] = test.id().partition(".")[2]
             super().startTest(test)
 
     gc.check_code = check_code
     try:
-        suite = unittest.defaultTestLoader.loadTestsFromModule(tests)
+        suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromModule(m)
+                                   for m in modules.values())
         out = io.StringIO()
         result = unittest.TextTestRunner(stream=out, resultclass=Result, verbosity=0).run(suite)
     finally:
         gc.check_code = original
     if not result.wasSuccessful():
         sys.stderr.write(out.getvalue())
-        raise SystemExit("freeze: scripts/test_ldh_grammar_check.py fails; nothing frozen")
-    print(f"checker suite: {result.testsRun} tests, {len(records)} check_code calls recorded")
+        raise SystemExit("freeze: a scripts/test_ldh_grammar_*.py suite fails; nothing frozen")
+    print(f"grammar suites: {len(files)} files, {result.testsRun} tests, {len(records)} check_code calls recorded")
     return records
 
 
@@ -327,7 +336,7 @@ def freeze_syntax():
             n_ok += 1
         else:
             write(os.path.join(diag_dir, "checker", name + ".ldh"), rec.code)
-            checker_sidecars[name] = {"source": rel(TEST_FILE), **expectation(rec)}
+            checker_sidecars[name] = {"source": rec.source, **expectation(rec)}
             write_json(os.path.join(diag_dir, "checker", name + ".json"), checker_sidecars[name])
 
     errors = os.path.join(REPO, "spikes", "s6", "errors")

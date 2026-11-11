@@ -1,0 +1,6 @@
+proc p() {
+  goto Options seamless
+}
+proc p() {
+  goto Options
+}

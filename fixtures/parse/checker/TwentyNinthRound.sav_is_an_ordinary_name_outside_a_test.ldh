@@ -1,0 +1,4 @@
+proc p() {
+  let sav = 3
+  let sram = sav
+}

@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_thirty_third.py",
+  "test": "ThirtyThirdRound.test_a_rule_without_its_colon_is_refused",
+  "code": "D-SYNTAX",
+  "line": 1,
+  "column": 31,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:31: D-SYNTAX: unexpected `i`; expected one of $END, AMPERSAND, AS, AS_BANG, AT, AXIS, CHOICE, CIRCUMFLEX"
+}

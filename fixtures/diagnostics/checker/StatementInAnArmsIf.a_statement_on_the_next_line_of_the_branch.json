@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_arm_statement.py",
+  "test": "StatementInAnArmsIf.test_a_statement_on_the_next_line_of_the_branch",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "5:9: D-STATEMENT-IN-ARM: break starts a statement; an if standing as a match arm's body is an expression, and its branches are values; make the arm a block: => { if … { break … } }"
+}

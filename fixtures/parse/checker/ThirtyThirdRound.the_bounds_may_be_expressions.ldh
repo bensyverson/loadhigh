@@ -1,0 +1,1 @@
+let T: u8[8] = [for k in N - 8..N: k * 2 + 1]

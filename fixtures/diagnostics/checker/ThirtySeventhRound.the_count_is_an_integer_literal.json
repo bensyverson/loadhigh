@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_thirty_seventh.py",
+  "test": "ThirtySeventhRound.test_the_count_is_an_integer_literal",
+  "code": "D-SYNTAX",
+  "line": 2,
+  "column": 30,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:30: D-SYNTAX: unexpected `n`; expected INT"
+}

@@ -1,0 +1,4 @@
+proc p() {
+  var part = 3
+  part = part + 1
+}

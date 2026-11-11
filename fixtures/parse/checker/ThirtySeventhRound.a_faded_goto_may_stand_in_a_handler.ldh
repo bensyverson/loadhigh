@@ -1,0 +1,3 @@
+scene Stage {
+  on press select { goto Options seamless fade 4 }
+}

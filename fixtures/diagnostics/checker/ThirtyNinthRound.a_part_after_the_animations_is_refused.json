@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_thirty_ninth.py",
+  "test": "ThirtyNinthRound.test_a_part_after_the_animations_is_refused",
+  "code": "D-SYNTAX",
+  "line": 4,
+  "column": 1,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "4:1: D-SYNTAX: unexpected `part`; expected one of $END, ACTOR, ANIMTILES, ASM, ENUM, FN, FONT, GAME"
+}

@@ -1,0 +1,3 @@
+scene Play {
+  voices = 3
+}

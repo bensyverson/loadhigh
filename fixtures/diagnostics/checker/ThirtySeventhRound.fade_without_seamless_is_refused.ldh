@@ -1,0 +1,3 @@
+proc p() {
+  goto Options fade 4
+}

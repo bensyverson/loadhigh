@@ -96,6 +96,31 @@ class CaseNames(unittest.TestCase):
         self.assertEqual(ff.design_block_name("/r/project/design/01-language.md", 42), "01-language.L42")
 
 
+class GrammarTestFiles(unittest.TestCase):
+    def test_every_grammar_test_file_is_listed_in_name_order(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            for name in ["test_ldh_grammar_check.py", "test_ldh_grammar_b_round.py",
+                         "test_ldh_grammar_a_round.py", "test_freeze_fixtures.py",
+                         "test_rv12_probes.py", "ldh_grammar_check.py", "test_ldh_grammar_x.txt"]:
+                pathlib.Path(d, name).write_text("", encoding="utf-8")
+            self.assertEqual(ff.grammar_test_files(d), [
+                os.path.join(d, "test_ldh_grammar_a_round.py"),
+                os.path.join(d, "test_ldh_grammar_b_round.py"),
+                os.path.join(d, "test_ldh_grammar_check.py"),
+            ])
+
+    def test_the_scripts_folder_includes_the_first_file_and_a_later_round(self):
+        names = [os.path.basename(p) for p in ff.grammar_test_files(ff.HERE)]
+        self.assertIn("test_ldh_grammar_check.py", names)
+        self.assertIn("test_ldh_grammar_twenty_eighth.py", names)
+
+    def test_a_record_names_the_file_its_test_lives_in(self):
+        rec = ff.Record("T.test_x", "x\n", "1:1: bad", source="scripts/test_ldh_grammar_a.py")
+        self.assertEqual(rec.source, "scripts/test_ldh_grammar_a.py")
+
+
 class KeyChanges(unittest.TestCase):
     def test_only_changes_are_listed_in_button_order(self):
         script = lambda t: {"a", "right"} if 2 <= t < 4 else set()  # noqa: E731

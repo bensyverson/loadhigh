@@ -1,0 +1,7 @@
+enum Look { bare, wide }
+fn f(l: Look) -> bool {
+  match l {
+    .bare => { return false }
+    .wide => true
+  }
+}

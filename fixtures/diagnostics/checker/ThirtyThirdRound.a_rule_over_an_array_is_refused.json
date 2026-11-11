@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_thirty_third.py",
+  "test": "ThirtyThirdRound.test_a_rule_over_an_array_is_refused",
+  "code": "D-SYNTAX",
+  "line": 1,
+  "column": 28,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:28: D-SYNTAX: unexpected `:`; expected one of AMPERSAND, CIRCUMFLEX, VBAR, __ANON_3"
+}

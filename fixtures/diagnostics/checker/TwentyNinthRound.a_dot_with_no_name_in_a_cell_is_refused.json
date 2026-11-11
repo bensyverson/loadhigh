@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_twenty_ninth.py",
+  "test": "TwentyNinthRound.test_a_dot_with_no_name_in_a_cell_is_refused",
+  "code": "D-SYNTAX",
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "4:14: D-SYNTAX: unexpected end of line; expected IDENT"
+}

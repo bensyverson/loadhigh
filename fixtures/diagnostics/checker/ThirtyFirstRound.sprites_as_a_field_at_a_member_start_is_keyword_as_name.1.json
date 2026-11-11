@@ -1,0 +1,12 @@
+{
+  "source": "scripts/test_ldh_grammar_thirty_first.py",
+  "test": "ThirtyFirstRound.test_sprites_as_a_field_at_a_member_start_is_keyword_as_name",
+  "code": "D-KEYWORD-AS-NAME",
+  "line": 2,
+  "column": 3,
+  "contains": [
+    "rename the field"
+  ],
+  "lacks": [],
+  "checker_message": "2:3: D-KEYWORD-AS-NAME: sprites starts a scene's sprite setting, sprites cycle here; rename the field"
+}

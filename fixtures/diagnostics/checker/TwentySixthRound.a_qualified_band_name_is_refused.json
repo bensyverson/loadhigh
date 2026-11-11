@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_twenty_sixth.py",
+  "test": "TwentySixthRound.test_a_qualified_band_name_is_refused",
+  "code": "D-SYNTAX",
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "5:15: D-SYNTAX: unexpected `.`; expected one of RBRACE, TERM"
+}

@@ -1,0 +1,4 @@
+scene Play {
+  sprites cycle keep Ship,
+    Boss
+}

@@ -1,0 +1,12 @@
+{
+  "source": "scripts/test_ldh_grammar_twenty_eighth.py",
+  "test": "TwentyEighthRound.test_struct_after_another_item_is_record_spelling",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [
+    "2:1: D-RECORD-SPELLING"
+  ],
+  "lacks": [],
+  "checker_message": "2:1: D-RECORD-SPELLING: struct is not a declaration in LoadHigh; write record Stats"
+}

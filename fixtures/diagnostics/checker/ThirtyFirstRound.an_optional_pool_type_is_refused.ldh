@@ -1,0 +1,2 @@
+proc cull(into: pool Actor?) {
+}

@@ -1,0 +1,5 @@
+scene Title {
+}
+test t "x" in Title {
+  screen "a.png" masking sprites, hud
+}

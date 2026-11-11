@@ -1,0 +1,2 @@
+record R { voices: u8, all: u8 }
+var voices: u8 = 4

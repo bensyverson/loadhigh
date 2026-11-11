@@ -1,0 +1,4 @@
+union Action { Fight(target: u8), Fire, Heal(target: u8), Run }
+fn f(a: Action) -> bool {
+  return a is Fire
+}

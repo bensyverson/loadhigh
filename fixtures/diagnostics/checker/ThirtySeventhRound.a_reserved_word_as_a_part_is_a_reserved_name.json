@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_thirty_seventh.py",
+  "test": "ThirtySeventhRound.test_a_reserved_word_as_a_part_is_a_reserved_name",
+  "code": "D-RESERVED-NAME",
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:54: D-RESERVED-NAME: `song` is a reserved word; rename it"
+}

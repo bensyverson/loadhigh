@@ -1,0 +1,4 @@
+let recycle = 3
+proc p(recycle: u8) {
+  let n = recycle + 1
+}

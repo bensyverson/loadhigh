@@ -1,0 +1,12 @@
+{
+  "source": "scripts/test_ldh_grammar_twenty_eighth.py",
+  "test": "TwentyEighthRound.test_three_dots_where_no_range_stands_are_range_spelling",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [
+    "2:5: D-RANGE-SPELLING"
+  ],
+  "lacks": [],
+  "checker_message": "2:5: D-RANGE-SPELLING: ... is spelled ..= in LoadHigh"
+}

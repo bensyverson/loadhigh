@@ -1,0 +1,1 @@
+record R { sprites: u8, cycle: u8, keep: u8 }

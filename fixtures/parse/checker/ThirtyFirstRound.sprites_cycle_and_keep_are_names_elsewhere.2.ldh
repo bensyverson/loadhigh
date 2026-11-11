@@ -1,0 +1,5 @@
+scene Play {
+  every frame {
+    sprites = 3
+  }
+}

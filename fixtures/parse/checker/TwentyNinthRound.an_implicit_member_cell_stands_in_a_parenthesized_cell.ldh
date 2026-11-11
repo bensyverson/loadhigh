@@ -1,0 +1,5 @@
+enum Dir { up, down, left, right }
+record Foe { hp: u8, facing: Dir }
+table foes: Foe (hp, facing) {
+  SLIME: 12 (.left)
+}

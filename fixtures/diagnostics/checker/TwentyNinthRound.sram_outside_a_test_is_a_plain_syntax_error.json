@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_twenty_ninth.py",
+  "test": "TwentyNinthRound.test_sram_outside_a_test_is_a_plain_syntax_error",
+  "code": "D-SYNTAX",
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:8: D-SYNTAX: unexpected `\"x.sav\"`; expected one of COMMA, DOT, EQUAL, LPAR, LSQB, RPAR, SAT_ADD_EQ, SAT_SUB_EQ"
+}

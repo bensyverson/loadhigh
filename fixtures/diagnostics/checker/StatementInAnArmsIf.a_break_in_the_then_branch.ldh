@@ -1,0 +1,8 @@
+proc p(x: u8, y: u8) {
+  loop {
+    match x {
+      2 => if y > 1 { break }
+      _ => {}
+    }
+  }
+}

@@ -1,0 +1,5 @@
+proc p() {
+  let voices = 3
+  let all = 1
+  voices = all + 4
+}

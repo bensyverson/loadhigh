@@ -54,7 +54,7 @@ fn depth(root: &SyntaxNode) -> usize {
     let mut stack = vec![(root, 1)];
     while let Some((node, d)) = stack.pop() {
         deepest = deepest.max(d);
-        for child in &node.children {
+        for child in node.children() {
             if let SyntaxElement::Node(n) = child {
                 stack.push((n, d + 1));
             }

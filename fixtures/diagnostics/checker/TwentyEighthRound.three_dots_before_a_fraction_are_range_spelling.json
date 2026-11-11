@@ -1,0 +1,12 @@
+{
+  "source": "scripts/test_ldh_grammar_twenty_eighth.py",
+  "test": "TwentyEighthRound.test_three_dots_before_a_fraction_are_range_spelling",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [
+    "2:13: D-RANGE-SPELLING"
+  ],
+  "lacks": [],
+  "checker_message": "2:13: D-RANGE-SPELLING: ... is spelled ..= in LoadHigh"
+}

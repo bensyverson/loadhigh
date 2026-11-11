@@ -286,6 +286,105 @@ fn second_templates_render_08_also_examples() {
     assert!(seen >= 2, "D-EXCLUSIVITY and D-UNKNOWN-NAME carry one");
 }
 
+/// Whether the code span after a row's "also" is a whole second wording of the
+/// message, not an aside naming one more place the code fires (`also `with``,
+/// `also `var g (g)``). A wording says something about its subject, so it has a
+/// verb of the kind the catalog's messages use; an aside is a name or a
+/// fragment of the first wording.
+fn is_second_wording(span: &str) -> bool {
+    const VERBS: &[&str] = &[
+        " is ",
+        " are ",
+        " has ",
+        " does ",
+        " names ",
+        " starts ",
+        " formats ",
+        " passes ",
+    ];
+    let padded = format!(" {span} ");
+    VERBS.iter().any(|v| padded.contains(v))
+}
+
+/// The codes whose 08 row gives a second wording that the catalog has no
+/// second template for, as `CODE (08 line N)`, over the rows of `text`.
+fn unmodeled_second_wordings(text: &str) -> Vec<String> {
+    text.lines()
+        .enumerate()
+        .filter(|(_, line)| line.starts_with('|'))
+        .filter_map(|(i, line)| {
+            let row = table_row(i + 1, line)?;
+            let code = Code::from_name(&row.name)?;
+            let span = also_span(line)?;
+            (is_second_wording(&span) && code.also_template().is_none())
+                .then(|| format!("{} (08 line {})", row.name, row.line))
+        })
+        .collect()
+}
+
+/// Second wordings 08 gives that the catalog does not model, pinned as of
+/// 2026-11-11; a code leaves this list in the commit that gives it a second
+/// template, and the test fails on a stale entry as on a new gap.
+const UNMODELED_SECOND_WORDINGS: &[&str] = &[
+    // `loop in proc scan has no bound`, the same message with `loop` for
+    // `while`: a second wording the catalog's one template does not render.
+    "D-LOOP-UNBOUNDED (08 line 32)",
+];
+
+#[test]
+fn every_second_wording_in_08_has_a_second_template() {
+    let found = unmodeled_second_wordings(&design_08());
+    assert_eq!(
+        found, UNMODELED_SECOND_WORDINGS,
+        "08 rows with a second wording and no also_template (left), against the pinned list (right)"
+    );
+}
+
+#[test]
+fn an_aside_after_also_is_not_a_second_wording() {
+    for aside in [
+        "with",
+        "map",
+        "settile",
+        "enum Dir",
+        "sprites cycle",
+        "var g (g)",
+        "proc rand (rand(0, 3))",
+        "the outer local x",
+        "unexpected end of line",
+    ] {
+        assert!(!is_second_wording(aside), "{aside}");
+    }
+    for wording in [
+        "hurt is not declared",
+        "loop in proc scan has no bound",
+        "emit Scored passes bool as value 1, and the emit at :40 passes u16",
+        "scene Race names band road twice, at :40 and :41",
+    ] {
+        assert!(is_second_wording(wording), "{wording}");
+    }
+}
+
+#[test]
+fn a_second_wording_for_a_code_without_a_template_is_found() {
+    // A constructed 08: D-AWAIT-NOT-TASK has no second template, so a second
+    // wording on its row is a gap, and an aside on it is not.
+    let wording = "| D-AWAIT-NOT-TASK | `await on proc control()` (also `await on fn tick() is a call, not a task`) | `drop the await` | x |";
+    let aside =
+        "| D-AWAIT-NOT-TASK | `await on proc control()` (also `with`) | `drop the await` | x |";
+    assert_eq!(
+        unmodeled_second_wordings(wording),
+        ["D-AWAIT-NOT-TASK (08 line 1)"]
+    );
+    assert!(unmodeled_second_wordings(aside).is_empty());
+}
+
+#[test]
+fn a_second_wording_for_a_code_with_a_template_is_not_a_gap() {
+    let row = "| D-UNKNOWN-NAME | `hurt is not declared; nearest: hurt_t` (also `hurt is not declared`) | `r` | x |";
+    assert!(unmodeled_second_wordings(row).is_empty());
+}
+
 #[test]
 fn every_example_argument_fills_a_hole() {
     for &code in Code::ALL {

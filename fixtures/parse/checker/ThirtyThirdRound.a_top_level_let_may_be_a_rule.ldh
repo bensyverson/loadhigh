@@ -1,0 +1,1 @@
+let SWAY: i8[1296] = [for i in 0..1296: sway_at(i)]

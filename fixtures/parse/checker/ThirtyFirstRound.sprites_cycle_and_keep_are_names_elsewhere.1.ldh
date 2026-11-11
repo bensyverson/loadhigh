@@ -1,0 +1,7 @@
+proc p() {
+  let sprites = 3
+  let cycle = 1
+  let keep = 2
+  x = cycle + keep
+  sprites = 4
+}

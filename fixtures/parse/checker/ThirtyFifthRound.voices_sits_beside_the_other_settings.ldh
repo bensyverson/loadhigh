@@ -1,0 +1,8 @@
+scene Play {
+  map stage1
+  hud bottom 2
+  sprites cycle
+  voices all
+  score: u16 = 0
+  every frame { score += 1 }
+}

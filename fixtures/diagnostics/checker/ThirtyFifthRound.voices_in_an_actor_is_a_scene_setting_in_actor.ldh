@@ -1,0 +1,3 @@
+actor Ship 16x16 {
+  voices all
+}

@@ -9,6 +9,11 @@ use crate::token::{Token, TokenKind};
 #[derive(Clone, PartialEq, Eq)]
 pub struct SyntaxNode {
     pub kind: NodeKind,
+    /// The node's elements in source order. Read it, never mutate it: the
+    /// cached `first` and `last` tokens below are computed from it when the
+    /// builder closes the node, so a push, removal or reorder through this
+    /// public field leaves them stale and silently wrong. Prefer
+    /// [`SyntaxNode::children`], the read-only view.
     pub children: Vec<SyntaxElement>,
     /// The first and last significant tokens under the node, which the
     /// builder records as it closes the node: every pass keys nodes by
@@ -71,6 +76,11 @@ impl SyntaxNode {
             }
         }
         out
+    }
+
+    /// The node's elements, tokens and child nodes, in source order.
+    pub fn children(&self) -> &[SyntaxElement] {
+        &self.children
     }
 
     /// The node's child nodes.

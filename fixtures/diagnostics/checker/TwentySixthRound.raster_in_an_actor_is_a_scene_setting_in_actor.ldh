@@ -1,0 +1,6 @@
+raster road scroll.x {
+  lines 0..144: 0
+}
+actor Ship 16x16 {
+  raster road
+}

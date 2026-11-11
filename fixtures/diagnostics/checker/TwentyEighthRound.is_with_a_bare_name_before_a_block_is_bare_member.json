@@ -1,0 +1,12 @@
+{
+  "source": "scripts/test_ldh_grammar_twenty_eighth.py",
+  "test": "TwentyEighthRound.test_is_with_a_bare_name_before_a_block_is_bare_member",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [
+    "3:11: D-BARE-MEMBER"
+  ],
+  "lacks": [],
+  "checker_message": "3:11: D-BARE-MEMBER: Fire after is names a variant, written .Fire; a bare name is never a member or variant"
+}

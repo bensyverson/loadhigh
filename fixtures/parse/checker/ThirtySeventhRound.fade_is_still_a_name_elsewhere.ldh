@@ -1,0 +1,4 @@
+proc p() {
+  let fade = 3
+  x = fade + 1
+}

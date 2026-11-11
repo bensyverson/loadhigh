@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_twenty_eighth.py",
+  "test": "TwentyEighthRound.test_a_dot_touching_a_contextual_keyword_is_still_a_field_access",
+  "code": "D-KEYWORD-AS-NAME",
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:9: D-KEYWORD-AS-NAME: dialog starts a dialog box, await dialog lines here; rename the variable"
+}

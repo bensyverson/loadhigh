@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_thirty_third.py",
+  "test": "ThirtyThirdRound.test_a_rule_binds_one_name_not_a_pattern",
+  "code": "D-SYNTAX",
+  "line": 1,
+  "column": 21,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:21: D-SYNTAX: unexpected `(`; expected IDENT"
+}

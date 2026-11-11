@@ -1,0 +1,1 @@
+var grid: u8[144] = [for i in 0..144: 0]

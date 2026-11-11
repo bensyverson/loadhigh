@@ -1,0 +1,5 @@
+actor A 8x8 {
+  on press a {
+    anim = 3
+  }
+}

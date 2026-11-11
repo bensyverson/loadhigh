@@ -1,0 +1,3 @@
+actor Ship 16x16 {
+  voices: u8 = 0
+}

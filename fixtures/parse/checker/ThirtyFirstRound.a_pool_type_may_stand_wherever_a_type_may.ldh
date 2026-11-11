@@ -1,0 +1,3 @@
+proc p() {
+  let q: pool Shot = shots
+}

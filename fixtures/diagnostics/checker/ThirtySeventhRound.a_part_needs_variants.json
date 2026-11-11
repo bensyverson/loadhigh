@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_thirty_seventh.py",
+  "test": "ThirtySeventhRound.test_a_part_needs_variants",
+  "code": "D-SYNTAX",
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:59: D-SYNTAX: unexpected `)`; expected IDENT"
+}

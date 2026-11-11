@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_thirty_seventh.py",
+  "test": "ThirtySeventhRound.test_fade_needs_a_count",
+  "code": "D-SYNTAX",
+  "line": 2,
+  "column": 29,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:29: D-SYNTAX: unexpected end of line; expected INT"
+}

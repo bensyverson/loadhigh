@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_thirty_fifth.py",
+  "test": "ThirtyFifthRound.test_all_stands_alone_after_voices",
+  "code": "D-SYNTAX",
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:13: D-SYNTAX: unexpected `,`; expected one of RBRACE, TERM"
+}

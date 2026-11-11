@@ -1,0 +1,4 @@
+proc f() {
+  let struct = 3
+  step(struct)
+}

@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_thirty_ninth.py",
+  "test": "ThirtyNinthRound.test_a_semicolon_before_a_part_still_ends_the_sprite",
+  "code": "D-SYNTAX",
+  "line": 1,
+  "column": 50,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:50: D-SYNTAX: unexpected `part`; expected one of $END, ACTOR, ANIMTILES, ASM, ENUM, FN, FONT, GAME"
+}

@@ -1,0 +1,12 @@
+raster road scroll.x {
+  lines 0..144: 0
+}
+scene Play {
+  map stage1
+  hud top 2
+  raster road
+  sprites cycle
+  voices all
+  t: u8 = 0
+  every frame { t += 1 }
+}

@@ -1,0 +1,14 @@
+{
+  "source": "scripts/test_ldh_grammar_twenty_eighth.py",
+  "test": "TwentyEighthRound.test_a_mark_anywhere_else_is_a_syntax_error_printed_as_an_escape",
+  "code": "D-SYNTAX",
+  "line": null,
+  "column": null,
+  "contains": [
+    "`\\u{feff}`"
+  ],
+  "lacks": [
+    "﻿"
+  ],
+  "checker_message": "2:1: D-SYNTAX: unexpected `\\u{feff}`; expected one of $END, ACTOR, ANIMTILES, ASM, ENUM, FN, FONT, GAME"
+}

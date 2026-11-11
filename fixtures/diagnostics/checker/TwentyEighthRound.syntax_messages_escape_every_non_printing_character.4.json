@@ -1,0 +1,14 @@
+{
+  "source": "scripts/test_ldh_grammar_twenty_eighth.py",
+  "test": "TwentyEighthRound.test_syntax_messages_escape_every_non_printing_character",
+  "code": "D-SYNTAX",
+  "line": null,
+  "column": null,
+  "contains": [
+    "`\\u{a0}`"
+  ],
+  "lacks": [
+    " "
+  ],
+  "checker_message": "1:14: D-SYNTAX: unexpected `\\u{a0}`; expected one of $END, AMPERSAND, AS, AS_BANG, AT, AXIS, BACK, BIN"
+}

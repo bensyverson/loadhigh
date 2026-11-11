@@ -1,0 +1,2 @@
+let N = 8
+pool shots: Shot[N] recycle

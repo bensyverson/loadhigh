@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_thirty_first.py",
+  "test": "ThirtyFirstRound.test_an_optional_pool_type_is_refused",
+  "code": "D-SYNTAX",
+  "line": 1,
+  "column": 27,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:27: D-SYNTAX: unexpected `?`; expected one of $END, AMPERSAND, AT, AXIS, CHOICE, CIRCUMFLEX, COLON, COMMA"
+}

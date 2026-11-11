@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_thirty_ninth.py",
+  "test": "ThirtyNinthRound.test_a_later_part_on_its_own_line_still_needs_a_file",
+  "code": "D-SYNTAX",
+  "line": 3,
+  "column": 12,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "3:12: D-SYNTAX: unexpected `(`; expected FROM"
+}

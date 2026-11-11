@@ -1,0 +1,3 @@
+scene Play {
+  sprites: u8 = 0
+}

@@ -1,0 +1,5 @@
+proc cull(into: pool Actor) {
+  for b in into {
+    kill b
+  }
+}

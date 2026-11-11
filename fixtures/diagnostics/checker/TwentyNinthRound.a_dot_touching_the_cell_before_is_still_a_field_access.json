@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_twenty_ninth.py",
+  "test": "TwentyNinthRound.test_a_dot_touching_the_cell_before_is_still_a_field_access",
+  "code": "D-SYNTAX",
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "4:12: D-SYNTAX: unexpected `.`; expected one of BACK, BIN, CHAR, COMMA, FALSE, FIXED, HEX, IDENT"
+}

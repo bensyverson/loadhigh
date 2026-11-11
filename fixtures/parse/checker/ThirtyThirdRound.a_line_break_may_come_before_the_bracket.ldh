@@ -1,0 +1,2 @@
+let T: u8[4] = [for i in 0..4: f(i)
+]

@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_thirty_ninth.py",
+  "test": "ThirtyNinthRound.test_a_break_inside_a_part_still_ends_the_line",
+  "code": "D-SYNTAX",
+  "line": 2,
+  "column": 7,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:7: D-SYNTAX: unexpected end of line; expected IDENT"
+}

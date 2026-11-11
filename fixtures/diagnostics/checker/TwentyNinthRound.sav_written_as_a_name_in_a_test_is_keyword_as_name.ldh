@@ -1,0 +1,5 @@
+scene Title {
+}
+test t "loads" in Title {
+  sav = 1
+}

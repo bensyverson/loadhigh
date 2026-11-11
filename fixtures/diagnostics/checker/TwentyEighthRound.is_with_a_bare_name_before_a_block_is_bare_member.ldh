@@ -1,0 +1,4 @@
+union Action { Fight(target: u8), Fire, Heal(target: u8), Run }
+proc f(a: Action) {
+  if a is Fire { step() }
+}

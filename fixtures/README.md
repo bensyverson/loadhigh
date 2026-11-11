@@ -10,7 +10,7 @@ uv run --no-cache scripts/freeze_fixtures.py syntax   # parse/ and diagnostics/ 
 uv run --no-cache scripts/freeze_fixtures.py traces   # traces/ only
 ```
 
-Each run deletes the set's directory and writes it afresh, so a renamed test or a moved design block leaves no stale file. Re-run it after any change to `scripts/ldh.lark`, `scripts/ldh_grammar_check.py`, `scripts/test_ldh_grammar_check.py`, a design part's `ldh` blocks, the S4 corpus, S6's error programs, or the S2 interpreter, and review the diff: a changed fixture is a changed expectation.
+Each run deletes the set's directory and writes it afresh, so a renamed test or a moved design block leaves no stale file. Re-run it after any change to `scripts/ldh.lark`, `scripts/ldh_grammar_check.py`, `scripts/test_ldh_grammar_*.py`, a design part's `ldh` blocks, the S4 corpus, S6's error programs, or the S2 interpreter, and review the diff: a changed fixture is a changed expectation.
 
 **Counts live in [`MANIFEST.json`](MANIFEST.json)**, which the extractor writes: programs per parse set; per diagnostic set, how many cases assert a code, a full position, a line only or no position, with the stems of each kind; each trace's ticks, the spike's own length, its size in bytes, its ROM and whether that ROM agrees; and the numeric vectors by kind. This README carries no counts, so a re-run leaves nothing to edit by hand.
 
@@ -22,7 +22,7 @@ One `.ldh` per program, each checked with `ldh_grammar_check.check_code` before 
 |---|---|
 | `parse/s4/` | `spikes/s4/*.ldh`, the S4 corpus, byte for byte |
 | `parse/design/` | every fenced `ldh` block in `project/design/*.md`, dedented to its fence; named `<part>.L<line>`, the Markdown line of the block's first code line |
-| `parse/checker/` | every `check_code` input in `scripts/test_ldh_grammar_check.py` that its test expects to pass; named as below |
+| `parse/checker/` | every `check_code` input in `scripts/test_ldh_grammar_*.py` that its test expects to pass; named as below |
 
 These only parse: S4's programs are also meant to check clean (plan ▸ `ldh check`), the design blocks are fragments that may not.
 
@@ -32,7 +32,7 @@ One `.ldh` per case, with a `.json` sidecar of the same stem holding what it mus
 
 ### diagnostics/checker/
 
-Every `check_code` input in `scripts/test_ldh_grammar_check.py` that its test expects to fail. The extractor runs the whole suite with `check_code` wrapped and records exactly what each test asserted about the message it got (the suite must pass, or nothing is frozen). A stem is `<TestClass>.<test name without test_>`, with `.1`, `.2` … when one test made several calls.
+Every `check_code` input in `scripts/test_ldh_grammar_*.py` (each test file there; a case's `source` names its file) that its test expects to fail. The extractor runs those suites with `check_code` wrapped and records exactly what each test asserted about the message it got (the suite must pass, or nothing is frozen). A stem is `<TestClass>.<test name without test_>`, with `.1`, `.2` … when one test made several calls.
 
 ```json
 {

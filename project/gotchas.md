@@ -149,3 +149,7 @@ In `scripts/ldh_grammar_check.py`, `_parse(parser, "score", "expr")` returns a b
 ## 2026-11-11 — The effects pass types binders itself; a local's type is not in `expr_types`
 
 `crates/ldh-check/src/effects/binders.rs` re-derives every `let`, `var`, `for` and `match` binder's type from the recorded expression types (the checker records no binder's type), with its own rules: a pair `for (i, f)` binds both Unknown there, whatever check.rs gives them. So typing a binder in check.rs (leaf `Migi0K`'s `foes.Index` and row) does not reach the effects pass; change binders.rs too. Separately, a literal-only local keeps `Local::ty` Unknown and its type in `Local::literal`, read only through an expected type (literal_locals.rs), so a use with no expected type records Unknown.
+
+## 2026-11-11 — The gate's 30 s warning also fires on a build
+
+`scripts/hooks/pre-commit` times `cargo test --workspace` whole, so a commit after any change that makes cargo rebuild (a test file, a crate, even a docs-only commit that follows a `cargo run`) warns "the test suite took 80 s … over the 30 s limit" while the warm suite is 11 s (`cargo test --workspace` run again right after, wall by `date +%s`; `python3 -I scripts/suite_times.py`: 5.6 s of binaries). Before hunting a slow test, run the suite a second time and read that figure.

@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_arm_statement.py",
+  "test": "StatementInAnArmsIf.test_a_statement_in_an_else_branch_or_an_else_if",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "4:34: D-STATEMENT-IN-ARM: return starts a statement; an if standing as a match arm's body is an expression, and its branches are values; make the arm a block: => { if … { return … } }"
+}

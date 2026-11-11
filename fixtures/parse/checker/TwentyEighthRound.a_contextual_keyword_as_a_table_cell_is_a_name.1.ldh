@@ -1,0 +1,4 @@
+record S { hp: u8, atk: u8 }
+table foes: S (hp, atk) {
+  SLIME: 12 at 2
+}

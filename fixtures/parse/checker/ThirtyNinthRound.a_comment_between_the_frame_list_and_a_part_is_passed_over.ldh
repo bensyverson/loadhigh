@@ -1,0 +1,4 @@
+sprite a 8x8 (r)
+// part of the band
+//// hats
+  part hat (b, c)

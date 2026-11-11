@@ -73,7 +73,7 @@ fn every_parse_program_parses_and_reprints_byte_for_byte() {
             }
         }
     }
-    assert_eq!(count, 157, "the parse sets hold 12 + 47 + 98 programs");
+    assert_eq!(count, 237, "the parse sets hold 12 + 47 + 178 programs");
     assert!(
         failures.is_empty(),
         "{} of {count} failed:\n{}",
@@ -206,7 +206,7 @@ fn belongs_to_check(case: &Case) -> bool {
 
 #[test]
 fn every_syntactic_checker_case_gives_its_code_at_its_position() {
-    run("checker", 165, belongs_to_check);
+    run("checker", 253, belongs_to_check);
 }
 
 /// S6's syntactic programs: 09 (an `else` on a new line) and 10 (`and`).

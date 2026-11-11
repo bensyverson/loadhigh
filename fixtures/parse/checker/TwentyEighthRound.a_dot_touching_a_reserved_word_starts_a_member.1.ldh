@@ -1,0 +1,4 @@
+enum E { x, y }
+fn f() -> E {
+  return.x
+}

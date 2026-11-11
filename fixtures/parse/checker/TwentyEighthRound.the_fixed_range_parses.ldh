@@ -1,0 +1,3 @@
+proc f(k: u8) {
+  for i in 0..=k { step(i) }
+}

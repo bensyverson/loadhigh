@@ -1,0 +1,2 @@
+pool shots: Shot[64]
+pool foes: Foe[8]

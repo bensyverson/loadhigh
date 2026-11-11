@@ -1,0 +1,12 @@
+{
+  "source": "scripts/test_ldh_grammar_twenty_ninth.py",
+  "test": "TwentyNinthRound.test_sram_in_a_test_is_sav_spelling_at_the_word",
+  "code": "D-SAV-SPELLING",
+  "line": 4,
+  "column": 3,
+  "contains": [
+    "sram is spelled sav in a test"
+  ],
+  "lacks": [],
+  "checker_message": "4:3: D-SAV-SPELLING: sram is spelled sav in a test"
+}

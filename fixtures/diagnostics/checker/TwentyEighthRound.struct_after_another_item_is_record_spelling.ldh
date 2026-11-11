@@ -1,0 +1,2 @@
+let X: u8 = 1
+struct Stats { hp: u8 }

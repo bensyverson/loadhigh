@@ -1,0 +1,6 @@
+proc p() {
+  let part = 3
+  part = part + 1
+}
+record R { part: u8 }
+sprite part 8x8 (a)
