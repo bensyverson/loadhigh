@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "TemplateHoles.test_holes_in_a_later_string_are_checked_too",
+  "code": "D-SYNTAX",
+  "line": 2,
+  "column": 13,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:13: D-SYNTAX: unexpected `c`; expected one of $END, AMPERSAND, AS, AS_BANG, AT, AXIS, CHOICE, CIRCUMFLEX"
+}

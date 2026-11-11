@@ -25,6 +25,23 @@ class Mutants(unittest.TestCase):
             self.assertIn(base, sources)
             self.assertNotEqual(text, sources[base])
 
+    def test_a_string_with_a_hole_is_damaged_inside_its_quotes(self):
+        """Template holes are parsed (rulings ▸ Forty-second round 5), so the sample damages
+        a string's text as well as whole tokens."""
+        import random
+
+        src = 'let A = "hp {a.b:3} left"\n'
+        span = (src.index('"'), src.rindex('"') + 1)
+        for seed in range(40):
+            new = drift.damage_hole(src, span, random.Random(seed))
+            self.assertNotEqual(new, src)
+            self.assertTrue(new.startswith('let A = "') and new.endswith('"\n'), new)
+
+    def test_the_sample_damages_holes(self):
+        cases = drift.mutants([("h", 'let A = "{a:3}"\n')], 200, seed=1)
+        inside = [t for _, t in cases if t.startswith('let A = "') and t.endswith('"\n')]
+        self.assertTrue(any("{" in t[9:] and t != 'let A = "{a:3}"\n' for t in inside), inside[:5])
+
     def test_the_sample_keeps_the_sources_themselves(self):
         cases = drift.sample(self.SOURCES, 10, seed=1)
         self.assertEqual(cases[:2], self.SOURCES)

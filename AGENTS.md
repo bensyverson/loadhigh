@@ -10,7 +10,7 @@ The toolchain is the Cargo workspace at the repo root, one crate per job under `
 
 - [README.md](README.md) — what LoadHigh is and where things stand
 - [project/](project/) — dated plans, findings and decisions
-- [scripts/](scripts/) — analysis tooling (`tokcount.py`: token sizes of notation files; `ldh_grammar_check.py`: the executable grammar's checker; `freeze_fixtures.py`: rewrites fixtures/ from the spikes; `ldh_syntax_drift.py`: compares the Rust parser's accept/reject with the grammar checker's on a generated sample; `sprite_cycle_sim.py` and `sprite_cycle_search.py`: the sprites-cycle order rule's simulator and search; `racer_tables_model.py`: a model of std.racer's table arithmetic; `sound_periods.py` and `sound_periods_compare.py`: std.sound's period table, and its differences from hUGEDriver's)
+- [scripts/](scripts/) — analysis tooling (`tokcount.py`: token sizes of notation files; `ldh_grammar_check.py`: the executable grammar's checker, with `ldh_template.py`, its reader of template holes; `freeze_fixtures.py`: rewrites fixtures/ from the spikes; `ldh_syntax_drift.py`: compares the Rust parser's accept/reject with the grammar checker's on a generated sample; `sprite_cycle_sim.py` and `sprite_cycle_search.py`: the sprites-cycle order rule's simulator and search; `racer_tables_model.py`: a model of std.racer's table arithmetic; `sound_periods.py` and `sound_periods_compare.py`: std.sound's period table, and its differences from hUGEDriver's)
 - [fixtures/README.md](fixtures/README.md) — the spikes' outputs frozen as data the Rust crates must reproduce: format, provenance, and the command that regenerates them
 
 Review baseline: 2026-11-09T00:00:00-06:00

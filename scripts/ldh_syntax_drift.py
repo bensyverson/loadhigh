@@ -10,7 +10,8 @@ Usage:
 
 Takes every program under fixtures/parse/, adds N damaged copies of them
 (a token deleted, duplicated, swapped with its neighbor, moved to a new line,
-or replaced by a grammar word; default N=2000, seed 1), asks
+or replaced by a grammar word, or a string with a template hole damaged inside
+its quotes; default N=2000, seed 1), asks
 ldh_grammar_check.check_code whether each is accepted, writes the sample as
 JSON lines, and runs `cargo test -p ldh-syntax --test drift -- --ignored`
 on it, which fails listing each program the two parsers judge differently.
@@ -62,6 +63,11 @@ _JUNK = ["}", "{", "(", ")", "else", "with", "=", ",", "and", "if", "let", "var"
          "for", "in", "..", "..=", ":", "[for i in 0..2: i]", "for i in",
          "voices", "all", "voices all", "voices wave, noise",
          "raster", "raster road", "raster road scroll.x { lines 0..8: 0 }"]
+
+# What a damaged template hole (rulings ▸ Forty-second round 5) may gain: braces, a
+# format's colon, operators, words, a stray escape, and whole holes.
+HOLE_JUNK = ["{", "}", ":", ":3", ":fx", ":", " ", "+", "(", ")", "[", ".", ",", ";", "'",
+             "x", "if", "let", "\\u{7B}", "{a}", "{a:03}", "{}", "{a b}", "{f(1)}", "..."]
 
 
 def accepts(message):
@@ -123,8 +129,12 @@ def mutants(sources, n, seed):
             continue
         i = rng.randrange(len(spans))
         a, b = spans[i]
-        op = rng.randrange(5)
-        if op == 0:
+        op = rng.randrange(6)
+        holed = [s for s in spans if text[s[0]] == '"' and "{" in text[s[0]:s[1]]
+                 and not text.startswith('"""', s[0])]
+        if op == 5 and holed:
+            new = damage_hole(text, holed[rng.randrange(len(holed))], rng)
+        elif op == 0:
             new = text[:a] + text[b:]
         elif op == 1:
             new = text[:b] + " " + text[a:b] + text[b:]
@@ -138,6 +148,16 @@ def mutants(sources, n, seed):
         if new != text:
             out.append((f"{name}#{len(out)}", new))
     return out
+
+
+def damage_hole(text, span, rng):
+    """`text` with the string literal at `span`, which has a hole, damaged inside its
+    quotes: a character deleted, or one of HOLE_JUNK written before one."""
+    a, b = span
+    k = rng.randrange(a + 1, b - 1) if b - a > 2 else a + 1
+    if rng.randrange(2) == 0:
+        return text[:k] + text[k + 1:]
+    return text[:k] + rng.choice(HOLE_JUNK) + text[k:]
 
 
 def sample(sources, n, seed):

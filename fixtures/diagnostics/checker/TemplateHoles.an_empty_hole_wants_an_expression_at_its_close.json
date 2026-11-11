@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "TemplateHoles.test_an_empty_hole_wants_an_expression_at_its_close",
+  "code": "D-SYNTAX",
+  "line": 1,
+  "column": 14,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:14: D-SYNTAX: unexpected end of input; expected one of BACK, BANG, BIN, CHAR, FALSE, FIXED, HEX, IDENT"
+}

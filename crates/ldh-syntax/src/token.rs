@@ -14,6 +14,13 @@ pub enum TokenKind {
     /// `16x16`, one token.
     Size,
     String,
+    /// A quote of a string literal with holes, which the parser splits
+    /// into quotes, text and holes (template.rs); never lexed.
+    Quote,
+    /// A run of such a literal's text, as written (escapes unread).
+    StringText,
+    /// A hole's format, after its `:`: `3`, `03`, `+`, `fx`.
+    HoleFormat,
     RawString,
     Char,
     Color,

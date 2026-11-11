@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "TemplateHoles.test_a_bad_expression_in_a_hole_is_an_error_inside_the_string",
+  "code": "D-SYNTAX",
+  "line": 2,
+  "column": 19,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:19: D-SYNTAX: unexpected end of input; expected one of BACK, BIN, CHAR, FALSE, FIXED, HEX, IDENT, IF"
+}

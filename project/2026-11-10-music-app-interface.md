@@ -74,27 +74,30 @@ The integrator proposed these on 2026-11-10 and Ben ruled items 1 to 4 and 6 the
 
    | family | rows | creatures |
    |---|---|---|
-   | pulse | Lead, Harmony | Froggy (smiley green frog), Little Miss Amelia (small dusty-pink bunny), Sophia (hot pink sea otter), Breadcat (a cat that is a loaf of bread), Huggy (pink alien), Zoey (shaggy white dog) |
+   | pulse | Lead, Harmony | Froggy (smiley green frog), Big Miss Amelia (small dusty-pink bunny), Sophia (hot pink sea otter), Breadcat (a cat that is a loaf of bread), Huggy (pink alien), Zoey (shaggy white dog) |
    | wave | Bass | Floppy (big light-pink bunny), Cinnamon (super round light brown bear), Snowy (big white bear), Sunny (big yellow sun), Beijo (orange tabby cat, the one real animal) |
    | noise | Drums | Stripey (tiger), Chocolate (brown bear), Jizo (gray dog with a white muzzle, belly and legs), Ketchup (plush ketchup bottle) |
 
-   > **Corrected 2026-11-10 (rulings ▸ Forty-second round 6 and 7):** this table said fourteen, called Little Miss Amelia gray, and had no Beijo; the tile count below was 56 for fourteen.
+   > **Corrected 2026-11-10 (rulings ▸ Forty-second round 6 and 7):** this table said fourteen, called Big Miss Amelia "Little Miss Amelia" and gray, and had no Beijo; the tile count below was 56 for fourteen.
 
-   **What the photos show** (read 2026-11-10 from `local/creature-photos/`; no photo yet of Snowy or Sunny):
+   **What the photos show** (read 2026-11-10 from `local/creature-photos/`; no photo yet of Snowy or Sunny; Snowy is described from a stand-in):
 
    - **Froggy:** a lanky green frog with long thin arms and legs, bulging eyes on top of the head and a very wide open smile.
-   - **Little Miss Amelia:** a slim dusty-pink bunny with long ears that hang past her shoulders, tiny eyes and a pale nose.
+   - **Big Miss Amelia:** a slim dusty-pink bunny with long ears that hang past her shoulders, tiny eyes and a pale nose. Small, much smaller than Floppy: she is "Big" only beside Little Miss Amelia, a smaller bunny of the same kind.
    - **Sophia:** a hot-pink sea otter lying flat, with a cream face, a large black nose, round black eyes and flippers.
    - **Breadcat:** a slice of bread with a darker crust, two small ears, three whiskers a side, dot eyes and pink cheeks.
    - **Huggy:** a flat pastel tie-dye alien (pink, yellow, blue) with two long drooping ears, closed crescent eyes and one wide line of a smile.
    - **Zoey:** a shaggy cream-white dog, eyes half hidden under the fur, a black nose and flop ears.
    - **Floppy:** a big light-pink bunny, about twice Chocolate's height seated, with very long ears lined a darker pink and long legs.
    - **Cinnamon:** an egg-shaped light-brown bear with no neck, tiny round ears, a tan belly patch and an open pink mouth.
+   - **Snowy:** no photo yet. Ben: "a white version of this face. He's kind of hunched over a bit", of `graygray-snowy-face-reference.png`, a gray bear of the same make: a broad soft head, a large round pale muzzle that sticks out, a small brown nose at its top, a short smile line, and small dark eyes set wide above the muzzle. Snowy is that in white, big, and hunched.
    - **Beijo:** an orange tabby with a white chest and muzzle, green eyes and a pink nose. The one real animal.
    - **Stripey:** an orange tiger with black stripes, white ear tufts and a white muzzle.
    - **Chocolate:** a dark brown bear with a wide lighter-brown muzzle. His eyes are small, dark and close above the muzzle, and nearly lost in the fur: the drawing will need to make them lighter or ring them.
    - **Jizo:** a gray-brown dog with a white muzzle, chest and legs, a black nose and flop ears.
    - **Ketchup:** a red bottle with a ribbed cap, a green label reading KETCHUP, stub arms and a small smiling face under the label.
+
+   **In reserve: Little Miss Amelia** (rulings ▸ Forty-second round 9). Like Big Miss Amelia but smaller and light gray, with an alter ego, Trash Friend, who looks the same (Ben: "Trash Friend looks like a smaller BMA"). At 16 pixels in four shades she would read as Big Miss Amelia's twin, so if she joins, her drawing needs a mark of its own. She is not in the fifteen; Ben would add her to fill out a family, on drums.
 
    **The two pulse rows share the pulse family's six** (rulings ▸ Thirty-sixth round 35): any of them can sing lead or harmony, and a creature is in one slot at a time, so the one in the other pulse row shows as taken. Six candidates fit a chooser row at 16 pixels. By arithmetic, fifteen 16 × 16 candidates are 60 tiles and the four 32 × 32 players on stage are 64 for each pose. The placeholder art (a frog, bunnies, a cat, a chick, an alien, bears, a hippo, an elephant, a ghost) stands in until the real ones are drawn. Two things to settle then: several of these are known by their color (hot pink, light pink, yellow, brown), which four shades of gray cannot show, and Ben held color until `ldh` supports the Game Boy Color (rulings ▸ Thirty-sixth round 34; [backlog](backlog.md)); and Breadcat should be drawn as the family's own bread cat, not as the branded character the toy is.
 6. **The chooser of the whole band ("Pick your band") opens when a new song is started;** after that a creature is swapped in its own flair screen.

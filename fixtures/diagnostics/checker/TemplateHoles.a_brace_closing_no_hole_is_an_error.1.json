@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "TemplateHoles.test_a_brace_closing_no_hole_is_an_error",
+  "code": "D-SYNTAX",
+  "line": 1,
+  "column": 12,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:12: D-SYNTAX: unexpected `}`; expected text, or `\\u{7D}` for a literal brace"
+}

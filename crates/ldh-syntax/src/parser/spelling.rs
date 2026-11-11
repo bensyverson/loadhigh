@@ -10,15 +10,21 @@ use ldh_diag::{Code, Diagnostic};
 
 use super::Parser;
 use crate::keyword::is_reserved;
-use crate::token::TokenKind;
+use crate::token::{Token, TokenKind};
 
 impl Parser<'_> {
     /// D-RANGE-SPELLING at every `...`, which the range rule reads as `..=`.
     /// Where no range stands, the parse fails at the token without a second
     /// error: it is marked as already reported, like text that did not lex.
     pub(super) fn range_spellings(&mut self) {
-        let dots: Vec<(usize, usize)> = self
-            .tokens
+        let tokens = std::mem::take(&mut self.tokens);
+        self.range_spellings_in(&tokens);
+        self.tokens = tokens;
+    }
+
+    /// [`Parser::range_spellings`] over `tokens`, a hole's (template.rs).
+    pub(super) fn range_spellings_in(&mut self, tokens: &[Token]) {
+        let dots: Vec<(usize, usize)> = tokens
             .iter()
             .filter(|t| t.kind == TokenKind::DotDotDot)
             .map(|t| (t.start, t.end()))

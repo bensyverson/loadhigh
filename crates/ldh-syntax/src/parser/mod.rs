@@ -30,6 +30,7 @@ mod owner;
 mod recovery;
 mod spelling;
 mod stmts;
+mod template;
 
 use crate::cst::{Builder, Checkpoint, MAX_DEPTH, SyntaxNode};
 use ldh_diag::Diagnostic;
@@ -60,6 +61,7 @@ pub(crate) fn parse_tokens(
         type_closer: None,
         panicking: false,
         arm_if: false,
+        window: None,
         depth: 0,
         lex_error_starts: lex_errors.iter().map(|e| e.start).collect(),
         deep_item: false,
@@ -99,6 +101,10 @@ pub(crate) struct Parser<'a> {
     /// The expression about to be parsed is a match arm's body that starts
     /// with `if`; taken by that if expression (conditional.rs ▸ if_expr).
     arm_if: bool,
+    /// While a hole's expression is parsed, the `sig` index of the token
+    /// that ends it, which the parser sees as the end of the input
+    /// (template.rs).
+    window: Option<usize>,
     /// How many [`Parser::nest`] levels enclose the current token.
     depth: usize,
     /// Where each lex error starts, in order: the tokens already reported.
@@ -159,7 +165,12 @@ impl<'a> Parser<'a> {
     }
 
     pub fn at_eof(&self) -> bool {
-        self.pos >= self.sig.len()
+        self.pos >= self.end()
+    }
+
+    /// The `sig` index the input ends at: its end, or a hole's.
+    fn end(&self) -> usize {
+        self.window.unwrap_or(self.sig.len())
     }
 
     /// The current token's kind; None at a TERM or the end.
@@ -172,11 +183,13 @@ impl<'a> Parser<'a> {
 
     /// The kind `n` significant tokens ahead, ignoring TERMs.
     pub fn nth(&self, n: usize) -> Option<TokenKind> {
-        self.sig.get(self.pos + n).map(|&i| self.tokens[i].kind)
+        self.sig[..self.end()]
+            .get(self.pos + n)
+            .map(|&i| self.tokens[i].kind)
     }
 
     pub fn nth_text(&self, n: usize) -> &'a str {
-        self.sig
+        self.sig[..self.end()]
             .get(self.pos + n)
             .map_or("", |&i| self.tokens[i].text(self.src))
     }
@@ -322,6 +335,9 @@ impl<'a> Parser<'a> {
             *s += 1;
         }
         self.sig.insert(self.pos + 1, i + 1);
+        if let Some(w) = &mut self.window {
+            *w += 1;
+        }
     }
 
     /// Marks the token just bumped as the `>` that closes a `ring<…>`.

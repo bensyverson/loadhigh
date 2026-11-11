@@ -12,8 +12,10 @@ mod node;
 mod sprite;
 mod stmt;
 mod table;
+mod template;
 
 pub use sprite::{GotoStmt, SpritePart};
+pub use template::{Hole, TemplatePart, TextPart};
 
 pub use decl::{
     Binding, Callable, FieldDecl, Handler, Param, ProtoField, RasterDecl, SpritesDecl, Trigger,

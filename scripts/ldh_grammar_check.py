@@ -515,11 +515,15 @@ def build_parser(grammar_text=None, debug=False, strict=False):
     class LdhLark(Lark):
         # The postlexer's one look ahead reads the source text (PART_WORD), which Lark
         # does not hand a postlexer, so every parse gives it the text first.
-        def parse(self, text, start=None, on_error=None):
+        # A file parses from `start`; a template hole's text from `expr` (check_holes).
+        def parse(self, text, start="start", on_error=None):
             self.options.postlex.text = text
             return super().parse(text, start=start, on_error=on_error)
 
-    return LdhLark(_grammar(grammar_text), parser="lalr", lexer="contextual",
+    text = _grammar(grammar_text)
+    # A toy grammar (the conflict tests') may have no `expr`.
+    starts = ["start", "expr"] if re.search(r"^\??expr\s*:", text, re.M) else ["start"]
+    return LdhLark(text, parser="lalr", lexer="contextual", start=starts,
                    postlex=LdhPostLexer(), debug=debug, strict=strict, propagate_positions=True)
 
 
@@ -685,48 +689,67 @@ def _starts_a_name(ch):
 def check_code(parser, code):
     """Parse one program and run the post-parse checks; return None on success or
     `line:col: message`."""
-    from lark.exceptions import UnexpectedInput
-
     # One leading byte-order mark is accepted silently (rulings ▸ Twenty-eighth round 3).
     code = code[1:] if code.startswith(BOM) else code
+    tree, err = _parse(parser, code, "start")
+    if err is not None:
+        return err
+    return check_holes(parser, tree) or check_tree(tree)
+
+
+def check_holes(parser, tree):
+    """The first malformed template hole in `tree` (ldh_template), or None."""
+    from ldh_template import check_holes as first_bad_hole
+
+    return first_bad_hole(tree, lambda text: _parse(parser, text, "expr")[1])
+
+
+def _parse(parser, code, start):
+    """Parse `code` from the rule `start`; return (tree, None), or (None, `line:col: message`)."""
+    from lark.exceptions import UnexpectedInput
+
     parser.options.postlex.resume = None
     try:
-        tree = parser.parse(code, on_error=lambda e: _keyword_read_as_name(parser, e))
+        return parser.parse(code, start=start, on_error=lambda e: _keyword_read_as_name(parser, e)), None
     except (ReservedWordError, SpellingError) as e:
-        return str(e)
+        return None, str(e)
     except UnexpectedInput as e:
-        # The contextual lexer reports the token before a token it could not lex there;
-        # after the keyword `hud` or `messages`, that means the word was used as a name.
-        history = getattr(e, "token_history", None) or []
-        # A word after the keyword is a malformed declaration (`hud left 1`), not a name.
-        bad = str(getattr(e, "char", "") or getattr(e, "token", "") or "")[:1]
-        if history and _is_scene_decl_keyword(history[-1]) and not _starts_a_name(bad):
-            k = history[-1]
-            return str(ReservedWordError(Tok(k.type, k.value, k.line, k.column)))
-        k = _raster_setting_word(e)
-        if k is not None and not _starts_a_name(bad):
-            return str(ReservedWordError(Tok(k.type, k.value, k.line, k.column)))
-        # A reserved word stopped the parse: D-RESERVED-NAME only where a name could stand,
-        # as ldh-syntax gives it (`wait press if` is D-SYNTAX: no name follows `press`).
-        got = getattr(e, "token", None)
-        if got is not None and getattr(got, "type", None) == RESERVED_TOKEN:
-            before = _before_failure(e, getattr(parser.options.postlex, "recent", []))
-            if got.value in STATEMENT_ONLY and before and before[-1].value == "=>":
-                return _statement_in_arm(got)
-            history = _before_failure(e, getattr(parser.options.postlex, "history", []))
-            if got.value in STATEMENT_ONLY and _in_arms_if_branch(history):
-                return _statement_in_arms_if(got)
-            if _takes_a_name(e):
-                return str(ReservedWordError(Tok(got.type, got.value, got.line, got.column)))
-            return _syntax_error(e, code)
-        recent = getattr(parser.options.postlex, "recent", [])
-        named = (_range_spelling_at(e, code) or _keyword_as_name(e, recent)
-                 or _bare_variant_after_is(e, recent)
-                 or _sav_spelling(e, recent, parser.options.postlex.state))
-        if named is not None:
-            return named
+        return None, _parse_error(parser, e, code)
+
+
+def _parse_error(parser, e, code):
+    """The message for the parse error `e` in `code`."""
+    # The contextual lexer reports the token before a token it could not lex there;
+    # after the keyword `hud` or `messages`, that means the word was used as a name.
+    history = getattr(e, "token_history", None) or []
+    # A word after the keyword is a malformed declaration (`hud left 1`), not a name.
+    bad = str(getattr(e, "char", "") or getattr(e, "token", "") or "")[:1]
+    if history and _is_scene_decl_keyword(history[-1]) and not _starts_a_name(bad):
+        k = history[-1]
+        return str(ReservedWordError(Tok(k.type, k.value, k.line, k.column)))
+    k = _raster_setting_word(e)
+    if k is not None and not _starts_a_name(bad):
+        return str(ReservedWordError(Tok(k.type, k.value, k.line, k.column)))
+    # A reserved word stopped the parse: D-RESERVED-NAME only where a name could stand,
+    # as ldh-syntax gives it (`wait press if` is D-SYNTAX: no name follows `press`).
+    got = getattr(e, "token", None)
+    if got is not None and getattr(got, "type", None) == RESERVED_TOKEN:
+        before = _before_failure(e, getattr(parser.options.postlex, "recent", []))
+        if got.value in STATEMENT_ONLY and before and before[-1].value == "=>":
+            return _statement_in_arm(got)
+        history = _before_failure(e, getattr(parser.options.postlex, "history", []))
+        if got.value in STATEMENT_ONLY and _in_arms_if_branch(history):
+            return _statement_in_arms_if(got)
+        if _takes_a_name(e):
+            return str(ReservedWordError(Tok(got.type, got.value, got.line, got.column)))
         return _syntax_error(e, code)
-    return check_tree(tree)
+    recent = getattr(parser.options.postlex, "recent", [])
+    named = (_range_spelling_at(e, code) or _keyword_as_name(e, recent)
+             or _bare_variant_after_is(e, recent)
+             or _sav_spelling(e, recent, parser.options.postlex.state))
+    if named is not None:
+        return named
+    return _syntax_error(e, code)
 
 
 BOM = "\ufeff"

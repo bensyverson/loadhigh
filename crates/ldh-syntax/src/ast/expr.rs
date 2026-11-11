@@ -150,7 +150,7 @@ impl<'a> Literal<'a> {
         match t.kind {
             TokenKind::Int | TokenKind::Hex | TokenKind::Bin => LitKind::Int,
             TokenKind::Fixed => LitKind::Fixed,
-            TokenKind::String | TokenKind::RawString => LitKind::String,
+            TokenKind::String | TokenKind::Quote | TokenKind::RawString => LitKind::String,
             TokenKind::Char => LitKind::Char,
             _ => match t.text(self.0.source) {
                 "true" => LitKind::True,

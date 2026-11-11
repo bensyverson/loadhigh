@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "TemplateHoles.test_junk_after_a_holes_expression_is_an_error_where_it_starts",
+  "code": "D-SYNTAX",
+  "line": 1,
+  "column": 13,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:13: D-SYNTAX: unexpected `b`; expected one of $END, AMPERSAND, AS, AS_BANG, AT, AXIS, CHOICE, CIRCUMFLEX"
+}

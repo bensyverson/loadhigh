@@ -54,6 +54,25 @@ impl SyntaxNode {
         }
     }
 
+    /// The byte range of each `"…"` string literal under this node, quotes
+    /// included: a `String` token, or a literal the parser split into
+    /// quotes, text and holes, from its opening quote to its closing one.
+    pub fn string_ranges(&self) -> Vec<(usize, usize)> {
+        let mut out = Vec::new();
+        let mut open = None;
+        for t in self.tokens() {
+            match t.kind {
+                TokenKind::String => out.push((t.start, t.end())),
+                TokenKind::Quote => match open.take() {
+                    None => open = Some(t.start),
+                    Some(start) => out.push((start, t.end())),
+                },
+                _ => {}
+            }
+        }
+        out
+    }
+
     /// The node's child nodes.
     pub fn nodes(&self) -> impl Iterator<Item = &SyntaxNode> {
         self.children.iter().filter_map(|c| match c {

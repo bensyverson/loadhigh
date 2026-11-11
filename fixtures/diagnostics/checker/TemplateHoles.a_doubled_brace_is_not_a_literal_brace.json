@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "TemplateHoles.test_a_doubled_brace_is_not_a_literal_brace",
+  "code": "D-SYNTAX",
+  "line": 1,
+  "column": 11,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:11: D-SYNTAX: unexpected `{`; expected one of BACK, BANG, BIN, CHAR, FALSE, FIXED, HEX, IDENT"
+}

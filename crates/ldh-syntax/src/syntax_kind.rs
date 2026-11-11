@@ -132,6 +132,10 @@ pub enum NodeKind {
     /// expected type (rulings ▸ Twenty-fifth round 1).
     ImplicitMember,
     Literal,
+    /// `{n:3}` in a string literal that stands as an expression: `{`, the
+    /// hole's expression, an optional `:` and format, `}` (rulings ▸
+    /// Forty-second round 5).
+    Hole,
     NameRef,
     ParenExpr,
     TupleExpr,

@@ -1211,5 +1211,82 @@ class TwentyFifthRound(unittest.TestCase):
         self.bad("proc f() {\n  .down\n}\n", "D-SYNTAX")
 
 
+class TemplateHoles(unittest.TestCase):
+    """Each hole of a string literal standing as an expression is an expression, with an
+    optional format (rulings ▸ Forty-second round 5, open question 133; 02 ▸ Literals).
+    ldh-syntax parses holes into the tree; these cases, frozen into fixtures/, hold it to
+    the same verdicts and positions. Tests marked Guard were green before the change."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.parser = gc.build_parser()
+
+    def ok(self, code):
+        err = gc.check_code(self.parser, code)
+        self.assertIsNone(err, err)
+
+    def bad(self, code, needle, at):
+        err = gc.check_code(self.parser, code)
+        self.assertIsNotNone(err, code)
+        self.assertIn(needle, err)
+        self.assertTrue(err.startswith(at), err)
+        return err
+
+    def test_a_hole_holds_any_expression_and_a_format(self):
+        self.ok("proc f() {\n  text \"hp {a.b:3} of {max_hp}!\" at (0, 0)\n}\n")
+        self.ok("let A = \"{a == .Idle} {foes[t].name} {f(x, y: 2) + 1} {if a { 1 } else { 2 }} {n as u8}\"\n")
+        self.ok("let A = \"{n} {n:3} {n:03} {n:+} {x:fx} { a + 1 }\"\n")
+
+    def test_a_format_starts_at_the_first_colon_outside_brackets(self):
+        self.ok("let A = \"{f(x: 1):3} {[for i in 0..2: i][0]:2}\"\n")
+
+    def test_escapes_are_read_before_holes(self):
+        """Guard."""
+        self.ok("let T = \"a\\n{b}\\u{7B}c\\\\\"\n")
+
+    def test_a_string_that_is_no_expression_has_no_holes(self):
+        """Guard: an asset's file, a test's name, a pattern and a table cell are no templates."""
+        self.ok("sprite hero 8x8 from \"a{b}.png\" (idle)\n")
+        self.ok("test t \"x {y\" {\n  tick 1\n}\n")
+        self.ok("fn f(s: text) -> u8 {\n  match s {\n    \"{a}\" => 1,\n    _ => 0\n  }\n  return 0\n}\n")
+        self.ok("record R { s: text }\ntable T: R (s) {\n  A: \"{n\"\n}\n")
+
+    def test_an_empty_hole_wants_an_expression_at_its_close(self):
+        self.bad("let A = \"ab {} c\"\n", "D-SYNTAX", at="1:14:")
+
+    def test_junk_after_a_holes_expression_is_an_error_where_it_starts(self):
+        self.bad("let A = \"{a b}\"\n", "D-SYNTAX", at="1:13:")
+
+    def test_a_bad_expression_in_a_hole_is_an_error_inside_the_string(self):
+        self.bad("proc f() {\n  await say \"é{a +}\"\n}\n", "D-SYNTAX", at="2:19:")
+
+    def test_an_unclosed_hole_is_an_error_at_its_brace(self):
+        self.bad("proc f() {\n  await say \"hp {a\"\n}\n", "D-SYNTAX", at="2:17:")
+
+    def test_a_brace_closing_no_hole_is_an_error(self):
+        self.bad("let A = \"a } b\"\n", "D-SYNTAX", at="1:12:")
+        self.bad("let A = \"{a}}\"\n", "D-SYNTAX", at="1:13:")
+
+    def test_a_doubled_brace_is_not_a_literal_brace(self):
+        self.bad("let A = \"{{a}}\"\n", "D-SYNTAX", at="1:11:")
+
+    def test_an_empty_or_malformed_format_is_an_error(self):
+        self.bad("let A = \"{n:}\"\n", "D-SYNTAX", at="1:13:")
+        self.bad("let A = \"{n:3 x}\"\n", "D-SYNTAX", at="1:14:")
+        self.bad("let A = \"{n:0.5}\"\n", "D-SYNTAX", at="1:14:")
+
+    def test_text_that_lexes_nowhere_in_a_hole_is_an_error_there(self):
+        self.bad("let A = \"{a ü}\"\n", "D-SYNTAX", at="1:13:")
+        self.bad("let A = \"{a; b}\"\n", "D-SYNTAX", at="1:12:")
+        self.bad("let A = \"{b;}\"\n", "D-SYNTAX", at="1:12:")
+
+    def test_a_hole_names_reserved_words_and_spellings_as_elsewhere(self):
+        self.bad("let A = \"{let}\"\n", "D-RESERVED-NAME", at="1:11:")
+        self.bad("let A = \"{0...3}\"\n", "D-RANGE-SPELLING", at="1:12:")
+
+    def test_holes_in_a_later_string_are_checked_too(self):
+        self.bad("let A = \"{a}\"\nlet B = \"{b c}\"\n", "D-SYNTAX", at="2:13:")
+
+
 if __name__ == "__main__":
     unittest.main()

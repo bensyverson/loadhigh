@@ -7,7 +7,7 @@
 //! so it is not normalized.
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::{Parse, TokenKind};
+use ldh_syntax::Parse;
 
 use crate::nfc::{self, Unjoined};
 
@@ -28,15 +28,14 @@ pub(crate) fn check(files: &[Parse]) -> Vec<Diagnostic> {
                 .name()
                 .zip(item.item_words().first().map(|w| w.text))
                 .map(|(n, k)| format!("{k} {}", n.text));
-            for t in item.syntax().tokens() {
-                if t.kind != TokenKind::String {
-                    continue;
-                }
-                let composed = nfc::compose(units(source, t.start, t.end()));
+            // A literal with holes is split into quotes, text and holes in
+            // the tree; its range is still the whole literal.
+            for (start, end) in item.syntax().string_ranges() {
+                let composed = nfc::compose(units(source, start, end));
                 let Some(first) = composed.unjoined.first() else {
                     continue;
                 };
-                let mut d = report(parse, source, t.start, first);
+                let mut d = report(parse, source, start, first);
                 if let Some(label) = &label {
                     d = d.with_item(label.clone());
                 }

@@ -7,7 +7,9 @@
 //! [`check`] adds the structural checks that 02 puts after the parse
 //! (D-SCENE-SETTING-IN-ACTOR and its kin). [`ast`] gives typed views over the
 //! tree. The grammar is scripts/ldh.lark, with design part 02's lexical
-//! rules; the parser accepts every construct it does.
+//! rules; the parser accepts every construct it does. A string literal
+//! that stands as an expression has its template holes parsed into the
+//! tree, each a `Hole` node holding an expression ([`ast::Hole`]).
 //!
 //! Every syntax error is an [`ldh_diag::Diagnostic`]: a mistake design part
 //! 08 names gets its code, and any other is D-SYNTAX (rulings ▸ Twenty-third
@@ -39,6 +41,7 @@ mod keyword;
 mod lexer;
 mod parser;
 mod syntax_kind;
+mod template;
 mod token;
 mod validate;
 

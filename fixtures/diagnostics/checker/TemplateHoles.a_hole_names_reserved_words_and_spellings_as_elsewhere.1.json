@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_check.py",
+  "test": "TemplateHoles.test_a_hole_names_reserved_words_and_spellings_as_elsewhere",
+  "code": "D-RESERVED-NAME",
+  "line": 1,
+  "column": 11,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "1:11: D-RESERVED-NAME: `let` is a reserved word; rename it"
+}

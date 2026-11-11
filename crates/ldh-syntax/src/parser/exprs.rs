@@ -9,6 +9,7 @@ use super::conditional::{Conditional, conditional, if_expr};
 use super::forms::{args_paren, ty};
 use super::items::node;
 use super::stmts::wait_expr;
+use super::template::string_literal;
 use crate::keyword::{BUTTON_SETS, is_reserved};
 use crate::syntax_kind::NodeKind as N;
 use crate::token::TokenKind as T;
@@ -309,7 +310,8 @@ fn postfix(p: &mut Parser) {
 /// one would nest too deep.
 fn primary(p: &mut Parser) -> bool {
     match p.kind() {
-        Some(T::Int | T::Hex | T::Bin | T::Fixed | T::String | T::Char) => {
+        Some(T::String) => string_literal(p),
+        Some(T::Int | T::Hex | T::Bin | T::Fixed | T::Char) => {
             node(p, N::Literal, |p| p.bump());
         }
         Some(T::Ident) => match p.text() {
