@@ -64,7 +64,7 @@ impl<'a> Exec<'_, 'a> {
 
     pub(crate) fn name(
         &mut self,
-        name: &str,
+        name: &'a str,
         e: Expr<'a>,
         env: &mut Env<'a>,
         base: usize,
@@ -75,13 +75,7 @@ impl<'a> Exec<'_, 'a> {
             return self.read(&p, env, at);
         }
         match (res, name) {
-            (Some(Resolution::Item(Def::Const)), _) => {
-                let (file, init) = self.model.consts[name];
-                let saved = std::mem::replace(&mut self.file, file);
-                let v = self.eval(init, &mut Env::default(), 0);
-                self.file = saved;
-                v
-            }
+            (Some(Resolution::Item(Def::Const)), _) => self.constant(name, at),
             (Some(Resolution::Builtin), "ticks") => Ok(Val::Num(Value::new(
                 i64::from(self.world.ticks),
                 Scalar::U32,
@@ -99,11 +93,32 @@ impl<'a> Exec<'_, 'a> {
     }
 
     /// `a op b`. Only the left operand is evaluated here, since a
-    /// left-nested sum stacks this frame once per term (`binary_rest`).
+    /// right-nested chain stacks this frame once per level (`binary_rest`).
     fn binary(&mut self, b: BinExpr<'a>, env: &mut Env<'a>, base: usize) -> R<Val<'a>> {
         let lhs = self.need(b.lhs(), b.0.text())?;
+        if let Expr::Binary(_) = lhs {
+            return self.left_chain(b, env, base);
+        }
         let l = self.eval(lhs, env, base)?;
         self.binary_rest(b, l, env, base)
+    }
+
+    /// A left-nested chain (`a + b - c`, any operators), folded in a loop,
+    /// leftmost operand first, so that the checker's longest sum stacks one
+    /// level rather than one per term (review rv25 F1: its depth left
+    /// nothing for the `emit`s around it).
+    fn left_chain(&mut self, b: BinExpr<'a>, env: &mut Env<'a>, base: usize) -> R<Val<'a>> {
+        let mut spine = vec![b];
+        let mut lhs = self.need(b.lhs(), b.0.text())?;
+        while let Expr::Binary(inner) = lhs {
+            spine.push(inner);
+            lhs = self.need(inner.lhs(), inner.0.text())?;
+        }
+        let mut l = self.eval(lhs, env, base)?;
+        while let Some(b) = spine.pop() {
+            l = self.binary_rest(b, l, env, base)?;
+        }
+        Ok(l)
     }
 
     fn binary_rest(
@@ -206,6 +221,17 @@ impl<'a> Exec<'_, 'a> {
         Ok(Val::Num(out))
     }
 
+    /// `r.alive` (question 280): true while `r`'s actor is live and not
+    /// killed this tick, as `Kind.alive` reads; false for `none`, a killed
+    /// actor and a freed or reused slot (review rv25 F11).
+    fn alive(&self, r: Option<crate::value::ActorRef>) -> R<Val<'a>> {
+        let alive = match r {
+            Some(r) => self.world.resolve(r)?.is_some_and(|a| a.live && !a.killed),
+            None => false,
+        };
+        Ok(Val::Num(Value::bool(alive)))
+    }
+
     fn field(&mut self, f: ast::FieldExpr<'a>, env: &mut Env<'a>, base: usize) -> R<Val<'a>> {
         let at = f.0.text();
         let base_expr = self.need(f.base(), at)?;
@@ -226,11 +252,7 @@ impl<'a> Exec<'_, 'a> {
                 (Some(Resolution::Item(Def::Kind)), _) => {
                     if field == "alive" {
                         // False once killed this tick (04 ▸ 3).
-                        let alive = match self.single(name, at) {
-                            Ok(r) => self.world.resolve(r)?.is_some_and(|a| a.live && !a.killed),
-                            Err(_) => false,
-                        };
-                        return Ok(Val::Num(Value::bool(alive)));
+                        return self.alive(self.single(name, at).ok());
                     }
                     let r = self.single(name, at)?;
                     let root = self.actor_field(r, field, at)?;
@@ -245,6 +267,7 @@ impl<'a> Exec<'_, 'a> {
             }
         }
         match self.eval(base_expr, env, base)? {
+            Val::Actor(r) if field == "alive" => self.alive(r),
             Val::Actor(Some(r)) => {
                 let root = self.actor_field(r, field, at)?;
                 self.read(

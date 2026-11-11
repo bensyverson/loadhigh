@@ -165,9 +165,12 @@ fn a_self_emitting_pool_handler_enters_exponentially_often() {
 
 /// At 12 slots (about 1.3 billion entries) and 60, which ran past 180 s
 /// when the step bound was per trail run, the tick's step budget stops the
-/// run by name (exec.rs ▸ STEPS_PER_TICK).
+/// run by name (exec.rs ▸ STEPS_PER_TICK). Pre-release since the budget
+/// was raised past a long bounded loop (review rv25 F7): reaching it takes
+/// some 7 s a run in a debug build.
 #[test]
-fn a_self_emitting_pool_handler_stops_at_the_step_budget() {
+#[ignore = "pre-release: runs to the step budget twice, about 15 s in a debug build"]
+fn prerelease_a_self_emitting_pool_handler_stops_at_the_step_budget() {
     for k in [12, 60] {
         let out = std::panic::catch_unwind(|| self_emitting_pool(k));
         match out.expect("the run panicked") {

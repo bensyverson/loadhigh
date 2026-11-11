@@ -178,12 +178,16 @@ impl<'a> Exec<'_, 'a> {
         let new_base = env.slots.len();
         env.slots.extend(bound);
         let mut frames = vec![Frame::block(body, env.slots.len())];
+        // The body runs as its calling trail, so a `suspend others` in it
+        // issues as that trail (review rv25 F4); it records no resume
+        // point, since it never waits.
         let mut inner = Exec {
             model: self.model,
             world: &mut *self.world,
             owner: self.owner,
-            label: None,
+            label: self.label,
             file,
+            running: crate::exec::Running::Body,
         };
         let out = match inner.deeper(BODY_WEIGHT, at) {
             Ok(()) => {

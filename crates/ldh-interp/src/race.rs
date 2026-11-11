@@ -41,8 +41,11 @@ pub fn freeze_waits(frames: &mut [Frame<'_>], wait: &mut Option<Wait<'_>>, ticks
 }
 
 impl<'a> Exec<'_, 'a> {
-    /// Runs `bodies` (finally blocks, innermost first) to their end.
+    /// Runs `bodies` (finally blocks, innermost first) to their end,
+    /// weighed for the frames a `finally` run inside another stacks
+    /// (depth.rs).
     pub fn run_finally(&mut self, bodies: Vec<Block<'a>>, env: &mut Env<'a>, base: usize) -> R<()> {
+        self.deeper(crate::depth::FINALLY_WEIGHT, "finally")?;
         let saved = self.label.take();
         let mut frames: Vec<Frame<'a>> = bodies
             .into_iter()
@@ -51,6 +54,7 @@ impl<'a> Exec<'_, 'a> {
             .collect();
         let out = self.run(&mut frames, env, base);
         self.label = saved;
+        self.shallower(crate::depth::FINALLY_WEIGHT);
         out.map(|_| ())
     }
 
@@ -86,7 +90,9 @@ impl<'a> Exec<'_, 'a> {
         Ok(left)
     }
 
-    /// Aborts each branch not done, its locals swapped in above `prefix`.
+    /// Aborts each branch not done, its locals swapped in above `prefix`;
+    /// weighed for the frames an abort of races nested in branches stacks
+    /// (depth.rs).
     fn abort_branches(
         &mut self,
         branches: Vec<Branch<'a>>,
@@ -94,14 +100,23 @@ impl<'a> Exec<'_, 'a> {
         env: &mut Env<'a>,
         base: usize,
     ) -> R<u32> {
+        self.deeper(crate::depth::ABORT_WEIGHT, "race")?;
         let mut left = 0;
+        let mut out = Ok(());
         for mut b in branches.into_iter().filter(|b| !b.done) {
             env.slots.truncate(prefix);
             env.slots.append(&mut b.locals);
-            left += self.abort(&mut b.frames, env, base)?;
+            match self.abort(&mut b.frames, env, base) {
+                Ok(n) => left += n,
+                Err(e) => {
+                    out = Err(e);
+                    break;
+                }
+            }
         }
         env.slots.truncate(prefix);
-        Ok(left)
+        self.shallower(crate::depth::ABORT_WEIGHT);
+        out.map(|()| left)
     }
 
     /// Leaves `n` `suspend others` bodies of this trail (04 ▸ 5).

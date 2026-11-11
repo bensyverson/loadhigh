@@ -12,7 +12,7 @@ use crate::error::{Fault, Limit, R, Unsupported};
 use crate::exec::{Exec, Flow};
 use crate::memory::{Actor, Group, OwnerId, OwnerState, TrailSlot, World};
 use crate::model::{Init, Model, OwnerDef, Trigger, plain_init};
-use crate::trail::{Env, Frame, Trail};
+use crate::trail::{Env, ForOver, Frame, Trail};
 use crate::value::{ActorRef, Val, store_as};
 
 impl<'a> Exec<'_, 'a> {
@@ -27,6 +27,7 @@ impl<'a> Exec<'_, 'a> {
             owner,
             label: None,
             file: def.file,
+            running: crate::exec::Running::Trail,
         };
         for f in &def.fields {
             let v = match (plain_init(f), f.init) {
@@ -46,8 +47,24 @@ impl<'a> Exec<'_, 'a> {
 
     /// `spawn kind(args) [in pool]`: the lowest free slot is reserved now,
     /// its fields set, defaults then arguments; None when the pool is full
-    /// (04 ▸ 3, spawn at the statement).
+    /// (04 ▸ 3, spawn at the statement). Weighed for the frames a default
+    /// or an argument that calls a spawning proc stacks (depth.rs).
     pub fn spawn(
+        &mut self,
+        kind: &str,
+        pool: Option<&str>,
+        args: Vec<Arg<'a>>,
+        env: &mut Env<'a>,
+        base: usize,
+        at: &str,
+    ) -> R<Option<ActorRef>> {
+        self.deeper(crate::depth::SPAWN_WEIGHT, at)?;
+        let out = self.spawn_in(kind, pool, args, env, base, at);
+        self.shallower(crate::depth::SPAWN_WEIGHT);
+        out
+    }
+
+    fn spawn_in(
         &mut self,
         kind: &str,
         pool: Option<&str>,
@@ -118,7 +135,7 @@ impl<'a> Exec<'_, 'a> {
             .ok_or_else(|| Unsupported::new("a `for` pattern other than a name", at))?;
         let iterable = self.need(f.iterable(), at)?;
         let body = self.need(f.body(), at)?;
-        let items = match iterable {
+        let (items, over) = match iterable {
             Expr::Name(n) if self.res(iterable.syntax()) == Some(&Resolution::Item(Def::Pool)) => {
                 let name = n.name().map(|n| n.text).unwrap_or("");
                 let g = self
@@ -126,10 +143,11 @@ impl<'a> Exec<'_, 'a> {
                     .pool(name)
                     .ok_or_else(|| Unsupported::new("a pool", at))?;
                 let w = &self.world;
-                (0..w.groups[g].slots.len())
+                let items = (0..w.groups[g].slots.len())
                     .filter(|&s| w.groups[g].slots[s].as_ref().is_some_and(|a| a.live))
                     .map(|s| Val::Actor(Some(w.reference(g, s))))
-                    .collect()
+                    .collect::<Vec<_>>();
+                (items, ForOver::Pool)
             }
             Expr::Binary(b)
                 if matches!(
@@ -167,13 +185,14 @@ impl<'a> Exec<'_, 'a> {
                 }));
             }
             e => match self.eval(e, env, base)? {
-                Val::Array(items) => items,
+                Val::Array(items) => (items, ForOver::Array),
                 _ => return Err(Unsupported::new("a `for` over this", at).into()),
             },
         };
         Ok(Flow::Push(Frame::For {
             binder,
             items,
+            over,
             next: 0,
             body,
             env_len: env.slots.len(),
@@ -201,7 +220,7 @@ pub fn start_state<'a>(def: &OwnerDef<'a>, fields: Vec<Val<'a>>) -> OwnerState<'
             .handlers
             .iter()
             .map(|h| match h.trigger {
-                Trigger::Every(k) => k.saturating_add(1),
+                Trigger::Every(k) => u32::try_from(k).map_or(0, |k| k.saturating_add(1)),
                 _ => 0,
             })
             .collect(),
@@ -222,10 +241,15 @@ pub fn empty_groups<'a>(model: &Model<'a>) -> Vec<Group<'a>> {
         .collect()
 }
 
-/// Starts scene `index`: its fields at their defaults, its pools empty, no
-/// suspension (04 ▸ 3 ▸ Lifecycle).
+/// Starts scene `index`: its pools empty, no suspension, then its fields
+/// at their defaults (04 ▸ 3 ▸ Lifecycle). The pools are emptied first, so
+/// a default sees none of the old scene's actors, and an actor a default
+/// spawns is the new scene's (review rv25 F6).
 pub fn start_scene<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize) -> R<()> {
     let def = &model.scenes[index];
+    world.groups = empty_groups(model);
+    world.spawn_order.clear();
+    world.suspension = None;
     // The new scene's, with no fields yet, while its defaults are computed,
     // so a default cannot read the old scene's fields.
     world.scene = start_state(def, Vec::new());
@@ -236,12 +260,9 @@ pub fn start_scene<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize) -
         owner: OwnerId::Scene,
         label: None,
         file: def.file,
+        running: crate::exec::Running::Trail,
     }
-    .start_fields(OwnerId::Scene, def)?;
-    world.groups = empty_groups(model);
-    world.spawn_order.clear();
-    world.suspension = None;
-    Ok(())
+    .start_fields(OwnerId::Scene, def)
 }
 
 /// Aborts `owner`'s trails: each one's `finally` bodies run, innermost
@@ -268,6 +289,7 @@ fn abort_trails<'a>(model: &Model<'a>, world: &mut World<'a>, owner: OwnerId) ->
             owner,
             label: None,
             file: t.file,
+            running: crate::exec::Running::Trail,
         };
         // The slot's death or the scene change ends any suspension here.
         exec.abort(&mut t.frames, &mut t.env, 0)?;

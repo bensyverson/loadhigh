@@ -4,6 +4,7 @@
 
 use ldh_syntax::ast::Expr;
 
+use crate::depth::EMIT_WEIGHT;
 use crate::error::{Fault, Limit, R, Unsupported};
 use crate::exec::{Exec, Outcome};
 use crate::memory::{OwnerId, TrailSlot, World};
@@ -32,6 +33,7 @@ impl<'w, 'a> Exec<'w, 'a> {
             owner,
             label: Some(label),
             file,
+            running: crate::exec::Running::Trail,
         }
     }
 
@@ -115,42 +117,47 @@ impl<'w, 'a> Exec<'w, 'a> {
         if self.world.emit_depth >= EMIT_DEPTH {
             return Err(Unsupported::new("`emit`s nested past the run-time bound", name).into());
         }
+        // A nested `emit` stacks a handler's whole run (depth.rs).
+        self.deeper(EMIT_WEIGHT, name)?;
         self.world.emit_depth += 1;
+        let out = self.emit_walk(name, &vals);
+        self.world.emit_depth -= 1;
+        self.shallower(EMIT_WEIGHT);
+        out
+    }
+
+    fn emit_walk(&mut self, name: &str, vals: &[Val<'a>]) -> R<()> {
         let mut owners = vec![OwnerId::Scene];
         owners.extend(self.world.live());
-        let mut out = Ok(());
-        'walk: for o in owners {
-            let def = self.owner_def(o);
-            for (i, h) in def.handlers.iter().enumerate() {
-                let Trigger::Event {
-                    name: event,
-                    binders,
-                } = &h.trigger
-                else {
-                    continue;
-                };
-                if *event != name || !self.enterable(o, i) {
-                    continue;
-                }
-                let locals: Vec<_> = binders.iter().copied().zip(vals.iter().cloned()).collect();
-                // The guard is a level test at the entry, binders bound
-                // (04 ▸ 3).
-                match self.guard_holds(o, i, h.guard, &locals, def.file) {
-                    Ok(true) => {}
-                    Ok(false) => continue,
-                    Err(e) => {
-                        out = Err(e);
-                        break 'walk;
-                    }
-                }
-                if let Err(e) = self.enter(o, i, locals) {
-                    out = Err(e);
-                    break 'walk;
-                }
+        for o in owners {
+            for i in 0..self.owner_def(o).handlers.len() {
+                self.event_entry(o, i, name, vals)?;
             }
         }
-        self.world.emit_depth -= 1;
-        out
+        Ok(())
+    }
+
+    /// Enters handler `i` of `o` if it is `on name`, enterable, and its
+    /// guard holds.
+    fn event_entry(&mut self, o: OwnerId, i: usize, name: &str, vals: &[Val<'a>]) -> R<()> {
+        let def = self.owner_def(o);
+        let h = &def.handlers[i];
+        let Trigger::Event {
+            name: event,
+            binders,
+        } = &h.trigger
+        else {
+            return Ok(());
+        };
+        if *event != name || !self.enterable(o, i) {
+            return Ok(());
+        }
+        let locals: Vec<_> = binders.iter().copied().zip(vals.iter().cloned()).collect();
+        // The guard is a level test at the entry, binders bound (04 ▸ 3).
+        if !self.guard_holds(o, i, h.guard, &locals, def.file)? {
+            return Ok(());
+        }
+        self.enter(o, i, locals)
     }
 
     /// One owner's turn in phase 3 (04 ▸ 3): its handlers in declaration
@@ -318,6 +325,7 @@ pub fn logic<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
         owner: OwnerId::Scene,
         label: None,
         file: 0,
+        running: crate::exec::Running::Trail,
     };
     let mut owners = vec![OwnerId::Scene];
     owners.extend(exec.world.live());
@@ -331,13 +339,15 @@ pub fn logic<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
             };
             s.every_due[i] = false;
             if let (Trigger::Every(n), false) = (&h.trigger, frozen) {
-                if *n == 0 {
-                    return Err(Fault::limit(Limit::EveryZero, h.body.0.text()));
-                }
+                let period = match u32::try_from(*n) {
+                    Ok(0) => return Err(Fault::limit(Limit::EveryZero, h.body.0.text())),
+                    Ok(p) => p,
+                    Err(_) => return Err(Fault::limit(Limit::CountTooLarge, h.body.0.text())),
+                };
                 s.every[i] -= 1;
                 if s.every[i] == 0 {
                     s.every_due[i] = true;
-                    s.every[i] = *n;
+                    s.every[i] = period;
                 }
             }
         }

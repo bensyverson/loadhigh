@@ -31,11 +31,13 @@ fn var(records: &[TraceRecord], name: &str) -> Vec<i64> {
 }
 
 /// S1: E's press handler emits `boom`, and E's own `on boom` kills E. 04 ▸
-/// 3 says a slot killed this tick runs nothing more, but not whether a
-/// trail mid-turn (the emitter) stops. Built: the emitter finishes its
-/// turn, so `after = 1` runs in the tick of the kill.
+/// 3 said a slot killed this tick runs nothing more, but not whether a
+/// trail mid-turn (the emitter) stops. Built first: the emitter finished
+/// its turn (`after = 1` ran). Built now, provisionally (question 320,
+/// option (b), with rulings ▸ Forty-ninth round 8): the emitter stops when
+/// the `emit` returns, so `after` stays 0.
 #[test]
-fn s1_an_emitter_whose_slot_is_killed_by_its_emit_finishes_its_turn() {
+fn s1_an_emitter_whose_slot_is_killed_by_its_emit_stops_when_it_returns() {
     let src = "var after: u8 = 0
 actor E 8x8 {
   on press a {
@@ -54,7 +56,7 @@ scene S {
 start S
 ";
     let r = records(src, 3, &[(1, &[A])]);
-    assert_eq!(var(&r, "after"), [0, 1, 1]);
+    assert_eq!(var(&r, "after"), [0, 0, 0]);
 }
 
 /// S2: a `wait z` with `z` 0 at run time waits one tick, as `yield` does.
@@ -196,7 +198,6 @@ fn the_emit_chain_programs_check_clean() {
 /// then a 1,001-term sum, overflow the 2 MiB test thread: the binary
 /// aborts. Must run or stop with a typed limit.
 #[test]
-#[ignore = "rv25 F1: an emit chain plus a deep expression overflows the stack (aborts the binary)"]
 fn an_emit_chain_then_a_sum_does_not_overflow() {
     for (levels, terms) in [(63, 300), (20, 1000)] {
         match outcome(&emit_chain(levels, terms), 2, &[(1, &[A])]) {
@@ -247,7 +248,6 @@ fn a_constant_chain_of_1000_runs() {
 /// EVAL_WEIGHT, 1,700 bytes; the frames take more, so 1,030 links overflow
 /// before the guard's 1,040. Must run or stop with `Limit::Depth`.
 #[test]
-#[ignore = "rv25 F2: a chain of 1,030 constants overflows the stack (aborts the binary)"]
 fn a_long_constant_chain_does_not_overflow() {
     match outcome(&constant_chain(1030), 1, &[]) {
         Ok(r) => assert_eq!(var(&r, "x"), [1]),
@@ -283,7 +283,6 @@ fn the_doubling_constants_check_clean() {
 /// the 42-line program runs for hours (12 constants took 16 ms, 20 took
 /// 1.25 s). Must finish, or stop with a typed limit, within seconds.
 #[test]
-#[ignore = "rv25 F3: reading a constant re-evaluates its definition; 40 doubling constants run for hours"]
 fn doubling_constants_finish_promptly() {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -366,7 +365,6 @@ start S
 /// or freed (a reference element reads `none` there, and the body must
 /// see it), so the body runs once here, not twice.
 #[test]
-#[ignore = "rv25 F5: a for over an array of references skips a killed or freed element"]
 fn a_for_over_an_array_of_references_visits_a_killed_one() {
     let src = "var c: u8 = 0
 pool fs: F[2]
@@ -397,7 +395,6 @@ start S
 /// start_scene runs the defaults before it empties the groups, so the old
 /// scene's H is still in its slot and reads true (its fields likewise).
 #[test]
-#[ignore = "rv25 F6: a goto's new scene's field defaults see the old scene's actors"]
 fn a_new_scenes_default_does_not_see_the_old_scenes_actors() {
     let src = "var seen: u8 = 9
 actor H 8x8 {
@@ -425,7 +422,6 @@ start S
 /// exec.rs ▸ STEPS_PER_TICK (262,144 steps) stops it with
 /// `Limit::StepBudget` at about 3 steps an iteration.
 #[test]
-#[ignore = "rv25 F7: the per-tick step budget stops a legal bounded loop of 90,000 iterations"]
 fn a_long_bounded_loop_in_one_tick_runs() {
     let src = "var x: u32 = 0
 scene S {
@@ -473,7 +469,6 @@ fn a_proc_statement_chain_of_76_runs() {
 /// overflow, where the guard stops at 83. A chain of 300 must stop with
 /// `Limit::Depth`.
 #[test]
-#[ignore = "rv25 F8: a chain of 82 proc-call statements overflows the stack (aborts the binary)"]
 fn a_long_proc_statement_chain_stops_at_the_guard() {
     match outcome(&proc_chain(300), 1, &[]) {
         Err(RunError::Limit {
@@ -505,7 +500,6 @@ fn every_past_u32(k: u64) -> String {
 /// `every 0` and stops with `Limit::EveryZero`. Either must wait past the
 /// run, or stop with a typed limit naming the count.
 #[test]
-#[ignore = "rv25 F9: `every 4294967297` wraps to `every 1` (as u32) and fires every tick"]
 fn a_count_past_u32_in_every_does_not_wrap() {
     match outcome(&every_past_u32(1), 4, &[]) {
         Ok(r) => assert_eq!(var(&r, "n"), [0, 0, 0, 0]),
@@ -520,7 +514,6 @@ fn a_count_past_u32_in_every_does_not_wrap() {
 /// wait past the run (as a huge `u32` wait does, saturating) or stop with
 /// a limit that names what is wrong.
 #[test]
-#[ignore = "rv25 F10: a wait past u32 stops as Limit::NegativeWait"]
 fn a_wait_past_u32_is_not_called_negative() {
     let src = "var k: u8 = 0
 scene S {
@@ -543,7 +536,6 @@ start S
 /// Unsupported "an actor field" (and on a freed reference it would stop
 /// with DeadActor before that, where `alive` must read false).
 #[test]
-#[ignore = "rv25 F11: `b.alive` on a reference stops with Unsupported"]
 fn alive_on_a_reference_reads_true_for_a_live_actor() {
     let src = "var c: u8 = 0
 pool fs: F[2]
@@ -635,7 +627,6 @@ start S
 /// it). The interpreter stops with Unsupported "`suspend` outside a trail"
 /// at "" (exec.rs ▸ try_issue), since a callable's body runs with no label.
 #[test]
-#[ignore = "rv25 F4: a suspend in a proc stops with Unsupported, at no location"]
 fn a_suspend_in_a_proc_runs() {
     let src = "var n: u8 = 0
 proc bump() {

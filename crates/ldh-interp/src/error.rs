@@ -62,13 +62,19 @@ pub enum Limit {
     NegativeWait,
     /// An operation on literals alone whose exact value is past 64 bits.
     LiteralOverflow,
-    /// A tick that ran more statements than any real program's tick needs
-    /// (exec.rs ▸ STEPS_PER_TICK): a loop or `emit` cycle the checker
-    /// should refuse.
+    /// A tick that ran past the runaway guard (exec.rs ▸ STEPS_PER_TICK),
+    /// some 200 frames of the ROM's fastest statements: a loop or `emit`
+    /// cycle the checker should refuse.
     StepBudget,
+    /// A `wait n` or `every n` whose count is past 4,294,967,295, the
+    /// largest count of ticks (the tick counter's range).
+    CountTooLarge,
     /// Expressions or calls nested deeper than the interpreter's stack is
-    /// sized for (eval.rs ▸ MAX_DEPTH).
+    /// sized for (depth.rs ▸ MAX_DEPTH).
     Depth,
+    /// A top-level constant whose value depends on itself, directly or
+    /// through a `fn` it calls (consts.rs).
+    ConstantCycle,
 }
 
 /// Why a run stopped before its last tick.

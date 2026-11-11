@@ -168,7 +168,7 @@ The stack entries above name `Checker::call`, `expr` and `check`; the D-OPTIONAL
 
 ## 2026-11-11 — ldh-interp's stack is budgeted by weights in `src/depth.rs`
 
-A frame on `eval`, `binary`, the call path or `race_turn` that grows past its weight in `crates/ldh-interp/src/depth.rs` overflows `rv22::limits::the_deepest_*` (an abort with no `FAILED` line). The weights were measured in a debug build on one machine, not proved; re-measure as depth.rs says after changing any of those functions.
+A frame on `eval`, `binary`, the call path or `race_turn` that grows past its weight in `crates/ldh-interp/src/depth.rs` overflows `rv22::limits::the_deepest_*` or `rv25::stack::` (an abort with no `FAILED` line). The weights were measured in a debug build on one machine, not proved; re-measure as depth.rs says after changing any of those functions. `exec.rs ▸ run`/`step` and `stmts.rs ▸ stmt`/`other_stmt` are on every statement-level recursion (calls, `emit`, `finally`): keep each arm one helper call, since debug builds give every arm's temporaries their own stack slots (one `match` in `stmt` was 16 KB a level before leaf `eSKQC0` split it), and a new recursion path needs its own `deeper` charge.
 
 ## 2026-11-11 — A dirty `.jobs/log` blocks a squash merge; a reviewer's SUSPECTED items reach nobody unless the integrator files them
 

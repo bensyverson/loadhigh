@@ -1,15 +1,16 @@
 //! Statements: what each one does when its trail reaches it (04 ▸ 3, 04 ▸
-//! 4, 04 ▸ 6 for compound assignment).
+//! 4, 04 ▸ 6 for compound assignment). The statements that wait or move
+//! control between trails are in control.rs.
 
-use ldh_syntax::ast::{self, Expr, Node, Stmt, StmtKind};
+use ldh_syntax::ast::{
+    self, AssignStmt, CallStmt, Expr, IfStmt, LetStmt, Node, SpawnStmt, Stmt, StmtKind, VarStmt,
+};
 use ldh_tables::{BinOp, SatOp};
 
 use crate::arith::{arith, shift};
-use crate::error::{DebugCheck, Fault, Limit, R, Unsupported};
+use crate::error::{Fault, R, Unsupported};
 use crate::exec::{Exec, Flow};
-use crate::memory::OwnerId;
-use crate::model::button;
-use crate::trail::{Branch, Env, Frame, Wait};
+use crate::trail::{Env, Frame};
 use crate::value::{Val, store_like};
 
 /// The statement tag the trace's `at` names a resume point by: the S2
@@ -61,212 +62,172 @@ pub fn stmt_label(s: &Stmt<'_>) -> &'static str {
     }
 }
 
+/// The error for a statement the interpreter does not run yet.
+pub(crate) fn not_yet(n: Node<'_>) -> Fault {
+    Unsupported::new("a statement the interpreter does not run yet", n.text()).into()
+}
+
 impl<'a> Exec<'_, 'a> {
+    /// Runs one statement. Every arm only forwards to a helper: `stmt` is
+    /// on every recursion through statements (a call's body, an `emit`'s
+    /// handler), so its own frame is part of each level's cost (depth.rs).
     pub(crate) fn stmt(&mut self, st: Stmt<'a>, env: &mut Env<'a>, base: usize) -> R<Flow<'a>> {
-        let n = st.syntax();
-        let at = n.text();
+        match st {
+            Stmt::Assign(a) => self.assign(a, env, base),
+            Stmt::Let(l) => self.let_stmt(l, env, base),
+            Stmt::Var(v) => self.var_stmt(v, env, base),
+            Stmt::Call(c) => self.call_stmt(c, env, base),
+            Stmt::If(i) => self.if_stmt(i, env, base),
+            Stmt::For(f) => self.for_loop(f, env, base),
+            Stmt::Spawn(s) => self.spawn_stmt(s, env, base),
+            Stmt::Other(kind, n) => self.other_stmt(kind, st, n, env, base),
+            _ => Err(not_yet(st.syntax())),
+        }
+    }
+
+    fn assign(&mut self, a: AssignStmt<'a>, env: &mut Env<'a>, base: usize) -> R<Flow<'a>> {
+        let at = a.0.text();
+        let place = self.place(self.need(a.place(), at)?, env, base)?;
+        let v = self.eval(self.need(a.value(), at)?, env, base)?;
+        let v = match a.op() {
+            None => v,
+            // Compound: in the target's type, its right operand checked
+            // like `as` (04 ▸ 6).
+            Some(op) => {
+                let cur = self.read(&place, env, at)?;
+                self.compound(op, &cur, v, at)?
+            }
+        };
+        self.write(&place, v, env, at)?;
+        Ok(Flow::Next)
+    }
+
+    fn let_stmt(&mut self, l: LetStmt<'a>, env: &mut Env<'a>, base: usize) -> R<Flow<'a>> {
+        let at = l.0.text();
+        let v = self.eval(self.need(l.value(), at)?, env, base)?;
+        if let (Val::Actor(r), Some(b)) = (&v, l.else_block())
+            && self.world.present(*r)?.is_none()
+        {
+            return Ok(Flow::Push(Frame::block(b, env.slots.len())));
+        }
+        let name = l
+            .pattern()
+            .and_then(|p| crate::arith::binder(&p))
+            .ok_or_else(|| Unsupported::new("a `let` pattern other than a name", at))?;
+        env.push(name, self.local_value(v, l.ty(), at)?);
+        Ok(Flow::Next)
+    }
+
+    fn var_stmt(&mut self, v: VarStmt<'a>, env: &mut Env<'a>, base: usize) -> R<Flow<'a>> {
+        let at = v.0.text();
+        let name = self.need(v.name(), at)?.text;
+        let value = match v.value() {
+            Some(e) => self.eval(e, env, base)?,
+            None => return Err(Unsupported::new("a `var` without a value", at).into()),
+        };
+        env.push(name, self.local_value(value, v.ty(), at)?);
+        Ok(Flow::Next)
+    }
+
+    /// A `fn` or `proc` called as a statement, weighed as a call in an
+    /// expression is (depth.rs).
+    fn call_stmt(&mut self, c: CallStmt<'a>, env: &mut Env<'a>, base: usize) -> R<Flow<'a>> {
+        let at = c.0.text();
+        let callee = self.need(c.callee(), at)?;
+        let name = callee.base().map(|n| n.text).unwrap_or("");
+        let args: Vec<_> = c.args().collect();
+        self.deeper(crate::depth::CALL_WEIGHT, at)?;
+        let out = self.user_call(name, &args, env, base, at);
+        self.shallower(crate::depth::CALL_WEIGHT);
+        Ok(match out? {
+            crate::call::Called::Value(_) => Flow::Next,
+            crate::call::Called::Stopped => Flow::Stop,
+        })
+    }
+
+    fn if_stmt(&mut self, i: IfStmt<'a>, env: &mut Env<'a>, base: usize) -> R<Flow<'a>> {
+        let at = i.0.text();
+        // Conditions as clauses (rulings ▸ Forty-seventh round 8, 9 and
+        // 13) are leaf VFAGKn's interpreter half.
+        if !i.is_plain() {
+            return Err(Unsupported::new("a chained condition or a `let` clause", at).into());
+        }
+        for b in i.if_branches() {
+            let taken = match b.clauses.first() {
+                Some(ast::Clause::Test(c)) => self.eval(*c, env, base)?.truth(at)?,
+                _ => true,
+            };
+            if taken {
+                return Ok(Flow::Push(Frame::block(b.block, env.slots.len())));
+            }
+        }
+        Ok(Flow::Next)
+    }
+
+    fn spawn_stmt(&mut self, s: SpawnStmt<'a>, env: &mut Env<'a>, base: usize) -> R<Flow<'a>> {
+        let at = s.0.text();
+        let kind = s.kind_name().map(|n| n.text).unwrap_or("");
+        let pool = spawn_pool(s.0);
+        let r = self.spawn(kind, pool, s.args().collect(), env, base, at)?;
+        Ok(match (r, s.else_block()) {
+            (None, Some(b)) => Flow::Push(Frame::block(b, env.slots.len())),
+            _ => Flow::Next,
+        })
+    }
+
+    /// `loop`, `while`, `repeat`, `break`, `continue`, `return`, and the
+    /// statements in control.rs.
+    fn other_stmt(
+        &mut self,
+        kind: StmtKind,
+        st: Stmt<'a>,
+        n: Node<'a>,
+        env: &mut Env<'a>,
+        base: usize,
+    ) -> R<Flow<'a>> {
+        match kind {
+            StmtKind::Loop => self.loop_stmt(st),
+            StmtKind::While => self.while_stmt(st, env, base),
+            StmtKind::Repeat => self.repeat_stmt(st, env, base),
+            StmtKind::Break => Ok(Flow::Break),
+            StmtKind::Continue => Ok(Flow::Continue),
+            StmtKind::Return => self.return_stmt(st, env, base),
+            _ => self.control_stmt(kind, st, n, env, base),
+        }
+    }
+
+    fn loop_stmt(&mut self, st: Stmt<'a>) -> R<Flow<'a>> {
+        let body = self.need(st.blocks().next(), st.syntax().text())?;
+        Ok(Flow::Push(Frame::Loop { body }))
+    }
+
+    fn while_stmt(&mut self, st: Stmt<'a>, env: &mut Env<'a>, base: usize) -> R<Flow<'a>> {
+        let at = st.syntax().text();
         let exprs: Vec<Expr<'a>> = st.exprs().collect();
-        let block = |i: usize| st.blocks().nth(i);
-        Ok(match st {
-            Stmt::Assign(a) => {
-                let place = self.place(self.need(a.place(), at)?, env, base)?;
-                let v = self.eval(self.need(a.value(), at)?, env, base)?;
-                let v = match a.op() {
-                    None => v,
-                    // Compound: in the target's type, its right operand
-                    // checked like `as` (04 ▸ 6).
-                    Some(op) => {
-                        let cur = self.read(&place, env, at)?;
-                        self.compound(op, &cur, v, at)?
-                    }
-                };
-                self.write(&place, v, env, at)?;
-                Flow::Next
-            }
-            Stmt::Let(l) => {
-                let v = self.eval(self.need(l.value(), at)?, env, base)?;
-                if let (Val::Actor(r), Some(b)) = (&v, l.else_block())
-                    && self.world.present(*r)?.is_none()
-                {
-                    return Ok(Flow::Push(Frame::block(b, env.slots.len())));
-                }
-                let name = l
-                    .pattern()
-                    .and_then(|p| crate::arith::binder(&p))
-                    .ok_or_else(|| Unsupported::new("a `let` pattern other than a name", at))?;
-                env.push(name, self.local_value(v, l.ty(), at)?);
-                Flow::Next
-            }
-            Stmt::Var(v) => {
-                let name = self.need(v.name(), at)?.text;
-                let value = match v.value() {
-                    Some(e) => self.eval(e, env, base)?,
-                    None => return Err(Unsupported::new("a `var` without a value", at).into()),
-                };
-                env.push(name, self.local_value(value, v.ty(), at)?);
-                Flow::Next
-            }
-            Stmt::Call(c) => {
-                let callee = self.need(c.callee(), at)?;
-                let name = callee.base().map(|n| n.text).unwrap_or("");
-                let args: Vec<_> = c.args().collect();
-                match self.user_call(name, &args, env, base, at)? {
-                    crate::call::Called::Value(_) => Flow::Next,
-                    crate::call::Called::Stopped => Flow::Stop,
-                }
-            }
-            Stmt::If(i) => {
-                // Conditions as clauses (rulings ▸ Forty-seventh round 8, 9
-                // and 13) are leaf VFAGKn's interpreter half.
-                if !i.is_plain() {
-                    return Err(
-                        Unsupported::new("a chained condition or a `let` clause", at).into(),
-                    );
-                }
-                for b in i.if_branches() {
-                    let taken = match b.clauses.first() {
-                        Some(ast::Clause::Test(c)) => self.eval(*c, env, base)?.truth(at)?,
-                        _ => true,
-                    };
-                    if taken {
-                        return Ok(Flow::Push(Frame::block(b.block, env.slots.len())));
-                    }
-                }
-                Flow::Next
-            }
-            Stmt::For(f) => self.for_loop(f, env, base)?,
-            Stmt::Spawn(s) => {
-                let kind = s.kind_name().map(|n| n.text).unwrap_or("");
-                let pool = spawn_pool(n);
-                let r = self.spawn(kind, pool, s.args().collect(), env, base, at)?;
-                match (r, s.else_block()) {
-                    (None, Some(b)) => Flow::Push(Frame::block(b, env.slots.len())),
-                    _ => Flow::Next,
-                }
-            }
-            Stmt::Other(kind, _) => match kind {
-                StmtKind::Loop => Flow::Push(Frame::Loop {
-                    body: self.need(block(0), at)?,
-                }),
-                StmtKind::While => Flow::Push(Frame::While {
-                    cond: self.need(exprs.first().copied(), at)?,
-                    max: match exprs.get(1) {
-                        Some(e) => Some(self.eval(*e, env, base)?.int(at)? as u32),
-                        None => None,
-                    },
-                    count: 0,
-                    body: self.need(block(0), at)?,
-                }),
-                StmtKind::Repeat => Flow::Push(Frame::Repeat {
-                    left: self
-                        .eval(self.need(exprs.first().copied(), at)?, env, base)?
-                        .int(at)?,
-                    body: self.need(block(0), at)?,
-                }),
-                StmtKind::Break => Flow::Break,
-                StmtKind::Continue => Flow::Continue,
-                StmtKind::Return => match exprs.first() {
-                    Some(e) => Flow::Return(self.eval(*e, env, base)?),
-                    None => Flow::Return(Val::Unit),
-                },
-                StmtKind::Yield => Flow::Wait(Wait::Tick {
-                    until: self.world.ticks + 1,
-                    since: self.world.ticks,
-                }),
-                StmtKind::Wait => self.wait(n, &exprs, env, base)?,
-                StmtKind::Kill => match exprs.first() {
-                    None => {
-                        self.kill(self.owner);
-                        Flow::Stop
-                    }
-                    Some(e) => match self.eval(*e, env, base)? {
-                        Val::Actor(Some(r)) => {
-                            if self.world.resolve(r)?.is_none() {
-                                return Err(DebugCheck::DeadActor.into());
-                            }
-                            self.kill(r.into());
-                            if OwnerId::from(r) == self.owner {
-                                Flow::Stop
-                            } else {
-                                Flow::Next
-                            }
-                        }
-                        _ => return Err(DebugCheck::DeadActor.into()),
-                    },
-                },
-                StmtKind::Goto => {
-                    let target = n.words().nth(1).map(|w| w.text).unwrap_or("");
-                    let s = self
-                        .model
-                        .scene(target)
-                        .ok_or_else(|| Unsupported::new("a scene", at))?;
-                    // The first `goto` of a tick wins; the change is phase
-                    // 5's, and the issuing trail stops (04 ▸ 3).
-                    self.world.goto.get_or_insert(s);
-                    Flow::Stop
-                }
-                StmtKind::Emit => {
-                    let name = n.words().nth(1).map(|w| w.text).unwrap_or("");
-                    let mut vals = Vec::new();
-                    for a in ast::Node::child(n, ldh_syntax::NodeKind::Args)
-                        .into_iter()
-                        .flat_map(|a| a.children())
-                    {
-                        let arg = ast::Arg::cast(a).and_then(|a| a.value());
-                        vals.push(self.eval(self.need(arg, at)?, env, base)?);
-                    }
-                    self.emit(name, vals)?;
-                    Flow::Next
-                }
-                StmtKind::Race | StmtKind::Par => {
-                    let mut blocks: Vec<_> = st.blocks().collect();
-                    let finally = if n.has_word("finally") {
-                        blocks.pop()
-                    } else {
-                        None
-                    };
-                    let prefix = env.slots.len();
-                    let branches = blocks
-                        .into_iter()
-                        .map(|b| Branch {
-                            frames: vec![Frame::block(b, prefix)],
-                            locals: Vec::new(),
-                            wait: None,
-                            done: false,
-                        })
-                        .collect();
-                    Flow::Push(Frame::Race {
-                        branches,
-                        all: kind == StmtKind::Par,
-                        finally,
-                        started: false,
-                        prefix,
-                    })
-                }
-                StmtKind::Suspend => {
-                    if !n.has_word("others") {
-                        return Err(
-                            Unsupported::new("`suspend` of named kinds (stage C)", at).into()
-                        );
-                    }
-                    // It issues, or waits to, on the run loop's next step.
-                    Flow::Push(Frame::Issue {
-                        body: self.need(block(0), at)?,
-                    })
-                }
-                _ => {
-                    return Err(Unsupported::new(
-                        "a statement the interpreter does not run yet",
-                        at,
-                    )
-                    .into());
-                }
+        Ok(Flow::Push(Frame::While {
+            cond: self.need(exprs.first().copied(), at)?,
+            max: match exprs.get(1) {
+                Some(e) => Some(self.eval(*e, env, base)?.int(at)? as u32),
+                None => None,
             },
-            _ => {
-                return Err(
-                    Unsupported::new("a statement the interpreter does not run yet", at).into(),
-                );
-            }
+            count: 0,
+            body: self.need(st.blocks().next(), at)?,
+        }))
+    }
+
+    fn repeat_stmt(&mut self, st: Stmt<'a>, env: &mut Env<'a>, base: usize) -> R<Flow<'a>> {
+        let at = st.syntax().text();
+        let count = self.need(st.exprs().next(), at)?;
+        Ok(Flow::Push(Frame::Repeat {
+            left: self.eval(count, env, base)?.int(at)?,
+            body: self.need(st.blocks().next(), at)?,
+        }))
+    }
+
+    fn return_stmt(&mut self, st: Stmt<'a>, env: &mut Env<'a>, base: usize) -> R<Flow<'a>> {
+        Ok(match st.exprs().next() {
+            Some(e) => Flow::Return(self.eval(e, env, base)?),
+            None => Flow::Return(Val::Unit),
         })
     }
 
@@ -304,45 +265,6 @@ impl<'a> Exec<'_, 'a> {
             _ => ldh_tables::compound(table(op, at)?, *x, e),
         };
         r.map(Val::Num).map_err(|err| Fault::arith(err, at))
-    }
-
-    fn wait(
-        &mut self,
-        n: Node<'a>,
-        exprs: &[Expr<'a>],
-        env: &mut Env<'a>,
-        base: usize,
-    ) -> R<Flow<'a>> {
-        let at = n.text();
-        let since = self.world.ticks;
-        if n.has_word("until") {
-            let c = self.need(exprs.first().copied(), at)?;
-            // Already true costs nothing (04 ▸ 3).
-            return Ok(if self.eval(c, env, base)?.truth(at)? {
-                Flow::Next
-            } else {
-                Flow::Wait(Wait::Until(c))
-            });
-        }
-        let words: Vec<&str> = n.words().map(|w| w.text).collect();
-        if let ["wait", edge @ ("press" | "release"), b] = words.as_slice() {
-            let button = button(b).ok_or_else(|| Unsupported::new("a button", at))?;
-            return Ok(Flow::Wait(if *edge == "press" {
-                Wait::Press { button, since }
-            } else {
-                Wait::Release { button, since }
-            }));
-        }
-        let count = self
-            .eval(self.need(exprs.first().copied(), at)?, env, base)?
-            .int(at)?;
-        let count = u32::try_from(count).map_err(|_| Fault::limit(Limit::NegativeWait, at))?;
-        // A wait past the last tick a run can reach never ends; saturating
-        // keeps it so.
-        Ok(Flow::Wait(Wait::Tick {
-            until: since.saturating_add(count),
-            since,
-        }))
     }
 }
 

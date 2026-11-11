@@ -9,7 +9,7 @@ use crate::memory::{OwnerId, World};
 use crate::model::{Model, OwnerDef};
 use crate::race::RaceTurn;
 use crate::stmts::stmt_label;
-use crate::trail::{Env, Frame, TrailLabel, Wait};
+use crate::trail::{Env, ForOver, Frame, TrailLabel, Wait};
 use crate::value::Val;
 
 /// The context a trail runs in: the program, the state, and whose trail.
@@ -17,11 +17,22 @@ pub struct Exec<'w, 'a> {
     pub model: &'w Model<'a>,
     pub world: &'w mut World<'a>,
     pub owner: OwnerId,
-    /// The trail, for `at` and the freeze; None inside a `fn` or `proc`
-    /// body, which has no resume point.
+    /// The trail the code runs for, for `at`, the freeze and `suspend`
+    /// (a `fn` or `proc` body runs as its caller's); None outside a trail
+    /// (a default, a guard, a `finally` body, an abort).
     pub label: Option<TrailLabel>,
     /// The file the running code is in, for node keys.
     pub file: usize,
+    pub running: Running,
+}
+
+/// Whose statements are running.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Running {
+    /// A trail's own, each recorded as the trail's resume point.
+    Trail,
+    /// A `fn` or `proc` body, which never waits, so has no resume point.
+    Body,
 }
 
 /// How a run of a trail's frames ended.
@@ -42,6 +53,8 @@ pub enum Outcome<'a> {
 /// What one statement asks of the run loop.
 pub(crate) enum Flow<'a> {
     Next,
+    /// The frame on top has ended.
+    Pop,
     Push(Frame<'a>),
     /// Two frames, the second on top.
     Push2(Frame<'a>, Frame<'a>),
@@ -90,17 +103,36 @@ fn range_step<'a>(frames: &mut Vec<Frame<'a>>, env: &mut Env<'a>) -> Flow<'a> {
     Flow::Push(Frame::block(*body, env.slots.len()))
 }
 
-/// The steps (statements and loop heads) one tick may run, all trails and
-/// `emit` entries together, so a loop or an `emit` cycle the checker should
-/// have refused stops with `Limit::StepBudget` instead of running for
-/// minutes (review rv22 M12). The heaviest tick of the 19 frozen order-case
-/// traces, Pong and the platformer included, runs 46 steps (measured
-/// 2026-11-11 by a temporary maximum kept in `Interp::tick`, over `cargo
-/// test -p ldh-interp --test it -- traces::`). A DMG frame's 70,224 cycles
-/// run at most about 7,000 statements of at least 10 cycles each, about
-/// 14,000 steps at two a statement, so this is some 18 times what any tick
-/// the ROM can run needs, and 5,000 times the traces'.
-pub const STEPS_PER_TICK: u32 = 1 << 18;
+/// One step of the `repeat` on top of `frames`.
+fn repeat_step<'a>(frames: &mut Vec<Frame<'a>>, env: &Env<'a>) -> Flow<'a> {
+    let Some(Frame::Repeat { left, body }) = frames.last_mut() else {
+        unreachable!("the top frame is a repeat")
+    };
+    if *left > 0 {
+        *left -= 1;
+        Flow::Push(Frame::block(*body, env.slots.len()))
+    } else {
+        frames.pop();
+        Flow::Next
+    }
+}
+
+/// The steps (statements, loop heads and block ends) one tick may run, all
+/// trails and `emit` entries together: a runaway guard only, so that an
+/// `emit` cycle or a loop the checker should have refused stops with
+/// `Limit::StepBudget` instead of running for minutes (review rv22 M12).
+/// It is not a bound on a legal tick: a tick may run long, and the ROM then
+/// lags, showing the previous frame (04 ▸ 3), so a bounded loop of any
+/// length is legal (rv25 F7; open question 324). 4,194,304 steps is some
+/// 1.4 million statements at about three steps a statement in a loop, which
+/// at 10 cycles a statement, the fastest the ROM runs one, is about 200
+/// DMG frames (70,224 cycles each), over 3 s of lag in one tick; a debug
+/// build reaches it in about 4 to 7 s. The heaviest tick of the 19 frozen
+/// order-case traces runs 46 steps (measured 2026-11-11 by a temporary
+/// maximum kept in `Interp::tick`, over `cargo test -p ldh-interp --test it
+/// -- traces::`). (This said a tick needs at most a frame's worth of
+/// steps, which is wrong: a tick is not bounded by a frame.)
+pub const STEPS_PER_TICK: u32 = 1 << 22;
 
 impl<'w, 'a> Exec<'w, 'a> {
     pub fn key(&self, n: Node<'a>) -> NodeKey {
@@ -120,7 +152,9 @@ impl<'w, 'a> Exec<'w, 'a> {
     }
 
     /// Runs `frames` until the trail waits or ends. `base` is where the
-    /// running callable's locals start.
+    /// running callable's locals start. `run` is on every recursion through
+    /// statements, so its frame holds only the loop: each step and each
+    /// ending is a helper's (depth.rs).
     pub fn run(
         &mut self,
         frames: &mut Vec<Frame<'a>>,
@@ -132,153 +166,197 @@ impl<'w, 'a> Exec<'w, 'a> {
             if self.world.steps > STEPS_PER_TICK {
                 return Err(over_budget(frames));
             }
-            let Some(top) = frames.last_mut() else {
+            if frames.is_empty() {
                 return Ok(Outcome::Done);
-            };
-            let flow = match top {
-                Frame::Block {
-                    stmts,
-                    next,
-                    env_len,
-                } => {
-                    if *next == stmts.len() {
-                        env.slots.truncate(*env_len);
-                        frames.pop();
-                        continue;
+            }
+            let flow = self.step(frames, env, base)?;
+            if let Some(out) = self.apply(flow, frames, env, base)? {
+                return Ok(out);
+            }
+        }
+    }
+
+    /// One step of the frame on top of `frames`.
+    fn step(&mut self, frames: &mut Vec<Frame<'a>>, env: &mut Env<'a>, base: usize) -> R<Flow<'a>> {
+        match frames.last_mut() {
+            Some(Frame::Block { .. }) => self.block_step(frames, env, base),
+            Some(Frame::Loop { body }) => Ok(Flow::Push(Frame::block(*body, env.slots.len()))),
+            Some(Frame::While { .. }) => self.while_step(frames, env, base),
+            Some(Frame::Repeat { .. }) => Ok(repeat_step(frames, env)),
+            Some(Frame::For { .. }) => self.for_step(frames, env),
+            Some(Frame::Range { .. }) => Ok(range_step(frames, env)),
+            Some(Frame::Race { .. }) => self.race_step(frames, env, base),
+            Some(Frame::Suspend) => {
+                // The suspension ends at the statement (04 ▸ 5).
+                frames.pop();
+                self.release(1);
+                Ok(Flow::Next)
+            }
+            Some(Frame::Issue { .. }) => self.try_issue(frames, env),
+            None => unreachable!("run steps only a trail with frames"),
+        }
+    }
+
+    /// The next statement of the block on top of `frames`, or the block's
+    /// end.
+    fn block_step(
+        &mut self,
+        frames: &mut Vec<Frame<'a>>,
+        env: &mut Env<'a>,
+        base: usize,
+    ) -> R<Flow<'a>> {
+        let Some(Frame::Block {
+            stmts,
+            next,
+            env_len,
+        }) = frames.last_mut()
+        else {
+            unreachable!("the top frame is a block")
+        };
+        if *next == stmts.len() {
+            env.slots.truncate(*env_len);
+            frames.pop();
+            return Ok(Flow::Next);
+        }
+        let st = stmts[*next];
+        *next += 1;
+        if let (Some(label), Running::Trail) = (self.label, self.running)
+            && let Some(o) = self.world.owner_mut(self.owner)
+        {
+            o.at.insert(label, stmt_label(&st));
+        }
+        self.stmt(st, env, base)
+    }
+
+    fn while_step(
+        &mut self,
+        frames: &mut Vec<Frame<'a>>,
+        env: &mut Env<'a>,
+        base: usize,
+    ) -> R<Flow<'a>> {
+        let Some(Frame::While { cond, body, .. }) = frames.last() else {
+            unreachable!("the top frame is a while")
+        };
+        let (cond, body) = (*cond, *body);
+        if !self.eval(cond, env, base)?.truth(cond.syntax().text())? {
+            frames.pop();
+            return Ok(Flow::Next);
+        }
+        let Some(Frame::While { max, count, .. }) = frames.last_mut() else {
+            unreachable!("the top frame is this while")
+        };
+        *count += 1;
+        if let Some(m) = max
+            && *count > *m
+        {
+            return Err(DebugCheck::LoopBound { max: *m }.into());
+        }
+        Ok(Flow::Push(Frame::block(body, env.slots.len())))
+    }
+
+    fn for_step(&mut self, frames: &mut [Frame<'a>], env: &mut Env<'a>) -> R<Flow<'a>> {
+        let Some(Frame::For {
+            binder,
+            items,
+            over,
+            next,
+            body,
+            env_len,
+        }) = frames.last_mut()
+        else {
+            unreachable!("the top frame is a for")
+        };
+        env.slots.truncate(*env_len);
+        // A pool's slot killed this tick is skipped when the loop reaches
+        // it (04 ▸ 3, kill during iteration); an array's elements are all
+        // visited.
+        while *over == ForOver::Pool
+            && let Some(Val::Actor(Some(r))) = items.get(*next)
+            && self.world.resolve(*r)?.is_none_or(|a| a.killed)
+        {
+            *next += 1;
+        }
+        if *next < items.len() {
+            env.push(binder, items[*next].clone());
+            *next += 1;
+            Ok(Flow::Push(Frame::block(*body, env.slots.len())))
+        } else {
+            Ok(Flow::Pop)
+        }
+    }
+
+    fn race_step(
+        &mut self,
+        frames: &mut Vec<Frame<'a>>,
+        env: &mut Env<'a>,
+        base: usize,
+    ) -> R<Flow<'a>> {
+        let f = frames.pop().expect("the top frame");
+        Ok(match self.race_turn(f, env, base)? {
+            RaceTurn::Waiting(f) => {
+                frames.push(f);
+                Flow::Wait(Wait::Branches)
+            }
+            RaceTurn::Ended(Some(body)) => Flow::Push(Frame::block(body, env.slots.len())),
+            RaceTurn::Ended(None) => Flow::Next,
+            RaceTurn::Exit(flow) => flow,
+            RaceTurn::Stopped => Flow::Stop,
+        })
+    }
+
+    /// Does what a step's flow asks; the outcome, if the run ends here.
+    fn apply(
+        &mut self,
+        flow: Flow<'a>,
+        frames: &mut Vec<Frame<'a>>,
+        env: &mut Env<'a>,
+        base: usize,
+    ) -> R<Option<Outcome<'a>>> {
+        match flow {
+            Flow::Next => {}
+            Flow::Pop => {
+                frames.pop();
+            }
+            Flow::Push(f) => frames.push(f),
+            Flow::Push2(f, g) => {
+                frames.push(f);
+                frames.push(g);
+            }
+            Flow::Wait(w) => {
+                // A script's `max N` counts iterations since the last wait
+                // (04 ▸ 4).
+                for f in frames.iter_mut() {
+                    if let Frame::While { count, .. } = f {
+                        *count = 0;
                     }
-                    let st = stmts[*next];
-                    *next += 1;
-                    if let Some(label) = self.label
-                        && let Some(o) = self.world.owner_mut(self.owner)
-                    {
-                        o.at.insert(label, stmt_label(&st));
-                    }
-                    self.stmt(st, env, base)?
                 }
-                Frame::Loop { body } => Flow::Push(Frame::block(*body, env.slots.len())),
-                Frame::While {
-                    cond,
-                    max,
-                    count,
-                    body,
-                } => {
-                    let (cond, body) = (*cond, *body);
-                    if self.eval(cond, env, base)?.truth(cond.syntax().text())? {
-                        let Some(Frame::While { max, count, .. }) = frames.last_mut() else {
-                            unreachable!("the top frame is this while")
-                        };
-                        *count += 1;
-                        if let Some(m) = max
-                            && *count > *m
-                        {
-                            return Err(DebugCheck::LoopBound { max: *m }.into());
-                        }
-                        Flow::Push(Frame::block(body, env.slots.len()))
-                    } else {
-                        let _ = (max, count);
-                        frames.pop();
-                        Flow::Next
-                    }
+                return Ok(Some(Outcome::Waiting(w)));
+            }
+            Flow::Stop => {
+                // An aborted statement's `finally` runs (04 ▸ 4); the
+                // suspension, if this trail holds one, ends in phase 5 (04
+                // ▸ 5).
+                self.abort(frames, env, base)?;
+                return Ok(Some(Outcome::Stopped));
+            }
+            Flow::Return(v) => {
+                let left = self.abort(frames, env, base)?;
+                self.release(left);
+                return Ok(Some(Outcome::Returned(v)));
+            }
+            Flow::Break => {
+                if !self.unwind_to_loop(frames, env) {
+                    return Ok(Some(Outcome::Break));
                 }
-                Frame::Repeat { left, body } => {
-                    if *left > 0 {
-                        *left -= 1;
-                        Flow::Push(Frame::block(*body, env.slots.len()))
-                    } else {
-                        frames.pop();
-                        Flow::Next
-                    }
-                }
-                Frame::For {
-                    binder,
-                    items,
-                    next,
-                    body,
-                    env_len,
-                } => {
-                    env.slots.truncate(*env_len);
-                    // A slot killed this tick is skipped when the loop
-                    // reaches it (04 ▸ 3, kill during iteration).
-                    while let Some(Val::Actor(Some(r))) = items.get(*next)
-                        && self.world.resolve(*r)?.is_none_or(|a| a.killed)
-                    {
-                        *next += 1;
-                    }
-                    if *next < items.len() {
-                        env.push(binder, items[*next].clone());
-                        *next += 1;
-                        Flow::Push(Frame::block(*body, env.slots.len()))
-                    } else {
-                        frames.pop();
-                        Flow::Next
-                    }
-                }
-                Frame::Range { .. } => range_step(frames, env),
-                Frame::Race { .. } => {
-                    let f = frames.pop().expect("the top frame");
-                    match self.race_turn(f, env, base)? {
-                        RaceTurn::Waiting(f) => {
-                            frames.push(f);
-                            Flow::Wait(Wait::Branches)
-                        }
-                        RaceTurn::Ended(Some(body)) => {
-                            Flow::Push(Frame::block(body, env.slots.len()))
-                        }
-                        RaceTurn::Ended(None) => Flow::Next,
-                        RaceTurn::Exit(flow) => flow,
-                        RaceTurn::Stopped => Flow::Stop,
-                    }
-                }
-                Frame::Suspend => {
-                    // The suspension ends at the statement (04 ▸ 5).
-                    frames.pop();
-                    self.release(1);
-                    Flow::Next
-                }
-                Frame::Issue { .. } => self.try_issue(frames, env)?,
-            };
-            match flow {
-                Flow::Next => {}
-                Flow::Push(f) => frames.push(f),
-                Flow::Push2(f, g) => {
-                    frames.push(f);
-                    frames.push(g);
-                }
-                Flow::Wait(w) => {
-                    // A script's `max N` counts iterations since the last
-                    // wait (04 ▸ 4).
-                    for f in frames.iter_mut() {
-                        if let Frame::While { count, .. } = f {
-                            *count = 0;
-                        }
-                    }
-                    return Ok(Outcome::Waiting(w));
-                }
-                Flow::Stop => {
-                    // An aborted statement's `finally` runs (04 ▸ 4); the
-                    // suspension, if this trail holds one, ends in phase 5
-                    // (04 ▸ 5).
-                    self.abort(frames, env, base)?;
-                    return Ok(Outcome::Stopped);
-                }
-                Flow::Return(v) => {
-                    let left = self.abort(frames, env, base)?;
-                    self.release(left);
-                    return Ok(Outcome::Returned(v));
-                }
-                Flow::Break => {
-                    if !self.unwind_to_loop(frames, env) {
-                        return Ok(Outcome::Break);
-                    }
-                    frames.pop();
-                }
-                Flow::Continue => {
-                    if !self.unwind_to_loop(frames, env) {
-                        return Ok(Outcome::Continue);
-                    }
+                frames.pop();
+            }
+            Flow::Continue => {
+                if !self.unwind_to_loop(frames, env) {
+                    return Ok(Some(Outcome::Continue));
                 }
             }
         }
+        Ok(None)
     }
 
     /// Pops frames down to the innermost loop, leaving any `suspend
@@ -308,7 +386,7 @@ impl<'w, 'a> Exec<'w, 'a> {
         let body = *body;
         let label = self
             .label
-            .ok_or_else(|| Unsupported::new("`suspend` outside a trail", ""))?;
+            .ok_or_else(|| Unsupported::new("`suspend` outside a trail", body.0.text()))?;
         if !self.world.issue((self.owner, label)) {
             return Ok(Flow::Wait(Wait::Issue));
         }

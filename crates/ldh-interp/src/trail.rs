@@ -57,6 +57,17 @@ pub enum Wait<'a> {
     Issue,
 }
 
+/// What a `for x in …` walks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ForOver {
+    /// A pool's live slots at loop entry: a slot killed this tick is
+    /// skipped when the loop reaches it (04 ▸ 3, kill during iteration).
+    Pool,
+    /// An array's elements, every one visited; a reference to a killed or
+    /// freed actor is visited as it reads.
+    Array,
+}
+
 /// One level of a trail's control stack.
 pub enum Frame<'a> {
     /// A block's statements; `env_len` is the locals' length on entry,
@@ -86,6 +97,7 @@ pub enum Frame<'a> {
     For {
         binder: &'a str,
         items: Vec<Val<'a>>,
+        over: ForOver,
         next: usize,
         body: Block<'a>,
         env_len: usize,

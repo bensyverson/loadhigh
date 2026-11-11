@@ -160,3 +160,13 @@ The roster is Ben's daughter's stuffed animals (rulings ▸ Thirty-sixth round 3
 **Why it's parked:** nothing is measured yet; the backend, `ldh budget` and `ldh measure` are not built, and Stage 4's first gate (the two edition-1 scenes at 60% of a frame or less) says whether there is a problem to solve. Every form above is additive.
 
 **What would un-park it:** a scene that misses that gate for work that could run less often; a game that needs elapsed real time (a play clock, an RTC cartridge); or the sound kernel's build, which must first answer one question whatever else happens: does a lagging tick slow the music? Check that when the sound work is detailed.
+
+## 2026-11-11 — Bit rotation built-ins (`rotl`, `rotr`)
+
+**What:** a built-in pair that rotates an integer's bits, so the bits a shift pushes off one end come back on the other (`rotl(row, 1)`). It is the shift worth animating: a tile row or a mask that scrolls in place (conveyor belts, marching ants, a barber pole), and bit-pattern generators. The SM83 has rotate instructions, so a built-in could cost about what a shift does.
+
+**Why it's parked:** Ben asked on 2026-11-11 whether "wrappable shifts" are needed, after ruling that a shift count at or past the width gives 0 and is never masked. Both wrapping forms are already writable. A masked count is `x << (n % 8)`. A rotation is `(x << n) | (x >> (8 - n))` for a `u8`, which is right at `n = 0` because of the strict rule (`x >> 8` is 0). No corpus program or example rotates bits, so nothing shows the built-in is wanted. It is additive.
+
+**Ben's direction (2026-11-11):** "maybe we try to be smart with the compiler when we do that pass, so that we attempt to turn manual rotations into rotl/r". So the first form to try is no new language: when the backend's instruction selection is built, recognize the two-shift idiom (`(x << n) | (x >> (W - n))` and its mirror, for a constant or variable `n`, `W` the operand's width) and emit the SM83's rotate. The interpreter needs nothing, since the idiom already computes the right value. The built-ins stay parked behind that.
+
+**What would un-park it:** the backend's instruction selection being detailed (plan the idiom recognition with it); for the built-ins, an example program that rotates bits in a per-frame loop (animated tiles written from code are the likely one), or `ldh budget` showing the two-shift idiom costing enough to matter where the backend does not already compile it to a rotate.

@@ -2,11 +2,12 @@
 //! in slots grouped as the walk visits them, each slot with a generation
 //! (04 ▸ 2, 04 ▸ 3), plus the input latch and the random streams.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use ldh_ir::Button;
 use ldh_tables::RandStream;
 
+use crate::consts::Constant;
 use crate::error::DebugCheck;
 use crate::trail::{Trail, TrailLabel};
 use crate::value::{ActorRef, Val};
@@ -145,6 +146,8 @@ pub struct World<'a> {
     pub depth: u32,
     /// The steps this tick has run (exec.rs ▸ STEPS_PER_TICK).
     pub steps: u32,
+    /// The top-level constants read so far, by name (consts.rs).
+    pub consts: HashMap<&'a str, Constant<'a>>,
 }
 
 impl<'a> World<'a> {

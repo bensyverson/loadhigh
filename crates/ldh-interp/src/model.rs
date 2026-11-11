@@ -39,7 +39,9 @@ pub enum Trigger<'a> {
     Press(Button),
     Release(Button),
     EveryFrame,
-    Every(u32),
+    /// `every N`, N as written: phase 2 stops on 0 and on a count past
+    /// `u32` (scheduler.rs ▸ logic).
+    Every(i64),
     /// `when c`: an edge, false to true, at the handler's turn.
     When(Expr<'a>),
     Event {
@@ -172,7 +174,7 @@ fn trigger<'a>(h: &Handler<'a>) -> Result<Trigger<'a>, Unsupported> {
             binders: binders.to_vec(),
         },
         ["every", "frame"] => Trigger::EveryFrame,
-        ["every"] => Trigger::Every(int_token(t.0).ok_or_else(bad)? as u32),
+        ["every"] => Trigger::Every(int_token(t.0).ok_or_else(bad)?),
         ["when", ..] => Trigger::When(t.condition().ok_or_else(bad)?),
         _ => return Err(bad()),
     })

@@ -23,6 +23,8 @@
 mod arith;
 mod builtins;
 mod call;
+mod consts;
+mod control;
 mod depth;
 mod error;
 mod eval;
@@ -83,6 +85,7 @@ impl<'a> Interp<'a> {
             emit_depth: 0,
             depth: 0,
             steps: 0,
+            consts: Default::default(),
         };
         for (v, &file) in model.vars.iter().zip(&model.var_files) {
             let value = match (plain_init(v), v.init) {
@@ -94,6 +97,7 @@ impl<'a> Interp<'a> {
                         owner: OwnerId::Scene,
                         label: None,
                         file,
+                        running: crate::exec::Running::Trail,
                     };
                     let at = e.syntax().text();
                     exec.eval(e, &mut Default::default(), 0)
