@@ -40,10 +40,10 @@ impl<'a> Checker<'a, '_> {
             // A typed index is made by a literal in range (checked by
             // check_value), a binder or a cast, never by another index or
             // a plain number (03 ▸ Arrays); elsewhere it is a `u8`.
-            (Index(a), Index(b)) => (a != b).then_some(Repair::Remedy),
-            (Index(_), IntLit(_)) => None,
-            (Index(_), _) => Some(Repair::Remedy),
-            (w, Index(_)) => self.mismatch(w, got.numeric()),
+            (Index(a, _), Index(b, _)) => (a != b).then_some(Repair::Remedy),
+            (Index(..), IntLit(_)) => None,
+            (Index(..), _) => Some(Repair::Remedy),
+            (w, Index(..)) => self.mismatch(w, got.numeric()),
             (Tile(a), Tile(b)) => (a != b).then_some(Repair::Remedy),
             // unit4 (leaf hMtGeg) integration arm: a frame or an animation
             // of another sprite (03 ▸ Asset handles).
@@ -91,7 +91,7 @@ impl<'a> Checker<'a, '_> {
         // A literal where a typed index is expected must be in range, here
         // as in check_value: an argument, a payload, a construction and a
         // return come this way (review rv18 F1).
-        if let (Ty::Index(arr), Ty::IntLit(x)) = (want, got) {
+        if let (Ty::Index(arr, _), Ty::IntLit(x)) = (want, got) {
             return self.index_literal_reported(arr, *x, e, place);
         }
         let Some(repair) = self.mismatch(want, got) else {
@@ -155,8 +155,8 @@ impl<'a> Checker<'a, '_> {
         };
         match (want, got) {
             (Ty::Optional(w), g) => self.as_converts(w, g),
-            (Ty::Index(_), g) => number(g) || matches!(g, Ty::Index(_)),
-            (w, Ty::Index(_)) => self.as_converts(w, got.numeric()),
+            (Ty::Index(..), g) => number(g) || matches!(g, Ty::Index(..)),
+            (w, Ty::Index(..)) => self.as_converts(w, got.numeric()),
             (w, g) if number(w) => number(g) || matches!(g, Ty::Bool | Ty::Enum(_)),
             (Ty::Enum(_), g) => int(g),
             (Ty::Record(r), g) => int(g) && self.syms.tables.values().any(|t| t.row == r),

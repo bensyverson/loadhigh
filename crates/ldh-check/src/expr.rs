@@ -44,8 +44,8 @@ impl<'a> Checker<'a, '_> {
                         v.checked_neg().map_or(Ty::Unknown, Ty::IntLit)
                     }
                     (Some(UnOp::Neg), t @ Ty::Int(IntTy { signed: true, .. })) => t,
-                    // A typed index is a `u8` to every number rule.
-                    (Some(UnOp::Neg), t @ (Ty::Int(_) | Ty::Index(_))) => {
+                    // A typed index is its integer to every number rule.
+                    (Some(UnOp::Neg), t @ (Ty::Int(_) | Ty::Index(..))) => {
                         if let (Some(o), Ty::Int(it)) = (u.operand(), t.numeric()) {
                             self.negate_unsigned(u.0, o.syntax(), *it);
                         }

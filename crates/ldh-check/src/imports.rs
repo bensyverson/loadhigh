@@ -27,14 +27,23 @@ use crate::symbols::{Def, Symbols, declared_names, use_path};
 use crate::ty::Ty;
 
 /// One name a `use` brings in: its file, the name, the path written, the
-/// module's reach (the path's last word), and the bytes that leaving it
-/// out of the braces deletes.
+/// module's reach (the path's last word), its `use` (an index into the
+/// braces read) and its place among that `use`'s names.
 struct Brought<'a> {
     file: usize,
     name: Name<'a>,
     path: String,
     reach: &'a str,
-    leave_out: (usize, usize),
+    braces: usize,
+    i: usize,
+}
+
+/// The braces of one `use m { … }`: its file, the names in them, and the
+/// bytes leaving them all out deletes.
+struct Braces<'a> {
+    file: usize,
+    names: Vec<Name<'a>>,
+    whole: (usize, usize),
 }
 
 /// D-MEMBER-TWICE for each name of `files` both declared and brought in by
@@ -44,6 +53,7 @@ struct Brought<'a> {
 pub(crate) fn declared_and_imported(files: &[Parse], syms: &Symbols<'_>) -> Vec<Diagnostic> {
     let mut declared: HashMap<&str, (usize, Name<'_>)> = HashMap::new();
     let mut brought: Vec<Brought<'_>> = Vec::new();
+    let mut braces: Vec<Braces<'_>> = Vec::new();
     for (file, parse) in files.iter().enumerate() {
         for item in parse.file().items() {
             if item.kind != ItemKind::Use {
@@ -62,12 +72,21 @@ pub(crate) fn declared_and_imported(files: &[Parse], syms: &Symbols<'_>) -> Vec<
                     name,
                     path: path.join("."),
                     reach,
-                    leave_out: leave_out(&item, names, i),
+                    braces: braces.len(),
+                    i,
                 });
             }
+            braces.push(Braces {
+                file,
+                names: names.to_vec(),
+                whole: whole_braces(&item, names),
+            });
         }
     }
     let mut out = Vec::new();
+    // Each diagnostic's `use`, and for each `use` its names refused.
+    let mut of_use: Vec<usize> = Vec::new();
+    let mut refused: Vec<Vec<bool>> = braces.iter().map(|b| vec![false; b.names.len()]).collect();
     let mut at_declaration: HashSet<&str> = HashSet::new();
     for b in &brought {
         let Some(&(file, decl)) = declared.get(b.name.text) else {
@@ -87,39 +106,94 @@ pub(crate) fn declared_and_imported(files: &[Parse], syms: &Symbols<'_>) -> Vec<
         let lacks =
             syms.std_module(b.reach).is_some() && syms.std_member(b.reach, b.name.text).is_none();
         out.push(twice(files, b, at, other, later, lacks));
+        of_use.push(b.braces);
+        refused[b.braces][b.i] = true;
+    }
+    with_fixes(files, &braces, &refused, &of_use, &mut out);
+    out
+}
+
+/// Gives the first diagnostic of each `use` the edits that leave every
+/// name of it refused out of its braces, and the others of that `use`
+/// none: one name's edit alone would share a comma with its neighbor's,
+/// and edits applied together must not overlap (review rv19 L1).
+fn with_fixes(
+    files: &[Parse],
+    braces: &[Braces<'_>],
+    refused: &[Vec<bool>],
+    of_use: &[usize],
+    out: &mut [Diagnostic],
+) {
+    let mut fixed = vec![false; braces.len()];
+    for (d, &u) in out.iter_mut().zip(of_use) {
+        if std::mem::replace(&mut fixed[u], true) {
+            continue;
+        }
+        let file = braces[u].file;
+        for (start, end) in leave_out(&braces[u], &refused[u]) {
+            if let Some(old) = files[file].source().get(start..end)
+                && start < end
+                && let Ok(with) = d.clone().with_fix(files[file].span(start, end), old, "")
+            {
+                *d = with;
+            }
+        }
+    }
+}
+
+/// The bytes from the end of `use` item `item`'s path to the end of its
+/// closing brace: what leaving every name of its braces out deletes (`use
+/// std.m` stands without them).
+fn whole_braces(item: &Item<'_>, names: &[Name<'_>]) -> (usize, usize) {
+    let first = names.first().map_or(0, |n| n.token.start);
+    let last = names.last().map_or(first, |n| n.token.end());
+    let path_end = item
+        .syntax()
+        .nodes()
+        .find(|n| n.kind == ldh_syntax::NodeKind::Path)
+        .and_then(|p| p.last_token())
+        .map_or(first, |t| t.end());
+    let close = item
+        .syntax()
+        .significant_tokens()
+        .find(|t| t.kind == ldh_syntax::TokenKind::RBrace)
+        .map_or(last, |t| t.end());
+    (path_end, close)
+}
+
+/// The byte ranges that leaving the names `refused` marks out of braces
+/// `b` deletes, none overlapping: the braces whole when every name goes;
+/// else each run of refused names with the comma after it, or before it
+/// for a run that ends the list.
+fn leave_out(b: &Braces<'_>, refused: &[bool]) -> Vec<(usize, usize)> {
+    if refused.iter().all(|&r| r) {
+        return vec![b.whole];
+    }
+    let n = b.names.len();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < n {
+        if !refused[i] {
+            i += 1;
+            continue;
+        }
+        let run = i;
+        while i < n && refused[i] {
+            i += 1;
+        }
+        out.push(if i < n {
+            (b.names[run].token.start, b.names[i].token.start)
+        } else {
+            (b.names[run - 1].token.end(), b.names[i - 1].token.end())
+        });
     }
     out
 }
 
-/// The bytes that leaving name `i` of `names`, the names in the braces of
-/// `use` item `item`, out of the braces deletes: the name and the comma
-/// after it, or before it for the last of several, or the braces whole
-/// for the only one (`use std.m` stands without them).
-fn leave_out(item: &Item<'_>, names: &[Name<'_>], i: usize) -> (usize, usize) {
-    let span = |n: &Name<'_>| (n.token.start, n.token.end());
-    if names.len() == 1 {
-        let path_end = item
-            .syntax()
-            .nodes()
-            .find(|n| n.kind == ldh_syntax::NodeKind::Path)
-            .and_then(|p| p.last_token())
-            .map_or(span(&names[0]).0, |t| t.end());
-        let close = item
-            .syntax()
-            .significant_tokens()
-            .find(|t| t.kind == ldh_syntax::TokenKind::RBrace)
-            .map_or(span(&names[0]).1, |t| t.end());
-        (path_end, close)
-    } else if i + 1 < names.len() {
-        (span(&names[i]).0, span(&names[i + 1]).0)
-    } else {
-        (span(&names[i - 1]).1, span(&names[i]).1)
-    }
-}
-
 /// The diagnostic at `at` for the name `b` brings in and a declaration
-/// also binds; `other` is the earlier of the two, `import_later` says
-/// which `at` is, and `lacks` that the module has no such member.
+/// also binds, with no fix yet ([`with_fixes`]); `other` is the earlier of
+/// the two, `import_later` says which `at` is, and `lacks` that the module
+/// has no such member.
 fn twice(
     files: &[Parse],
     b: &Brought<'_>,
@@ -148,7 +222,7 @@ fn twice(
             b.path
         )
     });
-    let d = d.with_remedy(if lacks {
+    d.with_remedy(if lacks {
         format!(
             "leave {name} out of the braces of use {}, which has no {name}",
             b.path
@@ -158,14 +232,7 @@ fn twice(
             "leave {name} out of the braces of use {} and write it qualified, {}.{name}, or rename the declaration",
             b.path, b.reach
         )
-    });
-    let (start, end) = b.leave_out;
-    match files[b.file].source().get(start..end) {
-        Some(old) if start < end => d
-            .with_fix(files[b.file].span(start, end), old, "")
-            .expect("D-MEMBER-TWICE is fixable for a declared and imported name"),
-        _ => d,
-    }
+    })
 }
 
 /// Where name `n` of file `f` is.

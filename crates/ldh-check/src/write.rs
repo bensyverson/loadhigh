@@ -266,15 +266,15 @@ impl<'a> Checker<'a, '_> {
                 &[("value", lit), ("ty", ty), ("max", max), ("place", name)],
             );
         };
-        // A typed index is a `u8` to the number rules; a mismatch names it.
+        // A typed index is its integer to the number rules; a mismatch names it.
         let found = v;
-        let v = if matches!(target, Ty::Index(_)) {
+        let v = if matches!(target, Ty::Index(..)) {
             v
         } else {
             v.numeric()
         };
         match (target, v) {
-            (Ty::Index(arr), Ty::IntLit(x)) => self.index_literal(arr, *x, e, name),
+            (Ty::Index(arr, _), Ty::IntLit(x)) => self.index_literal(arr, *x, e, name),
             (Ty::Int(_) | Ty::Fx | Ty::Px, Ty::IntLit(x))
                 if holds_int(target, *x) == Some(false) =>
             {

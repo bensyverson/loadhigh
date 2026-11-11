@@ -310,7 +310,7 @@ fn an_array_length_mismatch_is_not_told_to_use_as() {
 #[test]
 fn a_nested_array_length_mismatch_is_not_told_to_use_as() {
     let r = remedy(
-        "var a: u8[3][2] = [for i in 0..2: [for j in 0..3: 0]]\nvar b: u8[4][2] = a\n",
+        "var a: u8[2][3] = [for i in 0..2: [for j in 0..3: 0]]\nvar b: u8[2][4] = a\n",
         "D-TYPE-MISMATCH",
     );
     assert!(!r.contains("(as)"), "{r}");

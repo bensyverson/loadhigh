@@ -144,9 +144,12 @@ pub enum Ty {
     /// handles): comparable with its own tileset's kinds only.
     Tile(String),
     /// The typed index of the named array of records, `foes.Index` (03 ▸
-    /// Arrays): a `u8` known to be below the array's length. Arithmetic
-    /// and every number rule read it as a `u8` ([`Ty::numeric`]).
-    Index(String),
+    /// Arrays): an integer known to be below the array's length, a `u8` for
+    /// up to 256 elements and a `u16` past that (rulings ▸ Forty-fifth
+    /// round 2; array_types.rs ▸ index_int), carried beside the name.
+    /// Arithmetic and every number rule read it as that integer
+    /// ([`Ty::numeric`]).
+    Index(String, IntTy),
     /// A frame of the named sprite (03 ▸ Asset handles: frames are values
     /// typed by their asset), which no annotation names.
     Frame(String),
@@ -160,11 +163,13 @@ impl Ty {
         *self != Ty::Unknown
     }
 
-    /// The type as a number rule reads it: a typed index is a `u8`.
+    /// The type as a number rule reads it: a typed index is its integer.
     pub fn numeric(&self) -> &Ty {
         const U8: Ty = Ty::Int(IntTy::U8);
+        const U16: Ty = Ty::Int(IntTy::U16);
         match self {
-            Ty::Index(_) => &U8,
+            Ty::Index(_, int) if *int == IntTy::U16 => &U16,
+            Ty::Index(..) => &U8,
             t => t,
         }
     }
@@ -182,7 +187,8 @@ impl Ty {
 
     /// The type as an annotation spells it (`u16`, `K?`, `ring<u8, 4>`);
     /// None for a type the source cannot name: Unknown, no value, or a
-    /// literal's type not yet given by a context.
+    /// literal's type not yet given by a context, or a sprite's frame or
+    /// animation, which no written type names.
     pub fn annotation(&self) -> Option<String> {
         match self {
             Ty::Unknown
@@ -190,6 +196,8 @@ impl Ty {
             | Ty::IntLit(_)
             | Ty::FixedLit
             | Ty::Tuple
+            | Ty::Frame(_)
+            | Ty::Anim(_)
             | Ty::Array(_, None) => None,
             Ty::Optional(t) | Ty::Array(t, _) | Ty::Ring(t, _) => {
                 t.annotation().map(|_| self.to_string())
@@ -215,7 +223,7 @@ impl Ty {
             Ty::Record(_) | Ty::Array(..) | Ty::Ring(..) | Ty::V2 | Ty::Vel2 | Ty::Union(_)
         ) || matches!(
             self,
-            Ty::Int(_) | Ty::Fx | Ty::Px | Ty::Bool | Ty::Enum(_) | Ty::Tile(_) | Ty::Index(_)
+            Ty::Int(_) | Ty::Fx | Ty::Px | Ty::Bool | Ty::Enum(_) | Ty::Tile(_) | Ty::Index(..)
         )
     }
 }
@@ -239,11 +247,23 @@ impl fmt::Display for Ty {
                 write!(f, "{n}")
             }
             Ty::Optional(t) => write!(f, "{t}?"),
-            Ty::Array(t, Some(n)) => write!(f, "{t}[{n}]"),
-            Ty::Array(t, None) => write!(f, "{t}[?]"),
+            Ty::Array(..) => {
+                // As written: the element, then each size outermost first
+                // (rulings ▸ Forty-fifth round 1), `u8[2][90]`.
+                let mut sizes = String::new();
+                let mut elem = self;
+                while let Ty::Array(t, n) = elem {
+                    match n {
+                        Some(n) => sizes.push_str(&format!("[{n}]")),
+                        None => sizes.push_str("[?]"),
+                    }
+                    elem = t;
+                }
+                write!(f, "{elem}{sizes}")
+            }
             Ty::Ring(t, n) => write!(f, "ring<{t}, {n}>"),
             Ty::Tile(set) => write!(f, "{set}.Tile"),
-            Ty::Index(arr) => write!(f, "{arr}.Index"),
+            Ty::Index(arr, _) => write!(f, "{arr}.Index"),
             Ty::Frame(sprite) => write!(f, "frame of {sprite}"),
             Ty::Anim(sprite) => write!(f, "animation of {sprite}"),
         }
@@ -332,8 +352,8 @@ pub fn shift(left: bool, a: &Ty, b: &Ty) -> Ty {
 
 /// The result type of `a op b` (04 §6 ▸ Result types). Unknown when either
 /// side is unknown or the combination is not one the table types here. A
-/// typed index takes part as the `u8` it is, so arithmetic on one yields a
-/// plain `u8` (03 ▸ Arrays).
+/// typed index takes part as the integer it is, so arithmetic on one yields a
+/// plain `u8` or `u16` (03 ▸ Arrays).
 pub fn arith(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
     use Ty::*;
     Ok(match (a.numeric(), b.numeric()) {
@@ -371,4 +391,22 @@ pub fn arith(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
         (Fx | Px, Fx | Px) => Px,
         _ => Unknown,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Ty;
+
+    #[test]
+    fn a_frame_or_an_animation_has_no_annotation() {
+        for t in [Ty::Frame("hero".into()), Ty::Anim("hero".into())] {
+            assert_eq!(t.annotation(), None, "{t}");
+            assert_eq!(Ty::Optional(Box::new(t.clone())).annotation(), None, "{t}");
+            assert_eq!(
+                Ty::Array(Box::new(t.clone()), Some(2)).annotation(),
+                None,
+                "{t}"
+            );
+        }
+    }
 }

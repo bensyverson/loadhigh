@@ -232,14 +232,14 @@ fn a_record_field_default_fill_and_member_are_clean() {
 
 #[test]
 fn a_nested_rule_of_the_declared_lengths_is_clean() {
-    clean("let G: u8[3][2] = [for j in 0..2: [for i in 0..3: 0]]\n");
+    clean("let G: u8[2][3] = [for j in 0..2: [for i in 0..3: 0]]\n");
 }
 
 #[test]
 fn a_nested_array_of_another_inner_length_is_a_mismatch() {
     has(
-        "var a: u8[3][2]\nvar b: u8[4][2] = a\n",
-        "D-TYPE-MISMATCH expected u8[4][2] in var b, found u8[3][2] (a)",
+        "var a: u8[2][3]\nvar b: u8[2][4] = a\n",
+        "D-TYPE-MISMATCH expected u8[2][4] in var b, found u8[2][3] (a)",
     );
 }
 

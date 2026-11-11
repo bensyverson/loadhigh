@@ -236,5 +236,5 @@ pub fn is_bitwise(op: BinOp) -> bool {
 /// Whether a bitwise operator takes an operand of type `t`: an integer, or
 /// a type not known here (reported elsewhere, if at all).
 pub fn takes_bits(t: &Ty) -> bool {
-    matches!(t, Ty::Int(_) | Ty::IntLit(_) | Ty::Index(_) | Ty::Unknown)
+    matches!(t, Ty::Int(_) | Ty::IntLit(_) | Ty::Index(..) | Ty::Unknown)
 }

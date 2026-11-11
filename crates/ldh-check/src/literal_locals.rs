@@ -7,149 +7,23 @@
 //! (rulings ▸ Thirty-third round 2).
 //!
 //! The promotion is the single forward scan rule 3 of 03 ▸ Inference
-//! allows, done once per item before its walk ([`scan`]): every plain
-//! assignment to a bare name, and every `&name`, by name. A literal assigned
-//! widens the local to the smallest type that holds every literal it is
-//! given; anything else that writes the name (a value that is not a literal,
-//! whose type the scan cannot know before the walk, or an `inout` argument)
-//! leaves every local of that name in the item untyped, as before, and so
-//! do the cases 03 does not state: a negative literal, an initializer
-//! outside the default type, and a fixed-point literal given to an integer
-//! local (project/design/11-open-questions.md, questions 200 to 202).
+//! allows, done once per item before its walk (literal_scan.rs), which
+//! credits each write to the local it writes, not to its name. A literal
+//! assigned widens the local to the smallest type that holds every literal
+//! it is given; anything else that writes the local (a value that is not a
+//! literal, whose type the scan cannot know before the walk, or an `inout`
+//! argument) leaves it untyped, as before, and so do the cases 03 does not
+//! state: a negative literal, an initializer outside the default type, and
+//! a fixed-point literal given to an integer local
+//! (project/design/11-open-questions.md, questions 200 to 202).
 
-use std::collections::HashMap;
-
-use ldh_syntax::ast::{AssignStmt, Expr, LitKind, Name, NameRef, Node, UnOp};
-use ldh_syntax::{NodeKind, SyntaxNode};
+use ldh_syntax::ast::{Expr, Name, NameRef};
 
 use crate::check::{Checker, Local, LocalKind};
-use crate::expr::parse_int;
+use crate::literal_scan::{Lit, Written, literal, rand_bounds, scan};
 use crate::patterns::PatternAt;
 use crate::ty::{IntTy, Ty};
-use crate::write::{fixed_num, holds_fixed};
-
-/// A literal's value or range: an integer, or a fixed-point value in
-/// 256ths (write.rs ▸ fixed_num).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Lit {
-    Int(i64, i64),
-    Fixed(i64, i64),
-}
-
-/// What an item writes to one name, as far as the scan can tell.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct Written {
-    int: Option<(i64, i64)>,
-    fixed: Option<(i64, i64)>,
-    /// A write the scan cannot read as a literal.
-    other: bool,
-}
-
-fn widen(range: Option<(i64, i64)>, lo: i64, hi: i64) -> Option<(i64, i64)> {
-    Some(range.map_or((lo, hi), |(a, b)| (a.min(lo), b.max(hi))))
-}
-
-impl Written {
-    fn add(&mut self, lit: Option<Lit>) {
-        match lit {
-            Some(Lit::Int(lo, hi)) => self.int = widen(self.int, lo, hi),
-            Some(Lit::Fixed(lo, hi)) => self.fixed = widen(self.fixed, lo, hi),
-            None => self.other = true,
-        }
-    }
-}
-
-/// The literal writes of one item, by name ([`scan`]).
-#[derive(Default)]
-pub(crate) struct LiteralWrites<'a>(HashMap<&'a str, Written>);
-
-/// Reads every plain assignment to a bare name and every `&name` in the
-/// item `node`, once. `rand_builtin` says whether `rand` is the built-in
-/// (no declaration of the program's own takes its name).
-pub(crate) fn scan<'a>(
-    node: &'a SyntaxNode,
-    source: &'a str,
-    rand_builtin: bool,
-) -> LiteralWrites<'a> {
-    let mut out: HashMap<&'a str, Written> = HashMap::new();
-    for n in node.descendants() {
-        let n = Node::new(n, source);
-        match n.kind() {
-            NodeKind::Assign => {
-                let Some(a) = AssignStmt::cast(n) else {
-                    continue;
-                };
-                if a.is_compound() {
-                    continue;
-                }
-                let Some(p) = a.place() else { continue };
-                if !p.segments().is_empty() {
-                    continue;
-                }
-                let Some(base) = p.base() else { continue };
-                let lit = a.value().and_then(|e| literal(e, rand_builtin));
-                out.entry(base.text).or_default().add(lit);
-            }
-            NodeKind::Arg => {
-                let Some(arg) = ldh_syntax::ast::Arg::cast(n) else {
-                    continue;
-                };
-                if !arg.is_ref() {
-                    continue;
-                }
-                if let Some(p) = arg.place()
-                    && let Some(base) = p.base()
-                {
-                    out.entry(base.text).or_default().add(None);
-                }
-            }
-            _ => {}
-        }
-    }
-    LiteralWrites(out)
-}
-
-/// The value of a literal-only expression the scan reads: an integer or
-/// fixed-point literal, negated or parenthesized, or `rand` on two integer
-/// literals (its range).
-fn literal(e: Expr<'_>, rand_builtin: bool) -> Option<Lit> {
-    match e {
-        Expr::Literal(l) => match l.kind() {
-            LitKind::Int => parse_int(l.text()).map(|v| Lit::Int(v, v)),
-            LitKind::Fixed => fixed_num(l.text()).map(|v| Lit::Fixed(v, v)),
-            _ => None,
-        },
-        Expr::Unary(u) if u.op() == Some(UnOp::Neg) => match literal(u.operand()?, rand_builtin)? {
-            Lit::Int(v, _) => v.checked_neg().map(|v| Lit::Int(v, v)),
-            Lit::Fixed(v, _) => v.checked_neg().map(|v| Lit::Fixed(v, v)),
-        },
-        Expr::Paren(p) => literal(p.inner()?, rand_builtin),
-        Expr::Call(_) if rand_builtin => rand_bounds(e).map(|(a, b)| Lit::Int(a.min(b), a.max(b))),
-        _ => None,
-    }
-}
-
-/// The bounds of `rand(a, b)` when both are integer literals.
-fn rand_bounds(e: Expr<'_>) -> Option<(i64, i64)> {
-    let Expr::Call(c) = e else { return None };
-    let Some(Expr::Name(n)) = c.callee() else {
-        return None;
-    };
-    if n.name()?.text != "rand" {
-        return None;
-    }
-    let args: Vec<_> = c.args().collect();
-    let [a, b] = args.as_slice() else {
-        return None;
-    };
-    if a.label().is_some() || b.label().is_some() {
-        return None;
-    }
-    match (literal(a.value()?, false)?, literal(b.value()?, false)?) {
-        (Lit::Int(a, _), Lit::Int(b, _)) => Some((a, b)),
-        _ => None,
-    }
-}
+use crate::write::holds_fixed;
 
 /// The smallest unsigned integer type holding `0..=max`, `u8` first.
 fn unsigned_holding(max: i64) -> Option<Ty> {
@@ -186,7 +60,7 @@ impl<'a> Checker<'a, '_> {
     ) {
         let (ty, literal) = match declared {
             Some(t) => (t, None),
-            None => self.untyped_local(binder.map(|b| b.text), v, value),
+            None => self.untyped_local(binder, v, value),
         };
         self.bind_pattern(p, &ty, PatternAt::Binding, LocalKind::Let, "let");
         if let (Some(t), Some(b)) = (literal, binder) {
@@ -205,7 +79,7 @@ impl<'a> Checker<'a, '_> {
     ) {
         let (ty, literal) = match declared {
             Some(t) => (t, None),
-            None => self.untyped_local(Some(name.text), v, value),
+            None => self.untyped_local(Some(name), v, value),
         };
         let decl = format!("var {}", name.text);
         let local = Local {
@@ -222,7 +96,7 @@ impl<'a> Checker<'a, '_> {
     /// expects one: [`Self::literal_use`]).
     fn untyped_local(
         &self,
-        name: Option<&str>,
+        name: Option<Name<'a>>,
         v: Ty,
         value: Option<Expr<'a>>,
     ) -> (Ty, Option<Ty>) {
@@ -233,13 +107,14 @@ impl<'a> Checker<'a, '_> {
         }
     }
 
-    /// The literal type of a local named `name` whose initializer `value`
-    /// types as `v`, from the item's literal writes to the name: None when
+    /// The literal type of the local declared by `name` whose initializer
+    /// `value` types as `v`, from the item's literal writes to that local
+    /// (literal_scan.rs): None when
     /// the initializer is not literal-only, Some(None) where 03 does not
     /// state the type.
     fn literal_type(
         &self,
-        name: Option<&str>,
+        name: Option<Name<'a>>,
         v: &Ty,
         value: Option<Expr<'a>>,
     ) -> Option<Option<Ty>> {
@@ -260,7 +135,7 @@ impl<'a> Checker<'a, '_> {
         let (Some(name), Some(writes)) = (name, self.literal_writes.as_deref()) else {
             return Some(None);
         };
-        let w = writes.0.get(name).copied().unwrap_or_default();
+        let w = writes.of(name.token.start);
         if w.other {
             return Some(None);
         }
@@ -301,7 +176,7 @@ impl<'a> Checker<'a, '_> {
         ) || matches!((&lit, want), (Ty::Px, Ty::Fx));
         let number = matches!(
             want,
-            Ty::Int(_) | Ty::Fx | Ty::Px | Ty::Index(_) | Ty::Unknown | Ty::Unit
+            Ty::Int(_) | Ty::Fx | Ty::Px | Ty::Index(..) | Ty::Unknown | Ty::Unit
         );
         let ty = if fits || narrowed || !number {
             lit

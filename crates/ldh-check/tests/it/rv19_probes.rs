@@ -54,7 +54,6 @@ fn with(body: &str) -> String {
 /// sibling block's local of the same name is another local, and its writes
 /// do not reach this one.
 #[test]
-#[ignore = "red: literal_locals.rs keys an item's literal writes by name, so a sibling block's `x = 300` promotes this `x` to u16 (false D-NARROWING)"]
 fn a_sibling_blocks_local_does_not_promote_this_one() {
     clean(&with(
         "proc p() {\n  if g {\n    var x = 0\n    x = 300\n    w = x\n  }\n  var x = 0\n  n = x\n}\n",
@@ -64,7 +63,6 @@ fn a_sibling_blocks_local_does_not_promote_this_one() {
 /// The same across two handlers of one actor: each handler's locals are
 /// its own.
 #[test]
-#[ignore = "red: literal_locals.rs scans the whole actor once, so a local of one handler is promoted by another handler's writes (false D-NARROWING)"]
 fn another_handlers_local_does_not_promote_this_one() {
     clean(&with(
         "actor A 8x8 {\n  on hit A {\n    var k = 0\n    k = 1000\n    w = k\n  }\n  every frame {\n    var k = 0\n    n = k\n  }\n}\n",
@@ -148,7 +146,6 @@ fn apply(src: &str, ds: &[Diagnostic]) -> String {
 /// name out of the braces, and fixes applied together must still leave a
 /// program that parses and checks clean.
 #[test]
-#[ignore = "red: imports.rs leave_out gives each name its own edit, and the two edits overlap (`step, ` and `, control`), so applied together they leave `use std.platformer { ` unclosed"]
 fn two_declared_and_imported_names_of_one_use_fix_together() {
     let src = "use std.platformer { step, control }\nproc step(x: u8) {\n}\nproc control() {\n}\n";
     let ds = checked(src);
@@ -236,7 +233,6 @@ fn every_copy_with_a_line_removed_checks_without_a_panic() {
 /// declares three sounds; `from` and the path are not names. Two such
 /// lines declare no name twice.
 #[test]
-#[ignore = "red: symbols.rs declared_names takes every word of an sfx item after `sfx`, so `from` is a declared name and two `sfx … from` lines are a false D-MEMBER-TWICE"]
 fn two_sfx_lines_with_from_declare_no_name_twice() {
     clean(
         "sfx blip from \"a.sfx\"\nsfx jump coin from \"b.sfx\"\nactor Hero 8x8 {\n  every frame {\n    play blip\n    play coin\n  }\n}\n",
@@ -245,7 +241,6 @@ fn two_sfx_lines_with_from_declare_no_name_twice() {
 
 /// `from` is no sound: `play from` names nothing.
 #[test]
-#[ignore = "red: symbols.rs declared_names declares `from` as a sound of `sfx a from \"…\"`, so `play from` checks clean"]
 fn from_is_not_a_sound() {
     let got =
         all("sfx blip from \"a.sfx\"\nactor Hero 8x8 {\n  every frame {\n    play from\n  }\n}\n");
@@ -259,7 +254,6 @@ fn from_is_not_a_sound() {
 /// A kind declared twice is refused once, at the later; its own body,
 /// consistent with its own fields, adds no diagnostic of its own.
 #[test]
-#[ignore = "red: symbols.rs drops the later actor's fields but items.rs still walks its body as `actor A`, against the first A's fields, so its own field reads `mp is not declared` (twice)"]
 fn a_kind_declared_twice_is_refused_once() {
     let got = all(
         "actor A 8x8 {\n  hp: u8 = 1\n}\nactor A 8x8 {\n  mp: u8 = 1\n  every frame {\n    mp = 2\n  }\n}\n",

@@ -533,7 +533,7 @@ Each is a design question. The bodies use the recommended answer.
 - **RG-5. A kernel cannot take an array, or a table, of any length.** `travel` takes one row and the row count where it would take the track, and `std.timeline` is deferred for want of a tape parameter. *Recommend:* leave it for this game; it is the first thing to settle if a second kernel wants it. Not filed as a question, since nothing here is blocked.
 - **RG-6. Nearer-on-top cannot be had on the `dmg` target.** Above. *Recommend:* accept it.
 - **RG-7. The kernel's geometry is constants.** The horizon's line, the road's 72 lines and its 128-pixel width are fixed in the tables, as `std.shmup` fixes the screen's size (SG-4), because an array's length is part of its type. A game with a different road copies the module. *Recommend:* leave it.
-- **RG-8. The nested-array type `i8[72][17]` parses and no part gives it a meaning.** The tables here are flat, with a row offset kept in the view, so nothing depends on it. *Recommend:* say in 03 whether it is legal; this part does not need it.
+- **RG-8. The nested-array type `i8[72][17]` parses and no part gives it a meaning.** The tables here are flat, with a row offset kept in the view, so nothing depends on it. *Recommend:* say in 03 whether it is legal; this part does not need it. (**Revision 31 (2026-11-11, leaf `szXrFg`):** 03 ▸ Arrays now says it, rulings ▸ Forty-fifth round 1: the sizes read in the order the indexes are written, so `i8[72][17]` is 72 rows of 17. No block here writes a nested type, so nothing in this part changes.)
 
 ## Questions for Ben
 

@@ -99,10 +99,10 @@ pub(crate) struct Checker<'a, 's> {
     /// (tiles.rs); behind a pointer, so the walk's frames carry one, and
     /// shared, so the event pre-pass builds one per file (event_types.rs).
     pub tiles: std::cell::OnceCell<std::rc::Rc<crate::tiles::TileIndex<'a>>>,
-    /// The item's literal writes by name, read before its walk, which type
-    /// its literal-only locals (literal_locals.rs); None where no scan ran,
-    /// which leaves them untyped. Boxed, as `tiles` is.
-    pub literal_writes: Option<Box<crate::literal_locals::LiteralWrites<'a>>>,
+    /// The item's literal writes by the local written, read before its
+    /// walk, which type its literal-only locals (literal_scan.rs); None
+    /// where no scan ran, which leaves them untyped. Boxed, as `tiles` is.
+    pub literal_writes: Option<Box<crate::literal_scan::LiteralWrites>>,
 }
 
 impl<'a, 's> Checker<'a, 's> {

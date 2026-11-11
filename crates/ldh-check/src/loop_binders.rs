@@ -5,7 +5,7 @@
 //! Forty-third round 4).
 //!
 //! A range's binder takes the bounds' common type by 04 §6's rows, as
-//! `rand(0, len)` does, a typed index counting as the `u8` it is; two
+//! `rand(0, len)` does, a typed index counting as the integer it is; two
 //! integer literal bounds give the literal default, `u8`, where every value
 //! of the range fits it (03 ▸ Inference). Anything else is untyped: a
 //! negative or wider literal range, a fixed-point bound, and a pair's index
@@ -73,8 +73,11 @@ impl<'a> Checker<'a, '_> {
         if self.local(name).is_some() || self.owner_field(name).is_some() {
             return None;
         }
-        self.syms.index_len(name)?;
-        Some(Ty::Index(name.to_owned()))
+        let len = self.syms.index_len(name)?;
+        Some(Ty::Index(
+            name.to_owned(),
+            crate::array_types::index_int(len),
+        ))
     }
 
     /// The type of a range's binder, from its bounds' recorded types, and

@@ -186,19 +186,17 @@ fn a_constant_index_in_range_in_each_form() {
     ));
 }
 
-/// Design question, not a finding: no part says what `u8[2][90]` means
-/// (05-kernel-racer RG-8). The checker reads it as 90 arrays of 2 (the
-/// type's postfix order), so `grid[89][1]` is in range and `grid[1][89]` is
-/// D-LITERAL-RANGE, where a C reader expects the reverse. This pins what is
-/// built.
+/// Rulings ▸ Forty-fifth round 1 (question 172): `u8[2][90]` is indexed
+/// `grid[i][j]` with `i < 2` and `j < 90`, the sizes in the order the
+/// indexes are written. This pinned the inside-out reading built before.
 #[test]
-fn a_two_level_array_is_read_outer_last() {
+fn a_two_level_array_is_read_in_index_order() {
     clean(&with(
-        "var grid: u8[2][90]\nproc p() {\n  n = grid[89][1]\n  grid[89][1] = 2\n}\n",
+        "var grid: u8[2][90]\nproc p() {\n  n = grid[1][89]\n  grid[1][89] = 2\n}\n",
     ));
     has(
-        &with("var grid: u8[2][90]\nproc p() {\n  n = grid[1][89]\n}\n"),
-        "D-LITERAL-RANGE: 89 does not fit an index of grid[1] (max 1)",
+        &with("var grid: u8[2][90]\nproc p() {\n  n = grid[89][1]\n}\n"),
+        "D-LITERAL-RANGE: 89 does not fit an index of grid (max 1)",
     );
 }
 
@@ -221,7 +219,7 @@ fn an_out_of_range_index_in_a_nested_place() {
         "D-LITERAL-RANGE",
     );
     has(
-        &with("var grid: u8[2][90]\nproc p() {\n  grid[0][2] = 2\n}\n"),
+        &with("var grid: u8[2][90]\nproc p() {\n  grid[0][90] = 2\n}\n"),
         "D-LITERAL-RANGE",
     );
     has(
@@ -762,14 +760,17 @@ fn declared_and_imported_name_the_module_lacks_offers_no_qualified_form() {
     );
 }
 
-/// Design question: 03 ▸ Arrays makes `arr.Index` "a u8 the checker knows
-/// is < len(arr)", which cannot hold for an array of records longer than
-/// 256. The checker takes 299 as a `mobs.Index` and then as a `u8`. Pins
-/// what is built.
+/// Rulings ▸ Forty-fifth round 2 (question 173): the typed index of an
+/// array longer than 256 records is a `u16`, so storing one in a `u8` loses
+/// bits. This pinned the `u8` built before.
 #[test]
 fn a_typed_index_of_an_array_longer_than_a_byte() {
     clean(
-        "record Mob { hp: u8 }\nvar mobs: Mob[300]\nproc p() {\n  let i: mobs.Index = 299\n  let b: u8 = i\n  mobs[i].hp = b\n}\n",
+        "record Mob { hp: u8 }\nvar mobs: Mob[300]\nproc p() {\n  let i: mobs.Index = 299\n  let b: u16 = i\n  mobs[i].hp = 1\n}\n",
+    );
+    has(
+        "record Mob { hp: u8 }\nvar mobs: Mob[300]\nproc p() {\n  let i: mobs.Index = 299\n  let b: u8 = i\n}\n",
+        "D-NARROWING: assigning u16 (i) to u8 local b loses bits",
     );
 }
 

@@ -129,6 +129,11 @@ pub struct Symbols<'a> {
     /// map, not two: a field more in `Symbols`, live in `check`'s frame
     /// under the whole walk, overflowed tests/review_probes2.rs.
     pub imports: HashMap<&'a str, Vec<(String, &'a str)>>,
+    /// The items `declare` refused, a name an earlier item declared, by
+    /// their node's address: never filled in, and their bodies never
+    /// walked, since each would be read against the first declaration
+    /// (review rv19 L2).
+    refused: std::collections::HashSet<usize>,
 }
 
 /// A written type that does not resolve: the error and where.
@@ -177,7 +182,15 @@ impl<'a> Symbols<'a> {
         // A name declared twice means its first declaration, whatever the
         // kinds and their order (rulings ▸ Forty-fourth round 1): a later
         // one is refused (declared_twice.rs) and never filled in.
-        let items: Vec<&Item<'a>> = items.iter().filter(|item| s.declare(item)).collect();
+        let mut kept: Vec<&Item<'a>> = Vec::new();
+        for item in &items {
+            if s.declare(item) {
+                kept.push(item);
+            } else {
+                s.refused.insert(node_address(item));
+            }
+        }
+        let items = kept;
         // `Dir` is the built-in direction unless the program declares its
         // own, which replaces it (no ruling refuses that yet).
         if !s.defs.contains_key("Dir") {
@@ -243,6 +256,11 @@ impl<'a> Symbols<'a> {
             .collect();
         self.defs.insert(TILE_PROPS, Def::Record);
         self.records.insert(TILE_PROPS, fields);
+    }
+
+    /// Whether `item` was refused for a name an earlier item declared.
+    pub fn refused(&self, item: &Item<'_>) -> bool {
+        self.refused.contains(&node_address(item))
     }
 
     pub fn def(&self, name: &str) -> Option<Def> {
@@ -312,7 +330,7 @@ impl<'a> Symbols<'a> {
                 None if w.text == "text" => Ty::Text,
                 None => Ty::Unknown,
             },
-            TypeShape::Array { elem, len } => Ty::Array(Box::new(self.resolve_type(elem)?), len),
+            TypeShape::Array { elem, len } => self.array_type(elem, len)?,
             TypeShape::Ring { elem, len } => {
                 Ty::Ring(Box::new(self.resolve_type(elem)?), len.unwrap_or(0))
             }
@@ -601,13 +619,23 @@ fn item_def(item: &Item<'_>) -> Option<Def> {
 }
 
 /// The names top-level item `item` declares, a `use` none: one, or for
-/// `sfx a b c` several.
+/// `sfx a b c from "file"` several, the words before its `from` (09 ▸
+/// Assets; the parser takes the first word as a name whatever it is).
+/// An item's identity for the whole check: its node's address, which the
+/// parses, borrowed throughout, keep fixed.
+fn node_address(item: &Item<'_>) -> usize {
+    std::ptr::from_ref(item.syntax()) as usize
+}
+
 pub(crate) fn declared_names<'a>(item: &Item<'a>) -> Vec<Name<'a>> {
     if item.kind == ItemKind::Use || item_def(item).is_none() {
         return Vec::new();
     }
     if item.kind == ItemKind::Sfx {
-        return item.item_words().into_iter().skip(1).collect();
+        let words = item.item_words();
+        let first = words.get(1).copied();
+        let rest = words.into_iter().skip(2).take_while(|w| w.text != "from");
+        return first.into_iter().chain(rest).collect();
     }
     item.name().into_iter().collect()
 }

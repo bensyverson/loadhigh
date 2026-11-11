@@ -178,10 +178,10 @@ fn a_record_field_default_rule_of_the_wrong_length_is_refused() {
 
 #[test]
 fn a_nested_rule_mismatch_names_the_rules_own_type() {
-    let got = names("let G: u8[2][3] = [for j in 0..2: [for i in 0..3: 0]]\n");
+    let got = names("let G: u8[3][2] = [for j in 0..2: [for i in 0..3: 0]]\n");
     assert!(
         got.iter()
-            .any(|d| d.starts_with("D-TYPE-MISMATCH") && d.contains("found u8[3][2]")),
+            .any(|d| d.starts_with("D-TYPE-MISMATCH") && d.contains("found u8[2][3]")),
         "{got:#?}"
     );
 }
@@ -189,7 +189,7 @@ fn a_nested_rule_mismatch_names_the_rules_own_type() {
 #[test]
 fn an_inner_rule_of_the_wrong_length_is_refused() {
     has_code(
-        "let G: u8[3][2] = [for j in 0..2: [for i in 0..4: 0]]\n",
+        "let G: u8[2][3] = [for j in 0..2: [for i in 0..4: 0]]\n",
         "D-TYPE-MISMATCH",
     );
 }

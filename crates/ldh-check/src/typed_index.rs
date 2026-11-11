@@ -40,8 +40,11 @@ impl Symbols<'_> {
         if index.text != "Index" {
             return None;
         }
-        self.index_len(arr.text)?;
-        Some(Ty::Index(arr.text.to_owned()))
+        let len = self.index_len(arr.text)?;
+        Some(Ty::Index(
+            arr.text.to_owned(),
+            crate::array_types::index_int(len),
+        ))
     }
 
     /// The length of top-level array `arr`, where it is an array of records

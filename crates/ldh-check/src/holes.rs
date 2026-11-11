@@ -64,7 +64,7 @@ fn fixed(ty: &Ty) -> bool {
 }
 
 fn number(ty: &Ty) -> bool {
-    fixed(ty) || matches!(ty, Ty::Int(_) | Ty::IntLit(_) | Ty::Index(_))
+    fixed(ty) || matches!(ty, Ty::Int(_) | Ty::IntLit(_) | Ty::Index(..))
 }
 
 /// The holes that would fit a value of type `ty`, written with its

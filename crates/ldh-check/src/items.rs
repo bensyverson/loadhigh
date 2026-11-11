@@ -11,7 +11,14 @@ use crate::symbols::Def;
 use crate::ty::Ty;
 
 impl<'a> Checker<'a, '_> {
+    /// Checks `item`, unless it is refused for a name an earlier item
+    /// declared (D-MEMBER-TWICE, declared_twice.rs): its body would be read
+    /// against the first declaration's signature, so it is checked once
+    /// renamed (review rv19 L2).
     pub fn item(&mut self, item: &Item<'a>) {
+        if self.syms.refused(item) {
+            return;
+        }
         let name = item.name().map_or("", |n| n.text);
         self.guarded.clear();
         self.spawned.clear();
