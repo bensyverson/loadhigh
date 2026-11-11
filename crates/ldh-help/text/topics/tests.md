@@ -1,28 +1,69 @@
 # Tests that press buttons and check state
 
-A test block starts the game, or a named scene, presses buttons and checks
-fields with expect. ldh test runs every test on the interpreter, and with --on
-rom on the built ROM too.
+A test block plays inputs into the game and checks what it holds. ldh test
+runs every test on the interpreter; ldh test --on rom builds the ROM and
+runs the same inputs on it.
+
+  test P1 "the ball serves after a second" in Play { ... }
+  without in Scene, the test starts from the game's start scene
+
+  press a                  press for one tick (press a, b for two buttons)
+  hold right for 40        hold for 40 ticks
+  hold right until Hero.pos.x > 96 within 200   fails after 200 ticks
+  release right            let go
+  tick 30                  let 30 ticks pass
+  expect hp == 3           fails, printing both sides' values
+  expect within 10: won    holds within 10 ticks
+  set gold = 77            write any var or field before going on
+  seed 7                   the random seed
+  sav "slot0.sav"          start from a battery-save file
+  power_cycle              restart; only the save memory survives
+
+Test-only reads: scroll_x_at(line) and scroll_y_at(line) give the scroll a
+screen line was drawn with, so a raster band is tested by value:
+expect scroll_x_at(120) == ROAD[120]. Use them only in tests.
+
+A test may call game code (save(0), a proc). Such a test runs on the
+interpreter only, and --on rom reports it skipped, never passed. The rest
+runs on both. These are measured on the ROM only, and the interpreter
+reports them rom-only: expect lag == 0, expect tear == 0, and screen
+"file.png" masking sprites (compare a screenshot).
+
+In a test, read a single kind's fields directly (Ball.pos.x): its key
+script made the spawn, so no Ball.alive guard is needed.
+
+Traps: hold and press count logic ticks, as ldh run --keys does. A press
+lasts one tick, so two presses need a tick between them to be two edges.
 
 ```ldh
 game Tests { target: dmg, edition: 1 }
 
-var count: u8 = 0
+var gold: u16 = 20
 
-scene Play {
+scene Shop {
+  center("A TO BUY", 8)
   loop {
     wait press a
-    count += 1
+    if gold >= 5 { gold -= 5 }
   }
 }
 
-start Play
+start Shop
 
-test T1 "pressing A counts" in Play {
+test T1 "a press buys one" in Shop {
   press a
   tick 1
-  expect count == 1
+  expect gold == 15
+}
+
+test T2 "gold never goes below zero" in Shop {
+  set gold = 7
+  press a
+  tick 2
+  press a
+  expect within 5: gold == 2
 }
 ```
 
-See also: input
+Codes: D-SAV-SPELLING
+See also: input, saving, raster

@@ -193,7 +193,7 @@ fn a_recipe_word_that_matches_none_is_an_error_never_an_empty_page() {
         panic!("{e:?}");
     };
     assert_eq!(near, &["countdown", "count"]);
-    assert_eq!(goals.len(), 3);
+    assert_eq!(goals.len(), 20);
     assert_eq!(e.text(), golden("error-unknown-recipe.txt"));
 }
 
@@ -245,7 +245,8 @@ fn extra_words_are_a_usage_error() {
 fn json_tags_each_page_and_error_by_kind() {
     let v = serde_json::to_value(page(&["recipes"])).unwrap();
     assert_eq!(v["kind"], "recipes");
-    assert_eq!(v["recipes"][0]["name"], "wait");
+    // 07 ▸ Documentation layers ▸ Recipes: the agent loop comes first.
+    assert_eq!(v["recipes"][0]["name"], "loop");
     let v = serde_json::to_value(page(&["D-LOOP-UNBOUNDED"])).unwrap();
     assert_eq!(v["kind"], "code");
     assert_eq!(v["code"], "D-LOOP-UNBOUNDED");

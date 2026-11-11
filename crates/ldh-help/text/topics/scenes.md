@@ -1,10 +1,37 @@
-# Scenes, goto and cut
+# Scenes, goto, cut and pause
 
-A scene is one screen of the game: its fields reset each time it starts, and
-goto ends it and its actors. cut { } runs a change behind a blank screen, and
-cut fade n fades first. goto X seamless keeps ticks running: the new scene's
-tiles stream in while loading is true, and goto X seamless fade n hides that
-behind a fade. start names the first scene.
+A game is a set of scenes, one running at a time. start Title names the
+first. A scene's body holds, in order: settings, fields, handlers, then its
+script. Settings are fixed facts, written with no = or :.
+
+  map level1               the map it shows and spawns from
+  hud top 1                rows that never scroll (or hud bottom 2)
+  messages rows 4 at row 14   the box say and dialog write in
+  raster road              a raster band it shows (ldh help raster)
+  sprites cycle keep Ship  take turns when sprites overflow a line
+  voices pulse1            voices the program plays itself (ldh help sound)
+
+  goto Play                end this scene; Play starts next tick
+  goto Play seamless       no blank frames; Play's first tick is budgeted
+  cut fade 16 { goto Play }   fade out over 16 ticks; Play fades in
+  cut fade 16 { ... }      fade out, run the body, fade in: 32 ticks
+  cut { clear(bg) }        blank the screen for one change; 1 tick
+  suspend others { ... }   freeze every other script here (a pause)
+  scene Boss allow tear { ... }   let big redraws tear (ldh help drawing)
+
+A scene's fields reset at every start, and its pools start empty. A
+top-level var keeps its value across scenes. Inside the scene, name a field
+bare (won); elsewhere write Play.won, legal only while Play is current.
+
+Every scene start is a cut: the first tick runs with the screen off, so its
+map and first draws cost nothing. After that a tick may write only about
+170 bytes of tiles (ldh help drawing). goto ends the scene's scripts and
+actors, but the screen keeps the old picture until you draw over it.
+
+Traps: the statement after goto never runs (W-UNREACHABLE). A scene with no
+map that writes no background in its first tick shows the last scene's
+picture. One press cannot both start and pause: the press that ran the
+goto never reaches the new scene's handlers.
 
 ```ldh
 game Scenes { target: dmg, edition: 1 }
@@ -12,27 +39,29 @@ game Scenes { target: dmg, edition: 1 }
 var best: u8 = 0
 
 scene Title {
-  center("PRESS START", 8)
+  clear(bg)
+  center("SCENES", 6)
+  center("BEST {best}", 8)
   wait press start
-  cut fade 16 { goto Play }
+  cut fade 16 { clear(bg); goto Play }
 }
 
 scene Play {
-  got: u8 = 0
-  every frame { if pressed.a { got += 1 } }
-  wait until got == 3
-  best = max(best, got)
-  goto Score seamless fade 4
-}
-
-scene Score {
-  wait until !loading
-  center("WELL DONE", 8)
-  wait press start
+  hud top 1
+  taps: u8 = 0
+  on press start { suspend others { wait press start } }
+  loop {
+    text "TAPS {taps:2}" at (0, 0)
+    wait press a
+    taps += 1
+    if taps == 10 { break }
+  }
+  best = max(best, taps)
   goto Title
 }
 
 start Title
 ```
 
-See also: waiting
+Codes: W-SCENE-INHERITS-SCREEN, W-UNREACHABLE, D-SCENE-NOT-CURRENT, D-SCENE-SETTING-IN-ACTOR, D-MAP-OUTSIDE-SCENE, L-VAR-RESET-IN-SCENE
+See also: actors, drawing, waiting, traps

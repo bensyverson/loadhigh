@@ -75,7 +75,7 @@ fn every_topic_example_checks_with_no_errors() {
 fn every_recipe_example_checks_with_no_errors() {
     let mut problems = Vec::new();
     let recipes = common::recipes();
-    assert!(recipes.len() >= 3, "the starter recipes");
+    assert!(recipes.len() >= 20, "the starting recipes");
     for doc in &recipes {
         judge_clean("recipe", doc, &mut problems);
     }

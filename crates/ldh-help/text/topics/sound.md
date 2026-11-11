@@ -1,46 +1,69 @@
-# Sound effects and music
+# Sound effects, music and the four voices
 
-sfx declares sound effects and song declares music. play name plays an effect;
-music name starts a song, and music stop and music pause end or hold it.
+  sfx blip coin            declare sound effects by name
+  song theme               declare a song (hUGETracker music)
+  play blip                start an effect; heard with the next frame
+  music theme              start a song;  music stop,  music pause
+
+The DMG has four voices: pulse1 (with a pitch sweep), pulse2, wave and
+noise. An effect takes the voices it uses from the music for as long as it
+lasts; the music keeps its time and comes back on them. A program with no
+song carries no music driver.
+
+To play voices yourself, use std.sound. Its three verbs strike a note,
+tune a sounding note's pitch without restarting it, and stop a voice:
+  sound.pulse(.one, tone, p)   strike pulse1 (.two for pulse2)
+  sound.wave(.full, p)         strike the wave voice
+  sound.noise(.long, env, 40)  strike the noise voice
+  sound.tune(.pulse1, p)       move the pitch;  sound.stop(.pulse1)
+  sound.pitch(36)              a pitch: 36 semitones above C1, middle C
+A pitch is a u16 in 256ths of a semitone. Tone holds the duty, the volume
+envelope (Env: level 0 to 15, way, pace) and a length; a new volume needs
+a new strike. Every value is clamped to its range, so no call stops a game.
+
+A scene that plays voices itself owns them, and says so as a setting:
+  voices pulse1, wave      or  voices all
+There the music leaves those voices alone, and an effect that strikes one
+is dropped. A std.sound call on a voice the scene does not own stops ldh
+run, naming the voice and the scene. At a scene's start every voice it
+owns is stopped. Calls are heard with the frame the tick publishes.
+
+Traps: a program that calls std.sound but declares voices in no scene is
+refused, since every call would stop. While a cut has the screen off no
+frame is published, so your own notes do not change; the music keeps time.
+For music made as the game runs, std.sequencer steps a song of patterns.
 
 ```ldh
 game Sound { target: dmg, edition: 1 }
 
+use std.sound
+
 sfx blip
 song theme
 
-scene Play {
+scene Title {
   music theme
-  loop {
-    wait press a
-    play blip
-  }
+  center("PRESS A", 8)
+  wait press a
+  play blip
+  wait press start
+  goto Bell
 }
-
-start Play
-```
-
-To play the four voices yourself (pulse1, pulse2, wave, noise), use std.sound.
-It has three verbs: sound.pulse, sound.wave and sound.noise strike a note,
-sound.tune moves the pitch of a sounding note, and sound.stop silences a voice.
-A pitch is a u16 in 256ths of a semitone, and sound.pitch(36) is middle C. A
-call is heard with the frame the tick publishes, so a cut stalls your sound.
-
-A scene that plays voices itself declares them with voices pulse1, wave or
-voices all: there the music leaves them alone and an effect cannot take them.
-For music made as the game runs, std.sequencer steps a song of patterns.
-
-```ldh
-use std.sound
 
 scene Bell {
   voices pulse1
   let tone = sound.Tone(duty: .quarter, env: sound.Env(level: 12, pace: 3))
   sound.pulse(.one, tone, sound.pitch(48))
   wait 30
+  sound.tune(.pulse1, sound.pitch(55))
+  wait 30
   sound.stop(.pulse1)
-  loop { yield }
+  wait press start
+  goto Title
 }
+
+start Title
 ```
 
-Codes: D-VOICE-UNKNOWN, D-VOICES-UNDECLARED
+Codes: D-VOICE-UNKNOWN, D-VOICES-UNDECLARED, D-VOICE-NOT-OWNED, L-SFX-VOICE-OWNED, W-SONG-SETS-MIX
+See also: scenes, saving

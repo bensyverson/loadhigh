@@ -1,34 +1,62 @@
-# Palettes and shades
+# Palettes, shades, flashes and fades
 
-The DMG shows four shades. A palette declaration names four of them in order,
-and an actor's pal field picks one, or none for its sprite's own. bg.pal sets
-the background's palette, so a flash is bg.pal = flash_pal, a wait, and back.
+Art is drawn in four shades, numbered 0 to 3. A palette names what each
+shade shows, in order:
+
+  palette normal (white, lightgray, darkgray, black)   the identity
+  palette inverted (black, darkgray, lightgray, white)
+  palette red (white, #fca, #a54, #000)    colors count on the GBC
+
+On the DMG a palette is a shade map: entry i is the gray that shade i
+shows. Only the four grays (white, lightgray, darkgray, black) are certain
+there. Names are lowercase letters, digits and _, and never dmg.
+
+  bg.pal = inverted        the background (and the fixed layer) now draws
+                           through inverted; reading bg.pal gives it back
+  await fade out 16        step to blank over 16 ticks; fade in 16 returns
+  cut fade 16 { ... }      a fade around a screen change (ldh help scenes)
+
+bg.pal starts each scene as the identity: a scene that wants another
+palette sets it in its first tick. A write lands with the tick's frame,
+never in mid-screen. It is a screen write, so a fn may not make it; a
+proc, task or script may.
+
+On the GBC, tilepal assigns palettes to tile kinds and an actor's pal
+picks its own; on the DMG tilepal is checked and unused.
+
+A screen flash is a few quick swaps; the example flashes three times.
+
+Traps: bg.pal takes a palette name, never a number; there is no BGP byte
+to write. Two GBC colors that truncate to one RGB555 value merge and warn.
 
 ```ldh
-game Palettes { target: dmg, edition: 1 }
+game Flash { target: dmg, edition: 1 }
 
-sprite ship 8x8 (body)
-palette plain (white, lightgray, darkgray, black)
-palette flash_pal (black, darkgray, lightgray, white)
+palette normal (white, lightgray, darkgray, black)
+palette inverted (black, darkgray, lightgray, white)
 
-actor Ship 8x8 sprite ship {
-  hurt: u8 = 0
-  every frame {
-    if hurt > 0 { hurt -= 1 }
-    pal = if hurt > 0 { flash_pal } else { none }
+task flash(times: u8) {
+  repeat times {
+    bg.pal = inverted
+    wait 4
+    bg.pal = normal
+    wait 4
   }
 }
 
-scene Play {
-  spawn Ship(pos: (76, 68))
-  bg.pal = flash_pal
-  wait 4
-  bg.pal = plain
+scene Battle {
+  center("A FOE APPEARS", 8)
+  wait press a
+  await flash(3)
+  await fade out 16
+  clear(bg)
+  await fade in 16
   wait press start
-  goto Play
+  goto Battle
 }
 
-start Play
+start Battle
 ```
 
-See also: drawing
+Codes: D-PALETTE-NAME, D-TYPE-MISMATCH, D-FN-IMPURE, W-PALETTE-COLORS-MERGE
+See also: drawing, scenes, hardware

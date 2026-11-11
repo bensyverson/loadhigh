@@ -1,23 +1,63 @@
-# Text on screen, templates, say and menu
+# Text, fonts, say, dialog and menu
 
-text "HP {hp:3}" at (col, row) draws a template at a tile position; {x:3} pads
-a number to three places. center(s, row) centers a line. say, dialog and menu
-wait for the player.
+Strings are literals and templates, shown and never built at run time. A
+template's holes are filled when it is shown.
+
+  text "HP {hp:3}" at (1, 0)     draw at column 1, row 0 (tiles)
+  text "..." at (1, 0) on bg     on the background (map cells), or on fixed
+  center("PAUSED", 8)            centered on row 8
+  clear(bg)                      blank a layer: bg or fixed
+  await say "Hello!"             type into the message box; waits for A
+  let c = await menu ["FIGHT", "RUN"]   a cursor menu; c is a Choice
+  await dialog "Stay a while?" choice ["YES", "NO"]
+
+Holes: {n} digits, {n:3} width 3, {n:03} zero-padded, {n:+} signed, {v:fx}
+one decimal of an fx, {e} an enum value's or table row's name, {s.name} a
+text field. A hole may hold any expression when shown at once, but no proc
+call (rand included): bind it to a let first.
+
+Text goes to the fixed layer when the scene has one (hud, messages), else
+to the background. say and dialog need a box: messages rows 4 at row 14.
+
+menu gives a Choice: .Pick(index) or .Back (B pressed). Options: at (c, r),
+wrap, axis horizontal, disabled [1], start i. menu targets foes lists an
+array of records with name and hp, and skips the ones at hp 0.
+
+Fonts: the built-in font is fixed, 8 by 8, ASCII 32 to 126. Declare others:
+  font talk variable from "assets/fonts/talk.yaff"
+  messages rows 4 at row 14 font talk
+Text in a variable font draws over ticks, so it waits: it may stand only
+where a wait may, and never in a hud or with holes. speed N types a letter
+every N ticks; speed max as fast as the tick's write budget allows.
+
+Traps: text in a fixed font draws at once and costs write budget: a long
+redraw every tick can go over it. A template too long for its box warns.
+A Choice is a union: test it with is .Back or match, never ==.
 
 ```ldh
-game Text { target: dmg, edition: 1 }
+game Words { target: dmg, edition: 1 }
 
-var hp: u8 = 7
+enum Mood { calm, angry }
+var gold: u16 = 120
+var mood: Mood = Mood.calm
 
-scene Play {
-  center("TEXT", 2)
-  text "HP {hp:3}" at (1, 4)
-  wait press a
-  hp += 1
-  goto Play
+scene Shop {
+  messages rows 4 at row 14
+  text "GOLD {gold:5}" at (0, 0) on bg
+  await say "Welcome! Buy a sword?"
+  let c = await menu ["BUY", "LEAVE"] at (1, 15)
+  match c {
+    .Pick(i) => {
+      if i == 0 && gold >= 100 { gold -= 100; mood = .angry }
+    }
+    .Back => {}
+  }
+  await say "You feel {mood}."
+  goto Shop
 }
 
-start Play
+start Shop
 ```
 
-See also: drawing
+Codes: D-TEMPLATE-HOLE-NOT-ADDRESSABLE, D-PROC-IN-EXPRESSION, D-VARIABLE-FONT-NO-WAIT, D-VARIABLE-FONT-FIXED-ONLY, D-SPEED-FIXED-FONT, D-TARGETS-SHAPE, D-FONT-MISSING-GLYPH, W-TEXT-OVERFLOWS, L-WORD-WIDER-THAN-BOX
+See also: drawing, scenes, saving

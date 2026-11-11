@@ -1,28 +1,61 @@
 # Saving to the cartridge
 
-A var marked saved belongs to the save record, but nothing is saved or loaded
-by itself: at power-on saved vars take their initializers, and the game calls
-restore(slot) to load and save(slot) to write the record to the cartridge's
-battery-backed memory. has_save(slot) says whether a slot holds one. The
-header's sram picks the cartridge.
+A var marked saved belongs to the save record. Nothing is saved or loaded
+by itself: at power-on a saved var takes its initializer, like any var,
+until the game calls restore.
+
+  var best: u16 = 0 saved   join the save record
+  save(0)                   write the record to slot 0
+  restore(0)                load slot 0; true if it held a good save
+  has_save(0)               does slot 0 hold one?
+  game Hi { target: dmg, edition: 1, sram: 8192 }   a battery cartridge
+
+The record is laid out for you and carries a check value, so a blank or
+damaged slot reads as no save: has_save and restore give false.
+save and restore are procs: call them as statements
+or as the whole right side, let ok = restore(0).
+
+Only top-level vars can be saved. Scene and actor fields reset anyway, and
+a sprite part's look is not saved: keep it in a saved var and assign it
+back after restore.
+
+To test a save, a test block can load a save file and cut the power:
+  sav "slot0.sav"           start the test from this battery file
+  power_cycle               restart; only the cartridge memory survives
+ldh run takes --sav f the same way.
+
+Traps: restore without has_save first is flagged; check its bool. A saved
+var changed but never passed to save is lost at power-off.
 
 ```ldh
 game Saving { target: dmg, edition: 1, sram: 8192 }
 
 var best: u16 = 0 saved
+var runs: u8 = 0 saved
 
-scene Play {
+scene Title {
   if has_save(0) {
-    let loaded = restore(0)
+    let ok = restore(0)
+    if !ok { center("SAVE LOST", 10) }
   }
-  text "BEST {best}" at (1, 1)
+  center("BEST {best}", 6)
+  center("RUNS {runs}", 8)
   wait press a
-  best += 1
+  runs +|= 1
+  best = max(best, runs as u16)
   save(0)
-  goto Play
+  goto Title
 }
 
-start Play
+start Title
+
+test S1 "a save survives the power" in Title {
+  press a
+  power_cycle
+  tick 2
+  expect runs == 1
+}
 ```
 
-See also: tests
+Codes: L-SAVE-WITHOUT-HAS
+See also: tests, types

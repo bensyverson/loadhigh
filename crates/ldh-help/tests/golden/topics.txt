@@ -1,18 +1,18 @@
 ldh help <topic> shows one area of the language:
 
   types       Integers, fx and px, records, unions, enums and optionals
-  numbers     Arithmetic, widening, narrowing, as and as!
+  numbers     Arithmetic, rounding, wrapping and as
   scripts     fn, proc and task: what may write and what may wait
   waiting     wait, until, race, par and every
-  actors      Actor kinds, pools, spawn and kill
-  scenes      Scenes, goto and cut
-  events      Hits and handlers
+  actors      Actors, pools, spawn and kill
+  scenes      Scenes, goto, cut and pause
+  events      Handlers, hits and emit
   input       Buttons: held, pressed and released
   drawing     Maps, tiles, sprites and animation
-  text        Text on screen, templates, say and menu
-  raster      Per-line effects with raster bands
-  palettes    Palettes and shades
-  sound       Sound effects and music
+  text        Text, fonts, say, dialog and menu
+  raster      Raster bands: a different scroll on each line
+  palettes    Palettes, shades, flashes and fades
+  sound       Sound effects, music and the four voices
   saving      Saving to the cartridge
   tests       Tests that press buttons and check state
   hardware    Budgets, registers and asm

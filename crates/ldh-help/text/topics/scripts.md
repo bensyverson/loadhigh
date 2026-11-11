@@ -1,8 +1,34 @@
 # fn, proc and task: what may write and what may wait
 
-A fn is pure and returns a value. A proc may write fields but never waits. A
-task may wait, and is called with await. All three are declared at the top
-level.
+Code runs in scripts: a scene's or an actor's body after its fields and
+handlers, each handler's body, and the three kinds of callable below. All
+three are declared at the top level. A call costs no tick; only a wait does.
+
+  fn bonus(n: u16) -> u16 { ... }   pure: reads and returns, writes nothing
+  proc add(n: u16) { ... }          writes fields and vars; never waits
+  task flash() { ... }              may wait; call it as await flash()
+
+Calling them:
+  f(x)                     a fn, anywhere an expression goes
+  p(x)                     a proc, as its own statement
+  let v = p(x)             or as the whole right side of a let or =
+  await t(x)               a task; let v = await t(x) keeps its result
+  rand(a, b)               is called like a proc: let r = rand(1, 6)
+
+Arguments come positional first, then labeled: move(4, pace: 2). A value
+argument is read-only in the callee. To let a proc write your place, mark
+the parameter inout and the argument &: proc step(inout v: vel2), called
+step(&vel). An actor or a pool is passed as itself and may be written.
+
+Loops: in a fn or proc, write while c max N { } (the interpreter stops at
+N + 1 rounds) and no loop. In a script or task, every loop must wait on
+every path, or carry max N. repeat n and for over an array, range or pool
+are bounded already. There is no recursion.
+
+Traps: a task that never waits is refused; make it a proc. A proc call
+inside a bigger expression (score = add(1) + 2) is refused: ldh fix hoists
+it into a let. A task copies its value arguments when called, so they do
+not change across its waits; actors and pools are never copied.
 
 ```ldh
 game Scripts { target: dmg, edition: 1 }
@@ -13,8 +39,8 @@ fn bonus(n: u16) -> u16 { return n + 5 }
 
 proc add(n: u16) { score += n }
 
-task flash() {
-  text "HIT" at (8, 8)
+task flash(t: text) {
+  text t at (8, 8)
   wait 20
   text "   " at (8, 8)
 }
@@ -23,12 +49,14 @@ scene Play {
   loop {
     wait press a
     add(bonus(5))
-    await flash()
+    let roll = rand(1, 6)
+    if roll == 6 { await flash("WOW") } else { await flash("HIT") }
+    text "{score:5}" at (1, 0)
   }
 }
 
 start Play
 ```
 
-Codes: D-TASK-NEVER-WAITS, D-PROC-WAITS, D-FN-IMPURE
-See also: waiting
+Codes: D-TASK-NEVER-WAITS, D-TASK-WITHOUT-AWAIT, D-AWAIT-NOT-TASK, D-PROC-WAITS, D-FN-IMPURE, D-PROC-IN-EXPRESSION, D-LOOP-UNBOUNDED, D-LOOP-WITHOUT-WAIT, D-RECURSION, D-INOUT-IN-TASK, D-PARAM-READONLY, D-EXCLUSIVITY, D-CALLABLE-NOT-TOP-LEVEL
+See also: waiting, types, traps

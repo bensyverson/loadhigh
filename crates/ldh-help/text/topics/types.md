@@ -1,37 +1,69 @@
 # Integers, fx and px, records, unions, enums and optionals
 
-Every value has a type. Integers are u8 i8 u16 i16 u32 i32 and bool; fx is
-fixed point 8.8 for speeds, px is 16.8 for positions, v2 a px pair and vel2 an
-fx pair. enum, record and union declare your own types; K? is a reference to
-an actor that may be gone; values are never optional (u8? is an error).
-A member or variant is Mood.calm, or .calm where a Mood is expected (an
-assignment, an argument, a comparison, a match arm); with no expected type,
-write the type: let m: Mood = .calm. A bare name in a pattern binds a name.
+  u8 i8 u16 i16 u32 i32    integers; they wrap (ldh help numbers)
+  bool                     true, false
+  fx                       fixed point 8.8, -128 to 127.996: speeds
+  px                       fixed point 16.8: positions in pixels
+  v2, vel2                 a pair of px (pos), a pair of fx (velocity)
+  text                     a literal or template; shown, never built
+  sprite tiles map palette sfx song picture font   asset handles
+
+An integer literal takes the type its place needs, else u8; 1.5 is an fx.
+
+  enum Mood { calm, angry }              Mood.calm, or .calm where a
+                                         Mood is expected
+  record Stats { hp: u8 = 10, atk: u8 }  Stats(atk: 2); == compares fields
+  union Act { Hit(d: u8), Miss }         .Hit(d: 3); test with is or match
+  table foes: Stats (hp, atk) { SLIME: 12 5 }   rows in ROM: foes.SLIME.hp
+  var a: u8[3] = [1, 2, 3]               a[i]; for (i, x) in a
+  var undo: ring<Move, 32>               push, pop, top, size, clear
+
+Dir { up, down, left, right } is built in and acts as a unit v2: pos +
+d * 8. With no expected type, write the type: let m: Mood = .calm. An
+integer becomes an enum only by as: k as Dir.
+
+Matching: match must cover every variant. A variant with a payload takes
+one pattern per field, .Hit(d) or .Hit(_). A bare name in a pattern binds.
+x is .Miss tests the tag alone.
+
+Optionals: only references are optional. Hero? is an actor or none; Dir?
+is a direction or none. Narrow before use, with if let h = x { }, let h =
+x else { ... }, or match. u8? is refused: use a union or a sentinel.
+
+Traps: a union is never compared with ==; use is or match. Mood alone is
+not a value; write Mood.calm. A record copies on assignment, a table row
+included; writing a table is refused.
 
 ```ldh
 game Types { target: dmg, edition: 1 }
 
 enum Mood { calm, angry }
 record Stats { hp: u8 = 10, atk: u8 = 2 }
+union Act { Hit(d: u8), Miss }
 
 var stats: Stats = Stats(hp: 12)
 var mood: Mood = Mood.calm
-var speed: fx = 1.5
-var x: px = 80
+
+fn act_for(m: Mood) -> Act {
+  if m == .angry { return .Hit(d: 3) }
+  return .Miss
+}
 
 scene Play {
-  text "HP {stats.hp}" at (1, 1)
+  text "HP {stats.hp:3}" at (1, 1)
   wait press a
   mood = .angry
-  match mood {
-    .calm => { text "CALM" at (1, 2) }
-    .angry => { text "GRR" at (1, 2) }
+  let act = act_for(mood)
+  match act {
+    .Hit(d) => { stats.hp = max(0, stats.hp - d) as u8 }
+    .Miss => { text "MISS" at (1, 2) }
   }
-  x += speed
+  if act is .Miss { mood = .calm }
+  goto Play
 }
 
 start Play
 ```
 
-Codes: D-LITERAL-RANGE, D-ANNOTATION-NEEDED, D-BARE-MEMBER
-See also: numbers
+Codes: D-LITERAL-RANGE, D-ANNOTATION-NEEDED, D-BARE-MEMBER, D-TYPE-MISMATCH, D-MATCH-NOT-EXHAUSTIVE, D-PATTERN-MISSING-PAYLOAD, D-LET-REFUTABLE, D-OPTIONAL-VALUE, D-OPTIONAL-UNCHECKED, D-ROM-WRITE
+See also: numbers, actors, scripts

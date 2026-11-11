@@ -1,25 +1,65 @@
 # Maps, tiles, sprites and animation
 
-Still art is tiles; moving art is sprites. A sprite declares its frames, and
-anim plays a list of them. A part (part hat (bare, wide), after the frames or
-on a line of its own; later parts name a sheet with from) swaps tiles in every
-frame: assign it where settile may be called, and pending is true until it
-shows. settile changes one cell of a ram map. The screen is 20 by 18 tiles.
+The screen is 160 by 144 pixels: 20 by 18 tiles of 8 by 8. Still art is
+tiles on the background; moving art is sprites. Art comes by name, and the
+toolchain converts the files.
+
+  tiles garden (grass, wall, seed, water, water2)   a tileset's kinds
+  tileprops garden { solid: [wall], pickup: [seed] }
+  map field cell 8 ram legend { '#': wall, '@': grass spawn Hero } """..."""
+  sprite hero 8x8 (stand, walk1, walk2) { walk: [walk1, walk2] every 8 }
+  animtiles waves (water, water2) every 16   swap a kind's pixels in place
+
+A map is text with a legend; {#*10} repeats # ten times. cell 16 makes each
+character a 16 by 16 block. A map you write to needs storage: ram keeps a
+copy in RAM, edits 64 keeps a log of 64 changes for a big map.
+
+  props_at(field, x, y).solid    a cell's tileprops; tile_at reads its kind
+  settile(field, x, y, garden.seed)   change one cell (a ram or edits map)
+  blit(title_art, 0, 2)          draw a picture as background tiles
+  camera = (x, y)                scroll a map larger than the screen
+
+On an actor: frame = hero.stand picks a frame; anim walk plays an
+animation (the one already playing goes on; a new one starts over); anim
+none stops it; flip, visible and pal do what they say. A sprite part, part
+hat (bare, cap), swaps tiles in every frame: hero.hat = .cap.
+
+Each tick may write about 170 bytes of background (a write of n bytes costs
+n + 5). A scene's first tick, and the body of a cut, are free. For a bigger
+change: cut { }, a double map (map well double: redraws show at once,
+late), or allow tear { } to let it show over several frames.
+
+Traps: settile on a map with neither ram nor edits is refused. A redraw
+over the budget in one tick is refused when its size is known, and stops
+ldh run when it is not. More than 10 sprite objects on one line drop out.
 
 ```ldh
 game Drawing { target: dmg, edition: 1 }
 
-sprite hero 8x8 (stand, walk1, walk2) part hat (bare, cap) { walk: [walk1, walk2] every 8 }
+sprite hero 8x8 (stand, walk1, walk2) { walk: [walk1, walk2] every 8 }
+tiles garden (grass, wall, seed, water, water2)
+tileprops garden { solid: [wall], pickup: [seed] }
+animtiles waves (water, water2) every 16
+
+map field cell 8 ram legend { '.': grass, '#': wall, 's': seed, '~': water, '@': grass spawn Hero } """
+{#*20}
+#@....s....~~~.....#
+{#*20}
+"""
+
+fn cell(v: px) -> u8 { return (v as i16 / 8) as u8 }
 
 actor Hero 8x8 sprite hero {
   every frame {
-    if held.right { pos.x += 1; anim walk } else { anim none; frame = hero.stand }
-    if pressed.a { hero.hat = .cap }
+    let x = cell(pos.x + 4)
+    let y = cell(pos.y + 4)
+    if held.right && !props_at(field, x + 1, y).solid { pos.x += 1; anim walk } else { anim none; frame = hero.stand }
+    if props_at(field, x, y).pickup { settile(field, x, y, garden.grass) }
   }
 }
 
 scene Play {
-  spawn Hero(pos: (8, 64))
+  map field
   wait press start
   goto Play
 }
@@ -27,4 +67,5 @@ scene Play {
 start Play
 ```
 
-See also: text
+Codes: D-MAP-NEEDS-STORAGE, D-WRITES-EXCEED-BUDGET, D-UNKNOWN-FRAME, D-TILE-AT-TILESETS, D-ANIMTILES-FRAME-PLACED, D-ANIMTILES-OVER-BUDGET, D-DOUBLE-WINDOW-ROWS, W-OAM-OVERSUBSCRIBED, D-ASSET-MISSING
+See also: text, palettes, raster, actors

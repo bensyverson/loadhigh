@@ -4,11 +4,30 @@
 use crate::page::{Doc, Row};
 use crate::text;
 
-/// Every recipe as `(name, text)`, in the list's order.
+/// Every recipe as `(name, text)`, in the list's order: the agent loop
+/// first, then one per edition-1 genre, then the idioms (07 ▸
+/// Documentation layers ▸ Recipes).
 const RECIPES: &[(&str, &str)] = &[
+    ("loop", include_str!("../text/recipes/loop.md")),
+    ("pong", include_str!("../text/recipes/pong.md")),
+    ("push", include_str!("../text/recipes/push.md")),
+    ("jump", include_str!("../text/recipes/jump.md")),
     ("wait", include_str!("../text/recipes/wait.md")),
     ("countdown", include_str!("../text/recipes/countdown.md")),
     ("pool", include_str!("../text/recipes/pool.md")),
+    ("tell", include_str!("../text/recipes/tell.md")),
+    ("fade", include_str!("../text/recipes/fade.md")),
+    ("score", include_str!("../text/recipes/score.md")),
+    ("choice", include_str!("../text/recipes/choice.md")),
+    ("save", include_str!("../text/recipes/save.md")),
+    ("scroll", include_str!("../text/recipes/scroll.md")),
+    ("wave", include_str!("../text/recipes/wave.md")),
+    ("flash", include_str!("../text/recipes/flash.md")),
+    ("aim", include_str!("../text/recipes/aim.md")),
+    ("water", include_str!("../text/recipes/water.md")),
+    ("song", include_str!("../text/recipes/song.md")),
+    ("test", include_str!("../text/recipes/test.md")),
+    ("bands", include_str!("../text/recipes/bands.md")),
 ];
 
 /// The shortest goal word a recipe matches on: shorter ones (`a`, `an`,

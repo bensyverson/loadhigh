@@ -1,5 +1,22 @@
 ldh help recipes <word> shows the matching recipes in full:
 
+  loop       Start a game and work on it in a loop
+  pong       Serve a ball and bounce it off a paddle
+  push       Push a crate on a grid, and undo the push
+  jump       Run and jump on platforms
   wait       Wait for a button
   countdown  Count down and show it
   pool       Spawn from a pool and kill
+  tell       Tell another actor something happened
+  fade       Change scenes with a fade
+  score      Keep a score on the HUD
+  choice     Show a message box and a choice
+  save       Save and load progress
+  scroll     Scroll a map wider than the screen
+  wave       Make a raster wave in one scene
+  flash      Flash the screen
+  aim        Aim bullets at the player and spread them
+  water      Animate water tiles
+  song       Play a song and a sound effect
+  test       Write a test that presses buttons and checks state
+  bands      Test a raster effect line by line

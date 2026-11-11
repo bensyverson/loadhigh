@@ -1,14 +1,53 @@
 # Budgets, registers and asm
 
-Every scene has a budget of screen writes per tick, and ldh budget reports it.
-Below the language, asm declares a routine with its reads and writes; most
-games never need it.
+What checks also fits the machine; ldh budget shows how close you are.
+
+  ldh budget               every budget, per scene
+  ldh budget --wram        RAM: 8,192 bytes for vars, scene fields, pools
+  ldh budget --oam         sprite objects: 40 on screen, 10 on one line
+  ldh budget --writes      background writes per tick: 170 bytes, each
+                           write costing its length + 5
+  ldh budget --rom         ROM by bank;  --vram  tile memory
+  ldh budget --cycles      an upper bound on a tick's time, shown against
+                           the frame with a 60% headroom line
+  ldh measure              the real cycle figure, from a run of the ROM
+
+A budget over its limit fails ldh budget (exit 1), except the cycle bound:
+only ldh measure can show a tick that overran, as the warning W-TICK-OVERRAN.
+
+The Game Boy's registers are there when you need them. Say so at the top
+of the file, and the build for another target fails there, cleanly:
+  use std.hw.gb.reg
+  reg.scx = 4              a u8 you can read and write
+Writing one outside a raster band or asm warns: the runtime may write it
+too. For scroll per line, declare a band (ldh help raster); for palettes,
+bg.pal (ldh help palettes).
+
+asm is for the hot one percent. An asm proc or asm fn lists what it reads
+and writes, a model the interpreter runs, and a raw body per target; the
+oracle checks the body against the model.
+
+Traps: an asm body may not wait or spawn, and a symbol it touches but did
+not declare is refused. A raw scroll write and a band can fight over one
+register: declare a band instead.
 
 ```ldh
 game Hardware { target: dmg, edition: 1 }
 
+use std.hw.gb.reg
+
+let ROAD: u8[144] = [for i in 0..144: 0]
+
+asm proc present_road(tbl: u16 in hl) reads [ROAD] writes [reg.scx] {
+  model { reg.scx = ROAD[line] }
+  gb """
+  ld a, [hl+]
+  ldh [rSCX], a
+  """
+}
+
 scene Play {
-  center("BUDGET", 8)
+  center("HARDWARE", 8)
   wait press start
   goto Play
 }
@@ -16,5 +55,5 @@ scene Play {
 start Play
 ```
 
-Codes: D-WRITES-EXCEED-BUDGET
-See also: raster
+Codes: D-WRAM-OVERFLOW, D-ROM-OVERFLOW, D-WRITES-EXCEED-BUDGET, D-ASM-UNDECLARED-ACCESS, D-ASM-NO-BODY-FOR-TARGET, D-TARGET-ONLY, W-RAW-REGISTER, W-OAM-OVERSUBSCRIBED, W-TICK-OVERRAN
+See also: raster, palettes, drawing
