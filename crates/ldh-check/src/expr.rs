@@ -184,7 +184,7 @@ impl<'a> Checker<'a, '_> {
                 self.out.resolutions.insert(key, Resolution::Builtin);
                 return Ty::Kind(k.to_owned());
             }
-            if let Some(t) = builtins::actor_field(name.text) {
+            if let Some(t) = self.own_actor_field(name.text) {
                 self.out.resolutions.insert(key, Resolution::ActorField);
                 return t;
             }
@@ -192,8 +192,11 @@ impl<'a> Checker<'a, '_> {
         match self.def_name(n) {
             Some(def) => self.def_value(def, name, n.0),
             // A built-in value has its type where the design states one
-            // (builtins.rs ▸ value); a frame of the actor's sprite is Unknown.
-            None => builtins::value(name.text).unwrap_or(Ty::Unknown),
+            // (builtins.rs ▸ value); a frame or an animation of the actor's
+            // sprite is typed by the sprite (looks.rs).
+            None => builtins::value(name.text)
+                .or_else(|| self.own_look_type(name.text))
+                .unwrap_or(Ty::Unknown),
         }
     }
 

@@ -233,13 +233,23 @@ impl<'a> Checker<'a, '_> {
         Some((sprite, self.syms.sprite_look_of(sprite, name)?))
     }
 
-    /// `sprite.member` read in an expression, from `start`: a part, a
-    /// parted sprite's `pending`, or Unknown (a frame).
+    /// `sprite.member` read in an expression, from `start`: a frame or an
+    /// animation, typed by the sprite, its frame list, a part, a parted
+    /// sprite's `pending`; any other member is D-UNKNOWN-FRAME (rulings ▸
+    /// Forty-third round 1), and Unknown.
     pub fn sprite_field(&mut self, sprite: &str, member: Name<'a>, start: usize) -> Ty {
-        self.syms
+        if let Some(t) = self.sprite_look_member(sprite, member.text) {
+            return t;
+        }
+        if let Some(t) = self
+            .syms
             .sprite_member(sprite, member.text)
             .or_else(|| self.sprite_lacks(sprite, member, start))
-            .unwrap_or(Ty::Unknown)
+        {
+            return t;
+        }
+        self.report_unknown_look(sprite, crate::looks::Expected::Either, member);
+        Ty::Unknown
     }
 
     /// Member `m` of a sprite that has no such part, from `start`, as a

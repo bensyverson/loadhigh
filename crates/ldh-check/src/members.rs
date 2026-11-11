@@ -80,7 +80,7 @@ impl<'a> Checker<'a, '_> {
                 .kinds
                 .get(k.as_str())
                 .and_then(|s| find(&s.fields))
-                .or_else(|| builtins::actor_field(name)),
+                .or_else(|| self.kind_actor_field(k, name)),
             Ty::Protocol(p) => self
                 .syms
                 .protocols

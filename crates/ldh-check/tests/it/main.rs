@@ -20,6 +20,7 @@ mod forty_third_round;
 mod gaps1;
 mod gaps2;
 mod gaps3;
+mod gaps4;
 mod hoist_aliasing;
 mod hoist_moves;
 mod hoist_once;

@@ -1,5 +1,6 @@
 //! Which bands a scene shows (04 §7 ▸ Raster bands; rulings ▸ Twenty-sixth
-//! round 2, Thirty-third round 4, question 70).
+//! round 2, Thirty-third round 4, question 70), what a band may move
+//! (D-RASTER-TARGET) and its values' type (checker gap audit unit 4).
 //!
 //! A scene's `raster NAME` names a band declared at the top level; any
 //! other name is D-UNKNOWN-NAME, as a `goto` naming no scene is. A scene may
@@ -12,12 +13,14 @@
 use std::collections::HashMap;
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::ast::ItemKind;
+use ldh_syntax::ast::{Expr, Item, ItemKind, Node};
 use ldh_syntax::{NodeKind, Parse, TokenKind};
 
+use crate::check::Checker;
 use crate::expr::parse_int;
 use crate::nearest::closest;
 use crate::program::CheckedProgram;
+use crate::ty::{IntTy, Ty};
 
 /// A top-level band: what it moves, as written (`scroll.x`), and the lines
 /// of each `lines A..B` item, half-open.
@@ -26,10 +29,42 @@ struct Band {
     lines: Vec<(i64, i64)>,
 }
 
-/// The raster diagnostics of every scene in the program.
+/// What a band may move, and the type of the value it gives each line:
+/// `scroll.x` and `scroll.y` a `u8` that wraps round the background
+/// (05-kernel-racer ▸ Wrapping on purpose), `show` a `bool` (open question
+/// 79, ruled in rulings ▸ Thirty-fourth round 2).
+fn target_type(target: &str) -> Option<Ty> {
+    match target {
+        "scroll.x" | "scroll.y" => Some(Ty::Int(IntTy::U8)),
+        "show" => Some(Ty::Bool),
+        _ => None,
+    }
+}
+
+impl<'a> Checker<'a, '_> {
+    /// Each value of band `name`, typed against its target's type; Unknown
+    /// against a target that is not one (D-RASTER-TARGET, [`check`]).
+    pub(crate) fn band_values(&mut self, item: &Item<'a>, name: &str) {
+        let node = Node::new(item.syntax(), item.source_text());
+        let target: String = node
+            .children()
+            .find(|c| c.kind() == NodeKind::Path)
+            .map_or(String::new(), |p| p.text().split_whitespace().collect());
+        let want = target_type(&target).unwrap_or(Ty::Unknown);
+        for band in node.children().filter(|c| c.kind() == NodeKind::Band) {
+            let Some(e) = band.children().find_map(Expr::cast) else {
+                continue;
+            };
+            let v = self.expr_expecting(e, &want);
+            self.check_value(&want, &v, e, "band", name, band);
+        }
+    }
+}
+
+/// The raster diagnostics of every band and scene in the program.
 pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     let bands = bands(program.files);
-    let mut out = Vec::new();
+    let mut out = targets(program.files);
     for parse in program.files {
         for scene in parse.file().items().filter(|i| i.kind == ItemKind::Scene) {
             let scene_name = scene.name().map_or("", |n| n.text);
@@ -79,6 +114,36 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                 }
                 shown.push((name.text, line));
             }
+        }
+    }
+    out
+}
+
+/// D-RASTER-TARGET for each band whose target is not one a band may move
+/// (04 §7 ▸ Raster bands); a band whose target is missing is a syntax error
+/// already.
+fn targets(files: &[Parse]) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    for parse in files {
+        let source = parse.source();
+        for item in parse.file().items().filter(|i| i.kind == ItemKind::Raster) {
+            let Some(name) = item.name() else { continue };
+            let Some(path) = item.syntax().nodes().find(|n| n.kind == NodeKind::Path) else {
+                continue;
+            };
+            let target: String = path.significant_tokens().map(|t| t.text(source)).collect();
+            if target.is_empty() || target_type(&target).is_some() {
+                continue;
+            }
+            let (start, end) = Node::new(path, source).range();
+            let d = Diagnostic::from_catalog(
+                Code::RasterTarget,
+                parse.span(start, end),
+                &[("raster", name.text), ("target", &target)],
+            )
+            .expect("08's template for D-RASTER-TARGET")
+            .with_item(format!("raster {}", name.text));
+            out.push(d);
         }
     }
     out

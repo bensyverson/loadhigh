@@ -45,6 +45,9 @@ impl<'a> Checker<'a, '_> {
             (Index(_), _) => Some(Repair::Remedy),
             (w, Index(_)) => self.mismatch(w, got.numeric()),
             (Tile(a), Tile(b)) => (a != b).then_some(Repair::Remedy),
+            // unit4 (leaf hMtGeg) integration arm: a frame or an animation
+            // of another sprite (03 ▸ Asset handles).
+            (Frame(a), Frame(b)) | (Anim(a), Anim(b)) => (a != b).then_some(Repair::Remedy),
             (Int(t), Bool) => Some(Repair::ExactAs(*t)),
             (w, g) if numeric(w) && numeric(g) => None,
             (Enum(a), Enum(b))

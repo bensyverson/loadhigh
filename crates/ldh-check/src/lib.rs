@@ -28,6 +28,7 @@ mod annotation;
 mod arg_binding;
 mod args;
 mod array_rule;
+mod asset_names;
 mod binary;
 mod builtins;
 mod check;
@@ -44,6 +45,7 @@ mod holes;
 mod implicit;
 mod imports;
 mod items;
+mod looks;
 mod members;
 mod mismatch;
 mod nearest;
@@ -103,6 +105,7 @@ pub struct Checked<'a> {
 fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     let mut out = const_let::check(program);
     out.extend(imports::declared_and_imported(program.files));
+    out.extend(asset_names::animtiles(program.files));
     out
 }
 

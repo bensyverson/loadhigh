@@ -277,9 +277,11 @@ catalog! {
         "rename it",
         [("decl", "let ticks = 0"), ("name", "ticks")];
     UnknownFrame = "D-UNKNOWN-FRAME", Sometimes,
-        "sprite {sprite} has no frame {frame}; nearest: {nearest}",
-        "use {nearest}, or add the frame to the sheet",
-        [("sprite", "hero"), ("frame", "jmup"), ("nearest", "jump")];
+        "sprite {sprite} has no {look} {name}; nearest: {nearest}",
+        "fix the spelling, or add the {look} to sprite {sprite}",
+        [("sprite", "hero"), ("look", "frame"), ("name", "jmup"), ("nearest", "jump")],
+        also "sprite {sprite} has no {look} {name}",
+        [("sprite", "hero"), ("look", "animation"), ("name", "nosuch")];
     UnknownName = "D-UNKNOWN-NAME", Never,
         "{name} is not declared; nearest: {nearest}",
         "declare it, or fix the spelling",
@@ -467,7 +469,7 @@ catalog! {
         "split the set, or use props_at, which needs none",
         [("map", "m"), ("options", "level1 (tiles forest) and level2 (tiles cave)")];
     RasterTarget = "D-RASTER-TARGET", Never,
-        "raster {raster} {target}: a band moves scroll.x or scroll.y",
+        "raster {raster} {target}: a band moves scroll.x, scroll.y or show",
         "name one of the targets listed",
         [("raster", "road"), ("target", "scroll.z")];
     RasterTargetTwice = "D-RASTER-TARGET-TWICE", Never,

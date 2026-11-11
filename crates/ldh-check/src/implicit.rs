@@ -112,7 +112,7 @@ impl<'a> Checker<'a, '_> {
                 }
                 _ => return None,
             },
-            Expr::Name(n) => self.bare_member(n.name()?, want)?,
+            Expr::Name(n) => self.bare_name_expecting(n.name()?, want)?,
             Expr::Field(f) => self.variant_of_another_type(f, want)?,
             Expr::Paren(p) => match p.inner() {
                 Some(inner) => self.expr_expecting(inner, want),
@@ -265,6 +265,16 @@ impl<'a> Checker<'a, '_> {
         {
             self.out.diags.push(d.with_remedy(r));
         }
+    }
+
+    /// A bare `name` where `want` is expected: D-UNKNOWN-FRAME where a look
+    /// of the actor's sprite is expected and the name resolves to nothing
+    /// (rulings ▸ Forty-third round 1), else as [`Self::bare_member`].
+    fn bare_name_expecting(&mut self, name: Name<'a>, want: &Ty) -> Option<Ty> {
+        if self.unknown_bare_look(name, want) {
+            return Some(Ty::Unknown);
+        }
+        self.bare_member(name, want)
     }
 
     /// D-BARE-MEMBER where a bare `name` that names nothing in scope is a

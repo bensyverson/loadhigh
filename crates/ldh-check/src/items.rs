@@ -31,13 +31,15 @@ impl<'a> Checker<'a, '_> {
             }
             ItemKind::Test => {
                 let words = item.item_words();
-                let scene = words
+                let scene_name = words
                     .iter()
                     .position(|w| w.text == "in")
                     .and_then(|i| words.get(i + 1))
-                    .map(|w| w.text);
+                    .copied();
+                let scene = scene_name.map(|w| w.text);
                 self.owner = Owner::Test(scene);
                 self.label = format!("test {name}");
+                self.test_scene(scene_name);
                 for s in item.script() {
                     self.stmt(s);
                 }
@@ -131,6 +133,12 @@ impl<'a> Checker<'a, '_> {
                 self.owner = Owner::Top;
                 self.label = format!("sprite {name}");
                 self.part_names(item, name);
+                self.anim_frames(item, name);
+            }
+            ItemKind::Raster => {
+                self.owner = Owner::Top;
+                self.label = format!("raster {name}");
+                self.band_values(item, name);
             }
             ItemKind::Enum => {
                 self.owner = Owner::Top;
@@ -365,6 +373,7 @@ impl<'a> Checker<'a, '_> {
         let guards = self.guarded.len();
         if let Some(t) = h.trigger() {
             let words = t.words();
+            self.hit_kind(&words);
             // `on hit K as p` binds p to the K hit.
             if let Some(i) = words.iter().position(|w| w.text == "as")
                 && let (Some(kind), Some(binder)) = (words.get(i - 1), words.get(i + 1))

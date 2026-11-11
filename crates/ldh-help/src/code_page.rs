@@ -111,6 +111,14 @@ const EXAMPLES: &[(&str, &str)] = &[
         "D-HOLE-FORMAT",
         include_str!("../text/codes/D-HOLE-FORMAT.md"),
     ),
+    (
+        "D-UNKNOWN-FRAME",
+        include_str!("../text/codes/D-UNKNOWN-FRAME.md"),
+    ),
+    (
+        "D-RASTER-TARGET",
+        include_str!("../text/codes/D-RASTER-TARGET.md"),
+    ),
 ];
 
 /// The page of `code`.

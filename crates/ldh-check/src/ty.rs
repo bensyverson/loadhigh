@@ -143,6 +143,12 @@ pub enum Ty {
     /// Arrays): a `u8` known to be below the array's length. Arithmetic
     /// and every number rule read it as a `u8` ([`Ty::numeric`]).
     Index(String),
+    /// A frame of the named sprite (03 ▸ Asset handles: frames are values
+    /// typed by their asset), which no annotation names.
+    Frame(String),
+    /// An animation of the named sprite (rulings ▸ Forty-third round 1),
+    /// which no annotation names.
+    Anim(String),
 }
 
 impl Ty {
@@ -228,6 +234,8 @@ impl fmt::Display for Ty {
             Ty::Ring(t, n) => write!(f, "ring<{t}, {n}>"),
             Ty::Tile(set) => write!(f, "{set}.Tile"),
             Ty::Index(arr) => write!(f, "{arr}.Index"),
+            Ty::Frame(sprite) => write!(f, "frame of {sprite}"),
+            Ty::Anim(sprite) => write!(f, "animation of {sprite}"),
         }
     }
 }

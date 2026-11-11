@@ -108,7 +108,7 @@ impl<'a> Checker<'a, '_> {
         } else if let (Owner::Actor(k), true) = (self.owner, base.text == "self") {
             self.out.resolutions.insert(key, Resolution::Builtin);
             ty = Ty::Kind(k.to_owned());
-        } else if let (Owner::Actor(_), Some(t)) = (self.owner, builtins::actor_field(base.text)) {
+        } else if let (Owner::Actor(_), Some(t)) = (self.owner, self.own_actor_field(base.text)) {
             self.out.resolutions.insert(key, Resolution::ActorField);
             ty = t;
         } else if let Some(def) = self.syms.def(base.text) {

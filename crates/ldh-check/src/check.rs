@@ -432,6 +432,11 @@ impl<'a, 's> Checker<'a, 's> {
             self.return_value(n);
             return;
         }
+        match kind {
+            StmtKind::Anim => self.anim_stmt(n),
+            StmtKind::Play | StmtKind::Music => self.sound_name(kind, n),
+            _ => {}
+        }
         if kind == StmtKind::While {
             // `while K.alive { … }`: the condition, the first expression,
             // guards the rest of the loop.

@@ -14,7 +14,7 @@ template's holes are filled when it is shown.
 Holes: {n} digits, {n:3} width 3, {n:03} zero-padded, {n:+} signed, {v:fx}
 one decimal of an fx, {e} an enum value's or table row's name, {s.name} a
 text field. A hole may hold any expression when shown at once, but no proc
-call (rand included): bind it to a let first.
+call (rand included): bind it to a let first. A literal brace is \{ or \}.
 
 Text goes to the fixed layer when the scene has one (hud, messages), else
 to the background. say and dialog need a box: messages rows 4 at row 14.

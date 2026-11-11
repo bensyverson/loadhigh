@@ -38,6 +38,11 @@ fn a_bare_frame_in_a_comparison_and_a_bare_animation_resolve() {
     assert_eq!(all(&src), Vec::<String>::new());
 }
 
+/// Another sprite's frame where the actor's frame is expected names none
+/// of the actor's sprite's looks: D-UNKNOWN-FRAME since rulings ▸
+/// Forty-third round 1 (question 147); this test counted two D-UNKNOWN-NAME
+/// before. Outside the actor, where nothing expects a frame, the name stays
+/// D-UNKNOWN-NAME.
 #[test]
 fn a_frame_name_outside_the_actor_or_of_another_sprite_is_unknown() {
     let src = format!(
@@ -45,9 +50,14 @@ fn a_frame_name_outside_the_actor_or_of_another_sprite_is_unknown() {
     );
     let codes: Vec<String> = all(&src)
         .into_iter()
-        .filter(|d| d.starts_with("D-UNKNOWN-NAME"))
+        .map(|d| d.split(':').next().unwrap_or("").to_owned())
         .collect();
-    assert_eq!(codes.len(), 2, "{:#?}", all(&src));
+    assert_eq!(
+        codes,
+        vec!["D-UNKNOWN-FRAME", "D-UNKNOWN-NAME"],
+        "{:#?}",
+        all(&src)
+    );
 }
 
 /// The actor's field `stand` is found first: `stand = true` writes the
