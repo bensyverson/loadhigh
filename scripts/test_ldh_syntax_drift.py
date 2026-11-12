@@ -71,7 +71,7 @@ class Mutants(unittest.TestCase):
         cases = drift.sample(self.SOURCES, 10, seed=1)
         self.assertEqual(cases[:2], self.SOURCES)
         self.assertEqual(len(cases), 12 + len(drift.CONDITION_STMTS) + len(drift.CHAIN_STMTS)
-                         + len(drift.BITMIX_STMTS))
+                         + len(drift.BITMIX_STMTS) + len(drift.WRAP_STMTS))
 
     def test_the_sample_holds_each_condition_statement_in_a_proc(self):
         """Chained conditions, `if let b` and `guard` (rulings ▸ Forty-seventh round 8, 9

@@ -1,0 +1,171 @@
+//! Rulings ▸ Fifty-second round 1, checker side, until the hard line's
+//! typing lands (leaf cl5jx3): each wrapping operator `+%`, `-%`, `*%` and
+//! its compound form is checked as its plain operator is, in its type, its
+//! refusals and their remedies, D-PROC-IN-EXPRESSION, D-OPTIONAL-RESULT and
+//! the rest. Each case is written once with `OP` and checked with the plain
+//! operator and with its wrap; the reports must agree but for the
+//! operator's spelling.
+
+/// Ball and a few globals; a case's own lines follow (from line 9).
+const DECLS: &str = "actor Ball 8x8 {
+  hp: u8 = 3
+}
+pool bs: Ball[4]
+var g: u8 = 0
+var w: u16 = 0
+var s: i8 = 0
+var f: fx = 0.0
+";
+
+/// Each diagnostic as `CODE :line message | remedy`.
+fn report(src: &str) -> Vec<String> {
+    let parse = ldh_syntax::check("t.ldh", src);
+    assert!(parse.errors().is_empty(), "{src}\n{:?}", parse.errors());
+    ldh_check::check(&[parse])
+        .diagnostics
+        .iter()
+        .map(|d| {
+            format!(
+                "{} :{} {} | {}",
+                d.code.name(),
+                d.primary.line,
+                d.message,
+                d.remedy.as_deref().unwrap_or("")
+            )
+        })
+        .collect()
+}
+
+/// `case` with `OP` spelled `plain` and with `wrap`: the reports agree, `wrap`
+/// read as `plain`, and the plain one is `want` (codes, in order).
+#[track_caller]
+fn same_as_plain(case: &str, plain: &str, wrap: &str, want: &[&str]) {
+    let with = |op: &str| format!("{DECLS}{}", case.replace("OP", op));
+    let plain_report = report(&with(plain));
+    let wrap_report: Vec<String> = report(&with(wrap))
+        .into_iter()
+        .map(|d| d.replace(wrap, plain))
+        .collect();
+    assert_eq!(wrap_report, plain_report, "{case} with {wrap}");
+    let codes: Vec<&str> = plain_report
+        .iter()
+        .map(|d| d.split(' ').next().unwrap())
+        .collect();
+    assert_eq!(codes, want, "{case} with {plain}: {plain_report:#?}");
+}
+
+const OPS: [(&str, &str); 3] = [("+", "+%"), ("-", "-%"), ("*", "*%")];
+
+/// The type the checker gives `e`, read from the D-TYPE-MISMATCH a `bool`
+/// local of it draws.
+#[track_caller]
+fn type_of(e: &str) -> String {
+    let got = report(&format!("{DECLS}proc p() {{\n  let b: bool = {e}\n}}\n"));
+    assert_eq!(got.len(), 1, "{e}: {got:#?}");
+    let found = got[0]
+        .split("found ")
+        .nth(1)
+        .unwrap_or_else(|| panic!("{got:#?}"));
+    found.split(" (").next().unwrap().to_owned()
+}
+
+#[test]
+fn each_wrap_has_its_plain_operators_type() {
+    assert_eq!(type_of("g +% g"), type_of("g + g"));
+    assert_eq!(type_of("g -% g"), type_of("g - g"));
+    assert_eq!(type_of("g *% g"), type_of("g * g"));
+    assert_eq!(type_of("g +% w"), type_of("g + w"));
+    assert_eq!(type_of("s *% g"), type_of("s * g"));
+    assert_eq!(type_of("f *% f"), type_of("f * f"));
+    assert_eq!(type_of("g +% 1"), type_of("g + 1"));
+    assert_eq!(type_of("g +% 1"), "u8");
+}
+
+#[test]
+fn a_wrap_stored_is_judged_as_its_plain_operator() {
+    for (plain, wrap) in OPS {
+        same_as_plain("proc p() {\n  let x: i32 = g OP g\n}\n", plain, wrap, &[]);
+        same_as_plain(
+            "proc p() {\n  g = g OP w\n}\n",
+            plain,
+            wrap,
+            &["D-NARROWING"],
+        );
+        same_as_plain(
+            "proc p() {\n  f = f OP g\n}\n",
+            plain,
+            wrap,
+            &["D-MIXED-WIDTH"],
+        );
+    }
+}
+
+#[test]
+fn each_compound_wrap_is_judged_as_its_plain_compound() {
+    for (plain, wrap) in OPS {
+        same_as_plain("proc p() {\n  g OP= 1\n  g OP= s\n}\n", plain, wrap, &[]);
+        same_as_plain("proc p() {\n  g OP= w\n}\n", plain, wrap, &[]);
+        same_as_plain("proc p() {\n  g OP= f\n}\n", plain, wrap, &[]);
+        same_as_plain(
+            "proc p(b: Ball?) {\n  g OP= b?.hp\n}\n",
+            plain,
+            wrap,
+            &["D-OPTIONAL-RESULT"],
+        );
+    }
+}
+
+#[test]
+fn a_proc_in_a_wrap_is_a_proc_in_an_expression() {
+    for (plain, wrap) in OPS {
+        same_as_plain(
+            "proc p() {\n  g = rand(0, 3) OP 1\n}\n",
+            plain,
+            wrap,
+            &["D-PROC-IN-EXPRESSION"],
+        );
+        same_as_plain(
+            "proc p() {\n  g OP= rand(0, 3) OP 1\n}\n",
+            plain,
+            wrap,
+            &["D-PROC-IN-EXPRESSION"],
+        );
+    }
+}
+
+#[test]
+fn a_chained_value_in_a_wrap_is_refused_as_in_its_plain_operator() {
+    for (plain, wrap) in OPS {
+        same_as_plain(
+            "proc p(b: Ball?) {\n  g = b?.hp OP 1\n}\n",
+            plain,
+            wrap,
+            &["D-OPTIONAL-RESULT"],
+        );
+    }
+}
+
+#[test]
+fn a_wrap_in_a_hole_is_judged_as_its_plain_operator() {
+    for (plain, wrap) in OPS {
+        same_as_plain(
+            "scene S {\n  text \"{g OP 1}\" at (0, 0)\n  yield\n}\n",
+            plain,
+            wrap,
+            &[],
+        );
+    }
+}
+
+#[test]
+fn a_wrap_step_that_fits_only_by_the_cap_needs_a_type_as_its_plain_step() {
+    same_as_plain(
+        "proc p() {\n  var k = 1\n  k = k OP 2\n}\n",
+        "*",
+        "*%",
+        &["D-ANNOTATION-NEEDED"],
+    );
+    let src = format!("{DECLS}proc p() {{\n  var k = 1\n  k = k *% 2\n}}\n");
+    let got = report(&src);
+    assert!(got[0].contains("k = k *% 2 as k *%= 2"), "{got:#?}");
+}

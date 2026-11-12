@@ -166,9 +166,9 @@ impl<'a> Checker<'a, '_> {
             return Ty::Unknown;
         };
         let arith_op = match op {
-            BinOp::Add => Arith::Add,
-            BinOp::Sub => Arith::Sub,
-            BinOp::Mul => Arith::Mul,
+            BinOp::Add | BinOp::WrapAdd => Arith::Add,
+            BinOp::Sub | BinOp::WrapSub => Arith::Sub,
+            BinOp::Mul | BinOp::WrapMul => Arith::Mul,
             BinOp::Div => Arith::Div,
             BinOp::Rem => Arith::Rem,
             BinOp::BitAnd => Arith::BitAnd,
@@ -354,12 +354,13 @@ impl<'a> Checker<'a, '_> {
 
 /// The arithmetic operator `op` is, if it is one whose result type 04 §6
 /// defines by the common type (not a shift, a range, a comparison or a
-/// saturating operator).
+/// saturating operator). A wrap, `+%`, is typed as its plain operator
+/// until the hard line's typing (rulings ▸ Fifty-second round 1).
 pub(crate) fn arith_of(op: BinOp) -> Option<Arith> {
     Some(match op {
-        BinOp::Add => Arith::Add,
-        BinOp::Sub => Arith::Sub,
-        BinOp::Mul => Arith::Mul,
+        BinOp::Add | BinOp::WrapAdd => Arith::Add,
+        BinOp::Sub | BinOp::WrapSub => Arith::Sub,
+        BinOp::Mul | BinOp::WrapMul => Arith::Mul,
         BinOp::Div => Arith::Div,
         BinOp::Rem => Arith::Rem,
         BinOp::BitAnd => Arith::BitAnd,

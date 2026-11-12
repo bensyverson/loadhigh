@@ -273,6 +273,9 @@ fn place_stmt(p: &mut Parser) {
                 | T::ShrEq
                 | T::SatAddEq
                 | T::SatSubEq
+                | T::WrapAddEq
+                | T::WrapSubEq
+                | T::WrapMulEq
         )
     );
     if assign_op {

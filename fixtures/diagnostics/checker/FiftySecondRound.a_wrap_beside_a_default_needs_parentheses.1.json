@@ -1,0 +1,12 @@
+{
+  "source": "scripts/test_ldh_grammar_fifty_second.py",
+  "test": "FiftySecondRound.test_a_wrap_beside_a_default_needs_parentheses",
+  "code": null,
+  "line": 2,
+  "column": 14,
+  "contains": [
+    "a ?? (b +% c)"
+  ],
+  "lacks": [],
+  "checker_message": "2:14: D-SYNTAX: unexpected `+%`; expected parentheses, since ?? and +% read two ways: a ?? (b +% c) or (a ?? b) +% c"
+}

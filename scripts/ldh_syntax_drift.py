@@ -59,7 +59,7 @@ LEFT_TO_CHECK = ("D-PATTERN-MISSING-PAYLOAD",)
 
 # Roughly the language's tokens: raw strings, strings, words and numbers,
 # two- and three-character operators, then any other single character.
-_TOKEN = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\w+|\.\.=|<<=|>>=|[-+]\|=|[-+]\||[=!<>]=|=>|->|&&|\|\||<<|>>|\.\.|\?\?|\?\.|\S')
+_TOKEN = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\w+|\.\.=|<<=|>>=|[-+]\|=|[-+*]%=|[-+]\||[-+*]%|[=!<>]=|=>|->|&&|\|\||<<|>>|\.\.|\?\?|\?\.|\S')
 
 # Words and symbols a replacement may write.
 _JUNK = ["}", "{", "(", ")", "else", "with", "=", ",", "and", "if", "let", "var", "spawn", "await",
@@ -174,7 +174,7 @@ def sample(sources, n, seed):
     """The sources themselves, their hole bodies and brace escapes, the condition
     programs, then n mutants of the sources."""
     return (list(sources) + hole_bodies(sources) + brace_escapes(sources) + conditions()
-            + chains() + bitmixes() + mutants(sources, n, seed))
+            + chains() + bitmixes() + wraps() + mutants(sources, n, seed))
 
 
 # Conditions (rulings ▸ Forty-seventh round 8, 9 and 13): `if let b`, chains, `guard`,
@@ -214,7 +214,7 @@ def conditions():
 # bitwise operand unparenthesized on either side is refused after the Python checker's
 # parse (ldh_grammar_coalesce) and during the Rust parser's, so these are where the two
 # could part.
-_MIXED = ("+", "-", "+|", "-|", "*", "/", "%", "<<", ">>", "&", "^", "|")
+_MIXED = ("+", "-", "+|", "-|", "+%", "-%", "*", "*%", "/", "%", "<<", ">>", "&", "^", "|")
 CHAIN_STMTS = [
     "x = b?.vx", "x = bs[0]?.pos.y", "x = a?.target?.hp", "x = b?.hist.pop()",
     "b?.hist.push(3)", "walkers[0]?.squashed = true", "w?.hp -= 1", "b?.pos.x +|= 2",
@@ -249,6 +249,27 @@ def bitmixes():
     """Each of BITMIX_STMTS as the first statement of a proc."""
     return [(f"bitmix#{i}", "proc p() {\n  " + s + "\n  y = 2\n}\n")
             for i, s in enumerate(BITMIX_STMTS)]
+
+
+# The wrapping operators `+% -% *%` and their compound forms (rulings ▸ Fifty-second round
+# 1), beside the remainder `%` they share a character with, spaced and not, at a line's end
+# and start, and half-written.
+_WRAPS = ("+%", "-%", "*%")
+WRAP_STMTS = [
+    "x = a % b", "x = a%b", "x %= y", "x%=y", "x = a+%b", "x = a +%b", "x = a+% b",
+    "x = a +% -b", "x = a*%-1", "x = a -%-b", "x = a +% b * c", "x = a *% b + c",
+    "x = a + b -% c", "x = a % b *% c", "x = a +% b << 1", "x = a -% b +| c",
+    "x = a +%\n    b", "x = a\n  +% b", "x = a\n  % b", "x = a %\n    b", "x +%=\n    1",
+    "x = a + % b", "x = a * % b", "x = a %+ b", "x = a %% b", "x = a +%% b", "x = a +%= b",
+    "x = +% a", "x = a +%", "x +% = 1", "x + %= 1", "x %+= 1", "v.x *%= 2", "b?.hp +%= 1",
+    'text "{a +% b}" at (0, 0)', "x = (a +% b) as! u8", "x = a +% b as u8",
+] + [f"x = a {op} b" for op in _WRAPS] + [f"x {op}= 1" for op in _WRAPS]
+
+
+def wraps():
+    """Each of WRAP_STMTS as the first statement of a proc."""
+    return [(f"wrap#{i}", "proc p() {\n  " + s + "\n  y = 2\n}\n")
+            for i, s in enumerate(WRAP_STMTS)]
 
 
 # Hole bodies that parse and that only a post-parse check judges: bare `map` is refused

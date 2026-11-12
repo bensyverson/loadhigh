@@ -120,7 +120,10 @@ impl<'a> Pass<'_, 'a> {
                                 | BinOp::Sub
                                 | BinOp::SatAdd
                                 | BinOp::SatSub
+                                | BinOp::WrapAdd
+                                | BinOp::WrapSub
                                 | BinOp::Mul
+                                | BinOp::WrapMul
                                 | BinOp::Div
                                 | BinOp::Rem
                         )

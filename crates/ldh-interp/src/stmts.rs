@@ -323,12 +323,15 @@ fn spawn_pool<'a>(n: Node<'a>) -> Option<&'a str> {
     words.next().map(|w| w.text)
 }
 
+/// A compound operator's ldh-tables operator; a wrap's is its plain one,
+/// since `compound` converts the result back to the place's type, wrapping
+/// (arith.rs ▸ table_op).
 fn table(op: ast::BinOp, at: &str) -> R<BinOp> {
     use ast::BinOp as S;
     Ok(match op {
-        S::Add => BinOp::Add,
-        S::Sub => BinOp::Sub,
-        S::Mul => BinOp::Mul,
+        S::Add | S::WrapAdd => BinOp::Add,
+        S::Sub | S::WrapSub => BinOp::Sub,
+        S::Mul | S::WrapMul => BinOp::Mul,
         S::Div => BinOp::Div,
         S::Rem => BinOp::Rem,
         S::BitAnd => BinOp::BitAnd,

@@ -50,8 +50,8 @@ SCENE_DECL_WORDS = {
 # banner of slashes.
 PART_WORD = re.compile(r"(?:\s+|//[^\n]*(?:\n|\Z))*+part(?![A-Za-z0-9_])")
 CONTINUES_AFTER = frozenset(
-    """+ - * / % & | ^ << >> && || == != < <= > >= .. ..= +| -| ?? , ( [ { = += -= *= /= %=
-    &= |= ^= <<= >>= +|= -|= => -> else with finally""".split()
+    """+ - * / % & | ^ << >> && || == != < <= > >= .. ..= +| -| +% -% *% ?? , ( [ { = += -= *=
+    /= %= &= |= ^= <<= >>= +|= -|= +%= -%= *%= => -> else with finally""".split()
 )
 # Lark names the anonymous "ring" terminal of ldh.lark's `type` rule RING. The
 # contextual lexer yields it only where a type may start, so `ring` stays an

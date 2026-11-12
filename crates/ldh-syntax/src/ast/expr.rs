@@ -205,7 +205,11 @@ pub enum BinOp {
     Sub,
     SatAdd,
     SatSub,
+    /// `+%`: a wrap meant on purpose (rulings ▸ Fifty-second round 1).
+    WrapAdd,
+    WrapSub,
     Mul,
+    WrapMul,
     Div,
     Rem,
 }
@@ -235,6 +239,9 @@ impl BinOp {
             T::Minus | T::MinusEq => BinOp::Sub,
             T::SatAdd | T::SatAddEq => BinOp::SatAdd,
             T::SatSub | T::SatSubEq => BinOp::SatSub,
+            T::WrapAdd | T::WrapAddEq => BinOp::WrapAdd,
+            T::WrapSub | T::WrapSubEq => BinOp::WrapSub,
+            T::WrapMul | T::WrapMulEq => BinOp::WrapMul,
             T::Star | T::StarEq => BinOp::Mul,
             T::Slash | T::SlashEq => BinOp::Div,
             T::Percent | T::PercentEq => BinOp::Rem,

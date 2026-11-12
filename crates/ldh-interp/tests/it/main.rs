@@ -2,6 +2,7 @@ mod debug_checks;
 mod fiftieth;
 mod race;
 mod round51_chains;
+mod round52_wrapping;
 mod rv22;
 mod rv25;
 mod rv25_probes;

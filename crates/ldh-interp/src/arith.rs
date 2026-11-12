@@ -28,13 +28,16 @@ pub fn binder<'a>(p: &ast::Pattern<'a>) -> Option<&'a str> {
 }
 
 /// The ldh-tables operator for a syntax operator that converts both
-/// operands to a common type.
+/// operands to a common type. A wrap, `+%`, is its plain operator: the root
+/// rows' `+` already wraps in the common type ldh-check gives it, which is
+/// the type it checks the wrap in until the hard line (rulings ▸
+/// Fifty-second round 1; leaf cl5jx3 moves both to `one_type::wrapping`).
 pub fn table_op(op: ast::BinOp) -> Option<BinOp> {
     use ast::BinOp as S;
     Some(match op {
-        S::Add => BinOp::Add,
-        S::Sub => BinOp::Sub,
-        S::Mul => BinOp::Mul,
+        S::Add | S::WrapAdd => BinOp::Add,
+        S::Sub | S::WrapSub => BinOp::Sub,
+        S::Mul | S::WrapMul => BinOp::Mul,
         S::Div => BinOp::Div,
         S::Rem => BinOp::Rem,
         S::Lt => BinOp::Lt,

@@ -10,9 +10,9 @@ import re
 
 from ldh_grammar_errors import escape_text
 
-# The rules ldh.lark builds for `& ^ |`, `<< >>`, `+ - +| -|` and `* / %`.
+# The rules ldh.lark builds for `& ^ |`, `<< >>`, `+ - +| -| +% -%` and `* / % *%`.
 ARITHMETIC = frozenset(("bit_expr", "shift_expr", "add_expr", "mul_expr"))
-_OP = re.compile(r"[ \t]*(\+\||-\||<<|>>|[-+*/%&^|])")
+_OP = re.compile(r"[ \t]*(\+\||-\||[-+*]%|<<|>>|[-+*/%&^|])")
 
 
 def _data(n):

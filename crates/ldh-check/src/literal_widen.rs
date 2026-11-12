@@ -101,7 +101,13 @@ fn compound(e: Expr<'_>, name: &str) -> Option<String> {
     arith_of(op)?;
     let commutes = matches!(
         op,
-        BinOp::Add | BinOp::Mul | BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor
+        BinOp::Add
+            | BinOp::WrapAdd
+            | BinOp::Mul
+            | BinOp::WrapMul
+            | BinOp::BitAnd
+            | BinOp::BitOr
+            | BinOp::BitXor
     );
     let is_name = |e: Option<Expr<'_>>| matches!(e, Some(Expr::Name(n)) if n.name().is_some_and(|n| n.text == name));
     let rest = if is_name(b.lhs()) {

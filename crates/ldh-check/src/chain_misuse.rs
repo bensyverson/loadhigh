@@ -56,9 +56,9 @@ impl Misuse<'_> {
 /// What an operand of `op` is said to be.
 fn operand_words(op: BinOp) -> &'static str {
     match op {
-        BinOp::Add | BinOp::SatAdd => "added",
-        BinOp::Sub | BinOp::SatSub => "subtracted",
-        BinOp::Mul => "multiplied",
+        BinOp::Add | BinOp::SatAdd | BinOp::WrapAdd => "added",
+        BinOp::Sub | BinOp::SatSub | BinOp::WrapSub => "subtracted",
+        BinOp::Mul | BinOp::WrapMul => "multiplied",
         BinOp::Div | BinOp::Rem => "divided",
         BinOp::BitAnd => "combined with &",
         BinOp::BitOr => "combined with |",

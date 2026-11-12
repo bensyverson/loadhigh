@@ -231,11 +231,28 @@ fn shift_expr(p: &mut Parser) -> Ops {
 }
 
 fn add_expr(p: &mut Parser) -> Ops {
-    binary(p, &[T::Plus, T::Minus, T::SatAdd, T::SatSub], &[], mul_expr)
+    binary(
+        p,
+        &[
+            T::Plus,
+            T::Minus,
+            T::SatAdd,
+            T::SatSub,
+            T::WrapAdd,
+            T::WrapSub,
+        ],
+        &[],
+        mul_expr,
+    )
 }
 
 fn mul_expr(p: &mut Parser) -> Ops {
-    binary(p, &[T::Star, T::Slash, T::Percent], &[], cast_expr)
+    binary(
+        p,
+        &[T::Star, T::Slash, T::Percent, T::WrapMul],
+        &[],
+        cast_expr,
+    )
 }
 
 fn cast_expr(p: &mut Parser) -> Ops {

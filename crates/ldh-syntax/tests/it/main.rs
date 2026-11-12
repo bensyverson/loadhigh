@@ -7,6 +7,7 @@ mod conditional_views;
 mod deep;
 mod drift;
 mod fifty_first_round;
+mod fifty_second_round;
 mod fixtures;
 mod forty_seventh_round;
 mod holes;

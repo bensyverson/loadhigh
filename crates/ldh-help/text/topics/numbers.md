@@ -18,6 +18,7 @@ purpose and is never checked. -a on an unsigned a is refused; write
 -(a as i16). Convert an integer for fx yourself: (n as fx).
 
 x op= e works in x's type, so hp -= d stays u8. Plain arithmetic wraps;
++% -% *% (and +%=, -%=, *%=) say a wrap is meant: seed = seed *% 5 +% 1.
 +| and -| (and +|=, -|=) stop at the type's ends: lives -|= 1 stops at 0.
 
 Rounding: / truncates toward zero, and % takes the dividend's sign. fx and

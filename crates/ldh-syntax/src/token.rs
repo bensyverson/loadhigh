@@ -70,6 +70,9 @@ pub enum TokenKind {
     Shr,
     SatAdd,
     SatSub,
+    WrapAdd,
+    WrapSub,
+    WrapMul,
     AsBang,
     PlusEq,
     MinusEq,
@@ -83,6 +86,9 @@ pub enum TokenKind {
     ShrEq,
     SatAddEq,
     SatSubEq,
+    WrapAddEq,
+    WrapSubEq,
+    WrapMulEq,
     Whitespace,
     /// One line break, `\n` or `\r\n`.
     Newline,
@@ -131,6 +137,9 @@ impl TokenKind {
                 | DotDotDot
                 | SatAdd
                 | SatSub
+                | WrapAdd
+                | WrapSub
+                | WrapMul
                 | QuestionQuestion
                 | Comma
                 | LParen
@@ -149,6 +158,9 @@ impl TokenKind {
                 | ShrEq
                 | SatAddEq
                 | SatSubEq
+                | WrapAddEq
+                | WrapSubEq
+                | WrapMulEq
                 | FatArrow
                 | Arrow
         )

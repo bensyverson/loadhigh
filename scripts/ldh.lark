@@ -194,6 +194,7 @@ let_stmt: "let" pattern (":" type)? "=" rhs ("else" block)?
 assign: place assign_op rhs
 rhs: expr | await_expr | spawn_expr
 assign_op: "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" | SAT_ADD_EQ | SAT_SUB_EQ
+         | WRAP_ADD_EQ | WRAP_SUB_EQ | WRAP_MUL_EQ
 // A write or a call through `?.` does nothing when the chain is none (rulings ▸ Fifty-first
 // round 12 and 16, the optional-chaining design ▸ P7).
 place: IDENT | place "." IDENT | place QDOT IDENT | place "[" expr "]"
@@ -277,8 +278,8 @@ cmp_op: "<" | "<=" | ">" | ">=" | "==" | "!="
 ?range_expr: bit_expr | bit_expr (".." | "..=") bit_expr
 ?bit_expr: shift_expr | bit_expr ("&" | "^" | "|") shift_expr
 ?shift_expr: add_expr | shift_expr ("<<" | ">>") add_expr
-?add_expr: mul_expr | add_expr ("+" | "-" | SAT_ADD | SAT_SUB) mul_expr
-?mul_expr: cast_expr | mul_expr ("*" | "/" | "%") cast_expr
+?add_expr: mul_expr | add_expr ("+" | "-" | SAT_ADD | SAT_SUB | WRAP_ADD | WRAP_SUB) mul_expr
+?mul_expr: cast_expr | mul_expr ("*" | "/" | "%" | WRAP_MUL) cast_expr
 ?cast_expr: unary | unary ("as" | AS_BANG) type
 ?unary: ("-" | "~") unary | postfix
 ?postfix: primary | postfix "." IDENT | postfix "." "map" -> map_of | postfix "[" expr "]" | postfix "(" args? ")"
@@ -350,6 +351,15 @@ SAT_ADD_EQ.2: "+|="
 SAT_SUB_EQ.2: "-|="
 SAT_ADD.1: "+|"
 SAT_SUB.1: "-|"
+// The wrapping operators, a wrap meant on purpose (rulings ▸ Fifty-second round 1): one
+// token each, so `a +% b` never reads as `a + %b`; `%` is no prefix, so no program read
+// the other way before them.
+WRAP_ADD_EQ.2: "+%="
+WRAP_SUB_EQ.2: "-%="
+WRAP_MUL_EQ.2: "*%="
+WRAP_ADD.1: "+%"
+WRAP_SUB.1: "-%"
+WRAP_MUL.1: "*%"
 SEMI: ";"
 _NL: /(\r?\n[ \t]*)+/
 COMMENT: /\/\/[^\n]*/

@@ -3,16 +3,16 @@
   "parse": {
     "s4": 12,
     "design": 47,
-    "checker": 224
+    "checker": 249
   },
   "diagnostics": {
     "checker": {
-      "cases": 316,
-      "with_code": 256,
-      "without_code": 60,
-      "line_and_column": 183,
+      "cases": 323,
+      "with_code": 257,
+      "without_code": 66,
+      "line_and_column": 187,
       "line_only": 4,
-      "no_position": 129,
+      "no_position": 132,
       "line_only_cases": [
         "TwelfthRound.scene_settings_inside_an_actor_are_refused.1",
         "TwelfthRound.scene_settings_inside_an_actor_are_refused.2",
@@ -48,6 +48,9 @@
         "FiftyFirstRound.every_arithmetic_shift_and_bitwise_operator_is_refused.6",
         "FiftyFirstRound.every_arithmetic_shift_and_bitwise_operator_is_refused.8",
         "FiftyFirstRound.there_is_no_optional_subscript",
+        "FiftySecondRound.a_wrap_beside_a_default_needs_parentheses.2",
+        "FiftySecondRound.a_wrap_beside_a_default_needs_parentheses.4",
+        "FiftySecondRound.a_wrap_beside_a_default_needs_parentheses.6",
         "Fonts.a_font_without_fixed_or_variable_does_not_parse.1",
         "Fonts.a_font_without_fixed_or_variable_does_not_parse.2",
         "Fonts.a_font_without_fixed_or_variable_does_not_parse.3",
@@ -158,6 +161,12 @@
         "BitMix.a_mix_in_a_condition_and_a_template_hole_is_refused.2",
         "FiftyFirstRound.a_reserved_word_is_no_field_after_a_chain",
         "FiftyFirstRound.arithmetic_in_a_template_hole_is_refused",
+        "FiftySecondRound.a_wrap_beside_a_default_needs_parentheses.1",
+        "FiftySecondRound.a_wrap_beside_a_default_needs_parentheses.2",
+        "FiftySecondRound.a_wrap_beside_a_default_needs_parentheses.3",
+        "FiftySecondRound.a_wrap_beside_a_default_needs_parentheses.4",
+        "FiftySecondRound.a_wrap_beside_a_default_needs_parentheses.5",
+        "FiftySecondRound.a_wrap_beside_a_default_needs_parentheses.6",
         "Fonts.a_font_without_fixed_or_variable_does_not_parse.1",
         "Fonts.a_font_without_fixed_or_variable_does_not_parse.2",
         "Fonts.a_font_without_fixed_or_variable_does_not_parse.3",
