@@ -346,8 +346,12 @@ impl<'w, 'a> Exec<'w, 'a> {
                 return Ok(Some(Outcome::Stopped));
             }
             Flow::Return(v) => {
-                let left = self.abort(frames, env, base)?;
-                self.release(left);
+                // A `finally` the return runs may stop the trail (rv28 F1).
+                let aborted = self.abort(frames, env, base)?;
+                if aborted.stopped {
+                    return Ok(Some(Outcome::Stopped));
+                }
+                self.release(aborted.left);
                 return Ok(Some(Outcome::Returned(v)));
             }
             Flow::Break => {

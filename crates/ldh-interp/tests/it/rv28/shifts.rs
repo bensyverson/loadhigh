@@ -8,11 +8,11 @@ use super::{outcome, records, var};
 /// 04 ▸ 6: "A literal shifted by a typed count takes its context's type,
 /// as any literal does." In `y = (1 << c) >> 4` with `y: u8` the context
 /// of `1 << c` is `u8`, so at `c` = 8 it is 0 (bits shifted out are
-/// dropped), and 0 >> 4 is 0. The interpreter keeps `1 << c` as the exact
+/// dropped), and 0 >> 4 is 0. The interpreter kept `1 << c` as the exact
 /// literal 256 until the store (arith.rs ▸ shift, the `(Val::IntLit(x), _)
-/// if left` arm), so the `>> 4` and the `/ 2` see 256.
+/// if left` arm), so the `>> 4` and the `/ 2` saw 256 (fixed in leaf
+/// TYlzXN: contextual.rs).
 #[test]
-#[ignore = "rv28 F2: a literal shifted by a typed count stays exact through later literal operations, so (1 << c) >> 4 into a u8 is 16, not 0"]
 fn a_literal_shifted_by_a_typed_count_wraps_before_more_arithmetic() {
     let src = "var c: u8 = 8
 var y: u8 = 0
@@ -45,12 +45,12 @@ start S
 
 /// A literal-only local (`var k = 1`) shifted in place by a typed count,
 /// and one saturated in place (`+|=`). The checker accepts both, and 04 ▸
-/// 6 defines them on any integer place; today the first stops with
-/// Unsupported "a compound operator": stmts.rs ▸ compound returns through
+/// 6 defines them on any integer place; the first stopped with Unsupported
+/// "a compound operator": stmts.rs ▸ compound returned through
 /// `arith(table(op, at)?, …)` for an untyped current value before it
-/// reaches the shift and saturating arms, and `table` has neither.
+/// reached the shift and saturating arms, and `table` had neither (fixed
+/// in leaf TYlzXN).
 #[test]
-#[ignore = "rv28 F3: <<=, >>= and +|= on a literal-only local are a typed Unsupported, though checked and defined"]
 fn a_compound_shift_of_a_literal_only_local_runs() {
     let src = "var c: u8 = 3
 var w: u8 = 0

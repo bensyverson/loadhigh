@@ -7,7 +7,7 @@ use ldh_syntax::ast::{
 };
 use ldh_tables::{BinOp, SatOp};
 
-use crate::arith::{arith, shift};
+use crate::arith::shift;
 use crate::error::{Fault, R, Unsupported};
 use crate::exec::{Exec, Flow};
 use crate::trail::{Env, Frame};
@@ -248,8 +248,8 @@ impl<'a> Exec<'_, 'a> {
     fn compound(&self, op: ast::BinOp, cur: &Val<'a>, v: Val<'a>, at: &str) -> R<Val<'a>> {
         use ast::BinOp as S;
         let Val::Num(x) = cur else {
-            // An untyped local: the operation as written.
-            return arith(table(op, at)?, cur, &v, at);
+            // An untyped local: the operation as written, any operator.
+            return crate::arith::operate(op, cur, &v, at);
         };
         // A shift's count is any unsigned integer, never converted to the
         // target's type (04 ▸ 6, shifts).

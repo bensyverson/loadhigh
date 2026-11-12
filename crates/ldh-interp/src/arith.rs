@@ -4,6 +4,7 @@
 use ldh_syntax::ast;
 use ldh_tables::{BinOp, SatOp, Scalar, Value, shl, shr};
 
+use crate::contextual::Contextual;
 use crate::error::{DebugCheck, Fault, Limit, R, Unsupported};
 use crate::value::{Val, to_scalar};
 
@@ -50,9 +51,25 @@ pub fn table_op(op: ast::BinOp) -> Option<BinOp> {
     })
 }
 
+/// `l op r` for any syntax operator but `&&`, `||` and the ranges, by 04
+/// ▸ 6: what a binary expression and a compound assignment on an untyped
+/// local both compute.
+pub fn operate<'a>(op: ast::BinOp, l: &Val<'a>, r: &Val<'a>, at: &str) -> R<Val<'a>> {
+    use ast::BinOp as S;
+    match op {
+        S::Shl | S::Shr => shift(op == S::Shl, l, r, at),
+        S::SatAdd => saturate(SatOp::Add, l, r, at),
+        S::SatSub => saturate(SatOp::Sub, l, r, at),
+        _ => match table_op(op) {
+            Some(t) => arith(t, l, r, at),
+            None => Err(Unsupported::new("a range outside a `for`", at).into()),
+        },
+    }
+}
+
 /// Two literals folded to their exact value (04 ▸ 6: on literals alone an
 /// operation is exact); one past 64 bits is a limit, not a wrap.
-fn fold(op: BinOp, a: i64, b: i64, at: &str) -> R<Val<'static>> {
+pub(crate) fn fold(op: BinOp, a: i64, b: i64, at: &str) -> R<Val<'static>> {
     let cmp = |c: bool| Ok(Val::Num(Value::bool(c)));
     let exact = |r: Option<i64>| r.ok_or_else(|| Fault::limit(Limit::LiteralOverflow, at));
     Ok(Val::IntLit(match op {
@@ -86,8 +103,8 @@ pub fn typed_pair(a: &Val<'_>, b: &Val<'_>, at: &str) -> R<(Value, Value)> {
     };
     Ok(match (a, b) {
         (Val::Num(x), Val::Num(y)) => (*x, *y),
-        (Val::Num(x), Val::IntLit(_)) => (*x, to_scalar(b, x.ty(), at)?),
-        (Val::IntLit(_), Val::Num(y)) => (to_scalar(a, y.ty(), at)?, *y),
+        (Val::Num(x), Val::IntLit(_) | Val::Contextual(_)) => (*x, to_scalar(b, x.ty(), at)?),
+        (Val::IntLit(_) | Val::Contextual(_), Val::Num(y)) => (to_scalar(a, y.ty(), at)?, *y),
         (Val::FixedLit(_), _) => {
             let t = fixed_ty(b);
             let y = match b {
@@ -111,6 +128,11 @@ pub fn arith<'a>(op: BinOp, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>> {
     let scaled = |x: &Value, n: i64| (i128::from(x.raw()), i128::from(n) << x.ty().frac());
     match (a, b) {
         (Val::IntLit(x), Val::IntLit(y)) => fold(op, *x, *y, at),
+        // A shifted literal beside a typed number takes its type, in a
+        // comparison too (question 367 (a)): the last arm.
+        (Val::IntLit(_) | Val::Contextual(_), Val::IntLit(_) | Val::Contextual(_)) => {
+            contextual(op, a, b, at)
+        }
         (Val::Num(x), Val::IntLit(n)) if op.compares() && x.ty() != Scalar::Bool => {
             let (l, r) = scaled(x, *n);
             Ok(compare(op, l, r))
@@ -146,11 +168,13 @@ pub fn arith<'a>(op: BinOp, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>> {
             let y = ldh_tables::binop(op, s2, y).map_err(|e| Fault::arith(e, at))?;
             Ok(Val::Vec2(x, y))
         }
-        (Val::Num(_) | Val::IntLit(_) | Val::FixedLit(_), Val::Vec2(..)) => Err(Unsupported::new(
-            "a scalar before a vector under an operator other than `*` (04 ▸ 6 defines none)",
-            at,
-        )
-        .into()),
+        (Val::Num(_) | Val::IntLit(_) | Val::Contextual(_) | Val::FixedLit(_), Val::Vec2(..)) => {
+            Err(Unsupported::new(
+                "a scalar before a vector under an operator other than `*` (04 ▸ 6 defines none)",
+                at,
+            )
+            .into())
+        }
         (Val::Actor(x), Val::Actor(y)) if matches!(op, BinOp::Eq | BinOp::Ne) => {
             Ok(Val::Num(Value::bool((x == y) == (op == BinOp::Eq))))
         }
@@ -177,6 +201,12 @@ fn compare(op: BinOp, l: i128, r: i128) -> Val<'static> {
 
 /// `a +| b` and `a -| b` (04 ▸ 6, saturating).
 pub fn saturate<'a>(op: SatOp, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>> {
+    // A contextual operand and a literal: the operation waits with them.
+    if let (Some(x), Some(y)) = (Contextual::of(a), Contextual::of(b))
+        && matches!((a, b), (Val::Contextual(_), _) | (_, Val::Contextual(_)))
+    {
+        return Ok(Contextual::Sat(op, Box::new(x), Box::new(y)).into_val());
+    }
     let (x, y) = typed_pair(a, b, at)?;
     ldh_tables::saturating(op, x, y)
         .map(Val::Num)
@@ -202,10 +232,27 @@ pub fn shift<'a>(left: bool, v: &Val<'a>, count: &Val<'a>, at: &str) -> R<Val<'a
                 .map(Val::IntLit)
                 .map_err(|_| Fault::limit(Limit::LiteralOverflow, at))
         }
-        // A literal shifted by a typed count takes its context's type, which
-        // the store applies; the low 64 bits are what any such type keeps.
-        (Val::IntLit(x), _) if left => Ok(Val::IntLit(if n < 64 { x << n } else { 0 })),
-        (Val::IntLit(x), _) => Ok(Val::IntLit(x >> n.min(63))),
+        (Val::IntLit(x), Val::IntLit(_)) => Ok(Val::IntLit(x >> n.min(63))),
+        // A literal shifted by a typed count takes its context's type (04 ▸
+        // 6), which is known only where it meets a typed operand or a place:
+        // it waits for it (contextual.rs), any shift of it after too.
+        (Val::IntLit(_) | Val::Contextual(_), _) => {
+            let v = Box::new(Contextual::of(v).expect("a literal or a contextual value"));
+            Ok(Contextual::Shift { left, v, n }.into_val())
+        }
         _ => Err(Unsupported::new("a shift of a value that is not an integer", at).into()),
     }
+}
+
+/// `a op b` for two literals at least one of which waits for its context's
+/// type: a comparison has no type to take, so it compares the exact values
+/// (contextual.rs ▸ exact); any other operation waits with them.
+fn contextual<'a>(op: BinOp, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>> {
+    let (Some(x), Some(y)) = (Contextual::of(a), Contextual::of(b)) else {
+        unreachable!("both operands are literals or contextual values")
+    };
+    if op.compares() {
+        return fold(op, x.exact(at)?, y.exact(at)?, at);
+    }
+    Ok(Contextual::Bin(op, Box::new(x), Box::new(y)).into_val())
 }

@@ -26,6 +26,9 @@ pub enum Val<'a> {
     /// A fixed-point literal not yet given a type, as written: `fx` unless
     /// it meets a `px` (04 ▸ 6, literals).
     FixedLit(&'a str),
+    /// A literal shifted by a typed count, and literal-only operations on
+    /// it, waiting for its context's type (04 ▸ 6, Shifts; contextual.rs).
+    Contextual(Box<crate::contextual::Contextual>),
     /// A `v2` (components `px`) or `vel2` (components `fx`).
     Vec2(Value, Value),
     /// An actor reference; None is `none`.
@@ -124,6 +127,7 @@ pub fn to_scalar(v: &Val<'_>, ty: Scalar, at: &str) -> R<Value> {
     match v {
         Val::Num(n) => Ok(convert(*n, ty)),
         Val::IntLit(n) => Ok(Value::new(n << ty.frac(), ty)),
+        Val::Contextual(c) => c.at_type(ty, at),
         Val::FixedLit(text) => fixed_literal(text, ty)
             .map(|l| Value::new(l.raw, ty))
             .map_err(|_| Unsupported::new("a fixed-point literal for an integer place", at).into()),
@@ -151,8 +155,10 @@ pub fn store_like<'a>(v: Val<'a>, like: &Val<'a>, at: &str) -> R<Val<'a>> {
             _ => return Err(Unsupported::new("an array of another length", at).into()),
         },
         // An untyped local (a literal-only `var`) or an actor reference
-        // takes the value as it is.
-        _ => v,
+        // takes the value as it is; a contextual value, whose type the
+        // local's would be (leaf r1IqLV), as a literal, so that a loop's
+        // `k += 1` never grows it.
+        _ => v.settled(at)?,
     })
 }
 
@@ -187,7 +193,17 @@ impl<'a> Val<'a> {
         match self {
             Val::Num(n) if n.ty().integer() => Ok(n.raw()),
             Val::IntLit(n) => Ok(*n),
+            Val::Contextual(c) => c.exact(at),
             _ => Err(Unsupported::new("a value where an integer is needed", at).into()),
+        }
+    }
+
+    /// The value with a contextual value made the literal it is where no
+    /// type comes (contextual.rs ▸ exact); any other as it is.
+    pub fn settled(self, at: &str) -> R<Val<'a>> {
+        match self {
+            Val::Contextual(c) => Ok(Val::IntLit(c.exact(at)?)),
+            v => Ok(v),
         }
     }
 }

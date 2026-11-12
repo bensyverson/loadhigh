@@ -40,31 +40,53 @@ pub fn freeze_waits(frames: &mut [Frame<'_>], wait: &mut Option<Wait<'_>>, ticks
     }
 }
 
+/// What aborting statements came to.
+#[derive(Clone, Copy, Default)]
+pub struct Aborted {
+    /// How many `suspend others` bodies it left, for the caller to release
+    /// or not.
+    pub left: u32,
+    /// Whether a `finally` it ran stopped the trail (a `kill` or `goto`
+    /// reached through a proc, or an `emit` whose handler killed the slot):
+    /// the stop wins over any `break`, `continue` or `return` the abort was
+    /// for (04 ▸ 3, "A slot killed this tick stops running for the rest of
+    /// the tick"; question 352).
+    pub stopped: bool,
+}
+
+impl Aborted {
+    fn add(&mut self, other: Aborted) {
+        self.left += other.left;
+        self.stopped |= other.stopped;
+    }
+}
+
 impl<'a> Exec<'_, 'a> {
-    /// Runs `bodies` (finally blocks, innermost first) to their end,
-    /// weighed for the frames a `finally` run inside another stacks
-    /// (depth.rs).
-    pub fn run_finally(&mut self, bodies: Vec<Block<'a>>, env: &mut Env<'a>, base: usize) -> R<()> {
+    /// Runs `body`, a `finally` block, to its end, weighed for the frames a
+    /// `finally` run inside another stacks (depth.rs); whether it stopped
+    /// the trail. A stop ends the body there, as at any statement.
+    pub fn run_finally(&mut self, body: Block<'a>, env: &mut Env<'a>, base: usize) -> R<bool> {
         self.deeper(crate::depth::FINALLY_WEIGHT, "finally")?;
         let saved = self.label.take();
-        let mut frames: Vec<Frame<'a>> = bodies
-            .into_iter()
-            .rev()
-            .map(|b| Frame::block(b, env.slots.len()))
-            .collect();
+        let mut frames = vec![Frame::block(body, env.slots.len())];
         let out = self.run(&mut frames, env, base);
         self.label = saved;
         self.shallower(crate::depth::FINALLY_WEIGHT);
-        out.map(|_| ())
+        Ok(matches!(out?, Outcome::Stopped))
     }
 
     /// Aborts the statements `frames` are inside: pops them all, running
     /// each `finally` innermost first with the locals in scope where it is
     /// written, a losing branch's own locals included (04 ▸ 3, "in reverse
-    /// nesting order"). Gives how many `suspend others` bodies it left,
-    /// for the caller to release or not.
-    pub fn abort(&mut self, frames: &mut Vec<Frame<'a>>, env: &mut Env<'a>, base: usize) -> R<u32> {
-        let mut left = 0;
+    /// nesting order"). Every `finally` runs once, even after one of them
+    /// stopped the trail, as at any stop.
+    pub fn abort(
+        &mut self,
+        frames: &mut Vec<Frame<'a>>,
+        env: &mut Env<'a>,
+        base: usize,
+    ) -> R<Aborted> {
+        let mut out = Aborted::default();
         while let Some(f) = frames.pop() {
             match f {
                 Frame::Block { env_len, .. }
@@ -72,22 +94,22 @@ impl<'a> Exec<'_, 'a> {
                 | Frame::Range { env_len, .. } => {
                     env.slots.truncate(env_len);
                 }
-                Frame::Suspend => left += 1,
+                Frame::Suspend => out.left += 1,
                 Frame::Race {
                     branches,
                     finally,
                     prefix,
                     ..
                 } => {
-                    left += self.abort_branches(branches, prefix, env, base)?;
+                    out.add(self.abort_branches(branches, prefix, env, base)?);
                     if let Some(body) = finally {
-                        self.run_finally(vec![body], env, base)?;
+                        out.stopped |= self.run_finally(body, env, base)?;
                     }
                 }
                 _ => {}
             }
         }
-        Ok(left)
+        Ok(out)
     }
 
     /// Aborts each branch not done, its locals swapped in above `prefix`;
@@ -99,15 +121,15 @@ impl<'a> Exec<'_, 'a> {
         prefix: usize,
         env: &mut Env<'a>,
         base: usize,
-    ) -> R<u32> {
+    ) -> R<Aborted> {
         self.deeper(crate::depth::ABORT_WEIGHT, "race")?;
-        let mut left = 0;
+        let mut total = Aborted::default();
         let mut out = Ok(());
         for mut b in branches.into_iter().filter(|b| !b.done) {
             env.slots.truncate(prefix);
             env.slots.append(&mut b.locals);
             match self.abort(&mut b.frames, env, base) {
-                Ok(n) => left += n,
+                Ok(a) => total.add(a),
                 Err(e) => {
                     out = Err(e);
                     break;
@@ -116,7 +138,7 @@ impl<'a> Exec<'_, 'a> {
         }
         env.slots.truncate(prefix);
         self.shallower(crate::depth::ABORT_WEIGHT);
-        out.map(|()| left)
+        out.map(|()| total)
     }
 
     /// Leaves `n` `suspend others` bodies of this trail (04 ▸ 5).
@@ -196,26 +218,33 @@ impl<'a> Exec<'_, 'a> {
             unreachable!("still the race frame")
         };
         // The losers are aborted; a suspension they hold ends here, unless
-        // the trail stopped, whose suspension ends in phase 5 (04 ▸ 5).
-        let left = self.abort_branches(branches, prefix, env, base)?;
+        // the trail stopped, whose suspension ends in phase 5 (04 ▸ 5). A
+        // loser's `finally` or the race's own that stops the trail turns
+        // the race's end, or the exit, into that stop (rv28 F1).
+        let aborted = self.abort_branches(branches, prefix, env, base)?;
         let exit = match end {
-            Outcome::Done => {
-                self.release(left);
+            Outcome::Done if !aborted.stopped => {
+                self.release(aborted.left);
                 return Ok(RaceTurn::Ended(finally));
             }
-            Outcome::Stopped => None,
+            _ if aborted.stopped => None,
+            Outcome::Done | Outcome::Stopped => None,
             Outcome::Break => Some(Flow::Break),
             Outcome::Continue => Some(Flow::Continue),
             Outcome::Returned(v) => Some(Flow::Return(v)),
             Outcome::Waiting(_) => unreachable!("a waiting branch does not end the race"),
         };
         if exit.is_some() {
-            self.release(left);
+            self.release(aborted.left);
         }
-        if let Some(body) = finally {
-            self.run_finally(vec![body], env, base)?;
-        }
-        Ok(exit.map_or(RaceTurn::Stopped, RaceTurn::Exit))
+        let stopped = match finally {
+            Some(body) => self.run_finally(body, env, base)?,
+            None => false,
+        };
+        Ok(match exit {
+            Some(flow) if !stopped => RaceTurn::Exit(flow),
+            _ => RaceTurn::Stopped,
+        })
     }
 
     /// Runs a branch, weighed for the frames a race nested in a branch

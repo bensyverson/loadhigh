@@ -107,8 +107,10 @@ impl<'a> Exec<'_, 'a> {
             .model
             .scene(target)
             .ok_or_else(|| Unsupported::new("a scene", n.text()))?;
-        // The first `goto` of a tick wins; the change is phase 5's, and the
-        // issuing trail stops (04 ▸ 3).
+        // The change is phase 5's, and the issuing trail stops (04 ▸ 3).
+        // That the first `goto` of a tick wins is this interpreter's choice:
+        // 04 does not say, and a second one reached through a proc from a
+        // `finally` is open question 365.
         self.world.goto.get_or_insert(s);
         Ok(Flow::Stop)
     }

@@ -28,6 +28,11 @@ impl<'a> Exec<'_, 'a> {
                 .unwrap_or(Scalar::Fx);
             *v = Val::Num(to_scalar(v, t, at)?);
         }
+        // A shifted literal argument as the literal it is with no type
+        // (contextual.rs ▸ exact), as before the type was kept.
+        for v in vals.iter_mut() {
+            *v = std::mem::replace(v, Val::Unit).settled(at)?;
+        }
         match (name, vals.as_slice()) {
             ("abs", [Val::IntLit(n)]) => n
                 .checked_abs()

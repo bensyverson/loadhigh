@@ -211,11 +211,10 @@ start S
 /// at the statement" (question 352), wherever the call is. A `finally` run
 /// as its race is aborted by `break` is that trail's code (04 ▸ 4: it runs
 /// "before the aborting code continues"), so the trail must stop: the
-/// killed actor must not go on to `after = 1`. Today `run_finally`'s own
-/// `run` takes the stop as the end of the `finally` body, and the `break`
-/// goes on (race.rs ▸ race_turn, `RaceTurn::Exit`).
+/// killed actor must not go on to `after = 1`. `run_finally`'s own `run`
+/// took the stop as the end of the `finally` body, and the `break` went
+/// on (race.rs ▸ race_turn, `RaceTurn::Exit`); fixed in leaf TYlzXN.
 #[test]
-#[ignore = "rv28 F1: a kill or goto in a proc called from a finally run at a break is absorbed; the dead trail goes on past the loop"]
 fn a_finally_that_kills_its_trail_through_a_proc_stops_the_trail() {
     let got: Vec<_> = ["v = die()", "die2()", "v = fire()"]
         .into_iter()
@@ -233,7 +232,6 @@ fn a_finally_that_kills_its_trail_through_a_proc_stops_the_trail() {
 }
 
 #[test]
-#[ignore = "rv28 F1: a goto in a proc called in an expression in a finally run at a break is absorbed; the trail goes on"]
 fn a_finally_whose_proc_goes_to_a_scene_stops_the_trail() {
     let r = records(&finally_program("v = go()"), 4, &[]);
     assert_eq!(var(&r, "fin"), [0, 0, 1, 1]);

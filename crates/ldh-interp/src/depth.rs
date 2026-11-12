@@ -59,24 +59,37 @@ pub const FORM_WEIGHT: u32 = 3;
 pub const RHS_WEIGHT: u32 = 2;
 
 /// A callable's body run (`run`, `step`, `block_step`, `stmt` and the
-/// statement's helper on the stack), past the call's own weight: a chain of
-/// calls, each from its callee's body, takes 9,984 bytes a level in all
-/// from an expression (13 units), and 7,968 as statements (11 units).
+/// statement's helper on the stack), past the call's own weight. A chain of
+/// calls, each from its callee's body, charges 13 units (11,050 bytes) a
+/// level from an expression and 11 (9,350) as statements, and takes: 9,995
+/// bytes a level through `return f(v)` (a `fn` chain), 11,140 through an
+/// assignment `v = p()` (a `proc` chain: `assign`'s frame on top), and
+/// 7,940 as statements. The assignment chain is 90 bytes a level past its
+/// charge (it was before rv28's fixes too, at 11,303), so at the guard,
+/// 160 levels, it is some 14 KB past `BUDGET_BYTES`: the deepest such chain
+/// needs 1,770,136 bytes, 327 KB short of 2 MiB, so the guard still stops
+/// it. Charging it 14 units would stop a 150-level chain the tests run.
+/// (This said 9,984 bytes a level "from an expression", true only of the
+/// `return f(v)` chain.) Measured 2026-11-11 (leaf TYlzXN) as the rest of
+/// this file's figures since rv28: the smallest passing thread stack for 50
+/// and 150 (or 180) levels, one process a try (`rv28::stack::measure`).
 pub const BODY_WEIGHT: u32 = 5;
 
 /// A `race` or `par` branch's run (`race_turn` and `run`): races nested in
-/// branches take 8,400 bytes a level, so the guard stops them at about 189
-/// levels, where `ldh check` accepts 256.
+/// branches take 8,196 bytes a level (rv28; 8,523 before leaf TYlzXN), so
+/// the guard stops them at about 189 levels, where `ldh check` accepts 256.
 pub const RACE_WEIGHT: u32 = 11;
 
 /// An `emit`'s handler entries (`emit` through `enter`, `resume` and the
-/// handler's `run` to the next `emit`): 10,592 bytes a level. 63 nested
+/// handler's `run` to the next `emit`): 10,792 bytes a level (rv28; first
+/// measured as 10,592). 63 nested
 /// `emit`s, one short of the run-time bound, take 882 units.
 pub const EMIT_WEIGHT: u32 = 14;
 
 /// A `finally` run (`run_finally` and `run`, through the race it ends):
-/// races nested in `finally` bodies, each ended by a branch, take 8,640
-/// bytes a level.
+/// races nested in `finally` bodies, each ended by a branch, take 9,014
+/// bytes a level (rv28, after leaf TYlzXN's `finally` stop; 8,640 when
+/// first measured), under the 9,350 charged.
 pub const FINALLY_WEIGHT: u32 = 11;
 
 /// A spawn (`spawn` and `start_fields`), past the call in a default that

@@ -4,7 +4,7 @@
 use ldh_check::ty::Ty;
 use ldh_check::{Def, Resolution};
 use ldh_syntax::ast::{self, BinExpr, Expr};
-use ldh_tables::{SatOp, Scalar, Value, checked_as, convert};
+use ldh_tables::{Scalar, Value, checked_as, convert};
 
 use crate::error::{DebugCheck, Fault, Limit, R, Unsupported};
 use crate::exec::Exec;
@@ -12,7 +12,6 @@ use crate::model::button;
 use crate::trail::Env;
 use crate::value::{Val, scalar_of, to_scalar};
 
-use crate::arith::{arith, saturate, shift, table_op};
 use crate::depth::{EVAL_WEIGHT, MAX_DEPTH};
 
 /// The limit `eval` stops with past `MAX_DEPTH`; out of line, off `eval`'s
@@ -158,22 +157,13 @@ impl<'a> Exec<'_, 'a> {
     /// now, so one to a freed or reused slot equals `none`. Out of
     /// `binary`'s frame, which a left-nested sum stacks once per term.
     fn operate(&self, op: ast::BinOp, l: Val<'a>, r: Val<'a>, at: &str) -> R<Val<'a>> {
-        use ast::BinOp as S;
         let now = |v: Val<'a>| -> R<Val<'a>> {
             match v {
                 Val::Actor(x) => Ok(Val::Actor(self.world.present(x)?)),
                 v => Ok(v),
             }
         };
-        match op {
-            S::Shl | S::Shr => shift(op == S::Shl, &l, &r, at),
-            S::SatAdd => saturate(SatOp::Add, &l, &r, at),
-            S::SatSub => saturate(SatOp::Sub, &l, &r, at),
-            _ => match table_op(op) {
-                Some(t) => arith(t, &now(l)?, &now(r)?, at),
-                None => Err(Unsupported::new("a range outside a `for`", at).into()),
-            },
-        }
+        crate::arith::operate(op, &now(l)?, &now(r)?, at)
     }
 
     /// `v as T` or `v as! T`, T the checker's type of the cast (04 ▸ 6).
@@ -188,6 +178,9 @@ impl<'a> Exec<'_, 'a> {
         let target = scalar_of(ty)
             .ok_or_else(|| Unsupported::new("a cast to a type that is not a number", at))?;
         let checked = kind == ast::CastKind::Checked;
+        // A shifted literal: `as` gives it the target's type, as a literal;
+        // `as!` checks its exact value, as a literal's (contextual.rs).
+        let v = if checked { v.settled(at)? } else { v };
         let out = match v {
             // A literal's value is exact, so a checked `as` checks it.
             Val::IntLit(n) if checked => {
@@ -197,7 +190,7 @@ impl<'a> Exec<'_, 'a> {
                     .ok_or_else(|| Fault::limit(Limit::LiteralOverflow, at))?;
                 checked_as(Value::new(n, wide), target).map_err(DebugCheck::Narrowing)?
             }
-            Val::IntLit(_) | Val::FixedLit(_) => to_scalar(&v, target, at)?,
+            Val::IntLit(_) | Val::Contextual(_) | Val::FixedLit(_) => to_scalar(&v, target, at)?,
             Val::Num(n) if checked => checked_as(n, target).map_err(DebugCheck::Narrowing)?,
             Val::Num(n) => convert(n, target),
             _ => return Err(Unsupported::new("a cast of a value that is not a number", at).into()),

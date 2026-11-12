@@ -9,6 +9,7 @@ use ldh_syntax::ast::{
 use ldh_tables::{Scalar, Value, bit_not, neg};
 
 use crate::arith::int_literal;
+use crate::contextual::Contextual;
 use crate::depth::FORM_WEIGHT;
 use crate::error::{DebugCheck, Fault, Limit, R, Unsupported};
 use crate::exec::Exec;
@@ -57,6 +58,9 @@ fn unary_apply<'a>(u: UnaryExpr<'a>, v: Val<'a>) -> R<Val<'a>> {
                 .map(Val::Num)
                 .map_err(|err| Fault::arith(err, at)),
             (Some(UnOp::BitNot), Val::IntLit(n)) => Ok(Val::IntLit(!n)),
+            // A shifted literal waits for its context's type (contextual.rs).
+            (Some(UnOp::Neg), Val::Contextual(c)) => Ok(Contextual::Neg(c).into_val()),
+            (Some(UnOp::BitNot), Val::Contextual(c)) => Ok(Contextual::BitNot(c).into_val()),
             _ => Err(Unsupported::new("a unary operand", at).into()),
         }
     }
