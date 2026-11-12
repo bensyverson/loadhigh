@@ -2,8 +2,9 @@
 //! tables written out here so that every platform reads the same numbers;
 //! the tests recompute them.
 
-use crate::arith::{ArithError, BinOp, binop};
+use crate::arith::{ArithError, BinOp};
 use crate::convert::convert;
+use crate::one_type::binop;
 use crate::scalar::{Scalar, Value};
 
 /// A 256-entry sine table in `fx` raw (256ths), indexed by byte angle.
@@ -134,7 +135,7 @@ pub fn aim(table: &SinTable, dx: i16, dy: i16, speed: Value, dirs: u16) -> Resul
     let step = 256 / u32::from(dirs);
     let angle = ((u32::from(atan2_byte(dx, dy)) + step / 2) & !(step - 1)) as u8;
     let speed = convert(speed, Scalar::Fx);
-    let times = |v: Value| binop(BinOp::Mul, v, speed).expect("fx times fx has a common type");
+    let times = |v: Value| binop(BinOp::Mul, v, speed).expect("fx times fx is one type");
     Ok(Aim {
         angle,
         vx: times(table.at(angle.wrapping_add(64))),

@@ -169,6 +169,11 @@ impl<'a> Exec<'_, 'a> {
             (S::SatAdd | S::SatSub, Val::IntLit(_), Val::IntLit(_)) => {
                 return self.literal_saturate(b, op, &l, &r);
             }
+            (_, Val::IntLit(_) | Val::FixedLit(_), Val::IntLit(_) | Val::FixedLit(_))
+                if !matches!(op, S::Shl | S::Shr) =>
+            {
+                return self.literal_arith(b, op, &l, &r);
+            }
             _ => {}
         }
         let now = |v: Val<'a>| -> R<Val<'a>> {
@@ -249,6 +254,36 @@ impl<'a> Exec<'_, 'a> {
                 at,
             ),
             None => crate::arith::saturate(sat, l, r, at),
+        }
+    }
+
+    /// `l op r` on two literals, in the number type the checker gave `b`
+    /// when it gave one: a literal-only local is its literals' type (03 ▸
+    /// Inference), which this interpreter keeps as its literal, so `k - 1`
+    /// with `k` a `u8` 0 overflows (rulings ▸ Fifty-second round 1). Where
+    /// the checker types `b` a literal, it is exact (04 ▸ 6). A comparison
+    /// is exact either way.
+    #[inline(never)]
+    fn literal_arith(
+        &self,
+        b: BinExpr<'a>,
+        op: ast::BinOp,
+        l: &Val<'a>,
+        r: &Val<'a>,
+    ) -> R<Val<'a>> {
+        let at = b.0.text();
+        let typed = match self.ty(b.0) {
+            Some(Ty::IntLit(_)) | None => None,
+            Some(t) => scalar_of(t).filter(|s| s.integer() || s.frac() > 0),
+        };
+        match typed {
+            Some(s) => crate::arith::operate(
+                op,
+                &Val::Num(to_scalar(l, s, at)?),
+                &Val::Num(to_scalar(r, s, at)?),
+                at,
+            ),
+            None => crate::arith::operate(op, l, r, at),
         }
     }
 

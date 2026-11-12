@@ -73,16 +73,17 @@ impl<'a> Exec<'_, 'a> {
     }
 }
 
-/// `max(a, b)` or `min(a, b)` in their common type (04 ▸ 6).
+/// `max(a, b)` or `min(a, b)` in their one type, a literal taking its
+/// partner's (04 ▸ 6; rulings ▸ Fifty-second round 4 (6)).
 fn extreme<'a>(max: bool, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>> {
     if let (Val::IntLit(x), Val::IntLit(y)) = (a, b) {
         return Ok(Val::IntLit(if max { *x.max(y) } else { *x.min(y) }));
     }
     let (x, y) = typed_pair(a, b, at)?;
     let f = if max {
-        ldh_tables::max
+        ldh_tables::one_type::max
     } else {
-        ldh_tables::min
+        ldh_tables::one_type::min
     };
     f(x, y).map(Val::Num).map_err(|e| Fault::arith(e, at))
 }

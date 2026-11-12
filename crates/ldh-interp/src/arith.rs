@@ -2,9 +2,10 @@
 //! taking their context's type, folding, shifts and saturation.
 
 use ldh_syntax::ast;
-use ldh_tables::{BinOp, SatOp, Scalar, Value, shl, shr};
+use ldh_tables::one_type::{self, WrapOp};
+use ldh_tables::{ArithError, BinOp, SatOp, Scalar, Value, shl, shr};
 
-use crate::error::{DebugCheck, Fault, Limit, R, Unsupported};
+use crate::error::{DebugCheck, Fault, Limit, OverflowOp, R, Unsupported};
 use crate::value::{Val, to_scalar};
 
 /// The value of an integer literal's text: decimal, `0x` or `0b`, with `_`.
@@ -27,17 +28,14 @@ pub fn binder<'a>(p: &ast::Pattern<'a>) -> Option<&'a str> {
     }
 }
 
-/// The ldh-tables operator for a syntax operator that converts both
-/// operands to a common type. A wrap, `+%`, is its plain operator: the root
-/// rows' `+` already wraps in the common type ldh-check gives it, which is
-/// the type it checks the wrap in until the hard line (rulings ▸
-/// Fifty-second round 1; leaf cl5jx3 moves both to `one_type::wrapping`).
+/// The ldh-tables operator for a syntax operator whose operands meet in one
+/// type (04 ▸ 6; ldh-tables' one_type).
 pub fn table_op(op: ast::BinOp) -> Option<BinOp> {
     use ast::BinOp as S;
     Some(match op {
-        S::Add | S::WrapAdd => BinOp::Add,
-        S::Sub | S::WrapSub => BinOp::Sub,
-        S::Mul | S::WrapMul => BinOp::Mul,
+        S::Add => BinOp::Add,
+        S::Sub => BinOp::Sub,
+        S::Mul => BinOp::Mul,
         S::Div => BinOp::Div,
         S::Rem => BinOp::Rem,
         S::Lt => BinOp::Lt,
@@ -62,6 +60,9 @@ pub fn operate<'a>(op: ast::BinOp, l: &Val<'a>, r: &Val<'a>, at: &str) -> R<Val<
         S::Shl | S::Shr => shift(op == S::Shl, l, r, at),
         S::SatAdd => saturate(SatOp::Add, l, r, at),
         S::SatSub => saturate(SatOp::Sub, l, r, at),
+        S::WrapAdd => wrap(WrapOp::Add, l, r, at),
+        S::WrapSub => wrap(WrapOp::Sub, l, r, at),
+        S::WrapMul => wrap(WrapOp::Mul, l, r, at),
         _ => match table_op(op) {
             Some(t) => arith(t, l, r, at),
             None => Err(Unsupported::new("a range outside a `for`", at).into()),
@@ -139,8 +140,8 @@ pub fn arith<'a>(op: BinOp, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>> {
             Ok(compare(op, l, r))
         }
         (Val::Vec2(ax, ay), Val::Vec2(bx, by)) => {
-            let x = ldh_tables::binop(op, *ax, *bx).map_err(|e| Fault::arith(e, at))?;
-            let y = ldh_tables::binop(op, *ay, *by).map_err(|e| Fault::arith(e, at))?;
+            let x = checked(op, *ax, *bx, at)?;
+            let y = checked(op, *ay, *by, at)?;
             Ok(match op {
                 BinOp::Eq => Val::Num(Value::bool(x.raw() == 1 && y.raw() == 1)),
                 BinOp::Ne => Val::Num(Value::bool(x.raw() == 1 || y.raw() == 1)),
@@ -150,8 +151,8 @@ pub fn arith<'a>(op: BinOp, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>> {
         (Val::Vec2(x, y), s) => {
             let (x, s1) = typed_pair(&Val::Num(*x), s, at)?;
             let (y, s2) = typed_pair(&Val::Num(*y), s, at)?;
-            let x = ldh_tables::binop(op, x, s1).map_err(|e| Fault::arith(e, at))?;
-            let y = ldh_tables::binop(op, y, s2).map_err(|e| Fault::arith(e, at))?;
+            let x = checked(op, x, s1, at)?;
+            let y = checked(op, y, s2, at)?;
             // The component type stays the v2's: `pos + d * 16` is a v2.
             Ok(Val::Vec2(x, y))
         }
@@ -161,8 +162,8 @@ pub fn arith<'a>(op: BinOp, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>> {
         (s, Val::Vec2(x, y)) if op == BinOp::Mul => {
             let (s1, x) = typed_pair(s, &Val::Num(*x), at)?;
             let (s2, y) = typed_pair(s, &Val::Num(*y), at)?;
-            let x = ldh_tables::binop(op, s1, x).map_err(|e| Fault::arith(e, at))?;
-            let y = ldh_tables::binop(op, s2, y).map_err(|e| Fault::arith(e, at))?;
+            let x = checked(op, s1, x, at)?;
+            let y = checked(op, s2, y, at)?;
             Ok(Val::Vec2(x, y))
         }
         (Val::Num(_) | Val::IntLit(_) | Val::FixedLit(_), Val::Vec2(..)) => Err(Unsupported::new(
@@ -175,9 +176,60 @@ pub fn arith<'a>(op: BinOp, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>> {
         }
         _ => {
             let (x, y) = typed_pair(a, b, at)?;
-            ldh_tables::binop(op, x, y)
-                .map(Val::Num)
-                .map_err(|e| Fault::arith(e, at))
+            checked(op, x, y, at).map(Val::Num)
+        }
+    }
+}
+
+/// `x op y` in their one type (ldh-tables' one_type), an overflow the
+/// debug check that names `op` and both operands.
+fn checked(op: BinOp, x: Value, y: Value, at: &str) -> R<Value> {
+    one_type::binop(op, x, y).map_err(|e| overflowed(op, x, y, e, at))
+}
+
+/// The fault for `e`, an error from `a op b`: an overflow is
+/// [`DebugCheck::Overflow`] naming them, any other error is
+/// [`Fault::arith`]'s.
+#[inline(never)]
+pub fn overflowed(op: BinOp, a: Value, b: Value, e: ArithError, at: &str) -> Fault {
+    let op = match op {
+        BinOp::Add => OverflowOp::Add,
+        BinOp::Sub => OverflowOp::Sub,
+        BinOp::Mul => OverflowOp::Mul,
+        BinOp::Div => OverflowOp::Div,
+        _ => return Fault::arith(e, at),
+    };
+    overflow_fault(op, a, b.raw(), e, at)
+}
+
+/// The fault for `e`, an error from `a op b` (`b` 0 for unary `-`).
+pub fn overflow_fault(op: OverflowOp, a: Value, b: i64, e: ArithError, at: &str) -> Fault {
+    match e {
+        ArithError::Overflow { wrapped } => DebugCheck::Overflow {
+            op,
+            ty: a.ty(),
+            a: a.raw(),
+            b,
+            wrapped: wrapped.raw(),
+        }
+        .into(),
+        e => Fault::arith(e, at),
+    }
+}
+
+/// `a +% b`, `a -% b` or `a *% b`: wrapped in the operands' one type (04 ▸
+/// 6), never an overflow. Two literals are exact, as every operation on
+/// literals alone is.
+pub fn wrap<'a>(op: WrapOp, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>> {
+    if let (Val::IntLit(x), Val::IntLit(y)) = (a, b) {
+        return fold(op.plain(), *x, *y, at);
+    }
+    let pair = |x: Value, y: Value| one_type::wrapping(op, x, y).map_err(|e| Fault::arith(e, at));
+    match (a, b) {
+        (Val::Vec2(ax, ay), Val::Vec2(bx, by)) => Ok(Val::Vec2(pair(*ax, *bx)?, pair(*ay, *by)?)),
+        _ => {
+            let (x, y) = typed_pair(a, b, at)?;
+            pair(x, y).map(Val::Num)
         }
     }
 }
@@ -211,12 +263,12 @@ pub fn saturate<'a>(op: SatOp, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>>
             .find(|s| s.lo() <= lo && hi <= s.hi())
             .ok_or_else(|| Fault::limit(Limit::LiteralOverflow, at))?;
         let (x, y) = (to_scalar(a, s, at)?, to_scalar(b, s, at)?);
-        return ldh_tables::saturating(op, x, y)
+        return one_type::saturating(op, x, y)
             .map(Val::Num)
             .map_err(|e| Fault::arith(e, at));
     }
     let (x, y) = typed_pair(a, b, at)?;
-    ldh_tables::saturating(op, x, y)
+    one_type::saturating(op, x, y)
         .map(Val::Num)
         .map_err(|e| Fault::arith(e, at))
 }

@@ -1,21 +1,37 @@
 //! What stops a run: a debug check (04 ▸ 6, 04 ▸ 4; `ldh run` exits 1 on
 //! one), or a construct this interpreter does not run yet.
 
-use ldh_tables::{ArithError, Narrowing, Value};
+use ldh_tables::{ArithError, Narrowing, Scalar, Value};
 
 /// A debug check that fired: the program did something 04 makes an
 /// interpreter error.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DebugCheck {
-    /// A checked `as`, or a compound assignment's right operand, whose
-    /// value the target type cannot hold (04 ▸ 6, `as` and compound
-    /// assignment).
+    /// A checked `as` whose value the target type cannot hold (04 ▸ 6,
+    /// `as`).
     Narrowing(Narrowing),
     /// `as` from an integer to an enum with no member of that index (04 ▸
     /// 6, `as` to an enum).
     EnumRange { value: i64, members: usize },
     /// Integer or fixed-point `/` or `%` by zero (04 ▸ 6, integer `/`).
     DivisionByZero,
+    /// An integer `+`, `-`, `*` (or their compound forms), unary `-` or `/`
+    /// whose exact result its type does not hold (04 ▸ 6, Rounding; rulings
+    /// ▸ Fifty-second round 1; question 400 for `-` and `/` at a signed
+    /// minimum, provisional): `a op b` (`-a` for [`OverflowOp::Neg`], `b`
+    /// then 0) in `ty`, the one integer type its operands met in, and
+    /// `wrapped` the value the ROM computes. Like DivisionByZero, the oracle
+    /// counts it as the test failing, never as a mismatch with the ROM.
+    /// Fixed point is unchecked until question 399 is ruled. Kept to plain
+    /// integers so `DebugCheck`, and every `R<Val>` the walk holds, stays
+    /// within its stack budget (depth.rs).
+    Overflow {
+        op: OverflowOp,
+        ty: Scalar,
+        a: i64,
+        b: i64,
+        wrapped: i64,
+    },
     /// `abs` of a signed type's minimum (04 ▸ 6, `min`, `max`, `abs`).
     AbsOverflow(Value),
     /// An array index outside the array.
@@ -32,6 +48,30 @@ pub enum DebugCheck {
     /// made, which the ROM's 8-bit generation would read as live (03 ▸
     /// Actor references).
     WrappedGeneration,
+}
+
+/// The operator of a [`DebugCheck::Overflow`], compound forms included
+/// (`hp -= d` overflows as `-`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OverflowOp {
+    Add,
+    Sub,
+    Mul,
+    Div,
+    /// Unary `-`.
+    Neg,
+}
+
+impl OverflowOp {
+    /// The operator as written.
+    pub const fn symbol(self) -> &'static str {
+        match self {
+            OverflowOp::Add => "+",
+            OverflowOp::Sub | OverflowOp::Neg => "-",
+            OverflowOp::Mul => "*",
+            OverflowOp::Div => "/",
+        }
+    }
 }
 
 /// A construct the interpreter does not run (yet), or a fact the checked
@@ -167,7 +207,6 @@ impl Fault {
     pub(crate) fn arith(e: ArithError, at: &str) -> Fault {
         match e {
             ArithError::DivisionByZero => Fault::Check(DebugCheck::DivisionByZero),
-            ArithError::Narrowing(n) => Fault::Check(DebugCheck::Narrowing(n)),
             _ => Fault::Unsupported(Unsupported::new("operands the checker should refuse", at)),
         }
     }

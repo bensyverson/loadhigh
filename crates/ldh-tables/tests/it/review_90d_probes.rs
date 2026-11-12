@@ -3,9 +3,10 @@
 //! edge that was checked and holds.
 
 use Scalar::*;
+use ldh_tables::one_type::{binop, saturating};
 use ldh_tables::{
-    ArithError, BinOp, BreakClass, SatOp, Scalar, Value, binop, break_class, checked_as, compound,
-    convert, fixed_literal, neg, saturating, shl, shr,
+    ArithError, BinOp, BreakClass, SatOp, Scalar, Value, break_class, checked_as, convert,
+    fixed_literal, neg, shl, shr,
 };
 
 fn v(raw: i64, ty: Scalar) -> Value {
@@ -13,28 +14,6 @@ fn v(raw: i64, ty: Scalar) -> Value {
 }
 
 // ---- defects ------------------------------------------------------------
-
-/// Ruling 32 (rulings ▸ Twenty-eighth round 7): `a +| b` saturates in the
-/// operands' common type. `u8 250 +| i8 10` is i16 by the mixed-signedness
-/// row, 260 fits, so the answer is 260 in i16. Today: Err(MixedWidth).
-#[test]
-fn defect_saturating_mixed_pair_runs_in_the_common_type() {
-    let got = saturating(SatOp::Add, v(250, U8), v(10, I8));
-    assert_eq!(got, Ok(v(260, I16)));
-}
-
-/// 04 ▸ 6, compound assignment: "the right operand is converted to x's type
-/// first (interpreter-checked like `as`)". `hp -= d` with a u8 hp of 5 and a
-/// u16 d of 300 must fail the check (300 does not fit u8); `compound`
-/// converts with the unchecked `convert` and answers 5 - 44 = 217.
-#[test]
-fn defect_compound_right_operand_is_checked_like_as() {
-    let got = compound(BinOp::Sub, v(5, U8), v(300, U16));
-    assert!(
-        got.is_err(),
-        "got {got:?}; 300 as u8 is a checked narrowing"
-    );
-}
 
 /// Value's fields were public, so a caller could build a raw outside its
 /// type (`Value { raw: i64::MAX, ty: U8 }`) and `saturating` then overflowed
@@ -61,11 +40,19 @@ fn defect_ideographic_space_is_space() {
 
 // ---- edges checked and sound --------------------------------------------
 
+/// The minimum over -1 wraps on the ROM, and the interpreter reports it as
+/// an overflow carrying that value (question 400, provisional; it was a
+/// plain wrap before the hard line, leaf `hQIjWV`).
 #[test]
 fn sound_min_over_minus_one_wraps_and_rem_is_zero() {
-    assert_eq!(binop(BinOp::Div, v(-128, I8), v(-1, I8)), Ok(v(-128, I8)));
+    let over = |raw, ty| {
+        Err(ArithError::Overflow {
+            wrapped: v(raw, ty),
+        })
+    };
+    assert_eq!(binop(BinOp::Div, v(-128, I8), v(-1, I8)), over(-128, I8));
     let m = i64::from(i32::MIN);
-    assert_eq!(binop(BinOp::Div, v(m, I32), v(-1, I32)), Ok(v(m, I32)));
+    assert_eq!(binop(BinOp::Div, v(m, I32), v(-1, I32)), over(m, I32));
     assert_eq!(binop(BinOp::Rem, v(m, I32), v(-1, I32)), Ok(v(0, I32)));
     assert_eq!(binop(BinOp::Rem, v(-7, I16), v(2, I16)), Ok(v(-1, I16)));
     assert_eq!(binop(BinOp::Div, v(-7, I16), v(2, I16)), Ok(v(-3, I16)));
@@ -83,9 +70,14 @@ fn sound_fixed_products_floor_and_quotients_truncate() {
     // px * px at both extremes: 48-bit product, no host overflow.
     let lo = Px.lo();
     assert_eq!(binop(BinOp::Mul, v(lo, Px), v(lo, Px)).unwrap().ty(), Px);
-    // u32 - u32 is i32, wrapping.
+    // u32 - u32 is a u32 under the hard line (it was i32 by the root rows,
+    // gone since leaf `hQIjWV`): 0 - max overflows, the ROM keeping 1.
     let m = u32::MAX as i64;
-    assert_eq!(binop(BinOp::Sub, v(0, U32), v(m, U32)), Ok(v(1, I32)));
+    let wrapped = v(1, U32);
+    assert_eq!(
+        binop(BinOp::Sub, v(0, U32), v(m, U32)),
+        Err(ArithError::Overflow { wrapped })
+    );
 }
 
 #[test]

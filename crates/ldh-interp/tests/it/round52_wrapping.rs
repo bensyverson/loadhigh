@@ -1,9 +1,9 @@
 //! Rulings ▸ Fifty-second round 1: `+%`, `-%`, `*%` and their compound
-//! forms compute a wrap meant on purpose. Until the hard line moves the
-//! interpreter (and the checker, leaf cl5jx3) to one type per operation,
-//! each wraps in the common type ldh-check gives its plain operator today
-//! (ldh-tables' root rows), so `u8 +% u8` wraps in `u8` and `u8 -% u8` is
-//! an `i16`; a compound form wraps in its place's type.
+//! forms compute a wrap meant on purpose, in the operands' one type
+//! (ldh-tables' one_type::wrapping), so `u8 -% u8` and `u8 *% u8` wrap in
+//! `u8`; a compound form wraps in its place's type. (Until leaf `hQIjWV`
+//! each wrapped in the root rows' common type, `u8 -% u8` an `i16` -240 and
+//! `u8 *% u8` a `u16` 2,500.)
 
 use ldh_ir::TraceRecord;
 
@@ -20,7 +20,7 @@ fn last(records: &[TraceRecord], name: &str) -> i64 {
 }
 
 #[test]
-fn each_wrap_wraps_in_its_operands_common_type() {
+fn each_wrap_wraps_in_its_operands_one_type() {
     let r = records(
         "var a: u8 = 250
 var b: u8 = 10
@@ -40,7 +40,7 @@ start S
     );
     assert_eq!(
         (last(&r, "s"), last(&r, "d"), last(&r, "m"), last(&r, "n")),
-        (4, -240, 2500, 196)
+        (4, 16, 196, 196)
     );
 }
 

@@ -75,11 +75,13 @@ fn a_700_term_chain_on_a_shifted_value_under_63_emits_runs() {
 }
 
 /// 300 terms on a `u8` shift: in `u8` throughout, 0 + 300 wraps to 44.
+/// Written `+%` since the hard line, where a plain `+` past 255 is the
+/// overflow debug check (rulings ▸ Fifty-second round 1, leaf `hQIjWV`).
 #[test]
 fn a_chain_of_300_terms_on_a_u8_shift_wraps() {
     let src = format!(
         "var c: u8 = 8\nvar y: u8 = 0\nscene S {{\n  y = ((1 as u8) << c){}\n  loop {{ yield }}\n}}\nstart S\n",
-        " + 1".repeat(300)
+        " +% 1".repeat(300)
     );
     let r = records(&src, 1, &[]);
     assert_eq!(var(&r, "y"), [300 - 256]);
@@ -89,14 +91,16 @@ fn a_chain_of_300_terms_on_a_u8_shift_wraps() {
 /// literal payload is stored as a `u8` and `n + 251` is a `u8` sum, which
 /// wraps to 0 (04 ▸ 6: a literal takes its place's type, and `+` has no
 /// widening row), not the exact 256. It was passed as the literal it was
-/// written (scheduler.rs ▸ event_entry).
+/// written (scheduler.rs ▸ event_entry). Since the hard line a plain `+`
+/// past 255 is the overflow debug check, so the sum is written `+%`, which
+/// still tells a `u8` (0) from the exact literal (256) (leaf `hQIjWV`).
 #[test]
 fn an_events_literal_payload_takes_the_binders_type() {
     let src = "var y: u8 = 0
 var d: u16 = 9
 scene S {
   on ping(n) {
-    d = n + 251
+    d = n +% 251
   }
   emit ping(y)
   emit ping(5)

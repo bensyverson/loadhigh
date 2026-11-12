@@ -238,7 +238,9 @@ start S
 }
 
 /// An `inout` parameter writes its caller's place; a by-value one is a
-/// copy; a `fn`'s result is its return type (03 ▸ Callables).
+/// copy; a `fn`'s result is its return type (03 ▸ Callables). `v * 2` is
+/// a `u8` since the hard line, so `twice` widens first (leaf `hQIjWV`:
+/// `200 * 2` in `u8` is the overflow debug check).
 #[test]
 fn inout_writes_the_callers_place() {
     let src = format!(
@@ -247,7 +249,7 @@ proc bump(inout x: u8, y: u8) {{
   x += y
 }}
 fn twice(v: u8) -> u16 {{
-  return v * 2
+  return (v as u16) * 2
 }}
 scene S {{
   bump(&a, b)

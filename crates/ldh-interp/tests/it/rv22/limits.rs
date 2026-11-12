@@ -209,10 +209,12 @@ fn deepest_clean(make: &dyn Fn(usize) -> String) -> usize {
     lo
 }
 
-/// A scene that evaluates `expr` into `x` (an `i8`) once.
+/// A scene that evaluates `expr` into `x` (an `i8`) once. `z` is 0, so a
+/// sum of any length of it fits `i8` (a sum of `a`, 1, overflows past 127
+/// since the hard line, rulings ▸ Fifty-second round 1).
 fn expr_program(expr: &str) -> String {
     format!(
-        "fn g(v: i8) -> i8 {{ return v }}\nvar a: i8 = 1\nvar x: i8 = 0\nscene S {{\n  x = {expr}\n  loop {{ yield }}\n}}\nstart S\n"
+        "fn g(v: i8) -> i8 {{ return v }}\nvar a: i8 = 1\nvar z: i8 = 0\nvar x: i8 = 0\nscene S {{\n  x = {expr}\n  loop {{ yield }}\n}}\nstart S\n"
     )
 }
 
@@ -256,7 +258,7 @@ fn nested_calls_one_short_of_the_checkers_limit_run() {
 
 #[test]
 fn the_deepest_checked_sum_runs() {
-    run_deepest(&|n| expr_program(&format!("a{}", " + a".repeat(n)))).expect("the run");
+    run_deepest(&|n| expr_program(&format!("z{}", " + z".repeat(n)))).expect("the run");
 }
 
 #[test]
@@ -290,7 +292,7 @@ fn the_deepest_checked_builtin_calls_run() {
 #[test]
 fn the_deepest_checked_right_sum_runs() {
     runs_or_meets_the_checker_gap(run_deepest(&|n| {
-        expr_program(&format!("{}a{}", "a + (".repeat(n), ")".repeat(n)))
+        expr_program(&format!("{}z{}", "z + (".repeat(n), ")".repeat(n)))
     }));
 }
 

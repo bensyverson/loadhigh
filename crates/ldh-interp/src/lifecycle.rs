@@ -170,10 +170,12 @@ impl<'a> Exec<'_, 'a> {
                         let (a, z) = typed_pair(&lo, &hi, at)?;
                         // Stand-in (leaf r1IqLV): ldh-check types the
                         // binder (loop_binders.rs ▸ range_binder) but does
-                        // not record it; it is the bounds' common type
-                        // under `+`, which ldh-tables gives.
-                        let t = ldh_tables::common(ldh_tables::BinOp::Add, a.ty(), z.ty())
-                            .map_err(|e| Fault::arith(e, at))?;
+                        // not record it; it is the bounds' one type
+                        // (rulings ▸ Fifty-second round 4: a range's bounds
+                        // follow rule 2), which ldh-tables gives.
+                        let t =
+                            ldh_tables::one_type::common(ldh_tables::BinOp::Add, a.ty(), z.ty())
+                                .map_err(|e| Fault::arith(e, at))?;
                         let (a, z) = (ldh_tables::convert(a, t), ldh_tables::convert(z, t));
                         (a.raw(), z.raw(), Some(t))
                     }

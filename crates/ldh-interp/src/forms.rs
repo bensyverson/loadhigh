@@ -6,7 +6,7 @@ use ldh_check::ty::Ty;
 use ldh_syntax::ast::{
     CastExpr, Expr, IfExpr, IndexExpr, LitKind, NameRef, ParenExpr, TupleExpr, UnOp, UnaryExpr,
 };
-use ldh_tables::{Scalar, Value, bit_not, neg};
+use ldh_tables::{Scalar, Value, bit_not, one_type};
 
 use crate::arith::int_literal;
 use crate::depth::FORM_WEIGHT;
@@ -38,6 +38,13 @@ impl<'a> Exec<'_, 'a> {
     }
 }
 
+/// `-n`: an integer whose negation its type does not hold (a signed
+/// minimum) is the overflow debug check (question 400, provisional).
+fn negate(n: Value, at: &str) -> R<Value> {
+    one_type::neg(n)
+        .map_err(|e| crate::arith::overflow_fault(crate::error::OverflowOp::Neg, n, 0, e, at))
+}
+
 /// `op v` once `v` is known, out of `unary`'s frame.
 fn unary_apply<'a>(u: UnaryExpr<'a>, v: Val<'a>) -> R<Val<'a>> {
     let at = u.0.text();
@@ -48,11 +55,11 @@ fn unary_apply<'a>(u: UnaryExpr<'a>, v: Val<'a>) -> R<Val<'a>> {
                 .checked_neg()
                 .map(Val::IntLit)
                 .ok_or_else(|| Fault::limit(Limit::LiteralOverflow, at)),
-            (Some(UnOp::Neg), Val::Num(n)) => Ok(Val::Num(neg(n))),
+            (Some(UnOp::Neg), Val::Num(n)) => negate(n, at).map(Val::Num),
             (Some(UnOp::Neg), v @ Val::FixedLit(_)) => {
-                Ok(Val::Num(neg(to_scalar(&v, Scalar::Fx, at)?)))
+                negate(to_scalar(&v, Scalar::Fx, at)?, at).map(Val::Num)
             }
-            (Some(UnOp::Neg), Val::Vec2(x, y)) => Ok(Val::Vec2(neg(x), neg(y))),
+            (Some(UnOp::Neg), Val::Vec2(x, y)) => Ok(Val::Vec2(negate(x, at)?, negate(y, at)?)),
             (Some(UnOp::BitNot), Val::Num(n)) => bit_not(n)
                 .map(Val::Num)
                 .map_err(|err| Fault::arith(err, at)),

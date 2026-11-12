@@ -7,9 +7,8 @@
 //! [`ArithError::Overflow`], carrying the wrapped value the ROM computes;
 //! `+% -% *%` wrap on purpose.
 //!
-//! Built beside the crate's root rows ([`crate::common`] and friends), which
-//! ldh-check and ldh-interp call until their leaves move; nothing here widens
-//! (plan project/2026-11-11-hard-line-plan.md).
+//! The only arithmetic rows: ldh-check and ldh-interp both call these, and
+//! nothing here widens (plan project/2026-11-11-hard-line-plan.md).
 
 use crate::arith::{ArithError, BinOp, SatOp, compare, exact};
 use crate::convert::convert;

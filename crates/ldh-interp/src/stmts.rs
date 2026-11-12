@@ -5,9 +5,10 @@
 use ldh_syntax::ast::{
     self, AssignStmt, CallStmt, Expr, IfStmt, LetStmt, Node, SpawnStmt, Stmt, StmtKind, VarStmt,
 };
-use ldh_tables::{BinOp, SatOp};
+use ldh_tables::one_type::{self, WrapOp};
+use ldh_tables::{SatOp, Value};
 
-use crate::arith::shift;
+use crate::arith::{overflowed, shift, table_op};
 use crate::error::{Fault, R, Unsupported};
 use crate::exec::{Exec, Flow};
 use crate::trail::{Env, Frame};
@@ -270,22 +271,16 @@ impl<'a> Exec<'_, 'a> {
             Val::Num(e) => *e,
             lit => crate::value::to_scalar(lit, x.ty(), at)?,
         };
-        let r = match op {
-            S::SatAdd => ldh_tables::compound_saturating(SatOp::Add, *x, e),
-            S::SatSub => ldh_tables::compound_saturating(SatOp::Sub, *x, e),
-            _ => ldh_tables::compound(table(op, at)?, *x, e),
-        };
-        r.map(Val::Num).map_err(|err| Fault::arith(err, at))
+        compound_scalar(op, *x, e, at).map(Val::Num)
     }
 }
 
 impl<'a> Exec<'_, 'a> {
     /// Compound assignment `a` to an untyped local, a literal-only `var`
-    /// this interpreter keeps as its literal (leaf r1IqLV): the operation as
-    /// written, except where it needs a type, a saturating one, a shift by
-    /// a typed count or a fixed-point local's shift, which is done in the
+    /// this interpreter keeps as its literal (leaf r1IqLV): done in the
     /// local's type as the checker typed it (03 ▸ Inference; 04 ▸ 6: `x op=
-    /// e` computes in `x`'s type).
+    /// e` is `x = x op e`), except a shift of an integer literal by a literal
+    /// count, which is exact.
     #[inline(never)]
     fn untyped_compound(
         &self,
@@ -298,10 +293,12 @@ impl<'a> Exec<'_, 'a> {
         use ast::BinOp as S;
         // A fixed-point local's shift has no literal semantics at all (its
         // raw bits are its type's), whatever the count (review rv30 F3).
+        // Every other operator computes in the local's type, so a step past
+        // it overflows (rulings ▸ Fifty-second round 1: `var k = 0; k -= 1`
+        // is a `u8` 0 minus 1).
         let needs_type = match op {
-            S::SatAdd | S::SatSub => true,
             S::Shl | S::Shr => !matches!(v, Val::IntLit(_)) || matches!(cur, Val::FixedLit(_)),
-            _ => false,
+            _ => true,
         };
         let ty = a.place().and_then(|p| self.ty(p.0)).and_then(scalar_of);
         match (cur, ty) {
@@ -323,20 +320,21 @@ fn spawn_pool<'a>(n: Node<'a>) -> Option<&'a str> {
     words.next().map(|w| w.text)
 }
 
-/// A compound operator's ldh-tables operator; a wrap's is its plain one,
-/// since `compound` converts the result back to the place's type, wrapping
-/// (arith.rs ▸ table_op).
-fn table(op: ast::BinOp, at: &str) -> R<BinOp> {
+/// `x op= e` on a scalar place, exactly `x = x op e` (04 ▸ 6, compound
+/// assignment; rulings ▸ Fifty-second round 4 (7)): `e` is not converted,
+/// and an overflow is the debug check `x op e` would give.
+fn compound_scalar(op: ast::BinOp, x: Value, e: Value, at: &str) -> R<Value> {
     use ast::BinOp as S;
-    Ok(match op {
-        S::Add | S::WrapAdd => BinOp::Add,
-        S::Sub | S::WrapSub => BinOp::Sub,
-        S::Mul | S::WrapMul => BinOp::Mul,
-        S::Div => BinOp::Div,
-        S::Rem => BinOp::Rem,
-        S::BitAnd => BinOp::BitAnd,
-        S::BitOr => BinOp::BitOr,
-        S::BitXor => BinOp::BitXor,
-        _ => return Err(Unsupported::new("a compound operator", at).into()),
-    })
+    let fault = |err| Fault::arith(err, at);
+    match op {
+        S::SatAdd => one_type::compound_saturating(SatOp::Add, x, e).map_err(fault),
+        S::SatSub => one_type::compound_saturating(SatOp::Sub, x, e).map_err(fault),
+        S::WrapAdd => one_type::compound_wrapping(WrapOp::Add, x, e).map_err(fault),
+        S::WrapSub => one_type::compound_wrapping(WrapOp::Sub, x, e).map_err(fault),
+        S::WrapMul => one_type::compound_wrapping(WrapOp::Mul, x, e).map_err(fault),
+        _ => {
+            let t = table_op(op).ok_or_else(|| Unsupported::new("a compound operator", at))?;
+            one_type::compound(t, x, e).map_err(|err| overflowed(t, x, e, err, at))
+        }
+    }
 }

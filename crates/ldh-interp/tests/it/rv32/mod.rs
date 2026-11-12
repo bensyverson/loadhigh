@@ -5,8 +5,9 @@
 //! probe marked `#[ignore = "rv32 F<n>: …"]` asserts the correct behavior
 //! and fails today; the rest pin what was checked and found sound.
 
-use ldh_interp::RunError;
+use ldh_interp::{DebugCheck, OverflowOp, RunError};
 use ldh_ir::TraceRecord;
+use ldh_tables::Scalar;
 
 use crate::support::{input, run};
 
@@ -112,11 +113,12 @@ fn saturating_literals_past_32_bits_run_or_are_refused() {
 }
 
 /// Literals alone saturating, nested and in arithmetic, agree with the
-/// checker's types (u8 255, then u8 arithmetic).
+/// checker's types (u8 255, then u8 arithmetic; written `+%` since leaf
+/// `hQIjWV`, where a plain `u8` `+` past 255 is the overflow debug check).
 #[test]
 fn nested_literal_saturation_runs_in_the_checkers_type() {
     let r = records(
-        "var a: u8 = 9\nvar b: u8 = 9\nvar c: i16 = 9\nscene S {\n  a = (250 +| 10) +| 10\n  b = (250 +| 10) + 10\n  c = -200 +| 100\n  loop { yield }\n}\nstart S\n",
+        "var a: u8 = 9\nvar b: u8 = 9\nvar c: i16 = 9\nscene S {\n  a = (250 +| 10) +| 10\n  b = (250 +| 10) +% 10\n  c = -200 +| 100\n  loop { yield }\n}\nstart S\n",
     );
     assert_eq!((var(&r, "a"), var(&r, "b"), var(&r, "c")), (255, 9, -100));
 }
@@ -151,9 +153,9 @@ fn a_write_of_another_kind_to_a_literal_only_local_runs_or_is_refused() {
 /// `6AdeSK` consts.rs stores it in its written type. Since leaf `cl5jx3`
 /// a typed `let` whose folded value overflows is refused, D-LITERAL-RANGE at
 /// its initializer (question 401, provisional), so `H` and `C` no longer
-/// run; `w = Z + 10`, read at run time, still wraps to 4 until leaf
-/// `hQIjWV` makes a `u8` overflow the interpreter's debug check (question
-/// 384 (1)).
+/// run; `w = Z + 10`, read at run time, wrapped to 4 until leaf `hQIjWV`
+/// made a `u8` overflow the interpreter's debug check (question 384 (1)):
+/// now it stops there, naming `250 + 10` in `u8` and the ROM's 4.
 #[test]
 fn a_typed_constant_computes_in_its_type() {
     let (errors, _) = probe(
@@ -166,28 +168,39 @@ fn a_typed_constant_computes_in_its_type() {
             "D-LITERAL-RANGE A + 100 does not fit u8 (max 255) in let C"
         ]
     );
-    let r = records(
+    let (errors, out) = probe(
         "let Z: u8 = 250\nvar w: u16 = 9\nscene S0 {\n  w = Z + 10\n  loop { yield }\n}\nstart S0\n",
     );
-    assert_eq!(var(&r, "w"), 4);
+    assert_eq!(errors, Vec::<String>::new());
+    let check = DebugCheck::Overflow {
+        op: OverflowOp::Add,
+        ty: Scalar::U8,
+        a: 250,
+        b: 10,
+        wrapped: 4,
+    };
+    assert_eq!(out, Some(Err(RunError::Debug { tick: 0, check })));
 }
 
 /// The same seam the other way: `S2` is declared `u16`, so `S2 + 10` is a
 /// `u16` sum, 265 (the checker types it `u16`); the interpreter kept the
 /// `u8` 255 its definition `250 +| 10` evaluates to and wrapped the sum in
 /// `u8`, 9 (rv32 F2). An untyped `let` of the same is a `u8` in both, and
-/// its sum wraps to 9 (until leaf `POnmeh`).
+/// its sum wraps to 9, written `+%` since leaf `hQIjWV` (a plain `+` past
+/// 255 is the overflow debug check).
 #[test]
 fn a_constant_declared_wider_than_its_value_computes_in_its_declared_type() {
     let r = records(
-        "let S1 = 250 +| 10\nlet S2: u16 = 250 +| 10\nvar a: u16 = 0\nvar b: u16 = 0\nscene S0 {\n  a = S1 + 10\n  b = S2 + 10\n  loop { yield }\n}\nstart S0\n",
+        "let S1 = 250 +| 10\nlet S2: u16 = 250 +| 10\nvar a: u16 = 0\nvar b: u16 = 0\nscene S0 {\n  a = S1 +% 10\n  b = S2 + 10\n  loop { yield }\n}\nstart S0\n",
     );
     assert_eq!((var(&r, "a"), var(&r, "b")), (9, 265));
 }
 
 /// Sound: `~` on a literal agrees with ldh-check's fold (rv32 F1 was the
 /// fold's), a signed constant's `>>` keeps its sign, and the same arithmetic
-/// on `u8` vars wraps in `u8`, as const_values.rs folds a typed constant.
+/// on `u8` vars wraps in `u8`, as const_values.rs folds a typed constant
+/// (written `+%` since leaf `hQIjWV`, where a plain `+` past 255 is the
+/// overflow debug check).
 #[test]
 fn complements_and_u8_var_arithmetic_run_as_the_checker_types_them() {
     let r = records(
@@ -195,7 +208,7 @@ fn complements_and_u8_var_arithmetic_run_as_the_checker_types_them() {
     );
     assert_eq!((var(&r, "m"), var(&r, "n"), var(&r, "q")), (-1, 3, -1));
     let r = records(
-        "var a: u8 = 156\nvar z: u8 = 250\nvar c: u16 = 9\nvar h: u8 = 9\nvar w: u16 = 9\nscene S0 {\n  c = a + 100\n  h = (z + 10) / 2\n  w = z + 10\n  loop { yield }\n}\nstart S0\n",
+        "var a: u8 = 156\nvar z: u8 = 250\nvar c: u16 = 9\nvar h: u8 = 9\nvar w: u16 = 9\nscene S0 {\n  c = a +% 100\n  h = (z +% 10) / 2\n  w = z +% 10\n  loop { yield }\n}\nstart S0\n",
     );
     assert_eq!((var(&r, "c"), var(&r, "h"), var(&r, "w")), (0, 2, 4));
 }
