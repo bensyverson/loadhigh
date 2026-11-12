@@ -1,10 +1,9 @@
-//! Rulings ▸ Thirty-fifth round 1 (open question 75), syntax side, as
-//! scripts/test_ldh_grammar_thirty_fifth.py pins them for the Python
-//! checker: `voices NAME, …` or `voices all` is a scene setting beside
-//! `map`, `hud`, `messages` and `sprites` (02 ▸ Revision 27). `voices` is
-//! contextual exactly as `sprites` is: at an owner member's start the
-//! keyword wins (D-KEYWORD-AS-NAME), and everywhere else it is an ordinary
-//! name. Which names are voices is ldh-check's rule (D-VOICE-UNKNOWN).
+//! Rulings ▸ Thirty-fifth round 1 (open question 75), syntax side: `voices
+//! NAME, …` or `voices all` is a scene setting beside `map`, `hud`,
+//! `messages` and `sprites` (02 ▸ Revision 27). `voices` is contextual
+//! exactly as `sprites` is: at an owner member's start the keyword wins
+//! (D-KEYWORD-AS-NAME), and everywhere else it is an ordinary name. Which
+//! names are voices is ldh-check's rule (D-VOICE-UNKNOWN).
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{MemberKind, SceneSetting};

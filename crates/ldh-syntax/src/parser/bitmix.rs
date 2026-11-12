@@ -1,9 +1,8 @@
-//! `& ^ |`, one left-associative level, ldh.lark's `bit_expr` (rulings ▸
+//! `& ^ |`, one left-associative level, the `bit_expr` rule (rulings ▸
 //! Fifty-second round 6; question 390 (a)). An unparenthesized mix of two
 //! different operators among them reads two ways, `a & b | c` as
 //! `(a & b) | c` or `a & (b | c)`, and is D-SYNTAX showing both, at the
-//! first operator that differs from those before it, where
-//! scripts/ldh_grammar_bitmix.py refuses it after its parse. The level is
+//! first operator that differs from those before it. The level is
 //! parsed in full either way.
 
 use ldh_diag::{Code, Diagnostic};

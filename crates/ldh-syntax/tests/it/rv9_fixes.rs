@@ -1,7 +1,7 @@
-//! A dot with a space before it in a path (review rv9, F4): refused as
-//! scripts/ldh.lark refuses it, at the dot, since its postlexer retags a
-//! dot that does not touch the word before as LDOT, which no path takes.
-//! Each position here is the one ldh_grammar_check reports; a dot that
+//! A dot with a space before it in a path (review rv9, F4): refused at the
+//! dot, since a dot that does not touch the word before is an LDOT (02 ▸
+//! Lexical rules), which no path takes. Each position here is the one the
+//! retired Lark checker reported; a dot that
 //! touches the word before with a space after it (`std. platformer`) is a
 //! path in both.
 

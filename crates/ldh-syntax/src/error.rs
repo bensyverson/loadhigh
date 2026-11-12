@@ -114,8 +114,8 @@ pub(crate) fn escape_text(text: &str) -> String {
 }
 
 /// Whether `c` shows as a visible mark or a plain space: not a control, a
-/// format character (Unicode's Cf, listed here, as `ldh_grammar_check` reads
-/// it from `unicodedata`), a line or paragraph separator, or a blank other
+/// format character (Unicode's Cf, listed here, as Python's `unicodedata`
+/// gives it), a line or paragraph separator, or a blank other
 /// than the space.
 fn prints(c: char) -> bool {
     let format = matches!(

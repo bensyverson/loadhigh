@@ -1,4 +1,4 @@
-//! Items: ldh.lark's `start` and `?item` rules.
+//! Items: the `start` and `?item` rules.
 
 use ldh_diag::{Code, Diagnostic};
 

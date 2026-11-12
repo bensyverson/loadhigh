@@ -116,7 +116,7 @@ fn a_field_read_in_a_hole_names_the_frame_it_hides() {
     assert_eq!(of(src, "L-SHADOWS-FRAME").len(), 1, "{:#?}", all(src));
 }
 
-/// `true`, `false` and `back` are literal words (02 ▸ Literals; ldh.lark
+/// `true`, `false` and `back` are literal words (02 ▸ Literals; the retired Lark grammar's
 /// `literal`), and the parser now parses `{true}` into a Literal; 03 ▸
 /// Templates: "A template shown immediately may hold any expression".
 /// expr.rs `template` still reads a simple hole's head as a name and

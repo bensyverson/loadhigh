@@ -1,11 +1,9 @@
 //! Rulings ▸ Fifty-second round 1, syntax side (question 384; plan
-//! project/2026-11-11-hard-line-plan.md), as
-//! scripts/test_ldh_grammar_fifty_second.py pins them for the Python
-//! checker: the wrapping operators `+%`, `-%` and `*%`, a wrap meant on
-//! purpose, are one token each and bind as their plain operators do, as
-//! `+|` binds with `+`; their compound forms are `+%=`, `-%=` and `*%=`. The
-//! remainder `%` and `%=` are unchanged, and `a +% b` never reads as
-//! `a + %b`.
+//! project/2026-11-11-hard-line-plan.md): the wrapping operators `+%`, `-%`
+//! and `*%`, a wrap meant on purpose, are one token each and bind as their
+//! plain operators do, as `+|` binds with `+`; their compound forms are
+//! `+%=`, `-%=` and `*%=`. The remainder `%` and `%=` are unchanged, and `a
+//! +% b` never reads as `a + %b`.
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{BinOp, Expr, Stmt};

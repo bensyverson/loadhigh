@@ -1,9 +1,8 @@
-//! Rulings ▸ Thirty-ninth round 2 (open question 95, option b), syntax side,
-//! as scripts/test_ldh_grammar_thirty_ninth.py pins them for the Python
-//! checker: a line break is allowed before `part` after a sprite's frame list
-//! and between its parts, the newline rule's one look ahead (02 ▸ Lexical
-//! rules). A `;` there is still a terminator, and a line that starts with
-//! `part` anywhere else is still refused.
+//! Rulings ▸ Thirty-ninth round 2 (open question 95, option b), syntax side:
+//! a line break is allowed before `part` after a sprite's frame list and
+//! between its parts, the newline rule's one look ahead (02 ▸ Lexical rules).
+//! A `;` there is still a terminator, and a line that starts with `part`
+//! anywhere else is still refused.
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::ItemKind;

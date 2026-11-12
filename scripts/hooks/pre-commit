@@ -59,11 +59,11 @@ fi
 echo "pre-commit: question references (scripts/question_refs.py)" >&2
 python3 -B -I scripts/question_refs.py
 
-# The prototype and analysis suites, until the Rust crates retire them
-# (project/2026-11-09-edition-1-plan.md ▸ What binds every leaf).
-echo "pre-commit: grammar checker tests (scripts/)" >&2
-uv run --no-cache --with lark==1.3.1 --with interegular==0.3.3 \
-    python -B -I -m unittest discover -s scripts
+# The analysis scripts' own tests, on plain python3. The Lark grammar checker
+# whose suites ran here under uv was retired on 2026-11-12 (rulings ▸
+# Fifty-seventh round 1); ldh-syntax is the grammar.
+echo "pre-commit: analysis script tests (scripts/)" >&2
+python3 -B -I -m unittest discover -s scripts
 
 echo "pre-commit: S2 interpreter tests (spikes/s2)" >&2
 python3 -B -I -m unittest discover -s spikes/s2 -p 'test_interp_*.py'

@@ -1,11 +1,10 @@
-//! Rulings ▸ Twenty-eighth round, as scripts/test_ldh_grammar_check.py ▸
-//! TwentyEighthRound pins it for the Python checker: `x is Fire` is
-//! D-BARE-MEMBER at the name with the fix `.Fire` (1, open question 35);
-//! one leading byte-order mark is accepted silently (3); a reserved word
-//! never ends an operand, so a `.` after one starts an implicit member, and
-//! `...` is D-RANGE-SPELLING, fixed to `..=` (5, open question 36); `struct`
-//! at an item's start is D-RECORD-SPELLING, fixed to `record` (10). Each
-//! recovers, so the rest of the file still parses.
+//! Rulings ▸ Twenty-eighth round: `x is Fire` is D-BARE-MEMBER at the name
+//! with the fix `.Fire` (1, open question 35); one leading byte-order mark is
+//! accepted silently (3); a reserved word never ends an operand, so a `.`
+//! after one starts an implicit member, and `...` is D-RANGE-SPELLING, fixed
+//! to `..=` (5, open question 36); `struct` at an item's start is
+//! D-RECORD-SPELLING, fixed to `record` (10). Each recovers, so the rest of
+//! the file still parses.
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::ItemKind;
@@ -165,21 +164,20 @@ fn struct_not_followed_by_a_name_is_a_plain_syntax_error() {
     assert_eq!(d.code, Code::Syntax);
 }
 
-// ---- table rows, as ldh.lark reads them (leaf uqoIRB's drift) --------------
+// ---- table rows (leaf uqoIRB) -----------------------------------------------
 
 const TABLE: &str = "record S { hp: u8, atk: u8, def: u8 }\ntable foes: S (hp, atk, def) {\n";
 
 #[test]
 fn a_contextual_keyword_as_a_table_cell_is_a_name() {
-    // Guard: the Python checker refused this until leaf uqoIRB.
+    // Guard: the retired Lark checker refused this until leaf uqoIRB.
     assert_parses(&format!("{TABLE}  SLIME: 12 at 2\n}}\n"));
 }
 
 #[test]
 fn a_size_in_a_table_row_is_a_number_cell_then_a_name_cell() {
-    // Lark's contextual lexer takes no SIZE where a cell goes, so `8x8`
-    // there is INT `8` and IDENT `x8` (`ldh_syntax_drift.py --seed 7
-    // --n 20000`); `0x16` stays one hex cell.
+    // No SIZE goes where a cell does, so `8x8` there is INT `8` and IDENT
+    // `x8`; `0x16` stays one hex cell.
     assert_parses(&format!("{TABLE}  SLIME: 12 5 8x8\n  BAT: 0x16 6 1\n}}\n"));
     let d = only_error(&format!("{TABLE}  SLIME: 12 (5, 8x8)\n}}\n"));
     assert_eq!(d.code, Code::Syntax);

@@ -56,7 +56,7 @@ The core is what the elaborator types and the interpreter runs. Each form has on
 - `x is .V`;
 - a spawn (a right-hand side only, 02:27) and `await` of a task call, `say`, `fade`, `menu` or `dialog` (a right-hand side or a statement, 02 `wait_expr`).
 
-**Statements** (a list checked against `scripts/ldh.lark`'s `stmt` and test statements; **Revision 1 (2026-11-12, review rv41 F6):** `break`, `continue`, the spawn statement, `play`, `music`, `anim`, `text`, `allow tear`, `suspend NAME, …`, the `await` statement and the test statements were missing):
+**Statements** (a list checked against ldh-syntax's statement parser, `crates/ldh-syntax/src/parser/stmts.rs` ▸ `stmt`, and its test statements, `parser/owner.rs` ▸ `test_stmt` (the Lark grammar these were first checked against was retired, rulings ▸ Fifty-seventh round 1); **Revision 1 (2026-11-12, review rv41 F6):** `break`, `continue`, the spawn statement, `play`, `music`, `anim`, `text`, `allow tear`, `suspend NAME, …`, the `await` statement and the test statements were missing):
 
 - `let`/`var` of one binder, and a destructuring `let` of several binders whose values are all evaluated before any binder is bound (▸ The sugar table);
 - an assignment `place = e`;

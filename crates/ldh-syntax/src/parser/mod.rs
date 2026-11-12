@@ -2,7 +2,7 @@
 //!
 //! **The newline rule.** The parser sees the significant tokens (not trivia,
 //! not `;`) and, between two of them, a *gap*. A gap holds a terminator
-//! (TERM, in ldh.lark's terms) if it holds a `;`, or a newline after a token
+//! (TERM, in the grammar's terms) if it holds a `;`, or a newline after a token
 //! that does not continue the line (02 ▸ Lexical rules). That looks only at
 //! the token before the newline, as the rule says, and collapses runs for
 //! free: a gap holds one TERM or none. The gap before the first token never
@@ -265,8 +265,8 @@ impl<'a> Parser<'a> {
     }
 
     /// Eats a `.` only where it touches the operand before it: a path's or
-    /// a place's dot. A spaced one is left for the caller's error, as
-    /// ldh.lark's postlexer retags it LDOT, which no path takes.
+    /// a place's dot. A spaced one is left for the caller's error: it is
+    /// an LDOT (02 ▸ Lexical rules), which no path takes.
     pub fn eat_touching_dot(&mut self) -> bool {
         self.dot_touches_operand() && self.eat(TokenKind::Dot)
     }
@@ -327,8 +327,8 @@ impl<'a> Parser<'a> {
     }
 
     /// Splits the current token into its first `len` bytes, as `first`, and
-    /// the rest, as `rest`: where only the shorter token can come, Lark's
-    /// contextual lexer reads it so (`>=` after a ring's size is `>` `=`).
+    /// the rest, as `rest`: where only the shorter token can come, the
+    /// grammar reads it so (`>=` after a ring's size is `>` `=`).
     pub fn split_current(&mut self, len: usize, first: TokenKind, rest: TokenKind) {
         let i = self.sig[self.pos];
         let t = self.tokens[i];

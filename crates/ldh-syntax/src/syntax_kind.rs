@@ -1,5 +1,5 @@
-//! The node kinds: one per rule of scripts/ldh.lark that the tree keeps,
-//! named after the rule.
+//! The node kinds: one per grammar rule the tree keeps, named after the
+//! rule (the rule names are the retired Lark grammar's).
 
 /// What a node is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

@@ -70,7 +70,7 @@ fn a_reserved_word_as_a_name_is_still_a_reserved_name() {
 // The builder's choice awaiting Ben (open question 114, option b): the
 // recovery covers a statement-only word written as a branch's value of an
 // if expression that is an arm's whole body, and the remedy makes the arm
-// a block. ldh_grammar_check agrees (test_ldh_grammar_arm_statement.py).
+// a block.
 
 fn looped(body: &str) -> String {
     format!(

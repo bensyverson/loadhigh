@@ -1,11 +1,10 @@
 //! `??`, the default operator (rulings ▸ Fifty-first round 12 and 16; the
 //! optional-chaining design ▸ P1 (b)): right-associative, between `.. ..=`
-//! and the comparisons, ldh.lark's `coal_expr`. An operand that is an
+//! and the comparisons, the `coal_expr` rule. An operand that is an
 //! unparenthesized arithmetic, shift or bitwise expression reads two ways,
 //! `p?.hp ?? 0 + 1` as `p?.hp ?? (0 + 1)` or `(p?.hp ?? 0) + 1`, and is
 //! D-SYNTAX showing both, at the first operator of a right operand or at
-//! the `??` after a left one, where scripts/ldh_grammar_coalesce.py refuses
-//! it after its parse.
+//! the `??` after a left one.
 
 use ldh_diag::{Code, Diagnostic};
 

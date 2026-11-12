@@ -1,4 +1,4 @@
-//! Arguments, places, paths, patterns and types: ldh.lark's `args`, `place`,
+//! Arguments, places, paths, patterns and types: the `args`, `place`,
 //! `path`, `pattern` and `type` rules.
 
 use ldh_diag::{Code, Diagnostic};

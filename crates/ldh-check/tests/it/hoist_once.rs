@@ -2,7 +2,7 @@
 //! statement, so its fix is withheld at every position where the language
 //! evaluates an expression zero times, more than once, or outside any
 //! statement (08's row; verification of c8a7d07, finding 1 and its
-//! siblings). Each position the grammar (scripts/ldh.lark) has is here, or
+//! siblings). Each position the grammar (ldh-syntax's parser) has is here, or
 //! named in the comment at the end with the test that already covers it.
 
 fn parse_ok(src: &str) -> ldh_syntax::Parse {

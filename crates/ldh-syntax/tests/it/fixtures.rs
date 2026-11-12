@@ -10,7 +10,7 @@ use ldh_diag::Diagnostic;
 use ldh_syntax::check;
 use serde_json::Value;
 
-/// Codes `scripts/ldh_grammar_check.py` raises that need more than the syntax
+/// Codes the retired Lark checker raised that need more than the syntax
 /// tree: they belong to ldh-check, so their cases are skipped here.
 const CHECKER_CODES: &[&str] = &["D-PATTERN-MISSING-PAYLOAD"];
 
@@ -157,7 +157,7 @@ fn judge(case: &Case) -> Vec<String> {
         }
     }
     for text in &case.contains {
-        // Lark's wording `unexpected `X``: an error on the token X.
+        // The Lark checker's wording `unexpected `X``: an error on the token X.
         if let Some(tok) = text
             .strip_prefix("unexpected `")
             .and_then(|t| t.strip_suffix('`'))

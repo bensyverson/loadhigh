@@ -308,7 +308,7 @@ fn same_kind(a: &Ty, b: &Ty) -> bool {
 }
 
 /// `e as T` reads `e` whole, with no parentheses: a postfix or primary
-/// expression (scripts/ldh.lark: `as` binds below postfix and unary minus,
+/// expression (02 and ldh-syntax: `as` binds below postfix and unary minus,
 /// and `!` below comparisons).
 pub(crate) fn binds_tighter_than_as(e: Expr<'_>) -> bool {
     matches!(

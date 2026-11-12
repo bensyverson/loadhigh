@@ -1,6 +1,6 @@
-//! Programs on which the parser once disagreed with scripts/ldh.lark (the
-//! review of c1e312f): each verdict here is Lark's, checked with
-//! `ldh_grammar_check.check_code`.
+//! Programs on which the parser once disagreed with the Lark grammar,
+//! `scripts/ldh.lark`, retired on 2026-11-12 (the review of c1e312f): each
+//! verdict here was Lark's, and is now the parser's own rule.
 
 use ldh_syntax::check;
 
@@ -21,7 +21,7 @@ fn assert_rejects(src: &str) {
     assert!(!error_texts(src).is_empty(), "{src:?} was accepted");
 }
 
-/// ldh.lark's lists are `"{" (m (TERM m)*)? TERM? "}"`: a TERM may stand
+/// A list is `"{" (m (TERM m)*)? TERM? "}"`: a TERM may stand
 /// alone in an empty list, but never before the first member.
 #[test]
 fn a_terminator_may_not_open_a_list() {
@@ -68,8 +68,8 @@ fn match_separators_come_between_arms() {
     }
 }
 
-/// After a ring's `INT`, only `>` can come, so Lark's contextual lexer
-/// reads `>=` there as `>` then `=`.
+/// After a ring's `INT`, only `>` can come, so `>=` there reads as `>`
+/// then `=`.
 #[test]
 fn a_ring_closer_splits_from_an_equals_sign() {
     assert_accepts("var r: ring<u8, 4>= x\n");
@@ -126,7 +126,7 @@ fn an_error_after_a_complete_power_cycle_is_not_keyword_as_name() {
 }
 
 /// A frame list recovery broke is not counted: the item gets only its
-/// syntax error, as Lark gives.
+/// syntax error.
 #[test]
 fn a_broken_animtiles_item_gets_only_its_syntax_error() {
     for src in [
@@ -143,8 +143,8 @@ fn a_broken_animtiles_item_gets_only_its_syntax_error() {
 }
 
 /// After `return` or `kill` an expression, and so a name, could stand, so a
-/// reserved word there is a reserved name, as Lark gives (from the drift
-/// report).
+/// reserved word there is a reserved name (found by the retired drift
+/// guard against the Lark grammar).
 #[test]
 fn a_reserved_word_after_return_is_a_reserved_name() {
     for (src, col) in [
@@ -161,8 +161,8 @@ fn a_reserved_word_after_return_is_a_reserved_name() {
     }
 }
 
-/// Where a list takes `TERM?` before its closer, Lark takes the TERM and
-/// errs at the token after it; so does the parser (from the drift report).
+/// Where a list takes `TERM?` before its closer, the parser takes the TERM
+/// and errs at the token after it (found by the retired drift guard).
 #[test]
 fn an_error_after_a_terminator_a_list_takes_is_at_the_next_token() {
     for (src, at) in [

@@ -1,4 +1,4 @@
-//! The lexer: tokens cover every byte, and each terminal of scripts/ldh.lark
+//! The lexer: tokens cover every byte, and each terminal of the grammar
 //! lexes as one token.
 
 use ldh_syntax::{LexErrorKind, TokenKind as K, lex};

@@ -1,4 +1,4 @@
-//! Owner bodies and test blocks: ldh.lark's `owner_body`, `?scene_decl`,
+//! Owner bodies and test blocks: the `owner_body`, `?scene_decl`,
 //! `handler`, `test_block` and `test_stmt` rules.
 
 use super::Parser;

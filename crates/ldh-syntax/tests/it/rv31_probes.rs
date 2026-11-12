@@ -1,8 +1,8 @@
 //! Review rv31 probes, syntax side: optional chaining `?.` and `??`
 //! (commit 620435f). A defect probe asserts the correct behavior and is
 //! ignored with its finding's number; the rest pin what was checked and
-//! found sound. scripts/ldh.lark gives the same accept or reject on every
-//! program here (checked by this review with the Python checker).
+//! found sound. The Lark grammar (retired 2026-11-12) gave the same accept
+//! or reject on every program here (checked by this review).
 
 use ldh_diag::Diagnostic;
 
@@ -69,8 +69,8 @@ fn rv31_coalesce_beside_unary_comparison_and_logic() {
     }
 }
 
-/// A unary operand keeps its operator in both readings (the Python
-/// checker's message drops it: scripts/ldh_grammar_coalesce.py, F10).
+/// A unary operand keeps its operator in both readings (the retired Python
+/// checker's message dropped it, F10).
 #[test]
 fn rv31_the_two_readings_keep_a_unary_operator() {
     let errs = errors(&body("x = a ?? -b + 1"));

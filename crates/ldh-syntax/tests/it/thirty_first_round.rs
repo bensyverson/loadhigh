@@ -1,7 +1,6 @@
-//! Rulings ▸ Thirty-first round and Twenty-eighth round 6, syntax side, as
-//! scripts/test_ldh_grammar_thirty_first.py pins them for the Python
-//! checker: a type may be `pool P`, a pool parameter; a top-level pool may
-//! end in `recycle`; and `sprites cycle`, optionally `keep K, K2`, is a scene
+//! Rulings ▸ Thirty-first round and Twenty-eighth round 6, syntax side: a
+//! type may be `pool P`, a pool parameter; a top-level pool may end in
+//! `recycle`; and `sprites cycle`, optionally `keep K, K2`, is a scene
 //! setting beside `map`, `hud` and `messages`. `recycle`, `sprites`, `cycle`
 //! and `keep` are contextual keywords: at an owner member's start `sprites`
 //! is the keyword and wins (D-KEYWORD-AS-NAME, as `anim`), and everywhere
@@ -160,8 +159,8 @@ fn recycle_before_the_size_is_refused() {
 
 #[test]
 fn a_reserved_word_as_a_pool_size_is_a_reserved_name() {
-    // A name may stand there (a top-level let), so the word is named, as
-    // ldh_grammar_check names it; found by the drift run's --report.
+    // A name may stand there (a top-level let), so the word is named;
+    // found by the retired drift guard.
     assert_error_at(
         "pool shots: Shot[pool] recycle\n",
         Code::ReservedName,

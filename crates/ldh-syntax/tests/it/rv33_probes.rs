@@ -32,10 +32,10 @@ fn report(src: &str) -> Vec<String> {
 
 // ---- the C-conditional look-ahead on real chains -------------------------------
 
-/// `expect within E : C` has its own `:` (ldh.lark's test_stmt), so a
-/// spaced chain in `E` is a chain: scripts/ldh_grammar_check.py accepts
-/// this program, and ldh-syntax gives D-COND-SPELLING (a drift, and a
-/// false refusal of a correct test).
+/// `expect within E : C` has its own `:` (the test_stmt rule), so a
+/// spaced chain in `E` is a chain: the retired Lark checker accepted this
+/// program, and ldh-syntax gave D-COND-SPELLING (a drift, and a false
+/// refusal of a correct test).
 #[test]
 
 fn a_spaced_chain_before_expect_withins_colon_is_a_chain() {
@@ -43,8 +43,8 @@ fn a_spaced_chain_before_expect_withins_colon_is_a_chain() {
     assert_eq!(report(src), Vec::<String>::new());
 }
 
-/// An array rule's upper bound is followed by its own `:` (ldh.lark's
-/// array_rule): the Python checker accepts, ldh-syntax refuses with
+/// An array rule's upper bound is followed by its own `:` (the
+/// array_rule rule): the retired Lark checker accepted, ldh-syntax refused with
 /// "unexpected `?.`; expected `:`".
 #[test]
 
@@ -103,8 +103,7 @@ fn a_mix_split_by_another_level_is_accepted() {
 }
 
 /// Sound: the Rust message keeps a leading `~` and a cast in both
-/// readings (the Python one dropped the `~`, rv33 F6, fixed in
-/// scripts/ldh_grammar_bitmix.py).
+/// readings (the retired Python checker's dropped the `~`, rv33 F6).
 #[test]
 fn a_mixs_readings_keep_a_unary_operand_whole() {
     let r = report(&body("x = ~a & b | c"));

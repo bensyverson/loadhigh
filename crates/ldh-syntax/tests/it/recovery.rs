@@ -125,7 +125,7 @@ fn both_foreign_conditionals_are_fixed_to_if_else() {
     }
 }
 
-/// Regression (found by scripts/ldh_syntax_drift.py): a conditional cut
+/// Regression (found by the retired drift guard): a conditional cut
 /// short before its condition panicked reading the condition's text.
 #[test]
 fn a_conditional_cut_short_is_a_plain_error() {
@@ -134,15 +134,15 @@ fn a_conditional_cut_short_is_a_plain_error() {
     }
 }
 
-/// Regressions (found by scripts/ldh_syntax_drift.py): a newline after `.`
-/// or after a sprite override's target is a terminator, as in Lark.
+/// Regressions (found by the retired drift guard): a newline after `.`
+/// or after a sprite override's target is a terminator.
 #[test]
 fn a_newline_after_a_dot_or_an_override_target_ends_the_line() {
     assert!(!errors("fn level() -> map { return Level.\nmap }\n").is_empty());
     assert!(!errors("sprite s 8x8 from \"a.png\" dmg\n \"b.png\" (f)\n").is_empty());
 }
 
-/// Regression (found by scripts/ldh_syntax_drift.py): ldh.lark's CHAR
+/// Regression (found by the retired drift guard): CHAR
 /// takes any character but `'` and `\` between the quotes, a newline too.
 #[test]
 fn a_character_literal_may_hold_a_newline() {
@@ -194,7 +194,7 @@ fn a_chain_of_conditionals_groups_to_the_right() {
 
 /// Only an if-block (or a `let` whose value ends in one) takes an `else`,
 /// and only `race` and `par` take a `with`: elsewhere the word starting the
-/// line is still D-ELSE-ON-NEW-LINE, as the Python checker says, but
+/// line is still D-ELSE-ON-NEW-LINE, but
 /// joining it to the `}` would not make the program right.
 #[test]
 fn else_on_a_new_line_is_fixed_only_where_it_can_follow() {

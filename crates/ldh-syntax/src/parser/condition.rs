@@ -1,4 +1,4 @@
-//! Conditions: ldh.lark's `if_stmt`, `guard_stmt` and `cond` (rulings ▸
+//! Conditions: the `if_stmt`, `guard_stmt` and `cond` (rulings ▸
 //! Forty-seventh round 8, 9 and 13). A condition is clauses separated by
 //! commas, each a direct child of its statement's node: a test is its
 //! expression, `let PATTERN = e` a `LetClause` and `let NAME` an
@@ -95,8 +95,8 @@ fn clause(p: &mut Parser) -> bool {
 }
 
 /// At `let NAME` that goes on as no pattern: not `=`, `.` or `(` next, and
-/// a word no pattern takes as a keyword (`_`, `none`, …), as ldh.lark's
-/// `let_unwrap: "let" IDENT` reads it.
+/// a word no pattern takes as a keyword (`_`, `none`, …), as
+/// `let_unwrap: "let" IDENT` reads it (02 ▸ Conditions).
 fn unwraps(p: &Parser) -> bool {
     p.nth(1) == Some(T::Ident)
         && !p.nth_term(1)

@@ -1,10 +1,9 @@
-//! Rulings ▸ Twenty-fifth round 1 (2026-11-09; leaf 4iXlod), as
-//! scripts/test_ldh_grammar_check.py ▸ TwentyFifthRound pins it for the
-//! Python checker: an enum member or union variant is written `.name` where
-//! its type comes from context, or `Type.name` anywhere, in an expression and
-//! in a pattern; a bare name in a pattern binds. `is` takes a variant the
-//! same two ways (open question 35), and a `.` that touches no operand before
-//! it starts an implicit member, never a field access (open question 36).
+//! Rulings ▸ Twenty-fifth round 1 (2026-11-09; leaf 4iXlod): an enum member
+//! or union variant is written `.name` where its type comes from context, or
+//! `Type.name` anywhere, in an expression and in a pattern; a bare name in a
+//! pattern binds. `is` takes a variant the same two ways (open question 35),
+//! and a `.` that touches no operand before it starts an implicit member,
+//! never a field access (open question 36).
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{Expr, ItemKind, PatternShape, Stmt};

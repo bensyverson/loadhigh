@@ -1,12 +1,10 @@
 //! Rulings ▸ Fifty-first round 12 and 16, syntax side (optional chaining,
-//! project/2026-11-11-optional-chaining-design.md ▸ P1), as
-//! scripts/test_ldh_grammar_fifty_first.py pins them for the Python
-//! checker: `?.` is one token after a postfix expression, followed by a
-//! name, and the postfix operators go on after it; `??` is binary,
-//! right-associative, below `.. ..=` and above the comparisons, and an
-//! unparenthesized arithmetic, shift or bitwise operand of it is refused
-//! with both readings shown. A chain may be assigned and called. The views
-//! tell `?.` from `.` and show `??`.
+//! project/2026-11-11-optional-chaining-design.md ▸ P1): `?.` is one token
+//! after a postfix expression, followed by a name, and the postfix operators
+//! go on after it; `??` is binary, right-associative, below `.. ..=` and
+//! above the comparisons, and an unparenthesized arithmetic, shift or bitwise
+//! operand of it is refused with both readings shown. A chain may be assigned
+//! and called. The views tell `?.` from `.` and show `??`.
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{Expr, PlaceSeg, Stmt};

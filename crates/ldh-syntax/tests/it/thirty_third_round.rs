@@ -1,9 +1,8 @@
-//! Rulings ▸ Thirty-third round 1 (open question 69), syntax side, as
-//! scripts/test_ldh_grammar_thirty_third.py pins it for the Python checker:
-//! an array may be written as a rule, `[for NAME in A..B: EXPR]`, wherever
-//! an array literal may stand. The name is one identifier, the range is
-//! `A..B` (never `..=`), and a line break may come before the `]`. Where a
-//! rule may stand and what its expression may read is ldh-check's rule.
+//! Rulings ▸ Thirty-third round 1 (open question 69), syntax side: an array
+//! may be written as a rule, `[for NAME in A..B: EXPR]`, wherever an array
+//! literal may stand. The name is one identifier, the range is `A..B` (never
+//! `..=`), and a line break may come before the `]`. Where a rule may stand
+//! and what its expression may read is ldh-check's rule.
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::Expr;

@@ -1,10 +1,8 @@
-//! Rulings ▸ Fifty-second round 6 (question 390 (a)), syntax side, as
-//! scripts/test_ldh_grammar_bitmix.py pins them for the Python checker:
-//! `&`, `^` and `|` share one level and associate left; an unparenthesized
-//! mix of two different ones (`a & b | c`) is D-SYNTAX at the first
-//! operator that differs from those before it, the message showing both
-//! readings. A chain of one operator, and a mix whose operands are
-//! parenthesized, are fine.
+//! Rulings ▸ Fifty-second round 6 (question 390 (a)), syntax side: `&`, `^`
+//! and `|` share one level and associate left; an unparenthesized mix of two
+//! different ones (`a & b | c`) is D-SYNTAX at the first operator that
+//! differs from those before it, the message showing both readings. A chain
+//! of one operator, and a mix whose operands are parenthesized, are fine.
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::check;
@@ -103,8 +101,8 @@ fn a_mix_in_a_condition_and_a_template_hole_is_refused() {
     );
 }
 
-/// The message is the Python checker's, word for word (fixtures/ compare
-/// them).
+/// The message is the retired Python checker's, word for word (fixtures/
+/// compare them).
 #[test]
 fn the_message_matches_the_python_checkers() {
     let d = refused_at(&body("x = a & b | c"), (2, 13));

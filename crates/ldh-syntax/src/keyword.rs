@@ -17,8 +17,7 @@ pub fn is_reserved(word: &str) -> bool {
 }
 
 /// The reserved words that start a statement and never an expression, so
-/// one where a match arm's body stands is D-STATEMENT-IN-ARM, not a name
-/// (ldh_grammar_check.py's STATEMENT_ONLY holds the same words).
+/// one where a match arm's body stands is D-STATEMENT-IN-ARM, not a name.
 pub const STATEMENT_ONLY: &[&str] = &[
     "break", "continue", "cut", "emit", "for", "goto", "guard", "kill", "let", "loop", "music",
     "par", "play", "race", "repeat", "return", "suspend", "text", "var", "wait", "while", "yield",
@@ -99,7 +98,7 @@ pub fn keyword_construct(context: KeywordContext, word: &str) -> Option<&'static
 /// own field (01 ▸ Actor body), which the anim statement sets.
 pub const ANIM_ASSIGNED: &str = "to set the actor's animation write anim NAME, without =; a variable of your own needs another name";
 
-/// The `gb` target's registers (ldh.lark's REG).
+/// The `gb` target's registers (the REG terminal).
 pub const REGISTERS: &[&str] = &["hl", "de", "bc", "a", "b", "c", "d", "e", "h", "l"];
 
 #[cfg(test)]

@@ -1,8 +1,7 @@
-//! Rulings ▸ Twenty-ninth round, syntax side, as
-//! scripts/test_ldh_grammar_twenty_ninth.py pins it for the Python checker:
-//! a table row's cell may be `.member` (1, open question 40); the test
-//! statement that loads a save is `sav "file"`, and `sram "file"` in a test
-//! is D-SAV-SPELLING, fixed to `sav` (6, open question 56).
+//! Rulings ▸ Twenty-ninth round, syntax side: a table row's cell may be
+//! `.member` (1, open question 40); the test statement that loads a save is
+//! `sav "file"`, and `sram "file"` in a test is D-SAV-SPELLING, fixed to
+//! `sav` (6, open question 56).
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::check;

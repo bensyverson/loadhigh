@@ -56,11 +56,7 @@ gbcli never reports Up with Down or Right with Left: it masks Down under Up and 
 
 ## 2026-11-08 — `python -I -m unittest <module>` cannot find `scripts/` tests
 
-Under `-I` the current directory is not on `sys.path`, so `python -I -m unittest test_ldh_grammar_check` (or a dotted path) fails to import even from inside `scripts/`. Run one class with `python -I -m unittest discover -s scripts -k TwelfthRound`, which puts `scripts/` on the path itself.
-
-## 2026-11-08 — the system `python3` has no lark, so the grammar suite errors
-
-`python3 -B -I -m unittest discover -s scripts` runs 38 tests with 14 errors (`No module named 'lark'`), which reads like a broken suite. Run it as the test file's docstring says, through uv: `uv run --no-cache --with lark==1.3.1 --with interegular==0.3.3 python -B -I -m unittest discover -s scripts` (104 tests on 2026-11-08).
+Under `-I` the current directory is not on `sys.path`, so `python -I -m unittest test_freeze_fixtures` (or a dotted path) fails to import even from inside `scripts/`. Run one class with `python -I -m unittest discover -s scripts -k WriteSyntax`, which puts `scripts/` on the path itself.
 
 ## 2026-11-09 — The Write tool can turn a `\u` escape into its character
 
@@ -76,11 +72,11 @@ The release binary at `../gbcli/target/release/gbcli` was built on 2026-11-07 an
 
 ## 2026-11-09 — `job issue` has no issue-tree root here, and fixtures are named by design-doc line
 
-`job issue` fails with "no issue-tree root in this database": found work is filed as an ordinary leaf under the tree it belongs to (`job add <parent> … --found-in <id>`), so a brief must not tell an agent to run `job issue`; have it leave the finding as a `job note` on its leaf. Separately, `fixtures/parse/design/*.L<line>.ldh` are named by the line of their block in the design part, so any edit above a block renames fixtures: after integrating design edits, re-run `uv run --no-cache scripts/freeze_fixtures.py syntax` on main rather than trusting an agent's re-freeze from an older base. And the pre-commit hook prints about 400 lines: send a commit's output to a scratch file (`git commit … > file 2>&1; echo $?`), never to the conversation.
+`job issue` fails with "no issue-tree root in this database": found work is filed as an ordinary leaf under the tree it belongs to (`job add <parent> … --found-in <id>`), so a brief must not tell an agent to run `job issue`; have it leave the finding as a `job note` on its leaf. Separately, `fixtures/parse/design/*.L<line>.ldh` are named by the line of their block in the design part, so any edit above a block renames fixtures: after integrating design edits, re-run `python3 -B -I scripts/freeze_fixtures.py syntax` on main rather than trusting an agent's re-freeze from an older base (`scripts/test_freeze_fixtures.py` ▸ `DesignFixturesAreCurrent` fails the gate while they are stale). And the pre-commit hook prints about 400 lines: send a commit's output to a scratch file (`git commit … > file 2>&1; echo $?`), never to the conversation.
 
-## 2026-11-09 — The drift test needs a name filter, and parallel agents collide on revision numbers
+## 2026-11-09 — Parallel agents collide on revision numbers
 
-`LDH_DRIFT_CASES=<file> cargo test -p ldh-syntax --test it -- --ignored` also runs the `--report` test, which panics without `LDH_DRIFT_RUST`; use `-- --ignored drift::the_parser_accepts`. Separately, two agents editing one design part in parallel each took the next "Revision N" (03, 07, 08 all got two Revision 20s on 2026-11-09), and two agents adding a help code page each bumped `examples_check`'s page count to the same number; give each agent a revision number per part in the brief, or renumber at integration.
+Two agents editing one design part in parallel each took the next "Revision N" (03, 07, 08 all got two Revision 20s on 2026-11-09), and two agents adding a help code page each bumped `examples_check`'s page count to the same number; give each agent a revision number per part in the brief, or renumber at integration.
 
 ## 2026-11-09 — A ruling can be ruled and not yet in the design parts
 
@@ -88,7 +84,7 @@ A round of rulings can sit in the rulings log for a day before a leaf applies it
 
 ## 2026-11-10 — A clean `ldh check` proves parsing and names, not types; a new kernel's example checks only joined to its kernel
 
-The racer's designer seeded six type errors (a `bool` set to 3 through a pool member, a missing `&`, a `px` stored in a `u16`, an array length mismatch, a third index on a two-level array, `* line` in a band) and `ldh check` passed all of them: `Unknown` absorbs what leaf `Y4AjbJ` has not built. So "the bodies check clean" in a design part means they parse and resolve. Also: `use std.<new module>` is D-UNKNOWN-NAME until ldh-std embeds it, so check an example concatenated with its kernel; `actor X: racer.Rival` (a qualified protocol) is a syntax error, write `use std.racer { Rival }`; a local named `line` is D-SHADOWS-BUILTIN; and `scripts/ldh_grammar_check.py` takes a `.md` path and checks its `ldh` blocks.
+The racer's designer seeded six type errors (a `bool` set to 3 through a pool member, a missing `&`, a `px` stored in a `u16`, an array length mismatch, a third index on a two-level array, `* line` in a band) and `ldh check` passed all of them: `Unknown` absorbs what leaf `Y4AjbJ` has not built. So "the bodies check clean" in a design part means they parse and resolve. Also: `use std.<new module>` is D-UNKNOWN-NAME until ldh-std embeds it, so check an example concatenated with its kernel; `actor X: racer.Rival` (a qualified protocol) is a syntax error, write `use std.racer { Rival }`; and a local named `line` is D-SHADOWS-BUILTIN.
 
 ## 2026-11-10 — More `ldh check` blind spots, and reserved words that bite natural names
 
@@ -129,10 +125,6 @@ A help code page under `crates/ldh-help/text/codes/` must also be listed in `cra
 ## 2026-11-10 — rule: `contextfill` inside a subagent can report the parent's fill
 
 `harness.md` ▸ Your context fill says a subagent reads its own fill with `contextfill`. Three agents this session (twenty-second) saw the main session's figure, unchanged across many calls, and could not find their 40% line. Until the tool or the rule is fixed, give a brief a second stop rule in tool calls (about 250), and read each agent's real fill from its completion notice.
-
-## 2026-11-10 — A hole parsed from `expr` can be a lark Token; the drift sample's random junk rarely lands where you need it
-
-In `scripts/ldh_grammar_check.py`, `_parse(parser, "score", "expr")` returns a bare `Token`, not a `Tree`, for a hole holding one name or number, so a post-parse rule run on it (`find_data`) raises AttributeError, which the drift script counts as a rejection: 53 false disagreements. Separately, a body added to `HOLE_JUNK` in `scripts/ldh_syntax_drift.py` was drawn into 0 of 2148 default-sample programs where it mattered (`{map}` outside a scene); a construct the drift test must see goes in a deterministic list (`HOLE_BODIES`), not the random junk.
 
 ## 2026-11-11 — ldh-check resolves a written type in two places
 
@@ -180,11 +172,7 @@ The entry of 2026-11-08 names heredocs holding `$`; in leaf `mPaBV2` `cat >> fil
 
 ## 2026-11-11 — std/sound.ldh and 05-kernel-sequencer.md's module blocks are tied byte for byte
 
-`crates/ldh-std/tests/it/design_blocks.rs` fails unless each std module's source equals its block in the design part, so a new checker refusal that touches std (leaf `Y9BjfP`: `0x11 << n`) means editing both, then re-freezing `fixtures/parse/design` on main (`uv run --no-cache scripts/freeze_fixtures.py syntax`). A brief that says "do not edit design blocks" must except these. `fixtures/parse/s4/*.ldh` are exact copies of `spikes/s4/*.ldh` the same way.
-
-## 2026-11-11 — A new grammar suite grows the fixtures
-
-`scripts/freeze_fixtures.py syntax` records every `check_code` call of every `scripts/test_ldh_grammar_*.py` suite as a fixture, so adding a suite adds fixtures (leaf `5cLxUf`: 23 parse programs and 35 checker cases; leaf `PLzGzc`: 6 and 12) and fails `crates/ldh-syntax/tests/it/fixtures.rs` on its two hard-coded counts until they are raised; a refusal's Python message lists the terminals Lark expected, so a new terminal (`QDOT`) also rewrites an unrelated fixture's message. And `python -I scripts/ldh_grammar_check.py FILE` fails with `No module named 'ldh_grammar_blocks'`, since `-I` drops the script's folder from the path: run it without `-I`, as the docstring does.
+`crates/ldh-std/tests/it/design_blocks.rs` fails unless each std module's source equals its block in the design part, so a new checker refusal that touches std (leaf `Y9BjfP`: `0x11 << n`) means editing both, then re-freezing `fixtures/parse/design` on main (`python3 -B -I scripts/freeze_fixtures.py syntax`). A brief that says "do not edit design blocks" must except these. `fixtures/parse/s4/*.ldh` are exact copies of `spikes/s4/*.ldh` the same way.
 
 ## 2026-11-11 — A field read through a `Kind?` types Unknown; a test's `set` place was never typed
 

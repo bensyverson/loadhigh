@@ -305,11 +305,11 @@ impl Parser<'_> {
     }
 
     /// A TERM-separated list of members up to `close` (not eaten), as
-    /// ldh.lark's `(m (TERM m)*)? TERM? close`.
+    /// `(m (TERM m)*)? TERM? close`.
     /// `None` for the file's top level, which ends only at the end.
     pub fn term_list(&mut self, close: Option<TokenKind>, mut member: impl FnMut(&mut Self)) {
         let at_close = |p: &Self| close.is_some_and(|c| p.at(c));
-        // Lark's lists take a TERM before the closer but not after the
+        // A list takes a TERM before the closer but not after the
         // opener: `{;}` is a list, `{; x}` is not.
         if close.is_some() && self.at_term() && self.nth(0).is_some_and(|k| Some(k) != close) {
             self.stray("the first member or a closing bracket");
@@ -362,8 +362,7 @@ impl Parser<'_> {
             }
         }
         // The list takes a TERM before `close`, so a TERM here is taken
-        // whatever follows, and a wrong token after it is the error, as in
-        // Lark. Not after a member that went wrong: recovery skips to the
+        // whatever follows, and a wrong token after it is the error. Not after a member that went wrong: recovery skips to the
         // TERM.
         if trailing && !self.panicking {
             self.eat_term();

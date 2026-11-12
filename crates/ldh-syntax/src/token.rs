@@ -1,5 +1,6 @@
-//! The tokens: one per terminal of scripts/ldh.lark, plus the trivia the
-//! Lark grammar ignores (whitespace, newlines, comments), which the CST keeps.
+//! The tokens: one per terminal of the grammar (named after the retired Lark
+//! grammar's terminals), plus the trivia (whitespace, newlines, comments),
+//! which the CST keeps.
 
 /// What a token is. Every word, keyword or not, lexes as [`TokenKind::Ident`]:
 /// whether `at` or `start` is a keyword depends on where it stands, which

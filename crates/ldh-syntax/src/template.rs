@@ -6,7 +6,6 @@
 //! it, so an `if` expression's braces stand inside one; its format starts
 //! at the first `:` outside any bracket. The parser (parser/template.rs)
 //! parses what lies between with the ordinary expression parser.
-//! ldh_grammar_check's `template_pieces` reads a literal the same way.
 
 /// A piece of a string literal's body, by byte offsets into the file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

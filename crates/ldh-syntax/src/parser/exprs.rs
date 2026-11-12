@@ -1,4 +1,4 @@
-//! Expressions: ldh.lark's `?expr` chain and `rhs`, with the recoveries
+//! Expressions: the `?expr` chain and `rhs`, with the recoveries
 //! 02 ▸ Notes names for `and`/`or`/`not` (D-LOGIC-SPELLING) and the Python
 //! and C conditionals (D-COND-SPELLING, in conditional.rs).
 

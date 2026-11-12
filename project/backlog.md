@@ -64,6 +64,8 @@ Format: one dated H2 per entry, a headline, then what it is, why it's parked, an
 
 **What:** a tree-sitter grammar for LoadHigh, for editor highlighting and structural navigation. **Why parked:** the executable grammar is Lark (`scripts/ldh.lark`), chosen because it reads like EBNF, parses ambiguous drafts and reports LALR conflicts; tree-sitter would need a hand-written C scanner for newline termination. Ruled (rulings ▸ Tooling). **Un-park when:** people edit LoadHigh in editors often enough to want highlighting, after edition 1 ships.
 
+> **Correction (2026-11-12):** the Lark grammar was retired (rulings ▸ Fifty-seventh round 1); the normative grammar is now the Rust parser, `crates/ldh-syntax`, which a tree-sitter grammar would have to match instead.
+
 ## 2026-11-07 — An LIR-level evaluator for oracle bisection
 
 **What:** a small evaluator over LIR used only to localize a divergence between the typed-AST interpreter and the ROM (which side of the lowering is wrong). **Why parked:** ruled (rulings ▸ 1): the interpreter runs the typed source; an LIR aid comes only if mismatches prove hard to localize. **Un-park when:** S0 or S2 reports a divergence that took more than a session to localize (risk R20).

@@ -2,27 +2,29 @@
 
 The spikes' outputs, frozen as data the Rust crates must reproduce (rulings ▸ Twentieth round 2; [edition-1 plan](../project/2026-11-09-edition-1-plan.md) ▸ build order 1). Everything here is data: no Python is called from Rust. `crates/ldh/tests/fixtures.rs` checks that each set is present, non-empty and well-formed, and that `MANIFEST.json` agrees with what is on disk; each crate adds the assertions about what it computes (parse, diagnose, interpret) once it exists.
 
-First frozen on 2026-11-09 from base commit `90e5964`. Everything except this README and [`programs/`](#programs--the-traced-programs-as-ldh-source) is written by one command, run from the repo root:
+First frozen on 2026-11-09 from base commit `90e5964`. `parse/s4/`, `parse/design/` and `traces/` are written by one command, run from the repo root with plain `python3` (no third-party packages):
 
 ```
-uv run --no-cache scripts/freeze_fixtures.py          # all sets
-uv run --no-cache scripts/freeze_fixtures.py syntax   # parse/ and diagnostics/ only (needs lark, which uv supplies)
-uv run --no-cache scripts/freeze_fixtures.py traces   # traces/ only
+python3 -B -I scripts/freeze_fixtures.py          # all sets
+python3 -B -I scripts/freeze_fixtures.py syntax   # parse/s4/ and parse/design/ only
+python3 -B -I scripts/freeze_fixtures.py traces   # traces/ only
 ```
 
-Each run deletes the set's directory and writes it afresh, so a renamed test or a moved design block leaves no stale file. Re-run it after any change to `scripts/ldh.lark`, `scripts/ldh_grammar_check.py`, `scripts/test_ldh_grammar_*.py`, a design part's `ldh` blocks, the S4 corpus, S6's error programs, or the S2 interpreter, and review the diff: a changed fixture is a changed expectation.
+Each run deletes the set's directory and writes it afresh, so a moved design block leaves no stale file. Re-run it after any change to a design part's `ldh` blocks (or anything above one, since a block is named by its line), the S4 corpus, or the S2 interpreter, and review the diff: a changed fixture is a changed expectation. `scripts/test_freeze_fixtures.py` ▸ `DesignFixturesAreCurrent`, in the gate, fails while `parse/design/` differs from the design parts.
 
-**Counts live in [`MANIFEST.json`](MANIFEST.json)**, which the extractor writes: programs per parse set; per diagnostic set, how many cases assert a code, a full position, a line only or no position, with the stems of each kind; each trace's ticks, the spike's own length, its size in bytes, its ROM and whether that ROM agrees; and the numeric vectors by kind. This README carries no counts, so a re-run leaves nothing to edit by hand.
+**Static sets.** `parse/checker/`, `diagnostics/checker/` and `diagnostics/s6/` are not rewritten by any command. The first two were recorded from the Lark grammar checker's test suites (`scripts/ldh.lark`, `scripts/ldh_grammar_check.py`, `scripts/test_ldh_grammar_*.py`), and `diagnostics/s6/`'s `checker_message` is that checker's output; the checker and its suites were retired on 2026-11-12 (rulings ▸ Fifty-seventh round 1), when ldh-syntax became the only grammar, so these sets are frozen data from then on: edit a case by hand if an expectation changes, and keep `MANIFEST.json`'s counts in step (`crates/ldh/tests/it/fixtures.rs` checks them). The descriptions of how they were made, below, are history; the sets are as they stood at commit `e1483fa`, the last with the checker.
+
+**Counts live in [`MANIFEST.json`](MANIFEST.json)**, which the extractor writes (its `parse` and `traces` sections; `diagnostics` is static with its sets): programs per parse set; per diagnostic set, how many cases assert a code, a full position, a line only or no position, with the stems of each kind; each trace's ticks, the spike's own length, its size in bytes, its ROM and whether that ROM agrees; and the numeric vectors by kind. This README carries no counts, so a re-run leaves nothing to edit by hand.
 
 ## parse/ — programs that must parse
 
-One `.ldh` per program, each checked with `ldh_grammar_check.check_code` before it is frozen (a program that fails is printed, left out, and the run exits 1).
+One `.ldh` per program. The freeze writes `s4/` and `design/` without parsing them, then runs `cargo test -p ldh-syntax --test it fixtures::every_parse_program_parses_and_reprints_byte_for_byte`, which parses and reprints every program under `parse/`; if a program fails, its test output is printed and the run exits 1 (before 2026-11-12 the Lark checker vetted each one and left a failing one out).
 
 | set | source |
 |---|---|
 | `parse/s4/` | `spikes/s4/*.ldh`, the S4 corpus, byte for byte |
 | `parse/design/` | every fenced `ldh` block in `project/design/*.md`, dedented to its fence; named `<part>.L<line>`, the Markdown line of the block's first code line |
-| `parse/checker/` | every `check_code` input in `scripts/test_ldh_grammar_*.py` that its test expects to pass; named as below |
+| `parse/checker/` | static: every `check_code` input in the retired `scripts/test_ldh_grammar_*.py` that its test expected to pass; named as below |
 
 These only parse: S4's programs are also meant to check clean (plan ▸ `ldh check`), the design blocks are fragments that may not.
 
@@ -32,7 +34,7 @@ One `.ldh` per case, with a `.json` sidecar of the same stem holding what it mus
 
 ### diagnostics/checker/
 
-Every `check_code` input in `scripts/test_ldh_grammar_*.py` (each test file there; a case's `source` names its file) that its test expects to fail. The extractor runs those suites with `check_code` wrapped and records exactly what each test asserted about the message it got (the suite must pass, or nothing is frozen). A stem is `<TestClass>.<test name without test_>`, with `.1`, `.2` … when one test made several calls.
+Static since 2026-11-12. Every `check_code` input in the retired `scripts/test_ldh_grammar_*.py` (a case's `source` names its file) that its test expected to fail. The extractor ran those suites with `check_code` wrapped and recorded exactly what each test asserted about the message it got. A stem is `<TestClass>.<test name without test_>`, with `.1`, `.2` … when one test made several calls.
 
 ```json
 {
@@ -50,11 +52,11 @@ Every `check_code` input in `scripts/test_ldh_grammar_*.py` (each test file ther
 - `code`: the `D-` code the test asserted, or null when it asserted none (a test such as `self.bad("pool s: Shot[MAX + 1]\n")` asserts only that the input fails; the checker names such an error D-SYNTAX since rulings ▸ Twenty-third round 4, but the case does not assert it). `MANIFEST.json` ▸ `diagnostics.checker.no_code_cases` lists them.
 - `line`, `column`: the position the test asserted, 1-based, or null. Many tests assert no position (`no_position_cases`), and some assert the line only, as `err.startswith("2:")` does (`line_only_cases`), so their `column` is null.
 - `contains`, `lacks`: the other substrings the test asserted present or absent. Some cases assert the Lark checker's own wording (``unexpected `win` ``) or a message fragment (`asm p has two gb bodies`) and no code; a Rust checker reproduces their meaning, not necessarily their text, which is 08's to fix.
-- `checker_message`: what `ldh_grammar_check.py` printed, for reference only. It is not asserted, and a Rust crate is not expected to match it.
+- `checker_message`: what the retired `ldh_grammar_check.py` printed, for reference only. It is not asserted, and a Rust crate is not expected to match it.
 
 ### diagnostics/s6/
 
-`spikes/s6/errors/*.ldh`, each with the finding [`spikes/s6/diagnostics.md`](../spikes/s6/diagnostics.md) ▸ The ten programs, rendered gives it: `code`, `line`, `column`, `item` (the enclosing item), `message`, `remedy`, and `fix` (`ldh fix`'s edit as rendered there, or null), plus `checker_message`, what `ldh_grammar_check.py` says of the file, null for a file that parses (its error is a type or effect error no Python tool checks). `MANIFEST.json` ▸ `diagnostics.s6` names the files that parse and those whose checker message carries the expected code; the others fail with D-SYNTAX where S6 expects a coded recovery. [`spikes/s6/errors/KEY.md`](../spikes/s6/errors/KEY.md) has the expected fixes.
+`spikes/s6/errors/*.ldh`, each with the finding [`spikes/s6/diagnostics.md`](../spikes/s6/diagnostics.md) ▸ The ten programs, rendered gives it: `code`, `line`, `column`, `item` (the enclosing item), `message`, `remedy`, and `fix` (`ldh fix`'s edit as rendered there, or null), plus `checker_message`, what the retired `ldh_grammar_check.py` said of the file, null for a file that parses (its error is a type or effect error no Python tool checks). `MANIFEST.json` ▸ `diagnostics.s6` names the files that parse and those whose checker message carries the expected code; the others fail with D-SYNTAX where S6 expects a coded recovery. [`spikes/s6/errors/KEY.md`](../spikes/s6/errors/KEY.md) has the expected fixes.
 
 ## traces/ — the interpreter's traces
 
@@ -83,7 +85,7 @@ The `arith` and `mixed-types` vectors are the hard line's (rulings ▸ Fifty-sec
 
 ## programs/ — the traced programs as .ldh source
 
-One `.ldh` per distinct `program` a `traces/*/case.json` names, `programs/<program>.ldh`, written by hand on 2026-11-09 (leaf `l3pgqW`), not by the extractor: `scripts/freeze_fixtures.py` deletes and rewrites only `parse/`, `diagnostics/` and `traces/` (its `fresh()` calls), and its `MANIFEST.json` update keeps sections it does not write, so this directory and its absence from the manifest are both safe across a re-run. Each file is a statement-for-statement transcription of its Python AST in `spikes/s2/programs.py` or `plat_program.py`, and its header says where the source had to differ from the AST and why (a reserved event name, a corpus form the AST has no shape for). These are the interpreter's inputs: stage 3 is done when each reproduces its traces byte for byte ([stage-3 plan](../project/2026-11-09-stage-3-plan.md)).
+One `.ldh` per distinct `program` a `traces/*/case.json` names, `programs/<program>.ldh`, written by hand on 2026-11-09 (leaf `l3pgqW`), not by the extractor: `scripts/freeze_fixtures.py` deletes and rewrites only `parse/s4/`, `parse/design/` and `traces/` (its `fresh()` calls), and its `MANIFEST.json` update keeps sections it does not write, so this directory and its absence from the manifest are both safe across a re-run. Each file is a statement-for-statement transcription of its Python AST in `spikes/s2/programs.py` or `plat_program.py`, and its header says where the source had to differ from the AST and why (a reserved event name, a corpus form the AST has no shape for). These are the interpreter's inputs: stage 3 is done when each reproduces its traces byte for byte ([stage-3 plan](../project/2026-11-09-stage-3-plan.md)).
 
 - `pong.ldh` is `spikes/s4/pong.ldh`'s program without its tests; `plat.ldh` is `spikes/s4/platformer.ldh`'s with walker 0 moved to the cell S7's ROM places it, and holds `spikes/s2/plat_tests.py`'s F1–F8 as `test` blocks. It reaches the platformer kernel with `use std.platformer`; the kernel's source is `crates/ldh-std/std/platformer.ldh` (05 ▸ std.platformer ▸ The bodies), not a copy here.
 - `r19-scenes.ldh` serves the `r19-scenes` and `r19-sw` cases, and `r19-start.ldh` serves `r19-start` and `r19-start2`.

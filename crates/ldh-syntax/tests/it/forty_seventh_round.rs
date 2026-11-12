@@ -1,9 +1,8 @@
-//! Rulings ▸ Forty-seventh round 8, 9 and 13, syntax side, as
-//! scripts/test_ldh_grammar_forty_seventh.py pins them for the Python
-//! checker: an `if`, `else if` or `guard` condition is a list of clauses
-//! separated by commas, each `let b`, `let PATTERN = e` or a test; `guard
-//! CLAUSES else { … }` is a statement and `guard` is reserved; no comma
-//! trails the last clause. The views give each condition as typed clauses.
+//! Rulings ▸ Forty-seventh round 8, 9 and 13, syntax side: an `if`, `else if`
+//! or `guard` condition is a list of clauses separated by commas, each `let
+//! b`, `let PATTERN = e` or a test; `guard CLAUSES else { … }` is a statement
+//! and `guard` is reserved; no comma trails the last clause. The views give
+//! each condition as typed clauses.
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{Clause, Stmt};

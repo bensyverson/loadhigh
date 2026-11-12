@@ -1,12 +1,9 @@
-//! Rulings ▸ Thirty-seventh round 1 to 3, syntax side, as
-//! scripts/test_ldh_grammar_thirty_seventh.py pins them for the Python
-//! checker: `goto X seamless fade N`, where `fade` and an integer follow
-//! `seamless` only; and a sprite's parts after its frame list (on its line
-//! until the thirty-ninth round allowed a break before each,
-//! thirty_ninth_round.rs), the first with no `from` and every later one with
-//! one. `part` is
-//! contextual: a keyword only there. What a part may be named is ldh-check's
-//! rule, not the parser's.
+//! Rulings ▸ Thirty-seventh round 1 to 3, syntax side: `goto X seamless fade
+//! N`, where `fade` and an integer follow `seamless` only; and a sprite's
+//! parts after its frame list (on its line until the thirty-ninth round
+//! allowed a break before each, thirty_ninth_round.rs), the first with no
+//! `from` and every later one with one. `part` is contextual: a keyword only
+//! there. What a part may be named is ldh-check's rule, not the parser's.
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{GotoStmt, ItemKind, Node};

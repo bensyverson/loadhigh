@@ -1,4 +1,4 @@
-//! The match statement: ldh.lark's `match_stmt`, `_arm_sep` and `arm`.
+//! The match statement: the `match_stmt`, `_arm_sep` and `arm`.
 
 use super::Parser;
 use super::exprs::expr;
@@ -47,7 +47,7 @@ pub(super) fn match_stmt(p: &mut Parser) {
     });
 }
 
-/// The separators before a match arm or the closing `}`: ldh.lark's
+/// The separators before a match arm or the closing `}`: the grammar's
 /// `(arm (_arm_sep arm)*)? _arm_sep? "}"` allows one after an arm, or one
 /// alone before `}`, so any other is reported (once per run) and skipped.
 fn arm_separators(p: &mut Parser, after_arm: bool) {

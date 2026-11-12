@@ -1,9 +1,7 @@
-//! Rulings ▸ Twenty-third round (2026-11-09; leaf SILAmL), as
-//! scripts/test_ldh_grammar_check.py ▸ TwentyThirdRound pins them for the
-//! Python checker, at the same positions: keywords are whole words; a
-//! contextual keyword where what it begins could start is the keyword, and
-//! written as a name there it is D-KEYWORD-AS-NAME; after a button set,
-//! `start` is the Start button; and every syntax error is a coded
+//! Rulings ▸ Twenty-third round (2026-11-09; leaf SILAmL): keywords are whole
+//! words; a contextual keyword where what it begins could start is the
+//! keyword, and written as a name there it is D-KEYWORD-AS-NAME; after a
+//! button set, `start` is the Start button; and every syntax error is a coded
 //! diagnostic, D-SYNTAX when no other code names it.
 
 use ldh_diag::{Code, Diagnostic};

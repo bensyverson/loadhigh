@@ -93,7 +93,7 @@ fn a_bare_payload_variant_of_another_type_reports_the_mismatch_alone() {
 }
 
 /// rv11 L4. A table cell can hold a variant only as `.Move` or `Act.Move`
-/// (ldh.lark `cell: literal | … | path | LDOT IDENT | "(" cell … ")"`, no
+/// (the retired Lark grammar's `cell: literal | … | path | LDOT IDENT | "(" cell … ")"`, no
 /// call), so a payload variant in a union column now gets D-ARG-COUNT with
 /// the call remedy `pass one argument per parameter`, which no cell can
 /// follow. Cause: table.rs `cell` types a `.member` cell through

@@ -1,45 +1,38 @@
 #!/usr/bin/env python3
-# /// script
-# requires-python = ">=3.10"
-# dependencies = ["lark==1.3.1", "interegular==0.3.3"]
-# ///
 """Freeze the spikes' outputs as fixtures/, the data the Rust crates must reproduce.
 
 Usage (from the repo root):
-  uv run --no-cache scripts/freeze_fixtures.py [syntax|traces|all]
+  python3 -B -I scripts/freeze_fixtures.py [syntax|traces|all]
 
-`syntax` rewrites fixtures/parse and fixtures/diagnostics (needs lark);
-`traces` rewrites fixtures/traces (needs neither lark nor gbcli);
+`syntax` rewrites fixtures/parse/s4 and fixtures/parse/design, then runs the Rust
+parser's fixture test over them (cargo); `traces` rewrites fixtures/traces;
 `all`, the default, does both. Each set's directory is deleted and written
-afresh, so a renamed test or a moved design block leaves no stale file, and
-its section of fixtures/MANIFEST.json (the counts) is rewritten. fixtures/README.md
-documents the format and provenance; it holds no counts and is not written here.
+afresh, so a moved design block leaves no stale file, and its counts in
+fixtures/MANIFEST.json are rewritten. fixtures/README.md documents the format
+and provenance; it holds no counts and is not written here.
 
-parse: spikes/s4/*.ldh, every ```ldh block in project/design/*.md, and every
-check_code input in scripts/test_ldh_grammar_*.py that a test expects to
-pass. Each is checked with ldh_grammar_check.check_code first; one that fails is
-printed and left out, and the run exits 1.
+parse/s4: spikes/s4/*.ldh, byte for byte. parse/design: every ```ldh block in
+project/design/*.md, named by its part and Markdown line. Neither is parsed
+here: `cargo test -p ldh-syntax --test it fixtures::every_parse_program` checks
+that every program under parse/ parses and reprints, and the run exits 1 if it
+does not.
 
-diagnostics: every check_code input a test expects to fail, with exactly what the
-test asserts about it, recorded by running the test suite with check_code
-wrapped (a test may assert a code, a position, or only that it fails); and
-spikes/s6/errors/*.ldh with the rendering spikes/s6/diagnostics.md gives each.
-The suite must pass, or nothing is frozen.
+parse/checker and diagnostics/ are not written: they were frozen from the Lark
+grammar checker's suites, retired on 2026-11-12 (rulings ▸ Fifty-seventh round 1),
+and are now static data.
 
 traces: spikes/s2/interp.py's JSONL traces for the cases in TRACES, each with
 its key script and pokes as data and its ROM-side layout; and num.py's
 interpreter-side numeric vectors.
 """
 
-import importlib
-import io
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
-import unittest
+from dataclasses import dataclass
 
 sys.dont_write_bytecode = True
 
@@ -48,104 +41,72 @@ REPO = os.path.dirname(HERE)
 FIXTURES = os.path.join(REPO, "fixtures")
 S2 = os.path.join(REPO, "spikes", "s2")
 BUTTONS = ["a", "b", "select", "start", "right", "left", "up", "down"]  # interp.BUTTONS' order
-
-_CODE = re.compile(r"^D-[A-Z0-9]+(?:-[A-Z0-9]+)*$")
-_POSITION = re.compile(r"^(\d+):(?:(\d+):)?$")
+PARSE_TEST = "fixtures::every_parse_program_parses_and_reprints_byte_for_byte"
 
 
 # ---- helpers (tested in test_freeze_fixtures.py) ---------------------------------
 
-def parse_position(prefix):
-    """`L:C:` or `L:`, a prefix a test asserted with startswith, as (line, column or None)."""
-    m = _POSITION.match(prefix)
-    if not m:
-        raise ValueError(f"not a position prefix: {prefix!r}")
-    return int(m.group(1)), int(m.group(2)) if m.group(2) else None
+@dataclass
+class Block:
+    line: int  # 1-based Markdown line of the block's first code line
+    code: str
 
 
-class Record:
-    """One check_code call made by a test: its input, its result, and what the
-    test then asserted about the result (logged by RecordedStr)."""
-
-    def __init__(self, test, code, message, source=None):
-        self.test, self.code, self.message, self.source = test, code, message, source
-        self.contains = []   # (needle, result of `needle in message`)
-        self.prefixes = []   # (prefix, result of message.startswith(prefix))
+class FenceError(Exception):
+    pass
 
 
-class RecordedStr(str):
-    """check_code's message, logging each membership and prefix test on its Record."""
-
-    def __new__(cls, value, record):
-        s = super().__new__(cls, value)
-        s.record = record
-        return s
-
-    def __contains__(self, needle):
-        hit = str.__contains__(self, needle)
-        self.record.contains.append((needle, hit))
-        return hit
-
-    def startswith(self, prefix, *args):
-        hit = str.startswith(self, prefix, *args)
-        self.record.prefixes.append((prefix, hit))
-        return hit
+_FENCE_OPEN = re.compile(r"^(\s*)```ldh\s*$")
+_FENCE_LIKE = re.compile(r"^\s*(```+|~~~+)\s*ldh", re.IGNORECASE)
+_FENCE_CLOSE = re.compile(r"^\s*```\s*$")
 
 
-def expectation(rec):
-    """The sidecar for a failing input: what the test asserted, and the checker's
-    message for reference (not asserted)."""
-    present = [n for n, hit in rec.contains if hit]
-    lacks = [n for n, hit in rec.contains if not hit]
-    codes = [n for n in present if _CODE.match(n)]
-    if len(codes) > 1:
-        raise ValueError(f"{rec.test}: asserts two codes {codes}")
-    if any(not hit for _, hit in rec.prefixes):
-        raise ValueError(f"{rec.test}: asserts a prefix the message lacks")
-    line = column = None
-    for prefix, _ in rec.prefixes:
-        l, c = parse_position(prefix)
-        if line is not None and (l != line or (c is not None and column is not None and c != column)):
-            raise ValueError(f"{rec.test}: asserts two positions")
-        line, column = l, c if c is not None else column
-    return {
-        "test": rec.test,
-        "code": codes[0] if codes else None,
-        "line": line,
-        "column": column,
-        "contains": [n for n in present if n not in codes],
-        "lacks": lacks,
-        "checker_message": str.__str__(rec.message),
-    }
+def extract_blocks(text, path, warnings=None):
+    """The fenced ```ldh blocks of a Markdown text, dedented to the fence.
 
-
-def grammar_test_files(directory):
-    """Every `test_ldh_grammar_*.py` in `directory`, by name: the files whose tests
-    call the grammar checker and so supply fixtures."""
-    return sorted(os.path.join(directory, f) for f in os.listdir(directory)
-                  if re.fullmatch(r"test_ldh_grammar_\w+\.py", f))
-
-
-def case_names(tests):
-    """File stems for calls in order: `Class.name`, numbered `.1`, `.2` … when one
-    test made several calls."""
-    counts = {}
-    for t in tests:
-        counts[t] = counts.get(t, 0) + 1
-    seen, out = {}, []
-    for t in tests:
-        cls, _, meth = t.rpartition(".")
-        stem = f"{cls.rsplit('.', 1)[-1]}.{meth.removeprefix('test_')}"
-        if counts[t] > 1:
-            seen[t] = seen.get(t, 0) + 1
-            stem += f".{seen[t]}"
-        out.append(stem)
-    return out
+    A fence whose tag starts with `ldh` but is not exactly ```ldh (`~~~ldh`,
+    ````ldh, ```ldh title) is skipped; if `warnings` is a list, a line for each
+    is appended, since a skipped block is never frozen.
+    """
+    blocks, lines = [], text.split("\n")
+    i = 0
+    while i < len(lines):
+        m = _FENCE_OPEN.match(lines[i])
+        if not m:
+            if warnings is not None and _FENCE_LIKE.match(lines[i]):
+                warnings.append(f"{path}:{i + 1}: fence `{lines[i].strip()}` is not ```ldh, so it is not frozen")
+            i += 1
+            continue
+        indent, start = m.group(1), i + 1
+        body = []
+        j = start
+        while j < len(lines) and not _FENCE_CLOSE.match(lines[j]):
+            line = lines[j]
+            body.append(line[len(indent):] if line.startswith(indent) else line.lstrip())
+            j += 1
+        if j >= len(lines):
+            raise FenceError(f"{path}:{i + 1}: unterminated ```ldh fence")
+        blocks.append(Block(start + 1, "".join(l + "\n" for l in body)))
+        i = j + 1
+    return blocks
 
 
 def design_block_name(md_path, line):
     """`01-language.L42`: the part and the Markdown line of the block's first code line."""
     return f"{os.path.splitext(os.path.basename(md_path))[0]}.L{line}"
+
+
+def design_blocks(repo, warnings=None):
+    """{name: code} for every ```ldh block in `repo`/project/design/*.md."""
+    directory = os.path.join(repo, "project", "design")
+    out = {}
+    for f in sorted(os.listdir(directory)):
+        if f.endswith(".md"):
+            md = os.path.join(directory, f)
+            with open(md, encoding="utf-8") as fh:
+                for b in extract_blocks(fh.read(), os.path.relpath(md, repo), warnings):
+                    out[design_block_name(md, b.line)] = b.code
+    return out
 
 
 def key_changes(script, ticks):
@@ -165,21 +126,6 @@ def poke_list(pokes, ticks):
     return [[t, [[p, v] for p, v in pokes[t]]] for t in sorted(pokes or {}) if t < ticks]
 
 
-def diagnostic_summary(sidecars):
-    """Counts over a diagnostic set's sidecars ({stem: sidecar}) for MANIFEST.json:
-    how many assert a code, a full position, a line only, or no position."""
-    stems = sorted(sidecars)
-    line_only = [s for s in stems if sidecars[s]["line"] is not None and sidecars[s]["column"] is None]
-    no_position = [s for s in stems if sidecars[s]["line"] is None]
-    no_code = [s for s in stems if sidecars[s]["code"] is None]
-    return {
-        "cases": len(stems), "with_code": len(stems) - len(no_code), "without_code": len(no_code),
-        "line_and_column": len(stems) - len(line_only) - len(no_position),
-        "line_only": len(line_only), "no_position": len(no_position),
-        "line_only_cases": line_only, "no_position_cases": no_position, "no_code_cases": no_code,
-    }
-
-
 def update_manifest(path, **sections):
     """Replace the given top-level sections of MANIFEST.json, keeping the others,
     so `syntax` and `traces` runs each leave the other's counts alone."""
@@ -196,38 +142,7 @@ def update_manifest(path, **sections):
     write_json(path, manifest)
 
 
-_S6_LINE = re.compile(r"^(\d+)\.ldh:(\d+):(\d+) in (.+?): error\[(D-[A-Z0-9-]+)\]: (.*)$")
-
-
-def parse_s6_rendering(text):
-    """spikes/s6/diagnostics.md ▸ The ten programs, rendered: the first fenced block
-    after that heading (or the first fenced block at all), one finding per file."""
-    start = text.find("## The ten programs, rendered")
-    text = text[start:] if start >= 0 else text
-    m = re.search(r"^```\n(.*?)^```", text, re.M | re.S)
-    if not m:
-        raise ValueError("no rendering block")
-    out, cur = {}, None
-    for ln in m.group(1).splitlines():
-        f = _S6_LINE.match(ln)
-        if f:
-            cur = {"code": f.group(5), "line": int(f.group(2)), "column": int(f.group(3)),
-                   "item": f.group(4), "message": f.group(6), "remedy": None, "fix": None}
-            out[f.group(1)] = cur
-        elif cur is not None and ln.startswith("  remedy: "):
-            cur["remedy"] = ln[len("  remedy: "):]
-        elif cur is not None and ln.startswith("  fix: "):
-            cur["fix"] = ln[len("  fix: "):]
-        elif ln.strip():
-            raise ValueError(f"unrecognized rendering line: {ln!r}")
-    return out
-
-
 # ---- writing ------------------------------------------------------------------
-
-def rel(path):
-    return os.path.relpath(path, REPO)
-
 
 def fresh(path):
     shutil.rmtree(path, ignore_errors=True)
@@ -257,116 +172,42 @@ def write_rows_json(path, obj):
     write(path, "{\n" + ",\n".join(parts) + "\n}\n")
 
 
-# ---- syntax: parse and diagnostics --------------------------------------------
+# ---- syntax: parse/s4 and parse/design ------------------------------------------
 
-def record_checker_tests(gc):
-    """Run every grammar test file's suite with check_code wrapped; return every call
-    a test made directly, as Records in call order. Exits if a suite fails."""
-    sys.path.insert(0, HERE)
-    files = grammar_test_files(HERE)
-    modules = {os.path.realpath(f): importlib.import_module(os.path.basename(f)[:-3]) for f in files}
-    for path, mod in modules.items():
-        if mod.gc is not gc:
-            raise SystemExit(f"{mod.__name__} imported a second ldh_grammar_check")
-    original, records, current = gc.check_code, [], [None]
-
-    def check_code(parser, code):
-        msg = original(parser, code)
-        caller = os.path.realpath(sys._getframe(1).f_code.co_filename)
-        if caller not in modules:
-            return msg   # main() or another helper of the checker, not a test's own call
-        rec = Record(current[0], code, msg, source=rel(caller))
-        records.append(rec)
-        return None if msg is None else RecordedStr(msg, rec)
-
-    class Result(unittest.TextTestResult):
-        def startTest(self, test):
-            current[0] = test.id().partition(".")[2]
-            super().startTest(test)
-
-    gc.check_code = check_code
-    try:
-        suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromModule(m)
-                                   for m in modules.values())
-        out = io.StringIO()
-        result = unittest.TextTestRunner(stream=out, resultclass=Result, verbosity=0).run(suite)
-    finally:
-        gc.check_code = original
-    if not result.wasSuccessful():
-        sys.stderr.write(out.getvalue())
-        raise SystemExit("freeze: a scripts/test_ldh_grammar_*.py suite fails; nothing frozen")
-    print(f"grammar suites: {len(files)} files, {result.testsRun} tests, {len(records)} check_code calls recorded")
-    return records
+def write_syntax(repo, fixtures):
+    """Rewrite `fixtures`/parse/s4 and parse/design from `repo`'s sources, and their
+    counts in MANIFEST.json; return ({set: count}, warnings for skipped fences)."""
+    parse_dir = os.path.join(fixtures, "parse")
+    s4_src = os.path.join(repo, "spikes", "s4")
+    fresh(os.path.join(parse_dir, "s4"))
+    s4 = sorted(f for f in os.listdir(s4_src) if f.endswith(".ldh"))
+    for f in s4:
+        with open(os.path.join(s4_src, f), encoding="utf-8", newline="") as fh:
+            write(os.path.join(parse_dir, "s4", f), fh.read())
+    fresh(os.path.join(parse_dir, "design"))
+    warnings = []
+    design = design_blocks(repo, warnings)
+    for name, code in design.items():
+        write(os.path.join(parse_dir, "design", name + ".ldh"), code)
+    checker = [f for f in os.listdir(os.path.join(parse_dir, "checker")) if f.endswith(".ldh")]
+    counts = {"s4": len(s4), "design": len(design), "checker": len(checker)}
+    update_manifest(os.path.join(fixtures, "MANIFEST.json"), parse=counts)
+    return counts, warnings
 
 
 def freeze_syntax():
-    sys.path.insert(0, HERE)
-    gc = importlib.import_module("ldh_grammar_check")
-    parser = gc.build_parser()
-    parse_dir, diag_dir = os.path.join(FIXTURES, "parse"), os.path.join(FIXTURES, "diagnostics")
-    fresh(parse_dir)
-    fresh(diag_dir)
-    failures = []
-
-    def freeze_clean(dest, code, origin):
-        err = gc.check_code(parser, code)
-        if err is not None:
-            failures.append(f"{origin}: {err}")
-            return 0
-        write(dest, code)
+    counts, warnings = write_syntax(REPO, FIXTURES)
+    print(f"parse: s4 {counts['s4']}, design {counts['design']} (checker {counts['checker']}, static)")
+    for w in warnings:
+        print(f"warning: {w}", file=sys.stderr)
+    p = subprocess.run(["cargo", "test", "--quiet", "-p", "ldh-syntax", "--test", "it", PARSE_TEST],
+                       cwd=REPO, capture_output=True, text=True)
+    if p.returncode:
+        sys.stderr.write(p.stdout + p.stderr)
+        print("freeze: a program under fixtures/parse does not parse or reprint (above); "
+              "fix its source and re-run", file=sys.stderr)
         return 1
-
-    s4 = sorted(f for f in os.listdir(os.path.join(REPO, "spikes", "s4")) if f.endswith(".ldh"))
-    n_s4 = sum(freeze_clean(os.path.join(parse_dir, "s4", f),
-                            open(os.path.join(REPO, "spikes", "s4", f), encoding="utf-8").read(),
-                            f"spikes/s4/{f}") for f in s4)
-    design = sorted(os.path.join(REPO, "project", "design", f)
-                    for f in os.listdir(os.path.join(REPO, "project", "design")) if f.endswith(".md"))
-    n_design = 0
-    for md in design:
-        for b in gc.extract_blocks(open(md, encoding="utf-8").read(), md):
-            n_design += freeze_clean(os.path.join(parse_dir, "design", design_block_name(md, b.line) + ".ldh"),
-                                     b.code, f"{rel(md)}:{b.line}")
-
-    records = record_checker_tests(gc)
-    n_ok, checker_sidecars = 0, {}
-    for name, rec in zip(case_names([r.test for r in records]), records):
-        if rec.message is None:
-            write(os.path.join(parse_dir, "checker", name + ".ldh"), rec.code)
-            n_ok += 1
-        else:
-            write(os.path.join(diag_dir, "checker", name + ".ldh"), rec.code)
-            checker_sidecars[name] = {"source": rec.source, **expectation(rec)}
-            write_json(os.path.join(diag_dir, "checker", name + ".json"), checker_sidecars[name])
-
-    errors = os.path.join(REPO, "spikes", "s6", "errors")
-    rendered = parse_s6_rendering(open(os.path.join(REPO, "spikes", "s6", "diagnostics.md"), encoding="utf-8").read())
-    files = sorted(f[:-4] for f in os.listdir(errors) if f.endswith(".ldh"))
-    if files != sorted(rendered):
-        raise SystemExit(f"freeze: spikes/s6/errors has {files}, diagnostics.md renders {sorted(rendered)}")
-    s6_sidecars = {}
-    for stem in files:
-        code = open(os.path.join(errors, stem + ".ldh"), encoding="utf-8").read()
-        write(os.path.join(diag_dir, "s6", stem + ".ldh"), code)
-        s6_sidecars[stem] = {"source": "spikes/s6/diagnostics.md", **rendered[stem],
-                             "checker_message": gc.check_code(parser, code)}
-        write_json(os.path.join(diag_dir, "s6", stem + ".json"), s6_sidecars[stem])
-    s6_caught = [s for s in files if s6_sidecars[s]["code"] in (s6_sidecars[s]["checker_message"] or "")]
-    update_manifest(
-        os.path.join(FIXTURES, "MANIFEST.json"),
-        parse={"s4": n_s4, "design": n_design, "checker": n_ok},
-        diagnostics={
-            "checker": diagnostic_summary(checker_sidecars),
-            "s6": {"cases": len(files),
-                   "parse": [s for s in files if s6_sidecars[s]["checker_message"] is None],
-                   "checker_gives_the_code": s6_caught},
-        },
-    )
-    print(f"parse: s4 {n_s4}, design {n_design}, checker {n_ok}; "
-          f"diagnostics: checker {len(checker_sidecars)}, s6 {len(files)}")
-    for f in failures:
-        print(f"does not parse, not frozen: {f}", file=sys.stderr)
-    return 1 if failures else 0
+    return 0
 
 
 # ---- traces ---------------------------------------------------------------------

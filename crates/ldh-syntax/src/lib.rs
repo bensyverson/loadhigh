@@ -6,8 +6,9 @@
 //! errors, several per file, since the parser recovers at each statement.
 //! [`check`] adds the structural checks that 02 puts after the parse
 //! (D-SCENE-SETTING-IN-ACTOR and its kin). [`ast`] gives typed views over the
-//! tree. The grammar is scripts/ldh.lark, with design part 02's lexical
-//! rules; the parser accepts every construct it does. A string literal
+//! tree. This parser is the language's normative grammar, with design part
+//! 02's lexical rules (it replaced the Lark grammar `scripts/ldh.lark`,
+//! retired on 2026-11-12, rulings ▸ Fifty-seventh round 1). A string literal
 //! that stands as an expression has its template holes parsed into the
 //! tree, each a `Hole` node holding an expression ([`ast::Hole`]).
 //!

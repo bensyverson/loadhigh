@@ -1,8 +1,8 @@
 //! The lexer: source text to tokens, trivia included, so that the tokens'
 //! texts concatenate to the source.
 //!
-//! It is not contextual, unlike Lark's: every word is an `Ident`, and the
-//! parser decides which words are keywords where. Two Lark terminals that
+//! It is not contextual: every word is an `Ident`, and the parser decides
+//! which words are keywords where. Two terminals that
 //! only the context separates are lexed one way and read by the parser:
 //! `0x16` is `Hex` here, and the parser accepts it where a `SIZE` goes.
 
@@ -181,7 +181,7 @@ impl Lexer<'_> {
             b'"' => self.string(),
             b'\'' => self.char_literal(),
             // COLOR is 3 to 6 hex digits; a longer run lexes as a color and
-            // the extra digits as a word, as Lark would split it, and a
+            // the extra digits as a word, and a
             // shorter one leaves `#` starting no token.
             b'#' if (1..=3).all(|i| self.peek(i).is_ascii_hexdigit()) => {
                 self.pos += 1;
@@ -192,7 +192,7 @@ impl Lexer<'_> {
                 TokenKind::Color
             }
             b'0'..=b'9' => self.number(),
-            // ldh.lark's QDOT, `/\?\.(?=[A-Za-z_])/`: only before a word.
+            // QDOT, `/\?\.(?=[A-Za-z_])/`: only before a word (02 ▸ Operators).
             b'?' if self.peek(1) == b'.' && is_word_start(self.peek(2)) => {
                 self.pos += 2;
                 TokenKind::QuestionDot

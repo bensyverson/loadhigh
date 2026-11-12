@@ -1,6 +1,6 @@
 # LoadHigh: the language
 
-Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md). Grammar: [02-grammar.md](02-grammar.md) and [`scripts/ldh.lark`](../../scripts/ldh.lark). Types: [03-types.md](03-types.md). Meaning: [04-semantics.md](04-semantics.md). Every fenced `ldh` block on this page parses under the grammar (`uv run --no-cache scripts/ldh_grammar_check.py`).
+Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md). Grammar: [02-grammar.md](02-grammar.md) and the parser, `crates/ldh-syntax`. Types: [03-types.md](03-types.md). Meaning: [04-semantics.md](04-semantics.md). Every fenced `ldh` block on this page parses (each is frozen as `fixtures/parse/design/01-language.L<line>.ldh`, which `cargo test -p ldh-syntax` parses; `python3 -B -I scripts/freeze_fixtures.py syntax` re-freezes them).
 
 Evidence markers used throughout the design set: **[V]** verified against a source named in the text, **[R]** recollection (to be checked before anyone relies on it), **[I]** inference from the evidence, with the arithmetic shown.
 

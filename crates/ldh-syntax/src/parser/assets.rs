@@ -1,4 +1,4 @@
-//! Tables, maps and the asset items: ldh.lark's `table`, `map` and `?asset`
+//! Tables, maps and the asset items: the `table`, `map` and `?asset`
 //! rules.
 
 use super::Parser;
@@ -57,8 +57,8 @@ fn at_cell(p: &Parser) -> bool {
 }
 
 fn cell(p: &mut Parser) {
-    // No SIZE goes where a cell does, so Lark's contextual lexer reads
-    // `8x8` there as INT `8` and IDENT `x8`: two cells in a row.
+    // No SIZE goes where a cell does, so `8x8` there reads as INT `8`
+    // and IDENT `x8`: two cells in a row.
     if p.at(T::Size) {
         let digits = p.text().bytes().take_while(u8::is_ascii_digit).count();
         p.split_current(digits, T::Int, T::Ident);
@@ -248,8 +248,8 @@ fn sprite(p: &mut Parser) {
     }
     paren_names(p);
     // Parts follow the frame list, each on its line or the line before's: the
-    // first names no sheet, every later one names its own (ldh.lark's
-    // first_part, later_part).
+    // first names no sheet, every later one names its own (the
+    // first_part and later_part rules).
     let mut first = true;
     while p.at_word("part") || eat_break_before_part(p) {
         node(p, N::SpritePart, |p| {

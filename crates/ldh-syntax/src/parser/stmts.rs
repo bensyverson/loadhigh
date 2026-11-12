@@ -1,4 +1,4 @@
-//! Statements: ldh.lark's `block`, `?stmt` and `wait_expr` rules, with the
+//! Statements: the `block`, `?stmt` and `wait_expr` rules, with the
 //! D-ELSE-ON-NEW-LINE recovery for `else` and `with`.
 
 use super::Parser;
@@ -287,7 +287,7 @@ fn place_stmt(p: &mut Parser) {
     p.finish();
 }
 
-/// ldh.lark's `wait_expr`, after `await`.
+/// The `wait_expr` rule, after `await`.
 pub(super) fn wait_expr(p: &mut Parser) {
     node(p, N::WaitExpr, |p| match p.text() {
         "say" => {

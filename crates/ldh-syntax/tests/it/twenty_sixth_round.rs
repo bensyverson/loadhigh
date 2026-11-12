@@ -1,13 +1,12 @@
 //! Rulings ▸ Twenty-sixth round 2 (the S4 corpus's `use_raster`, gap G51),
-//! syntax side, as scripts/test_ldh_grammar_twenty_sixth.py pins them for
-//! the Python checker: `raster NAME` in a scene's body is a scene setting
-//! beside `map`, `hud`, `messages`, `sprites` and `voices`, selecting a band
+//! syntax side: `raster NAME` in a scene's body is a scene setting beside
+//! `map`, `hud`, `messages`, `sprites` and `voices`, selecting a band
 //! declared at the top level (02 ▸ Revision 28). A scene may name several
 //! (rulings ▸ Thirty-third round 4, question 70). `raster` is reserved, so
 //! the setting takes no name from any correct program; a member that starts
-//! with `raster` and does not go on as a setting stays D-RESERVED-NAME.
-//! Which names are bands, and two bands on one target's line, are
-//! ldh-check's rules (D-UNKNOWN-NAME, D-RASTER-TARGET-TWICE).
+//! with `raster` and does not go on as a setting stays D-RESERVED-NAME. Which
+//! names are bands, and two bands on one target's line, are ldh-check's rules
+//! (D-UNKNOWN-NAME, D-RASTER-TARGET-TWICE).
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{MemberKind, SceneSetting};
