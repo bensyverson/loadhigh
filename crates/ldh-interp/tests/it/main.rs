@@ -1,5 +1,6 @@
 mod debug_checks;
 mod dir_sums;
+mod exact_literals;
 mod fiftieth;
 mod kill366;
 mod long_runs;

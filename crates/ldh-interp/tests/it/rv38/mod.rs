@@ -77,7 +77,6 @@ fn stopped_with(out: &Out, what: &str) -> bool {
 /// `-(100.0 + 100.0)` is 56.0. (Pre-existing in kind: before e7f283d
 /// `-100.0` was `negate(to_scalar(.., Fx))`, the same `fx`.)
 #[test]
-#[ignore = "rv38 F1"]
 fn f1_fixed_point_literals_alone_compute_exactly_never_wrapping_in_fx() {
     for (stmts, name, want) in [
         ("p = -100.0 - 100.0", "p", -51200),
@@ -98,7 +97,6 @@ fn f1_fixed_point_literals_alone_compute_exactly_never_wrapping_in_fx() {
 /// `-128.0` that e7f283d fixed for unary `-` is still refused as a
 /// subtraction.
 #[test]
-#[ignore = "rv38 F1"]
 fn f1_a_fixed_point_literal_past_fx_in_literal_arithmetic_does_not_stop() {
     for (stmts, name, want) in [
         ("f = 128.0 - 1.0", "f", 32512),

@@ -2,9 +2,10 @@
 //! numbers, which ldh-tables computes; 03 for the composite types).
 
 use ldh_check::ty::{IntTy, Ty};
-use ldh_tables::{Scalar, Value, convert, fixed_literal};
+use ldh_tables::{Scalar, Value, convert};
 
 use crate::error::{Fault, R, Unsupported};
+use crate::fixed_lit::FixedLit;
 
 /// A live actor's identity: its walk group, its slot there and the slot's
 /// generation when the reference was made (04 ▸ 3; 06 ▸ Trace).
@@ -23,9 +24,9 @@ pub enum Val<'a> {
     /// An integer literal not yet given a type: it takes the type of the
     /// operand or place it meets (04 ▸ 6, last row of the first table).
     IntLit(i64),
-    /// A fixed-point literal not yet given a type, as written: `fx` unless
-    /// it meets a `px` (04 ▸ 6, literals).
-    FixedLit(&'a str),
+    /// A fixed-point literal not yet given a type, as written or computed
+    /// exactly from literals alone (04 ▸ 6, literals; fixed_lit.rs).
+    FixedLit(FixedLit<'a>),
     /// A `v2` (components `px`) or `vel2` (components `fx`).
     Vec2(Value, Value),
     /// An actor reference; None is `none`.
@@ -125,9 +126,7 @@ pub fn to_scalar(v: &Val<'_>, ty: Scalar, at: &str) -> R<Value> {
     match v {
         Val::Num(n) => Ok(convert(*n, ty)),
         Val::IntLit(n) => Ok(Value::new(n << ty.frac(), ty)),
-        Val::FixedLit(text) => fixed_literal(text, ty)
-            .map(|l| Value::new(l.raw, ty))
-            .map_err(|_| Unsupported::new("a fixed-point literal for an integer place", at).into()),
+        Val::FixedLit(l) => l.typed(ty, at),
         _ => Err(Unsupported::new("a value where a number is needed", at).into()),
     }
 }

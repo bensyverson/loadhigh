@@ -29,6 +29,7 @@ mod depth;
 mod error;
 mod eval;
 mod exec;
+mod fixed_lit;
 mod forms;
 mod lifecycle;
 mod memory;

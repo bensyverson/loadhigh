@@ -149,7 +149,6 @@ fn each_finally_runs_once_when_a_statement_kills_its_slot() {
 /// not lose its slot, so it should go on (the new actor dead from the
 /// statement, freed in phase 5), or the checker should refuse the program.
 #[test]
-#[ignore = "rv38 F3"]
 fn f3_a_default_that_kills_its_own_actor_does_not_stop_the_run() {
     let r = checked_run(&program("yield", "spawn Z in zs\n  after = 1"));
     assert!(

@@ -12,6 +12,7 @@ use crate::arith::int_literal;
 use crate::depth::FORM_WEIGHT;
 use crate::error::{DebugCheck, Fault, Limit, R, Unsupported};
 use crate::exec::Exec;
+use crate::fixed_lit::FixedLit;
 use crate::trail::Env;
 use crate::value::{Val, literal_operand, scalar_of, to_scalar};
 
@@ -74,32 +75,17 @@ fn negate(n: Value, at: &str) -> R<Value> {
         .map_err(|e| crate::arith::overflow_fault(crate::error::OverflowOp::Neg, n, 0, e, at))
 }
 
-/// `-text`, a fixed-point literal negated exactly and then given `ty`, the
-/// checker's type of the negation where it gave `fx` or `px`, else `fx`
-/// where `fx` holds it and `px` past that: `-128.0` is `fx`'s minimum,
-/// though `128.0` is no `fx` (review rv35 F4), and `p = -128.5` is a `px`.
-/// `px` reads the magnitude, since it holds every `fx` one in the same
-/// 256ths.
-fn negate_fixed(text: &str, ty: Option<Scalar>, at: &str) -> R<Value> {
-    let fixed = |_| {
-        Fault::from(Unsupported::new(
-            "a fixed-point literal for an integer place",
-            at,
-        ))
-    };
-    let raw = -ldh_tables::fixed_literal(text, Scalar::Px)
-        .map_err(fixed)?
-        .raw;
-    let holds = |t: Scalar| t.lo() <= raw && raw <= t.hi();
-    let ty = ty.unwrap_or(if holds(Scalar::Fx) {
-        Scalar::Fx
-    } else {
-        Scalar::Px
-    });
-    if !holds(ty) {
-        return Err(Unsupported::new(crate::value::LITERAL_RANGE, at).into());
+/// `-l`, a fixed-point literal negated exactly: given `ty`, the checker's
+/// type of the negation where it gave `fx` or `px`, else still a literal
+/// (04 ▸ 6: on literals alone an operation is exact). So `-128.0` is
+/// `fx`'s minimum though `128.0` is no `fx` (review rv35 F4), and
+/// `-(100.0 + 100.0)` is -200.0 until a place types it (review rv38 F1).
+fn negate_fixed<'a>(l: FixedLit<'a>, ty: Option<Scalar>, at: &str) -> R<Val<'a>> {
+    let neg = FixedLit::Exact(l.exact(at)?.neg(at)?);
+    match ty {
+        Some(t) => neg.typed(t, at).map(Val::Num),
+        None => Ok(Val::FixedLit(neg)),
     }
-    Ok(Value::new(raw, ty))
 }
 
 /// `op v` once `v` is known, `fixed` the checker's fixed-point type of the
@@ -114,7 +100,7 @@ fn unary_apply<'a>(u: UnaryExpr<'a>, v: Val<'a>, fixed: Option<Scalar>) -> R<Val
                 .map(Val::IntLit)
                 .ok_or_else(|| Fault::limit(Limit::LiteralOverflow, at)),
             (Some(UnOp::Neg), Val::Num(n)) => negate(n, at).map(Val::Num),
-            (Some(UnOp::Neg), Val::FixedLit(text)) => negate_fixed(text, fixed, at).map(Val::Num),
+            (Some(UnOp::Neg), Val::FixedLit(l)) => negate_fixed(l, fixed, at),
             (Some(UnOp::Neg), Val::Vec2(x, y)) => Ok(Val::Vec2(negate(x, at)?, negate(y, at)?)),
             (Some(UnOp::BitNot), Val::Num(n)) => bit_not(n)
                 .map(Val::Num)
@@ -250,7 +236,7 @@ impl<'a> Exec<'_, 'a> {
                 LitKind::Int => int_literal(l.text())
                     .map(Val::IntLit)
                     .ok_or_else(|| Unsupported::new("an integer literal", at).into()),
-                LitKind::Fixed => Ok(Val::FixedLit(l.text())),
+                LitKind::Fixed => Ok(Val::FixedLit(FixedLit::Written(l.text()))),
                 LitKind::True => Ok(Val::Num(Value::bool(true))),
                 LitKind::False => Ok(Val::Num(Value::bool(false))),
                 LitKind::None => Ok(Val::Actor(None)),

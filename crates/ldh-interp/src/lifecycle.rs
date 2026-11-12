@@ -20,6 +20,10 @@ impl<'a> Exec<'_, 'a> {
     /// its default, else its zero, in declaration order. A default runs
     /// with `owner` as its owner, so a field it names (and `self`) is the
     /// new owner's, never the spawner's; a field below it has no value yet.
+    /// A default that kills the new owner (`x: u8 = zap(self)`, a proc that
+    /// kills its argument) ends the defaults: that field and every one below
+    /// it keep their zero, since a slot killed this tick runs nothing more
+    /// (04 ▸ 3; rulings ▸ Fifty-third round 4), and the spawn goes on.
     pub fn start_fields(&mut self, owner: OwnerId, def: &OwnerDef<'a>) -> R<()> {
         let mut exec = Exec {
             model: self.model,
@@ -29,17 +33,28 @@ impl<'a> Exec<'_, 'a> {
             file: def.file,
             running: crate::exec::Running::Trail,
         };
+        let mut killed = false;
         for f in &def.fields {
             let v = match (plain_init(f), f.init) {
+                _ if killed => f.storage.zero(),
                 (Some(v), _) => v,
-                (None, Init::Expr(e)) => {
-                    let v = exec
-                        .eval(e, &mut Env::default(), 0)
-                        .map_err(Fault::outside_trail)?;
-                    store_as(v, &f.storage, e.syntax().text())?
-                }
+                (None, Init::Expr(e)) => match exec.eval(e, &mut Env::default(), 0) {
+                    Err(Fault::Stopped(_)) if exec.world.killed(owner) => {
+                        killed = true;
+                        f.storage.zero()
+                    }
+                    v => store_as(
+                        v.map_err(Fault::outside_trail)?,
+                        &f.storage,
+                        e.syntax().text(),
+                    )?,
+                },
                 (None, _) => unreachable!("plain_init covers every other start"),
             };
+            // A default whose call killed the new owner without stopping
+            // (through an `emit`'s handler, which a killed slot's later
+            // defaults must not follow) ends them the same way.
+            killed |= exec.world.killed(owner);
             if let Some(o) = exec.world.owner_mut(owner) {
                 o.fields.push(v);
             }

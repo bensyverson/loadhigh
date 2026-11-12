@@ -6,6 +6,7 @@ use ldh_tables::one_type::{self, WrapOp};
 use ldh_tables::{ArithError, BinOp, SatOp, Scalar, Value, shl, shr};
 
 use crate::error::{DebugCheck, Fault, Limit, OverflowOp, R, Unsupported};
+use crate::fixed_lit::{self, FixedLit, Ratio};
 use crate::value::{Val, literal_operand, to_scalar};
 
 /// The value of an integer literal's text: decimal, `0x` or `0b`, with `_`.
@@ -96,6 +97,28 @@ fn fold(op: BinOp, a: i64, b: i64, at: &str) -> R<Val<'static>> {
     }))
 }
 
+/// Two literals, a fixed-point one among them, folded exactly (04 ▸ 6: on
+/// literals alone an operation is exact; review rv38 F1): a comparison is a
+/// `bool`, anything else a fixed-point literal that rounds only where a
+/// type meets it. An integer literal there is refused (D-MIXED-TYPES), and
+/// unchecked it is its exact value.
+#[inline(never)]
+fn fold_fixed<'a>(op: BinOp, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>> {
+    let exact = |v: &Val<'a>| match v {
+        Val::FixedLit(l) => l.exact(at),
+        Val::IntLit(n) => Ok(Ratio::int(*n)),
+        _ => Err(Fault::from(Unsupported::new(
+            "operands that are not numbers",
+            at,
+        ))),
+    };
+    let (x, y) = (exact(a)?, exact(b)?);
+    if op.compares() {
+        return Ok(Val::Num(Value::bool(fixed_lit::compare(op, x, y))));
+    }
+    fixed_lit::fold(op, x, y, at).map(|r| Val::FixedLit(FixedLit::Exact(r)))
+}
+
 /// Two numbers as values of one operation: a literal takes the other
 /// operand's type, and a fixed-point literal is `px` beside a `px` and `fx`
 /// otherwise (04 ▸ 6).
@@ -131,6 +154,8 @@ pub fn arith<'a>(op: BinOp, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>> {
     let scaled = |x: &Value, n: i64| (i128::from(x.raw()), i128::from(n) << x.ty().frac());
     match (a, b) {
         (Val::IntLit(x), Val::IntLit(y)) => fold(op, *x, *y, at),
+        (Val::FixedLit(_), Val::FixedLit(_) | Val::IntLit(_))
+        | (Val::IntLit(_), Val::FixedLit(_)) => fold_fixed(op, a, b, at),
         (Val::Num(x), Val::IntLit(n)) if op.compares() && x.ty() != Scalar::Bool => {
             let (l, r) = scaled(x, *n);
             Ok(compare(op, l, r))
@@ -223,6 +248,9 @@ pub fn overflow_fault(op: OverflowOp, a: Value, b: i64, e: ArithError, at: &str)
 pub fn wrap<'a>(op: WrapOp, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>> {
     if let (Val::IntLit(x), Val::IntLit(y)) = (a, b) {
         return fold(op.plain(), *x, *y, at);
+    }
+    if let (Val::FixedLit(_) | Val::IntLit(_), Val::FixedLit(_) | Val::IntLit(_)) = (a, b) {
+        return fold_fixed(op.plain(), a, b, at);
     }
     let pair = |x: Value, y: Value| one_type::wrapping(op, x, y).map_err(|e| Fault::arith(e, at));
     let row = if op == WrapOp::Mul {
