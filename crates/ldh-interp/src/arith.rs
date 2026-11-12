@@ -191,15 +191,26 @@ fn compare(op: BinOp, l: i128, r: i128) -> Val<'static> {
     }))
 }
 
-/// `a +| b` and `a -| b` (04 ▸ 6, saturating). Two literals have no
-/// type to saturate in, which 04 does not give (question 381).
+/// `a +| b` and `a -| b` (04 ▸ 6, saturating). Two literals saturate in
+/// the smallest type both fit, unsigned where neither is negative, the type
+/// an untyped local of them takes (rulings ▸ Fifty-first round 9; 03 ▸
+/// Inference): `250 +| 10` is a `u8` 255.
 pub fn saturate<'a>(op: SatOp, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>> {
-    if let (Val::IntLit(_), Val::IntLit(_)) = (a, b) {
-        return Err(Unsupported::new(
-            "a saturating operation on literals alone, which has no type to saturate in (question 381)",
-            at,
-        )
-        .into());
+    if let (Val::IntLit(x), Val::IntLit(y)) = (a, b) {
+        let (lo, hi) = ((*x).min(*y), (*x).max(*y));
+        let widths = if lo >= 0 {
+            [Scalar::U8, Scalar::U16, Scalar::U32]
+        } else {
+            [Scalar::I8, Scalar::I16, Scalar::I32]
+        };
+        let s = widths
+            .into_iter()
+            .find(|s| s.lo() <= lo && hi <= s.hi())
+            .ok_or_else(|| Fault::limit(Limit::LiteralOverflow, at))?;
+        let (x, y) = (to_scalar(a, s, at)?, to_scalar(b, s, at)?);
+        return ldh_tables::saturating(op, x, y)
+            .map(Val::Num)
+            .map_err(|e| Fault::arith(e, at));
     }
     let (x, y) = typed_pair(a, b, at)?;
     ldh_tables::saturating(op, x, y)

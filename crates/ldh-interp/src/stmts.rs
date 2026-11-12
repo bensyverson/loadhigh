@@ -279,9 +279,10 @@ impl<'a> Exec<'_, 'a> {
 impl<'a> Exec<'_, 'a> {
     /// Compound assignment `a` to an untyped local, a literal-only `var`
     /// this interpreter keeps as its literal (leaf r1IqLV): the operation as
-    /// written, except where it needs a type, a saturating one or a shift by
-    /// a typed count, which is done in the local's type as the checker typed
-    /// it (03 ▸ Inference; 04 ▸ 6: `x op= e` computes in `x`'s type).
+    /// written, except where it needs a type, a saturating one, a shift by
+    /// a typed count or a fixed-point local's shift, which is done in the
+    /// local's type as the checker typed it (03 ▸ Inference; 04 ▸ 6: `x op=
+    /// e` computes in `x`'s type).
     #[inline(never)]
     fn untyped_compound(
         &self,
@@ -292,14 +293,18 @@ impl<'a> Exec<'_, 'a> {
         at: &str,
     ) -> R<Val<'a>> {
         use ast::BinOp as S;
+        // A fixed-point local's shift has no literal semantics at all (its
+        // raw bits are its type's), whatever the count (review rv30 F3).
         let needs_type = match op {
             S::SatAdd | S::SatSub => true,
-            S::Shl | S::Shr => !matches!(v, Val::IntLit(_)),
+            S::Shl | S::Shr => !matches!(v, Val::IntLit(_)) || matches!(cur, Val::FixedLit(_)),
             _ => false,
         };
         let ty = a.place().and_then(|p| self.ty(p.0)).and_then(scalar_of);
         match (cur, ty) {
-            (Val::IntLit(_), Some(s)) if needs_type && s.integer() => {
+            (Val::IntLit(_) | Val::FixedLit(_), Some(s))
+                if needs_type && (s.integer() || s.frac() > 0) =>
+            {
                 let typed = Val::Num(crate::value::to_scalar(cur, s, at)?);
                 self.compound(a, op, &typed, v, at)
             }

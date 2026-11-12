@@ -50,6 +50,17 @@ fn bitwise_operators_fold_exactly() {
     clean(&local("u8", "0x1FF ^ 0x100"));
 }
 
+/// `~` on a literal folds exactly, as unary minus does (review rv30 F1; it
+/// was Unknown, so `~0` passed into any place): `~0` is -1, which a `u8`
+/// does not hold, and `~0 & 0xFF` is 255.
+#[test]
+fn complement_folds_exactly() {
+    expect(&local("u8", "~0"), "D-LITERAL-RANGE", 2, 15);
+    clean(&local("i8", "~0"));
+    clean(&local("u8", "~0 & 0xFF"));
+    clean(&local("i8", "~(1 + 1)"));
+}
+
 /// A division by a constant zero does not fold, and since leaf `RZoSi3`
 /// is refused (rulings ▸ Fiftieth round 8; it was clean, the
 /// interpreter's to stop at).
@@ -59,11 +70,16 @@ fn division_by_zero_does_not_fold() {
     expect(&local("u8", "256 % 0"), "D-DIVIDE-BY-ZERO", 2, 15);
 }
 
+/// Literals alone saturate in the smallest type both fit (rulings ▸
+/// Fifty-first round 9), not in the context's: `200 +| 1` is a `u8`, which
+/// an `i8` does not hold, and `300 -| 1` a `u16`. (This was clean, the sum
+/// Unknown, while the bound was taken to be the context's type.)
 #[test]
-fn saturating_literals_do_not_fold() {
-    // The bound is the context's type, which a literal-only fold lacks.
-    clean(&local("i8", "200 +| 1"));
-    clean(&local("u8", "300 -| 1"));
+fn saturating_literals_take_the_smallest_type_both_fit() {
+    expect(&local("i8", "200 +| 1"), "D-NARROWING", 2, 3);
+    expect(&local("u8", "300 -| 1"), "D-NARROWING", 2, 3);
+    clean(&local("u8", "200 +| 1"));
+    clean(&local("u16", "300 -| 1"));
 }
 
 /// It was Unknown and clean; since rulings ▸ Fifty-first round 7 its type

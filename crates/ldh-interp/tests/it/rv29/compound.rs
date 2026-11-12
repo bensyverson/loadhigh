@@ -2,7 +2,7 @@
 //! compound operator on a literal-only local, here with a literal right
 //! operand, which rv28_fixes/compound.rs did not try for `+|=` and `-|=`.
 
-use super::{outcome, records, var};
+use super::{records, var};
 
 /// rv29 F8, the local: `var m = 250` then `m +|= 10` stopped the run
 /// (arith.rs ▸ saturate → typed_pair: "operands that are not numbers").
@@ -27,43 +27,58 @@ start S
     assert_eq!((var(&r, "r"), var(&r, "q")), (vec![255], vec![0]));
 }
 
-/// rv29 F8, two literals: `250 +| 10` stored in a `u8` checks clean and
-/// stops the run. 04 ▸ 6 saturates "in the operands' common type", which
-/// two literals do not have, and says operations on literals alone are
-/// exact; which type bounds it is question 381.
+/// rv29 F8, two literals: `250 +| 10` stored in a `u8` checked clean and
+/// stopped the run. Rulings ▸ Fifty-first round 9 (question 381): literals
+/// alone saturate in the smallest type both fit, the type an untyped local
+/// of them takes (03 ▸ Inference), so `250 +| 10` is a `u8` 255, `2 -| 3`
+/// and `0 -| 5` a `u8` 0, and `-100 -| 100` an `i8` -128, stored here in
+/// an `i16`.
 #[test]
-#[ignore = "question 381: a saturating operation on literals alone has no type to saturate in"]
 fn saturating_operators_on_literals_alone_run() {
     let binary = "var r: u8 = 0
 var q: u8 = 9
+var z: u8 = 9
+var s: i16 = 0
+var w: u16 = 0
 scene S {
   r = 250 +| 10
   q = 2 -| 3
+  z = 0 -| 5
+  s = -100 -| 100
+  w = 250 +| 10
   loop { yield }
 }
 start S
 ";
     let r = records(binary, 1, &[]);
-    assert_eq!((var(&r, "r"), var(&r, "q")), (vec![255], vec![0]));
+    assert_eq!(
+        (
+            var(&r, "r"),
+            var(&r, "q"),
+            var(&r, "z"),
+            var(&r, "s"),
+            var(&r, "w")
+        ),
+        (vec![255], vec![0], vec![0], vec![-128], vec![255])
+    );
 }
 
-/// Until question 381 is ruled, the run stops with a typed Unsupported
-/// naming it, never a panic.
+/// A literal-only local promoted past its literals' type saturates in the
+/// type the checker gave it, not its literals': `k` is a `u16` from `k =
+/// 300`, so `k +| 10` from 250 is 260.
 #[test]
-fn saturating_operators_on_literals_alone_stop_typed() {
-    let src = "var r: u8 = 0
+fn a_promoted_literal_only_local_saturates_in_its_type() {
+    let src = "var w: u16 = 0
 scene S {
-  r = 250 +| 10
+  var k = 250
+  w = k +| 10
+  k = 300
   loop { yield }
 }
 start S
 ";
-    match outcome(src, 1, &[]) {
-        Err(ldh_interp::RunError::Unsupported(u)) => {
-            assert!(u.what.contains("question 381"), "{u:?}")
-        }
-        other => panic!("{other:?}"),
-    }
+    let r = records(src, 1, &[]);
+    assert_eq!(var(&r, "w"), vec![260]);
 }
 
 /// A shift with its type written, as a compound operand: `y += ((1 as u8)

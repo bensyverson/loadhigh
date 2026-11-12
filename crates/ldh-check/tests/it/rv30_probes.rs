@@ -72,7 +72,6 @@ fn written(body: &str) -> String {
 /// then stops the accepted program with LITERAL_SHIFT (rv30/mod.rs ▸
 /// a_complemented_literal_shifted_by_a_variable_runs_or_is_refused).
 #[test]
-#[ignore = "rv30 F1: `~0 >> n` (a complemented literal shifted by a variable) checks clean"]
 fn a_complemented_literal_shifted_by_a_variable_is_refused() {
     for body in ["  g8 = ~0 >> n\n", "  g8 = ~1 << n\n", "  g8 = ~ONE << n\n"] {
         assert_eq!(codes(&in_proc(body)), ["D-ANNOTATION-NEEDED"], "{body}");
@@ -85,7 +84,6 @@ fn a_complemented_literal_shifted_by_a_variable_is_refused() {
 /// stops with LITERAL_SHIFT. Some error is owed (which one is the fixer's
 /// call: this rule's, or an annotation on the `if`).
 #[test]
-#[ignore = "rv30 F1: `(if ok { 1 } else { 2 }) << n` checks clean, then stops the run"]
 fn an_if_of_literal_arms_shifted_by_a_variable_is_refused() {
     let src = in_proc("  let ok: bool = n > 1\n  g8 = (if ok { 1 } else { 2 }) << n\n");
     assert!(!codes(&src).is_empty(), "{src}");
@@ -101,7 +99,6 @@ fn an_if_of_literal_arms_shifted_by_a_variable_is_refused() {
 /// (rv30/mod.rs ▸ an_untyped_binder_shifted_by_a_variable_runs_or_is_refused).
 /// Either the checker refuses it or the binder has a type; today neither.
 #[test]
-#[ignore = "rv30 F2: a binder typed by literal emits only, `v << n`, checks clean and stops the run"]
 fn an_untyped_binder_shifted_by_a_variable_is_refused() {
     let src = "var n: u8 = 2\nvar y: u8 = 9\nscene S {\n  on ping(v) {\n    y = v << n\n  }\n  emit ping(3)\n  loop { yield }\n}\n";
     assert!(
@@ -118,7 +115,6 @@ fn an_untyped_binder_shifted_by_a_variable_is_refused() {
 /// `as` binds tighter than `-`: an `i16` shift and D-NARROWING into `g8`.
 /// The remedy must parenthesize the operand: `((300 - 100) as u8) << n`.
 #[test]
-#[ignore = "rv30 F4: an unparenthesized literal sum's remedy, `(300 - 100 as u8) << n`, casts only its last term"]
 fn the_remedy_for_a_literal_sum_casts_the_whole_sum() {
     for (body, shift) in [
         ("  g8 = 300 - 100 << n\n", "300 - 100 << n"),
@@ -136,7 +132,6 @@ fn the_remedy_for_a_literal_sum_casts_the_whole_sum() {
 /// remedy checks clean and the interpreter stops on `200.0 as fx`
 /// (rv30/mod.rs ▸ the_parenthesized_fixed_remedy_runs).
 #[test]
-#[ignore = "rv30 F4: `(200.0) << n`'s remedy names fx, which 200.0 does not fit"]
 fn the_remedy_for_a_parenthesized_fixed_literal_names_px() {
     assert_eq!(written("  p = 200.0 << n\n"), "(200.0 as px) << n");
     assert_eq!(written("  p = (200.0) << n\n"), "((200.0) as px) << n");

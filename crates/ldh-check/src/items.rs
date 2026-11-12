@@ -438,7 +438,7 @@ impl<'a> Checker<'a, '_> {
                         w.text,
                         Local {
                             ty,
-                            kind: LocalKind::Let,
+                            kind: LocalKind::Binder,
                             literal: None,
                         },
                     );

@@ -226,6 +226,36 @@ fn a_literal_only_local_shifts_as_its_inferred_type() {
     );
 }
 
+// ---- Fifty-first round 10: a fixed-point literal, whatever the count -----------
+
+/// A fixed-point literal has no raw bits until it has a type, so a shift of
+/// one is refused whatever the count (rulings ▸ Fifty-first round 10,
+/// question 382), with the remedy a variable count gets.
+#[test]
+fn a_fixed_point_literal_shifted_by_a_constant_count_is_refused() {
+    assert_eq!(
+        report(&in_proc("  f = 1.5 << 2\n")),
+        [
+            "D-ANNOTATION-NEEDED :12 the type of 1.5 is not known here: 1.5 << 2 shifts a fixed-point literal, whose raw bits depend on its type | write the literal's type: (1.5 as fx) << 2; bits shifted past that type's width are dropped"
+        ]
+    );
+    remedy_checks("  f = 1.5 << 2\n", "1.5 << 2");
+    remedy_checks("  f = (0.5) >> SH\n", "(0.5) >> SH");
+    remedy_checks("  f = -1.5 >> ONE\n", "-1.5 >> ONE");
+    let got = report(&in_proc("  f = 200.0 >> 1\n"));
+    assert_eq!(got.len(), 1, "{got:#?}");
+    assert!(got[0].contains("(200.0 as px) >> 1"), "{got:#?}");
+}
+
+/// A literal-only fixed-point local is a typed value (an `fx` by 03 ▸
+/// Inference), so it shifts by any count with no diagnostic.
+#[test]
+fn a_fixed_point_literal_only_local_shifts_by_a_constant_count() {
+    clean(&in_proc(
+        "  var k = 1.5\n  k <<= 2\n  f = k << 1\n  f = k >> SH\n",
+    ));
+}
+
 #[test]
 fn a_compound_shift_of_a_typed_place_is_untouched() {
     clean(&in_proc(

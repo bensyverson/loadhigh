@@ -296,9 +296,9 @@ pub enum ArithError {
 }
 
 /// The exact value of `x op y` on two integer literals, where 04 §6 defines
-/// it without the context's type: `/` truncates toward zero and `%` takes
-/// the dividend's sign. None where it does not (a saturating operator,
-/// whose bound is the context's type), on division by zero, and on
+/// it without a type: `/` truncates toward zero and `%` takes the
+/// dividend's sign. None where it does not (a saturating operator, whose
+/// bound is a type's, which [`arith`] gives), on division by zero, and on
 /// overflow of the fold itself.
 fn fold(op: Arith, x: i64, y: i64) -> Option<i64> {
     match op {
@@ -350,7 +350,12 @@ pub fn arith(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
             Some(v) => IntLit(v),
             // Division by zero is the interpreter's to stop at (04 §6).
             None if matches!(op, Arith::Div | Arith::Rem) && *y == 0 => Unknown,
-            None if op == Arith::Saturating => Unknown,
+            // Saturating in the smallest type both literals fit, the type
+            // an untyped local of them takes (rulings ▸ Fifty-first round
+            // 9; 03 ▸ Inference); Unknown past 32 bits.
+            None if op == Arith::Saturating => {
+                crate::literal_locals::int_holding((*x).min(*y), (*x).max(*y)).unwrap_or(Unknown)
+            }
             None => return Err(ArithError::LiteralOverflow),
         },
         // An integer literal takes the other side's type (or the smallest

@@ -105,7 +105,7 @@ impl<'a> Checker<'a, '_> {
                 let value_write =
                     segs.is_empty() || (is_value_type(&l.ty) && !self.reaches_actor(&l.ty, &segs));
                 match l.kind {
-                    LocalKind::Let if value_write => {
+                    LocalKind::Let | LocalKind::Binder if value_write => {
                         self.report_at(Code::LetReassigned, p.0, &[("name", base.text)]);
                     }
                     // 03 ▸ Parameters: passed read-only, so neither a field

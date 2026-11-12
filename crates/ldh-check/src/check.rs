@@ -50,7 +50,13 @@ pub(crate) enum Owner<'a> {
 pub(crate) enum LocalKind {
     Let,
     Var,
-    Param { inout: bool },
+    Param {
+        inout: bool,
+    },
+    /// A binder of `on Event(…)`, read-only as a `let` is, typed by its
+    /// event's `emit`s and untyped where they pass only literals (04 ▸
+    /// Events; literal_shift.rs refuses shifting one by a variable count).
+    Binder,
 }
 
 #[derive(Debug, Clone)]

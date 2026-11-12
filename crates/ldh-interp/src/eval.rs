@@ -160,8 +160,15 @@ impl<'a> Exec<'_, 'a> {
     fn operate(&self, b: BinExpr<'a>, op: ast::BinOp, l: Val<'a>, r: Val<'a>) -> R<Val<'a>> {
         use ast::BinOp as S;
         let at = b.0.text();
-        if let (S::Shl | S::Shr, Val::IntLit(_), Val::Num(_)) = (op, &l, &r) {
-            return self.literal_shift(b, op == S::Shl, &l, &r);
+        match (op, &l, &r) {
+            (S::Shl | S::Shr, Val::IntLit(_), Val::Num(_))
+            | (S::Shl | S::Shr, Val::FixedLit(_), _) => {
+                return self.literal_shift(b, op == S::Shl, &l, &r);
+            }
+            (S::SatAdd | S::SatSub, Val::IntLit(_), Val::IntLit(_)) => {
+                return self.literal_saturate(b, op, &l, &r);
+            }
+            _ => {}
         }
         let now = |v: Val<'a>| -> R<Val<'a>> {
             match v {
@@ -172,13 +179,14 @@ impl<'a> Exec<'_, 'a> {
         crate::arith::operate(op, &now(l)?, &now(r)?, at)
     }
 
-    /// A literal shifted by a typed count `r`, in the type the checker gave
-    /// shift `b`: a literal again where the count is a constant it folds
-    /// (`1 << SH`, exact), the local's type where the literal is a
-    /// literal-only local, which this interpreter keeps as its literal
-    /// (`k << c`, `k` a `u8` by 03 ▸ Inference; leaf r1IqLV). Anything
-    /// else the checker refuses (rulings ▸ Fifty-first round 7), and it
-    /// stops (arith.rs ▸ shift).
+    /// A literal shifted by a typed count `r`, or a fixed-point literal by
+    /// any count, in the type the checker gave shift `b`: a literal again
+    /// where the count is a constant it folds (`1 << SH`, exact), the
+    /// local's type where the literal is a literal-only local, which this
+    /// interpreter keeps as its literal (`k << c`, `k` a `u8` or an `fx` by
+    /// 03 ▸ Inference; leaf r1IqLV, review rv30 F3). Anything else the
+    /// checker refuses (rulings ▸ Fifty-first round 7 and 10), and it stops
+    /// (arith.rs ▸ shift).
     #[inline(never)]
     fn literal_shift(&self, b: BinExpr<'a>, left: bool, l: &Val<'a>, r: &Val<'a>) -> R<Val<'a>> {
         let at = b.0.text();
@@ -191,11 +199,40 @@ impl<'a> Exec<'_, 'a> {
                 }
                 _ => crate::arith::shift(left, l, r, at),
             },
-            Some(t) => match scalar_of(t).filter(|s| s.integer()) {
+            Some(t) => match scalar_of(t).filter(|s| s.integer() || s.frac() > 0) {
                 Some(s) => crate::arith::shift(left, &Val::Num(to_scalar(l, s, at)?), r, at),
                 None => crate::arith::shift(left, l, r, at),
             },
             None => crate::arith::shift(left, l, r, at),
+        }
+    }
+
+    /// `l +| r` or `l -| r` on two literals, in the integer type the
+    /// checker gave `b`: the smallest type both literals fit (rulings ▸
+    /// Fifty-first round 9), or a literal-only local's type, which this
+    /// interpreter keeps as its literal. Untyped, the literals' own type.
+    #[inline(never)]
+    fn literal_saturate(
+        &self,
+        b: BinExpr<'a>,
+        op: ast::BinOp,
+        l: &Val<'a>,
+        r: &Val<'a>,
+    ) -> R<Val<'a>> {
+        let at = b.0.text();
+        let sat = if op == ast::BinOp::SatAdd {
+            ldh_tables::SatOp::Add
+        } else {
+            ldh_tables::SatOp::Sub
+        };
+        match self.ty(b.0).and_then(scalar_of).filter(|s| s.integer()) {
+            Some(s) => crate::arith::saturate(
+                sat,
+                &Val::Num(to_scalar(l, s, at)?),
+                &Val::Num(to_scalar(r, s, at)?),
+                at,
+            ),
+            None => crate::arith::saturate(sat, l, r, at),
         }
     }
 

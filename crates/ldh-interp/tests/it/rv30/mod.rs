@@ -64,7 +64,6 @@ fn refused_or_runs(body: &str) {
 /// Unknown and the interpreter evaluates to a literal. (Before e8aa7a7
 /// Val::Contextual carried both to the store.)
 #[test]
-#[ignore = "rv30 F1: `~0 >> n` is accepted, then stops with LITERAL_SHIFT"]
 fn a_complemented_literal_shifted_by_a_variable_runs_or_is_refused() {
     for e in ["~0 >> n", "(if ok { 1 } else { 2 }) << n"] {
         refused_or_runs(&format!(
@@ -78,7 +77,6 @@ fn a_complemented_literal_shifted_by_a_variable_runs_or_is_refused() {
 /// it as it is), so `v << n` is accepted and stops with LITERAL_SHIFT.
 /// Before e8aa7a7 Val::Contextual carried it to the store.
 #[test]
-#[ignore = "rv30 F2: a binder of literal emits shifted by a variable is accepted, then stops"]
 fn an_untyped_binder_shifted_by_a_variable_runs_or_is_refused() {
     refused_or_runs(
         "var n: u8 = 2\nvar y: u8 = 9\nscene S {\n  on ping(v) {\n    y = v << n\n  }\n  emit ping(3)\n  loop { yield }\n}\nstart S\n",
@@ -104,11 +102,22 @@ fn an_untyped_binder_as_a_count_runs() {
 /// IntLit only) nor stmts.rs ▸ untyped_compound (an IntLit only) types, so
 /// arith.rs ▸ shift stops: "a shift of a value that is not an integer".
 #[test]
-#[ignore = "rv30 F3: a fixed-point literal-only local shifted by a typed count stops the run"]
 fn a_fixed_point_literal_only_local_shifts_in_fx() {
     let compound = "var n: u8 = 1\nvar f: fx = 0\nscene S {\n  var k = 1.5\n  k <<= n\n  f = k\n  loop { yield }\n}\nstart S\n";
     assert_eq!(var(&records(compound), "f"), 768);
     let binary = "var n: u8 = 1\nvar f: fx = 0\nscene S {\n  var k = 1.5\n  f = k << n\n  loop { yield }\n}\nstart S\n";
+    assert_eq!(var(&records(binary), "f"), 768);
+}
+
+/// rv30 F3's fix, by a literal count: `k <<= 1` and `k << 1` are `fx`
+/// shifts too (a literal-only local is a typed value, not a literal, so
+/// rulings ▸ Fifty-first round 10 does not refuse them), 1.5 << 1 is 3.0.
+#[test]
+fn a_fixed_point_literal_only_local_shifts_by_a_literal_count_in_fx() {
+    let compound = "var f: fx = 0\nscene S {\n  var k = 1.5\n  k <<= 1\n  f = k\n  loop { yield }\n}\nstart S\n";
+    assert_eq!(var(&records(compound), "f"), 768);
+    let binary =
+        "var f: fx = 0\nscene S {\n  var k = 1.5\n  f = k << 1\n  loop { yield }\n}\nstart S\n";
     assert_eq!(var(&records(binary), "f"), 768);
 }
 

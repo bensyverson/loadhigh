@@ -75,6 +75,8 @@ impl<'a> Checker<'a, '_> {
                         Ty::Unknown
                     }
                     (Some(UnOp::Neg), t @ (Ty::Fx | Ty::Px | Ty::FixedLit)) => t,
+                    // On a literal, exact, as unary minus is (04 §6).
+                    (Some(UnOp::BitNot), Ty::IntLit(v)) => Ty::IntLit(!v),
                     (Some(UnOp::BitNot), t @ Ty::Int(_)) => t,
                     (Some(UnOp::BitNot), t) if !crate::binary::takes_bits(&t) => {
                         if let Some(o) = u.operand() {

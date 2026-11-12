@@ -37,7 +37,7 @@ impl ConstValues<'_> {
 }
 
 /// The value of `e`, made of integer literals and names `name` gives a
-/// value, or None. `depth` bounds the recursion as the checker's own guard
+/// value, negated, complemented and folded, or None. `depth` bounds the recursion as the checker's own guard
 /// does.
 fn fold<'a>(e: Expr<'a>, name: &dyn Fn(NameRef<'a>) -> Option<i64>, depth: usize) -> Option<i64> {
     if depth > MAX_EXPR_DEPTH {
@@ -49,6 +49,9 @@ fn fold<'a>(e: Expr<'a>, name: &dyn Fn(NameRef<'a>) -> Option<i64>, depth: usize
         Expr::Paren(p) => fold(p.inner()?, name, depth + 1),
         Expr::Unary(u) if u.op() == Some(UnOp::Neg) => {
             fold(u.operand()?, name, depth + 1)?.checked_neg()
+        }
+        Expr::Unary(u) if u.op() == Some(UnOp::BitNot) => {
+            Some(!fold(u.operand()?, name, depth + 1)?)
         }
         Expr::Name(n) => name(n),
         Expr::Binary(b) => {
