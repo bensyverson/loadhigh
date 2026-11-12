@@ -18,6 +18,7 @@ impl<'a> Resolver<'a, '_> {
         self.temps.clear();
         self.temp_roots.clear();
         self.next_slot = 0;
+        self.item_start = item.origin.span.start;
         self.owner = OwnerCtx::None;
         self.label.clear();
         match &item.body {
@@ -64,12 +65,18 @@ impl<'a> Resolver<'a, '_> {
                 self.label = format!("{word} {name}");
                 self.defaults(fields);
                 let base = self.label.clone();
+                // Each handler and the script is a body of its own, with
+                // its own locals (the typed AST's `Body`), numbered from 0.
                 for h in handlers {
                     let trigger = h.trigger.map_or("", |t| t.text());
                     self.label = format!("{base}, handler {trigger}");
+                    self.next_slot = 0;
                     self.handler(h);
+                    let key = (self.file, h.origin.span.start);
+                    self.out.item_slots.insert(key, self.next_slot);
                 }
                 self.label = base;
+                self.next_slot = 0;
                 self.stmts(&script.stmts);
             }
             ItemBody::Test { scene, script } => {

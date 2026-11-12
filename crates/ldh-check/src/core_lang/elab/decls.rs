@@ -162,6 +162,12 @@ impl<'a, 's> Decls<'a, 's> {
     pub fn ty(&self, t: &Ty) -> Option<Type> {
         let boxed = |t: &Ty| self.ty(t).map(Box::new);
         Some(match t {
+            // A pool, as today's checker types one: an array of its kind
+            // whose length only the run time knows (expr.rs ▸ Def::Pool).
+            Ty::Array(k, None) if matches!(**k, Ty::Kind(_)) => match &**k {
+                Ty::Kind(n) => Type::Pool(KindId(self.kinds.id(n)?)),
+                _ => return None,
+            },
             Ty::Unknown | Ty::IntLit(_) | Ty::FixedLit | Ty::Tuple | Ty::Array(_, None) => {
                 return None;
             }

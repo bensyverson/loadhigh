@@ -209,7 +209,7 @@ impl<'a> Checker<'a, '_> {
         let Some(ty) = self.syms.sprite_member(sprite, f.text) else {
             return self.sprite_lacks(sprite, *f, place.range().0);
         };
-        if write && f.text == PENDING && segs.len() == 1 {
+        if write && f.text == PENDING && segs.len() == 1 && !crate::shadow::ON {
             self.report_at(Code::BuiltinReadonly, place, &[("place", text)]);
         }
         Some(ty)
@@ -331,6 +331,7 @@ impl<'a> Checker<'a, '_> {
         if let [PlaceSeg::Field(f)] = segs
             && f.text == PENDING
             && self.syms.double_maps.contains(map)
+            && !crate::shadow::ON
         {
             self.report_at(Code::BuiltinReadonly, place, &[("place", text)]);
         }

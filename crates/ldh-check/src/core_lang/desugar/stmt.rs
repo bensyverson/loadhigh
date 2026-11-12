@@ -45,21 +45,72 @@ impl<'a> Desugarer<'a, '_> {
         }
     }
 
+    /// One statement into `out`. It recurses once per nesting level
+    /// (through a block), so its arms each hold only a boxed kind: debug
+    /// builds give every arm's temporaries a slot of their own, and the
+    /// elaborator's pipeline runs under `check`'s walk budget
+    /// (tests/it/depth.rs; project/gotchas.md).
+    #[inline(never)]
     pub fn stmt(&mut self, s: SStmt<'a>, out: &mut Vec<Stmt<'a>>) {
         let n = s.syntax();
-        let kind = match s {
+        let kind: Box<StmtKind<'a>> = match s {
             SStmt::Let(l) => return self.let_stmt(l, out),
             SStmt::Assign(a) => return self.assign(a, out),
+            SStmt::Call(c) if c.callee().is_some_and(|p| p.is_chained()) => {
+                return self.chained_call_stmt(n, c, out);
+            }
+            SStmt::Other(SKind::Test, n) => return self.test_stmt(n, out),
+            s => self.nested_kind(n, s),
+        };
+        let origin = match *kind {
+            StmtKind::While { .. } if n.kind() == NodeKind::LoopStmt => {
+                self.at(n).with_sugar(Sugar::Loop)
+            }
+            _ => self.at(n),
+        };
+        out.push(Stmt {
+            kind: *kind,
+            origin,
+        });
+    }
+
+    #[inline(never)]
+    fn chained_call_stmt(
+        &mut self,
+        n: Node<'a>,
+        c: ldh_syntax::ast::CallStmt<'a>,
+        out: &mut Vec<Stmt<'a>>,
+    ) {
+        if let Some(p) = c.callee() {
+            self.chain_call(n, p, &c.args().collect::<Vec<_>>(), out);
+        }
+    }
+
+    /// A statement that becomes one Core statement, boxed.
+    #[inline(never)]
+    fn nested_kind(&mut self, n: Node<'a>, s: SStmt<'a>) -> Box<StmtKind<'a>> {
+        match s {
+            SStmt::If(i) => self.boxed_kind(|d| d.if_stmt(i)),
+            SStmt::IfLet(i) => self.boxed_kind(|d| d.if_let(i)),
+            SStmt::Match(m) => self.boxed_kind(|d| d.match_stmt(m)),
+            SStmt::Other(k, n) => self.boxed_kind(|d| d.other_stmt(k, n)),
+            s => self.boxed_kind(|d| d.plain_kind(n, s)),
+        }
+    }
+
+    /// `f`'s statement, boxed, built in a frame of its own.
+    #[inline(never)]
+    fn boxed_kind(&mut self, f: impl FnOnce(&mut Self) -> StmtKind<'a>) -> Box<StmtKind<'a>> {
+        Box::new(f(self))
+    }
+
+    fn plain_kind(&mut self, n: Node<'a>, s: SStmt<'a>) -> StmtKind<'a> {
+        match s {
             SStmt::Var(v) => self.var_stmt(v),
             SStmt::Call(c) => match c.callee() {
-                Some(p) if p.is_chained() => {
-                    return self.chain_call(n, p, &c.args().collect::<Vec<_>>(), out);
-                }
                 Some(p) => StmtKind::Call(self.place_call(n, p, &c.args().collect::<Vec<_>>())),
                 None => self.form(n),
             },
-            SStmt::If(i) => self.if_stmt(i),
-            SStmt::IfLet(i) => self.if_let(i),
             SStmt::Guard(g) => {
                 // The clauses see each other's binders and the `else` sees
                 // none; then the binders escape into the rest of the block
@@ -78,7 +129,6 @@ impl<'a> Desugarer<'a, '_> {
                     else_block,
                 }
             }
-            SStmt::Match(m) => self.match_stmt(m),
             SStmt::For(f) => {
                 let iterable = f.iterable().map(|e| self.expr(e));
                 self.scopes.push();
@@ -100,16 +150,8 @@ impl<'a> Desugarer<'a, '_> {
                 let else_block = sp.else_block().map(|b| self.block(Some(b), n));
                 StmtKind::Spawn { spawn, else_block }
             }
-            SStmt::Other(SKind::Test, n) => return self.test_stmt(n, out),
-            SStmt::Other(k, n) => self.other_stmt(k, n),
-        };
-        let origin = match kind {
-            StmtKind::While { .. } if n.kind() == NodeKind::LoopStmt => {
-                self.at(n).with_sugar(Sugar::Loop)
-            }
-            _ => self.at(n),
-        };
-        out.push(Stmt { kind, origin });
+            _ => self.form(n),
+        }
     }
 
     fn var_stmt(&mut self, v: ldh_syntax::ast::VarStmt<'a>) -> StmtKind<'a> {

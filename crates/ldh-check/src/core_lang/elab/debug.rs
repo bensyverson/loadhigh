@@ -143,6 +143,9 @@ pub(super) fn names_of(resolved: &super::super::resolve::Resolved<'_>) -> Names 
         let s = &d.primary;
         names.unknown.insert((s.file.clone(), s.start, s.end));
     }
+    names.binders = resolved.binders.clone();
+    names.temps = resolved.temps.clone();
+    names.item_slots = resolved.item_slots.clone();
     names
 }
 
@@ -249,7 +252,7 @@ fn deeper_than(e: &ldh_ir::ast::Expr, limit: usize) -> bool {
     false
 }
 
-fn diag_line(files: &[Parse], d: &Diagnostic) -> String {
+pub(super) fn diag_line(files: &[Parse], d: &Diagnostic) -> String {
     let file = files
         .iter()
         .find(|f| f.span(0, 0).file == d.primary.file)

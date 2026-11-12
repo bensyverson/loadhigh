@@ -172,7 +172,7 @@ impl<'a> Checker<'a, '_> {
                 )
                 .expect("D-TYPE-MISMATCH is fixable where the conversion is exact");
         }
-        self.out.diags.push(d);
+        crate::shadow::judge_site(&mut self.out.diags, d);
         true
     }
 

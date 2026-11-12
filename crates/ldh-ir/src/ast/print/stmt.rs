@@ -305,8 +305,8 @@ impl Printer<'_> {
             } => {
                 format!("{} in {}", pair(index, item), self.write_expr(source))
             }
-            ForSource::Pool { item, pool } => {
-                format!("{} in {}", self.local(item.slot), self.write_expr(pool))
+            ForSource::Pool { index, item, pool } => {
+                format!("{} in {}", pair(index, item), self.write_expr(pool))
             }
             ForSource::Protocol { item, protocol } => {
                 format!(

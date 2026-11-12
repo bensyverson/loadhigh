@@ -276,6 +276,10 @@ impl<'a> Elab<'a, '_> {
             guard,
         };
         let missing = |e: &mut Self| e.defect(p.origin, format!("no type for {name}"));
+        // A name an `if let` or `guard let` narrowed is its binder, a `let`.
+        if let Some((slot, ty)) = self.narrowed_as(res) {
+            return Ok(base(ty, Name::Local(slot), Guard::Let(name.to_owned())));
+        }
         let b = match res {
             Res::Local(s) | Res::Temp(s) => {
                 let Some(ty) = self.frame.locals.get(&s).cloned() else {

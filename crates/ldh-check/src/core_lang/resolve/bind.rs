@@ -54,6 +54,10 @@ impl<'a> Resolver<'a, '_> {
             LocalKind::Param { .. } => Slot(u32::MAX),
             _ => self.reuse.pop_front().unwrap_or_else(|| self.slot()),
         };
+        if !matches!(kind, LocalKind::Param { .. }) {
+            let key = (self.file, name.span.start, name.span.end);
+            self.out.binders.insert(key, slot);
+        }
         self.scopes.bind(text, Local { kind, slot });
     }
 
@@ -79,6 +83,8 @@ impl<'a> Resolver<'a, '_> {
     pub fn bind_temp(&mut self, t: Temp) {
         let slot = self.slot();
         self.temps.insert(t, slot);
+        let key = (self.file, self.item_start, t.0);
+        self.out.temps.insert(key, slot);
     }
 
     /// Notes what the written name a hidden local's `value` reads through

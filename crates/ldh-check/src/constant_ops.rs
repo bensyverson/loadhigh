@@ -77,7 +77,7 @@ impl<'a> Checker<'a, '_> {
     /// (typed `t`) is a constant zero.
     #[inline(never)]
     pub(crate) fn divides_by_zero(&mut self, at: Node<'a>, e: Option<Expr<'a>>, t: &Ty) {
-        if e.is_some_and(|e| self.is_zero(e, t)) {
+        if !crate::shadow::ON && e.is_some_and(|e| self.is_zero(e, t)) {
             self.report_at(Code::DivideByZero, at, &[("expr", at.text().trim())]);
         }
     }
@@ -173,7 +173,7 @@ impl<'a> Checker<'a, '_> {
                         &[("value", text), ("ty", "a shift count"), ("place", place)],
                     )
                     .with_remedy("use a count of 0 or more");
-                self.out.diags.push(d);
+                crate::shadow::judge_site(&mut self.out.diags, d);
             }
             return;
         };
@@ -203,7 +203,7 @@ impl<'a> Checker<'a, '_> {
             .with_remedy(format!(
                 "use a count from 0 to {max}: a shift by {bits} or more leaves {left_over}"
             ));
-        self.out.diags.push(d);
+        crate::shadow::judge_site(&mut self.out.diags, d);
     }
 
     /// D-TYPE-MISMATCH at `count`, of signed type `it`, the count of shift
@@ -244,7 +244,7 @@ impl<'a> Checker<'a, '_> {
                 ],
             )
             .with_remedy(format!("{} (interpreter-checked), or {or}", cast.trim()));
-        self.out.diags.push(d);
+        crate::shadow::judge_site(&mut self.out.diags, d);
     }
 
     /// D-TYPE-MISMATCH at the first operand of a shift spelled `op` that
@@ -311,7 +311,7 @@ impl<'a> Checker<'a, '_> {
         } else {
             d.with_remedy("write an unsigned integer count")
         };
-        self.out.diags.push(d);
+        crate::shadow::judge_site(&mut self.out.diags, d);
         true
     }
 

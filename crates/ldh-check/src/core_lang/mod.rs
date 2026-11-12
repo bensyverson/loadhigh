@@ -1,8 +1,9 @@
 //! The core language (design part 12 ▸ The core language) and the
 //! desugarer that makes it from the CST (▸ The sugar table). Private to
-//! ldh-check: the elaborator (elab/, ▸ Typing) is its only reader. Not wired into
-//! [`crate::check`] yet (plan `project/2026-11-12-core-language-plan.md`);
-//! [`debug`] is the test hook.
+//! ldh-check: the elaborator (elab/, ▸ Typing) is its only reader.
+//! [`crate::check`] elaborates a program with no error into the typed AST,
+//! and every program under shadow mode (shadow.rs); [`debug`] is the test
+//! hook.
 
 mod desugar;
 mod elab;
@@ -17,6 +18,29 @@ pub(crate) mod stmt;
 pub(crate) mod tree;
 
 pub(crate) use desugar::desugar;
+
+/// What elaborating a whole program gives the checker.
+pub(crate) struct Elaborated {
+    /// The typed AST, when nothing was refused.
+    pub program: Option<ldh_ir::ast::Program>,
+    /// The elaborator's own diagnostics.
+    pub diags: Vec<ldh_diag::Diagnostic>,
+}
+
+/// Elaborates `files` (design part 12): today's checker's event payload
+/// types until the inference leaf, and whether it accepted the program.
+pub(crate) fn elaborate(
+    files: &[ldh_syntax::Parse],
+    symbols: &crate::symbols::Symbols<'_>,
+    events: &std::collections::HashMap<String, Vec<crate::ty::Ty>>,
+    old_clean: bool,
+) -> Elaborated {
+    let e = elab::program::elaborate(files, symbols, events, old_clean);
+    Elaborated {
+        program: e.program,
+        diags: e.out.diags,
+    }
+}
 
 /// The test hook: the Core of a program and the desugarer's diagnostics.
 /// Hidden from the documentation, since the Core is not an interface.
@@ -35,6 +59,7 @@ pub mod debug {
     pub use super::elab::Region;
     pub use super::elab::debug::{Probe, ProbeWant, probe, probe_in, probe_twice};
     pub use super::elab::debug_body::probe_body;
+    pub use super::elab::debug_program::{ProgramProbe, elaborated};
 
     /// The Core of `files`, printed (core/print.rs has the format), and the
     /// desugarer's diagnostics.

@@ -280,6 +280,6 @@ impl<'a> Checker<'a, '_> {
             .with_remedy(format!(
                 "pass a place of type {want_text}: inout writes through it, so its type must be exactly the parameter's"
             ));
-        self.out.diags.push(d);
+        crate::shadow::judge_site(&mut self.out.diags, d);
     }
 }

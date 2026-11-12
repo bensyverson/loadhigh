@@ -266,7 +266,7 @@ impl<'a> Elab<'a, '_> {
     }
 
     /// A `fn` or `proc` call, its arguments in parameter order.
-    fn declared_call(&mut self, c: &Call<'a>, n: &str, def: Def) -> Val {
+    pub(super) fn declared_call(&mut self, c: &Call<'a>, n: &str, def: Def) -> Val {
         let (Some(id), Some(sig)) = (self.decls.callables.id(n), self.decls.syms.callable(n))
         else {
             return self.not_callable(c, "a callable with no signature");
@@ -294,6 +294,7 @@ impl<'a> Elab<'a, '_> {
         };
         let callee = match def {
             Def::Fn => IrCallee::Fn(id),
+            Def::Task => IrCallee::Task(id),
             _ => IrCallee::Proc(id),
         };
         let name = c.name.clone().unwrap_or_else(|| n.to_owned());

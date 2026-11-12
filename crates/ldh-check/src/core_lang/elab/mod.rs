@@ -23,6 +23,7 @@
 //! is one call to an out-of-line helper and its frame stays small.
 
 mod array_rule;
+mod binders;
 mod builtin_calls;
 mod builtin_names;
 mod call_args;
@@ -33,12 +34,16 @@ mod constructs;
 mod contextual;
 pub(crate) mod debug;
 pub(crate) mod debug_body;
+pub(crate) mod debug_program;
 mod decls;
 mod exact;
 mod fields;
 mod fit;
 mod fit_literal;
 mod fit_typed;
+mod flow;
+mod forms;
+mod handlers;
 mod if_expr;
 mod literal;
 mod members;
@@ -54,8 +59,14 @@ mod operands_report;
 mod operands_set;
 mod operands_shift;
 mod operands_unary;
+mod patterns;
 mod place;
+pub(crate) mod program;
+mod program_decls;
 mod report;
+mod stmt_forms;
+mod stmt_leaves;
+mod stmts;
 #[cfg(test)]
 mod tests;
 mod want;
@@ -94,6 +105,11 @@ pub(crate) struct Names {
     /// The spans (file, start, end) of each D-UNKNOWN-NAME the resolver
     /// reported, which records no resolution.
     pub unknown: HashSet<(String, usize, usize)>,
+    /// The resolver's binder slots, hidden locals' slots and slots used
+    /// per item (resolve/mod.rs ▸ Resolved).
+    pub binders: HashMap<(u32, u32, u32), Slot>,
+    pub temps: HashMap<(u32, u32, u32), Slot>,
+    pub item_slots: HashMap<(u32, u32), u32>,
 }
 
 /// The types of the enclosing body's locals and parameters, which the
@@ -116,6 +132,20 @@ pub(crate) struct Frame {
     /// Sixty-second round): `tear`, `lag` and `oam` only in a test, `line`
     /// only in a raster band.
     pub region: Region,
+    /// The body's locals as the typed AST declares them, by slot
+    /// (stmts.rs); a slot never bound stays None.
+    pub decl_locals: Vec<Option<ldh_ir::ast::Local>>,
+    /// The names an `if let NAME` or `guard let NAME` narrowed, innermost
+    /// last: a read of `NAME` reads the narrowed slot (binders.rs).
+    pub narrowed: Vec<(Res, ldh_ir::ast::LocalSlot, Type)>,
+    /// The next slot no resolver binder took, for a narrowed name.
+    pub next_slot: u32,
+    /// The enclosing callable's result type, which `return` meets.
+    pub returns: Option<Type>,
+    /// The file and the start of the item being elaborated: the keys of
+    /// [`Names::temps`].
+    pub file: u32,
+    pub item_start: u32,
 }
 
 /// Where an expression's body stands, as the built-ins that are legal
@@ -166,6 +196,21 @@ pub(crate) struct Elab<'a, 's> {
     /// The element type of each `any`/`all` whose predicate is being
     /// typed, innermost last: what `it` names (builtin_names.rs).
     pub it_pools: Vec<Type>,
+    /// Whether today's checker accepted the program: a refusal that is no
+    /// judge's (a pattern's shape) is then a defect of the elaborator, else
+    /// today's checker reported it (patterns.rs ▸ elsewhere).
+    pub old_clean: bool,
+    /// Each event's payload types, by name (event_types.rs, until the
+    /// inference leaf), and the line of the `emit` that fixed them.
+    pub events: HashMap<String, Vec<Ty>>,
+    pub event_lines: HashMap<String, u32>,
+    /// Each event's id: events in name order.
+    pub event_ids: HashMap<String, u32>,
+    /// Whether the program has a literal-only local or an event whose
+    /// payload today's checker leaves untyped: part 12 ▸ Inference that
+    /// stays, which the inference leaf builds; until then such a local is
+    /// given its literal's default type.
+    pub inference: bool,
     pub out: Output,
 }
 
@@ -181,6 +226,11 @@ impl<'a, 's> Elab<'a, 's> {
             too_deep_reported: false,
             shift_place: None,
             it_pools: Vec::new(),
+            old_clean: true,
+            events: HashMap::new(),
+            event_lines: HashMap::new(),
+            event_ids: HashMap::new(),
+            inference: false,
             out: Output::default(),
         }
     }
@@ -258,6 +308,8 @@ impl<'a, 's> Elab<'a, 's> {
                 variant,
             } => self.is_test(e.origin, subject, *union, *variant),
             ExprKind::Template(parts) => self.template(e.origin, parts),
+            ExprKind::Spawn(s) => self.spawn_value(s),
+            ExprKind::Await(w) => self.await_value(w, e.origin),
             _ => self.not_yet(e),
         }
     }

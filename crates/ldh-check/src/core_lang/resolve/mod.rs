@@ -132,6 +132,15 @@ pub(crate) struct Resolved<'a> {
     pub diags: Vec<Diagnostic>,
     /// Disagreements with a decision the desugarer made (drift.rs).
     pub drift: Vec<String>,
+    /// Each binder's slot, by its name's (file, start, end): a token has
+    /// no CST node, so the elaborator finds a `let`, `for`, `match`,
+    /// clause or handler binder's slot here (parameters go by index).
+    pub binders: HashMap<(u32, u32, u32), Slot>,
+    /// Each hidden local's slot, by (file, its item's start, temporary):
+    /// temporaries are numbered per item.
+    pub temps: HashMap<(u32, u32, u32), Slot>,
+    /// How many slots each item's frame uses, by (file, item start).
+    pub item_slots: HashMap<(u32, u32), u32>,
 }
 
 pub(crate) struct Resolver<'a, 's> {
@@ -147,6 +156,10 @@ pub(crate) struct Resolver<'a, 's> {
     /// temp_root).
     pub temp_roots: HashMap<Temp, Res>,
     pub next_slot: u32,
+    /// The file being resolved, and the start of the item being resolved:
+    /// the keys of [`Resolved::binders`] and [`Resolved::temps`].
+    pub file: u32,
+    pub item_start: u32,
     /// Slots a guard's binders take again when rebound after its `else`.
     pub reuse: std::collections::VecDeque<Slot>,
     /// The untyped top-level `let`s the desugarer inlines (drift.rs).
@@ -162,7 +175,7 @@ pub(crate) fn resolve<'a>(
 ) -> Resolved<'a> {
     let constants = super::desugar::constant_names(files);
     let mut out = Resolved::default();
-    for (parse, items) in files.iter().zip(&program.files) {
+    for (file, (parse, items)) in files.iter().zip(&program.files).enumerate() {
         let mut r = Resolver {
             syms,
             parse,
@@ -172,12 +185,16 @@ pub(crate) fn resolve<'a>(
             temps: HashMap::new(),
             temp_roots: HashMap::new(),
             next_slot: 0,
+            file: file as u32,
+            item_start: 0,
             reuse: Default::default(),
             constants: &constants,
             out: &mut out,
         };
         for item in items {
             r.item(item);
+            let key = (r.file, r.item_start);
+            r.out.item_slots.insert(key, r.next_slot);
         }
     }
     out

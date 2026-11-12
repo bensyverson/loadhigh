@@ -40,7 +40,7 @@ impl<'a> Checker<'a, '_> {
             // 08's wording for this case.
             None => d.with_remedy(format!("a {ty} has no wider signed type: rethink the type")),
         };
-        self.out.diags.push(d);
+        crate::shadow::judge_site(&mut self.out.diags, d);
     }
 
     /// Types a binary expression. A left-nested chain (`a + b + c`, as
@@ -251,16 +251,18 @@ impl<'a> Checker<'a, '_> {
     pub fn not_an_integer(&mut self, op: &str, n: Node<'a>, t: &Ty) {
         let place = format!("operand of {op}");
         let got = t.to_string();
-        self.report_at(
-            Code::TypeMismatch,
-            n,
-            &[
-                ("want", "an integer"),
-                ("place", &place),
-                ("got", &got),
-                ("expr", n.text()),
-            ],
-        );
+        if !crate::shadow::ON {
+            self.report_at(
+                Code::TypeMismatch,
+                n,
+                &[
+                    ("want", "an integer"),
+                    ("place", &place),
+                    ("got", &got),
+                    ("expr", n.text()),
+                ],
+            );
+        }
     }
 
     /// The operands of comparison `b`, typed `l` and `r`: D-MIXED-WIDTH as
@@ -439,7 +441,7 @@ impl<'a> Checker<'a, '_> {
                 ],
             )
             .with_remedy(int_range_remedy(value, ty));
-        self.out.diags.push(d);
+        crate::shadow::judge_site(&mut self.out.diags, d);
     }
 }
 

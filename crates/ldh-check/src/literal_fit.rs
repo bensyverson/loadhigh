@@ -110,7 +110,7 @@ impl<'a> Checker<'a, '_> {
                 .with_remedy(format!(
                     "write as! {ty} to take the low bits, or a value the type holds"
                 ));
-            self.out.diags.push(d);
+            crate::shadow::judge_site(&mut self.out.diags, d);
         }
         target
     }
@@ -174,7 +174,7 @@ impl<'a> Checker<'a, '_> {
         if let Ty::Int(it) = ty {
             d = d.with_remedy(crate::binary::int_range_remedy(v, it));
         }
-        self.out.diags.push(d);
+        crate::shadow::judge_site(&mut self.out.diags, d);
         true
     }
 

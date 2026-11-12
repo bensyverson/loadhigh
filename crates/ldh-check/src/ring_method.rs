@@ -293,15 +293,17 @@ impl<'a> Checker<'a, '_> {
             _ => "",
         };
         let tytext = ty.to_string();
-        self.report_at(
-            Code::ParamReadonly,
-            at,
-            &[
-                ("param", param),
-                ("callable", callable),
-                ("place", place),
-                ("ty", &tytext),
-            ],
-        );
+        if !crate::shadow::ON {
+            self.report_at(
+                Code::ParamReadonly,
+                at,
+                &[
+                    ("param", param),
+                    ("callable", callable),
+                    ("place", place),
+                    ("ty", &tytext),
+                ],
+            );
+        }
     }
 }

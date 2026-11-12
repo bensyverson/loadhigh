@@ -253,7 +253,7 @@ impl<'a> Checker<'a, '_> {
             }
             Some(Refusal::Value { i, want, at, got }) => {
                 let d = self.emit_mismatch(event.text, i, &want, at, &got, args[i].0);
-                self.out.diags.push(d);
+                crate::shadow::judge_site(&mut self.out.diags, d);
             }
             None => {}
         }

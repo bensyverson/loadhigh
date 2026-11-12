@@ -71,7 +71,7 @@ impl<'a> Checker<'a, '_> {
             }
             _ => return false,
         };
-        self.out.diags.push(d);
+        crate::shadow::judge_site(&mut self.out.diags, d);
         true
     }
 
@@ -92,7 +92,7 @@ impl<'a> Checker<'a, '_> {
             .with_remedy(
                 "use smaller values: arithmetic on literals alone is exact within 64 bits",
             );
-        self.out.diags.push(d);
+        crate::shadow::judge_site(&mut self.out.diags, d);
     }
 
     /// D-LITERAL-RANGE at `b`, two saturating literals no 32-bit type holds
@@ -113,7 +113,7 @@ impl<'a> Checker<'a, '_> {
             .with_remedy(
                 "use values one 32-bit type holds: literals alone saturate in the smallest type holding both",
             );
-        self.out.diags.push(d);
+        crate::shadow::judge_site(&mut self.out.diags, d);
     }
 
     /// D-TYPE-MISMATCH at `wrong`, an operand of `op` beside a vector that
@@ -134,7 +134,7 @@ impl<'a> Checker<'a, '_> {
         let d = self
             .mismatch_at(wrong, &want, &format!("operand of {op}"), &got)
             .with_remedy(fix);
-        self.out.diags.push(d);
+        crate::shadow::judge_site(&mut self.out.diags, d);
     }
 
     /// D-LITERAL-RANGE at integer literal `lit`, which its fixed-point
@@ -159,7 +159,7 @@ impl<'a> Checker<'a, '_> {
         } else {
             d
         };
-        self.out.diags.push(d);
+        crate::shadow::judge_site(&mut self.out.diags, d);
     }
 
     fn diagnostic_at_expr(

@@ -92,7 +92,7 @@ impl<'a> Checker<'a, '_> {
                 ],
             )
             .with_remedy(remedy);
-        self.out.diags.push(d);
+        crate::shadow::judge_site(&mut self.out.diags, d);
     }
 
     /// The node and type of the value cell `cell` holds, where the cell is
@@ -164,7 +164,7 @@ impl<'a> Checker<'a, '_> {
                 t.row
             ));
         }
-        self.out.diags.push(d);
+        crate::shadow::judge_site(&mut self.out.diags, d);
         let segs = p.segments();
         self.walk_segments(l.ty.clone(), &segs, text, start, false);
         Ty::Unknown

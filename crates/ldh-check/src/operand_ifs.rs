@@ -223,7 +223,7 @@ impl<'a> Checker<'a, '_> {
         let fix = format!("{l} {op_text} {r}{note}");
         let text = |e: Expr<'a>| e.syntax().text().trim().to_owned();
         let d = self.mixed_diagnostic(b.0, (&text(xe), xt), (&text(ye), yt), &fix);
-        self.out.diags.push(d);
+        crate::shadow::judge_site(&mut self.out.diags, d);
     }
 }
 

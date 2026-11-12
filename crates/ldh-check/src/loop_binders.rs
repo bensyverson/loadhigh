@@ -146,7 +146,7 @@ impl<'a> Checker<'a, '_> {
                 (Ty::Fx | Ty::Px | Ty::FixedLit, _) => self.rounded(d, IntTy::U8, t, e),
                 _ => d.with_remedy("write an integer bound"),
             };
-            self.out.diags.push(d);
+            crate::shadow::judge_site(&mut self.out.diags, d);
         }
     }
 }

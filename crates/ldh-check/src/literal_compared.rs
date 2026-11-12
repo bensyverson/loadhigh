@@ -44,7 +44,7 @@ impl<'a> Checker<'a, '_> {
                 ],
             )
             .with_remedy(remedy);
-        self.out.diags.push(d);
+        crate::shadow::judge_site(&mut self.out.diags, d);
         true
     }
 

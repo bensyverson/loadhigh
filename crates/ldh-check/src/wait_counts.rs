@@ -77,7 +77,7 @@ impl<'a> Checker<'a, '_> {
                         ("place", n.text()),
                     ],
                 ));
-                self.out.diags.push(d);
+                crate::shadow::judge_site(&mut self.out.diags, d);
             }
             Ty::IntLit(v) if *v >= 0 => {}
             Ty::IntLit(_) => {
@@ -93,7 +93,7 @@ impl<'a> Checker<'a, '_> {
                         ],
                     )
                     .with_remedy("write a count of 1 or more");
-                self.out.diags.push(d);
+                crate::shadow::judge_site(&mut self.out.diags, d);
             }
             // A fixed-point count names rounding as any integer place
             // does (question 213; review rv37 F11): to a `u8` from an
@@ -118,9 +118,9 @@ impl<'a> Checker<'a, '_> {
                     ],
                 );
                 let d = self.rounded(d, to, fixed, e);
-                self.out.diags.push(d);
+                crate::shadow::judge_site(&mut self.out.diags, d);
             }
-            other => {
+            other if !crate::shadow::ON => {
                 let got = other.clone().defaulted().to_string();
                 self.report_at(
                     Code::TypeMismatch,
@@ -133,6 +133,7 @@ impl<'a> Checker<'a, '_> {
                     ],
                 );
             }
+            _ => {}
         }
     }
 }

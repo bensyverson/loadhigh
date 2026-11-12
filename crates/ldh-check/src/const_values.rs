@@ -482,7 +482,7 @@ impl<'a> Checker<'a, '_> {
             .with_remedy(format!(
                 "use smaller values, or cast the operands to a wider type than {ty} first"
             ));
-        self.out.diags.push(d);
+        crate::shadow::judge_site(&mut self.out.diags, d);
     }
 
     /// The value of `e` where it is made of integer literals and top-level

@@ -22,6 +22,10 @@ pub(crate) enum Upstream {
     Parser,
     /// A name the resolver could not find: it reported D-UNKNOWN-NAME.
     Resolver,
+    /// A rule outside the three judges that today's checker applies and
+    /// reports (a pattern's shape, a name of the wrong kind), in a program
+    /// it refused.
+    Checker,
 }
 
 impl Reported {

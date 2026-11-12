@@ -241,11 +241,14 @@ fn every_for_form() {
         "for (i, x) in grid {\n}\n"
     );
     assert_eq!(for_of(elements(None)), "for x in grid {\n}\n");
-    let pool = ForSource::Pool {
+    let pool = |index| ForSource::Pool {
+        index,
         item: binder(3),
         pool: name(Type::Pool(KindId(0)), Name::Pool(PoolId(0))),
     };
-    assert_eq!(for_of(pool), "for f in foes {\n}\n");
+    assert_eq!(for_of(pool(None)), "for f in foes {\n}\n");
+    // `for (i, r) in rivals` over a pool (fixtures/parse/s4/raster.ldh).
+    assert_eq!(for_of(pool(Some(binder(6)))), "for (i, f) in foes {\n}\n");
     let protocol = ForSource::Protocol {
         item: binder(3),
         protocol: ProtocolId(0),

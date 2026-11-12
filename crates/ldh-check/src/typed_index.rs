@@ -193,7 +193,7 @@ impl<'a> Checker<'a, '_> {
             )
         }
         .with_remedy(remedy(len));
-        self.out.diags.push(d);
+        crate::shadow::judge_site(&mut self.out.diags, d);
     }
 
     /// Types `base[index]`, refusing a constant index outside an array of

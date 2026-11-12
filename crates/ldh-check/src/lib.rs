@@ -97,6 +97,7 @@ mod refutable;
 mod returns;
 mod ring_method;
 mod scene_current;
+mod shadow;
 mod shadows_frame;
 mod sources;
 mod std_members;
@@ -140,6 +141,9 @@ pub use symbols::{CallableSig, Def, FieldSig, KindSig, Symbols, VariantSig};
 pub struct Checked<'a> {
     pub program: CheckedProgram<'a>,
     pub diagnostics: Vec<Diagnostic>,
+    /// The typed AST (design part 12 ▸ The typed AST), for a program with
+    /// no error; None for one with any.
+    pub typed: Option<ldh_ir::ast::Program>,
 }
 
 /// The rules on top-level declarations that read the checked program:
@@ -221,6 +225,15 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
     for m in used {
         diagnostics.extend(m.diagnostics.iter().cloned());
     }
+    finish(program, diagnostics)
+}
+
+/// The checked program, its diagnostics sorted, and its typed AST. Out of
+/// line: `check`'s own frame sits under the whole walk, so the typed AST's
+/// temporaries live here (project/gotchas.md).
+#[inline(never)]
+fn finish(program: CheckedProgram<'_>, diagnostics: Vec<Diagnostic>) -> Checked<'_> {
+    let (typed, mut diagnostics) = core_typing(&program, diagnostics);
     diagnostics.sort_by(|a, b| {
         (&a.primary.file, a.primary.start).cmp(&(&b.primary.file, b.primary.start))
     });
@@ -228,5 +241,36 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
     Checked {
         program,
         diagnostics,
+        typed,
     }
+}
+
+/// The elaborator's part (design part 12): the typed AST, for a program
+/// with no error. Under the cargo feature `core-typing` (shadow mode, plan
+/// project/2026-11-12-core-language-plan.md ▸ stage 3) every program is
+/// elaborated, and the diagnostics a judge owns come from the elaborator
+/// alone: the old checker drops its emissions at the judges' sites
+/// (shadow.rs). Out of line, after the walk, so nothing here sits in the
+/// walk's frames (project/gotchas.md).
+#[inline(never)]
+fn core_typing(
+    program: &CheckedProgram<'_>,
+    mut diagnostics: Vec<Diagnostic>,
+) -> (Option<ldh_ir::ast::Program>, Vec<Diagnostic>) {
+    let error = |d: &Diagnostic| d.severity == ldh_diag::Severity::Error;
+    let old_clean = !diagnostics.iter().any(error);
+    if !shadow::ON && !old_clean {
+        return (None, diagnostics);
+    }
+    let e = core_lang::elaborate(
+        program.files,
+        &program.symbols,
+        &program.event_types,
+        old_clean,
+    );
+    if shadow::ON {
+        diagnostics.extend(e.diags.into_iter().filter(|d| shadow::judge_owned(d.code)));
+    }
+    let typed = e.program.filter(|_| !diagnostics.iter().any(error));
+    (typed, diagnostics)
 }

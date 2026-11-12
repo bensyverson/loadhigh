@@ -112,7 +112,9 @@ impl<'a> Checker<'a, '_> {
                     segs.is_empty() || (is_value_type(&l.ty) && !self.reaches_actor(&l.ty, &segs));
                 match l.kind {
                     LocalKind::Let | LocalKind::Binder if value_write => {
-                        self.report_at(Code::LetReassigned, p.0, &[("name", base.text)]);
+                        if !crate::shadow::ON {
+                            self.report_at(Code::LetReassigned, p.0, &[("name", base.text)]);
+                        }
                     }
                     // 03 ▸ Parameters: passed read-only, so neither a field
                     // nor the parameter itself may be written.
@@ -135,11 +137,15 @@ impl<'a> Checker<'a, '_> {
             self.out.resolutions.insert(key, Resolution::Item(def));
             ty = match def {
                 Def::Const if write => {
-                    self.report_at(Code::LetReassigned, p.0, &[("name", base.text)]);
+                    if !crate::shadow::ON {
+                        self.report_at(Code::LetReassigned, p.0, &[("name", base.text)]);
+                    }
                     Ty::Unknown
                 }
                 Def::Table if write && !segs.is_empty() => {
-                    self.report_at(Code::RomWrite, p.0, &[("place", text)]);
+                    if !crate::shadow::ON {
+                        self.report_at(Code::RomWrite, p.0, &[("place", text)]);
+                    }
                     return Ty::Unknown;
                 }
                 Def::Kind => {
@@ -180,7 +186,11 @@ impl<'a> Checker<'a, '_> {
             } else {
                 // `camera.x` resolves as the name `camera` does (expr.rs).
                 self.out.resolutions.insert(key, Resolution::Builtin);
-                if write && segs.is_empty() && builtins::READ_ONLY.contains(&base.text) {
+                if write
+                    && segs.is_empty()
+                    && builtins::READ_ONLY.contains(&base.text)
+                    && !crate::shadow::ON
+                {
                     self.report_at(Code::BuiltinReadonly, p.0, &[("place", base.text)]);
                 }
             }
@@ -240,7 +250,14 @@ impl<'a> Checker<'a, '_> {
                     // A row's fields are its table's, in ROM (review rv26 F9).
                     if write && matches!(ty, Ty::Row(..)) {
                         let end = place_start + text.trim_end().len();
-                        self.report(Code::RomWrite, place_start, end, &[("place", text.trim())]);
+                        if !crate::shadow::ON {
+                            self.report(
+                                Code::RomWrite,
+                                place_start,
+                                end,
+                                &[("place", text.trim())],
+                            );
+                        }
                         (write, rom) = (false, true);
                     }
                     if write
@@ -254,12 +271,14 @@ impl<'a> Checker<'a, '_> {
                         let start = place_start;
                         let upto = &text[..f.token.end() - place_start];
                         let p = p.clone();
-                        self.report(
-                            Code::ProtocolFieldReadonly,
-                            start,
-                            f.token.end(),
-                            &[("place", upto), ("protocol", &p)],
-                        );
+                        if !crate::shadow::ON {
+                            self.report(
+                                Code::ProtocolFieldReadonly,
+                                start,
+                                f.token.end(),
+                                &[("place", upto), ("protocol", &p)],
+                            );
+                        }
                     }
                     let present = crate::optional_chain::present(&ty).clone();
                     self.checked_member(if chained { &present } else { &ty }, *f)
@@ -325,7 +344,7 @@ impl<'a> Checker<'a, '_> {
                         &[("value", lit), ("ty", &ty), ("max", &max), ("place", name)],
                     )
                     .with_remedy(binary::int_range_remedy(*x, *it));
-                self.out.diags.push(d);
+                crate::shadow::judge_site(&mut self.out.diags, d);
             }
             (Ty::Fx | Ty::Px, Ty::IntLit(x)) if holds_int(target, *x) == Some(false) => {
                 let (ty, max) = range_words(target);
@@ -390,7 +409,7 @@ impl<'a> Checker<'a, '_> {
             )
             .with_fix(self.parse.span(start, end), lit, value.clone())
             .expect("W-INEXACT-LITERAL is fixable");
-        self.out.diags.push(d);
+        crate::shadow::judge_site(&mut self.out.diags, d);
     }
 }
 

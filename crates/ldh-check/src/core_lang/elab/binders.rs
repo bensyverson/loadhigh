@@ -1,0 +1,126 @@
+//! Binding a local (design part 12 ▸ The typed AST, guarantee 3): the
+//! resolver's slot for a binder, its type in the frame, and its
+//! declaration among the body's locals; and the names an `if let NAME` or
+//! `guard let NAME` narrows, which the resolver leaves naming the binding
+//! they unwrap (resolve/stmt.rs ▸ rebind_unwrap), so the elaborator gives
+//! the narrowed value a slot of its own and reads it there.
+
+use ldh_ir::ast::{Binder, FileId, Hidden, Local, LocalSlot, Mutability, Origin, Span, Type};
+
+use super::super::resolve::{Res, Slot};
+use super::super::tree::{Ident, Temp};
+use super::{Elab, Reported};
+
+impl<'a> Elab<'a, '_> {
+    /// The slot the resolver gave the binder named by `id`.
+    pub(super) fn binder_slot(&self, id: Ident<'a>) -> Option<Slot> {
+        let key = (self.frame.file, id.span.start, id.span.end);
+        self.names.binders.get(&key).copied()
+    }
+
+    /// The slot the resolver gave hidden local `t` of the current item.
+    pub(super) fn temp_slot(&self, t: Temp) -> Option<Slot> {
+        let key = (self.frame.file, self.frame.item_start, t.0);
+        self.names.temps.get(&key).copied()
+    }
+
+    /// A slot no resolver binder took: a `_` binder's, or a narrowed
+    /// name's.
+    pub(super) fn fresh_slot(&mut self) -> Slot {
+        let s = Slot(self.frame.next_slot);
+        self.frame.next_slot += 1;
+        s
+    }
+
+    /// A hidden origin at `span` of the current file: a binder's name is a
+    /// token, which has no CST node.
+    pub(super) fn token_origin(&self, span: Span) -> Origin {
+        Origin::hidden(FileId(self.frame.file), span, Hidden::Implied)
+    }
+
+    /// Declares slot `s` a local named `name` of type `ty`, bound at
+    /// `origin`: its type in the frame, its declaration in the body.
+    pub(super) fn declare(
+        &mut self,
+        s: Slot,
+        name: Option<&str>,
+        ty: Type,
+        mutability: Mutability,
+        origin: Origin,
+    ) -> Binder {
+        self.frame.locals.insert(s, ty.clone());
+        if mutability == Mutability::Let {
+            self.frame.fixed.insert(s);
+        }
+        let i = s.0 as usize;
+        if self.frame.decl_locals.len() <= i {
+            self.frame.decl_locals.resize(i + 1, None);
+        }
+        self.frame.decl_locals[i] = Some(Local {
+            name: name.map(str::to_owned),
+            ty,
+            mutability,
+        });
+        Binder {
+            slot: LocalSlot(s.0),
+            origin,
+        }
+    }
+
+    /// Declares the binder named `id` (its resolver slot) of type `ty`.
+    pub(super) fn declare_named(
+        &mut self,
+        id: Ident<'a>,
+        ty: Type,
+        mutability: Mutability,
+        origin: Origin,
+    ) -> Result<Binder, Reported> {
+        match self.binder_slot(id) {
+            Some(s) => Ok(self.declare(s, Some(id.text), ty, mutability, origin)),
+            // `_` binds nothing the resolver keeps a slot for.
+            None if id.text == "_" => {
+                let s = self.fresh_slot();
+                Ok(self.declare(s, None, ty, mutability, origin))
+            }
+            None => Err(self.defect(origin, format!("a binder with no slot: {}", id.text))),
+        }
+    }
+
+    /// Declares hidden local `t` of type `ty`.
+    pub(super) fn declare_temp(
+        &mut self,
+        t: Temp,
+        ty: Type,
+        origin: Origin,
+    ) -> Result<Binder, Reported> {
+        match self.temp_slot(t) {
+            Some(s) => Ok(self.declare(s, None, ty, Mutability::Let, origin)),
+            None => Err(self.defect(origin, format!("a hidden local with no slot: %{}", t.0))),
+        }
+    }
+
+    /// Narrows the binding `res` names to a new `let` slot of type `ty`
+    /// until [`Self::unnarrow`] drops it: an `if let NAME` or `guard let
+    /// NAME`.
+    pub(super) fn narrow(&mut self, res: Res, name: &str, ty: Type, origin: Origin) -> Binder {
+        let s = self.fresh_slot();
+        let b = self.declare(s, Some(name), ty.clone(), Mutability::Let, origin);
+        self.frame.narrowed.push((res, b.slot, ty));
+        b
+    }
+
+    /// Drops the narrowings made since there were `n`.
+    pub(super) fn unnarrow(&mut self, n: usize) {
+        self.frame.narrowed.truncate(n);
+    }
+
+    /// The slot and type a narrowing gives the binding `res` names.
+    pub(super) fn narrowed_as(&self, res: Res) -> Option<(LocalSlot, Type)> {
+        self.frame
+            .narrowed
+            .iter()
+            .rev()
+            .find(|(r, ..)| *r == res)
+            .map(|(_, s, t)| (*s, t.clone()))
+    }
+}

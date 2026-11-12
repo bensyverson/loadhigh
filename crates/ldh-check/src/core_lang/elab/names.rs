@@ -23,6 +23,13 @@ impl<'a> Elab<'a, '_> {
             return self.unresolved(text, origin);
         };
         self.resolved(origin, res);
+        if let Some((slot, ty)) = self.narrowed_as(res) {
+            return Val::Typed(Typed {
+                ty,
+                origin,
+                kind: TKind::Name(Name::Local(slot)),
+            });
+        }
         if matches!(res, Res::OwnerField | Res::ActorField | Res::SelfActor) {
             return match self.owner_name(text, res, origin) {
                 Ok((name, ty)) => Val::Typed(Typed {

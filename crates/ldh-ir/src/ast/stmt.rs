@@ -214,8 +214,13 @@ pub enum ForSource {
         item: Binder,
         source: Expr,
     },
-    /// `for a in pool`, of a pool's type.
-    Pool { item: Binder, pool: Expr },
+    /// `for a in pool` or `for (i, a) in pool`, of a pool's type; `i`
+    /// counts the slots.
+    Pool {
+        index: Option<Binder>,
+        item: Binder,
+        pool: Expr,
+    },
     /// `for a in Protocol`, the live actors conforming to it.
     Protocol { item: Binder, protocol: ProtocolId },
     /// `for r in t` or `for (k, r) in t`.

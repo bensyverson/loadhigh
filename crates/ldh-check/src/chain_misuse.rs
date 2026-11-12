@@ -187,7 +187,7 @@ impl<'a> Checker<'a, '_> {
             Some(_) => d,
             None => d.with_remedy(format!("unwrap it: if let {name} = {value} {{ … }}")),
         };
-        self.out.diags.push(d);
+        crate::shadow::judge_site(&mut self.out.diags, d);
         true
     }
 
@@ -272,7 +272,7 @@ impl<'a> Checker<'a, '_> {
                 ],
             )
             .with_remedy(remedy);
-        self.out.diags.push(d);
+        crate::shadow::judge_site(&mut self.out.diags, d);
         true
     }
 

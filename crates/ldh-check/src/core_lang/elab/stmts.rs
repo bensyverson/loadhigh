@@ -1,0 +1,405 @@
+//! Statements (design part 12 ▸ The core language, Statements; ▸
+//! Positions): each core statement elaborated into the typed AST, every
+//! expression in it checked under the `want` its row names. A statement
+//! whose parts fail still checks the rest, so one fault gives its own
+//! diagnostics and no more, and the statement is dropped with the error's
+//! token (no Unknown reaches the tree).
+//!
+//! Statements nest, and `block` → `stmt` → a form's helper recurses once per
+//! level, so `stmt`'s arms are each one call to an out-of-line helper
+//! (project/gotchas.md: debug builds give every arm's temporaries a slot).
+
+use ldh_ir::ast::{
+    Block as IrBlock, Expr as Typed, Mutability, Origin, Place as IrPlace, PlaceBase as IrBase,
+    Stmt as IrStmt, StmtKind as SK, TestStmt, Type, WaitFor as IrWait,
+};
+use ldh_syntax::ast::TypeRef;
+
+use super::super::stmt::{Block, Pattern, PatternKind, Stmt, StmtKind};
+use super::super::tree::{Expr, Ident, Place};
+use super::place::Access;
+use super::work::Upstream;
+use super::{Elab, Reported, Site, Val, Want};
+
+/// Upstream's token: a part the source does not complete.
+pub(super) fn parser() -> Reported {
+    Reported::upstream(Upstream::Parser)
+}
+
+impl<'a> Elab<'a, '_> {
+    /// A block: each statement in order, the names narrowed in it dropped at
+    /// its end.
+    pub(crate) fn block(&mut self, b: &Block<'a>) -> Result<IrBlock, Reported> {
+        let narrowed = self.frame.narrowed.len();
+        let mut out = Vec::with_capacity(b.stmts.len());
+        let mut failed = None;
+        for s in &b.stmts {
+            if let Err(why) = self.stmt(s, &mut out) {
+                failed = Some(why);
+            }
+        }
+        self.unnarrow(narrowed);
+        match failed {
+            Some(why) => Err(why),
+            None => Ok(out),
+        }
+    }
+
+    pub(super) fn opt_block(&mut self, b: Option<&Block<'a>>) -> Result<Option<IrBlock>, Reported> {
+        b.map(|b| self.block(b)).transpose()
+    }
+
+    /// One statement. Its arms hold only a boxed kind each, so its frame
+    /// stays small on the nesting recursion: a statement that nests blocks
+    /// goes through a boxing wrapper of its own, and every other through
+    /// [`Self::leaf`], which returns before anything nests.
+    #[inline(never)]
+    fn stmt(&mut self, s: &Stmt<'a>, out: &mut IrBlock) -> Result<(), Reported> {
+        let at = s.origin;
+        let kind = match &s.kind {
+            StmtKind::If {
+                branches,
+                else_block,
+            } => self.if_stmt(at, branches, else_block.as_ref()),
+            StmtKind::Guard {
+                clauses,
+                else_block,
+            } => self.boxed_guard(clauses, else_block.as_ref()),
+            StmtKind::Match { scrutinee, arms } => self.boxed_match(at, scrutinee.as_ref(), arms),
+            StmtKind::While { cond, max, body } => self.while_stmt(cond, max.as_ref(), body),
+            StmtKind::Repeat { count, body } => self.repeat_stmt(count.as_ref(), body),
+            StmtKind::For {
+                pattern,
+                iterable,
+                body,
+            } => self.for_stmt(at, pattern.as_ref(), iterable.as_ref(), body),
+            StmtKind::Race {
+                par,
+                blocks,
+                finally,
+            } => self.boxed_race(*par, blocks, finally.as_ref()),
+            StmtKind::Spawn { spawn, else_block } => self.boxed_spawn(spawn, else_block.as_ref()),
+            StmtKind::Suspend { names, body } => self.boxed_suspend(names, body),
+            StmtKind::AllowTear(b) => self.boxed_allow(b),
+            StmtKind::Form {
+                node,
+                operands,
+                blocks,
+            } => self.boxed_form(*node, operands, blocks),
+            _ => self.leaf(s),
+        }?;
+        out.push(IrStmt {
+            origin: at,
+            kind: *kind,
+        });
+        Ok(())
+    }
+
+    /// A statement that nests no block.
+    #[inline(never)]
+    fn leaf(&mut self, s: &Stmt<'a>) -> Result<Box<SK>, Reported> {
+        let at = s.origin;
+        let kind = match &s.kind {
+            StmtKind::Let {
+                mutable,
+                pattern,
+                ty,
+                value,
+            } => self.let_stmt(at, *mutable, pattern, *ty, value.as_ref()),
+            StmtKind::Destructure { binders, values } => self.destructure(binders, values),
+            StmtKind::Assign { place, value } => self.assign(at, place, value),
+            StmtKind::Call(c) => self.call_stmt(c),
+            StmtKind::Break => Ok(SK::Break),
+            StmtKind::Continue => Ok(SK::Continue),
+            StmtKind::Return(e) => self.return_stmt(at, e.as_ref()),
+            StmtKind::Wait(w) => self.wait_stmt(w),
+            StmtKind::Yield => Ok(SK::Wait(IrWait::Yield)),
+            StmtKind::Await(w) => self.await_wait(w).map(SK::Await),
+            StmtKind::Emit { event, args } => self.emit_stmt(at, *event, args),
+            StmtKind::Kill(e) => self.kill_stmt(e.as_ref()),
+            StmtKind::Set { place, value } => self.set_stmt(at, place, value.as_ref()),
+            _ => Err(self.defect(at, "a nesting statement taken as a leaf".to_owned())),
+        }?;
+        Ok(Box::new(kind))
+    }
+
+    #[inline(never)]
+    fn boxed_guard(
+        &mut self,
+        c: &[super::super::stmt::Clause<'a>],
+        e: Option<&Block<'a>>,
+    ) -> Result<Box<SK>, Reported> {
+        self.guard_stmt(c, e).map(Box::new)
+    }
+
+    #[inline(never)]
+    fn boxed_match(
+        &mut self,
+        at: Origin,
+        s: Option<&Expr<'a>>,
+        arms: &[super::super::stmt::Arm<'a>],
+    ) -> Result<Box<SK>, Reported> {
+        self.match_stmt(at, s, arms).map(Box::new)
+    }
+
+    #[inline(never)]
+    fn boxed_race(
+        &mut self,
+        par: bool,
+        b: &[Block<'a>],
+        f: Option<&Block<'a>>,
+    ) -> Result<Box<SK>, Reported> {
+        self.race_stmt(par, b, f).map(Box::new)
+    }
+
+    #[inline(never)]
+    fn boxed_spawn(
+        &mut self,
+        s: &super::super::tree::Spawn<'a>,
+        e: Option<&Block<'a>>,
+    ) -> Result<Box<SK>, Reported> {
+        self.spawn_stmt(s, e).map(Box::new)
+    }
+
+    #[inline(never)]
+    fn boxed_suspend(&mut self, n: &[Ident<'a>], b: &Block<'a>) -> Result<Box<SK>, Reported> {
+        self.suspend_stmt(n, b).map(Box::new)
+    }
+
+    #[inline(never)]
+    fn boxed_allow(&mut self, b: &Block<'a>) -> Result<Box<SK>, Reported> {
+        self.block(b).map(|b| Box::new(SK::AllowTear(b)))
+    }
+
+    #[inline(never)]
+    fn boxed_form(
+        &mut self,
+        n: ldh_syntax::ast::Node<'a>,
+        o: &[Expr<'a>],
+        b: &[Block<'a>],
+    ) -> Result<Box<SK>, Reported> {
+        self.form_stmt(n, o, b).map(Box::new)
+    }
+
+    /// `v` as a typed-AST expression, or the token of the error it stands
+    /// after. A literal no context typed is given its default first.
+    pub(super) fn typed(&mut self, v: Val) -> Result<Typed, Reported> {
+        match self.settle(v) {
+            Val::Typed(e) => Ok(e),
+            Val::Unknown { why, .. } => Err(why),
+            v => Err(self.defect(v.origin(), "a value left untyped".to_owned())),
+        }
+    }
+
+    /// `e` checked under `want`.
+    pub(super) fn checked(&mut self, e: &Expr<'a>, want: Want) -> Result<Typed, Reported> {
+        let v = self.check(e, &want);
+        self.typed(v)
+    }
+
+    /// A condition of `of` (`if`, `while`, …): `Bool`.
+    pub(super) fn condition(&mut self, e: &Expr<'a>, of: &str) -> Result<Typed, Reported> {
+        self.checked(e, Want::Bool(Site::condition(of)))
+    }
+
+    /// A value with no expected type, named `name` where it is stored: a
+    /// chain's optional value is refused, since only a chain may carry
+    /// one (D-OPTIONAL-RESULT, chain_misuse.rs ▸ stored_untyped).
+    pub(super) fn untyped_value(&mut self, e: &Expr<'a>, name: &str) -> Result<Typed, Reported> {
+        if super::stmt_leaves::literal_only(e) {
+            self.inference = true;
+        }
+        let v = self.synth(e);
+        let v = self.typed(v)?;
+        if super::members::in_chain(e)
+            && let Some(inner) = super::fit_typed::chained_value(&v.ty)
+        {
+            let inner = inner.clone();
+            let mut site = Site::named("local", name, v.origin.span);
+            site.misuse = format!("stored in {name}");
+            return Err(self.optional_result(v.origin, &inner, &site));
+        }
+        Ok(v)
+    }
+
+    #[inline(never)]
+    fn let_stmt(
+        &mut self,
+        at: Origin,
+        mutable: bool,
+        pattern: &Pattern<'a>,
+        ty: Option<TypeRef<'a>>,
+        value: Option<&Expr<'a>>,
+    ) -> Result<SK, Reported> {
+        let mutability = if mutable {
+            Mutability::Var
+        } else {
+            Mutability::Let
+        };
+        let name = match &pattern.kind {
+            PatternKind::Name(id) => id.text,
+            _ => "_",
+        };
+        let value = match (ty, value) {
+            (Some(t), Some(v)) => match self.written_type(t, pattern.origin) {
+                Ok(t) => self.checked(v, Want::Exactly(t, Site::named("local", name, at.span))),
+                Err(why) => {
+                    let _ = self.synth(v);
+                    Err(why)
+                }
+            },
+            (None, Some(v)) => self.untyped_value(v, name),
+            (_, None) => Err(self.defect(at, "a local with no value".to_owned())),
+        }?;
+        let binder = self.bind_one(pattern, value.ty.clone(), mutability)?;
+        Ok(SK::Let { binder, value })
+    }
+
+    /// The one binder of a `let`, `var`, destructuring component or loop.
+    pub(super) fn bind_one(
+        &mut self,
+        p: &Pattern<'a>,
+        ty: Type,
+        mutability: Mutability,
+    ) -> Result<ldh_ir::ast::Binder, Reported> {
+        match &p.kind {
+            PatternKind::Name(id) => self.declare_named(*id, ty, mutability, p.origin),
+            PatternKind::Temp(t) => self.declare_temp(*t, ty, p.origin),
+            PatternKind::Wildcard => {
+                let s = self.fresh_slot();
+                Ok(self.declare(s, None, ty, mutability, p.origin))
+            }
+            _ => Err(self.elsewhere(p.origin, "a pattern where one name binds")),
+        }
+    }
+
+    #[inline(never)]
+    fn destructure(
+        &mut self,
+        binders: &[Pattern<'a>],
+        values: &[Expr<'a>],
+    ) -> Result<SK, Reported> {
+        let mut typed = Vec::new();
+        let mut failed = None;
+        for (v, p) in values.iter().zip(binders) {
+            let name = match &p.kind {
+                PatternKind::Name(id) => id.text,
+                _ => "_",
+            };
+            match self.untyped_value(v, name) {
+                Ok(e) => typed.push(e),
+                Err(why) => failed = Some(why),
+            }
+        }
+        if let Some(why) = failed {
+            return Err(why);
+        }
+        let mut bindings = Vec::new();
+        for (p, e) in binders.iter().zip(typed) {
+            let b = self.bind_one(p, e.ty.clone(), Mutability::Let)?;
+            bindings.push((b, e));
+        }
+        Ok(SK::Destructure { bindings })
+    }
+
+    #[inline(never)]
+    fn assign(&mut self, at: Origin, place: &Place<'a>, value: &Expr<'a>) -> Result<SK, Reported> {
+        let p = match self.place(place, Access::Write) {
+            Ok(p) => p,
+            Err(why) => {
+                let _ = self.synth(value);
+                return Err(why);
+            }
+        };
+        let site = Site::named(place_kind(&p), self.text(place.origin), at.span);
+        let value = self.checked(value, Want::Exactly(p.ty.clone(), site))?;
+        Ok(SK::Assign { place: p, value })
+    }
+
+    /// A test's `set place = e`: the place typed as a write with no write
+    /// rule, the value `Exactly` its type (test_set.rs words it a field).
+    #[inline(never)]
+    fn set_stmt(
+        &mut self,
+        at: Origin,
+        place: &Place<'a>,
+        value: Option<&Expr<'a>>,
+    ) -> Result<SK, Reported> {
+        let value = value.ok_or_else(parser)?;
+        let p = match self.place(place, Access::Set) {
+            Ok(p) => p,
+            Err(why) => {
+                let _ = self.synth(value);
+                return Err(why);
+            }
+        };
+        let site = Site::named("field", self.text(place.origin), at.span);
+        let value = self.checked(value, Want::Exactly(p.ty.clone(), site))?;
+        Ok(SK::Test(TestStmt::Set { place: p, value }))
+    }
+
+    #[inline(never)]
+    fn call_stmt(&mut self, c: &super::super::tree::Call<'a>) -> Result<SK, Reported> {
+        let v = self.call(c, &Want::Nothing);
+        let e = self.typed(v)?;
+        match e.kind {
+            ldh_ir::ast::ExprKind::Call(call) => Ok(SK::Call(call)),
+            _ => Err(self.defect(c.origin, "a call statement that is no call".to_owned())),
+        }
+    }
+
+    #[inline(never)]
+    fn return_stmt(&mut self, at: Origin, e: Option<&Expr<'a>>) -> Result<SK, Reported> {
+        let Some(e) = e else {
+            return Ok(SK::Return(None));
+        };
+        match self.frame.returns.clone() {
+            Some(t) if t != Type::Unit => {
+                let site = Site::returned(&self.frame.callable.clone());
+                Ok(SK::Return(Some(self.checked(e, Want::Exactly(t, site))?)))
+            }
+            _ => {
+                let _ = self.synth(e);
+                Err(self.elsewhere(at, "a value returned from no result"))
+            }
+        }
+    }
+
+    #[inline(never)]
+    fn race_stmt(
+        &mut self,
+        par: bool,
+        blocks: &[Block<'a>],
+        finally: Option<&Block<'a>>,
+    ) -> Result<SK, Reported> {
+        let mut branches = Vec::new();
+        let mut failed = None;
+        for b in blocks {
+            match self.block(b) {
+                Ok(b) => branches.push(b),
+                Err(why) => failed = Some(why),
+            }
+        }
+        let finally = self.opt_block(finally);
+        if let Some(why) = failed {
+            return Err(why);
+        }
+        let finally = finally?;
+        Ok(if par {
+            SK::Par { branches, finally }
+        } else {
+            SK::Race { branches, finally }
+        })
+    }
+}
+
+/// What a place is, as D-NARROWING and D-TYPE-MISMATCH name it (write.rs
+/// ▸ place_kind): a `local`, a program-wide `var`, or a `field`.
+pub(super) fn place_kind(p: &IrPlace) -> &'static str {
+    use ldh_ir::ast::Name;
+    match (&p.base, p.segs.is_empty()) {
+        (IrBase::Name(Name::Local(_) | Name::Param(_)), true) => "local",
+        (IrBase::Name(Name::Global(_)), true) => "var",
+        _ => "field",
+    }
+}

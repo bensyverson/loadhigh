@@ -197,7 +197,7 @@ impl<'a> Checker<'a, '_> {
         let fix = format!("{}{}", join(&l, &r), c.note);
         let text = |e: Option<Expr<'a>>| e.map_or("", |e| e.syntax().text().trim());
         let d = self.mixed_diagnostic(at, (text(lhs), a), (text(rhs), b), &fix);
-        self.out.diags.push(d);
+        crate::shadow::judge_site(&mut self.out.diags, d);
     }
 
     /// D-MIXED-TYPES's diagnostic at `at`, with the remedy `write {fix}`.
@@ -383,7 +383,7 @@ impl<'a> Checker<'a, '_> {
                 if let (Ty::Int(t), Ty::FixedLit) = (&to, v.numeric()) {
                     d = d.with_remedy(crate::mismatch::literal_remedy(e, *t));
                 }
-                self.out.diags.push(d);
+                crate::shadow::judge_site(&mut self.out.diags, d);
             }
             Ok(got) if got.is_known() && got != *place_ty => {
                 let want = place_ty.to_string();
@@ -419,7 +419,7 @@ impl<'a> Checker<'a, '_> {
                         ],
                     )
                     .with_remedy(remedy);
-                self.out.diags.push(d);
+                crate::shadow::judge_site(&mut self.out.diags, d);
             }
             // A literal the place's type does not hold (review rv34 F3:
             // `n += 300` is `n = n + 300`, D-LITERAL-RANGE).

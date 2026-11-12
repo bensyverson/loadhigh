@@ -20,19 +20,21 @@ impl<'a> Checker<'a, '_> {
         clamp: &str,
     ) {
         let (start, end) = stmt.range();
-        self.report(
-            Code::Narrowing,
-            start,
-            end,
-            &[
-                ("from", from),
-                ("expr", expr),
-                ("to", to),
-                ("what", what),
-                ("field", name),
-                ("clamp", clamp),
-            ],
-        );
+        if !crate::shadow::ON {
+            self.report(
+                Code::Narrowing,
+                start,
+                end,
+                &[
+                    ("from", from),
+                    ("expr", expr),
+                    ("to", to),
+                    ("what", what),
+                    ("field", name),
+                    ("clamp", clamp),
+                ],
+            );
+        }
     }
 }
 

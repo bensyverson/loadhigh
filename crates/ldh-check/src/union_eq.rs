@@ -125,17 +125,19 @@ impl<'a> Checker<'a, '_> {
         };
         let (start, end) = other.syntax().range();
         let place = format!("a comparison with {subject}");
-        self.report(
-            Code::TypeMismatch,
-            start,
-            end,
-            &[
-                ("want", &want.to_string()),
-                ("place", &place),
-                ("got", &got.to_string()),
-                ("expr", other.syntax().text()),
-            ],
-        );
+        if !crate::shadow::ON {
+            self.report(
+                Code::TypeMismatch,
+                start,
+                end,
+                &[
+                    ("want", &want.to_string()),
+                    ("place", &place),
+                    ("got", &got.to_string()),
+                    ("expr", other.syntax().text()),
+                ],
+            );
+        }
     }
 
     /// Whether some variant of union `u` has a payload.

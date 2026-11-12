@@ -1,0 +1,255 @@
+//! The statements the Core keeps as forms (core_lang/stmt.rs ▸
+//! `StmtKind::Form`): `goto`, `cut`, `play`, `music`, `anim`, `text … at`
+//! and a test's statements but `set`, read through their CST node, each
+//! operand named by the word before it (forms.rs ▸ word_before). Their
+//! positions (part 12 ▸ Positions): a text `Exactly(text)`, `at` a pair of
+//! tile coordinates, `speed` and a test's frame counts `Unsigned`, a test's
+//! conditions `Bool`.
+
+use ldh_ir::ast::{
+    AnimIx, Layer, Mask, Music, SceneId, Seamless, StmtKind as SK, TestStmt, TextStmt,
+};
+use ldh_syntax::ast::{Node, StmtKind as Syn};
+
+use super::super::stmt::Block;
+use super::super::tree::{Expr, ExprKind, Ident};
+use super::stmts::parser;
+use super::{Elab, Reported, Site, Want};
+
+impl<'a> Elab<'a, '_> {
+    #[inline(never)]
+    pub(super) fn form_stmt(
+        &mut self,
+        node: Node<'a>,
+        operands: &[Expr<'a>],
+        blocks: &[Block<'a>],
+    ) -> Result<SK, Reported> {
+        let at = self.form_origin(node);
+        let words: Vec<Ident<'a>> = node.words().map(Ident::of).collect();
+        let word = |i: usize| words.get(i).map_or("", |w| w.text);
+        match Syn::of(node.kind()) {
+            Some(Syn::Goto) => {
+                let scene = self.scene_named(word(1), at)?;
+                let seamless = node.has_word("seamless").then(|| Seamless {
+                    fade: self.operand_after(operands, &["fade"]).and_then(const_u16),
+                });
+                Ok(SK::Goto { scene, seamless })
+            }
+            Some(Syn::Cut) => {
+                let fade = self.operand_after(operands, &["fade"]).and_then(const_u16);
+                let body = blocks.first().ok_or_else(parser)?;
+                Ok(SK::Cut {
+                    fade,
+                    body: self.block(body)?,
+                })
+            }
+            Some(Syn::Play) => match self.decls.asset(word(1)) {
+                Some((a, _)) => Ok(SK::Play(a)),
+                None => Err(self.elsewhere(at, "play of a name that is no sound")),
+            },
+            Some(Syn::Music) => match word(1) {
+                "stop" => Ok(SK::Music(Music::Stop)),
+                "pause" => Ok(SK::Music(Music::Pause)),
+                n => match self.decls.asset(n) {
+                    Some((a, _)) => Ok(SK::Music(Music::Play(a))),
+                    None => Err(self.elsewhere(at, "music of a name that is no song")),
+                },
+            },
+            Some(Syn::Anim) => match word(1) {
+                "none" => Ok(SK::Anim(None)),
+                n => match self.anim_ix(n) {
+                    Some(ix) => Ok(SK::Anim(Some(ix))),
+                    None => Err(self.elsewhere(at, "anim of a name the sprite lacks")),
+                },
+            },
+            Some(Syn::Text) => self.text_stmt(node, operands).map(SK::Text),
+            Some(Syn::Test) => self.test_form(node, &words, operands).map(SK::Test),
+            _ => Err(self.defect(at, format!("not yet elaborated: the statement {}", word(0)))),
+        }
+    }
+
+    fn scene_named(&mut self, name: &str, at: ldh_ir::ast::Origin) -> Result<SceneId, Reported> {
+        match self.decls.scenes.id(name) {
+            Some(s) => Ok(SceneId(s)),
+            None => Err(self.elsewhere(at, "goto of a name that is no scene")),
+        }
+    }
+
+    /// Animation `name` of the frame's actor's sprite, by its index among
+    /// the sprite's animations in name order (program.rs ▸ assets).
+    pub(super) fn anim_ix(&self, name: &str) -> Option<AnimIx> {
+        let Some(ldh_ir::ast::Owner::Kind(k)) = self.frame.owner else {
+            return None;
+        };
+        let sprite = self
+            .decls
+            .syms
+            .kinds
+            .get(self.decls.kinds.name(k.0))?
+            .sprite?;
+        let anims = anim_names(self.decls.syms, sprite);
+        anims
+            .iter()
+            .position(|a| *a == name)
+            .map(|i| AnimIx(i as u32))
+    }
+
+    /// `text e at (x, y)` and its options.
+    fn text_stmt(&mut self, node: Node<'a>, operands: &[Expr<'a>]) -> Result<TextStmt, Reported> {
+        let text = self.operand_after(operands, &["text"]).ok_or_else(parser)?;
+        let text = self.shown(text, "text");
+        let pos = self.position(operands);
+        let speed = self.speed(node, operands);
+        let words: Vec<&str> = node.words().map(|w| w.text).collect();
+        let after = |w: &str| {
+            words
+                .iter()
+                .position(|x| *x == w)
+                .and_then(|i| words.get(i + 1))
+                .copied()
+        };
+        let layer = match after("on") {
+            Some("bg") => Some(Layer::Bg),
+            Some("fixed") => Some(Layer::Fixed),
+            _ => None,
+        };
+        let font = match after("font") {
+            Some(f) => match self.decls.asset(f) {
+                Some((a, _)) => Some(a),
+                None => {
+                    return Err(self.elsewhere(self.form_origin(node), "a font that is no font"));
+                }
+            },
+            None => None,
+        };
+        let (x, y) = pos?;
+        Ok(TextStmt {
+            text: text?,
+            x,
+            y,
+            layer,
+            font,
+            speed: speed?,
+        })
+    }
+
+    /// A count of frames in a test (07: `Unsigned`).
+    fn frames(&mut self, e: Option<&Expr<'a>>, of: &str) -> Result<ldh_ir::ast::Expr, Reported> {
+        let e = e.ok_or_else(parser)?;
+        self.checked(e, Want::Unsigned(Site::count(of)))
+    }
+
+    fn test_form(
+        &mut self,
+        node: Node<'a>,
+        words: &[Ident<'a>],
+        operands: &[Expr<'a>],
+    ) -> Result<TestStmt, Reported> {
+        let at = self.form_origin(node);
+        let first = words.first().map_or("", |w| w.text);
+        match first {
+            "press" => {
+                let mut out = Vec::new();
+                for b in &words[1..] {
+                    out.push(self.button_named(*b)?);
+                }
+                Ok(TestStmt::Press(out))
+            }
+            "release" => {
+                let b = words.get(1).copied().ok_or_else(parser)?;
+                Ok(TestStmt::Release(self.button_named(b)?))
+            }
+            "hold" => {
+                let b = words.get(1).copied().ok_or_else(parser)?;
+                let button = self.button_named(b)?;
+                if node.has_word("until") {
+                    let cond = self.operand_after(operands, &["until"]).ok_or_else(parser);
+                    let cond = cond.and_then(|c| self.condition(c, "hold … until"));
+                    let within = self.frames(self.operand_after(operands, &["within"]), "within");
+                    Ok(TestStmt::HoldUntil {
+                        button,
+                        cond: cond?,
+                        within: within?,
+                    })
+                } else {
+                    let frames =
+                        self.frames(self.operand_after(operands, &["for"]), "hold … for")?;
+                    Ok(TestStmt::HoldFor { button, frames })
+                }
+            }
+            "tick" => Ok(TestStmt::Tick(self.frames(operands.first(), "tick")?)),
+            "expect" if node.has_word("within") => {
+                let frames =
+                    self.frames(self.operand_after(operands, &["within"]), "expect within");
+                let cond = operands.get(1).ok_or_else(parser);
+                let cond = cond.and_then(|c| self.condition(c, "expect within"));
+                Ok(TestStmt::ExpectWithin {
+                    frames: frames?,
+                    cond: cond?,
+                })
+            }
+            "expect" => {
+                let c = operands.first().ok_or_else(parser)?;
+                Ok(TestStmt::Expect(self.condition(c, "expect")?))
+            }
+            "screen" => {
+                let path = operands.first().map(string_of).unwrap_or_default();
+                let masks = words[1..]
+                    .iter()
+                    .filter(|w| w.text != "mask")
+                    .map(|w| match w.text {
+                        "hud" => Mask::Hud,
+                        n => Mask::Named(n.to_owned()),
+                    })
+                    .collect();
+                Ok(TestStmt::Screen { path, masks })
+            }
+            "seed" => match operands.first().and_then(const_u16) {
+                Some(n) => Ok(TestStmt::Seed(n)),
+                None => Err(self.elsewhere(at, "a seed that is no number")),
+            },
+            "sav" => Ok(TestStmt::Sav(
+                operands.first().map(string_of).unwrap_or_default(),
+            )),
+            "power" => Ok(TestStmt::PowerCycle),
+            _ => Err(self.defect(
+                at,
+                format!("not yet elaborated: the test statement {first}"),
+            )),
+        }
+    }
+}
+
+/// The animations of sprite `sprite`, in name order.
+pub(super) fn anim_names<'a>(syms: &crate::symbols::Symbols<'a>, sprite: &str) -> Vec<&'a str> {
+    let mut out: Vec<&'a str> = syms
+        .sprite_looks
+        .get(sprite)
+        .map(|looks| {
+            looks
+                .iter()
+                .filter(|(_, l)| matches!(l, crate::parts::Look::Anim))
+                .map(|(n, _)| *n)
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort_unstable();
+    out
+}
+
+/// A number written as a literal or a folded constant, as a `u16`.
+fn const_u16(e: &Expr<'_>) -> Option<u16> {
+    match &e.kind {
+        ExprKind::Lit(_, text) => crate::expr::parse_int(text).and_then(|v| u16::try_from(v).ok()),
+        ExprKind::Folded(v) => u16::try_from(*v).ok(),
+        _ => None,
+    }
+}
+
+/// A string literal's text, unquoted.
+fn string_of(e: &Expr<'_>) -> String {
+    match &e.kind {
+        ExprKind::Lit(_, text) => text.trim().trim_matches('"').to_owned(),
+        _ => String::new(),
+    }
+}

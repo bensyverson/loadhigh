@@ -64,7 +64,7 @@ impl<'a> Checker<'a, '_> {
                     .map_or("", |e| e.syntax().text().trim())
             };
             let d = self.mixed_diagnostic(node, (text(lo), x), (text(hi), y), &fix);
-            self.out.diags.push(d);
+            crate::shadow::judge_site(&mut self.out.diags, d);
             return;
         }
         let place = format!("an argument of {name}");
