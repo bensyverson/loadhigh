@@ -13,7 +13,7 @@ loadhigh/
     ldh-target     the Target enum and each target's profile (screen, RAM regions, OAM limits, banks, B and E, palettes, frame rate); the one source for check, budget and the interpreter   core
     ldh-interp     typed-AST interpreter: scheduler, memory model, debug checks, framebuffer, test runner   core
     ldh-lower      typed AST → LIR; layouts, schedules, banks, the pattern table   core
-    ldh-ir         the LIR types (serde) and the trace types                       core
+    ldh-ir         the typed AST, the LIR types and the trace types                core
     ldh-gb         LIR → RGBDS asm text; the hardware layer's asm as embedded files; .sym emission   core
     ldh-std        the std modules and kernels as embedded .ldh sources, plus their tests   core
     ldh-diag       Diagnostic type, codes, rendering (text and JSON), remedy strings   core
@@ -26,6 +26,7 @@ loadhigh/
     ldh            the thin executable: argv → library calls → output; holds no decisions   host
 ```
 
+- **`ldh-ir` holds the typed AST** (**Revision 28 (2026-11-12, design part 12 ▸ The pipeline):** its row read "the LIR types (serde) and the trace types"). The typed AST, and the concrete `Type` it carries, are data definitions that `ldh-check` produces and `ldh-interp` and `ldh-lower` read, so neither depends on the checker's internals; the LIR and trace types stay serde, as before. The checker's own working type, which adds the states that exist only while checking, stays in `ldh-check` (06 ▸ Stages 2 and 3).
 - **Library + thin executable:** every verb is a function in a library crate with a typed input and a typed result; `crates/ldh` renders. Tests drive the binary against fixtures in a temp directory, asserting bytes and exit codes (cli-design ▸ Building one).
 - **Portability (the `core` column).** The core crates do **no I/O, spawn no processes, and assume no threads and no wall clock**: they take source text and byte slices in and hand structures out, so they compile to `wasm32` unchanged. The interpreter does not draw: it hands out a 160×144 framebuffer (and the audio event list) per tick, and a host renders it to a PNG (`ldh run --shot`), a terminal or a canvas. Only the `host` crates touch files, `gbcli serve` and the clock. This is what keeps the browser IDE in `project/backlog.md` possible without designing it now; the house principle is library + thin executable, and a core that cannot run without a filesystem is not a library.
 - **The target seam** ([06-compilation.md](06-compilation.md) ▸ The target seam). `ldh-gb` is the only crate that knows the SM83 or RGBDS; `ldh-assets` keeps its gbcli conversion calls in one module; `ldh-oracle` keeps comparison (target-neutral, over the trace types in `ldh-ir`) apart from driving gbcli (its harness). A second target adds a backend crate, a converter module and a harness module beside these, and a profile in `ldh-target`; no other crate changes. The interpreter's framebuffer size comes from the profile, not from 160×144.
