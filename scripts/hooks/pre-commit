@@ -27,6 +27,11 @@ echo "pre-commit: cargo test" >&2
 # does not: a target, not a gate, as in gbcli (Ben, 2026-11-11). Agents
 # usually load the machine, so under load only a run past 60 s warns.
 cargo test --quiet --workspace --no-run
+# A freshly linked binary's first launch waits on macOS's XProtect scan, which
+# is not the suite. Launch each binary once with `--list` (it runs no test) so
+# the scan is paid here, outside the timing; the second launch is the suite's.
+# This costs one extra launch of each binary, about 0.01 s once scanned.
+cargo test --quiet --workspace -- --list > /dev/null
 cpus=$(getconf _NPROCESSORS_ONLN)
 if [ -r /proc/loadavg ]; then
     load=$(cut -d' ' -f1 /proc/loadavg)

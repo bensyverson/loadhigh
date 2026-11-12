@@ -10,6 +10,7 @@ publish.workspace = true
 # every suite run (doc tests are off workspace-wide; test in tests/it/).
 [lib]
 doctest = false
+test = false
 
 [dependencies]
 

@@ -8,8 +8,10 @@ publish.workspace = true
 
 # No doc examples: skipping rustdoc's scan saves about 2.7 s a crate on
 # every suite run (doc tests are off workspace-wide; test in tests/it/).
+# `test = false`: no unit tests here, so no harness to link and scan.
 [lib]
 doctest = false
+test = false
 
 [dependencies]
 ldh-check.workspace = true
