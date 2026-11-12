@@ -186,7 +186,7 @@ In ldh-check, `Checker::member_type` knows a `Kind`, a `Protocol`, a record and 
 
 ## 2026-11-12 — ldh-interp holds a `Dir` as a bare `u8`; a fixed-point literal's type has no value
 
-`eval.rs ▸ enum_member` makes `Dir.right` a `Val::Num` `u8` 3, so arith.rs cannot tell a `Dir` from a `u8`: a guess there that a `u8` beside a vector is a `Dir` (leaf `iTNfN0`) read `Dir.down * 2`, a `u8` 2, as `left`. Dir arithmetic in the interpreter needs the checker's type at evaluation. Separately, in ldh-check `Ty::FixedLit` carries no value, so a fixed-point literal's range is read from its text (`literal_scan::literal`), as `write.rs ▸ check_value` does; a fold such as `100.0 + 100.0` is never judged.
+`eval.rs ▸ enum_member` makes `Dir.right` a `Val::Num` `u8` 3, so arith.rs cannot tell a `Dir` from a `u8`: a guess there that a `u8` beside a vector is a `Dir` (leaf `iTNfN0`) read `Dir.down * 2`, a `u8` 2, as `left`. Dir arithmetic in the interpreter needs the checker's type at evaluation. Separately, in ldh-check `Ty::FixedLit` carries no value, so a fixed-point literal's range is read from its text (`literal_scan::literal`), as `write.rs ▸ check_value` does; a fold such as `100.0 + 100.0` is never judged. A fixed-point top-level `let` named alone is the exception: `const_values.rs` keeps its value in 256ths and `check_value` judges it by that (review rv44); `-B` or `(B)` is still text, so unjudged.
 
 ## 2026-11-12 — ldh-interp's stores rely on `to_scalar` wrapping a literal
 

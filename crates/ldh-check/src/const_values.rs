@@ -114,6 +114,11 @@ struct Maps<'a> {
     /// each use (question 380 (a); review rv37 F1), and those folded from
     /// a fixed-point zero, fixed-point values (review rv43 M2).
     fixed: std::collections::HashSet<&'a str>,
+    /// Each of `fixed`'s values in 256ths, by which a use is held to its
+    /// place's range (review rv44): a one-literal `let`'s literal rounded
+    /// (04 §6, Revision 94; `i64::MAX` past `px`), a folded one's whole
+    /// value ×256.
+    fixed_nums: HashMap<&'a str, i64>,
 }
 
 impl ConstValues<'_> {
@@ -136,6 +141,12 @@ impl ConstValues<'_> {
     /// literal, or folded from a fixed-point zero.
     pub(crate) fn fixed_literal(&self, name: &str) -> bool {
         self.maps.fixed.contains(name)
+    }
+
+    /// The value in 256ths of `name`, a fixed-point `let` (`fixed_literal`)
+    /// whose value the checker knows; None for any other.
+    fn fixed_num(&self, name: &str) -> Option<i64> {
+        self.maps.fixed_nums.get(name).copied()
     }
 }
 
@@ -385,7 +396,7 @@ pub(crate) fn index(files: &[Parse]) -> ConstValues<'_> {
     }
     // An untyped `let` is fixed-point if it is one fixed-point literal or
     // folds from a fixed-point zero, else a candidate integer literal.
-    let (fixed, literal) = lets
+    let (fixed, literal): (std::collections::HashSet<&str>, _) = lets
         .iter()
         .filter(|(name, _)| !types.contains_key(*name))
         .map(|(name, _)| *name)
@@ -393,11 +404,22 @@ pub(crate) fn index(files: &[Parse]) -> ConstValues<'_> {
             matches!(literal(lets[name], false), Some(Lit::Fixed(..)))
                 || values.get(name).is_some_and(|v| v.fixed)
         });
+    let fixed_nums = fixed
+        .iter()
+        .filter_map(|&name| {
+            let num = match crate::literal_scan::literal(lets[name], false) {
+                Some(Lit::Fixed(n, _)) => n,
+                _ => values.get(name)?.v.saturating_mul(256),
+            };
+            Some((name, num))
+        })
+        .collect();
     ConstValues {
         maps: Box::new(Maps {
             values,
             literal,
             fixed,
+            fixed_nums,
         }),
     }
 }
@@ -456,6 +478,19 @@ impl<'a> Checker<'a, '_> {
     #[inline(never)]
     pub(crate) fn const_value(&self, e: Expr<'a>) -> Option<i64> {
         self.typed_const_value(e).map(|v| v.v)
+    }
+
+    /// The value in 256ths of `e` where it is a name the walk resolved to a
+    /// fixed-point top-level `let` whose value the checker knows, or None.
+    /// An expression of such names is not folded here.
+    #[inline(never)]
+    pub(crate) fn fixed_const_num(&self, e: Expr<'a>) -> Option<i64> {
+        let Expr::Name(r) = e else { return None };
+        let is_let = matches!(
+            self.out.resolutions.get(&self.key(r.0)),
+            Some(Resolution::Item(Def::Const))
+        );
+        is_let.then(|| self.consts.fixed_num(r.name()?.text))?
     }
 
     fn typed_const_value(&self, e: Expr<'a>) -> Option<Value> {

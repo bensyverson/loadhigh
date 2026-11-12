@@ -333,6 +333,14 @@ impl<'a> Checker<'a, '_> {
             }
             (Ty::Fx | Ty::Px, Ty::FixedLit) => {
                 let (name, max) = range_words(target);
+                // A fixed-point constant is judged by its value, not its
+                // name's text (review rv44).
+                if let Some(num) = self.fixed_const_num(e) {
+                    if holds_fixed(target, num) == Some(false) {
+                        range(self, &name, &max)
+                    }
+                    return;
+                }
                 match fixed_value(lit) {
                     Some(FixedValue::Rounded(v)) if holds_fixed(target, v.num) == Some(false) => {
                         range(self, &name, &max)

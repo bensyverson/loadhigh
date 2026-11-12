@@ -132,6 +132,7 @@ mod rv3_probes;
 mod rv40;
 mod rv43_depth;
 mod rv43_probes;
+mod rv44_fixed_constants;
 mod rv4_fixes;
 mod rv4_probes;
 mod rv5_fixes;
