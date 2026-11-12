@@ -19,7 +19,7 @@ sfx blip
 song overworld                                // audio by name, hUGEDriver via gbcli
 palette red (white, lightgray, darkgray, #f00) // a gray or #rgb; on DMG a shade map, set by bg.pal = red (Revision 13)
 fn clamp8(x: i16) -> u8 { return clamp(x, 0, 255) as u8 }
-proc hurt(inout t: Stats, d: u8) { t.hp = max(0, t.hp - d) as u8 }
+proc hurt(inout t: Stats, d: u8) { t.hp = t.hp -| d }
 task shake(n: u8) { repeat n { camera.x += 1; yield; camera.x -= 1; yield } }
 pool walkers: Walker[6]
 start Title

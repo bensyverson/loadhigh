@@ -15,7 +15,7 @@ The targets are scroll.x and scroll.y. A value is a u8 and is worked out
 each tick; a value per line is written into a 144-entry table once a tick
 and copied to the screen line by line as it draws.
 
-In a band, use line only as an index: curve[line], or sin(line + t, 32),
+In a band, use line only as an index: curve[line], or sin(line +% t, 32),
 which reads the sine table. line * 2 is refused: put the sums in a table.
 Band values are pure, like a fn: they read vars, fields and tables, and
 write nothing. A line no band names keeps the scene's own scroll (camera).
@@ -38,12 +38,12 @@ var t: u8 = 0
 
 raster wave scroll.x {
   lines 0..64: 0
-  lines 64..144: (sin(line + t, 32) * 4) as! u8
+  lines 64..144: (sin(line +% t, 32) * 4) as! u8
 }
 
 scene Lake {
   raster wave
-  every frame { t += 1 }
+  every frame { t +%= 1 }
   center("LAKE", 4)
   wait press start
   goto Lake

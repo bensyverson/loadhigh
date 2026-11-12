@@ -8,8 +8,8 @@ proc drive(inout car: Car, k: Tune, pad: Controls, bend: i8) {
   } else {
     car.speed = max(car.speed - k.coast, 0)
   }
-  car.lane += k.steer * pad.steer
-  car.lane -= car.speed * bend * k.drift     // a curve pushes the car outward
+  car.lane += k.steer * (pad.steer as fx)
+  car.lane -= car.speed * (bend as fx) * k.drift   // a curve pushes the car outward
   car.lane = clamp(car.lane, -LANE_MAX, LANE_MAX)
   car.off = abs(car.lane) > ROAD_HALF
   if car.off { car.speed = min(car.speed, k.rough) }
@@ -40,7 +40,7 @@ proc look(inout v: View, s: Segment, odo: fx, speed: fx) {
     v.bend += sign(s.curve - v.bend)         // one step toward the segment's curve and hill
     v.tilt += sign(s.hill - v.tilt)
   }
-  v.sky += speed * v.bend * SKY_DRIFT
+  v.sky += speed * (v.bend as fx) * SKY_DRIFT
   v.sky_x = (v.sky as i16) as! u8
   v.sky_y = pitch_of(v.tilt) as! u8
   v.x_row = sway_row(v.bend)
@@ -69,7 +69,7 @@ proc show(cars: pool Rival, v: View) {       // place each rival on the road, or
 proc bump(inout car: Car, cars: pool Rival) -> bool {   // true when the player ran into a rival's back
   var hit = false
   for c in cars {
-    if c.gap > 0 && c.gap < CAR_LEN && abs(c.lane - car.lane) < CAR_WIDE {
+    if c.gap > 0 && c.gap < CAR_LEN && abs((c.lane as px) - car.lane) < CAR_WIDE {
       car.speed = min(car.speed, c.pace * 0.5)
       c.gap = CAR_LEN                        // the rival stays a car's length ahead
       hit = true

@@ -17,7 +17,7 @@ actor Turret 8x8 sprite dot {
     let v = aim(pos, Ship.pos, 1.5, 32)
     spawn Bullet(pos: pos, vel: v) in bullets
     spawn Bullet(pos: pos, vel: rotated(v, SPREAD)) in bullets
-    spawn Bullet(pos: pos, vel: rotated(v, (0 - SPREAD) as! u8)) in bullets
+    spawn Bullet(pos: pos, vel: rotated(v, (0 -% SPREAD) as! u8)) in bullets
   } }
 }
 scene Play { spawn Ship(pos: (76, 128)); spawn Turret(pos: (76, 16)); wait press start; goto Play }

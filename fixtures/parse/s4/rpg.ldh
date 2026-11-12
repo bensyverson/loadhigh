@@ -157,7 +157,7 @@ fn held_dir() -> Dir {
 fn any_dir_held() -> bool { return held.up || held.down || held.left || held.right }
 
 // `-` on unsigned operands widens to signed, so the floor at 0 is written, then narrowed (03 ▸ Numbers).
-proc hurt(inout hp: u8, d: u8) { hp = max(0, hp - d) as u8 }
+proc hurt(inout hp: u8, d: u8) { hp = hp -| d }
 
 proc heal(inout m: Member, n: u8) { m.hp = min(m.max_hp, m.hp + n) as u8 }
 
@@ -415,7 +415,7 @@ task act(who: party.Index, a: Action) -> bool {
       let t = if foes[target].hp > 0 { target } else { first_living_foe() }   // specs R1: replaced
       await msg("{party[who].name} attacks!")
       let r = rand(0, party[who].atk / 4)
-      let d = max(1, party[who].atk * 2 - foes[t].def + r) as u8
+      let d = max(1, (party[who].atk as i16) * 2 - (foes[t].def as i16) + (r as i16)) as u8
       play hit_sfx
       await hit_foe(t, d)
     }
@@ -457,11 +457,11 @@ task act(who: party.Index, a: Action) -> bool {
 
 task enemy_attack(f: foes.Index) {
   let n = living_party_count()
-  let r = rand(0, (n - 1) as u8)   // n >= 1 here; u8 - 1 is i16 (04 §6), so as u8 (S4(2) T :454)
+  let r = rand(0, (n - 1) as u8)   // n >= 1 here; as u8 while the checker still widens u8 - 1 (S4(2) T :454)
   let t = nth_living_member(r)
   await msg("{foes[f].name} attacks!")
   let r2 = rand(0, foes[f].atk / 4)
-  let d = max(1, foes[f].atk * 2 - party[t].def + r2) as u8
+  let d = max(1, (foes[f].atk as i16) * 2 - (party[t].def as i16) + (r2 as i16)) as u8
   await hit_member(t, d)
 }
 

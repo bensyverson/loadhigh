@@ -18,7 +18,7 @@ proc sweep(s: Sweep) {                       // pulse one's; kept until changed,
 proc wave(level: Level, p: u16, length: u8 = 0) {
   let per = wave_period(p)
   image[WV] = 0x80
-  image[WV + 1] = (0 - length) as! u8
+  image[WV + 1] = (0 -% length) as! u8
   image[WV + 2] = (level as u8) << 5
   image[WV + 3] = (per & 255) as u8
   image[WV + 4] = ((per >> 8) as u8) | length_bit(length)

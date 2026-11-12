@@ -36,6 +36,6 @@ fn bearing(from: v2, to: v2) -> u8 { return angle_of(aim(from, to, 1, 256)) }  /
 fn turned(a: u8, by: u8) -> u8 { return ((a as u16) + (by as u16)) as! u8 }   // a + by, round the circle
 
 fn fan_first(toward: u8, count: u8, gap: u8) -> u8 {        // toward - gap·(count - 1)/2
-  let half = ((gap * (count -| 1)) / 2) as! u8
+  let half = (((gap as u16) * ((count -| 1) as u16)) / 2) as! u8
   return turned(toward, turned(~half, 1))
 }

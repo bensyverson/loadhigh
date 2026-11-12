@@ -13,7 +13,7 @@ map wide cell 8 legend { '.': sky, '^': hill, '@': sky spawn Hero } """
 """
 actor Hero 8x8 sprite hero {
   every frame {
-    pos.x += held.right as i8 - held.left as i8
+    pos.x += (held.right as i8 - held.left as i8) as px
     camera = (pos.x - 76, 0)
   }
 }

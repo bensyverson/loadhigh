@@ -85,14 +85,14 @@ proc move_x(inout pos: v2, inout vel: vel2, k: Body, level: map) {
     let edge = box_right(pos, k)
     let c = cell_of(edge)
     if col_blocks(level, c, r0, r1, k) {
-      pos.x = ceil(pos.x) - (edge - cell_start(c) + 1)     // last pixel just left of column c
+      pos.x = ceil(pos.x) - ((edge - cell_start(c) + 1) as px)   // last pixel just left of column c
       vel.x = 0
     }
   } else {
     let edge = box_left(pos, k)
     let c = cell_of(edge)
     if col_blocks(level, c, r0, r1, k) {
-      pos.x = floor(pos.x) + (cell_start(c + 1) - edge)    // first pixel at column c + 1
+      pos.x = floor(pos.x) + ((cell_start(c + 1) - edge) as px)  // first pixel at column c + 1
       vel.x = 0
     }
   }
@@ -108,7 +108,7 @@ proc move_y(inout pos: v2, inout vel: vel2, k: Body, level: map) -> bool {
     let r = cell_of(edge)
     let from_above = was_bottom < cell_start(r)          // feet clear of row r before the move (F8)
     if row_blocks(level, r, c0, c1, from_above, k) {
-      pos.y = ceil(pos.y) - (edge - cell_start(r) + 1)     // feet on row r's top
+      pos.y = ceil(pos.y) - ((edge - cell_start(r) + 1) as px)   // feet on row r's top
       vel.y = 0
       return true
     }
@@ -116,7 +116,7 @@ proc move_y(inout pos: v2, inout vel: vel2, k: Body, level: map) -> bool {
     let edge = box_top(pos, k)
     let r = cell_of(edge)
     if row_blocks(level, r, c0, c1, false, k) {          // a ceiling; one-way tiles let a rise through
-      pos.y = floor(pos.y) + (cell_start(r + 1) - edge)
+      pos.y = floor(pos.y) + ((cell_start(r + 1) - edge) as px)
       vel.y = 0
     }
   }
@@ -176,10 +176,10 @@ fn row_blocks(m: map, r: i16, c0: i16, c1: i16, ledges: bool, k: Body) -> bool {
 }
 
 // The hitbox's first and last pixel on each axis: a box whose top is at y 120.25 covers pixel 136.
-fn box_left(pos: v2, k: Body) -> i16 { return (pos.x as i16) + k.box_x }
-fn box_right(pos: v2, k: Body) -> i16 { return (ceil(pos.x) as i16) + k.box_x + k.box_w - 1 }
-fn box_top(pos: v2, k: Body) -> i16 { return (pos.y as i16) + k.box_y }
-fn box_bottom(pos: v2, k: Body) -> i16 { return (ceil(pos.y) as i16) + k.box_y + k.box_h - 1 }
+fn box_left(pos: v2, k: Body) -> i16 { return (pos.x as i16) + (k.box_x as i16) }
+fn box_right(pos: v2, k: Body) -> i16 { return (ceil(pos.x) as i16) + (k.box_x as i16) + (k.box_w as i16) - 1 }
+fn box_top(pos: v2, k: Body) -> i16 { return (pos.y as i16) + (k.box_y as i16) }
+fn box_bottom(pos: v2, k: Body) -> i16 { return (ceil(pos.y) as i16) + (k.box_y as i16) + (k.box_h as i16) - 1 }
 fn cell_of(p: i16) -> i16 { return p >> TILE_SHIFT }       // floor(p / 8), negatives too
 fn cell_start(c: i16) -> i16 { return c << TILE_SHIFT }
 // The most cells a box n px long can touch at a fraction: its n + 1 pixels, worst aligned.

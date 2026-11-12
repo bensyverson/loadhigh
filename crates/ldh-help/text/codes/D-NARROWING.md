@@ -10,6 +10,6 @@ proc strike(dmg: u8) {
 var hp: u8 = 30
 
 proc strike(dmg: u8) {
-  hp = max(0, hp - dmg) as u8
+  hp = hp -| dmg
 }
 ```

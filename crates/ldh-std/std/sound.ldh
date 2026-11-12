@@ -50,7 +50,7 @@ fn period_at(step: u16) -> u16 {             // step: 256ths of a semitone above
   let a = PERIODS[n]
   if f == 0 { return a }
   let gap = (PERIODS[n + 1] -| a) as u8      // at most 113
-  return a + ((gap * f) >> 8)
+  return a + ((((gap as u16) * (f as u16)) >> 8) as u16)
 }
 
 fn pulse_period(p: u16) -> u16 { return period_at(p -| (12 << 8)) }   // a pulse voice starts at C2
@@ -86,7 +86,7 @@ proc sweep(s: Sweep) {                       // pulse one's; kept until changed,
 proc wave(level: Level, p: u16, length: u8 = 0) {
   let per = wave_period(p)
   image[WV] = 0x80
-  image[WV + 1] = (0 - length) as! u8
+  image[WV + 1] = (0 -% length) as! u8
   image[WV + 2] = (level as u8) << 5
   image[WV + 3] = (per & 255) as u8
   image[WV + 4] = ((per >> 8) as u8) | length_bit(length)

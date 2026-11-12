@@ -37,7 +37,7 @@ proc orbit(orbs: pool Actor, center: v2, radius: u8, phase: u8) {   // place the
   var a = phase
   for o in orbs {
     let u = heading(a, 1)
-    o.pos = (center.x + (u.x as px) * radius, center.y + (u.y as px) * radius)
+    o.pos = (center.x + (u.x as px) * (radius as px), center.y + (u.y as px) * (radius as px))
     a = turned(a, gap)
   }
 }

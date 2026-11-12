@@ -48,7 +48,7 @@ var hp: u8 = 20
 var speed: fx = 1.5
 var x: px = 80
 
-proc hurt(d: u8) { hp = max(0, hp - d) as u8 }
+proc hurt(d: u8) { hp = hp -| d }
 
 scene Play {
   loop {

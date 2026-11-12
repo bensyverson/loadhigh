@@ -30,7 +30,7 @@ var worn: u8 = 8                             // the pattern the band is dressed 
 // ---- the band ---------------------------------------------------------------------------------
 
 fn high(i: u8) -> px {                       // a row's height on screen, one pixel down on the beat
-  var y: px = 16 + 32 * i
+  var y: px = 16 + 32 * (i as px)
   if sequencer.bop(deck) && sequencer.awake(piece, deck, i) { y += 1 }
   return y
 }

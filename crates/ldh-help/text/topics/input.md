@@ -38,8 +38,8 @@ actor Dot 8x8 sprite dot {
   every frame {
     let dx = held.right as i8 - held.left as i8
     let dy = held.down as i8 - held.up as i8
-    pos.x += dx
-    pos.y += dy
+    pos.x += dx as px
+    pos.y += dy as px
     if released.b { pos = (76, 68) }
   }
 }

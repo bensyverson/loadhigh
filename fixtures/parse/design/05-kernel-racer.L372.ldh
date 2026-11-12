@@ -3,8 +3,8 @@
 fn sway_at(i: u16) -> i8 {                   // the scroll that puts the road bend × far² / 512 px to the right
   if i < 72 { return 0 }
   let j = i - 72
-  let bend = ((j / 72) as i16) - 8
-  let far = 71 - ((j % 72) as i16)           // lines up from the bottom of the screen
+  let bend = ((j / 72) as i32) - 8
+  let far = 71 - ((j % 72) as i32)           // lines up from the bottom of the screen
   return (-bend * far * far / 512) as i8
 }
 

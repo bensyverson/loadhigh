@@ -4,13 +4,13 @@
 game Pong { target: dmg, edition: 1 }
 sprite bar 8x24 (b); sprite ball 8x8 (d)
 actor Paddle 8x24 sprite bar {
-  every frame { pos.y = clamp(pos.y + (held.down as i8 - held.up as i8) * 2, 8, 120) }
+  every frame { pos.y = clamp(pos.y + ((held.down as i8 - held.up as i8) as px) * 2, 8, 120) }
 }
 actor Ball 8x8 sprite ball {
   vx: i8 = -1; vy: i8 = 1
   on hit Paddle when vx < 0 { vx = -vx }
   every frame {
-    pos.x += vx; pos.y += vy
+    pos.x += vx as px; pos.y += vy as px
     if pos.y <= 8 && vy < 0 || pos.y >= 136 && vy > 0 { vy = -vy }
   }
 }

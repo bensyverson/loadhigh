@@ -2,7 +2,7 @@
 var total: u16 = 0
 
 task add_coin(n: u8) {
-  total += n
+  total += n as u16
 }
 ```
 
@@ -10,6 +10,6 @@ task add_coin(n: u8) {
 var total: u16 = 0
 
 proc add_coin(n: u8) {
-  total += n
+  total += n as u16
 }
 ```

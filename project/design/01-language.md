@@ -69,8 +69,8 @@ actor Ball 8x8 sprite ball {
     }
   }
   every frame when moving {
-    pos.x += vx
-    pos.y += vy
+    pos.x += vx as px
+    pos.y += vy as px
     if pos.y <= 8 && vy < 0 || pos.y >= 136 && vy > 0 { vy = -vy; play bloop }
   }
 }
@@ -172,13 +172,13 @@ sfx blip
 song overworld                                // audio by name, hUGEDriver via gbcli
 palette red (white, lightgray, darkgray, #f00) // a gray or #rgb; on DMG a shade map, set by bg.pal = red (Revision 13)
 fn clamp8(x: i16) -> u8 { return clamp(x, 0, 255) as u8 }
-proc hurt(inout t: Stats, d: u8) { t.hp = max(0, t.hp - d) as u8 }
+proc hurt(inout t: Stats, d: u8) { t.hp = t.hp -| d }
 task shake(n: u8) { repeat n { camera.x += 1; yield; camera.x -= 1; yield } }
 pool walkers: Walker[6]
 start Title
 ```
 
-`hurt` is the review's example (F3). Under the hard line ([04-semantics.md](04-semantics.md) ▸ Numbers) `t.hp - d` is a `u8`, two numbers of one type giving that type, so an underflow stops the interpreter with a debug check (the ROM would wrap), and the clamp at zero is written with the saturating subtraction: the body becomes `t.hp = t.hp -| d`, or `t.hp -|= d`. (**Revision 15 (2026-11-11, rulings ▸ Fifty-second round 1, question 384; 04 §6 ▸ Revision 83, leaf `ERLZt9`):** this paragraph said `t.hp - d` "is `i16` under the subtraction rule, so the assignment needs the `as u8`, and without the `max(0, …)` the checker would still accept the cast but the interpreter's checked narrowing would stop on the first underflow". Ben ruled that same-type arithmetic keeps its type, so the block's `max(0, t.hp - d) as u8` no longer clamps: `t.hp - d` stops the interpreter before `max` sees it. The block above still shows the old line, because the design parts' `ldh` blocks are rewritten with the programs they are tied to (leaf `ajGZFM`); ldh-check and ldh-interp still follow the old rows until leaves `cl5jx3` and `hQIjWV` move them, so today the line checks clean.) `foes.Index` is the typed index of a record array ([03-types.md](03-types.md) ▸ Arrays).
+`hurt` is the review's example (F3). Under the hard line ([04-semantics.md](04-semantics.md) ▸ Numbers) `t.hp - d` is a `u8`, two numbers of one type giving that type, so an underflow stops the interpreter with a debug check (the ROM would wrap), and the clamp at zero is written with the saturating subtraction: the body becomes `t.hp = t.hp -| d`, or `t.hp -|= d`. (**Revision 15 (2026-11-11, rulings ▸ Fifty-second round 1, question 384; 04 §6 ▸ Revision 83, leaf `ERLZt9`):** this paragraph said `t.hp - d` "is `i16` under the subtraction rule, so the assignment needs the `as u8`, and without the `max(0, …)` the checker would still accept the cast but the interpreter's checked narrowing would stop on the first underflow". Ben ruled that same-type arithmetic keeps its type, so the block's `max(0, t.hp - d) as u8` no longer clamps: `t.hp - d` stops the interpreter before `max` sees it. ldh-check and ldh-interp still follow the old rows until leaves `cl5jx3` and `hQIjWV` move them.) (**Revision 16 (2026-11-11, leaf `ajGZFM`):** the block's `hurt` read `t.hp = max(0, t.hp - d) as u8` and now reads `t.hp = t.hp -| d`, which means the same under the old rows and the hard line; and the pong ball's `pos.x += vx` and `pos.y += vy`, an `i8` added to a `px`, read `pos.x += vx as px` and `pos.y += vy as px`, since an integer meeting fixed point needs a written cast (rulings ▸ Fifty-second round 2).) `foes.Index` is the typed index of a record array ([03-types.md](03-types.md) ▸ Arrays).
 
 > **Revision 13 (2026-11-10, rulings ▸ Twenty-sixth round 2; leaf `MtMvWz`).** The `palette` line's comment read "GBC; validated, ignored on DMG". A declared palette now counts on the DMG too, as a shade map: entry i is the shade index i shows, and `bg.pal = NAME` sets the background's ([04-semantics.md](04-semantics.md) §7 ▸ The background's palette). The same ruling made `raster NAME` a scene setting, shown under Raster bands below.
 

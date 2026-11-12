@@ -50,7 +50,7 @@ fn period_at(step: u16) -> u16 {             // step: 256ths of a semitone above
   let a = PERIODS[n]
   if f == 0 { return a }
   let gap = (PERIODS[n + 1] -| a) as u8      // at most 113
-  return a + ((gap * f) >> 8)
+  return a + ((((gap as u16) * (f as u16)) >> 8) as u16)
 }
 
 fn pulse_period(p: u16) -> u16 { return period_at(p -| (12 << 8)) }   // a pulse voice starts at C2

@@ -144,7 +144,7 @@ var worn: u8 = 8                             // the pattern the band is dressed 
 // ---- the band ---------------------------------------------------------------------------------
 
 fn high(i: u8) -> px {                       // a row's height on screen, one pixel down on the beat
-  var y: px = 16 + 32 * i
+  var y: px = 16 + 32 * (i as px)
   if sequencer.bop(deck) && sequencer.awake(piece, deck, i) { y += 1 }
   return y
 }
@@ -452,7 +452,7 @@ fn period_at(step: u16) -> u16 {             // step: 256ths of a semitone above
   let a = PERIODS[n]
   if f == 0 { return a }
   let gap = (PERIODS[n + 1] -| a) as u8      // at most 113
-  return a + ((gap * f) >> 8)
+  return a + ((((gap as u16) * (f as u16)) >> 8) as u16)
 }
 
 fn pulse_period(p: u16) -> u16 { return period_at(p -| (12 << 8)) }   // a pulse voice starts at C2
@@ -490,7 +490,7 @@ proc sweep(s: Sweep) {                       // pulse one's; kept until changed,
 proc wave(level: Level, p: u16, length: u8 = 0) {
   let per = wave_period(p)
   image[WV] = 0x80
-  image[WV + 1] = (0 - length) as! u8
+  image[WV + 1] = (0 -% length) as! u8
   image[WV + 2] = (level as u8) << 5
   image[WV + 3] = (per & 255) as u8
   image[WV + 4] = ((per >> 8) as u8) | length_bit(length)
@@ -565,7 +565,8 @@ The marks are then idle. The handoff is in two halves so that neither executor s
 
 ### Typing notes
 
-- *Widths.* `-|` keeps its operands' type (04 §6), so `64 -| min(t.length, 64)`, `59 -| r` and `PERIODS[n + 1] -| a` stay unsigned where `-` would widen to a signed type. `gap * f` is `u8 × u8`, a `u16` that cannot wrap; adding `a` stays `u16`. `(0 - length) as! u8` is 256 − length on purpose, the wave voice's length counter.
+- *Widths.* `-|` keeps its operands' type (04 §6), so `64 -| min(t.length, 64)`, `59 -| r` and `PERIODS[n + 1] -| a` stay unsigned and stop at 0 where `-` would overflow, which stops the interpreter (04 §6). `(gap as u16) * (f as u16)` is taken in `u16`, at most 113 × 255, since a `u8` product would overflow; adding `a` stays `u16`, and the `as u16` round the shifted product only satisfies the checker's old rows, which still widen a product to `u32` (leaf `cl5jx3`). `(0 -% length) as! u8` is 256 − length on purpose, the wave voice's length counter, a wrap written `-%`; its `as! u8` is for the old rows too, which widen the difference to `i16`.
+  > **Revision 34 (2026-11-11, rulings ▸ Fifty-second round 1, question 384, leaf `ajGZFM`):** `period_at` returned `a + ((gap * f) >> 8)`, whose `u8` product the old rows widened to `u16` and the hard line would overflow, and `wave` wrote `(0 - length) as! u8`, which the hard line would stop at the first nonzero `length`; both are rewritten in the block and in `std/sound.ldh`, to forms that check clean under the old rows too with the same values. This bullet said `-` "would widen to a signed type" and `gap * f` "is `u8 × u8`, a `u16` that cannot wrap". The example's `high` reads `16 + 32 * (i as px)`, a `px` under both rule sets; under the hard line `32 * i` is a `u8`.
 - *Enums as numbers.* `t.duty as u8`, `level as u8`, `v as u8` and `which as u8` read a member's tag; the members are declared in the hardware's order, so no table is needed. `(s.way == .down) as u8` is 0 or 1 (04 §6 ▸ `as` from `bool`). The sweep's bit is set for *down* and the envelope's for *up* because that is how the two registers read [R].
 - *Fine pitch.* `period_at` reads one table entry when `fine` is 0, which is every note a sequencer strikes, and interpolates between two when it is not. The table is a top-level `let`, so it is a constant in ROM (03 ▸ Inference), written out with the formula that makes it. hUGEDriver's own table, taken from an older published list, differs from it in 6 of its 72 entries, by 1 in five and by 2 in one [V: `python3 -B -I scripts/sound_periods_compare.py ../gbcli/crates/build/data/hUGEDriver/hUGE_note_table.inc`; `scripts/sound_periods.py` prints the table].
 - *Callables.* Everything that writes the image is a `proc`, so a strike is a statement and never part of an expression. `pitch` and the period helpers are `fn`s.
@@ -1201,7 +1202,7 @@ fn wrapped(v: u8, d: i8, n: u8) -> u8 {
 - *Passing a part on.* `begin(&p.tracks[i], …)` and `carry(&p.tracks[i], …)` lend one element of an `inout` record for the call; `strike(&t, s, part, i)` and `sing(&t, s, part, i)` pass an `inout` parameter on. A `Part` passed by value is 35 bytes read in place.
 - *Nothing in the kernel is a task* (rulings ▸ Thirty-third round, question 66: a task copies its by-value arguments), so no song is ever copied by a call.
 - *Zero is empty.* A step's note 0, `Track.note` 0, `Track.rec` 0, `Player.next` 0 and `Track.loaded` 0 all mean "none", and an all-zero `Player` is a stopped player on pattern 1. A pattern that is not `own` is never read once the player is rewound (`rewind`, which a program calls after `reset` or after loading another song, so that `source` cannot be left on a pattern the new song does not own), so `reset` clears one pattern and not eight, and the bodies are right whether an array field of a record starts as zeros or as its element's defaults (TG-2).
-- *Everything is unsigned.* Subtractions are `-|`, which keeps its operands' type (04 §6), since `-` on two unsigned operands widens to a signed type: `p.next -| 1`, `((k + 16) -| ago) & 15`, `t.pitch -| was`. A bend is a distance and a side (`bend`, `under`), and the waver is a triangle around 4 with the 4 taken back off, so no pitch is ever signed. The arp's member is `t.phase & 6`, places 0, 2 and 4, with no multiplication to widen it.
+- *Everything is unsigned.* Subtractions are `-|`, which keeps its operands' type and stops at 0 (04 §6), since `-` on two unsigned operands would overflow below 0 and stop the interpreter: `p.next -| 1`, `((k + 16) -| ago) & 15`, `t.pitch -| was`. A bend is a distance and a side (`bend`, `under`), and the waver is a triangle around 4 with the 4 taken back off, so no pitch is ever signed. The arp's member is `t.phase & 6`, places 0, 2 and 4, with no multiplication to overflow.
 - *Ranges.* A place is at most 13, and 17 with an arp, so `tone`'s loop runs at most 3 times for the five-note scale; `max 8` is its bound. The highest semitone asked for is 87 (the lead in the key of B on the five-note scale, at an arp's top member: 36 + 11 + 36 + 4), three above the 84 that is C8, and `std.sound` gives a pitch outside a voice's range the nearest it has. `total` is at most 3,823 + 255, so a step is at most 15 ticks and at least 4.
 - *Enums from numbers.* `min(part.hat, 2) as sound.Duty` and `min(part.hat, 1) as sound.Hiss` are an integer to an enum, interpreter-checked, clamped first so the check cannot fail; the three duties and the two kinds are the first members of each enum, in the hardware's order. `i as sound.Voice` has `i` from `0..4` or masked with `& 3`.
 - *Wrapping on purpose.* The waver's angle goes round a `u8` circle, written in `u16` and masked before it is narrowed.

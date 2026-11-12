@@ -66,7 +66,7 @@ scene Play {
   mood = .angry
   let act = act_for(mood)
   match act {
-    .Hit(d) => { stats.hp = max(0, stats.hp - d) as u8 }
+    .Hit(d) => { stats.hp = stats.hp -| d }
     .Miss => { text "MISS" at (1, 2) }
   }
   if act is .Miss { mood = .calm }

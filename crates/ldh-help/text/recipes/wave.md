@@ -6,11 +6,11 @@ Declare the band at the top level; a scene shows it by naming it.
 game Wave { target: dmg, edition: 1 }
 var t: u8 = 0
 raster wave scroll.x {
-  lines 0..144: (sin(line + t, 32) * 4) as! u8
+  lines 0..144: (sin(line +% t, 32) * 4) as! u8
 }
 scene Lake {
   raster wave
-  every frame { t += 1 }
+  every frame { t +%= 1 }
   center("WAVY", 8)
   wait press start
   goto Calm

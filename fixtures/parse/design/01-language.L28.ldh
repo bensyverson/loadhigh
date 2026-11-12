@@ -42,8 +42,8 @@ actor Ball 8x8 sprite ball {
     }
   }
   every frame when moving {
-    pos.x += vx
-    pos.y += vy
+    pos.x += vx as px
+    pos.y += vy as px
     if pos.y <= 8 && vy < 0 || pos.y >= 136 && vy > 0 { vy = -vy; play bloop }
   }
 }

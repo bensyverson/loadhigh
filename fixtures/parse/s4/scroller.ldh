@@ -182,7 +182,7 @@ actor Lift 24x8 sprite lift {
   loop {
     repeat 2 {
       let steps = max(abs(dx), abs(dy)) * 2        // 0.5 px a tick
-      vel = (sign(dx) * 0.5, sign(dy) * 0.5)
+      vel = ((sign(dx) as fx) * 0.5, (sign(dy) as fx) * 0.5)
       repeat steps {
         pos += vel
         yield

@@ -35,12 +35,12 @@ var t: u8 = 0                                  // the frame count the water uses
 
 raster water scroll.x {
   lines 0..96: 0
-  lines 96..144: WAVE[(line + t) & 31] as! u8
+  lines 96..144: WAVE[(line +% t) & 31] as! u8
 }
 
 scene Title {
   raster water                                 // G51, ruled: a scene setting (rulings ▸ Twenty-sixth round 2)
-  every frame { t += 1 }                       // wraps at 256, a multiple of the period 32
+  every frame { t +%= 1 }                      // wraps at 256, a multiple of the period 32
   blit(title_art, 0, 0)
   wait press start
   goto Race

@@ -135,7 +135,7 @@ Why this is general and not the racer's alone: any scene that wobbles a picture 
 
 ### What a band expression may hold
 
-04 §7 says "`line` only as an index", with `road[line]` and `sin(line + t, 32)` as its examples, and S4's corpus has `WAVE[(line + t) & 31]`. The racer's bands are `racer.SWAY[view.x_row + line]`: the table is long, and a variable picks the 72 entries in use, so a curve needs no multiply per line. That form is inside the rule as written. Stated exactly, so the checker and the fill agree:
+04 §7 says "`line` only as an index", with `road[line]` and `sin(line + t, 32)` as its examples, and S4's corpus has `WAVE[(line +% t) & 31]`. The racer's bands are `racer.SWAY[view.x_row + line]`: the table is long, and a variable picks the 72 entries in use, so a curve needs no multiply per line. That form is inside the rule as written. Stated exactly, so the checker and the fill agree:
 
 - A band expression is built from literals, top-level `let`s, `var`s, `as`, `+`, `-`, the bitwise operators, `if`, indexing and `sin`.
 - `line` appears only inside an index or as `sin`'s first argument, where it may be added to, subtracted from and masked. An index may itself hold an index (`SHADE[STEP[line] + n]`).
@@ -259,8 +259,8 @@ proc drive(inout car: Car, k: Tune, pad: Controls, bend: i8) {
   } else {
     car.speed = max(car.speed - k.coast, 0)
   }
-  car.lane += k.steer * pad.steer
-  car.lane -= car.speed * bend * k.drift     // a curve pushes the car outward
+  car.lane += k.steer * (pad.steer as fx)
+  car.lane -= car.speed * (bend as fx) * k.drift   // a curve pushes the car outward
   car.lane = clamp(car.lane, -LANE_MAX, LANE_MAX)
   car.off = abs(car.lane) > ROAD_HALF
   if car.off { car.speed = min(car.speed, k.rough) }
@@ -291,7 +291,7 @@ proc look(inout v: View, s: Segment, odo: fx, speed: fx) {
     v.bend += sign(s.curve - v.bend)         // one step toward the segment's curve and hill
     v.tilt += sign(s.hill - v.tilt)
   }
-  v.sky += speed * v.bend * SKY_DRIFT
+  v.sky += speed * (v.bend as fx) * SKY_DRIFT
   v.sky_x = (v.sky as i16) as! u8
   v.sky_y = pitch_of(v.tilt) as! u8
   v.x_row = sway_row(v.bend)
@@ -320,7 +320,7 @@ proc show(cars: pool Rival, v: View) {       // place each rival on the road, or
 proc bump(inout car: Car, cars: pool Rival) -> bool {   // true when the player ran into a rival's back
   var hit = false
   for c in cars {
-    if c.gap > 0 && c.gap < CAR_LEN && abs(c.lane - car.lane) < CAR_WIDE {
+    if c.gap > 0 && c.gap < CAR_LEN && abs((c.lane as px) - car.lane) < CAR_WIDE {
       car.speed = min(car.speed, c.pace * 0.5)
       c.gap = CAR_LEN                        // the rival stays a car's length ahead
       hit = true
@@ -346,7 +346,7 @@ fn autopilot(car: Car, bend: i8) -> Controls {   // a driver for attract mode: h
   return Controls(gas: !hard, brake: false, steer: -sign(car.lane))
 }
 
-fn car_x(lane: px, wide: u8) -> px { return lane + CENTER - (wide / 2) }   // pos.x for the player's sprite
+fn car_x(lane: px, wide: u8) -> px { return lane + (CENTER as px) - ((wide / 2) as px) }   // pos.x for the player's sprite
 
 fn size(row: u8) -> u8 {                     // 0 the nearest size … 3 a dot
   return if row >= 47 { 0 } else if row >= 23 { 1 } else if row >= 11 { 2 } else { 3 }
@@ -355,7 +355,7 @@ fn size(row: u8) -> u8 {                     // 0 the nearest size … 3 a dot
 fn row_of(gap: px) -> u8 { return ROW_OF[clamp(gap as i16, 0, FAR) as u8] }
 
 fn line_of(row: u8, tilt: i8) -> i16 {       // the screen line a road row is drawn on
-  return LINE[((((tilt as i16) + 4) << 6) as u16) + row] as i16
+  return LINE[((((tilt as i16) + 4) << 6) as u16) + (row as u16)] as i16
 }
 
 fn road_mid(v: View, y: i16) -> i16 {        // the road's middle on screen line y, 72 to 143
@@ -374,8 +374,8 @@ fn div64(n: i16) -> i16 { return n >> 6 }                                // floo
 fn sway_at(i: u16) -> i8 {                   // the scroll that puts the road bend × far² / 512 px to the right
   if i < 72 { return 0 }
   let j = i - 72
-  let bend = ((j / 72) as i16) - 8
-  let far = 71 - ((j % 72) as i16)           // lines up from the bottom of the screen
+  let bend = ((j / 72) as i32) - 8
+  let far = 71 - ((j % 72) as i32)           // lines up from the bottom of the screen
   return (-bend * far * far / 512) as i8
 }
 
@@ -405,17 +405,17 @@ fn row_at(gap: u16) -> u8 { return (1024 / (gap + 16) - 1) as u8 }       // and 
 **`std.bands`** is two table entries and four recipes. The entries, for question 69's form (`let WAVE: i8[32] = [for i in 0..32: bands.wave_at(i, 2)]`):
 
 ```ldh
-fn wave_at(i: u16, amp: i8) -> i8 { return floor(amp * sin(i as u8, 32)) as i8 }   // amp × sin, period 32
+fn wave_at(i: u16, amp: i8) -> i8 { return floor((amp as fx) * sin(i as u8, 32)) as i8 }   // amp × sin, period 32
 
 fn bow_at(i: u16, k: i8) -> i8 {             // k × (143 − line)² / 256: spec 9's road, i the line
-  let far = 143 - (i as i16)
-  return ((k as i16) * far * far / 256) as! i8
+  let far = 143 - (i as i32)
+  return ((k as i32) * far * far / 256) as! i8
 }
 ```
 
 The recipes need no library code, which is why the module is small; `ldh help raster` should carry them:
 
-- **Wave** (water, heat): `lines 96..144: WAVE[(line + t) & 31] as! u8` on `scroll.x`, with `t` counted up each tick. On `scroll.y` the same line is a **wobble**.
+- **Wave** (water, heat): `lines 96..144: WAVE[(line +% t) & 31] as! u8` on `scroll.x`, with `t` counted up each tick and wrapping on purpose (`t +%= 1`). On `scroll.y` the same line is a **wobble**.
 - **Parallax:** one range per layer, each a variable: `lines 16..48: far_x` and `lines 48..80: near_x`, the variables moved at different speeds. Each range is one LYC entry and costs nothing per line.
 - **Split:** a range whose value is a constant holds part of the screen still while the camera scrolls the rest: `lines 0..16: 0`.
 - **Road:** `std.racer`, above. Spec 9's simpler road is `BOW[(pick as u16) * 144 + line]` over three bows built with `bow_at`.
@@ -434,8 +434,9 @@ The recipes need no library code, which is why the module is small; `ldh help ra
 
 - *Records and places.* `drive(&me, TUNE, pad, view.bend)` writes `me` and reads a `let`, a local and a field of a `var` it does not write. `travel(&run, track[run.seg], track.len, me.speed)` passes a ROM row by value; the index `run.seg` is read before the call, and the row is not a place the callee writes, so 03's exclusivity rule has nothing to refuse. `look` takes `run.odo` and not `run`, to keep its reads narrow.
 - *Pool parameters.* `cruise`, `show` and `bump` take `pool Rival` and write the protocol's fields and the root `Actor`'s `pos` and `visible`. `place` only reads, so it is a `fn`. None spawns or kills, so no kind becomes killable by these calls.
-- *Fixed point.* `k.steer * pad.steer` and `car.speed * bend` are `fx × i8`, an `fx` (04 §6). `car.speed * bend` reaches 32 at the defaults and must stay under 128, so `Tune.top` is at most 15 (a precondition). `car.lane += …` is `px += fx`, exact. `abs(c.lane - car.lane)` is `i8` with `px`, a `px`. `c.gap += c.pace - speed` is `px += fx`.
-- *Widths.* Every `*` on integers widens: `(bend as i16) + 8) * 72` is an `i32`, narrowed with a checked `as u16`; the largest values are 1,152 and 5,112 [I: 16 × 72; 71 × 72], and 72 more is the table's last block. `(c.lane as i16) * ((row as i16) + 1)` is at most 127 × 64 in size, so its `as i16` holds. `i - 72` on a `u16` is an `i32` by the unsigned-minus rule, which is why the entry `fn`s test `i < 72` first.
+- *Fixed point.* An integer beside fixed point is cast, exactly (04 §6): `k.steer * (pad.steer as fx)` and `car.speed * (bend as fx)` are `fx × fx`, an `fx`, and so is `speed * (v.bend as fx)`. `car.speed * bend` reaches 32 at the defaults and must stay under 128, so `Tune.top` is at most 15 (a precondition). `car.lane += …` is `px += fx`, exact. `abs((c.lane as px) - car.lane)` is a `px`, and `car_x` casts `CENTER` and `wide / 2` to `px`. `c.gap += c.pace - speed` is `px += fx`.
+- *Widths.* An integer `*` keeps its operands' type and the interpreter stops on an overflow (04 §6), so each product is taken in a type that holds it: `((bend as i16) + 8) * 72` and `roll_row`'s product are `i16`, narrowed with a checked `as u16`; the largest values are 1,152 and 5,112 [I: 16 × 72; 71 × 72], and 72 more is the table's last block. `sway_at` and `bow_at` work in `i32`, since bend × far² reaches 8 × 71² = 40,328 and k × far² 127 × 143², both past `i16`. `(c.lane as i16) * ((row as i16) + 1)` is at most 127 × 64 in size, so its `as i16` holds. `line_of` widens `row` to `u16` before adding it to a `u16`. `i - 72` on a `u16` would underflow below 72, which is why the entry `fn`s test `i < 72` first.
+  > **Revision 32 (2026-11-11, rulings ▸ Fifty-second round 1 to 4, question 384, leaf `ajGZFM`):** the kernel's blocks follow the hard line. `drive` read `k.steer * pad.steer` and `car.speed * bend * k.drift`, `look` `speed * v.bend * SKY_DRIFT`, `bump` `abs(c.lane - car.lane)`, `car_x` `lane + CENTER - (wide / 2)` and `wave_at` `amp * sin(…)`, each an integer meeting fixed point, now a written cast; `line_of` added a `u8` row to a `u16` uncast; and `sway_at` and `bow_at` took bend × far² in `i16` operands, which the old rows widened to `i32` and the hard line would overflow. This bullet said "Every `*` on integers widens" and that `i - 72` "is an `i32` by the unsigned-minus rule", and the one above that `fx × i8` is an `fx`. Each rewritten line checks clean under the old rows too, with the same values. The S4 corpus's water line, quoted three times in this part, now reads `WAVE[(line +% t) & 31]`: a `u8` frame count past 255 would stop the interpreter under a plain `+`.
 - *Wrapping on purpose.* A scroll value is a `u8` that wraps round the 256-pixel background, so the negative ones are narrowed with `as!`: `SWAY[…] as! u8` in the band, `(v.sky as i16) as! u8`, `pitch as! u8` and `roll_at`'s result.
 - *Floors.* `div64` is a `fn` whose body is one shift, the accepted spelling of a floor division (rulings ▸ Twelfth round 10). `pitch_of` and `line_of` shift left, which no warning covers.
 - *Tuples.* `c.pos = (mid - …, y - 15)` builds a `v2` from two `i16`s, each converting exactly.
@@ -492,7 +493,7 @@ Spec 9 ([specs.md](../bakeoff/specs.md) ▸ 9) is a probe of raster effects, not
 - **Car:** `Tune`'s defaults are the spec's, with its two inexact figures made exact: +13/256 a tick for 0.05, −5/256 for 0.02, top 4, steering 1 px a tick, outward drift `bend × speed ÷ 16`, which is the spec's `curve × speed ÷ 8`, and a cap of 1 off the road. S4 found the rounding of 0.05 moved Q5 by 14 frames (03 ▸ Literals), so the defaults say which value they are.
 - **Rivals:** fixed speeds as `pace`. The spec's three sprites by distance (beyond 60, 20–60, under 20) become four frames by road row, at 5, 26 and 69 units; an author who wants the spec's thresholds compares `gap` directly.
 - **Q3** (no write during a line's drawing) is the toolchain's guarantee, not a game's test (ruled, Twenty-sixth round 2). The two-target handler must be measured to keep it (▸ Two bands, 4).
-- **Q4** (the title's water): `WAVE[(line + t) & 31]`, by `std.bands`' recipe.
+- **Q4** (the title's water): `WAVE[(line +% t) & 31]`, by `std.bands`' recipe.
 - **Q5:** ▸ Bit-determinism.
 
 ### What was checked, and how

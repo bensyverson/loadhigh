@@ -22,8 +22,8 @@ proc push(mover: Gridded, dir: Dir, level: map) -> Pushable? {
 
 proc place(mover: Gridded, to: Cell) {       // a teleport, for undo; pos moves with cell (GG-7)
   let from = mover.cell
-  mover.pos.x += cell_px((to.x as i16) - (from.x as i16))
-  mover.pos.y += cell_px((to.y as i16) - (from.y as i16))
+  mover.pos.x += cell_px((to.x as i16) - (from.x as i16)) as px
+  mover.pos.y += cell_px((to.y as i16) - (from.y as i16)) as px
   mover.cell = to
 }
 

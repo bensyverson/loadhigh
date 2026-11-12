@@ -75,7 +75,7 @@ task choose(m: party.Index) -> Action {             // Back on B from the top me
 
 // Tick's `task hurt(t: Fighter, d)` wrote a union and waited; here the write is a proc
 // over the record (`inout` cannot cross a wait) and the task only talks.
-proc hurt(inout hp: u8, d: u8) { hp = max(0, hp - d) as u8 }
+proc hurt(inout hp: u8, d: u8) { hp = hp -| d }
 
 task hurt_foe(t: foes.Index, d: u8) {
   hurt(&foes[t].hp, d)
@@ -94,7 +94,7 @@ task act(a: Action) {
       let t = if foes[target].hp > 0 { target } else { first_living_foe() }
       await say "{party[who].name} attacks!"
       let r = rand(0, party[who].atk / 4)
-      await hurt_foe(t, max(1, party[who].atk * 2 - foes[t].def + r) as u8)
+      await hurt_foe(t, max(1, (party[who].atk as i16) * 2 - (foes[t].def as i16) + (r as i16)) as u8)
     }
     .Fire(who) => {
       if party[who].mp < 4 { await say "Not enough MP."; return }

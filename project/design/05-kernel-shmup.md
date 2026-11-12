@@ -255,7 +255,7 @@ proc orbit(orbs: pool Actor, center: v2, radius: u8, phase: u8) {   // place the
   var a = phase
   for o in orbs {
     let u = heading(a, 1)
-    o.pos = (center.x + (u.x as px) * radius, center.y + (u.y as px) * radius)
+    o.pos = (center.x + (u.x as px) * (radius as px), center.y + (u.y as px) * (radius as px))
     a = turned(a, gap)
   }
 }
@@ -314,7 +314,7 @@ fn bearing(from: v2, to: v2) -> u8 { return angle_of(aim(from, to, 1, 256)) }  /
 fn turned(a: u8, by: u8) -> u8 { return ((a as u16) + (by as u16)) as! u8 }   // a + by, round the circle
 
 fn fan_first(toward: u8, count: u8, gap: u8) -> u8 {        // toward - gap·(count - 1)/2
-  let half = ((gap * (count -| 1)) / 2) as! u8
+  let half = (((gap as u16) * ((count -| 1) as u16)) / 2) as! u8
   return turned(toward, turned(~half, 1))
 }
 ```
@@ -335,8 +335,9 @@ fn fan_first(toward: u8, count: u8, gap: u8) -> u8 {        // toward - gap·(co
 - *Spawn results.* A spawn through a pool parameter is a `P?` whether or not the pool passed is `recycle`, since the callee cannot know; `fan` and `burst` count with `if let`, and `aimed`, `spiral` and `stream` use the statement form, which may fail silently.
 - *Kills.* `advance` and `pulse` kill members of the pool they are passed, so at each call the pool's kind counts as killed for D-REF-ACROSS-WAIT (03 ▸ Actor references). That is no new restriction for bullets, which a recycling pool already makes killable.
 - *Angles wrap on purpose.* Angle sums are written in `u16` or `i16` and narrowed with `as!`, which is never checked, so going round the circle is not reported as an overflow by the interpreter's debug check: `turned`, `home`'s `off` (the difference taken as `i8` is the short way round) and its new heading. `~half` then `turned(…, 1)` is the two's-complement negation, for the same reason.
-- *Widths.* `gap * (count -| 1)` is `u8 × u8`, a `u16` that cannot wrap; `-|` keeps `u8`, so a `count` of 0 gives 0, not −1. `256 / (count as u16)` is `u16`; a `count` of 0 divides by zero, which the interpreter stops on (a precondition, below). `cool = g.pace -| 1` stays `u8`. `(a.pos.x as i16) - (camera.x as i16)` is `i16 − i16`, an `i16`; both conversions floor and fit, since a `px`'s integer part is an `i16`. `-(turn as i16)` is a minus on a signed value (D-NEGATE-UNSIGNED does not apply).
-- *Fixed point.* `b.pos += b.vel` is `v2 += vel2`, exact. `heading(a, 1)` takes the literal as `fx`; `(u.x as px) * radius` is `px × u8`, a `px`, so a radius up to 255 is exact where `fx × u8` would be D-MIXED-WIDTH.
+- *Widths.* `(gap as u16) * ((count -| 1) as u16)` is taken in `u16`, at most 255 × 254, since a `u8` product would overflow, which stops the interpreter (04 §6); `-|` keeps `u8`, so a `count` of 0 gives 0, not −1. `256 / (count as u16)` is `u16`; a `count` of 0 divides by zero, which the interpreter stops on (a precondition, below). `cool = g.pace -| 1` stays `u8`. `(a.pos.x as i16) - (camera.x as i16)` is `i16 − i16`, an `i16`; both conversions floor and fit, since a `px`'s integer part is an `i16`. `-(turn as i16)` is a minus on a signed value (D-NEGATE-UNSIGNED does not apply).
+- *Fixed point.* `b.pos += b.vel` is `v2 += vel2`, exact. `heading(a, 1)` takes the literal as `fx`; `(u.x as px) * (radius as px)` is `px × px`, a `px`, so a radius up to 255 is exact; an integer meets fixed point only through a written cast (04 §6).
+  > **Revision 2 (2026-11-11, rulings ▸ Fifty-second round 1 and 2, question 384, leaf `ajGZFM`):** `orbit` read `(u.x as px) * radius`, a `px` times a `u8`, and `fan_first` `gap * (count -| 1)`, a `u8` product the old rows widened to `u16`; under the hard line the first is D-MIXED-TYPES and the second would overflow, so both casts are written, in forms that check clean under the old rows too with the same values. These two bullets said `gap * (count -| 1)` "is `u8 × u8`, a `u16` that cannot wrap" and `(u.x as px) * radius` "is `px × u8`, a `px`". The cost is a `px × px` product (04 §6 ▸ Rounding) where the old row named `px × int`; it is per member per call, at most a pool's size.
 - *Angles from the ruled built-ins.* `heading` passes `(speed, 0)` where `rotated` expects a `vel2`, so the tuple and its literal take that type. `bearing` asks `aim` for a unit-speed velocity at 256 directions, which is the unsnapped angle's cosine and sine, and reads its angle back; it costs a lookup more than a built-in two-point angle would, which is the price of adding none.
 - *Callables and effects.* Everything that spawns, kills or writes through `inout` or an actor is a `proc`; `spiral` and `stream` wait, so they are tasks and take no `inout`; `offscreen`, `nearest`, `turned` and `fan_first` only read. Each proc call is a statement or a whole right-hand side (`let n = fan(…)`, `let took = shmup.absorb(…)`). No proc calls `rand`, so patterns are the same on every run.
 - *Exclusivity.* `orbit` and `pulse` write or kill through `pool Actor`, which can reach any actor's `pos`. So `shmup.orbit(orbs, Ship.pos, 24, t)` is refused: it passes by value a place the callee can write (03 ▸ Parameters; D-EXCLUSIVITY). The author passes a computed center, `Ship.pos + (4, 4)`, or a local, which names no place. `home(m, Ship.pos, …)` is legal as written: `home` writes only `Projectile.vel`.

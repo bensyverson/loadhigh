@@ -189,7 +189,7 @@ actor Boss 32x32 sprite boss {
     if flash > 0 { flash -= 1 }
     if hp == 0 { die(pos, 5000); kill }
   }
-  // Entry: y -32 to 24 over 120 ticks; `56 * age` is u16 under the widening rule.
+  // Entry: y -32 to 24 over 120 ticks; `56 * age` stays within u16 (at most 6,720).
   while age < 120 max 120 {
     age += 1
     pos.y = -32 + ((56 * age / 120) as px)
@@ -197,7 +197,7 @@ actor Boss 32x32 sprite boss {
   }
   par {
     loop {
-      pos.x += speed * dir
+      pos.x += speed * (dir as fx)
       if pos.x <= 0 || pos.x >= 128 { dir = -dir }
       yield
     }
@@ -211,7 +211,7 @@ actor Boss 32x32 sprite boss {
     speed = 1
     loop {
       wait 40
-      fire_aimed(pos + (12, 28), (0 - SPREAD) as! u8)    // -20°, a turn less 14
+      fire_aimed(pos + (12, 28), (0 -% SPREAD) as! u8)    // -20°, a turn less 14
       fire_aimed(pos + (12, 28), 0)
       fire_aimed(pos + (12, 28), SPREAD)
     }
@@ -230,8 +230,8 @@ proc draw_hud() { text "SCORE {score:06}  {HEARTS[lives]}" at (0, 0) on fixed }
 // For H3: the angle between a bullet's heading and the line to where the ship was, either
 // way round, in 256ths of a turn (G43, ruled: angle_between is a difference of angle_of).
 fn heading_error(v: vel2, from: v2, to: v2) -> u8 {
-  let d = (angle_of(aim(from, to, 1, 256)) - angle_of(v)) as! u8
-  return min(d, (0 - d) as! u8)
+  let d = (angle_of(aim(from, to, 1, 256)) -% angle_of(v)) as! u8
+  return min(d, (0 -% d) as! u8)
 }
 
 scene Stage {
@@ -250,7 +250,7 @@ scene Stage {
   every frame {
     t += 1
     star_sub += 1
-    if star_sub == 2 { star_sub = 0; star_y -= 1 }   // 0.5 px a tick, downward
+    if star_sub == 2 { star_sub = 0; star_y -%= 1 }   // 0.5 px a tick, downward
   }
   draw_hud()
   spawn Ship(pos: (72, 120))

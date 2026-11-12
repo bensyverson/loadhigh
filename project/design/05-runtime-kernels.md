@@ -219,14 +219,14 @@ proc move_x(inout pos: v2, inout vel: vel2, k: Body, level: map) {
     let edge = box_right(pos, k)
     let c = cell_of(edge)
     if col_blocks(level, c, r0, r1, k) {
-      pos.x = ceil(pos.x) - (edge - cell_start(c) + 1)     // last pixel just left of column c
+      pos.x = ceil(pos.x) - ((edge - cell_start(c) + 1) as px)   // last pixel just left of column c
       vel.x = 0
     }
   } else {
     let edge = box_left(pos, k)
     let c = cell_of(edge)
     if col_blocks(level, c, r0, r1, k) {
-      pos.x = floor(pos.x) + (cell_start(c + 1) - edge)    // first pixel at column c + 1
+      pos.x = floor(pos.x) + ((cell_start(c + 1) - edge) as px)  // first pixel at column c + 1
       vel.x = 0
     }
   }
@@ -242,7 +242,7 @@ proc move_y(inout pos: v2, inout vel: vel2, k: Body, level: map) -> bool {
     let r = cell_of(edge)
     let from_above = was_bottom < cell_start(r)          // feet clear of row r before the move (F8)
     if row_blocks(level, r, c0, c1, from_above, k) {
-      pos.y = ceil(pos.y) - (edge - cell_start(r) + 1)     // feet on row r's top
+      pos.y = ceil(pos.y) - ((edge - cell_start(r) + 1) as px)   // feet on row r's top
       vel.y = 0
       return true
     }
@@ -250,7 +250,7 @@ proc move_y(inout pos: v2, inout vel: vel2, k: Body, level: map) -> bool {
     let edge = box_top(pos, k)
     let r = cell_of(edge)
     if row_blocks(level, r, c0, c1, false, k) {          // a ceiling; one-way tiles let a rise through
-      pos.y = floor(pos.y) + (cell_start(r + 1) - edge)
+      pos.y = floor(pos.y) + ((cell_start(r + 1) - edge) as px)
       vel.y = 0
     }
   }
@@ -310,10 +310,10 @@ fn row_blocks(m: map, r: i16, c0: i16, c1: i16, ledges: bool, k: Body) -> bool {
 }
 
 // The hitbox's first and last pixel on each axis: a box whose top is at y 120.25 covers pixel 136.
-fn box_left(pos: v2, k: Body) -> i16 { return (pos.x as i16) + k.box_x }
-fn box_right(pos: v2, k: Body) -> i16 { return (ceil(pos.x) as i16) + k.box_x + k.box_w - 1 }
-fn box_top(pos: v2, k: Body) -> i16 { return (pos.y as i16) + k.box_y }
-fn box_bottom(pos: v2, k: Body) -> i16 { return (ceil(pos.y) as i16) + k.box_y + k.box_h - 1 }
+fn box_left(pos: v2, k: Body) -> i16 { return (pos.x as i16) + (k.box_x as i16) }
+fn box_right(pos: v2, k: Body) -> i16 { return (ceil(pos.x) as i16) + (k.box_x as i16) + (k.box_w as i16) - 1 }
+fn box_top(pos: v2, k: Body) -> i16 { return (pos.y as i16) + (k.box_y as i16) }
+fn box_bottom(pos: v2, k: Body) -> i16 { return (ceil(pos.y) as i16) + (k.box_y as i16) + (k.box_h as i16) - 1 }
 fn cell_of(p: i16) -> i16 { return p >> TILE_SHIFT }       // floor(p / 8), negatives too
 fn cell_start(c: i16) -> i16 { return c << TILE_SHIFT }
 // The most cells a box n px long can touch at a fraction: its n + 1 pixels, worst aligned.
@@ -323,9 +323,10 @@ fn span_cells(n: u8) -> u8 { return ((((n as u16) + 7) >> TILE_SHIFT) as u8) + 1
 **Typing notes** (parts 3 and 4 as written; each step that is not obvious):
 
 - *Literals.* In `Body(accel: 0.125, …, max_fall: 4, jump: -4, coyote: 6, …)` each literal takes its field's type (03 ▸ Literals): `4` and `-4` are `fx`, `6` is `u8`; every spec constant is a multiple of 1/256, so none warns W-INEXACT-LITERAL. `vel.x > 0`, `vel.x = 0`: an integer literal beside an `fx` operand is `fx` (04 §6, last row).
-- *`fx` stays `fx`.* `vel.x += k.accel` computes in `vel.x`'s type (04 §6 ▸ Compound assignment); `vel.x > k.max_x` compares two `fx`; `-k.max_x` is `fx`. No integer meets an `fx`, so D-MIXED-WIDTH cannot arise.
-- *Positions.* `pos.x += vel.x` is `px += fx`: the right side converts exactly to `px`. Every snap is written `ceil(pos.x) - (i16 expression)` or `floor(…) + (…)`: `ceil`/`floor` return `px` with a zero fraction (04 §6 ▸ Rounding), and `px` with `i16` is `px`, so **no integer is ever converted *to* `px`**, which matters because no `as` row does that conversion.
-- *Pixels and cells are `i16`.* `span_cells` widens to `u16` before adding 7, so a 255-px box cannot wrap, and narrows a value of at most 33 back to `u8`. `pos.x as i16` floors (04 §6, the `as` row) and is always in range, since a `px`'s integer part is exactly an `i16`, so the interpreter's check never fires. `i16 + u8` (`… + k.box_x`) is `i16` by the mixed-signedness row; `- 1` keeps `i16`. `cell_of` and `cell_start` keep `i16`, reading a shift as keeping its left operand's type (PG-3). `c as u8` in `touch_row` is an interpreter-checked narrowing that cannot fail: only an in-map cell has `pickup`.
+- *`fx` stays `fx`.* `vel.x += k.accel` computes in `vel.x`'s type (04 §6 ▸ Compound assignment); `vel.x > k.max_x` compares two `fx`; `-k.max_x` is `fx`. No integer meets an `fx`, so D-MIXED-TYPES cannot arise.
+- *Positions.* `pos.x += vel.x` is `px += fx`: the right side converts exactly to `px`. Every snap is written `ceil(pos.x) - ((i16 expression) as px)` or `floor(…) + ((…) as px)`: `ceil`/`floor` return `px` with a zero fraction (04 §6 ▸ Rounding), and the `i16` meets `px` through a written cast, which is exact, since a `px`'s integer part is an `i16`.
+  > **Revision 37 (2026-11-11, rulings ▸ Fifty-second round 2 and 4 (2), question 384, leaf `ajGZFM`):** the four snaps added an `i16` to a `px` uncast, and the box functions a `u8` field to an `i16` (`(pos.x as i16) + k.box_x`); under the hard line both are D-MIXED-TYPES, so the casts are written, here and in `std/platformer.ldh`. This bullet said `px` with `i16` is `px`, "so **no integer is ever converted *to* `px`**, which matters because no `as` row does that conversion", and the next one that `i16 + u8` is `i16` by the mixed-signedness row. Both forms check clean under the old rows too, with the same values. The grid kernel's `place` likewise reads `mover.pos.x += cell_px(…) as px`.
+- *Pixels and cells are `i16`.* `span_cells` widens to `u16` before adding 7, so a 255-px box cannot wrap, and narrows a value of at most 33 back to `u8`. `pos.x as i16` floors (04 §6, the `as` row) and is always in range, since a `px`'s integer part is exactly an `i16`, so the interpreter's check never fires. `k.box_x as i16` widens a `u8` exactly, so `… + (k.box_x as i16)` is `i16 + i16`; `- 1` keeps `i16`. `cell_of` and `cell_start` keep `i16`, reading a shift as keeping its left operand's type (PG-3). `c as u8` in `touch_row` is an interpreter-checked narrowing that cannot fail: only an in-map cell has `pickup`.
 - *No built-in with unstated types.* The bodies use no `min`, `max`, `clamp`, `abs` or `sign`, whose types S4 found unstated (G-8): caps are `if` and assignment. (04 ▸ 6 has typed all five since 2026-11-09, rulings ▸ Twenty-fourth round 1 and Twenty-ninth round 3; the bodies are not rewritten for it.)
 - *Callables and effects.* `control`, `step`, `move_x`, `move_y`, `touch`, `touch_row`, `accelerate`, `apply_gravity`, `try_jump` write through `inout` and so are `proc`s; none waits, spawns, plays or calls `rand`, so D-PROC-WAITS cannot arise and the example's `play land` stays the author's. The queries only read, so they are `fn`s. `control` reads the tick's input latch (`held`, `pressed`, `released`; 04 §3 phase 1); `step` reads `level`'s cells. Every proc call is a statement or a whole right-hand side (`let landed = move_y(…)`, `var hit = touch(…)`), so D-PROC-IN-EXPRESSION cannot arise; `hit` is `var` because a field is written after the call.
 - *Exclusivity.* The author's call passes three distinct fields of `self` (`&self.pos, &vel, &body`) beside a ROM `let` and a map handle, as S4 checked. Inside, each call passes distinct `inout` parameters onward (`&pos, &vel`; `&body, &hit`, the second a local), and `touch(&body, pos, …)` passes `pos` read-only beside `&body`, a different place. None of these procs reads or writes a global, scene field or actor field, so there is nothing else to overlap.
@@ -399,8 +400,8 @@ proc push(mover: Gridded, dir: Dir, level: map) -> Pushable? {
 
 proc place(mover: Gridded, to: Cell) {       // a teleport, for undo; pos moves with cell (GG-7)
   let from = mover.cell
-  mover.pos.x += cell_px((to.x as i16) - (from.x as i16))
-  mover.pos.y += cell_px((to.y as i16) - (from.y as i16))
+  mover.pos.x += cell_px((to.x as i16) - (from.x as i16)) as px
+  mover.pos.y += cell_px((to.y as i16) - (from.y as i16)) as px
   mover.cell = to
 }
 
@@ -468,8 +469,8 @@ fn slide_px(i: u8, n: u8) -> i16 {           // pixels covered after tick i of n
 
 **Typing notes** (parts 3 and 4 as written):
 
-- *Cells are `i8`, as `Cell` declares.* `c.y - 1` is `i8 - i8`, which stays `i8` (the widening row is for two *unsigned* operands); it wraps only for a cell 128 off the map. Each widening is written: `c.x as i16` (exact), and `(to.x as i16) - (from.x as i16)` is `i16`, so a difference of two cells cannot wrap.
-- *Pixels.* `n << CELL_SHIFT` keeps `i16` (PG-3) and is at most 255 × 16 = 4,080. `mover.pos.x += (i16)` is `px` with `i16`, exact. `dir * (i16)` is `Dir` as a unit `v2` times an integer, the `px × int` row, exact, and `mover.pos += (v2)` computes in `v2`. `slide_px`: `(i as u16) << 4` is at most 4,080, `/ (n as u16)` truncates in `u16`, and the closing `as i16` is an interpreter-checked narrowing that cannot fail (the value is at most 16). `slide_px(n, n)` is exactly 16 for every `n` from 1 to 255, so a slide always ends on the cell. No multiply appears, so no `i32` arises; no built-in with unstated types (G-8) is used.
+- *Cells are `i8`, as `Cell` declares.* `c.y - 1` is `i8 - i8`, which stays `i8`, as every operation keeps its operands' type (04 §6); it overflows, which stops the interpreter, only for a cell 128 off the map. Each widening is written: `c.x as i16` (exact), and `(to.x as i16) - (from.x as i16)` is `i16`, so a difference of two cells cannot wrap.
+- *Pixels.* `n << CELL_SHIFT` keeps `i16` (PG-3) and is at most 255 × 16 = 4,080. `mover.pos.x += cell_px(…) as px` casts the `i16` to `px`, exact (an integer meeting `px` is cast, 04 §6). `dir * (i16)` is `Dir` as a unit `v2` times an integer, the `px × int` row, exact, and `mover.pos += (v2)` computes in `v2`. `slide_px`: `(i as u16) << 4` is at most 4,080, `/ (n as u16)` truncates in `u16`, and the closing `as i16` is an interpreter-checked narrowing that cannot fail (the value is at most 16). `slide_px(n, n)` is exactly 16 for every `n` from 1 to 255, so a slide always ends on the cell. No multiply appears, so no `i32` arises; no built-in with unstated types (G-8) is used.
 - *Equality.* Cells are compared with `==`, field by field (G-2, ruled; **Revision 4:** a `fn same(a, b)` stood in for it while G-2 was open). `dir == Dir.left` is enum equality, a `bool` assigned to `flip`.
 - *Callables and effects.* `push`, `place` and `face` write actor fields through actor parameters (writable without `&`, rulings ▸ Fourth round 1), so they are `proc`s and never wait; `slide` waits, so it is a `task` and takes no `inout`; the queries only read, so they are `fn`s, and `at` returns a reference, which is not a write. Every proc call is a statement; `blocked(…) || pushable_at(…) || blocking_at(…)` calls only `fn`s, so D-PROC-IN-EXPRESSION cannot arise. `push` returns `p`, a `Pushable` upcast to `Pushable?`, which is not a write; `slide` holds `shoved: Pushable?` across its waits and narrows it again after each one, so a crate killed mid-slide is `none` and nothing is written through it.
 - *Exclusivity.* `push` reads and writes `cell` through `mover`, reads and writes every `Pushable.cell`, and reads every `Blocking.cell`, so a caller's mover may be of neither a `Pushable` nor a `Blocking` kind (05's rule above; both corpus heroes pass). **Checked against 03's exclusivity rule, GG-6's ruling holds:** `push` never walks `Gridded`, which would read `cell` on the mover's own kind through a second path and overlap the mover argument by 03's letter (D-EXCLUSIVITY); it walks `Blocking`, a set the mover's kind is outside of, so the overlap check passes statically. **The price, stated plainly:** "can block" and "can be moved by `push`" are disjoint sets of kinds. An NPC that is `Blocking` cannot itself be passed to `push` as a mover, and so two grid movers cannot block each other through `push`; an NPC that walks must move by its own code, or by a second kernel call over a protocol that excludes the hero. No edition-1 game meets this (Sokoban's crates are `Pushable`, the RPG has no NPC on the grid), and the top-down's NPCs are paper. A kind that conforms to both `Pushable` and `Blocking` blocks, since `blocking_at` is tested first. `slide(h, d, 8, shoved)` passes a `Hero` and a `Pushable?` side by side; they cannot be the same actor, because `Hero` is not a `Pushable` kind, which is a static fact. `place(c, one)` passes one actor beside a value. `at`, `pushable_at` and `blocking_at` take no actor and only read. No protocol marks `cell` with `let`, since `push` writes it.
