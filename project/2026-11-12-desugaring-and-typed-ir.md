@@ -62,6 +62,8 @@ The inventory (`project/2026-11-12-sugar-inventory.md`, agent research, probes r
 
 ## Open for the design
 
+> **Update (2026-11-12, thirty-second session):** the points below, and how a sugar form's diagnostics relate to its core form's, whether conditions require `bool`, question 420 and typing every literal, are ruled in rulings ▸ Fifty-fourth round. So is the `if` used as an operand: its arms meet in one type, overturning 03 Revision 93 (item 10). Still open: the migration order, which the plan decides.
+
 - Which forms stay core: `??`, `?.`, template holes, `guard`/`let … else`, pool `for`, `race`/`par`.
 - Whether literals get a value-carrying type (`IntLit(n)` already does; `FixedLit` did not, until fix36 read the literal's text instead).
 - The migration order: desugar first and keep today's checker, or the entry point first. Each step must land green.

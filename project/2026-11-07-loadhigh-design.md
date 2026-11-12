@@ -27,6 +27,7 @@ LoadHigh is a synchronous reactive script language: a game is scenes that own ac
 | 10 | [design/10-risks-spikes.md](design/10-risks-spikes.md) | twenty-four risks, ten spikes with PASS/FAIL that can fail, two descoped to the backlog |
 | 11 | [design/11-open-questions.md](design/11-open-questions.md) | the one deferred ruling restated with its mechanism, and the questions this revision raised |
 | 11 (answered) | [design/11-answered-questions.md](design/11-answered-questions.md) | the questions of part 11 that are ruled, decided, settled or withdrawn, each in full under its own number (rulings ▸ Fifty-second round 7) |
+| 12 | [design/12-core-language.md](design/12-core-language.md) | the core language, the sugar → core table, the one typing entry point and its positions, the typed AST both executors read (rulings ▸ Fifty-fourth round; added 2026-11-12) |
 
 ## Top decisions
 
