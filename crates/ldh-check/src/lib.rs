@@ -60,9 +60,11 @@ mod literal_compared;
 mod literal_fit;
 mod literal_locals;
 mod literal_scan;
+mod literal_shift;
 mod literal_widen;
 mod looks;
 mod loop_binders;
+mod loop_exits;
 mod members;
 mod mismatch;
 mod nearest;
@@ -157,6 +159,7 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     out.extend(scene_current::check(program));
     out.extend(optional_flow::check(program));
     out.extend(every_zero::check(program.files));
+    out.extend(loop_exits::check(program.files));
     out
 }
 
@@ -183,6 +186,7 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
         resolutions: out.resolutions,
         exclusive_calls: out.exclusive_calls,
         effects: EffectFacts::default(),
+        event_types: out.event_types,
     };
     let (effects, effect_diags) = effects::analyze(&program);
     program.effects = effects;

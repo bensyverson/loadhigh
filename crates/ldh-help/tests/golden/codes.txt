@@ -60,6 +60,7 @@ ldh help <CODE> shows one code's page:
   D-EVENT-CYCLE                    error    emit {event} → {path}
   D-EMIT-MISMATCH                  error    emit {event} passes {count}, and the emit at :{line} passes {first}
   D-FINALLY-EFFECT                 error    finally block calls {effect}
+  D-BREAK-OUTSIDE-LOOP             error    {word} is outside any loop
   D-ROM-WRITE                      error    {place} is in ROM
   D-WRITES-EXCEED-BUDGET           error    {stmt} writes {bytes} bytes in {entries} entries, {bytes} + {entries} × {e} + {h} = {total} in one tick; the budget is {b} outside a cut
   D-LABEL-SPELLING                 error    {call}: arguments are labeled with :, = assigns

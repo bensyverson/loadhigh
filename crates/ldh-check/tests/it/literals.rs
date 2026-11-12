@@ -66,10 +66,13 @@ fn saturating_literals_do_not_fold() {
     clean(&local("u8", "300 -| 1"));
 }
 
+/// It was Unknown and clean; since rulings ▸ Fifty-first round 7 its type
+/// must be written (round51_shifts.rs), at the literal, column 15.
 #[test]
-fn a_literal_shifted_by_a_variable_is_unknown() {
-    clean(&local("u8", "300 >> n"));
-    clean(&local("u8", "300 << n"));
+fn a_literal_shifted_by_a_variable_must_have_its_type_written() {
+    expect(&local("u8", "300 >> n"), "D-ANNOTATION-NEEDED", 2, 15);
+    expect(&local("u8", "300 << n"), "D-ANNOTATION-NEEDED", 2, 15);
+    clean(&local("u8", "((300 as u16) >> n) as u8"));
 }
 
 /// It does not fold, and since leaf `6NHnRu` (review rv28 F7) it is

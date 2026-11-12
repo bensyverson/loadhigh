@@ -141,7 +141,7 @@ impl<'a> Exec<'_, 'a> {
             return Ok(Val::Num(Value::bool(r)));
         }
         let r = self.rhs(rhs, env, base, at)?;
-        self.operate(op, l, r, at)
+        self.operate(b, op, l, r)
     }
 
     /// A binary operator's right operand, weighed for the frames a
@@ -153,10 +153,16 @@ impl<'a> Exec<'_, 'a> {
         out
     }
 
-    /// `l op r` once both are evaluated: a reference compares as it reads
-    /// now, so one to a freed or reused slot equals `none`. Out of
-    /// `binary`'s frame, which a left-nested sum stacks once per term.
-    fn operate(&self, op: ast::BinOp, l: Val<'a>, r: Val<'a>, at: &str) -> R<Val<'a>> {
+    /// `l op r`, the operands of `b`, once both are evaluated: a
+    /// reference compares as it reads now, so one to a freed or reused slot
+    /// equals `none`. Out of `binary`'s frame, which a left-nested sum
+    /// stacks once per term.
+    fn operate(&self, b: BinExpr<'a>, op: ast::BinOp, l: Val<'a>, r: Val<'a>) -> R<Val<'a>> {
+        use ast::BinOp as S;
+        let at = b.0.text();
+        if let (S::Shl | S::Shr, Val::IntLit(_), Val::Num(_)) = (op, &l, &r) {
+            return self.literal_shift(b, op == S::Shl, &l, &r);
+        }
         let now = |v: Val<'a>| -> R<Val<'a>> {
             match v {
                 Val::Actor(x) => Ok(Val::Actor(self.world.present(x)?)),
@@ -164,6 +170,33 @@ impl<'a> Exec<'_, 'a> {
             }
         };
         crate::arith::operate(op, &now(l)?, &now(r)?, at)
+    }
+
+    /// A literal shifted by a typed count `r`, in the type the checker gave
+    /// shift `b`: a literal again where the count is a constant it folds
+    /// (`1 << SH`, exact), the local's type where the literal is a
+    /// literal-only local, which this interpreter keeps as its literal
+    /// (`k << c`, `k` a `u8` by 03 ▸ Inference; leaf r1IqLV). Anything
+    /// else the checker refuses (rulings ▸ Fifty-first round 7), and it
+    /// stops (arith.rs ▸ shift).
+    #[inline(never)]
+    fn literal_shift(&self, b: BinExpr<'a>, left: bool, l: &Val<'a>, r: &Val<'a>) -> R<Val<'a>> {
+        let at = b.0.text();
+        match self.ty(b.0) {
+            Some(Ty::IntLit(_)) => match l {
+                Val::IntLit(x) => {
+                    let n = u32::try_from(r.int(at)?)
+                        .map_err(|_| Unsupported::new("a negative shift count", at))?;
+                    crate::arith::exact_shift(left, *x, n, at)
+                }
+                _ => crate::arith::shift(left, l, r, at),
+            },
+            Some(t) => match scalar_of(t).filter(|s| s.integer()) {
+                Some(s) => crate::arith::shift(left, &Val::Num(to_scalar(l, s, at)?), r, at),
+                None => crate::arith::shift(left, l, r, at),
+            },
+            None => crate::arith::shift(left, l, r, at),
+        }
     }
 
     /// `v as T` or `v as! T`, T the checker's type of the cast (04 ▸ 6).
@@ -177,10 +210,8 @@ impl<'a> Exec<'_, 'a> {
         let ty = ty.ok_or_else(|| Unsupported::new("a cast the checker did not type", at))?;
         let target = scalar_of(ty)
             .ok_or_else(|| Unsupported::new("a cast to a type that is not a number", at))?;
+        // `as` is the checked cast and `as!` the wrapping one (04 ▸ 6).
         let checked = kind == ast::CastKind::Checked;
-        // A shifted literal: `as` gives it the target's type, as a literal;
-        // `as!` checks its exact value, as a literal's (contextual.rs).
-        let v = if checked { v.settled(at)? } else { v };
         let out = match v {
             // A literal's value is exact, so a checked `as` checks it.
             Val::IntLit(n) if checked => {
@@ -190,7 +221,7 @@ impl<'a> Exec<'_, 'a> {
                     .ok_or_else(|| Fault::limit(Limit::LiteralOverflow, at))?;
                 checked_as(Value::new(n, wide), target).map_err(DebugCheck::Narrowing)?
             }
-            Val::IntLit(_) | Val::Contextual(_) | Val::FixedLit(_) => to_scalar(&v, target, at)?,
+            Val::IntLit(_) | Val::FixedLit(_) => to_scalar(&v, target, at)?,
             Val::Num(n) if checked => checked_as(n, target).map_err(DebugCheck::Narrowing)?,
             Val::Num(n) => convert(n, target),
             _ => return Err(Unsupported::new("a cast of a value that is not a number", at).into()),

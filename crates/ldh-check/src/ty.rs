@@ -318,8 +318,8 @@ fn fold(op: Arith, x: i64, y: i64) -> Option<i64> {
 
 /// The type of `a << b` (`left`) or `a >> b`: the left operand's (04 §6 ▸
 /// Shifts). Two integer literals fold exactly; a literal shifted by a
-/// typed count takes its context's type, which is not known here, so it is
-/// Unknown.
+/// typed count has no type until it is written (rulings ▸ Fifty-first round
+/// 7; literal_shift.rs refuses it), so it is Unknown.
 pub fn shift(left: bool, a: &Ty, b: &Ty) -> Ty {
     match (a.numeric(), b.numeric()) {
         (Ty::IntLit(x), Ty::IntLit(n)) => {

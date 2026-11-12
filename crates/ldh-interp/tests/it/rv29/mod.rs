@@ -1,15 +1,16 @@
 //! Review rv29's probes of the rv28 fixes (leaf TYlzXN): a `finally` that
 //! stops its trail wins over the exit it runs for (race.rs ▸ Aborted), a
-//! literal shifted by a typed count waits for its context's type
-//! (contextual.rs), and compound assignment on a literal-only local shares
-//! the binary operators (arith.rs ▸ operate). A probe marked
-//! `#[ignore = "rv29 F<n>: …"]` asserts the behavior 04 or a ruling states
-//! and fails today; the rest pin what was checked and found sound. Every
-//! program here passes `ldh check` unless its test says otherwise.
+//! literal shifted by a typed count (whose type is written since rulings ▸
+//! Fifty-first round 7, which removed the interpreter's inference of it;
+//! written_shifts.rs), and compound assignment on a literal-only local
+//! shares the binary operators (arith.rs ▸ operate). Leaf Y9BjfP fixed or
+//! routed every finding; a probe still ignored names the open question it
+//! waits on. Every program here passes `ldh check` unless its test says
+//! otherwise.
 
 mod compound;
-mod contextual;
 mod finally_stop;
+mod written_shifts;
 
 use ldh_interp::RunError;
 use ldh_ir::{Button, TraceRecord};

@@ -24,7 +24,6 @@ mod arith;
 mod builtins;
 mod call;
 mod consts;
-mod contextual;
 mod control;
 mod depth;
 mod error;

@@ -11,7 +11,7 @@ use crate::memory::{OwnerId, TrailSlot, World};
 use crate::model::{Model, Trigger};
 use crate::race::freeze_waits;
 use crate::trail::{Trail, TrailLabel, Wait};
-use crate::value::Val;
+use crate::value::{Storage, Val, store_as};
 
 /// How deep `emit`s may nest at run time. The checker bounds the depth at
 /// compile time (04 ▸ 3, ruling 2); this only keeps a gap there from
@@ -117,6 +117,7 @@ impl<'w, 'a> Exec<'w, 'a> {
         if self.world.emit_depth >= EMIT_DEPTH {
             return Err(Unsupported::new("`emit`s nested past the run-time bound", name).into());
         }
+        let vals = self.payload(name, vals)?;
         // A nested `emit` stacks a handler's whole run (depth.rs).
         self.deeper(EMIT_WEIGHT, name)?;
         self.world.emit_depth += 1;
@@ -124,6 +125,25 @@ impl<'w, 'a> Exec<'w, 'a> {
         self.world.emit_depth -= 1;
         self.shallower(EMIT_WEIGHT);
         out
+    }
+
+    /// The values `emit name(vals)` passes, each stored as the type the
+    /// checker gives the event's binders (event_types.rs; 04 ▸ 6: a literal
+    /// takes its place's type), so a handler reads one value whatever its
+    /// `emit` wrote (review rv29 F3). A value of a type the checker did not
+    /// settle is passed as it is.
+    #[inline(never)]
+    fn payload(&self, name: &str, vals: Vec<Val<'a>>) -> R<Vec<Val<'a>>> {
+        let Some(types) = self.model.program.event_types.get(name) else {
+            return Ok(vals);
+        };
+        vals.into_iter()
+            .enumerate()
+            .map(|(i, v)| match types.get(i).map(|t| Storage::of(t, name)) {
+                Some(Ok(s)) => store_as(v, &s, name),
+                _ => Ok(v),
+            })
+            .collect()
     }
 
     fn emit_walk(&mut self, name: &str, vals: &[Val<'a>]) -> R<()> {

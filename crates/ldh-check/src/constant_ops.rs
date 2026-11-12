@@ -79,10 +79,39 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// The type of shift `b`, `l << r` (`left`) or `l >> r`, after its
-    /// constant checks.
+    /// constant checks; Unknown where a literal is shifted by a count that
+    /// is no constant (literal_shift.rs).
     #[inline(never)]
     pub(crate) fn checked_shift(&mut self, b: BinExpr<'a>, left: bool, l: &Ty, r: &Ty) -> Ty {
-        let t = shift(left, l, r);
+        let refused = self.literal_shifted(b, l, r);
+        // A literal shifted by a count the checker folds is literals alone,
+        // and so is an untyped top-level `let` of literals (question 380).
+        let (folded_l, folded_r);
+        let l = match (l.numeric(), b.lhs()) {
+            (Ty::Unknown, Some(e)) if !refused => match self.const_value(e) {
+                Some(v) => {
+                    folded_l = Ty::IntLit(v);
+                    &folded_l
+                }
+                None => l,
+            },
+            _ => l,
+        };
+        let r = match (l.numeric(), r.numeric(), b.rhs()) {
+            (Ty::IntLit(_), Ty::Int(_), Some(count)) => match self.const_value(count) {
+                Some(n) => {
+                    folded_r = Ty::IntLit(n);
+                    &folded_r
+                }
+                None => r,
+            },
+            _ => r,
+        };
+        let t = if refused {
+            Ty::Unknown
+        } else {
+            shift(left, l, r)
+        };
         if let (Ty::IntLit(x), Ty::IntLit(n)) = (l.numeric(), r.numeric())
             && left
             && *x != 0

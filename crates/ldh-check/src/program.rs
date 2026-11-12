@@ -72,6 +72,9 @@ pub struct CheckedProgram<'a> {
     pub exclusive_calls: HashSet<NodeKey>,
     /// Every body's writes, reads and waits (part 2).
     pub effects: EffectFacts,
+    /// Each event's payload types, by name, from its `emit`s
+    /// (event_types.rs): the types its handlers' binders hold.
+    pub event_types: HashMap<String, Vec<Ty>>,
 }
 
 impl CheckedProgram<'_> {

@@ -356,6 +356,12 @@ catalog! {
         "finally block calls {effect}",
         "finally may only write; move the {effect} after the race",
         [("effect", "goto")];
+    BreakOutsideLoop = "D-BREAK-OUTSIDE-LOOP", Never,
+        "{word} is outside any loop",
+        "delete the {word}, or write it inside the loop it should leave",
+        [("word", "break")],
+        also "{word} in a finally would leave it for the loop around its {stmt}; a finally is a proc body, with no loop outside it",
+        [("word", "break"), ("stmt", "race")];
     RomWrite = "D-ROM-WRITE", Never,
         "{place} is in ROM",
         "copy the row into a record first",

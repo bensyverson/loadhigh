@@ -290,17 +290,11 @@ start S
     assert_eq!(var(&r, "after"), [0; 4]);
 }
 
-/// rv29 F7: `ldh check` accepts a `break` in a `finally` body that leaves
+/// rv29 F7: `ldh check` accepted a `break` in a `finally` body that leaves
 /// it for the loop around the race. 04 ▸ 4 calls a `finally` body a proc
 /// body ("must not wait (checked: it's a proc body)"), and a proc body has
-/// no loop outside it to leave. The interpreter gives it two meanings: when
-/// the race ends normally its `finally` runs as a block of the trail and
-/// the `break` leaves the loop; when a branch's `continue` leaves the race,
-/// race.rs ▸ run_finally drops the `break` (it reads only `Stopped` from
-/// the body's outcome) and the loop goes round for ever. This probe asserts
-/// the checker refuses it.
+/// no loop outside it to leave: D-BREAK-OUTSIDE-LOOP (leaf Y9BjfP).
 #[test]
-#[ignore = "rv29 F7: a `break` in a `finally` leaving it is accepted, then honored or dropped"]
 fn a_break_that_leaves_a_finally_is_refused() {
     let src = format!(
         "{HEAD}var m: u8 = 0
@@ -323,25 +317,33 @@ start S
     );
     let parse = ldh_syntax::check("t.ldh", &src);
     assert!(parse.errors().is_empty(), "{:?}", parse.errors());
-    let errors = ldh_check::check(&[parse])
+    let errors: Vec<&str> = ldh_check::check(&[parse])
         .diagnostics
         .iter()
         .filter(|d| d.severity == ldh_diag::Severity::Error)
-        .count();
-    assert!(
-        errors > 0,
-        "`ldh check` accepts a `break` out of a `finally`"
-    );
+        .map(|d| d.code.name())
+        .collect();
+    assert_eq!(errors, ["D-BREAK-OUTSIDE-LOOP"]);
 }
 
-/// F7's two meanings, pinned as built: the normal end's `finally` breaks
-/// the loop at once; the `continue` exit's does not, so `m` counts on.
+/// Unchecked, F7's two meanings, pinned as built: the program is refused,
+/// and handed it anyway the interpreter runs it without a panic, each loop
+/// turn waiting. The normal end's `finally` breaks the loop at once; the
+/// `continue` exit's drops the `break` (race.rs ▸ run_finally reads only a
+/// stop), so `m` counts on.
 #[test]
-fn a_break_in_a_finally_is_honored_at_a_normal_end_and_dropped_at_an_exit() {
-    let src = "var n: u8 = 0
-var m: u8 = 0
+fn an_unchecked_break_in_a_finally_runs_bounded() {
+    let run = |body: &str| {
+        let files = crate::support::parse_clean("t.ldh", &format!("{HEAD}{body}"));
+        crate::support::run_refused(
+            &files,
+            &crate::support::input(5, &[]),
+            "D-BREAK-OUTSIDE-LOOP",
+        )
+        .unwrap_or_else(|e| panic!("{e:?}"))
+    };
+    let normal = run("var n: u8 = 0
 var after: u8 = 0
-var after2: u8 = 0
 scene S {
   loop {
     n += 1
@@ -354,6 +356,15 @@ scene S {
     }
   }
   after = 1
+  loop { yield }
+}
+start S
+");
+    assert_eq!(var(&normal, "n"), [1, 1, 1, 1, 1]);
+    assert_eq!(var(&normal, "after"), [0, 1, 1, 1, 1]);
+    let exit = run("var m: u8 = 0
+var after2: u8 = 0
+scene S {
   loop {
     m += 1
     race {
@@ -369,10 +380,7 @@ scene S {
   loop { yield }
 }
 start S
-";
-    let r = records(src, 5, &[]);
-    assert_eq!(var(&r, "n"), [1, 1, 1, 1, 1]);
-    assert_eq!(var(&r, "after"), [0, 1, 1, 1, 1]);
-    assert_eq!(var(&r, "m"), [0, 1, 2, 3, 4]);
-    assert_eq!(var(&r, "after2"), [0; 5]);
+");
+    assert_eq!(var(&exit, "m"), [1, 2, 3, 4, 5]);
+    assert_eq!(var(&exit, "after2"), [0; 5]);
 }

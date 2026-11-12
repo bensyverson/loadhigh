@@ -61,7 +61,7 @@ proc pan(v: Voice, to: Pan) {
   let n = v as u8
   let right = ((to as u8) & 1) << n
   let left = (((to as u8) >> 1) << 4) << n
-  mix_pan = (mix_pan & ~(0x11 << n)) | left | right
+  mix_pan = (mix_pan & ~((0x11 as u8) << n)) | left | right
   fresh = fresh | FRESH_MIX
 }
 

@@ -161,8 +161,8 @@ impl<'a> Exec<'_, 'a> {
                     Some(ldh_syntax::ast::BinOp::Range | ldh_syntax::ast::BinOp::RangeIncl)
                 ) =>
             {
-                let lo = self.eval(self.need(b.lhs(), at)?, env, base)?.settled(at)?;
-                let hi = self.eval(self.need(b.rhs(), at)?, env, base)?.settled(at)?;
+                let lo = self.eval(self.need(b.lhs(), at)?, env, base)?;
+                let hi = self.eval(self.need(b.rhs(), at)?, env, base)?;
                 let incl = i64::from(b.op() == Some(ldh_syntax::ast::BinOp::RangeIncl));
                 let (next, last, ty) = match (&lo, &hi) {
                     (Val::IntLit(a), Val::IntLit(z)) => (*a, *z, None),

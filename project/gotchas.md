@@ -177,3 +177,8 @@ A frame on `eval`, `binary`, the call path or `race_turn` that grows past its we
 ## 2026-11-11 — Under worktree isolation a heredoc is refused with no `$` in it
 
 The entry of 2026-11-08 names heredocs holding `$`; in leaf `mPaBV2` `cat >> file <<'EOF'` of plain Rust, and `python3 - <<'EOF'` scripts holding `{s}` and `&`, were refused as "too complex to verify", while other heredocs passed, with no pattern found. Write the script with the Write tool into the scratchpad and run `python3 /path/script.py ARGS` as a plain command; that never failed.
+
+## 2026-11-11 — std/sound.ldh and 05-kernel-sequencer.md's module blocks are tied byte for byte
+
+`crates/ldh-std/tests/it/design_blocks.rs` fails unless each std module's source equals its block in the design part, so a new checker refusal that touches std (leaf `Y9BjfP`: `0x11 << n`) means editing both, then re-freezing `fixtures/parse/design` on main (`uv run --no-cache scripts/freeze_fixtures.py syntax`). A brief that says "do not edit design blocks" must except these. `fixtures/parse/s4/*.ldh` are exact copies of `spikes/s4/*.ldh` the same way.
+

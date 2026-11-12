@@ -11,7 +11,7 @@ use crate::arith::shift;
 use crate::error::{Fault, R, Unsupported};
 use crate::exec::{Exec, Flow};
 use crate::trail::{Env, Frame};
-use crate::value::{Val, store_like};
+use crate::value::{Val, scalar_of, store_like};
 
 /// The statement tag the trace's `at` names a resume point by: the S2
 /// prototype's statement kinds (`spikes/s2/interp.py` ▸ `stmt`), which the
@@ -95,7 +95,7 @@ impl<'a> Exec<'_, 'a> {
             // like `as` (04 ▸ 6).
             Some(op) => {
                 let cur = self.read(&place, env, at)?;
-                self.compound(op, &cur, v, at)?
+                self.compound(a, op, &cur, v, at)?
             }
         };
         self.write(&place, v, env, at)?;
@@ -245,11 +245,17 @@ impl<'a> Exec<'_, 'a> {
         }
     }
 
-    fn compound(&self, op: ast::BinOp, cur: &Val<'a>, v: Val<'a>, at: &str) -> R<Val<'a>> {
+    fn compound(
+        &self,
+        a: AssignStmt<'a>,
+        op: ast::BinOp,
+        cur: &Val<'a>,
+        v: Val<'a>,
+        at: &str,
+    ) -> R<Val<'a>> {
         use ast::BinOp as S;
         let Val::Num(x) = cur else {
-            // An untyped local: the operation as written, any operator.
-            return crate::arith::operate(op, cur, &v, at);
+            return self.untyped_compound(a, op, cur, v, at);
         };
         // A shift's count is any unsigned integer, never converted to the
         // target's type (04 ▸ 6, shifts).
@@ -267,6 +273,38 @@ impl<'a> Exec<'_, 'a> {
             _ => ldh_tables::compound(table(op, at)?, *x, e),
         };
         r.map(Val::Num).map_err(|err| Fault::arith(err, at))
+    }
+}
+
+impl<'a> Exec<'_, 'a> {
+    /// Compound assignment `a` to an untyped local, a literal-only `var`
+    /// this interpreter keeps as its literal (leaf r1IqLV): the operation as
+    /// written, except where it needs a type, a saturating one or a shift by
+    /// a typed count, which is done in the local's type as the checker typed
+    /// it (03 ▸ Inference; 04 ▸ 6: `x op= e` computes in `x`'s type).
+    #[inline(never)]
+    fn untyped_compound(
+        &self,
+        a: AssignStmt<'a>,
+        op: ast::BinOp,
+        cur: &Val<'a>,
+        v: Val<'a>,
+        at: &str,
+    ) -> R<Val<'a>> {
+        use ast::BinOp as S;
+        let needs_type = match op {
+            S::SatAdd | S::SatSub => true,
+            S::Shl | S::Shr => !matches!(v, Val::IntLit(_)),
+            _ => false,
+        };
+        let ty = a.place().and_then(|p| self.ty(p.0)).and_then(scalar_of);
+        match (cur, ty) {
+            (Val::IntLit(_), Some(s)) if needs_type && s.integer() => {
+                let typed = Val::Num(crate::value::to_scalar(cur, s, at)?);
+                self.compound(a, op, &typed, v, at)
+            }
+            _ => crate::arith::operate(op, cur, &v, at),
+        }
     }
 }
 

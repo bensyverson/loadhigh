@@ -422,10 +422,13 @@ fn a_shift_count_of_a_signed_type_is_a_mismatch_in_every_form() {
         codes(
             "proc p(w: u8, n: i8, m: i16) {\n  let a: u8 = w << n\n  var x: u8 = w\n  x <<= n\n  x >>= m\n  let b: u8 = 1 << n\n}\n"
         ),
+        // Since rulings ▸ Fifty-first round 7 the literal shifted by a
+        // count that is no constant is its own mistake too (round51_shifts.rs).
         [
             "D-TYPE-MISMATCH :2",
             "D-TYPE-MISMATCH :4",
             "D-TYPE-MISMATCH :5",
+            "D-ANNOTATION-NEEDED :6",
             "D-TYPE-MISMATCH :6"
         ]
     );

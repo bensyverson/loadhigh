@@ -138,14 +138,15 @@ start S
     assert_eq!([var(&r, "a"), var(&r, "b"), var(&r, "d")], [[0], [-1], [0]]);
 }
 
-/// A literal left operand takes its context's type, so `y = 1 << c` into a
-/// `u8` is a `u8` shift: 0 at a count of 8 and past, never 256 narrowed and
-/// never a masked count.
+/// A literal shifted by a variable has its type written (rulings ▸
+/// Fifty-first round 7; it took its context's type, `y = 1 << c`), so
+/// `(1 as u8) << c` is a `u8` shift: 0 at a count of 8 and past, never 256
+/// narrowed and never a masked count.
 #[test]
-fn a_literal_shifted_by_a_variable_takes_the_targets_width() {
+fn a_literal_shifted_by_a_variable_takes_its_written_width() {
     for (c, want) in [(7, 128), (8, 0), (9, 0), (70, 0)] {
         let src = format!(
-            "var c: u8 = {c}\nvar y: u8 = 0\nscene S {{\n  y = 1 << c\n  loop {{ yield }}\n}}\nstart S\n"
+            "var c: u8 = {c}\nvar y: u8 = 0\nscene S {{\n  y = (1 as u8) << c\n  loop {{ yield }}\n}}\nstart S\n"
         );
         assert_eq!(var(&records(&src, 1, &[]), "y"), [want], "count {c}");
     }

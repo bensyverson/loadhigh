@@ -322,7 +322,7 @@ test T1 "pieces 7k..7k+6 are a permutation of the seven" in Play {
     var mask: u8 = 0
     repeat 7 {
       let k = next_kind()
-      mask |= 1 << (k as u8)
+      mask |= (1 as u8) << (k as u8)
     }
     if mask != 0x7F { ok = false }
   }
