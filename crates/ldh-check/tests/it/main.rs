@@ -4,6 +4,7 @@ mod bare_frames;
 mod brace_escapes;
 mod by_value_exclusivity;
 mod cfg;
+mod core_probes;
 mod depth;
 mod effects;
 mod effects_fixes;
