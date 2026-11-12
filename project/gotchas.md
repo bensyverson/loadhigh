@@ -198,3 +198,8 @@ In ldh-check, `Checker::member_type` knows a `Kind`, a `Protocol`, a record and 
 ## 2026-11-12 — 08's code rows are byte-tied to the catalog; fixtures/programs are hand-written
 
 `crates/ldh-diag/tests/it/catalog_matches_08.rs` holds 08's code column, example message and remedy to `crates/ldh-diag/src/catalog.rs` in both directions, so a design leaf cannot rename, remove or reword a code's row in prose alone (leaf `ERLZt9` had to leave D-MIXED-WIDTH's rename as a note until the checker leaf changed the catalog). Plan such a change with the catalog. Separately, `fixtures/programs/*.ldh` are hand-written, not frozen from a spike: their statement-for-statement twins are the Python ASTs in `spikes/s2/programs.py`, and a re-freeze re-runs only those, so edit both.
+
+
+## 2026-11-12 — ldh-interp's stores rely on `to_scalar` wrapping a literal
+
+`crates/ldh-interp/src/value.rs` ▸ `to_scalar` wraps an integer literal into the type, and stores depend on it: `z = ~0` with a `u8` `z` stores the literal -1 as 255, and a literal shifted exactly (`(200) << 2`) is stored wrapped where the checker accepts it (rv32, rv33). Making `to_scalar` range-check broke six probes (leaf `yNevpO`); a literal *operand* beside a typed partner, or a compound assignment's, goes through `literal_operand`, which stops on a literal its type cannot hold instead.

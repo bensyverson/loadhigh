@@ -269,7 +269,7 @@ impl<'a> Exec<'_, 'a> {
         }
         let e = match &v {
             Val::Num(e) => *e,
-            lit => crate::value::to_scalar(lit, x.ty(), at)?,
+            lit => crate::value::literal_operand(lit, x.ty(), at)?,
         };
         compound_scalar(op, *x, e, at).map(Val::Num)
     }

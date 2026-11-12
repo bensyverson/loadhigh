@@ -1,6 +1,6 @@
 //! The hard line's rows (rulings ▸ Fifty-second round 1 to 4; plan
-//! project/2026-11-11-hard-line-plan.md ▸ The rule, as ruled), beside the
-//! crate's root rows that ldh-check and ldh-interp still call.
+//! project/2026-11-11-hard-line-plan.md ▸ The rule, as ruled), which
+//! ldh-check and ldh-interp both call; the rows they replaced are deleted.
 
 use Scalar::*;
 use ldh_tables::one_type::{

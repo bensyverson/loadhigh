@@ -6,7 +6,7 @@ use ldh_tables::one_type::{self, WrapOp};
 use ldh_tables::{ArithError, BinOp, SatOp, Scalar, Value, shl, shr};
 
 use crate::error::{DebugCheck, Fault, Limit, OverflowOp, R, Unsupported};
-use crate::value::{Val, to_scalar};
+use crate::value::{Val, literal_operand, to_scalar};
 
 /// The value of an integer literal's text: decimal, `0x` or `0b`, with `_`.
 pub fn int_literal(text: &str) -> Option<i64> {
@@ -106,8 +106,8 @@ pub fn typed_pair(a: &Val<'_>, b: &Val<'_>, at: &str) -> R<(Value, Value)> {
     };
     Ok(match (a, b) {
         (Val::Num(x), Val::Num(y)) => (*x, *y),
-        (Val::Num(x), Val::IntLit(_)) => (*x, to_scalar(b, x.ty(), at)?),
-        (Val::IntLit(_), Val::Num(y)) => (to_scalar(a, y.ty(), at)?, *y),
+        (Val::Num(x), Val::IntLit(_)) => (*x, literal_operand(b, x.ty(), at)?),
+        (Val::IntLit(_), Val::Num(y)) => (literal_operand(a, y.ty(), at)?, *y),
         (Val::FixedLit(_), _) => {
             let t = fixed_ty(b);
             let y = match b {
@@ -225,13 +225,72 @@ pub fn wrap<'a>(op: WrapOp, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>> {
         return fold(op.plain(), *x, *y, at);
     }
     let pair = |x: Value, y: Value| one_type::wrapping(op, x, y).map_err(|e| Fault::arith(e, at));
-    match (a, b) {
-        (Val::Vec2(ax, ay), Val::Vec2(bx, by)) => Ok(Val::Vec2(pair(*ax, *bx)?, pair(*ay, *by)?)),
-        _ => {
-            let (x, y) = typed_pair(a, b, at)?;
-            pair(x, y).map(Val::Num)
-        }
+    let row = if op == WrapOp::Mul {
+        VectorRow::Scaled
+    } else {
+        VectorRow::Componentwise
+    };
+    if let Some(v) = vector_op(row, a, b, at, pair) {
+        return v;
     }
+    let (x, y) = typed_pair(a, b, at)?;
+    pair(x, y).map(Val::Num)
+}
+
+/// Which of 04 ▸ 6's vector rows an operator on a vector follows: `+` and
+/// `-` take two vectors componentwise, `*` a vector and a scalar in either
+/// order, each component by the scalar. A wrapping or saturating operator
+/// follows its plain one's row (`*%` is `*`'s, `+|` is `+`'s), as its
+/// scalar rows do (04 ▸ 6: "two numeric types being D-MIXED-TYPES as for
+/// `+`").
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum VectorRow {
+    Componentwise,
+    Scaled,
+}
+
+/// What a vector operand under an operator with no row for it stops with;
+/// the checker should refuse it (04 ▸ 6 gives none).
+const NO_VECTOR_ROW: &str = "a vector under an operator 04 ▸ 6 gives no row for these operands (the checker should refuse it)";
+
+/// `a op b` when either is a vector, `f` the operator on two components (or
+/// a component and the scalar), by `row`; None when neither is a vector.
+fn vector_op<'a>(
+    row: VectorRow,
+    a: &Val<'a>,
+    b: &Val<'a>,
+    at: &str,
+    f: impl Fn(Value, Value) -> R<Value>,
+) -> Option<R<Val<'a>>> {
+    let out = match (row, a, b) {
+        (VectorRow::Componentwise, Val::Vec2(ax, ay), Val::Vec2(bx, by)) => {
+            f(*ax, *bx).and_then(|x| Ok(Val::Vec2(x, f(*ay, *by)?)))
+        }
+        (
+            VectorRow::Scaled,
+            Val::Vec2(x, y),
+            s @ (Val::Num(_) | Val::IntLit(_) | Val::FixedLit(_)),
+        ) => scaled(*x, *y, |c| {
+            typed_pair(&Val::Num(c), s, at).and_then(|(c, s)| f(c, s))
+        }),
+        (
+            VectorRow::Scaled,
+            s @ (Val::Num(_) | Val::IntLit(_) | Val::FixedLit(_)),
+            Val::Vec2(x, y),
+        ) => scaled(*x, *y, |c| {
+            typed_pair(s, &Val::Num(c), at).and_then(|(s, c)| f(s, c))
+        }),
+        (_, Val::Vec2(..), _) | (_, _, Val::Vec2(..)) => {
+            Err(Unsupported::new(NO_VECTOR_ROW, at).into())
+        }
+        _ => return None,
+    };
+    Some(out)
+}
+
+/// A vector whose components are `x` and `y`, each through `f`.
+fn scaled<'a>(x: Value, y: Value, f: impl Fn(Value) -> R<Value>) -> R<Val<'a>> {
+    Ok(Val::Vec2(f(x)?, f(y)?))
 }
 
 /// `l op r` for a comparison `op`, on exact values.
@@ -267,10 +326,12 @@ pub fn saturate<'a>(op: SatOp, a: &Val<'a>, b: &Val<'a>, at: &str) -> R<Val<'a>>
             .map(Val::Num)
             .map_err(|e| Fault::arith(e, at));
     }
+    let pair = |x: Value, y: Value| one_type::saturating(op, x, y).map_err(|e| Fault::arith(e, at));
+    if let Some(v) = vector_op(VectorRow::Componentwise, a, b, at, pair) {
+        return v;
+    }
     let (x, y) = typed_pair(a, b, at)?;
-    one_type::saturating(op, x, y)
-        .map(Val::Num)
-        .map_err(|e| Fault::arith(e, at))
+    pair(x, y).map(Val::Num)
 }
 
 /// What a literal shifted by a count that is no constant stops with. The

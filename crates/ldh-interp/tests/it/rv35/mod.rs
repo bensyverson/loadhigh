@@ -2,14 +2,15 @@
 //! the overflow debug check): every integer type at its bounds, literal
 //! operands beside typed ones, literal-only locals, untyped top-level
 //! `let`s, the wrapping and saturating forms, min/max/clamp, ranges,
-//! vectors and fixed point. A probe marked `#[ignore = "rv35 F<n>: …"]`
-//! asserts the correct behavior and fails today; the rest pin what was
-//! checked and found sound.
+//! vectors and fixed point. The F<n> probes were `#[ignore]`d red until
+//! leaf `yNevpO` fixed them; the rest pin what was checked and found sound.
 
 use ldh_interp::RunError;
 use ldh_ir::TraceRecord;
 
 use crate::support::{input, run};
+
+mod fixes;
 
 const VARS: &str = "game T { target: dmg, edition: 1 }\n\
 var a8: u8 = 0\nvar b8: u8 = 0\nvar s8: i8 = 0\nvar t8: i8 = 0\n\
@@ -164,13 +165,15 @@ fn overflowed(out: &Out) -> bool {
 
 /// `x op= e` is exactly `x = x op e` (04 ▸ 6, compound assignment; rulings
 /// ▸ Fifty-second round 4 (7)), and `x = x op e` with a literal `x`'s type
-/// cannot hold is D-LITERAL-RANGE. ldh-check accepts the compound form, and
-/// ldh-interp's `compound` (stmts.rs: `to_scalar(lit, x.ty(), at)`) wraps
-/// the literal into the place's type with no check: `a8 += 300` adds 44,
-/// `s8 += 128` subtracts 128, `a8 %= 256` stops as a division by zero, and
-/// `a32 += 4294967296` adds 0. Each must draw what its plain form draws.
+/// cannot hold is D-LITERAL-RANGE. ldh-check accepted the compound form, and
+/// ldh-interp's `compound` (stmts.rs: `to_scalar(lit, x.ty(), at)`) wrapped
+/// the literal into the place's type with no check: `a8 += 300` added 44,
+/// `s8 += 128` subtracted 128, `a8 %= 256` stopped as a division by zero,
+/// and `a32 += 4294967296` added 0. Each must draw what its plain form
+/// draws; a stop is compared without its `at`, since the compound form
+/// stops at its statement and the plain one at its `x op e`. (`f + 200.0`
+/// checks clean, a checker gap: both forms stop on the literal.)
 #[test]
-#[ignore = "rv35 F1: a compound assignment's out-of-range literal is accepted and wrapped silently"]
 fn a_compound_literal_its_place_cannot_hold_is_what_the_plain_form_is() {
     for (compound, plain, name) in [
         ("a8 = 1;;a8 += 300", "a8 = 1;;a8 = a8 + 300", "a8"),
@@ -191,32 +194,70 @@ fn a_compound_literal_its_place_cannot_hold_is_what_the_plain_form_is() {
         ),
         ("f = 1.0;;f += 200.0", "f = 1.0;;f = f + 200.0", "f"),
     ] {
-        let (c, p) = (of(compound, name), of(plain, name));
+        let (c, p) = (sans_at(of(compound, name)), sans_at(of(plain, name)));
         assert_eq!(c, p, "{compound} against {plain}");
     }
 }
 
-/// The same through an untyped top-level `let`, which is its literal at
-/// each use (rulings ▸ Fifty-second round 4 (8)), and through a literal-only
-/// local, whose type compound assignment never changes (03 ▸ Inference):
-/// `var k = 0; k += 300` is a `u8` given 300, and runs as `k = 44`.
-#[test]
-#[ignore = "rv35 F1: a compound assignment's out-of-range literal is accepted and wrapped silently"]
-fn a_compound_literal_through_a_let_or_into_a_literal_local_is_refused() {
-    for (top, stmts, name) in [
-        ("let N = 300", "a8 += N", "a8"),
-        ("let N = 300", "var k = 0;;k += N;;a16 = k", "a16"),
-        ("", "var k = 0;;k += 300;;a16 = k", "a16"),
-        ("", "var k = 1;;k *= 300;;a16 = k", "a16"),
-        ("", "var k = 0;;k +|= 300;;a16 = k", "a16"),
-        ("", "var k = 0;;k -= 300;;a16 = k", "a16"),
-    ] {
-        let out = of_top(top, stmts, name);
-        assert!(
-            matches!(&out, Out::Refused(codes) if codes.iter().any(|c| c == "D-LITERAL-RANGE")),
-            "{top} {stmts}: {out:?}"
-        );
+/// `out` with a stop's `at: "…"` removed.
+fn sans_at(out: Out) -> Out {
+    match out {
+        Out::Stopped(s) => Out::Stopped(match s.find(", at: ") {
+            Some(i) => s[..i].to_string(),
+            None => s,
+        }),
+        o => o,
     }
+}
+
+/// The same through an untyped top-level `let`, which is its literal at
+/// each use (rulings ▸ Fifty-second round 4 (8)): `a8 += N` is refused as
+/// `a8 + 300` is. Into a literal-only local, a compound assignment of
+/// literals is a step (03 ▸ Inference, Revision 89): `var k = 0; k += 300`
+/// makes `k` a `u16`, as `k = k + 300` does, and runs as its plain form.
+/// (This probe expected D-LITERAL-RANGE for the local, by the rule
+/// Revision 89 replaced.)
+#[test]
+fn a_compound_literal_through_a_let_is_refused_and_into_a_literal_local_is_its_plain_form() {
+    let out = of_top("let N = 300", "a8 += N", "a8");
+    assert!(
+        matches!(&out, Out::Refused(codes) if codes.iter().any(|c| c == "D-LITERAL-RANGE")),
+        "{out:?}"
+    );
+    for (top, compound, plain) in [
+        (
+            "let N = 300",
+            "var k = 0;;k += N;;a16 = k",
+            "var k = 0;;k = k + N;;a16 = k",
+        ),
+        (
+            "",
+            "var k = 0;;k += 300;;a16 = k",
+            "var k = 0;;k = k + 300;;a16 = k",
+        ),
+        (
+            "",
+            "var k = 1;;k *= 300;;a16 = k",
+            "var k = 1;;k = k * 300;;a16 = k",
+        ),
+        (
+            "",
+            "var k = 0;;k +|= 300;;a16 = k",
+            "var k = 0;;k = k +| 300;;a16 = k",
+        ),
+        (
+            "",
+            "var k = 0;;k -= 300;;a16 = k",
+            "var k = 0;;k = k - 300;;a16 = k",
+        ),
+    ] {
+        let (c, p) = (
+            sans_at(of_top(top, compound, "a16")),
+            sans_at(of_top(top, plain, "a16")),
+        );
+        assert_eq!(c, p, "{top} {compound} against {plain}");
+    }
+    assert_eq!(of("var k = 0;;k += 300;;a16 = k", "a16"), Out::Ran(300));
 }
 
 // ---- F2: unary `-` and `abs` on a literal-only local at its signed minimum -------
@@ -229,7 +270,6 @@ fn a_compound_literal_through_a_let_or_into_a_literal_local_is_refused() {
 /// cannot hold: `k = -k` leaves 128 in an `i8` local, `(-k) as i16` is 128,
 /// and `s8 = -k` stores -128 by the store's wrap.
 #[test]
-#[ignore = "rv35 F2: -k on a literal-only i8 local at -128 gives 128, no overflow check"]
 fn negating_a_literal_only_local_at_its_minimum_overflows() {
     for stmts in [
         "var k = -128;;k = -k;;s16 = k as i16",
@@ -245,7 +285,6 @@ fn negating_a_literal_only_local_at_its_minimum_overflows() {
 /// builtins.rs takes `abs` of the kept literal exactly. Pre-existing (not
 /// this commit's), the same root as F2.
 #[test]
-#[ignore = "rv35 F2: abs(k) on a literal-only i8 local at -128 gives 128, no AbsOverflow"]
 fn abs_of_a_literal_only_local_at_its_minimum_stops() {
     for (stmts, name) in [
         ("var k = -128;;s8 = abs(k)", "s8"),
@@ -266,7 +305,6 @@ fn abs_of_a_literal_only_local_at_its_minimum_stops() {
 /// now takes two vectors or two scalars only, so the accepted `vel *% 2` and
 /// `2 *% vel` stop with Unsupported("operands that are not numbers").
 #[test]
-#[ignore = "rv35 F3: vel *% 2 is accepted and stops with Unsupported"]
 fn a_wrapping_product_of_a_vector_and_a_scalar_runs() {
     for stmts in [
         "vel = (1, 1);;vel = vel *% 2;;ok = vel.x == 2.0",
@@ -279,7 +317,6 @@ fn a_wrapping_product_of_a_vector_and_a_scalar_runs() {
 /// Pre-existing, the same shape for `+|`: arith.rs ▸ saturate takes no
 /// vector, and `v +| v` is accepted.
 #[test]
-#[ignore = "rv35 F3: v +| v is accepted and stops with Unsupported (pre-existing)"]
 fn a_saturating_sum_of_vectors_runs_or_is_refused() {
     let out = of("v = (1, 1);;v = v +| v;;ok = v.x == 2.0", "ok");
     assert!(!matches!(out, Out::Stopped(_)), "{out:?}");
@@ -292,9 +329,11 @@ fn a_saturating_sum_of_vectors_runs_or_is_refused() {
 /// `fx` first, which cannot hold it, and stops with Unsupported("a
 /// fixed-point literal for an integer place"). Pre-existing.
 #[test]
-#[ignore = "rv35 F4: f = -128.0 is accepted and stops with Unsupported (pre-existing)"]
 fn fxs_minimum_written_as_a_literal_runs() {
     assert_eq!(of("f = -128.0", "f"), Out::Ran(-32768));
+    assert_eq!(of("f = -1.5", "f"), Out::Ran(-384));
+    assert_eq!(of("p = -128.5", "p"), Out::Ran(-32896));
+    assert_eq!(of("p = -1.5", "p"), Out::Ran(-384));
     assert_eq!(of("var k = -128.0;;f = k", "f"), Out::Ran(-32768));
 }
 

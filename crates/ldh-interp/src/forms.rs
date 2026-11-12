@@ -13,7 +13,7 @@ use crate::depth::FORM_WEIGHT;
 use crate::error::{DebugCheck, Fault, Limit, R, Unsupported};
 use crate::exec::Exec;
 use crate::trail::Env;
-use crate::value::{Val, to_scalar};
+use crate::value::{Val, literal_operand, scalar_of, to_scalar};
 
 impl<'a> Exec<'_, 'a> {
     pub(crate) fn name_expr(
@@ -34,19 +34,77 @@ impl<'a> Exec<'_, 'a> {
     pub(crate) fn unary(&mut self, u: UnaryExpr<'a>, env: &mut Env<'a>, base: usize) -> R<Val<'a>> {
         let operand = self.need(u.operand(), u.0.text())?;
         let v = self.eval(operand, env, base)?;
-        unary_apply(u, v)
+        self.unary_typed(u, operand, v)
+    }
+
+    /// `op v`, `v` the value of `u`'s operand `o`, out of `unary`'s frame. A
+    /// literal-only local, which this interpreter keeps as its literal, is
+    /// computed in the type the checker gave it (03 ▸ Inference; review
+    /// rv35 F2): `-k` with `k` an `i8` -128 overflows as `-s8` does, where
+    /// negating the kept literal gave 128.
+    #[inline(never)]
+    fn unary_typed(&self, u: UnaryExpr<'a>, o: Expr<'a>, v: Val<'a>) -> R<Val<'a>> {
+        let v = self.in_its_type(o, v)?;
+        let fixed = self.ty(u.0).and_then(scalar_of).filter(|s| s.fixed());
+        unary_apply(u, v, fixed)
+    }
+
+    /// `v`, the value of expression `o`, as a value of the number type the
+    /// checker gave `o` where `v` is a literal the checker typed as one: a
+    /// literal-only local at its use (03 ▸ Inference: the local is its type
+    /// there). A literal written as one is a literal to the checker and
+    /// stays exact.
+    pub(crate) fn in_its_type(&self, o: Expr<'a>, v: Val<'a>) -> R<Val<'a>> {
+        match (&v, self.ty(o.syntax()).map(Ty::numeric)) {
+            (Val::IntLit(_) | Val::FixedLit(_), Some(t @ (Ty::Int(_) | Ty::Fx | Ty::Px))) => {
+                match scalar_of(t) {
+                    Some(s) => Ok(Val::Num(literal_operand(&v, s, o.syntax().text())?)),
+                    None => Ok(v),
+                }
+            }
+            _ => Ok(v),
+        }
     }
 }
 
 /// `-n`: an integer whose negation its type does not hold (a signed
-/// minimum) is the overflow debug check (question 400, provisional).
+/// minimum) is the overflow debug check (question 400, as built: checked).
 fn negate(n: Value, at: &str) -> R<Value> {
     one_type::neg(n)
         .map_err(|e| crate::arith::overflow_fault(crate::error::OverflowOp::Neg, n, 0, e, at))
 }
 
-/// `op v` once `v` is known, out of `unary`'s frame.
-fn unary_apply<'a>(u: UnaryExpr<'a>, v: Val<'a>) -> R<Val<'a>> {
+/// `-text`, a fixed-point literal negated exactly and then given `ty`, the
+/// checker's type of the negation where it gave `fx` or `px`, else `fx`
+/// where `fx` holds it and `px` past that: `-128.0` is `fx`'s minimum,
+/// though `128.0` is no `fx` (review rv35 F4), and `p = -128.5` is a `px`.
+/// `px` reads the magnitude, since it holds every `fx` one in the same
+/// 256ths.
+fn negate_fixed(text: &str, ty: Option<Scalar>, at: &str) -> R<Value> {
+    let fixed = |_| {
+        Fault::from(Unsupported::new(
+            "a fixed-point literal for an integer place",
+            at,
+        ))
+    };
+    let raw = -ldh_tables::fixed_literal(text, Scalar::Px)
+        .map_err(fixed)?
+        .raw;
+    let holds = |t: Scalar| t.lo() <= raw && raw <= t.hi();
+    let ty = ty.unwrap_or(if holds(Scalar::Fx) {
+        Scalar::Fx
+    } else {
+        Scalar::Px
+    });
+    if !holds(ty) {
+        return Err(Unsupported::new(crate::value::LITERAL_RANGE, at).into());
+    }
+    Ok(Value::new(raw, ty))
+}
+
+/// `op v` once `v` is known, `fixed` the checker's fixed-point type of the
+/// negation, if it gave one.
+fn unary_apply<'a>(u: UnaryExpr<'a>, v: Val<'a>, fixed: Option<Scalar>) -> R<Val<'a>> {
     let at = u.0.text();
     {
         match (u.op(), v) {
@@ -56,9 +114,7 @@ fn unary_apply<'a>(u: UnaryExpr<'a>, v: Val<'a>) -> R<Val<'a>> {
                 .map(Val::IntLit)
                 .ok_or_else(|| Fault::limit(Limit::LiteralOverflow, at)),
             (Some(UnOp::Neg), Val::Num(n)) => negate(n, at).map(Val::Num),
-            (Some(UnOp::Neg), v @ Val::FixedLit(_)) => {
-                negate(to_scalar(&v, Scalar::Fx, at)?, at).map(Val::Num)
-            }
+            (Some(UnOp::Neg), Val::FixedLit(text)) => negate_fixed(text, fixed, at).map(Val::Num),
             (Some(UnOp::Neg), Val::Vec2(x, y)) => Ok(Val::Vec2(negate(x, at)?, negate(y, at)?)),
             (Some(UnOp::BitNot), Val::Num(n)) => bit_not(n)
                 .map(Val::Num)

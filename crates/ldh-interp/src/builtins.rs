@@ -7,7 +7,7 @@ use ldh_tables::{Scalar, Value, ceil, floor, round};
 use crate::arith::typed_pair;
 use crate::error::{DebugCheck, Fault, Limit, R, Unsupported};
 use crate::exec::Exec;
-use crate::value::{Val, scalar_of, to_scalar};
+use crate::value::{Val, literal_operand, scalar_of, to_scalar};
 
 impl<'a> Exec<'_, 'a> {
     /// A built-in's value from its arguments' values.
@@ -27,6 +27,15 @@ impl<'a> Exec<'_, 'a> {
                 .filter(|t| t.fixed())
                 .unwrap_or(Scalar::Fx);
             *v = Val::Num(to_scalar(v, t, at)?);
+        }
+        // `abs` of a literal-only local, which this interpreter keeps as its
+        // literal, is computed in the local's type, the call's (03 ▸
+        // Inference; review rv35 F2): `abs(k)` with `k` an `i8` -128 is the
+        // AbsOverflow check. Only a signed type changes anything.
+        if let ("abs", [v @ Val::IntLit(_)]) = (name, vals.as_mut_slice())
+            && let Some(t) = ty.and_then(scalar_of).filter(|t| t.integer() && t.signed())
+        {
+            *v = Val::Num(literal_operand(v, t, at)?);
         }
         match (name, vals.as_slice()) {
             ("abs", [Val::IntLit(n)]) => n

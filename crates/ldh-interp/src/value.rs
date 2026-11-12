@@ -119,7 +119,8 @@ impl Storage {
 /// A literal or a typed value as a value of scalar `ty`. A typed value
 /// converts as 04 ▸ 6's implicit conversions do (the checker has proved the
 /// conversion exact); a literal takes the type (D-LITERAL-RANGE has proved
-/// it fits).
+/// it fits). A store relies on the wrap: `z = ~0` with a `u8` `z` stores
+/// the literal -1 as 255 (rv33).
 pub fn to_scalar(v: &Val<'_>, ty: Scalar, at: &str) -> R<Value> {
     match v {
         Val::Num(n) => Ok(convert(*n, ty)),
@@ -129,6 +130,26 @@ pub fn to_scalar(v: &Val<'_>, ty: Scalar, at: &str) -> R<Value> {
             .map_err(|_| Unsupported::new("a fixed-point literal for an integer place", at).into()),
         _ => Err(Unsupported::new("a value where a number is needed", at).into()),
     }
+}
+
+/// What a literal its type cannot hold stops with: the checker refuses it,
+/// so only a program run unchecked gets here, and wrapping the literal
+/// would run a value no source wrote (review rv35 F1: `a8 += 300` added 44).
+pub const LITERAL_RANGE: &str =
+    "a literal its type cannot hold, which the checker refuses (D-LITERAL-RANGE)";
+
+/// A literal operand as a value of its partner's scalar `ty` (04 ▸ 6, the
+/// literal row), or a typed value as [`to_scalar`] converts it: unlike a
+/// store, an operand the type cannot hold is never wrapped, but stops
+/// ([`LITERAL_RANGE`]).
+pub fn literal_operand(v: &Val<'_>, ty: Scalar, at: &str) -> R<Value> {
+    if let Val::IntLit(n) = v {
+        let raw = i128::from(*n) << ty.frac();
+        if raw < i128::from(ty.lo()) || raw > i128::from(ty.hi()) {
+            return Err(Unsupported::new(LITERAL_RANGE, at).into());
+        }
+    }
+    to_scalar(v, ty, at)
 }
 
 /// `v` stored as the value `like` already holds is stored: the place keeps
