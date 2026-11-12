@@ -87,6 +87,13 @@ impl<'a> Desugarer<'a, '_> {
     /// `let P = e else { … }`: the guard's one-clause form (02:33).
     fn let_else(&mut self, l: LetStmt<'a>, out: &mut Vec<Stmt<'a>>) {
         let origin = self.at(l.0).with_sugar(Sugar::LetElse);
+        // A component count is the pattern's, else or not (review rv42 m1).
+        if let (Some(p), None, Some(t)) = (l.pattern(), l.ty(), l.value().and_then(whole_tuple))
+            && let PatternShape::Tuple(subs) = p.shape()
+            && t.items().count() != subs.len()
+        {
+            self.destructuring_count(p, t.0, subs.len(), t.items().count());
+        }
         let value = l.value().map(|e| self.expr(e));
         let pattern = match l.pattern() {
             Some(p) => self.pattern(p),

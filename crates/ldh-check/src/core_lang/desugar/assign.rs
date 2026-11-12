@@ -10,12 +10,13 @@
 use ldh_ir::ast::{Hidden, Origin, Span, Sugar};
 use ldh_syntax::TokenKind;
 use ldh_syntax::ast::{
-    AssignStmt, BinOp, Element, Expr as SExpr, Name, Node, Place as SPlace, PlaceSeg,
+    AssignStmt, BinOp, CallExpr, Element, Expr as SExpr, Name, Node, Place as SPlace, PlaceSeg,
 };
 
 use super::Desugarer;
 use crate::core_lang::stmt::{Pattern, PatternKind, Stmt, StmtKind};
 use crate::core_lang::tree::{Expr, ExprKind, Ident, Place, PlaceBase, Seg, Temp};
+use crate::expr::MAX_EXPR_DEPTH;
 use crate::symbols::Def;
 
 /// An index of a place being rewritten.
@@ -86,26 +87,63 @@ impl<'a> Desugarer<'a, '_> {
         }
     }
 
-    /// Whether `e`, the whole of a right side, is an `await`, a spawn or a
-    /// `proc` call.
+    /// Whether `e`, the whole of a right side, is an `await`, a spawn, a
+    /// `proc` call, `rand` or a ring's `pop` (rulings ▸ Fifty-fifth round
+    /// 1, Fifty-sixth round 1); `q.pop() ?? d` too, since its `pop` always
+    /// runs.
     fn effectful(&self, e: SExpr<'a>) -> bool {
         match e {
             SExpr::Await(_) | SExpr::Spawn(_) => true,
             SExpr::Paren(p) => p.inner().is_some_and(|e| self.effectful(e)),
-            SExpr::Call(c) => {
-                let def = match c.callee() {
-                    Some(SExpr::Name(n)) => n.name().and_then(|n| self.callee_def(n, None)),
-                    Some(SExpr::Field(f)) => match (f.base(), f.name()) {
-                        (Some(SExpr::Name(b)), Some(m)) => {
-                            b.name().and_then(|b| self.callee_def(b, Some(m)))
-                        }
-                        _ => None,
-                    },
-                    _ => None,
-                };
-                def == Some(Def::Proc)
-            }
+            SExpr::Call(c) => self.effectful_call(c),
+            SExpr::Coalesce(c) => match c.lhs() {
+                Some(SExpr::Call(l)) => self.ring_pop(l),
+                _ => false,
+            },
             _ => false,
+        }
+    }
+
+    fn effectful_call(&self, c: CallExpr<'a>) -> bool {
+        let def = match c.callee() {
+            Some(SExpr::Name(n)) => match n.name() {
+                Some(n) if self.builtin_rand(n) => return true,
+                Some(n) => self.callee_def(n, None),
+                None => None,
+            },
+            Some(SExpr::Field(f)) => match (f.base(), f.name()) {
+                (Some(SExpr::Name(b)), Some(m)) => {
+                    b.name().and_then(|b| self.callee_def(b, Some(m)))
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        def == Some(Def::Proc) || self.ring_pop(c)
+    }
+
+    /// Whether `n` names the built-in `rand`: no local, field or
+    /// declaration of that name hides it.
+    fn builtin_rand(&self, n: Name<'a>) -> bool {
+        n.text == "rand" && !self.hidden_by_local("rand") && self.syms.def("rand").is_none()
+    }
+
+    /// Whether `c` is `e.pop()` on something other than a std module: a
+    /// ring's, the only value with a `pop` method (03:40). The type is
+    /// the elaborator's to check; a `pop` of anything else is its error.
+    fn ring_pop(&self, c: CallExpr<'a>) -> bool {
+        let Some(SExpr::Field(f)) = c.callee() else {
+            return false;
+        };
+        if f.name().is_none_or(|m| m.text != "pop") {
+            return false;
+        }
+        match f.base() {
+            Some(SExpr::Name(b)) => b.name().is_some_and(|b| {
+                self.hidden_by_local(b.text) || self.syms.def(b.text) != Some(Def::Module)
+            }),
+            Some(_) => true,
+            None => false,
         }
     }
 
@@ -295,6 +333,12 @@ impl<'a> Desugarer<'a, '_> {
         origin: Origin,
         copy_ix: bool,
     ) -> Expr<'a> {
+        // The read nests one node per segment, so its segments count
+        // against the depth limit as a written read's would (review rv42
+        // B2): past it the read is not desugared.
+        if segs.len() >= MAX_EXPR_DEPTH.saturating_sub(self.depth) {
+            return Expr::new(ExprKind::TooDeep, origin);
+        }
         let mut acc = match base {
             PlaceBase::Name(n) => Expr::new(ExprKind::Name(n.text), origin),
             PlaceBase::Temp(t) => Expr::new(ExprKind::Temp(t), origin),

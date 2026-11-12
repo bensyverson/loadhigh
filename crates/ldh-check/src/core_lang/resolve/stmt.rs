@@ -54,6 +54,10 @@ impl<'a> Resolver<'a, '_> {
                 self.place(place);
                 self.expr(value);
             }
+            StmtKind::Set { place, value } => {
+                self.place(place);
+                self.opt_expr(value.as_ref());
+            }
             StmtKind::Call(c) => self.call(c),
             StmtKind::If {
                 branches,

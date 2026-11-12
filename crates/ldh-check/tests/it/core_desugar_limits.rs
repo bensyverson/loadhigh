@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use ldh_check::core_lang::debug::{desugar_diagnostics, desugared, resolved};
+use ldh_check::core_lang::debug::{desugar_diagnostics, desugared, resolved, shared_cst_origins};
 
 fn sources_in(dir: &str) -> Vec<(String, String)> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -61,6 +61,35 @@ fn the_desugarer_runs_over_every_corpus_program() {
         }
     }
     assert!(n > 100, "the corpus is {n} programs");
+}
+
+#[test]
+fn no_two_core_nodes_share_a_cst_origin_in_the_corpus() {
+    // Review rv42 m4: a second node from one CST node would write its
+    // side-table entry twice; a copy must be hidden.
+    let mut shared = Vec::new();
+    for dir in [
+        "fixtures/programs",
+        "fixtures/parse/s4",
+        "fixtures/parse/design",
+        "fixtures/parse/checker",
+    ] {
+        for (name, src) in sources_in(dir) {
+            let parses = [ldh_syntax::check(&name, &src)];
+            for s in shared_cst_origins(&parses) {
+                shared.push(format!("{name}: {s}"));
+            }
+        }
+    }
+    assert!(shared.is_empty(), "{}", shared.join("\n"));
+}
+
+#[test]
+fn a_constant_and_its_copies_share_no_origin() {
+    let src = "let K = -2\nlet F = -1.5\nlet S = 60 * 4\nvar y: i8 = 0\nvar m: i8[4]\nvar p: fx = 0.0\nproc f() {\n  y = K\n  m[1] += K\n  m[-K] += 1\n  p = F\n  p += F\n  y = S\n}\n";
+    let parses = [ldh_syntax::check("t.ldh", src)];
+    assert!(parses[0].errors().is_empty());
+    assert_eq!(shared_cst_origins(&parses), Vec::<String>::new());
 }
 
 /// The desugarer's diagnostics of `src`, syntax errors and all; the
@@ -143,6 +172,42 @@ fn right_nested_calls_sums_and_comparisons_desugar() {
             "g(a == ".repeat(n)
         ));
     }
+}
+
+/// The desugarer, the printer and the resolver over `src`, which parses.
+fn desugar_print_resolve(src: &str) -> String {
+    let parses = [ldh_syntax::check("t.ldh", src)];
+    assert!(parses[0].errors().is_empty(), "{:?}", parses[0].errors());
+    resolved(&parses);
+    desugared(&parses).0
+}
+
+#[test]
+fn a_chain_write_through_twenty_thousand_links_desugars() {
+    // Review rv42 B1: today's checker takes 20000 links; one nested `if`
+    // per link overflowed at 4000.
+    let src = format!(
+        "actor B 8x8 {{\n  m: B? = none\n  hp: u8 = 0\n  loop {{ yield }}\n}}\nvar b: B? = none\nproc f() {{\n  b{}?.hp = 1\n}}\n",
+        "?.m".repeat(20000)
+    );
+    desugar_print_resolve(&src);
+}
+
+#[test]
+fn a_compound_write_to_a_place_of_sixty_thousand_segments_desugars() {
+    // Review rv42 B2: today's checker takes 60000 segments; one nested
+    // Field per segment of the place's read overflowed at 20000. The read
+    // counts its segments against the depth limit, as a written read does.
+    let src = format!(
+        "var b: u8 = 0\nproc f() {{\n  b{}.hp += 1\n}}\n",
+        ".m".repeat(60000)
+    );
+    assert!(desugar_print_resolve(&src).contains("<too deep>"));
+    let src = format!(
+        "actor B 8x8 {{\n  m: B? = none\n  hp: u8 = 0\n  loop {{ yield }}\n}}\nvar b: B? = none\nproc f() {{\n  b{}?.hp = 1\n}}\n",
+        ".m".repeat(60000)
+    );
+    assert!(desugar_print_resolve(&src).contains("<too deep>"));
 }
 
 #[test]

@@ -40,8 +40,52 @@ pub mod debug {
             sources: files.iter().map(Parse::source).collect(),
             kinds: kind_names(files),
             within: Default::default(),
+            seen: Default::default(),
         };
         (printer.program(&program), diags)
+    }
+
+    /// Each CST-linked origin that more than one expression, place, call,
+    /// spawn or pattern of the Core of `files` carries, as `file:start..end
+    /// KIND "text"`: such a pair would write one side-table entry twice
+    /// (part 12 ▸ The pipeline). The printed Core hides same-origin
+    /// nesting, so goldens cannot show it.
+    pub fn shared_cst_origins(files: &[Parse]) -> Vec<String> {
+        use ldh_ir::ast::Link;
+
+        let symbols = Symbols::collect(files);
+        let (program, _) = super::desugar(files, &symbols);
+        let printer = Printer {
+            sources: files.iter().map(Parse::source).collect(),
+            kinds: kind_names(files),
+            within: Default::default(),
+            seen: Default::default(),
+        };
+        printer.program(&program);
+        let mut count: HashMap<_, (usize, ldh_ir::ast::Origin)> = HashMap::new();
+        for o in printer.seen.borrow().iter() {
+            if let Link::Cst(k) = o.link {
+                count
+                    .entry((o.file.0, o.span.start, o.span.end, k.0))
+                    .or_insert((0, *o))
+                    .0 += 1;
+            }
+        }
+        let mut out: Vec<String> = count
+            .into_values()
+            .filter(|(n, _)| *n > 1)
+            .map(|(n, o)| {
+                format!(
+                    "{}:{}..{} {} (x{n})",
+                    o.file.0,
+                    o.span.start,
+                    o.span.end,
+                    printer.origin(&o)
+                )
+            })
+            .collect();
+        out.sort();
+        out
     }
 
     /// The desugarer's diagnostics alone, with no printing: the deep

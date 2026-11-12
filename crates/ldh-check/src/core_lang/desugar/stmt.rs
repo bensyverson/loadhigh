@@ -92,7 +92,8 @@ impl<'a> Desugarer<'a, '_> {
                 }
             }
             SStmt::Spawn(sp) => {
-                let spawn = self.spawn(n, sp.kind_name(), &sp.args().collect::<Vec<_>>(), None);
+                let args: Vec<_> = sp.args().collect();
+                let spawn = self.spawn(n, sp.kind_name(), &args, sp.pool());
                 let else_block = sp.else_block().map(|b| self.block(Some(b), n));
                 StmtKind::Spawn { spawn, else_block }
             }
@@ -329,6 +330,20 @@ impl<'a> Desugarer<'a, '_> {
                 StmtKind::Suspend { names, body }
             }
             SKind::Allow => StmtKind::AllowTear(self.block(n.children().find_map(SBlock::cast), n)),
+            SKind::Test => self.test_stmt(n),
+            _ => self.form(n),
+        }
+    }
+
+    /// A test statement: `set place = e` as a place and a value, the rest
+    /// as forms.
+    fn test_stmt(&mut self, n: Node<'a>) -> StmtKind<'a> {
+        let place = n.child(NodeKind::Place).map(ldh_syntax::ast::Place);
+        match place {
+            Some(p) if n.words().next().is_some_and(|w| w.text == "set") => StmtKind::Set {
+                place: self.place(p),
+                value: n.children().find_map(SExpr::cast).map(|e| self.expr(e)),
+            },
             _ => self.form(n),
         }
     }

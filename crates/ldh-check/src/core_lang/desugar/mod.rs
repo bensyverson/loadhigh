@@ -35,12 +35,18 @@ use crate::symbols::Symbols;
 use super::stmt::Program;
 use super::tree::Temp;
 
-/// An untyped top-level `let` whose value is a literal: its uses become
-/// that literal (part 12 ▸ The sugar table, 04:82).
+/// An untyped top-level `let` whose uses become its value (part 12 ▸ The
+/// sugar table, 04:82).
 #[derive(Clone, Copy)]
-pub(super) struct Constant<'a> {
-    pub value: ldh_syntax::ast::Literal<'a>,
-    pub negated: bool,
+pub(super) enum Constant<'a> {
+    /// Folded exactly from integer literals and other such `let`s
+    /// (rulings ▸ Fifty-sixth round 2).
+    Int(i64),
+    /// Any other literal value, negated or not.
+    Literal {
+        value: ldh_syntax::ast::Literal<'a>,
+        negated: bool,
+    },
 }
 
 pub(super) use super::scope::OwnerCtx;
@@ -92,7 +98,7 @@ pub(crate) fn desugar<'a>(
 }
 
 /// The names of the untyped top-level `let`s whose uses become their
-/// literal, for the resolver to check each use against (resolve/drift.rs).
+/// value, for the resolver to check each use against (resolve/drift.rs).
 pub(in crate::core_lang) fn constant_names(files: &[Parse]) -> std::collections::HashSet<&str> {
     items::constants(files).into_keys().collect()
 }

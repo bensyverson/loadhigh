@@ -76,7 +76,6 @@ fn class(
     src: &str,
     outside: &[(usize, usize)],
 ) -> Option<&'static str> {
-    let before = src[..key.start].trim_end();
     let callee = src[key.end..].starts_with('(');
     if only_new {
         if callee
@@ -108,12 +107,6 @@ fn class(
         return Some(
             "in a table, raster, rng or other item the Core holds as ItemBody::Other: its \
              expressions are not desugared yet",
-        );
-    }
-    if before.ends_with("set") {
-        return Some(
-            "a test's `set` place: the Core keeps `set` as a form whose place is not \
-             desugared, so nothing resolves it (a desugarer gap)",
         );
     }
     None
@@ -191,7 +184,8 @@ fn the_resolver_agrees_with_todays_resolutions_on_every_corpus_program() {
     );
     assert!(shared > 1000, "only {shared} shared keys");
     // Each class is listed above with its reason; on 2026-11-12 the corpus
-    // had 4943 shared keys, 282 callees, 1 receiver, 117 `set` places and
-    // 29 keys in Other items.
+    // had 5060 shared keys, 282 callees, 1 receiver and 29 keys in Other
+    // items. A test's `set` place was a class of 117 keys until leaf
+    // `WTbOg5` desugared it.
     assert!(!classes.is_empty());
 }

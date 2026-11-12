@@ -5,7 +5,7 @@
 //! node's kind or why it is hidden, the source text it spans, and its
 //! sugar: `Assign "x += 2" from compound-assign`.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
@@ -25,6 +25,11 @@ pub(crate) struct Printer<'p> {
     /// the same origin prints bare, so a copied place reads `«a[i].hp | …»`
     /// and not one annotation per node.
     pub within: Cell<Option<Origin>>,
+    /// The origin of every expression, place, call, spawn and pattern
+    /// printed, in order: what the shared-origin check reads (debug.rs ▸
+    /// shared_cst_origins), since the printed text hides same-origin
+    /// nesting.
+    pub seen: RefCell<Vec<Origin>>,
 }
 
 impl Printer<'_> {
@@ -58,6 +63,7 @@ impl Printer<'_> {
     }
 
     pub fn expr(&self, e: &Expr<'_>) -> String {
+        self.seen.borrow_mut().push(e.origin);
         self.annotated(&e.origin, || self.bare(e))
     }
 
@@ -76,6 +82,7 @@ impl Printer<'_> {
     fn bare(&self, e: &Expr<'_>) -> String {
         match &e.kind {
             ExprKind::Lit(_, t) => (*t).to_owned(),
+            ExprKind::Folded(v) => v.to_string(),
             ExprKind::Template(parts) => {
                 let mut s = String::from("\"");
                 for p in parts {
@@ -178,6 +185,7 @@ impl Printer<'_> {
     }
 
     pub fn call(&self, c: &Call<'_>) -> String {
+        self.seen.borrow_mut().push(c.origin);
         self.annotated(&c.origin, || self.call_text(c))
     }
 
@@ -209,6 +217,7 @@ impl Printer<'_> {
     }
 
     pub fn spawn(&self, s: &Spawn<'_>) -> String {
+        self.seen.borrow_mut().push(s.origin);
         self.annotated(&s.origin, || self.spawn_text(s))
     }
 
@@ -227,6 +236,7 @@ impl Printer<'_> {
     }
 
     pub fn place(&self, p: &Place<'_>) -> String {
+        self.seen.borrow_mut().push(p.origin);
         self.annotated(&p.origin, || self.place_text(p))
     }
 

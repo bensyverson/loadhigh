@@ -1,6 +1,6 @@
 //! The Core's statements, patterns and declarations (design part 12 ▸ The
 //! core language). A statement the elaborator reads closely has its own
-//! form; the presentation and test statements, `goto` and `cut` are
+//! form; the presentation and test statements but `set`, `goto` and `cut` are
 //! [`StmtKind::Form`], their CST node with every operand and block
 //! desugared, since no sugar row touches them.
 
@@ -95,6 +95,13 @@ pub(crate) enum StmtKind<'a> {
         body: Block<'a>,
     },
     AllowTear(Block<'a>),
+    /// A test's `set place = e`: the place typed as a write's, the value
+    /// held to it (part 12 ▸ Positions: `Exactly(T)`), and no write rule
+    /// applied, since a test may set what a body may not (02 ▸ Tests).
+    Set {
+        place: Place<'a>,
+        value: Option<Expr<'a>>,
+    },
     /// A statement no sugar row touches, read through its node.
     Form {
         node: Node<'a>,

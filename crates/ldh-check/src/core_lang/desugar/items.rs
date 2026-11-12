@@ -1,5 +1,5 @@
 //! Declarations, each in its own shape, and the index of the untyped
-//! top-level `let`s whose uses become their literal.
+//! top-level `let`s whose uses become their value.
 
 use std::collections::HashMap;
 
@@ -14,8 +14,7 @@ use crate::core_lang::tree::Ident;
 use crate::symbols::Def;
 
 /// The literal an untyped top-level `let`'s value is, inside any
-/// parentheses, negated or not; None for any other value, whose uses stay
-/// names (part 12 says "its literal" and is silent on a folded value).
+/// parentheses, negated or not; None for any other value.
 fn literal_value(e: SExpr<'_>) -> Option<Constant<'_>> {
     match e {
         SExpr::Paren(p) => literal_value(p.inner()?),
@@ -27,14 +26,14 @@ fn literal_value(e: SExpr<'_>) -> Option<Constant<'_>> {
                 LitKind::String => l.holes().next().is_none(),
                 LitKind::None | LitKind::Back => false,
             };
-            plain.then_some(Constant {
+            plain.then_some(Constant::Literal {
                 value: l,
                 negated: false,
             })
         }
         SExpr::Unary(u) if u.op() == Some(UnOp::Neg) => match u.operand()? {
             SExpr::Literal(l) if matches!(l.kind(), LitKind::Int | LitKind::Fixed) => {
-                Some(Constant {
+                Some(Constant::Literal {
                     value: l,
                     negated: true,
                 })
@@ -45,9 +44,13 @@ fn literal_value(e: SExpr<'_>) -> Option<Constant<'_>> {
     }
 }
 
-/// Each untyped top-level `let` whose value is a literal, by name; the
-/// first declaration of a name wins (a second is D-MEMBER-TWICE).
+/// Each untyped top-level `let` whose uses become its value, by name: one
+/// that today's constant folding (const_values.rs) folds exactly from
+/// integer literals and other such `let`s (rulings ▸ Fifty-sixth round 2,
+/// 04:82), else one whose value is a literal. The first declaration of a
+/// name wins (a second is D-MEMBER-TWICE).
 pub(super) fn constants(files: &[Parse]) -> HashMap<&str, Constant<'_>> {
+    let folded = crate::const_values::index(files);
     let mut out = HashMap::new();
     for f in files {
         for item in f.file().items().filter(|i| i.kind == ItemKind::Const) {
@@ -55,7 +58,12 @@ pub(super) fn constants(files: &[Parse]) -> HashMap<&str, Constant<'_>> {
             if b.ty().is_some() {
                 continue;
             }
-            if let (Some(name), Some(c)) = (b.name(), b.init().and_then(literal_value)) {
+            let Some(name) = b.name() else { continue };
+            let c = match folded.literal(name.text) {
+                Some(v) => Some(Constant::Int(v)),
+                None => b.init().and_then(literal_value),
+            };
+            if let Some(c) = c {
                 out.entry(name.text).or_insert(c);
             }
         }

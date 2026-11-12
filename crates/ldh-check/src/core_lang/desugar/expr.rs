@@ -8,7 +8,7 @@ use ldh_syntax::ast::{
     TemplatePart as STemplatePart, UnOp,
 };
 
-use super::Desugarer;
+use super::{Constant, Desugarer};
 use crate::core_lang::tree::{Expr, ExprKind, Ident, TemplatePart, Wait};
 use crate::expr::MAX_EXPR_DEPTH;
 
@@ -67,7 +67,7 @@ impl<'a> Desugarer<'a, '_> {
         Expr::new(ExprKind::Lit(l.kind(), l.text()), origin)
     }
 
-    /// A name; an untyped top-level `let`'s literal at its use, unless a
+    /// A name; an untyped top-level `let`'s value at its use, unless a
     /// local or an owner's field of that name hides it (part 12 ▸ The sugar
     /// table: the use keeps its own origin, so messages name it).
     #[inline(never)]
@@ -77,17 +77,26 @@ impl<'a> Desugarer<'a, '_> {
             return Expr::new(ExprKind::Missing, origin);
         };
         let constant = self.constants.get(name.text).copied();
+        let origin = origin.with_sugar(Sugar::Constant);
         match constant {
-            Some(c) if !self.hidden_by_local(name.text) => {
-                let origin = origin.with_sugar(Sugar::Constant);
-                let lit = Expr::new(ExprKind::Lit(c.value.kind(), c.value.text()), origin);
-                if c.negated {
-                    Expr::new(ExprKind::Unary(UnOp::Neg, Box::new(lit)), origin)
+            _ if self.hidden_by_local(name.text) => {
+                Expr::new(ExprKind::Name(name.text), self.at(n.0))
+            }
+            Some(Constant::Int(v)) => Expr::new(ExprKind::Folded(v), origin),
+            Some(Constant::Literal { value, negated }) => {
+                let kind = ExprKind::Lit(value.kind(), value.text());
+                if negated {
+                    // The use's CST link is the negation's: the literal
+                    // inside is a hidden copy, so no two nodes write one
+                    // side-table entry (review rv42 m4).
+                    let inner = self.hidden(n.0, Hidden::Copy).with_sugar(Sugar::Constant);
+                    let lit = Box::new(Expr::new(kind, inner));
+                    Expr::new(ExprKind::Unary(UnOp::Neg, lit), origin)
                 } else {
-                    lit
+                    Expr::new(kind, origin)
                 }
             }
-            _ => Expr::new(ExprKind::Name(name.text), origin),
+            None => Expr::new(ExprKind::Name(name.text), self.at(n.0)),
         }
     }
 

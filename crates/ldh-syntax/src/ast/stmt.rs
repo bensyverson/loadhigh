@@ -298,6 +298,13 @@ impl<'a> SpawnStmt<'a> {
         args_of(self.0)
     }
 
+    /// The pool, in `spawn K in pool`.
+    pub fn pool(&self) -> Option<Name<'a>> {
+        let mut words = self.0.words().skip(2);
+        words.next().filter(|w| w.text == "in")?;
+        words.next()
+    }
+
     pub fn else_block(&self) -> Option<Block<'a>> {
         self.0.child(NodeKind::Block).map(Block)
     }

@@ -20,7 +20,15 @@ impl<'a> Resolver<'a, '_> {
 
     pub fn expr(&mut self, e: &Expr<'a>) {
         match &e.kind {
-            ExprKind::Lit(..) if e.origin.sugar == Some(Sugar::Constant) => self.constant(e.origin),
+            // A constant's use, once: a negation's literal inside is a
+            // hidden copy.
+            ExprKind::Lit(..) | ExprKind::Folded(_) | ExprKind::Unary(..)
+                if e.origin.sugar == Some(Sugar::Constant) =>
+            {
+                if matches!(e.origin.link, ldh_ir::ast::Link::Cst(_)) {
+                    self.constant(e.origin);
+                }
+            }
             ExprKind::Name(n) => self.name(n, e.origin),
             ExprKind::Builtin(n) => self.record(*n, e.origin, Res::Builtin),
             ExprKind::Temp(t) => self.temp(*t, e.origin),
@@ -75,6 +83,7 @@ impl<'a> Resolver<'a, '_> {
             ExprKind::Spawn(s) => self.spawn(s),
             ExprKind::Await(w) => self.wait(w),
             ExprKind::Lit(..)
+            | ExprKind::Folded(_)
             | ExprKind::SceneMap
             | ExprKind::Member(_)
             | ExprKind::TooDeep

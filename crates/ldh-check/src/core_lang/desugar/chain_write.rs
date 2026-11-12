@@ -1,5 +1,6 @@
-//! A write through a chain, `a?.b… op= e` or `a?.b… = e`: one `if let` per
-//! optional link, so the write does nothing when a link is none (03:41;
+//! A write through a chain, `a?.b… op= e` or `a?.b… = e`: one core `if`
+//! with one `let` clause per optional link, in order, so the write does
+//! nothing when a link is none (03:41;
 //! rulings ▸ Fifty-fourth round 9). assign.rs has already run an effectful
 //! right side and hoisted the indexes after the first `?.`.
 
@@ -12,7 +13,7 @@ use crate::core_lang::tree::Expr;
 use crate::core_lang::tree::{PlaceBase, Temp};
 
 impl<'a> Desugarer<'a, '_> {
-    /// The `if let` nest of a chain write; `ends` holds each segment's last
+    /// The `if let` of a chain write; `ends` holds each segment's last
     /// byte (assign.rs ▸ seg_ends).
     pub(super) fn chain_write(
         &mut self,
@@ -49,41 +50,40 @@ impl<'a> Desugarer<'a, '_> {
         let place_origin = self.at(w.place.0).with_sugar(w.sugar);
         let place = self.made_place(prev, &segs[from..], place_origin, None);
         let value = self.stored(w, prev, &segs[from..], place_origin.span, rhs);
-        let mut stmt = Stmt {
+        let write = Stmt {
             kind: StmtKind::Assign { place, value },
             origin: made,
         };
-        let outermost = self.at(w.node).with_sugar(w.sugar);
-        for (k, (t, value, span)) in links.into_iter().enumerate().rev() {
-            let temp_origin = Origin {
-                span,
-                link: Link::Hidden(Hidden::Temporary),
-                ..made
-            };
-            let clause = Clause::Let {
+        // One `if` whose clauses run in order: the tree stays flat however
+        // many links the chain has (review rv42 B1).
+        let clauses = links
+            .into_iter()
+            .map(|(t, value, span)| Clause::Let {
                 pattern: Pattern {
                     kind: PatternKind::Temp(t),
-                    origin: temp_origin,
+                    origin: Origin {
+                        span,
+                        link: Link::Hidden(Hidden::Temporary),
+                        ..made
+                    },
                 },
                 value: Some(value),
                 unwrap_in_place: false,
                 origin: Origin { span, ..made },
-            };
-            let block = Block {
-                stmts: vec![stmt],
-                origin: made,
-            };
-            stmt = Stmt {
-                kind: StmtKind::If {
-                    branches: vec![Branch {
-                        clauses: vec![clause],
-                        block,
-                    }],
-                    else_block: None,
-                },
-                origin: if k == 0 { outermost } else { made },
-            };
+            })
+            .collect();
+        Stmt {
+            kind: StmtKind::If {
+                branches: vec![Branch {
+                    clauses,
+                    block: Block {
+                        stmts: vec![write],
+                        origin: made,
+                    },
+                }],
+                else_block: None,
+            },
+            origin: self.at(w.node).with_sugar(w.sugar),
         }
-        stmt
     }
 }

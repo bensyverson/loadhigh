@@ -136,6 +136,7 @@ impl Printer<'_> {
     }
 
     pub fn pattern(&self, p: &Pattern<'_>) -> String {
+        self.seen.borrow_mut().push(p.origin);
         let text = match &p.kind {
             PatternKind::Wildcard => "_".to_owned(),
             PatternKind::Name(n) => n.text.to_owned(),
@@ -214,6 +215,10 @@ impl Printer<'_> {
             }
             StmtKind::Assign { place, value } => {
                 let text = format!("{} = {}", self.place(place), self.expr(value));
+                self.line(s, depth, &text, out);
+            }
+            StmtKind::Set { place, value } => {
+                let text = format!("set {} = {}", self.place(place), self.opt(value.as_ref()));
                 self.line(s, depth, &text, out);
             }
             StmtKind::Call(c) => self.line(s, depth, &self.call(c), out),

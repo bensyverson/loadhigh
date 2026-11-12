@@ -144,11 +144,14 @@ fn a_compound_write_through_a_chain_is_an_if_let() {
 }
 
 #[test]
-fn a_write_through_two_links_tests_each() {
+fn a_write_through_two_links_tests_each_in_one_if() {
+    // One core `if` with a clause per link, run in order, so the tree
+    // stays flat however long the chain (review rv42 B1; this golden held
+    // one nested `if` per link before).
     let src = format!("{BALL}proc f() {{\n  b?.next?.hp = 3\n}}\n");
     assert_eq!(
         body(&src, "proc f"),
-        "proc f() {\n  if  -- Assign \"b?.next?.hp = 3\" from chain-write\n  | let «%0 | hidden temporary \"b\" from chain-write» = «b | hidden copy \"b\" from chain-write» [hidden copy \"b\" from chain-write] {\n    if  -- hidden copy \"b?.next?.hp = 3\" from chain-write\n    | let «%1 | hidden temporary \"b?.next\" from chain-write» = «%0.next | hidden copy \"b?.next\" from chain-write» [hidden copy \"b?.next\" from chain-write] {\n      «%1.hp | Place \"b?.next?.hp\" from chain-write» = 3  -- hidden copy \"b?.next?.hp = 3\" from chain-write\n    }\n  }\n}\n"
+        "proc f() {\n  if  -- Assign \"b?.next?.hp = 3\" from chain-write\n  | let «%0 | hidden temporary \"b\" from chain-write» = «b | hidden copy \"b\" from chain-write» [hidden copy \"b\" from chain-write], let «%1 | hidden temporary \"b?.next\" from chain-write» = «%0.next | hidden copy \"b?.next\" from chain-write» [hidden copy \"b?.next\" from chain-write] {\n    «%1.hp | Place \"b?.next?.hp\" from chain-write» = 3  -- hidden copy \"b?.next?.hp = 3\" from chain-write\n  }\n}\n"
     );
 }
 
@@ -158,6 +161,36 @@ fn an_effectful_right_side_runs_before_the_chain_is_tested() {
     assert_eq!(
         body(&src, "proc f"),
         "proc f() {\n  let «%0 | hidden temporary \"p()\" from chain-write» = p()  -- hidden temporary \"p()\" from chain-write\n  if  -- Assign \"b?.hp = p()\" from chain-write\n  | let «%1 | hidden temporary \"b\" from chain-write» = «b | hidden copy \"b\" from chain-write» [hidden copy \"b\" from chain-write] {\n    «%1.hp | Place \"b?.hp\" from chain-write» = «%0 | hidden temporary \"p()\" from chain-write»  -- hidden copy \"b?.hp = p()\" from chain-write\n  }\n}\n"
+    );
+}
+
+#[test]
+fn rand_and_a_rings_pop_run_before_the_chain_is_tested() {
+    // Rulings ▸ Fifty-sixth round 1: the random stream and the ring change
+    // the same way whether `b` is there or not.
+    let src = format!(
+        "{BALL}var q: ring<u8, 4>\nproc f() {{\n  b?.hp = rand(1, 6)\n  b?.hp += q.pop() ?? 0\n}}\n"
+    );
+    let got = body(&src, "proc f");
+    assert!(
+        got.starts_with("proc f() {\n  let «%0 | hidden temporary \"rand(1, 6)\" from chain-write» = rand(1, 6)  -- hidden temporary \"rand(1, 6)\" from chain-write\n  if  -- Assign \"b?.hp = rand(1, 6)\" from chain-write\n"),
+        "{got}"
+    );
+    assert!(
+        got.contains("\n  let «%2 | hidden temporary \"q.pop() ?? 0\" from chain-write» = (q.pop() ?? 0)  -- hidden temporary \"q.pop() ?? 0\" from chain-write\n  if  -- Assign \"b?.hp += q.pop() ?? 0\" from chain-write\n"),
+        "{got}"
+    );
+}
+
+#[test]
+fn rand_into_an_indexed_place_runs_first() {
+    let src = "var a: u8[4]\nvar i: u8 = 0\nproc f() {\n  a[i] = rand(1, 6)\n}\n";
+    assert!(
+        body(src, "proc f").contains(
+            "  let «%0 | hidden temporary \"rand(1, 6)\" from effectful-right» = rand(1, 6)"
+        ),
+        "{}",
+        body(src, "proc f")
     );
 }
 
@@ -220,6 +253,15 @@ fn a_destructuring_component_count_is_reported_as_today() {
     assert_eq!(diags(src), want);
 }
 
+#[test]
+fn a_let_else_destructuring_component_count_is_reported_as_today() {
+    // Review rv42 m1: the let-else row lost today's count error.
+    let src = "proc f() {\n  let (a, b) = (1, 2, 3) else {\n    return\n  }\n}\n";
+    let want = checker_diags(src, &["D-TYPE-MISMATCH"]);
+    assert_eq!(want.len(), 1, "{want:?}");
+    assert_eq!(diags(src), want);
+}
+
 // ---- top-level constants --------------------------------------------------------
 
 #[test]
@@ -228,6 +270,17 @@ fn an_untyped_top_level_let_is_its_literal_at_each_use() {
     assert_eq!(
         body(src, "proc f"),
         "proc f() {\n  x = («2 | NameRef \"K\" from constant» + «-3 | NameRef \"N\" from constant»)  -- Assign \"x = K + N\"\n}\n"
+    );
+}
+
+#[test]
+fn a_constant_folded_from_literals_and_constants_is_its_value_at_each_use() {
+    // Rulings ▸ Fifty-sixth round 2: folded exactly as literals alone are
+    // (04:82); a typed `let`, a call and a cycle stay names.
+    let src = "let S = 60 * 4\nlet B = S\nlet N = -(S - 250)\nlet T: u8 = 3\nlet C = T + 1\nfn g() -> u8 {\n  return 1\n}\nlet D = g()\nlet P = Q\nlet Q = P\nvar x: u16 = 0\nproc f() {\n  x = S + B\n  x = N\n  x = C + D + P\n}\n";
+    assert_eq!(
+        body(src, "proc f"),
+        "proc f() {\n  x = («240 | NameRef \"S\" from constant» + «240 | NameRef \"B\" from constant»)  -- Assign \"x = S + B\"\n  x = «10 | NameRef \"N\" from constant»  -- Assign \"x = N\"\n  x = ((C + D) + P)  -- Assign \"x = C + D + P\"\n}\n"
     );
 }
 
@@ -281,6 +334,18 @@ fn a_spawn_keeps_its_written_arguments_each_resolved_to_its_field() {
 }
 
 #[test]
+fn a_spawn_statement_keeps_its_pool() {
+    // Review rv42 M4: the statement lost its pool; the expression kept it.
+    let src = format!(
+        "{BALL}pool bs: Ball[4]\nproc f() {{\n  spawn Ball(hp: 2) in bs else {{\n    return\n  }}\n  b = spawn Ball(hp: 2) in bs\n}}\n"
+    );
+    assert_eq!(
+        body(&src, "proc f"),
+        "proc f() {\n  «spawn Ball(hp: 2) in bs | SpawnStmt \"spawn Ball(hp: 2) in bs else {…\" from spawn-args» else {  -- SpawnStmt \"spawn Ball(hp: 2) in bs else {…\"\n    return  -- ReturnStmt \"return\"\n  }\n  b = spawn Ball(hp: 2) in bs  -- Assign \"b = spawn Ball(hp: 2) in bs\"\n}\n"
+    );
+}
+
+#[test]
 fn the_argument_diagnostics_are_worded_as_today() {
     let src = "proc g(a: u8, b: u8, c: u8 = 0) {\n}\nrecord P { x: u8 }\nproc f() {\n  g(a: 1, 2)\n  g(1, a: 2, b: 3)\n  g(1)\n  g(1, 2, 3, 4)\n  g(1, z: 2)\n  let p = P(x: 1, x: 2)\n}\n";
     let want = checker_diags(
@@ -311,6 +376,19 @@ fn a_spawn_reports_argument_order_and_twice_but_never_count() {
     got.sort();
     want.sort();
     assert_eq!(got, want);
+}
+
+// ---- a test's set ---------------------------------------------------------------
+
+#[test]
+fn a_tests_set_is_a_place_and_a_value() {
+    // From the resolver leaf: kept as a form, its place was never resolved.
+    let src = "var x: u8 = 0\nscene S {\n  loop { yield }\n}\ntest T \"t\" in S {\n  set x = 2\n  tick 1\n}\n";
+    let got = core(src);
+    assert!(
+        got.contains("  set x = 2  -- TestStmt \"set x = 2\"\n"),
+        "{got}"
+    );
 }
 
 // ---- loop -----------------------------------------------------------------------
