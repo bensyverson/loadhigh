@@ -55,13 +55,21 @@ fn a_wrapping_as_never_fires() {
 
 #[test]
 fn a_compound_assignment_whose_operand_narrows_fires() {
-    let got = fired("var big: u16 = 300\nvar small: u8 = 0", "small += big");
+    // `small += big` mixes types under the hard line (rulings ▸ Fifty-second
+    // round 4 (7)); the remedy writes the checked conversion out.
+    let got = fired(
+        "var big: u16 = 300\nvar small: u8 = 0",
+        "small += big as u8",
+    );
     assert!(matches!(got, DebugCheck::Narrowing(_)), "{got:?}");
 }
 
 #[test]
 fn a_compound_assignment_whose_operand_fits_does_not_fire() {
-    clean("var big: u16 = 250\nvar small: u8 = 0", "small += big");
+    clean(
+        "var big: u16 = 250\nvar small: u8 = 0",
+        "small += big as u8",
+    );
 }
 
 #[test]

@@ -199,9 +199,11 @@ fn a_local_ring_shadowing_nothing_is_accepted() {
 
 // ---- bitwise operators (ruling 50) ------------------------------------------------
 
+/// Two integer types meet through a written cast since the hard line
+/// (rulings ▸ Fifty-second round 2).
 #[test]
 fn integer_bitwise_forms_stay_clean() {
-    clean("fn f(a: u8, b: u16) -> u16 {\n  return a & b\n}\n");
+    clean("fn f(a: u8, b: u16) -> u16 {\n  return (a as u16) & b\n}\n");
     clean("fn f(a: i8) -> i8 {\n  return a & -1\n}\n");
     clean("fn f(a: u8) -> u8 {\n  return (a & 0x0f) | 0xf0\n}\n");
     clean("fn f(a: u8) -> u8 {\n  return ~a\n}\n");
@@ -239,10 +241,17 @@ fn both_operands_wrong_reports_once() {
 // ---- rand (ruling 46) and min/max/clamp/abs (ruling 47) ----------------------------
 
 #[test]
-fn rand_with_an_expected_type_takes_it_over_a_typed_bound() {
-    // Rulings ▸ Twenty-ninth round 11: with an expected type, rand and both
-    // bounds take it; -5 fits i16 and u8 widens to i16.
-    clean("proc f(len: u8) -> i16 {\n  let x: i16 = rand(-5, len)\n  return x\n}\n");
+fn rand_with_a_typed_bound_takes_its_type_over_the_expected_one() {
+    // Rulings ▸ Twenty-ninth round 11 let an expected type win over a typed
+    // bound (-5 fit i16 and the u8 widened). Since the hard line (rulings ▸
+    // Fifty-second round 3, rand takes one type) the typed bound fixes it,
+    // so -5 is out of a u8's range; cast to i16, it checks clean.
+    let src = "proc f(len: u8) -> i16 {\n  let x: i16 = rand(-5, len)\n  return x\n}\n";
+    assert_eq!(
+        names(src),
+        ["D-LITERAL-RANGE :2:21 -5 does not fit u8 (max 255) in an argument of rand"]
+    );
+    clean("proc f(len: u8) -> i16 {\n  let x: i16 = rand(-5, len as i16)\n  return x\n}\n");
 }
 
 #[test]

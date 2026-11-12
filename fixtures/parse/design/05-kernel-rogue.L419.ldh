@@ -5,7 +5,7 @@ fn covers(b: Big, c: Cell) -> bool { return inside(c, b.cell, b.wide, b.tall) }
 fn part(b: Big, c: Cell) -> u8 {             // which of its cells `c` is, row by row from 0
   let dx = ((c.x as i16) - (b.cell.x as i16)) as u8
   let dy = ((c.y as i16) - (b.cell.y as i16)) as u8
-  return (dy * b.wide + dx) as u8
+  return dy * b.wide + dx
 }
 
 fn fits(b: Big, level: map, to: Cell) -> bool {   // no solid map cell under the box at `to`

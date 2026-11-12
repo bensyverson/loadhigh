@@ -2,8 +2,8 @@
 
 task slide(mover: Gridded, dir: Dir, frames: u8, shoved: Pushable?) {
   if frames == 0 {                           // no animation: arrive at once
-    mover.pos += dir * cell_px(1)
-    if let s = shoved { s.pos += dir * cell_px(1) }
+    mover.pos += dir * (cell_px(1) as px)
+    if let s = shoved { s.pos += dir * (cell_px(1) as px) }
     return
   }
   var i: u8 = 0
@@ -11,7 +11,7 @@ task slide(mover: Gridded, dir: Dir, frames: u8, shoved: Pushable?) {
   while i < frames max 1 {                   // a task's `max` counts since the last wait (rulings ▸ Sixth round 3)
     i += 1
     let next = slide_px(i, frames)
-    let d_px = dir * (next - done)           // a step, not a target: an undo mid-slide composes
+    let d_px = dir * ((next - done) as px)   // a step, not a target: an undo mid-slide composes
     mover.pos += d_px
     if let s = shoved { s.pos += d_px }      // narrowed again after every wait: a killed crate reads as none
     done = next

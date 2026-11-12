@@ -280,16 +280,24 @@ pub enum Arith {
     BitAnd,
     BitOr,
     BitXor,
-    /// `+|`, `-|`: saturating, in the common type.
+    /// `+|`, `-|`: saturating, in the operands' one type.
     Saturating,
+    /// A comparison, `< <= > >= == !=`: two integer types compare by exact
+    /// value, an integer against fixed point is mixed (rulings ▸
+    /// Fifty-second round 4 (5)). Its type is `bool`, which the caller gives.
+    Compare,
 }
 
 /// Why an arithmetic expression has no type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ArithError {
-    /// An integer too wide for the fixed-point operand (D-MIXED-WIDTH): the
-    /// integer's type and the fixed-point type.
-    MixedWidth { int: Ty, fixed: Ty },
+    /// Two different numeric types meet (D-MIXED-TYPES; rulings ▸
+    /// Fifty-second round 2 and 4 (2)): the left operand's type and the
+    /// right's, as written (a vector or a literal included).
+    Mixed { a: Ty, b: Ty },
+    /// An integer literal its typed integer partner does not hold
+    /// (D-LITERAL-RANGE): no operation widens (04 §6, the literal row).
+    LiteralRange { value: i64, ty: IntTy, left: bool },
     /// Two integer literals whose exact result is past 64 bits, which the
     /// checker does not hold (D-LITERAL-RANGE).
     LiteralOverflow,
@@ -316,7 +324,7 @@ pub(crate) fn fold(op: Arith, x: i64, y: i64) -> Option<i64> {
         Arith::BitAnd => Some(x & y),
         Arith::BitOr => Some(x | y),
         Arith::BitXor => Some(x ^ y),
-        Arith::Saturating => None,
+        Arith::Saturating | Arith::Compare => None,
     }
 }
 
@@ -342,12 +350,26 @@ pub fn shift(left: bool, a: &Ty, b: &Ty) -> Ty {
     }
 }
 
-/// The result type of `a op b` (04 §6 ▸ Result types). Unknown when either
-/// side is unknown or the combination is not one the table types here. A
-/// typed index takes part as the integer it is, so arithmetic on one yields a
-/// plain `u8` or `u16` (03 ▸ Arrays).
+/// The result type of `a op b` (04 §6 ▸ Result types, the hard line:
+/// two numbers that meet are one type, and the result is that type).
+/// Unknown when either side is unknown or the combination is not one the
+/// table types here. A typed index takes part as the integer it is, so
+/// arithmetic on one yields a plain `u8` or `u16` (03 ▸ Arrays). A
+/// comparison ([`Arith::Compare`]) gives `bool` for two integers of any
+/// types, and its literal's range is the comparison's own check.
 pub fn arith(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
     use Ty::*;
+    let mixed = || ArithError::Mixed {
+        a: a.numeric().clone(),
+        b: b.numeric().clone(),
+    };
+    if op == Arith::Compare {
+        return match (a.numeric(), b.numeric()) {
+            (Unknown, _) | (_, Unknown) => Ok(Unknown),
+            (Int(_) | IntLit(_), Int(_) | IntLit(_)) => Ok(Bool),
+            (x, y) => arith(Arith::Add, x, y).map(|_| Bool),
+        };
+    }
     Ok(match (a.numeric(), b.numeric()) {
         (Unknown, _) | (_, Unknown) => Unknown,
         (IntLit(x), IntLit(y)) => match fold(op, *x, *y) {
@@ -363,10 +385,18 @@ pub fn arith(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
             }
             None => return Err(ArithError::LiteralOverflow),
         },
-        // An integer literal takes the other side's type (or the smallest
-        // signed type holding both when it does not fit).
+        // An integer literal takes the other side's type, which must hold
+        // it: no operation widens.
         (IntLit(v), Int(t)) | (Int(t), IntLit(v)) => {
-            return arith(op, &Int(*t), &Int(literal_beside(*t, *v)));
+            if !t.holds(*v) {
+                let left = matches!(a.numeric(), IntLit(_));
+                return Err(ArithError::LiteralRange {
+                    value: *v,
+                    ty: *t,
+                    left,
+                });
+            }
+            return common(op, &Int(*t), &Int(*t));
         }
         // A literal beside a fixed-point operand is that operand's type.
         (IntLit(_) | FixedLit, f @ (Fx | Px)) | (f @ (Fx | Px), IntLit(_) | FixedLit) => {
@@ -374,17 +404,16 @@ pub fn arith(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
         }
         (FixedLit, FixedLit) => FixedLit,
         (IntLit(_), FixedLit) | (FixedLit, IntLit(_)) => FixedLit,
-        // A fixed-point literal beside an integer is an `fx`.
-        (i @ Int(_), FixedLit) => return common(op, i, &Fx),
-        (FixedLit, i @ Int(_)) => return common(op, &Fx, i),
-        (x @ (V2 | Vel2), y @ (V2 | Vel2)) if matches!(op, Arith::Add | Arith::Sub) => {
-            return vector_sum(op, x, y);
+        // A fixed-point literal cannot become an integer.
+        (Int(_), FixedLit) | (FixedLit, Int(_)) => return Err(mixed()),
+        (x, y) if is_vector(x) && is_vector(y) && matches!(op, Arith::Add | Arith::Sub) => {
+            return vector_sum(op, x, y).map_err(|_| mixed());
         }
         (v, s) if matches!(op, Arith::Mul | Arith::Div) && scaled(v) && is_scalar(s) => {
-            return vector_scale(op, v, s);
+            return vector_scale(op, v, s).map_err(|_| mixed());
         }
         (s, v) if op == Arith::Mul && scaled(v) && is_scalar(s) => {
-            return vector_scale(op, v, s);
+            return vector_scale(op, v, s).map_err(|_| mixed());
         }
         (x, y) => return common(op, x, y),
     })
@@ -392,10 +421,10 @@ pub fn arith(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
 
 /// `a ± b` on two vectors (04 §6: componentwise, a component by the scalar
 /// rows; rulings ▸ Forty-eighth round 2): the vector of the components'
-/// common type, so `v2 ± v2` is a `v2`, `vel2 ± vel2` a `vel2`, and a `v2`
-/// with a `vel2` a `v2` (`px` with `fx` is `px`).
+/// one type, so `v2 ± v2` is a `v2`, `vel2 ± vel2` a `vel2`, and a `v2`
+/// with a `vel2` a `v2` (`px` with `fx` is `px`). A `Dir` is a unit `v2`
+/// (question 402 (a)).
 fn vector_sum(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
-    let component = |t: &Ty| if *t == Ty::V2 { Ty::Px } else { Ty::Fx };
     Ok(match common(op, &component(a), &component(b))? {
         Ty::Px => Ty::V2,
         Ty::Fx => Ty::Vel2,
@@ -403,9 +432,20 @@ fn vector_sum(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
     })
 }
 
+/// A vector's component type: `fx` for a `vel2`, `px` for a `v2` or a
+/// `Dir`, a unit `v2` in arithmetic (question 402 (a)).
+pub(crate) fn component(v: &Ty) -> Ty {
+    if *v == Ty::Vel2 { Ty::Fx } else { Ty::Px }
+}
+
+/// Whether `t` is a `v2` or a `vel2`, which `+` and `-` take on both sides.
+fn is_vector(t: &Ty) -> bool {
+    matches!(t, Ty::V2 | Ty::Vel2)
+}
+
 /// Whether `t` is a vector a scalar scales (04 §6): a `v2`, a `vel2`, or a
 /// `Dir`, a unit `v2` there.
-fn scaled(t: &Ty) -> bool {
+pub(crate) fn scaled(t: &Ty) -> bool {
     matches!(t, Ty::V2 | Ty::Vel2) || matches!(t, Ty::Enum(e) if e == "Dir")
 }
 
@@ -420,50 +460,17 @@ fn is_scalar(t: &Ty) -> bool {
 
 /// `v * s`, `s * v` or `v / s` (04 §6, rulings ▸ Forty-ninth round 21):
 /// each component by the scalar row with `s`, so an error there (an
-/// integer too wide for the component's fixed point) is the vector's. A
-/// `v2` stays a `v2` and a `vel2` a `vel2` where the component's row gives
-/// back its own fixed point; a component that becomes the other's makes
-/// the other vector, as `vector_sum` does. A `Dir`'s components are `i8`,
-/// and its product is a `v2`.
+/// integer beside the component's fixed point) is the vector's. A `v2`
+/// stays a `v2` and a `vel2` a `vel2` where the component's row gives back
+/// its own fixed point; a component that becomes the other's makes the
+/// other vector, as `vector_sum` does. A `Dir` is a unit `v2` (question 402
+/// (a)), so its scalar follows the `v2` row.
 fn vector_scale(op: Arith, v: &Ty, s: &Ty) -> Result<Ty, ArithError> {
-    let component = match v {
-        Ty::V2 => Ty::Px,
-        Ty::Vel2 => Ty::Fx,
-        _ => {
-            arith(op, &Ty::Int(IntTy::I8), s)?;
-            return Ok(Ty::V2);
-        }
-    };
-    Ok(match arith(op, &component, s)? {
+    Ok(match arith(op, &component(v), s)? {
         Ty::Px => Ty::V2,
         Ty::Fx => Ty::Vel2,
         _ => Ty::Unknown,
     })
-}
-
-/// The type an integer literal `v` takes beside an operand of type `t`:
-/// `t` where it holds `v`, or else the smallest signed type holding it (04
-/// §6).
-fn literal_beside(t: IntTy, v: i64) -> IntTy {
-    if t.holds(v) {
-        t
-    } else if IntTy::I16.holds(v) {
-        IntTy::I16
-    } else {
-        IntTy::I32
-    }
-}
-
-/// Whether `a op b` holds its values only because its row stops at 32 bits
-/// (ldh-tables ▸ capped; rulings ▸ Forty-eighth round 24), a literal
-/// operand typed as [`arith`] types it.
-pub fn capped(op: Arith, a: &Ty, b: &Ty) -> bool {
-    match (a.numeric(), b.numeric()) {
-        (Ty::IntLit(v), Ty::Int(t)) | (Ty::Int(t), Ty::IntLit(v)) => {
-            crate::table_types::capped(op, &Ty::Int(*t), &Ty::Int(literal_beside(*t, *v)))
-        }
-        (x, y) => crate::table_types::capped(op, x, y),
-    }
 }
 
 #[cfg(test)]

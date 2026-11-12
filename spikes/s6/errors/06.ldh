@@ -5,7 +5,7 @@ sfx clang
 var hp: u8 = 30
 
 proc strike(dmg: u8) {
-  hp = hp - dmg
+  hp = (hp as i16) - (dmg as i16)
   play clang
   text "HP {hp:2}" at (0, 0)
 }

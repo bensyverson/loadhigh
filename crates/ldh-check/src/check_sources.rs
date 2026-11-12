@@ -167,7 +167,9 @@ mod tests {
 
     const CLEAN: &str = "game Demo { target: dmg, edition: 1 }\nvar count: u8 = 0\nscene Play {\n  wait press a\n  count = count + 1\n  goto Play\n}\nstart Play\n";
     const WARNING: &str = "game Demo { target: dmg, edition: 1 }\nvar count: u8 = 0\nscene Play {\n  wait press a\n  goto Play\n  count = 1\n}\nstart Play\n";
-    const TYPE_ERROR: &str = "var hp: u8 = 30\nproc strike(dmg: u8) {\n  hp = hp - dmg\n}\n";
+    // `hp - dmg` with two `u8`s is a `u8` under the hard line (rulings ▸
+    // Fifty-second round 1), so the narrowing stores a wider value.
+    const TYPE_ERROR: &str = "var hp: u8 = 30\nproc strike(total: u16) {\n  hp = total\n}\n";
 
     fn src(name: &str, text: &str) -> SourceFile {
         SourceFile {

@@ -86,7 +86,8 @@ class MixedArithRows(unittest.TestCase):
         s = site("compound", "+=", ["v2", "vel2"])
         self.assertEqual((s.row, s.vector), ("fx-px", True))
         self.assertEqual(site("bin", "+", ["v2", "v2"]).row, "same")
-        self.assertEqual(site("bin", "+", ["v2", "Dir"]).row, "int-fixed")
+        # A `Dir` is a unit `v2` (question 402 (a)), so it meets a `v2` as one.
+        self.assertEqual(site("bin", "+", ["v2", "Dir"]).row, "same")
         self.assertEqual(site("bin", "*", ["vel2", "fx"]).row, "same")
 
     def test_unknown_and_non_numeric(self):

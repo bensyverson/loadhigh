@@ -165,7 +165,8 @@ fn a_wider_fixed_literal_promotes_to_px() {
 
 /// Question 201 (rulings ▸ Forty-sixth round 6): a use never promotes a
 /// literal-only local; it is its type at every use. This pinned the four
-/// uses clean, untyped, before the ruling.
+/// uses clean, untyped, before the ruling. Under the hard line (rulings ▸
+/// Fifty-second round 3) the `u8` beside `0.5` is D-MIXED-TYPES.
 #[test]
 fn a_literal_local_is_its_type_against_another_number_type() {
     let got = all(&with(
@@ -177,7 +178,7 @@ fn a_literal_local_is_its_type_against_another_number_type() {
         [
             "D-NARROWING",
             "D-TYPE-MISMATCH",
-            "D-MIXED-WIDTH",
+            "D-MIXED-TYPES",
             "D-NEGATE-UNSIGNED"
         ],
         "{got:#?}"

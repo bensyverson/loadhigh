@@ -182,9 +182,10 @@ fn constant_and_variable_counts() {
 /// SUSPECTED: `(1 as u8) << n` into an `i8` drew D-NARROWING once
 /// written), through parentheses and in a typed `let` too; a literal the place does not hold, and a place of no
 /// integer type, keep the smallest type the literal fits. Under a `*` the
-/// shift's value is no place's, so the smallest type stays, and is a
-/// second mistake once written until question 384 (1) makes `u8 * u8` a
-/// `u8` (leaf `POnmeh`).
+/// shift's value is no place's, so the smallest type stays; it was a
+/// second mistake once written (D-NARROWING) until the hard line (question
+/// 384 (1), rulings ▸ Fifty-second round 1) made `u8 * u8` a `u8`, and now
+/// checks clean.
 #[test]
 fn the_remedy_names_the_places_type_when_the_shift_goes_straight_into_it() {
     assert_eq!(written("  gs = 1 << n\n"), "(1 as i8) << n");
@@ -200,10 +201,7 @@ fn the_remedy_names_the_places_type_when_the_shift_goes_straight_into_it() {
     assert_eq!(written("  f = 1 << n\n"), "(1 as u8) << n");
     clean(&in_proc("  f = (1 as u8) << n\n"));
     assert_eq!(written("  g8 = 2 * (1 << n)\n"), "(1 as u8) << n");
-    assert_eq!(
-        codes(&in_proc("  g8 = 2 * ((1 as u8) << n)\n")),
-        ["D-NARROWING"]
-    );
+    clean(&in_proc("  g8 = 2 * ((1 as u8) << n)\n"));
 }
 
 // ---- D-BREAK-OUTSIDE-LOOP ---------------------------------------------------------

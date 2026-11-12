@@ -72,11 +72,12 @@ fn complement_folds_exactly() {
 
 /// The value a complement flips to in its place's type is the value a
 /// typed constant folds to (const_values.rs): `~0` in a `u8` is 255, so
-/// `M + 1` wraps to 0 and divides by zero.
+/// `M - 255` is 0 and divides by zero (it was `M + 1`, wrapping to 0, which
+/// the hard line refuses at the `let`, question 401).
 #[test]
 fn a_complement_in_a_typed_constant_flips_within_its_type() {
     expect(
-        "let M: u8 = ~0\nlet Z: u8 = M + 1\nproc f(w: u8) {\n  let a: u8 = w / Z\n}\n",
+        "let M: u8 = ~0\nlet Z: u8 = M - 255\nproc f(w: u8) {\n  let a: u8 = w / Z\n}\n",
         "D-DIVIDE-BY-ZERO",
         4,
         15,
@@ -124,7 +125,7 @@ fn saturating_literals_fold_in_their_type() {
     clean(&local("u8", "n / (250 +| 10)"));
     expect(&local("u8", "n / (0 -| 3)"), "D-DIVIDE-BY-ZERO", 2, 15);
     expect(
-        "let M = 250 +| 10\nlet Z: u8 = M + 1\nproc f(w: u8) {\n  let a: u8 = w / Z\n}\n",
+        "let M = 250 +| 10\nlet Z: u8 = M - 255\nproc f(w: u8) {\n  let a: u8 = w / Z\n}\n",
         "D-DIVIDE-BY-ZERO",
         4,
         15,
@@ -174,20 +175,21 @@ fn abs_of_a_literal_folds() {
 }
 
 #[test]
-fn min_takes_the_common_type_of_its_arguments() {
-    // 04 §6: u8 with a literal that does not fit it is i16, as for `+`.
+fn min_takes_one_type_for_its_arguments() {
+    // The hard line (rulings ▸ Fifty-second round 1 to 4): a literal beside
+    // a u8 must fit u8, as for `+`.
     expect(
         "var hp: u8 = 0\nproc f() {\n  hp = min(hp, 300)\n}\n",
-        "D-NARROWING",
+        "D-LITERAL-RANGE",
         3,
-        3,
+        16,
     );
-    // u8 with i8 is i16.
+    // u8 with i8 is two types meeting.
     expect(
         "var a: u8 = 0\nvar b: i8 = 0\nvar c: u8 = 0\nproc f() {\n  c = min(a, b)\n}\n",
-        "D-NARROWING",
+        "D-MIXED-TYPES",
         5,
-        3,
+        7,
     );
 }
 

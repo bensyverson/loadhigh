@@ -70,8 +70,10 @@ fn a_division_or_remainder_by_a_constant_zero_is_refused() {
 
 #[test]
 fn a_division_by_a_nonzero_or_unknown_value_is_clean() {
+    // `%` takes one type (the hard line, rulings ▸ Fifty-second round 2),
+    // so the u8 divisor is cast.
     clean(&in_proc(
-        "  g = w / 2\n  g = w % n\n  g = 0 / w\n  var x = w\n  x /= 3\n  g = x\n",
+        "  g = w / 2\n  g = w % (n as u16)\n  g = 0 / w\n  var x = w\n  x /= 3\n  g = x\n",
     ));
 }
 

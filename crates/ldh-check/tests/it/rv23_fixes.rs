@@ -57,23 +57,14 @@ fn two_map_arrays_are_two_causes_and_parens_are_the_arrays() {
     assert!(got[0].contains("and 1 more place in proc a"), "{got:#?}");
 }
 
-/// The remedy for a stepped local with no consistent type, followed in
-/// both its parts, the declaration and the step, checks clean, for a step
-/// that is not `k = k op e` too.
+/// A step that is not `k = k op e` keeps the local's literal type too:
+/// `5 - k` on a `u32` is a `u32` under the hard line (rulings ▸
+/// Fifty-second round 1), so the local needs no annotation. (While the
+/// step was an `i32` this was D-ANNOTATION-NEEDED, whose remedy this test
+/// followed.)
 #[test]
-fn a_stepped_locals_remedy_names_the_step_and_checks_clean_when_followed() {
-    let src = "proc h() {\n  var k = 4000000000\n  k = 5 - k\n}\n";
-    let ds = checked(src);
-    assert_eq!(ds.len(), 1, "{:#?}", all(src));
-    let remedy = ds[0].remedy.clone().unwrap_or_default();
-    assert_eq!(
-        remedy,
-        "write the type: var k: u32 = 4000000000, and cast each step: k = (5 - k) as u32"
-    );
-    let fixed = src
-        .replace("var k = 4000000000", "var k: u32 = 4000000000")
-        .replace("k = 5 - k", "k = (5 - k) as u32");
-    clean(&fixed);
+fn a_u32_locals_step_with_the_local_on_the_right_checks_clean() {
+    clean("proc h() {\n  var k = 4000000000\n  k = 5 - k\n  let b: u32 = k\n}\n");
 }
 
 /// A built-in value's name as a color names its type.

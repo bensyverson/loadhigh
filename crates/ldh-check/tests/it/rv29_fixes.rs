@@ -94,19 +94,22 @@ fn a_literal_only_local_keeps_its_type_after_a_write_of_another_kind() {
 
 // ---- F2: typed folding ---------------------------------------------------------
 
-/// Each operation wraps in its result type: a signed `let` past its top is
-/// negative, a sum wraps before it is halved, and a complement stays in
-/// its type.
+/// Each operation is judged in its result type: a signed `let` past its
+/// top, and a sum past its type before it is halved, are D-LITERAL-RANGE
+/// at the initializer (question 401, provisional, the hard line; they
+/// wrapped silently before), and a complement stays in its type.
 #[test]
-fn a_typed_constant_folds_in_its_type_at_each_operation() {
+fn a_typed_constant_is_judged_in_its_type_at_each_operation() {
     assert_eq!(
-        codes("let Z: i8 = 127\nlet W: i8 = Z + 1\nproc p(w: u8) {\n  let a: u8 = w << W\n}\n"),
-        ["D-LITERAL-RANGE :4"]
+        codes("let Z: i8 = 127\nlet W: i8 = Z + 1\n"),
+        ["D-LITERAL-RANGE :2"]
     );
     assert_eq!(
-        codes(
-            "let Z: u8 = 250\nlet H: u8 = (Z + 10) / 2\nlet N: u8 = ~Z\nproc p(w: u8) {\n  let a: u8 = w << H\n  let b: u8 = w >> N\n}\n"
-        ),
+        codes("let Z: u8 = 250\nlet H: u8 = (Z + 10) / 2\n"),
+        ["D-LITERAL-RANGE :2"]
+    );
+    assert_eq!(
+        codes("let Z: u8 = 250\nlet N: u8 = ~Z\nproc p(w: u8) {\n  let b: u8 = w >> N\n}\n"),
         Vec::<String>::new()
     );
 }

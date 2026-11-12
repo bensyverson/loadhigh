@@ -62,13 +62,29 @@ fn an_i8_assigned_to_a_zero_local_makes_it_an_i8() {
     clean(&with("proc q() {\n  var d = 0\n  d = s\n  s = d\n}\n"));
 }
 
-/// The same promotion seen through 04 §6: an `i8` with `fx` is `fx`, and
-/// `sign` is an `i8`, so `d * 0.5` is clean; an `i16` with `fx` is
-/// D-MIXED-WIDTH, which is what the wrong join yields today.
+/// The same promotion seen through 04 §6: `sign` is an `i8`, so `d` is an
+/// `i8`, and under the hard line (rulings ▸ Fifty-second round 1 and 3)
+/// `d * 0.5` is D-MIXED-TYPES naming `i8 d`, whose cast to `fx` is exact
+/// (no interpreter check); written, it is clean. A wrong join (`i16`)
+/// would name `i16` and add `(interpreter-checked), or use px`.
 #[test]
 fn a_sign_kept_in_a_zero_local_multiplies_with_fx() {
-    clean(&with(
+    let ds = checked(&with(
         "proc q() {\n  var d = 0\n  d = sign(f)\n  f = d * 0.5\n}\n",
+    ));
+    let got: Vec<String> = ds
+        .iter()
+        .filter(|d| d.code.name() != "W-WIDENED-LOCAL")
+        .map(|d| format!("{} | {}", d.message, d.remedy.as_deref().unwrap_or("")))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            "d * 0.5 mixes i8 d with fx 0.5; two numbers that meet are one type | write (d as fx) * 0.5"
+        ]
+    );
+    clean(&with(
+        "proc q() {\n  var d = 0\n  d = sign(f)\n  f = (d as fx) * 0.5\n}\n",
     ));
 }
 
@@ -103,7 +119,9 @@ fn a_counter_incremented_by_itself_is_typed() {
 /// Idiomatic uses of literal-only locals and range binders, each of which
 /// 04 §6 types without a diagnostic: counts, holes, `rand`, `match`, an
 /// index, `min`/`max`/`clamp`, a `u16` field, `px` and `fx` arithmetic
-/// with an `i8` or a fixed-point local, a direction flipped to `-1`.
+/// with an `i8` or a fixed-point local, a direction flipped to `-1`. Since
+/// the hard line (rulings ▸ Fifty-second round 1 to 3), a local meeting a
+/// number of another type is cast where they meet, as written here.
 #[test]
 fn idiomatic_literal_locals_check_clean() {
     clean(&with(
@@ -121,14 +139,14 @@ fn idiomatic_literal_locals_check_clean() {
     _ => { }
   }
   n = min(c, n)
-  w = max(c, w)
+  w = max((c as u16), w)
   n = clamp(c, 0, 10)
   small[c] = c
   if c == 0 && big > w { n = 0 }
   w = c * 2
-  w = big + c
+  w = big + (c as u16)
   w = c
-  xp = xp + c
+  xp = xp + (c as px)
 }
 actor A 8x8 {
   vx: fx = 0
@@ -138,13 +156,13 @@ actor A 8x8 {
     vx = speed
     var dir = 1
     if pos.x > 100 { dir = -1 }
-    pos.x += speed * dir
-    pos.x += dir
+    pos.x += speed * (dir as fx)
+    pos.x += dir as px
     var k = 0
     pos += (k, 0)
     for i in 0..10 {
       n = small[i % 4]
-      xp = xp + i
+      xp = xp + (i as px)
       w = i
     }
     for i in -2..2 {
@@ -196,15 +214,13 @@ fn sibling_locals_in_race_par_and_arms_are_apart() {
     ));
 }
 
-/// A literal-only local is a `u8` beside `fx` (question 201: `x * 0.5` is
-/// D-MIXED-WIDTH), so `f - step` is refused, as 04 §6 says. Its remedy
-/// writes the integer operand first whatever side it stood on
-/// (binary.rs ▸ mixed), `(step as fx) - f`, which negates the result;
-/// following it changes the program. Before this round a literal local
-/// beside `fx` was untyped, so few programs reached this remedy; now every
-/// `let step = 1` does. The remedy keeps the operands' order.
+/// A literal-only local is a `u8` beside `fx` (D-MIXED-TYPES since the hard
+/// line, rulings ▸ Fifty-second round 3), so `f - step` is refused, as
+/// 04 §6 says. Its remedy once wrote the integer operand first whatever
+/// side it stood on, `(step as fx) - f`, which negates the result. The
+/// remedy keeps the operands' order.
 #[test]
-fn a_mixed_width_remedy_keeps_the_operands_order() {
+fn a_mixed_types_remedy_keeps_the_operands_order() {
     let ds = checked(&with(
         "proc q() {\n  let step = 1\n  f = f - step\n  f = f / n\n}\n",
     ));
@@ -214,10 +230,13 @@ fn a_mixed_width_remedy_keeps_the_operands_order() {
         .collect();
     assert_eq!(remedies.len(), 2, "{:#?}", show(&ds));
     assert!(
-        remedies[0].starts_with("f - (step as fx) "),
+        remedies[0].starts_with("write f - (step as fx) "),
         "{remedies:#?}"
     );
-    assert!(remedies[1].starts_with("f / (n as fx) "), "{remedies:#?}");
+    assert!(
+        remedies[1].starts_with("write f / (n as fx) "),
+        "{remedies:#?}"
+    );
 }
 
 // ---- D-NO-RESULT and D-PROC-IN-EXPRESSION (question 180) ---------------------

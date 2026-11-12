@@ -178,7 +178,7 @@ impl<'a> Checker<'a, '_> {
             BinOp::SatAdd | BinOp::SatSub => Arith::Saturating,
             BinOp::Shl | BinOp::Shr => return self.checked_shift(b, op == BinOp::Shl, &l, &r),
             BinOp::Range | BinOp::RangeIncl => {
-                self.optional_operand(b, &l, &r);
+                self.range_bounds(b, &l, &r);
                 return Ty::Unknown;
             }
             _ => {
@@ -272,7 +272,7 @@ impl<'a> Checker<'a, '_> {
             crate::optional_chain::present(l),
             crate::optional_chain::present(r),
         );
-        self.mixed(b, l, r, Arith::Add);
+        self.mixed(b, l, r, Arith::Compare);
         if !self.row_beside_literal(b, l, r) {
             self.compared_literal(b, l, r);
         }
@@ -304,52 +304,84 @@ impl<'a> Checker<'a, '_> {
                 self.saturating_range(b);
                 Ty::Unknown
             }
-            Err(ArithError::MixedWidth { int, fixed }) => {
-                let (lhs, rhs) = (b.lhs(), b.rhs());
-                let text = |e: Option<Expr<'a>>| e.map_or("", |e| e.syntax().text());
-                // The message names the integer first; the remedy keeps the
-                // operands where they stand (review rv20 F3).
-                // A vector's side is its component's fixed point.
-                let int_first = !matches!(l, Ty::Fx | Ty::Px | Ty::V2 | Ty::Vel2);
-                let (a, bb) = if int_first {
-                    (text(lhs), text(rhs))
-                } else {
-                    (text(rhs), text(lhs))
-                };
-                let fixed_name = fixed.to_string();
-                let range = if fixed == Ty::Fx {
-                    "±127.996"
-                } else {
-                    "±32,767.996"
-                };
-                let op_text = b.op_token().map_or("", |t| t.text(b.0.source));
-                let (start, end) = b.0.range();
-                let d = self.diagnostic(
-                    Code::MixedWidth,
-                    start,
-                    end,
-                    &[
-                        ("a_ty", &int.to_string()),
-                        ("a", a),
-                        ("b_ty", &fixed_name),
-                        ("b", bb),
-                        ("range", range),
-                        ("op", op_text),
-                    ],
-                );
-                let d = if int_first {
-                    d
-                } else {
-                    // 08's template writes the integer first; with the
-                    // fixed-point operand on the left, it stays there.
-                    d.with_remedy(format!(
-                        "{bb} {op_text} ({a} as {fixed_name}) (interpreter-checked), or use px"
-                    ))
-                };
-                self.out.diags.push(d);
+            Err(e) => {
+                self.operands_refused(b, e);
                 Ty::Unknown
             }
         }
+    }
+
+    /// A range's bounds `l` and `r`, which meet as the operands of `+` do
+    /// (04 §6; the hard-line plan ▸ Decisions): one integer type, or
+    /// D-MIXED-TYPES. Out of line, so `binary_level`'s frame stays small.
+    #[inline(never)]
+    fn range_bounds(&mut self, b: BinExpr<'a>, l: &Ty, r: &Ty) {
+        if self.optional_operand(b, l, r) {
+            return;
+        }
+        let int = |t: &Ty| matches!(t.numeric(), Ty::Int(_) | Ty::IntLit(_));
+        if !(int(l) && int(r)) {
+            return;
+        }
+        if let Err(e @ (ArithError::Mixed { .. } | ArithError::LiteralRange { .. })) =
+            arith(Arith::Add, l, r)
+        {
+            self.operands_refused(b, e);
+        }
+    }
+
+    /// D-MIXED-TYPES at `b`, whose operands do not meet, or D-LITERAL-RANGE
+    /// at a literal operand its typed partner does not hold (04 §6: no
+    /// operation widens). Out of line, so `binary_level`'s frame stays
+    /// small (tests/depth.rs).
+    #[inline(never)]
+    pub(crate) fn operands_refused(&mut self, b: BinExpr<'a>, e: ArithError) {
+        let (lhs, rhs) = (b.lhs(), b.rhs());
+        match e {
+            ArithError::Mixed { a, b: bt } => {
+                let op = b.op_token().map_or("", |t| t.text(b.0.source)).to_owned();
+                let join = move |x: &str, y: &str| {
+                    if matches!(op.as_str(), ".." | "..=") {
+                        format!("{x}{op}{y}")
+                    } else {
+                        format!("{x} {op} {y}")
+                    }
+                };
+                self.mixed_types(b.0, (lhs, &a), (rhs, &bt), &join);
+            }
+            ArithError::LiteralRange { value, ty, left } => {
+                let Some(lit) = (if left { lhs } else { rhs }) else {
+                    return;
+                };
+                let op = b.op_token().map_or("", |t| t.text(b.0.source));
+                self.literal_beside(lit, value, ty, &format!("an operand of {op}"));
+            }
+            _ => {}
+        }
+    }
+
+    /// D-LITERAL-RANGE at literal `lit`, of value `value`, which its typed
+    /// partner of type `ty` does not hold, in `place`; the remedy names the
+    /// smallest type holding both.
+    pub(crate) fn literal_beside(&mut self, lit: Expr<'a>, value: i64, ty: IntTy, place: &str) {
+        let wider = crate::literal_locals::int_holding(value.min(ty.min()), value.max(ty.max()))
+            .map_or("a wider type".to_owned(), |t| t.to_string());
+        let max = ty.max().to_string();
+        let (start, end) = lit.syntax().range();
+        let d = self
+            .diagnostic(
+                Code::LiteralRange,
+                start,
+                end,
+                &[
+                    ("value", lit.syntax().text().trim()),
+                    ("ty", &ty.to_string()),
+                    ("max", &max),
+                    ("place", place),
+                ],
+            )
+            .with_remedy(format!("use {wider}, or a smaller value"));
+        self.out.diags.push(d);
     }
 }
 

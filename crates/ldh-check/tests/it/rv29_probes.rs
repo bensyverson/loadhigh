@@ -121,18 +121,27 @@ fn a_break_through_a_finally_that_sets_the_value_needs_no_check_after_the_loop()
 /// `IntLit`), whatever type the `let` declares: `w << S` is a false
 /// D-LITERAL-RANGE, and `w / Y` and `wait Y` divide and wait by a constant 0
 /// unrefused (Fiftieth round 8; 04 §4).
+///
+/// Since question 401 (provisional, the hard line) the overflow is itself
+/// D-LITERAL-RANGE at `S`'s initializer; the count it folds to is still
+/// not a second, false D-LITERAL-RANGE at the shift.
 #[test]
-fn a_wrapping_typed_constant_is_not_an_out_of_range_count() {
-    clean("let Z: u8 = 250\nlet S: u8 = Z + 10\nproc p(w: u8) {\n  let a: u8 = w << S\n}\n");
+fn a_wrapping_typed_constant_is_out_of_range_at_its_let_only() {
+    assert_eq!(
+        codes("let Z: u8 = 250\nlet S: u8 = Z + 10\nproc p(w: u8) {\n  let a: u8 = w << S\n}\n"),
+        ["D-LITERAL-RANGE :2"]
+    );
 }
 
 #[test]
-fn a_typed_constant_that_wraps_to_zero_is_a_constant_zero() {
+fn a_typed_constant_that_wraps_to_zero_is_refused_at_its_let_only() {
     assert_eq!(
         codes(
             "let Z: u8 = 250\nlet Y: u8 = Z + 6\nproc p(w: u8) {\n  let a: u8 = w / Y\n}\nscene M {\n  wait Y\n  yield\n}\n"
         ),
-        ["D-DIVIDE-BY-ZERO :4", "D-WAIT-ZERO :7"]
+        // Since leaf `cl5jx3` the overflow is refused at the `let` (question
+        // 401), and an overflowed value is no constant its uses judge by.
+        ["D-LITERAL-RANGE :2"]
     );
 }
 

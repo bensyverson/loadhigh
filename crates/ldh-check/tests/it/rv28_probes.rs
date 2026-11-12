@@ -269,17 +269,24 @@ fn a_dir_optional_rechecked_with_no_wait_is_never_none() {
 /// untyped_local (line 208) leaves the steps untyped, the walk's step is
 /// taken as the widening write, and the example names its `i16`, which
 /// `k = w` (a u16) then narrows into; through `&k` a second error follows.
+///
+/// Since the hard line (rulings ▸ Fifty-second round 1) the step keeps the
+/// local's type, so only the typed write (or `&k`) promotes it, and the one
+/// diagnostic is W-WIDENED-LOCAL, whose example must check once written.
 #[test]
-fn the_annotation_example_after_a_step_and_a_typed_write_checks() {
+fn the_widening_example_after_a_step_and_a_typed_write_checks() {
     let src = "proc p(w: u16) {\n  var k = 0\n  k = k - 1\n  k = w\n}\n";
     let got = checked(src);
-    assert_eq!(got.len(), 1, "{:#?}", all(src));
+    assert_eq!(codes(src), ["W-WIDENED-LOCAL :2"]);
     let remedy = got[0].remedy.clone().unwrap_or_default();
-    let example = remedy.strip_prefix("write the type: ").unwrap_or(&remedy);
+    let example = remedy
+        .strip_prefix("write the type: ")
+        .and_then(|r| r.strip_suffix(" (ldh fix writes it)"))
+        .unwrap_or(&remedy);
     let fixed = src.replace("var k = 0", example);
     clean(&fixed);
     let inout = "proc twice(inout x: u16) {\n  x = 300\n}\nproc p() {\n  var k = 0\n  k = k - 1\n  twice(&k)\n}\n";
-    assert_eq!(codes(inout), ["D-ANNOTATION-NEEDED :5"]);
+    assert_eq!(codes(inout), ["W-WIDENED-LOCAL :5"]);
 }
 
 // ---- sound: W-WIDENED-LOCAL ---------------------------------------------------
@@ -293,9 +300,15 @@ fn each_widened_local_warns_once_at_its_own_declaration() {
         ),
         ["W-WIDENED-LOCAL :4", "W-WIDENED-LOCAL :7"]
     );
+    // A typed write in a loop: a step (`k = k - 1`) widened nothing since
+    // the hard line (rulings ▸ Fifty-second round 1), so it draws no warning.
+    assert_eq!(
+        codes("task t(w: u16) {\n  var k = 0\n  loop {\n    k = w\n    wait 1\n  }\n}\n"),
+        ["W-WIDENED-LOCAL :2"]
+    );
     assert_eq!(
         codes("task t() {\n  var k = 0\n  loop {\n    k = k - 1\n    wait 1\n  }\n}\n"),
-        ["W-WIDENED-LOCAL :2"]
+        Vec::<String>::new()
     );
     assert_eq!(
         codes(
@@ -427,15 +440,18 @@ fn constant_cycles_are_reported_once_each_and_only_where_they_are() {
 
 // ---- sound: vectors with scalars -------------------------------------------------
 
+/// A typed integer scalar scales a vector through its cast since the hard
+/// line (rulings ▸ Fifty-second round 3): `v * n` is written `v * (n as px)`.
 #[test]
 fn vectors_scaled_by_each_scalar_row_check() {
     clean(
-        "proc p(v: v2, e: vel2, f: fx, x: px, n: u8, d: Dir) {\n  var a: v2 = v * 2\n  a = 2 * v\n  a = v / 2\n  a = v * -1\n  a = v * 0x10\n  var b: vel2 = e * 0.5\n  b = e * f\n  a = e * x\n  a = v * n\n  a += d * 2\n  b = d * f\n}\n",
+        "proc p(v: v2, e: vel2, f: fx, x: px, n: u8, d: Dir) {\n  var a: v2 = v * 2\n  a = 2 * v\n  a = v / 2\n  a = v * -1\n  a = v * 0x10\n  var b: vel2 = e * 0.5\n  b = e * f\n  a = e * x\n  a = v * (n as px)\n  a += d * 2\n  b = d * f\n}\n",
     );
     assert_eq!(
         all("proc p(v: v2, w: u16) {\n  var a: v2 = w * v\n}\n"),
         [
-            "D-MIXED-WIDTH :2:15 u16 w with px v: px holds ±32,767.996 | (w as px) * v (interpreter-checked), or use px"
+            // The hard line's wording (rulings ▸ Fifty-second round 3).
+            "D-MIXED-TYPES :2:15 w * v mixes u16 w with v2 v; two numbers that meet are one type | write (w as px) * v (interpreter-checked)"
         ]
     );
 }

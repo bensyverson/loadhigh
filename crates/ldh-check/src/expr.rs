@@ -273,7 +273,8 @@ impl<'a> Checker<'a, '_> {
     pub fn def_value(&mut self, def: Def, name: Name<'a>, at: Node<'a>) -> Ty {
         let text = name.text.to_owned();
         match def {
-            Def::Var | Def::Const => self.syms.global(name.text).cloned().unwrap_or(Ty::Unknown),
+            Def::Var => self.syms.global(name.text).cloned().unwrap_or(Ty::Unknown),
+            Def::Const => self.const_type(name.text),
             Def::Kind => {
                 self.single_kind(name.text, at, &format!("{} used", name.text), None);
                 Ty::Kind(text)

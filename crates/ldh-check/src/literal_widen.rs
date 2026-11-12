@@ -1,14 +1,9 @@
 //! When a literal-only local (literal_locals.rs) must be annotated after
-//! all, and `&x` as a write to one (rulings ▸ Forty-eighth round 1, 19 and
-//! 24):
+//! all, and `&x` as a write to one (rulings ▸ Forty-eighth round 1 and 19).
+//! Round 24's case, a step that fit only because its row stopped at 32
+//! bits, cannot arise under the hard line, where no step widens (rulings ▸
+//! Fifty-second round 1; 03 ▸ Inference, Revision 85).
 //!
-//! - **A type the cap makes fit**: a step whose every try widens past the
-//!   local, until a 32-bit try holds it only because its row has no wider
-//!   type (`var k = 1; k = k * 2` came out a `u32`), is D-ANNOTATION-NEEDED.
-//!   The remedy writes the literal's own type and the step as a compound
-//!   assignment, which computes in the place's type (`var k: u8 = 1`, `k *=
-//!   2`), or, where no compound assignment writes the step, the type it
-//!   would have had.
 //! - **A use before the widening write** (question 211): a local read
 //!   before the write that gives it a wider type than the read saw is
 //!   D-ANNOTATION-NEEDED at its declaration. Source order is the test, so
@@ -21,13 +16,11 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use ldh_diag::Code;
-use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{Arg, BinOp, Expr, Name, Node, Place};
+use ldh_syntax::ast::{Arg, Expr, Name, Place};
 
-use crate::binary::arith_of;
 use crate::check::Checker;
 use crate::symbols::FieldSig;
-use crate::ty::{Ty, capped};
+use crate::ty::Ty;
 
 /// Where a literal-only local is declared, for D-ANNOTATION-NEEDED and
 /// W-WIDENED-LOCAL there.
@@ -92,110 +85,7 @@ impl Widening<'_> {
     }
 }
 
-/// `name = e` written as a compound assignment, `name op= rest`, where `e`
-/// is `name op rest`, or `rest op name` for an operator whose sides may
-/// swap; None where no compound assignment writes it.
-fn compound(e: Expr<'_>, name: &str) -> Option<String> {
-    let Expr::Binary(b) = e else { return None };
-    let op = b.op()?;
-    arith_of(op)?;
-    let commutes = matches!(
-        op,
-        BinOp::Add
-            | BinOp::WrapAdd
-            | BinOp::Mul
-            | BinOp::WrapMul
-            | BinOp::BitAnd
-            | BinOp::BitOr
-            | BinOp::BitXor
-    );
-    let is_name = |e: Option<Expr<'_>>| matches!(e, Some(Expr::Name(n)) if n.name().is_some_and(|n| n.text == name));
-    let rest = if is_name(b.lhs()) {
-        b.rhs()?
-    } else if commutes && is_name(b.rhs()) {
-        b.lhs()?
-    } else {
-        return None;
-    };
-    let op_text = b.op_token()?.text(b.0.source);
-    Some(format!(
-        "{name} = {} as {name} {op_text}= {}",
-        e.syntax().text().trim(),
-        rest.syntax().text().trim()
-    ))
-}
-
 impl<'a> Checker<'a, '_> {
-    /// Whether some operation in `steps`, as last typed, holds its values
-    /// only by the cap (ty.rs ▸ capped): read from the types the try just
-    /// recorded, one pass over each step's nodes.
-    pub(crate) fn steps_capped(&self, steps: &[Expr<'a>]) -> bool {
-        let ty_of = |e: Option<Expr<'a>>| {
-            e.and_then(|e| self.out.expr_types.get(&self.key(e.syntax())))
-                .cloned()
-                .unwrap_or(Ty::Unknown)
-        };
-        let mut stack: Vec<Node<'a>> = steps.iter().map(|e| e.syntax()).collect();
-        while let Some(n) = stack.pop() {
-            stack.extend(n.children());
-            if n.kind() != NodeKind::BinExpr {
-                continue;
-            }
-            let Some(Expr::Binary(b)) = Expr::cast(n) else {
-                continue;
-            };
-            let Some(op) = b.op().and_then(arith_of) else {
-                continue;
-            };
-            if capped(op, &ty_of(b.lhs()), &ty_of(b.rhs())) {
-                return true;
-            }
-        }
-        false
-    }
-
-    /// D-ANNOTATION-NEEDED at the local `name` declares, whose steps fit
-    /// `capped` only by the cap; `lit` is its literals' own type. The
-    /// remedy is this rule's own wording, kept here apart from the
-    /// catalog's (question 230's case is another agent's to word).
-    #[inline(never)]
-    pub(crate) fn capped_need_annotation(
-        &mut self,
-        keyword: &str,
-        name: Option<Name<'a>>,
-        value: Option<Expr<'a>>,
-        lit: &Ty,
-        capped: &Ty,
-    ) {
-        let (Some(name), Some(value)) = (name, value) else {
-            return;
-        };
-        let steps = match self.literal_writes.as_deref() {
-            Some(w) => w.steps(name.token.start).to_vec(),
-            None => return,
-        };
-        let Some(first) = steps.first() else { return };
-        let why = format!(
-            "{n} = {} widens {n} at every width, and {capped} holds it only because no type is wider",
-            first.syntax().text().trim(),
-            n = name.text,
-        );
-        let head = format!("{keyword} {}", name.text);
-        let value_text = value.syntax().text().trim();
-        let rewrites: Option<Vec<String>> = steps.iter().map(|e| compound(*e, name.text)).collect();
-        let example = match rewrites {
-            Some(r) => format!("{head}: {lit} = {value_text}, and write {}", r.join(", ")),
-            None => format!("{head}: {capped} = {value_text}"),
-        };
-        let start = name.token.start;
-        self.report(
-            Code::AnnotationNeeded,
-            start,
-            start + name.text.len(),
-            &[("name", name.text), ("why", &why), ("example", &example)],
-        );
-    }
-
     /// Notes a read of the literal-only local `name`, which a later write
     /// that widens it turns into D-ANNOTATION-NEEDED (question 211).
     #[inline(never)]

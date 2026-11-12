@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 const CLEAN: &str = "game Demo { target: dmg, edition: 1 }\nvar count: u8 = 0\nscene Play {\n  wait press a\n  count = count + 1\n  goto Play\n}\nstart Play\n";
-const ERR: &str = "var hp: u8 = 30\nproc strike(dmg: u8) {\n  hp = hp - dmg\n}\n";
+// A wider value stored narrower (the hard line made `hp - dmg` a `u8`).
+const ERR: &str = "var hp: u8 = 30\nproc heal(total: u16) {\n  hp = total\n}\n";
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("ldh-review-{}-{name}", std::process::id()));

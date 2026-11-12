@@ -1,9 +1,11 @@
 //! Leaf `RZoSi3`, rulings ▸ Forty-ninth round 1: a literal-only local that
 //! inference makes a type other than its literals' own draws W-WIDENED-
 //! LOCAL at its declaration, naming the chosen type and the statement that
-//! chose it, with a fix that writes the type. A step (`k = k - 1`), a typed
-//! assignment (`k = w`) and `&k` against an `inout` all count, once per
-//! local; the cases already D-ANNOTATION-NEEDED do not also warn.
+//! chose it, with a fix that writes the type. A typed assignment (`k = w`)
+//! and `&k` against an `inout` count, once per local; a step (`k = k - 1`)
+//! counted until the hard line (rulings ▸ Fifty-second round 1) made it
+//! keep the local's type. The cases already D-ANNOTATION-NEEDED do not also
+//! warn.
 
 fn parse_ok(src: &str) -> ldh_syntax::Parse {
     let parse = ldh_syntax::check("t.ldh", src);
@@ -41,18 +43,8 @@ fn clean(body: &str) {
 }
 
 #[test]
-fn a_step_that_widens_the_local_warns_at_its_declaration() {
-    assert_eq!(
-        report(&in_proc("  var k = 0\n  k = k - 1\n")),
-        [
-            "W-WIDENED-LOCAL :2:7 k is inferred as i8, not the u8 its literals give, because of k = k - 1 at :3 | write the type: var k: i8 = 0 (ldh fix writes it)"
-        ]
-    );
-}
-
-#[test]
 fn the_fix_writes_the_chosen_type_on_the_declaration() {
-    let src = in_proc("  var k = 0\n  k = k - 1\n");
+    let src = in_proc("  var c = 0\n  c = w\n");
     let d = ldh_check::check(&[parse_ok(&src)]).diagnostics;
     assert_eq!(d.len(), 1);
     let edits: Vec<String> = d[0]
@@ -65,7 +57,7 @@ fn the_fix_writes_the_chosen_type_on_the_declaration() {
             )
         })
         .collect();
-    assert_eq!(edits, ["2:8 \"\" -> \": i8\""]);
+    assert_eq!(edits, ["2:8 \"\" -> \": u16\""]);
 }
 
 #[test]
@@ -112,12 +104,15 @@ fn a_fixed_point_local_made_px_warns() {
 }
 
 /// The type the literals alone give is no widening: `x = 300` makes a
-/// `u16` by a literal, a step that fits keeps the type, and so does a
-/// compound assignment.
+/// `u16` by a literal, a step keeps the type, and so does a compound
+/// assignment. Under the hard line (rulings ▸ Fifty-second round 1) a step
+/// down (`k = k - 1`) or a product step no longer widens, so neither warns.
 #[test]
 fn a_local_its_literals_type_does_not_warn() {
     clean("  var x = 0\n  x = 300\n");
     clean("  var k = 0\n  k = k + 1\n");
+    clean("  var k = 0\n  k = k - 1\n");
+    clean("  var k = 1\n  k = k * 2\n");
     clean("  var k = 0\n  k -= 1\n");
     clean("  var c: u16 = 0\n  c = w\n");
     clean("  var c = 0\n  let s: u8 = 3\n  c = s\n");
@@ -132,7 +127,6 @@ fn an_annotation_needed_local_does_not_also_warn() {
             .map(|d| d.split(' ').next().unwrap_or("").to_owned())
             .collect()
     };
-    assert_eq!(codes("  var k = 1\n  k = k * 2\n"), ["D-ANNOTATION-NEEDED"]);
     assert_eq!(
         codes("  var c = 0\n  let n: u16 = c\n  c = w\n"),
         ["D-ANNOTATION-NEEDED"]

@@ -118,6 +118,9 @@ impl<'a> Checker<'a, '_> {
                 self.top_let = item.kind == ItemKind::Const;
                 let v = self.initializer(keyword, b.name(), ty.as_ref(), b.init());
                 self.top_let = false;
+                if let (Some(init), ItemKind::Const) = (b.init(), item.kind) {
+                    self.constant_overflow(init, name);
+                }
                 if let (Some(init), Some(ty)) = (b.init(), ty) {
                     self.check_value(
                         &ty,

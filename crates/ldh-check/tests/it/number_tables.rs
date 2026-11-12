@@ -73,14 +73,20 @@ fn a_long_negative_fraction_names_signed_neighbors() {
 
 // ---- the common type ---------------------------------------------------------
 
-/// 04 ▸ 6: `*` on two integers is the next width up from the wider
-/// operand, so `u8 * i8` is `i16`; the checker widened their common type,
-/// `i16`, again to `i32`.
+/// 04 ▸ 6, the hard line (rulings ▸ Fifty-second round 1 and 2): `u8 * i8`
+/// is two types meeting, and the cast to `i16` on both sides gives an `i16`
+/// product, which an `i8` cannot hold.
 #[test]
-fn a_u8_times_an_i8_is_i16() {
-    clean("proc f(a: u8, b: i8) {\n  let x: i16 = a * b\n}\n");
+fn a_u8_times_an_i8_is_mixed_and_its_cast_product_is_i16() {
     expect(
-        "proc f(a: u8, b: i8) {\n  var x: i8 = 0\n  x = a * b\n}\n",
+        "proc f(a: u8, b: i8) {\n  let x: i16 = a * b\n}\n",
+        "D-MIXED-TYPES",
+        2,
+        16,
+    );
+    clean("proc f(a: u8, b: i8) {\n  let x: i16 = (a as i16) * (b as i16)\n}\n");
+    expect(
+        "proc f(a: u8, b: i8) {\n  var x: i8 = 0\n  x = (a as i16) * (b as i16)\n}\n",
         "D-NARROWING",
         3,
         3,
@@ -135,7 +141,8 @@ fn rem_assigning_a_fixed_point_place_is_a_type_mismatch() {
 
 #[test]
 fn rem_on_integers_and_other_fixed_point_operators_stay_clean() {
-    clean("proc f(n: u8, m: u16) {\n  let x: u16 = n % m\n}\n");
+    // The hard line (rulings ▸ Fifty-second round 2): `%` takes one type.
+    clean("proc f(n: u8, m: u16) {\n  let x: u16 = (n as u16) % m\n}\n");
     clean("var n: u8 = 7\nproc f() {\n  n %= 3\n}\n");
     clean("proc f(a: fx, b: fx) {\n  let x: fx = a / b\n  let y: fx = a * b\n}\n");
 }

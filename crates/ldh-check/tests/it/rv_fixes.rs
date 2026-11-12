@@ -132,10 +132,12 @@ fn compound_bitwise_assignments_on_non_integers_are_mismatches() {
     );
 }
 
+/// `x |= m` is `x = x | m` (the hard line, rulings ▸ Fifty-second round
+/// 2): a `u8` into a `u16` place meets it through a written cast.
 #[test]
 fn compound_bitwise_assignments_on_integers_stay_clean() {
     clean("proc f(m: u8) {\n  var x: u8 = 1\n  x &= m\n  x |= 0x0f\n  x ^= 3\n}\n");
-    clean("proc f(m: u8) {\n  var x: u16 = 1\n  x |= m\n}\n");
+    clean("proc f(m: u8) {\n  var x: u16 = 1\n  x |= m as u16\n}\n");
 }
 
 #[test]

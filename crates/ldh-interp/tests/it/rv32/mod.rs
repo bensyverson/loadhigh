@@ -148,15 +148,28 @@ fn a_write_of_another_kind_to_a_literal_only_local_runs_or_is_refused() {
 /// 4, as it does on a `u8` var, and `(Z + 10) / 2` is 2. The interpreter
 /// kept a constant as the literal its definition evaluates to, so `Z` was
 /// the literal 250 and both were exact, 260 and 130 (rv32 F2); since leaf
-/// `6AdeSK` consts.rs stores it in its written type. This asserts the
-/// wrap the checker folds today: question 384 (1) makes a `u8` overflow a
-/// debug check in the interpreter (leaf `POnmeh`), which will change it.
+/// `6AdeSK` consts.rs stores it in its written type. Since leaf `cl5jx3`
+/// a typed `let` whose folded value overflows is refused, D-LITERAL-RANGE at
+/// its initializer (question 401, provisional), so `H` and `C` no longer
+/// run; `w = Z + 10`, read at run time, still wraps to 4 until leaf
+/// `hQIjWV` makes a `u8` overflow the interpreter's debug check (question
+/// 384 (1)).
 #[test]
 fn a_typed_constant_computes_in_its_type() {
-    let r = records(
-        "let Z: u8 = 250\nlet H: u8 = (Z + 10) / 2\nlet A: u8 = 156\nlet C: u16 = A + 100\nvar w: u16 = 9\nvar h: u8 = 9\nvar c: u16 = 9\nscene S0 {\n  w = Z + 10\n  h = H\n  c = C\n  loop { yield }\n}\nstart S0\n",
+    let (errors, _) = probe(
+        "let Z: u8 = 250\nlet H: u8 = (Z + 10) / 2\nlet A: u8 = 156\nlet C: u16 = A + 100\nscene S0 {\n  loop { yield }\n}\nstart S0\n",
     );
-    assert_eq!((var(&r, "w"), var(&r, "h"), var(&r, "c")), (4, 2, 0));
+    assert_eq!(
+        errors,
+        [
+            "D-LITERAL-RANGE (Z + 10) / 2 does not fit u8 (max 255) in let H",
+            "D-LITERAL-RANGE A + 100 does not fit u8 (max 255) in let C"
+        ]
+    );
+    let r = records(
+        "let Z: u8 = 250\nvar w: u16 = 9\nscene S0 {\n  w = Z + 10\n  loop { yield }\n}\nstart S0\n",
+    );
+    assert_eq!(var(&r, "w"), 4);
 }
 
 /// The same seam the other way: `S2` is declared `u16`, so `S2 + 10` is a

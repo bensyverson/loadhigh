@@ -185,15 +185,17 @@ start S
     assert_eq!(var(&records(src, 513, &[]), "e")[512], 9);
 }
 
-/// `for i in a..b` with a `u8` `a` and a `u16` `b` visits 254 to 257, and
-/// `last = i` stores 257; stepping in `a`'s type wraps 256 to 0.
+/// `for i in (a as u16)..b` with a `u8` `a` and a `u16` `b` visits 254 to 257,
+/// and `last = i` stores 257; stepping in `a`'s type would wrap 256 to 0. The
+/// bounds are written in one type since the hard line (`a..b` is D-MIXED-TYPES,
+/// rulings ▸ Fifty-second round 4 (2)).
 #[test]
-fn a_range_of_mixed_widths_steps_in_the_common_type() {
+fn a_range_with_a_widened_bound_steps_in_the_wider_type() {
     let src = "var a: u8 = 254
 var b: u16 = 258
 var last: u16 = 0
 scene S {
-  for i in a..b {
+  for i in (a as u16)..b {
     last = i
   }
   loop { yield }

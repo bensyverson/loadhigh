@@ -19,69 +19,29 @@ fn int(t: &str) -> Option<(bool, u32)> {
     })
 }
 
-fn name(signed: bool, bits: u32) -> String {
-    format!("{}{bits}", if signed { "i" } else { "u" })
-}
-
-/// 04 §6 ▸ the same- and mixed-signedness rows.
-fn base(a: (bool, u32), b: (bool, u32)) -> String {
-    if a.0 == b.0 {
-        return name(a.0, a.1.max(b.1));
-    }
-    let (s, u) = if a.0 { (a, b) } else { (b, a) };
-    if u.1 == 32 {
-        return "i32".into();
-    }
-    // The smallest of i16, i32 holding both ranges.
-    if u.1 < 16 && s.1 <= 16 {
-        "i16".into()
-    } else {
-        "i32".into()
-    }
-}
-
-/// The outcome 04 §6 gives `a op b`: a type, `MIXED` (D-MIXED-WIDTH) or
-/// `INT` (D-TYPE-MISMATCH, an integer expected); None where the text says
-/// nothing (a saturating operator on fixed point).
+/// The outcome 04 §6 gives `a op b` under the hard line (rulings ▸
+/// Fifty-second round 1 to 4, question 384): a type, `MIXED`
+/// (D-MIXED-TYPES) or `INT` (D-TYPE-MISMATCH, an integer expected); None
+/// where the text says nothing (a saturating operator on fixed point).
+/// Same type in, same type out; two different integer types, or an
+/// integer with fixed point, are D-MIXED-TYPES; `fx` with `px` is `px`. A
+/// fixed-point operand of an integer-only operator is D-TYPE-MISMATCH
+/// first, whatever its partner.
 fn expected(op: &str, a: &str, b: &str) -> Option<String> {
     let fixed = |t: &str| t == "fx" || t == "px";
     if matches!(op, "%" | "&" | "|" | "^") && (fixed(a) || fixed(b)) {
         return Some("INT".into());
     }
-    if let (Some(x), Some(y)) = (int(a), int(b)) {
-        return Some(match op {
-            "-" if !x.0 && !y.0 => match x.1.max(y.1) {
-                8 => "i16".into(),
-                _ => "i32".into(),
-            },
-            "*" => {
-                let bits = match x.1.max(y.1) {
-                    8 => 16,
-                    _ => 32,
-                };
-                if x.0 == y.0 {
-                    name(x.0, bits)
-                } else if x.1.max(y.1) == 32 {
-                    "i32".into()
-                } else {
-                    name(true, bits)
-                }
-            }
-            _ => base(x, y),
-        });
+    if int(a).is_some() && int(b).is_some() {
+        return Some(if a == b { a.into() } else { "MIXED".into() });
+    }
+    if fixed(a) != fixed(b) {
+        return Some("MIXED".into());
     }
     if matches!(op, "+|" | "-|") {
         return None;
     }
-    let (f, other) = if fixed(a) { (a, b) } else { (b, a) };
-    Some(match (f, other) {
-        ("fx", "fx") => "fx".into(),
-        ("px", "px") | ("fx", "px") | ("px", "fx") => "px".into(),
-        ("fx", "i8") => "fx".into(),
-        ("fx", _) => "MIXED".into(),
-        ("px", "u8" | "i8" | "i16") => "px".into(),
-        _ => "MIXED".into(),
-    })
+    Some(if a == b { a.into() } else { "px".into() })
 }
 
 /// What the checker gives each pair under `op`, by line.
@@ -110,7 +70,7 @@ fn found(op: &str) -> Vec<(String, String, String)> {
     for (i, (a, b)) in cases.into_iter().enumerate() {
         let line = first + i as u32;
         let here: Vec<_> = ds.iter().filter(|d| d.primary.line == line).collect();
-        let got = if here.iter().any(|d| d.code.name() == "D-MIXED-WIDTH") {
+        let got = if here.iter().any(|d| d.code.name() == "D-MIXED-TYPES") {
             "MIXED".to_owned()
         } else if here
             .iter()

@@ -98,11 +98,13 @@ fn the_same_typed_value_twice_keeps_the_type() {
 }
 
 /// A clean program: an `i8` kept in a zero local goes back to an `i8`
-/// and multiplies with `fx`.
+/// and, cast to `fx`, multiplies with `fx` (the hard line, rulings ▸
+/// Fifty-second round 1: an integer beside fixed point needs the written
+/// cast).
 #[test]
 fn an_i8_kept_in_a_zero_local_checks_clean() {
     clean(&in_proc(
-        "  var d = 0\n  d = s\n  s = d\n  f = d * 0.5\n  var e = -1\n  e = s\n  s = e\n",
+        "  var d = 0\n  d = s\n  s = d\n  f = (d as fx) * 0.5\n  var e = -1\n  e = s\n  s = e\n",
     ));
 }
 
@@ -322,13 +324,13 @@ fn pin_the_built_in_dir_is_checked_where_not_declared_again() {
     assert!(codes.contains(&Code::MatchNotExhaustive), "{:#?}", all(src));
 }
 
-// ---- F3: D-MIXED-WIDTH's remedy keeps the operands' order ------------------------
+// ---- F3: D-MIXED-TYPES's remedy keeps the operands' order ------------------------
 
-/// Each D-MIXED-WIDTH remedy of `body`, in order.
+/// Each D-MIXED-TYPES remedy of `body`, in order.
 fn mixed_remedies(body: &str) -> Vec<String> {
     checked(&in_proc(body))
         .into_iter()
-        .filter(|d| d.code == Code::MixedWidth)
+        .filter(|d| d.code == Code::MixedTypes)
         .map(|d| d.remedy.unwrap_or_default())
         .collect()
 }
@@ -342,23 +344,23 @@ fn a_fixed_left_operand_stays_on_the_left_for_each_operator() {
     assert_eq!(
         got,
         [
-            "f * (n as fx) (interpreter-checked), or use px",
-            "f + (w as fx) (interpreter-checked), or use px",
-            "f < (n as fx) (interpreter-checked), or use px",
+            "write f * (n as fx) (interpreter-checked), or use px",
+            "write f + (w as fx) (interpreter-checked), or use px",
+            "write f < (n as fx) (interpreter-checked), or use px",
         ]
     );
 }
 
 /// An integer on the left keeps 08's own order (a pin of the catalog's
-/// wording).
+/// wording, `write …` since the hard line).
 #[test]
 fn pin_an_integer_left_operand_stays_on_the_left() {
     let got = mixed_remedies("  f = n - f\n  let c = w > f\n");
     assert_eq!(
         got,
         [
-            "(n as fx) - f (interpreter-checked), or use px",
-            "(w as fx) > f (interpreter-checked), or use px",
+            "write (n as fx) - f (interpreter-checked), or use px",
+            "write (w as fx) > f (interpreter-checked), or use px",
         ]
     );
 }
@@ -392,53 +394,54 @@ fn a_fixed_point_step_keeps_fx() {
     assert_eq!(found(&src), ["fx (x) :9"]);
 }
 
-/// Question 230, ruled (Forty-seventh round 4): the smallest consistent
-/// type. `k - 1` on a `u8` is an `i16` (04 §6), which a `u8` cannot hold,
-/// but on an `i8` it is an `i8`, so `k` is an `i8` at every use. (This
-/// test pinned the local untyped before the ruling; leaf `q7cxbM`.)
+/// Question 230 (Forty-seventh round 4), under the hard line (rulings ▸
+/// Fifty-second round 1): `k - 1` on a `u8` is a `u8`, so a step down
+/// keeps the local's literal type, and `k` is a `u8` at every use. (It
+/// was an `i8` while `u8 - u8` was an `i16`.)
 #[test]
-fn question_230_a_step_down_from_zero_is_an_i8() {
+fn question_230_a_step_down_from_zero_keeps_a_u8() {
     let src = in_proc("  var k = 0\n  let a: bool = k\n  k = k - 1\n  let b: bool = k\n");
-    assert_eq!(found(&src), ["i8 (k) :8", "i8 (k) :10"]);
+    assert_eq!(found(&src), ["u8 (k) :8", "u8 (k) :10"]);
 }
 
-/// Every step must fit: `k + 1` fits a `u8` but `k - 1` does not, so both
-/// are tried on an `i8`, where both fit. (Pinned untyped before the
-/// ruling.)
+/// Every step must fit: `k + 1` and `k - 1` both fit a `u8` under the hard
+/// line (Fifty-second round 1), so the local stays a `u8`.
 #[test]
-fn question_230_a_keeping_step_and_a_step_down_make_an_i8() {
+fn question_230_a_keeping_step_and_a_step_down_keep_a_u8() {
     let src = in_proc("  var k = 0\n  k = k + 1\n  k = k - 1\n  let b: bool = k\n");
-    assert_eq!(found(&src), ["i8 (k) :10"]);
+    assert_eq!(found(&src), ["u8 (k) :10"]);
 }
 
-/// 200 is no `i8`, and `k - 1` on a `u16` is an `i32`: `i16`.
+/// 200 is a `u8`, and `k - 1` on a `u8` is a `u8` (the hard line,
+/// Fifty-second round 1; it was an `i16`).
 #[test]
-fn question_230_two_hundred_stepped_down_is_an_i16() {
+fn question_230_two_hundred_stepped_down_stays_a_u8() {
     let src = in_proc("  var k = 200\n  k = k - 1\n  let b: bool = k\n");
-    assert_eq!(found(&src), ["i16 (k) :9"]);
+    assert_eq!(found(&src), ["u8 (k) :9"]);
 }
 
-/// The literal on the left: `0 - k` on an `i8` is an `i8`.
+/// The literal on the left: `0 - k` on a `u8` is a `u8` (the hard line,
+/// Fifty-second round 1; it was an `i8`).
 #[test]
-fn question_230_a_negating_step_is_an_i8() {
+fn question_230_a_negating_step_keeps_a_u8() {
     let src = in_proc("  var k = 1\n  k = 0 - k\n  let b: bool = k\n");
-    assert_eq!(found(&src), ["i8 (k) :9"]);
+    assert_eq!(found(&src), ["u8 (k) :9"]);
 }
 
-/// A literal written later counts too: 300 rules out `u8` and `i8`, and
-/// the step rules out `u16`.
+/// A literal written later counts too: 300 rules out `u8`, and the step
+/// keeps a `u16` (the hard line, Fifty-second round 1; it was an `i16`).
 #[test]
-fn question_230_a_later_literal_and_a_step_down_make_an_i16() {
+fn question_230_a_later_literal_and_a_step_down_make_a_u16() {
     let src = in_proc("  var k = 100\n  k = k - 1\n  k = 300\n  let b: bool = k\n");
-    assert_eq!(found(&src), ["i16 (k) :10"]);
+    assert_eq!(found(&src), ["u16 (k) :10"]);
 }
 
-/// Only a `u32` holds 4000000000, and `k - 1` on it is an `i32` (the
-/// checker's arithmetic stops at 32 bits), which a `u32` cannot hold: no
-/// type is consistent, D-ANNOTATION-NEEDED at the declaration, and
-/// nothing else.
+/// Only a `u32` holds 4000000000, and `k - 1` on a `u32` is a `u32` under
+/// the hard line (Fifty-second round 1), so the type is consistent and
+/// nothing is reported (this was D-ANNOTATION-NEEDED while the step was an
+/// `i32`).
 #[test]
-fn question_230_no_consistent_type_needs_an_annotation() {
+fn question_230_a_u32_counter_stepped_down_needs_no_annotation() {
     let ds = checked(&in_proc("  var k = 4000000000\n  k = k - 1\n  let j = k\n"));
     let got: Vec<String> = ds
         .iter()
@@ -452,20 +455,17 @@ fn question_230_no_consistent_type_needs_an_annotation() {
             )
         })
         .collect();
-    assert_eq!(
-        got,
-        [
-            "D-ANNOTATION-NEEDED: the type of k is not known here: no integer type holds every value assigned to k | write the type: var k: u32 = 4000000000, and cast each step: k = (k - 1) as u32 :7"
-        ]
-    );
+    assert_eq!(got, Vec::<String>::new());
+    let src = in_proc("  var k = 4000000000\n  k = k - 1\n  let b: bool = k\n");
+    assert_eq!(found(&src), ["u32 (k) :9"]);
 }
 
-/// `k - 1` on an `i32` is an `i32`: a step down from a value only an `i32`
-/// of the signed types holds is consistent, never an annotation.
+/// 70000 needs a `u32`, and `k - 1` keeps it (the hard line, Fifty-second
+/// round 1; it was an `i32`).
 #[test]
-fn question_230_a_large_counter_stepped_down_is_an_i32() {
+fn question_230_a_large_counter_stepped_down_is_a_u32() {
     let src = in_proc("  var k = 70000\n  k = k - 1\n  let b: bool = k\n");
-    assert_eq!(found(&src), ["i32 (k) :9"]);
+    assert_eq!(found(&src), ["u32 (k) :9"]);
 }
 
 /// A compound assignment computes in the place's type (04 §6): `k -= 1`
@@ -490,15 +490,15 @@ fn a_stepped_local_in_a_handler_is_typed_and_its_shadowing_told_once() {
 }
 
 /// Two locals of one name in sibling blocks: one's step does not type the
-/// other (the scan's identity rule): the first is a `u8`, the second, by
-/// question 230's ruling, an `i8` (it was untyped before the ruling, leaf
-/// `q7cxbM`).
+/// other (the scan's identity rule). Since the hard line (Fifty-second
+/// round 1) a step down keeps a `u8` too, so the second sibling is told
+/// apart by a literal only it writes: 300 makes it a `u16`.
 #[test]
 fn sibling_counters_are_apart() {
     let src = format!(
-        "{DECLS}task q() {{\n  race {{\n    var x = 0\n    x = x + 1\n    let b: bool = x\n  }} with {{\n    var x = 0\n    x = x - 1\n    let c: bool = x\n  }}\n}}\n"
+        "{DECLS}task q() {{\n  race {{\n    var x = 0\n    x = x + 1\n    let b: bool = x\n  }} with {{\n    var x = 0\n    x = x - 1\n    x = 300\n    let c: bool = x\n  }}\n}}\n"
     );
-    assert_eq!(found(&src), ["u8 (x) :10", "i8 (x) :14"]);
+    assert_eq!(found(&src), ["u8 (x) :10", "u16 (x) :15"]);
 }
 
 /// A clean program: counters stepped by themselves, used as counters.

@@ -1,15 +1,15 @@
 ```ldh failing 4:3
 var hp: u8 = 30
 
-proc strike(dmg: u8) {
-  hp = hp - dmg
+proc heal(total: u16) {
+  hp = total
 }
 ```
 
 ```ldh fixed
 var hp: u8 = 30
 
-proc strike(dmg: u8) {
-  hp = hp -| dmg
+proc heal(total: u16) {
+  hp = min(total, 255) as u8
 }
 ```

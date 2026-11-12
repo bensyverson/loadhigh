@@ -156,8 +156,8 @@ catalog! {
         [("operand", "hp"), ("ty", "u8"), ("wide", "i16")];
     Narrowing = "D-NARROWING", Never,
         "assigning {from} ({expr}) to {to} {what} {field} loses bits",
-        "write as {to} (interpreter-checked) or as! {to} (wraps); clamp first if it may be negative: max(0, …) as {to}",
-        [("from", "i16"), ("expr", "hp - d"), ("to", "u8"), ("what", "field"), ("field", "hp")];
+        "write as {to} (interpreter-checked) or as! {to} (wraps); clamp first if it may be out of range: {clamp} as {to}",
+        [("from", "u16"), ("expr", "total"), ("to", "u8"), ("what", "field"), ("field", "hp"), ("clamp", "min(total, 255)")];
     TypeMismatch = "D-TYPE-MISMATCH", Sometimes,
         "expected {want} in {place}, found {got} ({expr})",
         "convert it (as), or change the declaration",
@@ -188,10 +188,12 @@ catalog! {
         "let {name} is evaluated at compile time, so it cannot read {state} ({expr})",
         "read only literals, top-level lets and fns over them, or make it a var set at run time",
         [("name", "SWAY"), ("state", "var bend"), ("expr", "sway_at(i)")];
-    MixedWidth = "D-MIXED-WIDTH", Never,
-        "{a_ty} {a} with {b_ty} {b}: {b_ty} holds {range}",
-        "({a} as {b_ty}) {op} {b} (interpreter-checked), or use px",
-        [("a_ty", "u16"), ("a", "ticks"), ("b_ty", "fx"), ("b", "0.5"), ("range", "±127.996"), ("op", "*")];
+    MixedTypes = "D-MIXED-TYPES", Never,
+        "{expr} mixes {a_ty} {a} with {b_ty} {b}; two numbers that meet are one type",
+        "write {fix}",
+        [("expr", "hp - d"), ("a_ty", "u8"), ("a", "hp"), ("b_ty", "i8"), ("b", "d"), ("fix", "(hp as i16) - (d as i16)")],
+        also "{expr} gives {got}, and {place} is {article} {want}",
+        [("expr", "vel.x += pos.x"), ("got", "px"), ("place", "vel.x"), ("article", "an"), ("want", "fx"), ("fix", "vel.x += pos.x as fx (interpreter-checked)")];
     MatchNotExhaustive = "D-MATCH-NOT-EXHAUSTIVE", Always,
         "match on {ty} misses {missing}",
         "add the arms (fix inserts them with empty bodies)",
@@ -684,10 +686,6 @@ catalog! {
         "reg.{reg} is written at :{line} outside a raster band or asm; the raster schedule may overwrite it",
         "declare a band, raster NAME {target} { … }, or move the write into asm",
         [("reg", "scx"), ("line", "40"), ("target", "scroll.x")];
-    MixedU32 = "W-MIXED-U32", Never,
-        "{expr} mixes u32 {a} with {b_ty} {b}; the result is i32 and wraps past 2,147,483,647",
-        "convert one side first, {a} as i32 (interpreter-checked), or keep both unsigned",
-        [("expr", "ticks - lag"), ("a", "ticks"), ("b_ty", "i16"), ("b", "lag")];
     Unreachable = "W-UNREACHABLE", Never,
         "{stmt} at :{line} follows {exit} at :{exit_line} in the same block and never runs",
         "delete it, or move it before the {exit_kw}",

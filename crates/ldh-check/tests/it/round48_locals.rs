@@ -1,6 +1,7 @@
 //! Literal-only locals under rulings ▸ Forty-eighth round 1, 19 and 24
-//! (questions 210 and 211): a type the cap makes fit, a use before the
-//! assignment that widens the local, and `&x` against an `inout`.
+//! (questions 210 and 211): a type the cap makes fit (retired by the hard
+//! line, rulings ▸ Fifty-second round 1), a use before the assignment that
+//! widens the local, and `&x` against an `inout`.
 
 use ldh_diag::Diagnostic;
 
@@ -56,82 +57,35 @@ fn only_remedy(src: &str) -> String {
     ds[0].remedy.clone().unwrap_or_default()
 }
 
-// ---- item 24: a type the cap makes fit -------------------------------------------
+// ---- item 24: the cap, retired by the hard line --------------------------------
 
-/// `k * 2` widens at every width (u8 to u16, u16 to u32), and `u32` holds
-/// it only because nothing is wider: the local must be annotated.
+/// Item 24 made a product step that fit only by the 32-bit cap need a
+/// type; under the hard line (rulings ▸ Fifty-second round 1) `u8 * u8` is
+/// a `u8`, so every product step keeps the literal's type, the local on
+/// either side, squared, or under a further sum.
 #[test]
-fn a_product_step_that_fits_only_by_the_cap_needs_a_type() {
-    let src = in_proc("  var k = 1\n  k = k * 2\n");
-    let got = all(&src);
-    assert_eq!(got.len(), 1, "{got:#?}");
-    assert!(
-        got[0].starts_with("D-ANNOTATION-NEEDED: the type of k is not known here: ")
-            && got[0].ends_with(":11"),
-        "{got:#?}"
-    );
-}
-
-/// The remedy, followed, checks clean: the literal's own type, and the
-/// step as a compound assignment, which computes in the place's type.
-#[test]
-fn the_cap_remedy_checks_clean_when_followed() {
-    let src = in_proc("  var k = 1\n  k = k * 2\n");
-    let remedy = only_remedy(&src);
-    assert_eq!(
-        remedy,
-        "write the type: var k: u8 = 1, and write k = k * 2 as k *= 2"
-    );
-    clean(&in_proc("  var k: u8 = 1\n  k *= 2\n"));
-}
-
-/// A step with the local on the right of a product rewrites the same way.
-#[test]
-fn a_step_with_the_local_on_the_right_rewrites_to_a_compound() {
-    let src = in_proc("  var k = 1\n  k = 2 * k\n");
-    assert_eq!(
-        only_remedy(&src),
-        "write the type: var k: u8 = 1, and write k = 2 * k as k *= 2"
-    );
-}
-
-/// A step no compound assignment writes (`k * 2 + 1`) gets the type it
-/// would have had, now written, which checks clean.
-#[test]
-fn a_step_with_no_compound_form_names_the_capped_type() {
-    let src = in_proc("  var k = 1\n  k = k * 2 + 1\n");
-    assert_eq!(only_remedy(&src), "write the type: var k: u32 = 1");
-    clean(&in_proc("  var k: u32 = 1\n  k = k * 2 + 1\n"));
-}
-
-/// `k * k` is `k *= k`, which checks clean in the literal's type.
-#[test]
-fn a_square_rewrites_to_a_compound_too() {
-    let src = in_proc("  var k = 1\n  k = k * k\n");
-    assert_eq!(
-        only_remedy(&src),
-        "write the type: var k: u8 = 1, and write k = k * k as k *= k"
-    );
-    clean(&in_proc("  var k: u8 = 1\n  k *= k\n"));
+fn a_product_step_keeps_the_literals_type() {
+    for step in ["k * 2", "2 * k", "k * k", "k * 2 + 1"] {
+        let src = in_proc(&format!("  var k = 1\n  k = {step}\n  let b: bool = k\n"));
+        assert_eq!(found(&src), ["u8 (k) :13"], "{step}");
+    }
 }
 
 /// A sum does not widen, so a local whose literal needs a `u32` is one,
-/// as before (a pin: the cap is the product's, not the width's).
+/// as before (a pin).
 #[test]
 fn pin_a_u32_local_stepped_by_a_sum_is_a_u32() {
     let src = in_proc("  var k = 70000\n  k = k + 1\n  let b: bool = k\n");
     assert_eq!(found(&src), ["u32 (k) :13"]);
 }
 
-/// A local whose literal needs a `u32` and that is multiplied fits only by
-/// the cap too.
+/// A local whose literal needs a `u32` and that is multiplied stays a
+/// `u32` (the hard line, rulings ▸ Fifty-second round 1; it needed a type
+/// under item 24's cap).
 #[test]
-fn a_u32_local_multiplied_needs_a_type() {
-    let src = in_proc("  var k = 70000\n  k = k * 2\n");
-    assert_eq!(
-        only_remedy(&src),
-        "write the type: var k: u32 = 70000, and write k = k * 2 as k *= 2"
-    );
+fn a_u32_local_multiplied_stays_a_u32() {
+    let src = in_proc("  var k = 70000\n  k = k * 2\n  let b: bool = k\n");
+    assert_eq!(found(&src), ["u32 (k) :13"]);
 }
 
 // ---- item 19: a use before the widening assignment --------------------------------

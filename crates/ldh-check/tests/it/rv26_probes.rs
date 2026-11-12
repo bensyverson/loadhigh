@@ -398,8 +398,13 @@ proc q(r: foe_kinds.Row) {{
 /// stays untyped for the rest of the body. The common accumulator, `var
 /// total = 0; for x in xs { total = total + x }`, is silently untyped, so
 /// every later use of it is unchecked.
+///
+/// Since the hard line (rulings ▸ Fifty-second round 1 and 2) the local is
+/// its literal type, a `u8`, where its own write reads it, so `c + w` is
+/// D-MIXED-TYPES at the operator (no longer D-ANNOTATION-NEEDED at the
+/// declaration): the accumulator is still never silently untyped.
 #[test]
-fn a_local_read_in_its_own_widening_write_needs_a_type() {
+fn a_local_read_in_its_own_widening_write_is_mixed_types() {
     let src = "var w: u16 = 0
 var xs: u16[4] = [1, 2, 3, 4]
 proc a() {
@@ -413,10 +418,7 @@ proc t() {
   }
 }
 ";
-    assert_eq!(
-        codes(src),
-        ["D-ANNOTATION-NEEDED :4", "D-ANNOTATION-NEEDED :8"]
-    );
+    assert_eq!(codes(src), ["D-MIXED-TYPES :5", "D-MIXED-TYPES :10"]);
 }
 
 /// Soundness of the rest of question 211 and 210: a use after the widening

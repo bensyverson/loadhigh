@@ -107,10 +107,16 @@ fn not_on_fx_is_a_mismatch() {
     );
 }
 
+/// The hard line (rulings ▸ Fifty-second round 2): a bitwise operator
+/// takes one integer type; two are D-MIXED-TYPES until cast.
 #[test]
-fn integers_keep_the_common_type() {
+fn integers_keep_their_one_type() {
     clean("fn f(a: u8, b: u8) -> u8 {\n  return a & b\n}\n");
-    clean("fn f(a: u8, b: i8) -> i16 {\n  return a | b\n}\n");
+    assert_eq!(
+        names("fn f(a: u8, b: i8) -> i16 {\n  return a | b\n}\n"),
+        ["D-MIXED-TYPES :2:10 a | b mixes u8 a with i8 b; two numbers that meet are one type"]
+    );
+    clean("fn f(a: u8, b: i8) -> i16 {\n  return (a as i16) | (b as i16)\n}\n");
     clean("fn f(a: u8) -> u8 {\n  return ~a ^ 7\n}\n");
     clean("fn f(a: fx) -> i16 {\n  return (a as i16) & 7\n}\n");
 }
@@ -146,8 +152,18 @@ fn an_unknown_manifest_target_is_refused_at_its_value() {
 // ---- min, max, clamp, abs (ruling 3) -----------------------------------------
 
 #[test]
-fn clamp_takes_the_common_type_and_abs_its_operands() {
-    clean("fn f(v: i8, lo: i8, hi: u8) -> i16 {\n  return clamp(v, lo, hi)\n}\n");
+fn clamp_takes_one_type_and_abs_its_operands() {
+    // The hard line (rulings ▸ Fifty-second round 2): clamp's arguments are
+    // one type.
+    assert_eq!(
+        names("fn f(v: i8, lo: i8, hi: u8) -> i16 {\n  return clamp(v, lo, hi)\n}\n"),
+        [
+            "D-MIXED-TYPES :2:10 clamp(v, lo, hi) mixes i8 v with u8 hi; two numbers that meet are one type"
+        ]
+    );
+    clean(
+        "fn f(v: i8, lo: i8, hi: u8) -> i16 {\n  return clamp(v as i16, lo as i16, hi as i16)\n}\n",
+    );
     let got = names("fn f(v: i8) -> u8 {\n  let a: u8 = abs(v)\n  return a\n}\n");
     assert!(got.iter().any(|d| d.starts_with("D-NARROWING")), "{got:#?}");
 }

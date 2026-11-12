@@ -22,15 +22,17 @@ fn narrowing_names_what_the_place_is() {
         Code::Narrowing,
         at(),
         &[
-            ("from", "i16"),
-            ("expr", "hp - d"),
+            ("from", "u16"),
+            ("expr", "total"),
             ("to", "u8"),
             ("what", "var"),
             ("field", "hp"),
+            // The remedy's clamp is written per site since leaf `cl5jx3`.
+            ("clamp", "min(total, 255)"),
         ],
     )
     .unwrap();
-    assert_eq!(d.message, "assigning i16 (hp - d) to u8 var hp loses bits");
+    assert_eq!(d.message, "assigning u16 (total) to u8 var hp loses bits");
 }
 
 #[test]

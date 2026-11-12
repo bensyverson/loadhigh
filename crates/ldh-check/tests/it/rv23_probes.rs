@@ -142,32 +142,6 @@ fn indexes_of_one_map_array_in_one_callable_are_one_cause() {
 
 // ---- remedies --------------------------------------------------------------
 
-/// D-ANNOTATION-NEEDED for a stepped local no tried type holds (question
-/// 230) says `write the type: var k: u32 = 4000000000`; written, the step
-/// `k = k - 1` is then D-NARROWING, so following the remedy trades one
-/// error for another. A remedy should leave a program that checks.
-///
-/// Leaf `A0A2yv` changed how this probe follows the remedy: no type
-/// written on the declaration alone makes `k - 1` fit (`u32 - u32` is
-/// past the checker's `i32`), so the remedy now names the step's cast too,
-/// `…, and cast each step: k = (k - 1) as u32`, and the probe applies both
-/// parts.
-#[test]
-fn a_stepped_locals_annotation_example_checks_clean_when_written() {
-    let src = "proc h() {\n  var k = 4000000000\n  k = k - 1\n}\n";
-    let ds = checked(src);
-    assert_eq!(ds.len(), 1, "{:#?}", all(src));
-    let remedy = ds[0].remedy.clone().unwrap_or_default();
-    let example = remedy.trim_start_matches("write the type: ");
-    let (decl, step) = example
-        .split_once(", and cast each step: ")
-        .unwrap_or((example, "k = k - 1"));
-    let fixed = src
-        .replace("var k = 4000000000", decl)
-        .replace("k = k - 1", step);
-    clean(&fixed);
-}
-
 /// Review rv20 F6 made a declared name used as a color D-TYPE-MISMATCH
 /// because "saying it is not declared would be false" (palette_colors.rs).
 /// The same holds for a built-in callable: `rand is not declared` is false.
@@ -190,21 +164,21 @@ fn pin_a_steps_try_reports_nothing_of_its_own() {
 }
 
 /// A try must hold every literal the local is given (rulings ▸
-/// Forty-seventh round 4): from 0 and 200, stepped down, `k` skips `i8`,
-/// which holds 0 but not 200, and is `i16`. With steps_type's filter
-/// weakened to hold either bound, every test passed (rv23's mutation).
+/// Forty-seventh round 4): from -1 and 200, stepped down, `k` skips `u8`,
+/// which holds 200 but not -1, and `i8`, which holds -1 but not 200, and
+/// is `i16`. With steps_type's filter weakened to hold either bound, every
+/// test passed (rv23's mutation). Since the hard line (rulings ▸ Fifty-second
+/// round one) a step down keeps a `u8`, so the literals here take in -1, which
+/// rules out `u8` (they were 0 and 200, and the step ruled it out).
 #[test]
 fn pin_a_try_holds_both_ends_of_the_literals() {
-    let src = "var w: i16 = 0\nproc p() {\n  var k = 0\n  k = 200\n  k = k - 1\n  w = k\n}\n";
+    let src =
+        "var w: i16 = 0\nproc p() {\n  var k = 0\n  k = 200\n  k = -1\n  k = k - 1\n  w = k\n}\n";
     clean(src);
     let narrow = src.replace("var w: i16", "var w: i8");
     assert_eq!(
         all(&narrow),
-        [
-            // Since leaf `RZoSi3` (rulings ▸ Forty-ninth round 1).
-            "W-WIDENED-LOCAL: k is inferred as i16, not the u8 its literals give, because of k = k - 1 at :5 :3",
-            "D-NARROWING: assigning i16 (k) to i8 var w loses bits :6"
-        ]
+        ["D-NARROWING: assigning i16 (k) to i8 var w loses bits :7"]
     );
 }
 

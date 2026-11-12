@@ -62,27 +62,31 @@ fn prog(body: &str) -> String {
 
 // ---- 18: templates --------------------------------------------------------
 
+// A u8 difference is a u8 under the hard line (rulings ▸ Fifty-second
+// round 1), so these narrow a u16 into the u8.
+
 #[test]
 fn narrowing_into_a_program_wide_var_says_var() {
-    let src = "var hp: u8 = 0\nproc f(d: u8) {\n  hp = hp - d\n}\n";
+    let src = "var hp: u8 = 0\nproc f(d: u16) {\n  hp = d - 1\n}\n";
     let d = one(src, "D-NARROWING");
-    assert_eq!(d.message, "assigning i16 (hp - d) to u8 var hp loses bits");
+    assert_eq!(d.message, "assigning u16 (d - 1) to u8 var hp loses bits");
 }
 
 #[test]
 fn narrowing_into_a_local_says_local() {
-    let src = "proc f(d: u8) {\n  var x: u8 = 0\n  x = x - d\n}\n";
+    let src = "proc f(d: u16) {\n  var x: u8 = 0\n  x = d - 1\n}\n";
     let d = one(src, "D-NARROWING");
-    assert_eq!(d.message, "assigning i16 (x - d) to u8 local x loses bits");
+    assert_eq!(d.message, "assigning u16 (d - 1) to u8 local x loses bits");
 }
 
 #[test]
 fn narrowing_into_a_field_says_field() {
-    let src = "actor A 8x8 {\n  hp: u8 = 3\n  on press a {\n    hp = hp - hp\n  }\n}\n";
+    let src =
+        "actor A 8x8 {\n  hp: u8 = 3\n  big: u16 = 0\n  on press a {\n    hp = big - 1\n  }\n}\n";
     let d = one(src, "D-NARROWING");
     assert_eq!(
         d.message,
-        "assigning i16 (hp - hp) to u8 field hp loses bits"
+        "assigning u16 (big - 1) to u8 field hp loses bits"
     );
 }
 

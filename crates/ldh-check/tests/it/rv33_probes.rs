@@ -226,7 +226,10 @@ fn a_complement_beside_a_typed_partner_flips_in_its_type() {
         let body = format!("proc p() {{\n  {stmt}\n}}\n");
         assert_eq!(shown(&body), Vec::<String>::new(), "{stmt}");
     }
-    assert!(has("proc p() {\n  g = n & ~300\n}\n", "D-NARROWING"));
+    // Exact, -301 is no `u8`: D-LITERAL-RANGE beside its typed partner
+    // since the hard line (rulings ▸ Fifty-second round 1; it was widened
+    // and then D-NARROWING into `g`).
+    assert!(has("proc p() {\n  g = n & ~300\n}\n", "D-LITERAL-RANGE"));
     // A shift's literal still needs its type written; a literal partner
     // keeps it exact.
     assert!(has("proc p() {\n  g = ~0 << n\n}\n", "D-ANNOTATION-NEEDED"));

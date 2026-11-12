@@ -19,6 +19,10 @@ const EXAMPLES: &[(&str, &str)] = &[
         include_str!("../text/codes/D-LOOP-UNBOUNDED.md"),
     ),
     ("D-NARROWING", include_str!("../text/codes/D-NARROWING.md")),
+    (
+        "D-MIXED-TYPES",
+        include_str!("../text/codes/D-MIXED-TYPES.md"),
+    ),
     ("D-ARG-ORDER", include_str!("../text/codes/D-ARG-ORDER.md")),
     ("D-ARG-TWICE", include_str!("../text/codes/D-ARG-TWICE.md")),
     (

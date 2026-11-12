@@ -15,6 +15,8 @@
 
 use std::collections::HashMap;
 
+use ldh_diag::Code;
+
 use ldh_syntax::Parse;
 use ldh_syntax::ast::{BinOp, Expr, ItemKind, LitKind, NameRef, Node, UnOp};
 
@@ -32,11 +34,17 @@ use crate::ty::{IntTy, Ty, arith, shift};
 struct Value {
     v: i64,
     ty: Option<IntTy>,
+    /// An operation in it overflowed its typed result (question 401).
+    overflow: bool,
 }
 
 impl Value {
     fn lit(v: i64) -> Value {
-        Value { v, ty: None }
+        Value {
+            v,
+            ty: None,
+            overflow: false,
+        }
     }
 
     /// As the checker types it: a literal, or its integer type.
@@ -65,6 +73,7 @@ fn typed(v: i64, t: Ty) -> Option<Value> {
         Ty::Int(t) => Some(Value {
             v: wrap(v, t),
             ty: Some(t),
+            overflow: false,
         }),
         _ => None,
     }
@@ -76,13 +85,31 @@ fn typed(v: i64, t: Ty) -> Option<Value> {
 #[derive(Default)]
 pub(crate) struct ConstValues<'a> {
     // The box is for the frame's size, not the heap.
-    #[allow(clippy::box_collection)]
-    values: Box<HashMap<&'a str, Value>>,
+    maps: Box<Maps<'a>>,
+}
+
+#[derive(Default)]
+struct Maps<'a> {
+    values: HashMap<&'a str, Value>,
+    /// The untyped `let`s of integer literals, each its literal at each use
+    /// (rulings ▸ Fifty-second round 4 (8), question 380 (a)); a typed
+    /// `let`'s value has its type, and a fixed-point zero, held as 0, is no
+    /// integer literal.
+    literal: std::collections::HashSet<&'a str>,
 }
 
 impl ConstValues<'_> {
     fn value(&self, name: &str) -> Option<Value> {
-        self.values.get(name).copied()
+        self.maps.values.get(name).copied()
+    }
+
+    /// The value of `name`, an untyped top-level `let` of integer literals
+    /// the checker folds; None for any other.
+    pub(crate) fn literal(&self, name: &str) -> Option<i64> {
+        if !self.maps.literal.contains(name) {
+            return None;
+        }
+        self.value(name).filter(|v| v.ty.is_none()).map(|v| v.v)
     }
 }
 
@@ -165,9 +192,17 @@ fn fold<'a>(
                             Some(Value {
                                 v: exact.clamp(it.min(), it.max()),
                                 ty: Some(it),
+                                overflow: x.overflow || y.overflow,
                             })
                         }
-                        (t, _) => typed(crate::ty::fold(a, x.v, y.v)?, t),
+                        (t, _) => {
+                            let exact = crate::ty::fold(a, x.v, y.v)?;
+                            let mut r = typed(exact, t)?;
+                            let checked =
+                                matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div);
+                            r.overflow = x.overflow || y.overflow || (checked && r.v != exact);
+                            Some(r)
+                        }
                     }
                 }
             }
@@ -204,6 +239,7 @@ fn let_value<'a>(
         Some(t) => Some(Value {
             v: wrap(v.v, t),
             ty: Some(t),
+            overflow: v.overflow,
         }),
         None => Some(v),
     }
@@ -284,17 +320,74 @@ pub(crate) fn index(files: &[Parse]) -> ConstValues<'_> {
                 let look = |r: NameRef<'_>| r.name().and_then(|w| values.get(w.text).copied());
                 let_value(lets[name], types.get(name).copied(), &look)
             };
-            if let Some(v) = v {
+            // A value that overflowed is reported at its `let` (question
+            // 401) and is no constant: its uses judge nothing by it, so one
+            // cause draws one diagnostic.
+            if let Some(v) = v.filter(|v| !v.overflow) {
                 values.insert(name, v);
             }
         }
     }
+    let literal = lets
+        .iter()
+        .filter(|(name, init)| {
+            !types.contains_key(*name) && !matches!(literal(**init, false), Some(Lit::Fixed(..)))
+        })
+        .map(|(name, _)| *name)
+        .collect();
     ConstValues {
-        values: Box::new(values),
+        maps: Box::new(Maps { values, literal }),
     }
 }
 
 impl<'a> Checker<'a, '_> {
+    /// The type top-level `let` `name` has where it is read: its written
+    /// type, or, untyped and folded from integer literals, its literal,
+    /// which adapts as a literal does (rulings ▸ Fifty-second round 4 (8),
+    /// question 380 (a)).
+    #[inline(never)]
+    pub(crate) fn const_type(&self, name: &str) -> Ty {
+        match self.syms.global(name) {
+            Some(Ty::Unknown) | None => self.consts.literal(name).map_or(Ty::Unknown, Ty::IntLit),
+            Some(t) => t.clone(),
+        }
+    }
+
+    /// D-LITERAL-RANGE at `init`, top-level `let` `name`'s initializer,
+    /// where an integer `+`, `-`, `*` or `/` the checker folds there does
+    /// not fit its type (question 401, provisional: the run would stop at
+    /// its first read). `let B: u8 = A + A` with `A: u8 = 200`.
+    #[inline(never)]
+    pub(crate) fn constant_overflow(&mut self, init: Expr<'a>, name: &str) {
+        let Some(Value {
+            ty: Some(t),
+            overflow: true,
+            ..
+        }) = self.typed_const_value(init)
+        else {
+            return;
+        };
+        let place = format!("let {name}");
+        let (max, ty) = (t.max().to_string(), t.to_string());
+        let (start, end) = init.syntax().range();
+        let d = self
+            .diagnostic(
+                Code::LiteralRange,
+                start,
+                end,
+                &[
+                    ("value", init.syntax().text().trim()),
+                    ("ty", &ty),
+                    ("max", &max),
+                    ("place", &place),
+                ],
+            )
+            .with_remedy(format!(
+                "use smaller values, or cast the operands to a wider type than {ty} first"
+            ));
+        self.out.diags.push(d);
+    }
+
     /// The value of `e` where it is made of integer literals and top-level
     /// `let`s the checker folds (a name the walk resolved to one), or None.
     #[inline(never)]

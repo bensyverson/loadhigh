@@ -457,7 +457,7 @@ task act(who: party.Index, a: Action) -> bool {
 
 task enemy_attack(f: foes.Index) {
   let n = living_party_count()
-  let r = rand(0, (n - 1) as u8)   // n >= 1 here; as u8 while the checker still widens u8 - 1 (S4(2) T :454)
+  let r = rand(0, n - 1)   // n >= 1 here, so n - 1 cannot underflow (S4(2) T :454)
   let t = nth_living_member(r)
   await msg("{foes[f].name} attacks!")
   let r2 = rand(0, foes[f].atk / 4)

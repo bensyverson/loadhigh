@@ -59,7 +59,7 @@ proc show(cars: pool Rival, v: View) {       // place each rival on the road, or
     } else {
       let row = ROW_OF[g as u8]
       let y = line_of(row, v.tilt)
-      let mid = road_mid(v, y) + div64(((c.lane as i16) * ((row as i16) + 1)) as i16)
+      let mid = road_mid(v, y) + div64((c.lane as i16) * ((row as i16) + 1))
       c.pos = (mid - ((WIDTH[size(row)] / 2) as i16), y - 15)
       c.visible = true
     }

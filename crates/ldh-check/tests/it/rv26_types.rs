@@ -148,15 +148,16 @@ table foe_kinds: Foe (hp, atk) {
 
 // ---- F4: a literal-only local read in its own widening write ---------------
 
-/// The message names the write, and the remedy the type it widens to.
+/// Since the hard line (rulings ▸ Fifty-second round 1 and 2) the local is
+/// its literal type, a `u8`, in its own write, so the write is
+/// D-MIXED-TYPES naming both types (it was D-ANNOTATION-NEEDED naming the
+/// write and the type it widened to).
 #[test]
-fn a_self_widening_write_names_its_type() {
+fn a_self_widening_write_mixes_the_locals_literal_type() {
     let src = "var w: u16 = 0\nproc a() {\n  var c = 0\n  c = c + w\n}\n";
     assert_eq!(
         all(src),
-        [
-            "D-ANNOTATION-NEEDED: the type of c is not known here: c is used before c = c + w makes it u16 :3"
-        ]
+        ["D-MIXED-TYPES: c + w mixes u8 c with u16 w; two numbers that meet are one type :4"]
     );
 }
 

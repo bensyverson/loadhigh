@@ -38,6 +38,7 @@ impl<'a> Checker<'a, '_> {
                 return;
             }
             self.compound_constant(a, op, &target, &v);
+            self.compound_types(a, op, &target, &v);
             if binary::is_bitwise(op) || op == BinOp::Rem {
                 let op_text =
                     a.0.tokens()
@@ -333,37 +334,17 @@ impl<'a> Checker<'a, '_> {
             }
             (Ty::Int(t), Ty::Int(f)) if !f.fits_in(*t) => {
                 let (from, to) = (f.to_string(), t.to_string());
-                self.narrowing(stmt, &from, &to, lit, what, name);
+                let clamp = crate::narrowing::int_clamp(lit.trim(), *f, *t);
+                self.narrowing(stmt, (&from, &to), lit, what, name, &clamp);
             }
-            (Ty::Fx, Ty::Px) => self.narrowing(stmt, "px", "fx", lit, what, name),
+            (Ty::Fx, Ty::Px) => {
+                let clamp = format!("clamp({}, -128, 127)", lit.trim());
+                self.narrowing(stmt, ("px", "fx"), lit, what, name, &clamp)
+            }
             _ => {
                 self.check_mismatch(target, found, e, &format!("{what} {name}"));
             }
         }
-    }
-
-    fn narrowing(
-        &mut self,
-        stmt: Node<'a>,
-        from: &str,
-        to: &str,
-        expr: &str,
-        what: &str,
-        name: &str,
-    ) {
-        let (start, end) = stmt.range();
-        self.report(
-            Code::Narrowing,
-            start,
-            end,
-            &[
-                ("from", from),
-                ("expr", expr),
-                ("to", to),
-                ("what", what),
-                ("field", name),
-            ],
-        );
     }
 
     fn inexact(&mut self, at: Node<'a>, lit: &str, ty: &str, v: &Fixed) {

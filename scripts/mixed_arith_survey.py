@@ -36,7 +36,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INT_TYPES = {"u8": (False, 8), "i8": (True, 8), "u16": (False, 16),
              "i16": (True, 16), "u32": (False, 32), "i32": (True, 32)}
 FIXED = {"fx", "px"}
-VECTOR_COMPONENT = {"v2": "px", "vel2": "fx", "Dir": "i8"}
+# A `Dir` is a unit `v2` in arithmetic (question 402 (a)).
+VECTOR_COMPONENT = {"v2": "px", "vel2": "fx", "Dir": "px"}
 ARITH_OPS = {"+", "-", "*", "/", "%", "+|", "-|", "&", "|", "^"}
 # Rows whose operands are two different typed numbers: what the hard line refuses.
 MIXED_ROWS = ("signedness", "width", "int-fixed", "fx-px")

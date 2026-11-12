@@ -23,7 +23,7 @@ ldh help <CODE> shows one code's page:
   D-ARG-TWICE                      error    {callee}: {param} is passed twice
   D-ARRAY-RULE-NOT-FILL            error    an array rule outside a top-level let is a fill, so it cannot use {what} ({expr})
   D-LET-NOT-CONSTANT               error    let {name} is evaluated at compile time, so it cannot read {state} ({expr})
-  D-MIXED-WIDTH                    error    {a_ty} {a} with {b_ty} {b}: {b_ty} holds {range}
+  D-MIXED-TYPES                    error    {expr} mixes {a_ty} {a} with {b_ty} {b}; two numbers that meet are one type
   D-MATCH-NOT-EXHAUSTIVE           error    match on {ty} misses {missing}
   D-PATTERN-MISSING-PAYLOAD        error    pattern {written} matches no value: {ty}.{variant} carries a payload ({payload})
   D-BARE-MEMBER                    error    {name} is a {what} of {ty}, written .{name}; a bare name is never a member or variant
@@ -136,7 +136,6 @@ ldh help <CODE> shows one code's page:
   W-OAM-OVERSUBSCRIBED             warning  scene {scene} can show {count} objects at once ({sum}); OAM holds 40
   W-CYCLE-KEEP-LINE                warning  scene {scene} keeps {count} objects ({sum}); a line shows 10, so a kept sprite can still drop out
   W-RAW-REGISTER                   warning  reg.{reg} is written at :{line} outside a raster band or asm; the raster schedule may overwrite it
-  W-MIXED-U32                      warning  {expr} mixes u32 {a} with {b_ty} {b}; the result is i32 and wraps past 2,147,483,647
   W-UNREACHABLE                    warning  {stmt} at :{line} follows {exit} at :{exit_line} in the same block and never runs
   W-PALETTE-COLORS-MERGE           warning  palette {palette}: {a} and {b} are one color in RGB555, which keeps each channel's top 5 bits
   W-SCENE-INHERITS-SCREEN          warning  scene {scene} has no map and writes no background in its first tick, so it shows what the previous scene left

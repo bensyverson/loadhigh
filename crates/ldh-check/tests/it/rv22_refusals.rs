@@ -166,7 +166,9 @@ fn comparisons_whose_literal_fits_stay_clean() {
         ("var w: u8 = 7", "0 == w"),
         ("var i: i8 = 1", "i < -1"),
         ("var x: u16 = 7", "x < 300"),
-        ("var w: u8 = 7", "w + 256 > 300"),
+        // A sum widened by its written cast: `w + 256` itself is
+        // D-LITERAL-RANGE since the hard line (Fifty-second round 1).
+        ("var w: u8 = 7", "(w as u16) + 256 > 300"),
         ("var f: fx = 1.0", "f < 100"),
         ("", "300 > 256"),
     ] {
@@ -259,11 +261,14 @@ fn a_scalar_minus_a_vector_is_a_mismatch_at_the_scalar() {
     }
 }
 
+/// A typed integer scalar scales a vector through its cast to `px`: `s * p`
+/// with `s: u8` is D-MIXED-TYPES since the hard line (rulings ▸
+/// Fifty-second round 3; hard_line.rs).
 #[test]
 fn vector_sums_and_a_scalar_times_a_vector_stay_clean() {
     for stmt in [
         "q = 3 * p",
-        "q = s * p",
+        "q = (s as px) * p",
         "q = p - p",
         "q = p - (1, 1)",
         "q = (1, 1) - p",

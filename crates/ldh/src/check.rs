@@ -74,7 +74,9 @@ mod tests {
     use super::*;
     use ldh_check::{CheckOptions, check_sources};
 
-    const TYPE_ERROR: &str = "var hp: u8 = 30\nproc strike(dmg: u8) {\n  hp = hp - dmg\n}\n";
+    // A wider value stored narrower: `hp - dmg` on two `u8`s is a `u8` under
+    // the hard line (rulings ▸ Fifty-second round 1), so it no longer narrows.
+    const TYPE_ERROR: &str = "var hp: u8 = 30\nproc heal(total: u16) {\n  hp = total\n}\n";
 
     fn checked(text: &str) -> (SourcesReport, Vec<FileRev>) {
         let sources = [SourceFile {

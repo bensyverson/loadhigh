@@ -126,15 +126,16 @@ fn guard_integer_boundaries() {
 }
 
 #[test]
-fn guard_u8_minus_literal_widens() {
-    // 04 §6: the literal takes u8, and u8 - u8 is i16.
+fn guard_u8_minus_literal_stays_u8() {
+    // 04 §6, the hard line (rulings ▸ Fifty-second round 1): the literal
+    // takes u8, and u8 - u8 is u8; one past u8 is out of range.
+    clean("var hp: u8 = 1\nproc f() {\n  hp = hp - 1\n  hp = hp + 1\n  hp -= 1\n}\n");
     expect(
-        "var hp: u8 = 1\nproc f() {\n  hp = hp - 1\n}\n",
-        "D-NARROWING",
+        "var hp: u8 = 1\nproc f() {\n  hp = hp - 256\n}\n",
+        "D-LITERAL-RANGE",
         3,
-        3,
+        13,
     );
-    clean("var hp: u8 = 1\nproc f() {\n  hp = hp + 1\n  hp -= 1\n}\n");
 }
 
 // ---- scopes --------------------------------------------------------------

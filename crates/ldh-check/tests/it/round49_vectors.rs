@@ -1,8 +1,10 @@
 //! Leaf `RZoSi3`, rulings ▸ Forty-ninth round 21 (question 302): a vector
 //! with a scalar is typed by 04 §6's row. `v2 * s`, `s * v2` and `v2 / s`
 //! are a `v2`, the same for `vel2`, each component by the scalar row with
-//! `s` (D-MIXED-WIDTH where that row is an error); `Dir * s` is a `v2`
-//! whose components take `s`'s row with an `i8`. A scalar before a vector
+//! `s`; `Dir * s` is a `v2` whose components take `s`'s row with a `px`.
+//! Under the hard line (rulings ▸ Fifty-second round 3) an integer `s`
+//! beside the vector's component is D-MIXED-TYPES, so a literal, an `fx`,
+//! a `px` or a written cast scales one. A scalar before a vector
 //! under `/` or `-` stays D-TYPE-MISMATCH (rv22_refusals.rs).
 
 fn parse_ok(src: &str) -> ldh_syntax::Parse {
@@ -47,8 +49,17 @@ fn type_of(e: &str) -> String {
 #[test]
 fn a_v2_times_or_over_a_scalar_is_a_v2() {
     for e in [
-        "p * 2", "2 * p", "p / 2", "p * s", "s * p", "p / s", "p * i", "p * f", "p * x", "p * 1.5",
+        "p * 2",
+        "2 * p",
+        "p / 2",
+        "p * f",
+        "p * x",
+        "p * 1.5",
         "p / 0.5",
+        "p * (s as px)",
+        "(s as px) * p",
+        "p / (s as px)",
+        "p * (i as px)",
     ] {
         assert_eq!(type_of(e), "v2", "{e}");
     }
@@ -57,16 +68,30 @@ fn a_v2_times_or_over_a_scalar_is_a_v2() {
 #[test]
 fn a_vel2_times_or_over_a_scalar_is_a_vel2() {
     for e in [
-        "v * 2", "2 * v", "v / 2", "v * i", "i * v", "v / i", "v * f", "v * 0.5",
+        "v * 2",
+        "2 * v",
+        "v / 2",
+        "v * f",
+        "v * 0.5",
+        "v * (i as fx)",
+        "(i as fx) * v",
+        "v / (i as fx)",
     ] {
         assert_eq!(type_of(e), "vel2", "{e}");
     }
 }
 
+/// Question 402 (a): `Dir` is a unit `v2`, so an integer scales it only
+/// through its cast to `px`.
 #[test]
 fn a_dir_times_a_scalar_is_a_v2() {
     for e in [
-        "d * 16", "16 * d", "d * s", "s * d", "d * w", "d * f", "d * x",
+        "d * 16",
+        "16 * d",
+        "d * f",
+        "d * x",
+        "d * (s as px)",
+        "(w as px) * d",
     ] {
         assert_eq!(type_of(e), "v2", "{e}");
     }
@@ -77,38 +102,38 @@ fn a_dir_times_a_scalar_is_a_v2() {
 fn a_position_plus_a_scaled_direction_is_a_v2() {
     assert_eq!(type_of("p + d * 16"), "v2");
     clean("let q: v2 = p + d * 16");
-    clean("var q: v2 = p\n  q = q + d * s");
+    clean("var q: v2 = p\n  q = q + d * (s as px)");
     clean("let q: vel2 = v * 2 + v / 4");
 }
 
-/// A component's row is an error where an integer too wide for the
-/// component's fixed point meets it: `fx` holds ±127.996, so a `u8` scales
-/// no `vel2`, and `px` holds ±32,767.996, so a `u16` scales no `v2`.
+/// The hard line (rulings ▸ Fifty-second round 3): an integer scaling a
+/// vector meets the vector's component, an `fx` or a `px`, and is
+/// D-MIXED-TYPES at every width; question 302's per-row error (a `u8`
+/// beside `fx`, a `u16` beside `px`) is now every integer's.
 #[test]
-fn a_component_whose_row_is_an_error_is_mixed_width() {
-    assert_eq!(
-        report(&proc_body("let q: vel2 = v * s")),
-        ["D-MIXED-WIDTH u8 s with fx v: fx holds ±127.996"]
-    );
-    assert_eq!(
-        report(&proc_body("let q: v2 = p / w")),
-        ["D-MIXED-WIDTH u16 w with px p: px holds ±32,767.996"]
-    );
-    assert_eq!(
-        report(&proc_body("let q: v2 = w * p")),
-        ["D-MIXED-WIDTH u16 w with px p: px holds ±32,767.996"]
-    );
+fn an_integer_scaling_a_vector_is_mixed() {
+    for (body, want) in [
+        ("let q: vel2 = v * s", "v * s mixes vel2 v with u8 s"),
+        ("let q: vel2 = v * i", "v * i mixes vel2 v with i8 i"),
+        ("let q: v2 = p / w", "p / w mixes v2 p with u16 w"),
+        ("let q: v2 = w * p", "w * p mixes u16 w with v2 p"),
+        ("let q: v2 = p * s", "p * s mixes v2 p with u8 s"),
+        ("let q: v2 = d * s", "d * s mixes Dir d with u8 s"),
+    ] {
+        let want = format!("D-MIXED-TYPES {want}; two numbers that meet are one type");
+        assert_eq!(report(&proc_body(body)), [want], "{body}");
+    }
 }
 
 /// The remedy keeps the vector where it stands and casts the integer.
 #[test]
-fn a_mixed_width_vector_keeps_its_operands_in_place() {
+fn a_mixed_vector_keeps_its_operands_in_place() {
     let src = proc_body("let q: vel2 = v * s");
     let d = ldh_check::check(&[parse_ok(&src)]).diagnostics;
     assert_eq!(d.len(), 1);
     assert_eq!(
         d[0].remedy.as_deref(),
-        Some("v * (s as fx) (interpreter-checked), or use px")
+        Some("write v * (s as fx) (interpreter-checked), or use px")
     );
 }
 

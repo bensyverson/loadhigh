@@ -415,8 +415,8 @@ proc face(mover: Gridded, dir: Dir) {
 
 task slide(mover: Gridded, dir: Dir, frames: u8, shoved: Pushable?) {
   if frames == 0 {                           // no animation: arrive at once
-    mover.pos += dir * cell_px(1)
-    if let s = shoved { s.pos += dir * cell_px(1) }
+    mover.pos += dir * (cell_px(1) as px)
+    if let s = shoved { s.pos += dir * (cell_px(1) as px) }
     return
   }
   var i: u8 = 0
@@ -424,7 +424,7 @@ task slide(mover: Gridded, dir: Dir, frames: u8, shoved: Pushable?) {
   while i < frames max 1 {                   // a task's `max` counts since the last wait (rulings ▸ Sixth round 3)
     i += 1
     let next = slide_px(i, frames)
-    let d_px = dir * (next - done)           // a step, not a target: an undo mid-slide composes
+    let d_px = dir * ((next - done) as px)   // a step, not a target: an undo mid-slide composes
     mover.pos += d_px
     if let s = shoved { s.pos += d_px }      // narrowed again after every wait: a killed crate reads as none
     done = next
@@ -470,7 +470,7 @@ fn slide_px(i: u8, n: u8) -> i16 {           // pixels covered after tick i of n
 **Typing notes** (parts 3 and 4 as written):
 
 - *Cells are `i8`, as `Cell` declares.* `c.y - 1` is `i8 - i8`, which stays `i8`, as every operation keeps its operands' type (04 §6); it overflows, which stops the interpreter, only for a cell 128 off the map. Each widening is written: `c.x as i16` (exact), and `(to.x as i16) - (from.x as i16)` is `i16`, so a difference of two cells cannot wrap.
-- *Pixels.* `n << CELL_SHIFT` keeps `i16` (PG-3) and is at most 255 × 16 = 4,080. `mover.pos.x += cell_px(…) as px` casts the `i16` to `px`, exact (an integer meeting `px` is cast, 04 §6). `dir * (i16)` is `Dir` as a unit `v2` times an integer, the `px × int` row, exact, and `mover.pos += (v2)` computes in `v2`. `slide_px`: `(i as u16) << 4` is at most 4,080, `/ (n as u16)` truncates in `u16`, and the closing `as i16` is an interpreter-checked narrowing that cannot fail (the value is at most 16). `slide_px(n, n)` is exactly 16 for every `n` from 1 to 255, so a slide always ends on the cell. No multiply appears, so no `i32` arises; no built-in with unstated types (G-8) is used.
+- *Pixels.* `n << CELL_SHIFT` keeps `i16` (PG-3) and is at most 255 × 16 = 4,080. `mover.pos.x += cell_px(…) as px` casts the `i16` to `px`, exact (an integer meeting `px` is cast, 04 §6). `dir * (… as px)` is `Dir` as a unit `v2` times a `px`, exact: the `i16` is cast to `px` first, since `Dir` follows the `v2` row and an integer meets `px` only through a cast ([question 402](11-open-questions.md) (a), built by leaf `cl5jx3`, which wrote these casts; `dir * (i16)` checked clean before), and `mover.pos += (v2)` computes in `v2`. `slide_px`: `(i as u16) << 4` is at most 4,080, `/ (n as u16)` truncates in `u16`, and the closing `as i16` is an interpreter-checked narrowing that cannot fail (the value is at most 16). `slide_px(n, n)` is exactly 16 for every `n` from 1 to 255, so a slide always ends on the cell. No multiply appears, so no `i32` arises; no built-in with unstated types (G-8) is used.
 - *Equality.* Cells are compared with `==`, field by field (G-2, ruled; **Revision 4:** a `fn same(a, b)` stood in for it while G-2 was open). `dir == Dir.left` is enum equality, a `bool` assigned to `flip`.
 - *Callables and effects.* `push`, `place` and `face` write actor fields through actor parameters (writable without `&`, rulings ▸ Fourth round 1), so they are `proc`s and never wait; `slide` waits, so it is a `task` and takes no `inout`; the queries only read, so they are `fn`s, and `at` returns a reference, which is not a write. Every proc call is a statement; `blocked(…) || pushable_at(…) || blocking_at(…)` calls only `fn`s, so D-PROC-IN-EXPRESSION cannot arise. `push` returns `p`, a `Pushable` upcast to `Pushable?`, which is not a write; `slide` holds `shoved: Pushable?` across its waits and narrows it again after each one, so a crate killed mid-slide is `none` and nothing is written through it.
 - *Exclusivity.* `push` reads and writes `cell` through `mover`, reads and writes every `Pushable.cell`, and reads every `Blocking.cell`, so a caller's mover may be of neither a `Pushable` nor a `Blocking` kind (05's rule above; both corpus heroes pass). **Checked against 03's exclusivity rule, GG-6's ruling holds:** `push` never walks `Gridded`, which would read `cell` on the mover's own kind through a second path and overlap the mover argument by 03's letter (D-EXCLUSIVITY); it walks `Blocking`, a set the mover's kind is outside of, so the overlap check passes statically. **The price, stated plainly:** "can block" and "can be moved by `push`" are disjoint sets of kinds. An NPC that is `Blocking` cannot itself be passed to `push` as a mover, and so two grid movers cannot block each other through `push`; an NPC that walks must move by its own code, or by a second kernel call over a protocol that excludes the hero. No edition-1 game meets this (Sokoban's crates are `Pushable`, the RPG has no NPC on the grid), and the top-down's NPCs are paper. A kind that conforms to both `Pushable` and `Blocking` blocks, since `blocking_at` is tested first. `slide(h, d, 8, shoved)` passes a `Hero` and a `Pushable?` side by side; they cannot be the same actor, because `Hero` is not a `Pushable` kind, which is a static fact. `place(c, one)` passes one actor beside a value. `at`, `pushable_at` and `blocking_at` take no actor and only read. No protocol marks `cell` with `let`, since `push` writes it.

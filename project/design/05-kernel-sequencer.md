@@ -452,7 +452,7 @@ fn period_at(step: u16) -> u16 {             // step: 256ths of a semitone above
   let a = PERIODS[n]
   if f == 0 { return a }
   let gap = (PERIODS[n + 1] -| a) as u8      // at most 113
-  return a + ((((gap as u16) * (f as u16)) >> 8) as u16)
+  return a + (((gap as u16) * (f as u16)) >> 8)
 }
 
 fn pulse_period(p: u16) -> u16 { return period_at(p -| (12 << 8)) }   // a pulse voice starts at C2
@@ -490,7 +490,7 @@ proc sweep(s: Sweep) {                       // pulse one's; kept until changed,
 proc wave(level: Level, p: u16, length: u8 = 0) {
   let per = wave_period(p)
   image[WV] = 0x80
-  image[WV + 1] = (0 -% length) as! u8
+  image[WV + 1] = 0 -% length
   image[WV + 2] = (level as u8) << 5
   image[WV + 3] = (per & 255) as u8
   image[WV + 4] = ((per >> 8) as u8) | length_bit(length)
@@ -565,7 +565,7 @@ The marks are then idle. The handoff is in two halves so that neither executor s
 
 ### Typing notes
 
-- *Widths.* `-|` keeps its operands' type (04 §6), so `64 -| min(t.length, 64)`, `59 -| r` and `PERIODS[n + 1] -| a` stay unsigned and stop at 0 where `-` would overflow, which stops the interpreter (04 §6). `(gap as u16) * (f as u16)` is taken in `u16`, at most 113 × 255, since a `u8` product would overflow; adding `a` stays `u16`, and the `as u16` round the shifted product only satisfies the checker's old rows, which still widen a product to `u32` (leaf `cl5jx3`). `(0 -% length) as! u8` is 256 − length on purpose, the wave voice's length counter, a wrap written `-%`; its `as! u8` is for the old rows too, which widen the difference to `i16`.
+- *Widths.* `-|` keeps its operands' type (04 §6), so `64 -| min(t.length, 64)`, `59 -| r` and `PERIODS[n + 1] -| a` stay unsigned and stop at 0 where `-` would overflow, which stops the interpreter (04 §6). `(gap as u16) * (f as u16)` is taken in `u16`, at most 113 × 255, since a `u8` product would overflow; adding `a` stays `u16` (the `as u16` round the shifted product, which the checker's old rows needed since they widened a product to `u32`, went with leaf `cl5jx3`). `(0 -% length) as! u8` is 256 − length on purpose, the wave voice's length counter, a wrap written `-%`; its `as! u8` is for the old rows too, which widen the difference to `i16`.
   > **Revision 34 (2026-11-11, rulings ▸ Fifty-second round 1, question 384, leaf `ajGZFM`):** `period_at` returned `a + ((gap * f) >> 8)`, whose `u8` product the old rows widened to `u16` and the hard line would overflow, and `wave` wrote `(0 - length) as! u8`, which the hard line would stop at the first nonzero `length`; both are rewritten in the block and in `std/sound.ldh`, to forms that check clean under the old rows too with the same values. This bullet said `-` "would widen to a signed type" and `gap * f` "is `u8 × u8`, a `u16` that cannot wrap". The example's `high` reads `16 + 32 * (i as px)`, a `px` under both rule sets; under the hard line `32 * i` is a `u8`.
 - *Enums as numbers.* `t.duty as u8`, `level as u8`, `v as u8` and `which as u8` read a member's tag; the members are declared in the hardware's order, so no table is needed. `(s.way == .down) as u8` is 0 or 1 (04 §6 ▸ `as` from `bool`). The sweep's bit is set for *down* and the envelope's for *up* because that is how the two registers read [R].
 - *Fine pitch.* `period_at` reads one table entry when `fine` is 0, which is every note a sequencer strikes, and interpolates between two when it is not. The table is a top-level `let`, so it is a constant in ROM (03 ▸ Inference), written out with the formula that makes it. hUGEDriver's own table, taken from an older published list, differs from it in 6 of its 72 entries, by 1 in five and by 2 in one [V: `python3 -B -I scripts/sound_periods_compare.py ../gbcli/crates/build/data/hUGEDriver/hUGE_note_table.inc`; `scripts/sound_periods.py` prints the table].

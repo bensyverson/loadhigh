@@ -69,6 +69,8 @@ mod loop_binders;
 mod loop_exits;
 mod members;
 mod mismatch;
+mod mixed_types;
+mod narrowing;
 mod nearest;
 pub mod nfc;
 mod no_result;

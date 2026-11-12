@@ -20,3 +20,5 @@ Ten small programs, each otherwise correct, with exactly one catalog error injec
 | 10.ldh | spelling (R24) | D-LOGIC-SPELLING | 9:23 | `and` → `&&` | yes (S6 requires it) |
 
 Counting, per part 10 ▸ S6: a fix in one turn means the agent's first edit after the first `ldh check` leaves the file with no `D-` error. Answers that differ from this key but clear the error without changing what the program does count (02 may instead keep `fn bump` pure and move the write to the caller; 03 may inline the frame choice into the handler; 04 may move the read under a guard another way; 06 may clamp before subtracting).
+
+> **Correction (2026-11-12, leaf `cl5jx3`, rulings ▸ Fifty-second round 1, question 384):** under the hard line `hp - dmg` with two `u8`s is a `u8`, so 06's line 8 as S6 ran it (`hp = hp - dmg`) no longer draws D-NARROWING. The file now reads `hp = (hp as i16) - (dmg as i16)`, the subtraction the old rows did, so the fixture still narrows an `i16` at 8:3; the rendering in `../diagnostics.md` is what S6 saw, and is left as recorded.

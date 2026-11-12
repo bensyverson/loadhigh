@@ -347,6 +347,7 @@ impl<'a> crate::check::Checker<'a, '_> {
     ) -> Ty {
         let literal = |t: &Ty| matches!(t, Ty::IntLit(_));
         if arg_types.len() != 2 || !arg_types.iter().all(literal) {
+            self.one_type_args(node, "rand", args, arg_types);
             return call_type("rand", arg_types);
         }
         let ty = match want {

@@ -1,5 +1,5 @@
-//! Rulings ▸ Fifty-second round 1, checker side, until the hard line's
-//! typing lands (leaf cl5jx3): each wrapping operator `+%`, `-%`, `*%` and
+//! Rulings ▸ Fifty-second round 1, checker side, under the hard line's
+//! typing (rounds 1 to 4): each wrapping operator `+%`, `-%`, `*%` and
 //! its compound form is checked as its plain operator is, in its type, its
 //! refusals and their remedies, D-PROC-IN-EXPRESSION, D-OPTIONAL-RESULT and
 //! the rest. Each case is written once with `OP` and checked with the plain
@@ -74,8 +74,15 @@ fn each_wrap_has_its_plain_operators_type() {
     assert_eq!(type_of("g +% g"), type_of("g + g"));
     assert_eq!(type_of("g -% g"), type_of("g - g"));
     assert_eq!(type_of("g *% g"), type_of("g * g"));
-    assert_eq!(type_of("g +% w"), type_of("g + w"));
-    assert_eq!(type_of("s *% g"), type_of("s * g"));
+    // Two integer types meet only through a cast (the hard line, rulings ▸
+    // Fifty-second round 2), and the wrap keeps the cast's type.
+    assert_eq!(type_of("(g as u16) +% w"), type_of("(g as u16) + w"));
+    assert_eq!(type_of("(g as u16) +% w"), "u16");
+    assert_eq!(
+        type_of("(s as i16) *% (g as i16)"),
+        type_of("(s as i16) * (g as i16)")
+    );
+    assert_eq!(type_of("g *% g"), "u8");
     assert_eq!(type_of("f *% f"), type_of("f * f"));
     assert_eq!(type_of("g +% 1"), type_of("g + 1"));
     assert_eq!(type_of("g +% 1"), "u8");
@@ -85,8 +92,16 @@ fn each_wrap_has_its_plain_operators_type() {
 fn a_wrap_stored_is_judged_as_its_plain_operator() {
     for (plain, wrap) in OPS {
         same_as_plain("proc p() {\n  let x: i32 = g OP g\n}\n", plain, wrap, &[]);
+        // The hard line (rulings ▸ Fifty-second round 2 and 3): a u8 with
+        // a u16 or an fx is D-MIXED-TYPES; cast, the u16 result narrows.
         same_as_plain(
             "proc p() {\n  g = g OP w\n}\n",
+            plain,
+            wrap,
+            &["D-MIXED-TYPES"],
+        );
+        same_as_plain(
+            "proc p() {\n  g = (g as u16) OP w\n}\n",
             plain,
             wrap,
             &["D-NARROWING"],
@@ -95,7 +110,7 @@ fn a_wrap_stored_is_judged_as_its_plain_operator() {
             "proc p() {\n  f = f OP g\n}\n",
             plain,
             wrap,
-            &["D-MIXED-WIDTH"],
+            &["D-MIXED-TYPES"],
         );
     }
 }
@@ -103,9 +118,27 @@ fn a_wrap_stored_is_judged_as_its_plain_operator() {
 #[test]
 fn each_compound_wrap_is_judged_as_its_plain_compound() {
     for (plain, wrap) in OPS {
-        same_as_plain("proc p() {\n  g OP= 1\n  g OP= s\n}\n", plain, wrap, &[]);
-        same_as_plain("proc p() {\n  g OP= w\n}\n", plain, wrap, &[]);
-        same_as_plain("proc p() {\n  g OP= f\n}\n", plain, wrap, &[]);
+        // `x op= e` is `x = x op e` (the hard line, rulings ▸ Fifty-second
+        // round 2 and 3): another type than the place's is D-MIXED-TYPES.
+        same_as_plain("proc p() {\n  g OP= 1\n  g OP= g\n}\n", plain, wrap, &[]);
+        same_as_plain(
+            "proc p() {\n  g OP= s\n}\n",
+            plain,
+            wrap,
+            &["D-MIXED-TYPES"],
+        );
+        same_as_plain(
+            "proc p() {\n  g OP= w\n}\n",
+            plain,
+            wrap,
+            &["D-MIXED-TYPES"],
+        );
+        same_as_plain(
+            "proc p() {\n  g OP= f\n}\n",
+            plain,
+            wrap,
+            &["D-MIXED-TYPES"],
+        );
         same_as_plain(
             "proc p(b: Ball?) {\n  g OP= b?.hp\n}\n",
             plain,
@@ -157,15 +190,19 @@ fn a_wrap_in_a_hole_is_judged_as_its_plain_operator() {
     }
 }
 
+/// The hard line (rulings ▸ Fifty-second round 1) retired the cap: a
+/// literal-only local's product step, plain or wrapping, keeps its type.
 #[test]
-fn a_wrap_step_that_fits_only_by_the_cap_needs_a_type_as_its_plain_step() {
-    same_as_plain(
-        "proc p() {\n  var k = 1\n  k = k OP 2\n}\n",
-        "*",
-        "*%",
-        &["D-ANNOTATION-NEEDED"],
-    );
-    let src = format!("{DECLS}proc p() {{\n  var k = 1\n  k = k *% 2\n}}\n");
+fn a_wrap_step_keeps_the_literals_type_as_its_plain_step() {
+    for (plain, wrap) in OPS {
+        same_as_plain(
+            "proc p() {\n  var k = 1\n  k = k OP 2\n  let b: bool = k\n}\n",
+            plain,
+            wrap,
+            &["D-TYPE-MISMATCH"],
+        );
+    }
+    let src = format!("{DECLS}proc p() {{\n  var k = 1\n  k = k *% 2\n  let b: bool = k\n}}\n");
     let got = report(&src);
-    assert!(got[0].contains("k = k *% 2 as k *%= 2"), "{got:#?}");
+    assert!(got[0].contains("found u8 (k)"), "{got:#?}");
 }

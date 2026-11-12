@@ -72,7 +72,12 @@ impl<'a> Checker<'a, '_> {
                     _ => ret,
                 }
             }
-            None => builtins::call_type(name, arg_types),
+            None => {
+                if matches!(name, "min" | "max" | "clamp") {
+                    self.one_type_args(node, name, args, arg_types);
+                }
+                builtins::call_type(name, arg_types)
+            }
         }
     }
 

@@ -440,13 +440,21 @@ fn a_complement_of_a_typed_constant_folds_in_its_type() {
     );
 }
 
-/// A `u8` sum widened by its `let`'s `u16` wraps in `u8` first, 0, as the
-/// same sum on `u8` vars does in ldh-interp (rv32/mod.rs; its typed
-/// constants do not, rv32 F2).
+/// A `u8` sum in a `u16` `let` is computed in `u8`, not the `let`'s `u16`
+/// (rv32 F2). It wrapped to 0 there; since question 401 (provisional, the
+/// hard line) a folded sum past its type is D-LITERAL-RANGE at the
+/// initializer, naming the `u8`.
 #[test]
-fn a_u8_sum_in_a_u16_let_folds_in_u8() {
+fn a_u8_sum_in_a_u16_let_is_out_of_range_in_u8() {
+    let src = "let A: u8 = 156\nlet C: u16 = A + 100\n";
+    let p = ldh_syntax::check("t.ldh", src);
+    let got: Vec<String> = ldh_check::check(&[p])
+        .diagnostics
+        .iter()
+        .map(|d| format!("{}: {} :{}", d.code.name(), d.message, d.primary.line))
+        .collect();
     assert_eq!(
-        codes("let A: u8 = 156\nlet C: u16 = A + 100\nproc p(w: u16) {\n  let a: u16 = w / C\n}\n"),
-        ["D-DIVIDE-BY-ZERO :4"]
+        got,
+        ["D-LITERAL-RANGE: A + 100 does not fit u8 (max 255) in let C :2"]
     );
 }

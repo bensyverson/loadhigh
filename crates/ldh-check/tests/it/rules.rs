@@ -62,8 +62,10 @@ fn an_undeclared_type_is_unknown() {
 
 #[test]
 fn a_wider_value_into_a_narrower_variable_is_narrowing() {
+    // A u8 difference is a u8 (the hard line, rulings ▸ Fifty-second round
+    // 1), so the wider value is a u16 one.
     expect(
-        "var hp: u8 = 30\nproc f(d: u8) {\n  hp = hp - d\n}\n",
+        "var hp: u8 = 30\nproc f(d: u16) {\n  hp = (hp as u16) - d\n}\n",
         "D-NARROWING",
         3,
         3,
@@ -74,7 +76,8 @@ fn a_wider_value_into_a_narrower_variable_is_narrowing() {
         4,
         3,
     );
-    clean("var hp: u8 = 30\nproc f(d: u8) {\n  hp = (hp - d) as u8\n  hp -= d\n}\n");
+    clean("var hp: u8 = 30\nproc f(d: u8) {\n  hp = hp - d\n  hp -= d\n}\n");
+    clean("var hp: u8 = 30\nproc f(d: u16) {\n  hp = ((hp as u16) - d) as u8\n}\n");
     clean("var a: u16 = 1\nvar b: u8 = 1\nproc f() {\n  a = b\n}\n");
 }
 
@@ -96,15 +99,23 @@ fn an_inexact_fixed_literal_warns() {
     clean("var g: fx = 0.25\nvar h: fx = 0.05078125\n");
 }
 
+/// The hard line (rulings ▸ Fifty-second round 3): an integer with `fx`
+/// needs its cast at every width, the `i8` that fits `fx` exactly too.
 #[test]
-fn a_u8_with_fx_is_mixed_width() {
+fn an_integer_with_fx_is_mixed() {
     expect(
         "var a: u8 = 1\nvar v: fx = 1.5\nproc f() {\n  v = a * v\n}\n",
-        "D-MIXED-WIDTH",
+        "D-MIXED-TYPES",
         4,
         7,
     );
-    clean("var a: i8 = 1\nvar v: fx = 1.5\nproc f() {\n  v = a * v\n}\n");
+    expect(
+        "var a: i8 = 1\nvar v: fx = 1.5\nproc f() {\n  v = a * v\n}\n",
+        "D-MIXED-TYPES",
+        4,
+        7,
+    );
+    clean("var a: i8 = 1\nvar v: fx = 1.5\nproc f() {\n  v = (a as fx) * v\n}\n");
 }
 
 #[test]
@@ -433,9 +444,17 @@ fn an_enum_member_binds_outside_a_match() {
     clean("task f() {\n  let down = true\n  if down { yield }\n}\n");
 }
 
+/// `sign` is an `i8`, which meets an `fx` only through its cast (the hard
+/// line, rulings ▸ Fifty-second round 3).
 #[test]
-fn sign_is_an_i8_that_mixes_with_fx() {
-    clean("var v: fx = 0\nproc f(dx: i16) {\n  v = sign(dx) * 0.5\n}\n");
+fn sign_is_an_i8_that_meets_fx_through_its_cast() {
+    expect(
+        "var v: fx = 0\nproc f(dx: i16) {\n  v = sign(dx) * 0.5\n}\n",
+        "D-MIXED-TYPES",
+        3,
+        7,
+    );
+    clean("var v: fx = 0\nproc f(dx: i16) {\n  v = (sign(dx) as fx) * 0.5\n}\n");
 }
 
 #[test]
