@@ -1,0 +1,258 @@
+//! D-PROC-IN-EXPRESSION where no body stands: an actor's or scene's field
+//! default, a parameter's default, a top-level `var`'s initializer and a
+//! raster band's value (leaf `FmVzKb`). The effect pass walks bodies only,
+//! so none of these was judged.
+//!
+//! A proc call (`rand` included) or a ring's pop inside a larger
+//! expression is never a statement or the whole right-hand side of a `let`
+//! or an assignment (03 ▸ Where a proc may be called), so it is refused in
+//! each of these. A parameter's default is an argument of every call that
+//! omits it, inside the call's expression, and a band is read as the
+//! screen is drawn and must be `fn`-pure (04 §7 ▸ Raster bands), so a call
+//! there is refused even as the whole value. As the whole value of a field
+//! default or a top-level `var`'s initializer it is question 413, built
+//! provisionally: a field's stands, since a spawn (or a scene's start)
+//! sets the defaults at its statement in declaration order (04 ▸ 3); a
+//! top-level `var`'s is refused, since it would run at power-on, outside
+//! every trail (04 ▸ Power-on). There is no line before to hoist to, so
+//! no fix, and the remedy says where the call can go instead.
+//!
+//! A top-level `let` is evaluated at compile time, so a proc there is
+//! D-LET-NOT-CONSTANT's, and a hole of a top-level `let`'s or `var`'s
+//! template is const_let.rs's; neither is reported here. A proc that
+//! declares no result is D-NO-RESULT's alone (rulings ▸ Forty-seventh
+//! round 1). A task called in one of these places is not judged here.
+
+use ldh_diag::{Code, Diagnostic};
+use ldh_syntax::NodeKind;
+use ldh_syntax::ast::{Item, ItemKind, Node};
+
+use crate::const_let::{TOP_PROC_REMEDY, descendants, hole_callee};
+use crate::program::{CheckedProgram, NodeKey, Resolution};
+use crate::symbols::Def;
+use crate::tile_handles::label;
+use crate::ty::Ty;
+
+/// The longest declaration a message quotes before cutting it with an
+/// ellipsis, as hoist.rs quotes a statement's head.
+const QUOTE_MAX: usize = 60;
+
+const PARAM_REMEDY: &str =
+    "drop the default and pass the value at each call, computed on the line before it";
+
+const BAND_REMEDY: &str = "a band is fn-pure: compute the value in a script, keep it in a var, and name the var in the band";
+
+/// Where an expression no body holds stands.
+#[derive(Clone, Copy)]
+enum Place<'a> {
+    /// The default of field `name` of an actor or scene.
+    Field {
+        name: &'a str,
+    },
+    Param,
+    /// The initializer of top-level `var` `name`.
+    Global {
+        name: &'a str,
+    },
+    Band,
+}
+
+/// The diagnostics of every such expression in `program`.
+pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    for (file, parse) in program.files.iter().enumerate() {
+        for item in parse.file().items() {
+            for (decl, value, place) in values(&item) {
+                out.extend(calls_in(program, file, &item, decl, value, place));
+            }
+        }
+    }
+    out
+}
+
+/// Each expression of `item` that no body holds: the declaration that
+/// holds it (quoted by the message), the expression, and where it stands.
+fn values<'a>(item: &Item<'a>) -> Vec<(Node<'a>, Node<'a>, Place<'a>)> {
+    let mut out = Vec::new();
+    match item.kind {
+        ItemKind::Actor | ItemKind::Scene => {
+            for f in item.fields() {
+                if let (Some(name), Some(d)) = (f.name(), f.default()) {
+                    out.push((f.0, d.syntax(), Place::Field { name: name.text }));
+                }
+            }
+        }
+        ItemKind::Fn | ItemKind::Proc | ItemKind::Task => {
+            if let Some(c) = item.callable() {
+                for p in c.params() {
+                    if let Some(d) = p.default() {
+                        out.push((p.0, d.syntax(), Place::Param));
+                    }
+                }
+            }
+        }
+        ItemKind::Var => {
+            if let Some(b) = item.binding()
+                && let (Some(name), Some(init)) = (b.name(), b.init())
+            {
+                out.push((b.0, init.syntax(), Place::Global { name: name.text }));
+            }
+        }
+        ItemKind::Raster => {
+            let node = Node::new(item.syntax(), item.source_text());
+            for band in node.children().filter(|c| c.kind() == NodeKind::Band) {
+                if let Some(e) = band
+                    .children()
+                    .find(|c| ldh_syntax::ast::Expr::cast(*c).is_some())
+                {
+                    out.push((band, e, Place::Band));
+                }
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+/// D-PROC-IN-EXPRESSION at each proc call and ring pop in `value`, held by
+/// declaration `decl` of `item` in `file`.
+fn calls_in<'a>(
+    program: &CheckedProgram<'a>,
+    file: usize,
+    item: &Item<'a>,
+    decl: Node<'a>,
+    value: Node<'a>,
+    place: Place<'a>,
+) -> Vec<Diagnostic> {
+    let parse = &program.files[file];
+    let mut out = Vec::new();
+    for call in descendants(value).filter(|d| d.kind() == NodeKind::CallExpr) {
+        let hole = enclosing_hole(value, call);
+        // A hole of a top-level `var`'s template is const_let.rs's.
+        if hole.is_some() && matches!(place, Place::Global { .. }) {
+            continue;
+        }
+        // A field default that is the call whole stands (question 413).
+        let whole = call.range() == value.range();
+        if whole && matches!(place, Place::Field { .. }) {
+            continue;
+        }
+        if !writes_from_an_expression(program, file, call) {
+            continue;
+        }
+        let expr = match hole {
+            Some(h) => h.text().to_owned(),
+            None => quote(decl.text()),
+        };
+        let (start, end) = call.range();
+        let d = Diagnostic::from_catalog(
+            Code::ProcInExpression,
+            parse.span(start, end),
+            &[("call", call.text()), ("expr", &expr), ("local", "v")],
+        )
+        .expect("08's template for D-PROC-IN-EXPRESSION")
+        // A field set in a script to the same template would hold the
+        // call in a hole again.
+        .with_remedy(match hole {
+            Some(_) => TOP_PROC_REMEDY.to_owned(),
+            None => remedy(place, value.text()),
+        })
+        .with_item(label(item, start));
+        out.push(d);
+    }
+    out
+}
+
+/// Whether `call` is a proc call (`rand` included, and a proc of an
+/// embedded std module) that gives a value, or a ring's pop.
+fn writes_from_an_expression(program: &CheckedProgram<'_>, file: usize, call: Node<'_>) -> bool {
+    match hole_callee(program, file, call).or_else(|| unresolved_proc(program, file, call)) {
+        // A proc with no result is D-NO-RESULT alone.
+        Some((Def::Proc, name)) => {
+            program.expr_types.get(&NodeKey::of(file, call)) != Some(&Ty::Unit)
+                && program
+                    .symbols
+                    .callables
+                    .get(name)
+                    .is_none_or(|sig| sig.ret != Ty::Unit)
+        }
+        Some(_) => false,
+        None => ring_pop(program, file, call),
+    }
+}
+
+/// The proc `call` calls by a bare name the checker recorded no
+/// resolution for: the checker does not walk a parameter's default, so
+/// its names are resolved here against the top level.
+fn unresolved_proc<'a>(
+    program: &CheckedProgram<'a>,
+    file: usize,
+    call: Node<'a>,
+) -> Option<(Def, &'a str)> {
+    let callee = call.children().next()?;
+    if callee.kind() != NodeKind::NameRef
+        || program.resolutions.contains_key(&NodeKey::of(file, callee))
+    {
+        return None;
+    }
+    let name = callee.text();
+    (program.symbols.def(name) == Some(Def::Proc)).then_some((Def::Proc, name))
+}
+
+/// Whether `call` is `r.pop()` with `r` a ring.
+fn ring_pop(program: &CheckedProgram<'_>, file: usize, call: Node<'_>) -> bool {
+    let Some(callee) = call.children().next() else {
+        return false;
+    };
+    if callee.kind() != NodeKind::FieldExpr || callee.words().next().is_none_or(|m| m.text != "pop")
+    {
+        return false;
+    }
+    let Some(recv) = callee.children().next() else {
+        return false;
+    };
+    if let Some(Ty::Ring(..)) = program.expr_types.get(&NodeKey::of(file, recv)) {
+        return true;
+    }
+    // The checker may record no type for a method's receiver: a bare name
+    // is then the top-level `var` it names, unless it resolves elsewhere.
+    recv.kind() == NodeKind::NameRef
+        && matches!(
+            program.resolutions.get(&NodeKey::of(file, recv)),
+            None | Some(Resolution::Item(Def::Var))
+        )
+        && matches!(program.symbols.globals.get(recv.text()), Some(Ty::Ring(..)))
+}
+
+/// The template hole of `value` that holds `call`, if any.
+fn enclosing_hole<'a>(value: Node<'a>, call: Node<'a>) -> Option<Node<'a>> {
+    let (start, end) = call.range();
+    descendants(value)
+        .filter(|d| d.kind() == NodeKind::Hole)
+        .filter(|h| h.range().0 <= start && end <= h.range().1)
+        .last()
+}
+
+/// A declaration's first line, cut at [`QUOTE_MAX`] characters.
+fn quote(text: &str) -> String {
+    let line = text.lines().next().unwrap_or("").trim_end();
+    match line.char_indices().nth(QUOTE_MAX) {
+        Some((cut, _)) => format!("{} …", line[..cut].trim_end()),
+        None => line.to_owned(),
+    }
+}
+
+/// Where the call can go instead, for an expression at `place` whose text
+/// is `value`.
+fn remedy(place: Place<'_>, value: &str) -> String {
+    match place {
+        Place::Field { name } => {
+            format!("drop the default and set the field in a script: {name} = {value}")
+        }
+        Place::Param => PARAM_REMEDY.to_owned(),
+        Place::Global { name } => {
+            format!("start {name} at a constant and set it in a script: {name} = {value}")
+        }
+        Place::Band => BAND_REMEDY.to_owned(),
+    }
+}

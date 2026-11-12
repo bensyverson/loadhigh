@@ -236,20 +236,16 @@ fn fn_impure(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Optio
         .flatten()
         .min_by_key(|(n, _, _)| n.range().0)?;
     let line = body.line(node.range().0).to_string();
-    let mut d = body.at(
-        Code::FnImpure,
-        node,
-        &[("fn_name", body.name), ("field", &field), ("line", &line)],
-    );
+    let args = [("fn_name", body.name), ("field", &field), ("line", &line)];
+    // A write the facts cannot name takes 08's second wording, which says so.
+    let mut d = match unnamed {
+        Some(_) => body.at_also(Code::FnImpure, node, &args),
+        None => body.at(Code::FnImpure, node, &args),
+    };
     if !body.returns {
         // 08's remedy binds the call's value, `let t = f()`, which is
         // D-NO-RESULT for a fn with no result (review rv20 F2).
         d = d.with_remedy(NO_RESULT_FN_REMEDY);
-    }
-    if let Some(text) = unnamed {
-        d.message.push_str(&format!(
-            "; the checker cannot tell what {text} refers to here, so it counts as a write beyond the fn"
-        ));
     }
     let inner = ctx
         .calls_of(body.name)
@@ -273,11 +269,14 @@ fn fn_impure(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Optio
 }
 
 /// Whether call `c`, in file `file`, is D-PROC-IN-EXPRESSION's: a proc
-/// call inside an expression whose callee gives a value. One with no
-/// result there is D-NO-RESULT alone (rulings ▸ Forty-seventh round 1: one
-/// diagnostic per cause), and has nothing to hoist.
+/// call, or a ring's writing method (question 415), inside an expression
+/// whose callee gives a value. One with no result there is D-NO-RESULT
+/// alone (rulings ▸ Forty-seventh round 1: one diagnostic per cause), and
+/// has nothing to hoist.
 pub(crate) fn proc_in_expression(ctx: &Context<'_, '_>, file: usize, c: &Call<'_>) -> bool {
-    !c.pos.proc_may_stand() && is_proc_call(c) && !no_result(ctx, file, c)
+    !c.pos.proc_may_stand()
+        && (is_proc_call(c) || c.callee == Callee::Ring)
+        && !no_result(ctx, file, c)
 }
 
 /// Whether the checker typed call `c` `()`: its callee declares no result.

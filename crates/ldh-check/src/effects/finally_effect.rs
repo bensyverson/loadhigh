@@ -15,7 +15,7 @@ use ldh_syntax::ast::Node;
 
 use super::body::Body;
 use super::callables::{Context, head};
-use super::calls::call_waits;
+use super::calls::{Callee, call_waits};
 use super::facts::{Device, Target, Waits};
 use super::local::Local;
 
@@ -53,7 +53,8 @@ pub(crate) fn check(body: &Body<'_>, local: &Local<'_>, ctx: &Context<'_, '_>) -
             out.push(first(body, f, w.node, &wait_word(w.node)));
         }
     }
-    for c in &local.calls {
+    // A ring's method is no callable: its name may be a proc's.
+    for c in local.calls.iter().filter(|c| c.callee != Callee::Ring) {
         let Some(f) = holder(&finallys, c.node) else {
             continue;
         };
@@ -223,6 +224,7 @@ fn statement<'a>(ctx: &Context<'_, 'a>, name: &str, t: &Target) -> Option<(usize
         name = l
             .calls
             .iter()
+            .filter(|c| c.callee != Callee::Ring)
             .find(|c| ctx.callable(c.name).is_some_and(|e| e.writes_target(t)))?
             .name;
     }

@@ -75,6 +75,23 @@ fn from_catalog_fills_message_and_remedy() {
     assert!(d.fixes.is_empty() && d.secondary.is_empty() && d.item.is_none());
 }
 
+/// D-FN-IMPURE's wording for a write the checker cannot place is the
+/// catalog's second template, not a clause appended in ldh-check (08 ▸
+/// D-FN-IMPURE, Revision 97).
+#[test]
+fn fn_impure_names_an_unplaced_write_by_its_second_template() {
+    let d = Diagnostic::from_catalog_also(
+        Code::FnImpure,
+        at(),
+        &[("fn_name", "w"), ("field", "j.hp"), ("line", "18")],
+    )
+    .unwrap();
+    assert_eq!(
+        d.message,
+        "fn w writes field j.hp at :18; the checker cannot tell what j.hp refers to here, so it counts as a write beyond the fn"
+    );
+}
+
 #[test]
 fn from_catalog_names_the_missing_hole() {
     assert_eq!(

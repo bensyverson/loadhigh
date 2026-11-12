@@ -15,6 +15,12 @@ pub(crate) enum Callee {
     User(Def),
     /// A callable the language supplies.
     Builtin,
+    /// A ring's writing method (`hist.pop()`, 03 ▸ ring) called as an
+    /// expression, recorded for its site: it stands where a proc may
+    /// (question 415). Its write is the walk's (local_methods.rs), within
+    /// the call's events; its name is the method's, which names no
+    /// declared callable's facts.
+    Ring,
     /// A member of a `std` module ldh-std does not embed, or a name the
     /// checker does not type yet.
     Unknown,
@@ -52,7 +58,7 @@ pub(crate) struct Call<'a> {
 pub(crate) fn call_waits(call: &Call<'_>, callee: Option<Waits>) -> Waits {
     match call.callee {
         Callee::User(_) => callee.unwrap_or(Waits::Timed),
-        Callee::Builtin => Waits::Never,
+        Callee::Builtin | Callee::Ring => Waits::Never,
         Callee::Unknown if call.await_kw.is_some() => Waits::Timed,
         Callee::Unknown => Waits::Never,
     }

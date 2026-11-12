@@ -129,7 +129,9 @@ fn call_access<'e>(call: &Call<'_>, callable: &impl Fn(&str) -> Option<&'e Effec
             writes: vec![Key::Target(&RANDOM)],
             ..Access::default()
         },
-        Callee::Builtin => Access::default(),
+        // A ring method's write is an event within the call's range
+        // (local_methods.rs), so it moves with the call.
+        Callee::Builtin | Callee::Ring => Access::default(),
         Callee::Unknown => unknown,
     }
 }

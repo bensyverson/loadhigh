@@ -107,7 +107,9 @@ catalog! {
     FnImpure = "D-FN-IMPURE", Sometimes,
         "fn {fn_name} writes field {field} at :{line}",
         "make it a proc, or return the value; a proc call must be a statement or a whole right-hand side: let t = {fn_name}()",
-        [("fn_name", "score_text"), ("field", "msg"), ("line", "2")];
+        [("fn_name", "score_text"), ("field", "msg"), ("line", "2")],
+        also "fn {fn_name} writes field {field} at :{line}; the checker cannot tell what {field} refers to here, so it counts as a write beyond the fn",
+        [("fn_name", "w"), ("field", "j.hp"), ("line", "18")];
     ProcInExpression = "D-PROC-IN-EXPRESSION", Sometimes,
         "{call} is a proc call inside the expression {expr}",
         "let {local} = {call} on the line before (fix hoists it); a proc is a statement or a whole right-hand side",

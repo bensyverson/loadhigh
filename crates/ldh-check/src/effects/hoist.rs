@@ -242,17 +242,18 @@ impl<'c, 'a> Hoists<'c, 'a> {
         }
         let range = |j: usize| local.calls[calls[j]].node.range();
         // Each hoisted local's `let` head. A declared callable's call has
-        // its return type wherever it stands, so its `let` needs no
-        // annotation; any other call (`rand`) may take its type from its
-        // context (a `-> u16` proc's return), so its `let` is annotated
-        // with the type the checker gave it there.
+        // its return type wherever it stands, and a ring's pop its
+        // element's optional, so its `let` needs no annotation; any other
+        // call (`rand`) may take its type from its context (a `-> u16`
+        // proc's return), so its `let` is annotated with the type the
+        // checker gave it there.
         let heads: HashMap<usize, String> = names
             .iter()
             .map(|(&j, name)| {
                 let c = &local.calls[calls[j]];
                 let key = NodeKey::of(body.file, c.node);
                 let ty = match c.callee {
-                    Callee::User(_) => None,
+                    Callee::User(_) | Callee::Ring => None,
                     _ => ctx.expr_types.get(&key).and_then(Ty::annotation),
                 };
                 let head = match ty {

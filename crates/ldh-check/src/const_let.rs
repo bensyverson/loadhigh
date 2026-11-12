@@ -100,7 +100,7 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
 /// D-PROC-IN-EXPRESSION's remedy for a proc in a hole of a top-level `let`
 /// or `var`, where there is no line before to hoist it to: a top-level
 /// `let` there would be evaluated at compile time too.
-const TOP_PROC_REMEDY: &str =
+pub(crate) const TOP_PROC_REMEDY: &str =
     "call it in a proc, keep its result in a var, and name the var in the hole";
 
 /// D-TASK-WITHOUT-AWAIT's remedy there (question 156): no statement stands
@@ -177,7 +177,7 @@ fn calls_in_holes<'a>(
 /// What call `call` calls when it is a proc (`rand` included) or a task,
 /// bare or a member of an embedded std module, and its name as the effect
 /// facts key it (`sequencer.load`).
-fn hole_callee<'a>(
+pub(crate) fn hole_callee<'a>(
     program: &CheckedProgram<'a>,
     file: usize,
     call: Node<'a>,
@@ -210,7 +210,7 @@ fn hole_callee<'a>(
 }
 
 /// `n` and every node under it, in source order.
-fn descendants<'n>(n: Node<'n>) -> impl Iterator<Item = Node<'n>> {
+pub(crate) fn descendants<'n>(n: Node<'n>) -> impl Iterator<Item = Node<'n>> {
     let source = n.source;
     n.node
         .descendants()

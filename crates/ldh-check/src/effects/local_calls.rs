@@ -99,7 +99,7 @@ impl<'a> Walker<'_, 'a> {
     /// call's events.
     pub(super) fn leave(&mut self, index: usize) {
         let c = self.out.calls[index];
-        if c.callee != Callee::Builtin {
+        if matches!(c.callee, Callee::User(_) | Callee::Unknown) {
             self.inout_args(&c);
         }
         if matches!(c.callee, Callee::User(_)) {

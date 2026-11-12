@@ -16,7 +16,7 @@ actor Hero: Gridded 16x16 sprite hero {
     let from = cell; let box = grid.push(self, Dir.right, yard)
     if cell != from { undo.push(Move(from: from, box: box)); await grid.slide(self, Dir.right, 8, box) }
   }
-  on press b { if let m = undo.pop() { grid.place(self, m.from)
+  on press b { let last = undo.pop(); if let m = last { grid.place(self, m.from)
     if let c = m.box { grid.place(c, Cell(x: c.cell.x - 1, y: c.cell.y)) } } }
 }
 scene Level { map yard; wait press start; goto Level }

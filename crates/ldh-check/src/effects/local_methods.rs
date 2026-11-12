@@ -18,6 +18,12 @@ use crate::ring_method::{RING_READS, RING_WRITES};
 use crate::symbols::Def;
 use crate::ty::Ty;
 
+/// The ring writes that give a value (03 ▸ ring: `pop` gives the element,
+/// or none): the ones that can stand inside an expression. `push` and
+/// `clear` give none, so one there is no value (D-NO-RESULT's, not this
+/// pass's; the checker does not type a method's result yet).
+const RING_WRITES_WITH_RESULT: &[&str] = &["pop"];
+
 /// A receiver path: its base, resolved, and its steps.
 pub(super) struct Receiver<'s> {
     pub res: Option<Resolution>,
@@ -70,7 +76,7 @@ impl<'a> Walker<'_, 'a> {
         if !is_value(r.res.as_ref(), r.base) {
             return false;
         }
-        self.method(&r, m.text, node, text, true);
+        self.method(&r, m.text, node, text, None);
         true
     }
 
@@ -85,7 +91,7 @@ impl<'a> Walker<'_, 'a> {
         self.queue(recv, CallPos::Inner, false);
         match self.receiver(recv) {
             Some(r) if is_value(r.res.as_ref(), r.base) => {
-                self.method(&r, m.text, node, recv.text(), false);
+                self.method(&r, m.text, node, recv.text(), Some(pos));
             }
             // A module's member: an embedded std module's with its facts.
             Some(r) => {
@@ -104,15 +110,33 @@ impl<'a> Walker<'_, 'a> {
     }
 
     /// Method `m` of receiver `r`, called at `node`; `text` is the
-    /// receiver's source. `reads` says whether the receiver's reads are
-    /// still to be recorded (a statement's place is not walked).
-    fn method(&mut self, r: &Receiver<'a>, m: &str, node: Node<'a>, text: &'a str, reads: bool) {
+    /// receiver's source. `expr` is where the call stands when it is an
+    /// expression, whose receiver the walk visits; a statement's place is
+    /// not walked, so its receiver's reads are recorded here.
+    fn method(
+        &mut self,
+        r: &Receiver<'a>,
+        m: &'a str,
+        node: Node<'a>,
+        text: &'a str,
+        expr: Option<CallPos>,
+    ) {
+        let reads = expr.is_none();
+        let (mut all, ty) = self.scope.typed_path(r.res.as_ref(), r.base, &r.steps);
+        // A ring's write called as an expression stands where a proc may
+        // (question 415): recorded as a call, before its write, so the
+        // write is within the call's events and a hoist moves it with the
+        // call.
+        if let (Ty::Ring(..), Some(pos)) = (&ty, expr)
+            && RING_WRITES_WITH_RESULT.contains(&m)
+        {
+            self.call(m, Callee::Ring, node, None, pos);
+        }
         if r.indexed {
             // An element of an array of rings: placed by no rule here.
             self.unplaced(node, text);
             return;
         }
-        let (mut all, ty) = self.scope.typed_path(r.res.as_ref(), r.base, &r.steps);
         let to = all.pop().unwrap_or(Storage::Unknown);
         let through = if reads { all } else { Vec::new() };
         match ty {
@@ -159,9 +183,16 @@ impl<'a> Walker<'_, 'a> {
             n = n.children().next()?;
         }
         steps.reverse();
+        let base = n.words().next()?.text;
+        // The checker records no resolution for a bare field of the owner
+        // as a method's receiver (`trail.pop()`); failing one, the base is
+        // resolved in the checker's order, as a call statement's is.
         Some(Receiver {
-            res: self.resolution(n).cloned(),
-            base: n.words().next()?.text,
+            res: self
+                .resolution(n)
+                .cloned()
+                .or_else(|| self.scope.resolve(base)),
+            base,
             steps,
             indexed,
         })

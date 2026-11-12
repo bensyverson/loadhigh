@@ -64,9 +64,10 @@ pub(crate) struct Site {
     /// The innermost statement's index in the body's statement sites.
     pub stmt: Option<usize>,
     /// Runs only conditionally, or more than once, within the statement:
-    /// in the right operand of `&&` or `||`, a branch of an if-expression,
-    /// a match arm or guard, a `while` or `wait until` condition, or an
-    /// `else if` condition.
+    /// in a branch of an if-expression, the right operand of `&&` or `||`,
+    /// a match arm or guard, a `while` or `wait until` condition, an `else
+    /// if` condition, the predicate of `any` or `all`, the arguments of a
+    /// `spawn`, or a handler's `when` condition.
     pub cond: bool,
     /// The byte range of the template hole the call is in, if any: the
     /// expression its D-PROC-IN-EXPRESSION quotes, and never fixable.
