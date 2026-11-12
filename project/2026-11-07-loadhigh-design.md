@@ -26,6 +26,7 @@ LoadHigh is a synchronous reactive script language: a game is scenes that own ac
 | 9 | [design/09-assets.md](design/09-assets.md) | authoring forms (PNG, maps, music text), the gbcli boundary, typed handles, budgets, agent workflow |
 | 10 | [design/10-risks-spikes.md](design/10-risks-spikes.md) | twenty-four risks, ten spikes with PASS/FAIL that can fail, two descoped to the backlog |
 | 11 | [design/11-open-questions.md](design/11-open-questions.md) | the one deferred ruling restated with its mechanism, and the questions this revision raised |
+| 11 (answered) | [design/11-answered-questions.md](design/11-answered-questions.md) | the questions of part 11 that are ruled, decided, settled or withdrawn, each in full under its own number (rulings ▸ Fifty-second round 7) |
 
 ## Top decisions
 

@@ -54,6 +54,11 @@ if [ -n "$long_files" ]; then
     echo "$long_files" | sed 's/^/pre-commit:   /' >&2
 fi
 
+# Every design question has one section across the open and answered files,
+# and every stub and anchored link resolves (rulings ▸ Fifty-second round 7).
+echo "pre-commit: question references (scripts/question_refs.py)" >&2
+python3 -B -I scripts/question_refs.py
+
 # The prototype and analysis suites, until the Rust crates retire them
 # (project/2026-11-09-edition-1-plan.md ▸ What binds every leaf).
 echo "pre-commit: grammar checker tests (scripts/)" >&2
