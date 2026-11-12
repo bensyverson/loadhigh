@@ -1,0 +1,230 @@
+//! Declarations, each in its own shape, and the index of the untyped
+//! top-level `let`s whose uses become their literal.
+
+use std::collections::HashMap;
+
+use ldh_syntax::Parse;
+use ldh_syntax::ast::{
+    Expr as SExpr, Item as CstItem, ItemKind, LitKind, Node, Param as SParam, UnOp,
+};
+
+use super::{Constant, Desugarer, OwnerCtx};
+use crate::core_lang::stmt::{Handler, Item, ItemBody, Param};
+use crate::core_lang::tree::Ident;
+use crate::symbols::Def;
+
+/// The literal an untyped top-level `let`'s value is, inside any
+/// parentheses, negated or not; None for any other value, whose uses stay
+/// names (part 12 says "its literal" and is silent on a folded value).
+fn literal_value(e: SExpr<'_>) -> Option<Constant<'_>> {
+    match e {
+        SExpr::Paren(p) => literal_value(p.inner()?),
+        SExpr::Literal(l) => {
+            let plain = match l.kind() {
+                LitKind::Int | LitKind::Fixed | LitKind::True | LitKind::False | LitKind::Char => {
+                    true
+                }
+                LitKind::String => l.holes().next().is_none(),
+                LitKind::None | LitKind::Back => false,
+            };
+            plain.then_some(Constant {
+                value: l,
+                negated: false,
+            })
+        }
+        SExpr::Unary(u) if u.op() == Some(UnOp::Neg) => match u.operand()? {
+            SExpr::Literal(l) if matches!(l.kind(), LitKind::Int | LitKind::Fixed) => {
+                Some(Constant {
+                    value: l,
+                    negated: true,
+                })
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Each untyped top-level `let` whose value is a literal, by name; the
+/// first declaration of a name wins (a second is D-MEMBER-TWICE).
+pub(super) fn constants(files: &[Parse]) -> HashMap<&str, Constant<'_>> {
+    let mut out = HashMap::new();
+    for f in files {
+        for item in f.file().items().filter(|i| i.kind == ItemKind::Const) {
+            let Some(b) = item.binding() else { continue };
+            if b.ty().is_some() {
+                continue;
+            }
+            if let (Some(name), Some(c)) = (b.name(), b.init().and_then(literal_value)) {
+                out.entry(name.text).or_insert(c);
+            }
+        }
+    }
+    out
+}
+
+impl<'a> Desugarer<'a, '_> {
+    pub fn item(&mut self, item: &CstItem<'a>) -> Item<'a> {
+        let n = Node::new(item.syntax(), item.source_text());
+        let name = item.name();
+        let text = name.map_or("", |n| n.text);
+        self.scopes.clear();
+        self.scopes.push();
+        self.next_temp = 0;
+        self.owner = OwnerCtx::None;
+        self.label = String::new();
+        let body = match item.kind {
+            ItemKind::Fn | ItemKind::Proc | ItemKind::Task => self.callable(item, text),
+            ItemKind::Var | ItemKind::Const => {
+                let word = if item.kind == ItemKind::Var {
+                    "var"
+                } else {
+                    "let"
+                };
+                self.label = format!("{word} {text}");
+                let b = item.binding().expect("a binding");
+                ItemBody::Binding {
+                    ty: b.ty(),
+                    init: b.init().map(|e| self.expr(e)),
+                }
+            }
+            ItemKind::Actor | ItemKind::Scene => self.owner(item, text),
+            ItemKind::Test => {
+                let words = item.item_words();
+                let scene = words
+                    .iter()
+                    .position(|w| w.text == "in")
+                    .and_then(|i| words.get(i + 1));
+                if let Some(s) = scene {
+                    self.owner = OwnerCtx::Scene(s.text);
+                }
+                self.label = format!("test {text}");
+                let body = n.child(ldh_syntax::NodeKind::TestBlock).unwrap_or(n);
+                ItemBody::Test {
+                    script: self.script(item.script(), body),
+                }
+            }
+            ItemKind::Record => {
+                self.label = format!("record {text}");
+                ItemBody::Record {
+                    fields: item.record_fields().map(|p| self.param(p)).collect(),
+                }
+            }
+            ItemKind::Union => {
+                self.label = format!("union {text}");
+                let variants = item
+                    .variants()
+                    .into_iter()
+                    .map(|v| {
+                        (
+                            v.name().map(Ident::of),
+                            v.fields().map(|p| self.param(p)).collect(),
+                        )
+                    })
+                    .collect();
+                ItemBody::Union { variants }
+            }
+            _ => ItemBody::Other,
+        };
+        Item {
+            kind: item.kind,
+            name: name.map(Ident::of),
+            body,
+            origin: self.at(n),
+        }
+    }
+
+    fn callable(&mut self, item: &CstItem<'a>, name: &'a str) -> ItemBody<'a> {
+        let c = item.callable().expect("a callable");
+        let word = match self.syms.def(name) {
+            Some(Def::Fn) => "fn",
+            Some(Def::Task) => "task",
+            _ => "proc",
+        };
+        self.label = format!("{word} {name}");
+        // A default is elaborated in the declaration's scope (03:75), so
+        // each is desugared before any parameter is bound.
+        let params: Vec<Param<'a>> = c.params().map(|p| self.param(p)).collect();
+        for p in &params {
+            if let Some(n) = p.name {
+                self.scopes.bind(n.text);
+            }
+        }
+        let body = c.body().map(|b| self.block(Some(b), c.0));
+        ItemBody::Callable {
+            params,
+            ret: c.ret(),
+            body,
+        }
+    }
+
+    fn param(&mut self, p: SParam<'a>) -> Param<'a> {
+        Param {
+            name: p.name().map(Ident::of),
+            inout: p.is_inout(),
+            ty: p.ty(),
+            default: p.default().map(|e| self.expr(e)),
+            origin: self.at(p.0),
+        }
+    }
+
+    fn owner(&mut self, item: &CstItem<'a>, name: &'a str) -> ItemBody<'a> {
+        let (word, ctx) = if item.kind == ItemKind::Actor {
+            ("actor", OwnerCtx::Actor(name))
+        } else {
+            ("scene", OwnerCtx::Scene(name))
+        };
+        self.owner = ctx;
+        self.label = format!("{word} {name}");
+        let fields = item
+            .fields()
+            .into_iter()
+            .map(|f| Param {
+                name: f.name().map(Ident::of),
+                inout: false,
+                ty: f.ty(),
+                default: f.default().map(|e| self.expr(e)),
+                origin: self.at(f.0),
+            })
+            .collect();
+        let base = self.label.clone();
+        let handlers = item
+            .handlers()
+            .into_iter()
+            .map(|h| {
+                let trigger = h.trigger();
+                self.label = format!("{base}, handler {}", trigger.map_or("", |t| t.0.text()));
+                self.scopes.push();
+                if let Some(t) = trigger {
+                    // A trigger's binders: `as p`, an event's payload names.
+                    for w in t.words().into_iter().skip(2) {
+                        if w.text != "as" && self.syms.def(w.text).is_none() {
+                            self.scopes.bind(w.text);
+                        }
+                    }
+                }
+                let condition = trigger.and_then(|t| t.condition()).map(|e| self.expr(e));
+                let guard = h.guard().map(|e| self.expr(e));
+                let body = h.body().map(|b| self.block(Some(b), h.0));
+                self.scopes.pop();
+                Handler {
+                    trigger: trigger.map(|t| t.0),
+                    condition,
+                    guard,
+                    body,
+                    origin: self.at(h.0),
+                }
+            })
+            .collect();
+        self.label = base;
+        let body_node = Node::new(item.syntax(), item.source_text());
+        let body_node = body_node
+            .child(ldh_syntax::NodeKind::OwnerBody)
+            .unwrap_or(body_node);
+        ItemBody::Owner {
+            fields,
+            handlers,
+            script: self.script(item.script(), body_node),
+        }
+    }
+}

@@ -155,7 +155,8 @@ impl Origin {
 }
 
 impl Hidden {
-    const fn word(self) -> &'static str {
+    /// The word the printers show for it (`temporary`).
+    pub const fn word(self) -> &'static str {
         match self {
             Hidden::Temporary => "temporary",
             Hidden::DefaultRef => "default-ref",
@@ -167,7 +168,8 @@ impl Hidden {
 }
 
 impl Sugar {
-    const fn word(self) -> &'static str {
+    /// The word the printers show for it (`compound-assign`).
+    pub const fn word(self) -> &'static str {
         match self {
             Sugar::CompoundAssign => "compound-assign",
             Sugar::EffectfulRight => "effectful-right",

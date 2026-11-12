@@ -1,0 +1,231 @@
+//! The Core's statements, patterns and declarations (design part 12 ▸ The
+//! core language). A statement the elaborator reads closely has its own
+//! form; the presentation and test statements, `goto` and `cut` are
+//! [`StmtKind::Form`], their CST node with every operand and block
+//! desugared, since no sugar row touches them.
+
+use ldh_ir::ast::Origin;
+use ldh_syntax::ast::{ItemKind, Node, TypeRef};
+
+use super::tree::{Arg, Call, Expr, Ident, Place, Spawn, Temp, Wait};
+
+pub(crate) struct Block<'a> {
+    pub stmts: Vec<Stmt<'a>>,
+    pub origin: Origin,
+}
+
+pub(crate) struct Stmt<'a> {
+    pub kind: StmtKind<'a>,
+    pub origin: Origin,
+}
+
+pub(crate) enum StmtKind<'a> {
+    /// `let`/`var` of one binder (a name, `_` or a hidden local).
+    Let {
+        mutable: bool,
+        pattern: Pattern<'a>,
+        ty: Option<TypeRef<'a>>,
+        value: Option<Expr<'a>>,
+    },
+    /// `let (a, b) = (x, y)`: every value evaluated in the scope before the
+    /// statement, then every binder bound (part 12 ▸ The sugar table).
+    Destructure {
+        binders: Vec<Pattern<'a>>,
+        values: Vec<Expr<'a>>,
+    },
+    Assign {
+        place: Place<'a>,
+        value: Expr<'a>,
+    },
+    Call(Call<'a>),
+    /// The clauses of each branch run in order; `else_block` is shared.
+    If {
+        branches: Vec<Branch<'a>>,
+        else_block: Option<Block<'a>>,
+    },
+    Guard {
+        clauses: Vec<Clause<'a>>,
+        else_block: Option<Block<'a>>,
+    },
+    Match {
+        scrutinee: Option<Expr<'a>>,
+        arms: Vec<Arm<'a>>,
+    },
+    While {
+        cond: Expr<'a>,
+        max: Option<Expr<'a>>,
+        body: Block<'a>,
+    },
+    Repeat {
+        count: Option<Expr<'a>>,
+        body: Block<'a>,
+    },
+    For {
+        pattern: Option<Pattern<'a>>,
+        iterable: Option<Expr<'a>>,
+        body: Block<'a>,
+    },
+    Break,
+    Continue,
+    Return(Option<Expr<'a>>),
+    Wait(WaitFor<'a>),
+    Yield,
+    Await(Wait<'a>),
+    /// `race` or `par`, with its `finally`.
+    Race {
+        par: bool,
+        blocks: Vec<Block<'a>>,
+        finally: Option<Block<'a>>,
+    },
+    Spawn {
+        spawn: Spawn<'a>,
+        else_block: Option<Block<'a>>,
+    },
+    /// `emit E(args)`: the arguments as written (an event's payload types
+    /// are inferred from its emits, 04:30).
+    Emit {
+        event: Option<Ident<'a>>,
+        args: Vec<Arg<'a>>,
+    },
+    /// `kill` of `self` (None) or of an expression.
+    Kill(Option<Expr<'a>>),
+    /// `suspend others { … }` (empty `names`) or `suspend A, B { … }`.
+    Suspend {
+        names: Vec<Ident<'a>>,
+        body: Block<'a>,
+    },
+    AllowTear(Block<'a>),
+    /// A statement no sugar row touches, read through its node.
+    Form {
+        node: Node<'a>,
+        operands: Vec<Expr<'a>>,
+        blocks: Vec<Block<'a>>,
+    },
+}
+
+pub(crate) enum WaitFor<'a> {
+    Frames(Option<Expr<'a>>),
+    Until(Option<Expr<'a>>),
+    Press(Option<Ident<'a>>),
+    Release(Option<Ident<'a>>),
+}
+
+pub(crate) struct Branch<'a> {
+    pub clauses: Vec<Clause<'a>>,
+    pub block: Block<'a>,
+}
+
+pub(crate) enum Clause<'a> {
+    Test(Expr<'a>),
+    /// `let P = e`. `unwrap_in_place` marks `if let NAME`'s clause, `let
+    /// NAME = NAME`, so the shadowing lints see no new name.
+    Let {
+        pattern: Pattern<'a>,
+        value: Option<Expr<'a>>,
+        unwrap_in_place: bool,
+        origin: Origin,
+    },
+}
+
+pub(crate) struct Arm<'a> {
+    pub pattern: Option<Pattern<'a>>,
+    pub guard: Option<Expr<'a>>,
+    pub body: ArmBody<'a>,
+    pub origin: Origin,
+}
+
+pub(crate) enum ArmBody<'a> {
+    Block(Block<'a>),
+    Value(Expr<'a>),
+    Missing,
+}
+
+pub(crate) struct Pattern<'a> {
+    pub kind: PatternKind<'a>,
+    pub origin: Origin,
+}
+
+pub(crate) enum PatternKind<'a> {
+    Wildcard,
+    /// One name with no payload: a binder, or a constant or variant in a
+    /// `match` arm, which resolution tells apart.
+    Name(Ident<'a>),
+    Temp(Temp),
+    /// `true`, `false`, `none`, `back`.
+    Keyword(&'a str),
+    Literal(&'a str),
+    Path {
+        path: Vec<Ident<'a>>,
+        subs: Option<Vec<Pattern<'a>>>,
+    },
+    Member {
+        name: Ident<'a>,
+        subs: Option<Vec<Pattern<'a>>>,
+    },
+    Tuple(Vec<Pattern<'a>>),
+}
+
+/// A declaration, in its own shape (part 12 ▸ The core language ▸
+/// Declarations). Kinds the elaborator does not read through the Core yet
+/// (tables, assets, rasters, sprites, the manifest) are [`ItemBody::Other`].
+pub(crate) struct Item<'a> {
+    pub kind: ItemKind,
+    pub name: Option<Ident<'a>>,
+    pub body: ItemBody<'a>,
+    pub origin: Origin,
+}
+
+pub(crate) enum ItemBody<'a> {
+    Callable {
+        params: Vec<Param<'a>>,
+        ret: Option<TypeRef<'a>>,
+        body: Option<Block<'a>>,
+    },
+    /// A top-level `var` or typed `let`; an untyped `let` too, whose uses
+    /// are its literal when it is one.
+    Binding {
+        ty: Option<TypeRef<'a>>,
+        init: Option<Expr<'a>>,
+    },
+    /// An actor or a scene.
+    Owner {
+        fields: Vec<Param<'a>>,
+        handlers: Vec<Handler<'a>>,
+        script: Block<'a>,
+    },
+    Test {
+        script: Block<'a>,
+    },
+    /// A record's fields, or a union's variants' payloads.
+    Record {
+        fields: Vec<Param<'a>>,
+    },
+    Union {
+        variants: Vec<(Option<Ident<'a>>, Vec<Param<'a>>)>,
+    },
+    Other,
+}
+
+/// A parameter, a field or a payload field, with its default.
+pub(crate) struct Param<'a> {
+    pub name: Option<Ident<'a>>,
+    pub inout: bool,
+    pub ty: Option<TypeRef<'a>>,
+    pub default: Option<Expr<'a>>,
+    pub origin: Origin,
+}
+
+pub(crate) struct Handler<'a> {
+    pub trigger: Option<Node<'a>>,
+    /// A `when`-style trigger's condition.
+    pub condition: Option<Expr<'a>>,
+    /// The `when` guard after the trigger.
+    pub guard: Option<Expr<'a>>,
+    pub body: Option<Block<'a>>,
+    pub origin: Origin,
+}
+
+/// A program's Core: each file's declarations, in order.
+pub(crate) struct Program<'a> {
+    pub files: Vec<Vec<Item<'a>>>,
+}

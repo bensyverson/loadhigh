@@ -43,6 +43,8 @@ mod const_cycles;
 mod const_let;
 mod const_values;
 mod constant_ops;
+#[doc(hidden)]
+pub mod core_lang;
 mod counts;
 mod decl_calls;
 mod declared_twice;
