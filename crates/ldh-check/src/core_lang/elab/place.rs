@@ -66,7 +66,16 @@ impl<'a> Elab<'a, '_> {
         access: Access,
     ) -> Result<IrPlace, Reported> {
         let write = access == Access::Write;
-        let text = self.text(p.origin).to_owned();
+        // A ring method's receiver is named without its method: "it writes
+        // r" (ring_method.rs ▸ ring_write).
+        let text = match p.segs.get(n) {
+            Some(Seg::Field(m)) => self
+                .place_text_upto(p, m.span.start)
+                .trim_end_matches(['.', '?'])
+                .trim_end()
+                .to_owned(),
+            _ => self.text(p.origin).to_owned(),
+        };
         let segs = &p.segs[..n];
         let base = self.place_base(p, n, write, &text)?;
         let mut place = base.place;
@@ -119,6 +128,17 @@ impl<'a> Elab<'a, '_> {
                             let d = self.catalog(Code::RomWrite, p.origin, &[("place", &text)]);
                             return Err(self.report(d));
                         }
+                        // `wk.hp = 1` with `wk: Walker?`: D-OPTIONAL-UNCHECKED
+                        // is the flow walk's, as for a read (members.rs ▸
+                        // member_of), never a confident D-UNKNOWN-NAME.
+                        Type::Optional(_) => {
+                            return Err(self.defect(
+                                at,
+                                "a field written through an optional reference: flow \
+                                 narrowing is not elaborated"
+                                    .to_owned(),
+                            ));
+                        }
                         recv => {
                             let found = self.place_field(&recv, f.text, f.span, at)?;
                             place = place.field(found.ix, found.ty);
@@ -163,23 +183,54 @@ impl<'a> Elab<'a, '_> {
             }
         }
         if write && segs.iter().all(|s| !matches!(s, Seg::OptField(_))) {
-            self.binding_written(p, &guard, &text)?;
+            self.binding_written(p.origin, &guard, &text)?;
         }
         Ok(place)
     }
 
+    /// The receiver of a mutating ring method in an expression
+    /// (`take(r.pop() ?? 0)`), typed as a read and judged here as a write:
+    /// D-PARAM-READONLY or D-LET-REASSIGNED where the write lands on the
+    /// binding, spanning the receiver as ring_method.rs ▸ ring_write does.
+    /// A ring reached through an actor reference is the actor's
+    /// (`PlaceBase::ActorField`), which any binding may change.
+    pub(super) fn receiver_written(&mut self, place: &IrPlace, at: Origin) -> Result<(), Reported> {
+        let text = self.text(at).to_owned();
+        let guard = match &place.base {
+            IrBase::Name(Name::Param(ParamIx(i))) => {
+                match self.frame.param_names.get(*i as usize) {
+                    Some((name, false)) => match self.frame.params.get(*i as usize) {
+                        Some(ty) => Guard::Param {
+                            name: name.clone(),
+                            ty: ty.clone(),
+                        },
+                        None => Guard::None,
+                    },
+                    _ => Guard::None,
+                }
+            }
+            IrBase::Name(Name::Local(LocalSlot(s)))
+                if self.frame.fixed.contains(&super::super::resolve::Slot(*s)) =>
+            {
+                let name = text
+                    .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                    .next()
+                    .unwrap_or("")
+                    .to_owned();
+                Guard::Let(name)
+            }
+            _ => Guard::None,
+        };
+        self.binding_written(at, &guard, &text)
+    }
+
     /// D-LET-REASSIGNED or D-PARAM-READONLY where the write lands on a
     /// `let`, a binder or a read-only parameter.
-    fn binding_written(
-        &mut self,
-        p: &Place<'a>,
-        guard: &Guard,
-        text: &str,
-    ) -> Result<(), Reported> {
+    fn binding_written(&mut self, at: Origin, guard: &Guard, text: &str) -> Result<(), Reported> {
         match guard {
             Guard::None => Ok(()),
             Guard::Let(name) => {
-                let d = self.catalog(Code::LetReassigned, p.origin, &[("name", name)]);
+                let d = self.catalog(Code::LetReassigned, at, &[("name", name)]);
                 Err(self.report(d))
             }
             Guard::Param { name, ty } => {
@@ -187,7 +238,7 @@ impl<'a> Elab<'a, '_> {
                 let callable = self.frame.callable.clone();
                 let d = self.catalog(
                     Code::ParamReadonly,
-                    p.origin,
+                    at,
                     &[
                         ("param", name),
                         ("callable", &callable),
@@ -271,6 +322,15 @@ impl<'a> Elab<'a, '_> {
                 let d = self.catalog(Code::RomWrite, p.origin, &[("place", text)]);
                 return Err(self.report(d));
             }
+            // `Walker = one`: writing a single kind's slot itself, which no
+            // ruling gives a meaning and today's checker accepts (review
+            // rv46): the checker's fault, never a silent write.
+            Res::Item(Def::Kind) if write && n == 0 => {
+                return Err(self.defect(
+                    p.origin,
+                    format!("not yet elaborated: a write to the single kind {name} itself"),
+                ));
+            }
             Res::Item(Def::Kind) => {
                 let Some(k) = self.decls.kinds.id(name).map(ldh_ir::ast::KindId) else {
                     return Err(missing(self));
@@ -305,6 +365,9 @@ impl<'a> Elab<'a, '_> {
         span: ldh_ir::ast::Span,
         at: Origin,
     ) -> Result<PlaceField, Reported> {
+        if let Some(why) = self.spriteless_look(recv, name, at) {
+            return Err(why);
+        }
         match self.decls.field(recv, name) {
             Some(super::fields::Found {
                 ix,
@@ -325,6 +388,48 @@ impl<'a> Elab<'a, '_> {
                 Err(self.unknown_named(&format!("{ty}.{name}"), &near, at))
             }
         }
+    }
+
+    /// D-OPTIONAL-RESULT where `&p`, lent to `callee` (`written` arguments
+    /// as written), reaches through a chain (`bump8(&wk?.hp)`): nothing is
+    /// there to lend when the chain is none, and the remedy is the
+    /// unwrapped lend, worded as chain_misuse.rs ▸ lent_through_chain.
+    /// None where `p` has no `?.`.
+    pub(super) fn lent_through_chain(
+        &mut self,
+        p: &Place<'a>,
+        callee: &str,
+        written: usize,
+    ) -> Option<Reported> {
+        if !p.segs.iter().any(|s| matches!(s, Seg::OptField(_))) {
+            return None;
+        }
+        let text = self.text(p.origin);
+        let at = text.find("?.")?;
+        let (base, rest) = (text[..at].trim_end(), &text[at + 2..]);
+        let simple = base.chars().all(|c| c.is_alphanumeric() || c == '_');
+        let (bind, name) = if simple {
+            (format!("if let {base}"), base)
+        } else {
+            (format!("if let s = {base}"), "s")
+        };
+        let more = if written > 1 { ", …" } else { "" };
+        let lent = format!("lent to {callee}");
+        let d = self
+            .catalog(
+                Code::OptionalResult,
+                p.origin,
+                &[
+                    ("value", text),
+                    ("use", &lent),
+                    ("default", "0"),
+                    ("name", name),
+                ],
+            )
+            .with_remedy(format!(
+                "unwrap it: {bind} {{ {callee}(&{name}.{rest}{more}) }}"
+            ));
+        Some(self.report(d))
     }
 
     /// The source of place `p` up to byte `end`.

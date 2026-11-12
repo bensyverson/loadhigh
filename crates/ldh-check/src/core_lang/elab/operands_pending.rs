@@ -7,16 +7,19 @@
 //!
 //! Each value is folded in a copy of the `if`'s shape, so the result keeps
 //! the source's conditions and their order. Two such `if`s side by side
-//! give one value per pair of values; past [`MAX_PAIRS`] each takes its
-//! own default instead, as two typed values meet.
+//! give one value per pair of values; past [`MAX_PAIRS`], or beside a value
+//! set, integers fold into a value set instead (operands_set.rs), the same
+//! values without the tree. No limit changes what an expression means
+//! (review rv46 M8).
 
 use ldh_ir::ast::Origin;
+use ldh_syntax::ast::BinOp as SOp;
 
 use super::operands::At;
 use super::work::PendingIf;
 use super::{Elab, Lit, Val};
 
-/// The most values two `if`s of literals side by side fold into.
+/// The most values two `if`s of literals side by side fold into as a tree.
 const MAX_PAIRS: usize = 256;
 
 /// How one literal value of an `if` of literals is folded.
@@ -28,9 +31,29 @@ impl<'a, 's> Elab<'a, 's> {
     #[inline(never)]
     pub(super) fn fold_pending(&mut self, at: &At, l: Val, r: Val) -> Val {
         // `none` has no default to fold with: it is refused once, as alone.
-        if values(&l).saturating_mul(values(&r)) > MAX_PAIRS || holds_none(&l) || holds_none(&r) {
+        if holds_none(&l) || holds_none(&r) {
             let (l, r) = (self.settle(l), self.settle(r));
             return self.arith(at, l, r);
+        }
+        // Past the limit, integers fold into a value set, value by value
+        // still (operands_set.rs); a fixed-point or saturating fold keeps
+        // the tree, which a value set cannot join.
+        let sets = l.holds_set() || r.holds_set();
+        let ints = super::operands::literals(&l)
+            .iter()
+            .chain(&super::operands::literals(&r))
+            .all(|v| v.int().is_some());
+        let saturating = matches!(at.op, SOp::SatAdd | SOp::SatSub);
+        let over = values(&l).saturating_mul(values(&r)) > MAX_PAIRS;
+        if (over || sets) && ints && !saturating {
+            return self.fold_set(at, l, r);
+        }
+        if sets {
+            let why = self.defect(
+                at.whole,
+                "a fixed-point or saturating fold of a value set (operands_set.rs)".to_owned(),
+            );
+            return Val::unknown(at.whole, why);
         }
         match (l, r) {
             (Val::Pending(p), r) => {
@@ -61,6 +84,10 @@ impl<'a, 's> Elab<'a, 's> {
 
     /// `p` with each literal value replaced by `leaf`'s, at `origin`: still
     /// waiting where every value is, else typed as an `if`'s values meet.
+    /// After the first value `leaf` refuses, the rest are not folded: a
+    /// fault beside an `if` of literals (`(if c { 1 } else { 2 }) / 0`) is
+    /// one fault, reported once (part 12 ▸ Unknown is poison; review rv46
+    /// M9).
     #[inline(never)]
     pub(super) fn map_pending(
         &mut self,
@@ -68,6 +95,33 @@ impl<'a, 's> Elab<'a, 's> {
         origin: Origin,
         leaf: &mut Leaf<'_, 'a, 's>,
     ) -> Val {
+        let mut failed = None;
+        self.map_pending_in(p, origin, &mut |s: &mut Self, lit: Lit, at: Origin| {
+            if let Some(why) = failed {
+                return Val::unknown(at, why);
+            }
+            let v = leaf(s, lit, at);
+            if let Val::Unknown { why, .. } = v {
+                failed = Some(why);
+            }
+            v
+        })
+    }
+
+    /// As [`Self::map_pending`], every value folded: each value of a cast
+    /// is its own literal, refused on its own (`(if c { 300 } else { 400 })
+    /// as u8` is two errors, as two literal casts are).
+    #[inline(never)]
+    pub(super) fn map_pending_each(
+        &mut self,
+        p: PendingIf,
+        origin: Origin,
+        leaf: &mut Leaf<'_, 'a, 's>,
+    ) -> Val {
+        self.map_pending_in(p, origin, leaf)
+    }
+
+    fn map_pending_in(&mut self, p: PendingIf, origin: Origin, leaf: &mut Leaf<'_, 'a, 's>) -> Val {
         let PendingIf {
             cond,
             then,
@@ -93,7 +147,12 @@ impl<'a, 's> Elab<'a, 's> {
             Val::Lit { lit, origin } => leaf(self, lit, origin),
             Val::Pending(p) => {
                 let origin = p.origin;
-                self.map_pending(*p, origin, leaf)
+                self.map_pending_in(*p, origin, leaf)
+            }
+            // Every caller takes a value set apart first (operands_set.rs).
+            Val::Set(s) => {
+                let why = self.defect(s.origin, "a value set mapped as an if's value".to_owned());
+                Val::unknown(s.origin, why)
             }
             v => v,
         }

@@ -26,8 +26,15 @@ impl<'a> Elab<'a, '_> {
     ) -> Result<Vec<IrArg>, Reported> {
         let mut why: Option<Reported> = None;
         let mut out = Vec::new();
+        // The arguments as written, which a lent chain's remedy counts.
+        let written = c
+            .args
+            .iter()
+            .filter(|a| !matches!(a, Arg::Default { .. } | Arg::Missing { .. }))
+            .count()
+            + c.unbound.len();
         for (a, p) in c.args.iter().zip(params) {
-            match self.bound_arg(a, p, callee) {
+            match self.bound_arg(a, p, (callee, written)) {
                 Ok(arg) => out.push(arg),
                 Err(w) => why = why.or(Some(w)),
             }
@@ -48,7 +55,12 @@ impl<'a> Elab<'a, '_> {
         }
     }
 
-    fn bound_arg(&mut self, a: &Arg<'a>, p: &Param, callee: &str) -> Result<IrArg, Reported> {
+    fn bound_arg(
+        &mut self,
+        a: &Arg<'a>,
+        p: &Param,
+        (callee, written): (&str, usize),
+    ) -> Result<IrArg, Reported> {
         let Some(ty) = p.ty.clone() else {
             let _ = self.loose_arg(a);
             return Err(self.defect(
@@ -65,6 +77,9 @@ impl<'a> Elab<'a, '_> {
                 }
             }
             Arg::Ref(place) if p.inout => {
+                if let Some(why) = self.lent_through_chain(place, callee, written) {
+                    return Err(why);
+                }
                 let place = self.place(place, Access::Write)?;
                 if place.ty != ty {
                     return Err(self.inout_mismatch(&ty, &place, &p.name, callee));
@@ -81,7 +96,7 @@ impl<'a> Elab<'a, '_> {
             },
             // D-ARG-COUNT, the desugarer's.
             Arg::Missing { .. } => Err(Reported::upstream(Upstream::Parser)),
-            Arg::Written { value, .. } => self.bound_arg(value, p, callee),
+            Arg::Written { value, .. } => self.bound_arg(value, p, (callee, written)),
             a => {
                 let _ = self.loose_arg(a);
                 Err(self.defect(

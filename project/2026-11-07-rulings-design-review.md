@@ -788,3 +788,31 @@ Apply in part 12 ▸ Typing (fit's conversions, Literals, the `if` expression), 
 ## Sixtieth round: where `d + 1` is refused (2026-11-12, thirty-third session)
 
 1. **`d + 1` with a `Dir` `d` is refused at the `Dir`**, "expected a number, found Dir", as today's checker words it and as 04:88 names `d + 1`; 04:80-81's conversion of a `Dir` to its unit `v2` applies only where a vector is its partner. Asked by the integrator from review rv45 F5, which found 04 saying both (the operands judge had built the conversion reading, refusing at the `1`, "expected v2"); Ben chose the recommended reading. Apply in 04:80-81 (a note) and the operands judge, with leaf rv45's fixes.
+
+## Sixty-first round: open points from the elaborator (2026-11-12, thirty-fourth session)
+
+Asked by the integrator from handoff 27's open questions 1 to 4; leans were the integrator's.
+
+1. **A `none` arm in `match` on an optional is refused** (`match o { none => … }`). Today's checker accepts it; 03 never designed it. Ben: "Technically this is possible in Swift, but it's like why": optionals keep one way to unwrap. Apply in 03 (the match and optional sections), the elaborator's match typing (leaf `VCYufn` or after) and today's checker at the cut-over.
+2. **Reading `frame`, `anim` or `pal` on an actor kind with no sprite is an error.** Apply in 03 or 05 where the root `Actor` fields are listed, and in the elaborator's member reads (part 12 Revision 6 left root `Actor` `frame`/`pal`/`anim` as a defect).
+3. **The untyped built-ins** (`it`, `line`, `screen`, `reg`, `oam`, `bg`, `fixed`, `alive`, the tests' `tear`, `lag`) **get types from a list the integrator drafts and Ben approves**; until approved they stay recorded defects in the elaborator.
+4. **An effectful call after `?.` inside an expression is accepted** (`g = b?.hist.pop() ?? 0`): the call runs only when `b` exists, and the expression types by the ordinary `??` rule, so it is legal when `pop`'s result meets the right side's type (here a value `0` fits). One new core form in part 12.
+
+## Sixty-second round: the built-ins' types (2026-11-12, thirty-fourth session)
+
+The list Sixty-first round 3 asked for, drafted by the integrator from a survey of the design, corpus, std and both executors; Ben approved it ("I trust your recommendations") and chose items 3 and 6 himself. 12-core-language.md:234 names these as the built-ins guarantee 1 waits on.
+
+1. **`it`** is the element type of the pool (a reference to that kind) and is bound only inside the predicate argument of `any(pool, …)` and `all(pool, …)` (03:48); elsewhere it is D-UNKNOWN-NAME. **`it` inside an `any`/`all` nested in another is refused**, since a reader cannot tell which pool it names; the remedy is a named loop.
+2. **`line`** is `u8`, the scanline, legal only in a raster band and only as an index (04:198, D-BAND-NOT-TABLE as today).
+3. **`tear` and `lag`** are `u16` counts, legal only in a test, ROM-only (04:237).
+
+   > **Correction (2026-11-12, leaf `GIji4V`):** "ROM-only (04:237)" was wrong for `tear`: 04:234 compares `tear` in both executors because the drain is tick-locked; 04:237's ROM-only counters are `lag` and `lcd_off`. Only `lag` is ROM-only.
+4. **`alive`** is a `bool` member of a kind or reference (03:44), never a bare name; it leaves the bare built-in list.
+5. **Not values:** `screen` (a test statement keyword), `fixed` and plain `bg` (where text goes and what `clear` clears; `bg.pal` stays a `palette` place, 04:200), `reg` (the std module `std.hw.gb.reg`, whose members are `u8` places), `oam` (a test-only observer: `oam.max_per_line` is an integer), and bare `held`, `pressed`, `released` (already D-TYPE-AS-VALUE, question 763; their members are `bool`). Using one as a value is D-TYPE-AS-VALUE.
+6. **`oam.drawn_within`**, invented in spike s4's transcription for gap G42, stays undefined until designed.
+
+Apply in 03/04 (each where the name is defined), part 12:234, and the elaborator (leaf to file); today's checker keeps them Unknown until the cut-over (typing fixes paused, plan ▸ Decisions).
+
+## Sixty-third round: a checked cast of an `if` of literals (2026-11-12, thirty-fourth session)
+
+1. **`(if ok { 1 } else { 300 }) as u8` is refused**: each literal arm is judged against the target, as `300 as u8` is (03:21), since an `if` of literals stays a literal (Fifty-ninth round 4); the remedy is `as!` or a wider type. `as!` of the same `if` takes each value's low bits and is clean. Asked from review rv46's suspected item; today's checker accepts it. Ben chose the recommended reading. Apply in 03:21 and the casts judge (leaf rv46's fixes).

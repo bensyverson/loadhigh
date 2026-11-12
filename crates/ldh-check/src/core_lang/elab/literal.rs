@@ -51,6 +51,7 @@ impl<'a> Elab<'a, '_> {
         let (lit, origin) = match v {
             Val::Lit { lit, origin } => (lit, origin),
             Val::Pending(p) => return self.settle_pending(*p),
+            Val::Set(s) => return self.settle_set(*s),
             v => return v,
         };
         match lit {

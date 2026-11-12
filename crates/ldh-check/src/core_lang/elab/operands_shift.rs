@@ -47,6 +47,17 @@ impl<'a> Elab<'a, '_> {
             }
             // An `if` of integer literals is a literal (rulings ▸
             // Fifty-ninth round 4): each value shifted.
+            // A value set, or an `if` holding one: each value shifted into
+            // a value set (operands_set.rs).
+            (x, Val::Lit { lit: b, origin: no })
+                if b.int().is_some()
+                    && x.holds_set()
+                    && super::operands::literals(&x)
+                        .iter()
+                        .all(|l| l.int().is_some()) =>
+            {
+                self.shift_set(at, x, (b.int().unwrap_or(0), no))
+            }
             (Val::Pending(p), Val::Lit { lit: b, origin: no })
                 if b.int().is_some()
                     && super::work::PendingIf::literals_of(&p.then, &p.otherwise)
@@ -104,18 +115,14 @@ impl<'a> Elab<'a, '_> {
     fn literal_shifted(&mut self, at: &At, l: Val, r: Val) -> Val {
         // A count that is an `if` of literals is no constant.
         let r = match r {
-            Val::Pending(_) => self.settle(r),
+            Val::Pending(_) | Val::Set(_) => self.settle(r),
             r => r,
         };
         if let Val::Unknown { why, .. } = r {
             return Val::unknown(at.whole, why);
         }
         let origin = l.origin();
-        let lits = match &l {
-            Val::Lit { lit, .. } => vec![*lit],
-            Val::Pending(p) => super::work::PendingIf::literals_of(&p.then, &p.otherwise),
-            _ => Vec::new(),
-        };
+        let lits = super::operands::literals(&l);
         let fixed = lits.iter().any(|l| l.int().is_none());
         // An integer literal by a literal count that is no integer
         // (`1 << 1.5`; an integer count was folded): the value takes its
@@ -141,7 +148,7 @@ impl<'a> Elab<'a, '_> {
             self.shifted_type(at, &lits)
         };
         let operand = match &l {
-            Val::Pending(_) => format!("({name})"),
+            Val::Pending(_) | Val::Set(_) => format!("({name})"),
             _ if self.is_operation(origin) => format!("({name})"),
             _ => name.to_owned(),
         };
@@ -234,7 +241,7 @@ impl<'a> Elab<'a, '_> {
                     };
                 }
             },
-            Val::Pending(_) => {
+            Val::Pending(_) | Val::Set(_) => {
                 let r = self.settle(r);
                 return self.typed_shift(at, l, r);
             }

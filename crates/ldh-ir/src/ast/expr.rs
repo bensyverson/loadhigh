@@ -100,6 +100,10 @@ pub enum ExprKind {
         otherwise: Box<Expr>,
     },
     Call(Call),
+    /// `b?.hist.pop()`: a ring call whose place's `ActorField` actor is the
+    /// chain's optional reference, run only when it is live; its value
+    /// optional, none otherwise (rulings ▸ Sixty-first round 4).
+    ChainCall(Call),
     /// A record construction, every field in declaration order.
     Record {
         record: RecordId,
@@ -116,6 +120,8 @@ pub enum ExprKind {
         x: Box<Expr>,
         y: Box<Expr>,
     },
+    /// An array literal; of a `ring<T, N>` type it is `[]`, the empty
+    /// ring (`var todo: ring<Seed, 32> = []`).
     Array(Vec<Expr>),
     /// `[for i in from..to: element]`.
     ArrayRule {
@@ -180,6 +186,12 @@ pub enum BuiltinValue {
     /// The ROM's tear and lag counters, which tests read.
     Tear,
     Lag,
+    /// `it` in `any(pool, …)`'s or `all(pool, …)`'s predicate (03:48).
+    It,
+    /// `line`, a raster band's scanline (04:198).
+    Line,
+    /// `oam.max_per_line`, which tests read (07 ▸ Tests).
+    OamMaxPerLine,
 }
 
 /// `held`, `pressed` or `released`.

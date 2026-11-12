@@ -40,9 +40,28 @@ impl<'a> Elab<'a, '_> {
         let v = self.synth(x);
         match v {
             Val::Lit { lit, origin: at } => self.cast_literal(origin, (lit, at), &target, check),
-            v @ Val::Pending(_) if matches!(target, Type::Scalar(s) if s != Scalar::Bool) => {
-                let text = self.text(origin);
-                self.fit(v, &Want::Exactly(target, Site::cast(text)))
+            // An `if` of literals is cast value by value, each as a literal
+            // operand is (rulings ▸ Sixty-third round): `as` refuses a
+            // value the target does not hold, `as!` takes its low bits.
+            // A value set, or an `if` holding one: each distinct value
+            // judged so, then its exact value converted.
+            v if v.holds_set() && matches!(target, Type::Scalar(s) if s != Scalar::Bool) => {
+                for lit in super::operands::literals(&v) {
+                    let at = v.origin();
+                    if let u @ Val::Unknown { .. } =
+                        self.cast_literal(at, (lit, at), &target, check)
+                    {
+                        return u;
+                    }
+                }
+                let v = self.settle(v);
+                self.cast_value(origin, v, &target, check)
+            }
+            Val::Pending(p) if matches!(target, Type::Scalar(s) if s != Scalar::Bool) => {
+                let mut leaf = |s: &mut Self, lit: Lit, at: Origin| {
+                    s.cast_literal(at, (lit, at), &target, check)
+                };
+                self.map_pending_each(*p, origin, &mut leaf)
             }
             Val::Typed(e) => self.cast_typed(origin, e, &target, check),
             Val::Unknown { why, .. } => Val::unknown(origin, why),
@@ -74,6 +93,27 @@ impl<'a> Elab<'a, '_> {
                 }
                 let why = self.cast_range(at, *s);
                 Val::unknown(origin, why)
+            }
+            // An integer literal into fixed point, judged against the
+            // target as 03:21 says (`200 as fx` is refused).
+            (Lit::Int(x), Type::Scalar(s)) if s.fixed() => {
+                let raw = x.checked_mul(256).filter(|r| (s.lo()..=s.hi()).contains(r));
+                match raw {
+                    Some(r) => Val::Typed(Typed {
+                        ty: target.clone(),
+                        origin,
+                        kind: TKind::Const(Value::new(r, *s)),
+                    }),
+                    None if check == Check::Unchecked => Val::Typed(Typed {
+                        ty: target.clone(),
+                        origin,
+                        kind: TKind::Const(Value::new(x.wrapping_mul(256), *s)),
+                    }),
+                    None => {
+                        let why = self.cast_range(at, *s);
+                        Val::unknown(origin, why)
+                    }
+                }
             }
             (Lit::Not(_), Type::Scalar(s)) if s.integer() => {
                 let text = self.text(origin);
@@ -162,8 +202,12 @@ impl<'a> Elab<'a, '_> {
     /// hold (literal_fit.rs ▸ cast).
     fn cast_range(&mut self, at: Origin, s: Scalar) -> Reported {
         let text = self.text(at);
-        let it = super::decls::int_ty(s);
-        let (ty, max) = crate::write::range_words(&crate::ty::Ty::Int(it));
+        let old = match s {
+            Scalar::Fx => crate::ty::Ty::Fx,
+            Scalar::Px => crate::ty::Ty::Px,
+            s => crate::ty::Ty::Int(super::decls::int_ty(s)),
+        };
+        let (ty, max) = crate::write::range_words(&old);
         let d = self
             .catalog(
                 Code::LiteralRange,

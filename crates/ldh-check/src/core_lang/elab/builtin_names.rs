@@ -1,0 +1,208 @@
+//! The built-in values a name or a member reads (rulings ▸ Sixty-second
+//! round): `it` inside `any`/`all`'s predicate, `line` in a raster band,
+//! `tear`, `lag` and `oam.max_per_line` in a test, and the names that are
+//! no value (`screen`, `fixed`, plain `bg`, `reg`, `oam`, and bare `held`,
+//! `pressed`, `released`), D-TYPE-AS-VALUE. And the root `Actor` looks a
+//! kind with no sprite does not have (Sixty-first round 2).
+
+use ldh_diag::{Code, Diagnostic};
+use ldh_ir::ast::{Builtin, BuiltinValue, Expr as Typed, ExprKind as TKind, Name, Origin, Type};
+
+use super::super::tree::Expr;
+use super::{Elab, Region, Reported, Site, Val, Want};
+
+/// What a name that is no value is, and what to write instead.
+fn no_value(name: &str) -> Option<(&'static str, String)> {
+    Some(match name {
+        "held" | "pressed" | "released" => (
+            "a set of buttons",
+            format!("read one button of it, {name}.left"),
+        ),
+        "screen" => (
+            "a test statement's word",
+            "use it in a test statement".to_owned(),
+        ),
+        "fixed" => ("where fixed text goes", "write text … on fixed".to_owned()),
+        "bg" => (
+            "where text goes and what clear clears",
+            "read its palette, bg.pal".to_owned(),
+        ),
+        "reg" => (
+            "the module std.hw.gb.reg",
+            "read one of its registers, reg.NAME".to_owned(),
+        ),
+        "oam" => (
+            "a test's view of the sprites",
+            "read oam.max_per_line in a test".to_owned(),
+        ),
+        _ => return None,
+    })
+}
+
+impl<'a> Elab<'a, '_> {
+    /// Built-in `text` read as a value at `origin`, where this file types
+    /// it; None for the rest (names.rs ▸ name_type).
+    #[inline(never)]
+    pub(super) fn builtin_name(&mut self, text: &str, origin: Origin) -> Option<Val> {
+        let typed = |v: BuiltinValue, ty: Type| {
+            Val::Typed(Typed {
+                ty,
+                origin,
+                kind: TKind::Name(Name::Builtin(v)),
+            })
+        };
+        Some(match text {
+            "it" => self.it_value(origin),
+            "line" if self.frame.region == Region::Band => typed(BuiltinValue::Line, Type::U8),
+            "line" => {
+                let d = self.custom(
+                    Code::UnknownName,
+                    origin,
+                    "line is the scanline, which only a raster band's expression reads",
+                    "read line in a raster band, as an index: road[line]",
+                );
+                Val::unknown(origin, self.report(d))
+            }
+            "tear" | "lag" if self.frame.region == Region::Test => {
+                let v = if text == "tear" {
+                    BuiltinValue::Tear
+                } else {
+                    BuiltinValue::Lag
+                };
+                typed(v, Type::U16)
+            }
+            "tear" | "lag" => {
+                let why = self.test_only(text, origin);
+                Val::unknown(origin, why)
+            }
+            n => {
+                let (what, remedy) = no_value(n)?;
+                let message = format!("{n} is {what}, not a value");
+                let d = self.custom(Code::TypeAsValue, origin, &message, &remedy);
+                Val::unknown(origin, self.report(d))
+            }
+        })
+    }
+
+    /// `it`: the pool's element inside the predicate of the one `any` or
+    /// `all` it stands in; D-UNKNOWN-NAME outside, and refused inside one
+    /// nested in another, where a reader cannot tell which pool it names.
+    fn it_value(&mut self, origin: Origin) -> Val {
+        match self.it_pools.as_slice() {
+            [] => {
+                let d = self.catalog_also(Code::UnknownName, origin, &[("name", "it")]);
+                Val::unknown(origin, self.report(d))
+            }
+            [ty] => Val::Typed(Typed {
+                ty: ty.clone(),
+                origin,
+                kind: TKind::Name(Name::Builtin(BuiltinValue::It)),
+            }),
+            _ => {
+                let d = self.custom(
+                    Code::AmbiguousName,
+                    origin,
+                    "it inside an any or all nested in another could name either pool",
+                    "name the element with a loop: for e in pool { … }",
+                );
+                Val::unknown(origin, self.report(d))
+            }
+        }
+    }
+
+    /// `any(pool, pred)` or `all(pool, pred)` (03:48): `pred` a `bool` with
+    /// `it` the pool's element; the result a `bool`.
+    #[inline(never)]
+    pub(super) fn any_all(
+        &mut self,
+        origin: Origin,
+        b: Builtin,
+        (pool, pred): (&Expr<'a>, &Expr<'a>),
+    ) -> Val {
+        let word = if b == Builtin::Any { "any" } else { "all" };
+        let p = self.synth(pool);
+        let (p, elem) = match p {
+            Val::Typed(e) => match e.ty {
+                Type::Pool(k) => (Val::Typed(e), Type::Kind(k)),
+                ref t => {
+                    let t = self.decls.name(t);
+                    let why = self.defect(origin, format!("not yet elaborated: {word} over a {t}"));
+                    return Val::unknown(origin, why);
+                }
+            },
+            // Not typed after the pool's error or defect (a protocol's
+            // conformers, `any(Pushable, …)`, have no value yet): `it` there
+            // has no type to take.
+            v => return self.poisoned_parts(origin, &[v]),
+        };
+        self.it_pools.push(elem);
+        let test = self.check(pred, &Want::Bool(Site::argument("pred", word)));
+        self.it_pools.pop();
+        match (p, test) {
+            (Val::Typed(p), Val::Typed(t)) => Val::Typed(Typed {
+                ty: Type::BOOL,
+                origin,
+                kind: TKind::Call(ldh_ir::ast::Call {
+                    callee: ldh_ir::ast::Callee::Builtin(b),
+                    args: vec![ldh_ir::ast::Arg::Value(p), ldh_ir::ast::Arg::Value(t)],
+                }),
+            }),
+            (p, t) => self.poisoned_parts(origin, &[p, t]),
+        }
+    }
+
+    /// `oam.m`: `oam.max_per_line`, an integer a test reads; D-TEST-ONLY
+    /// outside a test, D-UNKNOWN-NAME for any other member (07 ▸ Tests).
+    #[inline(never)]
+    pub(super) fn oam_member(&mut self, origin: Origin, at: Origin, m: &str) -> Val {
+        if m != "max_per_line" {
+            let near = vec!["oam.max_per_line".to_owned()];
+            let why = self.unknown_named(&format!("oam.{m}"), &near, at);
+            return Val::unknown(origin, why);
+        }
+        if self.frame.region != Region::Test {
+            let why = self.test_only("oam.max_per_line", origin);
+            return Val::unknown(origin, why);
+        }
+        Val::Typed(Typed {
+            ty: Type::U8,
+            origin,
+            kind: TKind::Name(Name::Builtin(BuiltinValue::OamMaxPerLine)),
+        })
+    }
+
+    /// D-UNKNOWN-NAME where look `f` (`frame`, `anim`, `pal`) is read or
+    /// written on `recv`, an actor kind drawn with no sprite (rulings ▸
+    /// Sixty-first round 2); None anywhere else.
+    pub(super) fn spriteless_look(&mut self, recv: &Type, f: &str, at: Origin) -> Option<Reported> {
+        let Type::Kind(k) = recv else { return None };
+        if !matches!(f, "frame" | "anim" | "pal") {
+            return None;
+        }
+        let kind = self.decls.kinds.name(k.0);
+        if self.decls.syms.kinds.get(kind)?.sprite.is_some() {
+            return None;
+        }
+        let message = format!("{kind} has no sprite, so it has no {f}");
+        let remedy = format!("draw {kind} with a sprite: sprite NAME in its declaration");
+        let d = self.custom(Code::UnknownName, at, &message, &remedy);
+        Some(self.report(d))
+    }
+
+    /// D-TEST-ONLY: `name` is read only in a test block (args.rs).
+    fn test_only(&mut self, name: &str, origin: Origin) -> Reported {
+        let d = self.catalog(Code::TestOnly, origin, &[("name", name)]);
+        self.report(d)
+    }
+
+    /// `code` over `origin` with a wording of its own, as today's checker
+    /// words D-TYPE-AS-VALUE for `held` (builtins.rs ▸ builtin_value).
+    fn custom(&self, code: Code, origin: Origin, message: &str, remedy: &str) -> Diagnostic {
+        Diagnostic::new(
+            code,
+            self.span(origin.file.0, origin.span),
+            message.to_owned(),
+        )
+        .with_remedy(remedy.to_owned())
+    }
+}

@@ -22,7 +22,9 @@
 //! desugarer bounds (expr.rs ▸ MAX_EXPR_DEPTH), so each arm of its match
 //! is one call to an out-of-line helper and its frame stays small.
 
+mod array_rule;
 mod builtin_calls;
+mod builtin_names;
 mod call_args;
 mod calls;
 mod casts;
@@ -49,6 +51,7 @@ mod operands_pair;
 mod operands_pending;
 mod operands_range;
 mod operands_report;
+mod operands_set;
 mod operands_shift;
 mod operands_unary;
 mod place;
@@ -109,6 +112,23 @@ pub(crate) struct Frame {
     pub callable: String,
     /// The actor or scene whose fields the body names bare.
     pub owner: Option<ldh_ir::ast::Owner>,
+    /// Where the body stands, which a few built-ins depend on (rulings ▸
+    /// Sixty-second round): `tear`, `lag` and `oam` only in a test, `line`
+    /// only in a raster band.
+    pub region: Region,
+}
+
+/// Where an expression's body stands, as the built-ins that are legal
+/// only somewhere need it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Region {
+    /// A script, a callable's body, a declaration's value.
+    #[default]
+    Body,
+    /// A `test` block.
+    Test,
+    /// A raster band's expression.
+    Band,
 }
 
 /// What elaboration writes besides the tree.
@@ -118,6 +138,11 @@ pub(crate) struct Output {
     pub defects: Vec<Defect>,
     pub expr_types: HashMap<CstKey, Ty>,
     pub resolutions: HashMap<CstKey, Resolution>,
+    /// Each diagnostic reported, so the same one is not reported twice:
+    /// the values folded from an `if` of literals share their operation's
+    /// origin, and one fault there is one error (part 12 ▸ Unknown is
+    /// poison; review rv46 M9).
+    pub seen: HashSet<String>,
 }
 
 pub(crate) struct Elab<'a, 's> {
@@ -138,6 +163,9 @@ pub(crate) struct Elab<'a, 's> {
     /// place's type, which a shifted literal's remedy names (operands_fold.rs
     /// ▸ shifted_type).
     pub shift_place: Option<(Origin, ldh_tables::Scalar)>,
+    /// The element type of each `any`/`all` whose predicate is being
+    /// typed, innermost last: what `it` names (builtin_names.rs).
+    pub it_pools: Vec<Type>,
     pub out: Output,
 }
 
@@ -152,6 +180,7 @@ impl<'a, 's> Elab<'a, 's> {
             label: String::new(),
             too_deep_reported: false,
             shift_place: None,
+            it_pools: Vec::new(),
             out: Output::default(),
         }
     }
@@ -282,7 +311,10 @@ impl<'a, 's> Elab<'a, 's> {
             } else {
                 d.with_item(self.label.clone())
             };
-            self.out.diags.push(d);
+            let key = format!("{:?}", (&d.code, &d.primary, &d.message, &d.remedy));
+            if self.out.seen.insert(key) {
+                self.out.diags.push(d);
+            }
         }
         Reported::issued()
     }

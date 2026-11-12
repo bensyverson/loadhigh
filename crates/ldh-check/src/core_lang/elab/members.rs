@@ -35,6 +35,17 @@ impl<'a> Elab<'a, '_> {
                     self.resolved(base.origin, res);
                     return self.button(origin, base.origin, n, f);
                 }
+                // A member of a built-in that is no value alone (rulings ▸
+                // Sixty-second round 5).
+                Res::Builtin if matches!(*n, "oam" | "bg" | "reg") => {
+                    self.resolved(base.origin, res);
+                    self.record(base.origin, &super::Work::Unknown);
+                    if *n == "oam" {
+                        return self.oam_member(origin, ident_origin(origin, f.span), f.text);
+                    }
+                    let why = self.defect(origin, format!("not yet elaborated: {n}.{}", f.text));
+                    return Val::unknown(origin, why);
+                }
                 _ => {}
             }
         }
@@ -140,6 +151,9 @@ impl<'a> Elab<'a, '_> {
         f: Ident<'a>,
         at: Origin,
     ) -> Result<(Box<dyn FnOnce(Box<Typed>) -> TKind>, Type), Reported> {
+        if let Some(why) = self.spriteless_look(recv, f.text, at) {
+            return Err(why);
+        }
         match self.decls.field(recv, f.text) {
             Some(found) => match found.ty {
                 Some(ty) => {
@@ -232,14 +246,14 @@ impl<'a> Elab<'a, '_> {
         let Some(id) = self.decls.tables.id(d).map(TableId) else {
             return self.no_id(origin, d);
         };
-        let rows = self
-            .decls
-            .syms
-            .tables
-            .get(d)
-            .and_then(|t| t.rows)
-            .unwrap_or(0);
+        let rows = self.decls.syms.tables.get(d).and_then(|t| t.rows);
         if m.text == crate::array_members::LEN {
+            // A table whose rows are not known has no length to fold, which
+            // is the checker's fault, never a silent 0 (review rv46).
+            let Some(rows) = rows else {
+                let why = self.defect(origin, format!("{d}.len of a table with no known rows"));
+                return Val::unknown(origin, why);
+            };
             let s = len_scalar(rows);
             return Val::Typed(Typed {
                 ty: Type::Scalar(s),
@@ -283,9 +297,10 @@ impl<'a> Elab<'a, '_> {
         if m.text != "alive"
             && let Some(pool) = self.decls.syms.kinds.get(k).and_then(|s| s.pool)
         {
+            // Spanning the kind, as today (members.rs ▸ single_kind).
             let d = self.catalog(
                 Code::NotSingleKind,
-                origin,
+                base,
                 &[("kind", k), ("field", m.text), ("pool", pool)],
             );
             let why = self.report(d);

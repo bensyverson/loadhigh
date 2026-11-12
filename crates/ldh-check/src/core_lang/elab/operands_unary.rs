@@ -43,7 +43,7 @@ impl<'a> Elab<'a, '_> {
         }
     }
 
-    fn negate(&mut self, whole: Origin, v: Val) -> Val {
+    pub(super) fn negate(&mut self, whole: Origin, v: Val) -> Val {
         let lit = |lit| Val::Lit { lit, origin: whole };
         match v {
             Val::Lit { lit: l, .. } => match (l.int(), l.ratio()) {
@@ -69,6 +69,20 @@ impl<'a> Elab<'a, '_> {
                     self.negate(whole, v)
                 }
             },
+            // A value set, or an `if` holding one: each value negated into
+            // a value set (operands_set.rs), integers only.
+            x if x.holds_set() => {
+                if super::operands::literals(&x)
+                    .iter()
+                    .all(|l| l.int().is_some())
+                {
+                    self.negate_set(whole, x)
+                } else {
+                    let why =
+                        self.defect(whole, "a fixed-point value beside a value set".to_owned());
+                    Val::unknown(whole, why)
+                }
+            }
             // An `if` of literals is a literal (rulings ▸ Fifty-ninth round
             // 4): each value negated.
             Val::Pending(p) => {
@@ -113,7 +127,7 @@ impl<'a> Elab<'a, '_> {
                     self.complement(whole, v)
                 }
             },
-            v @ Val::Pending(_) => {
+            v @ (Val::Pending(_) | Val::Set(_)) => {
                 let v = self.settle(v);
                 self.complement(whole, v)
             }

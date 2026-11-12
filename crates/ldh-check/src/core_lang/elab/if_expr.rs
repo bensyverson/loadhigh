@@ -127,26 +127,7 @@ impl<'a> Elab<'a, '_> {
     #[inline(never)]
     pub(super) fn settle_pending(&mut self, p: PendingIf) -> Val {
         let lits = PendingIf::literals_of(&p.then, &p.otherwise);
-        let one = if lits.contains(&Lit::None) {
-            None
-        } else if let Some(s) = ints_holding(&lits, false) {
-            Some(s)
-        } else if lits.iter().any(|l| l.int().is_none()) {
-            let in_fx = |l: &Lit| match (l.int(), l.ratio()) {
-                (Some(v), _) => v
-                    .checked_mul(256)
-                    .is_some_and(|r| (Scalar::Fx.lo()..=Scalar::Fx.hi()).contains(&r)),
-                (None, Some(r)) => r.fixed().fits(Scalar::Fx),
-                _ => false,
-            };
-            Some(if lits.iter().all(in_fx) {
-                Scalar::Fx
-            } else {
-                Scalar::Px
-            })
-        } else {
-            None
-        };
+        let one = default_scalar(&lits);
         let origin = p.origin;
         let v = match one {
             Some(s) => {
@@ -217,6 +198,7 @@ impl PendingIf {
         while let Some(v) = stack.pop() {
             match v {
                 Val::Lit { lit, .. } => out.push(*lit),
+                Val::Set(s) => out.extend(s.values.iter().copied()),
                 Val::Pending(p) => {
                     stack.push(&p.otherwise);
                     stack.push(&p.then);
@@ -225,6 +207,33 @@ impl PendingIf {
             }
         }
         out
+    }
+}
+
+/// The one type literals `lits` take with no context: the smallest integer
+/// type holding every value, unsigned where none is negative; fixed point
+/// in `fx` where every value fits, else `px` (03:17). None where one is
+/// `none`, or no integer type holds them all.
+pub(super) fn default_scalar(lits: &[Lit]) -> Option<Scalar> {
+    if lits.contains(&Lit::None) {
+        None
+    } else if let Some(s) = ints_holding(lits, false) {
+        Some(s)
+    } else if lits.iter().any(|l| l.int().is_none()) {
+        let in_fx = |l: &Lit| match (l.int(), l.ratio()) {
+            (Some(v), _) => v
+                .checked_mul(256)
+                .is_some_and(|r| (Scalar::Fx.lo()..=Scalar::Fx.hi()).contains(&r)),
+            (None, Some(r)) => r.fixed().fits(Scalar::Fx),
+            _ => false,
+        };
+        Some(if lits.iter().all(in_fx) {
+            Scalar::Fx
+        } else {
+            Scalar::Px
+        })
+    } else {
+        None
     }
 }
 

@@ -33,6 +33,11 @@ impl<'a> Elab<'a, '_> {
                 Err(why) => Val::unknown(origin, why),
             };
         }
+        if res == Res::Builtin
+            && let Some(v) = self.builtin_name(text, origin)
+        {
+            return v;
+        }
         if let Res::Item(def @ (Def::Enum | Def::Union)) = res {
             let why = self.type_as_value(text, def, origin);
             return Val::unknown(origin, why);
@@ -86,6 +91,9 @@ impl<'a> Elab<'a, '_> {
                 return Ok((Name::SelfActor, Type::Kind(k)));
             }
             (Some(Owner::Kind(k)), Res::OwnerField | Res::ActorField) => {
+                if let Some(why) = self.spriteless_look(&Type::Kind(k), text, origin) {
+                    return Err(why);
+                }
                 self.decls.field(&Type::Kind(k), text).map(|f| (f.ix, f.ty))
             }
             (Some(Owner::Scene(s)), Res::OwnerField) => self

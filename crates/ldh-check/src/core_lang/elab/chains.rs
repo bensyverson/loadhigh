@@ -286,6 +286,19 @@ impl<'a> Elab<'a, '_> {
             let why = self.index_range(x, *origin, base_text, len, whole);
             return Val::unknown(*origin, why);
         }
+        // An `if` of literals: each value out of range is refused as that
+        // literal alone would be, in the same words (review rv46 S2).
+        if let (Val::Pending(p), Some(len)) = (&iv, len) {
+            let mut why = None;
+            for (x, at) in literal_ints(&p.then, &p.otherwise) {
+                if !(0..i64::from(len)).contains(&x) {
+                    why = Some(self.index_range(x, at, base_text, len, whole));
+                }
+            }
+            if let Some(why) = why {
+                return Val::unknown(p.origin, why);
+            }
+        }
         // Another array's index, or another table's row, where this
         // array's is expected (question 332).
         if let Val::Typed(i) = &iv
@@ -358,6 +371,24 @@ impl<'a> Elab<'a, '_> {
         let d = d.with_remedy(crate::typed_index::remedy(len));
         self.report(d)
     }
+}
+
+/// The integer literal values of an `if` whose values are `then` and
+/// `otherwise`, each with its origin, through nested waiting `if`s.
+fn literal_ints(then: &Val, otherwise: &Val) -> Vec<(i64, Origin)> {
+    let mut out = Vec::new();
+    let mut stack = vec![otherwise, then];
+    while let Some(v) = stack.pop() {
+        match v {
+            Val::Lit { lit, origin } => out.extend(lit.int().map(|x| (x, *origin))),
+            Val::Pending(p) => {
+                stack.push(&p.otherwise);
+                stack.push(&p.then);
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 /// A chain's link value: its type made optional.

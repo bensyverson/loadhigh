@@ -14,7 +14,7 @@ use ldh_syntax::Parse;
 use ldh_syntax::ast::ItemKind;
 
 use super::super::stmt::{Item, ItemBody};
-use super::{Decls, Elab, Names, Site, Val, Want};
+use super::{Decls, Elab, Names, Region, Site, Val, Want};
 use crate::symbols::Symbols;
 
 /// The want a probe is checked under.
@@ -60,17 +60,23 @@ pub struct Probe {
 /// Elaborates the probe of `files` under `want`, with a quiet sink when
 /// `quiet`.
 pub fn probe(files: &[Parse], want: ProbeWant, quiet: bool) -> Probe {
-    probe_passes(files, want, &[quiet])
+    probe_passes(files, want, &[quiet], Region::Body)
+}
+
+/// As [`probe`], loud, the probe's value standing in `region` (a test, a
+/// raster band).
+pub fn probe_in(files: &[Parse], want: ProbeWant, region: Region) -> Probe {
+    probe_passes(files, want, &[false], region)
 }
 
 /// Elaborates the probe twice on one elaborator, first with a quiet sink
 /// (as the inferences do, part 12 ▸ Inference that stays), then loud: what
 /// the loud pass reports.
 pub fn probe_twice(files: &[Parse], want: ProbeWant) -> Probe {
-    probe_passes(files, want, &[true, false])
+    probe_passes(files, want, &[true, false], Region::Body)
 }
 
-fn probe_passes(files: &[Parse], want: ProbeWant, passes: &[bool]) -> Probe {
+fn probe_passes(files: &[Parse], want: ProbeWant, passes: &[bool], region: Region) -> Probe {
     let symbols = Symbols::collect(files);
     let (program, _) = super::super::desugar(files, &symbols);
     let resolved = super::super::resolve::resolve(files, &symbols, &program);
@@ -86,6 +92,7 @@ fn probe_passes(files: &[Parse], want: ProbeWant, passes: &[bool]) -> Probe {
     };
     let mut elab = Elab::new(files, &decls, &names);
     elab.label = format!("{keyword} probe");
+    elab.frame.region = region;
     let settle = want == ProbeWant::Settled;
     let declared = || {
         let t = ty.expect("a declared probe has a type");
@@ -181,6 +188,7 @@ pub(super) fn printed(
         }
         Val::Lit { origin, .. } => format!("<literal {}>", elab.text(*origin)),
         Val::Pending(p) => format!("<literal {}>", elab.text(p.origin)),
+        Val::Set(s) => format!("<literal {}>", elab.text(s.origin)),
         Val::Unknown { .. } => "<unknown>".to_owned(),
     };
     let diags = elab.out.diags.iter().map(|d| diag_line(files, d)).collect();

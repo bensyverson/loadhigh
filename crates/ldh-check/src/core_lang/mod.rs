@@ -32,7 +32,8 @@ pub mod debug {
 
     use super::print::Printer;
 
-    pub use super::elab::debug::{Probe, ProbeWant, probe, probe_twice};
+    pub use super::elab::Region;
+    pub use super::elab::debug::{Probe, ProbeWant, probe, probe_in, probe_twice};
     pub use super::elab::debug_body::probe_body;
 
     /// The Core of `files`, printed (core/print.rs has the format), and the

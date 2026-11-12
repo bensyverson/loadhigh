@@ -13,7 +13,7 @@ use super::work::Fixed;
 
 /// An exact fraction in lowest terms, the denominator positive, both parts
 /// within 64 bits.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Ratio {
     num: i64,
     den: i64,

@@ -38,7 +38,7 @@ impl Reported {
 
 /// A literal, as synthesized: its value, with no type yet (part 12 ▸
 /// Typing, Literals).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Lit {
     Int(i64),
     /// `~x` on an integer literal of exact value `x`: exactly `!x` (04 §6,
@@ -77,7 +77,7 @@ impl Lit {
 /// A fixed-point literal's value in 256ths, after 04 Revision 94's
 /// rounding (nearest, ties away from zero), and the other 256th beside
 /// its exact value; `raw` is `i64::MAX` past `px`, which no type holds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Fixed {
     pub raw: i64,
     pub exact: bool,
@@ -120,8 +120,43 @@ pub(crate) enum Val {
     /// An `if` whose values are all literals, waiting for its context as
     /// one literal does (rulings ▸ Fifty-ninth round 4).
     Pending(Box<PendingIf>),
+    /// An operation on `if`s of literals folded past
+    /// operands_pending.rs's tree limit: its values, waiting as an `if` of
+    /// literals does, and the operation that computes them once a type is
+    /// known (operands_set.rs).
+    Set(Box<ValueSet>),
     /// After an error: it silences the checks that would follow from it.
     Unknown { origin: Origin, why: Reported },
+}
+
+/// An operation whose operands wait (literals, `if`s of literals, value
+/// sets) and whose every value is known: what it folds to value by value
+/// (rulings ▸ Fifty-ninth round 4), each distinct value once, and how to
+/// compute it in a type that holds every value involved.
+#[derive(Clone, Debug)]
+pub(crate) struct ValueSet {
+    pub values: Vec<Lit>,
+    pub form: SetForm,
+    pub origin: Origin,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum SetForm {
+    /// `l op r`, an arithmetic operator.
+    Binary {
+        at: super::operands::At,
+        l: Val,
+        r: Val,
+    },
+    /// `-x`.
+    Neg { x: Val },
+    /// `x << n` or `x >> n`, `n` a constant count at `count`.
+    Shift {
+        at: super::operands::At,
+        x: Val,
+        n: i64,
+        count: Origin,
+    },
 }
 
 /// An `if` expression whose condition is typed and whose two values are
@@ -155,7 +190,7 @@ impl Val {
                 None if *lit == Lit::None => Work::NoneLit,
                 None => Work::FixedLit,
             },
-            Val::Pending(_) => Work::LiteralIf,
+            Val::Pending(_) | Val::Set(_) => Work::LiteralIf,
             Val::Unknown { .. } => Work::Unknown,
         }
     }
@@ -164,13 +199,31 @@ impl Val {
         match self {
             Val::Typed(e) => e.origin,
             Val::Pending(p) => p.origin,
+            Val::Set(s) => s.origin,
             Val::Lit { origin, .. } | Val::Unknown { origin, .. } => *origin,
         }
     }
 
-    /// Whether it is a literal or an `if` of literals, still waiting.
+    /// Whether it is a literal, an `if` of literals or a value set, still
+    /// waiting.
     pub fn waiting(&self) -> bool {
-        matches!(self, Val::Lit { .. } | Val::Pending(_))
+        matches!(self, Val::Lit { .. } | Val::Pending(_) | Val::Set(_))
+    }
+
+    /// Whether it is, or an `if` of literals holds, a value set.
+    pub fn holds_set(&self) -> bool {
+        let mut stack = vec![self];
+        while let Some(v) = stack.pop() {
+            match v {
+                Val::Set(_) => return true,
+                Val::Pending(p) => {
+                    stack.push(&p.then);
+                    stack.push(&p.otherwise);
+                }
+                _ => {}
+            }
+        }
+        false
     }
 
     /// Unknown at `origin`, after `why`.

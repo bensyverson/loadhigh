@@ -21,6 +21,7 @@ impl<'a> Elab<'a, '_> {
             (v @ Val::Unknown { .. }, _) => v,
             (Val::Lit { lit, origin }, want) => self.fit_literal(lit, origin, want),
             (Val::Pending(p), want) => self.fit_pending(*p, want),
+            (Val::Set(s), want) => self.fit_set(*s, want),
             (Val::Typed(e), want) => self.fit_typed(e, want),
         }
     }

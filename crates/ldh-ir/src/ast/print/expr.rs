@@ -138,6 +138,7 @@ impl Printer<'_> {
                 self.write_expr(otherwise)
             ),
             ExprKind::Call(call) => self.call(call),
+            ExprKind::ChainCall(call) => format!("chain {}", self.call(call)),
             ExprKind::Record { record, fields } => {
                 let ty = crate::ast::Type::Record(*record);
                 let parts = fields.iter().enumerate().map(|(i, f)| {

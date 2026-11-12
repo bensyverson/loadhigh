@@ -15,6 +15,9 @@ impl BuiltinValue {
             BuiltinValue::Map => "map",
             BuiltinValue::Tear => "tear",
             BuiltinValue::Lag => "lag",
+            BuiltinValue::It => "it",
+            BuiltinValue::Line => "line",
+            BuiltinValue::OamMaxPerLine => "oam.max_per_line",
         }
     }
 }

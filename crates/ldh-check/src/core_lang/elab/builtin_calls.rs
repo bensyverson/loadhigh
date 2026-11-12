@@ -41,6 +41,7 @@ impl<'a> Elab<'a, '_> {
             (Builtin::Sign, [x]) => self.numeric_one(c.origin, builtin, x, Some(Type::I8)),
             (Builtin::Min | Builtin::Max, [a, b]) => self.min_max(c.origin, builtin, (a, b)),
             (Builtin::Rand, [a, b]) => self.rand(c.origin, (a, b), want),
+            (Builtin::Any | Builtin::All, [p, q]) => self.any_all(c.origin, builtin, (p, q)),
             (Builtin::Sin | Builtin::Cos, [x]) => {
                 let site = Site::argument("a", name);
                 match self.check(x, &Want::Exactly(Type::U8, site)) {
@@ -153,16 +154,21 @@ impl<'a> Elab<'a, '_> {
         }
     }
 
-    /// `rand(a, b)` (04:90): two literal bounds take an integer expected
-    /// type, each bound checked against it; with no expected type,
+    /// `rand(a, b)` (04:90): two literal bounds take an expected type a
+    /// literal stands in for (an integer, fixed point, an `Index`), each
+    /// bound checked against it; with no expected type,
     /// D-ANNOTATION-NEEDED; where the expected type is no integer, the
     /// bounds' default, so the place refuses it. A typed bound gives the
     /// bounds' one type, as `+` does.
     fn rand(&mut self, origin: Origin, (a, c): (&Expr<'a>, &Expr<'a>), want: &Want) -> Val {
         let (l, r) = (self.synth(a), self.synth(c));
         if l.waiting() && r.waiting() {
+            // Any expected type a literal stands in for (04:92): an
+            // integer, fixed point, an `Index` (review rv46 M7).
             let int = match (target(want), want) {
-                (Some((Type::Scalar(s), _)), _) if s.integer() => Some(*s),
+                (Some((t @ (Type::Scalar(_) | Type::Index(..)), _)), _) if t != &Type::BOOL => {
+                    Some(t.clone())
+                }
                 (_, Want::Integer(_) | Want::Unsigned(_)) => {
                     let lits: Vec<Lit> = [&l, &r]
                         .iter()
@@ -172,6 +178,7 @@ impl<'a> Elab<'a, '_> {
                         })
                         .collect();
                     super::if_expr::ints_holding(&lits, matches!(want, Want::Unsigned(_)))
+                        .map(Type::Scalar)
                 }
                 (None, Want::Nothing) => {
                     let text = self.text(origin);
@@ -181,9 +188,9 @@ impl<'a> Elab<'a, '_> {
                 _ => None,
             };
             let (l, r) = match int {
-                Some(s) => {
+                Some(t) => {
                     let site = Site::named("argument", "rand", origin.span);
-                    let w = Want::Exactly(Type::Scalar(s), site);
+                    let w = Want::Exactly(t, site);
                     (self.fit(l, &w), self.fit(r, &w))
                 }
                 None => (self.settle(l), self.settle(r)),

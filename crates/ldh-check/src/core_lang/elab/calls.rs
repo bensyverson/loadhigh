@@ -150,9 +150,15 @@ impl<'a> Elab<'a, '_> {
         let Some(op) = ring_op(m.text) else {
             return self.not_callable(c, "a method call");
         };
+        if super::members::in_chain(base) {
+            return self.chain_call(c, op, base);
+        }
         let b = self.synth(base);
         let ring = match b {
             Val::Typed(e) => match as_place(e) {
+                // The receiver was typed as a read; a mutating method
+                // writes it (review rv46 M1).
+                Some(p) if op.mutates() => self.receiver_written(&p, base.origin).map(|()| p),
                 Some(p) => Ok(p),
                 None => Err(self.defect(
                     c.origin,
@@ -163,6 +169,40 @@ impl<'a> Elab<'a, '_> {
             v => Err(self.defect(v.origin(), "a ring left untyped".to_owned())),
         };
         self.ring_call(c, op, ring)
+    }
+
+    /// `b?.hist.pop()` in an expression (rulings ▸ Sixty-first round 4): the
+    /// ring a place through the chain's optional reference, the call run
+    /// only when that reference names a live actor, its value made
+    /// optional as a chain's is (`ExprKind::ChainCall`).
+    fn chain_call(&mut self, c: &Call<'a>, op: RingOp, base: &Expr<'a>) -> Val {
+        let ring = match self.synth(base) {
+            Val::Typed(e) => match chain_place(e) {
+                Some(p) => Ok(p),
+                None => Err(self.defect(
+                    c.origin,
+                    "not yet elaborated: a ring method through a chain that reaches no actor field"
+                        .to_owned(),
+                )),
+            },
+            Val::Unknown { why, .. } => Err(why),
+            v => Err(self.defect(v.origin(), "a ring left untyped".to_owned())),
+        };
+        match self.ring_call(c, op, ring) {
+            Val::Typed(Typed {
+                ty,
+                origin,
+                kind: TKind::Call(call),
+            }) => Val::Typed(Typed {
+                ty: match ty {
+                    Type::Unit => Type::Unit,
+                    t => super::members::optional(t),
+                },
+                origin,
+                kind: TKind::ChainCall(call),
+            }),
+            v => v,
+        }
     }
 
     /// A ring method's call: the ring as an `inout` place, then `push`'s
@@ -193,13 +233,12 @@ impl<'a> Elab<'a, '_> {
                 let Some(v) = values.first() else {
                     return self.not_callable(c, "a push with no value");
                 };
-                let place = format!(
-                    "argument of {}",
-                    self.text(c.origin).split('(').next().unwrap_or("")
-                );
+                // As ring_method.rs ▸ pushed_variant words it: a mismatch
+                // "in argument of q.push", a literal's range "in q.push".
+                let callee = self.text(c.origin).split('(').next().unwrap_or("").trim();
                 let site = Site {
-                    place: place.clone(),
-                    range: place,
+                    place: format!("argument of {callee}"),
+                    range: callee.to_owned(),
                     ..Site::argument("v", "push")
                 };
                 match self.check(v, &Want::Exactly((*elem).clone(), site)) {
@@ -384,6 +423,32 @@ fn unknown_of(v: Val) -> Reported {
     match v {
         Val::Unknown { why, .. } => why,
         _ => unreachable!("an unresolved name is Unknown"),
+    }
+}
+
+/// A chain's typed read (`b?.hist`, `a?.r.xs[1]`) as the place it reaches
+/// when every link is present: each node's type without the chain's
+/// optional, the first field of an actor a `PlaceBase::ActorField` whose
+/// actor is the optional reference itself. None for a chain that reaches
+/// no actor's field.
+fn chain_place(e: Typed) -> Option<ldh_ir::ast::Place> {
+    use ldh_ir::ast::{Place as P, PlaceBase as B};
+    let plain = |t: Type| match t {
+        Type::Optional(inner) => *inner,
+        t => t,
+    };
+    let reference = |t: &Type| {
+        matches!(t, Type::Kind(_) | Type::Protocol(_))
+            || matches!(t, Type::Optional(i) if matches!(**i, Type::Kind(_) | Type::Protocol(_)))
+    };
+    let ty = plain(e.ty);
+    match e.kind {
+        TKind::OptField { base, field } | TKind::Field { base, field } if reference(&base.ty) => {
+            Some(P::base(ty, e.origin, B::ActorField { actor: base, field }))
+        }
+        TKind::Field { base, field } => Some(chain_place(*base)?.field(field, ty)),
+        TKind::Index { base, index } => Some(chain_place(*base)?.index(*index, ty)),
+        _ => None,
     }
 }
 

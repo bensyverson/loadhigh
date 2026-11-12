@@ -25,6 +25,7 @@ use super::super::tree::{Callee, Expr, ExprKind};
 use super::{Elab, Lit, Reported, Site, Val, Want};
 
 /// An operator site as the rows and their messages need it.
+#[derive(Clone, Debug)]
 pub(crate) struct At {
     /// The whole operation.
     pub whole: Origin,
@@ -305,6 +306,13 @@ impl<'a> Elab<'a, '_> {
             Some(t) if !(integer && fixed_waiting(&v)) => {
                 let site = if at.compares() {
                     Site::compared(self.text(partner.origin), at.misuse())
+                } else if at.form == Form::Call {
+                    // `min(b, 300)`: "an argument of min", as
+                    // one_type_args.rs words a literal argument.
+                    Site {
+                        range: format!("an argument of {}", at.text),
+                        ..Site::operand(&at.text, at.misuse())
+                    }
                 } else {
                     Site::operand(&at.text, at.misuse())
                 };
@@ -402,6 +410,7 @@ pub(super) fn literals(v: &Val) -> Vec<Lit> {
     match v {
         Val::Lit { lit, .. } => vec![*lit],
         Val::Pending(p) => super::work::PendingIf::literals_of(&p.then, &p.otherwise),
+        Val::Set(s) => s.values.clone(),
         _ => Vec::new(),
     }
 }

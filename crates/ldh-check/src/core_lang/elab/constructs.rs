@@ -1,22 +1,20 @@
 //! Constructions and the forms around them (design part 12 ▸ The core
 //! language): `.member` by the expected type (03 ▸ Inference rule 2), a
-//! tuple as a `v2`/`vel2` construction (03:28), an array literal and an
-//! array rule (each element `Exactly(element type)`), a template string
+//! tuple as a `v2`/`vel2` construction (03:28), an array literal (each
+//! element `Exactly(element type)`; the array rule is array_rule.rs's),
+//! `[]` into a ring, a template string
 //! (each hole `Nothing`, 03:57) and `x is .V`. Wording is today's
 //! (implicit.rs, annotation.rs, tuples.rs, chain_misuse.rs ▸ list_items,
 //! holes.rs).
 
 use ldh_diag::Code;
-use ldh_ir::ast::{
-    Expr as Typed, ExprKind as TKind, LocalSlot, Origin, TemplatePart as TPart, Type,
-};
+use ldh_ir::ast::{Expr as Typed, ExprKind as TKind, Origin, TemplatePart as TPart, Type};
 
-use super::super::resolve::Res;
 use super::super::tree::{Expr, Ident, TemplatePart};
 use super::contextual::target;
 use super::members::ident_origin;
 use super::work::Upstream;
-use super::{Elab, Reported, Site, Val, Want};
+use super::{Elab, Lit, Reported, Site, Val, Want};
 
 impl<'a> Elab<'a, '_> {
     /// `.name` against the expected type: an enum's member, a union's
@@ -160,6 +158,15 @@ impl<'a> Elab<'a, '_> {
     /// An array literal, each element `Exactly(element type)` of the
     /// expected array; with no expected type, its elements' one type.
     pub(super) fn list(&mut self, origin: Origin, items: &[Expr<'a>], want: &Want) -> Val {
+        // `[]` into a ring is the empty ring (05-kernel-draw: `var todo:
+        // ring<Seed, 32> = []`; review rv46 M3).
+        if let (Some((t @ Type::Ring(..), _)), []) = (target(want), items) {
+            return Val::Typed(Typed {
+                ty: t.clone(),
+                origin,
+                kind: TKind::Array(Vec::new()),
+            });
+        }
         let Some((Type::Array(elem, n), site)) = target(want) else {
             return self.untyped_list(origin, items, want);
         };
@@ -175,26 +182,41 @@ impl<'a> Elab<'a, '_> {
             })
             .collect();
         if items.len() as u64 != u64::from(n) {
-            let got = Type::Array(Box::new(elem.clone()), items.len() as u32);
-            let got = self.decls.name(&got);
-            let want_text = self.decls.name(&Type::Array(Box::new(elem), n));
-            let text = self.text(origin);
-            let d = self
-                .catalog(
-                    Code::TypeMismatch,
-                    origin,
-                    &[
-                        ("want", &want_text),
-                        ("place", &site.place),
-                        ("got", &got),
-                        ("expr", text),
-                    ],
-                )
-                .with_remedy("use an array of the expected length, or change the declaration");
-            let why = self.report(d);
+            let why = self.length_mismatch(origin, &elem, (n, items.len() as u64), &site);
             return Val::unknown(origin, why);
         }
         self.array_of(origin, vals, Type::Array(Box::new(elem), n))
+    }
+
+    /// D-TYPE-MISMATCH for an array of `got` elements where the place
+    /// expects `want` (an array literal's, an array rule's B - A).
+    pub(super) fn length_mismatch(
+        &mut self,
+        origin: Origin,
+        elem: &Type,
+        (want, got): (u32, u64),
+        site: &Site,
+    ) -> Reported {
+        let got = Type::Array(
+            Box::new(elem.clone()),
+            u32::try_from(got).unwrap_or(u32::MAX),
+        );
+        let got = self.decls.name(&got);
+        let want_text = self.decls.name(&Type::Array(Box::new(elem.clone()), want));
+        let text = self.text(origin);
+        let d = self
+            .catalog(
+                Code::TypeMismatch,
+                origin,
+                &[
+                    ("want", &want_text),
+                    ("place", &site.place),
+                    ("got", &got),
+                    ("expr", text),
+                ],
+            )
+            .with_remedy("use an array of the expected length, or change the declaration");
+        self.report(d)
     }
 
     /// An array literal with no expected array type: under `Nothing`, its
@@ -205,10 +227,37 @@ impl<'a> Elab<'a, '_> {
             let why = self.construction_mismatch(origin, "an array", want);
             return Val::unknown(origin, why);
         }
+        // The elements' one type: a typed element's, which a literal
+        // adapts to as beside a partner; with literals alone, the type
+        // holding every value, as for an `if` of literals (review rv46).
         let first = vals.iter().find_map(|v| match v {
             Val::Typed(e) => Some(e.ty.clone()),
             _ => None,
         });
+        let first = first.or_else(|| {
+            let lits: Vec<Lit> = vals.iter().flat_map(super::operands::literals).collect();
+            let all_waiting = !vals.is_empty() && vals.iter().all(Val::waiting);
+            all_waiting
+                .then(|| super::if_expr::default_scalar(&lits))
+                .flatten()
+                .map(Type::Scalar)
+        });
+        let vals: Vec<Val> = match &first {
+            Some(t) if super::operands::number(t) => vals
+                .into_iter()
+                .zip(items)
+                .enumerate()
+                .map(|(i, (v, e))| {
+                    if v.waiting() {
+                        let w = Want::Exactly(t.clone(), Site::element(i, e.origin.span));
+                        self.fit(v, &w)
+                    } else {
+                        v
+                    }
+                })
+                .collect(),
+            _ => vals,
+        };
         match first {
             Some(t) if vals.iter().all(|v| matches!(v, Val::Typed(e) if e.ty == t)) => {
                 let n = vals.len() as u32;
@@ -241,69 +290,6 @@ impl<'a> Elab<'a, '_> {
             origin,
             kind: TKind::Array(items),
         })
-    }
-
-    /// `[for i in lo..hi: e]`, its element `Exactly(element type)` of the
-    /// expected array; its bounds a range's (operands.rs ▸ range).
-    pub(super) fn rule(
-        &mut self,
-        origin: Origin,
-        binder: Option<Ident<'a>>,
-        (lo, hi): (&Expr<'a>, &Expr<'a>),
-        body: &Expr<'a>,
-        want: &Want,
-    ) -> Val {
-        let Some((Type::Array(elem, n), _)) = target(want) else {
-            let text = self.text(origin);
-            let why = match want {
-                Want::Nothing => {
-                    self.needs_annotation(origin, text, &format!("let a: u8[N] = {text}"))
-                }
-                w => self.construction_mismatch(origin, "an array rule", w),
-            };
-            return Val::unknown(origin, why);
-        };
-        let (elem, n) = ((**elem).clone(), *n);
-        let bounds = self.range(origin, ldh_syntax::ast::BinOp::Range, lo, hi);
-        let slot = binder.and_then(|b| self.rule_binder(lo.origin, b));
-        if let (Some(s), Some((from, _))) = (slot, &bounds) {
-            self.frame.locals.insert(s, from.ty.clone());
-            self.frame.fixed.insert(s);
-        }
-        let site = Site::element(0, body.origin.span);
-        let element = self.check(body, &Want::Exactly(elem.clone(), site));
-        let element = match element {
-            Val::Typed(e) => e,
-            v => return self.poisoned_parts(origin, &[v]),
-        };
-        // `range` gives None only after it reported (operands.rs ▸ range).
-        let Some((from, to)) = bounds else {
-            return Val::unknown(origin, Reported::issued());
-        };
-        let Some(s) = slot else {
-            let why = self.defect(origin, "an array rule's binder with no slot".to_owned());
-            return Val::unknown(origin, why);
-        };
-        Val::Typed(Typed {
-            ty: Type::Array(Box::new(elem), n),
-            origin,
-            kind: TKind::ArrayRule {
-                binder: LocalSlot(s.0),
-                from: Box::new(from),
-                to: Box::new(to),
-                element: Box::new(element),
-            },
-        })
-    }
-
-    /// The slot the resolver gave array rule binder `b` (resolve/expr.rs ▸
-    /// rule), keyed by a hidden origin at its span in `lo`'s file.
-    fn rule_binder(&self, lo: Origin, b: Ident<'a>) -> Option<super::super::resolve::Slot> {
-        let at = Origin::hidden(lo.file, b.span, ldh_ir::ast::Hidden::Implied);
-        match self.names.by_origin.get(&at) {
-            Some(Res::Local(s)) => Some(*s),
-            _ => None,
-        }
     }
 
     /// A template string: each hole `Nothing`, its literal settled, a

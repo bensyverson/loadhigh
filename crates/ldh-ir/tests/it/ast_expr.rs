@@ -69,6 +69,12 @@ fn names_print_by_what_they_resolve_to() {
         (Name::Builtin(BuiltinValue::Map), "map"),
         (Name::Builtin(BuiltinValue::Tear), "tear"),
         (Name::Builtin(BuiltinValue::Lag), "lag"),
+        (Name::Builtin(BuiltinValue::It), "it"),
+        (Name::Builtin(BuiltinValue::Line), "line"),
+        (
+            Name::Builtin(BuiltinValue::OamMaxPerLine),
+            "oam.max_per_line",
+        ),
     ];
     for (n, want) in cases {
         assert_eq!(show(&name(Type::U8, n)), want, "{n:?}");
