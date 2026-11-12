@@ -194,3 +194,7 @@ In ldh-check, `Checker::member_type` knows a `Kind`, a `Protocol`, a record and 
 
 `DebugCheck` sits inside `Fault`, and every `R<Val>` on the interpreter's recursion is as large as `Fault`, so a variant that grows the enum grows every frame on the walk at once, with no change to `eval` or `binary`. Leaf `hQIjWV`'s first `DebugCheck::Overflow { op: &'static str, a: Value, b: Option<Value>, wrapped: Value }` (64 bytes of payload) aborted `rv27_probes::depth_a_chain_of_constants_through_fns` with a stack overflow; the same facts as an operator enum, one `Scalar` and three `i64`s fit. Keep a new variant's payload within `Narrowing`'s (a `Value` and a `Scalar`) or box it, and run `cargo test -p ldh-interp` (not only a filter) after adding one.
 
+
+## 2026-11-12 — 08's code rows are byte-tied to the catalog; fixtures/programs are hand-written
+
+`crates/ldh-diag/tests/it/catalog_matches_08.rs` holds 08's code column, example message and remedy to `crates/ldh-diag/src/catalog.rs` in both directions, so a design leaf cannot rename, remove or reword a code's row in prose alone (leaf `ERLZt9` had to leave D-MIXED-WIDTH's rename as a note until the checker leaf changed the catalog). Plan such a change with the catalog. Separately, `fixtures/programs/*.ldh` are hand-written, not frozen from a spike: their statement-for-statement twins are the Python ASTs in `spikes/s2/programs.py`, and a re-freeze re-runs only those, so edit both.
