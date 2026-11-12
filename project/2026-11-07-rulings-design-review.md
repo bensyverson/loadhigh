@@ -773,3 +773,14 @@ Asked at the session's end, each with a recommendation.
 
 1. **A type the checker cannot work out is never a silent Unknown.** It is an error in the program (a diagnostic is reported, and Unknown then silences the checks that follow, so one fault gives one error), an error in the checker (a defect the tests fail on), or an expression too indirect to type in one pass, which is its own diagnostic (D-ANNOTATION-NEEDED where a type is left open, D-NESTING-TOO-DEEP past the depth limit). Ben: "If we can't work out what a type is in the checker, that sounds like either an error in the program, an error in the checker, or a sign that the type is too indirect to check, which is its own error (Swift has 'this expression cannot be type-checked in a timely manner. Please break it up' or however they phrase it)." This rules the core-language plan's question 1 as recommended, and reads 03 ▸ Inference rule 4 so (03 Revision 101; part 12 ▸ Typing). The 633 Unknown expressions in clean corpus programs are the elaborator's work.
 
+
+## Fifty-ninth round: fit's conversions and literal defaults (2026-11-12, thirty-third session)
+
+Asked by the integrator from leaf `A0YNJp`'s questions (the elaborator's `fit` judge), Ben present; each answered as recommended.
+
+1. **An integer goes into any integer place that holds all its values without a cast**, whatever the signedness: `u8` into `i16`, `u16` into `i32`, as an implicit widening node. Part 12 ▸ Typing listed only same-signedness widening; today's checker already accepts these. A value some of whose values the place cannot hold stays D-NARROWING (`i8` into `u16`, `u16` into `i16`).
+2. **An integer value never goes into an `fx` or `px` place implicitly**: D-TYPE-MISMATCH, remedy `as`. Consistent with D-MIXED-TYPES for `fx + u8`. Today's checker accepts it silently, so programs doing it change from clean to refused; an integer *literal* still fits a fixed-point place as today.
+3. **An integer literal with no context takes the smallest type that holds it**, as a literal-only local and `wait 300` already do: `300` is `u16`, `70000` `u32`, `-5` `i8`. Today's `Ty::defaulted` picked `i16` or `i32` past `u8`.
+4. **An `if` whose arms are all literals stays a literal until its context types it**, as one literal does: `x += if c { 1 } else { 300 }` with a `u16` `x` checks each arm against `u16`. Ben first answered "`x + if` is super weird. I would write this as `x += c ? 1 : 300`"; told that the C conditional is D-COND-SPELLING, fixed to the `if` form, and that `x += e` is `x = x + e`, he chose that the arms adapt.
+
+Apply in part 12 ▸ Typing (fit's conversions, Literals, the `if` expression), 03 (literal defaults, 03:17) and 04 §6, with the operands leaf `3mBbIM`.
