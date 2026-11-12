@@ -784,3 +784,7 @@ Asked by the integrator from leaf `A0YNJp`'s questions (the elaborator's `fit` j
 4. **An `if` whose arms are all literals stays a literal until its context types it**, as one literal does: `x += if c { 1 } else { 300 }` with a `u16` `x` checks each arm against `u16`. Ben first answered "`x + if` is super weird. I would write this as `x += c ? 1 : 300`"; told that the C conditional is D-COND-SPELLING, fixed to the `if` form, and that `x += e` is `x = x + e`, he chose that the arms adapt.
 
 Apply in part 12 ▸ Typing (fit's conversions, Literals, the `if` expression), 03 (literal defaults, 03:17) and 04 §6, with the operands leaf `3mBbIM`.
+
+## Sixtieth round: where `d + 1` is refused (2026-11-12, thirty-third session)
+
+1. **`d + 1` with a `Dir` `d` is refused at the `Dir`**, "expected a number, found Dir", as today's checker words it and as 04:88 names `d + 1`; 04:80-81's conversion of a `Dir` to its unit `v2` applies only where a vector is its partner. Asked by the integrator from review rv45 F5, which found 04 saying both (the operands judge had built the conversion reading, refusing at the `1`, "expected v2"); Ben chose the recommended reading. Apply in 04:80-81 (a note) and the operands judge, with leaf rv45's fixes.
