@@ -98,7 +98,10 @@ pub struct Model<'a> {
     pub vars: Vec<FieldDef<'a>>,
     /// The file each `var` is declared in, parallel to `vars`.
     pub var_files: Vec<usize>,
-    pub consts: HashMap<&'a str, (usize, Expr<'a>)>,
+    /// Each top-level constant's file, definition, and the scalar its
+    /// written type stores it as (none when untyped: its value is its
+    /// literal, question 380).
+    pub consts: HashMap<&'a str, (usize, Expr<'a>, Option<Scalar>)>,
     pub scenes: Vec<OwnerDef<'a>>,
     /// Actor kinds in declaration order.
     pub kinds: Vec<OwnerDef<'a>>,
@@ -221,8 +224,13 @@ impl<'a> Model<'a> {
                         });
                     }
                     ItemKind::Const => {
-                        if let Some(e) = Binding(node).init() {
-                            m.consts.insert(name, (file, e));
+                        let b = Binding(node);
+                        if let Some(e) = b.init() {
+                            let ty = b
+                                .ty()
+                                .and_then(|_| s.globals.get(name))
+                                .and_then(crate::value::scalar_of);
+                            m.consts.insert(name, (file, e, ty));
                         }
                     }
                     ItemKind::Rng => {

@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_bitmix.py",
+  "test": "BitMix.test_every_pair_of_different_operators_is_refused",
+  "code": "D-SYNTAX",
+  "line": 2,
+  "column": 13,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:13: D-SYNTAX: unexpected `&`; expected parentheses, since | and & read two ways: (a | b) & c or a | (b & c)"
+}

@@ -68,7 +68,8 @@ fn an_untyped_binder_in_arithmetic_runs_or_is_refused() {
 /// An `if` of literal values is a literal to the shift rule (review rv30
 /// F1's fix) but Unknown elsewhere: by a constant count, or alone, past the
 /// place's type, it must be refused or run. (All three check clean and
-/// store the low byte: 800 as 32, 300 as 44; see the report's SUSPECTED.)
+/// stored the low byte: 800 as 32, 300 as 44; since leaf `6AdeSK` the
+/// second, straight into its place, is D-LITERAL-RANGE.)
 #[test]
 fn an_if_of_literal_values_past_its_place_runs_or_is_refused() {
     for e in [
@@ -86,10 +87,10 @@ fn an_if_of_literal_values_past_its_place_runs_or_is_refused() {
 
 /// Literals past 32 bits, or of both signs past `i32`: no type holds both
 /// (rulings ▸ Fifty-first round 9 names none), so they must be refused or
-/// run. ldh-check's ty.rs ▸ arith gives Unknown (int_holding is None) and
-/// reports nothing; arith.rs ▸ saturate stops with LiteralOverflow.
+/// run. ldh-check's ty.rs ▸ arith gave Unknown (int_holding is None) and
+/// reported nothing while arith.rs ▸ saturate stopped with LiteralOverflow
+/// (rv32 F3); it is D-LITERAL-RANGE since leaf `6AdeSK`.
 #[test]
-#[ignore = "rv32 F3: `5000000000 +| 1` and `-1 +| 3000000000` check clean, then stop the run"]
 fn saturating_literals_past_32_bits_run_or_are_refused() {
     let mut stopped = Vec::new();
     for e in [
@@ -145,11 +146,12 @@ fn a_write_of_another_kind_to_a_literal_only_local_runs_or_is_refused() {
 /// A `let` typed `u8` is a `u8` (03; the checker types `Z + 10` as a `u8`
 /// and, since 67ef2e5, folds `H` to 2, const_values.rs): `Z + 10` wraps to
 /// 4, as it does on a `u8` var, and `(Z + 10) / 2` is 2. The interpreter
-/// keeps a constant as the literal its definition evaluates to
-/// (consts.rs ▸ evaluate_constant stores `eval(init)` as is), so `Z` is the
-/// literal 250 and both are exact: 260 and 130.
+/// kept a constant as the literal its definition evaluates to, so `Z` was
+/// the literal 250 and both were exact, 260 and 130 (rv32 F2); since leaf
+/// `6AdeSK` consts.rs stores it in its written type. This asserts the
+/// wrap the checker folds today: question 384 (1) makes a `u8` overflow a
+/// debug check in the interpreter (leaf `POnmeh`), which will change it.
 #[test]
-#[ignore = "rv32 F2: a typed constant is kept as a literal, so arithmetic on it is exact"]
 fn a_typed_constant_computes_in_its_type() {
     let r = records(
         "let Z: u8 = 250\nlet H: u8 = (Z + 10) / 2\nlet A: u8 = 156\nlet C: u16 = A + 100\nvar w: u16 = 9\nvar h: u8 = 9\nvar c: u16 = 9\nscene S0 {\n  w = Z + 10\n  h = H\n  c = C\n  loop { yield }\n}\nstart S0\n",
@@ -158,11 +160,11 @@ fn a_typed_constant_computes_in_its_type() {
 }
 
 /// The same seam the other way: `S2` is declared `u16`, so `S2 + 10` is a
-/// `u16` sum, 265 (the checker types it `u16`); the interpreter keeps the
-/// `u8` 255 its definition `250 +| 10` evaluates to and wraps the sum in
-/// `u8`, 9. An untyped `let` of the same is a `u8` in both (sound).
+/// `u16` sum, 265 (the checker types it `u16`); the interpreter kept the
+/// `u8` 255 its definition `250 +| 10` evaluates to and wrapped the sum in
+/// `u8`, 9 (rv32 F2). An untyped `let` of the same is a `u8` in both, and
+/// its sum wraps to 9 (until leaf `POnmeh`).
 #[test]
-#[ignore = "rv32 F2: a typed constant keeps its definition's type, not its declared one"]
 fn a_constant_declared_wider_than_its_value_computes_in_its_declared_type() {
     let r = records(
         "let S1 = 250 +| 10\nlet S2: u16 = 250 +| 10\nvar a: u16 = 0\nvar b: u16 = 0\nscene S0 {\n  a = S1 + 10\n  b = S2 + 10\n  loop { yield }\n}\nstart S0\n",
@@ -170,8 +172,8 @@ fn a_constant_declared_wider_than_its_value_computes_in_its_declared_type() {
     assert_eq!((var(&r, "a"), var(&r, "b")), (9, 265));
 }
 
-/// Sound: `~` on a literal is exact here (ldh-check's fold is not, rv32
-/// F1), a signed constant's `>>` keeps its sign, and the same arithmetic
+/// Sound: `~` on a literal agrees with ldh-check's fold (rv32 F1 was the
+/// fold's), a signed constant's `>>` keeps its sign, and the same arithmetic
 /// on `u8` vars wraps in `u8`, as const_values.rs folds a typed constant.
 #[test]
 fn complements_and_u8_var_arithmetic_run_as_the_checker_types_them() {
@@ -183,4 +185,28 @@ fn complements_and_u8_var_arithmetic_run_as_the_checker_types_them() {
         "var a: u8 = 156\nvar z: u8 = 250\nvar c: u16 = 9\nvar h: u8 = 9\nvar w: u16 = 9\nscene S0 {\n  c = a + 100\n  h = (z + 10) / 2\n  w = z + 10\n  loop { yield }\n}\nstart S0\n",
     );
     assert_eq!((var(&r, "c"), var(&r, "h"), var(&r, "w")), (0, 2, 4));
+}
+
+/// `~` on a literal flips within its place's type (rulings ▸ Fifty-second
+/// round 8): `~0` is 255 in a `u8` constant, local and global, 65,535 in a
+/// `u16`, and 255 through a cast to `u8`, as the checker folds it.
+#[test]
+fn a_complemented_literal_flips_within_its_places_type() {
+    let r = records(
+        "let M: u8 = ~0\nvar a: u8 = 9\nvar b: u8 = 9\nvar c: u16 = 9\nvar d: u8 = 9\nvar e: u16 = 9\nscene S0 {\n  a = M\n  let l: u8 = ~0\n  b = l\n  c = ~0\n  d = ~0 as u8\n  e = (M as u16) + 1\n  loop { yield }\n}\nstart S0\n",
+    );
+    let got: Vec<i64> = ["a", "b", "c", "d", "e"]
+        .iter()
+        .map(|n| var(&r, n))
+        .collect();
+    assert_eq!(got, [255, 255, 65535, 255, 256]);
+}
+
+/// Saturating literals are a constant shift count to the checker (rv32's
+/// SUSPECTED; it was D-ANNOTATION-NEEDED), so the shift is exact: 8.
+#[test]
+fn a_saturating_literal_count_shifts_exactly() {
+    let r =
+        records("var y: u8 = 9\nscene S0 {\n  y = 1 << (0 +| 3)\n  loop { yield }\n}\nstart S0\n");
+    assert_eq!(var(&r, "y"), 8);
 }

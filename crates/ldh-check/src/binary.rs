@@ -299,6 +299,10 @@ impl<'a> Checker<'a, '_> {
                 self.literal_overflow(Expr::Binary(b));
                 Ty::Unknown
             }
+            Err(ArithError::SaturatingRange) => {
+                self.saturating_range(b);
+                Ty::Unknown
+            }
             Err(ArithError::MixedWidth { int, fixed }) => {
                 let (lhs, rhs) = (b.lhs(), b.rhs());
                 let text = |e: Option<Expr<'a>>| e.map_or("", |e| e.syntax().text());

@@ -89,6 +89,9 @@ pub(crate) struct Checker<'a, 's> {
     pub depth: usize,
     /// The expected type handed to the next `rand` call (implicit.rs).
     pub rand_want: Option<Ty>,
+    /// The shift whose value goes straight into an integer place, and that
+    /// place's type, which its literal's remedy names (literal_shift.rs).
+    pub shift_place: Option<(NodeKey, crate::ty::IntTy)>,
     /// Single kinds whose `alive` an enclosing condition tests.
     pub guarded: Vec<&'a str>,
     /// Kinds a `spawn` earlier in this owner spawned.
@@ -135,6 +138,7 @@ impl<'a, 's> Checker<'a, 's> {
             scope_names: Vec::new(),
             depth: 0,
             rand_want: None,
+            shift_place: None,
             guarded: Vec::new(),
             spawned: Vec::new(),
             top_let: false,

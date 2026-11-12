@@ -141,6 +141,8 @@ impl<'a> Checker<'a, '_> {
             }
             Expr::Rule(r) => self.array_rule(r, want),
             Expr::Tuple(t) => self.tuple_expecting(t, want)?,
+            Expr::Unary(u) => self.complement_expecting(u, want)?,
+            Expr::Binary(b) => self.shift_expecting(b, want)?,
             _ => return None,
         })
     }
@@ -162,7 +164,13 @@ impl<'a> Checker<'a, '_> {
         let b = i
             .else_value()
             .map_or(Ty::Unknown, |v| self.expr_expecting(v, want));
-        crate::chain_misuse::branches(a, b)
+        // A chained branch makes the whole optional (review rv31 F3); else
+        // an `if` of literals takes the place's type (review rv32).
+        if crate::chain_misuse::is_chained_value(&a) || crate::chain_misuse::is_chained_value(&b) {
+            crate::chain_misuse::branches(a, b)
+        } else {
+            crate::literal_fit::arms_type(a, b, want)
+        }
     }
 
     /// `var m: Mode = Act.Move`: a variant of another type than the

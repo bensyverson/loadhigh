@@ -221,8 +221,9 @@ pub(super) fn range_expr(p: &mut Parser) -> Ops {
     ops
 }
 
+/// `& ^ |`, refusing a mix of them (bitmix.rs).
 fn bit_expr(p: &mut Parser) -> Ops {
-    binary(p, &[T::Amp, T::Caret, T::Pipe], &[], shift_expr)
+    super::bitmix::bit_expr(p, shift_expr)
 }
 
 fn shift_expr(p: &mut Parser) -> Ops {

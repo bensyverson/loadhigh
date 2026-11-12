@@ -1,6 +1,7 @@
 mod agreement;
 mod arm_statement;
 mod ast_views;
+mod bitmix;
 mod brace_escapes;
 mod conditional_views;
 mod deep;

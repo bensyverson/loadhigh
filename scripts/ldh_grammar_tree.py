@@ -1,6 +1,7 @@
 """The checks of ldh_grammar_check that sit after a successful parse, over the tree.
 """
 
+from ldh_grammar_bitmix import bit_mix
 from ldh_grammar_coalesce import coalesce_mix
 from ldh_grammar_words import SCENE_SETTINGS
 
@@ -8,8 +9,12 @@ from ldh_grammar_words import SCENE_SETTINGS
 def check_tree(tree, in_scene=False, code=None):
     """Checks that sit after the parse; return None or `line:col: message`. `in_scene`
     says `tree` lies in a scene's body, as a template hole's may (check_holes). `code`
-    is the text `tree` was parsed from; without it, `??`'s operands go unchecked."""
+    is the text `tree` was parsed from; without it, `??`'s operands and `& ^ |` mixes go
+    unchecked."""
     mixed = coalesce_mix(tree, code)
+    if mixed is not None:
+        return mixed
+    mixed = bit_mix(tree, code)
     if mixed is not None:
         return mixed
     for actor in tree.find_data("actor"):

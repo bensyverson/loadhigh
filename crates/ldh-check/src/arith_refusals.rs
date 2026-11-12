@@ -70,6 +70,27 @@ impl<'a> Checker<'a, '_> {
         self.out.diags.push(d);
     }
 
+    /// D-LITERAL-RANGE at `b`, two saturating literals no 32-bit type holds
+    /// both of (rulings ▸ Fifty-first round 9 saturates them in the
+    /// smallest type both fit; review rv32 F3).
+    #[inline(never)]
+    pub(crate) fn saturating_range(&mut self, b: BinExpr<'a>) {
+        let d = self
+            .also_diagnostic(
+                Code::LiteralRange,
+                b.0,
+                &[
+                    ("value", b.0.text()),
+                    ("ty", "a 32-bit type"),
+                    ("place", "saturating literal arithmetic"),
+                ],
+            )
+            .with_remedy(
+                "use values one 32-bit type holds: literals alone saturate in the smallest type holding both",
+            );
+        self.out.diags.push(d);
+    }
+
     /// D-TYPE-MISMATCH at `e`: `want` expected in `place`, `got` found.
     fn mismatch_at(&self, e: Expr<'a>, want: &str, place: &str, got: &str) -> ldh_diag::Diagnostic {
         let (start, end) = e.syntax().range();

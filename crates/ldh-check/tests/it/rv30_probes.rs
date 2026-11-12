@@ -177,15 +177,27 @@ fn constant_and_variable_counts() {
     );
 }
 
-/// The remedy names the smallest type the literal fits, as 04 §6 says, so
-/// into an `i8` place, or under a widening `*`, it is a second
-/// mistake once written. Pinned as built (SUSPECTED in the report: ruled,
-/// but the remedy does not check there).
+/// A shift whose value goes straight into an integer place names the
+/// place's type (rulings ▸ Fifty-second round 5, from this probe's
+/// SUSPECTED: `(1 as u8) << n` into an `i8` drew D-NARROWING once
+/// written), through parentheses and in a typed `let` too; a literal the place does not hold, and a place of no
+/// integer type, keep the smallest type the literal fits. Under a `*` the
+/// shift's value is no place's, so the smallest type stays, and is a
+/// second mistake once written until question 384 (1) makes `u8 * u8` a
+/// `u8` (leaf `POnmeh`).
 #[test]
-fn the_smallest_type_remedy_can_draw_a_second_error_once_written() {
-    assert_eq!(written("  gs = 1 << n\n"), "(1 as u8) << n");
-    assert_eq!(codes(&in_proc("  gs = (1 as u8) << n\n")), ["D-NARROWING"]);
+fn the_remedy_names_the_places_type_when_the_shift_goes_straight_into_it() {
+    assert_eq!(written("  gs = 1 << n\n"), "(1 as i8) << n");
+    clean(&in_proc("  gs = (1 as i8) << n\n"));
+    assert_eq!(written("  gs = (1 << n)\n"), "(1 as i8) << n");
+    assert_eq!(written("  let y: u16 = 1 << n\n"), "(1 as u16) << n");
+    assert_eq!(written("  gi = ~0 >> n\n"), "(~0 as i16) >> n");
+    assert_eq!(written("  g8 = ~0 >> n\n"), "(~0 as u8) >> n");
+    clean(&in_proc("  g8 = (~0 as u8) >> n\n"));
+    assert_eq!(written("  gs = 200 << n\n"), "(200 as u8) << n");
+    assert_eq!(written("  g8 = -1 << n\n"), "(-1 as i8) << n");
     // A u8 converts to fx, so the remedy into an fx place checks.
+    assert_eq!(written("  f = 1 << n\n"), "(1 as u8) << n");
     clean(&in_proc("  f = (1 as u8) << n\n"));
     assert_eq!(written("  g8 = 2 * (1 << n)\n"), "(1 as u8) << n");
     assert_eq!(

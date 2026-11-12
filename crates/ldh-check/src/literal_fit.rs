@@ -13,6 +13,32 @@ use crate::check::Checker;
 use crate::ty::Ty;
 use crate::write::{holds_int, range_words};
 
+/// The type of an `if` expression whose values, typed `a` and `b` against
+/// the integer place type `want`, are integer literals or of that type:
+/// `want` where it holds each literal, else a literal it does not hold, so
+/// the place reports it out of range (review rv32's SUSPECTED: `g8 = if ok
+/// { 300 } else { 2 }` was Unknown, and clean). Otherwise the values' one
+/// type, or Unknown.
+pub(crate) fn arms_type(a: Ty, b: Ty, want: &Ty) -> Ty {
+    if a == b {
+        return a;
+    }
+    let Ty::Int(t) = want else {
+        return Ty::Unknown;
+    };
+    let fits = |v: &Ty| match v {
+        Ty::IntLit(x) => Some(t.holds(*x)),
+        v if v == want => Some(true),
+        _ => None,
+    };
+    match (fits(&a), fits(&b)) {
+        (Some(true), Some(true)) => want.clone(),
+        (Some(false), Some(_)) => a,
+        (Some(_), Some(false)) => b,
+        _ => Ty::Unknown,
+    }
+}
+
 impl<'a> Checker<'a, '_> {
     /// Types cast `c`: its operand, then the written type it converts to.
     /// Out of line, so `expr_inner`'s frame stays small (tests/depth.rs).
@@ -26,6 +52,7 @@ impl<'a> Checker<'a, '_> {
         {
             return target;
         }
+        let operand = operand.map(|(o, t)| (o, self.complement_cast(o, t, &target)));
         if let (Some((o, Ty::IntLit(v))), CastKind::Checked) = (operand, c.kind())
             && holds_int(&target, v) == Some(false)
         {

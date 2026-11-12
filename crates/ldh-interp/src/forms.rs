@@ -93,8 +93,22 @@ impl<'a> Exec<'_, 'a> {
         base: usize,
     ) -> R<Val<'a>> {
         let at = c.0.text();
-        let v = self.eval(self.need(c.operand(), at)?, env, base)?;
+        let o = self.need(c.operand(), at)?;
+        let v = self.eval(o, env, base)?;
+        let v = self.flipped_operand(o, v);
         self.cast(v, self.ty(e.syntax()), c.kind(), at)
+    }
+
+    /// Cast operand `o`, of value `v`, as the checker typed it: `~0 as u8`
+    /// is 255, `~` on a literal flipping within the cast's type (rulings ▸
+    /// Fifty-second round 8; ldh-check's complement.rs), where `~0`
+    /// evaluates to -1. Any other value is `v`.
+    #[inline(never)]
+    fn flipped_operand(&self, o: Expr<'a>, v: Val<'a>) -> Val<'a> {
+        match (&v, self.ty(o.syntax())) {
+            (Val::IntLit(_), Some(Ty::IntLit(c))) => Val::IntLit(*c),
+            _ => v,
+        }
     }
 
     fn index_expr(&mut self, ix: IndexExpr<'a>, env: &mut Env<'a>, base: usize) -> R<Val<'a>> {

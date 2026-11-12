@@ -85,8 +85,12 @@ fn a_literal_shifted_by_a_variable_count_is_refused_with_its_type_to_write() {
     );
 }
 
+/// Each shift goes straight into a place, so since rulings ▸ Fifty-second
+/// round 5 the remedy names the place's type, which `-1` into an `i16`
+/// shows (it named the smallest, `i8`); the smallest type is
+/// rv30_probes.rs's, under a `*`.
 #[test]
-fn the_remedy_names_the_smallest_type_the_literal_fits() {
+fn the_remedy_names_the_places_type() {
     let remedy = |body: &str| {
         let got = report(&in_proc(body));
         assert_eq!(got.len(), 1, "{got:#?}");
@@ -94,7 +98,7 @@ fn the_remedy_names_the_smallest_type_the_literal_fits() {
     };
     assert!(remedy("  g16 = 300 << n\n").contains("(300 as u16) << n"));
     assert!(remedy("  g32 = 70000 << n\n").contains("(70000 as u32) << n"));
-    assert!(remedy("  gi = -1 << n\n").contains("(-1 as i8) << n"));
+    assert!(remedy("  gi = -1 << n\n").contains("(-1 as i16) << n"));
     assert!(remedy("  gi = -200 >> n\n").contains("(-200 as i16) >> n"));
     assert!(remedy("  g8 = 0x11 << n\n").contains("(0x11 as u8) << n"));
 }

@@ -44,7 +44,9 @@ there, is D-KEYWORD-AS-NAME, `anim = 3`; any other is D-SYNTAX, `unexpected X; e
 Y`, positioned past the last character at the end of the input; rulings ▸ Twenty-third
 round 2 and 4), and these checks after the parse: an operand of `??` that is an
 unparenthesized arithmetic, shift or bitwise expression is D-SYNTAX naming both readings
-(ldh_grammar_coalesce; rulings ▸ Fifty-first round 16); a scene setting (`map`,
+(ldh_grammar_coalesce; rulings ▸ Fifty-first round 16); an unparenthesized mix of two
+different operators among `& ^ |` is D-SYNTAX naming both readings (ldh_grammar_bitmix;
+rulings ▸ Fifty-second round 6); a scene setting (`map`,
 `hud`, `messages`, `sprites`, `voices`) inside an actor is D-SCENE-SETTING-IN-ACTOR (rulings ▸
 Twelfth round 19); `animtiles` frame lists of unequal length are
 D-ANIMTILES-UNEQUAL-LISTS (Twelfth round 26); two `asm` bodies or two `sprite`
@@ -61,7 +63,8 @@ Tests: scripts/test_ldh_grammar_*.py.
 The pieces live beside this file, one concern each: ldh_grammar_words (word lists, token
 names), ldh_grammar_errors, ldh_grammar_newline (the postlexer's rules), ldh_grammar_parser
 (building the parser), ldh_grammar_failure (naming a failed parse), ldh_grammar_tree (the
-post-parse checks, with ldh_grammar_coalesce for `??`'s operands) and ldh_grammar_blocks
+post-parse checks, with ldh_grammar_coalesce for `??`'s operands and ldh_grammar_bitmix for
+`& ^ |` mixes) and ldh_grammar_blocks
 (Markdown fences). This file is the command line
 and the one name every script and test imports: check_code, build_parser and the rest are
 re-exported here.

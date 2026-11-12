@@ -3,16 +3,16 @@
   "parse": {
     "s4": 12,
     "design": 47,
-    "checker": 218
+    "checker": 224
   },
   "diagnostics": {
     "checker": {
-      "cases": 304,
-      "with_code": 245,
-      "without_code": 59,
-      "line_and_column": 173,
+      "cases": 316,
+      "with_code": 256,
+      "without_code": 60,
+      "line_and_column": 183,
       "line_only": 4,
-      "no_position": 127,
+      "no_position": 129,
       "line_only_cases": [
         "TwelfthRound.scene_settings_inside_an_actor_are_refused.1",
         "TwelfthRound.scene_settings_inside_an_actor_are_refused.2",
@@ -27,6 +27,8 @@
         "BarePayloadPattern.a_multiline_union_without_a_trailing_comma_is_checked.2",
         "BarePayloadPattern.payload_variants_of_unequal_arity_in_two_unions_get_no_fix_text",
         "BarePayloadPattern.the_fix_writes_one_wildcard_per_payload_field",
+        "BitMix.a_mix_in_a_condition_and_a_template_hole_is_refused.1",
+        "BitMix.a_mix_in_a_condition_and_a_template_hole_is_refused.2",
         "FiftyFirstRound.a_chain_needs_a_name_after_it.1",
         "FiftyFirstRound.a_chain_needs_a_name_after_it.2",
         "FiftyFirstRound.a_chain_needs_a_name_after_it.3",
@@ -153,6 +155,7 @@
         "AnimTiles.one_frame_animates_nothing_and_is_refused",
         "ArmStatement.a_break_as_an_arms_body_is_a_statement_in_an_arm",
         "ArmStatement.a_return_as_an_arms_body_is_a_statement_in_an_arm",
+        "BitMix.a_mix_in_a_condition_and_a_template_hole_is_refused.2",
         "FiftyFirstRound.a_reserved_word_is_no_field_after_a_chain",
         "FiftyFirstRound.arithmetic_in_a_template_hole_is_refused",
         "Fonts.a_font_without_fixed_or_variable_does_not_parse.1",

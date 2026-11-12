@@ -11,19 +11,24 @@
 //! them all), and an event binder no `emit` types, which holds whatever
 //! literal an `emit` passed (04 ▸ Events; review rv30 F2). A fixed-point
 //! literal is refused whatever the count, since its raw bits depend on its
-//! type (rulings ▸ Fifty-first round 10). A constant count (a literal,
+//! type (rulings ▸ Fifty-first round 10). A shift whose value goes straight
+//! into an integer place (through parentheses) names the place's type
+//! instead, where it holds the literal (rulings ▸ Fifty-second round 5:
+//! `gs = 1 << n` with `gs: i8` gets `(1 as i8) << n`, which `u8` would
+//! make a D-NARROWING once written); a complemented literal is held when
+//! it flips within the type (complement.rs). A constant count (a literal,
 //! folded literals, a top-level `let` the checker folds: const_values.rs)
 //! keeps an integer shift exact, as two literals are; a typed left operand,
 //! a typed constant and a literal-only local (typed by 03 ▸ Inference)
 //! shift as their type.
 
 use ldh_diag::Code;
-use ldh_syntax::ast::{BinExpr, Expr};
+use ldh_syntax::ast::{BinExpr, BinOp, Expr, UnOp};
 
 use crate::check::{Checker, LocalKind};
 use crate::literal_locals::int_holding;
 use crate::literal_scan::{Lit, literal};
-use crate::ty::Ty;
+use crate::ty::{IntTy, Ty};
 use crate::write::holds_fixed;
 
 /// The literal a shift's left operand is, for the remedy's type.
@@ -46,7 +51,53 @@ fn fixed_type(e: Expr<'_>) -> &'static str {
     }
 }
 
+/// Whether place type `t` holds a shifted literal `lhs` of values
+/// `lo..=hi`: each value, or, for one complemented literal, the value it
+/// flips to (`~0` in a `u8`).
+fn place_holds(t: IntTy, lhs: Expr<'_>, lo: i64, hi: i64) -> bool {
+    if t.holds(lo) && t.holds(hi) {
+        return true;
+    }
+    let mut inner = lhs;
+    while let Expr::Paren(p) = inner {
+        match p.inner() {
+            Some(i) => inner = i,
+            None => return false,
+        }
+    }
+    let complement = matches!(inner, Expr::Unary(u) if u.op() == Some(UnOp::BitNot));
+    complement && lo == hi && t.holds(crate::complement::flipped(lo, t))
+}
+
 impl<'a> Checker<'a, '_> {
+    /// The type of shift `b` where its context expects `want`: typed as
+    /// usual, with an integer `want` marked as its place's type for its
+    /// literal's remedy; None (type it as usual) for any other operator or
+    /// context. Out of line: it runs from `expecting_inner`, on the
+    /// nested-call cycle (tests/depth.rs).
+    #[inline(never)]
+    pub(crate) fn shift_expecting(&mut self, b: BinExpr<'a>, want: &Ty) -> Option<Ty> {
+        let (Some(BinOp::Shl | BinOp::Shr), Ty::Int(t)) = (b.op(), want) else {
+            return None;
+        };
+        let saved = self.shift_place.replace((self.key(b.0), *t));
+        let ty = self.expr(Expr::Binary(b));
+        self.shift_place = saved;
+        Some(ty)
+    }
+
+    /// The type a literal remedy names for shift `b`, of left operand
+    /// `lhs` of values `lo..=hi`: its place's, where the shift goes
+    /// straight into one that holds it, else the smallest type holding it.
+    fn remedy_type(&self, b: BinExpr<'a>, lhs: Expr<'a>, lo: i64, hi: i64) -> Option<Ty> {
+        match self.shift_place {
+            Some((key, t)) if key == self.key(b.0) && place_holds(t, lhs, lo, hi) => {
+                Some(Ty::Int(t))
+            }
+            _ => int_holding(lo, hi),
+        }
+    }
+
     /// What `e`, typed `t`, is as a shift's left operand when it is a
     /// literal (none of the typed forms above).
     fn shifted_literal(&self, e: Expr<'a>, t: &Ty) -> Option<Literal> {
@@ -155,7 +206,7 @@ impl<'a> Checker<'a, '_> {
         };
         let (before, after) = (&whole[..e.0 - s], whole[e.1 - s..].trim_end());
         let ty = match lit {
-            Literal::Int(lo, hi) => int_holding(lo, hi).map(|t| t.to_string()),
+            Literal::Int(lo, hi) => self.remedy_type(b, lhs, lo, hi).map(|t| t.to_string()),
             Literal::Fixed => Some(fixed_type(lhs).to_owned()),
             Literal::Binder => None,
         };

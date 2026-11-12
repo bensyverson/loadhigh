@@ -1,0 +1,13 @@
+{
+  "source": "scripts/test_ldh_grammar_bitmix.py",
+  "test": "BitMix.test_operands_of_tighter_operators_are_whole",
+  "code": "D-SYNTAX",
+  "line": 2,
+  "column": 22,
+  "contains": [
+    "(a << 1 & b + 2) | c",
+    "a << 1 & (b + 2 | c)"
+  ],
+  "lacks": [],
+  "checker_message": "2:22: D-SYNTAX: unexpected `|`; expected parentheses, since & and | read two ways: (a << 1 & b + 2) | c or a << 1 & (b + 2 | c)"
+}

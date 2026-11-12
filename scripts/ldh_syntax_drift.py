@@ -16,7 +16,8 @@ hole, copies whose first hole holds a body only a post-parse check judges
 (HOLE_BODIES: bare `map`, refused outside a scene's body), copies with the
 brace escapes `\\{` and `\\}` around and inside the first hole and in the first
 string with no brace (BRACE_ESCAPES, BRACE_TEXT), fixed programs for conditions
-and for optional chaining and `??` (CONDITION_STMTS, CHAIN_STMTS), asks
+and for optional chaining and `??` (CONDITION_STMTS, CHAIN_STMTS) and `& ^ |`
+mixes (BITMIX_STMTS), asks
 ldh_grammar_check.check_code whether each is accepted, writes the sample as
 JSON lines, and runs `cargo test -p ldh-syntax --test it -- --ignored drift::`
 on it, which fails listing each program the two parsers judge differently.
@@ -173,7 +174,7 @@ def sample(sources, n, seed):
     """The sources themselves, their hole bodies and brace escapes, the condition
     programs, then n mutants of the sources."""
     return (list(sources) + hole_bodies(sources) + brace_escapes(sources) + conditions()
-            + chains() + mutants(sources, n, seed))
+            + chains() + bitmixes() + mutants(sources, n, seed))
 
 
 # Conditions (rulings ▸ Forty-seventh round 8, 9 and 13): `if let b`, chains, `guard`,
@@ -233,6 +234,21 @@ def chains():
     """Each of CHAIN_STMTS as the first statement of a proc."""
     return [(f"chain#{i}", "proc p() {\n  " + s + "\n  y = 2\n}\n")
             for i, s in enumerate(CHAIN_STMTS)]
+
+
+# Mixes of `& ^ |`, refused unparenthesized (rulings ▸ Fifty-second round 6).
+_BITS = ("&", "^", "|")
+BITMIX_STMTS = [
+    "x = (a & b) | c", "x = a & (b | c)", "x = a & b & c", "x = a & b & c | d ^ e",
+    "x = a << 1 & b + 2 | c", "x = (a | b & c) + 1", "if a & b ^ c > 0 {\n  }",
+    'text "{a | b & c}" at (0, 0)', "x = a &\n    b | c", "x = a ?? b & c | d",
+] + [f"x = a {f} b {g} c" for f in _BITS for g in _BITS]
+
+
+def bitmixes():
+    """Each of BITMIX_STMTS as the first statement of a proc."""
+    return [(f"bitmix#{i}", "proc p() {\n  " + s + "\n  y = 2\n}\n")
+            for i, s in enumerate(BITMIX_STMTS)]
 
 
 # Hole bodies that parse and that only a post-parse check judges: bare `map` is refused

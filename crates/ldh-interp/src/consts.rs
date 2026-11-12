@@ -13,7 +13,7 @@ use ldh_syntax::ast::Expr;
 use crate::error::{Fault, Limit, R, Unsupported};
 use crate::exec::Exec;
 use crate::trail::Env;
-use crate::value::Val;
+use crate::value::{Val, to_scalar};
 
 /// A constant's state once its first read has begun.
 pub enum Constant<'a> {
@@ -73,15 +73,23 @@ impl<'a> Exec<'_, 'a> {
         Ok(())
     }
 
-    /// Evaluates `name`'s definition and keeps its value or its fault. A
+    /// Evaluates `name`'s definition and keeps its value, in its written
+    /// type where it has one (review rv32 F2: `let Z: u8 = 250` is a `u8`,
+    /// so `Z + 10` wraps as the checker types it; it was the literal 250),
+    /// or its fault. A
     /// depth fault depends on how deep the read began, and a cycle on which
     /// constants were being evaluated around it, not on the definition, so
     /// either is given back instead, and the next read tries again.
     fn evaluate_constant(&mut self, name: &'a str) -> R<()> {
-        let (file, init) = self.model.consts[name];
+        let (file, init, ty) = self.model.consts[name];
         self.world.consts.insert(name, Constant::Evaluating);
         let saved = std::mem::replace(&mut self.file, file);
-        let v = self.eval(init, &mut Env::default(), 0);
+        let v = self
+            .eval(init, &mut Env::default(), 0)
+            .and_then(|v| match ty {
+                Some(ty) => Ok(Val::Num(to_scalar(&v, ty, init.syntax().text())?)),
+                None => Ok(v),
+            });
         self.file = saved;
         match v {
             Ok(v) => {
@@ -103,7 +111,7 @@ impl<'a> Exec<'_, 'a> {
     /// The constants `name`'s definition names, by the checker's
     /// resolutions.
     fn const_deps(&self, name: &str) -> Vec<&'a str> {
-        let (file, init) = self.model.consts[name];
+        let (file, init, _) = self.model.consts[name];
         let resolutions = &self.model.program.resolutions;
         let mut out = Vec::new();
         let mut todo = vec![init.syntax()];

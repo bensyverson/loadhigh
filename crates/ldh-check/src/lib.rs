@@ -37,6 +37,7 @@ mod builtins;
 mod chain_misuse;
 mod check;
 mod check_sources;
+mod complement;
 mod conditions;
 mod const_cycles;
 mod const_let;

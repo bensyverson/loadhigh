@@ -1,0 +1,13 @@
+{
+  "source": "scripts/test_ldh_grammar_bitmix.py",
+  "test": "BitMix.test_the_first_operator_that_differs_is_named",
+  "code": "D-SYNTAX",
+  "line": 2,
+  "column": 17,
+  "contains": [
+    "(a & b & c) | d",
+    "a & b & (c | d)"
+  ],
+  "lacks": [],
+  "checker_message": "2:17: D-SYNTAX: unexpected `|`; expected parentheses, since & and | read two ways: (a & b & c) | d or a & b & (c | d)"
+}

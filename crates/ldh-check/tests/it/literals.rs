@@ -50,15 +50,38 @@ fn bitwise_operators_fold_exactly() {
     clean(&local("u8", "0x1FF ^ 0x100"));
 }
 
-/// `~` on a literal folds exactly, as unary minus does (review rv30 F1; it
-/// was Unknown, so `~0` passed into any place): `~0` is -1, which a `u8`
-/// does not hold, and `~0 & 0xFF` is 255.
+/// `~` on a literal folds exactly where no place gives it a type, as unary
+/// minus does (review rv30 F1): `~0 & 0xFF` is -1 & 255, 255. Straight
+/// into an integer place it flips within the place's type (rulings ▸
+/// Fifty-second round 8; leaf `cWaVHn` folded it to -1 there too, a
+/// D-LITERAL-RANGE into a `u8`): `~0` is 255 in a `u8` and 65,535 in a
+/// `u16`, and a checked cast's type is such a place. A literal neither
+/// it nor its complement fits is out of range: `~300` in a `u8`.
 #[test]
 fn complement_folds_exactly() {
-    expect(&local("u8", "~0"), "D-LITERAL-RANGE", 2, 15);
+    clean(&local("u8", "~0"));
+    clean(&local("u16", "~0"));
+    clean(&local("u8", "(~0)"));
+    clean(&local("u8", "~0 as u8"));
+    clean(&local("u8", "~(-4)"));
+    expect(&local("u8", "~300"), "D-LITERAL-RANGE", 2, 15);
     clean(&local("i8", "~0"));
     clean(&local("u8", "~0 & 0xFF"));
     clean(&local("i8", "~(1 + 1)"));
+}
+
+/// The value a complement flips to in its place's type is the value a
+/// typed constant folds to (const_values.rs): `~0` in a `u8` is 255, so
+/// `M + 1` wraps to 0 and divides by zero.
+#[test]
+fn a_complement_in_a_typed_constant_flips_within_its_type() {
+    expect(
+        "let M: u8 = ~0\nlet Z: u8 = M + 1\nproc f(w: u8) {\n  let a: u8 = w / Z\n}\n",
+        "D-DIVIDE-BY-ZERO",
+        4,
+        15,
+    );
+    clean("let M: u8 = ~0\nproc f(w: u8) {\n  let a: u8 = w / M\n}\n");
 }
 
 /// A division by a constant zero does not fold, and since leaf `RZoSi3`
@@ -80,6 +103,32 @@ fn saturating_literals_take_the_smallest_type_both_fit() {
     expect(&local("u8", "300 -| 1"), "D-NARROWING", 2, 3);
     clean(&local("u8", "200 +| 1"));
     clean(&local("u16", "300 -| 1"));
+}
+
+/// Literals no 32-bit type holds both of do not saturate in any type
+/// (review rv32 F3: they were Unknown and clean, then stopped the run).
+#[test]
+fn saturating_literals_no_32_bit_type_holds_are_out_of_range() {
+    expect(&local("u32", "5000000000 +| 1"), "D-LITERAL-RANGE", 2, 16);
+    expect(&local("i32", "-1 +| 3000000000"), "D-LITERAL-RANGE", 2, 16);
+    clean(&local("u32", "4294967295 +| 1"));
+}
+
+/// Saturating literals fold, in the smallest type both fit, so they are a
+/// constant shift count (review rv32's SUSPECTED: `1 << (0 +| 3)` was
+/// D-ANNOTATION-NEEDED), and a constant divisor: `250 +| 10` is 255, and
+/// `0 -| 3` is 0.
+#[test]
+fn saturating_literals_fold_in_their_type() {
+    clean(&local("u8", "1 << (0 +| 3)"));
+    clean(&local("u8", "n / (250 +| 10)"));
+    expect(&local("u8", "n / (0 -| 3)"), "D-DIVIDE-BY-ZERO", 2, 15);
+    expect(
+        "let M = 250 +| 10\nlet Z: u8 = M + 1\nproc f(w: u8) {\n  let a: u8 = w / Z\n}\n",
+        "D-DIVIDE-BY-ZERO",
+        4,
+        15,
+    );
 }
 
 /// It was Unknown and clean; since rulings ▸ Fifty-first round 7 its type

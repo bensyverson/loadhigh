@@ -293,6 +293,10 @@ pub enum ArithError {
     /// Two integer literals whose exact result is past 64 bits, which the
     /// checker does not hold (D-LITERAL-RANGE).
     LiteralOverflow,
+    /// Two integer literals saturating with no 32-bit type holding both
+    /// (D-LITERAL-RANGE; review rv32 F3: it was Unknown, and the
+    /// interpreter stopped the accepted program).
+    SaturatingRange,
 }
 
 /// The exact value of `x op y` on two integer literals, where 04 §6 defines
@@ -352,9 +356,10 @@ pub fn arith(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
             None if matches!(op, Arith::Div | Arith::Rem) && *y == 0 => Unknown,
             // Saturating in the smallest type both literals fit, the type
             // an untyped local of them takes (rulings ▸ Fifty-first round
-            // 9; 03 ▸ Inference); Unknown past 32 bits.
+            // 9; 03 ▸ Inference); refused past 32 bits.
             None if op == Arith::Saturating => {
-                crate::literal_locals::int_holding((*x).min(*y), (*x).max(*y)).unwrap_or(Unknown)
+                return crate::literal_locals::int_holding((*x).min(*y), (*x).max(*y))
+                    .ok_or(ArithError::SaturatingRange);
             }
             None => return Err(ArithError::LiteralOverflow),
         },

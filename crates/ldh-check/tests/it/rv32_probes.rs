@@ -344,14 +344,25 @@ fn signed_count_remedies_check_once_written() {
     }
 }
 
-/// An `if` of literal values past its place's type: 300 in a `u8`, and
-/// 800 by a constant shift. SUSPECTED (predates these commits: the `if`
-/// stays Unknown outside the shift rule), so pinned as built.
+/// An `if` of literal values straight into a place is the place's type
+/// where it holds every value, and out of range where it does not: 300 in
+/// a `u8` (SUSPECTED here; it was Unknown, and clean), through `else if`
+/// and beside a value of the place's type. By a constant shift it is no
+/// place's, and stays unchecked (pinned as built).
 #[test]
-fn an_if_of_literals_past_its_place_is_unchecked_as_built() {
+fn an_if_of_literals_past_its_place_is_out_of_range() {
     for body in [
         "  g8 = if ok { 300 } else { 2 }\n",
         "  let y: u8 = if ok { 300 } else { 2 }\n",
+        "  g8 = if ok { 2 } else if n > 1 { 3 } else { 300 }\n",
+        "  g8 = if ok { w } else { 300 }\n",
+    ] {
+        assert_eq!(codes(&in_proc(body)), ["D-LITERAL-RANGE :10"], "{body}");
+    }
+    for body in [
+        "  g8 = if ok { 255 } else { 2 }\n",
+        "  gs = if ok { -1 } else { 2 }\n",
+        "  g8 = if ok { w } else { 0 }\n",
         "  g8 = (if ok { 200 } else { 2 }) << 2\n",
     ] {
         assert_eq!(codes(&in_proc(body)), Vec::<String>::new(), "{body}");
@@ -373,11 +384,10 @@ fn rows_naming_each_other_as_row_values_check_clean() {
 
 /// A `foes.Row` constant naming row `B` reads no cell of `B` (its value is
 /// the row, not the record), so `B`'s cell may read it: `.B` checks clean,
-/// `foes.B` is a D-RECURSION, since const_cycles.rs ▸ reads takes every
+/// `foes.B` was a D-RECURSION, since const_cycles.rs ▸ reads took every
 /// two-segment `table.ROW` for the whole record (review rv29 F5's fix),
-/// whatever its type.
+/// whatever its type (rv32 F4; fixed in leaf `6AdeSK`).
 #[test]
-#[ignore = "rv32 F4: a Row-typed let of foes.B is a whole-row read, a false D-RECURSION"]
 fn a_row_typed_let_naming_a_row_reads_none_of_its_cells() {
     for init in [".B", "foes.B"] {
         clean(&format!(
@@ -401,20 +411,19 @@ fn a_typed_fixed_point_value_written_to_a_literal_only_integer_local_is_judged_a
 
 // ---- const_values.rs: typed constants -----------------------------------------------
 
-/// `~` on a literal in a typed `let`: `~0` is -1 and `~(-4)` is 3 (the
-/// checker types `~0` as the literal -1, expr.rs), so neither `w / M` nor
-/// `w << S` is a constant zero or an out-of-range count.
+/// `~` on a literal in a typed `let`: `~0` is -1 in an `i8` and `~(-4)` is
+/// 3, so neither `w / M` nor `w << S` is a constant zero or an
+/// out-of-range count (rv32 F1: const_values.rs folded `~` on a literal to
+/// the literal itself; fixed in leaf `6AdeSK`).
 #[test]
-#[ignore = "rv32 F1: const_values.rs folds ~ on a literal to the literal itself"]
 fn a_typed_let_of_a_complemented_literal_folds_to_its_complement() {
     clean("let M: i8 = ~0\nproc p(w: i8) {\n  let a: i8 = w / M\n}\n");
     clean("let S: u8 = ~(-4)\nproc p(w: u8) {\n  let a: u8 = w << S\n}\n");
 }
 
 /// The other way: `~(-1)` is 0, a constant zero divisor, which the checker
-/// reads as 255.
+/// read as 255 (rv32 F1).
 #[test]
-#[ignore = "rv32 F1: const_values.rs folds ~(-1) to -1, so a zero divisor passes"]
 fn a_typed_let_of_a_complement_that_is_zero_is_a_constant_zero() {
     assert_eq!(
         codes("let M: u8 = ~(-1)\nproc p(w: u8) {\n  let a: u8 = w / M\n}\n"),

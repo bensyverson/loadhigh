@@ -20,6 +20,7 @@ use ldh_syntax::ast::{Item, ItemKind, Node};
 
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::symbols::Def;
+use crate::ty::Ty;
 
 const REMEDY: &str = "give one of them a value that reads none of the others";
 
@@ -34,8 +35,9 @@ struct Decl {
 }
 
 /// The `let`s, `fn`s and cells (`foes.X.hp`) `n` names, by the checker's
-/// resolution, in source order.
-fn reads(program: &CheckedProgram<'_>, file: usize, n: Node<'_>) -> Vec<String> {
+/// resolution, in source order; `row_valued` where `n` is a `let`'s value
+/// and the `let` is of no record type.
+fn reads(program: &CheckedProgram<'_>, file: usize, n: Node<'_>, row_valued: bool) -> Vec<String> {
     let source = n.source;
     let resolved = |d: Node<'_>| program.resolutions.get(&NodeKey::of(file, d)).cloned();
     let mut out = Vec::new();
@@ -61,7 +63,18 @@ fn reads(program: &CheckedProgram<'_>, file: usize, n: Node<'_>) -> Vec<String> 
                     out.push(cell);
                 }
                 // A row named whole stands for its record, every cell
-                // read (rulings ▸ Forty-ninth round 20; review rv29 F5).
+                // read (rulings ▸ Forty-ninth round 20; review rv29 F5),
+                // except in a `let` of no record type where it is typed as
+                // the table's row, a value that reads no cell (`let R:
+                // foes.Row = foes.B`, review rv32 F4). The checker records
+                // a row's name as its row even where a record place
+                // converts it (`let A: Foe = foes.X`), so the `let`'s type
+                // decides.
+                None if row_valued
+                    && matches!(
+                        program.expr_types.get(&NodeKey::of(file, d)),
+                        Some(Ty::Row(..))
+                    ) => {}
                 None => out.extend(cell_named(d, &resolved, 2)),
             },
             _ => {}
@@ -147,16 +160,18 @@ fn decls(program: &CheckedProgram<'_>) -> Vec<Decl> {
                 cells(program, file, &item, &mut out);
                 continue;
             }
-            let (name, body, is_let) = match item.kind {
+            let (name, body, is_let, row_valued) = match item.kind {
                 ItemKind::Const => {
                     let Some(b) = item.binding() else { continue };
                     let (Some(name), Some(init)) = (b.name(), b.init()) else {
                         continue;
                     };
-                    (name, init.syntax(), true)
+                    let record =
+                        matches!(program.symbols.globals.get(name.text), Some(Ty::Record(_)));
+                    (name, init.syntax(), true, !record)
                 }
                 ItemKind::Fn => match item.name() {
-                    Some(name) => (name, node, false),
+                    Some(name) => (name, node, false, false),
                     None => continue,
                 },
                 _ => continue,
@@ -166,7 +181,7 @@ fn decls(program: &CheckedProgram<'_>) -> Vec<Decl> {
                 is_let,
                 file,
                 at: (name.token.start, name.token.end()),
-                reads: reads(program, file, body),
+                reads: reads(program, file, body, row_valued),
             });
         }
     }

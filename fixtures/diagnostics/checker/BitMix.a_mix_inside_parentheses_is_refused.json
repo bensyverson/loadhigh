@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_bitmix.py",
+  "test": "BitMix.test_a_mix_inside_parentheses_is_refused",
+  "code": "D-SYNTAX",
+  "line": 2,
+  "column": 14,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:14: D-SYNTAX: unexpected `&`; expected parentheses, since | and & read two ways: (a | b) & c or a | (b & c)"
+}

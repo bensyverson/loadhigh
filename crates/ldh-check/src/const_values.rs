@@ -46,7 +46,7 @@ impl Value {
 }
 
 /// `v` wrapped in `t`, two's complement (04 §6: integer overflow wraps).
-fn wrap(v: i64, t: IntTy) -> i64 {
+pub(crate) fn wrap(v: i64, t: IntTy) -> i64 {
     let bits = u32::from(t.bits);
     let m = 1i64 << bits;
     let low = v.rem_euclid(m);
@@ -107,8 +107,14 @@ fn fold<'a>(
             x.ty.is_none().then(|| x.v.checked_neg().map(Value::lit))?
         }
         Expr::Unary(u) if u.op() == Some(UnOp::BitNot) => {
+            // Exact on a literal (a declared type flips it within that
+            // type, let_value's wrap: Fifty-second round 8), in its type
+            // on a typed value.
             let x = fold(u.operand()?, name, depth + 1)?;
-            typed(!x.v, x.ty())
+            match x.ty {
+                None => Some(Value::lit(!x.v)),
+                Some(t) => typed(!x.v, Ty::Int(t)),
+            }
         }
         Expr::Name(n) => name(n),
         Expr::Binary(b) => {
@@ -140,11 +146,27 @@ fn fold<'a>(
                     }
                 }
                 _ => {
-                    let a = arith_of(op)?;
+                    let a = match op {
+                        BinOp::SatAdd | BinOp::SatSub => crate::ty::Arith::Saturating,
+                        op => arith_of(op)?,
+                    };
                     let t = arith(a, &x.ty(), &y.ty()).ok()?;
-                    match t {
-                        Ty::IntLit(v) => Some(Value::lit(v)),
-                        t => typed(crate::ty::fold(a, x.v, y.v)?, t),
+                    match (t, op) {
+                        (Ty::IntLit(v), _) => Some(Value::lit(v)),
+                        // Saturating, at its type's bounds (review rv32's
+                        // SUSPECTED: `0 +| 3` was no constant).
+                        (Ty::Int(it), BinOp::SatAdd | BinOp::SatSub) => {
+                            let exact = if op == BinOp::SatAdd {
+                                x.v.checked_add(y.v)?
+                            } else {
+                                x.v.checked_sub(y.v)?
+                            };
+                            Some(Value {
+                                v: exact.clamp(it.min(), it.max()),
+                                ty: Some(it),
+                            })
+                        }
+                        (t, _) => typed(crate::ty::fold(a, x.v, y.v)?, t),
                     }
                 }
             }
