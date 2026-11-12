@@ -14,9 +14,11 @@ use crate::program::NodeKey;
 use crate::ty::Ty;
 
 impl<'a> Walk<'_, 'a> {
-    /// Whether a reference of type `ty` (optional or not) outlives a wait:
-    /// a kind no `kill` names, or a protocol no conforming kind of which
-    /// can be killed. An unknown type is taken as killable.
+    /// Whether a value of type `ty` (optional or not) outlives a wait: a
+    /// kind no `kill` names, a protocol no conforming kind of which can be
+    /// killed, or any value no `kill` reaches (a `Dir?`, a ring's result:
+    /// rulings ▸ Forty-ninth round 9, Fifty-first round 2). An unknown
+    /// type is taken as killable.
     pub(super) fn outlives_waits(&self, ty: &Ty) -> bool {
         let killable = &self.program.effects.killable;
         match ty {
@@ -28,7 +30,8 @@ impl<'a> Walk<'_, 'a> {
                 .kinds
                 .iter()
                 .any(|(k, s)| s.conforms.contains(&p.as_str()) && killable.contains(*k)),
-            _ => false,
+            Ty::Unknown => false,
+            _ => true,
         }
     }
 

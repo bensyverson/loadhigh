@@ -227,6 +227,7 @@ impl<'a> Checker<'a, '_> {
     pub fn match_stmt(&mut self, m: MatchStmt<'a>) {
         let ty = m.scrutinee().map_or(Ty::Unknown, |e| self.expr(e));
         self.exhaustive(m, &ty);
+        self.none_arm_of_value(m, &ty);
         for arm in m.arms() {
             self.push();
             if let Some(p) = arm.pattern() {

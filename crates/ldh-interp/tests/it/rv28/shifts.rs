@@ -79,11 +79,10 @@ start S
     }
 }
 
-/// The checker accepts a signed count (`y << s`, `s: i8`), though 04 ▸ 6
-/// says "the count is any unsigned integer"; at -1 the interpreter stops
-/// with a typed Unsupported, never a panic or a masked count. (A checker
-/// gap, D-TYPE-MISMATCH as for `wait`'s count, Revision 73; reported, not
-/// an interpreter finding.)
+/// Unchecked: a signed count (`y << s`, `s: i8`) is D-TYPE-MISMATCH, since
+/// 04 ▸ 6 says "the count is any unsigned integer" (leaf `6NHnRu`); handed
+/// one anyway, at -1 the interpreter stops with a typed Unsupported, never
+/// a panic or a masked count.
 #[test]
 fn a_negative_signed_count_stops_typed() {
     let src = "var s: i8 = -1
@@ -95,7 +94,9 @@ scene S {
 }
 start S
 ";
-    match outcome(src, 1, &[]) {
+    let files = crate::support::parse_clean("t.ldh", &format!("{}{src}", super::HEAD));
+    let input = crate::support::input(1, &[]);
+    match crate::support::run_refused(&files, &input, "D-TYPE-MISMATCH") {
         Err(ldh_interp::RunError::Unsupported(u)) => assert_eq!(u.what, "a negative shift count"),
         other => panic!("{other:?}"),
     }

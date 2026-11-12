@@ -1,8 +1,9 @@
 //! The CFG checks (04 ▸ 4. Waiting): in a fn or proc every `while` carries
 //! `max N` and there is no `loop` (D-LOOP-UNBOUNDED); in a script, handler
 //! or task an unbounded loop has a wait on every path back to its head
-//! (D-LOOP-WITHOUT-WAIT). Also a statement after `goto`, `return`, `break`
-//! or `continue` in the same block (W-UNREACHABLE), and `wait 0`.
+//! (D-LOOP-WITHOUT-WAIT). Also a statement after `goto`, `return`, `break`,
+//! `continue` or the trail's own `kill` in the same block (W-UNREACHABLE).
+//! `wait 0` is the checker's (wait_counts.rs), which folds its count.
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{Block, Clause, Expr, Node, Stmt, StmtKind};
@@ -11,6 +12,7 @@ use super::body::Body;
 use super::callables::{Context, head};
 use super::facts::Waits;
 use super::local::Local;
+use crate::kill_self::kills_self;
 
 pub(crate) fn check(body: &Body<'_>, local: &Local<'_>, ctx: &Context<'_, '_>) -> Vec<Diagnostic> {
     let mut c = Cfg {
@@ -52,10 +54,7 @@ impl<'a> Cfg<'_, 'a> {
                 self.unreachable(*s, e);
             }
             self.stmt(*s);
-            if matches!(
-                s.kind(),
-                StmtKind::Goto | StmtKind::Return | StmtKind::Break | StmtKind::Continue
-            ) {
+            if exits(*s) {
                 exit = Some(*s);
             }
         }
@@ -83,14 +82,8 @@ impl<'a> Cfg<'_, 'a> {
 
     /// Checks the rules inside statement `s`.
     fn stmt(&mut self, s: Stmt<'a>) {
-        let n = s.syntax();
-        match s.kind() {
-            StmtKind::While | StmtKind::Loop => self.loop_rules(s),
-            StmtKind::Wait if is_wait_zero(n) => {
-                let d = self.body.at(Code::WaitZero, n, &[]);
-                self.out.push(d);
-            }
-            _ => {}
+        if matches!(s.kind(), StmtKind::While | StmtKind::Loop) {
+            self.loop_rules(s);
         }
         for b in s.blocks() {
             self.block(b);
@@ -216,7 +209,9 @@ impl<'a> Cfg<'_, 'a> {
                 cont: straight,
                 ..Paths::default()
             },
+            // The trail's own `kill` ends it, as `return` does.
             StmtKind::Return | StmtKind::Goto => Paths::default(),
+            StmtKind::Kill if kills_self(n) => Paths::default(),
             StmtKind::If => {
                 let Stmt::If(i) = s else { return through };
                 let branches: Vec<(Option<String>, Block<'a>)> = i
@@ -342,6 +337,16 @@ impl<'a> Cfg<'_, 'a> {
     }
 }
 
+/// Whether no statement after `s` in its block runs: `goto`, `return`,
+/// `break`, `continue`, and the trail's own `kill` (kill_self.rs).
+fn exits(s: Stmt<'_>) -> bool {
+    match s.kind() {
+        StmtKind::Goto | StmtKind::Return | StmtKind::Break | StmtKind::Continue => true,
+        StmtKind::Kill => kills_self(s.syntax()),
+        _ => false,
+    }
+}
+
 fn union(a: Paths, b: Paths) -> Paths {
     Paths {
         through: a.through.or(b.through),
@@ -385,10 +390,4 @@ fn cond_text(clauses: &[Clause<'_>]) -> Option<String> {
 /// Whether one of the node's own tokens reads `text`, keyword or word.
 fn has_text(n: Node<'_>, text: &str) -> bool {
     n.tokens().any(|t| t.text(n.source) == text)
-}
-
-fn is_wait_zero(n: Node<'_>) -> bool {
-    n.tokens().count() == 1
-        && n.children().count() == 1
-        && n.children().next().is_some_and(|c| c.text() == "0")
 }

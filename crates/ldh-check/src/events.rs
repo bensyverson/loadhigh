@@ -166,9 +166,10 @@ pub(crate) fn output_with_event_types<'a>(
     symbols: &Symbols<'a>,
     files: &'a [Parse],
     writes: &HashMap<&'a str, Vec<bool>>,
+    consts: &crate::const_values::ConstValues<'a>,
 ) -> Output {
     Output {
-        event_types: crate::event_types::event_types(symbols, files, writes),
+        event_types: crate::event_types::event_types(symbols, files, writes, consts),
         ..Default::default()
     }
 }

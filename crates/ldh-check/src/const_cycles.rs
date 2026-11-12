@@ -5,54 +5,120 @@
 //! `A`). The interpreter stops on it (`Limit::ConstantCycle`); the checker
 //! refuses it, once per cycle, at the first `let` of the cycle in source
 //! order, as D-EVENT-CYCLE reports each cycle of events once. A cycle of
-//! `fn`s alone is the callables' D-RECURSION (effects/callables.rs).
+//! `fn`s alone is the callables' D-RECURSION (effects/callables.rs). A
+//! table's cell is a compile-time value too, so a `let` that reads one by
+//! name, `foes.X.hp`, and the cell that names the `let` (`X: A`) are a cycle
+//! (review rv28 F6); a cell read any other way (`foes[i].hp`) is not
+//! followed, since which cell it is is not known here. An array length or a
+//! pool's capacity is written as a literal, so neither can be in a cycle.
 
 use std::collections::HashMap;
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{ItemKind, Node};
+use ldh_syntax::ast::{Item, ItemKind, Node};
 
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::symbols::Def;
 
 const REMEDY: &str = "give one of them a value that reads none of the others";
 
-/// A top-level `let` or `fn`: where its name is, and the `let`s and
-/// `fn`s it names, in source order.
-struct Decl<'a> {
-    name: &'a str,
+/// A top-level `let` or `fn`, or a named row's cell (`foes.X.hp`): where
+/// its name is, and the `let`s, `fn`s and cells it names, in source order.
+struct Decl {
+    name: String,
     is_let: bool,
     file: usize,
     at: (usize, usize),
-    reads: Vec<&'a str>,
+    reads: Vec<String>,
 }
 
-/// The `let`s and `fn`s `n` names, by the checker's resolution, in source
-/// order.
-fn reads<'a>(program: &CheckedProgram<'a>, file: usize, n: Node<'a>) -> Vec<&'a str> {
+/// The `let`s, `fn`s and cells (`foes.X.hp`) `n` names, by the checker's
+/// resolution, in source order.
+fn reads(program: &CheckedProgram<'_>, file: usize, n: Node<'_>) -> Vec<String> {
     let source = n.source;
-    n.node
+    let resolved = |d: Node<'_>| program.resolutions.get(&NodeKey::of(file, d)).cloned();
+    let mut out = Vec::new();
+    for d in n
+        .node
         .descendants()
         .into_iter()
         .map(|d| Node::new(d, source))
-        .filter(|d| d.kind() == NodeKind::NameRef)
-        .filter(|d| {
-            matches!(
-                program.resolutions.get(&NodeKey::of(file, *d)),
-                Some(Resolution::Item(Def::Const | Def::Fn))
-            )
-        })
-        .map(|d| d.text().trim())
-        .collect()
+    {
+        match d.kind() {
+            NodeKind::NameRef
+                if matches!(resolved(d), Some(Resolution::Item(Def::Const | Def::Fn))) =>
+            {
+                out.push(d.text().trim().to_owned());
+            }
+            NodeKind::FieldExpr => out.extend(cell_named(d, &resolved)),
+            _ => {}
+        }
+    }
+    out
 }
 
-/// Every top-level `let` and `fn` of the program, in source order.
-fn decls<'a>(program: &CheckedProgram<'a>) -> Vec<Decl<'a>> {
+/// The cell `table.ROW.column` field expression `d` reads, as its key.
+fn cell_named(d: Node<'_>, resolved: &dyn Fn(Node<'_>) -> Option<Resolution>) -> Option<String> {
+    let key: String = d.text().split_whitespace().collect();
+    if key.split('.').count() != 3 {
+        return None;
+    }
+    // The base is the first name the expression holds.
+    let base = d
+        .node
+        .descendants()
+        .into_iter()
+        .map(|n| Node::new(n, d.source))
+        .find(|n| n.kind() == NodeKind::NameRef)?;
+    matches!(resolved(base), Some(Resolution::Item(Def::Table))).then_some(key)
+}
+
+/// Each cell of table `item`'s named rows, as a [`Decl`] reading the
+/// `let`s its words name (a `.member` names none).
+fn cells(program: &CheckedProgram<'_>, file: usize, item: &Item<'_>, out: &mut Vec<Decl>) {
+    let Some(table) = item.name() else { return };
+    let columns = item.table_columns();
+    for row in item.table_rows() {
+        let Some(label) = row.0.words().next() else {
+            continue;
+        };
+        for (cell, column) in row.cells().zip(&columns) {
+            let mut reads = Vec::new();
+            let mut stack = vec![cell.0];
+            while let Some(n) = stack.pop() {
+                if n.kind() == NodeKind::ImplicitMember {
+                    continue;
+                }
+                reads.extend(
+                    n.words()
+                        .filter(|w| program.symbols.defs.get(w.text) == Some(&Def::Const))
+                        .map(|w| w.text.to_owned()),
+                );
+                stack.extend(n.children());
+            }
+            out.push(Decl {
+                name: format!("{}.{}.{}", table.text, label.text, column.text),
+                is_let: false,
+                file,
+                at: (label.token.start, label.token.end()),
+                reads,
+            });
+        }
+    }
+}
+
+/// Every top-level `let` and `fn`, and every named row's cell, of the
+/// program, in source order.
+fn decls(program: &CheckedProgram<'_>) -> Vec<Decl> {
     let mut out = Vec::new();
     for (file, parse) in program.files.iter().enumerate() {
         for item in parse.file().items() {
             let node = Node::new(item.syntax(), item.source_text());
+            if item.kind == ItemKind::Table {
+                cells(program, file, &item, &mut out);
+                continue;
+            }
             let (name, body, is_let) = match item.kind {
                 ItemKind::Const => {
                     let Some(b) = item.binding() else { continue };
@@ -68,7 +134,7 @@ fn decls<'a>(program: &CheckedProgram<'a>) -> Vec<Decl<'a>> {
                 _ => continue,
             };
             out.push(Decl {
-                name: name.text,
+                name: name.text.to_owned(),
                 is_let,
                 file,
                 at: (name.token.start, name.token.end()),
@@ -130,13 +196,17 @@ fn components(n: usize, edges: &[Vec<usize>]) -> Vec<usize> {
 /// D-RECURSION at each cycle of top-level `let`s, through `fn`s or not.
 pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     let decls = decls(program);
-    let index: HashMap<&str, usize> = decls.iter().enumerate().map(|(i, d)| (d.name, i)).collect();
+    let index: HashMap<&str, usize> = decls
+        .iter()
+        .enumerate()
+        .map(|(i, d)| (d.name.as_str(), i))
+        .collect();
     let edges: Vec<Vec<usize>> = decls
         .iter()
         .map(|d| {
             d.reads
                 .iter()
-                .filter_map(|r| index.get(r).copied())
+                .filter_map(|r| index.get(r.as_str()).copied())
                 .collect()
         })
         .collect();
@@ -161,7 +231,11 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
         let d = Diagnostic::from_catalog_also(
             Code::Recursion,
             parse.span(d.at.0, d.at.1),
-            &[("kind", "let"), ("name", d.name), ("via", decls[next].name)],
+            &[
+                ("kind", "let"),
+                ("name", &d.name),
+                ("via", &decls[next].name),
+            ],
         )
         .expect("08's second wording for D-RECURSION")
         .with_remedy(REMEDY)

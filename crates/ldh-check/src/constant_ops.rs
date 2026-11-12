@@ -2,35 +2,78 @@
 //! Fiftieth round 8 and 9, question 343): a division or a remainder by a
 //! constant zero (D-DIVIDE-BY-ZERO: the interpreter would stop there and
 //! the ROM's routine give all ones, and it is never meant); a constant
-//! shift count at or past the left operand's width (D-LITERAL-RANGE: a
-//! shift is strict, so such a count leaves no bits, or only the sign); and
-//! a left shift of two literals whose exact value is past 64 bits
-//! (D-LITERAL-RANGE, as other literal arithmetic is). Each in an operator
-//! and in its compound assignment (`x /= 0`, `x <<= 9`).
+//! shift count at or past the left operand's width, `fx` 16 and `px` 24
+//! raw bits among them, or negative (D-LITERAL-RANGE: a shift is strict,
+//! so such a count leaves no bits, or only the sign); and a left shift of
+//! two literals whose exact value is past 64 bits (D-LITERAL-RANGE, as
+//! other literal arithmetic is). Each in an operator and in its compound
+//! assignment (`x /= 0`, `x <<= 9`). A constant is a literal, literals the
+//! checker folds, or a top-level `let` it folds (const_values.rs). A count
+//! that is no constant is any unsigned integer (04 §6 ▸ Shifts): one of a
+//! signed type is D-TYPE-MISMATCH, as a wait's is (wait_counts.rs).
 
 use ldh_diag::Code;
 use ldh_syntax::ast::{AssignStmt, BinExpr, BinOp, Expr, Node};
+use ldh_tables::Scalar;
 
 use crate::check::Checker;
 use crate::literal_scan::{Lit, literal};
 use crate::ty::{IntTy, Ty, shift};
 
-/// Whether `e`, typed `t`, is a constant zero: an integer constant that
-/// folds to 0, or the literal `0.0`.
-fn is_zero(e: Expr<'_>, t: &Ty) -> bool {
-    match t.numeric() {
-        Ty::IntLit(v) => *v == 0,
-        Ty::FixedLit => matches!(literal(e, false), Some(Lit::Fixed(0, _))),
-        _ => false,
+/// The width a shift's left operand has: its type's name, its raw bits,
+/// and whether a `>>` keeps its sign.
+struct Width {
+    name: String,
+    bits: u32,
+    signed: bool,
+}
+
+impl Width {
+    /// The width of a left operand of type `t`, where it has one.
+    fn of(t: &Ty) -> Option<Width> {
+        let scalar = |s: Scalar| Width {
+            name: s.name().to_owned(),
+            bits: s.bits(),
+            signed: s.signed(),
+        };
+        match t.numeric() {
+            Ty::Int(it) => Some(Width {
+                name: it.to_string(),
+                bits: u32::from(it.bits),
+                signed: it.signed,
+            }),
+            Ty::Fx => Some(scalar(Scalar::Fx)),
+            Ty::Px => Some(scalar(Scalar::Px)),
+            _ => None,
+        }
+    }
+
+    /// The article the name takes read aloud: `an i8`, `an fx`, `a u8`.
+    fn article(&self) -> &'static str {
+        if self.name.starts_with(['i', 'f']) {
+            "an"
+        } else {
+            "a"
+        }
     }
 }
 
 impl<'a> Checker<'a, '_> {
+    /// Whether `e`, typed `t`, is a constant zero: an integer constant that
+    /// folds to 0, or the literal `0.0`.
+    fn is_zero(&self, e: Expr<'a>, t: &Ty) -> bool {
+        match t.numeric() {
+            Ty::IntLit(v) => *v == 0,
+            Ty::FixedLit => matches!(literal(e, false), Some(Lit::Fixed(0, _))),
+            _ => self.const_value(e) == Some(0),
+        }
+    }
+
     /// D-DIVIDE-BY-ZERO at `at`, a division or remainder whose divisor `e`
     /// (typed `t`) is a constant zero.
     #[inline(never)]
     pub(crate) fn divides_by_zero(&mut self, at: Node<'a>, e: Option<Expr<'a>>, t: &Ty) {
-        if e.is_some_and(|e| is_zero(e, t)) {
+        if e.is_some_and(|e| self.is_zero(e, t)) {
             self.report_at(Code::DivideByZero, at, &[("expr", at.text().trim())]);
         }
     }
@@ -47,34 +90,63 @@ impl<'a> Checker<'a, '_> {
             && t == Ty::Unknown
         {
             self.literal_overflow(Expr::Binary(b));
-        } else if let (Some(count), Ty::Int(it)) = (b.rhs(), l.numeric()) {
-            self.shift_count(*it, left, count, r, b.0);
+        } else if let Some(count) = b.rhs() {
+            let op = b.op_token().map_or("", |t| t.text(b.0.source));
+            self.shift_count(Width::of(l), left, count, r, b.0, op);
         }
         t
     }
 
-    /// D-LITERAL-RANGE where `count`, typed `t`, is a constant at or past
-    /// the width of `it` (or negative), in shift `at`.
-    pub(crate) fn shift_count(
+    /// The count `count`, typed `t`, of shift `at` (spelled `op`) whose
+    /// left operand has `width`: D-LITERAL-RANGE where it is a constant at
+    /// or past the width, or negative; D-TYPE-MISMATCH where it is no
+    /// constant and of a signed type. One of the two, so a negative named
+    /// constant of a signed type is reported once.
+    fn shift_count(
         &mut self,
-        it: IntTy,
+        width: Option<Width>,
         left: bool,
         count: Expr<'a>,
         t: &Ty,
         at: Node<'a>,
+        op: &str,
     ) {
-        let Ty::IntLit(n) = t.numeric() else { return };
-        let width = i64::from(it.bits);
-        if (0..width).contains(n) {
+        let value = match t.numeric() {
+            Ty::IntLit(n) => Some(*n),
+            _ => self.const_value(count),
+        };
+        let Some(n) = value else {
+            if let Ty::Int(it @ IntTy { signed: true, .. }) = t.numeric() {
+                self.signed_shift_count(*it, count, at, op);
+            }
+            return;
+        };
+        let text = count.syntax().text().trim();
+        let place = at.text().trim();
+        let Some(w) = width else {
+            // A literal shifted: only a negative count is refused here.
+            if n < 0 {
+                let d = self
+                    .also_diagnostic(
+                        Code::LiteralRange,
+                        count.syntax(),
+                        &[("value", text), ("ty", "a shift count"), ("place", place)],
+                    )
+                    .with_remedy("use a count of 0 or more");
+                self.out.diags.push(d);
+            }
+            return;
+        };
+        let bits = i64::from(w.bits);
+        if (0..bits).contains(&n) {
             return;
         }
-        let ty = format!("a shift count of {it}");
-        let max = (width - 1).to_string();
-        let value = count.syntax().text().trim();
-        let left_over = if it.signed && !left {
-            format!("only the sign of an {it}")
+        let ty = format!("a shift count of {}", w.name);
+        let max = (bits - 1).to_string();
+        let left_over = if w.signed && !left {
+            format!("only the sign of {} {}", w.article(), w.name)
         } else {
-            format!("no bits of a {it}")
+            format!("no bits of {} {}", w.article(), w.name)
         };
         let d = self
             .diagnostic(
@@ -82,15 +154,53 @@ impl<'a> Checker<'a, '_> {
                 count.syntax().range().0,
                 count.syntax().range().1,
                 &[
-                    ("value", value),
+                    ("value", text),
                     ("ty", &ty),
                     ("max", &max),
-                    ("place", at.text().trim()),
+                    ("place", place),
                 ],
             )
             .with_remedy(format!(
-                "use a count from 0 to {max}: a shift by {width} or more leaves {left_over}"
+                "use a count from 0 to {max}: a shift by {bits} or more leaves {left_over}"
             ));
+        self.out.diags.push(d);
+    }
+
+    /// D-TYPE-MISMATCH at `count`, of signed type `it`, the count of shift
+    /// `at` (spelled `op`): the remedy writes the shift with the count cast
+    /// to the unsigned type of its width.
+    fn signed_shift_count(&mut self, it: IntTy, count: Expr<'a>, at: Node<'a>, op: &str) {
+        let text = count.syntax().text().trim();
+        let unsigned = IntTy {
+            signed: false,
+            bits: it.bits,
+        };
+        let (s, e) = (at.range().0, count.syntax().range());
+        let whole = at.text();
+        let cast = format!(
+            "{}({text} as {unsigned}){}",
+            &whole[..e.0 - s],
+            &whole[e.1 - s..]
+        );
+        let or = if matches!(count, Expr::Name(_)) {
+            format!("make {text} unsigned")
+        } else {
+            "use an unsigned count".to_owned()
+        };
+        let (got, place) = (it.to_string(), format!("count of {op}"));
+        let d = self
+            .diagnostic(
+                Code::TypeMismatch,
+                e.0,
+                e.1,
+                &[
+                    ("want", "an unsigned integer"),
+                    ("place", &place),
+                    ("got", &got),
+                    ("expr", text),
+                ],
+            )
+            .with_remedy(format!("{} (interpreter-checked), or {or}", cast.trim()));
         self.out.diags.push(d);
     }
 
@@ -102,9 +212,8 @@ impl<'a> Checker<'a, '_> {
         match op {
             BinOp::Div | BinOp::Rem => self.divides_by_zero(a.0, Some(value), v),
             BinOp::Shl | BinOp::Shr => {
-                if let Ty::Int(it) = target.numeric() {
-                    self.shift_count(*it, op == BinOp::Shl, value, v, a.0);
-                }
+                let spelled = if op == BinOp::Shl { "<<=" } else { ">>=" };
+                self.shift_count(Width::of(target), op == BinOp::Shl, value, v, a.0, spelled);
             }
             _ => {}
         }

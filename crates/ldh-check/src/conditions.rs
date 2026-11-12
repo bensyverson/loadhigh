@@ -9,7 +9,7 @@
 //! `else` must leave (optional_clauses.rs ▸ else_block), so its bindings
 //! and its tests' `K.alive` guards last to the end of the enclosing block.
 //! A `let` clause of a value that is never none is D-NEVER-NONE (rulings ▸
-//! Forty-ninth round 25).
+//! Forty-ninth round 25), and so is a `none =>` arm of a match on one.
 
 use ldh_diag::Code;
 use ldh_syntax::NodeKind;
@@ -127,6 +127,31 @@ impl<'a> Checker<'a, '_> {
         let s = e.syntax().text().trim();
         let form = Form::Bind(p.0.text().trim());
         self.never_none_at(at, s, &value_why(v), &form, reference);
+    }
+
+    /// D-NEVER-NONE at the first `none =>` arm of match `m` whose subject
+    /// is of known type `v`, a type with no none (an enum, a row, a number:
+    /// rulings ▸ Forty-ninth round 23 and 25), as [`Self::non_optional_bind`]
+    /// judges `let p = e`. A reference named alone is the flow walk's to
+    /// judge (optional_never.rs ▸ judge_none_arm).
+    #[inline(never)]
+    pub(crate) fn none_arm_of_value(&mut self, m: ldh_syntax::ast::MatchStmt<'a>, v: &Ty) {
+        let Some(e) = m.scrutinee() else { return };
+        let reference = matches!(v, Ty::Kind(_) | Ty::Protocol(_));
+        if !v.is_known()
+            || matches!(v, Ty::Optional(_) | Ty::Unit)
+            || (reference && matches!(e, Expr::Name(_)))
+        {
+            return;
+        }
+        let none = m
+            .arms()
+            .filter_map(|a| a.pattern())
+            .find(|p| p.0.text().trim() == "none");
+        if let Some(p) = none {
+            let s = e.syntax().text().trim();
+            self.never_none_at(p.0, s, &value_why(v), &Form::NoneArm, reference);
+        }
     }
 
     /// D-NEVER-NONE at `at`, `s` being `why` never none, in `form`.

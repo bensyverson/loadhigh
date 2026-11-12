@@ -10,6 +10,7 @@ use ldh_syntax::ast::{
 use super::never::Form;
 use super::{Decl, Flow, Key, Narrowed, State, Walk, join};
 use crate::implicit::single_binder;
+use crate::kill_self::kills_self;
 use crate::optional_conds::chain;
 use crate::optional_judge::spawn_reason;
 use crate::program::{NodeKey, Resolution};
@@ -21,20 +22,6 @@ fn is_true(e: Expr<'_>) -> bool {
     match e {
         Expr::Paren(p) => p.inner().is_some_and(is_true),
         Expr::Literal(l) => l.text() == "true",
-        _ => false,
-    }
-}
-
-/// Whether `kill` statement `n` kills its own trail's owner: `kill self`,
-/// or `kill` with no target.
-fn kills_self(n: Node<'_>) -> bool {
-    exprs_of(n).next().is_none_or(is_self)
-}
-
-fn is_self(e: Expr<'_>) -> bool {
-    match e {
-        Expr::Name(name) => name.name().is_some_and(|w| w.text == "self"),
-        Expr::Paren(p) => p.inner().is_some_and(is_self),
         _ => false,
     }
 }
@@ -142,6 +129,7 @@ impl<'a> Walk<'_, 'a> {
         if let Some(w) = wait {
             self.waited(w);
         }
+        self.touched.extend(kills.iter().copied());
         if let Some(f) = &mut self.state {
             let dead = |k: &Key<'a>| matches!(k, Key::Local(d) if kills.contains(d.name()));
             f.narrowed.retain(|k| !dead(k));
@@ -172,8 +160,9 @@ impl<'a> Walk<'_, 'a> {
     pub(super) fn match_stmt(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
         let mut subject = None;
         let mut subject_expr = None;
-        // A union or an enum is matched exhaustively, or the checker says
-        // D-MATCH-NOT-EXHAUSTIVE; a number may match no arm.
+        // A union, an enum or a table's row is matched exhaustively, or the
+        // checker says D-MATCH-NOT-EXHAUSTIVE (patterns.rs ▸ exhaustive),
+        // which says all there is to say of it; a number may match no arm.
         let mut total = false;
         for (i, c) in n
             .children()
@@ -184,7 +173,7 @@ impl<'a> Walk<'_, 'a> {
                 subject_expr = Expr::cast(c);
                 subject = subject_expr.and_then(|e| self.key_of(e));
                 let ty = self.program.expr_types.get(&NodeKey::of(self.file, c));
-                total = matches!(ty, Some(Ty::Union(_) | Ty::Enum(_)));
+                total = matches!(ty, Some(Ty::Union(_) | Ty::Enum(_) | Ty::Row(..)));
             }
             self.node(c, narrowed);
         }
@@ -373,6 +362,7 @@ impl<'a> Walk<'_, 'a> {
         if n.kind() == NodeKind::KillStmt && !kills_self(n) {
             return;
         }
+        self.way_out(n);
         let state = self.state.take();
         if n.kind() == NodeKind::BreakStmt
             && let Some(b) = self.breaks.last_mut()
@@ -395,7 +385,8 @@ impl<'a> Walk<'_, 'a> {
     }
 
     /// `race` and `par`: each branch from the state before; after them the
-    /// branches' ends meet, then `finally` runs.
+    /// branches' ends meet, then `finally` runs, from every way out of the
+    /// statement (optional_finally.rs).
     pub(super) fn branches(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
         let finally = n.tokens().any(|t| t.text(n.source) == "finally");
         let blocks: Vec<Node<'a>> = n
@@ -411,6 +402,9 @@ impl<'a> Walk<'_, 'a> {
             None
         };
         let is_last = |b: &Node<'a>| last.is_some_and(|l| l.range() == b.range());
+        if last.is_some() {
+            self.open_finally();
+        }
         let entry = self.state.take();
         let mut after: State<'a> = None;
         // A par ends when every branch has, so a branch that always leaves
@@ -425,7 +419,7 @@ impl<'a> Walk<'_, 'a> {
         let par = n.kind() == NodeKind::ParStmt;
         self.state = after.filter(|_| !(par && left));
         if let Some(f) = last {
-            self.node(f, &[]);
+            self.finally_block(f);
         }
     }
 }

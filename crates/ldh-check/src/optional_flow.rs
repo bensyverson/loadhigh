@@ -60,6 +60,8 @@ use crate::patterns::binders;
 
 #[path = "optional_clauses.rs"]
 mod clauses;
+#[path = "optional_finally.rs"]
+mod finally;
 #[path = "optional_never.rs"]
 pub(crate) mod never;
 #[path = "optional_stmts.rs"]
@@ -142,6 +144,12 @@ struct Walk<'p, 'a> {
     lasting: RefCell<HashSet<Key<'a>>>,
     /// The states at each `break` of each loop the walk is in.
     breaks: Vec<Vec<State<'a>>>,
+    /// The `finally`s whose statements' branches the walk is in, innermost
+    /// last (optional_finally.rs).
+    finals: Vec<finally::Final<'a>>,
+    /// Each name whose narrowing an assignment, `&` or a loop's top ended,
+    /// in walk order: what a `finally` touched (optional_finally.rs).
+    touched: Vec<&'a str>,
     out: Vec<Diagnostic>,
     depth: usize,
     /// Whether the walk skipped a subtree past [`MAX_NODE_DEPTH`], so a
@@ -334,6 +342,9 @@ impl<'a> Walk<'_, 'a> {
 
     /// Ends the narrowing of `key`: it may be none from here.
     fn kill(&mut self, key: Key<'a>) {
+        if let Key::Local(d) = key {
+            self.touched.push(d.name());
+        }
         if let Some(f) = &mut self.state {
             f.narrowed.remove(&key);
             f.ended.remove(&key);
@@ -385,6 +396,9 @@ impl<'a> Walk<'_, 'a> {
             f.narrowed.remove(&k);
             f.ended.insert(k, (text.clone(), line));
         }
+        drop(lasting);
+        // The statement around may be aborted here, its `finally` run.
+        self.way_out(n);
     }
 
     // ---- accesses ----------------------------------------------------------
@@ -448,6 +462,8 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                 loops: loop_facts(program, file, root),
                 lasting: RefCell::default(),
                 breaks: Vec::new(),
+                finals: Vec::new(),
+                touched: Vec::new(),
                 out: Vec::new(),
                 depth: 0,
                 truncated: false,

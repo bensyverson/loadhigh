@@ -39,6 +39,7 @@ mod check_sources;
 mod conditions;
 mod const_cycles;
 mod const_let;
+mod const_values;
 mod constant_ops;
 mod counts;
 mod declared_twice;
@@ -54,6 +55,7 @@ mod holes;
 mod implicit;
 mod imports;
 mod items;
+mod kill_self;
 mod literal_compared;
 mod literal_fit;
 mod literal_locals;
@@ -166,9 +168,10 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
     for m in symbols.modules.values() {
         writes.extend(m.param_writes.iter().map(|(k, v)| (*k, v.clone())));
     }
-    let mut out = events::output_with_event_types(&symbols, files, &writes);
+    let consts = const_values::index(files);
+    let mut out = events::output_with_event_types(&symbols, files, &writes, &consts);
     for (i, parse) in files.iter().enumerate() {
-        let mut checker = check::Checker::new(&symbols, parse, i, &mut out, &writes);
+        let mut checker = check::Checker::new(&symbols, parse, i, &mut out, &writes, &consts);
         for item in parse.file().items() {
             checker.item(&item);
         }

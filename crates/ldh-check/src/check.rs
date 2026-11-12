@@ -70,6 +70,8 @@ pub(crate) struct Checker<'a, 's> {
     pub out: &'s mut Output,
     /// For each callable, which parameters its body writes (exclusivity.rs).
     pub param_writes: &'s HashMap<&'a str, Vec<bool>>,
+    /// Each top-level `let`'s folded value (const_values.rs).
+    pub consts: &'s crate::const_values::ConstValues<'a>,
     pub owner: Owner<'a>,
     pub label: String,
     pub scopes: Vec<Vec<(&'a str, Local)>>,
@@ -112,6 +114,7 @@ impl<'a, 's> Checker<'a, 's> {
         file: usize,
         out: &'s mut Output,
         param_writes: &'s HashMap<&'a str, Vec<bool>>,
+        consts: &'s crate::const_values::ConstValues<'a>,
     ) -> Self {
         Checker {
             syms,
@@ -119,6 +122,7 @@ impl<'a, 's> Checker<'a, 's> {
             file,
             out,
             param_writes,
+            consts,
             owner: Owner::Top,
             label: String::new(),
             scopes: Vec::new(),

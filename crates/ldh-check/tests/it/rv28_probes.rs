@@ -1,8 +1,9 @@
 //! Probes from the independent review rv28 (leaf `r1lDNY`) of 162d54c
 //! (the Forty-ninth and Fiftieth rounds' checker rulings), 6db629d (the
 //! rv26 fixes) and f99faf7's checker files. Each asserts what the rulings
-//! and the design state; the ignored ones are red today, each with its
-//! finding. The rest pin what was checked and found sound.
+//! and the design state; the ones under a finding's heading were red, each
+//! ignored with its finding until leaf `6NHnRu` fixed it (rv28_fixes.rs has
+//! their siblings). The rest pin what was checked and found sound.
 
 use ldh_diag::Diagnostic;
 
@@ -56,7 +57,6 @@ const FOES: &str = "record Foe { hp: u8 }\ntable foes: Foe (hp) {\n  A: 1\n  B: 
 /// `break` and `continue`), so a loop whose only wait-free path kills the
 /// trail is D-LOOP-WITHOUT-WAIT, a false error on a natural state machine.
 #[test]
-#[ignore = "rv28 F1: kill self is no exit for D-LOOP-WITHOUT-WAIT"]
 fn a_loop_whose_wait_free_path_kills_self_needs_no_wait() {
     clean(
         "enum St { go, done }\nactor Hunter 8x8 {\n  st: St = .go\n  loop {\n    if st == .done {\n      kill\n    } else {\n      yield\n    }\n  }\n}\n",
@@ -67,7 +67,6 @@ fn a_loop_whose_wait_free_path_kills_self_needs_no_wait() {
 /// The same reading: a statement after the trail's own `kill self` never
 /// runs, W-UNREACHABLE as after `return`.
 #[test]
-#[ignore = "rv28 F1: no W-UNREACHABLE after kill self"]
 fn a_statement_after_kill_self_is_unreachable() {
     let got = codes("actor Hunter 8x8 {\n  hp: u8 = 1\n  kill self\n  hp = 2\n}\n");
     assert_eq!(got, ["W-UNREACHABLE :4"]);
@@ -92,7 +91,6 @@ fn a_loop_with_a_path_that_neither_kills_nor_waits_is_still_refused() {
 /// still falls through: a false D-OPTIONAL-UNCHECKED after it and a false
 /// D-ELSE-MUST-LEAVE on a guard's `else` that ends in it.
 #[test]
-#[ignore = "rv28 F2: a row match whose arms all leave falls through"]
 fn an_exhaustive_row_match_whose_arms_all_leave_leaves() {
     clean(&format!(
         "{FOES}{BALL}proc t(b: Ball?, r: foes.Row) {{\n  if b == none {{\n    match r {{\n      .A => {{ return }}\n      .B => {{ return }}\n    }}\n  }}\n  b.vx = 1\n}}\n"
@@ -119,7 +117,6 @@ fn an_exhaustive_enum_match_whose_arms_all_leave_leaves() {
 /// way out (04 §3): an `else` there that does not leave is no longer
 /// refused (else_leaves.rs refused it).
 #[test]
-#[ignore = "rv28 F3: an else in a finally after leaving branches is not judged"]
 fn an_else_in_a_finally_after_branches_that_leave_is_judged() {
     let got = codes(&format!(
         "{BALL}var flag: bool = false\ntask t(b: Ball?) {{\n  race {{\n    return\n  }} with {{\n    return\n  }} finally {{\n    guard let c = b else {{ flag = true }}\n    c.vx = 1\n  }}\n  wait 1\n}}\n"
@@ -133,7 +130,6 @@ fn an_else_in_a_finally_after_branches_that_leave_is_judged() {
 /// The same cause: on the path that left by `return`, `b` is none and the
 /// `finally` still runs, so its access is unchecked.
 #[test]
-#[ignore = "rv28 F3: a finally reads the narrowing of the branches' normal ends only"]
 fn a_finally_is_walked_from_every_way_out_of_the_race() {
     assert_eq!(
         codes(&format!(
@@ -151,7 +147,6 @@ fn a_finally_is_walked_from_every_way_out_of_the_race() {
 /// constant_ops.rs reads only a type the checker folded (`Ty::IntLit`),
 /// and a `let`'s name types as its declared type, so each passes clean.
 #[test]
-#[ignore = "rv28 F4: a top-level let is not followed as a constant divisor or count"]
 fn a_named_constant_zero_divisor_or_wide_count_is_refused() {
     let first = |src: &str| codes(src).first().cloned().unwrap_or_default();
     assert_eq!(
@@ -178,7 +173,6 @@ fn a_named_constant_zero_divisor_or_wide_count_is_refused() {
 /// constant count at or past it is a compile error. constant_ops.rs ▸
 /// checked_shift and compound_constant check only a `Ty::Int` left side.
 #[test]
-#[ignore = "rv28 F5: a constant shift count past fx's or px's raw width is clean"]
 fn a_constant_shift_past_a_fixed_point_width_is_refused() {
     assert_eq!(
         codes("proc p(f: fx, x: px) {\n  let a: fx = f << 16\n  let b: px = x >> 24\n}\n"),
@@ -192,7 +186,6 @@ fn a_constant_shift_past_a_fixed_point_width_is_refused() {
 /// with the cell `X: A` reads itself. const_cycles.rs ▸ decls follows only
 /// `let`s and `fn`s.
 #[test]
-#[ignore = "rv28 F6: a cycle of constants through a table cell is not D-RECURSION"]
 fn a_constant_cycle_through_a_table_cell_is_refused() {
     let got = codes(
         "record Foe { hp: u8 }\nlet A: u8 = foes.X.hp\ntable foes: Foe (hp) {\n  X: A\n}\nscene Main {\n  yield\n}\n",
@@ -207,7 +200,6 @@ fn a_constant_cycle_through_a_table_cell_is_refused() {
 /// and shift_count a typed left side, so `1 << -1` is typed nothing and
 /// assigned anywhere silently.
 #[test]
-#[ignore = "rv28 F7: 1 << -1 is clean"]
 fn a_literal_shifted_by_a_negative_literal_is_refused() {
     let got = codes("proc p() {\n  let a: u8 = 1 << -1\n}\n");
     assert_eq!(got, ["D-LITERAL-RANGE :2"]);
@@ -219,7 +211,6 @@ fn a_literal_shifted_by_a_negative_literal_is_refused() {
 /// to exist is D-NEVER-NONE, and a value of a type with no none (`if let x
 /// = 5`) is refused too. An enum or a row never is none; the arm is clean.
 #[test]
-#[ignore = "rv28 F8: a none arm on an enum or a row is clean"]
 fn a_none_arm_on_an_enum_or_a_row_is_never_none() {
     let got = codes(
         "enum Mood { calm, mad }\nproc q(m: Mood) {\n  match m {\n    none => { }\n    _ => { }\n  }\n}\n",
@@ -236,14 +227,16 @@ fn a_none_arm_on_an_enum_or_a_row_is_never_none() {
 /// literal_compared.rs writes `compare with a row name: r == foes.A`
 /// whatever the operator, so `r != 1` and `r < 2` are told to write `==`,
 /// which changes what the test means (08 ▸ style: a remedy must not).
+/// (Fix leaf `6NHnRu`: this asserted `r != foes.A`, the first row, which
+/// the old remedy named whatever the literal; a row's number is its place
+/// from 0 (`r as u8 == 1` compares it, 03 ▸ Arrays), so 1 numbers `B`.)
 #[test]
-#[ignore = "rv28 F9: the remedy for r != 1 or r < 2 says =="]
 fn the_row_literal_remedy_keeps_the_operator() {
     let got = all(&format!(
         "{FOES}proc q(r: foes.Row) {{\n  if r != 1 {{ }}\n}}\n"
     ));
     assert_eq!(got.len(), 1, "{got:#?}");
-    assert!(got[0].ends_with("r != foes.A"), "{got:#?}");
+    assert!(got[0].ends_with("r != foes.B"), "{got:#?}");
 }
 
 // ---- F10: a Dir? loses its narrowing at a wait -------------------------------
@@ -254,7 +247,6 @@ fn the_row_literal_remedy_keeps_the_operator() {
 /// protocol, so after a wait the recheck is no longer D-NEVER-NONE, as it
 /// is with no wait and as it is for a Ball nothing kills.
 #[test]
-#[ignore = "rv28 F10: a wait ends a Dir?'s narrowing"]
 fn a_wait_keeps_the_narrowing_of_a_dir_optional() {
     assert_eq!(
         codes("task t(d: Dir?) {\n  if d == none { return }\n  wait 1\n  if d != none { }\n}\n"),
@@ -278,7 +270,6 @@ fn a_dir_optional_rechecked_with_no_wait_is_never_none() {
 /// taken as the widening write, and the example names its `i16`, which
 /// `k = w` (a u16) then narrows into; through `&k` a second error follows.
 #[test]
-#[ignore = "rv28 F11: the example after a step and a typed write does not check"]
 fn the_annotation_example_after_a_step_and_a_typed_write_checks() {
     let src = "proc p(w: u16) {\n  var k = 0\n  k = k - 1\n  k = w\n}\n";
     let got = checked(src);

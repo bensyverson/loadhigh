@@ -17,7 +17,7 @@
 //! - **`&x` against `inout x: T`** (question 210) promotes the local as an
 //!   assignment of a `T` does.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use ldh_diag::Code;
@@ -43,8 +43,19 @@ pub(crate) struct DeclSite {
     /// The type its literals alone give it.
     pub(crate) own: Ty,
     /// Where in the diagnostics its W-WIDENED-LOCAL stands, once reported
-    /// (widen_warning.rs).
+    /// (widen_warning.rs), or the D-ANNOTATION-NEEDED that took its place.
     pub(crate) warned: Cell<Option<usize>>,
+    /// D-ANNOTATION-NEEDED's reason, once reported: a later write that
+    /// widens the local again rewrites that diagnostic's example, so it
+    /// names the type every write needs (review rv28 F11).
+    pub(crate) needed: RefCell<Option<String>>,
+}
+
+impl DeclSite {
+    /// Whether the local's D-ANNOTATION-NEEDED is reported.
+    pub(crate) fn is_needed(&self) -> bool {
+        self.needed.borrow().is_some()
+    }
 }
 
 impl DeclSite {
@@ -57,6 +68,7 @@ impl DeclSite {
             value: value.syntax().text().trim().to_owned(),
             own,
             warned: Cell::new(None),
+            needed: RefCell::new(None),
         })
     }
 }
@@ -229,15 +241,54 @@ impl<'a> Checker<'a, '_> {
                 format!("{n} is used before passing &{n} to {callee} makes it {ty}")
             }
         };
+        let d = self.needed_at_site(site, &why, ty);
+        // The error takes the place of a warning the local drew before.
+        self.place_widening(site, d);
+        site.needed.replace(Some(why));
+    }
+
+    /// D-ANNOTATION-NEEDED at `site` for `why`, its example typed `ty`.
+    fn needed_at_site(&self, site: &DeclSite, why: &str, ty: &Ty) -> ldh_diag::Diagnostic {
         let example = format!("{}: {ty} = {}", site.head, site.value);
-        let d = self.diagnostic(
+        self.diagnostic(
             Code::AnnotationNeeded,
             site.start,
             site.end,
-            &[("name", n), ("why", &why), ("example", &example)],
-        );
-        // The error takes the place of a warning the local drew before.
-        self.place_widening(site, d);
+            &[("name", &site.name), ("why", why), ("example", &example)],
+        )
+    }
+
+    /// The local at `site`, whose D-ANNOTATION-NEEDED is reported, made
+    /// `ty` by a later write: the diagnostic's example names `ty`, so it
+    /// checks once written (review rv28 F11), and no second one is drawn.
+    #[inline(never)]
+    pub(crate) fn annotation_retyped(&mut self, site: &DeclSite, ty: &Ty) {
+        let Some(why) = site.needed.borrow().clone() else {
+            return;
+        };
+        let d = self.needed_at_site(site, &why, ty);
+        let at = site.warned.get().filter(|&i| {
+            self.out
+                .diags
+                .get(i)
+                .is_some_and(|e| e.code == Code::AnnotationNeeded && e.primary == d.primary)
+        });
+        if let Some(i) = at {
+            self.out.diags[i] = d;
+        }
+    }
+
+    /// Whether `p` is a literal-only local whose D-ANNOTATION-NEEDED is
+    /// reported: what its type then refuses is that one mistake.
+    fn annotation_pending(&self, p: Place<'a>) -> bool {
+        let local = match (p.segments().is_empty(), p.base()) {
+            (true, Some(b)) => self.local(b.text),
+            _ => None,
+        };
+        local
+            .and_then(|l| l.literal.as_deref())
+            .and_then(|lit| lit.decl.as_deref())
+            .is_some_and(DeclSite::is_needed)
     }
 
     /// Types `args[i]`, an `&x` argument of a call to `callee` whose
@@ -277,6 +328,9 @@ impl<'a> Checker<'a, '_> {
     /// own type was not checked for, and a narrower one a value it cannot
     /// hold (review rv26 F12). No number widens here.
     fn inout_mismatch(&mut self, callee: &str, param: &FieldSig<'a>, p: Place<'a>, got: &Ty) {
+        if self.annotation_pending(p) {
+            return;
+        }
         let want = &param.ty;
         let numeric = |t: &Ty| {
             matches!(

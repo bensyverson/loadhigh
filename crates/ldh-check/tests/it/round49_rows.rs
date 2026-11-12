@@ -144,8 +144,13 @@ fn a_row_compared_with_an_integer_literal_is_refused() {
         ),
         "{got:#?}"
     );
+    // Since leaf `6NHnRu` (review rv28 F9) the remedy keeps the operator
+    // and names the row the literal numbers, from 0; it named the first
+    // row, `r == foe_kinds.SLIME`, whatever the literal and operator.
     assert!(
-        got[0].ends_with("| compare with a row name: r == foe_kinds.SLIME"),
+        got[0].ends_with(
+            "| compare the number, r as u8 == 1, or the row it numbers, r == foe_kinds.BAT"
+        ),
         "{got:#?}"
     );
     let got = report("  flag = 2 != r\n");

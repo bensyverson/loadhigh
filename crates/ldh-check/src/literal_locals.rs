@@ -427,12 +427,22 @@ impl<'a> Checker<'a, '_> {
         };
         if let Some(mut p) = joined {
             p.decl = lit.decl.clone();
-            let widened = lit.read && p.ty != *current;
-            if widened && let Some(site) = p.decl.take() {
-                self.used_before_widening(&site, write, &p.ty);
-            } else if let (Some(site), true) = (&p.decl, p.ty != *current) {
-                let cause = write.cause(name.text);
-                self.widened_local(site, &p.ty, &cause, place.0.range().0);
+            let changed = p.ty != *current;
+            match p.decl.clone() {
+                // Reported already: its example follows every later write.
+                Some(site) if site.is_needed() => {
+                    if changed {
+                        self.annotation_retyped(&site, &p.ty);
+                    }
+                }
+                Some(site) if changed && lit.read => {
+                    self.used_before_widening(&site, write, &p.ty);
+                }
+                Some(site) if changed => {
+                    let cause = write.cause(name.text);
+                    self.widened_local(&site, &p.ty, &cause, place.0.range().0);
+                }
+                _ => {}
             }
             *target = p.ty.clone();
             self.set_local_ty(name.text, p);

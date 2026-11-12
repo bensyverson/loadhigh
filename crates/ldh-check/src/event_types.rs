@@ -99,6 +99,7 @@ pub(crate) fn event_types<'a>(
     symbols: &Symbols<'a>,
     files: &'a [Parse],
     writes: &HashMap<&'a str, Vec<bool>>,
+    consts: &crate::const_values::ConstValues<'a>,
 ) -> HashMap<String, Vec<Ty>> {
     let mut items: Vec<(usize, Item<'a>)> = Vec::new();
     for (f, parse) in files.iter().enumerate() {
@@ -121,7 +122,7 @@ pub(crate) fn event_types<'a>(
     let tiles: Vec<std::cell::OnceCell<Rc<TileIndex<'a>>>> =
         files.iter().map(|_| std::cell::OnceCell::new()).collect();
     let retype = |scratch: &mut Output, (f, item): (usize, Item<'a>), h: Option<Handler<'a>>| {
-        let mut checker = Checker::new(symbols, &files[f], f, scratch, writes);
+        let mut checker = Checker::new(symbols, &files[f], f, scratch, writes, consts);
         if let Some(t) = tiles[f].get() {
             let _ = checker.tiles.set(Rc::clone(t));
         }

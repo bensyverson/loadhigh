@@ -72,10 +72,16 @@ fn a_literal_shifted_by_a_variable_is_unknown() {
     clean(&local("u8", "300 << n"));
 }
 
+/// It does not fold, and since leaf `6NHnRu` (review rv28 F7) it is
+/// D-LITERAL-RANGE at the count, as a negative count beside a typed
+/// operand is; it was clean, typed nothing.
 #[test]
 fn a_negative_shift_count_does_not_fold() {
-    clean(&local("u8", "300 << -1"));
-    clean(&local("u8", "300 >> -1"));
+    for e in ["300 << -1", "300 >> -1"] {
+        let got = diags(&local("u8", e));
+        assert_eq!(got.len(), 1, "{e}: {got:?}");
+        assert_eq!(got[0].0, "D-LITERAL-RANGE", "{e}");
+    }
 }
 
 /// Since leaf `RZoSi3` such a shift is refused, as other literal
