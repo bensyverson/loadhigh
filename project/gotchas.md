@@ -207,3 +207,7 @@ In ldh-check, `Checker::member_type` knows a `Kind`, a `Protocol`, a record and 
 ## 2026-11-12 — ldh-interp's stores rely on `to_scalar` wrapping a literal
 
 `crates/ldh-interp/src/value.rs` ▸ `to_scalar` wraps an integer literal into the type, and stores depend on it: `z = ~0` with a `u8` `z` stores the literal -1 as 255, and a literal shifted exactly (`(200) << 2`) is stored wrapped where the checker accepts it (rv32, rv33). Making `to_scalar` range-check broke six probes (leaf `yNevpO`); a literal *operand* beside a typed partner, or a compound assignment's, goes through `literal_operand`, which stops on a literal its type cannot hold instead.
+
+## 2026-11-12 — the pre-commit hook's suite time is wrong under `git commit`
+
+The hook's timed `cargo test --workspace` reported 226 to 263 s on commits whose suite takes 11 s run by hand right after (and agents running `scripts/hooks/pre-commit` directly saw no warning). Don't move tests to the pre-release suite on that warning until leaf `fQdsjk` finds the cause; time the suite by hand instead (`date +%s` around `cargo test --workspace`, second run).
