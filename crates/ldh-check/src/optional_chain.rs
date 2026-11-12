@@ -154,21 +154,21 @@ impl<'a> Checker<'a, '_> {
     ) {
         let why = crate::conditions::value_why(t);
         let action = format!("write {fixed}");
-        let d = self
-            .diagnostic(
-                Code::NeverNone,
-                start,
-                end,
-                &[
-                    ("subject", subject),
-                    ("why", &why),
-                    ("test", "?."),
-                    ("outcome", "never skips"),
-                    ("action", &action),
-                ],
-            )
-            .with_fix(self.parse.span(start, end), "?.", ".")
-            .expect("D-NEVER-NONE is fixable at a ?.");
+        let d = self.diagnostic(
+            Code::NeverNone,
+            start,
+            end,
+            &[
+                ("subject", subject),
+                ("why", &why),
+                ("test", "?."),
+                ("outcome", "never skips"),
+                ("action", &action),
+            ],
+        );
+        let d = link_fix(d, self.parse.source(), start, end, |s, e| {
+            self.parse.span(s, e)
+        });
         self.out.diags.push(d);
     }
 
@@ -186,14 +186,14 @@ impl<'a> Checker<'a, '_> {
         let link = self.link_of(base);
         if name.text != "alive" {
             let (start, end) = base.syntax().range();
-            self.unchecked_link(&link, start, end, written, name.text);
+            let _ = self.unchecked_link(&link, start, end, written, name.text);
         }
         optional(self.value_member(present(base_ty), written, name))
     }
 
     /// D-OPTIONAL-UNCHECKED where `link`, written `written` at
     /// `start..end` mid-chain, is an optional reference read through with
-    /// `.` to member `member`.
+    /// `.` to member `member`; whether it was.
     pub(crate) fn unchecked_link(
         &mut self,
         link: &Ty,
@@ -201,9 +201,9 @@ impl<'a> Checker<'a, '_> {
         end: usize,
         written: &str,
         member: &str,
-    ) {
+    ) -> bool {
         if !matches!(link, Ty::Optional(inner) if inner.is_actor_ref()) {
-            return;
+            return false;
         }
         let reason = format!("its type is {link}");
         let d = self
@@ -214,6 +214,42 @@ impl<'a> Checker<'a, '_> {
                 &[("name", written), ("reason", &reason)],
             )
             .with_remedy(format!("chain it: {written}?.{member}"));
+        self.out.diags.push(d);
+        true
+    }
+
+    /// D-OPTIONAL-UNCHECKED where `base`, typed `t`, is subscripted and may
+    /// be none outside a chain: a parenthesized chain ends the chain, so
+    /// `(b?.xs)[0]` reads through what may be none (review rv31 F7).
+    #[inline(never)]
+    pub(crate) fn subscripted_optional(&mut self, base: Expr<'a>, t: &Ty) {
+        if !matches!(t, Ty::Optional(_)) || in_chain(base) {
+            return;
+        }
+        let mut inner = base;
+        while let Expr::Paren(p) = inner {
+            match p.inner() {
+                Some(i) => inner = i,
+                None => return,
+            }
+        }
+        if !in_chain(inner) {
+            return;
+        }
+        let written = base.syntax().text().trim();
+        let chain = inner.syntax().text().trim();
+        let reason = format!("its type is {t}");
+        let (start, end) = base.syntax().range();
+        let d = self
+            .diagnostic(
+                Code::OptionalUnchecked,
+                start,
+                end,
+                &[("name", written), ("reason", &reason)],
+            )
+            .with_remedy(format!(
+                "chain it without the parentheses: {chain}[…], or unwrap it: if let v = {chain} {{ … }}"
+            ));
         self.out.diags.push(d);
     }
 
@@ -246,7 +282,7 @@ impl<'a> Checker<'a, '_> {
 
     /// A place's `.name` segment after a link of type `link` reached
     /// through a chain: D-OPTIONAL-UNCHECKED when that link is an optional
-    /// reference (`b?.target.hp = 1`).
+    /// reference (`b?.target.hp = 1`); whether it was.
     #[inline(never)]
     pub(crate) fn place_mid_chain(
         &mut self,
@@ -254,14 +290,14 @@ impl<'a> Checker<'a, '_> {
         f: Name<'a>,
         text: &str,
         place_start: usize,
-    ) {
+    ) -> bool {
         if f.text == "alive" {
-            return;
+            return false;
         }
         let before = text.get(..f.token.start - place_start).unwrap_or("");
         let written = before.trim_end().trim_end_matches('.').trim_end();
         let end = place_start + written.len();
-        self.unchecked_link(link, place_start, end, written, f.text);
+        self.unchecked_link(link, place_start, end, written, f.text)
     }
 
     /// `a ?? d` (rulings ▸ Fifty-first round 14 and 15): `a`'s value type
@@ -328,6 +364,23 @@ impl<'a> Checker<'a, '_> {
             |s, e| self.parse.span(s, e),
         )
     }
+}
+
+/// `d`, a D-NEVER-NONE at the `?.` at `start..end` of `source`, with the
+/// fix that writes `.` for it: from the end of the base, so a space before
+/// the `?.` goes too, since `b .hp` would start an implicit member (review
+/// rv31 F2). `span` makes a span of the file.
+pub(crate) fn link_fix(
+    d: ldh_diag::Diagnostic,
+    source: &str,
+    start: usize,
+    end: usize,
+    span: impl Fn(usize, usize) -> ldh_diag::Span,
+) -> ldh_diag::Diagnostic {
+    let from = source[..start].trim_end_matches([' ', '\t']).len();
+    let old = &source[from..end];
+    d.with_fix(span(from, end), old, ".")
+        .expect("D-NEVER-NONE is fixable at a ?.")
 }
 
 /// D-NEVER-NONE for `a ?? d` whose `a`, written `subject`, is never none

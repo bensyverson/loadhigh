@@ -445,15 +445,17 @@ impl<'a> Checker<'a, '_> {
                 }
             }
             if let Some(c) = t.condition() {
-                self.expr(c);
                 // `when K.alive { … }` runs its body when the condition holds.
                 if words.first().is_some_and(|w| w.text == "when") {
+                    self.condition(c);
                     self.collect_guards(c);
+                } else {
+                    self.expr(c);
                 }
             }
         }
         if let Some(g) = h.guard() {
-            self.expr(g);
+            self.condition(g);
             self.collect_guards(g);
         }
         if let Some(b) = h.body() {

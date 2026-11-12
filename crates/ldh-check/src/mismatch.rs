@@ -1,8 +1,10 @@
 //! D-TYPE-MISMATCH (rulings ▸ Twenty-fourth round 3; 08): a value of one
 //! kind of type where another is expected, in an assignment or an argument.
 //! Numbers among themselves are D-NARROWING's and D-MIXED-WIDTH's, and an
-//! optional where a reference is wanted is D-OPTIONAL-UNCHECKED's, so neither
-//! is a mismatch here; an Unknown side never is (03 ▸ Inference, rule 4). The
+//! optional where a reference is wanted is D-OPTIONAL-UNCHECKED's (the flow
+//! walk's for a name, chain_misuse.rs ▸ optional_reference_escapes for a
+//! pool subscript or a chain), so neither is a mismatch here; an Unknown
+//! side never is (03 ▸ Inference, rule 4). The
 //! fix is attached only where `as` keeps every value (08 ▸ Style guide 5).
 
 use ldh_diag::Code;
@@ -105,6 +107,9 @@ impl<'a> Checker<'a, '_> {
         // return come this way (review rv18 F1).
         if let (Ty::Index(arr, _), Ty::IntLit(x)) = (want, got) {
             return self.index_literal_reported(arr, *x, e, place);
+        }
+        if self.optional_reference_escapes(want, got, e) {
+            return true;
         }
         let Some(repair) = self.mismatch(want, got) else {
             return false;

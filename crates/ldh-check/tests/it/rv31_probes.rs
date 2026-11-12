@@ -70,7 +70,6 @@ fn refused(body: &str) {
 /// walk reports `?? f` as never used and its fix drops it, leaving `var t:
 /// Foe = b.target`, which may be none (optional_never.rs ▸ default_unused).
 #[test]
-#[ignore = "rv31 F1: a lone-link chain whose last member is optional draws D-NEVER-NONE on its ??, and the fix drops a default that is used"]
 fn rv31_f1_a_default_after_an_optional_member_is_used() {
     let body =
         "proc p(b: Ball?, f: Foe) {\n  if let b {\n    var t: Foe = b?.target ?? f\n  }\n}\n";
@@ -100,7 +99,6 @@ fn rv31_a_default_after_an_optional_member_on_a_plain_reference_is_kept() {
 /// the fix writes `.` for `?.` alone: `b .hp`, where a `.` after a space
 /// starts an implicit member, a syntax error.
 #[test]
-#[ignore = "rv31 F2: the D-NEVER-NONE fix of `b ?.hp` gives `b .hp`, which does not parse"]
 fn rv31_f2_the_chain_fix_after_a_space_parses() {
     let body = "proc p(b: Ball) {\n  g = b ?.hp\n  b ?.hp = 2\n}\n";
     assert_eq!(codes(body), ["D-NEVER-NONE :2", "D-NEVER-NONE :3"]);
@@ -114,7 +112,6 @@ fn rv31_f2_the_chain_fix_after_a_space_parses() {
 /// Stored through an `if` expression or a cast, a chained `u8?` reaches a
 /// `u8` or `u16` with no diagnostic.
 #[test]
-#[ignore = "rv31 F3: a chained value stored through an if expression or a cast is not refused"]
 fn rv31_f3_a_chained_value_stored_through_an_if_or_a_cast_is_refused() {
     refused("proc p(b: Ball?) {\n  g = if flag { b?.hp } else { 0 }\n}\n");
     refused("proc p(b: Ball?) {\n  let w: u16 = b?.hp as u16\n}\n");
@@ -122,7 +119,6 @@ fn rv31_f3_a_chained_value_stored_through_an_if_or_a_cast_is_refused() {
 
 /// As a subscript or a range bound, a chained value is computed with.
 #[test]
-#[ignore = "rv31 F3: a chained value as a subscript or a range bound is not refused"]
 fn rv31_f3_a_chained_value_as_an_index_or_a_bound_is_refused() {
     refused("proc p(b: Ball?, c: Ball) {\n  g = c.xs[b?.hp]\n}\n");
     refused("proc p(b: Ball?) {\n  for i in 0..b?.hp {\n    g = 1\n  }\n}\n");
@@ -130,7 +126,6 @@ fn rv31_f3_a_chained_value_as_an_index_or_a_bound_is_refused() {
 
 /// A chained `bool?` used as a condition, under `!`, `&&` or `expect`.
 #[test]
-#[ignore = "rv31 F3: a chained bool? as a condition, under ! or &&, or in expect is not refused"]
 fn rv31_f3_a_chained_bool_as_a_condition_is_refused() {
     refused("proc p(b: Ball?) {\n  if b?.alive {\n    g = 1\n  }\n}\n");
     refused("proc p(b: Ball?) {\n  if b?.alive && flag {\n    g = 1\n  }\n}\n");
@@ -154,7 +149,6 @@ fn rv31_the_ruled_consumers_of_a_chained_value_are_clean() {
 /// Optional(_)) => None`). The design's P6 assumes `hurt(b, 1)` with `b:
 /// Ball?` needs `if let b`.
 #[test]
-#[ignore = "rv31 F4: a pool subscript or chained reference passed, stored or returned as a plain reference is not refused"]
 fn rv31_f4_an_optional_reference_is_not_a_plain_one() {
     refused("proc hurt(b: Ball) {\n  b.hp = 1\n}\nproc p() {\n  hurt(bs[0])\n}\n");
     refused("proc p() {\n  var k: Ball = bs[0]\n}\n");
@@ -164,23 +158,35 @@ fn rv31_f4_an_optional_reference_is_not_a_plain_one() {
 
 // ---- F5: a lend through a chain ------------------------------------------
 
-/// `&b?.hp` to an `inout` is typed as the plain `u8` and accepted, though
-/// there is no `hp` to lend when `b` is none; no rule covers it (P7 covers
-/// `=` and compound writes only).
+/// `&b?.hp` to an `inout` was typed as the plain `u8` and accepted, though
+/// there is no `hp` to lend when `b` is none (P7 covers `=` and compound
+/// writes only). Refused, pending Ben's ruling (question 391).
 #[test]
-#[ignore = "rv31 F5: a place lent to an inout through a chain is accepted, typed as the plain member"]
 fn rv31_f5_a_lend_through_a_chain_is_refused() {
-    refused("proc inc(inout n: u8) {\n  n += 1\n}\nproc p(b: Ball?) {\n  inc(&b?.hp)\n}\n");
+    let body = "proc inc(inout n: u8) {\n  n += 1\n}\nproc p(b: Ball?) {\n  inc(&b?.hp)\n}\n";
+    assert_eq!(codes(body), ["D-OPTIONAL-RESULT :5"]);
+    let d = &diags(body)[0];
+    assert_eq!(d.message, "b?.hp may be none, so it cannot be lent to inc");
+    assert_eq!(
+        d.remedy.as_deref(),
+        Some("unwrap it: if let b { inc(&b.hp) }")
+    );
 }
 
-/// Exclusivity sees two lends through one chain as aliasing (sound).
+/// Exclusivity sees two lends through one chain as aliasing (sound). Each
+/// lend is also refused since F5's fix (question 391), which this pin
+/// predates.
 #[test]
 fn rv31_exclusivity_sees_lends_through_a_chain() {
     assert_eq!(
         codes(
             "proc two(inout a: u8, inout b: u8) {\n  a = b\n}\nproc p(b: Ball?) {\n  two(&b?.hp, &b?.hp)\n}\n"
         ),
-        ["D-EXCLUSIVITY :5"]
+        [
+            "D-EXCLUSIVITY :5",
+            "D-OPTIONAL-RESULT :5",
+            "D-OPTIONAL-RESULT :5"
+        ]
     );
 }
 
@@ -191,7 +197,6 @@ fn rv31_exclusivity_sees_lends_through_a_chain() {
 /// `l?.mate.owner`'s chained type, `Foe?`, as the field's own and reports
 /// it (optional_judge.rs ▸ of_field_expr, `Expr::Field(_)`).
 #[test]
-#[ignore = "rv31 F6: a chain through plain reference fields draws a false D-OPTIONAL-UNCHECKED from the flow walk"]
 fn rv31_f6_a_chain_through_plain_reference_fields_is_clean() {
     clean(
         "actor Link 8x8 {\n  owner: Foe\n  mate: Link\n}\nproc p(l: Link?) {\n  g = l?.owner.hp ?? 0\n  g = l?.mate.owner.hp ?? 0\n  l?.mate.owner.hp = 1\n}\n",
@@ -200,7 +205,6 @@ fn rv31_f6_a_chain_through_plain_reference_fields_is_clean() {
 
 /// The same reading reports one unchecked link twice, with two remedies.
 #[test]
-#[ignore = "rv31 F6: one unchecked link mid-chain is reported twice, by the checker and the flow walk"]
 fn rv31_f6_an_unchecked_link_mid_chain_is_reported_once_per_link() {
     let lines = DECLS.lines().count() as u32;
     let got: Vec<String> = diags("proc p(f: Foe?) {\n  g = f?.next.next.hp ?? 0\n}\n")
@@ -230,7 +234,6 @@ fn rv31_f6_an_unchecked_link_mid_chain_is_reported_once_per_link() {
 /// flow walk skips a parenthesized base, as it does for `(c).hp` with `c:
 /// Ball?`, which is older).
 #[test]
-#[ignore = "rv31 F7: a read through a parenthesized chain or pool subscript passes"]
 fn rv31_f7_a_read_through_a_parenthesized_optional_is_refused() {
     refused("proc p(b: Ball?) {\n  g = (b?.target).hp\n}\n");
     refused("proc p() {\n  g = (bs[0]).hp\n}\n");
@@ -246,7 +249,6 @@ const NODE: &str = "actor Foe 8x8 {\n  hp: u8 = 1\n  next: Foe? = none\n}\nvar g
 /// output grows with the square of the place's length (8,000 links: 8,001
 /// diagnostics and 320 MB of text, measured by this review).
 #[test]
-#[ignore = "rv31 F9: a long place of . after an optional link gives one prefix-quoting diagnostic per link"]
 fn rv31_f9_a_long_unchecked_place_reports_a_bounded_amount() {
     let src = format!(
         "{NODE}proc p(f: Foe?) {{\n  f?.next{}.hp = 1\n}}\n",

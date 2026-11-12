@@ -463,7 +463,7 @@ impl<'a, 's> Checker<'a, 's> {
             // guards the rest of the loop.
             let guards = self.guarded.len();
             if let Some(cond) = n.children().find_map(Expr::cast) {
-                self.expr(cond);
+                self.condition(cond);
                 self.collect_guards(cond);
                 for c in n
                     .children()
@@ -482,6 +482,9 @@ impl<'a, 's> Checker<'a, 's> {
             self.report_undeclared(scene.text, scene.token.start, scene.token.end());
         }
         self.descend(n);
+        if kind == StmtKind::Test {
+            self.expect_condition(n);
+        }
     }
 
     /// Checks every expression, block and statement under `n`.

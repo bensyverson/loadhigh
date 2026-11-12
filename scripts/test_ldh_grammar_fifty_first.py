@@ -167,6 +167,15 @@ class FiftyFirstRound(unittest.TestCase):
     def test_a_middle_operand_is_a_left_operand(self):
         self.bad(body("x = a ?? b * 2 ?? c"), "D-SYNTAX", at="2:18:")
 
+    def test_a_unary_operand_keeps_its_operator_in_both_readings(self):
+        # review rv31 F10: the readings match ldh-syntax's text.
+        err = self.bad(body("x = a ?? -b + 1"), "D-SYNTAX", at="2:15:")
+        self.assertIn("a ?? (-b + 1) or (a ?? -b) + 1", err)
+        err = self.bad(body("x = -a + 1 ?? b"), "D-SYNTAX", at="2:14:")
+        self.assertIn("(-a + 1) ?? b or -a + (1 ?? b)", err)
+        err = self.bad(body("x = ~a - 1 ?? -b"), "D-SYNTAX", at="2:14:")
+        self.assertIn("(~a - 1) ?? -b or ~a - (1 ?? -b)", err)
+
     def test_arithmetic_in_a_template_hole_is_refused(self):
         self.bad(body('text "{b?.hp ?? 0 + 1}" at (0, 0)'), "b?.hp ?? (0 + 1)")
 

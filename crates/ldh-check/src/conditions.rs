@@ -59,7 +59,7 @@ impl<'a> Checker<'a, '_> {
     }
 
     fn test_clause(&mut self, e: Expr<'a>, guards: bool) {
-        self.expr(e);
+        self.condition(e);
         if guards {
             self.collect_guards(e);
         }

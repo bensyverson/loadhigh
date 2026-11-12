@@ -66,7 +66,7 @@ fn default_of(t: &Ty) -> Option<&'static str> {
 }
 
 /// The type of member `name` of the actor reference `ty` (optional or not).
-fn member_ty(program: &CheckedProgram<'_>, ty: &Ty, name: &str) -> Ty {
+pub(crate) fn member_ty(program: &CheckedProgram<'_>, ty: &Ty, name: &str) -> Ty {
     let found = match crate::optional_chain::present(ty) {
         Ty::Kind(k) => program
             .symbols
@@ -127,6 +127,12 @@ pub(crate) fn of_field_expr<'a>(
         return None;
     }
     let base = f.base()?;
+    // A link mid-chain is the checker's to judge, by its member's own
+    // type, not the chain's (optional_chain.rs ▸ chain_member; review rv31
+    // F6).
+    if crate::optional_chain::in_chain(base) {
+        return None;
+    }
     let n = base.syntax();
     let k = NodeKey::of(file, n);
     let ty = optional_ref(program.expr_types.get(&k))?;
@@ -136,39 +142,34 @@ pub(crate) fn of_field_expr<'a>(
         field,
         default: default_of(&member_ty(program, &ty, field)),
     };
-    match base {
+    // `(c).hp` reads through what `c` is; `(b?.target).hp` and
+    // `(bs[0]).hp` through what never narrows (review rv31 F7).
+    let mut inner = base;
+    while let Expr::Paren(p) = inner {
+        inner = p.inner()?;
+    }
+    let (through, at) = match inner {
         Expr::Name(name) => {
             let text = name.name()?.text;
-            match program.resolutions.get(&k) {
-                Some(Resolution::Local | Resolution::Param) => Some(Access {
-                    through: Through::Local(text),
-                    at,
-                    ty,
-                    does,
-                }),
-                r if holds_field(r) => Some(Access {
-                    through: Through::Field(text),
-                    at,
-                    ty,
-                    does,
-                }),
-                _ => None,
-            }
+            let k = NodeKey::of(file, inner.syntax());
+            let through = match program.resolutions.get(&k) {
+                Some(Resolution::Local | Resolution::Param) => Through::Local(text),
+                r if holds_field(r) => Through::Field(text),
+                _ => return None,
+            };
+            (through, inner.syntax().range().0)
         }
-        Expr::Field(_) => Some(Access {
-            through: Through::Field(n.text().trim()),
-            at,
-            ty,
-            does,
-        }),
-        Expr::Index(_) => Some(Access {
-            through: Through::Subscript(n.text().trim()),
-            at,
-            ty,
-            does,
-        }),
-        _ => None,
-    }
+        _ if crate::optional_chain::in_chain(inner) => (Through::Subscript(n.text().trim()), at),
+        Expr::Field(_) => (Through::Field(n.text().trim()), at),
+        Expr::Index(_) => (Through::Subscript(n.text().trim()), at),
+        _ => return None,
+    };
+    Some(Access {
+        through,
+        at,
+        ty,
+        does,
+    })
 }
 
 /// The access a place `b.f = …` (or `self.target.f = …`) makes, when it

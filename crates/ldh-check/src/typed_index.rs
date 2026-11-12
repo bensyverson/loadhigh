@@ -204,8 +204,14 @@ impl<'a> Checker<'a, '_> {
         let base = i.base().map_or(Ty::Unknown, |b| self.expr(b));
         if let Some(ix) = i.index() {
             let t = self.expr(ix);
-            let base_text = i.base().map_or("", |b| b.syntax().text());
-            self.constant_index(&base, base_text, &t, ix, i.0.text());
+            // `xs[b?.hp]` would index by what may be none (review rv31 F3).
+            if !self.optional_result(&t, ix, crate::chain_misuse::Misuse::Index) {
+                let base_text = i.base().map_or("", |b| b.syntax().text());
+                self.constant_index(&base, base_text, &t, ix, i.0.text());
+            }
+        }
+        if let Some(b) = i.base() {
+            self.subscripted_optional(b, &base);
         }
         crate::optional_chain::subscript(i.base(), &base)
     }

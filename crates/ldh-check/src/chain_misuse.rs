@@ -6,7 +6,7 @@
 //! writer's choice.
 
 use ldh_diag::Code;
-use ldh_syntax::ast::{BinExpr, BinOp, Expr, Node};
+use ldh_syntax::ast::{BinExpr, BinOp, Expr, Node, Place, PlaceSeg};
 
 use crate::check::Checker;
 use crate::ty::Ty;
@@ -20,6 +20,19 @@ pub(crate) enum Misuse<'s> {
     Returned,
     /// An operand of this operator.
     Operand(BinOp),
+    /// The operand of this unary operator (`!`, `-`, `~`).
+    Unary(&'s str),
+    /// Converted by `as`.
+    Converted,
+    /// A subscript's index.
+    Index,
+    /// A condition: of an `if`, a `while`, an `if` expression, a `wait
+    /// until`, an `expect` or a handler's `when`.
+    Condition,
+    /// A template hole's value, which has no text when none.
+    Printed,
+    /// Lent with `&` to the named callable.
+    Lent(&'s str),
 }
 
 impl Misuse<'_> {
@@ -29,6 +42,13 @@ impl Misuse<'_> {
             Misuse::Passed(f) => format!("passed to {f}"),
             Misuse::Returned => "returned".to_owned(),
             Misuse::Operand(op) => operand_words(*op).to_owned(),
+            Misuse::Unary("!") => "negated with !".to_owned(),
+            Misuse::Unary(op) => format!("an operand of {op}"),
+            Misuse::Converted => "converted with as".to_owned(),
+            Misuse::Index => "used as an index".to_owned(),
+            Misuse::Condition => "used as a condition".to_owned(),
+            Misuse::Printed => "printed".to_owned(),
+            Misuse::Lent(f) => format!("lent to {f}"),
         }
     }
 }
@@ -48,17 +68,19 @@ fn operand_words(op: BinOp) -> &'static str {
         BinOp::Le => "compared with <=",
         BinOp::Gt => "compared with >",
         BinOp::Ge => "compared with >=",
+        BinOp::And => "combined with &&",
+        BinOp::Or => "combined with ||",
+        BinOp::Range | BinOp::RangeIncl => "used as a range bound",
         _ => "used as a plain value",
     }
 }
 
-/// Whether `op` orders or computes, so an optional operand is refused: not
-/// `==`, `!=` (P8), the logic operators or a range.
+/// Whether `op` needs a plain operand, so an optional one is refused:
+/// every operator but `==` and `!=` (P8). A logic operator takes a `bool`
+/// and a range a number, neither of which a chain's value is (review rv31
+/// F3).
 fn refuses_optional(op: BinOp) -> bool {
-    !matches!(
-        op,
-        BinOp::Eq | BinOp::Ne | BinOp::And | BinOp::Or | BinOp::Range | BinOp::RangeIncl
-    )
+    !matches!(op, BinOp::Eq | BinOp::Ne)
 }
 
 /// Whether `t` is the optional value a chain ends in: an optional of
@@ -69,6 +91,20 @@ pub(crate) fn is_chained_value(t: &Ty) -> bool {
     !(inner.is_actor_ref()
         || matches!(&**inner, Ty::Enum(e) if e == "Dir")
         || matches!(&**inner, Ty::Unknown | Ty::Anim(_) | Ty::Frame(_)))
+}
+
+/// The type of an `if` expression whose branches are typed `a` and `b`:
+/// their type when they agree; a branch that is a chain's optional value
+/// makes the whole one, so D-OPTIONAL-RESULT follows it where it goes
+/// (review rv31 F3); Unknown otherwise.
+pub(crate) fn branches(a: Ty, b: Ty) -> Ty {
+    if a == b || is_chained_value(&a) {
+        a
+    } else if is_chained_value(&b) {
+        b
+    } else {
+        Ty::Unknown
+    }
 }
 
 /// The default a remedy offers for a value of type `t`, where one reads
@@ -120,6 +156,129 @@ impl<'a> Checker<'a, '_> {
             Some(_) => d,
             None => d.with_remedy(format!("unwrap it: if let {name} = {value} {{ … }}")),
         };
+        self.out.diags.push(d);
+        true
+    }
+
+    /// Types condition `e`, refusing a chain's optional value there (`if
+    /// b?.alive`: review rv31 F3).
+    #[inline(never)]
+    pub(crate) fn condition(&mut self, e: Expr<'a>) -> Ty {
+        let t = self.expr(e);
+        self.optional_result(&t, e, Misuse::Condition);
+        t
+    }
+
+    /// D-OPTIONAL-RESULT when the condition `e`, already typed, is a
+    /// chain's optional value: a statement read through its parts (`wait
+    /// until`, `expect`).
+    #[inline(never)]
+    pub(crate) fn typed_condition(&mut self, e: Expr<'a>) {
+        let key = self.key(e.syntax());
+        if let Some(t) = self.out.expr_types.get(&key).cloned() {
+            self.optional_result(&t, e, Misuse::Condition);
+        }
+    }
+
+    /// `expect c` or `expect within N: c`, test statement `n`, already
+    /// checked: its condition, the last expression, may not be a chain's
+    /// optional value.
+    #[inline(never)]
+    pub(crate) fn expect_condition(&mut self, n: Node<'a>) {
+        if n.words().next().map(|w| w.text) == Some("expect")
+            && let Some(c) = n.children().filter_map(Expr::cast).last()
+        {
+            self.typed_condition(c);
+        }
+    }
+
+    /// `&p` lent to `callee` (`n` arguments), where `p` reaches through a
+    /// chain (`inc(&b?.hp)`): there is nothing to lend when the chain is
+    /// none, so it is D-OPTIONAL-RESULT, remedy the unwrapped lend (review
+    /// rv31 F5; question 391, built as refused pending Ben's ruling);
+    /// whether it was.
+    #[inline(never)]
+    pub(crate) fn lent_through_chain(&mut self, callee: &str, n: usize, p: Place<'a>) -> bool {
+        if !p
+            .segments()
+            .iter()
+            .any(|s| matches!(s, PlaceSeg::OptField(_)))
+        {
+            return false;
+        }
+        let text = p.0.text().trim();
+        let Some(at) = text.find("?.") else {
+            return false;
+        };
+        let (base, rest) = (text[..at].trim_end(), &text[at + 2..]);
+        let simple = base.chars().all(|c| c.is_alphanumeric() || c == '_');
+        let (bind, name) = if simple {
+            (format!("if let {base}"), base)
+        } else {
+            (format!("if let s = {base}"), "s")
+        };
+        let args = if n > 1 { ", …" } else { "" };
+        let remedy = format!("unwrap it: {bind} {{ {callee}(&{name}.{rest}{args}) }}");
+        let (start, end) = p.0.range();
+        let use_words = Misuse::Lent(callee).words();
+        let d = self
+            .diagnostic(
+                Code::OptionalResult,
+                start,
+                start + (end - start).min(text.len()),
+                &[
+                    ("value", text),
+                    ("use", &use_words),
+                    ("default", "0"),
+                    ("name", name),
+                ],
+            )
+            .with_remedy(remedy);
+        self.out.diags.push(d);
+        true
+    }
+
+    /// D-OPTIONAL-UNCHECKED where `e`, typed `got`, is a pool's subscript
+    /// or a chain ending in a reference, and stands where `want`, a plain
+    /// reference, is expected (`hurt(bs[0])`, `var k: Foe = b?.target`):
+    /// it may be none, and never narrows (the optional-chaining design ▸
+    /// P4 and P6; review rv31 F4); whether it was. A named optional is the
+    /// flow walk's to judge, which may have narrowed it.
+    #[inline(never)]
+    pub(crate) fn optional_reference_escapes(&mut self, want: &Ty, got: &Ty, e: Expr<'a>) -> bool {
+        let plain = matches!(want, Ty::Kind(_) | Ty::Protocol(_));
+        if !plain || !matches!(got, Ty::Optional(inner) if inner.is_actor_ref()) {
+            return false;
+        }
+        let mut inner = e;
+        while let Expr::Paren(p) = inner {
+            match p.inner() {
+                Some(i) => inner = i,
+                None => return false,
+            }
+        }
+        let subscript = matches!(inner, Expr::Index(_));
+        if !subscript && !crate::optional_chain::in_chain(inner) {
+            return false;
+        }
+        let text = e.syntax().text().trim();
+        let reason = format!("its type is {got}");
+        let binder = match crate::optional_chain::present(got) {
+            Ty::Kind(k) | Ty::Protocol(k) => k
+                .chars()
+                .next()
+                .map_or("a".into(), |c| c.to_lowercase().to_string()),
+            _ => "a".into(),
+        };
+        let (start, end) = e.syntax().range();
+        let d = self
+            .diagnostic(
+                Code::OptionalUnchecked,
+                start,
+                end,
+                &[("name", text), ("reason", &reason)],
+            )
+            .with_remedy(format!("unwrap it: if let {binder} = {text} {{ … }}"));
         self.out.diags.push(d);
         true
     }

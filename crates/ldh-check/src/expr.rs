@@ -55,38 +55,7 @@ impl<'a> Checker<'a, '_> {
             Expr::Literal(l) => self.literal(l),
             Expr::Name(n) => self.name_value(n),
             Expr::Binary(b) => self.binary(b),
-            Expr::Unary(u) => {
-                let t = u.operand().map_or(Ty::Unknown, |o| self.expr(o));
-                match (u.op(), t) {
-                    (Some(UnOp::Not), _) => Ty::Bool,
-                    (Some(UnOp::Neg), Ty::IntLit(v)) => match v.checked_neg() {
-                        Some(n) => Ty::IntLit(n),
-                        None => {
-                            self.literal_overflow(e);
-                            Ty::Unknown
-                        }
-                    },
-                    (Some(UnOp::Neg), t @ Ty::Int(IntTy { signed: true, .. })) => t,
-                    // A typed index is its integer to every number rule.
-                    (Some(UnOp::Neg), t @ (Ty::Int(_) | Ty::Index(..) | Ty::Row(..))) => {
-                        if let (Some(o), Ty::Int(it)) = (u.operand(), t.numeric()) {
-                            self.negate_unsigned(u.0, o.syntax(), *it);
-                        }
-                        Ty::Unknown
-                    }
-                    (Some(UnOp::Neg), t @ (Ty::Fx | Ty::Px | Ty::FixedLit)) => t,
-                    // On a literal, exact, as unary minus is (04 §6).
-                    (Some(UnOp::BitNot), Ty::IntLit(v)) => Ty::IntLit(!v),
-                    (Some(UnOp::BitNot), t @ Ty::Int(_)) => t,
-                    (Some(UnOp::BitNot), t) if !crate::binary::takes_bits(&t) => {
-                        if let Some(o) = u.operand() {
-                            self.not_an_integer("~", o.syntax(), &t);
-                        }
-                        Ty::Unknown
-                    }
-                    _ => Ty::Unknown,
-                }
-            }
+            Expr::Unary(u) => self.unary(u, e),
             Expr::Cast(c) => self.cast(c),
             Expr::Is(i) => self.is_test(i),
             Expr::Field(f) => self.field(f, f.0.text()),
@@ -130,19 +99,7 @@ impl<'a> Checker<'a, '_> {
                 Ty::Unknown
             }
             Expr::Rule(r) => self.array_rule(r, &Ty::Unknown),
-            Expr::If(i) => {
-                // `if K.alive { K.hp } else { 0 }`: the condition guards
-                // the then value only.
-                let guards = self.guarded.len();
-                if let Some(c) = i.cond() {
-                    self.expr(c);
-                    self.collect_guards(c);
-                }
-                let a = i.then_value().map_or(Ty::Unknown, |v| self.expr(v));
-                self.guarded.truncate(guards);
-                let b = i.else_value().map_or(Ty::Unknown, |v| self.expr(v));
-                if a == b { a } else { Ty::Unknown }
-            }
+            Expr::If(i) => self.if_value(i),
             Expr::Spawn(s) => self.spawn(s.0, s.kind_name(), s.args().collect()),
             Expr::Await(a) => self.await_form(a.0),
             Expr::SceneMap(_) => Ty::Asset(crate::ty::AssetKind::Map),
@@ -150,6 +107,71 @@ impl<'a> Checker<'a, '_> {
             // one type it in implicit.rs): D-ANNOTATION-NEEDED (03 ▸
             // Inference, rule 2).
             Expr::Member(m) => self.member_without_type(m),
+        }
+    }
+
+    /// `if c { a } else { b }` as a value. `if K.alive { K.hp } else { 0
+    /// }`: the condition guards the then value only. A branch that is a
+    /// chain's optional value makes the whole optional, so where it goes
+    /// D-OPTIONAL-RESULT follows it (review rv31 F3). Out of line, so the
+    /// expression walk's frame stays small (tests/depth.rs).
+    #[inline(never)]
+    fn if_value(&mut self, i: ldh_syntax::ast::IfExpr<'a>) -> Ty {
+        let guards = self.guarded.len();
+        if let Some(c) = i.cond() {
+            self.condition(c);
+            self.collect_guards(c);
+        }
+        let a = i.then_value().map_or(Ty::Unknown, |v| self.expr(v));
+        self.guarded.truncate(guards);
+        let b = i.else_value().map_or(Ty::Unknown, |v| self.expr(v));
+        crate::chain_misuse::branches(a, b)
+    }
+
+    /// `!e`, `-e` or `~e`, `e` (the whole expression). A chain's optional
+    /// value is no operand of any (review rv31 F3). Out of line, so the
+    /// expression walk's frame stays small (tests/depth.rs).
+    #[inline(never)]
+    fn unary(&mut self, u: ldh_syntax::ast::UnaryExpr<'a>, e: Expr<'a>) -> Ty {
+        let t = u.operand().map_or(Ty::Unknown, |o| self.expr(o));
+        if let Some(o) = u.operand() {
+            let op = match u.op() {
+                Some(UnOp::Not) => "!",
+                Some(UnOp::Neg) => "-",
+                _ => "~",
+            };
+            if self.optional_result(&t, o, crate::chain_misuse::Misuse::Unary(op)) {
+                return Ty::Unknown;
+            }
+        }
+        match (u.op(), t) {
+            (Some(UnOp::Not), _) => Ty::Bool,
+            (Some(UnOp::Neg), Ty::IntLit(v)) => match v.checked_neg() {
+                Some(n) => Ty::IntLit(n),
+                None => {
+                    self.literal_overflow(e);
+                    Ty::Unknown
+                }
+            },
+            (Some(UnOp::Neg), t @ Ty::Int(IntTy { signed: true, .. })) => t,
+            // A typed index is its integer to every number rule.
+            (Some(UnOp::Neg), t @ (Ty::Int(_) | Ty::Index(..) | Ty::Row(..))) => {
+                if let (Some(o), Ty::Int(it)) = (u.operand(), t.numeric()) {
+                    self.negate_unsigned(u.0, o.syntax(), *it);
+                }
+                Ty::Unknown
+            }
+            (Some(UnOp::Neg), t @ (Ty::Fx | Ty::Px | Ty::FixedLit)) => t,
+            // On a literal, exact, as unary minus is (04 §6).
+            (Some(UnOp::BitNot), Ty::IntLit(v)) => Ty::IntLit(!v),
+            (Some(UnOp::BitNot), t @ Ty::Int(_)) => t,
+            (Some(UnOp::BitNot), t) if !crate::binary::takes_bits(&t) => {
+                if let Some(o) = u.operand() {
+                    self.not_an_integer("~", o.syntax(), &t);
+                }
+                Ty::Unknown
+            }
+            _ => Ty::Unknown,
         }
     }
 

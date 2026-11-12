@@ -179,11 +179,11 @@ impl<'a> Walk<'_, 'a> {
 
     /// D-NEVER-NONE at the `?.` starting at byte `at`, `subject` narrowed.
     fn never_skips(&mut self, at: usize, subject: &str, fixed: &str) {
-        let span = self.program.files[self.file].span(at, at + 2);
+        let file = &self.program.files[self.file];
         let action = format!("write {fixed}");
         let d = Diagnostic::from_catalog(
             Code::NeverNone,
-            span.clone(),
+            file.span(at, at + 2),
             &[
                 ("subject", subject),
                 ("why", "already checked"),
@@ -193,9 +193,9 @@ impl<'a> Walk<'_, 'a> {
             ],
         )
         .expect("08's template, filled with its holes")
-        .with_item(label(&self.item, at))
-        .with_fix(span, "?.", ".")
-        .expect("D-NEVER-NONE is fixable at a ?.");
+        .with_item(label(&self.item, at));
+        let d =
+            crate::optional_chain::link_fix(d, file.source(), at, at + 2, |s, e| file.span(s, e));
         self.out.push(d);
     }
 
@@ -220,7 +220,7 @@ impl<'a> Walk<'_, 'a> {
                 None => return,
             },
         };
-        if !self.narrowed_optional(subject, narrowed) {
+        if !self.narrowed_optional(subject, narrowed) || self.still_optional(lhs) {
             return;
         }
         let file = &self.program.files[self.file];
@@ -239,6 +239,36 @@ impl<'a> Walk<'_, 'a> {
         if let Some(d) = d {
             self.out.push(d);
         }
+    }
+
+    /// Whether `lhs`, a chain whose one `?.` is on a narrowed name, would
+    /// still be optional written with `.`: its last member's own type is
+    /// (`b?.target` with `target: Foe?` is `b.target`, a `Foe?`), so a `??`
+    /// after it is still used (review rv31 F1). A name is not; a call is
+    /// taken to be, since a ring's `pop()` is optional.
+    fn still_optional(&self, lhs: Expr<'a>) -> bool {
+        let recorded = |b: Option<Expr<'a>>| {
+            b.and_then(|b| {
+                self.program
+                    .expr_types
+                    .get(&NodeKey::of(self.file, b.syntax()))
+            })
+        };
+        let (base, name) = match lhs {
+            Expr::Name(_) => return false,
+            Expr::OptField(f) => (recorded(f.base()), f.name()),
+            Expr::Field(f) => (recorded(f.base()), f.name()),
+            Expr::Index(i) => {
+                let e = recorded(i.base()).map(crate::optional_chain::element);
+                return matches!(e, Some(Ty::Optional(_)));
+            }
+            _ => return true,
+        };
+        let (Some(t), Some(n)) = (base, name) else {
+            return true;
+        };
+        let own = crate::optional_judge::member_ty(self.program, t, n.text);
+        matches!(own, Ty::Optional(_))
     }
 
     fn refuse(&mut self, at: Node<'a>, s: &str, why: &str, form: Form<'_>) {

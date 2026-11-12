@@ -92,7 +92,12 @@ impl<'a> Checker<'a, '_> {
             Ty::Vel2 if matches!(name, "x" | "y") => Some(Ty::Fx),
             _ => None,
         };
-        found.unwrap_or(Ty::Unknown)
+        // `b.alive`, every reference's test of its slot (03 ▸ Optional
+        // references), so `b?.alive` is a `bool?` (review rv31 F3).
+        let alive = name == "alive" && matches!(base, Ty::Kind(_) | Ty::Protocol(_));
+        found
+            .or_else(|| alive.then_some(Ty::Bool))
+            .unwrap_or(Ty::Unknown)
     }
 
     /// Types `base.name`; `access` is the whole chain's text, for messages.

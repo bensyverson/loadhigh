@@ -176,12 +176,17 @@ impl<'a> Checker<'a, '_> {
             BinOp::BitXor => Arith::BitXor,
             BinOp::SatAdd | BinOp::SatSub => Arith::Saturating,
             BinOp::Shl | BinOp::Shr => return self.checked_shift(b, op == BinOp::Shl, &l, &r),
-            BinOp::Range | BinOp::RangeIncl => return Ty::Unknown,
+            BinOp::Range | BinOp::RangeIncl => {
+                self.optional_operand(b, &l, &r);
+                return Ty::Unknown;
+            }
             _ => {
                 // Comparisons and logic; mixing widths is checked in the
                 // common type all the same.
                 if op.is_comparison() {
                     self.compared_operands(b, &l, &r);
+                } else {
+                    self.optional_operand(b, &l, &r);
                 }
                 return Ty::Bool;
             }

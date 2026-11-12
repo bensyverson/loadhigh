@@ -51,6 +51,11 @@ impl<'a> Checker<'a, '_> {
         let count = n.children().find_map(Expr::cast);
         let (true, Some(e)) = (counted, count) else {
             self.descend(n);
+            if let Some(c) = count
+                && n.tokens().any(|t| t.text(n.source) == "until")
+            {
+                self.typed_condition(c);
+            }
             return;
         };
         let t = self.expr(e);

@@ -311,6 +311,9 @@ impl<'a> Checker<'a, '_> {
         // `&x` lends x to be written, so x must be writable, as an
         // assignment's place must.
         let ty = self.place(p, true);
+        if self.lent_through_chain(callee, args.len(), p) {
+            return Ty::Unknown;
+        }
         let param = params
             .and_then(|ps| crate::arg_binding::param_for(ps, args, i))
             .map(|(_, p)| p);

@@ -6,7 +6,7 @@ use ldh_diag::{Code, Diagnostic};
 
 use super::Parser;
 use super::coalesce::{Ops, coal_expr};
-use super::conditional::{Conditional, conditional, if_expr};
+use super::conditional::{Conditional, c_conditional_ahead, conditional, if_expr};
 use super::forms::{args_paren, ty};
 use super::items::node;
 use super::stmts::wait_expr;
@@ -73,7 +73,7 @@ pub(super) fn expr(p: &mut Parser) {
     or_expr(p);
     if p.at_word("if") {
         conditional(p, start, cp, Conditional::Python);
-    } else if p.at(T::Question) {
+    } else if p.at(T::Question) || c_conditional_ahead(p) {
         conditional(p, start, cp, Conditional::C);
     }
 }
@@ -296,6 +296,8 @@ fn postfix(p: &mut Parser) {
                 }
                 true
             }
+            // `c ?.up : .down` is a C conditional, recovered by `expr`.
+            Some(T::QuestionDot) if c_conditional_ahead(p) => return,
             // `b?.vx`: optional chaining (rulings ▸ Fifty-first round 12).
             Some(T::QuestionDot) => {
                 p.start_at(cp, N::OptFieldExpr);

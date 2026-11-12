@@ -23,6 +23,18 @@ def _start(n):
     return n.meta.start_pos if hasattr(n, "meta") else n.start_pos
 
 
+def _lead(code, n):
+    """Where operand `n` starts in `code`, its leading `-` or `~` included: ldh.lark's
+    `unary` drops the operator's token, so the node's own start is past it (review rv31
+    F10). Before an operand of `??` such a sign can only be the operand's own."""
+    at = i = _start(n)
+    while i > 0 and code[i - 1] in " \t-~":
+        i -= 1
+        if code[i] in "-~":
+            at = i
+    return at
+
+
 def _end(n):
     return n.meta.end_pos if hasattr(n, "meta") else n.end_pos
 
@@ -53,14 +65,14 @@ def coalesce_mix(tree, code):
     hits = []
     for n in tree.find_data("coal_expr"):
         left, right = n.children[0], n.children[-1]
-        lt = code[_start(left):_end(left)].strip()
-        rt = code[_start(right):_end(right)].strip()
+        lt = code[_lead(code, left):_end(left)].strip()
+        rt = code[_lead(code, right):_end(right)].strip()
         if _data(left) in ARITHMETIC:
             last = left
             while _data(last.children[-1]) in ARITHMETIC:
                 last = last.children[-1]
             at, op = _op(code, last)
-            x = code[_start(left):at].strip()
+            x = code[_lead(code, left):at].strip()
             y = code[at + len(op):_end(left)].strip()
             q = code.index("??", _end(left))
             hits.append((q, _message(code, q, "??", _readings(
@@ -70,7 +82,7 @@ def coalesce_mix(tree, code):
             while _data(first.children[0]) in ARITHMETIC:
                 first = first.children[0]
             at, op = _op(code, first)
-            head = code[_start(right):at].strip()
+            head = code[_lead(code, right):at].strip()
             rest = code[at + len(op):_end(right)].strip()
             hits.append((at, _message(code, at, op, _readings(
                 "??", op, f"{lt} ?? ({rt})", f"({lt} ?? {head}) {op} {rest}"))))

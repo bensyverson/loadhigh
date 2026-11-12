@@ -129,21 +129,7 @@ impl<'a> Checker<'a, '_> {
             },
             // `if c { .up } else { .down }`: each value is the whole
             // expression's, so each expects its type.
-            Expr::If(i) => {
-                let guards = self.guarded.len();
-                if let Some(c) = i.cond() {
-                    self.expr(c);
-                    self.collect_guards(c);
-                }
-                let a = i
-                    .then_value()
-                    .map_or(Ty::Unknown, |v| self.expr_expecting(v, want));
-                self.guarded.truncate(guards);
-                let b = i
-                    .else_value()
-                    .map_or(Ty::Unknown, |v| self.expr_expecting(v, want));
-                if a == b { a } else { Ty::Unknown }
-            }
+            Expr::If(i) => self.if_expecting(i, want),
             Expr::List(l) => {
                 let Ty::Array(elem, _) = want else {
                     return None;
@@ -157,6 +143,26 @@ impl<'a> Checker<'a, '_> {
             Expr::Tuple(t) => self.tuple_expecting(t, want)?,
             _ => return None,
         })
+    }
+
+    /// `if c { a } else { b }` typed against `want`, as expr.rs ▸ if_value
+    /// types it with none. Out of line: this runs once per nested call
+    /// (tests/depth.rs).
+    #[inline(never)]
+    fn if_expecting(&mut self, i: ldh_syntax::ast::IfExpr<'a>, want: &Ty) -> Ty {
+        let guards = self.guarded.len();
+        if let Some(c) = i.cond() {
+            self.condition(c);
+            self.collect_guards(c);
+        }
+        let a = i
+            .then_value()
+            .map_or(Ty::Unknown, |v| self.expr_expecting(v, want));
+        self.guarded.truncate(guards);
+        let b = i
+            .else_value()
+            .map_or(Ty::Unknown, |v| self.expr_expecting(v, want));
+        crate::chain_misuse::branches(a, b)
     }
 
     /// `var m: Mode = Act.Move`: a variant of another type than the

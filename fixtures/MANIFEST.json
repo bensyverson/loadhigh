@@ -7,10 +7,10 @@
   },
   "diagnostics": {
     "checker": {
-      "cases": 301,
-      "with_code": 242,
+      "cases": 304,
+      "with_code": 245,
       "without_code": 59,
-      "line_and_column": 170,
+      "line_and_column": 173,
       "line_only": 4,
       "no_position": 127,
       "line_only_cases": [

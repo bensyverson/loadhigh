@@ -20,6 +20,12 @@ impl<'a> Checker<'a, '_> {
     pub(crate) fn cast(&mut self, c: CastExpr<'a>) -> Ty {
         let operand = c.operand().map(|o| (o, self.expr(o)));
         let target = c.ty().map_or(Ty::Unknown, |t| self.resolve_type(t));
+        // `b?.hp as u16` would convert what may be none (review rv31 F3).
+        if let Some((o, t)) = &operand
+            && self.optional_result(t, *o, crate::chain_misuse::Misuse::Converted)
+        {
+            return target;
+        }
         if let (Some((o, Ty::IntLit(v))), CastKind::Checked) = (operand, c.kind())
             && holds_int(&target, v) == Some(false)
         {

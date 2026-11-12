@@ -38,10 +38,12 @@ pub(super) fn conditional(p: &mut Parser, start: usize, cp: Checkpoint, form: Co
     // else-if nests.
     let mut open = 1;
     let last = loop {
+        // `c ?.up : .down`: the `.` of the token is the member's.
+        let member = if p.at(T::QuestionDot) { "." } else { "" };
         p.bump();
         let second_start = p.cur_range().0;
         or_expr(p);
-        let second = text_since(p, second_start);
+        let second = format!("{member}{}", text_since(p, second_start));
         let separated = match form {
             Conditional::Python => p.eat_word("else"),
             Conditional::C => p.eat(T::Colon),
@@ -66,7 +68,7 @@ pub(super) fn conditional(p: &mut Parser, start: usize, cp: Checkpoint, form: Co
         let third = text_since(p, third_start);
         let goes_on = match form {
             Conditional::Python => p.at_word("if"),
-            Conditional::C => p.at(T::Question),
+            Conditional::C => p.at(T::Question) || c_conditional_ahead(p),
         };
         if !goes_on {
             break third;
@@ -114,6 +116,42 @@ pub(super) fn conditional(p: &mut Parser, start: usize, cp: Checkpoint, form: Co
     for _ in 0..open {
         p.finish();
     }
+}
+
+/// How far [`c_conditional_ahead`] looks for the `:`, so a long line of
+/// spaced chains costs no square.
+const COLON_LOOKAHEAD: usize = 256;
+
+/// At a `?.`: whether it is the `?` of a C conditional before an implicit
+/// member (`c ?.up : .down`, review rv31 F8), which the lexer reads as the
+/// chain token. It is when a space comes before it, a name after it, and a
+/// `:` later on the line outside brackets, before any `,` or `=`; `b ?.hp`
+/// with no such `:` stays a chain.
+pub(super) fn c_conditional_ahead(p: &Parser) -> bool {
+    if !p.at(T::QuestionDot) || p.pos == 0 || p.prev_range(1).1 == p.cur_range().0 {
+        return false;
+    }
+    if p.nth(1) != Some(T::Ident) || p.nth_term(1) {
+        return false;
+    }
+    let mut depth = 0usize;
+    for i in 2..COLON_LOOKAHEAD {
+        if p.nth_term(i) {
+            return false;
+        }
+        match p.nth(i) {
+            None => return false,
+            Some(T::Colon) if depth == 0 => return true,
+            Some(T::Comma | T::Eq) if depth == 0 => return false,
+            Some(T::LParen | T::LBrack | T::LBrace) => depth += 1,
+            Some(T::RParen | T::RBrack | T::RBrace) => match depth.checked_sub(1) {
+                Some(d) => depth = d,
+                None => return false,
+            },
+            _ => {}
+        }
+    }
+    false
 }
 
 /// The source text from `start` to the end of the last token bumped; empty

@@ -226,11 +226,14 @@ impl<'a> Checker<'a, '_> {
     ) -> Ty {
         let mut rom = false;
         let mut chained = false;
+        // Only the first unchecked link of a place is reported: each later
+        // one quotes a longer prefix (review rv31 F9).
+        let mut unchecked = false;
         for seg in segs {
             ty = match seg {
                 PlaceSeg::Field(f) => {
-                    if chained {
-                        self.place_mid_chain(&ty, *f, text, place_start);
+                    if chained && !unchecked {
+                        unchecked = self.place_mid_chain(&ty, *f, text, place_start);
                     }
                     // A row's fields are its table's, in ROM (review rv26 F9).
                     if write && matches!(ty, Ty::Row(..)) {

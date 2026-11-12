@@ -24,7 +24,6 @@ fn first(src: &str) -> String {
 /// `?.` and is a plain D-SYNTAX at the `:`, where `c ? .up : .down` and
 /// `c ?.5 : 1` keep D-COND-SPELLING and its fix.
 #[test]
-#[ignore = "rv31 F8: `c ?.up : .down` lost the D-COND-SPELLING recovery to the ?. token"]
 fn rv31_f8_a_c_conditional_before_an_implicit_member_is_recovered() {
     assert_eq!(
         first(&body("x = flag ?.up : .down")),
