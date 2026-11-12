@@ -1,8 +1,9 @@
 //! The elaborator (design part 12 ▸ Typing): the one function every
 //! expression position types through, `check(e, want)`, over the Core,
-//! giving a typed-AST expression. This leaf builds its skeleton and its
-//! first judge, `fit` (fit.rs), with the forms `fit` needs: literals,
-//! names and the `if` expression. Every other form takes one path,
+//! giving a typed-AST expression. Built so far: its skeleton, the judges
+//! `fit` (fit.rs) and `operands` (operands.rs, the unary and binary
+//! operators), and literals, names and the `if` expression. Every other
+//! form takes one path,
 //! [`Elab::not_yet`], a checker defect the tests see, never a silent
 //! Unknown (rulings ▸ Fifty-eighth round).
 //!
@@ -17,12 +18,19 @@
 
 pub(crate) mod debug;
 mod decls;
+mod exact;
 mod fit;
 mod fit_literal;
 mod fit_typed;
 mod if_expr;
 mod literal;
 mod names;
+mod operands;
+mod operands_arms;
+mod operands_fold;
+mod operands_pair;
+mod operands_report;
+mod operands_unary;
 mod report;
 #[cfg(test)]
 mod tests;
@@ -34,6 +42,7 @@ use std::collections::{HashMap, HashSet};
 use ldh_diag::{Code, Diagnostic};
 use ldh_ir::ast::{CstKey, Origin, Span, Type};
 use ldh_syntax::Parse;
+use ldh_syntax::ast::BinOp;
 
 use crate::program::Resolution;
 use crate::ty::Ty;
@@ -118,6 +127,11 @@ impl<'a, 's> Elab<'a, 's> {
         }
         let v = self.form(e);
         self.record(e.origin, &v.work());
+        // An inlined constant's use is a name in the CST, which today's
+        // walk resolves to its `let` (review rv44).
+        if e.origin.sugar == Some(ldh_ir::ast::Sugar::Constant) {
+            self.resolved(e.origin, Res::Item(crate::symbols::Def::Const));
+        }
         self.fit(v, want)
     }
 
@@ -138,6 +152,11 @@ impl<'a, 's> Elab<'a, 's> {
             ExprKind::Temp(_) => self.temp(e.origin),
             ExprKind::TooDeep => self.too_deep(e.origin),
             ExprKind::Missing => Val::unknown(e.origin, Reported::upstream(work::Upstream::Parser)),
+            ExprKind::Unary(op, x) => self.unary(e.origin, *op, x),
+            ExprKind::Binary(op @ (BinOp::Range | BinOp::RangeIncl), lo, hi) => {
+                self.range_value(e.origin, *op, lo, hi)
+            }
+            ExprKind::Binary(..) => self.binary(e),
             _ => self.not_yet(e),
         }
     }
@@ -149,7 +168,6 @@ impl<'a, 's> Elab<'a, 's> {
     #[inline(never)]
     fn not_yet(&mut self, e: &Expr<'a>) -> Val {
         let what = match &e.kind {
-            ExprKind::Unary(..) | ExprKind::Binary(..) => "an operator",
             ExprKind::Field(..) | ExprKind::OptField(..) | ExprKind::Index(..) => "a member",
             ExprKind::Coalesce(..) => "a coalesce",
             ExprKind::Cast(..) => "a cast",
@@ -164,6 +182,19 @@ impl<'a, 's> Elab<'a, 's> {
         };
         let why = self.defect(e.origin, format!("not yet elaborated: {what}"));
         Val::unknown(e.origin, why)
+    }
+
+    /// A range read as a value: its bounds are judged (operands.rs ▸
+    /// range), but a range is only a `for` loop's iterable, which the
+    /// statements leaf elaborates, so reaching one here is a defect.
+    #[inline(never)]
+    fn range_value(&mut self, origin: Origin, op: BinOp, lo: &Expr<'a>, hi: &Expr<'a>) -> Val {
+        let _ = self.range(origin, op, lo, hi);
+        let why = self.defect(
+            origin,
+            "not yet elaborated: a range outside a for loop".to_owned(),
+        );
+        Val::unknown(origin, why)
     }
 
     /// Records a checker defect at `origin`.
@@ -217,7 +248,9 @@ impl<'a, 's> Elab<'a, 's> {
                 Work::Known(t) => self.decls.old(t),
                 Work::IntLit(v) => Ty::IntLit(*v),
                 Work::FixedLit => Ty::FixedLit,
-                Work::NoneLit | Work::Unknown => Ty::Unknown,
+                // An `if` of literals is recorded again once its context
+                // types it (if_expr.rs ▸ fit_pending).
+                Work::NoneLit | Work::LiteralIf | Work::Unknown => Ty::Unknown,
             };
             self.out.expr_types.insert(key, ty);
         }
@@ -240,7 +273,9 @@ impl<'a, 's> Elab<'a, 's> {
         if self.too_deep_reported {
             return Val::unknown(origin, Reported::issued());
         }
-        self.too_deep_reported = true;
+        // A quiet pass drops the diagnostic, so it marks nothing reported
+        // (review rv44): the loud pass after it reports it.
+        self.too_deep_reported = !self.quiet;
         let rest = &self.files[origin.file.0 as usize].source()[origin.span.start as usize..];
         let ident = rest
             .find(|c: char| !(c.is_alphanumeric() || c == '_'))

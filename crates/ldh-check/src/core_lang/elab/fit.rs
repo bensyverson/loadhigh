@@ -3,8 +3,9 @@
 //! D-LITERAL-RANGE into a place, W-INEXACT-LITERAL, question 213's
 //! fixed-point-in-an-integer remedy, D-OPTIONAL-RESULT and
 //! D-EMIT-MISMATCH, and inserts every implicit conversion as a node: a
-//! literal given its type (fit_literal.rs); a same-signedness integer
-//! widening, an `Index` or `Row` read as its integer, a `vel2` into a
+//! literal given its type (fit_literal.rs); an integer widened into any
+//! integer holding all its values (rulings ▸ Fifty-ninth round 1), `fx`
+//! into `px`, an `Index` or `Row` read as its integer, a `vel2` into a
 //! `v2`, `K` into `K?`, a row where its record is expected (fit_typed.rs).
 
 use ldh_ir::ast::{Conversion, Expr as Typed, ExprKind as TKind, Hidden, Link, Origin, Type};
@@ -19,6 +20,7 @@ impl<'a> Elab<'a, '_> {
             (v, Want::Nothing) => v,
             (v @ Val::Unknown { .. }, _) => v,
             (Val::Lit { lit, origin }, want) => self.fit_literal(lit, origin, want),
+            (Val::Pending(p), want) => self.fit_pending(*p, want),
             (Val::Typed(e), want) => self.fit_typed(e, want),
         }
     }

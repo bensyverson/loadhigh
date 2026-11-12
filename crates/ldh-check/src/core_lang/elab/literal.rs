@@ -48,14 +48,23 @@ impl<'a> Elab<'a, '_> {
     /// fixed-point one `fx` (03:17); `none` has none, D-ANNOTATION-NEEDED
     /// (03 ▸ Inference rule 5).
     pub fn settle(&mut self, v: Val) -> Val {
-        let Val::Lit { lit, origin } = v else {
-            return v;
+        let (lit, origin) = match v {
+            Val::Lit { lit, origin } => (lit, origin),
+            Val::Pending(p) => return self.settle_pending(*p),
+            v => return v,
         };
         match lit {
-            Lit::Int(x) => match int_holding(x, false) {
-                Some(s) => const_of(x, s, origin),
-                None => self.int_out_of_range(x, None, origin, "a value no context types"),
-            },
+            Lit::Int(_) | Lit::Not(_) => {
+                let x = lit.int().expect("an integer literal");
+                match int_holding(x, false) {
+                    Some(s) => const_of(x, s, origin),
+                    None => self.int_out_of_range(x, None, origin, "a value no context types"),
+                }
+            }
+            Lit::Exact(r) => self.settle(Val::Lit {
+                lit: Lit::Fixed(r.fixed()),
+                origin,
+            }),
             Lit::Fixed(f) if f.fits(Scalar::Fx) => self.fixed_into(f, Scalar::Fx, origin, "fx"),
             Lit::Fixed(_) => {
                 self.fixed_out_of_range(Scalar::Fx, origin, "a value no context types")

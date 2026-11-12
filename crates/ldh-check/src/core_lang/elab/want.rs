@@ -40,6 +40,9 @@ pub(crate) struct Site {
     pub misuse: String,
     /// An `emit`'s value: its refusals are D-EMIT-MISMATCH.
     pub emit: Option<EmitSite>,
+    /// A `wait`'s count, whose range refusals name a count of ticks
+    /// (wait_counts.rs; 08's D-LITERAL-RANGE row).
+    pub ticks: bool,
 }
 
 /// Value `n` (from 1) of an `emit` of `event`, whose payload the `emit`
@@ -61,6 +64,7 @@ impl Site {
             stmt: None,
             misuse,
             emit: None,
+            ticks: false,
         }
     }
 
@@ -116,6 +120,15 @@ impl Site {
         )
     }
 
+    /// The count of `stmt`, a `wait` statement as written (`wait n`).
+    pub fn wait(stmt: &str) -> Site {
+        Site {
+            ticks: true,
+            range: stmt.to_owned(),
+            ..Site::count("wait")
+        }
+    }
+
     /// The count of `of` (`repeat`, `wait`).
     pub fn count(of: &str) -> Site {
         let place = format!("count of {of}");
@@ -138,6 +151,55 @@ impl Site {
             "value of",
             "if".to_owned(),
             "a value of an if".to_owned(),
+        )
+    }
+
+    /// An operand of operator `op` (`an operand of +`), its misuse as a
+    /// chain's optional value said as `misuse` (`added`).
+    pub fn operand(op: &str, misuse: &str) -> Site {
+        let place = format!("an operand of {op}");
+        Site::new(
+            format!("operand of {op}"),
+            place,
+            "operand of",
+            op.to_owned(),
+            misuse.to_owned(),
+        )
+    }
+
+    /// A side of a comparison with `other` (its text).
+    pub fn compared(other: &str, misuse: &str) -> Site {
+        let place = format!("a comparison with {other}");
+        Site::new(
+            place.clone(),
+            place,
+            "operand of",
+            "a comparison".to_owned(),
+            misuse.to_owned(),
+        )
+    }
+
+    /// A bound of a range.
+    pub fn bound() -> Site {
+        let place = "bound of a range".to_owned();
+        Site::new(
+            place.clone(),
+            place,
+            "bound of",
+            "a range".to_owned(),
+            "used as a range bound".to_owned(),
+        )
+    }
+
+    /// The count of shift `op`.
+    pub fn shift_count(op: &str) -> Site {
+        let place = format!("count of {op}");
+        Site::new(
+            place.clone(),
+            place,
+            "count of",
+            op.to_owned(),
+            "shifted".to_owned(),
         )
     }
 

@@ -7,6 +7,8 @@ mod cfg;
 mod core_desugar;
 mod core_desugar_limits;
 mod core_elab;
+mod core_elab_operands;
+mod core_elab_rv44;
 mod core_elab_wants;
 mod core_probes;
 mod core_resolve;

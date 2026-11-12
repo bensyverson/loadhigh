@@ -41,9 +41,37 @@ impl Reported {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Lit {
     Int(i64),
+    /// `~x` on an integer literal of exact value `x`: exactly `!x` (04 §6,
+    /// bitwise), except straight into an integer place or beside a typed
+    /// integer partner, where it flips within that type (rulings ▸
+    /// Fifty-second round 8; 04 Revision 84): `~0` into a `u8` is 255.
+    Not(i64),
     Fixed(Fixed),
+    /// A fixed-point value folded from literals alone, exactly (04:82):
+    /// rounded to its nearest 256th only where a type meets it.
+    Exact(super::exact::Ratio),
     /// `none`, which only an optional place types.
     None,
+}
+
+impl Lit {
+    /// An integer literal's exact value; None for any other.
+    pub fn int(self) -> Option<i64> {
+        match self {
+            Lit::Int(v) => Some(v),
+            Lit::Not(x) => Some(!x),
+            _ => None,
+        }
+    }
+
+    /// A fixed-point literal's exact value; None for any other.
+    pub fn ratio(self) -> Option<super::exact::Ratio> {
+        match self {
+            Lit::Fixed(f) if f.raw != i64::MAX => Some(super::exact::Ratio::of_raw(f.raw)),
+            Lit::Exact(r) => Some(r),
+            _ => None,
+        }
+    }
 }
 
 /// A fixed-point literal's value in 256ths, after 04 Revision 94's
@@ -89,8 +117,21 @@ pub(crate) enum Val {
     /// A literal no context has typed yet: only under `Nothing`, until
     /// `fit`, a partner (`operands`) or the default types it.
     Lit { lit: Lit, origin: Origin },
+    /// An `if` whose values are all literals, waiting for its context as
+    /// one literal does (rulings ▸ Fifty-ninth round 4).
+    Pending(Box<PendingIf>),
     /// After an error: it silences the checks that would follow from it.
     Unknown { origin: Origin, why: Reported },
+}
+
+/// An `if` expression whose condition is typed and whose two values are
+/// literals, or such `if`s, still waiting (if_expr.rs).
+#[derive(Debug)]
+pub(crate) struct PendingIf {
+    pub cond: Typed,
+    pub then: Val,
+    pub otherwise: Val,
+    pub origin: Origin,
 }
 
 /// The checker's working type: ldh-ir's `Type`, or a state of checking.
@@ -100,6 +141,8 @@ pub(crate) enum Work {
     IntLit(i64),
     FixedLit,
     NoneLit,
+    /// An `if` of literals still waiting for its context.
+    LiteralIf,
     Unknown,
 }
 
@@ -107,13 +150,12 @@ impl Val {
     pub fn work(&self) -> Work {
         match self {
             Val::Typed(e) => Work::Known(e.ty.clone()),
-            Val::Lit {
-                lit: Lit::Int(v), ..
-            } => Work::IntLit(*v),
-            Val::Lit {
-                lit: Lit::Fixed(_), ..
-            } => Work::FixedLit,
-            Val::Lit { lit: Lit::None, .. } => Work::NoneLit,
+            Val::Lit { lit, .. } => match lit.int() {
+                Some(v) => Work::IntLit(v),
+                None if *lit == Lit::None => Work::NoneLit,
+                None => Work::FixedLit,
+            },
+            Val::Pending(_) => Work::LiteralIf,
             Val::Unknown { .. } => Work::Unknown,
         }
     }
@@ -121,8 +163,14 @@ impl Val {
     pub fn origin(&self) -> Origin {
         match self {
             Val::Typed(e) => e.origin,
+            Val::Pending(p) => p.origin,
             Val::Lit { origin, .. } | Val::Unknown { origin, .. } => *origin,
         }
+    }
+
+    /// Whether it is a literal or an `if` of literals, still waiting.
+    pub fn waiting(&self) -> bool {
+        matches!(self, Val::Lit { .. } | Val::Pending(_))
     }
 
     /// Unknown at `origin`, after `why`.

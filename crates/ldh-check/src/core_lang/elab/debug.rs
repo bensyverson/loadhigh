@@ -58,6 +58,17 @@ pub struct Probe {
 /// Elaborates the probe of `files` under `want`, with a quiet sink when
 /// `quiet`.
 pub fn probe(files: &[Parse], want: ProbeWant, quiet: bool) -> Probe {
+    probe_passes(files, want, &[quiet])
+}
+
+/// Elaborates the probe twice on one elaborator, first with a quiet sink
+/// (as the inferences do, part 12 ▸ Inference that stays), then loud: what
+/// the loud pass reports.
+pub fn probe_twice(files: &[Parse], want: ProbeWant) -> Probe {
+    probe_passes(files, want, &[true, false])
+}
+
+fn probe_passes(files: &[Parse], want: ProbeWant, passes: &[bool]) -> Probe {
     let symbols = Symbols::collect(files);
     let (program, _) = super::super::desugar(files, &symbols);
     let resolved = super::super::resolve::resolve(files, &symbols, &program);
@@ -83,7 +94,6 @@ pub fn probe(files: &[Parse], want: ProbeWant, quiet: bool) -> Probe {
         "let"
     };
     let mut elab = Elab::new(files, &decls, &names);
-    elab.quiet = quiet;
     elab.label = format!("{keyword} probe");
     let settle = want == ProbeWant::Settled;
     let declared = || {
@@ -100,9 +110,20 @@ pub fn probe(files: &[Parse], want: ProbeWant, quiet: bool) -> Probe {
         ProbeWant::Emit => Want::Exactly(declared(), Site::emit("Scored", 1, 40)),
         ProbeWant::Bool => Want::Bool(Site::condition("if")),
         ProbeWant::Integer => Want::Integer(Site::count("repeat")),
-        ProbeWant::Unsigned => Want::Unsigned(Site::count("wait")),
+        ProbeWant::Unsigned => {
+            Want::Unsigned(Site::wait(&format!("wait {}", elab.text(init.origin))))
+        }
         ProbeWant::Nothing | ProbeWant::Settled => Want::Nothing,
     };
+    let (last, before) = passes.split_last().expect("one pass");
+    for quiet in before {
+        elab.quiet = *quiet;
+        let v = elab.check(init, &want);
+        if settle {
+            elab.settle(v);
+        }
+    }
+    elab.quiet = *last;
     let mut v = elab.check(init, &want);
     if settle {
         v = elab.settle(v);
@@ -132,8 +153,14 @@ fn printed(files: &[Parse], decls: &Decls<'_, '_>, elab: &Elab<'_, '_>, v: &Val)
         |file: usize, start: usize, end: usize| files[file].source()[start..end].trim().to_owned();
     let program = program(decls);
     let expr = match v {
+        // The printer recurses, so a tree deeper than the desugarer's limit
+        // (a long left chain) is shown by its type alone.
+        Val::Typed(e) if deeper_than(e, crate::expr::MAX_EXPR_DEPTH) => {
+            format!("<deep>: {}", decls.name(&e.ty))
+        }
         Val::Typed(e) => format!("{}: {}", Printer::new(&program).expr(e), decls.name(&e.ty)),
         Val::Lit { origin, .. } => format!("<literal {}>", elab.text(*origin)),
+        Val::Pending(p) => format!("<literal {}>", elab.text(p.origin)),
         Val::Unknown { .. } => "<unknown>".to_owned(),
     };
     let diags = elab.out.diags.iter().map(|d| diag_line(files, d)).collect();
@@ -162,6 +189,36 @@ fn printed(files: &[Parse], decls: &Decls<'_, '_>, elab: &Elab<'_, '_>, v: &Val)
         defects,
         tables,
     }
+}
+
+/// Whether `e` nests more than `limit` operator levels, walked by a loop
+/// down its left spine and right operands.
+fn deeper_than(e: &ldh_ir::ast::Expr, limit: usize) -> bool {
+    use ldh_ir::ast::ExprKind as K;
+    let mut stack = vec![(e, 0usize)];
+    while let Some((e, d)) = stack.pop() {
+        if d > limit {
+            return true;
+        }
+        match &e.kind {
+            K::Binary { lhs, rhs, .. } => {
+                stack.push((lhs, d + 1));
+                stack.push((rhs, d + 1));
+            }
+            K::Unary { operand: x, .. } | K::Convert { value: x, .. } => stack.push((x, d + 1)),
+            K::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                stack.push((cond, d + 1));
+                stack.push((then, d + 1));
+                stack.push((otherwise, d + 1));
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 fn diag_line(files: &[Parse], d: &Diagnostic) -> String {

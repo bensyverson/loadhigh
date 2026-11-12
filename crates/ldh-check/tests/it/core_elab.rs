@@ -165,12 +165,15 @@ fn a_wider_value_is_d_narrowing_at_the_statement() {
 }
 
 #[test]
-fn an_integer_of_the_other_signedness_is_no_implicit_conversion() {
-    // Part 12 ▸ Typing: only a same-signedness widening is implicit. The
-    // conversion keeps every value, so the fix writes it.
+fn an_integer_widens_into_any_integer_holding_all_its_values() {
+    // Rulings ▸ Fifty-ninth round 1: whatever the signedness.
+    assert_eq!(clean("i16", "b"), "widen<i16>(b): i16");
+    assert_eq!(clean("i32", "w"), "widen<i32>(w): i32");
+    assert_eq!(clean("i32", "ix"), "widen<i32>(index_int<u8>(ix)): i32");
+    // A value some of whose values the place cannot hold stays D-NARROWING.
     assert_eq!(
-        refused("i16", "b"),
-        "D-TYPE-MISMATCH [b] expected i16 in var probe, found u8 (b) | convert it (as), or change the declaration fix: b as i16"
+        refused("i16", "w"),
+        "D-NARROWING [var probe: i16 = w] assigning u16 (w) to i16 var probe loses bits | write as i16 (interpreter-checked) or as! i16 (wraps); clamp first if it may be out of range: min(w, 32767) as i16"
     );
 }
 

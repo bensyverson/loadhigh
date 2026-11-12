@@ -254,7 +254,9 @@ pub enum Vector {
 /// node's, so neither is repeated here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Conversion {
-    /// An integer into a wider integer of the same signedness (04 §6).
+    /// An integer into an integer holding all its values, whatever the
+    /// signedness (`u8` into `i16`; rulings ▸ Fifty-ninth round 1), or
+    /// `fx` into `px`.
     Widen,
     /// An `Index` or `Row` read as its integer.
     IndexInt,

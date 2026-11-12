@@ -12,11 +12,24 @@ use super::decls::int_ty;
 use super::literal::{const_of, int_holding};
 use super::report::{Expected, Repair, Shape};
 use super::work::Fixed;
-use super::{Elab, Lit, Site, Val, Want, Work};
+use super::{Elab, Lit, Site, Val, Want};
 
 impl<'a> Elab<'a, '_> {
     #[inline(never)]
     pub(super) fn fit_literal(&mut self, lit: Lit, origin: Origin, want: &Want) -> Val {
+        if let Want::Nothing = want {
+            return Val::Lit { lit, origin };
+        }
+        // `~x` flips within an integer place's type (04 §6, bitwise); a
+        // fold is its nearest 256th once a type meets it (04:82).
+        let lit = match (lit, want) {
+            (Lit::Not(x), Want::Exactly(Type::Scalar(s), _)) if s.integer() => {
+                Lit::Int(crate::complement::flipped(!x, int_ty(*s)))
+            }
+            (Lit::Not(x), _) => Lit::Int(!x),
+            (Lit::Exact(r), _) => Lit::Fixed(r.fixed()),
+            (lit, _) => lit,
+        };
         match want {
             Want::Exactly(t, site) => self.literal_into(lit, origin, t, site),
             Want::Bool(site) => self.literal_refused(lit, origin, Expected::Bool, site),
@@ -31,6 +44,7 @@ impl<'a> Elab<'a, '_> {
                 Lit::Int(x) if x < 0 => self.negative_count(origin, site),
                 Lit::Int(x) => match int_holding(x, true) {
                     Some(s) => const_of(x, s, origin),
+                    None if site.ticks => self.ticks_past_u32(origin, site),
                     None => self.int_out_of_range(x, Some(Scalar::U32), origin, &site.range),
                 },
                 _ => self.literal_refused(lit, origin, Expected::Unsigned, site),
@@ -102,11 +116,7 @@ impl<'a> Elab<'a, '_> {
         want: Expected<'_>,
         site: &Site,
     ) -> Val {
-        let got = match lit {
-            Lit::Int(x) => Work::IntLit(x),
-            Lit::Fixed(_) => Work::FixedLit,
-            Lit::None => Work::NoneLit,
-        };
+        let got = Val::Lit { lit, origin }.work();
         let into_integer = match want {
             Expected::Integer | Expected::Unsigned => Some(Scalar::U8),
             Expected::Type(Type::Scalar(s)) if s.integer() => Some(*s),
@@ -223,20 +233,42 @@ impl<'a> Elab<'a, '_> {
         Val::unknown(origin, why)
     }
 
-    /// A negative literal where an unsigned integer is expected.
-    fn negative_count(&mut self, origin: Origin, site: &Site) -> Val {
+    /// A wait's count past `u32` (question 342), worded as wait_counts.rs
+    /// words it.
+    fn ticks_past_u32(&mut self, origin: Origin, site: &Site) -> Val {
         let value = self.text(origin);
         let d = self
-            .catalog_also(
+            .catalog(
                 Code::LiteralRange,
                 origin,
                 &[
                     ("value", value),
-                    ("ty", "an unsigned integer"),
+                    ("ty", "a count of ticks"),
+                    ("max", "4294967295"),
                     ("place", &site.range),
                 ],
             )
-            .with_remedy("write a value of 0 or more");
+            .with_remedy("write a count from 1 to 4294967295");
+        let why = self.report(d);
+        Val::unknown(origin, why)
+    }
+
+    /// A negative literal where an unsigned integer is expected; at a
+    /// wait, a count of ticks (wait_counts.rs).
+    fn negative_count(&mut self, origin: Origin, site: &Site) -> Val {
+        let value = self.text(origin);
+        let (ty, remedy) = if site.ticks {
+            ("a count of ticks", "write a count of 1 or more")
+        } else {
+            ("an unsigned integer", "write a value of 0 or more")
+        };
+        let d = self
+            .catalog_also(
+                Code::LiteralRange,
+                origin,
+                &[("value", value), ("ty", ty), ("place", &site.range)],
+            )
+            .with_remedy(remedy);
         let why = self.report(d);
         Val::unknown(origin, why)
     }

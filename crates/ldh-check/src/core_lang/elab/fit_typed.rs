@@ -122,12 +122,10 @@ impl<'a> Elab<'a, '_> {
         let t = Type::Scalar(to);
         match (from, to) {
             (f, w) if f.integer() && w.integer() => {
-                if f.signed() == w.signed() && f.bits() < w.bits() {
+                // Into any integer holding all its values, whatever the
+                // signedness (rulings ▸ Fifty-ninth round 1).
+                if int_ty(f).fits_in(int_ty(w)) {
                     Val::Typed(convert(e, Conversion::Widen, t))
-                } else if int_ty(f).fits_in(int_ty(w)) {
-                    // Every value fits, but only one signedness widens
-                    // implicitly: the exact `as` is the fix.
-                    self.refused_as(e, Expected::Type(&t), Repair::ExactAs(w), site)
                 } else {
                     let clamp =
                         crate::narrowing::int_clamp(self.text(e.origin), int_ty(f), int_ty(w));
@@ -193,7 +191,7 @@ impl<'a> Elab<'a, '_> {
 /// The value type of a chain's optional value: an optional of anything but
 /// a reference or a `Dir`, which are storable (chain_misuse.rs ▸
 /// is_chained_value), a frame or an animation.
-fn chained_value(t: &Type) -> Option<&Type> {
+pub(super) fn chained_value(t: &Type) -> Option<&Type> {
     match t {
         Type::Optional(inner) => match &**inner {
             Type::Kind(_) | Type::Protocol(_) | Type::Dir | Type::Frame(_) | Type::Anim(_) => None,

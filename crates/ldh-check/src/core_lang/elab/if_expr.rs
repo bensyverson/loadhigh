@@ -1,20 +1,20 @@
 //! The `if` expression (part 12 ▸ Typing, An `if` expression; ▸
 //! Positions): its condition is a `Bool`; under `Exactly` or `Bool` the
 //! want is pushed into each value, so each is judged as a place would
-//! judge it; under `Nothing` the values meet in one type ([`Elab::join`]),
+//! judge it; under `Nothing` the values meet in one type (operands_arms.rs),
 //! and under `Integer` or `Unsigned` that one type then meets the want.
 //!
-//! The join is the minimal one this leaf needs, and belongs to `operands`
-//! (leaf 3mBbIM) once it exists: one type for two values of that type, a
-//! literal adapting to a typed partner, two literals in the smallest type
-//! holding both. Any other pair is refused.
+//! An `if` whose values are all literals stays a literal until its context
+//! types it (rulings ▸ Fifty-ninth round 4): a [`PendingIf`], which `fit`
+//! gives the place's type, `operands` its partner's, and the default the
+//! smallest type holding every value, each value checked against that
+//! type.
 
-use ldh_diag::Code;
 use ldh_ir::ast::{Expr as Typed, ExprKind as TKind, Origin, Type};
 use ldh_tables::Scalar;
 
 use super::super::tree::Expr;
-use super::report::Shape;
+use super::work::PendingIf;
 use super::{Elab, Lit, Site, Val, Want};
 
 impl<'a> Elab<'a, '_> {
@@ -36,13 +36,17 @@ impl<'a> Elab<'a, '_> {
                     Want::Exactly(t, _) => t.clone(),
                     _ => Type::BOOL,
                 };
-                self.built(e, Some(ty), cond, (then, otherwise))
+                self.built(e.origin, Some(ty), cond, (then, otherwise))
             }
             Want::Nothing | Want::Integer(_) | Want::Unsigned(_) => {
                 let then = self.synth(a);
                 let otherwise = self.synth(b);
-                let (then, otherwise) = self.join(e.origin, then, otherwise);
-                self.built(e, None, cond, (then, otherwise))
+                if then.waiting() && otherwise.waiting() {
+                    self.pending(e.origin, cond, then, otherwise)
+                } else {
+                    let (then, otherwise) = self.meet_arms(e.origin, then, otherwise);
+                    self.built(e.origin, None, cond, (then, otherwise))
+                }
             }
         };
         self.record(e.origin, &v.work());
@@ -52,142 +56,122 @@ impl<'a> Elab<'a, '_> {
         }
     }
 
-    /// The `if`'s two values, synthesized, met in one type.
-    fn join(&mut self, whole: Origin, x: Val, y: Val) -> (Val, Val) {
-        match (x, y) {
-            (x @ Val::Unknown { .. }, y) | (x, y @ Val::Unknown { .. }) => (x, y),
-            (Val::Typed(x), Val::Typed(y)) if x.ty == y.ty => (Val::Typed(x), Val::Typed(y)),
-            (Val::Typed(x), Val::Typed(y)) => {
-                let why = self.mixed(whole, &x, &y);
-                (Val::Typed(x), Val::unknown(y.origin, why))
-            }
-            (Val::Typed(x), y @ Val::Lit { .. }) => {
-                let want = Want::Exactly(x.ty.clone(), Site::arm("else"));
-                let y = self.fit(y, &want);
-                (Val::Typed(x), y)
-            }
-            (x @ Val::Lit { .. }, Val::Typed(y)) => {
-                let want = Want::Exactly(y.ty.clone(), Site::arm("then"));
-                let x = self.fit(x, &want);
-                (x, Val::Typed(y))
-            }
-            (x @ Val::Lit { .. }, y @ Val::Lit { .. }) => self.join_literals(whole, x, y),
-        }
-    }
-
-    /// Two literals: integers in the smallest type holding both, fixed
-    /// point (or an integer beside it) in `fx`, else `px`.
-    fn join_literals(&mut self, whole: Origin, x: Val, y: Val) -> (Val, Val) {
-        let lit = |v: &Val| match v {
-            Val::Lit { lit, .. } => *lit,
-            _ => unreachable!("join_literals takes two literals"),
-        };
-        let one = match (lit(&x), lit(&y)) {
-            (Lit::Int(a), Lit::Int(b)) => holding(a.min(b), a.max(b)),
-            (Lit::None, _) | (_, Lit::None) => None,
-            (a, b) => {
-                let fx = |l: Lit| match l {
-                    Lit::Int(v) => v
-                        .checked_mul(256)
-                        .is_some_and(|r| (Scalar::Fx.lo()..=Scalar::Fx.hi()).contains(&r)),
-                    Lit::Fixed(f) => f.fits(Scalar::Fx),
-                    Lit::None => false,
-                };
-                Some(if fx(a) && fx(b) {
-                    Scalar::Fx
-                } else {
-                    Scalar::Px
-                })
-            }
-        };
-        match one {
-            Some(s) => {
-                let want = Want::Exactly(Type::Scalar(s), Site::arm("then"));
-                let x = self.fit(x, &want);
-                let want = Want::Exactly(Type::Scalar(s), Site::arm("else"));
-                (x, self.fit(y, &want))
-            }
-            // No one type: each value takes its own default, and the pair
-            // is refused if those differ.
-            None => {
-                let (x, y) = (self.settle(x), self.settle(y));
-                self.join(whole, x, y)
-            }
-        }
-    }
-
-    /// Two values of different types: D-MIXED-TYPES for two numbers, as
-    /// for an operator's operands (part 12: an `if` operand of two types
-    /// becomes D-MIXED-TYPES); D-TYPE-MISMATCH at the second otherwise.
-    fn mixed(&mut self, whole: Origin, x: &Typed, y: &Typed) -> super::Reported {
-        let number = |t: &Type| matches!(t, Type::Scalar(s) if *s != Scalar::Bool);
-        if !(number(&x.ty) && number(&y.ty)) {
-            let want = super::report::Expected::Type(&x.ty);
-            let repair = self.repair(want, &super::Work::Known(y.ty.clone()));
-            let shape = Shape::of(&y.kind);
-            let got = super::Work::Known(y.ty.clone());
-            return self.mismatch(want, &got, y.origin, &Site::arm("else"), (repair, shape));
-        }
-        let (xt, yt) = (self.decls.name(&x.ty), self.decls.name(&y.ty));
-        let (xs, ys) = (self.text(x.origin), self.text(y.origin));
-        // The narrower value is cast to the wider one's type.
-        let (cast, to) = if scalar_bits(&x.ty) <= scalar_bits(&y.ty) {
-            (cast_text(xs, Shape::of(&x.kind)), yt.as_str())
-        } else {
-            (cast_text(ys, Shape::of(&y.kind)), xt.as_str())
-        };
-        let fix = format!("write a cast in one value, so both are one type: {cast} as {to}");
-        let origin = whole;
-        let expr = self.text(origin);
-        let d = self
-            .catalog(
-                Code::MixedTypes,
+    /// An `if` of literals, waiting; Unknown after its condition's error.
+    fn pending(&mut self, origin: Origin, cond: Val, then: Val, otherwise: Val) -> Val {
+        match cond {
+            Val::Typed(cond) => Val::Pending(Box::new(PendingIf {
+                cond,
+                then,
+                otherwise,
                 origin,
-                &[
-                    ("expr", expr),
-                    ("a_ty", &xt),
-                    ("a", xs),
-                    ("b_ty", &yt),
-                    ("b", ys),
-                    ("fix", "a cast"),
-                ],
-            )
-            .with_remedy(fix);
-        self.report(d)
+            })),
+            Val::Unknown { why, .. } => Val::unknown(origin, why),
+            v => {
+                let why = self.defect(v.origin(), "a condition left untyped".to_owned());
+                Val::unknown(origin, why)
+            }
+        }
     }
-}
 
-fn scalar_bits(t: &Type) -> u32 {
-    match t {
-        Type::Scalar(s) => s.bits(),
-        _ => 0,
+    /// A waiting `if` against `want`: each value judged as the want judges
+    /// a literal, in one type.
+    #[inline(never)]
+    pub(super) fn fit_pending(&mut self, p: PendingIf, want: &Want) -> Val {
+        let PendingIf {
+            cond,
+            then,
+            otherwise,
+            origin,
+        } = p;
+        let (one, arm_want) = match want {
+            Want::Nothing => {
+                return Val::Pending(Box::new(PendingIf {
+                    cond,
+                    then,
+                    otherwise,
+                    origin,
+                }));
+            }
+            Want::Exactly(t, _) => (t.clone(), want.clone()),
+            Want::Bool(_) => (Type::BOOL, want.clone()),
+            Want::Integer(site) | Want::Unsigned(site) => {
+                let unsigned = matches!(want, Want::Unsigned(_));
+                let lits = PendingIf::literals_of(&then, &otherwise);
+                match ints_holding(&lits, unsigned) {
+                    Some(s) => (
+                        Type::Scalar(s),
+                        Want::Exactly(Type::Scalar(s), site.clone()),
+                    ),
+                    // No one type: each value meets the want on its own,
+                    // and is refused there.
+                    None => {
+                        let then = self.fit(then, want);
+                        let otherwise = self.fit(otherwise, want);
+                        let v = self.built(origin, None, Val::Typed(cond), (then, otherwise));
+                        self.record(origin, &v.work());
+                        return v;
+                    }
+                }
+            }
+        };
+        let then = self.fit(then, &arm_want);
+        let otherwise = self.fit(otherwise, &arm_want);
+        let v = self.built(origin, Some(one), Val::Typed(cond), (then, otherwise));
+        self.record(origin, &v.work());
+        v
     }
-}
 
-fn cast_text(text: &str, shape: Shape) -> String {
-    match shape {
-        Shape::Tight => text.to_owned(),
-        _ => format!("({text})"),
+    /// A waiting `if` with no context: the smallest integer type holding
+    /// every value, unsigned where none is negative; fixed point in `fx`
+    /// where every value fits, else `px` (03:17).
+    #[inline(never)]
+    pub(super) fn settle_pending(&mut self, p: PendingIf) -> Val {
+        let lits = PendingIf::literals_of(&p.then, &p.otherwise);
+        let one = if lits.contains(&Lit::None) {
+            None
+        } else if let Some(s) = ints_holding(&lits, false) {
+            Some(s)
+        } else if lits.iter().any(|l| l.int().is_none()) {
+            let in_fx = |l: &Lit| match (l.int(), l.ratio()) {
+                (Some(v), _) => v
+                    .checked_mul(256)
+                    .is_some_and(|r| (Scalar::Fx.lo()..=Scalar::Fx.hi()).contains(&r)),
+                (None, Some(r)) => r.fixed().fits(Scalar::Fx),
+                _ => false,
+            };
+            Some(if lits.iter().all(in_fx) {
+                Scalar::Fx
+            } else {
+                Scalar::Px
+            })
+        } else {
+            None
+        };
+        let origin = p.origin;
+        let v = match one {
+            Some(s) => {
+                let t = Type::Scalar(s);
+                let then = self.fit(p.then, &Want::Exactly(t.clone(), Site::arm("then")));
+                let otherwise = self.fit(p.otherwise, &Want::Exactly(t.clone(), Site::arm("else")));
+                self.built(origin, Some(t), Val::Typed(p.cond), (then, otherwise))
+            }
+            // Each value takes its own default, and the pair meets as
+            // typed values do.
+            None => {
+                let (then, otherwise) = (self.settle(p.then), self.settle(p.otherwise));
+                let (then, otherwise) = self.meet_arms(origin, then, otherwise);
+                self.built(origin, None, Val::Typed(p.cond), (then, otherwise))
+            }
+        };
+        self.record(origin, &v.work());
+        v
     }
-}
 
-/// The smallest integer type holding `lo..=hi`, unsigned when `lo` is not
-/// negative (literal_locals.rs ▸ int_holding).
-fn holding(lo: i64, hi: i64) -> Option<Scalar> {
-    let widths = if lo >= 0 {
-        [Scalar::U8, Scalar::U16, Scalar::U32]
-    } else {
-        [Scalar::I8, Scalar::I16, Scalar::I32]
-    };
-    widths.into_iter().find(|s| s.lo() <= lo && hi <= s.hi())
-}
-
-impl Elab<'_, '_> {
     /// The typed `if`, of type `ty` (the values' one type when None), or
     /// Unknown when its condition or a value is.
     fn built(
         &mut self,
-        e: &Expr<'_>,
+        origin: Origin,
         ty: Option<Type>,
         cond: Val,
         (then, otherwise): (Val, Val),
@@ -198,14 +182,13 @@ impl Elab<'_, '_> {
                     Some(ty) => ty,
                     None if t.ty == o.ty => t.ty.clone(),
                     None => {
-                        let why =
-                            self.defect(e.origin, "an if whose values did not meet".to_owned());
-                        return Val::unknown(e.origin, why);
+                        let why = self.defect(origin, "an if whose values did not meet".to_owned());
+                        return Val::unknown(origin, why);
                     }
                 };
                 Val::Typed(Typed {
                     ty,
-                    origin: e.origin,
+                    origin,
                     kind: TKind::If {
                         cond: Box::new(c),
                         then: Box::new(t),
@@ -215,12 +198,50 @@ impl Elab<'_, '_> {
             }
             (Val::Unknown { why, .. }, _, _)
             | (_, Val::Unknown { why, .. }, _)
-            | (_, _, Val::Unknown { why, .. }) => Val::unknown(e.origin, why),
+            | (_, _, Val::Unknown { why, .. }) => Val::unknown(origin, why),
             (_, x, _) => {
                 // A literal still waiting after its want: no path leaves one.
                 let why = self.defect(x.origin(), "a literal left untyped in an if".to_owned());
-                Val::unknown(e.origin, why)
+                Val::unknown(origin, why)
             }
         }
     }
+}
+
+impl PendingIf {
+    /// The literal values of an `if` whose values are `then` and
+    /// `otherwise`, through nested waiting `if`s, by a loop.
+    pub fn literals_of(then: &Val, otherwise: &Val) -> Vec<Lit> {
+        let mut out = Vec::new();
+        let mut stack = vec![otherwise, then];
+        while let Some(v) = stack.pop() {
+            match v {
+                Val::Lit { lit, .. } => out.push(*lit),
+                Val::Pending(p) => {
+                    stack.push(&p.otherwise);
+                    stack.push(&p.then);
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+}
+
+/// The smallest integer type holding every one of `lits`, all integers:
+/// unsigned where none is negative (literal_locals.rs ▸ int_holding), and
+/// only unsigned where `unsigned`. None where one is no integer, or no
+/// type holds them all.
+pub(super) fn ints_holding(lits: &[Lit], unsigned: bool) -> Option<Scalar> {
+    let values: Option<Vec<i64>> = lits.iter().map(|l| l.int()).collect();
+    let values = values?;
+    let (lo, hi) = (*values.iter().min()?, *values.iter().max()?);
+    let widths = if lo >= 0 {
+        [Scalar::U8, Scalar::U16, Scalar::U32]
+    } else if unsigned {
+        return None;
+    } else {
+        [Scalar::I8, Scalar::I16, Scalar::I32]
+    };
+    widths.into_iter().find(|s| s.lo() <= lo && hi <= s.hi())
 }

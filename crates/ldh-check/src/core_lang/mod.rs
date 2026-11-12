@@ -32,7 +32,7 @@ pub mod debug {
 
     use super::print::Printer;
 
-    pub use super::elab::debug::{Probe, ProbeWant, probe};
+    pub use super::elab::debug::{Probe, ProbeWant, probe, probe_twice};
 
     /// The Core of `files`, printed (core/print.rs has the format), and the
     /// desugarer's diagnostics.

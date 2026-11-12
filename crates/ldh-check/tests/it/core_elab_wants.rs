@@ -74,11 +74,13 @@ fn unsigned_takes_an_unsigned_integer() {
     );
     assert_eq!(
         refused(ProbeWant::Unsigned, "NEG"),
-        "D-LITERAL-RANGE [NEG] NEG does not fit an unsigned integer in count of wait | write a value of 0 or more"
+        // The probe's count is `wait NEG`'s, worded as wait_counts.rs
+        // words it (review rv44).
+        "D-LITERAL-RANGE [NEG] NEG does not fit a count of ticks in wait NEG | write a count of 1 or more"
     );
     assert_eq!(
         refused(ProbeWant::Unsigned, "5000000000"),
-        "D-LITERAL-RANGE [5000000000] 5000000000 does not fit u32 (max 4294967295) in count of wait | write a value u32 holds"
+        "D-LITERAL-RANGE [5000000000] 5000000000 does not fit a count of ticks (max 4294967295) in wait 5000000000 | write a count from 1 to 4294967295"
     );
 }
 
@@ -141,12 +143,19 @@ fn under_nothing_an_ifs_values_meet_in_one_type() {
         clean(n, "if ok { b } else { 3 }"),
         "(if ok then b else 3u8): u8"
     );
+    // An `if` of literals waits for its context, as one literal does
+    // (rulings ▸ Fifty-ninth round 4); with none, the smallest type
+    // holding every value.
     assert_eq!(
         clean(n, "if ok { 1 } else { 300 }"),
+        "<literal if ok { 1 } else { 300 }>"
+    );
+    assert_eq!(
+        clean(ProbeWant::Settled, "if ok { 1 } else { 300 }"),
         "(if ok then 1u16 else 300u16): u16"
     );
     assert_eq!(
-        clean(n, "if ok { 1 } else { 0.5 }"),
+        clean(ProbeWant::Settled, "if ok { 1 } else { 0.5 }"),
         "(if ok then 1.0fx else 0.5fx): fx"
     );
     assert_eq!(
@@ -189,11 +198,17 @@ fn an_unknown_name_is_reported_once_and_silences_what_follows() {
 
 #[test]
 fn a_form_this_leaf_does_not_type_is_a_visible_defect() {
-    let p = run("var probe: u8 = b + 1", ProbeWant::Declared);
+    // Operators are `operands`' now (leaf 3mBbIM); a cast is the next
+    // leaf's.
+    let p = run("var probe: u8 = b as u8", ProbeWant::Declared);
     assert_eq!(p.expr, "<unknown>");
     assert!(p.diags.is_empty(), "{:?}", p.diags);
-    assert_eq!(p.defects, ["[b + 1] not yet elaborated: an operator"]);
-    assert!(p.tables.contains(&"[b + 1] ?".to_owned()), "{:?}", p.tables);
+    assert_eq!(p.defects, ["[b as u8] not yet elaborated: a cast"]);
+    assert!(
+        p.tables.contains(&"[b as u8] ?".to_owned()),
+        "{:?}",
+        p.tables
+    );
 }
 
 #[test]

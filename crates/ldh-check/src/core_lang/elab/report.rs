@@ -80,6 +80,7 @@ impl<'a> Elab<'a, '_> {
             Work::IntLit(v) => v.to_string(),
             Work::FixedLit => "fx".to_owned(),
             Work::NoneLit => "none".to_owned(),
+            Work::LiteralIf => "an if of literals".to_owned(),
             Work::Unknown => "?".to_owned(),
         }
     }
@@ -109,7 +110,7 @@ impl<'a> Elab<'a, '_> {
             Work::Known(t) => t.clone(),
             Work::IntLit(_) => Type::U8,
             Work::FixedLit => Type::FX,
-            Work::NoneLit | Work::Unknown => return Repair::WriteValue,
+            Work::NoneLit | Work::LiteralIf | Work::Unknown => return Repair::WriteValue,
         };
         let number = |t: &Type| matches!(t, Type::Scalar(s) if *s != Scalar::Bool);
         let int = |t: &Type| matches!(t, Type::Scalar(s) if s.integer());

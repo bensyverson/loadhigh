@@ -1,0 +1,329 @@
+//! `operands`' refusals, worded as today's checker words each
+//! (mixed_types.rs, operator_rows.rs, arith_refusals.rs, binary.rs ▸
+//! not_an_integer, constant_ops.rs ▸ divides_by_zero, union_eq.rs), so
+//! moving an operator onto `operands` changes no message.
+
+use ldh_diag::Code;
+use ldh_ir::ast::{BinaryOp, Conversion, Expr as Typed, ExprKind as TKind, Type, UnaryOp};
+use ldh_syntax::ast::BinOp as SOp;
+
+use super::operands::{At, number};
+use super::{Elab, Reported};
+use crate::mixed_types::casts;
+
+impl<'a> Elab<'a, '_> {
+    /// D-MIXED-TYPES at `at`, whose operands `l` and `r` are two numeric
+    /// types (or a vector and a scalar) that do not meet; the remedy
+    /// writes the cast that loses nothing, on a compound operand's leaves.
+    pub(super) fn mixed_types(&mut self, at: &At, l: &Typed, r: &Typed) -> Reported {
+        let (a, b) = (self.decls.old(&shown(l)), self.decls.old(&shown(r)));
+        let c = casts(&a, &b);
+        let lossless = c.note.is_empty();
+        let (ls, rs) = (
+            self.side_text(l, c.a.as_deref(), lossless),
+            self.side_text(r, c.b.as_deref(), lossless),
+        );
+        let fix = if at.range() {
+            format!("{ls}{}{rs}{}", at.text, c.note)
+        } else {
+            format!("{ls} {} {rs}{}", at.text, c.note)
+        };
+        let (expr, lt, rt) = (
+            self.text(at.whole),
+            self.text(l.origin),
+            self.text(r.origin),
+        );
+        let d = self.catalog(
+            Code::MixedTypes,
+            at.whole,
+            &[
+                ("expr", expr),
+                ("a_ty", &self.decls.name(&shown(l))),
+                ("a", lt),
+                ("b_ty", &self.decls.name(&shown(r))),
+                ("b", rt),
+                ("fix", &fix),
+            ],
+        );
+        self.report(d)
+    }
+
+    /// An operand as the remedy writes it: cast to `to` where given, on its
+    /// leaves where the cast is `lossless`, else whole.
+    fn side_text(&self, e: &Typed, to: Option<&str>, lossless: bool) -> String {
+        match to {
+            Some(t) if lossless => self.leaves(e, t, 0),
+            Some(t) => self.cast_whole(e, t),
+            None => self.text(e.origin).to_owned(),
+        }
+    }
+
+    /// `e` cast whole to `to`, parenthesized where it is an operation.
+    fn cast_whole(&self, e: &Typed, to: &str) -> String {
+        let text = self.text(e.origin);
+        match &e.kind {
+            TKind::Binary { .. } | TKind::Unary { .. } | TKind::If { .. } | TKind::Is { .. } => {
+                format!("(({text}) as {to})")
+            }
+            TKind::Convert {
+                conversion: Conversion::Cast { .. },
+                ..
+            } => format!("(({text}) as {to})"),
+            _ => format!("({text} as {to})"),
+        }
+    }
+
+    /// `e` with each typed leaf cast to `to`, through the operators whose
+    /// value the widening does not change (mixed_types.rs ▸ leaves): `+`,
+    /// `-`, `*`, `&`, `|`, `^`, `/` and `%` into an integer, and unary
+    /// minus. A literal adapts and is written as it stands.
+    fn leaves(&self, e: &Typed, to: &str, depth: usize) -> String {
+        const LEAF_DEPTH: usize = 32;
+        if depth >= LEAF_DEPTH {
+            return self.cast_whole(e, to);
+        }
+        let fixed = matches!(to, "fx" | "px");
+        let text = match &e.kind {
+            TKind::Const(_) if e.origin.cst_key().is_some() => self.text(e.origin).to_owned(),
+            TKind::Unary {
+                op: UnaryOp::Neg,
+                operand,
+            } => format!("-{}", self.leaves(operand, to, depth + 1)),
+            TKind::Binary {
+                op: BinaryOp::Arith(op),
+                lhs,
+                rhs,
+                ..
+            } if distributes(*op, fixed) => {
+                let op_text = self.op_text(SOp::Add, lhs.origin, rhs.origin);
+                format!(
+                    "{} {op_text} {}",
+                    self.leaves(lhs, to, depth + 1),
+                    self.leaves(rhs, to, depth + 1)
+                )
+            }
+            _ => return self.cast_whole(e, to),
+        };
+        if depth > 0 && self.parenthesized(e) {
+            format!("({text})")
+        } else {
+            text
+        }
+    }
+
+    /// Whether `e`'s text stands in parentheses in the source.
+    fn parenthesized(&self, e: &Typed) -> bool {
+        let src = self.files[e.origin.file.0 as usize].source();
+        let (s, t) = (e.origin.span.start as usize, e.origin.span.end as usize);
+        src[..s].trim_end().ends_with('(') && src[t..].trim_start().starts_with(')')
+    }
+
+    /// D-TYPE-MISMATCH where `at`'s operator has no row for `l` with `r`
+    /// (04 §6, question 368): at the first operand that is no number, or at
+    /// the right of `==` or `!=`, naming both types.
+    pub(super) fn no_row(&mut self, at: &At, l: &Typed, r: &Typed) -> Reported {
+        let (lt, rt) = (self.decls.name(&shown(l)), self.decls.name(&shown(r)));
+        let op = &at.text;
+        if at.equality() {
+            let remedy = format!("{op} takes no {lt} with {rt}: compare two values of one type");
+            return self.operand_mismatch(at, r, &lt, &rt, remedy);
+        }
+        let ordering = matches!(at.op, SOp::Lt | SOp::Le | SOp::Gt | SOp::Ge);
+        let dir = |e: &Typed| shown(e) == Type::Dir;
+        let vector = |e: &Typed| matches!(e.ty, Type::V2 | Type::Vel2) || dir(e);
+        let remedy = if ordering && shown(l) == shown(r) {
+            format!("{lt} takes == and != only")
+        } else if number(&l.ty) && dir(r) && at.op == SOp::Div {
+            format!(
+                "{op} takes no {lt} with {rt}: scale the direction, {} / {}",
+                self.text(r.origin),
+                self.text(l.origin)
+            )
+        } else if (vector(l) || vector(r)) && !(dir(l) || dir(r)) {
+            format!(
+                "{op} takes no {lt} with {rt}: a vector takes + and - with a vector, * and / with \
+                 a number"
+            )
+        } else {
+            format!("{op} takes no {lt} with {rt}: write a number on both sides")
+        };
+        let (wrong, got) = if number(&l.ty) { (r, &rt) } else { (l, &lt) };
+        self.operand_mismatch(at, wrong, "a number", got, remedy)
+    }
+
+    /// D-TYPE-MISMATCH at `wrong`, an operand of `at`: `want` expected,
+    /// `got` found.
+    fn operand_mismatch(
+        &mut self,
+        at: &At,
+        wrong: &Typed,
+        want: &str,
+        got: &str,
+        remedy: String,
+    ) -> Reported {
+        let place = format!("operand of {}", at.text);
+        let d = self
+            .catalog(
+                Code::TypeMismatch,
+                wrong.origin,
+                &[
+                    ("want", want),
+                    ("place", &place),
+                    ("got", got),
+                    ("expr", self.text(wrong.origin)),
+                ],
+            )
+            .with_remedy(remedy);
+        self.report(d)
+    }
+
+    /// D-TYPE-MISMATCH at `wrong`, an operand beside vector-or-scalar
+    /// `other` that `at`'s operator does not take with it (04 §6): `want`
+    /// the vector it should be (None: a number); `left` whether `wrong` is
+    /// the left operand.
+    pub(super) fn vector_operand(
+        &mut self,
+        at: &At,
+        wrong: &Typed,
+        want: Option<&Type>,
+        other: &Typed,
+        left: bool,
+    ) -> Reported {
+        let (s, o) = (self.text(wrong.origin), self.text(other.origin));
+        let op = at.text.as_str();
+        let remedy = match want {
+            None if at.op == SOp::Div && number(&other.ty) => format!(
+                "divide the vector by the number, {s} / {o}; nothing divides a number by a vector"
+            ),
+            None => {
+                "scale a vector by a number: nothing multiplies or divides two vectors".to_owned()
+            }
+            Some(_) if !matches!(op, "+" | "-" | "==" | "!=") => {
+                "a vector takes * and / by a number, and + and - with a vector".to_owned()
+            }
+            Some(_) if left => format!("write a vector on both sides of {op}, ({s}, {s}) {op} {o}"),
+            Some(_) => format!("write a vector on both sides of {op}, {o} {op} ({s}, {s})"),
+        };
+        let want = want.map_or("a number".to_owned(), |t| self.decls.name(t));
+        let got = self.decls.name(&shown(wrong));
+        self.operand_mismatch(at, wrong, &want, &got, remedy)
+    }
+
+    /// D-TYPE-MISMATCH, the catalog's remedy: `wrong`, an operand of `op`,
+    /// is no integer (a bitwise operator, `%`, `~`, a shift's value).
+    pub(super) fn not_an_integer(&mut self, op: &str, wrong: &Typed) -> Reported {
+        let place = format!("operand of {op}");
+        let got = self.decls.name(&shown(wrong));
+        let d = self.catalog(
+            Code::TypeMismatch,
+            wrong.origin,
+            &[
+                ("want", "an integer"),
+                ("place", &place),
+                ("got", &got),
+                ("expr", self.text(wrong.origin)),
+            ],
+        );
+        self.report(d)
+    }
+
+    /// D-DIVIDE-BY-ZERO where `at` divides by `divisor`, a constant zero.
+    pub(super) fn divides_by_zero(&mut self, at: &At, divisor: &Typed) -> Option<Reported> {
+        let zero = matches!(divisor.kind, TKind::Const(v) if v.raw() == 0);
+        if !(matches!(at.op, SOp::Div | SOp::Rem) && zero) {
+            return None;
+        }
+        Some(self.division_by_zero(at))
+    }
+
+    pub(super) fn division_by_zero(&mut self, at: &At) -> Reported {
+        let d = self.catalog(
+            Code::DivideByZero,
+            at.whole,
+            &[("expr", self.text(at.whole))],
+        );
+        self.report(d)
+    }
+
+    /// D-UNION-EQUALITY at `at`, comparing union value `subject`.
+    pub(super) fn union_equality(&mut self, at: &At, subject: &Typed) -> Reported {
+        let s = self.text(subject.origin);
+        let test = if at.op == SOp::Ne {
+            format!("!({s} is .Variant)")
+        } else {
+            format!("{s} is .Variant")
+        };
+        let d = self.catalog(
+            Code::UnionEquality,
+            at.whole,
+            &[
+                ("expr", self.text(at.whole)),
+                ("ty", &self.decls.name(&subject.ty)),
+                ("op", &at.text),
+                ("test", &test),
+                ("subject", s),
+            ],
+        );
+        self.report(d)
+    }
+
+    /// D-LITERAL-RANGE at `at`: arithmetic on literals alone past 64 bits.
+    pub(super) fn literal_overflow(&mut self, at: ldh_ir::ast::Origin) -> Reported {
+        let d = self
+            .catalog_also(
+                Code::LiteralRange,
+                at,
+                &[
+                    ("value", self.text(at)),
+                    ("ty", "64 bits"),
+                    ("place", "literal arithmetic"),
+                ],
+            )
+            .with_remedy(
+                "use smaller values: arithmetic on literals alone is exact within 64 bits",
+            );
+        self.report(d)
+    }
+
+    /// D-LITERAL-RANGE at `at`: two saturating literals no 32-bit type
+    /// holds both of.
+    pub(super) fn saturating_range(&mut self, at: &At) -> Reported {
+        let d = self
+            .catalog_also(
+                Code::LiteralRange,
+                at.whole,
+                &[
+                    ("value", self.text(at.whole)),
+                    ("ty", "a 32-bit type"),
+                    ("place", "saturating literal arithmetic"),
+                ],
+            )
+            .with_remedy(
+                "use values one 32-bit type holds: literals alone saturate in the smallest type \
+                 holding both",
+            );
+        self.report(d)
+    }
+}
+
+/// The type a message names for `e`: a `Dir` made a unit `v2` keeps its
+/// own name.
+fn shown(e: &Typed) -> Type {
+    match &e.kind {
+        TKind::Convert {
+            conversion: Conversion::DirUnit,
+            ..
+        } => Type::Dir,
+        _ => e.ty.clone(),
+    }
+}
+
+/// Whether a cast distributes over `op` (mixed_types.rs ▸ leaves).
+fn distributes(op: ldh_tables::BinOp, fixed: bool) -> bool {
+    use ldh_tables::BinOp as B;
+    match op {
+        B::Add | B::Sub | B::Mul | B::BitAnd | B::BitOr | B::BitXor => true,
+        B::Div | B::Rem => !fixed,
+        _ => false,
+    }
+}
