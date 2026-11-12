@@ -112,6 +112,7 @@ mod rv31_fixes;
 mod rv31_probes;
 mod rv32_probes;
 mod rv33_probes;
+mod rv34_probes;
 mod rv3_probes;
 mod rv4_fixes;
 mod rv4_probes;
