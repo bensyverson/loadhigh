@@ -19,6 +19,7 @@ mod rv32;
 mod rv33;
 mod rv35;
 mod rv36;
+mod rv38;
 mod semantics;
 mod support;
 mod traces;
