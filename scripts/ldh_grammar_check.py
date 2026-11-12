@@ -42,7 +42,9 @@ inside any declaration (a raster too), is D-CALLABLE-NOT-TOP-LEVEL), the names f
 contextual keyword that begins a statement, an await or a button wait, written as a name
 there, is D-KEYWORD-AS-NAME, `anim = 3`; any other is D-SYNTAX, `unexpected X; expected
 Y`, positioned past the last character at the end of the input; rulings ▸ Twenty-third
-round 2 and 4), and these checks after the parse: a scene setting (`map`,
+round 2 and 4), and these checks after the parse: an operand of `??` that is an
+unparenthesized arithmetic, shift or bitwise expression is D-SYNTAX naming both readings
+(ldh_grammar_coalesce; rulings ▸ Fifty-first round 16); a scene setting (`map`,
 `hud`, `messages`, `sprites`, `voices`) inside an actor is D-SCENE-SETTING-IN-ACTOR (rulings ▸
 Twelfth round 19); `animtiles` frame lists of unequal length are
 D-ANIMTILES-UNEQUAL-LISTS (Twelfth round 26); two `asm` bodies or two `sprite`
@@ -59,7 +61,8 @@ Tests: scripts/test_ldh_grammar_*.py.
 The pieces live beside this file, one concern each: ldh_grammar_words (word lists, token
 names), ldh_grammar_errors, ldh_grammar_newline (the postlexer's rules), ldh_grammar_parser
 (building the parser), ldh_grammar_failure (naming a failed parse), ldh_grammar_tree (the
-post-parse checks) and ldh_grammar_blocks (Markdown fences). This file is the command line
+post-parse checks, with ldh_grammar_coalesce for `??`'s operands) and ldh_grammar_blocks
+(Markdown fences). This file is the command line
 and the one name every script and test imports: check_code, build_parser and the rest are
 re-exported here.
 """
@@ -86,7 +89,7 @@ def check_code(parser, code):
     tree, err = _parse(parser, code, "start")
     if err is not None:
         return err
-    return check_holes(parser, tree) or check_tree(tree)
+    return check_holes(parser, tree) or check_tree(tree, code=code)
 
 
 def check_holes(parser, tree, in_scene=False):
@@ -101,7 +104,7 @@ def check_holes(parser, tree, in_scene=False):
         hole, err = _parse(parser, text, "expr")
         if err is not None or not isinstance(hole, Tree):  # a lone name or number is a token
             return err
-        return check_holes(parser, hole, scene) or check_tree(hole, scene)
+        return check_holes(parser, hole, scene) or check_tree(hole, scene, text)
 
     return first_bad_hole(tree, parse_hole, in_scene)
 

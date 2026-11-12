@@ -114,7 +114,7 @@ def terminate(tokens, state=None):
                 and not _after_bare_button_set(*before):
             raise ReservedWordError(tok)
         if tok.type == "DOT" and not _touches_operand(prev, tok):
-            tok = Tok("LDOT", tok.value, tok.line, tok.column)
+            tok = Tok("LDOT", tok.value, tok.line, tok.column, tok.end, tok.start)
         if tok.type in ("_NL", "SEMI"):
             if opens_member and is_scene_decl_keyword(prev):
                 raise ReservedWordError(prev)  # `hud` alone: a name, since no declaration ends there

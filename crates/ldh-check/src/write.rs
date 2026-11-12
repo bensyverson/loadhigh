@@ -201,6 +201,8 @@ impl<'a> Checker<'a, '_> {
         for seg in &segs[..segs.len().saturating_sub(1)] {
             ty = match seg {
                 PlaceSeg::Field(f) => self.member_type(&ty, f.text),
+                // Not typed yet (leaf 5MZetN).
+                PlaceSeg::OptField(_) => Ty::Unknown,
                 PlaceSeg::Index(_) => match ty {
                     Ty::Array(t, _) | Ty::Ring(t, _) => *t,
                     _ => Ty::Unknown,
@@ -250,6 +252,12 @@ impl<'a> Checker<'a, '_> {
                         );
                     }
                     self.checked_member(&ty, *f)
+                }
+                // A write through a chain is not typed yet (leaf 5MZetN):
+                // Unknown from here on, with nothing reported.
+                PlaceSeg::OptField(_) => {
+                    write = false;
+                    Ty::Unknown
                 }
                 PlaceSeg::Index(e) => {
                     self.place_index(&ty, *e, text, place_start);

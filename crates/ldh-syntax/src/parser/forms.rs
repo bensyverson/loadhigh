@@ -58,13 +58,13 @@ fn label_spelling(p: &mut Parser) {
     p.bump();
 }
 
-/// `place: IDENT | place "." IDENT | place "[" expr "]"`.
+/// `place: IDENT | place "." IDENT | place QDOT IDENT | place "[" expr "]"`.
 pub(super) fn place(p: &mut Parser) {
     let cp = p.checkpoint();
     p.name();
     p.start_at(cp, N::Place);
     loop {
-        if p.eat_touching_dot() {
+        if p.eat_touching_dot() || p.eat(T::QuestionDot) {
             p.name();
         } else if p.eat(T::LBrack) {
             expr(p);

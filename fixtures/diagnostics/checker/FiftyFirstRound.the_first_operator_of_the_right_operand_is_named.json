@@ -1,0 +1,12 @@
+{
+  "source": "scripts/test_ldh_grammar_fifty_first.py",
+  "test": "FiftyFirstRound.test_the_first_operator_of_the_right_operand_is_named",
+  "code": "D-SYNTAX",
+  "line": 2,
+  "column": 14,
+  "contains": [
+    "(a ?? b) * 2 + c"
+  ],
+  "lacks": [],
+  "checker_message": "2:14: D-SYNTAX: unexpected `*`; expected parentheses, since ?? and * read two ways: a ?? (b * 2 + c) or (a ?? b) * 2 + c"
+}

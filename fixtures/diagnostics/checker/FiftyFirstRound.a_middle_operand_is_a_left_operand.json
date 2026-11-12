@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_fifty_first.py",
+  "test": "FiftyFirstRound.test_a_middle_operand_is_a_left_operand",
+  "code": "D-SYNTAX",
+  "line": 2,
+  "column": 18,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:18: D-SYNTAX: unexpected `??`; expected parentheses, since * and ?? read two ways: (b * 2) ?? c or b * (2 ?? c)"
+}

@@ -90,6 +90,8 @@ impl<'a> Checker<'a, '_> {
             Expr::Cast(c) => self.cast(c),
             Expr::Is(i) => self.is_test(i),
             Expr::Field(f) => self.field(f, f.0.text()),
+            Expr::OptField(f) => self.opt_field(f),
+            Expr::Coalesce(c) => self.coalesce(c),
             Expr::MapOf(m) => {
                 if let Some(Expr::Name(n)) = m.base() {
                     self.def_name(n);

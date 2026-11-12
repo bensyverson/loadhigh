@@ -70,17 +70,33 @@ class Mutants(unittest.TestCase):
     def test_the_sample_keeps_the_sources_themselves(self):
         cases = drift.sample(self.SOURCES, 10, seed=1)
         self.assertEqual(cases[:2], self.SOURCES)
-        self.assertEqual(len(cases), 12 + len(drift.CONDITION_STMTS))
+        self.assertEqual(len(cases), 12 + len(drift.CONDITION_STMTS) + len(drift.CHAIN_STMTS))
 
     def test_the_sample_holds_each_condition_statement_in_a_proc(self):
         """Chained conditions, `if let b` and `guard` (rulings ▸ Forty-seventh round 8, 9
         and 13), whole and half-written, where the random damage rarely lands."""
         cases = drift.sample([], 0, seed=1)
-        self.assertEqual(cases, [(f"condition#{i}", "proc p() {\n  " + s + "\n  y = 2\n}\n")
-                                 for i, s in enumerate(drift.CONDITION_STMTS)])
+        conditions = [c for c in cases if c[0].startswith("condition#")]
+        self.assertEqual(conditions, [(f"condition#{i}", "proc p() {\n  " + s + "\n  y = 2\n}\n")
+                                      for i, s in enumerate(drift.CONDITION_STMTS)])
         for stmt in ("if let b { x = 1 }", "if a, b { x = 1 }", "guard let b, b < 3 else { return }",
                      "if a, { x = 1 }", "guard let b { x = 1 }"):
             self.assertIn(stmt, drift.CONDITION_STMTS)
+
+    def test_the_sample_holds_each_chain_statement_in_a_proc(self):
+        """Optional chaining and `??` (rulings ▸ Fifty-first round 12 and 16), whole and
+        half-written, and `??` beside every operator it does or does not mix with."""
+        cases = drift.sample([], 0, seed=1)
+        chains = [c for c in cases if c[0].startswith("chain#")]
+        self.assertEqual(chains, [(f"chain#{i}", "proc p() {\n  " + s + "\n  y = 2\n}\n")
+                                  for i, s in enumerate(drift.CHAIN_STMTS)])
+        for stmt in ("x = b?.vx", "walkers[0]?.squashed = true", "b?.hist.push(3)",
+                     "x = a ?? b ?? c", "x = p?.hp ?? 0 + 1", "x = a + 1 ?? 0", "x = b?.(1)"):
+            self.assertIn(stmt, drift.CHAIN_STMTS)
+
+    def test_the_tokens_damage_takes_keep_chains_whole(self):
+        self.assertEqual([m.group() for m in drift._TOKEN.finditer("b?.vx ?? 0")],
+                         ["b", "?.", "vx", "??", "0"])
 
 
 class Verdict(unittest.TestCase):

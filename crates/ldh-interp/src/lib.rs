@@ -41,7 +41,7 @@ mod trace;
 mod trail;
 mod value;
 
-pub use error::{DebugCheck, Limit, RunError, Unsupported};
+pub use error::{DebugCheck, Limit, OPTIONAL_CHAIN, RunError, Unsupported};
 
 use ldh_check::CheckedProgram;
 use ldh_ir::{Button, Input, Poke, TraceRecord};

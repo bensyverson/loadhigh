@@ -220,6 +220,8 @@ impl<'a> Walker<'_, 'a> {
         for seg in segs {
             t = match seg {
                 PlaceSeg::Field(f) => self.member(&t, f.text),
+                // A chain's step is not typed yet (leaf 5MZetN).
+                PlaceSeg::OptField(_) => Ty::Unknown,
                 PlaceSeg::Index(_) => match t {
                     Ty::Array(e, _) | Ty::Ring(e, _) => *e,
                     _ => Ty::Unknown,

@@ -1,0 +1,12 @@
+{
+  "source": "scripts/test_ldh_grammar_fifty_first.py",
+  "test": "FiftyFirstRound.test_a_reserved_word_is_no_field_after_a_chain",
+  "code": null,
+  "line": null,
+  "column": null,
+  "contains": [
+    "map"
+  ],
+  "lacks": [],
+  "checker_message": "2:10: D-RESERVED-NAME: `map` is a reserved word; rename it"
+}

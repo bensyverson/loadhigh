@@ -26,7 +26,9 @@ enum Seg<'s> {
 fn steps_of<'s>(recv: &[PlaceSeg<'s>]) -> Vec<Seg<'s>> {
     recv.iter()
         .map(|s| match s {
-            PlaceSeg::Field(f) => Seg::Field(f.text),
+            // A ring call through a chain writes that ring (the
+            // optional-chaining design ▸ P12).
+            PlaceSeg::Field(f) | PlaceSeg::OptField(f) => Seg::Field(f.text),
             PlaceSeg::Index(_) => Seg::Index,
         })
         .collect()

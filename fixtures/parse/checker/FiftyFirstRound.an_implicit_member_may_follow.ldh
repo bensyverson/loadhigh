@@ -1,0 +1,3 @@
+proc p() {
+  d = b?.facing ?? .down
+}

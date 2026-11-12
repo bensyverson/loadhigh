@@ -194,7 +194,9 @@ let_stmt: "let" pattern (":" type)? "=" rhs ("else" block)?
 assign: place assign_op rhs
 rhs: expr | await_expr | spawn_expr
 assign_op: "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" | SAT_ADD_EQ | SAT_SUB_EQ
-place: IDENT | place "." IDENT | place "[" expr "]"
+// A write or a call through `?.` does nothing when the chain is none (rulings ▸ Fifty-first
+// round 12 and 16, the optional-chaining design ▸ P7).
+place: IDENT | place "." IDENT | place QDOT IDENT | place "[" expr "]"
 call_stmt: place "(" args? ")"
 if_stmt: "if" cond block ("else" "if" cond block)* ("else" block)?
 // The early exit: its bindings last to the end of the enclosing block, and its `else` must
@@ -265,8 +267,13 @@ pattern: "_" | path ("(" pattern ("," pattern)* ")")? | LDOT IDENT ("(" pattern 
 ?and_expr: not_expr | and_expr "&&" not_expr
 ?not_expr: "!" not_expr | cmp_expr
 // `is` takes a variant as a pattern names one, `.Fire` or `Action.Fire` (open question 35).
-?cmp_expr: range_expr | range_expr cmp_op range_expr | range_expr "is" (LDOT IDENT | IDENT "." IDENT)
+?cmp_expr: coal_expr | coal_expr cmp_op coal_expr | coal_expr "is" (LDOT IDENT | IDENT "." IDENT)
 cmp_op: "<" | "<=" | ">" | ">=" | "==" | "!="
+// `a ?? d`: a's value, or d when a is none; right-associative, so `a ?? b ?? c` is
+// `a ?? (b ?? c)` (rulings ▸ Fifty-first round 12 and 16, the optional-chaining design ▸
+// P1 (b)). An operand that is an unparenthesized arithmetic, shift or bitwise expression
+// reads two ways, and ldh_grammar_check.check_tree refuses it, showing both.
+?coal_expr: range_expr | range_expr "??" coal_expr
 ?range_expr: bit_expr | bit_expr (".." | "..=") bit_expr
 ?bit_expr: shift_expr | bit_expr ("&" | "^" | "|") shift_expr
 ?shift_expr: add_expr | shift_expr ("<<" | ">>") add_expr
@@ -275,6 +282,7 @@ cmp_op: "<" | "<=" | ">" | ">=" | "==" | "!="
 ?cast_expr: unary | unary ("as" | AS_BANG) type
 ?unary: ("-" | "~") unary | postfix
 ?postfix: primary | postfix "." IDENT | postfix "." "map" -> map_of | postfix "[" expr "]" | postfix "(" args? ")"
+        | postfix QDOT IDENT -> opt_field
         | button_field
 // After a button set (`held.`, `pressed.`, `released.`) comes a button name, `start` included
 // (rulings ▸ Twenty-third round 3); the other buttons are plain IDENTs. The grammar takes
@@ -335,6 +343,9 @@ COLOR: /#[0-9A-Fa-f]{3,6}/
 // Above IDENT, which the checker's lexer accepts in every state (whole words, below).
 REG.2: /(hl|de|bc|a|b|c|d|e|h|l)\b/
 AS_BANG.2: "as!"
+// Optional chaining, `b?.vx`: one token, and only before a name, so `Ball?` stays a type's
+// mark (rulings ▸ Fifty-first round 12; the optional-chaining design ▸ P1). No `?[`.
+QDOT: /\?\.(?=[A-Za-z_])/
 SAT_ADD_EQ.2: "+|="
 SAT_SUB_EQ.2: "-|="
 SAT_ADD.1: "+|"

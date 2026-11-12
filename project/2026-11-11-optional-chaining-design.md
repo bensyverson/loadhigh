@@ -31,6 +31,8 @@ Round 13 wrote the call example as `b?.hurt(1)`. In edition 1 an actor has no me
 - **(b) Same level as (a), but an arithmetic or bitwise operand of `??` must be parenthesized,** as `& ^ |` mixes must be today (02 ▸ Operators). `p?.hp ?? 0 + 1` is a syntax error that shows both readings.
 - **(c) Its own level, just above `&&`.** Then `p?.hp ?? 0 == 3` would be `p?.hp ?? (0 == 3)`, a type error.
 
+> **Correction (2026-11-11, leaf `5cLxUf`):** (b)'s "as `& ^ |` mixes must be today" was wrong. 02's "parenthesize mixes" is advice that no checker enforces (`return a & b | c` checks clean), so `??`'s refusal is the first of its kind. The ruling stands for `??`; whether `& ^ |` mixes should be refused too is [question 390](design/11-open-questions.md).
+
 **Recommendation: (b).** The comparison reading is the one people expect. The arithmetic one, `?? (0 + 1)`, surprises even Swift users, and LoadHigh already refuses a mix that reads two ways. The cost is parentheses in a rare spelling.
 
 ### P2. What a chain's result is, and when it is storable

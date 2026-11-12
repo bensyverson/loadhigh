@@ -83,6 +83,7 @@ const OPERATORS: &[(&str, TokenKind)] = {
         ("->", Arrow),
         ("&&", AmpAmp),
         ("||", PipePipe),
+        ("??", QuestionQuestion),
         ("..", DotDot),
         ("+=", PlusEq),
         ("-=", MinusEq),
@@ -185,6 +186,11 @@ impl Lexer<'_> {
                 TokenKind::Color
             }
             b'0'..=b'9' => self.number(),
+            // ldh.lark's QDOT, `/\?\.(?=[A-Za-z_])/`: only before a word.
+            b'?' if self.peek(1) == b'.' && is_word_start(self.peek(2)) => {
+                self.pos += 2;
+                TokenKind::QuestionDot
+            }
             b'.' if self.peek(1).is_ascii_digit() => {
                 self.pos += 1;
                 self.eat_while(|b| b.is_ascii_digit());

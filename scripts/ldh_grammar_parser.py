@@ -44,11 +44,13 @@ def build_parser(grammar_text=None, debug=False, strict=False):
                 self.state.text = getattr(self, "text", None)
             else:
                 self.state.prev = resume
-            toks = (Tok(t.type, str(t), t.line, t.column, t.end_pos) for t in stream)
+            toks = (Tok(t.type, str(t), t.line, t.column, t.end_pos, t.start_pos) for t in stream)
             for t in terminate(toks, self.state):
                 self.recent = self.recent[-2:] + [t]
                 self.history.append(t)
-                yield Token(t.type, t.value, line=t.line, column=t.column)
+                # Offsets too, so a tree's nodes know their text (ldh_grammar_coalesce).
+                yield Token(t.type, t.value, line=t.line, column=t.column,
+                            start_pos=t.start, end_pos=t.end)
 
     class LdhLark(Lark):
         # The postlexer's one look ahead reads the source text (PART_WORD), which Lark

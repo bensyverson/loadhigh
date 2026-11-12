@@ -193,6 +193,9 @@ impl<'a> Exec<'_, 'a> {
                 let r = self.spawn(kind, pool, s.args().collect(), env, base, at)?;
                 Ok(Val::Actor(r))
             }
+            Expr::OptField(_) | Expr::Coalesce(_) => {
+                Err(Unsupported::new(crate::error::OPTIONAL_CHAIN, at).into())
+            }
             _ => Err(Unsupported::new("an expression the interpreter does not run yet", at).into()),
         }
     }

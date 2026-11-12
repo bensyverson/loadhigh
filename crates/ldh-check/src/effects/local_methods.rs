@@ -168,7 +168,9 @@ impl<'a> Walker<'_, 'a> {
 
 fn step<'s>(s: &PlaceSeg<'s>) -> Step<'s> {
     match s {
-        PlaceSeg::Field(f) => Step::Field(f.text),
+        // Through a chain, a write still writes (the optional-chaining
+        // design ▸ P12).
+        PlaceSeg::Field(f) | PlaceSeg::OptField(f) => Step::Field(f.text),
         PlaceSeg::Index(_) => Step::Index,
     }
 }

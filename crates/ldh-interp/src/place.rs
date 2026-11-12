@@ -4,7 +4,7 @@
 use ldh_check::{Def, Resolution};
 use ldh_syntax::ast::{Place, PlaceSeg};
 
-use crate::error::{DebugCheck, R, Unsupported};
+use crate::error::{DebugCheck, OPTIONAL_CHAIN, R, Unsupported};
 use crate::exec::Exec;
 use crate::memory::OwnerId;
 use crate::trail::Env;
@@ -119,6 +119,9 @@ impl<'a> Exec<'_, 'a> {
     /// The place a written place names.
     pub fn place(&mut self, p: Place<'a>, env: &mut Env<'a>, base: usize) -> R<PlaceRef> {
         let at = p.0.text();
+        if p.is_chained() {
+            return Err(Unsupported::new(OPTIONAL_CHAIN, at).into());
+        }
         let name = p.base().map(|n| n.text).unwrap_or("");
         let res = self.res(p.0).cloned();
         let mut segs = p.segments().into_iter().peekable();
@@ -162,6 +165,7 @@ impl<'a> Exec<'_, 'a> {
                     let i = self.eval(e, env, base)?.int(at)?;
                     place.path.push(Seg::Index(i));
                 }
+                PlaceSeg::OptField(_) => return Err(Unsupported::new(OPTIONAL_CHAIN, at).into()),
             }
         }
         Ok(place)

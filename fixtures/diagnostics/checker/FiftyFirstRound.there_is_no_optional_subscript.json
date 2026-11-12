@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_fifty_first.py",
+  "test": "FiftyFirstRound.test_there_is_no_optional_subscript",
+  "code": "D-SYNTAX",
+  "line": null,
+  "column": null,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:8: D-SYNTAX: unexpected `?`; expected one of $END, AMPERSAND, AS, AS_BANG, AT, AXIS, CHOICE, CIRCUMFLEX"
+}

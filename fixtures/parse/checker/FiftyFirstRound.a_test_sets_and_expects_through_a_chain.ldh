@@ -1,0 +1,4 @@
+test t "x" {
+  set walkers[0]?.pos = (64, 120)
+  expect paddles[0]?.pos.y == 8
+}

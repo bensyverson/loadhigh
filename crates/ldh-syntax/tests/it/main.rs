@@ -5,6 +5,7 @@ mod brace_escapes;
 mod conditional_views;
 mod deep;
 mod drift;
+mod fifty_first_round;
 mod fixtures;
 mod forty_seventh_round;
 mod holes;

@@ -1,0 +1,10 @@
+{
+  "source": "scripts/test_ldh_grammar_fifty_first.py",
+  "test": "FiftyFirstRound.test_every_arithmetic_shift_and_bitwise_operator_is_refused",
+  "code": "D-SYNTAX",
+  "line": 2,
+  "column": 14,
+  "contains": [],
+  "lacks": [],
+  "checker_message": "2:14: D-SYNTAX: unexpected `-|`; expected parentheses, since ?? and -| read two ways: a ?? (b -| c) or (a ?? b) -| c"
+}

@@ -182,3 +182,7 @@ The entry of 2026-11-08 names heredocs holding `$`; in leaf `mPaBV2` `cat >> fil
 
 `crates/ldh-std/tests/it/design_blocks.rs` fails unless each std module's source equals its block in the design part, so a new checker refusal that touches std (leaf `Y9BjfP`: `0x11 << n`) means editing both, then re-freezing `fixtures/parse/design` on main (`uv run --no-cache scripts/freeze_fixtures.py syntax`). A brief that says "do not edit design blocks" must except these. `fixtures/parse/s4/*.ldh` are exact copies of `spikes/s4/*.ldh` the same way.
 
+## 2026-11-11 — A new grammar suite grows the fixtures; "parenthesize mixes" is not enforced
+
+`scripts/freeze_fixtures.py syntax` records every `check_code` call of every `scripts/test_ldh_grammar_*.py` suite as a fixture, so adding a suite adds fixtures (leaf `5cLxUf`: 23 parse programs and 35 checker cases) and fails `crates/ldh-syntax/tests/it/fixtures.rs` on its two hard-coded counts until they are raised; a refusal's Python message lists the terminals Lark expected, so a new terminal (`QDOT`) also rewrites an unrelated fixture's message. Separately, 02 ▸ Operators' "`& ^ |` … parenthesize mixes" reads like a rule and is advice: neither checker refuses `a & b | c`, and the optional-chaining design built on it as a rule (question 390). And `python -I scripts/ldh_grammar_check.py FILE` fails with `No module named 'ldh_grammar_blocks'`, since `-I` drops the script's folder from the path: run it without `-I`, as the docstring does.
+

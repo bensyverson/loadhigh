@@ -1,0 +1,3 @@
+proc p() {
+  walkers[0]?.squashed = true
+}

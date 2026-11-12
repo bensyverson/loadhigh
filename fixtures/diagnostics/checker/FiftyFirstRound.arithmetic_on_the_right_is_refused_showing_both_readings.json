@@ -1,0 +1,13 @@
+{
+  "source": "scripts/test_ldh_grammar_fifty_first.py",
+  "test": "FiftyFirstRound.test_arithmetic_on_the_right_is_refused_showing_both_readings",
+  "code": "D-SYNTAX",
+  "line": 2,
+  "column": 18,
+  "contains": [
+    "p?.hp ?? (0 + 1)",
+    "(p?.hp ?? 0) + 1"
+  ],
+  "lacks": [],
+  "checker_message": "2:18: D-SYNTAX: unexpected `+`; expected parentheses, since ?? and + read two ways: p?.hp ?? (0 + 1) or (p?.hp ?? 0) + 1"
+}

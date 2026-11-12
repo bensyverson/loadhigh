@@ -11,6 +11,10 @@ use super::node::{Element, Node};
 #[derive(Clone, Copy)]
 pub enum PlaceSeg<'a> {
     Field(Name<'a>),
+    /// `?.name`: a field reached through an optional; a write or call
+    /// through it does nothing when the optional is none (rulings ▸
+    /// Fifty-first round 12, the optional-chaining design ▸ P7).
+    OptField(Name<'a>),
     Index(Expr<'a>),
 }
 
@@ -19,22 +23,32 @@ impl<'a> Place<'a> {
         self.0.words().next()
     }
 
+    /// Whether a `?.` stands in it: a write or call through it is skipped
+    /// when that optional is none.
+    pub fn is_chained(&self) -> bool {
+        self.0.has_token(TokenKind::QuestionDot)
+    }
+
     pub fn segments(&self) -> Vec<PlaceSeg<'a>> {
         let mut out = Vec::new();
-        let mut after_dot = false;
+        let mut after_dot = None;
         let mut seen_base = false;
         for el in self.0.elements() {
             match el {
-                Element::Token(t) if t.kind == TokenKind::Dot => after_dot = true,
+                Element::Token(t) if matches!(t.kind, TokenKind::Dot | TokenKind::QuestionDot) => {
+                    after_dot = Some(t.kind);
+                }
                 Element::Token(t) if t.kind == TokenKind::Ident => {
-                    if after_dot {
-                        out.push(PlaceSeg::Field(Name {
-                            text: t.text(self.0.source),
-                            token: t,
-                        }));
+                    let name = Name {
+                        text: t.text(self.0.source),
+                        token: t,
+                    };
+                    match after_dot.take() {
+                        Some(TokenKind::QuestionDot) => out.push(PlaceSeg::OptField(name)),
+                        Some(_) => out.push(PlaceSeg::Field(name)),
+                        None => {}
                     }
                     seen_base = true;
-                    after_dot = false;
                 }
                 Element::Node(n) if seen_base => {
                     if let Some(e) = Expr::cast(n) {

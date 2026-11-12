@@ -1,0 +1,3 @@
+proc p() {
+  if let y = paddles[0]?.pos.y { x = y }
+}

@@ -42,6 +42,11 @@ pub enum TokenKind {
     Arrow,
     FatArrow,
     Question,
+    /// `?.`, optional chaining; lexed only before a word, so `Ball?` stays
+    /// a type's mark (rulings ▸ Fifty-first round 12).
+    QuestionDot,
+    /// `??`, the default operator.
+    QuestionQuestion,
     Eq,
     EqEq,
     Neq,
@@ -126,6 +131,7 @@ impl TokenKind {
                 | DotDotDot
                 | SatAdd
                 | SatSub
+                | QuestionQuestion
                 | Comma
                 | LParen
                 | LBrack

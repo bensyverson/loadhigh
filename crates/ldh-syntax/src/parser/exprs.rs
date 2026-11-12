@@ -5,6 +5,7 @@
 use ldh_diag::{Code, Diagnostic};
 
 use super::Parser;
+use super::coalesce::{Ops, coal_expr};
 use super::conditional::{Conditional, conditional, if_expr};
 use super::forms::{args_paren, ty};
 use super::items::node;
@@ -93,26 +94,28 @@ fn logic_spelling(p: &mut Parser, op: &str) {
     p.bump();
 }
 
-/// A left-associative level: `sub (op sub)*`.
-fn binary(p: &mut Parser, ops: &[T], words: &[(&str, &str)], sub: fn(&mut Parser)) {
+/// A left-associative level: `sub (op sub)*`. Gives the operators it and
+/// its operands took outside any bracket, for `??` (coalesce.rs).
+fn binary(p: &mut Parser, ops: &[T], words: &[(&str, &str)], sub: fn(&mut Parser) -> Ops) -> Ops {
     let cp = p.checkpoint();
-    sub(p);
+    let mut seen = sub(p);
     loop {
         let at_op = p.kind().is_some_and(|k| ops.contains(&k));
         let word = words.iter().find(|(w, _)| p.at_word(w));
         if (at_op || word.is_some()) && !p.wrap_fits(cp) {
-            return;
+            return seen;
         }
         if at_op {
             p.start_at(cp, N::BinExpr);
+            seen.add(p.cur_range());
             p.bump();
         } else if let Some((_, op)) = word {
             p.start_at(cp, N::BinExpr);
             logic_spelling(p, op);
         } else {
-            return;
+            return seen;
         }
-        sub(p);
+        seen = seen.then(sub(p));
         p.finish();
     }
 }
@@ -121,11 +124,11 @@ pub(super) fn or_expr(p: &mut Parser) {
     binary(p, &[T::PipePipe], &[("or", "||")], and_expr);
 }
 
-fn and_expr(p: &mut Parser) {
-    binary(p, &[T::AmpAmp], &[("and", "&&")], not_expr);
+fn and_expr(p: &mut Parser) -> Ops {
+    binary(p, &[T::AmpAmp], &[("and", "&&")], not_expr)
 }
 
-fn not_expr(p: &mut Parser) {
+fn not_expr(p: &mut Parser) -> Ops {
     let spelled_not = p.at_word("not") && !p.nth_term(1) && starts_operand(p.nth(1), p.nth_text(1));
     if p.at(T::Bang) || spelled_not {
         p.nest(|p| {
@@ -141,6 +144,7 @@ fn not_expr(p: &mut Parser) {
     } else {
         cmp_expr(p);
     }
+    Ops::default()
 }
 
 fn starts_operand(kind: Option<T>, text: &str) -> bool {
@@ -163,17 +167,17 @@ fn starts_operand(kind: Option<T>, text: &str) -> bool {
     }
 }
 
-/// Non-associative: `range (cmp_op range)?` or `range is IDENT`.
+/// Non-associative: `coal (cmp_op coal)?` or `coal is IDENT`.
 fn cmp_expr(p: &mut Parser) {
     let cp = p.checkpoint();
-    range_expr(p);
+    coal_expr(p);
     if matches!(
         p.kind(),
         Some(T::Lt | T::Le | T::Gt | T::Ge | T::EqEq | T::Neq)
     ) {
         p.start_at(cp, N::BinExpr);
         p.bump();
-        range_expr(p);
+        coal_expr(p);
         p.finish();
     } else if p.at_word("is") {
         // `x is .Fire` or `x is Action.Fire`; a bare `x is Fire` is
@@ -201,35 +205,39 @@ fn cmp_expr(p: &mut Parser) {
     }
 }
 
-fn range_expr(p: &mut Parser) {
+/// `bit (.. bit)?`; the arithmetic operators it holds, none for a range,
+/// whose operators `??` does not mix with (coalesce.rs).
+pub(super) fn range_expr(p: &mut Parser) -> Ops {
     let cp = p.checkpoint();
-    bit_expr(p);
+    let ops = bit_expr(p);
     // `...` was reported where it was lexed (D-RANGE-SPELLING): read as `..=`.
     if matches!(p.kind(), Some(T::DotDot | T::DotDotEq | T::DotDotDot)) {
         p.start_at(cp, N::BinExpr);
         p.bump();
         bit_expr(p);
         p.finish();
+        return Ops::default();
     }
+    ops
 }
 
-fn bit_expr(p: &mut Parser) {
-    binary(p, &[T::Amp, T::Caret, T::Pipe], &[], shift_expr);
+fn bit_expr(p: &mut Parser) -> Ops {
+    binary(p, &[T::Amp, T::Caret, T::Pipe], &[], shift_expr)
 }
 
-fn shift_expr(p: &mut Parser) {
-    binary(p, &[T::Shl, T::Shr], &[], add_expr);
+fn shift_expr(p: &mut Parser) -> Ops {
+    binary(p, &[T::Shl, T::Shr], &[], add_expr)
 }
 
-fn add_expr(p: &mut Parser) {
-    binary(p, &[T::Plus, T::Minus, T::SatAdd, T::SatSub], &[], mul_expr);
+fn add_expr(p: &mut Parser) -> Ops {
+    binary(p, &[T::Plus, T::Minus, T::SatAdd, T::SatSub], &[], mul_expr)
 }
 
-fn mul_expr(p: &mut Parser) {
-    binary(p, &[T::Star, T::Slash, T::Percent], &[], cast_expr);
+fn mul_expr(p: &mut Parser) -> Ops {
+    binary(p, &[T::Star, T::Slash, T::Percent], &[], cast_expr)
 }
 
-fn cast_expr(p: &mut Parser) {
+fn cast_expr(p: &mut Parser) -> Ops {
     let cp = p.checkpoint();
     unary(p);
     if p.at_word("as") || p.at(T::AsBang) {
@@ -238,6 +246,7 @@ fn cast_expr(p: &mut Parser) {
         ty(p);
         p.finish();
     }
+    Ops::default()
 }
 
 fn unary(p: &mut Parser) {
@@ -264,7 +273,10 @@ fn postfix(p: &mut Parser) {
     loop {
         let start_button =
             std::mem::take(&mut button_set) && p.nth_text(1) == "start" && !p.nth_term(1);
-        let link = matches!(p.kind(), Some(T::Dot | T::LBrack | T::LParen));
+        let link = matches!(
+            p.kind(),
+            Some(T::Dot | T::LBrack | T::LParen | T::QuestionDot)
+        );
         if link && !p.wrap_fits(cp) {
             return;
         }
@@ -282,6 +294,13 @@ fn postfix(p: &mut Parser) {
                 } else {
                     p.name();
                 }
+                true
+            }
+            // `b?.vx`: optional chaining (rulings ▸ Fifty-first round 12).
+            Some(T::QuestionDot) => {
+                p.start_at(cp, N::OptFieldExpr);
+                p.bump();
+                p.name();
                 true
             }
             Some(T::LBrack) => {

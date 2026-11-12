@@ -20,6 +20,7 @@
 //! one error and the rest of the file is still parsed.
 
 mod assets;
+mod coalesce;
 mod condition;
 mod conditional;
 mod depth;

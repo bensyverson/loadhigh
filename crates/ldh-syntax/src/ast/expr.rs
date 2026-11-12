@@ -14,6 +14,11 @@ views! {
     CastExpr = CastExpr;
     IsExpr = IsExpr;
     FieldExpr = FieldExpr;
+    /// `b?.vx`: a field reached through an optional, skipped when it is
+    /// none (rulings ▸ Fifty-first round 12).
+    OptFieldExpr = OptFieldExpr;
+    /// `a ?? d`: `a`'s value, or `d` when `a` is none.
+    CoalesceExpr = CoalesceExpr;
     MapOf = MapOf;
     IndexExpr = IndexExpr;
     CallExpr = CallExpr;
@@ -46,6 +51,8 @@ pub enum Expr<'a> {
     Cast(CastExpr<'a>),
     Is(IsExpr<'a>),
     Field(FieldExpr<'a>),
+    OptField(OptFieldExpr<'a>),
+    Coalesce(CoalesceExpr<'a>),
     MapOf(MapOf<'a>),
     Index(IndexExpr<'a>),
     Call(CallExpr<'a>),
@@ -71,6 +78,8 @@ impl<'a> Expr<'a> {
             N::CastExpr => Expr::Cast(CastExpr(n)),
             N::IsExpr => Expr::Is(IsExpr(n)),
             N::FieldExpr => Expr::Field(FieldExpr(n)),
+            N::OptFieldExpr => Expr::OptField(OptFieldExpr(n)),
+            N::CoalesceExpr => Expr::Coalesce(CoalesceExpr(n)),
             N::MapOf => Expr::MapOf(MapOf(n)),
             N::IndexExpr => Expr::Index(IndexExpr(n)),
             N::CallExpr => Expr::Call(CallExpr(n)),
@@ -96,6 +105,8 @@ impl<'a> Expr<'a> {
             Expr::Cast(e) => e.0,
             Expr::Is(e) => e.0,
             Expr::Field(e) => e.0,
+            Expr::OptField(e) => e.0,
+            Expr::Coalesce(e) => e.0,
             Expr::MapOf(e) => e.0,
             Expr::Index(e) => e.0,
             Expr::Call(e) => e.0,
@@ -117,11 +128,11 @@ pub fn exprs_of<'a>(n: Node<'a>) -> impl Iterator<Item = Expr<'a>> + 'a {
     n.children().filter_map(Expr::cast)
 }
 
-fn nth_expr(n: Node<'_>, i: usize) -> Option<Expr<'_>> {
+pub(super) fn nth_expr(n: Node<'_>, i: usize) -> Option<Expr<'_>> {
     exprs_of(n).nth(i)
 }
 
-fn last_word(n: Node<'_>) -> Option<Name<'_>> {
+pub(super) fn last_word(n: Node<'_>) -> Option<Name<'_>> {
     n.words().last()
 }
 

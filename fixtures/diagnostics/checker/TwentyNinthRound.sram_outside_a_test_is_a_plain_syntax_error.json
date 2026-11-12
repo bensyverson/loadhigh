@@ -6,5 +6,5 @@
   "column": null,
   "contains": [],
   "lacks": [],
-  "checker_message": "2:8: D-SYNTAX: unexpected `\"x.sav\"`; expected one of COMMA, DOT, EQUAL, LPAR, LSQB, RPAR, SAT_ADD_EQ, SAT_SUB_EQ"
+  "checker_message": "2:8: D-SYNTAX: unexpected `\"x.sav\"`; expected one of COMMA, DOT, EQUAL, LPAR, LSQB, QDOT, RPAR, SAT_ADD_EQ"
 }

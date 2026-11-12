@@ -32,7 +32,9 @@ impl Scope<'_, '_> {
             .segments()
             .iter()
             .map(|s| match s {
-                PlaceSeg::Field(f) => Step::Field(f.text),
+                // A write through a chain is a write (the optional-chaining
+                // design ▸ P12).
+                PlaceSeg::Field(f) | PlaceSeg::OptField(f) => Step::Field(f.text),
                 PlaceSeg::Index(_) => Step::Index,
             })
             .collect();

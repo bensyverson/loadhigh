@@ -54,6 +54,12 @@ impl Unsupported {
     }
 }
 
+/// What [`Unsupported`] names for `b?.vx`, `a ?? d` and a write or call
+/// through a chain (rulings ▸ Fifty-first round 12 to 16), which ldh-syntax
+/// parses and this interpreter does not run yet.
+pub const OPTIONAL_CHAIN: &str =
+    "optional chaining, ?. or ?? (not run yet: leaf 8vsKcW; typed by leaf 5MZetN)";
+
 /// A program the interpreter cannot run to the end without guessing or
 /// exhausting the host: an input the checker should refuse and does not
 /// yet (leaf 1RMWGH), or one of the interpreter's own bounds.

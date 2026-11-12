@@ -130,6 +130,12 @@ pub enum NodeKind {
     CastExpr,
     IsExpr,
     FieldExpr,
+    /// `b?.vx`: a field reached through an optional, skipped when it is
+    /// none (rulings ▸ Fifty-first round 12).
+    OptFieldExpr,
+    /// `a ?? d`: `a`'s value, or `d` when `a` is none (rulings ▸ Fifty-first
+    /// round 12 and 16).
+    CoalesceExpr,
     MapOf,
     IndexExpr,
     CallExpr,

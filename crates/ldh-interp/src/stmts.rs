@@ -134,6 +134,9 @@ impl<'a> Exec<'_, 'a> {
     fn call_stmt(&mut self, c: CallStmt<'a>, env: &mut Env<'a>, base: usize) -> R<Flow<'a>> {
         let at = c.0.text();
         let callee = self.need(c.callee(), at)?;
+        if callee.is_chained() {
+            return Err(Unsupported::new(crate::error::OPTIONAL_CHAIN, at).into());
+        }
         let name = callee.base().map(|n| n.text).unwrap_or("");
         let args: Vec<_> = c.args().collect();
         self.deeper(crate::depth::CALL_WEIGHT, at)?;

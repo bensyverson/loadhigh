@@ -5,6 +5,7 @@
 //! submodules and re-exported here.
 
 mod array_rule;
+mod chain;
 mod condition;
 mod decl;
 mod expr;
@@ -24,9 +25,10 @@ pub use decl::{
     Variant, VoicesDecl,
 };
 pub use expr::{
-    Arg, ArrayRule, AwaitExpr, BinExpr, BinOp, CallExpr, CastExpr, CastKind, Expr, FieldExpr,
-    IfExpr, ImplicitMember, IndexExpr, IsExpr, ListExpr, LitKind, Literal, MapOf, NameRef,
-    ParenExpr, Pattern, Place, SceneMap, SpawnExpr, TupleExpr, TypeRef, UnOp, UnaryExpr, exprs_of,
+    Arg, ArrayRule, AwaitExpr, BinExpr, BinOp, CallExpr, CastExpr, CastKind, CoalesceExpr, Expr,
+    FieldExpr, IfExpr, ImplicitMember, IndexExpr, IsExpr, ListExpr, LitKind, Literal, MapOf,
+    NameRef, OptFieldExpr, ParenExpr, Pattern, Place, SceneMap, SpawnExpr, TupleExpr, TypeRef,
+    UnOp, UnaryExpr, exprs_of,
 };
 pub use forms::{PatternShape, PlaceSeg, TypeShape};
 pub use node::{Element, Node};

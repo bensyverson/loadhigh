@@ -15,7 +15,8 @@ its quotes; default N=2000, seed 1), and for each program with a template
 hole, copies whose first hole holds a body only a post-parse check judges
 (HOLE_BODIES: bare `map`, refused outside a scene's body), copies with the
 brace escapes `\\{` and `\\}` around and inside the first hole and in the first
-string with no brace (BRACE_ESCAPES, BRACE_TEXT), asks
+string with no brace (BRACE_ESCAPES, BRACE_TEXT), fixed programs for conditions
+and for optional chaining and `??` (CONDITION_STMTS, CHAIN_STMTS), asks
 ldh_grammar_check.check_code whether each is accepted, writes the sample as
 JSON lines, and runs `cargo test -p ldh-syntax --test it -- --ignored drift::`
 on it, which fails listing each program the two parsers judge differently.
@@ -57,7 +58,7 @@ LEFT_TO_CHECK = ("D-PATTERN-MISSING-PAYLOAD",)
 
 # Roughly the language's tokens: raw strings, strings, words and numbers,
 # two- and three-character operators, then any other single character.
-_TOKEN = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\w+|\.\.=|<<=|>>=|[-+]\|=|[-+]\||[=!<>]=|=>|->|&&|\|\||<<|>>|\.\.|\S')
+_TOKEN = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\w+|\.\.=|<<=|>>=|[-+]\|=|[-+]\||[=!<>]=|=>|->|&&|\|\||<<|>>|\.\.|\?\?|\?\.|\S')
 
 # Words and symbols a replacement may write.
 _JUNK = ["}", "{", "(", ")", "else", "with", "=", ",", "and", "if", "let", "var", "spawn", "await",
@@ -66,7 +67,8 @@ _JUNK = ["}", "{", "(", ")", "else", "with", "=", ",", "and", "if", "let", "var"
          "part", "part x (a)", "from \"f.png\"", "seamless", "fade", "seamless fade 4",
          "for", "in", "..", "..=", ":", "[for i in 0..2: i]", "for i in",
          "voices", "all", "voices all", "voices wave, noise",
-         "raster", "raster road", "raster road scroll.x { lines 0..8: 0 }"]
+         "raster", "raster road", "raster road scroll.x { lines 0..8: 0 }",
+         "?.", "?.x", "??", "?? 0", "?? 0 + 1", "+ 1 ??"]
 
 # What a damaged template hole (rulings ▸ Forty-second round 5) may gain: braces, a
 # format's colon, operators, words, a stray escape, and whole holes, among them holes
@@ -171,7 +173,7 @@ def sample(sources, n, seed):
     """The sources themselves, their hole bodies and brace escapes, the condition
     programs, then n mutants of the sources."""
     return (list(sources) + hole_bodies(sources) + brace_escapes(sources) + conditions()
-            + mutants(sources, n, seed))
+            + chains() + mutants(sources, n, seed))
 
 
 # Conditions (rulings ▸ Forty-seventh round 8, 9 and 13): `if let b`, chains, `guard`,
@@ -203,6 +205,34 @@ def conditions():
     """Each of CONDITION_STMTS as the first statement of a proc."""
     return [(f"condition#{i}", "proc p() {\n  " + s + "\n  y = 2\n}\n")
             for i, s in enumerate(CONDITION_STMTS)]
+
+
+# Optional chaining and `??` (rulings ▸ Fifty-first round 12 and 16; the optional-chaining
+# design ▸ P1), whole and half-written, each the statement before `y = 2` in a proc. `??`
+# stands beside every operator it does and does not mix with: an arithmetic, shift or
+# bitwise operand unparenthesized on either side is refused after the Python checker's
+# parse (ldh_grammar_coalesce) and during the Rust parser's, so these are where the two
+# could part.
+_MIXED = ("+", "-", "+|", "-|", "*", "/", "%", "<<", ">>", "&", "^", "|")
+CHAIN_STMTS = [
+    "x = b?.vx", "x = bs[0]?.pos.y", "x = a?.target?.hp", "x = b?.hist.pop()",
+    "b?.hist.push(3)", "walkers[0]?.squashed = true", "w?.hp -= 1", "b?.pos.x +|= 2",
+    "if let y = paddles[0]?.pos.y { x = y }", "x = b ?.vx", "x = a ?? b ?? c",
+    "x = p?.hp ?? 0 == 3", "x = a ?? 0..3", "x = p?.hp ?? (0 + 1)", "x = (p?.hp ?? 0) + 1",
+    "x = x ?? 0 as u8", "x = x ?? -1", "x = x ?? ~1", "d = b?.facing ?? .down", "x = a ??\n    0",
+    "x = !a ?? b", "x = a ?? b && c", "x = a ?? b is .Fire", "x = f(a ?? b, c)", "x = [a ?? b]",
+    'text "{b?.hp ?? 0}" at (0, 0)', 'text "{b?.hp ?? 0 + 1}" at (0, 0)',
+    "x = p?.hp ?? 0 + 1", "x = a + 1 ?? 0", "x = a ?? b * 2 + c", "x = a ?? b * 2 ?? c",
+    "x = b?.(1)", "x = b?.[0]", "x = b?.", "x = b?[0]", "x = b?. vx", "x = b?.map", "x = ?? a",
+    "x = a ??", "x = a ?? ?? b", "x = a\n  ?? b", "b?. = 1", "b?.x?.y = 1", "b?.x(1)?.y = 2",
+    "&b?.x", "f(&b?.x)", "x = a ?.. b",
+] + [f"x = a ?? b {op} c" for op in _MIXED] + [f"x = b {op} c ?? a" for op in _MIXED]
+
+
+def chains():
+    """Each of CHAIN_STMTS as the first statement of a proc."""
+    return [(f"chain#{i}", "proc p() {\n  " + s + "\n  y = 2\n}\n")
+            for i, s in enumerate(CHAIN_STMTS)]
 
 
 # Hole bodies that parse and that only a post-parse check judges: bare `map` is refused

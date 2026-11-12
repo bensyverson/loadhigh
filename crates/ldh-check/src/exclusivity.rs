@@ -249,7 +249,7 @@ impl<'a> Checker<'a, '_> {
             let mut out = vec![p.base()?.text.to_owned()];
             for s in p.segments() {
                 out.push(match s {
-                    PlaceSeg::Field(f) => f.text.to_owned(),
+                    PlaceSeg::Field(f) | PlaceSeg::OptField(f) => f.text.to_owned(),
                     PlaceSeg::Index(e) => index_step(Some(e)),
                 });
             }

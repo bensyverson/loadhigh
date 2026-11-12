@@ -50,7 +50,7 @@ SCENE_DECL_WORDS = {
 # banner of slashes.
 PART_WORD = re.compile(r"(?:\s+|//[^\n]*(?:\n|\Z))*+part(?![A-Za-z0-9_])")
 CONTINUES_AFTER = frozenset(
-    """+ - * / % & | ^ << >> && || == != < <= > >= .. ..= +| -| , ( [ { = += -= *= /= %=
+    """+ - * / % & | ^ << >> && || == != < <= > >= .. ..= +| -| ?? , ( [ { = += -= *= /= %=
     &= |= ^= <<= >>= +|= -|= => -> else with finally""".split()
 )
 # Lark names the anonymous "ring" terminal of ldh.lark's `type` rule RING. The
@@ -74,6 +74,7 @@ class Tok:
     line: int
     column: int
     end: int = None  # the offset just past the token in the source, where known
+    start: int = None  # the offset of its first character, where known
 
 
 # Reserved words that continue the statement on the line before, as in Go (02 ▸ Lexical rules).
