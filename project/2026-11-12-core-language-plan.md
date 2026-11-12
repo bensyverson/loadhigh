@@ -48,7 +48,7 @@ By the end of the plan, a typing rule cannot be skipped by any syntactic positio
 
 ## Questions for Ben
 
-1. **Unknown as poison** (part 12 ▸ Typing). 03 ▸ Inference rule 4 lets the checker type what it cannot model as Unknown, which then accepts anything. The design reads Unknown as legal only after a diagnostic, and makes a construct the elaborator cannot type a checker defect, surfaced in tests and debug builds. Rule 4's aim, no confident wrong error, stays. Recommended. It is a reading of a ruled rule, so it needs Ben's yes.
+1. **Unknown as poison** (part 12 ▸ Typing). 03 ▸ Inference rule 4 lets the checker type what it cannot model as Unknown, which then accepts anything. The design reads Unknown as legal only after a diagnostic, and makes a construct the elaborator cannot type a checker defect, surfaced in tests and debug builds. Rule 4's aim, no confident wrong error, stays. Recommended. **Ruled yes (rulings ▸ Fifty-eighth round, 2026-11-12):** program error, checker error, or an expression too indirect to type, which is its own diagnostic; never a silent Unknown.
 
 ## Tasks
 
