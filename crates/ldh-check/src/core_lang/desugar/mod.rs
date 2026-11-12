@@ -143,6 +143,13 @@ impl<'a> Desugarer<'a, '_> {
         super::scope::hides_declaration(&self.scopes, self.syms, self.owner, name)
     }
 
+    /// Whether bare `name`, read as a value (or as a field read's base),
+    /// means something nearer than a top-level constant
+    /// (core_lang/scope.rs ▸ hides_value).
+    pub fn hides_constant(&self, name: &str, field_base: bool) -> bool {
+        super::scope::hides_value(&self.scopes, self.syms, self.owner, name, field_base)
+    }
+
     /// `code` over `start..end` with 08's first wording, naming the item.
     pub fn report(&mut self, code: Code, start: usize, end: usize, args: &[(&str, &str)]) {
         let d = Diagnostic::from_catalog(code, self.parse.span(start, end), args)

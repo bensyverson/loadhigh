@@ -102,13 +102,16 @@ impl<'a> Desugarer<'a, '_> {
         let else_block = Some(self.block(l.else_block(), l.0));
         // As a guard's, the binder escapes into the rest of the block.
         self.bind_pattern(&pattern);
+        // The guard carries the statement's CST link; its one clause is a
+        // hidden copy, so no two Core nodes write one side-table entry.
+        let clause = self.hidden(l.0, Hidden::Copy).with_sugar(Sugar::LetElse);
         out.push(Stmt {
             kind: StmtKind::Guard {
                 clauses: vec![Clause::Let {
                     pattern,
                     value,
                     unwrap_in_place: false,
-                    origin,
+                    origin: clause,
                 }],
                 else_block,
             },

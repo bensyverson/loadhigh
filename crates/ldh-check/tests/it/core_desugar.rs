@@ -164,6 +164,32 @@ fn an_effectful_right_side_runs_before_the_chain_is_tested() {
     );
 }
 
+/// A call statement through a chain does nothing when a link is none
+/// (03:41), as a write does: one core `if` with a clause per link, the
+/// call on the last link's hidden local (review rv43 M4).
+#[test]
+fn a_call_statement_through_a_chain_is_an_if_let() {
+    let src = format!(
+        "actor Box 8x8 {{\n  q: ring<u8, 4>\n  wait 1\n}}\n{BALL}var bx: Box? = none\nproc f() {{\n  bx?.q.push(1)\n}}\n"
+    );
+    assert_eq!(
+        body(&src, "proc f"),
+        "proc f() {\n  if  -- CallStmt \"bx?.q.push(1)\" from chain-write\n  | let «%0 | hidden temporary \"bx\" from chain-write» = «bx | hidden copy \"bx\" from chain-write» [hidden copy \"bx\" from chain-write] {\n    ««%0.q.push | Place \"bx?.q.push\" from chain-write»(1) | hidden copy \"bx?.q.push(1)\" from chain-write»  -- hidden copy \"bx?.q.push(1)\" from chain-write\n  }\n}\n"
+    );
+}
+
+/// A test's `set` through a chain, as the corpus's
+/// `set walkers[0]?.squashed = true` (fixtures/programs/plat.ldh:208), is
+/// the `if let` of a chain write around the `set`.
+#[test]
+fn a_tests_set_through_two_links_is_an_if_let() {
+    let src = format!("{BALL}test T1 \"t\" {{\n  set b?.next?.hp = 3\n}}\n");
+    assert_eq!(
+        body(&src, "test T1"),
+        "test T1 {\n  if  -- TestStmt \"set b?.next?.hp = 3\" from chain-write\n  | let «%0 | hidden temporary \"b\" from chain-write» = «b | hidden copy \"b\" from chain-write» [hidden copy \"b\" from chain-write], let «%1 | hidden temporary \"b?.next\" from chain-write» = «%0.next | hidden copy \"b?.next\" from chain-write» [hidden copy \"b?.next\" from chain-write] {\n    set «%1.hp | Place \"b?.next?.hp\" from chain-write» = 3  -- hidden copy \"set b?.next?.hp = 3\" from chain-write\n  }\n}\n"
+    );
+}
+
 #[test]
 fn rand_and_a_rings_pop_run_before_the_chain_is_tested() {
     // Rulings ▸ Fifty-sixth round 1: the random stream and the ring change
@@ -218,10 +244,12 @@ fn if_let_name_unwraps_in_place() {
 
 #[test]
 fn let_else_is_a_one_clause_guard() {
+    // The clause is a hidden copy of the statement, whose CST link the
+    // guard carries (review rv43: the two shared it).
     let src = format!("{BALL}proc f() {{\n  let c = b else {{\n    return\n  }}\n  kill c\n}}\n");
     assert_eq!(
         body(&src, "proc f"),
-        "proc f() {\n  guard let c = b [LetStmt \"let c = b else {…\" from let-else] else {  -- LetStmt \"let c = b else {…\" from let-else\n    return  -- ReturnStmt \"return\"\n  }\n  kill c  -- KillStmt \"kill c\"\n}\n"
+        "proc f() {\n  guard let c = b [hidden copy \"let c = b else {…\" from let-else] else {  -- LetStmt \"let c = b else {…\" from let-else\n    return  -- ReturnStmt \"return\"\n  }\n  kill c  -- KillStmt \"kill c\"\n}\n"
     );
 }
 

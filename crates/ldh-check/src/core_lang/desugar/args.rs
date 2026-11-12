@@ -62,6 +62,17 @@ impl<'a> Desugarer<'a, '_> {
         self.call(n, callee, sig, args)
     }
 
+    /// A call whose callee's parameters are not known here, its arguments
+    /// as written.
+    pub(super) fn written_call(
+        &mut self,
+        n: Node<'a>,
+        callee: Callee<'a>,
+        args: &[SArg<'a>],
+    ) -> Call<'a> {
+        self.call(n, callee, None, args)
+    }
+
     fn call(
         &mut self,
         n: Node<'a>,

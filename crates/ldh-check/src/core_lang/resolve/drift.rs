@@ -1,8 +1,11 @@
 //! The desugarer's scope decisions, checked against the resolver's: it
-//! inlines an untyped top-level `let` and puts a call's arguments in
-//! parameter order only where no local or owner's field hides the name,
-//! asked of its own scope stack (scope.rs). Each disagreement is drift, a
-//! desugarer bug the corpus test fails on.
+//! inlines an untyped top-level `let` only where nothing nearer hides the
+//! name (a local, an owner's field, and, read bare as a value in an actor,
+//! a root `Actor` field), and puts a call's arguments in parameter order
+//! only where no local or owner's field hides the callee, asked of its own
+//! scope stack (scope.rs). Each disagreement is drift, a desugarer bug the
+//! corpus test fails on. The effectful-right-side decisions (assign.rs ▸
+//! effectful) are not checked here.
 
 use ldh_ir::ast::Origin;
 
@@ -22,12 +25,18 @@ impl<'a> Resolver<'a, '_> {
             .push(format!("{}:{}: {why}", at.file, at.start));
     }
 
-    /// A constant's use the desugarer inlined: the name must mean the
-    /// constant here. Recorded as today's checker records the name.
-    pub fn constant(&mut self, origin: Origin) {
+    /// A constant's use the desugarer inlined, read as a value or as a
+    /// field read's base: the name must mean the constant there (an actor's
+    /// root field hides it as a value only). Recorded as today's checker
+    /// records the name.
+    pub fn constant(&mut self, origin: Origin, field_base: bool) {
         let source = self.parse.source();
         let name = &source[origin.span.start as usize..origin.span.end as usize];
-        let res = self.value_res(name);
+        let res = if field_base {
+            self.field_base_res(name)
+        } else {
+            self.value_res(name)
+        };
         if res != Res::Item(Def::Const) {
             self.drift(origin, "inlined a constant its name does not mean here");
         }

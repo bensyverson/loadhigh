@@ -11,7 +11,8 @@ mod stmt;
 mod words;
 
 use super::decl::{Owner, Program};
-use super::expr::{Expr, Name, Place};
+use super::expr::{Expr, Name};
+use super::place::Place;
 use super::stmt::{Block, Local, Pattern};
 use super::ty::{AnimIx, CallableId, FieldIx, LocalSlot, MemberIx, Type, VariantIx};
 

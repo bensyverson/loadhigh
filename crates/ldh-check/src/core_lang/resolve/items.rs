@@ -16,6 +16,7 @@ impl<'a> Resolver<'a, '_> {
         self.scopes.clear();
         self.scopes.push();
         self.temps.clear();
+        self.temp_roots.clear();
         self.next_slot = 0;
         self.owner = OwnerCtx::None;
         self.label.clear();

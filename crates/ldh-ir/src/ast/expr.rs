@@ -1,4 +1,4 @@
-//! Expressions and places (design part 12 ▸ The core language,
+//! Expressions (design part 12 ▸ The core language,
 //! Expressions; ▸ The typed AST 2 to 5).
 //!
 //! Children are owned (`Box`, `Vec`), not arena ids: the tree is built once
@@ -9,6 +9,7 @@
 use ldh_tables::{BinOp, SatOp, Scalar, Value};
 
 use super::origin::Origin;
+use super::place::Place;
 use super::ty::{
     AssetId, CallableId, FieldIx, GlobalId, KindId, LocalSlot, MemberIx, ParamIx, PoolId, RecordId,
     RowIx, SceneId, TableId, Type, UnionId, VariantIx,
@@ -319,9 +320,9 @@ pub enum Callee {
 }
 
 /// A `ring<T, N>` method (03 ▸ Types). `pop` and `push` and `clear` mutate
-/// the ring; `top` and `size` only read. Whether a `pop` as the whole of
-/// a right side runs first, as a `proc` call does (`Sugar::EffectfulRight`),
-/// is not yet ruled (review rv42 M5).
+/// the ring; `top` and `size` only read. A `pop` as the whole of a right
+/// side (`q.pop() ?? d` too) runs first, as a `proc` call does
+/// (`Sugar::EffectfulRight`; rulings ▸ Fifty-sixth round 1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RingOp {
     /// `push(v)`, no value.
@@ -477,24 +478,4 @@ pub enum MenuOption {
 pub enum Axis {
     Horizontal,
     Vertical,
-}
-
-/// A place: what an assignment writes and `&p` passes.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Place {
-    pub ty: Type,
-    pub origin: Origin,
-    pub kind: PlaceKind,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum PlaceKind {
-    /// A local, parameter, owner field, global or `camera`.
-    Name(Name),
-    /// A field of a record or vector held in a place.
-    Field { base: Box<Place>, field: FieldIx },
-    /// An element of an array or ring held in a place.
-    Index { base: Box<Place>, index: Box<Expr> },
-    /// A field of the actor a reference names (`foe.hp`).
-    ActorField { actor: Box<Expr>, field: FieldIx },
 }

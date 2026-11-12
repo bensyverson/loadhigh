@@ -95,12 +95,8 @@ pub fn bx(e: Expr) -> Box<Expr> {
     Box::new(e)
 }
 
-pub fn place(ty: Type, kind: PlaceKind) -> Place {
-    Place {
-        ty,
-        origin: at(),
-        kind,
-    }
+pub fn place(ty: Type, base: PlaceBase) -> Place {
+    Place::base(ty, at(), base)
 }
 
 pub fn st(kind: StmtKind) -> Stmt {

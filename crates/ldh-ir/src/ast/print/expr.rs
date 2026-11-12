@@ -6,8 +6,9 @@ use super::Printer;
 use super::words::{button, conversion_word};
 use crate::ast::expr::{
     Arg, Axis, ButtonSet, Call, Callee, DefaultOf, Expr, ExprKind, FadeDirection, MenuOption,
-    MenuSource, Operands, Place, PlaceKind, Spawn, Speed, TemplatePart, UnaryOp, Vector, Wait,
+    MenuSource, Operands, Spawn, Speed, TemplatePart, UnaryOp, Vector, Wait,
 };
+use crate::ast::place::{Place, PlaceBase, PlaceSeg};
 use crate::ast::stmt::{Pattern, PatternKind};
 use crate::ast::ty::Type;
 
@@ -336,26 +337,30 @@ impl Printer<'_> {
     }
 
     pub(super) fn write_place(&self, place: &Place) -> String {
-        match &place.kind {
-            PlaceKind::Name(n) => self.name(n),
-            PlaceKind::Field { base, field } => {
-                format!(
-                    "{}.{}",
-                    self.write_place(base),
-                    self.field(&base.ty, *field)
-                )
-            }
-            PlaceKind::Index { base, index } => {
-                format!("{}[{}]", self.write_place(base), self.write_expr(index))
-            }
-            PlaceKind::ActorField { actor, field } => {
+        let mut out = match &place.base {
+            PlaceBase::Name(n) => self.name(n),
+            PlaceBase::ActorField { actor, field } => {
                 format!(
                     "{}.{}",
                     self.write_expr(actor),
                     self.field(&actor.ty, *field)
                 )
             }
+        };
+        for s in &place.segs {
+            match s {
+                PlaceSeg::Field { base_ty, field } => {
+                    out.push('.');
+                    out.push_str(&self.field(base_ty, *field));
+                }
+                PlaceSeg::Index { index, .. } => {
+                    out.push('[');
+                    out.push_str(&self.write_expr(index));
+                    out.push(']');
+                }
+            }
         }
+        out
     }
 
     pub(super) fn write_pattern(&self, pattern: &Pattern) -> String {

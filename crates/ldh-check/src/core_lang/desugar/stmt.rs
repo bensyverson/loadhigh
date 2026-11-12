@@ -52,6 +52,9 @@ impl<'a> Desugarer<'a, '_> {
             SStmt::Assign(a) => return self.assign(a, out),
             SStmt::Var(v) => self.var_stmt(v),
             SStmt::Call(c) => match c.callee() {
+                Some(p) if p.is_chained() => {
+                    return self.chain_call(n, p, &c.args().collect::<Vec<_>>(), out);
+                }
                 Some(p) => StmtKind::Call(self.place_call(n, p, &c.args().collect::<Vec<_>>())),
                 None => self.form(n),
             },
@@ -97,6 +100,7 @@ impl<'a> Desugarer<'a, '_> {
                 let else_block = sp.else_block().map(|b| self.block(Some(b), n));
                 StmtKind::Spawn { spawn, else_block }
             }
+            SStmt::Other(SKind::Test, n) => return self.test_stmt(n, out),
             SStmt::Other(k, n) => self.other_stmt(k, n),
         };
         let origin = match kind {
@@ -330,22 +334,31 @@ impl<'a> Desugarer<'a, '_> {
                 StmtKind::Suspend { names, body }
             }
             SKind::Allow => StmtKind::AllowTear(self.block(n.children().find_map(SBlock::cast), n)),
-            SKind::Test => self.test_stmt(n),
             _ => self.form(n),
         }
     }
 
-    /// A test statement: `set place = e` as a place and a value, the rest
-    /// as forms.
-    fn test_stmt(&mut self, n: Node<'a>) -> StmtKind<'a> {
+    /// A test statement: `set place = e` as a place and a value (through a
+    /// chain, the `if let` of a chain write), the rest as forms.
+    fn test_stmt(&mut self, n: Node<'a>, out: &mut Vec<Stmt<'a>>) {
         let place = n.child(NodeKind::Place).map(ldh_syntax::ast::Place);
-        match place {
-            Some(p) if n.words().next().is_some_and(|w| w.text == "set") => StmtKind::Set {
-                place: self.place(p),
-                value: n.children().find_map(SExpr::cast).map(|e| self.expr(e)),
-            },
+        let kind = match place {
+            Some(p) if n.words().next().is_some_and(|w| w.text == "set") => {
+                let value = n.children().find_map(SExpr::cast);
+                if p.is_chained() {
+                    return self.chain_set(n, p, value, out);
+                }
+                StmtKind::Set {
+                    place: self.place(p),
+                    value: value.map(|e| self.expr(e)),
+                }
+            }
             _ => self.form(n),
-        }
+        };
+        out.push(Stmt {
+            kind,
+            origin: self.at(n),
+        });
     }
 
     /// `wait n`, `wait until c`, `wait press b`, `wait release b`.

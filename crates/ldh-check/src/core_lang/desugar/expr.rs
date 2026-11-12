@@ -21,7 +21,7 @@ impl<'a> Desugarer<'a, '_> {
         self.depth += 1;
         let out = match e {
             SExpr::Literal(l) => self.literal(l),
-            SExpr::Name(n) => self.name_ref(n),
+            SExpr::Name(n) => self.name_ref(n, false),
             SExpr::Binary(b) => self.binary(b),
             SExpr::Paren(p) => self.opt_expr(p.inner(), p.0),
             SExpr::Call(c) => self.call_expr(c),
@@ -68,10 +68,12 @@ impl<'a> Desugarer<'a, '_> {
     }
 
     /// A name; an untyped top-level `let`'s value at its use, unless a
-    /// local or an owner's field of that name hides it (part 12 ▸ The sugar
-    /// table: the use keeps its own origin, so messages name it).
+    /// local, an owner's field or (read as a value in an actor) a root
+    /// `Actor` field of that name hides it (part 12 ▸ The sugar table: the
+    /// use keeps its own origin, so messages name it). `field_base`: it is
+    /// the base of a field read, which an actor's root field does not hide.
     #[inline(never)]
-    fn name_ref(&mut self, n: NameRef<'a>) -> Expr<'a> {
+    fn name_ref(&mut self, n: NameRef<'a>, field_base: bool) -> Expr<'a> {
         let origin = self.at(n.0);
         let Some(name) = n.name() else {
             return Expr::new(ExprKind::Missing, origin);
@@ -79,7 +81,7 @@ impl<'a> Desugarer<'a, '_> {
         let constant = self.constants.get(name.text).copied();
         let origin = origin.with_sugar(Sugar::Constant);
         match constant {
-            _ if self.hidden_by_local(name.text) => {
+            _ if self.hides_constant(name.text, field_base) => {
                 Expr::new(ExprKind::Name(name.text), self.at(n.0))
             }
             Some(Constant::Int(v)) => Expr::new(ExprKind::Folded(v), origin),
@@ -141,9 +143,14 @@ impl<'a> Desugarer<'a, '_> {
             },
             SExpr::Cast(c) => ExprKind::Cast(c.kind(), self.boxed(c.operand(), n), c.ty()),
             SExpr::Is(i) => self.is_expr(i),
-            SExpr::Field(f) => match f.name() {
-                Some(m) => ExprKind::Field(self.boxed(f.base(), n), Ident::of(m)),
-                None => ExprKind::Missing,
+            SExpr::Field(f) => match (f.name(), f.base()) {
+                // Bare, as members.rs ▸ field reads it; a parenthesized
+                // name is a value.
+                (Some(m), Some(SExpr::Name(b))) => {
+                    ExprKind::Field(Box::new(self.name_ref(b, true)), Ident::of(m))
+                }
+                (Some(m), base) => ExprKind::Field(self.boxed(base, n), Ident::of(m)),
+                (None, _) => ExprKind::Missing,
             },
             SExpr::OptField(f) => match f.name() {
                 Some(m) => ExprKind::OptField(self.boxed(f.base(), n), Ident::of(m)),

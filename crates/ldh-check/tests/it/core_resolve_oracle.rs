@@ -39,7 +39,19 @@ fn corpus() -> Vec<(String, String)> {
     ]
     .into_iter()
     .flat_map(sources_in)
+    .chain(extra_inputs())
     .collect()
+}
+
+/// Forms the corpus lacks, checked here as corpus programs are: a write
+/// and a compound write through a chain with a declared base (review rv43
+/// M3), and the `?.` statements desugared as a chain write is (M4).
+fn extra_inputs() -> Vec<(String, String)> {
+    let chain = "actor B 8x8 {\n  m: B? = none\n  hp: u8 = 0\n  q: ring<u8, 4>\n  \
+                 loop { yield }\n}\nvar b: B? = none\nproc f(p: B?) {\n  b?.hp = 1\n  \
+                 b?.m?.hp += 2\n  p?.m?.hp = 3\n  b?.q.push(1)\n  p?.m?.q.push(2)\n}\n\
+                 test T1 \"t\" {\n  set b?.hp = 3\n  set b?.m?.hp = 4\n}\n";
+    vec![("extra/chain_writes.ldh".to_owned(), chain.to_owned())]
 }
 
 /// The byte ranges of `parse`'s items whose bodies the Core does not hold
@@ -121,6 +133,11 @@ fn the_resolver_agrees_with_todays_resolutions_on_every_corpus_program() {
     let mut shared = 0;
     for (name, src) in corpus() {
         let parses = [ldh_syntax::check(&name, &src)];
+        if name.starts_with("extra/") {
+            assert!(parses[0].errors().is_empty(), "{:?}", parses[0].errors());
+            let today = ldh_check::check(&parses).diagnostics;
+            assert!(today.is_empty(), "{name}: {today:?}");
+        }
         let outside = outside_core(&parses[0]);
         let old = ldh_check::check(&parses).program.resolutions;
         let new = resolved(&parses);

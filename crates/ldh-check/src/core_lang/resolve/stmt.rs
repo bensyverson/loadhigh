@@ -7,7 +7,7 @@
 use ldh_diag::Code;
 
 use super::super::stmt::{ArmBody, Block, Clause, Pattern, PatternKind, Stmt, StmtKind, WaitFor};
-use super::super::tree::{Ident, Wait};
+use super::super::tree::{ExprKind, Ident, Wait};
 use super::{LocalKind, Res, Resolver};
 
 impl<'a> Resolver<'a, '_> {
@@ -200,14 +200,29 @@ impl<'a> Resolver<'a, '_> {
                     ..
                 } => {
                     self.opt_expr(value.as_ref());
+                    if let (PatternKind::Temp(t), Some(v)) = (&pattern.kind, value) {
+                        self.temp_root(*t, v);
+                    }
                     self.bind_pattern(pattern, decl);
                 }
                 Clause::Let {
                     pattern,
+                    value,
                     origin,
                     unwrap_in_place: true,
-                    ..
-                } => self.unwrap(pattern, *origin, decl),
+                } => {
+                    // The hidden value `NAME` of `let NAME = NAME`: resolved
+                    // as the name it copies, before the binder narrows it;
+                    // hidden, so it writes no table entry and reports
+                    // nothing the clause does not.
+                    if let Some(v) = value
+                        && let ExprKind::Name(n) = v.kind
+                    {
+                        let res = self.value_res(n);
+                        self.record(n, v.origin, res);
+                    }
+                    self.unwrap(pattern, *origin, decl)
+                }
             }
         }
     }

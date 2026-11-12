@@ -7,7 +7,9 @@
 //! operation on it wraps in the type 04 §6 gives the result (review rv29
 //! F2), so `let S: u8 = Z + 10` with `Z: u8 = 250` is 4. A `let` whose
 //! whole value is a fixed-point zero is 0 too, for D-DIVIDE-BY-ZERO
-//! (review rv29 F6). A value behind a `fn` call, or anything else,
+//! (review rv29 F6), and stays fixed-point: a constant folded from it is a
+//! fixed-point value, never an integer literal (review rv43 M2), so
+//! `let C = A + 1` with `A = 0.0` is 1.0. A value behind a `fn` call, or anything else,
 //! is not followed (leaf `ei6pny` evaluates constants at check time). A
 //! `let` of a constant cycle has no value here; the cycle is const_cycles.rs's
 //! one D-RECURSION, and nothing loops on it. Indexed once per program,
@@ -36,6 +38,9 @@ struct Value {
     ty: Option<IntTy>,
     /// An operation in it overflowed its typed result (question 401).
     overflow: bool,
+    /// A fixed-point value, whole, folded from a fixed-point zero: `v` is
+    /// its value, and it is no integer (review rv43 M2).
+    fixed: bool,
 }
 
 impl Value {
@@ -44,6 +49,14 @@ impl Value {
             v,
             ty: None,
             overflow: false,
+            fixed: false,
+        }
+    }
+
+    fn fixed(v: i64) -> Value {
+        Value {
+            fixed: true,
+            ..Value::lit(v)
         }
     }
 
@@ -74,6 +87,7 @@ fn typed(v: i64, t: Ty) -> Option<Value> {
             v: wrap(v, t),
             ty: Some(t),
             overflow: false,
+            fixed: false,
         }),
         _ => None,
     }
@@ -97,7 +111,8 @@ struct Maps<'a> {
     /// integer literal.
     literal: std::collections::HashSet<&'a str>,
     /// The untyped `let`s of one fixed-point literal, each that literal at
-    /// each use (question 380 (a); review rv37 F1).
+    /// each use (question 380 (a); review rv37 F1), and those folded from
+    /// a fixed-point zero, fixed-point values (review rv43 M2).
     fixed: std::collections::HashSet<&'a str>,
 }
 
@@ -112,11 +127,13 @@ impl ConstValues<'_> {
         if !self.maps.literal.contains(name) {
             return None;
         }
-        self.value(name).filter(|v| v.ty.is_none()).map(|v| v.v)
+        self.value(name)
+            .filter(|v| v.ty.is_none() && !v.fixed)
+            .map(|v| v.v)
     }
 
     /// Whether `name` is an untyped top-level `let` of one fixed-point
-    /// literal.
+    /// literal, or folded from a fixed-point zero.
     pub(crate) fn fixed_literal(&self, name: &str) -> bool {
         self.maps.fixed.contains(name)
     }
@@ -140,13 +157,17 @@ fn fold<'a>(
         Expr::Unary(u) if u.op() == Some(UnOp::Neg) => {
             let x = fold(u.operand()?, name, depth + 1)?;
             // A typed negation's result type is not folded here.
-            x.ty.is_none().then(|| x.v.checked_neg().map(Value::lit))?
+            let v = x.ty.is_none().then(|| x.v.checked_neg())??;
+            Some(Value { v, ..x })
         }
         Expr::Unary(u) if u.op() == Some(UnOp::BitNot) => {
             // Exact on a literal (a declared type flips it within that
             // type, let_value's wrap: Fifty-second round 8), in its type
-            // on a typed value.
+            // on a typed value; no fixed-point value has bits to flip.
             let x = fold(u.operand()?, name, depth + 1)?;
+            if x.fixed {
+                return None;
+            }
             match x.ty {
                 None => Some(Value::lit(!x.v)),
                 Some(t) => typed(!x.v, Ty::Int(t)),
@@ -157,6 +178,9 @@ fn fold<'a>(
             let op = b.op()?;
             let x = fold(b.lhs()?, name, depth + 1)?;
             let y = fold(b.rhs()?, name, depth + 1)?;
+            if x.fixed || y.fixed {
+                return fixed_op(op, x, y);
+            }
             match op {
                 BinOp::Shl | BinOp::Shr => {
                     let left = op == BinOp::Shl;
@@ -202,6 +226,7 @@ fn fold<'a>(
                                 v: exact.clamp(it.min(), it.max()),
                                 ty: Some(it),
                                 overflow: x.overflow || y.overflow,
+                                fixed: false,
                             })
                         }
                         (t, _) => {
@@ -220,6 +245,24 @@ fn fold<'a>(
     }
 }
 
+/// `x op y` where either is a fixed-point value and neither has an integer
+/// type: a fixed-point literal's arithmetic, kept only while it is exact in
+/// whole numbers (`+`, `-`, `*`, and a `/` that divides evenly). None for
+/// any other, which is no constant here.
+fn fixed_op(op: BinOp, x: Value, y: Value) -> Option<Value> {
+    if x.ty.is_some() || y.ty.is_some() {
+        return None;
+    }
+    let v = match op {
+        BinOp::Add => x.v.checked_add(y.v)?,
+        BinOp::Sub => x.v.checked_sub(y.v)?,
+        BinOp::Mul => x.v.checked_mul(y.v)?,
+        BinOp::Div if y.v != 0 && x.v.checked_rem(y.v)? == 0 => x.v / y.v,
+        _ => return None,
+    };
+    Some(Value::fixed(v))
+}
+
 /// The operands `x` and `y` of `b`, a literal `~` beside a typed partner
 /// flipped within the partner's type, as the checker types it
 /// (complement.rs ▸ complement_partners; 04 §6, Revision 84).
@@ -234,21 +277,24 @@ fn partner_flipped(b: ldh_syntax::ast::BinExpr<'_>, x: Value, y: Value) -> (Valu
 
 /// The value of top-level `let` `init`, declared with `written` (its
 /// type's text, if any), given its reads' values: wrapped in a declared
-/// integer type, and 0 for a fixed-point zero.
+/// integer type, and the fixed-point 0 for a fixed-point zero.
 fn let_value<'a>(
     init: Expr<'a>,
     written: Option<&str>,
     name: &dyn Fn(NameRef<'a>) -> Option<Value>,
 ) -> Option<Value> {
     if matches!(literal(init, false), Some(Lit::Fixed(0, _))) {
-        return Some(Value::lit(0));
+        return Some(Value::fixed(0));
     }
     let v = fold(init, name, 0)?;
     match written.and_then(int_named) {
+        // A fixed-point value is no integer to wrap.
+        Some(_) if v.fixed => None,
         Some(t) => Some(Value {
             v: wrap(v.v, t),
             ty: Some(t),
             overflow: v.overflow,
+            fixed: false,
         }),
         None => Some(v),
     }
@@ -337,20 +383,16 @@ pub(crate) fn index(files: &[Parse]) -> ConstValues<'_> {
             }
         }
     }
-    let fixed = lets
+    // An untyped `let` is fixed-point if it is one fixed-point literal or
+    // folds from a fixed-point zero, else a candidate integer literal.
+    let (fixed, literal) = lets
         .iter()
-        .filter(|(name, init)| {
-            !types.contains_key(*name) && matches!(literal(**init, false), Some(Lit::Fixed(..)))
-        })
+        .filter(|(name, _)| !types.contains_key(*name))
         .map(|(name, _)| *name)
-        .collect();
-    let literal = lets
-        .iter()
-        .filter(|(name, init)| {
-            !types.contains_key(*name) && !matches!(literal(**init, false), Some(Lit::Fixed(..)))
-        })
-        .map(|(name, _)| *name)
-        .collect();
+        .partition(|name| {
+            matches!(literal(lets[name], false), Some(Lit::Fixed(..)))
+                || values.get(name).is_some_and(|v| v.fixed)
+        });
     ConstValues {
         maps: Box::new(Maps {
             values,

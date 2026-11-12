@@ -22,7 +22,7 @@ fn calls_tell_their_callee_apart_and_reference_defaults() {
         Type::U8,
     );
     assert_eq!(show(&add), "fn add(x, default(add.b))");
-    let hp = place(Type::U8, PlaceKind::Name(Name::OwnerField(FieldIx(0))));
+    let hp = place(Type::U8, PlaceBase::Name(Name::OwnerField(FieldIx(0))));
     let hurt = call(
         Callee::Proc(CallableId(1)),
         vec![Arg::Inout(hp)],
@@ -254,40 +254,30 @@ fn every_wait_under_await() {
 
 #[test]
 fn every_place_kind() {
-    let n = place(Type::U16, PlaceKind::Name(Name::Local(LocalSlot(1))));
+    let n = place(Type::U16, PlaceBase::Name(Name::Local(LocalSlot(1))));
     assert_eq!(show_place(&n), "n");
-    let v = place(Type::V2, PlaceKind::Name(Name::Local(LocalSlot(4))));
-    let vx = place(
-        Type::FX,
-        PlaceKind::Field {
-            base: Box::new(v),
-            field: FieldIx(0),
-        },
-    );
+    let v = place(Type::V2, PlaceBase::Name(Name::Local(LocalSlot(4))));
+    let vx = v.field(FieldIx(0), Type::FX);
     assert_eq!(show_place(&vx), "v.x");
+    assert_eq!(
+        vx.segs,
+        [PlaceSeg::Field {
+            base_ty: Type::V2,
+            field: FieldIx(0)
+        }]
+    );
     let grid_place = place(
         Type::Array(Box::new(Type::Record(RecordId(0))), 4),
-        PlaceKind::Name(Name::Global(GlobalId(1))),
+        PlaceBase::Name(Name::Global(GlobalId(1))),
     );
-    let element = place(
-        Type::Record(RecordId(0)),
-        PlaceKind::Index {
-            base: Box::new(grid_place),
-            index: bx(i()),
-        },
-    );
+    let element = grid_place.index(i(), Type::Record(RecordId(0)));
     assert_eq!(show_place(&element), "grid[i]");
-    let hp = place(
-        Type::U8,
-        PlaceKind::Field {
-            base: Box::new(element),
-            field: FieldIx(0),
-        },
-    );
+    let hp = element.field(FieldIx(0), Type::U8);
     assert_eq!(show_place(&hp), "grid[i].hp");
+    assert_eq!(hp.ty, Type::U8);
     let through = place(
         Type::U8,
-        PlaceKind::ActorField {
+        PlaceBase::ActorField {
             actor: bx(f()),
             field: FieldIx(0),
         },
@@ -301,7 +291,7 @@ fn ring_methods_take_the_receiver_place_first() {
     let q = || {
         Arg::Inout(place(
             ring.clone(),
-            PlaceKind::Name(Name::OwnerField(FieldIx(0))),
+            PlaceBase::Name(Name::OwnerField(FieldIx(0))),
         ))
     };
     let maybe = Type::Optional(Box::new(Type::U8));

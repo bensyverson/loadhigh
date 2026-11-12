@@ -81,6 +81,28 @@ impl<'a> Resolver<'a, '_> {
         self.temps.insert(t, slot);
     }
 
+    /// Notes what the written name a hidden local's `value` reads through
+    /// resolves to, as an assignable place's base (names.rs ▸ place_res):
+    /// a chain write's first link reads `b`, each later one the link
+    /// before, so the write place's root is `b`'s.
+    pub fn temp_root(&mut self, t: Temp, value: &super::super::tree::Expr<'a>) {
+        use super::super::tree::ExprKind;
+        let mut at = value;
+        while let ExprKind::Field(x, _) | ExprKind::OptField(x, _) | ExprKind::Index(x, _) =
+            &at.kind
+        {
+            at = &**x;
+        }
+        let root = match at.kind {
+            ExprKind::Name(n) => Some(self.place_res(n)),
+            ExprKind::Temp(u) => self.temp_roots.get(&u).copied(),
+            _ => None,
+        };
+        if let Some(r) = root {
+            self.temp_roots.insert(t, r);
+        }
+    }
+
     /// A hidden local's read: its slot. A read before its binding is a
     /// desugarer bug, kept as drift.
     pub fn temp(&mut self, t: Temp, origin: ldh_ir::ast::Origin) {

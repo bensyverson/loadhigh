@@ -26,7 +26,7 @@ fn grid() -> Expr {
 }
 
 fn n_place() -> Place {
-    place(Type::U16, PlaceKind::Name(Name::Local(LocalSlot(1))))
+    place(Type::U16, PlaceBase::Name(Name::Local(LocalSlot(1))))
 }
 
 #[test]

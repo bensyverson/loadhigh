@@ -69,9 +69,9 @@ impl Res {
             Res::ActorField => Resolution::ActorField,
             Res::SelfActor | Res::Builtin => Resolution::Builtin,
             Res::Item(d) => Resolution::Item(d),
-            // A hidden local has no CST name, even where the desugarer
-            // gave a place through it the CST place's origin (a write
-            // through a chain).
+            // A hidden local has no CST name; a place through one with
+            // the CST place's origin (a write through a chain) records
+            // its written root instead (expr.rs ▸ place).
             Res::Temp(_) | Res::Unknown => return None,
         })
     }
@@ -142,6 +142,10 @@ pub(crate) struct Resolver<'a, 's> {
     pub owner: OwnerCtx<'a>,
     pub scopes: Scopes<'a, Local>,
     pub temps: HashMap<Temp, Slot>,
+    /// What the written name a hidden local reads through resolves to,
+    /// for a link of a chain write: `b` of `b?.hp = 1` (bind.rs ▸
+    /// temp_root).
+    pub temp_roots: HashMap<Temp, Res>,
     pub next_slot: u32,
     /// Slots a guard's binders take again when rebound after its `else`.
     pub reuse: std::collections::VecDeque<Slot>,
@@ -166,6 +170,7 @@ pub(crate) fn resolve<'a>(
             owner: OwnerCtx::None,
             scopes: Scopes::default(),
             temps: HashMap::new(),
+            temp_roots: HashMap::new(),
             next_slot: 0,
             reuse: Default::default(),
             constants: &constants,

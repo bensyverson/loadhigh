@@ -26,6 +26,7 @@
 mod decl;
 mod expr;
 mod origin;
+mod place;
 mod print;
 mod stmt;
 mod ty;
@@ -39,10 +40,11 @@ pub use decl::{
 };
 pub use expr::{
     Arg, Axis, BinaryOp, Builtin, BuiltinValue, ButtonSet, Call, Callee, Cast, Check, Conversion,
-    DefaultOf, Expr, ExprKind, FadeDirection, Menu, MenuOption, MenuSource, Name, Operands, Place,
-    PlaceKind, RingOp, Spawn, SpawnArg, Speed, TemplatePart, UnaryOp, Vector, Wait, WrapOp,
+    DefaultOf, Expr, ExprKind, FadeDirection, Menu, MenuOption, MenuSource, Name, Operands, RingOp,
+    Spawn, SpawnArg, Speed, TemplatePart, UnaryOp, Vector, Wait, WrapOp,
 };
 pub use origin::{CstKey, CstKind, FileId, Hidden, Link, Origin, Span, Sugar};
+pub use place::{Place, PlaceBase, PlaceSeg};
 pub use print::{Printer, Scope};
 pub use stmt::{
     Arm, Binder, Block, Body, Clause, ForSource, KillTarget, Layer, Local, Mask, Music, Mutability,

@@ -1,10 +1,10 @@
 //! The scope rules the desugarer and the resolver share: one stack of
 //! scopes, and the order in which a bare name finds what it names (design
-//! part 12 ▸ The typed AST, guarantee 3). The desugarer asks only whether a
-//! local or an owner's field hides a declaration, since argument ordering
-//! and constant inlining depend on that; the resolver asks everything. One
+//! part 12 ▸ The typed AST, guarantee 3). The desugarer asks only whether
+//! something nearer hides a declaration, since argument ordering and
+//! constant inlining depend on that; the resolver asks everything. One
 //! module, so the two cannot disagree on a rule; resolve/drift.rs checks
-//! that they agree on every decision the desugarer made.
+//! that they agree on constant inlining, argument order and `clamp`.
 
 use std::collections::HashMap;
 
@@ -105,6 +105,24 @@ pub(crate) fn hides_declaration<T>(
     name: &str,
 ) -> bool {
     scopes.get(name).is_some() || owner_has_field(syms, owner, name)
+}
+
+/// Whether bare `name`, read as a value, means something nearer than a
+/// top-level declaration: a local, a field of the owner, or, in an actor,
+/// `self` or a root `Actor` field (expr.rs ▸ name_value asks
+/// own_actor_field before def_name; review rv43 M1). As the base of a
+/// field read only `self` joins [`hides_declaration`]'s two
+/// (members.rs ▸ field), so `flip.x` reads a constant `flip`.
+pub(crate) fn hides_value<T>(
+    scopes: &Scopes<'_, T>,
+    syms: &Symbols<'_>,
+    owner: OwnerCtx<'_>,
+    name: &str,
+    field_base: bool,
+) -> bool {
+    hides_declaration(scopes, syms, owner, name)
+        || (matches!(owner, OwnerCtx::Actor(_))
+            && (name == "self" || (!field_base && builtins::actor_field(name).is_some())))
 }
 
 /// The names a handler's trigger binds, as items.rs ▸ handler binds them:

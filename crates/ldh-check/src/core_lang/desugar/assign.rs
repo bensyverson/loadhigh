@@ -207,12 +207,43 @@ impl<'a> Desugarer<'a, '_> {
             }
             v => self.opt_expr(v, a.0),
         };
-        // Indexes after the first `?.`, or all of them in `x op= e`.
+        let (base, segs) = self.rewritten_segs(p, sugar, op.is_some(), out);
+        let write = Write {
+            node: a.0,
+            place: p,
+            op,
+            sugar,
+        };
+        if chained {
+            let stmt = self.chain_write(&write, base, &segs, rhs);
+            out.push(stmt);
+        } else {
+            let place_origin = self.at(p.0);
+            let place = self.made_place(base, &segs, place_origin, None);
+            let value = self.stored(&write, base, &segs, place_origin.span, rhs);
+            out.push(Stmt {
+                kind: StmtKind::Assign { place, value },
+                origin: origin.with_sugar(sugar),
+            });
+        }
+    }
+
+    /// The base and segments of a place being rewritten, each index after
+    /// the first `?.` (or every index, when `hoist_all`, for `x op= e`)
+    /// that is neither a name nor a literal evaluated once into a hidden
+    /// local, its `let` pushed to `out`.
+    pub(super) fn rewritten_segs(
+        &mut self,
+        p: SPlace<'a>,
+        sugar: Sugar,
+        hoist_all: bool,
+        out: &mut Vec<Stmt<'a>>,
+    ) -> (PlaceBase<'a>, Vec<PSeg<'a>>) {
         let first_opt = p
             .segments()
             .iter()
             .position(|s| matches!(s, PlaceSeg::OptField(_)));
-        let hoist_from = first_opt.unwrap_or(if op.is_some() { 0 } else { usize::MAX });
+        let hoist_from = first_opt.unwrap_or(if hoist_all { 0 } else { usize::MAX });
         let mut segs = Vec::new();
         for (i, s) in p.segments().into_iter().enumerate() {
             segs.push(match s {
@@ -229,24 +260,7 @@ impl<'a> Desugarer<'a, '_> {
         let base = p
             .base()
             .map_or(PlaceBase::Missing, |b| PlaceBase::Name(Ident::of(b)));
-        let write = Write {
-            node: a.0,
-            place: p,
-            op,
-            sugar,
-        };
-        if chained {
-            let stmt = self.chain_write(&write, base, &segs, seg_ends(p), rhs);
-            out.push(stmt);
-        } else {
-            let place_origin = self.at(p.0);
-            let place = self.made_place(base, &segs, place_origin, None);
-            let value = self.stored(&write, base, &segs, place_origin.span, rhs);
-            out.push(Stmt {
-                kind: StmtKind::Assign { place, value },
-                origin: origin.with_sugar(sugar),
-            });
-        }
+        (base, segs)
     }
 
     /// `let %t = e`, the statement pushed to `out`, `origin` on each node.

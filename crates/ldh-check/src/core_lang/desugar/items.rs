@@ -13,20 +13,15 @@ use crate::core_lang::stmt::{Handler, Item, ItemBody, Param};
 use crate::core_lang::tree::Ident;
 use crate::symbols::Def;
 
-/// The literal an untyped top-level `let`'s value is, inside any
-/// parentheses, negated or not; None for any other value.
+/// The numeric literal an untyped top-level `let`'s value is, inside any
+/// parentheses, negated or not; None for any other value. A `true`, a
+/// string or a char is no constant today's checker types (const_values.rs
+/// ▸ const_type gives it Unknown), so it stays a name (review rv43).
 fn literal_value(e: SExpr<'_>) -> Option<Constant<'_>> {
     match e {
         SExpr::Paren(p) => literal_value(p.inner()?),
-        SExpr::Literal(l) => {
-            let plain = match l.kind() {
-                LitKind::Int | LitKind::Fixed | LitKind::True | LitKind::False | LitKind::Char => {
-                    true
-                }
-                LitKind::String => l.holes().next().is_none(),
-                LitKind::None | LitKind::Back => false,
-            };
-            plain.then_some(Constant::Literal {
+        SExpr::Literal(l) if matches!(l.kind(), LitKind::Int | LitKind::Fixed) => {
+            Some(Constant::Literal {
                 value: l,
                 negated: false,
             })
@@ -47,8 +42,9 @@ fn literal_value(e: SExpr<'_>) -> Option<Constant<'_>> {
 /// Each untyped top-level `let` whose uses become its value, by name: one
 /// that today's constant folding (const_values.rs) folds exactly from
 /// integer literals and other such `let`s (rulings ▸ Fifty-sixth round 2,
-/// 04:82), else one whose value is a literal. The first declaration of a
-/// name wins (a second is D-MEMBER-TWICE).
+/// 04:82), else one whose value is one fixed-point literal, which today
+/// types as that literal. The first declaration of a name wins (a second
+/// is D-MEMBER-TWICE).
 pub(super) fn constants(files: &[Parse]) -> HashMap<&str, Constant<'_>> {
     let folded = crate::const_values::index(files);
     let mut out = HashMap::new();
@@ -61,7 +57,8 @@ pub(super) fn constants(files: &[Parse]) -> HashMap<&str, Constant<'_>> {
             let Some(name) = b.name() else { continue };
             let c = match folded.literal(name.text) {
                 Some(v) => Some(Constant::Int(v)),
-                None => b.init().and_then(literal_value),
+                None if folded.fixed_literal(name.text) => b.init().and_then(literal_value),
+                None => None,
             };
             if let Some(c) = c {
                 out.entry(name.text).or_insert(c);

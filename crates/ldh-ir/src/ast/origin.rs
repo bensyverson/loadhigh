@@ -65,7 +65,9 @@ pub enum Sugar {
     /// `x op= e` or `x = e` with `e` an `await`, spawn or `proc` call, its
     /// right side run first into a hidden local.
     EffectfulRight,
-    /// A write through a chain, `a?.b = e`.
+    /// A statement through a chain, one `if` with a `let` clause per link:
+    /// a write `a?.b = e`, a test's `set a?.b = e`, or a call statement
+    /// `a?.q.push(x)`.
     ChainWrite,
     /// `clamp(v, lo, hi)`, now `min(max(v, lo), hi)`.
     Clamp,

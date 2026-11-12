@@ -102,7 +102,8 @@ pub(crate) enum Wait<'a> {
 }
 
 /// The callee of a call: an expression, or the place a call statement
-/// names (`a.b.f(x)`, `r?.push(x)`).
+/// names (`a.b.f(x)`; `r?.push(x)` names `%0.push` inside its chain's
+/// `if let`).
 pub(crate) enum Callee<'a> {
     Expr(Box<Expr<'a>>),
     Place(Place<'a>),
@@ -184,8 +185,10 @@ pub(crate) enum PlaceBase<'a> {
 
 pub(crate) enum Seg<'a> {
     Field(Ident<'a>),
-    /// `?.f`: only in a call statement's callee; a write through a chain is
-    /// an `if let` by then.
+    /// `?.f`: only in a lent place (`&b?.hp`, which typing refuses,
+    /// D-OPTIONAL-RESULT) or an awaited call's callee; a write, a test's
+    /// `set` and a call statement through a chain are an `if let` by then
+    /// (desugar/chain_write.rs).
     OptField(Ident<'a>),
     Index(Expr<'a>),
 }

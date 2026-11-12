@@ -26,7 +26,7 @@ impl<'a> Resolver<'a, '_> {
                 if e.origin.sugar == Some(Sugar::Constant) =>
             {
                 if matches!(e.origin.link, ldh_ir::ast::Link::Cst(_)) {
-                    self.constant(e.origin);
+                    self.constant(e.origin, false);
                 }
             }
             ExprKind::Name(n) => self.name(n, e.origin),
@@ -36,6 +36,12 @@ impl<'a> Resolver<'a, '_> {
                 ExprKind::Name(n) => {
                     let res = self.field_base_res(n);
                     self.resolved(n, base.origin, res);
+                }
+                ExprKind::Lit(..) | ExprKind::Folded(_) | ExprKind::Unary(..)
+                    if base.origin.sugar == Some(Sugar::Constant)
+                        && matches!(base.origin.link, ldh_ir::ast::Link::Cst(_)) =>
+                {
+                    self.constant(base.origin, true);
                 }
                 _ => self.expr(base),
             },
@@ -229,7 +235,18 @@ impl<'a> Resolver<'a, '_> {
                     self.record(id.text, p.origin, res);
                 }
             }
-            PlaceBase::Temp(t) => self.temp(t, p.origin),
+            PlaceBase::Temp(t) => {
+                self.temp(t, p.origin);
+                // A chain write's place keeps the CST place's origin, so
+                // its key records the written root's resolution, as today's
+                // checker records it at the place (review rv43 M3).
+                if let (Some(key), Some(entry)) = (
+                    p.origin.cst_key(),
+                    self.temp_roots.get(&t).and_then(|r| r.entry()),
+                ) {
+                    self.out.table.insert(key, entry);
+                }
+            }
             PlaceBase::Missing => {}
         }
         for s in &p.segs {
