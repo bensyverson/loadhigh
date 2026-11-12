@@ -97,7 +97,6 @@ fn f3_a_v2_into_a_vel2_is_refused_not_wrapped() {
 /// F4: `pos + d` checks clean (typed nothing) and the run stops with
 /// Unsupported("operands the checker should refuse").
 #[test]
-#[ignore = "rv36 F4: a Dir is its u8 tag in ldh-interp; needs eval.rs (tests/it/dir_sums.rs)"]
 fn f4_an_accepted_vector_plus_dir_does_not_stop_the_run() {
     for s in ["  pos = pos + d\n", "  vel = (100, 0)\n  vel += d\n"] {
         let o = outcome(s, "n");

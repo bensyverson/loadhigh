@@ -161,6 +161,7 @@ impl<'a> Exec<'_, 'a> {
         use ast::BinOp as S;
         let at = b.0.text();
         let (l, r) = self.flipped_operands(b, l, r);
+        let (l, r) = self.dir_operands(b, op, l, r);
         match (op, &l, &r) {
             (S::Shl | S::Shr, Val::IntLit(_), Val::Num(_))
             | (S::Shl | S::Shr, Val::FixedLit(_), _) => {

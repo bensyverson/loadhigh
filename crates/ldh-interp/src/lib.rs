@@ -26,6 +26,7 @@ mod call;
 mod consts;
 mod control;
 mod depth;
+mod dir_vec;
 mod error;
 mod eval;
 mod exec;

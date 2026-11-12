@@ -258,6 +258,7 @@ impl<'a> Exec<'_, 'a> {
         at: &str,
     ) -> R<Val<'a>> {
         use ast::BinOp as S;
+        let v = self.dir_compound_value(a, op, v);
         let Val::Num(x) = cur else {
             return self.untyped_compound(a, op, cur, v, at);
         };
