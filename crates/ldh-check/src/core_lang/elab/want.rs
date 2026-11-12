@@ -1,0 +1,163 @@
+//! What a position expects (design part 12 ▸ Typing, Revision 1; ▸
+//! Positions), and how its messages name it. The [`Site`] chooses only
+//! wording, never a rule (rulings ▸ Fifty-fourth round 1).
+
+use ldh_ir::ast::{Span, Type};
+
+/// A position's expectation.
+#[derive(Clone, Debug)]
+pub(crate) enum Want {
+    /// A place of this type: a binding, an assignment, an argument, a
+    /// field, a `return`, a cell, an `emit`'s value.
+    Exactly(Type, Site),
+    /// A condition: no implicit truthiness (rulings ▸ Fifty-fourth round
+    /// 5).
+    Bool(Site),
+    /// An integer of any width and sign, an `Index` or `Row` counting as
+    /// its integer (`repeat n`, `while … max N`, an index).
+    Integer(Site),
+    /// An unsigned integer of any width (`wait n`, question 342).
+    Unsigned(Site),
+    /// No expectation: an operand, a hole, a statement call.
+    Nothing,
+}
+
+/// How a position's diagnostics name it, as today's checker words each
+/// (write.rs ▸ check_value, args.rs, returns.rs, wait_counts.rs,
+/// events.rs).
+#[derive(Clone, Debug)]
+pub(crate) struct Site {
+    /// D-TYPE-MISMATCH's `{place}`: `local hp`, `argument k of take`.
+    pub place: String,
+    /// D-LITERAL-RANGE's `{place}`: `hp`, `argument k of take`.
+    pub range: String,
+    /// D-NARROWING's `{what}` and `{field}`.
+    pub what: String,
+    pub field: String,
+    /// Where D-NARROWING is reported: the statement, else the value.
+    pub stmt: Option<Span>,
+    /// D-OPTIONAL-RESULT's `{use}`: `stored in hp`, `passed to take`.
+    pub misuse: String,
+    /// An `emit`'s value: its refusals are D-EMIT-MISMATCH.
+    pub emit: Option<EmitSite>,
+}
+
+/// Value `n` (from 1) of an `emit` of `event`, whose payload the `emit`
+/// at `line` fixed (04:30).
+#[derive(Clone, Debug)]
+pub(crate) struct EmitSite {
+    pub event: String,
+    pub n: usize,
+    pub line: u32,
+}
+
+impl Site {
+    fn new(place: String, range: String, what: &str, field: String, misuse: String) -> Site {
+        Site {
+            place,
+            range,
+            what: what.to_owned(),
+            field,
+            stmt: None,
+            misuse,
+            emit: None,
+        }
+    }
+
+    /// A place named `name`, a `what` (`local`, `var`, `let`, `field`,
+    /// `parameter`), written by statement `stmt`.
+    pub fn named(what: &str, name: &str, stmt: Span) -> Site {
+        Site {
+            stmt: Some(stmt),
+            ..Site::new(
+                format!("{what} {name}"),
+                name.to_owned(),
+                what,
+                name.to_owned(),
+                format!("stored in {name}"),
+            )
+        }
+    }
+
+    /// Parameter `param` of `callee`; a wide value is D-NARROWING here as
+    /// anywhere (rulings ▸ Fifty-fourth round 6).
+    pub fn argument(param: &str, callee: &str) -> Site {
+        let place = format!("argument {param} of {callee}");
+        Site::new(
+            place.clone(),
+            place,
+            "argument",
+            format!("{param} of {callee}"),
+            format!("passed to {callee}"),
+        )
+    }
+
+    /// The value of a `return` from `callable`.
+    pub fn returned(callable: &str) -> Site {
+        let place = format!("return of {callable}");
+        Site::new(
+            place.clone(),
+            place,
+            "return of",
+            callable.to_owned(),
+            "returned".to_owned(),
+        )
+    }
+
+    /// The condition of `of` (`if`, `while`, `guard`).
+    pub fn condition(of: &str) -> Site {
+        let place = format!("condition of {of}");
+        Site::new(
+            place.clone(),
+            place.clone(),
+            "condition of",
+            of.to_owned(),
+            "used as a condition".to_owned(),
+        )
+    }
+
+    /// The count of `of` (`repeat`, `wait`).
+    pub fn count(of: &str) -> Site {
+        let place = format!("count of {of}");
+        Site::new(
+            place.clone(),
+            place.clone(),
+            "count of",
+            of.to_owned(),
+            "used as a count".to_owned(),
+        )
+    }
+
+    /// A value of an `if` expression met with its other value (`then` or
+    /// `else`).
+    pub fn arm(which: &str) -> Site {
+        let place = format!("{which} value of if");
+        Site::new(
+            place.clone(),
+            place.clone(),
+            "value of",
+            "if".to_owned(),
+            "a value of an if".to_owned(),
+        )
+    }
+
+    /// Value `n` (from 1) of an `emit` of `event`, whose payload the
+    /// `emit` at `line` fixed.
+    pub fn emit(event: &str, n: usize, line: u32) -> Site {
+        let place = format!("value {n} of emit {event}");
+        Site {
+            emit: Some(EmitSite {
+                event: event.to_owned(),
+                n,
+                line,
+            }),
+            ..Site::new(
+                place.clone(),
+                place,
+                "value of",
+                format!("emit {event}"),
+                format!("passed to {event}"),
+            )
+        }
+    }
+}

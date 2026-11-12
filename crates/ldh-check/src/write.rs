@@ -490,7 +490,7 @@ pub(crate) fn rounded_integer(lit: &str) -> Option<i64> {
 }
 
 /// `n`/256 as an exact decimal.
-fn decimal(n: i64) -> String {
+pub(crate) fn decimal(n: i64) -> String {
     let sign = if n < 0 { "-" } else { "" };
     let n = n.unsigned_abs();
     let (whole, rem) = (n / 256, n % 256);

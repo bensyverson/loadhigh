@@ -6,6 +6,8 @@ mod by_value_exclusivity;
 mod cfg;
 mod core_desugar;
 mod core_desugar_limits;
+mod core_elab;
+mod core_elab_wants;
 mod core_probes;
 mod core_resolve;
 mod core_resolve_oracle;

@@ -1,0 +1,273 @@
+//! The declarations the elaborator reads, by ldh-ir id: what a top-level
+//! name's type is, a table's row record, a kind's protocols, and each id's
+//! name for messages and for the CST passes' side tables, which hold
+//! today's `Ty` (part 12 ▸ The pipeline).
+//!
+//! The ids are placeholders until the declarations are elaborated (the
+//! statements leaf builds `ldh_ir::ast::Program`): each list is the
+//! symbols' names in sorted order, so an id is stable for a program.
+
+use std::collections::HashMap;
+
+use ldh_ir::ast::{
+    AssetId, AssetKind, EnumId, GlobalId, IndexWidth, KindId, PoolId, ProtocolId, RecordId,
+    TableId, Type, UnionId,
+};
+use ldh_tables::Scalar;
+
+use crate::symbols::{Def, Symbols};
+use crate::ty::{self, IntTy, Ty};
+
+/// One kind of declaration's names, by id.
+#[derive(Default)]
+pub(crate) struct Ids<'a> {
+    names: Vec<&'a str>,
+    index: HashMap<&'a str, u32>,
+}
+
+impl<'a> Ids<'a> {
+    fn new(names: impl IntoIterator<Item = &'a str>) -> Self {
+        let mut names: Vec<&'a str> = names.into_iter().collect();
+        names.sort_unstable();
+        names.dedup();
+        let index = names
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (*n, i as u32))
+            .collect();
+        Ids { names, index }
+    }
+
+    pub fn id(&self, name: &str) -> Option<u32> {
+        self.index.get(name).copied()
+    }
+
+    pub fn name(&self, id: u32) -> &'a str {
+        self.names.get(id as usize).copied().unwrap_or("?")
+    }
+
+    pub fn names(&self) -> &[&'a str] {
+        &self.names
+    }
+}
+
+pub(crate) struct Decls<'a, 's> {
+    pub syms: &'s Symbols<'a>,
+    pub enums: Ids<'a>,
+    pub unions: Ids<'a>,
+    pub records: Ids<'a>,
+    pub protocols: Ids<'a>,
+    pub kinds: Ids<'a>,
+    pub globals: Ids<'a>,
+    pub tables: Ids<'a>,
+    pub assets: Ids<'a>,
+    pub pools: Ids<'a>,
+}
+
+impl<'a, 's> Decls<'a, 's> {
+    pub fn new(syms: &'s Symbols<'a>) -> Self {
+        let defs = |want: fn(Def) -> bool| {
+            syms.defs
+                .iter()
+                .filter(move |(_, d)| want(**d))
+                .map(|(n, _)| *n)
+        };
+        Decls {
+            syms,
+            enums: Ids::new(syms.enums.keys().copied()),
+            unions: Ids::new(syms.unions.keys().copied()),
+            records: Ids::new(syms.records.keys().copied()),
+            protocols: Ids::new(syms.protocols.keys().copied().chain(["Actor"])),
+            kinds: Ids::new(syms.kinds.keys().copied()),
+            globals: Ids::new(defs(|d| matches!(d, Def::Var | Def::Const))),
+            tables: Ids::new(syms.tables.keys().copied()),
+            assets: Ids::new(defs(|d| matches!(d, Def::Asset(_)))),
+            pools: Ids::new(syms.pools.keys().copied()),
+        }
+    }
+
+    /// Top-level `let` or `var` `name`: its id and type, where the symbols
+    /// hold a type ldh-ir can say.
+    pub fn global(&self, name: &str) -> Option<(GlobalId, Type)> {
+        let id = self.globals.id(name)?;
+        Some((GlobalId(id), self.ty(self.syms.global(name)?)?))
+    }
+
+    pub fn asset(&self, name: &str) -> Option<(AssetId, AssetKind)> {
+        let Some(Def::Asset(k)) = self.syms.def(name) else {
+            return None;
+        };
+        Some((AssetId(self.assets.id(name)?), asset_kind(k)))
+    }
+
+    pub fn pool(&self, name: &str) -> Option<(PoolId, KindId)> {
+        let (kind, _) = self.syms.pools.get(name)?;
+        Some((PoolId(self.pools.id(name)?), KindId(self.kinds.id(kind)?)))
+    }
+
+    /// How many elements array `g` has, for its typed index.
+    pub fn index_len(&self, g: GlobalId) -> Option<u32> {
+        match self.syms.global(self.globals.name(g.0))? {
+            Ty::Array(_, Some(n)) => Some(*n),
+            _ => None,
+        }
+    }
+
+    pub fn row_record(&self, t: TableId) -> Option<RecordId> {
+        let sig = self.syms.tables.get(self.tables.name(t.0))?;
+        self.records.id(sig.row).map(RecordId)
+    }
+
+    /// Whether kind `k` conforms to protocol `p`; every kind to `Actor`.
+    pub fn conforms(&self, k: KindId, p: ProtocolId) -> bool {
+        let p = self.protocols.name(p.0);
+        p == "Actor"
+            || self
+                .syms
+                .kinds
+                .get(self.kinds.name(k.0))
+                .is_some_and(|s| s.conforms.contains(&p))
+    }
+
+    pub fn is_root_protocol(&self, p: ProtocolId) -> bool {
+        self.protocols.name(p.0) == "Actor"
+    }
+
+    /// Today's type `t` as ldh-ir's; None where it has none (Unknown, a
+    /// literal's, an array of no known length).
+    pub fn ty(&self, t: &Ty) -> Option<Type> {
+        let boxed = |t: &Ty| self.ty(t).map(Box::new);
+        Some(match t {
+            Ty::Unknown | Ty::IntLit(_) | Ty::FixedLit | Ty::Tuple | Ty::Array(_, None) => {
+                return None;
+            }
+            Ty::Unit => Type::Unit,
+            Ty::Bool => Type::BOOL,
+            Ty::Int(i) => Type::Scalar(int_scalar(*i)),
+            Ty::Fx => Type::FX,
+            Ty::Px => Type::PX,
+            Ty::V2 => Type::V2,
+            Ty::Vel2 => Type::Vel2,
+            Ty::Text => Type::Text,
+            Ty::Asset(k) => Type::Asset(asset_kind(*k)),
+            Ty::Enum(n) if n == "Dir" => Type::Dir,
+            Ty::Enum(n) => Type::Enum(EnumId(self.enums.id(n)?)),
+            Ty::Union(n) if n == "Choice" => Type::Choice,
+            Ty::Union(n) => Type::Union(UnionId(self.unions.id(n)?)),
+            Ty::Record(n) => Type::Record(RecordId(self.records.id(n)?)),
+            Ty::Kind(n) => Type::Kind(KindId(self.kinds.id(n)?)),
+            Ty::Protocol(n) => Type::Protocol(ProtocolId(self.protocols.id(n)?)),
+            Ty::Optional(t) => Type::Optional(boxed(t)?),
+            Ty::Array(t, Some(n)) => Type::Array(boxed(t)?, *n),
+            Ty::Ring(t, n) => Type::Ring(boxed(t)?, *n),
+            Ty::Tile(set) => Type::Tile(self.asset(set)?.0),
+            Ty::Index(arr, i) => Type::Index(GlobalId(self.globals.id(arr)?), width(*i)),
+            Ty::Row(table, i) => Type::Row(TableId(self.tables.id(table)?), width(*i)),
+            Ty::Frame(s) => Type::Frame(self.asset(s)?.0),
+            Ty::Anim(s) => Type::Anim(self.asset(s)?.0),
+        })
+    }
+
+    /// ldh-ir's type `t` as today's: what the side tables hold and what a
+    /// message names.
+    pub fn old(&self, t: &Type) -> Ty {
+        let boxed = |t: &Type| Box::new(self.old(t));
+        let owned = |s: &str| s.to_owned();
+        match t {
+            Type::Unit => Ty::Unit,
+            Type::Scalar(s) => scalar_ty(*s),
+            Type::V2 => Ty::V2,
+            Type::Vel2 => Ty::Vel2,
+            Type::Text => Ty::Text,
+            Type::Dir => Ty::Enum("Dir".into()),
+            Type::Choice => Ty::Union("Choice".into()),
+            Type::TileProps => Ty::Record("TileProps".into()),
+            Type::Asset(k) => Ty::Asset(old_asset_kind(*k)),
+            Type::Enum(id) => Ty::Enum(owned(self.enums.name(id.0))),
+            Type::Union(id) => Ty::Union(owned(self.unions.name(id.0))),
+            Type::Record(id) => Ty::Record(owned(self.records.name(id.0))),
+            Type::Kind(id) => Ty::Kind(owned(self.kinds.name(id.0))),
+            Type::Protocol(id) => Ty::Protocol(owned(self.protocols.name(id.0))),
+            Type::Optional(t) => Ty::Optional(boxed(t)),
+            Type::Array(t, n) => Ty::Array(boxed(t), Some(*n)),
+            Type::Ring(t, n) => Ty::Ring(boxed(t), *n),
+            Type::Pool(k) => Ty::Array(Box::new(Ty::Kind(owned(self.kinds.name(k.0)))), None),
+            Type::Tile(a) => Ty::Tile(owned(self.assets.name(a.0))),
+            Type::Index(g, w) => Ty::Index(owned(self.globals.name(g.0)), old_width(*w)),
+            Type::Row(t, w) => Ty::Row(owned(self.tables.name(t.0)), old_width(*w)),
+            Type::Frame(a) => Ty::Frame(owned(self.assets.name(a.0))),
+            Type::Anim(a) => Ty::Anim(owned(self.assets.name(a.0))),
+        }
+    }
+
+    /// `t` as a message writes it (`u16`, `Walker?`, `foes.Index`).
+    pub fn name(&self, t: &Type) -> String {
+        self.old(t).to_string()
+    }
+}
+
+pub(crate) fn int_scalar(i: IntTy) -> Scalar {
+    match (i.signed, i.bits) {
+        (false, 8) => Scalar::U8,
+        (true, 8) => Scalar::I8,
+        (false, 16) => Scalar::U16,
+        (true, 16) => Scalar::I16,
+        (false, _) => Scalar::U32,
+        (true, _) => Scalar::I32,
+    }
+}
+
+/// Integer scalar `s` as today's `IntTy`, whose helpers word the remedies.
+pub(crate) fn int_ty(s: Scalar) -> IntTy {
+    IntTy::new(s.signed(), s.bits() as u8)
+}
+
+fn scalar_ty(s: Scalar) -> Ty {
+    match s {
+        Scalar::Fx => Ty::Fx,
+        Scalar::Px => Ty::Px,
+        Scalar::Bool => Ty::Bool,
+        s => Ty::Int(int_ty(s)),
+    }
+}
+
+fn width(i: IntTy) -> IndexWidth {
+    if i.bits > 8 {
+        IndexWidth::U16
+    } else {
+        IndexWidth::U8
+    }
+}
+
+fn old_width(w: IndexWidth) -> IntTy {
+    match w {
+        IndexWidth::U8 => IntTy::U8,
+        IndexWidth::U16 => IntTy::U16,
+    }
+}
+
+fn asset_kind(k: ty::AssetKind) -> AssetKind {
+    match k {
+        ty::AssetKind::Sprite => AssetKind::Sprite,
+        ty::AssetKind::Tiles => AssetKind::Tiles,
+        ty::AssetKind::Palette => AssetKind::Palette,
+        ty::AssetKind::Sfx => AssetKind::Sfx,
+        ty::AssetKind::Song => AssetKind::Song,
+        ty::AssetKind::Map => AssetKind::Map,
+        ty::AssetKind::Picture => AssetKind::Picture,
+        ty::AssetKind::Font => AssetKind::Font,
+    }
+}
+
+fn old_asset_kind(k: AssetKind) -> ty::AssetKind {
+    match k {
+        AssetKind::Sprite => ty::AssetKind::Sprite,
+        AssetKind::Tiles => ty::AssetKind::Tiles,
+        AssetKind::Palette => ty::AssetKind::Palette,
+        AssetKind::Sfx => ty::AssetKind::Sfx,
+        AssetKind::Song => ty::AssetKind::Song,
+        AssetKind::Map => ty::AssetKind::Map,
+        AssetKind::Picture => ty::AssetKind::Picture,
+        AssetKind::Font => ty::AssetKind::Font,
+    }
+}

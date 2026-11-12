@@ -1,0 +1,269 @@
+//! The elaborator (design part 12 ▸ Typing): the one function every
+//! expression position types through, `check(e, want)`, over the Core,
+//! giving a typed-AST expression. This leaf builds its skeleton and its
+//! first judge, `fit` (fit.rs), with the forms `fit` needs: literals,
+//! names and the `if` expression. Every other form takes one path,
+//! [`Elab::not_yet`], a checker defect the tests see, never a silent
+//! Unknown (rulings ▸ Fifty-eighth round).
+//!
+//! As it goes it writes the CST passes' side tables (`expr_types`,
+//! `resolutions`) for each node with a CST counterpart, Unknown included;
+//! a hidden node writes nothing (part 12 ▸ The pipeline, Revision 1). Not
+//! wired into [`crate::check`]: the test hook is debug.rs.
+//!
+//! `check` recurses once per nesting level of the Core, which the
+//! desugarer bounds (expr.rs ▸ MAX_EXPR_DEPTH), so each arm of its match
+//! is one call to an out-of-line helper and its frame stays small.
+
+pub(crate) mod debug;
+mod decls;
+mod fit;
+mod fit_literal;
+mod fit_typed;
+mod if_expr;
+mod literal;
+mod names;
+mod report;
+#[cfg(test)]
+mod tests;
+mod want;
+mod work;
+
+use std::collections::{HashMap, HashSet};
+
+use ldh_diag::{Code, Diagnostic};
+use ldh_ir::ast::{CstKey, Origin, Span, Type};
+use ldh_syntax::Parse;
+
+use crate::program::Resolution;
+use crate::ty::Ty;
+
+use super::resolve::{Res, Slot};
+use super::tree::{Expr, ExprKind};
+
+pub(crate) use decls::Decls;
+pub(crate) use want::{Site, Want};
+pub(crate) use work::{Lit, Reported, Val, Work};
+
+/// A construct the elaborator could not type that is no error in the
+/// program: a fault of the checker, which the tests fail on.
+#[derive(Debug, Clone)]
+pub(crate) struct Defect {
+    pub origin: Origin,
+    pub what: String,
+}
+
+/// The names of a program as the resolver gave them (core_lang/resolve/),
+/// by the origin of the node that wrote each.
+#[derive(Default)]
+pub(crate) struct Names {
+    pub by_origin: HashMap<Origin, Res>,
+    /// The spans (file, start, end) of each D-UNKNOWN-NAME the resolver
+    /// reported, which records no resolution.
+    pub unknown: HashSet<(String, usize, usize)>,
+}
+
+/// The types of the enclosing body's locals and parameters, which the
+/// statements leaf fills as it binds them.
+#[derive(Default)]
+pub(crate) struct Frame {
+    pub locals: HashMap<Slot, Type>,
+    pub params: Vec<Type>,
+}
+
+/// What elaboration writes besides the tree.
+#[derive(Default)]
+pub(crate) struct Output {
+    pub diags: Vec<Diagnostic>,
+    pub defects: Vec<Defect>,
+    pub expr_types: HashMap<CstKey, Ty>,
+    pub resolutions: HashMap<CstKey, Resolution>,
+}
+
+pub(crate) struct Elab<'a, 's> {
+    pub files: &'a [Parse],
+    pub decls: &'s Decls<'a, 's>,
+    pub names: &'s Names,
+    pub frame: Frame,
+    /// A quiet sink: diagnostics and side-table entries are dropped (the
+    /// inferences call `check` so, part 12 ▸ Inference that stays); an
+    /// error still yields Unknown.
+    pub quiet: bool,
+    /// The item a diagnostic names, as today's checker words it.
+    pub label: String,
+    /// Whether this item's D-NESTING-TOO-DEEP is reported (once per item,
+    /// depth_limit.rs).
+    pub too_deep_reported: bool,
+    pub out: Output,
+}
+
+impl<'a, 's> Elab<'a, 's> {
+    pub fn new(files: &'a [Parse], decls: &'s Decls<'a, 's>, names: &'s Names) -> Self {
+        Elab {
+            files,
+            decls,
+            names,
+            frame: Frame::default(),
+            quiet: false,
+            label: String::new(),
+            too_deep_reported: false,
+            out: Output::default(),
+        }
+    }
+
+    /// Types `e` against `want`: the only way an expression is typed.
+    pub fn check(&mut self, e: &Expr<'a>, want: &Want) -> Val {
+        if let ExprKind::If(c, a, b) = &e.kind {
+            return self.if_expr(e, c, a, b, want);
+        }
+        let v = self.form(e);
+        self.record(e.origin, &v.work());
+        self.fit(v, want)
+    }
+
+    /// `check(e, Nothing)`.
+    pub fn synth(&mut self, e: &Expr<'a>) -> Val {
+        self.check(e, &Want::Nothing)
+    }
+
+    /// The value of form `e`, before it meets its want.
+    fn form(&mut self, e: &Expr<'a>) -> Val {
+        match &e.kind {
+            ExprKind::Lit(kind, text) => self.literal(*kind, text, e.origin),
+            ExprKind::Folded(v) => Val::Lit {
+                lit: Lit::Int(*v),
+                origin: e.origin,
+            },
+            ExprKind::Name(text) => self.name(text, e.origin),
+            ExprKind::Temp(_) => self.temp(e.origin),
+            ExprKind::TooDeep => self.too_deep(e.origin),
+            ExprKind::Missing => Val::unknown(e.origin, Reported::upstream(work::Upstream::Parser)),
+            _ => self.not_yet(e),
+        }
+    }
+
+    /// The one path for a form a later leaf types (part 12 ▸ Typing:
+    /// operators are `operands`', places, members, chains, casts,
+    /// built-ins, templates and constructions the next leaf's): a defect,
+    /// so a test that reaches it fails, never a silent Unknown.
+    #[inline(never)]
+    fn not_yet(&mut self, e: &Expr<'a>) -> Val {
+        let what = match &e.kind {
+            ExprKind::Unary(..) | ExprKind::Binary(..) => "an operator",
+            ExprKind::Field(..) | ExprKind::OptField(..) | ExprKind::Index(..) => "a member",
+            ExprKind::Coalesce(..) => "a coalesce",
+            ExprKind::Cast(..) => "a cast",
+            ExprKind::Is { .. } => "an is test",
+            ExprKind::Call(_) | ExprKind::Builtin(_) => "a call",
+            ExprKind::Template(_) => "a template string",
+            ExprKind::Tuple(_) | ExprKind::List(_) | ExprKind::Rule { .. } => "a construction",
+            ExprKind::Member(_) => "an implicit member",
+            ExprKind::Spawn(_) | ExprKind::Await(_) => "a spawn or await",
+            ExprKind::MapOf(_) | ExprKind::SceneMap => "a map",
+            _ => "a form",
+        };
+        let why = self.defect(e.origin, format!("not yet elaborated: {what}"));
+        Val::unknown(e.origin, why)
+    }
+
+    /// Records a checker defect at `origin`.
+    pub fn defect(&mut self, origin: Origin, what: String) -> Reported {
+        self.out.defects.push(Defect { origin, what });
+        Reported::issued()
+    }
+
+    /// Reports `d`, naming the item, unless the sink is quiet.
+    pub fn report(&mut self, d: Diagnostic) -> Reported {
+        if !self.quiet {
+            let d = if self.label.is_empty() {
+                d
+            } else {
+                d.with_item(self.label.clone())
+            };
+            self.out.diags.push(d);
+        }
+        Reported::issued()
+    }
+
+    /// `code` over `span` with 08's first wording.
+    pub fn catalog(&self, code: Code, origin: Origin, args: &[(&str, &str)]) -> Diagnostic {
+        Diagnostic::from_catalog(code, self.span(origin.file.0, origin.span), args)
+            .expect("08's template, filled with its holes")
+    }
+
+    /// As [`Self::catalog`], with 08's second wording.
+    pub fn catalog_also(&self, code: Code, origin: Origin, args: &[(&str, &str)]) -> Diagnostic {
+        Diagnostic::from_catalog_also(code, self.span(origin.file.0, origin.span), args)
+            .expect("08's second template, filled with its holes")
+    }
+
+    pub fn span(&self, file: u32, s: Span) -> ldh_diag::Span {
+        self.files[file as usize].span(s.start as usize, s.end as usize)
+    }
+
+    /// The source text at `origin`, trimmed.
+    pub fn text(&self, origin: Origin) -> &'a str {
+        let src = self.files[origin.file.0 as usize].source();
+        src[origin.span.start as usize..origin.span.end as usize].trim()
+    }
+
+    /// Records `work` as the type of the CST node at `origin`.
+    pub fn record(&mut self, origin: Origin, work: &Work) {
+        if self.quiet {
+            return;
+        }
+        if let Some(key) = origin.cst_key() {
+            let ty = match work {
+                Work::Known(t) => self.decls.old(t),
+                Work::IntLit(v) => Ty::IntLit(*v),
+                Work::FixedLit => Ty::FixedLit,
+                Work::NoneLit | Work::Unknown => Ty::Unknown,
+            };
+            self.out.expr_types.insert(key, ty);
+        }
+    }
+
+    /// Records the resolution of the name at `origin`.
+    pub fn resolved(&mut self, origin: Origin, res: Res) {
+        if self.quiet {
+            return;
+        }
+        if let (Some(key), Some(entry)) = (origin.cst_key(), res.entry()) {
+            self.out.resolutions.insert(key, entry);
+        }
+    }
+
+    /// D-NESTING-TOO-DEEP at an expression past the desugarer's depth
+    /// limit, once per item, worded as depth_limit.rs words it.
+    #[inline(never)]
+    fn too_deep(&mut self, origin: Origin) -> Val {
+        if self.too_deep_reported {
+            return Val::unknown(origin, Reported::issued());
+        }
+        self.too_deep_reported = true;
+        let rest = &self.files[origin.file.0 as usize].source()[origin.span.start as usize..];
+        let ident = rest
+            .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .unwrap_or(rest.len());
+        let len = if ident > 0 {
+            ident
+        } else {
+            rest.chars().next().map_or(0, char::len_utf8)
+        };
+        let at = Origin {
+            span: Span {
+                start: origin.span.start,
+                end: origin.span.start + len as u32,
+            },
+            ..origin
+        };
+        let limit = crate::expr::MAX_EXPR_DEPTH.to_string();
+        let d = self.catalog(
+            Code::NestingTooDeep,
+            at,
+            &[("found", &rest[..len]), ("limit", &limit)],
+        );
+        let why = self.report(d);
+        Val::unknown(origin, why)
+    }
+}

@@ -1,0 +1,289 @@
+//! A literal meeting its want (part 12 ▸ Typing, Literals; 04 §6's
+//! literal rows): given the place's type and rounded, or refused with
+//! D-LITERAL-RANGE, W-INEXACT-LITERAL's warning or D-TYPE-MISMATCH. Under
+//! `Integer` or `Unsigned` an integer takes the smallest type of that kind
+//! holding it.
+
+use ldh_diag::Code;
+use ldh_ir::ast::{Expr as Typed, ExprKind as TKind, Origin, Type};
+use ldh_tables::{Scalar, Value};
+
+use super::decls::int_ty;
+use super::literal::{const_of, int_holding};
+use super::report::{Expected, Repair, Shape};
+use super::work::Fixed;
+use super::{Elab, Lit, Site, Val, Want, Work};
+
+impl<'a> Elab<'a, '_> {
+    #[inline(never)]
+    pub(super) fn fit_literal(&mut self, lit: Lit, origin: Origin, want: &Want) -> Val {
+        match want {
+            Want::Exactly(t, site) => self.literal_into(lit, origin, t, site),
+            Want::Bool(site) => self.literal_refused(lit, origin, Expected::Bool, site),
+            Want::Integer(site) => match lit {
+                Lit::Int(x) => match int_holding(x, false) {
+                    Some(s) => const_of(x, s, origin),
+                    None => self.int_out_of_range(x, None, origin, &site.range),
+                },
+                _ => self.literal_refused(lit, origin, Expected::Integer, site),
+            },
+            Want::Unsigned(site) => match lit {
+                Lit::Int(x) if x < 0 => self.negative_count(origin, site),
+                Lit::Int(x) => match int_holding(x, true) {
+                    Some(s) => const_of(x, s, origin),
+                    None => self.int_out_of_range(x, Some(Scalar::U32), origin, &site.range),
+                },
+                _ => self.literal_refused(lit, origin, Expected::Unsigned, site),
+            },
+            Want::Nothing => Val::Lit { lit, origin },
+        }
+    }
+
+    /// `lit` where a place of type `t` is expected.
+    fn literal_into(&mut self, lit: Lit, origin: Origin, t: &Type, site: &Site) -> Val {
+        // At an `emit` a literal the payload does not hold disagrees with
+        // the other `emit`s (events.rs ▸ admit).
+        if site.emit.is_some() && !self.literal_fits(lit, t) {
+            return self.literal_refused(lit, origin, Expected::Type(t), site);
+        }
+        match (lit, t) {
+            (Lit::Int(x), Type::Scalar(s)) if s.integer() => {
+                if fits(*s, x) {
+                    const_of(x, *s, origin)
+                } else {
+                    self.int_out_of_range(x, Some(*s), origin, &site.range)
+                }
+            }
+            (Lit::Int(x), Type::Scalar(s)) if s.fixed() => match x.checked_mul(256) {
+                Some(raw) if fits(*s, raw) => fixed_const(raw, *s, origin),
+                _ => self.fixed_out_of_range(*s, origin, &site.range),
+            },
+            (Lit::Fixed(f), Type::Scalar(s)) if s.fixed() => {
+                if f.fits(*s) {
+                    self.fixed_into(f, *s, origin, s.name())
+                } else {
+                    self.fixed_out_of_range(*s, origin, &site.range)
+                }
+            }
+            (Lit::Int(x), Type::Index(g, w)) => self.index_literal(x, (*g, *w), origin, t, site),
+            (Lit::None, Type::Optional(_)) => Val::Typed(Typed {
+                ty: t.clone(),
+                origin,
+                kind: TKind::None,
+            }),
+            _ => self.literal_refused(lit, origin, Expected::Type(t), site),
+        }
+    }
+
+    /// Whether `t` holds `lit` as a value of its own.
+    fn literal_fits(&self, lit: Lit, t: &Type) -> bool {
+        match (lit, t) {
+            (Lit::Int(x), Type::Scalar(s)) if s.integer() => fits(*s, x),
+            (Lit::Int(x), Type::Scalar(s)) if s.fixed() => {
+                x.checked_mul(256).is_some_and(|raw| fits(*s, raw))
+            }
+            (Lit::Fixed(f), Type::Scalar(s)) if s.fixed() => f.fits(*s),
+            (Lit::Int(x), Type::Index(g, _)) => self
+                .decls
+                .index_len(*g)
+                .is_some_and(|n| (0..i64::from(n)).contains(&x)),
+            (Lit::None, Type::Optional(_)) => true,
+            _ => false,
+        }
+    }
+
+    /// D-TYPE-MISMATCH: `lit` where `want` is expected; a fixed-point
+    /// literal into an integer names the integer it rounds to (question
+    /// 213).
+    fn literal_refused(
+        &mut self,
+        lit: Lit,
+        origin: Origin,
+        want: Expected<'_>,
+        site: &Site,
+    ) -> Val {
+        let got = match lit {
+            Lit::Int(x) => Work::IntLit(x),
+            Lit::Fixed(_) => Work::FixedLit,
+            Lit::None => Work::NoneLit,
+        };
+        let into_integer = match want {
+            Expected::Integer | Expected::Unsigned => Some(Scalar::U8),
+            Expected::Type(Type::Scalar(s)) if s.integer() => Some(*s),
+            _ => None,
+        };
+        let repair = match (lit, into_integer) {
+            (Lit::Fixed(_), Some(t)) => Repair::Rounded(t),
+            _ => self.repair(want, &got),
+        };
+        let why = self.mismatch(want, &got, origin, site, (repair, Shape::Tight));
+        Val::unknown(origin, why)
+    }
+
+    /// A literal `x` where typed index `t` of array `g` is expected: a
+    /// constant below the array's length (03 ▸ Arrays; typed_index.rs).
+    fn index_literal(
+        &mut self,
+        x: i64,
+        (g, w): (ldh_ir::ast::GlobalId, ldh_ir::ast::IndexWidth),
+        origin: Origin,
+        t: &Type,
+        site: &Site,
+    ) -> Val {
+        let Some(len) = self.decls.index_len(g) else {
+            let why = self.defect(origin, "a typed index of no known length".to_owned());
+            return Val::unknown(origin, why);
+        };
+        if (0..i64::from(len)).contains(&x) {
+            return Val::Typed(Typed {
+                ty: t.clone(),
+                origin,
+                kind: TKind::Const(Value::new(x, w.scalar())),
+            });
+        }
+        let (value, ty) = (self.text(origin), self.decls.name(t));
+        let d = if len == 0 {
+            self.catalog_also(
+                Code::LiteralRange,
+                origin,
+                &[("value", value), ("ty", &ty), ("place", &site.range)],
+            )
+        } else {
+            let max = (len - 1).to_string();
+            self.catalog(
+                Code::LiteralRange,
+                origin,
+                &[
+                    ("value", value),
+                    ("ty", &ty),
+                    ("max", &max),
+                    ("place", &site.range),
+                ],
+            )
+        };
+        let why = self.report(d.with_remedy(crate::typed_index::remedy(len)));
+        Val::unknown(origin, why)
+    }
+
+    /// D-LITERAL-RANGE: integer literal `x` at `origin` that number type
+    /// `ty` does not hold, or no integer type when None.
+    pub(super) fn int_out_of_range(
+        &mut self,
+        x: i64,
+        ty: Option<Scalar>,
+        origin: Origin,
+        place: &str,
+    ) -> Val {
+        let value = self.text(origin);
+        let d = match ty {
+            Some(s) if s.fixed() => return self.fixed_out_of_range(s, origin, place),
+            Some(s) => {
+                let max = s.hi().to_string();
+                let d = self.catalog(
+                    Code::LiteralRange,
+                    origin,
+                    &[
+                        ("value", value),
+                        ("ty", s.name()),
+                        ("max", &max),
+                        ("place", place),
+                    ],
+                );
+                d.with_remedy(crate::binary::int_range_remedy(x, int_ty(s)))
+            }
+            None => self
+                .catalog_also(
+                    Code::LiteralRange,
+                    origin,
+                    &[
+                        ("value", value),
+                        ("ty", "any integer type"),
+                        ("place", place),
+                    ],
+                )
+                .with_remedy("write a value i32 or u32 holds"),
+        };
+        let why = self.report(d);
+        Val::unknown(origin, why)
+    }
+
+    /// D-LITERAL-RANGE: the literal at `origin` past fixed-point type `s`.
+    pub(super) fn fixed_out_of_range(&mut self, s: Scalar, origin: Origin, place: &str) -> Val {
+        let (ty, max) = match s {
+            Scalar::Fx => ("fx", "127.996"),
+            _ => ("px", "32,767.996"),
+        };
+        let value = self.text(origin);
+        let d = self.catalog(
+            Code::LiteralRange,
+            origin,
+            &[("value", value), ("ty", ty), ("max", max), ("place", place)],
+        );
+        let why = self.report(d);
+        Val::unknown(origin, why)
+    }
+
+    /// A negative literal where an unsigned integer is expected.
+    fn negative_count(&mut self, origin: Origin, site: &Site) -> Val {
+        let value = self.text(origin);
+        let d = self
+            .catalog_also(
+                Code::LiteralRange,
+                origin,
+                &[
+                    ("value", value),
+                    ("ty", "an unsigned integer"),
+                    ("place", &site.range),
+                ],
+            )
+            .with_remedy("write a value of 0 or more");
+        let why = self.report(d);
+        Val::unknown(origin, why)
+    }
+
+    /// Fixed-point literal `f`, which `s` holds, as a constant of `s`,
+    /// warning W-INEXACT-LITERAL where rounding changed it.
+    pub(super) fn fixed_into(&mut self, f: Fixed, s: Scalar, origin: Origin, ty: &str) -> Val {
+        if !f.exact {
+            self.inexact(f, origin, ty);
+        }
+        fixed_const(f.raw, s, origin)
+    }
+
+    fn inexact(&mut self, f: Fixed, origin: Origin, ty: &str) {
+        let lit = self.text(origin);
+        let (value, neighbor) = (
+            crate::write::decimal(f.raw),
+            crate::write::decimal(f.neighbor),
+        );
+        let (num, nnum) = (f.raw.to_string(), f.neighbor.to_string());
+        let d = self.catalog(
+            Code::InexactLiteral,
+            origin,
+            &[
+                ("literal", lit),
+                ("ty", ty),
+                ("value", &value),
+                ("num", &num),
+                ("neighbor", &neighbor),
+                ("neighbor_num", &nnum),
+            ],
+        );
+        let d = d
+            .with_fix(self.span(origin.file.0, origin.span), lit, value.clone())
+            .expect("W-INEXACT-LITERAL is fixable");
+        self.report(d);
+    }
+}
+
+fn fits(s: Scalar, raw: i64) -> bool {
+    (s.lo()..=s.hi()).contains(&raw)
+}
+
+fn fixed_const(raw: i64, s: Scalar, origin: Origin) -> Val {
+    Val::Typed(Typed {
+        ty: Type::Scalar(s),
+        origin,
+        kind: TKind::Const(Value::new(raw, s)),
+    })
+}

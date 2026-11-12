@@ -1,10 +1,11 @@
 //! The core language (design part 12 ▸ The core language) and the
 //! desugarer that makes it from the CST (▸ The sugar table). Private to
-//! ldh-check: the elaborator is its only reader. Not wired into
+//! ldh-check: the elaborator (elab/, ▸ Typing) is its only reader. Not wired into
 //! [`crate::check`] yet (plan `project/2026-11-12-core-language-plan.md`);
 //! [`debug`] is the test hook.
 
 mod desugar;
+mod elab;
 mod print;
 mod print_stmt;
 mod resolve;
@@ -30,6 +31,8 @@ pub mod debug {
     use crate::symbols::Symbols;
 
     use super::print::Printer;
+
+    pub use super::elab::debug::{Probe, ProbeWant, probe};
 
     /// The Core of `files`, printed (core/print.rs has the format), and the
     /// desugarer's diagnostics.

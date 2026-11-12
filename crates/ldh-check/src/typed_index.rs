@@ -17,7 +17,7 @@ use crate::ty::Ty;
 
 /// D-LITERAL-RANGE's remedy for an index, which the catalog's (`use px`)
 /// does not fit.
-fn remedy(len: u32) -> String {
+pub(crate) fn remedy(len: u32) -> String {
     match len {
         0 => "the array has no elements to index".to_owned(),
         n => format!("use an index from 0 to {}, or lengthen the array", n - 1),
