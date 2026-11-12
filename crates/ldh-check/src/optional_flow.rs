@@ -12,7 +12,8 @@
 //! out): a test narrows every path it dominates: an `if`'s block by its
 //! condition, the rest of the block after an `if` whose other paths leave
 //! (`return`, `break`, `continue`, `goto`), an `else` by what the
-//! condition rules out when false; a `while`'s body by its condition and
+//! condition rules out when false (a trail's own `kill self` leaves too,
+//! question 281); a `while`'s body by its condition and
 //! what follows it by the condition's falsehood; what follows `wait until
 //! c` by `c`; a handler's body by its `when`; the right operand of `&&` by
 //! the left's truth and of `||` by its falsehood, wherever the expression
@@ -25,8 +26,9 @@
 //! arm bind the reference (and narrow `b` where they hold); a binder with
 //! no `none =>` arm before it may be none, and is judged.
 //!
-//! A wait ends every narrowing: after any node the effects pass says can
-//! wait (wait_nodes.rs), a narrowed name must be tested again. A loop's
+//! A wait ends the narrowing of a local whose kind some `kill` can kill
+//! (optional_waits.rs, question 282): after any node the effects pass says
+//! can wait (wait_nodes.rs), such a name must be tested again. A loop's
 //! body is walked once, so its top drops every narrowing a later statement
 //! of the body can end (optional_loops.rs), as the next iteration would.
 //! D-REF-ACROSS-WAIT judges what a wait does to a reference that is not
@@ -46,6 +48,7 @@
 //!
 //! One walk over each item's tree, in source order.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use ldh_diag::Diagnostic;
@@ -61,6 +64,8 @@ mod clauses;
 pub(crate) mod never;
 #[path = "optional_stmts.rs"]
 mod stmts;
+#[path = "optional_waits.rs"]
+mod waits;
 use crate::optional_conds::rules_out;
 use crate::optional_judge::{Access, Through, Why, diagnostic, field_key, of_field_expr, of_place};
 use crate::optional_loops::{LoopFacts, loop_facts};
@@ -132,6 +137,9 @@ struct Walk<'p, 'a> {
     /// The locals visible at this point of the walk.
     visible: Visible<'a>,
     loops: HashMap<usize, LoopFacts<'a>>,
+    /// The locals whose narrowing a wait does not end (optional_waits.rs),
+    /// found as the walk meets their values.
+    lasting: RefCell<HashSet<Key<'a>>>,
     /// The states at each `break` of each loop the walk is in.
     breaks: Vec<Vec<State<'a>>>,
     out: Vec<Diagnostic>,
@@ -228,7 +236,7 @@ impl<'a> Walk<'_, 'a> {
                 self.children(n, narrowed);
                 self.lent(n);
             }
-            N::ReturnStmt | N::BreakStmt | N::ContinueStmt | N::GotoStmt => {
+            N::ReturnStmt | N::BreakStmt | N::ContinueStmt | N::GotoStmt | N::KillStmt => {
                 self.leaves(n, narrowed);
             }
             N::Handler => self.handler(n),
@@ -278,7 +286,9 @@ impl<'a> Walk<'_, 'a> {
                 let text = n.name()?.text;
                 match self.program.resolutions.get(&NodeKey::of(self.file, n.0)) {
                     Some(Resolution::Local | Resolution::Param) => {
-                        Some(Key::Local(self.decl(text)))
+                        let key = Key::Local(self.decl(text));
+                        self.note_lasting(key, n.0);
+                        Some(key)
                     }
                     Some(
                         Resolution::OwnerField
@@ -351,7 +361,8 @@ impl<'a> Walk<'_, 'a> {
             || self.key_of(v).is_some_and(|k| self.is_narrowed(k, &[]))
     }
 
-    /// A wait at `n`: every narrowing ends.
+    /// A wait at `n`: every narrowing ends but those of a kind nothing
+    /// kills (optional_waits.rs).
     fn waited(&mut self, n: Node<'a>) {
         self.waits += 1;
         let Some(f) = &mut self.state else { return };
@@ -363,7 +374,15 @@ impl<'a> Walk<'_, 'a> {
             NodeKind::WaitExpr => format!("await {}", text[..cut].trim()),
             _ => text[..cut].trim().to_owned(),
         };
-        for k in f.narrowed.drain() {
+        let lasting = self.lasting.borrow();
+        let ended: Vec<Key<'a>> = f
+            .narrowed
+            .iter()
+            .filter(|k| !lasting.contains(k))
+            .copied()
+            .collect();
+        for k in ended {
+            f.narrowed.remove(&k);
             f.ended.insert(k, (text.clone(), line));
         }
     }
@@ -394,6 +413,11 @@ impl<'a> Walk<'_, 'a> {
             return;
         }
         let ended = self.state.as_ref().and_then(|f| f.ended.get(&key)).cloned();
+        // A local first seen here after a wait: its own type says whether
+        // the wait ended its narrowing.
+        if ended.is_some() && matches!(key, Key::Local(_)) && self.outlives_waits(&a.ty) {
+            return;
+        }
         let why = match (ended, key) {
             (Some((w, line)), _) => Why::Waited(w, line),
             (None, Key::Local(d)) => Why::Unnarrowed {
@@ -422,6 +446,7 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                 reasons: HashMap::new(),
                 visible: Visible::default(),
                 loops: loop_facts(program, file, root),
+                lasting: RefCell::default(),
                 breaks: Vec::new(),
                 out: Vec::new(),
                 depth: 0,

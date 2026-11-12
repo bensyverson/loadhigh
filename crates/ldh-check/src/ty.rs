@@ -370,6 +370,12 @@ pub fn arith(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
         (x @ (V2 | Vel2), y @ (V2 | Vel2)) if matches!(op, Arith::Add | Arith::Sub) => {
             return vector_sum(op, x, y);
         }
+        (v, s) if matches!(op, Arith::Mul | Arith::Div) && scaled(v) && is_scalar(s) => {
+            return vector_scale(op, v, s);
+        }
+        (s, v) if op == Arith::Mul && scaled(v) && is_scalar(s) => {
+            return vector_scale(op, v, s);
+        }
         (x, y) => return common(op, x, y),
     })
 }
@@ -381,6 +387,44 @@ pub fn arith(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
 fn vector_sum(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
     let component = |t: &Ty| if *t == Ty::V2 { Ty::Px } else { Ty::Fx };
     Ok(match common(op, &component(a), &component(b))? {
+        Ty::Px => Ty::V2,
+        Ty::Fx => Ty::Vel2,
+        _ => Ty::Unknown,
+    })
+}
+
+/// Whether `t` is a vector a scalar scales (04 §6): a `v2`, a `vel2`, or a
+/// `Dir`, a unit `v2` there.
+fn scaled(t: &Ty) -> bool {
+    matches!(t, Ty::V2 | Ty::Vel2) || matches!(t, Ty::Enum(e) if e == "Dir")
+}
+
+/// Whether `t` is a scalar number (a typed index or row read as its
+/// integer by the caller).
+fn is_scalar(t: &Ty) -> bool {
+    matches!(
+        t,
+        Ty::Int(_) | Ty::IntLit(_) | Ty::FixedLit | Ty::Fx | Ty::Px
+    )
+}
+
+/// `v * s`, `s * v` or `v / s` (04 §6, rulings ▸ Forty-ninth round 21):
+/// each component by the scalar row with `s`, so an error there (an
+/// integer too wide for the component's fixed point) is the vector's. A
+/// `v2` stays a `v2` and a `vel2` a `vel2` where the component's row gives
+/// back its own fixed point; a component that becomes the other's makes
+/// the other vector, as `vector_sum` does. A `Dir`'s components are `i8`,
+/// and its product is a `v2`.
+fn vector_scale(op: Arith, v: &Ty, s: &Ty) -> Result<Ty, ArithError> {
+    let component = match v {
+        Ty::V2 => Ty::Px,
+        Ty::Vel2 => Ty::Fx,
+        _ => {
+            arith(op, &Ty::Int(IntTy::I8), s)?;
+            return Ok(Ty::V2);
+        }
+    };
+    Ok(match arith(op, &component, s)? {
         Ty::Px => Ty::V2,
         Ty::Fx => Ty::Vel2,
         _ => Ty::Unknown,

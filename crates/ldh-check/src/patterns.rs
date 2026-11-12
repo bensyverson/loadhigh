@@ -226,13 +226,6 @@ impl<'a> Checker<'a, '_> {
 
     pub fn match_stmt(&mut self, m: MatchStmt<'a>) {
         let ty = m.scrutinee().map_or(Ty::Unknown, |e| self.expr(e));
-        // How a match on a table's row is written is not ruled (question
-        // 300): its arms are read against no type, judged by nothing.
-        let ty = if matches!(ty, Ty::Row(..)) {
-            Ty::Unknown
-        } else {
-            ty
-        };
         self.exhaustive(m, &ty);
         for arm in m.arms() {
             self.push();
@@ -272,6 +265,11 @@ impl<'a> Checker<'a, '_> {
             Ty::Enum(e) => match self.syms.enum_members(e.as_str()) {
                 Some(ms) => (e, ms.clone()),
                 None => return,
+            },
+            // A table's rows, as an enum's members (question 300).
+            Ty::Row(t, _) => match self.syms.tables.get(t.as_str()) {
+                Some(s) if !s.names.is_empty() => (t, s.names.clone()),
+                _ => return,
             },
             _ => return,
         };
@@ -318,10 +316,12 @@ impl<'a> Checker<'a, '_> {
         let missing: Vec<&str> = names.into_iter().filter(|n| !covered.contains(n)).collect();
         if !missing.is_empty() {
             let missing = missing.join(", ");
+            // A row type is named `foe_kinds.Row`, its table `foe_kinds`.
+            let shown = ty.to_string();
             self.report_at(
                 Code::MatchNotExhaustive,
                 m.syntax(),
-                &[("ty", tname), ("missing", &missing)],
+                &[("ty", &shown), ("missing", &missing)],
             );
         }
     }

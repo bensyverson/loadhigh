@@ -133,7 +133,13 @@ catalog! {
     Recursion = "D-RECURSION", Never,
         "{kind} {name} calls itself via {via}",
         "use a loop with a bound, or a ring",
-        [("kind", "task"), ("name", "walk"), ("via", "step")];
+        [("kind", "task"), ("name", "walk"), ("via", "step")],
+        also "{kind} {name} reads itself via {via}",
+        [("kind", "let"), ("name", "A"), ("via", "B")];
+    DivideByZero = "D-DIVIDE-BY-ZERO", Never,
+        "{expr} divides by zero",
+        "divide by a value that is never 0",
+        [("expr", "hp / 0")];
     LiteralRange = "D-LITERAL-RANGE", Never,
         "{value} does not fit {ty} (max {max}) in {place}",
         "use px, or a smaller value",
@@ -715,6 +721,11 @@ catalog! {
         "draw {glyph} by hand in {file} (gbcli font edit)",
         [("glyph", "É"), ("font", "talk"), ("base", "E"), ("mark", "U+0301"),
          ("gbcli", "the acute overlaps E at row 1"), ("file", "assets/fonts/talk.yaff")];
+    WidenedLocal = "W-WIDENED-LOCAL", Always,
+        "{name} is inferred as {ty}, not the {own} its literals give, because of {cause} at :{line}",
+        "write the type: {example} (ldh fix writes it)",
+        [("name", "k"), ("ty", "i8"), ("own", "u8"), ("cause", "k = k - 1"), ("line", "5"),
+         ("example", "var k: i8 = 0")];
 
     VarNeverMutated = "L-VAR-NEVER-MUTATED", Always,
         "var {name} is never written after its initializer",

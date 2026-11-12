@@ -164,6 +164,13 @@ start S
     assert_eq!(var(&r, "out"), [9]);
 }
 
+/// As [`outcome`], for a program `ldh check` refuses with the one error
+/// `code` since leaf `RZoSi3`: run past the checker.
+fn refused(body: &str, ticks: u32, code: &str) -> Result<Vec<TraceRecord>, RunError> {
+    let files = parse_clean("t.ldh", &format!("{HEAD}{body}"));
+    crate::support::run_refused(&files, &input(ticks, &[]), code)
+}
+
 /// Whether `body` (after the head) parses and checks with no error, without
 /// running it.
 fn checks_clean(body: &str) -> bool {
@@ -487,11 +494,12 @@ fn a_long_proc_statement_chain_stops_at_the_guard() {
     }
 }
 
-/// The count F9 runs passes `ldh check`.
+/// The count F9 runs passed `ldh check`; since leaf `RZoSi3` it is
+/// D-LITERAL-RANGE, so this pin of the gap now asserts the refusal.
 #[test]
-fn a_count_past_u32_in_every_checks_clean() {
-    assert!(checks_clean(&every_past_u32(1)));
-    assert!(checks_clean(&every_past_u32(0)));
+fn a_count_past_u32_in_every_is_refused() {
+    assert!(!checks_clean(&every_past_u32(1)));
+    assert!(!checks_clean(&every_past_u32(0)));
 }
 
 /// `every 2^32 + k`.
@@ -509,7 +517,7 @@ fn every_past_u32(k: u64) -> String {
 /// run, or stop with a typed limit naming the count.
 #[test]
 fn a_count_past_u32_in_every_does_not_wrap() {
-    match outcome(&every_past_u32(1), 4, &[]) {
+    match refused(&every_past_u32(1), 4, "D-LITERAL-RANGE") {
         Ok(r) => assert_eq!(var(&r, "n"), [0, 0, 0, 0]),
         Err(RunError::Limit { limit, .. }) => assert_ne!(limit, Limit::EveryZero),
         Err(e) => panic!("{e:?}"),
@@ -530,8 +538,9 @@ scene S {
 }
 start S
 ";
-    assert!(checks_clean(src));
-    match outcome(src, 3, &[]) {
+    // Refused since leaf `RZoSi3` (D-LITERAL-RANGE); it checked clean.
+    assert!(!checks_clean(src));
+    match refused(src, 3, "D-LITERAL-RANGE") {
         Ok(r) => assert_eq!(var(&r, "k"), [0, 0, 0]),
         Err(RunError::Limit { limit, .. }) => assert_ne!(limit, Limit::NegativeWait),
         Err(e) => panic!("{e:?}"),

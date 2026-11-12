@@ -24,8 +24,15 @@ fn codes(src: &str) -> Vec<String> {
         .collect()
 }
 
+/// No diagnostic but W-WIDENED-LOCAL, the warning a promotion these tests
+/// pin draws since leaf `RZoSi3` (rulings ▸ Forty-ninth round 1;
+/// round49_widening.rs tests it).
 fn clean(src: &str) {
-    assert_eq!(all(src), Vec::<String>::new(), "{src}");
+    let got: Vec<String> = all(src)
+        .into_iter()
+        .filter(|d| !d.starts_with("W-WIDENED-LOCAL"))
+        .collect();
+    assert_eq!(got, Vec::<String>::new(), "{src}");
 }
 
 // ---- F12: an `inout` argument is exactly its parameter's type ---------------

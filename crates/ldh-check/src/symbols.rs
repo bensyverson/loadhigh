@@ -79,13 +79,15 @@ pub struct KindSig<'a> {
     pub sprite: Option<&'a str>,
 }
 
-/// A table: its row record and how many rows it has (every row is written
-/// in its body, 02 ▸ the grammar's `table`).
-#[derive(Debug, Clone, Copy)]
+/// A table: its row record, how many rows it has (every row is written
+/// in its body, 02 ▸ the grammar's `table`), and their names, the members
+/// of its row type (question 300).
+#[derive(Debug, Clone)]
 pub struct TableSig<'a> {
     pub row: &'a str,
     /// The array length a use of the table has.
     pub rows: Option<u32>,
+    pub names: Vec<&'a str>,
 }
 
 /// A callable's signature.
@@ -556,9 +558,12 @@ impl<'a> Symbols<'a> {
             }
             ItemKind::Table => {
                 if let Some(row) = item.table_type() {
+                    let rows = item.table_rows();
+                    let names = rows.iter().filter_map(|r| r.0.words().next());
                     let sig = TableSig {
                         row: row.syntax().text(),
-                        rows: u32::try_from(item.table_rows().len()).ok(),
+                        rows: u32::try_from(rows.len()).ok(),
+                        names: names.map(|w| w.text).collect(),
                     };
                     self.tables.insert(name, sig);
                 }

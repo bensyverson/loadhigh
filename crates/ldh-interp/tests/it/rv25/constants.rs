@@ -1,10 +1,11 @@
 //! Top-level constants are evaluated once each, in dependency order, so a
 //! long chain needs no deep recursion (rv25 F2, F3); a cycle, which `ldh
-//! check` does not refuse, stops with a typed limit.
+//! check` refuses (D-RECURSION) and a caller may hand it unchecked, stops
+//! with a typed limit.
 
 use ldh_interp::{Limit, RunError};
 
-use super::{outcome, records, var};
+use super::{records, var};
 
 /// `n` constants, each naming the one before, read by a scene.
 fn chain(n: usize) -> String {
@@ -60,8 +61,10 @@ start S
     assert_eq!(var(&records(src, 1, &[]), "x"), [8]);
 }
 
+/// `ldh check` refuses a cycle since leaf `RZoSi3` (D-RECURSION), so the
+/// program runs past the checker.
 fn cycle_limit(src: &str) {
-    match outcome(src, 1, &[]) {
+    match super::refused(src, 1, "D-RECURSION") {
         Err(RunError::Limit {
             limit: Limit::ConstantCycle,
             ..

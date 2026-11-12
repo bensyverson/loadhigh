@@ -3,7 +3,8 @@
 //! test narrows every path it dominates, early and `else` exits included;
 //! `while`, `wait until` and a handler's `when` narrow; `||` narrows its
 //! right operand by what its left rules out; an assignment or an
-//! initializer re-types the name; a wait ends every narrowing; a match
+//! initializer re-types the name; a wait ends every narrowing of a kind
+//! some `kill` can kill (question 282, leaf `RZoSi3`); a match
 //! arm's binder after `none =>` is the reference; a field or a `var` is
 //! narrowed within one statement only; a write is a read.
 
@@ -112,18 +113,6 @@ fn a_negated_test_narrows_as_its_operand_rules_out() {
     clean("proc p(b: Ball?) {\n  if !(b != none) { return }\n  b.vx = 1\n}\n");
 }
 
-/// `kill self` is not read as leaving (question 281): accesses after it
-/// are judged.
-#[test]
-fn a_kill_of_self_is_not_an_exit() {
-    assert_eq!(
-        unchecked(
-            "actor Hunter 8x8 {\n  let s = spawn Shot(pos: (0, 0))\n  if s == none { kill self }\n  s.vx = 1\n  yield\n}\n"
-        ),
-        [":4 s"]
-    );
-}
-
 // ---- (2) an else that leaves -----------------------------------------------
 
 #[test]
@@ -186,11 +175,12 @@ fn an_assignment_late_in_a_loop_body_unnarrows_its_top() {
     );
 }
 
+/// `kb` makes Ball a kind a wait can kill (question 282).
 #[test]
 fn a_wait_late_in_a_loop_body_unnarrows_its_top() {
     assert_eq!(
         unchecked(
-            "task t(b: Ball?) {\n  if b == none { return }\n  loop {\n    b.vx = 1\n    wait 1\n  }\n}\n"
+            "task t(b: Ball?) {\n  if b == none { return }\n  loop {\n    b.vx = 1\n    wait 1\n  }\n}\nproc kb(b: Ball) { kill b }\n"
         ),
         [":4 b"]
     );
@@ -274,13 +264,19 @@ fn an_initializer_known_to_exist_narrows_the_declared_optional() {
     );
 }
 
-// ---- (6) a wait ends every narrowing ----------------------------------------
+// ---- (6) a wait ends every narrowing of a kind some kill can kill ------------
+//
+// Each body below kills a Ball (`kb`, after the code under test): since
+// leaf `RZoSi3` (question 282) a wait keeps the narrowing of a kind nothing
+// kills (round49_flow.rs).
 
 /// The remedy leads with `if let b` since leaf `VFAGKn` (rulings ▸
 /// Forty-eighth round 22); it led with `if b != none` and a new name.
 #[test]
 fn a_wait_ends_a_narrowing() {
-    let got = report("task t(b: Ball?) {\n  if b != none {\n    wait 1\n    b.vx = 1\n  }\n}\n");
+    let got = report(
+        "task t(b: Ball?) {\n  if b != none {\n    wait 1\n    b.vx = 1\n  }\n}\nproc kb(b: Ball) { kill b }\n",
+    );
     assert_eq!(
         got,
         [
@@ -293,7 +289,7 @@ fn a_wait_ends_a_narrowing() {
 fn an_await_of_a_task_that_waits_ends_a_narrowing() {
     assert_eq!(
         unchecked(
-            "task w() { wait 1 }\ntask t(b: Ball?) {\n  if b == none { return }\n  await w()\n  b.vx = 1\n}\n"
+            "task w() { wait 1 }\ntask t(b: Ball?) {\n  if b == none { return }\n  await w()\n  b.vx = 1\n}\nproc kb(b: Ball) { kill b }\n"
         ),
         [":5 b"]
     );
@@ -313,7 +309,7 @@ fn a_waiting_text_ends_a_narrowing_and_a_fixed_one_does_not() {
     let fonts = "font talk variable from \"assets/fonts/talk.yaff\"\nfont plain fixed from \"assets/fonts/plain.yaff\"\n";
     assert_eq!(
         unchecked(&format!(
-            "{fonts}task t(b: Ball?) {{\n  if b == none {{ return }}\n  text \"hi\" at (0, 0) font plain\n  b.vx = 1\n  text \"hi\" at (0, 0) font talk\n  b.vx = 2\n}}\n"
+            "{fonts}task t(b: Ball?) {{\n  if b == none {{ return }}\n  text \"hi\" at (0, 0) font plain\n  b.vx = 1\n  text \"hi\" at (0, 0) font talk\n  b.vx = 2\n}}\nproc kb(b: Ball) {{ kill b }}\n"
         )),
         [":8 b"]
     );
@@ -323,7 +319,7 @@ fn a_waiting_text_ends_a_narrowing_and_a_fixed_one_does_not() {
 fn a_wait_until_ends_other_narrowings() {
     assert_eq!(
         unchecked(
-            "task t(b: Ball?, c: Ball?) {\n  if b == none { return }\n  wait until c != none\n  c.vx = 1\n  b.vx = 1\n}\n"
+            "task t(b: Ball?, c: Ball?) {\n  if b == none { return }\n  wait until c != none\n  c.vx = 1\n  b.vx = 1\n}\nproc kb(b: Ball) { kill b }\n"
         ),
         [":5 b"]
     );
@@ -333,7 +329,7 @@ fn a_wait_until_ends_other_narrowings() {
 fn a_place_written_after_its_values_await_is_past_the_wait() {
     assert_eq!(
         unchecked(
-            "task w() -> i8 {\n  wait 1\n  return 1\n}\ntask t(b: Ball?) {\n  if b == none { return }\n  b.vx = await w()\n}\n"
+            "task w() -> i8 {\n  wait 1\n  return 1\n}\ntask t(b: Ball?) {\n  if b == none { return }\n  b.vx = await w()\n}\nproc kb(b: Ball) { kill b }\n"
         ),
         [":7 b"]
     );

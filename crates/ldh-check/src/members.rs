@@ -194,6 +194,11 @@ impl<'a> Checker<'a, '_> {
                 // A row name is a row of the table, which reads the row
                 // record's fields (rulings ▸ Forty-eighth round 21).
                 Some(t) if self.syms.records.contains_key(t.row) => {
+                    // A name no row has is an unknown member, as an enum's
+                    // (question 300).
+                    if !t.names.is_empty() && !t.names.contains(&member) {
+                        self.unknown_member(d, member_name);
+                    }
                     self.syms.row_of(d).unwrap_or(Ty::Unknown)
                 }
                 _ => Ty::Unknown,

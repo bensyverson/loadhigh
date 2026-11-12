@@ -1,5 +1,6 @@
 //! Tests written with the fixes of review rv25's findings, beyond its
-//! probes (rv25_probes.rs). Every program here passes `ldh check`.
+//! probes (rv25_probes.rs). Every program here passes `ldh check`, except
+//! those run through `refused`, which it refuses since leaf `RZoSi3`.
 
 mod constants;
 mod flow;
@@ -21,6 +22,13 @@ fn outcome(
 ) -> Result<Vec<TraceRecord>, RunError> {
     let files = parse_clean("t.ldh", &format!("{HEAD}{body}"));
     run(&files, &input(ticks, keys))
+}
+
+/// As [`outcome`], for a program `ldh check` now refuses with the one
+/// error `code` (leaf `RZoSi3`).
+fn refused(body: &str, ticks: u32, code: &str) -> Result<Vec<TraceRecord>, RunError> {
+    let files = parse_clean("t.ldh", &format!("{HEAD}{body}"));
+    crate::support::run_refused(&files, &input(ticks, &[]), code)
 }
 
 fn records(body: &str, ticks: u32, keys: &[(u32, &[Button])]) -> Vec<TraceRecord> {

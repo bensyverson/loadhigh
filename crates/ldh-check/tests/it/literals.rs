@@ -50,10 +50,13 @@ fn bitwise_operators_fold_exactly() {
     clean(&local("u8", "0x1FF ^ 0x100"));
 }
 
+/// A division by a constant zero does not fold, and since leaf `RZoSi3`
+/// is refused (rulings ▸ Fiftieth round 8; it was clean, the
+/// interpreter's to stop at).
 #[test]
 fn division_by_zero_does_not_fold() {
-    clean(&local("u8", "256 / 0"));
-    clean(&local("u8", "256 % 0"));
+    expect(&local("u8", "256 / 0"), "D-DIVIDE-BY-ZERO", 2, 15);
+    expect(&local("u8", "256 % 0"), "D-DIVIDE-BY-ZERO", 2, 15);
 }
 
 #[test]
@@ -75,9 +78,11 @@ fn a_negative_shift_count_does_not_fold() {
     clean(&local("u8", "300 >> -1"));
 }
 
+/// Since leaf `RZoSi3` such a shift is refused, as other literal
+/// arithmetic past 64 bits is (rulings ▸ Fiftieth round 9; it was clean).
 #[test]
 fn a_shift_left_that_overflows_does_not_fold() {
-    clean(&local("u8", "300 << 70"));
+    expect(&local("u8", "300 << 70"), "D-LITERAL-RANGE", 2, 15);
 }
 
 // ---- the numeric built-ins -------------------------------------------------

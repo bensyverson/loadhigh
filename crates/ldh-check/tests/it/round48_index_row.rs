@@ -217,14 +217,17 @@ fn a_row_where_its_record_is_expected_is_the_row() {
     );
 }
 
-/// How a `match` on a row is written and judged is question 300; until it
-/// is ruled its arms are not judged, so a row name there is no false
-/// D-UNKNOWN-NAME and a missing row no D-MATCH-NOT-EXHAUSTIVE.
+/// A `match` on a row is written as an enum's and is exhaustive over the
+/// rows (question 300, ruled since this was written: it pinned both
+/// matches clean, the second's missing row unjudged; leaf `RZoSi3`).
 #[test]
-fn a_match_on_a_row_is_not_judged_yet() {
-    clean(&with_tables(
-        "  let r = foe_kinds.BAT\n  match r {\n    foe_kinds.SLIME => { n = 1 }\n    .BAT => { n = 2 }\n  }\n  match r {\n    foe_kinds.SLIME => { n = 3 }\n  }\n",
-    ));
+fn a_match_on_a_row_is_judged_as_an_enums() {
+    assert_eq!(
+        all(&with_tables(
+            "  let r = foe_kinds.BAT\n  match r {\n    foe_kinds.SLIME => { n = 1 }\n    .BAT => { n = 2 }\n  }\n  match r {\n    foe_kinds.SLIME => { n = 3 }\n  }\n",
+        )),
+        ["D-MATCH-NOT-EXHAUSTIVE: match on foe_kinds.Row misses BAT :16"]
+    );
 }
 
 #[test]

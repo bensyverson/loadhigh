@@ -241,6 +241,7 @@ impl Qualifier {
             let t = TableSig {
                 row: q(&t.row),
                 rows: t.rows,
+                names: t.names.clone(),
             };
             out.tables.insert(q(n), t);
         }
@@ -271,7 +272,8 @@ impl<'a> Symbols<'a> {
         self.scenes
             .extend(e.scenes.iter().map(|(k, v)| (*k, v.clone())));
         self.pools.extend(e.pools.iter().map(|(k, v)| (*k, *v)));
-        self.tables.extend(e.tables.iter().map(|(k, v)| (*k, *v)));
+        self.tables
+            .extend(e.tables.iter().map(|(k, v)| (*k, v.clone())));
     }
 
     /// The embedded std module the program reaches as `name`.

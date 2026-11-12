@@ -27,14 +27,16 @@ A tuple is a v2 or vel2 by its context: pos + (4, -8). let (a, b, c) =
 
 Matching: match must cover every variant. A variant with a payload takes
 one pattern per field, .Hit(d) or .Hit(_). A bare name in a pattern binds.
-x is .Miss tests the tag alone.
+x is .Miss tests the tag alone. A table's rows match as an enum's members:
+foes.SLIME, or .SLIME where a foes.Row is expected; r == 1 is refused.
 
 Optionals: only references are optional. Hero? is an actor or none; Dir?
 is a direction or none. Unwrap before use: if let h { } or guard let h
 else { return } keep the name h; if let t = x, t.hp < 3 { } chains like
-&&; let t = x else { ... } and match work too. A guard's else must leave.
-A wait ends an unwrap; testing what cannot be none is refused. A field is
-unwrapped only into a new name. u8? is refused: use a union or sentinel.
+&&; let t = x else { ... } and match work too. A guard's else must leave;
+kill self leaves. A wait ends an unwrap of a kind some kill can kill.
+Testing what cannot be none, or a none => arm on it, is refused. A field
+is unwrapped only into a new name. u8? is refused: use a union or sentinel.
 
 Traps: a union is never compared with ==; use is or match. Mood alone is
 not a value; write Mood.calm. A record copies on assignment, a table row

@@ -459,9 +459,13 @@ proc f() {
   bump(&k)
 }
 ";
+    // The widenings no use precedes are W-WIDENED-LOCAL since leaf
+    // `RZoSi3` (rulings ▸ Forty-ninth round 1).
     assert_eq!(
         all(src),
         [
+            "W-WIDENED-LOCAL: k is inferred as u16, not the u8 its literals give, because of passing &k to bump at :10 :9",
+            "W-WIDENED-LOCAL: c is inferred as u16, not the u8 its literals give, because of c = w at :16 :14",
             "D-ANNOTATION-NEEDED: the type of c is not known here: c is used before c = w makes it u16 :26",
             "D-ANNOTATION-NEEDED: the type of k is not known here: k is used before passing &k to bump makes it u16 :31"
         ]
@@ -650,7 +654,8 @@ fn an_else_of_nested_ifs_at_the_parsers_limit_checks() {
 
 /// After a race or a par that waits, after an await, at a loop's top where
 /// the body reassigns, after an assignment of an optional, after a branch
-/// narrows on one path only: each test is legal.
+/// narrows on one path only: each test is legal. `kb` kills a Ball, since a
+/// wait keeps the narrowing of a kind nothing kills (question 282).
 #[test]
 fn a_recheck_where_the_value_may_be_none_is_legal() {
     clean(&with(
@@ -714,6 +719,9 @@ proc p10(b: Ball?) {
   if c != none {
     c.vx = 1
   }
+}
+proc kb(b: Ball) {
+  kill b
 }
 ",
     ));

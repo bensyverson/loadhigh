@@ -308,7 +308,9 @@ scene S {
 }
 start S
 ";
-    match outcome(src, 1, &[]) {
+    // `ldh check` refuses it since leaf `RZoSi3` (D-RECURSION): run past it.
+    let files = parse_clean("t.ldh", &format!("{HEAD}{src}"));
+    match crate::support::run_refused(&files, &input(1, &[]), "D-RECURSION") {
         Err(RunError::Limit { limit, .. }) => assert_eq!(limit, ldh_interp::Limit::ConstantCycle),
         other => panic!("expected a limit, got {:?}", other.map(|_| ())),
     }

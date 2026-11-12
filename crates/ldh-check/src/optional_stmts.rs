@@ -25,6 +25,20 @@ fn is_true(e: Expr<'_>) -> bool {
     }
 }
 
+/// Whether `kill` statement `n` kills its own trail's owner: `kill self`,
+/// or `kill` with no target.
+fn kills_self(n: Node<'_>) -> bool {
+    exprs_of(n).next().is_none_or(is_self)
+}
+
+fn is_self(e: Expr<'_>) -> bool {
+    match e {
+        Expr::Name(name) => name.name().is_some_and(|w| w.text == "self"),
+        Expr::Paren(p) => p.inner().is_some_and(is_self),
+        _ => false,
+    }
+}
+
 impl<'a> Walk<'_, 'a> {
     /// `if c { a } else { b }` as an expression: `a` is narrowed by what
     /// `c` rules out true, `b` by what it rules out false.
@@ -157,6 +171,7 @@ impl<'a> Walk<'_, 'a> {
     /// unless a binder or `_` arm catches everything.
     pub(super) fn match_stmt(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
         let mut subject = None;
+        let mut subject_expr = None;
         // A union or an enum is matched exhaustively, or the checker says
         // D-MATCH-NOT-EXHAUSTIVE; a number may match no arm.
         let mut total = false;
@@ -166,7 +181,8 @@ impl<'a> Walk<'_, 'a> {
             .enumerate()
         {
             if i == 0 {
-                subject = Expr::cast(c).and_then(|e| self.key_of(e));
+                subject_expr = Expr::cast(c);
+                subject = subject_expr.and_then(|e| self.key_of(e));
                 let ty = self.program.expr_types.get(&NodeKey::of(self.file, c));
                 total = matches!(ty, Some(Ty::Union(_) | Ty::Enum(_)));
             }
@@ -182,6 +198,9 @@ impl<'a> Walk<'_, 'a> {
             let binder = pattern
                 .and_then(ldh_syntax::ast::Pattern::cast)
                 .and_then(single_binder);
+            if let (Some(p), Some(s), "none", false) = (pattern, subject_expr, text, seen_none) {
+                self.judge_none_arm(p, s);
+            }
             let catches = text == "_" || binder.is_some();
             total |= catches;
             // The arm's binders are its own locals.
@@ -345,10 +364,15 @@ impl<'a> Walk<'_, 'a> {
         }
     }
 
-    /// `return`, `break`, `continue`, `goto`: no path goes on; a `break`'s
-    /// state reaches the end of its loop.
+    /// `return`, `break`, `continue`, `goto`, and a trail's own `kill self`
+    /// or bare `kill` (04 §3: the trail stops there; question 281): no
+    /// path goes on; a `break`'s state reaches the end of its loop. A
+    /// `kill` of another actor goes on.
     pub(super) fn leaves(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
         self.children(n, narrowed);
+        if n.kind() == NodeKind::KillStmt && !kills_self(n) {
+            return;
+        }
         let state = self.state.take();
         if n.kind() == NodeKind::BreakStmt
             && let Some(b) = self.breaks.last_mut()

@@ -17,6 +17,7 @@
 //! - **`&x` against `inout x: T`** (question 210) promotes the local as an
 //!   assignment of a `T` does.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use ldh_diag::Code;
@@ -28,26 +29,34 @@ use crate::check::Checker;
 use crate::symbols::FieldSig;
 use crate::ty::{Ty, capped};
 
-/// Where a literal-only local is declared, for D-ANNOTATION-NEEDED there.
+/// Where a literal-only local is declared, for D-ANNOTATION-NEEDED and
+/// W-WIDENED-LOCAL there.
 #[derive(Debug)]
 pub(crate) struct DeclSite {
-    start: usize,
-    end: usize,
-    name: String,
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) name: String,
     /// `var k`, the example's head.
-    head: String,
+    pub(crate) head: String,
     /// The initializer as written.
-    value: String,
+    pub(crate) value: String,
+    /// The type its literals alone give it.
+    pub(crate) own: Ty,
+    /// Where in the diagnostics its W-WIDENED-LOCAL stands, once reported
+    /// (widen_warning.rs).
+    pub(crate) warned: Cell<Option<usize>>,
 }
 
 impl DeclSite {
-    pub(crate) fn new(keyword: &str, name: Name<'_>, value: Expr<'_>) -> Rc<DeclSite> {
+    pub(crate) fn new(keyword: &str, name: Name<'_>, value: Expr<'_>, own: Ty) -> Rc<DeclSite> {
         Rc::new(DeclSite {
             start: name.token.start,
             end: name.token.end(),
             name: name.text.to_owned(),
             head: format!("{keyword} {}", name.text),
             value: value.syntax().text().trim().to_owned(),
+            own,
+            warned: Cell::new(None),
         })
     }
 }
@@ -59,6 +68,16 @@ pub(crate) enum Widening<'s> {
     Assign(&'s str),
     /// `&c` passed to the named callable.
     Ref(&'s str),
+}
+
+impl Widening<'_> {
+    /// The write as W-WIDENED-LOCAL names it, its local named `n`.
+    pub(crate) fn cause(self, n: &str) -> String {
+        match self {
+            Widening::Assign(text) => text.to_owned(),
+            Widening::Ref(callee) => format!("passing &{n} to {callee}"),
+        }
+    }
 }
 
 /// `name = e` written as a compound assignment, `name op= rest`, where `e`
@@ -211,12 +230,14 @@ impl<'a> Checker<'a, '_> {
             }
         };
         let example = format!("{}: {ty} = {}", site.head, site.value);
-        self.report(
+        let d = self.diagnostic(
             Code::AnnotationNeeded,
             site.start,
             site.end,
             &[("name", n), ("why", &why), ("example", &example)],
         );
+        // The error takes the place of a warning the local drew before.
+        self.place_widening(site, d);
     }
 
     /// Types `args[i]`, an `&x` argument of a call to `callee` whose

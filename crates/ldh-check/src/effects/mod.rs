@@ -94,6 +94,7 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
     let mut facts = EffectFacts {
         wait_nodes: wait_nodes::wait_nodes(&bodies, &locals, &ctx),
         stale_refs,
+        killable: killable.into_keys().collect(),
         ..EffectFacts::default()
     };
     for (b, e) in bodies.iter().zip(effects) {

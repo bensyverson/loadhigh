@@ -53,9 +53,10 @@ const STEP_TRIES: [IntTy; 6] = [
 ];
 
 /// What the steps written to a literal-only local make of it.
-enum Steps {
-    /// The first type every step fits.
-    Typed(Ty),
+enum Steps<'a> {
+    /// The first type every step fits, and the first step its literals'
+    /// own type does not (W-WIDENED-LOCAL's cause).
+    Typed(Ty, Option<Expr<'a>>),
     /// Each try gave an integer too wide for it: D-ANNOTATION-NEEDED, whose
     /// example writes the widest type tried. The checker's arithmetic
     /// gives at most an `i32`, so only literals no `i32` holds (`var k =
@@ -184,10 +185,13 @@ impl<'a> Checker<'a, '_> {
         v: Ty,
         value: Option<Expr<'a>>,
     ) -> (Ty, Option<Promotable>) {
+        // The literals' own type, and the step that widened it.
+        let mut stepped = None;
         let (ty, literal) = match self.literal_type(name, &v, value) {
             Some(Some((p, w))) if !w.other => (p.ty.clone(), Some(p)),
             Some(Some((mut p, w))) if !w.foreign => match self.steps_type(name, &p) {
-                Steps::Typed(ty) => {
+                Steps::Typed(ty, cause) => {
+                    stepped = cause.map(|c| (p.ty.clone(), c));
                     p.ty = ty.clone();
                     (ty, Some(p))
                 }
@@ -207,7 +211,13 @@ impl<'a> Checker<'a, '_> {
         };
         let literal = match (literal, name, value) {
             (Some(mut p), Some(n), Some(e)) => {
-                p.decl = Some(DeclSite::new(keyword, n, e));
+                let own = stepped.as_ref().map_or(&p.ty, |(own, _)| own).clone();
+                let site = DeclSite::new(keyword, n, e, own);
+                if let Some((_, step)) = stepped {
+                    let cause = format!("{} = {}", n.text, step.syntax().text().trim());
+                    self.widened_local(&site, &p.ty, &cause, step.syntax().range().0);
+                }
+                p.decl = Some(site);
                 Some(p)
             }
             (p, ..) => p,
@@ -225,7 +235,7 @@ impl<'a> Checker<'a, '_> {
     /// times, and what typing it reports is dropped: the walk types it again
     /// where it stands. A step reads only the local and literals, so typing
     /// it early sees nothing the walk would not.
-    fn steps_type(&mut self, name: Option<Name<'a>>, p: &Promotable) -> Steps {
+    fn steps_type(&mut self, name: Option<Name<'a>>, p: &Promotable) -> Steps<'a> {
         let Some(name) = name else {
             return Steps::Untyped;
         };
@@ -251,6 +261,8 @@ impl<'a> Checker<'a, '_> {
         // Whether every try failed only on an integer too wide for it.
         let mut only_wider = true;
         let mut found = None;
+        // The first try is the literals' own type: the step it fails on.
+        let mut cause = None;
         for ty in tries {
             self.push();
             let local = Local {
@@ -272,6 +284,7 @@ impl<'a> Checker<'a, '_> {
                     }
                 }
                 if !fits {
+                    cause = cause.or(Some(*e));
                     break;
                 }
             }
@@ -286,7 +299,7 @@ impl<'a> Checker<'a, '_> {
             // The last try typed is the one found, so the recorded types
             // are its.
             Some(ty) if self.steps_capped(&steps) => Steps::Capped(ty),
-            Some(ty) => Steps::Typed(ty),
+            Some(ty) => Steps::Typed(ty, cause),
             None if only_wider => Steps::Inconsistent(widest),
             None => Steps::Untyped,
         }
@@ -417,6 +430,9 @@ impl<'a> Checker<'a, '_> {
             let widened = lit.read && p.ty != *current;
             if widened && let Some(site) = p.decl.take() {
                 self.used_before_widening(&site, write, &p.ty);
+            } else if let (Some(site), true) = (&p.decl, p.ty != *current) {
+                let cause = write.cause(name.text);
+                self.widened_local(site, &p.ty, &cause, place.0.range().0);
             }
             *target = p.ty.clone();
             self.set_local_ty(name.text, p);

@@ -37,7 +37,9 @@ mod builtins;
 mod check;
 mod check_sources;
 mod conditions;
+mod const_cycles;
 mod const_let;
+mod constant_ops;
 mod counts;
 mod declared_twice;
 mod depth_limit;
@@ -52,6 +54,7 @@ mod holes;
 mod implicit;
 mod imports;
 mod items;
+mod literal_compared;
 mod literal_fit;
 mod literal_locals;
 mod literal_scan;
@@ -99,6 +102,7 @@ mod variant_args;
 mod voices;
 mod wait_counts;
 mod wait_forms;
+mod widen_warning;
 mod write;
 
 pub use check_sources::{
@@ -122,7 +126,8 @@ pub struct Checked<'a> {
 
 /// The rules on top-level declarations that read the checked program:
 /// D-LET-NOT-CONSTANT and the calls in a top-level template's holes
-/// (const_let.rs), a name both declared and imported (imports.rs), a
+/// (const_let.rs), a cycle of top-level `let`s (const_cycles.rs), a name
+/// both declared and imported (imports.rs), a
 /// top-level name declared twice (declared_twice.rs), `tile_at` through a
 /// handle of two tilesets (tile_handles.rs), a stored template's holes
 /// (stored_templates.rs), a scene's field named by an actor that can be
@@ -134,6 +139,7 @@ pub struct Checked<'a> {
 #[inline(never)]
 fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     let mut out = const_let::check(program);
+    out.extend(const_cycles::check(program));
     out.extend(imports::declared_and_imported(
         program.files,
         &program.symbols,

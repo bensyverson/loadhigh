@@ -13,7 +13,7 @@ use ldh_syntax::ast::{Expr, ImplicitMember, IsExpr, Name, Pattern, PatternShape}
 use crate::check::Checker;
 use crate::expr::MAX_EXPR_DEPTH;
 use crate::symbols::Def;
-use crate::ty::Ty;
+use crate::ty::{IntTy, Ty};
 
 /// The enum or union an expected type names members of: `Dir?` names
 /// `Dir`'s.
@@ -21,6 +21,10 @@ use crate::ty::Ty;
 pub(crate) enum Members<'t> {
     Enum(&'t str),
     Union(&'t str),
+    /// A table's row type, whose members are its row names (rulings ▸
+    /// Forty-ninth round 19): by the table's name, which qualifies them
+    /// (`foe_kinds.SLIME`), and its integer.
+    Row(&'t str, IntTy),
 }
 
 impl<'t> Members<'t> {
@@ -28,14 +32,16 @@ impl<'t> Members<'t> {
         match want {
             Ty::Enum(e) => Some(Members::Enum(e)),
             Ty::Union(u) => Some(Members::Union(u)),
+            Ty::Row(t, int) => Some(Members::Row(t, *int)),
             Ty::Optional(t) => Members::of(t),
             _ => None,
         }
     }
 
+    /// The name that qualifies a member: the type's, or a row's table.
     pub fn name(self) -> &'t str {
         match self {
-            Members::Enum(n) | Members::Union(n) => n,
+            Members::Enum(n) | Members::Union(n) | Members::Row(n, _) => n,
         }
     }
 
@@ -43,6 +49,7 @@ impl<'t> Members<'t> {
         match self {
             Members::Enum(n) => Ty::Enum(n.to_owned()),
             Members::Union(n) => Ty::Union(n.to_owned()),
+            Members::Row(n, int) => Ty::Row(n.to_owned(), int),
         }
     }
 
@@ -50,6 +57,7 @@ impl<'t> Members<'t> {
         match self {
             Members::Enum(_) => "member",
             Members::Union(_) => "variant",
+            Members::Row(..) => "row",
         }
     }
 }
@@ -236,6 +244,11 @@ impl<'a> Checker<'a, '_> {
                 .unions
                 .get(u)
                 .is_some_and(|vs| vs.iter().any(|v| v.name == name)),
+            Members::Row(t, _) => self
+                .syms
+                .tables
+                .get(t)
+                .is_some_and(|s| s.names.contains(&name)),
         }
     }
 
@@ -244,12 +257,15 @@ impl<'a> Checker<'a, '_> {
     pub fn unknown_member(&mut self, ty: &str, name: Name<'a>) {
         let members: Vec<&str> = match self.syms.enum_members(ty) {
             Some(ms) => ms.clone(),
-            None => self
-                .syms
-                .unions
-                .get(ty)
-                .map(|vs| vs.iter().map(|v| v.name).collect())
-                .unwrap_or_default(),
+            None => match self.syms.unions.get(ty) {
+                Some(vs) => vs.iter().map(|v| v.name).collect(),
+                None => self
+                    .syms
+                    .tables
+                    .get(ty)
+                    .map(|t| t.names.clone())
+                    .unwrap_or_default(),
+            },
         };
         let qualified = format!("{ty}.{}", name.text);
         let near: Vec<String> = crate::nearest::closest(name.text, members.iter().copied())

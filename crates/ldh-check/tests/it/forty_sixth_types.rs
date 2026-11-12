@@ -19,8 +19,15 @@ fn all(src: &str) -> Vec<String> {
         .collect()
 }
 
+/// No diagnostic but W-WIDENED-LOCAL, the warning a promotion these tests
+/// pin draws since leaf `RZoSi3` (rulings ▸ Forty-ninth round 1;
+/// round49_widening.rs tests it).
 fn clean(src: &str) {
-    assert_eq!(all(src), Vec::<String>::new(), "{src}");
+    let got: Vec<String> = all(src)
+        .into_iter()
+        .filter(|d| !d.starts_with("W-WIDENED-LOCAL"))
+        .collect();
+    assert_eq!(got, Vec::<String>::new(), "{src}");
 }
 
 /// Values of the common types, then a proc whose body is `body`.
@@ -96,16 +103,24 @@ fn a_use_as_a_value_does_not_promote_the_local() {
 
 #[test]
 fn an_assignment_of_a_typed_value_promotes_the_local() {
+    // Each promotion also draws W-WIDENED-LOCAL since leaf `RZoSi3`
+    // (rulings ▸ Forty-ninth round 1).
     assert_eq!(
         all(&body("  var c = 0\n  c = w\n  n = c\n")),
-        vec!["D-NARROWING: assigning u16 (c) to u8 var n loses bits :9"]
+        vec![
+            "W-WIDENED-LOCAL: c is inferred as u16, not the u8 its literals give, because of c = w at :8 :7",
+            "D-NARROWING: assigning u16 (c) to u8 var n loses bits :9"
+        ]
     );
     assert_eq!(
         all(&body("  var c = 0\n  c = s\n  g = c\n")),
         // `0` and an `i8` fit an `i8` (03 ▸ Inference: the value and the
         // literals); this said `i16`, the join with u8's whole range
         // (review rv20 F1).
-        vec!["D-TYPE-MISMATCH: expected bool in var g, found i8 (c) :9"]
+        vec![
+            "W-WIDENED-LOCAL: c is inferred as i8, not the u8 its literals give, because of c = s at :8 :7",
+            "D-TYPE-MISMATCH: expected bool in var g, found i8 (c) :9"
+        ]
     );
 }
 

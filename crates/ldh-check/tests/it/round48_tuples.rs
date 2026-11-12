@@ -103,14 +103,9 @@ fn pin_tuple_and_vector_arithmetic_into_vectors_checks_clean() {
     ));
 }
 
-/// 04 §6 row "`v2` or `vel2` with a scalar" is not built: a product or a
-/// quotient of a vector stays untyped (question 302), so this is clean.
-#[test]
-fn pin_a_vector_times_a_scalar_is_untyped_until_question_302() {
-    clean(&in_proc(
-        "  let a: bool = at * 2\n  let b: bool = 2 * at\n  let c: bool = at / 2\n  let e: bool = d * 16\n",
-    ));
-}
+// 04 §6 row "`v2` or `vel2` with a scalar" left a product or a quotient
+// of a vector untyped here until question 302 was built (leaf `RZoSi3`):
+// round49_vectors.rs types it.
 
 // ---- item 3: a destructured tuple is several locals ---------------------------------
 

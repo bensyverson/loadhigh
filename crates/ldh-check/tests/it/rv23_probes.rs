@@ -20,8 +20,15 @@ fn all(src: &str) -> Vec<String> {
         .collect()
 }
 
+/// No diagnostic but W-WIDENED-LOCAL, the warning a promotion these tests
+/// pin draws since leaf `RZoSi3` (rulings ▸ Forty-ninth round 1;
+/// round49_widening.rs tests it).
 fn clean(src: &str) {
-    assert_eq!(all(src), Vec::<String>::new(), "{src}");
+    let got: Vec<String> = all(src)
+        .into_iter()
+        .filter(|d| !d.starts_with("W-WIDENED-LOCAL"))
+        .collect();
+    assert_eq!(got, Vec::<String>::new(), "{src}");
 }
 
 /// A single kind Ball (lines 1 to 4).
@@ -193,7 +200,11 @@ fn pin_a_try_holds_both_ends_of_the_literals() {
     let narrow = src.replace("var w: i16", "var w: i8");
     assert_eq!(
         all(&narrow),
-        ["D-NARROWING: assigning i16 (k) to i8 var w loses bits :6"]
+        [
+            // Since leaf `RZoSi3` (rulings ▸ Forty-ninth round 1).
+            "W-WIDENED-LOCAL: k is inferred as i16, not the u8 its literals give, because of k = k - 1 at :5 :3",
+            "D-NARROWING: assigning i16 (k) to i8 var w loses bits :6"
+        ]
     );
 }
 

@@ -4,7 +4,7 @@
 
 use ldh_interp::{DebugCheck, RunError};
 
-use super::{outcome, records, var};
+use super::{outcome, records, refused, var};
 
 const ZERO: &str = "fn zero() -> u8 {\n  return 0\n}\nlet B: u8 = 10 / zero()\n";
 
@@ -76,7 +76,9 @@ scene S {
 }
 start S
 ";
-    let r = records(src, 1, &[]);
+    // The checker refuses the cycle (D-RECURSION); the interpreter must
+    // still read it rightly when handed the program unchecked.
+    let r = refused(src, 1, &[], "D-RECURSION").expect("the run");
     assert_eq!((var(&r, "a"), var(&r, "b")), (vec![2], vec![2]));
 }
 

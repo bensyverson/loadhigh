@@ -122,6 +122,8 @@ fn unwrapping_a_value_known_to_exist_is_refused() {
 
 #[test]
 fn a_recheck_after_a_wait_is_legal() {
+    // `kb` makes Ball killable: a wait keeps the narrowing of a kind
+    // nothing kills (question 282), and a recheck there is D-NEVER-NONE.
     clean(
         "task t(b: Ball?) {
   if b != none {
@@ -135,6 +137,9 @@ fn a_recheck_after_a_wait_is_legal() {
       s.vx = 2
     }
   }
+}
+proc kb(b: Ball) {
+  kill b
 }
 ",
     );
@@ -214,18 +219,6 @@ proc a() {
     );
 }
 
-/// Built as decided: a `match` with a `none =>` arm on a narrowed value is
-/// not refused here (the ruling names tests and unwraps; question 311).
-#[test]
-fn a_match_with_a_none_arm_on_a_narrowed_value_is_not_refused() {
-    clean(
-        "proc a(b: Ball?) {
-  if b == none { return }
-  match b {
-    none => { g = 1 }
-    _ => { g = 2 }
-  }
-}
-",
-    );
-}
+// A `match` with a `none =>` arm on a narrowed value was not refused
+// here until question 311 was ruled (leaf `RZoSi3`): round49_flow.rs ▸
+// a_none_arm_on_a_narrowed_local_never_matches.

@@ -155,6 +155,9 @@ pub struct EffectFacts {
     /// Every use of a non-optional reference held across a wait that can
     /// kill it (held.rs), where D-NEVER-NONE must not say it exists.
     pub(crate) stale_refs: HashSet<NodeKey>,
+    /// Each kind some `kill` can kill (refwait.rs ▸ killable), whose
+    /// narrowing a wait ends (question 282).
+    pub(crate) killable: HashSet<String>,
 }
 
 impl EffectFacts {

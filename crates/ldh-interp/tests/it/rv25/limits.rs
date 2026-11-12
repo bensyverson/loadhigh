@@ -5,8 +5,10 @@ use ldh_interp::{Limit, RunError};
 
 use super::outcome;
 
-fn limit_of(src: &str, ticks: u32) -> Limit {
-    match outcome(src, ticks, &[]) {
+/// The limit a program stops with, for a count `ldh check` refuses since
+/// leaf `RZoSi3` (D-LITERAL-RANGE), run past the checker.
+fn refused_limit_of(src: &str, ticks: u32) -> Limit {
+    match super::refused(src, ticks, "D-LITERAL-RANGE") {
         Err(RunError::Limit { limit, .. }) => limit,
         other => panic!("expected a limit, got {:?}", other.map(|_| ())),
     }
@@ -22,8 +24,11 @@ fn every(count: u64) -> String {
 /// `every 1`.
 #[test]
 fn an_every_past_u32_stops_with_count_too_large() {
-    assert_eq!(limit_of(&every(1 << 32), 2), Limit::CountTooLarge);
-    assert_eq!(limit_of(&every((1 << 32) + 1), 2), Limit::CountTooLarge);
+    assert_eq!(refused_limit_of(&every(1 << 32), 2), Limit::CountTooLarge);
+    assert_eq!(
+        refused_limit_of(&every((1 << 32) + 1), 2),
+        Limit::CountTooLarge
+    );
 }
 
 /// The largest count that fits still waits past the run.
@@ -42,5 +47,5 @@ scene S {
 }
 start S
 ";
-    assert_eq!(limit_of(src, 2), Limit::CountTooLarge);
+    assert_eq!(refused_limit_of(src, 2), Limit::CountTooLarge);
 }

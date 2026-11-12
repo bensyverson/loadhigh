@@ -31,6 +31,25 @@ pub fn run(files: &[Parse], input: &Input) -> Result<Vec<TraceRecord>, ldh_inter
     ldh_interp::trace(&checked.program, input)
 }
 
+/// As [`run`], for a program `ldh check` refuses with the one error `code`:
+/// run past the checker, since the interpreter must not panic on what a
+/// caller may hand it unchecked (as rv22/mod.rs ▸ refused does).
+pub fn run_refused(
+    files: &[Parse],
+    input: &Input,
+    code: &str,
+) -> Result<Vec<TraceRecord>, ldh_interp::RunError> {
+    let checked = ldh_check::check(files);
+    let errors: Vec<&str> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == ldh_diag::Severity::Error)
+        .map(|d| d.code.name())
+        .collect();
+    assert_eq!(errors, [code], "the checker's errors");
+    ldh_interp::trace(&checked.program, input)
+}
+
 /// An input of `ticks` ticks with `keys` (tick, held) and no pokes.
 pub fn input(ticks: u32, keys: &[(u32, &[ldh_ir::Button])]) -> Input {
     Input {

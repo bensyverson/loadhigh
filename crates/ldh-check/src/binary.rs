@@ -6,7 +6,7 @@ use ldh_diag::Code;
 use ldh_syntax::ast::{BinExpr, BinOp, Expr, Node};
 
 use crate::check::Checker;
-use crate::ty::{Arith, ArithError, IntTy, Ty, arith, shift};
+use crate::ty::{Arith, ArithError, IntTy, Ty, arith};
 
 impl<'a> Checker<'a, '_> {
     /// Reports D-NEGATE-UNSIGNED on `neg`, the negation of `operand`, an
@@ -175,7 +175,7 @@ impl<'a> Checker<'a, '_> {
             BinOp::BitOr => Arith::BitOr,
             BinOp::BitXor => Arith::BitXor,
             BinOp::SatAdd | BinOp::SatSub => Arith::Saturating,
-            BinOp::Shl | BinOp::Shr => return shift(op == BinOp::Shl, &l, &r),
+            BinOp::Shl | BinOp::Shr => return self.checked_shift(b, op == BinOp::Shl, &l, &r),
             BinOp::Range | BinOp::RangeIncl => return Ty::Unknown,
             _ => {
                 // Comparisons and logic; mixing widths is checked in the
@@ -255,7 +255,9 @@ impl<'a> Checker<'a, '_> {
     #[inline(never)]
     fn compared_operands(&mut self, b: BinExpr<'a>, l: &Ty, r: &Ty) {
         self.mixed(b, l, r, Arith::Add);
-        self.compared_literal(b, l, r);
+        if !self.row_beside_literal(b, l, r) {
+            self.compared_literal(b, l, r);
+        }
         let two_sets = match (l, r) {
             (Ty::Tile(x), Ty::Tile(y)) | (Ty::Row(x, _), Ty::Row(y, _)) => x != y,
             _ => false,
@@ -271,6 +273,9 @@ impl<'a> Checker<'a, '_> {
         if self.scalar_before_vector(b, l, r, op) {
             return Ty::Unknown;
         }
+        if matches!(op, Arith::Div | Arith::Rem) {
+            self.divides_by_zero(b.0, b.rhs(), r);
+        }
         match arith(op, l, r) {
             Ok(t) => t,
             Err(ArithError::LiteralOverflow) => {
@@ -282,7 +287,8 @@ impl<'a> Checker<'a, '_> {
                 let text = |e: Option<Expr<'a>>| e.map_or("", |e| e.syntax().text());
                 // The message names the integer first; the remedy keeps the
                 // operands where they stand (review rv20 F3).
-                let int_first = !matches!(l, Ty::Fx | Ty::Px);
+                // A vector's side is its component's fixed point.
+                let int_first = !matches!(l, Ty::Fx | Ty::Px | Ty::V2 | Ty::Vel2);
                 let (a, bb) = if int_first {
                     (text(lhs), text(rhs))
                 } else {

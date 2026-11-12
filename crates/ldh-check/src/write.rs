@@ -33,6 +33,7 @@ impl<'a> Checker<'a, '_> {
                 }
                 _ => self.expr(value),
             };
+            self.compound_constant(a, op, &target, &v);
             if binary::is_bitwise(op) || op == BinOp::Rem {
                 let op_text =
                     a.0.tokens()

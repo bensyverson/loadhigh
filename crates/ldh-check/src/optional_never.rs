@@ -6,7 +6,8 @@
 //! here. A wait, an assignment that may make it none and a loop's top end
 //! a narrowing (optional_flow.rs), so a test there is legal; a field or a
 //! top-level `var` is narrowed only within one statement and never judged
-//! here. A `match` with a `none =>` arm is not judged (question 311).
+//! here. A `match` on such a name with a `none =>` arm is judged at the
+//! arm's pattern (question 311).
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{BinExpr, Expr, Node};
@@ -27,6 +28,8 @@ pub(crate) enum Form<'s> {
     Bind(&'s str),
     /// `let p = s else { … }`: the binder's text.
     LetElse(&'s str),
+    /// A `none =>` arm of `match s`.
+    NoneArm,
 }
 
 impl<'a> Walk<'_, 'a> {
@@ -91,6 +94,14 @@ impl<'a> Walk<'_, 'a> {
         if let Some(why) = self.never_none(s.syntax(), key, narrowed) {
             let name = s.syntax().text().trim();
             self.refuse(at, name, &why, form);
+        }
+    }
+
+    /// A `none =>` arm, pattern `p`, of a `match` on `s`, when `s` is a
+    /// name known to exist (question 311).
+    pub(super) fn judge_none_arm(&mut self, p: Node<'a>, s: Expr<'a>) {
+        if let Expr::Name(_) = s {
+            self.judge_subject(p, s, Form::NoneArm, &[]);
         }
     }
 
@@ -162,6 +173,11 @@ pub(crate) fn wording(form: &Form<'_>, s: &str, reference: bool) -> (String, &'s
             format!("let {p} = {s}"),
             "never runs its else",
             format!("drop the else: let {p} = {s}"),
+        ),
+        Form::NoneArm => (
+            "none =>".to_owned(),
+            "never matches",
+            "drop the none arm".to_owned(),
         ),
     }
 }
