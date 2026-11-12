@@ -42,7 +42,8 @@ pub enum Outcome<'a> {
     Done,
     /// `return` in a `fn` or `proc` body.
     Returned(Val<'a>),
-    /// `goto` or the owner's own `kill`: the trail stops at once (04 ▸ 3).
+    /// `goto`, the owner's own `kill`, or a statement during which its slot
+    /// was killed: the trail stops at once (04 ▸ 3).
     Stopped,
     /// `break` or `continue` with no loop in these frames: a race branch's,
     /// for the loop around the race.
@@ -169,9 +170,15 @@ impl<'w, 'a> Exec<'w, 'a> {
             if frames.is_empty() {
                 return Ok(Outcome::Done);
             }
+            // A slot killed during a step, by whatever code the step ran (a
+            // call, a spawn's defaults, an `emit`'s handlers), stops its
+            // trail at the step's end; one killed before it goes on (04 ▸
+            // 3; questions 320 and 366, review rv27 F1).
+            let was_killed = self.killed();
             // A call in the statement's expression stopped this trail
             // (question 352): it stops here, as a `goto` would.
             let flow = match self.step(frames, env, base) {
+                Ok(_) if !was_killed && self.killed() => Flow::Stop,
                 Ok(flow) => flow,
                 Err(Fault::Stopped(_)) => Flow::Stop,
                 Err(e) => return Err(e),
@@ -180,6 +187,13 @@ impl<'w, 'a> Exec<'w, 'a> {
                 return Ok(out);
             }
         }
+    }
+
+    /// Whether the running code's owner was killed this tick; out of line,
+    /// off `run`'s frame.
+    #[inline(never)]
+    fn killed(&self) -> bool {
+        self.world.killed(self.owner)
     }
 
     /// One step of the frame on top of `frames`.

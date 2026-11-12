@@ -1,5 +1,6 @@
 mod debug_checks;
 mod fiftieth;
+mod kill366;
 mod long_runs;
 mod overflow;
 mod race;
