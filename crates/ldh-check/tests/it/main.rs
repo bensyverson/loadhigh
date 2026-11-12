@@ -67,6 +67,7 @@ mod round49_vectors;
 mod round49_widening;
 mod round50_constants;
 mod round51_chain_syntax;
+mod round51_chain_types;
 mod round51_saturating;
 mod round51_shifts;
 mod rules;

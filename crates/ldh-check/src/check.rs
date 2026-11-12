@@ -450,6 +450,9 @@ impl<'a, 's> Checker<'a, 's> {
             self.return_value(n);
             return;
         }
+        if kind == StmtKind::Test && self.test_set(n) {
+            return;
+        }
         match kind {
             StmtKind::Anim => self.anim_stmt(n),
             StmtKind::Play | StmtKind::Music => self.sound_name(kind, n),

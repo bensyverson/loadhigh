@@ -234,8 +234,8 @@ impl Qualifier {
         for (n, fs) in s.scenes.iter().filter(|(n, _)| mine(n)) {
             out.scenes.insert(q(n), self.fields(fs));
         }
-        for (n, k) in s.pools.iter().filter(|(n, _)| mine(n)) {
-            out.pools.insert(q(n), q(k));
+        for (n, (k, cap)) in s.pools.iter().filter(|(n, _)| mine(n)) {
+            out.pools.insert(q(n), (q(k), *cap));
         }
         for (n, t) in s.tables.iter().filter(|(n, _)| mine(n)) {
             let t = TableSig {

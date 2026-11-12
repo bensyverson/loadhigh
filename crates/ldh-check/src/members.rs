@@ -144,8 +144,7 @@ impl<'a> Checker<'a, '_> {
             Some(b) => self.expr(b),
             None => Ty::Unknown,
         };
-        let written = f.base().map_or("", |b| b.syntax().text());
-        self.value_member(&base_ty, written, name)
+        self.chain_member(f, &base_ty, name)
     }
 
     /// `lead.Hat.narrow`, where `inner` is `lead.Hat` on a sprite named by

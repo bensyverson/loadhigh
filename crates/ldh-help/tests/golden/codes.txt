@@ -32,6 +32,7 @@ ldh help <CODE> shows one code's page:
   D-UNWRAP-NOT-LOCAL               error    let {name} unwraps a {what}, which anything may write between statements
   D-ANNOTATION-NEEDED              error    the type of {name} is not known here: {why}
   D-OPTIONAL-VALUE                 error    {ty}? is not a type; only actor references and Dir are optional
+  D-OPTIONAL-RESULT                error    {value} may be none, so it cannot be {use}
   D-REF-ACROSS-WAIT                error    {name}: {kind} is held across {wait}, and {kind} can be killed ({site})
   D-SINGLE-KIND-UNGUARDED          error    {access} in {owner}, which neither spawns {kind} nor tests {kind}.alive
   D-NOT-SINGLE-KIND                error    {kind}.{field}: {kind} has pool {pool}, so there is no single slot

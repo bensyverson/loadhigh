@@ -210,6 +210,9 @@ impl<'a> Checker<'a, '_> {
         op_text: &str,
         operands: [(Option<Node<'a>>, &Ty); 2],
     ) -> bool {
+        if self.optional_operand_nodes(op, &operands) {
+            return false;
+        }
         let takes = |t: &Ty| {
             if op == BinOp::Rem {
                 !is_fixed(t)
@@ -254,6 +257,15 @@ impl<'a> Checker<'a, '_> {
     /// Out of line, so `binary_level`'s frame stays small (tests/depth.rs).
     #[inline(never)]
     fn compared_operands(&mut self, b: BinExpr<'a>, l: &Ty, r: &Ty) {
+        if self.optional_operand(b, l, r) {
+            return;
+        }
+        // `b?.hp == 3`: present and equal (the optional-chaining design ▸
+        // P8), so each side is held to the other as its value.
+        let (l, r) = (
+            crate::optional_chain::present(l),
+            crate::optional_chain::present(r),
+        );
         self.mixed(b, l, r, Arith::Add);
         if !self.row_beside_literal(b, l, r) {
             self.compared_literal(b, l, r);
@@ -270,7 +282,7 @@ impl<'a> Checker<'a, '_> {
 
     /// The common type of `l op r`, reporting D-MIXED-WIDTH.
     fn mixed(&mut self, b: BinExpr<'a>, l: &Ty, r: &Ty, op: Arith) -> Ty {
-        if self.scalar_before_vector(b, l, r, op) {
+        if self.optional_operand(b, l, r) || self.scalar_before_vector(b, l, r, op) {
             return Ty::Unknown;
         }
         if matches!(op, Arith::Div | Arith::Rem) {

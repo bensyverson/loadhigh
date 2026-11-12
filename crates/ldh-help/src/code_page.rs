@@ -152,6 +152,10 @@ const EXAMPLES: &[(&str, &str)] = &[
         "D-OPTIONAL-UNCHECKED",
         include_str!("../text/codes/D-OPTIONAL-UNCHECKED.md"),
     ),
+    (
+        "D-OPTIONAL-RESULT",
+        include_str!("../text/codes/D-OPTIONAL-RESULT.md"),
+    ),
 ];
 
 /// The page of `code`.

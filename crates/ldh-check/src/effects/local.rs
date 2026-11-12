@@ -31,6 +31,8 @@ use crate::ty::Ty;
 mod args;
 #[path = "local_calls.rs"]
 mod calls;
+#[path = "local_chain.rs"]
+mod chain;
 #[path = "local_methods.rs"]
 mod methods;
 #[path = "local_record.rs"]
@@ -93,6 +95,9 @@ struct Frame {
     it: Option<usize>,
     /// The byte range of the template hole the node is in, if any.
     hole: Option<(usize, usize)>,
+    /// On the chain heading a `??` that is a whole right-hand side, whose
+    /// calls count as that right-hand side (local_chain.rs).
+    head: bool,
 }
 
 /// A step of the walk: visit a node, or, once a call's arguments are
@@ -114,6 +119,7 @@ pub(crate) fn local<'a>(program: &CheckedProgram<'a>, body: &Body<'a>, env: &Env
         cond: false,
         it: None,
         hole: None,
+        head: false,
     };
     let mut w = Walker {
         program,
@@ -213,6 +219,7 @@ impl<'a> Walker<'_, 'a> {
                 pos,
                 cond,
                 it,
+                head: false,
                 ..self.cur
             },
         ));
@@ -392,8 +399,10 @@ impl<'a> Walker<'_, 'a> {
                     self.read_storage(s);
                 }
             }
-            N::FieldExpr => {
-                self.children(n, CallPos::Inner);
+            N::CoalesceExpr => self.coalesce(n, pos),
+            N::IndexExpr if self.cur.head => self.link_children(n),
+            N::FieldExpr | N::OptFieldExpr => {
+                self.link_children(n);
                 // The field is read after its base is evaluated.
                 for s in self.scope.field_read(n) {
                     self.queued.push(Step::Read(s, self.cur));
@@ -447,7 +456,7 @@ impl<'a> Walker<'_, 'a> {
                 .symbols
                 .pools
                 .get(name)
-                .map_or(Ty::Unknown, |k| Ty::Kind((*k).to_owned())),
+                .map_or(Ty::Unknown, |(k, _)| Ty::Kind((*k).to_owned())),
             (_, Some(Resolution::Item(Def::Protocol))) => Ty::Protocol(name.to_owned()),
             (_, Some(Resolution::Item(Def::Kind))) => Ty::Kind(name.to_owned()),
             _ => Ty::Unknown,

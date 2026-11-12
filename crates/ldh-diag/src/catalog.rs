@@ -210,7 +210,7 @@ catalog! {
         "{name} may be none here ({reason})",
         "unwrap it: if let {name} { … }, or guard let {name} else { … }, or use spawn … else { }",
         [("name", "w"), ("reason", "spawn in walkers can fail")];
-    NeverNone = "D-NEVER-NONE", Never,
+    NeverNone = "D-NEVER-NONE", Sometimes,
         "{subject} cannot be none here ({why}), so {test} {outcome}",
         "{action}",
         [("subject", "b"), ("why", "its type is Ball"), ("test", "b != none"),
@@ -227,6 +227,10 @@ catalog! {
         "{ty}? is not a type; only actor references and Dir are optional",
         "use a union or a sentinel",
         [("ty", "u8")];
+    OptionalResult = "D-OPTIONAL-RESULT", Never,
+        "{value} may be none, so it cannot be {use}",
+        "give a default: {value} ?? {default}, or unwrap it: if let {name} = {value} { … }",
+        [("value", "paddles[0]?.pos.y"), ("use", "stored in y"), ("default", "0"), ("name", "y")];
     RefAcrossWait = "D-REF-ACROSS-WAIT", Never,
         "{name}: {kind} is held across {wait}, and {kind} can be killed ({site})",
         "declare it {kind}? and narrow after the wait",

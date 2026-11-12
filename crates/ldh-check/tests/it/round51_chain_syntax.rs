@@ -1,8 +1,8 @@
 //! Rulings ▸ Fifty-first round 12 to 16: ldh-syntax parses `?.` and `??`
-//! (leaf 5cLxUf), and until leaf 5MZetN types them the checker treats each
-//! as Unknown with no diagnostic of its own, checking only the operands
-//! (src/optional_chain.rs): a read, a default, a write, a compound write
-//! and a ring call through a chain, in a proc and in a test.
+//! (leaf 5cLxUf), and the checker accepts each well-formed use, checking
+//! the operands: a read, a default, a write, a compound write and a ring
+//! call through a chain, in a proc and in a test. Leaf 5MZetN types them
+//! (src/optional_chain.rs; tests/it/round51_chain_types.rs).
 
 fn parse_ok(src: &str) -> ldh_syntax::Parse {
     let parse = ldh_syntax::check("t.ldh", src);

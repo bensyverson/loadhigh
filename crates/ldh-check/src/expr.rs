@@ -264,7 +264,7 @@ impl<'a> Checker<'a, '_> {
             // How many of a pool's or a protocol's actors are live is known
             // only at run time.
             Def::Pool => match self.syms.pools.get(name.text) {
-                Some(k) => Ty::Array(Box::new(Ty::Kind((*k).to_owned())), None),
+                Some((k, _)) => Ty::Array(Box::new(Ty::Kind((*k).to_owned())), None),
                 None => Ty::Unknown,
             },
             Def::Protocol => Ty::Array(Box::new(Ty::Protocol(text)), None),

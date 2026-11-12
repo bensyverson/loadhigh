@@ -189,7 +189,10 @@ impl Scope<'_, '_> {
         let mut n = n;
         while matches!(
             n.kind(),
-            NodeKind::IndexExpr | NodeKind::FieldExpr | NodeKind::ParenExpr
+            NodeKind::IndexExpr
+                | NodeKind::FieldExpr
+                | NodeKind::OptFieldExpr
+                | NodeKind::ParenExpr
         ) {
             let Some(first) = n.children().next() else {
                 return false;

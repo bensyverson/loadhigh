@@ -24,6 +24,9 @@ pub(crate) enum Through<'a> {
     /// narrowed within one statement only, since anything may write it
     /// between statements.
     Field(&'a str),
+    /// A pool's subscript, as written (`bs[0]`), which never narrows
+    /// (the optional-chaining design ▸ P4).
+    Subscript(&'a str),
 }
 
 /// An access to judge: what it reaches through, where that is written
@@ -32,6 +35,72 @@ pub(crate) struct Access<'a> {
     pub through: Through<'a>,
     pub at: usize,
     pub ty: Ty,
+    /// What the access does, for the chain remedies (design ▸ P10).
+    pub does: Does<'a>,
+}
+
+/// What an access does with the member it reaches.
+#[derive(Clone, Copy)]
+pub(crate) enum Does<'a> {
+    /// Reads member `field`, which has the default `default` where one
+    /// reads naturally.
+    Read {
+        field: &'a str,
+        default: Option<&'static str>,
+    },
+    /// Writes it, by the assignment written from the access on (`b.hp =
+    /// 1`).
+    Write(&'a str),
+    /// Anything else (`&b.hp` lent to an `inout`).
+    Other,
+}
+
+/// The default a remedy offers for a member of type `t`.
+fn default_of(t: &Ty) -> Option<&'static str> {
+    match t.numeric() {
+        Ty::Int(_) | Ty::Fx | Ty::Px => Some("0"),
+        Ty::Bool => Some("false"),
+        Ty::V2 | Ty::Vel2 => Some("(0, 0)"),
+        _ => None,
+    }
+}
+
+/// The type of member `name` of the actor reference `ty` (optional or not).
+fn member_ty(program: &CheckedProgram<'_>, ty: &Ty, name: &str) -> Ty {
+    let found = match crate::optional_chain::present(ty) {
+        Ty::Kind(k) => program
+            .symbols
+            .kinds
+            .get(k.as_str())
+            .and_then(|s| s.fields.iter().find(|f| f.name == name))
+            .map(|f| f.ty.clone()),
+        Ty::Protocol(p) => program
+            .symbols
+            .protocols
+            .get(p.as_str())
+            .and_then(|fs| fs.iter().find(|f| f.name == name))
+            .map(|f| f.ty.clone()),
+        _ => None,
+    };
+    found
+        .or_else(|| crate::builtins::actor_field(name))
+        .unwrap_or(Ty::Unknown)
+}
+
+/// The assignment written from byte `start` of `source`, when the place
+/// ending at byte `end` is its target: to the end of the line, short of a
+/// comment.
+fn assignment(source: &str, start: usize, end: usize) -> Option<&str> {
+    let line_end = source[end..].find('\n').map_or(source.len(), |i| end + i);
+    let line = &source[start..line_end];
+    let line = line.split("//").next().unwrap_or(line).trim_end();
+    let rest = source.get(end..start + line.len())?.trim_start();
+    let op_len = rest.find('=')?;
+    let assigns = rest[..op_len]
+        .chars()
+        .all(|c| matches!(c, '+' | '-' | '*' | '/' | '%' | '&' | '|' | '^' | '<' | '>'))
+        && !rest[op_len + 1..].starts_with('=');
+    assigns.then_some(line)
 }
 
 fn optional_ref(ty: Option<&Ty>) -> Option<Ty> {
@@ -62,6 +131,11 @@ pub(crate) fn of_field_expr<'a>(
     let k = NodeKey::of(file, n);
     let ty = optional_ref(program.expr_types.get(&k))?;
     let at = n.range().0;
+    let field = f.name()?.text;
+    let does = Does::Read {
+        field,
+        default: default_of(&member_ty(program, &ty, field)),
+    };
     match base {
         Expr::Name(name) => {
             let text = name.name()?.text;
@@ -70,11 +144,13 @@ pub(crate) fn of_field_expr<'a>(
                     through: Through::Local(text),
                     at,
                     ty,
+                    does,
                 }),
                 r if holds_field(r) => Some(Access {
                     through: Through::Field(text),
                     at,
                     ty,
+                    does,
                 }),
                 _ => None,
             }
@@ -83,6 +159,13 @@ pub(crate) fn of_field_expr<'a>(
             through: Through::Field(n.text().trim()),
             at,
             ty,
+            does,
+        }),
+        Expr::Index(_) => Some(Access {
+            through: Through::Subscript(n.text().trim()),
+            at,
+            ty,
+            does,
         }),
         _ => None,
     }
@@ -101,8 +184,25 @@ pub(crate) fn of_place<'a>(
     let res = program.resolutions.get(&k);
     let start = p.0.range().0;
     let field = |i: usize| matches!(segs.get(i), Some(PlaceSeg::Field(f)) if f.text != "alive");
+    let does = match assignment(p.0.source, start, p.0.range().1) {
+        Some(line) => Does::Write(line),
+        None => Does::Other,
+    };
     // A place's type entry is its base's (write.rs ▸ place).
     let mut ty = program.expr_types.get(&k).cloned()?;
+    // `bs[0].hp = 1`: through a pool's subscript, which never narrows.
+    if let (Some(Resolution::Item(Def::Pool)), Some(PlaceSeg::Index(ix))) = (res, segs.first())
+        && field(1)
+    {
+        let after = ix.syntax().range().1;
+        let close = p.0.source[after..].find(']').map(|i| after + i + 1)?;
+        return Some(Access {
+            through: Through::Subscript(&p.0.source[start..close]),
+            at: start,
+            ty: crate::optional_chain::element(&ty),
+            does,
+        });
+    }
     if let Some(t) = optional_ref(Some(&ty)) {
         if !field(0) {
             return None;
@@ -116,6 +216,7 @@ pub(crate) fn of_place<'a>(
             through,
             at: start,
             ty: t,
+            does,
         });
     }
     // Through a kind's fields: `self.target.vx`.
@@ -142,6 +243,7 @@ pub(crate) fn of_place<'a>(
                 through: Through::Field(&p.0.source[start..end]),
                 at: start,
                 ty: t,
+                does,
             });
         }
     }
@@ -151,7 +253,7 @@ pub(crate) fn of_place<'a>(
 /// The text an access names in its message: the name, or the path.
 pub(crate) fn shown<'a>(t: Through<'a>) -> &'a str {
     match t {
-        Through::Local(n) | Through::Field(n) => n,
+        Through::Local(n) | Through::Field(n) | Through::Subscript(n) => n,
     }
 }
 
@@ -188,10 +290,10 @@ pub(crate) fn diagnostic(
                 new_name(a.through)
             )),
         ),
-        (Why::Unnarrowed { spawned: Some(s) }, _) => (s.clone(), None),
+        (Why::Unnarrowed { spawned: Some(s) }, _) => (s.clone(), spawned_remedy(name, a)),
         (Why::Unnarrowed { spawned: None }, _) => (
             format!("its type is {}", a.ty),
-            Some(unspawned_remedy(name)),
+            Some(unspawned_remedy(name, a)),
         ),
     };
     let span = program.files[file].span(a.at, a.at + name.len());
@@ -218,14 +320,71 @@ fn new_name(t: Through<'_>) -> &'static str {
         Through::Local(_) => "s",
         Through::Field(path) if path.rsplit('.').next() == Some("t") => "s",
         Through::Field(_) => "t",
+        Through::Subscript(_) => "s",
     }
 }
 
 /// The remedy where no spawn bound `name` (a parameter, a declared
-/// `Ball?`): unwrap it under its own name (rulings ▸ Forty-eighth round
-/// 22; `if let b` is no shadow, Forty-seventh round 8).
-fn unspawned_remedy(name: &str) -> String {
-    format!("unwrap it: if let {name} {{ … }}, or guard let {name} else {{ … }}")
+/// `Ball?`, a pool's subscript): unwrap it, under its own name where it is
+/// a local (rulings ▸ Forty-eighth round 22; `if let b` is no shadow,
+/// Forty-seventh round 8), and the chain form of access `a` (the
+/// optional-chaining design ▸ P10): a write chained first, a read's default
+/// after the unwrapping. Never an automatic fix: `?.` turns "refused" into
+/// "skipped", which is the writer's choice.
+fn unspawned_remedy(name: &str, a: &Access<'_>) -> String {
+    let unwrap = match a.through {
+        Through::Subscript(s) => format!("if let {} = {s} {{ … }}", binder(&a.ty)),
+        _ => format!("if let {name} {{ … }}"),
+    };
+    match (a.does, chained(a)) {
+        (Does::Write(_), Some(chain)) => {
+            format!("chain it, skipped when none: {chain}, or unwrap it: {unwrap}")
+        }
+        (Does::Read { .. }, Some(chain)) => {
+            format!("unwrap it: {unwrap}, or give a default: {chain}")
+        }
+        _ if matches!(a.through, Through::Subscript(_)) => format!("unwrap it: {unwrap}"),
+        _ => format!("unwrap it: if let {name} {{ … }}, or guard let {name} else {{ … }}"),
+    }
+}
+
+/// The remedy where a spawn bound `name`: the row's, then the chain form
+/// of access `a`, when it has one.
+fn spawned_remedy(name: &str, a: &Access<'_>) -> Option<String> {
+    let chain = chained(a)?;
+    let row = Code::OptionalUnchecked
+        .remedy_template()
+        .replace("{name}", name);
+    Some(match a.does {
+        Does::Write(_) => format!("{row}, or chain it, skipped when none: {chain}"),
+        _ => format!("{row}, or give a default: {chain}"),
+    })
+}
+
+/// Access `a` written through a chain: the write with `?.` for its first
+/// `.` (`b?.hp = 1`), or the read with its default (`b?.hp ?? 0`); None
+/// where it has no such form.
+fn chained(a: &Access<'_>) -> Option<String> {
+    let name = shown(a.through);
+    match a.does {
+        Does::Write(line) => {
+            let rest = line.get(name.len()..)?;
+            rest.starts_with('.').then(|| format!("{name}?{rest}"))
+        }
+        Does::Read { field, default } => Some(format!("{name}?.{field} ?? {}", default?)),
+        Does::Other => None,
+    }
+}
+
+/// The name a remedy binds an element of a pool to: its kind's initial.
+fn binder(ty: &Ty) -> String {
+    match crate::optional_chain::present(ty) {
+        Ty::Kind(k) => k
+            .chars()
+            .next()
+            .map_or("a".into(), |c| c.to_lowercase().to_string()),
+        _ => "a".into(),
+    }
 }
 
 /// "spawn in shots can fail", or "spawn of Ball can fail" for a kind with

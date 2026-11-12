@@ -181,8 +181,8 @@ start Level
 
 test F1 "holding Right from standing reaches vx 1.5 in 12 frames and never exceeds it" in Level {
   tick 2
-  set walkers[0].squashed = true                // harmless: the floor run below crosses a walker
-  set walkers[1].squashed = true
+  set walkers[0]?.squashed = true                // harmless: the floor run below crosses a walker
+  set walkers[1]?.squashed = true
   set Hero.pos = (72, 120)                      // past the spikes; 64 px of open floor to the wall
   hold right for 12
   expect Hero.vel.x == 1.5
@@ -226,11 +226,11 @@ test F4 "coyote time: A on the 5th frame after a ledge jumps; on the 7th it does
 
 test F5 "landing on a walker squashes it and bounces; touching its side kills" in Level {
   tick 2
-  set walkers[0].pos = (64, 120)                // GAP G18
+  set walkers[0]?.pos = (64, 120)                // GAP G18
   set Hero.pos = (64, 98)
   set Hero.vel = (0, 2)
-  expect within 4: walkers[0].squashed && Hero.vel.y < 0
-  set walkers[1].pos = (40, 120)
+  expect within 4: walkers[0]?.squashed == true && Hero.vel.y < 0
+  set walkers[1]?.pos = (40, 120)
   set Hero.pos = (26, 120)
   hold right for 8
   expect within 8: Hero.dead

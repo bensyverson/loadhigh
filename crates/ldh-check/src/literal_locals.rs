@@ -141,6 +141,7 @@ impl<'a> Checker<'a, '_> {
         if declared.is_none() && self.destructured_locals(p, value) {
             return;
         }
+        let v = self.stored_untyped(v, value, binder.map(|b| b.text), declared.is_some());
         let (ty, literal) = match declared {
             Some(t) => (t, None),
             None => self.untyped_local("let", binder, v, value),
@@ -160,6 +161,7 @@ impl<'a> Checker<'a, '_> {
         v: Ty,
         value: Option<Expr<'a>>,
     ) {
+        let v = self.stored_untyped(v, value, Some(name.text), declared.is_some());
         let (ty, literal) = match declared {
             Some(t) => (t, None),
             None => self.untyped_local("var", Some(name), v, value),

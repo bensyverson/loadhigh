@@ -110,8 +110,8 @@ pub struct Symbols<'a> {
     pub protocols: HashMap<&'a str, Vec<FieldSig<'a>>>,
     pub kinds: HashMap<&'a str, KindSig<'a>>,
     pub scenes: HashMap<&'a str, Vec<FieldSig<'a>>>,
-    /// Each pool's kind.
-    pub pools: HashMap<&'a str, &'a str>,
+    /// Each pool's kind, and its capacity where written as a number.
+    pub pools: HashMap<&'a str, (&'a str, Option<u32>)>,
     /// Each table's row record and row count.
     pub tables: HashMap<&'a str, TableSig<'a>>,
     /// Each parted sprite's parts, in order (parts.rs).
@@ -541,7 +541,7 @@ impl<'a> Symbols<'a> {
             }
             ItemKind::Pool => {
                 if let Some(kind) = item.item_words().get(2) {
-                    self.pools.insert(name, kind.text);
+                    self.pools.insert(name, (kind.text, pool_capacity(item)));
                     self.kinds.entry(kind.text).or_default().pool = Some(name);
                 }
             }
@@ -587,6 +587,17 @@ impl<'a> Symbols<'a> {
 
 fn item_source<'a>(item: &Item<'a>) -> &'a str {
     item.source_text()
+}
+
+/// `pool bs: Ball[4]`'s capacity, when written as an integer literal; a
+/// named size is not followed.
+fn pool_capacity(item: &Item<'_>) -> Option<u32> {
+    let size = item
+        .syntax()
+        .significant_tokens()
+        .skip_while(|t| t.kind != ldh_syntax::TokenKind::LBrack)
+        .nth(1)?;
+    crate::expr::parse_int(size.text(item.source_text())).and_then(|n| u32::try_from(n).ok())
 }
 
 /// The words of `use` item `item`'s path: `["std", "platformer"]`.

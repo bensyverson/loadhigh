@@ -108,12 +108,30 @@ impl<'a> Checker<'a, '_> {
             let want = param.map_or(Ty::Unknown, |p| p.ty.clone());
             let got = self.expr_expecting(v, &want);
             if let Some(p) = param {
-                let place = format!("argument {} of {callee}", p.name);
-                self.check_mismatch(&want, &got, v, &place);
+                self.checked_argument(&want, &got, v, callee, p.name);
             }
             out.push(got);
         }
         out
+    }
+
+    /// Argument `v`, typed `got`, of parameter `param` of `callee`, which
+    /// expects `want`: D-OPTIONAL-RESULT for a chain's optional value, or
+    /// else D-TYPE-MISMATCH. Out of line, as the reports below are.
+    #[inline(never)]
+    fn checked_argument(
+        &mut self,
+        want: &Ty,
+        got: &Ty,
+        v: ldh_syntax::ast::Expr<'a>,
+        callee: &str,
+        param: &str,
+    ) {
+        if self.optional_result(got, v, crate::chain_misuse::Misuse::Passed(callee)) {
+            return;
+        }
+        let place = format!("argument {param} of {callee}");
+        self.check_mismatch(want, got, v, &place);
     }
 
     /// D-UNKNOWN-NAME for argument `a`'s label when it names none of

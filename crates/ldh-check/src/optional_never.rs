@@ -10,7 +10,8 @@
 //! arm's pattern (question 311).
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::ast::{BinExpr, Expr, Node};
+use ldh_syntax::TokenKind;
+use ldh_syntax::ast::{BinExpr, CoalesceExpr, Expr, Node, OptFieldExpr, Place, PlaceSeg};
 
 use super::{Key, Narrowed, Walk};
 use crate::optional_conds::none_test;
@@ -117,6 +118,129 @@ impl<'a> Walk<'_, 'a> {
         }
     }
 
+    /// Whether `e` is a local or parameter of an optional type that the
+    /// flow walk narrowed on every path to here.
+    fn narrowed_optional(&self, e: Expr<'a>, narrowed: &Narrowed<'a>) -> bool {
+        let typed = self
+            .program
+            .expr_types
+            .get(&NodeKey::of(self.file, e.syntax()));
+        self.state.is_some()
+            && matches!(typed, Some(Ty::Optional(_)))
+            && self
+                .key_of(e)
+                .is_some_and(|k| matches!(k, Key::Local(_)) && self.is_narrowed(k, narrowed))
+    }
+
+    /// `b?.vx` at `n`, on a name narrowed on every path here: D-NEVER-NONE
+    /// at the `?.`, fixed by writing `.` (the optional-chaining design ▸
+    /// P5). A base that cannot be none by its type is the checker's.
+    #[inline(never)]
+    pub(super) fn opt_link(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+        let f = OptFieldExpr(n);
+        let (Some(base @ Expr::Name(_)), Some(name)) = (f.base(), f.name()) else {
+            return;
+        };
+        let Some(dot) = n.tokens().find(|t| t.kind == TokenKind::QuestionDot) else {
+            return;
+        };
+        if self.narrowed_optional(base, narrowed) {
+            let subject = base.syntax().text().trim();
+            let fixed = format!("{subject}.{}", name.text);
+            self.never_skips(dot.start, subject, &fixed);
+        }
+    }
+
+    /// `b?.vx = 1`, place `p`, on a name narrowed on every path here, as
+    /// [`Self::opt_link`] judges a read.
+    #[inline(never)]
+    pub(super) fn place_link(&mut self, p: Place<'a>, narrowed: &Narrowed<'a>) {
+        let (Some(base), Some(PlaceSeg::OptField(name))) =
+            (p.base(), p.segments().first().copied())
+        else {
+            return;
+        };
+        let k = NodeKey::of(self.file, p.0);
+        let local = matches!(
+            self.program.resolutions.get(&k),
+            Some(Resolution::Local | Resolution::Param)
+        );
+        let key = Key::Local(self.decl(base.text));
+        let optional = matches!(self.program.expr_types.get(&k), Some(Ty::Optional(_)));
+        if !(local && optional && self.state.is_some() && self.is_narrowed(key, narrowed)) {
+            return;
+        }
+        let before = &p.0.source[..name.token.start];
+        if let Some(at) = before.rfind("?.") {
+            let fixed = format!("{}.{}", base.text, name.text);
+            self.never_skips(at, base.text, &fixed);
+        }
+    }
+
+    /// D-NEVER-NONE at the `?.` starting at byte `at`, `subject` narrowed.
+    fn never_skips(&mut self, at: usize, subject: &str, fixed: &str) {
+        let span = self.program.files[self.file].span(at, at + 2);
+        let action = format!("write {fixed}");
+        let d = Diagnostic::from_catalog(
+            Code::NeverNone,
+            span.clone(),
+            &[
+                ("subject", subject),
+                ("why", "already checked"),
+                ("test", "?."),
+                ("outcome", "never skips"),
+                ("action", &action),
+            ],
+        )
+        .expect("08's template, filled with its holes")
+        .with_item(label(&self.item, at))
+        .with_fix(span, "?.", ".")
+        .expect("D-NEVER-NONE is fixable at a ?.");
+        self.out.push(d);
+    }
+
+    /// `a ?? d` at `n` whose `a` cannot be none here: a narrowed name, or a
+    /// chain whose one `?.` is on one (the fix of that `?.` leaves this
+    /// `??` unused, so the two are reported together, design ▸ P5).
+    #[inline(never)]
+    pub(super) fn default_unused(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+        let c = CoalesceExpr(n);
+        let Some(lhs) = c.lhs() else { return };
+        let typed = self
+            .program
+            .expr_types
+            .get(&NodeKey::of(self.file, lhs.syntax()));
+        if !matches!(typed, Some(Ty::Optional(_))) {
+            return;
+        }
+        let subject = match lhs {
+            Expr::Name(_) => lhs,
+            _ => match lone_link_base(lhs) {
+                Some(b) => b,
+                None => return,
+            },
+        };
+        if !self.narrowed_optional(subject, narrowed) {
+            return;
+        }
+        let file = &self.program.files[self.file];
+        let item = &self.item;
+        let d = crate::optional_chain::never_used_diagnostic(
+            c,
+            lhs.syntax().text().trim(),
+            "already checked",
+            |code, s, e, args| {
+                Diagnostic::from_catalog(code, file.span(s, e), args)
+                    .expect("08's template, filled with its holes")
+                    .with_item(label(item, s))
+            },
+            |s, e| file.span(s, e),
+        );
+        if let Some(d) = d {
+            self.out.push(d);
+        }
+    }
+
     fn refuse(&mut self, at: Node<'a>, s: &str, why: &str, form: Form<'_>) {
         let (test, outcome, action) = wording(&form, s, true);
         let (start, end) = at.range();
@@ -135,6 +259,32 @@ impl<'a> Walk<'_, 'a> {
         .expect("08's template, filled with its holes")
         .with_item(label(&self.item, start));
         self.out.push(d);
+    }
+}
+
+/// The base of the one `?.` link in chain `e`'s postfix sequence, when it
+/// has exactly one.
+fn lone_link_base(e: Expr<'_>) -> Option<Expr<'_>> {
+    let mut e = e;
+    let mut found = None;
+    loop {
+        let next = match e {
+            Expr::OptField(f) => {
+                if found.is_some() {
+                    return None;
+                }
+                found = f.base();
+                f.base()
+            }
+            Expr::Field(f) => f.base(),
+            Expr::Index(i) => i.base(),
+            Expr::Call(c) => c.callee(),
+            _ => return found,
+        };
+        match next {
+            Some(n) => e = n,
+            None => return found,
+        }
     }
 }
 

@@ -37,6 +37,8 @@ else { return } keep the name h; if let t = x, t.hp < 3 { } chains like
 kill self leaves. A wait ends an unwrap of a kind some kill can kill.
 Testing what cannot be none, or a none => arm on it, is refused. A field
 is unwrapped only into a new name. u8? is refused: use a union or sentinel.
+b?.hp reads through an optional and skips when it is none; its value is
+used up by if let, match, == or a default: b?.hp ?? 0. bs[0] is a Ball?.
 
 Traps: a union is never compared with ==; use is or match. Mood alone is
 not a value; write Mood.calm. A record copies on assignment, a table row
@@ -74,5 +76,5 @@ scene Play {
 start Play
 ```
 
-Codes: D-LITERAL-RANGE, D-ANNOTATION-NEEDED, D-BARE-MEMBER, D-TYPE-MISMATCH, D-MATCH-NOT-EXHAUSTIVE, D-PATTERN-MISSING-PAYLOAD, D-LET-REFUTABLE, D-OPTIONAL-VALUE, D-OPTIONAL-UNCHECKED, D-NEVER-NONE, D-ELSE-MUST-LEAVE, D-UNWRAP-NOT-LOCAL, D-ROM-WRITE, D-UNION-EQUALITY, D-TYPE-AS-VALUE
+Codes: D-LITERAL-RANGE, D-ANNOTATION-NEEDED, D-BARE-MEMBER, D-TYPE-MISMATCH, D-MATCH-NOT-EXHAUSTIVE, D-PATTERN-MISSING-PAYLOAD, D-LET-REFUTABLE, D-OPTIONAL-VALUE, D-OPTIONAL-RESULT, D-OPTIONAL-UNCHECKED, D-NEVER-NONE, D-ELSE-MUST-LEAVE, D-UNWRAP-NOT-LOCAL, D-ROM-WRITE, D-UNION-EQUALITY, D-TYPE-AS-VALUE
 See also: numbers, actors, scripts

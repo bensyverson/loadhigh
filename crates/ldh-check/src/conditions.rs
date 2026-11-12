@@ -282,7 +282,7 @@ fn irrefutable(p: Pattern<'_>) -> bool {
 }
 
 /// Why a value of type `v`, which has no none, is never none.
-fn value_why(v: &Ty) -> String {
+pub(crate) fn value_why(v: &Ty) -> String {
     match v {
         Ty::IntLit(_) | Ty::FixedLit => "it is a number".to_owned(),
         t => format!("its type is {t}"),

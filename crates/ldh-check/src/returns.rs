@@ -24,6 +24,9 @@ impl<'a> Checker<'a, '_> {
             _ => (Ty::Unknown, ""),
         };
         let got = self.expr_expecting(e, &want);
+        if self.optional_result(&got, e, crate::chain_misuse::Misuse::Returned) {
+            return;
+        }
         self.check_mismatch(&want, &got, e, &format!("return of {name}"));
     }
 }

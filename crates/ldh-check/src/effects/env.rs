@@ -71,7 +71,7 @@ fn default_reads(scope: &Scope<'_, '_>, n: ldh_syntax::ast::Node<'_>) -> Vec<Sto
                 let name = d.words().next().map_or("", |w| w.text);
                 out.extend(scope.name_read(scope.resolution(d), name));
             }
-            NodeKind::FieldExpr => out.extend(scope.field_read(d)),
+            NodeKind::FieldExpr | NodeKind::OptFieldExpr => out.extend(scope.field_read(d)),
             NodeKind::CallExpr | NodeKind::SpawnExpr | NodeKind::AwaitExpr => {
                 out.push(Storage::Unknown);
             }

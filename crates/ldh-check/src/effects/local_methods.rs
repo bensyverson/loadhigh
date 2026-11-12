@@ -145,7 +145,9 @@ impl<'a> Walker<'_, 'a> {
         let mut n = e;
         loop {
             match n.kind() {
-                NodeKind::FieldExpr => steps.push(Step::Field(n.words().next()?.text)),
+                NodeKind::FieldExpr | NodeKind::OptFieldExpr => {
+                    steps.push(Step::Field(n.words().next()?.text));
+                }
                 NodeKind::IndexExpr => {
                     steps.push(Step::Index);
                     indexed = true;

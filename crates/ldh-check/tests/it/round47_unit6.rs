@@ -177,7 +177,10 @@ fn pin_a_local_template_keeps_the_let_remedy() {
 // Changed by leaf `VFAGKn` (rulings ▸ Forty-eighth round 22): once `if let
 // b` and `guard let b` were built, every remedy leads with them; the new
 // name ruling 7 asked for is no longer needed, since `if let b` is no
-// shadow (Forty-seventh round 8).
+// shadow (Forty-seventh round 8). Changed again by leaf `5MZetN` (the
+// optional-chaining design ▸ P10): a write's remedy offers its chain form
+// first, then `if let b`; where a spawn bound the name the row's remedy
+// stays first and the chain form follows.
 
 const DECLS: &str = "actor Ball 8x8 {\n  vx: i8 = 0\n}\n";
 
@@ -187,7 +190,7 @@ fn a_parameter_is_told_to_unwrap_it() {
     assert_eq!(
         got,
         vec![
-            "D-OPTIONAL-UNCHECKED: b may be none here (its type is Ball?) | unwrap it: if let b { … }, or guard let b else { … } :5"
+            "D-OPTIONAL-UNCHECKED: b may be none here (its type is Ball?) | chain it, skipped when none: b?.vx = 1, or unwrap it: if let b { … } :5"
         ]
     );
 }
@@ -200,7 +203,7 @@ fn a_declared_optional_is_told_to_unwrap_it() {
     assert_eq!(
         got,
         vec![
-            "D-OPTIONAL-UNCHECKED: t may be none here (its type is Ball?) | unwrap it: if let t { … }, or guard let t else { … } :6"
+            "D-OPTIONAL-UNCHECKED: t may be none here (its type is Ball?) | chain it, skipped when none: t?.vx = 2, or unwrap it: if let t { … } :6"
         ]
     );
 }
@@ -212,7 +215,7 @@ fn a_parameter_named_s_is_told_to_unwrap_s() {
     assert_eq!(
         got,
         vec![
-            "D-OPTIONAL-UNCHECKED: s may be none here (its type is Ball?) | unwrap it: if let s { … }, or guard let s else { … } :5"
+            "D-OPTIONAL-UNCHECKED: s may be none here (its type is Ball?) | chain it, skipped when none: s?.vx = 1, or unwrap it: if let s { … } :5"
         ]
     );
 }
@@ -222,15 +225,15 @@ fn pin_a_spawned_local_keeps_the_spawn_remedy_at_every_access() {
     let got = all(&format!(
         "{DECLS}scene Main {{\n  let b = spawn Ball(pos: (8, 8))\n  b.vx = 2\n  b.vx = 3\n}}\n"
     ));
-    let remedy = "unwrap it: if let b { … }, or guard let b else { … }, or use spawn … else { }";
+    let remedy = "unwrap it: if let b { … }, or guard let b else { … }, or use spawn … else { }, or chain it, skipped when none:";
     assert_eq!(
         got,
         vec![
             format!(
-                "D-OPTIONAL-UNCHECKED: b may be none here (spawn of Ball can fail) | {remedy} :6"
+                "D-OPTIONAL-UNCHECKED: b may be none here (spawn of Ball can fail) | {remedy} b?.vx = 2 :6"
             ),
             format!(
-                "D-OPTIONAL-UNCHECKED: b may be none here (spawn of Ball can fail) | {remedy} :7"
+                "D-OPTIONAL-UNCHECKED: b may be none here (spawn of Ball can fail) | {remedy} b?.vx = 3 :7"
             ),
         ]
     );

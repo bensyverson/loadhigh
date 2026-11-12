@@ -269,12 +269,12 @@ test X4 "a walker removed by distance reappears; a squashed one does not" in Pla
 test X5 "standing on a moving lift for 120 frames keeps the hero on it" in Play {
   tick 2
   hold right until any(lifts, it.pos.x > camera.x && it.pos.x < camera.x + 160) within 600
-  set Hero.pos = lifts[0].pos - (0, 16)            // GAP G18
+  set Hero.pos = (lifts[0]?.pos ?? (0, 0)) - (0, 16)            // GAP G18
   set Hero.vel = (0, 0)
   tick 2
   let x0 = Hero.pos.x
   tick 120
-  expect Hero.pos.y + 16 == lifts[0].pos.y
+  expect Hero.pos.y + 16 == lifts[0]?.pos.y
   expect Hero.pos.x != x0
 }
 

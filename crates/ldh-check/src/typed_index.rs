@@ -207,10 +207,7 @@ impl<'a> Checker<'a, '_> {
             let base_text = i.base().map_or("", |b| b.syntax().text());
             self.constant_index(&base, base_text, &t, ix, i.0.text());
         }
-        match base {
-            Ty::Array(t, _) | Ty::Ring(t, _) => *t,
-            _ => Ty::Unknown,
-        }
+        crate::optional_chain::subscript(i.base(), &base)
     }
 
     /// Types index `e` of a place, the segment after a value of type `base`
@@ -251,9 +248,20 @@ impl<'a> Checker<'a, '_> {
         place: &str,
     ) {
         self.foreign_index(base_text, t, ix);
-        let (Ty::Array(_, Some(len)), Ty::IntLit(x)) = (base, t) else {
+        let len = match crate::optional_chain::present(base) {
+            Ty::Array(_, Some(len)) => Some(*len),
+            // A pool's capacity (rulings ▸ Fifty-first round 11; design ▸ P4).
+            Ty::Array(k, None) if matches!(**k, Ty::Kind(_)) => self
+                .syms
+                .pools
+                .get(base_text.trim())
+                .and_then(|(_, cap)| *cap),
+            _ => None,
+        };
+        let (Some(len), Ty::IntLit(x)) = (len, t) else {
             return;
         };
+        let len = &len;
         if (0..i64::from(*len)).contains(x) {
             return;
         }

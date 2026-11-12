@@ -83,6 +83,9 @@ impl<'a> Checker<'a, '_> {
     /// is no constant (literal_shift.rs).
     #[inline(never)]
     pub(crate) fn checked_shift(&mut self, b: BinExpr<'a>, left: bool, l: &Ty, r: &Ty) -> Ty {
+        if self.optional_operand(b, l, r) {
+            return Ty::Unknown;
+        }
         let refused = self.literal_shifted(b, l, r);
         // A literal shifted by a count the checker folds is literals alone,
         // and so is an untyped top-level `let` of literals (question 380).

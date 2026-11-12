@@ -263,6 +263,14 @@ impl<'a> Walk<'_, 'a> {
                 self.field_expr(n, narrowed);
                 self.children(n, narrowed);
             }
+            N::OptFieldExpr => {
+                self.opt_link(n, narrowed);
+                self.children(n, narrowed);
+            }
+            N::CoalesceExpr => {
+                self.default_unused(n, narrowed);
+                self.children(n, narrowed);
+            }
             N::Place => {
                 self.place(n, narrowed);
                 self.children(n, narrowed);
@@ -424,6 +432,7 @@ impl<'a> Walk<'_, 'a> {
         if let Some(a) = of_place(self.program, self.file, Place(n)) {
             self.judge(a, narrowed);
         }
+        self.place_link(Place(n), narrowed);
     }
 
     /// D-OPTIONAL-UNCHECKED at access `a`, unless it is narrowed here.
@@ -431,6 +440,13 @@ impl<'a> Walk<'_, 'a> {
         let key = match a.through {
             Through::Local(n) => Key::Local(self.decl(n)),
             Through::Field(t) => Key::Field(field_key(t)),
+            // A pool's subscript never narrows (design ▸ P4).
+            Through::Subscript(_) => {
+                let why = Why::Unnarrowed { spawned: None };
+                let d = diagnostic(self.program, self.file, &self.item, &a, why);
+                self.out.push(d);
+                return;
+            }
         };
         if self.is_narrowed(key, narrowed) {
             return;

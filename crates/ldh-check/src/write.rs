@@ -33,6 +33,10 @@ impl<'a> Checker<'a, '_> {
                 }
                 _ => self.expr(value),
             };
+            let parts = [(Some(place.0), &target), (Some(value.syntax()), &v)];
+            if self.optional_operand_nodes(op, &parts) {
+                return;
+            }
             self.compound_constant(a, op, &target, &v);
             if binary::is_bitwise(op) || op == BinOp::Rem {
                 let op_text =
@@ -200,13 +204,10 @@ impl<'a> Checker<'a, '_> {
         let mut ty = ty.clone();
         for seg in &segs[..segs.len().saturating_sub(1)] {
             ty = match seg {
-                PlaceSeg::Field(f) => self.member_type(&ty, f.text),
-                // Not typed yet (leaf 5MZetN).
-                PlaceSeg::OptField(_) => Ty::Unknown,
-                PlaceSeg::Index(_) => match ty {
-                    Ty::Array(t, _) | Ty::Ring(t, _) => *t,
-                    _ => Ty::Unknown,
-                },
+                PlaceSeg::Field(f) | PlaceSeg::OptField(f) => {
+                    self.member_type(crate::optional_chain::present(&ty), f.text)
+                }
+                PlaceSeg::Index(_) => crate::optional_chain::element(&ty),
             };
             if ty.is_actor_ref() {
                 return true;
@@ -224,9 +225,13 @@ impl<'a> Checker<'a, '_> {
         mut write: bool,
     ) -> Ty {
         let mut rom = false;
+        let mut chained = false;
         for seg in segs {
             ty = match seg {
                 PlaceSeg::Field(f) => {
+                    if chained {
+                        self.place_mid_chain(&ty, *f, text, place_start);
+                    }
                     // A row's fields are its table's, in ROM (review rv26 F9).
                     if write && matches!(ty, Ty::Row(..)) {
                         let end = place_start + text.trim_end().len();
@@ -251,20 +256,18 @@ impl<'a> Checker<'a, '_> {
                             &[("place", upto), ("protocol", &p)],
                         );
                     }
-                    self.checked_member(&ty, *f)
+                    let present = crate::optional_chain::present(&ty).clone();
+                    self.checked_member(if chained { &present } else { &ty }, *f)
                 }
-                // A write through a chain is not typed yet (leaf 5MZetN):
-                // Unknown from here on, with nothing reported.
-                PlaceSeg::OptField(_) => {
-                    write = false;
-                    Ty::Unknown
+                // Through a chain: the member when present (design ▸ P7).
+                PlaceSeg::OptField(f) => {
+                    chained = true;
+                    let link = std::mem::replace(&mut ty, Ty::Unknown);
+                    self.place_link(link, *f, text, place_start)
                 }
                 PlaceSeg::Index(e) => {
                     self.place_index(&ty, *e, text, place_start);
-                    match ty {
-                        Ty::Array(t, _) | Ty::Ring(t, _) => *t,
-                        _ => Ty::Unknown,
-                    }
+                    crate::optional_chain::element(&ty)
                 }
             };
         }
@@ -292,6 +295,9 @@ impl<'a> Checker<'a, '_> {
             );
         };
         // A typed index is its integer to the number rules; a mismatch names it.
+        if self.optional_result(v, e, crate::chain_misuse::Misuse::Stored(name)) {
+            return;
+        }
         let found = v;
         let v = if matches!(target, Ty::Index(..) | Ty::Row(..)) {
             v

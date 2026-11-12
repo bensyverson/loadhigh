@@ -319,7 +319,7 @@ impl<'a> Walk<'_, 'a> {
     fn elem(&self, n: Node<'a>) -> Ty {
         let pools = &self.s.program.symbols.pools;
         if n.kind() == NodeKind::NameRef
-            && let Some(kind) = n.words().next().and_then(|w| pools.get(w.text))
+            && let Some((kind, _)) = n.words().next().and_then(|w| pools.get(w.text))
         {
             return Ty::Kind((*kind).to_owned());
         }

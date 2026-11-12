@@ -104,7 +104,7 @@ test P1 "the title shows PONG; Start reaches Play within 1 frame" {
 
 test P2 "holding Up for 200 frames leaves the paddle's top at y 8" in Play {
   hold up for 200
-  expect paddles[0].pos.y == 8                  // GAP G18: naming one actor of a pool in a test
+  expect paddles[0]?.pos.y == 8                  // GAP G18: naming one actor of a pool in a test
 }
 
 test P3 "a served ball rests 60 frames, then moves 1 px a frame" in Play {
@@ -133,17 +133,17 @@ test P5 "after the 4th rally hit |vx| is 2, after the 12th 3, never more" in Pla
   set Ball.moving = true
   set Ball.hits = 3
   set Ball.vx = -1
-  set Ball.pos = (14, paddles[0].pos.y + 8)
+  set Ball.pos = (14, (paddles[0]?.pos.y ?? 0) + 8)
   tick 1
   expect abs(Ball.vx) == 2
   set Ball.hits = 11
   set Ball.vx = -2
-  set Ball.pos = (14, paddles[0].pos.y + 8)
+  set Ball.pos = (14, (paddles[0]?.pos.y ?? 0) + 8)
   tick 1
   expect abs(Ball.vx) == 3
   set Ball.hits = 15
   set Ball.vx = -3
-  set Ball.pos = (14, paddles[0].pos.y + 8)
+  set Ball.pos = (14, (paddles[0]?.pos.y ?? 0) + 8)
   tick 1
   expect abs(Ball.vx) == 3
 }
