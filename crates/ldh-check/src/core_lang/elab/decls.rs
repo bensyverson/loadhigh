@@ -64,9 +64,28 @@ pub(crate) struct Decls<'a, 's> {
     pub pools: Ids<'a>,
     pub scenes: Ids<'a>,
     pub callables: Ids<'a>,
+    /// Each typed top-level `let` of an integer type, by name, with the
+    /// value const_values.rs folds for it: a constant shift count (04 §6
+    /// Revision 77). Empty until [`Decls::with_constants`].
+    pub constants: HashMap<&'a str, i64>,
 }
 
 impl<'a, 's> Decls<'a, 's> {
+    /// These declarations with `files`' typed integer constants.
+    pub fn with_constants(mut self, files: &'a [ldh_syntax::Parse]) -> Self {
+        self.constants = crate::const_values::index(files).typed_integers().collect();
+        self
+    }
+
+    /// The value of global `g` where it is a typed integer constant.
+    pub fn constant(&self, g: ldh_ir::ast::GlobalId) -> Option<i64> {
+        let name = self.globals.name(g.0);
+        match self.syms.def(name) {
+            Some(Def::Const) => self.constants.get(name).copied(),
+            _ => None,
+        }
+    }
+
     pub fn new(syms: &'s Symbols<'a>) -> Self {
         let defs = |want: fn(Def) -> bool| {
             syms.defs
@@ -87,6 +106,7 @@ impl<'a, 's> Decls<'a, 's> {
             pools: Ids::new(syms.pools.keys().copied()),
             scenes: Ids::new(syms.scenes.keys().copied()),
             callables: Ids::new(syms.callables.keys().copied()),
+            constants: HashMap::new(),
         }
     }
 

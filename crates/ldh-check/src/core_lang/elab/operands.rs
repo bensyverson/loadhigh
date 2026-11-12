@@ -1,9 +1,11 @@
 //! `operands(op, l, r)` (design part 12 ▸ Typing, judge 2): two operands
 //! meet under an operator, by 04 §6's rows. This file holds the entry from
 //! a binary form, its context-needing sides and the literal paths; the
-//! typed rows are operands_pair.rs's, folding and shifts
-//! operands_fold.rs's, the unary operators operands_unary.rs's, and the
-//! wording operands_report.rs's.
+//! typed rows are operands_pair.rs's, folding operands_fold.rs's, an `if`
+//! of literals beside a literal operands_pending.rs's, shifts
+//! operands_shift.rs's, a range's bounds operands_range.rs's, the unary
+//! operators operands_unary.rs's, and the wording operands_report.rs's and
+//! operands_beside.rs's.
 //!
 //! A left-nested chain (`a + b + c`, thousands long) is walked by a loop
 //! over its left spine, so its length costs no stack; a right-nested one is
@@ -27,8 +29,18 @@ pub(crate) struct At {
     /// The whole operation.
     pub whole: Origin,
     pub op: SOp,
-    /// The operator as written, `+`, `..=`.
+    /// The operator as written, `+`, `..=`; a call's name, `max`.
     pub text: String,
+    pub form: Form,
+}
+
+/// How an operator site is written, which its remedies follow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Form {
+    /// `a + b`.
+    Operator,
+    /// `max(a, b)`, `rand(a, b)`: arguments that meet as `+`'s operands do.
+    Call,
 }
 
 impl At {
@@ -181,6 +193,7 @@ impl<'a> Elab<'a, '_> {
             whole: node.origin,
             op,
             text: self.op_text(op, l.origin, r.origin),
+            form: Form::Operator,
         }
     }
 
@@ -246,10 +259,9 @@ impl<'a> Elab<'a, '_> {
             (Val::Lit { lit: a, origin: ao }, Val::Lit { lit: b, origin: bo }) => {
                 self.fold(at, (a, ao), (b, bo))
             }
-            (l, r) if l.waiting() && r.waiting() => {
-                let (l, r) = (self.settle(l), self.settle(r));
-                self.arith(at, l, r)
-            }
+            // An `if` of literals is a literal (rulings ▸ Fifty-ninth
+            // round 4): it folds with its partner value by value.
+            (l, r) if l.waiting() && r.waiting() => self.fold_pending(at, l, r),
             (l, Val::Typed(r)) if l.waiting() => {
                 let l = self.adapt(at, l, &r, true);
                 self.arith(at, l, Val::Typed(r))
@@ -296,6 +308,16 @@ impl<'a> Elab<'a, '_> {
                 } else {
                     Site::operand(&at.text, at.misuse())
                 };
+                if let Val::Lit { lit, origin } = v {
+                    if let (Type::Row(..), Some(x)) = (&t, lit.int()) {
+                        return self.row_beside_literal(at, (x, origin), partner, left);
+                    }
+                    if t == Type::PX
+                        && let Some(refused) = self.literal_beside_px(at, (lit, origin), &site)
+                    {
+                        return refused;
+                    }
+                }
                 self.fit(v, &Want::Exactly(t, site))
             }
             _ => self.settle(v),
@@ -342,80 +364,6 @@ impl<'a> Elab<'a, '_> {
         );
         self.report(d)
     }
-
-    /// A range's bounds `lo..hi` (04 §6: they meet as the operands of `+`
-    /// do, one integer type), for the `for` statement that iterates it
-    /// (the statements leaf): both typed in that one type, or None after
-    /// a reported refusal.
-    pub fn range(
-        &mut self,
-        whole: Origin,
-        op: SOp,
-        lo: &Expr<'a>,
-        hi: &Expr<'a>,
-    ) -> Option<(ldh_ir::ast::Expr, ldh_ir::ast::Expr)> {
-        let at = At {
-            whole,
-            op,
-            text: self.op_text(op, lo.origin, hi.origin),
-        };
-        let (l, r) = (self.synth(lo), self.synth(hi));
-        let (l, r) = self.bounds(&at, l, r);
-        match (l, r) {
-            (Val::Typed(l), Val::Typed(r)) if l.ty == r.ty => Some((l, r)),
-            (Val::Typed(_), Val::Typed(_)) => {
-                self.defect(whole, "a range whose bounds did not meet".to_owned());
-                None
-            }
-            _ => None,
-        }
-    }
-
-    /// A typed bound that is no integer, refused by the `Integer` want.
-    fn integer_bound(&mut self, v: Val) -> Val {
-        match &v {
-            Val::Typed(e) if !integer(&e.ty) => self.fit(v, &Want::Integer(Site::bound())),
-            _ => v,
-        }
-    }
-
-    /// Each typed bound an integer (D-TYPE-MISMATCH, `bound of a range`),
-    /// then the pair met as `+` meets it; two literals in the smallest type
-    /// holding both.
-    fn bounds(&mut self, at: &At, l: Val, r: Val) -> (Val, Val) {
-        let l = self.integer_bound(l);
-        let r = self.integer_bound(r);
-        if let Some(why) = unknown(&l, &r) {
-            return (Val::unknown(l.origin(), why), Val::unknown(r.origin(), why));
-        }
-        if let (Val::Lit { lit: a, .. }, Val::Lit { lit: b, .. }) = (&l, &r)
-            && let Some(s) = super::if_expr::ints_holding(&[*a, *b], false)
-        {
-            let want = Want::Exactly(Type::Scalar(s), Site::bound());
-            return (self.fit(l, &want), self.fit(r, &want));
-        }
-        let (lo, hi) = (l.origin(), r.origin());
-        match self.arith(at, l, r) {
-            Val::Typed(e) => match e.kind {
-                ldh_ir::ast::ExprKind::Binary { lhs, rhs, .. } => {
-                    (Val::Typed(*lhs), Val::Typed(*rhs))
-                }
-                _ => {
-                    let why = self.defect(at.whole, "a range's bounds folded".to_owned());
-                    (Val::unknown(lo, why), Val::unknown(hi, why))
-                }
-            },
-            Val::Unknown { why, .. } => (Val::unknown(lo, why), Val::unknown(hi, why)),
-            v => {
-                let v = self.settle(v);
-                let why = match v {
-                    Val::Unknown { why, .. } => why,
-                    _ => self.defect(at.whole, "a range's bounds folded".to_owned()),
-                };
-                (Val::unknown(lo, why), Val::unknown(hi, why))
-            }
-        }
-    }
 }
 
 /// Whether `e` cannot be typed alone, so its partner's type types it: a
@@ -449,15 +397,20 @@ pub(super) fn integer(t: &Type) -> bool {
     matches!(t, Type::Scalar(s) if s.integer()) || matches!(t, Type::Index(..) | Type::Row(..))
 }
 
+/// The literal values of waiting `v`; none for any other.
+pub(super) fn literals(v: &Val) -> Vec<Lit> {
+    match v {
+        Val::Lit { lit, .. } => vec![*lit],
+        Val::Pending(p) => super::work::PendingIf::literals_of(&p.then, &p.otherwise),
+        _ => Vec::new(),
+    }
+}
+
 /// Whether a waiting value is, or holds, a fixed-point literal.
 fn fixed_waiting(v: &Val) -> bool {
-    match v {
-        Val::Lit { lit, .. } => matches!(lit, Lit::Fixed(_) | Lit::Exact(_)),
-        Val::Pending(p) => super::work::PendingIf::literals_of(&p.then, &p.otherwise)
-            .iter()
-            .any(|l| matches!(l, Lit::Fixed(_) | Lit::Exact(_))),
-        _ => false,
-    }
+    literals(v)
+        .iter()
+        .any(|l| matches!(l, Lit::Fixed(_) | Lit::Exact(_)))
 }
 
 /// An operator's spelling, where the source gives none.

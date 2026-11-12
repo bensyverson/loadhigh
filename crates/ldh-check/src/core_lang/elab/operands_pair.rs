@@ -1,7 +1,8 @@
 //! `operands` on two typed values (04 §6's rows): one scalar type, two
 //! integers compared by value, `fx` with `px`, vectors componentwise and
-//! scaled, a `Dir` as a unit `v2` under `+ - * /` (04:80, 04:81; an
-//! explicit `DirUnit` node, while a comparison still compares tags),
+//! scaled, a `Dir` as a unit `v2` under `* /` and beside a vector under
+//! `+ -` (04:80, 04:81; an explicit `DirUnit` node, while a comparison
+//! still compares tags),
 //! equality of one non-numeric type, and every refusal: D-MIXED-TYPES,
 //! question 368's pairs with no row, a vector beside the wrong operand,
 //! bitwise operators and `%` on integers only, D-DIVIDE-BY-ZERO and
@@ -29,10 +30,13 @@ impl<'a> Elab<'a, '_> {
         }
         // A typed index or row is its integer to every number rule.
         let (l, r) = (as_integer(l), as_integer(r));
-        // A `Dir` under `+ - * /` (and `+% -% *% +| -|`) is its unit `v2`
-        // (04:80, 04:81); `2 / d` is refused as no row, below.
+        // A `Dir` under `* /` (and `*%`) is its unit `v2` (04:81), and
+        // under `+ -` (and `+% -% +| -|`) only beside a vector (04:80;
+        // rulings ▸ Sixtieth round: `d + 1` is refused at the `Dir`, 04:88);
+        // `2 / d` is refused as no row, below.
         let dir_div = at.op == SOp::Div && number(&l.ty) && r.ty == Type::Dir;
-        let unit = (at.sums() || at.scales()) && !dir_div;
+        let vectorish = |t: &Type| matches!(t, Type::V2 | Type::Vel2 | Type::Dir);
+        let unit = (at.scales() && !dir_div) || (at.sums() && vectorish(&l.ty) && vectorish(&r.ty));
         let (l, r) = if unit {
             (dir_unit(l), dir_unit(r))
         } else {

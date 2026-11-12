@@ -121,6 +121,18 @@ struct Maps<'a> {
     fixed_nums: HashMap<&'a str, i64>,
 }
 
+impl<'a> ConstValues<'a> {
+    /// Each typed top-level `let` of an integer type the checker folds,
+    /// with its value (`let SH: u8 = 8`).
+    pub(crate) fn typed_integers(&self) -> impl Iterator<Item = (&'a str, i64)> + '_ {
+        self.maps
+            .values
+            .iter()
+            .filter(|(_, v)| v.ty.is_some() && !v.fixed)
+            .map(|(name, v)| (*name, v.v))
+    }
+}
+
 impl ConstValues<'_> {
     fn value(&self, name: &str) -> Option<Value> {
         self.maps.values.get(name).copied()

@@ -18,7 +18,7 @@ use super::super::tree::{Call, Expr};
 use super::call_args::written_value;
 use super::calls::Param;
 use super::contextual::target;
-use super::operands::At;
+use super::operands::{At, Form};
 use super::{Elab, Lit, Site, Val, Want};
 
 impl<'a> Elab<'a, '_> {
@@ -139,6 +139,7 @@ impl<'a> Elab<'a, '_> {
             whole: origin,
             op: SOp::Add,
             text: builtin_word(b).to_owned(),
+            form: Form::Call,
         };
         match self.operands(&at, l, r) {
             Val::Typed(e) => match e.kind {
@@ -193,6 +194,7 @@ impl<'a> Elab<'a, '_> {
             whole: origin,
             op: SOp::Add,
             text: "rand".to_owned(),
+            form: Form::Call,
         };
         match self.operands(&at, l, r) {
             Val::Typed(e) => match e.kind {
@@ -219,6 +221,7 @@ impl<'a> Elab<'a, '_> {
                     whole: origin,
                     op: SOp::Add,
                     text: "rand".to_owned(),
+                    form: Form::Call,
                 };
                 match self.operands(&at, Val::Typed(l), Val::Typed(r)) {
                     Val::Typed(e) => match e.kind {

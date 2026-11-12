@@ -4,10 +4,10 @@
 //! moving an operator onto `operands` changes no message.
 
 use ldh_diag::Code;
-use ldh_ir::ast::{BinaryOp, Conversion, Expr as Typed, ExprKind as TKind, Type, UnaryOp};
+use ldh_ir::ast::{BinaryOp, Conversion, Expr as Typed, ExprKind as TKind, Origin, Type, UnaryOp};
 use ldh_syntax::ast::BinOp as SOp;
 
-use super::operands::{At, number};
+use super::operands::{At, Form, number};
 use super::{Elab, Reported};
 use crate::mixed_types::casts;
 
@@ -23,7 +23,9 @@ impl<'a> Elab<'a, '_> {
             self.side_text(l, c.a.as_deref(), lossless),
             self.side_text(r, c.b.as_deref(), lossless),
         );
-        let fix = if at.range() {
+        let fix = if at.form == Form::Call {
+            format!("{}({ls}, {rs}){}", at.text, c.note)
+        } else if at.range() {
             format!("{ls}{}{rs}{}", at.text, c.note)
         } else {
             format!("{ls} {} {rs}{}", at.text, c.note)
@@ -108,6 +110,36 @@ impl<'a> Elab<'a, '_> {
             format!("({text})")
         } else {
             text
+        }
+    }
+
+    /// `o` widened over the parentheses around it in the source, which the
+    /// Core drops: where today's checker, walking the CST, reports at an
+    /// operand, `(255 + 1)`. A call's or a tuple's parentheses are not the
+    /// operand's.
+    pub(super) fn parenthesized_origin(&self, o: Origin) -> Origin {
+        let src = self.files[o.file.0 as usize].source();
+        let (mut s, mut e) = (o.span.start as usize, o.span.end as usize);
+        loop {
+            let before = src[..s].trim_end();
+            let after = src[e..].trim_start();
+            let call = before
+                .strip_suffix('(')
+                .map(|b| b.ends_with(|c: char| c.is_alphanumeric() || "_)]?".contains(c)));
+            match call {
+                Some(false) if after.starts_with(')') => {
+                    s = before.len() - 1;
+                    e = src.len() - after.len() + 1;
+                }
+                _ => break,
+            }
+        }
+        Origin {
+            span: ldh_ir::ast::Span {
+                start: s as u32,
+                end: e as u32,
+            },
+            ..o
         }
     }
 

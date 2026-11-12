@@ -110,7 +110,7 @@ impl Fixed {
 }
 
 /// An elaborated expression.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) enum Val {
     /// A typed-AST expression: a concrete type, every conversion a node.
     Typed(Typed),
@@ -126,7 +126,7 @@ pub(crate) enum Val {
 
 /// An `if` expression whose condition is typed and whose two values are
 /// literals, or such `if`s, still waiting (if_expr.rs).
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct PendingIf {
     pub cond: Typed,
     pub then: Val,

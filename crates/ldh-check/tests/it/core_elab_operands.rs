@@ -202,9 +202,19 @@ fn a_dir_is_a_unit_v2_under_arithmetic_and_compares_its_tag() {
         refused("d * b"),
         "D-MIXED-TYPES [d * b] d * b mixes Dir d with u8 b; two numbers that meet are one type | write d * (b as px)"
     );
+    // A `Dir` is a unit `v2` under `+` and `-` only beside a vector
+    // (rulings ▸ Sixtieth round): `d + 1` is refused at the `Dir`, 04:88.
     assert_eq!(
         refused("d + 1"),
-        "D-TYPE-MISMATCH [1] expected v2 in operand of +, found u8 (1) | write a vector on both sides of +, d + (1, 1)"
+        "D-TYPE-MISMATCH [d] expected a number in operand of +, found Dir (d) | + takes no Dir with u8: write a number on both sides"
+    );
+    assert_eq!(
+        refused("1 - d"),
+        "D-TYPE-MISMATCH [d] expected a number in operand of -, found Dir (d) | - takes no u8 with Dir: write a number on both sides"
+    );
+    assert_eq!(
+        refused("d +| b"),
+        "D-TYPE-MISMATCH [d] expected a number in operand of +|, found Dir (d) | +| takes no Dir with u8: write a number on both sides"
     );
     assert_eq!(
         refused("2 / d"),

@@ -1,15 +1,18 @@
 //! `operands` for an `if` expression's two values under `Nothing` (part 12
 //! ▸ Typing, An `if` expression): they meet in one type, the way an
-//! operator's operands do. One type for two values of that type, a literal
-//! adapting to its typed partner; two numbers of two types are
+//! operator's operands do: by the rows' one-type rule (`fx` with `px` is
+//! `px`, `v2` with `vel2` a `v2`, an index its integer), a literal adapting
+//! to its typed partner; two numbers that do not meet are
 //! D-MIXED-TYPES, worded for an `if` (its remedy casts one value), and any
 //! other pair D-TYPE-MISMATCH at the second. Two literals stay waiting
 //! (if_expr.rs).
 
 use ldh_diag::Code;
-use ldh_ir::ast::{Expr as Typed, Origin, Type};
-use ldh_tables::Scalar;
+use ldh_ir::ast::{Conversion, Expr as Typed, Origin, Type};
+use ldh_tables::{BinOp, Scalar, one_type};
 
+use super::fit::convert;
+use super::operands_pair::as_integer;
 use super::report::{Expected, Shape};
 use super::{Elab, Reported, Site, Val, Want, Work};
 
@@ -20,10 +23,13 @@ impl<'a> Elab<'a, '_> {
         match (x, y) {
             (x @ Val::Unknown { .. }, y) | (x, y @ Val::Unknown { .. }) => (x, y),
             (Val::Typed(x), Val::Typed(y)) if x.ty == y.ty => (Val::Typed(x), Val::Typed(y)),
-            (Val::Typed(x), Val::Typed(y)) => {
-                let why = self.arms_mixed(whole, &x, &y);
-                (Val::Typed(x), Val::unknown(y.origin, why))
-            }
+            (Val::Typed(x), Val::Typed(y)) => match arms_type(&x.ty, &y.ty) {
+                Some(t) => (Val::Typed(into(x, &t)), Val::Typed(into(y, &t))),
+                None => {
+                    let why = self.arms_mixed(whole, &x, &y);
+                    (Val::Typed(x), Val::unknown(y.origin, why))
+                }
+            },
             (Val::Typed(x), y) => {
                 let want = Want::Exactly(x.ty.clone(), Site::arm("else"));
                 let y = self.fit(y, &want);
@@ -83,6 +89,36 @@ impl<'a> Elab<'a, '_> {
             )
             .with_remedy(fix);
         self.report(d)
+    }
+}
+
+/// The one type values of types `a` and `b` meet in by the operator rows'
+/// one-type rule (04 §6, as operands_pair.rs meets two operands): an index
+/// or row is its integer, `fx` with `px` is `px` (04:72), `v2` with `vel2`
+/// a `v2` (04:79); None where they do not meet.
+fn arms_type(a: &Type, b: &Type) -> Option<Type> {
+    let integer = |t: &Type| match t {
+        Type::Index(_, w) | Type::Row(_, w) => Type::Scalar(w.scalar()),
+        t => t.clone(),
+    };
+    let (a, b) = (integer(a), integer(b));
+    match (&a, &b) {
+        _ if a == b => Some(a),
+        (Type::Scalar(x), Type::Scalar(y)) if *x != Scalar::Bool && *y != Scalar::Bool => {
+            one_type::common(BinOp::Add, *x, *y).ok().map(Type::Scalar)
+        }
+        (Type::V2 | Type::Vel2, Type::V2 | Type::Vel2) => Some(Type::V2),
+        _ => None,
+    }
+}
+
+/// `e` converted to `t`, the one type `arms_type` gave it.
+fn into(e: Typed, t: &Type) -> Typed {
+    let e = if e.ty == *t { e } else { as_integer(e) };
+    match (&e.ty, t) {
+        (a, b) if a == b => e,
+        (Type::Vel2, Type::V2) => convert(e, Conversion::Vel2ToV2, Type::V2),
+        _ => convert(e, Conversion::Widen, t.clone()),
     }
 }
 

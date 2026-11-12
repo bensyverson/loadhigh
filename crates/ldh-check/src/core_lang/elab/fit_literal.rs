@@ -184,14 +184,17 @@ impl<'a> Elab<'a, '_> {
         origin: Origin,
         place: &str,
     ) -> Val {
-        let value = self.text(origin);
+        // Reported at the literal as written, parentheses and all, as
+        // today's checker reports at its CST node.
+        let shown = self.parenthesized_origin(origin);
+        let value = self.text(shown);
         let d = match ty {
             Some(s) if s.fixed() => return self.fixed_out_of_range(s, origin, place),
             Some(s) => {
                 let max = s.hi().to_string();
                 let d = self.catalog(
                     Code::LiteralRange,
-                    origin,
+                    shown,
                     &[
                         ("value", value),
                         ("ty", s.name()),
@@ -204,7 +207,7 @@ impl<'a> Elab<'a, '_> {
             None => self
                 .catalog_also(
                     Code::LiteralRange,
-                    origin,
+                    shown,
                     &[
                         ("value", value),
                         ("ty", "any integer type"),
@@ -223,11 +226,16 @@ impl<'a> Elab<'a, '_> {
             Scalar::Fx => ("fx", "127.996"),
             _ => ("px", "32,767.996"),
         };
-        let value = self.text(origin);
+        let shown = self.parenthesized_origin(origin);
         let d = self.catalog(
             Code::LiteralRange,
-            origin,
-            &[("value", value), ("ty", ty), ("max", max), ("place", place)],
+            shown,
+            &[
+                ("value", self.text(shown)),
+                ("ty", ty),
+                ("max", max),
+                ("place", place),
+            ],
         );
         let why = self.report(d);
         Val::unknown(origin, why)

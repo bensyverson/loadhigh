@@ -69,9 +69,13 @@ impl<'a> Elab<'a, '_> {
                     self.negate(whole, v)
                 }
             },
-            v @ Val::Pending(_) => {
-                let v = self.settle(v);
-                self.negate(whole, v)
+            // An `if` of literals is a literal (rulings ▸ Fifty-ninth round
+            // 4): each value negated.
+            Val::Pending(p) => {
+                let mut leaf = |s: &mut Self, lit: Lit, _: Origin| {
+                    s.negate(whole, Val::Lit { lit, origin: whole })
+                };
+                self.map_pending(*p, whole, &mut leaf)
             }
             Val::Typed(e) => {
                 if let Some(why) = self.chain_unary(&e, "-", "an operand of -") {

@@ -43,9 +43,13 @@ mod members;
 mod names;
 mod operands;
 mod operands_arms;
+mod operands_beside;
 mod operands_fold;
 mod operands_pair;
+mod operands_pending;
+mod operands_range;
 mod operands_report;
+mod operands_shift;
 mod operands_unary;
 mod place;
 mod report;
@@ -130,6 +134,10 @@ pub(crate) struct Elab<'a, 's> {
     /// Whether this item's D-NESTING-TOO-DEEP is reported (once per item,
     /// depth_limit.rs).
     pub too_deep_reported: bool,
+    /// The shift being typed straight into an integer place, and that
+    /// place's type, which a shifted literal's remedy names (operands_fold.rs
+    /// ▸ shifted_type).
+    pub shift_place: Option<(Origin, ldh_tables::Scalar)>,
     pub out: Output,
 }
 
@@ -143,6 +151,7 @@ impl<'a, 's> Elab<'a, 's> {
             quiet: false,
             label: String::new(),
             too_deep_reported: false,
+            shift_place: None,
             out: Output::default(),
         }
     }
@@ -151,6 +160,10 @@ impl<'a, 's> Elab<'a, 's> {
     pub fn check(&mut self, e: &Expr<'a>, want: &Want) -> Val {
         let v = match &e.kind {
             ExprKind::If(c, a, b) => return self.if_expr(e, c, a, b, want),
+            ExprKind::Binary(BinOp::Shl | BinOp::Shr, ..) if matches!(want, Want::Exactly(Type::Scalar(s), _) if s.integer()) =>
+            {
+                return self.shift_into(e, want);
+            }
             // A form typed by its expected type (part 12 ▸ Positions).
             ExprKind::Member(_)
             | ExprKind::Tuple(_)
@@ -165,6 +178,21 @@ impl<'a, 's> Elab<'a, 's> {
         if e.origin.sugar == Some(ldh_ir::ast::Sugar::Constant) {
             self.resolved(e.origin, Res::Item(crate::symbols::Def::Const));
         }
+        self.fit(v, want)
+    }
+
+    /// Shift `e` straight into the integer place `want` names, which a
+    /// literal's remedy may name (rulings ▸ Fifty-second round 5).
+    #[inline(never)]
+    fn shift_into(&mut self, e: &Expr<'a>, want: &Want) -> Val {
+        let place = match want {
+            Want::Exactly(Type::Scalar(s), _) => Some((e.origin, *s)),
+            _ => None,
+        };
+        let saved = std::mem::replace(&mut self.shift_place, place);
+        let v = self.form(e);
+        self.shift_place = saved;
+        self.record(e.origin, &v.work());
         self.fit(v, want)
     }
 

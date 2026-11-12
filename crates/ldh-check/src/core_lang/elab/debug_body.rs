@@ -23,7 +23,7 @@ pub fn probe_body(files: &[Parse]) -> Probe {
     let (core, _) = super::super::desugar(files, &symbols);
     let resolved = super::super::resolve::resolve(files, &symbols, &core);
     let names = names_of(&resolved);
-    let decls = Decls::new(&symbols);
+    let decls = Decls::new(&symbols).with_constants(files);
     let prog = program(&decls);
     let mut elab = Elab::new(files, &decls, &names);
     let typed = |t: Option<ldh_syntax::ast::TypeRef<'_>>| {

@@ -169,7 +169,7 @@ impl<'a> Elab<'a, '_> {
 
     /// The typed `if`, of type `ty` (the values' one type when None), or
     /// Unknown when its condition or a value is.
-    fn built(
+    pub(super) fn built(
         &mut self,
         origin: Origin,
         ty: Option<Type>,

@@ -75,7 +75,7 @@ fn probe_passes(files: &[Parse], want: ProbeWant, passes: &[bool]) -> Probe {
     let (program, _) = super::super::desugar(files, &symbols);
     let resolved = super::super::resolve::resolve(files, &symbols, &program);
     let names = names_of(&resolved);
-    let decls = Decls::new(&symbols);
+    let decls = Decls::new(&symbols).with_constants(files);
     let Some((item, ty, init)) = probe_item(&program.files[0]) else {
         panic!("no top-level probe with a value");
     };
