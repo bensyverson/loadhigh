@@ -94,6 +94,7 @@ mod rv24_tables;
 mod rv26_fixes;
 mod rv26_probes;
 mod rv26_types;
+mod rv28_probes;
 mod rv2_probes;
 mod rv3_probes;
 mod rv4_fixes;

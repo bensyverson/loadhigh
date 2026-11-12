@@ -84,7 +84,7 @@ The release binary at `../gbcli/target/release/gbcli` was built on 2026-11-07 an
 
 ## 2026-11-09 — A ruling can be ruled and not yet in the design parts
 
-A round of rulings can sit in the rulings log for a day before a leaf applies it to the design parts, and a design written from the parts in that gap duplicates it (the shmup kernel proposed three built-ins the Twenty-sixth round had already ruled). On 2026-11-10 the Fortieth round (leaf `pdoED6`) and parts of questions 70 and 79 are in that state. Before proposing a name or filing an open question, grep the rulings log and `job ls` for the gap's id (`G43`, `G51`), not only the design parts.
+A round of rulings can sit in the rulings log for a day before a leaf applies it to the design parts, and a design written from the parts in that gap duplicates it (the shmup kernel proposed three built-ins the Twenty-sixth round had already ruled). Before proposing a name or filing an open question, grep the rulings log and `job ls` for the gap's id (`G43`, `G51`), not only the design parts.
 
 ## 2026-11-10 — A clean `ldh check` proves parsing and names, not types; a new kernel's example checks only joined to its kernel
 
@@ -122,10 +122,6 @@ In crates/ldh-syntax, `Parser::nth(0)` ignores TERMs while `kind()`, `at()` and 
 
 `deep_expression_beyond_the_guard_gives_no_false_error` (crates/ldh-check/tests/it/review_probes2.rs) overflowed after a struct update, `Output { event_types: …, ..Default::default() }`, was written in `ldh_check::check`'s own frame: that frame sits under the whole walk, and the debug build needed between 2,097,152 and 2,105,000 bytes (`RUST_MIN_STACK=2105000 cargo test -p ldh-check --test it review_probes2::deep_expression` passed, the default 2 MiB did not). Building the value in an out-of-line helper (`events::output_with_event_types`) fixed it. Not only `Checker::call`'s frame counts: anything live in `check`, `item` or `stmt` during the walk does. An overflow aborts the test binary without a `FAILED` line, so grep a run for `has overflowed`, not only `FAILED`. The margin is now bytes, not KB: one more `HashMap` field in `Symbols` (48 bytes; why so little costs so much is not measured) overflowed the same test on 2026-11-10 (leaf `Fu9zoe`), and widening an existing map's value instead fixed it; add no field to `Symbols` or `Output` without running it.
 
-## 2026-11-10 — `unittest -k` takes no `or`
-
-`python -m unittest discover -k "a or b"` matches nothing and prints "NO TESTS RAN" (pytest's syntax, not unittest's): pass `-k a -k b`. A test that hangs under `timeout … | tail` shows exit 0 from `tail`, so read the missing "Ran N tests" line, not the status.
-
 ## 2026-11-10 — A new code page touches three files; a probe script the gate cannot see; a per-`let` scan fails the gate
 
 A help code page under `crates/ldh-help/text/codes/` must also be listed in `crates/ldh-help/src/code_page.rs` ▸ `EXAMPLES`, and counted in `tests/it/examples_check.rs` (`tests/golden/codes.txt` lists catalog rows and changes only with the catalog, not with a page); new recipes likewise touch `src/recipe.rs`, `tests/it/routing.rs` and four goldens. Give one agent all of `crates/ldh-help` or name these files in both briefs. A Python probe file must be named `test_*.py` or the gate's `unittest discover -s scripts` never runs it (`rv12_probes.py` sat unseen for a session). And `tests/it/review_probes3.rs` times the checker on bodies of thousands of locals: a rule that scans a scope at every `let` (the first duplicate-local test, `a2f99e2`) passes an agent's quiet run and fails the gate under load, so index, never scan, in `bind` and `local`.
@@ -141,10 +137,6 @@ In `scripts/ldh_grammar_check.py`, `_parse(parser, "score", "expr")` returns a b
 ## 2026-11-11 — ldh-check resolves a written type in two places
 
 `Checker::resolve_type` (check.rs) types a local's annotation and a cast; a parameter's, field's, payload's, return's and global's written type is resolved earlier by `Symbols::resolve_type` (symbols.rs) and never passes through the checker's. So a type built only in the first (`foes.Index`, leaf `LbZ4Us`) is typed in `let i: foes.Index` and `k as foes.Index` and Unknown in `proc f(i: foes.Index)`. Add a new written type in symbols.rs, or in both.
-
-## 2026-11-11 — `cargo test` takes one test filter before `--`
-
-`cargo test -p ldh-check --test it depth:: review_probes2::` (as the review_probes2 entry above and agent briefs write it) fails with `unexpected argument`: cargo passes only one positional filter to the harness. Put several after `--`: `cargo test -p ldh-check --test it -- depth:: review_probes2::` (leaf `kjpIxc`).
 
 ## 2026-11-11 — The effects pass types binders itself; a local's type is not in `expr_types`
 
