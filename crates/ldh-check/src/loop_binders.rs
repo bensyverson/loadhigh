@@ -28,6 +28,9 @@ impl<'a> Checker<'a, '_> {
     #[inline(never)]
     pub(crate) fn for_stmt(&mut self, f: ForStmt<'a>) {
         let it = f.iterable().map_or(Ty::Unknown, |e| self.expr(e));
+        if let Some(e) = f.iterable() {
+            self.optional_result(&it, e, crate::chain_misuse::Misuse::Iterated);
+        }
         let elem = match &it {
             Ty::Array(t, _) | Ty::Ring(t, _) => (**t).clone(),
             _ => Ty::Unknown,

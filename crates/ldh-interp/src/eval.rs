@@ -160,6 +160,7 @@ impl<'a> Exec<'_, 'a> {
     fn operate(&self, b: BinExpr<'a>, op: ast::BinOp, l: Val<'a>, r: Val<'a>) -> R<Val<'a>> {
         use ast::BinOp as S;
         let at = b.0.text();
+        let (l, r) = self.flipped_operands(b, l, r);
         match (op, &l, &r) {
             (S::Shl | S::Shr, Val::IntLit(_), Val::Num(_))
             | (S::Shl | S::Shr, Val::FixedLit(_), _) => {
@@ -177,6 +178,21 @@ impl<'a> Exec<'_, 'a> {
             }
         };
         crate::arith::operate(op, &now(l)?, &now(r)?, at)
+    }
+
+    /// The operands of `b`, `l` and `r`, each a literal `~` flipped where
+    /// the checker flipped it beside a typed partner ([`Self::flipped_operand`]).
+    #[inline(never)]
+    fn flipped_operands(&self, b: BinExpr<'a>, l: Val<'a>, r: Val<'a>) -> (Val<'a>, Val<'a>) {
+        let l = match b.lhs() {
+            Some(o) => self.flipped_operand(o, l),
+            None => l,
+        };
+        let r = match b.rhs() {
+            Some(o) => self.flipped_operand(o, r),
+            None => r,
+        };
+        (l, r)
     }
 
     /// A literal shifted by a typed count `r`, or a fixed-point literal by

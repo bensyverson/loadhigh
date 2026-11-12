@@ -1,0 +1,13 @@
+{
+  "source": "scripts/test_ldh_grammar_bitmix.py",
+  "test": "BitMix.test_a_leading_complement_or_minus_stays_with_its_operand",
+  "code": "D-SYNTAX",
+  "line": null,
+  "column": null,
+  "contains": [
+    "(~a & b) | c",
+    "~a & (b | c)"
+  ],
+  "lacks": [],
+  "checker_message": "2:14: D-SYNTAX: unexpected `|`; expected parentheses, since & and | read two ways: (~a & b) | c or ~a & (b | c)"
+}

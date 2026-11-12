@@ -132,6 +132,7 @@ struct Cursor {
     type_closer: Option<usize>,
     keyword_use: Option<super::recovery::KeywordUse>,
     arm_if: bool,
+    claimed_colon: Option<usize>,
     window: Option<usize>,
     panicking: bool,
 }
@@ -168,6 +169,7 @@ impl Parser<'_> {
             type_closer: self.type_closer.take(),
             keyword_use: self.keyword_use.take(),
             arm_if: std::mem::replace(&mut self.arm_if, false),
+            claimed_colon: self.claimed_colon.take(),
             window: self.window.replace(window),
             panicking: self.panicking,
         };
@@ -194,6 +196,7 @@ impl Parser<'_> {
         self.type_closer = saved.type_closer;
         self.keyword_use = saved.keyword_use;
         self.arm_if = saved.arm_if;
+        self.claimed_colon = saved.claimed_colon;
         self.window = saved.window;
         self.panicking = saved.panicking;
     }

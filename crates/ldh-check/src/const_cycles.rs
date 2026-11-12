@@ -36,8 +36,15 @@ struct Decl {
 
 /// The `let`s, `fn`s and cells (`foes.X.hp`) `n` names, by the checker's
 /// resolution, in source order; `row_valued` where `n` is a `let`'s value
-/// and the `let` is of no record type.
-fn reads(program: &CheckedProgram<'_>, file: usize, n: Node<'_>, row_valued: bool) -> Vec<String> {
+/// and the `let` is of no record type. A field of a `let` that names a row
+/// (`H.hp`, `aliases`) reads that row's cell.
+fn reads(
+    program: &CheckedProgram<'_>,
+    file: usize,
+    n: Node<'_>,
+    row_valued: bool,
+    aliases: &HashMap<String, String>,
+) -> Vec<String> {
     let source = n.source;
     let resolved = |d: Node<'_>| program.resolutions.get(&NodeKey::of(file, d)).cloned();
     let mut out = Vec::new();
@@ -57,6 +64,9 @@ fn reads(program: &CheckedProgram<'_>, file: usize, n: Node<'_>, row_valued: boo
                 out.push(d.text().trim().to_owned());
             }
             NodeKind::FieldExpr if bases.contains(&d.range()) => {}
+            NodeKind::FieldExpr if aliased_cell(d, aliases).is_some() => {
+                out.extend(aliased_cell(d, aliases));
+            }
             NodeKind::FieldExpr => match cell_named(d, &resolved, 3) {
                 Some(cell) => {
                     bases.extend(d.children().next().map(|b| b.range()));
@@ -78,6 +88,86 @@ fn reads(program: &CheckedProgram<'_>, file: usize, n: Node<'_>, row_valued: boo
                 None => out.extend(cell_named(d, &resolved, 2)),
             },
             _ => {}
+        }
+    }
+    out
+}
+
+/// The cell `H.column` reads, where `H` is a `let` naming a row whole
+/// (`let H: foes.Row = foes.B`, so `H.hp` is `foes.B.hp`): such a `let`
+/// reads no cell itself (review rv32 F4), so its fields' reads are followed
+/// here or a cycle through it is hidden (review rv33 F5).
+fn aliased_cell(d: Node<'_>, aliases: &HashMap<String, String>) -> Option<String> {
+    let key: String = d.text().split_whitespace().collect();
+    let (base, column) = key.split_once('.')?;
+    if column.contains('.') {
+        return None;
+    }
+    aliases.get(base).map(|row| format!("{row}.{column}"))
+}
+
+/// Each top-level `let` of no record type whose value names a row whole,
+/// in parentheses or not (`let H: foes.Row = foes.B`, `let H = foes.B`),
+/// or another such `let`: its name and the row's key (`foes.B`). A local
+/// of the same name hides it only within a body, where no `let`'s value
+/// is.
+fn row_aliases(program: &CheckedProgram<'_>) -> HashMap<String, String> {
+    let mut named: Vec<(String, String)> = Vec::new();
+    for (file, parse) in program.files.iter().enumerate() {
+        for item in parse.file().items() {
+            if item.kind != ItemKind::Const {
+                continue;
+            }
+            let Some(b) = item.binding() else { continue };
+            let (Some(name), Some(init)) = (b.name(), b.init()) else {
+                continue;
+            };
+            if matches!(program.symbols.globals.get(name.text), Some(Ty::Record(_))) {
+                continue;
+            }
+            let mut v = init.syntax();
+            while v.kind() == NodeKind::ParenExpr {
+                let Some(inner) = v.children().next() else {
+                    break;
+                };
+                v = inner;
+            }
+            let resolved = |d: Node<'_>| program.resolutions.get(&NodeKey::of(file, d)).cloned();
+            let target = match v.kind() {
+                NodeKind::FieldExpr
+                    if matches!(
+                        program.expr_types.get(&NodeKey::of(file, v)),
+                        Some(Ty::Row(..))
+                    ) =>
+                {
+                    cell_named(v, &resolved, 2)
+                }
+                NodeKind::NameRef if matches!(resolved(v), Some(Resolution::Item(Def::Const))) => {
+                    Some(v.text().trim().to_owned())
+                }
+                _ => None,
+            };
+            named.extend(target.map(|t| (name.text.to_owned(), t)));
+        }
+    }
+    // A `let` naming another resolves to that one's row; a chain of them
+    // that ends in no row, or loops, names none.
+    let direct: HashMap<&str, &str> = named
+        .iter()
+        .map(|(n, t)| (n.as_str(), t.as_str()))
+        .collect();
+    let mut out = HashMap::new();
+    for (name, _) in &named {
+        let mut at = name.as_str();
+        for _ in 0..=named.len() {
+            match direct.get(at) {
+                Some(t) if t.contains('.') => {
+                    out.insert(name.clone(), (*t).to_owned());
+                    break;
+                }
+                Some(t) => at = t,
+                None => break,
+            }
         }
     }
     out
@@ -106,7 +196,13 @@ fn cell_named(
 
 /// Each cell of table `item`'s named rows, as a [`Decl`] reading the
 /// `let`s its words name (a `.member` names none).
-fn cells(program: &CheckedProgram<'_>, file: usize, item: &Item<'_>, out: &mut Vec<Decl>) {
+fn cells(
+    program: &CheckedProgram<'_>,
+    file: usize,
+    item: &Item<'_>,
+    aliases: &HashMap<String, String>,
+    out: &mut Vec<Decl>,
+) {
     let Some(table) = item.name() else { return };
     let columns = item.table_columns();
     for row in item.table_rows() {
@@ -131,6 +227,10 @@ fn cells(program: &CheckedProgram<'_>, file: usize, item: &Item<'_>, out: &mut V
                 if n.kind() == NodeKind::ImplicitMember {
                     continue;
                 }
+                // A cell's `H.hp` is a path.
+                if matches!(n.kind(), NodeKind::Path | NodeKind::FieldExpr) {
+                    reads.extend(aliased_cell(n, aliases));
+                }
                 reads.extend(
                     n.words()
                         .filter(|w| program.symbols.defs.get(w.text) == Some(&Def::Const))
@@ -152,12 +252,13 @@ fn cells(program: &CheckedProgram<'_>, file: usize, item: &Item<'_>, out: &mut V
 /// Every top-level `let` and `fn`, and every named row's cell, of the
 /// program, in source order.
 fn decls(program: &CheckedProgram<'_>) -> Vec<Decl> {
+    let aliases = row_aliases(program);
     let mut out = Vec::new();
     for (file, parse) in program.files.iter().enumerate() {
         for item in parse.file().items() {
             let node = Node::new(item.syntax(), item.source_text());
             if item.kind == ItemKind::Table {
-                cells(program, file, &item, &mut out);
+                cells(program, file, &item, &aliases, &mut out);
                 continue;
             }
             let (name, body, is_let, row_valued) = match item.kind {
@@ -181,7 +282,7 @@ fn decls(program: &CheckedProgram<'_>) -> Vec<Decl> {
                 is_let,
                 file,
                 at: (name.token.start, name.token.end()),
-                reads: reads(program, file, body, row_valued),
+                reads: reads(program, file, body, row_valued, &aliases),
             });
         }
     }

@@ -301,6 +301,9 @@ impl<'a> Checker<'a, '_> {
         if self.optional_result(v, e, crate::chain_misuse::Misuse::Stored(name)) {
             return;
         }
+        if self.check_arms(target, v, e, what, name, stmt) {
+            return;
+        }
         let found = v;
         let v = if matches!(target, Ty::Index(..) | Ty::Row(..)) {
             v

@@ -495,6 +495,7 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
             };
             walk.visible.open(false);
             walk.node(root, &[]);
+            never::settle_fixes(&mut walk.out);
             out.extend(walk.out);
         }
     }

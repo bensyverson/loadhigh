@@ -37,7 +37,7 @@ fn report(src: &str) -> Vec<String> {
 /// this program, and ldh-syntax gives D-COND-SPELLING (a drift, and a
 /// false refusal of a correct test).
 #[test]
-#[ignore = "rv33 F1: c_conditional_ahead reads expect within's `:` as a C conditional's"]
+
 fn a_spaced_chain_before_expect_withins_colon_is_a_chain() {
     let src = "test t \"x\" {\n  expect within b ?.n : c == 1\n}\n";
     assert_eq!(report(src), Vec::<String>::new());
@@ -47,12 +47,28 @@ fn a_spaced_chain_before_expect_withins_colon_is_a_chain() {
 /// array_rule): the Python checker accepts, ldh-syntax refuses with
 /// "unexpected `?.`; expected `:`".
 #[test]
-#[ignore = "rv33 F1: c_conditional_ahead reads an array rule's `:` as a C conditional's"]
+
 fn a_spaced_chain_as_an_array_rules_bound_is_a_chain() {
     assert_eq!(
         report(&body("x = [for i in 0..b ?.n : i]")),
         Vec::<String>::new()
     );
+}
+
+/// A C conditional in brackets inside a construct that claims a later
+/// `:` is still read as one (the claim is that construct's `:` only).
+#[test]
+fn a_c_conditional_in_brackets_before_a_claimed_colon_is_still_one() {
+    for src in [
+        "test t \"x\" {\n  expect within (c ?.up : .down) == d : c == 1\n}\n".to_owned(),
+        body("x = [for i in 0..(c ?.up : .down) : i]"),
+    ] {
+        let r = report(&src);
+        assert!(
+            r.iter().any(|d| d.starts_with("D-COND-SPELLING")),
+            "{src}: {r:?}"
+        );
+    }
 }
 
 /// Sound: a hole's format `:` does not trip the look-ahead, nor does a
@@ -87,7 +103,8 @@ fn a_mix_split_by_another_level_is_accepted() {
 }
 
 /// Sound: the Rust message keeps a leading `~` and a cast in both
-/// readings (the Python one drops the `~`: see the report, SUSPECTED).
+/// readings (the Python one dropped the `~`, rv33 F6, fixed in
+/// scripts/ldh_grammar_bitmix.py).
 #[test]
 fn a_mixs_readings_keep_a_unary_operand_whole() {
     let r = report(&body("x = ~a & b | c"));

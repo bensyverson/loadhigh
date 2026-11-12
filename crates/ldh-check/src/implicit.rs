@@ -134,10 +134,7 @@ impl<'a> Checker<'a, '_> {
                 let Ty::Array(elem, _) = want else {
                     return None;
                 };
-                for item in l.items() {
-                    self.expr_expecting(item, elem);
-                }
-                Ty::Unknown
+                self.list_items(l, Some(elem))
             }
             Expr::Rule(r) => self.array_rule(r, want),
             Expr::Tuple(t) => self.tuple_expecting(t, want)?,

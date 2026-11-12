@@ -7,7 +7,7 @@ different operators among them is D-SYNTAX showing both readings, as a `??` oper
 differs from the ones before it.
 """
 
-from ldh_grammar_coalesce import _end, _message, _op, _readings, _start
+from ldh_grammar_coalesce import _end, _lead, _message, _op, _readings
 
 
 def _bit(n):
@@ -28,9 +28,9 @@ def bit_mix(tree, code):
         before, prev = _op(code, left)
         if op == prev:
             continue
-        lt = code[_start(left):_end(left)].strip()
-        rt = code[_start(right):_end(right)].strip()
-        x = code[_start(left):before].strip()
+        lt = code[_lead(code, left):_end(left)].strip()
+        rt = code[_lead(code, right):_end(right)].strip()
+        x = code[_lead(code, left):before].strip()
         y = code[before + len(prev):_end(left)].strip()
         hits.append((at, _message(code, at, op, _readings(
             prev, op, f"({lt}) {op} {rt}", f"{x} {prev} ({y} {op} {rt})"))))

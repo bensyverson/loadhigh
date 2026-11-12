@@ -99,12 +99,13 @@ impl<'a> Exec<'_, 'a> {
         self.cast(v, self.ty(e.syntax()), c.kind(), at)
     }
 
-    /// Cast operand `o`, of value `v`, as the checker typed it: `~0 as u8`
-    /// is 255, `~` on a literal flipping within the cast's type (rulings ▸
-    /// Fifty-second round 8; ldh-check's complement.rs), where `~0`
-    /// evaluates to -1. Any other value is `v`.
+    /// Cast or operator operand `o`, of value `v`, as the checker typed it:
+    /// `~0 as u8` is 255, `~` on a literal flipping within the cast's type
+    /// (rulings ▸ Fifty-second round 8; ldh-check's complement.rs), where
+    /// `~0` evaluates to -1, and `y & ~1` with `y: u8` is 254, within the
+    /// partner's (04 §6, Revision 84). Any other value is `v`.
     #[inline(never)]
-    fn flipped_operand(&self, o: Expr<'a>, v: Val<'a>) -> Val<'a> {
+    pub(crate) fn flipped_operand(&self, o: Expr<'a>, v: Val<'a>) -> Val<'a> {
         match (&v, self.ty(o.syntax())) {
             (Val::IntLit(_), Some(Ty::IntLit(c))) => Val::IntLit(*c),
             _ => v,

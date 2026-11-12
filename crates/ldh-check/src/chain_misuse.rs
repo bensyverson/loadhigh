@@ -33,6 +33,10 @@ pub(crate) enum Misuse<'s> {
     Printed,
     /// Lent with `&` to the named callable.
     Lent(&'s str),
+    /// An element of a list literal.
+    Element,
+    /// A `for` loop's iterable.
+    Iterated,
 }
 
 impl Misuse<'_> {
@@ -49,6 +53,8 @@ impl Misuse<'_> {
             Misuse::Condition => "used as a condition".to_owned(),
             Misuse::Printed => "printed".to_owned(),
             Misuse::Lent(f) => format!("lent to {f}"),
+            Misuse::Element => "put in a list".to_owned(),
+            Misuse::Iterated => "iterated over by for".to_owned(),
         }
     }
 }
@@ -129,6 +135,22 @@ fn bound_name<'a>(e: Expr<'a>) -> &'a str {
 }
 
 impl<'a> Checker<'a, '_> {
+    /// Types list literal `l`'s elements, each against `elem` when the
+    /// context gives the list a type: D-OPTIONAL-RESULT for one that is a
+    /// chain's optional value (review rv33 F3). Out of line: this runs on
+    /// the expression walk (tests/depth.rs).
+    #[inline(never)]
+    pub(crate) fn list_items(&mut self, l: ldh_syntax::ast::ListExpr<'a>, elem: Option<&Ty>) -> Ty {
+        for item in l.items() {
+            let t = match elem {
+                Some(want) => self.expr_expecting(item, want),
+                None => self.expr(item),
+            };
+            self.optional_result(&t, item, Misuse::Element);
+        }
+        Ty::Unknown
+    }
+
     /// D-OPTIONAL-RESULT when `t`, the type of `e`, is a chain's optional
     /// value used as `misuse` says; whether it was.
     #[inline(never)]

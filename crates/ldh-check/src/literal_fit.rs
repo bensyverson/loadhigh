@@ -40,6 +40,45 @@ pub(crate) fn arms_type(a: Ty, b: Ty, want: &Ty) -> Ty {
 }
 
 impl<'a> Checker<'a, '_> {
+    /// Where `e`, of type `v`, is an `if` expression (in parentheses or not)
+    /// whose values have no one type, or one a literal of which the place
+    /// does not hold: judges each value against the place of type
+    /// `target`, as [`Self::check_value`] would the value alone, so each
+    /// draws its own D-TYPE-MISMATCH, D-NARROWING or D-LITERAL-RANGE
+    /// (review rv33 F2: `g = if flag { true } else { 3 }` was Unknown, and
+    /// clean). Whether it did.
+    #[inline(never)]
+    pub(crate) fn check_arms(
+        &mut self,
+        target: &Ty,
+        v: &Ty,
+        e: Expr<'a>,
+        what: &str,
+        name: &str,
+        stmt: ldh_syntax::ast::Node<'a>,
+    ) -> bool {
+        if !matches!(v, Ty::Unknown | Ty::IntLit(_)) {
+            return false;
+        }
+        let mut inner = e;
+        while let Expr::Paren(p) = inner {
+            let Some(i) = p.inner() else { return false };
+            inner = i;
+        }
+        let Expr::If(i) = inner else { return false };
+        for arm in [i.then_value(), i.else_value()].into_iter().flatten() {
+            let key = self.key(arm.syntax());
+            let t = self
+                .out
+                .expr_types
+                .get(&key)
+                .cloned()
+                .unwrap_or(Ty::Unknown);
+            self.check_value(target, &t, arm, what, name, stmt);
+        }
+        true
+    }
+
     /// Types cast `c`: its operand, then the written type it converts to.
     /// Out of line, so `expr_inner`'s frame stays small (tests/depth.rs).
     #[inline(never)]

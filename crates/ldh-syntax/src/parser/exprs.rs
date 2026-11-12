@@ -415,7 +415,9 @@ fn array_rule(p: &mut Parser) {
         p.expect_word("in");
         bit_expr(p);
         p.expect(T::DotDot, "`..`");
-        bit_expr(p);
+        super::conditional::claiming_colon(p, |p| {
+            bit_expr(p);
+        });
         p.expect(T::Colon, "`:`");
         expr(p);
         p.eat_term();

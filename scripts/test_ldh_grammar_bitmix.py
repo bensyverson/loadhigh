@@ -71,6 +71,15 @@ class BitMix(unittest.TestCase):
         self.assertIn("(a << 1 & b + 2) | c", err)
         self.assertIn("a << 1 & (b + 2 | c)", err)
 
+    def test_a_leading_complement_or_minus_stays_with_its_operand(self):
+        # Review rv33 F6: ldh.lark's unary drops its operator's token, so the
+        # readings once dropped a leading `~`, as ldh-syntax does not.
+        err = self.bad(body("x = ~a & b | c"), "D-SYNTAX")
+        self.assertIn("(~a & b) | c", err)
+        self.assertIn("~a & (b | c)", err)
+        err = self.bad(body("x = a & b | -c"), "D-SYNTAX")
+        self.assertIn("(a & b) | -c", err)
+
     def test_a_mix_inside_parentheses_is_refused(self):
         self.bad(body("x = (a | b & c) + 1"), "D-SYNTAX", at="2:14:")
 

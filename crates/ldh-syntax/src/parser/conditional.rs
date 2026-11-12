@@ -125,8 +125,9 @@ const COLON_LOOKAHEAD: usize = 256;
 /// At a `?.`: whether it is the `?` of a C conditional before an implicit
 /// member (`c ?.up : .down`, review rv31 F8), which the lexer reads as the
 /// chain token. It is when a space comes before it, a name after it, and a
-/// `:` later on the line outside brackets, before any `,` or `=`; `b ?.hp`
-/// with no such `:` stays a chain.
+/// `:` later on the line outside brackets, before any `,` or `=`, that no
+/// enclosing construct claims (review rv33 F1: `expect within b ?.n : c`);
+/// `b ?.hp` with no such `:` stays a chain.
 pub(super) fn c_conditional_ahead(p: &Parser) -> bool {
     if !p.at(T::QuestionDot) || p.pos == 0 || p.prev_range(1).1 == p.cur_range().0 {
         return false;
@@ -134,24 +135,38 @@ pub(super) fn c_conditional_ahead(p: &Parser) -> bool {
     if p.nth(1) != Some(T::Ident) || p.nth_term(1) {
         return false;
     }
+    colon_ahead(p, 2).is_some_and(|i| p.claimed_colon != Some(p.pos + i))
+}
+
+/// How many tokens ahead of the current one the first `:` outside brackets
+/// on the line is, looking from `from` ahead and stopping at a `,` or `=`
+/// outside brackets.
+fn colon_ahead(p: &Parser, from: usize) -> Option<usize> {
     let mut depth = 0usize;
-    for i in 2..COLON_LOOKAHEAD {
+    for i in from..COLON_LOOKAHEAD {
         if p.nth_term(i) {
-            return false;
+            return None;
         }
         match p.nth(i) {
-            None => return false,
-            Some(T::Colon) if depth == 0 => return true,
-            Some(T::Comma | T::Eq) if depth == 0 => return false,
+            None => return None,
+            Some(T::Colon) if depth == 0 => return Some(i),
+            Some(T::Comma | T::Eq) if depth == 0 => return None,
             Some(T::LParen | T::LBrack | T::LBrace) => depth += 1,
-            Some(T::RParen | T::RBrack | T::RBrace) => match depth.checked_sub(1) {
-                Some(d) => depth = d,
-                None => return false,
-            },
+            Some(T::RParen | T::RBrack | T::RBrace) => depth = depth.checked_sub(1)?,
             _ => {}
         }
     }
-    false
+    None
+}
+
+/// Runs `f`, an expression that its construct follows with a `:` of its
+/// own, with that `:` claimed, so a spaced chain in it (`b ?.n`) is not
+/// read as a C conditional's `?` (review rv33 F1).
+pub(super) fn claiming_colon(p: &mut Parser, f: impl FnOnce(&mut Parser)) {
+    let claim = colon_ahead(p, 0).map(|i| p.pos + i);
+    let saved = std::mem::replace(&mut p.claimed_colon, claim);
+    f(p);
+    p.claimed_colon = saved;
 }
 
 /// The source text from `start` to the end of the last token bumped; empty

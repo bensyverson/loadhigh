@@ -292,6 +292,33 @@ impl<'a> Walk<'_, 'a> {
     }
 }
 
+/// Drops the fixes of each D-NEVER-NONE in `out` that edit inside another
+/// one's: `b?.hp ?? b?.hp ?? 0` with `b` narrowed is two reports, and the
+/// first's fix deletes the second's text (`?? b?.hp ?? 0`), so applied
+/// together they would leave the program broken (review rv33 F4; 08 ▸
+/// D-MEMBER-TWICE, Revision 51: overlapping edits are a defect). The
+/// earlier report keeps its fix, whose edits enclose the later one's; the
+/// later report stands, true but with nothing left to fix once the first
+/// is applied.
+pub(super) fn settle_fixes(out: &mut [Diagnostic]) {
+    let mut order: Vec<usize> = (0..out.len())
+        .filter(|&i| out[i].code == Code::NeverNone && !out[i].fixes.is_empty())
+        .collect();
+    order.sort_by_key(|&i| out[i].fixes.iter().map(|e| e.span.start).min());
+    let mut kept: Vec<(usize, usize)> = Vec::new();
+    for i in order {
+        let overlaps = out[i].fixes.iter().any(|e| {
+            kept.iter()
+                .any(|&(s, t)| e.span.start < t && s < e.span.end.max(e.span.start + 1))
+        });
+        if overlaps {
+            out[i].fixes.clear();
+        } else {
+            kept.extend(out[i].fixes.iter().map(|e| (e.span.start, e.span.end)));
+        }
+    }
+}
+
 /// The base of the one `?.` link in chain `e`'s postfix sequence, when it
 /// has exactly one.
 fn lone_link_base(e: Expr<'_>) -> Option<Expr<'_>> {

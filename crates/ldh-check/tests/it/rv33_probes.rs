@@ -75,7 +75,7 @@ fn fixed(body: &str) -> String {
 /// operand, an index and a condition; `min`, `max`, `clamp` and `rand`
 /// arguments, an array literal's element, and `for`'s iterable are silent.
 #[test]
-#[ignore = "rv33 F3: a chain's optional value escapes through built-ins, array literals and for"]
+
 fn a_chained_value_through_a_built_in_a_list_or_a_loop_is_refused() {
     let mut silent = Vec::new();
     for stmt in [
@@ -158,7 +158,7 @@ fn never_none_fixes_parse_and_settle() {
 /// together (08 ▸ D-MEMBER-TWICE, Revision 51: overlapping edits are a
 /// defect) they leave the block unclosed.
 #[test]
-#[ignore = "rv33 F4: two D-NEVER-NONE fixes in one ?? chain overlap and leave a program that does not parse"]
+
 fn two_never_none_fixes_in_one_coalesce_parse() {
     let body = "proc p(b: Ball?) {\n  if let b {\n    g = b?.hp ?? b?.hp ?? 0\n  }\n}\n";
     let edits: Vec<_> = diags(body)
@@ -183,8 +183,9 @@ fn two_never_none_fixes_in_one_coalesce_parse() {
 
 // ---- `~` on a literal (Fifty-second round 8) -------------------------------------
 
-/// Sound: `~` on a literal flips only straight into an integer place or a
-/// cast; in arithmetic, a comparison or a shift it is exact, as ruled.
+/// Sound: `~` on a literal flips straight into an integer place or a cast
+/// (and beside a typed partner: below); beside a literal or shifted it is
+/// exact, as ruled.
 #[test]
 fn a_complement_flips_only_straight_into_its_place() {
     for (body, code) in [
@@ -204,6 +205,37 @@ fn a_complement_flips_only_straight_into_its_place() {
     }
 }
 
+/// The integrator's decision (04 §6, Revision 84, extending Fifty-second
+/// round 8; rv33 SUSPECTED): `~` on a literal beside a typed integer
+/// partner flips within the partner's type, as in a place, so `g = n & ~1`
+/// is a `u8` and no D-NARROWING; one neither the type nor its complement
+/// holds stays exact.
+#[test]
+fn a_complement_beside_a_typed_partner_flips_in_its_type() {
+    for stmt in [
+        "g = n & ~1",
+        "g = ~1 & n",
+        "g = n | (~1)",
+        "g = n ^ ~0",
+        "w = w & ~0x0F",
+        "s = s & ~3",
+        "g = n & ~(-4)",
+        "flag = n == ~0",
+        "flag = ~0 > n",
+    ] {
+        let body = format!("proc p() {{\n  {stmt}\n}}\n");
+        assert_eq!(shown(&body), Vec::<String>::new(), "{stmt}");
+    }
+    assert!(has("proc p() {\n  g = n & ~300\n}\n", "D-NARROWING"));
+    // A shift's literal still needs its type written; a literal partner
+    // keeps it exact.
+    assert!(has("proc p() {\n  g = ~0 << n\n}\n", "D-ANNOTATION-NEEDED"));
+    assert_eq!(
+        shown("proc p() {\n  g = ~0 & 0xFF\n}\n"),
+        Vec::<String>::new()
+    );
+}
+
 // ---- F2: an `if` of mixed arms into a typed place --------------------------------
 
 /// literal_fit.rs ▸ arms_type (rv32's fix) types an `if` of a literal and
@@ -212,7 +244,7 @@ fn a_complement_flips_only_straight_into_its_place() {
 /// never judges Unknown: a literal the place cannot hold, a bool, and a
 /// signed value all pass, where the same value alone is refused.
 #[test]
-#[ignore = "rv33 F2: an if whose arms disagree is Unknown, so its place accepts anything"]
+
 fn an_if_of_mixed_arms_is_judged_by_its_place() {
     let mut silent = Vec::new();
     for (stmt, alone) in [
@@ -242,7 +274,7 @@ fn an_if_of_mixed_arms_is_judged_by_its_place() {
 /// clean through `H` (it was refused before 93a7f13, when `H` read every
 /// cell of `B`).
 #[test]
-#[ignore = "rv33 F5: a let reading a cell through a row-valued let hides a cycle"]
+
 fn a_cell_reading_itself_through_a_row_valued_let_is_a_cycle() {
     let table = |v: &str, lets: &str| {
         format!(
@@ -261,6 +293,28 @@ fn a_cell_reading_itself_through_a_row_valued_let_is_a_cycle() {
             "{lets}: {through:?}"
         );
     }
+}
+
+/// The same cycle through a `let` naming such a `let`, and through a cell
+/// that reads the row's own cell through one; a field of the row read
+/// through it that is not in the cycle stays clean.
+#[test]
+fn a_cycle_through_a_chain_of_row_lets_or_from_a_cell_is_found() {
+    let cycle = |src: &str| {
+        let d = diags_of(src);
+        d.iter().any(|d| d.code.name() == "D-RECURSION")
+    };
+    let head = "record Foe { hp: u8, next: foes.Row }\n";
+    let tail = "scene Main {\n  yield\n}\n";
+    assert!(cycle(&format!(
+        "{head}let H = foes.B\nlet H2 = H\nlet V: u8 = H2.hp\ntable foes: Foe (hp, next) {{\n  A: 1 .A\n  B: V .A\n}}\n{tail}"
+    )));
+    assert!(cycle(&format!(
+        "{head}let H = foes.B\nlet V: u8 = foes.A.hp\ntable foes: Foe (hp, next) {{\n  A: H.hp .A\n  B: V .A\n}}\n{tail}"
+    )));
+    assert!(!cycle(&format!(
+        "{head}let H = foes.B\nlet V: u8 = H.hp\ntable foes: Foe (hp, next) {{\n  A: V .A\n  B: 2 .A\n}}\n{tail}"
+    )));
 }
 
 // ---- the shifted literal's remedy (Fifty-second round 5) -------------------------

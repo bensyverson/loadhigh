@@ -146,6 +146,7 @@ fn fold<'a>(
                     }
                 }
                 _ => {
+                    let (x, y) = partner_flipped(b, x, y);
                     let a = match op {
                         BinOp::SatAdd | BinOp::SatSub => crate::ty::Arith::Saturating,
                         op => arith_of(op)?,
@@ -173,6 +174,18 @@ fn fold<'a>(
         }
         _ => None,
     }
+}
+
+/// The operands `x` and `y` of `b`, a literal `~` beside a typed partner
+/// flipped within the partner's type, as the checker types it
+/// (complement.rs ▸ complement_partners; 04 §6, Revision 84).
+fn partner_flipped(b: ldh_syntax::ast::BinExpr<'_>, x: Value, y: Value) -> (Value, Value) {
+    use crate::complement::{flipped, is_complement};
+    let flip = |e: Option<Expr<'_>>, lit: Value, partner: Value| match (lit.ty, partner.ty) {
+        (None, Some(t)) if e.is_some_and(is_complement) => Value::lit(flipped(lit.v, t)),
+        _ => lit,
+    };
+    (flip(b.lhs(), x, y), flip(b.rhs(), y, x))
 }
 
 /// The value of top-level `let` `init`, declared with `written` (its

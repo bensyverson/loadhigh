@@ -206,7 +206,7 @@ fn test_stmt(p: &mut Parser) -> bool {
             "tick" => expr(p),
             "expect" => {
                 if p.eat_word("within") {
-                    expr(p);
+                    super::conditional::claiming_colon(p, expr);
                     p.expect(T::Colon, "`:`");
                 }
                 expr(p);

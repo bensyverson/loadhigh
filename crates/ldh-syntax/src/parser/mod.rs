@@ -64,6 +64,7 @@ pub(crate) fn parse_tokens(
         type_closer: None,
         panicking: false,
         arm_if: false,
+        claimed_colon: None,
         window: None,
         depth: 0,
         lex_error_starts: lex_errors.iter().map(|e| e.start).collect(),
@@ -105,6 +106,11 @@ pub(crate) struct Parser<'a> {
     /// The expression about to be parsed is a match arm's body that starts
     /// with `if`; taken by that if expression (conditional.rs ▸ if_expr).
     arm_if: bool,
+    /// The `sig` index of a `:` that the enclosing construct takes as its
+    /// own (`expect within E : C`, an array rule's `A..B : E`), which no
+    /// C conditional inside it may read as its own (conditional.rs ▸
+    /// claiming_colon).
+    claimed_colon: Option<usize>,
     /// While a hole's expression is parsed, the `sig` index of the token
     /// that ends it, which the parser sees as the end of the input
     /// (template.rs).

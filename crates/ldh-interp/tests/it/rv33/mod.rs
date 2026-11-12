@@ -123,6 +123,32 @@ fn casts_of_a_complement_nested_to_the_parsers_limit_run() {
     refused_or_runs(&make(lo));
 }
 
+/// The integrator's decision (04 §6, Revision 84): `~` on a literal beside a
+/// typed integer partner flips within the partner's type, in the run as in
+/// the checker, and in a typed constant's fold.
+#[test]
+fn a_complement_beside_a_typed_partner_flips_in_its_type() {
+    for (stmt, name, want) in [
+        ("z = y & ~1", "z", 254),
+        ("z = ~1 & y", "z", 254),
+        ("z = y | (~1)", "z", 255),
+        ("z = y ^ ~0", "z", 0),
+        ("w = w | ~0x0F", "w", 65520),
+        ("s = s & ~3", "s", -4),
+        ("ok = y == ~0", "ok", 1),
+        ("ok = ~0 > y", "ok", 0),
+    ] {
+        assert_eq!(after(&format!("  {stmt}"), name), want, "{stmt}");
+    }
+    // Exact, `Y ^ ~254` is -256, an `i16`, and a negative shift count.
+    let body = "let Y: u8 = 1\nlet C = Y ^ ~254\nscene S {\n  z = C\n  w = (2 as u16) << C\n  loop { yield }\n}\nstart S\n";
+    let (errors, out) = probe(body);
+    assert!(errors.is_empty(), "{errors:?}");
+    let r = out.expect("a run").expect("runs");
+    assert_eq!(r.last().unwrap().vars["z"], 0);
+    assert_eq!(r.last().unwrap().vars["w"], 2);
+}
+
 // ---- an `if` of a literal and a value of another type ------------------------
 
 /// literal_fit.rs ▸ arms_type types an `if` whose arms are a literal and a
@@ -132,7 +158,7 @@ fn casts_of_a_complement_nested_to_the_parsers_limit_run() {
 /// branches; arms_type, rv32's fix, covers only literal-or-place-typed
 /// arms), and the interpreter stores the bool as a number.
 #[test]
-#[ignore = "rv33 F2: an if of a bool and a literal into a u8 is accepted"]
+
 fn an_if_of_a_bool_and_a_literal_into_a_u8_is_refused() {
     let stmt = "  z = if ok { true } else { 3 }";
     refused_or_runs(stmt);
@@ -148,7 +174,7 @@ fn an_if_of_a_bool_and_a_literal_into_a_u8_is_refused() {
 /// The same hole without a stop: `s: i8 = -1` reaches `z: u8` as 255 with no
 /// D-NARROWING, which `z = s` draws.
 #[test]
-#[ignore = "rv33 F2: an if of a literal and an i8 into a u8 is accepted"]
+
 fn an_if_of_a_literal_and_an_i8_into_a_u8_is_refused() {
     let stmt = "  z = if !ok { 3 } else { s }";
     let body = format!("scene S {{\n{stmt}\n  loop {{ yield }}\n}}\nstart S\n");

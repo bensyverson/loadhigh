@@ -92,12 +92,7 @@ impl<'a> Checker<'a, '_> {
                 }
                 Ty::Unknown
             }
-            Expr::List(l) => {
-                for i in l.items() {
-                    self.expr(i);
-                }
-                Ty::Unknown
-            }
+            Expr::List(l) => self.list_items(l, None),
             Expr::Rule(r) => self.array_rule(r, &Ty::Unknown),
             Expr::If(i) => self.if_value(i),
             Expr::Spawn(s) => self.spawn(s.0, s.kind_name(), s.args().collect()),

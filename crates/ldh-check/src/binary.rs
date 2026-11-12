@@ -153,15 +153,16 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// One level of a binary chain, its left side typed `l`.
-    fn binary_level(&mut self, b: BinExpr<'a>, l: Ty) -> Ty {
+    fn binary_level(&mut self, b: BinExpr<'a>, mut l: Ty) -> Ty {
         // `m == .calm`: the member is typed against the left side.
         let comparing = b.op().is_some_and(|o| matches!(o, BinOp::Eq | BinOp::Ne));
-        let r = match b.rhs() {
+        let mut r = match b.rhs() {
             Some(e) if comparing => self.compared(b, e, &l),
             Some(e) if crate::tuples::tuple_beside(&l, e) => self.tuple_operand(b, e, &l),
             Some(e) => self.expr(e),
             None => Ty::Unknown,
         };
+        self.complement_partners(b, &mut l, &mut r);
         let Some(op) = b.op() else {
             return Ty::Unknown;
         };

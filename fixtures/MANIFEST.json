@@ -7,12 +7,12 @@
   },
   "diagnostics": {
     "checker": {
-      "cases": 323,
-      "with_code": 257,
+      "cases": 325,
+      "with_code": 259,
       "without_code": 66,
       "line_and_column": 187,
       "line_only": 4,
-      "no_position": 132,
+      "no_position": 134,
       "line_only_cases": [
         "TwelfthRound.scene_settings_inside_an_actor_are_refused.1",
         "TwelfthRound.scene_settings_inside_an_actor_are_refused.2",
@@ -27,6 +27,8 @@
         "BarePayloadPattern.a_multiline_union_without_a_trailing_comma_is_checked.2",
         "BarePayloadPattern.payload_variants_of_unequal_arity_in_two_unions_get_no_fix_text",
         "BarePayloadPattern.the_fix_writes_one_wildcard_per_payload_field",
+        "BitMix.a_leading_complement_or_minus_stays_with_its_operand.1",
+        "BitMix.a_leading_complement_or_minus_stays_with_its_operand.2",
         "BitMix.a_mix_in_a_condition_and_a_template_hole_is_refused.1",
         "BitMix.a_mix_in_a_condition_and_a_template_hole_is_refused.2",
         "FiftyFirstRound.a_chain_needs_a_name_after_it.1",
