@@ -173,11 +173,8 @@ impl FromStr for Scalar {
 /// A raw value of a scalar type: the type's two's-complement bits, read
 /// signed for a signed type (`fx` and `px` in 256ths).
 ///
-/// Its fields are private, so every value is in its type's range:
-///
-/// ```compile_fail
-/// let v = ldh_tables::Value { raw: i64::MAX, ty: ldh_tables::Scalar::U8 };
-/// ```
+/// Its fields are private, so every value is in its type's range
+/// (tests/it/value_range.rs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Value {
     raw: i64,
