@@ -111,15 +111,19 @@ fn a_u32_with_a_signed_type_converts_the_u32_side_checked() {
     );
 }
 
+/// A lossless cast is written on a compound operand's leaves (review rv34's
+/// suspected item, leaf `saTHJQ`): `((n * 2) as u16)` kept the `u8`
+/// product, which stops the interpreter for n >= 128 where the old rows
+/// gave w + 2n.
 #[test]
-fn a_compound_operand_is_parenthesized_in_the_remedy() {
+fn a_compound_operand_is_cast_on_its_leaves_in_the_remedy() {
     one(
         "  let a = (n + 1) + w\n",
-        "D-MIXED-TYPES: (n + 1) + w mixes u8 (n + 1) with u16 w; two numbers that meet are one type | write ((n + 1) as u16) + w",
+        "D-MIXED-TYPES: (n + 1) + w mixes u8 (n + 1) with u16 w; two numbers that meet are one type | write ((n as u16) + 1) + w",
     );
     one(
         "  let a = w + n * 2\n",
-        "D-MIXED-TYPES: w + n * 2 mixes u16 w with u8 n * 2; two numbers that meet are one type | write w + ((n * 2) as u16)",
+        "D-MIXED-TYPES: w + n * 2 mixes u16 w with u8 n * 2; two numbers that meet are one type | write w + (n as u16) * 2",
     );
 }
 
@@ -176,7 +180,8 @@ fn an_integer_compared_with_fixed_point_is_mixed() {
 fn an_integer_scales_a_vector_only_through_its_cast() {
     one(
         "  vel = vel * n\n",
-        "D-MIXED-TYPES: vel * n mixes vel2 vel with u8 n; two numbers that meet are one type | write vel * (n as fx) (interpreter-checked), or use px",
+        // No `, or use px`: a px scalar makes a v2 (review rv34).
+        "D-MIXED-TYPES: vel * n mixes vel2 vel with u8 n; two numbers that meet are one type | write vel * (n as fx) (interpreter-checked)",
     );
 }
 

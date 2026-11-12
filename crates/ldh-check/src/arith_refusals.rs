@@ -10,6 +10,31 @@ use ldh_syntax::ast::{BinExpr, Expr};
 use crate::check::Checker;
 use crate::ty::{Arith, Ty};
 
+/// The remedy for [`Checker::vector_operand`]: `wrong`, an operand of `op`
+/// (its text `s`, on the left where `left`) beside `o`, should be the vector `want`
+/// (None: a number). Under `+`, `-`, `==`, `!=` and their compound forms
+/// it writes the scalar as a vector, `pos + (n, n)`.
+pub(crate) fn vector_remedy(
+    op: &str,
+    (s, o): (&str, &str),
+    left: bool,
+    want: &Option<Ty>,
+) -> String {
+    if want.is_none() {
+        return "scale a vector by a number: nothing multiplies or divides two vectors".to_owned();
+    }
+    if !matches!(op, "+" | "-" | "==" | "!=" | "+=" | "-=") {
+        return "a vector takes * and / by a number, and + and - with a vector".to_owned();
+    }
+    let pair = format!("({s}, {s})");
+    let expr = if left {
+        format!("{pair} {op} {o}")
+    } else {
+        format!("{o} {op} {pair}")
+    };
+    format!("write a vector on both sides of {op}, {expr}")
+}
+
 impl<'a> Checker<'a, '_> {
     /// D-TYPE-MISMATCH where `b`, `l op r`, puts a scalar before a `v2` or
     /// `vel2` under `/` (at the vector: nothing divides by one) or `-` (at
@@ -89,6 +114,62 @@ impl<'a> Checker<'a, '_> {
                 "use values one 32-bit type holds: literals alone saturate in the smallest type holding both",
             );
         self.out.diags.push(d);
+    }
+
+    /// D-TYPE-MISMATCH at `wrong`, an operand of `op` beside a vector that
+    /// the operator does not take with one (04 §6: a vector takes `*` and
+    /// `/` by a number, and `+`, `-` and a comparison with a vector; review
+    /// rv34 F5): `want` is the vector it should be (None: a number), `got`
+    /// its type.
+    #[inline(never)]
+    pub(crate) fn vector_operand(
+        &mut self,
+        wrong: Expr<'a>,
+        op: &str,
+        (want, got): (Option<&Ty>, &Ty),
+        fix: String,
+    ) {
+        let want = want.map_or("a number".to_owned(), Ty::to_string);
+        let got = got.clone().defaulted().to_string();
+        let d = self
+            .mismatch_at(wrong, &want, &format!("operand of {op}"), &got)
+            .with_remedy(fix);
+        self.out.diags.push(d);
+    }
+
+    /// D-LITERAL-RANGE at integer literal `lit`, which its fixed-point
+    /// partner of type `ty` does not hold, in `place` (04 §6, the literal
+    /// row, Revision 87; review rv34 F6). The catalog's remedy fits `fx`
+    /// ("use px"); `px` holds every smaller value.
+    #[inline(never)]
+    pub(crate) fn literal_beside_fixed(&mut self, lit: Expr<'a>, ty: &Ty, place: &str) {
+        let (name, max) = crate::write::range_words(ty);
+        let d = self.diagnostic_at_expr(
+            Code::LiteralRange,
+            lit,
+            &[
+                ("value", lit.syntax().text().trim()),
+                ("ty", &name),
+                ("max", &max),
+                ("place", place),
+            ],
+        );
+        let d = if *ty == Ty::Px {
+            d.with_remedy("use a value px holds")
+        } else {
+            d
+        };
+        self.out.diags.push(d);
+    }
+
+    fn diagnostic_at_expr(
+        &self,
+        code: Code,
+        e: Expr<'a>,
+        args: &[(&str, &str)],
+    ) -> ldh_diag::Diagnostic {
+        let (start, end) = e.syntax().range();
+        self.diagnostic(code, start, end, args)
     }
 
     /// D-TYPE-MISMATCH at `e`: `want` expected in `place`, `got` found.

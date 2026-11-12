@@ -131,7 +131,7 @@ impl<'a> Checker<'a, '_> {
         }
         let (name, max) = range_words(&ty);
         let place = format!("a comparison with {}", other.syntax().text());
-        let d = self.diagnostic_at(
+        let mut d = self.diagnostic_at(
             Code::LiteralRange,
             lit,
             &[
@@ -141,6 +141,10 @@ impl<'a> Checker<'a, '_> {
                 ("place", &place),
             ],
         );
+        // Not the catalog's `px` beside an integer (review rv34 F7).
+        if let Ty::Int(it) = ty {
+            d = d.with_remedy(crate::binary::int_range_remedy(v, it));
+        }
         self.out.diags.push(d);
     }
 

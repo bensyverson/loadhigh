@@ -4,6 +4,8 @@
 use std::fmt;
 
 use crate::table_types::common;
+pub(crate) use crate::vector_arith::{component, scaled};
+use crate::vector_arith::{is_scalar, is_vector, scale_error, vector_scale, vector_sum};
 
 /// An integer type: width and sign.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -298,6 +300,20 @@ pub enum ArithError {
     /// An integer literal its typed integer partner does not hold
     /// (D-LITERAL-RANGE): no operation widens (04 §6, the literal row).
     LiteralRange { value: i64, ty: IntTy, left: bool },
+    /// An integer literal its fixed-point partner (`fx` or `px`) does not
+    /// hold (D-LITERAL-RANGE; 04 §6, the literal row, Revision 87).
+    FixedLiteralRange { value: i64, ty: Ty, left: bool },
+    /// A vector beside an operand the operator does not take with it
+    /// (D-TYPE-MISMATCH; 04 §6: a vector takes `*` and `/` by a scalar,
+    /// and `+`, `-` and a comparison with a vector): a scalar beside a
+    /// vector under any other operator, or two vectors under `*` or `/`.
+    /// `left` is whether the operand refused is the left one, `want` what
+    /// it should be (None: a number) and `got` its type.
+    VectorOperand {
+        left: bool,
+        want: Option<Ty>,
+        got: Ty,
+    },
     /// Two integer literals whose exact result is past 64 bits, which the
     /// checker does not hold (D-LITERAL-RANGE).
     LiteralOverflow,
@@ -367,7 +383,12 @@ pub fn arith(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
         return match (a.numeric(), b.numeric()) {
             (Unknown, _) | (_, Unknown) => Ok(Unknown),
             (Int(_) | IntLit(_), Int(_) | IntLit(_)) => Ok(Bool),
-            (x, y) => arith(Arith::Add, x, y).map(|_| Bool),
+            // A literal beside fixed point is the comparison's own check
+            // too (literal_fit.rs ▸ compared_literal).
+            (x, y) => match arith(Arith::Add, x, y) {
+                Err(ArithError::FixedLiteralRange { .. }) => Ok(Bool),
+                r => r.map(|_| Bool),
+            },
         };
     }
     Ok(match (a.numeric(), b.numeric()) {
@@ -398,8 +419,19 @@ pub fn arith(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
             }
             return common(op, &Int(*t), &Int(*t));
         }
-        // A literal beside a fixed-point operand is that operand's type.
-        (IntLit(_) | FixedLit, f @ (Fx | Px)) | (f @ (Fx | Px), IntLit(_) | FixedLit) => {
+        // A literal beside a fixed-point operand is that operand's type,
+        // which must hold it, as beside an integer (04 §6, Revision 87).
+        (IntLit(v), f @ (Fx | Px)) | (f @ (Fx | Px), IntLit(v)) => {
+            if crate::write::holds_int(f, *v) == Some(false) {
+                return Err(ArithError::FixedLiteralRange {
+                    value: *v,
+                    ty: f.clone(),
+                    left: matches!(a.numeric(), IntLit(_)),
+                });
+            }
+            return common(op, f, f);
+        }
+        (FixedLit, f @ (Fx | Px)) | (f @ (Fx | Px), FixedLit) => {
             return common(op, f, f);
         }
         (FixedLit, FixedLit) => FixedLit,
@@ -410,66 +442,27 @@ pub fn arith(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
             return vector_sum(op, x, y).map_err(|_| mixed());
         }
         (v, s) if matches!(op, Arith::Mul | Arith::Div) && scaled(v) && is_scalar(s) => {
-            return vector_scale(op, v, s).map_err(|_| mixed());
+            return vector_scale(op, v, s).map_err(|e| scale_error(e, false, mixed));
         }
         (s, v) if op == Arith::Mul && scaled(v) && is_scalar(s) => {
-            return vector_scale(op, v, s).map_err(|_| mixed());
+            return vector_scale(op, v, s).map_err(|e| scale_error(e, true, mixed));
+        }
+        (x, y) if (is_vector(x) && is_scalar(y)) || (is_scalar(x) && is_vector(y)) => {
+            let (s, v) = if is_scalar(x) { (x, y) } else { (y, x) };
+            return Err(ArithError::VectorOperand {
+                left: is_scalar(x),
+                want: Some(v.clone()),
+                got: s.clone(),
+            });
+        }
+        (x, y) if matches!(op, Arith::Mul | Arith::Div) && scaled(x) && scaled(y) => {
+            return Err(ArithError::VectorOperand {
+                left: false,
+                want: None,
+                got: y.clone(),
+            });
         }
         (x, y) => return common(op, x, y),
-    })
-}
-
-/// `a ± b` on two vectors (04 §6: componentwise, a component by the scalar
-/// rows; rulings ▸ Forty-eighth round 2): the vector of the components'
-/// one type, so `v2 ± v2` is a `v2`, `vel2 ± vel2` a `vel2`, and a `v2`
-/// with a `vel2` a `v2` (`px` with `fx` is `px`). A `Dir` is a unit `v2`
-/// (question 402 (a)).
-fn vector_sum(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
-    Ok(match common(op, &component(a), &component(b))? {
-        Ty::Px => Ty::V2,
-        Ty::Fx => Ty::Vel2,
-        _ => Ty::Unknown,
-    })
-}
-
-/// A vector's component type: `fx` for a `vel2`, `px` for a `v2` or a
-/// `Dir`, a unit `v2` in arithmetic (question 402 (a)).
-pub(crate) fn component(v: &Ty) -> Ty {
-    if *v == Ty::Vel2 { Ty::Fx } else { Ty::Px }
-}
-
-/// Whether `t` is a `v2` or a `vel2`, which `+` and `-` take on both sides.
-fn is_vector(t: &Ty) -> bool {
-    matches!(t, Ty::V2 | Ty::Vel2)
-}
-
-/// Whether `t` is a vector a scalar scales (04 §6): a `v2`, a `vel2`, or a
-/// `Dir`, a unit `v2` there.
-pub(crate) fn scaled(t: &Ty) -> bool {
-    matches!(t, Ty::V2 | Ty::Vel2) || matches!(t, Ty::Enum(e) if e == "Dir")
-}
-
-/// Whether `t` is a scalar number (a typed index or row read as its
-/// integer by the caller).
-fn is_scalar(t: &Ty) -> bool {
-    matches!(
-        t,
-        Ty::Int(_) | Ty::IntLit(_) | Ty::FixedLit | Ty::Fx | Ty::Px
-    )
-}
-
-/// `v * s`, `s * v` or `v / s` (04 §6, rulings ▸ Forty-ninth round 21):
-/// each component by the scalar row with `s`, so an error there (an
-/// integer beside the component's fixed point) is the vector's. A `v2`
-/// stays a `v2` and a `vel2` a `vel2` where the component's row gives back
-/// its own fixed point; a component that becomes the other's makes the
-/// other vector, as `vector_sum` does. A `Dir` is a unit `v2` (question 402
-/// (a)), so its scalar follows the `v2` row.
-fn vector_scale(op: Arith, v: &Ty, s: &Ty) -> Result<Ty, ArithError> {
-    Ok(match arith(op, &component(v), s)? {
-        Ty::Px => Ty::V2,
-        Ty::Fx => Ty::Vel2,
-        _ => Ty::Unknown,
     })
 }
 

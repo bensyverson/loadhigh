@@ -133,7 +133,9 @@ fn a_mixed_vector_keeps_its_operands_in_place() {
     assert_eq!(d.len(), 1);
     assert_eq!(
         d[0].remedy.as_deref(),
-        Some("write v * (s as fx) (interpreter-checked), or use px")
+        // No `, or use px` beside a vel2, whose px scalar would make a v2
+        // (review rv34, leaf `saTHJQ`).
+        Some("write v * (s as fx) (interpreter-checked)")
     );
 }
 

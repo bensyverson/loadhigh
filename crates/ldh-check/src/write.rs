@@ -313,9 +313,20 @@ impl<'a> Checker<'a, '_> {
         };
         match (target, v) {
             (Ty::Index(arr, _), Ty::IntLit(x)) => self.index_literal(arr, *x, e, name),
-            (Ty::Int(_) | Ty::Fx | Ty::Px, Ty::IntLit(x))
-                if holds_int(target, *x) == Some(false) =>
-            {
+            (Ty::Int(it), Ty::IntLit(x)) if !it.holds(*x) => {
+                let (ty, max) = range_words(target);
+                let (start, end) = e.syntax().range();
+                let d = self
+                    .diagnostic(
+                        Code::LiteralRange,
+                        start,
+                        end,
+                        &[("value", lit), ("ty", &ty), ("max", &max), ("place", name)],
+                    )
+                    .with_remedy(binary::int_range_remedy(*x, *it));
+                self.out.diags.push(d);
+            }
+            (Ty::Fx | Ty::Px, Ty::IntLit(x)) if holds_int(target, *x) == Some(false) => {
                 let (ty, max) = range_words(target);
                 range(self, &ty, &max)
             }
@@ -338,7 +349,9 @@ impl<'a> Checker<'a, '_> {
                 self.narrowing(stmt, (&from, &to), lit, what, name, &clamp);
             }
             (Ty::Fx, Ty::Px) => {
-                let clamp = format!("clamp({}, -128, 127)", lit.trim());
+                // fx's greatest value, 127 + 255/256, written exactly
+                // (review rv34's suspected item: 127 cut off the rest).
+                let clamp = format!("clamp({}, -128, 127.99609375)", lit.trim());
                 self.narrowing(stmt, ("px", "fx"), lit, what, name, &clamp)
             }
             _ => {

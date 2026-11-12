@@ -76,7 +76,6 @@ fn codes(body: &str) -> Vec<&'static str> {
 // ---- F1: a compound assignment written without spaces mangles the remedy --
 
 #[test]
-#[ignore = "rv34 F1: x op= e written without spaces gives a remedy that repeats the operand and does not parse"]
 fn f1_compound_remedy_without_spaces() {
     assert_eq!(remedy("  w+=n\n"), "write w += n as u16");
     assert_eq!(
@@ -92,7 +91,6 @@ fn f1_compound_remedy_without_spaces() {
 // ---- F2: the second wording's remedy casts only the last operand ----------
 
 #[test]
-#[ignore = "rv34 F2: `f += p + p` gets `write f += p + p as fx`, which casts only the last p and draws the same error"]
 fn f2_compound_place_type_remedy_is_unparenthesized() {
     for body in ["  f += p + p\n", "  f += p * 2\n", "  vel.x += pos.x - p\n"] {
         let expr = body.trim();
@@ -104,7 +102,6 @@ fn f2_compound_place_type_remedy_is_unparenthesized() {
 // ---- F3: a compound assignment's literal is never held to the place --------
 
 #[test]
-#[ignore = "rv34 F3: x op= literal accepts a literal x's type cannot hold, where x = x op literal is D-LITERAL-RANGE"]
 fn f3_compound_literal_out_of_range_is_accepted() {
     // The plain form is refused, as 04 §6's literal row says.
     assert_eq!(codes("  n = n + 300\n"), ["D-LITERAL-RANGE"]);
@@ -128,7 +125,6 @@ fn f3_compound_literal_out_of_range_is_accepted() {
 }
 
 #[test]
-#[ignore = "rv34 F3: a literal-only local stepped by k += 300 stays u8, where k = k + 300 makes it u16"]
 fn f3_compound_step_types_a_literal_local_as_the_plain_step_does() {
     let plain = codes("  var k = 0\n  k = k + 300\n  let b: u8 = k\n");
     assert_eq!(plain, ["D-NARROWING"]);
@@ -139,7 +135,6 @@ fn f3_compound_step_types_a_literal_local_as_the_plain_step_does() {
 // ---- F4: min/max/clamp's remedy fixes two arguments of three --------------
 
 #[test]
-#[ignore = "rv34 F4: max(n, s, w) gets write max((n as i16), (s as i16), w), which mixes i16 with u16"]
 fn f4_one_type_remedy_covers_every_argument() {
     let (new, diags) = followed("  let a = max(n, s, w)\n", "max(n, s, w)");
     assert_eq!(diags, Vec::<String>::new(), "followed: {new}");
@@ -150,7 +145,6 @@ fn f4_one_type_remedy_covers_every_argument() {
 // ---- F5: a vector with a scalar under + - == is untyped and silent ---------
 
 #[test]
-#[ignore = "rv34 F5 (older than the hard line): pos + n, pos + 3, pos -= f, pos == n check clean and type Unknown"]
 fn f5_vector_with_scalar_under_plus_is_accepted() {
     let mut silent = Vec::new();
     for body in [
@@ -172,7 +166,6 @@ fn f5_vector_with_scalar_under_plus_is_accepted() {
 // ---- F6: a literal beside fixed point that the type cannot hold ------------
 
 #[test]
-#[ignore = "rv34 F6 (older than the hard line): f + 200 checks clean though 200 does not fit fx, where f < 200 is D-LITERAL-RANGE"]
 fn f6_literal_beside_fixed_point_out_of_range() {
     assert_eq!(codes("  let a = f < 200\n"), ["D-LITERAL-RANGE"]);
     for body in [
@@ -187,7 +180,6 @@ fn f6_literal_beside_fixed_point_out_of_range() {
 // ---- F7: D-LITERAL-RANGE on an integer suggests px -------------------------
 
 #[test]
-#[ignore = "rv34 F7 (older than the hard line, reached by more sites now): an integer D-LITERAL-RANGE's remedy says use px"]
 fn f7_integer_literal_range_remedy_names_px() {
     for body in [
         "  let a: u8 = 255 + 1\n",

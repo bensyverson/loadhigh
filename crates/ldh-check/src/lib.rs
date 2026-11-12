@@ -109,6 +109,7 @@ pub mod ty;
 mod typed_index;
 mod union_eq;
 mod variant_args;
+mod vector_arith;
 mod voices;
 mod wait_counts;
 mod wait_forms;

@@ -356,6 +356,23 @@ impl<'a> Checker<'a, '_> {
                 let op = b.op_token().map_or("", |t| t.text(b.0.source));
                 self.literal_beside(lit, value, ty, &format!("an operand of {op}"));
             }
+            ArithError::FixedLiteralRange { ty, left, .. } => {
+                let Some(lit) = (if left { lhs } else { rhs }) else {
+                    return;
+                };
+                let op = b.op_token().map_or("", |t| t.text(b.0.source));
+                self.literal_beside_fixed(lit, &ty, &format!("an operand of {op}"));
+            }
+            ArithError::VectorOperand { left, want, got } => {
+                let (Some(l), Some(r)) = (lhs, rhs) else {
+                    return;
+                };
+                let op = b.op_token().map_or("", |t| t.text(b.0.source));
+                let (wrong, other) = if left { (l, r) } else { (r, l) };
+                let texts = (wrong.syntax().text().trim(), other.syntax().text().trim());
+                let fix = crate::arith_refusals::vector_remedy(op, texts, left, &want);
+                self.vector_operand(wrong, op, (want.as_ref(), &got), fix);
+            }
             _ => {}
         }
     }
@@ -364,8 +381,6 @@ impl<'a> Checker<'a, '_> {
     /// partner of type `ty` does not hold, in `place`; the remedy names the
     /// smallest type holding both.
     pub(crate) fn literal_beside(&mut self, lit: Expr<'a>, value: i64, ty: IntTy, place: &str) {
-        let wider = crate::literal_locals::int_holding(value.min(ty.min()), value.max(ty.max()))
-            .map_or("a wider type".to_owned(), |t| t.to_string());
         let max = ty.max().to_string();
         let (start, end) = lit.syntax().range();
         let d = self
@@ -380,8 +395,19 @@ impl<'a> Checker<'a, '_> {
                     ("place", place),
                 ],
             )
-            .with_remedy(format!("use {wider}, or a smaller value"));
+            .with_remedy(int_range_remedy(value, ty));
         self.out.diags.push(d);
+    }
+}
+
+/// D-LITERAL-RANGE's remedy for integer literal `value`, which integer
+/// type `ty` does not hold: the smallest integer type holding both, never
+/// the catalog's `px` (review rv34 F7), or a value `ty` holds where no
+/// 32-bit type holds both.
+pub(crate) fn int_range_remedy(value: i64, ty: IntTy) -> String {
+    match crate::literal_locals::int_holding(value.min(ty.min()), value.max(ty.max())) {
+        Some(t) => format!("use {t}, or a smaller value"),
+        None => format!("write a value {ty} holds"),
     }
 }
 

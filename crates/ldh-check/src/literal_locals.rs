@@ -258,8 +258,11 @@ impl<'a> Checker<'a, '_> {
             };
             self.bind(name, "var", local);
             let mut fits = true;
-            for e in &steps {
-                let got = self.expr_expecting(*e, &ty);
+            for step in &steps {
+                let got = match self.step_gives(step, &ty) {
+                    Some(t) => t,
+                    None => continue,
+                };
                 match (&ty, got.numeric()) {
                     (Ty::Int(t), Ty::Int(g)) if t.holds(g.min()) && t.holds(g.max()) => {}
                     (Ty::Int(_), Ty::Int(_)) => fits = false,
@@ -310,11 +313,15 @@ impl<'a> Checker<'a, '_> {
             .literal_writes
             .as_deref()
             .and_then(|w| w.steps(name.token.start).first().copied())
-            .map(|e| {
+            .map(|step| {
+                let e = step.value.syntax().text().trim();
+                let value = match step.op {
+                    Some((_, op)) => format!("{} {} {e}", name.text, op.trim_end_matches('=')),
+                    None => e.to_owned(),
+                };
                 format!(
-                    ", and cast each step: {} = ({}) as {widest}",
+                    ", and cast each step: {} = ({value}) as {widest}",
                     name.text,
-                    e.syntax().text().trim()
                 )
             })
             .unwrap_or_default();
