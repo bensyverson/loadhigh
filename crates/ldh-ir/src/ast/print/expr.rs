@@ -78,6 +78,7 @@ impl Printer<'_> {
                     self.field(&base.ty, *field)
                 )
             }
+            ExprKind::Alive(r) => format!("{}.alive", self.write_expr(r)),
             ExprKind::Index { base, index } => {
                 format!("{}[{}]", self.write_expr(base), self.write_expr(index))
             }

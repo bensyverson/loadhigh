@@ -1,0 +1,237 @@
+//! Casts, `e as T` and `e as! T` (04 §6; design part 12 ▸ Positions: an
+//! operand that is not a literal is `Nothing`, a literal is judged against
+//! the target, 03:21, so `300 as u16` and `-1 as i8` are clean and `~0 as
+//! u8` is 255), and the written types a cast names.
+
+use ldh_diag::Code;
+use ldh_ir::ast::{Cast, Check, Conversion, Expr as Typed, ExprKind as TKind, Origin, Span, Type};
+use ldh_syntax::ast::{CastKind, TypeRef};
+use ldh_tables::{Scalar, Value};
+
+use super::super::tree::Expr;
+use super::work::Upstream;
+use super::{Elab, Lit, Reported, Site, Val, Want};
+use crate::symbols::TypeError;
+
+impl<'a> Elab<'a, '_> {
+    #[inline(never)]
+    pub(super) fn cast(
+        &mut self,
+        origin: Origin,
+        kind: CastKind,
+        x: &Expr<'a>,
+        ty: Option<TypeRef<'a>>,
+    ) -> Val {
+        let target = match ty.map(|t| self.written_type(t, origin)) {
+            Some(Ok(t)) => t,
+            Some(Err(why)) => {
+                let _ = self.synth(x);
+                return Val::unknown(origin, why);
+            }
+            None => {
+                let _ = self.synth(x);
+                return Val::unknown(origin, Reported::upstream(Upstream::Parser));
+            }
+        };
+        let check = match kind {
+            CastKind::Checked => Check::Checked,
+            CastKind::Wrapping => Check::Unchecked,
+        };
+        let v = self.synth(x);
+        match v {
+            Val::Lit { lit, origin: at } => self.cast_literal(origin, (lit, at), &target, check),
+            v @ Val::Pending(_) if matches!(target, Type::Scalar(s) if s != Scalar::Bool) => {
+                let text = self.text(origin);
+                self.fit(v, &Want::Exactly(target, Site::cast(text)))
+            }
+            Val::Typed(e) => self.cast_typed(origin, e, &target, check),
+            Val::Unknown { why, .. } => Val::unknown(origin, why),
+            v => {
+                let v = self.settle(v);
+                self.cast_value(origin, v, &target, check)
+            }
+        }
+    }
+
+    /// A literal operand, judged against the target (03:21).
+    fn cast_literal(
+        &mut self,
+        origin: Origin,
+        (lit, at): (Lit, Origin),
+        target: &Type,
+        check: Check,
+    ) -> Val {
+        let waiting = Val::Lit { lit, origin: at };
+        match (lit, target) {
+            (Lit::Int(x), Type::Scalar(s)) if s.integer() => {
+                if (s.lo()..=s.hi()).contains(&x) || check == Check::Unchecked {
+                    // `as!` takes the low bits (Value::new wraps).
+                    return Val::Typed(Typed {
+                        ty: target.clone(),
+                        origin,
+                        kind: TKind::Const(Value::new(x, *s)),
+                    });
+                }
+                let why = self.cast_range(at, *s);
+                Val::unknown(origin, why)
+            }
+            (Lit::Not(_), Type::Scalar(s)) if s.integer() => {
+                let text = self.text(origin);
+                let v = self.fit(waiting, &Want::Exactly(target.clone(), Site::cast(text)));
+                retarget(v, origin)
+            }
+            (Lit::Fixed(_) | Lit::Exact(_), Type::Scalar(s)) if s.fixed() => {
+                let text = self.text(origin);
+                let v = self.fit(waiting, &Want::Exactly(target.clone(), Site::cast(text)));
+                retarget(v, origin)
+            }
+            _ => {
+                let v = self.settle(waiting);
+                self.cast_value(origin, v, target, check)
+            }
+        }
+    }
+
+    fn cast_value(&mut self, origin: Origin, v: Val, target: &Type, check: Check) -> Val {
+        match v {
+            Val::Typed(e) => self.cast_typed(origin, e, target, check),
+            Val::Unknown { why, .. } => Val::unknown(origin, why),
+            v => {
+                let why = self.defect(v.origin(), "a cast operand left untyped".to_owned());
+                Val::unknown(origin, why)
+            }
+        }
+    }
+
+    /// A typed operand converted to `target` by the conversion 04 §6 gives
+    /// the pair.
+    fn cast_typed(&mut self, origin: Origin, e: Typed, target: &Type, check: Check) -> Val {
+        if let Some(inner) = super::fit_typed::chained_value(&e.ty) {
+            let mut site = Site::cast(self.text(origin));
+            site.misuse = "converted with as".to_owned();
+            let why = self.optional_result(e.origin, inner, &site);
+            return Val::unknown(origin, why);
+        }
+        let int = |t: &Type| matches!(t, Type::Scalar(s) if s.integer());
+        let number = |t: &Type| matches!(t, Type::Scalar(s) if *s != Scalar::Bool);
+        let cast = match (&e.ty, target) {
+            (f, t) if number(f) && number(t) => Cast::Number,
+            (Type::Scalar(Scalar::Bool), t) if int(t) => Cast::BoolInt,
+            (Type::Enum(_) | Type::Dir | Type::Index(..) | Type::Row(..), t) if int(t) => {
+                Cast::TagInt
+            }
+            (f, Type::Index(..)) if int(f) => Cast::IntIndex,
+            (f, Type::Row(..)) if int(f) => Cast::IntRow,
+            (f, Type::Enum(_)) if int(f) => Cast::IntEnum,
+            (Type::Row(table, _), Type::Record(r)) if self.decls.row_record(*table) == Some(*r) => {
+                return Val::Typed(Typed {
+                    ty: target.clone(),
+                    origin,
+                    kind: TKind::Convert {
+                        conversion: Conversion::RowRecord,
+                        value: Box::new(e),
+                    },
+                });
+            }
+            (f, t) if f == t => return Val::Typed(e),
+            (f, t) => {
+                // No code refuses an `as` 04 §6 gives no conversion for
+                // (part 12 ▸ open; reported by this leaf).
+                let why = self.defect(
+                    origin,
+                    format!(
+                        "a cast with no conversion: {} as {}",
+                        self.decls.name(f),
+                        self.decls.name(t)
+                    ),
+                );
+                return Val::unknown(origin, why);
+            }
+        };
+        Val::Typed(Typed {
+            ty: target.clone(),
+            origin,
+            kind: TKind::Convert {
+                conversion: Conversion::Cast { cast, check },
+                value: Box::new(e),
+            },
+        })
+    }
+
+    /// D-LITERAL-RANGE at a literal operand of `as` its target `s` does not
+    /// hold (literal_fit.rs ▸ cast).
+    fn cast_range(&mut self, at: Origin, s: Scalar) -> Reported {
+        let text = self.text(at);
+        let it = super::decls::int_ty(s);
+        let (ty, max) = crate::write::range_words(&crate::ty::Ty::Int(it));
+        let d = self
+            .catalog(
+                Code::LiteralRange,
+                at,
+                &[
+                    ("value", text),
+                    ("ty", &ty),
+                    ("max", &max),
+                    ("place", "a cast"),
+                ],
+            )
+            .with_remedy(format!(
+                "write as! {ty} to take the low bits, or a value the type holds"
+            ));
+        self.report(d)
+    }
+
+    /// Written type `t` as ldh-ir's (check.rs ▸ resolve_type, whose rules
+    /// symbols.rs holds): D-UNKNOWN-NAME for a name no type has,
+    /// D-OPTIONAL-VALUE for `T?` on a value type.
+    pub(super) fn written_type(&mut self, t: TypeRef<'a>, at: Origin) -> Result<Type, Reported> {
+        let ty = match self.decls.syms.resolve_type(t) {
+            Ok(crate::ty::Ty::Unknown) => self.decls.syms.typed_index(t),
+            Ok(ty) => Some(ty),
+            Err(TypeError::Unknown { name, start, end }) => {
+                let at = span_at(at, start, end);
+                let d = self.catalog_also(Code::UnknownName, at, &[("name", name)]);
+                return Err(self.report(d));
+            }
+            Err(TypeError::OptionalValue { text, start, end }) => {
+                let d = self.catalog(
+                    Code::OptionalValue,
+                    span_at(at, start, end),
+                    &[("ty", text)],
+                );
+                return Err(self.report(d));
+            }
+        };
+        match ty.as_ref().and_then(|t| self.decls.ty(t)) {
+            Some(t) => Ok(t),
+            None => Err(self.defect(
+                at,
+                format!(
+                    "a written type ldh-ir cannot say: {}",
+                    t.syntax().text().trim()
+                ),
+            )),
+        }
+    }
+}
+
+/// `v`, a literal fitted to a cast's target, at the cast's origin.
+fn retarget(v: Val, origin: Origin) -> Val {
+    match v {
+        Val::Typed(mut e) => {
+            e.origin = origin;
+            Val::Typed(e)
+        }
+        v => v,
+    }
+}
+
+fn span_at(o: Origin, start: usize, end: usize) -> Origin {
+    Origin {
+        span: Span {
+            start: start as u32,
+            end: end as u32,
+        },
+        ..o
+    }
+}

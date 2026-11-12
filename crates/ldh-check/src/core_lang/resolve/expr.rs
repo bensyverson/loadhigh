@@ -136,6 +136,13 @@ impl<'a> Resolver<'a, '_> {
         if let Some(b) = binder {
             let decl = format!("array rule name {}", b.text);
             self.bind(b, &decl, LocalKind::Let);
+            // The binder's slot, for the elaborator's array rule: a token
+            // has no CST node, so it is keyed by a hidden origin at its
+            // span (elab/constructs.rs ▸ rule_binder).
+            if let Some(local) = self.scopes.get(b.text).copied() {
+                let at = Origin::hidden(lo.origin.file, b.span, ldh_ir::ast::Hidden::Implied);
+                self.record(b.text, at, Res::Local(local.slot));
+            }
         }
         self.expr(body);
         self.scopes.pop();

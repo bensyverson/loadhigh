@@ -203,6 +203,48 @@ impl Site {
         )
     }
 
+    /// An index of `base` (its text), an integer place (typed_index.rs).
+    pub fn index(base: &str) -> Site {
+        let place = format!("an index of {base}");
+        Site::new(
+            place.clone(),
+            place,
+            "index of",
+            base.to_owned(),
+            "used as an index".to_owned(),
+        )
+    }
+
+    /// The default of `a ?? d`, `lhs` being `a`'s text (optional_chain.rs
+    /// ▸ coalesce: "the default of").
+    pub fn default_of(lhs: &str, stmt: Span) -> Site {
+        Site::named("the default of", lhs, stmt)
+    }
+
+    /// Element `i` (from 0) of an array literal (chain_misuse.rs ▸
+    /// list_items).
+    pub fn element(i: usize, at: Span) -> Site {
+        Site::named("array", &format!("element {i}"), at)
+    }
+
+    /// Component `axis` of tuple `text` (tuples.rs ▸ tuple_expecting).
+    pub fn component(axis: &str, text: &str, at: Span) -> Site {
+        Site::named("component", &format!("{axis} of {text}"), at)
+    }
+
+    /// The target of a cast of a literal, `e as T` (03:21), named by the
+    /// cast's text.
+    pub fn cast(text: &str) -> Site {
+        let place = text.to_owned();
+        Site::new(
+            place.clone(),
+            place,
+            "cast",
+            text.to_owned(),
+            "cast".to_owned(),
+        )
+    }
+
     /// Value `n` (from 1) of an `emit` of `event`, whose payload the
     /// `emit` at `line` fixed.
     pub fn emit(event: &str, n: usize, line: u32) -> Site {

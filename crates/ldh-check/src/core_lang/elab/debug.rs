@@ -6,7 +6,9 @@
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_ir::ast::{
-    EnumDecl, GlobalDecl, Mutability, Origin, Printer, Program, RecordDecl, Span, Type,
+    Body, CallableDecl, CallableKind, EnumDecl, FieldDecl, GlobalDecl, KindDecl, KindField,
+    Mutability, Origin, Printer, Program, ProtocolDecl, RecordDecl, Size, Span, TableDecl,
+    TableRow, Type, UnionDecl, VariantDecl,
 };
 use ldh_syntax::Parse;
 use ldh_syntax::ast::ItemKind;
@@ -72,18 +74,7 @@ fn probe_passes(files: &[Parse], want: ProbeWant, passes: &[bool]) -> Probe {
     let symbols = Symbols::collect(files);
     let (program, _) = super::super::desugar(files, &symbols);
     let resolved = super::super::resolve::resolve(files, &symbols, &program);
-    let mut names = Names::default();
-    for n in &resolved.names {
-        names.by_origin.insert(n.origin, n.res);
-    }
-    for d in resolved
-        .diags
-        .iter()
-        .filter(|d| d.code == Code::UnknownName)
-    {
-        let s = &d.primary;
-        names.unknown.insert((s.file.clone(), s.start, s.end));
-    }
+    let names = names_of(&resolved);
     let decls = Decls::new(&symbols);
     let Some((item, ty, init)) = probe_item(&program.files[0]) else {
         panic!("no top-level probe with a value");
@@ -131,6 +122,23 @@ fn probe_passes(files: &[Parse], want: ProbeWant, passes: &[bool]) -> Probe {
     printed(files, &decls, &elab, &v)
 }
 
+/// The resolver's names as the elaborator reads them.
+pub(super) fn names_of(resolved: &super::super::resolve::Resolved<'_>) -> Names {
+    let mut names = Names::default();
+    for n in &resolved.names {
+        names.by_origin.insert(n.origin, n.res);
+    }
+    for d in resolved
+        .diags
+        .iter()
+        .filter(|d| d.code == Code::UnknownName)
+    {
+        let s = &d.primary;
+        names.unknown.insert((s.file.clone(), s.start, s.end));
+    }
+    names
+}
+
 /// The last top-level binding named `probe` with a value.
 fn probe_item<'i, 'a>(
     items: &'i [Item<'a>],
@@ -148,7 +156,12 @@ fn probe_item<'i, 'a>(
     })
 }
 
-fn printed(files: &[Parse], decls: &Decls<'_, '_>, elab: &Elab<'_, '_>, v: &Val) -> Probe {
+pub(super) fn printed(
+    files: &[Parse],
+    decls: &Decls<'_, '_>,
+    elab: &Elab<'_, '_>,
+    v: &Val,
+) -> Probe {
     let text =
         |file: usize, start: usize, end: usize| files[file].source()[start..end].trim().to_owned();
     let program = program(decls);
@@ -158,7 +171,14 @@ fn printed(files: &[Parse], decls: &Decls<'_, '_>, elab: &Elab<'_, '_>, v: &Val)
         Val::Typed(e) if deeper_than(e, crate::expr::MAX_EXPR_DEPTH) => {
             format!("<deep>: {}", decls.name(&e.ty))
         }
-        Val::Typed(e) => format!("{}: {}", Printer::new(&program).expr(e), decls.name(&e.ty)),
+        Val::Typed(e) => {
+            let scope = ldh_ir::ast::Scope {
+                owner: elab.frame.owner,
+                ..Default::default()
+            };
+            let printer = Printer::new(&program).in_scope(scope);
+            format!("{}: {}", printer.expr(e), decls.name(&e.ty))
+        }
         Val::Lit { origin, .. } => format!("<literal {}>", elab.text(*origin)),
         Val::Pending(p) => format!("<literal {}>", elab.text(p.origin)),
         Val::Unknown { .. } => "<unknown>".to_owned(),
@@ -239,13 +259,21 @@ fn diag_line(files: &[Parse], d: &Diagnostic) -> String {
     line
 }
 
-/// The declarations the printer names: globals, records and enums.
-fn program(decls: &Decls<'_, '_>) -> Program {
+/// The declarations the printer names: globals, records, enums, unions,
+/// protocols, kinds, tables and callables, each member by name.
+pub(super) fn program(decls: &Decls<'_, '_>) -> Program {
     let origin = Origin::hidden(
         ldh_ir::ast::FileId(0),
         Span { start: 0, end: 0 },
         ldh_ir::ast::Hidden::Implied,
     );
+    let field = |name: &str, ty: Type| FieldDecl {
+        name: name.to_owned(),
+        origin,
+        ty,
+        default: None,
+    };
+    let typed = |t: &crate::ty::Ty| decls.ty(t).unwrap_or(Type::Unit);
     let globals = decls
         .globals
         .names()
@@ -266,7 +294,10 @@ fn program(decls: &Decls<'_, '_>) -> Program {
         .map(|n| RecordDecl {
             name: (*n).to_owned(),
             origin,
-            fields: Vec::new(),
+            fields: decls.syms.records[n]
+                .iter()
+                .map(|f| field(f.name, typed(&f.ty)))
+                .collect(),
         })
         .collect();
     let enums = decls
@@ -276,13 +307,113 @@ fn program(decls: &Decls<'_, '_>) -> Program {
         .map(|n| EnumDecl {
             name: (*n).to_owned(),
             origin,
-            members: Vec::new(),
+            members: decls.syms.enums[n]
+                .iter()
+                .map(|m| (*m).to_owned())
+                .collect(),
+        })
+        .collect();
+    let unions = decls
+        .unions
+        .names()
+        .iter()
+        .map(|n| UnionDecl {
+            name: (*n).to_owned(),
+            origin,
+            variants: decls.syms.unions[n]
+                .iter()
+                .map(|v| VariantDecl {
+                    name: v.name.to_owned(),
+                    origin,
+                    fields: v
+                        .fields
+                        .iter()
+                        .map(|f| field(f.name, typed(&f.ty)))
+                        .collect(),
+                })
+                .collect(),
+        })
+        .collect();
+    let names_of = |t: &Type| decls.field_names(t).unwrap_or_default();
+    let protocols = (0..decls.protocols.names().len() as u32)
+        .map(|i| {
+            let t = Type::Protocol(ldh_ir::ast::ProtocolId(i));
+            ProtocolDecl {
+                name: decls.protocols.name(i).to_owned(),
+                origin,
+                fields: names_of(&t).iter().map(|f| field(f, Type::Unit)).collect(),
+            }
+        })
+        .collect();
+    let kinds = (0..decls.kinds.names().len() as u32)
+        .map(|i| {
+            let t = Type::Kind(ldh_ir::ast::KindId(i));
+            KindDecl {
+                name: decls.kinds.name(i).to_owned(),
+                origin,
+                size: Size {
+                    width: 8,
+                    height: 8,
+                },
+                hitbox: None,
+                sprite: None,
+                fields: names_of(&t)
+                    .iter()
+                    .map(|f| KindField {
+                        decl: field(f, Type::Unit),
+                        root: None,
+                    })
+                    .collect(),
+                conforms: Vec::new(),
+                handlers: Vec::new(),
+                script: Body::default(),
+            }
+        })
+        .collect();
+    let tables = decls
+        .tables
+        .names()
+        .iter()
+        .map(|n| TableDecl {
+            name: (*n).to_owned(),
+            origin,
+            record: decls
+                .row_record(ldh_ir::ast::TableId(decls.tables.id(n).unwrap_or(0)))
+                .unwrap_or(ldh_ir::ast::RecordId(0)),
+            columns: Vec::new(),
+            rows: decls.syms.tables[n]
+                .names
+                .iter()
+                .map(|r| TableRow {
+                    name: Some((*r).to_owned()),
+                    origin,
+                    cells: Vec::new(),
+                })
+                .collect(),
+        })
+        .collect();
+    let callables = decls
+        .callables
+        .names()
+        .iter()
+        .map(|n| CallableDecl {
+            name: (*n).to_owned(),
+            origin,
+            kind: CallableKind::Fn,
+            params: Vec::new(),
+            returns: Type::Unit,
+            body: Body::default(),
         })
         .collect();
     Program {
         globals,
         records,
         enums,
+        unions,
+        protocols,
+        kinds,
+        tables,
+        callables,
         ..Program::default()
     }
 }

@@ -1,0 +1,408 @@
+//! Calls (design part 12 ▸ The typed AST 5: positional and complete): a
+//! `fn` or `proc` and a record construction, whose arguments the desugarer
+//! put in parameter order and filled with defaults' references (▸ The
+//! sugar table), each argument `Exactly(parameter type)` worded as
+//! `argument p of f`, an `&p` argument exactly its `inout` parameter's
+//! type (03:75, no widening); a union variant with a payload; a ring's
+//! methods, the ring a place (`Callee::Ring`); and the built-ins
+//! (builtin_calls.rs).
+
+use super::call_args::written_value;
+use ldh_ir::ast::{
+    Arg as IrArg, Call as IrCall, CallableId, Callee as IrCallee, DefaultOf, Expr as Typed,
+    ExprKind as TKind, FieldIx, Origin, ParamIx, RecordId, RingOp, Type,
+};
+
+use super::super::resolve::Res;
+use super::super::tree::{Arg, Call, Callee, Expr, ExprKind, Ident, Place, Seg};
+use super::contextual::target;
+use super::place::Access;
+use super::work::Upstream;
+use super::{Elab, Reported, Site, Val, Want};
+use crate::symbols::Def;
+
+/// A parameter or field a call binds: its name, type and whether it is
+/// `inout`, and whose default a left-out argument references.
+pub(super) struct Param {
+    pub name: String,
+    pub ty: Option<Type>,
+    pub inout: bool,
+    pub default: Option<DefaultOf>,
+}
+
+impl<'a> Elab<'a, '_> {
+    #[inline(never)]
+    pub(super) fn call(&mut self, c: &Call<'a>, want: &Want) -> Val {
+        match &c.callee {
+            Callee::Expr(f) => match &f.kind {
+                ExprKind::Name(n) => self.named_call(c, n, f.origin, want),
+                ExprKind::Builtin(n) => self.builtin_call(c, n, want),
+                ExprKind::Field(base, m) => self.member_call(c, base, *m, want),
+                ExprKind::Member(Some(v)) => match target(want) {
+                    Some((t @ (Type::Union(_) | Type::Choice), _)) => {
+                        let t = t.clone();
+                        self.variant_call(c, &t, *v)
+                    }
+                    Some(_) | None => {
+                        let why = self.needs_annotation(
+                            f.origin,
+                            &format!(".{}", v.text),
+                            &format!("let a: U = .{}(…)", v.text),
+                        );
+                        self.drop_args(c);
+                        Val::unknown(c.origin, why)
+                    }
+                },
+                _ => self.not_callable(c, "a callee that is no name"),
+            },
+            Callee::Place(p) => self.place_call(c, p, want),
+        }
+    }
+
+    /// A callee named bare.
+    fn named_call(&mut self, c: &Call<'a>, n: &str, at: Origin, want: &Want) -> Val {
+        let res = match self.names.by_origin.get(&at) {
+            Some(&r) => r,
+            None => {
+                let v = self.name(n, at);
+                self.drop_args(c);
+                return Val::unknown(c.origin, unknown_of(v));
+            }
+        };
+        self.resolved(at, res);
+        self.resolved_call(c, n, res, want)
+    }
+
+    fn resolved_call(&mut self, c: &Call<'a>, n: &str, res: Res, want: &Want) -> Val {
+        match res {
+            Res::Item(def @ (Def::Fn | Def::Proc)) => self.declared_call(c, n, def),
+            Res::Item(Def::Record) => self.construction(c, n),
+            Res::Builtin => {
+                let name = crate::builtins::CALLABLES
+                    .iter()
+                    .copied()
+                    .find(|b| *b == n)
+                    .unwrap_or("");
+                self.builtin_call(c, name, want)
+            }
+            Res::Unknown => {
+                self.drop_args(c);
+                Val::unknown(c.origin, Reported::upstream(Upstream::Resolver))
+            }
+            Res::Item(Def::Task) => self.not_callable(c, "a task called outside await"),
+            _ => self.not_callable(c, "a call of this callee"),
+        }
+    }
+
+    /// A call whose callee is a place: a call statement's (`f(x)`,
+    /// `q.push(x)`), or an awaited task's.
+    fn place_call(&mut self, c: &Call<'a>, p: &Place<'a>, want: &Want) -> Val {
+        if p.segs.is_empty() {
+            let n = match p.base {
+                super::super::tree::PlaceBase::Name(id) => id.text,
+                _ => return self.not_callable(c, "a hidden callee"),
+            };
+            let Some(&res) = self.names.by_origin.get(&p.origin) else {
+                let v = self.name(n, p.origin);
+                self.drop_args(c);
+                return Val::unknown(c.origin, unknown_of(v));
+            };
+            self.resolved(p.origin, res);
+            return self.resolved_call(c, n, res, want);
+        }
+        let Some(Seg::Field(m)) = p.segs.last() else {
+            return self.not_callable(c, "a callee that is an index");
+        };
+        let Some(op) = ring_op(m.text) else {
+            return self.not_callable(c, "a method call");
+        };
+        // The receiver is the place without its method.
+        let access = if op.mutates() {
+            Access::Write
+        } else {
+            Access::Read
+        };
+        let ring = self.place_upto(p, p.segs.len() - 1, access);
+        self.ring_call(c, op, ring)
+    }
+
+    /// `e.m(…)` with an expression callee: a union variant `U.V(…)`, or a
+    /// ring's method on a value.
+    fn member_call(&mut self, c: &Call<'a>, base: &Expr<'a>, m: Ident<'a>, want: &Want) -> Val {
+        if let ExprKind::Name(n) = &base.kind
+            && let Some(&res) = self.names.by_origin.get(&base.origin)
+        {
+            match res {
+                Res::Item(Def::Union) => {
+                    self.resolved(base.origin, res);
+                    let Some(id) = self.decls.unions.id(n) else {
+                        return self.not_callable(c, "a union with no id");
+                    };
+                    return self.variant_call(c, &Type::Union(ldh_ir::ast::UnionId(id)), m);
+                }
+                Res::Item(Def::Module | Def::Imported) => {
+                    return self.not_callable(c, "a std module's member");
+                }
+                _ => {}
+            }
+        }
+        let _ = want;
+        let Some(op) = ring_op(m.text) else {
+            return self.not_callable(c, "a method call");
+        };
+        let b = self.synth(base);
+        let ring = match b {
+            Val::Typed(e) => match as_place(e) {
+                Some(p) => Ok(p),
+                None => Err(self.defect(
+                    c.origin,
+                    "a ring method on a value no place holds".to_owned(),
+                )),
+            },
+            Val::Unknown { why, .. } => Err(why),
+            v => Err(self.defect(v.origin(), "a ring left untyped".to_owned())),
+        };
+        self.ring_call(c, op, ring)
+    }
+
+    /// A ring method's call: the ring as an `inout` place, then `push`'s
+    /// value, `Exactly(element type)`.
+    fn ring_call(
+        &mut self,
+        c: &Call<'a>,
+        op: RingOp,
+        ring: Result<ldh_ir::ast::Place, Reported>,
+    ) -> Val {
+        let ring = match ring {
+            Ok(r) => r,
+            Err(why) => {
+                self.drop_args(c);
+                return Val::unknown(c.origin, why);
+            }
+        };
+        let Type::Ring(elem, _) = ring.ty.clone() else {
+            self.drop_args(c);
+            let t = self.decls.name(&ring.ty);
+            let why = self.defect(c.origin, format!("not yet elaborated: a method of {t}"));
+            return Val::unknown(c.origin, why);
+        };
+        let mut args = vec![IrArg::Inout(ring)];
+        let values: Vec<&Expr<'a>> = c.args.iter().filter_map(written_value).collect();
+        let ty = match op {
+            RingOp::Push => {
+                let Some(v) = values.first() else {
+                    return self.not_callable(c, "a push with no value");
+                };
+                let place = format!(
+                    "argument of {}",
+                    self.text(c.origin).split('(').next().unwrap_or("")
+                );
+                let site = Site {
+                    place: place.clone(),
+                    range: place,
+                    ..Site::argument("v", "push")
+                };
+                match self.check(v, &Want::Exactly((*elem).clone(), site)) {
+                    Val::Typed(e) => args.push(IrArg::Value(e)),
+                    Val::Unknown { why, .. } => return Val::unknown(c.origin, why),
+                    v => {
+                        let why = self.defect(v.origin(), "a pushed value left untyped".to_owned());
+                        return Val::unknown(c.origin, why);
+                    }
+                }
+                Type::Unit
+            }
+            RingOp::Pop | RingOp::Top => Type::Optional(elem),
+            RingOp::Size => Type::U8,
+            RingOp::Clear => Type::Unit,
+        };
+        Val::Typed(Typed {
+            ty,
+            origin: c.origin,
+            kind: TKind::Call(IrCall {
+                callee: IrCallee::Ring(op),
+                args,
+            }),
+        })
+    }
+
+    /// A `fn` or `proc` call, its arguments in parameter order.
+    fn declared_call(&mut self, c: &Call<'a>, n: &str, def: Def) -> Val {
+        let (Some(id), Some(sig)) = (self.decls.callables.id(n), self.decls.syms.callable(n))
+        else {
+            return self.not_callable(c, "a callable with no signature");
+        };
+        let id = CallableId(id);
+        let params: Vec<Param> = sig
+            .params
+            .iter()
+            .enumerate()
+            .map(|(i, p)| Param {
+                name: p.name.to_owned(),
+                ty: self.decls.ty(&p.ty),
+                inout: p.marked,
+                default: Some(DefaultOf::Param(id, ParamIx(i as u32))),
+            })
+            .collect();
+        let ret = match &sig.ret {
+            crate::ty::Ty::Unit => Some(Type::Unit),
+            t => self.decls.ty(t),
+        };
+        let Some(ret) = ret else {
+            self.drop_args(c);
+            let why = self.defect(c.origin, format!("no type for the result of {n}"));
+            return Val::unknown(c.origin, why);
+        };
+        let callee = match def {
+            Def::Fn => IrCallee::Fn(id),
+            _ => IrCallee::Proc(id),
+        };
+        let name = c.name.clone().unwrap_or_else(|| n.to_owned());
+        match self.bound_args(c, &name, &params) {
+            Ok(args) => Val::Typed(Typed {
+                ty: ret,
+                origin: c.origin,
+                kind: TKind::Call(IrCall { callee, args }),
+            }),
+            Err(why) => Val::unknown(c.origin, why),
+        }
+    }
+
+    /// A record construction `R(…)`, every field in declaration order.
+    fn construction(&mut self, c: &Call<'a>, n: &str) -> Val {
+        let (Some(id), Some(fields)) = (self.decls.records.id(n), self.decls.syms.records.get(n))
+        else {
+            return self.not_callable(c, "a record with no fields");
+        };
+        let record = RecordId(id);
+        let params: Vec<Param> = fields
+            .iter()
+            .enumerate()
+            .map(|(i, f)| Param {
+                name: f.name.to_owned(),
+                ty: self.decls.ty(&f.ty),
+                inout: false,
+                default: Some(DefaultOf::Field(record, FieldIx(i as u32))),
+            })
+            .collect();
+        let name = c.name.clone().unwrap_or_else(|| n.to_owned());
+        match self.bound_args(c, &name, &params) {
+            Ok(args) => {
+                let fields = args
+                    .into_iter()
+                    .filter_map(|a| match a {
+                        IrArg::Value(e) => Some(e),
+                        IrArg::Inout(_) => None,
+                    })
+                    .collect();
+                Val::Typed(Typed {
+                    ty: Type::Record(record),
+                    origin: c.origin,
+                    kind: TKind::Record { record, fields },
+                })
+            }
+            Err(why) => Val::unknown(c.origin, why),
+        }
+    }
+
+    /// Union variant `v` of `t` with its payload, written arguments bound
+    /// to its fields: positional, then by label.
+    fn variant_call(&mut self, c: &Call<'a>, t: &Type, v: Ident<'a>) -> Val {
+        let tname = self.decls.name(t);
+        let Some((ix, fields)) = self.decls.variant(t, v.text) else {
+            self.drop_args(c);
+            let at = super::members::ident_origin(c.origin, v.span);
+            return self.no_member(t, &tname, v, at);
+        };
+        let callee = format!("{tname}.{}", v.text);
+        let mut slots: Vec<Option<&Arg<'a>>> = fields.iter().map(|_| None).collect();
+        for (i, a) in c.args.iter().enumerate() {
+            let slot = match a {
+                Arg::Written { label: Some(l), .. } => {
+                    fields.iter().position(|(n, _)| *n == l.text)
+                }
+                _ => Some(i),
+            };
+            match slot.filter(|s| *s < slots.len() && slots[*s].is_none()) {
+                Some(s) => slots[s] = Some(a),
+                None => {
+                    self.drop_args(c);
+                    let why = self.defect(
+                        c.origin,
+                        format!("not yet elaborated: the binding errors of {callee}'s payload"),
+                    );
+                    return Val::unknown(c.origin, why);
+                }
+            }
+        }
+        let mut payload = Vec::new();
+        for ((name, ty), slot) in fields.iter().zip(slots) {
+            let (Some(a), Some(ty)) = (slot, ty) else {
+                self.drop_args(c);
+                let why = self.defect(
+                    c.origin,
+                    format!("not yet elaborated: field {name} of {callee} left out or untyped"),
+                );
+                return Val::unknown(c.origin, why);
+            };
+            let Some(e) = written_value(a) else {
+                return self.not_callable(c, "an & payload");
+            };
+            match self.check(e, &Want::Exactly(ty.clone(), Site::argument(name, &callee))) {
+                Val::Typed(e) => payload.push(e),
+                Val::Unknown { why, .. } => return Val::unknown(c.origin, why),
+                v => {
+                    let why = self.defect(v.origin(), "a payload left untyped".to_owned());
+                    return Val::unknown(c.origin, why);
+                }
+            }
+        }
+        Val::Typed(Typed {
+            ty: t.clone(),
+            origin: c.origin,
+            kind: TKind::Variant {
+                variant: ix,
+                payload,
+            },
+        })
+    }
+}
+
+fn ring_op(m: &str) -> Option<RingOp> {
+    Some(match m {
+        "push" => RingOp::Push,
+        "pop" => RingOp::Pop,
+        "top" => RingOp::Top,
+        "size" => RingOp::Size,
+        "clear" => RingOp::Clear,
+        _ => return None,
+    })
+}
+
+/// The Reported of an Unknown name's value.
+fn unknown_of(v: Val) -> Reported {
+    match v {
+        Val::Unknown { why, .. } => why,
+        _ => unreachable!("an unresolved name is Unknown"),
+    }
+}
+
+/// A typed read of a place (a name, its fields and indexes) as that place.
+fn as_place(e: Typed) -> Option<ldh_ir::ast::Place> {
+    use ldh_ir::ast::{Place as P, PlaceBase as B};
+    match e.kind {
+        TKind::Name(n) => Some(P::base(e.ty, e.origin, B::Name(n))),
+        TKind::Field { base, field } => {
+            if matches!(base.ty, Type::Kind(_) | Type::Protocol(_)) {
+                return Some(P::base(
+                    e.ty,
+                    e.origin,
+                    B::ActorField { actor: base, field },
+                ));
+            }
+            Some(as_place(*base)?.field(field, e.ty))
+        }
+        TKind::Index { base, index } => Some(as_place(*base)?.index(*index, e.ty)),
+        _ => None,
+    }
+}

@@ -405,16 +405,15 @@ fn a_complemented_literal_takes_its_partners_type_on_either_hand() {
 
 #[test]
 fn a_side_that_cannot_be_typed_alone_is_checked_against_its_partner() {
-    // `.member` is the next leaf's form (Ntl6rx): it is reached under the
-    // partner's type, on either hand, and the partner is typed first.
+    // `.member` is reached under the partner's type, on either hand, and
+    // the partner is typed first (leaf Ntl6rx built the form; this held
+    // its defect while it was not built).
     for value in ["mood == .calm", ".calm == mood"] {
         let p = probe(value, ProbeWant::Nothing);
         assert!(p.diags.is_empty(), "{value}: {:?}", p.diags);
-        assert_eq!(
-            p.defects,
-            ["[.calm] not yet elaborated: an implicit member"],
-            "{value}"
-        );
+        assert!(p.defects.is_empty(), "{value}: {:?}", p.defects);
+        assert!(p.expr.contains("Mood.calm"), "{value}: {}", p.expr);
+        assert!(p.expr.ends_with(": bool"), "{value}: {}", p.expr);
         assert!(
             p.tables.contains(&"[mood] Mood".to_owned()),
             "{:?}",
@@ -422,7 +421,8 @@ fn a_side_that_cannot_be_typed_alone_is_checked_against_its_partner() {
         );
     }
     let p = probe("(1, 2) + v", ProbeWant::Nothing);
-    assert_eq!(p.defects, ["[(1, 2)] not yet elaborated: a construction"]);
+    assert!(p.defects.is_empty(), "{:?}", p.defects);
+    assert_eq!(p.expr, "(v2(1.0px, 2.0px) + v : v2): v2");
 }
 
 #[test]

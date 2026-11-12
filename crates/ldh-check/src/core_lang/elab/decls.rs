@@ -62,6 +62,8 @@ pub(crate) struct Decls<'a, 's> {
     pub tables: Ids<'a>,
     pub assets: Ids<'a>,
     pub pools: Ids<'a>,
+    pub scenes: Ids<'a>,
+    pub callables: Ids<'a>,
 }
 
 impl<'a, 's> Decls<'a, 's> {
@@ -83,6 +85,8 @@ impl<'a, 's> Decls<'a, 's> {
             tables: Ids::new(syms.tables.keys().copied()),
             assets: Ids::new(defs(|d| matches!(d, Def::Asset(_)))),
             pools: Ids::new(syms.pools.keys().copied()),
+            scenes: Ids::new(syms.scenes.keys().copied()),
+            callables: Ids::new(syms.callables.keys().copied()),
         }
     }
 

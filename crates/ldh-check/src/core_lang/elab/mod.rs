@@ -1,11 +1,17 @@
 //! The elaborator (design part 12 ▸ Typing): the one function every
 //! expression position types through, `check(e, want)`, over the Core,
-//! giving a typed-AST expression. Built so far: its skeleton, the judges
-//! `fit` (fit.rs) and `operands` (operands.rs, the unary and binary
-//! operators), and literals, names and the `if` expression. Every other
-//! form takes one path,
-//! [`Elab::not_yet`], a checker defect the tests see, never a silent
-//! Unknown (rulings ▸ Fifty-eighth round).
+//! giving a typed-AST expression. Built so far: its skeleton, the three
+//! judges `fit` (fit.rs), `operands` (operands.rs, the unary and binary
+//! operators) and `place` (place.rs), and every expression form but a
+//! spawn, an `await` and the `map` forms: literals, names (an owner's
+//! field and `self` from the frame's owner, names.rs), the `if`
+//! expression, member reads and indexes (members.rs, chains.rs), `?.`
+//! and `??` (chains.rs), casts (casts.rs), calls (calls.rs,
+//! call_args.rs, builtin_calls.rs), and the forms typed by their expected
+//! type (contextual.rs, constructs.rs). Those three, and the cases a
+//! form's file names as not yet elaborated, take a checker defect the
+//! tests see ([`Elab::not_yet`] and kin), never a silent Unknown (rulings
+//! ▸ Fifty-eighth round).
 //!
 //! As it goes it writes the CST passes' side tables (`expr_types`,
 //! `resolutions`) for each node with a CST counterpart, Unknown included;
@@ -16,14 +22,24 @@
 //! desugarer bounds (expr.rs ▸ MAX_EXPR_DEPTH), so each arm of its match
 //! is one call to an out-of-line helper and its frame stays small.
 
+mod builtin_calls;
+mod call_args;
+mod calls;
+mod casts;
+mod chains;
+mod constructs;
+mod contextual;
 pub(crate) mod debug;
+pub(crate) mod debug_body;
 mod decls;
 mod exact;
+mod fields;
 mod fit;
 mod fit_literal;
 mod fit_typed;
 mod if_expr;
 mod literal;
+mod members;
 mod names;
 mod operands;
 mod operands_arms;
@@ -31,6 +47,7 @@ mod operands_fold;
 mod operands_pair;
 mod operands_report;
 mod operands_unary;
+mod place;
 mod report;
 #[cfg(test)]
 mod tests;
@@ -73,11 +90,21 @@ pub(crate) struct Names {
 }
 
 /// The types of the enclosing body's locals and parameters, which the
-/// statements leaf fills as it binds them.
+/// statements leaf fills as it binds them, and what `place` reads to judge
+/// a write.
 #[derive(Default)]
 pub(crate) struct Frame {
     pub locals: HashMap<Slot, Type>,
     pub params: Vec<Type>,
+    /// The locals bound by `let`, an event's binder or an array rule, which
+    /// no write may reach (D-LET-REASSIGNED).
+    pub fixed: HashSet<Slot>,
+    /// Each parameter's name and whether it is `inout` (D-PARAM-READONLY).
+    pub param_names: Vec<(String, bool)>,
+    /// The enclosing callable's name, as D-PARAM-READONLY names it.
+    pub callable: String,
+    /// The actor or scene whose fields the body names bare.
+    pub owner: Option<ldh_ir::ast::Owner>,
 }
 
 /// What elaboration writes besides the tree.
@@ -122,10 +149,16 @@ impl<'a, 's> Elab<'a, 's> {
 
     /// Types `e` against `want`: the only way an expression is typed.
     pub fn check(&mut self, e: &Expr<'a>, want: &Want) -> Val {
-        if let ExprKind::If(c, a, b) = &e.kind {
-            return self.if_expr(e, c, a, b, want);
-        }
-        let v = self.form(e);
+        let v = match &e.kind {
+            ExprKind::If(c, a, b) => return self.if_expr(e, c, a, b, want),
+            // A form typed by its expected type (part 12 ▸ Positions).
+            ExprKind::Member(_)
+            | ExprKind::Tuple(_)
+            | ExprKind::List(_)
+            | ExprKind::Rule { .. }
+            | ExprKind::Call(_) => self.contextual(e, want),
+            _ => self.form(e),
+        };
         self.record(e.origin, &v.work());
         // An inlined constant's use is a name in the CST, which today's
         // walk resolves to its `let` (review rv44).
@@ -157,14 +190,24 @@ impl<'a, 's> Elab<'a, 's> {
                 self.range_value(e.origin, *op, lo, hi)
             }
             ExprKind::Binary(..) => self.binary(e),
+            ExprKind::Field(base, f) => self.field_read(e.origin, base, *f),
+            ExprKind::OptField(base, f) => self.opt_field(e.origin, base, *f),
+            ExprKind::Index(base, ix) => self.index(e.origin, base, ix),
+            ExprKind::Coalesce(a, d) => self.coalesce(e.origin, a, d),
+            ExprKind::Cast(kind, x, ty) => self.cast(e.origin, *kind, x, *ty),
+            ExprKind::Is {
+                subject,
+                union,
+                variant,
+            } => self.is_test(e.origin, subject, *union, *variant),
+            ExprKind::Template(parts) => self.template(e.origin, parts),
             _ => self.not_yet(e),
         }
     }
 
-    /// The one path for a form a later leaf types (part 12 ▸ Typing:
-    /// operators are `operands`', places, members, chains, casts,
-    /// built-ins, templates and constructions the next leaf's): a defect,
-    /// so a test that reaches it fails, never a silent Unknown.
+    /// The one path for a form a later leaf types (a spawn and an `await`,
+    /// the statements leaf's; the `map` forms): a defect, so a test that
+    /// reaches it fails, never a silent Unknown.
     #[inline(never)]
     fn not_yet(&mut self, e: &Expr<'a>) -> Val {
         let what = match &e.kind {

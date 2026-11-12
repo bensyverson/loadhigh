@@ -1,9 +1,11 @@
 //! A name read as a value (part 12 ▸ The typed AST, guarantee 3): what
 //! the resolver over Core made of it (core_lang/resolve/, never the old
 //! checker's `resolutions` table), typed from the frame or the
-//! declarations. A name the resolver could not find stands after its
-//! D-UNKNOWN-NAME; one it found but this leaf cannot type yet (an owner's
-//! field, a kind, a table) is a defect.
+//! declarations, an owner's field, a root `Actor` field and `self` from
+//! the frame's owner. A name the resolver could not find stands after its
+//! D-UNKNOWN-NAME; an enum or union alone is D-TYPE-AS-VALUE; one it found
+//! that ldh-ir has no value for (a table, a protocol's actors, a scene) is
+//! a defect.
 
 use ldh_ir::ast::{
     BuiltinValue, Expr as Typed, ExprKind as TKind, LocalSlot, Name, Origin, ParamIx, Type,
@@ -21,6 +23,20 @@ impl<'a> Elab<'a, '_> {
             return self.unresolved(text, origin);
         };
         self.resolved(origin, res);
+        if matches!(res, Res::OwnerField | Res::ActorField | Res::SelfActor) {
+            return match self.owner_name(text, res, origin) {
+                Ok((name, ty)) => Val::Typed(Typed {
+                    ty,
+                    origin,
+                    kind: TKind::Name(name),
+                }),
+                Err(why) => Val::unknown(origin, why),
+            };
+        }
+        if let Res::Item(def @ (Def::Enum | Def::Union)) = res {
+            let why = self.type_as_value(text, def, origin);
+            return Val::unknown(origin, why);
+        }
         match self.name_type(text, res) {
             Ok((name, ty)) => Val::Typed(Typed {
                 ty,
@@ -56,6 +72,80 @@ impl<'a> Elab<'a, '_> {
         Val::unknown(origin, why)
     }
 
+    /// An owner's field, a root `Actor` field or `self`, named bare in the
+    /// body of the frame's owner.
+    pub(super) fn owner_name(
+        &mut self,
+        text: &str,
+        res: Res,
+        origin: Origin,
+    ) -> Result<(Name, Type), Reported> {
+        use ldh_ir::ast::Owner;
+        let found = match (self.frame.owner, res) {
+            (Some(Owner::Kind(k)), Res::SelfActor) => {
+                return Ok((Name::SelfActor, Type::Kind(k)));
+            }
+            (Some(Owner::Kind(k)), Res::OwnerField | Res::ActorField) => {
+                self.decls.field(&Type::Kind(k), text).map(|f| (f.ix, f.ty))
+            }
+            (Some(Owner::Scene(s)), Res::OwnerField) => self
+                .decls
+                .syms
+                .scenes
+                .get(self.decls.scenes.name(s.0))
+                .and_then(|fs| {
+                    let i = fs.iter().position(|f| f.name == text)?;
+                    Some((ldh_ir::ast::FieldIx(i as u32), self.decls.ty(&fs[i].ty)))
+                }),
+            _ => None,
+        };
+        match found {
+            Some((ix, Some(ty))) => Ok((Name::OwnerField(ix), ty)),
+            Some((_, None)) => Err(self.defect(
+                origin,
+                format!("no type for the root Actor field {text} (part 12 ▸ open)"),
+            )),
+            None => Err(self.defect(origin, format!("no owner field {text} in this frame"))),
+        }
+    }
+
+    /// D-TYPE-AS-VALUE: enum or union `name` written alone where a value
+    /// stands (implicit.rs ▸ type_as_value).
+    fn type_as_value(&mut self, name: &str, def: Def, origin: Origin) -> Reported {
+        let (kind, what, first) = match def {
+            Def::Enum => (
+                "enum",
+                "members",
+                self.decls
+                    .syms
+                    .enums
+                    .get(name)
+                    .and_then(|m| m.first().map(|m| (*m).to_owned())),
+            ),
+            _ => (
+                "union",
+                "variants",
+                self.decls
+                    .syms
+                    .unions
+                    .get(name)
+                    .and_then(|v| v.first().map(|v| v.name.to_owned())),
+            ),
+        };
+        let example = format!("{name}.{}", first.as_deref().unwrap_or("…"));
+        let d = self.catalog(
+            ldh_diag::Code::TypeAsValue,
+            origin,
+            &[
+                ("name", name),
+                ("kind", kind),
+                ("what", what),
+                ("example", &example),
+            ],
+        );
+        self.report(d)
+    }
+
     /// What `res`, the resolution of `text`, names and its type, or why
     /// this leaf cannot say.
     fn name_type(&self, text: &str, res: Res) -> Result<(Name, Type), String> {
@@ -85,6 +175,12 @@ impl<'a> Elab<'a, '_> {
             Res::Item(Def::Pool) => {
                 let (p, k) = self.decls.pool(text).ok_or_else(missing)?;
                 Ok((Name::Pool(p), Type::Pool(k)))
+            }
+            // `K` alone, a single kind's one live actor (03:44).
+            Res::Item(Def::Kind) => {
+                let k = self.decls.kinds.id(text).ok_or_else(missing)?;
+                let k = ldh_ir::ast::KindId(k);
+                Ok((Name::Single(k), Type::Kind(k)))
             }
             Res::Builtin => match text {
                 "ticks" => Ok((Name::Builtin(BuiltinValue::Ticks), Type::U32)),

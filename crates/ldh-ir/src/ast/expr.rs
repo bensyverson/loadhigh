@@ -55,6 +55,10 @@ pub enum ExprKind {
         base: Box<Expr>,
         field: FieldIx,
     },
+    /// `r.alive`: whether the actor reference `r` names (an actor kind or
+    /// protocol, or `K` for a single kind's slot) is live (03 ▸ Optional
+    /// references), a `bool`.
+    Alive(Box<Expr>),
     /// `e[i]`, the index already an integer, an `Index` or a `Row`.
     Index {
         base: Box<Expr>,

@@ -1,0 +1,340 @@
+//! Built-in calls (05; design part 12 ▸ Typing, Literals): a generic one
+//! (`abs`, `floor`, `ceil`, `round`, `min`, `max`) passes its want to a
+//! literal argument, so on literals alone it folds exactly (04:82, 04:88)
+//! and its result waits for its context as a literal does; `min` and
+//! `max` meet their arguments as `+` meets its operands (04 §6, rulings ▸
+//! Twenty-ninth round 3); `rand(a, b)` of two literals takes an integer
+//! expected type (04:90); a built-in with a fixed signature (builtins.rs ▸
+//! signature) binds its arguments as a declared callable's.
+
+use ldh_ir::ast::{
+    Arg as IrArg, Builtin, Call as IrCall, Callee as IrCallee, Expr as Typed, ExprKind as TKind,
+    Origin, Type,
+};
+use ldh_syntax::ast::BinOp as SOp;
+use ldh_tables::Scalar;
+
+use super::super::tree::{Call, Expr};
+use super::call_args::written_value;
+use super::calls::Param;
+use super::contextual::target;
+use super::operands::At;
+use super::{Elab, Lit, Site, Val, Want};
+
+impl<'a> Elab<'a, '_> {
+    #[inline(never)]
+    pub(super) fn builtin_call(&mut self, c: &Call<'a>, name: &str, want: &Want) -> Val {
+        let Some(builtin) = builtin_of(name) else {
+            return self.not_callable(c, &format!("the built-in {name}"));
+        };
+        if let Some((params, ret)) = crate::builtins::signature(name) {
+            return self.signed_builtin(c, builtin, name, (params, ret));
+        }
+        let args: Vec<&Expr<'a>> = c.args.iter().filter_map(written_value).collect();
+        if args.len() != c.args.len() || !c.unbound.is_empty() {
+            return self.not_callable(c, &format!("an & argument of {name}"));
+        }
+        match (builtin, args.as_slice()) {
+            (Builtin::Abs | Builtin::Floor | Builtin::Ceil | Builtin::Round, [x]) => {
+                self.generic_one(c.origin, builtin, x)
+            }
+            (Builtin::Sign, [x]) => self.numeric_one(c.origin, builtin, x, Some(Type::I8)),
+            (Builtin::Min | Builtin::Max, [a, b]) => self.min_max(c.origin, builtin, (a, b)),
+            (Builtin::Rand, [a, b]) => self.rand(c.origin, (a, b), want),
+            (Builtin::Sin | Builtin::Cos, [x]) => {
+                let site = Site::argument("a", name);
+                match self.check(x, &Want::Exactly(Type::U8, site)) {
+                    Val::Typed(x) => typed_call(c.origin, builtin, Type::FX, vec![x]),
+                    v => self.poisoned_parts(c.origin, &[v]),
+                }
+            }
+            _ => self.not_callable(c, &format!("the built-in {name} with these arguments")),
+        }
+    }
+
+    /// `abs`, `floor`, `ceil` or `round` of `x`: on an integer literal, its
+    /// exact value, still a literal (part 12 ▸ The sugar table: `abs` of a
+    /// literal); else its operand's type.
+    fn generic_one(&mut self, origin: Origin, b: Builtin, x: &Expr<'a>) -> Val {
+        let v = self.synth(x);
+        if let Val::Lit { lit, .. } = &v
+            && let Some(n) = lit.int()
+        {
+            let folded = match b {
+                Builtin::Abs => n.checked_abs(),
+                _ => Some(n),
+            };
+            return match folded {
+                Some(n) => Val::Lit {
+                    lit: Lit::Int(n),
+                    origin,
+                },
+                None => {
+                    let why = self.defect(origin, "abs of the most negative literal".to_owned());
+                    Val::unknown(origin, why)
+                }
+            };
+        }
+        self.numeric_value(origin, b, v, None)
+    }
+
+    fn numeric_one(&mut self, origin: Origin, b: Builtin, x: &Expr<'a>, ret: Option<Type>) -> Val {
+        let v = self.synth(x);
+        self.numeric_value(origin, b, v, ret)
+    }
+
+    /// A one-argument numeric built-in of value `v`: its type, or `ret`.
+    fn numeric_value(&mut self, origin: Origin, b: Builtin, v: Val, ret: Option<Type>) -> Val {
+        let v = self.settle(v);
+        match v {
+            Val::Typed(x) if matches!(x.ty, Type::Scalar(s) if s != Scalar::Bool) => {
+                let ty = ret.unwrap_or_else(|| x.ty.clone());
+                typed_call(origin, b, ty, vec![x])
+            }
+            Val::Typed(x) => {
+                let got = self.decls.name(&x.ty);
+                let place = format!("argument of {}", builtin_word(b));
+                let text = self.text(x.origin);
+                let d = self.catalog(
+                    ldh_diag::Code::TypeMismatch,
+                    x.origin,
+                    &[
+                        ("want", "a number"),
+                        ("place", &place),
+                        ("got", &got),
+                        ("expr", text),
+                    ],
+                );
+                let why = self.report(d);
+                Val::unknown(origin, why)
+            }
+            v => self.poisoned_parts(origin, &[v]),
+        }
+    }
+
+    /// `min(a, b)` or `max(a, b)`: the arguments meet as `+`'s operands do
+    /// (one type, a literal adapting to its partner); two integer literals
+    /// fold exactly.
+    fn min_max(&mut self, origin: Origin, b: Builtin, (a, c): (&Expr<'a>, &Expr<'a>)) -> Val {
+        let (l, r) = (self.synth(a), self.synth(c));
+        if let (Val::Lit { lit: x, .. }, Val::Lit { lit: y, .. }) = (&l, &r)
+            && let (Some(x), Some(y)) = (x.int(), y.int())
+        {
+            let v = if b == Builtin::Min {
+                x.min(y)
+            } else {
+                x.max(y)
+            };
+            return Val::Lit {
+                lit: Lit::Int(v),
+                origin,
+            };
+        }
+        let (l, r) = if l.waiting() && r.waiting() {
+            (self.settle(l), self.settle(r))
+        } else {
+            (l, r)
+        };
+        let at = At {
+            whole: origin,
+            op: SOp::Add,
+            text: builtin_word(b).to_owned(),
+        };
+        match self.operands(&at, l, r) {
+            Val::Typed(e) => match e.kind {
+                TKind::Binary { lhs, rhs, .. } => typed_call(origin, b, e.ty, vec![*lhs, *rhs]),
+                _ => {
+                    let why = self.defect(origin, format!("{} folded", builtin_word(b)));
+                    Val::unknown(origin, why)
+                }
+            },
+            v => self.poisoned_parts(origin, &[v]),
+        }
+    }
+
+    /// `rand(a, b)` (04:90): two literal bounds take an integer expected
+    /// type, each bound checked against it; with no expected type,
+    /// D-ANNOTATION-NEEDED; where the expected type is no integer, the
+    /// bounds' default, so the place refuses it. A typed bound gives the
+    /// bounds' one type, as `+` does.
+    fn rand(&mut self, origin: Origin, (a, c): (&Expr<'a>, &Expr<'a>), want: &Want) -> Val {
+        let (l, r) = (self.synth(a), self.synth(c));
+        if l.waiting() && r.waiting() {
+            let int = match (target(want), want) {
+                (Some((Type::Scalar(s), _)), _) if s.integer() => Some(*s),
+                (_, Want::Integer(_) | Want::Unsigned(_)) => {
+                    let lits: Vec<Lit> = [&l, &r]
+                        .iter()
+                        .filter_map(|v| match v {
+                            Val::Lit { lit, .. } => Some(*lit),
+                            _ => None,
+                        })
+                        .collect();
+                    super::if_expr::ints_holding(&lits, matches!(want, Want::Unsigned(_)))
+                }
+                (None, Want::Nothing) => {
+                    let text = self.text(origin);
+                    let why = self.needs_annotation(origin, text, &format!("let r: u8 = {text}"));
+                    return Val::unknown(origin, why);
+                }
+                _ => None,
+            };
+            let (l, r) = match int {
+                Some(s) => {
+                    let site = Site::named("argument", "rand", origin.span);
+                    let w = Want::Exactly(Type::Scalar(s), site);
+                    (self.fit(l, &w), self.fit(r, &w))
+                }
+                None => (self.settle(l), self.settle(r)),
+            };
+            return self.rand_of(origin, l, r);
+        }
+        let at = At {
+            whole: origin,
+            op: SOp::Add,
+            text: "rand".to_owned(),
+        };
+        match self.operands(&at, l, r) {
+            Val::Typed(e) => match e.kind {
+                TKind::Binary { lhs, rhs, .. } => {
+                    typed_call(origin, Builtin::Rand, e.ty, vec![*lhs, *rhs])
+                }
+                _ => {
+                    let why = self.defect(origin, "rand folded".to_owned());
+                    Val::unknown(origin, why)
+                }
+            },
+            v => self.poisoned_parts(origin, &[v]),
+        }
+    }
+
+    fn rand_of(&mut self, origin: Origin, l: Val, r: Val) -> Val {
+        match (l, r) {
+            (Val::Typed(l), Val::Typed(r)) if l.ty == r.ty => {
+                let ty = l.ty.clone();
+                typed_call(origin, Builtin::Rand, ty, vec![l, r])
+            }
+            (Val::Typed(l), Val::Typed(r)) => {
+                let at = At {
+                    whole: origin,
+                    op: SOp::Add,
+                    text: "rand".to_owned(),
+                };
+                match self.operands(&at, Val::Typed(l), Val::Typed(r)) {
+                    Val::Typed(e) => match e.kind {
+                        TKind::Binary { lhs, rhs, .. } => {
+                            typed_call(origin, Builtin::Rand, e.ty, vec![*lhs, *rhs])
+                        }
+                        _ => {
+                            let why = self.defect(origin, "rand folded".to_owned());
+                            Val::unknown(origin, why)
+                        }
+                    },
+                    v => self.poisoned_parts(origin, &[v]),
+                }
+            }
+            (l, r) => self.poisoned_parts(origin, &[l, r]),
+        }
+    }
+
+    /// A built-in with a fixed signature: arguments in parameter order,
+    /// each `Exactly(parameter type)`.
+    fn signed_builtin(
+        &mut self,
+        c: &Call<'a>,
+        b: Builtin,
+        name: &str,
+        (params, ret): (Vec<crate::symbols::FieldSig<'static>>, crate::ty::Ty),
+    ) -> Val {
+        let params: Vec<Param> = params
+            .iter()
+            .map(|p| Param {
+                name: p.name.to_owned(),
+                ty: self.decls.ty(&p.ty),
+                inout: false,
+                default: None,
+            })
+            .collect();
+        let ret = match &ret {
+            crate::ty::Ty::Unit => Some(Type::Unit),
+            crate::ty::Ty::Record(r) if r == crate::symbols::TILE_PROPS => Some(Type::TileProps),
+            t => self.decls.ty(t),
+        };
+        let Some(ret) = ret else {
+            return self.not_callable(c, &format!("the result of {name}"));
+        };
+        match self.bound_args(c, name, &params) {
+            Ok(args) => Val::Typed(Typed {
+                ty: ret,
+                origin: c.origin,
+                kind: TKind::Call(IrCall {
+                    callee: IrCallee::Builtin(b),
+                    args,
+                }),
+            }),
+            Err(why) => Val::unknown(c.origin, why),
+        }
+    }
+}
+
+fn typed_call(origin: Origin, b: Builtin, ty: Type, args: Vec<Typed>) -> Val {
+    Val::Typed(Typed {
+        ty,
+        origin,
+        kind: TKind::Call(IrCall {
+            callee: IrCallee::Builtin(b),
+            args: args.into_iter().map(IrArg::Value).collect(),
+        }),
+    })
+}
+
+/// The built-in callable named `name` (builtins.rs ▸ CALLABLES), except
+/// `clamp`, which desugars, and the waits.
+fn builtin_of(name: &str) -> Option<Builtin> {
+    Some(match name {
+        "abs" => Builtin::Abs,
+        "sign" => Builtin::Sign,
+        "min" => Builtin::Min,
+        "max" => Builtin::Max,
+        "floor" => Builtin::Floor,
+        "ceil" => Builtin::Ceil,
+        "round" => Builtin::Round,
+        "sin" => Builtin::Sin,
+        "cos" => Builtin::Cos,
+        "aim" => Builtin::Aim,
+        "rand" => Builtin::Rand,
+        "len" => Builtin::Len,
+        "any" => Builtin::Any,
+        "all" => Builtin::All,
+        "center" => Builtin::Center,
+        "shown" => Builtin::Shown,
+        "played" => Builtin::Played,
+        "tile_at" => Builtin::TileAt,
+        "props_at" => Builtin::PropsAt,
+        "settile" => Builtin::Settile,
+        "blit" => Builtin::Blit,
+        "clear" => Builtin::Clear,
+        "save" => Builtin::Save,
+        "restore" => Builtin::Restore,
+        "has_save" => Builtin::HasSave,
+        "rotated" => Builtin::Rotated,
+        "angle_of" => Builtin::AngleOf,
+        "scroll_x_at" => Builtin::ScrollXAt,
+        "scroll_y_at" => Builtin::ScrollYAt,
+        _ => return None,
+    })
+}
+
+fn builtin_word(b: Builtin) -> &'static str {
+    match b {
+        Builtin::Abs => "abs",
+        Builtin::Sign => "sign",
+        Builtin::Min => "min",
+        Builtin::Max => "max",
+        Builtin::Floor => "floor",
+        Builtin::Ceil => "ceil",
+        Builtin::Round => "round",
+        Builtin::Rand => "rand",
+        _ => "a built-in",
+    }
+}
