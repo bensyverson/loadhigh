@@ -1,5 +1,7 @@
 //! Tests written with the fixes of review rv27's findings, beyond its
-//! probes (rv27_probes.rs). Every program here passes `ldh check`.
+//! probes (rv27_probes.rs). Every program here passes `ldh check`, except
+//! those run through `stopped`, refused with D-FINALLY-EFFECT since
+//! question 365 was built (leaf `ItxAsF`).
 
 mod constants;
 mod expr_stop;
@@ -43,6 +45,12 @@ fn refused(
 
 fn records(body: &str, ticks: u32, keys: &[(u32, &[Button])]) -> Vec<TraceRecord> {
     outcome(body, ticks, keys).unwrap_or_else(|e| panic!("{e:?}"))
+}
+
+/// As [`records`], for a program `ldh check` refuses only with
+/// D-FINALLY-EFFECT (support.rs ▸ stopped).
+fn stopped(body: &str, ticks: u32, keys: &[(u32, &[Button])]) -> Vec<TraceRecord> {
+    crate::support::stopped(&format!("{HEAD}{body}"), ticks, keys)
 }
 
 fn var(records: &[TraceRecord], name: &str) -> Vec<i64> {

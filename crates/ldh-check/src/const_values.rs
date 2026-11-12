@@ -2,7 +2,12 @@
 //! Fiftieth round 8 and 9, for D-DIVIDE-BY-ZERO, the constant shift count
 //! and D-WAIT-ZERO; review rv28 F4): an integer folded from literals and
 //! other such `let`s by the arithmetic the checker folds literals with
-//! (ty.rs ▸ arith, shift). A value behind a `fn` call, or anything else,
+//! (ty.rs ▸ arith, shift), in each operation's result type: a `let` that
+//! declares an integer type holds its value wrapped in that type, and an
+//! operation on it wraps in the type 04 §6 gives the result (review rv29
+//! F2), so `let S: u8 = Z + 10` with `Z: u8 = 250` is 4. A `let` whose
+//! whole value is a fixed-point zero is 0 too, for D-DIVIDE-BY-ZERO
+//! (review rv29 F6). A value behind a `fn` call, or anything else,
 //! is not followed (leaf `ei6pny` evaluates constants at check time). A
 //! `let` of a constant cycle has no value here; the cycle is const_cycles.rs's
 //! one D-RECURSION, and nothing loops on it. Indexed once per program,
@@ -16,9 +21,54 @@ use ldh_syntax::ast::{BinOp, Expr, ItemKind, LitKind, NameRef, Node, UnOp};
 use crate::binary::arith_of;
 use crate::check::Checker;
 use crate::expr::{MAX_EXPR_DEPTH, parse_int};
+use crate::literal_scan::{Lit, literal};
 use crate::program::Resolution;
 use crate::symbols::Def;
-use crate::ty::{Ty, arith, shift};
+use crate::ty::{IntTy, Ty, arith, shift};
+
+/// A folded value: exact for a literal, or of an integer type, in its
+/// range.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Value {
+    v: i64,
+    ty: Option<IntTy>,
+}
+
+impl Value {
+    fn lit(v: i64) -> Value {
+        Value { v, ty: None }
+    }
+
+    /// As the checker types it: a literal, or its integer type.
+    fn ty(self) -> Ty {
+        self.ty.map_or(Ty::IntLit(self.v), Ty::Int)
+    }
+}
+
+/// `v` wrapped in `t`, two's complement (04 §6: integer overflow wraps).
+fn wrap(v: i64, t: IntTy) -> i64 {
+    let bits = u32::from(t.bits);
+    let m = 1i64 << bits;
+    let low = v.rem_euclid(m);
+    if t.signed && low > t.max() {
+        low - m
+    } else {
+        low
+    }
+}
+
+/// The value of type `t` the exact result `v` is: wrapped where `t` is an
+/// integer type, as is where it is a literal; None for any other type.
+fn typed(v: i64, t: Ty) -> Option<Value> {
+    match t {
+        Ty::IntLit(x) => Some(Value::lit(x)),
+        Ty::Int(t) => Some(Value {
+            v: wrap(v, t),
+            ty: Some(t),
+        }),
+        _ => None,
+    }
+}
 
 /// Each top-level `let`'s folded value, by name. Boxed, so the value in
 /// `check`'s frame, which sits under the whole walk, is one pointer
@@ -27,48 +77,114 @@ use crate::ty::{Ty, arith, shift};
 pub(crate) struct ConstValues<'a> {
     // The box is for the frame's size, not the heap.
     #[allow(clippy::box_collection)]
-    values: Box<HashMap<&'a str, i64>>,
+    values: Box<HashMap<&'a str, Value>>,
 }
 
 impl ConstValues<'_> {
-    pub(crate) fn get(&self, name: &str) -> Option<i64> {
+    fn value(&self, name: &str) -> Option<Value> {
         self.values.get(name).copied()
     }
 }
 
 /// The value of `e`, made of integer literals and names `name` gives a
-/// value, negated, complemented and folded, or None. `depth` bounds the recursion as the checker's own guard
+/// value, negated, complemented and folded, each operation in its result
+/// type, or None. `depth` bounds the recursion as the checker's own guard
 /// does.
-fn fold<'a>(e: Expr<'a>, name: &dyn Fn(NameRef<'a>) -> Option<i64>, depth: usize) -> Option<i64> {
+fn fold<'a>(
+    e: Expr<'a>,
+    name: &dyn Fn(NameRef<'a>) -> Option<Value>,
+    depth: usize,
+) -> Option<Value> {
     if depth > MAX_EXPR_DEPTH {
         return None;
     }
-    let lit = |v: i64| Ty::IntLit(v);
     match e {
-        Expr::Literal(l) if l.kind() == LitKind::Int => parse_int(l.text()),
+        Expr::Literal(l) if l.kind() == LitKind::Int => parse_int(l.text()).map(Value::lit),
         Expr::Paren(p) => fold(p.inner()?, name, depth + 1),
         Expr::Unary(u) if u.op() == Some(UnOp::Neg) => {
-            fold(u.operand()?, name, depth + 1)?.checked_neg()
+            let x = fold(u.operand()?, name, depth + 1)?;
+            // A typed negation's result type is not folded here.
+            x.ty.is_none().then(|| x.v.checked_neg().map(Value::lit))?
         }
         Expr::Unary(u) if u.op() == Some(UnOp::BitNot) => {
-            Some(!fold(u.operand()?, name, depth + 1)?)
+            let x = fold(u.operand()?, name, depth + 1)?;
+            typed(!x.v, x.ty())
         }
         Expr::Name(n) => name(n),
         Expr::Binary(b) => {
             let op = b.op()?;
             let x = fold(b.lhs()?, name, depth + 1)?;
             let y = fold(b.rhs()?, name, depth + 1)?;
-            let t = match op {
-                BinOp::Shl | BinOp::Shr => shift(op == BinOp::Shl, &lit(x), &lit(y)),
-                _ => arith(arith_of(op)?, &lit(x), &lit(y)).ok()?,
-            };
-            match t {
-                Ty::IntLit(v) => Some(v),
-                _ => None,
+            match op {
+                BinOp::Shl | BinOp::Shr => {
+                    let left = op == BinOp::Shl;
+                    let t = shift(left, &x.ty(), &y.ty());
+                    let n = u32::try_from(y.v).ok()?;
+                    match t {
+                        Ty::IntLit(v) => Some(Value::lit(v)),
+                        // Bits shifted past the type's width are dropped; a
+                        // value of at most 32 bits keeps its low ones in an
+                        // i64's.
+                        Ty::Int(it) if left => {
+                            let v = if n >= u32::from(it.bits) {
+                                0
+                            } else {
+                                x.v.wrapping_shl(n)
+                            };
+                            typed(v, t)
+                        }
+                        t => typed(
+                            x.v.checked_shr(n).unwrap_or(if x.v < 0 { -1 } else { 0 }),
+                            t,
+                        ),
+                    }
+                }
+                _ => {
+                    let a = arith_of(op)?;
+                    let t = arith(a, &x.ty(), &y.ty()).ok()?;
+                    match t {
+                        Ty::IntLit(v) => Some(Value::lit(v)),
+                        t => typed(crate::ty::fold(a, x.v, y.v)?, t),
+                    }
+                }
             }
         }
         _ => None,
     }
+}
+
+/// The value of top-level `let` `init`, declared with `written` (its
+/// type's text, if any), given its reads' values: wrapped in a declared
+/// integer type, and 0 for a fixed-point zero.
+fn let_value<'a>(
+    init: Expr<'a>,
+    written: Option<&str>,
+    name: &dyn Fn(NameRef<'a>) -> Option<Value>,
+) -> Option<Value> {
+    if matches!(literal(init, false), Some(Lit::Fixed(0, _))) {
+        return Some(Value::lit(0));
+    }
+    let v = fold(init, name, 0)?;
+    match written.and_then(int_named) {
+        Some(t) => Some(Value {
+            v: wrap(v.v, t),
+            ty: Some(t),
+        }),
+        None => Some(v),
+    }
+}
+
+/// The integer type a written type names, if it names one.
+fn int_named(text: &str) -> Option<IntTy> {
+    Some(match text.trim() {
+        "u8" => IntTy::U8,
+        "i8" => IntTy::I8,
+        "u16" => IntTy::U16,
+        "i16" => IntTy::I16,
+        "u32" => IntTy::U32,
+        "i32" => IntTy::I32,
+        _ => return None,
+    })
 }
 
 /// The names of top-level `let`s `e` reads, any of which its value may
@@ -91,6 +207,7 @@ fn reads<'a>(e: Expr<'a>, lets: &HashMap<&'a str, Expr<'a>>) -> Vec<&'a str> {
 #[inline(never)]
 pub(crate) fn index(files: &[Parse]) -> ConstValues<'_> {
     let mut lets: HashMap<&str, Expr<'_>> = HashMap::new();
+    let mut types: HashMap<&str, &str> = HashMap::new();
     let mut order: Vec<&str> = Vec::new();
     for parse in files {
         for item in parse.file().items() {
@@ -104,11 +221,14 @@ pub(crate) fn index(files: &[Parse]) -> ConstValues<'_> {
             // A name declared twice is D-DECLARED-TWICE; the first is kept.
             if !lets.contains_key(name.text) {
                 lets.insert(name.text, init);
+                if let Some(t) = b.ty() {
+                    types.insert(name.text, t.0.text());
+                }
                 order.push(name.text);
             }
         }
     }
-    let mut values: HashMap<&str, i64> = HashMap::new();
+    let mut values: HashMap<&str, Value> = HashMap::new();
     let mut started: std::collections::HashSet<&str> = std::collections::HashSet::new();
     for root in order {
         if !started.insert(root) {
@@ -127,7 +247,7 @@ pub(crate) fn index(files: &[Parse]) -> ConstValues<'_> {
             stack.pop();
             let v = {
                 let look = |r: NameRef<'_>| r.name().and_then(|w| values.get(w.text).copied());
-                fold(lets[name], &look, 0)
+                let_value(lets[name], types.get(name).copied(), &look)
             };
             if let Some(v) = v {
                 values.insert(name, v);
@@ -144,13 +264,17 @@ impl<'a> Checker<'a, '_> {
     /// `let`s the checker folds (a name the walk resolved to one), or None.
     #[inline(never)]
     pub(crate) fn const_value(&self, e: Expr<'a>) -> Option<i64> {
+        self.typed_const_value(e).map(|v| v.v)
+    }
+
+    fn typed_const_value(&self, e: Expr<'a>) -> Option<Value> {
         let look = |r: NameRef<'a>| {
             let is_let = matches!(
                 self.out.resolutions.get(&self.key(r.0)),
                 Some(Resolution::Item(Def::Const))
             );
             if is_let {
-                self.consts.get(r.name()?.text)
+                self.consts.value(r.name()?.text)
             } else {
                 None
             }

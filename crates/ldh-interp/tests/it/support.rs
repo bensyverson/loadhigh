@@ -50,6 +50,38 @@ pub fn run_refused(
     ldh_interp::trace(&checked.program, input)
 }
 
+/// As [`run_refused`], for a program whose every checker error, one or
+/// more, is `code`: a program with several `finally` bodies that stop the
+/// trail draws D-FINALLY-EFFECT at each (question 365, leaf `ItxAsF`).
+pub fn run_refused_all(
+    files: &[Parse],
+    input: &Input,
+    code: &str,
+) -> Result<Vec<TraceRecord>, ldh_interp::RunError> {
+    let checked = ldh_check::check(files);
+    let errors: Vec<&str> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == ldh_diag::Severity::Error)
+        .map(|d| d.code.name())
+        .collect();
+    assert!(
+        !errors.is_empty() && errors.iter().all(|e| *e == code),
+        "the checker's errors: {errors:?}"
+    );
+    ldh_interp::trace(&checked.program, input)
+}
+
+/// The run of `source`, which `ldh check` refuses only with
+/// D-FINALLY-EFFECT: a `finally` that stops its trail through a proc or an
+/// `emit`, which 04 §3 (Revisions 72 and 78) describes for unchecked
+/// programs since question 365 was built (leaf `ItxAsF`).
+pub fn stopped(source: &str, ticks: u32, keys: &[(u32, &[ldh_ir::Button])]) -> Vec<TraceRecord> {
+    let files = parse_clean("t.ldh", source);
+    run_refused_all(&files, &input(ticks, keys), "D-FINALLY-EFFECT")
+        .unwrap_or_else(|e| panic!("{e:?}"))
+}
+
 /// An input of `ticks` ticks with `keys` (tick, held) and no pokes.
 pub fn input(ticks: u32, keys: &[(u32, &[ldh_ir::Button])]) -> Input {
     Input {

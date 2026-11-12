@@ -6,7 +6,8 @@
 //! each wait, where the statement may be aborted (by a sibling branch that
 //! ends a race, or from outside).
 //!
-//! The statement after it is reached only by the normal ends. The `finally`
+//! The statement after it is reached only by the normal ends, and the end
+//! of a loop around it by each `break` through it, after the `finally`. The `finally`
 //! is walked once, not again from them, since a `finally` may hold a race
 //! with a `finally` of its own and a walk per way out would double at each
 //! level (crates/ldh-interp's 250 nested ones): what follows is the walk's
@@ -25,6 +26,9 @@ use super::{Flow, Key, State, Walk, join};
 pub(super) struct Final<'a> {
     exits: State<'a>,
     loops: usize,
+    /// The state at each `break` of a loop around the statement: it leaves
+    /// the loop only after the `finally` runs (04 §4, Revision 48).
+    breaks: Vec<Flow<'a>>,
 }
 
 impl<'a> Walk<'_, 'a> {
@@ -33,7 +37,24 @@ impl<'a> Walk<'_, 'a> {
         self.finals.push(Final {
             exits: None,
             loops: self.breaks.len(),
+            breaks: Vec::new(),
         });
+    }
+
+    /// The state at a `break`, which reaches the end of its loop: at once,
+    /// or, when the loop is around an open `finally`'s statement, once that
+    /// `finally` has run (finally_block).
+    #[inline(never)]
+    pub(super) fn break_state(&mut self, state: State<'a>) {
+        let loops = self.breaks.len();
+        match self.finals.last_mut() {
+            Some(f) if f.loops == loops => f.breaks.extend(state),
+            _ => {
+                if let Some(b) = self.breaks.last_mut() {
+                    b.push(state);
+                }
+            }
+        }
     }
 
     /// The current path leaves at `n`, a wait or a statement that leaves:
@@ -57,7 +78,10 @@ impl<'a> Walk<'_, 'a> {
     /// every way out of it; leaves the state its normal ends give.
     #[inline(never)]
     pub(super) fn finally_block(&mut self, f: Node<'a>) {
-        let exits = self.finals.pop().and_then(|f| f.exits);
+        let (exits, breaks) = self
+            .finals
+            .pop()
+            .map_or((None, Vec::new()), |f| (f.exits, f.breaks));
         let normal = self.state.take();
         if exits.is_none() {
             self.state = normal;
@@ -71,6 +95,14 @@ impl<'a> Walk<'_, 'a> {
         // Each way out goes on out of an enclosing statement's branches.
         if let Some(outer) = self.finals.last_mut() {
             outer.exits = join(outer.exits.take(), end.clone());
+        }
+        // Each `break` that left through the `finally` holds what it ended
+        // and what it left alone, then goes on to its loop.
+        if let Some(e) = &end {
+            for b in breaks {
+                let after = self.after_finally(b, e.clone(), touched, waits);
+                self.break_state(Some(after));
+            }
         }
         self.state = match (normal, end) {
             (Some(normal), Some(end)) => Some(self.after_finally(normal, end, touched, waits)),

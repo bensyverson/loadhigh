@@ -6,7 +6,7 @@
 
 use ldh_ir::Button::A;
 
-use super::{records, var};
+use super::{records, stopped, var};
 
 /// The actor whose `on press a` handler runs `stmt` (which may call
 /// `fire`, `die` or `go`), then `after = 1`; `on boom` kills it. `g` starts
@@ -152,9 +152,9 @@ start S
 
 /// The actor whose main script ends a race by `break` in tick 2, its
 /// `finally` running `stmt` (after `fin = 1`), then `fin = 2`; after the
-/// loop, `after = 1`. `ldh check` accepts a `finally` that calls a proc
-/// which kills or leaves (D-FINALLY-EFFECT names only a direct `goto`,
-/// `emit`, `spawn` or `kill`).
+/// loop, `after = 1`. `ldh check` refuses a `finally` that calls a proc
+/// which kills or leaves (D-FINALLY-EFFECT follows calls since question
+/// 365, leaf `ItxAsF`), so these run past it, through `stopped`.
 fn finally_program(stmt: &str) -> String {
     format!(
         "var after: u8 = 0
@@ -219,7 +219,7 @@ fn a_finally_that_kills_its_trail_through_a_proc_stops_the_trail() {
     let got: Vec<_> = ["v = die()", "die2()", "v = fire()"]
         .into_iter()
         .map(|stmt| {
-            let r = records(&finally_program(stmt), 4, &[]);
+            let r = stopped(&finally_program(stmt), 4, &[]);
             (stmt, var(&r, "fin"), var(&r, "after"))
         })
         .collect();
@@ -233,7 +233,7 @@ fn a_finally_that_kills_its_trail_through_a_proc_stops_the_trail() {
 
 #[test]
 fn a_finally_whose_proc_goes_to_a_scene_stops_the_trail() {
-    let r = records(&finally_program("v = go()"), 4, &[]);
+    let r = stopped(&finally_program("v = go()"), 4, &[]);
     assert_eq!(var(&r, "fin"), [0, 0, 1, 1]);
     assert_eq!(var(&r, "after"), [0, 0, 0, 0]);
     assert_eq!(r[3].scene, "U");
@@ -246,7 +246,7 @@ fn a_finally_whose_proc_goes_to_a_scene_stops_the_trail() {
 fn a_finally_run_at_a_stop_ends_at_its_procs_kill() {
     let src = finally_program("v = die()")
         .replace("      wait 1\n      break", "      wait 1\n      kill");
-    let r = records(&src, 4, &[]);
+    let r = stopped(&src, 4, &[]);
     assert_eq!(var(&r, "fin"), [0, 0, 1, 1]);
     assert_eq!(var(&r, "after"), [0, 0, 0, 0]);
 }

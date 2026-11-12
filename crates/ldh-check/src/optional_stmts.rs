@@ -355,7 +355,8 @@ impl<'a> Walk<'_, 'a> {
 
     /// `return`, `break`, `continue`, `goto`, and a trail's own `kill self`
     /// or bare `kill` (04 §3: the trail stops there; question 281): no
-    /// path goes on; a `break`'s state reaches the end of its loop. A
+    /// path goes on; a `break`'s state reaches the end of its loop, after any
+    /// `finally` it leaves through (optional_finally.rs). A
     /// `kill` of another actor goes on.
     pub(super) fn leaves(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
         self.children(n, narrowed);
@@ -364,10 +365,8 @@ impl<'a> Walk<'_, 'a> {
         }
         self.way_out(n);
         let state = self.state.take();
-        if n.kind() == NodeKind::BreakStmt
-            && let Some(b) = self.breaks.last_mut()
-        {
-            b.push(state);
+        if n.kind() == NodeKind::BreakStmt {
+            self.break_state(state);
         }
     }
 

@@ -425,6 +425,18 @@ impl<'a> Checker<'a, '_> {
             (Ty::Fx | Ty::Px, Ty::Px) | (Ty::Px, Ty::Fx) => Some(fixed(Ty::Px)),
             _ => None,
         };
+        // A value of another kind promotes nothing (03 ▸ `let` and `var`:
+        // "no promotion across kinds"): the local keeps its literals' type,
+        // which the write is then checked against (review rv29 F9).
+        if joined.is_none() && v.is_known() {
+            let mut kept = lit.clone();
+            kept.ty = current.clone();
+            *target = kept.ty.clone();
+            if !local.ty.is_known() {
+                self.set_local_ty(name.text, kept);
+            }
+            return;
+        }
         if let Some(mut p) = joined {
             p.decl = lit.decl.clone();
             let changed = p.ty != *current;

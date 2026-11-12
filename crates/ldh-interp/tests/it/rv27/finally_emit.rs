@@ -5,7 +5,7 @@
 
 use ldh_ir::Button::A;
 
-use super::{records, var};
+use super::{stopped, var};
 
 /// Two `emit`s in the `finally` of an actor stopped by its own `kill
 /// self`: both enter their handlers, and the statement after them runs.
@@ -34,7 +34,7 @@ scene S {
 }
 start S
 ";
-    let r = records(src, 4, &[]);
+    let r = stopped(src, 4, &[]);
     assert_eq!(var(&r, "pinged"), [0, 0, 2, 2]);
     assert_eq!(var(&r, "fin"), [0, 0, 1, 1]);
 }
@@ -70,7 +70,7 @@ scene S {
 }
 start S
 ";
-    let r = records(src, 4, &[]);
+    let r = stopped(src, 4, &[]);
     assert_eq!(var(&r, "gone"), [0, 0, 1, 1]);
     assert_eq!(var(&r, "fin"), [0, 0, 1, 1]);
 }
@@ -100,7 +100,7 @@ scene T {
 }
 start S
 ";
-    let r = records(src, 3, &[]);
+    let r = stopped(src, 3, &[]);
     assert_eq!(var(&r, "pinged"), [0, 1, 1]);
     assert_eq!(var(&r, "fin"), [0, 1, 1]);
 }
@@ -133,6 +133,6 @@ scene S {
 }
 start S
 ";
-    let r = records(src, 4, &[(1, &[A])]);
+    let r = stopped(src, 4, &[(1, &[A])]);
     assert_eq!(var(&r, "fin"), [0, 0, 0, 0]);
 }

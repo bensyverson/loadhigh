@@ -355,7 +355,9 @@ catalog! {
     FinallyEffect = "D-FINALLY-EFFECT", Never,
         "finally block calls {effect}",
         "finally may only write; move the {effect} after the race",
-        [("effect", "goto")];
+        [("effect", "goto")],
+        also "finally block calls {call}, which reaches {stmt} in {proc} at :{line}",
+        [("call", "die()"), ("stmt", "kill"), ("proc", "die"), ("line", "12"), ("effect", "call to die()")];
     BreakOutsideLoop = "D-BREAK-OUTSIDE-LOOP", Never,
         "{word} is outside any loop",
         "delete the {word}, or write it inside the loop it should leave",

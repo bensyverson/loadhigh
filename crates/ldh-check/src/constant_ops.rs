@@ -206,11 +206,14 @@ impl<'a> Checker<'a, '_> {
         };
         let (s, e) = (at.range().0, count.syntax().range());
         let whole = at.text();
-        let cast = format!(
-            "{}({text} as {unsigned}){}",
-            &whole[..e.0 - s],
-            &whole[e.1 - s..]
-        );
+        // `as` binds tighter than any binary operator, so a count that is
+        // one is parenthesized first (review rv29 F3).
+        let operand = if crate::mismatch::binds_tighter_than_as(count) {
+            one_line(text)
+        } else {
+            format!("({})", one_line(text))
+        };
+        let cast = format!("{} ({operand} as {unsigned})", one_line(&whole[..e.0 - s]));
         let or = if matches!(count, Expr::Name(_)) {
             format!("make {text} unsigned")
         } else {
@@ -247,4 +250,25 @@ impl<'a> Checker<'a, '_> {
             _ => {}
         }
     }
+}
+
+/// `text` as one line for a remedy, rebuilt from its tokens: comments
+/// dropped, and each run of whitespace, line breaks and comments between
+/// two tokens one space.
+fn one_line(text: &str) -> String {
+    let (tokens, _) = ldh_syntax::lex(text);
+    let mut out = String::new();
+    let mut gap = false;
+    for t in tokens {
+        if t.kind.is_trivia() {
+            gap = true;
+            continue;
+        }
+        if gap && !out.is_empty() {
+            out.push(' ');
+        }
+        gap = false;
+        out.push_str(&text[t.start..t.end()]);
+    }
+    out
 }

@@ -65,7 +65,13 @@ fn a_break_in_a_nested_finally_is_refused() {
     let src = scene(
         "  loop {\n    race {\n      wait 1\n    } with {\n      wait 2\n    } finally {\n      loop {\n        race {\n          wait 1\n        } with {\n          wait 2\n        } finally {\n          break\n        }\n        break\n      }\n    }\n  }\n",
     );
-    let got = report(&src);
+    // The inner race waits in the outer finally, D-FINALLY-EFFECT twice
+    // since question 365 was built (leaf `ItxAsF`); the break is this
+    // test's.
+    let got: Vec<String> = report(&src)
+        .into_iter()
+        .filter(|d| !d.starts_with("D-FINALLY-EFFECT"))
+        .collect();
     assert_eq!(got.len(), 1, "{got:#?}");
     assert!(
         got[0].starts_with("D-BREAK-OUTSIDE-LOOP :15 break in a finally"),

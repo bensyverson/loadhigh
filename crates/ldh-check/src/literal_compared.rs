@@ -67,6 +67,13 @@ impl<'a> Checker<'a, '_> {
         } else {
             "u8"
         };
+        // Wide enough for the literal too, so the number form checks once
+        // written (review rv29 F4): `r as u16 == 300`.
+        let int = match value {
+            v if v > i64::from(u16::MAX) => "u32",
+            v if v > i64::from(u8::MAX) => "u16",
+            _ => int,
+        };
         let ordered = |a: &str, z: &str| {
             if row_left {
                 format!("{a} {op} {z}")

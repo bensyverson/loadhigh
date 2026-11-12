@@ -1,7 +1,8 @@
 //! Review rv27's probes of commit 83a7edc (leaf eSKQC0): the statement
 //! dispatch split, `Running::Body`, constants evaluated once, the depth
 //! guard's new charges, `left_chain`, and the S1 rule. Every program here
-//! passes `ldh check`. A probe that shows a bug asserts the correct
+//! passes `ldh check`, except those run through `stopped` (D-FINALLY-EFFECT
+//! since question 365, leaf `ItxAsF`). A probe that shows a bug asserts the correct
 //! behavior and is ignored with its finding's number.
 
 use ldh_interp::RunError;
@@ -23,6 +24,12 @@ fn outcome(
 
 fn records(body: &str, ticks: u32, keys: &[(u32, &[Button])]) -> Vec<TraceRecord> {
     outcome(body, ticks, keys).unwrap_or_else(|e| panic!("{e:?}"))
+}
+
+/// As [`records`], for a program `ldh check` refuses only with
+/// D-FINALLY-EFFECT (support.rs ▸ stopped).
+fn stopped(body: &str, ticks: u32, keys: &[(u32, &[Button])]) -> Vec<TraceRecord> {
+    crate::support::stopped(&format!("{HEAD}{body}"), ticks, keys)
 }
 
 fn var(records: &[TraceRecord], name: &str) -> Vec<i64> {
@@ -59,7 +66,7 @@ scene S {
 }
 start S
 ";
-    let r = records(src, 4, &[]);
+    let r = stopped(src, 4, &[]);
     assert_eq!(var(&r, "pinged"), [0, 0, 1, 1]);
     assert_eq!(var(&r, "fin"), [0, 0, 1, 1]);
 }
@@ -94,7 +101,7 @@ scene S {
 }
 start S
 ";
-    let r = records(src, 4, &[]);
+    let r = stopped(src, 4, &[]);
     assert_eq!(var(&r, "pinged"), [0, 0, 1, 1]);
     assert_eq!(var(&r, "fin"), [0, 0, 1, 1]);
 }

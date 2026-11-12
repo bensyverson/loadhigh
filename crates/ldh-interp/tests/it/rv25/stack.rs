@@ -1,5 +1,6 @@
 //! Recursion paths the depth guard must charge (rv25 F1, F8; depth.rs):
-//! each program passes `ldh check`, and must run or stop with
+//! each program passes `ldh check` (the nested `finally` bodies draw only
+//! D-FINALLY-EFFECT, since question 365), and must run or stop with
 //! `Limit::Depth`, never overflow the 2 MiB test thread (an overflow
 //! aborts the binary with no FAILED line; grep a run for `has
 //! overflowed`).
@@ -128,20 +129,40 @@ fn nested_finally(n: usize) -> String {
     )
 }
 
+/// The run of `body`, which `ldh check` refuses only with D-FINALLY-EFFECT
+/// (a race nested in a `finally` waits, and its `goto` leaves; question
+/// 365, leaf `ItxAsF`), past the checker.
+fn finally_outcome(body: &str, ticks: u32) -> Result<Vec<ldh_ir::TraceRecord>, RunError> {
+    let files = crate::support::parse_clean("t.ldh", &format!("{}{body}", super::HEAD));
+    crate::support::run_refused_all(
+        &files,
+        &crate::support::input(ticks, &[]),
+        "D-FINALLY-EFFECT",
+    )
+}
+
 #[test]
-fn nested_finally_bodies_check_clean() {
-    assert!(checks_clean(&nested_finally(250)));
+fn nested_finally_bodies_are_refused_only_for_their_effects() {
+    assert!(!checks_clean(&nested_finally(250)));
+    finally_outcome(&nested_finally(2), 1).expect("the run");
 }
 
 #[test]
 fn deeply_nested_finally_bodies_do_not_overflow() {
-    runs_or_stops_at_the_guard(&nested_finally(250), 2, &[]);
+    match finally_outcome(&nested_finally(250), 2) {
+        Ok(_)
+        | Err(RunError::Limit {
+            limit: Limit::Depth,
+            ..
+        }) => {}
+        Err(e) => panic!("{e:?}"),
+    }
 }
 
 /// A few nested `finally` bodies run, innermost last.
 #[test]
 fn a_few_nested_finally_bodies_run() {
-    let r = outcome(&nested_finally(10), 2, &[]).expect("the run");
+    let r = finally_outcome(&nested_finally(10), 2).expect("the run");
     assert_eq!(r[0].vars["x"], 1);
 }
 

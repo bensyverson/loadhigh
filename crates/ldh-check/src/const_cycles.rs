@@ -39,6 +39,9 @@ fn reads(program: &CheckedProgram<'_>, file: usize, n: Node<'_>) -> Vec<String> 
     let source = n.source;
     let resolved = |d: Node<'_>| program.resolutions.get(&NodeKey::of(file, d)).cloned();
     let mut out = Vec::new();
+    // The base of a cell's access, `foes.X` in `foes.X.hp`, which reads
+    // that one cell, not its whole row.
+    let mut bases = Vec::new();
     for d in n
         .node
         .descendants()
@@ -51,17 +54,31 @@ fn reads(program: &CheckedProgram<'_>, file: usize, n: Node<'_>) -> Vec<String> 
             {
                 out.push(d.text().trim().to_owned());
             }
-            NodeKind::FieldExpr => out.extend(cell_named(d, &resolved)),
+            NodeKind::FieldExpr if bases.contains(&d.range()) => {}
+            NodeKind::FieldExpr => match cell_named(d, &resolved, 3) {
+                Some(cell) => {
+                    bases.extend(d.children().next().map(|b| b.range()));
+                    out.push(cell);
+                }
+                // A row named whole stands for its record, every cell
+                // read (rulings ▸ Forty-ninth round 20; review rv29 F5).
+                None => out.extend(cell_named(d, &resolved, 2)),
+            },
             _ => {}
         }
     }
     out
 }
 
-/// The cell `table.ROW.column` field expression `d` reads, as its key.
-fn cell_named(d: Node<'_>, resolved: &dyn Fn(Node<'_>) -> Option<Resolution>) -> Option<String> {
+/// The cell `table.ROW.column` (`segments` 3), or the row `table.ROW`
+/// (`segments` 2), field expression `d` reads, as its key.
+fn cell_named(
+    d: Node<'_>,
+    resolved: &dyn Fn(Node<'_>) -> Option<Resolution>,
+    segments: usize,
+) -> Option<String> {
     let key: String = d.text().split_whitespace().collect();
-    if key.split('.').count() != 3 {
+    if key.split('.').count() != segments {
         return None;
     }
     // The base is the first name the expression holds.
@@ -83,6 +100,17 @@ fn cells(program: &CheckedProgram<'_>, file: usize, item: &Item<'_>, out: &mut V
         let Some(label) = row.0.words().next() else {
             continue;
         };
+        // The row as a whole reads each of its cells.
+        out.push(Decl {
+            name: format!("{}.{}", table.text, label.text),
+            is_let: false,
+            file,
+            at: (label.token.start, label.token.end()),
+            reads: columns
+                .iter()
+                .map(|c| format!("{}.{}.{}", table.text, label.text, c.text))
+                .collect(),
+        });
         for (cell, column) in row.cells().zip(&columns) {
             let mut reads = Vec::new();
             let mut stack = vec![cell.0];

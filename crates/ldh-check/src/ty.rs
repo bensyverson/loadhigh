@@ -300,7 +300,7 @@ pub enum ArithError {
 /// dividend's sign. None where it does not (a saturating operator, whose
 /// bound is a type's, which [`arith`] gives), on division by zero, and on
 /// overflow of the fold itself.
-fn fold(op: Arith, x: i64, y: i64) -> Option<i64> {
+pub(crate) fn fold(op: Arith, x: i64, y: i64) -> Option<i64> {
     match op {
         Arith::Add => x.checked_add(y),
         Arith::Sub => x.checked_sub(y),

@@ -168,16 +168,23 @@ fn the_narrowing_after_a_race_is_its_branches_normal_ends() {
 
 /// Races nested in `finally` bodies, each left by a `goto`: the walk takes
 /// each `finally` once (a walk per way out doubled at each level and did
-/// not end on ldh-interp's 250 of them, rv25::stack).
+/// not end on ldh-interp's 250 of them, rv25::stack). Each inner race's
+/// `goto` and waits are D-FINALLY-EFFECT since question 365 was built
+/// (leaf `ItxAsF`), once each; the flow walk adds nothing.
 #[test]
 fn races_nested_in_finally_bodies_are_walked_once_each() {
     let mut body = String::from("x = 1");
     for _ in 0..200 {
         body = format!("race {{\ngoto T\n}} with {{\nwait 9\n}} finally {{\n{body}\n}}");
     }
-    clean(&format!(
+    let got = codes(&format!(
         "var x: u8 = 0\nscene S {{\n{body}\nloop {{ yield }}\n}}\nscene T {{\nloop {{ yield }}\n}}\nstart S\n"
     ));
+    assert_eq!(got.len(), 199 * 2, "{got:#?}");
+    assert!(
+        got.iter().all(|d| d.starts_with("D-FINALLY-EFFECT")),
+        "{got:#?}"
+    );
 }
 
 /// What the `finally` ends, it ends after the race too.

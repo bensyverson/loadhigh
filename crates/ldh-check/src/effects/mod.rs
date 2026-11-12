@@ -13,6 +13,7 @@ mod emit_cycles;
 mod emit_graph;
 mod env;
 mod facts;
+mod finally_effect;
 mod fontwait;
 mod held;
 mod hoist;
@@ -24,6 +25,7 @@ mod reach;
 mod refwait;
 mod scope;
 mod site;
+mod stops;
 mod storage;
 mod wait_nodes;
 pub(crate) mod walk;
@@ -82,6 +84,7 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
     for (b, l) in bodies.iter().zip(&locals) {
         diags.extend(cfg::check(b, l, &ctx));
         diags.extend(fontwait::check(b, l));
+        diags.extend(finally_effect::check(b, l, &ctx));
         diags.extend(by_value::check(program, b, l, &ctx));
         if b.kind.may_wait() {
             let (d, stale) = refwait::check(program, b, l, &ctx, &killable);
@@ -93,6 +96,7 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
 
     let mut facts = EffectFacts {
         wait_nodes: wait_nodes::wait_nodes(&bodies, &locals, &ctx),
+        stop_nodes: stops::stop_nodes(&bodies, &locals, &index),
         stale_refs,
         killable: killable.into_keys().collect(),
         ..EffectFacts::default()

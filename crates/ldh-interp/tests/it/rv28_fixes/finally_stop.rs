@@ -10,7 +10,7 @@
 
 use ldh_ir::Button::A;
 
-use super::{records, var};
+use super::{records, stopped, var};
 
 /// Globals and procs every program here shares: `die` kills its caller's
 /// actor through a proc, `fire` does it through an `emit`'s handler.
@@ -76,7 +76,7 @@ fn nested_races_run_each_outer_finally_once_after_an_inner_finallys_kill() {
   }
   after = 1
   loop { yield }";
-    let r = records(&program(body), 4, &[]);
+    let r = stopped(&program(body), 4, &[]);
     assert_eq!(var(&r, "ord"), [0, 0, 12, 12]);
     assert_eq!(var(&r, "after"), [0, 0, 0, 0]);
     assert!(r[3].actors.is_empty(), "{:?}", r[3].actors);
@@ -101,7 +101,7 @@ fn a_finally_at_continue_whose_emit_kills_stops_the_loop() {
   }
   after = 1
   loop { yield }";
-    let r = records(&program(body), 4, &[]);
+    let r = stopped(&program(body), 4, &[]);
     assert_eq!(var(&r, "n"), [0, 1, 1, 1]);
     assert_eq!(var(&r, "ord"), [0, 0, 1, 1]);
     assert_eq!(var(&r, "after"), [0, 0, 0, 0]);
@@ -124,7 +124,7 @@ fn a_par_left_by_break_whose_finally_kills_stops_the_trail() {
   }
   after = 1
   loop { yield }";
-    let r = records(&program(body), 4, &[]);
+    let r = stopped(&program(body), 4, &[]);
     assert_eq!(var(&r, "ord"), [0, 0, 1, 1]);
     assert_eq!(var(&r, "after"), [0, 0, 0, 0]);
 }
@@ -154,7 +154,7 @@ fn a_losers_finally_that_kills_at_a_break_stops_the_trail() {
   }
   after = 1
   loop { yield }";
-    let r = records(&program(body), 4, &[]);
+    let r = stopped(&program(body), 4, &[]);
     assert_eq!(var(&r, "ord"), [0, 0, 12, 12]);
     assert_eq!(var(&r, "after"), [0, 0, 0, 0]);
 }
@@ -180,7 +180,7 @@ fn a_losers_finally_that_kills_as_the_race_ends_stops_the_trail() {
   }
   after = 1
   loop { yield }";
-    let r = records(&program(body), 4, &[]);
+    let r = stopped(&program(body), 4, &[]);
     assert_eq!(var(&r, "ord"), [0, 0, 12, 12]);
     assert_eq!(var(&r, "after"), [0, 0, 0, 0]);
 }
@@ -214,7 +214,7 @@ scene S {{
 start S
 "
     );
-    let r = records(&src, 5, &[(1, &[A])]);
+    let r = stopped(&src, 5, &[(1, &[A])]);
     assert_eq!(var(&r, "ord"), [0, 0, 1, 1, 1]);
     assert_eq!(var(&r, "after"), [0, 0, 0, 0, 0]);
 }
@@ -252,7 +252,7 @@ scene S {{
 start S
 "
     );
-    let r = records(&src, 3, &[(1, &[A])]);
+    let r = stopped(&src, 3, &[(1, &[A])]);
     assert_eq!(var(&r, "ord"), [0, 1, 1]);
     assert_eq!(var(&r, "after"), [0, 0, 0]);
 }
@@ -288,7 +288,7 @@ scene S {{
 start S
 "
     );
-    let r = records(&src, 3, &[(1, &[A])]);
+    let r = stopped(&src, 3, &[(1, &[A])]);
     assert_eq!(var(&r, "ord"), [0, 1, 1]);
     assert_eq!(var(&r, "v"), [0, 0, 0]);
     assert_eq!(var(&r, "after"), [0, 0, 0]);

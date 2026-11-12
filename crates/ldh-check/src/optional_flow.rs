@@ -214,6 +214,15 @@ impl<'a> Walk<'_, 'a> {
                     .contains(&NodeKey::of(self.file, n))
                 {
                     self.waited(n);
+                } else if self
+                    .program
+                    .effects
+                    .stop_nodes
+                    .contains(&NodeKey::of(self.file, n))
+                {
+                    // A call or `emit` that may stop the trail: the
+                    // statement around may be left here (review rv29 F8).
+                    self.way_out(n);
                 }
             }
         }

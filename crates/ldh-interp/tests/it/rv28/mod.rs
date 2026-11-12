@@ -32,6 +32,12 @@ fn records(body: &str, ticks: u32, keys: &[(u32, &[Button])]) -> Vec<TraceRecord
     outcome(body, ticks, keys).unwrap_or_else(|e| panic!("{e:?}"))
 }
 
+/// As [`records`], for a program `ldh check` refuses only with
+/// D-FINALLY-EFFECT (support.rs ▸ stopped).
+fn stopped(body: &str, ticks: u32, keys: &[(u32, &[Button])]) -> Vec<TraceRecord> {
+    crate::support::stopped(&format!("{HEAD}{body}"), ticks, keys)
+}
+
 fn var(records: &[TraceRecord], name: &str) -> Vec<i64> {
     records.iter().map(|r| r.vars[name]).collect()
 }

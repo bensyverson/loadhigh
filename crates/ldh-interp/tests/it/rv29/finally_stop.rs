@@ -6,7 +6,7 @@
 
 use ldh_ir::Button::A;
 
-use super::{HEAD, records, var};
+use super::{HEAD, stopped, var};
 
 /// `die` kills its caller's actor through a proc; `zap` kills another.
 const PRELUDE: &str = "var after: u8 = 0
@@ -80,7 +80,7 @@ fn a_stop_in_the_middle_of_three_nested_finally_bodies() {
   }
   after = 1
   loop { yield }";
-    let r = records(&program(body), 4, &[]);
+    let r = stopped(&program(body), 4, &[]);
     assert_eq!(var(&r, "ord"), [0, 0, 321, 321]);
     assert_eq!(var(&r, "after"), [0; 4]);
     assert!(r[3].actors.is_empty(), "{:?}", r[3].actors);
@@ -111,7 +111,7 @@ fn a_stop_in_both_the_losers_finally_and_the_races_own() {
   }
   after = 1
   loop { yield }";
-    let r = records(&program(body), 4, &[]);
+    let r = stopped(&program(body), 4, &[]);
     assert_eq!(var(&r, "ord"), [0, 0, 12, 12]);
     assert_eq!(var(&r, "after"), [0; 4]);
 }
@@ -148,7 +148,7 @@ fn a_par_with_one_stopping_and_one_normal_losers_finally() {
   }
   after = 1
   loop { yield }";
-    let r = records(&program(body), 4, &[]);
+    let r = stopped(&program(body), 4, &[]);
     assert_eq!(var(&r, "ord"), [0, 0, 123, 123]);
     assert_eq!(var(&r, "after"), [0; 4]);
 }
@@ -185,7 +185,7 @@ scene S {{
 start S
 "
     );
-    let r = records(&src, 4, &[]);
+    let r = stopped(&src, 4, &[]);
     assert_eq!(var(&r, "ord"), [0, 0, 12, 12]);
     assert_eq!(var(&r, "after"), [0, 0, 1, 1]);
     assert_eq!(r[3].actors.len(), 1, "{:?}", r[3].actors);
@@ -230,7 +230,7 @@ scene S {{
 start S
 "
     );
-    let r = records(&src, 7, &[]);
+    let r = stopped(&src, 7, &[]);
     assert_eq!(var(&r, "ord"), [0, 0, 0, 0, 1, 1, 1]);
     assert_eq!(var(&r, "after"), [0; 7]);
     // G, walked after E, is frozen from tick 2, when E issues, through tick
@@ -284,7 +284,7 @@ scene S {{
 start S
 "
     );
-    let r = records(&src, 4, &[(1, &[A]), (2, &[])]);
+    let r = stopped(&src, 4, &[(1, &[A]), (2, &[])]);
     assert_eq!(var(&r, "ord"), [0, 0, 21, 21]);
     assert_eq!(var(&r, "v"), [0; 4]);
     assert_eq!(var(&r, "after"), [0; 4]);

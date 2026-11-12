@@ -95,7 +95,6 @@ const FOES: &str = "record Foe { hp: u8 }\ntable foes: Foe (hp) {\n  A: 1\n  B: 
 /// `breaks`; optional_finally.rs ▸ finally_block never reaches it), so the
 /// access after the loop reads `c` as still narrowed.
 #[test]
-#[ignore = "rv29 F1: a break through a finally keeps the narrowing the finally ended"]
 fn a_break_through_a_finally_that_clears_the_value_is_judged_after_the_loop() {
     assert_eq!(
         codes(&format!(
@@ -108,7 +107,6 @@ fn a_break_through_a_finally_that_clears_the_value_is_judged_after_the_loop() {
 /// The same seam the other way: the `finally` sets `c`, the `break` leaves
 /// through it, so `c` exists after the loop; today a false error.
 #[test]
-#[ignore = "rv29 F1: a break through a finally misses the narrowing the finally made"]
 fn a_break_through_a_finally_that_sets_the_value_needs_no_check_after_the_loop() {
     clean(&format!(
         "{BALL}task t(b: Ball) {{\n  var c: Ball? = none\n  loop {{\n    race {{\n      break\n    }} with {{\n      wait 2\n    }} finally {{\n      c = b\n    }}\n    wait 1\n  }}\n  c.vx = 1\n}}\n"
@@ -124,13 +122,11 @@ fn a_break_through_a_finally_that_sets_the_value_needs_no_check_after_the_loop()
 /// D-LITERAL-RANGE, and `w / Y` and `wait Y` divide and wait by a constant 0
 /// unrefused (Fiftieth round 8; 04 §4).
 #[test]
-#[ignore = "rv29 F2: a let typed u8 folds exactly, not wrapped: a false count error"]
 fn a_wrapping_typed_constant_is_not_an_out_of_range_count() {
     clean("let Z: u8 = 250\nlet S: u8 = Z + 10\nproc p(w: u8) {\n  let a: u8 = w << S\n}\n");
 }
 
 #[test]
-#[ignore = "rv29 F2: a let typed u8 that wraps to 0 is no constant zero to the checker"]
 fn a_typed_constant_that_wraps_to_zero_is_a_constant_zero() {
     assert_eq!(
         codes(
@@ -147,7 +143,6 @@ fn a_typed_constant_that_wraps_to_zero_is_a_constant_zero() {
 /// `+`, so `w << (n + 1 as u8)` is `w << (n + (1 as u8))`, an `i16` count,
 /// D-TYPE-MISMATCH again.
 #[test]
-#[ignore = "rv29 F3: the signed shift count remedy for n + 1 does not check"]
 fn the_signed_count_remedy_for_a_binary_count_checks_once_written() {
     let src = "proc p(w: u8, n: i8) {\n  let a: u8 = w << n + 1\n}\n";
     let remedy = one_remedy(src);
@@ -165,7 +160,6 @@ fn the_signed_count_remedy_for_a_binary_count_checks_once_written() {
 /// literal_compared.rs ▸ row_literal_remedy offers `r as u8 == 300` and
 /// `r as u8 < 300`; each is D-LITERAL-RANGE (300 does not fit a `u8`).
 #[test]
-#[ignore = "rv29 F4: the row-literal remedy's number form does not check for 300"]
 fn the_row_literal_number_remedy_checks_for_a_literal_past_u8() {
     for test in ["r == 300", "r < 300"] {
         let src = format!("{FOES}proc q(r: foes.Row) {{\n  if {test} {{ }}\n}}\n");
@@ -189,7 +183,6 @@ fn the_row_literal_number_remedy_checks_for_a_literal_past_u8() {
 /// `A`: a cycle, as `foes.X.hp` is (review rv28 F6). const_cycles.rs ▸
 /// cell_named follows only the three-segment form.
 #[test]
-#[ignore = "rv29 F5: a let reading a whole row whose cell reads the let is no cycle"]
 fn a_cycle_through_a_whole_row_read_is_refused() {
     let got = codes(
         "record Foe { hp: u8 }\nlet A: Foe = foes.X\ntable foes: Foe (hp) {\n  X: A.hp\n}\nscene Main {\n  yield\n}\n",
@@ -203,7 +196,6 @@ fn a_cycle_through_a_whole_row_read_is_refused() {
 /// is_zero takes the literal `0.0`; const_values.rs folds integers only, so
 /// `let ZF = 0.0` then `f / ZF` passes (a `let ZX: fx = 0` is refused).
 #[test]
-#[ignore = "rv29 F6: let ZF = 0.0 is not followed as a constant zero"]
 fn a_let_of_a_fixed_point_zero_is_a_constant_zero() {
     assert_eq!(
         codes("let ZF = 0.0\nproc p(f: fx) {\n  let b: fx = f / ZF\n}\n"),
@@ -220,7 +212,6 @@ fn a_let_of_a_fixed_point_zero_is_a_constant_zero() {
 /// `finally` draws nothing; question 365's text says the direct forms are
 /// refused.
 #[test]
-#[ignore = "rv29 F7: a kill written in a finally is not D-FINALLY-EFFECT"]
 fn a_kill_written_in_a_finally_is_refused() {
     let got = codes(
         "actor Hunter 8x8 {\n  hp: u8 = 1\n  race {\n    wait 1\n  } with {\n    wait 2\n  } finally {\n    kill self\n  }\n  yield\n}\n",
@@ -229,7 +220,6 @@ fn a_kill_written_in_a_finally_is_refused() {
 }
 
 #[test]
-#[ignore = "rv29 F7: a wait in a finally is refused by nothing"]
 fn a_wait_in_a_finally_is_refused() {
     let got = codes(
         "scene S {\n  race {\n    wait 1\n  } with {\n    wait 2\n  } finally {\n    wait 3\n  }\n  loop { yield }\n}\nstart S\n",
@@ -247,7 +237,6 @@ fn a_wait_in_a_finally_is_refused() {
 /// the `finally` is walked from states that all hold `c` (a `Ball` nothing
 /// kills keeps its narrowing across the waits).
 #[test]
-#[ignore = "rv29 F8: a proc call or emit that stops the trail is not a way out to the finally"]
 fn a_call_or_emit_that_stops_the_trail_reaches_the_finally() {
     let src = |stop: &str| {
         format!(
@@ -267,12 +256,7 @@ fn a_call_or_emit_that_stops_the_trail_reaches_the_finally() {
 /// assignment does), after which `c` reads as a `bool` and a `u8` alike.
 /// Predates c96c0d1.
 #[test]
-#[ignore = "rv29 F9: a write of another kind to a literal-only local checks clean"]
 fn a_write_of_another_kind_to_a_literal_only_local_is_a_mismatch() {
-    assert_eq!(
-        codes("proc s() {\n  var speed = 0\n  speed = 1.5\n}\n"),
-        ["D-TYPE-MISMATCH :3"]
-    );
     assert_eq!(
         codes("proc s() {\n  var c = 0\n  c = true\n  let k: u8 = c\n}\n"),
         ["D-TYPE-MISMATCH :3"]
@@ -281,6 +265,18 @@ fn a_write_of_another_kind_to_a_literal_only_local_is_a_mismatch() {
         "proc tw(inout x: bool) {\n  x = true\n}\nproc s() {\n  var c = 0\n  tw(&c)\n  let k: u8 = c\n}\n",
     );
     assert!(got.contains(&"D-TYPE-MISMATCH :6".to_owned()), "{got:#?}");
+}
+
+/// The fixed-point half of F9: a fixed-point value in an integer place is
+/// silent everywhere, `var x: u8 = 0; x = 1.5` too, which question 213
+/// (ruled, not built) refuses; leaf `6BdOqA` builds it, and this with it.
+#[test]
+#[ignore = "rv29 F9: a fixed-point literal in an integer place is question 213's (leaf 6BdOqA)"]
+fn a_fixed_point_write_to_a_literal_only_integer_local_is_a_mismatch() {
+    assert_eq!(
+        codes("proc s() {\n  var speed = 0\n  speed = 1.5\n}\n"),
+        ["D-TYPE-MISMATCH :3"]
+    );
 }
 
 // ---- S1 (question 368's family): a shift count that is no integer -----------
