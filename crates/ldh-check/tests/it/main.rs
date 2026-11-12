@@ -120,6 +120,7 @@ mod rv34_fixes;
 mod rv34_probes;
 mod rv36;
 mod rv37;
+mod rv39;
 mod rv3_probes;
 mod rv4_fixes;
 mod rv4_probes;
