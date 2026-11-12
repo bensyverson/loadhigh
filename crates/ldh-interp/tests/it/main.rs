@@ -9,6 +9,7 @@ mod rv27_probes;
 mod rv28;
 mod rv28_fixes;
 mod rv29;
+mod rv30;
 mod semantics;
 mod support;
 mod traces;

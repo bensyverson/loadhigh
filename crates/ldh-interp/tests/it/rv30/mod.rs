@@ -1,0 +1,211 @@
+//! Review rv30's probes of commit e8aa7a7 in ldh-interp: Val::Contextual
+//! removed (eval.rs ▸ literal_shift, arith.rs ▸ shift), an emit's payload
+//! stored as its binder's type (scheduler.rs ▸ payload), and compound
+//! assignment on a literal-only local (stmts.rs ▸ untyped_compound). A
+//! probe marked `#[ignore = "rv30 F<n>: …"]` asserts the correct behavior
+//! and fails today; the rest pin what was checked and found sound.
+
+use ldh_interp::RunError;
+use ldh_ir::TraceRecord;
+
+use crate::support::{input, run};
+
+const HEAD: &str = "game T { target: dmg, edition: 1 }\n";
+
+/// The checker's errors for `body`, and the run's outcome when there are
+/// none.
+fn probe(body: &str) -> (Vec<String>, Option<Result<Vec<TraceRecord>, RunError>>) {
+    let src = format!("{HEAD}{body}");
+    let parse = ldh_syntax::check("t.ldh", &src);
+    assert!(parse.errors().is_empty(), "{body}\n{:?}", parse.errors());
+    let files = vec![parse];
+    let errors: Vec<String> = ldh_check::check(&files)
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == ldh_diag::Severity::Error)
+        .map(|d| format!("{} {}", d.code.name(), d.message))
+        .collect();
+    if !errors.is_empty() {
+        return (errors, None);
+    }
+    (errors, Some(run(&files, &input(1, &[]))))
+}
+
+/// The run of `body`, which must check clean.
+fn outcome(body: &str) -> Result<Vec<TraceRecord>, RunError> {
+    let (errors, out) = probe(body);
+    assert!(errors.is_empty(), "{errors:?}");
+    out.expect("a run")
+}
+
+fn records(body: &str) -> Vec<TraceRecord> {
+    outcome(body).unwrap_or_else(|e| panic!("{e:?}"))
+}
+
+fn var(records: &[TraceRecord], name: &str) -> i64 {
+    records.last().expect("a record").vars[name]
+}
+
+/// What THE GOAL forbids: an accepted program that stops. Either the
+/// checker refuses `body`, or it runs.
+#[track_caller]
+fn refused_or_runs(body: &str) {
+    if let (_, Some(Err(e))) = probe(body) {
+        panic!("accepted, then stopped: {e:?}");
+    }
+}
+
+// ---- F1, F2: literals the checker does not see as literals -----------------------
+
+/// rv30 F1: `~0 >> n` checks clean (ldh-check rv30_probes ▸
+/// a_complemented_literal_shifted_by_a_variable_is_refused), and the
+/// interpreter, holding `~0` as the literal -1, stops with LITERAL_SHIFT.
+/// Likewise an `if` expression of literal arms, which the checker types
+/// Unknown and the interpreter evaluates to a literal. (Before e8aa7a7
+/// Val::Contextual carried both to the store.)
+#[test]
+#[ignore = "rv30 F1: `~0 >> n` is accepted, then stops with LITERAL_SHIFT"]
+fn a_complemented_literal_shifted_by_a_variable_runs_or_is_refused() {
+    for e in ["~0 >> n", "(if ok { 1 } else { 2 }) << n"] {
+        refused_or_runs(&format!(
+            "var n: u8 = 2\nvar ok: bool = true\nvar y: u8 = 9\nscene S {{\n  y = {e}\n  loop {{ yield }}\n}}\nstart S\n"
+        ));
+    }
+}
+
+/// rv30 F2: a binder typed by literal `emit`s only is Unknown in the
+/// checker and a literal in the interpreter (scheduler.rs ▸ payload passes
+/// it as it is), so `v << n` is accepted and stops with LITERAL_SHIFT.
+/// Before e8aa7a7 Val::Contextual carried it to the store.
+#[test]
+#[ignore = "rv30 F2: a binder of literal emits shifted by a variable is accepted, then stops"]
+fn an_untyped_binder_shifted_by_a_variable_runs_or_is_refused() {
+    refused_or_runs(
+        "var n: u8 = 2\nvar y: u8 = 9\nscene S {\n  on ping(v) {\n    y = v << n\n  }\n  emit ping(3)\n  loop { yield }\n}\nstart S\n",
+    );
+}
+
+/// Sound: the same binder as a count, beside a literal, is two literals
+/// and exact.
+#[test]
+fn an_untyped_binder_as_a_count_runs() {
+    let r = records(
+        "var y: u8 = 9\nscene S {\n  on ping(v) {\n    y = 1 << v\n  }\n  emit ping(3)\n  loop { yield }\n}\nstart S\n",
+    );
+    assert_eq!(var(&r, "y"), 8);
+}
+
+// ---- F3: a fixed-point literal-only local ----------------------------------------
+
+/// rv30 F3: `var k = 1.5` is an `fx` by 03 ▸ Inference, and `k <<= n` and
+/// `k << n` check clean as `fx` shifts (04 §6 shifts a fixed-point value by
+/// its raw bits: 1.5 << 1 is 3.0, raw 768). The interpreter keeps `k` as
+/// its fixed-point literal, which neither eval.rs ▸ literal_shift (an
+/// IntLit only) nor stmts.rs ▸ untyped_compound (an IntLit only) types, so
+/// arith.rs ▸ shift stops: "a shift of a value that is not an integer".
+#[test]
+#[ignore = "rv30 F3: a fixed-point literal-only local shifted by a typed count stops the run"]
+fn a_fixed_point_literal_only_local_shifts_in_fx() {
+    let compound = "var n: u8 = 1\nvar f: fx = 0\nscene S {\n  var k = 1.5\n  k <<= n\n  f = k\n  loop { yield }\n}\nstart S\n";
+    assert_eq!(var(&records(compound), "f"), 768);
+    let binary = "var n: u8 = 1\nvar f: fx = 0\nscene S {\n  var k = 1.5\n  f = k << n\n  loop { yield }\n}\nstart S\n";
+    assert_eq!(var(&records(binary), "f"), 768);
+}
+
+// ---- eval.rs ▸ literal_shift's arms no other test reaches ------------------------
+
+/// The outer `None` arm (the checker typed no node for the shift) is
+/// reached by no test in the suite (checked by mutation: a panic there
+/// failed nothing). Handed a program whose types were dropped, the
+/// interpreter stops with LITERAL_SHIFT, never a panic. (The `Some(IntLit)`
+/// arm's `_` is unreachable: eval.rs ▸ operate routes only an IntLit left
+/// operand there.)
+#[test]
+fn a_shift_the_checker_did_not_type_stops_typed() {
+    let src = format!(
+        "{HEAD}var n: u8 = 1\nvar y: u8 = 0\nscene S {{\n  y = 1 << n\n  loop {{ yield }}\n}}\nstart S\n"
+    );
+    let files = vec![ldh_syntax::check("t.ldh", &src)];
+    let mut checked = ldh_check::check(&files);
+    checked.program.expr_types.clear();
+    match ldh_interp::trace(&checked.program, &input(1, &[])) {
+        Err(RunError::Unsupported(u)) => {
+            assert!(u.what.starts_with("a literal shifted by a count"), "{u:?}");
+            assert_eq!(u.at, "1 << n");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+// ---- F4: the parenthesized fixed-point remedy ------------------------------------
+
+/// rv30 F4, applied: the remedy for `p = (200.0) << n` is
+/// `p = ((200.0) as fx) << n`, which checks clean (`200.0 as fx` is not
+/// refused, though `fx` holds -128 up to 128) and stops the run. Pinned as
+/// built: no panic, a typed Unsupported.
+#[test]
+fn the_parenthesized_fixed_remedy_stops_typed() {
+    let src = "var n: u8 = 0\nvar p: px = 0\nscene S {\n  p = ((200.0) as fx) << n\n  loop { yield }\n}\nstart S\n";
+    match outcome(src) {
+        Err(RunError::Unsupported(u)) => assert!(u.what.contains("fixed-point literal"), "{u:?}"),
+        other => panic!("{other:?}"),
+    }
+}
+
+// ---- sound: untyped_compound ------------------------------------------------------
+
+/// `-|=` on a signed literal-only local saturates at its type's bound,
+/// `+|=` by a typed count in the local's type, and `<<=` by a typed count
+/// in the local's type (3 << 7 in `u8` is 128, into a `u16`).
+#[test]
+fn compound_saturation_and_shifts_on_literal_only_locals_run_in_their_type() {
+    let r = records(
+        "var a: i16 = 9\nvar b: u16 = 9\nvar c: u8 = 200\nvar n: u8 = 7\nvar d: u16 = 9\nscene S {\n  var k = -100\n  k -|= 100\n  a = k\n  var j = 100\n  j +|= c\n  b = j\n  var m = 3\n  m <<= n\n  d = m\n  loop { yield }\n}\nstart S\n",
+    );
+    assert_eq!((var(&r, "a"), var(&r, "b"), var(&r, "d")), (-128, 255, 128));
+}
+
+/// A literal-only local in a left-nested chain of shifts (eval.rs ▸
+/// left_chain still reaches literal_shift through binary_rest), and an
+/// immutable `let` local: `u8` shifts.
+#[test]
+fn a_literal_only_local_in_a_shift_chain_runs_in_its_type() {
+    let r = records(
+        "var n: u8 = 8\nvar o: u8 = 1\nvar y: u16 = 9\nvar z: u16 = 9\nscene S {\n  var k = 1\n  y = k << o << n\n  let h = 200\n  z = h << o\n  loop { yield }\n}\nstart S\n",
+    );
+    assert_eq!((var(&r, "y"), var(&r, "z")), (0, 144));
+}
+
+/// A folded constant count in an expression, and an untyped constant one,
+/// are exact.
+#[test]
+fn folded_constant_counts_are_exact() {
+    let r = records(
+        "let SH: u8 = 8\nlet T2 = 4\nvar y: u16 = 9\nvar z: u16 = 9\nvar v: u8 = 9\nscene S {\n  y = 1 << (SH + 0)\n  z = 1 << T2\n  v = 256 >> SH\n  loop { yield }\n}\nstart S\n",
+    );
+    assert_eq!((var(&r, "y"), var(&r, "z"), var(&r, "v")), (256, 16, 1));
+}
+
+// ---- sound: payload ---------------------------------------------------------------
+
+/// A binder typed `u16` by its first `emit` holds a later literal as a
+/// `u16`; one typed `fx` holds `2` as 2.0 (raw 512).
+#[test]
+fn an_emits_payload_takes_the_binders_type() {
+    let r = records(
+        "var w: u16 = 300\nvar d: u16 = 9\nvar f: fx = 0\nvar g: fx = 0\nscene S {\n  on ping(v) {\n    d = v + 65000\n  }\n  on pong(x) {\n    g = x\n  }\n  emit ping(w)\n  emit ping(7)\n  emit pong(f)\n  emit pong(2)\n  loop { yield }\n}\nstart S\n",
+    );
+    assert_eq!((var(&r, "d"), var(&r, "g")), (65007, 512));
+}
+
+// ---- sound: a loop inside a finally ----------------------------------------------
+
+/// A `break` of a loop written inside a `finally` leaves that loop only:
+/// the `finally` runs on, and the race's own loop is left by its branch.
+#[test]
+fn a_break_of_a_loop_inside_a_finally_leaves_that_loop() {
+    let r = records(
+        "var m: u8 = 0\nvar after: u8 = 0\nscene S {\n  loop {\n    race {\n      break\n    } with {\n      wait 9\n    } finally {\n      repeat 5 {\n        m += 1\n        if m > 1 {\n          break\n        }\n      }\n      after = m\n    }\n  }\n  loop { yield }\n}\nstart S\n",
+    );
+    assert_eq!((var(&r, "m"), var(&r, "after")), (2, 2));
+}
