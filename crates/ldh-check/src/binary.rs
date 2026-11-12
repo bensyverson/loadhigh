@@ -116,7 +116,13 @@ impl<'a> Checker<'a, '_> {
             *l = Ty::Bool;
             return true;
         }
-        let (Some(lhs), Some(rhs), Some(op)) = (b.lhs(), b.rhs(), b.op().and_then(arith_of)) else {
+        // A saturating operator types its tuple as `+` does (04 Revision
+        // 88; review rv38 F2: `(2, 2) +| v` recorded no type).
+        let op = b.op().and_then(|o| match o {
+            BinOp::SatAdd | BinOp::SatSub => Some(Arith::Saturating),
+            o => arith_of(o),
+        });
+        let (Some(lhs), Some(rhs), Some(op)) = (b.lhs(), b.rhs(), op) else {
             return false;
         };
         if !crate::tuples::is_tuple(lhs) {
@@ -356,6 +362,7 @@ impl<'a> Checker<'a, '_> {
         }
         let int = |t: &Ty| matches!(t.numeric(), Ty::Int(_) | Ty::IntLit(_));
         if !(int(l) && int(r)) {
+            self.range_bounds_not_integers(b, l, r);
             return;
         }
         if let Err(e @ (ArithError::Mixed { .. } | ArithError::LiteralRange { .. })) =

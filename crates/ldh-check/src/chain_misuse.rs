@@ -141,12 +141,21 @@ impl<'a> Checker<'a, '_> {
     /// the expression walk (tests/depth.rs).
     #[inline(never)]
     pub(crate) fn list_items(&mut self, l: ldh_syntax::ast::ListExpr<'a>, elem: Option<&Ty>) -> Ty {
-        for item in l.items() {
-            let t = match elem {
-                Some(want) => self.expr_expecting(item, want),
-                None => self.expr(item),
-            };
-            self.optional_result(&t, item, Misuse::Element);
+        for (i, item) in l.items().enumerate() {
+            match elem {
+                // Held to the element type as any stored value is: a
+                // literal's range, a narrowing, a mismatch (review rv37
+                // F2: `[1.5, 0]` and `[b, 0]` in a `u8[2]` checked clean).
+                Some(want) => {
+                    let t = self.expr_expecting(item, want);
+                    let at = format!("element {i}");
+                    self.check_value(want, &t, item, "array", &at, item.syntax());
+                }
+                None => {
+                    let t = self.expr(item);
+                    self.optional_result(&t, item, Misuse::Element);
+                }
+            }
         }
         Ty::Unknown
     }
@@ -155,7 +164,7 @@ impl<'a> Checker<'a, '_> {
     /// value used as `misuse` says; whether it was.
     #[inline(never)]
     pub(crate) fn optional_result(&mut self, t: &Ty, e: Expr<'a>, misuse: Misuse<'_>) -> bool {
-        if !is_chained_value(t) {
+        if !is_chained_value(t) || self.holds_ring_result(e) {
             return false;
         }
         let inner = crate::optional_chain::present(t);
@@ -180,6 +189,13 @@ impl<'a> Checker<'a, '_> {
         };
         self.out.diags.push(d);
         true
+    }
+
+    /// Whether `e` is a local holding a ring's `pop` or `top` result, the
+    /// only optional value a local holds (stored_untyped): the flow walk
+    /// judges its reads as it does an optional reference's.
+    fn holds_ring_result(&self, e: Expr<'a>) -> bool {
+        matches!(e, Expr::Name(n) if n.name().is_some_and(|w| self.local(w.text).is_some()))
     }
 
     /// Types condition `e`, refusing a chain's optional value there (`if
@@ -307,7 +323,7 @@ impl<'a> Checker<'a, '_> {
 
     /// The type local `name` takes from initializer `value`, typed `v`:
     /// Unknown after D-OPTIONAL-RESULT when it is a chain's optional value,
-    /// which no local holds. With a written type (`typed`) check_value
+    /// which no local holds (a ring's result it may). With a written type (`typed`) check_value
     /// reports it instead.
     pub(crate) fn stored_untyped(
         &mut self,
@@ -317,6 +333,9 @@ impl<'a> Checker<'a, '_> {
         typed: bool,
     ) -> Ty {
         match (value, name) {
+            // A ring's `pop` or `top` gives a `T?` a local may hold until
+            // it is unwrapped (03 ▸ ring), unlike a chain's value.
+            (Some(e), _) if crate::ring_method::ring_result(e) => v,
             (Some(e), Some(n)) if !typed && self.optional_result(&v, e, Misuse::Stored(n)) => {
                 Ty::Unknown
             }

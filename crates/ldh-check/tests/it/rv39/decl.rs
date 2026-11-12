@@ -36,7 +36,6 @@ fn a_field_default_naming_a_sibling_field() {
 
 /// `pop` on a `u8` local in a body: does the checker refuse it?
 #[test]
-#[ignore = "rv39 F5"]
 fn a_pop_on_a_number_is_refused_in_a_body() {
     let got = codes("var n: u8 = 0\nproc w() {\n  var x: u8 = 1\n  n = x.pop() ?? 0\n}\n");
     assert!(!got.is_empty(), "{got:#?}");

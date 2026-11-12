@@ -64,7 +64,11 @@ impl<'a> Checker<'a, '_> {
     fn is_zero(&self, e: Expr<'a>, t: &Ty) -> bool {
         match t.numeric() {
             Ty::IntLit(v) => *v == 0,
-            Ty::FixedLit => matches!(literal(e, false), Some(Lit::Fixed(0, _))),
+            // A literal `0.0`, or an untyped `let` of one (const_values.rs).
+            Ty::FixedLit => {
+                matches!(literal(e, false), Some(Lit::Fixed(0, _)))
+                    || self.const_value(e) == Some(0)
+            }
             _ => self.const_value(e) == Some(0),
         }
     }
@@ -84,6 +88,10 @@ impl<'a> Checker<'a, '_> {
     #[inline(never)]
     pub(crate) fn checked_shift(&mut self, b: BinExpr<'a>, left: bool, l: &Ty, r: &Ty) -> Ty {
         if self.optional_operand(b, l, r) {
+            return Ty::Unknown;
+        }
+        let op = b.op_token().map_or("", |t| t.text(b.0.source));
+        if self.shift_operands_refused((b.lhs(), l), (b.rhs(), r), op) {
             return Ty::Unknown;
         }
         let refused = self.literal_shifted(b, l, r);
@@ -239,6 +247,74 @@ impl<'a> Checker<'a, '_> {
         self.out.diags.push(d);
     }
 
+    /// D-TYPE-MISMATCH at the first operand of a shift spelled `op` that
+    /// is a known type of no row (04 §6: a shift keeps its left operand's
+    /// type, a number, shifting a fixed-point value's raw bits, and its
+    /// count is an unsigned integer; review rv37 F7: `n << f` and `n << b`
+    /// checked clean, and `n = b << 1` was typed `bool`). A fixed-point count's remedy rounds (question
+    /// 213). Whether one was reported.
+    fn shift_operands_refused(
+        &mut self,
+        (lhs, l): (Option<Expr<'a>>, &Ty),
+        (rhs, r): (Option<Expr<'a>>, &Ty),
+        op: &str,
+    ) -> bool {
+        self.shift_operand_nodes_refused((lhs.map(|e| e.syntax()), l), (rhs, r), op)
+    }
+
+    /// [`Self::shift_operands_refused`] with the left operand a node, a
+    /// compound assignment's place.
+    #[inline(never)]
+    fn shift_operand_nodes_refused(
+        &mut self,
+        (lhs, l): (Option<Node<'a>>, &Ty),
+        (rhs, r): (Option<Expr<'a>>, &Ty),
+        op: &str,
+    ) -> bool {
+        // A fixed-point value shifts its raw bits (04 §6); a fixed-point
+        // literal is literal_shifted's.
+        let shifts = |t: &Ty| {
+            crate::binary::takes_bits(t)
+                || matches!(
+                    t,
+                    Ty::Fx | Ty::Px | Ty::FixedLit | Ty::Optional(_) | Ty::Unit
+                )
+        };
+        if !shifts(l.numeric()) {
+            if let Some(n) = lhs {
+                self.not_an_integer(op, n, l.numeric());
+            }
+            return true;
+        }
+        let (r, Some(count)) = (r.numeric(), rhs) else {
+            return false;
+        };
+        if crate::binary::takes_bits(r) || matches!(r, Ty::Optional(_) | Ty::Unit) {
+            return false;
+        }
+        let got = r.clone().defaulted().to_string();
+        let place = format!("count of {op}");
+        let (start, end) = count.syntax().range();
+        let d = self.diagnostic(
+            Code::TypeMismatch,
+            start,
+            end,
+            &[
+                ("want", "an unsigned integer"),
+                ("place", &place),
+                ("got", &got),
+                ("expr", count.syntax().text()),
+            ],
+        );
+        let d = if matches!(r, Ty::Fx | Ty::Px | Ty::FixedLit) {
+            self.rounded(d, IntTy::U8, r, count)
+        } else {
+            d.with_remedy("write an unsigned integer count")
+        };
+        self.out.diags.push(d);
+        true
+    }
+
     /// The constant checks of compound assignment `a`, `place op= value`,
     /// its place typed `target` and its value `v`.
     #[inline(never)]
@@ -248,6 +324,10 @@ impl<'a> Checker<'a, '_> {
             BinOp::Div | BinOp::Rem => self.divides_by_zero(a.0, Some(value), v),
             BinOp::Shl | BinOp::Shr => {
                 let spelled = if op == BinOp::Shl { "<<=" } else { ">>=" };
+                let place = a.place().map(|p| p.0);
+                if self.shift_operand_nodes_refused((place, target), (Some(value), v), spelled) {
+                    return;
+                }
                 self.shift_count(Width::of(target), op == BinOp::Shl, value, v, a.0, spelled);
             }
             _ => {}

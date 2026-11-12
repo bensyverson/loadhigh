@@ -373,8 +373,8 @@ impl<'a> Checker<'a, '_> {
                     _ => format!("{p} {op_text} {}{note}", whole(&to.to_string())),
                 };
                 let mut d = self.mixed_diagnostic(a.0, (p, place_ty), (e, v.numeric()), &fix);
-                if let (Ty::Int(_), Ty::FixedLit) = (&to, v.numeric()) {
-                    d = d.with_remedy(crate::mismatch::literal_remedy(e));
+                if let (Ty::Int(t), Ty::FixedLit) = (&to, v.numeric()) {
+                    d = d.with_remedy(crate::mismatch::literal_remedy(e, *t));
                 }
                 self.out.diags.push(d);
             }

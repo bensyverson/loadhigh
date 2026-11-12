@@ -9,7 +9,9 @@ use ldh_syntax::TokenKind;
 use ldh_syntax::ast::{Cell, Expr, Item};
 
 use crate::check::{Checker, Owner};
-use crate::ty::{IntTy, Ty};
+use crate::mismatch::Repair;
+use crate::symbols::Def;
+use crate::ty::Ty;
 
 impl<'a> Checker<'a, '_> {
     pub fn table(&mut self, item: &Item<'a>, name: &str) {
@@ -44,43 +46,80 @@ impl<'a> Checker<'a, '_> {
                 let quiet = refused.get(i).copied().unwrap_or(false);
                 let want = columns.get(i).unwrap_or(&Ty::Unknown);
                 self.cell(cell, want, quiet);
-                if let (Ty::Int(t), Some(c)) = (want, names.get(i)) {
-                    self.fixed_cell(cell, *t, c.text, name);
+                if let Some(c) = names.get(i) {
+                    self.typed_cell(cell, want, c.text, name);
                 }
             }
         }
     }
 
     /// D-TYPE-MISMATCH where cell `cell` of column `column` of table
-    /// `table`, an integer `t` column, holds a fixed-point literal (rulings
-    /// ▸ Forty-seventh round 12, question 213); its remedy is an integer.
-    fn fixed_cell(&mut self, cell: Cell<'a>, t: IntTy, column: &str, table: &str) {
-        let mut kinds = cell.0.tokens().map(|k| k.kind);
-        let fixed = matches!(
-            (kinds.next(), kinds.next(), kinds.next()),
-            (Some(TokenKind::Fixed), None, _)
-                | (Some(TokenKind::Minus), Some(TokenKind::Fixed), None)
-        );
-        if !fixed {
+    /// `table`, which expects `want`, holds a value of another type: a
+    /// literal or a top-level `let`'s name, through parentheses. A
+    /// fixed-point one in an integer column is question 213's (rulings ▸
+    /// Forty-seventh round 12), whose remedy for a literal is an integer;
+    /// review rv37 F8 found a named `fx` constant and `(1.5)` unjudged,
+    /// and a `bool` or `text` passed too.
+    #[inline(never)]
+    fn typed_cell(&mut self, cell: Cell<'a>, want: &Ty, column: &str, table: &str) {
+        let Some((at, got)) = self.cell_type(cell) else {
             return;
-        }
-        let text = cell.0.text().trim();
-        let (start, end) = cell.0.range();
-        let (want, place) = (t.to_string(), format!("column {column} of {table}"));
+        };
+        let Some(repair) = self.mismatch(want, &got) else {
+            return;
+        };
+        let text = at.text().trim();
+        let (start, end) = at.range();
+        let (want_text, place) = (want.to_string(), format!("column {column} of {table}"));
+        let got_text = got.clone().defaulted().to_string();
+        let remedy = match (repair, &got) {
+            (Repair::Rounded(t), Ty::FixedLit) => crate::mismatch::literal_remedy(text, t),
+            (Repair::Rounded(t), _) => {
+                format!("write an integer, or declare {text} a {t}: a cell takes no round()")
+            }
+            _ => format!("write a value of {want_text}, or change the column's type"),
+        };
         let d = self
             .diagnostic(
                 Code::TypeMismatch,
                 start,
                 end,
                 &[
-                    ("want", &want),
+                    ("want", &want_text),
                     ("place", &place),
-                    ("got", "fx"),
+                    ("got", &got_text),
                     ("expr", text),
                 ],
             )
-            .with_remedy(crate::mismatch::literal_remedy(text));
+            .with_remedy(remedy);
         self.out.diags.push(d);
+    }
+
+    /// The node and type of the value cell `cell` holds, where the cell is
+    /// a literal, a negated number, or a top-level `let`'s bare name, read
+    /// through one cell in parentheses; None for any other.
+    fn cell_type(&self, cell: Cell<'a>) -> Option<(ldh_syntax::ast::Node<'a>, Ty)> {
+        let inner: Vec<Cell<'a>> = cell.cells().collect();
+        match inner.as_slice() {
+            [one] => return self.cell_type(*one),
+            [] => {}
+            _ => return None,
+        }
+        let text = cell.0.text().trim();
+        let mut kinds = cell.0.tokens().map(|k| k.kind);
+        let ty = match (kinds.next(), kinds.next(), kinds.next()) {
+            (Some(TokenKind::Fixed), None, _)
+            | (Some(TokenKind::Minus), Some(TokenKind::Fixed), None) => Ty::FixedLit,
+            (Some(TokenKind::Int), None, _)
+            | (Some(TokenKind::Minus), Some(TokenKind::Int), None) => {
+                Ty::IntLit(crate::expr::parse_int(text.trim_start_matches('-'))?)
+            }
+            (Some(TokenKind::String), None, _) => Ty::Text,
+            _ if matches!(text, "true" | "false") => Ty::Bool,
+            _ if self.syms.def(text) == Some(Def::Const) => self.const_type(text),
+            _ => return None,
+        };
+        Some((cell.0, ty))
     }
 
     /// A cell where its column expects `want`. Only a `.member` reads it; a

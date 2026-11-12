@@ -183,10 +183,10 @@ impl<'a> Checker<'a, '_> {
     /// first (08 ▸ Style guide 5: it chooses behavior, so it is no fix),
     /// except where `e` may stand only alone, as a proc call does.
     #[inline(never)]
-    fn rounded(&self, d: Diagnostic, t: IntTy, got: &Ty, e: Expr<'a>) -> Diagnostic {
+    pub(crate) fn rounded(&self, d: Diagnostic, t: IntTy, got: &Ty, e: Expr<'a>) -> Diagnostic {
         let text = e.syntax().text();
         if *got == Ty::FixedLit {
-            return d.with_remedy(literal_remedy(text.trim()));
+            return d.with_remedy(literal_remedy(text.trim(), t));
         }
         let fixed = got.to_string();
         if self.stands_alone(e) {
@@ -204,13 +204,23 @@ impl<'a> Checker<'a, '_> {
             format!("({shown})")
         };
         let (start, end) = e.syntax().range();
+        // A parenthesized value's own parentheses are round's: `round(f)`,
+        // not `round((f))`.
+        let round = |v: &str| {
+            if matches!(e, Expr::Paren(_)) {
+                format!("round{v}")
+            } else {
+                format!("round({v})")
+            }
+        };
         d.with_remedy(format!(
-            "write round({shown}) as {t}, or {floor} as {t} to floor"
+            "write {} as {t}, or {floor} as {t} to floor",
+            round(shown)
         ))
         .with_suggestion(
             self.parse.span(start, end),
             text,
-            format!("round({text}) as {t}"),
+            format!("{} as {t}", round(text)),
         )
         .expect("D-TYPE-MISMATCH takes a suggestion")
     }
@@ -258,12 +268,19 @@ impl<'a> Checker<'a, '_> {
     }
 }
 
-/// D-TYPE-MISMATCH's remedy for fixed-point literal `lit` where an integer
-/// is expected: an integer, naming the one `lit` rounds to where `lit` is a
-/// single literal.
-pub(crate) fn literal_remedy(lit: &str) -> String {
+/// D-TYPE-MISMATCH's remedy for fixed-point literal `lit` where integer
+/// type `t` is expected: an integer, naming the one `lit` rounds to where
+/// `lit` is a single literal, or where `t` cannot hold that one, the
+/// nearest it holds (review rv37 F10: `255.5` in a `u8` rounded to 256).
+pub(crate) fn literal_remedy(lit: &str, t: IntTy) -> String {
     match crate::write::rounded_integer(lit) {
-        Some(n) => format!("write an integer: {lit} rounds to {n}"),
+        Some(n) if (t.min()..=t.max()).contains(&n) => {
+            format!("write an integer: {lit} rounds to {n}")
+        }
+        Some(n) => format!(
+            "write an integer {t} holds: {lit} rounds to {n}, beyond {t}; the nearest is {}",
+            n.clamp(t.min(), t.max())
+        ),
         None => "write an integer".to_owned(),
     }
 }

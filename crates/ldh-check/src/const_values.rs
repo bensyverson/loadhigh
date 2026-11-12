@@ -96,6 +96,9 @@ struct Maps<'a> {
     /// `let`'s value has its type, and a fixed-point zero, held as 0, is no
     /// integer literal.
     literal: std::collections::HashSet<&'a str>,
+    /// The untyped `let`s of one fixed-point literal, each that literal at
+    /// each use (question 380 (a); review rv37 F1).
+    fixed: std::collections::HashSet<&'a str>,
 }
 
 impl ConstValues<'_> {
@@ -110,6 +113,12 @@ impl ConstValues<'_> {
             return None;
         }
         self.value(name).filter(|v| v.ty.is_none()).map(|v| v.v)
+    }
+
+    /// Whether `name` is an untyped top-level `let` of one fixed-point
+    /// literal.
+    pub(crate) fn fixed_literal(&self, name: &str) -> bool {
+        self.maps.fixed.contains(name)
     }
 }
 
@@ -328,6 +337,13 @@ pub(crate) fn index(files: &[Parse]) -> ConstValues<'_> {
             }
         }
     }
+    let fixed = lets
+        .iter()
+        .filter(|(name, init)| {
+            !types.contains_key(*name) && matches!(literal(**init, false), Some(Lit::Fixed(..)))
+        })
+        .map(|(name, _)| *name)
+        .collect();
     let literal = lets
         .iter()
         .filter(|(name, init)| {
@@ -336,7 +352,11 @@ pub(crate) fn index(files: &[Parse]) -> ConstValues<'_> {
         .map(|(name, _)| *name)
         .collect();
     ConstValues {
-        maps: Box::new(Maps { values, literal }),
+        maps: Box::new(Maps {
+            values,
+            literal,
+            fixed,
+        }),
     }
 }
 
@@ -348,6 +368,7 @@ impl<'a> Checker<'a, '_> {
     #[inline(never)]
     pub(crate) fn const_type(&self, name: &str) -> Ty {
         match self.syms.global(name) {
+            Some(Ty::Unknown) | None if self.consts.fixed_literal(name) => Ty::FixedLit,
             Some(Ty::Unknown) | None => self.consts.literal(name).map_or(Ty::Unknown, Ty::IntLit),
             Some(t) => t.clone(),
         }

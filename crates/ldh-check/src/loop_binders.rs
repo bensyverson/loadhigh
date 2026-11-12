@@ -14,13 +14,14 @@
 //! whatever the element (question 212). Anything else is untyped: a
 //! fixed-point bound, and a pair's index over a pool, which has none.
 
+use ldh_diag::Code;
 use ldh_syntax::ast::{BinExpr, BinOp, Expr, ForStmt, PatternShape};
 
 use crate::check::{Checker, LocalKind};
 use crate::implicit::single_binder;
 use crate::literal_locals::int_holding;
 use crate::patterns::PatternAt;
-use crate::ty::{Arith, Ty, arith};
+use crate::ty::{Arith, IntTy, Ty, arith};
 
 impl<'a> Checker<'a, '_> {
     /// Checks `for p in e { … }`, binding `p` in the body's scope. Out of
@@ -110,6 +111,42 @@ impl<'a> Checker<'a, '_> {
                 }
             }
             _ => (Ty::Unknown, None),
+        }
+    }
+}
+
+impl<'a> Checker<'a, '_> {
+    /// D-TYPE-MISMATCH at each bound of range `b` that is a known type but
+    /// no integer (review rv37 F5: `0..f`, `0..2.5` and `0..b` checked
+    /// clean); a fixed-point bound's remedy rounds, to the other bound's
+    /// integer type or a `u8` (question 213).
+    #[inline(never)]
+    pub(crate) fn range_bounds_not_integers(&mut self, b: BinExpr<'a>, lo: &Ty, hi: &Ty) {
+        let (lo, hi) = (lo.numeric().clone(), hi.numeric().clone());
+        for (e, t, other) in [(b.lhs(), &lo, &hi), (b.rhs(), &hi, &lo)] {
+            let Some(e) = e else { continue };
+            if matches!(t, Ty::Unknown | Ty::Int(_) | Ty::IntLit(_)) {
+                continue;
+            }
+            let got = t.clone().defaulted().to_string();
+            let (start, end) = e.syntax().range();
+            let d = self.diagnostic(
+                Code::TypeMismatch,
+                start,
+                end,
+                &[
+                    ("want", "an integer"),
+                    ("place", "bound of a range"),
+                    ("got", &got),
+                    ("expr", e.syntax().text()),
+                ],
+            );
+            let d = match (t, other) {
+                (Ty::Fx | Ty::Px | Ty::FixedLit, Ty::Int(to)) => self.rounded(d, *to, t, e),
+                (Ty::Fx | Ty::Px | Ty::FixedLit, _) => self.rounded(d, IntTy::U8, t, e),
+                _ => d.with_remedy("write an integer bound"),
+            };
+            self.out.diags.push(d);
         }
     }
 }

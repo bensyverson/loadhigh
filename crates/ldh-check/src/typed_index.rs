@@ -254,6 +254,7 @@ impl<'a> Checker<'a, '_> {
         place: &str,
     ) {
         self.foreign_index(base_text, t, ix);
+        self.integer_index(base, base_text, t, ix);
         let len = match crate::optional_chain::present(base) {
             Ty::Array(_, Some(len)) => Some(*len),
             // A pool's capacity (rulings ▸ Fifty-first round 11; design ▸ P4).
@@ -275,6 +276,24 @@ impl<'a> Checker<'a, '_> {
         // The value, not the text, which may be `0x10` or `2 + 2`; the
         // place quotes the source.
         self.range(ix.syntax(), &x.to_string(), &ty, *len, place);
+    }
+
+    /// D-TYPE-MISMATCH where index `ix`, of type `t`, subscripting array or
+    /// ring `base` (written `base_text`), is a known type but no integer
+    /// (review rv37 F6: `a[f]` and `a[1.5]` checked clean): an index is
+    /// an integer place, a fixed-point one's remedy rounding (question 213).
+    #[inline(never)]
+    fn integer_index(&mut self, base: &Ty, base_text: &str, t: &Ty, ix: Expr<'a>) {
+        let it = match crate::optional_chain::present(base) {
+            Ty::Array(_, Some(n)) => crate::array_types::index_int(*n),
+            Ty::Array(..) | Ty::Ring(..) => crate::ty::IntTy::U8,
+            _ => return,
+        };
+        if matches!(t, Ty::Index(..) | Ty::Row(..)) {
+            return;
+        }
+        let place = format!("an index of {}", base_text.trim());
+        self.check_mismatch(&Ty::Int(it), t, ix, &place);
     }
 
     /// D-TYPE-MISMATCH where index `ix`, of type `t`, is another array's

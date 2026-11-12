@@ -1,6 +1,5 @@
 //! Review rv37's probes of commit 22bef4f (question 213: a fixed-point value
 //! in an integer place; question 368 (a): an operator on a pair with no
-//! row; ldh-diag's suggestions). A probe marked `#[ignore = "rv37 F<n>"]`
 //! asserts the behavior the rulings call for and fails today; the rest pin
 //! what was checked and found sound.
 
@@ -49,7 +48,6 @@ fn assert_clean(src: &str) {
 // ---- F1: an untyped top-level `let` of a fixed-point literal is Unknown ----
 
 #[test]
-#[ignore = "rv37 F1"]
 fn f1_an_untyped_fixed_let_assigned_to_a_u8() {
     assert_refused(&format!(
         "{DECLS}let HALF = 1.5\nproc go() {{\n  n = HALF\n}}\n"
@@ -57,7 +55,6 @@ fn f1_an_untyped_fixed_let_assigned_to_a_u8() {
 }
 
 #[test]
-#[ignore = "rv37 F1"]
 fn f1_an_untyped_fixed_let_as_an_argument_default_and_return() {
     assert_refused(&format!(
         "{DECLS}let HALF = 1.5\nproc take(a: u8) {{ n = a }}\nproc go() {{\n  take(HALF)\n}}\n"
@@ -76,7 +73,6 @@ fn f1_an_untyped_fixed_let_as_an_argument_default_and_return() {
 // ---- F2: an array literal's elements ----
 
 #[test]
-#[ignore = "rv37 F2"]
 fn f2_a_fixed_element_of_an_integer_array_literal() {
     assert_refused(&in_proc("  let a: u8[2] = [f, 0]\n  n = a[0]\n"));
     assert_refused(&in_proc("  let a: u8[2] = [1.5, 0]\n  n = a[0]\n"));
@@ -86,7 +82,6 @@ fn f2_a_fixed_element_of_an_integer_array_literal() {
 // ---- F3: a ring's push and its results ----
 
 #[test]
-#[ignore = "rv37 F3"]
 fn f3_a_fixed_value_pushed_onto_an_integer_ring() {
     assert_refused(&format!(
         "{DECLS}var h: ring<u8, 4>\nproc go() {{\n  h.push(f)\n}}\n"
@@ -97,7 +92,6 @@ fn f3_a_fixed_value_pushed_onto_an_integer_ring() {
 }
 
 #[test]
-#[ignore = "rv37 F3"]
 fn f3_a_fixed_ring_result_into_a_u8() {
     assert_refused(&format!(
         "{DECLS}var h: ring<fx, 4>\nproc go() {{\n  let v = h.pop() else {{ return }}\n  n = v\n}}\n"
@@ -107,7 +101,6 @@ fn f3_a_fixed_ring_result_into_a_u8() {
 // ---- F4: a callable parameter's default ----
 
 #[test]
-#[ignore = "rv37 F4"]
 fn f4_a_fixed_default_of_an_integer_parameter() {
     assert_refused(&format!(
         "{DECLS}proc take(a: u8 = 1.5) {{ n = a }}\nproc go() {{ take() }}\n"
@@ -126,7 +119,6 @@ fn a_fixed_record_field_default_is_refused() {
 // ---- F5: a range bound ----
 
 #[test]
-#[ignore = "rv37 F5"]
 fn f5_a_fixed_range_bound() {
     assert_refused(&in_proc("  for i in 0..f {\n    n = i\n  }\n"));
     assert_refused(&in_proc("  for i in 0..2.5 {\n    n = i\n  }\n"));
@@ -136,7 +128,6 @@ fn f5_a_fixed_range_bound() {
 // ---- F6: an index ----
 
 #[test]
-#[ignore = "rv37 F6"]
 fn f6_a_fixed_index() {
     assert_refused(&in_proc("  let a: u8[2] = [0, 0]\n  n = a[f]\n"));
     assert_refused(&in_proc("  let a: u8[2] = [0, 0]\n  n = a[1.5]\n"));
@@ -145,7 +136,6 @@ fn f6_a_fixed_index() {
 // ---- F7: shifts escape both rules ----
 
 #[test]
-#[ignore = "rv37 F7"]
 fn f7_a_fixed_shift_count() {
     assert_refused(&in_proc("  n = n << f\n"));
     assert_refused(&in_proc("  n <<= f\n"));
@@ -153,17 +143,29 @@ fn f7_a_fixed_shift_count() {
 }
 
 #[test]
-#[ignore = "rv37 F7"]
 fn f7_a_shift_on_a_pair_with_no_row() {
     assert_refused(&in_proc("  n = n << b\n"));
     assert_refused(&in_proc("  n = n >> t\n"));
-    assert_refused(&in_proc("  f = f << 1\n"));
+    // Refused at the operand, not converted whole: `(b << 1) as u8` was a fix.
+    let ds = checked(&in_proc("  n = b << 1\n"));
+    assert_eq!(ds.len(), 1, "{ds:#?}");
+    assert!(
+        ds[0].fixes.is_empty() && ds[0].message.contains("operand of <<"),
+        "{ds:#?}"
+    );
+}
+
+/// rv37 F7 listed `f = f << 1` among the pairs with no row, but 04 §6
+/// gives a shift of a fixed-point value its raw bits (`fx` 16, `px` 24),
+/// so it stays legal (leaf `L9qshO`).
+#[test]
+fn a_shift_of_a_fixed_point_value_shifts_its_raw_bits() {
+    assert_clean(&in_proc("  f = f << 1\n"));
 }
 
 // ---- F8: a fixed-point name in a table cell ----
 
 #[test]
-#[ignore = "rv37 F8"]
 fn f8_a_fixed_name_or_parenthesized_literal_in_an_integer_column() {
     let r = "record R { n: u8 }\n";
     assert_refused(&format!(
@@ -175,7 +177,6 @@ fn f8_a_fixed_name_or_parenthesized_literal_in_an_integer_column() {
 // ---- F9: `==` and `!=` are not judged at all ----
 
 #[test]
-#[ignore = "rv37 F9"]
 fn f9_an_equality_with_no_row() {
     assert_refused(&in_proc("  let r: bool = b == 1\n  n = 0\n"));
     assert_refused(&in_proc("  let r: bool = m == 1\n  n = 0\n"));
@@ -187,7 +188,6 @@ fn f9_an_equality_with_no_row() {
 
 /// The remedy's integer, written in, checks clean.
 #[test]
-#[ignore = "rv37 F10"]
 fn f10_the_literal_remedy_names_an_integer_the_type_holds() {
     for (lit, ty) in [("255.5", "u8"), ("-0.5", "u8"), ("127.5", "i8")] {
         let src = in_proc(&format!("  let k: {ty} = {lit}\n  n = 0\n"));
@@ -202,7 +202,6 @@ fn f10_the_literal_remedy_names_an_integer_the_type_holds() {
 // ---- F11: `wait` of a fixed-point count gets the generic remedy ----
 
 #[test]
-#[ignore = "rv37 F11"]
 fn f11_wait_of_a_fixed_count_names_rounding() {
     let src = format!("{DECLS}task go() {{\n  wait f\n}}\n");
     let ds = checked(&src);

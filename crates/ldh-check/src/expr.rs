@@ -368,19 +368,7 @@ impl<'a> Checker<'a, '_> {
                 return Ty::Unknown;
             }
             (None, Some(Expr::Name(n))) => n.name(),
-            (None, Some(e)) => {
-                self.ring_method_expr(e);
-                if let Expr::Field(f) = e
-                    && let Some(Expr::Name(n)) = f.base()
-                {
-                    if self.local(n.name().map_or("", |w| w.text)).is_none() {
-                        self.def_name(n);
-                    }
-                } else {
-                    self.expr(e);
-                }
-                return Ty::Unknown;
-            }
+            (None, Some(e)) => return self.method_call(e),
             _ => None,
         };
         let Some(name) = name else {

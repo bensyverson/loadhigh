@@ -95,6 +95,31 @@ impl<'a> Checker<'a, '_> {
                     .with_remedy("write a count of 1 or more");
                 self.out.diags.push(d);
             }
+            // A fixed-point count names rounding as any integer place
+            // does (question 213; review rv37 F11): to a `u8` from an
+            // `fx`, a `u16` from a `px`, which hold their whole parts.
+            fixed @ (Ty::Fx | Ty::Px | Ty::FixedLit) => {
+                let to = if *fixed == Ty::Px {
+                    IntTy::U16
+                } else {
+                    IntTy::U8
+                };
+                let got = fixed.clone().defaulted().to_string();
+                let (start, end) = e.syntax().range();
+                let d = self.diagnostic(
+                    Code::TypeMismatch,
+                    start,
+                    end,
+                    &[
+                        ("want", "an unsigned integer"),
+                        ("place", "count of wait"),
+                        ("got", &got),
+                        ("expr", e.syntax().text()),
+                    ],
+                );
+                let d = self.rounded(d, to, fixed, e);
+                self.out.diags.push(d);
+            }
             other => {
                 let got = other.clone().defaulted().to_string();
                 self.report_at(

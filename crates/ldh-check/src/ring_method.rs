@@ -16,6 +16,16 @@ use crate::ty::Ty;
 pub const RING_WRITES: &[&str] = &["push", "pop", "clear"];
 pub const RING_READS: &[&str] = &["size", "top"];
 
+/// Whether `e` is a call of a ring's `pop` or `top`, whose `T?` a local
+/// may hold (03 ▸ ring).
+pub(crate) fn ring_result(e: Expr<'_>) -> bool {
+    let Expr::Call(c) = e else { return false };
+    let Some(Expr::Field(f)) = c.callee() else {
+        return false;
+    };
+    f.name().is_some_and(|m| matches!(m.text, "pop" | "top"))
+}
+
 /// One step of a receiver path: a field, or an element.
 enum Seg<'s> {
     Field(&'s str),
@@ -108,11 +118,15 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// Method-call callee `callee`, `recv.method` in an expression: checks
-    /// a ring write through a read-only parameter.
-    pub fn ring_method_expr(&mut self, callee: Expr<'a>) {
-        let Expr::Field(f) = callee else { return };
+    /// a ring write through a read-only parameter, and gives a ring
+    /// method's result type (03 ▸ ring: `pop` and `top` give `T?`, `push`
+    /// and `clear` no value; leaf `3gw6qr`), Unknown for any other.
+    pub fn ring_method_expr(&mut self, callee: Expr<'a>) -> Ty {
+        let Expr::Field(f) = callee else {
+            return Ty::Unknown;
+        };
         let (Some(m), Some(recv)) = (f.name(), f.base()) else {
-            return;
+            return Ty::Unknown;
         };
         if let Expr::Name(n) = recv
             && let Some(name) = n.name()
@@ -125,34 +139,83 @@ impl<'a> Checker<'a, '_> {
             e = match e {
                 Expr::Field(x) => {
                     steps.push(Seg::Field(x.name().map_or("", |n| n.text)));
-                    let Some(b) = x.base() else { return };
+                    let Some(b) = x.base() else {
+                        return Ty::Unknown;
+                    };
                     b
                 }
                 Expr::Index(x) => {
                     steps.push(Seg::Index);
-                    let Some(b) = x.base() else { return };
+                    let Some(b) = x.base() else {
+                        return Ty::Unknown;
+                    };
                     b
                 }
                 Expr::Paren(x) => {
-                    let Some(b) = x.inner() else { return };
+                    let Some(b) = x.inner() else {
+                        return Ty::Unknown;
+                    };
                     b
                 }
                 Expr::Name(n) => match n.name() {
                     Some(name) => break name,
-                    None => return,
+                    None => return Ty::Unknown,
                 },
-                _ => return,
+                _ => return Ty::Unknown,
             };
         };
         steps.reverse();
         self.ring_write(base, &steps, m.text, recv.syntax(), recv.syntax().text());
+        match (self.receiver_type(base.text, &steps), m.text) {
+            (Some(Ty::Ring(elem, _)), "pop" | "top") => Ty::Optional(elem),
+            (Some(Ty::Ring(..)), "push" | "clear") => Ty::Unit,
+            _ => Ty::Unknown,
+        }
+    }
+
+    /// A call whose callee `e` is no bare name, `recv.method(…)` in an
+    /// expression: its receiver resolved, its type a ring method's result.
+    /// Out of line, so `Checker::call`'s frame stays small (tests/depth.rs).
+    #[inline(never)]
+    pub(crate) fn method_call(&mut self, e: Expr<'a>) -> Ty {
+        let result = self.ring_method_expr(e);
+        if let Expr::Field(f) = e
+            && let Some(Expr::Name(n)) = f.base()
+        {
+            if self.local(n.name().map_or("", |w| w.text)).is_none() {
+                self.def_name(n);
+            }
+        } else {
+            self.expr(e);
+        }
+        result
+    }
+
+    /// The type of the path `base` then `steps` where the check stands,
+    /// `base` a local, a field of the owner or a global; None for another.
+    fn receiver_type(&self, base: &str, steps: &[Seg<'_>]) -> Option<Ty> {
+        let mut ty = self
+            .local(base)
+            .map(|l| l.ty.clone())
+            .or_else(|| self.owner_field(base))
+            .or_else(|| self.syms.global(base).cloned())?;
+        for s in steps {
+            ty = match s {
+                Seg::Field(f) => self.member_type(&ty, f),
+                Seg::Index => match ty {
+                    Ty::Array(t, _) | Ty::Ring(t, _) => *t,
+                    _ => Ty::Unknown,
+                },
+            };
+        }
+        Some(ty)
     }
 
     /// Call statement `c`, when it is `r.push(.Move)` on a ring of a union:
     /// the argument is checked as a value of the ring's element type, so a
     /// bare payload variant is D-ARG-COUNT as `r.push(Act.Move)` is (review
-    /// rv11 L5). Only that rule: push's argument is otherwise typed with no
-    /// expected type. A statement's, since push gives no value; run from
+    /// rv11 L5); any other argument is held to the element type as a stored
+    /// value is. A statement's, since push gives no value; run from
     /// `stmt`, not `call`, whose frame a chain of nested calls repeats
     /// (tests/depth.rs).
     pub fn pushed_variant(&mut self, c: CallStmt<'a>) {
@@ -166,30 +229,28 @@ impl<'a> Checker<'a, '_> {
         }
         let steps = steps_of(recv);
         let args: Vec<Arg<'a>> = c.args().collect();
-        let Some(mut ty) = self
-            .local(base.text)
-            .map(|l| l.ty.clone())
-            .or_else(|| self.owner_field(base.text))
-            .or_else(|| self.syms.global(base.text).cloned())
-        else {
+        let Some(Ty::Ring(elem, _)) = self.receiver_type(base.text, &steps) else {
             return;
         };
-        for s in steps {
-            ty = match s {
-                Seg::Field(f) => self.member_type(&ty, f),
-                Seg::Index => match ty {
-                    Ty::Array(t, _) | Ty::Ring(t, _) => *t,
-                    _ => Ty::Unknown,
-                },
-            };
+        let [arg] = args.as_slice() else { return };
+        let Some(value) = arg.value() else { return };
+        if let Expr::Member(v) = value {
+            if let Some(name) = v.name() {
+                self.bare_variant_value(v.syntax(), &elem, name);
+            }
+            return;
         }
-        let Ty::Ring(elem, _) = ty else { return };
-        if let [arg] = args.as_slice()
-            && let Some(Expr::Member(v)) = arg.value()
-            && let Some(name) = v.name()
-        {
-            self.bare_variant_value(v.syntax(), &elem, name);
-        }
+        // Held to the element type as any stored value is (review rv37
+        // F3: `h.push(1.5)` on a `ring<u8, 4>` checked clean).
+        let key = self.key(value.syntax());
+        let got = self
+            .out
+            .expr_types
+            .get(&key)
+            .cloned()
+            .unwrap_or(Ty::Unknown);
+        let place = p.0.text().trim().to_owned();
+        self.check_value(&elem, &got, value, "argument of", &place, value.syntax());
     }
 
     /// Method `m` of the path `base` then `steps`, at `at` (whose source,

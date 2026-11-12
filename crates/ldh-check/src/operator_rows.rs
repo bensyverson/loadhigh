@@ -6,10 +6,13 @@
 //! bitwise operator's integers, an optional, a tuple), are left alone, and
 //! so are two pairs the survey put to Ben: a `v2`, `vel2` or `Dir` with a
 //! `Dir` under `+` or `-`, a `v2` sum with a unit `v2` (rulings ▸
-//! Fifty-third round 1, question 407 (a); ty.rs ▸ arith types it), and an
-//! equality of two values of another kind (a frame with a frame; round 2,
-//! question 408 (a)), since `==` and `!=` are judged here only through
-//! their ordering siblings.
+//! Fifty-third round 1, question 407 (a); ty.rs ▸ arith types it). `==`
+//! and `!=` on two types with no row (`b == 1`, `m == 1`, `b != f`) are
+//! refused too, naming both types (rulings ▸ Fifty-third round 3; review
+//! rv37 F9); equality of one type stays legal (question 408), and so do
+//! two actor references and two vectors; two frames, tiles or rows of two
+//! assets are compared_operands' (binary.rs), and a union D-UNION-EQUALITY's
+//! (question 419).
 
 use ldh_diag::Code;
 use ldh_syntax::ast::Node;
@@ -23,6 +26,15 @@ fn number(t: &Ty) -> bool {
         t.numeric(),
         Ty::Int(_) | Ty::IntLit(_) | Ty::FixedLit | Ty::Fx | Ty::Px
     )
+}
+
+/// Whether `a == b` has no row: two types, neither left to another rule.
+fn unequal(a: &Ty, b: &Ty) -> bool {
+    let elsewhere = |t: &Ty| matches!(t, Ty::Union(_) | Ty::Frame(_) | Ty::Anim(_) | Ty::Tile(_));
+    if a == b || elsewhere(a) || elsewhere(b) {
+        return false;
+    }
+    !(a.is_actor_ref() && b.is_actor_ref())
 }
 
 fn vector(t: &Ty) -> bool {
@@ -44,11 +56,14 @@ fn judged(t: &Ty) -> bool {
 /// [`Arith::Compare`]. Bitwise operators are not asked: their operands
 /// are refused as no integers (binary.rs ▸ integer_operands).
 pub(crate) fn unlisted(op: Arith, ordering: bool, a: &Ty, b: &Ty) -> bool {
-    if !judged(a) || !judged(b) || (op == Arith::Compare && !ordering) {
+    if !judged(a) || !judged(b) {
         return false;
     }
     if number(a) && number(b) {
         return false;
+    }
+    if op == Arith::Compare && !ordering {
+        return unequal(a, b);
     }
     let plain = matches!(op, Arith::Add | Arith::Sub | Arith::Mul | Arith::Div);
     match (vector(a), vector(b), dir(a), dir(b)) {
@@ -88,6 +103,9 @@ impl<'a> Checker<'a, '_> {
         if !unlisted(op, ordering, a, b) {
             return false;
         }
+        if op == Arith::Compare && !ordering {
+            return self.unequal_types(op_text, (ln, a), (rn, b));
+        }
         let (wrong, got) = if number(a) { (rn, b) } else { (ln, a) };
         let Some(n) = wrong else {
             return false;
@@ -96,6 +114,13 @@ impl<'a> Checker<'a, '_> {
         let (at, bt) = (shown(a), shown(b));
         let remedy = if ordering && a == b {
             format!("{at} takes == and != only")
+        } else if let (true, true, Arith::Div, Some(l), Some(r)) = (number(a), dir(b), op, ln, rn) {
+            // `2 / d`: the direction is scaled, `d / 2` (review rv37).
+            format!(
+                "{op_text} takes no {at} with {bt}: scale the direction, {} / {}",
+                r.text().trim(),
+                l.text().trim()
+            )
         } else if [a, b].iter().any(|t| vector(t) || dir(t)) && !(dir(a) || dir(b)) {
             format!(
                 "{op_text} takes no {at} with {bt}: a vector takes + and - with a vector, \
@@ -120,6 +145,42 @@ impl<'a> Checker<'a, '_> {
                 ],
             )
             .with_remedy(remedy);
+        self.out.diags.push(d);
+        true
+    }
+
+    /// D-TYPE-MISMATCH at the right operand of `a == b` (or `!=`, spelled
+    /// `op_text`) on two types with no row, naming both. True when
+    /// reported.
+    #[inline(never)]
+    fn unequal_types(
+        &mut self,
+        op_text: &str,
+        (ln, a): (Option<Node<'a>>, &Ty),
+        (rn, b): (Option<Node<'a>>, &Ty),
+    ) -> bool {
+        let Some(n) = rn.or(ln) else {
+            return false;
+        };
+        let shown = |t: &Ty| t.clone().defaulted().numeric().to_string();
+        let (at, bt) = (shown(a), shown(b));
+        let place = format!("operand of {op_text}");
+        let (start, end) = n.range();
+        let d = self
+            .diagnostic(
+                Code::TypeMismatch,
+                start,
+                end,
+                &[
+                    ("want", &at),
+                    ("place", &place),
+                    ("got", &bt),
+                    ("expr", n.text().trim()),
+                ],
+            )
+            .with_remedy(format!(
+                "{op_text} takes no {at} with {bt}: compare two values of one type"
+            ));
         self.out.diags.push(d);
         true
     }

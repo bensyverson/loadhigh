@@ -121,7 +121,6 @@ fn f1_a_fixed_point_literal_past_fx_in_literal_arithmetic_does_not_stop() {
 /// does for `+`, `+%` and `-%`, and on the right of `+|`). The fix is
 /// likely ldh-check's.
 #[test]
-#[ignore = "rv38 F2"]
 fn f2_a_tuple_before_a_vector_under_a_saturating_operator_runs() {
     for (stmts, name, want) in [
         ("v = (1, 1);;v = (2, 2) +| v", "v.x", 768),

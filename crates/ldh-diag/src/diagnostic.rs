@@ -209,7 +209,7 @@ impl Diagnostic {
         debug_assert!(
             (self.fixes.is_empty() && self.suggestions.is_empty())
                 || self.code.fixability() != Fixability::Never,
-            "{} is never fixable, but carries a fix",
+            "{} is never fixable, but carries a fix or a suggestion",
             self.code.name()
         );
     }

@@ -262,9 +262,9 @@ impl<'a> Checker<'a, '_> {
             .filter(|n| n.text != "_")
             .collect();
         self.names_twice(&params, &format!("the parameters of {word} {name}"));
-        for p in c.params() {
+        let types = self.param_defaults(c);
+        for (p, ty) in c.params().zip(types) {
             let Some(pname) = p.name() else { continue };
-            let ty = p.ty().map_or(Ty::Unknown, |t| self.resolve_type(t));
             if p.is_inout() && def == Def::Task {
                 let tytext = p.ty().map_or("", |t| t.syntax().text());
                 self.report_at(
@@ -330,6 +330,24 @@ impl<'a> Checker<'a, '_> {
                 }
             }
         }
+    }
+
+    /// Each parameter's type, after its default, if any, is typed against
+    /// it as a record field's default is (leaf `3gw6qr`; review rv37 F4:
+    /// `proc f(k: u8 = nosuch + true)` checked clean). A default is an
+    /// argument of every call that leaves it out (04 ▸ 3), so it is checked
+    /// before any parameter is in scope.
+    fn param_defaults(&mut self, c: ldh_syntax::ast::Callable<'a>) -> Vec<Ty> {
+        let mut types = Vec::new();
+        for p in c.params() {
+            let ty = p.ty().map_or(Ty::Unknown, |t| self.resolve_type(t));
+            if let (Some(d), Some(n)) = (p.default(), p.name()) {
+                let v = self.expr_expecting(d, &ty);
+                self.check_value(&ty, &v, d, "parameter", n.text, p.syntax());
+            }
+            types.push(ty);
+        }
+        types
     }
 
     /// A record field's default, typed against its field as an actor's or
