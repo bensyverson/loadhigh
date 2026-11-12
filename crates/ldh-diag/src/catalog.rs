@@ -734,8 +734,8 @@ catalog! {
     WidenedLocal = "W-WIDENED-LOCAL", Always,
         "{name} is inferred as {ty}, not the {own} its literals give, because of {cause} at :{line}",
         "write the type: {example} (ldh fix writes it)",
-        [("name", "k"), ("ty", "i8"), ("own", "u8"), ("cause", "k = k - 1"), ("line", "5"),
-         ("example", "var k: i8 = 0")];
+        [("name", "c"), ("ty", "u16"), ("own", "u8"), ("cause", "c = w"), ("line", "3"),
+         ("example", "var c: u16 = 0")];
 
     VarNeverMutated = "L-VAR-NEVER-MUTATED", Always,
         "var {name} is never written after its initializer",

@@ -1,5 +1,6 @@
 mod debug_checks;
 mod fiftieth;
+mod long_runs;
 mod overflow;
 mod race;
 mod round51_chains;

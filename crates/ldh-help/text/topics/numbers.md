@@ -1,25 +1,30 @@
 # Arithmetic, rounding, wrapping and as
 
-Both sides of + - * / % meet in a common type, and the result has it.
+Two numbers that meet in + - * / % are one type, and the result has that
+type. A bare literal takes the other side's type. Two types are refused,
+and the remedy writes the cast; nothing widens on its own.
 
-  u8 + u16                 u16: the wider of the same signedness
-  u8 + i8                  i16: the smallest signed type that holds both
-  u8 - u8                  i16: subtracting unsigned values goes signed
-  u8 * u8                  u16: multiplying goes one width up
-  i8 with fx               fx;  u8 or wider with fx is refused
-  u8, i8, i16 with px      px;  u16, u32, i32 with px are refused
+  u8 - u8                  u8:  3 - 9 stops ldh run; hp -| d stops at 0
+  u8 * u8                  u8:  20 * 20 stops ldh run; cast first
+  u8 + u16                 refused: a + (b as u16)
+  u8 + i8                  refused: (a as i16) + (b as i16)
+  w + 256, w a u8          refused: 256 does not fit u8
+  u8 < i8, i8 == u8        compared by value: -1 < 200 is true
+  an integer with fx, px   refused: (n as fx) * speed, pos.x += vx as px
   fx with px               px:  pos.x + vel.x
   v2 + vel2                v2:  pos += vel, each part on its own
-  v2 * s, v2 / s, Dir * s  v2:  each part by the row above (vel2 stays vel2)
+  v2 * s, v2 / s, Dir * s  v2:  s a literal, fx or px; d * (n as px)
 
-Write narrowing out: hp = max(0, hp - d) as u8. as is checked when the
+An integer + - or * whose result does not fit its type stops the game in
+ldh run with a debug check; the ROM keeps the low bits (it wraps). +% -%
+*% (and +%=, -%=, *%=) say a wrap is meant and are never checked: seed =
+seed *% 5 +% 1. +| and -| (and +|=, -|=) stop at the type's ends: lives
+-|= 1 stops at 0. x op= e is x = x op e, so in hp -= d, d is a u8 too.
+
+Write narrowing out: hp = min(total, 255) as u8. as is checked when the
 game runs in ldh run (it stops when the value does not fit); as! wraps on
 purpose and is never checked. -a on an unsigned a is refused; write
--(a as i16). Convert an integer for fx yourself: (n as fx).
-
-x op= e works in x's type, so hp -= d stays u8. Plain arithmetic wraps;
-+% -% *% (and +%=, -%=, *%=) say a wrap is meant: seed = seed *% 5 +% 1.
-+| and -| (and +|=, -|=) stop at the type's ends: lives -|= 1 stops at 0.
+-(a as i16).
 
 Rounding: / truncates toward zero, and % takes the dividend's sign. fx and
 px products, and as from fx or px to an integer, round down (floor).
@@ -29,17 +34,18 @@ number of 256ths is rounded to the nearest and warned about. Dividing by a
 constant 0 is refused, and so is a constant shift count at or past the
 width (hp << 8 on a u8): a shift never masks its count.
 
-  min max clamp            in the common type;  abs keeps its type
+  min max clamp            one type, as for +;  abs keeps its type
   sign(x)                  an i8: -1, 0 or 1
   rand(1, 6)               1 to 6, both ends included; a proc-like call
   rng bag seeded 7         a named stream: bag.rand(0, 3); never seed 0
   sin(t, period), aim(from, to, speed, dirs)   read tables
   angle_of(v), rotated(v, by)   an angle is a u8, 256 to a turn
 
-Traps: hp -= 2 can step over zero and wrap; test first or use -|=. 0.1 is not
-exact in 256ths and warns: ldh fix writes the exact value. u32 with a
-signed type wraps as i32 and warns. var k = 0 then k = k - 1 makes k an
-i8, and warns: ldh fix writes var k: i8 = 0.
+Traps: hp -= 2 can step over zero, which stops ldh run; test first or use
+-|=. max(0, hp - d) clamps nothing: hp - d is a u8. 0.1 is not exact in
+256ths and warns: ldh fix writes the exact value. var k = 0 is a u8, so
+k -= 1 stops. var c = 0 then c = w, a u16, makes c a u16, and warns: ldh
+fix writes var c: u16 = 0.
 
 ```ldh
 game Numbers { target: dmg, edition: 1 }

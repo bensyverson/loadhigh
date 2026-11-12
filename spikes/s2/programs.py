@@ -123,10 +123,10 @@ EVENT = {
     "scenes": {"Ev": {
         "fields": [("a", "u8", 0), ("b", "u8", 0), ("snap", "u8", 0), ("n", "u8", 0)],
         "handlers": [
-            {"on": ("press", "a"), "body": [("set", "a", "+=", "1"), ("emit", "ping"), ("set", "a", "+=", "10")]},
+            {"on": ("press", "a"), "body": [("set", "a", "+%=", "1"), ("emit", "ping"), ("set", "a", "+%=", "10")]},
             {"on": ("every",), "body": [("set", "snap", "=", "b")]},
             {"on": ("event", "ping"), "body": [
-                ("set", "b", "=", "a"), ("wait", 3), ("set", "b", "+=", "100"), ("set", "n", "+=", "1")]},
+                ("set", "b", "=", "a"), ("wait", 3), ("set", "b", "+%=", "100"), ("set", "n", "+=", "1")]},
         ],
         "main": [("loop", [("yield",)])]}},
 }
@@ -284,12 +284,12 @@ R13_WALK = {
 #   var pre, mb, ma, post, pt, s, pg: u8 = 0
 #   scene S { on press b { emit ping }
 #             main { spawn Pre; spawn Mid; spawn Post; loop { yield } } }
-#   actor Pre  { every frame { pre += 1 }  on ping { pg += 1 } }
-#   actor Mid  { every frame { mb += 1 }
+#   actor Pre  { every frame { pre +%= 1 }  on ping { pg +%= 1 } }
+#   actor Mid  { every frame { mb +%= 1 }
 #                on press a { suspend others { s += 1; emit ping; wait 3; emit ping; s += 1 } }
-#                every frame { ma += 1 } }
-#   actor Post { every frame { post += 1 }  on ping { pg += 10 }
-#                main { loop { wait 2; pt += 1 } } }
+#                every frame { ma +%= 1 } }
+#   actor Post { every frame { post +%= 1 }  on ping { pg +%= 10 }
+#                main { loop { wait 2; pt +%= 1 } } }
 #
 # r19-susp: A at 5 suspends from Mid's statement, so Mid's later handler and
 # Post are frozen in tick 5 itself; the body ends in Mid's turn at 8, so Mid's
@@ -302,20 +302,20 @@ R19_SUSP = {
              ("pt", "u8", 0), ("s", "u8", 0), ("pg", "u8", 0)],
     "actors": {
         "Pre": {"size": (8, 8), "fields": [], "main": None, "handlers": [
-            {"on": ("every",), "body": [("set", "pre", "+=", "1")]},
-            {"on": ("event", "ping"), "body": [("set", "pg", "+=", "1")]},
+            {"on": ("every",), "body": [("set", "pre", "+%=", "1")]},
+            {"on": ("event", "ping"), "body": [("set", "pg", "+%=", "1")]},
         ]},
         "Mid": {"size": (8, 8), "fields": [], "main": None, "handlers": [
-            {"on": ("every",), "body": [("set", "mb", "+=", "1")]},
+            {"on": ("every",), "body": [("set", "mb", "+%=", "1")]},
             {"on": ("press", "a"), "body": [("suspend", [
                 ("set", "s", "+=", "1"), ("emit", "ping"), ("wait", 3), ("emit", "ping"),
                 ("set", "s", "+=", "1")])]},
-            {"on": ("every",), "body": [("set", "ma", "+=", "1")]},
+            {"on": ("every",), "body": [("set", "ma", "+%=", "1")]},
         ]},
         "Post": {"size": (8, 8), "fields": [],
-                 "main": [("loop", [("wait", 2), ("set", "pt", "+=", "1")])], "handlers": [
-            {"on": ("every",), "body": [("set", "post", "+=", "1")]},
-            {"on": ("event", "ping"), "body": [("set", "pg", "+=", "10")]},
+                 "main": [("loop", [("wait", 2), ("set", "pt", "+%=", "1")])], "handlers": [
+            {"on": ("every",), "body": [("set", "post", "+%=", "1")]},
+            {"on": ("event", "ping"), "body": [("set", "pg", "+%=", "10")]},
         ]},
     },
     "scenes": {"S": {
@@ -413,7 +413,7 @@ R19_PRESS = {
 #   var gy, gw, gp, c: u8 = 0
 #   scene F { on press a { emit go; suspend others { yield } }
 #             main { spawn Late; loop { yield } } }
-#   actor Late { every frame { c += 1 }
+#   actor Late { every frame { c +%= 1 }
 #                on go { yield; gy += 1 }
 #                on go { wait 2; gw += 1 }
 #                on go { wait press b; gp += 1 } }
@@ -428,7 +428,7 @@ R19_FREEZE = {
     "vars": [("gy", "u8", 0), ("gw", "u8", 0), ("gp", "u8", 0), ("c", "u8", 0)],
     "actors": {
         "Late": {"size": (8, 8), "fields": [], "main": None, "handlers": [
-            {"on": ("every",), "body": [("set", "c", "+=", "1")]},
+            {"on": ("every",), "body": [("set", "c", "+%=", "1")]},
             {"on": ("event", "go"), "body": [("yield",), ("set", "gy", "+=", "1")]},
             {"on": ("event", "go"), "body": [("wait", 2), ("set", "gw", "+=", "1")]},
             {"on": ("event", "go"), "body": [("press", "b"), ("set", "gp", "+=", "1")]},

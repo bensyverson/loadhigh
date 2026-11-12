@@ -23,10 +23,11 @@ A full pool drops a spawn without a word
   Docs     ldh help actors
   Demo     below: Play's on press a
 
-A u8 steps over zero and wraps
-  Symptom  hp == 0 never holds: hp -= 2 takes 5 to 3, to 1, then to 255
+A u8 steps over zero
+  Symptom  hp -= 2 takes 5 to 3, to 1, then past 0: on the ROM it wraps to
+           255, so hp == 0 never holds and there is no game over
   See it   ldh run traps.ldh --scene Play --keys "B@5 -B@6 B@9 -B@10 B@13"
-           --logic-ticks 20 --state: hp reads 255, and no game over
+           --logic-ticks 20: the run stops at tick 13 on 1 - 2 in u8
   Fix      saturate (hp -|= 2) or test before you subtract (if hp <= 2)
   Docs     ldh help numbers, ldh help L-COUNTER-WRAP
   Demo     below: Play's on press b

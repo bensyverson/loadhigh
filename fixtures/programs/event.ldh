@@ -1,6 +1,8 @@
 // Spike S2's `event` order case (spikes/s2/programs.py ▸ EVENT), statement
 // for statement: an `emit` runs its handler synchronously, and the handler's
-// wait counts from the next tick. Its trace: fixtures/traces/event/.
+// wait counts from the next tick. Its trace: fixtures/traces/event/. `a` and
+// `b` wrap with `+%=`, as the ROM's bytes do, so a button mash does not stop
+// on the overflow debug check (04 ▸ 6, the hard line).
 
 game Event { target: dmg, edition: 1 }
 
@@ -10,15 +12,15 @@ scene Ev {
   snap: u8 = 0
   n: u8 = 0
   on press a {
-    a += 1
+    a +%= 1
     emit ping
-    a += 10
+    a +%= 10
   }
   every frame { snap = b }
   on ping {
     b = a
     wait 3
-    b += 100
+    b +%= 100
     n += 1
   }
   loop { yield }

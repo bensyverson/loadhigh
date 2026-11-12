@@ -1,7 +1,9 @@
 // Spike S2's `r19-freeze` order case (spikes/s2/programs.py ▸ R19_FREEZE;
 // patterns.md Errata 6), statement for statement: a record an `emit` enters
 // ahead of the walk, frozen at its turn in the same tick by a suspension the
-// emitter then reaches. Its trace: fixtures/traces/r19-freeze/.
+// emitter then reaches. Its trace: fixtures/traces/r19-freeze/. The frame
+// counter wraps with `+%=`, as the ROM's byte does, so a run past tick 255
+// does not stop on the overflow debug check (04 ▸ 6, the hard line).
 
 game R19Freeze { target: dmg, edition: 1 }
 
@@ -11,7 +13,7 @@ var gp: u8 = 0
 var c: u8 = 0
 
 actor Late 8x8 {
-  every frame { c += 1 }
+  every frame { c +%= 1 }
   on go {
     yield
     gy += 1

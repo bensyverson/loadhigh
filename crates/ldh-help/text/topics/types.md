@@ -1,6 +1,6 @@
 # Integers, fx and px, records, unions, enums and optionals
 
-  u8 i8 u16 i16 u32 i32    integers; they wrap (ldh help numbers)
+  u8 i8 u16 i16 u32 i32    integers; two types never mix (ldh help numbers)
   bool                     true, false
   fx                       fixed point 8.8, -128 to 127.996: speeds
   px                       fixed point 16.8: positions in pixels
