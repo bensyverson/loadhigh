@@ -1,4 +1,6 @@
-//! The LIR types and the trace types: a trace record, a case's inputs and
+//! The typed AST, the LIR types and the trace types. The typed AST
+//! ([`ast`], design part 12) is what the checker produces and both
+//! executors read. The trace types are a trace record, a case's inputs and
 //! the layout map, each one struct that both sides of the serialization
 //! seam import (the interpreter and `ldh trace` write traces; the oracle
 //! reads them and the layout). The LIR types are not written yet.
@@ -17,6 +19,7 @@
 )]
 
 mod address;
+pub mod ast;
 mod input;
 mod json;
 mod layout;

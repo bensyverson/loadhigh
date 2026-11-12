@@ -1,6 +1,6 @@
 [package]
 name = "ldh-ir"
-description = "The LIR types and the trace types"
+description = "The typed AST, the LIR types and the trace types"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

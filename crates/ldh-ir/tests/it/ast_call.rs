@@ -1,0 +1,296 @@
+//! Calls, constructions, spawns, waits and places, constructed and printed
+//! in the scope of `fn add` inside actor `Foe` (ast_fixture).
+
+use ldh_ir::ast::*;
+use ldh_tables::{BinOp, Scalar};
+
+use crate::ast_fixture::*;
+
+fn call(callee: Callee, args: Vec<Arg>, ty: Type) -> Expr {
+    ex(ty, ExprKind::Call(Call { callee, args }))
+}
+
+#[test]
+fn calls_tell_their_callee_apart_and_reference_defaults() {
+    let default = ex(
+        Type::U8,
+        ExprKind::Default(DefaultOf::Param(CallableId(0), ParamIx(1))),
+    );
+    let add = call(
+        Callee::Fn(CallableId(0)),
+        vec![Arg::Value(x()), Arg::Value(default)],
+        Type::U8,
+    );
+    assert_eq!(show(&add), "fn add(x, default(add.b))");
+    let hp = place(Type::U8, PlaceKind::Name(Name::OwnerField(FieldIx(0))));
+    let hurt = call(
+        Callee::Proc(CallableId(1)),
+        vec![Arg::Inout(hp)],
+        Type::Unit,
+    );
+    assert_eq!(show(&hurt), "proc hurt(&@hp)");
+    let walk = call(
+        Callee::Task(CallableId(2)),
+        vec![Arg::Value(u8c(3))],
+        Type::Unit,
+    );
+    assert_eq!(show(&walk), "task walk(3u8)");
+}
+
+#[test]
+fn every_builtin_callable_has_its_name() {
+    let names = [
+        (Builtin::Abs, "abs"),
+        (Builtin::Sign, "sign"),
+        (Builtin::Min, "min"),
+        (Builtin::Max, "max"),
+        (Builtin::Floor, "floor"),
+        (Builtin::Ceil, "ceil"),
+        (Builtin::Round, "round"),
+        (Builtin::Sin, "sin"),
+        (Builtin::Cos, "cos"),
+        (Builtin::Aim, "aim"),
+        (Builtin::Rand, "rand"),
+        (Builtin::Len, "len"),
+        (Builtin::Any, "any"),
+        (Builtin::All, "all"),
+        (Builtin::Center, "center"),
+        (Builtin::Shown, "shown"),
+        (Builtin::Played, "played"),
+        (Builtin::TileAt, "tile_at"),
+        (Builtin::PropsAt, "props_at"),
+        (Builtin::Settile, "settile"),
+        (Builtin::Blit, "blit"),
+        (Builtin::Clear, "clear"),
+        (Builtin::Save, "save"),
+        (Builtin::Restore, "restore"),
+        (Builtin::HasSave, "has_save"),
+        (Builtin::Rotated, "rotated"),
+        (Builtin::AngleOf, "angle_of"),
+        (Builtin::ScrollXAt, "scroll_x_at"),
+        (Builtin::ScrollYAt, "scroll_y_at"),
+    ];
+    for (b, want) in names {
+        let e = call(Callee::Builtin(b), vec![Arg::Value(x())], Type::U8);
+        assert_eq!(show(&e), format!("{want}(x)"));
+    }
+}
+
+#[test]
+fn constructions() {
+    let default_atk = ex(
+        Type::U8,
+        ExprKind::Default(DefaultOf::Field(RecordId(0), FieldIx(1))),
+    );
+    let record = ex(
+        Type::Record(RecordId(0)),
+        ExprKind::Record {
+            record: RecordId(0),
+            fields: vec![u8c(1), default_atk],
+        },
+    );
+    assert_eq!(show(&record), "Stats { hp: 1u8, atk: default(Stats.atk) }");
+    let action = |v, payload| {
+        ex(
+            Type::Union(UnionId(0)),
+            ExprKind::Variant {
+                variant: VariantIx(v),
+                payload,
+            },
+        )
+    };
+    assert_eq!(show(&action(0, vec![u8c(3)])), "Action.Fight(target: 3u8)");
+    assert_eq!(show(&action(1, Vec::new())), "Action.Fire");
+    let target = ex(
+        Type::U8,
+        ExprKind::Default(DefaultOf::Payload(UnionId(0), VariantIx(0), FieldIx(0))),
+    );
+    assert_eq!(
+        show(&action(0, vec![target])),
+        "Action.Fight(target: default(Action.Fight.target))"
+    );
+    let choice = |v, payload| {
+        ex(
+            Type::Choice,
+            ExprKind::Variant {
+                variant: VariantIx(v),
+                payload,
+            },
+        )
+    };
+    assert_eq!(show(&choice(0, vec![u8c(1)])), "Choice.Pick(index: 1u8)");
+    assert_eq!(show(&choice(1, Vec::new())), "Choice.Back");
+    let vector = |ty| {
+        ex(
+            ty,
+            ExprKind::Vector {
+                x: bx(konst(384, Scalar::Fx)),
+                y: bx(x()),
+            },
+        )
+    };
+    assert_eq!(show(&vector(Type::V2)), "v2(1.5fx, x)");
+    assert_eq!(show(&vector(Type::Vel2)), "vel2(1.5fx, x)");
+    let u8s = Type::Array(Box::new(Type::U8), 2);
+    assert_eq!(
+        show(&ex(u8s, ExprKind::Array(vec![u8c(1), u8c(2)]))),
+        "[1u8, 2u8]"
+    );
+    let doubled = bin(
+        BinaryOp::Arith(BinOp::Mul),
+        Operands::Scalar(Scalar::U8),
+        Type::U8,
+        i(),
+        u8c(2),
+    );
+    let rule = ex(
+        Type::Array(Box::new(Type::U8), 4),
+        ExprKind::ArrayRule {
+            binder: LocalSlot(6),
+            from: bx(u8c(0)),
+            to: bx(u8c(4)),
+            element: bx(doubled),
+        },
+    );
+    assert_eq!(show(&rule), "[for i in 0u8..4u8: (i * 2u8 : u8)]");
+}
+
+#[test]
+fn is_spawn_and_await() {
+    let is = ex(
+        Type::BOOL,
+        ExprKind::Is {
+            value: bx(local(7, Type::Union(UnionId(0)))),
+            variant: VariantIx(1),
+        },
+    );
+    assert_eq!(show(&is), "(a is .Fire)");
+    let spawn = |pool, args| {
+        ex(
+            Type::Kind(KindId(0)),
+            ExprKind::Spawn(Spawn {
+                kind: KindId(0),
+                pool,
+                args,
+            }),
+        )
+    };
+    let hp = vec![SpawnArg {
+        field: FieldIx(0),
+        value: u8c(5),
+    }];
+    assert_eq!(
+        show(&spawn(Some(PoolId(0)), hp)),
+        "spawn Foe(hp: 5u8) in foes"
+    );
+    assert_eq!(show(&spawn(None, Vec::new())), "spawn Foe");
+}
+
+fn wait(w: Wait) -> Expr {
+    ex(Type::Unit, ExprKind::Await(Box::new(w)))
+}
+
+#[test]
+fn every_wait_under_await() {
+    let walk = Call {
+        callee: Callee::Task(CallableId(2)),
+        args: vec![Arg::Value(u8c(1))],
+    };
+    assert_eq!(show(&wait(Wait::Task(walk))), "await task walk(1u8)");
+    let say = |speed| Wait::Say {
+        text: text("hi"),
+        speed,
+    };
+    assert_eq!(show(&wait(say(None))), "await say \"hi\"");
+    assert_eq!(
+        show(&wait(say(Some(Speed::Max)))),
+        "await say \"hi\" speed max"
+    );
+    assert_eq!(
+        show(&wait(say(Some(Speed::Frames(u8c(2)))))),
+        "await say \"hi\" speed 2u8"
+    );
+    let fade = |direction| Wait::Fade {
+        direction,
+        frames: u8c(8),
+    };
+    assert_eq!(show(&wait(fade(FadeDirection::In))), "await fade in 8u8");
+    assert_eq!(show(&wait(fade(FadeDirection::Out))), "await fade out 8u8");
+    let menu = Wait::Menu(Menu {
+        source: MenuSource::Items(vec![text("a"), text("b")]),
+        options: vec![
+            MenuOption::At {
+                x: u8c(1),
+                y: u8c(2),
+            },
+            MenuOption::Wrap,
+            MenuOption::Axis(Axis::Horizontal),
+            MenuOption::Axis(Axis::Vertical),
+            MenuOption::Disabled(vec![c()]),
+            MenuOption::Cursor(AssetId(5)),
+            MenuOption::Start(u8c(0)),
+        ],
+    });
+    assert_eq!(
+        show(&wait(menu)),
+        "await menu [\"a\", \"b\"] at (1u8, 2u8) wrap axis horizontal axis vertical \
+         disabled [c] cursor arrow start 0u8"
+    );
+    let targets = Wait::Menu(Menu {
+        source: MenuSource::Targets(name(Type::Pool(KindId(0)), Name::Pool(PoolId(0)))),
+        options: Vec::new(),
+    });
+    assert_eq!(show(&wait(targets)), "await menu targets foes");
+    let dialog = |choice| Wait::Dialog {
+        text: text("hi"),
+        choice,
+    };
+    assert_eq!(
+        show(&wait(dialog(Some(x())))),
+        "await dialog \"hi\" choice x"
+    );
+    assert_eq!(show(&wait(dialog(None))), "await dialog \"hi\"");
+}
+
+#[test]
+fn every_place_kind() {
+    let n = place(Type::U16, PlaceKind::Name(Name::Local(LocalSlot(1))));
+    assert_eq!(show_place(&n), "n");
+    let v = place(Type::V2, PlaceKind::Name(Name::Local(LocalSlot(4))));
+    let vx = place(
+        Type::FX,
+        PlaceKind::Field {
+            base: Box::new(v),
+            field: FieldIx(0),
+        },
+    );
+    assert_eq!(show_place(&vx), "v.x");
+    let grid_place = place(
+        Type::Array(Box::new(Type::Record(RecordId(0))), 4),
+        PlaceKind::Name(Name::Global(GlobalId(1))),
+    );
+    let element = place(
+        Type::Record(RecordId(0)),
+        PlaceKind::Index {
+            base: Box::new(grid_place),
+            index: bx(i()),
+        },
+    );
+    assert_eq!(show_place(&element), "grid[i]");
+    let hp = place(
+        Type::U8,
+        PlaceKind::Field {
+            base: Box::new(element),
+            field: FieldIx(0),
+        },
+    );
+    assert_eq!(show_place(&hp), "grid[i].hp");
+    let through = place(
+        Type::U8,
+        PlaceKind::ActorField {
+            actor: bx(f()),
+            field: FieldIx(0),
+        },
+    );
+    assert_eq!(show_place(&through), "f.hp");
+}

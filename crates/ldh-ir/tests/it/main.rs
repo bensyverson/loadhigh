@@ -1,2 +1,9 @@
+mod ast_call;
+mod ast_decl;
+mod ast_expr;
+mod ast_fixture;
+mod ast_origin;
+mod ast_stmt;
+mod ast_type;
 mod review_90d_probes;
 mod roundtrip;

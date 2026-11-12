@@ -1,0 +1,128 @@
+//! The words the printer spells operators, built-ins, buttons and
+//! conversions with.
+
+use ldh_tables::{BinOp, SatOp};
+
+use crate::ast::expr::{BinaryOp, Builtin, BuiltinValue, Cast, Check, Conversion, WrapOp};
+use crate::input::Button;
+
+impl BuiltinValue {
+    pub(super) const fn word(self) -> &'static str {
+        match self {
+            BuiltinValue::Ticks => "ticks",
+            BuiltinValue::Loading => "loading",
+            BuiltinValue::Camera => "camera",
+            BuiltinValue::Map => "map",
+            BuiltinValue::Tear => "tear",
+            BuiltinValue::Lag => "lag",
+        }
+    }
+}
+
+impl Builtin {
+    pub(super) const fn word(self) -> &'static str {
+        match self {
+            Builtin::Abs => "abs",
+            Builtin::Sign => "sign",
+            Builtin::Min => "min",
+            Builtin::Max => "max",
+            Builtin::Floor => "floor",
+            Builtin::Ceil => "ceil",
+            Builtin::Round => "round",
+            Builtin::Sin => "sin",
+            Builtin::Cos => "cos",
+            Builtin::Aim => "aim",
+            Builtin::Rand => "rand",
+            Builtin::Len => "len",
+            Builtin::Any => "any",
+            Builtin::All => "all",
+            Builtin::Center => "center",
+            Builtin::Shown => "shown",
+            Builtin::Played => "played",
+            Builtin::TileAt => "tile_at",
+            Builtin::PropsAt => "props_at",
+            Builtin::Settile => "settile",
+            Builtin::Blit => "blit",
+            Builtin::Clear => "clear",
+            Builtin::Save => "save",
+            Builtin::Restore => "restore",
+            Builtin::HasSave => "has_save",
+            Builtin::Rotated => "rotated",
+            Builtin::AngleOf => "angle_of",
+            Builtin::ScrollXAt => "scroll_x_at",
+            Builtin::ScrollYAt => "scroll_y_at",
+        }
+    }
+}
+
+impl BinaryOp {
+    pub(super) const fn symbol(self) -> &'static str {
+        match self {
+            BinaryOp::Arith(op) => match op {
+                BinOp::Add => "+",
+                BinOp::Sub => "-",
+                BinOp::Mul => "*",
+                BinOp::Div => "/",
+                BinOp::Rem => "%",
+                BinOp::Lt => "<",
+                BinOp::Le => "<=",
+                BinOp::Gt => ">",
+                BinOp::Ge => ">=",
+                BinOp::Eq => "==",
+                BinOp::Ne => "!=",
+                BinOp::BitAnd => "&",
+                BinOp::BitOr => "|",
+                BinOp::BitXor => "^",
+            },
+            BinaryOp::Wrap(WrapOp::Add) => "+%",
+            BinaryOp::Wrap(WrapOp::Sub) => "-%",
+            BinaryOp::Wrap(WrapOp::Mul) => "*%",
+            BinaryOp::Sat(SatOp::Add) => "+|",
+            BinaryOp::Sat(SatOp::Sub) => "-|",
+            BinaryOp::Shl => "<<",
+            BinaryOp::Shr => ">>",
+            BinaryOp::And => "&&",
+            BinaryOp::Or => "||",
+        }
+    }
+}
+
+/// A button as source spells it.
+pub(super) const fn button(b: Button) -> &'static str {
+    match b {
+        Button::A => "a",
+        Button::B => "b",
+        Button::Select => "select",
+        Button::Start => "start",
+        Button::Right => "right",
+        Button::Left => "left",
+        Button::Up => "up",
+        Button::Down => "down",
+    }
+}
+
+pub(super) fn conversion_word(c: Conversion) -> String {
+    match c {
+        Conversion::Widen => "widen".into(),
+        Conversion::IndexInt => "index_int".into(),
+        Conversion::Vel2ToV2 => "vel2_v2".into(),
+        Conversion::DirUnit => "dir_unit".into(),
+        Conversion::Some => "some".into(),
+        Conversion::RowRecord => "row_record".into(),
+        Conversion::Cast { cast, check } => {
+            let head = match check {
+                Check::Checked => "as",
+                Check::Unchecked => "as!",
+            };
+            let kind = match cast {
+                Cast::Number => return head.into(),
+                Cast::BoolInt => "bool_int",
+                Cast::TagInt => "tag_int",
+                Cast::IntIndex => "int_index",
+                Cast::IntRow => "int_row",
+                Cast::IntEnum => "int_enum",
+            };
+            format!("{head}.{kind}")
+        }
+    }
+}

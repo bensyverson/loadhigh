@@ -1,0 +1,55 @@
+//! The typed AST (design part 12 ▸ The typed AST): what the elaborator in
+//! ldh-check produces for a program with no errors, and what the
+//! interpreter runs and the lowering reads. It is not LIR, which the
+//! lowering makes from it (06).
+//!
+//! What the types guarantee, by part 12's numbering:
+//!
+//! 1. [`Type`] has no Unknown, no literal type and no tuple type.
+//! 2. Every conversion is an [`ExprKind::Convert`] node, and a literal is an
+//!    [`ExprKind::Const`] holding an `ldh_tables::Value`, already fitted.
+//! 3. A name is a [`Name`]: a slot, an index or a declaration id, never a
+//!    string.
+//! 4. [`ExprKind::Binary`] carries its [`Operands`] row.
+//! 5. A [`Call`] names its [`Callee`] by kind and holds one [`Arg`] per
+//!    parameter, a left-out one as [`ExprKind::Default`].
+//! 6. Every expression, place, pattern, statement, arm, binder, handler and
+//!    declaration has an [`Origin`].
+//! 7. [`KindDecl`] holds its fields with types (the root `Actor` fields
+//!    included), size and conformances; [`PoolDecl`] its capacity;
+//!    [`TableDecl`] its cells; [`AssetDecl`] its handle.
+//!
+//! What they cannot say is listed where it applies (a spawn, `await` or
+//! `proc` call only as the whole of a right side; a call's argument count
+//! matching its parameters), and is the elaborator's to keep.
+
+mod decl;
+mod expr;
+mod origin;
+mod print;
+mod stmt;
+mod ty;
+
+pub use decl::{
+    AssetDecl, Band, CallableDecl, CallableKind, Conformance, Edge, EnumDecl, EventDecl, FieldDecl,
+    Game, GlobalDecl, Handler, Hitbox, KindDecl, KindField, Owner, Param, Pass, PoolDecl, Program,
+    ProtocolDecl, RasterDecl, RasterTarget, RecordDecl, RngDecl, RootField, SceneDecl,
+    SceneSetting, Setting, Size, TableDecl, TableRow, TestDecl, Trigger, UnionDecl, VariantDecl,
+    Voice,
+};
+pub use expr::{
+    Arg, Axis, BinaryOp, Builtin, BuiltinValue, ButtonSet, Call, Callee, Cast, Check, Conversion,
+    DefaultOf, Expr, ExprKind, FadeDirection, Menu, MenuOption, MenuSource, Name, Operands, Place,
+    PlaceKind, Spawn, SpawnArg, Speed, TemplatePart, UnaryOp, Vector, Wait, WrapOp,
+};
+pub use origin::{CstKey, CstKind, FileId, Hidden, Link, Origin, Span, Sugar};
+pub use print::{Printer, Scope};
+pub use stmt::{
+    Arm, Binder, Block, Body, Clause, ForSource, KillTarget, Layer, Local, Mask, Music, Mutability,
+    Pattern, PatternKind, Seamless, Stmt, StmtKind, Suspended, TestStmt, TextStmt, WaitFor,
+};
+pub use ty::{
+    AnimIx, AssetId, AssetKind, CallableId, EnumId, EventId, FieldIx, GlobalId, IndexWidth, KindId,
+    LocalSlot, MemberIx, ParamIx, PoolId, ProtocolId, RasterId, RecordId, RngId, RowIx, SceneId,
+    TableId, Type, UnionId, VariantIx,
+};
