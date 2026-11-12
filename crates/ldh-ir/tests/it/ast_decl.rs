@@ -141,7 +141,7 @@ fn extras() -> Program {
         handler(Trigger::Release(Button::B), None, Vec::new(), Vec::new()),
         handler(
             Trigger::Hit {
-                kind: KindId(0),
+                target: HitTarget::Kind(KindId(0)),
                 binder: Some(binder(0)),
             },
             Some(ex(
@@ -153,6 +153,15 @@ fn extras() -> Program {
                 ty: Type::Kind(KindId(0)),
                 mutability: Mutability::Let,
             }],
+            Vec::new(),
+        ),
+        handler(
+            Trigger::Hit {
+                target: HitTarget::Protocol(ProtocolId(0)),
+                binder: None,
+            },
+            None,
+            Vec::new(),
             Vec::new(),
         ),
         handler(
@@ -260,6 +269,8 @@ actor Foe: Hurt 16x16 hitbox 8x8 at (4, 4) sprite hero {
     on release b {
     }
     on hit Foe as other when true {
+    }
+    on hit Hurt {
     }
     on Hit(x) {
         return x

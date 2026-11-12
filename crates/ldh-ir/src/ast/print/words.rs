@@ -3,7 +3,7 @@
 
 use ldh_tables::{BinOp, SatOp};
 
-use crate::ast::expr::{BinaryOp, Builtin, BuiltinValue, Cast, Check, Conversion, WrapOp};
+use crate::ast::expr::{BinaryOp, Builtin, BuiltinValue, Cast, Check, Conversion, RingOp, WrapOp};
 use crate::input::Button;
 
 impl BuiltinValue {
@@ -15,6 +15,18 @@ impl BuiltinValue {
             BuiltinValue::Map => "map",
             BuiltinValue::Tear => "tear",
             BuiltinValue::Lag => "lag",
+        }
+    }
+}
+
+impl RingOp {
+    pub(super) fn word(self) -> &'static str {
+        match self {
+            RingOp::Push => "push",
+            RingOp::Pop => "pop",
+            RingOp::Top => "top",
+            RingOp::Size => "size",
+            RingOp::Clear => "clear",
         }
     }
 }

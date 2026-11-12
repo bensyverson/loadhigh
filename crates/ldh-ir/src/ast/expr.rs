@@ -310,6 +310,37 @@ pub enum Callee {
     /// A task, only under `await`.
     Task(CallableId),
     Builtin(Builtin),
+    /// A `ring<T, N>` method. The receiver is `args[0]`, an [`Arg::Inout`]
+    /// place for all five (a ring is a place, and `size` and `top` read it
+    /// without a copy), then the method's own arguments: `push` takes one
+    /// value. A call stays positional and complete with no receiver slot
+    /// on [`Call`], and no other callee needs one.
+    Ring(RingOp),
+}
+
+/// A `ring<T, N>` method (03 ▸ Types). `pop` and `push` and `clear` mutate
+/// the ring; `top` and `size` only read. Whether a `pop` as the whole of
+/// a right side runs first, as a `proc` call does (`Sugar::EffectfulRight`),
+/// is not yet ruled (review rv42 M5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RingOp {
+    /// `push(v)`, no value.
+    Push,
+    /// `pop() -> T?`.
+    Pop,
+    /// `top() -> T?`.
+    Top,
+    /// `size`, the count.
+    Size,
+    /// `clear()`, no value.
+    Clear,
+}
+
+impl RingOp {
+    /// Whether the call changes the ring.
+    pub fn mutates(self) -> bool {
+        matches!(self, RingOp::Push | RingOp::Pop | RingOp::Clear)
+    }
 }
 
 /// An argument.

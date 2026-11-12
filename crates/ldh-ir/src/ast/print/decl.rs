@@ -3,8 +3,8 @@
 use super::words::button;
 use super::{Printer, Scope};
 use crate::ast::decl::{
-    CallableKind, Edge, FieldDecl, Handler, KindDecl, Owner, Pass, Program, RasterTarget,
-    SceneDecl, SceneSetting, Trigger, Voice,
+    CallableKind, Edge, FieldDecl, Handler, HitTarget, KindDecl, Owner, Pass, Program,
+    RasterTarget, SceneDecl, SceneSetting, Trigger, Voice,
 };
 use crate::ast::stmt::{Body, Mutability};
 use crate::ast::ty::{CallableId, KindId, SceneId, Type};
@@ -381,8 +381,12 @@ impl Printer<'_> {
         match t {
             Trigger::Press(b) => format!("on press {}", button(*b)),
             Trigger::Release(b) => format!("on release {}", button(*b)),
-            Trigger::Hit { kind, binder } => {
-                let mut text = format!("on hit {}", self.ty(&Type::Kind(*kind)));
+            Trigger::Hit { target, binder } => {
+                let named = match target {
+                    HitTarget::Kind(k) => Type::Kind(*k),
+                    HitTarget::Protocol(p) => Type::Protocol(*p),
+                };
+                let mut text = format!("on hit {}", self.ty(&named));
                 if let Some(b) = binder {
                     text.push_str(&format!(" as {}", self.local(b.slot)));
                 }

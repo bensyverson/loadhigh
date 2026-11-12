@@ -294,3 +294,30 @@ fn every_place_kind() {
     );
     assert_eq!(show_place(&through), "f.hp");
 }
+
+#[test]
+fn ring_methods_take_the_receiver_place_first() {
+    let ring = Type::Ring(Box::new(Type::U8), 4);
+    let q = || {
+        Arg::Inout(place(
+            ring.clone(),
+            PlaceKind::Name(Name::OwnerField(FieldIx(0))),
+        ))
+    };
+    let maybe = Type::Optional(Box::new(Type::U8));
+    let cases = [
+        (
+            RingOp::Push,
+            vec![q(), Arg::Value(u8c(1))],
+            Type::Unit,
+            "ring.push(&@hp, 1u8)",
+        ),
+        (RingOp::Pop, vec![q()], maybe.clone(), "ring.pop(&@hp)"),
+        (RingOp::Top, vec![q()], maybe, "ring.top(&@hp)"),
+        (RingOp::Size, vec![q()], Type::U8, "ring.size(&@hp)"),
+        (RingOp::Clear, vec![q()], Type::Unit, "ring.clear(&@hp)"),
+    ];
+    for (op, args, ty, want) in cases {
+        assert_eq!(show(&call(Callee::Ring(op), args, ty)), want);
+    }
+}

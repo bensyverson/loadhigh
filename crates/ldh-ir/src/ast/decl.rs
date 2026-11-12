@@ -251,7 +251,7 @@ pub enum Trigger {
     Release(Button),
     /// `on hit K as b`, the binder in the handler's body.
     Hit {
-        kind: KindId,
+        target: HitTarget,
         binder: Option<Binder>,
     },
     /// `on E(a, b)`, one binder per payload value.
@@ -262,6 +262,13 @@ pub enum Trigger {
     /// `every n` frames; `every frame` is 1.
     Every(u16),
     When(Expr),
+}
+
+/// What `on hit` names: a kind, or a protocol (any kind that conforms).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HitTarget {
+    Kind(KindId),
+    Protocol(ProtocolId),
 }
 
 /// A top-level `let` with a type, or a `var`.

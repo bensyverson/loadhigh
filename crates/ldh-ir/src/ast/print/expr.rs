@@ -213,6 +213,7 @@ impl Printer<'_> {
             Callee::Proc(c) => format!("proc {}", callable(c)),
             Callee::Task(c) => format!("task {}", callable(c)),
             Callee::Builtin(b) => b.word().into(),
+            Callee::Ring(op) => format!("ring.{}", op.word()),
         };
         let args = call.args.iter().map(|a| match a {
             Arg::Value(e) => self.write_expr(e),
@@ -383,6 +384,7 @@ impl Printer<'_> {
                     format!(".{name}({})", list(subs))
                 }
             }
+            PatternKind::None => "none".into(),
             PatternKind::Tuple(items) => {
                 format!("({})", list(items.iter().map(|i| self.write_pattern(i))))
             }

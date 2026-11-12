@@ -188,6 +188,9 @@ pub enum PatternKind {
         variant: VariantIx,
         fields: Vec<Pattern>,
     },
+    /// `none` against an optional. Part 03 designs no `none` arm; the
+    /// checker accepts one today, so the tree can hold it.
+    None,
     /// `(p, q)` against a `v2` or `vel2`.
     Tuple(Vec<Pattern>),
 }

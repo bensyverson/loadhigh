@@ -186,6 +186,7 @@ fn every_pattern_kind() {
             ),
             "(x, _)",
         ),
+        (pat(opt_foe(), PatternKind::None), "none"),
     ];
     for (pattern, want) in cases {
         assert_eq!(printer.pattern(&pattern), want);

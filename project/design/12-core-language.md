@@ -233,6 +233,8 @@ What the elaborator guarantees for a program with no errors, and so what the int
 - **Root `Actor` field types** with no sprite: `frame` is `Frame(sprite)`, `anim` an optional `Anim(sprite)`, `pal` a palette handle, but a kind without a sprite has no sprite to name. 03 should state these.
 - **Built-in values with no stated type** (`it`, `line`, `screen`, `reg`, `oam`, `bg`, `fixed`, `alive`, the tests' `tear` and `lag`) cannot meet guarantee 1 until 03 or 04 types them.
 - **Declarations** this part's list leaves out: `rng`, `game`, `start`, pools (top-level items), events, rasters, and a scene's settings (`map`, `hud`, `messages`, `sprites cycle`, `voices`). The typed AST models them; `asm` items and `effect` clauses are not modeled yet.
+- **A `none` arm in `match`** (`match o { none => … }`) checks clean today, but 03 designs no such arm; the typed AST can hold one (`PatternKind::None`, review rv42 I3). 03 should say whether it is legal.
+- **Ring methods** (`push`, `pop`, `top`, `size`, `clear`, 03:40) are calls whose first argument is the ring as a place (`Callee::Ring`, review rv42 I1). Whether `rand` and a ring's `pop` as a whole right side count as effectful (▸ The sugar table, rulings ▸ Fifty-fifth round 1) is open (review rv42 M5).
 
 ## Revisions
 
