@@ -26,10 +26,10 @@ By the end of the plan, a typing rule cannot be skipped by any syntactic positio
    - the probes and survey (ldh-check tests and an example);
    - the design text (`project/design`);
    - the typed AST (`ldh-ir`).
-2. **Desugarer, then elaborator, then inference pre-pass,** one agent in order. Each builds on the last, and none is wired into user-facing output.
-3. **Run the new typing in shadow mode.** The suites can be run with the new typing selected and the default left as the old one. Then the failures are exactly the differences, and every intermediate commit is green. This is the oracle idea the project already uses for the two executors, applied to the two checkers. The difference count is the convergence measure the desugaring note asked for.
+2. **Desugarer, then name resolution over Core, then the elaborator by judge (`fit`, then `operands`, then places, members and the rest), then statements, then inference.** Each builds on the last, and none is wired into user-facing output. A chain of leaves goes to one agent in order only as far as its context allows (about four judges' worth of today's code will not fit one agent; rv41).
+3. **Run the new typing in shadow mode.** The suites can be run with the new typing selected and the default left as the old one. The switch is a cargo feature of ldh-check, `core-typing`, so no test call site changes: `cargo test --workspace --features ldh-check/core-typing`. Under it, a diagnostic whose code a judge owns (part 12 ▸ Typing) comes only from the elaborator, and the old checker's emissions of those codes are dropped; each of today's emission sites of those codes that is not a judge (D-TYPE-MISMATCH alone has 20 in 17 files) is assigned to a judge or kept under its own code by the elaborator leaves. Then the failures are exactly the differences, and every intermediate commit is green. This is the oracle idea the project already uses for the two executors, applied to the two checkers. The difference count is the convergence measure the desugaring note asked for.
 4. **Converge:** classify every difference until none is left unclassified, per rulings ▸ Fifty-fourth round 2. If the new pipeline is wrong, fix it. If the old test captured the wrong behavior, change the test and say why. If neither is clear, queue it for Ben.
-5. **Cut over:** switch the default, delete the old judges, and derive today's side tables from the typed AST. In parallel, port the interpreter to the typed AST, since it reads only the typed AST, which shadow mode already produces.
+5. **Port the interpreter, then cut over.** The interpreter port reads only the typed AST, which shadow mode already produces. The cut-over switches the default and deletes the old judges and the old walker's typing, so it waits for the port: the old interpreter reads literal types (`Ty::IntLit`) from `expr_types` (`crates/ldh-interp/src/eval.rs`, `forms.rs`), which the elaborator's tables would no longer give it. (**Revision (2026-11-12, review rv41 F10):** the two ran in parallel.)
 6. **Review, then the pre-release suite.** Moving the effects and flow passes onto the typed AST is detailed only after the cut-over.
 
 ## Decisions that bind several leaves
@@ -43,7 +43,8 @@ By the end of the plan, a typing rule cannot be skipped by any syntactic positio
 - **One rule per core form, wording by origin** (round 1). An origin never chooses a code.
 - **Conditions require `bool`** (round 5). Wide arguments are D-NARROWING (round 6, question 420). No literal type reaches the typed AST (round 7). An `if` operand's arms meet in one type (round 10).
 - **Typing fixes in the old checker stay paused,** except false refusals, until the cut-over. A new typing finding becomes a probe for the oracle.
-- **The CST passes stay on the CST** (effects, optional flow, exclusivity, CFG, lints, fix) through this plan, reading side tables derived from the typed AST.
+- **The CST passes stay on the CST** (effects, optional flow, exclusivity, CFG, lints, fix) through this plan, reading side tables the elaborator writes for every program, errors or not (part 12 ▸ The pipeline).
+- **Review rv41 and rulings ▸ Fifty-fifth round revised part 12 and this plan the same day.** An `await`, spawn or `proc` right side runs before its place is read; `repeat`, `max` and indexes keep accepting any integer; the other changes are listed in part 12 ▸ Revisions. The YAML block below is the plan as imported; the tracker holds the leaves as revised (new leaves `F2Mldd` resolve, `3mBbIM` operands and `Ntl6rx` places, with `A0YNJp` narrowed to the entry point and `fit`; `cutover` blocked by the interpreter port; shadow mode moved to the statements leaf).
 
 ## Questions for Ben
 

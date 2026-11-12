@@ -9,7 +9,7 @@ Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md). This part defin
 
 Parts 03 and 04 still say what each rule *is*. This part says where each rule is *applied*, so that no syntactic position can skip one.
 
-**Status (2026-11-12, thirty-second session):** designed under rulings ▸ Fifty-fourth round. Nothing here is built yet. The plan is `project/2026-11-12-core-language-plan.md`. Why this exists: `project/2026-11-12-desugaring-and-typed-ir.md` (the reviews rv33 to rv40 kept finding the same defect, a rule that some position never applies) and the inventory it rests on, `project/2026-11-12-sugar-inventory.md`.
+**Status (2026-11-12, thirty-second session):** designed under rulings ▸ Fifty-fourth round, then revised the same day after review rv41 under rulings ▸ Fifty-fifth round (▸ Revisions lists each change). Nothing here is built yet. The plan is `project/2026-11-12-core-language-plan.md`. Why this exists: `project/2026-11-12-desugaring-and-typed-ir.md` (the reviews rv33 to rv40 kept finding the same defect, a rule that some position never applies) and the inventory it rests on, `project/2026-11-12-sugar-inventory.md`.
 
 **Every new surface feature states its row in ▸ The sugar table:** either the core form it desugars to, or why it is core. A feature without a row is not designed.
 
@@ -36,29 +36,29 @@ Three trees follow the CST. Each has one job, and each sits on a different side 
   - the formatter;
   - `ldh fix`'s edits, which are spans of source text;
   - the name-level lints;
-  - for now, the effects pass, the optional-flow walk, exclusivity and the CFG checks. Each node of the typed AST keeps its origin, and the checker derives today's `expr_types` and `resolutions` side tables from the typed AST, keyed by origin, so those passes keep working unchanged. Moving them onto the typed AST is later work (the plan's last stage).
+  - for now, the effects pass, the optional-flow walk, exclusivity and the CFG checks. They read today's `expr_types` and `resolutions` side tables, keyed by CST node. The elaborator writes those tables as it goes, from its working types (Unknown included) and its resolutions, for every node that has a CST counterpart; a hidden node (a desugarer's temporary, a default's reference) has none and writes nothing. So the tables exist for a program with errors too, and a program with one type error still gets its flow and effects diagnostics, as today; `ldh fix` depends on that. Moving these passes onto the typed AST is later work (the plan's last stage). (**Revision 1 (2026-11-12, review rv41 F5):** said the tables were derived from the typed AST, which exists only for a program with no errors.)
 
 ## The core language
 
 The core is what the elaborator types and the interpreter runs. Each form has one typing rule (▸ Typing) and one evaluation rule (04).
 
-**Expressions.** Each one is pure (04:100):
+**Expressions.** Every one is pure (04:100) except three: a `proc` call, a spawn and an `await`. Those three appear only as the whole of a right-hand side (a binding, an assignment, a field default, 03:69) or as a statement, never inside another expression (D-PROC-IN-EXPRESSION), so the desugarer can always move one into a hidden `let` (▸ The sugar table). (**Revision 1 (2026-11-12, review rv41 F1):** said every core expression is pure, while listing these three.)
 
 - a literal, as written (integer, fixed-point, `true`/`false`, `none`, a string);
 - a template string, a `text` whose holes are evaluated when shown (03:57). It is core because its holes cannot be moved into temporaries at its position;
 - a name: a local, a parameter, an owner's field, a root `Actor` field, a top-level declaration or a built-in;
 - a field read `e.f`, an index `e[i]`, an optional link `e?.f` (core: its value is an optional, which only a chain may carry, 03:41), and `a ?? d`;
-- a unary or binary operator, including the wrapping and saturating ones, comparisons and `&&`/`||`;
+- a unary or binary operator, including the wrapping and saturating ones, comparisons and `&&`/`||`; a chain compared with `==` or `!=` (03:41) is a comparison whose one side is an optional value;
 - `e as T` and `e as! T`;
 - an `if` expression (`if c { a } else { b }`);
 - a call of a `fn`, `proc` or built-in, with arguments in parameter order (▸ The sugar table: labels and defaults are gone by then);
 - a record construction, a union variant, a `v2`/`vel2` construction, an array literal and an array rule `[for i in A..B: e]`;
 - `x is .V`;
-- a spawn (a right-hand side only, 02:27) and `await t(…)` (a right-hand side only).
+- a spawn (a right-hand side only, 02:27) and `await` of a task call, `say`, `fade`, `menu` or `dialog` (a right-hand side or a statement, 02 `wait_expr`).
 
-**Statements:**
+**Statements** (a list checked against `scripts/ldh.lark`'s `stmt` and test statements; **Revision 1 (2026-11-12, review rv41 F6):** `break`, `continue`, the spawn statement, `play`, `music`, `anim`, `text`, `allow tear`, `suspend NAME, …`, the `await` statement and the test statements were missing):
 
-- `let`/`var` of one binder;
+- `let`/`var` of one binder, and a destructuring `let` of several binders whose values are all evaluated before any binder is bound (▸ The sugar table);
 - an assignment `place = e`;
 - a call statement;
 - `if` with a list of clauses: each clause is a test or a `let` binder, there is one `else`, and the clauses run in order (04:100, Revision 49). Keeping a clause list in the core is how the one `else` stays shared;
@@ -67,38 +67,44 @@ The core is what the elaborator types and the interpreter runs. Each form has on
 - `while c max N`;
 - `repeat n`;
 - `for` over a range, an array, a pool or a protocol's live actors, or a table (each its own core form: pool iteration's kill rule, 04:34, and the loop-must-wait exemptions, 04:46, belong to the form);
-- `return`;
-- the waits (`wait n`, `wait until c`, `wait press b`, `yield`);
+- `break`, `continue`, `return`;
+- the waits (`wait n`, `wait until c`, `wait press b`, `wait release b`, `yield`) and the `await` statement;
 - `race`/`par` with `finally`;
-- `emit`, `kill`, `goto`, `suspend others`, `cut`;
-- a test's `expect`.
+- the spawn statement, with its optional `else` block;
+- `emit`, `kill` (of `self` or of an expression), `goto`, `cut`;
+- `suspend others { … }` and `suspend A, B { … }`, `allow tear { … }`;
+- the presentation statements `play`, `music`, `anim` and `text … at (x, y)` with its options;
+- a test's statements: `set place = e`, `press`, `release`, `hold … for n` and `hold … until c within n`, `tick n`, `expect c`, `expect within n: c`, `screen`, `seed` and `sav`.
 
 **Declarations** keep their own shape: owners, kinds, fields with defaults, callables with parameter defaults, records, unions, enums, tables, assets, rasters and handlers. A handler is core (04:17, 04:28). A table is a declaration whose cells are positions with an expected type (▸ Positions).
 
 ## The sugar table
 
-Each row's rewrite carries an **origin**: the span the user wrote and which sugar produced the node (▸ Origins and diagnostics). "Elaboration" marks a conversion that depends on types. The elaborator inserts it as an explicit node, since a syntactic pass cannot know when it applies. The rows are the inventory's section 1 as ruled in rulings ▸ Fifty-fourth round 3.
+Each row's rewrite carries an **origin**: the span the user wrote and which sugar produced the node (▸ Origins and diagnostics). "Elaboration" marks a conversion that depends on types. The elaborator inserts it as an explicit node, since a syntactic pass cannot know when it applies. The rows cover the inventory's section 1. Rulings ▸ Fifty-fourth round 3 ruled which forms are core and which are rewritten; rulings ▸ Fifty-fifth round 1 ruled the effectful right side. The rest of the rows (`loop`, labels, field and spawn defaults, `if let NAME`, `abs` folding) are this design's, each following an existing rule cited in its notes. `if a, b` is kept core where round 3 listed it as rewritten, since the clause list is core anyway. (**Revision 1 (2026-11-12, review rv41):** said every row was as ruled in round 3.)
 
 | surface | core | kind | notes |
 |---|---|---|---|
-| `x op= e`, for every operator that has a compound form | `x = x op e`, with the place `x` evaluated once | rewrite | 04:102 already states the equivalence. Since expressions are pure (04:100), reading the place twice and evaluating it once cannot be told apart. The desugarer relies on that and records it as its precondition. Diagnostics: ▸ Origins. |
-| `a?.b… op= e`, `a?.b… = e` (a write through a chain) | `if let t = a { t.b… = t.b… op e }` (or `= e`), one `if let` per optional link | rewrite | Rulings ▸ Fifty-fourth round 9. A write through a chain "does nothing when it is none" (03:41), which is this `if let`. |
+| `x op= e`, for every operator that has a compound form, with `e` pure | `x = x op e`, with the place `x` evaluated once | rewrite | 04:102 states the equivalence. With `e` pure, the order of reading `x` and evaluating `e` cannot be observed. Diagnostics: ▸ Origins. |
+| `x op= e` and `x = e` with `e` an `await`, a spawn or a `proc` call | `let t = e; x = x op t` (or `x = t`), with `t` a hidden local | rewrite | Rulings ▸ Fifty-fifth round 1, overriding 04:102's "reads `x` before it evaluates `e`" for such an `e`: the right side runs first, so the wait completes or the proc runs before `x` is read, and the read and write fall in one tick. A plain `x = e` needs no `t` unless the place itself has parts to evaluate (an index); the form is shown for uniformity. (**Revision 1 (2026-11-12, review rv41 F1):** new; the row above claimed purity for every `e`.) |
+| `a?.b… op= e`, `a?.b… = e` (a write through a chain) | with `e` pure: `if let t = a { t.b… = t.b… op e }` (or `= e`), one `if let` per optional link; with `e` an `await`, spawn or `proc` call: `let v = e;` first, then the same with `v` for `e` | rewrite | Rulings ▸ Fifty-fourth round 9 and Fifty-fifth round 1. A write through a chain "does nothing when it is none" (03:41), which is this `if let`. A pure `e` is not evaluated when the chain is none, which cannot be observed; an effectful `e` always runs, and the chain is tested after it, since `a` can die during a wait. An index in a link is evaluated once, before the test. |
 | `clamp(v, lo, hi)` | `min(max(v, lo), hi)` | rewrite | 04:88. `min` and `max` are core built-ins under the one-type rule. Where nested pairwise checking reports differently from today's three-argument report, the convergence stage compares the two (▸ Origins). |
 | `if a, b { … }` (test clauses only) | the core `if` with two test clauses | none | Already core. The clause list replaces 02:33's "is `if a && b`", which has the same meaning. |
 | `if let NAME { … }` | the clause `let NAME = NAME` | rewrite | The binder is marked as an unwrap-in-place, so the shadowing lints do not see a new name. |
 | `let P = e else { … }` | `guard let P = e else { … }` | rewrite | 02:33: "the guard's one-clause form". |
-| `let (a, b, c) = (x, y, z)` | `let a = x; let b = y; let c = z` | rewrite | 03:28 ("is sugar"). A component-count mismatch is still reported on the pattern (origin). |
+| `let (a, b, c) = (x, y, z)` | the core destructuring `let`: `x`, `y` and `z` are evaluated in order in the scope before the statement, then `a`, `b` and `c` are bound | rewrite | 03:28 ("is sugar"): each name is typed as `let a = x` would type it. Not three `let`s in sequence: `let (gx, gy) = (gy, gx)` is a swap, and `let (p, q) = (1, p)` is D-UNKNOWN-NAME, as today. A component-count mismatch is still reported on the pattern (origin). (**Revision 1 (2026-11-12, review rv41 F2):** was `let a = x; let b = y; let c = z`, which let a later component see an earlier binder.) |
 | `let (a, b): v2 = e` | `let t: v2 = e; let a = t.x; let b = t.y`, with `t` a hidden local | rewrite | 03:28. |
 | an untyped top-level `let K = 2` | its literal at each use | rewrite | 04:82. The use keeps the origin `K`, so messages name `K` ("K does not fit u8"). |
 | an argument left out, `f(a)` for `f(a, k: u8 = 1)` | the argument slot filled with a reference to the parameter's default | rewrite | 03:75. The default is elaborated once, at its declaration, in the declaration's scope. A type error in a default is reported there, never at each call site. |
 | labeled and positional arguments | arguments in parameter order | rewrite | D-ARG-ORDER, D-ARG-TWICE and D-ARG-COUNT are reported by the desugarer, which still sees the surface order. |
-| a field left out of a construction or spawn | the field filled with a reference to its default | rewrite | As for parameters. 04:36's order (defaults, then arguments) is the evaluation rule of the core spawn. |
+| a field left out of a record construction | the field filled with a reference to its default | rewrite | As for parameters. |
+| a spawn's arguments | the core spawn, its written arguments put in field order; no field is filled in | rewrite | 04:36: a spawn evaluates **every** field's default in declaration order in the new actor's scope, overridden fields included, then the written arguments in written order. A default may have effects (a `proc` as its whole, 03:69; one that kills its own actor, 04:36), so filling in only the omitted fields would change what runs. That order is the core spawn's evaluation rule. (**Revision 1 (2026-11-12, review rv41 F3):** spawns were filled in like constructions.) |
 | `loop { … }` | `while true { … }` | rewrite | |
+| `abs` of a literal | folded exactly, as an operator on literals alone is (04:82, 04:88) | elaboration | A literal-only operation; its result is a literal until it meets a type. |
 | a tuple `(a, b)` | a `v2` or `vel2` construction | elaboration | Its type comes from the expected type (03:28). With none, it is D-ANNOTATION-NEEDED. |
 | a `Dir` under `+ - * /` and the wrap and saturation forms | a conversion of the `Dir` to its unit `v2`, then the vector row | elaboration | 04:80, 04:81. Comparisons still compare tags. |
 | `K.field` for a single actor | a read through K's one live slot | elaboration | 03:44. |
 | `.member`, `rand(a, b)`, `~lit` | resolved and typed against the expected type | elaboration | 03 ▸ Inference rule 2; 04:90; 04:96. |
-| a literal-only local `var k = 0` | `var k: T = 0`, with `T` written by the inference pre-pass | elaboration | ▸ Inference that stays. |
+| a literal-only local `var k = 0` | `var k: T = 0`, with `T` found by ▸ Inference that stays | elaboration | |
 
 **What stays core** (rulings ▸ Fifty-fourth round 3):
 
@@ -110,7 +116,9 @@ Each row's rewrite carries an **origin**: the span the user wrote and which suga
 - `race`/`par` and `finally`;
 - handlers;
 - the `if` expression;
-- `match`.
+- `match`;
+- a chain compared with `==` or `!=`;
+- `allow tear { … }` and `suspend … { … }`, each a block with a property.
 
 No expression-level `match` or `if let` is added just so `??` can be written as sugar.
 
@@ -133,16 +141,19 @@ Each Core node and each typed-AST node carries an origin: the source span, plus 
 
 - **`Exactly(T)`:** a place of type `T` (a binding, an assignment, an argument, a field, a `return`, a cell, …);
 - **`Bool`:** a condition (rulings ▸ Fifty-fourth round 5: no implicit truthiness, as in Swift);
-- **`Count`:** an unsigned integer of any width (`repeat n`, `while … max N`, `wait n`, an index);
+- **`Integer`:** an integer of any width and sign, an `Index` or `Row` counting as its integer (`repeat n`, `while … max N`, an index, 03:22);
+- **`Unsigned`:** an unsigned integer of any width (`wait n`, question 342);
 - **`Nothing`:** no expectation (an operand, a hole, a statement call).
+
+A literal under `Integer` or `Unsigned` takes the smallest type of that kind holding it, as a literal-only local does (`wait 300` is a `u16` count). (**Revision 1 (2026-11-12, review rv41 F8, rulings ▸ Fifty-fifth round 2):** one `Count` want required an unsigned integer everywhere, a refusal no ruling made for `repeat`, `max` or an index.)
 
 Three judges sit inside `check`, and each diagnostic class is emitted by exactly one of them:
 
-1. **`fit(value, want)`:** a typed value meets an expectation. This is the one place where a value meets a place. It owns D-TYPE-MISMATCH, D-NARROWING, D-LITERAL-RANGE into a place, W-INEXACT-LITERAL, question 213's fixed-point-in-an-integer remedy and D-OPTIONAL-RESULT. It also inserts the explicit conversions: a literal given its type and rounded, and a `vel2` widened into a `v2`. A value wider than its place is D-NARROWING whatever the position, arguments included (rulings ▸ Fifty-fourth round 6, question 420); the remedy is an explicit `as`, checked by the interpreter.
-2. **`operands(op, l, r)`:** two operands meet under an operator, by 04 §6's rows. It owns the one-type rule, a literal adapting to its partner, D-MIXED-TYPES, the operator-row refusals (question 368), vector rows, the `Dir` conversion, shift-count rules and divide-by-zero, and it gives the result type. A range's bounds, `min`/`max`'s arguments and a comparison's sides all go through it.
+1. **`fit(value, want)`:** a typed value meets an expectation. This is the one place where a value meets a place. It owns D-TYPE-MISMATCH, D-NARROWING, D-LITERAL-RANGE into a place, W-INEXACT-LITERAL, question 213's fixed-point-in-an-integer remedy, D-OPTIONAL-RESULT and D-EMIT-MISMATCH (an `emit` argument meeting its payload). It also inserts every implicit conversion the language has, as explicit nodes: a literal given its type and rounded; an integer widened into a wider integer of the same signedness (`w = x`, `u8` into `u16`, 04 §6); an `Index` or `Row` read as its integer; a `vel2` widened into a `v2`; and a value of kind `K` into a `K?` place. No other conversion is implicit. (**Revision 1 (2026-11-12, review rv41):** the list named only the literal and the `vel2` widening.) A value wider than its place is D-NARROWING whatever the position, arguments included (rulings ▸ Fifty-fourth round 6, question 420); the remedy is an explicit `as`, checked by the interpreter.
+2. **`operands(op, l, r)`:** two operands meet under an operator, by 04 §6's rows. It owns the one-type rule, a literal adapting to its partner, D-MIXED-TYPES, the operator-row refusals (question 368), vector rows, the `Dir` conversion, shift-count rules and divide-by-zero, and it gives the result type. A range's bounds, `min`/`max`'s arguments and a comparison's sides all go through it. It also owns the unary operators' rules (D-NEGATE-UNSIGNED, `~` and `!`), as `operands(op, e)`. **An operand that needs context is typed from its partner:** `operands` synthesizes each side, and a side that cannot be typed alone (a `.member`, `~lit`, `rand(a, b)`, a tuple) is then checked against the other side's type, so `m == .run`, `.run == m` and `~0 & x` are typed as today. Two such sides together are D-ANNOTATION-NEEDED. (**Revision 1 (2026-11-12, review rv41 F7):** `Nothing` for every operand left these untyped.)
 3. **`place(p)`:** a place's type and writability, for an assignment's left side and for `&p` arguments (an `inout` argument takes exactly the parameter's type, 03:75, with no widening).
 
-**Literals** are synthesized with a value-carrying literal type: an integer with its value, a fixed-point number with its value in 256ths after 04 Revision 94's rounding. Arithmetic on literals alone folds exactly (04:82). A literal is given a concrete type where it meets a place (`fit`), a typed partner (`operands`) or no context at all (the default: `u8`, or `fx`, 03:17). **No literal type reaches the typed AST** (rulings ▸ Fifty-fourth round 7). So a fold such as `f + (100.0 + 100.0)` is judged by the same `operands` call as any other fold, and fixed-point literals need no special path.
+**Literals** are synthesized with a value-carrying literal type: an integer with its value, a fixed-point number with its value in 256ths after 04 Revision 94's rounding. Arithmetic on literals alone folds exactly (04:82). A literal is given a concrete type where it meets a place (`fit`), a typed partner (`operands`), the target of a cast (`300 as u16` and `-1 as i8` judge the literal against the target, 03:21, so neither is refused), or no context at all (the default: `u8`, or `fx`, 03:17). A built-in generic in its argument (`abs`, `min`, `max`) passes its own `want` to a literal argument, so `abs(300)` is typed as `300` would be there. **No literal type reaches the typed AST** (rulings ▸ Fifty-fourth round 7). So a fold such as `f + (100.0 + 100.0)` is judged by the same `operands` call as any other fold, and fixed-point literals need no special path.
 
 **An `if` expression** pushes `want` into each arm under `check`. Under `synth`, its arms meet in one type, the way an operator's two literals do, and that type is what `operands` or `fit` judges. An `if` used as an operand is not judged value by value any more (rulings ▸ Fifty-fourth round 10, overturning 03 Revision 93). A mixed-type `if` operand that is accepted today becomes D-MIXED-TYPES, and the remedy is a cast in one arm.
 
@@ -155,7 +166,7 @@ Every place an expression appears is one row here, with the `want` the elaborato
 | position | want |
 |---|---|
 | `let`/`var` with an annotation, at the top level or local; a field default; a parameter default; a test's `set` | `Exactly(T)` |
-| `let`/`var` without an annotation | `Nothing`, and the binder takes the result. A literal-only local's type comes from the pre-pass. |
+| `let`/`var` without an annotation; each value of a destructuring `let`; the value of an `if let` or `guard let` clause | `Nothing`, and the binder takes the result (an `if let`/`guard let` value must be optional or a chain, and the binder takes its value type). A literal-only local's type comes from ▸ Inference that stays. |
 | an assignment's right side | `Exactly(place type)` |
 | an argument of a `fn`, `proc` or built-in; a spawn argument; a construction field; a union payload | `Exactly(parameter or field type)` |
 | an `inout` argument `&p` | `place(p)`, whose type must equal the parameter's |
@@ -163,31 +174,42 @@ Every place an expression appears is one row here, with the `want` the elaborato
 | an array literal's element; an array rule's element; a ring push | `Exactly(element type)` |
 | a table cell | `Exactly(column's field type)` |
 | a tuple component | `Exactly(component type)` of the expected `v2`/`vel2` |
-| an operator's operand; a range bound; `min`/`max` arguments | `Nothing`, then `operands` |
-| a condition (`if`, `else if`, `guard`, `while`, `wait until`, `when`); an operand of `&&`, `||`, `!` | `Bool` |
-| `repeat n`; `while … max N`; `wait n`; an array index | `Count` |
+| an operator's operand; a range bound; `min`/`max` arguments; a chain compared with `==`/`!=` | `Nothing`, then `operands` (a context-needing side typed from its partner) |
+| a condition (`if`, `else if`, `guard`, `while`, `wait until`, `when`, a `match` arm's `if` guard, `hold … until c`, `expect c`, `expect within n: c`); an operand of `&&`, `||`, `!` | `Bool` |
+| `repeat n`; `while … max N`; an array index; `map NAME[n]` | `Integer` |
+| `wait n` | `Unsigned` |
+| a test's frame counts: `tick n`, `hold … for n`, `hold … within n`, `expect within n` | a count of frames, as 07 types it today (`Unsigned` unless the checker accepts more; the leaf checks) |
 | a shift count | `operands`' shift rule |
-| `a ?? d`: `d` | `Exactly(a's value type)` (03:41) |
+| `a ?? d`: `d` | `Exactly(a's value type)`, or a chain or optional of that value type (`b?.hp ?? c?.hp ?? 0`, 03:41), whose own `??` must end in a value |
 | an `if` expression's arms | the whole's `want`, or `Nothing` with the one-type join |
-| an `emit`'s argument | `Nothing`; the event's payload type is the join (▸ Inference that stays) |
-| a template hole; an `as` operand; a call statement | `Nothing` |
+| an `emit`'s argument | `Exactly(payload type)`, the payload type fixed by ▸ Inference that stays before the body is elaborated |
+| a `match` scrutinee | `Nothing`; each arm's pattern is looked up in its type |
+| `for p in e`: `e` | `Nothing`; the form is chosen by the type (range, array, pool, protocol, table) and the binders typed from it |
+| `kill e` | `Nothing`; the value must be an actor reference |
+| `text e at (x, y)` and its `speed s`; `await say e`, `dialog e choice c`, `fade in/out n`, `menu [ … ]` or `menu targets e` and its `at (x, y)` | as 04 §7 types each operand: text for `e`, `say`, `dialog` and menu items; a position for `at`; a count for `fade` and `speed` |
+| a template hole; an `as` operand that is not a literal; a call statement | `Nothing` |
+| an `as` operand that is a literal | the cast's target, judged as 03:21 says |
 | an `x is .V` subject | `Nothing`, then the variant is looked up in its type |
 | a raster band value | `Exactly(band type)` |
 
+(**Revision 1 (2026-11-12, review rv41 F6, F7, F8):** the `match`, `for`, `kill`, `text`, `await say`/`menu`/`dialog`/`fade`, test, `map`, `if let` and destructuring rows were missing; `Count` became `Integer` and `Unsigned`; `emit` arguments were `Nothing`; `??`'s right side could not be optional; a literal `as` operand had no context.) Where a row says "as 04 §7 types it", the elaborator leaf that builds it states the exact `want` in its tests and, if 04 §7 leaves one open, files the question rather than choosing.
+
 ## Inference that stays
 
-Two inferences need more than one expression. Both run as a pre-pass over the Core, before elaboration, and both write their answer as if the user had written it. Elaboration then never revisits a choice (03 ▸ Inference rule 3).
+Two inferences need more than one expression. Both need the types of the expressions they look at (03:94: "An assignment of a typed value promotes it"; 04:30: a binder takes the type of the first typed `emit` value), so neither can be a pass that runs before typing. Both are **the first use of the one entry point:** they call `check(e, Nothing)` on the expressions they inspect, with a quiet diagnostic sink, and record only the types. Then the real elaboration runs and reports, and it reads each answer as if the user had written it, never revisiting a choice (03 ▸ Inference rule 3). No expression is typed by anything but `check`. (**Revision 1 (2026-11-12, review rv41 F4):** said both ran as a pre-pass over the Core, before elaboration, which could not see a typed value's type.)
 
-- **Literal-only locals** (03:93, question 230, Revisions 58, 61, 85 and 89). A forward scan of one body gives `var k = 0` the smallest type holding its initializer, its writes and its steps. A compound assignment of literals is a step, since it is `k = k op lit` (rulings ▸ Fifty-fourth round 8; 03:93's older sentence "never changes the inferred type" is withdrawn). The answer is written into the Core as an annotation. W-WIDENED-LOCAL and D-ANNOTATION-NEEDED still name the declaration.
+- **Order.** Event payloads first, on demand: the first time an event's binder type is needed (by a handler body, or by an `emit` whose value is a binder of another event), its `emit`s are inspected in source order, as event_types.rs orders them today. A binder whose event is still being inferred (a relay cycle) contributes nothing to that event, as an untyped literal does. Each answer is kept. Literal-only locals second, per body: the scan of one body runs when elaboration reaches that body, and may ask for an event binder's type (which is then inferred on demand), never the other way round, since a literal-only local never leaves its body.
+
+- **Literal-only locals** (03:94, question 230, Revisions 58, 61, 85 and 89). A forward scan of one body gives `var k = 0` the smallest type holding its initializer, its writes and its steps. A compound assignment of literals is a step, since it is `k = k op lit` (rulings ▸ Fifty-fourth round 8; 03:94's older sentence "never changes the inferred type" is withdrawn). The answer is kept as the local's type, which the real elaboration reads as an annotation. W-WIDENED-LOCAL and D-ANNOTATION-NEEDED still name the declaration.
 - **Event payloads** (04:30). An event's payload types are the join of its `emit`s. Where every `emit` passes only literals, the payload takes the smallest type holding all of them, `u8` (or `fx`) by default, and is no longer untyped (rulings ▸ Fifty-fourth round 7). So with `emit Ev(300)`, `on Ev(v) { hp = v }` is D-NARROWING.
 
 ## The typed AST
 
 What the elaborator guarantees for a program with no errors, and so what the interpreter and the lowering may assume:
 
-1. **Every expression has a concrete `Type`:** no literal type, no tuple-awaiting-context, no Unknown. The checker builds a typed AST only for a program with no errors. A program with errors gets diagnostics instead, which is already how the interpreter is used (it runs only programs `ldh check` accepts).
+1. **Every expression has a concrete `Type`:** no literal type, no tuple-awaiting-context, no Unknown. The checker builds a typed AST only for a program with no errors. A program with errors gets diagnostics instead, which is already how the interpreter is used (it runs only programs `ldh check` accepts). The CST passes' side tables do not come from this tree (▸ The pipeline), so they exist either way.
 2. **Every conversion is a node.** A literal is a constant of its type, already rounded and fitted. A widening (`vel2` into `v2`), a `Dir` made a unit `v2`, an `as` (with whether it is checked), `bool as u8` and a row or enum cast are each explicit. Nothing converts implicitly at run time. Once the interpreter stops wrapping silently (`to_scalar`), a fit the checker has not proved can no longer be stored, because it never reaches the tree.
-3. **Every name is resolved:** a local's slot, a parameter's index, an owner field, a root `Actor` field, a global, a built-in. An untyped top-level `let` is already its constant at each use.
+3. **Every name is resolved:** a local's slot, a parameter's index, an owner field, a root `Actor` field, a global, a built-in. An untyped top-level `let` is already its constant at each use. Resolution is the elaborator's own, over Core, with its own scopes and slots (hidden locals included); it does not read the old checker's `resolutions` table, which it writes instead (▸ The pipeline). Member resolution needs the receiver's type, so it happens inside `check`. (**Revision 1 (2026-11-12, review rv41 F9):** no one owned resolution, and the plan let the elaborator borrow the old walker's.)
 4. **Arithmetic says its type.** A binary node carries its operator and the operands' one type (04 §6), or the vector-and-scalar row it uses. This is 06's `Bin(op, ty)` one layer up.
 5. **Calls are positional and complete.** Every argument is in parameter order, with defaults referenced, and a `fn`, `proc`, task or built-in is told apart by its node.
 6. **Every node keeps its origin,** for diagnostics at run time (debug checks name a line) and for the CST passes' side tables.
@@ -207,4 +229,14 @@ What the elaborator guarantees for a program with no errors, and so what the int
 
 ## Revisions
 
-None yet.
+- **Revision 1 (2026-11-12, review rv41 of `89154f0`, rulings ▸ Fifty-fifth round).** Each change is marked where it was made:
+  - an `await`, spawn or `proc` call on a right side runs before the place is read (F1);
+  - destructuring evaluates every value before binding (F2);
+  - a spawn evaluates every default, then its arguments (F3);
+  - the two inferences use `check` with a quiet sink instead of a pre-pass (F4);
+  - the side tables are written by the elaborator for every program (F5);
+  - missing statements and positions added (F6);
+  - context-needing operands typed from their partner, literal casts and generic built-ins, an optional `??` right side, `emit` arguments as `Exactly` (F7);
+  - `Count` split into `Integer` and `Unsigned` (F8);
+  - resolution is the elaborator's own (F9);
+  - `fit`'s implicit conversions listed in full, D-EMIT-MISMATCH and the unary rules given owners, `abs` folding, a chain compared with `==`, `allow tear` and `suspend` given rows, and 03:93 corrected to 03:94.
