@@ -11,6 +11,7 @@ mod rv28;
 mod rv28_fixes;
 mod rv29;
 mod rv30;
+mod rv32;
 mod semantics;
 mod support;
 mod traces;
