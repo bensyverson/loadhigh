@@ -6,7 +6,7 @@
 use ldh_syntax::ast::{Expr, Node};
 
 use crate::check::Checker;
-use crate::mixed_types::{side, to_fixed};
+use crate::mixed_types::side;
 use crate::ty::{IntTy, Ty};
 
 impl<'a> Checker<'a, '_> {
@@ -31,7 +31,7 @@ impl<'a> Checker<'a, '_> {
         let mut values: Vec<(usize, Option<Expr<'a>>, Ty)> = Vec::new();
         for (i, (a, t)) in args.iter().zip(tys).enumerate() {
             let arms = match (t, a.value()) {
-                (Ty::Unknown, Some(e)) => self.if_arms(e),
+                (t, Some(e)) if crate::operand_ifs::judged_by_value(t) => self.if_arms(e),
                 _ => Vec::new(),
             };
             if arms.is_empty() {
@@ -44,7 +44,7 @@ impl<'a> Checker<'a, '_> {
             return;
         };
         let t0 = values[first].2.numeric().clone();
-        for (i, (arg, _, t)) in values.iter().enumerate() {
+        for (i, (_, _, t)) in values.iter().enumerate() {
             if i == first || !matches!(t.numeric(), Ty::Int(_) | Ty::Fx | Ty::Px | Ty::FixedLit) {
                 continue;
             }
@@ -57,9 +57,7 @@ impl<'a> Checker<'a, '_> {
                 continue;
             }
             let (lo, hi) = (i.min(first), i.max(first));
-            let mut shown = tys.to_vec();
-            shown[*arg] = t.clone();
-            let fix = one_type_fix(name, args, &shown);
+            let fix = one_type_fix(name, args, &values);
             let text = |j: usize| {
                 args[values[j].0]
                     .value()
@@ -89,36 +87,35 @@ impl<'a> Checker<'a, '_> {
     }
 }
 
-/// The remedy for `name(args)`, typed `tys`, whose typed arguments are not
-/// one type: every argument that does not meet the one type holding them
-/// all cast to it, so following it checks clean (review rv34 F4: `max(n,
-/// s, w)` cast only `n` and `s`).
-fn one_type_fix(name: &str, args: &[ldh_syntax::ast::Arg<'_>], tys: &[Ty]) -> String {
-    let counted = |t: &Ty| matches!(t.numeric(), Ty::Int(_) | Ty::Fx | Ty::Px | Ty::FixedLit);
-    let mut one: Option<Ty> = None;
-    for t in tys.iter().filter(|t| counted(t)) {
-        one = Some(match one {
-            None => t.numeric().clone(),
-            Some(acc) => joined(&acc, t.numeric()),
-        });
-    }
-    let Some(one) = one else {
+/// The remedy for `name(args)`, whose arguments' values (an `if`
+/// argument's each, by argument index) are not one type: every argument
+/// with a value that does not meet the one type holding them all cast to
+/// it, an `if` cast whole, so following it checks clean (review rv34 F4:
+/// `max(n, s, w)` cast only `n` and `s`; review rv40 F4: an `if`'s other
+/// value was not counted).
+fn one_type_fix<'a>(
+    name: &str,
+    args: &[ldh_syntax::ast::Arg<'a>],
+    values: &[(usize, Option<Expr<'a>>, Ty)],
+) -> String {
+    let tys: Vec<&Ty> = values.iter().map(|v| &v.2).collect();
+    let Some(one) = crate::operand_ifs::one_type(&tys) else {
         return String::new();
     };
     let mut note = String::new();
     let shown: Vec<String> = args
         .iter()
-        .zip(tys)
-        .map(|(a, t)| {
-            let t = t.numeric();
-            if !counted(t) || crate::ty::arith(crate::ty::Arith::Add, t, &one).is_ok() {
+        .enumerate()
+        .map(|(i, a)| {
+            let of_arg: Vec<(Expr<'a>, Ty)> = values
+                .iter()
+                .filter(|v| v.0 == i)
+                .filter_map(|v| Some((v.1?, v.2.clone())))
+                .collect();
+            let (needs, lossy) = crate::operand_ifs::casts_to(&of_arg, &one);
+            if !needs {
                 return side(a.value(), &None, true);
             }
-            let lossy = match (t, &one) {
-                (Ty::Int(f), Ty::Int(to)) if !f.fits_in(*to) => " (interpreter-checked)".to_owned(),
-                (Ty::Int(f), to @ (Ty::Fx | Ty::Px)) => to_fixed(*f, to).1,
-                _ => String::new(),
-            };
             let lossless = lossy.is_empty();
             if note.is_empty() {
                 note = lossy;
@@ -132,7 +129,7 @@ fn one_type_fix(name: &str, args: &[ldh_syntax::ast::Arg<'_>], tys: &[Ty]) -> St
 /// The one type two numeric types `x` and `y` meet in, as [`crate::mixed_types::casts`] makes
 /// them: their result where they meet (`fx` with `px` is `px`), else the
 /// type both integers cast to, or the fixed point an integer becomes.
-fn joined(x: &Ty, y: &Ty) -> Ty {
+pub(crate) fn joined(x: &Ty, y: &Ty) -> Ty {
     if let Ok(t) = crate::ty::arith(crate::ty::Arith::Add, x, y)
         && t.is_known()
     {

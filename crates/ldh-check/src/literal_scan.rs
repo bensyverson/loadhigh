@@ -305,9 +305,17 @@ pub(crate) fn literal(e: Expr<'_>, rand_builtin: bool) -> Option<Lit> {
             LitKind::Fixed => fixed_num(l.text()).map(|v| Lit::Fixed(v, v)),
             _ => None,
         },
-        Expr::Unary(u) if u.op() == Some(UnOp::Neg) => match literal(u.operand()?, rand_builtin)? {
-            Lit::Int(v, _) => v.checked_neg().map(|v| Lit::Int(v, v)),
-            Lit::Fixed(v, _) => v.checked_neg().map(|v| Lit::Fixed(v, v)),
+        // A negated fixed-point literal is read with its sign, since px's
+        // least value, `-32768.0`, negates a value px does not hold (review
+        // rv40 F1).
+        Expr::Unary(u) if u.op() == Some(UnOp::Neg) => match u.operand()? {
+            Expr::Literal(l) if l.kind() == LitKind::Fixed => {
+                fixed_num(&format!("-{}", l.text())).map(|v| Lit::Fixed(v, v))
+            }
+            operand => match literal(operand, rand_builtin)? {
+                Lit::Int(v, _) => v.checked_neg().map(|v| Lit::Int(v, v)),
+                Lit::Fixed(v, _) => v.checked_neg().map(|v| Lit::Fixed(v, v)),
+            },
         },
         Expr::Paren(p) => literal(p.inner()?, rand_builtin),
         Expr::Call(_) if rand_builtin => rand_bounds(e).map(|(a, b)| Lit::Int(a.min(b), a.max(b))),

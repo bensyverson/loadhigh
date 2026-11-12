@@ -1,7 +1,6 @@
 //! Review rv40's probes of commit f0eb0a0 (review rv36's fixes: an `if`
 //! operand judged value by value, fixed-point literal ranges, `v2` into
 //! `vel2`, `Dir` sums, frames of one sprite, literal arguments, methods on
-//! numbers). A probe marked `#[ignore = "rv40 F<n>"]` (or `P<n>`, a defect
 //! older than the commit) asserts what the rulings call for and fails
 //! today; the rest pin what was checked and found sound.
 
@@ -65,7 +64,6 @@ fn assert_refused(body: &str, code: Code) {
 /// negated value is out of range too; as a place's value it is read whole
 /// and checks clean.
 #[test]
-#[ignore = "rv40 F1"]
 fn f1_px_least_value_beside_px_checks_clean() {
     assert_clean("  p = p + -32768.0");
     assert_clean("  p = p * -32768.0");
@@ -82,7 +80,6 @@ fn f1_px_least_value_as_a_place_value_is_clean_today() {
 // ---- F2: an `if` of fixed-point literals beside fx is never range-checked ----
 
 #[test]
-#[ignore = "rv40 F2"]
 fn f2_an_if_of_fixed_literals_beside_fx_is_range_checked() {
     assert_literal_range_at("  f = f + (if c { 1.5 } else { 200.0 })", "200.0");
     assert_literal_range_at("  f += if c { 1.5 } else { 200.0 }", "200.0");
@@ -102,20 +99,17 @@ fn f2_the_integer_twin_is_caught() {
 /// reports at the value (`n does not fit u8`), and never checks a
 /// fixed-point literal or a comparison's literal there.
 #[test]
-#[ignore = "rv40 F3"]
 fn f3_an_integer_literal_beside_an_if_is_reported_at_the_literal() {
     assert_literal_range_at("  w = (if c { n } else { w }) + 300", "300");
     assert_literal_range_at("  w = 300 + (if c { n } else { w })", "300");
 }
 
 #[test]
-#[ignore = "rv40 F3"]
 fn f3_a_fixed_literal_beside_an_if_is_range_checked() {
     assert_literal_range_at("  p = (if c { f } else { p }) + 200.0", "200.0");
 }
 
 #[test]
-#[ignore = "rv40 F3"]
 fn f3_a_compared_literal_beside_an_if_is_range_checked() {
     assert_literal_range_at("  if (if c { n } else { w }) < 300 { n = 1 }", "300");
     assert_literal_range_at("  if (if c { f } else { p }) < 200.0 { n = 1 }", "200.0");
@@ -133,7 +127,6 @@ fn remedy(body: &str) -> String {
 /// The remedy casts the other operand to the first refused value's type;
 /// the `if`'s other value still mixes with it.
 #[test]
-#[ignore = "rv40 F4"]
 fn f4_the_if_operand_remedy_applied_checks_clean() {
     let cases = [
         // remedy today: write (n as i16) + (if c { w } else { k })
@@ -165,7 +158,6 @@ fn f4_the_if_operand_remedy_applied_checks_clean() {
 /// may not hold, so the cast is interpreter-checked, as every other
 /// narrowing remedy says.
 #[test]
-#[ignore = "rv40 F4"]
 fn f4_a_compound_if_remedy_names_the_narrowing_value() {
     let r = remedy("  w += if c { n } else { k }");
     assert!(r.contains("interpreter-checked"), "{r}");
@@ -174,7 +166,6 @@ fn f4_a_compound_if_remedy_names_the_narrowing_value() {
 // ---- F5: two `if` operands, neither with one type ----
 
 #[test]
-#[ignore = "rv40 F5"]
 fn f5_two_if_operands_are_judged() {
     assert_refused(
         "  w = (if c { w } else { k }) + (if c { n } else { w })",
@@ -185,7 +176,6 @@ fn f5_two_if_operands_are_judged() {
 // ---- P1 (older): an `if` of integer literals reported whole ----
 
 #[test]
-#[ignore = "rv40 P1"]
 fn p1_an_if_of_literals_in_a_compound_or_comparison_is_reported_at_the_literal() {
     assert_literal_range_at("  n += (if c { 1 } else { 300 })", "300");
     assert_literal_range_at("  if n == (if c { 1 } else { 300 }) { n = 1 }", "300");
@@ -194,7 +184,6 @@ fn p1_an_if_of_literals_in_a_compound_or_comparison_is_reported_at_the_literal()
 // ---- P2 (older): an integer literal no i64 holds is untyped and unchecked ----
 
 #[test]
-#[ignore = "rv40 P2"]
 fn p2_a_huge_integer_literal_beside_a_u8_is_refused() {
     assert_refused("  n = 99999999999999999999999999999999", Code::LiteralRange);
     assert_refused(
@@ -210,21 +199,33 @@ fn p2_a_huge_integer_literal_beside_a_u8_is_refused() {
 // ---- P3 (older): a px literal-only local's step literal unchecked ----
 
 #[test]
-#[ignore = "rv40 P3"]
 fn p3_a_px_local_step_literal_px_cannot_hold_is_refused() {
     assert_refused("  var q = 200.0\n  q = q + 40000.0", Code::LiteralRange);
     assert_refused("  var q = 200.0\n  q += 40000.0", Code::LiteralRange);
 }
 
-// ---- Suspected: Dir under the saturating operators ----
+// ---- S1 (ruled): Dir under the saturating operators ----
 
-/// `pos +| d` is neither typed nor refused (`n = pos +| d` checks clean),
-/// where `pos +% d` is a v2 and `d +| 1` is refused. Question 407 (a)
-/// names `+` and `-`; whether `+|` and `-|` follow is unruled.
+/// `pos +| d` was neither typed nor refused (`n = pos +| d` checked
+/// clean), where `pos +% d` is a v2 and `d +| 1` is refused. Ruled
+/// 2026-11-12 (rulings ▸ Fifty-third round 5): it is a v2, so a `u8`
+/// place refuses it.
 #[test]
-#[ignore = "rv40 S1"]
 fn s1_a_saturating_dir_sum_is_typed_or_refused() {
     assert_refused("  n = pos +| d", Code::TypeMismatch);
+}
+
+/// Ruled (rulings ▸ Fifty-third round 5): a `Dir` under `+% -% +| -|` is
+/// a unit `v2` as under `+` and `-`, so `pos +| d` is a `v2` clamped per
+/// component, and `d +| 1` is refused as `d + 1` is.
+#[test]
+fn s1_a_dir_under_the_saturating_operators_is_a_unit_v2() {
+    assert_clean("  pos = pos +| d\n  pos = pos -| d\n  pos = d +| pos\n  pos = pos +% d");
+    assert_refused("  pos = d +| 1", Code::TypeMismatch);
+    assert_refused("  pos = 1 -| d", Code::TypeMismatch);
+    // Typed, so a place of another type refuses it.
+    assert_refused("  vel = pos +| d", Code::TypeMismatch);
+    assert_refused("  n = d -| pos", Code::TypeMismatch);
 }
 
 // ---- Sound: pinned ----

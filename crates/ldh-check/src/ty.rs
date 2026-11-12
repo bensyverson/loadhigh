@@ -381,9 +381,12 @@ pub fn arith(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
     };
     // A `Dir` under `+` or `-` is a unit `v2`, so `pos + d` is a `v2` by
     // the `v2` row and `d + 1` is a vector beside a scalar (rulings ▸
-    // Fifty-third round 1, question 407 (a); review rv36 F4).
+    // Fifty-third round 1, question 407 (a); review rv36 F4); so is one
+    // under `+% -% +| -|`, and `pos +| d` is a `v2` clamped per component
+    // (Fifty-third round 5; review rv40 S1).
     let unit = |t: &Ty| matches!(t, Enum(e) if e == "Dir");
-    if matches!(op, Arith::Add | Arith::Sub) && (unit(a) || unit(b)) {
+    let sums = matches!(op, Arith::Add | Arith::Sub | Arith::Saturating);
+    if sums && (unit(a) || unit(b)) {
         let as_v2 = |t: &Ty| if unit(t) { V2 } else { t.clone() };
         return arith(op, &as_v2(a), &as_v2(b));
     }
@@ -446,7 +449,8 @@ pub fn arith(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
         (IntLit(_), FixedLit) | (FixedLit, IntLit(_)) => FixedLit,
         // A fixed-point literal cannot become an integer.
         (Int(_), FixedLit) | (FixedLit, Int(_)) => return Err(mixed()),
-        (x, y) if is_vector(x) && is_vector(y) && matches!(op, Arith::Add | Arith::Sub) => {
+        // Under `+| -|` too (04 Revision 88; review rv40 S1).
+        (x, y) if is_vector(x) && is_vector(y) && sums => {
             return vector_sum(op, x, y).map_err(|_| mixed());
         }
         (v, s) if matches!(op, Arith::Mul | Arith::Div) && scaled(v) && is_scalar(s) => {

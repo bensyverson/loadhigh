@@ -29,7 +29,7 @@ use ldh_syntax::ast::{Item, ItemKind, Node};
 
 use crate::const_let::{TOP_PROC_REMEDY, descendants, hole_callee};
 use crate::program::{CheckedProgram, NodeKey, Resolution};
-use crate::symbols::Def;
+use crate::symbols::{Def, FieldSig};
 use crate::tile_handles::label;
 use crate::ty::Ty;
 
@@ -132,12 +132,13 @@ fn calls_in<'a>(
         if hole.is_some() && matches!(place, Place::Global { .. }) {
             continue;
         }
-        // A field default that is the call whole stands (question 413).
-        let whole = call.range() == value.range();
-        if whole && matches!(place, Place::Field { .. }) {
+        // A field default that is the call whole stands (question 413),
+        // and so does one heading the `??` of the whole value (03 ▸
+        // Optional chaining, Revision 82; review rv39 F1).
+        if matches!(place, Place::Field { .. }) && stands_whole(value, call) {
             continue;
         }
-        if !writes_from_an_expression(program, file, call) {
+        if !writes_from_an_expression(program, file, call, owner_fields(program, item, place)) {
             continue;
         }
         let expr = match hole {
@@ -163,9 +164,62 @@ fn calls_in<'a>(
     out
 }
 
+/// Whether `call` stands as the whole of `value` as a body counts a whole
+/// right-hand side (effects/local_chain.rs): `value` itself, or the head
+/// of the `??` of such a whole, through the fields, `?.` links and
+/// subscripts of the chain it heads (`pick().mate ?? x`).
+fn stands_whole(value: Node<'_>, call: Node<'_>) -> bool {
+    let mut cur = value;
+    let mut head = false;
+    loop {
+        if cur.kind() == NodeKind::CallExpr && cur.range() == call.range() {
+            return true;
+        }
+        let next = match cur.kind() {
+            NodeKind::CoalesceExpr => {
+                head = true;
+                cur.children().next()
+            }
+            NodeKind::FieldExpr | NodeKind::OptFieldExpr | NodeKind::IndexExpr if head => {
+                cur.children().next()
+            }
+            _ => None,
+        };
+        match next {
+            Some(n) => cur = n,
+            None => return false,
+        }
+    }
+}
+
+/// The fields of the actor or scene whose field default `place` is, which
+/// a bare name there reads before a top-level `var` (review rv39 F2, F3).
+fn owner_fields<'p, 'a>(
+    program: &'p CheckedProgram<'a>,
+    item: &Item<'a>,
+    place: Place<'a>,
+) -> &'p [FieldSig<'a>] {
+    if !matches!(place, Place::Field { .. }) {
+        return &[];
+    }
+    let Some(name) = item.name() else { return &[] };
+    let fields = match item.kind {
+        ItemKind::Actor => program.symbols.kinds.get(name.text).map(|k| &k.fields),
+        ItemKind::Scene => program.symbols.scenes.get(name.text),
+        _ => None,
+    };
+    fields.map_or(&[], Vec::as_slice)
+}
+
 /// Whether `call` is a proc call (`rand` included, and a proc of an
-/// embedded std module) that gives a value, or a ring's pop.
-fn writes_from_an_expression(program: &CheckedProgram<'_>, file: usize, call: Node<'_>) -> bool {
+/// embedded std module) that gives a value, or a ring's pop; `owner` is
+/// the fields a bare receiver names first.
+fn writes_from_an_expression(
+    program: &CheckedProgram<'_>,
+    file: usize,
+    call: Node<'_>,
+    owner: &[FieldSig<'_>],
+) -> bool {
     match hole_callee(program, file, call).or_else(|| unresolved_proc(program, file, call)) {
         // A proc with no result is D-NO-RESULT alone.
         Some((Def::Proc, name)) => {
@@ -177,7 +231,7 @@ fn writes_from_an_expression(program: &CheckedProgram<'_>, file: usize, call: No
                     .is_none_or(|sig| sig.ret != Ty::Unit)
         }
         Some(_) => false,
-        None => ring_pop(program, file, call),
+        None => ring_pop(program, file, call, owner),
     }
 }
 
@@ -199,8 +253,14 @@ fn unresolved_proc<'a>(
     (program.symbols.def(name) == Some(Def::Proc)).then_some((Def::Proc, name))
 }
 
-/// Whether `call` is `r.pop()` with `r` a ring.
-fn ring_pop(program: &CheckedProgram<'_>, file: usize, call: Node<'_>) -> bool {
+/// Whether `call` is `r.pop()` with `r` a ring; `owner` is the fields a
+/// bare `r` names before a top-level `var`.
+fn ring_pop(
+    program: &CheckedProgram<'_>,
+    file: usize,
+    call: Node<'_>,
+    owner: &[FieldSig<'_>],
+) -> bool {
     let Some(callee) = call.children().next() else {
         return false;
     };
@@ -215,13 +275,22 @@ fn ring_pop(program: &CheckedProgram<'_>, file: usize, call: Node<'_>) -> bool {
         return true;
     }
     // The checker may record no type for a method's receiver: a bare name
-    // is then the top-level `var` it names, unless it resolves elsewhere.
-    recv.kind() == NodeKind::NameRef
-        && matches!(
+    // is then the owner's field it names, else the top-level `var`, unless
+    // it resolves elsewhere.
+    if recv.kind() != NodeKind::NameRef
+        || !matches!(
             program.resolutions.get(&NodeKey::of(file, recv)),
             None | Some(Resolution::Item(Def::Var))
         )
-        && matches!(program.symbols.globals.get(recv.text()), Some(Ty::Ring(..)))
+    {
+        return false;
+    }
+    let name = recv.text().trim();
+    let ty = match owner.iter().find(|f| f.name == name) {
+        Some(f) => Some(&f.ty),
+        None => program.symbols.globals.get(name),
+    };
+    matches!(ty, Some(Ty::Ring(..)))
 }
 
 /// The template hole of `value` that holds `call`, if any.

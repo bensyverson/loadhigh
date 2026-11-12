@@ -476,10 +476,6 @@ fn promoted(init: Lit, w: Written) -> Option<Promotable> {
             int_holding(min, max).map(|ty| Promotable::new(ty, Some((min, max))))
         }
         Lit::Fixed(lo, hi) => {
-            let fx = |v: i64| holds_fixed(&Ty::Fx, v) == Some(true);
-            if !fx(lo) || !fx(hi) {
-                return None;
-            }
             let ints = w
                 .int
                 .map(|(a, b)| (a.saturating_mul(256), b.saturating_mul(256)));

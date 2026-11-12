@@ -172,7 +172,11 @@ impl<'a> Checker<'a, '_> {
 
     fn literal(&mut self, l: Literal<'a>) -> Ty {
         match l.kind() {
-            LitKind::Int => parse_int(l.text()).map_or(Ty::Unknown, Ty::IntLit),
+            // An integer literal no i64 holds is held by no type either, so
+            // it stands as i64::MAX, which every type refuses wherever it
+            // meets one (review rv40 P2: it was Unknown, and met any type
+            // unchecked).
+            LitKind::Int => Ty::IntLit(parse_int(l.text()).unwrap_or(i64::MAX)),
             LitKind::Fixed => Ty::FixedLit,
             LitKind::String => {
                 self.template(l);

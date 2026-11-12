@@ -113,7 +113,6 @@ fn a_pop_as_a_whole_let_and_in_a_match_arm_stands() {
 }
 
 #[test]
-#[ignore = "rv39 F4"]
 fn a_local_ring_shadowing_the_global_is_judged_as_a_ring() {
     let src = format!(
         "{HIST}proc w() {{\n  var hist: ring<u8, 2> = []\n  hist.push(1)\n  n = 1 + (hist.pop() ?? 0)\n}}\n"
@@ -121,6 +120,20 @@ fn a_local_ring_shadowing_the_global_is_judged_as_a_ring() {
     let got = codes(&src);
     assert!(
         got.iter().any(|c| c.starts_with("D-PROC-IN-EXPRESSION")),
+        "{got:#?}"
+    );
+}
+
+/// A local of another type shadowing the global ring: its `pop` is no
+/// ring's, and is the checker's to refuse, not a hoist's (fix40).
+#[test]
+fn a_local_number_shadowing_the_global_ring_is_no_ring_pop() {
+    let src = format!(
+        "{HIST}proc w() {{\n  var hist: u8 = 0\n  hist = 1\n  n = 1 + (hist.pop() ?? 0)\n}}\n"
+    );
+    let got = codes(&src);
+    assert!(
+        got.iter().all(|c| !c.starts_with("D-PROC-IN-EXPRESSION")),
         "{got:#?}"
     );
 }

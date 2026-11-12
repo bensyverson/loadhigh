@@ -90,6 +90,9 @@ impl<'a> Walker<'_, 'a> {
         // The receiver is evaluated as an expression: its reads are its own.
         self.queue(recv, CallPos::Inner, false);
         match self.receiver(recv) {
+            Some(r) if r.res.is_none() && self.scope.is_local(r.base) => {
+                self.ambiguous_method(&r, m.text, node, recv.text(), pos);
+            }
             Some(r) if is_value(r.res.as_ref(), r.base) => {
                 self.method(&r, m.text, node, recv.text(), Some(pos));
             }
@@ -106,6 +109,43 @@ impl<'a> Walker<'_, 'a> {
             // A method of a computed value: a read only if it names one.
             None if RING_READS.contains(&m.text) => self.incomplete(),
             None => self.unplaced(node, recv.text()),
+        }
+    }
+
+    /// Method `m` of receiver `r`, called at `node` inside an expression
+    /// at `pos`, where `r`'s base is bound in the body and also names
+    /// something else, so which one it is here cannot be told (scope.rs ▸
+    /// resolve), as [`Self::method_stmt`] finds for a statement. Where both
+    /// are rings, a pop is a ring's pop either way, recorded as a call
+    /// (question 415; review rv39 F4: a local ring shadowing a global ring
+    /// escaped); its write, and any other, is placed as the statement's.
+    fn ambiguous_method(
+        &mut self,
+        r: &Receiver<'a>,
+        m: &'a str,
+        node: Node<'a>,
+        text: &'a str,
+        pos: CallPos,
+    ) {
+        let syms = &self.program.symbols;
+        let owner = self.scope.actor.or(self.scope.scene);
+        let other = match owner.map(|o| self.scope.owner_field(o, r.base)) {
+            Some(t) if t.is_known() => Some(t),
+            _ => syms.globals.get(r.base).cloned(),
+        };
+        let rings = r.steps.is_empty()
+            && matches!(self.scope.local(r.base), Ty::Ring(..))
+            && matches!(other, Some(Ty::Ring(..)));
+        if rings && RING_WRITES_WITH_RESULT.contains(&m) {
+            self.call(m, Callee::Ring, node, None, pos);
+        }
+        let other_is_value = syms
+            .def(r.base)
+            .is_none_or(|d| is_value(Some(&Resolution::Item(d)), r.base));
+        if other_is_value && !RING_READS.contains(&m) {
+            self.unplaced(node, text);
+        } else {
+            self.incomplete();
         }
     }
 

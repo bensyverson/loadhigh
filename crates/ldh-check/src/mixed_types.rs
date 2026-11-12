@@ -267,18 +267,23 @@ impl<'a> Checker<'a, '_> {
         v: &Ty,
     ) {
         let Some(value) = a.value() else { return };
-        let arms = if *v == Ty::Unknown {
+        let arms = if crate::operand_ifs::judged_by_value(v) {
             self.if_arms(value)
         } else {
             Vec::new()
         };
         if arms.is_empty() {
-            self.compound_value(a, op, target, v, value);
+            self.compound_value(a, op, target, (v, v), value);
             return;
         }
-        for (arm, t) in arms.into_iter().filter(|(_, t)| t.is_known()) {
+        // The remedy's cast is judged from every value's type at once
+        // (review rv40 F4: `w += if c { n } else { k }` named an exact cast
+        // for the `u8` and none for the `u16`).
+        let tys: Vec<&Ty> = arms.iter().map(|(_, t)| t).collect();
+        let from = crate::operand_ifs::one_type(&tys).unwrap_or(Ty::Unknown);
+        for (arm, t) in arms.iter().filter(|(_, t)| t.is_known()) {
             let before = self.out.diags.len();
-            self.compound_value(a, op, target, &t, arm);
+            self.compound_value(a, op, target, (t, &from), *arm);
             if self.out.diags[before..]
                 .iter()
                 .any(|d| d.code != Code::LiteralRange)
@@ -289,13 +294,15 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// [`Self::compound_types`] for value type `v`, a literal's refusal
-    /// reported at `lit_at` (the value, or the `if` value it was typed from).
+    /// reported at `lit_at` (the value, or the `if` value it was typed from);
+    /// `from` is the type a remedy's cast converts from (an `if` value's,
+    /// every value's one type).
     fn compound_value(
         &mut self,
         a: ldh_syntax::ast::AssignStmt<'a>,
         op: ldh_syntax::ast::BinOp,
         target: &Ty,
-        v: &Ty,
+        (v, from): (&Ty, &Ty),
         lit_at: Expr<'a>,
     ) {
         use ldh_syntax::ast::BinOp;
@@ -337,7 +344,7 @@ impl<'a> Checker<'a, '_> {
                 } else {
                     place_ty.clone()
                 };
-                let checked = match (&to, v.numeric()) {
+                let checked = match (&to, from.numeric()) {
                     (Ty::Int(t), Ty::Int(f)) => !f.fits_in(*t),
                     (t, Ty::Int(f)) => !to_fixed(*f, t).1.is_empty(),
                     _ => true,

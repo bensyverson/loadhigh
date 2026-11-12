@@ -10,7 +10,6 @@ const TWICE: &str = "var n: u8 = 0\nproc twice(x: u8) -> u8 {\n  n = x\n  return
 /// (question 413, (b)), so `hist.pop() ?? 0` as the whole default should
 /// stand as `n = hist.pop() ?? 0` does in a body.
 #[test]
-#[ignore = "rv39 F1"]
 fn a_pop_heading_a_whole_field_defaults_coalesce_stands() {
     clean(&format!(
         "{HIST}actor Foe 8x8 {{\n  first: u8 = hist.pop() ?? 0\n}}\n"
@@ -19,7 +18,6 @@ fn a_pop_heading_a_whole_field_defaults_coalesce_stands() {
 
 /// The same through a proc returning a reference: `pick() ?? self`-like.
 #[test]
-#[ignore = "rv39 F1"]
 fn a_proc_heading_a_whole_field_defaults_coalesce_stands() {
     clean(
         "pool ks: K[2]\nproc pick() -> K? {\n  return ks[0]\n}\nactor K 8x8 {\n  mate: K? = pick() ?? ks[1]\n}\n",
@@ -156,7 +154,6 @@ fn a_pop_of_an_owner_ring_in_a_field_default() {
 }
 
 #[test]
-#[ignore = "rv39 F2"]
 fn a_pop_of_an_owner_ring_inside_a_field_default_is_refused() {
     one_proc("actor Foe 8x8 {\n  trail: ring<u8, 4>\n  first: u8 = 1 + (trail.pop() ?? 0)\n}\n");
 }
@@ -165,10 +162,23 @@ fn a_pop_of_an_owner_ring_inside_a_field_default_is_refused() {
 /// actor field that shadows a global ring by name with another type: the
 /// fallback must not read the global.
 #[test]
-#[ignore = "rv39 F3"]
 fn an_owner_field_shadowing_a_global_ring_is_not_popped() {
     let got = codes(&format!(
         "{HIST}actor Foe 8x8 {{\n  hist: u8 = 0\n  first: u8 = hist.pop() ?? 0\n}}\n"
+    ));
+    assert!(
+        got.iter().all(|c| !c.starts_with("D-PROC-IN-EXPRESSION")),
+        "hist is the field, a u8, not the ring: {got:#?}"
+    );
+}
+
+/// The same inside the default, where a ring's pop would be refused: since
+/// the whole `??` stands (F1), the probe above no longer reaches the
+/// lookup (fix40).
+#[test]
+fn an_owner_field_shadowing_a_global_ring_is_not_popped_inside_a_default() {
+    let got = codes(&format!(
+        "{HIST}actor Foe 8x8 {{\n  hist: u8 = 0\n  first: u8 = 1 + (hist.pop() ?? 0)\n}}\n"
     ));
     assert!(
         got.iter().all(|c| !c.starts_with("D-PROC-IN-EXPRESSION")),

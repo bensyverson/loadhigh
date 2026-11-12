@@ -143,6 +143,11 @@ impl<'a> Checker<'a, '_> {
         other_e: Expr<'a>,
         other: &Ty,
     ) -> bool {
+        // An `if` of literals is judged value by value, each at its own
+        // literal (operand_ifs.rs; review rv40 P1).
+        if matches!(crate::operand_ifs::unparen(lit), Expr::If(_)) {
+            return false;
+        }
         let place = format!("a comparison with {}", other_e.syntax().text());
         if *t == Ty::FixedLit {
             return self.fixed_literal_operand(lit, t, other, Arith::Compare, &place);

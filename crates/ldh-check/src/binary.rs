@@ -6,6 +6,7 @@ use ldh_diag::Code;
 use ldh_syntax::ast::{BinExpr, BinOp, Expr, Node};
 
 use crate::check::Checker;
+use crate::operand_ifs::judged_by_value;
 use crate::ty::{Arith, ArithError, IntTy, Ty, arith};
 
 impl<'a> Checker<'a, '_> {
@@ -305,7 +306,7 @@ impl<'a> Checker<'a, '_> {
         {
             return Ty::Unknown;
         }
-        if (*l == Ty::Unknown || *r == Ty::Unknown)
+        if (judged_by_value(l) || judged_by_value(r))
             && let Some(t) = self.operand_arms(b, l, r, op)
         {
             return t;
