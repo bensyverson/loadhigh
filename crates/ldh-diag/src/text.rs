@@ -9,7 +9,12 @@
 //!   remedy: REMEDY
 //!   note: FILE:LINE:COL: LABEL
 //!   fix: EDIT; EDIT
+//!   suggestion: EDIT
 //! ```
+//!
+//! A `suggestion:` line is an edit that changes behavior, applied only with
+//! `ldh fix --only CODE` (08 ▸ Style guide 5); its edits take the forms
+//! below, as a fix's do.
 //!
 //! ` in ITEM` appears only when the item is known, and each indented line
 //! only when there is something to say. Every edit of a fix shares the one
@@ -73,6 +78,10 @@ pub fn render(diagnostic: &Diagnostic, color: Color) -> String {
     if !d.fixes.is_empty() {
         let edits: Vec<String> = d.fixes.iter().map(edit).collect();
         out.push_str(&format!("  fix: {}\n", edits.join("; ")));
+    }
+    if !d.suggestions.is_empty() {
+        let edits: Vec<String> = d.suggestions.iter().map(edit).collect();
+        out.push_str(&format!("  suggestion: {}\n", edits.join("; ")));
     }
     out
 }

@@ -212,6 +212,8 @@ fn a_negative_wider_or_typed_write_types_the_local() {
             // Since leaf `RZoSi3` (rulings ▸ Forty-ninth round 1).
             "W-WIDENED-LOCAL: c is inferred as u16, not the u8 its literals give, because of c = w at :22",
             "D-TYPE-MISMATCH: expected bool in var g, found u16 (c)",
+            // Since leaf `6BdOqA` (question 213): the fixed-point write.
+            "D-TYPE-MISMATCH: expected u8 in local d, found fx (1.5)",
             "D-TYPE-MISMATCH: expected bool in var g, found u8 (d)",
             "D-TYPE-MISMATCH: expected bool in var g, found u8 (e)",
         ]

@@ -476,6 +476,18 @@ fn fixed_value(lit: &str) -> Option<FixedValue> {
     }
 }
 
+/// The integer fixed-point literal `lit` rounds to, half away from zero as
+/// `round` rounds (04 §6); None where `lit` is no single literal `px` holds.
+pub(crate) fn rounded_integer(lit: &str) -> Option<i64> {
+    match fixed_value(lit)? {
+        FixedValue::Rounded(v) => {
+            let n = (v.num.abs() + 128) / 256;
+            Some(if v.num < 0 { -n } else { n })
+        }
+        FixedValue::Huge => None,
+    }
+}
+
 /// `n`/256 as an exact decimal.
 fn decimal(n: i64) -> String {
     let sign = if n < 0 { "-" } else { "" };

@@ -226,6 +226,26 @@ impl<'a> Checker<'a, '_> {
 }
 
 impl<'a> Checker<'a, '_> {
+    /// D-TYPE-MISMATCH where `x op= e`'s operator has no row for the
+    /// place's type `target` with the value's `v` (operator_rows.rs), the
+    /// operator named as written, `+=`.
+    #[inline(never)]
+    fn compound_no_row(
+        &mut self,
+        a: ldh_syntax::ast::AssignStmt<'a>,
+        op: crate::ty::Arith,
+        target: &Ty,
+        v: &Ty,
+    ) -> bool {
+        let op_text =
+            a.0.tokens()
+                .find(|t| ldh_syntax::ast::BinOp::of(t.kind).is_some())
+                .map_or("=", |t| t.text(a.0.source));
+        let place = a.place().map(|p| p.0);
+        let value = a.value().map(|e| e.syntax());
+        self.no_row(op, false, op_text, [(place, target), (value, v)])
+    }
+
     /// `x op= e`, exactly `x = x op e` (rulings ▸ Fifty-second round 4
     /// (7)): D-MIXED-TYPES where `x`'s type `target` and `e`'s `v` do not
     /// meet, remedy `e` cast to the place's type (interpreter-checked where
@@ -254,6 +274,9 @@ impl<'a> Checker<'a, '_> {
             return;
         };
         let place_ty = target.numeric();
+        if !crate::binary::is_bitwise(op) && self.compound_no_row(a, arith_op, target, v) {
+            return;
+        }
         let stmt = a.0.text().trim();
         // The operator as written, `+=`, from its token: the statement's
         // text past the place need not be followed by a space (review rv34
@@ -288,8 +311,21 @@ impl<'a> Checker<'a, '_> {
                 } else {
                     ""
                 };
-                let fix = format!("{p} {op_text} {}{note}", whole(&to.to_string()));
-                let d = self.mixed_diagnostic(a.0, (p, place_ty), (e, v.numeric()), &fix);
+                let fix = match (&to, v.numeric()) {
+                    // A fixed-point value into an integer place: `as`
+                    // floors, so both conversions are named, or the literal
+                    // written as an integer (question 213; review rv36 F6:
+                    // `n += 0.5 as u8` checked clean and added 0).
+                    (Ty::Int(t), Ty::Fx | Ty::Px) => format!(
+                        "{p} {op_text} round({e}) as {t}, or {p} {op_text} {} to floor",
+                        whole(&t.to_string())
+                    ),
+                    _ => format!("{p} {op_text} {}{note}", whole(&to.to_string())),
+                };
+                let mut d = self.mixed_diagnostic(a.0, (p, place_ty), (e, v.numeric()), &fix);
+                if let (Ty::Int(_), Ty::FixedLit) = (&to, v.numeric()) {
+                    d = d.with_remedy(crate::mismatch::literal_remedy(e));
+                }
                 self.out.diags.push(d);
             }
             Ok(got) if got.is_known() && got != *place_ty => {

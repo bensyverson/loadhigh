@@ -25,6 +25,11 @@ pub struct Diagnostic {
     /// code whose [`Code::fixability`] is `Never` is a bug, which rendering
     /// asserts against in debug builds.
     pub fixes: Vec<Edit>,
+    /// Edits that change behavior, which `ldh fix` applies only when asked
+    /// for this code with `--only` (08 ▸ Style guide 5): a choice the author
+    /// confirms, never an automatic fix, so they do not make the diagnostic
+    /// `fixable`. Checked as a fix's are, by [`Diagnostic::with_suggestion`].
+    pub suggestions: Vec<Edit>,
 }
 
 /// Why [`Diagnostic::from_catalog`] could not render a code's wording: a
@@ -82,6 +87,7 @@ impl Diagnostic {
             message: message.into(),
             remedy: None,
             fixes: Vec::new(),
+            suggestions: Vec::new(),
         }
     }
 
@@ -155,10 +161,31 @@ impl Diagnostic {
         old: impl Into<String>,
         replacement: impl Into<String>,
     ) -> Result<Self, FixError> {
+        let edit = self.checked_edit(span, old.into(), replacement.into())?;
+        self.fixes.push(edit);
+        Ok(self)
+    }
+
+    /// Adds a suggestion: an edit as [`Diagnostic::with_fix`] takes one,
+    /// refused for the same reasons, that changes behavior and so is applied
+    /// only on request.
+    pub fn with_suggestion(
+        mut self,
+        span: Span,
+        old: impl Into<String>,
+        replacement: impl Into<String>,
+    ) -> Result<Self, FixError> {
+        let edit = self.checked_edit(span, old.into(), replacement.into())?;
+        self.suggestions.push(edit);
+        Ok(self)
+    }
+
+    /// The edit replacing `old`, the text `span` covers, with
+    /// `replacement`, if this code may carry one and the edit is sound.
+    fn checked_edit(&self, span: Span, old: String, replacement: String) -> Result<Edit, FixError> {
         if self.code.fixability() == Fixability::Never {
             return Err(FixError::NeverFixable { code: self.code });
         }
-        let (old, replacement) = (old.into(), replacement.into());
         let span_bytes = span.end.saturating_sub(span.start);
         if old.len() != span_bytes {
             return Err(FixError::OldTextLength {
@@ -169,19 +196,19 @@ impl Diagnostic {
         if old.is_empty() && replacement.is_empty() {
             return Err(FixError::NoChange);
         }
-        self.fixes.push(Edit {
+        Ok(Edit {
             span,
             old,
             replacement,
-        });
-        Ok(self)
+        })
     }
 
     /// Asserts, in debug builds, what [`Diagnostic::with_fix`] guarantees
     /// but the public `fixes` field cannot: a never-fixable code has none.
     pub(crate) fn debug_assert_fixable(&self) {
         debug_assert!(
-            self.fixes.is_empty() || self.code.fixability() != Fixability::Never,
+            (self.fixes.is_empty() && self.suggestions.is_empty())
+                || self.code.fixability() != Fixability::Never,
             "{} is never fixable, but carries a fix",
             self.code.name()
         );

@@ -7,7 +7,7 @@
 //! side never is (03 ▸ Inference, rule 4). The
 //! fix is attached only where `as` keeps every value (08 ▸ Style guide 5).
 
-use ldh_diag::Code;
+use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::Expr;
 
 use crate::check::Checker;
@@ -22,6 +22,11 @@ pub(crate) enum Repair {
     Remedy,
     /// Two arrays of different lengths, which `as` cannot convert.
     Length,
+    /// A fixed-point value where integer type `t` is expected (rulings ▸
+    /// Forty-seventh round 12, question 213): `as` floors (04 §6), so the
+    /// remedy names rounding and flooring and the suggestion rounds; a
+    /// fixed-point literal's remedy is to write an integer.
+    Rounded(IntTy),
 }
 
 /// D-TYPE-MISMATCH's remedy for two arrays of different lengths (08's
@@ -63,6 +68,7 @@ impl<'a> Checker<'a, '_> {
             // of another sprite (03 ▸ Asset handles).
             (Frame(a), Frame(b)) | (Anim(a), Anim(b)) => (a != b).then_some(Repair::Remedy),
             (Int(t), Bool) => Some(Repair::ExactAs(*t)),
+            (Int(t), Fx | Px | FixedLit) => Some(Repair::Rounded(*t)),
             (w, g) if numeric(w) && numeric(g) => None,
             (Enum(a), Enum(b))
             | (Union(a), Union(b))
@@ -130,6 +136,8 @@ impl<'a> Checker<'a, '_> {
         );
         if let Repair::Length = repair {
             d = d.with_remedy(LENGTH_REMEDY);
+        } else if let Repair::Rounded(t) = repair {
+            d = self.rounded(d, t, got, e);
         } else if let Repair::Remedy = repair
             && !self.as_converts(want, got)
         {
@@ -156,6 +164,45 @@ impl<'a> Checker<'a, '_> {
         }
         self.out.diags.push(d);
         true
+    }
+
+    /// `d`, for fixed-point `e` of type `got` where integer type `t` is
+    /// expected, with its remedy: a literal's is an integer, its own value
+    /// rounded half away from zero as `round` rounds (04 §6); a value's
+    /// names `round(e) as t` and `e as t`, which floors, and suggests the
+    /// first (08 ▸ Style guide 5: it chooses behavior, so it is no fix),
+    /// except where `e` may stand only alone, as a proc call does.
+    #[inline(never)]
+    fn rounded(&self, d: Diagnostic, t: IntTy, got: &Ty, e: Expr<'a>) -> Diagnostic {
+        let text = e.syntax().text();
+        if *got == Ty::FixedLit {
+            return d.with_remedy(literal_remedy(text.trim()));
+        }
+        let fixed = got.to_string();
+        if self.stands_alone(e) {
+            let article = if fixed == "fx" { "an" } else { "a" };
+            return d.with_remedy(format!(
+                "keep {} in {article} {fixed} local, then write round(v) as {t}, \
+                 or v as {t} to floor",
+                text.trim()
+            ));
+        }
+        let shown = text.trim();
+        let floor = if binds_tighter_than_as(e) {
+            shown.to_owned()
+        } else {
+            format!("({shown})")
+        };
+        let (start, end) = e.syntax().range();
+        d.with_remedy(format!(
+            "write round({shown}) as {t}, or {floor} as {t} to floor"
+        ))
+        .with_suggestion(
+            self.parse.span(start, end),
+            text,
+            format!("round({text}) as {t}"),
+        )
+        .expect("D-TYPE-MISMATCH takes a suggestion")
     }
 
     /// Whether some `e as T` turns a `got` into a `want` (03 ▸ Numbers:
@@ -198,6 +245,16 @@ impl<'a> Checker<'a, '_> {
             },
             _ => false,
         }
+    }
+}
+
+/// D-TYPE-MISMATCH's remedy for fixed-point literal `lit` where an integer
+/// is expected: an integer, naming the one `lit` rounds to where `lit` is a
+/// single literal.
+pub(crate) fn literal_remedy(lit: &str) -> String {
+    match crate::write::rounded_integer(lit) {
+        Some(n) => format!("write an integer: {lit} rounds to {n}"),
+        None => "write an integer".to_owned(),
     }
 }
 

@@ -6,7 +6,11 @@
 //! `item` (string or null), `message`, `remedy` (string or null), `primary`
 //! (a span), `secondary` (a list of `{span, message}`) and `fixes` (a list
 //! of `{span, replacement}`: replace the span's bytes with the replacement;
-//! an empty replacement deletes and an empty span inserts). `severity` is
+//! an empty replacement deletes and an empty span inserts). One key more,
+//! `suggestions`, in the form of `fixes`, is present only when the
+//! diagnostic carries one: edits that change behavior, which `ldh fix`
+//! applies only with `--only CODE` (08 ▸ Style guide 5), so they leave
+//! `fixable` false. `severity` is
 //! the diagnostic's own, after any promotion, so a denied warning reports as
 //! an error.
 //!
@@ -38,6 +42,8 @@ pub struct JsonDiagnostic<'a> {
     pub primary: &'a Span,
     pub secondary: &'a [Label],
     pub fixes: &'a [Edit],
+    #[serde(skip_serializing_if = "<[Edit]>::is_empty")]
+    pub suggestions: &'a [Edit],
 }
 
 impl<'a> From<&'a Diagnostic> for JsonDiagnostic<'a> {
@@ -53,6 +59,7 @@ impl<'a> From<&'a Diagnostic> for JsonDiagnostic<'a> {
             primary: &d.primary,
             secondary: &d.secondary,
             fixes: &d.fixes,
+            suggestions: &d.suggestions,
         }
     }
 }

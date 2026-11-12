@@ -150,13 +150,17 @@ fn a_local_passed_inout_is_typed_by_the_parameter() {
 
 // ---- question 202: no promotion across kinds -------------------------------
 
-/// The local stays a `u8`. The assignment itself is silent, as a
-/// fixed-point value into any integer place is today (question 213).
+/// The local stays a `u8`, and the assignment is the mismatch a
+/// fixed-point value into any integer place is (question 213, rulings ▸
+/// Forty-seventh round 12; it was silent before leaf `6BdOqA`).
 #[test]
 fn a_fixed_point_literal_does_not_promote_an_integer_local() {
     assert_eq!(
         all(&body("  var speed = 0\n  speed = 1.5\n  g = speed\n")),
-        vec!["D-TYPE-MISMATCH: expected bool in var g, found u8 (speed) :9"]
+        vec![
+            "D-TYPE-MISMATCH: expected u8 in local speed, found fx (1.5) :8",
+            "D-TYPE-MISMATCH: expected bool in var g, found u8 (speed) :9"
+        ]
     );
 }
 

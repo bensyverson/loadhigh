@@ -369,9 +369,16 @@ fn a_tile_kind_in_a_var_with_a_written_type() {
 
 #[test]
 fn tile_at_from_pixel_and_wide_coordinates() {
+    // A `px` where `tile_at`'s `i16` is expected is D-TYPE-MISMATCH since
+    // question 213 (rulings ▸ Forty-seventh round 12): pixel coordinates
+    // reach a cell through a written `as`, which floors, as a cell wants.
     clean(&with(
-        "actor Hero 8x8 {\n  let a = tile_at(level, pos.x / 8, pos.y / 8)\n  let b = props_at(level, (pos.x + 4) / 8, 0)\n  yield\n}\n",
+        "actor Hero 8x8 {\n  let a = tile_at(level, (pos.x / 8) as i16, (pos.y / 8) as i16)\n  let b = props_at(level, ((pos.x + 4) / 8) as i16, 0)\n  yield\n}\n",
     ));
+    has(
+        &with("actor Hero 8x8 {\n  let a = tile_at(level, pos.x / 8, 0)\n  yield\n}\n"),
+        "D-TYPE-MISMATCH: expected i16 in argument cx of tile_at, found px (pos.x / 8)",
+    );
 }
 
 #[test]

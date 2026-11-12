@@ -288,7 +288,10 @@ impl<'a> Checker<'a, '_> {
 
     /// The common type of `l op r`, reporting D-MIXED-WIDTH.
     fn mixed(&mut self, b: BinExpr<'a>, l: &Ty, r: &Ty, op: Arith) -> Ty {
-        if self.optional_operand(b, l, r) || self.scalar_before_vector(b, l, r, op) {
+        if self.optional_operand(b, l, r)
+            || self.scalar_before_vector(b, l, r, op)
+            || self.binary_no_row(b, l, r, op)
+        {
             return Ty::Unknown;
         }
         if matches!(op, Arith::Div | Arith::Rem) {
@@ -309,6 +312,25 @@ impl<'a> Checker<'a, '_> {
                 Ty::Unknown
             }
         }
+    }
+
+    /// D-TYPE-MISMATCH where `b`'s operator has no row for `l` with `r`
+    /// (operator_rows.rs). Out of line, so `mixed`'s frame stays small.
+    #[inline(never)]
+    fn binary_no_row(&mut self, b: BinExpr<'a>, l: &Ty, r: &Ty, op: Arith) -> bool {
+        let ordering = b
+            .op()
+            .is_some_and(|o| matches!(o, BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge));
+        let op_text = b.op_token().map_or("", |t| t.text(b.0.source));
+        self.no_row(
+            op,
+            ordering,
+            op_text,
+            [
+                (b.lhs().map(|e| e.syntax()), l),
+                (b.rhs().map(|e| e.syntax()), r),
+            ],
+        )
     }
 
     /// A range's bounds `l` and `r`, which meet as the operands of `+` do

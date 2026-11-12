@@ -74,6 +74,7 @@ mod narrowing;
 mod nearest;
 pub mod nfc;
 mod no_result;
+mod operator_rows;
 mod optional_chain;
 mod optional_conds;
 mod optional_flow;

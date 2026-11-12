@@ -5,10 +5,11 @@
 //! call (rulings ▸ Fortieth round 13).
 
 use ldh_diag::Code;
+use ldh_syntax::TokenKind;
 use ldh_syntax::ast::{Cell, Expr, Item};
 
 use crate::check::{Checker, Owner};
-use crate::ty::Ty;
+use crate::ty::{IntTy, Ty};
 
 impl<'a> Checker<'a, '_> {
     pub fn table(&mut self, item: &Item<'a>, name: &str) {
@@ -37,12 +38,49 @@ impl<'a> Checker<'a, '_> {
             columns.push(ty);
             refused.push(payload);
         }
+        let names = item.table_columns();
         for row in item.table_rows() {
             for (i, cell) in row.cells().enumerate() {
                 let quiet = refused.get(i).copied().unwrap_or(false);
-                self.cell(cell, columns.get(i).unwrap_or(&Ty::Unknown), quiet);
+                let want = columns.get(i).unwrap_or(&Ty::Unknown);
+                self.cell(cell, want, quiet);
+                if let (Ty::Int(t), Some(c)) = (want, names.get(i)) {
+                    self.fixed_cell(cell, *t, c.text, name);
+                }
             }
         }
+    }
+
+    /// D-TYPE-MISMATCH where cell `cell` of column `column` of table
+    /// `table`, an integer `t` column, holds a fixed-point literal (rulings
+    /// ▸ Forty-seventh round 12, question 213); its remedy is an integer.
+    fn fixed_cell(&mut self, cell: Cell<'a>, t: IntTy, column: &str, table: &str) {
+        let mut kinds = cell.0.tokens().map(|k| k.kind);
+        let fixed = matches!(
+            (kinds.next(), kinds.next(), kinds.next()),
+            (Some(TokenKind::Fixed), None, _)
+                | (Some(TokenKind::Minus), Some(TokenKind::Fixed), None)
+        );
+        if !fixed {
+            return;
+        }
+        let text = cell.0.text().trim();
+        let (start, end) = cell.0.range();
+        let (want, place) = (t.to_string(), format!("column {column} of {table}"));
+        let d = self
+            .diagnostic(
+                Code::TypeMismatch,
+                start,
+                end,
+                &[
+                    ("want", &want),
+                    ("place", &place),
+                    ("got", "fx"),
+                    ("expr", text),
+                ],
+            )
+            .with_remedy(crate::mismatch::literal_remedy(text));
+        self.out.diags.push(d);
     }
 
     /// A cell where its column expects `want`. Only a `.member` reads it; a

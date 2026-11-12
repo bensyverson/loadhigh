@@ -213,21 +213,11 @@ fn f5_pins_the_plain_remedy_on_the_leaves() {
 /// remedy changes the statement's meaning. The plain form's remedy,
 /// `(n as fx) + 0.5 (interpreter-checked), or use px`, keeps the half.
 #[test]
-#[ignore = "rv36 F6"]
 fn f6_a_compound_remedy_does_not_cast_a_fixed_point_literal_to_an_integer() {
     for body in ["  n += 0.5\n", "  n +%= 1.5\n", "  var k = 0\n  k += 0.5\n"] {
         let r = remedy(body);
         assert!(!r.contains(" as u8"), "{body}: {r}");
     }
-}
-
-#[test]
-fn f6_pins_that_the_lossy_remedy_checks_clean_when_followed() {
-    assert_eq!(
-        remedy("  n += 0.5\n"),
-        "write n += 0.5 as u8 (interpreter-checked)"
-    );
-    assert_eq!(codes("  n += 0.5 as u8\n"), Vec::<&str>::new());
 }
 
 // ---- F7: a vector compound remedy under * and / ------------------------------
