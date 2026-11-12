@@ -7,6 +7,8 @@ mod cfg;
 mod core_desugar;
 mod core_desugar_limits;
 mod core_probes;
+mod core_resolve;
+mod core_resolve_oracle;
 mod depth;
 mod effects;
 mod effects_fixes;

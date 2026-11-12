@@ -147,8 +147,9 @@ pub(crate) struct Pattern<'a> {
 
 pub(crate) enum PatternKind<'a> {
     Wildcard,
-    /// One name with no payload: a binder, or a constant or variant in a
-    /// `match` arm, which resolution tells apart.
+    /// One name with no payload: a binder, in a `match` arm too, whatever
+    /// is declared (patterns.rs ▸ bind_pattern; 03 Revision 17). Only the
+    /// matched type can make it a member written bare, an error.
     Name(Ident<'a>),
     Temp(Temp),
     /// `true`, `false`, `none`, `back`.
@@ -194,6 +195,9 @@ pub(crate) enum ItemBody<'a> {
         script: Block<'a>,
     },
     Test {
+        /// The scene a test runs in (`test t in S`), whose fields its
+        /// body names bare.
+        scene: Option<Ident<'a>>,
         script: Block<'a>,
     },
     /// A record's fields, or a union's variants' payloads.

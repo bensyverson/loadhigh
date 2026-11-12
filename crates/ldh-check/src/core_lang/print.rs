@@ -95,6 +95,7 @@ impl Printer<'_> {
                 s
             }
             ExprKind::Name(n) => (*n).to_owned(),
+            ExprKind::Builtin(n) => (*n).to_owned(),
             ExprKind::Temp(t) => format!("%{}", t.0),
             ExprKind::Field(b, f) => format!("{}.{}", self.expr(b), f.text),
             ExprKind::OptField(b, f) => format!("{}?.{}", self.expr(b), f.text),

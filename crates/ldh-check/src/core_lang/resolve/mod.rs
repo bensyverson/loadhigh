@@ -1,0 +1,239 @@
+//! Name resolution over Core (design part 12 ▸ The typed AST, guarantee
+//! 3): the elaborator's own scopes and slots, for locals (the desugarer's
+//! hidden temporaries included), parameters, owner fields, root `Actor`
+//! fields, top-level declarations and built-ins, with today's shadowing
+//! and visibility rules and name diagnostics (check.rs ▸ bind, expr.rs ▸
+//! name_value, write.rs ▸ place, args/expr.rs ▸ call).
+//!
+//! Member names (`e.f`) are not resolved here: they need the receiver's
+//! type. For each Core node with a CST counterpart it records the
+//! `resolutions` entry today's passes read (program.rs), so a later shadow
+//! mode can compare it with the old checker's table; a hidden node writes
+//! nothing there, though its resolution is kept in [`Resolved::names`].
+//!
+//! The walk over expressions recurses once per nesting level, bounded by
+//! the desugarer's depth limit; a binary operator's left spine is walked by
+//! a loop, as the desugarer builds it.
+
+mod bind;
+mod drift;
+mod expr;
+mod items;
+mod names;
+mod stmt;
+
+use std::collections::{HashMap, HashSet};
+
+use ldh_diag::{Code, Diagnostic};
+use ldh_ir::ast::{CstKey, Origin, Span};
+use ldh_syntax::Parse;
+
+use crate::program::Resolution;
+use crate::symbols::{Def, Symbols};
+
+use super::scope::{OwnerCtx, Scopes};
+use super::stmt::Program;
+use super::tree::Temp;
+
+/// A local's place in its item's frame, numbered per item from 0 in the
+/// order bound; a hidden temporary takes one as a named local does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct Slot(pub u32);
+
+/// What a name resolves to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Res {
+    Local(Slot),
+    /// A parameter of the enclosing callable, by its index.
+    Param(u32),
+    /// A desugarer's hidden local.
+    Temp(Slot),
+    OwnerField,
+    /// A field of the root protocol `Actor` of the enclosing actor.
+    ActorField,
+    /// `self` in an actor.
+    SelfActor,
+    Item(Def),
+    Builtin,
+    /// Not found; D-UNKNOWN-NAME is reported, unless it was elsewhere.
+    Unknown,
+}
+
+impl Res {
+    /// The `resolutions` entry today's checker records for it.
+    pub fn entry(self) -> Option<Resolution> {
+        Some(match self {
+            Res::Local(_) => Resolution::Local,
+            Res::Param(_) => Resolution::Param,
+            Res::OwnerField => Resolution::OwnerField,
+            Res::ActorField => Resolution::ActorField,
+            Res::SelfActor | Res::Builtin => Resolution::Builtin,
+            Res::Item(d) => Resolution::Item(d),
+            // A hidden local has no CST name, even where the desugarer
+            // gave a place through it the CST place's origin (a write
+            // through a chain).
+            Res::Temp(_) | Res::Unknown => return None,
+        })
+    }
+
+    /// Whether it is a local or an owner's field, which hide a declaration
+    /// of the name (scope.rs ▸ hides_declaration).
+    pub fn hides(self) -> bool {
+        matches!(
+            self,
+            Res::Local(_) | Res::Param(_) | Res::Temp(_) | Res::OwnerField
+        )
+    }
+}
+
+/// How a local was bound, which the shadowing diagnostics word and the
+/// write rules (a later leaf) read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LocalKind {
+    Let,
+    Var,
+    Param {
+        index: u32,
+        inout: bool,
+    },
+    /// A binder of `on Event(…)`.
+    Binder,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Local {
+    pub kind: LocalKind,
+    pub slot: Slot,
+}
+
+impl Local {
+    fn res(self) -> Res {
+        match self.kind {
+            LocalKind::Param { index, .. } => Res::Param(index),
+            _ => Res::Local(self.slot),
+        }
+    }
+}
+
+/// One resolved name: its text, the node's origin and what it names.
+pub(crate) struct Named<'a> {
+    pub text: std::borrow::Cow<'a, str>,
+    pub origin: Origin,
+    pub res: Res,
+}
+
+/// What the resolver gives for a program.
+#[derive(Default)]
+pub(crate) struct Resolved<'a> {
+    /// The `resolutions` entries, by CST node.
+    pub table: HashMap<CstKey, Resolution>,
+    /// Every name resolved, hidden ones included, in walk order.
+    pub names: Vec<Named<'a>>,
+    pub diags: Vec<Diagnostic>,
+    /// Disagreements with a decision the desugarer made (drift.rs).
+    pub drift: Vec<String>,
+}
+
+pub(crate) struct Resolver<'a, 's> {
+    pub syms: &'s Symbols<'a>,
+    pub parse: &'a Parse,
+    /// The item a diagnostic names, as today's checker words it.
+    pub label: String,
+    pub owner: OwnerCtx<'a>,
+    pub scopes: Scopes<'a, Local>,
+    pub temps: HashMap<Temp, Slot>,
+    pub next_slot: u32,
+    /// Slots a guard's binders take again when rebound after its `else`.
+    pub reuse: std::collections::VecDeque<Slot>,
+    /// The untyped top-level `let`s the desugarer inlines (drift.rs).
+    pub constants: &'s HashSet<&'a str>,
+    pub out: &'s mut Resolved<'a>,
+}
+
+/// Resolves every name of `program`, the Core of `files`.
+pub(crate) fn resolve<'a>(
+    files: &'a [Parse],
+    syms: &Symbols<'a>,
+    program: &Program<'a>,
+) -> Resolved<'a> {
+    let constants = super::desugar::constant_names(files);
+    let mut out = Resolved::default();
+    for (parse, items) in files.iter().zip(&program.files) {
+        let mut r = Resolver {
+            syms,
+            parse,
+            label: String::new(),
+            owner: OwnerCtx::None,
+            scopes: Scopes::default(),
+            temps: HashMap::new(),
+            next_slot: 0,
+            reuse: Default::default(),
+            constants: &constants,
+            out: &mut out,
+        };
+        for item in items {
+            r.item(item);
+        }
+    }
+    out
+}
+
+impl<'a> Resolver<'a, '_> {
+    /// Records that the node at `origin`, named `text`, resolves to `res`.
+    pub fn record(&mut self, text: impl Into<std::borrow::Cow<'a, str>>, origin: Origin, res: Res) {
+        if let (Some(key), Some(entry)) = (origin.cst_key(), res.entry()) {
+            self.out.table.insert(key, entry);
+        }
+        self.out.names.push(Named {
+            text: text.into(),
+            origin,
+            res,
+        });
+    }
+
+    pub fn slot(&mut self) -> Slot {
+        let s = Slot(self.next_slot);
+        self.next_slot += 1;
+        s
+    }
+
+    /// `code` over `span` with 08's first wording, naming the item.
+    pub fn report(&mut self, code: Code, span: Span, args: &[(&str, &str)]) {
+        let d = Diagnostic::from_catalog(code, self.span(span), args)
+            .expect("08's template, filled with its holes");
+        self.push(d);
+    }
+
+    pub fn span(&self, s: Span) -> ldh_diag::Span {
+        self.parse.span(s.start as usize, s.end as usize)
+    }
+
+    /// Pushes `d`, naming the item as today's checker does.
+    pub fn push(&mut self, d: Diagnostic) {
+        let d = if self.label.is_empty() {
+            d
+        } else {
+            d.with_item(self.label.clone())
+        };
+        self.out.diags.push(d);
+    }
+
+    /// D-UNKNOWN-NAME for `name` at `span`, with the declared and local
+    /// names nearest in spelling, worded as nearest.rs words it.
+    pub fn unknown(&mut self, name: &str, span: Span) {
+        let candidates = self.syms.defs.keys().copied().chain(self.scopes.names());
+        let nearest = crate::nearest::closest(name, candidates).join(", ");
+        if !nearest.is_empty() {
+            self.report(
+                Code::UnknownName,
+                span,
+                &[("name", name), ("nearest", &nearest)],
+            );
+            return;
+        }
+        let d =
+            Diagnostic::from_catalog_also(Code::UnknownName, self.span(span), &[("name", name)])
+                .expect("08's second wording for D-UNKNOWN-NAME");
+        self.push(d);
+    }
+}

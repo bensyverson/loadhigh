@@ -182,7 +182,7 @@ impl<'a> Desugarer<'a, '_> {
         let hi = self.boxed(r.to(), r.0);
         self.scopes.push();
         if let Some(b) = r.name() {
-            self.scopes.bind(b.text);
+            self.scopes.bind(b.text, ());
         }
         let body = self.boxed(r.body(), r.0);
         self.scopes.pop();

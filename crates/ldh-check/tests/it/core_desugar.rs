@@ -323,3 +323,44 @@ fn loop_is_while_true() {
         "actor A {\n  while «true | hidden implied \"loop\" from loop» {  -- LoopStmt \"loop {…\" from loop\n    yield  -- YieldStmt \"yield\"\n  }\n}\n"
     );
 }
+
+// ---- scopes as today's checker keeps them (review rv42 M1-M3) -------------------
+
+/// The desugarer's argument diagnostics of `src`, and today's checker's.
+fn arg_diags_agree(src: &str) {
+    let ours: Vec<String> = diags(src);
+    let theirs = checker_diags(src, &["D-ARG-COUNT", "D-ARG-ORDER", "D-ARG-TWICE"]);
+    assert_eq!(ours, theirs, "{src}");
+}
+
+#[test]
+fn a_guards_else_block_does_not_see_its_binders() {
+    let src = "let K = 2\nvar o: u8? = none\nvar x: u8 = 0\nproc f() {\n  guard let K = o else {\n    x = K\n    return\n  }\n  x = K\n}\n";
+    let f = body(src, "proc f");
+    assert_eq!(
+        f.matches("x = «2 | NameRef \"K\" from constant»").count(),
+        1,
+        "{f}"
+    );
+    assert!(f.contains("  x = K  -- Assign"), "{f}");
+    arg_diags_agree(
+        "fn g(a: u8, b: u8) -> u8 {\n  return a\n}\nvar o: u8? = none\nvar x: u8 = 0\nproc f() {\n  guard let g = o else {\n    x = g(1)\n    return\n  }\n  x = g\n}\n",
+    );
+}
+
+#[test]
+fn a_handler_binds_its_payload_and_as_names_whatever_is_declared() {
+    let src = "let K = 2\nscene S {\n  x: u8 = 0\n  on ping(K) {\n    x = K\n  }\n  emit ping(7)\n  loop { yield }\n}\n";
+    assert!(body(src, "scene S").contains("x = K  -- Assign"));
+    let src = "let p = 2\nactor B 8x8 { loop { yield } }\nactor A 8x8 {\n  hp: u8 = 3\n  on hit B as p { hp = p.hp }\n  loop { yield }\n}\n";
+    assert!(body(src, "actor A").contains("hp = p.hp  -- Assign"));
+}
+
+#[test]
+fn a_lone_name_in_a_match_arm_is_a_binder_whatever_is_declared() {
+    let src = "let K = 2\nvar x: u8 = 0\nvar y: u8 = 0\nproc f() {\n  match x {\n    K => { y = K }\n  }\n}\n";
+    assert!(body(src, "proc f").contains("y = K  -- Assign"));
+    arg_diags_agree(
+        "fn g(a: u8, b: u8) -> u8 {\n  return a\n}\nvar x: u8 = 0\nvar y: u8 = 0\nproc f() {\n  match x {\n    g => { y = g(1) }\n  }\n}\n",
+    );
+}

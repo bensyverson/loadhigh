@@ -58,9 +58,18 @@ impl<'a> Desugarer<'a, '_> {
             SStmt::If(i) => self.if_stmt(i),
             SStmt::IfLet(i) => self.if_let(i),
             SStmt::Guard(g) => {
-                // A guard's binders escape into the rest of the block.
+                // The clauses see each other's binders and the `else` sees
+                // none; then the binders escape into the rest of the block
+                // (conditions.rs ▸ guard_stmt).
+                self.scopes.push();
                 let clauses = self.clauses(g.clauses());
+                self.scopes.pop();
                 let else_block = g.else_block().map(|b| self.block(Some(b), n));
+                for c in &clauses {
+                    if let Clause::Let { pattern, .. } = c {
+                        self.bind_pattern(pattern);
+                    }
+                }
                 StmtKind::Guard {
                     clauses,
                     else_block,
@@ -72,7 +81,7 @@ impl<'a> Desugarer<'a, '_> {
                 self.scopes.push();
                 let pattern = f.pattern().map(|p| self.pattern(p));
                 if let Some(p) = &pattern {
-                    self.bind_pattern(p, false);
+                    self.bind_pattern(p);
                 }
                 let body = self.block(f.body(), n);
                 self.scopes.pop();
@@ -104,7 +113,7 @@ impl<'a> Desugarer<'a, '_> {
         let pattern = Pattern {
             kind: match v.name() {
                 Some(name) => {
-                    self.scopes.bind(name.text);
+                    self.scopes.bind(name.text, ());
                     PatternKind::Name(Ident::of(name))
                 }
                 None => PatternKind::Wildcard,
@@ -164,7 +173,7 @@ impl<'a> Desugarer<'a, '_> {
                         Some(p) => self.pattern(p),
                         None => self.wildcard(lc.0),
                     };
-                    self.bind_pattern(&pattern, false);
+                    self.bind_pattern(&pattern);
                     Clause::Let {
                         pattern,
                         value,
@@ -181,7 +190,7 @@ impl<'a> Desugarer<'a, '_> {
                     let kind =
                         name.map_or(PatternKind::Wildcard, |n| PatternKind::Name(Ident::of(n)));
                     if let Some(n) = name {
-                        self.scopes.bind(n.text);
+                        self.scopes.bind(n.text, ());
                     }
                     Clause::Let {
                         pattern: Pattern { kind, origin: made },
@@ -203,7 +212,7 @@ impl<'a> Desugarer<'a, '_> {
                 self.scopes.push();
                 let pattern = a.pattern().map(|p| self.pattern(p));
                 if let Some(p) = &pattern {
-                    self.bind_pattern(p, true);
+                    self.bind_pattern(p);
                 }
                 let exprs: Vec<SExpr<'a>> = a.exprs().collect();
                 let block = a.block();

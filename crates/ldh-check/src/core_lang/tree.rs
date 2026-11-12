@@ -28,6 +28,9 @@ pub(crate) enum ExprKind<'a> {
     /// A string with holes, each with its format as written.
     Template(Vec<TemplatePart<'a>>),
     Name(&'a str),
+    /// A built-in the desugarer named (`min` and `max` from `clamp`): it
+    /// means the built-in whatever a local of its name hides.
+    Builtin(&'static str),
     /// A hidden local's read.
     Temp(Temp),
     Field(Box<Expr<'a>>, Ident<'a>),

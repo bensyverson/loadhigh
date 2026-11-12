@@ -101,6 +101,7 @@ impl<'a> Desugarer<'a, '_> {
                 self.label = format!("test {text}");
                 let body = n.child(ldh_syntax::NodeKind::TestBlock).unwrap_or(n);
                 ItemBody::Test {
+                    scene: scene.map(|s| Ident::of(*s)),
                     script: self.script(item.script(), body),
                 }
             }
@@ -147,7 +148,7 @@ impl<'a> Desugarer<'a, '_> {
         let params: Vec<Param<'a>> = c.params().map(|p| self.param(p)).collect();
         for p in &params {
             if let Some(n) = p.name {
-                self.scopes.bind(n.text);
+                self.scopes.bind(n.text, ());
             }
         }
         let body = c.body().map(|b| self.block(Some(b), c.0));
@@ -197,10 +198,8 @@ impl<'a> Desugarer<'a, '_> {
                 self.scopes.push();
                 if let Some(t) = trigger {
                     // A trigger's binders: `as p`, an event's payload names.
-                    for w in t.words().into_iter().skip(2) {
-                        if w.text != "as" && self.syms.def(w.text).is_none() {
-                            self.scopes.bind(w.text);
-                        }
+                    for w in crate::core_lang::scope::trigger_binders(t.0) {
+                        self.scopes.bind(w.text, ());
                     }
                 }
                 let condition = trigger.and_then(|t| t.condition()).map(|e| self.expr(e));

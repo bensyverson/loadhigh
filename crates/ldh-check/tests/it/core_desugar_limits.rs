@@ -1,4 +1,5 @@
-//! The desugarer at the corpus and at the parser's limits: it runs over
+//! The desugarer (and the resolver after it) at the corpus and at the
+//! parser's limits: it runs over
 //! every corpus program without panicking, and over the deep shapes of
 //! tests/it/depth.rs and review_probes2.rs without overflowing the test
 //! harness's 2 MiB stack in a debug build (an overflow aborts the binary
@@ -6,7 +7,7 @@
 
 use std::path::Path;
 
-use ldh_check::core_lang::debug::{desugar_diagnostics, desugared};
+use ldh_check::core_lang::debug::{desugar_diagnostics, desugared, resolved};
 
 fn sources_in(dir: &str) -> Vec<(String, String)> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -62,9 +63,11 @@ fn the_desugarer_runs_over_every_corpus_program() {
     assert!(n > 100, "the corpus is {n} programs");
 }
 
-/// The desugarer's diagnostics of `src`, syntax errors and all.
+/// The desugarer's diagnostics of `src`, syntax errors and all; the
+/// resolver runs over the same Core, so its walk meets the same shapes.
 fn desugar_any(src: &str) -> usize {
     let parses = [ldh_syntax::check("t.ldh", src)];
+    resolved(&parses);
     desugar_diagnostics(&parses).len()
 }
 

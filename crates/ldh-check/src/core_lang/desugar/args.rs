@@ -199,11 +199,11 @@ impl<'a> Desugarer<'a, '_> {
     fn builtin_call(
         &self,
         origin: Origin,
-        name: &'a str,
+        name: &'static str,
         callee_origin: Origin,
         args: Vec<Expr<'a>>,
     ) -> Expr<'a> {
-        let callee = Expr::new(ExprKind::Name(name), callee_origin);
+        let callee = Expr::new(ExprKind::Builtin(name), callee_origin);
         let args = args
             .into_iter()
             .map(|e| Arg::Written {

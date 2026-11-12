@@ -7,6 +7,8 @@
 mod desugar;
 mod print;
 mod print_stmt;
+mod resolve;
+pub(crate) mod scope;
 // Fields the elaborator will read (later leaves); the desugarer only writes them.
 #[allow(dead_code)]
 pub(crate) mod stmt;
@@ -47,6 +49,86 @@ pub mod debug {
     pub fn desugar_diagnostics(files: &[Parse]) -> Vec<Diagnostic> {
         let symbols = Symbols::collect(files);
         super::desugar(files, &symbols).1
+    }
+
+    /// What the resolver gives for a program (core_lang/resolve/).
+    pub struct ResolvedNames {
+        /// The `resolutions` entries it records, keyed as today's checker
+        /// keys them.
+        pub table: HashMap<crate::NodeKey, crate::Resolution>,
+        /// Every name it resolved, hidden ones included, in walk order, as
+        /// `name -> what`.
+        pub names: Vec<String>,
+        pub diagnostics: Vec<Diagnostic>,
+        /// Where its resolution disagrees with a decision the desugarer
+        /// made from its own scopes (core_lang/resolve/drift.rs).
+        pub drift: Vec<String>,
+    }
+
+    /// The resolver's table, names, diagnostics and drift for `files`.
+    pub fn resolved(files: &[Parse]) -> ResolvedNames {
+        use ldh_ir::ast::Link;
+
+        use super::resolve::Res;
+
+        let symbols = Symbols::collect(files);
+        let (program, _) = super::desugar(files, &symbols);
+        let r = super::resolve::resolve(files, &symbols, &program);
+        let kinds = node_kinds(files);
+        let table = r
+            .table
+            .iter()
+            .map(|(k, v)| {
+                let key = crate::NodeKey {
+                    file: k.file,
+                    start: k.start,
+                    end: k.end,
+                    kind: kinds[&k.kind.0],
+                };
+                (key, v.clone())
+            })
+            .collect();
+        let names = r
+            .names
+            .iter()
+            .map(|n| {
+                let hidden = match n.origin.link {
+                    Link::Hidden(_) => " (hidden)",
+                    Link::Cst(_) => "",
+                };
+                let what = match n.res {
+                    Res::Local(s) => format!("local {}", s.0),
+                    Res::Param(i) => format!("param {i}"),
+                    Res::Temp(s) => format!("temp {}", s.0),
+                    Res::OwnerField => "owner field".into(),
+                    Res::ActorField => "actor field".into(),
+                    Res::SelfActor => "self".into(),
+                    Res::Item(d) => format!("item {d:?}"),
+                    Res::Builtin => "builtin".into(),
+                    Res::Unknown => "unknown".into(),
+                };
+                format!("{}{hidden} -> {what}", n.text)
+            })
+            .collect();
+        ResolvedNames {
+            table,
+            names,
+            diagnostics: r.diags,
+            drift: r.drift,
+        }
+    }
+
+    /// Each CST kind's discriminant in `files`, to its kind.
+    fn node_kinds(files: &[Parse]) -> HashMap<u16, ldh_syntax::NodeKind> {
+        let mut out = HashMap::new();
+        for f in files {
+            let mut stack = vec![Node::new(f.root(), f.source())];
+            while let Some(n) = stack.pop() {
+                out.entry(n.kind() as u16).or_insert(n.kind());
+                stack.extend(n.children());
+            }
+        }
+        out
     }
 
     /// Each CST kind's discriminant in `files`, to its name: every origin

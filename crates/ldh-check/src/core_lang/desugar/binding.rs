@@ -53,7 +53,7 @@ impl<'a> Desugarer<'a, '_> {
                     let binders: Vec<Pattern<'a>> =
                         subs.into_iter().map(|s| self.pattern(s)).collect();
                     for b in &binders {
-                        self.bind_pattern(b, false);
+                        self.bind_pattern(b);
                     }
                     out.push(Stmt {
                         kind: StmtKind::Destructure { binders, values },
@@ -72,7 +72,7 @@ impl<'a> Desugarer<'a, '_> {
             Some(p) => self.pattern(p),
             None => self.wildcard(l.0),
         };
-        self.bind_pattern(&pattern, false);
+        self.bind_pattern(&pattern);
         out.push(Stmt {
             kind: StmtKind::Let {
                 mutable: false,
@@ -94,7 +94,7 @@ impl<'a> Desugarer<'a, '_> {
         };
         let else_block = Some(self.block(l.else_block(), l.0));
         // As a guard's, the binder escapes into the rest of the block.
-        self.bind_pattern(&pattern, false);
+        self.bind_pattern(&pattern);
         out.push(Stmt {
             kind: StmtKind::Guard {
                 clauses: vec![Clause::Let {
@@ -146,7 +146,7 @@ impl<'a> Desugarer<'a, '_> {
             };
             let value = Expr::new(ExprKind::Field(Box::new(read), axis), made);
             let pattern = self.pattern(*sub);
-            self.bind_pattern(&pattern, false);
+            self.bind_pattern(&pattern);
             out.push(Stmt {
                 kind: StmtKind::Let {
                     mutable: false,
@@ -220,13 +220,13 @@ impl<'a> Desugarer<'a, '_> {
         }
     }
 
-    /// Binds a pattern's names in the current scope. In a `match` arm a
-    /// lone name that names a declaration is that declaration, not a
-    /// binder.
-    pub(super) fn bind_pattern(&mut self, p: &Pattern<'a>, arm: bool) {
+    /// Binds a pattern's names in the current scope. A lone name in a
+    /// `match` arm is a binder whatever is declared (patterns.rs ▸
+    /// bind_pattern; 03 Revision 17).
+    pub(super) fn bind_pattern(&mut self, p: &Pattern<'a>) {
         match &p.kind {
-            PatternKind::Name(n) if !(arm && self.syms.def(n.text).is_some()) => {
-                self.scopes.bind(n.text);
+            PatternKind::Name(n) => {
+                self.scopes.bind(n.text, ());
             }
             PatternKind::Path {
                 subs: Some(subs), ..
@@ -236,7 +236,7 @@ impl<'a> Desugarer<'a, '_> {
             }
             | PatternKind::Tuple(subs) => {
                 for s in subs {
-                    self.bind_pattern(s, false);
+                    self.bind_pattern(s);
                 }
             }
             _ => {}

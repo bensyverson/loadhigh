@@ -4,10 +4,12 @@
 //! parameter, and a destructuring's component count, worded as today's
 //! checker words them.
 //!
-//! It resolves no name. It keeps a set of the local names in scope only to
-//! tell whether a callee or a top-level constant's name is hidden by a
-//! local or an owner's field, as today's checker asks before it reads a
-//! callee's parameters (args.rs ▸ params_of) or a constant.
+//! It resolves no name. It keeps the local names in scope, in the scope
+//! stack the resolver uses (core_lang/scope.rs), only to tell whether a
+//! callee or a top-level constant's name is hidden by a local or an owner's
+//! field, as today's checker asks before it reads a callee's parameters
+//! (args.rs ▸ params_of) or a constant. The resolver checks each such
+//! decision against its own resolution (core_lang/resolve/drift.rs).
 //!
 //! The walk over expressions recurses once per nesting level; its frames
 //! are kept small, and each arm that does more than forward calls an
@@ -41,57 +43,11 @@ pub(super) struct Constant<'a> {
     pub negated: bool,
 }
 
-/// Whose fields a bare name may mean.
-#[derive(Clone, Copy)]
-pub(super) enum OwnerCtx<'a> {
-    None,
-    Actor(&'a str),
-    Scene(&'a str),
-}
+pub(super) use super::scope::OwnerCtx;
 
-/// The local names in scope, each scope's names kept to pop them: a count
-/// per name, so a lookup and a bind cost one hash, never a scan.
-#[derive(Default)]
-pub(super) struct Scopes<'a> {
-    live: HashMap<&'a str, u32>,
-    stack: Vec<Vec<&'a str>>,
-}
-
-impl<'a> Scopes<'a> {
-    pub fn push(&mut self) {
-        self.stack.push(Vec::new());
-    }
-
-    pub fn pop(&mut self) {
-        for n in self.stack.pop().unwrap_or_default() {
-            if let Some(c) = self.live.get_mut(n) {
-                *c -= 1;
-                if *c == 0 {
-                    self.live.remove(n);
-                }
-            }
-        }
-    }
-
-    pub fn bind(&mut self, name: &'a str) {
-        if name == "_" {
-            return;
-        }
-        if let Some(top) = self.stack.last_mut() {
-            top.push(name);
-            *self.live.entry(name).or_insert(0) += 1;
-        }
-    }
-
-    pub fn has(&self, name: &str) -> bool {
-        self.live.contains_key(name)
-    }
-
-    pub fn clear(&mut self) {
-        self.live.clear();
-        self.stack.clear();
-    }
-}
+/// The local names in scope: the shared scope stack (core_lang/scope.rs),
+/// holding nothing but the names.
+pub(super) type Scopes<'a> = super::scope::Scopes<'a, ()>;
 
 pub(super) struct Desugarer<'a, 's> {
     pub syms: &'s Symbols<'a>,
@@ -135,6 +91,12 @@ pub(crate) fn desugar<'a>(
     (program, diags)
 }
 
+/// The names of the untyped top-level `let`s whose uses become their
+/// literal, for the resolver to check each use against (resolve/drift.rs).
+pub(in crate::core_lang) fn constant_names(files: &[Parse]) -> std::collections::HashSet<&str> {
+    items::constants(files).into_keys().collect()
+}
+
 /// The arguments under `n`'s `Args` child, as ldh-syntax's own `args_of`
 /// reads them.
 pub(super) fn args_of(n: Node<'_>) -> Vec<ldh_syntax::ast::Arg<'_>> {
@@ -170,17 +132,9 @@ impl<'a> Desugarer<'a, '_> {
     }
 
     /// Whether bare `name` is a local or a field of the enclosing owner,
-    /// which hide a top-level declaration of that name.
+    /// which hide a top-level declaration of that name (core_lang/scope.rs).
     pub fn hidden_by_local(&self, name: &str) -> bool {
-        if self.scopes.has(name) {
-            return true;
-        }
-        let fields = match self.owner {
-            OwnerCtx::Actor(k) => self.syms.kinds.get(k).map(|s| &s.fields),
-            OwnerCtx::Scene(s) => self.syms.scenes.get(s),
-            OwnerCtx::None => None,
-        };
-        fields.is_some_and(|fs| fs.iter().any(|f| f.name == name))
+        super::scope::hides_declaration(&self.scopes, self.syms, self.owner, name)
     }
 
     /// `code` over `start..end` with 08's first wording, naming the item.

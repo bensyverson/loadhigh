@@ -72,7 +72,7 @@ impl Printer<'_> {
                 self.stmts(script, 1, out);
                 out.push_str("}\n");
             }
-            ItemBody::Test { script } => {
+            ItemBody::Test { script, .. } => {
                 let _ = writeln!(out, "test {name} {{");
                 self.stmts(script, 1, out);
                 out.push_str("}\n");

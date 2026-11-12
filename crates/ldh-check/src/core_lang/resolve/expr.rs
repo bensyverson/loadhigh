@@ -1,0 +1,232 @@
+//! Expressions, calls, arguments and places: each bare name by its
+//! position's rule (names.rs), D-UNKNOWN-NAME where today's checker gives
+//! it. Member names are left to typing.
+
+use ldh_ir::ast::{Origin, Sugar};
+
+use crate::symbols::Def;
+
+use super::super::tree::{
+    Arg, Call, Callee, Expr, ExprKind, Ident, Place, PlaceBase, Seg, Spawn, TemplatePart,
+};
+use super::{LocalKind, Res, Resolver};
+
+impl<'a> Resolver<'a, '_> {
+    pub fn opt_expr(&mut self, e: Option<&Expr<'a>>) {
+        if let Some(e) = e {
+            self.expr(e);
+        }
+    }
+
+    pub fn expr(&mut self, e: &Expr<'a>) {
+        match &e.kind {
+            ExprKind::Lit(..) if e.origin.sugar == Some(Sugar::Constant) => self.constant(e.origin),
+            ExprKind::Name(n) => self.name(n, e.origin),
+            ExprKind::Builtin(n) => self.record(*n, e.origin, Res::Builtin),
+            ExprKind::Temp(t) => self.temp(*t, e.origin),
+            ExprKind::Field(base, _) => match &base.kind {
+                ExprKind::Name(n) => {
+                    let res = self.field_base_res(n);
+                    self.resolved(n, base.origin, res);
+                }
+                _ => self.expr(base),
+            },
+            ExprKind::MapOf(base) => match &base.kind {
+                ExprKind::Name(n) => {
+                    if let Some(res) = self.map_res(n) {
+                        self.resolved(n, base.origin, res);
+                    }
+                }
+                _ => self.expr(base),
+            },
+            ExprKind::Binary(..) => self.binary(e),
+            ExprKind::OptField(x, _) | ExprKind::Unary(_, x) | ExprKind::Cast(_, x, _) => {
+                self.expr(x)
+            }
+            ExprKind::Is { subject, .. } => self.expr(subject),
+            ExprKind::Index(a, b) | ExprKind::Coalesce(a, b) => {
+                self.expr(a);
+                self.expr(b);
+            }
+            ExprKind::If(c, a, b) => {
+                self.expr(c);
+                self.expr(a);
+                self.expr(b);
+            }
+            ExprKind::Template(parts) => {
+                for p in parts {
+                    if let TemplatePart::Hole { expr, .. } = p {
+                        self.opt_expr(expr.as_ref());
+                    }
+                }
+            }
+            ExprKind::Call(c) => self.call(c),
+            ExprKind::Tuple(xs) | ExprKind::List(xs) => {
+                for x in xs {
+                    self.expr(x);
+                }
+            }
+            ExprKind::Rule {
+                binder,
+                lo,
+                hi,
+                body,
+            } => self.rule(*binder, lo, hi, body),
+            ExprKind::Spawn(s) => self.spawn(s),
+            ExprKind::Await(w) => self.wait(w),
+            ExprKind::Lit(..)
+            | ExprKind::SceneMap
+            | ExprKind::Member(_)
+            | ExprKind::TooDeep
+            | ExprKind::Missing => {}
+        }
+    }
+
+    /// A binary operator: its left spine by a loop, as it was built, so a
+    /// long chain is no deeper than its deepest operand.
+    fn binary(&mut self, e: &Expr<'a>) {
+        let mut rights = Vec::new();
+        let mut at = e;
+        while let ExprKind::Binary(_, l, r) = &at.kind {
+            rights.push(&**r);
+            at = l;
+        }
+        self.expr(at);
+        for r in rights.into_iter().rev() {
+            self.expr(r);
+        }
+    }
+
+    /// A bare name read as a value.
+    fn name(&mut self, n: &'a str, origin: Origin) {
+        let res = self.value_res(n);
+        self.drift_name(n, origin, res);
+        self.resolved(n, origin, res);
+    }
+
+    /// Records `res`, reporting D-UNKNOWN-NAME for an unknown name.
+    fn resolved(&mut self, n: &'a str, origin: Origin, res: Res) {
+        if res == Res::Unknown {
+            self.unknown(n, origin.span);
+            return;
+        }
+        self.record(n, origin, res);
+    }
+
+    /// `[for i in lo..hi: e]`: the binder in a scope of the body alone.
+    fn rule(&mut self, binder: Option<Ident<'a>>, lo: &Expr<'a>, hi: &Expr<'a>, body: &Expr<'a>) {
+        self.expr(lo);
+        self.expr(hi);
+        self.scopes.push();
+        if let Some(b) = binder {
+            let decl = format!("array rule name {}", b.text);
+            self.bind(b, &decl, LocalKind::Let);
+        }
+        self.expr(body);
+        self.scopes.pop();
+    }
+
+    pub fn call(&mut self, c: &Call<'a>) {
+        let res = match &c.callee {
+            Callee::Expr(e) => match &e.kind {
+                ExprKind::Name(n) => Some(self.callee(n, e.origin)),
+                ExprKind::Field(base, m) => {
+                    self.expr(e);
+                    if let ExprKind::Name(b) = base.kind {
+                        self.std_callee(b, *m, e.origin);
+                    }
+                    None
+                }
+                _ => {
+                    self.expr(e);
+                    None
+                }
+            },
+            Callee::Place(p) => match (&p.base, p.segs.as_slice()) {
+                (PlaceBase::Name(id), []) => Some(self.callee(id.text, p.origin)),
+                (PlaceBase::Name(id), [Seg::Field(m)])
+                    if self.std_callee(id.text, *m, p.origin) =>
+                {
+                    None
+                }
+                _ => {
+                    self.place(p);
+                    None
+                }
+            },
+        };
+        self.drift_call(c, res);
+        for a in c.args.iter().chain(&c.unbound) {
+            self.arg(a);
+        }
+    }
+
+    /// `m.f(…)` for an embedded std module `m` no local or field hides: the
+    /// callee is the member's declaration, a name that needs no type
+    /// (std_members.rs ▸ std_callee). Recorded at the callee; false when it
+    /// is no such call.
+    fn std_callee(&mut self, base: &'a str, member: Ident<'a>, origin: Origin) -> bool {
+        if self.callee_res(base) != Res::Item(Def::Module) || self.syms.std_module(base).is_none() {
+            return false;
+        }
+        // A member the module lacks is a member's D-UNKNOWN-NAME, typing's.
+        let Some((_, def)) = self.syms.std_member(base, member.text) else {
+            return true;
+        };
+        if def.is_callable() {
+            self.record(member.text, origin, Res::Item(def));
+        }
+        true
+    }
+
+    /// A callee named bare.
+    fn callee(&mut self, n: &'a str, origin: Origin) -> Res {
+        let res = self.callee_res(n);
+        self.resolved(n, origin, res);
+        res
+    }
+
+    pub fn arg(&mut self, a: &Arg<'a>) {
+        match a {
+            Arg::Value(e) => self.expr(e),
+            Arg::Ref(p) => self.place(p),
+            Arg::Written { value, .. } => self.arg(value),
+            // A default is resolved once, at its declaration (03:75).
+            Arg::Default { .. } | Arg::Missing { .. } => {}
+        }
+    }
+
+    /// A spawn: its kind must be a kind (expr.rs ▸ spawn); its arguments.
+    pub fn spawn(&mut self, s: &Spawn<'a>) {
+        for a in &s.args {
+            self.arg(&a.value);
+        }
+        if let Some(k) = s.kind
+            && self.syms.def(k.text) != Some(Def::Kind)
+        {
+            self.unknown(k.text, k.span);
+        }
+    }
+
+    /// An assignable place: its base, recorded at the place, as today's
+    /// checker keys it; its index expressions.
+    pub fn place(&mut self, p: &Place<'a>) {
+        match p.base {
+            PlaceBase::Name(id) => {
+                let res = self.place_res(id.text);
+                if res == Res::Unknown {
+                    self.unknown(id.text, id.span);
+                } else {
+                    self.record(id.text, p.origin, res);
+                }
+            }
+            PlaceBase::Temp(t) => self.temp(t, p.origin),
+            PlaceBase::Missing => {}
+        }
+        for s in &p.segs {
+            if let Seg::Index(e) = s {
+                self.expr(e);
+            }
+        }
+    }
+}
