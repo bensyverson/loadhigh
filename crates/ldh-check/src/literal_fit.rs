@@ -10,7 +10,7 @@ use ldh_diag::Code;
 use ldh_syntax::ast::{BinExpr, CastExpr, CastKind, Expr};
 
 use crate::check::Checker;
-use crate::ty::Ty;
+use crate::ty::{Arith, Ty};
 use crate::write::{holds_int, range_words};
 
 /// The type of an `if` expression whose values, typed `a` and `b` against
@@ -115,22 +115,46 @@ impl<'a> Checker<'a, '_> {
         target
     }
 
-    /// D-LITERAL-RANGE at an integer literal operand of comparison `b`
-    /// that the other operand's type, `l` or `r`, does not hold.
+    /// D-LITERAL-RANGE at a literal operand of comparison `b`, integer or
+    /// fixed point, that the other operand's type, `l` or `r`, does not
+    /// hold.
     pub(crate) fn compared_literal(&mut self, b: BinExpr<'a>, l: &Ty, r: &Ty) {
         let (Some(lhs), Some(rhs)) = (b.lhs(), b.rhs()) else {
             return;
         };
-        let (lit, v, other, ty) = match (l.numeric(), r.numeric()) {
-            (Ty::IntLit(v), t) => (lhs, *v, rhs, t.clone()),
-            (t, Ty::IntLit(v)) => (rhs, *v, lhs, t.clone()),
-            _ => return,
+        match (l.numeric(), r.numeric()) {
+            (Ty::IntLit(_) | Ty::FixedLit, _) => {
+                self.compared_value(lhs, l, rhs, r);
+            }
+            (_, Ty::IntLit(_) | Ty::FixedLit) => {
+                self.compared_value(rhs, r, lhs, l);
+            }
+            _ => {}
+        }
+    }
+
+    /// D-LITERAL-RANGE at `lit`, of type `t`, compared with `other_e` of
+    /// type `other`, where `lit` is a literal `other`'s type does not hold.
+    /// Whether it reported.
+    pub(crate) fn compared_value(
+        &mut self,
+        lit: Expr<'a>,
+        t: &Ty,
+        other_e: Expr<'a>,
+        other: &Ty,
+    ) -> bool {
+        let place = format!("a comparison with {}", other_e.syntax().text());
+        if *t == Ty::FixedLit {
+            return self.fixed_literal_operand(lit, t, other, Arith::Compare, &place);
+        }
+        let (Ty::IntLit(v), ty) = (t.numeric(), other.numeric().clone()) else {
+            return false;
         };
+        let v = *v;
         if holds_int(&ty, v) != Some(false) {
-            return;
+            return false;
         }
         let (name, max) = range_words(&ty);
-        let place = format!("a comparison with {}", other.syntax().text());
         let mut d = self.diagnostic_at(
             Code::LiteralRange,
             lit,
@@ -146,6 +170,7 @@ impl<'a> Checker<'a, '_> {
             d = d.with_remedy(crate::binary::int_range_remedy(v, it));
         }
         self.out.diags.push(d);
+        true
     }
 
     /// As [`Self::diagnostic`], spanning expression `e`.

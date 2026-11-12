@@ -283,7 +283,7 @@ fn allowed_pairs_check_clean() {
         ("d * f", "v2"),
         ("1.5 * d", "v2"),
         ("pos + d", "v2"),
-        ("vel - d", "vel2"),
+        ("vel - d", "v2"),
     ] {
         assert_clean(&in_proc(&format!("  let r: {ty} = {e}\n  n = 0\n")));
     }

@@ -4,10 +4,12 @@
 //! Fifty-first round 6, question 368 (a)). Pairs with a row, or whose
 //! refusal is another rule's (D-MIXED-TYPES, a vector beside a scalar, a
 //! bitwise operator's integers, an optional, a tuple), are left alone, and
-//! so are the two pairs programs use that the tables forgot, put to Ben by
-//! the survey: a `v2` or `vel2` with a `Dir` under `+` or `-`, and an
-//! equality of two values of another kind (a frame with a frame), since
-//! `==` and `!=` are judged here only through their ordering siblings.
+//! so are two pairs the survey put to Ben: a `v2`, `vel2` or `Dir` with a
+//! `Dir` under `+` or `-`, a `v2` sum with a unit `v2` (rulings ▸
+//! Fifty-third round 1, question 407 (a); ty.rs ▸ arith types it), and an
+//! equality of two values of another kind (a frame with a frame; round 2,
+//! question 408 (a)), since `==` and `!=` are judged here only through
+//! their ordering siblings.
 
 use ldh_diag::Code;
 use ldh_syntax::ast::Node;
@@ -58,7 +60,7 @@ pub(crate) fn unlisted(op: Arith, ordering: bool, a: &Ty, b: &Ty) -> bool {
         (true, false, ..) if number(b) => false,
         (false, true, ..) if number(a) => false,
         // A `Dir` with a vector or a `Dir`: `* /` refused as two vectors;
-        // `+ -` the forgotten pair (put to Ben, not refused).
+        // `+ -` a unit `v2`'s sum (question 407 (a)).
         (true, _, _, true) | (_, true, true, _) | (_, _, true, true) => {
             !(plain || op == Arith::Saturating)
         }

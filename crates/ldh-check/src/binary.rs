@@ -277,7 +277,12 @@ impl<'a> Checker<'a, '_> {
             self.compared_literal(b, l, r);
         }
         let two_sets = match (l, r) {
-            (Ty::Tile(x), Ty::Tile(y)) | (Ty::Row(x, _), Ty::Row(y, _)) => x != y,
+            // Frames or animations of two sprites (rulings ▸ Fifty-third
+            // round 2, question 408 (a): of one sprite they compare).
+            (Ty::Tile(x), Ty::Tile(y))
+            | (Ty::Row(x, _), Ty::Row(y, _))
+            | (Ty::Frame(x), Ty::Frame(y))
+            | (Ty::Anim(x), Ty::Anim(y)) => x != y,
             _ => false,
         };
         if let (true, Some(lhs), Some(rhs)) = (two_sets, b.lhs(), b.rhs()) {
@@ -292,6 +297,14 @@ impl<'a> Checker<'a, '_> {
             || self.scalar_before_vector(b, l, r, op)
             || self.binary_no_row(b, l, r, op)
         {
+            return Ty::Unknown;
+        }
+        if (*l == Ty::Unknown || *r == Ty::Unknown)
+            && let Some(t) = self.operand_arms(b, l, r, op)
+        {
+            return t;
+        }
+        if op != Arith::Compare && self.fixed_literal_operands(b, l, r, op) {
             return Ty::Unknown;
         }
         if matches!(op, Arith::Div | Arith::Rem) {

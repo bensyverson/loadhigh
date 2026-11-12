@@ -379,6 +379,14 @@ pub fn arith(op: Arith, a: &Ty, b: &Ty) -> Result<Ty, ArithError> {
         a: a.numeric().clone(),
         b: b.numeric().clone(),
     };
+    // A `Dir` under `+` or `-` is a unit `v2`, so `pos + d` is a `v2` by
+    // the `v2` row and `d + 1` is a vector beside a scalar (rulings ▸
+    // Fifty-third round 1, question 407 (a); review rv36 F4).
+    let unit = |t: &Ty| matches!(t, Enum(e) if e == "Dir");
+    if matches!(op, Arith::Add | Arith::Sub) && (unit(a) || unit(b)) {
+        let as_v2 = |t: &Ty| if unit(t) { V2 } else { t.clone() };
+        return arith(op, &as_v2(a), &as_v2(b));
+    }
     if op == Arith::Compare {
         return match (a.numeric(), b.numeric()) {
             (Unknown, _) | (_, Unknown) => Ok(Unknown),

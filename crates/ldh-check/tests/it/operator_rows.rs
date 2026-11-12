@@ -181,9 +181,9 @@ fn rows_the_tables_have_check_clean() {
 }
 
 #[test]
-fn a_v2_with_a_dir_is_a_forgotten_pair_not_refused() {
-    // spikes/s4/topdown.ldh: `h.pos + d`. 03 ▸ Enums calls `Dir` a unit
-    // `v2` in arithmetic; 04 §6 names it only beside a scalar. Put to Ben.
+fn a_v2_with_a_dir_is_a_v2_sum() {
+    // spikes/s4/topdown.ldh: `h.pos + d`. Rulings ▸ Fifty-third round 1,
+    // question 407 (a): a `Dir` under `+` and `-` is a unit `v2`.
     let src = format!(
         "{DECLS}proc go() {{\n  let q = pos + d\n  let r = pos - d\n  pos = q\n  pos = r\n}}\n"
     );
@@ -196,9 +196,24 @@ fn a_v2_with_a_dir_is_a_forgotten_pair_not_refused() {
 }
 
 #[test]
-fn two_frames_compared_are_a_forgotten_pair_not_refused() {
-    // crates/ldh-help/text/topics/input.md: `frame == lit`; no row.
+fn two_frames_of_one_sprite_compare() {
+    // crates/ldh-help/text/topics/input.md: `frame == lit`. Rulings ▸
+    // Fifty-third round 2, question 408 (a).
     let src = "sprite dot 8x8 (lit, dim)\n\
                actor Dot 8x8 sprite dot {\n  on press a { frame = if frame == lit { dim } else { lit } }\n}\n";
     assert_eq!(checked(src), Vec::new());
+}
+
+/// Question 408 (a) gives `==` and `!=` to two frames, or two animations,
+/// of one sprite; those of two sprites are D-TYPE-MISMATCH, as tile kinds
+/// of two tilesets are.
+#[test]
+fn frames_or_animations_of_two_sprites_do_not_compare() {
+    let src = "sprite dot 8x8 (lit, dim)\n\
+               sprite cat 8x8 (sit, run) {\n  walk: [sit, run] every 8\n}\n\
+               actor Cat 8x8 sprite cat {\n  yield\n}\n\
+               actor Dot 8x8 sprite dot {\n  on press a {\n    if Cat.alive {\n      \
+               let x: bool = frame == Cat.frame\n      let y: bool = anim != Cat.anim\n    }\n  }\n}\n";
+    let codes: Vec<_> = checked(src).iter().map(|d| d.code.name()).collect();
+    assert_eq!(codes, ["D-TYPE-MISMATCH", "D-TYPE-MISMATCH"], "{src}");
 }

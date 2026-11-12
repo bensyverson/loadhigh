@@ -83,7 +83,7 @@ fn ints(x: IntTy, y: IntTy) -> Casts {
 /// (an `i8` into `fx`; a `u8`, `i8` or `i16` into `px`). Beside a scalar
 /// `fx` the note offers px; beside a `vel2` it does not, since a `px`
 /// scalar would make the product a `v2` (review rv34's suspected item).
-fn to_fixed(int: IntTy, f: &Ty) -> (String, String) {
+pub(crate) fn to_fixed(int: IntTy, f: &Ty) -> (String, String) {
     let fx = matches!(f, Ty::Fx | Ty::FixedLit | Ty::Vel2);
     let to = if fx { Ty::Fx } else { component(f) };
     let exact = if fx {
@@ -116,7 +116,7 @@ pub(crate) fn cast_text(e: Option<Expr<'_>>, to: &str) -> String {
 /// operand's leaves, so `w - n * 2` becomes `w - (n as u16) * 2`, whose
 /// product cannot overflow the `u8` the whole cast would keep (review rv34's
 /// suspected item); a lossy one casts the operand whole.
-fn side(e: Option<Expr<'_>>, to: &Option<String>, lossless: bool) -> String {
+pub(crate) fn side(e: Option<Expr<'_>>, to: &Option<String>, lossless: bool) -> String {
     match (to, e) {
         (Some(t), Some(e)) if lossless => leaves(e, t, 0),
         (Some(t), e) => cast_text(e, t),
@@ -254,6 +254,10 @@ impl<'a> Checker<'a, '_> {
     /// `px`, `f` an `fx`). A literal the place's type does not hold is
     /// D-LITERAL-RANGE, and a vector beside a scalar under `+` or `-`
     /// D-TYPE-MISMATCH, as in `x op e`.
+    ///
+    /// A value that is an `if` with no one type is judged value by value,
+    /// as `x = x op (if …)` is (operand_ifs.rs; review rv36 F9), up to its
+    /// first refusal that is not a literal's.
     #[inline(never)]
     pub(crate) fn compound_types(
         &mut self,
@@ -261,6 +265,38 @@ impl<'a> Checker<'a, '_> {
         op: ldh_syntax::ast::BinOp,
         target: &Ty,
         v: &Ty,
+    ) {
+        let Some(value) = a.value() else { return };
+        let arms = if *v == Ty::Unknown {
+            self.if_arms(value)
+        } else {
+            Vec::new()
+        };
+        if arms.is_empty() {
+            self.compound_value(a, op, target, v, value);
+            return;
+        }
+        for (arm, t) in arms.into_iter().filter(|(_, t)| t.is_known()) {
+            let before = self.out.diags.len();
+            self.compound_value(a, op, target, &t, arm);
+            if self.out.diags[before..]
+                .iter()
+                .any(|d| d.code != Code::LiteralRange)
+            {
+                return;
+            }
+        }
+    }
+
+    /// [`Self::compound_types`] for value type `v`, a literal's refusal
+    /// reported at `lit_at` (the value, or the `if` value it was typed from).
+    fn compound_value(
+        &mut self,
+        a: ldh_syntax::ast::AssignStmt<'a>,
+        op: ldh_syntax::ast::BinOp,
+        target: &Ty,
+        v: &Ty,
+        lit_at: Expr<'a>,
     ) {
         use ldh_syntax::ast::BinOp;
         let arith_op = match op {
@@ -320,6 +356,20 @@ impl<'a> Checker<'a, '_> {
                         "{p} {op_text} round({e}) as {t}, or {p} {op_text} {} to floor",
                         whole(&t.to_string())
                     ),
+                    // A cast that loses nothing goes on a compound value's
+                    // leaves, as the plain form's does (04 Revision 87;
+                    // review rv36 F5: `w += (n * 2) as u16` kept the `u8`
+                    // product).
+                    _ if !checked => {
+                        let to = to.to_string();
+                        let on_leaves = leaves(value, &to, 0);
+                        let cast = if on_leaves == cast_text(Some(value), &to) {
+                            whole(&to)
+                        } else {
+                            on_leaves
+                        };
+                        format!("{p} {op_text} {cast}")
+                    }
                     _ => format!("{p} {op_text} {}{note}", whole(&to.to_string())),
                 };
                 let mut d = self.mixed_diagnostic(a.0, (p, place_ty), (e, v.numeric()), &fix);
@@ -336,7 +386,14 @@ impl<'a> Checker<'a, '_> {
                     "a"
                 };
                 let got_s = got.to_string();
-                let remedy = if crate::ty::scaled(place_ty) {
+                let remedy = if crate::ty::scaled(place_ty)
+                    && matches!(arith_op, crate::ty::Arith::Mul | crate::ty::Arith::Div)
+                {
+                    // Scaled by a scalar of another fixed point: the scalar
+                    // converts, not the vector (review rv36 F7).
+                    let to = component(place_ty).to_string();
+                    format!("write {p} {op_text} {} (interpreter-checked)", whole(&to))
+                } else if crate::ty::scaled(place_ty) {
                     format!("add a {want} to {p}, or make {p} a {got_s}")
                 } else {
                     format!("write {p} {op_text} {} (interpreter-checked)", whole(&want))
@@ -360,10 +417,16 @@ impl<'a> Checker<'a, '_> {
             // A literal the place's type does not hold (review rv34 F3:
             // `n += 300` is `n = n + 300`, D-LITERAL-RANGE).
             Err(crate::ty::ArithError::LiteralRange { value: lit, ty, .. }) => {
-                self.literal_beside(value, lit, ty, &format!("an operand of {op_text}"));
+                self.literal_beside(lit_at, lit, ty, &format!("an operand of {op_text}"));
             }
             Err(crate::ty::ArithError::FixedLiteralRange { ty, .. }) => {
-                self.literal_beside_fixed(value, &ty, &format!("an operand of {op_text}"));
+                self.literal_beside_fixed(lit_at, &ty, &format!("an operand of {op_text}"));
+            }
+            // A fixed-point literal the place's type does not hold (review
+            // rv36 F1: `f += 200.0`), as in `x op e`.
+            Ok(_) => {
+                let place = format!("an operand of {op_text}");
+                self.fixed_literal_operand(lit_at, v, place_ty, arith_op, &place);
             }
             // A bitwise operator's vector operand is refused as not an
             // integer (write.rs ▸ assign).
@@ -383,127 +446,6 @@ impl<'a> Checker<'a, '_> {
             }
             _ => {}
         }
-    }
-}
-
-impl<'a> Checker<'a, '_> {
-    /// `min`, `max`, `clamp` and `rand` take one type for every argument,
-    /// literals adapting (rulings ▸ Fifty-second round 4 (6)): D-MIXED-TYPES
-    /// at the call `node` for the first typed argument that does not meet
-    /// the first, its remedy the call with every argument cast to the one
-    /// type holding them all; else
-    /// D-LITERAL-RANGE at a literal argument the one integer type does not
-    /// hold.
-    #[inline(never)]
-    pub(crate) fn one_type_args(
-        &mut self,
-        node: Node<'a>,
-        name: &str,
-        args: &[ldh_syntax::ast::Arg<'a>],
-        tys: &[Ty],
-    ) {
-        let typed = |t: &Ty| matches!(t.numeric(), Ty::Int(_) | Ty::Fx | Ty::Px);
-        let Some(first) = tys.iter().position(typed) else {
-            return;
-        };
-        let t0 = tys[first].numeric();
-        for (i, t) in tys.iter().enumerate() {
-            if i == first || !matches!(t.numeric(), Ty::Int(_) | Ty::Fx | Ty::Px | Ty::FixedLit) {
-                continue;
-            }
-            let (x, y) = if i < first {
-                (t.numeric(), t0)
-            } else {
-                (t0, t.numeric())
-            };
-            if crate::ty::arith(crate::ty::Arith::Add, x, y).is_ok() {
-                continue;
-            }
-            let (lo, hi) = (i.min(first), i.max(first));
-            let fix = one_type_fix(name, args, tys);
-            let text = |j: usize| args[j].value().map_or("", |e| e.syntax().text().trim());
-            let d = self.mixed_diagnostic(node, (text(lo), x), (text(hi), y), &fix);
-            self.out.diags.push(d);
-            return;
-        }
-        let Ty::Int(it) = t0 else { return };
-        for (a, t) in args.iter().zip(tys) {
-            if let (Ty::IntLit(v), Some(e)) = (t, a.value())
-                && !it.holds(*v)
-            {
-                self.literal_beside(e, *v, *it, &format!("an argument of {name}"));
-                return;
-            }
-        }
-    }
-}
-
-/// The remedy for `name(args)`, typed `tys`, whose typed arguments are not
-/// one type: every argument that does not meet the one type holding them
-/// all cast to it, so following it checks clean (review rv34 F4: `max(n,
-/// s, w)` cast only `n` and `s`).
-fn one_type_fix(name: &str, args: &[ldh_syntax::ast::Arg<'_>], tys: &[Ty]) -> String {
-    let counted = |t: &Ty| matches!(t.numeric(), Ty::Int(_) | Ty::Fx | Ty::Px | Ty::FixedLit);
-    let mut one: Option<Ty> = None;
-    for t in tys.iter().filter(|t| counted(t)) {
-        one = Some(match one {
-            None => t.numeric().clone(),
-            Some(acc) => joined(&acc, t.numeric()),
-        });
-    }
-    let Some(one) = one else {
-        return String::new();
-    };
-    let mut note = String::new();
-    let shown: Vec<String> = args
-        .iter()
-        .zip(tys)
-        .map(|(a, t)| {
-            let t = t.numeric();
-            if !counted(t) || crate::ty::arith(crate::ty::Arith::Add, t, &one).is_ok() {
-                return side(a.value(), &None, true);
-            }
-            let lossy = match (t, &one) {
-                (Ty::Int(f), Ty::Int(to)) if !f.fits_in(*to) => " (interpreter-checked)".to_owned(),
-                (Ty::Int(f), to @ (Ty::Fx | Ty::Px)) => to_fixed(*f, to).1,
-                _ => String::new(),
-            };
-            let lossless = lossy.is_empty();
-            if note.is_empty() {
-                note = lossy;
-            }
-            side(a.value(), &Some(one.to_string()), lossless)
-        })
-        .collect();
-    format!("{name}({}){note}", shown.join(", "))
-}
-
-/// The one type two numeric types `x` and `y` meet in, as [`casts`] makes
-/// them: their result where they meet (`fx` with `px` is `px`), else the
-/// type both integers cast to, or the fixed point an integer becomes.
-fn joined(x: &Ty, y: &Ty) -> Ty {
-    if let Ok(t) = crate::ty::arith(crate::ty::Arith::Add, x, y)
-        && t.is_known()
-    {
-        return t;
-    }
-    match (x, y) {
-        (Ty::Int(a), Ty::Int(b)) => Ty::Int(match (a, b) {
-            _ if a.fits_in(*b) => *b,
-            _ if b.fits_in(*a) => *a,
-            _ => [IntTy::I16, IntTy::I32]
-                .into_iter()
-                .find(|t| a.fits_in(*t) && b.fits_in(*t))
-                .unwrap_or(IntTy::I32),
-        }),
-        (Ty::Int(_), f) | (f, Ty::Int(_)) => {
-            if matches!(f, Ty::Fx | Ty::FixedLit) {
-                Ty::Fx
-            } else {
-                Ty::Px
-            }
-        }
-        _ => x.clone(),
     }
 }
 

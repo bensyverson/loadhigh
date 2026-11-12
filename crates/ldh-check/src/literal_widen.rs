@@ -103,21 +103,40 @@ impl<'a> Checker<'a, '_> {
     /// `c + w` was untyped too and `c` stayed so, silently.
     #[inline(never)]
     pub(crate) fn assigned_value(&mut self, place: Place<'a>, value: Expr<'a>, target: &Ty) -> Ty {
-        let untyped = match (place.segments().is_empty(), place.base()) {
-            (true, Some(b)) => self
-                .local(b.text)
-                .filter(|l| !l.ty.is_known())
-                .and_then(|l| l.literal.as_deref())
-                .map(|p| (b.text, p.ty.clone())),
-            _ => None,
-        };
-        let Some((name, lit)) = untyped else {
+        let Some((name, lit)) = self.untyped_literal_local(place) else {
             return self.expr_expecting(value, target);
         };
         self.retype_local(name, lit);
         let v = self.expr_expecting(value, target);
         self.retype_local(name, Ty::Unknown);
         v
+    }
+
+    /// Where `place` is a literal-only local the walk has not typed yet: its
+    /// name and its literals' type. A compound assignment to one is judged
+    /// in that type, exactly as its plain form (03 ▸ Inference, Revision 89;
+    /// review rv36 F2: `var k = 1.5; k += 200` checked clean where `k = k +
+    /// 200` was D-LITERAL-RANGE).
+    pub(crate) fn untyped_literal_local(&self, place: Place<'a>) -> Option<(&'a str, Ty)> {
+        match (place.segments().is_empty(), place.base()) {
+            (true, Some(b)) => self
+                .local(b.text)
+                .filter(|l| !l.ty.is_known())
+                .and_then(|l| l.literal.as_deref())
+                .map(|p| (b.text, p.ty.clone())),
+            _ => None,
+        }
+    }
+
+    /// `target`, a compound assignment's place's type, as its literals'
+    /// type where it is an untyped literal-only local
+    /// ([`Self::untyped_literal_local`]).
+    pub(crate) fn compound_literal_target(&self, place: Place<'a>, target: &mut Ty) {
+        if !target.is_known()
+            && let Some((_, lit)) = self.untyped_literal_local(place)
+        {
+            *target = lit;
+        }
     }
 
     fn retype_local(&mut self, name: &str, ty: Ty) {

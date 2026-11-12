@@ -56,7 +56,6 @@ fn unsupported(o: &Out) -> bool {
 /// fixed-point literal for an integer place"); a program `ldh check`
 /// passes must not reach an Unsupported the checker should have refused.
 #[test]
-#[ignore = "rv36 F1"]
 fn f1_an_accepted_fixed_point_literal_beside_fx_does_not_stop_the_run() {
     for s in [
         "  f = 1.0\n  f = f + 200.0\n",
@@ -71,7 +70,6 @@ fn f1_an_accepted_fixed_point_literal_beside_fx_does_not_stop_the_run() {
 /// F2: `var k = 1.5; k += 200` checks clean and stores 201.5 wrapped to
 /// -54.5 (raw -13952) with no debug check; `k *= 1000` stores 500 as -12.0.
 #[test]
-#[ignore = "rv36 F2"]
 fn f2_a_fixed_point_local_stepped_past_fx_is_refused_not_wrapped() {
     for s in [
         "  var k = 1.5\n  k += 200\n  f = k\n",
@@ -85,7 +83,6 @@ fn f2_a_fixed_point_local_stepped_past_fx_is_refused_not_wrapped() {
 /// F3: a `v2` stored into a `vel2` checks clean and keeps each component's
 /// low bits: `pos.x` 200 becomes `vel.x` -56, `0.5 * 300.0` becomes -106.
 #[test]
-#[ignore = "rv36 F3"]
 fn f3_a_v2_into_a_vel2_is_refused_not_wrapped() {
     for s in [
         "  pos = (200, 0)\n  vel = pos\n  ok = vel.x == -56.0\n",
@@ -100,7 +97,7 @@ fn f3_a_v2_into_a_vel2_is_refused_not_wrapped() {
 /// F4: `pos + d` checks clean (typed nothing) and the run stops with
 /// Unsupported("operands the checker should refuse").
 #[test]
-#[ignore = "rv36 F4"]
+#[ignore = "rv36 F4: a Dir is its u8 tag in ldh-interp; needs eval.rs (tests/it/dir_sums.rs)"]
 fn f4_an_accepted_vector_plus_dir_does_not_stop_the_run() {
     for s in ["  pos = pos + d\n", "  vel = (100, 0)\n  vel += d\n"] {
         let o = outcome(s, "n");
@@ -115,7 +112,6 @@ fn f4_an_accepted_vector_plus_dir_does_not_stop_the_run() {
 /// `n + (if c { 300 } else { 1 })` with `n` 3, stores 47 with no overflow
 /// check: 300 becomes 44 in the `u8` and 3 + 44 is exact.
 #[test]
-#[ignore = "rv36 F9"]
 fn f9_an_operand_if_with_no_one_type_neither_stops_nor_wraps_silently() {
     for s in [
         "  n = 3\n  n = n + (if n > 0 { 1000 as u16 } else { n })\n",

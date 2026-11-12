@@ -42,6 +42,9 @@ impl<'a> Checker<'a, '_> {
         let (Some(base), Some((PlaceSeg::Field(m), recv))) = (p.base(), segs.split_last()) else {
             return;
         };
+        if recv.is_empty() {
+            self.method_on_scalar(base, *m);
+        }
         let steps = steps_of(recv);
         let text = p.0.text();
         let text = text.rsplit_once('.').map_or(text, |(t, _)| t);
@@ -53,6 +56,26 @@ impl<'a> Checker<'a, '_> {
             let key = self.key(p.0);
             self.out.resolutions.insert(key, res);
         }
+    }
+
+    /// D-UNKNOWN-NAME at method `m` called on `recv`, a bare name of a
+    /// number or a `bool`, which has no methods, named with its type as a
+    /// member read is (`u8.foo`; review rv36 S2: `n.foo(m)` checked clean
+    /// and the interpreter stopped on it).
+    #[inline(never)]
+    fn method_on_scalar(&mut self, recv: Name<'a>, m: Name<'a>) {
+        let ty = match self.local(recv.text) {
+            Some(l) => Some(l.ty.clone()),
+            None => self
+                .owner_field(recv.text)
+                .or_else(|| self.syms.global(recv.text).cloned()),
+        };
+        let Some(ty) = ty else { return };
+        if !matches!(ty.numeric(), Ty::Int(_) | Ty::Fx | Ty::Px | Ty::Bool) {
+            return;
+        }
+        let qualified = format!("{}.{}", ty.numeric(), m.text);
+        self.report_unknown(&qualified, "", m.token.start, m.token.end());
     }
 
     /// What bare name `name` resolves to where the check stands, in
@@ -91,6 +114,11 @@ impl<'a> Checker<'a, '_> {
         let (Some(m), Some(recv)) = (f.name(), f.base()) else {
             return;
         };
+        if let Expr::Name(n) = recv
+            && let Some(name) = n.name()
+        {
+            self.method_on_scalar(name, m);
+        }
         let mut steps = Vec::new();
         let mut e = recv;
         let base = loop {

@@ -1,7 +1,7 @@
 # Aim bullets at the player and spread them
 
 aim gives a velocity toward a point; rotated turns it by an angle, a u8 of
-256 to a turn: 14 is about 20 degrees, and 0 -% 14 wraps to minus 14.
+256 to a turn: 14 is about 20 degrees, 0 -% SPREAD wraps to minus 14.
 
 ```ldh
 game Aim { target: dmg, edition: 1 }

@@ -445,7 +445,7 @@ fn constant_cycles_are_reported_once_each_and_only_where_they_are() {
 #[test]
 fn vectors_scaled_by_each_scalar_row_check() {
     clean(
-        "proc p(v: v2, e: vel2, f: fx, x: px, n: u8, d: Dir) {\n  var a: v2 = v * 2\n  a = 2 * v\n  a = v / 2\n  a = v * -1\n  a = v * 0x10\n  var b: vel2 = e * 0.5\n  b = e * f\n  a = e * x\n  a = v * (n as px)\n  a += d * 2\n  b = d * f\n}\n",
+        "proc p(v: v2, e: vel2, f: fx, x: px, n: u8, d: Dir) {\n  var a: v2 = v * 2\n  a = 2 * v\n  a = v / 2\n  a = v * -1\n  a = v * 0x10\n  var b: vel2 = e * 0.5\n  b = e * f\n  a = e * x\n  a = v * (n as px)\n  a += d * 2\n  a = d * f\n}\n",
     );
     assert_eq!(
         all("proc p(v: v2, w: u16) {\n  var a: v2 = w * v\n}\n"),

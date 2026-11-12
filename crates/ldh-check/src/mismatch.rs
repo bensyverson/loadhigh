@@ -27,6 +27,9 @@ pub(crate) enum Repair {
     /// remedy names rounding and flooring and the suggestion rounds; a
     /// fixed-point literal's remedy is to write an integer.
     Rounded(IntTy),
+    /// A `v2` where a `vel2` is expected: each component converts, `as fx`
+    /// (interpreter-checked), since no `as` converts a vector.
+    Components,
 }
 
 /// D-TYPE-MISMATCH's remedy for two arrays of different lengths (08's
@@ -87,7 +90,12 @@ impl<'a> Checker<'a, '_> {
                 _ => None,
             },
             (Array(..) | Ring(..), _) | (_, Array(..) | Ring(..)) => None,
-            (V2, Vel2) | (Vel2, V2) => None,
+            // A `vel2` widens into a `v2` as `fx` into `px`; a `v2` into a
+            // `vel2` would drop each component's high bits, and no `as`
+            // converts a vector (04 §6; review rv36 F3: `vel = pos` checked
+            // clean and kept the low bits).
+            (V2, Vel2) => None,
+            (Vel2, V2) => Some(Repair::Components),
             (w, g) if same_kind(w, g) => None,
             _ => Some(Repair::Remedy),
         }
@@ -136,6 +144,8 @@ impl<'a> Checker<'a, '_> {
         );
         if let Repair::Length = repair {
             d = d.with_remedy(LENGTH_REMEDY);
+        } else if let Repair::Components = repair {
+            d = d.with_remedy(components_remedy(e));
         } else if let Repair::Rounded(t) = repair {
             d = self.rounded(d, t, got, e);
         } else if let Repair::Remedy = repair
@@ -255,6 +265,23 @@ pub(crate) fn literal_remedy(lit: &str) -> String {
     match crate::write::rounded_integer(lit) {
         Some(n) => format!("write an integer: {lit} rounds to {n}"),
         None => "write an integer".to_owned(),
+    }
+}
+
+/// D-TYPE-MISMATCH's remedy for `v2` value `e` where a `vel2` is expected:
+/// each component converted, `(pos.x as fx, pos.y as fx)`, through a local
+/// where `e` is no name or field.
+fn components_remedy(e: Expr<'_>) -> String {
+    let text = e.syntax().text().trim();
+    if matches!(e, Expr::Name(_) | Expr::Field(_)) {
+        format!(
+            "write ({text}.x as fx, {text}.y as fx) (interpreter-checked), \
+             or change the declaration to v2"
+        )
+    } else {
+        "keep the value in a v2 local v, then write (v.x as fx, v.y as fx) \
+         (interpreter-checked), or change the declaration to v2"
+            .to_owned()
     }
 }
 

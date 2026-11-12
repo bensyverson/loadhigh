@@ -50,7 +50,6 @@ fn remedy(body: &str) -> String {
 /// interpreter stops on it with Unsupported("a fixed-point literal for an
 /// integer place") (ldh-interp tests/it/rv36).
 #[test]
-#[ignore = "rv36 F1"]
 fn f1_a_fixed_point_literal_beside_fx_that_fx_cannot_hold_is_refused() {
     for body in [
         "  let a = f + 200.0\n",
@@ -87,7 +86,6 @@ fn f1_pins_the_integer_literal_and_the_place_forms_that_are_refused() {
 /// while `k += 200` checks clean, keeps `k` an `fx`, and the run stores
 /// 201.5 wrapped to -54.5 (ldh-interp tests/it/rv36).
 #[test]
-#[ignore = "rv36 F2"]
 fn f2_a_fixed_point_local_stepped_past_fx_by_a_compound_is_refused_as_its_plain_form() {
     let plain = codes("  var k = 1.5\n  k = k + 200\n  let b: fx = k\n");
     assert_eq!(plain, ["D-LITERAL-RANGE"]);
@@ -127,7 +125,6 @@ fn f2_pins_the_integer_local_whose_compound_and_plain_steps_agree() {
 /// None`), and the run keeps each `px` component's low bits: `vel = pos`
 /// with `pos.x` 200 makes `vel.x` -56 (ldh-interp tests/it/rv36).
 #[test]
-#[ignore = "rv36 F3"]
 fn f3_a_v2_into_a_vel2_place_is_refused_in_plain_assignment_as_in_compound() {
     for body in [
         "  vel = pos\n",
@@ -160,7 +157,6 @@ fn f3_pins_the_compound_forms_that_are_refused_and_the_widening_that_is_legal() 
 /// D-TYPE-MISMATCH (rv34 F5's rule). The interpreter stops on `pos + d`
 /// with Unsupported("operands the checker should refuse").
 #[test]
-#[ignore = "rv36 F4"]
 fn f4_a_dir_under_plus_and_minus_is_a_unit_v2_or_refused() {
     for body in [
         "  let a: bool = pos + d\n",
@@ -191,7 +187,6 @@ fn f4_pins_dir_under_times_and_the_vector_with_scalar_rule() {
 /// The plain form follows it; the compound form, `x op= e` being exactly
 /// `x = x op e`, still offers the whole cast.
 #[test]
-#[ignore = "rv36 F5"]
 fn f5_a_compound_remedy_casts_the_leaves_of_a_nested_operand() {
     assert_eq!(remedy("  w += n * 2\n"), "write w += (n as u16) * 2");
     assert_eq!(
@@ -226,7 +221,6 @@ fn f6_a_compound_remedy_does_not_cast_a_fixed_point_literal_to_an_integer() {
 /// names an addition for a product. `vel *= p as fx` keeps `vel` a `vel2`
 /// and checks clean.
 #[test]
-#[ignore = "rv36 F7"]
 fn f7_a_vector_remedy_under_times_does_not_say_add() {
     for body in ["  vel *= p\n", "  vel /= p\n"] {
         let r = remedy(body);
@@ -258,7 +252,6 @@ fn f8_pins_that_a_wrap_of_two_literals_into_a_u8_is_refused() {
 /// yet a literal it cannot hold passes; the interpreter does not run
 /// `rotated` yet.
 #[test]
-#[ignore = "rv36 S1"]
 fn s1_a_literal_angle_rotated_cannot_hold_is_refused() {
     for body in [
         "  let r = rotated(vel, 300)\n",
@@ -278,7 +271,6 @@ fn s1_a_literal_angle_rotated_cannot_hold_is_refused() {
 /// the plain form does not. The run stops with Unsupported, or wraps 3 + 300
 /// to 47 with no debug check (ldh-interp tests/it/rv36).
 #[test]
-#[ignore = "rv36 F9"]
 fn f9_an_operand_if_with_no_one_type_is_judged() {
     for body in [
         "  n = n + (if n > 0 { w } else { m })\n",

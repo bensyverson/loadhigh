@@ -137,6 +137,15 @@ impl<'a> Checker<'a, '_> {
         }
         let Some(param) = param else { return };
         let place = format!("argument {param} of {callee}");
+        // A literal takes the parameter's type, which must hold it, as a
+        // place's does (04 §6; review rv36 S1: `rotated(vel, 300)` with a
+        // `u8` angle checked clean).
+        if matches!(got, Ty::IntLit(_) | Ty::FixedLit)
+            && matches!(want, Ty::Int(_) | Ty::Fx | Ty::Px)
+        {
+            self.check_value(want, got, v, "argument", &place, v.syntax());
+            return;
+        }
         self.check_mismatch(want, got, v, &place);
     }
 

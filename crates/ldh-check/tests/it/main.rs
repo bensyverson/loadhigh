@@ -134,6 +134,7 @@ mod rv8_probes;
 mod rv9_fixes;
 mod rv9_probes;
 mod rv_fixes;
+mod scalar_methods;
 mod scene_current;
 mod shadows_builtin;
 mod shadows_builtin_fields;
