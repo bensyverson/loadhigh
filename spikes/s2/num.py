@@ -8,6 +8,11 @@ rom/num with gbcli, runs it until wDone, reads wOut, and compares every result
 byte for byte with ldh_num.py (the interpreter's numeric core). Prints one row
 per case and a summary; exits 1 on any mismatch. GBCLI overrides the binary.
 WORKDIR holds the ROM and the gbcli session; nothing else is written.
+
+The rows are the hard line's (rulings ▸ Fifty-second round 1 to 4): a binary
+case whose two types do not meet is refused (D-MIXED-TYPES, no ROM side), and an
+integer result that does not fit is flagged as the interpreter's overflow check
+beside the wrapped value both sides compute.
 """
 
 import json
@@ -20,7 +25,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import ldh_num as N  # noqa: E402
 
-GBCLI = os.environ.get("GBCLI", "/Users/ben/git/gbcli/target/release/gbcli")
+# The debug build: target/release/gbcli is stale (project/gotchas.md, 2026-11-09).
+GBCLI = os.environ.get("GBCLI", "/Users/ben/git/gbcli/target/debug/gbcli")
 OPS = {"+": 1, "-": 2, "*i": 3, "*f": 4, "/i": 5, "%": 6, "/f": 7, "<": 8, "==": 9,
        "+|": 10, "-|": 11, "max": 12, "asint": 13, "cast": 14, "neg": 15, "shr": 16,
        "floor": 17, "ceil": 18, "round": 19, "mul8": 20, "fxmul16": 21,
@@ -41,44 +47,68 @@ def px(x):
 
 # ---- the interpreter's answer for one case ------------------------------------
 
+# The type a comparison of two integer types runs in on the ROM: its 48-bit
+# buffers hold any two integer types exactly. Not a language type; the vectors
+# name it as their `tc` (fixtures/README.md ▸ traces/numeric).
+I48 = N.T("i48", 48, True)
+BINARY = {"+": "+", "-": "-", "*i": "*", "*f": "*", "/i": "/", "/f": "/", "%": "%", "<": "<", "==": "=="}
+
+
 def expect(op, a, ta, b, tb, tc):
-    """(value, type) the interpreter computes. `tc` is the type the op runs in:
-    the 04 §6 common type for a binary op (asserted below), or the target of a
-    compound assignment, which converts its right operand first."""
-    if op in ("+", "-", "*i", "*f", "/i", "/f", "%", "<", "=="):
-        sym = {"*i": "*", "*f": "*", "/i": "/", "/f": "/"}.get(op, op)
-        if tc is N.common(sym, ta, tb):
-            return N.binop(sym, a, ta, b, tb)
-        # compound assignment `x op= e`: e converts to x's type, op in x's type
-        v, t = N.binop(sym, a, ta, N.convert(b, tb, tc), tc)
-        return N.convert(v, t, tc), tc
+    """(value, type, overflow) the interpreter computes under the hard line
+    (ldh_num.binop_one). `tc` is the type the op runs in on the ROM: the one
+    type of a binary op, or the place's type for a compound assignment, which is
+    exactly `x = x op e` and so the same type (asserted). `overflow` is True
+    where the interpreter stops with a debug check; the value is then the
+    wrapped one the ROM computes."""
+    if op in BINARY:
+        v, t, over = N.binop_one(BINARY[op], a, ta, b, tb)
+        assert t is (N.BOOL if BINARY[op] in N.COMPARISONS else tc), (op, ta, tb, tc)
+        return v, t, over
     if op in ("+|", "-|"):
-        return N.sat(op, N.convert(a, ta, tc), N.convert(b, tb, tc), tc), tc
+        return N.sat(op, N.convert(a, ta, tc), N.convert(b, tb, tc), tc), tc, False
     if op == "max":
         x, y = N.convert(a, ta, tc), N.convert(b, tb, tc)
-        return max(x, y), tc
+        return max(x, y), tc, False
     if op == "asint":
-        return N.as_int(a, ta, tb), tb
+        return N.as_int(a, ta, tb), tb, False
     if op == "cast":
-        return N.convert(a, ta, tb), tb
+        return N.convert(a, ta, tb), tb, False
     if op == "neg":
-        return N.neg(a, ta), ta
+        v, over = N.neg_one(a, ta)
+        return v, ta, over
     if op == "shr":
-        return N.shr(a, ta, b), ta
+        return N.shr(a, ta, b), ta, False
     if op in ("floor", "ceil", "round"):
-        return {"floor": N.floor_, "ceil": N.ceil_, "round": N.round_}[op](a, ta), ta
+        return {"floor": N.floor_, "ceil": N.ceil_, "round": N.round_}[op](a, ta), ta, False
     if op == "mul8":
-        return N.binop("*", a, N.U8, b, N.U8)
+        return N.binop_one("*", a, N.U8, b, N.U8)
     if op == "fxmul16":
-        return N.binop("*", a, N.FX, b, N.FX)
+        return N.binop_one("*", a, N.FX, b, N.FX)
     if op in ("div16s", "mod16s"):
         if b == 0:  # the ROM's divide-by-zero convention, not an interpreter value
-            return (-1 if op == "div16s" else 0), N.I16
-        return N.binop("/" if op == "div16s" else "%", a, N.I16, b, N.I16)
+            return (-1 if op == "div16s" else 0), N.I16, False
+        return N.binop_one("/" if op == "div16s" else "%", a, N.I16, b, N.I16)
     raise ValueError(op)
 
 
+def run_type(op, ta, tb):
+    """The type a binary case runs in on the ROM, or None when the hard line
+    refuses the pair (D-MIXED-TYPES)."""
+    try:
+        t = N.one_type(BINARY[op], ta, tb)
+    except N.MixedTypes:
+        return None
+    if t is not N.BOOL:
+        return t
+    return ta if ta is tb else (I48 if ta in N.INTS else N.PX)
+
+
 # ---- the case list: every row of 04 §6's two tables ---------------------------
+# Under the hard line (rulings ▸ Fifty-second round 1 to 4). A binary case whose
+# two types do not meet is D-MIXED-TYPES: it has no ROM side and is frozen as a
+# `mixed-types` vector. The old table's widening rows now keep one type and
+# wrap, the overflow flagged.
 
 def cases():
     c = []
@@ -86,47 +116,44 @@ def cases():
     def add(row, op, a, ta, b=0, tb=None, tc=None):
         tb = ta if op == "shr" else (tb or ta)
         if tc is None:
-            sym = {"*i": "*", "*f": "*", "/i": "/", "/f": "/"}.get(op, op)
-            tc = N.common(sym, ta, tb) if sym in "+-*/%<==" and op not in ("max",) else ta
+            tc = run_type(op, ta, tb) if op in BINARY else ta
         c.append(dict(row=row, op=op, a=a, ta=ta, b=b, tb=tb, tc=tc))
 
     U8, I8, U16, I16, U32, I32, FX, PX = N.U8, N.I8, N.U16, N.I16, N.U32, N.I32, N.FX, N.PX
     rng = random.Random(2026_11_07)
-    # table 1, row 1: same signedness, the wider
-    add("same-sign: u8 + u16 is u16", "+", 200, U8, 65500, U16)
-    add("same-sign: i8 + i16 is i16", "+", -100, I8, -32700, I16)
-    add("same-sign: u16 < u8", "<", 300, U16, 255, U8)
-    # row 2: mixed signedness
-    add("mixed: u8 + i8 is i16", "+", 250, U8, -128, I8)
-    add("mixed: u16 + i8 is i32", "+", 65535, U16, 127, I8)
-    add("mixed: u8 < i8 in i16", "<", 200, U8, -1, I8)
-    add("mixed: u32 + i8 is i32, wrapping", "+", 3_000_000_000, U32, -1, I8)
-    add("mixed: u32 < i8 in i32 (W-MIXED-U32)", "<", 3_000_000_000, U32, 0, I8)
-    # row 3: `-` on two unsigned
-    add("u8 - u8 is i16: hp 5, d 7", "-", 5, U8, 7, U8)
-    add("u16 - u16 is i32", "-", 1, U16, 65535, U16)
-    add("u32 - u32 stays i32, wrapping", "-", 0, U32, 4_000_000_000, U32)
+    # two integer types: D-MIXED-TYPES (the old rows 1 and 2), except a comparison
+    add("width: u8 + u16 is D-MIXED-TYPES", "+", 200, U8, 65500, U16)
+    add("width: i8 + i16 is D-MIXED-TYPES", "+", -100, I8, -32700, I16)
+    add("width: u16 < u8 by exact value", "<", 300, U16, 255, U8)
+    add("signedness: u8 + i8 is D-MIXED-TYPES", "+", 250, U8, -128, I8)
+    add("signedness: u16 + i8 is D-MIXED-TYPES", "+", 65535, U16, 127, I8)
+    add("signedness: u8 200 < i8 -1 by exact value", "<", 200, U8, -1, I8)
+    add("signedness: u32 + i8 is D-MIXED-TYPES", "+", 3_000_000_000, U32, -1, I8)
+    add("signedness: u32 3e9 < i8 0 by exact value (was true in i32)", "<", 3_000_000_000, U32, 0, I8)
+    # `-` on two unsigned keeps the type (the old row 3 widened)
+    add("u8 - u8 is u8: hp 5, d 7 overflows", "-", 5, U8, 7, U8)
+    add("u16 - u16 is u16: 1 - 65535 overflows", "-", 1, U16, 65535, U16)
+    add("u32 - u32 is u32: 0 - 4e9 overflows", "-", 0, U32, 4_000_000_000, U32)
     add("max(0, hp - d) in i16", "max", 0, I16, -2, I16, I16)
     add("max(0, hp - d) as u8", "cast", 0, I16, 0, U8)
     add("max(0, hp - d) as u8 (d 3: 2)", "cast", 2, I16, 0, U8)
-    # row 4: `*` on two integers
-    add("u8 * u8 is u16: 56 * 255", "*i", 56, U8, 255, U8)
-    add("u8 * u8 is u16: 255 * 255", "*i", 255, U8, 255, U8)
-    add("u8 * i8 is i16", "*i", 255, U8, -128, I8)
-    add("i16 * i16 is i32", "*i", -32768, I16, -32768, I16)
-    add("u16 * u16 is u32", "*i", 65535, U16, 65535, U16)
-    add("u32 * u32 stays u32, wrapping", "*i", 4_000_000_000, U32, 3, U32)
-    add("i32 * i8 stays i32, wrapping", "*i", -2_000_000_000, I32, 3, I8)
-    # row 5: i8 with fx
-    add("i8 * fx: vx * 0.5", "*f", -3, I8, fx(0.5), FX)
-    add("i8 + fx", "+", -128, I8, fx(-0.25), FX)
-    # rows 6 and 8 are compile-time errors: checked below without the ROM
-    # row 7: u8, i8, i16 with px
-    add("px + i8: pos.x += vx", "+", px(-7.5), PX, -1, I8)
-    add("px + u8", "+", px(100.25), PX, 255, U8)
-    add("px + i16", "+", px(-1), PX, -32768, I16)
-    add("px < u8", "<", px(255.5), PX, 255, U8)
-    # row 9: fx with px
+    # `*` on two integers keeps the type (the old row 4 widened)
+    add("u8 * u8 is u8: 56 * 255 overflows", "*i", 56, U8, 255, U8)
+    add("u8 * u8 is u8: 255 * 255 overflows", "*i", 255, U8, 255, U8)
+    add("u8 * i8 is D-MIXED-TYPES", "*i", 255, U8, -128, I8)
+    add("i16 * i16 is i16: -32768 * -32768 overflows", "*i", -32768, I16, -32768, I16)
+    add("u16 * u16 is u16: 65535 * 65535 overflows", "*i", 65535, U16, 65535, U16)
+    add("u32 * u32 is u32: 4e9 * 3 overflows", "*i", 4_000_000_000, U32, 3, U32)
+    add("i32 * i8 is D-MIXED-TYPES", "*i", -2_000_000_000, I32, 3, I8)
+    # an integer with fx or px needs a written cast, every operator (the old
+    # rows 5 to 8)
+    add("i8 * fx is D-MIXED-TYPES: vx * 0.5", "*f", -3, I8, fx(0.5), FX)
+    add("i8 + fx is D-MIXED-TYPES", "+", -128, I8, fx(-0.25), FX)
+    add("px + i8 is D-MIXED-TYPES: pos.x += vx", "+", px(-7.5), PX, -1, I8)
+    add("px + u8 is D-MIXED-TYPES", "+", px(100.25), PX, 255, U8)
+    add("px + i16 is D-MIXED-TYPES", "+", px(-1), PX, -32768, I16)
+    add("px < u8 is D-MIXED-TYPES", "<", px(255.5), PX, 255, U8)
+    # fx with px is px
     add("px + fx: pos.x + vel.x", "+", px(-0.5), PX, fx(-127.99609375), FX)
     add("px - fx", "-", px(32767), PX, fx(-1), FX)
     # row 10: bool, enum, text with ==
@@ -135,23 +162,23 @@ def cases():
     # rows 11-13: v2 and vel2 componentwise, scalar forms (each component)
     add("v2 - v2 componentwise (pos - c.pos)", "-", px(10), PX, px(100.5), PX)
     add("v2 + vel2 (pos += vel)", "+", px(8), PX, fx(-1.5), FX)
-    add("v2 * int (d * 16)", "*f", px(-1), PX, 16, I8)
-    add("v2 / int", "/f", px(-7), PX, 2, I8)
+    add("v2 * int is D-MIXED-TYPES (d * 16)", "*f", px(-1), PX, 16, I8)
+    add("v2 / int is D-MIXED-TYPES", "/f", px(-7), PX, 2, I8)
     # row 14: integer literal takes the context's type
     add("literal: pos.y + 4 is px", "+", px(4.5), PX, px(4), PX)
     add("literal: hits % 4 is u8", "%", 7, U8, 4, U8)
     # compound assignment
-    add("hp -= d with u8 d wraps in u8", "-", 5, U8, 7, U8, U8)
+    add("hp -= d with u8 d overflows in u8", "-", 5, U8, 7, U8, U8)
     add("vel.y += 0.25 in fx", "+", fx(3.875), FX, fx(0.25), FX, FX)
     add("pos.y += vel.y (fx to px)", "+", px(120), PX, fx(-4), FX, PX)
-    add("lives -= 1 at 0 wraps", "-", 0, U8, 1, U8, U8)
+    add("lives -= 1 at 0 overflows", "-", 0, U8, 1, U8, U8)
     # table 2: integer / and %
     for a, b in [(7, 2), (-7, 2), (7, -2), (-7, -2), (-1, 3), (-32768, -1), (32767, -32768)]:
         add(f"i16 / : {a} / {b}", "/i", a, I16, b, I16)
         add(f"i16 % : {a} % {b}", "%", a, I16, b, I16)
         add(f"div16s: {a} / {b}", "div16s", a, I16, b, I16)
         add(f"mod16s: {a} % {b}", "mod16s", a, I16, b, I16)
-    add("i8 / : -128 / -1 wraps", "/i", -128, I8, -1, I8)
+    add("i8 / : -128 / -1 overflows (question 400)", "/i", -128, I8, -1, I8)
     add("u8 / u8", "/i", 255, U8, 7, U8)
     add("i8 % i8: -7 % 3", "%", -7, I8, 3, I8)
     add("ROM only: 5 / 0 is all-ones", "div16s", 5, I16, 0, I16)
@@ -175,10 +202,10 @@ def cases():
             rng.randint(-32768, 32767), FX)
         add("px * px random", "*f", rng.randint(-(1 << 23), (1 << 23) - 1), PX,
             rng.randint(-(1 << 23), (1 << 23) - 1), PX)
-    # fx x int, px x int
-    add("fx * int: -1.5 * 3 exact", "*f", fx(-1.5), FX, 3, I8)
-    add("px * int: -0.5 * -128 exact", "*f", px(-0.5), PX, -128, I8)
-    add("px * u8: 1.75 * 255", "*f", px(1.75), PX, 255, U8)
+    # fx x int, px x int: D-MIXED-TYPES
+    add("fx * int is D-MIXED-TYPES: -1.5 * 3", "*f", fx(-1.5), FX, 3, I8)
+    add("px * int is D-MIXED-TYPES: -0.5 * -128", "*f", px(-0.5), PX, -128, I8)
+    add("px * u8 is D-MIXED-TYPES: 1.75 * 255", "*f", px(1.75), PX, 255, U8)
     # fx / fx, px / fx, px / px: truncating
     for a, b in [(1, 3), (-1, 3), (-0.5, 0.75), (127, -0.5), (-1 / 256, 2)]:
         add(f"fx / fx: {a} / {b}", "/f", fx(a), FX, fx(b), FX)
@@ -214,15 +241,16 @@ def cases():
     add("i8 -120 -| 10", "-|", -120, I8, 10, I8)
     add("i16 -32000 -| 1000", "-|", -32000, I16, 1000, I16)
     add("fx 127 +| 1", "+|", fx(127), FX, fx(1), FX)
-    # everything else wraps
-    add("i8 127 + 1 wraps (in i8)", "+", 127, I8, 1, I8)
-    add("u16 65535 + 1 wraps", "+", 65535, U16, 1, U16)
-    add("-vx with vx = -128 wraps", "neg", -128, I8)
+    # an integer + - * or unary - that does not fit overflows (the ROM wraps);
+    # fixed point wraps unchecked (question 399)
+    add("i8 127 + 1 overflows", "+", 127, I8, 1, I8)
+    add("u16 65535 + 1 overflows", "+", 65535, U16, 1, U16)
+    add("-vx with vx = -128 overflows (question 400)", "neg", -128, I8)
     add("fx 127.5 + 1 wraps", "+", fx(127.5), FX, fx(1), FX)
     for _ in range(8):
         a, b = rng.randint(0, 255), rng.randint(0, 255)
-        add("mul8 random", "mul8", a, U8, b, U8, U16)
-    add("mul8: 56 * 255", "mul8", 56, U8, 255, U8, U16)
+        add("mul8 random", "mul8", a, U8, b, U8, U8)
+    add("mul8: 56 * 255", "mul8", 56, U8, 255, U8, U8)
     return c
 
 
@@ -307,31 +335,50 @@ def run_rom(work, nbytes):
 def mutate_trunc_mul():
     """Calibration (evidence.md, prove a guard by mutation): the interpreter's
     fixed-point product truncates toward zero instead of flooring."""
-    orig = N.binop
+    orig, orig_one = N.binop, N.binop_one
+
+    def trunc_product(a, ta, b, tb, t):
+        x, y = N.convert(a, ta, t), N.convert(b, tb, t)
+        return N.wrap(t, N.trunc_div(x * y, 1 << t.frac))
 
     def binop(op, a, ta, b, tb):
         t = N.common(op, ta, tb)
         if op == "*" and t.fixed:
-            x, y = N.convert(a, ta, t), N.convert(b, tb, t)
-            return N.wrap(t, N.trunc_div(x * y, 1 << t.frac)), t
+            return trunc_product(a, ta, b, tb, t), t
         return orig(op, a, ta, b, tb)
-    N.binop = binop
+
+    def binop_one(op, a, ta, b, tb):
+        t = N.one_type(op, ta, tb)
+        if op == "*" and t.fixed:
+            return trunc_product(a, ta, b, tb, t), t, False
+        return orig_one(op, a, ta, b, tb)
+    N.binop, N.binop_one = binop, binop_one
 
 
+# The old table's rows 6 and 8, D-MIXED-WIDTH until the hard line made every
+# mixed pair D-MIXED-TYPES; kept as refusals beside the case list's.
 MIXED_WIDTH_PAIRS = [(N.U8, N.FX), (N.U16, N.FX), (N.U16, N.PX), (N.U32, N.PX), (N.I32, N.PX)]
 
 
-def mixed_width_vectors():
-    """Rows 6 and 8: `a + b` of each pair is D-MIXED-WIDTH at compile time (no ROM
-    side); `code` is null where the interpreter accepted the pair."""
+def rom_cases(cs):
+    """The cases the hard line accepts, which rom/num runs."""
+    return [k for k in cs if k["tc"] is not None]
+
+
+def mixed_types_vectors():
+    """Every binary case whose two types the hard line refuses (D-MIXED-TYPES at
+    compile time, no ROM side), then the old rows 6 and 8 as `a + b`; `code` is
+    null where ldh_num.one_type accepted the pair."""
+    pairs = [(k["row"], k["op"], k["ta"], k["tb"]) for k in cases() if k["tc"] is None]
+    pairs += [(f"old rows 6 and 8: {a} + {b}", "+", a, b) for a, b in MIXED_WIDTH_PAIRS]
     out = []
-    for a, b in MIXED_WIDTH_PAIRS:
+    for row, op, a, b in pairs:
         try:
-            N.common("+", a, b)
+            N.one_type(BINARY[op], a, b)
             code = None
-        except N.MixedWidth:
-            code = "D-MIXED-WIDTH"
-        out.append(dict(kind="mixed-width", op="+", ta=str(a), tb=str(b), code=code))
+        except N.MixedTypes:
+            code = "D-MIXED-TYPES"
+        out.append(dict(kind="mixed-types", row=row, op=op, ta=str(a), tb=str(b), code=code))
     return out
 
 
@@ -341,10 +388,10 @@ def interp_vectors(cs):
     inputs, the interpreter's result, and `want`, the bytes the ROM must write.
     fixtures/traces/numeric freezes this list (scripts/freeze_fixtures.py)."""
     out = []
-    for k in cs:
-        v, t = expect(k["op"], k["a"], k["ta"], k["b"], k["tb"], k["tc"])
+    for k in rom_cases(cs):
+        v, t, over = expect(k["op"], k["a"], k["ta"], k["b"], k["tb"], k["tc"])
         out.append(dict(kind="arith", row=k["row"], op=k["op"], a=k["a"], ta=str(k["ta"]), b=k["b"],
-                        tb=str(k["tb"]), tc=str(k["tc"]), value=v, type=str(t),
+                        tb=str(k["tb"]), tc=str(k["tc"]), value=v, type=str(t), overflow=over,
                         want=[(v >> (8 * j)) & 0xFF for j in range(6)]))
     for t, p in SIN_VECS:
         out.append(dict(kind="sin", t=t, period=p, index=N.sin_index(t, p), sin=N.sin(t, p), cos=N.cos(t, p),
@@ -372,14 +419,10 @@ def main():
     if "--mutate" in sys.argv:
         mutate_trunc_mul()
     cs = cases()
-    # rows 6 and 8: compile-time errors (no ROM side)
-    errors = []
-    for a, b in MIXED_WIDTH_PAIRS:
-        try:
-            N.common("+", a, b)
-            errors.append(f"FAIL {a} with {b}: no D-MIXED-WIDTH")
-        except N.MixedWidth:
-            errors.append(f"ok   {a} with {b}: D-MIXED-WIDTH")
+    # D-MIXED-TYPES pairs: compile-time errors (no ROM side)
+    errors = [f"{'ok  ' if m['code'] else 'FAIL'} {m['row']}: {m['ta']} with {m['tb']} "
+              f"{m['code'] or 'accepted'}" for m in mixed_types_vectors()]
+    cs = rom_cases(cs)
     write_vectors(cs)
     nbytes = 6 * len(cs) + 5 * len(SIN_VECS) + 4 * len(RAND_VECS) + 5 * len(AIM_VECS) + 2 * len(LITS)
     got, run = run_rom(work, nbytes)
@@ -398,7 +441,9 @@ def main():
             fails += not ok
         if k == "arith":
             hv = int.from_bytes(bytes(have), "little", signed=True)
-            rows.append(f"{'ok  ' if ok else 'FAIL'} {vec['row']}: interp {vec['value']} ({vec['type']}), rom {hv}")
+            over = " overflow (a debug check)" if vec["overflow"] else ""
+            rows.append(f"{'ok  ' if ok else 'FAIL'} {vec['row']}: interp {vec['value']} ({vec['type']}){over}, "
+                        f"rom {hv}")
         elif k == "sin":
             t, p = vec["t"], vec["period"]
             rows.append(f"{'ok  ' if ok else 'FAIL'} sin({t}, {p}): idx {want[0]} interp sin {vec['sin']} "
@@ -414,7 +459,7 @@ def main():
             rows.append(f"{'ok  ' if ok else 'DIFF'} literal {vec['text']}: interp {vec['value']}/256"
                         f"{'' if vec['exact'] else ' (W-INEXACT-LITERAL)'}, rgbasm ROUND {hv}/256")
     print("\n".join(errors + rows))
-    print(f"\ncases {len(cs)} arithmetic + {len(SIN_VECS)} sin + {len(RAND_VECS)} rand + "
+    print(f"\ncases {len(cs)} arithmetic ({len(errors)} refused) + {len(SIN_VECS)} sin + {len(RAND_VECS)} rand + "
           f"{len(AIM_VECS)} aim; mismatches {fails}; literal differences vs rgbasm {lit_diff} of {len(LITS)}")
     print(f"rom stop: {run['result'].get('stop')}")
     sys.exit(1 if fails or any(e.startswith("FAIL") for e in errors) else 0)

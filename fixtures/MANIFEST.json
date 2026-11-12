@@ -423,12 +423,12 @@
     "numeric": {
       "vectors": 361,
       "by_kind": {
-        "arith": 249,
+        "arith": 231,
         "sin": 15,
         "rand": 36,
         "aim": 36,
         "literal": 20,
-        "mixed-width": 5
+        "mixed-types": 23
       }
     }
   }

@@ -52,6 +52,8 @@ Further findings:
 - **The untyped 371** are 296 in design fragments, 46 beside a literal, and 15 with both sides untyped. 14 have one typed side. The only one that may hide a mix is `events.md:52`'s `score += points`, a `u16` place and an untyped payload.
 - **S2's vectors** (`fixtures/traces/numeric/vectors.jsonl`, `--vectors`): of 249 `arith` vectors, 170 keep one type in and out, 16 widen a single type (`u8 - u8` to `i16`, `u8 * u8` to `u16`, …), and 63 mix two types (19 `fx` with `px`, 28 an integer with fixed point, 12 signedness, 4 width). The 5 `mixed-width` vectors are D-MIXED-WIDTH today.
 
+  > **Correction (2026-11-11, leaf `NzKhv0`):** "63 mix two types" counts every vector whose `ta` differs from `tb`, which overstates what the hard line refuses. Of the 63, 23 are `as` conversions (`asint`, `cast`), whose types differ by construction; 19 are `fx` with `px`, legal under rulings ▸ Fifty-second round 3; 3 are integer comparisons, legal by exact value (round 4 (5)). Only 18 are refused. The re-frozen vectors hold those 18 and the 5 old `mixed-width` pairs as 23 `mixed-types` vectors, and 231 `arith` vectors, all agreeing with gbcli (`GBCLI=../gbcli/target/debug/gbcli python3 -I -B spikes/s2/num.py WORKDIR`).
+
 Not counted: a range's bounds (`for i in a..b`, whose binder takes the bounds' common type by these rows; 03 ▸ Arrays), and an index whose type is an `arr.Index` (counted as its integer).
 
 ## Each sub-question on the corpus's own lines

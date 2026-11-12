@@ -458,10 +458,10 @@ def freeze_traces():
         print(f"trace {script}: {ticks} ticks, {cases[script]['bytes']} bytes")
     vec_dir = os.path.join(out_dir, "numeric")
     os.makedirs(vec_dir)
-    vecs = num.interp_vectors(num.cases()) + num.mixed_width_vectors()
+    vecs = num.interp_vectors(num.cases()) + num.mixed_types_vectors()
     write(os.path.join(vec_dir, "vectors.jsonl"), "".join(json.dumps(v, sort_keys=True) + "\n" for v in vecs))
     write_json(os.path.join(vec_dir, "case.json"), {
-        "kind": "vectors", "source": "spikes/s2/num.py (interp_vectors, mixed_width_vectors)",
+        "kind": "vectors", "source": "spikes/s2/num.py (interp_vectors, mixed_types_vectors)",
         "rom": "spikes/s2/rom/num", "rom_agrees": True, "count": len(vecs),
     })
     by_kind = {}

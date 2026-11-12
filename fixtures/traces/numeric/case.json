@@ -1,6 +1,6 @@
 {
   "kind": "vectors",
-  "source": "spikes/s2/num.py (interp_vectors, mixed_width_vectors)",
+  "source": "spikes/s2/num.py (interp_vectors, mixed_types_vectors)",
   "rom": "spikes/s2/rom/num",
   "rom_agrees": true,
   "count": 361

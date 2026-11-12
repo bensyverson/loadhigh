@@ -54,6 +54,14 @@ pub enum ArithError {
     DivisionByZero,
     /// D-MIXED-WIDTH: the pair has no common type (04 ▸ 6, rows 6 and 8).
     MixedWidth { a: Scalar, b: Scalar },
+    /// The hard line's D-MIXED-TYPES: two different numeric types meet,
+    /// named in operand order ([`crate::one_type`]).
+    MixedTypes { a: Scalar, b: Scalar },
+    /// An integer `+`, `-`, `*`, unary `-` or `/` whose result does not fit
+    /// its type: the interpreter stops with a debug check, and `wrapped` is
+    /// what the ROM computes ([`crate::one_type`]; rulings ▸ Fifty-second
+    /// round 1, question 400).
+    Overflow { wrapped: Value },
     /// `%` on fixed point, which 04 ▸ 6 does not define.
     RemOnFixed,
     /// `bool` with anything but `bool`, or `bool` under an operator other
@@ -122,13 +130,32 @@ pub fn binop(op: BinOp, a: Value, b: Value) -> Result<Value, ArithError> {
     let t = common(op, a.ty(), b.ty())?;
     let x = i128::from(convert(a, t).raw());
     let y = i128::from(convert(b, t).raw());
-    let r = match op {
-        BinOp::Lt => return Ok(Value::bool(x < y)),
-        BinOp::Le => return Ok(Value::bool(x <= y)),
-        BinOp::Gt => return Ok(Value::bool(x > y)),
-        BinOp::Ge => return Ok(Value::bool(x >= y)),
-        BinOp::Eq => return Ok(Value::bool(x == y)),
-        BinOp::Ne => return Ok(Value::bool(x != y)),
+    if let Some(holds) = compare(op, x, y) {
+        return Ok(Value::bool(holds));
+    }
+    Ok(Value::new_wide(exact(op, x, y, t)?, t))
+}
+
+/// Whether `x op y` holds, for a comparison; None for any other operator.
+pub(crate) fn compare(op: BinOp, x: i128, y: i128) -> Option<bool> {
+    Some(match op {
+        BinOp::Lt => x < y,
+        BinOp::Le => x <= y,
+        BinOp::Gt => x > y,
+        BinOp::Ge => x >= y,
+        BinOp::Eq => x == y,
+        BinOp::Ne => x != y,
+        _ => return None,
+    })
+}
+
+/// `x op y` on two raw values of `t`, before wrapping to `t` (a comparison
+/// is 1 or 0).
+pub(crate) fn exact(op: BinOp, x: i128, y: i128, t: Scalar) -> Result<i128, ArithError> {
+    Ok(match op {
+        BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge | BinOp::Eq | BinOp::Ne => {
+            i128::from(compare(op, x, y) == Some(true))
+        }
         BinOp::Add => x + y,
         BinOp::Sub => x - y,
         // Fixed point: the full product shifted right arithmetically, so
@@ -143,8 +170,7 @@ pub fn binop(op: BinOp, a: Value, b: Value) -> Result<Value, ArithError> {
         BinOp::BitAnd => x & y,
         BinOp::BitOr => x | y,
         BinOp::BitXor => x ^ y,
-    };
-    Ok(Value::new_wide(r, t))
+    })
 }
 
 /// Division truncating toward zero, so `%` takes the dividend's sign.

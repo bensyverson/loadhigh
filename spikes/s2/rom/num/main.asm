@@ -746,16 +746,18 @@ DoRound:
 
 ; ---- specialized routines, the shapes a compiler would emit -----------------
 
-; u8 * u8 -> u16 by shift-and-add: a * e -> hl
+; u8 * u8 -> u8, wrapping, by shift-and-add from the top bit: a * e -> a.
+; The hard line keeps a u8 product a u8 (rulings ▸ Fifty-second round 1), so
+; only the low byte is formed; this was u8 * u8 -> u16 in hl until 2026-11-11.
 Mul8x8:
-	ld hl, 0
-	ld d, 0
+	ld d, a        ; d = multiplier, read from bit 7 down
+	xor a          ; a = product
 	ld b, 8
 .l
-	add hl, hl
 	add a
+	sla d
 	jr nc, .s
-	add hl, de
+	add e
 .s
 	dec b
 	jr nz, .l
@@ -767,10 +769,7 @@ DoMul8:
 	ld e, a
 	ld a, [wX]
 	call Mul8x8
-	ld a, l
 	ld [wR], a
-	ld a, h
-	ld [wR+1], a
 	ret
 
 ; unsigned bc * de -> 32 bits in wT[0..3]

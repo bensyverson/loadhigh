@@ -22,6 +22,7 @@ mod arith;
 mod convert;
 mod linebreak;
 mod literal;
+pub mod one_type;
 mod rand;
 mod scalar;
 mod trig;

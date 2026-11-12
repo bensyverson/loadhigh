@@ -130,6 +130,76 @@ def binop(op, a, ta, b, tb):
     raise ValueError(op)
 
 
+# ---- the hard line (rulings ▸ Fifty-second round 1 to 4, question 384) -----
+# Beside the rows above, which interp.py still runs: two numbers that meet are
+# one type (fx with px is px), integers of any two types compare by exact
+# value, and an integer + - * / or unary - that does not fit is an overflow the
+# interpreter stops on, while the ROM keeps the wrapped value. num.py runs these;
+# crates/ldh-tables/src/one_type.rs is the toolchain's copy.
+
+COMPARISONS = ("<", "<=", ">", ">=", "==", "!=")
+
+
+class MixedTypes(Exception):
+    """D-MIXED-TYPES: a compile-time error, not a run-time result."""
+
+
+def one_type(op, a, b):
+    """The type `a op b` yields under the hard line: the operands' one type,
+    BOOL for a comparison, or MixedTypes."""
+    cmp = op in COMPARISONS
+    if cmp and a in INTS and b in INTS:
+        return BOOL
+    if a is b:
+        t = a
+    elif {a, b} == {FX, PX}:
+        t = PX
+    else:
+        raise MixedTypes(f"{a} with {b}")
+    return BOOL if cmp else t
+
+
+def fits(t, n):
+    """(wrapped value, overflow): n wrapped to t, and whether it did not fit."""
+    return wrap(t, n), not t.lo <= n <= t.hi
+
+
+def binop_one(op, a, ta, b, tb):
+    """`a op b` under the hard line. Returns (value, type, overflow), where
+    overflow is True for an integer + - * / that does not fit (the value is
+    then the wrapped one the ROM computes); fixed point wraps unchecked
+    (question 399 is open)."""
+    t = one_type(op, ta, tb)
+    if op in COMPARISONS:
+        # raw units agree for every legal pair: integers, or 256ths (fx, px)
+        r = {"<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b, "==": a == b, "!=": a != b}[op]
+        return int(r), BOOL, False
+    x, y = convert(a, ta, t), convert(b, tb, t)
+    if op == "+":
+        n = x + y
+    elif op == "-":
+        n = x - y
+    elif op == "*":
+        n = (x * y) >> t.frac
+    elif op == "/":
+        n = trunc_div(x << t.frac, y)
+    elif op == "%":
+        if t.fixed:
+            raise MixedTypes("% on fixed point is not defined in 04 §6")
+        n = x - trunc_div(x, y) * y
+    else:
+        raise ValueError(op)
+    v, over = fits(t, n)
+    return v, t, over and not t.fixed and op != "%"
+
+
+def neg_one(v, t):
+    """`-v` under the hard line: (value, overflow); question 400 (provisional)
+    checks an integer at its signed minimum."""
+    w, over = fits(t, -v)
+    return w, over and not t.fixed
+
+
 def sat(op, a, b, t):
     """`+|` and `-|` in type t (both operands already t)."""
     r = a + b if op == "+|" else a - b

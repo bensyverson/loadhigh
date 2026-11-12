@@ -2,13 +2,16 @@
 //! vector's value comes out of ldh-tables, and its bytes are the value's
 //! little-endian bytes as `rom/num` wrote them (fixtures/README.md ▸
 //! traces/numeric). The `op` names are `spikes/s2/num.py`'s; `dispatch`
-//! maps each to the primitive it exercises, as `num.expect` does.
+//! maps each to the primitive it exercises, as `num.expect` does. The
+//! vectors are the hard line's (rulings ▸ Fifty-second round 1 to 4), so the
+//! arithmetic goes through [`ldh_tables::one_type`].
 
 use std::path::Path;
 
+use ldh_tables::one_type::{self, WrapOp};
 use ldh_tables::{
-    ArithError, BinOp, RandStream, SIN, SatOp, Scalar, Value, aim, binop, ceil, compound, convert,
-    fixed_literal, floor, max, neg, round, saturating, shr,
+    ArithError, BinOp, RandStream, SIN, SatOp, Scalar, Value, aim, ceil, convert, fixed_literal,
+    floor, round, shr,
 };
 use serde_json::Value as Json;
 
@@ -69,50 +72,56 @@ fn binary(op: &str) -> Option<BinOp> {
     })
 }
 
-/// The result of one arith vector, by the primitive `num.expect` names.
+/// The wrapping operator whose value a plain `+`, `-` or `*` reports when
+/// it overflows.
+fn wrapping_of(op: BinOp) -> Option<WrapOp> {
+    Some(match op {
+        BinOp::Add => WrapOp::Add,
+        BinOp::Sub => WrapOp::Sub,
+        BinOp::Mul => WrapOp::Mul,
+        _ => return None,
+    })
+}
+
+/// The operands of a binary vector: the ROM routines named for a type run
+/// in that type (mul8 on u8, fxmul16 on fx, div16s and mod16s on i16).
+fn operands(v: &Json) -> (Value, Value) {
+    let ty = |key| match v["op"].as_str().expect("op") {
+        "mul8" => Scalar::U8,
+        "fxmul16" => Scalar::Fx,
+        "div16s" | "mod16s" => Scalar::I16,
+        _ => scalar(v, key),
+    };
+    (
+        Value::new(int(v, "a"), ty("ta")),
+        Value::new(int(v, "b"), ty("tb")),
+    )
+}
+
+/// The result of one arith vector, by the primitive `num.expect` names: a
+/// value, or `Overflow` carrying the wrapped value the ROM wrote.
 fn dispatch(v: &Json) -> Result<Value, ArithError> {
     let op = v["op"].as_str().expect("op");
-    let (ta, tb, tc) = (scalar(v, "ta"), scalar(v, "tb"), scalar(v, "tc"));
-    let a = Value::new(int(v, "a"), ta);
-    let b = Value::new(int(v, "b"), tb);
     if let Some(bin) = binary(op) {
-        // The ROM routines named for a type run in that type: mul8 on u8,
-        // fxmul16 on fx, div16s and mod16s on i16.
-        let (a, b) = match op {
-            "mul8" => (
-                Value::new(a.raw(), Scalar::U8),
-                Value::new(b.raw(), Scalar::U8),
-            ),
-            "fxmul16" => (
-                Value::new(a.raw(), Scalar::Fx),
-                Value::new(b.raw(), Scalar::Fx),
-            ),
-            "div16s" | "mod16s" => (
-                Value::new(a.raw(), Scalar::I16),
-                Value::new(b.raw(), Scalar::I16),
-            ),
-            _ => (a, b),
-        };
-        let common = ldh_tables::common(bin, a.ty(), b.ty())?;
-        return if common == tc {
-            binop(bin, a, b)
-        } else {
-            // A compound assignment: the vector's tc is the target's type.
-            assert_eq!(
-                a.ty(),
-                tc,
-                "a compound assignment runs in its target's type"
-            );
-            compound(bin, a, b)
-        };
+        let (a, b) = operands(v);
+        if !bin.compares() {
+            // A compound assignment is exactly `x = x op e`, so it runs in
+            // the one type too, which is the vector's tc. (A comparison's
+            // tc is the ROM's; two integer types compare in its 48 bits.)
+            let tc = scalar(v, "tc");
+            assert_eq!(one_type::common(bin, a.ty(), b.ty()), Ok(tc), "{v}");
+        }
+        return one_type::binop(bin, a, b);
     }
+    let (tb, tc) = (scalar(v, "tb"), scalar(v, "tc"));
+    let a = Value::new(int(v, "a"), scalar(v, "ta"));
+    let b = Value::new(int(v, "b"), tb);
     match op {
-        // Ruling 32: the common type is ldh-tables' decision, not the test's.
-        "+|" => saturating(SatOp::Add, a, b),
-        "-|" => saturating(SatOp::Sub, a, b),
-        "max" => max(convert(a, tc), convert(b, tc)),
+        "+|" => one_type::saturating(SatOp::Add, a, b),
+        "-|" => one_type::saturating(SatOp::Sub, a, b),
+        "max" => one_type::max(convert(a, tc), convert(b, tc)),
         "asint" | "cast" => Ok(convert(a, tb)),
-        "neg" => Ok(neg(a)),
+        "neg" => one_type::neg(a),
         "shr" => Ok(shr(a, u32::try_from(b.raw()).expect("a shift count"))),
         "floor" => Ok(floor(a)),
         "ceil" => Ok(ceil(a)),
@@ -123,7 +132,7 @@ fn dispatch(v: &Json) -> Result<Value, ArithError> {
 
 #[test]
 fn every_arith_vector_is_reproduced_value_and_bytes() {
-    let mut seen = 0;
+    let (mut seen, mut overflows) = (0, 0);
     for v in vectors().iter().filter(|v| v["kind"] == "arith") {
         let row = v["row"].as_str().expect("row");
         let op = v["op"].as_str().expect("op");
@@ -136,12 +145,31 @@ fn every_arith_vector_is_reproduced_value_and_bytes() {
             assert_eq!(int(v, "value"), rom, "{row}: the ROM's convention");
             continue;
         }
-        let got = dispatch(v).unwrap_or_else(|e| panic!("{row}: {e:?}"));
+        let overflow = v["overflow"].as_bool().expect("overflow");
+        let got = match dispatch(v) {
+            Ok(got) => {
+                assert!(!overflow, "{row}: the vector overflows");
+                got
+            }
+            Err(ArithError::Overflow { wrapped }) => {
+                assert!(overflow, "{row}: the vector fits");
+                overflows += 1;
+                wrapped
+            }
+            Err(e) => panic!("{row}: {e:?}"),
+        };
         assert_eq!(got.ty(), scalar(v, "type"), "{row}: type");
         assert_eq!(got.raw(), int(v, "value"), "{row}: value");
         assert_bytes(got, &want(v), row);
+        // `+%`, `-%` and `*%` give the value the ROM wrote, and never an
+        // overflow.
+        if let Some(w) = binary(op).and_then(wrapping_of) {
+            let (a, b) = operands(v);
+            assert_eq!(one_type::wrapping(w, a, b), Ok(got), "{row}: wrapping");
+        }
     }
-    assert_eq!(seen, 249, "every arith vector");
+    assert_eq!(seen, 231, "every arith vector");
+    assert_eq!(overflows, 25, "every overflowing vector");
 }
 
 /// `rom/num` builds the design's table, round(256·sin) (04 ▸ 6; ruling 30,
@@ -224,18 +252,20 @@ fn every_literal_vector_is_reproduced_with_its_exactness() {
     assert_eq!(seen, 20);
 }
 
+/// The hard line refuses two different numeric types (but `fx` with `px`,
+/// and integers compared): each pair is D-MIXED-TYPES, naming both.
 #[test]
-fn every_mixed_width_vector_is_refused() {
+fn every_mixed_types_vector_is_refused_naming_both_types() {
     let mut seen = 0;
-    for v in vectors().iter().filter(|v| v["kind"] == "mixed-width") {
+    for v in vectors().iter().filter(|v| v["kind"] == "mixed-types") {
         seen += 1;
-        assert_eq!(v["code"], "D-MIXED-WIDTH");
+        assert_eq!(v["code"], "D-MIXED-TYPES", "{v}");
+        let op = binary(v["op"].as_str().expect("op")).expect("a binary op");
         let (a, b) = (scalar(v, "ta"), scalar(v, "tb"));
-        assert_eq!(
-            ldh_tables::common(BinOp::Add, a, b),
-            Err(ArithError::MixedWidth { a, b }),
-            "{v}"
-        );
+        let refused = ArithError::MixedTypes { a, b };
+        assert_eq!(one_type::common(op, a, b), Err(refused), "{v}");
+        let got = one_type::binop(op, Value::new(1, a), Value::new(1, b));
+        assert_eq!(got, Err(refused), "{v}");
     }
-    assert_eq!(seen, 5);
+    assert_eq!(seen, 23);
 }
