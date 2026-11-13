@@ -89,6 +89,20 @@ fn a_cycle_with_two_typed_emits_that_disagree_is_one_mismatch_the_binders_agree_
     // what both binders are.
     let src = "var p: u8 = 0\nvar d: Dir = .up\nactor X 8x8 {\n  on A(x) {\n    yield\n    emit B(x)\n    let k: u8 = x\n  }\n  yield\n}\nscene S {\n  on B(y) {\n    emit A(y)\n    let j: u8 = y\n  }\n  yield\n}\nproc a() {\n  emit A(p)\n}\nproc b() {\n  emit B(d)\n}\n";
     let got = all(src);
+    // Rulings ▸ Sixty-seventh round 1: each outside `emit` types its event
+    // (A `u8`, B `Dir`), both relays are refused at themselves, and `y` is
+    // the `Dir` B is.
+    if super::shadow::CORE_TYPING {
+        assert_eq!(
+            got,
+            [
+                "D-EMIT-MISMATCH: emit B passes u8 as value 1, and the emit at :22 passes Dir :f0.ldh:6",
+                "D-EMIT-MISMATCH: emit A passes Dir as value 1, and the emit at :19 passes u8 :f0.ldh:13",
+                "D-TYPE-MISMATCH: expected u8 in local j, found Dir (y) :f0.ldh:14",
+            ]
+        );
+        return;
+    }
     assert_eq!(got.len(), 1, "{got:#?}");
     assert!(
         got[0].starts_with("D-EMIT-MISMATCH: emit B passes Dir"),
@@ -118,6 +132,18 @@ fn a_mismatch_across_files_names_the_type_the_binder_has() {
     let first = "enum Mood { calm, angry }\nvar m: Mood = .calm\nactor X 8x8 {\n  on A(x) {\n    emit B(x)\n  }\n  yield\n}\nscene S {\n  on B(y) {\n    let mm: Mood = y\n  }\n  yield\n}\n";
     let second = "proc c2() {\n  emit B(Dir.up)\n}\nproc a() {\n  emit A(m)\n}\n";
     let got = all_files(&[first, second]);
+    // Rulings ▸ Sixty-seventh round 1: `emit B(Dir.up)` types B, the relay
+    // of A's `Mood` is refused at itself, and `y` is the `Dir` B is.
+    if super::shadow::CORE_TYPING {
+        assert_eq!(
+            got,
+            [
+                "D-EMIT-MISMATCH: emit B passes Mood as value 1, and the emit at :2 passes Dir :f0.ldh:5",
+                "D-TYPE-MISMATCH: expected Mood in local mm, found Dir (y) :f0.ldh:11",
+            ]
+        );
+        return;
+    }
     assert_eq!(got.len(), 1, "{got:#?}");
     assert!(
         got[0].starts_with("D-EMIT-MISMATCH: emit B passes Dir"),

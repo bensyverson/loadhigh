@@ -1,6 +1,8 @@
 //! An `emit`'s values (04:30; design part 12 ▸ Positions): each `Exactly`
 //! its payload type, as the inference found it, and D-EMIT-MISMATCH at the
-//! later of two `emit`s that disagree. A literal in an `emit` before the
+//! later of two `emit`s that disagree, and at a relay that disagrees with
+//! the type its position was given (rulings ▸ Sixty-seventh round 1). A
+//! literal in an `emit` before the
 //! typed one that typed its position is that earlier `emit`; one the type
 //! does not hold is refused at the typed `emit`, naming the literal's line,
 //! as today's checker does (events.rs ▸ admit; review rv49 F4).
@@ -81,7 +83,7 @@ impl<'a> Elab<'a, '_> {
             let _ = self.synth(e);
             return Err(Reported::issued());
         }
-        let line = lines.line_for(i, rank);
+        let line = lines.line_for(i);
         let site = Site::emit(event, i + 1, line);
         let v = self.checked(e, Want::Exactly(t.clone(), site))?;
         if lines.typed_at.get(i) == Some(&Some(rank)) {

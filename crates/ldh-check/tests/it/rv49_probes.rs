@@ -129,14 +129,19 @@ fn rv49_a_long_literal_relay_chain_types_every_link() {
             let lit = if (m - i) % 2 == 0 { "300" } else { "1" };
             s.push_str(&format!("proc p{i}() {{\n  emit X{i}({lit})\n}}\n"));
         }
+        // Rewritten (rulings ▸ Sixty-seventh round 1): no typed value
+        // reaches the chain, so each Xi takes its own literal's type, and
+        // every relay between two sizes, all m of them, is refused at
+        // itself; nothing re-types, whatever m is.
         let p = probe(&s);
-        let t = p.program.clone().unwrap_or_default();
         assert!(
-            p.diags.is_empty() && p.defects.is_empty() && t.contains("event E(u16)"),
+            p.defects.is_empty()
+                && p.diags.len() == m
+                && p.diags.iter().all(|d| d.starts_with("D-EMIT-MISMATCH [v]")),
             "m={m}: diags {:?} defects {:?}\n{}",
             p.diags,
             p.defects,
-            new_events(&t)
+            new_events(&p.program.clone().unwrap_or_default())
         );
     }
 }

@@ -166,7 +166,19 @@ impl<'a> Elab<'a, '_> {
     ) -> Result<SK, Reported> {
         let s = scrutinee.ok_or_else(parser)?;
         let v = self.synth(s);
-        let scrutinee = self.typed(v)?;
+        let scrutinee = match self.typed(v) {
+            Ok(t) => t,
+            Err(why) => {
+                // Unknown is poison only for what follows from it (part
+                // 12): each arm is still judged, its binders Unknown, and an
+                // `emit` in it still seen by the event inference (leaf
+                // K0cXUh).
+                for arm in arms {
+                    self.unknown_arm(arm);
+                }
+                return Err(why);
+            }
+        };
         let mut out = Vec::new();
         let mut failed = None;
         for arm in arms {
@@ -183,6 +195,22 @@ impl<'a> Elab<'a, '_> {
                 arms: out,
             }),
         }
+    }
+
+    /// An arm of a `match` whose scrutinee has no type: its binders read
+    /// Unknown, its guard and body are judged.
+    fn unknown_arm(&mut self, arm: &Arm<'a>) {
+        if let Some(p) = &arm.pattern {
+            self.poison_binders(p);
+        }
+        if let Some(g) = &arm.guard {
+            let _ = self.condition(g, "match");
+        }
+        let _ = match &arm.body {
+            ArmBody::Block(b) => self.block(b),
+            ArmBody::Value(v) => self.arm_value(v),
+            ArmBody::Missing => Err(parser()),
+        };
     }
 
     fn arm(&mut self, arm: &Arm<'a>, ty: &Type) -> Result<IrArm, Reported> {

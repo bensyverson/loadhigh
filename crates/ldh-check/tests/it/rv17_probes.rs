@@ -365,8 +365,14 @@ fn two_fixed_points_give_one_mismatch_in_either_item_order() {
         let src = format!("{head}{first}{second}{tail}");
         let got = all(&src);
         eprintln!("{got:#?}");
-        assert_eq!(got.len(), 1, "{got:#?}");
-        assert!(got[0].starts_with("D-EMIT-MISMATCH"), "{got:#?}");
+        // Rulings ▸ Sixty-seventh round 1: each outside `emit` types its
+        // event, so there is one typing, and each relay is refused at
+        // itself, in either item order.
+        assert_eq!(got.len(), until_cut_over(1, 2), "{got:#?}");
+        assert!(
+            got.iter().all(|d| d.starts_with("D-EMIT-MISMATCH")),
+            "{got:#?}"
+        );
     }
 }
 

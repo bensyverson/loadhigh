@@ -40,11 +40,16 @@ fn f5_through(value: &str, a: &str, b: &str, c: &str) -> String {
 /// Revision 14's path; none such was found to rotate".
 #[test]
 fn rv51_a_literal_fed_cycle_through_locals_settles() {
+    // Rewritten (rulings ▸ Sixty-seventh round 1): no typed value reaches
+    // the cycle, so each literal types its own event (E1, E4 `u16`, E0
+    // `u8`) and the relays into E4 and E0 are refused at `t`.
     for value in ["v", "if ok { v } else { v }"] {
         let src = f5_through(value, "300", "300", "1");
         let p = probe(&src);
         assert!(
-            p.diags.is_empty() && p.defects.is_empty(),
+            p.defects.is_empty()
+                && p.diags.len() == 2
+                && p.diags.iter().all(|d| d.starts_with("D-EMIT-MISMATCH [t]")),
             "{value}: {:?} {:?}",
             p.diags,
             p.defects
@@ -129,13 +134,14 @@ fn rv51_a_self_building_relay_through_a_local_in_either_order() {
     let relay = "scene S {\n  on A(a) {\n    yield\n    let t = [a, a]\n    emit A(t)\n  }\n  loop { yield }\n}\n";
     let first = format!("{relay}proc p() {{\n  emit A(x)\n}}");
     let after = format!("proc p() {{\n  emit A(x)\n}}\n{relay}");
+    // Rewritten (rulings ▸ Sixty-seventh round 1): `emit A(x)` types A, and
+    // the relay's array is refused at itself, in either order.
     for src in [first, after] {
         let p = probe(&src);
         assert!(
             p.defects.is_empty()
                 && p.diags.len() == 1
-                && p.diags[0].starts_with("D-ANNOTATION-NEEDED [A]")
-                && p.diags[0].contains("restructure the relay"),
+                && p.diags[0].starts_with("D-EMIT-MISMATCH [t] emit A passes u8[2] as value 1"),
             "{src}\n{:?} {:?}",
             p.diags,
             p.defects
@@ -201,11 +207,24 @@ fn rv51_a_class_typed_by_one_emit_is_deterministic() {
 /// The D-EMIT-MISMATCH above names its own `emit` as the one it disagrees
 /// with: `emit A passes u16 as value 2, and the emit at :13 passes u8`,
 /// where :13 is that `emit`.
+///
+/// Rewritten (rulings ▸ Sixty-seventh round 1): `emit A(x, w)` (:13) types
+/// A at once, and the relay (:8) is refused at both its values, each
+/// naming :13, never itself.
 #[test]
 fn rv51_a_class_mismatch_does_not_name_its_own_emit() {
     let src = "scene S {\n  on A(a, b) {\n    yield\n    emit A(b, a)\n  }\n  loop { yield }\n}\nproc p() {\n  emit A(x, w)\n}";
     let d = probe(src).diags;
-    assert!(d.len() == 1 && !d[0].contains("the emit at :13"), "{d:?}");
+    assert!(
+        d.len() == 2
+            && d[0].starts_with(
+                "D-EMIT-MISMATCH [b] emit A passes u16 as value 1, and the emit at :13"
+            )
+            && d[1].starts_with(
+                "D-EMIT-MISMATCH [a] emit A passes u8 as value 2, and the emit at :13"
+            ),
+        "{d:?}"
+    );
 }
 
 // ---- F5: an untyped event's binder through a local ---------------------------
@@ -254,13 +273,20 @@ fn rv51_a_class_refuses_a_literal_its_type_does_not_hold() {
 /// them all.
 #[test]
 fn rv51_a_literal_class_of_two_signs() {
+    // Rewritten (rulings ▸ Sixty-seventh round 1): no class pools the
+    // literals; no typed value reaches A or B, so each takes its own
+    // literal's type (`u16`, `i8`), and both relays are refused.
     let p = probe(&format!(
         "{CYC}proc p() {{\n  emit A(300)\n  emit B(-1)\n}}"
     ));
-    let t = p.program.unwrap_or_default();
     assert!(
-        t.contains("event A(i16)") && t.contains("event B(i16)"),
-        "{t}"
+        p.defects.is_empty()
+            && p.diags.len() == 2
+            && p.diags[0].starts_with("D-EMIT-MISMATCH [a] emit B passes u16")
+            && p.diags[1].starts_with("D-EMIT-MISMATCH [b] emit A passes i8"),
+        "{:?} {:?}",
+        p.diags,
+        p.defects
     );
 }
 
@@ -507,12 +533,17 @@ fn rv51_the_operations_carried_counts_keep_their_type() {
 /// infer_events.rs clears a non-owning member's early literals.
 #[test]
 fn rv51_an_early_literal_into_a_class_is_refused_at_the_later_emit() {
+    // Rewritten (rulings ▸ Sixty-seventh round 1): `emit B(x)` types B, A
+    // takes B's `u8` along the relay at :15, and every other `emit` of A is
+    // then checked against it: the literal is refused at itself, naming
+    // the relay that typed A.
     let src = format!("proc p() {{\n  emit A(300)\n}}\n{CYC}proc q() {{\n  emit B(x)\n}}");
     let p = probe(&src);
     assert!(
         p.diags.len() == 1
-            && p.diags[0].starts_with("D-EMIT-MISMATCH")
-            && !p.diags[0].starts_with("D-EMIT-MISMATCH [300]"),
+            && p.diags[0].starts_with(
+                "D-EMIT-MISMATCH [300] emit A passes 300 as value 1, and the emit at :15 passes u8"
+            ),
         "{:?}",
         p.diags
     );
@@ -528,12 +559,16 @@ fn rv51_an_early_literal_into_a_class_is_refused_at_the_later_emit() {
 /// at `x`, a second report of the one fault.
 #[test]
 fn rv51_a_self_building_value_is_one_report() {
+    // Rewritten (rulings ▸ Sixty-seventh round 1): `emit A(x, w)` types A
+    // at once, and the relay is checked at each value: `b` is no `u8`, and
+    // `[b, b]` no `u16`; nothing reaches the outside `emit`.
     let src = "scene S {\n  on A(a, b) {\n    yield\n    emit A(b, [b, b])\n  }\n  loop { yield }\n}\nproc p() {\n  emit A(x, w)\n}";
     let p = probe(src);
     assert!(
         p.defects.is_empty()
-            && p.diags.len() == 1
-            && p.diags[0].starts_with("D-ANNOTATION-NEEDED [A]"),
+            && p.diags.len() == 2
+            && p.diags[0].starts_with("D-EMIT-MISMATCH [b]")
+            && p.diags[1].starts_with("D-TYPE-MISMATCH [[b, b]]"),
         "{:?} {:?}",
         p.diags,
         p.defects
@@ -546,12 +581,16 @@ fn rv51_a_self_building_value_is_one_report() {
 /// refuses the correct `emit B(w)` as D-EMIT-MISMATCH.
 #[test]
 fn rv51_a_relay_out_of_a_self_built_event_is_no_mismatch() {
+    // Rewritten (rulings ▸ Sixty-seventh round 1): the outside `emit`s type
+    // A and B at once; the relays are refused at themselves, `emit B(w)`
+    // never.
     let src = "scene S {\n  on A(a) {\n    yield\n    emit A([a, a])\n    emit B(a)\n  }\n  on B(b) { w = b }\n  loop { yield }\n}\nproc p() {\n  emit A(x)\n  emit B(w)\n}";
     let p = probe(src);
     assert!(
         p.defects.is_empty()
-            && p.diags.len() == 1
-            && p.diags[0].starts_with("D-ANNOTATION-NEEDED [A]"),
+            && p.diags.len() == 2
+            && p.diags[0].starts_with("D-TYPE-MISMATCH [[a, a]]")
+            && p.diags[1].starts_with("D-EMIT-MISMATCH [a] emit B passes u8"),
         "{:?} {:?}",
         p.diags,
         p.defects

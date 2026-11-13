@@ -194,6 +194,33 @@ fn described(v: &Value) -> String {
 }
 
 impl<'a> Checker<'a, '_> {
+    /// D-ANNOTATION-NEEDED at the event's name of the handler whose trigger
+    /// is `words` (`on E(a, …)`) when no `emit` names E, so nothing types
+    /// its binders (rulings ▸ Sixty-seventh round 5); in the walk only, not
+    /// the pass before it, which has not met every `emit` yet.
+    pub(crate) fn unnamed_event(&mut self, words: &[ldh_syntax::ast::Name<'a>]) {
+        let Some(event) = words.get(1) else { return };
+        if words.len() <= 2
+            || self.out.raw_emits.is_some()
+            || self.out.event_types.contains_key(event.text)
+        {
+            return;
+        }
+        let why = format!("no emit names {}, so nothing types its values", event.text);
+        let d = self
+            .diagnostic(
+                Code::AnnotationNeeded,
+                event.token.start,
+                event.token.end(),
+                &[("name", event.text), ("why", &why), ("example", "")],
+            )
+            .with_remedy(format!(
+                "emit {} with a typed value, or delete the handler",
+                event.text
+            ));
+        self.out.diags.push(d);
+    }
+
     /// The type of binder `index` of `on event(…)`.
     pub(crate) fn event_binder_type(&self, event: &str, index: usize) -> Ty {
         self.out

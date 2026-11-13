@@ -460,6 +460,7 @@ impl<'a> Checker<'a, '_> {
                 && t.0.has_token(ldh_syntax::TokenKind::LParen)
             {
                 // An event's parameters, typed by its emits (events.rs).
+                self.unnamed_event(&words);
                 let event = words.get(1).map_or("", |w| w.text);
                 for (i, w) in words.iter().skip(2).enumerate() {
                     let ty = self.event_binder_type(event, i);

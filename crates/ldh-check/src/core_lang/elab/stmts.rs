@@ -237,9 +237,13 @@ impl<'a> Elab<'a, '_> {
             PatternKind::Name(id) => id.text,
             _ => "_",
         };
+        let mut written = None;
         let value = match (ty, value) {
             (Some(t), Some(v)) => match self.written_type(t, pattern.origin) {
-                Ok(t) => self.checked(v, Want::Exactly(t, Site::named("local", name, at.span))),
+                Ok(t) => {
+                    written = Some(t.clone());
+                    self.checked(v, Want::Exactly(t, Site::named("local", name, at.span)))
+                }
                 Err(why) => {
                     let _ = self.synth(v);
                     Err(why)
@@ -254,8 +258,8 @@ impl<'a> Elab<'a, '_> {
                 None => self.untyped_value(v, name),
             },
             (_, None) => Err(self.defect(at, "a local with no value".to_owned())),
-        }
-        .inspect_err(|_| self.poison_binders(pattern))?;
+        };
+        let value = value.inspect_err(|_| self.refused_binders(pattern, written, mutability))?;
         let binder = self.bind_one(pattern, value.ty.clone(), mutability)?;
         Ok(SK::Let { binder, value })
     }

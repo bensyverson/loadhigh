@@ -1,15 +1,18 @@
 //! Event payloads the inference cannot type (rulings ▸ Sixty-fifth round 2,
-//! Sixty-sixth round 2; 04:30, Revisions 108 and 109): a payload no `emit`
-//! outside a relay cycle types, one relayed only from a handler of an event
-//! no `emit` names (`on X(x) { emit B(x) }`, which never runs), and one a
-//! relay builds from its own binder (`on A(a) { emit A([a, a]) }`, which
-//! infer_events.rs stops), are D-ANNOTATION-NEEDED once at the
-//! event, at its earliest `emit` in source order, as a literal-only local no
-//! use types is at its declaration. Events stay undeclared, so the remedy
-//! casts a value at an `emit`, except for the self-building relay, where no
-//! cast helps and the remedy says to restructure the relay. Nothing else is
-//! said of them: their binders read Unknown and their `emit`s check no
-//! value, each already reported.
+//! Sixty-sixth round 2, Sixty-seventh rounds 1 and 5; 04:30, Revisions 108,
+//! 109 and 901): a payload no `emit` that reads no binder types and no
+//! relay reaches from one (a relay cycle, or a chain out of one), one
+//! relayed only from a handler of an event no `emit` names (`on X(x) {
+//! emit B(x) }`, which never runs), and one only a relay that builds its
+//! value from its own binder reaches (`on A(a) { emit A([a, a]) }`), are
+//! D-ANNOTATION-NEEDED once at the event, at its earliest `emit` in source
+//! order, as a literal-only local no use types is at its declaration.
+//! Events stay undeclared, so the remedy casts a value at an `emit`, except
+//! for the self-building relay, where no cast helps and the remedy says to
+//! restructure the relay. Nothing else is said of them: their binders read
+//! Unknown and their `emit`s check no value, each already reported. A
+//! handler that binds the values of an event no `emit` names is
+//! D-ANNOTATION-NEEDED at its event's name.
 
 use std::collections::{HashMap, HashSet};
 
@@ -41,22 +44,20 @@ enum Untyped {
 }
 
 impl<'a> Elab<'a, '_> {
-    /// Reports each event whose payload the inference left untyped where
-    /// only relay cycles, or handlers of events no `emit` names, reach it,
-    /// or stopped at the cap (`capped`: the
-    /// position and the `emit` the cap refused), and notes it in
-    /// [`Elab::untyped_events`]. `emitted_in` gives, per event, the event
-    /// each body emitting it binds (None for a body binding none).
-    pub(super) fn untyped_payloads(
+    /// The events whose payload the inference left untyped where only relay
+    /// cycles, or handlers of events no `emit` names, reach it: each needs
+    /// a written type. Every other event left untyped was left so by an
+    /// `emit` refused for another reason, and is noted in
+    /// [`Elab::untyped_events`], unreported. `emitted_in` gives, per event,
+    /// the event each body emitting it binds (None for a body binding none).
+    pub(super) fn needy_payloads(
         &mut self,
-        core: &Program<'a>,
         emitted_in: &HashMap<String, Vec<Option<String>>>,
-        capped: &HashMap<String, (usize, Rank)>,
-    ) {
+    ) -> HashSet<String> {
         let mut needy: HashSet<String> = self
             .events
             .iter()
-            .filter(|(e, p)| capped.contains_key(*e) || p.iter().any(Option::is_none))
+            .filter(|(_, p)| p.iter().any(Option::is_none))
             .map(|(e, _)| e.clone())
             .collect();
         // An untyped payload needs a written type only where every body
@@ -83,7 +84,7 @@ impl<'a> Elab<'a, '_> {
                     _ => outside = true,
                 }
             }
-            if outside && !capped.contains_key(e) {
+            if outside {
                 queue.push(e.as_str());
             }
         }
@@ -93,7 +94,7 @@ impl<'a> Elab<'a, '_> {
                 continue;
             }
             for d in relayed_into.get(e).into_iter().flatten() {
-                if !capped.contains_key(*d) && !dropped.contains(d) {
+                if !dropped.contains(d) {
                     queue.push(d);
                 }
             }
@@ -106,35 +107,70 @@ impl<'a> Elab<'a, '_> {
             // `emit`s check no value, unreported (review rv50 F2, F4).
             self.untyped_events.insert(e);
         }
+        needy
+    }
+
+    /// Reports each event of `needy` (its payload needs a written type) and
+    /// notes it in [`Elab::untyped_events`]; `self_built` gives, per event
+    /// only a relay building its value from its own binder reaches, the
+    /// position and that `emit`.
+    pub(super) fn untyped_payloads(
+        &mut self,
+        core: &Program<'a>,
+        needy: &HashSet<String>,
+        emitted_in: &HashMap<String, Vec<Option<String>>>,
+        self_built: &HashMap<String, (usize, Rank)>,
+    ) {
         if needy.is_empty() {
             return;
         }
-        let emits = self.emits_of(core, &needy);
-        let roots = unnamed_roots(&needy, emitted_in);
-        let mut names: Vec<String> = needy.into_iter().collect();
+        let emits = self.emits_of(core, needy);
+        let roots = unnamed_roots(needy, emitted_in);
+        let mut names: Vec<&String> = needy.iter().collect();
         names.sort();
         for e in names {
-            let position = match capped.get(&e) {
+            let position = match self_built.get(e) {
                 Some(&(i, _)) => i,
-                None => self.events[&e]
-                    .iter()
-                    .position(Option::is_none)
-                    .unwrap_or(0),
+                None => self.events[e].iter().position(Option::is_none).unwrap_or(0),
             };
-            if let Some(slot) = self.events.get_mut(&e).and_then(|p| p.get_mut(position)) {
-                *slot = None;
-            }
-            if let Some(list) = emits.get(&e) {
-                let why = match capped.get(&e) {
+            if let Some(list) = emits.get(e) {
+                let why = match self_built.get(e) {
                     Some(&(_, rank)) => Untyped::SelfBuilt(rank),
                     None => roots
-                        .get(&e)
+                        .get(e)
                         .cloned()
                         .map_or(Untyped::Cycle, Untyped::FromUnnamed),
                 };
-                self.untyped_payload(&e, position, list, why);
+                self.untyped_payload(e, position, list, why);
             }
-            self.untyped_events.insert(e);
+            self.untyped_events.insert(e.clone());
+        }
+    }
+
+    /// D-ANNOTATION-NEEDED at each handler in `handled` (its event, and
+    /// the event's name in its trigger) that binds the values of an event
+    /// no `emit` names (not in `first`), whose binders nothing types
+    /// (rulings ▸ Sixty-seventh round 5); its binders then read Unknown.
+    pub(super) fn unnamed_handlers(
+        &mut self,
+        handled: &[(String, Origin)],
+        first: &HashMap<String, (Rank, usize)>,
+    ) {
+        for (event, at) in handled {
+            if first.contains_key(event) {
+                continue;
+            }
+            let why = format!("no emit names {event}, so nothing types its values");
+            let remedy = format!("emit {event} with a typed value, or delete the handler");
+            let d = self
+                .catalog(
+                    Code::AnnotationNeeded,
+                    *at,
+                    &[("name", event), ("why", &why), ("example", "")],
+                )
+                .with_remedy(remedy);
+            self.report(d);
+            self.untyped_events.insert(event.clone());
         }
     }
 
@@ -313,8 +349,8 @@ fn unnamed_roots(
     }
     while let Some(e) = queue.pop() {
         // Every relaying event has resolved; each other body must be a
-        // handler of an event no `emit` names (a capped event's own
-        // script, say, is not). The first body's source names the root.
+        // handler of an event no `emit` names. The first body's source
+        // names the root.
         let bs = emitted_in.get(e).map_or(&[][..], Vec::as_slice);
         let source = |b: &Option<String>| match b {
             Some(b) if needy.contains(b) => roots.get(b).cloned(),

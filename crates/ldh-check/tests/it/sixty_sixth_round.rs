@@ -114,9 +114,11 @@ fn todays_checker_accepts_a_second_manifest_until_the_cut_over() {
 
 // ---- round 2: the self-building relay's remedy -----------------------------
 
+// No `emit A(1)` beside it now: with one, A is `u8` and the array a
+// D-TYPE-MISMATCH at the relay (rulings ▸ Sixty-seventh round 1).
 #[test]
 fn a_self_building_relay_says_to_restructure_the_relay() {
-    let src = "scene S {\n  on A(a) {\n    yield\n    emit A([a, a])\n  }\n  emit A(1)\n  loop { yield }\n}";
+    let src = "scene S {\n  on A(a) {\n    yield\n    emit A([a, a])\n  }\n  loop { yield }\n}";
     let p = probe(src);
     assert!(p.defects.is_empty(), "{:?}", p.defects);
     assert_eq!(
@@ -144,32 +146,37 @@ fn a_relay_cycle_keeps_the_cast_at_an_emit() {
 
 // ---- leaf 3771tG: a relay from a handler of an event no emit names ---------
 
-/// The handler of X, which no `emit` names, keeps its own defect at its
-/// binder (`on X(x)` binds a payload nothing types, with or without the
-/// relay; an open question, not this leaf's): every defect is X's.
+/// The handler of X, which no `emit` names, kept its own defect at its
+/// binder; it is D-ANNOTATION-NEEDED at `X` now (rulings ▸ Sixty-seventh
+/// round 5), so no defect is left.
 #[track_caller]
 fn only_xs_defects(defects: &[String]) {
-    assert!(
-        defects
-            .iter()
-            .all(|d| d.starts_with("[on X(x)]") || d.starts_with("[x]")),
-        "{defects:?}"
-    );
+    assert!(defects.is_empty(), "{defects:?}");
 }
+
+/// The handler's own D-ANNOTATION-NEEDED (rulings ▸ Sixty-seventh round 5).
+const XS: &str = "D-ANNOTATION-NEEDED [X] the type of X is not known here: no emit names X, so nothing types its values | emit X with a typed value, or delete the handler";
 
 #[test]
 fn an_event_relayed_only_from_a_never_emitted_event_needs_an_annotation() {
-    // Today's checker accepts it, B's binder untyped.
+    // Today's checker accepts B, its binder untyped, and refuses X's
+    // handler (rulings ▸ Sixty-seventh round 5).
     let src =
         "scene S {\n  on X(x) {\n    emit B(x)\n  }\n  on B(b) { w = b }\n  loop { yield }\n}";
-    assert!(old_diags(src).is_empty(), "{:?}", old_diags(src));
+    assert_eq!(
+        old_diags(src),
+        [
+            "D-ANNOTATION-NEEDED the type of X is not known here: no emit names X, so nothing types its values"
+        ]
+    );
     let p = probe(src);
     only_xs_defects(&p.defects);
     assert_eq!(
         p.diags,
         [
             "D-ANNOTATION-NEEDED [B] the type of B is not known here: its value is relayed \
-          from X, which no emit names | write the type: emit B(x as T)"
+          from X, which no emit names | write the type: emit B(x as T)",
+            XS,
         ],
     );
 }
@@ -187,6 +194,7 @@ fn an_event_relayed_on_from_it_needs_an_annotation_too() {
              from X, which no emit names | write the type: emit B(x as T)",
             "D-ANNOTATION-NEEDED [C] the type of C is not known here: its value is relayed \
              from X, which no emit names | write the type: emit C(b as T)",
+            XS,
         ],
     );
 }
@@ -197,11 +205,12 @@ fn a_cycle_fed_only_from_a_never_emitted_event_keeps_the_cycle_wording() {
     let src = "scene S {\n  on X(x) {\n    emit A(x)\n  }\n  on A(a) {\n    yield\n    emit B(a)\n  }\n  on B(b) {\n    yield\n    emit A(b)\n  }\n  loop { yield }\n}";
     let p = probe(src);
     only_xs_defects(&p.defects);
-    assert_eq!(p.diags.len(), 2, "{:?}", p.diags);
+    assert_eq!(p.diags.len(), 3, "{:?}", p.diags);
     assert!(
-        p.diags
+        p.diags[..2]
             .iter()
-            .all(|d| d.contains("no emit outside a relay cycle gives its value a type")),
+            .all(|d| d.contains("no emit outside a relay cycle gives its value a type"))
+            && p.diags[2] == XS,
         "{:?}",
         p.diags
     );
@@ -210,9 +219,9 @@ fn a_cycle_fed_only_from_a_never_emitted_event_keeps_the_cycle_wording() {
 #[test]
 fn a_relay_from_a_never_emitted_event_beside_a_typed_emit_is_typed() {
     // A guard: B's typed `emit` types it, so nothing is said of B (green
-    // before the change too).
+    // before the change too); X's handler is its own refusal.
     let src = "scene S {\n  on X(x) {\n    emit B(x)\n  }\n  on B(b) { w = b }\n  emit B(w)\n  loop { yield }\n}";
     let p = probe(src);
     only_xs_defects(&p.defects);
-    assert!(p.diags.is_empty(), "{:?}", p.diags);
+    assert_eq!(p.diags, [XS]);
 }

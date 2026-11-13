@@ -77,12 +77,20 @@ fn rv48_red_a_literal_fallback_relay_keeps_a_stale_type_in_a_legal_program() {
 actor R2 8x8 {\n  on A(q) { emit B(q) }\n  loop { yield }\n}\n\
 actor R1 8x8 {\n  on C(y) { emit A(y) }\n  loop { yield }\n}\n\
 proc p() {\n  emit A(1)\n}\nproc q() {\n  emit C(300)\n}";
-    assert!(old_diags(src).is_empty(), "{:?}", old_diags(src));
+    // Shadow mode carries the elaborator's verdict below into `check`.
+    if !super::shadow::CORE_TYPING {
+        assert!(old_diags(src).is_empty(), "{:?}", old_diags(src));
+    }
+    // Rewritten (rulings ▸ Sixty-seventh round 1): no typed value reaches A
+    // or C, so each takes its own literals' type (`u8`, `u16`), B takes A's
+    // along the relay, and the relay `emit A(y)` of C's `u16` is refused at
+    // itself: a relay never widens a type a position was given.
     let p = probe(src);
-    let t = p.program.clone().unwrap_or_default();
     assert!(
-        t.contains("event A(u16)") && t.contains("event B(u16)"),
-        "new diags {:?} defects {:?}\n{t}",
+        p.defects.is_empty()
+            && p.diags.len() == 1
+            && p.diags[0].starts_with("D-EMIT-MISMATCH [y] emit A passes u16 as value 1"),
+        "new diags {:?} defects {:?}",
         p.diags,
         p.defects
     );
@@ -213,9 +221,23 @@ fn rv65_a_payload_an_unknown_name_leaves_untyped_needs_no_annotation() {
 /// defect and never a mismatch against a type the cap happened to stop at.
 /// No cast helps it, so its remedy says to restructure the relay (rulings
 /// ▸ Sixty-sixth round 2; it suggested `emit A(1 as T)`).
+///
+/// Rewritten (rulings ▸ Sixty-seventh round 1): with `emit A(1)` A is `u8`
+/// and the relay's array is refused at itself; the annotation, with its
+/// restructure remedy, is for the relay no `emit` reaches.
 #[test]
 fn rv65_a_relay_that_builds_its_payload_from_its_own_binder_needs_an_annotation() {
-    let src = "scene S {\n  on A(a) {\n    yield\n    emit A([a, a])\n  }\n  emit A(1)\n  loop { yield }\n}";
+    let typed = "scene S {\n  on A(a) {\n    yield\n    emit A([a, a])\n  }\n  emit A(1)\n  loop { yield }\n}";
+    let p = probe(typed);
+    assert!(
+        p.defects.is_empty()
+            && p.diags.len() == 1
+            && p.diags[0].starts_with("D-TYPE-MISMATCH [[a, a]] expected u8 in value 1 of emit A"),
+        "{:?} {:?}",
+        p.diags,
+        p.defects
+    );
+    let src = "scene S {\n  on A(a) {\n    yield\n    emit A([a, a])\n  }\n  loop { yield }\n}";
     let p = probe(src);
     assert!(p.defects.is_empty(), "{:?}", p.defects);
     assert_eq!(p.diags.len(), 1, "{:?}", p.diags);

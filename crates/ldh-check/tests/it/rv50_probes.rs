@@ -600,8 +600,10 @@ fn rv50_a_partly_typed_payload_names_the_untyped_value() {
 /// An event handled but never emitted: today's checker says nothing; the
 /// elaborator records two checker defects (pre-existing, handlers.rs:104;
 /// not from the two commits under review).
+///
+/// Now D-ANNOTATION-NEEDED at the handler's `Z` (rulings ▸ Sixty-seventh
+/// round 5), no defect.
 #[test]
-#[ignore = "rv50 S3: a handled event no emit names is two checker defects"]
 fn rv50_a_handled_event_no_emit_names_is_no_defect() {
     let src = "scene S {\n  on Z(z) { w = z }\n  loop { yield }\n}";
     let old = old_diags(src);
@@ -692,8 +694,10 @@ fn rv50_a_self_building_relay_in_a_program_of_many_emits() {
         eprintln!("n={n}: {secs:.3}s");
         assert!(p.defects.is_empty(), "n={n}: {:?}", p.defects);
         assert_eq!(p.diags.len(), 1, "n={n}: {:?}", p.diags);
+        // Rewritten (rulings ▸ Sixty-seventh round 1): `emit A(x)` types A,
+        // and the relay's array is refused at itself, once.
         assert!(
-            p.diags[0].starts_with("D-ANNOTATION-NEEDED [A]"),
+            p.diags[0].starts_with("D-TYPE-MISMATCH [[a, a]]"),
             "{:?}",
             p.diags
         );
@@ -743,6 +747,10 @@ fn prerelease_rv50_a_self_building_relay_stays_linear_in_the_programs_emits() {
 /// worklist reaches, "either way the one D-EMIT-MISMATCH is reported at the
 /// later emit". Neither relay builds a type from its own binder, so this is
 /// no D-ANNOTATION-NEEDED. Compared with today's checker too.
+///
+/// Rewritten (rulings ▸ Sixty-seventh round 1): each outside `emit` types
+/// its event at once, and each relay is checked, so both relays are the
+/// D-EMIT-MISMATCH, each at itself; no two typings, no order to choose.
 #[test]
 fn rv50_a_cycle_fed_by_two_disagreeing_emits_is_one_emit_mismatch() {
     let src = "scene S {\n  on A(a) {\n    yield\n    emit B(a)\n  }\n  on B(b) {\n    yield\n    emit A(b)\n  }\n  loop { yield }\n}\nproc p() {\n  emit A(x)\n  emit B(w)\n}";
@@ -750,7 +758,9 @@ fn rv50_a_cycle_fed_by_two_disagreeing_emits_is_one_emit_mismatch() {
     let p = probe(src);
     assert!(p.defects.is_empty(), "{:?}", p.defects);
     assert!(
-        p.diags.len() == 1 && p.diags[0].starts_with("D-EMIT-MISMATCH"),
+        p.diags.len() == 2
+            && p.diags[0].starts_with("D-EMIT-MISMATCH [a] emit B passes u8")
+            && p.diags[1].starts_with("D-EMIT-MISMATCH [b] emit A passes u16"),
         "old {old:?}\nnew {:?}",
         p.diags
     );
@@ -800,8 +810,15 @@ proc p0() {\n  emit E1(300)\n}\nproc p1() {\n  emit E4(300)\n}\nproc p2() {\n  e
         p.diags,
         p.defects
     );
+    // Rewritten (rulings ▸ Sixty-seventh round 1): no typed value reaches
+    // the cycle, so each literal types its own event (E1, E4 `u16`, E0
+    // `u8`) and the relays into E4 and E0 are refused at themselves; no
+    // class pools the literals.
     assert!(
-        p.diags.is_empty() && p.defects.is_empty(),
+        p.defects.is_empty()
+            && p.diags.len() == 2
+            && p.diags[0].starts_with("D-EMIT-MISMATCH [v] emit E4 passes u8")
+            && p.diags[1].starts_with("D-EMIT-MISMATCH [v] emit E0 passes u16"),
         "old {old:?}\nnew {:?} {:?}",
         p.diags,
         p.defects
@@ -978,8 +995,14 @@ fn rv50_an_unknown_name_in_an_untyped_events_emit_is_reported() {
 fn rv50_a_literal_fed_cycle_of_transforming_relays_settles() {
     let src = format!("{TRANSFORMING}proc p() {{\n  emit A(300)\n  emit B(1)\n}}");
     let p = probe(&src);
+    // Rewritten (rulings ▸ Sixty-seventh round 1): no typed value reaches
+    // the cycle, so each literal types its own event (A `u16`, B `u8`), and
+    // both relays are refused.
     assert!(
-        p.diags.is_empty() && p.defects.is_empty(),
+        p.defects.is_empty()
+            && p.diags.len() == 2
+            && p.diags[0].starts_with("D-EMIT-MISMATCH [a + 0] emit B passes u16")
+            && p.diags[1].starts_with("D-EMIT-MISMATCH [b + 0] emit A passes u8"),
         "{:?} {:?}",
         p.diags,
         p.defects
@@ -999,9 +1022,17 @@ actor R3 8x8 {\n  on E3(v) {\n    yield\n    emit E0(v + 0)\n  }\n  loop { yield
             "{relays}proc p0() {{\n  emit E1({a})\n}}\nproc p1() {{\n  emit E4({b})\n}}\nproc p2() {{\n  emit E0({c})\n}}"
         )
     };
+    // Rewritten (rulings ▸ Sixty-seventh round 1): no typed value reaches
+    // the cycle, so each literal types its own event and the relays into
+    // E4 and E0 are refused.
     let lit = probe(&feeds("300", "300", "1"));
     assert!(
-        lit.diags.is_empty() && lit.defects.is_empty(),
+        lit.defects.is_empty()
+            && lit.diags.len() == 2
+            && lit
+                .diags
+                .iter()
+                .all(|d| d.starts_with("D-EMIT-MISMATCH [v + 0]")),
         "literals: {:?} {:?}",
         lit.diags,
         lit.defects

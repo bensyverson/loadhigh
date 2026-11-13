@@ -47,6 +47,22 @@ impl<'a> Elab<'a, '_> {
         }
     }
 
+    /// The binders of a `let` or `var` whose value was refused: of its
+    /// `written` type when it has one, so a later fault at a use is its own
+    /// error (review rv54 F3; part 12 ▸ Unknown is poison only for what
+    /// follows from the fault), else reading Unknown.
+    pub(super) fn refused_binders(
+        &mut self,
+        p: &super::super::stmt::Pattern<'a>,
+        written: Option<Type>,
+        mutability: Mutability,
+    ) {
+        let bound = written.is_some_and(|t| self.bind_one(p, t, mutability).is_ok());
+        if !bound {
+            self.poison_binders(p);
+        }
+    }
+
     /// A slot no resolver binder took: a `_` binder's, or a narrowed
     /// name's.
     pub(super) fn fresh_slot(&mut self) -> Slot {

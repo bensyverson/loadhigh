@@ -76,7 +76,14 @@ fn emits_that_agree_and_an_event_never_emitted_are_clean() {
     let src = format!(
         "{HEAD}scene Play {{\n  on Hit(p) {{ let n: u8 = p }}\n  on Quiet(q) {{ let m: u8 = q }}\n  var a: u8 = 1\n  emit Hit(a)\n  emit Hit(3)\n}}\nstart Play\n"
     );
-    assert_eq!(all(&src), Vec::<String>::new());
+    // Changed (rulings ▸ Sixty-seventh round 5): a handler binding the
+    // values of an event no `emit` names was accepted, its binder untyped.
+    assert_eq!(
+        all(&src),
+        vec![
+            "D-ANNOTATION-NEEDED: the type of Quiet is not known here: no emit names Quiet, so nothing types its values | emit Quiet with a typed value, or delete the handler :4:6"
+        ]
+    );
 }
 
 /// Two typed values must have the same type exactly: a `u8` and a `u16`

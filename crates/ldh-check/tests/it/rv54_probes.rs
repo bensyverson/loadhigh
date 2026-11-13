@@ -1,12 +1,32 @@
 //! Review rv54's probes of aed11ce: event relay detection through locals
 //! (core_lang/elab/infer_event_flow.rs, infer_event_writes.rs), the
 //! rotation backstop (infer_events.rs, infer_event_types.rs) and the
-//! classes it joins (infer_event_classes.rs). Each probe asserts what
+//! classes it joins (infer_event_classes.rs). Each probe asserted what
 //! 04:30, part 12 ▸ Inference that stays ▸ Event payloads (Revisions 14
-//! to 25) or the rulings say.
+//! to 25) or the rulings say; rulings ▸ Sixty-seventh round 1 replaced the
+//! fixed point the backstop chased (payloads typed once along the relays,
+//! then every relay checked), so the probes whose verdict the ruling
+//! changed now assert its verdict, each saying why (leaf `omQZhc`).
 // file-length: exempt (one review's probes, each red one a finding's reproduction)
 
 use super::core_elab_stmts::probe;
+
+/// The elaborator's diagnostics on `src`, no checker defect, each cut
+/// before the line it names (`the emit at :N`), so programs that differ
+/// only in their length compare.
+fn answer(src: &str) -> Vec<String> {
+    let p = probe(src);
+    assert!(p.defects.is_empty(), "{:?}\n{src}", p.defects);
+    p.diags
+        .iter()
+        .map(|d| {
+            d.split(", and the emit at :")
+                .next()
+                .unwrap_or("")
+                .to_owned()
+        })
+        .collect()
+}
 
 fn clean(src: &str) {
     let p = probe(src);
@@ -50,9 +70,20 @@ fn many_plain(n: usize) -> String {
     s
 }
 
+/// A's typed value (`k`) comes only through relays that literals feed, so
+/// A's own literal types it `u8` first, and each relay is then checked
+/// (Sixty-seventh round 1): the `if` relay's 300 and the `k` relay's `i16`
+/// are refused at themselves, where 04:30's fixed point typed A `i16`.
 #[test]
 fn few_plain_relays_settle() {
-    clean(&many_plain(2));
+    assert_eq!(
+        answer(&many_plain(2)),
+        [
+            "D-EMIT-MISMATCH [300] emit A passes 300 as value 1",
+            "D-EMIT-MISMATCH [k] emit A passes i16 as value 1",
+            "D-EMIT-MISMATCH [k] emit A passes i16 as value 1",
+        ]
+    );
 }
 
 /// F2: the same summed count meets the cap (`units.emits + ROTATING`,
@@ -61,10 +92,11 @@ fn few_plain_relays_settle() {
 /// `u16`, `i16`, exceed the program's count of `emit`s plus four, and the
 /// legal program is D-ANNOTATION-NEEDED "builds its value from its own
 /// binder" (two relays are clean).
+// Rewritten (Sixty-seventh round 1): no cap is left to meet, so sixteen
+// relays give what two do.
 #[test]
-#[ignore = "rv54 F2: many relays into one position, each re-typing it twice, meet the cap: a false self-building relay"]
 fn many_plain_relays_settle() {
-    clean(&many_plain(16));
+    assert_eq!(answer(&many_plain(16)), answer(&many_plain(2)));
 }
 
 /// rv51's four-event cycle E1 → E3 → E0 → E4 → E1 of relays that keep
@@ -91,9 +123,19 @@ fn rotating_with_index(cond: &str) -> String {
     )
 }
 
+/// No typed value reaches the cycle's first values, so literals of two
+/// sizes type E1, E4 and E0 each by its own (`u16`, `u16`, `u8`), E3 takes
+/// E1's `u16` along R2, and the relays into E4 and E0 are the mismatches
+/// (Sixty-seventh round 1; no class pools the literals).
 #[test]
 fn a_rotating_cycle_beside_a_cast_value_settles() {
-    clean(&rotating_with_index("ok"));
+    assert_eq!(
+        answer(&rotating_with_index("ok")),
+        [
+            "D-EMIT-MISMATCH [min(v, v)] emit E4 passes u8 as value 1",
+            "D-EMIT-MISMATCH [min(v, v)] emit E0 passes u16 as value 1",
+        ]
+    );
 }
 
 /// F5: the backstop joins the rotating position with every binder the
@@ -104,10 +146,14 @@ fn a_rotating_cycle_beside_a_cast_value_settles() {
 /// `v as u8`, is a D-EMIT-MISMATCH: a legal program (E1.1 is `u8`, the
 /// literal `1` fits) refused. Revision 25 states the join this way; it is
 /// no fixed point of 04:30 here.
+// Rewritten (Sixty-seventh round 1): nothing is joined, so a value read
+// only in a condition changes nothing; E1's second value is the cast's `u8`.
 #[test]
-#[ignore = "rv54 F5: the backstop joins a binder the rotating relay only reads in a condition into the cycle's class"]
 fn a_rotating_cycle_whose_relay_reads_a_cast_value_settles() {
-    clean(&rotating_with_index("i > 0"));
+    assert_eq!(
+        answer(&rotating_with_index("i > 0")),
+        answer(&rotating_with_index("ok"))
+    );
 }
 
 /// A typed `let` whose value is refused keeps its written type (it is
@@ -117,7 +163,6 @@ fn a_rotating_cycle_whose_relay_reads_a_cast_value_settles() {
 /// (stmts.rs ▸ `let_stmt`, `.inspect_err(|_| self.poison_binders(pattern))`)
 /// and hides it (F3).
 #[test]
-#[ignore = "rv54 F3: a typed let whose value is refused poisons its binder, hiding later errors"]
 fn a_typed_let_refused_keeps_its_type() {
     for (src, second) in [
         (
@@ -151,7 +196,6 @@ fn a_typed_let_refused_keeps_its_type() {
 /// remedy it already follows (F4; new in aed11ce: the parent made only a
 /// plain relay type nothing).
 #[test]
-#[ignore = "rv54 F4: a cast at an emit in a plain relay cycle types nothing; refused with the remedy it follows"]
 fn a_cast_in_a_relay_cycle_types_it() {
     for (on_a, on_b) in [
         ("emit B(a)\n    emit B(a as u16)", "emit A(b)"),
@@ -168,17 +212,17 @@ fn a_cast_in_a_relay_cycle_types_it() {
 /// the later one, `emit A(x)`, is the D-EMIT-MISMATCH (Revision 25:
 /// "inside a class the later one is the later typed emit"); it is
 /// reported at the cast (F4).
+// Rewritten (Sixty-seventh round 1): the cast types B `u16` and `emit A(x)`
+// types A `u8`, each at once, so the two relays are the mismatches.
 #[test]
-#[ignore = "rv54 F4: a cast in a relay cycle is not the class's earlier typed emit"]
 fn a_cast_in_a_relay_cycle_is_the_earlier_typed_emit() {
-    let p = probe(
-        "scene S {\n  on A(a) {\n    yield\n    emit B(a)\n    emit B(a as u16)\n  }\n  on B(b) {\n    yield\n    emit A(b)\n  }\n  loop { yield }\n}\nproc p() {\n  emit A(x)\n}",
-    );
-    assert!(
-        p.defects.is_empty() && p.diags.len() == 1 && p.diags[0].starts_with("D-EMIT-MISMATCH [x]"),
-        "{:?} {:?}",
-        p.diags,
-        p.defects
+    let src = "scene S {\n  on A(a) {\n    yield\n    emit B(a)\n    emit B(a as u16)\n  }\n  on B(b) {\n    yield\n    emit A(b)\n  }\n  loop { yield }\n}\nproc p() {\n  emit A(x)\n}";
+    assert_eq!(
+        answer(src),
+        [
+            "D-EMIT-MISMATCH [a] emit B passes u8 as value 1",
+            "D-EMIT-MISMATCH [b] emit A passes u16 as value 1",
+        ]
     );
 }
 
@@ -191,19 +235,14 @@ fn a_cast_in_a_relay_cycle_is_the_earlier_typed_emit() {
 /// later `emit A(Dir.up)`; the elaborator refuses the relay instead (F8;
 /// today's checker words it the same, and the program is illegal either
 /// way: only the site is wrong).
+// Rewritten (Sixty-seventh round 1): no relay is "plain" any more; the
+// outside `emit A(Dir.up)` types A and the relay's `v2` is refused at itself.
 #[test]
-#[ignore = "rv54 F8: Dir * literal is read as a plain relay though it is a v2; the mismatch lands on the relay"]
 fn a_dir_times_a_literal_is_no_plain_relay() {
-    let p = probe(
-        "scene S {\n  on A(d) {\n    yield\n    emit A(d * 1)\n  }\n  loop { yield }\n}\nproc p() {\n  emit A(Dir.up)\n}",
-    );
-    assert!(
-        p.defects.is_empty()
-            && p.diags.len() == 1
-            && p.diags[0].starts_with("D-EMIT-MISMATCH [Dir.up]"),
-        "{:?} {:?}",
-        p.diags,
-        p.defects
+    let src = "scene S {\n  on A(d) {\n    yield\n    emit A(d * 1)\n  }\n  loop { yield }\n}\nproc p() {\n  emit A(Dir.up)\n}";
+    assert_eq!(
+        answer(src),
+        ["D-EMIT-MISMATCH [d * 1] emit A passes v2 as value 1"]
     );
 }
 
@@ -254,17 +293,22 @@ fn cycle_in_order(body: &str, order: [usize; 4]) -> String {
 /// So which programs the backstop rescues depends on the order the
 /// relays are declared in (and on the worklist's path), where Revision
 /// 25 says the class is the cycle's answer (F6).
+// Rewritten (Sixty-seventh round 1): one answer in every order and either
+// spelling: each literal types its own event and the relays into E4 and E0
+// are the mismatches.
 #[test]
-#[ignore = "rv54 F6: a literal-fed cycle of relays that are not plain is clean or refused by declaration order"]
 fn a_literal_fed_cycle_settles_in_any_declaration_order() {
-    for body in ["emit {to}(v)", "emit {to}(min(v, v))"] {
+    for (body, value) in [("emit {to}(v)", "v"), ("emit {to}(min(v, v))", "min(v, v)")] {
         for order in [[0, 1, 2, 3], [1, 3, 2, 0], [2, 0, 1, 3], [3, 2, 0, 1]] {
-            let p = probe(&cycle_in_order(body, order));
-            assert!(
-                p.diags.is_empty() && p.defects.is_empty(),
-                "{body} {order:?}: {:?} {:?}",
-                p.diags,
-                p.defects
+            let mut got = answer(&cycle_in_order(body, order));
+            got.sort();
+            assert_eq!(
+                got,
+                [
+                    format!("D-EMIT-MISMATCH [{value}] emit E0 passes u16 as value 1"),
+                    format!("D-EMIT-MISMATCH [{value}] emit E4 passes u8 as value 1"),
+                ],
+                "{body} {order:?}"
             );
         }
     }
@@ -287,8 +331,8 @@ fn time(src: &str) -> f64 {
 /// and stays linear (ratio 4.4 for 4× n). The parent commit's
 /// `Relays::pool` walked the members the same way: not new in aed11ce.
 #[test]
-#[ignore = "rv54 F7: one cycle of n plain relays costs n·n (each capture repools the whole class)"]
-fn rv54_a_ring_of_plain_relays_stays_linear() {
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_rv54_a_ring_of_plain_relays_stays_linear() {
     let small = time(&ring(250, "emit {to}(v)"));
     let large = time(&ring(1000, "emit {to}(v)"));
     let free_small = time(&ring(250, "emit {to}(min(v, v))"));
@@ -302,10 +346,16 @@ fn rv54_a_ring_of_plain_relays_stays_linear() {
     );
 }
 
-/// Control: three building relays settle clean.
+/// No typed value reaches A or Q, so their literals type them together
+/// (`u8`, `u16`; Sixty-seventh round 1), B is `u8[2]`, and the relay `emit
+/// A(q)` of Q's `u16` is the one mismatch: a relay never widens the type a
+/// position was given.
 #[test]
 fn three_building_relays_in_a_legal_cycle_settle() {
-    clean(&many_building(3));
+    assert_eq!(
+        answer(&many_building(3)),
+        ["D-EMIT-MISMATCH [q] emit A passes u16 as value 1"]
+    );
 }
 
 /// F1: `EventTypes::rechanged` counts per position, summed over every
@@ -315,8 +365,9 @@ fn three_building_relays_in_a_legal_cycle_settle() {
 /// re-record B once as A settles reach `ROTATING`, and the backstop joins
 /// A.0 and B.0 into one class though nothing rotates; the class's one
 /// type then refuses each `[a, a]`, and `b[0]` is a checker defect.
+// Rewritten (Sixty-seventh round 1): nothing counts re-types, so four
+// relays give what three do.
 #[test]
-#[ignore = "rv54 F1: four relays that each re-type a position once trip the rotation backstop"]
 fn four_building_relays_in_a_legal_cycle_settle() {
-    clean(&many_building(4));
+    assert_eq!(answer(&many_building(4)), answer(&many_building(3)));
 }

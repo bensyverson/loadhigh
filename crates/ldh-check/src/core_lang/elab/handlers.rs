@@ -100,15 +100,26 @@ impl<'a> Elab<'a, '_> {
                 }
                 let payload = self.event_payload(event);
                 let mut binders = Vec::new();
+                let mut untyped = Vec::new();
                 for (i, b) in words.iter().skip(2).enumerate() {
                     let Some(ty) = payload.as_ref().and_then(|p| p.get(i)).cloned().flatten()
                     else {
+                        // While inferring, a binder not typed yet reads
+                        // Unknown, and its handler runs again once it is
+                        // (infer_events.rs).
+                        if self.inferring.is_some() {
+                            untyped.push(*b);
+                            continue;
+                        }
                         return Err(
                             self.defect(at, format!("an event binder with no type: {}", b.text))
                         );
                     };
                     let o = self.token_origin(b.span);
                     binders.push(self.declare_named(*b, ty, Mutability::Let, o)?);
+                }
+                if !untyped.is_empty() {
+                    return Err(self.untyped_binders(&untyped));
                 }
                 Ok(Trigger::Event { event: id, binders })
             }

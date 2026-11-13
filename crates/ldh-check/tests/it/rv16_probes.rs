@@ -64,6 +64,20 @@ fn an_event_emitted_with_a_binder_types_its_own_binder() {
 fn a_binder_has_the_type_the_emit_mismatch_names() {
     let src = "enum Mood { calm, angry }\nvar m: Mood = .calm\nproc a() {\n  emit A(m)\n}\nactor X 8x8 {\n  on A(x) {\n    emit B(x)\n  }\n  yield\n}\nscene S {\n  on B(y) {\n    let mm: Mood = y\n  }\n  yield\n}\nproc c2() {\n  emit B(Dir.up)\n}\n";
     let got = all(src);
+    // Rulings ▸ Sixty-seventh round 1: `emit B(Dir.up)` types B, so `y` is
+    // a `Dir`, the relay of A's `Mood` is refused at itself, and the
+    // binder still has the type the mismatch names.
+    if super::shadow::CORE_TYPING {
+        assert!(
+            got.len() == 2
+                && got[0].starts_with(
+                    "D-EMIT-MISMATCH: emit B passes Mood as value 1, and the emit at :19 passes Dir"
+                )
+                && got[1].starts_with("D-TYPE-MISMATCH: expected Mood in local mm, found Dir (y)"),
+            "{got:#?}"
+        );
+        return;
+    }
     assert_eq!(got.len(), 1, "{got:#?}");
     assert!(got[0].starts_with("D-EMIT-MISMATCH"), "{got:#?}");
 }
