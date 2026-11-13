@@ -18,12 +18,17 @@
 //! `emit` of another count resets it. A re-run `emit` replaces its own
 //! record, so a relay first run while its binder had a provisional type
 //! (a later `emit`'s, or its literals') takes the binder's final one
-//! (review rv48 F1). The work ends: an event's earliest `emit` only moves
+//! (review rv48 F1). The values a cycle of plain relays joins are one class,
+//! typed together, and a relay that builds a value from its own binder is
+//! stopped at its `emit` (infer_event_relays.rs; review rv50 F1, F3, F5).
+//! The work ends: an event's earliest `emit` only moves
 //! earlier, so it resets at most once per `emit` of it; between resets a
 //! position's `emit` only moves earlier, its literals type it at most once,
 //! a record never goes back to untyped, and the type changes an `emit`
 //! makes at its own place are capped (`EventTypes::record`, in
-//! infer_event_types.rs, which holds one event's record); every re-run
+//! infer_event_types.rs, which holds one event's record; a backstop since
+//! the classes and the self-building test, no program the reviews found
+//! reaches it); every re-run
 //! follows one of these finitely many changes. A binder still untyped
 //! when its handler is elaborated contributes nothing, and is elaborated
 //! again once its event is typed. The whole program is inferred before the
@@ -38,6 +43,7 @@ use ldh_ir::ast::{Origin, Type};
 
 use super::super::stmt::{Block, Handler, ItemBody, StmtKind};
 use super::super::tree::{Arg, Ident};
+use super::infer_event_relays::{Reads, Relays, holds_inside};
 use super::infer_event_types::{Cap, EmitLines, EventTypes, Rank, Recorded};
 use super::walk::{Seen, walk};
 use super::work::PendingIf;
@@ -58,6 +64,10 @@ struct Unit {
 pub(crate) struct Inferring {
     state: HashMap<String, EventTypes>,
     captured: Vec<(Rank, String, Vec<Cap>)>,
+    relays: Relays,
+    /// Per event, the first value a relay built from its own binder, and
+    /// that `emit` (infer_event_relays.rs).
+    self_built: HashMap<String, (usize, Rank)>,
 }
 
 /// The bodies holding an `emit`, in the order of their first `emit`, and
@@ -67,8 +77,6 @@ struct Units {
     all: Vec<Unit>,
     binds: HashMap<String, Vec<usize>>,
     emitters: HashMap<String, Vec<usize>>,
-    /// Each body's bound event, for a handler that binds one.
-    bound: Vec<Option<String>>,
     /// How many `emit`s the program holds.
     emits: usize,
 }
@@ -90,7 +98,10 @@ impl<'a> Elab<'a, '_> {
             .enumerate()
             .map(|(i, n)| (n.clone(), i as u32))
             .collect();
-        self.inferring = Some(Box::default());
+        self.inferring = Some(Box::new(Inferring {
+            relays: Relays::of(core, self.names),
+            ..Inferring::default()
+        }));
         let mut queue: BTreeSet<usize> = (0..units.all.len()).collect();
         // The handlers of an event whose type changed wait until the queue
         // drains, so a type that changes many times before it settles
@@ -122,6 +133,12 @@ impl<'a> Elab<'a, '_> {
                             queue.extend(each(&units.emitters, &event));
                         }
                     }
+                    // A class's type is its values' (infer_event_relays.rs).
+                    for c in inf.relays.repool(&inf.state, Some(&event), false) {
+                        for e in inf.relays.member_events(c) {
+                            changed.extend(each(&units.binds, e));
+                        }
+                    }
                 }
             }
             let Some(inf) = self.inferring.as_mut() else {
@@ -132,6 +149,11 @@ impl<'a> Elab<'a, '_> {
                     queue.extend(each(&units.binds, event));
                 }
             }
+            for c in inf.relays.repool(&inf.state, None, true) {
+                for e in inf.relays.member_events(c) {
+                    queue.extend(each(&units.binds, e));
+                }
+            }
             if queue.is_empty() {
                 break;
             }
@@ -140,12 +162,22 @@ impl<'a> Elab<'a, '_> {
         let files = self.files;
         let line = |(f, at): Rank| files[f as usize].span(at as usize, at as usize).line;
         let mut capped = HashMap::new();
-        for (e, t) in inf.state {
-            if let Some(c) = t.capped {
+        for (e, t) in &inf.state {
+            if let Some(c) = inf.self_built.get(e).copied().or(t.capped) {
                 capped.insert(e.clone(), c);
             }
-            let (count, values) = t.ranks();
-            let (typed_at, early) = t.early_literals();
+            let (count, mut values) = t.ranks();
+            let (mut typed_at, mut early) = t.early_literals();
+            for (i, value) in values.iter_mut().enumerate() {
+                // A value in a class is typed by the class's `emit`.
+                if let Some((r, own)) = inf.relays.pooled_rank(&inf.state, e, i) {
+                    *value = r;
+                    if !own {
+                        typed_at[i] = None;
+                        early[i].clear();
+                    }
+                }
+            }
             let early = early
                 .into_iter()
                 .map(|v| v.into_iter().map(|(r, l)| (r, line(r), l)).collect())
@@ -157,22 +189,13 @@ impl<'a> Elab<'a, '_> {
                 early,
             };
             self.event_lines.insert(e.clone(), lines);
-            self.events.insert(e, t.types());
+            let payload = inf.relays.payload(&inf.state, e).unwrap_or_default();
+            self.events.insert(e.clone(), payload);
         }
         for e in named {
             self.events.entry(e).or_default();
         }
-        let emitted_in: HashMap<String, Vec<Option<String>>> = units
-            .emitters
-            .iter()
-            .map(|(e, us)| {
-                (
-                    e.clone(),
-                    us.iter().map(|&u| units.bound[u].clone()).collect(),
-                )
-            })
-            .collect();
-        self.untyped_payloads(core, &emitted_in, &capped);
+        self.untyped_payloads(core, &inf.relays.emitted_in, &capped);
     }
 
     /// Elaborates `u` quietly, from a fresh frame, keeping what its `emit`s
@@ -231,9 +254,27 @@ impl<'a> Elab<'a, '_> {
         if self.inferring.is_none() {
             return false;
         }
+        let rank = (at.file.0, at.span.start);
+        let (bound, reads) = self
+            .inferring
+            .as_ref()
+            .and_then(|inf| inf.relays.sites.get(&rank))
+            .map(|s| (Some(s.bound.clone()), s.args.clone()))
+            .unwrap_or_default();
         let mut caps = Vec::new();
-        for a in args {
-            let cap = match super::call_args::written_value(a) {
+        for (j, a) in args.iter().enumerate() {
+            let read = reads.get(j).copied().unwrap_or_default();
+            if let (Some(b), Reads::Bare(i)) = (&bound, read)
+                && self
+                    .inferring
+                    .as_ref()
+                    .is_some_and(|inf| inf.relays.same_class((b, i), (event, j)))
+            {
+                // A plain relay in its class's cycle types nothing.
+                caps.push(Cap::Nothing);
+                continue;
+            }
+            let mut cap = match super::call_args::written_value(a) {
                 Some(e) => match self.synth(e) {
                     Val::Typed(t) => Cap::Typed(t.ty),
                     Val::Lit { lit, .. } => Cap::Literals(vec![lit]),
@@ -243,13 +284,36 @@ impl<'a> Elab<'a, '_> {
                 },
                 None => Cap::Nothing,
             };
+            if let (Cap::Typed(t), Some(b)) = (&cap, &bound)
+                && read != Reads::Free
+                && self.builds_from_binder(b, (event, j), t)
+            {
+                if let Some(inf) = self.inferring.as_mut() {
+                    inf.self_built.entry(event.to_owned()).or_insert((j, rank));
+                }
+                cap = Cap::Nothing;
+            }
             caps.push(cap);
         }
         if let Some(inf) = self.inferring.as_mut() {
-            inf.captured
-                .push(((at.file.0, at.span.start), event.to_owned(), caps));
+            inf.captured.push((rank, event.to_owned(), caps));
         }
         true
+    }
+
+    /// Whether a value of type `t`, passed at value `to` by an `emit` in a
+    /// handler of event `bound` that reads its binders, holds a binder's
+    /// type strictly inside it where plain relays carry `to` back into that
+    /// binder: no type is a fixed point (infer_event_relays.rs).
+    fn builds_from_binder(&self, bound: &str, to: (&str, usize), t: &Type) -> bool {
+        let Some(inf) = &self.inferring else {
+            return false;
+        };
+        let payload = inf.relays.payload(&inf.state, bound).unwrap_or_default();
+        payload.iter().enumerate().any(|(i, b)| {
+            b.as_ref()
+                .is_some_and(|b| holds_inside(t, b) && inf.relays.reaches(to, (bound, i)))
+        })
     }
 
     /// D-EMIT-MISMATCH's first wording at an `emit` of `event`, at `at`,
@@ -292,7 +356,7 @@ impl<'a> Elab<'a, '_> {
     /// one; while inferring, what the inference has so far.
     pub(super) fn event_payload(&self, name: &str) -> Option<Vec<Option<Type>>> {
         match &self.inferring {
-            Some(inf) => inf.state.get(name).map(EventTypes::types),
+            Some(inf) => inf.relays.payload(&inf.state, name),
             None => self.events.get(name).cloned(),
         }
     }
@@ -345,7 +409,6 @@ fn units(core: &super::super::stmt::Program<'_>, named: &mut Vec<String>) -> Uni
     };
     for (i, (_, unit, bound, events)) in found.into_iter().enumerate() {
         units.all.push(unit);
-        units.bound.push(bound.clone());
         if let Some(e) = bound {
             units.binds.entry(e).or_default().push(i);
         }
@@ -377,7 +440,7 @@ fn first_emit(b: &Block<'_>, named: &mut Vec<String>) -> Option<u32> {
 
 /// The event whose payload handler `h` binds (`on E(a, …)`): a binder
 /// after the event's name, as handlers.rs reads them.
-fn bound_event(h: &Handler<'_>) -> Option<String> {
+pub(super) fn bound_event(h: &Handler<'_>) -> Option<String> {
     let t = h.trigger?;
     let words: Vec<&str> = t.words().map(|w| w.text).collect();
     let binds = words.first() == Some(&"on") && words.len() > 2 && !words.contains(&"as");

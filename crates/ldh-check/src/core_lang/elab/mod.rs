@@ -49,6 +49,7 @@ mod forms;
 mod game_decl;
 mod handlers;
 mod if_expr;
+mod infer_event_relays;
 mod infer_event_types;
 mod infer_events;
 mod infer_events_untyped;

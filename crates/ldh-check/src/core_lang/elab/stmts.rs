@@ -366,7 +366,21 @@ impl<'a> Elab<'a, '_> {
     /// judged one by one.
     #[inline(never)]
     pub(super) fn judged_alone(&mut self, value: &Expr<'a>) {
-        use super::super::tree::ExprKind;
+        use super::super::tree::{Callee, ExprKind};
+        // A variant built with a payload, `.Move(by: w + x)`: only the place
+        // types the variant, so its payload is judged alone (review rv50
+        // F6).
+        if let ExprKind::Call(c) = &value.kind
+            && let Callee::Expr(f) = &c.callee
+            && matches!(f.kind, ExprKind::Member(_))
+        {
+            for a in c.args.iter().chain(&c.unbound) {
+                if let Some(v) = super::call_args::written_value(a) {
+                    self.judged_alone(v);
+                }
+            }
+            return;
+        }
         if !super::operands::needs_context(value) {
             let _ = self.synth(value);
             return;

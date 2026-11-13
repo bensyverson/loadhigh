@@ -58,6 +58,37 @@ pub(super) fn walk<'x, 'a>(b: &'x Block<'a>, refs: bool, mut visit: impl FnMut(S
     }
 }
 
+/// Visits `e` and every expression nested in it, arguments and places'
+/// indices included, by a loop: whether an `emit`'s value reads a binder
+/// (infer_event_relays.rs).
+pub(super) fn exprs<'x, 'a>(e: &'x Expr<'a>, mut visit: impl FnMut(&'x Expr<'a>)) {
+    let mut stack = vec![Next::Expr(e)];
+    let mut kids: Vec<Next<'x, 'a>> = Vec::new();
+    while let Some(n) = stack.pop() {
+        match n {
+            Next::Expr(e) => {
+                visit(e);
+                expr_kids(e, &mut kids);
+            }
+            Next::Arg(a) => match a {
+                Arg::Value(e) => kids.push(Next::Expr(e)),
+                Arg::Ref(p) => kids.push(Next::Place(p)),
+                Arg::Written { value, .. } => kids.push(Next::Arg(value)),
+                Arg::Default { .. } | Arg::Missing { .. } => {}
+            },
+            Next::Place(p) => {
+                for s in &p.segs {
+                    if let Seg::Index(e) = s {
+                        kids.push(Next::Expr(e));
+                    }
+                }
+            }
+            Next::Block(_) | Next::Stmt(_) => {}
+        }
+        stack.extend(kids.drain(..).rev());
+    }
+}
+
 /// `s`'s blocks, and its expressions when `refs`.
 fn stmt_kids<'x, 'a>(s: &'x Stmt<'a>, refs: bool, kids: &mut Vec<Next<'x, 'a>>) {
     let e = |x: &'x Expr<'a>, kids: &mut Vec<Next<'x, 'a>>| {

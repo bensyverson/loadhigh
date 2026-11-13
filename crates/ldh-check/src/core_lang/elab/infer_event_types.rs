@@ -60,7 +60,7 @@ pub(super) struct EventTypes {
     pub(super) capped: Option<(usize, Rank)>,
 }
 
-const LITERAL_RANK: Rank = (u32::MAX, u32::MAX);
+pub(super) const LITERAL_RANK: Rank = (u32::MAX, u32::MAX);
 
 /// What recording an `emit` did to its event.
 #[derive(PartialEq)]
@@ -90,9 +90,9 @@ impl EventTypes {
     /// a new type from its own binder around a cycle (`[x]` of `x`) has no
     /// fixed point, and the cap ends it, the payload then D-ANNOTATION-NEEDED
     /// (rulings ▸ Sixty-fifth round 2). The cap is the program's count of
-    /// `emit`s, generous for relays that carry a type through, where each
-    /// change follows a change of the binder the `emit` reads (a bound,
-    /// not a proof that no legal program needs more; part 12 Revision 14).
+    /// `emit`s, now a backstop: cycles of plain relays are typed as classes
+    /// and a relay building from its own binder is stopped at its `emit`
+    /// (infer_event_relays.rs; part 12 Revisions 14 and 18).
     pub(super) fn record(&mut self, rank: Rank, caps: &[Cap], cap: usize) -> Recorded {
         let mut out = Recorded::Kept;
         if rank < self.first {
@@ -152,6 +152,23 @@ impl EventTypes {
             }
         }
         changed
+    }
+
+    /// Position `i`'s type and the `emit` that gave it, when a typed value
+    /// gave it (not its literals).
+    pub(super) fn typed(&self, i: usize) -> Option<(Rank, &Type)> {
+        match self.values.get(i)? {
+            Some((r, t)) if *r != LITERAL_RANK => Some((*r, t)),
+            _ => None,
+        }
+    }
+
+    /// The literals passed at position `i`, and where each `emit` stands.
+    pub(super) fn literals_at(&self, i: usize) -> impl Iterator<Item = (Rank, &Lit)> {
+        self.literals
+            .get(i)
+            .into_iter()
+            .flat_map(|m| m.iter().flat_map(|(r, ls)| ls.iter().map(|l| (*r, l))))
     }
 
     pub(super) fn types(&self) -> Vec<Option<Type>> {

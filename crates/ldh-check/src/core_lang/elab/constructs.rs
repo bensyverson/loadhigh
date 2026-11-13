@@ -385,7 +385,12 @@ impl<'a> Elab<'a, '_> {
                 }),
                 None => self.no_member(&t, &name, variant, at),
             },
+            // An optional `Dir` too (review rv50 F7): `is` tests a union.
             Type::Enum(_) | Type::Dir => {
+                let why = self.is_on_an_enum(origin, &name, subject.origin);
+                Val::unknown(origin, why)
+            }
+            Type::Optional(inner) if matches!(**inner, Type::Enum(_) | Type::Dir) => {
                 let why = self.is_on_an_enum(origin, &name, subject.origin);
                 Val::unknown(origin, why)
             }

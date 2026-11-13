@@ -17,7 +17,7 @@ use ldh_diag::Code;
 use ldh_ir::ast::Origin;
 
 use super::super::stmt::{Block, ItemBody, Program, StmtKind};
-use super::super::tree::Ident;
+use super::super::tree::{Expr, ExprKind, Ident};
 use super::infer_event_types::Rank;
 use super::walk::{Seen, walk};
 use super::{Elab, Reported};
@@ -101,6 +101,10 @@ impl<'a> Elab<'a, '_> {
         let dropped: Vec<String> = dropped.into_iter().map(str::to_owned).collect();
         for e in dropped {
             needy.remove(&e);
+            // Left untyped by an `emit` refused for another reason: that
+            // refusal's alone (04:30), so its binders read Unknown and its
+            // `emit`s check no value, unreported (review rv50 F2, F4).
+            self.untyped_events.insert(e);
         }
         if needy.is_empty() {
             return;
@@ -226,10 +230,12 @@ impl<'a> Elab<'a, '_> {
                         {
                             let values = args
                                 .iter()
-                                .map(|a| {
-                                    super::call_args::written_value(a)
-                                        .map_or("…", |v| self.text(v.origin))
-                                        .to_owned()
+                                .map(|a| match super::call_args::written_value(a) {
+                                    // The remedy casts the whole value
+                                    // (review rv50 F8).
+                                    Some(v) if loose(v) => format!("({})", self.text(v.origin)),
+                                    Some(v) => self.text(v.origin).to_owned(),
+                                    None => "…".to_owned(),
                                 })
                                 .collect();
                             out.entry(e.text.to_owned()).or_default().push(Emit {
@@ -261,6 +267,20 @@ impl<'a> Elab<'a, '_> {
         }
         Reported::issued()
     }
+}
+
+/// Whether `as T` written after `e` would bind tighter than `e`'s own
+/// operator, so the remedy's cast must parenthesize it.
+fn loose(e: &Expr<'_>) -> bool {
+    matches!(
+        e.kind,
+        ExprKind::Unary(..)
+            | ExprKind::Binary(..)
+            | ExprKind::Coalesce(..)
+            | ExprKind::Cast(..)
+            | ExprKind::Is { .. }
+            | ExprKind::If(..)
+    )
 }
 
 /// Per event of `needy` fed only through relays from handlers of events no
