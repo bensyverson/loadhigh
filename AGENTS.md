@@ -15,6 +15,13 @@ The toolchain is the Cargo workspace at the repo root, one crate per job under `
 
 Review baseline: 2026-11-09T00:00:00-06:00
 
+## Briefing builders
+
+Two local additions to delegation.md's briefing template (not overrides).
+
+- **Every builder's TASK carries this line:** "Before coding, list every place this rule must reach in both checkers, and what your change makes newly reachable; test each."
+- **Pass `effort: "higher"` to a builder whose rule spans both checkers or the whole language** (a typing rule, a scope rule, an inference); leave mechanical leaves (a table, a token read, a wording) at the default. Note each review round's finding count in the handoff, so the effect can be judged.
+
 <!-- agents:begin core@c84939 -->
 ## Working rules
 
