@@ -2887,3 +2887,6 @@
 {"v":1,"rep":"TExM6F","seq":2887,"ts":1794590892698,"actor":"claude","type":"labeled","task":"s47p8g","data":{"names":["reviewed"],"existing":[]}}
 {"v":1,"rep":"TExM6F","seq":2888,"ts":1794590892699,"actor":"claude","type":"labeled","task":"omQZhc","data":{"names":["reviewed"],"existing":[]}}
 {"v":1,"rep":"TExM6F","seq":2889,"ts":1794590892700,"actor":"claude","type":"labeled","task":"K0cXUh","data":{"names":["reviewed"],"existing":[]}}
+{"v":1,"rep":"TExM6F","seq":2890,"ts":1794591409162,"actor":"claude","type":"done","task":"a781Et","data":{"note":"Ruled by Ben 2026-11-13 (rulings ▸ Sixty-eighth round 1): (a), by identity whatever the tilesets. Build: un-ignore rv58 S1 in both checkers; 03 says so.","cascade":false,"was_status":"available"}}
+{"v":1,"rep":"TExM6F","seq":2891,"ts":1794591409189,"actor":"claude","type":"created","task":"6k8elG","data":{"short_id":"6k8elG","parent_id":"vSFOiF","title":"Build == on map handles across tilesets (Sixty-eighth round 1)","description":"Build rulings ▸ Sixty-eighth round 1: map handles compare with == and != whatever their tilesets (identity), in both checkers; un-ignore rv58_probes S1; 03 ▸ Asset handles says so.","sort_key":"V0000q"}}
+{"v":1,"rep":"TExM6F","seq":2892,"ts":1794591409197,"actor":"claude","type":"found_in_set","task":"6k8elG","data":{"task_id":"6k8elG","source_id":"a781Et"}}
