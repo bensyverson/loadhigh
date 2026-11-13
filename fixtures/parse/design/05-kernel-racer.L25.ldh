@@ -21,11 +21,11 @@ var view: racer.View = racer.View()
 
 raster curve scroll.x {
   lines 16..72: view.sky_x
-  lines 72..144: racer.SWAY[view.x_row + line] as! u8
+  lines 72..144: racer.SWAY[view.x_row + (line as u16)] as! u8
 }
 raster hills scroll.y {
   lines 16..72: view.sky_y
-  lines 72..144: racer.ROLL[view.y_row + line]
+  lines 72..144: racer.ROLL[view.y_row + (line as u16)]
 }
 
 actor Kart 32x16 sprite kart {

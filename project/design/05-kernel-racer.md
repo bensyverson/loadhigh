@@ -45,11 +45,11 @@ var view: racer.View = racer.View()
 
 raster curve scroll.x {
   lines 16..72: view.sky_x
-  lines 72..144: racer.SWAY[view.x_row + line] as! u8
+  lines 72..144: racer.SWAY[view.x_row + (line as u16)] as! u8
 }
 raster hills scroll.y {
   lines 16..72: view.sky_y
-  lines 72..144: racer.ROLL[view.y_row + line]
+  lines 72..144: racer.ROLL[view.y_row + (line as u16)]
 }
 
 actor Kart 32x16 sprite kart {
@@ -103,6 +103,10 @@ start Race
 
 > **Corrected 2026-11-10 (leaf `MtMvWz`).** The two `raster` lines stood as comments "until the parser has it"; the setting is now in 02 (Revision 28) and both checkers, and the scene checks with them.
 
+> **Revision 33 (2026-11-12, leaf `1Kvtb8`).** The bands read `racer.SWAY[view.x_row + line]` and `racer.ROLL[view.y_row + line]`, a `u16` meeting `line`, which is a `u8` (rulings ▸ Sixty-second round 2); under 04 §6's hard line two integer types that meet are refused (rulings ▸ Fifty-second round; the elaborator gives D-MIXED-TYPES, remedy `view.x_row + (line as u16)`), the rule Revision 32 applied to `line_of`. Each now widens `line` with a written `as u16`, which the band rule's list allows (▸ What a band expression may hold) and which today's checker also accepts; the values are the same. Found when ldh-std embedded the kernel as `std/racer.ldh` and this game was checked with `use std.racer` as written, rather than concatenated with the kernel (▸ Where it lands).
+
+> **Revision 34 (2026-11-12, the integrator, leaf `1Kvtb8`).** `c.pos = (mid - …, y - 15)` stored two `i16`s into a `v2`'s `px` components, which rulings ▸ Fifty-ninth round 2 refuses (an integer value never goes into an `fx` or `px` place implicitly; the elaborator gives D-TYPE-MISMATCH, remedy `as`); each component now casts with `as px`, and ▸ What the kernel leans on ▸ Tuples said "each converting exactly", which that ruling overturned. Today's checker accepted both forms.
+
 Every effect is visible where it happens. `&me`, `&run` and `&view` name the records that get written, `others` the pool that gets moved and placed, and the buttons are the author's: `drive` takes a `Controls` value, so the same step drives the player, an attract-mode driver (`racer.autopilot`) or a recorded lap. The bands read `view`, a `var`, because a band is a top-level item and a scene's fields are not in its scope.
 
 ## Raster bands, in full
@@ -135,7 +139,7 @@ Why this is general and not the racer's alone: any scene that wobbles a picture 
 
 ### What a band expression may hold
 
-04 §7 says "`line` only as an index", with `road[line]` and `sin(line + t, 32)` as its examples, and S4's corpus has `WAVE[(line +% t) & 31]`. The racer's bands are `racer.SWAY[view.x_row + line]`: the table is long, and a variable picks the 72 entries in use, so a curve needs no multiply per line. That form is inside the rule as written. Stated exactly, so the checker and the fill agree:
+04 §7 says "`line` only as an index", with `road[line]` and `sin(line + t, 32)` as its examples, and S4's corpus has `WAVE[(line +% t) & 31]`. The racer's bands are `racer.SWAY[view.x_row + (line as u16)]`: the table is long, and a variable picks the 72 entries in use, so a curve needs no multiply per line. That form is inside the rule as written. Stated exactly, so the checker and the fill agree:
 
 - A band expression is built from literals, top-level `let`s, `var`s, `as`, `+`, `-`, the bitwise operators, `if`, indexing and `sin`.
 - `line` appears only inside an index or as `sin`'s first argument, where it may be added to, subtracted from and masked. An index may itself hold an index (`SHADE[STEP[line] + n]`).
@@ -311,7 +315,7 @@ proc show(cars: pool Rival, v: View) {       // place each rival on the road, or
       let row = ROW_OF[g as u8]
       let y = line_of(row, v.tilt)
       let mid = road_mid(v, y) + div64((c.lane as i16) * ((row as i16) + 1))
-      c.pos = (mid - ((WIDTH[size(row)] / 2) as i16), y - 15)
+      c.pos = ((mid - ((WIDTH[size(row)] / 2) as i16)) as px, (y - 15) as px)
       c.visible = true
     }
   }
@@ -439,7 +443,7 @@ The recipes need no library code, which is why the module is small; `ldh help ra
   > **Revision 32 (2026-11-11, rulings ▸ Fifty-second round 1 to 4, question 384, leaf `ajGZFM`):** the kernel's blocks follow the hard line. `drive` read `k.steer * pad.steer` and `car.speed * bend * k.drift`, `look` `speed * v.bend * SKY_DRIFT`, `bump` `abs(c.lane - car.lane)`, `car_x` `lane + CENTER - (wide / 2)` and `wave_at` `amp * sin(…)`, each an integer meeting fixed point, now a written cast; `line_of` added a `u8` row to a `u16` uncast; and `sway_at` and `bow_at` took bend × far² in `i16` operands, which the old rows widened to `i32` and the hard line would overflow. This bullet said "Every `*` on integers widens" and that `i - 72` "is an `i32` by the unsigned-minus rule", and the one above that `fx × i8` is an `fx`. Each rewritten line checks clean under the old rows too, with the same values. The S4 corpus's water line, quoted three times in this part, now reads `WAVE[(line +% t) & 31]`: a `u8` frame count past 255 would stop the interpreter under a plain `+`.
 - *Wrapping on purpose.* A scroll value is a `u8` that wraps round the 256-pixel background, so the negative ones are narrowed with `as!`: `SWAY[…] as! u8` in the band, `(v.sky as i16) as! u8`, `pitch as! u8` and `roll_at`'s result.
 - *Floors.* `div64` is a `fn` whose body is one shift, the accepted spelling of a floor division (rulings ▸ Twelfth round 10). `pitch_of` and `line_of` shift left, which no warning covers.
-- *Tuples.* `c.pos = (mid - …, y - 15)` builds a `v2` from two `i16`s, each converting exactly.
+- *Tuples.* `c.pos = ((mid - …) as px, (y - 15) as px)` builds a `v2` from two `i16`s, each cast to `px` (Revision 34).
 - *The implicit `if`.* `size` returns an `if` expression; its literals take the result's `u8`.
 - *Order in the tick.* The scene runs before its actors (04 §3), so `cruise` and `show` have moved and placed a rival before the rival's own `every frame` picks its frame from the same `gap`. The player's kind reads `Race.me.lane`, a scene field named from outside its scene, which is legal while that scene is current (03 ▸ Naming a scene's field).
 - *No task.* Nothing here waits, so [open question 66](11-open-questions.md) (is a task's argument copied) touches nothing in this kernel.
@@ -521,7 +525,7 @@ Each row is for the integrator, and waits on the question named.
 | 08 | D-RASTER-TARGET-TWICE: `scene Race names two bands for scroll.x (curve at :40, sway at :41)`, remedy `keep one, or merge their lines into one band`. D-BAND-NOT-TABLE's text gains "or calls a fn with `line`" | 70 |
 | 10 ▸ S4 | G47 retired by frames and question 71; G50 by question 69; G51 already ruled | 69, 71 |
 | `ldh help raster` | the four recipes of `std.bands`; a line on the cost of each kind of stretch | none |
-| `ldh-std` | `std/racer.ldh` and `std/bands.ldh`, from the blocks above | 69 for the tables |
+| `ldh-std` | `std/racer.ldh` and `std/bands.ldh`, from the blocks above | 69 for the tables; *`std/racer.ldh` applied 2026-11-12 (leaf `1Kvtb8`): the five blocks of ▸ The kernel before `std.bands`, byte for byte (`crates/ldh-std/tests/it/design_blocks.rs`); `std.bands` waits on `sin`'s second argument (05 ▸ Math tables, Revision 38)* |
 
 ### Gaps these bodies hit
 

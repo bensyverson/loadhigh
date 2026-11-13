@@ -71,7 +71,7 @@ const KNOWN: &[(&str, &str)] = &[
     // `sin(x, 32)`: a second argument no part designs (05 ▸ Math tables,
     // Revision 38).
     (
-        "05-kernel-racer.L408.ldh",
+        "05-kernel-racer.L412.ldh",
         "the built-in sin with these arguments",
     ),
     // `save(0)` and `restore(0)`: the save slot's type is undecided
@@ -79,6 +79,12 @@ const KNOWN: &[(&str, &str)] = &[
     (
         "05-kernel-sequencer.L115.ldh",
         "the built-in save with these arguments",
+    ),
+    // std.racer, embedded (leaf 1Kvtb8): its steps' `pool Rival`
+    // parameters reach the game untyped, and the game calls `blit`.
+    (
+        "05-kernel-racer.L25.ldh",
+        "no type for parameter cars of racer.bump",
     ),
     // A font no declaration names, which today's checker accepts
     // (rulings ▸ Sixty-fourth round 2: refused).
@@ -223,6 +229,7 @@ const REASON_COUNTS: &[(&str, usize)] = &[
     ("sokoban.ldh", 24),
     ("05-kernel-sequencer.L115.ldh", 3),
     ("blocks.ldh", 30),
+    ("05-kernel-racer.L25.ldh", 7),
     ("round3-blocks.ldh", 49),
     ("rpg.ldh", 29),
     ("topdown.ldh", 18),

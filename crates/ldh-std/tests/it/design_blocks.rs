@@ -2,7 +2,9 @@
 //! for byte: `std/sound.ldh` is the `ldh` blocks under 05-kernel-sequencer.md
 //! ▸ The module, `std.sound`, `std/sequencer.ldh` those under ▸ The kernel,
 //! `std.sequencer`, and `std/grid.ldh` those under 05-runtime-kernels.md ▸
-//! `std.grid` ▸ The bodies, each joined by one blank line. Editing either
+//! `std.grid` ▸ The bodies, and `std/racer.ldh` those under
+//! 05-kernel-racer.md ▸ The kernel before its `std.bands` paragraph, each
+//! joined by one blank line. Editing either
 //! side alone fails here, so the part and the embedded source cannot drift.
 //!
 //! The parts are read with `include_str!`, at compile time, so the test does
@@ -12,6 +14,7 @@ use ldh_std::Module;
 
 const SEQUENCER: &str = include_str!("../../../../project/design/05-kernel-sequencer.md");
 const KERNELS: &str = include_str!("../../../../project/design/05-runtime-kernels.md");
+const RACER: &str = include_str!("../../../../project/design/05-kernel-racer.md");
 
 /// A Markdown heading's level, its count of leading `#`s; 0 for a line
 /// that is not a heading.
@@ -28,6 +31,12 @@ fn level(line: &str) -> usize {
 /// found after the one before it, up to the next heading of the same level
 /// or higher, joined by one blank line.
 fn blocks_under(part: &str, headings: &[&str]) -> String {
+    blocks_until(part, headings, None)
+}
+
+/// [`blocks_under`]'s blocks, ending also at the first line outside a block
+/// that starts with `until`, when one is given.
+fn blocks_until(part: &str, headings: &[&str], until: Option<&str>) -> String {
     let mut at = 0;
     for heading in headings {
         let found = part[at..]
@@ -41,6 +50,7 @@ fn blocks_under(part: &str, headings: &[&str]) -> String {
     for line in part[at..].lines() {
         match current.as_mut() {
             None if (1..=last).contains(&level(line)) => break,
+            None if until.is_some_and(|u| line.starts_with(u)) => break,
             None if line == "```ldh" => current = Some(String::new()),
             None => {}
             Some(_) if line == "```" => blocks.push(current.take().unwrap()),
@@ -87,4 +97,19 @@ fn a_section_ends_at_the_next_heading_of_its_level_or_higher() {
     assert_eq!(blocks_under(part, &["## A"]), "a\n\nb\n");
     assert_eq!(blocks_under(part, &["## A", "### A1"]), "b\n");
     assert_eq!(blocks_under(part, &["## B"]), "c\n");
+}
+
+#[test]
+fn std_racer_is_the_kernels_blocks_before_std_bands() {
+    assert_eq!(
+        Module::Racer.source(),
+        blocks_until(RACER, &["## The kernel"], Some("**`std.bands`**"))
+    );
+}
+
+#[test]
+fn a_section_may_end_at_a_line_that_starts_a_given_text() {
+    let part = "\n## A\n```ldh\na\n```\nStop here.\n```ldh\nb\n```\n## B\n";
+    assert_eq!(blocks_until(part, &["## A"], Some("Stop")), "a\n");
+    assert_eq!(blocks_until(part, &["## A"], None), "a\n\nb\n");
 }

@@ -11,6 +11,7 @@ fn a_use_path_finds_its_module_and_no_other() {
     assert_eq!(Module::from_path("std.sound"), Some(Module::Sound));
     assert_eq!(Module::from_path("std.sequencer"), Some(Module::Sequencer));
     assert_eq!(Module::from_path("std.grid"), Some(Module::Grid));
+    assert_eq!(Module::from_path("std.racer"), Some(Module::Racer));
     assert_eq!(Module::from_path("std.topdown"), None);
     assert_eq!(Module::from_path("platformer"), None);
     assert_eq!(Module::from_path("grid"), None);
@@ -50,6 +51,29 @@ fn the_grid_source_declares_its_protocols_and_cell() {
     ] {
         assert!(src.contains(item), "no `{item}`");
     }
+}
+
+#[test]
+fn the_racer_source_declares_its_tables_records_and_steps() {
+    let src = Module::Racer.source();
+    for item in [
+        "let SWAY: i8[1296]",
+        "let ROLL: u8[5256]",
+        "record Segment {",
+        "record Tune {",
+        "record View {",
+        "protocol Rival {",
+        "proc drive(",
+        "proc travel(",
+        "proc show(cars: pool Rival",
+        "fn place(",
+        "fn row_at(",
+    ] {
+        assert!(src.contains(item), "no `{item}`");
+    }
+    // std.bands' entries are a module of their own (05-kernel-racer ▸ The
+    // kernel, after the racer's blocks), not racer's.
+    assert!(!src.contains("fn wave_at("));
 }
 
 #[test]

@@ -180,6 +180,7 @@ mod sixty_sixth_round;
 mod sound;
 mod std_imports;
 mod std_modules;
+mod std_racer;
 mod stored_templates;
 mod task_copies;
 mod thirty_ninth_round;

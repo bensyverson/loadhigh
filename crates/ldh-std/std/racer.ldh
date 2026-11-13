@@ -1,0 +1,182 @@
+let SWAY: i8[1296]  = [for i in 0..1296: sway_at(i)]     // scroll.x by bend and line: 72 unused, then 17 × 72
+let ROLL: u8[5256]  = [for i in 0..5256: roll_at(i)]     // scroll.y by hill, phase and line: 72 unused, then 9 × 8 × 72
+let ROW_OF: u8[256] = [for i in 0..256: row_at(i)]       // the road row of a car `gap` units ahead
+let LINE: u8[576]   = [for i in 0..576: line_at(i)]      // the screen line of a road row, by hill: 9 × 64
+
+// std.racer. Distances along the road are in units (px); a lane is in pixels on the road's nearest row.
+let CENTER: i16 = 80                         // the road's middle on screen, on its nearest row
+let HORIZON: i16 = 80                        // the horizon's screen line on flat ground
+let FAR: i16 = 255                           // rivals farther ahead than this are not drawn
+let ROAD_HALF: px = 64                       // half the road's width on its nearest row
+let LANE_MAX: px = 72                        // how far a car may leave the middle
+let CAR_LEN: px = 8                          // a car's length in units
+let CAR_WIDE: px = 24                        // two cars this close across are in each other's way
+let EASE: u8 = 3                             // ticks skipped between steps of the shown curve and hill
+let SKY_DRIFT: fx = 0.015625                 // sky pixels per unit of speed × bend: a quarter of Tune.drift
+let WIDTH: u8[4] = [32, 16, 8, 4]            // the art's width at each size, left-aligned in its frame
+
+record Segment { length: u16, curve: i8 = 0, hill: i8 = 0, gate: bool = false }
+record Tune {
+  top: fx = 4, accel: fx = 0.05078125, coast: fx = 0.01953125,   // units a tick; 13/256 and 5/256 a tick
+  brake: fx = 0.125, steer: fx = 1,          // per tick; lane pixels a tick
+  drift: fx = 0.0625, rough: fx = 1,         // lane pixels per unit of speed × bend; the cap off the road
+}
+record Controls { gas: bool = false, brake: bool = false, steer: i8 = 0 }
+record Car { speed: fx = 0, lane: px = 0, off: bool = false }
+record Run { seg: u8 = 0, into: px = 0, lap: u8 = 0, odo: fx = 0 }
+record Passed { gate: bool = false, lap: bool = false }
+record View {
+  bend: i8 = 0, tilt: i8 = 0, hold: u8 = 0,  // the curve shown, -8 to 8; the hill shown, -4 to 4
+  sky: px = 0,
+  sky_x: u8 = 0, sky_y: u8 = 0,              // what the bands read above the road
+  x_row: u16 = 576, y_row: u16 = 2304,       // where this bend, and this hill and phase, start in SWAY and ROLL
+}
+protocol Rival { gap: px, lane: i8, pace: fx }   // units ahead of the player; lane; units a tick
+
+// ---- every tick -------------------------------------------------------------------
+
+proc drive(inout car: Car, k: Tune, pad: Controls, bend: i8) {
+  if pad.brake {
+    car.speed = max(car.speed - k.brake, 0)
+  } else if pad.gas {
+    car.speed = min(car.speed + k.accel, k.top)
+  } else {
+    car.speed = max(car.speed - k.coast, 0)
+  }
+  car.lane += k.steer * (pad.steer as fx)
+  car.lane -= car.speed * (bend as fx) * k.drift   // a curve pushes the car outward
+  car.lane = clamp(car.lane, -LANE_MAX, LANE_MAX)
+  car.off = abs(car.lane) > ROAD_HALF
+  if car.off { car.speed = min(car.speed, k.rough) }
+}
+
+proc travel(inout run: Run, s: Segment, count: u8, speed: fx) -> Passed {
+  var p = Passed()
+  run.odo += speed                           // the stripes' place, round a 64-unit pair
+  if run.odo >= 64 { run.odo -= 64 }
+  run.into += speed
+  if run.into < (s.length as px) { return p }
+  run.into -= s.length as px
+  p.gate = s.gate                            // the segment just finished ended at a checkpoint
+  run.seg += 1
+  if run.seg == count {
+    run.seg = 0
+    run.lap +|= 1
+    p.lap = true
+  }
+  return p
+}
+
+proc look(inout v: View, s: Segment, odo: fx, speed: fx) {
+  if v.hold > 0 {
+    v.hold -= 1
+  } else {
+    v.hold = EASE
+    v.bend += sign(s.curve - v.bend)         // one step toward the segment's curve and hill
+    v.tilt += sign(s.hill - v.tilt)
+  }
+  v.sky += speed * (v.bend as fx) * SKY_DRIFT
+  v.sky_x = (v.sky as i16) as! u8
+  v.sky_y = pitch_of(v.tilt) as! u8
+  v.x_row = sway_row(v.bend)
+  v.y_row = roll_row(v.tilt, (odo as u8) >> 3)
+}
+
+proc cruise(cars: pool Rival, speed: fx) {   // each rival gains or loses ground on the player
+  for c in cars { c.gap += c.pace - speed }
+}
+
+proc show(cars: pool Rival, v: View) {       // place each rival on the road, or hide it
+  for c in cars {
+    let g = c.gap as i16
+    if g < 0 || g > FAR {
+      c.visible = false
+    } else {
+      let row = ROW_OF[g as u8]
+      let y = line_of(row, v.tilt)
+      let mid = road_mid(v, y) + div64((c.lane as i16) * ((row as i16) + 1))
+      c.pos = ((mid - ((WIDTH[size(row)] / 2) as i16)) as px, (y - 15) as px)
+      c.visible = true
+    }
+  }
+}
+
+proc bump(inout car: Car, cars: pool Rival) -> bool {   // true when the player ran into a rival's back
+  var hit = false
+  for c in cars {
+    if c.gap > 0 && c.gap < CAR_LEN && abs((c.lane as px) - car.lane) < CAR_WIDE {
+      car.speed = min(car.speed, c.pace * 0.5)
+      c.gap = CAR_LEN                        // the rival stays a car's length ahead
+      hit = true
+    }
+  }
+  return hit
+}
+
+// ---- reads ------------------------------------------------------------------------
+
+fn place(cars: pool Rival) -> u8 {           // the player's place: 1 for the lead
+  var n: u8 = 1
+  for c in cars {
+    if c.gap > 0 { n += 1 }
+  }
+  return n
+}
+
+fn autopilot(car: Car, bend: i8) -> Controls {   // a driver for attract mode: holds the middle, lifts in hard curves
+  let hard = abs(bend) >= 6 && car.speed > 3
+  return Controls(gas: !hard, brake: false, steer: -sign(car.lane))
+}
+
+fn car_x(lane: px, wide: u8) -> px { return lane + (CENTER as px) - ((wide / 2) as px) }   // pos.x for the player's sprite
+
+fn size(row: u8) -> u8 {                     // 0 the nearest size … 3 a dot
+  return if row >= 47 { 0 } else if row >= 23 { 1 } else if row >= 11 { 2 } else { 3 }
+}
+
+fn row_of(gap: px) -> u8 { return ROW_OF[clamp(gap as i16, 0, FAR) as u8] }
+
+fn line_of(row: u8, tilt: i8) -> i16 {       // the screen line a road row is drawn on
+  return LINE[((((tilt as i16) + 4) << 6) as u16) + (row as u16)] as i16
+}
+
+fn road_mid(v: View, y: i16) -> i16 {        // the road's middle on screen line y, 72 to 143
+  return CENTER - (SWAY[v.x_row + (y as u16)] as i16)
+}
+
+fn pitch_of(tilt: i8) -> i16 { return (tilt as i16) << 1 }               // screen lines the horizon rises
+fn sway_row(bend: i8) -> u16 { return (((bend as i16) + 8) * 72) as u16 }
+fn roll_row(tilt: i8, phase: u8) -> u16 { return ((((tilt as i16) + 4) * 8 + (phase as i16)) * 72) as u16 }
+fn div64(n: i16) -> i16 { return n >> 6 }                                // floor(n / 64), negatives too
+
+// ---- the tables' entries, evaluated at compile time ---------------------------------
+
+fn sway_at(i: u16) -> i8 {                   // the scroll that puts the road bend × far² / 512 px to the right
+  if i < 72 { return 0 }
+  let j = i - 72
+  let bend = ((j / 72) as i32) - 8
+  let far = 71 - ((j % 72) as i32)           // lines up from the bottom of the screen
+  return (-bend * far * far / 512) as i8
+}
+
+fn roll_at(i: u16) -> u8 {                   // the picture row shown on a line, less the line
+  if i < 72 { return 0 }
+  let j = i - 72
+  let pitch = (((j / 576) as i16) - 4) << 1
+  let phase = ((j / 72) % 8) as i16
+  let y = 72 + ((j % 72) as i16)
+  let top = HORIZON - pitch                  // the horizon's line under this hill
+  if y < top { return pitch as! u8 }         // above it: the haze, moved with the sky
+  let row = (y - top) * 64 / (64 + pitch)    // 0 at the horizon to 63 under the car
+  let dark = ((ahead_of(row as i16) + phase * 8) / 32) & 1
+  return (HORIZON + row + dark * 64 - y) as! u8
+}
+
+fn line_at(i: u16) -> u8 {                   // the first line that shows road row i % 64 under hill i / 64
+  let pitch = (((i / 64) as i16) - 4) << 1
+  let row = (i % 64) as i16
+  return min(HORIZON - pitch + (row * (64 + pitch) + 63) / 64, 143) as u8
+}
+
+fn ahead_of(row: i16) -> i16 { return 1024 / (row + 1) - 16 }            // road units from the car to a row
+fn row_at(gap: u16) -> u8 { return (1024 / (gap + 16) - 1) as u8 }       // and back: 63 at 0, 2 at 255

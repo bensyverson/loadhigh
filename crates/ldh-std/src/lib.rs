@@ -27,15 +27,19 @@ pub enum Module {
     Sequencer,
     /// `std.grid`, cell maps and grid moves: 05 ▸ `std.grid` ▸ The bodies.
     Grid,
+    /// `std.racer`, the pseudo-3D racer's road, view and driving:
+    /// 05-kernel-racer.md ▸ The kernel.
+    Racer,
 }
 
 impl Module {
     /// Every embedded module, in a fixed order.
-    pub const ALL: [Module; 4] = [
+    pub const ALL: [Module; 5] = [
         Module::Platformer,
         Module::Sound,
         Module::Sequencer,
         Module::Grid,
+        Module::Racer,
     ];
 
     /// The dotted path a `use` names, as `std.platformer`.
@@ -45,6 +49,7 @@ impl Module {
             Module::Sound => "std.sound",
             Module::Sequencer => "std.sequencer",
             Module::Grid => "std.grid",
+            Module::Racer => "std.racer",
         }
     }
 
@@ -56,6 +61,7 @@ impl Module {
             Module::Sound => "sound",
             Module::Sequencer => "sequencer",
             Module::Grid => "grid",
+            Module::Racer => "racer",
         }
     }
 
@@ -66,6 +72,7 @@ impl Module {
             Module::Sound => "std/sound.ldh",
             Module::Sequencer => "std/sequencer.ldh",
             Module::Grid => "std/grid.ldh",
+            Module::Racer => "std/racer.ldh",
         }
     }
 
@@ -78,6 +85,7 @@ impl Module {
             Module::Sound => include_str!("../std/sound.ldh"),
             Module::Sequencer => include_str!("../std/sequencer.ldh"),
             Module::Grid => include_str!("../std/grid.ldh"),
+            Module::Racer => include_str!("../std/racer.ldh"),
         }
     }
 
