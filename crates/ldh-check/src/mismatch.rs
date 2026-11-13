@@ -2,7 +2,7 @@
 //! kind of type where another is expected, in an assignment or an argument.
 //! Numbers among themselves are D-NARROWING's and D-MIXED-WIDTH's, and an
 //! optional where a reference is wanted is D-OPTIONAL-UNCHECKED's (the flow
-//! walk's for a name, chain_misuse.rs ▸ optional_reference_escapes for a
+//! walk's for a name, optional_escapes.rs ▸ optional_reference_escapes for a
 //! pool subscript or a chain), so neither is a mismatch here; an Unknown
 //! side never is (03 ▸ Inference, rule 4). The
 //! fix is attached only where `as` keeps every value (08 ▸ Style guide 5).
@@ -46,6 +46,11 @@ impl<'a> Checker<'a, '_> {
             (Unknown, _) | (_, Unknown) | (Unit, _) | (_, Unit) => None,
             (Optional(w), Optional(g)) => self.mismatch(w, g),
             (Optional(w), g) => self.mismatch(w, g),
+            // An optional reference of another kind than the one expected
+            // is that mismatch; of the same kind it is D-OPTIONAL-UNCHECKED
+            // (optional_escapes.rs ▸ optional_reference_escapes; rulings ▸
+            // Seventy-eighth round 2), as the elaborator reads it.
+            (Kind(_) | Protocol(_), Optional(g)) if g.is_actor_ref() => self.mismatch(want, g),
             (_, Optional(_)) => None,
             // A typed index is made by a literal in range (checked by
             // check_value), a binder or a cast, never by another index or

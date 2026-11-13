@@ -56,19 +56,13 @@ fn unchecked(body: &str) -> Vec<String> {
 }
 
 /// [`unchecked`] of `body`, which assigns or lends a name a `guard let`
-/// unwrapped: today's checker ends the unwrapping there, and in shadow mode
-/// the elaborator, which binds an unwrapped name as a `let` (elab/
-/// binders.rs ▸ narrow), refuses the write as D-LET-REASSIGNED too.
-/// Whether such a write is legal is open (leaf `HiNeS6`'s report).
+/// unwrapped: a `let` (rulings ▸ Seventy-eighth round 1), so both checkers
+/// refuse the write as D-LET-REASSIGNED, and the write ends no unwrapping.
 fn unchecked_after_a_write(body: &str) -> Vec<String> {
     let (lets, rest): (Vec<String>, Vec<String>) = report(body)
         .into_iter()
         .partition(|d| d.starts_with("D-LET-REASSIGNED"));
-    assert_eq!(
-        !lets.is_empty(),
-        super::shadow::CORE_TYPING,
-        "{lets:#?}\n{body}"
-    );
+    assert!(!lets.is_empty(), "{body}");
     unchecked_of(rest, body)
 }
 
@@ -247,11 +241,25 @@ fn an_unwrapping_from_before_a_loop_holds_in_a_body_that_keeps_it() {
 
 /// The body's assignment ends the unwrapping, so the second iteration
 /// enters with `d` unwrapped no more.
+/// An unwrapped name assigned late in a loop's body is refused there
+/// (rulings ▸ Seventy-eighth round 1), and the loop's top keeps it
+/// unwrapped: one mistake, one error. A `var` assigned so still ends a
+/// narrowing at the top ([`an_assignment_of_a_var_late_in_a_loop_body_unnarrows_its_top`]).
 #[test]
-fn an_assignment_late_in_a_loop_body_unnarrows_its_top() {
+fn an_unwrapped_name_assigned_late_in_a_loop_body_is_refused_alone() {
     assert_eq!(
         unchecked_after_a_write(
             "proc p(b: Ball?, c: Ball?) {\n  var d: Ball? = b\n  guard let d else { return }\n  repeat 3 {\n    d.vx = 1\n    d = c\n  }\n}\n"
+        ),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn an_assignment_of_a_var_late_in_a_loop_body_unnarrows_its_top() {
+    assert_eq!(
+        unchecked(
+            "proc p(b: Ball?, c: Ball?) {\n  if let b {\n    var d = b\n    repeat 3 {\n      d.vx = 1\n      d = c\n    }\n  }\n}\n"
         ),
         [":5 d"]
     );
@@ -335,21 +343,36 @@ fn an_assignment_of_a_tested_name_no_longer_narrows() {
     );
 }
 
+/// Rulings ▸ Seventy-eighth round 1: an unwrapped name is a `let`, so
+/// assigning it is D-LET-REASSIGNED, and ends no unwrapping (today's
+/// checker ended it, and the later use was a second error).
 #[test]
-fn an_assignment_ends_an_unwrapping() {
+fn assigning_an_unwrapped_name_is_refused_and_ends_nothing() {
     assert_eq!(
         unchecked_after_a_write(
             "proc p(s: Ball, c: Ball?) {\n  var t: Ball? = s\n  guard let t else { return }\n  t.vx = 1\n  t = c\n  t.vx = 2\n}\n"
         ),
-        [":6 t"]
+        Vec::<String>::new()
     );
 }
 
 #[test]
-fn lending_a_name_to_an_inout_ends_its_unwrapping() {
+fn lending_an_unwrapped_name_to_an_inout_is_refused_and_ends_nothing() {
     assert_eq!(
         unchecked_after_a_write(
             "proc q(inout t: Ball?) { }\nproc p(s: Ball) {\n  var t: Ball? = s\n  guard let t else { return }\n  q(&t)\n  t.vx = 1\n}\n"
+        ),
+        Vec::<String>::new()
+    );
+}
+
+/// A `var` a narrowed value initialized is no `let`: assigning it is legal
+/// and ends its narrowing.
+#[test]
+fn an_assignment_of_a_var_ends_its_narrowing() {
+    assert_eq!(
+        unchecked(
+            "proc p(c: Ball?, e: Ball?) {\n  if let c {\n    var t = c\n    t.vx = 1\n    t = e\n    t.vx = 2\n  }\n}\n"
         ),
         [":6 t"]
     );

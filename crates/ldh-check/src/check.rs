@@ -21,6 +21,11 @@ pub(crate) struct Output {
     pub resolutions: HashMap<NodeKey, Resolution>,
     /// Calls refused for overlapping arguments (exclusivity.rs).
     pub exclusive_calls: HashSet<NodeKey>,
+    /// Each named optional reference passed or stored where a plain
+    /// reference is expected (optional_escapes.rs ▸ optional_reference_escapes),
+    /// for the flow walk, which knows where it is unwrapped (rulings ▸
+    /// Seventy-eighth round 2).
+    pub optional_passed: HashSet<NodeKey>,
     /// D-VOICES-UNDECLARED at the first call that plays a voice, reported
     /// only if no scene declares `voices` (voices.rs).
     pub first_voice_call: Option<Diagnostic>,
@@ -116,6 +121,14 @@ pub(crate) struct Checker<'a, 's> {
     /// The element type of each `any`/`all` predicate being typed, the
     /// innermost last: what `it` names there (03 ▸ Protocols; args.rs).
     pub it_elems: Vec<Ty>,
+    /// The words of the item a remedy's binder was last made fresh in
+    /// (optional_remedy.rs ▸ ItemWords).
+    pub taken: crate::optional_remedy::ItemWords<'a>,
+    /// Each name a `let` clause unwrapped in a scope open here, by that
+    /// scope's depth, with the clause's form (`if let`, `guard let`): a
+    /// `let`, which may be read and written through but not reassigned
+    /// (rulings ▸ Seventy-eighth round 1; write.rs).
+    pub unwrapped: Vec<(usize, &'a str, &'static str)>,
 }
 
 impl<'a, 's> Checker<'a, 's> {
@@ -147,6 +160,8 @@ impl<'a, 's> Checker<'a, 's> {
             quiet_payload: None,
             literal_writes: None,
             it_elems: Vec::new(),
+            taken: Default::default(),
+            unwrapped: Vec::new(),
         }
     }
 
@@ -199,6 +214,7 @@ impl<'a, 's> Checker<'a, 's> {
     pub fn reset_scopes(&mut self) {
         self.scopes.clear();
         self.scope_names.clear();
+        self.unwrapped.clear();
         self.push();
     }
 
@@ -210,6 +226,8 @@ impl<'a, 's> Checker<'a, 's> {
     pub fn pop(&mut self) {
         self.scopes.pop();
         self.scope_names.pop();
+        let depth = self.scopes.len();
+        self.unwrapped.retain(|(d, ..)| *d <= depth);
     }
 
     pub fn local(&self, name: &str) -> Option<&Local> {
@@ -218,6 +236,16 @@ impl<'a, 's> Checker<'a, 's> {
             .zip(&self.scope_names)
             .rev()
             .find_map(|(scope, names)| names.get(name).map(|&i| &scope[i].1))
+    }
+
+    /// How many scopes are open down to the one that binds the local
+    /// `name` means here.
+    pub fn local_depth(&self, name: &str) -> Option<usize> {
+        let i = self
+            .scope_names
+            .iter()
+            .rposition(|names| names.contains_key(name))?;
+        Some(i + 1)
     }
 
     /// The local `name` means here, to change, found as [`Self::local`]
@@ -488,6 +516,11 @@ impl<'a, 's> Checker<'a, 's> {
         }
         if kind == StmtKind::Test && self.test_set(n) {
             return;
+        }
+        if kind == StmtKind::Kill
+            && let Some(target) = n.children().find_map(Expr::cast)
+        {
+            self.killed_nones(target);
         }
         match kind {
             StmtKind::Anim => self.anim_stmt(n),

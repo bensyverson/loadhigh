@@ -144,7 +144,7 @@ impl<'a> Elab<'a, '_> {
     pub(super) fn narrow(&mut self, res: Res, name: &str, ty: Type, origin: Origin) -> Binder {
         let s = self.fresh_slot();
         let b = self.declare(s, Some(name), ty.clone(), Mutability::Let, origin);
-        self.frame.narrowed.push((res, b.slot, ty));
+        self.frame.narrowed.push((res, b.slot, ty, origin));
         b
     }
 
@@ -160,6 +160,16 @@ impl<'a> Elab<'a, '_> {
             .iter()
             .rev()
             .find(|(r, ..)| *r == res)
-            .map(|(_, s, t)| (*s, t.clone()))
+            .map(|(_, s, t, _)| (*s, t.clone()))
+    }
+
+    /// Where the clause that narrowed the binding `res` names names it.
+    pub(super) fn narrowed_at(&self, res: Res) -> Option<Origin> {
+        self.frame
+            .narrowed
+            .iter()
+            .rev()
+            .find(|(r, ..)| *r == res)
+            .map(|(.., o)| *o)
     }
 }

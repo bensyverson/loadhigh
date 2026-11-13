@@ -121,18 +121,11 @@ impl<'a> Elab<'a, '_> {
             }
             (Type::Optional(g), w) if self.reference_into(g, w) || **g == *w => {
                 // Never unwrapped here: `if let` and `guard let` bind a plain
-                // reference (rulings ▸ Seventy-sixth round 1). Today's
-                // checker judges a named optional passed or stored so not
-                // at all (a pool's subscript and a chain are
-                // chain_misuse.rs ▸ optional_reference_escapes'), so the
-                // refusal waits on a ruling; a defect keeps the typed AST
-                // from a program today's checker accepts.
-                let why = self.defect(
-                    e.origin,
-                    "an optional reference where a plain one is expected: today's checker does \
-                     not judge it"
-                        .to_owned(),
-                );
+                // reference (rulings ▸ Seventy-sixth round 1), so an
+                // optional passed or stored where a plain reference is
+                // expected may be none (Seventy-eighth round 2).
+                let r = (**g).clone();
+                let why = self.unchecked_passed(&e, &r);
                 Val::unknown(e.origin, why)
             }
             _ => self.refused(e, Expected::Type(t), site),

@@ -192,6 +192,7 @@ impl<'a> Checker<'a, '_> {
                 _ => Resolution::Local,
             };
             let ty = l.ty.clone();
+            self.note_unwrapped(name.text, decl);
             self.out.expr_types.insert(key, ty.clone());
             self.out.resolutions.insert(key, r);
             // A reference is the flow walk's to judge (optional_never.rs).
@@ -223,6 +224,51 @@ impl<'a> Checker<'a, '_> {
             name.token.end(),
             &[("name", name.text), ("what", what), ("example", &example)],
         );
+    }
+
+    /// Notes that a `let` clause of form `decl` unwrapped the local
+    /// `name` in the current scope: a `let` there (rulings ▸ Seventy-eighth
+    /// round 1; write.rs ▸ place).
+    fn note_unwrapped(&mut self, name: &'a str, decl: &str) {
+        let form = if decl == "guard let" {
+            "guard let"
+        } else {
+            "if let"
+        };
+        self.unwrapped.push((self.scopes.len(), name, form));
+    }
+
+    /// The form of the `let` clause (`if let`, `guard let`) that unwrapped
+    /// the local `name` means here, in a scope still open; None where none
+    /// did, or a local declared inside that scope hides the one it did.
+    pub fn unwrapped_by(&self, name: &str) -> Option<&'static str> {
+        let depth = self.local_depth(name)?;
+        self.unwrapped
+            .iter()
+            .rev()
+            .find(|(d, n, _)| *n == name && *d >= depth)
+            .map(|(.., form)| *form)
+    }
+
+    /// D-LET-REASSIGNED at place `at`, which assigns `name`, a name an `if
+    /// let` or `guard let` unwrapped: a `let` (rulings ▸ Seventy-eighth
+    /// round 1), worded as the elaborator words it (elab/place_base.rs).
+    #[inline(never)]
+    pub(crate) fn unwrapped_reassigned(&mut self, at: ldh_syntax::ast::Node<'a>, name: &str) {
+        if crate::shadow::ON {
+            return;
+        }
+        let guard = self.unwrapped_by(name) == Some("guard let");
+        let binder = self
+            .taken
+            .at(self.parse, self.file, at.range().0)
+            .fresh(crate::optional_remedy::rebind_name(name));
+        let remedy = crate::optional_remedy::unwrapped_reassigned(name, guard, &binder);
+        let (start, end) = at.range();
+        let d = self
+            .diagnostic(Code::LetReassigned, start, end, &[("name", name)])
+            .with_remedy(remedy);
+        self.out.diags.push(d);
     }
 
     /// `let b` where `b` names declaration `d`, no variable: a constant or
@@ -261,6 +307,14 @@ impl<'a> Checker<'a, '_> {
         }
         for (p, ty) in bound {
             self.bind_pattern(p, &ty, PatternAt::Binding, LocalKind::Let, "guard let");
+        }
+        for c in &clauses {
+            if let Clause::Unwrap(u) = c
+                && let Some(name) = u.name()
+                && self.local(name.text).is_some()
+            {
+                self.note_unwrapped(name.text, "guard let");
+            }
         }
         for c in clauses {
             if let Clause::Test(e) = c {

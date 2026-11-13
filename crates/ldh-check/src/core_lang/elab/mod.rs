@@ -176,15 +176,17 @@ pub(crate) struct Frame {
     /// (stmts.rs); a slot never bound stays None.
     pub decl_locals: Vec<Option<ldh_ir::ast::Local>>,
     /// The names an `if let NAME` or `guard let NAME` narrowed, innermost
-    /// last: a read of `NAME` reads the narrowed slot (binders.rs).
-    pub narrowed: Vec<(Res, ldh_ir::ast::LocalSlot, Type)>,
+    /// last, each with where its clause names it: a read of `NAME` reads
+    /// the narrowed slot (binders.rs), a `let` (D-LET-REASSIGNED).
+    pub narrowed: Vec<(Res, ldh_ir::ast::LocalSlot, Type, Origin)>,
     /// The next slot no resolver binder took, for a narrowed name.
     pub next_slot: u32,
     /// Why each local a `spawn` bound may be none (unchecked.rs).
     pub spawned: HashMap<Slot, String>,
     /// Each name an early exit on `== none` tested in a block around here,
-    /// with that exit's block as a remedy shows it (unchecked.rs).
-    pub exits: Vec<(Res, String)>,
+    /// with that exit's block as a remedy shows it and the byte where the
+    /// exit ends (unchecked.rs).
+    pub exits: Vec<(Res, String, u32)>,
     /// The enclosing callable's result type, which `return` meets.
     pub returns: Option<Type>,
     /// The file and the start of the item being elaborated: the keys of
@@ -290,6 +292,15 @@ pub(crate) struct Elab<'a, 's> {
     /// written type, decl_types.rs; an rng's seed, stmt_forms.rs): a gap of
     /// one is that refusal's, no defect (program.rs).
     pub refused_decls_at: HashSet<(ldh_ir::ast::FileId, ldh_ir::ast::Span)>,
+    /// Every CST node where a body can wait, and each kind some `kill` can
+    /// kill (the effect pass's wait_nodes and killable): whether a `guard
+    /// let` remedy, followed, would unwrap to its block's end
+    /// (unchecked.rs ▸ note_early_exit). Empty where the caller sets none.
+    pub wait_nodes: HashSet<crate::program::NodeKey>,
+    pub killable: HashSet<String>,
+    /// The words of the item a remedy's binder was last made fresh in
+    /// (optional_remedy.rs ▸ ItemWords; review rv66b Q1).
+    pub taken: crate::optional_remedy::ItemWords<'a>,
     pub out: Output,
 }
 
@@ -318,6 +329,9 @@ impl<'a, 's> Elab<'a, 's> {
             lent_written: HashMap::new(),
             file_syms: Vec::new(),
             refused_decls_at: HashSet::new(),
+            wait_nodes: HashSet::new(),
+            killable: HashSet::new(),
+            taken: Default::default(),
             out: Output::default(),
         }
     }

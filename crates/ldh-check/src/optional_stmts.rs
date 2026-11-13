@@ -70,10 +70,13 @@ impl<'a> Walk<'_, 'a> {
         let Some(facts) = self.loops.get(&n.range().0) else {
             return;
         };
-        let (wait, kills) = (facts.last_wait, facts.kills.clone());
+        let (wait, mut kills) = (facts.last_wait, facts.kills.clone());
         if let Some(w) = wait {
             self.waited(w);
         }
+        // An unwrapped name is a `let`: its assignment is refused, and ends
+        // nothing (rulings ▸ Seventy-eighth round 1).
+        kills.retain(|n| !self.is_unwrapped_let(Key::Local(self.decl(n))));
         self.touched.extend(kills.iter().copied());
         if let Some(f) = &mut self.state {
             let dead = |k: &Key<'a>| matches!(k, Key::Local(d) if kills.contains(d.name()));
@@ -262,7 +265,9 @@ impl<'a> Walk<'_, 'a> {
         }
         let Some(base) = p.base() else { return };
         let k = Key::Local(self.decl(base.text));
-        self.kill(k);
+        if !self.is_unwrapped_let(k) {
+            self.kill(k);
+        }
     }
 
     /// `&b`: `b` may be none from here. `&b.vx` lends a field, which
@@ -276,7 +281,9 @@ impl<'a> Walk<'_, 'a> {
             && let Some(b) = p.base()
         {
             let k = Key::Local(self.decl(b.text));
-            self.kill(k);
+            if !self.is_unwrapped_let(k) {
+                self.kill(k);
+            }
         }
     }
 

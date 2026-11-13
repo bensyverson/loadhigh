@@ -116,6 +116,31 @@ pub(crate) fn branches(a: Ty, b: Ty) -> Ty {
     }
 }
 
+/// The type of an `if` expression with no expected type whose values are
+/// typed `a` and `b`, `a_none` and `b_none` saying which is the literal
+/// `none` (typed Unknown here): an actor reference beside `none` or beside
+/// its own optional meets in the optional, as the elaborator types it (part
+/// 12 Revision 35), so the flow walk judges a read through the `if`'s value
+/// (review rv66b F2: `let d = if t { c } else { none }` then `d.hp` was
+/// clean); [`branches`] otherwise.
+pub(crate) fn if_meet(a: Ty, b: Ty, (a_none, b_none): (bool, bool)) -> Ty {
+    let optional = |t: Ty| match t {
+        Ty::Optional(_) => t,
+        t => Ty::Optional(Box::new(t)),
+    };
+    match (a_none, b_none) {
+        (true, false) if b.is_actor_ref() => return optional(b),
+        (false, true) if a.is_actor_ref() => return optional(a),
+        _ => {}
+    }
+    match (&a, &b) {
+        (Ty::Optional(o), t) | (t, Ty::Optional(o)) if t.is_actor_ref() && **o == *t => {
+            optional(t.clone())
+        }
+        _ => branches(a, b),
+    }
+}
+
 /// The default a remedy offers for a value of type `t`, where one reads
 /// naturally.
 fn default_of(t: &Ty) -> Option<&'static str> {
@@ -284,8 +309,10 @@ impl<'a> Checker<'a, '_> {
         let (base, rest) = (text[..at].trim_end(), &text[at + 2..]);
         let simple = base.chars().all(|c| c.is_alphanumeric() || c == '_');
         // A binder fresh in the item (review rv64b F8).
-        let scope = crate::optional_judge::item_scope(self.parse, p.0.range().0);
-        let fresh = crate::optional_judge::fresh(scope, "s");
+        let fresh = self
+            .taken
+            .at(self.parse, self.file, p.0.range().0)
+            .fresh("s");
         let (bind, name) = if simple {
             (format!("if let {base}"), base)
         } else {
@@ -309,55 +336,6 @@ impl<'a> Checker<'a, '_> {
             )
             .with_remedy(remedy);
         crate::shadow::judge_site(&mut self.out.diags, d);
-        true
-    }
-
-    /// D-OPTIONAL-UNCHECKED where `e`, typed `got`, is a pool's subscript
-    /// or a chain ending in a reference, and stands where `want`, a plain
-    /// reference, is expected (`hurt(bs[0])`, `var k: Foe = b?.target`):
-    /// it may be none, and never narrows (the optional-chaining design ▸
-    /// P4 and P6; review rv31 F4); whether it was. A named optional is the
-    /// flow walk's to judge, which may have narrowed it.
-    #[inline(never)]
-    pub(crate) fn optional_reference_escapes(&mut self, want: &Ty, got: &Ty, e: Expr<'a>) -> bool {
-        let plain = matches!(want, Ty::Kind(_) | Ty::Protocol(_));
-        if !plain || !matches!(got, Ty::Optional(inner) if inner.is_actor_ref()) {
-            return false;
-        }
-        let mut inner = e;
-        while let Expr::Paren(p) = inner {
-            match p.inner() {
-                Some(i) => inner = i,
-                None => return false,
-            }
-        }
-        let subscript = matches!(inner, Expr::Index(_));
-        if !subscript && !crate::optional_chain::in_chain(inner) {
-            return false;
-        }
-        let text = e.syntax().text().trim();
-        let reason = format!("its type is {got}");
-        let initial = match crate::optional_chain::present(got) {
-            Ty::Kind(k) | Ty::Protocol(k) => k
-                .chars()
-                .next()
-                .map_or("a".into(), |c| c.to_lowercase().to_string()),
-            _ => "a".into(),
-        };
-        let (start, end) = e.syntax().range();
-        // Fresh in the item, so following it shadows nothing (review rv64b
-        // F8: `hurt(b.mate?.mate)` named `if let b = …` beside a `b`).
-        let scope = crate::optional_judge::item_scope(self.parse, start);
-        let binder = crate::optional_judge::fresh(scope, &initial);
-        let d = self
-            .diagnostic(
-                Code::OptionalUnchecked,
-                start,
-                end,
-                &[("name", text), ("reason", &reason)],
-            )
-            .with_remedy(format!("unwrap it: if let {binder} = {text} {{ … }}"));
-        self.out.diags.push(d);
         true
     }
 

@@ -109,7 +109,9 @@ impl<'a> Checker<'a, '_> {
             if write && !segs.is_empty() && matches!(l.ty, Ty::Row(..)) {
                 return self.row_local_write(p, base.text, &l);
             }
-            if write {
+            if write && segs.is_empty() && self.unwrapped_by(base.text).is_some() {
+                self.unwrapped_reassigned(p.0, base.text);
+            } else if write {
                 // A write through an actor reference held in the binding
                 // reaches the actor, not the binding (rulings ▸ Twenty-fifth
                 // round 4).

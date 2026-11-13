@@ -25,13 +25,13 @@ pub(crate) enum Why {
 /// What D-OPTIONAL-UNCHECKED says of an access, whichever checker found
 /// it: what it reaches through, the optional's type as shown (`Ball?`),
 /// the initial a remedy's binder starts from (the kind's, or `a`), what
-/// the access does, and the item's text, in which a binder must be fresh.
+/// the access does, and the item's words, which a binder must not be.
 pub(crate) struct Wording<'s> {
     pub through: Through<'s>,
     pub ty: String,
     pub initial: String,
     pub does: Does<'s>,
-    pub scope: &'s str,
+    pub scope: &'s Taken<'s>,
 }
 
 /// The reason and remedy D-OPTIONAL-UNCHECKED gives for `w`, `why` it may
@@ -76,8 +76,8 @@ pub(crate) fn reason_and_remedy(w: &Wording<'_>, why: &Why) -> (String, Option<S
 /// A name to bind other than `name`'s own last word (rulings ▸
 /// Forty-seventh round 7: `if let b = b` is D-SHADOWS-LOCAL): `s` for a
 /// local, `t` for a field (`if let t = self.target`), the other where the
-/// name is already that; numbered where `scope` names it ([`fresh`]).
-fn new_name(t: Through<'_>, scope: &str) -> String {
+/// name is already that; numbered where `scope` names it ([`Taken::fresh`]).
+fn new_name(t: Through<'_>, scope: &Taken<'_>) -> String {
     let wanted = match t {
         Through::Local("s") => "t",
         Through::Local(_) => "s",
@@ -85,7 +85,7 @@ fn new_name(t: Through<'_>, scope: &str) -> String {
         Through::Field(_) => "t",
         Through::Subscript(_) => "s",
     };
-    fresh(scope, wanted)
+    scope.fresh(wanted)
 }
 
 /// The remedy where no spawn bound `name` (a parameter, a declared
@@ -98,10 +98,20 @@ fn new_name(t: Through<'_>, scope: &str) -> String {
 /// Never an automatic fix: `?.` turns "refused" into "skipped", which is
 /// the writer's choice.
 fn unspawned_remedy(name: &str, w: &Wording<'_>, early: Option<&str>) -> String {
-    let binder = || fresh(w.scope, &w.initial);
+    let binder = || w.scope.fresh(&w.initial);
     let unwrap = match (w.through, w.does, early) {
         (Through::Subscript(s), Does::Kill, _) => return kill_remedy(s, &binder()),
         (Through::Subscript(s), _, _) => format!("if let {} = {s} {{ … }}", binder()),
+        // `hurt(c)`: `if let c { hurt(c) }` (rulings ▸ Seventy-eighth
+        // round 2).
+        (_, Does::Pass(Some(line)), Some(exit)) => {
+            return format!(
+                "unwrap it: guard let {name} else {exit}, or if let {name} {{ {line} }}"
+            );
+        }
+        (_, Does::Pass(Some(line)), None) => {
+            return format!("unwrap it: if let {name} {{ {line} }}");
+        }
         (_, _, Some(exit)) => format!("guard let {name} else {exit}"),
         _ => format!("if let {name} {{ … }}"),
     };
@@ -149,42 +159,92 @@ fn chained(name: &str, does: Does<'_>) -> Option<String> {
             rest.starts_with('.').then(|| format!("{name}?{rest}"))
         }
         Does::Read { field, default } => Some(format!("{name}?.{field} ?? {}", default?)),
-        Does::Other | Does::Kill => None,
+        Does::Other | Does::Kill | Does::Pass(_) => None,
     }
 }
 
-/// `wanted`, or `wanted` with the first of 2, 3, … after it, whichever no
-/// word of `scope` (the enclosing item's text) is, so a remedy's binder,
-/// followed, shadows no parameter, local or field (review rv64b F8: `if
-/// let b = b.mate?.mate { kill b }` was D-SHADOWS-LOCAL). Every word
-/// counts, a field's or a comment's too: a name used nowhere in the item
-/// is free in it. Shared with the elaborator (elab/stmt_leaves.rs).
-pub(crate) fn fresh(scope: &str, wanted: &str) -> String {
-    let taken: std::collections::HashSet<&str> = scope
-        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
-        .collect();
-    if !taken.contains(wanted) {
-        return wanted.to_owned();
-    }
-    (2..)
-        .map(|i| format!("{wanted}{i}"))
-        .find(|n| !taken.contains(n.as_str()))
-        .expect("a scope's words are finite")
+/// The words of one item's text (the scope a remedy's binder must be
+/// fresh in), split once, when the first remedy asks, so an item with N
+/// remedies costs its text once and not N times (review rv66b Q1: one
+/// `proc` of 4000 field remedies took 111 s). Every word counts, a
+/// field's or a comment's too: a name used nowhere in the item is free in
+/// it. Shared with the elaborator, which keeps one per item
+/// (elab/unchecked.rs ▸ taken).
+pub(crate) struct Taken<'s> {
+    scope: &'s str,
+    // Owned, so a `Taken` borrowed briefly lends as a shorter-lived one.
+    words: std::cell::OnceCell<std::collections::HashSet<Box<str>>>,
 }
 
-/// The source of the top-level item of `p` around byte `at`, the scope a
-/// remedy's binder must be fresh in ([`fresh`]); empty where none is.
-pub(crate) fn item_scope(p: &ldh_syntax::Parse, at: usize) -> &str {
+impl<'s> Taken<'s> {
+    pub(crate) fn new(scope: &'s str) -> Self {
+        Taken {
+            scope,
+            words: std::cell::OnceCell::new(),
+        }
+    }
+
+    fn contains(&self, w: &str) -> bool {
+        self.words
+            .get_or_init(|| {
+                self.scope
+                    .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                    .map(Box::from)
+                    .collect()
+            })
+            .contains(w)
+    }
+
+    /// `wanted`, or `wanted` with the first of 2, 3, … after it, whichever
+    /// no word of the item is, so a remedy's binder, followed, shadows no
+    /// parameter, local or field (review rv64b F8: `if let b = b.mate?.mate
+    /// { kill b }` was D-SHADOWS-LOCAL).
+    pub(crate) fn fresh(&self, wanted: &str) -> String {
+        if !self.contains(wanted) {
+            return wanted.to_owned();
+        }
+        (2..)
+            .map(|i| format!("{wanted}{i}"))
+            .find(|n| !self.contains(n))
+            .expect("a scope's words are finite")
+    }
+}
+
+/// The token range of the top-level item of `p` around byte `at`, and its
+/// source; an empty range and text where none is.
+fn item_at(p: &ldh_syntax::Parse, at: usize) -> ((usize, usize), &str) {
     p.file()
         .items()
         .map(|i| i.syntax())
-        .find(|n| {
-            let (Some(a), Some(b)) = (n.first_token(), n.last_token()) else {
-                return false;
-            };
-            (a.start..b.end()).contains(&at)
+        .find_map(|n| {
+            let (a, b) = (n.first_token()?, n.last_token()?);
+            let range = (a.start, b.end());
+            (range.0..range.1)
+                .contains(&at)
+                .then(|| (range, n.text(p.source())))
         })
-        .map_or("", |n| n.text(p.source()))
+        .unwrap_or(((at, at), ""))
+}
+
+/// The words of the item a checker reports in last, kept while its
+/// reports stay in that item, so each item's text is split once however
+/// many remedies it gets ([`Taken`]; review rv66b Q1).
+#[derive(Default)]
+pub(crate) struct ItemWords<'s> {
+    last: Option<((usize, usize, usize), Taken<'s>)>,
+}
+
+impl<'s> ItemWords<'s> {
+    /// The words of the item of `p` (file `file`) around byte `at`.
+    pub(crate) fn at(&mut self, p: &'s ldh_syntax::Parse, file: usize, at: usize) -> &Taken<'s> {
+        let hit =
+            matches!(&self.last, Some(((f, a, b), _)) if *f == file && (*a..*b).contains(&at));
+        if !hit {
+            let ((a, b), text) = item_at(p, at);
+            self.last = Some(((file, a, b), Taken::new(text)));
+        }
+        &self.last.as_ref().expect("set above").1
+    }
 }
 
 /// D-OPTIONAL-UNCHECKED's remedy for `kill shown`, a value no narrowing
@@ -192,4 +252,57 @@ pub(crate) fn item_scope(p: &ldh_syntax::Parse, at: usize) -> &str {
 /// Shared with the elaborator (elab/stmt_leaves.rs).
 pub(crate) fn kill_remedy(shown: &str, b: &str) -> String {
     format!("unwrap it: if let {b} = {shown} {{ kill {b} }}")
+}
+
+/// The name the remedy binds in place of `name`, an unwrapped name
+/// assigned (rulings ▸ Seventy-eighth round 1): `t`, or `s` where `name`
+/// is `t`, as D-UNWRAP-NOT-LOCAL's remedy names it (conditions.rs).
+pub(crate) fn rebind_name(name: &str) -> &'static str {
+    if name == "t" { "s" } else { "t" }
+}
+
+/// D-LET-REASSIGNED's remedy where `name` is a name `if let` (or, with
+/// `guard`, `guard let`) unwrapped, which is a `let` (rulings ▸
+/// Seventy-eighth round 1): assign it where it is not unwrapped, or bind
+/// the optional to a new name, `binder`, fresh in the item. Shared with the
+/// elaborator (elab/place_base.rs), so the two word it alike.
+pub(crate) fn unwrapped_reassigned(name: &str, guard: bool, binder: &str) -> String {
+    if guard {
+        format!(
+            "assign {name} before the guard, or bind a new name: guard let {binder} = {name} else {{ … }}"
+        )
+    } else {
+        format!(
+            "assign {name} outside the block, or bind a new name: if let {binder} = {name} {{ … }}"
+        )
+    }
+}
+
+/// Whether the `let NAME` clause naming its name at byte `at` of `p` is a
+/// `guard let`'s, not an `if let`'s: the innermost `if` or `guard` around
+/// it. By a loop down the item's tree.
+pub(crate) fn unwrapped_by_guard(p: &ldh_syntax::Parse, at: usize) -> bool {
+    use ldh_syntax::NodeKind;
+    let Some(item) = p
+        .file()
+        .items()
+        .map(|i| ldh_syntax::ast::Node::new(i.syntax(), i.source_text()))
+        .find(|n| n.range().0 <= at && at < n.range().1)
+    else {
+        return false;
+    };
+    let mut guard = false;
+    let mut cur = item;
+    while let Some(c) = cur.children().find(|c| {
+        let (s, e) = c.range();
+        s <= at && at < e
+    }) {
+        match c.kind() {
+            NodeKind::GuardStmt => guard = true,
+            NodeKind::IfStmt | NodeKind::IfLet => guard = false,
+            _ => {}
+        }
+        cur = c;
+    }
+    guard
 }

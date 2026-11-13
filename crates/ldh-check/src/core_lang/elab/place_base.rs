@@ -28,7 +28,13 @@ pub(super) struct Base {
 pub(super) enum Guard {
     None,
     Let(String),
-    Param { name: String, ty: Type },
+    /// A name an `if let` or `guard let` unwrapped, a `let` (rulings ▸
+    /// Seventy-eighth round 1), by where its clause names it.
+    Unwrapped(String, Origin),
+    Param {
+        name: String,
+        ty: Type,
+    },
 }
 
 impl<'a> Elab<'a, '_> {
@@ -44,6 +50,18 @@ impl<'a> Elab<'a, '_> {
             Guard::None => Ok(()),
             Guard::Let(name) => {
                 let d = self.catalog(Code::LetReassigned, at, &[("name", name)]);
+                Err(self.report(d))
+            }
+            Guard::Unwrapped(name, clause) => {
+                let file = clause.file.0 as usize;
+                let p = &self.files[file];
+                let guard =
+                    crate::optional_remedy::unwrapped_by_guard(p, clause.span.start as usize);
+                let binder = self.fresh_at(at, crate::optional_remedy::rebind_name(name));
+                let remedy = crate::optional_remedy::unwrapped_reassigned(name, guard, &binder);
+                let d = self
+                    .catalog(Code::LetReassigned, at, &[("name", name)])
+                    .with_remedy(remedy);
                 Err(self.report(d))
             }
             Guard::Param { name, ty } => {
@@ -92,7 +110,11 @@ impl<'a> Elab<'a, '_> {
         let missing = |e: &mut Self| e.defect(p.origin, format!("no type for {name}"));
         // A name an `if let` or `guard let` narrowed is its binder, a `let`.
         if let Some((slot, ty)) = self.narrowed_as(res) {
-            return Ok(base(ty, Name::Local(slot), Guard::Let(name.to_owned())));
+            let guard = match self.narrowed_at(res) {
+                Some(clause) => Guard::Unwrapped(name.to_owned(), clause),
+                None => Guard::Let(name.to_owned()),
+            };
+            return Ok(base(ty, Name::Local(slot), guard));
         }
         let b = match res {
             Res::Local(s) | Res::Temp(s) => {

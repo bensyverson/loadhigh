@@ -26,6 +26,9 @@ use crate::symbols::Def;
 pub(super) enum Use<'f> {
     /// Reads member `field`.
     Read(&'f str),
+    /// Passes or stores the reference where a plain one is expected
+    /// (`hurt(c)`), at the byte where it stands.
+    Pass(usize),
     /// Writes through the place whose origin this is (`b.hp = 1`), or
     /// lends it.
     Place(Origin),
@@ -108,6 +111,7 @@ impl<'a> Elab<'a, '_> {
                 .map_or("a".into(), |c| c.to_lowercase().to_string()),
             _ => "a".to_owned(),
         };
+        let file = at.file.0 as usize;
         let does = match does {
             Use::Read(field) => Does::Read {
                 field,
@@ -122,17 +126,23 @@ impl<'a> Elab<'a, '_> {
                 }
             }
             Use::Kill => Does::Kill,
+            Use::Pass(at) => {
+                let src = self.files[file].source();
+                Does::Pass(crate::optional_judge::passed_line(src, at))
+            }
         };
         let why = Why::Unnarrowed {
             spawned: res.and_then(|r| self.spawned_as(r)),
-            early: res.and_then(|r| self.early_exit_of(r)),
+            early: res.and_then(|res| self.early_exit_of(res, (r, at))),
         };
         let w = Wording {
             through,
             ty: format!("{of}?"),
             initial,
             does,
-            scope: self.item_scope(at),
+            scope: self
+                .taken
+                .at(&self.files[file], file, at.span.start as usize),
         };
         let (reason, remedy) = reason_and_remedy(&w, &why);
         let name = crate::optional_judge::shown(through);
@@ -146,6 +156,45 @@ impl<'a> Elab<'a, '_> {
             None => d,
         };
         self.report(d)
+    }
+
+    /// D-OPTIONAL-UNCHECKED at `e`, of type `r?`, passed or stored where a
+    /// plain reference is expected (rulings ▸ Seventy-eighth round 2): a
+    /// local or parameter by its name, a field or a top-level `var` by its
+    /// path, anything else (a pool's subscript, a chain, a call) by its
+    /// text, as optional_escapes.rs ▸ optional_reference_escapes and the flow
+    /// walk (optional_judge.rs ▸ of_passed) word them.
+    #[inline(never)]
+    pub(super) fn unchecked_passed(&mut self, e: &ldh_ir::ast::Expr, r: &Type) -> Reported {
+        use ldh_ir::ast::{ExprKind as TK, Name};
+        // A name stands for itself, parentheses or none (`hurt((c))`).
+        let named = matches!(e.kind, TK::Name(_));
+        let at = if named {
+            e.origin
+        } else {
+            self.parenthesized_origin(e.origin)
+        };
+        let text = self.text(at).trim();
+        let lead = (self.text(at).len() - self.text(at).trim_start().len()) as u32;
+        let at = Origin {
+            span: ldh_ir::ast::Span {
+                start: at.span.start + lead,
+                end: at.span.start + lead + text.len() as u32,
+            },
+            ..at
+        };
+        let res = self.names.by_origin.get(&e.origin).copied();
+        let through = match &e.kind {
+            TK::Name(Name::Local(_) | Name::Param(_)) => Through::Local(text),
+            TK::Name(Name::OwnerField(_) | Name::Global(_)) => Through::Field(text),
+            TK::Field { .. } if !chained(e) => Through::Field(text),
+            _ => Through::Subscript(text),
+        };
+        let res = match through {
+            Through::Local(_) => res,
+            _ => None,
+        };
+        self.unchecked_at(through, at, res, r, Use::Pass(at.span.start as usize))
     }
 
     /// What an access through `base` reaches through, and where a report
@@ -176,11 +225,14 @@ impl<'a> Elab<'a, '_> {
         }
     }
 
-    /// The text of the top-level item around `at`, in which a remedy's
-    /// binder must be fresh.
-    fn item_scope(&self, at: Origin) -> &'a str {
-        let p = &self.files[at.file.0 as usize];
-        crate::optional_judge::item_scope(p, at.span.start as usize)
+    /// `wanted`, or it numbered, whichever the item around `at` does not
+    /// name (optional_remedy.rs ▸ Taken), so a remedy's binder, followed,
+    /// shadows nothing.
+    pub(super) fn fresh_at(&mut self, at: Origin, wanted: &str) -> String {
+        let file = at.file.0 as usize;
+        self.taken
+            .at(&self.files[file], file, at.span.start as usize)
+            .fresh(wanted)
     }
 
     /// Why the local `res` names may be none, where a spawn bound it.
@@ -192,14 +244,32 @@ impl<'a> Elab<'a, '_> {
     }
 
     /// The early exit on `== none` a block around here made for `res`, as
-    /// a remedy shows its block.
-    fn early_exit_of(&self, res: Res) -> Option<String> {
-        self.frame
-            .exits
-            .iter()
-            .rev()
-            .find(|(r, _)| *r == res)
-            .map(|(_, b)| b.clone())
+    /// a remedy shows its block, unless a wait that ends an unwrapping of a
+    /// `r` may come between it and the access at `at` (early_exit.rs ▸
+    /// waits_between), as optional_flow.rs ▸ early_exit reads it.
+    fn early_exit_of(&self, res: Res, (r, at): (&Type, Origin)) -> Option<String> {
+        let (_, block, end) = self.frame.exits.iter().rev().find(|(x, ..)| *x == res)?;
+        let killable = !self.outlives_waits(r);
+        let file = at.file.0 as usize;
+        let ends = |w: ldh_syntax::ast::Node<'_>| {
+            killable
+                && self
+                    .wait_nodes
+                    .contains(&crate::program::NodeKey::of(file, w))
+        };
+        let item = self.item_node(at)?;
+        let span = (*end as usize, at.span.start as usize);
+        (!crate::early_exit::waits_between(item, span, &ends)).then(|| block.clone())
+    }
+
+    /// The CST node of the top-level item around `at`.
+    fn item_node(&self, at: Origin) -> Option<ldh_syntax::ast::Node<'a>> {
+        let p = &self.files[at.file.0 as usize];
+        let at = at.span.start as usize;
+        p.file()
+            .items()
+            .map(|i| ldh_syntax::ast::Node::new(i.syntax(), i.source_text()))
+            .find(|n| n.range().0 <= at && at < n.range().1)
     }
 
     /// Records that the local `pattern` binds was bound by `spawn`, which
@@ -260,8 +330,61 @@ impl<'a> Elab<'a, '_> {
         if !leaves {
             return;
         }
+        // Offered only where a `guard let` there would unwrap to the end
+        // of the block around it (review rv66b F5).
+        let Some(name) = self.binding_name(subject) else {
+            return;
+        };
+        let held = self
+            .item_node(e.origin)
+            .is_some_and(|i| crate::early_exit::guard_holds(i, e.origin.span.start as usize, name));
+        if !held {
+            return;
+        }
         let only = (b.block.stmts.len() == 1).then(|| self.text(last.origin));
         let exit = crate::early_exit::exit_block(only);
-        self.frame.exits.push((res, exit));
+        self.frame.exits.push((res, exit, b.block.origin.span.end));
+    }
+
+    /// The name `e` is, as written.
+    fn binding_name(&self, e: &Expr<'a>) -> Option<&'a str> {
+        match e.kind {
+            ExprKind::Name(n) => Some(n),
+            _ => None,
+        }
+    }
+
+    /// Whether a value of type `t` (optional or not) outlives a wait: a
+    /// kind no `kill` names, a protocol no conforming kind of which can be
+    /// killed, or any value no `kill` reaches, as optional_waits.rs ▸
+    /// outlives_waits reads today's types.
+    pub(super) fn outlives_waits(&self, t: &Type) -> bool {
+        match t {
+            Type::Optional(t) => self.outlives_waits(t),
+            Type::Kind(_) => !self.killable.contains(&self.decls.name(t)),
+            Type::Protocol(_) => {
+                let p = self.decls.name(t);
+                !self
+                    .decls
+                    .syms
+                    .kinds
+                    .iter()
+                    .any(|(k, s)| s.conforms.contains(&p.as_str()) && self.killable.contains(*k))
+            }
+            _ => true,
+        }
+    }
+}
+
+/// Whether typed value `e` stands in a chain: a field after a `?.` link.
+fn chained(e: &ldh_ir::ast::Expr) -> bool {
+    use ldh_ir::ast::ExprKind as TK;
+    let mut cur = e;
+    loop {
+        cur = match &cur.kind {
+            TK::OptField { .. } | TK::OptAlive(_) | TK::ChainCall(_) => return true,
+            TK::Field { base, .. } | TK::Index { base, .. } => base,
+            _ => return false,
+        };
     }
 }

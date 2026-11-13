@@ -26,6 +26,13 @@ pub(crate) const NONE_IN_LOGIC: &str = "write a bool here; none is no bool";
 
 /// The remedy for `none` as a shift's count (`n << none`, `n <<= none`),
 /// in both checkers: no `as` turns `none` into a number either.
+/// The remedy for `none` killed (`kill none`, or a `none` value of a
+/// kill's `if` or `??`: review rv66b F3, F4).
+pub(crate) const NONE_KILLED: &str = "kill an actor here; none is no actor";
+
+/// What `kill none` expects, and where, as D-TYPE-MISMATCH names them.
+pub(crate) const KILL_WANTS: (&str, &str) = ("an actor", "kill");
+
 pub(crate) const NONE_AS_COUNT: &str = "write an unsigned integer here; none is no number";
 
 /// The remedy for `none` where an integer is expected: a shift's value, or
@@ -212,6 +219,26 @@ impl<'a> Checker<'a, '_> {
             )
             .with_remedy(remedy);
         crate::shadow::judge_site(&mut self.out.diags, d);
+    }
+
+    /// D-TYPE-MISMATCH at each `none` kill target `e` may kill: `e`
+    /// itself, a value of an `if`, a `??`'s default (review rv66b F3:
+    /// `kill none` and `kill if t { c } else { none }` were clean). By a
+    /// loop, not recursion.
+    #[inline(never)]
+    pub(crate) fn killed_nones(&mut self, e: Expr<'a>) {
+        let mut todo = vec![e];
+        while let Some(e) = todo.pop() {
+            match unparen(e) {
+                Expr::If(i) => {
+                    todo.extend(i.else_value());
+                    todo.extend(i.then_value());
+                }
+                Expr::Coalesce(c) => todo.extend(c.rhs()),
+                e if is_none(e) => self.none_words(e, KILL_WANTS, NONE_KILLED),
+                _ => {}
+            }
+        }
     }
 
     /// The `none`s `e` is or holds: `e` itself, or each `none` among the

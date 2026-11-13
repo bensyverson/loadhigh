@@ -7,19 +7,20 @@
 //! (`b.vx`), or a field or top-level `var` of that type (`target.vx`,
 //! `self.target.vx`, `hero.vx`). `b.alive` is no access: it is a test.
 //! `kill e` of an optional reference is one too (rulings ▸ Seventy-third
-//! round 6): killing `none` is refused until `e` is narrowed.
+//! round 6): killing `none` is refused until `e` is narrowed; and so is a
+//! named optional passed or stored where a plain reference is expected
+//! (`hurt(c)`, Seventy-eighth round 2; optional_escapes.rs records each).
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::ast::{Expr, FieldExpr, Item, Place, PlaceSeg, SpawnExpr};
+use ldh_syntax::ast::{Expr, FieldExpr, Item, SpawnExpr};
 
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::symbols::Def;
 use crate::tile_handles::label;
 use crate::ty::Ty;
 
-pub(crate) use crate::optional_remedy::{
-    Why, Wording, fresh, item_scope, kill_remedy, reason_and_remedy,
-};
+pub(crate) use crate::optional_place::{of_place, of_place_through};
+pub(crate) use crate::optional_remedy::{Taken, Why, Wording, kill_remedy, reason_and_remedy};
 
 /// What an access reaches through.
 #[derive(Clone, Copy)]
@@ -44,6 +45,12 @@ pub(crate) struct Access<'a> {
     pub ty: Ty,
     /// What the access does, for the chain remedies (design ▸ P10).
     pub does: Does<'a>,
+    /// The name the access reaches through, where its type is read
+    /// through that name unwrapped (`b.mate.hp` inside `if let b`, whose
+    /// `b.mate` today's typing leaves Unknown, since it types `b` as the
+    /// optional still: review rv66b F1). Judged only where that name is
+    /// unwrapped; where it is not, its own access is the one report.
+    pub via: Option<Through<'a>>,
 }
 
 /// What an access does with the member it reaches.
@@ -63,6 +70,10 @@ pub(crate) enum Does<'a> {
     /// Kills the reference itself (`kill c`; rulings ▸ Seventy-third
     /// round 6).
     Kill,
+    /// Passes or stores the reference itself where a plain one is
+    /// expected (`hurt(c)`; rulings ▸ Seventy-eighth round 2), in the
+    /// statement written on one line, where the remedy may wrap it.
+    Pass(Option<&'a str>),
 }
 
 /// The default a remedy offers for a member of type `t`.
@@ -85,7 +96,7 @@ pub(crate) fn member_ty(program: &CheckedProgram<'_>, ty: &Ty, name: &str) -> Ty
 
 /// The type of member `name` of a reference to the kind or protocol
 /// named `of`, a root `Actor` field included.
-fn member_of_named(symbols: &crate::symbols::Symbols<'_>, of: &str, name: &str) -> Ty {
+pub(crate) fn member_of_named(symbols: &crate::symbols::Symbols<'_>, of: &str, name: &str) -> Ty {
     let kind = symbols
         .kinds
         .get(of)
@@ -145,14 +156,14 @@ pub(crate) fn assignment(source: &str, start: usize, end: usize) -> Option<&str>
     assigns.then_some(line)
 }
 
-fn optional_ref(ty: Option<&Ty>) -> Option<Ty> {
+pub(crate) fn optional_ref(ty: Option<&Ty>) -> Option<Ty> {
     match ty {
         Some(t @ Ty::Optional(inner)) if inner.is_actor_ref() => Some(t.clone()),
         _ => None,
     }
 }
 
-fn holds_field(r: Option<&Resolution>) -> bool {
+pub(crate) fn holds_field(r: Option<&Resolution>) -> bool {
     matches!(
         r,
         Some(Resolution::OwnerField | Resolution::ActorField | Resolution::Item(Def::Var))
@@ -176,8 +187,7 @@ pub(crate) fn of_field_expr<'a>(
         return None;
     }
     let n = base.syntax();
-    let k = NodeKey::of(file, n);
-    let ty = optional_ref(program.expr_types.get(&k))?;
+    let (ty, via) = optional_value(program, file, base)?;
     let at = n.range().0;
     let field = f.name()?.text;
     let does = Does::Read {
@@ -203,15 +213,102 @@ pub(crate) fn of_field_expr<'a>(
         }
         _ if crate::optional_chain::in_chain(inner) => (Through::Subscript(n.text().trim()), at),
         Expr::Field(_) => (Through::Field(n.text().trim()), at),
-        Expr::Index(_) => (Through::Subscript(n.text().trim()), at),
-        _ => return None,
+        // A subscript, and any other value no flow narrows: a call
+        // (`pick().hp`), an `if` (`(if t { c } else { none }).hp`, review
+        // rv66b F2), as the elaborator reads them (elab/unchecked.rs ▸
+        // through).
+        _ => (Through::Subscript(n.text().trim()), at),
     };
     Some(Access {
         through,
         at,
         ty,
         does,
+        via,
     })
+}
+
+/// The optional reference type of `e`, and the name it is read through
+/// unwrapped where its type is read so ([`Access::via`]): as recorded, or,
+/// where today's typing left a field Unknown because it typed the name
+/// before it as the optional still (`b.mate` with `b: Ball?` unwrapped by
+/// `if let b`), that field's own type read through the name's reference.
+/// Where the types come from the elaborator, which types an unwrapped `b`
+/// as the plain reference, `b.mate` is recorded `Ball?` and the first case
+/// holds, so one judge serves both.
+fn optional_value<'a>(
+    program: &CheckedProgram<'a>,
+    file: usize,
+    e: Expr<'a>,
+) -> Option<(Ty, Option<Through<'a>>)> {
+    if let Some(t) = optional_ref(program.expr_types.get(&NodeKey::of(file, e.syntax()))) {
+        return Some((t, None));
+    }
+    let Expr::Field(f) = e else { return None };
+    let base = f.base()?;
+    if crate::optional_chain::in_chain(base) {
+        return None;
+    }
+    let mut inner = base;
+    while let Expr::Paren(p) = inner {
+        inner = p.inner()?;
+    }
+    let Expr::Name(name) = inner else { return None };
+    let named = NodeKey::of(file, inner.syntax());
+    if !matches!(
+        program.resolutions.get(&named),
+        Some(Resolution::Local | Resolution::Param)
+    ) {
+        return None;
+    }
+    let of = optional_ref(program.expr_types.get(&named))?;
+    let t = optional_ref(Some(&member_ty(program, &of, f.name()?.text)))?;
+    Some((t, Some(Through::Local(name.name()?.text))))
+}
+
+/// The access a named optional reference makes where it is passed or
+/// stored where a plain reference is expected (rulings ▸ Seventy-eighth
+/// round 2), when node `n` is one (today's typing records each:
+/// [`CheckedProgram::optional_passed`]).
+pub(crate) fn of_passed<'a>(
+    program: &CheckedProgram<'a>,
+    file: usize,
+    n: ldh_syntax::ast::Node<'a>,
+) -> Option<Access<'a>> {
+    let key = NodeKey::of(file, n);
+    if !program.optional_passed.contains(&key) {
+        return None;
+    }
+    let (ty, via) = optional_value(program, file, Expr::cast(n)?)?;
+    let text = n.text().trim();
+    let at = n.range().0 + (n.text().len() - n.text().trim_start().len());
+    let through = match (Expr::cast(n)?, program.resolutions.get(&key)) {
+        (Expr::Name(_), Some(Resolution::Local | Resolution::Param)) => Through::Local(text),
+        (Expr::Name(_), r) if holds_field(r) => Through::Field(text),
+        (Expr::Field(_), _) => Through::Field(text),
+        _ => return None,
+    };
+    Some(Access {
+        through,
+        at,
+        ty,
+        does: Does::Pass(passed_line(n.source, at)),
+        via,
+    })
+}
+
+/// The statement written on the line around byte `at` of `source`, where
+/// `if let c { … }` may wrap it whole: one with no block and no
+/// declaration (a `let` inside the `if let` would end with it).
+pub(crate) fn passed_line(source: &str, at: usize) -> Option<&str> {
+    let start = source[..at].rfind('\n').map_or(0, |i| i + 1);
+    let end = source[at..].find('\n').map_or(source.len(), |i| at + i);
+    let line = source[start..end].split("//").next()?.trim();
+    let plain = !line.contains(['{', '}', ';'])
+        && !["let ", "var ", "if ", "while ", "for ", "match ", "guard "]
+            .iter()
+            .any(|k| line.starts_with(k));
+    plain.then_some(line)
 }
 
 /// The access `kill e` makes, when `e` is an optional reference (rulings
@@ -225,7 +322,7 @@ pub(crate) fn of_kill<'a>(
     file: usize,
     e: Expr<'a>,
 ) -> Option<Access<'a>> {
-    let ty = optional_ref(program.expr_types.get(&NodeKey::of(file, e.syntax())))?;
+    let (ty, via) = optional_value(program, file, e)?;
     let mut inner = e;
     while let Expr::Paren(p) = inner {
         inner = p.inner()?;
@@ -250,6 +347,7 @@ pub(crate) fn of_kill<'a>(
         at: n.range().0 + (n.text().len() - n.text().trim_start().len()),
         ty,
         does: Does::Kill,
+        via,
     })
 }
 
@@ -265,85 +363,6 @@ fn of_pool(program: &CheckedProgram<'_>, file: usize, f: FieldExpr<'_>) -> bool 
     })
 }
 
-/// The access a place `b.f = …` (or `self.target.f = …`) makes, when it
-/// makes one: the first segment that reaches a field through an optional.
-pub(crate) fn of_place<'a>(
-    program: &CheckedProgram<'a>,
-    file: usize,
-    p: Place<'a>,
-) -> Option<Access<'a>> {
-    let base = p.base()?;
-    let segs = p.segments();
-    let k = NodeKey::of(file, p.0);
-    let res = program.resolutions.get(&k);
-    let start = p.0.range().0;
-    let field = |i: usize| matches!(segs.get(i), Some(PlaceSeg::Field(f)) if f.text != "alive");
-    let does = match assignment(p.0.source, start, p.0.range().1) {
-        Some(line) => Does::Write(line),
-        None => Does::Other,
-    };
-    // A place's type entry is its base's (write.rs ▸ place).
-    let mut ty = program.expr_types.get(&k).cloned()?;
-    // `bs[0].hp = 1`: through a pool's subscript, which never narrows.
-    if let (Some(Resolution::Item(Def::Pool)), Some(PlaceSeg::Index(ix))) = (res, segs.first())
-        && field(1)
-    {
-        let after = ix.syntax().range().1;
-        let close = p.0.source[after..].find(']').map(|i| after + i + 1)?;
-        return Some(Access {
-            through: Through::Subscript(&p.0.source[start..close]),
-            at: start,
-            ty: crate::optional_chain::element(&ty),
-            does,
-        });
-    }
-    if let Some(t) = optional_ref(Some(&ty)) {
-        if !field(0) {
-            return None;
-        }
-        let through = match res {
-            Some(Resolution::Local | Resolution::Param) => Through::Local(base.text),
-            r if holds_field(r) => Through::Field(base.text),
-            _ => return None,
-        };
-        return Some(Access {
-            through,
-            at: start,
-            ty: t,
-            does,
-        });
-    }
-    // Through a kind's fields: `self.target.vx`.
-    for (i, seg) in segs.iter().enumerate() {
-        let PlaceSeg::Field(f) = seg else {
-            return None;
-        };
-        let Ty::Kind(kind) = &ty else { return None };
-        ty = program
-            .symbols
-            .kinds
-            .get(kind.as_str())?
-            .fields
-            .iter()
-            .find(|s| s.name == f.text)?
-            .ty
-            .clone();
-        if let Some(t) = optional_ref(Some(&ty)) {
-            if !field(i + 1) {
-                return None;
-            }
-            let end = f.token.start + f.text.len();
-            return Some(Access {
-                through: Through::Field(&p.0.source[start..end]),
-                at: start,
-                ty: t,
-                does,
-            });
-        }
-    }
-    None
-}
-
 /// The text an access names in its message: the name, or the path.
 pub(crate) fn shown<'a>(t: Through<'a>) -> &'a str {
     match t {
@@ -351,11 +370,11 @@ pub(crate) fn shown<'a>(t: Through<'a>) -> &'a str {
     }
 }
 
-/// D-OPTIONAL-UNCHECKED at access `a`.
+/// D-OPTIONAL-UNCHECKED at access `a` in `item`, whose words are `taken`.
 pub(crate) fn diagnostic(
     program: &CheckedProgram<'_>,
     file: usize,
-    item: &Item<'_>,
+    (item, taken): (&Item<'_>, &Taken<'_>),
     a: &Access<'_>,
     why: Why,
 ) -> Diagnostic {
@@ -372,7 +391,7 @@ pub(crate) fn diagnostic(
         ty: a.ty.to_string(),
         initial,
         does: a.does,
-        scope: item.syntax().text(item.source_text()),
+        scope: taken,
     };
     let (reason, remedy) = reason_and_remedy(&w, &why);
     let span = program.files[file].span(a.at, a.at + name.len());

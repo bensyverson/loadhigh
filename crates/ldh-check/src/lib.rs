@@ -89,9 +89,11 @@ mod operand_ifs;
 mod operator_rows;
 mod optional_chain;
 mod optional_conds;
+mod optional_escapes;
 mod optional_flow;
 mod optional_judge;
 mod optional_loops;
+mod optional_place;
 mod optional_remedy;
 mod palette_colors;
 mod parts;
@@ -218,6 +220,7 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
         expr_types: out.expr_types,
         resolutions: out.resolutions,
         exclusive_calls: out.exclusive_calls,
+        optional_passed: out.optional_passed,
         effects: EffectFacts::default(),
         event_types: out.event_types,
     };

@@ -72,7 +72,10 @@ impl<'a> Walk<'_, 'a> {
         for c in n.children() {
             self.state = cur;
             if c.kind() == NodeKind::Block {
+                let lets = self.branch_lets.len();
+                self.branch_lets.extend(unwrapped.iter().copied());
                 self.node(c);
+                self.branch_lets.truncate(lets);
                 self.drop_unwrapped(&mut unwrapped);
                 exits = join(exits, self.state.take());
                 // The next condition, or the `else`, runs where these failed.
@@ -106,12 +109,18 @@ impl<'a> Walk<'_, 'a> {
     }
 
     /// Notes `if b == none { …; return }` for the remedies of the accesses
-    /// after it in its block (crate::early_exit has the shape).
+    /// after it in its block (crate::early_exit has the shape), where a
+    /// `guard let b` there would unwrap `b` to the block's end
+    /// (early_exit.rs ▸ guard_holds), with where it ends.
     #[inline(never)]
     fn note_early_exit(&mut self, n: Node<'a>) {
-        if let Some((name, exit)) = crate::early_exit::of_if(n) {
+        let Some((_, name, exit)) = crate::early_exit::of_if(n) else {
+            return;
+        };
+        let item = Node::new(self.item.syntax(), self.item.source_text());
+        if crate::early_exit::guard_holds(item, n.range().0, name) {
             let d = self.decl(name);
-            self.exits.push((d, exit));
+            self.exits.push((d, exit, n.range().1));
         }
     }
 

@@ -311,13 +311,18 @@ fn a_value_past_the_depth_limit_is_d_nesting_too_deep_once() {
     );
 }
 
+/// Rulings ▸ Seventy-eighth round 2: an optional stored where a plain
+/// reference is expected may be none, so the elaborator refuses it itself
+/// (it was a defect while no ruling said so).
 #[test]
-fn an_optional_reference_into_a_plain_place_is_a_defect_until_flow_narrowing() {
-    // The flow walk proves it present (D-OPTIONAL-UNCHECKED is its); the
-    // typed AST has no node for that yet, so it is not left silent.
+fn an_optional_reference_into_a_plain_place_is_unchecked() {
     let p = run("var probe: Walker = wk", ProbeWant::Declared);
     assert_eq!(p.expr, "<unknown>");
-    assert!(p.diags.is_empty(), "{:?}", p.diags);
-    assert_eq!(p.defects.len(), 1, "{:?}", p.defects);
-    assert!(p.defects[0].starts_with("[wk] an optional reference"));
+    assert!(p.defects.is_empty(), "{:?}", p.defects);
+    assert_eq!(
+        p.diags,
+        [
+            "D-OPTIONAL-UNCHECKED [wk] wk may be none here (its type is Walker?) | bind it to a local first, since anything may write a field between statements: if let t = wk { … }"
+        ]
+    );
 }

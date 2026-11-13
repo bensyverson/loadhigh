@@ -9,7 +9,7 @@
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::Node;
 
-use super::{Key, Walk};
+use super::{Decl, Key, Walk};
 use crate::program::NodeKey;
 use crate::ty::Ty;
 
@@ -50,5 +50,51 @@ impl<'a> Walk<'_, 'a> {
         if ty.is_some_and(|t| self.outlives_waits(t)) {
             self.lasting.borrow_mut().insert(key);
         }
+    }
+
+    /// The early exit on `== none` a block around here made for local `d`,
+    /// as a remedy shows its block, unless a wait that ends an unwrapping
+    /// of type `ty` may come between it and the access at `at`, where a
+    /// `guard let` there would not hold (early_exit.rs ▸ waits_between).
+    pub(super) fn early_exit(
+        &self,
+        d: Decl<'a>,
+        (ty, at): (&crate::ty::Ty, usize),
+    ) -> Option<String> {
+        let (_, block, end) = self.exits.iter().rev().find(|(e, ..)| *e == d)?;
+        let killable = !self.outlives_waits(ty);
+        let waits = &self.program.effects.wait_nodes;
+        let ends = |w: Node<'_>| killable && waits.contains(&NodeKey::of(self.file, w));
+        let item = Node::new(self.item.syntax(), self.item.source_text());
+        (!crate::early_exit::waits_between(item, (*end, at), &ends)).then(|| block.clone())
+    }
+
+    /// A wait at `n`: every narrowing ends but those of a kind nothing
+    /// kills (optional_waits.rs).
+    pub(super) fn waited(&mut self, n: Node<'a>) {
+        self.waits += 1;
+        let Some(f) = &mut self.state else { return };
+        let start = n.range().0;
+        let line = self.program.files[self.file].span(start, start).line as usize;
+        let text = n.text();
+        let cut = text.find(['{', '\n']).unwrap_or(text.len());
+        let text = match n.kind() {
+            NodeKind::WaitExpr => format!("await {}", text[..cut].trim()),
+            _ => text[..cut].trim().to_owned(),
+        };
+        let lasting = self.lasting.borrow();
+        let ended: Vec<Key<'a>> = f
+            .narrowed
+            .iter()
+            .filter(|k| !lasting.contains(k))
+            .copied()
+            .collect();
+        for k in ended {
+            f.narrowed.remove(&k);
+            f.ended.insert(k, (text.clone(), line));
+        }
+        drop(lasting);
+        // The statement around may be aborted here, its `finally` run.
+        self.way_out(n);
     }
 }

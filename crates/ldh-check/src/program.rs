@@ -70,6 +70,14 @@ pub struct CheckedProgram<'a> {
     /// A call gets one D-EXCLUSIVITY, so the by-value rule
     /// (effects/by_value.rs) leaves these to it.
     pub exclusive_calls: HashSet<NodeKey>,
+    /// Each named optional reference (a local, a parameter, a field or a
+    /// top-level `var`) passed or stored where a plain reference is
+    /// expected, by its node: D-OPTIONAL-UNCHECKED where the flow walk finds
+    /// it not unwrapped (rulings ▸ Seventy-eighth round 2). Today's typing
+    /// fills it, since it types an unwrapped name as the optional still;
+    /// the elaborator, whose unwrapped name is a plain reference, judges
+    /// the rest itself (elab/fit_typed.rs).
+    pub optional_passed: HashSet<NodeKey>,
     /// Every body's writes, reads and waits (part 2).
     pub effects: EffectFacts,
     /// Each event's payload types, by name, from its `emit`s

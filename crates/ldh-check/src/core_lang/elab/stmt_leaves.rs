@@ -98,8 +98,21 @@ impl<'a> Elab<'a, '_> {
         let Some(e) = e else {
             return Ok(SK::Kill(KillTarget::SelfActor));
         };
+        let (none, all_none) = self.killed_nones(e);
+        if let (Some(why), true) = (none, all_none) {
+            return Err(why);
+        }
         let v = self.synth(e);
         let v = self.typed(v)?;
+        if let Some(why) = none {
+            // A `none` value is refused, and the others judged as below.
+            if let Type::Optional(_) = v.ty
+                && narrowable(&v)
+            {
+                let _ = self.unchecked_kills(e, &v);
+            }
+            return Err(why);
+        }
         match &v.ty {
             Type::Kind(_) | Type::Protocol(_) => Ok(SK::Kill(KillTarget::Actor(v))),
             // `kill c` with `c: Ball?`: D-OPTIONAL-UNCHECKED until `if let`
@@ -121,6 +134,13 @@ impl<'a> Elab<'a, '_> {
     /// itself. By a loop, not recursion.
     #[inline(never)]
     fn kill_values(&mut self, e: &Expr<'a>, v: &Typed) -> Reported {
+        self.unchecked_kills(e, v).unwrap_or_else(|| {
+            self.elsewhere(e.origin, "kill of an optional with no optional value")
+        })
+    }
+
+    /// [`Self::kill_values`]' reports, the first of them.
+    fn unchecked_kills(&mut self, e: &Expr<'a>, v: &Typed) -> Option<Reported> {
         let mut first = None;
         let mut todo = vec![(e, v)];
         while let Some((e, v)) = todo.pop() {
@@ -135,6 +155,8 @@ impl<'a> Elab<'a, '_> {
                     todo.push((a, then));
                 }
                 (CKind::Coalesce(_, d), TKind::Coalesce { default, .. }) => todo.push((d, default)),
+                // Refused before (killed_nones).
+                (CKind::Lit(ldh_syntax::ast::LitKind::None, _), _) => {}
                 _ => {
                     if let Type::Optional(r) = &v.ty
                         && !matches!(v.kind, TKind::Convert { .. })
@@ -145,9 +167,41 @@ impl<'a> Elab<'a, '_> {
                 }
             }
         }
-        first.unwrap_or_else(|| {
-            self.elsewhere(e.origin, "kill of an optional with no optional value")
-        })
+        first
+    }
+
+    /// D-TYPE-MISMATCH at each `none` kill target `e` may kill, as
+    /// none_operand.rs ▸ killed_nones words it (review rv66b F3, F4: the
+    /// remedy was `if let b = none { kill b }`): the first report, and
+    /// whether `e` may kill nothing but `none`, so it is not typed as well.
+    /// By a loop.
+    #[inline(never)]
+    fn killed_nones(&mut self, e: &Expr<'a>) -> (Option<Reported>, bool) {
+        let (mut first, mut others) = (None, false);
+        let mut todo = vec![e];
+        while let Some(e) = todo.pop() {
+            match &e.kind {
+                CKind::If(_, a, b) => {
+                    todo.push(b);
+                    todo.push(a);
+                }
+                CKind::Coalesce(_, d) => {
+                    others = true;
+                    todo.push(d);
+                }
+                CKind::Lit(ldh_syntax::ast::LitKind::None, _) => {
+                    let (want, place) = crate::none_operand::KILL_WANTS;
+                    let why = self.none_mismatch(
+                        e.origin,
+                        (want, place.to_owned()),
+                        crate::none_operand::NONE_KILLED,
+                    );
+                    first.get_or_insert(why);
+                }
+                _ => others = true,
+            }
+        }
+        (first, !others)
     }
 
     /// D-OPTIONAL-UNCHECKED at `kill v`, `v` of type `ref?` a value no
@@ -166,8 +220,7 @@ impl<'a> Elab<'a, '_> {
                 .map_or("a".into(), |c| c.to_lowercase().to_string()),
             _ => "a".to_owned(),
         };
-        let scope = self.item_text(v.origin);
-        let b = crate::optional_judge::fresh(scope, &initial);
+        let b = self.fresh_at(v.origin, &initial);
         let remedy = crate::optional_judge::kill_remedy(&shown, &b);
         let d = self
             .catalog(
@@ -179,12 +232,6 @@ impl<'a> Elab<'a, '_> {
         self.report(d)
     }
 
-    /// The source of the top-level item around `at`, the scope a remedy's
-    /// binder must be fresh in.
-    fn item_text(&self, at: ldh_ir::ast::Origin) -> &'a str {
-        let p = &self.files[at.file.0 as usize];
-        crate::optional_judge::item_scope(p, at.span.start as usize)
-    }
     #[inline(never)]
     pub(super) fn suspend_stmt(
         &mut self,

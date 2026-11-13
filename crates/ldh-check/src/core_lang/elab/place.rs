@@ -286,9 +286,7 @@ impl<'a> Elab<'a, '_> {
         let simple = base.chars().all(|c| c.is_alphanumeric() || c == '_');
         // A binder fresh in the item, as chain_misuse.rs names it (review
         // rv64b F8).
-        let src = &self.files[p.origin.file.0 as usize];
-        let scope = crate::optional_judge::item_scope(src, p.origin.span.start as usize);
-        let fresh = crate::optional_judge::fresh(scope, "s");
+        let fresh = self.fresh_at(p.origin, "s");
         let (bind, name) = if simple {
             (format!("if let {base}"), base)
         } else {

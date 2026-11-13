@@ -5,7 +5,11 @@
 //! optional reference type, a `var` included, and through a field or a
 //! top-level `var` of one (`target.vx`, `self.target.vx`); a write counts
 //! as a read; `b.alive` is a test, not an access; `kill b` is one (rulings
-//! ▸ Seventy-third round 6), and so is `kill bs[0]`.
+//! ▸ Seventy-third round 6), and so is `kill bs[0]`; so is a named optional
+//! passed or stored where a plain reference is expected (`hurt(c)`,
+//! Seventy-eighth round 2). A name a `let` clause unwrapped is a `let`
+//! there (Seventy-eighth round 1): its assignment is refused (write.rs) and
+//! ends nothing here.
 //!
 //! Only `let b`, a clause of an `if`, an `else if` or a `guard`, unwraps
 //! (rulings ▸ Seventy-sixth round 1): it narrows the local `b` where the
@@ -15,9 +19,11 @@
 //! with `none`, `b.alive`, a `while` or `wait until` condition, a
 //! handler's `when`, an `&&` chain, a `match` arm after `none =>`; nor does
 //! an assignment of a value known to exist. An assignment, or `&b`, ends a
-//! narrowing. Where an access follows an early exit on `b == none` in a
-//! block around it, the remedy offers `guard let b else { … }` (the shape
-//! the elaborator reads alike, elab/unchecked.rs).
+//! narrowing of a `var` (one `let b` unwrapped is a `let`, above). Where an
+//! access follows an early exit on `b == none` in a block around it, the
+//! remedy offers `guard let b else { … }` where following it compiles
+//! (early_exit.rs ▸ guard_holds, waits_between; the shape the elaborator
+//! reads alike, elab/unchecked.rs).
 //!
 //! A wait ends the narrowing of a local whose kind some `kill` can kill
 //! (optional_waits.rs, question 282): after any node the effects pass says
@@ -119,6 +125,8 @@ struct Walk<'p, 'a> {
     program: &'p CheckedProgram<'a>,
     file: usize,
     item: Item<'a>,
+    /// The item's words, which a remedy's binder must not be.
+    taken: crate::optional_judge::Taken<'a>,
     state: State<'a>,
     /// How many waits the walk has passed.
     waits: u32,
@@ -139,12 +147,17 @@ struct Walk<'p, 'a> {
     /// in walk order: what a `finally` touched (optional_finally.rs).
     touched: Vec<&'a str>,
     /// Each local an early exit on `== none` tested in a block the walk is
-    /// in, with that exit's block as a remedy shows it (`{ return }`), and
-    /// where each open block's entries start.
-    exits: Vec<(Decl<'a>, String)>,
+    /// in, with that exit's block as a remedy shows it (`{ return }`) and
+    /// the byte where the exit ends.
+    exits: Vec<(Decl<'a>, String, usize)>,
     /// Each local a `guard let` in a block the walk is in unwrapped, which
     /// that block alone sees (as the elaborator scopes it).
     guarded: Vec<Key<'a>>,
+    /// Each local the clauses of an `if` branch the walk is in unwrapped,
+    /// which that branch's block alone sees. With [`Self::guarded`], the
+    /// names that are `let`s (rulings ▸ Seventy-eighth round 1): assigning
+    /// one is D-LET-REASSIGNED (write.rs), so it ends no unwrapping here.
+    branch_lets: Vec<Key<'a>>,
     /// Where each open block's entries of `exits` and `guarded` start.
     marks: Vec<(usize, usize)>,
     out: Vec<Diagnostic>,
@@ -257,6 +270,10 @@ impl<'a> Walk<'_, 'a> {
                 self.field_expr(n);
                 self.children(n);
             }
+            N::NameRef => {
+                self.passed(n);
+                self.children(n);
+            }
             N::OptFieldExpr => {
                 self.opt_link(n);
                 self.children(n);
@@ -340,50 +357,17 @@ impl<'a> Walk<'_, 'a> {
         }
     }
 
+    /// Whether `key` is a name a `let` clause unwrapped in a scope open
+    /// here: a `let`, whose assignment is refused rather than followed.
+    fn is_unwrapped_let(&self, key: Key<'a>) -> bool {
+        self.guarded.contains(&key) || self.branch_lets.contains(&key)
+    }
+
     fn is_narrowed(&self, key: Key<'a>) -> bool {
         match &self.state {
             None => true,
             Some(f) => f.narrowed.contains(&key),
         }
-    }
-
-    /// The early exit on `== none` a block around here made for local `d`,
-    /// as a remedy shows its block.
-    fn early_exit(&self, d: Decl<'a>) -> Option<String> {
-        self.exits
-            .iter()
-            .rev()
-            .find(|(e, _)| *e == d)
-            .map(|(_, b)| b.clone())
-    }
-
-    /// A wait at `n`: every narrowing ends but those of a kind nothing
-    /// kills (optional_waits.rs).
-    fn waited(&mut self, n: Node<'a>) {
-        self.waits += 1;
-        let Some(f) = &mut self.state else { return };
-        let start = n.range().0;
-        let line = self.program.files[self.file].span(start, start).line as usize;
-        let text = n.text();
-        let cut = text.find(['{', '\n']).unwrap_or(text.len());
-        let text = match n.kind() {
-            NodeKind::WaitExpr => format!("await {}", text[..cut].trim()),
-            _ => text[..cut].trim().to_owned(),
-        };
-        let lasting = self.lasting.borrow();
-        let ended: Vec<Key<'a>> = f
-            .narrowed
-            .iter()
-            .filter(|k| !lasting.contains(k))
-            .copied()
-            .collect();
-        for k in ended {
-            f.narrowed.remove(&k);
-            f.ended.insert(k, (text.clone(), line));
-        }
-        drop(lasting);
-        // The statement around may be aborted here, its `finally` run.
-        self.way_out(n);
     }
 
     // ---- accesses ----------------------------------------------------------
@@ -393,6 +377,16 @@ impl<'a> Walk<'_, 'a> {
         if let Some(a) = of_field_expr(self.program, self.file, FieldExpr(n)) {
             self.judge(a);
         }
+        self.passed(n);
+    }
+
+    /// A named optional passed or stored where a plain reference is
+    /// expected (rulings ▸ Seventy-eighth round 2).
+    #[inline(never)]
+    fn passed(&mut self, n: Node<'a>) {
+        if let Some(a) = crate::optional_judge::of_passed(self.program, self.file, n) {
+            self.judge(a);
+        }
     }
 
     #[inline(never)]
@@ -400,11 +394,22 @@ impl<'a> Walk<'_, 'a> {
         if let Some(a) = of_place(self.program, self.file, Place(n)) {
             self.judge(a);
         }
+        if let Some(a) = crate::optional_judge::of_place_through(self.program, self.file, Place(n))
+        {
+            self.judge(a);
+        }
         self.place_link(Place(n));
     }
 
-    /// D-OPTIONAL-UNCHECKED at access `a`, unless it is unwrapped here.
+    /// D-OPTIONAL-UNCHECKED at access `a`, unless it is unwrapped here, or
+    /// it is read through a name that is not ([`Access::via`]), whose own
+    /// access is the one report.
     fn judge(&mut self, a: Access<'a>) {
+        if let Some(Through::Local(v)) = a.via
+            && !self.is_narrowed(Key::Local(self.decl(v)))
+        {
+            return;
+        }
         let key = match a.through {
             Through::Local(n) => Key::Local(self.decl(n)),
             Through::Field(t) => Key::Field(field_key(t)),
@@ -414,7 +419,7 @@ impl<'a> Walk<'_, 'a> {
                     spawned: None,
                     early: None,
                 };
-                let d = diagnostic(self.program, self.file, &self.item, &a, why);
+                let d = diagnostic(self.program, self.file, (&self.item, &self.taken), &a, why);
                 self.out.push(d);
                 return;
             }
@@ -432,14 +437,14 @@ impl<'a> Walk<'_, 'a> {
             (Some((w, line)), _) => Why::Waited(w, line),
             (None, Key::Local(d)) => Why::Unnarrowed {
                 spawned: self.reasons.get(&d).cloned(),
-                early: self.early_exit(d),
+                early: self.early_exit(d, (&a.ty, a.at)),
             },
             (None, Key::Field(_)) => Why::Unnarrowed {
                 spawned: None,
                 early: None,
             },
         };
-        let d = diagnostic(self.program, self.file, &self.item, &a, why);
+        let d = diagnostic(self.program, self.file, (&self.item, &self.taken), &a, why);
         self.out.push(d);
     }
 }
@@ -455,6 +460,7 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                 program,
                 file,
                 item,
+                taken: crate::optional_judge::Taken::new(item.syntax().text(item.source_text())),
                 state: Some(Flow::default()),
                 waits: 0,
                 reasons: HashMap::new(),
@@ -466,6 +472,7 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                 touched: Vec::new(),
                 exits: Vec::new(),
                 guarded: Vec::new(),
+                branch_lets: Vec::new(),
                 marks: Vec::new(),
                 out: Vec::new(),
                 depth: 0,

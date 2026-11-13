@@ -115,7 +115,11 @@ impl<'a> Checker<'a, '_> {
         let a = i.then_value().map_or(Ty::Unknown, |v| self.expr(v));
         self.guarded.truncate(guards);
         let b = i.else_value().map_or(Ty::Unknown, |v| self.expr(v));
-        crate::chain_misuse::branches(a, b)
+        let none = |v: Option<Expr<'a>>| {
+            v.map(crate::operand_ifs::unparen)
+                .is_some_and(crate::mismatch::is_none)
+        };
+        crate::chain_misuse::if_meet(a, b, (none(i.then_value()), none(i.else_value())))
     }
 
     /// `!e`, `-e` or `~e`, `e` (the whole expression). A chain's optional
