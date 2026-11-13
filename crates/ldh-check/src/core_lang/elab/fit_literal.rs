@@ -90,7 +90,7 @@ impl<'a> Elab<'a, '_> {
     }
 
     /// Whether `t` holds `lit` as a value of its own.
-    fn literal_fits(&self, lit: Lit, t: &Type) -> bool {
+    pub(super) fn literal_fits(&self, lit: Lit, t: &Type) -> bool {
         match (lit, t) {
             (Lit::Int(x), Type::Scalar(s)) if s.integer() => fits(*s, x),
             (Lit::Int(x), Type::Scalar(s)) if s.fixed() => {

@@ -44,6 +44,11 @@ pub enum Hidden {
     /// A second node made from one CST node: the read of `x` in the
     /// rewrite of `x op= e`, or a chain link tested before a write.
     Copy,
+    /// The operator `x op e` of the rewrite of `x op= e`, made from the
+    /// assignment's CST node. Its own reason, not a copy's, because
+    /// `operands` widens a narrower integer `e` at it and at no other node
+    /// (rulings ▸ Sixty-fourth round 1).
+    CompoundOperator,
     /// A declaration the language implies: a root `Actor` field a kind
     /// does not write itself.
     Implied,
@@ -164,6 +169,7 @@ impl Hidden {
             Hidden::DefaultRef => "default-ref",
             Hidden::Conversion => "conversion",
             Hidden::Copy => "copy",
+            Hidden::CompoundOperator => "compound-operator",
             Hidden::Implied => "implied",
         }
     }

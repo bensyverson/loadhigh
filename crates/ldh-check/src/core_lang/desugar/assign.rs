@@ -283,8 +283,8 @@ impl<'a> Desugarer<'a, '_> {
     }
 
     /// The value a rewritten write stores: `place op rhs`, the place read
-    /// as a copy (origin: a hidden copy of the place), or `rhs` alone for
-    /// `=`.
+    /// as a copy (origin: a hidden copy of the place) and the operator a
+    /// hidden compound operator, or `rhs` alone for `=`.
     pub(super) fn stored(
         &mut self,
         w: &Write<'a>,
@@ -296,10 +296,12 @@ impl<'a> Desugarer<'a, '_> {
         let Some(op) = w.op else {
             return rhs;
         };
-        let whole = self.hidden(w.node, Hidden::Copy).with_sugar(w.sugar);
+        let whole = self
+            .hidden(w.node, Hidden::CompoundOperator)
+            .with_sugar(w.sugar);
         let copy = Origin {
             span: place_span,
-            ..whole
+            ..self.hidden(w.node, Hidden::Copy).with_sugar(w.sugar)
         };
         let read = self.place_read(base, segs, copy, true);
         Expr::new(ExprKind::Binary(op, Box::new(read), Box::new(rhs)), whole)

@@ -197,6 +197,26 @@ impl<'a> Elab<'a, '_> {
             };
             return self.rand_of(origin, l, r);
         }
+        self.rand_met(origin, l, r)
+    }
+
+    /// `rand(a, b)` written where its place failed: a typed bound is still
+    /// judged as in [`Self::rand`]; two literal bounds, which only the
+    /// place could type, say nothing more (review rv49 F2).
+    pub(super) fn rand_alone(&mut self, c: &Call<'a>) {
+        let args: Vec<&Expr<'a>> = c.args.iter().filter_map(written_value).collect();
+        let [a, b] = args.as_slice() else {
+            let _ = self.builtin_call(c, "rand", &Want::Nothing);
+            return;
+        };
+        let (l, r) = (self.synth(a), self.synth(b));
+        if !(l.waiting() && r.waiting()) {
+            let _ = self.rand_met(c.origin, l, r);
+        }
+    }
+
+    /// `rand`'s bounds, one of them typed, meeting as `+`'s operands do.
+    fn rand_met(&mut self, origin: Origin, l: Val, r: Val) -> Val {
         let at = At {
             whole: origin,
             op: SOp::Add,

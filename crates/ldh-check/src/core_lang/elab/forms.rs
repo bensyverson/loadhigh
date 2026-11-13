@@ -404,53 +404,16 @@ impl<'a> Elab<'a, '_> {
             return Err(Reported::issued());
         }
         let id = self.event_id(event.text);
-        let payload = self.event_payload(event.text);
         if let Some(why) = self.emit_count(at, event, args.len()) {
-            return Err(why);
-        }
-        let lines = self
-            .event_lines
-            .get(event.text)
-            .cloned()
-            .unwrap_or_default();
-        let mut values = Vec::new();
-        let mut failed = None;
-        for (i, a) in args.iter().enumerate() {
-            let Some(e) = super::call_args::written_value(a) else {
-                failed = Some(parser());
-                continue;
-            };
-            let r = match payload
-                .as_ref()
-                .and_then(|p| p.get(i))
-                .and_then(Option::as_ref)
-            {
-                Some(t) => {
-                    let line = lines.values.get(i).copied().unwrap_or(lines.count);
-                    let site = Site::emit(event.text, i + 1, line);
-                    self.checked(e, Want::Exactly(t.clone(), site))
-                }
-                // Reported at the event (infer_events_untyped.rs).
-                None if self.untyped_events.contains(event.text) => {
-                    let _ = self.synth(e);
-                    Err(Reported::issued())
-                }
-                None => {
-                    let _ = self.synth(e);
-                    Err(self.defect(
-                        e.origin,
-                        format!("an emit value with no payload type: {}", event.text),
-                    ))
-                }
-            };
-            match r {
-                Ok(v) => values.push(v),
-                Err(why) => failed = Some(why),
+            // The values are still judged for their own errors, as today's
+            // checker types them before it compares the count (review
+            // rv49 F3).
+            for e in args.iter().filter_map(super::call_args::written_value) {
+                self.judged_alone(e);
             }
-        }
-        if let Some(why) = failed {
             return Err(why);
         }
+        let values = self.emit_values(at, event.text, args)?;
         let Some(event) = id else {
             return Err(self.defect(at, format!("no event {}", event.text)));
         };

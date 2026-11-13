@@ -229,7 +229,13 @@ impl<'a> Elab<'a, '_> {
     }
 
     /// D-EMIT-MISMATCH's second wording at an `emit`'s value.
-    fn emit_mismatch(&mut self, want: &str, got: &str, at: Origin, site: &Site) -> Reported {
+    pub(super) fn emit_mismatch(
+        &mut self,
+        want: &str,
+        got: &str,
+        at: Origin,
+        site: &Site,
+    ) -> Reported {
         let emit = site.emit.as_ref().expect("an emit's site");
         let (n, line) = (emit.n.to_string(), emit.line.to_string());
         let d = self.catalog_also(

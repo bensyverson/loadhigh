@@ -347,13 +347,14 @@ fn to_vector(e: Typed, t: Vector) -> Typed {
 }
 
 /// Whether `at` is the operator of a compound assignment `x op= y` (the
-/// node the desugarer made with a copy's origin) whose integer place type
+/// node the desugarer made with a compound operator's origin; a copy's,
+/// such as clamp's inner `max`, does not widen) whose integer place type
 /// `place` holds all of right side type `value`'s values: `y` then widens
 /// to `x`'s type, as a plain store does (rulings ▸ Sixty-fourth round 1,
 /// Fifty-ninth round 1; 04 §6 ▸ compound assignment). Every compound
 /// operator reaching here is one type in and out; a shift never does.
 fn compound_widens(at: &At, place: Scalar, value: Scalar) -> bool {
-    at.whole.link == Link::Hidden(Hidden::Copy)
+    at.whole.link == Link::Hidden(Hidden::CompoundOperator)
         && !at.compares()
         && place.integer()
         && value.integer()

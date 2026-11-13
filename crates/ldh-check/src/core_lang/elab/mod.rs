@@ -37,6 +37,7 @@ pub(crate) mod debug;
 pub(crate) mod debug_body;
 pub(crate) mod debug_program;
 mod decls;
+mod emit_values;
 mod exact;
 mod fields;
 mod fit;

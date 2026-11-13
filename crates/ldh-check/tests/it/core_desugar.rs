@@ -68,7 +68,7 @@ fn compound_assignment_reads_the_place_as_a_copy() {
     let src = "var x: u8 = 0\nproc f() {\n  x += 2\n}\n";
     assert_eq!(
         body(src, "proc f"),
-        "proc f() {\n  x = «(«x | hidden copy \"x\" from compound-assign» + 2) | hidden copy \"x += 2\" from compound-assign»  -- Assign \"x += 2\" from compound-assign\n}\n"
+        "proc f() {\n  x = «(«x | hidden copy \"x\" from compound-assign» + 2) | hidden compound-operator \"x += 2\" from compound-assign»  -- Assign \"x += 2\" from compound-assign\n}\n"
     );
 }
 
@@ -78,7 +78,7 @@ fn compound_assignment_evaluates_an_index_once_in_a_hidden_local() {
         "record R { hp: u8 }\nvar a: R[4]\nvar i: u8 = 0\nproc f() {\n  a[i + 1].hp += 2\n}\n";
     assert_eq!(
         body(src, "proc f"),
-        "proc f() {\n  let «%0 | hidden temporary \"i + 1\" from compound-assign» = (i + 1)  -- hidden temporary \"i + 1\" from compound-assign\n  a[«%0 | hidden temporary \"i + 1\" from compound-assign»].hp = «(«a[«%0 | hidden temporary \"i + 1\" from compound-assign»].hp | hidden copy \"a[i + 1].hp\" from compound-assign» + 2) | hidden copy \"a[i + 1].hp += 2\" from compound-assign»  -- Assign \"a[i + 1].hp += 2\" from compound-assign\n}\n"
+        "proc f() {\n  let «%0 | hidden temporary \"i + 1\" from compound-assign» = (i + 1)  -- hidden temporary \"i + 1\" from compound-assign\n  a[«%0 | hidden temporary \"i + 1\" from compound-assign»].hp = «(«a[«%0 | hidden temporary \"i + 1\" from compound-assign»].hp | hidden copy \"a[i + 1].hp\" from compound-assign» + 2) | hidden compound-operator \"a[i + 1].hp += 2\" from compound-assign»  -- Assign \"a[i + 1].hp += 2\" from compound-assign\n}\n"
     );
 }
 
@@ -87,7 +87,7 @@ fn compound_assignment_copies_a_name_index_without_a_local() {
     let src = "var a: u8[4]\nvar i: u8 = 0\nproc f() {\n  a[i] -= 1\n}\n";
     assert_eq!(
         body(src, "proc f"),
-        "proc f() {\n  a[i] = «(«a[i] | hidden copy \"a[i]\" from compound-assign» - 1) | hidden copy \"a[i] -= 1\" from compound-assign»  -- Assign \"a[i] -= 1\" from compound-assign\n}\n"
+        "proc f() {\n  a[i] = «(«a[i] | hidden copy \"a[i]\" from compound-assign» - 1) | hidden compound-operator \"a[i] -= 1\" from compound-assign»  -- Assign \"a[i] -= 1\" from compound-assign\n}\n"
     );
 }
 
@@ -98,7 +98,7 @@ fn an_awaited_right_side_runs_before_the_place_is_read() {
     let src = "var x: u8 = 0\ntask t() -> u8 {\n  wait 1\n  return 1\n}\ntask f() {\n  x += await t()\n}\n";
     assert_eq!(
         body(src, "task f"),
-        "task f() {\n  let «%0 | hidden temporary \"await t()\" from effectful-right» = await t()  -- hidden temporary \"await t()\" from effectful-right\n  x = «(«x | hidden copy \"x\" from effectful-right» + «%0 | hidden temporary \"await t()\" from effectful-right») | hidden copy \"x += await t()\" from effectful-right»  -- Assign \"x += await t()\" from effectful-right\n}\n"
+        "task f() {\n  let «%0 | hidden temporary \"await t()\" from effectful-right» = await t()  -- hidden temporary \"await t()\" from effectful-right\n  x = «(«x | hidden copy \"x\" from effectful-right» + «%0 | hidden temporary \"await t()\" from effectful-right») | hidden compound-operator \"x += await t()\" from effectful-right»  -- Assign \"x += await t()\" from effectful-right\n}\n"
     );
 }
 
@@ -107,7 +107,7 @@ fn a_proc_call_right_side_runs_first() {
     let src = "var x: u8 = 0\nproc p() -> u8 {\n  return 1\n}\nproc f() {\n  x *= p()\n}\n";
     assert_eq!(
         body(src, "proc f"),
-        "proc f() {\n  let «%0 | hidden temporary \"p()\" from effectful-right» = p()  -- hidden temporary \"p()\" from effectful-right\n  x = «(«x | hidden copy \"x\" from effectful-right» * «%0 | hidden temporary \"p()\" from effectful-right») | hidden copy \"x *= p()\" from effectful-right»  -- Assign \"x *= p()\" from effectful-right\n}\n"
+        "proc f() {\n  let «%0 | hidden temporary \"p()\" from effectful-right» = p()  -- hidden temporary \"p()\" from effectful-right\n  x = «(«x | hidden copy \"x\" from effectful-right» * «%0 | hidden temporary \"p()\" from effectful-right») | hidden compound-operator \"x *= p()\" from effectful-right»  -- Assign \"x *= p()\" from effectful-right\n}\n"
     );
 }
 
@@ -139,7 +139,7 @@ fn a_compound_write_through_a_chain_is_an_if_let() {
     let src = format!("{BALL}proc f() {{\n  b?.hp -= 1\n}}\n");
     assert_eq!(
         body(&src, "proc f"),
-        "proc f() {\n  if  -- Assign \"b?.hp -= 1\" from chain-write\n  | let «%0 | hidden temporary \"b\" from chain-write» = «b | hidden copy \"b\" from chain-write» [hidden copy \"b\" from chain-write] {\n    «%0.hp | Place \"b?.hp\" from chain-write» = «(«%0.hp | hidden copy \"b?.hp\" from chain-write» - 1) | hidden copy \"b?.hp -= 1\" from chain-write»  -- hidden copy \"b?.hp -= 1\" from chain-write\n  }\n}\n"
+        "proc f() {\n  if  -- Assign \"b?.hp -= 1\" from chain-write\n  | let «%0 | hidden temporary \"b\" from chain-write» = «b | hidden copy \"b\" from chain-write» [hidden copy \"b\" from chain-write] {\n    «%0.hp | Place \"b?.hp\" from chain-write» = «(«%0.hp | hidden copy \"b?.hp\" from chain-write» - 1) | hidden compound-operator \"b?.hp -= 1\" from chain-write»  -- hidden copy \"b?.hp -= 1\" from chain-write\n  }\n}\n"
     );
 }
 

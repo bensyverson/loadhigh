@@ -13,7 +13,8 @@
 //! so the bodies holding an `emit` are elaborated quietly by a worklist,
 //! as event_types.rs does with today's checker: each once, in the order of
 //! their first `emit`, then a handler again whenever the event it binds
-//! changes type, and every body emitting an event again when an earlier
+//! changes type (once the other work queued is done, so many changes
+//! re-run it once), and every body emitting an event again when an earlier
 //! `emit` of another count resets it. A re-run `emit` replaces its own
 //! record, so a relay first run while its binder had a provisional type
 //! (a later `emit`'s, or its literals') takes the binder's final one
@@ -44,6 +45,9 @@ use super::{Elab, Lit, Val};
 /// Where an `emit` stands: its file and offset.
 pub(super) type Rank = (u32, u32);
 
+/// The literals one `emit` passed at one position, and where it stands.
+type Passed = (Rank, Vec<Lit>);
+
 /// A body holding an `emit`: item `item` of file `file`, and its handler
 /// `handler`, or its script or callable body when None.
 #[derive(Clone, Copy)]
@@ -68,6 +72,12 @@ pub(crate) enum Cap {
 pub(crate) struct EmitLines {
     pub count: u32,
     pub values: Vec<u32>,
+    /// Per value, the typed `emit` that typed it, and the literal `emit`s
+    /// before it (rank, line, literals), in source order: a literal there
+    /// the type does not hold is refused at the typed `emit`, the later
+    /// one (04:30; review rv49 F4).
+    pub typed_at: Vec<Option<Rank>>,
+    pub early: Vec<Vec<(Rank, u32, Vec<Lit>)>>,
 }
 
 /// One event as the inference has it so far.
@@ -204,6 +214,27 @@ impl EventTypes {
             .collect();
         (self.first, values)
     }
+
+    /// Per value, the typed `emit` that typed it, and the literal `emit`s
+    /// before that one in source order.
+    fn early_literals(&self) -> (Vec<Option<Rank>>, Vec<Vec<Passed>>) {
+        self.values
+            .iter()
+            .zip(&self.literals)
+            .map(|(v, lits)| match v {
+                Some((r, _)) if *r != LITERAL_RANK => {
+                    let mut early: Vec<Passed> = lits
+                        .iter()
+                        .filter(|(at, _)| *at < r)
+                        .map(|(at, l)| (*at, l.clone()))
+                        .collect();
+                    early.sort_by_key(|e| e.0);
+                    (Some(*r), early)
+                }
+                _ => (None, Vec::new()),
+            })
+            .unzip()
+    }
 }
 
 /// The inference in progress: what each event has so far, and what the
@@ -246,11 +277,19 @@ impl<'a> Elab<'a, '_> {
             .collect();
         self.inferring = Some(Box::default());
         let mut queue: BTreeSet<usize> = (0..units.all.len()).collect();
+        // The handlers of an event whose type changed wait until the queue
+        // drains, so a type that changes many times before it settles
+        // re-runs them once, not once per change (review rv49 F5: n changes
+        // of one event re-ran its k handlers n·k times).
+        let mut changed: BTreeSet<usize> = BTreeSet::new();
         let each = |m: &HashMap<String, Vec<usize>>, e: &str| -> Vec<usize> {
             m.get(e).cloned().unwrap_or_default()
         };
         loop {
-            while let Some(u) = queue.pop_first() {
+            while let Some(u) = queue.pop_first().or_else(|| {
+                queue = std::mem::take(&mut changed);
+                queue.pop_first()
+            }) {
                 self.quiet_unit(units.all[u]);
                 let Some(inf) = self.inferring.as_mut() else {
                     return;
@@ -262,7 +301,7 @@ impl<'a> Elab<'a, '_> {
                         .or_insert_with(|| EventTypes::new(rank, caps.len()));
                     match types.record(rank, &caps, units.emits) {
                         Recorded::Kept => {}
-                        Recorded::Changed => queue.extend(each(&units.binds, &event)),
+                        Recorded::Changed => changed.extend(each(&units.binds, &event)),
                         Recorded::Reset => {
                             queue.extend(each(&units.binds, &event));
                             queue.extend(each(&units.emitters, &event));
@@ -291,9 +330,16 @@ impl<'a> Elab<'a, '_> {
                 capped.insert(e.clone(), c);
             }
             let (count, values) = t.ranks();
+            let (typed_at, early) = t.early_literals();
+            let early = early
+                .into_iter()
+                .map(|v| v.into_iter().map(|(r, l)| (r, line(r), l)).collect())
+                .collect();
             let lines = EmitLines {
                 count: line(count),
                 values: values.into_iter().map(line).collect(),
+                typed_at,
+                early,
             };
             self.event_lines.insert(e.clone(), lines);
             self.events.insert(e, t.types());

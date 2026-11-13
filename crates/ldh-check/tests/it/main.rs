@@ -153,6 +153,7 @@ mod rv46_probes;
 mod rv47_fixes;
 mod rv47_probes;
 mod rv48_probes;
+mod rv49_probes;
 mod rv4_fixes;
 mod rv4_probes;
 mod rv5_fixes;

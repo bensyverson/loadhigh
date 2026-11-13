@@ -55,6 +55,7 @@ fn every_hidden_reason_has_a_word() {
         (Hidden::DefaultRef, "default-ref"),
         (Hidden::Conversion, "conversion"),
         (Hidden::Copy, "copy"),
+        (Hidden::CompoundOperator, "compound-operator"),
         (Hidden::Implied, "implied"),
     ];
     for (h, w) in words {

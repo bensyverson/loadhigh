@@ -250,17 +250,73 @@ fn unlisted_diagnostics(path: &str, diags: &[String]) -> Vec<String> {
         .filter(|(n, _)| ends_at(path, n))
         .map(|(_, d)| *d)
         .collect();
-    let errors: Vec<&String> = diags.iter().filter(|d| d.starts_with("D-")).collect();
-    let mut out: Vec<String> = errors
+    let errors: Vec<&str> = diags
         .iter()
-        .filter(|d| !listed.iter().any(|l| d.contains(l)))
-        .map(|d| format!("unlisted: {d}"))
+        .filter(|d| d.starts_with("D-"))
+        .map(String::as_str)
         .collect();
+    unmatched(&listed, &errors)
+}
+
+/// `errors` against `listed`, one entry each (review rv49 S2): each error
+/// takes the first entry not yet taken that its text contains, so a
+/// program giving one listed error twice gives an unlisted one. The errors
+/// no entry took, and the entries no error took.
+fn unmatched(listed: &[&str], errors: &[&str]) -> Vec<String> {
+    let mut taken = vec![false; listed.len()];
+    let mut out = Vec::new();
+    for d in errors {
+        match (0..listed.len()).find(|&i| !taken[i] && d.contains(listed[i])) {
+            Some(i) => taken[i] = true,
+            None => out.push(format!("unlisted: {d}")),
+        }
+    }
     out.extend(
         listed
             .iter()
-            .filter(|l| !errors.iter().any(|d| d.contains(*l)))
-            .map(|l| format!("listed, not given: {l}")),
+            .zip(&taken)
+            .filter(|(_, t)| !**t)
+            .map(|(l, _)| format!("listed, not given: {l}")),
+    );
+    out
+}
+
+#[test]
+fn a_listed_diagnostic_given_twice_is_once_unlisted() {
+    let listed = ["D-A [x]", "D-B"];
+    assert_eq!(
+        unmatched(&listed, &["D-A [x] one", "D-B two", "D-A [x] three"]),
+        vec!["unlisted: D-A [x] three"]
+    );
+    assert_eq!(
+        unmatched(&listed, &["D-B two"]),
+        vec!["listed, not given: D-A [x]"]
+    );
+    assert!(unmatched(&listed, &["D-B two", "D-A [x] one"]).is_empty());
+}
+
+/// The entries of [`KNOWN_DIAGNOSTICS`] and [`REASON_COUNTS`] the run
+/// never checked: a program no longer clean, or now typed (a count), or
+/// gone, whose entry would otherwise stand unread (review rv49 S2).
+/// `clean` and `counted` are the paths the run checked each list against;
+/// `refused_by_judges` (shadow mode) are exempt, as for [`KNOWN`].
+fn stale_entries(
+    clean: &[String],
+    counted: &[String],
+    refused_by_judges: &[String],
+) -> Vec<String> {
+    let seen =
+        |paths: &[String], n: &str| paths.iter().chain(refused_by_judges).any(|p| ends_at(p, n));
+    let mut out: Vec<String> = KNOWN_DIAGNOSTICS
+        .iter()
+        .filter(|(n, _)| !seen(clean, n))
+        .map(|(n, d)| format!("KNOWN_DIAGNOSTICS {n}: {d}"))
+        .collect();
+    out.extend(
+        REASON_COUNTS
+            .iter()
+            .filter(|(n, _)| !seen(counted, n))
+            .map(|(n, c)| format!("REASON_COUNTS {n}: {c}")),
     );
     out
 }
@@ -289,6 +345,7 @@ fn every_clean_corpus_program_yields_a_typed_ast() {
     let mut known_failing = Vec::new();
     let mut typed = 0;
     let mut refused_by_judges: Vec<String> = Vec::new();
+    let (mut clean, mut counted) = (Vec::new(), Vec::new());
     for (path, src) in corpus() {
         let parse = ldh_syntax::check(&path, &src);
         if !parse.errors().is_empty() {
@@ -311,6 +368,7 @@ fn every_clean_corpus_program_yields_a_typed_ast() {
         if !p.old_clean || refused {
             continue;
         }
+        clean.push(path.clone());
         let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
         let stray = unlisted_diagnostics(&path, &p.diags);
         if !stray.is_empty() {
@@ -321,6 +379,7 @@ fn every_clean_corpus_program_yields_a_typed_ast() {
             continue;
         }
         let defects: Vec<String> = p.defects.iter().chain(&p.earlier).cloned().collect();
+        counted.push(path.clone());
         let keys = listed_keys(&path);
         if only_known(&path, &defects) {
             known_failing.extend(keys.into_iter().map(str::to_owned));
@@ -339,6 +398,11 @@ fn every_clean_corpus_program_yields_a_typed_ast() {
                 .any(|p| p.ends_with(&format!("/{n}")))
         })
         .collect();
+    failures.extend(
+        stale_entries(&clean, &counted, &refused_by_judges)
+            .into_iter()
+            .map(|s| format!("stale (its program was not checked against it): {s}")),
+    );
     assert!(
         failures.is_empty() && fixed.is_empty(),
         "{typed} typed, {} known not to be; not typed and not known (or giving more than KNOWN, ALSO_KNOWN and KNOWN_DIAGNOSTICS list):\n{}\nknown, now typed or failing otherwise (drop from KNOWN): {fixed:?}",
