@@ -354,11 +354,19 @@ impl<'a> Elab<'a, '_> {
         };
         let text = self.text(e.origin);
         let src = self.files[at.whole.file.0 as usize].source();
-        let before = src[at.whole.span.start as usize..e.origin.span.start as usize].trim();
+        // A parenthesized count is written with its parentheses, which make
+        // it tight; the text before it stops where they start.
+        let shown = self.parenthesized_origin(e.origin);
+        let written = self.text(shown);
+        let before = crate::constant_ops::one_line(
+            &src[at.whole.span.start as usize..shown.span.start as usize],
+        );
         let operand = match Shape::of(&e.kind) {
-            Shape::Tight => text.to_owned(),
-            _ => format!("({text})"),
+            _ if shown.span != e.origin.span => written.to_owned(),
+            Shape::Tight => written.to_owned(),
+            _ => format!("({written})"),
         };
+        let operand = crate::constant_ops::one_line(&operand);
         let or = if matches!(e.kind, TKind::Name(_)) {
             format!("make {text} unsigned")
         } else {

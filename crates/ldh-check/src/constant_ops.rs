@@ -338,7 +338,7 @@ impl<'a> Checker<'a, '_> {
 /// `text` as one line for a remedy, rebuilt from its tokens: comments
 /// dropped, and each run of whitespace, line breaks and comments between
 /// two tokens one space.
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     let (tokens, _) = ldh_syntax::lex(text);
     let mut out = String::new();
     let mut gap = false;
