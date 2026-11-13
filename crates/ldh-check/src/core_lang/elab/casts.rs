@@ -201,6 +201,7 @@ impl<'a> Elab<'a, '_> {
     /// D-LITERAL-RANGE at a literal operand of `as` its target `s` does not
     /// hold (literal_fit.rs ▸ cast).
     fn cast_range(&mut self, at: Origin, s: Scalar) -> Reported {
+        let at = self.parenthesized_origin(at);
         let text = self.text(at);
         let old = match s {
             Scalar::Fx => crate::ty::Ty::Fx,

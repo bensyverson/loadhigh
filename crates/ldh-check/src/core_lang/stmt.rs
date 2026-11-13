@@ -4,7 +4,7 @@
 //! [`StmtKind::Form`], their CST node with every operand and block
 //! desugared, since no sugar row touches them.
 
-use ldh_ir::ast::Origin;
+use ldh_ir::ast::{FileId, Origin, Span};
 use ldh_syntax::ast::{ItemKind, Node, TypeRef};
 
 use super::tree::{Arg, Call, Expr, Ident, Place, Spawn, Temp, Wait};
@@ -279,4 +279,13 @@ pub(crate) struct Handler<'a> {
 /// A program's Core: each file's declarations, in order.
 pub(crate) struct Program<'a> {
     pub files: Vec<Vec<Item<'a>>>,
+    /// The parentheses the Core drops: the text of each parenthesized
+    /// expression, by file and span, to its outermost parentheses. A node
+    /// keeps its own CST link, so the side tables are keyed as today's
+    /// checker keys them; a message naming an operand, or a fix replacing
+    /// one, takes the written span instead (part 12 ▸ Origins).
+    pub parens: Parens,
 }
+
+/// See [`Program::parens`].
+pub(crate) type Parens = std::collections::HashMap<(FileId, Span), Span>;

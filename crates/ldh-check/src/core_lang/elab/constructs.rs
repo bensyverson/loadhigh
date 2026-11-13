@@ -201,8 +201,21 @@ impl<'a> Elab<'a, '_> {
             Box::new(elem.clone()),
             u32::try_from(got).unwrap_or(u32::MAX),
         );
-        let got = self.decls.name(&got);
-        let want_text = self.decls.name(&Type::Array(Box::new(elem.clone()), want));
+        let want = Type::Array(Box::new(elem.clone()), want);
+        self.array_mismatch(origin, &want, &got, site)
+    }
+
+    /// D-TYPE-MISMATCH at `origin`, an array of type `got` where array type
+    /// `want` of other lengths is expected.
+    pub(super) fn array_mismatch(
+        &mut self,
+        origin: Origin,
+        want: &Type,
+        got: &Type,
+        site: &Site,
+    ) -> Reported {
+        let got = self.decls.name(got);
+        let want_text = self.decls.name(want);
         let text = self.text(origin);
         let d = self
             .catalog(

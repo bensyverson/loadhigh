@@ -23,7 +23,7 @@ impl<'a> Desugarer<'a, '_> {
             SExpr::Literal(l) => self.literal(l),
             SExpr::Name(n) => self.name_ref(n, false),
             SExpr::Binary(b) => self.binary(b),
-            SExpr::Paren(p) => self.opt_expr(p.inner(), p.0),
+            SExpr::Paren(p) => self.paren(p.0, p.inner()),
             SExpr::Call(c) => self.call_expr(c),
             SExpr::If(i) => self.if_expr(i),
             _ => self.other_expr(e),
@@ -38,6 +38,23 @@ impl<'a> Desugarer<'a, '_> {
             Some(e) => self.expr(e),
             None => self.missing(parent),
         }
+    }
+
+    /// The Core of `inner`, written in parentheses `paren`: the Core drops
+    /// them, and [`Program::parens`](super::super::stmt::Program::parens)
+    /// keeps their span for wording. It stands in `expr`'s place on the
+    /// recursion, so it calls `expr` itself.
+    #[inline(never)]
+    fn paren(&mut self, paren: Node<'a>, inner: Option<SExpr<'a>>) -> Expr<'a> {
+        let e = match inner {
+            Some(i) => self.expr(i),
+            None => return self.missing(paren),
+        };
+        // The innermost parentheses are recorded first; each enclosing
+        // pair replaces them, so the outermost stands.
+        let o = e.origin;
+        self.parens.insert((o.file, o.span), super::span_of(paren));
+        e
     }
 
     pub fn missing(&self, parent: Node<'a>) -> Expr<'a> {

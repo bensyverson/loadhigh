@@ -19,7 +19,7 @@ use ldh_tables::{BinOp, SatOp, Scalar, one_type};
 use super::decls::int_ty;
 use super::fit::convert;
 use super::operands::{At, number};
-use super::report::{Expected, Shape};
+use super::report::{Expected, Repair, Shape};
 use super::{Elab, Site, Val, Work};
 
 impl<'a> Elab<'a, '_> {
@@ -197,8 +197,26 @@ impl<'a> Elab<'a, '_> {
             {
                 Some(Equal::TwoAssets)
             }
+            (Type::Union(_), _) | (_, Type::Union(_)) => Some(Equal::UnionBeside),
             _ => None,
         }
+    }
+
+    /// D-TYPE-MISMATCH at a side of `at`, a union compared with a value of
+    /// another type, worded as union_eq.rs ▸ compared_mismatch words it:
+    /// the subject is the left side unless that is a variant written out,
+    /// and the other side is reported as a comparison with it.
+    fn union_beside(&mut self, at: &At, l: &Typed, r: &Typed) -> super::Reported {
+        let written_variant =
+            |e: &Typed| matches!(e.kind, TKind::Variant { .. } | TKind::Member(_));
+        let (subject, other) = if written_variant(l) { (r, l) } else { (l, r) };
+        let want = Expected::Type(&subject.ty);
+        let got = Work::Known(other.ty.clone());
+        let subject_text = self.text(self.parenthesized_origin(subject.origin));
+        let site = Site::compared(subject_text, at.misuse());
+        let shown = self.parenthesized_origin(other.origin);
+        let shape = Shape::of(&other.kind);
+        self.mismatch(want, &got, shown, &site, (Repair::Convert, shape))
     }
 }
 
@@ -211,6 +229,8 @@ enum Equal {
     /// Frames, tiles or rows of two assets (04 §6; question 408).
     TwoAssets,
     Union,
+    /// A union beside a value of another type.
+    UnionBeside,
 }
 
 impl Equal {
@@ -236,6 +256,10 @@ impl Equal {
             }
             Equal::Union => {
                 let why = elab.union_equality(at, &l);
+                return Val::unknown(at.whole, why);
+            }
+            Equal::UnionBeside => {
+                let why = elab.union_beside(at, &l, &r);
                 return Val::unknown(at.whole, why);
             }
         };

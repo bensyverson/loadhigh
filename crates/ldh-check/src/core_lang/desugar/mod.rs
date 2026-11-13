@@ -70,6 +70,8 @@ pub(super) struct Desugarer<'a, 's> {
     /// How deep the expression being desugared is.
     pub depth: usize,
     pub diags: &'s mut Vec<Diagnostic>,
+    /// The program's [`Program::parens`], filled as parentheses are dropped.
+    pub parens: &'s mut super::stmt::Parens,
 }
 
 /// The Core of a program's `files`, and the desugarer's diagnostics.
@@ -89,7 +91,10 @@ pub(crate) fn desugar_at<'a>(
 ) -> (Program<'a>, Vec<Diagnostic>) {
     let constants = items::constants(files);
     let mut diags = Vec::new();
-    let mut program = Program { files: Vec::new() };
+    let mut program = Program {
+        files: Vec::new(),
+        parens: Default::default(),
+    };
     for (i, parse) in files.iter().enumerate() {
         let mut d = Desugarer {
             syms,
@@ -102,6 +107,7 @@ pub(crate) fn desugar_at<'a>(
             next_temp: 0,
             depth: 0,
             diags: &mut diags,
+            parens: &mut program.parens,
         };
         let items = parse.file().items().map(|it| d.item(&it)).collect();
         program.files.push(items);

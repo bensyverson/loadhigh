@@ -175,7 +175,10 @@ impl<'a> Elab<'a, '_> {
             16 => Some(Scalar::I32),
             _ => None,
         };
-        let text = self.text(e.origin);
+        // The fix replaces the operand as written, its parentheses with it:
+        // `-(a + b)` to `-((a + b) as i16)`, not `-(a + b as i16)`.
+        let written = self.parenthesized_origin(e.origin);
+        let text = self.text(written);
         let shown = wide.unwrap_or(Scalar::I32).name();
         let d = self.catalog(
             Code::NegateUnsigned,
@@ -185,7 +188,7 @@ impl<'a> Elab<'a, '_> {
         let d = match wide {
             Some(w) => d
                 .with_fix(
-                    self.span(e.origin.file.0, e.origin.span),
+                    self.span(written.file.0, written.span),
                     text,
                     format!("({text} as {w})"),
                 )

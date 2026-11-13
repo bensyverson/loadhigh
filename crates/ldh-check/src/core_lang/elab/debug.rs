@@ -94,6 +94,7 @@ fn probe_passes(files: &[Parse], want: ProbeWant, passes: &[bool], region: Regio
     };
     // Boxed: the elaborator sits under the whole walk (project/gotchas.md).
     let mut elab = Box::new(Elab::new(files, &decls, &names));
+    elab.core = Some(&program);
     elab.label = format!("{keyword} probe");
     elab.frame.region = region;
     let settle = want == ProbeWant::Settled;

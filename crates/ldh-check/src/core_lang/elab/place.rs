@@ -108,9 +108,10 @@ impl<'a> Elab<'a, '_> {
                                 },
                             );
                         }
-                        Type::Row(..) if write && !rom => {
-                            let d = self.catalog(Code::RomWrite, p.origin, &[("place", &text)]);
-                            return Err(self.report(d));
+                        Type::Row(table, _) if write && !rom => {
+                            let at_base = matches!(&place.base, IrBase::Name(Name::Local(_)))
+                                && place.segs.is_empty();
+                            return Err(self.rom_write(p, &text, table, at_base));
                         }
                         // `wk.hp = 1` with `wk: Walker?`: D-OPTIONAL-UNCHECKED
                         // is the flow walk's, as for a read (members.rs ▸
@@ -206,6 +207,34 @@ impl<'a> Elab<'a, '_> {
             _ => Guard::None,
         };
         self.binding_written(at, &guard, &text)
+    }
+
+    /// D-ROM-WRITE at place `p` (its text `text`), through a row of
+    /// `table`. Where the row is a local's own value (`at_base`), the remedy
+    /// names the record the local can hold a copy of instead (question 330;
+    /// table.rs ▸ row_local_write).
+    #[inline(never)]
+    fn rom_write(
+        &mut self,
+        p: &Place<'a>,
+        text: &str,
+        table: ldh_ir::ast::TableId,
+        at_base: bool,
+    ) -> Reported {
+        let d = self.catalog(Code::RomWrite, p.origin, &[("place", text)]);
+        let record = self.decls.row_record(table).filter(|_| at_base);
+        let d = match (record, p.base) {
+            (Some(r), super::super::tree::PlaceBase::Name(id)) => {
+                let row = self.decls.name(&Type::Record(r));
+                let name = id.text;
+                d.with_remedy(format!(
+                    "write var {name}: {row} where {name} is declared, so it holds a copy of the \
+                     row"
+                ))
+            }
+            _ => d,
+        };
+        self.report(d)
     }
 
     /// Field `name` of a place's value of type `recv`.

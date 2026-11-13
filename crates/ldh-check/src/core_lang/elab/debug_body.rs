@@ -29,6 +29,7 @@ pub fn probe_body(files: &[Parse]) -> Probe {
     let prog = program(&decls);
     // Boxed: the elaborator sits under the whole walk (project/gotchas.md).
     let mut elab = Box::new(Elab::new(files, &decls, &names));
+    elab.core = Some(&core);
     let typed = |t: Option<ldh_syntax::ast::TypeRef<'_>>| {
         let t = t.expect("a probe's types are written");
         let t = symbols.resolve_type(t).expect("a probe's type resolves");

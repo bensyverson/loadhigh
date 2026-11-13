@@ -175,6 +175,7 @@ mod rv_fixes;
 mod scalar_methods;
 mod scene_current;
 mod shadow;
+mod shadow_wording;
 mod shadows_builtin;
 mod shadows_builtin_fields;
 mod shadows_frame;

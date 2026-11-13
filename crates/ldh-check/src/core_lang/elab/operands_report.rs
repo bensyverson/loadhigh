@@ -4,7 +4,9 @@
 //! moving an operator onto `operands` changes no message.
 
 use ldh_diag::Code;
-use ldh_ir::ast::{BinaryOp, Conversion, Expr as Typed, ExprKind as TKind, Origin, Type, UnaryOp};
+use ldh_ir::ast::{
+    BinaryOp, Conversion, Expr as Typed, ExprKind as TKind, Origin, Sugar, Type, UnaryOp,
+};
 use ldh_syntax::ast::BinOp as SOp;
 
 use super::operands::{At, Form, number};
@@ -32,8 +34,8 @@ impl<'a> Elab<'a, '_> {
         };
         let (expr, lt, rt) = (
             self.text(at.whole),
-            self.text(l.origin),
-            self.text(r.origin),
+            self.text(self.operand_named(l)),
+            self.text(self.operand_named(r)),
         );
         let d = self.catalog(
             Code::MixedTypes,
@@ -50,18 +52,46 @@ impl<'a> Elab<'a, '_> {
         self.report(d)
     }
 
+    /// Where D-MIXED-TYPES names operand `e`: as written, parentheses and
+    /// all. `clamp(v, lo, hi)` is `min(max(v, lo), hi)`, and its `max` is
+    /// named by its first typed argument, as one_type_args.rs names the
+    /// first typed argument of the `clamp` written (its origin supplies
+    /// the wording, part 12 ▸ Origins).
+    fn operand_named(&self, e: &Typed) -> Origin {
+        if e.origin.sugar == Some(Sugar::Clamp)
+            && let TKind::Call(c) = &e.kind
+        {
+            let values = c.args.iter().filter_map(|a| match a {
+                ldh_ir::ast::Arg::Value(v) => Some(v),
+                _ => None,
+            });
+            let mut typed = values
+                .clone()
+                .filter(|v| !matches!(v.kind, TKind::Const(_)));
+            if let Some(v) = typed.next().or_else(|| values.clone().next()) {
+                return self.parenthesized_origin(v.origin);
+            }
+        }
+        self.parenthesized_origin(e.origin)
+    }
+
     /// An operand as the remedy writes it: cast to `to` where given, on its
     /// leaves where the cast is `lossless`, else whole.
     fn side_text(&self, e: &Typed, to: Option<&str>, lossless: bool) -> String {
         match to {
             Some(t) if lossless => self.leaves(e, t, 0),
             Some(t) => self.cast_whole(e, t),
-            None => self.text(e.origin).to_owned(),
+            None => self.text(self.parenthesized_origin(e.origin)).to_owned(),
         }
     }
 
-    /// `e` cast whole to `to`, parenthesized where it is an operation.
+    /// `e` cast whole to `to`, parenthesized where it is an operation not
+    /// written in parentheses.
     fn cast_whole(&self, e: &Typed, to: &str) -> String {
+        let written = self.parenthesized_origin(e.origin);
+        if written != e.origin {
+            return format!("({} as {to})", self.text(written));
+        }
         let text = self.text(e.origin);
         match &e.kind {
             TKind::Binary { .. } | TKind::Unary { .. } | TKind::If { .. } | TKind::Is { .. } => {
@@ -85,6 +115,17 @@ impl<'a> Elab<'a, '_> {
             return self.cast_whole(e, to);
         }
         let fixed = matches!(to, "fx" | "px");
+        // Into written parentheses only around an operation the cast
+        // distributes over; `(n +% 1)` and `(-n)` are cast whole, as
+        // mixed_types.rs ▸ leaves casts a parenthesized expression.
+        let parens = self.paren_depth(e);
+        let through = matches!(
+            &e.kind,
+            TKind::Binary { op: BinaryOp::Arith(op), .. } if distributes(*op, fixed)
+        );
+        if parens > 0 && !through {
+            return self.cast_whole(e, to);
+        }
         let text = match &e.kind {
             TKind::Const(_) if e.origin.cst_key().is_some() => self.text(e.origin).to_owned(),
             TKind::Unary {
@@ -106,48 +147,27 @@ impl<'a> Elab<'a, '_> {
             }
             _ => return self.cast_whole(e, to),
         };
-        if depth > 0 && self.parenthesized(e) {
-            format!("({text})")
-        } else {
-            text
-        }
+        format!("{}{text}{}", "(".repeat(parens), ")".repeat(parens))
     }
 
-    /// `o` widened over the parentheses around it in the source, which the
-    /// Core drops: where today's checker, walking the CST, reports at an
-    /// operand, `(255 + 1)`. A call's or a tuple's parentheses are not the
-    /// operand's.
+    /// `o` widened over the parentheses written around it, which the Core
+    /// drops (core_lang/stmt.rs ▸ Program::parens): where today's checker,
+    /// walking the CST, names or replaces an operand, `(255 + 1)`. The link
+    /// is kept, so only the wording and a fix's span change.
     pub(super) fn parenthesized_origin(&self, o: Origin) -> Origin {
-        let src = self.files[o.file.0 as usize].source();
-        let (mut s, mut e) = (o.span.start as usize, o.span.end as usize);
-        loop {
-            let before = src[..s].trim_end();
-            let after = src[e..].trim_start();
-            let call = before
-                .strip_suffix('(')
-                .map(|b| b.ends_with(|c: char| c.is_alphanumeric() || "_)]?".contains(c)));
-            match call {
-                Some(false) if after.starts_with(')') => {
-                    s = before.len() - 1;
-                    e = src.len() - after.len() + 1;
-                }
-                _ => break,
-            }
-        }
-        Origin {
-            span: ldh_ir::ast::Span {
-                start: s as u32,
-                end: e as u32,
-            },
-            ..o
+        match self.core.and_then(|c| c.parens.get(&(o.file, o.span))) {
+            Some(&span) => Origin { span, ..o },
+            None => o,
         }
     }
 
-    /// Whether `e`'s text stands in parentheses in the source.
-    fn parenthesized(&self, e: &Typed) -> bool {
+    /// How many pairs of parentheses are written around `e`.
+    fn paren_depth(&self, e: &Typed) -> usize {
+        let w = self.parenthesized_origin(e.origin);
         let src = self.files[e.origin.file.0 as usize].source();
-        let (s, t) = (e.origin.span.start as usize, e.origin.span.end as usize);
-        src[..s].trim_end().ends_with('(') && src[t..].trim_start().starts_with(')')
+        src[w.span.start as usize..e.origin.span.start as usize]
+            .matches('(')
+            .count()
     }
 
     /// D-TYPE-MISMATCH where `at`'s operator has no row for `l` with `r`

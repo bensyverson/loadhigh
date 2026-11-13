@@ -6,7 +6,7 @@
 use ldh_ir::ast::{Expr as Typed, ExprKind as TKind, LocalSlot, Origin, Type};
 
 use super::super::resolve::Res;
-use super::super::tree::{Expr, Ident};
+use super::super::tree::{Expr, ExprKind, Ident};
 use super::contextual::target;
 use super::{Elab, Reported, Site, Val, Want};
 
@@ -38,8 +38,16 @@ impl<'a> Elab<'a, '_> {
             self.frame.locals.insert(s, ty);
             self.frame.fixed.insert(s);
         }
+        // A nested rule of literal bounds is typed as its own shape, and a
+        // shape other than the place's is refused on the whole rule, naming
+        // its own type (array_rule.rs ▸ array_rule: "a nested rule's own
+        // type").
+        let nested = own_shape(body, &elem)
+            .filter(|own| *own != elem)
+            .zip(literal_len(lo, hi));
+        let body_want = nested.as_ref().map_or(&elem, |(own, _)| own);
         let element_site = Site::element(0, body.origin.span);
-        let element = self.check(body, &Want::Exactly(elem.clone(), element_site));
+        let element = self.check(body, &Want::Exactly(body_want.clone(), element_site));
         let element = match element {
             Val::Typed(e) => e,
             v => return self.poisoned_parts(origin, &[v]),
@@ -48,6 +56,12 @@ impl<'a> Elab<'a, '_> {
         let Some((from, to)) = bounds else {
             return Val::unknown(origin, Reported::issued());
         };
+        if let Some((own, len)) = nested {
+            let want = Type::Array(Box::new(elem), n);
+            let got = Type::Array(Box::new(own), len);
+            let why = self.array_mismatch(origin, &want, &got, &site);
+            return Val::unknown(origin, why);
+        }
         let literal = |e: &Typed| match (&e.kind, &e.ty) {
             (TKind::Const(v), Type::Scalar(s)) if s.integer() => Some(v.raw()),
             _ => None,
@@ -74,7 +88,37 @@ impl<'a> Elab<'a, '_> {
             },
         })
     }
+}
 
+/// The type rule body `e` has of itself where it is a rule of literal
+/// bounds, `want` its expected type: its own length, and as its element
+/// its own nested rule's shape or `want`'s element. None for anything else.
+fn own_shape(e: &Expr<'_>, want: &Type) -> Option<Type> {
+    let ExprKind::Rule { lo, hi, body, .. } = &e.kind else {
+        return None;
+    };
+    let Type::Array(inner, _) = want else {
+        return None;
+    };
+    let len = literal_len(lo, hi)?;
+    let elem = match body.kind {
+        ExprKind::Rule { .. } => own_shape(body, inner)?,
+        _ => (**inner).clone(),
+    };
+    Some(Type::Array(Box::new(elem), len))
+}
+
+/// B - A for a rule whose bounds are integer literals, B no less than A.
+fn literal_len(lo: &Expr<'_>, hi: &Expr<'_>) -> Option<u32> {
+    let int = |e: &Expr<'_>| match e.kind {
+        ExprKind::Lit(ldh_syntax::ast::LitKind::Int, text) => crate::expr::parse_int(text),
+        _ => None,
+    };
+    let (a, b) = (int(lo)?, int(hi)?);
+    u32::try_from(b.checked_sub(a)?).ok()
+}
+
+impl<'a> Elab<'a, '_> {
     /// The slot the resolver gave array rule binder `b` (resolve/expr.rs ▸
     /// rule), keyed by a hidden origin at its span in `lo`'s file.
     fn rule_binder(&self, lo: Origin, b: Ident<'a>) -> Option<super::super::resolve::Slot> {
