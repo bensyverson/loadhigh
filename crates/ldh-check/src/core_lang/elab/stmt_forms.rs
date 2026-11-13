@@ -204,6 +204,7 @@ impl<'a> Elab<'a, '_> {
             // The parser takes `seed`'s integer and `sav`'s and `screen`'s
             // strings as tokens, not expressions, so no operand holds them.
             "seed" => match token_of(node, TokenKind::Int).and_then(crate::expr::parse_int) {
+                Some(0) => Err(self.test_seed_zero(node)),
                 Some(n) => match u16::try_from(n) {
                     Ok(n) => Ok(TestStmt::Seed(n)),
                     Err(_) => Err(self.elsewhere(at, "a seed past a u16")),
@@ -217,6 +218,21 @@ impl<'a> Elab<'a, '_> {
                 format!("not yet elaborated: the test statement {first}"),
             )),
         }
+    }
+
+    /// D-RNG-SEED-ZERO at a test's `seed 0` (rulings ▸ Seventy-first round
+    /// 2), with today's checker's words (test_seed_zero.rs).
+    #[inline(never)]
+    fn test_seed_zero(&mut self, node: Node<'a>) -> Reported {
+        let Some(t) = node.tokens().find(|t| t.kind == TokenKind::Int) else {
+            return parser();
+        };
+        let at = self.token_origin(ldh_ir::ast::Span {
+            start: t.start as u32,
+            end: t.end() as u32,
+        });
+        let span = self.span(at.file.0, at.span);
+        self.report(crate::test_seed_zero::diagnostic(span))
     }
 }
 

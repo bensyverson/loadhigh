@@ -44,10 +44,10 @@ impl<'a> Checker<'a, '_> {
                     .position(|w| w.text == "in")
                     .and_then(|i| words.get(i + 1))
                     .copied();
-                let scene = scene_name.map(|w| w.text);
-                self.owner = Owner::Test(scene);
+                self.owner = Owner::Test(scene_name.map(|w| w.text));
                 self.label = format!("test {name}");
                 self.test_scene(scene_name);
+                self.test_seed_zero(item);
                 for s in item.script() {
                     self.stmt(s);
                 }

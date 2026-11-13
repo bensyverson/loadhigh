@@ -110,6 +110,7 @@ mod symbols;
 mod table;
 mod table_types;
 mod task_copy;
+mod test_seed_zero;
 mod test_set;
 mod tile_handles;
 mod tiles;

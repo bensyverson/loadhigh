@@ -865,3 +865,7 @@ Asked by the integrator from leaf `KVxl2Z` (inference), whose literal payloads m
 
 1. **A protocol's field and a union variant's payload typed `pool P` are D-POOL-TYPE-PLACE**, as an actor's or record's field is (agent poolplace's report on leaf `wIZWTY`): the rule is "a parameter's type only". Ben: "Not sure I totally follow, but I'm good with your recommendation". Apply in 03 ▸ Pool parameters and both checkers.
 2. **A test's `seed 0` is D-RNG-SEED-ZERO**, as `rng … seeded 0` is: a zero seed locks the generator (agent rpgtest, part 12 Revision 31). Ben chose the recommended option. Apply in 07 or wherever test statements are designed, part 12 and both checkers.
+
+## Seventy-second round: undesigned std modules wait (2026-11-13, thirty-eighth session)
+
+1. **Programs that use std modules with no designed bodies are out of the typed-AST corpus criterion until those modules are designed**: `std.topdown`, `std.battle`, `std.blocks` and `std.ui` have only signatures or sketches in 05, so blocks.ldh, round3-blocks.ldh and topdown.ldh stay in `core_elab_corpus.rs`'s KNOWN list and no longer hold leaf `Gq9lnJ` open; designing those bodies is parked in project/backlog.md. shmup.ldh stays in the criterion (std.shmup is designed and waits on build leaf `y10gH7`), and so does Fonts (convergence). The cut-over (`kVipam`) never depended on these. Ben chose the recommended option ("Let's do option 2 so we're unblocked").

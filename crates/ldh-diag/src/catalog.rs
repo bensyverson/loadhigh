@@ -157,7 +157,9 @@ catalog! {
     RngSeedZero = "D-RNG-SEED-ZERO", Never,
         "rng {stream} seeded 0 never changes: a stream at state 0 stays at 0",
         "seed it with any other value, such as seeded 1",
-        [("stream", "bag")];
+        [("stream", "bag")],
+        also "seed 0 never changes: the default stream at state 0 stays at 0",
+        [];
     NegateUnsigned = "D-NEGATE-UNSIGNED", Sometimes,
         "-{operand} negates an unsigned {ty}; write the widening out",
         "write -({operand} as {wide})",

@@ -172,3 +172,11 @@ The roster is Ben's daughter's stuffed animals (rulings ▸ Thirty-sixth round 3
 **Ben's direction (2026-11-11):** "maybe we try to be smart with the compiler when we do that pass, so that we attempt to turn manual rotations into rotl/r". So the first form to try is no new language: when the backend's instruction selection is built, recognize the two-shift idiom (`(x << n) | (x >> (W - n))` and its mirror, for a constant or variable `n`, `W` the operand's width) and emit the SM83's rotate. The interpreter needs nothing, since the idiom already computes the right value. The built-ins stay parked behind that.
 
 **What would un-park it:** the backend's instruction selection being detailed (plan the idiom recognition with it); for the built-ins, an example program that rotates bits in a per-frame loop (animated tiles written from code are the likely one), or `ldh budget` showing the two-shift idiom costing enough to matter where the backend does not already compile it to a rotate.
+
+## 2026-11-13 — Design the bodies of std.topdown, std.battle, std.blocks and std.ui
+
+**What it is:** 05 gives these four std modules signatures or one-line sketches but no bodies, so ldh-std cannot embed them and the corpus programs that use them (blocks.ldh, round3-blocks.ldh, topdown.ldh) cannot yield a typed AST; their members check as opaque today.
+
+**Why it's parked:** rulings ▸ Seventy-second round: designing four kernels is design work that would hold the core-language cut-over's corpus criterion (leaf `Gq9lnJ`) for no gain to the cut-over itself, so their programs were taken out of that criterion.
+
+**What would un-park it:** a game or kernel that needs one of these modules, the backend needing std bodies to compile the corpus, or the end of the interpreter port and cut-over (`kVipam`), when the corpus criterion should be restored in full.
