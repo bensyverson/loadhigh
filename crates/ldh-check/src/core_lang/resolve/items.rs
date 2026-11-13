@@ -66,7 +66,7 @@ impl<'a> Resolver<'a, '_> {
                 self.label = format!("{word} {name}");
                 self.defaults(fields);
                 for s in settings {
-                    self.opt_expr(s.index.as_ref());
+                    self.opt_expr(s.map.as_ref());
                 }
                 let base = self.label.clone();
                 // Each handler and the script is a body of its own, with

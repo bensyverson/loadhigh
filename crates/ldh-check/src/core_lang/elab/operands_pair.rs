@@ -10,11 +10,13 @@
 //! its row (part 12 ▸ The typed AST, guarantee 4).
 
 use ldh_ir::ast::{
-    BinaryOp, Conversion, Expr as Typed, ExprKind as TKind, Operands, Type, Vector, WrapOp,
+    BinaryOp, Conversion, Expr as Typed, ExprKind as TKind, Hidden, Link, Operands, Type, Vector,
+    WrapOp,
 };
 use ldh_syntax::ast::BinOp as SOp;
 use ldh_tables::{BinOp, SatOp, Scalar, one_type};
 
+use super::decls::int_ty;
 use super::fit::convert;
 use super::operands::{At, number};
 use super::report::{Expected, Shape};
@@ -76,6 +78,7 @@ impl<'a> Elab<'a, '_> {
         }
         let t = match one_type::common(BinOp::Add, a, b) {
             Ok(t) => t,
+            Err(_) if compound_widens(at, a, b) => a,
             Err(_) => {
                 let why = self.mixed_types(at, &l, &r);
                 return Val::unknown(at.whole, why);
@@ -341,4 +344,18 @@ fn to_vector(e: Typed, t: Vector) -> Typed {
     } else {
         e
     }
+}
+
+/// Whether `at` is the operator of a compound assignment `x op= y` (the
+/// node the desugarer made with a copy's origin) whose integer place type
+/// `place` holds all of right side type `value`'s values: `y` then widens
+/// to `x`'s type, as a plain store does (rulings ▸ Sixty-fourth round 1,
+/// Fifty-ninth round 1; 04 §6 ▸ compound assignment). Every compound
+/// operator reaching here is one type in and out; a shift never does.
+fn compound_widens(at: &At, place: Scalar, value: Scalar) -> bool {
+    at.whole.link == Link::Hidden(Hidden::Copy)
+        && !at.compares()
+        && place.integer()
+        && value.integer()
+        && int_ty(value).fits_in(int_ty(place))
 }

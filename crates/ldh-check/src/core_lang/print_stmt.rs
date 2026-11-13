@@ -55,10 +55,10 @@ impl Printer<'_> {
                     let _ = writeln!(out, "  field {}", self.param(f));
                 }
                 for s in settings {
-                    let index = s
-                        .index
-                        .as_ref()
-                        .map_or(String::new(), |e| format!(" [{}]", self.expr(e)));
+                    let index = match s.map.as_ref().map(|m| &m.kind) {
+                        Some(super::tree::ExprKind::Index(_, e)) => format!(" [{}]", self.expr(e)),
+                        _ => String::new(),
+                    };
                     let _ = writeln!(out, "  setting {}{index}", s.node.text());
                 }
                 for h in handlers {

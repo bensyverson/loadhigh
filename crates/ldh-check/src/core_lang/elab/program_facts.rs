@@ -2,11 +2,13 @@
 //! (design part 12 ▸ The typed AST 7, and its open list of declarations
 //! the part leaves out): `start`, an `rng`'s seed, a pool's `recycle`, an
 //! asset's file and a sprite's frame count, a kind's hitbox, the tile
-//! properties. A fact the typed AST cannot say, or a declaration it does
-//! not build (`game`), is a gap: a checker defect, so no typed AST is
-//! given with it (review rv47 F2).
+//! properties, and the manifest `game` (game_decl.rs). A fact the typed
+//! AST cannot say is a gap: a checker defect, so no typed AST is given
+//! with it (review rv47 F2).
 
-use ldh_ir::ast::{AssetKind, FileId, Hidden, Hitbox, Origin, Program, SceneId, Size, Span};
+use ldh_ir::ast::{
+    AssetKind, CstKind, FileId, Hidden, Hitbox, Link, Origin, Program, SceneId, Size, Span,
+};
 use ldh_syntax::Parse;
 use ldh_syntax::TokenKind;
 use ldh_syntax::ast::{Item, ItemKind, Node};
@@ -33,6 +35,16 @@ pub(super) fn fill(files: &[Parse], decls: &Decls<'_, '_>, prog: &mut Program) -
                 Hidden::Implied,
             );
             let name = item.name().map_or("", |n| n.text);
+            if item.kind == ItemKind::Game {
+                let at = Origin {
+                    link: Link::Cst(CstKind(node.kind() as u16)),
+                    ..origin
+                };
+                if let Some(what) = super::game_decl::game(decls, &item, at, name, prog) {
+                    gaps.push((origin, what));
+                }
+                continue;
+            }
             if let Some(what) = fact((decls, &folded), &item, node, name, prog) {
                 gaps.push((origin, what));
             }
@@ -53,10 +65,8 @@ fn fact(
     prog: &mut Program,
 ) -> Option<String> {
     match item.kind {
-        // ldh-ir's `Setting` holds an expression, and `target: dmg` names a
-        // target, which no `Type` says; the manifest's typed shape is not
-        // designed (the report's decision).
-        ItemKind::Game => Some(format!("a declaration not built: game {name}")),
+        // Built by `fill` (game_decl.rs).
+        ItemKind::Game => None,
         ItemKind::Start => match decls.scenes.id(name) {
             Some(s) if prog.start.is_none() => {
                 prog.start = Some(SceneId(s));

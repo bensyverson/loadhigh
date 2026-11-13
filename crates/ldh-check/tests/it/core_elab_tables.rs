@@ -5,22 +5,11 @@
 //! declaration part either filled or a checker defect, so no typed AST is
 //! given with a part missing.
 
-use super::core_elab_stmts::{probe, refused, typed};
+use super::core_elab_stmts::{refused, typed};
 
 #[track_caller]
 fn has(t: &str, want: &str) {
     assert!(t.contains(want), "want {want:?} in:\n{t}");
-}
-
-#[track_caller]
-fn defect(src: &str, what: &str) {
-    let p = probe(src);
-    assert!(p.program.is_none(), "a typed AST with a gap:\n{src}");
-    assert!(
-        p.defects.iter().any(|d| d.contains(what)),
-        "want a defect {what:?}, got {:?}",
-        p.defects
-    );
 }
 
 const FOE: &str =
@@ -127,12 +116,4 @@ fn start_seeds_pools_hitboxes_and_frames_are_filled() {
     has(&t, "pool heroes: Hero[4] recycle");
     has(&t, "frames 3");
     has(&t, "hitbox 12x14 at (2, 1)");
-}
-
-#[test]
-fn a_game_manifest_is_a_defect_until_its_typed_shape_is_designed() {
-    defect(
-        "game Pong { target: dmg, edition: 1 }",
-        "a declaration not built: game Pong",
-    );
 }

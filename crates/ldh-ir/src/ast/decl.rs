@@ -10,6 +10,7 @@ use super::ty::{
     AssetId, AssetKind, EventId, FieldIx, KindId, ProtocolId, RasterId, RecordId, SceneId, Type,
 };
 use crate::input::Button;
+use ldh_target::Target;
 
 /// A checked program: every declaration, each list indexed by its id type.
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -36,19 +37,21 @@ pub struct Program {
     pub start: Option<SceneId>,
 }
 
-/// `game NAME { setting: value, … }`.
+/// `game NAME { target: dmg, edition: 1, … }`, the manifest: each setting
+/// a part designs, as the checker validated it (07 ▸ the manifest; 05 ▸
+/// Text and font).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Game {
     pub name: String,
     pub origin: Origin,
-    pub settings: Vec<Setting>,
-}
-
-/// One `name: value` of a `game` block.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Setting {
-    pub name: String,
-    pub value: Expr,
+    /// `target:`, or the default target where the manifest names none.
+    pub target: Target,
+    /// `edition:`, where written.
+    pub edition: Option<u32>,
+    /// `sram:`, a byte count from the target's cartridge sizes.
+    pub sram: Option<u32>,
+    /// `font:`, the fixed font that replaces the built-in one.
+    pub font: Option<AssetId>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -199,11 +202,9 @@ pub struct SceneDecl {
 /// A scene's settings.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SceneSetting {
-    /// `map NAME` or `map NAME[n]`.
-    Map {
-        map: AssetId,
-        index: Option<Expr>,
-    },
+    /// `map e`, `e` of type map: a map asset's name, or an element of an
+    /// array of maps, `map LEVELS[n]`.
+    Map(Expr),
     Hud {
         edge: Edge,
         rows: u8,

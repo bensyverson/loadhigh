@@ -132,6 +132,7 @@ name = "ldh-ir"
 version = "0.1.0"
 dependencies = [
  "ldh-tables",
+ "ldh-target",
  "serde",
  "serde_json",
 ]

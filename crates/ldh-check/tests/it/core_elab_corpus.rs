@@ -2,7 +2,10 @@
 //! every corpus program today's checker accepts yields a typed AST, with
 //! no diagnostic and no checker defect (leaf VCYufn's criterion, and leaf
 //! KVxl2Z's gVG once the two inferences that stay were built), but for the
-//! programs [`KNOWN`] lists.
+//! programs [`KNOWN`] lists. Defects and the elaborator's own error
+//! diagnostics are pinned apart (review rv48 F4): a program today's checker
+//! accepts that draws any elaborator error not in [`KNOWN_DIAGNOSTICS`]
+//! fails, however many defects it also gives.
 
 use std::path::Path;
 
@@ -42,18 +45,17 @@ fn corpus() -> Vec<(String, String)> {
 }
 
 /// The programs that do not yield a typed AST yet, by the end of their
-/// path, each with a reason it gives, none of them a statement or
-/// declaration form of leaf VCYufn's nor an inference of leaf KVxl2Z's:
-/// expression forms and members the expression leaves left as defects
-/// (part 12 Revision 6), types ldh-ir cannot say, and two differences to
-/// classify. A ratchet: a program that starts yielding one must leave it.
+/// path, each with a defect it gives: expression forms and members the
+/// expression leaves left as defects (part 12 Revision 6), types ldh-ir
+/// cannot say, and differences to classify (leaf Gq9lnJ's report lists
+/// which need a design decision). A ratchet: a program that starts
+/// yielding one must leave it.
 const KNOWN: &[(&str, &str)] = &[
-    // Programs that needed an inference, and now stop at other defects.
-    ("blocks.ldh", "the name shapes"),
+    ("blocks.ldh", "a member of Play, a Scene"),
     ("s4/pong.ldh", "the built-in shown with these arguments"),
     ("round3-battle.ldh", "the name spells"),
     ("round3-blocks.ldh", "a std module's member"),
-    ("rpg.ldh", "the name classes"),
+    ("rpg.ldh", "no type for the root Actor field cell"),
     ("topdown.ldh", "a std module's member"),
     ("plat.ldh", "a std module's member"),
     ("platformer.ldh", "a std module's member"),
@@ -78,15 +80,11 @@ const KNOWN: &[(&str, &str)] = &[
         "ThirtyFirstRound.a_proc_may_kill_through_a_pool_parameter.ldh",
         "a parameter with no type: into",
     ),
-    // A font no declaration names, which today's checker accepts.
+    // A font no declaration names, which today's checker accepts
+    // (rulings ▸ Sixty-fourth round 2: refused).
     (
         "Fonts.text_and_the_message_box_name_their_font.ldh",
         "a font that is no font",
-    ),
-    // `Dir` into `Dir?` (03:41 allows `Dir?`): fit refuses it.
-    (
-        "TwelfthRound.optional_dir.ldh",
-        "expected Dir? in return of current_dir",
     ),
     ("TwelfthRound.registers_through_a_use.ldh", "the place reg"),
     (
@@ -95,12 +93,7 @@ const KNOWN: &[(&str, &str)] = &[
     ),
 ];
 
-/// Reasons any program may give: a declaration the typed AST does not
-/// build until its shape is designed, each a recorded defect (review rv47
-/// F2; the manifest `game`, whose settings ldh-ir holds as expressions).
-const GAP_REASONS: &[&str] = &["a declaration not built: game"];
-
-/// More reasons, each a program's, beside [`KNOWN`]'s (review rv47): the
+/// More defects, each a program's, beside [`KNOWN`]'s (review rv47): the
 /// declarations rv47 had built (tables, rasters, a scene's settings, the
 /// facts, a field's type) find programs today's checker accepts that are
 /// wrong (a name no declaration gives) or that the typed AST cannot say.
@@ -126,14 +119,12 @@ const ALSO_KNOWN: &[(&str, &str)] = &[
         "Parse.protocol_field_marked_let_is_read_only.ldh",
         "a field with no type: mood of Talkable",
     ),
-    // A scene's `map` naming no map, `sprites cycle keep` naming no kind.
-    (
-        "Parse.scene_declares_its_map.ldh",
-        "a scene's map that is no map: well",
-    ),
+    // A scene's `map` naming no map, now an expression its name resolves
+    // in (leaf Gq9lnJ), and `sprites cycle keep` naming no kind.
+    ("Parse.scene_declares_its_map.ldh", "well is not declared"),
     (
         "ThirtyFifthRound.voices_sits_beside_the_other_settings.ldh",
-        "a scene's map that is no map: stage1",
+        "stage1 is not declared",
     ),
     (
         "ThirtyFirstRound.a_scene_may_keep_one_kind_out_of_the_cycle.ldh",
@@ -145,7 +136,7 @@ const ALSO_KNOWN: &[(&str, &str)] = &[
     ),
     (
         "ThirtyFirstRound.sprites_cycle_sits_beside_the_other_settings.ldh",
-        "a scene's map that is no map: stage1",
+        "stage1 is not declared",
     ),
     (
         "ThirtyFirstRound.sprites_cycle_sits_beside_the_other_settings.ldh",
@@ -157,11 +148,11 @@ const ALSO_KNOWN: &[(&str, &str)] = &[
     ),
     (
         "TwelfthRound.scene_settings_inside_a_scene_still_parse.ldh",
-        "a scene's map that is no map: room",
+        "room is not declared",
     ),
     (
         "TwentySixthRound.raster_sits_beside_the_other_settings.ldh",
-        "a scene's map that is no map: stage1",
+        "stage1 is not declared",
     ),
     // A band reading its own raster as a value.
     (
@@ -183,46 +174,93 @@ const ALSO_KNOWN: &[(&str, &str)] = &[
     ),
 ];
 
-/// The number of reasons each of [`KNOWN`]'s programs gives that gives
-/// more kinds than its listed one: a program that picks up another defect,
-/// or loses one, changes it (review rv47).
-const REASON_COUNTS: &[(&str, usize)] = &[
-    ("plat.ldh", 50),
-    ("platformer.ldh", 51),
-    ("raster.ldh", 8),
-    ("round3-respawn.ldh", 10),
-    ("shmup.ldh", 34),
-    ("sokoban.ldh", 95),
-    ("05-kernel-sequencer.L115.ldh", 112),
-    // Typed once inference was built (leaf KVxl2Z), then stopped on
-    // expression gaps (leaf Gq9lnJ) and the `game` declaration.
-    ("blocks.ldh", 169),
-    ("s4/pong.ldh", 10),
-    ("round3-battle.ldh", 4),
-    ("round3-blocks.ldh", 49),
-    ("rpg.ldh", 99),
-    ("topdown.ldh", 71),
+/// The elaborator's error diagnostics on programs today's checker accepts,
+/// each a difference for the convergence leaf (Uvu80N) to classify, by the
+/// program and a part of the message (review rv48 F4). Every one a program
+/// gives must be listed, and every one listed given.
+const KNOWN_DIAGNOSTICS: &[(&str, &str)] = &[
+    // `grid.slide(self, d, 16, none)` and `clear(fixed)`: a callee the
+    // elaborator does not build yet, whose arguments are then typed with
+    // no parameter to expect them (a std module's member; `clear` of a
+    // layer). Diagnostics an upstream defect causes.
+    ("rpg.ldh", "D-ANNOTATION-NEEDED [none]"),
+    ("rpg.ldh", "D-TYPE-AS-VALUE [fixed]"),
+    ("shmup.ldh", "D-TYPE-AS-VALUE [fixed]"),
+    // `pal = if flash > 0 { flash_pal } else { none }`: spike s4's gap G44
+    // ("the sprite's own palette"), which no part designs.
+    (
+        "shmup.ldh",
+        "expected palette in else value of if, found none",
+    ),
+    // A `u8` into a `px` place, refused by rulings ▸ Fifty-ninth round 2;
+    // today's checker accepts it.
+    (
+        "shmup.ldh",
+        "expected px in component x of (x, -16), found u8",
+    ),
+    ("shmup.ldh", "expected px in argument x0 of Dart, found u8"),
 ];
 
-/// Whether a program that yields no typed AST gives only the reasons the
-/// lists give it (or as many as [`REASON_COUNTS`] says), and every reason
+/// The number of defects each of [`KNOWN`]'s programs gives that gives
+/// more kinds than its listed one: a program that picks up another defect,
+/// or loses one, changes it (review rv47). Defects only; diagnostics are
+/// [`KNOWN_DIAGNOSTICS`]'s.
+const REASON_COUNTS: &[(&str, usize)] = &[
+    ("plat.ldh", 47),
+    ("platformer.ldh", 48),
+    ("raster.ldh", 5),
+    ("round3-respawn.ldh", 10),
+    ("shmup.ldh", 29),
+    ("sokoban.ldh", 77),
+    ("05-kernel-sequencer.L115.ldh", 88),
+    ("blocks.ldh", 168),
+    ("s4/pong.ldh", 9),
+    ("round3-battle.ldh", 4),
+    ("round3-blocks.ldh", 49),
+    ("rpg.ldh", 96),
+    ("topdown.ldh", 40),
+];
+
+/// Whether a program that yields no typed AST gives only the defects the
+/// lists give it (or as many as [`REASON_COUNTS`] says), and every defect
 /// listed for it: each program's whole defect list is pinned (review
 /// rv47).
-fn only_known(path: &str, why: &[String]) -> bool {
+fn only_known(path: &str, defects: &[String]) -> bool {
     let listed: Vec<&str> = KNOWN
         .iter()
         .chain(ALSO_KNOWN)
         .filter(|(n, _)| ends_at(path, n))
         .map(|(_, r)| *r)
         .collect();
-    let each_given = listed.iter().all(|r| why.iter().any(|w| w.contains(r)));
+    let each_given = listed.iter().all(|r| defects.iter().any(|w| w.contains(r)));
     let each_listed = match REASON_COUNTS.iter().find(|(n, _)| ends_at(path, n)) {
-        Some((_, count)) => why.len() == *count,
-        None => why
-            .iter()
-            .all(|w| listed.iter().chain(GAP_REASONS).any(|r| w.contains(r))),
+        Some((_, count)) => defects.len() == *count,
+        None => defects.iter().all(|w| listed.iter().any(|r| w.contains(r))),
     };
     each_given && each_listed
+}
+
+/// The elaborator errors of `path` that [`KNOWN_DIAGNOSTICS`] does not
+/// list, and the listed ones it does not give.
+fn unlisted_diagnostics(path: &str, diags: &[String]) -> Vec<String> {
+    let listed: Vec<&str> = KNOWN_DIAGNOSTICS
+        .iter()
+        .filter(|(n, _)| ends_at(path, n))
+        .map(|(_, d)| *d)
+        .collect();
+    let errors: Vec<&String> = diags.iter().filter(|d| d.starts_with("D-")).collect();
+    let mut out: Vec<String> = errors
+        .iter()
+        .filter(|d| !listed.iter().any(|l| d.contains(l)))
+        .map(|d| format!("unlisted: {d}"))
+        .collect();
+    out.extend(
+        listed
+            .iter()
+            .filter(|l| !errors.iter().any(|d| d.contains(*l)))
+            .map(|l| format!("listed, not given: {l}")),
+    );
+    out
 }
 
 /// Whether `path` names the program a list entry `n` names: by the end of
@@ -271,23 +309,21 @@ fn every_clean_corpus_program_yields_a_typed_ast() {
         if !p.old_clean || refused {
             continue;
         }
+        let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
+        let stray = unlisted_diagnostics(&path, &p.diags);
+        if !stray.is_empty() {
+            failures.push(format!("{name}: {stray:?}"));
+        }
         if p.program.is_some() {
             typed += 1;
             continue;
         }
-        let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
-        let why: Vec<String> = p
-            .defects
-            .iter()
-            .chain(&p.diags)
-            .chain(&p.earlier)
-            .cloned()
-            .collect();
+        let defects: Vec<String> = p.defects.iter().chain(&p.earlier).cloned().collect();
         let keys = listed_keys(&path);
-        if only_known(&path, &why) {
+        if only_known(&path, &defects) {
             known_failing.extend(keys.into_iter().map(str::to_owned));
         } else {
-            failures.push(format!("{name} ({} reasons): {why:?}", why.len()));
+            failures.push(format!("{name} ({} defects): {defects:?}", defects.len()));
         }
     }
     let fixed: Vec<&str> = KNOWN
@@ -303,7 +339,7 @@ fn every_clean_corpus_program_yields_a_typed_ast() {
         .collect();
     assert!(
         failures.is_empty() && fixed.is_empty(),
-        "{typed} typed, {} known not to be; not typed and not known (or giving more than KNOWN, ALSO_KNOWN and GAP_REASONS list):\n{}\nknown, now typed or failing otherwise (drop from KNOWN): {fixed:?}",
+        "{typed} typed, {} known not to be; not typed and not known (or giving more than KNOWN, ALSO_KNOWN and KNOWN_DIAGNOSTICS list):\n{}\nknown, now typed or failing otherwise (drop from KNOWN): {fixed:?}",
         known_failing.len(),
         failures.join("\n")
     );

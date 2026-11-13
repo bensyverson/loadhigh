@@ -205,7 +205,13 @@ impl<'a> Elab<'a, '_> {
                 let Some(id) = self.decls.enums.id(d) else {
                     return self.no_id(origin, d);
                 };
-                let ty = Type::Enum(ldh_ir::ast::EnumId(id));
+                // The built-in `Dir` is its own type wherever it is written
+                // (decls.rs ▸ the type of `Ty::Enum("Dir")`).
+                let ty = if d == "Dir" {
+                    Type::Dir
+                } else {
+                    Type::Enum(ldh_ir::ast::EnumId(id))
+                };
                 match self.decls.member(&ty, m.text) {
                     Some(ix) => typed(ty, TKind::Member(ix)),
                     None => self.no_member(&ty, d, m, at),

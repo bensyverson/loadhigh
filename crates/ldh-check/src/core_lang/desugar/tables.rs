@@ -4,7 +4,7 @@
 //! the CST (a literal, a negated number, a name or path, `.member`, or
 //! cells in parentheses), so it is made one here.
 
-use ldh_ir::ast::{Hidden, Sugar};
+use ldh_ir::ast::{Hidden, Origin, Span, Sugar};
 use ldh_syntax::ast::{Cell, Expr as SExpr, Item as CstItem, LitKind, Node, UnOp};
 use ldh_syntax::{NodeKind, TokenKind};
 
@@ -174,20 +174,41 @@ impl<'a> Desugarer<'a, '_> {
         ItemBody::Raster { target, bands }
     }
 
-    /// A scene's settings, each read through its node, `map NAME[n]`'s
-    /// index desugared.
+    /// A scene's settings, each read through its node, `map`'s map as an
+    /// expression.
     pub(super) fn settings(&mut self, body: Node<'a>) -> Vec<Setting<'a>> {
         body.children()
             .filter(|c| SETTINGS.contains(&c.kind()))
             .map(|n| Setting {
                 node: n,
-                index: (n.kind() == NodeKind::MapDecl)
-                    .then(|| n.children().find_map(SExpr::cast))
-                    .flatten()
-                    .map(|e| self.expr(e)),
+                map: (n.kind() == NodeKind::MapDecl)
+                    .then(|| self.map_expr(n))
+                    .flatten(),
                 origin: self.at(n),
             })
             .collect()
+    }
+
+    /// `map NAME` or `map NAME[n]` as the expression `NAME` or `NAME[n]`
+    /// (the integrator's decision on leaf VQzw8m's report): the name is a
+    /// token, not a CST expression, so it and the index read are hidden
+    /// copies that write no side table.
+    fn map_expr(&mut self, n: Node<'a>) -> Option<Expr<'a>> {
+        let name = n.words().nth(1)?;
+        let span = Span {
+            start: name.token.start as u32,
+            end: name.token.end() as u32,
+        };
+        let at = Origin::hidden(self.file, span, Hidden::Copy);
+        let base = Expr::new(ExprKind::Name(name.text), at);
+        Some(match n.children().find_map(SExpr::cast) {
+            Some(e) => {
+                let index = self.expr(e);
+                let whole = self.hidden(n, Hidden::Copy);
+                Expr::new(ExprKind::Index(Box::new(base), Box::new(index)), whole)
+            }
+            None => base,
+        })
     }
 }
 

@@ -44,6 +44,7 @@ mod fit_literal;
 mod fit_typed;
 mod flow;
 mod forms;
+mod game_decl;
 mod handlers;
 mod if_expr;
 mod infer_events;

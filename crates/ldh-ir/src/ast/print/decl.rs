@@ -13,11 +13,16 @@ impl Printer<'_> {
     pub(super) fn write_program(&self, out: &mut String) {
         let p: &Program = self.program;
         if let Some(game) = &p.game {
-            let settings: Vec<_> = game
-                .settings
-                .iter()
-                .map(|s| format!("{}: {}", s.name, self.write_expr(&s.value)))
-                .collect();
+            let mut settings = vec![format!("target: {}", game.target.name())];
+            if let Some(e) = game.edition {
+                settings.push(format!("edition: {e}"));
+            }
+            if let Some(s) = game.sram {
+                settings.push(format!("sram: {s}"));
+            }
+            if let Some(f) = game.font {
+                settings.push(format!("font: {}", self.asset(f.0 as usize)));
+            }
             let text = format!("game {} {{ {} }}", game.name, settings.join(", "));
             self.line(out, 0, &text, Some(&game.origin));
         }
@@ -309,10 +314,7 @@ impl Printer<'_> {
 
     fn setting(&self, s: &SceneSetting) -> String {
         match s {
-            SceneSetting::Map { map, index } => match index {
-                Some(i) => format!("map {}[{}]", self.asset(map.index()), self.write_expr(i)),
-                None => format!("map {}", self.asset(map.index())),
-            },
+            SceneSetting::Map(map) => format!("map {}", self.write_expr(map)),
             SceneSetting::Hud { edge, rows } => {
                 let edge = match edge {
                     Edge::Top => "top",

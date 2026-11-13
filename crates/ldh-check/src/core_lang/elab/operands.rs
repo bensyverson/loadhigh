@@ -376,7 +376,7 @@ impl<'a> Elab<'a, '_> {
 
 /// Whether `e` cannot be typed alone, so its partner's type types it: a
 /// `.member`, a tuple, or `rand(a, b)` (part 12 ▸ Typing, judge 2).
-fn needs_context(e: &Expr<'_>) -> bool {
+pub(super) fn needs_context(e: &Expr<'_>) -> bool {
     match &e.kind {
         ExprKind::Member(_) | ExprKind::Tuple(_) => true,
         ExprKind::Call(c) => match &c.callee {

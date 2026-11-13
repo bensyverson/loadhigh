@@ -234,11 +234,11 @@ pub(crate) enum ItemBody<'a> {
     Other,
 }
 
-/// A scene setting, read through its node; `map NAME[n]`'s index is
-/// desugared.
+/// A scene setting, read through its node; `map`'s map (`NAME` or
+/// `NAME[n]`) as an expression.
 pub(crate) struct Setting<'a> {
     pub node: Node<'a>,
-    pub index: Option<Expr<'a>>,
+    pub map: Option<Expr<'a>>,
     pub origin: Origin,
 }
 

@@ -13,6 +13,7 @@ doctest = false
 
 [dependencies]
 ldh-tables.workspace = true
+ldh-target.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

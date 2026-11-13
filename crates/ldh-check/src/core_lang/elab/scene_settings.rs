@@ -1,10 +1,10 @@
 //! A scene's settings into the typed AST (02 ▸ Owner bodies; 04 §7): each
-//! read from its node, `map NAME[n]`'s index under `Integer` (part 12 ▸
-//! Positions). The checks no judge owns (D-SCENE-SETTING-IN-ACTOR,
+//! read from its node, `map`'s map an expression `Exactly` map (part 12 ▸
+//! Positions), so `map LEVELS[n]` indexes an array of maps. The checks no judge owns (D-SCENE-SETTING-IN-ACTOR,
 //! D-VOICE-UNKNOWN, D-RASTER-TARGET-TWICE, a name that is no band) stay
 //! today's checker's; a setting the typed AST cannot say is a defect.
 
-use ldh_ir::ast::{AssetKind, Edge, KindId, Program, RasterId, SceneSetting, Voice};
+use ldh_ir::ast::{AssetKind, Edge, KindId, Program, RasterId, SceneSetting, Type, Voice};
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{RasterDecl, SpritesDecl, VoicesDecl};
 
@@ -45,20 +45,14 @@ impl<'a> Elab<'a, '_> {
             |e: &mut Self, what: &str| e.gap(s.origin, format!("a setting with no {what}"));
         match n.kind() {
             NodeKind::MapDecl => {
-                let name = words.get(1).copied().unwrap_or("");
-                let index = match &s.index {
-                    Some(e) => {
-                        let site = Site::index(&format!("map {name}"));
-                        Some(self.checked(e, Want::Integer(site))?)
-                    }
-                    None => None,
+                // A map asset or an element of an array of maps: either is
+                // an expression of type map (part 12 ▸ Positions).
+                let Some(e) = &s.map else {
+                    return Err(missing(self, "map"));
                 };
-                match self.decls.asset(name) {
-                    Some((map, AssetKind::Map)) => Ok(SceneSetting::Map { map, index }),
-                    // `map LEVELS[n]` with `LEVELS` an array of maps: ldh-ir's
-                    // setting names one map asset.
-                    _ => Err(self.gap(s.origin, format!("a scene's map that is no map: {name}"))),
-                }
+                let site = Site::named("setting", "map", s.origin.span);
+                let map = self.checked(e, Want::Exactly(Type::Asset(AssetKind::Map), site))?;
+                Ok(SceneSetting::Map(map))
             }
             NodeKind::HudDecl => {
                 let edge = match words.get(1).copied() {

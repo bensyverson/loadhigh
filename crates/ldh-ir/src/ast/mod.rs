@@ -35,14 +35,15 @@ pub use decl::{
     AssetDecl, Band, CallableDecl, CallableKind, Conformance, Edge, EnumDecl, EventDecl, FieldDecl,
     Game, GlobalDecl, Handler, HitTarget, Hitbox, KindDecl, KindField, Owner, Param, Pass,
     PoolDecl, Program, ProtocolDecl, RasterDecl, RasterTarget, RecordDecl, RngDecl, RootField,
-    SceneDecl, SceneSetting, Setting, Size, TableDecl, TableRow, TestDecl, Trigger, UnionDecl,
-    VariantDecl, Voice,
+    SceneDecl, SceneSetting, Size, TableDecl, TableRow, TestDecl, Trigger, UnionDecl, VariantDecl,
+    Voice,
 };
 pub use expr::{
     Arg, Axis, BinaryOp, Builtin, BuiltinValue, ButtonSet, Call, Callee, Cast, Check, Conversion,
     DefaultOf, Expr, ExprKind, FadeDirection, Menu, MenuOption, MenuSource, Name, Operands, RingOp,
     Spawn, SpawnArg, Speed, TemplatePart, UnaryOp, Vector, Wait, WrapOp,
 };
+pub use ldh_target::Target;
 pub use origin::{CstKey, CstKind, FileId, Hidden, Link, Origin, Span, Sugar};
 pub use place::{Place, PlaceBase, PlaceSeg};
 pub use print::{Printer, Scope};

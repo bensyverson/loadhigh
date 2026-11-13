@@ -327,7 +327,7 @@ impl<'a> Elab<'a, '_> {
         let p = match self.place(place, Access::Write) {
             Ok(p) => p,
             Err(why) => {
-                let _ = self.synth(value);
+                self.after_failed_place(value);
                 return Err(why);
             }
         };
@@ -349,13 +349,24 @@ impl<'a> Elab<'a, '_> {
         let p = match self.place(place, Access::Set) {
             Ok(p) => p,
             Err(why) => {
-                let _ = self.synth(value);
+                self.after_failed_place(value);
                 return Err(why);
             }
         };
         let site = Site::named("field", self.text(place.origin), at.span);
         let value = self.checked(value, Want::Exactly(p.ty.clone(), site))?;
         Ok(SK::Test(TestStmt::Set { place: p, value }))
+    }
+
+    /// The value of a write whose place failed: still judged for its own
+    /// errors, unless only its place could type it (a tuple, a `.member`,
+    /// `rand(a, b)`), which would add a D-ANNOTATION-NEEDED to the place's
+    /// one report (review rv48 F4).
+    #[inline(never)]
+    fn after_failed_place(&mut self, value: &Expr<'a>) {
+        if !super::operands::needs_context(value) {
+            let _ = self.synth(value);
+        }
     }
 
     #[inline(never)]

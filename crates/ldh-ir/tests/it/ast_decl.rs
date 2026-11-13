@@ -80,16 +80,10 @@ fn extras() -> Program {
     p.game = Some(Game {
         name: "Pong".into(),
         origin: at(),
-        settings: vec![
-            Setting {
-                name: "title".into(),
-                value: text("Pong"),
-            },
-            Setting {
-                name: "lives".into(),
-                value: u8c(3),
-            },
-        ],
+        target: Target::Dmg,
+        edition: Some(1),
+        sram: Some(8192),
+        font: Some(AssetId(3)),
     });
     p.globals.push(GlobalDecl {
         name: "K".into(),
@@ -186,10 +180,7 @@ fn extras() -> Program {
     let level = &mut p.scenes[0];
     level.allow_tear = true;
     level.settings = vec![
-        SceneSetting::Map {
-            map: AssetId(4),
-            index: Some(u8c(1)),
-        },
+        SceneSetting::Map(name(Type::Asset(AssetKind::Map), Name::Asset(AssetId(4)))),
         SceneSetting::Hud {
             edge: Edge::Top,
             rows: 2,
@@ -249,7 +240,7 @@ fn extras() -> Program {
 }
 
 const EXTRAS: &str = "\
-game Pong { title: \"Pong\", lives: 3u8 }
+game Pong { target: dmg, edition: 1, sram: 8192, font: big }
 enum Mode { run, jump }
 union Action { Fight(target: u8), Fire }
 record Stats { hp: u8 = 1u8, atk: u8 }
@@ -282,7 +273,7 @@ actor Foe: Hurt 16x16 hitbox 8x8 at (4, 4) sprite hero {
     let x: u8 = 1u8
 }
 scene Level allow tear {
-    map level[1u8]
+    map level
     hud top 2
     hud bottom 1
     messages rows 2 at row 16 font big
