@@ -1240,6 +1240,15 @@ Ben leans to: both operands the same type, the result that type, mixing an error
 
 **Ruled (2026-11-11, rulings ▸ Fifty-second round 6):** (a). An unparenthesized mix of two different operators among `&`, `^` and `|` is refused, D-SYNTAX showing both readings. Ben: "we should enforce parentheses here, because it's not intuitively obvious." Not yet applied (leaf `PLzGzc`).
 
+### 401. Is overflow in a typed constant's folded value a compile error? (found 2026-11-11, the hard-line plan, leaf `POnmeh`) — ruled 2026-11-13 (rulings ▸ Sixty-seventh round 7: (a))
+
+
+`let BIG: u8 = 200 + 100`, or `let A: u8 = 200` then `let B: u8 = A + A`: under the hard line the addition is in `u8` and overflows, so the interpreter would stop at the constant's first read. Options: (a) **a compile error, D-LITERAL-RANGE** at the constant, since the checker already folds such constants (04 §6 ▸ Shifts' "a top-level `let` it folds") and the run's stop is certain; (b) leave it to the interpreter's debug check at the first read. **Recommendation: (a)**, from the plan. To be built as recommended where the checker folds, by leaf `cl5jx3` (08 ▸ D-LITERAL-RANGE, Revision 89); not built yet.
+
+> Correction (2026-11-13, leaf `X2YWKn`): "not built yet" is stale. Leaf `cl5jx3` built (a) provisionally in today's checker (const_values.rs ▸ `constant_overflow`), and the elaborator builds the same from the same fold (12 Revision 22). If Ben rules (b), both change together.
+
+**Ruled (2026-11-13, rulings ▸ Sixty-seventh round 7):** (a). Overflow in a typed constant's folded value is D-LITERAL-RANGE at the constant. Ben: "Yes, compile error". Both checkers already build it (const_values.rs ▸ `constant_overflow`; part 12 Revision 22).
+
 ### 407. Is `pos + d` a `v2`, a `Dir` added to a vector? (found 2026-11-12, leaf `6BdOqA`, the survey for question 368) — ruled 2026-11-12 (rulings ▸ Fifty-third round 1: (a))
 
 `spikes/s4/topdown.ldh:119` writes `h.pos + d` with `d: Dir`. 03 ▸ Enums says `Dir` "converts to a unit `v2` in arithmetic (`pos + d * 16`)", but 04 §6's table names `Dir` only beside a scalar under `*` and `/`, so ldh-check types `pos + d` nothing and accepts it. Question 368's rule would refuse a pair with no row, and the ruling said a pair programs use that the tables forgot goes to Ben instead. Options: (a) **add the row: a `Dir` with a `v2`, a `vel2` or a `Dir` under `+` and `-` is that vector's sum with a unit `v2`** (by the `v2` row, so `vel + d` is a `v2`), typed so; (b) refuse it, remedy `pos + d * 1`. **Recommendation: (a)**: 03 already says it, the corpus uses it, and (b) only adds a `* 1`. Not refused meanwhile (crates/ldh-check/src/operator_rows.rs), still untyped.
