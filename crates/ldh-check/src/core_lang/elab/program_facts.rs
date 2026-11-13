@@ -137,7 +137,7 @@ fn fact(
                 .syms
                 .pools
                 .get(name)
-                .and_then(|(_, c)| *c)
+                .and_then(|p| p.capacity)
                 .or_else(|| {
                     let k = token_after_bracket(node)?;
                     let v = folded

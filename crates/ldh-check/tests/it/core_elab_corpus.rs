@@ -92,32 +92,15 @@ const ALSO_KNOWN: &[(&str, &str)] = &[
         "a setting with no font",
     ),
     // A scene's `map` naming no map, now an expression its name resolves
-    // in (leaf Gq9lnJ), and `sprites cycle keep` naming no kind.
+    // in (leaf Gq9lnJ).
     ("Parse.scene_declares_its_map.ldh", "well is not declared"),
     (
         "ThirtyFifthRound.voices_sits_beside_the_other_settings.ldh",
         "stage1 is not declared",
     ),
-    (
-        "ThirtyFirstRound.a_scene_may_keep_one_kind_out_of_the_cycle.ldh",
-        "a setting with no kind",
-    ),
-    (
-        "ThirtyFirstRound.a_scene_may_keep_several_kinds.ldh",
-        "a setting with no kind",
-    ),
-    (
-        "ThirtyFirstRound.sprites_cycle_sits_beside_the_other_settings.ldh",
-        "stage1 is not declared",
-    ),
-    (
-        "ThirtyFirstRound.sprites_cycle_sits_beside_the_other_settings.ldh",
-        "a setting with no kind",
-    ),
-    (
-        "ThirtyFirstRound.the_kept_list_may_wrap_after_a_comma.ldh",
-        "a setting with no kind",
-    ),
+    // The ThirtyFirstRound programs whose `sprites cycle keep` names no
+    // kind left when today's checker refused that name (D-UNKNOWN-NAME,
+    // leaf y10gH7), so they are no longer clean.
     (
         "TwelfthRound.scene_settings_inside_a_scene_still_parse.ldh",
         "room is not declared",

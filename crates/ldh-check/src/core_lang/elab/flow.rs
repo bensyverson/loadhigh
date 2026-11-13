@@ -131,6 +131,10 @@ impl<'a> Elab<'a, '_> {
         let inner = match &v.ty {
             Type::Optional(inner) => (**inner).clone(),
             t if refutable => t.clone(),
+            // A spawn into a `recycle` pool, which cannot fail (04 §3 ▸
+            // Recycling pools): `let b = spawn K() in p else { … }` binds
+            // it, and today's checker gives its `else` W-UNREACHABLE.
+            t if matches!(v.kind, ldh_ir::ast::ExprKind::Spawn(_)) => t.clone(),
             _ => {
                 return Err(
                     self.elsewhere(value.origin, "a let clause's value that is no optional")

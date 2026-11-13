@@ -1,0 +1,132 @@
+//! Kills through a pool parameter (03 ▸ Pool parameters; rulings ▸
+//! Thirty-first round 3): a callee that kills a member of a pool it is
+//! passed kills in that parameter, and the fact is attributed at each call
+//! to the pool passed, which makes that pool's kind killable for
+//! D-REF-ACROSS-WAIT as a `kill` statement does. A callee that passes its
+//! own pool parameter on to one that kills in it kills in it too.
+//!
+//! A kill counts as one in parameter `n` when what it kills has the
+//! parameter's element type: its kind, its protocol, or, for `pool Actor`,
+//! anything. That over-approximates (a kill of another reference of that
+//! type counts too); the kill's own kind or protocol is refwait.rs ▸
+//! killable's as before, so for `pool Actor`, whose binder no kind
+//! conforms to by name, this is what makes any kind killable.
+
+use std::collections::HashSet;
+
+use ldh_syntax::NodeKind;
+use ldh_syntax::ast::Node;
+
+use super::body::{Body, BodyKind};
+use super::calls::Callee;
+use super::local::{Killed, Local};
+use super::refwait::Killable;
+use crate::program::{CheckedProgram, NodeKey, Resolution};
+use crate::symbols::Def;
+use crate::ty::Ty;
+
+/// A callable and the index of one of its parameters.
+type Param<'a> = (&'a str, usize);
+
+/// The root protocol every kind conforms to, which `pool Actor` names.
+const ROOT_PROTOCOL: &str = "Actor";
+
+/// The element type of callable `name`'s parameter `i` where it is a pool.
+fn pool_param<'p>(program: &'p CheckedProgram<'_>, name: &str, i: usize) -> Option<&'p Ty> {
+    match &program.symbols.callables.get(name)?.params.get(i)?.ty {
+        Ty::Array(e, None) if matches!(**e, Ty::Kind(_) | Ty::Protocol(_)) => Some(e),
+        _ => None,
+    }
+}
+
+/// Whether a kill of `k` can be of a member of a pool of `elem`.
+fn kills_member(k: &Killed, elem: &Ty) -> bool {
+    match (k, elem) {
+        (_, Ty::Protocol(p)) if p == ROOT_PROTOCOL => true,
+        (Killed::Kind(a), Ty::Kind(b)) | (Killed::Protocol(a), Ty::Protocol(b)) => a == b,
+        _ => false,
+    }
+}
+
+/// Argument `i` of call `call`: the `NameRef` it is, if it is one.
+fn arg_name<'a>(call: Node<'a>, i: usize) -> Option<Node<'a>> {
+    let args = call
+        .node
+        .descendants()
+        .into_iter()
+        .find(|d| d.kind == NodeKind::Args)?;
+    let arg = Node::new(args, call.source)
+        .children()
+        .filter(|c| c.kind() == NodeKind::Arg)
+        .nth(i)?;
+    arg.children().find(|c| c.kind() == NodeKind::NameRef)
+}
+
+/// Adds each kind a callee kills in through a pool parameter, at each call
+/// that passes it a declared pool.
+pub(super) fn add(
+    program: &CheckedProgram<'_>,
+    bodies: &[Body<'_>],
+    locals: &[Local<'_>],
+    out: &mut Killable,
+) {
+    let callable = |b: &Body<'_>| matches!(b.kind, BodyKind::Proc | BodyKind::Task);
+    let mut kills_in: HashSet<Param<'_>> = HashSet::new();
+    for (b, l) in bodies.iter().zip(locals).filter(|(b, _)| callable(b)) {
+        let n = program
+            .symbols
+            .callables
+            .get(b.name)
+            .map_or(0, |c| c.params.len());
+        for i in 0..n {
+            if let Some(elem) = pool_param(program, b.name, i)
+                && l.kills.iter().any(|(k, _)| kills_member(k, elem))
+            {
+                kills_in.insert((b.name, i));
+            }
+        }
+    }
+    // Until no caller's parameter is newly killed in: each call that
+    // passes a declared pool to such a parameter kills its kind, and one
+    // that passes the caller's own pool parameter kills in that.
+    loop {
+        let mut more = Vec::new();
+        for (b, l) in bodies.iter().zip(locals) {
+            for c in &l.calls {
+                if !matches!(c.callee, Callee::User(Def::Proc | Def::Task)) {
+                    continue;
+                }
+                for &(_, i) in kills_in.iter().filter(|(f, _)| *f == c.name) {
+                    let Some(arg) = arg_name(c.node, i) else {
+                        continue;
+                    };
+                    let word = arg.words().next().map_or("", |w| w.text);
+                    match program.resolutions.get(&NodeKey::of(b.file, arg)) {
+                        Some(Resolution::Item(Def::Pool)) => {
+                            if let Some(p) = program.symbols.pools.get(word) {
+                                let at = (b.file, c.node.range().0);
+                                out.entry(p.kind.to_owned()).or_insert(at);
+                            }
+                        }
+                        Some(Resolution::Param) if callable(b) => {
+                            let params = program.symbols.callables.get(b.name);
+                            let j =
+                                params.and_then(|s| s.params.iter().position(|p| p.name == word));
+                            if let Some(j) = j
+                                && pool_param(program, b.name, j).is_some()
+                                && !kills_in.contains(&(b.name, j))
+                            {
+                                more.push((b.name, j));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        if more.is_empty() {
+            break;
+        }
+        kills_in.extend(more);
+    }
+}

@@ -292,7 +292,7 @@ impl<'a> Checker<'a, '_> {
                 .syms
                 .pools
                 .get(base_text.trim())
-                .and_then(|(_, cap)| *cap),
+                .and_then(|p| p.capacity),
             _ => None,
         };
         let (Some(len), Ty::IntLit(x)) = (len, t) else {

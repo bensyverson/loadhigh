@@ -287,7 +287,7 @@ impl<'a> Checker<'a, '_> {
             // How many of a pool's or a protocol's actors are live is known
             // only at run time.
             Def::Pool => match self.syms.pools.get(name.text) {
-                Some((k, _)) => Ty::Array(Box::new(Ty::Kind((*k).to_owned())), None),
+                Some(p) => Ty::Array(Box::new(Ty::Kind(p.kind.to_owned())), None),
                 None => Ty::Unknown,
             },
             Def::Protocol => Ty::Array(Box::new(Ty::Protocol(text)), None),
@@ -401,23 +401,72 @@ impl<'a> Checker<'a, '_> {
         }
     }
 
-    /// `spawn K(…) in pool`: the kind must exist; the result may be none.
-    /// Its arguments set the kind's fields, typed against them.
-    pub fn spawn(&mut self, _node: Node<'a>, kind: Option<Name<'a>>, args: Vec<Arg<'a>>) -> Ty {
-        let fields = kind
-            .and_then(|k| self.syms.kinds.get(k.text))
-            .map(|s| builtins::with_actor_fields(s.fields.clone()));
+    /// `spawn K(…) in pool`: the kind must exist; the result may be none,
+    /// except in a `recycle` pool, whose spawn cannot fail (04 §3 ▸
+    /// Recycling pools). Its arguments set the kind's fields, typed
+    /// against them. `spawn P(…) in into`, `into` a pool parameter of
+    /// protocol `P`, sets `P`'s fields and the root `Actor`'s, and is a `P?`
+    /// whatever pool is passed (03 ▸ Pool parameters).
+    pub fn spawn(&mut self, node: Node<'a>, kind: Option<Name<'a>>, args: Vec<Arg<'a>>) -> Ty {
+        let protocol = kind.filter(|k| self.spawns_protocol(node, k.text));
+        let fields = match protocol {
+            // The root protocol's fields are the actor fields alone.
+            Some(p) => Some(self.syms.protocols.get(p.text).cloned().unwrap_or_default()),
+            None => kind
+                .and_then(|k| self.syms.kinds.get(k.text))
+                .map(|s| s.fields.clone()),
+        }
+        .map(builtins::with_actor_fields);
         let kind_name = kind.map_or("", |k| k.text);
         self.typed_args(kind_name, fields.as_deref(), &args);
         let Some(kind) = kind else {
             return Ty::Unknown;
         };
+        if protocol.is_some() {
+            return Ty::Optional(Box::new(Ty::Protocol(kind.text.to_owned())));
+        }
         if self.syms.def(kind.text) != Some(Def::Kind) {
             self.unknown(kind);
             return Ty::Unknown;
         }
         self.spawned.push(kind.text);
-        Ty::Optional(Box::new(Ty::Kind(kind.text.to_owned())))
+        let ty = Ty::Kind(kind.text.to_owned());
+        if self.recycling_pool(node).is_some() {
+            ty
+        } else {
+            Ty::Optional(Box::new(ty))
+        }
+    }
+
+    /// Whether spawn `node` of `name` is `spawn P(…) in into` with `P` a
+    /// protocol and `into` a pool parameter (or local) of that protocol:
+    /// `Actor`, the root protocol, for `pool Actor`.
+    fn spawns_protocol(&self, node: Node<'a>, name: &str) -> bool {
+        let root = name == "Actor" && self.syms.def(name).is_none();
+        if !root && self.syms.def(name) != Some(Def::Protocol) {
+            return false;
+        }
+        let mut words = node.words().skip(2);
+        let Some(pool) = words.next().filter(|w| w.text == "in").and(words.next()) else {
+            return false;
+        };
+        matches!(
+            self.local(pool.text).map(|l| &l.ty),
+            Some(Ty::Array(e, None)) if matches!(&**e, Ty::Protocol(p) if p == name)
+        )
+    }
+
+    /// The pool spawn `node` names, `spawn K in P`, where it is a declared
+    /// `recycle` pool: the spawn cannot fail. None for a pool parameter,
+    /// whose spawn may (04 §3: "a spawn through a pool parameter is still a
+    /// `P?`").
+    pub(crate) fn recycling_pool(&self, node: Node<'a>) -> Option<Name<'a>> {
+        let mut words = node.words().skip(2);
+        words.next().filter(|w| w.text == "in")?;
+        let pool = words.next()?;
+        let declared = self.syms.def(pool.text) == Some(Def::Pool);
+        let recycles = self.syms.pools.get(pool.text).is_some_and(|p| p.recycle);
+        (declared && recycles && self.local(pool.text).is_none()).then_some(pool)
     }
 }
 

@@ -21,6 +21,7 @@ mod local;
 mod moves;
 mod names;
 mod paths;
+mod pool_kills;
 mod reach;
 mod refwait;
 mod scope;

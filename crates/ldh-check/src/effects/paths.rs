@@ -103,8 +103,8 @@ impl Scope<'_, '_> {
                 // A single kind is a reference: its first step reaches it.
                 Def::Kind => (Some(ACTORS), Ty::Kind(base.into()), steps),
                 Def::Pool => {
-                    let ty = syms.pools.get(base).map_or(Ty::Unknown, |(k, _)| {
-                        Ty::Array(Box::new(Ty::Kind((*k).to_owned())), None)
+                    let ty = syms.pools.get(base).map_or(Ty::Unknown, |p| {
+                        Ty::Array(Box::new(Ty::Kind(p.kind.to_owned())), None)
                     });
                     (Some(ACTORS), ty, steps)
                 }

@@ -423,6 +423,9 @@ impl<'a, 's> Checker<'a, 's> {
                     self.check_value(t, &v, e, "local", name, l.0);
                 }
                 if let Some(b) = l.else_block() {
+                    if let Some(Expr::Spawn(s)) = value {
+                        self.recycling_else(s.0, b);
+                    }
                     self.block(b);
                 } else {
                     self.let_refutable(l);
@@ -457,6 +460,7 @@ impl<'a, 's> Checker<'a, 's> {
             Stmt::Spawn(sp) => {
                 self.spawn(sp.0, sp.kind_name(), sp.args().collect());
                 if let Some(b) = sp.else_block() {
+                    self.recycling_else(sp.0, b);
                     self.block(b);
                 }
             }

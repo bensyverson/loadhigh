@@ -113,7 +113,7 @@ impl<'a> Walker<'_, 'a> {
                 .symbols
                 .pools
                 .get(name)
-                .map_or(Ty::Unknown, |(k, _)| Ty::Kind((*k).to_owned())),
+                .map_or(Ty::Unknown, |p| Ty::Kind(p.kind.to_owned())),
             (_, Some(Resolution::Item(Def::Protocol))) => Ty::Protocol(name.to_owned()),
             (_, Some(Resolution::Item(Def::Kind))) => Ty::Kind(name.to_owned()),
             _ => Ty::Unknown,

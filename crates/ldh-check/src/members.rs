@@ -184,6 +184,8 @@ impl<'a> Checker<'a, '_> {
         let member = member_name.text;
         match def {
             Def::Kind if member == "alive" => Ty::Bool,
+            // A pool's live members (array_members.rs ▸ value_member).
+            Def::Pool if member == "count" => Ty::Int(IntTy::U8),
             Def::Kind => {
                 self.single_kind(d, at, &format!("{access} read"), Some(member));
                 self.checked_member(&Ty::Kind(d.to_owned()), member_name)

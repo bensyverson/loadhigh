@@ -208,12 +208,12 @@ pub(super) fn skeleton(
         .names()
         .iter()
         .filter_map(|n| {
-            let (k, cap) = decls.syms.pools.get(n)?;
+            let p = decls.syms.pools.get(n)?;
             Some(PoolDecl {
                 name: (*n).to_owned(),
                 origin: at(n),
-                kind: ldh_ir::ast::KindId(decls.kinds.id(k)?),
-                capacity: cap.and_then(|c| u16::try_from(c).ok()).unwrap_or(0),
+                kind: ldh_ir::ast::KindId(decls.kinds.id(p.kind)?),
+                capacity: p.capacity.and_then(|c| u16::try_from(c).ok()).unwrap_or(0),
                 recycle: false,
             })
         })

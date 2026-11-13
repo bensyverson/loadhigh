@@ -51,7 +51,30 @@ pub(crate) fn killable(
             }
         }
     }
+    recycled(program, &mut out);
+    super::pool_kills::add(program, bodies, locals, &mut out);
     out
+}
+
+/// Adds each kind held in a `recycle` pool, at the pool's declaration: a
+/// spawn there can replace a member with no `kill` statement (03 ▸ Actor
+/// references; 04 §3 ▸ Recycling pools). A `kill` found first keeps its
+/// site.
+fn recycled(program: &CheckedProgram<'_>, out: &mut Killable) {
+    for (file, parse) in program.files.iter().enumerate() {
+        for item in parse.file().items() {
+            if item.kind != ldh_syntax::ast::ItemKind::Pool || !item.pool_recycles() {
+                continue;
+            }
+            let Some(pool) = item.name().and_then(|n| program.symbols.pools.get(n.text)) else {
+                continue;
+            };
+            let at = ldh_syntax::ast::Node::new(item.syntax(), item.source_text())
+                .range()
+                .0;
+            out.entry(pool.kind.to_owned()).or_insert((file, at));
+        }
+    }
 }
 
 pub(crate) fn check(
@@ -319,9 +342,9 @@ impl<'a> Walk<'_, 'a> {
     fn elem(&self, n: Node<'a>) -> Ty {
         let pools = &self.s.program.symbols.pools;
         if n.kind() == NodeKind::NameRef
-            && let Some((kind, _)) = n.words().next().and_then(|w| pools.get(w.text))
+            && let Some(pool) = n.words().next().and_then(|w| pools.get(w.text))
         {
-            return Ty::Kind((*kind).to_owned());
+            return Ty::Kind(pool.kind.to_owned());
         }
         match self.ty(n) {
             Ty::Array(t, _) | Ty::Ring(t, _) => *t,

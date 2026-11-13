@@ -99,6 +99,7 @@ mod pool_param;
 mod program;
 mod qualified_pattern;
 mod raster;
+mod recycle;
 mod refutable;
 mod returns;
 mod ring_method;
@@ -106,6 +107,7 @@ mod scene_current;
 mod shadow;
 mod shadows_frame;
 mod sources;
+mod sprites_cycle;
 mod std_members;
 mod std_modules;
 mod stored_templates;
@@ -194,6 +196,7 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     out.extend(every_zero::check(program.files));
     out.extend(loop_exits::check(program.files));
     out.extend(test_seeds::check(program.files));
+    out.extend(sprites_cycle::check(program));
     out
 }
 

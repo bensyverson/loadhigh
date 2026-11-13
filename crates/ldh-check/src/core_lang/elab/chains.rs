@@ -392,7 +392,7 @@ impl<'a> Elab<'a, '_> {
                         .syms
                         .pools
                         .get(self.decls.pools.name(p.0))
-                        .and_then(|(_, cap)| *cap),
+                        .and_then(|p| p.capacity),
                     _ => None,
                 };
                 Some((Type::Optional(Box::new(Type::Kind(*k))), cap))

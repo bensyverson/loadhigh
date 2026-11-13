@@ -168,7 +168,7 @@ fn named_twice(scene: &str, band: &str, first: u32, span: ldh_diag::Span) -> Dia
 }
 
 /// D-UNKNOWN-NAME for `name`, with the nearest band names when any is near.
-fn unknown(name: &str, nearest: &str, span: ldh_diag::Span) -> Diagnostic {
+pub(crate) fn unknown(name: &str, nearest: &str, span: ldh_diag::Span) -> Diagnostic {
     let d = if nearest.is_empty() {
         Diagnostic::from_catalog_also(Code::UnknownName, span, &[("name", name)])
     } else {

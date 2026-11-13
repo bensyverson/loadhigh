@@ -16,12 +16,19 @@ use super::stmts::parser;
 use super::{Elab, Reported, Site, Val, Want};
 
 impl<'a> Elab<'a, '_> {
-    /// A spawn read as a value: `K?`, none when the pool is full.
+    /// A spawn read as a value: `K?`, none when the pool is full; `K` in a
+    /// `recycle` pool, whose spawn cannot fail (04 §3 ▸ Recycling pools).
     #[inline(never)]
     pub(super) fn spawn_value(&mut self, s: &Spawn<'a>) -> Val {
         match self.spawn_of(s) {
             Ok(sp) => Val::Typed(Typed {
-                ty: Type::Optional(Box::new(Type::Kind(sp.kind))),
+                ty: match sp
+                    .pool
+                    .and_then(|p| self.decls.syms.pools.get(self.decls.pools.name(p.0)))
+                {
+                    Some(p) if p.recycle => Type::Kind(sp.kind),
+                    _ => Type::Optional(Box::new(Type::Kind(sp.kind))),
+                },
                 origin: s.origin,
                 kind: ldh_ir::ast::ExprKind::Spawn(sp),
             }),

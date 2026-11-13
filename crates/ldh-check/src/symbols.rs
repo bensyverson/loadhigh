@@ -79,6 +79,15 @@ pub struct KindSig<'a> {
     pub sprite: Option<&'a str>,
 }
 
+/// A pool: its kind, its capacity where written as a number, and whether
+/// it is declared `recycle` (04 §3 ▸ Recycling pools).
+#[derive(Debug, Clone, Copy)]
+pub struct PoolSig<'a> {
+    pub kind: &'a str,
+    pub capacity: Option<u32>,
+    pub recycle: bool,
+}
+
 /// A table: its row record, how many rows it has (every row is written
 /// in its body, 02 ▸ the grammar's `table`), and their names, the members
 /// of its row type (question 300).
@@ -110,8 +119,8 @@ pub struct Symbols<'a> {
     pub protocols: HashMap<&'a str, Vec<FieldSig<'a>>>,
     pub kinds: HashMap<&'a str, KindSig<'a>>,
     pub scenes: HashMap<&'a str, Vec<FieldSig<'a>>>,
-    /// Each pool's kind, and its capacity where written as a number.
-    pub pools: HashMap<&'a str, (&'a str, Option<u32>)>,
+    /// Each pool's kind, capacity and recycling.
+    pub pools: HashMap<&'a str, PoolSig<'a>>,
     /// Each table's row record and row count.
     pub tables: HashMap<&'a str, TableSig<'a>>,
     /// Each parted sprite's parts, in order (parts.rs).
@@ -542,7 +551,12 @@ impl<'a> Symbols<'a> {
             }
             ItemKind::Pool => {
                 if let Some(kind) = item.item_words().get(2) {
-                    self.pools.insert(name, (kind.text, pool_capacity(item)));
+                    let sig = PoolSig {
+                        kind: kind.text,
+                        capacity: pool_capacity(item),
+                        recycle: item.pool_recycles(),
+                    };
+                    self.pools.insert(name, sig);
                     self.kinds.entry(kind.text).or_default().pool = Some(name);
                 }
             }

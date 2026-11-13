@@ -41,6 +41,32 @@ pub(crate) struct Facts<'a> {
     callables: HashMap<&'a str, (ItemKind, Vec<&'a str>)>,
     /// The procs and tasks each item's body calls.
     calls: HashMap<Caller<'a>, Vec<&'a str>>,
+    /// The declared pools each item's body passes as an argument.
+    passed: HashMap<Caller<'a>, Vec<&'a str>>,
+}
+
+/// The declared pools passed as arguments under `n`, in file `file`:
+/// `shots` in `fire(shots)`, a pool parameter's "spawns into" fact being
+/// attributed at the call to the pool passed (03 ▸ Pool parameters). The
+/// checker's resolution decides, so a local named like a pool is not one.
+fn passed_pools<'a>(program: &CheckedProgram<'_>, file: usize, n: Node<'a>) -> Vec<&'a str> {
+    n.node
+        .descendants()
+        .into_iter()
+        .filter(|d| d.kind == NodeKind::Arg)
+        .filter_map(|d| {
+            Node::new(d, n.source)
+                .children()
+                .find(|c| c.kind() == NodeKind::NameRef)
+        })
+        .filter(|at| {
+            matches!(
+                program.resolutions.get(&NodeKey::of(file, *at)),
+                Some(Resolution::Item(Def::Pool))
+            )
+        })
+        .filter_map(|at| at.words().next().map(|w| w.text))
+        .collect()
 }
 
 /// The procs and tasks the calls under `n`, in file `file`, resolve to:
@@ -124,6 +150,10 @@ impl<'a> Facts<'a> {
                 };
                 f.calls
                     .insert((item.kind, name), called(program, file, item_node(&item)));
+                f.passed.insert(
+                    (item.kind, name),
+                    passed_pools(program, file, item_node(&item)),
+                );
                 match item.kind {
                     ItemKind::Proc | ItemKind::Task => {
                         f.callables
@@ -174,6 +204,42 @@ impl<'a> Facts<'a> {
     /// legend's, and what those actors and the callables any of them
     /// calls spawn, transitively.
     pub(crate) fn held(&self, scene: &Item<'a>) -> BTreeSet<&'a str> {
+        self.reach(scene).0
+    }
+
+    /// The kinds scene `scene` can show: those it can hold, and the kinds
+    /// of the declared pools it, those actors or those callables pass as an
+    /// argument, since a callee may spawn into a pool it is passed (03 ▸
+    /// Pool parameters: the OAM bound sees through the call).
+    pub(crate) fn shown(
+        &self,
+        scene: &Item<'a>,
+        syms: &crate::symbols::Symbols<'a>,
+    ) -> BTreeSet<&'a str> {
+        let (mut kinds, callers) = self.reach(scene);
+        for caller in callers {
+            for pool in self.passed.get(&caller).into_iter().flatten() {
+                if let Some(p) = syms.pools.get(pool) {
+                    kinds.insert(p.kind);
+                }
+            }
+        }
+        kinds
+    }
+
+    /// Each actor kind's sprite, where it names one.
+    pub(crate) fn sprite_of(&self, kind: &str) -> Option<&'a str> {
+        self.actors.get(kind).and_then(|(s, _)| *s)
+    }
+
+    /// Pool `pool`'s size, where it is a literal or a `let` of one.
+    pub(crate) fn pool_size(&self, pool: &str) -> Option<u64> {
+        self.pool_sizes.get(pool).copied()
+    }
+
+    /// The kinds `scene` can hold, and every body the walk reached: the
+    /// scene's, its actors' and the callables any of them calls.
+    fn reach(&self, scene: &Item<'a>) -> (BTreeSet<&'a str>, Vec<Caller<'a>>) {
         let node = item_node(scene);
         let mut todo = spawned(node);
         let map = node
@@ -190,9 +256,11 @@ impl<'a> Facts<'a> {
         let mut callers: Vec<Caller<'a>> =
             vec![(ItemKind::Scene, scene.name().map_or("", |n| n.text))];
         let mut visited = BTreeSet::new();
+        let mut reached = Vec::new();
         loop {
             // Each caller's callees, and theirs, add their spawns.
             while let Some(caller) = callers.pop() {
+                reached.push(caller);
                 for callee in self.calls.get(&caller).into_iter().flatten() {
                     if let Some((kind, spawns)) = self.callables.get(*callee)
                         && visited.insert(*callee)
@@ -210,7 +278,7 @@ impl<'a> Facts<'a> {
                 callers.push((ItemKind::Actor, kind));
             }
         }
-        held
+        (held, reached)
     }
 }
 

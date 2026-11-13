@@ -205,8 +205,8 @@ impl<'a, 's> Decls<'a, 's> {
     }
 
     pub fn pool(&self, name: &str) -> Option<(PoolId, KindId)> {
-        let (kind, _) = self.syms.pools.get(name)?;
-        Some((PoolId(self.pools.id(name)?), KindId(self.kinds.id(kind)?)))
+        let p = self.syms.pools.get(name)?;
+        Some((PoolId(self.pools.id(name)?), KindId(self.kinds.id(p.kind)?)))
     }
 
     /// How many elements array `g` has, for its typed index.

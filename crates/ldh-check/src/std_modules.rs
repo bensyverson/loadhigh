@@ -269,8 +269,12 @@ impl Qualifier {
         for (n, fs) in s.scenes.iter().filter(|(n, _)| mine(n)) {
             out.scenes.insert(q(n), self.fields(fs));
         }
-        for (n, (k, cap)) in s.pools.iter().filter(|(n, _)| mine(n)) {
-            out.pools.insert(q(n), (q(k), *cap));
+        for (n, p) in s.pools.iter().filter(|(n, _)| mine(n)) {
+            let sig = crate::symbols::PoolSig {
+                kind: q(&p.kind),
+                ..*p
+            };
+            out.pools.insert(q(n), sig);
         }
         for (n, t) in s.tables.iter().filter(|(n, _)| mine(n)) {
             let t = TableSig {

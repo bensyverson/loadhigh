@@ -6,7 +6,8 @@
 //!
 //! `len` is a `u8` up to 255 and a `u16` past that, the smallest unsigned
 //! type holding it, as a table's `len` was a `u8`. A pool's or a protocol's
-//! live actors (an array of unknown length) are left as they were.
+//! live actors (an array of unknown length) have `count`, a `u8`; any other
+//! member of theirs is left as it was.
 
 use ldh_syntax::ast::Name;
 
@@ -15,6 +16,8 @@ use crate::ty::{IntTy, Ty};
 
 /// The one member of an array.
 pub(crate) const LEN: &str = "len";
+/// A pool's one member.
+const POOL_COUNT: &str = "count";
 
 /// The type of the `len` of an array of `n` elements.
 pub(crate) fn len_ty(n: u32) -> Ty {
@@ -40,6 +43,15 @@ impl<'a> Checker<'a, '_> {
                 .get(table.as_str())
                 .map_or(Ty::Unknown, |t| Ty::Record(t.row.to_owned()));
             return self.checked_member(&record, name);
+        }
+        // A pool's live members, named or passed (03 ▸ Pool parameters,
+        // Revision 130; rulings ▸ Seventy-fourth round 1): at most the
+        // object table's 40, a `u8`.
+        if let Ty::Array(e, None) = base
+            && matches!(**e, Ty::Kind(_) | Ty::Protocol(_))
+            && name.text == POOL_COUNT
+        {
+            return Ty::Int(IntTy::U8);
         }
         let Ty::Array(_, Some(n)) = base else {
             return self.checked_member(base, name);
