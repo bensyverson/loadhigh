@@ -133,6 +133,13 @@ impl<'a> Elab<'a, '_> {
 
     /// A one-argument numeric built-in of value `v`: its type, or `ret`.
     fn numeric_value(&mut self, origin: Origin, b: Builtin, v: Val, ret: Option<Type>) -> Val {
+        // `none` is no number (review rv64b F6: `abs(none)` asked for an
+        // annotation naming an undeclared kind).
+        let place = format!("argument of {}", builtin_word(b));
+        let remedy = crate::none_operand::NONE_AS_NUMBER;
+        if let Some(why) = self.refuse_nones(&v, ("a number", &place), remedy) {
+            return Val::unknown(origin, why);
+        }
         // An `Index` counts as its integer (03:22).
         let v = match self.settle(v) {
             Val::Typed(x) => Val::Typed(super::operands_pair::as_integer(x)),
@@ -205,7 +212,11 @@ impl<'a> Elab<'a, '_> {
                 origin,
             };
         }
-        let (l, r) = if l.waiting() && r.waiting() {
+        // A `none` among two literals is judged beside the other, as a
+        // literal operand is (operands_none.rs), not settled first (review
+        // rv64b F6: `min(3, none)` asked for an annotation).
+        let none = |v: &Val| !super::none_positions::nones(v).is_empty();
+        let (l, r) = if l.waiting() && r.waiting() && !none(&l) && !none(&r) {
             (self.settle(l), self.settle(r))
         } else {
             (l, r)

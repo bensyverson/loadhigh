@@ -27,7 +27,8 @@ pub(crate) enum Through<'a> {
     /// between statements.
     Field(&'a str),
     /// A pool's subscript, as written (`bs[0]`), which never narrows
-    /// (the optional-chaining design ▸ P4).
+    /// (the optional-chaining design ▸ P4); and a chain or any other value
+    /// a kill names (a call, a `??`, an `if`), which no flow narrows either.
     Subscript(&'a str),
 }
 
@@ -179,8 +180,10 @@ pub(crate) fn of_field_expr<'a>(
 
 /// The access `kill e` makes, when `e` is an optional reference (rulings
 /// ▸ Seventy-third round 6, question 392 (a)): a local or parameter, a
-/// field or top-level `var`, or a pool's subscript or a chain ending in a
-/// reference, which never narrow. `kill (c)` kills what `c` is.
+/// field or top-level `var`, or any other value, which never narrows: a
+/// pool's subscript, a chain ending in a reference, a call (`keep.top()`,
+/// `pick()`), a `??` with an optional default, an `if` (review rv64b F2:
+/// these were accepted). `kill (c)` kills what `c` is.
 pub(crate) fn of_kill<'a>(
     program: &CheckedProgram<'a>,
     file: usize,
@@ -204,8 +207,7 @@ pub(crate) fn of_kill<'a>(
         }
         _ if crate::optional_chain::in_chain(inner) => Through::Subscript(text),
         Expr::Field(_) => Through::Field(text),
-        Expr::Index(_) => Through::Subscript(text),
-        _ => return None,
+        _ => Through::Subscript(text),
     };
     Some(Access {
         through,
@@ -320,6 +322,7 @@ pub(crate) fn diagnostic(
     why: Why,
 ) -> Diagnostic {
     let name = shown(a.through);
+    let scope = item.syntax().text(item.source_text());
     let (reason, remedy) = match (&why, a.through) {
         (Why::Waited(w, line), _) => (
             format!("checked before {w} (:{line})"),
@@ -331,13 +334,13 @@ pub(crate) fn diagnostic(
             format!("its type is {}", a.ty),
             Some(format!(
                 "bind it to a local first, since anything may write a field between statements: if let {} = {name} {{ … }}",
-                new_name(a.through)
+                new_name(a.through, scope)
             )),
         ),
         (Why::Unnarrowed { spawned: Some(s) }, _) => (s.clone(), spawned_remedy(name, a)),
         (Why::Unnarrowed { spawned: None }, _) => (
             format!("its type is {}", a.ty),
-            Some(unspawned_remedy(name, a)),
+            Some(unspawned_remedy(name, a, scope)),
         ),
     };
     let span = program.files[file].span(a.at, a.at + name.len());
@@ -357,15 +360,16 @@ pub(crate) fn diagnostic(
 /// A name to bind other than `name`'s own last word (rulings ▸
 /// Forty-seventh round 7: `if let b = b` is D-SHADOWS-LOCAL): `s` for a
 /// local, `t` for a field (`if let t = self.target`), the other where the
-/// name is already that.
-fn new_name(t: Through<'_>) -> &'static str {
-    match t {
+/// name is already that; numbered where `scope` names it ([`fresh`]).
+fn new_name(t: Through<'_>, scope: &str) -> String {
+    let wanted = match t {
         Through::Local("s") => "t",
         Through::Local(_) => "s",
         Through::Field(path) if path.rsplit('.').next() == Some("t") => "s",
         Through::Field(_) => "t",
         Through::Subscript(_) => "s",
-    }
+    };
+    fresh(scope, wanted)
 }
 
 /// The remedy where no spawn bound `name` (a parameter, a declared
@@ -375,13 +379,10 @@ fn new_name(t: Through<'_>) -> &'static str {
 /// optional-chaining design ▸ P10): a write chained first, a read's default
 /// after the unwrapping. Never an automatic fix: `?.` turns "refused" into
 /// "skipped", which is the writer's choice.
-fn unspawned_remedy(name: &str, a: &Access<'_>) -> String {
+fn unspawned_remedy(name: &str, a: &Access<'_>, scope: &str) -> String {
     let unwrap = match (a.through, a.does) {
-        (Through::Subscript(s), Does::Kill) => {
-            let b = binder(&a.ty);
-            format!("if let {b} = {s} {{ kill {b} }}")
-        }
-        (Through::Subscript(s), _) => format!("if let {} = {s} {{ … }}", binder(&a.ty)),
+        (Through::Subscript(s), Does::Kill) => return kill_remedy(s, &binder(&a.ty, scope)),
+        (Through::Subscript(s), _) => format!("if let {} = {s} {{ … }}", binder(&a.ty, scope)),
         _ => format!("if let {name} {{ … }}"),
     };
     match (a.does, chained(a)) {
@@ -424,15 +425,58 @@ fn chained(a: &Access<'_>) -> Option<String> {
     }
 }
 
-/// The name a remedy binds an element of a pool to: its kind's initial.
-fn binder(ty: &Ty) -> String {
-    match crate::optional_chain::present(ty) {
+/// The name a remedy binds an element of a pool to: its kind's initial,
+/// unless `scope` names it (see [`fresh`]).
+fn binder(ty: &Ty, scope: &str) -> String {
+    let initial = match crate::optional_chain::present(ty) {
         Ty::Kind(k) => k
             .chars()
             .next()
             .map_or("a".into(), |c| c.to_lowercase().to_string()),
         _ => "a".into(),
+    };
+    fresh(scope, &initial)
+}
+
+/// `wanted`, or `wanted` with the first of 2, 3, … after it, whichever no
+/// word of `scope` (the enclosing item's text) is, so a remedy's binder,
+/// followed, shadows no parameter, local or field (review rv64b F8: `if
+/// let b = b.mate?.mate { kill b }` was D-SHADOWS-LOCAL). Every word
+/// counts, a field's or a comment's too: a name used nowhere in the item
+/// is free in it. Shared with the elaborator (elab/stmt_leaves.rs).
+pub(crate) fn fresh(scope: &str, wanted: &str) -> String {
+    let taken: std::collections::HashSet<&str> = scope
+        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .collect();
+    if !taken.contains(wanted) {
+        return wanted.to_owned();
     }
+    (2..)
+        .map(|i| format!("{wanted}{i}"))
+        .find(|n| !taken.contains(n.as_str()))
+        .expect("a scope's words are finite")
+}
+
+/// The source of the top-level item of `p` around byte `at`, the scope a
+/// remedy's binder must be fresh in ([`fresh`]); empty where none is.
+pub(crate) fn item_scope(p: &ldh_syntax::Parse, at: usize) -> &str {
+    p.file()
+        .items()
+        .map(|i| i.syntax())
+        .find(|n| {
+            let (Some(a), Some(b)) = (n.first_token(), n.last_token()) else {
+                return false;
+            };
+            (a.start..b.end()).contains(&at)
+        })
+        .map_or("", |n| n.text(p.source()))
+}
+
+/// D-OPTIONAL-UNCHECKED's remedy for `kill shown`, a value no narrowing
+/// reaches (a pool's subscript, a chain, a call), binding it to `b`.
+/// Shared with the elaborator (elab/stmt_leaves.rs).
+pub(crate) fn kill_remedy(shown: &str, b: &str) -> String {
+    format!("unwrap it: if let {b} = {shown} {{ kill {b} }}")
 }
 
 /// "spawn in shots can fail", or "spawn of Ball can fail" for a kind with

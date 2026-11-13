@@ -205,12 +205,19 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// The type of the path `base` then `steps` where the check stands,
-    /// `base` a local, a field of the owner or a global; None for another.
+    /// `base` a local, a field of the owner, `self` in an actor's body or
+    /// a global; None for another.
     fn receiver_type(&self, base: &str, steps: &[Seg<'_>]) -> Option<Ty> {
         let mut ty = self
             .local(base)
             .map(|l| l.ty.clone())
             .or_else(|| self.owner_field(base))
+            .or_else(|| match self.owner {
+                // name_value's order (expr.rs): `self` after the owner's
+                // fields (review rv64b F1: `self.q.pop()` typed Unknown).
+                Owner::Actor(k) if base == "self" => Some(Ty::Kind(k.to_owned())),
+                _ => None,
+            })
             .or_else(|| self.syms.global(base).cloned())?;
         for s in steps {
             ty = match s {

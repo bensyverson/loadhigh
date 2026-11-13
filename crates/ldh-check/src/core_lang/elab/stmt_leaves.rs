@@ -9,7 +9,7 @@ use ldh_ir::ast::{
     WaitFor as IrWait,
 };
 
-use super::super::stmt::{Block, WaitFor};
+use super::super::stmt::{Block, Pattern, PatternKind, WaitFor};
 use super::super::tree::{Expr, Ident};
 use super::stmts::parser;
 use super::{Elab, Reported, Site, Want};
@@ -36,6 +36,27 @@ impl<'a> Elab<'a, '_> {
             return Err(self.optional_result_with(v.origin, &inner, &site, remedy));
         }
         Ok(v)
+    }
+
+    /// The value `e` of a `let` with no written type binding `pattern`
+    /// (`name` where it is a name): a local's is [`Self::untyped_local`]'s;
+    /// a hidden temporary (desugar/assign.rs ▸ hidden_let) holds what its
+    /// one use reads, which judges it there, and `_` binds no local (review
+    /// rv64b F4: both were refused as "stored in _").
+    pub(super) fn untyped_binding(
+        &mut self,
+        pattern: &Pattern<'a>,
+        e: &Expr<'a>,
+        name: &str,
+    ) -> Result<Typed, Reported> {
+        match &pattern.kind {
+            PatternKind::Name(_) => self.untyped_local(e, name),
+            PatternKind::Temp(_) | PatternKind::Wildcard => {
+                let v = self.synth(e);
+                self.typed(v)
+            }
+            _ => self.untyped_value(e, name),
+        }
     }
 
     #[inline(never)]
@@ -79,19 +100,60 @@ impl<'a> Elab<'a, '_> {
         };
         let v = self.synth(e);
         let v = self.typed(v)?;
-        match v.ty {
+        match &v.ty {
             Type::Kind(_) | Type::Protocol(_) => Ok(SK::Kill(KillTarget::Actor(v))),
-            // `kill c` with `c: Ball?`, `kill bs[0]`: D-OPTIONAL-UNCHECKED
-            // until narrowed (rulings ▸ Seventy-third round 6), which is
-            // the flow walk's, as for a member read (members.rs ▸
-            // member_of); a kill narrowed by flow has no node yet.
-            Type::Optional(r) if matches!(*r, Type::Kind(_) | Type::Protocol(_)) => Err(self
-                .defect(
-                    v.origin,
-                    "a kill of an optional reference: flow narrowing is not elaborated".to_owned(),
-                )),
+            // `kill c` with `c: Ball?`: D-OPTIONAL-UNCHECKED until narrowed
+            // (rulings ▸ Seventy-third round 6), which is the flow walk's,
+            // as for a member read (members.rs ▸ member_of); a kill
+            // narrowed by flow has no node yet.
+            Type::Optional(r) if matches!(**r, Type::Kind(_) | Type::Protocol(_)) => {
+                if narrowable(&v) {
+                    return Err(self.defect(
+                        v.origin,
+                        "a kill of an optional reference: flow narrowing is not elaborated"
+                            .to_owned(),
+                    ));
+                }
+                Err(self.kill_unnarrowed(&v, r))
+            }
             _ => Err(self.elsewhere(e.origin, "kill of a value that is no actor")),
         }
+    }
+
+    /// D-OPTIONAL-UNCHECKED at `kill v`, `v` of type `ref?` a value no
+    /// flow narrows (a pool's subscript, a chain, a call; review rv64b F2),
+    /// worded as optional_judge.rs words it.
+    #[inline(never)]
+    fn kill_unnarrowed(&mut self, v: &Typed, r: &Type) -> Reported {
+        let shown = self.text(v.origin).trim().to_owned();
+        let reason = format!("its type is {}?", self.decls.name(r));
+        let initial = match r {
+            Type::Kind(_) => self
+                .decls
+                .name(r)
+                .chars()
+                .next()
+                .map_or("a".into(), |c| c.to_lowercase().to_string()),
+            _ => "a".to_owned(),
+        };
+        let scope = self.item_text(v.origin);
+        let b = crate::optional_judge::fresh(scope, &initial);
+        let remedy = crate::optional_judge::kill_remedy(&shown, &b);
+        let d = self
+            .catalog(
+                ldh_diag::Code::OptionalUnchecked,
+                v.origin,
+                &[("name", &shown), ("reason", &reason)],
+            )
+            .with_remedy(remedy);
+        self.report(d)
+    }
+
+    /// The source of the top-level item around `at`, the scope a remedy's
+    /// binder must be fresh in.
+    fn item_text(&self, at: ldh_ir::ast::Origin) -> &'a str {
+        let p = &self.files[at.file.0 as usize];
+        crate::optional_judge::item_scope(p, at.span.start as usize)
     }
     #[inline(never)]
     pub(super) fn suspend_stmt(
@@ -118,6 +180,25 @@ impl<'a> Elab<'a, '_> {
             which,
             body: self.block(body)?,
         })
+    }
+}
+
+/// Whether flow may narrow a kill of `e`: a name, or a field not reached
+/// through a chain (optional_judge.rs ▸ of_kill's `Local` and `Field`), or
+/// an `if` or a `??`, whose values today's walk judges each, narrowed by
+/// the `if`'s condition (optional_stmts.rs ▸ kill_values).
+fn narrowable(e: &Typed) -> bool {
+    let mut base = match &e.kind {
+        TKind::Name(_) | TKind::If { .. } | TKind::Coalesce { .. } => return true,
+        TKind::Field { base, .. } => base,
+        _ => return false,
+    };
+    loop {
+        base = match &base.kind {
+            TKind::OptField { .. } | TKind::OptAlive(_) | TKind::ChainCall(_) => return false,
+            TKind::Field { base, .. } | TKind::Index { base, .. } => base,
+            _ => return true,
+        };
     }
 }
 

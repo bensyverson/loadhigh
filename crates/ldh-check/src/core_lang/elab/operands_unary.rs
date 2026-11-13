@@ -13,6 +13,7 @@ use ldh_tables::Scalar;
 use super::super::tree::{Expr, ExprKind};
 use super::operands_pair::as_integer;
 use super::{Elab, Lit, Reported, Site, Val, Want};
+use crate::none_operand::{NONE_AS_INTEGER, NONE_AS_NUMBER};
 
 impl<'a> Elab<'a, '_> {
     /// `op e`, `whole` the whole expression.
@@ -35,10 +36,20 @@ impl<'a> Elab<'a, '_> {
                     return v;
                 }
                 let v = self.synth(e);
+                // `none`, plain or among an `if`'s literal values, is no
+                // number (review rv64b F6; none_places.rs words it alike).
+                let words = ("a number", "operand of -");
+                if let Some(why) = self.refuse_nones(&v, words, NONE_AS_NUMBER) {
+                    return Val::unknown(whole, why);
+                }
                 self.negate(whole, v)
             }
             UnOp::BitNot => {
                 let v = self.synth(e);
+                let words = ("an integer", "operand of ~");
+                if let Some(why) = self.refuse_nones(&v, words, NONE_AS_INTEGER) {
+                    return Val::unknown(whole, why);
+                }
                 self.complement(whole, v)
             }
         }

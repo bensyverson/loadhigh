@@ -71,13 +71,14 @@ impl<'a> Elab<'a, '_> {
                 self.fixed_out_of_range(Scalar::Fx, origin, "a value no context types")
             }
             Lit::None => {
+                let example = self.none_example();
                 let d = self.catalog(
                     Code::AnnotationNeeded,
                     origin,
                     &[
                         ("name", "none"),
                         ("why", "nothing here expects a type"),
-                        ("example", "let w: Walker? = none"),
+                        ("example", &example),
                     ],
                 );
                 let why = self.report(d);

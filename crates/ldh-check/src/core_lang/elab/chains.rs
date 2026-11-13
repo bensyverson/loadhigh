@@ -7,6 +7,7 @@
 
 use ldh_diag::Code;
 use ldh_ir::ast::{Expr as Typed, ExprKind as TKind, Origin, Span, Type};
+use ldh_syntax::ast::LitKind;
 
 use super::super::tree::{Expr, ExprKind, Ident};
 use super::members::optional;
@@ -97,8 +98,13 @@ impl<'a> Elab<'a, '_> {
             t => {
                 let t = t.clone();
                 self.default_never_used(origin, a, d, &t);
-                let site = Site::default_of(self.text(a.origin), origin.span);
-                let _ = self.check(d, &Want::Exactly(t, site));
+                // `n ?? none`: dropping `?? none`, the remedy, settles the
+                // default too, so it is one error, as in ldh-check (review
+                // rv64b F7).
+                if !matches!(d.kind, ExprKind::Lit(LitKind::None, _)) {
+                    let site = Site::default_of(self.text(a.origin), origin.span);
+                    let _ = self.check(d, &Want::Exactly(t, site));
+                }
                 return Val::Typed(value);
             }
         };

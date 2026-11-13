@@ -174,14 +174,19 @@ fn the_elaborator_leaves_an_optional_kill_to_the_flow_walk() {
         p.defects,
         ["[c] a kill of an optional reference: flow narrowing is not elaborated"]
     );
-    // Unnarrowed: the flow walk's D-OPTIONAL-UNCHECKED is the error, and
-    // the elaborator adds no diagnostic of its own.
+    // A pool's subscript never narrows (the optional-chaining design ▸
+    // P4), so no flow is needed: the elaborator gives the flow walk's
+    // D-OPTIONAL-UNCHECKED itself, worded alike, and no defect (review
+    // rv64b F2; this half asserted the defect before). `old_clean` is not
+    // asserted: in shadow mode the probe reads today's error, identical to
+    // the elaborator's, as the elaborator's own (project/gotchas.md).
     let p = probe(&balls("proc a() {\n  kill bs[0]\n}\n"));
-    assert!(!p.old_clean);
-    assert!(p.diags.is_empty(), "{:?}", p.diags);
+    assert!(p.defects.is_empty(), "{:?}", p.defects);
     assert_eq!(
-        p.defects,
-        ["[bs[0]] a kill of an optional reference: flow narrowing is not elaborated"]
+        p.diags,
+        [
+            "D-OPTIONAL-UNCHECKED [bs[0]] bs[0] may be none here (its type is Ball?) | unwrap it: if let b = bs[0] { kill b }"
+        ]
     );
 }
 

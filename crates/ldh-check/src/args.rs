@@ -73,6 +73,9 @@ impl<'a> Checker<'a, '_> {
                 }
             }
             None => {
+                if self.none_builtin_args(name, args, arg_types) {
+                    return Ty::Unknown;
+                }
                 if matches!(name, "min" | "max" | "clamp") {
                     self.one_type_args(node, name, args, arg_types);
                 }

@@ -23,6 +23,9 @@ impl<'a> Elab<'a, '_> {
     /// The `if`'s two values, synthesized, met in one type.
     #[inline(never)]
     pub(super) fn meet_arms(&mut self, whole: Origin, x: Val, y: Val) -> (Val, Val) {
+        if let Some(opt) = super::arms_optional::storable_meet(&x, &y) {
+            return self.meet_storable(x, y, opt);
+        }
         match (x, y) {
             (x @ Val::Unknown { .. }, y) | (x, y @ Val::Unknown { .. }) => (x, y),
             (Val::Typed(x), Val::Typed(y)) if x.ty == y.ty => (Val::Typed(x), Val::Typed(y)),

@@ -1,7 +1,8 @@
 //! Review rv64b's probes of 0d3a48c (kill of an unnarrowed optional
 //! reference; a ring's `T?` held in a local) and 45c096f (`none` as an
-//! operand). Each red probe is ignored with its finding's number and
-//! states the behavior the rulings ask for in both checkers.
+//! operand). Each probe states the behavior the rulings ask for in both
+//! checkers; all were red, ignored with their findings' numbers, until
+//! leaf Zz6Vi8 (rv64b_fixes.rs holds their neighbors).
 
 use ldh_check::core_lang::debug::elaborated;
 
@@ -71,7 +72,6 @@ const BOX: &str = "actor Box 8x8 {\n  q: ring<u8, 4>\n  k: u8 = 0\n  wait 1\n";
 /// case for `self`), so a local holds the `T?` and an assignment or an
 /// operand takes it unrefused; the elaborator refuses each.
 #[test]
-#[ignore = "rv64b F1: today types self.q.pop() Unknown, so ring T? via self slips"]
 fn a_ring_result_through_self_is_refused_in_both() {
     let cases: Vec<String> = [
         "  let m = self.q.pop()\n",
@@ -95,7 +95,6 @@ fn a_ring_result_through_self_is_refused_in_both() {
 /// None` arm) takes only names, fields, subscripts and chains, so these
 /// check clean.
 #[test]
-#[ignore = "rv64b F2: kill of a call, a ?? or an if giving Ball? is accepted"]
 fn a_kill_of_any_optional_value_is_unchecked() {
     let cases: Vec<String> = [
         "proc a() {\n  kill keep.top()\n}\n",
@@ -125,7 +124,6 @@ fn a_kill_of_any_optional_value_is_unchecked() {
 /// a chain or a `??`, so an `if` whose value is the ring's `T?` is held.
 /// Today's checker refuses both (chain_misuse.rs ▸ optional_result).
 #[test]
-#[ignore = "rv64b F3: the elaborator stores an if of a ring's T? in a local"]
 fn a_ring_result_through_an_if_is_refused_in_both() {
     let cases: Vec<String> = [
         "  let m = if n > 0 { hist.top() } else { 0 }\n",
@@ -147,7 +145,6 @@ fn a_ring_result_through_an_if_is_refused_in_both() {
 /// refused as "stored in _" with a remedy naming `let _ = …`, plus a
 /// defect; today's words name the real use.
 #[test]
-#[ignore = "rv64b F4: core says 'stored in _' for a hidden temporary, with a defect"]
 fn a_pop_through_a_hidden_temporary_is_worded_as_today() {
     for stmt in [
         "  var m: u8 = 0\n  m += hist.pop()\n",
@@ -163,7 +160,6 @@ fn a_pop_through_a_hidden_temporary_is_worded_as_today() {
 /// does not: today accepts it, the elaborator refuses it as "stored in _"
 /// (same cause as above).
 #[test]
-#[ignore = "rv64b F4: core refuses let _ = hist.pop(), today accepts"]
 fn a_pop_bound_to_underscore_agrees() {
     let src = format!("{HIST}proc a() {{\n  let _ = hist.pop()\n}}\n");
     assert_eq!(today(&src), core(&src), "{}", both(&src));
@@ -177,7 +173,6 @@ fn a_pop_bound_to_underscore_agrees() {
 /// None), under `&&`, `||` and the shifts (none_values returns early), and
 /// as a compound assignment's value; the elaborator refuses each.
 #[test]
-#[ignore = "rv64b F5: none in an if of literals accepted by today in five forms"]
 fn none_among_an_ifs_values_is_refused_in_both() {
     let cases: Vec<String> = [
         "  m = (if b { none } else { 1 }) + (if b { 2 } else { 3 })\n",
@@ -204,7 +199,6 @@ fn none_among_an_ifs_values_is_refused_in_both() {
 /// the elaborator refuses each, three with D-ANNOTATION-NEEDED's remedy
 /// `let w: Walker? = none`, which names a type the program does not have.
 #[test]
-#[ignore = "rv64b F6: -none, ~none, !none, abs(none), min(n, none), [n, none] accepted by today"]
 fn none_outside_a_binary_operator_is_refused_in_both() {
     let cases: Vec<String> = [
         "  let x = -none\n",
@@ -234,7 +228,6 @@ fn none_outside_a_binary_operator_is_refused_in_both() {
 /// default_never_used). The fix (drop `?? none`) settles both, so one
 /// report is the agreement.
 #[test]
-#[ignore = "rv64b F7: core reports n ?? none twice"]
 fn a_never_used_none_default_is_one_error_in_both() {
     let src = "proc a(n: u8) {\n  let x = n ?? none\n}\n";
     assert_eq!(today(src).len(), 1, "{}", both(src));
@@ -247,7 +240,6 @@ fn a_never_used_none_default_is_one_error_in_both() {
 /// unspawned_remedy, through binder) always names `b`, so where `b` is
 /// already a parameter or local the remedy, followed, is D-SHADOWS-LOCAL.
 #[test]
-#[ignore = "rv64b F8: kill remedy's binder shadows a b in scope"]
 fn the_kill_remedy_can_be_followed() {
     let src = format!("{BALL}proc a(b: Ball) {{\n  kill b.mate?.mate\n}}\n");
     let got = today(&src);
@@ -274,7 +266,6 @@ fn the_kill_remedy_can_be_followed() {
 /// if, found Ball`), today accepts. Met while probing kills; predates
 /// these commits.
 #[test]
-#[ignore = "rv64b S1: elaborator refuses Ball beside Ball? in an if"]
 fn an_if_of_an_optional_and_a_reference_is_legal_in_both() {
     let src = format!(
         "{BALL}proc a(c: Ball?, d: Ball) {{\n  let x = if c != none {{ c }} else {{ d }}\n}}\n"

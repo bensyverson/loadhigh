@@ -210,26 +210,24 @@ impl<'a> Checker<'a, '_> {
         target: &Ty,
         value: Expr<'a>,
     ) -> bool {
-        if !is_none(value) || matches!(target, Ty::Optional(_) | Ty::Unknown | Ty::Unit) {
+        if matches!(target, Ty::Optional(_) | Ty::Unknown | Ty::Unit) {
+            return false;
+        }
+        // Each `none` among an `if`'s literal values too (review rv64b F5:
+        // `m += (if b { none } else { 1 })` was accepted).
+        let nones = self.literal_nones(value);
+        if nones.is_empty() {
             return false;
         }
         if matches!(op, BinOp::Shl | BinOp::Shr) {
-            let (start, end) = value.syntax().range();
             let place = format!("count of {op_text}");
-            let d = self
-                .diagnostic(
-                    Code::TypeMismatch,
-                    start,
-                    end,
-                    &[
-                        ("want", "an unsigned integer"),
-                        ("place", &place),
-                        ("got", "none"),
-                        ("expr", "none"),
-                    ],
-                )
-                .with_remedy(crate::none_operand::NONE_AS_COUNT);
-            crate::shadow::judge_site(&mut self.out.diags, d);
+            for none in nones {
+                self.none_words(
+                    none,
+                    ("an unsigned integer", &place),
+                    crate::none_operand::NONE_AS_COUNT,
+                );
+            }
             return true;
         }
         let scales = matches!(op, BinOp::Mul | BinOp::WrapMul | BinOp::Div);
@@ -238,7 +236,11 @@ impl<'a> Checker<'a, '_> {
             Ty::Vel2 if scales => Ty::Fx,
             t => t.clone(),
         };
-        self.check_mismatch(&want, &Ty::Unknown, value, &format!("operand of {op_text}"))
+        let place = format!("operand of {op_text}");
+        for none in nones {
+            self.check_mismatch(&want, &Ty::Unknown, none, &place);
+        }
+        true
     }
 
     /// `d`, for fixed-point `e` of type `got` where integer type `t` is

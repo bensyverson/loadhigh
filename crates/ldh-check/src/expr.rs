@@ -125,6 +125,9 @@ impl<'a> Checker<'a, '_> {
     fn unary(&mut self, u: ldh_syntax::ast::UnaryExpr<'a>, e: Expr<'a>) -> Ty {
         let t = u.operand().map_or(Ty::Unknown, |o| self.expr(o));
         if let Some(o) = u.operand() {
+            if self.none_unary(u.op(), o) {
+                return Ty::Unknown;
+            }
             let op = match u.op() {
                 Some(UnOp::Not) => "!",
                 Some(UnOp::Neg) => "-",

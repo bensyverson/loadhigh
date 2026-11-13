@@ -134,6 +134,10 @@ impl<'a> Elab<'a, '_> {
     /// where every value fits, else `px` (03:17).
     #[inline(never)]
     pub(super) fn settle_pending(&mut self, p: PendingIf) -> Val {
+        // `none` beside numbers: each refused as a number (review rv64b F6).
+        if let Some(why) = self.unsettled_nones(&p) {
+            return Val::unknown(p.origin, why);
+        }
         let lits = PendingIf::literals_of(&p.then, &p.otherwise);
         let one = default_scalar(&lits);
         let origin = p.origin;

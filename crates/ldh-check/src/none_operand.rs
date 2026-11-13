@@ -148,18 +148,24 @@ impl<'a> Checker<'a, '_> {
 
     /// Each `none` among the values of `side` where it is an `if` whose
     /// values are all literals, expected as a plain `none` would be beside
-    /// `partner`, of type `ty`.
+    /// `partner`, of type `ty`: under every operator, a shift's and `&&`'s
+    /// included, and beside another such `if`, which is a literal too
+    /// (review rv64b F5: these five forms were accepted).
     fn none_values(
         &mut self,
         op: BinOp,
         op_text: &str,
         (side, partner, ty): (Expr<'a>, Expr<'a>, &Ty),
     ) {
-        // A shift or a logic operator takes no `if` of numbers.
-        let shift_or_logic = matches!(op, BinOp::Shl | BinOp::Shr | BinOp::And | BinOp::Or);
-        if shift_or_logic || !self.literal_if(side) {
+        if !self.literal_if(side) {
             return;
         }
+        // An `if` of literals is a literal (rulings ▸ Fifty-ninth round 4).
+        let ty = if *ty == Ty::Unknown && self.literal_if(partner) {
+            &Ty::FixedLit
+        } else {
+            ty
+        };
         let arms = self.if_arms(side);
         // The side is left of the operator when the partner is right of it.
         let left = partner.syntax().range().0 > side.syntax().range().0;
@@ -174,7 +180,7 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// Whether `e` is an `if` whose values are all literals or `none`.
-    fn literal_if(&self, e: Expr<'a>) -> bool {
+    pub(crate) fn literal_if(&self, e: Expr<'a>) -> bool {
         matches!(e, Expr::If(_)) && self.if_arms(e).iter().all(|(v, _)| literal_value(*v))
     }
 
@@ -184,24 +190,46 @@ impl<'a> Checker<'a, '_> {
             Expect::Typed(ty, place) => {
                 self.check_mismatch(&ty, &Ty::Unknown, none, &place);
             }
-            Expect::Words(want, place, remedy) => {
-                let (start, end) = none.syntax().range();
-                let d = self
-                    .diagnostic(
-                        Code::TypeMismatch,
-                        start,
-                        end,
-                        &[
-                            ("want", want),
-                            ("place", &place),
-                            ("got", "none"),
-                            ("expr", "none"),
-                        ],
-                    )
-                    .with_remedy(remedy);
-                crate::shadow::judge_site(&mut self.out.diags, d);
-            }
+            Expect::Words(want, place, remedy) => self.none_words(none, (want, &place), remedy),
         }
+    }
+
+    /// D-TYPE-MISMATCH at `none`, expected as `want` in `place`, with its
+    /// own remedy, since no `as` makes `none` a value of any type.
+    pub(crate) fn none_words(&mut self, none: Expr<'a>, (want, place): (&str, &str), remedy: &str) {
+        let (start, end) = none.syntax().range();
+        let d = self
+            .diagnostic(
+                Code::TypeMismatch,
+                start,
+                end,
+                &[
+                    ("want", want),
+                    ("place", place),
+                    ("got", "none"),
+                    ("expr", "none"),
+                ],
+            )
+            .with_remedy(remedy);
+        crate::shadow::judge_site(&mut self.out.diags, d);
+    }
+
+    /// The `none`s `e` is or holds: `e` itself, or each `none` among the
+    /// values of an `if` whose values are all literals, which stands as a
+    /// literal (rulings ▸ Fifty-ninth round 4). Empty for any other `e`.
+    pub(crate) fn literal_nones(&self, e: Expr<'a>) -> Vec<Expr<'a>> {
+        let e = unparen(e);
+        if is_none(e) {
+            return vec![e];
+        }
+        if !self.literal_if(e) {
+            return Vec::new();
+        }
+        self.if_arms(e)
+            .into_iter()
+            .map(|(v, _)| unparen(v))
+            .filter(|v| is_none(*v))
+            .collect()
     }
 }
 

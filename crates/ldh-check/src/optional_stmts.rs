@@ -381,9 +381,42 @@ impl<'a> Walk<'_, 'a> {
         if self.out.len() > before {
             return;
         }
-        let target = n.children().find_map(Expr::cast);
-        if let Some(a) = target.and_then(|e| of_kill(self.program, self.file, e)) {
-            self.judge(a, narrowed);
+        if let Some(target) = n.children().find_map(Expr::cast) {
+            self.kill_values(target, narrowed);
+        }
+    }
+
+    /// The values `kill e` may kill, each judged as an access: an `if`'s
+    /// values, each narrowed by its condition as the walk narrows them
+    /// (`kill if c != none { c } else { d }` kills no none), and a `??`'s
+    /// default, which is none only where the whole is; any other value
+    /// itself (review rv64b F2: a call, a `??` and an `if` were accepted).
+    /// By a loop, not recursion: nested `if`s cost no stack.
+    #[inline(never)]
+    fn kill_values(&mut self, e: Expr<'a>, narrowed: &Narrowed<'a>) {
+        let mut todo = vec![(e, narrowed.to_vec())];
+        while let Some((e, narrowed)) = todo.pop() {
+            match crate::operand_ifs::unparen(e) {
+                Expr::If(i) => {
+                    let Some(cond) = i.cond() else { continue };
+                    if let Some(v) = i.else_value() {
+                        todo.push((v, self.with(&narrowed, &self.tested(cond, false))));
+                    }
+                    if let Some(v) = i.then_value() {
+                        todo.push((v, self.with(&narrowed, &self.tested(cond, true))));
+                    }
+                }
+                Expr::Coalesce(c) => {
+                    if let Some(d) = c.rhs() {
+                        todo.push((d, narrowed));
+                    }
+                }
+                e => {
+                    if let Some(a) = of_kill(self.program, self.file, e) {
+                        self.judge(a, &narrowed);
+                    }
+                }
+            }
         }
     }
 

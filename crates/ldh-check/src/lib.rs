@@ -82,6 +82,7 @@ mod nearest;
 pub mod nfc;
 mod no_result;
 mod none_operand;
+mod none_places;
 mod one_type_args;
 mod operand_ifs;
 mod operator_rows;

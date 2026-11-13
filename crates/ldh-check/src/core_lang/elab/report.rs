@@ -146,6 +146,7 @@ impl<'a> Elab<'a, '_> {
         (repair, shape): (Repair, Shape),
     ) -> Reported {
         let got_text = self.work_name(got);
+        let bool_wanted = matches!(want, Expected::Bool);
         let want_text = self.expected_name(want);
         let want = want_text.as_str();
         if site.emit.is_some() {
@@ -167,10 +168,12 @@ impl<'a> Elab<'a, '_> {
                 ("expr", text),
             ],
         );
-        // `none` beside `&&` or `||`: no `as` makes it a `bool`, so 08's
-        // "convert it (as)" is not the remedy (none_operand.rs, as today's
-        // checker words it).
-        if *got == Work::NoneLit && crate::none_operand::logic_operand(&site.place) {
+        // `none` beside `&&` or `||`, or wherever a `bool` is wanted (`!none`,
+        // review rv64b F6): no `as` makes it a `bool`, so 08's "convert it
+        // (as)" is not the remedy (none_operand.rs, as today's checker words
+        // it).
+        if *got == Work::NoneLit && (bool_wanted || crate::none_operand::logic_operand(&site.place))
+        {
             return self.report(d.with_remedy(crate::none_operand::NONE_IN_LOGIC));
         }
         // Nor does any make it a shift's count (review rv63 F6).

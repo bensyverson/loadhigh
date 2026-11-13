@@ -288,10 +288,15 @@ impl<'a> Elab<'a, '_> {
         let at = text.find("?.")?;
         let (base, rest) = (text[..at].trim_end(), &text[at + 2..]);
         let simple = base.chars().all(|c| c.is_alphanumeric() || c == '_');
+        // A binder fresh in the item, as chain_misuse.rs names it (review
+        // rv64b F8).
+        let src = &self.files[p.origin.file.0 as usize];
+        let scope = crate::optional_judge::item_scope(src, p.origin.span.start as usize);
+        let fresh = crate::optional_judge::fresh(scope, "s");
         let (bind, name) = if simple {
             (format!("if let {base}"), base)
         } else {
-            (format!("if let s = {base}"), "s")
+            (format!("if let {fresh} = {base}"), fresh.as_str())
         };
         let more = if written > 1 { ", …" } else { "" };
         let lent = format!("lent to {callee}");

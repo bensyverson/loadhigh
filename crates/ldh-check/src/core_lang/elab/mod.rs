@@ -22,6 +22,7 @@
 //! desugarer bounds (expr.rs ▸ MAX_EXPR_DEPTH), so each arm of its match
 //! is one call to an out-of-line helper and its frame stays small.
 
+mod arms_optional;
 mod array_rule;
 mod asset_members;
 mod binders;
@@ -66,6 +67,7 @@ mod literal;
 mod members;
 mod min_max_n;
 mod names;
+mod none_positions;
 mod operands;
 mod operands_arms;
 mod operands_beside;

@@ -32,6 +32,14 @@ impl<'a> Elab<'a, '_> {
         {
             return self.shifted_none(at, origin);
         }
+        // Nor is one among an `if`'s literal values (review rv64b F5).
+        if let Val::Pending(_) = &l {
+            let place = format!("operand of {}", at.text);
+            let remedy = crate::none_operand::NONE_AS_INTEGER;
+            if let Some(why) = self.refuse_nones(&l, ("an integer", &place), remedy) {
+                return Val::unknown(at.whole, why);
+            }
+        }
         let shl = at.op == SOp::Shl;
         // A constant count keeps a literal's shift exact (04 §6 ▸ Shifts,
         // Revision 77): a typed one is its value here.
@@ -280,6 +288,13 @@ impl<'a> Elab<'a, '_> {
                 }
             },
             Val::Pending(_) | Val::Set(_) => {
+                // A `none` among the count's values is no count (review
+                // rv64b F5), worded as a plain `none` count is.
+                let place = format!("count of {}", at.text);
+                let remedy = crate::none_operand::NONE_AS_COUNT;
+                if let Some(why) = self.refuse_nones(&r, ("an unsigned integer", &place), remedy) {
+                    return Val::unknown(at.whole, why);
+                }
                 let r = self.settle(r);
                 return self.typed_shift(at, l, r);
             }

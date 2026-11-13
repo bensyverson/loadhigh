@@ -110,7 +110,7 @@ impl<'a> Elab<'a, '_> {
     }
 
     /// D-TYPE-MISMATCH at `none`, expected as `want` in `place`.
-    fn none_mismatch(
+    pub(super) fn none_mismatch(
         &mut self,
         none: Origin,
         (want, place): (&str, String),

@@ -187,6 +187,9 @@ impl<'a> Checker<'a, '_> {
                 }
             }
         }
+        if elem.is_none() {
+            self.none_elements(l);
+        }
         Ty::Unknown
     }
 
@@ -280,10 +283,13 @@ impl<'a> Checker<'a, '_> {
         };
         let (base, rest) = (text[..at].trim_end(), &text[at + 2..]);
         let simple = base.chars().all(|c| c.is_alphanumeric() || c == '_');
+        // A binder fresh in the item (review rv64b F8).
+        let scope = crate::optional_judge::item_scope(self.parse, p.0.range().0);
+        let fresh = crate::optional_judge::fresh(scope, "s");
         let (bind, name) = if simple {
             (format!("if let {base}"), base)
         } else {
-            (format!("if let s = {base}"), "s")
+            (format!("if let {fresh} = {base}"), fresh.as_str())
         };
         let args = if n > 1 { ", …" } else { "" };
         let remedy = format!("unwrap it: {bind} {{ {callee}(&{name}.{rest}{args}) }}");
@@ -331,7 +337,7 @@ impl<'a> Checker<'a, '_> {
         }
         let text = e.syntax().text().trim();
         let reason = format!("its type is {got}");
-        let binder = match crate::optional_chain::present(got) {
+        let initial = match crate::optional_chain::present(got) {
             Ty::Kind(k) | Ty::Protocol(k) => k
                 .chars()
                 .next()
@@ -339,6 +345,10 @@ impl<'a> Checker<'a, '_> {
             _ => "a".into(),
         };
         let (start, end) = e.syntax().range();
+        // Fresh in the item, so following it shadows nothing (review rv64b
+        // F8: `hurt(b.mate?.mate)` named `if let b = …` beside a `b`).
+        let scope = crate::optional_judge::item_scope(self.parse, start);
+        let binder = crate::optional_judge::fresh(scope, &initial);
         let d = self
             .diagnostic(
                 Code::OptionalUnchecked,
@@ -367,7 +377,8 @@ impl<'a> Checker<'a, '_> {
             (Some(e), Some(n))
                 if !typed
                     && (self.ring_result_held(&v, e, n)
-                        || self.optional_result(&v, e, Misuse::Stored(n))) =>
+                        || self.optional_result(&v, e, Misuse::Stored(n))
+                        || self.none_in_untyped_if(e)) =>
             {
                 Ty::Unknown
             }

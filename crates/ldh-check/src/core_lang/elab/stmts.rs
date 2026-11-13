@@ -16,7 +16,7 @@ use ldh_ir::ast::{
 use ldh_syntax::ast::TypeRef;
 
 use super::super::stmt::{Block, Pattern, PatternKind, Stmt, StmtKind};
-use super::super::tree::{Expr, Ident, Place};
+use super::super::tree::{Expr, ExprKind, Ident, Place};
 use super::place::Access;
 use super::work::Upstream;
 use super::{Elab, Reported, Site, Val, Want};
@@ -204,11 +204,12 @@ impl<'a> Elab<'a, '_> {
 
     /// A value with no expected type, named `name` where it is stored: a
     /// chain's optional value is refused, since only a chain may carry
-    /// one (D-OPTIONAL-RESULT, chain_misuse.rs ▸ stored_untyped).
+    /// one (D-OPTIONAL-RESULT, chain_misuse.rs ▸ stored_untyped), and so is
+    /// an `if` whose value is one or a ring's `T?` (review rv64b F3).
     pub(super) fn untyped_value(&mut self, e: &Expr<'a>, name: &str) -> Result<Typed, Reported> {
         let v = self.synth(e);
         let v = self.typed(v)?;
-        if self.stored_chain(e)
+        if (self.stored_chain(e) || matches!(e.kind, ExprKind::If(..)))
             && let Some(inner) = super::fit_typed::chained_value(&v.ty)
         {
             let inner = inner.clone();
@@ -255,7 +256,7 @@ impl<'a> Elab<'a, '_> {
                     self.literal_local_report(slot, name, keyword, name_at, v.origin, &t);
                     self.checked(v, Want::Exactly(t, Site::named("local", name, at.span)))
                 }
-                None => self.untyped_local(v, name),
+                None => self.untyped_binding(pattern, v, name),
             },
             (_, None) => Err(self.defect(at, "a local with no value".to_owned())),
         };
