@@ -45,6 +45,20 @@ pub(crate) const RESULT_PLACE: &str = "return of";
 /// may be `pool P` only (review rv63 S1).
 pub(crate) const PARAM_PLACE: &str = "element of parameter";
 
+/// D-POOL-TYPE-PLACE's place for value `n` (from 1) of an `emit` of
+/// `event`, as `{place} {name}`: `value 1 of` and `emit E`, as an `emit`'s
+/// value is named elsewhere (elab/want.rs ▸ Site::emit), which both
+/// checkers give (rulings ▸ Seventy-fifth round 1).
+pub(crate) fn emit_place(event: &str, n: usize) -> (String, String) {
+    (format!("value {n} of"), format!("emit {event}"))
+}
+
+/// D-POOL-TYPE-PLACE's remedy for a pool passed as a value of an `emit`
+/// of `event`: its handler reaches the pool by name, as any body does.
+pub(crate) fn emit_pool_remedy(event: &str) -> String {
+    format!("name the pool itself where {event}'s handler uses it: a pool is passed, never kept")
+}
+
 /// The kind or protocol of the pool written type `t` is or holds, as
 /// written (`Rock`, `foes.Foe`): `pool PATH` itself, or an array's or a
 /// ring's element at any depth (`pool Rock[2]`, `ring<pool Rock, 2>`;
@@ -155,6 +169,33 @@ impl<'a> Checker<'a, '_> {
         let (start, end) = (name.token.start, name.token.end());
         let d = self.diagnostic(Code::PoolTypePlace, start, end, &args);
         self.out.diags.push(d);
+    }
+
+    /// D-POOL-TYPE-PLACE at each value of an `emit` of `event` (its
+    /// arguments `args`, typed `vals`) that is or holds a pool
+    /// ([`pool_within`]): the `emit` carries it past the call to a handler
+    /// whose binder keeps it (rulings ▸ Seventy-fifth round 1). The
+    /// handler's binder is not reported again: one mistake, one diagnostic.
+    #[inline(never)]
+    pub(crate) fn pool_emitted(
+        &mut self,
+        event: &str,
+        args: &[ldh_syntax::ast::Arg<'a>],
+        vals: &[crate::events::Value],
+    ) {
+        for (i, (a, v)) in args.iter().zip(vals).enumerate() {
+            let (crate::events::Value::Typed(t), Some(e)) = (v, a.value()) else {
+                continue;
+            };
+            let Some(kind) = pool_within(t) else { continue };
+            let (place, name) = emit_place(event, i + 1);
+            let args = [("place", place.as_str()), ("name", &name), ("kind", kind)];
+            let (start, end) = e.syntax().range();
+            let d = self
+                .diagnostic(Code::PoolTypePlace, start, end, &args)
+                .with_remedy(emit_pool_remedy(event));
+            self.out.diags.push(d);
+        }
     }
 
     /// D-TYPE-MISMATCH where a pool is expected (`want`, a pool

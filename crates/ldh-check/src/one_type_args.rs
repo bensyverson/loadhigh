@@ -14,9 +14,8 @@ impl<'a> Checker<'a, '_> {
     /// literals adapting (rulings ▸ Fifty-second round 4 (6)): D-MIXED-TYPES
     /// at the call `node` for the first typed argument that does not meet
     /// the first, its remedy the call with every argument cast to the one
-    /// type holding them all; else
-    /// D-LITERAL-RANGE at a literal argument the one integer type does not
-    /// hold.
+    /// type holding them all; else D-LITERAL-RANGE at the first literal
+    /// argument the one type does not hold.
     #[inline(never)]
     pub(crate) fn one_type_args(
         &mut self,
@@ -90,6 +89,14 @@ impl<'a> Checker<'a, '_> {
             match (&t0, t) {
                 (Ty::Int(it), Ty::IntLit(v)) if !it.holds(*v) => {
                     self.literal_beside(e, *v, *it, &place);
+                    return;
+                }
+                // An integer literal takes the fixed point too (review
+                // rv64a F2: `max(f, 200)` checked clean).
+                (Ty::Fx | Ty::Px, Ty::IntLit(v))
+                    if crate::write::holds_int(&t0, *v) == Some(false) =>
+                {
+                    self.literal_beside_fixed(e, &t0, &place);
                     return;
                 }
                 (Ty::Fx | Ty::Px, Ty::FixedLit) => {

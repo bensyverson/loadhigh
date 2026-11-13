@@ -35,6 +35,17 @@
 //! an array of them, and a `v2` binder would make each a `v2`); such an
 //! answer waits for step 2 (review rv63 F3: `a > 200.5`, `a > -200.5` and
 //! `a > 40000` gave one answer in one pair and counted as nothing).
+//!
+//! A position left with one answer heard under one binder type alone, every
+//! other run having passed nothing (`if a > 300 { g(a) } else { w }` with
+//! `g` taking a `u16`, `if a > 200.5 { q } else { q }` with a `px` `q`), is
+//! asked once more with the binders read as a `v2`, the one type outside
+//! the pairs whose arithmetic a value typed by a fixed-point binder admits
+//! (`a * 200.5`). Nothing there, and no binder type but the one admits the
+//! value, so the answer is what it passes whatever its binder turns out to
+//! be in a program that checks, and it counts by itself; an answer that
+//! differs shows the value follows its binder, which waits for step 2
+//! (review rv64a F1).
 
 use std::collections::HashMap;
 
@@ -74,8 +85,9 @@ impl Elab<'_, '_> {
     /// literals both passed, else what single answers agree on
     /// ([`Votes::verdict`]), else nothing. A handler runs under the next
     /// pair only while one of its relay positions is unsettled, and one
-    /// width up only after a pair's narrower type passed nothing there,
-    /// so each runs at most eight times more and step 1 stays linear.
+    /// width up only after a pair's narrower type passed nothing there, and
+    /// as a `v2` once at the end only while it is still unsettled, so each
+    /// runs at most nine times more and step 1 stays linear.
     pub(super) fn own_relay_values(&mut self, relaying: &[Unit]) -> HashMap<Rank, Vec<Cap>> {
         let mut own: HashMap<Rank, Vec<Votes>> = HashMap::new();
         let Some(inf) = self.inferring.as_mut() else {
@@ -87,8 +99,8 @@ impl Elab<'_, '_> {
             if pending.is_empty() {
                 break;
             }
-            let first = self.probe_runs(&pending, s);
-            let second = self.probe_runs(&pending, t);
+            let first = self.probe_runs(&pending, Type::Scalar(s));
+            let second = self.probe_runs(&pending, Type::Scalar(t));
             let mut lone = Vec::new();
             for ((u, a), b) in pending.iter().zip(&first).zip(&second) {
                 if vote_pair(&mut own, a, b, t) {
@@ -98,7 +110,7 @@ impl Elab<'_, '_> {
             if let Some(up) = wider(t)
                 && !lone.is_empty()
             {
-                for run in self.probe_runs(&lone, up) {
+                for run in self.probe_runs(&lone, Type::Scalar(up)) {
                     vote_wider(&mut own, &run, up);
                 }
             }
@@ -108,6 +120,11 @@ impl Elab<'_, '_> {
                 .filter(|(_, a)| self.relay_open(&own, a))
                 .map(|(u, _)| *u)
                 .collect();
+        }
+        if !pending.is_empty() && own.values().flatten().any(Votes::one_reading) {
+            for run in self.probe_runs(&pending, Type::V2) {
+                vote_vector(&mut own, &run);
+            }
         }
         if let Some(inf) = self.inferring.as_mut() {
             inf.assumed = None;
@@ -120,11 +137,11 @@ impl Elab<'_, '_> {
 
     /// Each handler of `units` elaborated quietly with every untyped binder
     /// read as `s`: what each one's `emit`s passed.
-    fn probe_runs(&mut self, units: &[Unit], s: Scalar) -> Vec<Run> {
+    fn probe_runs(&mut self, units: &[Unit], s: Type) -> Vec<Run> {
         let mut runs = Vec::with_capacity(units.len());
         for &u in units {
             if let Some(inf) = self.inferring.as_mut() {
-                inf.assumed = Some(Type::Scalar(s));
+                inf.assumed = Some(s.clone());
             }
             self.quiet_unit(u);
             let caps = self
@@ -184,6 +201,19 @@ fn vote_wider(own: &mut HashMap<Rank, Vec<Votes>>, run: &Run, up: Scalar) {
         };
         for (v, z) in votes.iter_mut().zip(zs) {
             v.wider(z, up);
+        }
+    }
+}
+
+/// Notes in `own` what one handler's run with its binders read as a `v2`
+/// passed, at each position with one answer that does not count yet.
+fn vote_vector(own: &mut HashMap<Rank, Vec<Votes>>, run: &Run) {
+    for (rank, zs) in run {
+        let Some(votes) = own.get_mut(rank) else {
+            continue;
+        };
+        for (v, z) in votes.iter_mut().zip(zs) {
+            v.vector(z);
         }
     }
 }
@@ -251,6 +281,30 @@ impl Votes {
     fn lone_widest(&mut self, one: &Cap, t: Scalar) {
         self.alone |= !carries(one, t);
         self.single.push(one.clone());
+    }
+
+    /// Whether the position has one answer, heard under one binder type
+    /// alone, that does not count by itself yet: whether the run with the
+    /// binders read as a `v2` decides it.
+    fn one_reading(&self) -> bool {
+        self.settled.is_none() && !self.split && !self.alone && self.single.len() == 1
+    }
+
+    /// Notes what the run with the binders read as a `v2` passed, `z`, at
+    /// a position of [`Votes::one_reading`]: nothing, and no binder type but
+    /// the one it was heard under admits the value, so whatever the binder
+    /// turns out to be in a program that passes, the value has that answer
+    /// and it counts by itself; an answer, and the value follows its binder
+    /// unless the answers are the same.
+    fn vector(&mut self, z: &Cap) {
+        if !self.one_reading() {
+            return;
+        }
+        match answer(z) {
+            None => self.alone = true,
+            Some(z) if self.single.iter().all(|c| same(c, z)) => self.alone = true,
+            Some(_) => self.split = true,
+        }
     }
 
     /// What the position passes whatever its binders' types: the first

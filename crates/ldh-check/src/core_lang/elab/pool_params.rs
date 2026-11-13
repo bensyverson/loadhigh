@@ -365,6 +365,25 @@ impl<'a> Elab<'a, '_> {
         })
     }
 
+    /// D-POOL-TYPE-PLACE at value `i` (from 0), `v`, of an `emit` of
+    /// `event` where it is or holds a pool (rulings ▸ Seventy-fifth round
+    /// 1), as today's checker says it (pool_param.rs ▸ pool_emitted). None
+    /// for any other value.
+    #[inline(never)]
+    pub(super) fn pool_emitted(&mut self, event: &str, i: usize, v: &Typed) -> Option<Reported> {
+        let kind = self.decls.name(&pool_within(&v.ty)?);
+        let (place, name) = crate::pool_param::emit_place(event, i + 1);
+        let args = [
+            ("place", place.as_str()),
+            ("name", name.as_str()),
+            ("kind", kind.as_str()),
+        ];
+        let d = self
+            .catalog(ldh_diag::Code::PoolTypePlace, v.origin, &args)
+            .with_remedy(crate::pool_param::emit_pool_remedy(event));
+        Some(self.report(d))
+    }
+
     /// D-POOL-TYPE-PLACE at top-level `word` (`var`, `let`) `name` whose
     /// type `ty`, written or inferred, is or holds a pool, as today's
     /// checker says it (pool_param.rs ▸ pool_local). None for any other

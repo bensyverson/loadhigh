@@ -345,16 +345,28 @@ impl<'a> Symbols<'a> {
                     part?
                 } else if path.len() > 1 {
                     // `foes.Index`, `tbl.Row`, `tiles.Tile`, the type of a
-                    // module ldh-std does not embed: the head must exist;
-                    // only the typed index is typed (typed_index.rs).
-                    if self.def(head.text).is_none() {
+                    // module ldh-std does not embed: the head must exist,
+                    // and so must the member (review rv64a F5: `foes.Nope`
+                    // and `R.Index` typed Unknown and passed).
+                    let Some(def) = self.def(head.text) else {
                         return Err(TypeError::Unknown {
                             name: head.text,
                             start: head.token.start,
                             end: head.token.end(),
                         });
+                    };
+                    match self.typed_index(t) {
+                        Some(ty) => ty,
+                        None if self.untyped_member(def, &path) => Ty::Unknown,
+                        None => {
+                            let (start, end) = (head.token.start, path[path.len() - 1].token.end());
+                            return Err(TypeError::Unknown {
+                                name: &t.syntax().source[start..end],
+                                start,
+                                end,
+                            });
+                        }
                     }
-                    self.typed_index(t).unwrap_or(Ty::Unknown)
                 } else {
                     self.named_type(head.text).ok_or(TypeError::Unknown {
                         name: head.text,

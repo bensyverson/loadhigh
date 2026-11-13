@@ -86,6 +86,9 @@ impl<'a> Elab<'a, '_> {
         let line = lines.line_for(i);
         let site = Site::emit(event, i + 1, line);
         let v = self.checked(e, Want::Exactly(t.clone(), site))?;
+        if let Some(why) = self.pool_emitted(event, i, &v) {
+            return Err(why);
+        }
         if lines.typed_at.get(i) == Some(&Some(rank)) {
             for (_, line, lits) in early {
                 if let Some(l) = lits.iter().find(|l| !self.emit_literal_fits(**l, t)) {

@@ -262,7 +262,8 @@ fn wide_own_ring(n: usize) -> String {
     s
 }
 
-/// F3's fix runs a handler at most eight more times, so a ring of own
+/// F3's fix runs a handler at most eight more times (nine since rv64a F1's
+/// run as a `v2`, which rv64a_probes times), so a ring of own
 /// relays that each need the run one width up stays linear.
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]

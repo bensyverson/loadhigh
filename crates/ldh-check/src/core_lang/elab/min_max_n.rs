@@ -51,16 +51,7 @@ impl<'a> Elab<'a, '_> {
             Ok(s) => Type::Scalar(s),
             Err(why) => return Val::unknown(origin, why),
         };
-        // "an argument of max", as two arguments say it (operands.rs ▸
-        // fit_beside) and one_type_args.rs words a literal argument.
-        let site = Site {
-            range: format!("an argument of {word}"),
-            ..Site::operand(word, "added")
-        };
-        let fitted: Vec<Val> = vals
-            .into_iter()
-            .map(|v| self.fit(v, &Want::Exactly(one.clone(), site.clone())))
-            .collect();
+        let fitted = self.fit_arguments(origin, word, vals, &one, |_| true);
         if fitted.iter().all(|v| matches!(v, Val::Typed(_))) {
             let typed: Vec<Typed> = fitted
                 .into_iter()
@@ -124,10 +115,20 @@ impl<'a> Elab<'a, '_> {
         let lo = self.synth_beside(lo, &v);
         let partner = if matches!(v, Val::Typed(_)) { &v } else { &lo };
         let hi = self.synth_beside(hi, partner);
-        let vals = [v, lo, hi].map(|v| match v {
-            Val::Typed(e) => Val::Typed(as_integer(e)),
-            v => v,
-        });
+        let vals: Vec<Val> = [v, lo, hi]
+            .into_iter()
+            .map(|v| match v {
+                Val::Typed(e) => Val::Typed(as_integer(e)),
+                v => v,
+            })
+            .collect();
+        // A fixed-point literal beside a typed integer meets it as an `fx`,
+        // so D-MIXED-TYPES names and casts the `clamp` written, not the
+        // `max` it became (review rv64a F3's fixer).
+        let vals = self.fixed_beside_integer(vals);
+        let Ok(vals) = <[Val; 3]>::try_from(vals) else {
+            unreachable!("three arguments")
+        };
         // An argument that is no number is refused as the `clamp` written,
         // as today's checker words it, not the `max` it became (leaf
         // vRdveu). A chain's optional value is min_max_of's to refuse
@@ -141,21 +142,66 @@ impl<'a> Elab<'a, '_> {
         if let Some(why) = self.clamp_mixed(origin, &vals) {
             return Some(Val::unknown(origin, why));
         }
-        let [v, lo, hi] = self.clamp_literals(vals);
+        let [v, lo, hi] = self.clamp_literals(origin, vals);
         let max = self.min_max_of(c.origin, Builtin::Max, v, lo);
         self.record(inner.origin, &max.work());
         Some(self.min_max_of(origin, Builtin::Min, max, hi))
     }
 
+    /// `vals`, the arguments of call `word` at `origin`, each fitted to
+    /// their one type `one` where `fits_here` lets it (04 ▸ 6: one type for
+    /// every argument), worded as today's checker words a literal argument
+    /// (one_type_args.rs; rulings ▸ Fifty-fourth round 1): "an argument of
+    /// max", as two arguments say it (operands.rs ▸ adapt), `px`'s remedy
+    /// "use a value px holds" (an operand's site; fit_literal.rs), and only
+    /// the first literal the type does not hold (review rv64a F3);
+    /// every value after it is left Unknown, so the call is.
+    fn fit_arguments(
+        &mut self,
+        origin: Origin,
+        word: &str,
+        vals: impl IntoIterator<Item = Val>,
+        one: &Type,
+        fits_here: impl Fn(&Val) -> bool,
+    ) -> Vec<Val> {
+        let site = Site {
+            range: format!("an argument of {word}"),
+            ..Site::operand(word, "added")
+        };
+        let want = Want::Exactly(one.clone(), site);
+        let mut refused = None;
+        let mut out = Vec::new();
+        for v in vals {
+            if let Some(why) = refused {
+                out.push(Val::unknown(origin, why));
+                continue;
+            }
+            if !fits_here(&v) {
+                out.push(v);
+                continue;
+            }
+            let waiting = v.waiting();
+            let fitted = self.fit(v, &want);
+            if waiting && let Val::Unknown { why, .. } = &fitted {
+                refused = Some(*why);
+            }
+            out.push(fitted);
+        }
+        out
+    }
+
     /// A clamp's arguments `vals`, which meet, with each literal fitted to
-    /// their one type where it is fixed point (04 ▸ 6: one type for every
-    /// argument). Met pairwise as `min(max(v, lo), hi)`, a literal `lo`
-    /// would take `v`'s type alone: review rv63 F2's `clamp(f, 200.5, p)`
-    /// held 200.5 to `fx` where `p` makes the clamp `px`, and
-    /// `clamp(200, 1.5, p)` met 200 and 1.5 before `p`. An integer one type
-    /// is left to the pairs, which word its refusals already.
+    /// their one type (04 ▸ 6: one type for every argument), worded as the
+    /// `clamp` written. Met pairwise as `min(max(v, lo), hi)`, a literal
+    /// `lo` would take `v`'s type alone: review rv63 F2's
+    /// `clamp(f, 200.5, p)` held 200.5 to `fx` where `p` makes the clamp
+    /// `px`, and `clamp(200, 1.5, p)` met 200 and 1.5 before `p`; and an
+    /// integer literal was "an argument of max" (review rv64a F3). Under
+    /// an integer one type only integer literals are fitted here; an `if`
+    /// of literals is left to the pairs, and a fixed-point literal beside
+    /// a typed integer was settled and refused before (clamp_mixed).
     #[inline(never)]
-    fn clamp_literals(&mut self, vals: [Val; 3]) -> [Val; 3] {
+    fn clamp_literals(&mut self, origin: Origin, vals: [Val; 3]) -> [Val; 3] {
         let one = vals
             .iter()
             .filter_map(|v| match v {
@@ -166,15 +212,19 @@ impl<'a> Elab<'a, '_> {
                 _ => None,
             })
             .reduce(|a, s| one_type::common(BinOp::Add, a, s).unwrap_or(a));
-        let Some(one @ (Scalar::Fx | Scalar::Px)) = one else {
+        let Some(one) = one.filter(|s| *s != Scalar::Bool) else {
             return vals;
         };
-        let site = Site {
-            range: "an argument of clamp".to_owned(),
-            ..Site::operand("clamp", "added")
+        let fits_here = |v: &Val| match v {
+            _ if one.fixed() => v.waiting(),
+            Val::Lit { lit, .. } => lit.int().is_some(),
+            _ => false,
         };
-        let want = Want::Exactly(Type::Scalar(one), site);
-        vals.map(|v| if v.waiting() { self.fit(v, &want) } else { v })
+        let fitted = self.fit_arguments(origin, "clamp", vals, &Type::Scalar(one), fits_here);
+        let Ok(fitted) = <[Val; 3]>::try_from(fitted) else {
+            unreachable!("three arguments")
+        };
+        fitted
     }
 
     /// D-MIXED-TYPES at clamp `origin` where two of its typed number

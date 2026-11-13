@@ -9,7 +9,7 @@
 //! check (03 ▸ Arrays).
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::ast::{Expr, IndexExpr, TypeRef, TypeShape};
+use ldh_syntax::ast::{Expr, IndexExpr, Name, TypeRef, TypeShape};
 
 use crate::check::Checker;
 use crate::symbols::{Def, Symbols};
@@ -25,6 +25,31 @@ pub(crate) fn remedy(len: u32) -> String {
 }
 
 impl Symbols<'_> {
+    /// Whether dotted type `path`, whose head is declared as `def` and
+    /// which is no typed index, row, map handle or tile kind, is left
+    /// Unknown unreported (symbols.rs ▸ resolve_type gives D-UNKNOWN-NAME
+    /// otherwise; review rv64a F5): a member of a module ldh-std does not
+    /// embed, whose members are not known; `tb.Index` of a table or
+    /// `rocks.Index` of a pool, whose standing as types is not settled;
+    /// and `xs.Index` of a global whose type is not known yet (the first
+    /// pass over the globals, or a type refused already), so one mistake
+    /// draws one diagnostic.
+    pub(crate) fn untyped_member(&self, def: Def, path: &[Name<'_>]) -> bool {
+        let index = matches!(path, [_, m] if m.text == "Index");
+        match def {
+            Def::Module | Def::Imported => true,
+            Def::Table | Def::Pool => index,
+            Def::Var | Def::Const => {
+                index
+                    && matches!(
+                        path.first().and_then(|h| self.global(h.text)),
+                        None | Some(Ty::Unknown | Ty::Array(_, None))
+                    )
+            }
+            _ => false,
+        }
+    }
+
     /// `foes.Index`, where `foes` is a top-level array of known length (03
     /// ▸ Arrays: every one has one, whatever its elements; rulings ▸
     /// Forty-eighth round 25), or `foe_kinds.Row`, where `foe_kinds` is a

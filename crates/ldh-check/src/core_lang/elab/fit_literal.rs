@@ -70,13 +70,13 @@ impl<'a> Elab<'a, '_> {
             }
             (Lit::Int(x), Type::Scalar(s)) if s.fixed() => match x.checked_mul(256) {
                 Some(raw) if fits(*s, raw) => fixed_const(raw, *s, origin),
-                _ => self.fixed_out_of_range(*s, origin, &site.range),
+                _ => self.fixed_out_of_range_at(*s, origin, site),
             },
             (Lit::Fixed(f), Type::Scalar(s)) if s.fixed() => {
                 if f.fits(*s) {
                     self.fixed_into(f, *s, origin, s.name())
                 } else {
-                    self.fixed_out_of_range(*s, origin, &site.range)
+                    self.fixed_out_of_range_at(*s, origin, site)
                 }
             }
             (Lit::Int(x), Type::Index(g, w)) => self.index_literal(x, (*g, *w), origin, t, site),
@@ -220,14 +220,43 @@ impl<'a> Elab<'a, '_> {
         Val::unknown(origin, why)
     }
 
+    /// D-LITERAL-RANGE: the literal at `origin` past fixed-point type `s`
+    /// at `site`. Beside a `px` operand or argument, the remedy names a
+    /// value `px` holds, not the type it already is, as today's checker
+    /// words it (arith_refusals.rs ▸ literal_beside_fixed; operands_beside.rs
+    /// for a literal alone): a literal in an `if` beside one (review rv64a
+    /// F3's fixer).
+    fn fixed_out_of_range_at(&mut self, s: Scalar, origin: Origin, site: &Site) -> Val {
+        let d = self.fixed_range_diagnostic(s, origin, &site.range);
+        let d = if s == Scalar::Px && site.operand {
+            d.with_remedy("use a value px holds")
+        } else {
+            d
+        };
+        let why = self.report(d);
+        Val::unknown(origin, why)
+    }
+
     /// D-LITERAL-RANGE: the literal at `origin` past fixed-point type `s`.
     pub(super) fn fixed_out_of_range(&mut self, s: Scalar, origin: Origin, place: &str) -> Val {
+        let d = self.fixed_range_diagnostic(s, origin, place);
+        let why = self.report(d);
+        Val::unknown(origin, why)
+    }
+
+    /// [`Elab::fixed_out_of_range`]'s diagnostic, with the catalog's remedy.
+    fn fixed_range_diagnostic(
+        &self,
+        s: Scalar,
+        origin: Origin,
+        place: &str,
+    ) -> ldh_diag::Diagnostic {
         let (ty, max) = match s {
             Scalar::Fx => ("fx", "127.996"),
             _ => ("px", "32,767.996"),
         };
         let shown = self.parenthesized_origin(origin);
-        let d = self.catalog(
+        self.catalog(
             Code::LiteralRange,
             shown,
             &[
@@ -236,9 +265,7 @@ impl<'a> Elab<'a, '_> {
                 ("max", max),
                 ("place", place),
             ],
-        );
-        let why = self.report(d);
-        Val::unknown(origin, why)
+        )
     }
 
     /// A wait's count past `u32` (question 342), worded as wait_counts.rs

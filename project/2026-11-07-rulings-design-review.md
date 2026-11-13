@@ -895,3 +895,7 @@ Ben ruled the ballot [2026-11-13-open-questions-round.md](2026-11-13-open-questi
 ## Seventy-fourth round: a pool's count (2026-11-13, thirty-eighth session)
 
 1. **`pool.count` is a `u8`**, the pool's live members (a pool holds at most the object table's 40): agent fix61's choice when it elaborated `into.count` (03 Revision 130, review rv61 S1), which no part had typed. Ben: "u8 is fine for pool.count". Today's checker types it Unknown until the cut-over.
+
+## Seventy-fifth round: a pool as an event's value (2026-11-13, thirty-ninth session)
+
+1. **A pool may not be an event's value.** `emit E(rocks)`, `emit E(into)` with `into: pool Rock`, and an array of pools as a value are D-POOL-TYPE-PLACE in both checkers, as a field, local, record member or result is (03 ▸ Pool parameters): an emit carries its value past the call to a handler whose binder keeps it, so the pool could outlive the call it was passed to, and the handler can name the scene's pool itself. Found by review rv64a F4 and the thirty-eighth session's leaf `4xjnId`. The integrator recommended refusing it; Ben: "yep, I agree".

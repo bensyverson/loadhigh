@@ -43,6 +43,10 @@ pub(crate) struct Site {
     /// A `wait`'s count, whose range refusals name a count of ticks
     /// (wait_counts.rs; 08's D-LITERAL-RANGE row).
     pub ticks: bool,
+    /// An operand of an arithmetic operator or an argument of `min`, `max`
+    /// or `clamp` ([`Site::operand`]), beside whose `px` partner a literal
+    /// out of range names a value `px` holds (fit_literal.rs).
+    pub operand: bool,
 }
 
 /// Value `n` (from 1) of an `emit` of `event`, whose payload the `emit`
@@ -65,6 +69,7 @@ impl Site {
             misuse,
             emit: None,
             ticks: false,
+            operand: false,
         }
     }
 
@@ -158,13 +163,16 @@ impl Site {
     /// chain's optional value said as `misuse` (`added`).
     pub fn operand(op: &str, misuse: &str) -> Site {
         let place = format!("an operand of {op}");
-        Site::new(
-            format!("operand of {op}"),
-            place,
-            "operand of",
-            op.to_owned(),
-            misuse.to_owned(),
-        )
+        Site {
+            operand: true,
+            ..Site::new(
+                format!("operand of {op}"),
+                place,
+                "operand of",
+                op.to_owned(),
+                misuse.to_owned(),
+            )
+        }
     }
 
     /// A side of a comparison with `other` (its text).
