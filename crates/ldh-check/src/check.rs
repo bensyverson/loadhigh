@@ -109,13 +109,9 @@ pub(crate) struct Checker<'a, 's> {
     /// refused column. A node, not a flag: an expression nested inside the
     /// marked one is checked as anywhere else (review rv13 H2).
     pub quiet_payload: Option<NodeKey>,
-    /// This file's tilesets and maps, read at the first tile kind typed
-    /// (tiles.rs); behind a pointer, so the walk's frames carry one, and
-    /// shared, so the event pre-pass builds one per file (event_types.rs).
-    pub tiles: std::cell::OnceCell<std::rc::Rc<crate::tiles::TileIndex<'a>>>,
     /// The item's literal writes by the local written, read before its
     /// walk, which type its literal-only locals (literal_scan.rs); None
-    /// where no scan ran, which leaves them untyped. Boxed, as `tiles` is.
+    /// where no scan ran, which leaves them untyped. Boxed, off frames.
     pub literal_writes: Option<Box<crate::literal_scan::LiteralWrites<'a>>>,
     /// The element type of each `any`/`all` predicate being typed, the
     /// innermost last: what `it` names there (03 ▸ Protocols; args.rs).
@@ -149,7 +145,6 @@ impl<'a, 's> Checker<'a, 's> {
             spawned: Vec::new(),
             top_let: false,
             quiet_payload: None,
-            tiles: std::cell::OnceCell::new(),
             literal_writes: None,
             it_elems: Vec::new(),
         }

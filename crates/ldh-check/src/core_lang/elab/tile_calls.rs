@@ -63,6 +63,22 @@ impl<'a> Decls<'a, '_> {
 }
 
 impl<'a> Elab<'a, '_> {
+    /// D-UNKNOWN-NAME for each map whose `tiles NAME` names no tileset, as
+    /// today's checker reports it (tiles.rs ▸ tiles_option_unknown).
+    pub(super) fn map_tiles_options(&mut self) {
+        let syms = self.decls.syms;
+        for parse in self.files {
+            for item in parse.file().items() {
+                if item.kind == ldh_syntax::ast::ItemKind::Map
+                    && !syms.refused(&item)
+                    && let Some(d) = crate::tiles::tiles_option_unknown(syms, parse, &item)
+                {
+                    self.report(d);
+                }
+            }
+        }
+    }
+
     /// The tile kind type of the map handle `c` passes as its first
     /// argument, read from the handle's type: a kind of its tileset. Typed
     /// quietly, as the argument is typed again where it is bound. None

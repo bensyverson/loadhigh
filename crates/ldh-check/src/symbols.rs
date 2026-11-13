@@ -125,6 +125,9 @@ pub struct Symbols<'a> {
     /// asset of the same kind and no tileset), in declaration order:
     /// whether bare `map` names one (map_types.rs).
     pub tilesets: Vec<&'a str>,
+    /// The game's tilesets' kinds and maps' tilesets, from every file
+    /// (tiles.rs); boxed, off frames.
+    pub tiles: Box<crate::tiles::TileIndex<'a>>,
     /// The game's maps, from every file (map_types.rs); boxed, off frames.
     pub maps: Box<crate::map_types::GameMaps<'a>>,
     /// Each embedded std module the program uses, by the name it is
@@ -207,7 +210,8 @@ impl<'a> Symbols<'a> {
         }
         let items = kept;
         s.tile_props(files);
-        s.maps = Box::new(crate::map_types::GameMaps::collect(files));
+        s.tiles = Box::new(crate::tiles::TileIndex::build(files));
+        s.maps = Box::new(crate::map_types::GameMaps::collect(files, &s.tiles));
         // Sprites and tables first: any written type may name a part's
         // enum, `lead.Hat`, or a table's row, `foes.Row` (review rv26 F3);
         // neither's own facts depend on another item's.

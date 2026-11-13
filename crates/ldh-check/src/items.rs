@@ -81,6 +81,7 @@ impl<'a> Checker<'a, '_> {
                 self.names_twice(&fields, &format!("protocol {name}"));
             }
             ItemKind::Table => self.table(item, name),
+            ItemKind::Map => self.map_tiles_option(item),
             ItemKind::Use => self.use_path(item),
             ItemKind::Var | ItemKind::Const => {
                 self.owner = Owner::Top;

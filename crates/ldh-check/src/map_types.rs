@@ -9,8 +9,8 @@
 //! LETARRAY[i]`; two handles of different tilesets meet as a bare `map`.
 //! Every file of the game is read ([`GameMaps`]), so a map, scene or `let`
 //! array declared in another file types as one in this file does (review
-//! rv58 F3); a map's tileset is still read from its own file's tilesets
-//! (tiles.rs).
+//! rv58 F3), and so is a map's tileset (tiles.rs; review rv60 F2). A map
+//! of no known tileset is a bare `map` (review rv60 F5).
 
 use std::collections::{HashMap, HashSet};
 
@@ -19,6 +19,7 @@ use ldh_syntax::{NodeKind, TokenKind};
 
 use crate::check::{Checker, Owner};
 use crate::symbols::{Def, Symbols};
+use crate::tiles::TileIndex;
 use crate::ty::{AssetKind, Ty};
 
 /// The bare `map` of a program of several tilesets: a handle of any.
@@ -73,8 +74,8 @@ pub(crate) fn meet(a: &Ty, b: &Ty) -> Option<Ty> {
     }
 }
 
-/// The game's maps, read from every file: each map's tileset (its own
-/// file's [`crate::tiles::TileIndex`]), each top-level `let` whose value is
+/// The game's maps, read from every file: each map's tileset (the game's
+/// [`TileIndex`]), each top-level `let` whose value is
 /// an array literal of the game's maps alone, and each scene's `map`
 /// setting. A name declared twice keeps its first declaration.
 #[derive(Debug, Default)]
@@ -85,15 +86,14 @@ pub struct GameMaps<'a> {
 }
 
 impl<'a> GameMaps<'a> {
-    pub(crate) fn collect(files: &'a [ldh_syntax::Parse]) -> Self {
-        let mut out = GameMaps::default();
+    pub(crate) fn collect(files: &'a [ldh_syntax::Parse], tiles: &TileIndex<'a>) -> Self {
+        let mut out = GameMaps {
+            sets: tiles.map_tilesets().clone(),
+            ..GameMaps::default()
+        };
         let mut maps: HashSet<&'a str> = HashSet::new();
         let mut lists: Vec<(&'a str, Vec<&'a str>)> = Vec::new();
         for parse in files {
-            let index = crate::tiles::TileIndex::build(parse);
-            for (map, set) in index.map_tilesets() {
-                out.sets.entry(map).or_insert(set);
-            }
             for item in parse.file().items() {
                 let Some(name) = item.name().map(|n| n.text) else {
                     continue;
@@ -169,27 +169,23 @@ pub(crate) fn scene_shows<'a>(item: &Item<'a>) -> Option<Shown<'a>> {
 }
 
 impl<'a> Checker<'a, '_> {
-    /// The type of map `name`'s declared name: its tileset's handle. In a
-    /// program of several tilesets, Unknown where the map's tileset is not
-    /// known (no one tileset of its file declares its legend's kinds, 03 ▸
-    /// Revision 42): the map has a tileset the checker cannot name, which
-    /// is no handle of any.
+    /// The type of map `name`'s declared name: its tileset's handle; a bare
+    /// `map` where its tileset is not known (no `tiles NAME`, and no one
+    /// tileset declares its legend's kinds), as the elaborator types it
+    /// (03 ▸ Asset handles; review rv60 F5).
     pub(crate) fn map_name_ty(&self, name: &str) -> Ty {
-        match self.syms.maps.set(name).or_else(|| self.syms.one_tileset()) {
-            Some(set) => Ty::Map(set.to_owned()),
-            None => Ty::Unknown,
-        }
+        self.syms.map_handle(self.syms.maps.set(name))
     }
 
     /// The type of scene `scene`'s map (`S.map`, or bare `map` inside it):
-    /// the handle of what it can show. A scene of no `map` setting may show
-    /// any.
+    /// the handle of what it can show. A scene of no `map` setting, or of
+    /// `map LET[i]` whose `let` is no array of maps, may show any.
     pub(crate) fn scene_map_ty(&self, scene: &str) -> Ty {
         match self.syms.maps.shown(scene) {
             Some(Shown::Map(m)) => self.map_name_ty(m),
             Some(Shown::Element(arr)) => match self.const_type(arr) {
                 Ty::Array(elem, _) => *elem,
-                _ => Ty::Unknown,
+                _ => self.syms.map_handle(None),
             },
             None => self.syms.map_handle(None),
         }

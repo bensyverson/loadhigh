@@ -44,7 +44,6 @@ impl<'a> Decls<'a, '_> {
     /// kinds.
     pub fn with_assets(mut self, files: &'a [Parse]) -> Self {
         let mut members: HashMap<&'a str, Vec<&'a str>> = HashMap::new();
-        let mut map_sets: HashMap<&'a str, &'a str> = HashMap::new();
         for parse in files {
             for item in parse.file().items() {
                 if let (ItemKind::Sprite, Some(name)) = (item.kind, item.name()) {
@@ -56,12 +55,13 @@ impl<'a> Decls<'a, '_> {
                         .or_insert_with(|| item.sprite_frames().iter().map(|n| n.text).collect());
                 }
             }
-            let tiles = crate::tiles::TileIndex::build(parse);
-            for (set, kinds) in tiles.tileset_kinds() {
-                members.insert(set, kinds.clone());
-            }
-            map_sets.extend(tiles.map_tilesets());
         }
+        // Today's checker's index of the game (tiles.rs), so both read one.
+        let tiles = &self.syms.tiles;
+        for (set, kinds) in tiles.tileset_kinds() {
+            members.insert(set, kinds.clone());
+        }
+        let map_sets = tiles.map_tilesets().clone();
         // `.rev()`: a name listed twice keeps its first index, as the last
         // insert wins in a collect.
         let frames = members

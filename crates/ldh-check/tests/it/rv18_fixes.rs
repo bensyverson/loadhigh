@@ -17,27 +17,37 @@ fn all(src: &str) -> Vec<String> {
         .collect()
 }
 
-fn clean(src: &str) {
-    assert_eq!(all(src), Vec::<String>::new(), "{src}");
-}
-
 // ---- F4: a map's tileset is the one that declares all its legend's kinds ----
 
 /// Two tilesets that both declare every kind of the map's legend: the map's
-/// tileset is not known, so its kind is untyped and neither is refused.
+/// tileset is not known, so it is a bare `map` of any tileset, and
+/// `settile` through it is D-TILE-AT-TILESETS, once for the handle (03 ▸
+/// Asset handles, Revision 122; review rv60 F5). This test read the map
+/// as untyped, and both calls clean, as Revision 42 had it; the elaborator
+/// holds no untyped value, and typed the map a bare `map` already.
 #[test]
-fn a_map_whose_kinds_two_tilesets_both_declare_is_untyped() {
-    clean(
-        "tiles a (x, y)\ntiles b (x, y)\nmap m cell 8 legend { '.': x } \"\"\"\n.\n\"\"\"\nproc p() {\n  settile(m, 0, 0, a.x)\n  settile(m, 0, 0, b.y)\n}\n",
+fn a_map_whose_kinds_two_tilesets_both_declare_is_a_bare_map() {
+    assert_eq!(
+        all(
+            "tiles a (x, y)\ntiles b (x, y)\nmap m cell 8 legend { '.': x } \"\"\"\n.\n\"\"\"\nproc p() {\n  settile(m, 0, 0, a.x)\n  settile(m, 0, 0, b.y)\n}\n",
+        ),
+        [
+            "D-TILE-AT-TILESETS: settile(m, …): m is a map of any tileset (a, b); a tile kind needs one; and 1 more place in proc p :7"
+        ]
     );
 }
 
 /// No tileset declares every kind of the legend (09 refuses that legend
-/// elsewhere): the map's kind is untyped.
+/// elsewhere): the map is a bare `map`, as above (it was untyped).
 #[test]
-fn a_map_whose_kinds_no_one_tileset_declares_is_untyped() {
-    clean(
-        "tiles ts (empty, wall)\ntiles other (rock)\nmap m cell 8 legend { '.': empty, '#': rock } \"\"\"\n#.\n\"\"\"\nproc p() {\n  settile(m, 0, 0, other.rock)\n  settile(m, 0, 0, ts.wall)\n}\n",
+fn a_map_whose_kinds_no_one_tileset_declares_is_a_bare_map() {
+    assert_eq!(
+        all(
+            "tiles ts (empty, wall)\ntiles other (rock)\nmap m cell 8 legend { '.': empty, '#': rock } \"\"\"\n#.\n\"\"\"\nproc p() {\n  settile(m, 0, 0, other.rock)\n  settile(m, 0, 0, ts.wall)\n}\n",
+        ),
+        [
+            "D-TILE-AT-TILESETS: settile(m, …): m is a map of any tileset (ts, other); a tile kind needs one; and 1 more place in proc p :7"
+        ]
     );
 }
 

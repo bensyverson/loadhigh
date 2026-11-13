@@ -160,7 +160,6 @@ const SETS: &str = "tiles forest (grass, tree)\ntiles cave (rock, mud)\n";
 /// checker and the call checks clean; the elaborator, which reads every
 /// file's kinds (asset_members.rs ▸ with_assets), refuses it.
 #[test]
-#[ignore = "rv60 F1: a kind of another file's tileset into the wrong map is accepted today"]
 fn rv60_kind_from_another_file_into_the_wrong_map_is_refused_today() {
     for use_site in [
         "proc p() {\n  settile(level2, 0, 0, forest.grass)\n}\n",
@@ -180,7 +179,6 @@ fn rv60_kind_from_another_file_into_the_wrong_map_is_refused_today() {
 /// ("a bare map reaching tile_at or settile"). With `tiles cave` written
 /// on the map the tileset is named outright, and still neither types it.
 #[test]
-#[ignore = "rv60 F2: a map in another file than its tileset: today accepts any kind, the elaborator refuses the right one"]
 fn rv60_map_in_another_file_than_its_tileset() {
     let explicit = "map lvb cell 8 ram tiles cave legend { '.': rock } \"\"\"\n.\n\"\"\"\n";
     let inferred = "map lvb cell 8 ram legend { '.': rock } \"\"\"\n.\n\"\"\"\n";
@@ -219,15 +217,16 @@ fn rv60_map_in_another_file_than_its_tileset() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// F2, the cause, in one file: a map's `tiles NAME` option is never read.
-/// tiles.rs ▸ TileIndex::build looks for the word `tiles` in
-/// `item.item_words()`, but `tiles` is a keyword (ldh-syntax keyword.rs)
-/// and `words()` keeps only `Ident` tokens (ast/node.rs), so only legend
-/// inference types a map. Where two tilesets share the legend's kinds,
-/// `map … tiles cave` is Unknown to today's checker (a cave map passes as
-/// a `forest.Map`) and a bare `map` to the elaborator.
+/// F2, the cause, in one file: a map's `tiles NAME` option was never read.
+/// tiles.rs ▸ TileIndex::build looked for the word `tiles` in
+/// `item.item_words()`, the item's own tokens, but the parser puts each
+/// option in a `MapOpt` node of its own (ldh-syntax parser/assets.rs), so
+/// only legend inference typed a map. (This said `tiles` is a keyword that
+/// `words()` drops; it lexes as an `Ident`, and the node was the cause.)
+/// Where two tilesets share the legend's kinds, `map … tiles cave` was
+/// Unknown to today's checker (a cave map passed as a `forest.Map`) and a
+/// bare `map` to the elaborator.
 #[test]
-#[ignore = "rv60 F2: a map's explicit `tiles NAME` option is ignored"]
 fn rv60_explicit_tiles_option_types_the_map() {
     let sets = "tiles forest (grass, rock)\ntiles cave (rock, grass)\nmap lvx cell 8 ram tiles cave legend { '.': rock } \"\"\"\n.\n\"\"\"\n";
     let wrong = format!("{sets}proc p(m: forest.Map) {{ }}\nproc q() {{\n  p(lvx)\n}}\n");
@@ -238,16 +237,40 @@ fn rv60_explicit_tiles_option_types_the_map() {
     ));
 }
 
-/// F2, one file: a map whose legend's kinds two tilesets both declare has
-/// no known tileset. Today's checker types it Unknown (map_types.rs ▸
-/// map_name_ty, 03 Revision 42) and accepts `tile_at` on it; the
-/// elaborator types it a bare `map` (tile_calls.rs ▸ map_named falls back
-/// to map_handle(None)) and refuses it as a defect.
+/// F5, one file: a map whose legend's kinds two tilesets both declare has
+/// no known tileset. Today's checker typed it Unknown (map_types.rs ▸
+/// map_name_ty) and accepted `tile_at` on it; the elaborator typed it a
+/// bare `map` (tile_calls.rs ▸ map_named falls back to map_handle(None))
+/// and refused it as a defect. Both now read it as a bare `map` (03 ▸
+/// Asset handles, Revision 122): `tile_at` on it is today's checker's
+/// D-TILE-AT-TILESETS, which the elaborator leaves to it with no defect,
+/// and it goes into no `T.Map` place. The two checkers' lines are printed
+/// differently, so their codes are compared.
 #[test]
-#[ignore = "rv60 F2: a map of no known tileset: the checkers disagree"]
 fn rv60_map_of_no_known_tileset_agrees() {
-    let src = "tiles forest (grass, rock)\ntiles cave (rock, grass)\nmap lvx cell 8 ram legend { '.': rock } \"\"\"\n.\n\"\"\"\nproc p() {\n  let k = tile_at(lvx, 0, 0)\n}\n";
-    assert_eq!(today(src), core(src), "{src}");
+    let codes = |d: Vec<String>| -> Vec<String> {
+        d.iter()
+            .map(|x| x.split_whitespace().next().unwrap_or("").to_owned())
+            .collect()
+    };
+    let sets = "tiles forest (grass, rock)\ntiles cave (rock, grass)\nmap lvx cell 8 ram legend { '.': rock } \"\"\"\n.\n\"\"\"\n";
+    let at = format!("{sets}proc p() {{\n  let k = tile_at(lvx, 0, 0)\n}}\n");
+    assert_eq!(codes(today(&at)), ["D-TILE-AT-TILESETS"], "{at}");
+    assert_eq!(core(&at), Vec::<String>::new(), "{at}");
+    let into = format!("{sets}proc q(m: cave.Map) {{ }}\nproc p() {{\n  q(lvx)\n}}\n");
+    assert_eq!(codes(today(&into)), ["D-TYPE-MISMATCH"], "{into}");
+    assert_eq!(codes(core(&into)), ["D-TYPE-MISMATCH"], "{into}");
+    // A scene's `map LET[i]` whose `let` is no array of maps shows any.
+    let scene = format!(
+        "{sets}let XS = [1, 2]\nscene S {{\n  map XS[0]\n  every frame {{\n    let k = tile_at(map, 0, 0)\n  }}\n}}\n"
+    );
+    let t = today(&scene);
+    assert!(
+        codes(t.clone()).contains(&"D-TILE-AT-TILESETS".to_owned()),
+        "{scene}: today {t:?}"
+    );
+    let c = core(&scene);
+    assert!(!c.iter().any(|x| x.starts_with("DEFECT")), "{scene}: {c:?}");
 }
 
 /// F3: `none` as a compound assignment's operand. mismatch.rs refuses

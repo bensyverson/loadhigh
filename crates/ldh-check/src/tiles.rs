@@ -5,10 +5,10 @@
 //! A map's tileset is the one its `tiles NAME` option names, or else the
 //! one tileset that declares every tile kind of its legend (09 ▸ the
 //! checker rejects a kind from another tileset in a map's legend); where
-//! none or several do, its kind is Unknown. A map's tileset is read from
-//! its own file's tilesets (map_types.rs ▸ GameMaps gathers every file's),
-//! and a tileset's kinds only in the file that declares it, so `ts.wall`
-//! in another file is Unknown, the silent side. `tile_at` and `settile`
+//! none or several do, the map has no known tileset, and its name is a
+//! bare `map` (map_types.rs). Every file of the game is read: a map's
+//! tileset may be declared in any file, and `ts.wall` is typed in any
+//! (review rv60 F1, F2). `tile_at` and `settile`
 //! are typed by the type of the handle they are given, `set.Map`
 //! (map_types.rs; rulings ▸ Sixty-seventh round 9), with no flow analysis;
 //! a handle of any tileset leaves the kind Unknown, and D-TILE-AT-TILESETS
@@ -17,7 +17,7 @@
 //! ([`Checker::array_as_map`]). And `props_at`'s built-in record,
 //! `TileProps` (`Symbols::tile_props`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ldh_diag::Code;
 use ldh_syntax::NodeKind;
@@ -28,9 +28,10 @@ use crate::check::Checker;
 use crate::symbols::{Def, FieldSig};
 use crate::ty::{AssetKind, Ty};
 
-/// The tilesets and maps of one file.
-#[derive(Default)]
-pub(crate) struct TileIndex<'a> {
+/// The tilesets and maps of the game, read from every file
+/// (`Symbols::tiles`).
+#[derive(Debug, Default)]
+pub struct TileIndex<'a> {
     /// Each tileset's kinds, in declaration order.
     kinds: HashMap<&'a str, Vec<&'a str>>,
     /// Each map's tileset.
@@ -50,19 +51,23 @@ impl<'a> TileIndex<'a> {
         &self.map_sets
     }
 
-    pub(crate) fn build(parse: &'a ldh_syntax::Parse) -> Self {
+    /// The index of every file of the game: a name declared twice keeps
+    /// its first declaration (03 ▸ Modules).
+    pub(crate) fn build(files: &'a [ldh_syntax::Parse]) -> Self {
         let mut index = TileIndex::default();
         let mut legends: Vec<(&'a str, Vec<&'a str>)> = Vec::new();
         // Each kind's tilesets, so a map asks only those of its first kind.
         let mut sets_of: HashMap<&'a str, Vec<&'a str>> = HashMap::new();
-        for item in parse.file().items() {
-            let words = item.item_words();
+        let mut options: Vec<(&'a str, &'a str)> = Vec::new();
+        let mut maps: HashSet<&'a str> = HashSet::new();
+        for item in files.iter().flat_map(file_items) {
             let Some(name) = item.name().map(|n| n.text) else {
                 continue;
             };
             match item.kind {
-                ItemKind::Tiles => {
-                    let kinds: Vec<&'a str> = words
+                ItemKind::Tiles if !index.kinds.contains_key(name) => {
+                    let kinds: Vec<&'a str> = item
+                        .item_words()
                         .iter()
                         .skip(2)
                         .map(|w| w.text)
@@ -73,11 +78,9 @@ impl<'a> TileIndex<'a> {
                     }
                     index.kinds.insert(name, kinds);
                 }
-                ItemKind::Map => {
-                    if let Some(at) = words.iter().position(|w| w.text == "tiles")
-                        && let Some(set) = words.get(at + 1)
-                    {
-                        index.map_sets.insert(name, set.text);
+                ItemKind::Map if maps.insert(name) => {
+                    if let Some(set) = tiles_option(&item) {
+                        options.push((name, set));
                     } else {
                         let kinds = legend_kinds(item.syntax(), item.source_text());
                         if !kinds.is_empty() {
@@ -88,10 +91,17 @@ impl<'a> TileIndex<'a> {
                 _ => {}
             }
         }
+        // The tileset a map's `tiles NAME` names, declared in any file; a
+        // name that is no tileset gives the map none (review rv60 F2).
+        for (map, set) in options {
+            if index.kinds.contains_key(set) {
+                index.map_sets.insert(map, set);
+            }
+        }
         // The one tileset that declares every kind of the legend (09: a
         // legend's kinds are one tileset's); none, or two that both do
         // (kinds are an enum per tileset, so names may repeat), leave the
-        // map's kind untyped (review rv18 F4).
+        // map with no known tileset (review rv18 F4).
         for (map, kinds) in legends {
             let mut fits = sets_of.get(kinds[0]).into_iter().flatten().filter(|s| {
                 index
@@ -105,6 +115,66 @@ impl<'a> TileIndex<'a> {
         }
         index
     }
+}
+
+/// The items of one file.
+fn file_items(parse: &ldh_syntax::Parse) -> Vec<ldh_syntax::ast::Item<'_>> {
+    parse.file().items().collect()
+}
+
+/// The tileset map `item`'s `tiles NAME` option names: an option is a
+/// `MapOpt` node of its own, so its words are not the item's.
+fn tiles_option<'a>(item: &ldh_syntax::ast::Item<'a>) -> Option<&'a str> {
+    tiles_option_name(item).map(|w| w.text)
+}
+
+/// The name map `item`'s `tiles NAME` option writes, with its token.
+fn tiles_option_name<'a>(item: &ldh_syntax::ast::Item<'a>) -> Option<Name<'a>> {
+    Node::new(item.syntax(), item.source_text())
+        .children()
+        .filter(|c| c.kind() == NodeKind::MapOpt)
+        .find_map(|c| {
+            let mut words = c.words();
+            (words.next()?.text == "tiles")
+                .then(|| words.next())
+                .flatten()
+        })
+}
+
+/// D-UNKNOWN-NAME where map `item`'s `tiles NAME` names no tileset, with
+/// the nearest tilesets: `forst is not declared` for a name nothing
+/// declares, `tileset hero is not declared` for a declaration of another
+/// kind (a sprite, an `animtiles`). Both checkers push it as it is, so in
+/// shadow mode the two are one.
+pub(crate) fn tiles_option_unknown(
+    syms: &crate::symbols::Symbols<'_>,
+    parse: &ldh_syntax::Parse,
+    item: &ldh_syntax::ast::Item<'_>,
+) -> Option<ldh_diag::Diagnostic> {
+    let set = tiles_option_name(item)?;
+    if syms.tilesets.contains(&set.text) {
+        return None;
+    }
+    let name = match syms.def(set.text) {
+        None => set.text.to_owned(),
+        Some(_) => format!("tileset {}", set.text),
+    };
+    let nearest = crate::nearest::closest(set.text, syms.tilesets.iter().copied()).join(", ");
+    let span = parse.span(set.token.start, set.token.end());
+    let d = if nearest.is_empty() {
+        ldh_diag::Diagnostic::from_catalog_also(Code::UnknownName, span, &[("name", &name)])
+    } else {
+        ldh_diag::Diagnostic::from_catalog(
+            Code::UnknownName,
+            span,
+            &[("name", &name), ("nearest", &nearest)],
+        )
+    };
+    let map = item.name().map_or("", |n| n.text);
+    Some(
+        d.expect("08's D-UNKNOWN-NAME")
+            .with_item(format!("map {map}")),
+    )
 }
 
 /// The tile kinds a map's legend names, each entry's first word: `empty`
@@ -121,19 +191,17 @@ fn legend_kinds<'a>(item: &'a ldh_syntax::SyntaxNode, source: &'a str) -> Vec<&'
 }
 
 impl<'a> Checker<'a, '_> {
-    /// This file's index, built at the first tile kind typed, or handed
-    /// over by the event pre-pass, which builds one per file for all the
-    /// checkers it makes (review rv18 F6).
-    pub(crate) fn tile_index(&self) -> &TileIndex<'a> {
-        self.tiles
-            .get_or_init(|| std::rc::Rc::new(TileIndex::build(self.parse)))
+    /// Map `item`'s `tiles NAME` option, where it names no tileset
+    /// ([`tiles_option_unknown`]).
+    pub(crate) fn map_tiles_option(&mut self, item: &ldh_syntax::ast::Item<'a>) {
+        let d = tiles_option_unknown(self.syms, self.parse, item);
+        self.out.diags.extend(d);
     }
 
-    /// `ts.wall`: a kind of tileset `set`, typed `ts.Tile`; a name the
-    /// tileset does not declare is D-UNKNOWN-NAME. Unknown where the
-    /// tileset is declared in another file.
+    /// `ts.wall`: a kind of tileset `set`, declared in any file, typed
+    /// `ts.Tile`; a name the tileset does not declare is D-UNKNOWN-NAME.
     pub(crate) fn tileset_member(&mut self, set: &str, member: Name<'a>) -> Ty {
-        let Some(kinds) = self.tile_index().kinds.get(set) else {
+        let Some(kinds) = self.syms.tiles.kinds.get(set) else {
             return Ty::Unknown;
         };
         if kinds.contains(&member.text) {

@@ -70,6 +70,7 @@ mod let_reserved;
 mod linear;
 mod literal_local_identity;
 mod literals;
+mod map_tileset_option;
 mod negate_unsigned;
 mod nfc;
 mod number_tables;

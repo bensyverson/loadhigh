@@ -24,7 +24,6 @@
 //! relays in one scene costs each link once (tests/event_binders.rs).
 
 use std::collections::{BTreeSet, HashMap};
-use std::rc::Rc;
 
 use ldh_syntax::ast::{Handler, Item, ItemKind, Node};
 use ldh_syntax::{NodeKind, Parse};
@@ -32,7 +31,6 @@ use ldh_syntax::{NodeKind, Parse};
 use crate::check::{Checker, Output};
 use crate::events::{RawEmit, Value};
 use crate::symbols::Symbols;
-use crate::tiles::TileIndex;
 use crate::ty::Ty;
 
 /// What is typed again: item `.0` of those that hold an `emit`, and its
@@ -117,22 +115,11 @@ pub(crate) fn event_types<'a>(
         raw_emits: Some(Vec::new()),
         ..Default::default()
     };
-    // Each file's tile index, built by the first checker that needs it and
-    // handed to every later one: each building its own walked the whole
-    // file once per item typed (review rv18 F6).
-    let tiles: Vec<std::cell::OnceCell<Rc<TileIndex<'a>>>> =
-        files.iter().map(|_| std::cell::OnceCell::new()).collect();
     let retype = |scratch: &mut Output, (f, item): (usize, Item<'a>), h: Option<Handler<'a>>| {
         let mut checker = Checker::new(symbols, &files[f], f, scratch, writes, consts);
-        if let Some(t) = tiles[f].get() {
-            let _ = checker.tiles.set(Rc::clone(t));
-        }
         match h {
             Some(h) => checker.owner_handler(&item, h),
             None => checker.item(&item),
-        }
-        if let Some(t) = checker.tiles.get() {
-            tiles[f].get_or_init(|| Rc::clone(t));
         }
         scratch.diags.clear();
         let mut got = scratch.raw_emits.replace(Vec::new()).unwrap_or_default();
