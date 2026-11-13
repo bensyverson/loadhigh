@@ -66,6 +66,10 @@ const EXAMPLES: &[(&str, &str)] = &[
         include_str!("../text/codes/D-BUILTIN-READONLY.md"),
     ),
     (
+        "D-CYCLE-ACTOR-TOO-BIG",
+        include_str!("../text/codes/D-CYCLE-ACTOR-TOO-BIG.md"),
+    ),
+    (
         "D-PART-NAME-TAKEN",
         include_str!("../text/codes/D-PART-NAME-TAKEN.md"),
     ),

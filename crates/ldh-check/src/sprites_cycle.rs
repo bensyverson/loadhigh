@@ -4,9 +4,12 @@
 //! 10. A scene's `sprites cycle keep K, …` names kinds (D-UNKNOWN-NAME for
 //! any other name, with the nearest kinds, as `raster` names a band); the
 //! sum of the kept kinds' capacities × objects per sprite over 40 is
-//! D-CYCLE-KEEP-OVER, and over 10 W-CYCLE-KEEP-LINE. A scene with no cycle
-//! whose kinds' capacities can exceed the table is W-OAM-OVERSUBSCRIBED; the
-//! kinds it can show are parts_shared.rs ▸ Facts::shown's.
+//! D-CYCLE-KEEP-OVER, and over 10 W-CYCLE-KEEP-LINE; a kind the scene can
+//! show whose one sprite needs more than the kept kinds leave of 40 is
+//! D-CYCLE-ACTOR-TOO-BIG (rulings ▸ Seventy-seventh round 1), all three at
+//! the `sprites cycle` line. A scene with no cycle whose kinds' capacities
+//! can exceed the table is W-OAM-OVERSUBSCRIBED; the kinds it can show are
+//! parts_shared.rs ▸ Facts::shown's.
 //!
 //! A sprite `W`x`H` is ⌈W/8⌉ × ⌈H/16⌉ objects (09 ▸ Metasprites: rows of 8
 //! or 16 stacked); a kind with no sprite shows none. A single kind has one
@@ -194,18 +197,57 @@ fn scene_sprites<'a>(
         out.push(crate::raster::unknown(k.text, &near, span).with_item(label.clone()));
     }
     let (count, sum) = decls.sum(program, &kept);
-    let code = match count {
-        n if n > TABLE => Code::CycleKeepOver,
-        n if n > LINE => Code::CycleKeepLine,
-        _ => return out,
-    };
     let (start, end) = cycle.0.range();
-    let n = count.to_string();
-    let args = [
-        ("scene", name.text),
-        ("count", n.as_str()),
-        ("sum", sum.as_str()),
-    ];
-    out.push(catalog(code, start, end, &args));
+    let code = match count {
+        n if n > TABLE => Some(Code::CycleKeepOver),
+        n if n > LINE => Some(Code::CycleKeepLine),
+        _ => None,
+    };
+    if let Some(code) = code {
+        let n = count.to_string();
+        let args = [
+            ("scene", name.text),
+            ("count", n.as_str()),
+            ("sum", sum.as_str()),
+        ];
+        out.push(catalog(code, start, end, &args));
+    }
+    // Over the table the keep is the one error: every kind would follow.
+    if count > TABLE {
+        return out;
+    }
+    let taken = count.to_string();
+    for (kind, per) in too_big(program, decls, scene, &kept, TABLE - count) {
+        let objects = format!("{per} object{}", if per == 1 { "" } else { "s" });
+        let args = [
+            ("kind", kind),
+            ("objects", objects.as_str()),
+            ("scene", name.text),
+            ("kept", taken.as_str()),
+        ];
+        out.push(catalog(Code::CycleActorTooBig, start, end, &args));
+    }
     out
+}
+
+/// D-CYCLE-ACTOR-TOO-BIG's kinds (rulings ▸ Seventy-seventh round 1): each
+/// kind scene `scene` can show, in declaration order, whose one sprite
+/// needs more than `room` objects, with its objects. A kept kind is never
+/// one: its objects are counted in what the keep takes, so it always has
+/// its place (and a keep over the table is D-CYCLE-KEEP-OVER).
+fn too_big<'a>(
+    program: &CheckedProgram<'a>,
+    decls: &Decls<'a>,
+    scene: &Item<'a>,
+    kept: &[&'a str],
+    room: u64,
+) -> Vec<(&'a str, u64)> {
+    let shown = decls.facts.shown(scene, &program.symbols);
+    decls
+        .kinds
+        .iter()
+        .filter(|k| shown.contains(*k) && !kept.contains(k))
+        .filter_map(|&k| Some((k, *decls.objects.get(decls.facts.sprite_of(k)?)?)))
+        .filter(|&(_, per)| per > room)
+        .collect()
 }

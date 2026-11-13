@@ -269,6 +269,10 @@ catalog! {
         "scene {scene} keeps {count} objects ({sum}); the object table holds 40",
         "keep fewer kinds, or shrink a kept pool",
         [("scene", "Stage"), ("count", "44"), ("sum", "Boss 8, pool guards 18 × 2")];
+    CycleActorTooBig = "D-CYCLE-ACTOR-TOO-BIG", Never,
+        "actor {kind} ({objects}) can never be drawn in scene {scene}: kept kinds take {kept} of 40",
+        "keep fewer kinds, or shrink the sprite",
+        [("kind", "Boss"), ("objects", "8 objects"), ("scene", "Stage"), ("kept", "36")];
     ConstSpelling = "D-CONST-SPELLING", Always,
         "const is not a declaration in LoadHigh",
         "write let {name}: {ty} = {value}",

@@ -40,6 +40,7 @@ ldh help <CODE> shows one code's page:
   D-PROTOCOL-FIELD-MISSING         error    actor {actor} conforms to {protocol} but has no field {field}: {ty}
   D-POOL-TYPE-PLACE                error    {place} {name}: pool {kind}: a pool can be a parameter's type only
   D-CYCLE-KEEP-OVER                error    scene {scene} keeps {count} objects ({sum}); the object table holds 40
+  D-CYCLE-ACTOR-TOO-BIG            error    actor {kind} ({objects}) can never be drawn in scene {scene}: kept kinds take {kept} of 40
   D-CONST-SPELLING                 error    const is not a declaration in LoadHigh
   D-RECORD-SPELLING                error    struct is not a declaration in LoadHigh
   D-LET-REASSIGNED                 error    {name} is a let constant; this assigns it

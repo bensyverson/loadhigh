@@ -179,3 +179,141 @@ fn a_pool_passed_to_a_callee_counts_in_the_scene() {
         "{d:?}"
     );
 }
+
+// D-CYCLE-ACTOR-TOO-BIG (rulings ▸ Seventy-seventh round 1): keeping
+// Guard takes 36 of 40, leaving room for 4 objects; Wide is 4 (32x16),
+// Wider 5 (40x16), Shot 1.
+const KEEP_LINE: &str = "W-CYCLE-KEEP-LINE [sprites cycle keep Guard] scene Stage keeps 36 objects (pool guards 18 × 2); a line shows 10, so a kept sprite can still drop out | keep 10 objects or fewer to guarantee they never flicker";
+
+fn big(body: &str) -> String {
+    scene(body).replace(
+        "actor Ship 16x16",
+        "sprite wide 32x16 (a)\nsprite wider 40x16 (a)\nactor Wide 32x16 sprite wide {}\nactor Wider 40x16 sprite wider {}\npool wides: Wider[2]\nactor Ship 16x16",
+    )
+}
+
+fn too_big(scene: &str, kind: &str, n: u64, kept: u64, at: &str) -> String {
+    let objects = if n == 1 { "object" } else { "objects" };
+    format!(
+        "D-CYCLE-ACTOR-TOO-BIG [{at}] actor {kind} ({n} {objects}) can never be drawn in scene {scene}: kept kinds take {kept} of 40 | keep fewer kinds, or shrink the sprite"
+    )
+}
+
+#[test]
+fn an_actor_exactly_filling_the_room_left_is_clean() {
+    // Boss and Wider are declared but the scene cannot hold them, so
+    // neither is judged.
+    assert_eq!(
+        today(&big("  sprites cycle keep Guard\n  spawn Wide()")),
+        [KEEP_LINE]
+    );
+}
+
+#[test]
+fn an_actor_one_object_over_the_room_left_can_never_be_drawn() {
+    // At the `sprites cycle` line, as D-CYCLE-KEEP-OVER: the scene's keep
+    // is what leaves too little room, and the kind may fit elsewhere.
+    assert_eq!(
+        today(&big(
+            "  sprites cycle keep Guard\n  spawn Wider() in wides else { return }"
+        )),
+        [
+            KEEP_LINE.to_string(),
+            too_big("Stage", "Wider", 5, 36, "sprites cycle keep Guard"),
+        ]
+    );
+}
+
+#[test]
+fn each_kind_is_reported_once_per_scene_in_declaration_order() {
+    let src = big(
+        "  sprites cycle keep Guard\n  spawn Boss()\n  spawn Wider() in wides else { return }\n  spawn Wider() in wides else { return }",
+    );
+    assert_eq!(
+        today(&src),
+        [
+            KEEP_LINE.to_string(),
+            too_big("Stage", "Wider", 5, 36, "sprites cycle keep Guard"),
+            too_big("Stage", "Boss", 8, 36, "sprites cycle keep Guard"),
+        ]
+    );
+}
+
+#[test]
+fn each_scene_is_judged_on_its_own_keep() {
+    let src = big("  sprites cycle keep Guard\n  spawn Boss()").replace(
+        "start Stage\n",
+        "scene Hall {\n  sprites cycle keep Guard\n  spawn Boss()\n}\nscene Yard {\n  sprites cycle keep Ship\n  spawn Boss()\n}\nstart Stage\n",
+    );
+    let d = today(&src);
+    let hall = KEEP_LINE.replace("scene Stage", "scene Hall");
+    assert_eq!(
+        d,
+        [
+            KEEP_LINE.to_string(),
+            too_big("Stage", "Boss", 8, 36, "sprites cycle keep Guard"),
+            hall,
+            too_big("Hall", "Boss", 8, 36, "sprites cycle keep Guard"),
+        ]
+    );
+}
+
+#[test]
+fn a_kind_with_no_sprite_is_never_too_big() {
+    assert_eq!(
+        today(&big(
+            "  sprites cycle keep Guard\n  spawn Brain() in brains else { return }"
+        )),
+        [KEEP_LINE]
+    );
+}
+
+#[test]
+fn a_kind_spawned_through_a_pool_parameter_is_in_the_scene() {
+    let src = big("  sprites cycle keep Guard\n  fire(wides)").replace(
+        "scene Stage",
+        "proc fire(into: pool Actor) {\n  for b in into {\n    b.visible = true\n  }\n}\nscene Stage",
+    );
+    assert_eq!(
+        today(&src),
+        [
+            KEEP_LINE.to_string(),
+            too_big("Stage", "Wider", 5, 36, "sprites cycle keep Guard"),
+        ]
+    );
+}
+
+#[test]
+fn a_kept_kind_is_exempt_and_a_full_keep_leaves_no_room() {
+    // Guard 36 + Wide 4 = 40: a kept kind is counted in what the keep
+    // takes, so it is never judged against the room left, while Shot's
+    // one object has none.
+    let src = big(
+        "  sprites cycle keep Guard, Wide\n  spawn Wide()\n  spawn Shot() in shots else { return }",
+    );
+    assert_eq!(
+        today(&src),
+        [
+            "W-CYCLE-KEEP-LINE [sprites cycle keep Guard, Wide] scene Stage keeps 40 objects (pool guards 18 × 2, Wide 4); a line shows 10, so a kept sprite can still drop out | keep 10 objects or fewer to guarantee they never flicker".to_string(),
+            too_big("Stage", "Shot", 1, 40, "sprites cycle keep Guard, Wide"),
+        ]
+    );
+}
+
+#[test]
+fn a_keep_over_the_table_is_its_one_error() {
+    // D-CYCLE-KEEP-OVER is the cause; every other kind would follow it.
+    let d = today(&big("  sprites cycle keep Boss, Guard\n  spawn Wide()"));
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert!(d[0].starts_with("D-CYCLE-KEEP-OVER"), "{d:?}");
+}
+
+#[test]
+fn a_scene_without_a_cycle_is_never_too_big() {
+    assert_eq!(
+        today(&big(
+            "  spawn Boss()\n  spawn Wider() in wides else { return }\n  spawn Wide()"
+        )),
+        Vec::<String>::new()
+    );
+}

@@ -903,3 +903,7 @@ Ben ruled the ballot [2026-11-13-open-questions-round.md](2026-11-13-open-questi
 ## Seventy-sixth round: a comparison with none no longer unwraps (2026-11-13, thirty-ninth session)
 
 1. **Only `if let` and `guard let` unwrap an optional.** `if b != none { b.hp -= 1 }` no longer narrows `b`: the use is D-OPTIONAL-UNCHECKED, remedy `if let b { … }`; the early-return form (`if b == none { return }`, then `b.hp`) is refused the same way, remedy `guard let b else { return }`. Comparing an optional with `none` stays legal as a `bool` test (`if b == none { spawn … }`); it unwraps nothing. Why: one way to unwrap, the form an author (often an AI) should reach for every time, and the elaborator then needs no flow narrowing (most of leaf `hNndjM`). Ben: "I don't want `b != none` to be idiomatic", then "Yes, let's stop narrowing. I never liked that `b != none` was enough to unwrap." Existing programs, tests and design blocks that narrow by comparison are rewritten to `if let`/`guard let`.
+
+## Seventy-seventh round: an actor too big for a cycle's room (2026-11-13, thirty-ninth session)
+
+1. **D-CYCLE-ACTOR-TOO-BIG is an error.** In a scene with `sprites cycle keep …`, an actor kind whose sprite needs more objects than the kept kinds leave of the 40 can never be drawn: `actor Boss (8 objects) can never be drawn in scene Stage: kept kinds take 36 of 40`, remedy `keep fewer kinds, or shrink the sprite` (agent shmup1's proposal, leaf `y10gH7`; 04 §7 had named the case with no code). Ben: "Yes, I suppose that's an error".

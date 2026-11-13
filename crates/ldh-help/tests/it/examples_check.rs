@@ -135,6 +135,6 @@ fn every_code_page_example_gives_its_code_or_checks_clean() {
             }
         }
     }
-    assert_eq!(with_examples, 42, "the code pages with written examples");
+    assert_eq!(with_examples, 43, "the code pages with written examples");
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
