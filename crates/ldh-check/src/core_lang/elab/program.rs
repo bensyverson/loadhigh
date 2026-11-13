@@ -41,6 +41,7 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, old_clean: bool)
     elab.old_clean = old_clean;
     elab.core = Some(&core);
     elab.infer_events();
+    elab.second_manifests(&core);
     let (mut prog, mut gaps) =
         super::program_decls::skeleton(&decls, &core, &elab.events, &elab.untyped_events);
     gaps.extend(super::program_facts::fill(files, &decls, &mut prog));

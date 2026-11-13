@@ -3,14 +3,23 @@
 //! checker validated it (items.rs: D-UNKNOWN-TARGET, D-SRAM-SIZE). A
 //! setting no part designs (spike s4's `type_ticks`, gap G33) or a value
 //! the typed field cannot hold is a gap.
+//!
+//! A game has one manifest (rulings ▸ Sixty-sixth round 1; 07 ▸ `--target
+//! T`, Revision 29): each `game` after the program's first, in source order
+//! (files in order, each top to bottom), whatever its name, is
+//! D-MEMBER-TWICE at its keyword, naming the first's line; the first is the
+//! program's, as check_sources.rs reads the first's target.
 
-use ldh_ir::ast::{AssetKind, Game, Origin, Program};
-use ldh_syntax::ast::{Item, Node};
+use ldh_diag::Code;
+use ldh_ir::ast::{AssetKind, Game, Origin, Program, Span};
+use ldh_syntax::ast::{Item, ItemKind, Node};
 
-use super::Decls;
+use super::super::stmt::Program as Core;
+use super::{Decls, Elab};
 use crate::check_sources::{DEFAULT_TARGET, field_names, field_value};
 
-/// Fills `prog.game` from manifest `item`, named `name`; the gap, if one.
+/// Fills `prog.game` from manifest `item`, named `name`, unless an earlier
+/// manifest filled it; the gap, if one.
 pub(super) fn game(
     decls: &Decls<'_, '_>,
     item: &Item<'_>,
@@ -18,6 +27,9 @@ pub(super) fn game(
     name: &str,
     prog: &mut Program,
 ) -> Option<String> {
+    if prog.game.is_some() {
+        return None;
+    }
     let text = |field: &str| field_value(item, field).map(|v: Node<'_>| v.text().trim().to_owned());
     let int = |field: &str| -> Result<Option<u32>, String> {
         match text(field) {
@@ -60,4 +72,57 @@ pub(super) fn game(
         font,
     });
     None
+}
+
+impl Elab<'_, '_> {
+    /// D-MEMBER-TWICE at the keyword of each `game` manifest of `core`
+    /// after the first, naming the first's line.
+    pub(super) fn second_manifests(&mut self, core: &Core<'_>) {
+        let mut first: Option<ldh_diag::Span> = None;
+        for (fi, items) in core.files.iter().enumerate() {
+            for item in items.iter().filter(|i| i.kind == ItemKind::Game) {
+                let here = self.span(fi as u32, self.keyword(fi, item.origin, item.name));
+                let Some(there) = &first else {
+                    first = Some(here);
+                    continue;
+                };
+                let tail = format!(
+                    "; it is declared at {}, and again here",
+                    crate::imports::place(&here, there)
+                );
+                let mut d = ldh_diag::Diagnostic::from_catalog(
+                    Code::MemberTwice,
+                    here,
+                    &[("member", "game"), ("owner", "the program")],
+                )
+                .expect("08's template for D-MEMBER-TWICE")
+                .with_remedy("delete one: a game has one manifest");
+                d.message.push_str(&tail);
+                self.report(d);
+            }
+        }
+    }
+
+    /// The span of the `game` keyword of the manifest at `origin` in file
+    /// `file`, named `name`: the last `game` before its name, so a doc
+    /// comment that says "game" is passed over.
+    fn keyword(
+        &self,
+        file: usize,
+        origin: Origin,
+        name: Option<super::super::tree::Ident<'_>>,
+    ) -> Span {
+        let src = self.files[file].source();
+        let (start, end) = (origin.span.start, origin.span.end);
+        let before = name.map_or(end, |n| n.span.start);
+        src.get(start as usize..before as usize)
+            .and_then(|s| s.rfind("game"))
+            .map_or(origin.span, |at| {
+                let at = start + at as u32;
+                Span {
+                    start: at,
+                    end: at + 4,
+                }
+            })
+    }
 }

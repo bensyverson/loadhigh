@@ -1,11 +1,15 @@
-//! Event payloads the inference cannot type (rulings ▸ Sixty-fifth round 2;
-//! 04:30, Revision 108): a payload no `emit` outside a relay cycle types,
-//! and one a relay builds from its own binder (`on A(a) { emit A([a, a]) }`,
-//! which infer_events.rs's cap stops), are D-ANNOTATION-NEEDED once at the
+//! Event payloads the inference cannot type (rulings ▸ Sixty-fifth round 2,
+//! Sixty-sixth round 2; 04:30, Revisions 108 and 109): a payload no `emit`
+//! outside a relay cycle types, one relayed only from a handler of an event
+//! no `emit` names (`on X(x) { emit B(x) }`, which never runs), and one a
+//! relay builds from its own binder (`on A(a) { emit A([a, a]) }`, which
+//! infer_event_types.rs's cap stops), are D-ANNOTATION-NEEDED once at the
 //! event, at its earliest `emit` in source order, as a literal-only local no
-//! use types is at its declaration. Nothing else is said of them: their
-//! binders read Unknown and their `emit`s check no value, each already
-//! reported.
+//! use types is at its declaration. Events stay undeclared, so the remedy
+//! casts a value at an `emit`, except for the self-building relay, where no
+//! cast helps and the remedy says to restructure the relay. Nothing else is
+//! said of them: their binders read Unknown and their `emit`s check no
+//! value, each already reported.
 
 use std::collections::{HashMap, HashSet};
 
@@ -14,7 +18,7 @@ use ldh_ir::ast::Origin;
 
 use super::super::stmt::{Block, ItemBody, Program, StmtKind};
 use super::super::tree::Ident;
-use super::infer_events::Rank;
+use super::infer_event_types::Rank;
 use super::walk::{Seen, walk};
 use super::{Elab, Reported};
 
@@ -26,9 +30,20 @@ struct Emit {
     values: Vec<String>,
 }
 
+/// Why an event's payload has no type.
+enum Untyped {
+    /// Only relay cycles reach it, or relays out of one.
+    Cycle,
+    /// Only handlers of this event, which no `emit` names, emit it.
+    FromUnnamed(String),
+    /// The `emit` here builds it from its own binder (the cap stopped it).
+    SelfBuilt(Rank),
+}
+
 impl<'a> Elab<'a, '_> {
     /// Reports each event whose payload the inference left untyped where
-    /// only relay cycles reach it, or stopped at the cap (`capped`: the
+    /// only relay cycles, or handlers of events no `emit` names, reach it,
+    /// or stopped at the cap (`capped`: the
     /// position and the `emit` the cap refused), and notes it in
     /// [`Elab::untyped_events`]. `emitted_in` gives, per event, the event
     /// each body emitting it binds (None for a body binding none).
@@ -44,9 +59,10 @@ impl<'a> Elab<'a, '_> {
             .filter(|(e, p)| capped.contains_key(*e) || p.iter().any(Option::is_none))
             .map(|(e, _)| e.clone())
             .collect();
-        // An untyped payload is the language's open question only where
-        // every body emitting it is a handler of another such event: an
-        // `emit` anywhere else that typed nothing was refused already.
+        // An untyped payload needs a written type only where every body
+        // emitting it is a handler of another such event, or of an event
+        // no `emit` names: an `emit` anywhere else that typed nothing was
+        // refused already.
         // A worklist over the relays, each followed once: an event leaves
         // the set when a body emitting it is no handler of an event still
         // in it (or no body emits it), and the events relayed from it are
@@ -61,6 +77,9 @@ impl<'a> Elab<'a, '_> {
                     Some(b) if needy.contains(b) => {
                         relayed_into.entry(b.as_str()).or_default().push(e.as_str());
                     }
+                    // Its handler never runs, and its binders type nothing
+                    // (leaf 3771tG).
+                    Some(b) if !emitted_in.contains_key(b) => {}
                     _ => outside = true,
                 }
             }
@@ -87,6 +106,7 @@ impl<'a> Elab<'a, '_> {
             return;
         }
         let emits = self.emits_of(core, &needy);
+        let roots = unnamed_roots(&needy, emitted_in);
         let mut names: Vec<String> = needy.into_iter().collect();
         names.sort();
         for e in names {
@@ -101,22 +121,22 @@ impl<'a> Elab<'a, '_> {
                 *slot = None;
             }
             if let Some(list) = emits.get(&e) {
-                self.untyped_payload(&e, position, list, capped.get(&e).map(|c| c.1));
+                let why = match capped.get(&e) {
+                    Some(&(_, rank)) => Untyped::SelfBuilt(rank),
+                    None => roots
+                        .get(&e)
+                        .cloned()
+                        .map_or(Untyped::Cycle, Untyped::FromUnnamed),
+                };
+                self.untyped_payload(&e, position, list, why);
             }
             self.untyped_events.insert(e);
         }
     }
 
     /// D-ANNOTATION-NEEDED at event `event`'s earliest `emit` (of `emits`,
-    /// in source order), for its value at `position`; `capped` is the
-    /// `emit` that builds the value from its own binder, if that is why.
-    fn untyped_payload(
-        &mut self,
-        event: &str,
-        position: usize,
-        emits: &[Emit],
-        capped: Option<Rank>,
-    ) {
+    /// in source order), for its value at `position`, worded by `why`.
+    fn untyped_payload(&mut self, event: &str, position: usize, emits: &[Emit], why: Untyped) {
         let Some(first) = emits.first() else { return };
         let count = first.values.len();
         let value = if count > 1 {
@@ -124,20 +144,33 @@ impl<'a> Elab<'a, '_> {
         } else {
             "its value".to_owned()
         };
-        let why = match capped {
-            Some(rank) => {
-                let (f, at) = rank;
+        let (why, remedy) = match why {
+            Untyped::SelfBuilt((f, at)) => {
                 let line = self.files[f as usize].span(at as usize, at as usize).line;
-                format!(
-                    "the emit at :{line} builds {value} from its own binder, so no one type holds it"
+                // No cast helps: the relay gives a new type each time
+                // around (rulings ▸ Sixty-sixth round 2).
+                (
+                    format!(
+                        "the emit at :{line} builds {value} from its own binder, so no one type holds it"
+                    ),
+                    Some(format!(
+                        "restructure the relay at :{line} so each emit of {event} passes one type"
+                    )),
                 )
             }
-            None => format!("no emit outside a relay cycle gives {value} a type"),
+            Untyped::FromUnnamed(source) => (
+                format!("{value} is relayed from {source}, which no emit names"),
+                None,
+            ),
+            Untyped::Cycle => (
+                format!("no emit outside a relay cycle gives {value} a type"),
+                None,
+            ),
         };
-        // The example casts the value of an `emit` the cap did not stop.
+        // Events stay undeclared: a cast at an `emit` writes the type.
         let shown = emits
             .iter()
-            .find(|m| Some(m.rank) != capped && m.values.len() == count)
+            .find(|m| m.values.len() == count)
             .unwrap_or(first);
         let values: Vec<String> = shown
             .values
@@ -152,11 +185,14 @@ impl<'a> Elab<'a, '_> {
             })
             .collect();
         let example = format!("emit {event}({})", values.join(", "));
-        let d = self.catalog(
+        let mut d = self.catalog(
             Code::AnnotationNeeded,
             first.at,
             &[("name", event), ("why", &why), ("example", &example)],
         );
+        if let Some(remedy) = remedy {
+            d = d.with_remedy(remedy);
+        }
         self.report(d);
     }
 
@@ -225,4 +261,59 @@ impl<'a> Elab<'a, '_> {
         }
         Reported::issued()
     }
+}
+
+/// Per event of `needy` fed only through relays from handlers of events no
+/// `emit` names, with no relay cycle on the way, the first such event at
+/// the chain's root (its first body's source, followed back). An event a
+/// cycle reaches has none. Linear in the relays: each event resolves once,
+/// when the last of its relaying events has (a topological order, so a
+/// cycle's events never resolve).
+fn unnamed_roots(
+    needy: &HashSet<String>,
+    emitted_in: &HashMap<String, Vec<Option<String>>>,
+) -> HashMap<String, String> {
+    let mut roots: HashMap<String, String> = HashMap::new();
+    let mut waiting: HashMap<&str, usize> = HashMap::new();
+    let mut relayed_into: HashMap<&str, Vec<&str>> = HashMap::new();
+    let mut queue: Vec<&str> = Vec::new();
+    for e in needy {
+        let bs = emitted_in.get(e).map_or(&[][..], Vec::as_slice);
+        let mut n = 0;
+        for b in bs.iter().flatten() {
+            if needy.contains(b) {
+                relayed_into.entry(b.as_str()).or_default().push(e.as_str());
+                n += 1;
+            }
+        }
+        if n == 0 && !bs.is_empty() {
+            queue.push(e.as_str());
+        }
+        waiting.insert(e.as_str(), n);
+    }
+    while let Some(e) = queue.pop() {
+        // Every relaying event has resolved; each other body must be a
+        // handler of an event no `emit` names (a capped event's own
+        // script, say, is not). The first body's source names the root.
+        let bs = emitted_in.get(e).map_or(&[][..], Vec::as_slice);
+        let source = |b: &Option<String>| match b {
+            Some(b) if needy.contains(b) => roots.get(b).cloned(),
+            Some(b) if !emitted_in.contains_key(b) => Some(b.clone()),
+            _ => None,
+        };
+        let sources: Option<Vec<String>> = bs.iter().map(source).collect();
+        let Some(root) = sources.and_then(|s| s.into_iter().next()) else {
+            continue;
+        };
+        roots.insert(e.to_owned(), root);
+        for d in relayed_into.get(e).into_iter().flatten() {
+            if let Some(n) = waiting.get_mut(d) {
+                *n -= 1;
+                if *n == 0 {
+                    queue.push(d);
+                }
+            }
+        }
+    }
+    roots
 }

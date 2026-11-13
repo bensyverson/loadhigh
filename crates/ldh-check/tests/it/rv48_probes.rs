@@ -208,9 +208,11 @@ fn rv65_a_payload_an_unknown_name_leaves_untyped_needs_no_annotation() {
 }
 
 /// A relay that builds its payload's type from its own binder has no fixed
-/// point (the worklist's cap ends it, infer_events.rs ▸ record): rulings ▸
+/// point (the worklist's cap ends it, infer_event_types.rs ▸ record): rulings ▸
 /// Sixty-fifth round 2 makes it D-ANNOTATION-NEEDED at the event, never a
 /// defect and never a mismatch against a type the cap happened to stop at.
+/// No cast helps it, so its remedy says to restructure the relay (rulings
+/// ▸ Sixty-sixth round 2; it suggested `emit A(1 as T)`).
 #[test]
 fn rv65_a_relay_that_builds_its_payload_from_its_own_binder_needs_an_annotation() {
     let src = "scene S {\n  on A(a) {\n    yield\n    emit A([a, a])\n  }\n  emit A(1)\n  loop { yield }\n}";
@@ -226,14 +228,17 @@ fn rv65_a_relay_that_builds_its_payload_from_its_own_binder_needs_an_annotation(
         d.contains("the emit at :") && d.contains("builds its value from its own"),
         "{d}"
     );
-    assert!(d.ends_with("| write the type: emit A(1 as T)"), "{d}");
+    assert!(
+        d.ends_with("| restructure the relay at :8 so each emit of A passes one type"),
+        "{d}"
+    );
 }
 
 /// A re-run `emit` now replaces its own record (F1), so the worklist's end
 /// no longer follows from a position's `emit` only moving earlier: a relay
 /// that builds a new type from its own binder each time around a cycle
 /// has no fixed point, and the cap on the changes an `emit` makes at its
-/// own rank ends it (infer_events.rs ▸ EventTypes::record). Each body here
+/// own rank ends it (infer_event_types.rs ▸ EventTypes::record). Each body here
 /// must finish, refused or not; none may pass silently with a defect.
 #[test]
 fn rv48_a_relay_that_builds_a_type_from_its_own_binder_ends() {

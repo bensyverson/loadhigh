@@ -8,7 +8,7 @@
 use ldh_ir::ast::{Expr as Typed, Origin, Type};
 
 use super::super::tree::Arg;
-use super::infer_events::{EmitLines, Rank};
+use super::infer_event_types::{EmitLines, Rank};
 use super::stmts::parser;
 use super::{Elab, Lit, Reported, Site, Want};
 
