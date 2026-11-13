@@ -101,10 +101,12 @@ fn none_beside_a_value_is_refused_alike_in_both_checkers() {
              | write a bool here; none is no bool"
                 .to_owned(),
         ),
+        // 08's "convert it (as)" was the remedy here until review rv63 F6:
+        // no `as` turns none into a count either.
         (
             "n = n << none",
             "D-TYPE-MISMATCH expected an unsigned integer in count of <<, found none (none) \
-             | convert it (as), or change the declaration"
+             | write an unsigned integer here; none is no number"
                 .to_owned(),
         ),
         (
@@ -144,6 +146,108 @@ fn none_beside_an_optional_still_compares() {
         assert_eq!(today(&src), Vec::<String>::new(), "today: {stmt}");
         assert_eq!(core(&src), Vec::<String>::new(), "core: {stmt}");
     }
+}
+
+/// Review rv63 F4 to F7: `none` beside a value with no none, a literal or
+/// another `none`, on a shift's either side, among an `if`'s literal
+/// values, and as a `??` default, worded alike in both checkers.
+#[test]
+fn none_where_no_optional_meets_it_has_one_set_of_words() {
+    let head = "actor Rock 8x8 {\n  hp: u8 = 1\n}\nvar r: Rock? = none\n";
+    let mismatch = |want: &str, place: &str, remedy: &str| {
+        format!("D-TYPE-MISMATCH expected {want} in {place}, found none (none) | {remedy}")
+    };
+    let number =
+        |place: &str| mismatch("a number", place, "write a number here; none is no number");
+    let integer = |place: &str| {
+        mismatch(
+            "an integer",
+            place,
+            "write an integer here; none is no number",
+        )
+    };
+    let count = |op: &str| {
+        mismatch(
+            "an unsigned integer",
+            &format!("count of {op}"),
+            "write an unsigned integer here; none is no number",
+        )
+    };
+    let typed = |t: &str, place: &str| {
+        mismatch(
+            t,
+            place,
+            &format!("write a value of {t}, or change the declaration"),
+        )
+    };
+    let logic = mismatch(
+        "bool",
+        "operand of &&",
+        "write a bool here; none is no bool",
+    );
+    let nones = mismatch(
+        "an optional",
+        "a comparison with none",
+        "compare an optional with none; two nones are always equal",
+    );
+    let stored = |name: &str| {
+        format!(
+            "D-OPTIONAL-RESULT r?.hp ?? none may be none, so it cannot be stored in {name} \
+             | give a default: r?.hp ?? none ?? 0, or unwrap it: if let v = r?.hp ?? none {{ … }}"
+        )
+    };
+    let cases: Vec<(&str, Vec<String>)> = vec![
+        // Beside a literal, which has no type of its own (F6).
+        ("n = 3 + none", vec![number("operand of +")]),
+        ("b = 3 == none", vec![number("a comparison with 3")]),
+        ("b = -1 == none", vec![number("a comparison with -1")]),
+        ("n = 1.5 + none", vec![number("operand of +")]),
+        ("n = 3 & none", vec![integer("operand of &")]),
+        (
+            "n = none + (if b { 1 } else { 2 })",
+            vec![number("operand of +")],
+        ),
+        // Beside none (F5): once, the right side of a comparison.
+        ("n = none + none", vec![number("operand of +")]),
+        ("b = none == none", vec![nones.clone()]),
+        ("b = none != none", vec![nones.clone()]),
+        ("b = none && none", vec![logic.clone(), logic.clone()]),
+        // A shift's value and count (F5, F6).
+        ("n = none << n", vec![integer("operand of <<")]),
+        ("n = none >> n", vec![integer("operand of >>")]),
+        ("n = none << none", vec![integer("operand of <<")]),
+        ("n = 2 << none", vec![count("<<")]),
+        ("n <<= none", vec![count("<<=")]),
+        // Beside a value with no none (F4): one error, the union's too.
+        ("b = b == none", vec![typed("bool", "a comparison with b")]),
+        ("b = none != b", vec![typed("bool", "a comparison with b")]),
+        // Each none among an `if`'s literal values (F7), as each literal
+        // out of range among them is.
+        (
+            "n = n + (if b { none } else { none })",
+            vec![typed("u8", "operand of +"), typed("u8", "operand of +")],
+        ),
+        (
+            "b = n == (if b { none } else { 1 })",
+            vec![typed("u8", "a comparison with n")],
+        ),
+        (
+            "n = 3 + (if b { none } else { none })",
+            vec![number("operand of +"), number("operand of +")],
+        ),
+        // A `??` whose default is none is an optional value (F7).
+        ("n = r?.hp ?? none", vec![stored("n")]),
+        ("let x = r?.hp ?? none", vec![stored("x")]),
+    ];
+    let mut differ = Vec::new();
+    for (stmt, want) in &cases {
+        let src = format!("{head}{DECLS}proc q() {{\n  {stmt}\n}}\n");
+        let (t, c) = (today(&src), core(&src));
+        if t != *want || c != *want {
+            differ.push(format!("{stmt}\n  today: {t:?}\n  core:  {c:?}"));
+        }
+    }
+    assert!(differ.is_empty(), "{}", differ.join("\n"));
 }
 
 #[test]

@@ -324,7 +324,7 @@ impl<'a> Checker<'a, '_> {
                     let what = "the default of";
                     self.check_value(&inner, &fallback, rhs, what, lhs_text, c.0);
                 }
-                if matches!(r, Ty::Optional(_)) {
+                if optional_default(&r, rhs) {
                     Ty::Optional(inner)
                 } else {
                     *inner
@@ -364,6 +364,13 @@ impl<'a> Checker<'a, '_> {
             |s, e| self.parse.span(s, e),
         )
     }
+}
+
+/// Whether `a ?? d`'s default `d`, of type `r`, is optional, so the whole
+/// is: an optional, or `none` itself, which types Unknown here (review
+/// rv63 F7: `n = h?.hp ?? none` stored what may be none).
+fn optional_default(r: &Ty, d: Expr<'_>) -> bool {
+    matches!(r, Ty::Optional(_)) || crate::mismatch::is_none(crate::operand_ifs::unparen(d))
 }
 
 /// `d`, a D-NEVER-NONE at the `?.` at `start..end` of `source`, with the

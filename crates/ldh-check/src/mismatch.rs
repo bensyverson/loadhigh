@@ -200,8 +200,9 @@ impl<'a> Checker<'a, '_> {
     /// compound assignment `op` (written `op_text`, `+=`) to a place of
     /// type `target` that is not optional (review rv60 F3): `x op= none` is
     /// `x = x op none`, so the operand is expected as `x`'s type, a scaled
-    /// vector's component, or a shift's unsigned count, worded as the
-    /// elaborator words the operand. True when reported.
+    /// vector's component, or a shift's unsigned count (with
+    /// none_operand.rs's remedy: no `as` makes `none` a count), worded as
+    /// the elaborator words the operand. True when reported.
     #[inline(never)]
     pub fn compound_none(
         &mut self,
@@ -215,17 +216,19 @@ impl<'a> Checker<'a, '_> {
         if matches!(op, BinOp::Shl | BinOp::Shr) {
             let (start, end) = value.syntax().range();
             let place = format!("count of {op_text}");
-            let d = self.diagnostic(
-                Code::TypeMismatch,
-                start,
-                end,
-                &[
-                    ("want", "an unsigned integer"),
-                    ("place", &place),
-                    ("got", "none"),
-                    ("expr", "none"),
-                ],
-            );
+            let d = self
+                .diagnostic(
+                    Code::TypeMismatch,
+                    start,
+                    end,
+                    &[
+                        ("want", "an unsigned integer"),
+                        ("place", &place),
+                        ("got", "none"),
+                        ("expr", "none"),
+                    ],
+                )
+                .with_remedy(crate::none_operand::NONE_AS_COUNT);
             crate::shadow::judge_site(&mut self.out.diags, d);
             return true;
         }

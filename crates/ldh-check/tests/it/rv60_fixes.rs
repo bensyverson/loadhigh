@@ -99,10 +99,13 @@ fn none_scaling_a_vector_is_refused_as_its_component() {
 
 #[test]
 fn none_as_a_shift_count_is_refused() {
+    // The remedy was 08's "convert it (as), or change the declaration"
+    // until review rv63 F6: no `as` turns none into a count, so it is the
+    // plain shift's (`n << none`) followable remedy now.
     both(
         &compound("var x: u8 = 0", "x <<= none"),
         "D-TYPE-MISMATCH expected an unsigned integer in count of <<=, found none (none) \
-         | convert it (as), or change the declaration",
+         | write an unsigned integer here; none is no number",
     );
 }
 

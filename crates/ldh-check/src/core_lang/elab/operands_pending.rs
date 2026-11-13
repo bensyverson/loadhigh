@@ -30,10 +30,9 @@ impl<'a, 's> Elab<'a, 's> {
     /// literals: each value folded with the other side.
     #[inline(never)]
     pub(super) fn fold_pending(&mut self, at: &At, l: Val, r: Val) -> Val {
-        // `none` has no default to fold with: it is refused once, as alone.
+        // `none` has no default to fold with (operands_none.rs).
         if holds_none(&l) || holds_none(&r) {
-            let (l, r) = (self.settle(l), self.settle(r));
-            return self.arith(at, l, r);
+            return self.none_pending(at, l, r);
         }
         // Past the limit, integers fold into a value set, value by value
         // still (operands_set.rs); a fixed-point or saturating fold keeps

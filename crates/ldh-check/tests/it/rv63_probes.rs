@@ -307,7 +307,6 @@ fn none_differences(stmts: &[&str]) -> Vec<String> {
 /// program never declared and cannot be followed for a `bool`. Beside a
 /// union today's checker also gives D-UNION-EQUALITY, two errors to one.
 #[test]
-#[ignore = "rv63 F4: none compared with a non-number differs between the checkers, and the elaborator's remedy cannot be followed"]
 fn rv63_f4_none_beside_a_non_number_is_refused_alike() {
     let out = none_differences(&[
         "b = b == none",
@@ -350,7 +349,6 @@ const NONE_HEAD: &str = "var n: u8 = 0\nvar b: bool = false\n";
 /// literal's type: (none as fx) << n", which describes no literal here and
 /// gives a remedy that is itself refused.
 #[test]
-#[ignore = "rv63 F5: `none << n` and `none == none` are accepted by today's checker; the elaborator calls none a fixed-point literal"]
 fn rv63_f5_none_shifted_or_beside_none_is_refused_in_both_with_true_words() {
     let mut bad = Vec::new();
     for stmt in [
@@ -377,7 +375,6 @@ fn rv63_f5_none_shifted_or_beside_none_is_refused_in_both_with_true_words() {
 /// (as), or change the declaration", which cannot be followed for the same
 /// reason 73dc449 gave `&&` its own: no `as` turns `none` into a number.
 #[test]
-#[ignore = "rv63 F6: none beside a literal names the literal as a type and differs between checkers; n << none's remedy cannot be followed"]
 fn rv63_f6_none_beside_a_literal_or_as_a_count_has_followable_words() {
     let mut bad = Vec::new();
     for stmt in ["n = 3 + none", "b = 3 == none", "b = -1 == none"] {
@@ -405,7 +402,6 @@ fn rv63_f6_none_beside_a_literal_or_as_a_count_has_followable_words() {
 /// gives nothing. `n = h?.hp ?? none` likewise: the elaborator gives
 /// D-OPTIONAL-RESULT, today's checker nothing.
 #[test]
-#[ignore = "rv63 F7: none through an if operand, or as a ?? default stored in a u8, is accepted by today's checker"]
 fn rv63_f7_none_through_an_if_or_a_default_is_refused_in_today() {
     let head = "actor Rock 8x8 {\n  hp: u8 = 1\n}\nvar n: u8 = 0\nvar b: bool = false\nvar h: Rock? = none\n";
     let mut bad = Vec::new();

@@ -431,6 +431,13 @@ fn link(v: Val) -> Val {
 }
 
 impl Elab<'_, '_> {
+    /// Whether `e`, stored with no expected type, may carry a chain's
+    /// optional value: it stands in a chain, or is a `??`, optional where
+    /// its default is (`h?.hp ?? none`; review rv63 F7).
+    pub(super) fn stored_chain(&self, e: &Expr<'_>) -> bool {
+        self.in_chain(e) || matches!(e.kind, ExprKind::Coalesce(..))
+    }
+
     /// Whether `e` stands in a chain: a `?.` link, or a member or index of
     /// one (optional_chain.rs ▸ in_chain). Parentheses end a chain (03 ▸
     /// Optional references, Revision 83: `(b?.xs)[0]` reads through what

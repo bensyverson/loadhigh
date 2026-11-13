@@ -75,6 +75,14 @@ impl<'a> Checker<'a, '_> {
         sides: [(Option<Expr<'a>>, &Ty); 2],
     ) -> bool {
         let [(subject, subject_ty), (other, other_ty)] = sides;
+        // A union beside `none` is none_operand.rs's one D-TYPE-MISMATCH
+        // (review rv63 F4: two errors for one mistake).
+        let none = |e: Option<Expr<'a>>| {
+            e.is_some_and(|e| crate::mismatch::is_none(crate::operand_ifs::unparen(e)))
+        };
+        if none(subject) || none(other) {
+            return false;
+        }
         let u = match (subject_ty, other_ty) {
             (Ty::Union(u), _) | (_, Ty::Union(u)) => u.as_str(),
             _ => return false,

@@ -16,15 +16,9 @@ impl<'a> Elab<'a, '_> {
     #[inline(never)]
     pub(super) fn fold(&mut self, at: &At, (a, ao): (Lit, Origin), (b, bo): (Lit, Origin)) -> Val {
         let lit = |lit, origin| Val::Lit { lit, origin };
+        // `none` has no default: refused once for the pair (operands_none.rs).
         if a == Lit::None || b == Lit::None {
-            // Each its default, the first refusal standing for the pair:
-            // `none == none` is refused once.
-            let l = self.settle(lit(a, ao));
-            if let Val::Unknown { why, .. } = l {
-                return Val::unknown(at.whole, why);
-            }
-            let r = self.settle(lit(b, bo));
-            return self.arith(at, l, r);
+            return self.fold_none(at, (a, ao), (b, bo));
         }
         if let (Some(x), Some(y)) = (a.int(), b.int()) {
             return self.fold_ints(at, x, y);

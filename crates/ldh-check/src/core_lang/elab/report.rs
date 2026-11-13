@@ -173,6 +173,10 @@ impl<'a> Elab<'a, '_> {
         if *got == Work::NoneLit && crate::none_operand::logic_operand(&site.place) {
             return self.report(d.with_remedy(crate::none_operand::NONE_IN_LOGIC));
         }
+        // Nor does any make it a shift's count (review rv63 F6).
+        if *got == Work::NoneLit && crate::none_operand::shift_count(&site.place) {
+            return self.report(d.with_remedy(crate::none_operand::NONE_AS_COUNT));
+        }
         let d = match repair {
             Repair::Convert => d,
             Repair::WriteValue => d.with_remedy(format!(

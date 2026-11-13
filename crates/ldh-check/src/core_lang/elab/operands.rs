@@ -308,6 +308,8 @@ impl<'a> Elab<'a, '_> {
             // `none` is an optional's own value; a number its value's.
             Type::Optional(_) if at.equality() && none => Some(partner.ty.clone()),
             Type::Optional(inner) if at.equality() && number(inner) => Some((**inner).clone()),
+            // Beside any other value, as operands_none.rs says (rv63 F4).
+            t if literals(&v).contains(&Lit::None) => super::operands_none::none_partner(t),
             _ => None,
         };
         // A fixed-point literal beside an integer is D-MIXED-TYPES, as a

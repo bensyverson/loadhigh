@@ -24,6 +24,14 @@ impl<'a> Elab<'a, '_> {
         if let Some(why) = unknown(&l, &r) {
             return Val::unknown(at.whole, why);
         }
+        // `none` is no value to shift, and no fixed-point literal.
+        if let Val::Lit {
+            lit: Lit::None,
+            origin,
+        } = l
+        {
+            return self.shifted_none(at, origin);
+        }
         let shl = at.op == SOp::Shl;
         // A constant count keeps a literal's shift exact (04 §6 ▸ Shifts,
         // Revision 77): a typed one is its value here.
