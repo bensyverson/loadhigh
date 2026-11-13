@@ -4,13 +4,13 @@ use ldh_tables::Value;
 
 use super::Printer;
 use super::words::{button, conversion_word};
-use crate::ast::expr::{
-    Arg, Axis, ButtonSet, Call, Callee, DefaultOf, Expr, ExprKind, FadeDirection, MenuOption,
-    MenuSource, Operands, Spawn, Speed, TemplatePart, UnaryOp, Vector, Wait,
-};
 use crate::ast::place::{Place, PlaceBase, PlaceSeg};
 use crate::ast::stmt::{Pattern, PatternKind};
 use crate::ast::ty::Type;
+use crate::ast::{
+    Arg, Axis, ButtonSet, Call, Callee, DefaultOf, Expr, ExprKind, FadeDirection, MenuOption,
+    MenuSource, Operands, Spawn, Speed, TemplatePart, UnaryOp, Vector, Wait,
+};
 
 /// A constant: `3u8`, `-1i8`, `true`, `1.5fx`. Fixed point prints its
 /// exact decimal, which eight digits always hold (1/256 = 0.00390625).
@@ -36,6 +36,20 @@ fn list(items: impl IntoIterator<Item = String>) -> String {
 }
 
 impl Printer<'_> {
+    /// `hero.idle`: member `i` of asset `a`, a frame or tile kind, or an
+    /// animation when `anim`. Out of line: `write_expr` recurses once per
+    /// nesting level, so its arms stay small.
+    #[inline(never)]
+    fn asset_member(&self, a: crate::ast::AssetId, i: usize, anim: bool) -> String {
+        let names = self
+            .program
+            .assets
+            .get(a.index())
+            .map(|d| if anim { &d.anims } else { &d.members });
+        let member = names.map_or_else(|| format!("?{i}"), |n| super::nth(n, i, |m| m));
+        format!("{}.{member}", self.asset(a.index()))
+    }
+
     pub(super) fn write_expr(&self, e: &Expr) -> String {
         match &e.kind {
             ExprKind::Const(v) => constant(*v),
@@ -68,6 +82,15 @@ impl Printer<'_> {
                     .unwrap_or_else(|| format!("?{}", r.0));
                 format!("{}.{row}", self.name(&crate::ast::Name::Table(*t)))
             }
+            ExprKind::Frame {
+                sprite: a,
+                frame: i,
+            }
+            | ExprKind::TileKind { set: a, kind: i } => {
+                self.asset_member(*a, usize::from(*i), false)
+            }
+            ExprKind::Anim { sprite, anim } => self.asset_member(*sprite, anim.index(), true),
+            ExprKind::Frames(a) => format!("{}.frames", self.asset(a.index())),
             ExprKind::Field { base, field } => {
                 format!("{}.{}", self.write_expr(base), self.field(&base.ty, *field))
             }

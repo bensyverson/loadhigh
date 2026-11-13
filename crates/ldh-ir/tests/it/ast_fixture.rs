@@ -180,7 +180,7 @@ fn asset(
     name: &str,
     kind: AssetKind,
     path: Option<&str>,
-    frames: u16,
+    members: &[&str],
     anims: &[&str],
 ) -> AssetDecl {
     AssetDecl {
@@ -188,7 +188,7 @@ fn asset(
         origin: at(),
         kind,
         path: path.map(str::to_owned),
-        frames,
+        members: members.iter().map(|s| (*s).to_owned()).collect(),
         anims: anims.iter().map(|s| (*s).to_owned()).collect(),
     }
 }
@@ -342,14 +342,14 @@ pub fn program() -> Program {
                 "hero",
                 AssetKind::Sprite,
                 Some("hero.png"),
-                3,
+                &["idle", "run1", "run2"],
                 &["run", "jump"],
             ),
-            asset("boom", AssetKind::Sfx, None, 0, &[]),
-            asset("theme", AssetKind::Song, None, 0, &[]),
-            asset("big", AssetKind::Font, None, 0, &[]),
-            asset("level", AssetKind::Map, None, 0, &[]),
-            asset("arrow", AssetKind::Sprite, None, 0, &[]),
+            asset("boom", AssetKind::Sfx, None, &[], &[]),
+            asset("theme", AssetKind::Song, None, &[], &[]),
+            asset("big", AssetKind::Font, None, &[], &[]),
+            asset("level", AssetKind::Map, None, &[], &[]),
+            asset("arrow", AssetKind::Sprite, None, &[], &[]),
         ],
         callables: vec![
             callable(

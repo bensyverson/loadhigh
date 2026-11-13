@@ -49,6 +49,27 @@ impl<'a> Ids<'a> {
     pub fn names(&self) -> &[&'a str] {
         &self.names
     }
+
+    /// These ids as std module `prefix` (`sound.`) names them from inside:
+    /// each `sound.x` is `x` there, with its id unchanged, and wins over
+    /// another declaration `x` the module cannot see (std_merge.rs).
+    pub fn within(&self, prefix: &str) -> Ids<'a> {
+        let names: Vec<&'a str> = self
+            .names
+            .iter()
+            .map(|n| n.strip_prefix(prefix).unwrap_or(n))
+            .collect();
+        let mut index = HashMap::new();
+        for (i, (n, full)) in names.iter().zip(&self.names).enumerate() {
+            if n.len() != full.len() {
+                index.insert(*n, i as u32);
+            }
+        }
+        for (i, n) in names.iter().enumerate() {
+            index.entry(*n).or_insert(i as u32);
+        }
+        Ids { names, index }
+    }
 }
 
 pub(crate) struct Decls<'a, 's> {
@@ -68,6 +89,10 @@ pub(crate) struct Decls<'a, 's> {
     /// value const_values.rs folds for it: a constant shift count (04 §6
     /// Revision 77). Empty until [`Decls::with_constants`].
     pub constants: HashMap<&'a str, i64>,
+    /// Each sprite's frames and each tileset's kinds, by name in
+    /// declaration order (asset_members.rs). Empty until
+    /// [`Decls::with_assets`].
+    pub members: HashMap<&'a str, Vec<&'a str>>,
 }
 
 impl<'a, 's> Decls<'a, 's> {
@@ -107,6 +132,7 @@ impl<'a, 's> Decls<'a, 's> {
             scenes: Ids::new(syms.scenes.keys().copied()),
             callables: Ids::new(syms.callables.keys().copied()),
             constants: HashMap::new(),
+            members: HashMap::new(),
         }
     }
 

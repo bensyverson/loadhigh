@@ -31,7 +31,7 @@ var grid: Stats[4]
 table kinds: Stats (hp, atk) {
     SLIME: 12u8 5u8
 }
-sprite hero from \"hero.png\" frames 3 anims run, jump
+sprite hero from \"hero.png\" frames idle, run1, run2 anims run, jump
 sfx boom
 song theme
 font big
@@ -295,7 +295,7 @@ rng loose
 table kinds: Stats (hp, atk) {
     SLIME: 12u8 5u8
 }
-sprite hero from \"hero.png\" frames 3 anims run, jump
+sprite hero from \"hero.png\" frames idle, run1, run2 anims run, jump
 sfx boom
 song theme
 font big

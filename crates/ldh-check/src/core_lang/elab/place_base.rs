@@ -1,0 +1,200 @@
+//! A place's base (place.rs ▸ `place`): the name it starts from, resolved
+//! and typed, and the binding a write to it alone would change, which
+//! D-LET-REASSIGNED and D-PARAM-READONLY judge.
+
+use ldh_diag::Code;
+use ldh_ir::ast::{
+    BuiltinValue, LocalSlot, Name, Origin, ParamIx, Place as IrPlace, PlaceBase as IrBase, Type,
+};
+
+use super::super::resolve::Res;
+use super::super::tree::{Place, PlaceBase, Seg};
+use super::work::Upstream;
+use super::{Elab, Reported, Val};
+use crate::symbols::Def;
+
+/// A place's base as resolved, with what judges writing it.
+pub(super) struct Base {
+    pub place: IrPlace,
+    /// The binding a write to it alone (no actor between) would change, as
+    /// D-LET-REASSIGNED or D-PARAM-READONLY name it.
+    pub guard: Guard,
+    /// How many of the place's segments the base took (`Level.won`'s one).
+    pub skip: usize,
+}
+
+#[derive(Clone)]
+pub(super) enum Guard {
+    None,
+    Let(String),
+    Param { name: String, ty: Type },
+}
+
+impl<'a> Elab<'a, '_> {
+    /// D-LET-REASSIGNED or D-PARAM-READONLY where the write lands on a
+    /// `let`, a binder or a read-only parameter.
+    pub(super) fn binding_written(
+        &mut self,
+        at: Origin,
+        guard: &Guard,
+        text: &str,
+    ) -> Result<(), Reported> {
+        match guard {
+            Guard::None => Ok(()),
+            Guard::Let(name) => {
+                let d = self.catalog(Code::LetReassigned, at, &[("name", name)]);
+                Err(self.report(d))
+            }
+            Guard::Param { name, ty } => {
+                let ty = self.decls.name(ty);
+                let callable = self.frame.callable.clone();
+                let d = self.catalog(
+                    Code::ParamReadonly,
+                    at,
+                    &[
+                        ("param", name),
+                        ("callable", &callable),
+                        ("place", text),
+                        ("ty", &ty),
+                    ],
+                );
+                Err(self.report(d))
+            }
+        }
+    }
+
+    /// The place's base, resolved and typed.
+    pub(super) fn place_base(
+        &mut self,
+        p: &Place<'a>,
+        n: usize,
+        write: bool,
+        text: &str,
+    ) -> Result<Base, Reported> {
+        let name = match p.base {
+            PlaceBase::Name(id) => id.text,
+            PlaceBase::Temp(_) => "<temp>",
+            PlaceBase::Missing => return Err(Reported::upstream(Upstream::Parser)),
+        };
+        let Some(&res) = self.names.by_origin.get(&p.origin) else {
+            let Val::Unknown { why, .. } = self.name(name, p.origin) else {
+                unreachable!("an unresolved name is Unknown")
+            };
+            return Err(why);
+        };
+        self.resolved(p.origin, res);
+        let base = |ty: Type, n: Name, guard: Guard| Base {
+            place: IrPlace::base(ty, p.origin, IrBase::Name(n)),
+            guard,
+            skip: 0,
+        };
+        let missing = |e: &mut Self| e.defect(p.origin, format!("no type for {name}"));
+        // A name an `if let` or `guard let` narrowed is its binder, a `let`.
+        if let Some((slot, ty)) = self.narrowed_as(res) {
+            return Ok(base(ty, Name::Local(slot), Guard::Let(name.to_owned())));
+        }
+        let b = match res {
+            Res::Local(s) | Res::Temp(s) => {
+                let Some(ty) = self.frame.locals.get(&s).cloned() else {
+                    return Err(self.literal_poisoned(res).unwrap_or_else(|| missing(self)));
+                };
+                let guard = if self.frame.fixed.contains(&s) {
+                    Guard::Let(name.to_owned())
+                } else {
+                    Guard::None
+                };
+                base(ty, Name::Local(LocalSlot(s.0)), guard)
+            }
+            Res::Param(i) => {
+                let Some(ty) = self.frame.params.get(i as usize).cloned() else {
+                    return Err(missing(self));
+                };
+                let inout = self
+                    .frame
+                    .param_names
+                    .get(i as usize)
+                    .is_some_and(|(_, inout)| *inout);
+                let guard = if inout {
+                    Guard::None
+                } else {
+                    Guard::Param {
+                        name: name.to_owned(),
+                        ty: ty.clone(),
+                    }
+                };
+                base(ty, Name::Param(ParamIx(i)), guard)
+            }
+            Res::Item(Def::Var) | Res::Item(Def::Const) => {
+                let Some((g, ty)) = self.decls.global(name) else {
+                    return Err(missing(self));
+                };
+                let guard = if res == Res::Item(Def::Const) {
+                    Guard::Let(name.to_owned())
+                } else {
+                    Guard::None
+                };
+                base(ty, Name::Global(g), guard)
+            }
+            Res::Item(Def::Table) if write && n > 0 => {
+                let d = self.catalog(Code::RomWrite, p.origin, &[("place", text)]);
+                return Err(self.report(d));
+            }
+            // `Walker = one`: writing a single kind's slot itself, which no
+            // ruling gives a meaning and today's checker accepts (review
+            // rv46): the checker's fault, never a silent write.
+            Res::Item(Def::Kind) if write && n == 0 => {
+                return Err(self.defect(
+                    p.origin,
+                    format!("not yet elaborated: a write to the single kind {name} itself"),
+                ));
+            }
+            Res::Item(Def::Kind) => {
+                let Some(k) = self.decls.kinds.id(name).map(ldh_ir::ast::KindId) else {
+                    return Err(missing(self));
+                };
+                base(Type::Kind(k), Name::Single(k), Guard::None)
+            }
+            // `Level.won`: the base is the scene's field, its first segment.
+            Res::Item(Def::Scene) if n > 0 => {
+                let Some(Seg::Field(f)) = p.segs.first() else {
+                    return Err(self.defect(p.origin, format!("an index of the scene {name}")));
+                };
+                let at = super::members::ident_origin(p.origin, f.span);
+                let (field, ty) = self.scene_field(name, *f, at)?;
+                Base {
+                    skip: 1,
+                    ..base(ty, field, Guard::None)
+                }
+            }
+            // `bg.pal`: the base is the background's palette.
+            Res::Builtin if name == "bg" && n > 0 => {
+                let Some(Seg::Field(f)) = p.segs.first() else {
+                    return Err(self.defect(p.origin, "an index of bg".to_owned()));
+                };
+                let at = super::members::ident_origin(p.origin, f.span);
+                let (field, ty) = self.bg_field(at, f.text)?;
+                Base {
+                    skip: 1,
+                    ..base(ty, field, Guard::None)
+                }
+            }
+            Res::Builtin if name == "camera" => {
+                base(Type::V2, Name::Builtin(BuiltinValue::Camera), Guard::None)
+            }
+            Res::Builtin if write && n == 0 && crate::builtins::READ_ONLY.contains(&name) => {
+                let d = self.catalog(Code::BuiltinReadonly, p.origin, &[("place", name)]);
+                return Err(self.report(d));
+            }
+            Res::OwnerField | Res::ActorField | Res::SelfActor => {
+                let (n, ty) = self.owner_name(name, res, p.origin)?;
+                base(ty, n, Guard::None)
+            }
+            Res::Unknown => return Err(Reported::upstream(Upstream::Resolver)),
+            _ => {
+                return Err(self.defect(p.origin, format!("not yet elaborated: the place {name}")));
+            }
+        };
+        self.record(p.origin, &super::Work::Known(b.place.ty.clone()));
+        Ok(b)
+    }
+}

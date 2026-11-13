@@ -76,6 +76,16 @@ pub(crate) fn desugar<'a>(
     files: &'a [Parse],
     syms: &Symbols<'a>,
 ) -> (Program<'a>, Vec<Diagnostic>) {
+    desugar_at(files, syms, 0)
+}
+
+/// The Core of `files` as files `first..` of a larger list: a std module's
+/// file, numbered after the program's (std_merge.rs).
+pub(crate) fn desugar_at<'a>(
+    files: &'a [Parse],
+    syms: &Symbols<'a>,
+    first: u32,
+) -> (Program<'a>, Vec<Diagnostic>) {
     let constants = items::constants(files);
     let mut diags = Vec::new();
     let mut program = Program { files: Vec::new() };
@@ -83,7 +93,7 @@ pub(crate) fn desugar<'a>(
         let mut d = Desugarer {
             syms,
             parse,
-            file: FileId(i as u32),
+            file: FileId(first + i as u32),
             label: String::new(),
             owner: OwnerCtx::None,
             scopes: Scopes::default(),

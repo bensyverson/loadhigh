@@ -102,8 +102,12 @@ impl Printer<'_> {
             if let Some(path) = &d.path {
                 text.push_str(&format!(" from {path:?}"));
             }
-            if d.frames != 0 {
-                text.push_str(&format!(" frames {}", d.frames));
+            if !d.members.is_empty() {
+                let word = match d.kind {
+                    crate::ast::AssetKind::Sprite => "frames",
+                    _ => "kinds",
+                };
+                text.push_str(&format!(" {word} {}", d.members.join(", ")));
             }
             if !d.anims.is_empty() {
                 text.push_str(&format!(" anims {}", d.anims.join(", ")));

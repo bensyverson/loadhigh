@@ -1,0 +1,115 @@
+//! A sprite's frames and animations and a tileset's tile kinds as values
+//! (03 ▸ Tile kinds and frames are values typed by their asset):
+//! `hero.idle` is a `Frame(hero)`, `hero.walk` an `Anim(hero)` and
+//! `level_tiles.wall` a `Tile(level_tiles)`, each by its index in its
+//! asset's declaration (`AssetDecl::members`, `anims`). A sprite part
+//! (04 §7 ▸ Sprite parts) is not built here.
+
+use std::collections::HashMap;
+
+use ldh_ir::ast::{AnimIx, AssetId, Expr as Typed, ExprKind as TKind, Origin, Type};
+use ldh_syntax::Parse;
+use ldh_syntax::ast::ItemKind;
+
+use super::super::tree::Ident;
+use super::{Decls, Elab, Val};
+use crate::parts::Look;
+use crate::ty::AssetKind;
+
+impl<'a> Decls<'a, '_> {
+    /// These declarations with `files`' sprites' frames and tilesets'
+    /// kinds.
+    pub fn with_assets(mut self, files: &'a [Parse]) -> Self {
+        let mut members: HashMap<&'a str, Vec<&'a str>> = HashMap::new();
+        for parse in files {
+            for item in parse.file().items() {
+                if let (ItemKind::Sprite, Some(name)) = (item.kind, item.name()) {
+                    let frames = item.sprite_frames().iter().map(|n| n.text).collect();
+                    members.insert(name.text, frames);
+                }
+            }
+            let tiles = crate::tiles::TileIndex::build(parse);
+            for (set, kinds) in tiles.tileset_kinds() {
+                members.insert(set, kinds.clone());
+            }
+        }
+        self.members = members;
+        self
+    }
+}
+
+impl<'a> Elab<'a, '_> {
+    /// `a.m` for asset `a` of kind `kind`: a frame, animation or tile kind;
+    /// D-UNKNOWN-NAME for a name the asset lacks.
+    pub(super) fn asset_member(
+        &mut self,
+        origin: Origin,
+        a: &str,
+        kind: AssetKind,
+        m: Ident<'a>,
+        at: Origin,
+    ) -> Val {
+        let Some((id, _)) = self.decls.asset(a) else {
+            let why = self.defect(origin, format!("an asset with no id: {a}"));
+            return Val::unknown(origin, why);
+        };
+        let members = self.decls.members.get(a).cloned().unwrap_or_default();
+        let index = members.iter().position(|n| *n == m.text);
+        let typed = |ty: Type, kind: TKind| Val::Typed(Typed { ty, origin, kind });
+        let found = match (kind, index) {
+            (AssetKind::Tiles, Some(i)) => u16::try_from(i)
+                .ok()
+                .map(|i| typed(Type::Tile(id), TKind::TileKind { set: id, kind: i })),
+            (AssetKind::Sprite, _) => self.sprite_member(origin, id, a, m.text, index),
+            _ => None,
+        };
+        if let Some(v) = found {
+            return v;
+        }
+        // `hero.frames`, an array of the sprite's frames; a frame or an
+        // animation of the name was found first.
+        if kind == AssetKind::Sprite
+            && m.text == "frames"
+            && let Ok(n) = u32::try_from(members.len())
+        {
+            let ty = Type::Array(Box::new(Type::Frame(id)), n);
+            return typed(ty, TKind::Frames(id));
+        }
+        let mut names = members;
+        if kind == AssetKind::Sprite {
+            names.extend(super::stmt_forms::anim_names(self.decls.syms, a));
+        }
+        let near = crate::nearest::closest(m.text, names.iter().copied())
+            .into_iter()
+            .map(|n| format!("{a}.{n}"))
+            .collect::<Vec<_>>();
+        let why = self.unknown_named(&format!("{a}.{}", m.text), &near, at);
+        Val::unknown(origin, why)
+    }
+
+    /// Member `m` of sprite `a` (`id`), at frame `index` where it is one: a
+    /// name that is both a frame and an animation is the frame (parts.rs ▸
+    /// fill_sprite).
+    fn sprite_member(
+        &mut self,
+        origin: Origin,
+        id: AssetId,
+        a: &str,
+        m: &str,
+        index: Option<usize>,
+    ) -> Option<Val> {
+        let typed = |ty: Type, kind: TKind| Some(Val::Typed(Typed { ty, origin, kind }));
+        match self.decls.syms.sprite_look_of(a, m)? {
+            Look::Frame => {
+                let frame = u16::try_from(index?).ok()?;
+                typed(Type::Frame(id), TKind::Frame { sprite: id, frame })
+            }
+            Look::Anim => {
+                let anims = super::stmt_forms::anim_names(self.decls.syms, a);
+                let i = anims.iter().position(|n| *n == m)?;
+                let anim = AnimIx(u32::try_from(i).ok()?);
+                typed(Type::Anim(id), TKind::Anim { sprite: id, anim })
+            }
+        }
+    }
+}

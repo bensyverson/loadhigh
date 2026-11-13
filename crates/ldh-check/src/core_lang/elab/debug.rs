@@ -81,7 +81,9 @@ fn probe_passes(files: &[Parse], want: ProbeWant, passes: &[bool], region: Regio
     let (program, _) = super::super::desugar(files, &symbols);
     let resolved = super::super::resolve::resolve(files, &symbols, &program);
     let names = names_of(&resolved);
-    let decls = Decls::new(&symbols).with_constants(files);
+    let decls = Decls::new(&symbols)
+        .with_constants(files)
+        .with_assets(files);
     let Some((item, ty, init)) = probe_item(&program.files[0]) else {
         panic!("no top-level probe with a value");
     };
@@ -90,7 +92,8 @@ fn probe_passes(files: &[Parse], want: ProbeWant, passes: &[bool], region: Regio
     } else {
         "let"
     };
-    let mut elab = Elab::new(files, &decls, &names);
+    // Boxed: the elaborator sits under the whole walk (project/gotchas.md).
+    let mut elab = Box::new(Elab::new(files, &decls, &names));
     elab.label = format!("{keyword} probe");
     elab.frame.region = region;
     let settle = want == ProbeWant::Settled;

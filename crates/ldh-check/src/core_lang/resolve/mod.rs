@@ -173,9 +173,21 @@ pub(crate) fn resolve<'a>(
     syms: &Symbols<'a>,
     program: &Program<'a>,
 ) -> Resolved<'a> {
+    resolve_at(files, syms, program, 0)
+}
+
+/// Resolves the Core of `files` as files `first..` of a larger list (a
+/// std module's file, desugar/mod.rs ▸ desugar_at).
+pub(crate) fn resolve_at<'a>(
+    files: &'a [Parse],
+    syms: &Symbols<'a>,
+    program: &Program<'a>,
+    first: u32,
+) -> Resolved<'a> {
     let constants = super::desugar::constant_names(files);
     let mut out = Resolved::default();
-    for (file, (parse, items)) in files.iter().zip(&program.files).enumerate() {
+    for (i, (parse, items)) in files.iter().zip(&program.files).enumerate() {
+        let file = first as usize + i;
         let mut r = Resolver {
             syms,
             parse,

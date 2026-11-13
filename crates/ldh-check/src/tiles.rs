@@ -37,6 +37,12 @@ pub(crate) struct TileIndex<'a> {
 }
 
 impl<'a> TileIndex<'a> {
+    /// Each tileset's kinds, in declaration order (the elaborator's tile
+    /// kinds, core_lang/elab/asset_members.rs).
+    pub(crate) fn tileset_kinds(&self) -> &HashMap<&'a str, Vec<&'a str>> {
+        &self.kinds
+    }
+
     pub(crate) fn build(parse: &'a ldh_syntax::Parse) -> Self {
         let mut index = TileIndex::default();
         let mut legends: Vec<(&'a str, Vec<&'a str>)> = Vec::new();

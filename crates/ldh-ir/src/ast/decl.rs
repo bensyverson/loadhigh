@@ -317,8 +317,13 @@ pub struct AssetDecl {
     pub kind: AssetKind,
     /// The file it is read from, where it names one.
     pub path: Option<String>,
-    /// A sprite's frame count, and its animations' names.
-    pub frames: u16,
+    /// A sprite's frames, or a tileset's tile kinds, by name in declaration
+    /// order: a frame's or tile kind's index is its position (03 ▸ Tile
+    /// kinds and frames are values typed by their asset).
+    pub members: Vec<String>,
+    /// A sprite's animations' names, in name order: an [`AnimIx`].
+    ///
+    /// [`AnimIx`]: super::AnimIx
     pub anims: Vec<String>,
 }
 

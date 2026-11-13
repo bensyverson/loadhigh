@@ -23,35 +23,64 @@ impl<'a> Elab<'a, '_> {
     /// `base.f` read as a value.
     #[inline(never)]
     pub(super) fn field_read(&mut self, origin: Origin, base: &Expr<'a>, f: Ident<'a>) -> Val {
+        if let Some(v) = self.declared_member(origin, base, f) {
+            return v;
+        }
+        let b = self.synth(base);
+        let b = self.settle(b);
+        self.member_of(origin, b, base, f)
+    }
+
+    /// `base.f` where `base` names a declaration, a built-in or a std
+    /// module's declaration rather than a value; None otherwise. Out of
+    /// line: `field_read` is on the nested-expression recursion, and this
+    /// one's temporaries would grow its frame (project/gotchas.md).
+    #[inline(never)]
+    fn declared_member(&mut self, origin: Origin, base: &Expr<'a>, f: Ident<'a>) -> Option<Val> {
         if let ExprKind::Name(n) = &base.kind
             && let Some(&res) = self.names.by_origin.get(&base.origin)
         {
             match res {
+                Res::Item(Def::Module) => {
+                    self.resolved(base.origin, res);
+                    return Some(self.std_value(origin, base, f));
+                }
                 Res::Item(def) if !matches!(def, Def::Var | Def::Const) => {
                     self.resolved(base.origin, res);
-                    return self.decl_member(origin, base.origin, n, def, f);
+                    let (n, def) = self.imported_member(n).unwrap_or((*n, def));
+                    return Some(self.decl_member(origin, base.origin, n, def, f));
                 }
                 Res::Builtin if builtins::INPUTS.contains(n) => {
                     self.resolved(base.origin, res);
-                    return self.button(origin, base.origin, n, f);
+                    return Some(self.button(origin, base.origin, n, f));
                 }
                 // A member of a built-in that is no value alone (rulings ▸
                 // Sixty-second round 5).
                 Res::Builtin if matches!(*n, "oam" | "bg" | "reg") => {
                     self.resolved(base.origin, res);
                     self.record(base.origin, &super::Work::Unknown);
+                    let at = ident_origin(origin, f.span);
                     if *n == "oam" {
-                        return self.oam_member(origin, ident_origin(origin, f.span), f.text);
+                        return Some(self.oam_member(origin, at, f.text));
+                    }
+                    if *n == "bg" {
+                        return Some(self.bg_member(origin, at, f.text));
                     }
                     let why = self.defect(origin, format!("not yet elaborated: {n}.{}", f.text));
-                    return Val::unknown(origin, why);
+                    return Some(Val::unknown(origin, why));
                 }
                 _ => {}
             }
         }
-        let b = self.synth(base);
-        let b = self.settle(b);
-        self.member_of(origin, b, base, f)
+        // `m.E.member`: a member of a std module's declaration.
+        if let ExprKind::Field(inner, d) = &base.kind
+            && let Some((q, def)) = self.std_member_of(inner, d.text)
+            && !matches!(def, Def::Var | Def::Const)
+        {
+            self.resolved(inner.origin, Res::Item(Def::Module));
+            return Some(self.decl_member(origin, base.origin, q, def, f));
+        }
+        None
     }
 
     /// Member `f` of value `b`, the value of `base`.
@@ -237,6 +266,10 @@ impl<'a> Elab<'a, '_> {
             }
             Def::Table => self.table_member(origin, d, m, at),
             Def::Kind => self.single_member(origin, base, d, m),
+            Def::Scene => self.scene_value(origin, d, m, at),
+            Def::Asset(k @ (crate::ty::AssetKind::Sprite | crate::ty::AssetKind::Tiles)) => {
+                self.asset_member(origin, d, k, m, at)
+            }
             _ => {
                 let why = self.defect(
                     origin,

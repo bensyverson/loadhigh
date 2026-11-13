@@ -23,6 +23,7 @@
 //! is one call to an out-of-line helper and its frame stays small.
 
 mod array_rule;
+mod asset_members;
 mod binders;
 mod bodies;
 mod builtin_calls;
@@ -69,17 +70,22 @@ mod operands_shift;
 mod operands_unary;
 mod patterns;
 mod place;
+mod place_base;
 pub(crate) mod program;
 mod program_decls;
 mod program_facts;
 mod report;
+mod scene_fields;
 mod scene_settings;
+mod std_merge;
+mod std_names;
 mod stmt_forms;
 mod stmt_leaves;
 mod stmts;
 mod tables;
 #[cfg(test)]
 mod tests;
+mod untyped_globals;
 mod walk;
 mod want;
 mod work;
@@ -233,6 +239,9 @@ pub(crate) struct Elab<'a, 's> {
     /// While the event payloads are being inferred, what the inference has
     /// so far (infer_events.rs).
     pub inferring: Option<Box<infer_events::Inferring>>,
+    /// Each untyped top-level `let` that is no constant, typed by its value
+    /// (untyped_globals.rs).
+    pub untyped_globals: HashMap<String, Type>,
     pub out: Output,
 }
 
@@ -255,6 +264,7 @@ impl<'a, 's> Elab<'a, 's> {
             event_ids: HashMap::new(),
             untyped_events: HashSet::new(),
             inferring: None,
+            untyped_globals: HashMap::new(),
             out: Output::default(),
         }
     }

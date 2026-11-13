@@ -3,7 +3,7 @@
 
 use ldh_tables::{BinOp, SatOp};
 
-use crate::ast::expr::{BinaryOp, Builtin, BuiltinValue, Cast, Check, Conversion, RingOp, WrapOp};
+use crate::ast::{BinaryOp, Builtin, BuiltinValue, Cast, Check, Conversion, RingOp, WrapOp};
 use crate::input::Button;
 
 impl BuiltinValue {
@@ -18,6 +18,7 @@ impl BuiltinValue {
             BuiltinValue::It => "it",
             BuiltinValue::Line => "line",
             BuiltinValue::OamMaxPerLine => "oam.max_per_line",
+            BuiltinValue::BgPal => "bg.pal",
         }
     }
 }

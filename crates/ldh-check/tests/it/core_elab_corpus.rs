@@ -51,24 +51,32 @@ fn corpus() -> Vec<(String, String)> {
 /// which need a design decision). A ratchet: a program that starts
 /// yielding one must leave it.
 const KNOWN: &[(&str, &str)] = &[
-    ("blocks.ldh", "a member of Play, a Scene"),
-    ("s4/pong.ldh", "the built-in shown with these arguments"),
-    ("round3-battle.ldh", "the name spells"),
+    // Members of std modules ldh-std does not embed (std.blocks,
+    // std.topdown, std.bands, std.shmup, std.grid's `Cell`), which have no
+    // declarations to merge (03 ▸ How `use std.m` resolves).
+    ("blocks.ldh", "a written type ldh-ir cannot say: Playfield"),
     ("round3-blocks.ldh", "a std module's member"),
     ("rpg.ldh", "no type for the root Actor field cell"),
     ("topdown.ldh", "a std module's member"),
-    ("plat.ldh", "a std module's member"),
-    ("platformer.ldh", "a std module's member"),
     ("raster.ldh", "a std module's member"),
-    ("round3-respawn.ldh", "a std module's member"),
-    ("shmup.ldh", "no type for the root Actor field frame"),
+    ("shmup.ldh", "a std module's member"),
     ("sokoban.ldh", "a written type ldh-ir cannot say: Cell"),
+    ("round3-battle.ldh", "the name spells"),
+    // `settile`'s tile is typed by its map's tileset (03 ▸ Tile kinds and
+    // frames, Revision 39), which the elaborator does not follow yet.
+    ("plat.ldh", "no type for parameter tile of settile"),
+    ("platformer.ldh", "no type for parameter tile of settile"),
+    // `sin(x, 32)`: a second argument no part designs (05 ▸ Math tables,
+    // Revision 38).
     (
         "05-kernel-racer.L408.ldh",
         "the built-in sin with these arguments",
     ),
-    ("05-kernel-sequencer.L115.ldh", "a std module's member"),
-    ("05-kernel-sequencer.L600.ldh", "a std module's member"),
+    // Sprite parts (04 §7 ▸ Sprite parts): `lead.trick = .shades`.
+    (
+        "05-kernel-sequencer.L115.ldh",
+        "a written type ldh-ir cannot say: lead.Who",
+    ),
     // `pool Protocol` and a module's protocol: ldh-ir's `Type::Pool`
     // names a kind only.
     ("05-kernel-shmup.L135.ldh", "a parameter with no type: into"),
@@ -184,10 +192,15 @@ const KNOWN_DIAGNOSTICS: &[(&str, &str)] = &[
     ("shmup.ldh", "D-TYPE-AS-VALUE [fixed]"),
     // `pal = if flash > 0 { flash_pal } else { none }`: spike s4's gap G44
     // ("the sprite's own palette"), which no part designs.
-    (
-        "shmup.ldh",
-        "expected palette in else value of if, found none",
-    ),
+    ("shmup.ldh", "expected palette in field pal, found none"),
+    // An `i16` into a `px` component, refused as shmup's `u8` below is
+    // (rulings ▸ Fifty-ninth round 2), now that blocks.ldh's scene fields
+    // type (leaf Gq9lnJ); today's checker accepts it. Only without shadow
+    // mode: under it a judge refuses blocks.ldh, so it is not clean.
+    ("blocks.ldh", "expected px in component x of (((Play.px"),
+    ("blocks.ldh", "expected px in component y of (((Play.px"),
+    ("blocks.ldh", "expected px in component x of (112"),
+    ("blocks.ldh", "expected px in component y of (112"),
     // A `u8` into a `px` place, refused by rulings ▸ Fifty-ninth round 2;
     // today's checker accepts it.
     (
@@ -208,19 +221,17 @@ const KNOWN_DIAGNOSTICS: &[(&str, &str)] = &[
 /// or loses one, changes it (review rv47). Defects only; diagnostics are
 /// [`KNOWN_DIAGNOSTICS`]'s.
 const REASON_COUNTS: &[(&str, usize)] = &[
-    ("plat.ldh", 47),
-    ("platformer.ldh", 48),
+    ("plat.ldh", 3),
+    ("platformer.ldh", 4),
     ("raster.ldh", 5),
-    ("round3-respawn.ldh", 10),
-    ("shmup.ldh", 29),
-    ("sokoban.ldh", 77),
-    ("05-kernel-sequencer.L115.ldh", 88),
-    ("blocks.ldh", 168),
-    ("s4/pong.ldh", 9),
+    ("shmup.ldh", 19),
+    ("sokoban.ldh", 52),
+    ("05-kernel-sequencer.L115.ldh", 45),
+    ("blocks.ldh", 39),
     ("round3-battle.ldh", 4),
     ("round3-blocks.ldh", 49),
-    ("rpg.ldh", 96),
-    ("topdown.ldh", 40),
+    ("rpg.ldh", 82),
+    ("topdown.ldh", 20),
 ];
 
 /// Whether a program that yields no typed AST gives only the defects the

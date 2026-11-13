@@ -36,10 +36,12 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, old_clean: bool)
     let resolved = super::super::resolve::resolve(files, symbols, &core);
     earlier.extend(resolved.diags.iter().cloned());
     let names = super::debug::names_of(&resolved);
-    let decls = Decls::new(symbols).with_constants(files);
-    let mut elab = Elab::new(files, &decls, &names);
+    let decls = Decls::new(symbols).with_constants(files).with_assets(files);
+    // Boxed: the elaborator sits under the whole walk (project/gotchas.md).
+    let mut elab = Box::new(Elab::new(files, &decls, &names));
     elab.old_clean = old_clean;
     elab.core = Some(&core);
+    elab.type_untyped_globals(&core);
     elab.infer_events();
     elab.second_manifests(&core);
     let (mut prog, mut gaps) =
@@ -54,6 +56,7 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, old_clean: bool)
             failed |= elab.item(fi as u32, item, &mut prog).is_err();
         }
     }
+    failed |= !super::std_merge::merge(files, &decls, &mut elab, &mut prog);
     let refused = elab
         .out
         .diags
@@ -86,7 +89,12 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, old_clean: bool)
 
 impl<'a> Elab<'a, '_> {
     /// Elaborates item `item` of file `file` into `prog`.
-    fn item(&mut self, file: u32, item: &Item<'a>, prog: &mut Program) -> Result<(), Reported> {
+    pub(super) fn item(
+        &mut self,
+        file: u32,
+        item: &Item<'a>,
+        prog: &mut Program,
+    ) -> Result<(), Reported> {
         self.enter_item(file, item);
         let name = item.name.map_or("", |n| n.text);
         match &item.body {

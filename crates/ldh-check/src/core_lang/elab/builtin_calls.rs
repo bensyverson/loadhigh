@@ -49,7 +49,27 @@ impl<'a> Elab<'a, '_> {
                     v => self.poisoned_parts(c.origin, &[v]),
                 }
             }
+            (Builtin::Shown | Builtin::Played, [x]) => self.observed(c.origin, builtin, name, x),
             _ => self.not_callable(c, &format!("the built-in {name} with these arguments")),
+        }
+    }
+
+    /// `shown(t: text) -> bool` or `played(s: sfx) -> bool`, read in a
+    /// `test` block only (07 ▸ Tests; D-TEST-ONLY elsewhere).
+    #[inline(never)]
+    fn observed(&mut self, origin: Origin, b: Builtin, name: &str, x: &Expr<'a>) -> Val {
+        let want = match b {
+            Builtin::Shown => Type::Text,
+            _ => Type::Asset(ldh_ir::ast::AssetKind::Sfx),
+        };
+        let v = self.check(x, &Want::Exactly(want, Site::argument("a", name)));
+        if self.frame.region != super::Region::Test {
+            let why = self.test_only(name, origin);
+            return Val::unknown(origin, why);
+        }
+        match v {
+            Val::Typed(x) => typed_call(origin, b, Type::BOOL, vec![x]),
+            v => self.poisoned_parts(origin, &[v]),
         }
     }
 

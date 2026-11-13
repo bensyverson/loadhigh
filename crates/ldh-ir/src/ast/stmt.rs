@@ -1,7 +1,8 @@
 //! Statements, patterns and bodies (design part 12 ▸ The core language,
 //! Statements). Every statement in part 12's list is one variant here.
 
-use super::expr::{Call, Expr, Spawn, Speed, Wait};
+use super::call::{Call, Spawn, Speed, Wait};
+use super::expr::Expr;
 use super::origin::Origin;
 use super::place::Place;
 use super::ty::{

@@ -8,9 +8,7 @@
 
 use std::collections::HashMap;
 
-use ldh_ir::ast::{
-    AssetKind, CstKind, FileId, Hidden, Hitbox, Link, Origin, Program, SceneId, Size, Span,
-};
+use ldh_ir::ast::{CstKind, FileId, Hidden, Hitbox, Link, Origin, Program, SceneId, Size, Span};
 use ldh_syntax::Parse;
 use ldh_syntax::TokenKind;
 use ldh_syntax::ast::{Item, ItemKind, Node};
@@ -163,17 +161,9 @@ fn fact(
         _ => {
             let a = named(&mut prog.assets, &index.assets, name)?;
             a.path = string_after(node, "from");
-            if a.kind == AssetKind::Sprite {
-                let frames = decls.syms.sprite_looks.get(name).map_or(0, |looks| {
-                    looks
-                        .values()
-                        .filter(|l| matches!(l, crate::parts::Look::Frame))
-                        .count()
-                });
-                match u16::try_from(frames) {
-                    Ok(n) => a.frames = n,
-                    Err(_) => return Some(format!("a sprite of too many frames: {name}")),
-                }
+            // A frame or tile kind is indexed by a `u16` (`ExprKind::Frame`).
+            if u16::try_from(a.members.len()).is_err() {
+                return Some(format!("an asset of too many members: {name}"));
             }
             None
         }

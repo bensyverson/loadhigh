@@ -185,7 +185,7 @@ impl<'a> Elab<'a, '_> {
                 Ok((Name::Param(ParamIx(i)), ty))
             }
             Res::Item(Def::Var | Def::Const) => {
-                let (g, ty) = self.decls.global(text).ok_or_else(missing)?;
+                let (g, ty) = self.global_named(text).ok_or_else(missing)?;
                 Ok((Name::Global(g), ty))
             }
             Res::Item(Def::Asset(_)) => {

@@ -19,6 +19,7 @@ mod core_elab_places;
 mod core_elab_positions;
 mod core_elab_rv44;
 mod core_elab_rv45;
+mod core_elab_std;
 mod core_elab_stmts;
 mod core_elab_tables;
 mod core_elab_wants;

@@ -8,11 +8,11 @@
 
 use ldh_tables::{BinOp, SatOp, Scalar, Value};
 
+use super::call::{Call, DefaultOf, Spawn, Wait};
 use super::origin::Origin;
-use super::place::Place;
 use super::ty::{
-    AssetId, CallableId, FieldIx, GlobalId, KindId, LocalSlot, MemberIx, ParamIx, PoolId, RecordId,
-    RowIx, SceneId, TableId, Type, UnionId, VariantIx,
+    AnimIx, AssetId, FieldIx, GlobalId, KindId, LocalSlot, MemberIx, ParamIx, PoolId, RecordId,
+    RowIx, SceneId, TableId, Type, VariantIx,
 };
 use crate::input::Button;
 
@@ -43,6 +43,26 @@ pub enum ExprKind {
     Member(MemberIx),
     /// A row of a table by name, `foe_kinds.SLIME`.
     Row(TableId, RowIx),
+    /// A frame of a sprite, `hero.idle`, by its index in the sprite's
+    /// members (`AssetDecl::members`): of type `Frame(sprite)`.
+    Frame {
+        sprite: AssetId,
+        frame: u16,
+    },
+    /// A sprite's frames, `hero.frames`, an array of its frames in
+    /// declaration order (03 ▸ Tile kinds and frames are values).
+    Frames(AssetId),
+    /// An animation of a sprite, `hero.walk`: of type `Anim(sprite)`.
+    Anim {
+        sprite: AssetId,
+        anim: AnimIx,
+    },
+    /// A tile kind of a tileset, `level_tiles.wall`, by its index in the
+    /// tileset's members: of type `Tile(set)`.
+    TileKind {
+        set: AssetId,
+        kind: u16,
+    },
     /// `e.f`: a field of a record, `v2`, `vel2`, `TileProps`, a row's
     /// record, or of the actor a reference names. The receiver's type
     /// says which declaration `field` indexes.
@@ -168,6 +188,10 @@ pub enum Name {
     SelfActor,
     /// The one live actor of a single kind, `K` in `K.field` (03:44).
     Single(KindId),
+    /// A field of a named scene, `Level.won`, named from outside the
+    /// scene's own body (03 ▸ Naming a scene's field), legal only while
+    /// that scene is current.
+    SceneField(SceneId, FieldIx),
     Global(GlobalId),
     Table(TableId),
     Asset(AssetId),
@@ -192,6 +216,9 @@ pub enum BuiltinValue {
     Line,
     /// `oam.max_per_line`, which tests read (07 ▸ Tests).
     OamMaxPerLine,
+    /// `bg.pal`, the background's palette, a palette place (04 §7 ▸ The
+    /// background's palette).
+    BgPal,
 }
 
 /// `held`, `pressed` or `released`.
@@ -311,189 +338,4 @@ pub enum Cast {
 pub enum Check {
     Checked,
     Unchecked,
-}
-
-/// A call, positional and complete (guarantee 5).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Call {
-    pub callee: Callee,
-    /// One per parameter, in parameter order.
-    pub args: Vec<Arg>,
-}
-
-/// What is called, told apart by its node.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Callee {
-    Fn(CallableId),
-    Proc(CallableId),
-    /// A task, only under `await`.
-    Task(CallableId),
-    Builtin(Builtin),
-    /// A `ring<T, N>` method. The receiver is `args[0]`, an [`Arg::Inout`]
-    /// place for all five (a ring is a place, and `size` and `top` read it
-    /// without a copy), then the method's own arguments: `push` takes one
-    /// value. A call stays positional and complete with no receiver slot
-    /// on [`Call`], and no other callee needs one.
-    Ring(RingOp),
-}
-
-/// A `ring<T, N>` method (03 ▸ Types). `pop` and `push` and `clear` mutate
-/// the ring; `top` and `size` only read. A `pop` as the whole of a right
-/// side (`q.pop() ?? d` too) runs first, as a `proc` call does
-/// (`Sugar::EffectfulRight`; rulings ▸ Fifty-sixth round 1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RingOp {
-    /// `push(v)`, no value.
-    Push,
-    /// `pop() -> T?`.
-    Pop,
-    /// `top() -> T?`.
-    Top,
-    /// `size`, the count.
-    Size,
-    /// `clear()`, no value.
-    Clear,
-}
-
-impl RingOp {
-    /// Whether the call changes the ring.
-    pub fn mutates(self) -> bool {
-        matches!(self, RingOp::Push | RingOp::Pop | RingOp::Clear)
-    }
-}
-
-/// An argument.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Arg {
-    /// By value; a left-out argument is an [`ExprKind::Default`].
-    Value(Expr),
-    /// `&p`, of exactly the parameter's type.
-    Inout(Place),
-}
-
-/// A built-in callable. `clamp` is gone (it desugars), and `say`, `fade`,
-/// `menu` and `dialog` are waits.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Builtin {
-    Abs,
-    Sign,
-    Min,
-    Max,
-    Floor,
-    Ceil,
-    Round,
-    Sin,
-    Cos,
-    Aim,
-    Rand,
-    Len,
-    Any,
-    All,
-    Center,
-    Shown,
-    Played,
-    TileAt,
-    PropsAt,
-    Settile,
-    Blit,
-    Clear,
-    Save,
-    Restore,
-    HasSave,
-    Rotated,
-    AngleOf,
-    ScrollXAt,
-    ScrollYAt,
-}
-
-/// Whose default an [`ExprKind::Default`] is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DefaultOf {
-    Param(CallableId, ParamIx),
-    Field(RecordId, FieldIx),
-    Payload(UnionId, VariantIx, FieldIx),
-}
-
-/// A spawn (04:36): the kind, its pool, and the written arguments in
-/// written order, each naming its field. No field is filled in: the
-/// executor evaluates every field's default first, in declaration order,
-/// then these.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Spawn {
-    pub kind: KindId,
-    pub pool: Option<PoolId>,
-    pub args: Vec<SpawnArg>,
-}
-
-/// A written spawn argument.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SpawnArg {
-    pub field: FieldIx,
-    pub value: Expr,
-}
-
-/// What an `await` waits on (02 `wait_expr`).
-#[derive(Clone, Debug, PartialEq)]
-pub enum Wait {
-    /// A task call.
-    Task(Call),
-    Say {
-        text: Expr,
-        speed: Option<Speed>,
-    },
-    Fade {
-        direction: FadeDirection,
-        frames: Expr,
-    },
-    Menu(Menu),
-    Dialog {
-        text: Expr,
-        choice: Option<Expr>,
-    },
-}
-
-/// `speed max` or `speed n`.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Speed {
-    Max,
-    Frames(Expr),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FadeDirection {
-    In,
-    Out,
-}
-
-/// `menu [ … ]` or `menu targets e`, with its options.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Menu {
-    pub source: MenuSource,
-    pub options: Vec<MenuOption>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum MenuSource {
-    Items(Vec<Expr>),
-    Targets(Expr),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum MenuOption {
-    At {
-        x: Expr,
-        y: Expr,
-    },
-    Wrap,
-    Axis(Axis),
-    Disabled(Vec<Expr>),
-    /// `cursor NAME`: the sprite shown as the cursor.
-    Cursor(AssetId),
-    Start(Expr),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Axis {
-    Horizontal,
-    Vertical,
 }

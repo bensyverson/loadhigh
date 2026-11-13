@@ -195,3 +195,7 @@ In ldh-check, `Checker::member_type` knows a `Kind`, a `Protocol`, a record and 
 ## 2026-11-12 — Worktree builds fill the disk
 
 Each agent's worktree gets its own `target/` (1 to 5 GB after a full test build; stm64's reached 5.0 GB with the `core-typing` feature build beside the default one), and the main checkout's `target/debug` had grown to 19 GB (14 GB of stale `deps`, 4.6 GB `incremental`). With two agents building, the volume reached 162 MB free and review rv47 lost every probe run to ENOSPC, which reads as a cargo exit with no output. After integrating an agent, delete its worktree's `target/` with the worktree; check `df -h /Users/ben` before dispatching builders; `target/debug/incremental` is safe to delete (one slower rebuild).
+
+## 2026-11-12 — ldh-ir's printer is on the elaborator probes' stack too
+
+The expression probes (core_lang/elab/debug.rs) print the typed AST, and `Printer::write_expr` (crates/ldh-ir/src/ast/print/expr.rs) recurses once per nesting level, so its frame counts toward `core_elab_members::the_new_forms_nested_to_the_depth_limit_stay_within_the_stack` (250 nested `abs(…)`) as much as the elaborator's do. Leaf `Gq9lnJ`'s two new `write_expr` arms, each with a `format!` and an `Option` inline, overflowed it with no elaborator change on that path (it passed at `RUST_MIN_STACK=2200000`); one `#[inline(never)]` helper for both fixed it. Keep `write_expr`'s arms one helper call each.

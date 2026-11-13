@@ -36,10 +36,12 @@ pub fn elaborated(files: &[Parse]) -> ProgramProbe {
         .iter()
         .any(|d| d.severity == ldh_diag::Severity::Error && !own.contains(d));
     let e = elaborate(files, &checked.program.symbols, old_clean);
-    let text = |file: u32, s: ldh_ir::ast::Span| {
-        files[file as usize].source()[s.start as usize..s.end as usize]
+    // A std module's file is numbered after the program's (std_merge.rs).
+    let text = |file: u32, s: ldh_ir::ast::Span| match files.get(file as usize) {
+        Some(f) => f.source()[s.start as usize..s.end as usize]
             .trim()
-            .to_owned()
+            .to_owned(),
+        None => format!("std file {file}"),
     };
     ProgramProbe {
         program: e.program.as_ref().map(|p| Printer::new(p).program()),

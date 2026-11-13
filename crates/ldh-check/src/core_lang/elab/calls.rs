@@ -113,6 +113,15 @@ impl<'a> Elab<'a, '_> {
         let Some(Seg::Field(m)) = p.segs.last() else {
             return self.not_callable(c, "a callee that is an index");
         };
+        // `m.f(…)` as a statement: the resolver recorded the member at
+        // the place (resolve/expr.rs ▸ std_callee).
+        if let (super::super::tree::PlaceBase::Name(id), [_]) = (p.base, p.segs.as_slice())
+            && let Some(&Res::Item(def)) = self.names.by_origin.get(&p.origin)
+            && def.is_callable()
+            && let Some((q, def)) = self.decls.syms.std_member(id.text, m.text)
+        {
+            return self.resolved_call(c, q, Res::Item(def), want);
+        }
         let Some(op) = ring_op(m.text) else {
             return self.not_callable(c, "a method call");
         };
@@ -141,7 +150,10 @@ impl<'a> Elab<'a, '_> {
                     return self.variant_call(c, &Type::Union(ldh_ir::ast::UnionId(id)), m);
                 }
                 Res::Item(Def::Module | Def::Imported) => {
-                    return self.not_callable(c, "a std module's member");
+                    return match self.std_member_of(base, m.text) {
+                        Some((q, def)) => self.resolved_call(c, q, Res::Item(def), want),
+                        None => self.not_callable(c, "a std module's member"),
+                    };
                 }
                 _ => {}
             }
@@ -269,7 +281,7 @@ impl<'a> Elab<'a, '_> {
     pub(super) fn declared_call(&mut self, c: &Call<'a>, n: &str, def: Def) -> Val {
         let (Some(id), Some(sig)) = (self.decls.callables.id(n), self.decls.syms.callable(n))
         else {
-            return self.not_callable(c, "a callable with no signature");
+            return self.imported_call(c, n);
         };
         let id = CallableId(id);
         let params: Vec<Param> = sig

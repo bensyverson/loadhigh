@@ -1,0 +1,90 @@
+//! A program's names for an embedded std module's members (03 ▸ How
+//! `use std.m` resolves): `m.f(…)`, `m.R(…)`, `m.CONST`, `m.E.member`, and
+//! a name `use std.m { f }` brought, each the member's qualified
+//! declaration (`sound.stop`), which std_merge.rs puts in the typed AST. A
+//! module ldh-std does not embed has no declarations to name, so its
+//! members stay the defects they were.
+
+use ldh_ir::ast::{Expr as Typed, ExprKind as TKind, Name, Origin};
+
+use super::super::resolve::Res;
+use super::super::tree::{Call, Expr, ExprKind, Ident};
+use super::{Elab, Val};
+use crate::symbols::Def;
+
+impl<'a> Elab<'a, '_> {
+    /// Member `member` of `base` when `base` names an embedded std module
+    /// no local or field hides: its qualified name and what it declares.
+    pub(super) fn std_member_of(&self, base: &Expr<'a>, member: &str) -> Option<(&'a str, Def)> {
+        let ExprKind::Name(n) = &base.kind else {
+            return None;
+        };
+        if self.names.by_origin.get(&base.origin) != Some(&Res::Item(Def::Module)) {
+            return None;
+        }
+        self.decls.syms.std_member(n, member)
+    }
+
+    /// `m.member` read as a value, `base` naming module `m`: a `let` or
+    /// `var` is its global; a declaration alone is what the same name
+    /// written bare would be; one the module lacks was today's checker's
+    /// D-UNKNOWN-NAME, so it is a defect here only with no error before.
+    pub(super) fn std_value(&mut self, origin: Origin, base: &Expr<'a>, f: Ident<'a>) -> Val {
+        match self.std_member_of(base, f.text) {
+            Some((q, Def::Var | Def::Const)) => match self.decls.global(q) {
+                Some((g, ty)) => Val::Typed(Typed {
+                    ty,
+                    origin,
+                    kind: TKind::Name(Name::Global(g)),
+                }),
+                None => {
+                    let why = self.defect(origin, format!("no type for {q}"));
+                    Val::unknown(origin, why)
+                }
+            },
+            Some((q, def)) => {
+                let why = self.defect(
+                    origin,
+                    format!("not yet elaborated: {q}, a {def:?}, as a value"),
+                );
+                Val::unknown(origin, why)
+            }
+            None => {
+                let why = self.defect(
+                    origin,
+                    format!(
+                        "not yet elaborated: a member of an unembedded std module, {}",
+                        f.text
+                    ),
+                );
+                Val::unknown(origin, why)
+            }
+        }
+    }
+
+    /// A call of `n`, which has no signature of its own: the std member
+    /// `use std.m { n }` brought (`stop(.wave)` is `sound.stop`), else a
+    /// defect. Out of line: the call path is on the nested-expression
+    /// recursion (project/gotchas.md).
+    #[inline(never)]
+    pub(super) fn imported_call(&mut self, c: &Call<'a>, n: &str) -> Val {
+        match self.imported_member(n) {
+            Some((q, def @ (Def::Fn | Def::Proc))) => self.declared_call(c, q, def),
+            _ => self.not_callable(c, "a callable with no signature"),
+        }
+    }
+
+    /// The qualified member `name` stands for when `use std.m { name }`
+    /// brought it from an embedded module, and only one module did (two
+    /// are D-AMBIGUOUS-NAME, today's checker's).
+    pub(super) fn imported_member(&self, name: &str) -> Option<(&'a str, Def)> {
+        let syms = self.decls.syms;
+        if syms.def(name) != Some(Def::Imported) {
+            return None;
+        }
+        let [(_, module)] = syms.imports.get(name)?.as_slice() else {
+            return None;
+        };
+        syms.std_member(module, name)
+    }
+}

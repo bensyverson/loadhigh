@@ -171,6 +171,32 @@ impl<'a> Elab<'a, '_> {
         })
     }
 
+    /// `bg.m`: `bg.pal`, the background's palette, a palette place (04 §7
+    /// ▸ The background's palette); D-UNKNOWN-NAME for any other member.
+    pub(super) fn bg_field(&mut self, at: Origin, m: &str) -> Result<(Name, Type), Reported> {
+        if m != "pal" {
+            let near = vec!["bg.pal".to_owned()];
+            return Err(self.unknown_named(&format!("bg.{m}"), &near, at));
+        }
+        Ok((
+            Name::Builtin(BuiltinValue::BgPal),
+            Type::Asset(ldh_ir::ast::AssetKind::Palette),
+        ))
+    }
+
+    /// `bg.m` read as a value.
+    #[inline(never)]
+    pub(super) fn bg_member(&mut self, origin: Origin, at: Origin, m: &str) -> Val {
+        match self.bg_field(at, m) {
+            Ok((name, ty)) => Val::Typed(Typed {
+                ty,
+                origin,
+                kind: TKind::Name(name),
+            }),
+            Err(why) => Val::unknown(origin, why),
+        }
+    }
+
     /// D-UNKNOWN-NAME where look `f` (`frame`, `anim`, `pal`) is read or
     /// written on `recv`, an actor kind drawn with no sprite (rulings ▸
     /// Sixty-first round 2); None anywhere else.
@@ -190,7 +216,7 @@ impl<'a> Elab<'a, '_> {
     }
 
     /// D-TEST-ONLY: `name` is read only in a test block (args.rs).
-    fn test_only(&mut self, name: &str, origin: Origin) -> Reported {
+    pub(super) fn test_only(&mut self, name: &str, origin: Origin) -> Reported {
         let d = self.catalog(Code::TestOnly, origin, &[("name", name)]);
         self.report(d)
     }

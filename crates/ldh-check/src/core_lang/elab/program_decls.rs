@@ -175,7 +175,10 @@ pub(super) fn skeleton(
                 .asset(n)
                 .map_or(ldh_ir::ast::AssetKind::Sprite, |(_, k)| k),
             path: None,
-            frames: 0,
+            members: decls
+                .members
+                .get(n)
+                .map_or_else(Vec::new, |m| m.iter().map(|s| (*s).to_owned()).collect()),
             anims: super::stmt_forms::anim_names(decls.syms, n)
                 .iter()
                 .map(|a| (*a).to_owned())
@@ -262,34 +265,15 @@ pub(super) fn skeleton(
     (prog, gaps.into_inner())
 }
 
-/// Field `name` of `t`'s type, a root `Actor` field 03 does not type given
-/// the type its sprite implies (`frame` a `Frame` of it, `anim` an optional
-/// `Anim` of it; `pal` a palette handle), or `u8` with no sprite, where 03
-/// is open (part 12 ▸ What this retires; rulings ▸ Sixty-first round 2
-/// makes reading them there an error).
+/// Field `name` of `t`'s type (a root `Actor` field's as 03 types it,
+/// fields.rs ▸ root_field), or `u8` for a spriteless kind's or a
+/// protocol's `frame` and `anim`, which have none: reading them is refused
+/// (rulings ▸ Sixty-first round 2), so it is a placeholder nothing reads.
 fn root_type(decls: &Decls<'_, '_>, t: &Type, name: &str) -> Option<Type> {
     if let Some(ty) = decls.field(t, name).and_then(|f| f.ty) {
         return Some(ty);
     }
-    let sprite = match t {
-        Type::Kind(k) => decls
-            .syms
-            .kinds
-            .get(decls.kinds.name(k.0))
-            .and_then(|s| s.sprite)
-            .and_then(|s| decls.asset(s))
-            .map(|(a, _)| a),
-        _ => None,
-    };
-    match (name, sprite) {
-        ("frame", Some(a)) => Some(Type::Frame(a)),
-        ("anim", Some(a)) => Some(Type::Optional(Box::new(Type::Anim(a)))),
-        ("pal", _) => Some(Type::Asset(ldh_ir::ast::AssetKind::Palette)),
-        // A spriteless kind's `frame` and `anim`, which reading refuses
-        // (rulings ▸ Sixty-first round 2): a placeholder nothing reads.
-        ("frame" | "anim", None) => Some(Type::U8),
-        _ => None,
-    }
+    matches!(name, "frame" | "anim").then_some(Type::U8)
 }
 
 fn kind(

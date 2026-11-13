@@ -1,0 +1,194 @@
+//! Calls, spawns and waits (design part 12 ▸ The typed AST 5): a call's
+//! callee and its positional, complete arguments, the built-ins, a
+//! spawn's written arguments and what an `await` waits on.
+
+use super::expr::Expr;
+use super::place::Place;
+use super::ty::{
+    AssetId, CallableId, FieldIx, KindId, ParamIx, PoolId, RecordId, UnionId, VariantIx,
+};
+
+/// A call, positional and complete (guarantee 5).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Call {
+    pub callee: Callee,
+    /// One per parameter, in parameter order.
+    pub args: Vec<Arg>,
+}
+
+/// What is called, told apart by its node.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Callee {
+    Fn(CallableId),
+    Proc(CallableId),
+    /// A task, only under `await`.
+    Task(CallableId),
+    Builtin(Builtin),
+    /// A `ring<T, N>` method. The receiver is `args[0]`, an [`Arg::Inout`]
+    /// place for all five (a ring is a place, and `size` and `top` read it
+    /// without a copy), then the method's own arguments: `push` takes one
+    /// value. A call stays positional and complete with no receiver slot
+    /// on [`Call`], and no other callee needs one.
+    Ring(RingOp),
+}
+
+/// A `ring<T, N>` method (03 ▸ Types). `pop` and `push` and `clear` mutate
+/// the ring; `top` and `size` only read. A `pop` as the whole of a right
+/// side (`q.pop() ?? d` too) runs first, as a `proc` call does
+/// (`Sugar::EffectfulRight`; rulings ▸ Fifty-sixth round 1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RingOp {
+    /// `push(v)`, no value.
+    Push,
+    /// `pop() -> T?`.
+    Pop,
+    /// `top() -> T?`.
+    Top,
+    /// `size`, the count.
+    Size,
+    /// `clear()`, no value.
+    Clear,
+}
+
+impl RingOp {
+    /// Whether the call changes the ring.
+    pub fn mutates(self) -> bool {
+        matches!(self, RingOp::Push | RingOp::Pop | RingOp::Clear)
+    }
+}
+
+/// An argument.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Arg {
+    /// By value; a left-out argument is an [`ExprKind::Default`](super::ExprKind::Default).
+    Value(Expr),
+    /// `&p`, of exactly the parameter's type.
+    Inout(Place),
+}
+
+/// A built-in callable. `clamp` is gone (it desugars), and `say`, `fade`,
+/// `menu` and `dialog` are waits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Builtin {
+    Abs,
+    Sign,
+    Min,
+    Max,
+    Floor,
+    Ceil,
+    Round,
+    Sin,
+    Cos,
+    Aim,
+    Rand,
+    Len,
+    Any,
+    All,
+    Center,
+    Shown,
+    Played,
+    TileAt,
+    PropsAt,
+    Settile,
+    Blit,
+    Clear,
+    Save,
+    Restore,
+    HasSave,
+    Rotated,
+    AngleOf,
+    ScrollXAt,
+    ScrollYAt,
+}
+
+/// Whose default an [`ExprKind::Default`](super::ExprKind::Default) is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DefaultOf {
+    Param(CallableId, ParamIx),
+    Field(RecordId, FieldIx),
+    Payload(UnionId, VariantIx, FieldIx),
+}
+
+/// A spawn (04:36): the kind, its pool, and the written arguments in
+/// written order, each naming its field. No field is filled in: the
+/// executor evaluates every field's default first, in declaration order,
+/// then these.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Spawn {
+    pub kind: KindId,
+    pub pool: Option<PoolId>,
+    pub args: Vec<SpawnArg>,
+}
+
+/// A written spawn argument.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpawnArg {
+    pub field: FieldIx,
+    pub value: Expr,
+}
+
+/// What an `await` waits on (02 `wait_expr`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Wait {
+    /// A task call.
+    Task(Call),
+    Say {
+        text: Expr,
+        speed: Option<Speed>,
+    },
+    Fade {
+        direction: FadeDirection,
+        frames: Expr,
+    },
+    Menu(Menu),
+    Dialog {
+        text: Expr,
+        choice: Option<Expr>,
+    },
+}
+
+/// `speed max` or `speed n`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Speed {
+    Max,
+    Frames(Expr),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FadeDirection {
+    In,
+    Out,
+}
+
+/// `menu [ … ]` or `menu targets e`, with its options.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Menu {
+    pub source: MenuSource,
+    pub options: Vec<MenuOption>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum MenuSource {
+    Items(Vec<Expr>),
+    Targets(Expr),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum MenuOption {
+    At {
+        x: Expr,
+        y: Expr,
+    },
+    Wrap,
+    Axis(Axis),
+    Disabled(Vec<Expr>),
+    /// `cursor NAME`: the sprite shown as the cursor.
+    Cursor(AssetId),
+    Start(Expr),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Axis {
+    Horizontal,
+    Vertical,
+}

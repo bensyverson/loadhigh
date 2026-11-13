@@ -114,6 +114,6 @@ fn start_seeds_pools_hitboxes_and_frames_are_filled() {
     has(&t, "start Main");
     has(&t, "rng dice seeded 42");
     has(&t, "pool heroes: Hero[4] recycle");
-    has(&t, "frames 3");
+    has(&t, "frames idle, run1, run2");
     has(&t, "hitbox 12x14 at (2, 1)");
 }

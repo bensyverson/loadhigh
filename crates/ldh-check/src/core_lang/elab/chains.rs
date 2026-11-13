@@ -236,16 +236,12 @@ impl<'a> Elab<'a, '_> {
             (Type::Optional(inner), true) => (**inner).clone(),
             (t, _) => t.clone(),
         };
-        let (elem, len) = match &recv {
-            Type::Array(t, n) => ((**t).clone(), Some(*n)),
-            Type::Ring(t, _) => ((**t).clone(), None),
-            _ => {
-                let why = self.defect(
-                    origin,
-                    format!("not yet elaborated: an index of {}", self.decls.name(&recv)),
-                );
-                return Val::unknown(origin, why);
-            }
+        let Some((elem, len)) = self.indexed(&e, &recv) else {
+            let why = self.defect(
+                origin,
+                format!("not yet elaborated: an index of {}", self.decls.name(&recv)),
+            );
+            return Val::unknown(origin, why);
         };
         let index = self.index_value(iv, &e, &base_text, len, origin);
         match index {
@@ -370,6 +366,32 @@ impl<'a> Elab<'a, '_> {
         };
         let d = d.with_remedy(crate::typed_index::remedy(len));
         self.report(d)
+    }
+
+    /// What indexing `e`, of type `recv`, gives and how many elements it
+    /// has where that is known: an array's or ring's element, or a pool's
+    /// `Kind?` (03 ▸ Optional references: a pool subscript is `Kind?`),
+    /// its capacity the pool's where `e` names it. None for anything else.
+    /// Out of line: `index` is on the nested-expression recursion.
+    #[inline(never)]
+    pub(super) fn indexed(&self, e: &Typed, recv: &Type) -> Option<(Type, Option<u32>)> {
+        match recv {
+            Type::Array(t, n) => Some(((**t).clone(), Some(*n))),
+            Type::Ring(t, _) => Some(((**t).clone(), None)),
+            Type::Pool(k) => {
+                let cap = match &e.kind {
+                    TKind::Name(ldh_ir::ast::Name::Pool(p)) => self
+                        .decls
+                        .syms
+                        .pools
+                        .get(self.decls.pools.name(p.0))
+                        .and_then(|(_, cap)| *cap),
+                    _ => None,
+                };
+                Some((Type::Optional(Box::new(Type::Kind(*k))), cap))
+            }
+            _ => None,
+        }
     }
 }
 

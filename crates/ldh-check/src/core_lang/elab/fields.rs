@@ -53,6 +53,13 @@ impl<'a> Decls<'a, '_> {
                 name => actor(self.syms.protocols.get(name)?),
             },
             Type::V2 | Type::Vel2 => vec!["x", "y"],
+            Type::TileProps => self
+                .syms
+                .records
+                .get(crate::symbols::TILE_PROPS)?
+                .iter()
+                .map(|f| f.name)
+                .collect(),
             Type::Row(t, _) => {
                 let r = self.row_record(*t)?;
                 return self.field_names(&Type::Record(r));
@@ -93,10 +100,39 @@ impl<'a> Decls<'a, '_> {
                 }
                 let names = self.field_names(t)?;
                 let i = names.iter().position(|n| *n == name)?;
-                let ty = builtins::actor_field(name).and_then(|ty| self.ty(&ty));
-                Some(found(i, None, ty))
+                Some(found(i, None, self.root_field(t, name)))
+            }
+            Type::TileProps => {
+                let fs = self.syms.records.get(crate::symbols::TILE_PROPS)?;
+                let i = fs.iter().position(|f| f.name == name)?;
+                Some(found(i, Some(&fs[i]), self.ty(&fs[i].ty)))
             }
             _ => None,
+        }
+    }
+
+    /// Root `Actor` field `name`'s type on a value of type `t` (03 ▸
+    /// Actors): `frame` a `Frame` of the kind's sprite, `anim` an optional
+    /// `Anim` of it, `pal` a palette handle (the integrator's call,
+    /// 2026-11-12, part 12:233); a spriteless kind's or a protocol's
+    /// `frame` and `anim` have none (rulings ▸ Sixty-first round 2 refuses
+    /// reading them).
+    pub fn root_field(&self, t: &Type, name: &str) -> Option<Type> {
+        let sprite = match t {
+            Type::Kind(k) => self
+                .syms
+                .kinds
+                .get(self.kinds.name(k.0))
+                .and_then(|s| s.sprite)
+                .and_then(|s| self.asset(s))
+                .map(|(a, _)| a),
+            _ => None,
+        };
+        match (name, sprite) {
+            ("frame", Some(a)) => Some(Type::Frame(a)),
+            ("anim", Some(a)) => Some(Type::Optional(Box::new(Type::Anim(a)))),
+            ("pal", _) => Some(Type::Asset(ldh_ir::ast::AssetKind::Palette)),
+            _ => builtins::actor_field(name).and_then(|ty| self.ty(&ty)),
         }
     }
 

@@ -155,6 +155,10 @@ impl<'a> Printer<'a> {
             Name::OwnerField(ix) => format!("@{}", self.owner_field(*ix)),
             Name::SelfActor => "self".into(),
             Name::Single(k) => self.ty(&Type::Kind(*k)),
+            Name::SceneField(s, ix) => match p.scenes.get(s.index()) {
+                Some(d) => format!("{}.{}", d.name, nth(&d.fields, ix.index(), |f| &f.name)),
+                None => format!("?{}.?{}", s.0, ix.0),
+            },
             Name::Global(g) => nth(&p.globals, g.index(), |d| &d.name),
             Name::Table(t) => nth(&p.tables, t.index(), |d| &d.name),
             Name::Asset(a) => self.asset(a.index()),

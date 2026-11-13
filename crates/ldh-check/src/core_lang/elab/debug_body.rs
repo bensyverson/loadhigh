@@ -23,9 +23,12 @@ pub fn probe_body(files: &[Parse]) -> Probe {
     let (core, _) = super::super::desugar(files, &symbols);
     let resolved = super::super::resolve::resolve(files, &symbols, &core);
     let names = names_of(&resolved);
-    let decls = Decls::new(&symbols).with_constants(files);
+    let decls = Decls::new(&symbols)
+        .with_constants(files)
+        .with_assets(files);
     let prog = program(&decls);
-    let mut elab = Elab::new(files, &decls, &names);
+    // Boxed: the elaborator sits under the whole walk (project/gotchas.md).
+    let mut elab = Box::new(Elab::new(files, &decls, &names));
     let typed = |t: Option<ldh_syntax::ast::TypeRef<'_>>| {
         let t = t.expect("a probe's types are written");
         let t = symbols.resolve_type(t).expect("a probe's type resolves");

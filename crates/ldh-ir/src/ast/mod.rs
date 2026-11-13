@@ -23,6 +23,7 @@
 //! `proc` call only as the whole of a right side; a call's argument count
 //! matching its parameters), and is the elaborator's to keep.
 
+mod call;
 mod decl;
 mod expr;
 mod origin;
@@ -31,6 +32,10 @@ mod print;
 mod stmt;
 mod ty;
 
+pub use call::{
+    Arg, Axis, Builtin, Call, Callee, DefaultOf, FadeDirection, Menu, MenuOption, MenuSource,
+    RingOp, Spawn, SpawnArg, Speed, Wait,
+};
 pub use decl::{
     AssetDecl, Band, CallableDecl, CallableKind, Conformance, Edge, EnumDecl, EventDecl, FieldDecl,
     Game, GlobalDecl, Handler, HitTarget, Hitbox, KindDecl, KindField, Owner, Param, Pass,
@@ -39,9 +44,8 @@ pub use decl::{
     Voice,
 };
 pub use expr::{
-    Arg, Axis, BinaryOp, Builtin, BuiltinValue, ButtonSet, Call, Callee, Cast, Check, Conversion,
-    DefaultOf, Expr, ExprKind, FadeDirection, Menu, MenuOption, MenuSource, Name, Operands, RingOp,
-    Spawn, SpawnArg, Speed, TemplatePart, UnaryOp, Vector, Wait, WrapOp,
+    BinaryOp, BuiltinValue, ButtonSet, Cast, Check, Conversion, Expr, ExprKind, Name, Operands,
+    TemplatePart, UnaryOp, Vector, WrapOp,
 };
 pub use ldh_target::Target;
 pub use origin::{CstKey, CstKind, FileId, Hidden, Link, Origin, Span, Sugar};
