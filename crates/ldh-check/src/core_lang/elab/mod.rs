@@ -28,6 +28,7 @@ mod binders;
 mod bodies;
 mod builtin_calls;
 mod builtin_names;
+mod call_alias;
 mod call_args;
 mod calls;
 mod casts;
@@ -256,6 +257,10 @@ pub(crate) struct Elab<'a, 's> {
     /// Each untyped top-level `let` that is no constant, typed by its value
     /// (untyped_globals.rs).
     pub untyped_globals: HashMap<String, Type>,
+    /// Which parameters each callable writes (exclusivity.rs ▸
+    /// program_writes), which D-INOUT-UNMARKED's fix weighs
+    /// (call_alias.rs); empty where the caller sets none.
+    pub param_writes: HashMap<&'a str, Vec<bool>>,
     pub out: Output,
 }
 
@@ -280,6 +285,7 @@ impl<'a, 's> Elab<'a, 's> {
             untyped_events: HashSet::new(),
             inferring: None,
             untyped_globals: HashMap::new(),
+            param_writes: HashMap::new(),
             out: Output::default(),
         }
     }

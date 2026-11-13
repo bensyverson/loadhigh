@@ -33,8 +33,15 @@ impl<'a> Elab<'a, '_> {
             .filter(|a| !matches!(a, Arg::Default { .. } | Arg::Missing { .. }))
             .count()
             + c.unbound.len();
-        for (a, p) in c.args.iter().zip(params) {
-            match self.bound_arg(a, p, (callee, written)) {
+        for (i, (a, p)) in c.args.iter().zip(params).enumerate() {
+            let at = ArgAt {
+                callee,
+                written,
+                args: &c.args,
+                params,
+                i,
+            };
+            match self.bound_arg(a, p, &at) {
                 Ok(arg) => out.push(arg),
                 Err(w) => why = why.or(Some(w)),
             }
@@ -55,12 +62,8 @@ impl<'a> Elab<'a, '_> {
         }
     }
 
-    fn bound_arg(
-        &mut self,
-        a: &Arg<'a>,
-        p: &Param,
-        (callee, written): (&str, usize),
-    ) -> Result<IrArg, Reported> {
+    fn bound_arg(&mut self, a: &Arg<'a>, p: &Param, at: &ArgAt<'_, 'a>) -> Result<IrArg, Reported> {
+        let (callee, written) = (at.callee, at.written);
         let Some(ty) = p.ty.clone() else {
             let _ = self.loose_arg(a);
             return Err(self.defect(
@@ -97,10 +100,10 @@ impl<'a> Elab<'a, '_> {
                 })),
                 None => Err(self.defect(*origin, "a default with no owner".to_owned())),
             },
-            Arg::Value(e) if p.inout => Err(self.unmarked_inout(e, &p.name, &ty, callee)),
+            Arg::Value(e) if p.inout => Err(self.unmarked_inout(e, &p.name, &ty, at)),
             // D-ARG-COUNT, the desugarer's.
             Arg::Missing { .. } => Err(Reported::upstream(Upstream::Parser)),
-            Arg::Written { value, .. } => self.bound_arg(value, p, (callee, written)),
+            Arg::Written { value, .. } => self.bound_arg(value, p, at),
             a => {
                 let _ = self.loose_arg(a);
                 Err(self.defect(
@@ -142,7 +145,14 @@ impl<'a> Elab<'a, '_> {
     /// as written. Out of line: `bound_arg` is on the nested-call cycle
     /// (project/gotchas.md).
     #[inline(never)]
-    fn unmarked_inout(&mut self, e: &Expr<'a>, param: &str, want: &Type, callee: &str) -> Reported {
+    fn unmarked_inout(
+        &mut self,
+        e: &Expr<'a>,
+        param: &str,
+        want: &Type,
+        at: &ArgAt<'_, 'a>,
+    ) -> Reported {
+        let callee = at.callee;
         let typed = match self.synth(e) {
             Val::Unknown { why, .. } => return why,
             v => match self.settle(v) {
@@ -161,7 +171,10 @@ impl<'a> Elab<'a, '_> {
             ("ty", ty.as_str()),
             ("arg", arg.as_str()),
         ];
-        let lent = typed.as_ref().map(|t| self.lendable(e, t, want));
+        let lent = typed.as_ref().map(|t| match self.lendable(e, t, want) {
+            Lend::Fits if self.lent_beside(at) => Lend::Beside,
+            l => l,
+        });
         let d = match (place, lent) {
             // 08: fixable where `&` before it makes a place `inout` takes:
             // one that may be written, of exactly the parameter's type.
@@ -184,6 +197,12 @@ impl<'a> Elab<'a, '_> {
                 };
                 fixed.expect("D-INOUT-UNMARKED is fixable at a place")
             }
+            // 08 D-EXCLUSIVITY: marked, it would alias another argument.
+            (Some(_), Some(Lend::Beside)) => self
+                .catalog(Code::InoutUnmarked, e.origin, &args)
+                .with_remedy(format!(
+                    "pass a place no other argument of {callee} names: inout may not overlap another argument"
+                )),
             (Some(_), Some(Lend::OtherType)) => self
                 .catalog(Code::InoutUnmarked, e.origin, &args)
                 .with_remedy(format!(
@@ -335,6 +354,17 @@ impl<'a> Elab<'a, '_> {
     }
 }
 
+/// Where an argument stands in its call: the callee's name, how many
+/// arguments are written, and the call's arguments in parameter order with
+/// their parameters, this one at `i`.
+pub(super) struct ArgAt<'x, 'a> {
+    pub callee: &'x str,
+    pub written: usize,
+    pub args: &'x [Arg<'a>],
+    pub params: &'x [Param],
+    pub i: usize,
+}
+
 /// What `&` before an argument bound to an `inout` parameter would lend.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Lend {
@@ -343,6 +373,9 @@ enum Lend {
     /// A place that may be written, of another type (D-TYPE-MISMATCH once
     /// marked).
     OtherType,
+    /// A place that fits but overlaps another argument of the call
+    /// (D-EXCLUSIVITY once marked; call_alias.rs).
+    Beside,
     /// A value, or a place no write may reach.
     NotWritable,
 }

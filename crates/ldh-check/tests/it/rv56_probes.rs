@@ -39,7 +39,6 @@ const SWAP: &str = "var x: u8 = 0\nvar xs: u8[4] = [0, 0, 0, 0]\nproc swap(inout
 /// and the fixed call is D-EXCLUSIVITY (08: "two inout arguments may
 /// alias"). The fix teaches a call the checker then refuses.
 #[test]
-#[ignore = "rv56 F1"]
 fn rv56_inout_fix_is_not_offered_where_it_would_alias() {
     for (call, fixed) in [
         ("swap(&x, x)", "swap(&x, &x)"),
@@ -87,7 +86,6 @@ fn rv56_ok_inout_fix_over_two_places_checks() {
 /// D-EXCLUSIVITY's second template, `animate(self, self.body)`) gets the
 /// fix, and `hurt(self, &self.hp)` is then D-EXCLUSIVITY.
 #[test]
-#[ignore = "rv56 F1"]
 fn rv56_inout_fix_beside_its_actor_is_not_offered() {
     let src = "actor Hero 8x8 {\n  hp: u8 = 3\n  every frame {\n    hurt(self, self.hp)\n  }\n}\nproc hurt(h: Hero, inout n: u8) {\n  h.hp = 0\n  n += 1\n}\n";
     let fixed = src.replace("hurt(self, self.hp)", "hurt(self, &self.hp)");
@@ -147,7 +145,6 @@ fn applied(src: &str) -> (Vec<String>, String) {
 /// a cast toward one value's type, and applied it is still refused beside
 /// the `u8` partner. Same rule (Fifty-fourth round 10), other side.
 #[test]
-#[ignore = "rv56 F2"]
 fn rv56_mixed_if_remedy_on_the_left_applied_checks() {
     for body in [
         "  w = (if c { w } else { k }) + n",
@@ -305,15 +302,15 @@ fn rv56_ok_member_index_first_wins() {
     );
 }
 
-/// F3 (low; a timing bound, so a red probe outside the pre-release
-/// filter until fixed, then renamed `prerelease_…`): an animation is found by building and sorting
-/// the sprite's whole animation list on every use (asset_members.rs ▸
-/// sprite_member, stmt_forms.rs ▸ anim_names), the scan 85b643a removed for
-/// frames: N uses of one of N animations cost N² log N. rulings ▸
+/// F3 (low; a timing bound, so pre-release): an animation was found by
+/// building and sorting the sprite's whole animation list on every use
+/// (asset_members.rs ▸ sprite_member, stmt_forms.rs ▸ anim_names), the
+/// scan 85b643a removed for frames: N uses of one of N animations cost
+/// N² log N. Now read from the member index's animations. rulings ▸
 /// Twenty-fifth round 5: checking time is linear in program size.
 #[test]
-#[ignore = "rv56 F3"]
-fn rv56_an_animation_costs_no_scan_of_its_sprite() {
+#[ignore = "pre-release: times a lookup"]
+fn prerelease_rv56_an_animation_costs_no_scan_of_its_sprite() {
     let mk = |n: usize, anim: bool| {
         let mut s = String::from(
             "game G { target: dmg, edition: 1 }\nsprite hero 8x8 from \"h.png\" (f0, f1) {\n",

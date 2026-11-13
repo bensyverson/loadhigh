@@ -45,6 +45,7 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, old_clean: bool)
     let mut elab = Box::new(Elab::new(files, &decls, &names));
     elab.old_clean = old_clean;
     elab.core = Some(&core);
+    elab.param_writes = crate::exclusivity::program_writes(symbols, files);
     elab.type_untyped_globals(&core);
     elab.infer_events();
     elab.second_manifests(&core);

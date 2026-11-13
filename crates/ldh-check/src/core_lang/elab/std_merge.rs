@@ -103,6 +103,7 @@ fn module(
     let mut elab = Box::new(Elab::new(all, &decls, &names));
     elab.old_clean = old_clean;
     elab.core = Some(&core);
+    elab.param_writes = crate::exclusivity::program_writes(syms, own);
     elab.type_untyped_globals(&core);
     let mut failed = !resolved.drift.is_empty();
     for item in core.files.iter().flatten() {

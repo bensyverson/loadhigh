@@ -192,10 +192,7 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
 /// syntax errors are theirs to report).
 pub fn check(files: &[Parse]) -> Checked<'_> {
     let symbols = Symbols::collect(files);
-    let mut writes = exclusivity::param_writes(&symbols, files);
-    for m in symbols.modules.values() {
-        writes.extend(m.param_writes.iter().map(|(k, v)| (*k, v.clone())));
-    }
+    let writes = exclusivity::program_writes(&symbols, files);
     let consts = const_values::index(files);
     let mut out = events::output_with_event_types(&symbols, files, &writes, &consts);
     for (i, parse) in files.iter().enumerate() {

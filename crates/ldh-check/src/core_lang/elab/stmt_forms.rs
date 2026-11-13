@@ -87,11 +87,7 @@ impl<'a> Elab<'a, '_> {
             .kinds
             .get(self.decls.kinds.name(k.0))?
             .sprite?;
-        let anims = anim_names(self.decls.syms, sprite);
-        anims
-            .iter()
-            .position(|a| *a == name)
-            .map(|i| AnimIx(i as u32))
+        self.decls.member_index.anim(sprite, name)
     }
 
     /// `text e at (x, y)` and its options.

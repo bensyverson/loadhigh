@@ -328,7 +328,7 @@ impl<'a> Elab<'a, '_> {
             .get(self.decls.kinds.name(k.0))?
             .sprite?;
         let (id, _) = self.decls.asset(sprite)?;
-        let index = self.decls.member_index.get(&(sprite, n)).copied();
+        let index = self.decls.member_index.member(sprite, n);
         self.sprite_member(origin, id, sprite, n, index)
     }
 

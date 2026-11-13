@@ -142,6 +142,16 @@ impl<'a> Elab<'a, '_> {
                 let lv = self.typed_by(&at, l, &rv);
                 self.operands(&at, lv, rv)
             }
+            // An `if` on the left meets its partner as one on the right does
+            // (rulings ▸ Fifty-fourth round 10; review rv56 F2), so the
+            // partner is typed first, for the arms' remedy.
+            (false, false)
+                if matches!(l.kind, ExprKind::If(..)) && !matches!(r.kind, ExprKind::If(..)) =>
+            {
+                let rv = self.synth(r);
+                let lv = self.synth_beside(l, &rv);
+                self.operands(&at, lv, rv)
+            }
             (false, _) => {
                 let lv = self.synth(l);
                 self.with_right(&at, lv, r)

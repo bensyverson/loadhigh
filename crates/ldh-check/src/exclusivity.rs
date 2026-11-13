@@ -160,44 +160,37 @@ impl<'a> Checker<'a, '_> {
             return;
         };
         let writes = self.param_writes.get(callee);
-        for (i, arg) in args.iter().enumerate() {
-            let Some((pidx, param)) = param_for(&sig.params, args, i) else {
-                continue;
-            };
-            let written_ref =
-                param.ty.is_actor_ref() && writes.is_some_and(|w| w.get(pidx) == Some(&true));
-            if !(param.marked || written_ref) {
-                continue;
-            }
-            let Some(pi) = self.arg_path(*arg) else {
-                continue;
-            };
-            for (j, other) in args.iter().enumerate() {
-                if i == j {
+        let uses: Vec<ArgUse<'_>> = args
+            .iter()
+            .enumerate()
+            .map(|(i, a)| {
+                let path = self.arg_path(*a);
+                match param_for(&sig.params, args, i) {
+                    Some((pidx, param)) => ArgUse::new(
+                        path,
+                        &param.ty,
+                        param.marked,
+                        writes.is_some_and(|w| w.get(pidx) == Some(&true)),
+                    ),
+                    None => ArgUse::unbound(path),
+                }
+            })
+            .collect();
+        let task = sig.def == Def::Task;
+        for (i, ui) in uses.iter().enumerate() {
+            for (j, uj) in uses.iter().enumerate() {
+                if i == j || !clashes(self.syms, task, ui, uj) {
                     continue;
                 }
-                // A task copies a by-value argument at the call (rulings ▸
-                // Thirty-third round 3), so nothing it writes can reach it.
-                let by_value = !param_for(&sig.params, args, j)
-                    .is_some_and(|(_, p)| p.marked || p.ty.is_actor_ref());
-                if sig.def == Def::Task && by_value {
-                    continue;
-                }
-                let Some(pj) = self.arg_path(*other) else {
-                    continue;
-                };
-                if !overlap(&pi, &pj) || self.out_of_reach(&param.ty, &pi, &pj) {
-                    continue;
-                }
+                let (arg, other) = (args[i], args[j]);
                 let text = call.text();
-                let both_inout =
-                    param.marked && param_for(&sig.params, args, j).is_some_and(|(_, p)| p.marked);
+                let both_inout = ui.marked && uj.marked;
                 let (start, end) = call.range();
                 let d = if both_inout {
                     self.diagnostic(Code::Exclusivity, start, end, &[("call", text)])
                 } else {
                     // 08's second wording for D-EXCLUSIVITY (Revision 5).
-                    let (a, b) = (arg_place_text(*arg), arg_place_text(*other));
+                    let (a, b) = (arg_place_text(arg), arg_place_text(other));
                     let d = ldh_diag::Diagnostic::from_catalog_also(
                         Code::Exclusivity,
                         self.parse.span(start, end),
@@ -221,25 +214,6 @@ impl<'a> Checker<'a, '_> {
                 return;
             }
         }
-    }
-
-    /// Whether `other` names a field of the actor `written` names that a
-    /// parameter of type `ty` cannot reach: through a protocol, only the
-    /// protocol's fields and the root `Actor`'s (03 ▸ Parameters; rulings ▸
-    /// Twenty-fourth round 1, open question 17).
-    fn out_of_reach(&self, ty: &crate::ty::Ty, written: &[String], other: &[String]) -> bool {
-        let crate::ty::Ty::Protocol(p) = ty else {
-            return false;
-        };
-        let Some(field) = other.get(written.len()) else {
-            return false;
-        };
-        let in_protocol = self
-            .syms
-            .protocols
-            .get(p.as_str())
-            .is_some_and(|fs| fs.iter().any(|f| f.name == field));
-        !in_protocol && crate::builtins::actor_field(field).is_none()
     }
 
     /// The storage an argument names, as a path; `[]` for an index. None
@@ -292,7 +266,119 @@ fn index_step(e: Option<Expr<'_>>) -> String {
         Some(Expr::Literal(l)) if l.kind() == LitKind::Int => crate::expr::parse_int(l.text()),
         _ => None,
     };
+    index_text(constant)
+}
+
+/// The path step of an index whose constant value is `constant`, if it
+/// has one.
+pub(crate) fn index_text(constant: Option<i64>) -> String {
     constant.map_or_else(|| "[]".to_owned(), |v| format!("[{v}]"))
+}
+
+/// One argument of a call as the exclusivity rule judges it, whichever
+/// checker read it: today's from the CST, the elaborator's from the Core
+/// where it weighs D-INOUT-UNMARKED's fix (core_lang/elab/call_alias.rs).
+pub(crate) struct ArgUse<'t> {
+    /// The storage it names, as [`overlap`] compares it (`self` before an
+    /// actor's own field, `[n]` for a constant index, `[]` for any other);
+    /// None for a value that names none.
+    pub path: Option<Vec<String>>,
+    /// Whether its parameter is `inout`.
+    pub marked: bool,
+    /// Whether the callee may write through it: an `inout` parameter, or
+    /// an actor parameter the callee writes.
+    pub written: bool,
+    /// Whether its parameter takes a copy (neither `inout` nor an actor),
+    /// which a task makes at the call; so is an argument binding none.
+    pub by_value: bool,
+    /// The protocol its parameter is typed with, which bounds what a
+    /// written actor argument reaches.
+    pub protocol: Option<&'t str>,
+}
+
+impl<'t> ArgUse<'t> {
+    /// An argument naming `path`, bound to a parameter of type `ty`,
+    /// `marked` when it is `inout`; `callee_writes` says the callee writes
+    /// that parameter ([`param_writes`]).
+    pub(crate) fn new(
+        path: Option<Vec<String>>,
+        ty: &'t crate::ty::Ty,
+        marked: bool,
+        callee_writes: bool,
+    ) -> Self {
+        let actor = ty.is_actor_ref();
+        ArgUse {
+            path,
+            marked,
+            written: marked || (actor && callee_writes),
+            by_value: !(marked || actor),
+            protocol: match ty {
+                crate::ty::Ty::Protocol(p) => Some(p.as_str()),
+                _ => None,
+            },
+        }
+    }
+
+    /// An argument naming `path` that binds no parameter.
+    pub(crate) fn unbound(path: Option<Vec<String>>) -> Self {
+        ArgUse {
+            path,
+            marked: false,
+            written: false,
+            by_value: true,
+            protocol: None,
+        }
+    }
+}
+
+/// Whether argument `a` of a call, which the callee writes, overlaps
+/// argument `b` of the same call (D-EXCLUSIVITY); `task` says the callee
+/// is a task, which copies a by-value argument at the call (rulings ▸
+/// Thirty-third round 3), so nothing it writes can reach that one.
+pub(crate) fn clashes(syms: &Symbols<'_>, task: bool, a: &ArgUse<'_>, b: &ArgUse<'_>) -> bool {
+    if !a.written || (task && b.by_value) {
+        return false;
+    }
+    let (Some(pa), Some(pb)) = (&a.path, &b.path) else {
+        return false;
+    };
+    overlap(pa, pb) && !out_of_reach(syms, a.protocol, pa, pb)
+}
+
+/// Whether `other` names a field of the actor `written` names that a
+/// parameter typed with `protocol` cannot reach: through a protocol, only
+/// the protocol's fields and the root `Actor`'s (03 ▸ Parameters; rulings ▸
+/// Twenty-fourth round 1, open question 17).
+fn out_of_reach(
+    syms: &Symbols<'_>,
+    protocol: Option<&str>,
+    written: &[String],
+    other: &[String],
+) -> bool {
+    let Some(p) = protocol else {
+        return false;
+    };
+    let Some(field) = other.get(written.len()) else {
+        return false;
+    };
+    let in_protocol = syms
+        .protocols
+        .get(p)
+        .is_some_and(|fs| fs.iter().any(|f| f.name == field));
+    !in_protocol && crate::builtins::actor_field(field).is_none()
+}
+
+/// Each callable's written parameters ([`param_writes`]), the program's
+/// and each std module's it uses.
+pub(crate) fn program_writes<'a>(
+    syms: &Symbols<'a>,
+    files: &'a [Parse],
+) -> HashMap<&'a str, Vec<bool>> {
+    let mut writes = param_writes(syms, files);
+    for m in syms.modules.values() {
+        writes.extend(m.param_writes.iter().map(|(k, v)| (*k, v.clone())));
+    }
+    writes
 }
 
 /// The place an argument names, as 08's second wording prints it: its

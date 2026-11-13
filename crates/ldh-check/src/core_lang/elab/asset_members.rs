@@ -16,6 +16,29 @@ use super::{Decls, Elab, Val};
 use crate::parts::Look;
 use crate::ty::AssetKind;
 
+/// Each asset member's index, by asset and name ([`Decls::member_index`]).
+#[derive(Default)]
+pub(crate) struct MemberIndex<'a> {
+    /// Each frame's or tile kind's index in [`Decls::members`]: a name
+    /// listed twice is its first index.
+    frames: HashMap<(&'a str, &'a str), usize>,
+    /// Each animation's index among its sprite's, in
+    /// stmt_forms.rs ▸ anim_names's order (by name).
+    anims: HashMap<(&'a str, &'a str), AnimIx>,
+}
+
+impl MemberIndex<'_> {
+    /// Frame or tile kind `m` of asset `a`: its index.
+    pub fn member(&self, a: &str, m: &str) -> Option<usize> {
+        self.frames.get(&(a, m)).copied()
+    }
+
+    /// Animation `m` of sprite `a`: its index.
+    pub fn anim(&self, a: &str, m: &str) -> Option<AnimIx> {
+        self.anims.get(&(a, m)).copied()
+    }
+}
+
 impl<'a> Decls<'a, '_> {
     /// These declarations with `files`' sprites' frames and tilesets'
     /// kinds.
@@ -39,10 +62,25 @@ impl<'a> Decls<'a, '_> {
             }
             map_sets.extend(tiles.map_tilesets());
         }
-        self.member_index = members
+        // `.rev()`: a name listed twice keeps its first index, as the last
+        // insert wins in a collect.
+        let frames = members
             .iter()
             .flat_map(|(a, ms)| ms.iter().enumerate().rev().map(move |(i, m)| ((*a, *m), i)))
             .collect();
+        let anims = self
+            .syms
+            .sprite_looks
+            .keys()
+            .flat_map(|s| {
+                let names = super::stmt_forms::anim_names(self.syms, s);
+                names
+                    .into_iter()
+                    .enumerate()
+                    .map(move |(i, n)| ((*s, n), AnimIx(i as u32)))
+            })
+            .collect();
+        self.member_index = MemberIndex { frames, anims };
         self.members = members;
         self.map_sets = map_sets;
         self
@@ -64,7 +102,7 @@ impl<'a> Elab<'a, '_> {
             let why = self.defect(origin, format!("an asset with no id: {a}"));
             return Val::unknown(origin, why);
         };
-        let index = self.decls.member_index.get(&(a, m.text)).copied();
+        let index = self.decls.member_index.member(a, m.text);
         let typed = |ty: Type, kind: TKind| Val::Typed(Typed { ty, origin, kind });
         let found = match (kind, index) {
             (AssetKind::Tiles, Some(i)) => u16::try_from(i)
@@ -122,9 +160,7 @@ impl<'a> Elab<'a, '_> {
                 typed(Type::Frame(id), TKind::Frame { sprite: id, frame })
             }
             Look::Anim => {
-                let anims = super::stmt_forms::anim_names(self.decls.syms, a);
-                let i = anims.iter().position(|n| *n == m)?;
-                let anim = AnimIx(u32::try_from(i).ok()?);
+                let anim = self.decls.member_index.anim(a, m)?;
                 typed(Type::Anim(id), TKind::Anim { sprite: id, anim })
             }
         }
