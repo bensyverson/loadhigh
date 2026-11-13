@@ -10,7 +10,8 @@
 //! and `!=` on two types with no row (`b == 1`, `m == 1`, `b != f`) are
 //! refused too, naming both types (rulings ▸ Fifty-third round 3; review
 //! rv37 F9); equality of one type stays legal (question 408), and so do
-//! two actor references and two vectors; two frames, tiles or rows of two
+//! two actor references, two vectors and two map handles whatever their
+//! tilesets (rulings ▸ Sixty-eighth round 1); two frames, tiles or rows of two
 //! assets are compared_operands' (binary.rs), and a union D-UNION-EQUALITY's
 //! (question 419).
 
@@ -34,7 +35,14 @@ fn unequal(a: &Ty, b: &Ty) -> bool {
     if a == b || elsewhere(a) || elsewhere(b) {
         return false;
     }
-    !(a.is_actor_ref() && b.is_actor_ref())
+    !(a.is_actor_ref() && b.is_actor_ref()) && !(map_handle(a) && map_handle(b))
+}
+
+/// Whether `t` is a map handle, bare or of a tileset: map handles compare
+/// by identity whatever their tilesets, so maps of two tilesets are simply
+/// unequal (rulings ▸ Sixty-eighth round 1).
+fn map_handle(t: &Ty) -> bool {
+    matches!(t, Ty::Asset(crate::ty::AssetKind::Map) | Ty::Map(_))
 }
 
 fn vector(t: &Ty) -> bool {
@@ -112,7 +120,7 @@ impl<'a> Checker<'a, '_> {
         };
         let shown = |t: &Ty| t.clone().defaulted().numeric().to_string();
         let (at, bt) = (shown(a), shown(b));
-        let remedy = if ordering && a == b {
+        let remedy = if ordering && (a == b || (map_handle(a) && map_handle(b))) {
             format!("{at} takes == and != only")
         } else if let (true, true, Arith::Div, Some(l), Some(r)) = (number(a), dir(b), op, ln, rn) {
             // `2 / d`: the direction is scaled, `d / 2` (review rv37).

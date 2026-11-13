@@ -4,6 +4,7 @@ mod exact_literals;
 mod fiftieth;
 mod kill366;
 mod long_runs;
+mod map_equality;
 mod overflow;
 mod race;
 mod round51_chains;

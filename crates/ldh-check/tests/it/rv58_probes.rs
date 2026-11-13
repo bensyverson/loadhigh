@@ -218,18 +218,55 @@ fn rv58_optional_map_handle_is_refused_or_typed() {
 }
 
 /// S1: equality between a bare `map` and a map in a program of several
-/// tilesets. A `forest.Map` stands where a bare `map` is expected in
-/// every position (03 ▸ Asset handles), but both checkers refuse `m ==
-/// level1`, `== takes no map with forest.Map`, so "is the scene showing
-/// the boss room?" cannot be asked. 03 says nothing of `==` on handles;
-/// this needs a ruling either way.
+/// tilesets. Both checkers refused `m == level1`, `== takes no map with
+/// forest.Map`; rulings ▸ Sixty-eighth round 1: map handles compare with
+/// `==` and `!=` whatever their tilesets, by identity.
 #[test]
-#[ignore = "rv58 S1"]
 fn rv58_bare_map_compares_with_a_map() {
     clean(&two("proc p(m: map) {\n  if m == level1 { }\n}\n"));
     clean(&two(
         "let LEVELS = [level1, level2]\nscene S {\n  stage: u8 = 0\n  map LEVELS[stage]\n  every frame {\n    if map == level2 { }\n  }\n}\n",
     ));
+}
+
+/// Sixty-eighth round 1: two typed handles of two tilesets compare too,
+/// under `==` and `!=`, and so does a scene's `map` with a `let` array's
+/// element.
+#[test]
+fn rv58_maps_of_two_tilesets_compare() {
+    clean(&two(
+        "proc p(a: forest.Map, b: cave.Map) {\n  if a == b { }\n  if a != level2 { }\n  if level1 != b { }\n}\n",
+    ));
+    clean(&two(
+        "let LEVELS = [level1, level2]\nscene S {\n  map level1\n  every frame {\n    if map != LEVELS[1] { }\n  }\n}\n",
+    ));
+}
+
+/// Only `==` and `!=`: an ordering on map handles stays refused by both
+/// checkers, of one tileset or of two, saying so rather than asking for a
+/// number on both sides.
+#[test]
+fn rv58_maps_take_no_ordering() {
+    for (body, remedy) in [
+        (
+            "proc p(a: forest.Map, b: cave.Map) {\n  if a < b { }\n}\n",
+            "| forest.Map takes == and != only",
+        ),
+        (
+            "proc p(m: map) {\n  if m >= level1 { }\n}\n",
+            "| map takes == and != only",
+        ),
+        (
+            "proc p(a: forest.Map) {\n  if a > level3 { }\n}\n",
+            "| forest.Map takes == and != only",
+        ),
+    ] {
+        let src = two(body);
+        for d in [today(&src), core(&src)] {
+            has_code(&d, "D-TYPE-MISMATCH");
+            assert!(d.iter().any(|x| x.ends_with(remedy)), "{remedy}: {d:?}");
+        }
+    }
 }
 
 /// What held: a map of another tileset where a `T.Map` is required is

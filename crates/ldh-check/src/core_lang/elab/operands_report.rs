@@ -8,6 +8,7 @@ use ldh_ir::ast::{Conversion, Expr as Typed, ExprKind as TKind, Origin, Sugar, T
 use ldh_syntax::ast::BinOp as SOp;
 
 use super::operands::{At, Form, number};
+use super::operands_pair::map_handle;
 use super::{Elab, Reported};
 use crate::mixed_types::casts;
 
@@ -167,7 +168,8 @@ impl<'a> Elab<'a, '_> {
         let ordering = matches!(at.op, SOp::Lt | SOp::Le | SOp::Gt | SOp::Ge);
         let dir = |e: &Typed| shown(e) == Type::Dir;
         let vector = |e: &Typed| matches!(e.ty, Type::V2 | Type::Vel2) || dir(e);
-        let remedy = if ordering && shown(l) == shown(r) {
+        let maps = map_handle(&l.ty) && map_handle(&r.ty);
+        let remedy = if ordering && (shown(l) == shown(r) || maps) {
             format!("{lt} takes == and != only")
         } else if number(&l.ty) && dir(r) && at.op == SOp::Div {
             format!(

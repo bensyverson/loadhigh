@@ -10,8 +10,8 @@
 //! its row (part 12 ▸ The typed AST, guarantee 4).
 
 use ldh_ir::ast::{
-    BinaryOp, Conversion, Expr as Typed, ExprKind as TKind, Hidden, Link, Operands, Type, Vector,
-    WrapOp,
+    AssetKind, BinaryOp, Conversion, Expr as Typed, ExprKind as TKind, Hidden, Link, Operands,
+    Type, Vector, WrapOp,
 };
 use ldh_syntax::ast::BinOp as SOp;
 use ldh_tables::{BinOp, SatOp, Scalar, one_type};
@@ -172,7 +172,7 @@ impl<'a> Elab<'a, '_> {
 
     /// `==` or `!=` on two values that are not two numbers, two vectors or
     /// two `bool`s: equality of one type, an optional beside its value, two
-    /// actor references; None to judge them as numbers.
+    /// actor references, two map handles; None to judge them as numbers.
     fn equality(&mut self, l: &Typed, r: &Typed) -> Option<Equal> {
         let plain =
             |t: &Type| matches!(t, Type::Scalar(_) | Type::V2 | Type::Vel2 | Type::Index(..));
@@ -189,6 +189,12 @@ impl<'a> Elab<'a, '_> {
             // Two references compare by identity, whatever each is seen
             // as (04 §6): the left's type names the row.
             (a, b) if reference(a) && reference(b) => Some(Equal::Of(a.clone())),
+            // Map handles compare by identity whatever their tilesets, so
+            // maps of two tilesets are simply unequal (rulings ▸
+            // Sixty-eighth round 1): the row is the bare `map` holding both.
+            (a, b) if map_handle(a) && map_handle(b) => {
+                Some(Equal::Of(Type::Asset(AssetKind::Map)))
+            }
             (Type::Row(x, _), Type::Row(y, _)) if x != y => Some(Equal::TwoAssets),
             (Type::Tile(x), Type::Tile(y))
             | (Type::Frame(x), Type::Frame(y))
@@ -344,6 +350,11 @@ pub(super) fn dir_unit(e: Typed) -> Typed {
     } else {
         e
     }
+}
+
+/// Whether `t` is a map handle, bare or of one tileset.
+pub(super) fn map_handle(t: &Type) -> bool {
+    matches!(t, Type::Asset(AssetKind::Map) | Type::Map(_))
 }
 
 fn vector(t: &Type) -> Option<Vector> {
