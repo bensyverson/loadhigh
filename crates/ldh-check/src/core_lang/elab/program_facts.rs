@@ -6,6 +6,8 @@
 //! AST cannot say is a gap: a checker defect, so no typed AST is given
 //! with it (review rv47 F2).
 
+use std::collections::HashMap;
+
 use ldh_ir::ast::{
     AssetKind, CstKind, FileId, Hidden, Hitbox, Link, Origin, Program, SceneId, Size, Span,
 };
@@ -22,6 +24,7 @@ pub(super) type Gap = (Origin, String);
 pub(super) fn fill(files: &[Parse], decls: &Decls<'_, '_>, prog: &mut Program) -> Vec<Gap> {
     let mut gaps = Vec::new();
     let folded = crate::const_values::index(files);
+    let index = Index::of(prog);
     for (fi, f) in files.iter().enumerate() {
         for item in f.file().items() {
             let node = Node::new(item.syntax(), item.source_text());
@@ -45,7 +48,7 @@ pub(super) fn fill(files: &[Parse], decls: &Decls<'_, '_>, prog: &mut Program) -
                 }
                 continue;
             }
-            if let Some(what) = fact((decls, &folded), &item, node, name, prog) {
+            if let Some(what) = fact((decls, &folded, &index), &item, node, name, prog) {
                 gaps.push((origin, what));
             }
         }
@@ -56,9 +59,46 @@ pub(super) fn fill(files: &[Parse], decls: &Decls<'_, '_>, prog: &mut Program) -
     gaps
 }
 
+/// Where each rng, pool, kind and asset stands in its list of `prog`, by
+/// name: a scan of the list per item made a program of n actors cost n²
+/// (review rv48).
+struct Index {
+    rngs: HashMap<String, usize>,
+    pools: HashMap<String, usize>,
+    kinds: HashMap<String, usize>,
+    assets: HashMap<String, usize>,
+}
+
+impl Index {
+    fn of(prog: &Program) -> Self {
+        fn by_name<'x>(names: impl Iterator<Item = &'x String>) -> HashMap<String, usize> {
+            names.enumerate().map(|(i, n)| (n.clone(), i)).collect()
+        }
+        Index {
+            rngs: by_name(prog.rngs.iter().map(|r| &r.name)),
+            pools: by_name(prog.pools.iter().map(|p| &p.name)),
+            kinds: by_name(prog.kinds.iter().map(|k| &k.name)),
+            assets: by_name(prog.assets.iter().map(|a| &a.name)),
+        }
+    }
+}
+
+/// The entry of `list` named `name`, by `index`.
+fn named<'x, T>(
+    list: &'x mut [T],
+    index: &HashMap<String, usize>,
+    name: &str,
+) -> Option<&'x mut T> {
+    list.get_mut(*index.get(name)?)
+}
+
 /// Fills the facts of `item`, named `name`; the gap, if one.
 fn fact(
-    (decls, folded): (&Decls<'_, '_>, &crate::const_values::ConstValues<'_>),
+    (decls, folded, index): (
+        &Decls<'_, '_>,
+        &crate::const_values::ConstValues<'_>,
+        &Index,
+    ),
     item: &Item<'_>,
     node: Node<'_>,
     name: &str,
@@ -77,7 +117,7 @@ fn fact(
         },
         ItemKind::Rng => {
             let seed = int_after(node, "seeded");
-            let r = prog.rngs.iter_mut().find(|r| r.name == name)?;
+            let r = named(&mut prog.rngs, &index.rngs, name)?;
             match seed {
                 None if !node.has_word("seeded") => None,
                 Some(v) => match u16::try_from(v) {
@@ -91,7 +131,7 @@ fn fact(
             }
         }
         ItemKind::Pool => {
-            let p = prog.pools.iter_mut().find(|p| p.name == name)?;
+            let p = named(&mut prog.pools, &index.pools, name)?;
             p.recycle = item.pool_recycles();
             // A capacity named by a top-level `let` is that constant's
             // value (03 ▸ Pools: "a constant already followed").
@@ -116,12 +156,12 @@ fn fact(
             }
         }
         ItemKind::Actor => {
-            let k = prog.kinds.iter_mut().find(|k| k.name == name)?;
+            let k = named(&mut prog.kinds, &index.kinds, name)?;
             k.hitbox = hitbox(node);
             None
         }
         _ => {
-            let a = prog.assets.iter_mut().find(|a| a.name == name)?;
+            let a = named(&mut prog.assets, &index.assets, name)?;
             a.path = string_after(node, "from");
             if a.kind == AssetKind::Sprite {
                 let frames = decls.syms.sprite_looks.get(name).map_or(0, |looks| {

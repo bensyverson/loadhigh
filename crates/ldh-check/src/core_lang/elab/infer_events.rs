@@ -2,29 +2,38 @@
 //! 38 to 40 and 98): each event's binder types from its `emit`s, found by
 //! `check` itself before the loud pass, which reads them as written.
 //!
-//! Each value position is typed on its own, by the earliest `emit` in
-//! source order (file, then offset) that passes as many values as the
-//! event's earliest `emit` and whose value there has a known type; a
+//! The event's count is its earliest `emit`'s in source order (file, then
+//! offset). Each value position is typed on its own, by the earliest `emit`
+//! that passes that many values and whose value there has a known type; a
 //! literal types nothing, and a position no typed value reaches takes the
 //! smallest type holding every literal passed there, `u8` or `fx` by
 //! default (rulings ▸ Fifty-fourth round 7).
 //!
 //! An `emit`'s value can be another event's binder (`on A(x) { emit B(x) }`),
 //! so the bodies holding an `emit` are elaborated quietly by a worklist,
-//! as event_types.rs does with today's checker: each once in source order,
-//! then a handler again whenever the event it binds changes type. A
-//! position's type moves only to an earlier `emit`'s, so the work ends; a
-//! binder still untyped when its handler is elaborated contributes nothing,
-//! and is elaborated again once its event is typed. The whole program is
-//! inferred before the first body is elaborated loud, so the quiet bodies
-//! never stand on the loud walk's stack (each would double its depth).
+//! as event_types.rs does with today's checker: each once, in the order of
+//! their first `emit`, then a handler again whenever the event it binds
+//! changes type, and every body emitting an event again when an earlier
+//! `emit` of another count resets it. A re-run `emit` replaces its own
+//! record, so a relay first run while its binder had a provisional type
+//! (a later `emit`'s, or its literals') takes the binder's final one
+//! (review rv48 F1). The work ends: an event's earliest `emit` only moves
+//! earlier, so it resets at most once per `emit` of it; between resets a
+//! position's `emit` only moves earlier, its literals type it at most once,
+//! a record never goes back to untyped, and the type changes an `emit`
+//! makes at its own place are capped (`EventTypes::record`); every re-run
+//! follows one of these finitely many changes. A binder still untyped
+//! when its handler is elaborated contributes nothing, and is elaborated
+//! again once its event is typed. The whole program is inferred before the
+//! first body is elaborated loud, so the quiet bodies never stand on the
+//! loud walk's stack (each would double its depth).
 
 use std::collections::{BTreeSet, HashMap};
 
 use ldh_ir::ast::{Origin, Type};
 
 use super::super::stmt::{Block, Handler, ItemBody, StmtKind};
-use super::super::tree::Arg;
+use super::super::tree::{Arg, Ident};
 use super::if_expr::default_scalar;
 use super::walk::{Seen, walk};
 use super::work::PendingIf;
@@ -50,8 +59,19 @@ pub(crate) enum Cap {
     Nothing,
 }
 
+/// The lines D-EMIT-MISMATCH names for one event: its earliest `emit`'s,
+/// which fixed the count, and per value the `emit` that typed it (its
+/// earliest literal one's for a value typed by its literals).
+#[derive(Clone, Default)]
+pub(crate) struct EmitLines {
+    pub count: u32,
+    pub values: Vec<u32>,
+}
+
 /// One event as the inference has it so far.
 struct EventTypes {
+    /// The earliest `emit` met so far, whose count the event takes.
+    first: Rank,
     count: usize,
     /// Each position's type and the `emit` that gave it; the literal
     /// fallback's rank is `(u32::MAX, u32::MAX)`, so any typed `emit`
@@ -59,33 +79,71 @@ struct EventTypes {
     values: Vec<Option<(Rank, Type)>>,
     /// The literals each `emit` of the event's count passed, by position.
     literals: Vec<HashMap<Rank, Vec<Lit>>>,
+    /// Per position, how many times its `emit` changed the type at its own
+    /// rank.
+    rechanged: Vec<usize>,
 }
 
 const LITERAL_RANK: Rank = (u32::MAX, u32::MAX);
 
+/// What recording an `emit` did to its event.
+#[derive(PartialEq)]
+enum Recorded {
+    Kept,
+    /// A position's type changed: the handlers binding it run again.
+    Changed,
+    /// An earlier `emit` of another count reset the event: every body
+    /// emitting it runs again too.
+    Reset,
+}
+
 impl EventTypes {
-    fn new(count: usize) -> Self {
+    fn new(first: Rank, count: usize) -> Self {
         EventTypes {
+            first,
             count,
             values: vec![None; count],
             literals: vec![HashMap::new(); count],
+            rechanged: vec![0; count],
         }
     }
 
-    /// Records the `emit` at `rank`; whether any position's type changed.
-    fn record(&mut self, rank: Rank, caps: &[Cap]) -> bool {
-        if caps.len() != self.count {
-            return false;
+    /// Records the `emit` at `rank`. A re-run `emit` changes the type at
+    /// its own rank at most `cap` times per position: a relay that builds
+    /// a new type from its own binder around a cycle (`[x]` of `x`) has no
+    /// fixed point, and the cap ends it. The cap is the program's count of
+    /// `emit`s, generous for relays that carry a type through, where each
+    /// change follows a change of the binder the `emit` reads (a bound,
+    /// not a proof that no legal program needs more; part 12 Revision 14).
+    fn record(&mut self, rank: Rank, caps: &[Cap], cap: usize) -> Recorded {
+        let mut out = Recorded::Kept;
+        if rank < self.first {
+            if caps.len() != self.count {
+                *self = EventTypes::new(rank, caps.len());
+                out = Recorded::Reset;
+            }
+            self.first = rank;
         }
-        let mut changed = false;
+        if caps.len() != self.count {
+            return out;
+        }
         for (i, c) in caps.iter().enumerate() {
             match c {
                 Cap::Typed(t) => {
                     let slot = &mut self.values[i];
-                    if slot.as_ref().is_some_and(|(r, _)| *r <= rank) {
-                        continue;
+                    match slot {
+                        Some((r, _)) if *r < rank => continue,
+                        Some((r, old)) if *r == rank => {
+                            if old == t || self.rechanged[i] >= cap {
+                                continue;
+                            }
+                            self.rechanged[i] += 1;
+                        }
+                        _ => {}
                     }
-                    changed |= slot.as_ref().is_none_or(|(_, old)| old != t);
+                    if slot.as_ref().is_none_or(|(_, old)| old != t) && out == Recorded::Kept {
+                        out = Recorded::Changed;
+                    }
                     *slot = Some((rank, t.clone()));
                 }
                 Cap::Literals(l) => {
@@ -94,7 +152,7 @@ impl EventTypes {
                 Cap::Nothing => {}
             }
         }
-        changed
+        out
     }
 
     /// Types each position no typed value reached by its literals;
@@ -120,6 +178,21 @@ impl EventTypes {
             .map(|v| v.as_ref().map(|(_, t)| t.clone()))
             .collect()
     }
+
+    /// The ranks D-EMIT-MISMATCH names: the earliest `emit`'s, and each
+    /// value's typing `emit`'s.
+    fn ranks(&self) -> (Rank, Vec<Rank>) {
+        let values = self
+            .values
+            .iter()
+            .zip(&self.literals)
+            .map(|(v, lits)| match v {
+                Some((r, _)) if *r != LITERAL_RANK => *r,
+                _ => lits.keys().min().copied().unwrap_or(self.first),
+            })
+            .collect();
+        (self.first, values)
+    }
 }
 
 /// The inference in progress: what each event has so far, and what the
@@ -130,50 +203,25 @@ pub(crate) struct Inferring {
     captured: Vec<(Rank, String, Vec<Cap>)>,
 }
 
+/// The bodies holding an `emit`, in the order of their first `emit`, and
+/// by event, the handlers binding it and the bodies emitting it.
+#[derive(Default)]
+struct Units {
+    all: Vec<Unit>,
+    binds: HashMap<String, Vec<usize>>,
+    emitters: HashMap<String, Vec<usize>>,
+    /// How many `emit`s the program holds.
+    emits: usize,
+}
+
 impl<'a> Elab<'a, '_> {
-    /// Infers every event's payload types into [`Elab::events`] and numbers
+    /// Infers every event's payload types into [`Elab::events`], and the
+    /// lines its mismatches name into [`Elab::event_lines`], and numbers
     /// the events by name.
     pub(super) fn infer_events(&mut self) {
         let Some(core) = self.core else { return };
-        let mut units = Vec::new();
-        // For each event, the handler units that bind it.
-        let mut binds: HashMap<String, Vec<usize>> = HashMap::new();
         let mut named: Vec<String> = Vec::new();
-        for (fi, items) in core.files.iter().enumerate() {
-            for (ii, item) in items.iter().enumerate() {
-                let unit = |handler| Unit {
-                    file: fi as u32,
-                    item: ii,
-                    handler,
-                };
-                match &item.body {
-                    ItemBody::Callable { body: Some(b), .. } | ItemBody::Test { script: b, .. } => {
-                        if holds_emit(b, &mut named) {
-                            units.push(unit(None));
-                        }
-                    }
-                    ItemBody::Owner {
-                        handlers, script, ..
-                    } => {
-                        for (hi, h) in handlers.iter().enumerate() {
-                            let event = bound_event(h);
-                            if h.body.as_ref().is_some_and(|b| holds_emit(b, &mut named)) {
-                                if let Some(e) = event {
-                                    binds.entry(e).or_default().push(units.len());
-                                }
-                                units.push(unit(Some(hi)));
-                            }
-                        }
-                        if holds_emit(script, &mut named) {
-                            units.push(unit(None));
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-        // Units in source order: each item's handlers precede its script
-        // in units, and the handlers stand first in the source too.
+        let units = units(core, &mut named);
         // Numbered first: a handler's trigger reads its event's id.
         named.extend(super::program_decls::handler_events(core));
         named.sort();
@@ -184,25 +232,28 @@ impl<'a> Elab<'a, '_> {
             .map(|(i, n)| (n.clone(), i as u32))
             .collect();
         self.inferring = Some(Box::default());
-        let mut queue: BTreeSet<usize> = (0..units.len()).collect();
+        let mut queue: BTreeSet<usize> = (0..units.all.len()).collect();
+        let each = |m: &HashMap<String, Vec<usize>>, e: &str| -> Vec<usize> {
+            m.get(e).cloned().unwrap_or_default()
+        };
         loop {
             while let Some(u) = queue.pop_first() {
-                self.quiet_unit(units[u]);
-                let captured = self
-                    .inferring
-                    .as_mut()
-                    .map(|i| std::mem::take(&mut i.captured))
-                    .unwrap_or_default();
+                self.quiet_unit(units.all[u]);
                 let Some(inf) = self.inferring.as_mut() else {
                     return;
                 };
-                for (rank, event, caps) in captured {
+                for (rank, event, caps) in std::mem::take(&mut inf.captured) {
                     let types = inf
                         .state
                         .entry(event.clone())
-                        .or_insert_with(|| EventTypes::new(caps.len()));
-                    if types.record(rank, &caps) {
-                        queue.extend(binds.get(&event).into_iter().flatten());
+                        .or_insert_with(|| EventTypes::new(rank, caps.len()));
+                    match types.record(rank, &caps, units.emits) {
+                        Recorded::Kept => {}
+                        Recorded::Changed => queue.extend(each(&units.binds, &event)),
+                        Recorded::Reset => {
+                            queue.extend(each(&units.binds, &event));
+                            queue.extend(each(&units.emitters, &event));
+                        }
                     }
                 }
             }
@@ -211,7 +262,7 @@ impl<'a> Elab<'a, '_> {
             };
             for (event, types) in &mut inf.state {
                 if types.by_literals() {
-                    queue.extend(binds.get(event).into_iter().flatten());
+                    queue.extend(each(&units.binds, event));
                 }
             }
             if queue.is_empty() {
@@ -219,7 +270,17 @@ impl<'a> Elab<'a, '_> {
             }
         }
         let inf = self.inferring.take().unwrap_or_default();
-        self.events = inf.state.into_iter().map(|(e, t)| (e, t.types())).collect();
+        let files = self.files;
+        let line = |(f, at): Rank| files[f as usize].span(at as usize, at as usize).line;
+        for (e, t) in inf.state {
+            let (count, values) = t.ranks();
+            let lines = EmitLines {
+                count: line(count),
+                values: values.into_iter().map(line).collect(),
+            };
+            self.event_lines.insert(e.clone(), lines);
+            self.events.insert(e, t.types());
+        }
         for e in named {
             self.events.entry(e).or_default();
         }
@@ -302,6 +363,42 @@ impl<'a> Elab<'a, '_> {
         true
     }
 
+    /// D-EMIT-MISMATCH's first wording at an `emit` of `event`, at `at`,
+    /// that passes `count` values where the event's earliest `emit` passed
+    /// another count (04:30); None when the counts agree.
+    pub(super) fn emit_count(
+        &mut self,
+        at: Origin,
+        event: Ident<'_>,
+        count: usize,
+    ) -> Option<super::Reported> {
+        let first = self.events.get(event.text)?.len();
+        let line = self.event_lines.get(event.text)?.count;
+        if first == count {
+            return None;
+        }
+        let values = |n: usize| match n {
+            0 => "no values".to_owned(),
+            1 => "1 value".to_owned(),
+            n => format!("{n} values"),
+        };
+        let (count, first, line) = (values(count), values(first), line.to_string());
+        let d = self.catalog(
+            ldh_diag::Code::EmitMismatch,
+            Origin {
+                span: event.span,
+                ..at
+            },
+            &[
+                ("event", event.text),
+                ("count", &count),
+                ("line", &line),
+                ("first", &first),
+            ],
+        );
+        Some(self.report(d))
+    }
+
     /// Event `name`'s payload types per value: None where nothing types
     /// one; while inferring, what the inference has so far.
     pub(super) fn event_payload(&self, name: &str) -> Option<Vec<Option<Type>>> {
@@ -312,18 +409,80 @@ impl<'a> Elab<'a, '_> {
     }
 }
 
-/// Whether block `b` holds an `emit`, noting each event it names.
-fn holds_emit(b: &Block<'_>, named: &mut Vec<String>) -> bool {
-    let mut found = false;
+/// The bodies of `core` holding an `emit`, in the order of their first
+/// `emit` (file, then offset): an owner's script can hold an `emit` before
+/// its handlers (review rv48 S1). Notes each event emitted in `named`.
+fn units(core: &super::super::stmt::Program<'_>, named: &mut Vec<String>) -> Units {
+    // (first emit, unit, the event a handler binds, the events emitted)
+    let mut found: Vec<(Rank, Unit, Option<String>, Vec<String>)> = Vec::new();
+    let mut emits = 0;
+    for (fi, items) in core.files.iter().enumerate() {
+        let file = fi as u32;
+        for (ii, item) in items.iter().enumerate() {
+            let mut add = |b: &Block<'_>, handler: Option<usize>, bound: Option<String>| {
+                let mut events = Vec::new();
+                if let Some(at) = first_emit(b, &mut events) {
+                    emits += events.len();
+                    let unit = Unit {
+                        file,
+                        item: ii,
+                        handler,
+                    };
+                    found.push(((file, at), unit, bound, events));
+                }
+            };
+            match &item.body {
+                ItemBody::Callable { body: Some(b), .. } | ItemBody::Test { script: b, .. } => {
+                    add(b, None, None);
+                }
+                ItemBody::Owner {
+                    handlers, script, ..
+                } => {
+                    for (hi, h) in handlers.iter().enumerate() {
+                        if let Some(b) = &h.body {
+                            add(b, Some(hi), bound_event(h));
+                        }
+                    }
+                    add(script, None, None);
+                }
+                _ => {}
+            }
+        }
+    }
+    found.sort_by_key(|f| f.0);
+    let mut units = Units {
+        emits,
+        ..Units::default()
+    };
+    for (i, (_, unit, bound, events)) in found.into_iter().enumerate() {
+        units.all.push(unit);
+        if let Some(e) = bound {
+            units.binds.entry(e).or_default().push(i);
+        }
+        for e in &events {
+            let list = units.emitters.entry(e.clone()).or_default();
+            if list.last() != Some(&i) {
+                list.push(i);
+            }
+        }
+        named.extend(events);
+    }
+    units
+}
+
+/// The offset of block `b`'s first `emit`, noting each event its `emit`s
+/// name, one entry per `emit`.
+fn first_emit(b: &Block<'_>, named: &mut Vec<String>) -> Option<u32> {
+    let mut first = None;
     walk(b, false, |s| {
         if let Seen::Stmt(s) = s
             && let StmtKind::Emit { event: Some(e), .. } = &s.kind
         {
             named.push(e.text.to_owned());
-            found = true;
+            first = Some(first.map_or(s.origin.span.start, |f: u32| f.min(s.origin.span.start)));
         }
     });
-    found
+    first
 }
 
 /// The event whose payload handler `h` binds (`on E(a, …)`): a binder

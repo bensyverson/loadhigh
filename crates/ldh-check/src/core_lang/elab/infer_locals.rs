@@ -207,7 +207,11 @@ impl<'a> Elab<'a, '_> {
                 }
             }
         });
-        writes.retain(|s, _| decls.iter().any(|d| d.slot == *s));
+        // A set of the declared slots: a scan of `decls` per write made a
+        // body of n literal-only locals, each written, cost n² (review
+        // rv48 F2).
+        let declared: HashSet<Slot> = decls.iter().map(|d| d.slot).collect();
+        writes.retain(|s, _| declared.contains(s));
         (decls, writes)
     }
 

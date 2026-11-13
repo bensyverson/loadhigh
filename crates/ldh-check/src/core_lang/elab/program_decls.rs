@@ -17,8 +17,6 @@ use ldh_ir::ast::{
     Program, ProtocolDecl, RecordDecl, RngDecl, RootField, SceneDecl, Size, Span, TableDecl, Type,
     UnionDecl, VariantDecl,
 };
-use ldh_syntax::Parse;
-use ldh_syntax::ast::Node;
 
 use super::super::stmt::Program as Core;
 use super::Decls;
@@ -27,30 +25,6 @@ use crate::ty::Ty;
 
 fn hidden() -> Origin {
     Origin::hidden(FileId(0), Span { start: 0, end: 0 }, Hidden::Implied)
-}
-
-/// The line of the first `emit` of each event, which D-EMIT-MISMATCH names
-/// as the one that fixed its payload.
-pub(super) fn event_lines(files: &[Parse]) -> HashMap<String, u32> {
-    let mut out = HashMap::new();
-    for f in files {
-        let mut stack = vec![Node::new(f.root(), f.source())];
-        let mut found = Vec::new();
-        while let Some(n) = stack.pop() {
-            if n.kind() == ldh_syntax::NodeKind::EmitStmt
-                && let Some(w) = n.words().nth(1)
-            {
-                found.push((n.range().0, w.text.to_owned()));
-            }
-            stack.extend(n.children());
-        }
-        found.sort();
-        for (start, name) in found {
-            let line = f.span(start, start).line;
-            out.entry(name).or_insert(line);
-        }
-    }
-    out
 }
 
 /// The program's declarations, bodies and defaults empty, and each field

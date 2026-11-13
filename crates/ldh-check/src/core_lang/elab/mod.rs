@@ -215,10 +215,10 @@ pub(crate) struct Elab<'a, 's> {
     /// (infer_events.rs); None in the expression probes.
     pub core: Option<&'s super::stmt::Program<'a>>,
     /// Each event's payload types, by name, per value (infer_events.rs:
-    /// None where no `emit` types the value), and the line of the `emit`
+    /// None where no `emit` types the value), and the lines of the `emit`s
     /// that fixed them.
     pub events: HashMap<String, Vec<Option<Type>>>,
-    pub event_lines: HashMap<String, u32>,
+    pub event_lines: HashMap<String, infer_events::EmitLines>,
     /// Each event's id: events in name order.
     pub event_ids: HashMap<String, u32>,
     /// While the event payloads are being inferred, what the inference has

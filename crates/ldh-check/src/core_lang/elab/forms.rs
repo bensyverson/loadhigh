@@ -405,7 +405,14 @@ impl<'a> Elab<'a, '_> {
         }
         let id = self.event_id(event.text);
         let payload = self.event_payload(event.text);
-        let line = self.event_lines.get(event.text).copied().unwrap_or(0);
+        if let Some(why) = self.emit_count(at, event, args.len()) {
+            return Err(why);
+        }
+        let lines = self
+            .event_lines
+            .get(event.text)
+            .cloned()
+            .unwrap_or_default();
         let mut values = Vec::new();
         let mut failed = None;
         for (i, a) in args.iter().enumerate() {
@@ -419,6 +426,7 @@ impl<'a> Elab<'a, '_> {
                 .and_then(Option::as_ref)
             {
                 Some(t) => {
+                    let line = lines.values.get(i).copied().unwrap_or(lines.count);
                     let site = Site::emit(event.text, i + 1, line);
                     self.checked(e, Want::Exactly(t.clone(), site))
                 }

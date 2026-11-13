@@ -40,7 +40,6 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, old_clean: bool)
     let mut elab = Elab::new(files, &decls, &names);
     elab.old_clean = old_clean;
     elab.core = Some(&core);
-    elab.event_lines = super::program_decls::event_lines(files);
     elab.infer_events();
     let (mut prog, mut gaps) = super::program_decls::skeleton(&decls, &core, &elab.events);
     gaps.extend(super::program_facts::fill(files, &decls, &mut prog));
