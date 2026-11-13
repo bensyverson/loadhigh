@@ -1,41 +1,19 @@
 //! The effectful forms and the statements no sugar row touches (design part
-//! 12 ▸ Positions): a spawn (each written argument `Exactly` its field's
-//! type, the defaults the executor's, 04:36), an `await` of a task call or
-//! of `say`, `fade`, `menu` or `dialog`, `emit` (each value `Exactly` its
+//! 12 ▸ Positions): a spawn (spawns.rs), an `await` of a task call or of
+//! `say`, `fade`, `menu` or `dialog`, `emit` (each value `Exactly` its
 //! payload type), and the presentation statements and a test's statements,
 //! read through their CST node, each operand named by the word before it.
 
 use ldh_ir::ast::{
-    Axis, Expr as Typed, FadeDirection, Menu, MenuOption, MenuSource, Spawn as IrSpawn,
-    SpawnArg as IrSpawnArg, Speed, StmtKind as SK, Type, Wait as IrWait,
+    Axis, Expr as Typed, FadeDirection, Menu, MenuOption, MenuSource, Speed, StmtKind as SK, Type,
+    Wait as IrWait,
 };
 
-use super::super::stmt::Block;
-use super::super::tree::{Arg, Expr, ExprKind, Ident, Spawn, Wait};
+use super::super::tree::{Arg, Expr, ExprKind, Ident, Wait};
 use super::stmts::parser;
 use super::{Elab, Reported, Site, Val, Want};
 
 impl<'a> Elab<'a, '_> {
-    /// A spawn read as a value: `K?`, none when the pool is full; `K` in a
-    /// `recycle` pool, whose spawn cannot fail (04 §3 ▸ Recycling pools).
-    #[inline(never)]
-    pub(super) fn spawn_value(&mut self, s: &Spawn<'a>) -> Val {
-        match self.spawn_of(s) {
-            Ok(sp) => Val::Typed(Typed {
-                ty: match sp
-                    .pool
-                    .and_then(|p| self.decls.syms.pools.get(self.decls.pools.name(p.0)))
-                {
-                    Some(p) if p.recycle => Type::Kind(sp.kind),
-                    _ => Type::Optional(Box::new(Type::Kind(sp.kind))),
-                },
-                origin: s.origin,
-                kind: ldh_ir::ast::ExprKind::Spawn(sp),
-            }),
-            Err(why) => Val::unknown(s.origin, why),
-        }
-    }
-
     /// An `await` read as a value: a task call's result, `Choice` for a
     /// menu; a wait with no value is no right side.
     #[inline(never)]
@@ -76,83 +54,6 @@ impl<'a> Elab<'a, '_> {
             crate::ty::Ty::Unit => Some(Type::Unit),
             t => self.decls.ty(t),
         }
-    }
-
-    pub(super) fn spawn_of(&mut self, s: &Spawn<'a>) -> Result<IrSpawn, Reported> {
-        let kind = s.kind.ok_or_else(parser)?;
-        let kind_id = self.decls.kinds.id(kind.text).map(ldh_ir::ast::KindId);
-        let mut args = Vec::new();
-        let mut failed = None;
-        for a in &s.args {
-            let Some(e) = super::call_args::written_value(&a.value) else {
-                failed = Some(parser());
-                continue;
-            };
-            let found = match (kind_id, a.field) {
-                (Some(k), Some(f)) => self.decls.field(&Type::Kind(k), f),
-                _ => None,
-            };
-            let r = match found {
-                Some(super::fields::Found {
-                    ix, ty: Some(ty), ..
-                }) => {
-                    let site = Site::argument(a.field.unwrap_or(""), kind.text);
-                    self.checked(e, Want::Exactly(ty, site))
-                        .map(|value| IrSpawnArg { field: ix, value })
-                }
-                Some(_) => {
-                    let _ = self.synth(e);
-                    Err(self.defect(
-                        e.origin,
-                        "a spawn argument of a field with no type".to_owned(),
-                    ))
-                }
-                // No field: its error was reported (the desugarer's
-                // D-ARG-COUNT or the resolver's D-UNKNOWN-NAME).
-                None => {
-                    let _ = self.synth(e);
-                    Err(self.elsewhere(e.origin, "a spawn argument binding no field"))
-                }
-            };
-            match r {
-                Ok(arg) => args.push(arg),
-                Err(why) => failed = Some(why),
-            }
-        }
-        if let Some(why) = failed {
-            return Err(why);
-        }
-        let Some(kind) = kind_id else {
-            return Err(self.elsewhere(s.origin, "a spawn of a name that is no kind"));
-        };
-        let pool = match s.pool {
-            Some(p) => match self.decls.pool(p.text) {
-                Some((id, _)) => Some(id),
-                None => {
-                    let at = self.token_origin(p.span);
-                    if let Some(why) = self.spawn_into_param(kind, s, p.text) {
-                        return Err(why);
-                    }
-                    return Err(self.elsewhere(at, "a spawn into a name that is no pool"));
-                }
-            },
-            None => None,
-        };
-        Ok(IrSpawn { kind, pool, args })
-    }
-
-    #[inline(never)]
-    pub(super) fn spawn_stmt(
-        &mut self,
-        s: &Spawn<'a>,
-        otherwise: Option<&Block<'a>>,
-    ) -> Result<SK, Reported> {
-        let spawn = self.spawn_of(s);
-        let otherwise = self.opt_block(otherwise);
-        Ok(SK::Spawn {
-            spawn: spawn?,
-            otherwise: otherwise?,
-        })
     }
 
     /// What an `await` waits on.

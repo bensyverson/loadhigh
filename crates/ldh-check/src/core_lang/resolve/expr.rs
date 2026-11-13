@@ -218,14 +218,27 @@ impl<'a> Resolver<'a, '_> {
         }
     }
 
-    /// A spawn: its kind must be a kind (expr.rs ▸ spawn); its arguments.
+    /// A spawn: its kind must be a kind (expr.rs ▸ spawn), or a protocol
+    /// (the root `Actor` among them) spawned into a pool parameter, whose
+    /// kind or protocol the elaborator judges (03 ▸ Pool parameters); its
+    /// arguments.
     pub fn spawn(&mut self, s: &Spawn<'a>) {
         for a in &s.args {
             self.arg(&a.value);
         }
-        if let Some(k) = s.kind
-            && self.syms.def(k.text) != Some(Def::Kind)
-        {
+        let Some(k) = s.kind else { return };
+        let into_param = s.pool.is_some_and(|p| {
+            matches!(
+                self.scopes.get(p.text).map(|l| l.kind),
+                Some(super::LocalKind::Param { pool: true, .. })
+            )
+        });
+        let protocol = match self.syms.def(k.text) {
+            Some(Def::Protocol) => true,
+            None => k.text == "Actor",
+            _ => false,
+        };
+        if self.syms.def(k.text) != Some(Def::Kind) && !(protocol && into_param) {
             self.unknown(k.text, k.span);
         }
     }

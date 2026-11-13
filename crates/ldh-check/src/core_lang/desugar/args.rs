@@ -156,9 +156,7 @@ impl<'a> Desugarer<'a, '_> {
         args: &[SArg<'a>],
         pool: Option<Name<'a>>,
     ) -> Spawn<'a> {
-        let fields = kind
-            .and_then(|k| self.syms.kinds.get(k.text))
-            .map(|s| builtins::with_actor_fields(s.fields.clone()));
+        let fields = kind.and_then(|k| self.spawn_fields(k.text, pool.map(|p| p.text)));
         let kind_name = kind.map_or("", |k| k.text);
         if let Some(fs) = &fields {
             self.binding_errors(kind_name, fs, args);
@@ -181,6 +179,24 @@ impl<'a> Desugarer<'a, '_> {
             pool: pool.map(Ident::of),
             origin: self.at(n).with_sugar(Sugar::SpawnArgs),
         }
+    }
+
+    /// The fields `spawn kind(…) in pool` sets: a kind's, or, where `kind`
+    /// is a protocol (the root `Actor` among them) and `pool` a parameter,
+    /// the protocol's and the root `Actor`'s (03 ▸ Pool parameters), as
+    /// today's checker binds them (expr.rs ▸ spawn). Whether the parameter
+    /// is a pool of that protocol is the elaborator's to judge.
+    fn spawn_fields(&self, kind: &str, pool: Option<&str>) -> Option<Vec<FieldSig<'a>>> {
+        if let Some(s) = self.syms.kinds.get(kind) {
+            return Some(builtins::with_actor_fields(s.fields.clone()));
+        }
+        pool.filter(|p| self.scopes.get(p).is_some())?;
+        let own = match self.syms.def(kind) {
+            Some(Def::Protocol) => self.syms.protocols.get(kind)?.clone(),
+            None if kind == "Actor" => Vec::new(),
+            _ => return None,
+        };
+        Some(builtins::with_actor_fields(own))
     }
 
     /// `clamp(v, lo, hi)` as `min(max(v, lo), hi)`, when `clamp` is the

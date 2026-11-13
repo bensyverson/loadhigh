@@ -221,6 +221,7 @@ mod sixty_seventh_round;
 mod sixty_seventh_round_events;
 mod sixty_sixth_round;
 mod sound;
+mod spawn_into_param;
 mod sprites_cycle;
 mod std_imports;
 mod std_modules;

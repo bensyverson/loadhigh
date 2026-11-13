@@ -33,9 +33,13 @@ impl<'a> Resolver<'a, '_> {
                 for (i, p) in params.iter().enumerate() {
                     if let Some(n) = p.name {
                         let decl = format!("parameter {}", n.text);
+                        let pool = p.ty.is_some_and(|t| {
+                            matches!(t.shape(), ldh_syntax::ast::TypeShape::Pool { .. })
+                        });
                         let kind = LocalKind::Param {
                             index: i as u32,
                             inout: p.inout,
+                            pool,
                         };
                         self.bind(n, &decl, kind);
                     }

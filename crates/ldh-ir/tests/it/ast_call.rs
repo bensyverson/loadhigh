@@ -197,25 +197,41 @@ fn is_spawn_and_await() {
         },
     );
     assert_eq!(show(&is), "(a is .Fire)");
-    let spawn = |pool, args| {
+    let spawn = |kind, into, args| {
         ex(
             Type::Kind(KindId(0)),
-            ExprKind::Spawn(Spawn {
-                kind: KindId(0),
-                pool,
-                args,
-            }),
+            ExprKind::Spawn(Spawn { kind, into, args }),
         )
     };
-    let hp = vec![SpawnArg {
-        field: FieldIx(0),
-        value: u8c(5),
-    }];
+    let foe = Spawned::Kind(KindId(0));
+    let hp = || {
+        vec![SpawnArg {
+            field: FieldIx(0),
+            value: u8c(5),
+        }]
+    };
     assert_eq!(
-        show(&spawn(Some(PoolId(0)), hp)),
+        show(&spawn(foe, SpawnTarget::Pool(PoolId(0)), hp())),
         "spawn Foe(hp: 5u8) in foes"
     );
-    assert_eq!(show(&spawn(None, Vec::new())), "spawn Foe");
+    assert_eq!(
+        show(&spawn(foe, SpawnTarget::Single, Vec::new())),
+        "spawn Foe"
+    );
+    // Into a pool parameter (03 ▸ Pool parameters), named as the enclosing
+    // callable's parameter; a protocol's field named by the protocol.
+    assert_eq!(
+        show(&spawn(foe, SpawnTarget::Param(ParamIx(0)), Vec::new())),
+        "spawn Foe in a"
+    );
+    assert_eq!(
+        show(&spawn(
+            Spawned::Protocol(ProtocolId(0)),
+            SpawnTarget::Param(ParamIx(1)),
+            hp()
+        )),
+        "spawn Hurt(hp: 5u8) in b"
+    );
 }
 
 fn wait(w: Wait) -> Expr {

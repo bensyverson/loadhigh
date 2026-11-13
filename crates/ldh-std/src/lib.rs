@@ -117,7 +117,7 @@ impl Module {
 /// whose sources this crate does not embed yet. A `use` of one is legal and
 /// its members are not typed until it is embedded; a `use` of a path that is
 /// neither here nor a [`Module`] names nothing (D-UNKNOWN-NAME).
-/// std.shmup waits on spawning through a pool parameter (leaf y10gH7);
+/// std.shmup's bodies give a typed AST (leaf ggrXPO) and wait on embedding;
 /// std.topdown, std.battle, std.blocks and std.ui have no designed bodies.
 pub const UNEMBEDDED: [&str; 5] = [
     "std.topdown",

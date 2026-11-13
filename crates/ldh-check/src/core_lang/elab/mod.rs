@@ -92,6 +92,7 @@ mod program_facts;
 mod report;
 mod scene_fields;
 mod scene_settings;
+mod spawns;
 mod sprite_parts;
 mod std_merge;
 mod std_names;

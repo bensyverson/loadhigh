@@ -6,6 +6,7 @@ mod kill366;
 mod long_runs;
 mod map_equality;
 mod overflow;
+mod pool_params;
 mod race;
 mod rand_streams;
 mod round51_chains;

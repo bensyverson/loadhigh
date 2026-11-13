@@ -222,7 +222,6 @@ fn rv66a_m1_an_unbuilt_item_is_refused_naming_its_declaration() {
             "table t: R (n) {\n  A: 1\n}\nrecord R { n: u8 }\n",
             "table t",
         ),
-        ("protocol Q { hp: u8 }\n", "protocol Q"),
         ("tiles forest (grass, tree)\n", "tiles forest"),
         (
             "palette fp (black, darkgray, lightgray, white)\n",

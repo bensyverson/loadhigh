@@ -111,6 +111,7 @@ impl<'a> Exec<'_, 'a> {
                 }
             },
             Name::Single(k) => Ok(Val::Actor(Some(self.single(k.index())?))),
+            Name::Pool(p) => self.pool_group(p, at).map(Val::Pool),
             _ => Err(Unsupported::new("a name the interpreter cannot read yet", at).into()),
         }
     }

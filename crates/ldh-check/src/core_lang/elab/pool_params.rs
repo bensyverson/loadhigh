@@ -148,29 +148,27 @@ impl<'a> Elab<'a, '_> {
     }
 
     /// D-TYPE-MISMATCH for `spawn K(…) in into` where `into` is a pool
-    /// parameter of another kind or of a protocol: 03 ▸ Pool parameters
-    /// spawns only `P(…)` there, `P` the parameter's own kind or protocol.
-    /// None where `into` is no pool parameter or `K` is its `P`.
+    /// parameter of another kind or protocol than `made` (a kind, or a
+    /// protocol): 03 ▸ Pool parameters spawns only `P(…)` there, `P` the
+    /// parameter's own kind or protocol. None where `into` is no pool
+    /// parameter or `made` is its `P`.
     #[inline(never)]
     pub(super) fn spawn_into_param(
         &mut self,
-        kind: ldh_ir::ast::KindId,
+        made: ldh_ir::ast::Spawned,
         s: &super::super::tree::Spawn<'a>,
         pool: &str,
     ) -> Option<Reported> {
+        use ldh_ir::ast::Spawned;
         let i = self.frame.param_names.iter().position(|(n, _)| n == pool)?;
-        let own = match self.frame.params.get(i)? {
-            Type::Pool(k) if *k == kind => return None,
-            t @ (Type::Pool(_) | Type::ProtocolPool(_)) => t.clone(),
+        let own = match (self.frame.params.get(i)?, made) {
+            (Type::Pool(k), Spawned::Kind(m)) if *k == m => return None,
+            (Type::ProtocolPool(q), Spawned::Protocol(m)) if *q == m => return None,
+            (t @ (Type::Pool(_) | Type::ProtocolPool(_)), _) => t.clone(),
             _ => return None,
         };
         let written = s.kind?;
-        let want = match &own {
-            Type::Pool(k) => Type::Kind(*k),
-            Type::ProtocolPool(q) => Type::Protocol(*q),
-            _ => return None,
-        };
-        let want = self.decls.name(&want);
+        let want = self.decls.name(&pool_member(&own)?);
         let got = written.text;
         let place = format!("a spawn into {pool}, a pool {want}");
         let expr = format!("{got}(…)");

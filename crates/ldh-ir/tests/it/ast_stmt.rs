@@ -312,8 +312,8 @@ fn race_and_par() {
 #[test]
 fn actors_events_and_scenes() {
     let spawn = || Spawn {
-        kind: KindId(0),
-        pool: Some(PoolId(0)),
+        kind: Spawned::Kind(KindId(0)),
+        into: SpawnTarget::Pool(PoolId(0)),
         args: Vec::new(),
     };
     let with_else = StmtKind::Spawn {

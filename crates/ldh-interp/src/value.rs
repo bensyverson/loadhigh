@@ -33,6 +33,9 @@ pub enum Val {
     Array(Vec<Val>),
     /// An `inout` parameter: the caller's place it aliases.
     Ref(Box<crate::place::PlaceRef>),
+    /// A pool passed to a pool parameter (03 ▸ Pool parameters), by its
+    /// walk group: never stored, since a pool is a parameter's type only.
+    Pool(usize),
     /// What a proc without a result gives.
     Unit,
 }

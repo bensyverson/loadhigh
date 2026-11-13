@@ -34,7 +34,7 @@ mod ty;
 
 pub use call::{
     Arg, Axis, Builtin, Call, Callee, DefaultOf, FadeDirection, Menu, MenuOption, MenuSource,
-    RingOp, Spawn, SpawnArg, Speed, Wait,
+    RingOp, Spawn, SpawnArg, SpawnTarget, Spawned, Speed, Wait,
 };
 pub use decl::{
     AssetDecl, Band, CallableDecl, CallableKind, Conformance, Edge, EnumDecl, EventDecl, FieldDecl,

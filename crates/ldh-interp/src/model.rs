@@ -156,7 +156,6 @@ fn refuse_unbuilt(program: &CheckedProgram<'_>, typed: &ast::Program) -> Result<
     let mut origins: Vec<&ast::Origin> = Vec::new();
     origins.extend(typed.unions.iter().map(|d| &d.origin));
     origins.extend(typed.records.iter().map(|d| &d.origin));
-    origins.extend(typed.protocols.iter().map(|d| &d.origin));
     origins.extend(typed.tables.iter().map(|d| &d.origin));
     origins.extend(typed.assets.iter().map(|d| &d.origin));
     origins.extend(typed.rasters.iter().map(|d| &d.origin));

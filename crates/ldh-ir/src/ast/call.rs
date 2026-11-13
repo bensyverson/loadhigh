@@ -5,7 +5,8 @@
 use super::expr::Expr;
 use super::place::Place;
 use super::ty::{
-    AssetId, CallableId, FieldIx, KindId, ParamIx, PoolId, RecordId, RngId, UnionId, VariantIx,
+    AssetId, CallableId, FieldIx, KindId, ParamIx, PoolId, ProtocolId, RecordId, RngId, UnionId,
+    VariantIx,
 };
 
 /// A call, positional and complete (guarantee 5).
@@ -117,18 +118,41 @@ pub enum DefaultOf {
     Payload(UnionId, VariantIx, FieldIx),
 }
 
-/// A spawn (04:36): the kind, its pool, and the written arguments in
+/// A spawn (04:36): what it makes, where, and the written arguments in
 /// written order, each naming its field. No field is filled in: the
 /// executor evaluates every field's default first, in declaration order,
 /// then these.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spawn {
-    pub kind: KindId,
-    pub pool: Option<PoolId>,
+    pub kind: Spawned,
+    pub into: SpawnTarget,
     pub args: Vec<SpawnArg>,
 }
 
-/// A written spawn argument.
+/// What a spawn makes. A protocol is spawned only into a pool parameter of
+/// that protocol (03 ▸ Pool parameters: `spawn P(…) in into`, `Actor`
+/// among them), and the actor made is of the passed pool's kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spawned {
+    Kind(KindId),
+    Protocol(ProtocolId),
+}
+
+/// Where a spawn reserves its slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpawnTarget {
+    /// No `in`: the kind's own slot, a kind declared in no pool.
+    Single,
+    /// A declared pool, `in shots`.
+    Pool(PoolId),
+    /// A pool parameter of the enclosing callable, `in into`: the pool the
+    /// caller passed (03 ▸ Pool parameters).
+    Param(ParamIx),
+}
+
+/// A written spawn argument. `field` is the spawned kind's field, or, for
+/// a protocol, the protocol's (its own fields, then the root `Actor`
+/// fields), whichever the passed pool's kind declares it as.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpawnArg {
     pub field: FieldIx,

@@ -95,6 +95,9 @@ pub(crate) enum LocalKind {
     Param {
         index: u32,
         inout: bool,
+        /// Written `pool P` (03 ▸ Pool parameters), which a protocol may be
+        /// spawned into.
+        pool: bool,
     },
     /// A binder of `on Event(…)`.
     Binder,

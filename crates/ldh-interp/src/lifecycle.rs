@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use ldh_ir::ast::{self, ExprKind, ForSource, Name};
+use ldh_ir::ast::{self, ForSource};
 
 use crate::error::{Fault, Limit, R, Unsupported};
 use crate::exec::{Exec, Flow};
@@ -83,15 +83,11 @@ impl<'a> Exec<'_, 'a> {
         base: usize,
         at: &str,
     ) -> R<Option<ActorRef>> {
-        let k = s.kind.index();
-        let g = self
-            .model
-            .group(k, s.pool)
-            .ok_or_else(|| Unsupported::new("a pool of that kind", at))?;
+        let g = self.spawn_group(s, env, base, at)?;
         let Some(slot) = self.world.groups[g].slots.iter().position(Option::is_none) else {
             return Ok(None);
         };
-        let def = &self.model.kinds[k];
+        let def = &self.model.kinds[self.model.groups[g].kind];
         // The slot is reserved before the defaults run, so they run in it.
         self.world.groups[g].slots[slot] = Some(Actor {
             state: start_state(def, Vec::new()),
@@ -106,14 +102,59 @@ impl<'a> Exec<'_, 'a> {
             let v = self
                 .value(&a.value, env, base)
                 .map_err(Fault::outside_trail)?;
+            let field = match s.kind {
+                ast::Spawned::Kind(_) => def.position(a.field),
+                // A protocol's field, wherever the passed pool's kind
+                // declares it.
+                ast::Spawned::Protocol(p) => {
+                    let ty = ast::Type::Protocol(p);
+                    self.actor_field_name(&ty, a.field)
+                        .and_then(|n| def.field(n))
+                        .ok_or_else(|| Unsupported::new("an actor field", at))?
+                }
+            };
             let place = crate::place::PlaceRef {
-                root: crate::place::Root::Field(id, def.position(a.field)),
+                root: crate::place::Root::Field(id, field),
                 path: Vec::new(),
             };
             self.write(&place, v, env, at)?;
         }
         self.world.spawn_order.push((g, slot));
         Ok(Some(self.world.reference(g, slot)))
+    }
+
+    /// The walk group spawn `s` reserves in: its kind's single slot, a
+    /// declared pool's, or the pool its pool parameter was passed (03 ▸
+    /// Pool parameters), which must hold the kind a kind's spawn names.
+    fn spawn_group(&mut self, s: &'a ast::Spawn, env: &mut Env, base: usize, at: &str) -> R<usize> {
+        let pool = match s.into {
+            ast::SpawnTarget::Single => None,
+            ast::SpawnTarget::Pool(p) => Some(self.pool_group(p, at)?),
+            ast::SpawnTarget::Param(ix) => {
+                let key = crate::trail::Key::Param(ix);
+                match env.find(key, base).map(|i| &env.slots[i].1) {
+                    Some(Val::Pool(g)) => Some(*g),
+                    _ => return Err(Unsupported::new(crate::value::MISTYPED, at).into()),
+                }
+            }
+        };
+        let g = match (s.kind, pool) {
+            (ast::Spawned::Kind(k), None) => self.model.group(k.index(), None),
+            (ast::Spawned::Kind(k), Some(g)) => {
+                Some(g).filter(|&g| self.model.groups[g].kind == k.index())
+            }
+            (ast::Spawned::Protocol(_), g) => g,
+        };
+        g.ok_or_else(|| Unsupported::new("a pool of that kind", at).into())
+    }
+
+    /// The walk group of declared pool `p`.
+    pub(crate) fn pool_group(&self, p: ast::PoolId, at: &str) -> R<usize> {
+        self.model
+            .groups
+            .iter()
+            .position(|g| g.pool_id == Some(p))
+            .ok_or_else(|| Unsupported::new("a pool", at).into())
     }
 
     /// Marks an actor killed this tick; phase 5 frees it (04 ▸ 3).
@@ -173,15 +214,10 @@ impl<'a> Exec<'_, 'a> {
                 item,
                 pool,
             } => {
-                let ExprKind::Name(Name::Pool(p)) = pool.kind else {
+                // A declared pool, or the pool a pool parameter was passed.
+                let Val::Pool(g) = self.value(pool, env, base)? else {
                     return Err(Unsupported::new("a `for` over this", at).into());
                 };
-                let g = self
-                    .model
-                    .groups
-                    .iter()
-                    .position(|g| g.pool_id == Some(p))
-                    .ok_or_else(|| Unsupported::new("a pool", at))?;
                 let w = &self.world;
                 let items = (0..w.groups[g].slots.len())
                     .filter(|&s| w.groups[g].slots[s].as_ref().is_some_and(|a| a.live))

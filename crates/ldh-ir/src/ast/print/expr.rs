@@ -9,7 +9,8 @@ use crate::ast::stmt::{Pattern, PatternKind};
 use crate::ast::ty::Type;
 use crate::ast::{
     Arg, Axis, ButtonSet, Call, Callee, DefaultOf, Expr, ExprKind, FadeDirection, MenuOption,
-    MenuSource, Operands, Spawn, Speed, TemplatePart, UnaryOp, Vector, Wait,
+    MenuSource, Name, Operands, Spawn, SpawnTarget, Spawned, Speed, TemplatePart, UnaryOp, Vector,
+    Wait,
 };
 
 /// A constant: `3u8`, `-1i8`, `true`, `1.5fx`. Fixed point prints its
@@ -294,7 +295,10 @@ impl Printer<'_> {
     }
 
     pub(super) fn spawn(&self, spawn: &Spawn) -> String {
-        let kind = Type::Kind(spawn.kind);
+        let kind = match spawn.kind {
+            Spawned::Kind(k) => Type::Kind(k),
+            Spawned::Protocol(p) => Type::Protocol(p),
+        };
         let mut out = format!("spawn {}", self.ty(&kind));
         if !spawn.args.is_empty() {
             let args = spawn.args.iter().map(|a| {
@@ -306,9 +310,15 @@ impl Printer<'_> {
             });
             out.push_str(&format!("({})", list(args)));
         }
-        if let Some(pool) = spawn.pool {
-            let name = super::nth(&self.program.pools, pool.index(), |d| &d.name);
-            out.push_str(&format!(" in {name}"));
+        match spawn.into {
+            SpawnTarget::Single => {}
+            SpawnTarget::Pool(pool) => {
+                let name = super::nth(&self.program.pools, pool.index(), |d| &d.name);
+                out.push_str(&format!(" in {name}"));
+            }
+            SpawnTarget::Param(ix) => {
+                out.push_str(&format!(" in {}", self.name(&Name::Param(ix))));
+            }
         }
         out
     }
