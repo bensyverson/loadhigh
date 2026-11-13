@@ -61,13 +61,10 @@ const KNOWN: &[(&str, &str)] = &[
     ("shmup.ldh", "a std module's member"),
     // std.grid, embedded (leaf 1Kvtb8), is built through (an awaited
     // `grid.slide`, `any(Pushable, …)`, `Level.map`: leaves Gq9lnJ and
-    // NZfZoP, and sokoban types); rpg's `any` over an array and its saves
-    // are built (rulings ▸ Sixty-seventh round 4 (3), (6)), and it runs
-    // test statements not yet built (`seed`, `power_cycle`).
-    (
-        "rpg.ldh",
-        "not yet elaborated: the test statement power_cycle",
-    ),
+    // NZfZoP, and sokoban types); rpg.ldh types since its `any` over an
+    // array, its saves (rulings ▸ Sixty-seventh round 4 (3), (6)) and its
+    // test statements `seed` and `power_cycle` (part 12 Revision 9T1) were
+    // built.
     // round3-battle.ldh (`any` over an array), 05-kernel-racer.L412.ldh
     // (`sin`'s second argument, rewritten) and 05-kernel-sequencer.L115.ldh
     // (the save slot) left with rulings ▸ Sixty-seventh round 4.
@@ -197,9 +194,8 @@ const KNOWN_DIAGNOSTICS: &[(&str, &str)] = &[
 /// that poisoning switched off the counts were these again).
 const REASON_COUNTS: &[(&str, usize)] = &[
     ("shmup.ldh", 16),
-    ("blocks.ldh", 28),
+    ("blocks.ldh", 27),
     ("round3-blocks.ldh", 25),
-    ("rpg.ldh", 4),
     ("topdown.ldh", 7),
 ];
 

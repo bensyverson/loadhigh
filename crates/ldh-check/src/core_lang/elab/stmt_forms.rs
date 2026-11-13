@@ -9,6 +9,7 @@
 use ldh_ir::ast::{
     AnimIx, Layer, Mask, Music, SceneId, Seamless, StmtKind as SK, TestStmt, TextStmt,
 };
+use ldh_syntax::TokenKind;
 use ldh_syntax::ast::{Node, StmtKind as Syn};
 
 use super::super::stmt::Block;
@@ -189,10 +190,10 @@ impl<'a> Elab<'a, '_> {
                 Ok(TestStmt::Expect(self.condition(c, "expect")?))
             }
             "screen" => {
-                let path = operands.first().map(string_of).unwrap_or_default();
+                let path = token_string(node);
                 let masks = words[1..]
                     .iter()
-                    .filter(|w| w.text != "mask")
+                    .filter(|w| w.text != "masking")
                     .map(|w| match w.text {
                         "hud" => Mask::Hud,
                         n => Mask::Named(n.to_owned()),
@@ -200,14 +201,17 @@ impl<'a> Elab<'a, '_> {
                     .collect();
                 Ok(TestStmt::Screen { path, masks })
             }
-            "seed" => match operands.first().and_then(const_u16) {
-                Some(n) => Ok(TestStmt::Seed(n)),
-                None => Err(self.elsewhere(at, "a seed that is no number")),
+            // The parser takes `seed`'s integer and `sav`'s and `screen`'s
+            // strings as tokens, not expressions, so no operand holds them.
+            "seed" => match token_of(node, TokenKind::Int).and_then(crate::expr::parse_int) {
+                Some(n) => match u16::try_from(n) {
+                    Ok(n) => Ok(TestStmt::Seed(n)),
+                    Err(_) => Err(self.elsewhere(at, "a seed past a u16")),
+                },
+                None => Err(parser()),
             },
-            "sav" => Ok(TestStmt::Sav(
-                operands.first().map(string_of).unwrap_or_default(),
-            )),
-            "power" => Ok(TestStmt::PowerCycle),
+            "sav" => Ok(TestStmt::Sav(token_string(node))),
+            "power_cycle" => Ok(TestStmt::PowerCycle),
             _ => Err(self.defect(
                 at,
                 format!("not yet elaborated: the test statement {first}"),
@@ -242,10 +246,16 @@ fn const_u16(e: &Expr<'_>) -> Option<u16> {
     }
 }
 
-/// A string literal's text, unquoted.
-fn string_of(e: &Expr<'_>) -> String {
-    match &e.kind {
-        ExprKind::Lit(_, text) => text.trim().trim_matches('"').to_owned(),
-        _ => String::new(),
-    }
+/// The text of the node's own first token of `kind`.
+fn token_of<'a>(node: Node<'a>, kind: TokenKind) -> Option<&'a str> {
+    node.tokens()
+        .find(|t| t.kind == kind)
+        .map(|t| t.text(node.source))
+}
+
+/// The node's own string token's text, unquoted.
+fn token_string(node: Node<'_>) -> String {
+    token_of(node, TokenKind::String)
+        .map(|t| t.trim_matches('"').to_owned())
+        .unwrap_or_default()
 }
