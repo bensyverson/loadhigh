@@ -1,0 +1,499 @@
+//! Review rv63's probes of d8ffb3b, f02b210, 73dc449 and df39c0e: pools in
+//! written fields and kept values, `none` as an operand, own-typed relays
+//! of literals only a wide binder holds, `max` of `fx` and `px`, a test's
+//! and a stream's seeds past their range, and types written in protocol
+//! fields and union payloads. Each red probe is ignored with its finding's
+//! number; the unignored ones are controls that hold today.
+
+use ldh_check::core_lang::debug::elaborated;
+
+fn parses(files: &[(&str, &str)]) -> Vec<ldh_syntax::Parse> {
+    let out: Vec<_> = files.iter().map(|(n, s)| ldh_syntax::check(n, s)).collect();
+    for p in &out {
+        assert!(p.errors().is_empty(), "{:?}\n{files:?}", p.errors());
+    }
+    out
+}
+
+/// Today's checker's errors, each `CODE [text] message | remedy`, the
+/// elaborator probe's format.
+fn today_files(files: &[(&str, &str)]) -> Vec<String> {
+    let ps = parses(files);
+    ldh_check::check(&ps)
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == ldh_diag::Severity::Error)
+        .map(|d| {
+            let src = files
+                .iter()
+                .find(|(n, _)| *n == d.primary.file)
+                .map_or("", |(_, s)| *s);
+            let at = src
+                .get(d.primary.start..d.primary.end)
+                .unwrap_or("?")
+                .trim();
+            format!(
+                "{} [{at}] {} | {}",
+                d.code.name(),
+                d.message,
+                d.remedy.as_deref().unwrap_or("")
+            )
+        })
+        .collect()
+}
+
+/// The elaborator's errors, the resolver's and desugarer's, and its
+/// defects marked `DEFECT`.
+fn core_files(files: &[(&str, &str)]) -> Vec<String> {
+    let p = elaborated(&parses(files));
+    p.diags
+        .iter()
+        .cloned()
+        .chain(p.earlier.iter().cloned())
+        .chain(p.defects.iter().map(|d| format!("DEFECT {d}")))
+        .collect()
+}
+
+fn today(src: &str) -> Vec<String> {
+    today_files(&[("t.ldh", src)])
+}
+
+fn core(src: &str) -> Vec<String> {
+    core_files(&[("t.ldh", src)])
+}
+
+fn both(src: &str) -> String {
+    format!("{src}\n  today: {:?}\n  core:  {:?}", today(src), core(src))
+}
+
+/// The cases of `srcs` that either checker leaves without `code`.
+fn missing_in_either(code: &str, srcs: &[String]) -> Vec<String> {
+    srcs.iter()
+        .filter(|s| {
+            !today(s).iter().any(|d| d.starts_with(code))
+                || !core(s).iter().any(|d| d.starts_with(code))
+        })
+        .map(|s| both(s))
+        .collect()
+}
+
+/// The cases of `srcs` that either checker refuses, or the elaborator
+/// records a defect in.
+fn refused_in_either(srcs: &[String]) -> Vec<String> {
+    srcs.iter()
+        .filter(|s| !today(s).is_empty() || !core(s).is_empty())
+        .map(|s| both(s))
+        .collect()
+}
+
+const GAME: &str = "game G { target: dmg, edition: 1 }\n";
+const ROCK: &str = "actor Rock 8x8 {\n  hp: u8 = 1\n}\npool rocks: Rock[2]\n";
+
+// ---- F1: an array of pools written as a field, a payload or a result --------
+
+/// `pool Rock[2]` keeps pools as surely as `pool Rock` does (03 ▸ Pool
+/// parameters; Revision 130: "the rule being where a pool can live"), but
+/// both checkers judge only the written shape `pool P` (pool_param.rs ▸
+/// written_pool), so the array spelling passes everywhere.
+#[test]
+#[ignore = "rv63 F1: a field, payload or result written `pool P[N]` is accepted by both checkers"]
+fn rv63_f1_a_pool_array_written_as_a_field_or_result_is_refused() {
+    let srcs: Vec<String> = [
+        "actor Ship 8x8 {\n  targets: pool Rock[2]\n}\n",
+        "scene Main {\n  targets: pool Rock[2]\n}\n",
+        "record Aim { targets: pool Rock[2] }\n",
+        "protocol Hit {\n  hp: pool Rock[2]\n}\n",
+        "union U { A(x: pool Rock[2]), B }\n",
+        "fn f(into: pool Rock) -> pool Rock[2] {\n  return [into, into]\n}\n",
+    ]
+    .iter()
+    .map(|b| format!("{ROCK}{b}"))
+    .collect();
+    let bad = missing_in_either("D-POOL-TYPE-PLACE", &srcs);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+// ---- F2: max of fx and px holds its literals to px ----------------------------
+
+/// 04 ▸ 6: "min, max and clamp take one type for every argument, literals
+/// adapting, ... (fx with px is px)". `max(f, 200.5, p)` is one px call,
+/// and 200.5 fits px; today's checker holds the literal to the first typed
+/// argument's type, fx, and refuses it, while the elaborator accepts it.
+#[test]
+#[ignore = "rv63 F2: today's checker refuses a literal that fits the common px type of max(f, …, p)"]
+fn rv63_f2_max_of_fx_and_px_holds_literals_to_px() {
+    let srcs: Vec<String> = [
+        "p = max(f, 200.5, p)",
+        "p = max(200.5, f, p)",
+        "p = max(f, p, 200.5)",
+        "p = min(f, -200.5, p)",
+        "p = clamp(f, 200.5, p + 300.0)",
+    ]
+    .iter()
+    .map(|s| format!("var f: fx = 0.0\nvar p: px = 0.0\nproc q() {{\n  {s}\n}}\n"))
+    .collect();
+    let bad = refused_in_either(&srcs);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// Controls: the px argument first is accepted, and an fx call alone holds
+/// the literal to fx in both.
+#[test]
+fn rv63_f2_controls_px_first_and_fx_alone() {
+    let ok = "var f: fx = 0.0\nvar p: px = 0.0\nproc q() {\n  p = max(p, 200.5, f)\n}\n";
+    assert!(
+        refused_in_either(&[ok.to_owned()]).is_empty(),
+        "{}",
+        both(ok)
+    );
+    let fx_alone = "var f: fx = 0.0\nvar p: px = 0.0\nproc q() {\n  p = max(f, 200.5)\n}\n";
+    assert!(
+        missing_in_either("D-LITERAL-RANGE", &[fx_alone.to_owned()]).is_empty(),
+        "{}",
+        both(fx_alone)
+    );
+}
+
+// ---- F3: own-typed relays of literals only one wide binder type holds --------
+
+/// rv61_fixes.rs's relay: a scene relaying A into B with `value`, B's
+/// handler writing `w` (a `u16`), and a proc emitting `A(a)` and `B(b)`,
+/// after core_elab_stmts's DECLS.
+fn relay(value: &str, a: &str, b: &str) -> String {
+    format!(
+        "{}scene S {{\n  on A(a) {{\n    yield\n    emit B({value})\n  }}\n  on B(b) {{\n    yield\n    w = b\n  }}\n  loop {{ yield }}\n}}\nproc p() {{\n  emit A({a})\n  emit B({b})\n}}\n",
+        super::core_elab_stmts::DECLS
+    )
+}
+
+/// rv61 F1 again, for a literal only the wide member of one probe pair
+/// holds: `a > 200.5` and `a > -200.5` (px alone), `a > 40000` (u16
+/// alone). Each pair gives at most one answer, only one pair gives any,
+/// and Votes::verdict needs two agreeing single answers
+/// (infer_event_own.rs), so B's own `u16` is lost and step 3 types B by
+/// its literal 7: the elaborator refuses with D-EMIT-MISMATCH, today's
+/// checker accepts.
+#[test]
+#[ignore = "rv63 F3: an own relay whose literal only one wide probe type holds is refused by the elaborator"]
+fn rv63_f3_own_relays_of_literals_only_one_wide_type_holds() {
+    let srcs: Vec<String> = [
+        ("if a > 200.5 { 1 } else { 300 }", "250.5", "7"),
+        ("if a > -200.5 { 1 } else { 300 }", "-250.5", "7"),
+        ("if a > 40000 { 1 } else { 300 }", "50000", "7"),
+        ("if a > 200.5 { w } else { w }", "250.5", "1"),
+        ("if a > 40000 { w } else { w }", "50000", "1"),
+    ]
+    .iter()
+    .map(|(v, a, b)| relay(v, a, b))
+    .collect();
+    let bad = refused_in_either(&srcs);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// Controls: literals two pairs hold (`-129` in i16 and px) and rv61's own
+/// cases stay clean.
+#[test]
+fn rv63_f3_controls_literals_two_pairs_hold() {
+    let srcs: Vec<String> = [
+        ("if a > -129 { 1 } else { 300 }", "-130", "7"),
+        ("if a > 0.25 { 1 } else { 300 }", "0.5", "7"),
+    ]
+    .iter()
+    .map(|(v, a, b)| relay(v, a, b))
+    .collect();
+    let bad = refused_in_either(&srcs);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+// ---- F4: none beside a value that is no number --------------------------------
+
+const PARTNERS: &str = "tiles forest (grass, tree)\nmap lv cell 8 ram tiles forest legend { '.': grass } \"\"\"\n.\n\"\"\"\nsprite hero 8x8 (f0, f1) {\n  run: [f0, f1] every 8\n}\nrecord R { k: u8 }\nunion U { A, B(k: u8) }\nenum Mode { on_, off_ }\nvar n: u8 = 0\nvar b: bool = false\nvar t: forest.Tile = forest.grass\nvar m: forest.Map = lv\nvar d: Dir = Dir.up\nvar r: R = R(k: 1)\nvar u: U = U.A\nvar e: Mode = Mode.on_\nvar a: u8[2] = [1, 2]\nvar f: fx = 0.0\nvar s: i8 = 0\nvar p: v2 = (1, 2)\n";
+
+/// Where `none` beside a known value that is no optional gives different
+/// diagnostics in the two checkers.
+fn none_differences(stmts: &[&str]) -> Vec<String> {
+    stmts
+        .iter()
+        .filter_map(|stmt| {
+            let src = format!("{PARTNERS}proc q() {{\n  {stmt}\n}}\n");
+            let (t, c) = (today(&src), core(&src));
+            (t != c || t.is_empty()).then(|| format!("{stmt}\n  today: {t:?}\n  core:  {c:?}"))
+        })
+        .collect()
+}
+
+/// 73dc449 says `n == none` is refused in today's checker "worded as the
+/// elaborator words" it, and 08 Revision 119 lists the comparison row.
+/// That holds for a number partner only: beside a bool, an enum, `Dir`, a
+/// record, a union, text, an array, a vector, a tile kind, a map or an
+/// animation, today's checker gives D-TYPE-MISMATCH ("expected bool in a
+/// comparison with b") and the elaborator D-ANNOTATION-NEEDED with the
+/// remedy `write the type: let w: Walker? = none`, which names a kind the
+/// program never declared and cannot be followed for a `bool`. Beside a
+/// union today's checker also gives D-UNION-EQUALITY, two errors to one.
+#[test]
+#[ignore = "rv63 F4: none compared with a non-number differs between the checkers, and the elaborator's remedy cannot be followed"]
+fn rv63_f4_none_beside_a_non_number_is_refused_alike() {
+    let out = none_differences(&[
+        "b = b == none",
+        "b = none != b",
+        "b = true == none",
+        "b = d == none",
+        "b = Dir.up == none",
+        "b = e == none",
+        "b = r == none",
+        "b = R(k: 1) == none",
+        "b = u == none",
+        "b = \"hi\" == none",
+        "b = a == none",
+        "b = p == none",
+        "b = t == none",
+        "b = forest.grass == none",
+        "b = m == none",
+        "b = lv == none",
+        "b = hero.run == none",
+    ]);
+    assert!(out.is_empty(), "{}", out.join("\n"));
+}
+
+/// Controls: beside a number the two agree, as none_operands.rs pins.
+#[test]
+fn rv63_f4_controls_none_beside_a_number_agrees() {
+    let out = none_differences(&["b = n == none", "b = f == none", "b = s < none"]);
+    assert!(out.is_empty(), "{}", out.join("\n"));
+}
+
+// ---- F5: none on the left of a shift, none beside none ------------------------
+
+const NONE_HEAD: &str = "var n: u8 = 0\nvar b: bool = false\n";
+
+/// none_operand.rs leaves `none << n` and `none == none` "to the
+/// elaborator, which asks for an annotation there", so the default build,
+/// whose `ldh check` is today's checker, accepts both; and the
+/// elaborator's words for the shift are wrong: "none << n shifts a
+/// fixed-point literal, whose raw bits depend on its type | write the
+/// literal's type: (none as fx) << n", which describes no literal here and
+/// gives a remedy that is itself refused.
+#[test]
+#[ignore = "rv63 F5: `none << n` and `none == none` are accepted by today's checker; the elaborator calls none a fixed-point literal"]
+fn rv63_f5_none_shifted_or_beside_none_is_refused_in_both_with_true_words() {
+    let mut bad = Vec::new();
+    for stmt in [
+        "n = none << n",
+        "n = none >> n",
+        "b = none == none",
+        "n = none + none",
+    ] {
+        let src = format!("{NONE_HEAD}proc q() {{\n  {stmt}\n}}\n");
+        let (t, c) = (today(&src), core(&src));
+        if t.is_empty() || c.is_empty() || c.iter().any(|d| d.contains("fixed-point literal")) {
+            bad.push(both(&src));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+// ---- F6: none beside a literal, or a shift's count ----------------------------
+
+/// `3 + none`: today's checker names the literal as the expected type
+/// ("expected 3 in operand of +", "expected -1 in a comparison with -1",
+/// remedy "write a value of 3"), the elaborator gives D-ANNOTATION-NEEDED
+/// with the `Walker?` remedy. And `n << none`'s remedy is 08's "convert it
+/// (as), or change the declaration", which cannot be followed for the same
+/// reason 73dc449 gave `&&` its own: no `as` turns `none` into a number.
+#[test]
+#[ignore = "rv63 F6: none beside a literal names the literal as a type and differs between checkers; n << none's remedy cannot be followed"]
+fn rv63_f6_none_beside_a_literal_or_as_a_count_has_followable_words() {
+    let mut bad = Vec::new();
+    for stmt in ["n = 3 + none", "b = 3 == none", "b = -1 == none"] {
+        let src = format!("{NONE_HEAD}proc q() {{\n  {stmt}\n}}\n");
+        let (t, c) = (today(&src), core(&src));
+        if t != c
+            || t.iter()
+                .any(|d| d.contains("expected 3") || d.contains("expected -1"))
+        {
+            bad.push(both(&src));
+        }
+    }
+    let shift = format!("{NONE_HEAD}proc q() {{\n  n = n << none\n}}\n");
+    if today(&shift).iter().any(|d| d.contains("convert it (as)")) {
+        bad.push(both(&shift));
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+// ---- F7: none reaching an operand through an if, or after ?? ------------------
+
+/// `n + (if b { none } else { none })`: the elaborator refuses each `none`
+/// (D-TYPE-MISMATCH, `expected u8 in operand of +`), today's checker,
+/// which looks for the literal `none` itself (none_operand.rs ▸ unparen),
+/// gives nothing. `n = h?.hp ?? none` likewise: the elaborator gives
+/// D-OPTIONAL-RESULT, today's checker nothing.
+#[test]
+#[ignore = "rv63 F7: none through an if operand, or as a ?? default stored in a u8, is accepted by today's checker"]
+fn rv63_f7_none_through_an_if_or_a_default_is_refused_in_today() {
+    let head = "actor Rock 8x8 {\n  hp: u8 = 1\n}\nvar n: u8 = 0\nvar b: bool = false\nvar h: Rock? = none\n";
+    let mut bad = Vec::new();
+    for stmt in ["n = n + (if b { none } else { none })", "n = h?.hp ?? none"] {
+        let src = format!("{head}proc q() {{\n  {stmt}\n}}\n");
+        if today(&src).is_empty() || core(&src).is_empty() {
+            bad.push(both(&src));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+// ---- F8: a for binder over an array of pools ----------------------------------
+
+/// `for x in [into, into]` binds `x` to a pool on each turn, a local
+/// whose type is a pool (03 ▸ Pool parameters, Revision 130), and neither
+/// checker refuses it; `let a = [into, into]` is refused in both.
+#[test]
+#[ignore = "rv63 F8: a for binder over an array of pools keeps a pool, and both checkers accept it"]
+fn rv63_f8_a_for_binder_over_pools_is_refused() {
+    let src = format!("{ROCK}proc q(into: pool Rock) {{\n  for x in [into, rocks] {{\n  }}\n}}\n");
+    let bad = missing_in_either("D-POOL-TYPE-PLACE", &[src]);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+// ---- F9: a seed past i64, and a stream's seed past u16 ------------------------
+
+/// 73dc449 made `seed 65536` D-LITERAL-RANGE in both, but a seed past i64
+/// fails crate::expr::parse_int, and test_seeds.rs returns None for it, so
+/// today's checker accepts it and the elaborator records a defect ("a
+/// part dropped with no diagnostic"). `rng bag seeded 70000` was never
+/// judged: today's checker accepts it, the elaborator records a defect.
+#[test]
+#[ignore = "rv63 F9: a test seed past i64 and an rng seeded past u16 pass today's checker and are elaborator defects"]
+fn rv63_f9_seeds_past_their_range_are_literal_range_in_both() {
+    let srcs = [
+        format!("{GAME}test T \"t\" {{\n  seed 99999999999999999999\n  tick 1\n}}\n"),
+        format!("{GAME}rng bag seeded 70000\n"),
+        format!("{GAME}rng bag seeded 99999999999999999999\n"),
+    ];
+    let bad = missing_in_either("D-LITERAL-RANGE", &srcs);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// Control: 73dc449's own case.
+#[test]
+fn rv63_f9_control_a_seed_just_past_u16() {
+    let src = format!("{GAME}test T \"t\" {{\n  seed 65536\n  tick 1\n}}\n");
+    let bad = missing_in_either("D-LITERAL-RANGE", &[src]);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+// ---- F10: types written in protocol fields and union payloads -----------------
+
+/// A protocol's field or a union payload written with a type nothing
+/// declares (`Nope`), or with `sound.Env` in a file without `use
+/// std.sound` (rulings ▸ Seventieth round 1: `use` is per file), is
+/// accepted by today's checker; the elaborator records a defect for
+/// `Nope` ("a field with no type") and nothing for `sound.Env`.
+/// decl_types.rs ▸ declared_types skips both kinds of item.
+#[test]
+#[ignore = "rv63 F10: unknown or un-used types in protocol fields and union payloads pass both checkers"]
+fn rv63_f10_types_in_protocol_fields_and_payloads_are_resolved() {
+    let mut bad = Vec::new();
+    for body in [
+        "protocol P {\n  e: Nope\n}\n",
+        "union U { V(e: Nope), W }\n",
+    ] {
+        let src = format!("{GAME}{body}");
+        if !today(&src).iter().any(|d| d.starts_with("D-UNKNOWN-NAME"))
+            || !core(&src).iter().any(|d| d.starts_with("D-UNKNOWN-NAME"))
+        {
+            bad.push(both(&src));
+        }
+    }
+    for body in [
+        "protocol P {\n  e: sound.Env\n}\n",
+        "union U { V(e: sound.Env), W }\n",
+    ] {
+        let a = format!("{GAME}use std.sound\n");
+        let files = [("a.ldh", a.as_str()), ("b.ldh", body)];
+        let (t, c) = (today_files(&files), core_files(&files));
+        if !t.iter().any(|d| d.starts_with("D-UNKNOWN-NAME"))
+            || !c.iter().any(|d| d.starts_with("D-UNKNOWN-NAME"))
+        {
+            bad.push(format!("{body}\n  today: {t:?}\n  core:  {c:?}"));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+// ---- Controls that hold -------------------------------------------------------
+
+/// Spellings of a kept pool that both checkers already refuse alike.
+#[test]
+fn rv63_kept_pools_refused_alike() {
+    let srcs: Vec<String> = [
+        "proc q(into: pool Rock) {\n  let (a, c) = (1, into)\n}\n",
+        "proc q(into: pool Rock) {\n  let a = if true { into } else { into }\n}\n",
+        "proc q(into: pool Rock) {\n  let a = [[into]]\n}\n",
+        "proc q(into: pool Rock) {\n  var a = [into, into]\n}\n",
+        "proc q(into: pool Rock) {\n  let a = (into)\n}\n",
+        "proc q() {\n  let a = [rocks, rocks]\n}\n",
+    ]
+    .iter()
+    .map(|b| format!("{ROCK}{b}"))
+    .collect();
+    let bad: Vec<String> = srcs
+        .iter()
+        .filter(|s| {
+            let (t, c) = (today(s), core(s));
+            t != c || t.len() != 1 || !t[0].starts_with("D-POOL-TYPE-PLACE")
+        })
+        .map(|s| both(s))
+        .collect();
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// A legend kind of its own tileset with a spawn, and a `point` entry,
+/// pass both; a kind of another tileset is refused alike.
+#[test]
+fn rv63_legend_kinds_beside_spawns_and_points() {
+    let sets = "actor Hero 8x8 { }\ntiles forest (grass, tree)\ntiles cave (rock, mud)\n";
+    let map = |legend: &str| {
+        format!(
+            "{GAME}{sets}map lv cell 8 ram tiles forest legend {{ {legend} }} \"\"\"\n.\n\"\"\"\n"
+        )
+    };
+    let ok = map("'.': grass spawn Hero, '#': tree, 'p': point Start");
+    assert!(
+        refused_in_either(std::slice::from_ref(&ok)).is_empty(),
+        "{}",
+        both(&ok)
+    );
+    let bad = map("'@': rock spawn Hero");
+    let want =
+        ["D-UNKNOWN-NAME [rock] forest.rock is not declared | declare it, or fix the spelling"];
+    assert_eq!(today(&bad), want, "{}", both(&bad));
+    assert_eq!(core(&bad), want, "{}", both(&bad));
+}
+
+/// `n` nested list literals around `inner`.
+fn nested_lists(n: usize, inner: &str) -> String {
+    format!("{}{inner}{}", "[".repeat(n), "]".repeat(n))
+}
+
+/// list_by_elements (chain_misuse.rs) recurses once a nesting level from
+/// an `emit` and a `let`; deep lists stay within the test thread's stack
+/// in both checkers.
+#[test]
+fn rv63_deep_lists_in_an_emit_and_a_let_stay_within_the_stack() {
+    for n in [64, 128, 250] {
+        let emit = format!(
+            "var w: u16 = 0\nscene S {{\n  on E(e) {{\n    yield\n  }}\n  loop {{ yield }}\n}}\nproc p() {{\n  emit E({})\n}}\n",
+            nested_lists(n, "w")
+        );
+        let _ = today(&emit);
+        let _ = core(&emit);
+        let kept = format!(
+            "actor Rock 8x8 {{ }}\nproc p(into: pool Rock) {{\n  let a = {}\n}}\n",
+            nested_lists(n, "into")
+        );
+        let _ = today(&kept);
+        let _ = core(&kept);
+    }
+}
