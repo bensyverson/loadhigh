@@ -12,11 +12,13 @@
 //! literal an `emit` passed (04 ▸ Events; review rv30 F2). A fixed-point
 //! literal is refused whatever the count, since its raw bits depend on its
 //! type (rulings ▸ Fifty-first round 10). A shift whose value goes straight
-//! into an integer place (through parentheses) names the place's type
+//! into a number place (through parentheses) names the place's type
 //! instead, where it holds the literal (rulings ▸ Fifty-second round 5:
 //! `gs = 1 << n` with `gs: i8` gets `(1 as i8) << n`, which `u8` would
-//! make a D-NARROWING once written); a complemented literal is held when
-//! it flips within the type (complement.rs). A constant count (a literal,
+//! make a D-NARROWING once written; into `fx` or `px` it names that type,
+//! since no integer goes into fixed point implicitly, rulings ▸
+//! Fifty-ninth round 2); a complemented literal is held when it flips
+//! within the type (complement.rs). A constant count (a literal,
 //! folded literals, a top-level `let` the checker folds: const_values.rs)
 //! keeps an integer shift exact, as two literals are; a typed left operand,
 //! a typed constant and a literal-only local (typed by 03 ▸ Inference)
@@ -30,6 +32,49 @@ use crate::literal_locals::int_holding;
 use crate::literal_scan::{Lit, literal};
 use crate::ty::{IntTy, Ty};
 use crate::write::holds_fixed;
+
+/// The type of the number place a shift's value goes straight into.
+#[derive(Clone, Copy)]
+pub(crate) enum ShiftPlace {
+    Int(IntTy),
+    Fx,
+    Px,
+}
+
+impl ShiftPlace {
+    /// The place for expected type `want`, where it is a number place.
+    fn of(want: &Ty) -> Option<Self> {
+        match want {
+            Ty::Int(t) => Some(Self::Int(*t)),
+            Ty::Fx => Some(Self::Fx),
+            Ty::Px => Some(Self::Px),
+            _ => None,
+        }
+    }
+
+    /// Whether the place holds a shifted literal `lhs` of values `lo..=hi`.
+    fn holds(self, lhs: Expr<'_>, lo: i64, hi: i64) -> bool {
+        let fixed = |t: Ty| {
+            [lo, hi].iter().all(|v| {
+                v.checked_mul(256)
+                    .is_some_and(|raw| holds_fixed(&t, raw) == Some(true))
+            })
+        };
+        match self {
+            Self::Int(t) => place_holds(t, lhs, lo, hi),
+            Self::Fx => fixed(Ty::Fx),
+            Self::Px => fixed(Ty::Px),
+        }
+    }
+
+    fn ty(self) -> Ty {
+        match self {
+            Self::Int(t) => Ty::Int(t),
+            Self::Fx => Ty::Fx,
+            Self::Px => Ty::Px,
+        }
+    }
+}
 
 /// The literal a shift's left operand is, for the remedy's type.
 enum Literal {
@@ -71,16 +116,16 @@ fn place_holds(t: IntTy, lhs: Expr<'_>, lo: i64, hi: i64) -> bool {
 
 impl<'a> Checker<'a, '_> {
     /// The type of shift `b` where its context expects `want`: typed as
-    /// usual, with an integer `want` marked as its place's type for its
+    /// usual, with a number `want` marked as its place's type for its
     /// literal's remedy; None (type it as usual) for any other operator or
     /// context. Out of line: it runs from `expecting_inner`, on the
     /// nested-call cycle (tests/depth.rs).
     #[inline(never)]
     pub(crate) fn shift_expecting(&mut self, b: BinExpr<'a>, want: &Ty) -> Option<Ty> {
-        let (Some(BinOp::Shl | BinOp::Shr), Ty::Int(t)) = (b.op(), want) else {
+        let (Some(BinOp::Shl | BinOp::Shr), Some(place)) = (b.op(), ShiftPlace::of(want)) else {
             return None;
         };
-        let saved = self.shift_place.replace((self.key(b.0), *t));
+        let saved = self.shift_place.replace((self.key(b.0), place));
         let ty = self.expr(Expr::Binary(b));
         self.shift_place = saved;
         Some(ty)
@@ -91,8 +136,8 @@ impl<'a> Checker<'a, '_> {
     /// straight into one that holds it, else the smallest type holding it.
     fn remedy_type(&self, b: BinExpr<'a>, lhs: Expr<'a>, lo: i64, hi: i64) -> Option<Ty> {
         match self.shift_place {
-            Some((key, t)) if key == self.key(b.0) && place_holds(t, lhs, lo, hi) => {
-                Some(Ty::Int(t))
+            Some((key, place)) if key == self.key(b.0) && place.holds(lhs, lo, hi) => {
+                Some(place.ty())
             }
             _ => int_holding(lo, hi),
         }

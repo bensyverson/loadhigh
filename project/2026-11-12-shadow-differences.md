@@ -1,5 +1,7 @@
 # Shadow mode's differences, classified (2026-11-12)
 
+> **Converged (2026-11-13, leaf `X2YWKn`, at `0aeb4c4` plus the rv30 remedy):** one difference is left, and it waits on the interpreter port, not on Ben. `cargo test --workspace --no-fail-fast --features ldh-check/core-typing > target/x2ywkn-shadow-run.txt 2>&1`, then `grep -E "^test .* FAILED|has overflowed"`: exactly one failing test, ldh-interp `rv35::a_compound_literal_through_a_let_is_refused_and_into_a_literal_local_is_its_plain_form` (family B6: `k += N` is a step, so the checker accepts it, and the interpreter types `k` the old way until leaves `52Pfen` and `YiU7Z2` port it). The other one, ldh-check `rv30_probes::the_remedy_names_the_places_type_when_the_shift_goes_straight_into_it`, was B3 in a non-judge code: D-ANNOTATION-NEEDED is no judge's, so shadow mode took today's remedy, `(1 as u8) << n` into an `fx`; today's checker now names `fx` or `px` for a fixed-point place too (literal_shift.rs ▸ `ShiftPlace`; 04 §6 Revision 130), and the test asserts it in both modes. No class D item is open.
+
 Leaf `Uvu80N`, first pass. Shadow mode runs the elaborator beside today's checker and takes every judge-owned diagnostic from the elaborator (design part 12 ▸ Typing; `crates/ldh-check/src/shadow.rs`; the plan's step 3). Each failing test under it is a difference. This finding sorts every one into the leaf's four classes and groups the classes into families, each a candidate work leaf.
 
 ## The run
