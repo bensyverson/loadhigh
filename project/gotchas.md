@@ -227,3 +227,7 @@ Symbols gives `tiles` and `animtiles` declarations one `Def`, so counting a prog
 ## 2026-11-13 — The typed AST's lists are in name order, not declaration order
 
 `ldh_ir::ast::Program`'s kinds, pools, globals and the rest are indexed by id, and the elaborator numbers ids by sorted name (core_lang/elab/decls.rs ▸ `Ids`), so `typed.kinds` puts `actor P` before an earlier `actor Q`. Leaf `YiU7Z2` built the interpreter's walk from that order and broke eight frozen traces and four freeze tests, all of which read like suspension bugs; `var` initializers ran in name order too. Read declaration order from each declaration's origin (`(origin.file, origin.span.start)`), as model.rs does (part 12 ▸ The typed AST 7).
+
+## 2026-11-13 — Shadow mode's count of 0 does not mean the elaborator accepts what today's checker accepts
+
+Shadow mode takes only judge-owned codes (and D-INOUT-UNMARKED) from the elaborator (src/shadow.rs), so an elaborator refusal under any other code (D-ANNOTATION-NEEDED, say) or an elaborator defect is invisible there: it showed 0 differences while 16 interpreter test programs had no typed AST (agent port1, leaf `52Pfen`). Since the interpreter runs only the typed AST, `Checked.typed == None` on a program with no error is the real measure; leaf `hNndjM` is to enumerate those. Separately, parallel agents still collide on design-part revision numbers (four collisions this session, renumbered at integration): grep each part's `Revision N (` for duplicates after every squash.
