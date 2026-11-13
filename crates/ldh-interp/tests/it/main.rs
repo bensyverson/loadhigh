@@ -23,6 +23,7 @@ mod rv33;
 mod rv35;
 mod rv36;
 mod rv38;
+mod rv59_probes;
 mod rv60_probes;
 mod semantics;
 mod support;
