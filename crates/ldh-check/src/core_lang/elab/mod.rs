@@ -52,6 +52,7 @@ mod game_decl;
 mod handlers;
 mod if_expr;
 mod infer_event_flow;
+mod infer_event_own;
 mod infer_event_relays;
 mod infer_event_types;
 mod infer_event_units;

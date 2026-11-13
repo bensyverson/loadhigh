@@ -1,6 +1,6 @@
 //! Event payloads the inference cannot type (rulings ▸ Sixty-fifth round 2,
 //! Sixty-sixth round 2, Sixty-seventh rounds 1 and 5; 04:30, Revisions 108,
-//! 109 and 901): a payload no `emit` that reads no binder types and no
+//! 109, 114 and 115): a payload no `emit` that reads no binder types and no
 //! relay reaches from one (a relay cycle, or a chain out of one), one
 //! relayed only from a handler of an event no `emit` names (`on X(x) {
 //! emit B(x) }`, which never runs), and one only a relay that builds its
@@ -12,7 +12,8 @@
 //! restructure the relay. Nothing else is said of them: their binders read
 //! Unknown and their `emit`s check no value, each already reported. A
 //! handler that binds the values of an event no `emit` names is
-//! D-ANNOTATION-NEEDED at its event's name.
+//! D-ANNOTATION-NEEDED at its event's name, and a binder beyond the values
+//! any `emit` of its event passes at the binder (Revision 119).
 
 use std::collections::{HashMap, HashSet};
 
@@ -172,6 +173,25 @@ impl<'a> Elab<'a, '_> {
             self.report(d);
             self.untyped_events.insert(event.clone());
         }
+    }
+
+    /// D-ANNOTATION-NEEDED at binder `b` of a handler of `event`, beyond
+    /// the `count` values its earliest `emit` passes, which nothing types
+    /// (04:30, Revision 119): as with a handler of an event no `emit`
+    /// names, the binder then reads Unknown.
+    pub(super) fn extra_binder(&mut self, event: &str, b: Ident<'a>, count: usize) {
+        let d = self
+            .catalog(
+                Code::AnnotationNeeded,
+                self.token_origin(b.span),
+                &[
+                    ("name", b.text),
+                    ("why", &crate::events::extra_binder_why(event, count)),
+                    ("example", ""),
+                ],
+            )
+            .with_remedy(crate::events::extra_binder_remedy(event, b.text));
+        self.report(d);
     }
 
     /// D-ANNOTATION-NEEDED at event `event`'s earliest `emit` (of `emits`,

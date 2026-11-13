@@ -461,6 +461,7 @@ impl<'a> Checker<'a, '_> {
             {
                 // An event's parameters, typed by its emits (events.rs).
                 self.unnamed_event(&words);
+                self.extra_binders(&words);
                 let event = words.get(1).map_or("", |w| w.text);
                 for (i, w) in words.iter().skip(2).enumerate() {
                     let ty = self.event_binder_type(event, i);

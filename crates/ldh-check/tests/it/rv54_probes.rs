@@ -70,20 +70,15 @@ fn many_plain(n: usize) -> String {
     s
 }
 
-/// A's typed value (`k`) comes only through relays that literals feed, so
-/// A's own literal types it `u8` first, and each relay is then checked
-/// (Sixty-seventh round 1): the `if` relay's 300 and the `k` relay's `i16`
-/// are refused at themselves, where 04:30's fixed point typed A `i16`.
+/// A's typed value (`k`) comes through a relay whose value has a type of
+/// its own (`if r > 0 { k } else { k }`, whatever `r` is), which types A
+/// `i16` in step 1 (rulings ▸ Sixty-eighth round 2), as 04:30's fixed
+/// point did; every literal fits it. (Under Sixty-seventh round 1 alone,
+/// A's literal typed it `u8` first and the `if` relay's 300 and the `k`
+/// relay's `i16` were refused at themselves.)
 #[test]
 fn few_plain_relays_settle() {
-    assert_eq!(
-        answer(&many_plain(2)),
-        [
-            "D-EMIT-MISMATCH [300] emit A passes 300 as value 1",
-            "D-EMIT-MISMATCH [k] emit A passes i16 as value 1",
-            "D-EMIT-MISMATCH [k] emit A passes i16 as value 1",
-        ]
-    );
+    assert!(answer(&many_plain(2)).is_empty());
 }
 
 /// F2: the same summed count meets the cap (`units.emits + ROTATING`,

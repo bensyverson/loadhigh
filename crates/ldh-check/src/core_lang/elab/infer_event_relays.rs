@@ -41,6 +41,9 @@ pub(super) struct Relays {
     /// Per event, its earliest `emit` in source order (file, then offset)
     /// and how many values that `emit` passes: the event's count.
     pub first: HashMap<String, (Rank, usize)>,
+    /// Per event, the most values any of its `emit`s passes: a handler
+    /// binding more than that has binders no `emit` passes (review rv57 F3).
+    pub widest: HashMap<String, usize>,
     /// Each handler that binds an event's payload (`on E(a, …)`): the
     /// event, and its name's origin in the trigger.
     pub handled: Vec<(String, Origin)>,
@@ -114,6 +117,8 @@ impl Relays {
             if rank < first.0 {
                 *first = (rank, args.len());
             }
+            let widest = self.widest.entry(e.text.to_owned()).or_default();
+            *widest = (*widest).max(args.len());
             let Some((a, flows)) = &bound else {
                 self.emitted_in
                     .entry(e.text.to_owned())

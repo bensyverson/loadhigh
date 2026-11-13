@@ -99,9 +99,21 @@ impl<'a> Elab<'a, '_> {
                     return Err(self.untyped_binders(&words[2.min(words.len())..]));
                 }
                 let payload = self.event_payload(event);
+                let count = payload.as_ref().map_or(0, Vec::len);
+                let widest = self.event_lines.get(event).map_or(0, |l| l.widest);
                 let mut binders = Vec::new();
                 let mut untyped = Vec::new();
                 for (i, b) in words.iter().skip(2).enumerate() {
+                    // A binder no `emit` passes is D-ANNOTATION-NEEDED; one
+                    // only an `emit` refused for its count passes is that
+                    // refusal's (04:30, Revision 119).
+                    if i >= count && self.inferring.is_none() {
+                        if i >= widest {
+                            self.extra_binder(event, *b, count);
+                        }
+                        untyped.push(*b);
+                        continue;
+                    }
                     let Some(ty) = payload.as_ref().and_then(|p| p.get(i)).cloned().flatten()
                     else {
                         // While inferring, a binder not typed yet reads

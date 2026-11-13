@@ -30,6 +30,9 @@ pub(crate) struct Output {
     pub emits: HashMap<String, crate::events::EmitSig>,
     /// Each event's binder types, read from every `emit` before the walk.
     pub event_types: HashMap<String, Vec<Ty>>,
+    /// Per event, the most values any of its `emit`s passes (events.rs ▸
+    /// extra_binders).
+    pub event_widths: HashMap<String, usize>,
     /// Set before the walk only (event_types.rs): each `emit` checked is
     /// recorded here, not held to the others.
     pub raw_emits: Option<Vec<crate::events::RawEmit>>,

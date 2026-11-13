@@ -27,6 +27,9 @@ pub(crate) enum Cap {
 #[derive(Clone, Default)]
 pub(crate) struct EmitLines {
     pub count: u32,
+    /// The most values any `emit` of the event passes, an `emit` refused
+    /// for its count included.
+    pub widest: usize,
     pub values: Vec<u32>,
     /// Per value typed by an `emit` that reads no binder, that `emit`, and
     /// the literal `emit`s before it (rank, line, literals), in source
@@ -70,12 +73,16 @@ pub(super) struct Payload {
     /// The earliest `emit`, whose count the event takes.
     first: Rank,
     count: usize,
-    /// Per position, the earliest `emit` reading no binder that passed a
-    /// typed value there, and its type.
+    /// Per position, the earliest `emit` that passed a typed value there in
+    /// step 1, every binder untyped (one reading no binder, or a relay
+    /// whose value's type is its own, not its binder's), and its type.
     typed: Vec<Option<(Rank, Type)>>,
-    /// Per position, the literals each `emit` passed there before the
-    /// position was typed: those reading no binder, and relays'.
+    /// Per position, the literals each `emit` reading no binder passed
+    /// there.
     literals: Vec<Vec<Passed>>,
+    /// Per position, the literals each relay passed there before the
+    /// position was typed: kept apart, since only step 3 reads them.
+    relayed: Vec<Vec<Passed>>,
     /// Per position, its type once given, never changed after, and the
     /// `emit` that gave it.
     assigned: Vec<Option<(Rank, Type)>>,
@@ -88,6 +95,7 @@ impl Payload {
             count,
             typed: vec![None; count],
             literals: vec![Vec::new(); count],
+            relayed: vec![Vec::new(); count],
             assigned: vec![None; count],
         }
     }
@@ -97,20 +105,25 @@ impl Payload {
         self.count
     }
 
-    /// Notes what the `emit` at `rank` passes at each position that reads
-    /// no binder (`relays[i]` false), `emit`s met in source order: an
-    /// `emit` of another count types nothing. Whether it passed literals.
+    /// Notes what the `emit` at `rank` passes at each position in step 1,
+    /// every binder untyped, `emit`s met in source order: an `emit` of
+    /// another count types nothing. A typed value there types the position
+    /// whether or not it reads a binder (`relays[i]`), since a relay's value
+    /// typed while its binders are not has a type of its own (`table[a]`,
+    /// rulings ▸ Sixty-eighth round 2); a relay's literals wait with the
+    /// others for step 3 (review rv57 F1). Whether it passed literals.
     pub(super) fn source(&mut self, rank: Rank, caps: &[Cap], relays: &[bool]) -> bool {
         if caps.len() != self.count {
             return false;
         }
         let mut literals = false;
         for (i, c) in caps.iter().enumerate() {
-            if relays.get(i).copied().unwrap_or(false) {
-                continue;
-            }
             match c {
                 Cap::Typed(t) if self.typed[i].is_none() => self.typed[i] = Some((rank, t.clone())),
+                Cap::Literals(l) if relays.get(i).copied().unwrap_or(false) => {
+                    self.relayed[i].push((rank, l.clone()));
+                    literals = true;
+                }
                 Cap::Literals(l) => {
                     self.literals[i].push((rank, l.clone()));
                     literals = true;
@@ -144,8 +157,9 @@ impl Payload {
             if self.assigned[i].is_some() {
                 continue;
             }
-            let all: Vec<Lit> = self.literals[i].iter().flat_map(|p| p.1.clone()).collect();
-            let first = self.literals[i].iter().map(|p| p.0).min();
+            let passed = || self.literals[i].iter().chain(&self.relayed[i]);
+            let all: Vec<Lit> = passed().flat_map(|p| p.1.clone()).collect();
+            let first = passed().map(|p| p.0).min();
             self.assigned[i] = default_scalar(&all)
                 .zip(first)
                 .map(|(s, r)| (r, Type::Scalar(s)));
@@ -155,7 +169,9 @@ impl Payload {
     }
 
     /// Gives position `i` the type a relay at `rank` passes, if nothing has
-    /// typed it yet; a relay passing literals adds them to the position's.
+    /// typed it yet; a relay passing literals adds them to the position's
+    /// (again for each run of its handler, which changes no smallest type
+    /// and keeps this linear).
     pub(super) fn relay(&mut self, i: usize, rank: Rank, cap: &Cap) -> Relayed {
         if self.assigned.get(i).is_none_or(Option::is_some) {
             return Relayed::Nothing;
@@ -166,7 +182,7 @@ impl Payload {
                 Relayed::Typed
             }
             Cap::Literals(l) => {
-                self.literals[i].push((rank, l.clone()));
+                self.relayed[i].push((rank, l.clone()));
                 Relayed::Literals
             }
             Cap::Nothing => Relayed::Nothing,

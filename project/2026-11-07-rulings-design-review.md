@@ -854,3 +854,8 @@ Asked by the integrator from leaf `KVxl2Z` (inference), whose literal payloads m
 ## Sixty-ninth round: register addresses (2026-11-13, thirty-seventh session)
 
 1. **std.hw.gb.reg's registers get their addresses and access from a toolchain table, with no new syntax** (decision `9pENRk`, (a); leaf `QVyhHC`; review rv58). ldh-std keeps a table beside `reg.ldh` (name, address, access: read-write, read-only, or write-clears like `div`), held to the file by a test; ldh-ir gains `Name::Register(ix)`; a write to a read-only register is D-BUILTIN-READONLY. `reg.ldh` stays the declaration people read. A declared-address syntax, for std or for games, was declined for edition 1. Ben chose the recommended option. Apply in 05 (std.hw.gb.reg), ldh-std, ldh-ir and both checkers.
+
+## Seventieth round: use per file, inferred pool locals (2026-11-13, thirty-seventh session)
+
+1. **`use` is per file** (review rv60 S1): each file must `use` the std module it names; a `use` in one file does not reach another. `reg.scx = 1` in a file without `use std.hw.gb.reg` is D-UNKNOWN-NAME, with the fix adding the `use`, even when another file of the game has it. Ben chose the recommended option, matching 05's "a file reaches them with use". Apply in 05 (and 03 ▸ Scopes if it speaks of modules) and both checkers.
+2. **A local whose inferred type is a pool is D-POOL-TYPE-PLACE, as a written one is** (review rv59 S3): `let p = into`, with `into` a pool parameter, is refused; the rule is where a pool can live, not how its type was spelled. Ben chose the recommended option. Apply in 03 ▸ Pool parameters and both checkers.

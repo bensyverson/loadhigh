@@ -7,13 +7,17 @@
 //! offset; infer_event_relays.rs). Each value position is typed once, in
 //! two steps, and never re-typed:
 //!
-//! 1. By the `emit`s whose value there reads no binder of the handler they
-//!    stand in (an outside `emit`, a typed value, a cast at the `emit`):
-//!    the earliest in source order that passes as many values as the
-//!    event's earliest `emit` and a typed value there. Every body holding
-//!    an `emit` is elaborated quietly once, its binders untyped, for these.
-//! 2. Along the relays (an `emit` whose value reads a binder, `on A(a) {
-//!    emit B(a) }`), breadth first from the positions step 1 typed: each
+//! 1. By the `emit`s whose value there has a type of its own: one reading
+//!    no binder of the handler it stands in (an outside `emit`, a cast at
+//!    the `emit`), or a relay whose value is typed though its binders are
+//!    not (`table[a]`, an `if` with typed arms, a typed local written from
+//!    the binder; rulings ▸ Sixty-eighth round 2): the earliest in source
+//!    order that passes as many values as the event's earliest `emit` and
+//!    a typed value there. Every body holding an `emit` is elaborated
+//!    quietly once, its binders untyped, for these, which also gives each
+//!    `emit`'s literals, relays' included (review rv57 F1).
+//! 2. Along the relays whose value is typed by its binder (`on A(a) {
+//!    emit B(a) }`, `emit B(a + 1)`), breadth first from the positions step 1 typed: each
 //!    round elaborates quietly the handlers of the events typed in the
 //!    round before, and a relay whose value is then typed gives that type
 //!    to its position if nothing has typed it yet, relays in source order
@@ -28,7 +32,9 @@
 //! types so assigned, a disagreement being D-EMIT-MISMATCH at that `emit`
 //! (emit_values.rs). A position no step reaches is D-ANNOTATION-NEEDED at
 //! the event (infer_events_untyped.rs), and so is a handler that binds the
-//! values of an event no `emit` names (rulings ▸ Sixty-seventh round 5).
+//! values of an event no `emit` names (rulings ▸ Sixty-seventh round 5);
+//! a handler's binder beyond the values its event's earliest `emit` passes
+//! is D-ANNOTATION-NEEDED at the binder (handlers.rs; review rv57 F3).
 //! The whole program is inferred before the first body is elaborated loud,
 //! so the quiet bodies never stand on the loud walk's stack.
 
@@ -50,10 +56,13 @@ use super::{Elab, Val};
 pub(crate) struct Inferring {
     relays: Relays,
     payloads: HashMap<String, Payload>,
-    captured: Vec<(Rank, String, Vec<Cap>)>,
+    pub(super) captured: Vec<(Rank, String, Vec<Cap>)>,
     /// The events given literals at a position not typed yet, which step 3
     /// looks at (each once it types them, so the steps stay linear).
     literal: BTreeSet<String>,
+    /// While step 1 looks for the relays whose value has a type of its own
+    /// (infer_event_own.rs), the type every binder not typed yet reads.
+    pub(super) assumed: Option<Type>,
 }
 
 impl<'a> Elab<'a, '_> {
@@ -100,7 +109,9 @@ impl<'a> Elab<'a, '_> {
         let files = self.files;
         let line = |(f, at): Rank| files[f as usize].span(at as usize, at as usize).line;
         for (e, p) in &inf.payloads {
-            self.event_lines.insert(e.clone(), p.lines(line));
+            let mut lines = p.lines(line);
+            lines.widest = inf.relays.widest.get(e).copied().unwrap_or(0);
+            self.event_lines.insert(e.clone(), lines);
             self.events.insert(e.clone(), p.types());
         }
         for e in named {
@@ -118,17 +129,33 @@ impl<'a> Elab<'a, '_> {
     /// position typed by the `emit`s whose value there reads no binder. The
     /// events given a type.
     fn typed_sources(&mut self, units: &Units) -> BTreeSet<String> {
+        let mut relaying = Vec::new();
         for &u in &units.all {
+            let before = self.inferring.as_ref().map_or(0, |i| i.captured.len());
             self.quiet_unit(u);
+            if u.handler.is_some() && self.relays_captured_since(before) {
+                relaying.push(u);
+            }
         }
+        let own = self.own_relay_values(&relaying);
         let mut typed = BTreeSet::new();
         let Some(inf) = self.inferring.as_mut() else {
             return typed;
         };
         let mut captured = std::mem::take(&mut inf.captured);
         captured.sort_by_key(|c| c.0);
-        for (rank, event, caps) in captured {
+        for (rank, event, mut caps) in captured {
             let relays = inf.relays.sites.get(&rank).map_or(&[][..], |s| &s.relays);
+            if let Some(own) = own.get(&rank) {
+                for (i, c) in caps.iter_mut().enumerate() {
+                    if relays.get(i).copied().unwrap_or(false)
+                        && !matches!(c, Cap::Typed(_))
+                        && let Some(o) = own.get(i)
+                    {
+                        c.clone_from(o);
+                    }
+                }
+            }
             if let Some(p) = inf.payloads.get_mut(&event)
                 && p.source(rank, &caps, relays)
             {
@@ -141,6 +168,19 @@ impl<'a> Elab<'a, '_> {
             }
         }
         typed
+    }
+
+    /// Whether an `emit` captured after the first `before` is a relay at
+    /// some position.
+    fn relays_captured_since(&self, before: usize) -> bool {
+        self.inferring.as_ref().is_some_and(|inf| {
+            inf.captured.get(before..).into_iter().flatten().any(|c| {
+                inf.relays
+                    .sites
+                    .get(&c.0)
+                    .is_some_and(|s| s.relays.contains(&true))
+            })
+        })
     }
 
     /// Each position no typed value reached, where literals were passed,
@@ -256,7 +296,7 @@ impl<'a> Elab<'a, '_> {
 
     /// Elaborates `u` quietly, from a fresh frame, keeping what its `emit`s
     /// pass; the loud walk's state is kept aside meanwhile.
-    fn quiet_unit(&mut self, u: Unit) {
+    pub(super) fn quiet_unit(&mut self, u: Unit) {
         let Some(core) = self.core else { return };
         let Some(item) = core.files.get(u.file as usize).and_then(|f| f.get(u.item)) else {
             return;
@@ -310,7 +350,7 @@ impl<'a> Elab<'a, '_> {
         if self.inferring.is_none() {
             return false;
         }
-        let caps = args
+        let caps: Vec<Cap> = args
             .iter()
             .map(|a| match super::call_args::written_value(a) {
                 Some(e) => match self.synth(e) {
@@ -378,7 +418,14 @@ impl<'a> Elab<'a, '_> {
     /// one; while inferring, what the inference has so far.
     pub(super) fn event_payload(&self, name: &str) -> Option<Vec<Option<Type>>> {
         match &self.inferring {
-            Some(inf) => inf.payloads.get(name).map(Payload::types),
+            Some(inf) => inf.payloads.get(name).map(|p| match &inf.assumed {
+                Some(t) => p
+                    .types()
+                    .into_iter()
+                    .map(|a| a.or(Some(t.clone())))
+                    .collect(),
+                None => p.types(),
+            }),
             None => self.events.get(name).cloned(),
         }
     }

@@ -168,8 +168,11 @@ pub(crate) fn output_with_event_types<'a>(
     writes: &HashMap<&'a str, Vec<bool>>,
     consts: &crate::const_values::ConstValues<'a>,
 ) -> Output {
+    let (event_types, event_widths) =
+        crate::event_types::event_types(symbols, files, writes, consts);
     Output {
-        event_types: crate::event_types::event_types(symbols, files, writes, consts),
+        event_types,
+        event_widths,
         ..Default::default()
     }
 }
@@ -181,6 +184,19 @@ fn values(n: usize) -> String {
         1 => "1 value".to_owned(),
         n => format!("{n} values"),
     }
+}
+
+/// D-ANNOTATION-NEEDED's reason at a handler's binder beyond the `count`
+/// values event `event`'s earliest `emit` passes; the elaborator words it
+/// the same (core_lang/elab/infer_events_untyped.rs).
+pub(crate) fn extra_binder_why(event: &str, count: usize) -> String {
+    format!("emit {event} passes {}, so nothing types it", values(count))
+}
+
+/// D-ANNOTATION-NEEDED's remedy at binder `binder` of a handler of
+/// `event`, beyond the values its `emit`s pass.
+pub(crate) fn extra_binder_remedy(event: &str, binder: &str) -> String {
+    format!("pass a typed value for {binder} in every emit {event}, or delete the binder")
 }
 
 /// A value as the message names it: a type, or an integer literal by its
@@ -219,6 +235,37 @@ impl<'a> Checker<'a, '_> {
                 event.text
             ));
         self.out.diags.push(d);
+    }
+
+    /// D-ANNOTATION-NEEDED at each binder of the handler whose trigger is
+    /// `words` (`on E(a, …)`) beyond the values E's earliest `emit` passes,
+    /// which nothing types (04:30, Revision 119); in the walk only. A
+    /// binder only an `emit` refused for its count passes is that
+    /// refusal's.
+    pub(crate) fn extra_binders(&mut self, words: &[ldh_syntax::ast::Name<'a>]) {
+        let Some(event) = words.get(1) else { return };
+        if self.out.raw_emits.is_some() {
+            return;
+        }
+        let Some(count) = self.out.event_types.get(event.text).map(Vec::len) else {
+            return;
+        };
+        let widest = self.out.event_widths.get(event.text).copied().unwrap_or(0);
+        for b in words.iter().skip(2 + count.max(widest)) {
+            let d = self
+                .diagnostic(
+                    Code::AnnotationNeeded,
+                    b.token.start,
+                    b.token.end(),
+                    &[
+                        ("name", b.text),
+                        ("why", &extra_binder_why(event.text, count)),
+                        ("example", ""),
+                    ],
+                )
+                .with_remedy(extra_binder_remedy(event.text, b.text));
+            self.out.diags.push(d);
+        }
     }
 
     /// The type of binder `index` of `on event(…)`.

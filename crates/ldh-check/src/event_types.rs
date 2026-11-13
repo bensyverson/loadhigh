@@ -94,13 +94,14 @@ impl EventTypes {
     }
 }
 
-/// Each event's binder types, from every `emit` of the program.
+/// Each event's binder types, from every `emit` of the program, and the
+/// most values any `emit` of it passes (events.rs ▸ extra_binders).
 pub(crate) fn event_types<'a>(
     symbols: &Symbols<'a>,
     files: &'a [Parse],
     writes: &HashMap<&'a str, Vec<bool>>,
     consts: &crate::const_values::ConstValues<'a>,
-) -> HashMap<String, Vec<Ty>> {
+) -> (HashMap<String, Vec<Ty>>, HashMap<String, usize>) {
     let mut items: Vec<(usize, Item<'a>)> = Vec::new();
     for (f, parse) in files.iter().enumerate() {
         for item in parse.file().items() {
@@ -110,7 +111,7 @@ pub(crate) fn event_types<'a>(
         }
     }
     if items.is_empty() {
-        return HashMap::new();
+        return (HashMap::new(), HashMap::new());
     }
     let mut scratch = Output {
         raw_emits: Some(Vec::new()),
@@ -141,6 +142,7 @@ pub(crate) fn event_types<'a>(
     // Items in order, each one's `emit`s by offset: source order, so the
     // first `emit` of an event met is its earliest, which sets its count.
     let mut events: HashMap<String, EventTypes> = HashMap::new();
+    let mut widest: HashMap<String, usize> = HashMap::new();
     for (i, &unit) in items.iter().enumerate() {
         for RawEmit {
             offset,
@@ -149,6 +151,8 @@ pub(crate) fn event_types<'a>(
             ..
         } in retype(&mut scratch, unit, None)
         {
+            let w = widest.entry(event.clone()).or_default();
+            *w = (*w).max(values.len());
             events
                 .entry(event)
                 .or_insert_with(|| EventTypes::new(values.len()))
@@ -176,7 +180,7 @@ pub(crate) fn event_types<'a>(
             }
         }
     }
-    std::mem::take(&mut scratch.event_types)
+    (std::mem::take(&mut scratch.event_types), widest)
 }
 
 /// Whether `n` holds an `emit`.

@@ -43,34 +43,17 @@ fn clean_in_both(src: &str) {
 /// where literals were passed (by any `emit`, relays included) takes the
 /// smallest type holding them all". Here B's literals are 7 (outside) and
 /// 1, 300 (the relay, whose value does not depend on `a`'s type): B is
-/// `u16`. The relay's literals are captured only once its handler runs
-/// again after A is typed (infer_events.rs ▸ along_relays); step 1 drops
-/// them (Payload::source skips relay positions), and step 3 types A (5)
-/// and B (7) in one batch (by_literals), so B is `u8` before the relay's
-/// 300 is seen, and the relay is refused. Today's checker is clean.
+/// `u16`. Before the fix the relay's literals were captured only once its
+/// handler ran again after A was typed (infer_events.rs ▸ along_relays),
+/// and step 3 typed A (5) and B (7) in one batch, so B was `u8` before
+/// the relay's 300 was seen, and the relay was refused. Step 1 now reads
+/// the relay's value with its binder taken as two types in turn
+/// (infer_event_own.rs), and its literals wait for step 3 with the rest.
 const RELAY_LITERALS: &str = "scene S {\n  on A(a) {\n    yield\n    emit B(if a > 0 { 1 } else { 300 })\n  }\n  on B(b) {\n    yield\n    w = b\n  }\n  loop { yield }\n}\nproc p() {\n  emit A(5)\n  emit B(7)\n}";
 
 #[test]
-#[ignore = "rv57 F1"]
 fn rv57_a_relays_literals_count_in_step_3() {
     clean_in_both(RELAY_LITERALS);
-}
-
-/// The verdict F1 gives today, kept so a change is seen.
-#[test]
-fn rv57_f1_as_built() {
-    let p = probe(RELAY_LITERALS);
-    assert_eq!(p.diags.len(), 1, "{:?}", p.diags);
-    assert!(
-        p.diags[0].starts_with("D-EMIT-MISMATCH [300] emit B passes 300 as value 1"),
-        "{:?}",
-        p.diags
-    );
-    // Under shadow mode the checker's list carries the elaborator's verdict.
-    assert_eq!(
-        old_diags(RELAY_LITERALS).is_empty(),
-        !cfg!(feature = "core-typing")
-    );
 }
 
 /// With `emit A(x)` (typed in step 1) in place of `emit A(5)`, the relay
@@ -87,10 +70,10 @@ fn rv57_f1_the_same_relay_after_a_typed_emit_is_clean() {
 /// types as it did". In each program the relay out of A gives `u16`
 /// whatever `a`'s type (an index by the binder, a typed local written from
 /// it, the binder only in a condition), and the cycle's one outside `emit`
-/// is a literal. Step 3 types A `u8` by that literal before the relay out
-/// of A can run, so `emit A(b)` is refused (D-EMIT-MISMATCH naming the
-/// literal's `emit` as one that "passes u8"); today's checker types A and
-/// B `u16`, clean. Shadow mode would surface the disagreement.
+/// is a literal. Before the fix step 3 typed A `u8` by that literal before
+/// the relay out of A could run, so `emit A(b)` was refused; rulings ▸
+/// Sixty-eighth round 2 makes such a relay a step-1 typed value, so B is
+/// `u16` first, then A along the relay, as today's checker has it.
 fn f2_cycles() -> [String; 3] {
     let cycle = |relay: &str| {
         format!(
@@ -105,29 +88,23 @@ fn f2_cycles() -> [String; 3] {
 }
 
 #[test]
-#[ignore = "rv57 F2"]
 fn rv57_a_cycle_fed_by_one_literal_types_as_it_did() {
     for src in f2_cycles() {
         clean_in_both(&src);
     }
 }
 
+/// A relay whose value is typed by its binder (`a`, `a + 1`) still waits
+/// for step 2: A is `u16` (`w`), so B is `u16` along the relay, before
+/// its literal could type it. Taking such a relay's value in step 1 (its
+/// binder read as `u8`) would type B `u8` and refuse the relay.
 #[test]
-fn rv57_f2_as_built() {
-    for src in f2_cycles() {
-        let p = probe(&src);
-        assert!(p.defects.is_empty(), "{:?}", p.defects);
-        assert_eq!(p.diags.len(), 1, "{:?}\n{src}", p.diags);
-        assert!(
-            p.diags[0].starts_with("D-EMIT-MISMATCH [b] emit A passes u16 as value 1"),
-            "{:?}\n{src}",
-            p.diags
+fn rv57_f2_a_relay_typed_by_its_binder_waits_for_step_2() {
+    for relay in ["    emit B(a)", "    emit B(a + 1)"] {
+        let src = format!(
+            "scene S {{\n  on A(a) {{\n    yield\n{relay}\n  }}\n  on B(b) {{\n    yield\n    w = b\n  }}\n  loop {{ yield }}\n}}\nproc p() {{\n  emit A(w)\n  emit B(1)\n}}"
         );
-        assert_eq!(
-            old_diags(&src).is_empty(),
-            !cfg!(feature = "core-typing"),
-            "{src}"
-        );
+        clean_in_both(&src);
     }
 }
 
@@ -135,9 +112,10 @@ fn rv57_f2_as_built() {
 
 /// `on Z(z)` where every `emit Z` passes no value (or `on Z(y, z)` beside
 /// `emit Z(w)`): nothing types `z`, as with 1K8r5s's handler of an event
-/// no `emit` names, but the elaborator records a checker defect ("an
-/// event binder with no type") where a diagnostic belongs, and today's
-/// checker accepts it with `z` Unknown.
+/// no `emit` names. The elaborator recorded a checker defect ("an event
+/// binder with no type") where a diagnostic belongs, and today's checker
+/// accepted it with `z` Unknown; both give D-ANNOTATION-NEEDED at `z` now
+/// (04:30).
 fn f3_programs() -> [&'static str; 3] {
     [
         "scene S {\n  on Z(z) {\n    yield\n    w = z\n  }\n  loop { yield }\n}\nproc p() {\n  emit Z()\n}",
@@ -147,7 +125,6 @@ fn f3_programs() -> [&'static str; 3] {
 }
 
 #[test]
-#[ignore = "rv57 F3"]
 fn rv57_a_handler_binding_more_values_than_emitted_is_a_diagnostic() {
     for src in f3_programs() {
         let p = probe(src);
@@ -157,36 +134,52 @@ fn rv57_a_handler_binding_more_values_than_emitted_is_a_diagnostic() {
     }
 }
 
+/// Both checkers word it alike, at the binder.
 #[test]
-fn rv57_f3_as_built() {
-    for src in f3_programs() {
-        let p = probe(src);
-        assert!(
-            p.defects
-                .iter()
-                .any(|d| d.contains("an event binder with no type: z")),
-            "{:?}\n{src}",
-            p.defects
-        );
-        assert!(p.diags.is_empty(), "{:?}", p.diags);
-        assert!(old_diags(src).is_empty(), "{src}");
-    }
+fn rv57_f3_the_extra_binder_is_named_at_itself() {
+    let src = f3_programs()[2];
+    let want = "D-ANNOTATION-NEEDED [z] the type of z is not known here: emit Z passes 1 value, so nothing types it";
+    let p = probe(src);
+    assert!(p.diags[0].starts_with(want), "{:?}", p.diags);
+    assert!(old_diags(src)[0].starts_with(want), "{:?}", old_diags(src));
+}
+
+/// A binder that only an `emit` refused for its count passes is that
+/// refusal's alone (04:30, Revision 108's rule): one D-EMIT-MISMATCH, no
+/// D-ANNOTATION-NEEDED at `z`, in both checkers.
+#[test]
+fn rv57_f3_a_binder_only_a_refused_emit_passes_is_that_refusals() {
+    let src = "scene S {\n  on Z(y, z) {\n    yield\n    w = z\n  }\n  loop { yield }\n}\nproc p() {\n  emit Z(w)\n  emit Z(w, w)\n}";
+    let p = probe(src);
+    assert!(p.defects.is_empty(), "{:?}", p.defects);
+    assert_eq!(p.diags.len(), 1, "{:?}", p.diags);
+    assert!(p.diags[0].starts_with("D-EMIT-MISMATCH"), "{:?}", p.diags);
+    let old = old_diags(src);
+    assert_eq!(old.len(), 1, "{old:?}");
+    assert!(old[0].starts_with("D-EMIT-MISMATCH"), "{old:?}");
 }
 
 // ---- not a finding: the self-building wording on a condition read ----------
 
 /// `emit A(if a > 0 { [1, 2] } else { [3, 4] })` reads `a` only in its
-/// condition, yet infer_events.rs ▸ self_built (assuming `u8`) words it as
-/// building "from its own binder" with the "restructure" remedy. Suspected
-/// a mislabel, but no cast helps here either: `as u8[2]` makes `a` an
-/// array and `a > 0` is refused, so "no one type holds it" is right.
+/// condition. rv57 found it worded as building "from its own binder" with
+/// the "restructure" remedy, and no cast helps either: `as u8[2]` makes
+/// `a` an array and `a > 0` is refused. Since rulings ▸ Sixty-eighth round
+/// 2 the relay's literals are its own (they do not change with `a`'s
+/// type), so they type A in step 3, `u8[2]`, as any `emit`'s literals do,
+/// and the condition is then refused at `a`.
 #[test]
 fn rv57_the_self_building_wording_on_a_condition_read_holds() {
     let p = probe(
         "scene S {\n  on A(a) {\n    yield\n    emit A(if a > 0 { [1, 2] } else { [3, 4] })\n  }\n  loop { yield }\n}",
     );
     assert_eq!(p.diags.len(), 1, "{:?}", p.diags);
-    assert!(p.diags[0].contains("restructure"), "{:?}", p.diags);
+    assert!(
+        p.diags[0]
+            .starts_with("D-TYPE-MISMATCH [a] expected a number in operand of >, found u8[2]"),
+        "{:?}",
+        p.diags
+    );
     let p = probe(
         "scene S {\n  on A(a) {\n    yield\n    emit A((if a > 0 { [1, 2] } else { [3, 4] }) as u8[2])\n  }\n  loop { yield }\n}",
     );
