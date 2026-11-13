@@ -90,6 +90,7 @@ mod palette_colors;
 mod parts;
 mod parts_shared;
 mod patterns;
+mod pool_param;
 mod program;
 mod qualified_pattern;
 mod raster;

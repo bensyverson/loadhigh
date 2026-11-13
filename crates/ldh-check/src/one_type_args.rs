@@ -25,6 +25,9 @@ impl<'a> Checker<'a, '_> {
         args: &[ldh_syntax::ast::Arg<'a>],
         tys: &[Ty],
     ) {
+        if name != "rand" && self.no_number_arg(name, args, tys) {
+            return;
+        }
         // An argument that is an `if` with no one type counts as each of
         // its values (operand_ifs.rs; review rv36 F9): (argument, value
         // expression, its type).
@@ -84,6 +87,39 @@ impl<'a> Checker<'a, '_> {
                 _ => {}
             }
         }
+    }
+
+    /// D-TYPE-MISMATCH at the first argument of `name` that is no number (a
+    /// `bool`, a `text`), as `+` words it (operator_rows.rs ▸ no_row),
+    /// paired with the argument before it or, for the first, after it, as
+    /// the elaborator pairs them (elab/min_max_n.rs ▸ no_number; review
+    /// rv55 F2, F3). A vector is left to the arithmetic rows. True when
+    /// reported.
+    fn no_number_arg(&mut self, name: &str, args: &[ldh_syntax::ast::Arg<'a>], tys: &[Ty]) -> bool {
+        let refused = |t: &Ty| {
+            !matches!(
+                t.numeric(),
+                Ty::Int(_) | Ty::IntLit(_) | Ty::FixedLit | Ty::Fx | Ty::Px
+            ) && !matches!(
+                t,
+                Ty::V2 | Ty::Vel2 | Ty::Unknown | Ty::Unit | Ty::Optional(_) | Ty::Tuple
+            )
+        };
+        let Some(w) = tys.iter().position(refused) else {
+            return false;
+        };
+        let p = if w == 0 { 1 } else { w - 1 };
+        let (Some(wa), Some(pa), Some(pt)) = (args.get(w), args.get(p), tys.get(p)) else {
+            return false;
+        };
+        let at = |a: &ldh_syntax::ast::Arg<'a>| a.value().map(|e| e.syntax());
+        let (wrong, partner) = ((at(wa), &tys[w]), (at(pa), pt));
+        let operands = if w == 0 {
+            [wrong, partner]
+        } else {
+            [partner, wrong]
+        };
+        self.no_row(crate::ty::Arith::Add, false, name, operands)
     }
 }
 

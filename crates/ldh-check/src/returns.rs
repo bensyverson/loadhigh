@@ -1,8 +1,10 @@
 //! A `return`'s value against the callable's declared return type, as an
 //! argument's value is against its parameter (args.rs): D-TYPE-MISMATCH,
 //! a number never mismatching a number and an Unknown side silent (checker
-//! gap audit, unit 1). D-NARROWING and D-LITERAL-RANGE do not name a return
-//! among their places (08), so a wider integer returned is not refused yet.
+//! gap audit, unit 1). A literal the return type does not hold is
+//! D-LITERAL-RANGE, as the elaborator says (review rv55 F10); D-NARROWING
+//! names no return among its places (08), so a wider integer returned is
+//! not refused yet.
 
 use ldh_syntax::ast::{Expr, Node};
 
@@ -27,6 +29,17 @@ impl<'a> Checker<'a, '_> {
         if self.optional_result(&got, e, crate::chain_misuse::Misuse::Returned) {
             return;
         }
-        self.check_mismatch(&want, &got, e, &format!("return of {name}"));
+        let place = format!("return of {name}");
+        // A literal takes the return type, which must hold it, as an
+        // argument's does (args.rs ▸ checked_argument) and as the
+        // elaborator judges it (review rv55 F10: `return max(1, 300)` from
+        // a `u8` fn checked clean); a wider typed value is not refused.
+        if matches!(got, Ty::IntLit(_) | Ty::FixedLit)
+            && matches!(want, Ty::Int(_) | Ty::Fx | Ty::Px)
+        {
+            self.check_value(&want, &got, e, "return", &place, n);
+            return;
+        }
+        self.check_mismatch(&want, &got, e, &place);
     }
 }

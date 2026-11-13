@@ -256,7 +256,9 @@ pub fn call_type(name: &str, args: &[Ty]) -> Ty {
         // rulings ▸ Twenty-fourth round 1, open question 20).
         "sign" => Ty::Int(IntTy::I8),
         "abs" | "floor" | "ceil" | "round" if args.len() == 1 => args[0].clone(),
-        "min" | "max" if args.len() == 2 => common(args),
+        // Two or more arguments, one type for all (rulings ▸ Fifty-second
+        // round 4 (6); review rv55 F10).
+        "min" | "max" if args.len() >= 2 => common(args),
         "clamp" if args.len() == 3 => common(args),
         "rand" if args.len() == 2 => common(args),
         "any" | "all" | "shown" | "played" => Ty::Bool,
@@ -274,8 +276,8 @@ fn fold_literals(name: &str, v: &[i64]) -> Option<i64> {
     match (name, v) {
         ("abs", [x]) => x.checked_abs(),
         ("floor" | "ceil" | "round", [x]) => Some(*x),
-        ("min", [a, b]) => Some(*a.min(b)),
-        ("max", [a, b]) => Some(*a.max(b)),
+        ("min", [_, _, ..]) => v.iter().min().copied(),
+        ("max", [_, _, ..]) => v.iter().max().copied(),
         ("clamp", [x, lo, hi]) if lo <= hi => Some(*x.clamp(lo, hi)),
         _ => None,
     }
@@ -323,16 +325,40 @@ impl<'a> crate::check::Checker<'a, '_> {
             return Ty::Unknown;
         }
         // `it` in one `any`/`all` predicate is its pool's element (args.rs
-        // ▸ open_it); nested in another it could name either, and stays
-        // untyped.
-        if name.text == "it"
-            && let [elem] = self.it_elems.as_slice()
-        {
-            return elem.clone();
+        // ▸ open_it); nested in another it could name either, and is
+        // refused (rulings ▸ the untyped built-ins 1), as the elaborator
+        // words it (elab/builtin_names.rs ▸ it_value).
+        if name.text == "it" {
+            match self.it_elems.as_slice() {
+                [elem] => return elem.clone(),
+                [_, _, ..] => {
+                    self.nested_it(name);
+                    return Ty::Unknown;
+                }
+                [] => {}
+            }
         }
         value(name.text)
             .or_else(|| self.own_look_type(name.text))
             .unwrap_or(Ty::Unknown)
+    }
+
+    /// D-AMBIGUOUS-NAME for `it` inside an `any`/`all` nested in another.
+    #[inline(never)]
+    fn nested_it(&mut self, name: ldh_syntax::ast::Name<'a>) {
+        let span = self.parse.span(name.token.start, name.token.end());
+        let d = ldh_diag::Diagnostic::new(
+            ldh_diag::Code::AmbiguousName,
+            span,
+            "it inside an any or all nested in another could name either pool".to_owned(),
+        )
+        .with_remedy("name the element with a loop: for e in pool { … }".to_owned());
+        let d = if self.label.is_empty() {
+            d
+        } else {
+            d.with_item(self.label.clone())
+        };
+        self.out.diags.push(d);
     }
 
     /// `held.left`: a button of set `n` (`held`, `pressed`, `released`),

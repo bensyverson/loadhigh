@@ -132,7 +132,6 @@ fn f1_a_cast_literal_inside_a_leaf_is_cast_as_today() {
 /// (`write max(a, b)` for `max(a, b, a)`). Today's checker accepts all of
 /// these (its own defect), so this asserts the two-argument code.
 #[test]
-#[ignore = "rv55 F2"]
 fn f2_a_bool_among_three_arguments_is_no_number() {
     let three = dump("fn f(a: u8, b: u8) -> u8 {\n  return min(a, b, true)\n}\n");
     assert_eq!(three.len(), 1, "{three:#?}");
@@ -149,7 +148,6 @@ fn f2_a_bool_among_three_arguments_is_no_number() {
 /// min_max_n.rs ▸ one_scalar), so `ldh_check::check` gives no error.
 /// Today's checker accepts it too.
 #[test]
-#[ignore = "rv55 F3"]
 fn f3_a_text_among_three_arguments_is_refused() {
     let got = dump("fn f(a: u8, b: u8) -> u8 {\n  return max(a, b, \"s\")\n}\n");
     assert_eq!(got.len(), 1, "{got:#?}");
@@ -259,11 +257,11 @@ fn f9_three_arguments_name_an_operand_as_written() {
 
 // ---- Today's checker misses; the elaborator is right (shadow differences) --
 
-/// Today's checker leaves an n-ary `max` untyped, so its `u8` meets a
-/// `u16` unjudged, and a literal `max` past `u8` returns clean. The
-/// elaborator refuses each; red without the feature, green with it.
+/// Today's checker left an n-ary `max` untyped, so its `u8` met a `u16`
+/// unjudged, and a literal returned past `u8` (returns.rs never judged a
+/// literal's range) was clean. The elaborator refuses each; so does
+/// today's checker now.
 #[test]
-#[ignore = "rv55 F10: today's checker misses these; the elaborator refuses them"]
 fn f10_an_n_ary_max_is_typed() {
     let mixed = "fn f(a: u8, b: u8, w: u16) -> u16 {\n  return max(a, b, a) + w\n}\n";
     assert_eq!(checked(mixed).len(), 1);

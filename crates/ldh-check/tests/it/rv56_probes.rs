@@ -210,7 +210,6 @@ fn rv56_ok_it_over_a_protocol_lacks_a_conformers_own_field() {
 /// in both builds `ldh_check::check` gives no diagnostic and no typed AST,
 /// even for `it.nope`, a field no element has.
 #[test]
-#[ignore = "rv56 F4"]
 fn rv56_nested_it_is_refused_by_check() {
     for pred in ["it.nope == 1", "it.hp == 1"] {
         let src = format!(
@@ -252,7 +251,6 @@ fn rv56_ok_it_over_a_protocol_pool_parameter() {
 /// it. Shadow mode then has an elaborator-only refusal today's checker
 /// lacks. Also a kind-typed pool parameter (`pool A`, `it.nope`).
 #[test]
-#[ignore = "rv56 F5"]
 fn rv56_it_over_a_pool_parameter_is_typed_in_todays_checker() {
     for (param, pred) in [("pool A", "it.nope == 1"), ("pool G", "it.hp == 1")] {
         let src =

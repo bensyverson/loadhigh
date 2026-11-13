@@ -10,6 +10,7 @@
 //! first as these do, so its refusal names and casts the `clamp` written.
 
 use ldh_ir::ast::{Builtin, Expr as Typed, Origin, Sugar, Type};
+use ldh_syntax::ast::BinOp as SOp;
 use ldh_tables::{BinOp, Scalar, one_type};
 
 use super::super::tree::{Expr, ExprKind};
@@ -166,6 +167,9 @@ impl<'a> Elab<'a, '_> {
         word: &str,
         vals: &[Val],
     ) -> Option<Result<Scalar, super::Reported>> {
+        if let Some(why) = self.no_number(origin, word, vals) {
+            return Some(Err(why));
+        }
         let mut acc: Option<(usize, Scalar)> = None;
         for (i, v) in vals.iter().enumerate() {
             let Val::Typed(e) = v else { continue };
@@ -195,6 +199,39 @@ impl<'a> Elab<'a, '_> {
                 super::if_expr::default_scalar(&lits).map(Ok)
             }
         }
+    }
+
+    /// D-TYPE-MISMATCH at the first argument of `vals` that is no number (a
+    /// `bool`, a `text`), as two arguments' (operands_report.rs ▸ no_row),
+    /// paired with the argument before it or, for the first, after it
+    /// (review rv55 F2, F3). A vector keeps its defect: `max` of vectors
+    /// is not yet elaborated past two.
+    fn no_number(&mut self, origin: Origin, word: &str, vals: &[Val]) -> Option<super::Reported> {
+        let refused = |v: &Val| match v {
+            Val::Typed(e) => match e.ty {
+                Type::Scalar(s) => s == Scalar::Bool,
+                Type::V2 | Type::Vel2 => false,
+                _ => true,
+            },
+            _ => false,
+        };
+        let w = vals.iter().position(refused)?;
+        let partner = if w == 0 { 1 } else { w - 1 };
+        let (Val::Typed(wrong), Val::Typed(other)) = (&vals[w], self.settle(vals[partner].clone()))
+        else {
+            return None;
+        };
+        let at = super::operands::At {
+            whole: origin,
+            op: SOp::Add,
+            text: word.to_owned(),
+            form: super::operands::Form::Call,
+        };
+        Some(if w == 0 {
+            self.no_row(&at, wrong, &other)
+        } else {
+            self.no_row(&at, &other, wrong)
+        })
     }
 }
 
