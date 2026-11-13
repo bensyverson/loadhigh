@@ -75,6 +75,79 @@ impl<'a> Elab<'a, '_> {
         self.parenthesized_origin(e.origin)
     }
 
+    /// D-MIXED-TYPES at call `whole` of `name` (`min`, `max`) with three
+    /// or more arguments `args`, whose typed arguments `l` and `r` do not
+    /// meet: the remedy casts every argument that needs it to the one type
+    /// holding them all (one_type_args.rs ▸ one_type_fix; review rv34 F4).
+    pub(super) fn mixed_args(
+        &mut self,
+        whole: Origin,
+        name: &str,
+        args: &[super::Val],
+        (l, r): (&Typed, &Typed),
+    ) -> Reported {
+        use crate::ty::{Arith, Ty, arith};
+        let typed = || {
+            args.iter().filter_map(|v| match v {
+                super::Val::Typed(e) if number(&e.ty) => Some(e),
+                _ => None,
+            })
+        };
+        let Some(one) = typed()
+            .map(|e| self.decls.old(&shown(e)))
+            .reduce(|acc, t| crate::one_type_args::joined(&acc, &t))
+        else {
+            let at = At {
+                whole,
+                op: SOp::Add,
+                text: name.to_owned(),
+                form: Form::Call,
+            };
+            return self.mixed_types(&at, l, r);
+        };
+        let mut note = String::new();
+        let parts: Vec<String> = args
+            .iter()
+            .map(|v| match v {
+                super::Val::Typed(e) if number(&e.ty) => {
+                    let t = self.decls.old(&shown(e));
+                    let meets =
+                        arith(Arith::Add, &t, &one).is_ok_and(|x| x == one || !x.is_known());
+                    if meets {
+                        return self.text(e.origin).to_owned();
+                    }
+                    let lossy = match (&t, &one) {
+                        (Ty::Int(f), Ty::Int(to)) if !f.fits_in(*to) => {
+                            " (interpreter-checked)".to_owned()
+                        }
+                        (Ty::Int(_), Ty::Fx | Ty::Px) => casts(&t, &one).note,
+                        _ => String::new(),
+                    };
+                    let lossless = lossy.is_empty();
+                    if note.is_empty() {
+                        note = lossy;
+                    }
+                    self.side_text(e, Some(&one.to_string()), lossless)
+                }
+                v => self.text(v.origin()).to_owned(),
+            })
+            .collect();
+        let fix = format!("{name}({}){note}", parts.join(", "));
+        let d = self.catalog(
+            Code::MixedTypes,
+            whole,
+            &[
+                ("expr", self.text(whole)),
+                ("a_ty", &self.decls.name(&shown(l))),
+                ("a", self.text(l.origin)),
+                ("b_ty", &self.decls.name(&shown(r))),
+                ("b", self.text(r.origin)),
+                ("fix", &fix),
+            ],
+        );
+        self.report(d)
+    }
+
     /// An operand as the remedy writes it: cast to `to` where given, on its
     /// leaves where the cast is `lossless`, else whole.
     fn side_text(&self, e: &Typed, to: Option<&str>, lossless: bool) -> String {

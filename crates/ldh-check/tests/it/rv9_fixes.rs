@@ -196,11 +196,26 @@ fn reading_a_parts_enum_name_as_a_value_is_type_as_value_and_suggests_the_part()
     assert!(of(&src, "D-UNKNOWN-NAME").is_empty(), "{:?}", all(&src));
 }
 
+/// A part's enum is an enum, so it is compared with `==`; `lead.hat is
+/// .bare` was clean here until rulings ▸ Sixty-fifth round 1 refused `is`
+/// on an enum (03 defines it for unions only), which the elaborator builds
+/// and today's checker accepts until the cut-over.
 #[test]
 fn writing_and_reading_the_parts_field_and_variants_are_clean() {
     clean(&format!(
-        "{LEAD}proc p() {{\n  lead.hat = .wide\n  lead.hat = lead.Hat.bare\n  let h: lead.Hat = lead.hat\n  let k = lead.Hat.wide\n  let n = 1 as lead.Hat\n  if lead.hat is .bare {{\n    lead.hat = k\n  }}\n}}\n"
+        "{LEAD}proc p() {{\n  lead.hat = .wide\n  lead.hat = lead.Hat.bare\n  let h: lead.Hat = lead.hat\n  let k = lead.Hat.wide\n  let n = 1 as lead.Hat\n  if lead.hat == .bare {{\n    lead.hat = k\n  }}\n}}\n"
     ));
+    let is_test =
+        format!("{LEAD}proc p() {{\n  if lead.hat is .bare {{\n    lead.hat = .wide\n  }}\n}}\n");
+    let refused = all(&is_test)
+        .iter()
+        .any(|d| d.starts_with("D-TYPE-MISMATCH"));
+    assert_eq!(
+        refused,
+        super::shadow::until_cut_over(false, true),
+        "{:?}",
+        all(&is_test)
+    );
 }
 
 #[test]

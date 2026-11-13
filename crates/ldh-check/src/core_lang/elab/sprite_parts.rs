@@ -6,10 +6,15 @@
 //! `Name::Pending`. Where a part may be written (where `settile` may be
 //! called) is not judged here.
 
-use ldh_ir::ast::{AssetId, EnumDecl, EnumId, Name, Origin, PartDecl, Type};
+use ldh_ir::ast::{
+    AssetId, EnumDecl, EnumId, Expr as Typed, ExprKind as TKind, Name, Origin, PartDecl, Type,
+};
 
-use super::{Decls, Elab, Reported};
+use super::super::resolve::Res;
+use super::super::tree::{Expr, ExprKind, Ident};
+use super::{Decls, Elab, Reported, Val};
 use crate::parts::{PENDING, PartSig, enum_name};
+use crate::symbols::Def;
 
 /// Each sprite's parts, as (sprite, part) in their enums' name order: part
 /// enum `i` is `EnumId(declared enums + i)`.
@@ -88,9 +93,14 @@ impl<'a, 's> Decls<'a, 's> {
     }
 
     /// Member `m` of sprite `sprite` (`id`) where it is a part or a parted
-    /// sprite's `pending`: its name and type. None for anything else (a
-    /// frame or an animation is asked first, parts.rs ▸ sprite_member).
+    /// sprite's `pending`, or of a map declared `double` where it is that
+    /// map's read-only `pending` (symbols.rs ▸ double_maps):
+    /// its name and type. None for anything else (a frame or an animation
+    /// is asked first, parts.rs ▸ sprite_member).
     pub fn sprite_part_member(&self, sprite: &str, id: AssetId, m: &str) -> Option<(Name, Type)> {
+        if m == PENDING && self.syms.double_maps.contains(sprite) {
+            return Some((Name::Pending(id), Type::BOOL));
+        }
         if self.syms.sprite_look(sprite, m) {
             return None;
         }
@@ -111,6 +121,70 @@ impl<'a, 's> Decls<'a, 's> {
 }
 
 impl<'a> Elab<'a, '_> {
+    /// `sprite.E.m` (`lead.Hat.narrow`, `inner` naming the sprite and `e`
+    /// the enum's last word): variant `m` of a part's enum, its type that
+    /// enum (03: "a variant may be written qualified"). None where
+    /// `sprite.E` is no part's enum: a frame of the name wins (04 §7 ▸
+    /// Sprite parts: "`lead.Hat.bare` there is the frame's member").
+    #[inline(never)]
+    pub(super) fn part_variant(
+        &mut self,
+        origin: Origin,
+        inner: &Expr<'a>,
+        e: &str,
+        m: Ident<'a>,
+    ) -> Option<Val> {
+        let ExprKind::Name(sprite) = inner.kind else {
+            return None;
+        };
+        let res = *self.names.by_origin.get(&inner.origin)?;
+        if !matches!(res, Res::Item(Def::Asset(_))) || self.decls.syms.sprite_look(sprite, e) {
+            return None;
+        }
+        let name = format!("{sprite}.{e}");
+        let part = self
+            .decls
+            .syms
+            .sprite_parts
+            .get(sprite)?
+            .iter()
+            .find(|p| p.enum_name == name)?;
+        let ty = Type::Enum(self.decls.part_enum_id(&part.enum_name)?);
+        self.resolved(inner.origin, res);
+        let at = super::members::ident_origin(origin, m.span);
+        Some(match self.decls.member(&ty, m.text) {
+            Some(ix) => Val::Typed(Typed {
+                ty,
+                origin,
+                kind: TKind::Member(ix),
+            }),
+            None => self.no_member(&ty, &name, m, at),
+        })
+    }
+
+    /// `m.pending` read on map `m` (`map`), declared `double`; a defect for
+    /// any other member, which no leaf has elaborated.
+    pub(super) fn map_member(&mut self, origin: Origin, map: &str, m: Ident<'a>) -> Val {
+        let found = self
+            .decls
+            .asset(map)
+            .and_then(|(id, _)| self.decls.sprite_part_member(map, id, m.text));
+        match found {
+            Some((name, ty)) => Val::Typed(Typed {
+                ty,
+                origin,
+                kind: TKind::Name(name),
+            }),
+            None => {
+                let why = self.defect(
+                    origin,
+                    format!("not yet elaborated: member {} of the map {map}", m.text),
+                );
+                Val::unknown(origin, why)
+            }
+        }
+    }
+
     /// The base of a place on sprite `sprite`, `lead.hat = …`: the part, or
     /// D-BUILTIN-READONLY at `at` where the place, written whole as
     /// `written_whole`, is its `pending`; None where the member is no part.

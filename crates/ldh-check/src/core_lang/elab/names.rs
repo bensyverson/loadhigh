@@ -188,6 +188,14 @@ impl<'a> Elab<'a, '_> {
                 let (g, ty) = self.global_named(text).ok_or_else(missing)?;
                 Ok((Name::Global(g), ty))
             }
+            // A constant `use std.m { NAME }` brought: the module's global.
+            Res::Item(Def::Imported) => match self.imported_member(text) {
+                Some((q, Def::Var | Def::Const)) => {
+                    let (g, ty) = self.decls.global(q).ok_or_else(missing)?;
+                    Ok((Name::Global(g), ty))
+                }
+                _ => Err(format!("not yet elaborated: the name {text}")),
+            },
             Res::Item(Def::Asset(_)) => {
                 let (a, k) = self.decls.asset(text).ok_or_else(missing)?;
                 Ok((Name::Asset(a), Type::Asset(k)))

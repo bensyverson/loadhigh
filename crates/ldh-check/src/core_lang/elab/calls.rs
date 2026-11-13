@@ -162,7 +162,7 @@ impl<'a> Elab<'a, '_> {
         let Some(op) = ring_op(m.text) else {
             return self.not_callable(c, "a method call");
         };
-        if super::members::in_chain(base) {
+        if self.in_chain(base) {
             return self.chain_call(c, op, base);
         }
         let b = self.synth(base);
@@ -388,6 +388,9 @@ impl<'a> Elab<'a, '_> {
             }
         }
         let mut payload = Vec::new();
+        // Each field's value is judged, a refused one standing for the
+        // payload once all are (as a call's arguments are).
+        let mut refused = None;
         for ((name, ty), slot) in fields.iter().zip(slots) {
             let (Some(a), Some(ty)) = (slot, ty) else {
                 self.drop_args(c);
@@ -402,12 +405,17 @@ impl<'a> Elab<'a, '_> {
             };
             match self.check(e, &Want::Exactly(ty.clone(), Site::argument(name, &callee))) {
                 Val::Typed(e) => payload.push(e),
-                Val::Unknown { why, .. } => return Val::unknown(c.origin, why),
+                Val::Unknown { why, .. } => {
+                    refused.get_or_insert(why);
+                }
                 v => {
                     let why = self.defect(v.origin(), "a payload left untyped".to_owned());
                     return Val::unknown(c.origin, why);
                 }
             }
+        }
+        if let Some(why) = refused {
+            return Val::unknown(c.origin, why);
         }
         Val::Typed(Typed {
             ty: t.clone(),

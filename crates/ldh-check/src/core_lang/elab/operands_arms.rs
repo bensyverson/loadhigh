@@ -25,6 +25,17 @@ impl<'a> Elab<'a, '_> {
         match (x, y) {
             (x @ Val::Unknown { .. }, y) | (x, y @ Val::Unknown { .. }) => (x, y),
             (Val::Typed(x), Val::Typed(y)) if x.ty == y.ty => (Val::Typed(x), Val::Typed(y)),
+            // A chain's optional value in one arm makes the `if` optional
+            // (03 ▸ Optional references, Revision 83): the other value meets
+            // its value type and is made optional.
+            (Val::Typed(x), y) if chained_partner(&x.ty, &y) => {
+                let y = self.optional_arm(&x.ty, y, "else");
+                (Val::Typed(x), y)
+            }
+            (x, Val::Typed(y)) if chained_partner(&y.ty, &x) => {
+                let x = self.optional_arm(&y.ty, x, "then");
+                (x, Val::Typed(y))
+            }
             (Val::Typed(x), Val::Typed(y)) => match arms_type(&x.ty, &y.ty) {
                 Some(t) => (Val::Typed(into(x, &t)), Val::Typed(into(y, &t))),
                 None => {
@@ -51,6 +62,29 @@ impl<'a> Elab<'a, '_> {
                     pair => pair,
                 }
             }
+        }
+    }
+
+    /// Arm `v` (`which`) beside a chain's optional value of type `opt`:
+    /// met with its value type, then made optional.
+    fn optional_arm(&mut self, opt: &Type, v: Val, which: &str) -> Val {
+        let Type::Optional(inner) = opt else {
+            return v;
+        };
+        let met = match v {
+            Val::Typed(e) if e.ty == **inner => Val::Typed(e),
+            Val::Typed(e) => match arms_type(&e.ty, inner) {
+                Some(t) if t == **inner => Val::Typed(into(e, inner)),
+                _ => self.fit(
+                    Val::Typed(e),
+                    &Want::Exactly((**inner).clone(), Site::arm(which)),
+                ),
+            },
+            v => self.fit(v, &Want::Exactly((**inner).clone(), Site::arm(which))),
+        };
+        match met {
+            Val::Typed(e) => Val::Typed(convert(e, Conversion::Some, opt.clone())),
+            v => v,
         }
     }
 
@@ -155,6 +189,18 @@ fn arms_type(a: &Type, b: &Type) -> Option<Type> {
         (Type::V2 | Type::Vel2, Type::V2 | Type::Vel2) => Some(Type::V2),
         _ => None,
     }
+}
+
+/// Whether `t` is a chain's optional value and `other`, the other arm, is
+/// neither `none` nor already optional, so it meets `t`'s value type.
+fn chained_partner(t: &Type, other: &Val) -> bool {
+    super::fit_typed::chained_value(t).is_some()
+        && match other {
+            Val::Typed(e) => !matches!(e.ty, Type::Optional(_)),
+            Val::Lit { lit, .. } => *lit != super::Lit::None,
+            Val::Unknown { .. } => false,
+            _ => true,
+        }
 }
 
 /// `e` converted to `t`, the one type `arms_type` gave it.

@@ -80,6 +80,10 @@ impl<'a> Elab<'a, '_> {
             self.resolved(inner.origin, Res::Item(Def::Module));
             return Some(self.decl_member(origin, base.origin, q, def, f));
         }
+        // `lead.Hat.narrow`: a variant of a part's enum.
+        if let ExprKind::Field(inner, d) = &base.kind {
+            return self.part_variant(origin, inner, d.text, f);
+        }
         None
     }
 
@@ -93,7 +97,7 @@ impl<'a> Elab<'a, '_> {
                 return Val::unknown(origin, why);
             }
         };
-        let chained = in_chain(base);
+        let chained = self.chained_at(origin, base);
         let recv = match (&e.ty, chained) {
             (Type::Optional(inner), true) => (**inner).clone(),
             (Type::Optional(_), false) => {
@@ -267,6 +271,7 @@ impl<'a> Elab<'a, '_> {
             Def::Table => self.table_member(origin, d, m, at),
             Def::Kind => self.single_member(origin, base, d, m),
             Def::Scene => self.scene_value(origin, d, m, at),
+            Def::Asset(crate::ty::AssetKind::Map) => self.map_member(origin, d, m),
             Def::Asset(k @ (crate::ty::AssetKind::Sprite | crate::ty::AssetKind::Tiles)) => {
                 self.asset_member(origin, d, k, m, at)
             }
@@ -448,19 +453,6 @@ fn variant(ix: VariantIx) -> TKind {
     TKind::Variant {
         variant: ix,
         payload: Vec::new(),
-    }
-}
-
-/// Whether `e` stands in a chain: a `?.` link, or a member or index of
-/// one (optional_chain.rs ▸ in_chain).
-pub(super) fn in_chain(e: &Expr<'_>) -> bool {
-    let mut at = e;
-    loop {
-        match &at.kind {
-            ExprKind::OptField(..) => return true,
-            ExprKind::Field(b, _) | ExprKind::Index(b, _) => at = b,
-            _ => return false,
-        }
     }
 }
 

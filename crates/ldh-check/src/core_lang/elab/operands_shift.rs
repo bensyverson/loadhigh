@@ -194,7 +194,22 @@ impl<'a> Elab<'a, '_> {
     /// complemented literal flipped within it), else the smallest type
     /// holding them (04 §6 ▸ Shifts, rulings ▸ Fifty-second round 5).
     fn shifted_type(&self, at: &At, lits: &[Lit]) -> &'static str {
+        // A fixed-point place: no integer goes into it implicitly (rulings
+        // ▸ Fifty-ninth round 2), and 04 §6 shifts fixed point, so the
+        // literal is written in the place's type where it holds them.
         if let Some((o, s)) = self.shift_place
+            && o == at.whole
+            && s.fixed()
+        {
+            let holds = |l: &Lit| {
+                l.int()
+                    .and_then(|v| v.checked_mul(256))
+                    .is_some_and(|r| (s.lo()..=s.hi()).contains(&r))
+            };
+            if lits.iter().all(holds) {
+                return s.name();
+            }
+        } else if let Some((o, s)) = self.shift_place
             && o == at.whole
         {
             let ty = int_ty(s);

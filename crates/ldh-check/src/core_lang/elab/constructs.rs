@@ -235,7 +235,26 @@ impl<'a> Elab<'a, '_> {
     /// An array literal with no expected array type: under `Nothing`, its
     /// elements' one type where each is typed alike; else refused.
     fn untyped_list(&mut self, origin: Origin, items: &[Expr<'a>], want: &Want) -> Val {
-        let vals: Vec<Val> = items.iter().map(|e| self.synth(e)).collect();
+        let vals: Vec<Val> = items
+            .iter()
+            .enumerate()
+            .map(|(i, e)| {
+                let v = self.synth(e);
+                // A chain's optional value is no element (chain_misuse.rs
+                // ▸ list_items).
+                match v {
+                    Val::Typed(x) => match super::fit_typed::chained_value(&x.ty) {
+                        Some(inner) => {
+                            let site = Site::element(i, e.origin.span);
+                            let why = self.optional_result(x.origin, inner, &site);
+                            Val::unknown(x.origin, why)
+                        }
+                        None => Val::Typed(x),
+                    },
+                    v => v,
+                }
+            })
+            .collect();
         if !matches!(want, Want::Nothing) {
             let why = self.construction_mismatch(origin, "an array", want);
             return Val::unknown(origin, why);

@@ -9,7 +9,7 @@ use ldh_diag::Code;
 use ldh_ir::ast::{Expr as Typed, ExprKind as TKind, Origin, Span, Type};
 
 use super::super::tree::{Expr, ExprKind, Ident};
-use super::members::{in_chain, optional};
+use super::members::optional;
 use super::{Elab, Lit, Site, Val, Want};
 
 impl<'a> Elab<'a, '_> {
@@ -27,13 +27,6 @@ impl<'a> Elab<'a, '_> {
                 return Val::unknown(origin, why);
             }
         };
-        if f.text == "alive" {
-            let why = self.defect(
-                origin,
-                "not yet elaborated: r?.alive has no node".to_owned(),
-            );
-            return Val::unknown(origin, why);
-        }
         match e.ty.clone() {
             Type::Optional(inner) => {
                 let v = self.member_value(origin, e, &inner, f);
@@ -221,7 +214,7 @@ impl<'a> Elab<'a, '_> {
     pub(super) fn index(&mut self, origin: Origin, base: &Expr<'a>, ix: &Expr<'a>) -> Val {
         let b = self.synth(base);
         let b = self.settle(b);
-        let chained = in_chain(base);
+        let chained = self.chained_at(origin, base);
         let base_text = self.text(base.origin).to_owned();
         let iv = self.synth(ix);
         let e = match b {
@@ -426,11 +419,54 @@ fn link(v: Val) -> Val {
     match v {
         Val::Typed(mut e) => {
             e.ty = optional(e.ty);
-            if let TKind::Field { base, field } = e.kind {
-                e.kind = TKind::OptField { base, field };
-            }
+            e.kind = match e.kind {
+                TKind::Field { base, field } => TKind::OptField { base, field },
+                TKind::Alive(r) => TKind::OptAlive(r),
+                k => k,
+            };
             Val::Typed(e)
         }
         v => v,
+    }
+}
+
+impl Elab<'_, '_> {
+    /// Whether `e` stands in a chain: a `?.` link, or a member or index of
+    /// one (optional_chain.rs ▸ in_chain). Parentheses end a chain (03 ▸
+    /// Optional references, Revision 83: `(b?.xs)[0]` reads through what
+    /// may be none, the flow walk's D-OPTIONAL-UNCHECKED).
+    pub(super) fn in_chain(&self, e: &Expr<'_>) -> bool {
+        let mut at = e;
+        loop {
+            match &at.kind {
+                ExprKind::OptField(..) => return true,
+                ExprKind::Field(b, _) | ExprKind::Index(b, _) => {
+                    if self.base_parenthesized(at.origin, b) {
+                        return false;
+                    }
+                    at = b;
+                }
+                _ => return false,
+            }
+        }
+    }
+
+    /// Whether `part`, the base of the member or index at `whole`, is
+    /// written in parentheses: the Core drops them, so the source between
+    /// the two starts says so.
+    pub(super) fn base_parenthesized(&self, whole: Origin, part: &Expr<'_>) -> bool {
+        let (from, to) = (whole.span.start as usize, part.origin.span.start as usize);
+        part.origin.file == whole.file
+            && from < to
+            && self.files[whole.file.0 as usize]
+                .source()
+                .get(from..to)
+                .is_some_and(|s| s.trim_start().starts_with('('))
+    }
+
+    /// Whether `base`, read at `whole` by a member or index, stands in a
+    /// chain (and is not parenthesized).
+    pub(super) fn chained_at(&self, whole: Origin, base: &Expr<'_>) -> bool {
+        !self.base_parenthesized(whole, base) && self.in_chain(base)
     }
 }

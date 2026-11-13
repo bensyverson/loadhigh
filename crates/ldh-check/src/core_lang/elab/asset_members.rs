@@ -99,7 +99,7 @@ impl<'a> Elab<'a, '_> {
     /// Member `m` of sprite `a` (`id`), at frame `index` where it is one: a
     /// name that is both a frame and an animation is the frame (parts.rs ▸
     /// fill_sprite).
-    fn sprite_member(
+    pub(super) fn sprite_member(
         &mut self,
         origin: Origin,
         id: AssetId,

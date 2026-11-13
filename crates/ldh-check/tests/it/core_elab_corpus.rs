@@ -214,7 +214,10 @@ const KNOWN_DIAGNOSTICS: &[(&str, &str)] = &[
 const REASON_COUNTS: &[(&str, usize)] = &[
     ("raster.ldh", 5),
     ("shmup.ldh", 18),
-    ("sokoban.ldh", 24),
+    // 24 until leaf PC9nND: `tile_at(Level.map, …)` binds its arguments
+    // before its result, so the map's own defect stands alone and "the
+    // result of tile_at" is no second one.
+    ("sokoban.ldh", 23),
     ("05-kernel-sequencer.L115.ldh", 3),
     ("blocks.ldh", 30),
     ("05-kernel-racer.L25.ldh", 7),

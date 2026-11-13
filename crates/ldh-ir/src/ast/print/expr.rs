@@ -50,6 +50,16 @@ impl Printer<'_> {
         format!("{}.{member}", self.asset(a.index()))
     }
 
+    /// `r.alive` or `r?.alive`. Out of line, as `asset_member` is.
+    #[inline(never)]
+    fn alive(&self, e: &Expr) -> String {
+        match &e.kind {
+            ExprKind::Alive(r) => format!("{}.alive", self.write_expr(r)),
+            ExprKind::OptAlive(r) => format!("{}?.alive", self.write_expr(r)),
+            _ => String::new(),
+        }
+    }
+
     pub(super) fn write_expr(&self, e: &Expr) -> String {
         match &e.kind {
             ExprKind::Const(v) => constant(*v),
@@ -101,7 +111,7 @@ impl Printer<'_> {
                     self.field(&base.ty, *field)
                 )
             }
-            ExprKind::Alive(r) => format!("{}.alive", self.write_expr(r)),
+            ExprKind::Alive(_) | ExprKind::OptAlive(_) => self.alive(e),
             ExprKind::Index { base, index } => {
                 format!("{}[{}]", self.write_expr(base), self.write_expr(index))
             }

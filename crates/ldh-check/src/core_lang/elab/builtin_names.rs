@@ -75,6 +75,7 @@ impl<'a> Elab<'a, '_> {
                 let why = self.test_only(text, origin);
                 Val::unknown(origin, why)
             }
+            n if let Some(v) = self.bare_look(n, origin) => v,
             n => {
                 let (what, remedy) = no_value(n)?;
                 let message = format!("{n} is {what}, not a value");
@@ -257,6 +258,34 @@ impl<'a> Elab<'a, '_> {
             }),
             Err(why) => Val::unknown(origin, why),
         }
+    }
+
+    /// A frame or animation of the frame's actor's sprite named bare
+    /// (`stand` in an actor drawn with `hero`, 03 ▸ Asset handles): a
+    /// `Frame(hero)` or `Anim(hero)`, as `hero.stand` is. None anywhere
+    /// else.
+    fn bare_look(&mut self, n: &str, origin: Origin) -> Option<Val> {
+        // A built-in value of the name wins, as today's checker reads it
+        // (builtins.rs ▸ builtin_value: `value`, then `own_look_type`).
+        let Some(ldh_ir::ast::Owner::Kind(k)) = self.frame.owner else {
+            return None;
+        };
+        if crate::builtins::value(n).is_some() {
+            return None;
+        }
+        let sprite = self
+            .decls
+            .syms
+            .kinds
+            .get(self.decls.kinds.name(k.0))?
+            .sprite?;
+        let (id, _) = self.decls.asset(sprite)?;
+        let index = self
+            .decls
+            .members
+            .get(sprite)
+            .and_then(|m| m.iter().position(|x| *x == n));
+        self.sprite_member(origin, id, sprite, n, index)
     }
 
     /// D-UNKNOWN-NAME where look `f` (`frame`, `anim`, `pal`) is read or

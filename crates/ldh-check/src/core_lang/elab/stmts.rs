@@ -208,7 +208,7 @@ impl<'a> Elab<'a, '_> {
     pub(super) fn untyped_value(&mut self, e: &Expr<'a>, name: &str) -> Result<Typed, Reported> {
         let v = self.synth(e);
         let v = self.typed(v)?;
-        if super::members::in_chain(e)
+        if self.in_chain(e)
             && let Some(inner) = super::fit_typed::chained_value(&v.ty)
         {
             let inner = inner.clone();

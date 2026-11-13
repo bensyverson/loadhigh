@@ -179,7 +179,9 @@ impl<'a> Elab<'a, '_> {
                 }
             }
             // `lead.hat`: the base is the sprite's part (sprite_parts.rs).
-            Res::Item(Def::Asset(crate::ty::AssetKind::Sprite)) if n > 0 => {
+            Res::Item(Def::Asset(crate::ty::AssetKind::Sprite | crate::ty::AssetKind::Map))
+                if n > 0 =>
+            {
                 let found = match p.segs.first() {
                     Some(Seg::Field(f)) => {
                         let whole = (write && n == 1).then_some(text);

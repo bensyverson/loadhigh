@@ -54,8 +54,18 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, old_clean: bool)
         elab.gap(origin, what);
     }
     let mut failed = !resolved.drift.is_empty();
+    // A callable declared again is D-MEMBER-TWICE, today's checker's, and
+    // the symbols hold the first's signature, so the second's body is
+    // never typed against it (review rv19 L2; rulings ▸ Fifty-eighth round:
+    // one fault, one error).
+    let mut callables = std::collections::HashSet::new();
     for (fi, items) in core.files.iter().enumerate() {
         for item in items {
+            if let (ItemBody::Callable { .. }, Some(n)) = (&item.body, item.name)
+                && !callables.insert(n.text)
+            {
+                continue;
+            }
             failed |= elab.item(fi as u32, item, &mut prog).is_err();
         }
     }

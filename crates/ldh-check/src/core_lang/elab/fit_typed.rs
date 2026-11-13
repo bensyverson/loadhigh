@@ -17,6 +17,12 @@ impl<'a> Elab<'a, '_> {
             Want::Exactly(_, s) | Want::Bool(s) | Want::Integer(s) | Want::Unsigned(s) => s,
             Want::Nothing => return Val::Typed(e),
         };
+        // A call with no result is D-NO-RESULT, today's checker's and no
+        // judge's, and nothing more (rulings ▸ Fifty-eighth round).
+        if e.ty == Type::Unit && !matches!(want, Want::Exactly(Type::Unit, _)) {
+            let why = self.elsewhere(e.origin, "a value with no result");
+            return Val::unknown(e.origin, why);
+        }
         // A chain's optional value is used up where it stands (03:41).
         if let Some(inner) = chained_value(&e.ty) {
             let why = self.optional_result(e.origin, inner, site);
@@ -93,6 +99,15 @@ impl<'a> Elab<'a, '_> {
             (g, Type::Optional(w)) if g == &**w || self.reference_into(g, w) => {
                 Val::Typed(convert(e, Conversion::Some, t.clone()))
             }
+            // A frame or animation named bare that is also a member of the
+            // expected type is D-BARE-MEMBER, today's checker's and no
+            // judge's (shadows_frame.rs): no second error.
+            (Type::Frame(_) | Type::Anim(_), t)
+                if self.decls.member(t, self.text(e.origin)).is_some() =>
+            {
+                let why = self.elsewhere(e.origin, "a frame named like a member");
+                Val::unknown(e.origin, why)
+            }
             (Type::Optional(g), w) if self.reference_into(g, w) || **g == *w => {
                 // Narrowed by the flow walk (D-OPTIONAL-UNCHECKED is its),
                 // which the typed AST has no node for yet.
@@ -102,10 +117,6 @@ impl<'a> Elab<'a, '_> {
                      elaborated"
                         .to_owned(),
                 );
-                Val::unknown(e.origin, why)
-            }
-            (Type::Unit, _) => {
-                let why = self.defect(e.origin, "a value with no result met a place".to_owned());
                 Val::unknown(e.origin, why)
             }
             _ => self.refused(e, Expected::Type(t), site),

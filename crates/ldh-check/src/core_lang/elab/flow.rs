@@ -187,7 +187,7 @@ impl<'a> Elab<'a, '_> {
 
     fn arm(&mut self, arm: &Arm<'a>, ty: &Type) -> Result<IrArm, Reported> {
         let pattern = arm.pattern.as_ref().ok_or_else(parser)?;
-        let pattern = self.pattern(pattern, ty);
+        let pattern = self.pattern(pattern, matched_type(pattern, ty));
         let guard = arm
             .guard
             .as_ref()
@@ -321,12 +321,12 @@ impl<'a> Elab<'a, '_> {
         }
         let v = self.synth(it);
         let source = self.typed(v)?;
-        if super::members::in_chain(it)
+        if self.in_chain(it)
             && let Some(inner) = super::fit_typed::chained_value(&source.ty)
         {
             let inner = inner.clone();
             let mut site = Site::cast("");
-            site.misuse = "iterated".to_owned();
+            site.misuse = "iterated over by for".to_owned();
             return Err(self.optional_result(source.origin, &inner, &site));
         }
         match source.ty.clone() {
@@ -411,5 +411,18 @@ impl<'a> Elab<'a, '_> {
             return t;
         }
         if n <= 256 { Type::U8 } else { Type::U16 }
+    }
+}
+
+/// The type pattern `p` is matched against, the scrutinee being of type
+/// `ty`: a chain's optional value is matched by its value (03 ▸ Optional
+/// references, Revision 82: `match` uses it up), so a value pattern meets
+/// the value type and none matches only `_` or a binder.
+fn matched_type<'t>(p: &Pattern<'_>, ty: &'t Type) -> &'t Type {
+    match (&p.kind, super::fit_typed::chained_value(ty)) {
+        (PatternKind::Wildcard | PatternKind::Name(_) | PatternKind::Temp(_), _)
+        | (PatternKind::Keyword("none"), _)
+        | (_, None) => ty,
+        (_, Some(inner)) => inner,
     }
 }

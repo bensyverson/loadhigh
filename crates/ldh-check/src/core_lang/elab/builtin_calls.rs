@@ -45,6 +45,9 @@ impl<'a> Elab<'a, '_> {
             }
             (Builtin::Sign, [x]) => self.numeric_one(c.origin, builtin, x, Some(Type::I8)),
             (Builtin::Min | Builtin::Max, [a, b]) => self.min_max(c.origin, builtin, (a, b)),
+            (Builtin::Min | Builtin::Max, [_, _, _, ..]) => {
+                self.min_max_n(c.origin, builtin, &args)
+            }
             (Builtin::Rand, [a, b]) => self.rand(c.origin, (a, b), want),
             (Builtin::Any | Builtin::All, [p, q]) => self.any_all(c.origin, builtin, (p, q)),
             (Builtin::Sin | Builtin::Cos, [x]) => {
@@ -67,7 +70,12 @@ impl<'a> Elab<'a, '_> {
     #[inline(never)]
     fn arg_count(&mut self, origin: Origin, name: &str, takes: usize, args: &[&Expr<'a>]) -> Val {
         for a in args {
-            let _ = self.synth(a);
+            // A chain's optional value is refused as any argument is.
+            if let Val::Typed(x) = self.synth(a)
+                && let Some(inner) = super::fit_typed::chained_value(&x.ty)
+            {
+                let _ = self.optional_result(x.origin, inner, &Site::argument("x", name));
+            }
         }
         let takes = format!("{takes} arguments");
         let passes = args.len().to_string();
@@ -132,8 +140,15 @@ impl<'a> Elab<'a, '_> {
 
     /// A one-argument numeric built-in of value `v`: its type, or `ret`.
     fn numeric_value(&mut self, origin: Origin, b: Builtin, v: Val, ret: Option<Type>) -> Val {
-        let v = self.settle(v);
+        // An `Index` counts as its integer (03:22).
+        let v = match self.settle(v) {
+            Val::Typed(x) => Val::Typed(super::operands_pair::as_integer(x)),
+            v => v,
+        };
         match v {
+            Val::Typed(x) if super::fit_typed::chained_value(&x.ty).is_some() => {
+                self.chained_argument(origin, b, x)
+            }
             Val::Typed(x) if matches!(x.ty, Type::Scalar(s) if s != Scalar::Bool) => {
                 let ty = ret.unwrap_or_else(|| x.ty.clone());
                 typed_call(origin, b, ty, vec![x])
@@ -157,6 +172,17 @@ impl<'a> Elab<'a, '_> {
             }
             v => self.poisoned_parts(origin, &[v]),
         }
+    }
+
+    /// D-OPTIONAL-RESULT: a chain's optional value `x` passed to built-in
+    /// `b` (chain_misuse.rs: `passed to abs`).
+    pub(super) fn chained_argument(&mut self, origin: Origin, b: Builtin, x: Typed) -> Val {
+        let Some(inner) = super::fit_typed::chained_value(&x.ty) else {
+            return Val::Typed(x);
+        };
+        let site = Site::argument("x", builtin_word(b));
+        let why = self.optional_result(x.origin, inner, &site);
+        Val::unknown(origin, why)
     }
 
     /// `min(a, b)` or `max(a, b)`: the arguments meet as `+`'s operands do
@@ -346,11 +372,18 @@ impl<'a> Elab<'a, '_> {
             _ if b == Builtin::TileAt => tile,
             t => self.decls.ty(t),
         };
-        let Some(ret) = ret else {
-            return self.not_callable(c, &format!("the result of {name}"));
-        };
-        match self.bound_args(c, name, &params) {
-            Ok(args) => Val::Typed(Typed {
+        match (self.bound_args(c, name, &params), ret) {
+            // `tile_at(3, 1, 2)`: no map, so no tile kind; the argument's
+            // refusal is the one error.
+            (Err(why), _) => Val::unknown(c.origin, why),
+            (Ok(_), None) => {
+                let why = self.defect(
+                    c.origin,
+                    format!("not yet elaborated: the result of {name}"),
+                );
+                Val::unknown(c.origin, why)
+            }
+            (Ok(args), Some(ret)) => Val::Typed(Typed {
                 ty: ret,
                 origin: c.origin,
                 kind: TKind::Call(IrCall {
@@ -358,12 +391,11 @@ impl<'a> Elab<'a, '_> {
                     args,
                 }),
             }),
-            Err(why) => Val::unknown(c.origin, why),
         }
     }
 }
 
-fn typed_call(origin: Origin, b: Builtin, ty: Type, args: Vec<Typed>) -> Val {
+pub(super) fn typed_call(origin: Origin, b: Builtin, ty: Type, args: Vec<Typed>) -> Val {
     Val::Typed(Typed {
         ty,
         origin,
@@ -410,7 +442,7 @@ fn builtin_of(name: &str) -> Option<Builtin> {
     })
 }
 
-fn builtin_word(b: Builtin) -> &'static str {
+pub(super) fn builtin_word(b: Builtin) -> &'static str {
     match b {
         Builtin::Abs => "abs",
         Builtin::Sign => "sign",

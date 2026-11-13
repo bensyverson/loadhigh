@@ -224,7 +224,9 @@ impl Site {
     /// Element `i` (from 0) of an array literal (chain_misuse.rs ▸
     /// list_items).
     pub fn element(i: usize, at: Span) -> Site {
-        Site::named("array", &format!("element {i}"), at)
+        let mut site = Site::named("array", &format!("element {i}"), at);
+        site.misuse = "put in a list".to_owned();
+        site
     }
 
     /// Component `axis` of tuple `text` (tuples.rs ▸ tuple_expecting).

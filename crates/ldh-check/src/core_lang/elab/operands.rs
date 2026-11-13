@@ -251,9 +251,7 @@ impl<'a> Elab<'a, '_> {
         if let Some(why) = unknown(&l, &r) {
             return Val::unknown(at.whole, why);
         }
-        if !at.equality()
-            && let Some(why) = self.chain_operand(at, &l, &r)
-        {
+        if let Some(why) = self.refused_operand(at, &l, &r) {
             return Val::unknown(at.whole, why);
         }
         match (l, r) {
@@ -332,6 +330,34 @@ impl<'a> Elab<'a, '_> {
         }
     }
 
+    /// A side refused before the pair meets: a call with no result, or a
+    /// chain's optional value under an operator other than `==` and `!=`.
+    /// One call from `arith`, which is on the nested-expression recursion.
+    #[inline(never)]
+    fn refused_operand(&mut self, at: &At, l: &Val, r: &Val) -> Option<Reported> {
+        if let Some(why) = self.no_result_operand(l, r) {
+            return Some(why);
+        }
+        if at.equality() {
+            return None;
+        }
+        self.chain_operand(at, l, r)
+    }
+
+    /// A side that is a call with no result: D-NO-RESULT is today's
+    /// checker's, no judge's, and the operator says nothing more (rulings
+    /// ▸ Fifty-eighth round: one fault, one error).
+    fn no_result_operand(&mut self, l: &Val, r: &Val) -> Option<Reported> {
+        for v in [l, r] {
+            if let Val::Typed(e) = v
+                && e.ty == Type::Unit
+            {
+                return Some(self.elsewhere(e.origin, "a value with no result"));
+            }
+        }
+        None
+    }
+
     /// D-OPTIONAL-RESULT where a side is a chain's optional value under an
     /// operator other than `==` and `!=` (03:41).
     fn chain_operand(&mut self, at: &At, l: &Val, r: &Val) -> Option<Reported> {
@@ -339,7 +365,12 @@ impl<'a> Elab<'a, '_> {
             if let Val::Typed(e) = v
                 && let Some(inner) = super::fit_typed::chained_value(&e.ty)
             {
-                let site = Site::operand(&at.text, at.misuse());
+                // `min(b?.hp, 3)` is an argument (chain_misuse.rs: `passed
+                // to min`).
+                let site = match at.form {
+                    Form::Call => Site::operand(&at.text, &format!("passed to {}", at.text)),
+                    Form::Operator => Site::operand(&at.text, at.misuse()),
+                };
                 return Some(self.optional_result(e.origin, inner, &site));
             }
         }

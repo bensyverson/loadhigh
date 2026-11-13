@@ -240,6 +240,9 @@ impl<'a, 's> Decls<'a, 's> {
             ),
             Ty::Union(n) if n == "Choice" => Type::Choice,
             Ty::Union(n) => Type::Union(UnionId(self.unions.id(n)?)),
+            // The built-in `TileProps` is its own type wherever it is
+            // written, as `Dir` is (props_at's result, builtin_calls.rs).
+            Ty::Record(n) if n == crate::symbols::TILE_PROPS => Type::TileProps,
             Ty::Record(n) => Type::Record(RecordId(self.records.id(n)?)),
             Ty::Kind(n) => Type::Kind(KindId(self.kinds.id(n)?)),
             Ty::Protocol(n) => Type::Protocol(ProtocolId(self.protocols.id(n)?)),

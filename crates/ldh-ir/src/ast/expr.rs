@@ -79,6 +79,10 @@ pub enum ExprKind {
     /// protocol, or `K` for a single kind's slot) is live (03 ▸ Optional
     /// references), a `bool`.
     Alive(Box<Expr>),
+    /// `r?.alive`, `r` an optional reference: a `bool?`, none where `r`
+    /// is (03 ▸ Optional references, Revision 83), as `OptField` is to
+    /// `Field`.
+    OptAlive(Box<Expr>),
     /// `e[i]`, the index already an integer, an `Index` or a `Row`.
     Index {
         base: Box<Expr>,

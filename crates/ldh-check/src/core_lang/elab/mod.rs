@@ -57,6 +57,7 @@ mod infer_locals;
 mod infer_writes;
 mod literal;
 mod members;
+mod min_max_n;
 mod names;
 mod operands;
 mod operands_arms;
@@ -277,7 +278,7 @@ impl<'a, 's> Elab<'a, 's> {
     pub fn check(&mut self, e: &Expr<'a>, want: &Want) -> Val {
         let v = match &e.kind {
             ExprKind::If(c, a, b) => return self.if_expr(e, c, a, b, want),
-            ExprKind::Binary(BinOp::Shl | BinOp::Shr, ..) if matches!(want, Want::Exactly(Type::Scalar(s), _) if s.integer()) =>
+            ExprKind::Binary(BinOp::Shl | BinOp::Shr, ..) if matches!(want, Want::Exactly(Type::Scalar(s), _) if s.integer() || s.fixed()) =>
             {
                 return self.shift_into(e, want);
             }
@@ -286,7 +287,8 @@ impl<'a, 's> Elab<'a, 's> {
             | ExprKind::Tuple(_)
             | ExprKind::List(_)
             | ExprKind::Rule { .. }
-            | ExprKind::Call(_) => self.contextual(e, want),
+            | ExprKind::Call(_)
+            | ExprKind::Field(..) => self.contextual(e, want),
             _ => self.form(e),
         };
         self.record(e.origin, &v.work());
