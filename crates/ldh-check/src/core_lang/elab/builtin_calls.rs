@@ -24,6 +24,11 @@ use super::{Elab, Lit, Site, Val, Want};
 impl<'a> Elab<'a, '_> {
     #[inline(never)]
     pub(super) fn builtin_call(&mut self, c: &Call<'a>, name: &str, want: &Want) -> Val {
+        // `clear`'s layer is its operand, chosen by its argument.
+        if name == "clear" && c.unbound.is_empty() {
+            let args: Vec<&Expr<'a>> = c.args.iter().filter_map(written_value).collect();
+            return self.clear_call(c.origin, &args);
+        }
         let Some(builtin) = builtin_of(name) else {
             return self.not_callable(c, &format!("the built-in {name}"));
         };
@@ -50,8 +55,29 @@ impl<'a> Elab<'a, '_> {
                 }
             }
             (Builtin::Shown | Builtin::Played, [x]) => self.observed(c.origin, builtin, name, x),
+            (Builtin::Rand, _) => self.arg_count(c.origin, name, 2, &args),
             _ => self.not_callable(c, &format!("the built-in {name} with these arguments")),
         }
+    }
+
+    /// D-ARG-COUNT: built-in `name`, which takes `takes` arguments, called
+    /// with `args` (review rv50 S4: `rand(a, b)` is the only form 02, 03
+    /// and 05 give). Each argument is still read, so its names resolve; a
+    /// literal alone says nothing more.
+    #[inline(never)]
+    fn arg_count(&mut self, origin: Origin, name: &str, takes: usize, args: &[&Expr<'a>]) -> Val {
+        for a in args {
+            let _ = self.synth(a);
+        }
+        let takes = format!("{takes} arguments");
+        let passes = args.len().to_string();
+        let d = self.catalog(
+            ldh_diag::Code::ArgCount,
+            origin,
+            &[("callee", name), ("takes", &takes), ("passes", &passes)],
+        );
+        let why = self.report(d);
+        Val::unknown(origin, why)
     }
 
     /// `shown(t: text) -> bool` or `played(s: sfx) -> bool`, read in a
@@ -296,11 +322,20 @@ impl<'a> Elab<'a, '_> {
         name: &str,
         (params, ret): (Vec<crate::symbols::FieldSig<'static>>, crate::ty::Ty),
     ) -> Val {
+        // `tile_at`'s result and `settile`'s tile: the map's tile kind
+        // (tile_calls.rs), which the signature leaves untyped.
+        let tile = match b {
+            Builtin::TileAt | Builtin::Settile => self.map_tile_type(c),
+            _ => None,
+        };
         let params: Vec<Param> = params
             .iter()
             .map(|p| Param {
                 name: p.name.to_owned(),
-                ty: self.decls.ty(&p.ty),
+                ty: match (b, p.name) {
+                    (Builtin::Settile, "tile") => tile.clone(),
+                    _ => self.decls.ty(&p.ty),
+                },
                 inout: false,
                 default: None,
             })
@@ -308,6 +343,7 @@ impl<'a> Elab<'a, '_> {
         let ret = match &ret {
             crate::ty::Ty::Unit => Some(Type::Unit),
             crate::ty::Ty::Record(r) if r == crate::symbols::TILE_PROPS => Some(Type::TileProps),
+            _ if b == Builtin::TileAt => tile,
             t => self.decls.ty(t),
         };
         let Some(ret) = ret else {
@@ -363,7 +399,6 @@ fn builtin_of(name: &str) -> Option<Builtin> {
         "props_at" => Builtin::PropsAt,
         "settile" => Builtin::Settile,
         "blit" => Builtin::Blit,
-        "clear" => Builtin::Clear,
         "save" => Builtin::Save,
         "restore" => Builtin::Restore,
         "has_save" => Builtin::HasSave,

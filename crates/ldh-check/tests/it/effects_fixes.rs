@@ -200,8 +200,10 @@ fn a_for_variable_is_fresh_each_iteration() {
 // ---- S6: an awaited built-in ----------------------------------------------
 
 #[test]
+// `clear` takes a layer, bg or fixed (01:243, 08 W-SCENE-INHERITS-SCREEN; leaf
+// Gq9lnJ built it as `Builtin::Clear(Layer)`), so `clear(0)` is refused.
 fn an_awaited_builtin_is_await_not_task_with_its_fix() {
-    let src = "scene S {\n  await clear(0)\n  wait 1\n}\n";
+    let src = "scene S {\n  await clear(fixed)\n  wait 1\n}\n";
     let d = first(src, "D-AWAIT-NOT-TASK");
     assert!(!d.fixes.is_empty());
     let out = fix_all(src);

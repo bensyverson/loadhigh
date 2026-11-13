@@ -36,7 +36,10 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, old_clean: bool)
     let resolved = super::super::resolve::resolve(files, symbols, &core);
     earlier.extend(resolved.diags.iter().cloned());
     let names = super::debug::names_of(&resolved);
-    let decls = Decls::new(symbols).with_constants(files).with_assets(files);
+    let decls = Decls::new(symbols)
+        .with_constants(files)
+        .with_assets(files)
+        .with_pool_params(files);
     // Boxed: the elaborator sits under the whole walk (project/gotchas.md).
     let mut elab = Box::new(Elab::new(files, &decls, &names));
     elab.old_clean = old_clean;

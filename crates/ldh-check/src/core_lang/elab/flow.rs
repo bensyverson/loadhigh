@@ -329,16 +329,14 @@ impl<'a> Elab<'a, '_> {
             return Err(self.optional_result(source.origin, &inner, &site));
         }
         match source.ty.clone() {
-            Type::Pool(k) => {
+            pool if super::pool_params::pool_member(&pool).is_some() => {
+                let member = super::pool_params::pool_member(&pool).unwrap_or(pool);
                 let (index, item) = match &p.kind {
                     PatternKind::Tuple(subs) if subs.len() == 2 => {
                         let i = self.bind_one(&subs[0], Type::U8, Mutability::Let)?;
-                        (
-                            Some(i),
-                            self.bind_one(&subs[1], Type::Kind(k), Mutability::Let)?,
-                        )
+                        (Some(i), self.bind_one(&subs[1], member, Mutability::Let)?)
                     }
-                    _ => (None, self.bind_one(p, Type::Kind(k), Mutability::Let)?),
+                    _ => (None, self.bind_one(p, member, Mutability::Let)?),
                 };
                 Ok(ForSource::Pool {
                     index,

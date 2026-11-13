@@ -140,12 +140,7 @@ impl<'a> Decls<'a, '_> {
     pub fn member(&self, t: &Type, name: &str) -> Option<MemberIx> {
         let i = match t {
             Type::Dir => DIR_MEMBERS.iter().position(|m| *m == name)?,
-            Type::Enum(e) => self
-                .syms
-                .enums
-                .get(self.enums.name(e.0))?
-                .iter()
-                .position(|m| *m == name)?,
+            Type::Enum(e) => self.enum_members(*e)?.iter().position(|m| *m == name)?,
             _ => return None,
         };
         Some(MemberIx(i as u32))
@@ -155,12 +150,7 @@ impl<'a> Decls<'a, '_> {
     pub fn member_names(&self, t: &Type) -> Vec<&'a str> {
         match t {
             Type::Dir => DIR_MEMBERS.to_vec(),
-            Type::Enum(e) => self
-                .syms
-                .enums
-                .get(self.enums.name(e.0))
-                .cloned()
-                .unwrap_or_default(),
+            Type::Enum(e) => self.enum_members(*e).unwrap_or_default(),
             _ => Vec::new(),
         }
     }

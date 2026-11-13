@@ -61,7 +61,6 @@ fn every_builtin_callable_has_its_name() {
         (Builtin::PropsAt, "props_at"),
         (Builtin::Settile, "settile"),
         (Builtin::Blit, "blit"),
-        (Builtin::Clear, "clear"),
         (Builtin::Save, "save"),
         (Builtin::Restore, "restore"),
         (Builtin::HasSave, "has_save"),
@@ -73,6 +72,17 @@ fn every_builtin_callable_has_its_name() {
     for (b, want) in names {
         let e = call(Callee::Builtin(b), vec![Arg::Value(x())], Type::U8);
         assert_eq!(show(&e), format!("{want}(x)"));
+    }
+}
+
+#[test]
+fn clear_carries_its_layer() {
+    // `clear(fixed)`, `clear(bg)`: the layer is the built-in's operand,
+    // with no argument and no value (01's `clear(fixed)`; 08's remedy of
+    // W-SCENE-INHERITS-SCREEN, `clear(bg)`).
+    for (layer, want) in [(Layer::Fixed, "clear(fixed)"), (Layer::Bg, "clear(bg)")] {
+        let e = call(Callee::Builtin(Builtin::Clear(layer)), vec![], Type::Unit);
+        assert_eq!(show(&e), want);
     }
 }
 

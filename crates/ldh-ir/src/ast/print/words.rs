@@ -23,6 +23,14 @@ impl BuiltinValue {
     }
 }
 
+/// A text layer as written: `bg` or `fixed`.
+pub(super) const fn layer(l: crate::ast::Layer) -> &'static str {
+    match l {
+        crate::ast::Layer::Bg => "bg",
+        crate::ast::Layer::Fixed => "fixed",
+    }
+}
+
 impl RingOp {
     pub(super) fn word(self) -> &'static str {
         match self {
@@ -59,7 +67,7 @@ impl Builtin {
             Builtin::PropsAt => "props_at",
             Builtin::Settile => "settile",
             Builtin::Blit => "blit",
-            Builtin::Clear => "clear",
+            Builtin::Clear(_) => "clear",
             Builtin::Save => "save",
             Builtin::Restore => "restore",
             Builtin::HasSave => "has_save",

@@ -82,6 +82,13 @@ impl<'a> Elab<'a, '_> {
             (Type::Protocol(_), Type::Protocol(p)) if self.decls.is_root_protocol(*p) => {
                 Val::Typed(e)
             }
+            // A pool passed where a protocol's pool parameter is (03 ▸ Pool
+            // parameters): its kind conforms, or the parameter is `pool
+            // Actor`; a pool parameter is passed on the same way.
+            (Type::Pool(k), Type::ProtocolPool(p)) if self.decls.conforms(*k, *p) => Val::Typed(e),
+            (Type::ProtocolPool(_), Type::ProtocolPool(p)) if self.decls.is_root_protocol(*p) => {
+                Val::Typed(e)
+            }
             (Type::Optional(g), Type::Optional(w)) if self.reference_into(g, w) => Val::Typed(e),
             (g, Type::Optional(w)) if g == &**w || self.reference_into(g, w) => {
                 Val::Typed(convert(e, Conversion::Some, t.clone()))

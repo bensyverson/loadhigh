@@ -64,7 +64,13 @@ impl<'a> Elab<'a, '_> {
         let mut decl_params = Vec::new();
         for (i, p) in params.iter().enumerate() {
             let pname = p.name.map_or("", |n| n.text);
-            let ty = sig.params.get(i).and_then(|s| self.decls.ty(&s.ty));
+            let ty = sig
+                .params
+                .get(i)
+                .and_then(|s| self.decls.param_ty(name, i, &s.ty));
+            if let Some(why) = self.unknown_pool(name, i, p.origin) {
+                return Err(why);
+            }
             let Some(ty) = ty else {
                 return Err(self.defect(p.origin, format!("a parameter with no type: {pname}")));
             };

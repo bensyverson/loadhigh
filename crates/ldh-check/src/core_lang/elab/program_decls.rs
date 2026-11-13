@@ -80,6 +80,7 @@ pub(super) fn skeleton(
                 .map(|m| (*m).to_owned())
                 .collect(),
         })
+        .chain(decls.part_enum_decls(|n| at(n)))
         .collect();
     let unions = decls
         .unions
@@ -183,6 +184,7 @@ pub(super) fn skeleton(
                 .iter()
                 .map(|a| (*a).to_owned())
                 .collect(),
+            parts: decls.part_decls(n),
         })
         .collect();
     let callables = decls

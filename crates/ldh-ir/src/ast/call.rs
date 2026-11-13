@@ -91,7 +91,9 @@ pub enum Builtin {
     PropsAt,
     Settile,
     Blit,
-    Clear,
+    /// `clear(fixed)` or `clear(bg)`: the layer is the built-in's operand,
+    /// a word and no value, so the call has no arguments and no result.
+    Clear(super::stmt::Layer),
     Save,
     Restore,
     HasSave,

@@ -42,6 +42,19 @@ impl<'a> Elab<'a, '_> {
                     Val::unknown(origin, why)
                 }
             },
+            // `sequencer.keys`, a module's table, as the same table written
+            // bare is (names.rs ▸ table_value).
+            Some((q, Def::Table)) => match self.table_value(q) {
+                Some((name, ty)) => Val::Typed(Typed {
+                    ty,
+                    origin,
+                    kind: TKind::Name(name),
+                }),
+                None => {
+                    let why = self.defect(origin, format!("no type for the table {q}"));
+                    Val::unknown(origin, why)
+                }
+            },
             Some((q, def)) => {
                 let why = self.defect(
                     origin,

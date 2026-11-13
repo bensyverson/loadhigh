@@ -195,6 +195,16 @@ pub enum Name {
     Global(GlobalId),
     Table(TableId),
     Asset(AssetId),
+    /// A part of a sprite, `lead.hat` (03 ▸ A sprite's parts), by its index
+    /// in the sprite's `AssetDecl::parts`: of its part's enum type, read
+    /// anywhere, written where `settile` may be called.
+    Part {
+        sprite: AssetId,
+        part: u16,
+    },
+    /// A parted sprite's read-only `pending`, a `bool`: true until the
+    /// tiles of its parts' last change have landed (04 §7 ▸ Sprite parts).
+    Pending(AssetId),
     Pool(PoolId),
     Builtin(BuiltinValue),
 }

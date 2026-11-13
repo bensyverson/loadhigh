@@ -59,39 +59,26 @@ const KNOWN: &[(&str, &str)] = &[
     ("topdown.ldh", "a std module's member"),
     ("raster.ldh", "a std module's member"),
     ("shmup.ldh", "a std module's member"),
-    // std.grid, embedded (leaf 1Kvtb8): its bodies walk a protocol as a
-    // set (`for p in Pushable`, `any(Blocking, …)`), which the elaborator
-    // does not build yet, and an imported record's construction
+    // std.grid, embedded (leaf 1Kvtb8): an imported record's construction
     // (`Cell(x: 1, y: 1)` after `use std.grid { Cell }`) is a record with
-    // no fields to it.
-    ("rpg.ldh", "not yet elaborated: the name Pushable"),
-    ("sokoban.ldh", "not yet elaborated: the name Pushable"),
-    ("round3-battle.ldh", "the name spells"),
-    // `settile`'s tile is typed by its map's tileset (03 ▸ Tile kinds and
-    // frames, Revision 39), which the elaborator does not follow yet.
-    ("plat.ldh", "no type for parameter tile of settile"),
-    ("platformer.ldh", "no type for parameter tile of settile"),
+    // no fields to the elaborator, and rpg also takes `any` over an array.
+    ("rpg.ldh", "not yet elaborated: a record with no fields"),
+    ("sokoban.ldh", "not yet elaborated: a record with no fields"),
+    // `any(foes, it.hp > 0)` over an array: 03 states `any` over a pool or
+    // a protocol only (spike S4's gap G3, never ruled; leaf Gq9lnJ's
+    // question).
+    ("round3-battle.ldh", "not yet elaborated: any over a"),
     // `sin(x, 32)`: a second argument no part designs (05 ▸ Math tables,
     // Revision 38).
     (
         "05-kernel-racer.L408.ldh",
         "the built-in sin with these arguments",
     ),
-    // Sprite parts (04 §7 ▸ Sprite parts): `lead.trick = .shades`.
+    // `save(0)` and `restore(0)`: the save slot's type is undecided
+    // (decision leaf sh8Cjg), and `let loaded = restore(0)` with it.
     (
         "05-kernel-sequencer.L115.ldh",
-        "a written type ldh-ir cannot say: lead.Who",
-    ),
-    // `pool Protocol` and a module's protocol: ldh-ir's `Type::Pool`
-    // names a kind only.
-    ("05-kernel-shmup.L135.ldh", "a parameter with no type: into"),
-    (
-        "ThirtyFirstRound.a_pool_type_takes_a_path.ldh",
-        "a parameter with no type: into",
-    ),
-    (
-        "ThirtyFirstRound.a_proc_may_kill_through_a_pool_parameter.ldh",
-        "a parameter with no type: into",
+        "the built-in save with these arguments",
     ),
     // A font no declaration names, which today's checker accepts
     // (rulings ▸ Sixty-fourth round 2: refused).
@@ -188,13 +175,11 @@ const ALSO_KNOWN: &[(&str, &str)] = &[
 /// program and a part of the message (review rv48 F4). Every one a program
 /// gives must be listed, and every one listed given.
 const KNOWN_DIAGNOSTICS: &[(&str, &str)] = &[
-    // `grid.slide(self, d, 16, none)` and `clear(fixed)`: a callee the
-    // elaborator does not build yet, whose arguments are then typed with
-    // no parameter to expect them (a std module's member; `clear` of a
-    // layer). Diagnostics an upstream defect causes.
+    // `grid.slide(self, d, 16, none)`: a callee the elaborator does not
+    // build yet, whose arguments are then typed with no parameter to
+    // expect them (a std module's member). A diagnostic an upstream defect
+    // causes.
     ("rpg.ldh", "D-ANNOTATION-NEEDED [none]"),
-    ("rpg.ldh", "D-TYPE-AS-VALUE [fixed]"),
-    ("shmup.ldh", "D-TYPE-AS-VALUE [fixed]"),
     // `pal = if flash > 0 { flash_pal } else { none }`: spike s4's gap G44
     // ("the sprite's own palette"), which no part designs.
     ("shmup.ldh", "expected palette in field pal, found none"),
@@ -219,6 +204,13 @@ const KNOWN_DIAGNOSTICS: &[(&str, &str)] = &[
         "TwentyEighthRound.a_dot_touching_a_reserved_word_starts_a_member.3.ldh",
         "D-TYPE-MISMATCH [e is.x] expected a union in an is test, found E (e)",
     ),
+    // `pool foes.Foe` with no `foes`: refused as a written `foes.Index` is
+    // (symbols.rs ▸ resolve_type: the head must exist); today's checker
+    // types every pool parameter Unknown and accepts it.
+    (
+        "ThirtyFirstRound.a_pool_type_takes_a_path.ldh",
+        "D-UNKNOWN-NAME [into: pool foes.Foe] foes.Foe is not declared",
+    ),
 ];
 
 /// The number of defects each of [`KNOWN`]'s programs gives that gives
@@ -226,17 +218,14 @@ const KNOWN_DIAGNOSTICS: &[(&str, &str)] = &[
 /// or loses one, changes it (review rv47). Defects only; diagnostics are
 /// [`KNOWN_DIAGNOSTICS`]'s.
 const REASON_COUNTS: &[(&str, usize)] = &[
-    ("plat.ldh", 3),
-    ("platformer.ldh", 4),
     ("raster.ldh", 5),
-    ("shmup.ldh", 19),
+    ("shmup.ldh", 18),
     ("sokoban.ldh", 24),
-    ("05-kernel-sequencer.L115.ldh", 45),
-    ("blocks.ldh", 39),
-    ("round3-battle.ldh", 4),
+    ("05-kernel-sequencer.L115.ldh", 3),
+    ("blocks.ldh", 30),
     ("round3-blocks.ldh", 49),
-    ("rpg.ldh", 63),
-    ("topdown.ldh", 20),
+    ("rpg.ldh", 29),
+    ("topdown.ldh", 18),
 ];
 
 /// Whether a program that yields no typed AST gives only the defects the

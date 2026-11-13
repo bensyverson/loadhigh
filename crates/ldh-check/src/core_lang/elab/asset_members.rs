@@ -21,6 +21,7 @@ impl<'a> Decls<'a, '_> {
     /// kinds.
     pub fn with_assets(mut self, files: &'a [Parse]) -> Self {
         let mut members: HashMap<&'a str, Vec<&'a str>> = HashMap::new();
+        let mut map_sets: HashMap<&'a str, &'a str> = HashMap::new();
         for parse in files {
             for item in parse.file().items() {
                 if let (ItemKind::Sprite, Some(name)) = (item.kind, item.name()) {
@@ -32,8 +33,10 @@ impl<'a> Decls<'a, '_> {
             for (set, kinds) in tiles.tileset_kinds() {
                 members.insert(set, kinds.clone());
             }
+            map_sets.extend(tiles.map_tilesets());
         }
         self.members = members;
+        self.map_sets = map_sets;
         self
     }
 }
@@ -65,6 +68,12 @@ impl<'a> Elab<'a, '_> {
         };
         if let Some(v) = found {
             return v;
+        }
+        // A part, `lead.hat`, or a parted sprite's `pending`.
+        if kind == AssetKind::Sprite
+            && let Some((name, ty)) = self.decls.sprite_part_member(a, id, m.text)
+        {
+            return typed(ty, TKind::Name(name));
         }
         // `hero.frames`, an array of the sprite's frames; a frame or an
         // animation of the name was found first.

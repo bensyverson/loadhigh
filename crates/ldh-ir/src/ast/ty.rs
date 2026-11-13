@@ -108,6 +108,11 @@ pub enum Type {
     /// A pool of this kind (`pool P` as a parameter, or a pool's name): its
     /// live members, iterated by `for` and filled by `spawn … in`.
     Pool(KindId),
+    /// A pool parameter typed by a protocol, `into: pool Projectile` (03 ▸
+    /// Pool parameters): any of the running scene's pools whose kind
+    /// conforms (`pool Actor`, any pool), its members references of the
+    /// protocol. A parameter's type only (D-POOL-TYPE-PLACE elsewhere).
+    ProtocolPool(ProtocolId),
     /// A tile kind of the named tileset, `level_tiles.Tile`.
     Tile(AssetId),
     /// The typed index of a top-level array, `foes.Index` (03 ▸ Arrays).

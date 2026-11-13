@@ -98,6 +98,7 @@ impl<'a> Printer<'a> {
             }
             Type::Ring(t, n) => format!("ring<{}, {n}>", self.ty(t)),
             Type::Pool(k) => format!("pool {}", self.ty(&Type::Kind(*k))),
+            Type::ProtocolPool(p) => format!("pool {}", self.ty(&Type::Protocol(*p))),
             Type::Tile(a) => format!("{}.Tile", self.asset(a.index())),
             Type::Index(g, _) => format!("{}.Index", nth(&p.globals, g.index(), |d| &d.name)),
             Type::Row(t, _) => format!("{}.Row", nth(&p.tables, t.index(), |d| &d.name)),
@@ -162,6 +163,15 @@ impl<'a> Printer<'a> {
             Name::Global(g) => nth(&p.globals, g.index(), |d| &d.name),
             Name::Table(t) => nth(&p.tables, t.index(), |d| &d.name),
             Name::Asset(a) => self.asset(a.index()),
+            Name::Part { sprite, part } => {
+                let parts = p.assets.get(sprite.index()).map(|d| &d.parts);
+                let part = parts.map_or_else(
+                    || format!("?{part}"),
+                    |ps| nth(ps, usize::from(*part), |q| &q.name),
+                );
+                format!("{}.{part}", self.asset(sprite.index()))
+            }
+            Name::Pending(a) => format!("{}.pending", self.asset(a.index())),
             Name::Pool(q) => nth(&p.pools, q.index(), |d| &d.name),
             Name::Builtin(b) => b.word().into(),
         }

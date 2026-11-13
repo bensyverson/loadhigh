@@ -100,9 +100,13 @@ fn module(
         callables: main.callables.within(prefix),
         constants: Default::default(),
         members: Default::default(),
+        map_sets: Default::default(),
+        pool_params: Default::default(),
+        part_enums: super::sprite_parts::part_enums(syms),
     }
     .with_constants(own)
-    .with_assets(own);
+    .with_assets(own)
+    .with_pool_params(own);
     let mut elab = Box::new(Elab::new(all, &decls, &names));
     elab.old_clean = old_clean;
     elab.core = Some(&core);

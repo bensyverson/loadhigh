@@ -93,6 +93,15 @@ pub(crate) struct Decls<'a, 's> {
     /// declaration order (asset_members.rs). Empty until
     /// [`Decls::with_assets`].
     pub members: HashMap<&'a str, Vec<&'a str>>,
+    /// Each map's tileset, by name, where it is known (tiles.rs ▸
+    /// TileIndex). Empty until [`Decls::with_assets`].
+    pub map_sets: HashMap<&'a str, &'a str>,
+    /// Each callable's pool parameters, by callable and parameter index
+    /// (pool_params.rs). Empty until [`Decls::with_pool_params`].
+    pub pool_params: HashMap<(&'a str, usize), super::pool_params::PoolParam>,
+    /// Each sprite part, (sprite, part), whose enum is numbered after the
+    /// declared enums (sprite_parts.rs).
+    pub part_enums: Vec<(&'a str, &'a str)>,
 }
 
 impl<'a, 's> Decls<'a, 's> {
@@ -133,6 +142,9 @@ impl<'a, 's> Decls<'a, 's> {
             callables: Ids::new(syms.callables.keys().copied()),
             constants: HashMap::new(),
             members: HashMap::new(),
+            map_sets: HashMap::new(),
+            pool_params: HashMap::new(),
+            part_enums: super::sprite_parts::part_enums(syms),
         }
     }
 
@@ -207,7 +219,12 @@ impl<'a, 's> Decls<'a, 's> {
             Ty::Text => Type::Text,
             Ty::Asset(k) => Type::Asset(asset_kind(*k)),
             Ty::Enum(n) if n == "Dir" => Type::Dir,
-            Ty::Enum(n) => Type::Enum(EnumId(self.enums.id(n)?)),
+            Ty::Enum(n) => Type::Enum(
+                self.enums
+                    .id(n)
+                    .map(EnumId)
+                    .or_else(|| self.part_enum_id(n))?,
+            ),
             Ty::Union(n) if n == "Choice" => Type::Choice,
             Ty::Union(n) => Type::Union(UnionId(self.unions.id(n)?)),
             Ty::Record(n) => Type::Record(RecordId(self.records.id(n)?)),
@@ -239,7 +256,7 @@ impl<'a, 's> Decls<'a, 's> {
             Type::Choice => Ty::Union("Choice".into()),
             Type::TileProps => Ty::Record("TileProps".into()),
             Type::Asset(k) => Ty::Asset(old_asset_kind(*k)),
-            Type::Enum(id) => Ty::Enum(owned(self.enums.name(id.0))),
+            Type::Enum(id) => Ty::Enum(self.enum_name(*id)),
             Type::Union(id) => Ty::Union(owned(self.unions.name(id.0))),
             Type::Record(id) => Ty::Record(owned(self.records.name(id.0))),
             Type::Kind(id) => Ty::Kind(owned(self.kinds.name(id.0))),
@@ -248,6 +265,10 @@ impl<'a, 's> Decls<'a, 's> {
             Type::Array(t, n) => Ty::Array(boxed(t), Some(*n)),
             Type::Ring(t, n) => Ty::Ring(boxed(t), *n),
             Type::Pool(k) => Ty::Array(Box::new(Ty::Kind(owned(self.kinds.name(k.0)))), None),
+            Type::ProtocolPool(p) => Ty::Array(
+                Box::new(Ty::Protocol(owned(self.protocols.name(p.0)))),
+                None,
+            ),
             Type::Tile(a) => Ty::Tile(owned(self.assets.name(a.0))),
             Type::Index(g, w) => Ty::Index(owned(self.globals.name(g.0)), old_width(*w)),
             Type::Row(t, w) => Ty::Row(owned(self.tables.name(t.0)), old_width(*w)),
@@ -258,6 +279,11 @@ impl<'a, 's> Decls<'a, 's> {
 
     /// `t` as a message writes it (`u16`, `Walker?`, `foes.Index`).
     pub fn name(&self, t: &Type) -> String {
+        // Today's checker has no protocol's pool (it types a pool parameter
+        // Unknown), so the elaborator words it as it is written.
+        if let Type::ProtocolPool(p) = t {
+            return format!("pool {}", self.protocols.name(p.0));
+        }
         self.old(t).to_string()
     }
 }

@@ -190,6 +190,7 @@ fn asset(
         path: path.map(str::to_owned),
         members: members.iter().map(|s| (*s).to_owned()).collect(),
         anims: anims.iter().map(|s| (*s).to_owned()).collect(),
+        parts: Vec::new(),
     }
 }
 

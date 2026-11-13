@@ -200,16 +200,18 @@ fn an_unknown_name_is_reported_once_and_silences_what_follows() {
 fn a_form_this_leaf_does_not_type_is_a_visible_defect() {
     // Operators are `operands`' (leaf 3mBbIM), casts and the other
     // expression forms leaf Ntl6rx's (this held a cast's defect until
-    // then); a table read as a value has no typed-AST type yet.
-    let p = run("var probe: Foe = foe_kinds[0]", ProbeWant::Declared);
+    // then, and a table read as a value until leaf Gq9lnJ typed it); `any`
+    // over an array waits on a ruling (03 states it over pools and
+    // protocols; spike S4's gap G3).
+    let p = run("var probe: bool = any(foes, it > 0)", ProbeWant::Declared);
     assert_eq!(p.expr, "<unknown>");
     assert!(p.diags.is_empty(), "{:?}", p.diags);
     assert_eq!(
         p.defects,
-        ["[foe_kinds] not yet elaborated: the name foe_kinds"]
+        ["[any(foes, it > 0)] not yet elaborated: any over a u8[4]"]
     );
     assert!(
-        p.tables.contains(&"[foe_kinds[0]] ?".to_owned()),
+        p.tables.contains(&"[any(foes, it > 0)] ?".to_owned()),
         "{:?}",
         p.tables
     );

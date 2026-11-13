@@ -112,6 +112,10 @@ impl Printer<'_> {
             if !d.anims.is_empty() {
                 text.push_str(&format!(" anims {}", d.anims.join(", ")));
             }
+            for part in &d.parts {
+                let ty = self.ty(&crate::ast::Type::Enum(part.ty));
+                text.push_str(&format!(" part {}: {ty}", part.name));
+            }
             self.line(out, 0, &text, Some(&d.origin));
         }
         for (i, d) in p.callables.iter().enumerate() {

@@ -325,6 +325,17 @@ pub struct AssetDecl {
     ///
     /// [`AnimIx`]: super::AnimIx
     pub anims: Vec<String>,
+    /// A sprite's parts, in declaration order: a [`super::Name::Part`]'s
+    /// index (03 ▸ A sprite's parts).
+    pub parts: Vec<PartDecl>,
+}
+
+/// A part of a sprite, `part hat (…)`: its name and its enum (`lead.Hat`,
+/// in [`super::Program::enums`], its variants that enum's members).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PartDecl {
+    pub name: String,
+    pub ty: super::EnumId,
 }
 
 /// A `fn`, `proc` or `task`.

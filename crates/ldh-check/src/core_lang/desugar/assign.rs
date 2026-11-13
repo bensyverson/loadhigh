@@ -376,8 +376,14 @@ impl<'a> Desugarer<'a, '_> {
 
 /// Gives a copied name or literal index, and a constant's negation, the
 /// copy's origin: a second node from one CST node writes no side table.
+/// The index keeps its own span, so it is not keyed as the copied place's
+/// base name is (the resolver records a name by its origin): `xs[i] += 1`
+/// read `xs` as `i` when both had the place's span.
 fn relabel(e: &mut Expr<'_>, origin: Origin) {
-    e.origin = origin;
+    e.origin = Origin {
+        span: e.origin.span,
+        ..origin
+    };
     if let ExprKind::Unary(_, x) = &mut e.kind {
         relabel(x, origin);
     }

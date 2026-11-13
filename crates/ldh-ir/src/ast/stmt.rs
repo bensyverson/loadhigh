@@ -215,8 +215,9 @@ pub enum ForSource {
         item: Binder,
         source: Expr,
     },
-    /// `for a in pool` or `for (i, a) in pool`, of a pool's type; `i`
-    /// counts the slots.
+    /// `for a in pool` or `for (i, a) in pool`, of a pool's type (`Pool`,
+    /// or a protocol's pool parameter, `ProtocolPool`, whose `a` is a
+    /// reference of the protocol); `i` counts the slots.
     Pool {
         index: Option<Binder>,
         item: Binder,

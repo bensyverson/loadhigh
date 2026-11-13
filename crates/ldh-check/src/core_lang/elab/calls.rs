@@ -290,7 +290,7 @@ impl<'a> Elab<'a, '_> {
             .enumerate()
             .map(|(i, p)| Param {
                 name: p.name.to_owned(),
-                ty: self.decls.ty(&p.ty),
+                ty: self.decls.param_ty(n, i, &p.ty),
                 inout: p.marked,
                 default: Some(DefaultOf::Param(id, ParamIx(i as u32))),
             })

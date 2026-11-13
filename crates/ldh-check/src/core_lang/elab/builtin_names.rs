@@ -122,9 +122,10 @@ impl<'a> Elab<'a, '_> {
         let word = if b == Builtin::Any { "any" } else { "all" };
         let p = self.synth(pool);
         let (p, elem) = match p {
-            Val::Typed(e) => match e.ty {
-                Type::Pool(k) => (Val::Typed(e), Type::Kind(k)),
-                ref t => {
+            Val::Typed(e) => match super::pool_params::pool_member(&e.ty) {
+                Some(member) => (Val::Typed(e), member),
+                None => {
+                    let t = &e.ty;
                     let t = self.decls.name(t);
                     let why = self.defect(origin, format!("not yet elaborated: {word} over a {t}"));
                     return Val::unknown(origin, why);
@@ -149,6 +150,67 @@ impl<'a> Elab<'a, '_> {
             }),
             (p, t) => self.poisoned_parts(origin, &[p, t]),
         }
+    }
+
+    /// `clear(fixed)` or `clear(bg)`: the layer, a word and no value, is
+    /// the built-in's operand (`Builtin::Clear`), and the call has no
+    /// result; any other argument is D-TYPE-MISMATCH, and another count
+    /// D-ARG-COUNT.
+    #[inline(never)]
+    pub(super) fn clear_call(&mut self, origin: Origin, args: &[&Expr<'a>]) -> Val {
+        let [arg] = args else {
+            for a in args {
+                let _ = self.synth(a);
+            }
+            let passes = args.len().to_string();
+            let d = self.catalog(
+                Code::ArgCount,
+                origin,
+                &[
+                    ("callee", "clear"),
+                    ("takes", "1 argument"),
+                    ("passes", &passes),
+                ],
+            );
+            return Val::unknown(origin, self.report(d));
+        };
+        if let super::super::tree::ExprKind::Name(n) = arg.kind
+            && let Some(&res) = self.names.by_origin.get(&arg.origin)
+            && res == super::super::resolve::Res::Builtin
+            && let Some(layer) = match n {
+                "bg" => Some(ldh_ir::ast::Layer::Bg),
+                "fixed" => Some(ldh_ir::ast::Layer::Fixed),
+                _ => None,
+            }
+        {
+            self.resolved(arg.origin, res);
+            return Val::Typed(Typed {
+                ty: Type::Unit,
+                origin,
+                kind: TKind::Call(ldh_ir::ast::Call {
+                    callee: ldh_ir::ast::Callee::Builtin(Builtin::Clear(layer)),
+                    args: Vec::new(),
+                }),
+            });
+        }
+        let v = self.synth(arg);
+        let e = match self.settle(v) {
+            Val::Typed(e) => e,
+            v => return self.poisoned_parts(origin, &[v]),
+        };
+        let got = self.decls.name(&e.ty);
+        let text = self.text(e.origin).to_owned();
+        let d = self.catalog(
+            Code::TypeMismatch,
+            e.origin,
+            &[
+                ("want", "bg or fixed"),
+                ("place", "argument layer of clear"),
+                ("got", &got),
+                ("expr", &text),
+            ],
+        );
+        Val::unknown(origin, self.report(d))
     }
 
     /// `oam.m`: `oam.max_per_line`, an integer a test reads; D-TEST-ONLY

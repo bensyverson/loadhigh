@@ -132,18 +132,7 @@ impl Printer<'_> {
                     UnaryOp::Not => format!("(!{inner})"),
                 }
             }
-            ExprKind::Binary {
-                op,
-                operands,
-                lhs,
-                rhs,
-            } => format!(
-                "({} {} {} : {})",
-                self.write_expr(lhs),
-                op.symbol(),
-                self.write_expr(rhs),
-                self.operands(operands)
-            ),
+            ExprKind::Binary { .. } => self.binary(e),
             ExprKind::Convert { conversion, value } => format!(
                 "{}<{}>({})",
                 conversion_word(*conversion),
@@ -215,6 +204,34 @@ impl Printer<'_> {
         }
     }
 
+    /// A binary node, `(lhs op rhs : operands)`. Its left chain (`x + x +
+    /// …`, as deep as the parser accepts: review rv50 S2) is walked in a
+    /// loop, not by recursion, so only right operands recurse.
+    #[inline(never)]
+    fn binary(&self, e: &Expr) -> String {
+        let mut chain = Vec::new();
+        let mut node = e;
+        while let ExprKind::Binary { lhs, .. } = &node.kind {
+            chain.push(node);
+            node = lhs;
+        }
+        let mut out = self.write_expr(node);
+        for n in chain.into_iter().rev() {
+            if let ExprKind::Binary {
+                op, operands, rhs, ..
+            } = &n.kind
+            {
+                out = format!(
+                    "({out} {} {} : {})",
+                    op.symbol(),
+                    self.write_expr(rhs),
+                    self.operands(operands)
+                );
+            }
+        }
+        out
+    }
+
     fn operands(&self, o: &Operands) -> String {
         let vector = |v: &Vector| match v {
             Vector::V2 => "v2",
@@ -241,11 +258,18 @@ impl Printer<'_> {
             Callee::Builtin(b) => b.word().into(),
             Callee::Ring(op) => format!("ring.{}", op.word()),
         };
+        // `clear`'s layer, its operand, prints as its first argument.
+        let layer = match call.callee {
+            Callee::Builtin(crate::ast::Builtin::Clear(l)) => {
+                Some(super::words::layer(l).to_owned())
+            }
+            _ => None,
+        };
         let args = call.args.iter().map(|a| match a {
             Arg::Value(e) => self.write_expr(e),
             Arg::Inout(place) => format!("&{}", self.write_place(place)),
         });
-        format!("{head}({})", list(args))
+        format!("{head}({})", list(layer.into_iter().chain(args)))
     }
 
     pub(super) fn spawn(&self, spawn: &Spawn) -> String {

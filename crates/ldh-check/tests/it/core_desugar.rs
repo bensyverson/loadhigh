@@ -84,10 +84,13 @@ fn compound_assignment_evaluates_an_index_once_in_a_hidden_local() {
 
 #[test]
 fn compound_assignment_copies_a_name_index_without_a_local() {
+    // The copied index is a hidden copy of its own span (leaf Gq9lnJ): it
+    // shared the copied place's origin, so the resolver, which records a
+    // name by its origin, read the base `a` as `i`.
     let src = "var a: u8[4]\nvar i: u8 = 0\nproc f() {\n  a[i] -= 1\n}\n";
     assert_eq!(
         body(src, "proc f"),
-        "proc f() {\n  a[i] = «(«a[i] | hidden copy \"a[i]\" from compound-assign» - 1) | hidden compound-operator \"a[i] -= 1\" from compound-assign»  -- Assign \"a[i] -= 1\" from compound-assign\n}\n"
+        "proc f() {\n  a[i] = «(«a[«i | hidden copy \"i\" from compound-assign»] | hidden copy \"a[i]\" from compound-assign» - 1) | hidden compound-operator \"a[i] -= 1\" from compound-assign»  -- Assign \"a[i] -= 1\" from compound-assign\n}\n"
     );
 }
 

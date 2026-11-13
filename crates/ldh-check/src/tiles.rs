@@ -43,6 +43,12 @@ impl<'a> TileIndex<'a> {
         &self.kinds
     }
 
+    /// Each map's tileset, where it is known (the elaborator's `tile_at`
+    /// and `settile`, core_lang/elab/tile_calls.rs).
+    pub(crate) fn map_tilesets(&self) -> &HashMap<&'a str, &'a str> {
+        &self.map_sets
+    }
+
     pub(crate) fn build(parse: &'a ldh_syntax::Parse) -> Self {
         let mut index = TileIndex::default();
         let mut legends: Vec<(&'a str, Vec<&'a str>)> = Vec::new();

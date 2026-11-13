@@ -178,6 +178,26 @@ impl<'a> Elab<'a, '_> {
                     ..base(ty, field, Guard::None)
                 }
             }
+            // `lead.hat`: the base is the sprite's part (sprite_parts.rs).
+            Res::Item(Def::Asset(crate::ty::AssetKind::Sprite)) if n > 0 => {
+                let found = match p.segs.first() {
+                    Some(Seg::Field(f)) => {
+                        let whole = (write && n == 1).then_some(text);
+                        self.sprite_part_place(name, f.text, p.origin, whole)
+                    }
+                    _ => None,
+                };
+                let Some(found) = found else {
+                    return Err(
+                        self.defect(p.origin, format!("not yet elaborated: the place {name}"))
+                    );
+                };
+                let (field, ty) = found?;
+                Base {
+                    skip: 1,
+                    ..base(ty, field, Guard::None)
+                }
+            }
             Res::Builtin if name == "camera" => {
                 base(Type::V2, Name::Builtin(BuiltinValue::Camera), Guard::None)
             }

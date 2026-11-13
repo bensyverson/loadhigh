@@ -311,18 +311,26 @@ impl<'a> Elab<'a, '_> {
         {
             return iv;
         }
+        // A literal stands for an array's index, but never makes a row
+        // (03 ▸ Tables), so a table's literal index is an integer, as
+        // today's checker reads `items[0]`.
+        let table = matches!(base.kind, TKind::Name(ldh_ir::ast::Name::Table(_)));
         if let Some(own) = self.own_index(base)
             && iv.waiting()
+            && !table
         {
             return self.fit(iv, &Want::Exactly(own, site));
         }
         self.fit(iv, &Want::Integer(site))
     }
 
-    /// The typed index of a top-level array read by its name.
+    /// The typed index of a top-level array read by its name, or the row
+    /// of a table (03 ▸ Tables: a row indexes its table).
     fn own_index(&self, base: &Typed) -> Option<Type> {
-        let TKind::Name(ldh_ir::ast::Name::Global(g)) = base.kind else {
-            return None;
+        let g = match base.kind {
+            TKind::Name(ldh_ir::ast::Name::Global(g)) => g,
+            TKind::Name(ldh_ir::ast::Name::Table(t)) => return self.decls.row_type(t),
+            _ => return None,
         };
         let n = self.decls.index_len(g)?;
         let w = if n <= 256 {

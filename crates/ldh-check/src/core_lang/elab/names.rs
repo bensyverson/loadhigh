@@ -192,6 +192,11 @@ impl<'a> Elab<'a, '_> {
                 let (a, k) = self.decls.asset(text).ok_or_else(missing)?;
                 Ok((Name::Asset(a), Type::Asset(k)))
             }
+            // A table read as a value: "a ROM array of records" (03 ▸
+            // Tables), subscripted by its row (chains.rs ▸ own_index) and
+            // passed where an array of its row record is expected, as
+            // today's checker passes it.
+            Res::Item(Def::Table) => self.table_value(text).ok_or_else(missing),
             Res::Item(Def::Pool) => {
                 let (p, k) = self.decls.pool(text).ok_or_else(missing)?;
                 Ok((Name::Pool(p), Type::Pool(k)))
@@ -213,5 +218,17 @@ impl<'a> Elab<'a, '_> {
                 Err(format!("not yet elaborated: the name {text}"))
             }
         }
+    }
+
+    /// Table `text` read as a value: "a ROM array of records" (03 ▸
+    /// Tables), an array of its row record as long as its rows.
+    pub(super) fn table_value(&self, text: &str) -> Option<(Name, Type)> {
+        let t = ldh_ir::ast::TableId(self.decls.tables.id(text)?);
+        let record = self.decls.row_record(t)?;
+        let rows = self.decls.syms.tables.get(text)?.rows?;
+        Some((
+            Name::Table(t),
+            Type::Array(Box::new(Type::Record(record)), rows),
+        ))
     }
 }

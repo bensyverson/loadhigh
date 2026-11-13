@@ -1,0 +1,98 @@
+//! Pool parameters (03 ▸ Callables, Pool parameters; rulings ▸
+//! Twenty-eighth round 6, Thirty-first round 3): `into: pool Shot` is a
+//! `Pool(Shot)`, `into: pool Projectile` a `ProtocolPool(Projectile)` and
+//! `pool Actor` a `ProtocolPool` of the root protocol, which takes any
+//! pool. Today's checker types every pool parameter Unknown
+//! (symbols.rs ▸ resolve_type), so the elaborator reads the written type
+//! itself, once per program, for the callable's frame and for its calls.
+
+use std::collections::HashMap;
+
+use ldh_ir::ast::{KindId, Origin, ProtocolId, Type};
+use ldh_syntax::Parse;
+use ldh_syntax::ast::TypeShape;
+
+use super::{Decls, Elab, Reported};
+
+/// What a pool parameter's written type names.
+#[derive(Clone)]
+pub(crate) enum PoolParam {
+    Typed(Type),
+    /// A path that names no kind or protocol, as written.
+    Unknown(String),
+}
+
+impl<'a> Decls<'a, '_> {
+    /// These declarations with `files`' callables' pool parameters.
+    pub fn with_pool_params(mut self, files: &'a [Parse]) -> Self {
+        let mut out = HashMap::new();
+        for parse in files {
+            for item in parse.file().items() {
+                let Some(c) = item.callable() else { continue };
+                let Some(name) = c.name() else { continue };
+                for (i, p) in c.params().enumerate() {
+                    let Some(TypeShape::Pool { path }) = p.ty().map(|t| t.shape()) else {
+                        continue;
+                    };
+                    let words: Vec<&str> = path.iter().map(|w| w.text).collect();
+                    out.insert((name.text, i), self.pool_of(&words));
+                }
+            }
+        }
+        self.pool_params = out;
+        self
+    }
+
+    /// `pool PATH`'s type: a kind's pool, or a protocol's (`Actor` among
+    /// them).
+    fn pool_of(&self, path: &[&str]) -> PoolParam {
+        if let [one] = path {
+            if let Some(k) = self.kinds.id(one) {
+                return PoolParam::Typed(Type::Pool(KindId(k)));
+            }
+            if let Some(p) = self.protocols.id(one) {
+                return PoolParam::Typed(Type::ProtocolPool(ProtocolId(p)));
+            }
+        }
+        PoolParam::Unknown(path.join("."))
+    }
+
+    /// Parameter `i` of callable `callable`, of today's type `ty`: a pool
+    /// parameter's type where it has one.
+    pub fn param_ty(&self, callable: &str, i: usize, ty: &crate::ty::Ty) -> Option<Type> {
+        match self.pool_params.get(&(callable, i)) {
+            Some(PoolParam::Typed(t)) => Some(t.clone()),
+            Some(PoolParam::Unknown(_)) => None,
+            None => self.ty(ty),
+        }
+    }
+}
+
+/// The type of a member of pool type `t` (a `Pool`'s kind, a
+/// `ProtocolPool`'s protocol); None for any other type.
+pub(super) fn pool_member(t: &Type) -> Option<Type> {
+    match t {
+        Type::Pool(k) => Some(Type::Kind(*k)),
+        Type::ProtocolPool(p) => Some(Type::Protocol(*p)),
+        _ => None,
+    }
+}
+
+impl<'a> Elab<'a, '_> {
+    /// D-UNKNOWN-NAME where parameter `i` of `callable` is a pool of a
+    /// path no declaration gives (`pool foes.Foe` with no `foes`), as a
+    /// written `foes.Index` is (symbols.rs ▸ resolve_type); None for any
+    /// other parameter.
+    pub(super) fn unknown_pool(
+        &mut self,
+        callable: &str,
+        i: usize,
+        at: Origin,
+    ) -> Option<Reported> {
+        let Some(PoolParam::Unknown(path)) = self.decls.pool_params.get(&(callable, i)) else {
+            return None;
+        };
+        let path = path.clone();
+        Some(self.unknown_named(&path, &[], at))
+    }
+}

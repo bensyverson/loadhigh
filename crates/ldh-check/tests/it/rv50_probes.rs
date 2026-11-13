@@ -297,7 +297,6 @@ fn rv50_depth_a_compound_sum() {
     elaborate_any(&depth_src(2, 250));
 }
 #[test]
-#[ignore = "rv50 S2: the debug hook overflows printing a deep typed chain"]
 fn rv50_depth_a_compound_sum_recovered() {
     elaborate_any(&depth_src(2, 600));
 }
@@ -320,7 +319,6 @@ fn rv50_depth_the_deepest_accepted_compound_sum() {
 /// The same program through the debug hook, which prints the typed AST:
 /// overflows (test tooling only; `check` itself survives, above).
 #[test]
-#[ignore = "rv50 S2: the debug hook overflows on the deepest accepted left chain"]
 fn rv50_depth_the_debug_hook_on_the_deepest_accepted_sum() {
     let src = depth_src(2, 1019);
     let files = [ldh_syntax::check("t.ldh", &src)];
@@ -334,7 +332,6 @@ fn rv50_depth_the_debug_hook_on_the_deepest_accepted_sum() {
 /// size: the overflow is the hook's work on a deep typed AST (likely its
 /// printer, not traced), which predates the commits under review.
 #[test]
-#[ignore = "rv50 S2: the debug hook overflows printing a deep typed chain"]
 fn rv50_depth_the_debug_hook_on_a_typed_let_chain() {
     let src = depth_src(2, 600).replace("w += ", "let y: u16 = ");
     elaborate_any(&src);
@@ -360,7 +357,6 @@ fn rv50_depth_baseline_a_tuple_in_an_emit() {
 /// Through the debug hook, which overflows at 600 (S2's hook, a recovered
 /// tree); `check` at the deepest accepted size is below.
 #[test]
-#[ignore = "rv50 S2: the debug hook overflows on a recovered 600-link chain"]
 fn rv50_depth_a_sum_in_an_untyped_events_emit() {
     elaborate_any(&depth_src(6, 250));
     elaborate_any(&depth_src(6, 600));
