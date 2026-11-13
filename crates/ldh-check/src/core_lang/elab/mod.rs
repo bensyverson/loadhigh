@@ -89,6 +89,7 @@ mod pool_params;
 pub(crate) mod program;
 mod program_decls;
 mod program_facts;
+mod raster_index;
 mod report;
 mod scene_fields;
 mod scene_settings;

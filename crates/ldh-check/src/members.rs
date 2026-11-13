@@ -186,6 +186,14 @@ impl<'a> Checker<'a, '_> {
             Def::Kind if member == "alive" => Ty::Bool,
             // A pool's live members (array_members.rs ▸ value_member).
             Def::Pool if member == "count" => Ty::Int(IntTy::U8),
+            // The live member in the lowest slot, or none (rulings ▸
+            // Seventy-ninth round 2).
+            Def::Pool if member == crate::array_members::POOL_FIRST => {
+                match self.syms.pools.get(d) {
+                    Some(p) => Ty::Optional(Box::new(Ty::Kind(p.kind.to_owned()))),
+                    None => Ty::Unknown,
+                }
+            }
             Def::Kind => {
                 self.single_kind(d, at, &format!("{access} read"), Some(member));
                 self.checked_member(&Ty::Kind(d.to_owned()), member_name)

@@ -216,6 +216,9 @@ impl<'a> Elab<'a, '_> {
     /// D-LITERAL-RANGE (typed_index.rs).
     #[inline(never)]
     pub(super) fn index(&mut self, origin: Origin, base: &Expr<'a>, ix: &Expr<'a>) -> Val {
+        if let Some(why) = self.raster_index(base, ix) {
+            return Val::unknown(origin, why);
+        }
         let b = self.synth(base);
         let b = self.settle(b);
         let chained = self.chained_at(origin, base);

@@ -44,7 +44,6 @@ REASONS = [
      "leaf ggrXPO"),
     (r"a std module's member|a written type ldh-ir cannot say: Playfield|"
      r"a global with no type: field", "blocked", "std module not embedded"),
-    (r"member first of ", "today", "pool.first: no part defines it; today types it Unknown"),
     (r"D-ANNOTATION-NEEDED .* shifts it by a count that is not a constant", "today",
      "04 §6 Revision 77"),
     (r"D-LITERAL-RANGE|D-NEGATE-UNSIGNED", "today", "an elaborator rule today lacks"),

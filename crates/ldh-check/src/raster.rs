@@ -41,7 +41,53 @@ fn target_type(target: &str) -> Option<Ty> {
     }
 }
 
+/// D-TYPE-MISMATCH's remedy for a raster's name indexed: a band holds no
+/// values, so a per-line value comes from a table (rulings ▸ Seventy-ninth
+/// round 1). Shared with the elaborator (elab/chains.rs).
+pub(crate) const INDEXED_REMEDY: &str =
+    "a raster band holds no values; index a table instead (CURVE[line], with let CURVE: u8[144])";
+
+/// D-TYPE-MISMATCH's holes for raster `name`, written `written`, indexed:
+/// a raster's name is an ordinary top-level name and no array.
+pub(crate) fn indexed_holes<'s>(name: &'s str, written: &'s str) -> [(&'static str, String); 4] {
+    [
+        ("want", "an array".to_owned()),
+        ("place", "an index".to_owned()),
+        ("got", format!("raster {name}")),
+        ("expr", written.to_owned()),
+    ]
+}
+
 impl<'a> Checker<'a, '_> {
+    /// D-TYPE-MISMATCH at `base` when it names a raster, which `base[…]`
+    /// indexes as a value (rulings ▸ Seventy-ninth round 1). True when it
+    /// did.
+    #[inline(never)]
+    pub(crate) fn raster_indexed(&mut self, base: Node<'a>, name: &str) -> bool {
+        let shadowed = self.local(name).is_some() || self.owner_field(name).is_some();
+        if shadowed || self.syms.def(name) != Some(crate::symbols::Def::Raster) {
+            return false;
+        }
+        let key = self.key(base);
+        let def = crate::program::Resolution::Item(crate::symbols::Def::Raster);
+        self.out.resolutions.insert(key, def);
+        let (start, end) = base.range();
+        self.raster_indexed_at(name, start, end);
+        true
+    }
+
+    /// D-TYPE-MISMATCH at `start..end`, raster `name` written there and
+    /// indexed, as a value or a place (write.rs ▸ place).
+    pub(crate) fn raster_indexed_at(&mut self, name: &str, start: usize, end: usize) {
+        let written = self.parse.source().get(start..end).unwrap_or(name).trim();
+        let holes = indexed_holes(name, written);
+        let holes: Vec<(&str, &str)> = holes.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        let d = self
+            .diagnostic(Code::TypeMismatch, start, end, &holes)
+            .with_remedy(INDEXED_REMEDY);
+        crate::shadow::judge_site(&mut self.out.diags, d);
+    }
+
     /// Each value of band `name`, typed against its target's type; Unknown
     /// against a target that is not one (D-RASTER-TARGET, [`check`]).
     pub(crate) fn band_values(&mut self, item: &Item<'a>, name: &str) {

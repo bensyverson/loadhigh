@@ -148,6 +148,11 @@ impl<'a> Exec<'_, 'a> {
         base: usize,
     ) -> R<Val> {
         let at = self.text(&e.origin);
+        if let (ast::Builtin::Count | ast::Builtin::First, [Arg::Value(pool)]) =
+            (b, c.args.as_slice())
+        {
+            return self.pool_builtin(b, pool, &e.ty, (env, base), at);
+        }
         self.deeper(BUILTIN_WEIGHT, at)?;
         let vals = self.eval_args(&c.args, env, base, at);
         self.shallower(BUILTIN_WEIGHT);

@@ -15,7 +15,9 @@ use ldh_syntax::ast::TypeShape;
 use super::{Decls, Elab, Reported};
 
 /// The member of a pool that reads how many members are live.
-pub(super) const COUNT: &str = "count";
+const COUNT: &str = "count";
+/// The member of a pool that reads its live member in the lowest slot.
+const FIRST: &str = "first";
 
 /// What a pool parameter's written type names.
 #[derive(Clone)]
@@ -238,20 +240,39 @@ impl<'a> Elab<'a, '_> {
         kept
     }
 
-    /// A pool's `count`, its live members, at most the object table's 40
-    /// (03 ▸ Pool parameters: `into.count` reads the pool; review rv61 S1):
-    /// the node over the pool's value, and its type.
+    /// Member `name` of a pool of type `pool` that reads the pool, as a
+    /// call of a built-in over the pool's value, and its type; None for
+    /// any other member or type. `count` is its live members, at most the
+    /// object table's 40, a `u8` (03 ▸ Pool parameters: `into.count` reads
+    /// the pool; review rv61 S1); `first` the live member in its lowest
+    /// slot or `none`, its element made optional, a `K?` for a pool of kind
+    /// `K` and a `P?` for a pool parameter of protocol `P` (rulings ▸
+    /// Seventy-ninth round 2).
     #[allow(clippy::type_complexity)]
-    pub(super) fn pool_count() -> (Box<dyn FnOnce(Box<Typed>) -> ldh_ir::ast::ExprKind>, Type) {
-        (
-            Box::new(|pool| {
+    pub(super) fn pool_member(
+        pool: &Type,
+        name: &str,
+    ) -> Option<(Box<dyn FnOnce(Box<Typed>) -> ldh_ir::ast::ExprKind>, Type)> {
+        use ldh_ir::ast::Builtin;
+        let element = match pool {
+            Type::ProtocolPool(p) => Type::Protocol(*p),
+            Type::Pool(k) => Type::Kind(*k),
+            _ => return None,
+        };
+        let (b, ty) = match name {
+            COUNT => (Builtin::Count, Type::Scalar(ldh_tables::Scalar::U8)),
+            FIRST => (Builtin::First, Type::Optional(Box::new(element))),
+            _ => return None,
+        };
+        Some((
+            Box::new(move |pool| {
                 ldh_ir::ast::ExprKind::Call(ldh_ir::ast::Call {
-                    callee: ldh_ir::ast::Callee::Builtin(ldh_ir::ast::Builtin::Count),
+                    callee: ldh_ir::ast::Callee::Builtin(b),
                     args: vec![ldh_ir::ast::Arg::Value(*pool)],
                 })
             }),
-            Type::Scalar(ldh_tables::Scalar::U8),
-        )
+            ty,
+        ))
     }
 
     /// D-POOL-TYPE-PLACE at each place of `item` written with a type that

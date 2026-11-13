@@ -136,6 +136,13 @@ impl<'a> Elab<'a, '_> {
                 };
                 base(ty, Name::Global(g), guard)
             }
+            // `road[0] = 1`: a raster is no array (raster_index.rs).
+            Res::Item(Def::Raster) if matches!(p.segs.first(), Some(Seg::Index(_))) => {
+                let PlaceBase::Name(id) = p.base else {
+                    unreachable!("a raster's place is named")
+                };
+                return Err(self.raster_indexed(self.token_origin(id.span), name));
+            }
             Res::Item(Def::Table) if write && n > 0 => {
                 let d = self.catalog(Code::RomWrite, p.origin, &[("place", text)]);
                 return Err(self.report(d));

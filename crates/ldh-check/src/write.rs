@@ -163,6 +163,11 @@ impl<'a> Checker<'a, '_> {
                     }
                     Ty::Kind(base.text.to_owned())
                 }
+                // `road[0] = 1`: a raster is no array (raster.rs).
+                Def::Raster if matches!(segs.first(), Some(PlaceSeg::Index(_))) => {
+                    self.raster_indexed_at(base.text, base.token.start, base.token.end());
+                    return self.walk_segments(Ty::Unknown, &segs, text, p.0.range().0, write);
+                }
                 Def::Module if segs.is_empty() => return self.module_as_value(base),
                 Def::Module => return self.std_place(base.text, &segs, text, p.0, write),
                 Def::Imported if write => self.imported_place(base, p.0),

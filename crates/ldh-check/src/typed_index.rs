@@ -231,6 +231,15 @@ impl<'a> Checker<'a, '_> {
     /// small (expr.rs ▸ MAX_EXPR_DEPTH).
     #[inline(never)]
     pub(crate) fn index_expr(&mut self, i: IndexExpr<'a>) -> Ty {
+        if let Some(Expr::Name(n)) = i.base()
+            && let Some(w) = n.name()
+            && self.raster_indexed(n.0, w.text)
+        {
+            if let Some(ix) = i.index() {
+                self.expr(ix);
+            }
+            return Ty::Unknown;
+        }
         let base = i.base().map_or(Ty::Unknown, |b| self.expr(b));
         if let Some(ix) = i.index() {
             let t = self.expr(ix);

@@ -176,9 +176,7 @@ impl<'a> Elab<'a, '_> {
             Type::Kind(_) | Type::Protocol(_) if f.text == "alive" => {
                 Ok((Box::new(TKind::Alive), Type::BOOL))
             }
-            Type::Pool(_) | Type::ProtocolPool(_) if f.text == super::pool_params::COUNT => {
-                Ok(Self::pool_count())
-            }
+            _ if let Some(m) = Self::pool_member(recv, f.text) => Ok(m),
             _ => self.field_of(recv, f, at),
         }
     }

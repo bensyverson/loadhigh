@@ -109,11 +109,9 @@ const ALSO_KNOWN: &[(&str, &str)] = &[
         "TwentySixthRound.raster_sits_beside_the_other_settings.ldh",
         "stage1 is not declared",
     ),
-    // A band reading its own raster as a value.
-    (
-        "TwelfthRound.raster_names_its_band_and_its_target.1.ldh",
-        "not yet elaborated: the name road",
-    ),
+    // TwelfthRound.raster_names_its_band_and_its_target.1.ldh (a band
+    // reading its own raster) left when the band was renamed and `road`
+    // made a table (rulings ▸ Seventy-ninth round 1).
     // A cell naming nothing declared, and a row of more cells than columns.
     (
         "TwentyEighthRound.a_contextual_keyword_as_a_table_cell_is_a_name.1.ldh",

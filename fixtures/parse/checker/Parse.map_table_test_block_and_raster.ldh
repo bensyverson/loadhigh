@@ -11,4 +11,4 @@ test P2 "paddle stops at the top" in Play {
   power_cycle
   expect within 30: p1 == 0
 }
-raster road scroll.x { lines 0..16: 0; lines 48..144: road[line] }
+raster curve scroll.x { lines 0..16: 0; lines 48..144: road[line] }

@@ -1,9 +1,11 @@
-raster road scroll.x {
+var sky_x: u8 = 0
+let road: u8[144] = [for i in 0..144: 0]      // a value per line, a table
+raster curve scroll.x {
   lines 0..16: 0
   lines 16..48: sky_x
   lines 48..144: road[line]
 }
 scene Race {
-  raster road                                  // the scene shows the band (Revision 13)
+  raster curve                                 // the scene shows the band (Revision 13)
   wait press start
 }

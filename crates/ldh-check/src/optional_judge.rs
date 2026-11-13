@@ -242,7 +242,7 @@ pub(crate) fn of_kill<'a>(
             }
         }
         _ if crate::optional_chain::in_chain(inner) => Through::Subscript(text),
-        Expr::Field(_) => Through::Field(text),
+        Expr::Field(f) if !of_pool(program, file, f) => Through::Field(text),
         _ => Through::Subscript(text),
     };
     Some(Access {
@@ -250,6 +250,18 @@ pub(crate) fn of_kill<'a>(
         at: n.range().0 + (n.text().len() - n.text().trim_start().len()),
         ty,
         does: Does::Kill,
+    })
+}
+
+/// Whether `f` is a pool's member (`rocks.first`), a value no write
+/// between statements changes and no flow narrows, as a subscript.
+fn of_pool(program: &CheckedProgram<'_>, file: usize, f: FieldExpr<'_>) -> bool {
+    f.base().is_some_and(|b| {
+        let k = NodeKey::of(file, b.syntax());
+        matches!(
+            program.resolutions.get(&k),
+            Some(Resolution::Item(Def::Pool))
+        ) || matches!(program.expr_types.get(&k), Some(Ty::Array(_, None)))
     })
 }
 

@@ -5,12 +5,13 @@
 //! their arguments to one type, and `abs` of a literal is folded already
 //! (part 12 ▸ The sugar table).
 
-use ldh_ir::ast::{Builtin, Type};
+use ldh_ir::ast::{Builtin, Expr, Type};
 use ldh_tables::{Value, ceil, floor, round};
 
 use crate::error::{DebugCheck, Fault, R, Unsupported};
 use crate::exec::Exec;
 use crate::forms::scalar;
+use crate::trail::Env;
 use crate::value::{MISTYPED, Val};
 
 impl<'a> Exec<'_, 'a> {
@@ -66,6 +67,37 @@ impl<'a> Exec<'_, 'a> {
             }
             _ => {
                 Err(Unsupported::new("a built-in call the interpreter does not run yet", at).into())
+            }
+        }
+    }
+    /// `pool.count` and `pool.first` of `pool`, a declared pool or a pool
+    /// parameter's (the pool the caller passed): its live members, those
+    /// spawned and not killed (an actor killed this tick reads as not
+    /// alive, 04 ▸ 3), and the one in the lowest slot, or `none` (rulings ▸
+    /// Seventy-ninth round 2). Out of line, off the call path's frame.
+    #[inline(never)]
+    pub(crate) fn pool_builtin(
+        &mut self,
+        b: Builtin,
+        pool: &'a Expr,
+        ty: &Type,
+        (env, base): (&mut Env, usize),
+        at: &str,
+    ) -> R<Val> {
+        let Val::Pool(g) = self.value(pool, env, base)? else {
+            return Err(Unsupported::new(MISTYPED, at).into());
+        };
+        let w = &self.world;
+        let mut live = (0..w.groups[g].slots.len()).filter(|&s| {
+            w.groups[g].slots[s]
+                .as_ref()
+                .is_some_and(|a| a.live && !a.killed)
+        });
+        match b {
+            Builtin::First => Ok(Val::Actor(live.next().map(|s| w.reference(g, s)))),
+            _ => {
+                let t = scalar(ty).ok_or_else(|| Fault::from(Unsupported::new(MISTYPED, at)))?;
+                Ok(Val::Num(Value::new(live.count() as i64, t)))
             }
         }
     }

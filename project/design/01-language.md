@@ -255,18 +255,20 @@ fn count_hits(n: u8) -> u8 {
 **Raster bands** (declarative; 04-semantics §7). A band names itself, then what it moves, in target-neutral words (`scroll.x`, `scroll.y`). **Revision 4 (2026-11-08, twelfth round 20, R3):** this read `raster scx`, a Game Boy register name standing for both the band and what it moves:
 
 ```ldh
-raster road scroll.x {
+var sky_x: u8 = 0
+let road: u8[144] = [for i in 0..144: 0]      // a value per line, a table
+raster curve scroll.x {
   lines 0..16: 0
   lines 16..48: sky_x
   lines 48..144: road[line]
 }
 scene Race {
-  raster road                                  // the scene shows the band (Revision 13)
+  raster curve                                 // the scene shows the band (Revision 13)
   wait press start
 }
 ```
 
-A scene shows a band by naming it, `raster road`, beside `map` and `hud`; it may name several, and two that move one target on the same line are refused (D-RASTER-TARGET-TWICE).
+A scene shows a band by naming it, `raster curve`, beside `map` and `hud`; it may name several, and two that move one target on the same line are refused (D-RASTER-TARGET-TWICE). **A raster's name is an ordinary top-level name, and a band holds no values, so it cannot be indexed:** a per-line value comes from a table indexed by `line`, and `road[line]` with `road` a raster is D-TYPE-MISMATCH (`expected an array in an index, found raster road (road)`). (**Revision 18 (2026-11-13, rulings ▸ Seventy-ninth round 1, leaf `zjJiLv`):** the example's band was `raster road`, and its last line `road[line]` read the band itself, which today's checker accepted silently and the elaborator could not type; the band is now `curve`, and `road` a table, declared with `sky_x` so the example checks.)
 
 **Asm escape hatch** (06-compilation ▸ Asm): an `asm fn`/`asm proc` with declared reads, writes and a LoadHigh `model` body the interpreter runs and the oracle checks against the assembly. The raw body is tagged by its target (`gb """…"""`), so the item says which machine it is for and a later target adds its own body beside it (ruled, rulings ▸ Twelfth round 20, R2).
 

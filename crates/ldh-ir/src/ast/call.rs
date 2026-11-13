@@ -91,6 +91,10 @@ pub enum Builtin {
     /// `pool.count`, the pool's live members, its one argument the pool
     /// (03 ▸ Pool parameters).
     Count,
+    /// `pool.first`, the live member in the pool's lowest slot or `none`,
+    /// of the pool's element made optional; its one argument the pool (03
+    /// ▸ Optional references, rulings ▸ Seventy-ninth round 2).
+    First,
     Center,
     Shown,
     Played,

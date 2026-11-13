@@ -113,6 +113,7 @@ mod round51_chain_types;
 mod round51_saturating;
 mod round51_shifts;
 mod round52_wrapping;
+mod round79;
 mod rules;
 mod rv10_probes;
 mod rv11_probes;

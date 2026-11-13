@@ -76,6 +76,8 @@ fn every_builtin_callable_has_its_name() {
         (Builtin::Len, "len"),
         (Builtin::Any, "any"),
         (Builtin::All, "all"),
+        (Builtin::Count, "count"),
+        (Builtin::First, "first"),
         (Builtin::Center, "center"),
         (Builtin::Shown, "shown"),
         (Builtin::Played, "played"),

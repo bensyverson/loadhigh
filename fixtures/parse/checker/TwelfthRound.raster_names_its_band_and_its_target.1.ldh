@@ -1,4 +1,5 @@
-raster road scroll.x {
+let road: u8[144] = [for i in 0..144: 0]
+raster curve scroll.x {
   lines 0..16: 0
   lines 48..144: road[line]
 }
