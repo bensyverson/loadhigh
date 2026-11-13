@@ -71,7 +71,7 @@ impl<'a> Elab<'a, '_> {
             },
             // A known type with no members (`let x: u8 = .up`).
             _ => {
-                let why = self.unknown_named(&format!("{name}.{}", m.text), &[], at);
+                let why = self.memberless(&name, m.text, at);
                 Val::unknown(origin, why)
             }
         }

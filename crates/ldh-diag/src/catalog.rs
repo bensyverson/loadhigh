@@ -330,7 +330,7 @@ catalog! {
         [("sprite", "hero"), ("look", "frame"), ("name", "jmup"), ("nearest", "jump")],
         also "sprite {sprite} has no {look} {name}",
         [("sprite", "hero"), ("look", "animation"), ("name", "nosuch")];
-    UnknownName = "D-UNKNOWN-NAME", Never,
+    UnknownName = "D-UNKNOWN-NAME", Sometimes,
         "{name} is not declared; nearest: {nearest}",
         "declare it, or fix the spelling",
         [("name", "hurt"), ("nearest", "hurt_t, Hurt")],
@@ -613,6 +613,10 @@ catalog! {
         "{place} is read-only; the runtime sets it",
         "read {place} instead; a value the program sets belongs in a var of its own",
         [("place", "lead.pending")];
+    RegisterWriteOnly = "D-REGISTER-WRITE-ONLY", Never,
+        "{place} reads back $FF",
+        "keep the value you wrote in a var of its own",
+        [("place", "reg.nr13")];
     PartNameTaken = "D-PART-NAME-TAKEN", Never,
         "part {part} of sprite {sprite} has the name of {other}",
         "rename the part",

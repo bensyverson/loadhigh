@@ -164,6 +164,12 @@ pub(crate) struct Resolver<'a, 's> {
     pub reuse: std::collections::VecDeque<Slot>,
     /// The untyped top-level `let`s the desugarer inlines (drift.rs).
     pub constants: &'s HashSet<&'a str>,
+    /// Where each D-UNKNOWN-NAME reported in this file starts: a compound
+    /// assignment's place is resolved as its write and again as its read
+    /// (`reg.scx += 1` is `reg.scx = reg.scx + 1`), the read's base spanning
+    /// the whole place, so one name written once is reported once (review
+    /// rv60 S3). Two names never start at one offset.
+    pub unknown_at: HashSet<u32>,
     pub out: &'s mut Resolved<'a>,
 }
 
@@ -188,6 +194,10 @@ pub(crate) fn resolve_at<'a>(
     let mut out = Resolved::default();
     for (i, (parse, items)) in files.iter().zip(&program.files).enumerate() {
         let file = first as usize + i;
+        // The file's own view of the uses (use_scope.rs), as today's
+        // checker walks it.
+        let own = crate::use_scope::file_symbols(syms, files, i);
+        let syms = own.as_deref().unwrap_or(syms);
         let mut r = Resolver {
             syms,
             parse,
@@ -201,6 +211,7 @@ pub(crate) fn resolve_at<'a>(
             item_start: 0,
             reuse: Default::default(),
             constants: &constants,
+            unknown_at: HashSet::new(),
             out: &mut out,
         };
         for item in items {
@@ -255,19 +266,27 @@ impl<'a> Resolver<'a, '_> {
     /// D-UNKNOWN-NAME for `name` at `span`, with the declared and local
     /// names nearest in spelling, worded as nearest.rs words it.
     pub fn unknown(&mut self, name: &str, span: Span) {
-        let candidates = self.syms.defs.keys().copied().chain(self.scopes.names());
-        let nearest = crate::nearest::closest(name, candidates).join(", ");
-        if !nearest.is_empty() {
-            self.report(
-                Code::UnknownName,
-                span,
-                &[("name", name), ("nearest", &nearest)],
-            );
+        if !self.unknown_at.insert(span.start) {
             return;
         }
-        let d =
+        let candidates = self.syms.defs.keys().copied().chain(self.scopes.names());
+        let nearest = crate::nearest::closest(name, candidates).join(", ");
+        let d = if nearest.is_empty() {
             Diagnostic::from_catalog_also(Code::UnknownName, self.span(span), &[("name", name)])
-                .expect("08's second wording for D-UNKNOWN-NAME");
+                .expect("08's second wording for D-UNKNOWN-NAME")
+        } else {
+            Diagnostic::from_catalog(
+                Code::UnknownName,
+                self.span(span),
+                &[("name", name), ("nearest", &nearest)],
+            )
+            .expect("08's template for D-UNKNOWN-NAME")
+        };
+        // A name a `use` would declare, as nearest.rs ▸ report_unknown.
+        let d = match self.syms.missing_use(name) {
+            Some(line) => crate::nearest::missing_use_fix(d, self.parse, &line),
+            None => d,
+        };
         self.push(d);
     }
 }

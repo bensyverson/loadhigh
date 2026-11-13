@@ -273,12 +273,12 @@ fn rv60_map_of_no_known_tileset_agrees() {
     assert!(!c.iter().any(|x| x.starts_with("DEFECT")), "{scene}: {c:?}");
 }
 
-/// F3: `none` as a compound assignment's operand. mismatch.rs refuses
-/// `none` where it is checked against a place, but `x += none` never
-/// reaches check_mismatch in today's checker, so it checks clean; the
-/// elaborator refuses it (`expected u8 in operand of +=, found none`).
+/// F3: `none` as a compound assignment's operand. `x += none` never
+/// reached check_mismatch in today's checker, so it checked clean; both
+/// checkers refuse it now (mismatch.rs ▸ compound_none; rv60_fixes.rs
+/// holds the words), and the elaborator's `p += none` is a mismatch, no
+/// longer D-ANNOTATION-NEEDED.
 #[test]
-#[ignore = "rv60 F3: x += none is accepted today"]
 fn rv60_compound_none_is_refused_today() {
     for (decl, stmt) in [
         ("var x: u8 = 0", "x += none"),
@@ -343,13 +343,11 @@ fn rv60_ok_none_places() {
 }
 
 /// F4: a used module's name read as a value. After `use std.hw.gb.reg`,
-/// today's checker accepts `k = reg` into a `u8` (and `q(reg)`, and the
-/// same of `sound`); the elaborator records a defect ("not yet
-/// elaborated: the name reg"). Before 0affd34 the elaborator refused bare
-/// `reg` as D-TYPE-AS-VALUE (builtin_names.rs ▸ no_value, the arm the
-/// commit removed).
+/// today's checker accepted `k = reg` into a `u8` (and `q(reg)`, and the
+/// same of `sound`), and the elaborator recorded a defect ("not yet
+/// elaborated: the name reg"); both refuse it now as D-TYPE-AS-VALUE
+/// (std_modules.rs ▸ module_as_value; rv60_fixes.rs holds the words).
 #[test]
-#[ignore = "rv60 F4: a used module's name as a value is accepted today"]
 fn rv60_module_name_as_a_value_is_refused() {
     for src in [
         "use std.hw.gb.reg\nvar k: u8 = 0\nproc p() {\n  k = reg\n}\n",

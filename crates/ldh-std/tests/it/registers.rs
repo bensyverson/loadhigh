@@ -92,3 +92,25 @@ fn only_a_read_only_register_refuses_a_write() {
     assert!(Access::ReadWrite.writable());
     assert!(Access::WriteClears.writable());
 }
+
+#[test]
+fn the_five_sound_registers_that_read_back_ff_are_write_only() {
+    // Pan Docs: NR13, NR23 and NR33 (a voice's period low byte), NR31 and
+    // NR41 (a length timer's initial value) read back $FF (rulings ▸
+    // Seventieth round 3).
+    let write_only: Vec<&str> = REGISTERS
+        .iter()
+        .filter(|r| r.access == Access::WriteOnly)
+        .map(|r| r.name)
+        .collect();
+    assert_eq!(write_only, ["nr13", "nr23", "nr31", "nr33", "nr41"]);
+}
+
+#[test]
+fn only_a_write_only_register_refuses_a_read() {
+    assert!(!Access::WriteOnly.readable());
+    assert!(Access::WriteOnly.writable());
+    assert!(Access::ReadOnly.readable());
+    assert!(Access::ReadWrite.readable());
+    assert!(Access::WriteClears.readable());
+}

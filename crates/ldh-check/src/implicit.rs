@@ -219,8 +219,13 @@ impl<'a> Checker<'a, '_> {
         if matches!(want, Ty::Unknown | Ty::Unit) {
             return;
         }
-        let qualified = format!("{}.{}", want.clone().defaulted(), name.text);
+        let ty = want.clone().defaulted().to_string();
+        let qualified = format!("{ty}.{}", name.text);
         self.report_unknown(&qualified, "", name.token.start, name.token.end());
+        if let Some(d) = self.out.diags.pop() {
+            let remedy = crate::nearest::memberless_remedy(&ty, name.text);
+            self.out.diags.push(d.with_remedy(remedy));
+        }
     }
 
     /// `Q.member` where `Q` names no enum or union: D-UNKNOWN-NAME on `Q`

@@ -1,5 +1,5 @@
 //! A test's statements whose operands are tokens, not expressions (07 ▸
-//! ldh test; part 12 Revision 9T1): `seed N` takes an integer, `sav` and
+//! ldh test; part 12 Revision 31): `seed N` takes an integer, `sav` and
 //! `screen` a string, and `power_cycle` nothing. rpg.ldh's R1, R4 and R5.
 
 use super::core_elab_stmts::probe;

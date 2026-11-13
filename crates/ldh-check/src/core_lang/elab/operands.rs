@@ -292,6 +292,7 @@ impl<'a> Elab<'a, '_> {
     /// where `v` is the left operand (nothing divides by a vector).
     fn adapt(&mut self, at: &At, v: Val, partner: &ldh_ir::ast::Expr, left: bool) -> Val {
         let scales = at.scales() && !(left && at.op == SOp::Div);
+        let none = matches!(v, Val::Lit { lit: Lit::None, .. });
         let target = match &partner.ty {
             Type::Scalar(s) if *s != Scalar::Bool => Some(Type::Scalar(*s)),
             Type::Index(_, w) => Some(Type::Scalar(w.scalar())),
@@ -302,10 +303,10 @@ impl<'a> Elab<'a, '_> {
             Type::Row(_, w) => Some(Type::Scalar(w.scalar())),
             Type::V2 | Type::Dir if scales => Some(Type::PX),
             Type::Vel2 if scales => Some(Type::FX),
+            // `none` meets a vector as `x += none` an integer (rv60 F3).
+            Type::V2 | Type::Vel2 if none && !at.compares() => Some(partner.ty.clone()),
             // `none` is an optional's own value; a number its value's.
-            Type::Optional(_) if at.equality() && matches!(v, Val::Lit { lit: Lit::None, .. }) => {
-                Some(partner.ty.clone())
-            }
+            Type::Optional(_) if at.equality() && none => Some(partner.ty.clone()),
             Type::Optional(inner) if at.equality() && number(inner) => Some((**inner).clone()),
             _ => None,
         };

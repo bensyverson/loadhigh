@@ -11,8 +11,63 @@ use crate::symbols::Def;
 use crate::ty::Ty;
 
 impl<'a> Checker<'a, '_> {
-    /// `m.member` as a value, `m` the module reached by `base` (at `at`).
+    /// `m.member` as a value, `m` the module reached by `base` (at `at`): a
+    /// write-only register's read is D-REGISTER-WRITE-ONLY.
     pub fn std_value(&mut self, module: &str, at: Node<'a>, member: Name<'a>) -> Ty {
+        self.register_read(module, member.text, at);
+        self.std_member_ty(module, at, member)
+    }
+
+    /// D-REGISTER-WRITE-ONLY at `at` where member `member` of `module` is a
+    /// register ldh-std's table marks write-only (`reg.nr13`, which reads
+    /// back $FF; rulings ▸ Seventieth round 3), worded as the elaborator
+    /// words it (elab/std_names.rs ▸ write_only_read).
+    #[inline(never)]
+    fn register_read(&mut self, module: &str, member: &str, at: Node<'a>) {
+        if let Some((q, Def::Var)) = self.syms.std_member(module, member) {
+            let (start, end) = at.range();
+            self.write_only_read(q, start, end);
+        }
+    }
+
+    /// D-REGISTER-WRITE-ONLY over `start..end` where `q`, a std member's
+    /// qualified name, is a write-only register.
+    pub(crate) fn write_only_read(&mut self, q: &str, start: usize, end: usize) {
+        if let Some(ix) = ldh_std::reg::qualified(q)
+            && !ldh_std::reg::REGISTERS[ix].access.readable()
+        {
+            self.report(
+                ldh_diag::Code::RegisterWriteOnly,
+                start,
+                end,
+                &[("place", q)],
+            );
+        }
+    }
+
+    /// Place `p` read as well as written (a compound assignment's place,
+    /// an `inout` argument): a write-only register there is
+    /// D-REGISTER-WRITE-ONLY, as its read as a value is.
+    #[inline(never)]
+    pub(crate) fn register_place_read(&mut self, p: Place<'a>) {
+        let Some(base) = p.base() else { return };
+        if self.local(base.text).is_some() || self.owner_field(base.text).is_some() {
+            return;
+        }
+        match (self.syms.def(base.text), p.segments().as_slice()) {
+            (Some(Def::Module), [PlaceSeg::Field(f)]) => self.register_read(base.text, f.text, p.0),
+            (Some(Def::Imported), []) => {
+                if let Some([(_, module)]) = self.syms.imports.get(base.text).map(Vec::as_slice) {
+                    self.register_read(module, base.text, p.0);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// `m.member`'s type, `m` the module reached by `base` (at `at`), read
+    /// or written.
+    fn std_member_ty(&mut self, module: &str, at: Node<'a>, member: Name<'a>) -> Ty {
         if self.syms.std_module(module).is_none() {
             return Ty::Unknown;
         }
@@ -51,11 +106,33 @@ impl<'a> Checker<'a, '_> {
             }
             return Ty::Unknown;
         }
-        if write {
+        // A write's own read, if any (a compound assignment's, an `inout`
+        // argument's), is judged by its caller (register_place_read).
+        let t = if write {
             self.register_written(module, f.text, at);
-        }
-        let t = self.std_value(module, at, *f);
+            self.std_member_ty(module, at, *f)
+        } else {
+            self.std_value(module, at, *f)
+        };
         self.walk_segments(t, &segs[1..], text, at.range().0, write)
+    }
+
+    /// D-TYPE-AS-VALUE at `name`, a module a `use` reaches, named alone
+    /// where a value or a place stands (`k = reg`; review rv60 F4), worded
+    /// by std_modules.rs ▸ module_as_value as the elaborator words it.
+    #[inline(never)]
+    pub(crate) fn module_as_value(&mut self, name: Name<'a>) -> Ty {
+        let (message, remedy) = self.syms.module_as_value(name.text);
+        let span = self.parse.span(name.token.start, name.token.end());
+        let d = ldh_diag::Diagnostic::new(ldh_diag::Code::TypeAsValue, span, message)
+            .with_remedy(remedy);
+        let d = if self.label.is_empty() {
+            d
+        } else {
+            d.with_item(self.label.clone())
+        };
+        self.out.diags.push(d);
+        Ty::Unknown
     }
 
     /// A name `use std.m { name }` brought, written as place `at`: its
@@ -65,7 +142,7 @@ impl<'a> Checker<'a, '_> {
         if let Some([(_, module)]) = self.syms.imports.get(name.text).map(Vec::as_slice) {
             self.register_written(module, name.text, at);
         }
-        self.def_value(Def::Imported, name, at)
+        self.imported_typed(name, false)
     }
 
     /// D-BUILTIN-READONLY at `at` where member `member` of `module` is a

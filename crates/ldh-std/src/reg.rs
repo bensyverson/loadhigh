@@ -7,11 +7,14 @@
 //!
 //! Access follows Pan Docs. LY alone is read-only. A register with only
 //! some read-only bits (STAT's mode and coincidence bits, NR52's voice
-//! flags) is read-write, since a program writes its other bits. The
-//! write-only sound registers (NR13, NR23, NR33, NR31, NR41, which read
-//! back $FF) and the write-only bits of NR11, NR14, NR21, NR24, NR34 and
-//! NR44 are read-write too: the ruling gives no write-only access, and a
-//! write to them is what a program does.
+//! flags) is read-write, since a program writes its other bits. The five
+//! sound registers that read back $FF whatever was written, NR13, NR23 and
+//! NR33 (a voice's period low byte) and NR31 and NR41 (a length timer's
+//! initial value), are write-only (rulings ▸ Seventieth round 3): a read
+//! of one is D-REGISTER-WRITE-ONLY, since it could only give $FF. A
+//! register with only some write-only bits (NR11, NR14, NR21, NR24, NR34,
+//! NR44: the length bits and the trigger bit) stays read-write, since its
+//! other bits read back what was written.
 
 /// What a program may do with a register.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -22,12 +25,20 @@ pub enum Access {
     ReadOnly,
     /// Read as a byte; any write sets it to 0, whatever is written (DIV).
     WriteClears,
+    /// Written as a byte; a read gives $FF, whatever was written, so it is
+    /// D-REGISTER-WRITE-ONLY (NR13, NR23, NR33, NR31, NR41).
+    WriteOnly,
 }
 
 impl Access {
     /// Whether a program may write a register with this access.
     pub const fn writable(self) -> bool {
         !matches!(self, Access::ReadOnly)
+    }
+
+    /// Whether a program may read a register with this access.
+    pub const fn readable(self) -> bool {
+        !matches!(self, Access::WriteOnly)
     }
 }
 
@@ -49,6 +60,14 @@ const fn rw(name: &'static str, address: u16) -> Register {
     }
 }
 
+const fn wo(name: &'static str, address: u16) -> Register {
+    Register {
+        name,
+        address,
+        access: Access::WriteOnly,
+    }
+}
+
 /// Every register `std/reg.ldh` declares, in its order; an index here is
 /// ldh-ir's `RegisterIx`.
 pub const REGISTERS: [Register; 38] = [
@@ -64,18 +83,18 @@ pub const REGISTERS: [Register; 38] = [
     rw("nr10", 0xFF10),
     rw("nr11", 0xFF11),
     rw("nr12", 0xFF12),
-    rw("nr13", 0xFF13),
+    wo("nr13", 0xFF13),
     rw("nr14", 0xFF14),
     rw("nr21", 0xFF16),
     rw("nr22", 0xFF17),
-    rw("nr23", 0xFF18),
+    wo("nr23", 0xFF18),
     rw("nr24", 0xFF19),
     rw("nr30", 0xFF1A),
-    rw("nr31", 0xFF1B),
+    wo("nr31", 0xFF1B),
     rw("nr32", 0xFF1C),
-    rw("nr33", 0xFF1D),
+    wo("nr33", 0xFF1D),
     rw("nr34", 0xFF1E),
-    rw("nr41", 0xFF20),
+    wo("nr41", 0xFF20),
     rw("nr42", 0xFF21),
     rw("nr43", 0xFF22),
     rw("nr44", 0xFF23),

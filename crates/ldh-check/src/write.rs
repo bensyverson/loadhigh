@@ -18,6 +18,8 @@ impl<'a> Checker<'a, '_> {
         let mut target = self.place(place, true);
         let Some(value) = a.value() else { return };
         if let Some(op) = a.op() {
+            // `x op= v` reads `x` too.
+            self.register_place_read(place);
             self.compound_literal_target(place, &mut target);
             // `x op= v` is `x = x op v`, so the value is an operand of `op`:
             // against an integer place a literal (or `rand`) takes the
@@ -34,6 +36,13 @@ impl<'a> Checker<'a, '_> {
                 }
                 _ => self.expr(value),
             };
+            let op_text =
+                a.0.tokens()
+                    .find(|t| BinOp::of(t.kind).is_some())
+                    .map_or("", |t| t.text(a.0.source));
+            if self.compound_none((op, op_text), &target, value) {
+                return;
+            }
             let parts = [(Some(place.0), &target), (Some(value.syntax()), &v)];
             if self.optional_operand_nodes(op, &parts) {
                 return;
@@ -41,10 +50,6 @@ impl<'a> Checker<'a, '_> {
             self.compound_constant(a, op, &target, &v);
             self.compound_types(a, op, &target, &v);
             if binary::is_bitwise(op) || op == BinOp::Rem {
-                let op_text =
-                    a.0.tokens()
-                        .find(|t| BinOp::of(t.kind).is_some())
-                        .map_or("", |t| t.text(a.0.source));
                 // `x %= e` runs in `x`'s type (04 ▸ 6, compound
                 // assignment), so only a fixed-point place has no remainder.
                 let v = if op == BinOp::Rem { &Ty::Unknown } else { &v };
@@ -158,6 +163,7 @@ impl<'a> Checker<'a, '_> {
                     }
                     Ty::Kind(base.text.to_owned())
                 }
+                Def::Module if segs.is_empty() => return self.module_as_value(base),
                 Def::Module => return self.std_place(base.text, &segs, text, p.0, write),
                 Def::Imported if write => self.imported_place(base, p.0),
                 Def::Scene => {

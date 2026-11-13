@@ -354,6 +354,16 @@ impl<'a> Elab<'a, '_> {
 
     /// `code` over `origin` with a wording of its own, as today's checker
     /// words D-TYPE-AS-VALUE for `held` (builtins.rs ▸ builtin_value).
+    /// D-TYPE-AS-VALUE at `origin`: `name`, a module a `use` reaches, named
+    /// alone as a value or a place (review rv60 F4), worded as today's
+    /// checker words it (std_modules.rs ▸ module_as_value).
+    #[inline(never)]
+    pub(super) fn module_as_value(&mut self, name: &str, origin: Origin) -> Reported {
+        let (message, remedy) = self.decls.syms.module_as_value(name);
+        let d = self.custom(Code::TypeAsValue, origin, &message, &remedy);
+        self.report(d)
+    }
+
     fn custom(&self, code: Code, origin: Origin, message: &str, remedy: &str) -> Diagnostic {
         Diagnostic::new(
             code,

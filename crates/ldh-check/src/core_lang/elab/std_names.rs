@@ -31,8 +31,12 @@ impl<'a> Elab<'a, '_> {
     /// D-UNKNOWN-NAME, so it is a defect here only with no error before.
     pub(super) fn std_value(&mut self, origin: Origin, base: &Expr<'a>, f: Ident<'a>) -> Val {
         match self.std_member_of(base, f.text) {
-            // `reg.ly`: the register at its address (ldh_std::reg).
-            Some((q, Def::Var)) if let Some((r, _, ty)) = self.decls.register(q) => {
+            // `reg.ly`: the register at its address (ldh_std::reg); a
+            // write-only one reads back $FF.
+            Some((q, Def::Var)) if let Some((r, access, ty)) = self.decls.register(q) => {
+                if let Some(why) = self.write_only_read(q, access, origin) {
+                    return Val::unknown(origin, why);
+                }
                 Val::Typed(Typed {
                     ty,
                     origin,
@@ -98,6 +102,35 @@ impl<'a> Elab<'a, '_> {
     /// The qualified member `name` stands for when `use std.m { name }`
     /// brought it from an embedded module, and only one module did (two
     /// are D-AMBIGUOUS-NAME, today's checker's).
+    /// D-REGISTER-WRITE-ONLY at `origin`, a read of register `q` (`reg.nr13`)
+    /// whose access is `access`, when it is write-only (rulings ▸
+    /// Seventieth round 3; std_members.rs ▸ register_read words it alike).
+    #[inline(never)]
+    pub(super) fn write_only_read(
+        &mut self,
+        q: &str,
+        access: ldh_std::reg::Access,
+        origin: Origin,
+    ) -> Option<super::Reported> {
+        if access.readable() {
+            return None;
+        }
+        let d = self.catalog(ldh_diag::Code::RegisterWriteOnly, origin, &[("place", q)]);
+        Some(self.report(d))
+    }
+
+    /// `name`, which `use std.hw.gb.reg { name }` brought, read: the
+    /// refusal of a write-only register's read, else None.
+    #[inline(never)]
+    pub(super) fn imported_register_read(&mut self, name: &str, origin: Origin) -> Option<Val> {
+        let (q, Def::Var) = self.imported_member(name)? else {
+            return None;
+        };
+        let (_, access, _) = self.decls.register(q)?;
+        let why = self.write_only_read(q, access, origin)?;
+        Some(Val::unknown(origin, why))
+    }
+
     pub(super) fn imported_member(&self, name: &str) -> Option<(&'a str, Def)> {
         let syms = self.decls.syms;
         if syms.def(name) != Some(Def::Imported) {

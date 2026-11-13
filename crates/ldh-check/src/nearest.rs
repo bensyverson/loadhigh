@@ -20,22 +20,28 @@ impl Checker<'_, '_> {
     /// D-UNKNOWN-NAME for `name` over `start..end`, with the nearest names
     /// when `nearest` is not empty and 08's wording without them when it is
     /// (rulings ▸ Twenty-fourth round 1, open question 18).
+    /// A std module's name or a brought name another file's `use` declares
+    /// gets the `use` as its remedy and fix (use_scope.rs).
     pub fn report_unknown(&mut self, name: &str, nearest: &str, start: usize, end: usize) {
-        if !nearest.is_empty() {
-            self.report(
+        let d = if nearest.is_empty() {
+            Diagnostic::from_catalog_also(
                 Code::UnknownName,
-                start,
-                end,
+                self.parse.span(start, end),
+                &[("name", name)],
+            )
+            .expect("08's second wording for D-UNKNOWN-NAME")
+        } else {
+            Diagnostic::from_catalog(
+                Code::UnknownName,
+                self.parse.span(start, end),
                 &[("name", name), ("nearest", nearest)],
-            );
-            return;
-        }
-        let d = Diagnostic::from_catalog_also(
-            Code::UnknownName,
-            self.parse.span(start, end),
-            &[("name", name)],
-        )
-        .expect("08's second wording for D-UNKNOWN-NAME");
+            )
+            .expect("08's template for D-UNKNOWN-NAME")
+        };
+        let d = match self.syms.missing_use(name) {
+            Some(line) => missing_use_fix(d, self.parse, &line),
+            None => d,
+        };
         let d = if self.label.is_empty() {
             d
         } else {
@@ -49,6 +55,23 @@ impl Checker<'_, '_> {
         let nearest = self.nearest(name);
         self.report_unknown(name, &nearest, start, end);
     }
+}
+
+/// `d`, D-UNKNOWN-NAME in `parse`'s file for a name `line` (a `use`)
+/// declares: that `use` as its remedy, and as its fix, inserted at the
+/// file's start (rulings ▸ Seventieth round 1). Both checkers attach it.
+pub(crate) fn missing_use_fix(d: Diagnostic, parse: &ldh_syntax::Parse, line: &str) -> Diagnostic {
+    let d = d.with_remedy(crate::use_scope::missing_use_remedy(line));
+    d.with_fix(parse.span(0, 0), "", format!("{line}\n"))
+        .expect("D-UNKNOWN-NAME is fixable where a use declares the name")
+}
+
+/// D-UNKNOWN-NAME's remedy for `.member` where a value of `ty`, a known
+/// type with no members, is expected (`let x: u8 = .up`, `-facing == .up`
+/// with `-facing` a `v2`): "declare it" cannot be followed, since nothing
+/// declares a member of `ty` (review rv60 S4). Both checkers word it so.
+pub(crate) fn memberless_remedy(ty: &str, member: &str) -> String {
+    format!("{ty} has no members: write a value of {ty} in place of .{member}")
 }
 
 /// The candidates within two edits of `name`, the closest ones only, sorted.

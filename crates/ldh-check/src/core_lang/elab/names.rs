@@ -54,6 +54,15 @@ impl<'a> Elab<'a, '_> {
             let why = self.type_as_value(text, def, origin);
             return Val::unknown(origin, why);
         }
+        if res == Res::Item(Def::Imported)
+            && let Some(v) = self.imported_register_read(text, origin)
+        {
+            return v;
+        }
+        if res == Res::Item(Def::Module) {
+            let why = self.module_as_value(text, origin);
+            return Val::unknown(origin, why);
+        }
         match self.name_type(text, res) {
             Ok((name, ty)) => Val::Typed(Typed {
                 ty,
@@ -77,7 +86,7 @@ impl<'a> Elab<'a, '_> {
     /// or a defect.
     fn unresolved(&mut self, text: &str, origin: Origin) -> Val {
         let file = self.files[origin.file.0 as usize].span(0, 0).file;
-        let key = (file, origin.span.start as usize, origin.span.end as usize);
+        let key = (file, origin.span.start as usize);
         let why = if self.names.unknown.contains(&key) {
             Reported::upstream(Upstream::Resolver)
         } else {

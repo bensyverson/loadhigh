@@ -8,7 +8,7 @@
 //! fix is attached only where `as` keeps every value (08 ▸ Style guide 5).
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::ast::Expr;
+use ldh_syntax::ast::{BinOp, Expr};
 
 use crate::check::Checker;
 use crate::symbols::Def;
@@ -194,6 +194,48 @@ impl<'a> Checker<'a, '_> {
         }
         crate::shadow::judge_site(&mut self.out.diags, d);
         true
+    }
+
+    /// D-TYPE-MISMATCH at `value`, the literal `none`, as the operand of
+    /// compound assignment `op` (written `op_text`, `+=`) to a place of
+    /// type `target` that is not optional (review rv60 F3): `x op= none` is
+    /// `x = x op none`, so the operand is expected as `x`'s type, a scaled
+    /// vector's component, or a shift's unsigned count, worded as the
+    /// elaborator words the operand. True when reported.
+    #[inline(never)]
+    pub fn compound_none(
+        &mut self,
+        (op, op_text): (BinOp, &str),
+        target: &Ty,
+        value: Expr<'a>,
+    ) -> bool {
+        if !is_none(value) || matches!(target, Ty::Optional(_) | Ty::Unknown | Ty::Unit) {
+            return false;
+        }
+        if matches!(op, BinOp::Shl | BinOp::Shr) {
+            let (start, end) = value.syntax().range();
+            let place = format!("count of {op_text}");
+            let d = self.diagnostic(
+                Code::TypeMismatch,
+                start,
+                end,
+                &[
+                    ("want", "an unsigned integer"),
+                    ("place", &place),
+                    ("got", "none"),
+                    ("expr", "none"),
+                ],
+            );
+            crate::shadow::judge_site(&mut self.out.diags, d);
+            return true;
+        }
+        let scales = matches!(op, BinOp::Mul | BinOp::WrapMul | BinOp::Div);
+        let want = match target {
+            Ty::V2 if scales => Ty::Px,
+            Ty::Vel2 if scales => Ty::Fx,
+            t => t.clone(),
+        };
+        self.check_mismatch(&want, &Ty::Unknown, value, &format!("operand of {op_text}"))
     }
 
     /// `d`, for fixed-point `e` of type `got` where integer type `t` is

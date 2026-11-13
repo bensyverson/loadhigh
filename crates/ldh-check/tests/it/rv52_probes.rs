@@ -103,7 +103,9 @@ fn rv52_a_module_reached_twice_keeps_each_copys_file() {
         parse_named("a.ldh", "use std.sound\nvar x: u8 = 0\n"),
         parse_named(
             "b.ldh",
-            "use std.sequencer\nproc go() {\n  sound.stop(.wave)\n}\n",
+            // Its own `use std.sound`: a `use` reaches only its own file
+            // (rulings ▸ Seventieth round 1).
+            "use std.sequencer\nuse std.sound\nproc go() {\n  sound.stop(.wave)\n}\n",
         ),
     ];
     let c = ldh_check::check(&files);

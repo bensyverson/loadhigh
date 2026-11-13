@@ -159,6 +159,9 @@ impl<'a> Elab<'a, '_> {
             }
         }
         let _ = want;
+        if let Some(v) = self.unknown_receiver(c, base) {
+            return v;
+        }
         let Some(op) = ring_op(m.text) else {
             return self.not_callable(c, "a method call");
         };

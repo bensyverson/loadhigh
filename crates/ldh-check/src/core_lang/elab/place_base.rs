@@ -198,6 +198,8 @@ impl<'a> Elab<'a, '_> {
                     ..base(ty, Name::Global(g), guard)
                 }
             }
+            // `reg = 1`: the module itself is no place (review rv60 F4).
+            Res::Item(Def::Module) => return Err(self.module_as_value(name, p.origin)),
             // `ly` after `use std.hw.gb.reg { ly }`: the register, as
             // `reg.ly` is. Another imported `var` stays the defect below.
             Res::Item(Def::Imported)

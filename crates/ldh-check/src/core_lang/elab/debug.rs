@@ -145,7 +145,7 @@ pub(super) fn names_of(resolved: &super::super::resolve::Resolved<'_>) -> Names 
         .filter(|d| d.code == Code::UnknownName)
     {
         let s = &d.primary;
-        names.unknown.insert((s.file.clone(), s.start, s.end));
+        names.unknown.insert((s.file.clone(), s.start));
     }
     names.binders = resolved.binders.clone();
     names.temps = resolved.temps.clone();

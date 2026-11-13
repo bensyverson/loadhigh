@@ -136,7 +136,7 @@ A help code page under `crates/ldh-help/text/codes/` must also be listed in `cra
 
 ## 2026-11-11 — `ldh_check::check` drops identical diagnostics, so a test cannot see one reported twice
 
-`crates/ldh-check/src/lib.rs` sorts the diagnostics and calls `dedup()`, so a rule that reports the same diagnostic twice (say, a value typed twice) passes any test of its output. A test meant to catch double reporting passed with the guard it tested removed (leaf `MhSE3w`, `literal_locals.rs ▸ steps_keep`, now `steps_type`,'s truncate): only a diagnostic whose text differs between the two reports can show it. Prove such a guard by mutation, and expect it may be unobservable.
+`crates/ldh-check/src/lib.rs` sorts the diagnostics and calls `dedup()`, so a rule that reports the same diagnostic twice (say, a value typed twice) passes any test of its output. A test meant to catch double reporting passed with the guard it tested removed (leaf `MhSE3w`, `literal_locals.rs ▸ steps_keep`, now `steps_type`,'s truncate): only a diagnostic whose text differs between the two reports can show it. Prove such a guard by mutation, and expect it may be unobservable. The resolver's and desugarer's own diagnostics are visible undeduplicated in `core_lang::debug::elaborated(..).earlier`, so a double report there is testable (leaf `kHNYWZ`, rv60 S3: the resolver reported a compound assignment's place at the name and again at its read, which spans the whole place).
 
 ## 2026-11-11 — A `Pattern` has no words of its own
 

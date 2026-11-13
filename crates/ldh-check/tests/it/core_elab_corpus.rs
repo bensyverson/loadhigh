@@ -63,7 +63,7 @@ const KNOWN: &[(&str, &str)] = &[
     // `grid.slide`, `any(Pushable, …)`, `Level.map`: leaves Gq9lnJ and
     // NZfZoP, and sokoban types); rpg.ldh types since its `any` over an
     // array, its saves (rulings ▸ Sixty-seventh round 4 (3), (6)) and its
-    // test statements `seed` and `power_cycle` (part 12 Revision 9T1) were
+    // test statements `seed` and `power_cycle` (part 12 Revision 31) were
     // built.
     // round3-battle.ldh (`any` over an array), 05-kernel-racer.L412.ldh
     // (`sin`'s second argument, rewritten) and 05-kernel-sequencer.L115.ldh

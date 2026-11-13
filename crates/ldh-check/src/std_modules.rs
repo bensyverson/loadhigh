@@ -46,6 +46,10 @@ pub struct StdModule {
     /// Whether the module declares a `var`: reading through its name
     /// otherwise reads no state.
     pub(crate) has_state: bool,
+    /// The module's first `var` or `let` in source order, else its first
+    /// declaration, unqualified: what D-TYPE-AS-VALUE offers in place of
+    /// the module's name (`reg.div`).
+    pub(crate) first_value: &'static str,
 }
 
 impl fmt::Debug for StdModule {
@@ -95,7 +99,9 @@ fn build(m: Module, files: &'static [Parse]) -> StdModule {
         .filter_map(|n| Some((q.name(n), q.effects(program.effects.callable(n)?))))
         .collect();
     let has_state = program.symbols.defs.values().any(|d| *d == Def::Var);
+    let first_value = first_value(files);
     StdModule {
+        first_value,
         module: m,
         program,
         diagnostics,
@@ -104,6 +110,23 @@ fn build(m: Module, files: &'static [Parse]) -> StdModule {
         effects,
         has_state,
     }
+}
+
+/// The first `var` or `let` of a module's one file, else its first
+/// declaration; empty for a file that declares nothing.
+fn first_value(files: &'static [Parse]) -> &'static str {
+    use ldh_syntax::ast::ItemKind;
+    let mut items = Vec::new();
+    for p in files {
+        items.extend(p.file().items());
+    }
+    let named = |values: bool| {
+        items
+            .iter()
+            .filter(|i| !values || matches!(i.kind, ItemKind::Var | ItemKind::Const))
+            .find_map(|i| crate::symbols::declared_names(i).first().map(|n| n.text))
+    };
+    named(true).or_else(|| named(false)).unwrap_or("")
 }
 
 /// Renames a module's own items to the names a program reaches them by.
@@ -291,6 +314,23 @@ impl<'a> Symbols<'a> {
     /// The embedded std module the program reaches as `name`.
     pub fn std_module(&self, name: &str) -> Option<&'static StdModule> {
         self.modules.get(name).copied()
+    }
+
+    /// D-TYPE-AS-VALUE's wording for `name`, a module a `use` reaches,
+    /// named alone where a value or a place stands (review rv60 F4): its
+    /// message and remedy, the remedy naming the module's first value.
+    /// Both checkers word it from here.
+    pub(crate) fn module_as_value(&self, name: &str) -> (String, String) {
+        match self.std_module(name) {
+            Some(m) => (
+                format!("{name} is the module {}, not a value", m.module.path()),
+                format!("write one of its members, {name}.{}", m.first_value),
+            ),
+            None => (
+                format!("{name} is a module, not a value"),
+                format!("write one of its members, {name}.…"),
+            ),
+        }
     }
 
     /// Item `member` of the embedded std module reached as `module`: its

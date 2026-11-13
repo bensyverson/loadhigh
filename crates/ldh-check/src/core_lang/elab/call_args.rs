@@ -87,6 +87,9 @@ impl<'a> Elab<'a, '_> {
                     self.probe_ref(place, &ty, callee);
                 }
                 let place = self.place(place, Access::Write)?;
+                if let Some(why) = self.lent_register_read(&place) {
+                    return Err(why);
+                }
                 if place.ty != ty {
                     return Err(self.inout_mismatch(&ty, &place, &p.name, callee));
                 }
@@ -357,6 +360,36 @@ impl<'a> Elab<'a, '_> {
     }
 
     /// A defect for a call this leaf cannot type, after its arguments.
+    /// D-REGISTER-WRITE-ONLY where `place`, lent `inout`, is a write-only
+    /// register: the callee reads what it is lent (rulings ▸ Seventieth
+    /// round 3).
+    #[inline(never)]
+    fn lent_register_read(&mut self, place: &ldh_ir::ast::Place) -> Option<Reported> {
+        let ldh_ir::ast::PlaceBase::Name(ldh_ir::ast::Name::Register(r)) = &place.base else {
+            return None;
+        };
+        let reg = ldh_std::reg::REGISTERS.get(r.index())?;
+        let q = format!("{}.{}", ldh_std::Module::Reg.name(), reg.name);
+        self.write_only_read(&q, reg.access, place.origin)
+    }
+
+    /// `m.f(…)` whose receiver `base` is a name the resolver found nothing
+    /// for (`sound.pitch(2)` in a file without `use std.sound`): Unknown
+    /// after its D-UNKNOWN-NAME, the one report; None for any other.
+    #[inline(never)]
+    pub(super) fn unknown_receiver(&mut self, c: &Call<'a>, base: &Expr<'a>) -> Option<Val> {
+        if !matches!(base.kind, ExprKind::Name(_))
+            || self.names.by_origin.contains_key(&base.origin)
+        {
+            return None;
+        }
+        let Val::Unknown { why, .. } = self.synth(base) else {
+            return None;
+        };
+        self.drop_args(c);
+        Some(Val::unknown(c.origin, why))
+    }
+
     pub(super) fn not_callable(&mut self, c: &Call<'a>, what: &str) -> Val {
         self.drop_args(c);
         let why = self.defect(c.origin, format!("not yet elaborated: {what}"));

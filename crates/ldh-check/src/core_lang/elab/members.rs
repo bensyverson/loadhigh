@@ -422,6 +422,17 @@ impl<'a> Elab<'a, '_> {
         self.report(d)
     }
 
+    /// D-UNKNOWN-NAME for `.member` at `at` where `ty`, a known type with
+    /// no members, is expected, with the remedy today's checker gives
+    /// (nearest.rs ▸ memberless_remedy; review rv60 S4).
+    pub(super) fn memberless(&mut self, ty: &str, member: &str, at: Origin) -> Reported {
+        let name = format!("{ty}.{member}");
+        let d = self
+            .catalog_also(Code::UnknownName, at, &[("name", &name)])
+            .with_remedy(crate::nearest::memberless_remedy(ty, member));
+        self.report(d)
+    }
+
     fn no_id(&mut self, origin: Origin, d: &str) -> Val {
         let why = self.defect(origin, format!("no id for the declaration {d}"));
         Val::unknown(origin, why)

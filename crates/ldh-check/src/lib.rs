@@ -117,6 +117,7 @@ mod tuples;
 pub mod ty;
 mod typed_index;
 mod union_eq;
+mod use_scope;
 mod variant_args;
 mod vector_arith;
 mod voices;
@@ -196,11 +197,8 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
     let writes = exclusivity::program_writes(&symbols, files);
     let consts = const_values::index(files);
     let mut out = events::output_with_event_types(&symbols, files, &writes, &consts);
-    for (i, parse) in files.iter().enumerate() {
-        let mut checker = check::Checker::new(&symbols, parse, i, &mut out, &writes, &consts);
-        for item in parse.file().items() {
-            checker.item(&item);
-        }
+    for i in 0..files.len() {
+        check_file(&symbols, files, i, &mut out, (&writes, &consts));
     }
     let mut program = CheckedProgram {
         files,
@@ -229,6 +227,28 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
         diagnostics.extend(m.diagnostics.iter().cloned());
     }
     finish(program, diagnostics)
+}
+
+/// Walks file `i` of `files` against the symbols it sees: the program's,
+/// less the `use` lines only other files write (use_scope.rs). Out of
+/// line, so the file's own view of them is off `check`'s frame.
+#[inline(never)]
+fn check_file<'a>(
+    symbols: &Symbols<'a>,
+    files: &'a [Parse],
+    i: usize,
+    out: &mut check::Output,
+    (writes, consts): (
+        &std::collections::HashMap<&'a str, Vec<bool>>,
+        &const_values::ConstValues<'a>,
+    ),
+) {
+    let own = use_scope::file_symbols(symbols, files, i);
+    let syms = own.as_deref().unwrap_or(symbols);
+    let mut checker = check::Checker::new(syms, &files[i], i, out, writes, consts);
+    for item in files[i].file().items() {
+        checker.item(&item);
+    }
 }
 
 /// The checked program, its diagnostics sorted, and its typed AST. Out of

@@ -99,7 +99,7 @@ pub struct CallableSig<'a> {
 }
 
 /// Every declaration in the program.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Symbols<'a> {
     pub defs: HashMap<&'a str, Def>,
     pub globals: HashMap<&'a str, Ty>,
@@ -126,10 +126,12 @@ pub struct Symbols<'a> {
     /// whether bare `map` names one (map_types.rs).
     pub tilesets: Vec<&'a str>,
     /// The game's tilesets' kinds and maps' tilesets, from every file
-    /// (tiles.rs); boxed, off frames.
-    pub tiles: Box<crate::tiles::TileIndex<'a>>,
-    /// The game's maps, from every file (map_types.rs); boxed, off frames.
-    pub maps: Box<crate::map_types::GameMaps<'a>>,
+    /// (tiles.rs); shared, as `maps` is.
+    pub tiles: std::sync::Arc<crate::tiles::TileIndex<'a>>,
+    /// The game's maps, from every file (map_types.rs); behind a pointer,
+    /// off frames, and shared, so a file's own view of the symbols
+    /// (use_scope.rs) copies none of them.
+    pub maps: std::sync::Arc<crate::map_types::GameMaps<'a>>,
     /// Each embedded std module the program uses, by the name it is
     /// reached by; its items are in the maps above as `m.item`
     /// (std_modules.rs).
@@ -210,8 +212,8 @@ impl<'a> Symbols<'a> {
         }
         let items = kept;
         s.tile_props(files);
-        s.tiles = Box::new(crate::tiles::TileIndex::build(files));
-        s.maps = Box::new(crate::map_types::GameMaps::collect(files, &s.tiles));
+        s.tiles = std::sync::Arc::new(crate::tiles::TileIndex::build(files));
+        s.maps = std::sync::Arc::new(crate::map_types::GameMaps::collect(files, &s.tiles));
         // Sprites and tables first: any written type may name a part's
         // enum, `lead.Hat`, or a table's row, `foes.Row` (review rv26 F3);
         // neither's own facts depend on another item's.

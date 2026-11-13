@@ -132,9 +132,11 @@ pub(crate) struct Defect {
 #[derive(Default)]
 pub(crate) struct Names {
     pub by_origin: HashMap<Origin, Res>,
-    /// The spans (file, start, end) of each D-UNKNOWN-NAME the resolver
-    /// reported, which records no resolution.
-    pub unknown: HashSet<(String, usize, usize)>,
+    /// Where (file, start) each D-UNKNOWN-NAME the resolver reported
+    /// starts, which records no resolution. By start alone: the resolver
+    /// reports a name once, where a compound assignment's read of its place
+    /// spans the whole place (resolve/mod.rs ▸ unknown_at).
+    pub unknown: HashSet<(String, usize)>,
     /// The resolver's binder slots, hidden locals' slots and slots used
     /// per item (resolve/mod.rs ▸ Resolved).
     pub binders: HashMap<(u32, u32, u32), Slot>,
