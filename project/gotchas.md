@@ -140,7 +140,7 @@ A help code page under `crates/ldh-help/text/codes/` must also be listed in `cra
 
 ## 2026-11-11 — A `Pattern` has no words of its own
 
-In ldh-syntax, a `let`/`for` pattern's name is in a `Path` child, so `pattern.0.words()` is empty and reads as "no binder": `for k in ms` looked like a destructuring pattern to the interpreter. Read a binder with `Pattern::shape()` (`PatternShape::Path { path, subs: None }`), as `crates/ldh-interp/src/arith.rs` ▸ `binder` does.
+In ldh-syntax, a `let`/`for` pattern's name is in a `Path` child, so `pattern.0.words()` is empty and reads as "no binder": `for k in ms` looked like a destructuring pattern to the interpreter's old CST walk. Read a binder with `Pattern::shape()` (`PatternShape::Path { path, subs: None }`, `crates/ldh-syntax/src/ast/forms.rs`).
 
 ## 2026-11-11 — optional_flow.rs ▸ `visit` is on a deep recursion too
 
