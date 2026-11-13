@@ -65,11 +65,13 @@ fn unknown_name_has_a_wording_with_no_nearest_clause() {
 
 #[test]
 fn a_code_with_no_second_template_refuses_one() {
-    assert_eq!(Code::Narrowing.also_template(), None);
+    // D-NARROWING was this example until it took the compound wording
+    // (rulings ▸ Sixty-seventh round 2).
+    assert_eq!(Code::NegateUnsigned.also_template(), None);
     assert!(matches!(
-        Diagnostic::from_catalog_also(Code::Narrowing, at(), &[]),
+        Diagnostic::from_catalog_also(Code::NegateUnsigned, at(), &[]),
         Err(TemplateError::NoSecondTemplate {
-            code: Code::Narrowing
+            code: Code::NegateUnsigned
         })
     ));
 }

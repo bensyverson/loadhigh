@@ -59,10 +59,14 @@ Each row is a candidate leaf. Sizes: **S** is under a day for one agent with tes
 
 *Recommendation: (a).* Rulings ▸ Fifty-fourth round 1 and part 12 ▸ Origins say an origin supplies the span and the words, never the rule. The reader still gets today's message and fix.
 
+> **Ruled and built (2026-11-13, rulings ▸ Sixty-seventh round 2; leaf `D79VGY`):** (a). Both checkers report D-NARROWING for `f += p` and D-TYPE-MISMATCH for `vel += pos` in the compound wording (08 and 04 §6 ▸ Revision 110), and the elaborator's compound D-MIXED-TYPES remedies convert the right side as today's do (`n -= w as u8 (interpreter-checked)`, `n += round(f) as u8, or …`). Family C1's tests pass with and without the feature (crates/ldh-check/tests/it/compound_core_code.rs).
+
 **D2. Is unary minus on a vector legal?** In `ldh-interp rv35`, `vel = -vel` (a `vel2`) runs today, and today's checker accepts it. The elaborator refuses it: "expected a number in operand of -, found vel2". 04 §6 gives unary `-` no vector row, and no ruling names it.
 
 - (a) **Legal, componentwise.** Add a row to 04 §6: `-v` is `(-v.x, -v.y)` in the vector's type, checked like `-` on each component. Then the elaborator's `operands_unary.rs` accepts it.
 - (b) **Refused.** The remedy writes `vel * -1` or `(0, 0) - vel`.
+
+> **Ruled and built (2026-11-13, rulings ▸ Sixty-seventh round 3; leaf `D79VGY`):** (a); 04 §6 ▸ Revision 111 adds the row, and the elaborator types `-v` as `v`'s vector type. `ldh-interp rv35::wrapping_saturating_extremes_ranges_vectors_and_fixed_point` passes under the feature. The other `rv35` test failing there, `a_compound_literal_through_a_let_…`, is family B6, not D2.
 
 *Recommendation: (a).* It is the bounce idiom, both executors already do it, and 04 §6 defines `-` componentwise for two vectors.
 

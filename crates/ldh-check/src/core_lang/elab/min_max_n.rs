@@ -6,13 +6,15 @@
 //! (operands_report.rs ▸ mixed_args, as one_type_args.rs words it). Where
 //! they meet, every argument is checked against their one type, so a
 //! literal adapts to it. Two arguments go through `operands`
-//! (builtin_calls.rs ▸ min_max).
+//! (builtin_calls.rs ▸ min_max), except a `clamp`'s, whose three meet
+//! first as these do, so its refusal names and casts the `clamp` written.
 
-use ldh_ir::ast::{Builtin, Expr as Typed, Origin, Type};
+use ldh_ir::ast::{Builtin, Expr as Typed, Origin, Sugar, Type};
 use ldh_tables::{BinOp, Scalar, one_type};
 
-use super::super::tree::Expr;
+use super::super::tree::{Expr, ExprKind};
 use super::builtin_calls::{builtin_word, typed_call};
+use super::call_args::written_value;
 use super::operands_pair::as_integer;
 use super::{Elab, Lit, Site, Val, Want};
 
@@ -64,6 +66,68 @@ impl<'a> Elab<'a, '_> {
         } else {
             self.poisoned_parts(origin, &fitted)
         }
+    }
+
+    /// `clamp(v, lo, hi)`, which the desugarer made `min(max(v, lo), hi)`
+    /// (`origin` the `min`, `inner` the `max`, both with the clamp's sugar):
+    /// its three typed arguments meet as `min` of three does, so where they
+    /// are not one type D-MIXED-TYPES names the `clamp` written and its
+    /// remedy casts every argument of it (one_type_args.rs), not of the
+    /// `min` or `max` it became. None for any other `min`.
+    pub(super) fn clamp_whole(
+        &mut self,
+        origin: Origin,
+        b: Builtin,
+        inner: &Expr<'a>,
+        hi: &Expr<'a>,
+    ) -> Option<Val> {
+        let clamp = Some(Sugar::Clamp);
+        if b != Builtin::Min || origin.sugar != clamp || inner.origin.sugar != clamp {
+            return None;
+        }
+        let ExprKind::Call(c) = &inner.kind else {
+            return None;
+        };
+        let args: Vec<&Expr<'a>> = c.args.iter().filter_map(written_value).collect();
+        let [v, lo] = args.as_slice() else {
+            return None;
+        };
+        let v = self.synth(v);
+        let lo = self.synth_beside(lo, &v);
+        let partner = if matches!(v, Val::Typed(_)) { &v } else { &lo };
+        let hi = self.synth_beside(hi, partner);
+        let vals = [v, lo, hi].map(|v| match v {
+            Val::Typed(e) => Val::Typed(as_integer(e)),
+            v => v,
+        });
+        if let Some(why) = self.clamp_mixed(origin, &vals) {
+            return Some(Val::unknown(origin, why));
+        }
+        let [v, lo, hi] = vals;
+        let max = self.min_max_of(c.origin, Builtin::Max, v, lo);
+        self.record(inner.origin, &max.work());
+        Some(self.min_max_of(origin, Builtin::Min, max, hi))
+    }
+
+    /// D-MIXED-TYPES at clamp `origin` where two of its typed number
+    /// arguments `vals` do not meet, met left to right.
+    fn clamp_mixed(&mut self, origin: Origin, vals: &[Val]) -> Option<super::Reported> {
+        let mut acc: Option<(&Typed, Scalar)> = None;
+        for v in vals {
+            let Val::Typed(e) = v else { continue };
+            let Type::Scalar(s) = e.ty else { return None };
+            if s == Scalar::Bool {
+                return None;
+            }
+            acc = match acc {
+                None => Some((e, s)),
+                Some((first, a)) => match one_type::common(BinOp::Add, a, s) {
+                    Ok(t) => Some((first, t)),
+                    Err(_) => return Some(self.mixed_args(origin, "clamp", vals, (first, e))),
+                },
+            };
+        }
+        None
     }
 
     /// The typed arguments' one number type, met left to right; Err after

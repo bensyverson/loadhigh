@@ -32,6 +32,7 @@ mod call_args;
 mod calls;
 mod casts;
 mod chains;
+mod compound_report;
 mod constructs;
 mod contextual;
 pub(crate) mod debug;

@@ -165,11 +165,15 @@ catalog! {
     Narrowing = "D-NARROWING", Never,
         "assigning {from} ({expr}) to {to} {what} {field} loses bits",
         "write as {to} (interpreter-checked) or as! {to} (wraps); clamp first if it may be out of range: {clamp} as {to}",
-        [("from", "u16"), ("expr", "total"), ("to", "u8"), ("what", "field"), ("field", "hp"), ("clamp", "min(total, 255)")];
+        [("from", "u16"), ("expr", "total"), ("to", "u8"), ("what", "field"), ("field", "hp"), ("clamp", "min(total, 255)")],
+        also "{expr} gives {got}, and {place} is {article} {want}",
+        [("expr", "vel.x += pos.x"), ("got", "px"), ("place", "vel.x"), ("article", "an"), ("want", "fx"), ("to", "fx"), ("clamp", "clamp(vel.x + pos.x, -128, 127.99609375)")];
     TypeMismatch = "D-TYPE-MISMATCH", Sometimes,
         "expected {want} in {place}, found {got} ({expr})",
         "convert it (as), or change the declaration",
-        [("want", "u8"), ("place", "field hp"), ("got", "bool"), ("expr", "alive")];
+        [("want", "u8"), ("place", "field hp"), ("got", "bool"), ("expr", "alive")],
+        also "{expr} gives {got}, and {place} is {article} {want}",
+        [("expr", "vel += pos"), ("got", "v2"), ("place", "vel"), ("article", "a"), ("want", "vel2")];
     NoResult = "D-NO-RESULT", Never,
         "{call} has no result, so it is no value",
         "call it as a statement",
@@ -199,9 +203,7 @@ catalog! {
     MixedTypes = "D-MIXED-TYPES", Never,
         "{expr} mixes {a_ty} {a} with {b_ty} {b}; two numbers that meet are one type",
         "write {fix}",
-        [("expr", "hp - d"), ("a_ty", "u8"), ("a", "hp"), ("b_ty", "i8"), ("b", "d"), ("fix", "(hp as i16) - (d as i16)")],
-        also "{expr} gives {got}, and {place} is {article} {want}",
-        [("expr", "vel.x += pos.x"), ("got", "px"), ("place", "vel.x"), ("article", "an"), ("want", "fx"), ("fix", "vel.x += pos.x as fx (interpreter-checked)")];
+        [("expr", "hp - d"), ("a_ty", "u8"), ("a", "hp"), ("b_ty", "i8"), ("b", "d"), ("fix", "(hp as i16) - (d as i16)")];
     MatchNotExhaustive = "D-MATCH-NOT-EXHAUSTIVE", Always,
         "match on {ty} misses {missing}",
         "add the arms (fix inserts them with empty bodies)",

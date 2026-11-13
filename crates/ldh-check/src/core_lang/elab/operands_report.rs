@@ -16,7 +16,9 @@ use crate::mixed_types::casts;
 impl<'a> Elab<'a, '_> {
     /// D-MIXED-TYPES at `at`, whose operands `l` and `r` are two numeric
     /// types (or a vector and a scalar) that do not meet; the remedy
-    /// writes the cast that loses nothing, on a compound operand's leaves.
+    /// writes the cast that loses nothing, on a compound operand's leaves;
+    /// a compound assignment's converts its right side
+    /// (compound_report.rs).
     pub(super) fn mixed_types(&mut self, at: &At, l: &Typed, r: &Typed) -> Reported {
         let (a, b) = (self.decls.old(&shown(l)), self.decls.old(&shown(r)));
         let c = casts(&a, &b);
@@ -25,12 +27,14 @@ impl<'a> Elab<'a, '_> {
             self.side_text(l, c.a.as_deref(), lossless),
             self.side_text(r, c.b.as_deref(), lossless),
         );
-        let fix = if at.form == Form::Call {
-            format!("{}({ls}, {rs}){}", at.text, c.note)
+        let (fix, whole_remedy) = if super::compound_report::is_compound(at.whole) {
+            self.compound_mixed_fix(at, l, r)
+        } else if at.form == Form::Call {
+            (format!("{}({ls}, {rs}){}", at.text, c.note), None)
         } else if at.range() {
-            format!("{ls}{}{rs}{}", at.text, c.note)
+            (format!("{ls}{}{rs}{}", at.text, c.note), None)
         } else {
-            format!("{ls} {} {rs}{}", at.text, c.note)
+            (format!("{ls} {} {rs}{}", at.text, c.note), None)
         };
         let (expr, lt, rt) = (
             self.text(at.whole),
@@ -49,6 +53,10 @@ impl<'a> Elab<'a, '_> {
                 ("fix", &fix),
             ],
         );
+        let d = match whole_remedy {
+            Some(r) => d.with_remedy(r),
+            None => d,
+        };
         self.report(d)
     }
 
@@ -160,7 +168,7 @@ impl<'a> Elab<'a, '_> {
 
     /// `e` cast whole to `to`, parenthesized where it is an operation not
     /// written in parentheses.
-    fn cast_whole(&self, e: &Typed, to: &str) -> String {
+    pub(super) fn cast_whole(&self, e: &Typed, to: &str) -> String {
         let written = self.parenthesized_origin(e.origin);
         if written != e.origin {
             return format!("({} as {to})", self.text(written));
@@ -182,7 +190,7 @@ impl<'a> Elab<'a, '_> {
     /// value the widening does not change (mixed_types.rs ▸ leaves): `+`,
     /// `-`, `*`, `&`, `|`, `^`, `/` and `%` into an integer, and unary
     /// minus. A literal adapts and is written as it stands.
-    fn leaves(&self, e: &Typed, to: &str, depth: usize) -> String {
+    pub(super) fn leaves(&self, e: &Typed, to: &str, depth: usize) -> String {
         const LEAF_DEPTH: usize = 32;
         if depth >= LEAF_DEPTH {
             return self.cast_whole(e, to);

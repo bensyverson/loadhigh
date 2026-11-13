@@ -262,14 +262,16 @@ fn a_compound_assignment_of_another_integer_type_is_mixed() {
 }
 
 #[test]
-fn a_compound_assignment_whose_result_is_not_the_places_type_is_mixed() {
+fn a_compound_assignment_whose_result_is_not_the_places_type_is_the_core_forms_code() {
+    // `f += p` is `f = f + p`, so its code is the core form's at the store
+    // (rulings ▸ Sixty-seventh round 2); it was D-MIXED-TYPES.
     one(
         "  f += p\n",
-        "D-MIXED-TYPES: f += p gives px, and f is an fx | write f += p as fx (interpreter-checked)",
+        "D-NARROWING: f += p gives px, and f is an fx | write f += p as fx (interpreter-checked)",
     );
     one(
         "  vel += pos\n",
-        "D-MIXED-TYPES: vel += pos gives v2, and vel is a vel2 | add a vel2 to vel, or make vel a v2",
+        "D-TYPE-MISMATCH: vel += pos gives v2, and vel is a vel2 | add a vel2 to vel, or make vel a v2",
     );
 }
 

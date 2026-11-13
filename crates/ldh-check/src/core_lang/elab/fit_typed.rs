@@ -68,6 +68,13 @@ impl<'a> Elab<'a, '_> {
         if e.ty == *t {
             return Val::Typed(e);
         }
+        // A compound assignment's result reports the core form's code in
+        // its own wording (rulings ▸ Sixty-seventh round 2).
+        if super::compound_report::is_compound(e.origin)
+            && let Some(v) = self.compound_store(&e, t, site)
+        {
+            return v;
+        }
         let got = e.ty.clone();
         match (&got, t) {
             (Type::Index(..) | Type::Row(..), Type::Scalar(s)) if s.integer() => {

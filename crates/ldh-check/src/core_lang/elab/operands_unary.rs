@@ -1,6 +1,7 @@
 //! `operands(op, e)`: the unary operators (part 12 ▸ Typing, judge 2;
-//! 04 §6). `-` keeps a signed integer's or fixed point's type, and an
-//! unsigned one is D-NEGATE-UNSIGNED; `~` keeps an integer's type, and on a
+//! 04 §6). `-` keeps a signed integer's or fixed point's type, negates a
+//! `v2` or `vel2` componentwise, and an unsigned integer is
+//! D-NEGATE-UNSIGNED; `~` keeps an integer's type, and on a
 //! literal waits for its context (Lit::Not); `!` takes a `bool`. On a
 //! literal `-` and `~` are exact.
 
@@ -101,7 +102,9 @@ impl<'a> Elab<'a, '_> {
                         let why = self.negate_unsigned(whole, &e, s);
                         Val::unknown(whole, why)
                     }
-                    Type::Scalar(s) if s != Scalar::Bool => {
+                    // A vector negates componentwise (rulings ▸
+                    // Sixty-seventh round 3): `vel = -vel` bounces.
+                    Type::Scalar(_) | Type::V2 | Type::Vel2 if e.ty != Type::BOOL => {
                         let ty = e.ty.clone();
                         Val::Typed(unary_node(whole, UnaryOp::Neg, ty, e))
                     }

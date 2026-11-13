@@ -249,9 +249,11 @@ impl<'a> Checker<'a, '_> {
     /// `x op= e`, exactly `x = x op e` (rulings ▸ Fifty-second round 4
     /// (7)): D-MIXED-TYPES where `x`'s type `target` and `e`'s `v` do not
     /// meet, remedy `e` cast to the place's type (interpreter-checked where
-    /// that may not hold it, `x -= n as u8`); and, in its second wording,
-    /// where they meet in another type than the place's (`f += p` is a
-    /// `px`, `f` an `fx`). A literal the place's type does not hold is
+    /// that may not hold it, `x -= n as u8`). Where they meet in another
+    /// type than the place's (`f += p` is a `px`, `f` an `fx`), the core
+    /// form's code at the store, D-NARROWING or D-TYPE-MISMATCH for a
+    /// vector, in the compound wording (rulings ▸ Sixty-seventh round 2).
+    /// A literal the place's type does not hold is
     /// D-LITERAL-RANGE, and a vector beside a scalar under `+` or `-`
     /// D-TYPE-MISMATCH, as in `x op e`.
     ///
@@ -405,20 +407,25 @@ impl<'a> Checker<'a, '_> {
                 } else {
                     format!("write {p} {op_text} {} (interpreter-checked)", whole(&want))
                 };
-                let d = self
-                    .also_diagnostic(
-                        Code::MixedTypes,
-                        a.0,
-                        &[
-                            ("expr", stmt),
-                            ("got", &got_s),
-                            ("place", p),
-                            ("article", article),
-                            ("want", &want),
-                            ("fix", ""),
-                        ],
-                    )
-                    .with_remedy(remedy);
+                // The core form's code at the store, `f = f + p`'s
+                // (rulings ▸ Sixty-seventh round 2): a `v2` into a `vel2` is
+                // D-TYPE-MISMATCH, a `px` into an `fx` D-NARROWING; the
+                // compound gives only the wording and the remedy.
+                let mut args = vec![
+                    ("expr", stmt),
+                    ("got", got_s.as_str()),
+                    ("place", p),
+                    ("article", article),
+                    ("want", want.as_str()),
+                ];
+                let code = if crate::ty::scaled(&got) {
+                    Code::TypeMismatch
+                } else {
+                    // D-NARROWING's remedy has holes; this one replaces it.
+                    args.extend([("to", want.as_str()), ("clamp", "")]);
+                    Code::Narrowing
+                };
+                let d = self.also_diagnostic(code, a.0, &args).with_remedy(remedy);
                 crate::shadow::judge_site(&mut self.out.diags, d);
             }
             // A literal the place's type does not hold (review rv34 F3:

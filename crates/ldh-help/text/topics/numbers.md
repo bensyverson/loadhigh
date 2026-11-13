@@ -13,6 +13,7 @@ and the remedy writes the cast; nothing widens on its own.
   an integer with fx, px   refused: (n as fx) * speed, pos.x += vx as px
   fx with px               px:  pos.x + vel.x
   v2 + vel2                v2:  pos += vel, each part on its own
+  -v2, -vel2               the same type, each part negated: vel = -vel
   v2 * s, v2 / s, Dir * s  v2:  s a literal, fx or px; d * (n as px)
 
 An integer + - or * whose result does not fit its type stops the game in

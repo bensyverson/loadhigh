@@ -142,8 +142,10 @@ fn f3_a_v2_into_a_vel2_place_is_refused_in_plain_assignment_as_in_compound() {
 
 #[test]
 fn f3_pins_the_compound_forms_that_are_refused_and_the_widening_that_is_legal() {
+    // A v2 stored into a vel2 is the core form's D-TYPE-MISMATCH (rulings ▸
+    // Sixty-seventh round 2); these were D-MIXED-TYPES.
     for body in ["  vel += pos\n", "  vel *= p\n", "  vel /= p\n"] {
-        assert_eq!(codes(body), ["D-MIXED-TYPES"], "{body}");
+        assert_eq!(codes(body), ["D-TYPE-MISMATCH"], "{body}");
     }
     for body in ["  pos = vel\n", "  pos += vel\n", "  pos = pos + vel\n"] {
         assert_eq!(codes(body), Vec::<&str>::new(), "{body}");
@@ -178,7 +180,7 @@ fn f4_pins_dir_under_times_and_the_vector_with_scalar_rule() {
     assert_eq!(codes("  let a: bool = d * 2\n"), ["D-TYPE-MISMATCH"]);
     assert_eq!(codes("  let a: bool = pos + vel\n"), ["D-TYPE-MISMATCH"]);
     assert_eq!(codes("  let a = pos + 1\n"), ["D-TYPE-MISMATCH"]);
-    assert_eq!(codes("  vel += pos\n"), ["D-MIXED-TYPES"]);
+    assert_eq!(codes("  vel += pos\n"), ["D-TYPE-MISMATCH"]);
 }
 
 // ---- F5: the compound remedy casts a compound operand whole ------------------
