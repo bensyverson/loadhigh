@@ -32,7 +32,7 @@ fn component(want: &Ty) -> Option<Ty> {
 }
 
 /// The tuple `e` is, inside any parentheses.
-fn whole_tuple(e: Expr<'_>) -> Option<TupleExpr<'_>> {
+pub(crate) fn whole_tuple(e: Expr<'_>) -> Option<TupleExpr<'_>> {
     let mut e = e;
     loop {
         match e {
@@ -215,5 +215,37 @@ impl<'a> Checker<'a, '_> {
             &[("name", b.text), ("why", &why), ("example", &example)],
         );
         true
+    }
+
+    /// D-ANNOTATION-NEEDED at each value of an `emit` of `event` (its
+    /// arguments `args`) that is a pair, inside any parentheses, where no
+    /// `emit` of the event types that value: nothing says whether it is a
+    /// `v2` or a `vel2`, as the elaborator says it (elab/constructs.rs ▸
+    /// tuple; review rv66c F3). Before, the pair read as Unknown, which
+    /// agreed with anything, so the handler's binder went unjudged. A pair
+    /// that names a pool is D-POOL-TYPE-PLACE instead (pool_param.rs ▸
+    /// pool_emitted). A pair inside the pair is not reported again.
+    #[inline(never)]
+    pub(crate) fn untyped_pairs_emitted(&mut self, event: &str, args: &[ldh_syntax::ast::Arg<'a>]) {
+        for (i, a) in args.iter().enumerate() {
+            let Some(e) = a.value() else { continue };
+            let Some(t) = whole_tuple(e) else { continue };
+            if self.event_binder_type(event, i).is_known() || !self.pair_pools(e).is_empty() {
+                continue;
+            }
+            let text = t.0.text();
+            let example = format!("let p: v2 = {text}");
+            let (start, end) = t.0.range();
+            self.report(
+                Code::AnnotationNeeded,
+                start,
+                end,
+                &[
+                    ("name", text),
+                    ("why", "nothing here expects a type"),
+                    ("example", &example),
+                ],
+            );
+        }
     }
 }

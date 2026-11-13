@@ -15,9 +15,12 @@
 //! or 16 stacked); a kind with no sprite shows none. A single kind has one
 //! slot; a pool sized by anything but a literal or a top-level `let` of
 //! one is not counted, so a warning can be missed there, as W-PARTS-SHARED
-//! misses it.
+//! misses it. A pool counts in a scene only where the scene can spawn into
+//! it (parts_shared.rs ▸ Facts::pools): a scene starts with its pools
+//! empty (04 §3, phase 5; 04 §7, Revision 141), so another scene's pool of
+//! a kept kind takes no room in this one's keep.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::TokenKind;
@@ -90,8 +93,15 @@ impl<'a> Decls<'a> {
 
     /// Kind `kind`'s objects at once and their terms (`Boss 8`, `pool
     /// guards 18 × 2`): its sprite's objects in each of its slots, a pool's
-    /// counted where its size is known. None for a kind that shows none.
-    fn count(&self, kind: &str, single: bool) -> Option<(u64, Vec<String>)> {
+    /// counted where its size is known and it is among `pools`, those that
+    /// can hold members in the scene (parts_shared.rs ▸ Facts::pools). None
+    /// for a kind that shows none.
+    fn count(
+        &self,
+        kind: &str,
+        single: bool,
+        pools: &BTreeSet<&str>,
+    ) -> Option<(u64, Vec<String>)> {
         let per = *self.objects.get(self.facts.sprite_of(kind)?)?;
         if per == 0 {
             return None;
@@ -101,7 +111,8 @@ impl<'a> Decls<'a> {
         }
         let mut total = 0;
         let mut terms = Vec::new();
-        for (pool, _) in self.pools.iter().filter(|(_, k)| *k == kind) {
+        let here = |(p, k): &&(&str, &str)| *k == kind && pools.contains(p);
+        for (pool, _) in self.pools.iter().filter(here) {
             let Some(cap) = self.facts.pool_size(pool) else {
                 continue;
             };
@@ -111,9 +122,15 @@ impl<'a> Decls<'a> {
         (!terms.is_empty()).then_some((total, terms))
     }
 
-    /// The sum of `kinds`' objects and its terms, each kind once, in the
-    /// order given.
-    fn sum(&self, program: &CheckedProgram<'a>, kinds: &[&'a str]) -> (u64, String) {
+    /// The sum of `kinds`' objects in a scene whose pools that can hold
+    /// members are `pools`, and its terms, each kind once, in the order
+    /// given.
+    fn sum(
+        &self,
+        program: &CheckedProgram<'a>,
+        kinds: &[&'a str],
+        pools: &BTreeSet<&str>,
+    ) -> (u64, String) {
         let mut total = 0;
         let mut terms = Vec::new();
         let mut seen = Vec::new();
@@ -127,7 +144,7 @@ impl<'a> Decls<'a> {
                 .kinds
                 .get(kind)
                 .is_none_or(|k| k.pool.is_none());
-            if let Some((n, t)) = self.count(kind, single) {
+            if let Some((n, t)) = self.count(kind, single, pools) {
                 total += n;
                 terms.extend(t);
             }
@@ -165,6 +182,7 @@ fn scene_sprites<'a>(
             .with_item(label.clone())
     };
     let mut out = Vec::new();
+    let pools = decls.facts.pools(scene);
     // A second line is D-SETTING-TWICE (voices.rs); the first rules.
     let Some(cycle) = scene.sprites_setting() else {
         let mut shown: Vec<&str> = decls
@@ -173,7 +191,7 @@ fn scene_sprites<'a>(
             .into_iter()
             .collect();
         shown.sort_by_key(|k| decls.kinds.iter().position(|d| d == k));
-        let (count, sum) = decls.sum(program, &shown);
+        let (count, sum) = decls.sum(program, &shown, &pools);
         if count > TABLE {
             let (start, end) = (name.token.start, name.token.end());
             let n = count.to_string();
@@ -196,7 +214,7 @@ fn scene_sprites<'a>(
         let near = closest(k.text, decls.kinds.iter().copied()).join(", ");
         out.push(crate::raster::unknown(k.text, &near, span).with_item(label.clone()));
     }
-    let (count, sum) = decls.sum(program, &kept);
+    let (count, sum) = decls.sum(program, &kept, &pools);
     let (start, end) = cycle.0.range();
     let code = match count {
         n if n > TABLE => Some(Code::CycleKeepOver),

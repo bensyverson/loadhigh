@@ -326,6 +326,7 @@ impl<'a> Checker<'a, '_> {
             return;
         }
         self.pool_emitted(event.text, &args, &vals);
+        self.untyped_pairs_emitted(event.text, &args);
         let line = self.parse.span(start, end).line;
         let mut sig = self.out.emits.remove(event.text);
         let refusal = self.admit(&mut sig, &vals, line);

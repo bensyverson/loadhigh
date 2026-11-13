@@ -420,12 +420,7 @@ impl<'a> Elab<'a, '_> {
         }
         let id = self.event_id(event.text);
         if let Some(why) = self.emit_count(at, event, args.len()) {
-            // The values are still judged for their own errors, as today's
-            // checker types them before it compares the count (review
-            // rv49 F3).
-            for e in args.iter().filter_map(super::call_args::written_value) {
-                self.judged_alone(e);
-            }
+            self.emit_values_alone(event.text, args);
             return Err(why);
         }
         let values = self.emit_values(at, event.text, args)?;

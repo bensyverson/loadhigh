@@ -4,7 +4,9 @@
 //! sprite over the table's 40 is D-CYCLE-KEEP-OVER and over a line's 10
 //! W-CYCLE-KEEP-LINE, and a scene with no cycle whose capacities can exceed
 //! the table is W-OAM-OVERSUBSCRIBED. Declaration checks, so today's
-//! checker's alone (src/shadow.rs).
+//! checker's alone (src/shadow.rs). A pool counts in a scene only where the
+//! scene can spawn into it (04 §7, Revision 141), so each body that keeps a
+//! pooled kind spawns into its pool.
 
 fn parse(src: &str) -> [ldh_syntax::Parse; 1] {
     let p = ldh_syntax::check("t.ldh", src);
@@ -79,7 +81,9 @@ fn a_kept_pool_or_sprite_is_no_kind() {
 fn kept_kinds_over_the_table_are_refused() {
     // 08's own example: Boss 8 + pool guards 18 × 2 = 44.
     assert_eq!(
-        today(&scene("  sprites cycle keep Boss, Guard")),
+        today(&scene(
+            "  sprites cycle keep Boss, Guard\n  spawn Guard() in guards else { return }"
+        )),
         [
             "D-CYCLE-KEEP-OVER [sprites cycle keep Boss, Guard] scene Stage keeps 44 objects (Boss 8, pool guards 18 × 2); the object table holds 40 | keep fewer kinds, or shrink a kept pool"
         ]
@@ -109,7 +113,9 @@ fn kept_kinds_a_line_holds_are_clean() {
 #[test]
 fn a_tall_sprite_counts_each_row_of_objects() {
     // 8x24 is two objects stacked: pool posts 3 × 2 = 6, plus Boss 8.
-    let d = today(&scene("  sprites cycle keep Post, Boss"));
+    let d = today(&scene(
+        "  sprites cycle keep Post, Boss\n  spawn Post() in posts else { return }",
+    ));
     assert_eq!(d.len(), 1, "{d:?}");
     assert!(
         d[0].starts_with("W-CYCLE-KEEP-LINE [sprites cycle keep Post, Boss] scene Stage keeps 14 objects (pool posts 3 × 2, Boss 8)"),
@@ -204,7 +210,9 @@ fn an_actor_exactly_filling_the_room_left_is_clean() {
     // Boss and Wider are declared but the scene cannot hold them, so
     // neither is judged.
     assert_eq!(
-        today(&big("  sprites cycle keep Guard\n  spawn Wide()")),
+        today(&big(
+            "  sprites cycle keep Guard\n  spawn Guard() in guards else { return }\n  spawn Wide()"
+        )),
         [KEEP_LINE]
     );
 }
@@ -215,7 +223,7 @@ fn an_actor_one_object_over_the_room_left_can_never_be_drawn() {
     // is what leaves too little room, and the kind may fit elsewhere.
     assert_eq!(
         today(&big(
-            "  sprites cycle keep Guard\n  spawn Wider() in wides else { return }"
+            "  sprites cycle keep Guard\n  spawn Guard() in guards else { return }\n  spawn Wider() in wides else { return }"
         )),
         [
             KEEP_LINE.to_string(),
@@ -227,7 +235,7 @@ fn an_actor_one_object_over_the_room_left_can_never_be_drawn() {
 #[test]
 fn each_kind_is_reported_once_per_scene_in_declaration_order() {
     let src = big(
-        "  sprites cycle keep Guard\n  spawn Boss()\n  spawn Wider() in wides else { return }\n  spawn Wider() in wides else { return }",
+        "  sprites cycle keep Guard\n  spawn Guard() in guards else { return }\n  spawn Boss()\n  spawn Wider() in wides else { return }\n  spawn Wider() in wides else { return }",
     );
     assert_eq!(
         today(&src),
@@ -241,9 +249,9 @@ fn each_kind_is_reported_once_per_scene_in_declaration_order() {
 
 #[test]
 fn each_scene_is_judged_on_its_own_keep() {
-    let src = big("  sprites cycle keep Guard\n  spawn Boss()").replace(
+    let src = big("  sprites cycle keep Guard\n  spawn Guard() in guards else { return }\n  spawn Boss()").replace(
         "start Stage\n",
-        "scene Hall {\n  sprites cycle keep Guard\n  spawn Boss()\n}\nscene Yard {\n  sprites cycle keep Ship\n  spawn Boss()\n}\nstart Stage\n",
+        "scene Hall {\n  sprites cycle keep Guard\n  spawn Guard() in guards else { return }\n  spawn Boss()\n}\nscene Yard {\n  sprites cycle keep Ship\n  spawn Boss()\n}\nstart Stage\n",
     );
     let d = today(&src);
     let hall = KEEP_LINE.replace("scene Stage", "scene Hall");
@@ -262,7 +270,7 @@ fn each_scene_is_judged_on_its_own_keep() {
 fn a_kind_with_no_sprite_is_never_too_big() {
     assert_eq!(
         today(&big(
-            "  sprites cycle keep Guard\n  spawn Brain() in brains else { return }"
+            "  sprites cycle keep Guard\n  spawn Guard() in guards else { return }\n  spawn Brain() in brains else { return }"
         )),
         [KEEP_LINE]
     );
@@ -270,7 +278,7 @@ fn a_kind_with_no_sprite_is_never_too_big() {
 
 #[test]
 fn a_kind_spawned_through_a_pool_parameter_is_in_the_scene() {
-    let src = big("  sprites cycle keep Guard\n  fire(wides)").replace(
+    let src = big("  sprites cycle keep Guard\n  spawn Guard() in guards else { return }\n  fire(wides)").replace(
         "scene Stage",
         "proc fire(into: pool Actor) {\n  for b in into {\n    b.visible = true\n  }\n}\nscene Stage",
     );
@@ -289,7 +297,7 @@ fn a_kept_kind_is_exempt_and_a_full_keep_leaves_no_room() {
     // takes, so it is never judged against the room left, while Shot's
     // one object has none.
     let src = big(
-        "  sprites cycle keep Guard, Wide\n  spawn Wide()\n  spawn Shot() in shots else { return }",
+        "  sprites cycle keep Guard, Wide\n  spawn Guard() in guards else { return }\n  spawn Wide()\n  spawn Shot() in shots else { return }",
     );
     assert_eq!(
         today(&src),
@@ -303,7 +311,9 @@ fn a_kept_kind_is_exempt_and_a_full_keep_leaves_no_room() {
 #[test]
 fn a_keep_over_the_table_is_its_one_error() {
     // D-CYCLE-KEEP-OVER is the cause; every other kind would follow it.
-    let d = today(&big("  sprites cycle keep Boss, Guard\n  spawn Wide()"));
+    let d = today(&big(
+        "  sprites cycle keep Boss, Guard\n  spawn Guard() in guards else { return }\n  spawn Wide()",
+    ));
     assert_eq!(d.len(), 1, "{d:?}");
     assert!(d[0].starts_with("D-CYCLE-KEEP-OVER"), "{d:?}");
 }

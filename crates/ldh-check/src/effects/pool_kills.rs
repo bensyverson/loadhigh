@@ -3,7 +3,9 @@
 //! passed kills in that parameter, and the fact is attributed at each call
 //! to the pool passed, which makes that pool's kind killable for
 //! D-REF-ACROSS-WAIT as a `kill` statement does. A callee that passes its
-//! own pool parameter on to one that kills in it kills in it too.
+//! own pool parameter on to one that kills in it kills in it too. An
+//! argument in parentheses or an `if` is every pool it can be (review
+//! rv66c F1).
 //!
 //! A kill counts as one in parameter `n` when what it kills has the
 //! parameter's element type: its kind, its protocol, or, for `pool Actor`,
@@ -15,7 +17,7 @@
 use std::collections::HashSet;
 
 use ldh_syntax::NodeKind;
-use ldh_syntax::ast::Node;
+use ldh_syntax::ast::{Arg, Node};
 
 use super::body::{Body, BodyKind};
 use super::calls::Callee;
@@ -48,18 +50,24 @@ fn kills_member(k: &Killed, elem: &Ty) -> bool {
     }
 }
 
-/// Argument `i` of call `call`: the `NameRef` it is, if it is one.
-fn arg_name<'a>(call: Node<'a>, i: usize) -> Option<Node<'a>> {
-    let args = call
+/// Argument `i` of call `call`: the names it can be, through parentheses
+/// and `if` (pool_param.rs ▸ arg_names).
+fn arg_names<'a>(call: Node<'a>, i: usize) -> Vec<Node<'a>> {
+    let Some(args) = call
         .node
         .descendants()
         .into_iter()
-        .find(|d| d.kind == NodeKind::Args)?;
-    let arg = Node::new(args, call.source)
+        .find(|d| d.kind == NodeKind::Args)
+    else {
+        return Vec::new();
+    };
+    Node::new(args, call.source)
         .children()
         .filter(|c| c.kind() == NodeKind::Arg)
-        .nth(i)?;
-    arg.children().find(|c| c.kind() == NodeKind::NameRef)
+        .nth(i)
+        .and_then(Arg::cast)
+        .and_then(|a| a.value())
+        .map_or_else(Vec::new, crate::pool_param::arg_names)
 }
 
 /// Adds each kind a callee kills in through a pool parameter, at each call
@@ -96,10 +104,8 @@ pub(super) fn add(
                 if !matches!(c.callee, Callee::User(Def::Proc | Def::Task)) {
                     continue;
                 }
-                for &(_, i) in kills_in.iter().filter(|(f, _)| *f == c.name) {
-                    let Some(arg) = arg_name(c.node, i) else {
-                        continue;
-                    };
+                let killed = kills_in.iter().filter(|(f, _)| *f == c.name);
+                for arg in killed.flat_map(|&(_, i)| arg_names(c.node, i)) {
                     let word = arg.words().next().map_or("", |w| w.text);
                     match program.resolutions.get(&NodeKey::of(b.file, arg)) {
                         Some(Resolution::Item(Def::Pool)) => {

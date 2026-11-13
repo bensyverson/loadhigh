@@ -15,7 +15,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::ast::{Item, ItemKind, Node, Place};
+use ldh_syntax::ast::{Arg, Item, ItemKind, Node, Place};
 use ldh_syntax::{NodeKind, SyntaxNode};
 
 use crate::program::{CheckedProgram, NodeKey, Resolution};
@@ -26,7 +26,9 @@ use crate::symbols::Def;
 type Caller<'a> = (ItemKind, &'a str);
 
 /// What the whole program declares that the rule reads; D-SCENE-NOT-CURRENT
-/// reads the same kinds a scene can hold (scene_current.rs).
+/// reads the same kinds a scene can hold (scene_current.rs), and the
+/// sprite cycle the kinds it can show and the pools that can hold members
+/// there (sprites_cycle.rs).
 #[derive(Default)]
 pub(crate) struct Facts<'a> {
     /// Each actor kind's sprite and the kinds its body spawns.
@@ -41,24 +43,55 @@ pub(crate) struct Facts<'a> {
     callables: HashMap<&'a str, (ItemKind, Vec<&'a str>)>,
     /// The procs and tasks each item's body calls.
     calls: HashMap<Caller<'a>, Vec<&'a str>>,
-    /// The declared pools each item's body passes as an argument.
+    /// The declared pools each item's body passes as an argument to a
+    /// callee that may spawn into it.
     passed: HashMap<Caller<'a>, Vec<&'a str>>,
+    /// The declared pools each item's body spawns into by name, and every
+    /// pool of a pooled kind its body spawns naming no pool.
+    spawns_into: HashMap<Caller<'a>, Vec<&'a str>>,
 }
 
-/// The declared pools passed as arguments under `n`, in file `file`:
-/// `shots` in `fire(shots)`, a pool parameter's "spawns into" fact being
-/// attributed at the call to the pool passed (03 ▸ Pool parameters). The
+/// Whether `call`, in file `file`, is a call of a `fn` or a built-in,
+/// neither of which can spawn into a pool it is passed (03 ▸ Pool
+/// parameters: "spawning or killing makes the callee a `proc` or a
+/// `task`").
+fn reads_only(program: &CheckedProgram<'_>, file: usize, call: Node<'_>) -> bool {
+    let callee = match call.kind() {
+        NodeKind::CallExpr => call
+            .children()
+            .next()
+            .filter(|c| c.kind() == NodeKind::NameRef),
+        NodeKind::CallStmt => call
+            .child(NodeKind::Place)
+            .filter(|p| Place(*p).segments().is_empty()),
+        _ => None,
+    };
+    // A built-in's call records no resolution (expr.rs ▸ call).
+    callee.is_some_and(|at| match program.resolutions.get(&NodeKey::of(file, at)) {
+        Some(r) => matches!(r, Resolution::Builtin | Resolution::Item(Def::Fn)),
+        None => at
+            .words()
+            .next()
+            .is_some_and(|w| crate::builtins::CALLABLES.contains(&w.text)),
+    })
+}
+
+/// The declared pools passed as arguments under `n`, in file `file`, to
+/// any callee but a `fn` or a built-in: `shots` in `fire(shots)`, a pool
+/// parameter's "spawns into" fact being attributed at the call to the pool
+/// passed (03 ▸ Pool parameters), and every pool an argument in
+/// parentheses or an `if` can be (pool_param.rs ▸ arg_names). The
 /// checker's resolution decides, so a local named like a pool is not one.
 fn passed_pools<'a>(program: &CheckedProgram<'_>, file: usize, n: Node<'a>) -> Vec<&'a str> {
     n.node
         .descendants()
         .into_iter()
-        .filter(|d| d.kind == NodeKind::Arg)
-        .filter_map(|d| {
-            Node::new(d, n.source)
-                .children()
-                .find(|c| c.kind() == NodeKind::NameRef)
-        })
+        .map(|d| Node::new(d, n.source))
+        .filter(|call| !reads_only(program, file, *call))
+        .filter_map(|call| call.child(NodeKind::Args))
+        .flat_map(|args| args.children().filter_map(Arg::cast))
+        .filter_map(|a| a.value())
+        .flat_map(crate::pool_param::arg_names)
         .filter(|at| {
             matches!(
                 program.resolutions.get(&NodeKey::of(file, *at)),
@@ -124,6 +157,53 @@ fn spawned<'a>(n: Node<'a>) -> Vec<&'a str> {
         .collect()
 }
 
+/// The declared pools the spawns under `n` put a member in: the pool a
+/// spawn names (`dots` in `spawn Dot() in dots`), and, for a spawn naming
+/// none (a legend's entry, or `spawn Dot()` of a pooled kind), every pool
+/// of its kind, since either could hold it. A name among `params`, the
+/// enclosing callable's, is its pool parameter, whose pool is the one
+/// passed at each call ([`passed_pools`]).
+fn spawn_pools<'a>(program: &CheckedProgram<'a>, n: Node<'a>, params: &[&str]) -> Vec<&'a str> {
+    let mut out = Vec::new();
+    for d in n.node.descendants() {
+        if !matches!(
+            d.kind,
+            NodeKind::SpawnStmt | NodeKind::SpawnExpr | NodeKind::LegendEntry
+        ) {
+            continue;
+        }
+        let words: Vec<_> = Node::new(d, n.source).words().collect();
+        let Some(at) = words.iter().position(|w| w.text == "spawn") else {
+            continue;
+        };
+        let Some(kind) = words.get(at + 1).map(|w| w.text) else {
+            continue;
+        };
+        let named = words
+            .get(at + 2)
+            .filter(|w| w.text == "in")
+            .and(words.get(at + 3))
+            .map(|w| w.text);
+        match named {
+            Some(p) if params.contains(&p) => {}
+            Some(p) => {
+                if let Some((&name, _)) = program.symbols.pools.get_key_value(p) {
+                    out.push(name);
+                }
+            }
+            None => out.extend(
+                program
+                    .symbols
+                    .pools
+                    .iter()
+                    .filter(|(_, s)| s.kind == kind)
+                    .map(|(&name, _)| name),
+            ),
+        }
+    }
+    out
+}
+
 fn item_node<'a>(item: &Item<'a>) -> Node<'a> {
     Node::new(item.syntax(), item.source_text())
 }
@@ -153,6 +233,19 @@ impl<'a> Facts<'a> {
                 f.passed.insert(
                     (item.kind, name),
                     passed_pools(program, file, item_node(&item)),
+                );
+                let params: Vec<&str> = match item.kind {
+                    ItemKind::Proc | ItemKind::Task | ItemKind::Fn => program
+                        .symbols
+                        .callables
+                        .get(name)
+                        .map(|c| c.params.iter().map(|p| p.name).collect())
+                        .unwrap_or_default(),
+                    _ => Vec::new(),
+                };
+                f.spawns_into.insert(
+                    (item.kind, name),
+                    spawn_pools(program, item_node(&item), &params),
                 );
                 match item.kind {
                     ItemKind::Proc | ItemKind::Task => {
@@ -237,8 +330,24 @@ impl<'a> Facts<'a> {
         self.pool_sizes.get(pool).copied()
     }
 
+    /// The declared pools that can hold members in scene `scene`: those
+    /// the bodies it reaches (its own, its handlers', its map's legend, the
+    /// actors it can hold and the procs and tasks any of them calls) spawn
+    /// into or pass to a callee that may spawn into them. A scene starts
+    /// with its pools empty (04 §3, phase 5), so no other pool holds a
+    /// member there.
+    pub(crate) fn pools(&self, scene: &Item<'a>) -> BTreeSet<&'a str> {
+        let mut out = BTreeSet::new();
+        for caller in self.reach(scene).1 {
+            out.extend(self.spawns_into.get(&caller).into_iter().flatten());
+            out.extend(self.passed.get(&caller).into_iter().flatten());
+        }
+        out
+    }
+
     /// The kinds `scene` can hold, and every body the walk reached: the
-    /// scene's, its actors' and the callables any of them calls.
+    /// scene's, its map's, its actors' and the callables any of them
+    /// calls.
     fn reach(&self, scene: &Item<'a>) -> (BTreeSet<&'a str>, Vec<Caller<'a>>) {
         let node = item_node(scene);
         let mut todo = spawned(node);
@@ -256,7 +365,8 @@ impl<'a> Facts<'a> {
         let mut callers: Vec<Caller<'a>> =
             vec![(ItemKind::Scene, scene.name().map_or("", |n| n.text))];
         let mut visited = BTreeSet::new();
-        let mut reached = Vec::new();
+        // The map's legend is a body the scene reaches too.
+        let mut reached: Vec<Caller<'a>> = map.map(|m| (ItemKind::Map, m)).into_iter().collect();
         loop {
             // Each caller's callees, and theirs, add their spawns.
             while let Some(caller) = callers.pop() {
