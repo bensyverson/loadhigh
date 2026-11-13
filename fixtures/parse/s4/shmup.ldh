@@ -152,7 +152,7 @@ actor Dart 16x16 sprite dart {
   every frame {
     age +|= 1
     pos.y += 1
-    pos.x = x0 + sin(age, 120) * 24
+    pos.x = x0 + sin(((age as u16) * 32 / 15) as! u8) * 24   // a period of 120 ticks
     if hp == 0 { die(pos, 100); kill }
     if pos.y > 144 { kill }
   }

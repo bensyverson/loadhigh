@@ -6,10 +6,9 @@
 //! (its origins' file id), and its bodies and defaults are elaborated in
 //! the module's own namespace, where `stop` names `sound.stop`.
 //!
-//! A module another module uses is merged under both names, as today's
-//! checker declares it: std.sequencer's `sound.pulse` is the program's
-//! `sequencer.sound.pulse`, apart from the program's own `sound.pulse`.
-//! A module's elaborator diagnostics and defects are the program's
+//! A module is merged once however many paths reach it, keyed by its path
+//! (rulings ▸ Sixty-seventh round 8): std.sequencer's `sound.pulse` is the
+//! program's own `sound.pulse`, as today's checker declares it. A module's elaborator diagnostics and defects are the program's
 //! defects: ldh-std keeps each module clean, so one is a toolchain bug.
 
 use ldh_ir::ast::Program;
@@ -21,27 +20,18 @@ use super::{Decls, Defect, Elab};
 use crate::std_modules::StdModule;
 use crate::symbols::Symbols;
 
-/// Each std module the program reaches, with the prefix its items have in
-/// the program's symbols (`sound.`, `sequencer.sound.`), in a fixed order.
+/// Each std module the program reaches, directly or through another
+/// module, once, with the prefix its items have in the program's symbols
+/// (`sound.`), in the prefixes' order.
 pub(super) fn reached(syms: &Symbols<'_>) -> Vec<(String, &'static StdModule)> {
-    let mut out = Vec::new();
-    let mut todo: Vec<(String, &'static StdModule)> = syms
-        .modules
-        .iter()
-        .map(|(n, m)| (format!("{n}."), *m))
-        .collect();
-    while let Some((prefix, m)) = todo.pop() {
-        todo.extend(
-            m.program
-                .symbols
-                .modules
-                .iter()
-                .map(|(n, inner)| (format!("{prefix}{n}."), *inner)),
-        );
-        out.push((prefix, m));
+    let mut seen = std::collections::BTreeMap::new();
+    let mut todo: Vec<&'static StdModule> = syms.modules.values().copied().collect();
+    while let Some(m) = todo.pop() {
+        if seen.insert(format!("{}.", m.module.name()), m).is_none() {
+            todo.extend(m.program.symbols.modules.values().copied());
+        }
     }
-    out.sort_by(|a, b| a.0.cmp(&b.0));
-    out
+    seen.into_iter().collect()
 }
 
 /// Merges every std module `files`' program reaches into `prog`, typed

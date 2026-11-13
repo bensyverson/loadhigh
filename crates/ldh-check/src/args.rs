@@ -125,17 +125,22 @@ impl<'a> Checker<'a, '_> {
     /// Before the predicate of built-in `any(pool, pred)` or `all(…)`, whose
     /// first argument typed `typed[0]`: names the pool's element `it` (03:48;
     /// a pool's or a protocol's live actors are an array of unknown length,
-    /// expr.rs ▸ def_value) and returns true, for the caller to close it.
-    /// False for any other call, and where the pool has no element type.
+    /// expr.rs ▸ def_value), or an array's, a copy of each element (rulings
+    /// ▸ Sixty-seventh round 4 (6)), and returns true, for the caller to
+    /// close it. False for any other call, and where the pool has no element
+    /// type.
     #[inline(never)]
     fn open_it(&mut self, callee: &str, typed: &[Ty]) -> bool {
         if !matches!(callee, "any" | "all") || self.syms.def(callee).is_some() {
             return false;
         }
-        let Some(Ty::Array(elem, None)) = typed.first() else {
+        let Some(Ty::Array(elem, len)) = typed.first() else {
             return false;
         };
-        if !matches!(**elem, Ty::Kind(_) | Ty::Protocol(_)) {
+        if len.is_none() && !matches!(**elem, Ty::Kind(_) | Ty::Protocol(_)) {
+            return false;
+        }
+        if !elem.is_known() {
             return false;
         }
         self.it_elems.push((**elem).clone());

@@ -44,7 +44,10 @@ pub fn actor_field(name: &str) -> Option<Ty> {
     Some(match name {
         "pos" => Ty::V2,
         "flip" | "visible" => Ty::Bool,
-        "frame" | "pal" | "anim" => Ty::Unknown,
+        // `none` is the sprite's own palette (rulings ▸ Sixty-seventh
+        // round 4 (4)).
+        "pal" => Ty::Optional(Box::new(Ty::Asset(AssetKind::Palette))),
+        "frame" | "anim" => Ty::Unknown,
         _ => return None,
     })
 }
@@ -139,6 +142,13 @@ pub fn signature(name: &str) -> Option<(Vec<FieldSig<'static>>, Ty)> {
             ],
             Ty::Vel2,
         ),
+        // One signature (05 ▸ Math tables; rulings ▸ Sixty-seventh round 4
+        // (2)): a period is the angle's own scale, `sin((x << 3) as! u8)`.
+        "sin" | "cos" => (vec![param("a", angle.clone())], Ty::Fx),
+        // A save slot is a u8 (rulings ▸ Sixty-seventh round 4 (3)); `save`
+        // and `restore` are procs (05 ▸ Save/SRAM).
+        "save" => (vec![param("slot", angle.clone())], Ty::Unit),
+        "restore" | "has_save" => (vec![param("slot", angle.clone())], Ty::Bool),
         "rotated" => (vec![param("v", Ty::Vel2), param("by", angle)], Ty::Vel2),
         "angle_of" => (vec![param("v", Ty::Vel2)], angle),
         "scroll_x_at" | "scroll_y_at" => (vec![param("line", angle.clone())], angle),
@@ -249,8 +259,7 @@ pub fn call_type(name: &str, args: &[Ty]) -> Ty {
         "min" | "max" if args.len() == 2 => common(args),
         "clamp" if args.len() == 3 => common(args),
         "rand" if args.len() == 2 => common(args),
-        "any" | "all" | "shown" | "played" | "has_save" => Ty::Bool,
-        "sin" | "cos" => Ty::Fx,
+        "any" | "all" | "shown" | "played" => Ty::Bool,
         _ => Ty::Unknown,
     }
 }

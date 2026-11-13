@@ -119,9 +119,21 @@ impl Qualifier {
             .defs
             .iter()
             .filter(|(n, d)| !builtin.contains(*n) && !matches!(d, Def::Module | Def::Imported))
-            // Leaked once per module per process (std_module's cache), so a
-            // program's symbols can key on them as on its own source text.
-            .map(|(n, _)| (*n, &*Box::leak(format!("{module}.{n}").into_boxed_str())))
+            .map(|(n, _)| {
+                // A module this one uses keeps its own name, `sound.pending`:
+                // a std module is one instance however many paths reach it
+                // (rulings ▸ Sixty-seventh round 8).
+                let nested = n
+                    .split_once('.')
+                    .is_some_and(|(head, _)| syms.modules.contains_key(head));
+                if nested {
+                    return (*n, *n);
+                }
+                // Leaked once per module per process (std_module's cache), so
+                // a program's symbols can key on them as on its own source
+                // text.
+                (*n, &*Box::leak(format!("{module}.{n}").into_boxed_str()))
+            })
             .collect();
         Qualifier { names }
     }

@@ -137,7 +137,12 @@ impl<'a> Elab<'a, '_> {
             None => self.synth(pool),
         };
         let (p, elem) = match p {
-            Val::Typed(e) => match super::pool_params::pool_member(&e.ty) {
+            // An array's `it` is a copy of each element, as `for x in arr`
+            // binds it (rulings ▸ Sixty-seventh round 4 (6)).
+            Val::Typed(e) => match super::pool_params::pool_member(&e.ty).or(match &e.ty {
+                Type::Array(elem, _) => Some((**elem).clone()),
+                _ => None,
+            }) {
                 Some(member) => (Val::Typed(e), member),
                 None => {
                     let t = &e.ty;

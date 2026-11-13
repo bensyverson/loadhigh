@@ -12,6 +12,9 @@ fn a_use_path_finds_its_module_and_no_other() {
     assert_eq!(Module::from_path("std.sequencer"), Some(Module::Sequencer));
     assert_eq!(Module::from_path("std.grid"), Some(Module::Grid));
     assert_eq!(Module::from_path("std.racer"), Some(Module::Racer));
+    assert_eq!(Module::from_path("std.bands"), Some(Module::Bands));
+    assert_eq!(Module::from_path("std.hw.gb.reg"), Some(Module::Reg));
+    assert_eq!(Module::Reg.name(), "reg");
     assert_eq!(Module::from_path("std.topdown"), None);
     assert_eq!(Module::from_path("platformer"), None);
     assert_eq!(Module::from_path("grid"), None);
@@ -21,7 +24,7 @@ fn a_use_path_finds_its_module_and_no_other() {
 #[test]
 fn a_path_05_names_but_this_crate_does_not_embed_is_listed_and_no_module() {
     assert!(UNEMBEDDED.contains(&"std.topdown"));
-    assert!(UNEMBEDDED.contains(&"std.hw.gb.reg"));
+    assert!(UNEMBEDDED.contains(&"std.ui"));
     for path in UNEMBEDDED {
         assert_eq!(Module::from_path(path), None, "{path}");
     }

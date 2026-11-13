@@ -94,8 +94,9 @@ fn rv52_a_programs_own_type_beside_a_std_type_of_its_name() {
 // ---- a module reached twice ---------------------------------------------------
 
 /// `sound` used directly and through `sequencer`, in a program of two
-/// files: each copy's callables point into their own module file, and the
-/// file each origin names holds that callable's source.
+/// files: each module's callables point into its own module file, and the
+/// file each origin names holds that callable's source. `sound` is merged
+/// once (rulings ▸ Sixty-seventh round 8).
 #[test]
 fn rv52_a_module_reached_twice_keeps_each_copys_file() {
     let files = [
@@ -108,13 +109,12 @@ fn rv52_a_module_reached_twice_keeps_each_copys_file() {
     let c = ldh_check::check(&files);
     let prog = c.typed.unwrap_or_else(|| panic!("{:?}", c.diagnostics));
     // Files after the program's, in the order std_merge sorts the
-    // prefixes: sequencer., sequencer.sound., sound.
+    // prefixes: sequencer., sound.
     let sources = [
         ldh_std::Module::Sequencer.source(),
         ldh_std::Module::Sound.source(),
-        ldh_std::Module::Sound.source(),
     ];
-    let prefixes = ["sequencer.", "sequencer.sound.", "sound."];
+    let prefixes = ["sequencer.", "sound."];
     let mut seen = 0;
     for cl in &prog.callables {
         let Some(i) = prefixes
@@ -142,14 +142,11 @@ fn rv52_a_module_reached_twice_keeps_each_copys_file() {
     assert!(seen > 30, "{seen}");
 }
 
-/// SUSPECTED S1: a module reached twice is two copies of its state. The
-/// music app (05-kernel-sequencer ▸ :115) uses `std.sound` and
-/// `std.sequencer`; its own `sound.stop` writes `sound.pending`, while the
-/// sequencer's notes write `sequencer.sound.pending`, a second array, so
-/// one APU's shadow state is two in the typed AST. No part says a std
-/// module is one instance; this asks.
+/// S1: a module reached twice is one instance (rulings ▸ Sixty-seventh
+/// round 8). The music app (05-kernel-sequencer ▸ :115) uses `std.sound`
+/// and `std.sequencer`; its own `sound.stop` and the sequencer's notes
+/// write the one `sound.pending`.
 #[test]
-#[ignore = "rv52 S1: std.sound reached directly and through std.sequencer is two copies of its vars"]
 fn rv52_a_module_reached_twice_is_one_state() {
     let prog = typed("use std.sound\nuse std.sequencer\n");
     let copies: Vec<&str> = prog
@@ -159,6 +156,17 @@ fn rv52_a_module_reached_twice_is_one_state() {
         .filter(|n| n.ends_with("sound.pending"))
         .collect();
     assert_eq!(copies, ["sound.pending"], "{copies:?}");
+}
+
+/// Today's checker declares a module std.sequencer reaches under its own
+/// name, as the program's `use std.sound` does: one `sound.pending`.
+#[test]
+fn rv52_todays_checker_declares_a_nested_module_once() {
+    let parses = parse("use std.sequencer\n");
+    let c = ldh_check::check(&parses);
+    let syms = &c.program.symbols;
+    assert!(syms.global("sound.pending").is_some());
+    assert!(syms.global("sequencer.sound.pending").is_none());
 }
 
 // ---- origins -----------------------------------------------------------------

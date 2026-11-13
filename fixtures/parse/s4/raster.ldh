@@ -13,11 +13,11 @@ sprite rival_far 8x8 (body)
 sprite rival_mid 16x8 (body)
 sprite rival_near 32x16 (body)
 
-// ROM tables built at compile time by std.bands (05 ▸ Kernels ▸ raster). A band may use
-// `line` only as an index (D-BAND-NOT-TABLE), so each formula is a table by line.
-let WAVE: i8[32] = bands.wave_table(2, 32)                 // 2 × sin(i, 32); GAP G50
-let ROAD_LEFT: i8[144] = bands.road_table(-2)              // −2 × (143 − line)² / 256
-let ROAD_RIGHT: i8[144] = bands.road_table(3)              // +3 × (143 − line)² / 256
+// ROM tables built at compile time from std.bands' entries (05-kernel-racer ▸ std.bands). A
+// band may use `line` only as an index (D-BAND-NOT-TABLE), so each formula is a table by line.
+let WAVE: i8[32] = [for i in 0..32: bands.wave_at(i, 2)]          // 2 × sin, period 32
+let ROAD_LEFT: i8[144] = [for i in 0..144: bands.bow_at(i, -2)]   // −2 × (143 − line)² / 256
+let ROAD_RIGHT: i8[144] = [for i in 0..144: bands.bow_at(i, 3)]   // +3 × (143 − line)² / 256
 
 record Segment { length: u16, curve: i8 }
 table track: Segment (length, curve) {

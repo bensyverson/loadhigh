@@ -22,7 +22,8 @@ never in mid-screen. It is a screen write, so a fn may not make it; a
 proc, task or script may.
 
 On the GBC, tilepal assigns palettes to tile kinds and an actor's pal
-picks its own; on the DMG tilepal is checked and unused.
+picks its own (pal = none is its sprite's own); on the DMG tilepal is
+checked and unused.
 
 A screen flash is a few quick swaps; the example flashes three times.
 

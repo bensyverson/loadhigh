@@ -29,6 +29,30 @@ impl<'a> Checker<'a, '_> {
         }
     }
 
+    /// The type of place `m.v…` (`reg.scx = 4`), `m` the module reached by
+    /// `module`, at `at`: the global as `m.v` read is; a module's `let` is
+    /// no place (D-LET-REASSIGNED).
+    pub fn std_place(
+        &mut self,
+        module: &str,
+        segs: &[PlaceSeg<'a>],
+        text: &str,
+        at: Node<'a>,
+        write: bool,
+    ) -> Ty {
+        let Some(PlaceSeg::Field(f)) = segs.first() else {
+            return Ty::Unknown;
+        };
+        if write && let Some((q, Def::Const)) = self.syms.std_member(module, f.text) {
+            if !crate::shadow::ON {
+                self.report_at(ldh_diag::Code::LetReassigned, at, &[("name", q)]);
+            }
+            return Ty::Unknown;
+        }
+        let t = self.std_value(module, at, *f);
+        self.walk_segments(t, &segs[1..], text, at.range().0, write)
+    }
+
     /// When a call's callee is `m.f` for an embedded std module `m`:
     /// `Some(Some(m.f))`, its qualified name, or `Some(None)` after
     /// D-UNKNOWN-NAME when the module has no `f`. None for any other callee.

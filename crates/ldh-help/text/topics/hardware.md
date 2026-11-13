@@ -19,6 +19,8 @@ The Game Boy's registers are there when you need them. Say so at the top
 of the file, and the build for another target fails there, cleanly:
   use std.hw.gb.reg
   reg.scx = 4              a u8 you can read and write
+Each DMG register Pan Docs names is there in lowercase (reg.lcdc, reg.ly,
+reg.bgp, reg.nr52); the interrupt flag IF is reg.iflag.
 Writing one outside a raster band or asm warns: the runtime may write it
 too. For scroll per line, declare a band (ldh help raster); for palettes,
 bg.pal (ldh help palettes).

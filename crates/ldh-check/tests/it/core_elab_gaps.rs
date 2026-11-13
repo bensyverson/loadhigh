@@ -61,13 +61,14 @@ fn a_member_of_props_at_is_a_tile_property() {
 #[test]
 fn a_sprited_kinds_root_fields_have_their_sprites_types() {
     // Part 12:233 (the integrator's call, 2026-11-12, now in 03): `frame`
-    // is Frame(sprite), `anim` an optional Anim(sprite), `pal` a palette.
+    // is Frame(sprite), `anim` an optional Anim(sprite), `pal` an optional
+    // palette (rulings ▸ Sixty-seventh round 4 (4)).
     let t = typed(
         "sprite hero 16x16 from \"h.png\" (idle, run)\npalette warm (black, darkgray, lightgray, white)\nactor H 16x16 sprite hero {\n  let f = frame\n  let a = anim\n  pal = warm\n}",
     );
     has(&t, "let f: frame of hero = @frame");
     has(&t, "let a: animation of hero? = @anim");
-    has(&t, "@pal = warm");
+    has(&t, "@pal = some<palette?>(warm)");
 }
 
 #[test]

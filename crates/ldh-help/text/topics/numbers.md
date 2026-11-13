@@ -39,7 +39,7 @@ width (hp << 8 on a u8): a shift never masks its count.
   sign(x)                  an i8: -1, 0 or 1
   rand(1, 6)               1 to 6, both ends included; a proc-like call
   rng bag seeded 7         a named stream: bag.rand(0, 3); never seed 0
-  sin(t, period), aim(from, to, speed, dirs)   read tables
+  sin(angle), aim(from, to, speed, dirs)   read tables
   angle_of(v), rotated(v, by)   an angle is a u8, 256 to a turn
 
 Traps: hp -= 2 can step over zero, which stops ldh run; test first or use

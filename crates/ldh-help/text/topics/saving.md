@@ -12,7 +12,7 @@ until the game calls restore.
 
 The record is laid out for you and carries a check value, so a blank or
 damaged slot reads as no save: has_save and restore give false.
-save and restore are procs: call them as statements
+A slot is a u8. save and restore are procs: call them as statements
 or as the whole right side, let ok = restore(0).
 
 Only top-level vars can be saved. Scene and actor fields reset anyway, and

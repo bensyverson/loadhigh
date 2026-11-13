@@ -73,7 +73,7 @@ fn every_parse_program_parses_and_reprints_byte_for_byte() {
             }
         }
     }
-    assert_eq!(count, 308, "the parse sets hold 12 + 47 + 249 programs");
+    assert_eq!(count, 309, "the parse sets hold 12 + 48 + 249 programs");
     assert!(
         failures.is_empty(),
         "{} of {count} failed:\n{}",

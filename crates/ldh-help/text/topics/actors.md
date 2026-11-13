@@ -21,6 +21,7 @@ the same owner, or inside if Hero.alive { }. For many, declare a pool:
   kill                         this actor;  kill s  another
   for s in shots { ... }       live slots;  shots.count, shots.first
   any(shots, it.pos.y < 8)     all(shots, ...) as well
+  any(xs, it > 0)              over an array too; it is a copy
 
 A spawn sets its fields at once, but the new actor runs and collides from
 the next tick, and a killed slot is free for a spawn from the next tick.

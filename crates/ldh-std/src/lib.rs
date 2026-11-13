@@ -30,16 +30,24 @@ pub enum Module {
     /// `std.racer`, the pseudo-3D racer's road, view and driving:
     /// 05-kernel-racer.md ▸ The kernel.
     Racer,
+    /// `std.bands`, raster bands' table entries: 05-kernel-racer.md ▸ The
+    /// kernel, after its `std.bands` paragraph.
+    Bands,
+    /// `std.hw.gb.reg`, the DMG's I/O registers, each a `u8` place: 05 ▸
+    /// The services, hardware layer and `std` side by side.
+    Reg,
 }
 
 impl Module {
     /// Every embedded module, in a fixed order.
-    pub const ALL: [Module; 5] = [
+    pub const ALL: [Module; 7] = [
         Module::Platformer,
         Module::Sound,
         Module::Sequencer,
         Module::Grid,
         Module::Racer,
+        Module::Bands,
+        Module::Reg,
     ];
 
     /// The dotted path a `use` names, as `std.platformer`.
@@ -50,11 +58,13 @@ impl Module {
             Module::Sequencer => "std.sequencer",
             Module::Grid => "std.grid",
             Module::Racer => "std.racer",
+            Module::Bands => "std.bands",
+            Module::Reg => "std.hw.gb.reg",
         }
     }
 
     /// The name a game refers to its members by, the path's last part
-    /// (`platformer.step`).
+    /// (`platformer.step`, `reg.scx`).
     pub fn name(self) -> &'static str {
         match self {
             Module::Platformer => "platformer",
@@ -62,6 +72,8 @@ impl Module {
             Module::Sequencer => "sequencer",
             Module::Grid => "grid",
             Module::Racer => "racer",
+            Module::Bands => "bands",
+            Module::Reg => "reg",
         }
     }
 
@@ -73,6 +85,8 @@ impl Module {
             Module::Sequencer => "std/sequencer.ldh",
             Module::Grid => "std/grid.ldh",
             Module::Racer => "std/racer.ldh",
+            Module::Bands => "std/bands.ldh",
+            Module::Reg => "std/reg.ldh",
         }
     }
 
@@ -86,6 +100,8 @@ impl Module {
             Module::Sequencer => include_str!("../std/sequencer.ldh"),
             Module::Grid => include_str!("../std/grid.ldh"),
             Module::Racer => include_str!("../std/racer.ldh"),
+            Module::Bands => include_str!("../std/bands.ldh"),
+            Module::Reg => include_str!("../std/reg.ldh"),
         }
     }
 
@@ -99,12 +115,12 @@ impl Module {
 /// whose sources this crate does not embed yet. A `use` of one is legal and
 /// its members are not typed until it is embedded; a `use` of a path that is
 /// neither here nor a [`Module`] names nothing (D-UNKNOWN-NAME).
-pub const UNEMBEDDED: [&str; 7] = [
+/// std.shmup waits on spawning through a pool parameter (leaf y10gH7);
+/// std.topdown, std.battle, std.blocks and std.ui have no designed bodies.
+pub const UNEMBEDDED: [&str; 5] = [
     "std.topdown",
     "std.shmup",
     "std.battle",
     "std.blocks",
     "std.ui",
-    "std.bands",
-    "std.hw.gb.reg",
 ];

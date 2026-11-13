@@ -211,21 +211,24 @@ fn an_unknown_name_is_reported_once_and_silences_what_follows() {
 fn a_form_this_leaf_does_not_type_is_a_visible_defect() {
     // Operators are `operands`' (leaf 3mBbIM), casts and the other
     // expression forms leaf Ntl6rx's (this held a cast's defect until
-    // then, and a table read as a value until leaf Gq9lnJ typed it); `any`
-    // over an array waits on a ruling (03 states it over pools and
-    // protocols; spike S4's gap G3).
-    let p = run("var probe: bool = any(foes, it > 0)", ProbeWant::Declared);
+    // then, a table read as a value until leaf Gq9lnJ typed it, and `any`
+    // over an array until rulings ▸ Sixty-seventh round 4 (6)); a member
+    // read through an optional reference waits on flow narrowing.
+    let p = run("var probe: u8 = wk.hp", ProbeWant::Declared);
     assert_eq!(p.expr, "<unknown>");
     assert!(p.diags.is_empty(), "{:?}", p.diags);
     assert_eq!(
         p.defects,
-        ["[any(foes, it > 0)] not yet elaborated: any over a u8[4]"]
+        ["[wk] a member read through an optional reference: flow narrowing is not elaborated"]
     );
-    assert!(
-        p.tables.contains(&"[any(foes, it > 0)] ?".to_owned()),
-        "{:?}",
-        p.tables
-    );
+    assert!(p.tables.iter().any(|t| t.ends_with(" ?")), "{:?}", p.tables);
+}
+
+#[test]
+fn any_over_an_array_is_typed() {
+    let p = run("var probe: bool = any(foes, it > 0)", ProbeWant::Declared);
+    assert_eq!(p.expr, "any(foes, (it > 0u8 : u8)): bool");
+    assert!(p.defects.is_empty(), "{:?}", p.defects);
 }
 
 #[test]

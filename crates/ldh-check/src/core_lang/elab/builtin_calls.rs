@@ -50,13 +50,6 @@ impl<'a> Elab<'a, '_> {
             }
             (Builtin::Rand, [a, b]) => self.rand(c.origin, (a, b), want),
             (Builtin::Any | Builtin::All, [p, q]) => self.any_all(c.origin, builtin, (p, q)),
-            (Builtin::Sin | Builtin::Cos, [x]) => {
-                let site = Site::argument("a", name);
-                match self.check(x, &Want::Exactly(Type::U8, site)) {
-                    Val::Typed(x) => typed_call(c.origin, builtin, Type::FX, vec![x]),
-                    v => self.poisoned_parts(c.origin, &[v]),
-                }
-            }
             (Builtin::Shown | Builtin::Played, [x]) => self.observed(c.origin, builtin, name, x),
             (Builtin::Rand, _) => self.arg_count(c.origin, name, 2, &args),
             _ => self.not_callable(c, &format!("the built-in {name} with these arguments")),

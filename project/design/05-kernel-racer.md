@@ -139,7 +139,7 @@ Why this is general and not the racer's alone: any scene that wobbles a picture 
 
 ### What a band expression may hold
 
-04 §7 says "`line` only as an index", with `road[line]` and `sin(line + t, 32)` as its examples, and S4's corpus has `WAVE[(line +% t) & 31]`. The racer's bands are `racer.SWAY[view.x_row + (line as u16)]`: the table is long, and a variable picks the 72 entries in use, so a curve needs no multiply per line. That form is inside the rule as written. Stated exactly, so the checker and the fill agree:
+04 §7 says "`line` only as an index", with `road[line]` and `sin((line +% t) << 3)` as its examples (**Revision 36 (2026-11-13, rulings ▸ Sixty-seventh round 4 (2)):** 04's second example was `sin(line + t, 32)`, a second argument `sin` does not take), and S4's corpus has `WAVE[(line +% t) & 31]`. The racer's bands are `racer.SWAY[view.x_row + (line as u16)]`: the table is long, and a variable picks the 72 entries in use, so a curve needs no multiply per line. That form is inside the rule as written. Stated exactly, so the checker and the fill agree:
 
 - A band expression is built from literals, top-level `let`s, `var`s, `as`, `+`, `-`, the bitwise operators, `if`, indexing and `sin`.
 - `line` appears only inside an index or as `sin`'s first argument, where it may be added to, subtracted from and masked. An index may itself hold an index (`SHADE[STEP[line] + n]`).
@@ -406,10 +406,10 @@ fn ahead_of(row: i16) -> i16 { return 1024 / (row + 1) - 16 }            // road
 fn row_at(gap: u16) -> u8 { return (1024 / (gap + 16) - 1) as u8 }       // and back: 63 at 0, 2 at 255
 ```
 
-**`std.bands`** is two table entries and four recipes. The entries, for question 69's form (`let WAVE: i8[32] = [for i in 0..32: bands.wave_at(i, 2)]`):
+**`std.bands`** is two table entries and four recipes. The entries, for question 69's form (`let WAVE: i8[32] = [for i in 0..32: bands.wave_at(i, 2)]`), are embedded as `std/bands.ldh`, byte for byte (`crates/ldh-std/tests/it/design_blocks.rs`) (**Revision 35 (2026-11-13, rulings ▸ Sixty-seventh round 4 (2), leaf `1Kvtb8`):** `wave_at` called `sin(i as u8, 32)`, a second argument `sin` does not take; `sin` keeps its one signature, `sin(a: u8) -> fx`, and a period of 32 is the angle times 256 / 32, `sin((i << 3) as! u8)`):
 
 ```ldh
-fn wave_at(i: u16, amp: i8) -> i8 { return floor((amp as fx) * sin(i as u8, 32)) as i8 }   // amp × sin, period 32
+fn wave_at(i: u16, amp: i8) -> i8 { return floor((amp as fx) * sin((i << 3) as! u8)) as i8 }   // amp × sin, period 32
 
 fn bow_at(i: u16, k: i8) -> i8 {             // k × (143 − line)² / 256: spec 9's road, i the line
   let far = 143 - (i as i32)
@@ -505,7 +505,7 @@ Spec 9 ([specs.md](../bakeoff/specs.md) ▸ 9) is a probe of raster effects, not
 - **The bodies parse and their names resolve.** The kernel and the example were joined into one program and checked with `cargo run -q -p ldh -- check racer-whole.ldh` (clean) and `uv run --no-cache --with lark==1.3.1 --with interegular==0.3.3 scripts/ldh_grammar_check.py racer-whole.ldh` ("parsed: 1 failed: 0"), on 2026-11-10. Two stand-ins were needed: `use_raster(curve)` for the ruled scene setting, and array-returning `fn`s for the four tables.
 - **Today's checker does not prove the typing notes.** Four seeded errors in a copy all passed: a `bool` field set to 3 through a pool member, a missing `&`, a `px` stored in a `u16`, and `* line` in a band. An array's length is not checked either (a 95-entry annotation on a 96-entry value passed). The notes above are by hand against 03 and 04 §6.
 - **The table arithmetic** was modeled in Python (`python3 -B -I scripts/racer_tables_model.py`): sway −78 to 78, road rows 0 to 63, picture rows 64 to 207, and no `LINE` entry pointing at a line that shows a farther row.
-- **Not checked:** every cost marked [I]; the second write's timing; that a `picture` may be 256 × 208 (09 shows only 160 × 144); `sin`'s signature in `wave_at`, taken from spec 9's `sin(line + t, 32)`.
+- **Not checked:** every cost marked [I]; the second write's timing; that a `picture` may be 256 × 208 (09 shows only 160 × 144); `sin`'s signature in `wave_at`, taken from spec 9's `sin(line + t, 32)` (**Revision 35:** `sin` takes one byte angle, 05 ▸ Math tables; the period is now the angle's scale).
 
 ### Where it lands
 
@@ -525,7 +525,7 @@ Each row is for the integrator, and waits on the question named.
 | 08 | D-RASTER-TARGET-TWICE: `scene Race names two bands for scroll.x (curve at :40, sway at :41)`, remedy `keep one, or merge their lines into one band`. D-BAND-NOT-TABLE's text gains "or calls a fn with `line`" | 70 |
 | 10 ▸ S4 | G47 retired by frames and question 71; G50 by question 69; G51 already ruled | 69, 71 |
 | `ldh help raster` | the four recipes of `std.bands`; a line on the cost of each kind of stretch | none |
-| `ldh-std` | `std/racer.ldh` and `std/bands.ldh`, from the blocks above | 69 for the tables; *`std/racer.ldh` applied 2026-11-12 (leaf `1Kvtb8`): the five blocks of ▸ The kernel before `std.bands`, byte for byte (`crates/ldh-std/tests/it/design_blocks.rs`); `std.bands` waits on `sin`'s second argument (05 ▸ Math tables, Revision 38)* |
+| `ldh-std` | `std/racer.ldh` and `std/bands.ldh`, from the blocks above | 69 for the tables; *`std/racer.ldh` applied 2026-11-12 (leaf `1Kvtb8`): the five blocks of ▸ The kernel before `std.bands`, byte for byte (`crates/ldh-std/tests/it/design_blocks.rs`); `std/bands.ldh` applied 2026-11-13 (leaf `1Kvtb8`): the block after the `std.bands` paragraph, byte for byte, once `wave_at` took `sin`'s one signature (Revision 35)* |
 
 ### Gaps these bodies hit
 

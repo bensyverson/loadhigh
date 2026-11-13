@@ -3,7 +3,8 @@
 //! `Actor` fields it does not declare, as `FieldIx` orders them), a
 //! vector's `x` and `y`, an enum's members, a union's variants and a
 //! table's rows. A member whose type ldh-ir cannot say (a root `Actor`
-//! field 03 does not type, `frame`, `pal`, `anim`) has `None` for its type.
+//! field with no type there, `frame` or `anim` with no sprite) has `None`
+//! for its type.
 
 use ldh_ir::ast::{FieldIx, MemberIx, RowIx, Type, VariantIx};
 
@@ -113,8 +114,8 @@ impl<'a> Decls<'a, '_> {
 
     /// Root `Actor` field `name`'s type on a value of type `t` (03 ▸
     /// Actors): `frame` a `Frame` of the kind's sprite, `anim` an optional
-    /// `Anim` of it, `pal` a palette handle (the integrator's call,
-    /// 2026-11-12, part 12:233); a spriteless kind's or a protocol's
+    /// `Anim` of it, `pal` an optional palette, `none` the sprite's own
+    /// (rulings ▸ Sixty-seventh round 4 (4)); a spriteless kind's or a protocol's
     /// `frame` and `anim` have none (rulings ▸ Sixty-first round 2 refuses
     /// reading them).
     pub fn root_field(&self, t: &Type, name: &str) -> Option<Type> {
@@ -131,7 +132,9 @@ impl<'a> Decls<'a, '_> {
         match (name, sprite) {
             ("frame", Some(a)) => Some(Type::Frame(a)),
             ("anim", Some(a)) => Some(Type::Optional(Box::new(Type::Anim(a)))),
-            ("pal", _) => Some(Type::Asset(ldh_ir::ast::AssetKind::Palette)),
+            ("pal", _) => Some(Type::Optional(Box::new(Type::Asset(
+                ldh_ir::ast::AssetKind::Palette,
+            )))),
             _ => builtins::actor_field(name).and_then(|ty| self.ty(&ty)),
         }
     }

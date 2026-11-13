@@ -52,41 +52,31 @@ fn corpus() -> Vec<(String, String)> {
 /// yielding one must leave it.
 const KNOWN: &[(&str, &str)] = &[
     // Members of std modules ldh-std does not embed (std.blocks,
-    // std.topdown, std.bands, std.shmup), which have no declarations to
-    // merge (03 ▸ How `use std.m` resolves).
+    // std.topdown, std.shmup), which have no declarations to merge (03 ▸
+    // How `use std.m` resolves). raster.ldh left with std.bands (rulings ▸
+    // Sixty-seventh round 4 (2)).
     ("blocks.ldh", "a written type ldh-ir cannot say: Playfield"),
     ("round3-blocks.ldh", "a std module's member"),
     ("topdown.ldh", "a std module's member"),
-    ("raster.ldh", "a std module's member"),
     ("shmup.ldh", "a std module's member"),
     // std.grid, embedded (leaf 1Kvtb8), is built through (an awaited
     // `grid.slide`, `any(Pushable, …)`, `Level.map`: leaves Gq9lnJ and
-    // NZfZoP, and sokoban types); rpg takes `any` over an array, saves
-    // (decision leaf sh8Cjg) and runs test statements not yet built.
-    ("rpg.ldh", "not yet elaborated: any over a"),
-    // `any(foes, it.hp > 0)` over an array: 03 states `any` over a pool or
-    // a protocol only (spike S4's gap G3, never ruled; leaf Gq9lnJ's
-    // question).
-    ("round3-battle.ldh", "not yet elaborated: any over a"),
-    // `sin(x, 32)`: a second argument no part designs (05 ▸ Math tables,
-    // Revision 38).
+    // NZfZoP, and sokoban types); rpg's `any` over an array and its saves
+    // are built (rulings ▸ Sixty-seventh round 4 (3), (6)), and it runs
+    // test statements not yet built (`seed`, `power_cycle`).
     (
-        "05-kernel-racer.L412.ldh",
-        "the built-in sin with these arguments",
+        "rpg.ldh",
+        "not yet elaborated: the test statement power_cycle",
     ),
-    // `save(0)` and `restore(0)`: the save slot's type is undecided
-    // (decision leaf sh8Cjg), and `let loaded = restore(0)` with it.
-    (
-        "05-kernel-sequencer.L115.ldh",
-        "the built-in save with these arguments",
-    ),
+    // round3-battle.ldh (`any` over an array), 05-kernel-racer.L412.ldh
+    // (`sin`'s second argument, rewritten) and 05-kernel-sequencer.L115.ldh
+    // (the save slot) left with rulings ▸ Sixty-seventh round 4.
     // A font no declaration names, which today's checker accepts
     // (rulings ▸ Sixty-fourth round 2: refused).
     (
         "Fonts.text_and_the_message_box_name_their_font.ldh",
         "a font that is no font",
     ),
-    ("TwelfthRound.registers_through_a_use.ldh", "the place reg"),
 ];
 
 /// More defects, each a program's, beside [`KNOWN`]'s (review rv47): the
@@ -176,10 +166,9 @@ const ALSO_KNOWN: &[(&str, &str)] = &[
 /// gives must be listed, and every one listed given.
 const KNOWN_DIAGNOSTICS: &[(&str, &str)] = &[
     // rpg.ldh's `D-ANNOTATION-NEEDED [none]` at `await grid.slide(self, d,
-    // 16, none)` went when the awaited std task was built (leaf Gq9lnJ).
-    // `pal = if flash > 0 { flash_pal } else { none }`: spike s4's gap G44
-    // ("the sprite's own palette"), which no part designs.
-    ("shmup.ldh", "expected palette in field pal, found none"),
+    // 16, none)` went when the awaited std task was built (leaf Gq9lnJ),
+    // and shmup.ldh's `pal = … else { none }` when the root `pal` became a
+    // `palette?` (rulings ▸ Sixty-seventh round 4 (4)).
     // blocks.ldh's `i16` and shmup.ldh's `u8` into `px` were listed here
     // until the corpus was given `as px` (rulings ▸ Fifty-ninth round 2:
     // an integer value never goes into `px` implicitly).
@@ -207,12 +196,10 @@ const KNOWN_DIAGNOSTICS: &[(&str, &str)] = &[
 /// second defect (`no type for t`) beside the one its value gave (with
 /// that poisoning switched off the counts were these again).
 const REASON_COUNTS: &[(&str, usize)] = &[
-    ("raster.ldh", 3),
-    ("shmup.ldh", 17),
-    ("05-kernel-sequencer.L115.ldh", 2),
+    ("shmup.ldh", 16),
     ("blocks.ldh", 28),
     ("round3-blocks.ldh", 25),
-    ("rpg.ldh", 10),
+    ("rpg.ldh", 4),
     ("topdown.ldh", 7),
 ];
 

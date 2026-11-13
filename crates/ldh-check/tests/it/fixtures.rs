@@ -39,12 +39,11 @@ const S4_FINDINGS: &[&str] = &[
     "scroller: 134:19: D-UNKNOWN-NAME: platformer.ride is not declared",
 ];
 
-/// The findings only the elaborator gives (tests/it/shadow.rs): shmup's
-/// `pal = if flash > 0 { flash_pal } else { none }`, spike s4's gap G44
-/// ("the sprite's own palette"), which waits on decision `sh8Cjg` (4);
-/// today's checker accepts it.
-const S4_CORE_TYPING_FINDINGS: &[&str] =
-    &["shmup: 188:45: D-TYPE-MISMATCH: expected palette in field pal, found none (none)"];
+/// The findings only the elaborator gives (tests/it/shadow.rs). shmup's
+/// `pal = if flash > 0 { flash_pal } else { none }`, spike s4's gap G44,
+/// left when the root `pal` became a `palette?` (rulings ▸ Sixty-seventh
+/// round 4 (4)).
+const S4_CORE_TYPING_FINDINGS: &[&str] = &[];
 
 /// The findings the build in hand gives.
 fn s4_findings() -> Vec<&'static str> {

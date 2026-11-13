@@ -145,7 +145,7 @@ fn a_use_of_no_std_module_is_unknown_name_and_one_05_names_stays_opaque() {
     // A module 05 names that ldh-std does not embed yet: its members are
     // not typed, as before.
     clean("use std.topdown\nproc p() {\n  topdown.anything(1)\n}\n");
-    clean("use std.hw.gb.reg\nproc p() {\n  reg.scx = 1\n}\n");
+    clean("use std.blocks\nproc p() {\n  blocks.anything(1)\n}\n");
 }
 
 // ---- effects ------------------------------------------------------------------

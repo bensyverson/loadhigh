@@ -166,6 +166,32 @@ impl<'a> Elab<'a, '_> {
                     ..base(ty, field, Guard::None)
                 }
             }
+            // `reg.scx`, `sound.fresh`: the base is the std module's global,
+            // its first segment, as `m.v` read is (std_names.rs).
+            Res::Item(Def::Module) if n > 0 => {
+                let Some(Seg::Field(f)) = p.segs.first() else {
+                    return Err(self.defect(p.origin, format!("an index of the module {name}")));
+                };
+                let Some((q, def @ (Def::Var | Def::Const))) =
+                    self.decls.syms.std_member(name, f.text)
+                else {
+                    return Err(
+                        self.defect(p.origin, format!("not yet elaborated: the place {text}"))
+                    );
+                };
+                let Some((g, ty)) = self.decls.global(q) else {
+                    return Err(missing(self));
+                };
+                let guard = if def == Def::Const {
+                    Guard::Let(q.to_owned())
+                } else {
+                    Guard::None
+                };
+                Base {
+                    skip: 1,
+                    ..base(ty, Name::Global(g), guard)
+                }
+            }
             // `bg.pal`: the base is the background's palette.
             Res::Builtin if name == "bg" && n > 0 => {
                 let Some(Seg::Field(f)) = p.segs.first() else {
