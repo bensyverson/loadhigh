@@ -39,6 +39,10 @@ impl<'a> Decls<'a, '_> {
             }
             map_sets.extend(tiles.map_tilesets());
         }
+        self.member_index = members
+            .iter()
+            .flat_map(|(a, ms)| ms.iter().enumerate().rev().map(move |(i, m)| ((*a, *m), i)))
+            .collect();
         self.members = members;
         self.map_sets = map_sets;
         self
@@ -60,8 +64,7 @@ impl<'a> Elab<'a, '_> {
             let why = self.defect(origin, format!("an asset with no id: {a}"));
             return Val::unknown(origin, why);
         };
-        let members = self.decls.members.get(a).cloned().unwrap_or_default();
-        let index = members.iter().position(|n| *n == m.text);
+        let index = self.decls.member_index.get(&(a, m.text)).copied();
         let typed = |ty: Type, kind: TKind| Val::Typed(Typed { ty, origin, kind });
         let found = match (kind, index) {
             (AssetKind::Tiles, Some(i)) => u16::try_from(i)
@@ -83,12 +86,13 @@ impl<'a> Elab<'a, '_> {
         // animation of the name was found first.
         if kind == AssetKind::Sprite
             && m.text == "frames"
-            && let Ok(n) = u32::try_from(members.len())
+            && let Ok(n) = u32::try_from(self.decls.members.get(a).map_or(0, Vec::len))
         {
             let ty = Type::Array(Box::new(Type::Frame(id)), n);
             return typed(ty, TKind::Frames(id));
         }
-        let mut names = members;
+        // An error path only: the list is cloned once, for the nearest names.
+        let mut names = self.decls.members.get(a).cloned().unwrap_or_default();
         if kind == AssetKind::Sprite {
             names.extend(super::stmt_forms::anim_names(self.decls.syms, a));
         }

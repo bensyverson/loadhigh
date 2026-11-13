@@ -102,6 +102,7 @@ fn module(
         zeros: Default::default(),
         overflows: Default::default(),
         members: Default::default(),
+        member_index: Default::default(),
         map_sets: Default::default(),
         pool_params: Default::default(),
         part_enums: super::sprite_parts::part_enums(syms),

@@ -101,6 +101,10 @@ pub(crate) struct Decls<'a, 's> {
     /// declaration order (asset_members.rs). Empty until
     /// [`Decls::with_assets`].
     pub members: HashMap<&'a str, Vec<&'a str>>,
+    /// Each member's index in [`Decls::members`], by asset and name, so a
+    /// lookup is no scan of the list (review rv14: checking time is linear,
+    /// rulings ▸ Twenty-fifth round 5).
+    pub member_index: HashMap<(&'a str, &'a str), usize>,
     /// Each map's tileset, by name, where it is known (tiles.rs ▸
     /// TileIndex). Empty until [`Decls::with_assets`].
     pub map_sets: HashMap<&'a str, &'a str>,
@@ -161,6 +165,7 @@ impl<'a, 's> Decls<'a, 's> {
             zeros: std::collections::HashSet::new(),
             overflows: HashMap::new(),
             members: HashMap::new(),
+            member_index: HashMap::new(),
             map_sets: HashMap::new(),
             pool_params: HashMap::new(),
             part_enums: super::sprite_parts::part_enums(syms),
