@@ -401,7 +401,7 @@ fn rv60_ok_reg_and_minus_dir() {
     let q = "proc p() {\n  std.hw.gb.reg.scx = 1\n}\n";
     has_code(&today(q), "D-UNKNOWN-NAME");
     clean("var reg: u8 = 0\nproc p() {\n  reg = 1\n}\n");
-    clean("use std.hw.gb.reg\nproc p() {\n  reg.ly += 1\n  reg.scx = reg.scy\n}\n");
+    clean("use std.hw.gb.reg\nproc p() {\n  reg.lyc += 1\n  reg.scx = reg.scy\n}\n");
     clean(
         "var facing: Dir = .up\nvar pos: v2 = (0, 0)\nproc p() {\n  pos = -facing * 2\n  pos = -(facing)\n  pos += -facing\n}\n",
     );

@@ -12,7 +12,7 @@ use super::call::{Call, DefaultOf, Spawn, Wait};
 use super::origin::Origin;
 use super::ty::{
     AnimIx, AssetId, FieldIx, GlobalId, KindId, LocalSlot, MemberIx, ParamIx, PoolId, ProtocolId,
-    RecordId, RowIx, SceneId, TableId, Type, VariantIx,
+    RecordId, RegisterIx, RowIx, SceneId, TableId, Type, VariantIx,
 };
 use crate::input::Button;
 
@@ -197,6 +197,10 @@ pub enum Name {
     /// that scene is current.
     SceneField(SceneId, FieldIx),
     Global(GlobalId),
+    /// An I/O register of `std.hw.gb.reg`, `reg.scx` (rulings ▸
+    /// Sixty-ninth round 1): a `u8` at the address ldh-std's table gives,
+    /// never a global in RAM.
+    Register(RegisterIx),
     Table(TableId),
     Asset(AssetId),
     /// A part of a sprite, `lead.hat` (03 ▸ A sprite's parts), by its index

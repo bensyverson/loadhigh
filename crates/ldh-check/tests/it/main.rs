@@ -195,6 +195,7 @@ mod shadows_builtin_fields;
 mod shadows_frame;
 mod shadows_local;
 mod shift_count_remedy;
+mod sixty_ninth_round;
 mod sixty_seventh_round;
 mod sixty_seventh_round_events;
 mod sixty_sixth_round;

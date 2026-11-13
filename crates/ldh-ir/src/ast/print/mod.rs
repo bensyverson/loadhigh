@@ -162,6 +162,11 @@ impl<'a> Printer<'a> {
                 None => format!("?{}.?{}", s.0, ix.0),
             },
             Name::Global(g) => nth(&p.globals, g.index(), |d| &d.name),
+            Name::Register(r) => format!(
+                "{}.{}",
+                ldh_std::Module::Reg.name(),
+                nth(&ldh_std::reg::REGISTERS, r.index(), |d| d.name)
+            ),
             Name::Table(t) => nth(&p.tables, t.index(), |d| &d.name),
             Name::Asset(a) => self.asset(a.index()),
             Name::Part { sprite, part } => {

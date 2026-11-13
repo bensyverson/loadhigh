@@ -4,7 +4,8 @@
 
 use ldh_diag::Code;
 use ldh_ir::ast::{
-    BuiltinValue, LocalSlot, Name, Origin, ParamIx, Place as IrPlace, PlaceBase as IrBase, Type,
+    BuiltinValue, LocalSlot, Name, Origin, ParamIx, Place as IrPlace, PlaceBase as IrBase,
+    RegisterIx, Type,
 };
 
 use super::super::resolve::Res;
@@ -179,6 +180,11 @@ impl<'a> Elab<'a, '_> {
                         self.defect(p.origin, format!("not yet elaborated: the place {text}"))
                     );
                 };
+                if def == Def::Var
+                    && let Some((r, access, ty)) = self.decls.register(q)
+                {
+                    return self.register_base(p.origin, q, r, access, ty, write);
+                }
                 let Some((g, ty)) = self.decls.global(q) else {
                     return Err(missing(self));
                 };
@@ -191,6 +197,15 @@ impl<'a> Elab<'a, '_> {
                     skip: 1,
                     ..base(ty, Name::Global(g), guard)
                 }
+            }
+            // `ly` after `use std.hw.gb.reg { ly }`: the register, as
+            // `reg.ly` is. Another imported `var` stays the defect below.
+            Res::Item(Def::Imported)
+                if let Some((q, Def::Var)) = self.imported_member(name)
+                    && let Some((r, access, ty)) = self.decls.register(q) =>
+            {
+                let b = self.register_base(p.origin, q, r, access, ty, write)?;
+                return Ok(Base { skip: 0, ..b });
             }
             // `bg.pal`: the base is the background's palette.
             Res::Builtin if name == "bg" && n > 0 => {
@@ -244,5 +259,29 @@ impl<'a> Elab<'a, '_> {
         };
         self.record(p.origin, &super::Work::Known(b.place.ty.clone()));
         Ok(b)
+    }
+
+    /// `reg.ly` as a place's base, std member `q`, register `r`: a write
+    /// to a read-only register is D-BUILTIN-READONLY (rulings ▸
+    /// Sixty-ninth round 1), worded as a read-only built-in's.
+    fn register_base(
+        &mut self,
+        origin: Origin,
+        q: &str,
+        r: RegisterIx,
+        access: ldh_std::reg::Access,
+        ty: Type,
+        write: bool,
+    ) -> Result<Base, Reported> {
+        if write && !access.writable() {
+            let d = self.catalog(Code::BuiltinReadonly, origin, &[("place", q)]);
+            return Err(self.report(d));
+        }
+        self.record(origin, &super::Work::Known(ty.clone()));
+        Ok(Base {
+            place: IrPlace::base(ty, origin, IrBase::Name(Name::Register(r))),
+            guard: Guard::None,
+            skip: 1,
+        })
     }
 }

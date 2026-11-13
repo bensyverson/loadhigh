@@ -14,6 +14,8 @@
     clippy::disallowed_types
 )]
 
+pub mod reg;
+
 /// A std module written in LoadHigh, which a game reaches with `use` and
 /// its [`Module::path`] (05 ▸ Kernels).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]

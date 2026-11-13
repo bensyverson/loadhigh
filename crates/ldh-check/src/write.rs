@@ -159,6 +159,7 @@ impl<'a> Checker<'a, '_> {
                     Ty::Kind(base.text.to_owned())
                 }
                 Def::Module => return self.std_place(base.text, &segs, text, p.0, write),
+                Def::Imported if write => self.imported_place(base, p.0),
                 Def::Scene => {
                     let Some(PlaceSeg::Field(f)) = segs.first() else {
                         return Ty::Unknown;

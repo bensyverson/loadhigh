@@ -82,6 +82,25 @@ fn names_print_by_what_they_resolve_to() {
 }
 
 #[test]
+fn a_register_prints_as_the_module_names_it() {
+    // RegisterIx indexes ldh-std's table (rulings ▸ Sixty-ninth round 1):
+    // 0 is div, the first line of std/reg.ldh; 30 is ly.
+    let ly = ldh_std::reg::find("ly").expect("ly") as u32;
+    assert_eq!(
+        show(&name(Type::U8, Name::Register(RegisterIx(0)))),
+        "reg.div"
+    );
+    assert_eq!(
+        show(&name(Type::U8, Name::Register(RegisterIx(ly)))),
+        "reg.ly"
+    );
+    assert_eq!(
+        show(&name(Type::U8, Name::Register(RegisterIx(999)))),
+        "reg.?999"
+    );
+}
+
+#[test]
 fn members_and_rows_name_their_declaration() {
     assert_eq!(
         show(&ex(Type::Dir, ExprKind::Member(MemberIx(2)))),

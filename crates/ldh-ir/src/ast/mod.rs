@@ -57,6 +57,6 @@ pub use stmt::{
 };
 pub use ty::{
     AnimIx, AssetId, AssetKind, CallableId, EnumId, EventId, FieldIx, GlobalId, IndexWidth, KindId,
-    LocalSlot, MemberIx, ParamIx, PoolId, ProtocolId, RasterId, RecordId, RngId, RowIx, SceneId,
-    TableId, Type, UnionId, VariantIx,
+    LocalSlot, MemberIx, ParamIx, PoolId, ProtocolId, RasterId, RecordId, RegisterIx, RngId, RowIx,
+    SceneId, TableId, Type, UnionId, VariantIx,
 };

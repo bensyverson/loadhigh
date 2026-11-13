@@ -12,6 +12,7 @@ publish.workspace = true
 doctest = false
 
 [dependencies]
+ldh-std.workspace = true
 ldh-tables.workspace = true
 ldh-target.workspace = true
 serde.workspace = true

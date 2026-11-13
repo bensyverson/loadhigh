@@ -20,7 +20,8 @@ of the file, and the build for another target fails there, cleanly:
   use std.hw.gb.reg
   reg.scx = 4              a u8 you can read and write
 Each DMG register Pan Docs names is there in lowercase (reg.lcdc, reg.ly,
-reg.bgp, reg.nr52); the interrupt flag IF is reg.iflag.
+reg.bgp, reg.nr52); the interrupt flag IF is reg.iflag. reg.ly is
+read-only (the LCD sets it), and any write to reg.div sets it to 0.
 Writing one outside a raster band or asm warns: the runtime may write it
 too. For scroll per line, declare a band (ldh help raster); for palettes,
 bg.pal (ldh help palettes).
@@ -57,5 +58,5 @@ scene Play {
 start Play
 ```
 
-Codes: D-WRAM-OVERFLOW, D-ROM-OVERFLOW, D-WRITES-EXCEED-BUDGET, D-ASM-UNDECLARED-ACCESS, D-ASM-NO-BODY-FOR-TARGET, D-TARGET-ONLY, W-RAW-REGISTER, W-OAM-OVERSUBSCRIBED, W-TICK-OVERRAN
+Codes: D-WRAM-OVERFLOW, D-ROM-OVERFLOW, D-WRITES-EXCEED-BUDGET, D-ASM-UNDECLARED-ACCESS, D-ASM-NO-BODY-FOR-TARGET, D-TARGET-ONLY, D-BUILTIN-READONLY, W-RAW-REGISTER, W-OAM-OVERSUBSCRIBED, W-TICK-OVERRAN
 See also: raster, palettes, drawing

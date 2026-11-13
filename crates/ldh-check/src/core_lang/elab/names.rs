@@ -190,6 +190,9 @@ impl<'a> Elab<'a, '_> {
             }
             // A constant `use std.m { NAME }` brought: the module's global.
             Res::Item(Def::Imported) => match self.imported_member(text) {
+                Some((q, Def::Var)) if let Some((r, _, ty)) = self.decls.register(q) => {
+                    Ok((Name::Register(r), ty))
+                }
                 Some((q, Def::Var | Def::Const)) => {
                     let (g, ty) = self.decls.global(q).ok_or_else(missing)?;
                     Ok((Name::Global(g), ty))

@@ -31,6 +31,14 @@ impl<'a> Elab<'a, '_> {
     /// D-UNKNOWN-NAME, so it is a defect here only with no error before.
     pub(super) fn std_value(&mut self, origin: Origin, base: &Expr<'a>, f: Ident<'a>) -> Val {
         match self.std_member_of(base, f.text) {
+            // `reg.ly`: the register at its address (ldh_std::reg).
+            Some((q, Def::Var)) if let Some((r, _, ty)) = self.decls.register(q) => {
+                Val::Typed(Typed {
+                    ty,
+                    origin,
+                    kind: TKind::Name(Name::Register(r)),
+                })
+            }
             Some((q, Def::Var | Def::Const)) => match self.decls.global(q) {
                 Some((g, ty)) => Val::Typed(Typed {
                     ty,

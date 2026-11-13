@@ -73,6 +73,9 @@ ids! {
     RowIx;
     /// An animation of a sprite asset.
     AnimIx;
+    /// An I/O register of `std.hw.gb.reg`, its index in
+    /// `ldh_std::reg::REGISTERS`, which gives its address and access.
+    RegisterIx;
 }
 
 /// A type every value in the typed AST has (part 12 ▸ The typed AST 1).

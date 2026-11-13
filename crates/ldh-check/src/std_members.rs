@@ -31,7 +31,9 @@ impl<'a> Checker<'a, '_> {
 
     /// The type of place `m.v…` (`reg.scx = 4`), `m` the module reached by
     /// `module`, at `at`: the global as `m.v` read is; a module's `let` is
-    /// no place (D-LET-REASSIGNED).
+    /// no place (D-LET-REASSIGNED), nor is a read-only register
+    /// (D-BUILTIN-READONLY; rulings ▸ Sixty-ninth round 1), whose type
+    /// stands.
     pub fn std_place(
         &mut self,
         module: &str,
@@ -49,8 +51,34 @@ impl<'a> Checker<'a, '_> {
             }
             return Ty::Unknown;
         }
+        if write {
+            self.register_written(module, f.text, at);
+        }
         let t = self.std_value(module, at, *f);
         self.walk_segments(t, &segs[1..], text, at.range().0, write)
+    }
+
+    /// A name `use std.m { name }` brought, written as place `at`: its
+    /// type as the name read is, refusing a read-only register as
+    /// `reg.ly = 0` is.
+    pub fn imported_place(&mut self, name: Name<'a>, at: Node<'a>) -> Ty {
+        if let Some([(_, module)]) = self.syms.imports.get(name.text).map(Vec::as_slice) {
+            self.register_written(module, name.text, at);
+        }
+        self.def_value(Def::Imported, name, at)
+    }
+
+    /// D-BUILTIN-READONLY at `at` where member `member` of `module` is a
+    /// register ldh-std's table marks read-only (`reg.ly`).
+    #[inline(never)]
+    fn register_written(&mut self, module: &str, member: &str, at: Node<'a>) {
+        if let Some((q, Def::Var)) = self.syms.std_member(module, member)
+            && let Some(ix) = ldh_std::reg::qualified(q)
+            && !ldh_std::reg::REGISTERS[ix].access.writable()
+            && !crate::shadow::ON
+        {
+            self.report_at(ldh_diag::Code::BuiltinReadonly, at, &[("place", q)]);
+        }
     }
 
     /// When a call's callee is `m.f` for an embedded std module `m`:

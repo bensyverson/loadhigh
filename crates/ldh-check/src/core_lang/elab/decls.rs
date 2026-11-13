@@ -11,7 +11,7 @@ use std::collections::HashMap;
 
 use ldh_ir::ast::{
     AssetId, AssetKind, EnumId, GlobalId, IndexWidth, KindId, PoolId, ProtocolId, RecordId,
-    TableId, Type, UnionId,
+    RegisterIx, TableId, Type, UnionId,
 };
 use ldh_tables::Scalar;
 
@@ -156,7 +156,12 @@ impl<'a, 's> Decls<'a, 's> {
             records: Ids::new(syms.records.keys().copied()),
             protocols: Ids::new(syms.protocols.keys().copied().chain(["Actor"])),
             kinds: Ids::new(syms.kinds.keys().copied()),
-            globals: Ids::new(defs(|d| matches!(d, Def::Var | Def::Const))),
+            // A register (`reg.scx`) is `Name::Register` at its address,
+            // never a global in RAM (rulings ▸ Sixty-ninth round 1).
+            globals: Ids::new(
+                defs(|d| matches!(d, Def::Var | Def::Const))
+                    .filter(|n| ldh_std::reg::qualified(n).is_none()),
+            ),
             tables: Ids::new(syms.tables.keys().copied()),
             assets: Ids::new(defs(|d| matches!(d, Def::Asset(_)))),
             pools: Ids::new(syms.pools.keys().copied()),
@@ -178,6 +183,18 @@ impl<'a, 's> Decls<'a, 's> {
     pub fn global(&self, name: &str) -> Option<(GlobalId, Type)> {
         let id = self.globals.id(name)?;
         Some((GlobalId(id), self.ty(self.syms.global(name)?)?))
+    }
+
+    /// The std member `name` (`reg.scx`) when it is an I/O register: its
+    /// index in ldh-std's table, its access and its type.
+    pub fn register(&self, name: &str) -> Option<(RegisterIx, ldh_std::reg::Access, Type)> {
+        let ix = ldh_std::reg::qualified(name)?;
+        let ty = self.ty(self.syms.global(name)?)?;
+        Some((
+            RegisterIx(ix as u32),
+            ldh_std::reg::REGISTERS[ix].access,
+            ty,
+        ))
     }
 
     pub fn asset(&self, name: &str) -> Option<(AssetId, AssetKind)> {
