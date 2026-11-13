@@ -33,8 +33,9 @@ pub(crate) fn local_pool_remedy(name: &str) -> String {
     format!("name the pool itself where {name} is used: a pool is passed, never kept")
 }
 
-/// D-POOL-TYPE-PLACE's place word for an actor's, a scene's or a record's
-/// field, which both checkers give.
+/// D-POOL-TYPE-PLACE's place word for an actor's, a scene's, a record's or
+/// a protocol's field and a union variant's payload field, which both
+/// checkers give.
 pub(crate) const FIELD_PLACE: &str = "field";
 /// D-POOL-TYPE-PLACE's place word for a callable's result, named as a
 /// returned value's place is (`return of f`).
@@ -101,6 +102,26 @@ impl<'a> Checker<'a, '_> {
         let args = [("place", place), ("name", name), ("kind", kind.as_str())];
         let d = self.diagnostic(Code::PoolTypePlace, start, end, &args);
         self.out.diags.push(d);
+    }
+
+    /// D-POOL-TYPE-PLACE at each field of protocol or union `item` (a
+    /// variant's payload field) written `pool P`, at the field's name, as
+    /// an actor's field is (rulings ▸ Seventy-first round 1). Out of line,
+    /// so items.rs's `item` frame stays as it was (tests/depth.rs).
+    #[inline(never)]
+    pub(crate) fn pool_member_fields(&mut self, item: &ldh_syntax::ast::Item<'a>) {
+        let mut fields: Vec<(Name<'a>, TypeRef<'a>)> = item
+            .proto_fields()
+            .iter()
+            .filter_map(|f| f.name().zip(f.ty()))
+            .collect();
+        for v in item.variants() {
+            fields.extend(v.fields().filter_map(|f| f.name().zip(f.ty())));
+        }
+        for (n, t) in fields {
+            let at = (n.token.start, n.token.end());
+            self.pool_written(FIELD_PLACE, n.text, at, t);
+        }
     }
 
     /// D-TYPE-MISMATCH where a pool is expected (`want`, a pool

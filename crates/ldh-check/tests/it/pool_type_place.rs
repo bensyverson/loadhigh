@@ -1,7 +1,8 @@
 //! D-POOL-TYPE-PLACE wherever a pool is written or kept outside a
 //! parameter (03 ▸ Pool parameters: "as a field, a local, a record member
-//! or a result it is D-POOL-TYPE-PLACE"): an actor's or a scene's field, a
-//! record member, a callable's result and a top-level `var` or `let`, each
+//! or a result it is D-POOL-TYPE-PLACE"): an actor's, a scene's or a
+//! protocol's field, a record member, a union variant's payload field, a
+//! callable's result and a top-level `var` or `let`, each
 //! reported once by each checker, with the same words at the same place.
 //! Locals are in rv59_probes.rs.
 
@@ -82,6 +83,34 @@ fn a_pool_typed_record_member_is_refused_alike() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// A protocol's field and a union variant's payload field are fields too
+/// (rulings ▸ Seventy-first round 1: "a parameter's type only").
+#[test]
+fn a_pool_typed_protocol_field_or_payload_field_is_refused_alike() {
+    let bad: Vec<String> = [
+        (
+            "protocol Aim {\n  targets: pool Rock\n}\n",
+            "targets",
+            "Rock",
+        ),
+        (
+            "protocol Aim { hp: u8, let foes: pool Hit }\n",
+            "foes",
+            "Hit",
+        ),
+        ("union Act { Run, Aim(at: pool Rock) }\n", "at", "Rock"),
+        (
+            "union Act { Hit(n: u8, foes: pool Hit), Run }\n",
+            "foes",
+            "Hit",
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(body, name, kind)| refused_alike(body, name, "field", name, kind))
+    .collect();
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
 #[test]
 fn a_pool_typed_result_is_refused_alike() {
     let bad: Vec<String> = [
@@ -131,7 +160,7 @@ fn a_field_of_a_pool_of_no_declaration_is_refused_alike() {
 #[test]
 fn a_pool_parameter_and_member_fields_stay_clean() {
     let src = format!(
-        "{HEAD}actor Ship 8x8 {{\n  target: Rock? = none\n  all: Rock?[2]\n}}\nrecord Aim {{ foe: Hit? }}\nfn first(into: pool Rock) -> Rock? {{\n  for b in into {{\n    return b\n  }}\n  return none\n}}\n"
+        "{HEAD}actor Ship 8x8 {{\n  target: Rock? = none\n  all: Rock?[2]\n}}\nrecord Aim {{ foe: Hit? }}\nprotocol Seek {{\n  foe: Rock?\n}}\nunion Act {{ Run, At(foe: Hit?) }}\nfn first(into: pool Rock) -> Rock? {{\n  for b in into {{\n    return b\n  }}\n  return none\n}}\n"
     );
     assert!(today(&src).is_empty(), "{:?}", today(&src));
     assert!(elab(&src).is_empty(), "{:?}", elab(&src));

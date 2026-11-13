@@ -69,6 +69,7 @@ impl<'a> Checker<'a, '_> {
                     let variant = v.name().map_or("", |n| n.text);
                     self.names_twice(&fields, &format!("variant {variant} of union {name}"));
                 }
+                self.pool_member_fields(item);
             }
             ItemKind::Protocol => {
                 self.owner = Owner::Top;
@@ -79,6 +80,7 @@ impl<'a> Checker<'a, '_> {
                     .filter_map(|f| f.name())
                     .collect();
                 self.names_twice(&fields, &format!("protocol {name}"));
+                self.pool_member_fields(item);
             }
             ItemKind::Table => self.table(item, name),
             ItemKind::Map => self.map_tiles_option(item),

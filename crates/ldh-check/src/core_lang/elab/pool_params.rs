@@ -202,8 +202,9 @@ impl<'a> Elab<'a, '_> {
     }
 
     /// D-POOL-TYPE-PLACE at each place of `item` written with a pool type:
-    /// an actor's, a scene's or a record's field, at its name, and a
-    /// callable's result, at the written type (03 ▸ Pool parameters), as
+    /// an actor's, a scene's, a record's or a protocol's field and a union
+    /// variant's payload field, at its name, and a callable's result, at
+    /// the written type (03 ▸ Pool parameters), as
     /// today's checker says them (pool_param.rs ▸ pool_written). The last
     /// one reported; None where there is none.
     #[inline(never)]
@@ -228,6 +229,16 @@ impl<'a> Elab<'a, '_> {
                     }
                 }
             }
+            ItemBody::Union { variants } => {
+                for f in variants.iter().flat_map(|(_, fs)| fs) {
+                    if let (Some(n), Some(t)) = (f.name, f.ty) {
+                        places.push((FIELD_PLACE, n.text, n.span, t));
+                    }
+                }
+            }
+            ItemBody::Other if item.kind == ldh_syntax::ast::ItemKind::Protocol => {
+                places.extend(self.protocol_fields(item.origin));
+            }
             _ => {}
         }
         let mut refused = None;
@@ -241,6 +252,42 @@ impl<'a> Elab<'a, '_> {
             refused = Some(self.report(d));
         }
         refused
+    }
+
+    /// The typed fields of the protocol declared at `origin`, read from the
+    /// CST, since the Core holds no protocol body (stmt.rs ▸ ItemBody::Other;
+    /// program_decls.rs reads its fields from the symbols, which keep no
+    /// written type): each as `pool_places` takes a place.
+    fn protocol_fields(
+        &self,
+        origin: Origin,
+    ) -> Vec<(
+        &'static str,
+        &'a str,
+        ldh_ir::ast::Span,
+        ldh_syntax::ast::TypeRef<'a>,
+    )> {
+        let Some(parse) = self.files.get(origin.file.0 as usize) else {
+            return Vec::new();
+        };
+        let span = |start: usize, end: usize| ldh_ir::ast::Span {
+            start: start as u32,
+            end: end as u32,
+        };
+        let Some(item) = parse.file().items().find(|i| {
+            let (start, end) = ldh_syntax::ast::Node::new(i.syntax(), i.source_text()).range();
+            i.kind == ldh_syntax::ast::ItemKind::Protocol && span(start, end) == origin.span
+        }) else {
+            return Vec::new();
+        };
+        item.proto_fields()
+            .iter()
+            .filter_map(|f| {
+                let (n, t) = f.name().zip(f.ty())?;
+                let at = span(n.token.start, n.token.end());
+                Some((crate::pool_param::FIELD_PLACE, n.text, at, t))
+            })
+            .collect()
     }
 
     /// D-POOL-TYPE-PLACE at top-level `word` (`var`, `let`) `name` whose
