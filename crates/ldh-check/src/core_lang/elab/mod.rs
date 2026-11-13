@@ -39,7 +39,7 @@ pub(crate) mod debug_body;
 pub(crate) mod debug_program;
 mod decls;
 mod emit_values;
-mod exact;
+pub(crate) mod exact;
 mod fields;
 mod fit;
 mod fit_literal;
@@ -323,7 +323,10 @@ impl<'a, 's> Elab<'a, 's> {
         match &e.kind {
             ExprKind::Lit(kind, text) => self.literal(*kind, text, e.origin),
             ExprKind::Folded(v) => Val::Lit {
-                lit: Lit::Int(*v),
+                lit: match *v {
+                    super::tree::Folded::Int(v) => Lit::Int(v),
+                    super::tree::Folded::Fixed(r) => Lit::Exact(r),
+                },
                 origin: e.origin,
             },
             ExprKind::Name(text) => self.name(text, e.origin),

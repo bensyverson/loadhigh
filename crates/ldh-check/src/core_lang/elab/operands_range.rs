@@ -2,7 +2,7 @@
 //! integer type), for the `for` statement that iterates it: two literals,
 //! or `if`s of literals, in the smallest type holding every value.
 
-use ldh_ir::ast::{Origin, Type};
+use ldh_ir::ast::{Expr as Typed, ExprKind as TKind, Origin, Type};
 use ldh_syntax::ast::BinOp as SOp;
 
 use super::super::tree::Expr;
@@ -37,6 +37,25 @@ impl<'a> Elab<'a, '_> {
             }
             _ => None,
         }
+    }
+
+    /// The type of the binder of range `from..to` (`op`): the bounds' one
+    /// type, but where both are integer literals, the smallest type holding
+    /// every value the range gives (03 ▸ Arrays), so `0..256` is a `u8`
+    /// though its bounds are `u16`s.
+    pub fn range_binder_type(op: SOp, from: &Typed, to: &Typed) -> Type {
+        let constant = |e: &Typed| match (&e.kind, &e.ty) {
+            (TKind::Const(v), Type::Scalar(s)) if s.integer() => Some(v.raw()),
+            _ => None,
+        };
+        if let (SOp::Range, Some(a), Some(b)) = (op, constant(from), constant(to))
+            && b > a
+            && let Some(s) =
+                super::if_expr::ints_holding(&[super::Lit::Int(a), super::Lit::Int(b - 1)], false)
+        {
+            return Type::Scalar(s);
+        }
+        from.ty.clone()
     }
 
     /// A typed bound that is no integer, refused by the `Integer` want.

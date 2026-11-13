@@ -82,7 +82,8 @@ impl Printer<'_> {
     fn bare(&self, e: &Expr<'_>) -> String {
         match &e.kind {
             ExprKind::Lit(_, t) => (*t).to_owned(),
-            ExprKind::Folded(v) => v.to_string(),
+            ExprKind::Folded(super::tree::Folded::Int(v)) => v.to_string(),
+            ExprKind::Folded(super::tree::Folded::Fixed(r)) => r.to_string(),
             ExprKind::Template(parts) => {
                 let mut s = String::from("\"");
                 for p in parts {

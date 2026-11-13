@@ -84,6 +84,18 @@ impl Ratio {
     }
 }
 
+/// As Core prints a folded constant: `1000.0`, or `1/3` where it is no
+/// whole number.
+impl std::fmt::Display for Ratio {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.den == 1 {
+            write!(f, "{}.0", self.num)
+        } else {
+            write!(f, "{}/{}", self.num, self.den)
+        }
+    }
+}
+
 /// `a op b` on two exact values, for `+ - * /`; a comparison is `Ok` of
 /// whether it holds, as a 1 or 0 fraction. None for any other operator.
 pub(crate) fn fold(op: BinOp, a: Ratio, b: Ratio) -> Option<Result<Ratio, FoldError>> {

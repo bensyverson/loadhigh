@@ -42,11 +42,14 @@ fn literal_value(e: SExpr<'_>) -> Option<Constant<'_>> {
 /// Each untyped top-level `let` whose uses become its value, by name: one
 /// that today's constant folding (const_values.rs) folds exactly from
 /// integer literals and other such `let`s (rulings ▸ Fifty-sixth round 2,
-/// 04:82), else one whose value is one fixed-point literal, which today
-/// types as that literal. The first declaration of a name wins (a second
-/// is D-MEMBER-TWICE).
+/// 04:82); one whose value is one fixed-point literal, kept as written;
+/// else one that folds exactly with a fixed-point literal in it
+/// (fixed_fold.rs). The first declaration of a name wins (a second is
+/// D-MEMBER-TWICE).
 pub(super) fn constants(files: &[Parse]) -> HashMap<&str, Constant<'_>> {
+    use crate::core_lang::tree::Folded;
     let folded = crate::const_values::index(files);
+    let fixed = super::fixed_fold::fixed_constants(files, &folded);
     let mut out = HashMap::new();
     for f in files {
         for item in f.file().items().filter(|i| i.kind == ItemKind::Const) {
@@ -55,10 +58,18 @@ pub(super) fn constants(files: &[Parse]) -> HashMap<&str, Constant<'_>> {
                 continue;
             }
             let Some(name) = b.name() else { continue };
+            let one_literal = || {
+                b.init()
+                    .and_then(literal_value)
+                    .filter(|_| folded.fixed_literal(name.text))
+            };
             let c = match folded.literal(name.text) {
-                Some(v) => Some(Constant::Int(v)),
-                None if folded.fixed_literal(name.text) => b.init().and_then(literal_value),
-                None => None,
+                Some(v) => Some(Constant::Folded(Folded::Int(v))),
+                None => one_literal().or_else(|| {
+                    fixed
+                        .get(name.text)
+                        .map(|r| Constant::Folded(Folded::Fixed(*r)))
+                }),
             };
             if let Some(c) = c {
                 out.entry(name.text).or_insert(c);

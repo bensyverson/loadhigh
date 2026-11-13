@@ -327,13 +327,31 @@ impl<'a> Elab<'a, '_> {
         let p = match self.place(place, Access::Write) {
             Ok(p) => p,
             Err(why) => {
-                self.judged_alone(value);
+                self.refused_write_value(at, place, value);
                 return Err(why);
             }
         };
         let site = Site::named(place_kind(&p), self.text(place.origin), at.span);
         let value = self.checked(value, Want::Exactly(p.ty.clone(), site))?;
         Ok(SK::Assign { place: p, value })
+    }
+
+    /// The value of a write its place refused: where the place still types
+    /// as a read (a `let`, a read-only parameter), the value meets that
+    /// type, a mistake of its own (`i = 7` past `foes.Index`); else it is
+    /// judged alone.
+    #[inline(never)]
+    fn refused_write_value(&mut self, at: Origin, place: &Place<'a>, value: &Expr<'a>) {
+        let quiet = std::mem::replace(&mut self.quiet, true);
+        let read = self.place(place, Access::Read);
+        self.quiet = quiet;
+        match read {
+            Ok(p) => {
+                let site = Site::named(place_kind(&p), self.text(place.origin), at.span);
+                let _ = self.checked(value, Want::Exactly(p.ty, site));
+            }
+            Err(_) => self.judged_alone(value),
+        }
     }
 
     /// A test's `set place = e`: the place typed as a write with no write

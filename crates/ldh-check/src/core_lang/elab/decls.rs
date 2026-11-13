@@ -89,6 +89,10 @@ pub(crate) struct Decls<'a, 's> {
     /// value const_values.rs folds for it: a constant shift count (04 §6
     /// Revision 77). Empty until [`Decls::with_constants`].
     pub constants: HashMap<&'a str, i64>,
+    /// Each top-level `let` const_values.rs folds to zero, typed or not:
+    /// a constant zero divisor (rulings ▸ Fiftieth round 8). Empty until
+    /// [`Decls::with_constants`].
+    pub zeros: std::collections::HashSet<&'a str>,
     /// Each sprite's frames and each tileset's kinds, by name in
     /// declaration order (asset_members.rs). Empty until
     /// [`Decls::with_assets`].
@@ -107,8 +111,16 @@ pub(crate) struct Decls<'a, 's> {
 impl<'a, 's> Decls<'a, 's> {
     /// These declarations with `files`' typed integer constants.
     pub fn with_constants(mut self, files: &'a [ldh_syntax::Parse]) -> Self {
-        self.constants = crate::const_values::index(files).typed_integers().collect();
+        let folded = crate::const_values::index(files);
+        self.constants = folded.typed_integers().collect();
+        self.zeros = folded.zeros().collect();
         self
+    }
+
+    /// Whether global `g` is a top-level `let` folded to zero.
+    pub fn zero(&self, g: ldh_ir::ast::GlobalId) -> bool {
+        let name = self.globals.name(g.0);
+        matches!(self.syms.def(name), Some(Def::Const)) && self.zeros.contains(name)
     }
 
     /// The value of global `g` where it is a typed integer constant.
@@ -141,6 +153,7 @@ impl<'a, 's> Decls<'a, 's> {
             scenes: Ids::new(syms.scenes.keys().copied()),
             callables: Ids::new(syms.callables.keys().copied()),
             constants: HashMap::new(),
+            zeros: std::collections::HashSet::new(),
             members: HashMap::new(),
             map_sets: HashMap::new(),
             pool_params: HashMap::new(),

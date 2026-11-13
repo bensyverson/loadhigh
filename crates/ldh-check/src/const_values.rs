@@ -131,6 +131,17 @@ impl<'a> ConstValues<'a> {
             .filter(|(_, v)| v.ty.is_some() && !v.fixed)
             .map(|(name, v)| (*name, v.v))
     }
+
+    /// Each top-level `let` the checker folds to zero, an integer or a
+    /// fixed-point zero, typed or not: a constant zero divisor (rulings ▸
+    /// Fiftieth round 8).
+    pub(crate) fn zeros(&self) -> impl Iterator<Item = &'a str> + '_ {
+        self.maps
+            .values
+            .iter()
+            .filter(|(_, v)| v.v == 0)
+            .map(|(name, _)| *name)
+    }
 }
 
 impl ConstValues<'_> {

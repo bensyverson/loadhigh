@@ -241,7 +241,7 @@ pub(super) fn anim_names<'a>(syms: &crate::symbols::Symbols<'a>, sprite: &str) -
 fn const_u16(e: &Expr<'_>) -> Option<u16> {
     match &e.kind {
         ExprKind::Lit(_, text) => crate::expr::parse_int(text).and_then(|v| u16::try_from(v).ok()),
-        ExprKind::Folded(v) => u16::try_from(*v).ok(),
+        ExprKind::Folded(crate::core_lang::tree::Folded::Int(v)) => u16::try_from(*v).ok(),
         _ => None,
     }
 }

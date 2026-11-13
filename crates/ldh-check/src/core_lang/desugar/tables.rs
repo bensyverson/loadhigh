@@ -114,7 +114,7 @@ impl<'a> Desugarer<'a, '_> {
             _ if self.hides_constant(first.text, !rest.is_empty()) => {
                 Expr::new(ExprKind::Name(first.text), base_origin)
             }
-            Some(Constant::Int(v)) => {
+            Some(Constant::Folded(v)) => {
                 Expr::new(ExprKind::Folded(v), base_origin.with_sugar(Sugar::Constant))
             }
             Some(Constant::Literal { value, negated }) => {

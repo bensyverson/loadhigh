@@ -84,7 +84,7 @@ impl<'a> Desugarer<'a, '_> {
             _ if self.hides_constant(name.text, field_base) => {
                 Expr::new(ExprKind::Name(name.text), self.at(n.0))
             }
-            Some(Constant::Int(v)) => Expr::new(ExprKind::Folded(v), origin),
+            Some(Constant::Folded(v)) => Expr::new(ExprKind::Folded(v), origin),
             Some(Constant::Literal { value, negated }) => {
                 let kind = ExprKind::Lit(value.kind(), value.text());
                 if negated {

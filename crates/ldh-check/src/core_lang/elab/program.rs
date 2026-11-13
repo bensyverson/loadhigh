@@ -323,7 +323,7 @@ impl<'a> Elab<'a, '_> {
                 e,
                 Want::Exactly(t, Site::named(word, name, item.origin.span)),
             )?),
-            (Some(e), None) => Some(self.untyped_value(e, name)?),
+            (Some(e), None) => Some(self.untyped_global_value(e, name)?),
             (None, _) => None,
         };
         let ty = match (declared, &value) {

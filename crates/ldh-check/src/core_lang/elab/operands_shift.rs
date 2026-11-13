@@ -94,7 +94,13 @@ impl<'a> Elab<'a, '_> {
         }
         let n = u32::try_from(n).unwrap_or(u32::MAX);
         let v = if shl {
-            2i64.checked_pow(n).and_then(|p| x.checked_mul(p))
+            // Exact: refused only past 64 bits (04 §6 ▸ Shifts, Revision
+            // 71), so `0 << 70` is 0 and `-1 << 63` is i64's least value.
+            match x {
+                0 => Some(0),
+                _ if n >= 64 => None,
+                _ => i64::try_from(i128::from(x) << n).ok(),
+            }
         } else {
             Some(x.checked_shr(n).unwrap_or(if x < 0 { -1 } else { 0 }))
         };
@@ -171,6 +177,15 @@ impl<'a> Elab<'a, '_> {
             )
             .with_remedy(remedy);
         let why = self.report(d);
+        // A signed count is a mistake of its own (rulings ▸ Fifty-first
+        // round 7), so a literal shifted by one draws both.
+        if let Val::Typed(e) = &r
+            && let Type::Scalar(s) = e.ty
+            && s.integer()
+            && s.signed()
+        {
+            self.signed_count(at, e, s);
+        }
         Val::unknown(at.whole, why)
     }
 

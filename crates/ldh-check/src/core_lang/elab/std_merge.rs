@@ -99,6 +99,7 @@ fn module(
         scenes: main.scenes.within(prefix),
         callables: main.callables.within(prefix),
         constants: Default::default(),
+        zeros: Default::default(),
         members: Default::default(),
         map_sets: Default::default(),
         pool_params: Default::default(),

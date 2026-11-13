@@ -82,7 +82,10 @@ fn rv43_a_root_actor_field_does_not_hide_a_constant_as_a_field_base() {
 /// `let A = 0.0; let B = A`: const_values folded A to the integer 0 for
 /// D-DIVIDE-BY-ZERO, so B was in its integer-literal set and the desugarer
 /// inlined B as the integer 0. Fixed (M2): B is the fixed-point 0.0, typed
-/// as a fixed-point literal is, and left a name in Core.
+/// as a fixed-point literal is. It was left a name in Core (part 12
+/// Revision 4); since leaf `jytpVR` it is inlined as the exact fixed-point
+/// value, as rulings ▸ Fifty-sixth round 2 and part 12's constant row say
+/// of every constant folded from literals.
 #[test]
 fn rv43_a_constant_copying_a_fixed_zero() {
     for (decl, want_clean) in [("var p: fx = B", true), ("var p: u8 = B", false)] {
@@ -97,8 +100,12 @@ fn rv43_a_constant_copying_a_fixed_zero() {
             );
         }
         let c = core(&src);
-        assert!(c.contains(&format!("{decl}\n")), "{c}");
-        assert!(c.contains("var q: fx = C\n"), "{c}");
+        let inlined = decl.replace("= B", "= «0.0 | NameRef \"B\" from constant»");
+        assert!(c.contains(&format!("{inlined}\n")), "{c}");
+        assert!(
+            c.contains("var q: fx = «1.0 | NameRef \"C\" from constant»\n"),
+            "{c}"
+        );
     }
 }
 
@@ -118,7 +125,9 @@ fn rv43_a_fixed_zero_folded_into_a_constant_still_divides_by_zero() {
 /// fixed zero as the integer 0 (for D-DIVIDE-BY-ZERO only) and folds C to
 /// the integer 1, which the desugarer inlines: the Core's `C / 2` is the
 /// integer fold 1 / 2. The known edge (`let B = A`) spreads to every
-/// constant computed from a fixed zero.
+/// constant computed from a fixed zero. Since leaf `jytpVR` C is inlined
+/// as the exact fixed-point 1.0 (rulings ▸ Fifty-sixth round 2), never as
+/// the integer 1.
 #[test]
 fn rv43_a_constant_computed_from_a_fixed_zero_is_not_an_integer() {
     let src = "let A = 0.0\nlet C = A + 1\nvar q: fx = C / 2\nvar r: u8 = C\n";
@@ -130,7 +139,10 @@ fn rv43_a_constant_computed_from_a_fixed_zero_is_not_an_integer() {
         ["D-TYPE-MISMATCH expected u8 in var r, found fx (C)"]
     );
     let c = core(src);
-    assert!(c.contains("var q: fx = (C / 2)\n"), "{c}");
+    assert!(
+        c.contains("var q: fx = («1.0 | NameRef \"C\" from constant» / 2)\n"),
+        "{c}"
+    );
     assert!(
         !c.contains("«1 | NameRef \"C\" from constant»"),
         "the Core inlines C, a fixed-point 1.0, as the integer 1:\n{c}"

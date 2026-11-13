@@ -22,13 +22,22 @@ pub(crate) struct Expr<'a> {
     pub origin: Origin,
 }
 
+/// A folded constant's value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Folded {
+    /// Folded from integer literals alone.
+    Int(i64),
+    /// Exact, a fixed-point literal among its operands.
+    Fixed(super::elab::exact::Ratio),
+}
+
 pub(crate) enum ExprKind<'a> {
     /// A literal as written; a string here has no holes.
     Lit(LitKind, &'a str),
     /// An untyped top-level `let`'s value at a use, folded exactly from
-    /// integer literals and other such `let`s (04:82; rulings ▸
-    /// Fifty-sixth round 2): a literal with no text of its own.
-    Folded(i64),
+    /// literals and other such `let`s (04:82; rulings ▸ Fifty-sixth round
+    /// 2): a literal with no text of its own.
+    Folded(Folded),
     /// A string with holes, each with its format as written.
     Template(Vec<TemplatePart<'a>>),
     Name(&'a str),

@@ -20,6 +20,7 @@ mod assign;
 mod binding;
 mod chain_write;
 mod expr;
+mod fixed_fold;
 mod items;
 mod stmt;
 mod tables;
@@ -40,10 +41,10 @@ use super::tree::Temp;
 /// sugar table, 04:82).
 #[derive(Clone, Copy)]
 pub(super) enum Constant<'a> {
-    /// Folded exactly from integer literals and other such `let`s
-    /// (rulings ▸ Fifty-sixth round 2).
-    Int(i64),
-    /// Any other literal value, negated or not.
+    /// Folded exactly from literals and other such `let`s (rulings ▸
+    /// Fifty-sixth round 2; fixed_fold.rs for a fixed-point one).
+    Folded(super::tree::Folded),
+    /// One literal, negated or not.
     Literal {
         value: ldh_syntax::ast::Literal<'a>,
         negated: bool,

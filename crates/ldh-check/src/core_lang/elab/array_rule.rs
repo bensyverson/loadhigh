@@ -33,8 +33,9 @@ impl<'a> Elab<'a, '_> {
         let (elem, n, site) = ((**elem).clone(), *n, site.clone());
         let bounds = self.range(origin, ldh_syntax::ast::BinOp::Range, lo, hi);
         let slot = binder.and_then(|b| self.rule_binder(lo.origin, b));
-        if let (Some(s), Some((from, _))) = (slot, &bounds) {
-            self.frame.locals.insert(s, from.ty.clone());
+        if let (Some(s), Some((from, to))) = (slot, &bounds) {
+            let ty = Self::range_binder_type(ldh_syntax::ast::BinOp::Range, from, to);
+            self.frame.locals.insert(s, ty);
             self.frame.fixed.insert(s);
         }
         let element_site = Site::element(0, body.origin.span);

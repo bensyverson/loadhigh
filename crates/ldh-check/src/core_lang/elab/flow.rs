@@ -292,7 +292,8 @@ impl<'a> Elab<'a, '_> {
             let Some((from, to)) = self.range(it.origin, *op, lo, hi) else {
                 return Err(Reported::issued());
             };
-            let binder = self.bind_one(p, from.ty.clone(), Mutability::Let)?;
+            let ty = Self::range_binder_type(*op, &from, &to);
+            let binder = self.bind_one(p, ty, Mutability::Let)?;
             return Ok(ForSource::Range {
                 binder,
                 from,

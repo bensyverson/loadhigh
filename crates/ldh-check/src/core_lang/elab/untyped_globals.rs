@@ -6,7 +6,8 @@
 //! later one stays untyped, a defect where it is read.
 
 use super::super::stmt::{ItemBody, Program};
-use super::Elab;
+use super::super::tree::Expr;
+use super::{Elab, Lit, Site, Val, Want};
 use ldh_ir::ast::Type;
 use ldh_syntax::ast::ItemKind;
 
@@ -22,6 +23,39 @@ impl<'a> Elab<'a, '_> {
             let ty = self.untyped_globals.get(name)?;
             Some((ldh_ir::ast::GlobalId(g), ty.clone()))
         })
+    }
+
+    /// The value of untyped top-level `let` `name`, `e`. One of fixed-point
+    /// literals alone is a constant, its literal at each use (04:82; rulings ▸
+    /// Fifty-sixth round 2), which every use judges where a type meets it:
+    /// its declaration gives it its default, or `px` past `fx`, only
+    /// quietly, so `let H = 128.0` is no error until a place that cannot
+    /// hold it reads `H`.
+    pub(super) fn untyped_global_value(
+        &mut self,
+        e: &Expr<'a>,
+        name: &str,
+    ) -> Result<ldh_ir::ast::Expr, super::Reported> {
+        let quiet = std::mem::replace(&mut self.quiet, true);
+        let v = self.synth(e);
+        let typed = match v {
+            // An integer literal's default holds it, or no type does.
+            Val::Lit {
+                lit: Lit::Fixed(_) | Lit::Exact(_),
+                origin,
+            } => Some(self.typed(v.clone()).or_else(|_| {
+                let px = Want::Exactly(Type::PX, Site::named("let", name, origin.span));
+                let v = self.fit(v, &px);
+                self.typed(v)
+            })),
+            _ => None,
+        };
+        self.quiet = quiet;
+        match typed {
+            Some(typed) => typed,
+            // Anything else is typed by its value, loudly.
+            None => self.untyped_value(e, name),
+        }
     }
 
     /// Types the untyped `let`s of `core` the symbols leave untyped.

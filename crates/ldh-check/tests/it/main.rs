@@ -25,6 +25,7 @@ mod core_elab_std;
 mod core_elab_stmts;
 mod core_elab_tables;
 mod core_elab_wants;
+mod core_folds_shifts;
 mod core_infer;
 mod core_probes;
 mod core_resolve;
