@@ -97,7 +97,11 @@ impl<'a> Elab<'a, '_> {
                     value,
                     unwrap_in_place,
                     origin,
-                } => self.let_clause(pattern, value.as_ref(), *unwrap_in_place, *origin),
+                } => self
+                    .let_clause(pattern, value.as_ref(), *unwrap_in_place, *origin)
+                    // A refused clause's binders read Unknown after it
+                    // (part 12 ▸ Unknown is poison), not "no type".
+                    .inspect_err(|_| self.poison_binders(pattern)),
             };
             match r {
                 Ok(c) => out.push(c),
@@ -134,8 +138,14 @@ impl<'a> Elab<'a, '_> {
             t if refutable => t.clone(),
             // A spawn into a `recycle` pool, which cannot fail (04 §3 ▸
             // Recycling pools): `let b = spawn K() in p else { … }` binds
-            // it, and today's checker gives its `else` W-UNREACHABLE.
-            t if matches!(v.kind, ldh_ir::ast::ExprKind::Spawn(_)) => t.clone(),
+            // it, and today's checker gives its `else` W-UNREACHABLE. In
+            // `if let` or `guard let` it is D-NEVER-NONE, today's checker's
+            // as for any value that is no optional (review rv66c F2).
+            t if matches!(v.kind, ldh_ir::ast::ExprKind::Spawn(_))
+                && origin.sugar == Some(ldh_ir::ast::Sugar::LetElse) =>
+            {
+                t.clone()
+            }
             _ => {
                 return Err(
                     self.elsewhere(value.origin, "a let clause's value that is no optional")

@@ -164,11 +164,13 @@ const KNOWN_DIAGNOSTICS: &[(&str, &str)] = &[
 /// binders reading Unknown, so each later read of such a local is no
 /// second defect (`no type for t`) beside the one its value gave (with
 /// that poisoning switched off the counts were these again). shmup.ldh's
-/// went from 16 to 3 when a pool's `count` was built (review rv61 S1).
+/// went from 16 to 3 when a pool's `count` was built (review rv61 S1),
+/// blocks.ldh and round3-blocks.ldh one each when a stream's `rand` was
+/// (leaf hNndjM).
 const REASON_COUNTS: &[(&str, usize)] = &[
     ("shmup.ldh", 3),
-    ("blocks.ldh", 27),
-    ("round3-blocks.ldh", 25),
+    ("blocks.ldh", 26),
+    ("round3-blocks.ldh", 24),
     ("topdown.ldh", 7),
 ];
 

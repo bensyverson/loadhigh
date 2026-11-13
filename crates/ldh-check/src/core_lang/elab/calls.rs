@@ -132,7 +132,7 @@ impl<'a> Elab<'a, '_> {
             Access::Read
         };
         let ring = self.place_upto(p, p.segs.len() - 1, access);
-        self.ring_call(c, op, ring)
+        self.ring_call(c, (op, *m), ring)
     }
 
     /// `e.m(…)` with an expression callee: a union variant `U.V(…)`, or a
@@ -148,6 +148,10 @@ impl<'a> Elab<'a, '_> {
                         return self.not_callable(c, "a union with no id");
                     };
                     return self.variant_call(c, &Type::Union(ldh_ir::ast::UnionId(id)), m);
+                }
+                Res::Item(Def::Rng) if m.text == "rand" => {
+                    self.resolved(base.origin, res);
+                    return self.stream_rand(c, n, want);
                 }
                 Res::Item(Def::Module | Def::Imported) => {
                     return match self.std_member_of(base, m.text) {
@@ -166,7 +170,7 @@ impl<'a> Elab<'a, '_> {
             return self.not_callable(c, "a method call");
         };
         if self.in_chain(base) {
-            return self.chain_call(c, op, base);
+            return self.chain_call(c, (op, m), base);
         }
         let b = self.synth(base);
         let ring = match b {
@@ -183,14 +187,14 @@ impl<'a> Elab<'a, '_> {
             Val::Unknown { why, .. } => Err(why),
             v => Err(self.defect(v.origin(), "a ring left untyped".to_owned())),
         };
-        self.ring_call(c, op, ring)
+        self.ring_call(c, (op, m), ring)
     }
 
     /// `b?.hist.pop()` in an expression (rulings ▸ Sixty-first round 4): the
     /// ring a place through the chain's optional reference, the call run
     /// only when that reference names a live actor, its value made
     /// optional as a chain's is (`ExprKind::ChainCall`).
-    fn chain_call(&mut self, c: &Call<'a>, op: RingOp, base: &Expr<'a>) -> Val {
+    fn chain_call(&mut self, c: &Call<'a>, op: (RingOp, Ident<'a>), base: &Expr<'a>) -> Val {
         let ring = match self.synth(base) {
             Val::Typed(e) => match chain_place(e) {
                 Some(p) => Ok(p),
@@ -225,7 +229,7 @@ impl<'a> Elab<'a, '_> {
     fn ring_call(
         &mut self,
         c: &Call<'a>,
-        op: RingOp,
+        (op, m): (RingOp, Ident<'a>),
         ring: Result<ldh_ir::ast::Place, Reported>,
     ) -> Val {
         let ring = match ring {
@@ -237,8 +241,7 @@ impl<'a> Elab<'a, '_> {
         };
         let Type::Ring(elem, _) = ring.ty.clone() else {
             self.drop_args(c);
-            let t = self.decls.name(&ring.ty);
-            let why = self.defect(c.origin, format!("not yet elaborated: a method of {t}"));
+            let why = self.no_such_method(&ring.ty, m);
             return Val::unknown(c.origin, why);
         };
         let mut args = vec![IrArg::Inout(ring)];

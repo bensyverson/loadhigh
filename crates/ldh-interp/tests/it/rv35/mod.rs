@@ -33,7 +33,7 @@ fn outcome(top: &str, stmts: &str, name: &str) -> Out {
     let parse = ldh_syntax::check("t.ldh", &src);
     assert!(parse.errors().is_empty(), "{stmts}\n{:?}", parse.errors());
     let files = vec![parse];
-    let errors: Vec<String> = ldh_check::check(&files)
+    let errors: Vec<String> = crate::support::check(&files)
         .diagnostics
         .iter()
         .filter(|d| d.severity == ldh_diag::Severity::Error)
@@ -62,7 +62,7 @@ fn deepest_clean(make: &dyn Fn(usize) -> String) -> usize {
     let ok = |n: usize| {
         let parse = ldh_syntax::check("t.ldh", &make(n));
         parse.errors().is_empty()
-            && !ldh_check::check(&[parse])
+            && !crate::support::check(&[parse])
                 .diagnostics
                 .iter()
                 .any(|d| d.severity == ldh_diag::Severity::Error)

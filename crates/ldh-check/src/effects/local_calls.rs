@@ -44,10 +44,16 @@ impl<'a> Walker<'_, 'a> {
 
     /// `module.member` as a callee, when `module` is an embedded std module
     /// the body does not shadow: the member's qualified name and kind (a
-    /// record constructs a value). None for anything else.
+    /// record constructs a value); `bag.rand`, `bag` an `rng`, is the
+    /// built-in `rand`. None for anything else.
     pub(super) fn std_callee(&self, module: &str, member: &str) -> Option<(&'a str, Callee)> {
         if self.scope.is_local(module) {
             return None;
+        }
+        // A stream's `bag.rand` is the built-in `rand` on another stream
+        // (04 ▸ 6, `rand` streams).
+        if member == "rand" && self.program.symbols.def(module) == Some(Def::Rng) {
+            return Some(("rand", Callee::Builtin));
         }
         let (q, def) = self.program.symbols.std_member(module, member)?;
         Some(match def {

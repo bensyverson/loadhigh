@@ -60,7 +60,7 @@ fn checked_run(src: &str) -> Result<Vec<TraceRecord>, RunError> {
     let parse = ldh_syntax::check("t.ldh", src);
     assert!(parse.errors().is_empty(), "{:?}", parse.errors());
     let files = vec![parse];
-    let checked = ldh_check::check(&files);
+    let checked = crate::support::check(&files);
     let errors: Vec<&str> = checked
         .diagnostics
         .iter()

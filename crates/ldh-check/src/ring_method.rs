@@ -65,10 +65,12 @@ impl<'a> Checker<'a, '_> {
         let (Some(base), Some((PlaceSeg::Field(m), recv))) = (p.base(), segs.split_last()) else {
             return;
         };
+        let steps = steps_of(recv);
         if recv.is_empty() {
             self.method_on_scalar(base, *m);
+        } else {
+            self.method_on_scalar_path(base.text, &steps, *m);
         }
-        let steps = steps_of(recv);
         let text = p.0.text();
         let text = text.rsplit_once('.').map_or(text, |(t, _)| t);
         self.ring_write(base, &steps, m.text, p.0, text);
@@ -94,6 +96,21 @@ impl<'a> Checker<'a, '_> {
                 .or_else(|| self.syms.global(recv.text).cloned()),
         };
         let Some(ty) = ty else { return };
+        if !matches!(ty.numeric(), Ty::Int(_) | Ty::Fx | Ty::Px | Ty::Bool) {
+            return;
+        }
+        let qualified = format!("{}.{}", ty.numeric(), m.text);
+        self.report_unknown(&qualified, "", m.token.start, m.token.end());
+    }
+
+    /// [`Self::method_on_scalar`] where the receiver is a path, `base`
+    /// then `steps` (`self.hp.push(1)`, `hs[0].push(1)`), whose type
+    /// [`Self::receiver_type`] knows.
+    #[inline(never)]
+    fn method_on_scalar_path(&mut self, base: &str, steps: &[Seg<'_>], m: Name<'a>) {
+        let Some(ty) = self.receiver_type(base, steps) else {
+            return;
+        };
         if !matches!(ty.numeric(), Ty::Int(_) | Ty::Fx | Ty::Px | Ty::Bool) {
             return;
         }
@@ -178,6 +195,9 @@ impl<'a> Checker<'a, '_> {
             };
         };
         steps.reverse();
+        if !steps.is_empty() {
+            self.method_on_scalar_path(base.text, &steps, m);
+        }
         self.ring_write(base, &steps, m.text, recv.syntax(), recv.syntax().text());
         match (self.receiver_type(base.text, &steps), m.text) {
             (Some(Ty::Ring(elem, _)), "pop" | "top") => Ty::Optional(elem),

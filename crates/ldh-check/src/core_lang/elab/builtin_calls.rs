@@ -48,10 +48,10 @@ impl<'a> Elab<'a, '_> {
             (Builtin::Min | Builtin::Max, [_, _, _, ..]) => {
                 self.min_max_n(c.origin, builtin, &args)
             }
-            (Builtin::Rand, [a, b]) => self.rand(c.origin, (a, b), want),
+            (Builtin::Rand(_), [a, b]) => self.rand(c.origin, (a, b), want),
             (Builtin::Any | Builtin::All, [p, q]) => self.any_all(c.origin, builtin, (p, q)),
             (Builtin::Shown | Builtin::Played, [x]) => self.observed(c.origin, builtin, name, x),
-            (Builtin::Rand, _) => self.arg_count(c.origin, name, 2, &args),
+            (Builtin::Rand(_), _) => self.arg_count(c.origin, name, 2, &args),
             _ => self.not_callable(c, &format!("the built-in {name} with these arguments")),
         }
     }
@@ -311,7 +311,7 @@ impl<'a> Elab<'a, '_> {
         match self.operands(&at, l, r) {
             Val::Typed(e) => match e.kind {
                 TKind::Binary { lhs, rhs, .. } => {
-                    typed_call(origin, Builtin::Rand, e.ty, vec![*lhs, *rhs])
+                    typed_call(origin, Builtin::Rand(None), e.ty, vec![*lhs, *rhs])
                 }
                 _ => {
                     let why = self.defect(origin, "rand folded".to_owned());
@@ -326,7 +326,7 @@ impl<'a> Elab<'a, '_> {
         match (l, r) {
             (Val::Typed(l), Val::Typed(r)) if l.ty == r.ty => {
                 let ty = l.ty.clone();
-                typed_call(origin, Builtin::Rand, ty, vec![l, r])
+                typed_call(origin, Builtin::Rand(None), ty, vec![l, r])
             }
             (Val::Typed(l), Val::Typed(r)) => {
                 let at = At {
@@ -338,7 +338,7 @@ impl<'a> Elab<'a, '_> {
                 match self.operands(&at, Val::Typed(l), Val::Typed(r)) {
                     Val::Typed(e) => match e.kind {
                         TKind::Binary { lhs, rhs, .. } => {
-                            typed_call(origin, Builtin::Rand, e.ty, vec![*lhs, *rhs])
+                            typed_call(origin, Builtin::Rand(None), e.ty, vec![*lhs, *rhs])
                         }
                         _ => {
                             let why = self.defect(origin, "rand folded".to_owned());
@@ -441,7 +441,7 @@ fn builtin_of(name: &str) -> Option<Builtin> {
         "sin" => Builtin::Sin,
         "cos" => Builtin::Cos,
         "aim" => Builtin::Aim,
-        "rand" => Builtin::Rand,
+        "rand" => Builtin::Rand(None),
         "len" => Builtin::Len,
         "any" => Builtin::Any,
         "all" => Builtin::All,
@@ -472,7 +472,7 @@ pub(super) fn builtin_word(b: Builtin) -> &'static str {
         Builtin::Floor => "floor",
         Builtin::Ceil => "ceil",
         Builtin::Round => "round",
-        Builtin::Rand => "rand",
+        Builtin::Rand(_) => "rand",
         _ => "a built-in",
     }
 }

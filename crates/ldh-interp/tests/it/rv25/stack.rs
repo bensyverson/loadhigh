@@ -17,7 +17,7 @@ fn checks_clean(body: &str) -> bool {
     if !parse.errors().is_empty() {
         return false;
     }
-    !ldh_check::check(&[parse])
+    !crate::support::check(&[parse])
         .diagnostics
         .iter()
         .any(|d| d.severity == ldh_diag::Severity::Error)

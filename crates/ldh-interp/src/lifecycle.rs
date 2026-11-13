@@ -235,7 +235,7 @@ pub fn start_state<'a>(def: &OwnerDef<'a>, fields: Vec<Val>) -> OwnerState<'a> {
             .handlers
             .iter()
             .map(|h| match h.trigger {
-                Trigger::Every(k) => u32::from(k) + 1,
+                Trigger::Every(k) => u64::from(k) + 1,
                 _ => 0,
             })
             .collect(),

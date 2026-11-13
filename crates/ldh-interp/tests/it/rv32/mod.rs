@@ -20,7 +20,7 @@ fn probe(body: &str) -> (Vec<String>, Option<Result<Vec<TraceRecord>, RunError>>
     let parse = ldh_syntax::check("t.ldh", &src);
     assert!(parse.errors().is_empty(), "{body}\n{:?}", parse.errors());
     let files = vec![parse];
-    let checked = ldh_check::check(&files);
+    let checked = crate::support::check(&files);
     let errors: Vec<String> = checked
         .diagnostics
         .iter()

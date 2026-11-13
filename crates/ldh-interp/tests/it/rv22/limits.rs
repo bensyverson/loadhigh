@@ -147,7 +147,7 @@ fn deepest_clean(make: &dyn Fn(usize) -> String) -> usize {
     let ok = |n: usize| {
         let parse = ldh_syntax::check("t.ldh", &make(n));
         parse.errors().is_empty()
-            && !ldh_check::check(&[parse])
+            && !crate::support::check(&[parse])
                 .diagnostics
                 .iter()
                 .any(|d| d.severity == ldh_diag::Severity::Error)

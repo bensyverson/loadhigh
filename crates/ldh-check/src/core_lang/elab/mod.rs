@@ -65,6 +65,7 @@ mod infer_locals;
 mod infer_writes;
 mod literal;
 mod members;
+mod method_calls;
 mod min_max_n;
 mod names;
 mod none_positions;

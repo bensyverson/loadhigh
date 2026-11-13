@@ -265,6 +265,7 @@ impl Printer<'_> {
             Callee::Fn(c) => format!("fn {}", callable(c)),
             Callee::Proc(c) => format!("proc {}", callable(c)),
             Callee::Task(c) => format!("task {}", callable(c)),
+            Callee::Builtin(crate::ast::Builtin::Rand(Some(r))) => self.stream_rand(*r),
             Callee::Builtin(b) => b.word().into(),
             Callee::Ring(op) => format!("ring.{}", op.word()),
         };
@@ -280,6 +281,16 @@ impl Printer<'_> {
             Arg::Inout(place) => format!("&{}", self.write_place(place)),
         });
         format!("{head}({})", list(layer.into_iter().chain(args)))
+    }
+
+    /// `bag.rand`, a named stream's. Out of line: `call` is on the
+    /// printer's recursion (project/gotchas.md, 2026-11-12).
+    #[inline(never)]
+    fn stream_rand(&self, r: crate::ast::RngId) -> String {
+        format!(
+            "{}.rand",
+            super::nth(&self.program.rngs, r.index(), |d| &d.name)
+        )
     }
 
     pub(super) fn spawn(&self, spawn: &Spawn) -> String {

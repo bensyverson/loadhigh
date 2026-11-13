@@ -141,11 +141,9 @@ impl<'a> Elab<'a, '_> {
             | ExprKind::Field(..)
             | ExprKind::Index(..)
             | ExprKind::Temp(_) => true,
-            ExprKind::Call(c) => !matches!(
-                &c.callee,
-                super::super::tree::Callee::Expr(f)
-                    if matches!(f.kind, ExprKind::Name("rand") | ExprKind::Builtin("rand"))
-            ),
+            ExprKind::Call(c) => {
+                !(matches!(c.callee, super::super::tree::Callee::Expr(_)) && c.callee.is_rand())
+            }
             ExprKind::Lit(..) => self.text(d.origin) == "none",
             _ => false,
         };

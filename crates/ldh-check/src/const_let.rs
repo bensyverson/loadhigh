@@ -195,6 +195,9 @@ pub(crate) fn hole_callee<'a>(
             }
         }
         NodeKind::FieldExpr => {
+            if stream_rand(program, callee).is_some() {
+                return Some((Def::Proc, "rand"));
+            }
             let base = callee.children().next()?;
             let member = callee.words().next()?;
             if base.kind() != NodeKind::NameRef {
@@ -207,6 +210,18 @@ pub(crate) fn hole_callee<'a>(
         }
         _ => None,
     }
+}
+
+/// The stream `callee` draws from when it is `bag.rand`, `bag` an `rng`
+/// (04 ▸ 6, `rand` streams): `rand` on another stream, so a proc call.
+fn stream_rand<'a>(program: &CheckedProgram<'a>, callee: Node<'a>) -> Option<&'a str> {
+    if callee.kind() != NodeKind::FieldExpr || callee.words().next()?.text != "rand" {
+        return None;
+    }
+    let base = callee.children().next()?;
+    let text = base.text();
+    (base.kind() == NodeKind::NameRef && program.symbols.def(text) == Some(Def::Rng))
+        .then_some(text)
 }
 
 /// `n` and every node under it, in source order.
@@ -270,6 +285,9 @@ impl<'a> Walk<'_, 'a> {
                     if let Some(state) = state {
                         return Some((n, state));
                     }
+                }
+                if let Some(stream) = n.children().next().and_then(|c| stream_rand(program, c)) {
+                    return Some((n, format!("rng {stream}")));
                 }
             }
             _ => {}

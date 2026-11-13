@@ -118,6 +118,30 @@ pub(crate) enum Callee<'a> {
     Place(Place<'a>),
 }
 
+impl Callee<'_> {
+    /// Whether this names `rand`: the built-in, or a stream's `bag.rand`
+    /// (04 ▸ 6, `rand` streams), whose bounds are typed alike. By its
+    /// words: a `.rand` of anything but an `rng` is refused where it is
+    /// typed.
+    pub fn is_rand(&self) -> bool {
+        let stream = |base: &Expr<'_>, m: Ident<'_>| {
+            m.text == "rand" && matches!(base.kind, ExprKind::Name(_))
+        };
+        match self {
+            Callee::Expr(e) => match &e.kind {
+                ExprKind::Name("rand") | ExprKind::Builtin("rand") => true,
+                ExprKind::Field(base, m) => stream(base, *m),
+                _ => false,
+            },
+            Callee::Place(p) => match (p.base, p.segs.as_slice()) {
+                (PlaceBase::Name(id), []) => id.text == "rand",
+                (PlaceBase::Name(_), [Seg::Field(m)]) => m.text == "rand",
+                _ => false,
+            },
+        }
+    }
+}
+
 /// A call with its arguments in parameter order (part 12 ▸ The sugar
 /// table): a left-out argument is its default's reference. Where the
 /// callee's parameters are not known here (a local, a built-in without a

@@ -88,6 +88,7 @@ fn module(
         pools: main.pools.within(prefix),
         scenes: main.scenes.within(prefix),
         callables: main.callables.within(prefix),
+        rngs: main.rngs.within(prefix),
         constants: Default::default(),
         zeros: Default::default(),
         overflows: Default::default(),

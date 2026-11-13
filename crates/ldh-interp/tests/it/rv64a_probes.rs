@@ -14,7 +14,7 @@ fn run(stmts: &str) -> (Vec<String>, Result<i64, String>) {
     let parse = ldh_syntax::check("t.ldh", &src);
     assert!(parse.errors().is_empty(), "{:?}", parse.errors());
     let files = [parse];
-    let checked = ldh_check::check(&files);
+    let checked = crate::support::check(&files);
     let errors = checked
         .diagnostics
         .iter()

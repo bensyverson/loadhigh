@@ -85,6 +85,8 @@ pub(crate) struct Decls<'a, 's> {
     pub pools: Ids<'a>,
     pub scenes: Ids<'a>,
     pub callables: Ids<'a>,
+    /// The `rng` streams; an id is an index into `Program::rngs`.
+    pub rngs: Ids<'a>,
     /// Each typed top-level `let` of an integer type, by name, with the
     /// value const_values.rs folds for it: a constant shift count (04 §6
     /// Revision 77). Empty until [`Decls::with_constants`].
@@ -167,6 +169,7 @@ impl<'a, 's> Decls<'a, 's> {
             pools: Ids::new(syms.pools.keys().copied()),
             scenes: Ids::new(syms.scenes.keys().copied()),
             callables: Ids::new(syms.callables.keys().copied()),
+            rngs: Ids::new(defs(|d| d == Def::Rng)),
             constants: HashMap::new(),
             zeros: std::collections::HashSet::new(),
             overflows: HashMap::new(),

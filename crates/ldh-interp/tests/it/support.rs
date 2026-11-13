@@ -10,6 +10,48 @@ pub fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
 }
 
+/// `ldh_check::check`, which every test here calls through, so that
+/// `scripts/untyped_survey.py` can list the programs today's checker
+/// accepts and the elaborator gives no typed AST: with
+/// `LDH_UNTYPED_SURVEY=DIR` set, each such program's source goes to
+/// `DIR/<test name>-<n>.ldh`, or a multi-file program's files to the
+/// directory `DIR/<test name>-<n>/` (read back in name order).
+pub fn check(files: &[Parse]) -> ldh_check::Checked<'_> {
+    let checked = ldh_check::check(files);
+    if let Some(dir) = std::env::var_os("LDH_UNTYPED_SURVEY") {
+        let accepted = !checked
+            .diagnostics
+            .iter()
+            .any(|d| d.severity == ldh_diag::Severity::Error);
+        if accepted && checked.typed.is_none() {
+            record_untyped(std::path::Path::new(&dir), files);
+        }
+    }
+    checked
+}
+
+#[inline(never)]
+fn record_untyped(dir: &std::path::Path, files: &[Parse]) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let thread = std::thread::current();
+    let test = thread.name().unwrap_or("unnamed").replace("::", ".");
+    let n = N.fetch_add(1, Ordering::Relaxed);
+    let write = |path: std::path::PathBuf, source: &str| {
+        std::fs::write(path, source).expect("the survey's directory");
+    };
+    match files {
+        [one] => write(dir.join(format!("{test}-{n}.ldh")), one.source()),
+        many => {
+            let sub = dir.join(format!("{test}-{n}"));
+            std::fs::create_dir_all(&sub).expect("the survey's directory");
+            for f in many {
+                write(sub.join(f.file_name()), f.source());
+            }
+        }
+    }
+}
+
 /// Parses `source` as one file and asserts it parses and checks without an
 /// error, so a test never runs a program the checker refuses.
 pub fn parse_clean(name: &str, source: &str) -> Vec<Parse> {
@@ -20,7 +62,7 @@ pub fn parse_clean(name: &str, source: &str) -> Vec<Parse> {
 
 /// Runs `files` (one checked-clean program) for `input`.
 pub fn run(files: &[Parse], input: &Input) -> Result<Vec<TraceRecord>, ldh_interp::RunError> {
-    let checked = ldh_check::check(files);
+    let checked = check(files);
     let errors: Vec<_> = checked
         .diagnostics
         .iter()
@@ -37,7 +79,7 @@ pub fn run(files: &[Parse], input: &Input) -> Result<Vec<TraceRecord>, ldh_inter
 /// probe that ran such a program past the checker keeps this half (leaf
 /// 52Pfen).
 pub fn not_run(files: &[Parse], code: &str) {
-    let checked = ldh_check::check(files);
+    let checked = check(files);
     let errors: Vec<&str> = checked
         .diagnostics
         .iter()
@@ -62,7 +104,7 @@ pub fn not_run(files: &[Parse], code: &str) {
 /// judge's code, so a refusal such as D-ANNOTATION-NEEDED is visible here
 /// and not there.
 pub fn no_typed_ast(files: &[Parse]) -> Vec<String> {
-    let checked = ldh_check::check(files);
+    let checked = check(files);
     assert!(checked.typed.is_none(), "it has a typed AST");
     match ldh_interp::trace(&checked, &input(1, &[])) {
         Err(ldh_interp::RunError::Unsupported(u)) if u.what == ldh_interp::REFUSED => {}

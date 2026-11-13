@@ -356,7 +356,7 @@ pub fn logic<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
                 continue;
             };
             if let (Trigger::Every(n), false) = (&h.trigger, frozen) {
-                let period = match u32::from(*n) {
+                let period = match u64::from(*n) {
                     0 => {
                         let at = crate::model::origin_text(model.program, &h.origin);
                         return Err(Fault::limit(Limit::EveryZero, at));

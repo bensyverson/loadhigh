@@ -19,7 +19,7 @@ fn ok_after(stmts: &str) -> i64 {
     let parse = ldh_syntax::check("t.ldh", &src);
     assert!(parse.errors().is_empty(), "{:?}", parse.errors());
     let files = vec![parse];
-    let checked = ldh_check::check(&files);
+    let checked = crate::support::check(&files);
     let errs: Vec<_> = checked
         .diagnostics
         .iter()

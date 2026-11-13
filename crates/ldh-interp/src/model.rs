@@ -39,7 +39,7 @@ pub enum Trigger<'a> {
     Release(Button),
     EveryFrame,
     /// `every N`: phase 2 stops on 0 (scheduler.rs ▸ logic).
-    Every(u16),
+    Every(u32),
     /// `when c`: an edge, false to true, at the handler's turn.
     When(&'a Expr),
     Event {

@@ -19,7 +19,7 @@ fn probe(body: &str) -> (Vec<String>, Option<Result<Vec<TraceRecord>, RunError>>
     let parse = ldh_syntax::check("t.ldh", &src);
     assert!(parse.errors().is_empty(), "{body}\n{:?}", parse.errors());
     let files = vec![parse];
-    let checked = ldh_check::check(&files);
+    let checked = crate::support::check(&files);
     let errors: Vec<String> = checked
         .diagnostics
         .iter()
@@ -149,7 +149,7 @@ fn the_run_reads_no_expression_type_from_the_side_tables() {
         "{HEAD}var n: u8 = 1\nvar y: u8 = 0\nvar z: u16 = 0\nscene S {{\n  var k = 250\n  k += 5\n  y = (1 as u8) << n\n  z = k\n  loop {{ yield }}\n}}\nstart S\n"
     );
     let files = vec![ldh_syntax::check("t.ldh", &src)];
-    let mut checked = ldh_check::check(&files);
+    let mut checked = crate::support::check(&files);
     checked.program.expr_types.clear();
     let r = ldh_interp::trace(&checked, &input(1, &[])).unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!((var(&r, "y"), var(&r, "z")), (2, 255));

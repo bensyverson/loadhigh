@@ -265,13 +265,7 @@ pub(super) fn literal_only(e: &Expr<'_>) -> bool {
     }
     true
 }
-/// Whether call `c` is the built-in `rand`.
+/// Whether call `c` is `rand`, the built-in or a stream's.
 pub(super) fn is_rand(c: &super::super::tree::Call<'_>) -> bool {
-    use super::super::tree::{Callee, ExprKind as K, PlaceBase};
-    match &c.callee {
-        Callee::Expr(e) => matches!(e.kind, K::Name("rand") | K::Builtin("rand")),
-        Callee::Place(p) => {
-            p.segs.is_empty() && matches!(p.base, PlaceBase::Name(id) if id.text == "rand")
-        }
-    }
+    c.callee.is_rand()
 }

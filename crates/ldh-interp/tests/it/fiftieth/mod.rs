@@ -26,7 +26,7 @@ fn outcome(
 /// still have a typed outcome.
 fn unchecked(body: &str, ticks: u32) -> Result<Vec<TraceRecord>, RunError> {
     let files = parse_clean("t.ldh", &format!("{HEAD}{body}"));
-    let checked = ldh_check::check(&files);
+    let checked = crate::support::check(&files);
     ldh_interp::trace(&checked, &input(ticks, &[]))
 }
 

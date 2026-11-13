@@ -112,6 +112,13 @@ impl<'a> Desugarer<'a, '_> {
                 None => None,
             },
             Some(SExpr::Field(f)) => match (f.base(), f.name()) {
+                // A stream's `bag.rand` is `rand` on another stream (04 ▸
+                // 6, `rand` streams).
+                (Some(SExpr::Name(b)), Some(m))
+                    if m.text == "rand" && b.name().is_some_and(|b| self.stream(b.text)) =>
+                {
+                    return true;
+                }
                 (Some(SExpr::Name(b)), Some(m)) => {
                     b.name().and_then(|b| self.callee_def(b, Some(m)))
                 }
@@ -126,6 +133,11 @@ impl<'a> Desugarer<'a, '_> {
     /// declaration of that name hides it.
     fn builtin_rand(&self, n: Name<'a>) -> bool {
         n.text == "rand" && !self.hidden_by_local("rand") && self.syms.def("rand").is_none()
+    }
+
+    /// Whether `n` names an `rng` stream: no local hides it.
+    fn stream(&self, n: &str) -> bool {
+        !self.hidden_by_local(n) && self.syms.def(n) == Some(Def::Rng)
     }
 
     /// Whether `c` is `e.pop()` on something other than a std module: a

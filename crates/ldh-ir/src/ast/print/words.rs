@@ -56,7 +56,7 @@ impl Builtin {
             Builtin::Sin => "sin",
             Builtin::Cos => "cos",
             Builtin::Aim => "aim",
-            Builtin::Rand => "rand",
+            Builtin::Rand(_) => "rand",
             Builtin::Len => "len",
             Builtin::Any => "any",
             Builtin::All => "all",

@@ -297,7 +297,6 @@ fn a_stop_through_a_race_at_the_bottom_of_an_emit_chain_does_not_overflow() {
 }
 
 #[test]
-#[ignore = "red probe: no typed AST until the elaborator accepts a handler of an event no emit names (its defect: an event no emit names); the interpreter runs only the typed AST (leaf 52Pfen)"]
 fn deep_calls_at_the_bottom_of_an_actors_emit_chain_do_not_overflow() {
     runs_or_stops_at_the_guard(&emit_chain_deep_calls(), 3);
 }

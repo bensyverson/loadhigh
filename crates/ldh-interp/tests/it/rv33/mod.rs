@@ -21,7 +21,7 @@ fn probe(body: &str) -> (Vec<String>, Option<Result<Vec<TraceRecord>, RunError>>
     let parse = ldh_syntax::check("t.ldh", &src);
     assert!(parse.errors().is_empty(), "{body}\n{:?}", parse.errors());
     let files = vec![parse];
-    let errors: Vec<String> = ldh_check::check(&files)
+    let errors: Vec<String> = crate::support::check(&files)
         .diagnostics
         .iter()
         .filter(|d| d.severity == ldh_diag::Severity::Error)

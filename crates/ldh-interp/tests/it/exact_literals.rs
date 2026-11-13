@@ -20,7 +20,7 @@ fn value(top: &str, stmts: &str, name: &str) -> Result<i64, String> {
     let parse = ldh_syntax::check("t.ldh", &src);
     assert!(parse.errors().is_empty(), "{stmts}\n{:?}", parse.errors());
     let files = vec![parse];
-    let errors: Vec<&str> = ldh_check::check(&files)
+    let errors: Vec<&str> = crate::support::check(&files)
         .diagnostics
         .iter()
         .filter(|d| d.severity == ldh_diag::Severity::Error)
@@ -81,7 +81,7 @@ fn an_exact_literal_result_past_its_place_stops_never_wraps() {
     if ldh_check::CORE_TYPING {
         let src = format!("{VARS}\nscene S {{\n  {stmts}\n  loop {{ yield }}\n}}\nstart S\n");
         let files = vec![ldh_syntax::check("t.ldh", &src)];
-        let codes: Vec<&str> = ldh_check::check(&files)
+        let codes: Vec<&str> = crate::support::check(&files)
             .diagnostics
             .iter()
             .map(|d| d.code.name())

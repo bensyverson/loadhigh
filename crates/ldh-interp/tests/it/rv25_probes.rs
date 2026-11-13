@@ -179,7 +179,7 @@ fn checks_clean(body: &str) -> bool {
         return false;
     }
     let files = vec![parse];
-    !ldh_check::check(&files)
+    !crate::support::check(&files)
         .diagnostics
         .iter()
         .any(|d| d.severity == ldh_diag::Severity::Error)

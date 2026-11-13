@@ -439,10 +439,10 @@ fn rv46_unruled_forms_are_defects() {
         ),
         // `bump8(b)`, a value against an inout parameter, was a defect
         // here; it is D-INOUT-UNMARKED now (core_elab_inout.rs).
-        (
-            "rng bag seeded 7\nproc probe() { take(bag.rand(0, 3)) }",
-            "a method call",
-        ),
+        // `take(bag.rand(0, 3))` was one too, "a method call"; the
+        // elaborator types a stream's `rand` since leaf hNndjM, and today's
+        // checker refuses it there as a proc call inside an expression
+        // (core_elab_accepted.rs).
     ] {
         let p = body(line);
         assert!(p.diags.is_empty(), "{line}: {:?}", p.diags);

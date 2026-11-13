@@ -425,10 +425,7 @@ impl<'a> Elab<'a, '_> {
 pub(super) fn needs_context(e: &Expr<'_>) -> bool {
     match &e.kind {
         ExprKind::Member(_) | ExprKind::Tuple(_) => true,
-        ExprKind::Call(c) => match &c.callee {
-            Callee::Expr(f) => matches!(f.kind, ExprKind::Name("rand") | ExprKind::Builtin("rand")),
-            Callee::Place(_) => false,
-        },
+        ExprKind::Call(c) => matches!(c.callee, Callee::Expr(_)) && c.callee.is_rand(),
         _ => false,
     }
 }

@@ -26,7 +26,6 @@ fn an_every_past_u32_stops_with_count_too_large() {
 
 /// The largest count that fits still waits past the run.
 #[test]
-#[ignore = "red probe: no typed AST until the elaborator types every 4294967295 (its defect: an every count that is no number); the interpreter runs only the typed AST (leaf 52Pfen)"]
 fn an_every_of_u32_max_waits() {
     let r = outcome(&every(u32::MAX as u64), 3, &[]).expect("the run");
     assert!(r.iter().all(|t| t.vars["n"] == 0));

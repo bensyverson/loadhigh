@@ -49,7 +49,8 @@ impl<'a> Elab<'a, '_> {
                     .split_whitespace()
                     .nth(1)
                     .and_then(crate::expr::parse_int)
-                    .and_then(|n| u16::try_from(n).ok());
+                    // A count is a `u32` (04 ▸ 3; past it D-LITERAL-RANGE).
+                    .and_then(|n| u32::try_from(n).ok());
                 match n {
                     Some(n) => Ok(Trigger::Every(n)),
                     None => Err(self.elsewhere(at, "an every count that is no number")),

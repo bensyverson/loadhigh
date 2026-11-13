@@ -89,18 +89,22 @@ fn a_dir_from_any_place_is_a_unit_vector() {
     ]);
 }
 
-/// A `Dir?` narrowed by a test is a `Dir`, so a unit `v2` in arithmetic
-/// (03 ▸ Enums). Red for another reason: ldh-interp has no `Dir?` value
-/// (a global of one is "a type the interpreter cannot store yet", value.rs
-/// ▸ Storage::of), so `o != none` stops with "operands that are not
-/// numbers" before the sum.
+/// A test against `none` narrows nothing (rulings ▸ Seventy-sixth round
+/// 1), so `o` is still a `Dir?` in the sum, which the elaborator refuses
+/// and the interpreter never runs. This asserted the sum ran as a unit
+/// vector's, ignored; today's checker still accepts it, a gap it has
+/// until the cut-over (leaf hNndjM's survey lists it).
 #[test]
-#[ignore = "ldh-interp has no Dir? value yet (value.rs ▸ Storage::of)"]
-fn a_tested_optional_dir_is_a_unit_vector() {
-    each_moves(&[(
-        "  let o: Dir? = .up\n  if o != none {\n    pos = pos - o\n  }",
-        "(10, 21)",
-    )]);
+fn a_tested_optional_dir_is_still_optional() {
+    let src = format!(
+        "game T {{ target: dmg, edition: 1 }}\n{DECLS}scene S {{\n  let o: Dir? = .up\n  if o != none {{\n    pos = pos - o\n  }}\n  loop {{ yield }}\n}}\nstart S\n"
+    );
+    let errors = crate::support::no_typed_ast(&[ldh_syntax::check("t.ldh", &src)]);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(
+        errors[0].starts_with("D-TYPE-MISMATCH [pos] expected a number in operand of -"),
+        "{errors:?}"
+    );
 }
 
 /// The same through `if let`, which binds the `Dir` a `some` made (leaf

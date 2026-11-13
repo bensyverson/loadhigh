@@ -53,7 +53,7 @@ pub struct OwnerState<'a> {
     /// 3); unused for other handlers.
     pub edges: Vec<bool>,
     /// Each `every N` handler's ticks to its next firing; unused for others.
-    pub every: Vec<u32>,
+    pub every: Vec<u64>,
     /// Each `every N` handler whose countdown reached zero in a phase 2
     /// since its last unfrozen turn (rulings ▸ Fiftieth round 3: a firing
     /// is delayed past frozen turns, never dropped by them).

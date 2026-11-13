@@ -20,7 +20,6 @@ use ldh_ir::ast::{
 
 use super::super::stmt::Program as Core;
 use super::Decls;
-use crate::symbols::Def;
 use crate::ty::Ty;
 
 fn hidden() -> Origin {
@@ -235,14 +234,8 @@ pub(super) fn skeleton(
                 .collect(),
         })
         .collect();
-    let mut rngs: Vec<&str> = decls
-        .syms
-        .defs
-        .iter()
-        .filter(|(_, d)| **d == Def::Rng)
-        .map(|(n, _)| *n)
-        .collect();
-    rngs.sort_unstable();
+    // In id order, so a `Builtin::Rand`'s stream indexes them.
+    let rngs = decls.rngs.names();
     let prog = Program {
         enums,
         unions,
@@ -252,8 +245,8 @@ pub(super) fn skeleton(
         scenes,
         globals,
         rngs: rngs
-            .into_iter()
-            .map(|n| RngDecl {
+            .iter()
+            .map(|&n| RngDecl {
                 name: n.to_owned(),
                 origin: at(n),
                 seed: None,
@@ -369,9 +362,11 @@ pub(super) fn handler_events(core: &super::super::stmt::Program<'_>) -> Vec<Stri
             for h in handlers {
                 let Some(t) = h.trigger else { continue };
                 let words: Vec<&str> = t.words().map(|w| w.text).collect();
+                // Any name but those three is an event's, whatever its case
+                // (02 ▸ Contextual keywords: `on boom` names the event
+                // `boom`).
                 if let ["on", e, ..] = words.as_slice()
                     && !matches!(*e, "press" | "release" | "hit")
-                    && e.chars().next().is_some_and(char::is_uppercase)
                 {
                     out.push((*e).to_owned());
                 }

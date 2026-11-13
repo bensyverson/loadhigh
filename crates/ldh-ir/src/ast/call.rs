@@ -5,7 +5,7 @@
 use super::expr::Expr;
 use super::place::Place;
 use super::ty::{
-    AssetId, CallableId, FieldIx, KindId, ParamIx, PoolId, RecordId, UnionId, VariantIx,
+    AssetId, CallableId, FieldIx, KindId, ParamIx, PoolId, RecordId, RngId, UnionId, VariantIx,
 };
 
 /// A call, positional and complete (guarantee 5).
@@ -80,7 +80,10 @@ pub enum Builtin {
     Sin,
     Cos,
     Aim,
-    Rand,
+    /// `rand(a, b)` from the scene's default stream (None), or
+    /// `bag.rand(a, b)` from the named stream `bag` (04 ▸ 6, `rand`
+    /// streams).
+    Rand(Option<RngId>),
     Len,
     Any,
     All,

@@ -48,9 +48,17 @@ impl<'a> Exec<'_, 'a> {
             (Builtin::Floor, [Val::Num(v)]) => Ok(Val::Num(floor(*v))),
             (Builtin::Ceil, [Val::Num(v)]) => Ok(Val::Num(ceil(*v))),
             (Builtin::Round, [Val::Num(v)]) => Ok(Val::Num(round(*v))),
-            (Builtin::Rand, [lo, hi]) => {
+            (Builtin::Rand(stream), [lo, hi]) => {
                 let (lo, hi) = (lo.int(at)?, hi.int(at)?);
-                let r = i64::from(self.world.rng[0].rand(lo as i16, hi as i16));
+                // `world.rng` is the default stream, then the program's
+                // streams in id order (lib.rs ▸ Interp::new).
+                let i = stream.map_or(0, |s| s.index() + 1);
+                let s = self
+                    .world
+                    .rng
+                    .get_mut(i)
+                    .ok_or_else(|| Unsupported::new("an rng stream with no state", at))?;
+                let r = i64::from(s.rand(lo as i16, hi as i16));
                 Ok(Val::Num(Value::new(r, result()?)))
             }
             (Builtin::Len, [Val::Array(items)]) => {

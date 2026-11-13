@@ -297,7 +297,7 @@ start S
     );
     let parse = ldh_syntax::check("t.ldh", &src);
     assert!(parse.errors().is_empty(), "{:?}", parse.errors());
-    let errors: Vec<&str> = ldh_check::check(&[parse])
+    let errors: Vec<&str> = crate::support::check(&[parse])
         .diagnostics
         .iter()
         .filter(|d| d.severity == ldh_diag::Severity::Error)

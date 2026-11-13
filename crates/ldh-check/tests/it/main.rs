@@ -8,6 +8,7 @@ mod compound_core_code;
 mod core_desugar;
 mod core_desugar_limits;
 mod core_elab;
+mod core_elab_accepted;
 mod core_elab_builtins;
 mod core_elab_compound;
 mod core_elab_corpus;

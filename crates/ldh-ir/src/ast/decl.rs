@@ -264,7 +264,7 @@ pub enum Trigger {
     EveryFrame,
     /// `every n` frames: first fires n ticks after its owner starts (04 ▸
     /// 3), so `every 1` is not `every frame` (part 12 Revision 36).
-    Every(u16),
+    Every(u32),
     When(Expr),
 }
 

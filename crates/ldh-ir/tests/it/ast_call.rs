@@ -38,6 +38,28 @@ fn calls_tell_their_callee_apart_and_reference_defaults() {
 }
 
 #[test]
+fn a_named_streams_rand_prints_its_stream() {
+    // 04 ▸ 6, `rand` streams: `bag.rand(a, b)` draws from `bag`.
+    let mut p = program();
+    p.rngs = vec![RngDecl {
+        name: "bag".into(),
+        origin: at(),
+        seed: Some(7),
+    }];
+    let ls = locals();
+    let show_in = |e: &Expr| Printer::new(&p).in_scope(scope(&ls)).expr(e);
+    let args = || vec![Arg::Value(u8c(1)), Arg::Value(u8c(6))];
+    let named = call(
+        Callee::Builtin(Builtin::Rand(Some(RngId(0)))),
+        args(),
+        Type::U8,
+    );
+    assert_eq!(show_in(&named), "bag.rand(1u8, 6u8)");
+    let default = call(Callee::Builtin(Builtin::Rand(None)), args(), Type::U8);
+    assert_eq!(show_in(&default), "rand(1u8, 6u8)");
+}
+
+#[test]
 fn every_builtin_callable_has_its_name() {
     let names = [
         (Builtin::Abs, "abs"),
@@ -50,7 +72,7 @@ fn every_builtin_callable_has_its_name() {
         (Builtin::Sin, "sin"),
         (Builtin::Cos, "cos"),
         (Builtin::Aim, "aim"),
-        (Builtin::Rand, "rand"),
+        (Builtin::Rand(None), "rand"),
         (Builtin::Len, "len"),
         (Builtin::Any, "any"),
         (Builtin::All, "all"),

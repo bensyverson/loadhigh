@@ -45,11 +45,35 @@ fn a_write_through_a_chain_stops_typed() {
     assert_stops_at_the_chain("ks[0]?.hp = 1");
 }
 
+/// A ring call through a chain (rulings ▸ Sixty-first round 4) has a
+/// typed AST, so it reaches the interpreter, which stops typed. This used
+/// `ks[0]?.hp.push(1)`, a method of a `u8` standing for a ring's, which
+/// the elaborator refuses (D-UNKNOWN-NAME, `u8.push is not declared`) and
+/// so never ran (leaf hNndjM).
 #[test]
-#[ignore = "red probe: no typed AST until the elaborator builds a ring call through a chain (its defect: not yet elaborated: a method of u8); the interpreter runs only the typed AST (leaf 52Pfen)"]
 fn a_call_through_a_chain_stops_typed() {
-    // Not a real method: the interpreter stores no ring yet, and the checker
-    // does not judge a method call on a number, so any call shape stands for
-    // `b?.hist.push(3)` here.
-    assert_stops_at_the_chain("ks[0]?.hp.push(1)");
+    let src = "game T { target: dmg, edition: 1 }
+actor K 8x8 {
+  hist: ring<u8, 4>
+  loop { yield }
+}
+pool ks: K[2]
+scene S {
+  spawn K in ks
+  ks[0]?.hist.push(1)
+  loop { yield }
+}
+start S
+";
+    let files = parse_clean("t.ldh", src);
+    assert!(crate::support::check(&files).typed.is_some());
+    // The interpreter stores no ring yet, so it stops typed at the field's
+    // storage before it reaches the chain.
+    match run(&files, &input(2, &[])) {
+        Err(RunError::Unsupported(u)) => assert!(
+            u.what == OPTIONAL_CHAIN || u.what == "a type the interpreter cannot store yet",
+            "{u:?}"
+        ),
+        other => panic!("{:?}", other.map(|r| r.len())),
+    }
 }

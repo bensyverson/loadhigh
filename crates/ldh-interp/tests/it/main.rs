@@ -7,6 +7,7 @@ mod long_runs;
 mod map_equality;
 mod overflow;
 mod race;
+mod rand_streams;
 mod round51_chains;
 mod round52_wrapping;
 mod rv22;

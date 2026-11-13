@@ -223,6 +223,21 @@ fn rand_into_an_indexed_place_runs_first() {
     );
 }
 
+#[test]
+fn a_streams_rand_into_an_indexed_place_runs_first() {
+    // As `rand` does (04 ▸ 6, `rand` streams: `bag.rand` is `rand` on
+    // another stream; leaf hNndjM).
+    let src =
+        "rng bag seeded 7\nvar a: u8[4]\nvar i: u8 = 0\nproc f() {\n  a[i] = bag.rand(1, 6)\n}\n";
+    assert!(
+        body(src, "proc f").contains(
+            "  let «%0 | hidden temporary \"bag.rand(1, 6)\" from effectful-right» = bag.rand(1, 6)"
+        ),
+        "{}",
+        body(src, "proc f")
+    );
+}
+
 // ---- clamp ----------------------------------------------------------------------
 
 #[test]
