@@ -67,10 +67,13 @@ mod patterns;
 mod place;
 pub(crate) mod program;
 mod program_decls;
+mod program_facts;
 mod report;
+mod scene_settings;
 mod stmt_forms;
 mod stmt_leaves;
 mod stmts;
+mod tables;
 #[cfg(test)]
 mod tests;
 mod walk;

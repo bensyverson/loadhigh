@@ -1,9 +1,8 @@
 //! One test or more per row of design part 12 ▸ Positions, through whole
 //! programs as shadow mode elaborates them (core_lang/elab/program.rs): a
 //! clean program's typed AST shows the value given the row's `want`, and a
-//! refused one names the row's site. Rows whose form this leaf did not
-//! build (a table cell, a raster band, `map NAME[n]`) are tests of the
-//! defect that says so, until they are.
+//! refused one names the row's site. The table, band and scene-setting
+//! rows' wider tests are core_elab_tables.rs's.
 
 use super::core_elab_stmts::{probe, refused, typed};
 
@@ -219,14 +218,17 @@ fn row_elements_and_ring_pushes_are_exactly_the_element_type() {
     );
 }
 
-// Row 8: a table cell: Exactly(column's field type). Not built: the Core
-// holds no table body yet (ItemBody::Other), so a table's rows have no
-// cells in the typed AST.
+// Row 8: a table cell: Exactly(column's field type).
 
 #[test]
-fn row_table_cell_rows_are_declared_without_cells_yet() {
+fn row_table_cells_are_exactly_their_column_type() {
     let t = typed("record Foe { hp: u8 }\ntable foes: Foe (hp) {\n  SLIME: 3\n}");
-    has(&t, "foes");
+    has(&t, "SLIME: 3u8");
+    code(
+        &refused("record Foe { hp: u8 }\ntable foes: Foe (hp) {\n  SLIME: 300\n}"),
+        "D-LITERAL-RANGE",
+        "column hp of foes",
+    );
 }
 
 // Row 9: a tuple component: Exactly(component type).
@@ -554,11 +556,15 @@ fn row_is_subject_takes_nothing() {
     );
 }
 
-// Row 26: a raster band value: Exactly(band type). Not built: a raster is
-// ItemBody::Other in the Core, so its bands are not in the typed AST yet.
+// Row 26: a raster band value: Exactly(band type).
 
 #[test]
-fn row_raster_band_is_not_elaborated_yet() {
+fn row_raster_band_is_exactly_its_targets_type() {
     let t = typed("raster wave scroll.x {\n  lines 0..8: 1\n}");
-    assert!(!t.contains("lines 0"), "{t}");
+    has(&t, "lines 0..8: 1u8");
+    code(
+        &refused("raster wave scroll.x {\n  lines 0..8: 300\n}"),
+        "D-LITERAL-RANGE",
+        "",
+    );
 }

@@ -816,3 +816,10 @@ Apply in 03/04 (each where the name is defined), part 12:234, and the elaborator
 ## Sixty-third round: a checked cast of an `if` of literals (2026-11-12, thirty-fourth session)
 
 1. **`(if ok { 1 } else { 300 }) as u8` is refused**: each literal arm is judged against the target, as `300 as u8` is (03:21), since an `if` of literals stays a literal (Fifty-ninth round 4); the remedy is `as!` or a wider type. `as!` of the same `if` takes each value's low bits and is clean. Asked from review rv46's suspected item; today's checker accepts it. Ben chose the recommended reading. Apply in 03:21 and the casts judge (leaf rv46's fixes).
+
+## Sixty-fourth round: compound assignment widening, undeclared fonts (2026-11-12, thirty-fourth session)
+
+Asked by the integrator from leaf `KVxl2Z` (inference), whose literal payloads made the `events` help topic D-MIXED-TYPES under shadow mode.
+
+1. **In `x += y` and `x -= y`, a narrower integer `y` widens to `x`'s type when `x`'s type holds all of `y`'s values**, as a plain store does (Fifty-ninth round 1); so `emit Scored(10)` (a `u8` payload, Fifty-fourth round 7) with `score += points` into a `u16` `score` is clean and the `events` example stays. Other mixed widths stay refused. Ben chose the recommended reading. Apply in 04 §6 (compound assignment) and the operands judge; check the other compound operators with the same reading at implementation and list them.
+2. **A `text` statement naming an undeclared font is refused** as an unknown name; today's checker accepts it, a missed check. Ben chose the recommended reading. Apply in the elaborator (it already refuses) and record the difference as the new checker's for the convergence leaf.

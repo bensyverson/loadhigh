@@ -190,9 +190,9 @@ impl<'a> Elab<'a, '_> {
                 Ok(IrWait::Fade { direction, frames })
             }
             "dialog" => {
+                // Part 12 ▸ Positions: text, as for `say` (review rv47 F4).
                 let text = operands.first().ok_or_else(parser)?;
-                let text = self.synth(text);
-                let text = self.typed(text);
+                let text = self.shown(text, "dialog");
                 let choice = self
                     .operand_after(operands, &["choice"])
                     .map(|c| {

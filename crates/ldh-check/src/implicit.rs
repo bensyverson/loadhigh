@@ -395,7 +395,10 @@ impl<'a> Checker<'a, '_> {
                 ("expr", written),
             ],
         );
-        self.out.diags.push(d);
+        // The elaborator gives the same diagnostic (constructs.rs ▸
+        // is_of_another_type), so shadow mode takes it from there alone
+        // (review rv47 S3).
+        crate::shadow::judge_site(&mut self.out.diags, d);
     }
 
     /// D-TYPE-AS-VALUE: enum or union `name` written alone where a value

@@ -22,6 +22,7 @@ mod chain_write;
 mod expr;
 mod items;
 mod stmt;
+mod tables;
 
 use std::collections::HashMap;
 

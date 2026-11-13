@@ -42,7 +42,7 @@ From catalog.rs, by judge.
 | literal_compared.rs:36 | `row_beside_literal` | a table row compared with an integer literal | operands | caller `compared_operands` (binary.rs:283) |
 | arith_refusals.rs:179 | `mismatch_at` | helper: D-TYPE-MISMATCH at an operand beside a vector | operands | callers below |
 | union_eq.rs:129 | `compared_mismatch` | a union compared with a value of another type | operands | doubtful: shares `union_equality` with D-UNION-EQUALITY; called at union_eq.rs:84 |
-| implicit.rs:388 | `is_of_another_type` | `x is Q.v` where `Q` is not `x`'s type | non-typing | an `is` pattern's qualifier lookup; part 12 types the subject with `Nothing` and "looks the variant up in its type"; callers implicit.rs:360, 374 |
+| implicit.rs:388 | `is_of_another_type` | `x is Q.v` where `Q` is not `x`'s type | non-typing | an `is` pattern's qualifier lookup; part 12 types the subject with `Nothing` and "looks the variant up in its type"; callers implicit.rs:360, 374. (**Corrected 2026-11-12, review rv47 S3:** the elaborator gives the same diagnostic, constructs.rs ▸ `is_of_another_type`, and shadow mode takes D-TYPE-MISMATCH from the elaborator, so this site is now guarded as a judge's site, `shadow::judge_site`, to keep one source.) |
 | qualified_pattern.rs:135 | `qualified_of_another_type` | a `match` pattern's qualifier names another enum or union | non-typing | pattern lookup, as above; caller patterns.rs:40 |
 | tuples.rs:162 | `destructuring_count` | a `let (a, b) = (1, 2, 3)` pattern and tuple differ in component count | non-typing | pattern shape; doubtful, since it says "D-TYPE-MISMATCH" about component counts; callers tuples.rs:131, desugar/binding.rs:64, 95 |
 | palette_colors.rs:64 | `palette_colors` | a palette color name that is a declaration of another kind | non-typing | declaration shape |
@@ -100,7 +100,7 @@ Callers: write.rs:350 and write.rs:356, both in `check_value` (an `Int` into a n
 
 | file:line | function | condition | judge | note |
 |---|---|---|---|---|
-| write.rs:297 | `check_value` (closure `range`, calls at 332, 338, 343) | a literal `fx`/`px` value out of range in a place | fit | |
+| write.rs:297 | `check_value` (closure `range`, calls at 332, 338, 343) | a literal `fx`/`px` value out of range in a place | fit | (**2026-11-12, review rv47 F3:** shadow mode did not drop this one, which pushed with `report_at`; it goes through `shadow::judge_site` now.) |
 | write.rs:322 | `check_value` | an integer literal out of range in an integer place | fit | |
 | typed_index.rs:171, 184 | `range` | a literal outside `arr.Index` (two wordings: empty array, otherwise) | fit | doubtful: callers are `index_literal_reported` (typed_index.rs:106, from `check_mismatch` and `index_literal`, i.e. a place) and `constant_index` (typed_index.rs:278, an index expression, want `Integer`); the second is not a place |
 | wait_counts.rs:70 | `wait_stmt` | `wait` count past `u32` | fit | want `Unsigned`; doubtful: a count bound, not a type fit |

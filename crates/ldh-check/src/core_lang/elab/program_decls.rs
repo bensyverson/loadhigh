@@ -2,20 +2,20 @@
 //! `ldh_ir::ast::Program` in its id order (decls.rs: names sorted), with
 //! the types the symbols give, each kind's fields with the root `Actor`
 //! fields it does not declare, its size, sprite and conformances, pool
-//! capacities, table rows and asset handles. Bodies and defaults are
-//! program.rs's.
-//!
-//! Not filled yet, each a gap the report lists: a scene's settings and
-//! `allow tear`, `game`, `start`, rasters, rng seeds, a table's cells, a
-//! sprite's frame count.
+//! capacities and asset handles. Bodies, defaults, a table's columns and
+//! rows, a raster's bands and a scene's settings are program.rs's;
+//! `start`, seeds, hitboxes and the other facts read from the CST are
+//! program_facts.rs's. A field whose type the typed AST cannot say is a
+//! gap, which the elaborator records as a defect (review rv47 S2), never a
+//! silent `()` or `u8`.
 
 use std::collections::HashMap;
 
 use ldh_ir::ast::{
     AssetDecl, Body, CallableDecl, CallableKind, Conformance, EnumDecl, EventDecl, FieldDecl,
     FieldIx, FileId, GlobalDecl, Hidden, KindDecl, KindField, Mutability, Origin, PoolDecl,
-    Program, ProtocolDecl, RecordDecl, RngDecl, RootField, SceneDecl, Size, Span, TableDecl,
-    TableRow, Type, UnionDecl, VariantDecl,
+    Program, ProtocolDecl, RecordDecl, RngDecl, RootField, SceneDecl, Size, Span, TableDecl, Type,
+    UnionDecl, VariantDecl,
 };
 use ldh_syntax::Parse;
 use ldh_syntax::ast::Node;
@@ -53,12 +53,13 @@ pub(super) fn event_lines(files: &[Parse]) -> HashMap<String, u32> {
     out
 }
 
-/// The program's declarations, bodies and defaults empty.
+/// The program's declarations, bodies and defaults empty, and each field
+/// whose type the typed AST cannot say.
 pub(super) fn skeleton(
     decls: &Decls<'_, '_>,
     core: &Core<'_>,
     events: &HashMap<String, Vec<Option<Type>>>,
-) -> Program {
+) -> (Program, Vec<super::program_facts::Gap>) {
     let origins: HashMap<&str, Origin> = core
         .files
         .iter()
@@ -66,19 +67,28 @@ pub(super) fn skeleton(
         .filter_map(|i| Some((i.name?.text, i.origin)))
         .collect();
     let at = |n: &str| origins.get(n).copied().unwrap_or_else(hidden);
-    let typed = |t: &Ty| decls.ty(t).unwrap_or(Type::Unit);
+    let gaps = std::cell::RefCell::new(Vec::new());
+    let untyped = |owner: &str, f: &str| {
+        let what = format!("a field with no type: {f} of {owner}");
+        gaps.borrow_mut().push((at(owner), what));
+        Type::Unit
+    };
+    let typed = |owner: &str, f: &str, t: &Ty| decls.ty(t).unwrap_or_else(|| untyped(owner, f));
     let field = |name: &str, ty: Type| FieldDecl {
         name: name.to_owned(),
         origin: at(name),
         ty,
         default: None,
     };
-    let fields_of = |t: &Type| -> Vec<FieldDecl> {
+    let fields_of = |owner: &str, t: &Type| -> Vec<FieldDecl> {
         decls
             .field_names(t)
             .unwrap_or_default()
             .iter()
-            .map(|n| field(n, root_type(decls, t, n)))
+            .map(|n| {
+                let ty = root_type(decls, t, n).unwrap_or_else(|| untyped(owner, n));
+                field(n, ty)
+            })
             .collect()
     };
     let enums = decls
@@ -109,7 +119,7 @@ pub(super) fn skeleton(
                     fields: v
                         .fields
                         .iter()
-                        .map(|f| field(f.name, typed(&f.ty)))
+                        .map(|f| field(f.name, typed(n, f.name, &f.ty)))
                         .collect(),
                 })
                 .collect(),
@@ -124,7 +134,7 @@ pub(super) fn skeleton(
             origin: at(n),
             fields: decls.syms.records[n]
                 .iter()
-                .map(|f| field(f.name, typed(&f.ty)))
+                .map(|f| field(f.name, typed(n, f.name, &f.ty)))
                 .collect(),
         })
         .collect();
@@ -132,7 +142,10 @@ pub(super) fn skeleton(
         .map(|i| ProtocolDecl {
             name: decls.protocols.name(i).to_owned(),
             origin: at(decls.protocols.name(i)),
-            fields: fields_of(&Type::Protocol(ldh_ir::ast::ProtocolId(i))),
+            fields: fields_of(
+                decls.protocols.name(i),
+                &Type::Protocol(ldh_ir::ast::ProtocolId(i)),
+            ),
         })
         .collect();
     let kinds = (0..decls.kinds.names().len() as u32)
@@ -149,7 +162,7 @@ pub(super) fn skeleton(
             settings: Vec::new(),
             fields: decls.syms.scenes[n]
                 .iter()
-                .map(|f| field(f.name, typed(&f.ty)))
+                .map(|f| field(f.name, typed(n, f.name, &f.ty)))
                 .collect(),
             handlers: Vec::new(),
             script: Body::default(),
@@ -229,7 +242,7 @@ pub(super) fn skeleton(
             origin: hidden(),
             payload: events[n]
                 .iter()
-                .map(|t| t.clone().unwrap_or(Type::Unit))
+                .map(|t| t.clone().unwrap_or_else(|| untyped(n, "its payload")))
                 .collect(),
         })
         .collect();
@@ -241,7 +254,7 @@ pub(super) fn skeleton(
         .map(|(n, _)| *n)
         .collect();
     rngs.sort_unstable();
-    Program {
+    let prog = Program {
         enums,
         unions,
         records,
@@ -262,8 +275,10 @@ pub(super) fn skeleton(
         callables,
         pools,
         events,
+        rasters: super::tables::rasters(core),
         ..Program::default()
-    }
+    };
+    (prog, gaps.into_inner())
 }
 
 /// Field `name` of `t`'s type, a root `Actor` field 03 does not type given
@@ -271,9 +286,9 @@ pub(super) fn skeleton(
 /// `Anim` of it; `pal` a palette handle), or `u8` with no sprite, where 03
 /// is open (part 12 ▸ What this retires; rulings ▸ Sixty-first round 2
 /// makes reading them there an error).
-fn root_type(decls: &Decls<'_, '_>, t: &Type, name: &str) -> Type {
+fn root_type(decls: &Decls<'_, '_>, t: &Type, name: &str) -> Option<Type> {
     if let Some(ty) = decls.field(t, name).and_then(|f| f.ty) {
-        return ty;
+        return Some(ty);
     }
     let sprite = match t {
         Type::Kind(k) => decls
@@ -286,10 +301,13 @@ fn root_type(decls: &Decls<'_, '_>, t: &Type, name: &str) -> Type {
         _ => None,
     };
     match (name, sprite) {
-        ("frame", Some(a)) => Type::Frame(a),
-        ("anim", Some(a)) => Type::Optional(Box::new(Type::Anim(a))),
-        ("pal", _) => Type::Asset(ldh_ir::ast::AssetKind::Palette),
-        _ => Type::U8,
+        ("frame", Some(a)) => Some(Type::Frame(a)),
+        ("anim", Some(a)) => Some(Type::Optional(Box::new(Type::Anim(a)))),
+        ("pal", _) => Some(Type::Asset(ldh_ir::ast::AssetKind::Palette)),
+        // A spriteless kind's `frame` and `anim`, which reading refuses
+        // (rulings ▸ Sixty-first round 2): a placeholder nothing reads.
+        ("frame" | "anim", None) => Some(Type::U8),
+        _ => None,
     }
 }
 
@@ -297,7 +315,7 @@ fn kind(
     decls: &Decls<'_, '_>,
     i: u32,
     origin: Origin,
-    fields_of: &dyn Fn(&Type) -> Vec<FieldDecl>,
+    fields_of: &dyn Fn(&str, &Type) -> Vec<FieldDecl>,
 ) -> KindDecl {
     let k = ldh_ir::ast::KindId(i);
     let name = decls.kinds.name(i);
@@ -305,7 +323,7 @@ fn kind(
     let own: Vec<&str> = sig
         .map(|s| s.fields.iter().map(|f| f.name).collect())
         .unwrap_or_default();
-    let fields = fields_of(&Type::Kind(k))
+    let fields = fields_of(name, &Type::Kind(k))
         .into_iter()
         .map(|decl| {
             let root = RootField::ALL
@@ -368,15 +386,7 @@ fn table(decls: &Decls<'_, '_>, name: &str, origin: Origin) -> TableDecl {
         origin,
         record: decls.row_record(id).unwrap_or(ldh_ir::ast::RecordId(0)),
         columns: Vec::new(),
-        rows: decls.syms.tables[name]
-            .names
-            .iter()
-            .map(|r| TableRow {
-                name: Some((*r).to_owned()),
-                origin,
-                cells: Vec::new(),
-            })
-            .collect(),
+        rows: Vec::new(),
     }
 }
 

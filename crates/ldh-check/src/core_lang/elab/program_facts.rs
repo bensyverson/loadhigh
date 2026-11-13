@@ -1,0 +1,186 @@
+//! The declarations' facts read from the CST that no expression carries
+//! (design part 12 ▸ The typed AST 7, and its open list of declarations
+//! the part leaves out): `start`, an `rng`'s seed, a pool's `recycle`, an
+//! asset's file and a sprite's frame count, a kind's hitbox, the tile
+//! properties. A fact the typed AST cannot say, or a declaration it does
+//! not build (`game`), is a gap: a checker defect, so no typed AST is
+//! given with it (review rv47 F2).
+
+use ldh_ir::ast::{AssetKind, FileId, Hidden, Hitbox, Origin, Program, SceneId, Size, Span};
+use ldh_syntax::Parse;
+use ldh_syntax::TokenKind;
+use ldh_syntax::ast::{Item, ItemKind, Node};
+
+use super::Decls;
+
+/// A declaration part the typed AST cannot say, and where.
+pub(super) type Gap = (Origin, String);
+
+/// Fills `prog`'s facts from `files`, giving each gap.
+pub(super) fn fill(files: &[Parse], decls: &Decls<'_, '_>, prog: &mut Program) -> Vec<Gap> {
+    let mut gaps = Vec::new();
+    let folded = crate::const_values::index(files);
+    for (fi, f) in files.iter().enumerate() {
+        for item in f.file().items() {
+            let node = Node::new(item.syntax(), item.source_text());
+            let (start, end) = node.range();
+            let origin = Origin::hidden(
+                FileId(fi as u32),
+                Span {
+                    start: start as u32,
+                    end: end as u32,
+                },
+                Hidden::Implied,
+            );
+            let name = item.name().map_or("", |n| n.text);
+            if let Some(what) = fact((decls, &folded), &item, node, name, prog) {
+                gaps.push((origin, what));
+            }
+        }
+    }
+    if let Some(props) = decls.syms.records.get(crate::symbols::TILE_PROPS) {
+        prog.tile_props = props.iter().map(|p| p.name.to_owned()).collect();
+    }
+    gaps
+}
+
+/// Fills the facts of `item`, named `name`; the gap, if one.
+fn fact(
+    (decls, folded): (&Decls<'_, '_>, &crate::const_values::ConstValues<'_>),
+    item: &Item<'_>,
+    node: Node<'_>,
+    name: &str,
+    prog: &mut Program,
+) -> Option<String> {
+    match item.kind {
+        // ldh-ir's `Setting` holds an expression, and `target: dmg` names a
+        // target, which no `Type` says; the manifest's typed shape is not
+        // designed (the report's decision).
+        ItemKind::Game => Some(format!("a declaration not built: game {name}")),
+        ItemKind::Start => match decls.scenes.id(name) {
+            Some(s) if prog.start.is_none() => {
+                prog.start = Some(SceneId(s));
+                None
+            }
+            Some(_) => None,
+            None => Some(format!("a start that names no scene: {name}")),
+        },
+        ItemKind::Rng => {
+            let seed = int_after(node, "seeded");
+            let r = prog.rngs.iter_mut().find(|r| r.name == name)?;
+            match seed {
+                None if !node.has_word("seeded") => None,
+                Some(v) => match u16::try_from(v) {
+                    Ok(v) => {
+                        r.seed = Some(v);
+                        None
+                    }
+                    Err(_) => Some(format!("an rng seed past a u16: {name}")),
+                },
+                None => Some(format!("an rng seed that is no integer: {name}")),
+            }
+        }
+        ItemKind::Pool => {
+            let p = prog.pools.iter_mut().find(|p| p.name == name)?;
+            p.recycle = item.pool_recycles();
+            // A capacity named by a top-level `let` is that constant's
+            // value (03 ▸ Pools: "a constant already followed").
+            let cap = decls
+                .syms
+                .pools
+                .get(name)
+                .and_then(|(_, c)| *c)
+                .or_else(|| {
+                    let k = token_after_bracket(node)?;
+                    let v = folded
+                        .literal(k)
+                        .or_else(|| decls.constants.get(k).copied());
+                    v.and_then(|v| u32::try_from(v).ok())
+                });
+            match cap.and_then(|c| u16::try_from(c).ok()) {
+                Some(c) => {
+                    p.capacity = c;
+                    None
+                }
+                None => Some(format!("a pool with no capacity: {name}")),
+            }
+        }
+        ItemKind::Actor => {
+            let k = prog.kinds.iter_mut().find(|k| k.name == name)?;
+            k.hitbox = hitbox(node);
+            None
+        }
+        _ => {
+            let a = prog.assets.iter_mut().find(|a| a.name == name)?;
+            a.path = string_after(node, "from");
+            if a.kind == AssetKind::Sprite {
+                let frames = decls.syms.sprite_looks.get(name).map_or(0, |looks| {
+                    looks
+                        .values()
+                        .filter(|l| matches!(l, crate::parts::Look::Frame))
+                        .count()
+                });
+                match u16::try_from(frames) {
+                    Ok(n) => a.frames = n,
+                    Err(_) => return Some(format!("a sprite of too many frames: {name}")),
+                }
+            }
+            None
+        }
+    }
+}
+
+/// The token right after word `word` among `node`'s own tokens, if of
+/// kind `kind`: its text.
+fn token_after<'a>(node: Node<'a>, word: &str, kind: TokenKind) -> Option<&'a str> {
+    let (start, _) = node.range();
+    let text = node.text();
+    let tokens: Vec<(TokenKind, &str)> = node
+        .tokens()
+        .map(|t| (t.kind, &text[t.start - start..t.end() - start]))
+        .collect();
+    let i = tokens
+        .iter()
+        .position(|(k, t)| *k == TokenKind::Ident && *t == word)?;
+    tokens
+        .get(i + 1)
+        .filter(|(k, _)| *k == kind)
+        .map(|(_, t)| *t)
+}
+
+/// The text inside the first `[ … ]` of `node`, trimmed.
+fn token_after_bracket(node: Node<'_>) -> Option<&str> {
+    let inside = node.text().split_once('[')?.1.split_once(']')?.0;
+    Some(inside.trim())
+}
+
+/// The integer right after word `word` among `node`'s own tokens.
+fn int_after(node: Node<'_>, word: &str) -> Option<i64> {
+    crate::expr::parse_int(token_after(node, word, TokenKind::Int)?)
+}
+
+/// The string right after word `word` among `node`'s own tokens, unquoted.
+fn string_after(node: Node<'_>, word: &str) -> Option<String> {
+    let s = token_after(node, word, TokenKind::String)?;
+    Some(s.trim_matches('"').to_owned())
+}
+
+/// An actor's `hitbox WxH at (x, y)`, from its header.
+fn hitbox(node: Node<'_>) -> Option<Hitbox> {
+    let header = node.text().split('{').next().unwrap_or("");
+    let rest = header.split_once("hitbox")?.1;
+    let mut words = rest.split_whitespace();
+    let (w, h) = words.next()?.split_once('x')?;
+    let size = Size {
+        width: w.parse().ok()?,
+        height: h.parse().ok()?,
+    };
+    let after_at = rest.split_once(" at ").or_else(|| rest.split_once(" at("));
+    let at = after_at.and_then(|(_, p)| {
+        let p = p.trim();
+        let inner = p.strip_prefix('(').unwrap_or(p).split(')').next()?;
+        let (x, y) = inner.split_once(',')?;
+        Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
+    });
+    Some(Hitbox { size, at })
+}

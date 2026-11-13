@@ -174,8 +174,9 @@ pub(crate) enum PatternKind<'a> {
 }
 
 /// A declaration, in its own shape (part 12 ▸ The core language ▸
-/// Declarations). Kinds the elaborator does not read through the Core yet
-/// (tables, assets, rasters, sprites, the manifest) are [`ItemBody::Other`].
+/// Declarations). Kinds the elaborator does not read through the Core
+/// (assets, sprites, the manifest, `rng`, `start`, pools; program_decls.rs
+/// reads their facts from the symbols and the CST) are [`ItemBody::Other`].
 pub(crate) struct Item<'a> {
     pub kind: ItemKind,
     pub name: Option<Ident<'a>>,
@@ -198,8 +199,24 @@ pub(crate) enum ItemBody<'a> {
     /// An actor or a scene.
     Owner {
         fields: Vec<Param<'a>>,
+        /// A scene's settings, in order (`map`, `hud`, `messages`,
+        /// `sprites cycle`, `voices`, `raster`); an actor has none that
+        /// parse cleanly (D-SCENE-SETTING-IN-ACTOR).
+        settings: Vec<Setting<'a>>,
         handlers: Vec<Handler<'a>>,
         script: Block<'a>,
+    },
+    /// A table: its columns as written, and its rows, each cell a position
+    /// with an expected type (part 12 ▸ Positions).
+    Table {
+        columns: Vec<Ident<'a>>,
+        rows: Vec<Row<'a>>,
+    },
+    /// `raster NAME target { lines A..B: e … }`: the target as written
+    /// (`scroll.x`), and the bands.
+    Raster {
+        target: String,
+        bands: Vec<Band<'a>>,
     },
     Test {
         /// The scene a test runs in (`test t in S`), whose fields its
@@ -215,6 +232,29 @@ pub(crate) enum ItemBody<'a> {
         variants: Vec<(Option<Ident<'a>>, Vec<Param<'a>>)>,
     },
     Other,
+}
+
+/// A scene setting, read through its node; `map NAME[n]`'s index is
+/// desugared.
+pub(crate) struct Setting<'a> {
+    pub node: Node<'a>,
+    pub index: Option<Expr<'a>>,
+    pub origin: Origin,
+}
+
+/// A table's row: its label, if written, and its cells.
+pub(crate) struct Row<'a> {
+    pub name: Option<Ident<'a>>,
+    pub cells: Vec<Expr<'a>>,
+    pub origin: Origin,
+}
+
+/// `lines from..to: value`; a bound the parser did not complete is None.
+pub(crate) struct Band<'a> {
+    pub from: Option<i64>,
+    pub to: Option<i64>,
+    pub value: Expr<'a>,
+    pub origin: Origin,
 }
 
 /// A parameter, a field or a payload field, with its default.

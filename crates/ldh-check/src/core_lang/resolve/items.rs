@@ -53,6 +53,7 @@ impl<'a> Resolver<'a, '_> {
             }
             ItemBody::Owner {
                 fields,
+                settings,
                 handlers,
                 script,
             } => {
@@ -64,6 +65,9 @@ impl<'a> Resolver<'a, '_> {
                 self.owner = owner;
                 self.label = format!("{word} {name}");
                 self.defaults(fields);
+                for s in settings {
+                    self.opt_expr(s.index.as_ref());
+                }
                 let base = self.label.clone();
                 // Each handler and the script is a body of its own, with
                 // its own locals (the typed AST's `Body`), numbered from 0.
@@ -94,6 +98,20 @@ impl<'a> Resolver<'a, '_> {
                 self.label = format!("union {name}");
                 for (_, fields) in variants {
                     self.defaults(fields);
+                }
+            }
+            ItemBody::Table { rows, .. } => {
+                self.label = format!("table {name}");
+                for r in rows {
+                    for c in &r.cells {
+                        self.opt_expr(Some(c));
+                    }
+                }
+            }
+            ItemBody::Raster { bands, .. } => {
+                self.label = format!("raster {name}");
+                for b in bands {
+                    self.opt_expr(Some(&b.value));
                 }
             }
             ItemBody::Other => {}

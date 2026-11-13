@@ -46,12 +46,20 @@ impl Printer<'_> {
             }
             ItemBody::Owner {
                 fields,
+                settings,
                 handlers,
                 script,
             } => {
                 let _ = writeln!(out, "{word} {name} {{");
                 for f in fields {
                     let _ = writeln!(out, "  field {}", self.param(f));
+                }
+                for s in settings {
+                    let index = s
+                        .index
+                        .as_ref()
+                        .map_or(String::new(), |e| format!(" [{}]", self.expr(e)));
+                    let _ = writeln!(out, "  setting {}{index}", s.node.text());
                 }
                 for h in handlers {
                     let trigger = h.trigger.map_or("?", |t| t.text());
@@ -86,6 +94,25 @@ impl Printer<'_> {
                     .map(|(n, ps)| format!("{}({})", n.map_or("?", |n| n.text), self.params(ps)))
                     .collect();
                 let _ = writeln!(out, "{word} {name} {{ {} }}", vs.join(", "));
+            }
+            ItemBody::Table { columns, rows } => {
+                let cols: Vec<&str> = columns.iter().map(|c| c.text).collect();
+                let _ = writeln!(out, "{word} {name} ({}) {{", cols.join(", "));
+                for r in rows {
+                    let cells: Vec<String> = r.cells.iter().map(|c| self.expr(c)).collect();
+                    let label = r.name.map_or(String::new(), |n| format!("{}: ", n.text));
+                    let _ = writeln!(out, "  {label}{}", cells.join(" "));
+                }
+                out.push_str("}\n");
+            }
+            ItemBody::Raster { target, bands } => {
+                let _ = writeln!(out, "{word} {name} {target} {{");
+                for b in bands {
+                    let bound = |v: Option<i64>| v.map_or("?".to_owned(), |v| v.to_string());
+                    let (from, to) = (bound(b.from), bound(b.to));
+                    let _ = writeln!(out, "  lines {from}..{to}: {}", self.expr(&b.value));
+                }
+                out.push_str("}\n");
             }
             ItemBody::Other => {
                 let _ = writeln!(out, "{word} {name}");

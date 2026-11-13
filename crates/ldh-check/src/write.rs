@@ -311,12 +311,13 @@ impl<'a> Checker<'a, '_> {
         stmt: Node<'a>,
     ) {
         let lit = e.syntax().text();
+        // `fit`'s site (judge emission inventory, write.rs ▸ check_value),
+        // which shadow mode gives to the elaborator (review rv47 F3).
         let range = |c: &mut Self, ty: &str, max: &str| {
-            c.report_at(
-                Code::LiteralRange,
-                e.syntax(),
-                &[("value", lit), ("ty", ty), ("max", max), ("place", name)],
-            );
+            let (start, end) = e.syntax().range();
+            let args = [("value", lit), ("ty", ty), ("max", max), ("place", name)];
+            let d = c.diagnostic(Code::LiteralRange, start, end, &args);
+            crate::shadow::judge_site(&mut c.out.diags, d);
         };
         // A typed index is its integer to the number rules; a mismatch names it.
         if self.optional_result(v, e, crate::chain_misuse::Misuse::Stored(name)) {

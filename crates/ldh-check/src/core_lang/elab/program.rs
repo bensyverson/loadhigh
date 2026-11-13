@@ -42,7 +42,11 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, old_clean: bool)
     elab.core = Some(&core);
     elab.event_lines = super::program_decls::event_lines(files);
     elab.infer_events();
-    let mut prog = super::program_decls::skeleton(&decls, &core, &elab.events);
+    let (mut prog, mut gaps) = super::program_decls::skeleton(&decls, &core, &elab.events);
+    gaps.extend(super::program_facts::fill(files, &decls, &mut prog));
+    for (origin, what) in gaps {
+        elab.gap(origin, what);
+    }
     let mut failed = !resolved.drift.is_empty();
     for (fi, items) in core.files.iter().enumerate() {
         for item in items {
@@ -93,9 +97,21 @@ impl<'a> Elab<'a, '_> {
             }
             ItemBody::Owner {
                 fields,
+                settings,
                 handlers,
                 script,
-            } => self.owner(item, name, fields, handlers, script, prog),
+            } => self.owner(
+                item,
+                name,
+                (fields, settings.as_slice()),
+                handlers,
+                script,
+                prog,
+            ),
+            ItemBody::Table { columns, rows } => self.table(item.origin, name, columns, rows, prog),
+            ItemBody::Raster { target, bands } => {
+                self.raster(item.origin, name, target, bands, prog)
+            }
             ItemBody::Test { scene, script } => {
                 let scene = self.test_frame(name, *scene);
                 let block = self.body_block(script);
@@ -325,13 +341,13 @@ impl<'a> Elab<'a, '_> {
         Ok(())
     }
 
-    /// An actor or a scene: its fields' defaults, handlers and script, its
-    /// fields named bare.
+    /// An actor or a scene: its fields' defaults, a scene's settings, its
+    /// handlers and script, its fields named bare.
     fn owner(
         &mut self,
         item: &Item<'a>,
         name: &str,
-        fields: &[Param<'a>],
+        (fields, settings): (&[Param<'a>], &[super::super::stmt::Setting<'a>]),
         handlers: &[super::super::stmt::Handler<'a>],
         script: &super::super::stmt::Block<'a>,
         prog: &mut Program,
@@ -343,6 +359,7 @@ impl<'a> Elab<'a, '_> {
         let base = format!("{} {name}", if actor { "actor" } else { "scene" });
         self.label = base.clone();
         let defaults = self.defaults(fields, "field");
+        let scene_settings = self.scene_settings(settings, prog);
         let mut done = Vec::new();
         let mut failed = None;
         // Each handler and the script is a body with locals of its own,
@@ -368,6 +385,7 @@ impl<'a> Elab<'a, '_> {
         self.new_body(item.origin.span.start);
         let block = self.body_block(script);
         let defaults = defaults?;
+        let scene_settings = scene_settings?;
         if let Some(why) = failed {
             return Err(why);
         }
@@ -404,6 +422,8 @@ impl<'a> Elab<'a, '_> {
                     }
                     sd.handlers = handlers;
                     sd.script = script;
+                    sd.settings = scene_settings;
+                    sd.allow_tear = super::scene_settings::allows_tear(self.text(item.origin));
                 }
             }
         }

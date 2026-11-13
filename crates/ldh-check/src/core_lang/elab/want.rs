@@ -232,6 +232,22 @@ impl Site {
         Site::named("component", &format!("{axis} of {text}"), at)
     }
 
+    /// A cell of column `column` of table `table` (table.rs ▸ typed_cell:
+    /// "column hp of foes").
+    pub fn cell(column: &str, table: &str, at: Span) -> Site {
+        let place = format!("column {column} of {table}");
+        Site {
+            stmt: Some(at),
+            ..Site::new(
+                place.clone(),
+                place.clone(),
+                "column",
+                format!("{column} of {table}"),
+                format!("stored in {place}"),
+            )
+        }
+    }
+
     /// The target of a cast of a literal, `e as T` (03:21), named by the
     /// cast's text.
     pub fn cast(text: &str) -> Site {

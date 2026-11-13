@@ -74,10 +74,29 @@ fn outside_core(parse: &ldh_syntax::Parse) -> Vec<(usize, usize)> {
                     | ItemKind::Test
                     | ItemKind::Record
                     | ItemKind::Union
+                    | ItemKind::Table
+                    | ItemKind::Raster
             )
         })
         .map(|it| Node::new(it.syntax(), it.source_text()).range())
         .collect()
+}
+
+/// The spans of each table cell and each scene `map` setting, whose names
+/// today's checker records no resolution for and the resolver does (review
+/// rv47 F1: both are in the Core now).
+fn unresolved_today(parse: &ldh_syntax::Parse) -> Vec<(usize, usize)> {
+    use ldh_syntax::NodeKind;
+    use ldh_syntax::ast::Node;
+    let mut out = Vec::new();
+    let mut stack = vec![Node::new(parse.root(), parse.source())];
+    while let Some(n) = stack.pop() {
+        if matches!(n.kind(), NodeKind::Cell | NodeKind::MapDecl) {
+            out.push(n.range());
+        }
+        stack.extend(n.children());
+    }
+    out
 }
 
 /// Why a key is in one table only, or None for a key no class explains.
@@ -113,6 +132,12 @@ fn class(
                  checker records no resolution for it there",
             );
         }
+        if outside.iter().any(|&(s, e)| s <= key.start && key.end <= e) {
+            return Some(
+                "a table cell's name or a scene map setting's index: today's checker \
+                 resolves neither (table.rs reads a constant's type by its name alone)",
+            );
+        }
         return None;
     }
     if outside.iter().any(|&(s, e)| s <= key.start && key.end <= e) {
@@ -139,6 +164,7 @@ fn the_resolver_agrees_with_todays_resolutions_on_every_corpus_program() {
             assert!(today.is_empty(), "{name}: {today:?}");
         }
         let outside = outside_core(&parses[0]);
+        let unresolved = unresolved_today(&parses[0]);
         let old = ldh_check::check(&parses).program.resolutions;
         let new = resolved(&parses);
         drift.extend(new.drift.iter().map(|d| format!("{name}: {d}")));
@@ -150,7 +176,7 @@ fn the_resolver_agrees_with_todays_resolutions_on_every_corpus_program() {
                     k.kind,
                     &src[k.start..k.end]
                 )),
-                None => match class(true, k, v, &src, &outside) {
+                None => match class(true, k, v, &src, &unresolved) {
                     Some(c) => *classes.entry(c).or_default() += 1,
                     None => unexplained.push(format!(
                         "resolver only {:?} {v:?} | {:?} {name}",

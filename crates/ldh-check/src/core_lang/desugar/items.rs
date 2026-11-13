@@ -130,6 +130,8 @@ impl<'a> Desugarer<'a, '_> {
                     .collect();
                 ItemBody::Union { variants }
             }
+            ItemKind::Table => self.table(item, text),
+            ItemKind::Raster => self.raster(item, text),
             _ => ItemBody::Other,
         };
         Item {
@@ -227,6 +229,7 @@ impl<'a> Desugarer<'a, '_> {
             .unwrap_or(body_node);
         ItemBody::Owner {
             fields,
+            settings: self.settings(body_node),
             handlers,
             script: self.script(item.script(), body_node),
         }
