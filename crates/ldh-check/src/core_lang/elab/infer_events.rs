@@ -54,7 +54,7 @@ use super::{Elab, Val};
 /// bodies elaborated quietly pass to their `emit`s.
 #[derive(Default)]
 pub(crate) struct Inferring {
-    relays: Relays,
+    pub(super) relays: Relays,
     payloads: HashMap<String, Payload>,
     pub(super) captured: Vec<(Rank, String, Vec<Cap>)>,
     /// The events given literals at a position not typed yet, which step 3

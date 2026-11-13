@@ -84,6 +84,9 @@ pub enum Builtin {
     Len,
     Any,
     All,
+    /// `pool.count`, the pool's live members, its one argument the pool
+    /// (03 ▸ Pool parameters).
+    Count,
     Center,
     Shown,
     Played,

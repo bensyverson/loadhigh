@@ -59,22 +59,35 @@ pub(crate) fn is_pool(t: &Ty) -> bool {
     matches!(t, Ty::Array(e, None) if matches!(**e, Ty::Kind(_) | Ty::Protocol(_)))
 }
 
+/// The kind or protocol of the pool `t` is or holds as an element, an
+/// optional's inner type or a ring's (`[into, into]`): where a pool can
+/// live is the rule, not how its type was spelled (rulings ▸ Seventieth
+/// round 2; review rv61 F4). None where it holds none.
+fn pool_within(t: &Ty) -> Option<&str> {
+    match t {
+        Ty::Array(e, None) => match &**e {
+            Ty::Kind(k) | Ty::Protocol(k) => Some(k),
+            _ => None,
+        },
+        Ty::Array(e, Some(_)) | Ty::Optional(e) | Ty::Ring(e, _) => pool_within(e),
+        _ => None,
+    }
+}
+
 impl<'a> Checker<'a, '_> {
-    /// D-POOL-TYPE-PLACE at `binder`, a `let` or `var` (`keyword`) whose
-    /// type `ty`, written or inferred, is a pool: a pool can be a
+    /// D-POOL-TYPE-PLACE at `binder`, a `let` or `var` (`keyword`) or a
+    /// destructuring's component, whose type `ty`, written or inferred, is
+    /// or holds a pool ([`pool_within`]): a pool can be a
     /// parameter's type only, so it never outlives the call it was passed
     /// to (03 ▸ Pool parameters; rulings ▸ Seventieth round 2: `let p =
     /// into` is refused as `let p: pool Rock = into` is).
     pub(crate) fn pool_local(&mut self, keyword: &str, binder: Option<Name<'a>>, ty: &Ty) {
-        let (Some(b), Ty::Array(e, None)) = (binder, ty) else {
-            return;
-        };
-        let (Ty::Kind(kind) | Ty::Protocol(kind)) = &**e else {
+        let (Some(b), Some(kind)) = (binder, pool_within(ty)) else {
             return;
         };
         let top = matches!(self.owner, crate::check::Owner::Top);
         let place = if top { keyword } else { "local" };
-        let args = [("place", place), ("name", b.text), ("kind", kind.as_str())];
+        let args = [("place", place), ("name", b.text), ("kind", kind)];
         let d = self.diagnostic(Code::PoolTypePlace, b.token.start, b.token.end(), &args);
         let d = if top {
             d

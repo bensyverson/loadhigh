@@ -49,10 +49,14 @@ impl<'a> Exec<'_, 'a> {
                 }
                 Ok(Val::Num(Value::new(v.raw().abs(), v.ty())))
             }
-            ("min" | "max", [first, rest @ ..]) if !rest.is_empty() => {
-                extremes(name == "max", first, rest, at)
+            ("min" | "max", [_, rest @ ..]) if !rest.is_empty() => {
+                let vals = in_typed_type(&vals, at)?;
+                extremes(name == "max", &vals[0], &vals[1..], at)
             }
-            ("clamp", [v, lo, hi]) => {
+            ("clamp", [_, _, _]) => {
+                let [v, lo, hi] = &in_typed_type(&vals, at)?[..] else {
+                    unreachable!("three arguments stay three");
+                };
                 let low = extreme(true, v, lo, at)?;
                 extreme(false, &low, hi, at)
             }
@@ -84,11 +88,32 @@ impl<'a> Exec<'_, 'a> {
     }
 }
 
+/// The arguments of `max`, `min` or `clamp` with every literal in the
+/// typed arguments' one type, wherever it stands (04 ▸ 6: the checker
+/// holds each argument to that type; review rv61 F3: literals before the
+/// typed argument folded among themselves first, so `max(200, 1.5, p)`
+/// with a `px` `p` met 200 and 1.5 as `fx` and ran to 1.5). Unchanged
+/// where every argument is a literal.
+fn in_typed_type<'a>(vals: &[Val<'a>], at: &str) -> R<Vec<Val<'a>>> {
+    let Some(t) = vals.iter().find_map(|v| match v {
+        Val::Num(n) => Some(n.ty()),
+        _ => None,
+    }) else {
+        return Ok(vals.to_vec());
+    };
+    vals.iter()
+        .map(|v| match v {
+            Val::IntLit(_) | Val::FixedLit(_) => literal_operand(v, t, at).map(Val::Num),
+            v => Ok(v.clone()),
+        })
+        .collect()
+}
+
 /// `max(a, b, …)` or `min(a, b, …)`: each argument met left to right with
-/// the extreme so far, as the checker meets them (elab/min_max_n.rs). The
-/// checker holds every argument to the typed arguments' one type, so once
-/// a typed argument is met each literal after it takes that type, and
-/// literals before it fold among themselves, as [`extreme`] does two.
+/// the extreme so far, as the checker meets them (elab/min_max_n.rs), the
+/// literals already in the typed arguments' type ([`in_typed_type`]); with
+/// no typed argument the literals fold among themselves, as [`extreme`]
+/// does two.
 fn extremes<'a>(max: bool, first: &Val<'a>, rest: &[Val<'a>], at: &str) -> R<Val<'a>> {
     let mut acc = extreme(max, first, &rest[0], at)?;
     for v in &rest[1..] {

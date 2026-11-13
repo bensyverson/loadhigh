@@ -310,6 +310,12 @@ impl<'a> Elab<'a, '_> {
             }
             return Err(why);
         }
+        if let Some(why) = self.pool_components(binders, &typed) {
+            for p in binders {
+                self.poison_binders(p);
+            }
+            return Err(why);
+        }
         let mut bindings = Vec::new();
         for (p, e) in binders.iter().zip(typed) {
             let b = self.bind_one(p, e.ty.clone(), Mutability::Let)?;

@@ -23,8 +23,27 @@ impl<'a> Checker<'a, '_> {
         value: Option<Expr<'a>>,
     ) -> Ty {
         let t = self.initializer_type(keyword, binder, declared, value);
-        self.pool_local(keyword, binder, declared.unwrap_or(&t));
+        self.pool_kept(keyword, binder, declared.unwrap_or(&t), value);
         t
+    }
+
+    /// D-POOL-TYPE-PLACE where a `let` or `var` keeps a pool, by its type
+    /// `ty` or, for a list literal the checker left untyped, by its
+    /// elements' (`let a = [into, into]`; review rv61 F4). Out of line, so
+    /// `initializer`'s frame, under its value's walk, stays as it was.
+    #[inline(never)]
+    fn pool_kept(
+        &mut self,
+        keyword: &str,
+        binder: Option<Name<'a>>,
+        ty: &Ty,
+        value: Option<Expr<'a>>,
+    ) {
+        let listed = match (ty, value) {
+            (Ty::Unknown, Some(e)) => self.list_by_elements(e),
+            _ => None,
+        };
+        self.pool_local(keyword, binder, listed.as_ref().unwrap_or(ty));
     }
 
     fn initializer_type(

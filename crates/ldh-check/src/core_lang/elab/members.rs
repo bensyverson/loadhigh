@@ -45,7 +45,8 @@ impl<'a> Elab<'a, '_> {
                     self.resolved(base.origin, res);
                     return Some(self.std_value(origin, base, f));
                 }
-                Res::Item(def) if !matches!(def, Def::Var | Def::Const) => {
+                // A declared pool is a value (names.rs), read as one.
+                Res::Item(def) if !matches!(def, Def::Var | Def::Const | Def::Pool) => {
                     self.resolved(base.origin, res);
                     let (n, def) = self.imported_member(n).unwrap_or((*n, def));
                     return Some(self.decl_member(origin, base.origin, n, def, f));
@@ -166,6 +167,9 @@ impl<'a> Elab<'a, '_> {
             }
             Type::Kind(_) | Type::Protocol(_) if f.text == "alive" => {
                 Ok((Box::new(TKind::Alive), Type::BOOL))
+            }
+            Type::Pool(_) | Type::ProtocolPool(_) if f.text == super::pool_params::COUNT => {
+                Ok(Self::pool_count())
             }
             _ => self.field_of(recv, f, at),
         }

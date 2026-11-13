@@ -95,12 +95,22 @@ impl<'a> Elab<'a, '_> {
                     }
                     return Err(self.defect(at, format!("an event with no payload types: {event}")));
                 };
-                if self.untyped_events.contains(event) {
-                    return Err(self.untyped_binders(&words[2.min(words.len())..]));
-                }
                 let payload = self.event_payload(event);
                 let count = payload.as_ref().map_or(0, Vec::len);
                 let widest = self.event_lines.get(event).map_or(0, |l| l.widest);
+                if self.untyped_events.contains(event) {
+                    let bound = &words[2.min(words.len())..];
+                    // A binder no `emit` passes is refused whether or not
+                    // the event is typed (review rv61 F6); an event no
+                    // `emit` names is refused at itself instead, as today
+                    // (events.rs ▸ extra_binders).
+                    if self.inferring.is_none() && self.event_lines.contains_key(event) {
+                        for b in bound.iter().skip(count.max(widest)) {
+                            self.extra_binder(event, *b, count);
+                        }
+                    }
+                    return Err(self.untyped_binders(bound));
+                }
                 let mut binders = Vec::new();
                 let mut untyped = Vec::new();
                 for (i, b) in words.iter().skip(2).enumerate() {

@@ -138,6 +138,33 @@ fn bound_name<'a>(e: Expr<'a>) -> &'a str {
 }
 
 impl<'a> Checker<'a, '_> {
+    /// The type of `e`, already typed, where it is a list literal whose
+    /// typed elements share one known type, literals beside them taking it:
+    /// that type's array of the list's length, as the elaborator types a
+    /// list with nothing expected (elab/constructs.rs ▸ untyped_list). None
+    /// for any other `e`, a list of literals alone, or one whose elements
+    /// differ. The checker types a list only against an expected array,
+    /// so an `emit`'s value and a pool kept in an array local read this
+    /// (review rv61 F2, F4).
+    pub(crate) fn list_by_elements(&self, e: Expr<'a>) -> Option<Ty> {
+        let Expr::List(l) = e else { return None };
+        let mut one: Option<Ty> = None;
+        let mut n = 0u32;
+        for item in l.items() {
+            n += 1;
+            let nested = self.list_by_elements(item);
+            match nested
+                .as_ref()
+                .or(self.out.expr_types.get(&self.key(item.syntax())))?
+            {
+                Ty::IntLit(_) | Ty::FixedLit => {}
+                t if !t.is_known() || one.as_ref().is_some_and(|o| o != t) => return None,
+                t => one = Some(t.clone()),
+            }
+        }
+        Some(Ty::Array(Box::new(one?), Some(n)))
+    }
+
     /// Types list literal `l`'s elements, each against `elem` when the
     /// context gives the list a type: D-OPTIONAL-RESULT for one that is a
     /// chain's optional value (review rv33 F3). Out of line: this runs on

@@ -139,6 +139,9 @@ impl<'a> Checker<'a, '_> {
                 .cloned()
                 .unwrap_or(Ty::Unknown);
             let binder = crate::implicit::single_binder(sub);
+            // A component keeps a pool as `let a = into` would (review
+            // rv61 F4).
+            self.pool_local("let", binder, &v);
             let (ty, literal) = self.untyped_local("let", binder, v, Some(item));
             self.bind_pattern(sub, &ty, PatternAt::Binding, LocalKind::Let, "let");
             if let (Some(lit), Some(b)) = (literal, binder) {

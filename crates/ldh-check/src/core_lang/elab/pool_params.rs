@@ -8,11 +8,14 @@
 
 use std::collections::HashMap;
 
-use ldh_ir::ast::{KindId, Origin, ProtocolId, Type};
+use ldh_ir::ast::{Expr as Typed, KindId, Origin, ProtocolId, Type};
 use ldh_syntax::Parse;
 use ldh_syntax::ast::TypeShape;
 
 use super::{Decls, Elab, Reported};
+
+/// The member of a pool that reads how many members are live.
+pub(super) const COUNT: &str = "count";
 
 /// What a pool parameter's written type names.
 #[derive(Clone)]
@@ -115,6 +118,17 @@ pub(super) fn pool_member(t: &Type) -> Option<Type> {
     }
 }
 
+/// The member type of the pool `t` is or holds as an element, an optional's
+/// inner type or a ring's (`[into, into]`, a `pool Rock[2]`): where a pool
+/// can live is the rule, not how its type was spelled (rulings ▸
+/// Seventieth round 2; review rv61 F4). None where it holds none.
+pub(super) fn pool_within(t: &Type) -> Option<Type> {
+    match t {
+        Type::Array(e, _) | Type::Optional(e) | Type::Ring(e, _) => pool_within(e),
+        t => pool_member(t),
+    }
+}
+
 impl<'a> Elab<'a, '_> {
     /// D-UNKNOWN-NAME where parameter `i` of `callable` is a pool of a
     /// path no declaration gives (`pool foes.Foe` with no `foes`), as a
@@ -178,10 +192,12 @@ impl<'a> Elab<'a, '_> {
         Some(self.report(d))
     }
 
-    /// D-POOL-TYPE-PLACE at local `pattern` (`name`) whose type `ty`,
-    /// written or inferred, is a pool: a pool can be a parameter's type
-    /// only (03 ▸ Pool parameters; rulings ▸ Seventieth round 2: `let p =
-    /// into` is refused as `let p: pool Rock = into` is), as today's
+    /// D-POOL-TYPE-PLACE at local `pattern` (`name`, at its name where it
+    /// is one, as a `let`'s and a `var`'s alike; review rv61 F7) whose type
+    /// `ty`, written or inferred, is or holds a pool: a pool can be a
+    /// parameter's type only (03 ▸ Pool parameters; rulings ▸ Seventieth
+    /// round 2: `let p = into` is refused as `let p: pool Rock = into` is,
+    /// and `let a = [into, into]` as surely; review rv61 F4), as today's
     /// checker says (pool_param.rs ▸ pool_local). None for any other type.
     #[inline(never)]
     pub(super) fn pool_local(
@@ -190,15 +206,54 @@ impl<'a> Elab<'a, '_> {
         name: &str,
         ty: &Type,
     ) -> Option<Reported> {
-        let kind = self.decls.name(&pool_member(ty)?);
+        let kind = self.decls.name(&pool_within(ty)?);
+        let at = match &pattern.kind {
+            super::super::stmt::PatternKind::Name(id) => self.token_origin(id.span),
+            _ => pattern.origin,
+        };
         let d = self
             .catalog(
                 ldh_diag::Code::PoolTypePlace,
-                pattern.origin,
+                at,
                 &[("place", "local"), ("name", name), ("kind", &kind)],
             )
             .with_remedy(crate::pool_param::local_pool_remedy(name));
         Some(self.report(d))
+    }
+
+    /// D-POOL-TYPE-PLACE at each of a destructuring's `binders` whose value
+    /// (of `values`, typed) keeps a pool, as `let a = into` would (review
+    /// rv61 F4). The last one reported; None where there is none.
+    pub(super) fn pool_components(
+        &mut self,
+        binders: &[super::super::stmt::Pattern<'a>],
+        values: &[Typed],
+    ) -> Option<Reported> {
+        let mut kept = None;
+        for (p, e) in binders.iter().zip(values) {
+            let name = match &p.kind {
+                super::super::stmt::PatternKind::Name(id) => id.text,
+                _ => "_",
+            };
+            kept = self.pool_local(p, name, &e.ty).or(kept);
+        }
+        kept
+    }
+
+    /// A pool's `count`, its live members, at most the object table's 40
+    /// (03 ▸ Pool parameters: `into.count` reads the pool; review rv61 S1):
+    /// the node over the pool's value, and its type.
+    #[allow(clippy::type_complexity)]
+    pub(super) fn pool_count() -> (Box<dyn FnOnce(Box<Typed>) -> ldh_ir::ast::ExprKind>, Type) {
+        (
+            Box::new(|pool| {
+                ldh_ir::ast::ExprKind::Call(ldh_ir::ast::Call {
+                    callee: ldh_ir::ast::Callee::Builtin(ldh_ir::ast::Builtin::Count),
+                    args: vec![ldh_ir::ast::Arg::Value(*pool)],
+                })
+            }),
+            Type::Scalar(ldh_tables::Scalar::U8),
+        )
     }
 
     /// D-POOL-TYPE-PLACE at each place of `item` written with a pool type:
@@ -291,8 +346,9 @@ impl<'a> Elab<'a, '_> {
     }
 
     /// D-POOL-TYPE-PLACE at top-level `word` (`var`, `let`) `name` whose
-    /// type `ty`, written or inferred, is a pool, as today's checker says it
-    /// (pool_param.rs ▸ pool_local). None for any other type.
+    /// type `ty`, written or inferred, is or holds a pool, as today's
+    /// checker says it (pool_param.rs ▸ pool_local). None for any other
+    /// type.
     #[inline(never)]
     pub(super) fn pool_global(
         &mut self,
@@ -300,7 +356,7 @@ impl<'a> Elab<'a, '_> {
         name: super::super::tree::Ident<'a>,
         ty: &Type,
     ) -> Option<Reported> {
-        let kind = self.decls.name(&pool_member(ty)?);
+        let kind = self.decls.name(&pool_within(ty)?);
         let at = self.token_origin(name.span);
         let args = [
             ("place", word),

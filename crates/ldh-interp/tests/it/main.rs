@@ -25,6 +25,7 @@ mod rv36;
 mod rv38;
 mod rv59_probes;
 mod rv60_probes;
+mod rv61_fixes;
 mod semantics;
 mod support;
 mod traces;

@@ -278,6 +278,23 @@ impl<'a> Checker<'a, '_> {
             .unwrap_or(Ty::Unknown)
     }
 
+    /// One value an `emit` passes. An array literal, which the checker
+    /// types only against an expected array, is typed by its elements here,
+    /// as the elaborator types it with none expected (elab/constructs.rs ▸
+    /// untyped_list): its typed elements' one type, literals beside them
+    /// taking it, so `emit B([a, a])` with a `u16` `a` gives B a `u16[2]`
+    /// (review rv61 F2: B was Unknown, its handler unjudged). Literals
+    /// alone, or elements of two types, stay Unknown. Out of line, off the
+    /// statement walk's frame.
+    #[inline(never)]
+    fn emit_value(&mut self, e: ldh_syntax::ast::Expr<'a>) -> Value {
+        let ty = self.expr(e);
+        match self.list_by_elements(e) {
+            Some(t) => Value::Typed(t),
+            None => Value::of(ty, e.syntax().text()),
+        }
+    }
+
     /// `emit Event(args)`: types its values and holds them to the event's
     /// earlier `emit`s; before the walk, only records them.
     pub(crate) fn emit(&mut self, n: Node<'a>) {
@@ -293,7 +310,7 @@ impl<'a> Checker<'a, '_> {
         let vals: Vec<Value> = args
             .iter()
             .map(|a| match (a.value(), a.place()) {
-                (Some(e), _) => Value::of(self.expr(e), e.syntax().text()),
+                (Some(e), _) => self.emit_value(e),
                 (None, Some(p)) => Value::Typed(self.place(p, false)),
                 _ => Value::Typed(Ty::Unknown),
             })
