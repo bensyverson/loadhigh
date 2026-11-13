@@ -211,17 +211,21 @@ const KNOWN_DIAGNOSTICS: &[(&str, &str)] = &[
 /// The number of defects each of [`KNOWN`]'s programs gives that gives
 /// more kinds than its listed one: a program that picks up another defect,
 /// or loses one, changes it (review rv47). Defects only; diagnostics are
-/// [`KNOWN_DIAGNOSTICS`]'s.
+/// [`KNOWN_DIAGNOSTICS`]'s. Leaf qxjUwv lowered eight of them: a `let`,
+/// destructuring `let` or `for` whose value is Unknown now leaves its
+/// binders reading Unknown, so each later read of such a local is no
+/// second defect (`no type for t`) beside the one its value gave (with
+/// that poisoning switched off the counts were these again).
 const REASON_COUNTS: &[(&str, usize)] = &[
     ("raster.ldh", 5),
-    ("shmup.ldh", 18),
-    ("sokoban.ldh", 9),
-    ("05-kernel-sequencer.L115.ldh", 3),
-    ("blocks.ldh", 30),
-    ("05-kernel-racer.L25.ldh", 7),
-    ("round3-blocks.ldh", 49),
-    ("rpg.ldh", 23),
-    ("topdown.ldh", 18),
+    ("shmup.ldh", 17),
+    ("sokoban.ldh", 5),
+    ("05-kernel-sequencer.L115.ldh", 2),
+    ("blocks.ldh", 28),
+    ("05-kernel-racer.L25.ldh", 5),
+    ("round3-blocks.ldh", 25),
+    ("rpg.ldh", 20),
+    ("topdown.ldh", 10),
 ];
 
 /// Whether a program that yields no typed AST gives only the defects the

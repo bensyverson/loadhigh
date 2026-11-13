@@ -1,7 +1,6 @@
 //! Review rv51's probes of b39078a and b2f4b9d: event payload relay
 //! classes, the self-building relay, untyped payloads, a second manifest.
 //! Each probe asserts what 04:30, part 12 Revisions 14 to 18 or the rulings
-//! say; each red one is `#[ignore = "rv51 F<n>: …"]`. Under
 //! `--features ldh-check/core-typing` `ldh_check::check` carries the
 //! elaborator's diagnostics too, so `check_all` is no oracle for today's
 //! checker there; the elaborator dedups identical diagnostics
@@ -40,7 +39,6 @@ fn f5_through(value: &str, a: &str, b: &str, c: &str) -> String {
 /// says a relay that transforms its value any other way "still takes
 /// Revision 14's path; none such was found to rotate".
 #[test]
-#[ignore = "rv51 F1: a relay cycle through a local rotates to the cap: false self-building D-ANNOTATION-NEEDED and defects"]
 fn rv51_a_literal_fed_cycle_through_locals_settles() {
     for value in ["v", "if ok { v } else { v }"] {
         let src = f5_through(value, "300", "300", "1");
@@ -57,7 +55,6 @@ fn rv51_a_literal_fed_cycle_through_locals_settles() {
 /// The same cycle fed by typed values that disagree: one D-EMIT-MISMATCH
 /// (04:30), no self-building relay, no defect.
 #[test]
-#[ignore = "rv51 F1: a typed-fed relay cycle through a local is a false self-building relay, not D-EMIT-MISMATCH"]
 fn rv51_a_typed_fed_cycle_through_locals_is_an_emit_mismatch() {
     let src = f5_through("v", "w", "w", "x");
     let p = probe(&src);
@@ -95,7 +92,6 @@ fn rv51_a_cycle_through_locals_with_one_feed_types() {
 /// and nothing is said; the loud walk then records a checker defect
 /// (`[t] no type for t`). Today's checker accepts it too.
 #[test]
-#[ignore = "rv51 F2: a self-relay through a local is no diagnostic and a checker defect"]
 fn rv51_a_self_relay_through_a_local_needs_an_annotation() {
     let src =
         "scene S {\n  on A(a) {\n    yield\n    let t = a\n    emit A(t)\n  }\n  loop { yield }\n}";
@@ -110,7 +106,6 @@ fn rv51_a_self_relay_through_a_local_needs_an_annotation() {
 
 /// The same with a two-event cycle through locals.
 #[test]
-#[ignore = "rv51 F2: a relay cycle through locals is no diagnostic and checker defects"]
 fn rv51_a_cycle_through_locals_needs_an_annotation() {
     let src = "scene S {\n  on A(a) {\n    yield\n    let t = a\n    emit B(t)\n  }\n  on B(b) {\n    yield\n    let u = b\n    emit A(u)\n  }\n  loop { yield }\n}";
     let p = probe(src);
@@ -130,7 +125,6 @@ fn rv51_a_cycle_through_locals_needs_an_annotation() {
 /// the outside `emit` first it is D-EMIT-MISMATCH at `t`. Revision 18 says
 /// it is seen at the `emit` "whatever the source order".
 #[test]
-#[ignore = "rv51 F3: a self-building relay through a local: code chosen by source order, and a defect"]
 fn rv51_a_self_building_relay_through_a_local_in_either_order() {
     let relay = "scene S {\n  on A(a) {\n    yield\n    let t = [a, a]\n    emit A(t)\n  }\n  loop { yield }\n}\n";
     let first = format!("{relay}proc p() {{\n  emit A(x)\n}}");
@@ -150,13 +144,14 @@ fn rv51_a_self_building_relay_through_a_local_in_either_order() {
 }
 
 /// The program of rv50's linearity probe, the relay writing `let t = [a,
-/// a]; emit A(t)` (and `let t = a` for the baseline): the cap lets it run
+/// a]; emit A(t)` (and `let t = a` for the baseline): the cap let it run
 /// once per `emit` of the program on a type a level deeper each time, as
-/// rv50 F3 measured before the fix. Not named `prerelease_` since it is
-/// red; run with --ignored on a quiet machine.
+/// rv50 F3 measured before its fix (7.3 s at n = 2000, debug); leaf
+/// qxjUwv's relay detection follows the value through `t`, so the
+/// self-building relay is stopped at its `emit`.
 #[test]
-#[ignore = "rv51 F3: a self-building relay through a local costs the square of the program's emits (a timing bound)"]
-fn rv51_a_self_building_relay_through_a_local_stays_linear() {
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_rv51_a_self_building_relay_through_a_local_stays_linear() {
     let program = |n: usize, value: &str| {
         let mut s = format!(
             "scene S {{\n  on A(a) {{\n    yield\n    let t = {value}\n    emit A(t)\n  }}\n  emit A(x)\n  loop {{ yield }}\n}}\n"
@@ -194,7 +189,6 @@ fn rv51_a_self_building_relay_through_a_local_stays_linear() {
 /// Revision 40's note, but the same source must give the same diagnostic.
 /// (Both wordings also name the `emit` itself as "the emit at :13".)
 #[test]
-#[ignore = "rv51 F4: a relay class typed by two values of one emit picks its type by HashMap order"]
 fn rv51_a_class_typed_by_one_emit_is_deterministic() {
     let src = "scene S {\n  on A(a, b) {\n    yield\n    emit A(b, a)\n  }\n  loop { yield }\n}\nproc p() {\n  emit A(x, w)\n}";
     let first = probe(src).diags;
@@ -208,7 +202,6 @@ fn rv51_a_class_typed_by_one_emit_is_deterministic() {
 /// with: `emit A passes u16 as value 2, and the emit at :13 passes u8`,
 /// where :13 is that `emit`.
 #[test]
-#[ignore = "rv51 F4: the swap's D-EMIT-MISMATCH names its own emit as the other"]
 fn rv51_a_class_mismatch_does_not_name_its_own_emit() {
     let src = "scene S {\n  on A(a, b) {\n    yield\n    emit A(b, a)\n  }\n  loop { yield }\n}\nproc p() {\n  emit A(x, w)\n}";
     let d = probe(src).diags;
@@ -223,7 +216,6 @@ fn rv51_a_class_mismatch_does_not_name_its_own_emit() {
 /// checker defect at its use (names.rs ▸ name_type), beside the one
 /// diagnostic.
 #[test]
-#[ignore = "rv51 F5: a local from an untyped event's binder is a checker defect"]
 fn rv51_an_untyped_binder_through_a_local_is_no_defect() {
     let src = "scene S {\n  on A(a) {\n    yield\n    emit A(a)\n    let t = a\n    w = t\n  }\n  loop { yield }\n}";
     let p = probe(src);
@@ -416,9 +408,11 @@ fn rv51_random_mixed_relay_graphs() {
 
 /// n building relays `on Fi(a) { emit G0([a, a]) }`, each fed `emit Fi(w)`,
 /// into a chain of n plain relays G0 → G1 → … → Gn: a legal program (every
-/// G is `u16[2]`). Each building relay's `emit` asks `Relays::reaches`
+/// G is `u16[2]`). Each building relay's `emit` asked `Relays::reaches`
 /// whether the chain carries `G0` back into `Fi`, a breadth-first search of
-/// the whole chain each time, so the work is n·n.
+/// the whole chain each time, so the work was n·n; the search is now done
+/// once per `emit` before the worklist, confined to the cycle the relay
+/// could close (none here).
 /// `value` is what each Fi relay passes: `[a, a]`, or `ar`, a global of
 /// the same type, for the baseline with no search.
 fn fan_into_chain(n: usize, value: &str) -> String {
@@ -441,11 +435,10 @@ fn fan_into_chain(n: usize, value: &str) -> String {
 }
 
 /// The fan-in above against its baseline (`ar` for `[a, a]`, no search),
-/// at n = 1600. Not named `prerelease_` since it is red: a timing probe,
-/// run alone with --ignored on a quiet machine.
+/// at n = 1600 (8.9 s against 1.5 s before leaf qxjUwv, debug, load ~4).
 #[test]
-#[ignore = "rv51 F6: building relays fanned into a plain chain cost n·n in Relays::reaches (a timing bound)"]
-fn rv51_a_fan_of_building_relays_into_a_chain_stays_linear() {
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_rv51_a_fan_of_building_relays_into_a_chain_stays_linear() {
     let time = |s: String| {
         let t = std::time::Instant::now();
         let p = probe(&s);
@@ -513,7 +506,6 @@ fn rv51_the_operations_carried_counts_keep_their_type() {
 /// it is refused at the literal, the earlier `emit`, naming :20, since
 /// infer_events.rs clears a non-owning member's early literals.
 #[test]
-#[ignore = "rv51 F7: an early literal a relay class's type does not hold is refused at the literal, the earlier emit"]
 fn rv51_an_early_literal_into_a_class_is_refused_at_the_later_emit() {
     let src = format!("proc p() {{\n  emit A(300)\n}}\n{CYC}proc q() {{\n  emit B(x)\n}}");
     let p = probe(&src);
@@ -535,7 +527,6 @@ fn rv51_an_early_literal_into_a_class_is_refused_at_the_later_emit() {
 /// from `b`'s provisional `u16` (the outside `w`) and adds D-EMIT-MISMATCH
 /// at `x`, a second report of the one fault.
 #[test]
-#[ignore = "rv51 F8: a self-building value's provisional type adds a D-EMIT-MISMATCH beside its D-ANNOTATION-NEEDED"]
 fn rv51_a_self_building_value_is_one_report() {
     let src = "scene S {\n  on A(a, b) {\n    yield\n    emit A(b, [b, b])\n  }\n  loop { yield }\n}\nproc p() {\n  emit A(x, w)\n}";
     let p = probe(src);
@@ -554,7 +545,6 @@ fn rv51_a_self_building_value_is_one_report() {
 /// types B `u8` from `a`'s provisional type (the outside `emit A(x)`) and
 /// refuses the correct `emit B(w)` as D-EMIT-MISMATCH.
 #[test]
-#[ignore = "rv51 F8: a self-built event's provisional type types a relay out of it, refusing a correct emit"]
 fn rv51_a_relay_out_of_a_self_built_event_is_no_mismatch() {
     let src = "scene S {\n  on A(a) {\n    yield\n    emit A([a, a])\n    emit B(a)\n  }\n  on B(b) { w = b }\n  loop { yield }\n}\nproc p() {\n  emit A(x)\n  emit B(w)\n}";
     let p = probe(src);
@@ -579,4 +569,128 @@ fn rv51_a_second_manifest_with_game_in_its_text() {
         "{:?}",
         p.diags
     );
+}
+
+// ---- random relay graphs through locals and ifs (leaf qxjUwv) ---------------
+
+/// As `rv51_random_mixed_relay_graphs`, each relay written through the
+/// forms the fix follows a value through, or one it does not count as
+/// plain: a `let`, an `if` of the binder twice, a `var` written twice with
+/// the binder, a `var` of a global then the binder, `min(v, v)`, an `if`
+/// with a literal arm, and a building `[t, t]` through a local. The same
+/// checks: deterministic, no "from its own binder" with no building relay,
+/// no D-ANNOTATION-NEEDED on an event an outside `emit` reaches, and no
+/// checker defect where no relay is dead.
+#[test]
+fn rv51_random_relay_graphs_through_locals_and_ifs() {
+    let mut seed: u64 = 0x0051_f10e_2222;
+    let mut next = |m: u64| {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (seed >> 33) % m
+    };
+    let mut bad: Vec<(&str, String)> = Vec::new();
+    for round in 0..300 {
+        let events = 2 + next(4) as usize;
+        let mut items: Vec<String> = Vec::new();
+        let mut fed = vec![false; events];
+        let mut edges: Vec<(usize, usize)> = Vec::new();
+        let mut building = false;
+        for k in 0..(1 + next(6)) {
+            let (a, b) = (next(events as u64) as usize, next(events as u64) as usize);
+            edges.push((a, b));
+            let body = match next(8) {
+                0 => format!("let t = v\n    emit E{b}(t)"),
+                1 => format!("let t = if ok {{ v }} else {{ v }}\n    emit E{b}(t)"),
+                2 => format!("var t = v\n    t = v + 0\n    emit E{b}(t)"),
+                3 => format!("var t = w\n    t = v\n    emit E{b}(t)"),
+                4 => format!("emit E{b}(min(v, v))"),
+                5 => format!("emit E{b}(if ok {{ v }} else {{ 0 }})"),
+                6 => {
+                    building = true;
+                    format!("let t = [v, v]\n    emit E{b}(t)")
+                }
+                _ => format!("emit E{b}(v)"),
+            };
+            let body =
+                format!("  on E{a}(v) {{\n    yield\n    {body}\n  }}\n  loop {{ yield }}\n");
+            items.push(if next(2) == 0 {
+                format!("actor R{k} 8x8 {{\n{body}}}\n")
+            } else {
+                format!("scene R{k} {{\n{body}}}\n")
+            });
+        }
+        for k in 0..next(4) {
+            let e = next(events as u64) as usize;
+            fed[e] = true;
+            let v = ["x", "w", "1", "300"][next(4) as usize];
+            items.push(format!("proc p{k}() {{\n  emit E{e}({v})\n}}\n"));
+        }
+        for i in (1..items.len()).rev() {
+            let j = next(i as u64 + 1) as usize;
+            items.swap(i, j);
+        }
+        let mut reached = fed.clone();
+        loop {
+            let mut grew = false;
+            for &(a, b) in &edges {
+                if reached[a] && !reached[b] {
+                    reached[b] = true;
+                    grew = true;
+                }
+            }
+            if !grew {
+                break;
+            }
+        }
+        let src: String = items.concat();
+        let p = probe(&src);
+        let again = probe(&src);
+        let emitted: Vec<bool> = (0..events)
+            .map(|e| fed[e] || edges.iter().any(|&(_, b)| b == e))
+            .collect();
+        let dead = edges.iter().any(|&(a, _)| !emitted[a]);
+        let capped = p.diags.iter().any(|d| d.contains("from its own binder"));
+        let wrong_annotation = !building
+            && p.diags.iter().any(|d| {
+                d.starts_with("D-ANNOTATION-NEEDED [E")
+                    && d["D-ANNOTATION-NEEDED [E".len()..]
+                        .split(']')
+                        .next()
+                        .and_then(|n| n.parse::<usize>().ok())
+                        .is_some_and(|n| reached[n])
+            });
+        let what = if p.diags != again.diags || p.defects != again.defects {
+            "nondeterministic"
+        } else if capped && !building {
+            "capped with no building relay"
+        } else if wrong_annotation {
+            "annotation on a reached event"
+        } else if !p.defects.is_empty() && !dead {
+            "defects"
+        } else {
+            continue;
+        };
+        bad.push((
+            what,
+            format!(
+                "round {round}:\n{src}\n{:?}\n{:?}\nagain {:?}",
+                p.diags, p.defects, again.diags
+            ),
+        ));
+    }
+    let mut summary = String::new();
+    for what in [
+        "nondeterministic",
+        "capped with no building relay",
+        "annotation on a reached event",
+        "defects",
+    ] {
+        let of: Vec<&String> = bad.iter().filter(|b| b.0 == what).map(|b| &b.1).collect();
+        if let Some(first) = of.first() {
+            summary.push_str(&format!("== {what}: {}\n{first}\n", of.len()));
+        }
+    }
+    assert!(bad.is_empty(), "{summary}");
 }

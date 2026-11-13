@@ -24,6 +24,29 @@ impl<'a> Elab<'a, '_> {
         self.names.temps.get(&key).copied()
     }
 
+    /// The names pattern `p` binds, left unbound by an error in their
+    /// value: each reads Unknown after it, as an untyped event's binders
+    /// do (part 12 ▸ Unknown is poison; review rv51 F5: a binder copied
+    /// into a local was a checker defect at the local's use).
+    pub(super) fn poison_binders(&mut self, p: &super::super::stmt::Pattern<'a>) {
+        use super::super::stmt::PatternKind;
+        let mut stack = vec![p];
+        while let Some(p) = stack.pop() {
+            match &p.kind {
+                PatternKind::Name(id) => {
+                    if let Some(s) = self.binder_slot(*id) {
+                        self.frame.untyped.insert(s);
+                    }
+                }
+                PatternKind::Path { subs, .. } | PatternKind::Member { subs, .. } => {
+                    stack.extend(subs.iter().flatten());
+                }
+                PatternKind::Tuple(subs) => stack.extend(subs),
+                _ => {}
+            }
+        }
+    }
+
     /// A slot no resolver binder took: a `_` binder's, or a narrowed
     /// name's.
     pub(super) fn fresh_slot(&mut self) -> Slot {

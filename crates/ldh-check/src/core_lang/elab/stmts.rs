@@ -254,7 +254,8 @@ impl<'a> Elab<'a, '_> {
                 None => self.untyped_value(v, name),
             },
             (_, None) => Err(self.defect(at, "a local with no value".to_owned())),
-        }?;
+        }
+        .inspect_err(|_| self.poison_binders(pattern))?;
         let binder = self.bind_one(pattern, value.ty.clone(), mutability)?;
         Ok(SK::Let { binder, value })
     }
@@ -296,6 +297,9 @@ impl<'a> Elab<'a, '_> {
             }
         }
         if let Some(why) = failed {
+            for p in binders {
+                self.poison_binders(p);
+            }
             return Err(why);
         }
         let mut bindings = Vec::new();

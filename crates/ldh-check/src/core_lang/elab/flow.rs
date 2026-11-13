@@ -273,7 +273,9 @@ impl<'a> Elab<'a, '_> {
     ) -> Result<Box<SK>, Reported> {
         let it = iterable.ok_or_else(parser)?;
         let pattern = pattern.ok_or_else(parser)?;
-        let source = self.for_source(at, pattern, it);
+        let source = self
+            .for_source(at, pattern, it)
+            .inspect_err(|_| self.poison_binders(pattern));
         let body = self.block(body);
         Ok(Box::new(SK::For {
             source: source?,

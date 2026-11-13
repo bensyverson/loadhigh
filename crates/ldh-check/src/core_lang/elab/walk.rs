@@ -26,6 +26,22 @@ enum Next<'x, 'a> {
 /// Visits every statement of `b`, nested blocks included, in source order,
 /// and every `&place` argument too when `refs`.
 pub(super) fn walk<'x, 'a>(b: &'x Block<'a>, refs: bool, mut visit: impl FnMut(Seen<'x, 'a>)) {
+    walk_all(b, refs, &mut visit, &mut |_| {});
+}
+
+/// Visits every expression in `b`'s statements, nested blocks and nested
+/// expressions included: the binders an array rule introduces
+/// (infer_event_flow.rs).
+pub(super) fn walk_exprs<'x, 'a>(b: &'x Block<'a>, mut visit: impl FnMut(&'x Expr<'a>)) {
+    walk_all(b, true, &mut |_| {}, &mut visit);
+}
+
+fn walk_all<'x, 'a>(
+    b: &'x Block<'a>,
+    refs: bool,
+    visit: &mut impl FnMut(Seen<'x, 'a>),
+    visit_expr: &mut impl FnMut(&'x Expr<'a>),
+) {
     let mut stack = vec![Next::Block(b)];
     // Children are pushed in reverse, so they pop in source order.
     let mut kids: Vec<Next<'x, 'a>> = Vec::new();
@@ -36,7 +52,10 @@ pub(super) fn walk<'x, 'a>(b: &'x Block<'a>, refs: bool, mut visit: impl FnMut(S
                 visit(Seen::Stmt(s));
                 stmt_kids(s, refs, &mut kids);
             }
-            Next::Expr(e) => expr_kids(e, &mut kids),
+            Next::Expr(e) => {
+                visit_expr(e);
+                expr_kids(e, &mut kids);
+            }
             Next::Arg(a) => match a {
                 Arg::Value(e) => kids.push(Next::Expr(e)),
                 Arg::Ref(p) => {
@@ -58,35 +77,41 @@ pub(super) fn walk<'x, 'a>(b: &'x Block<'a>, refs: bool, mut visit: impl FnMut(S
     }
 }
 
-/// Visits `e` and every expression nested in it, arguments and places'
-/// indices included, by a loop: whether an `emit`'s value reads a binder
-/// (infer_event_relays.rs).
-pub(super) fn exprs<'x, 'a>(e: &'x Expr<'a>, mut visit: impl FnMut(&'x Expr<'a>)) {
-    let mut stack = vec![Next::Expr(e)];
+/// A direct part of an expression: a nested expression, or the place of a
+/// `&place` argument (infer_event_flow.rs reads its base).
+pub(super) enum Part<'x, 'a> {
+    Expr(&'x Expr<'a>),
+    Place(&'x Place<'a>),
+}
+
+/// `e`'s direct parts in source order, arguments unwrapped to their values
+/// and places, into `out`.
+pub(super) fn parts<'x, 'a>(e: &'x Expr<'a>, out: &mut Vec<Part<'x, 'a>>) {
     let mut kids: Vec<Next<'x, 'a>> = Vec::new();
+    expr_kids(e, &mut kids);
+    // An argument is unwrapped where it stands, so the order holds.
+    let mut stack: Vec<Next<'x, 'a>> = kids.into_iter().rev().collect();
     while let Some(n) = stack.pop() {
         match n {
-            Next::Expr(e) => {
-                visit(e);
-                expr_kids(e, &mut kids);
-            }
+            Next::Expr(x) => out.push(Part::Expr(x)),
+            Next::Place(p) => out.push(Part::Place(p)),
             Next::Arg(a) => match a {
-                Arg::Value(e) => kids.push(Next::Expr(e)),
-                Arg::Ref(p) => kids.push(Next::Place(p)),
-                Arg::Written { value, .. } => kids.push(Next::Arg(value)),
+                Arg::Value(x) => out.push(Part::Expr(x)),
+                Arg::Ref(p) => out.push(Part::Place(p)),
+                Arg::Written { value, .. } => stack.push(Next::Arg(value)),
                 Arg::Default { .. } | Arg::Missing { .. } => {}
             },
-            Next::Place(p) => {
-                for s in &p.segs {
-                    if let Seg::Index(e) = s {
-                        kids.push(Next::Expr(e));
-                    }
-                }
-            }
             Next::Block(_) | Next::Stmt(_) => {}
         }
-        stack.extend(kids.drain(..).rev());
     }
+}
+
+/// `p`'s index expressions, in source order.
+pub(super) fn place_indices<'x, 'a>(p: &'x Place<'a>) -> impl Iterator<Item = &'x Expr<'a>> {
+    p.segs.iter().filter_map(|s| match s {
+        Seg::Index(e) => Some(e),
+        _ => None,
+    })
 }
 
 /// `s`'s blocks, and its expressions when `refs`.

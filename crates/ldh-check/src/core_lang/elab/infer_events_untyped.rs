@@ -3,7 +3,7 @@
 //! outside a relay cycle types, one relayed only from a handler of an event
 //! no `emit` names (`on X(x) { emit B(x) }`, which never runs), and one a
 //! relay builds from its own binder (`on A(a) { emit A([a, a]) }`, which
-//! infer_event_types.rs's cap stops), are D-ANNOTATION-NEEDED once at the
+//! infer_events.rs stops), are D-ANNOTATION-NEEDED once at the
 //! event, at its earliest `emit` in source order, as a literal-only local no
 //! use types is at its declaration. Events stay undeclared, so the remedy
 //! casts a value at an `emit`, except for the self-building relay, where no
@@ -36,7 +36,7 @@ enum Untyped {
     Cycle,
     /// Only handlers of this event, which no `emit` names, emit it.
     FromUnnamed(String),
-    /// The `emit` here builds it from its own binder (the cap stopped it).
+    /// The `emit` here builds it from its own binder (no fixed point).
     SelfBuilt(Rank),
 }
 

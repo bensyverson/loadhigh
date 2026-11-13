@@ -207,3 +207,7 @@ Many ldh-check tests write `use std.<m>` and call made-up members (`grid.step(1)
 ## 2026-11-12 — Another crate's tests cannot `cfg` on ldh-check's shadow mode
 
 `cargo test --workspace --features ldh-check/core-typing` turns the feature on in ldh-check only, so `cfg!(feature = "core-typing")` is false in ldh-interp's or ldh-help's tests even in the shadow run. Read `ldh_check::CORE_TYPING` there (leaf `ZPrzwB`); ldh-check's own tests use `tests/it/shadow.rs` (`CORE_TYPING`, `until_cut_over`). Today's checker cannot run alone in a shadow build (its judge sites are dropped at compile time, `src/shadow.rs`), so a test comparing the elaborator with "today" can only skip the comparison there.
+
+## 2026-11-13 — An elaborator probe with no diagnostics can still print no typed AST
+
+`probe(src).program` (core_lang/elab/debug_program.rs) is None whenever today's checker reports an error, even when the elaborator gives no diagnostic and no defect, so "no program" is not "refused". Leaf `qxjUwv` read a None program as an inference fault; the elaborator's own result is in `diags` and `defects`, and a debug `eprintln!` of `Elab::events` at the end of `infer_events` shows the payloads. Also: the elaborator runs no arm of a `match` whose scrutinee is Unknown, so an `emit` inside one is never captured by the event inference.

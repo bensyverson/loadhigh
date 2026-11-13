@@ -16,47 +16,49 @@
 //! changes type (once the other work queued is done, so many changes
 //! re-run it once), and every body emitting an event again when an earlier
 //! `emit` of another count resets it. A re-run `emit` replaces its own
-//! record, so a relay first run while its binder had a provisional type
-//! (a later `emit`'s, or its literals') takes the binder's final one
-//! (review rv48 F1). The values a cycle of plain relays joins are one class,
-//! typed together, and a relay that builds a value from its own binder is
-//! stopped at its `emit` (infer_event_relays.rs; review rv50 F1, F3, F5).
-//! The work ends: an event's earliest `emit` only moves
-//! earlier, so it resets at most once per `emit` of it; between resets a
-//! position's `emit` only moves earlier, its literals type it at most once,
-//! a record never goes back to untyped, and the type changes an `emit`
-//! makes at its own place are capped (`EventTypes::record`, in
-//! infer_event_types.rs, which holds one event's record; a backstop since
-//! the classes and the self-building test, no program the reviews found
-//! reaches it); every re-run
+//! record, with another type, literals or nothing, so a relay first run
+//! while its binder had a provisional type (a later `emit`'s, or its
+//! literals') takes the binder's final one (review rv48 F1), and one whose
+//! binder became Unknown hands its value to the next `emit` (rv51 F8). The
+//! values a cycle of plain relays joins are one class, typed together, and
+//! a relay that builds a value from its own binder is stopped at its
+//! `emit` (infer_event_relays.rs; review rv50 F1, F3, F5), relays read
+//! through locals and `if`s (infer_event_flow.rs; rv51 F1 to F3). A relay
+//! the scan does not count as plain still re-types its event from its
+//! binder each run, and a cycle of them fed two types rotated to the cap
+//! as rv50 F5's did (`emit B(min(a, a))`; this said no program the reviews
+//! found reaches the cap, and rv51 found one through a local): so a
+//! position an `emit` re-types [`ROTATING`] times goes to the backstop,
+//! which finds the event self-built where each change nests the old type
+//! inside the new, and otherwise joins the position into one class with
+//! the binders on a cycle with it (`Inferring::backstop`). A self-built
+//! event's binders read Unknown from then on (rv51 F8). The work ends: an
+//! event's earliest `emit` only moves earlier, so it resets at most once
+//! per `emit` of it; between resets each `emit` replaces its own record a
+//! capped number of times per position (`EventTypes::record`, in
+//! infer_event_types.rs, which holds one event's records; the cap is above
+//! the backstop's count, which joins or stops a rotating cycle first),
+//! classes only join, an event becomes self-built once, and its literals
+//! retype a position only after one of its records changed; every re-run
 //! follows one of these finitely many changes. A binder still untyped
 //! when its handler is elaborated contributes nothing, and is elaborated
 //! again once its event is typed. The whole program is inferred before the
 //! first body is elaborated loud, so the quiet bodies never stand on the
 //! loud walk's stack (each would double its depth). A payload left with no
-//! type that only relay cycles reach, or one the cap stopped, is
-//! D-ANNOTATION-NEEDED at the event (infer_events_untyped.rs).
+//! type that only relay cycles reach, or one a relay builds from its own
+//! binder, is D-ANNOTATION-NEEDED at the event (infer_events_untyped.rs).
 
 use std::collections::{BTreeSet, HashMap};
 
 use ldh_ir::ast::{Origin, Type};
 
-use super::super::stmt::{Block, Handler, ItemBody, StmtKind};
+use super::super::stmt::ItemBody;
 use super::super::tree::{Arg, Ident};
 use super::infer_event_relays::{Reads, Relays, holds_inside};
-use super::infer_event_types::{Cap, EmitLines, EventTypes, Rank, Recorded};
-use super::walk::{Seen, walk};
+use super::infer_event_types::{Cap, EmitLines, EventTypes, ROTATING, Rank, Recorded, Rotation};
+use super::infer_event_units::{Unit, units};
 use super::work::PendingIf;
 use super::{Elab, Val};
-
-/// A body holding an `emit`: item `item` of file `file`, and its handler
-/// `handler`, or its script or callable body when None.
-#[derive(Clone, Copy)]
-struct Unit {
-    file: u32,
-    item: usize,
-    handler: Option<usize>,
-}
 
 /// The inference in progress: what each event has so far, and what the
 /// body being elaborated quietly passes to its `emit`s.
@@ -66,19 +68,12 @@ pub(crate) struct Inferring {
     captured: Vec<(Rank, String, Vec<Cap>)>,
     relays: Relays,
     /// Per event, the first value a relay built from its own binder, and
-    /// that `emit` (infer_event_relays.rs).
+    /// that `emit` (infer_event_relays.rs): its binders read Unknown from
+    /// then on (part 12 Revision 15; review rv51 F8).
     self_built: HashMap<String, (usize, Rank)>,
-}
-
-/// The bodies holding an `emit`, in the order of their first `emit`, and
-/// by event, the handlers binding it and the bodies emitting it.
-#[derive(Default)]
-struct Units {
-    all: Vec<Unit>,
-    binds: HashMap<String, Vec<usize>>,
-    emitters: HashMap<String, Vec<usize>>,
-    /// How many `emit`s the program holds.
-    emits: usize,
+    /// The events found self-built since the worklist last looked, whose
+    /// handlers run again with their binders Unknown.
+    newly: Vec<String>,
 }
 
 impl<'a> Elab<'a, '_> {
@@ -120,12 +115,15 @@ impl<'a> Elab<'a, '_> {
                 let Some(inf) = self.inferring.as_mut() else {
                     return;
                 };
+                for e in std::mem::take(&mut inf.newly) {
+                    changed.extend(each(&units.binds, &e));
+                }
                 for (rank, event, caps) in std::mem::take(&mut inf.captured) {
                     let types = inf
                         .state
                         .entry(event.clone())
                         .or_insert_with(|| EventTypes::new(rank, caps.len()));
-                    match types.record(rank, &caps, units.emits) {
+                    match types.record(rank, &caps, units.emits + ROTATING) {
                         Recorded::Kept => {}
                         Recorded::Changed => changed.extend(each(&units.binds, &event)),
                         Recorded::Reset => {
@@ -133,9 +131,15 @@ impl<'a> Elab<'a, '_> {
                             queue.extend(each(&units.emitters, &event));
                         }
                     }
-                    // A class's type is its values' (infer_event_relays.rs).
-                    for c in inf.relays.repool(&inf.state, Some(&event), false) {
-                        for e in inf.relays.member_events(c) {
+                    let rotating = std::mem::take(&mut types.rotating);
+                    for rot in rotating {
+                        for e in inf.backstop(&event, rot) {
+                            changed.extend(each(&units.binds, &e));
+                        }
+                    }
+                    // A class's type is its values' (infer_event_classes.rs).
+                    for c in inf.relays.classes.repool(&inf.state, Some(&event), false) {
+                        for e in inf.relays.classes.member_events(c) {
                             changed.extend(each(&units.binds, e));
                         }
                     }
@@ -149,8 +153,8 @@ impl<'a> Elab<'a, '_> {
                     queue.extend(each(&units.binds, event));
                 }
             }
-            for c in inf.relays.repool(&inf.state, None, true) {
-                for e in inf.relays.member_events(c) {
+            for c in inf.relays.classes.repool(&inf.state, None, true) {
+                for e in inf.relays.classes.member_events(c) {
                     queue.extend(each(&units.binds, e));
                 }
             }
@@ -168,14 +172,32 @@ impl<'a> Elab<'a, '_> {
             }
             let (count, mut values) = t.ranks();
             let (mut typed_at, mut early) = t.early_literals();
+            let mut held = early.clone();
+            let mut relayed = vec![None; values.len()];
+            let classes = &inf.relays.classes;
             for (i, value) in values.iter_mut().enumerate() {
-                // A value in a class is typed by the class's `emit`.
-                if let Some((r, own)) = inf.relays.pooled_rank(&inf.state, e, i) {
-                    *value = r;
-                    if !own {
-                        typed_at[i] = None;
-                        early[i].clear();
-                    }
+                // A value in a class is typed by the class's `emit`, which
+                // refuses the literals before it into any of the class's
+                // values, as one event's typed `emit` does (review rv51 F7).
+                let Some((r, own)) = classes.pooled_rank(&inf.state, e, i) else {
+                    continue;
+                };
+                *value = r;
+                typed_at[i] = None;
+                held[i].clear();
+                early[i].clear();
+                let Some((at, class_early)) = classes.early(&inf.state, e, i) else {
+                    continue;
+                };
+                held[i] = t.literals_before(i, r);
+                if own {
+                    typed_at[i] = Some(r);
+                    early[i] = class_early;
+                } else if at.0 == *e {
+                    // Typed by another value of one of its own `emit`s: that
+                    // `emit` names the relay making the two one, not itself
+                    // (review rv51 F4).
+                    relayed[i] = inf.relays.relay_into(e, i).map(|rr| (r, line(rr)));
                 }
             }
             let early = early
@@ -187,9 +209,11 @@ impl<'a> Elab<'a, '_> {
                 values: values.into_iter().map(line).collect(),
                 typed_at,
                 early,
+                held,
+                relayed,
             };
             self.event_lines.insert(e.clone(), lines);
-            let payload = inf.relays.payload(&inf.state, e).unwrap_or_default();
+            let payload = payload_of(&inf, e).unwrap_or_default();
             self.events.insert(e.clone(), payload);
         }
         for e in named {
@@ -255,20 +279,29 @@ impl<'a> Elab<'a, '_> {
             return false;
         }
         let rank = (at.file.0, at.span.start);
-        let (bound, reads) = self
+        let (bound, reads, touched, back) = self
             .inferring
             .as_ref()
             .and_then(|inf| inf.relays.sites.get(&rank))
-            .map(|s| (Some(s.bound.clone()), s.args.clone()))
+            .map(|s| {
+                let site = (s.args.clone(), s.touched.clone(), s.back.clone());
+                (Some(s.bound.clone()), site.0, site.1, site.2)
+            })
             .unwrap_or_default();
+        let in_class = |inf: &Inferring, j: usize| {
+            bound.as_ref().is_some_and(|b| {
+                touched
+                    .get(j)
+                    .into_iter()
+                    .flatten()
+                    .any(|k| inf.relays.classes.same((b, *k), (event, j)))
+            })
+        };
         let mut caps = Vec::new();
         for (j, a) in args.iter().enumerate() {
             let read = reads.get(j).copied().unwrap_or_default();
-            if let (Some(b), Reads::Bare(i)) = (&bound, read)
-                && self
-                    .inferring
-                    .as_ref()
-                    .is_some_and(|inf| inf.relays.same_class((b, i), (event, j)))
+            if matches!(read, Reads::Bare(_))
+                && self.inferring.as_ref().is_some_and(|inf| in_class(inf, j))
             {
                 // A plain relay in its class's cycle types nothing.
                 caps.push(Cap::Nothing);
@@ -284,13 +317,22 @@ impl<'a> Elab<'a, '_> {
                 },
                 None => Cap::Nothing,
             };
+            let backs = back.get(j).map_or(&[][..], Vec::as_slice);
             if let (Cap::Typed(t), Some(b)) = (&cap, &bound)
-                && read != Reads::Free
-                && self.builds_from_binder(b, (event, j), t)
+                && self.builds_from_binder(b, backs, t)
             {
-                if let Some(inf) = self.inferring.as_mut() {
-                    inf.self_built.entry(event.to_owned()).or_insert((j, rank));
+                if let Some(inf) = self.inferring.as_mut()
+                    && !inf.self_built.contains_key(event)
+                {
+                    inf.self_built.insert(event.to_owned(), (j, rank));
+                    inf.newly.push(event.to_owned());
                 }
+                cap = Cap::Nothing;
+            } else if read != Reads::Free
+                && self.inferring.as_ref().is_some_and(|inf| in_class(inf, j))
+            {
+                // A relay of another kind into a class it reads from: a
+                // cycle the backstop joined, typed as the class.
                 cap = Cap::Nothing;
             }
             caps.push(cap);
@@ -301,18 +343,20 @@ impl<'a> Elab<'a, '_> {
         true
     }
 
-    /// Whether a value of type `t`, passed at value `to` by an `emit` in a
-    /// handler of event `bound` that reads its binders, holds a binder's
-    /// type strictly inside it where plain relays carry `to` back into that
-    /// binder: no type is a fixed point (infer_event_relays.rs).
-    fn builds_from_binder(&self, bound: &str, to: (&str, usize), t: &Type) -> bool {
-        let Some(inf) = &self.inferring else {
+    /// Whether a value of type `t`, passed by an `emit` in a handler of
+    /// event `bound` that reads its binders at positions `back`, which plain
+    /// relays carry the value back into, holds one of those binders' types
+    /// strictly inside it: no type is a fixed point (infer_event_relays.rs).
+    fn builds_from_binder(&self, bound: &str, back: &[usize], t: &Type) -> bool {
+        if back.is_empty() {
             return false;
-        };
-        let payload = inf.relays.payload(&inf.state, bound).unwrap_or_default();
-        payload.iter().enumerate().any(|(i, b)| {
-            b.as_ref()
-                .is_some_and(|b| holds_inside(t, b) && inf.relays.reaches(to, (bound, i)))
+        }
+        let payload = self.event_payload(bound).unwrap_or_default();
+        back.iter().any(|&i| {
+            payload
+                .get(i)
+                .and_then(Option::as_ref)
+                .is_some_and(|b| holds_inside(t, b))
         })
     }
 
@@ -356,95 +400,69 @@ impl<'a> Elab<'a, '_> {
     /// one; while inferring, what the inference has so far.
     pub(super) fn event_payload(&self, name: &str) -> Option<Vec<Option<Type>>> {
         match &self.inferring {
-            Some(inf) => inf.relays.payload(&inf.state, name),
+            // A self-built event's binders read Unknown, so its provisional
+            // type types nothing else (part 12 Revision 15; review rv51 F8).
+            Some(inf) if inf.self_built.contains_key(name) => {
+                inf.state.get(name).map(|t| vec![None; t.types().len()])
+            }
+            Some(inf) => payload_of(inf, name),
             None => self.events.get(name).cloned(),
         }
     }
 }
 
-/// The bodies of `core` holding an `emit`, in the order of their first
-/// `emit` (file, then offset): an owner's script can hold an `emit` before
-/// its handlers (review rv48 S1). Notes each event emitted in `named`.
-fn units(core: &super::super::stmt::Program<'_>, named: &mut Vec<String>) -> Units {
-    // (first emit, unit, the event a handler binds, the events emitted)
-    let mut found: Vec<(Rank, Unit, Option<String>, Vec<String>)> = Vec::new();
-    let mut emits = 0;
-    for (fi, items) in core.files.iter().enumerate() {
-        let file = fi as u32;
-        for (ii, item) in items.iter().enumerate() {
-            let mut add = |b: &Block<'_>, handler: Option<usize>, bound: Option<String>| {
-                let mut events = Vec::new();
-                if let Some(at) = first_emit(b, &mut events) {
-                    emits += events.len();
-                    let unit = Unit {
-                        file,
-                        item: ii,
-                        handler,
-                    };
-                    found.push(((file, at), unit, bound, events));
-                }
-            };
-            match &item.body {
-                ItemBody::Callable { body: Some(b), .. } | ItemBody::Test { script: b, .. } => {
-                    add(b, None, None);
-                }
-                ItemBody::Owner {
-                    handlers, script, ..
-                } => {
-                    for (hi, h) in handlers.iter().enumerate() {
-                        if let Some(b) = &h.body {
-                            add(b, Some(hi), bound_event(h));
-                        }
-                    }
-                    add(script, None, None);
-                }
-                _ => {}
-            }
-        }
-    }
-    found.sort_by_key(|f| f.0);
-    let mut units = Units {
-        emits,
-        ..Units::default()
-    };
-    for (i, (_, unit, bound, events)) in found.into_iter().enumerate() {
-        units.all.push(unit);
-        if let Some(e) = bound {
-            units.binds.entry(e).or_default().push(i);
-        }
-        for e in &events {
-            let list = units.emitters.entry(e.clone()).or_default();
-            if list.last() != Some(&i) {
-                list.push(i);
-            }
-        }
-        named.extend(events);
-    }
-    units
+/// Event `name`'s payload so far: its own, with each value in a class the
+/// class's type.
+fn payload_of(inf: &Inferring, name: &str) -> Option<Vec<Option<Type>>> {
+    let mut p = inf.state.get(name)?.types();
+    inf.relays.classes.overlay(name, &mut p);
+    Some(p)
 }
 
-/// The offset of block `b`'s first `emit`, noting each event its `emit`s
-/// name, one entry per `emit`.
-fn first_emit(b: &Block<'_>, named: &mut Vec<String>) -> Option<u32> {
-    let mut first = None;
-    walk(b, false, |s| {
-        if let Seen::Stmt(s) = s
-            && let StmtKind::Emit { event: Some(e), .. } = &s.kind
-        {
-            named.push(e.text.to_owned());
-            first = Some(first.map_or(s.origin.span.start, |f: u32| f.min(s.origin.span.start)));
+impl Inferring {
+    /// The backstop (review rv51): position `rot.at` of `event` re-typed at
+    /// `rot.rank`'s own place [`super::infer_event_types::ROTATING`] times.
+    /// A value built deeper each time around has no fixed point, as a relay
+    /// building from its own binder (the event is self-built); otherwise a
+    /// relay the scan does not count as plain is rotating a cycle, as rv50
+    /// F5's did, and the position is joined into one class with the binders
+    /// the relay reads that lie on a cycle with it, so the class takes one
+    /// type from outside it. A position no such binder reaches is fed by a
+    /// rotating cycle elsewhere, which the backstop meets there. The events
+    /// whose handlers run again.
+    fn backstop(&mut self, event: &str, rot: Rotation) -> Vec<String> {
+        if self.self_built.contains_key(event) {
+            return Vec::new();
         }
-    });
-    first
-}
-
-/// The event whose payload handler `h` binds (`on E(a, …)`): a binder
-/// after the event's name, as handlers.rs reads them.
-pub(super) fn bound_event(h: &Handler<'_>) -> Option<String> {
-    let t = h.trigger?;
-    let words: Vec<&str> = t.words().map(|w| w.text).collect();
-    let binds = words.first() == Some(&"on") && words.len() > 2 && !words.contains(&"as");
-    binds
-        .then(|| words.get(1).map(|w| (*w).to_owned()))
-        .flatten()
+        if rot.grows {
+            self.self_built.insert(event.to_owned(), (rot.at, rot.rank));
+            return vec![event.to_owned()];
+        }
+        let Some(site) = self.relays.sites.get(&rot.rank) else {
+            return Vec::new();
+        };
+        let to = (event.to_owned(), rot.at);
+        let mut ps = vec![to.clone()];
+        for &k in site.touched.get(rot.at).into_iter().flatten() {
+            let u = (site.bound.clone(), k);
+            if self.relays.on_one_cycle(&u, &to) {
+                ps.push(u);
+            }
+        }
+        if ps.len() == 1 {
+            return Vec::new();
+        }
+        let Some(c) = self.relays.classes.join(&ps) else {
+            return Vec::new();
+        };
+        let mut events: Vec<String> = self
+            .relays
+            .classes
+            .member_events(c)
+            .map(str::to_owned)
+            .collect();
+        events.sort();
+        events.dedup();
+        events
+    }
 }

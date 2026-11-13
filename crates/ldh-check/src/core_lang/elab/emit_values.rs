@@ -73,8 +73,7 @@ impl<'a> Elab<'a, '_> {
         rank: Rank,
     ) -> Result<Typed, Reported> {
         let early = lines.early.get(i).map_or(&[][..], Vec::as_slice);
-        let mine = early.iter().find(|(r, ..)| *r == rank);
-        if let Some((_, _, lits)) = mine
+        if let Some(lits) = lines.held_at(i, rank)
             && !lits.iter().all(|l| self.emit_literal_fits(*l, t))
         {
             // Refused at the typed `emit` that comes later; its own errors
@@ -82,7 +81,7 @@ impl<'a> Elab<'a, '_> {
             let _ = self.synth(e);
             return Err(Reported::issued());
         }
-        let line = lines.values.get(i).copied().unwrap_or(lines.count);
+        let line = lines.line_for(i, rank);
         let site = Site::emit(event, i + 1, line);
         let v = self.checked(e, Want::Exactly(t.clone(), site))?;
         if lines.typed_at.get(i) == Some(&Some(rank)) {
