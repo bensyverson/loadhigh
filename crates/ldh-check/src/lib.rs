@@ -250,7 +250,7 @@ fn finish(program: CheckedProgram<'_>, diagnostics: Vec<Diagnostic>) -> Checked<
 /// project/2026-11-12-core-language-plan.md ▸ stage 3) every program is
 /// elaborated, and the diagnostics a judge owns come from the elaborator
 /// alone: the old checker drops its emissions at the judges' sites
-/// (shadow.rs). Out of line, after the walk, so nothing here sits in the
+/// (shadow.rs). A code only the elaborator emits comes from it too. Out of line, after the walk, so nothing here sits in the
 /// walk's frames (project/gotchas.md).
 #[inline(never)]
 fn core_typing(
@@ -264,7 +264,11 @@ fn core_typing(
     }
     let e = core_lang::elaborate(program.files, &program.symbols, old_clean);
     if shadow::ON {
-        diagnostics.extend(e.diags.into_iter().filter(|d| shadow::judge_owned(d.code)));
+        diagnostics.extend(
+            e.diags
+                .into_iter()
+                .filter(|d| shadow::from_elaborator(d.code)),
+        );
     }
     let typed = e.program.filter(|_| !diagnostics.iter().any(error));
     (typed, diagnostics)

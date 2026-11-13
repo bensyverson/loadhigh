@@ -414,10 +414,8 @@ fn rv46_unruled_forms_are_defects() {
             "proc probe() { take(id8(&b)) }",
             "& against parameter n of id8",
         ),
-        (
-            "proc probe() { bump8(b) }",
-            "& against parameter x of bump8",
-        ),
+        // `bump8(b)`, a value against an inout parameter, was a defect
+        // here; it is D-INOUT-UNMARKED now (core_elab_inout.rs).
         (
             "rng bag seeded 7\nproc probe() { take(bag.rand(0, 3)) }",
             "a method call",

@@ -4,9 +4,9 @@
 //! leaf cannot type yet, as defects after their arguments.
 
 use ldh_diag::Code;
-use ldh_ir::ast::{Arg as IrArg, Expr as Typed, ExprKind as TKind, Origin, Type};
+use ldh_ir::ast::{Arg as IrArg, Expr as Typed, ExprKind as TKind, Link, Origin, Span, Type};
 
-use super::super::tree::{Arg, Call, Expr};
+use super::super::tree::{Arg, Call, Expr, ExprKind};
 use super::calls::Param;
 use super::place::Access;
 use super::work::Upstream;
@@ -97,6 +97,7 @@ impl<'a> Elab<'a, '_> {
                 })),
                 None => Err(self.defect(*origin, "a default with no owner".to_owned())),
             },
+            Arg::Value(e) if p.inout => Err(self.unmarked_inout(e, &p.name, &ty, callee)),
             // D-ARG-COUNT, the desugarer's.
             Arg::Missing { .. } => Err(Reported::upstream(Upstream::Parser)),
             Arg::Written { value, .. } => self.bound_arg(value, p, (callee, written)),
@@ -104,7 +105,7 @@ impl<'a> Elab<'a, '_> {
                 let _ = self.loose_arg(a);
                 Err(self.defect(
                     self.arg_origin(a),
-                    format!("not yet elaborated: & against parameter {} of {callee}, or a value against an inout one", p.name),
+                    format!("not yet elaborated: & against parameter {} of {callee}, which is not inout", p.name),
                 ))
             }
         }
@@ -131,6 +132,47 @@ impl<'a> Elab<'a, '_> {
             .with_remedy(format!(
                 "pass a place of type {want_text}: inout writes through it, so its type must be exactly the parameter's"
             ));
+        self.report(d)
+    }
+
+    /// D-INOUT-UNMARKED for a value `e` bound to `inout` parameter `param`
+    /// of type `want` (03 ▸ Parameters: the call site marks it), after `e`
+    /// is typed for its own errors; a value an earlier error left Unknown
+    /// is that error's alone. The fix writes the `&` where `e` is a place
+    /// as written. Out of line: `bound_arg` is on the nested-call cycle
+    /// (project/gotchas.md).
+    #[inline(never)]
+    fn unmarked_inout(&mut self, e: &Expr<'a>, param: &str, want: &Type, callee: &str) -> Reported {
+        match self.synth(e) {
+            Val::Unknown { why, .. } => return why,
+            v => {
+                let _ = self.settle(v);
+            }
+        }
+        let (ty, arg) = (self.decls.name(want), self.text(e.origin));
+        let args = [
+            ("callee", callee),
+            ("param", param),
+            ("ty", ty.as_str()),
+            ("arg", arg),
+        ];
+        let d = if written_place(e) {
+            let at = self.span(
+                e.origin.file.0,
+                Span {
+                    end: e.origin.span.start,
+                    ..e.origin.span
+                },
+            );
+            self.catalog(Code::InoutUnmarked, e.origin, &args)
+                .with_fix(at, "", "&")
+                .expect("D-INOUT-UNMARKED is fixable at a place")
+        } else {
+            self.catalog_also(Code::InoutUnmarked, e.origin, &args)
+                .with_remedy(format!(
+                    "keep the value in a var on the line before, var v = {arg}, and pass &v"
+                ))
+        };
         self.report(d)
     }
 
@@ -176,6 +218,19 @@ impl<'a> Elab<'a, '_> {
         self.drop_args(c);
         let why = self.defect(c.origin, format!("not yet elaborated: {what}"));
         Val::unknown(c.origin, why)
+    }
+}
+
+/// Whether `e` is a place as its author wrote it: a name with field and
+/// index steps after it, none hidden, so writing `&` before it lends it.
+fn written_place(e: &Expr<'_>) -> bool {
+    if !matches!(e.origin.link, Link::Cst(_)) {
+        return false;
+    }
+    match &e.kind {
+        ExprKind::Name(_) => true,
+        ExprKind::Field(base, _) | ExprKind::Index(base, _) => written_place(base),
+        _ => false,
     }
 }
 

@@ -118,6 +118,12 @@ catalog! {
         "task {task} takes inout {param}: {ty}; a task would hold the caller's address across a wait",
         "take the value, or pass the actor itself",
         [("task", "slide"), ("param", "cell"), ("ty", "Cell")];
+    InoutUnmarked = "D-INOUT-UNMARKED", Sometimes,
+        "{callee} takes inout {param}: {ty}; pass &{arg}",
+        "write &{arg}",
+        [("callee", "racer.drive"), ("param", "car"), ("ty", "racer.Car"), ("arg", "me")],
+        also "{callee} takes inout {param}: {ty}; {arg} is a value, and inout takes a place",
+        [("callee", "bump"), ("param", "n"), ("ty", "u8"), ("arg", "x + 1")];
     LoopWithoutWait = "D-LOOP-WITHOUT-WAIT", Never,
         "loop in {owner} can run forever within one tick: the path {path} reaches the loop head without a wait",
         "add yield on that path, wait until …, or bound it with max N",
