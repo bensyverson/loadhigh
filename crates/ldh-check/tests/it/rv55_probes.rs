@@ -76,7 +76,6 @@ fn written_remedy(src: &str) -> String {
 /// `u16` with `u8`. operands_report.rs ▸ leaves writes a `Const` with a
 /// CST key as it stands.
 #[test]
-#[ignore = "rv55 F1"]
 fn f1_a_cast_literal_leaf_is_cast_in_the_remedy() {
     let src = in_go("  let a = w + (n + 1 as u8)\n");
     let r = written_remedy(&src);
@@ -86,12 +85,43 @@ fn f1_a_cast_literal_leaf_is_cast_in_the_remedy() {
 }
 
 #[test]
-#[ignore = "rv55 F1"]
 fn f1_a_cast_literal_leaf_without_parentheses_checks_once_written() {
     let src = in_go("  let a = w + n * 2 as u8\n");
     let r = written_remedy(&src);
     let applied = in_go(&format!("  let a = {r}\n"));
     assert_eq!(checked(&applied), Vec::<Diagnostic>::new(), "{r}");
+}
+
+/// A cast literal under a minus, in parentheses or beside another
+/// operator: each is cast as today's checker casts it (mixed_types.rs ▸
+/// leaves recurses through the minus and the parentheses), and each
+/// remedy checks once written.
+#[test]
+fn f1_a_cast_literal_inside_a_leaf_is_cast_as_today() {
+    let src = "var w: u16 = 0\nvar n: u8 = 0\nvar s: i8 = 0\nvar t: i16 = 0\nproc go() {\n";
+    let cases = [
+        (
+            "t + (s + -(1 as i8))",
+            "t + ((s as i16) + -((1 as i8) as i16))",
+        ),
+        ("t + -(1 as i8)", "t + -((1 as i8) as i16)"),
+        ("w + ((1 as u8))", "w + (((1 as u8) as u16))"),
+        ("w + (1 as u8) * 2", "w + ((1 as u8) as u16) * 2"),
+        (
+            "w + (n + (2 as u8 + 1))",
+            "w + ((n as u16) + (((2 as u8) as u16) + 1))",
+        ),
+        (
+            "t + (s + -(-(1 as i8)))",
+            "t + ((s as i16) + -((-(1 as i8)) as i16))",
+        ),
+    ];
+    for (written, want) in cases {
+        let got = written_remedy(&format!("{src}  let a = {written}\n}}\n"));
+        assert_eq!(got, want, "{written}");
+        let applied = format!("{src}  let a = {got}\n}}\n");
+        assert_eq!(checked(&applied), Vec::<Diagnostic>::new(), "{applied}");
+    }
 }
 
 // ---- F2: min/max of three or more with a bool argument ---------------------
@@ -132,7 +162,6 @@ fn f3_a_text_among_three_arguments_is_refused() {
 /// and all: the remedy `((n as u16) + // é (m as u16)) + w`, written on
 /// one line, comments out its own end.
 #[test]
-#[ignore = "rv55 F4"]
 fn f4_a_comment_between_operands_stays_out_of_the_remedy() {
     let src = in_go("  let a = (n + // é (\n m) + w\n");
     assert_eq!(written_remedy(&src), "((n as u16) + (m as u16)) + w");
@@ -148,14 +177,12 @@ fn f4_a_comment_between_operands_stays_out_of_the_remedy() {
 /// operands_report.rs ▸ paren_depth counts every `(` between the written
 /// span's start and the operand's, so one in a comment adds a pair.
 #[test]
-#[ignore = "rv55 F5"]
 fn f5_a_parenthesis_in_a_comment_is_not_a_pair() {
     let src = in_go("  let a = ( // (x\n n + m) + w\n");
     assert_eq!(written_remedy(&src), "((n as u16) + (m as u16)) + w");
 }
 
 #[test]
-#[ignore = "rv55 F5"]
 fn f5_a_doubly_parenthesized_name_is_cast_as_today() {
     let src = in_go("  let a = ((n)) + w\n");
     assert_eq!(written_remedy(&src), "(((n) as u16)) + w");
@@ -168,7 +195,6 @@ fn f5_a_doubly_parenthesized_name_is_cast_as_today() {
 /// count". The elaborator reports at `m` (operands_shift.rs ▸
 /// signed_count: `e.origin`, and `TKind::Name` for the tail).
 #[test]
-#[ignore = "rv55 F6"]
 fn f6_a_parenthesized_signed_count_is_reported_as_written() {
     let got = dump("proc p(w: u8, m: i8) {\n  let a: u8 = w << (m)\n}\n");
     assert_eq!(
@@ -187,7 +213,6 @@ fn f6_a_parenthesized_signed_count_is_reported_as_written() {
 /// elaborator at the Core's origin, which drops them (program.rs ▸
 /// constant_overflow is given `e.origin`).
 #[test]
-#[ignore = "rv55 F7"]
 fn f7_a_parenthesized_overflowing_constant_is_reported_as_written() {
     let got = dump("let A: u8 = 200\nlet B: u8 = (A + A)\n");
     assert_eq!(
@@ -207,7 +232,6 @@ fn f7_a_parenthesized_overflowing_constant_is_reported_as_written() {
 /// D-TYPE-MISMATCH there, where today's checker, and the elaborator with
 /// two arguments, say D-MIXED-TYPES.
 #[test]
-#[ignore = "rv55 F8"]
 fn f8_three_arguments_word_a_literal_as_two_do() {
     let got = dump("fn f(a: u8, c: u8) -> u8 {\n  return max(a, 300, c)\n}\n");
     assert_eq!(
@@ -227,7 +251,6 @@ fn f8_three_arguments_word_a_literal_as_two_do() {
 /// operands_report.rs ▸ mixed_args names `l` and `r` by `self.text(origin)`,
 /// not through parenthesized_origin as mixed_types does.
 #[test]
-#[ignore = "rv55 F9"]
 fn f9_three_arguments_name_an_operand_as_written() {
     let got = dump("fn f(a: u8, b: u8, w: u16) -> u16 {\n  return max((a + b), w, a)\n}\n");
     assert_eq!(got.len(), 1, "{got:#?}");

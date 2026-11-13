@@ -352,10 +352,11 @@ impl<'a> Elab<'a, '_> {
             16 => Scalar::U16,
             _ => Scalar::U32,
         };
-        let text = self.text(e.origin);
         let src = self.files[at.whole.file.0 as usize].source();
         // A parenthesized count is written with its parentheses, which make
-        // it tight; the text before it stops where they start.
+        // it tight; the text before it stops where they start. It is
+        // reported and named as written, and is no name to make unsigned
+        // (review rv55 F6).
         let shown = self.parenthesized_origin(e.origin);
         let written = self.text(shown);
         let before = crate::constant_ops::one_line(
@@ -367,8 +368,8 @@ impl<'a> Elab<'a, '_> {
             _ => format!("({written})"),
         };
         let operand = crate::constant_ops::one_line(&operand);
-        let or = if matches!(e.kind, TKind::Name(_)) {
-            format!("make {text} unsigned")
+        let or = if matches!(e.kind, TKind::Name(_)) && shown.span == e.origin.span {
+            format!("make {written} unsigned")
         } else {
             "use an unsigned count".to_owned()
         };
@@ -376,12 +377,12 @@ impl<'a> Elab<'a, '_> {
         let d = self
             .catalog(
                 Code::TypeMismatch,
-                e.origin,
+                shown,
                 &[
                     ("want", "an unsigned integer"),
                     ("place", &place),
                     ("got", s.name()),
-                    ("expr", text),
+                    ("expr", written),
                 ],
             )
             .with_remedy(format!(

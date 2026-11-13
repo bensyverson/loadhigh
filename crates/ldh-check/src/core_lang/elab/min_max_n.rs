@@ -35,6 +35,7 @@ impl<'a> Elab<'a, '_> {
                 v => v,
             })
             .collect();
+        let vals = self.fixed_beside_integer(vals);
         let word = builtin_word(b);
         if let Some(x) = vals.iter().find_map(|v| match v {
             Val::Typed(e) if super::fit_typed::chained_value(&e.ty).is_some() => Some(e.clone()),
@@ -49,7 +50,12 @@ impl<'a> Elab<'a, '_> {
             Ok(s) => Type::Scalar(s),
             Err(why) => return Val::unknown(origin, why),
         };
-        let site = Site::argument("x", word);
+        // "an argument of max", as two arguments say it (operands.rs ▸
+        // fit_beside) and one_type_args.rs words a literal argument.
+        let site = Site {
+            range: format!("an argument of {word}"),
+            ..Site::operand(word, "added")
+        };
         let fitted: Vec<Val> = vals
             .into_iter()
             .map(|v| self.fit(v, &Want::Exactly(one.clone(), site.clone())))
@@ -66,6 +72,27 @@ impl<'a> Elab<'a, '_> {
         } else {
             self.poisoned_parts(origin, &fitted)
         }
+    }
+
+    /// `vals` with each fixed-point literal settled to its own default
+    /// where a typed integer argument stands among them, so it meets that
+    /// integer as a typed `fx` does: D-MIXED-TYPES, as two arguments give
+    /// (04:82; review rv55 F8).
+    fn fixed_beside_integer(&mut self, vals: Vec<Val>) -> Vec<Val> {
+        let integer = vals
+            .iter()
+            .any(|v| matches!(v, Val::Typed(e) if matches!(e.ty, Type::Scalar(s) if s.integer())));
+        if !integer {
+            return vals;
+        }
+        let fixed = |v: &Val| {
+            super::operands::literals(v)
+                .iter()
+                .any(|l| matches!(l, Lit::Fixed(_) | Lit::Exact(_)))
+        };
+        vals.into_iter()
+            .map(|v| if fixed(&v) { self.settle(v) } else { v })
+            .collect()
     }
 
     /// `clamp(v, lo, hi)`, which the desugarer made `min(max(v, lo), hi)`

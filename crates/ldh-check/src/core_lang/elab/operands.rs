@@ -208,21 +208,23 @@ impl<'a> Elab<'a, '_> {
         }
     }
 
-    /// The operator as written between the sides at `l` and `r`, past any
-    /// parentheses the Core dropped.
+    /// The operator token written between the sides at `l` and `r`, past
+    /// any parentheses the Core dropped and any comment (review rv55 F4).
     pub(super) fn op_text(&self, op: SOp, l: Origin, r: Origin) -> String {
+        use ldh_syntax::TokenKind;
         let src = self.files[l.file.0 as usize].source();
         let (s, e) = (l.span.end as usize, r.span.start as usize);
-        let between = if s <= e && l.file == r.file {
-            src[s..e].trim_matches(|c: char| c.is_whitespace() || c == '(' || c == ')')
-        } else {
-            ""
-        };
-        if between.is_empty() {
-            symbol(op).to_owned()
-        } else {
-            between.to_owned()
+        if s <= e && l.file == r.file {
+            let between = &src[s..e];
+            let (tokens, _) = ldh_syntax::lex(between);
+            let written = tokens.iter().find(|t| {
+                !t.kind.is_trivia() && !matches!(t.kind, TokenKind::LParen | TokenKind::RParen)
+            });
+            if let Some(t) = written {
+                return between[t.start..t.end()].to_owned();
+            }
         }
+        symbol(op).to_owned()
     }
 
     /// `l op r` (part 12 ▸ Typing, judge 2), each side synthesized: the

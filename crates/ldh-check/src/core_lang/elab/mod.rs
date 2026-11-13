@@ -71,6 +71,7 @@ mod operands_fold;
 mod operands_pair;
 mod operands_pending;
 mod operands_range;
+mod operands_remedy;
 mod operands_report;
 mod operands_set;
 mod operands_shift;

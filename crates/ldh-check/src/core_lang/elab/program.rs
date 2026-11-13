@@ -328,7 +328,8 @@ impl<'a> Elab<'a, '_> {
             return Ok(());
         };
         if let (false, Some(e)) = (var, init) {
-            self.constant_overflow(name, e.origin);
+            // Reported as written, parentheses and all (review rv55 F7).
+            self.constant_overflow(name, self.parenthesized_origin(e.origin));
         }
         let declared = if annotated {
             self.decls.global(name).map(|(_, t)| t)
