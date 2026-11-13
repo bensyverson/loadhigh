@@ -5,6 +5,8 @@
 
 use ldh_diag::Diagnostic;
 
+use super::shadow::until_cut_over;
+
 fn checked(src: &str) -> Vec<Diagnostic> {
     let parse = ldh_syntax::check("t.ldh", src);
     assert!(parse.errors().is_empty(), "{src}\n{:?}", parse.errors());
@@ -165,11 +167,21 @@ fn a_typed_fx_after_a_literal_it_cannot_hold_disagrees() {
     );
 }
 
-/// Literals inside the ranges agree, at their edges included.
+/// Literals inside the ranges agree, at their edges included. `127.99` is
+/// inexact in `fx`, which the elaborator warns of wherever a literal meets
+/// its type (part 12: `fit` owns W-INEXACT-LITERAL), an `emit` value too;
+/// today's checker is silent on it until the cut-over.
 #[test]
 fn literals_an_fx_or_px_holds_agree() {
     let src = format!(
         "{HEAD}var f: fx = 0.5\nvar q: px = 0\nproc p() {{\n  emit Big(127)\n  emit Big(-128)\n  emit Big(f)\n  emit Big(127.99)\n  emit Big(-0.5)\n  emit Far(q)\n  emit Far(32767)\n  emit Far(-32768)\n  emit Far(300.5)\n}}\n"
     );
-    assert_eq!(all(&src), Vec::<String>::new());
+    let codes: Vec<String> = all(&src)
+        .iter()
+        .map(|d| d.split(':').next().unwrap_or("").to_owned())
+        .collect();
+    assert_eq!(
+        codes,
+        until_cut_over(vec![], vec!["W-INEXACT-LITERAL".to_owned()])
+    );
 }

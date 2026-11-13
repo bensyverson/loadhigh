@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 use ldh_diag::{Diagnostic, Severity};
 use serde_json::Value;
 
+use super::shadow::until_cut_over;
+
 /// The codes of resolution and typing that the checker fixtures expect.
 const TYPING_CODES: &[&str] = &["D-PATTERN-MISSING-PAYLOAD"];
 
@@ -36,6 +38,19 @@ const S4_FINDINGS: &[&str] = &[
     // leaf 2mxZBI. Open question 64.
     "scroller: 134:19: D-UNKNOWN-NAME: platformer.ride is not declared",
 ];
+
+/// The findings only the elaborator gives (tests/it/shadow.rs): shmup's
+/// `pal = if flash > 0 { flash_pal } else { none }`, spike s4's gap G44
+/// ("the sprite's own palette"), which waits on decision `sh8Cjg` (4);
+/// today's checker accepts it.
+const S4_CORE_TYPING_FINDINGS: &[&str] =
+    &["shmup: 188:45: D-TYPE-MISMATCH: expected palette in field pal, found none (none)"];
+
+/// The findings the build in hand gives.
+fn s4_findings() -> Vec<&'static str> {
+    let core: &[&str] = until_cut_over(&[], S4_CORE_TYPING_FINDINGS);
+    S4_FINDINGS.iter().chain(core).copied().collect()
+}
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
@@ -155,6 +170,7 @@ fn every_checker_s6_program_gives_its_code_at_its_position() {
 
 #[test]
 fn the_s4_corpus_checks_clean() {
+    let findings = s4_findings();
     let mut problems = Vec::new();
     let mut seen = Vec::new();
     let mut count = 0;
@@ -168,14 +184,14 @@ fn the_s4_corpus_checks_clean() {
         if ds.is_empty() {
             continue;
         }
-        if S4_FINDINGS.contains(&found.as_str()) {
+        if findings.contains(&found.as_str()) {
             seen.push(found);
         } else {
             problems.push(found);
         }
     }
     // A finding that stops firing must leave the list with its ruling.
-    for f in S4_FINDINGS {
+    for f in &findings {
         if !seen.iter().any(|s| s == f) {
             problems.push(format!("listed in S4_FINDINGS but not found: {f}"));
         }

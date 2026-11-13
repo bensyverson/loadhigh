@@ -141,15 +141,14 @@ task a() {
 /// same `Decl::Name("x")`, and the loop's element, a `Ball?`, reads as
 /// already checked: `x != none` and `let x` are refused, and `x.vx`
 /// unchecked would be silent. The same name in two binders is common
-/// (`t`, `b`, `x`).
+/// (`t`, `b`, `x`). Rulings ▸ Sixty-first round 1 refuses the `none =>`
+/// arm, so the first binder is an `if let x = b` whose `else` returns,
+/// which leaves the same join as the arm did.
 #[test]
 fn a_later_binder_of_the_same_name_is_not_narrowed() {
     let body = "var slots: Ball?[4] = [none, none, none, none]
 proc a(b: Ball?) {
-  match b {
-    none => { return }
-    x => { g = 1 }
-  }
+  if let x = b { g = 1 } else { return }
   for x in slots {
     if x != none {
       x.vx = 1
@@ -162,16 +161,13 @@ proc a(b: Ball?) {
   }
 }
 proc c(b: Ball?) {
-  match b {
-    none => { return }
-    x => { g = 1 }
-  }
+  if let x = b { g = 1 } else { return }
   for x in slots {
     x.vx = 1
   }
 }
 ";
-    assert_eq!(codes(&with(body)), ["D-OPTIONAL-UNCHECKED :32"]);
+    assert_eq!(codes(&with(body)), ["D-OPTIONAL-UNCHECKED :26"]);
 }
 
 // ---- F2: D-ELSE-MUST-LEAVE counts a block statement as completing ---------

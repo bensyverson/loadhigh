@@ -3,6 +3,8 @@
 //! marked `#[ignore = "rv30 F<n>: …"]` asserts the correct behavior and
 //! fails today; the rest pin what was checked and found sound.
 
+use super::shadow::until_cut_over;
+
 fn parse_ok(src: &str) -> ldh_syntax::Parse {
     let parse = ldh_syntax::check("t.ldh", src);
     assert!(parse.errors().is_empty(), "{src}\n{:?}", parse.errors());
@@ -197,9 +199,12 @@ fn the_remedy_names_the_places_type_when_the_shift_goes_straight_into_it() {
     clean(&in_proc("  g8 = (~0 as u8) >> n\n"));
     assert_eq!(written("  gs = 200 << n\n"), "(200 as u8) << n");
     assert_eq!(written("  g8 = -1 << n\n"), "(-1 as i8) << n");
-    // A u8 converts to fx, so the remedy into an fx place checks.
-    assert_eq!(written("  f = 1 << n\n"), "(1 as u8) << n");
-    clean(&in_proc("  f = (1 as u8) << n\n"));
+    // Into an fx place the cast names fx: no integer goes into fx
+    // implicitly (rulings ▸ Fifty-ninth round 2), so `(1 as u8) << n`, which
+    // today's checker writes and accepts until the cut-over, is refused.
+    let into_fx = until_cut_over("(1 as u8) << n", "(1 as fx) << n");
+    assert_eq!(written("  f = 1 << n\n"), into_fx);
+    clean(&in_proc(&format!("  f = {into_fx}\n")));
     assert_eq!(written("  g8 = 2 * (1 << n)\n"), "(1 as u8) << n");
     clean(&in_proc("  g8 = 2 * ((1 as u8) << n)\n"));
 }

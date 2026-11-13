@@ -151,10 +151,22 @@ fn a_shift_the_checker_did_not_type_stops_typed() {
 /// rv30 F4, applied: the remedy for `p = (200.0) << n` is
 /// `p = ((200.0) as fx) << n`, which checks clean (`200.0 as fx` is not
 /// refused, though `fx` holds -128 up to 128) and stops the run. Pinned as
-/// built: no panic, a typed Unsupported.
+/// built: no panic, a typed Unsupported. Under the elaborator the checker
+/// refuses the cast: a literal cast is judged against its target (03:21;
+/// part 12 Revision 8), so `(200.0) as fx` is D-LITERAL-RANGE; today's
+/// checker lets it through to the run until the cut-over
+/// (`ldh_check::CORE_TYPING`).
 #[test]
 fn the_parenthesized_fixed_remedy_stops_typed() {
     let src = "var n: u8 = 0\nvar p: px = 0\nscene S {\n  p = ((200.0) as fx) << n\n  loop { yield }\n}\nstart S\n";
+    if ldh_check::CORE_TYPING {
+        let (errors, _) = probe(src);
+        assert_eq!(
+            errors,
+            ["D-LITERAL-RANGE (200.0) does not fit fx (max 127.996) in (200.0) as fx"]
+        );
+        return;
+    }
     match outcome(src) {
         Err(RunError::Unsupported(u)) => assert!(u.what.contains("fixed-point literal"), "{u:?}"),
         other => panic!("{other:?}"),

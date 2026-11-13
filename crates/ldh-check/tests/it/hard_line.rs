@@ -5,6 +5,8 @@
 
 use ldh_diag::{Code, Diagnostic};
 
+use super::shadow::until_cut_over;
+
 fn checked(src: &str) -> Vec<Diagnostic> {
     let p = ldh_syntax::check("t.ldh", src);
     assert!(p.errors().is_empty(), "{src}\n{:?}", p.errors());
@@ -234,11 +236,20 @@ fn a_builtins_literal_adapts_and_is_range_checked() {
 
 // ---- 7. x op= e is x = x op e ---------------------------------------------
 
+/// A narrower integer into a wider place's compound assignment widens
+/// (rulings ▸ Sixty-fourth round 1; 04 Revision 107): `w += n` is clean
+/// under the elaborator, and today's checker still calls it mixed until the
+/// cut-over. Into a narrower place, and an integer beside `px`, stay mixed.
 #[test]
 fn a_compound_assignment_of_another_integer_type_is_mixed() {
-    one(
-        "  w += n\n",
-        "D-MIXED-TYPES: w += n mixes u16 w with u8 n; two numbers that meet are one type | write w += n as u16",
+    assert_eq!(
+        all("  w += n\n"),
+        until_cut_over(
+            vec![
+                "D-MIXED-TYPES: w += n mixes u16 w with u8 n; two numbers that meet are one type | write w += n as u16".to_owned()
+            ],
+            vec![]
+        )
     );
     one(
         "  n -= w\n",

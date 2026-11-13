@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 
 use ldh_diag::Diagnostic;
 
+use super::shadow::until_cut_over;
+
 fn checked(src: &str) -> Vec<Diagnostic> {
     let p = ldh_syntax::check("t.ldh", src);
     assert!(p.errors().is_empty(), "{src}\n{:?}", p.errors());
@@ -396,14 +398,27 @@ fn a_long_chain_of_lets_folds_and_a_cycle_has_no_value() {
 }
 
 /// `wait 0` beside the count's other rules is one diagnostic: a signed
-/// named zero, in a race branch, in a loop, in a handler.
+/// named zero, in a race branch, in a loop, in a handler. Under the
+/// elaborator a signed count is its own fault beside the zero (rulings ▸
+/// Fiftieth round 7; part 12 ▸ Positions: `wait n` is `Unsigned`), as
+/// round51_shifts has it for a shift's count; today's checker gives the
+/// zero alone until the cut-over.
 #[test]
 fn a_named_or_written_zero_wait_is_one_diagnostic_wherever_it_stands() {
     assert_eq!(
         codes(
             "let Z: i8 = 0\nscene M {\n  on press a {\n    wait 0\n  }\n  race {\n    wait Z\n  } with {\n    wait 1\n  }\n  loop {\n    wait Z\n  }\n}\nstart M\n"
         ),
-        ["D-WAIT-ZERO :4", "D-WAIT-ZERO :7", "D-WAIT-ZERO :12"]
+        until_cut_over(
+            vec!["D-WAIT-ZERO :4", "D-WAIT-ZERO :7", "D-WAIT-ZERO :12"],
+            vec![
+                "D-WAIT-ZERO :4",
+                "D-WAIT-ZERO :7",
+                "D-TYPE-MISMATCH :7",
+                "D-WAIT-ZERO :12",
+                "D-TYPE-MISMATCH :12",
+            ]
+        )
     );
 }
 

@@ -189,21 +189,9 @@ const KNOWN_DIAGNOSTICS: &[(&str, &str)] = &[
     // `pal = if flash > 0 { flash_pal } else { none }`: spike s4's gap G44
     // ("the sprite's own palette"), which no part designs.
     ("shmup.ldh", "expected palette in field pal, found none"),
-    // An `i16` into a `px` component, refused as shmup's `u8` below is
-    // (rulings ▸ Fifty-ninth round 2), now that blocks.ldh's scene fields
-    // type (leaf Gq9lnJ); today's checker accepts it. Only without shadow
-    // mode: under it a judge refuses blocks.ldh, so it is not clean.
-    ("blocks.ldh", "expected px in component x of (((Play.px"),
-    ("blocks.ldh", "expected px in component y of (((Play.px"),
-    ("blocks.ldh", "expected px in component x of (112"),
-    ("blocks.ldh", "expected px in component y of (112"),
-    // A `u8` into a `px` place, refused by rulings ▸ Fifty-ninth round 2;
-    // today's checker accepts it.
-    (
-        "shmup.ldh",
-        "expected px in component x of (x, -16), found u8",
-    ),
-    ("shmup.ldh", "expected px in argument x0 of Dart, found u8"),
+    // blocks.ldh's `i16` and shmup.ldh's `u8` into `px` were listed here
+    // until the corpus was given `as px` (rulings ▸ Fifty-ninth round 2:
+    // an integer value never goes into `px` implicitly).
     // `e is.x` on an enum, refused by rulings ▸ Sixty-fifth round 1; today's
     // checker accepts it.
     (

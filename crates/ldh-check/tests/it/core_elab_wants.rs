@@ -160,7 +160,18 @@ fn under_nothing_an_ifs_values_meet_in_one_type() {
     );
     assert_eq!(
         refused(n, "if ok { b } else { w }"),
-        "D-MIXED-TYPES [if ok { b } else { w }] if ok { b } else { w } mixes u8 b with u16 w; two numbers that meet are one type | write a cast in one value, so both are one type: b as u16"
+        "D-MIXED-TYPES [if ok { b } else { w }] if ok { b } else { w } mixes u8 b with u16 w; two numbers that meet are one type | write if ok { b as u16 } else { w }"
+    );
+    // The remedy is the `if` written with its casts (08: a remedy is code
+    // the reader can write), each value cast as an operator's operand is
+    // (mixed_types.rs ▸ casts), marked where a cast may lose.
+    assert!(
+        refused(n, "if ok { s } else { w }")
+            .ends_with("| write if ok { s as i32 } else { w as i32 }")
+    );
+    assert!(
+        refused(n, "if ok { b } else { f }")
+            .ends_with("| write if ok { b as fx } else { f } (interpreter-checked), or use px")
     );
     assert_eq!(
         refused(n, "if ok { b } else { ok }"),

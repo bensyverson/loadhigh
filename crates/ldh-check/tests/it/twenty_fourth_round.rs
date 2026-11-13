@@ -8,6 +8,8 @@
 
 use ldh_diag::Diagnostic;
 
+use super::shadow::until_cut_over;
+
 fn parse_ok(src: &str) -> ldh_syntax::Parse {
     let parse = ldh_syntax::check("t.ldh", src);
     assert!(parse.errors().is_empty(), "{:?}", parse.errors());
@@ -156,11 +158,22 @@ fn a_labeled_construction_argument_is_checked_against_its_field() {
 }
 
 /// Guard: conversions the language makes implicitly are not mismatches.
+/// An integer into `px` is not one (rulings ▸ Fifty-ninth round 2: an
+/// integer value never goes into `fx` or `px` implicitly); `let p: px = k`
+/// was in the clean list, and the elaborator refuses it.
 #[test]
 fn widenings_upcasts_and_unknowns_are_not_mismatches() {
     clean(&prog(
-        "  let w: u16 = k\n  let p: px = k\n  let s: Stats = Stats(hp: k, atk: 2)",
+        "  let w: u16 = k\n  let p: px = k as px\n  let s: Stats = Stats(hp: k, atk: 2)",
     ));
+    let refused: Vec<String> = codes(&prog("  let p: px = k"))
+        .iter()
+        .map(|c| c.split(':').next().unwrap_or("").to_owned())
+        .collect();
+    assert_eq!(
+        refused,
+        until_cut_over(vec![], vec!["D-TYPE-MISMATCH".to_owned()])
+    );
     clean(
         "protocol Talkable { mood: u8 }\nactor Npc: Talkable 8x8 {\n  mood: u8 = 0\n}\nproc talk(t: Talkable) { }\nproc f(n: Npc) {\n  let t: Talkable = n\n  talk(n)\n}\n",
     );

@@ -5,6 +5,8 @@
 
 use ldh_diag::Diagnostic;
 
+use super::shadow::CORE_TYPING;
+
 fn checked(src: &str) -> Vec<Diagnostic> {
     let p = ldh_syntax::check("t.ldh", src);
     assert!(p.errors().is_empty(), "{src}\n{:?}", p.errors());
@@ -75,9 +77,15 @@ fn codes(body: &str) -> Vec<&'static str> {
 
 // ---- F1: a compound assignment written without spaces mangles the remedy --
 
+/// `w+=n` widens under the elaborator (rulings ▸ Sixty-fourth round 1;
+/// 04 Revision 107); today's checker refuses it until the cut-over.
 #[test]
 fn f1_compound_remedy_without_spaces() {
-    assert_eq!(remedy("  w+=n\n"), "write w += n as u16");
+    if CORE_TYPING {
+        assert!(checked(&in_proc("  w+=n\n")).is_empty());
+    } else {
+        assert_eq!(remedy("  w+=n\n"), "write w += n as u16");
+    }
     assert_eq!(
         remedy("  n-=w\n"),
         "write n -= w as u8 (interpreter-checked)"
@@ -221,7 +229,6 @@ fn sound_remedies_followed_check_clean() {
         ("  let a = sign(h) * 0.5\n", "sign(h) * 0.5"),
         ("  let a = p + n * 2\n", "p + n * 2"),
         ("  for i in n..=s {\n  }\n", "n..=s"),
-        ("  w += n\n", "w += n"),
         ("  n -= w\n", "n -= w"),
         ("  pos.x += s\n", "pos.x += s"),
         ("  vel *= n\n", "vel *= n"),
@@ -230,6 +237,14 @@ fn sound_remedies_followed_check_clean() {
     ] {
         let (new, diags) = followed(body, expr);
         assert_eq!(diags, Vec::<String>::new(), "{body} followed: {new}");
+    }
+    // `w += n` widens under the elaborator (rulings ▸ Sixty-fourth round
+    // 1), so there is no remedy to follow; today's checker still gives one.
+    if CORE_TYPING {
+        assert!(checked(&in_proc("  w += n\n")).is_empty());
+    } else {
+        let (new, diags) = followed("  w += n\n", "w += n");
+        assert_eq!(diags, Vec::<String>::new(), "followed: {new}");
     }
 }
 

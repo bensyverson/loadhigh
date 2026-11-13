@@ -1,11 +1,13 @@
 //! Review rv45's probes of the elaborator's `operands` judge (commit
 //! 20244d3). Each `rv45_red_…` probe asserts what the design or today's
 //! checker says and fails on the code as reviewed; `rv45_ok_…` probes
-//! record what was checked and found sound.
+//! record what was checked and found sound. The comparisons with today's
+//! checker run without the `core-typing` feature only (see `today`).
 
 use ldh_check::core_lang::debug::{Probe, ProbeWant};
 
 use super::core_elab::{DECLS, run};
+use super::shadow::CORE_TYPING;
 
 const MORE: &str = "var d: Dir = .up\nvar t: u32 = 0\nlet SH: u8 = 8\n";
 
@@ -26,43 +28,65 @@ fn settled(value: &str) -> Probe {
 }
 
 /// Today's checker on the same program: each diagnostic as
-/// `CODE [text] message`.
-fn today(line: &str) -> Vec<String> {
+/// `CODE [text] message`. None in shadow mode (tests/it/shadow.rs): there
+/// `ldh_check::check` takes every judge-owned diagnostic from the
+/// elaborator, so it is no oracle for the elaborator's probe, and today's
+/// checker cannot run alone in that build (its judge sites are dropped at
+/// compile time, src/shadow.rs). Each comparison holds without the feature.
+fn today(line: &str) -> Option<Vec<String>> {
+    if CORE_TYPING {
+        return None;
+    }
     let src = format!("{DECLS}{MORE}{line}\n");
     let p = ldh_syntax::check("t.ldh", &src);
     assert!(p.errors().is_empty(), "{:?}", p.errors());
     let at = |d: &ldh_diag::Diagnostic| src[d.primary.start..d.primary.end].trim().to_owned();
-    ldh_check::check(&[p])
-        .diagnostics
+    let all = ldh_check::check(&[p]).diagnostics;
+    let shown = all
         .iter()
-        .filter(|d| d.code.name() != "L-UNUSED" && !d.code.name().starts_with("L-"))
-        .map(|d| format!("{} [{}] {}", d.code.name(), at(d), d.message))
-        .collect()
+        .filter(|d| d.code.name() != "L-UNUSED" && !d.code.name().starts_with("L-"));
+    Some(
+        shown
+            .map(|d| format!("{} [{}] {}", d.code.name(), at(d), d.message))
+            .collect(),
+    )
 }
 
 /// As [`today`], with each remedy and fix, as the probe prints them.
-fn today_full(line: &str) -> Vec<String> {
+fn today_full(line: &str) -> Option<Vec<String>> {
+    if CORE_TYPING {
+        return None;
+    }
     let src = format!("{DECLS}{MORE}{line}\n");
     let p = ldh_syntax::check("t.ldh", &src);
     let at = |d: &ldh_diag::Diagnostic| src[d.primary.start..d.primary.end].trim().to_owned();
-    ldh_check::check(&[p])
-        .diagnostics
-        .iter()
-        .filter(|d| !d.code.name().starts_with("L-"))
-        .map(|d| {
-            let mut s = format!(
-                "{} [{}] {} | {}",
-                d.code.name(),
-                at(d),
-                d.message,
-                d.remedy.as_deref().unwrap_or("")
-            );
-            for f in &d.fixes {
-                s.push_str(&format!(" fix: {}", f.replacement));
-            }
-            s
-        })
-        .collect()
+    let all = ldh_check::check(&[p]).diagnostics;
+    let shown = all.iter().filter(|d| !d.code.name().starts_with("L-"));
+    Some(
+        shown
+            .map(|d| {
+                let mut s = format!(
+                    "{} [{}] {} | {}",
+                    d.code.name(),
+                    at(d),
+                    d.message,
+                    d.remedy.as_deref().unwrap_or("")
+                );
+                for f in &d.fixes {
+                    s.push_str(&format!(" fix: {}", f.replacement));
+                }
+                s
+            })
+            .collect(),
+    )
+}
+
+/// Asserts `new` is today's diagnostics, where today's checker runs
+/// alone (see [`today`]).
+fn as_today(new: &[String], old: Option<Vec<String>>) {
+    if let Some(old) = old {
+        assert_eq!(new, old);
+    }
 }
 
 fn codes(p: &Probe) -> Vec<String> {
@@ -138,7 +162,9 @@ fn rv45_red_literal_shifted_by_typed_constant() {
     eprintln!("today: {old:?}");
     let p = into("u16", "1 << SH");
     eprintln!("new: {:?} {}", p.diags, p.expr);
-    assert_eq!(p.diags.len(), old.len(), "today {old:?} new {:?}", p.diags);
+    if let Some(old) = old {
+        assert_eq!(p.diags.len(), old.len(), "today {old:?} new {:?}", p.diags);
+    }
 }
 
 #[test]
@@ -159,14 +185,15 @@ fn rv45_red_literal_shifted_by_saturating_fold_is_exact() {
 #[test]
 fn rv45_ok_inexact_literal_in_a_fold_warns_as_today() {
     let line = "var probe: fx = 0.1 + 0.1";
-    let old = today(line);
     let p = into("fx", "0.1 + 0.1");
     let new_codes = codes(&p);
-    let old_codes: Vec<String> = old
-        .iter()
-        .map(|d| d.split(' ').next().unwrap_or("").to_owned())
-        .collect();
-    assert_eq!(new_codes, old_codes, "today {old:?} new {:?}", p.diags);
+    if let Some(old) = today(line) {
+        let old_codes: Vec<String> = old
+            .iter()
+            .map(|d| d.split(' ').next().unwrap_or("").to_owned())
+            .collect();
+        assert_eq!(new_codes, old_codes, "today {old:?} new {:?}", p.diags);
+    }
 }
 
 // ---- exact fixed-point rounding (04 Revision 94)
@@ -218,7 +245,7 @@ fn rv45_red_px_partner_literal_range_remedy_says_use_px() {
     let line = "var probe: px = p + 40000";
     let old = today_full(line);
     let p = into("px", "p + 40000");
-    assert_eq!(p.diags, old);
+    as_today(&p.diags, old);
 }
 
 #[test]
@@ -232,7 +259,7 @@ fn rv45_red_negative_shift_count_span_is_the_count() {
     let line = "var probe: u8 = 1 << -1";
     let old = today_full(line);
     let p = into("u8", "1 << -1");
-    assert_eq!(p.diags, old);
+    as_today(&p.diags, old);
 }
 
 #[test]
@@ -242,7 +269,7 @@ fn rv45_red_dir_plus_scalar_at_the_dir_as_04_88_and_today() {
     let line = "var probe: v2 = d + 1";
     let old = today_full(line);
     let p = into("v2", "d + 1");
-    assert_eq!(p.diags, old);
+    as_today(&p.diags, old);
 }
 
 #[test]
@@ -250,7 +277,7 @@ fn rv45_red_row_beside_literal_keeps_todays_remedy() {
     let line = "var probe: bool = row == 1";
     let old = today_full(line);
     let p = into("bool", "row == 1");
-    assert_eq!(p.diags, old);
+    as_today(&p.diags, old);
 }
 
 #[test]
@@ -258,7 +285,7 @@ fn rv45_red_parenthesized_operand_span_as_today() {
     let line = "var probe: u8 = b + (255 + 1)";
     let old = today_full(line);
     let p = into("u8", "b + (255 + 1)");
-    assert_eq!(p.diags, old);
+    as_today(&p.diags, old);
 }
 
 // ---- an `if`'s values meet "the way an operator's operands do" (part 12)
@@ -621,7 +648,9 @@ fn rv45_survey_against_today() {
         let p = into(ty, value);
         let new = p.diags.clone();
         let key = format!("{ty} = {value}");
-        if (new != old && !STANDING.contains(&key.as_str())) || !p.defects.is_empty() {
+        // In shadow mode only the defects are judged (see `today`).
+        let differs = old.as_ref().is_some_and(|old| new != *old);
+        if (differs && !STANDING.contains(&key.as_str())) || !p.defects.is_empty() {
             out.push(format!(
                 "{key}\n   today: {old:?}\n   new:   {new:?} {:?} => {}",
                 p.defects, p.expr

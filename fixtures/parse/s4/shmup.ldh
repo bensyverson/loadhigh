@@ -257,7 +257,7 @@ scene Stage {
   // Each wave waits for its time and for the previous wave to be gone, whichever is later.
   wait until t >= 60
   for x in [24, 48, 72, 96, 120] {
-    spawn Dart(pos: (x, -16), x0: x) in darts
+    spawn Dart(pos: (x as px, -16), x0: x as px) in darts
     wait 20
   }
   wait until t >= 360 && darts.count == 0

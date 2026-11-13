@@ -250,7 +250,7 @@ proc rotate(dr: u8) {
 proc draw_piece() {
   for (n, b) in piece_cells {
     let c = cell_of(Play.kind, Play.rot, n)
-    b.pos = (((Play.px + (c.x as i8) + 1) as i16) * 8, ((Play.py + (c.y as i8)) as i16) * 8)
+    b.pos = (((Play.px + (c.x as i8) + 1) as px) * 8, ((Play.py + (c.y as i8)) as px) * 8)
     b.frame = block.frames[Play.kind as u8]   // G-4: a frame list is indexable (rulings ▸ Twelfth round 4)
   }
 }
@@ -258,7 +258,7 @@ proc draw_piece() {
 proc draw_preview() {
   for (n, b) in preview_cells {
     let c = cell_of(Play.next, 0, n)
-    b.pos = (112 + (c.x as i16) * 8, 16 + (c.y as i16) * 8)   // in i16, as draw_piece does: 112 + 3 * 8 overflows an i8
+    b.pos = (112 + (c.x as px) * 8, 16 + (c.y as px) * 8)   // in px: 112 + 3 * 8 overflows an i8
     b.frame = block.frames[Play.next as u8]
   }
 }

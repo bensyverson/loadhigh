@@ -7,7 +7,10 @@
 
 use ldh_check::core_lang::debug::{Probe, ProbeWant, probe};
 
-/// Declarations every probe can name.
+/// Declarations every probe can name. `one` is a `Walker` with no
+/// initializer: `none` is no `Walker` (03 ▸ Optional references, line 41:
+/// only references declared `Kind?` hold none), and the elaborator refuses
+/// `var one: Walker = none`, which every probe here once carried.
 pub(crate) const DECLS: &str = "record Foe { hp: u8, atk: u8 }
 record Other { hp: u8 }
 table foe_kinds: Foe (hp, atk) {
@@ -33,7 +36,7 @@ var ix: foes.Index = 0
 var row: foe_kinds.Row = .SLIME
 var mood: Mood = .calm
 var wk: Walker? = none
-var one: Walker = none
+var one: Walker
 var arr2: u8[2] = [0, 0]
 let K = 300
 let NEG = -1

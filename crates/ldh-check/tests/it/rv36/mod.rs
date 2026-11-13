@@ -5,6 +5,8 @@
 
 use ldh_diag::Diagnostic;
 
+use crate::shadow::CORE_TYPING;
+
 fn checked(src: &str) -> Vec<Diagnostic> {
     let p = ldh_syntax::check("t.ldh", src);
     assert!(p.errors().is_empty(), "{src}\n{:?}", p.errors());
@@ -186,20 +188,34 @@ fn f4_pins_dir_under_times_and_the_vector_with_scalar_rule() {
 /// `((n * 2) as u16)` keeps the `u8` product, which stops for n >= 128.
 /// The plain form follows it; the compound form, `x op= e` being exactly
 /// `x = x op e`, still offers the whole cast.
+/// A narrower integer widens into a compound assignment's wider place
+/// (rulings ▸ Sixty-fourth round 1; 04 Revision 107), so `w += n * 2` and
+/// `w += n + m` are clean under the elaborator; today's checker refuses
+/// them, with the remedy pinned here, until the cut-over.
 #[test]
 fn f5_a_compound_remedy_casts_the_leaves_of_a_nested_operand() {
-    assert_eq!(remedy("  w += n * 2\n"), "write w += (n as u16) * 2");
-    assert_eq!(
-        remedy("  w += n + m\n"),
-        "write w += (n as u16) + (m as u16)"
-    );
+    for (body, today) in [
+        ("  w += n * 2\n", "write w += (n as u16) * 2"),
+        ("  w += n + m\n", "write w += (n as u16) + (m as u16)"),
+    ] {
+        if CORE_TYPING {
+            assert_eq!(codes(body), Vec::<&str>::new(), "{body}");
+        } else {
+            assert_eq!(remedy(body), today);
+        }
+    }
     assert_eq!(remedy("  p += n * 2\n"), "write p += (n as px) * 2");
 }
 
+/// `w += n` widens under the elaborator (rulings ▸ Sixty-fourth round 1).
 #[test]
 fn f5_pins_the_plain_remedy_on_the_leaves() {
     assert_eq!(remedy("  let a = w - n * 2\n"), "write w - (n as u16) * 2");
-    assert_eq!(remedy("  w += n\n"), "write w += n as u16");
+    if CORE_TYPING {
+        assert_eq!(codes("  w += n\n"), Vec::<&str>::new());
+    } else {
+        assert_eq!(remedy("  w += n\n"), "write w += n as u16");
+    }
 }
 
 // ---- F6: a compound remedy that casts a fixed-point literal to an integer ----

@@ -134,12 +134,14 @@ fn pin_alive_in_a_condition_is_a_test() {
 /// `wait until` and `while` narrow; after a match whose `none =>` arm falls
 /// through, `d` may be none (question 223 ruled, leaf `U2NIKF`). Before,
 /// this was `pin_a_name_tested_by_while_wait_or_match_checks_clean`, clean.
+/// The `match d` with a falling-through `none =>` arm is an `if let d` now:
+/// rulings ▸ Sixty-first round 1 refuses the arm.
 #[test]
-fn a_name_tested_by_while_wait_or_match() {
+fn a_name_tested_by_while_wait_or_if_let() {
     let got = all(&with(
-        "task a(b: Ball?, c: Ball?, d: Ball?) {\n  wait until b != none\n  b.vx = 1\n  while c != none max 4 {\n    c.vx = 1\n    wait 1\n  }\n  match d {\n    none => { }\n    k => { k.vx = 1 }\n  }\n  if d.vx > 0 { g = 1 }\n}\n",
+        "task a(b: Ball?, c: Ball?, d: Ball?) {\n  wait until b != none\n  b.vx = 1\n  while c != none max 4 {\n    c.vx = 1\n    wait 1\n  }\n  if let d { d.vx = 1 }\n  if d.vx > 0 { g = 1 }\n}\n",
     ));
-    assert_eq!(got, vec![unchecked("d", BALL, 21)]);
+    assert_eq!(got, vec![unchecked("d", BALL, 18)]);
 }
 
 /// `if let k = b` narrows its block only, so `b.vx` after it is judged;
@@ -175,10 +177,12 @@ fn a_spawn_bound_in_a_nested_block_of_a_match_arm_is_judged() {
     assert_eq!(got, vec![unchecked("b", "spawn of Ball can fail", 15)]);
 }
 
+/// Nested `match`es with `none =>` arms until rulings ▸ Sixty-first round
+/// 1 refused the arm; nested `if let`s bind the same names now.
 #[test]
-fn pin_match_arm_binders_check_clean() {
+fn pin_nested_unwrap_binders_check_clean() {
     clean(&with(
-        "proc m(b: Ball?, c: Ball?) {\n  match b {\n    none => { }\n    k => {\n      k.vx = 1\n      match c {\n        none => { }\n        j => { j.vx = k.vx }\n      }\n    }\n  }\n}\n",
+        "proc m(b: Ball?, c: Ball?) {\n  if let k = b {\n    k.vx = 1\n    if let j = c { j.vx = k.vx }\n  }\n}\n",
     ));
 }
 

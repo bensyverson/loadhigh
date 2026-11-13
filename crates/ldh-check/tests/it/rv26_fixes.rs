@@ -46,17 +46,15 @@ fn with(body: &str) -> String {
 
 // ---- F10: a binder is keyed by its own declaration -------------------------
 
-/// A match binder narrowed in an arm that `break`s out of a `loop`
-/// reaches the loop's end; a later `for` binder of the same name is
-/// another local, still unchecked.
+/// A binder narrowed in a block that `break`s out of a `loop` reaches the
+/// loop's end; a later `for` binder of the same name is another local,
+/// still unchecked. It was a `match` binder after a `none =>` arm until
+/// rulings ▸ Sixty-first round 1 refused the arm; an `if let` binds it now.
 #[test]
 fn a_binder_narrowed_before_a_break_does_not_reach_a_later_binder() {
     let body = "task a(b: Ball?) {
   loop {
-    match b {
-      none => { return }
-      x => { break }
-    }
+    if let x = b { break }
     wait 1
   }
   for x in slots {
@@ -64,19 +62,18 @@ fn a_binder_narrowed_before_a_break_does_not_reach_a_later_binder() {
   }
 }
 ";
-    assert_eq!(codes(&with(body)), ["D-OPTIONAL-UNCHECKED :19"]);
+    assert_eq!(codes(&with(body)), ["D-OPTIONAL-UNCHECKED :16"]);
 }
 
 /// The nearest legal program: a later binder tested before its use is
-/// clean, and each binder's own narrowing still holds in its scope.
+/// clean, and each binder's own narrowing still holds in its scope. The
+/// first binder is an `if let`, not a `match` arm after `none =>` (rulings
+/// ▸ Sixty-first round 1).
 #[test]
 fn a_later_binder_tested_before_use_is_clean() {
     clean(&with(
         "proc a(b: Ball?) {
-  match b {
-    none => { return }
-    x => { x.vx = 1 }
-  }
+  if let x = b { x.vx = 1 }
   for x in slots {
     if x != none {
       x.vx = 1

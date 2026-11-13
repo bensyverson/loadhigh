@@ -5,7 +5,9 @@
 
 use ldh_check::core_lang::debug::{Probe, ProbeWant, probe};
 
-/// Declarations every probe here can name.
+/// Declarations every probe here can name. `one` and `hp` have no
+/// initializer: `none` is neither a `Walker` nor an `Hp` (03 ▸ Optional
+/// references, line 41), and the elaborator refuses `= none` there.
 pub(crate) const DECLS: &str = "record Foe { hp: u8, atk: u8 }
 record Box2 { foe: Foe, xs: u8[3] }
 table foe_kinds: Foe (hp, atk) {
@@ -40,8 +42,8 @@ var ix: foes.Index = 0
 var mood: Mood = .calm
 var act: Act = .Idle
 var wk: Walker? = none
-var one: Walker = none
-var hp: Hp = none
+var one: Walker
+var hp: Hp
 var q: ring<u8, 4> = []
 ";
 

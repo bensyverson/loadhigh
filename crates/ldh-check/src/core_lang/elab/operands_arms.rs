@@ -3,7 +3,8 @@
 //! operator's operands do: by the rows' one-type rule (`fx` with `px` is
 //! `px`, `v2` with `vel2` a `v2`, an index its integer), a literal adapting
 //! to its typed partner; two numbers that do not meet are
-//! D-MIXED-TYPES, worded for an `if` (its remedy casts one value), and any
+//! D-MIXED-TYPES, worded for an `if` (its remedy writes the `if` with its
+//! casts), and any
 //! other pair D-TYPE-MISMATCH at the second. Two literals stay waiting
 //! (if_expr.rs).
 
@@ -15,6 +16,7 @@ use super::fit::convert;
 use super::operands_pair::as_integer;
 use super::report::{Expected, Shape};
 use super::{Elab, Reported, Site, Val, Want, Work};
+use crate::mixed_types::casts;
 
 impl<'a> Elab<'a, '_> {
     /// The `if`'s two values, synthesized, met in one type.
@@ -66,13 +68,7 @@ impl<'a> Elab<'a, '_> {
         }
         let (xt, yt) = (self.decls.name(&x.ty), self.decls.name(&y.ty));
         let (xs, ys) = (self.text(x.origin), self.text(y.origin));
-        // The narrower value is cast to the wider one's type.
-        let (cast, to) = if scalar_bits(&x.ty) <= scalar_bits(&y.ty) {
-            (cast_text(xs, Shape::of(&x.kind)), yt.as_str())
-        } else {
-            (cast_text(ys, Shape::of(&y.kind)), xt.as_str())
-        };
-        let fix = format!("write a cast in one value, so both are one type: {cast} as {to}");
+        let fix = self.arms_remedy(whole, x, y);
         let expr = self.text(whole);
         let d = self
             .catalog(
@@ -90,6 +86,55 @@ impl<'a> Elab<'a, '_> {
             .with_remedy(fix);
         self.report(d)
     }
+
+    /// The remedy for an `if` whose numeric values `x` and `y` do not
+    /// meet: the `if` written with each value cast as an operator's operand
+    /// would be (mixed_types.rs ▸ casts), marked interpreter-checked where a
+    /// cast may lose (08: a remedy is code the reader can write).
+    fn arms_remedy(&self, whole: Origin, x: &Typed, y: &Typed) -> String {
+        let c = casts(&self.decls.old(&x.ty), &self.decls.old(&y.ty));
+        let side = |e: &Typed, to: Option<&str>| match to {
+            Some(t) => format!(
+                "{} as {t}",
+                cast_text(self.text(e.origin), Shape::of(&e.kind))
+            ),
+            None => self.text(e.origin).to_owned(),
+        };
+        let (xs, ys) = (side(x, c.a.as_deref()), side(y, c.b.as_deref()));
+        match self.rewritten(whole, &[(x.origin, &xs), (y.origin, &ys)]) {
+            Some(written) => format!("write {written}{}", c.note),
+            None => format!("write {xs} and {ys}, so both are one type{}", c.note),
+        }
+    }
+
+    /// The text of `whole` with each origin of `parts`, in source order
+    /// and inside it, replaced by its text; None where one is not.
+    fn rewritten(&self, whole: Origin, parts: &[(Origin, &str)]) -> Option<String> {
+        let src = self.files[whole.file.0 as usize].source();
+        let (start, end) = trimmed(src, whole)?;
+        let mut out = String::new();
+        let mut at = start;
+        for (o, text) in parts {
+            let (s, e) = trimmed(src, *o)?;
+            if o.file != whole.file || s < at || e > end {
+                return None;
+            }
+            out.push_str(&src[at..s]);
+            out.push_str(text);
+            at = e;
+        }
+        out.push_str(&src[at..end]);
+        Some(out)
+    }
+}
+
+/// The byte range of `o`'s text in `src`, its surrounding blanks dropped.
+fn trimmed(src: &str, o: Origin) -> Option<(usize, usize)> {
+    let (s, e) = (o.span.start as usize, o.span.end as usize);
+    let text = src.get(s..e)?;
+    let lead = text.len() - text.trim_start().len();
+    let trail = text.len() - text.trim_end().len();
+    (lead + trail < text.len()).then_some((s + lead, e - trail))
 }
 
 /// The one type values of types `a` and `b` meet in by the operator rows'
@@ -119,13 +164,6 @@ fn into(e: Typed, t: &Type) -> Typed {
         (a, b) if a == b => e,
         (Type::Vel2, Type::V2) => convert(e, Conversion::Vel2ToV2, Type::V2),
         _ => convert(e, Conversion::Widen, t.clone()),
-    }
-}
-
-fn scalar_bits(t: &Type) -> u32 {
-    match t {
-        Type::Scalar(s) => s.bits(),
-        _ => 0,
     }
 }
 

@@ -172,11 +172,11 @@ fn a_local_narrowed_by_its_initializer_keeps_a_kind_nothing_kills() {
     clean("task t(c: Ball) {\n  var b: Ball? = none\n  b = c\n  wait 1\n  b.vx = 1\n}\n");
 }
 
+/// This narrowed by a `match` with a `none =>` arm, which rulings ▸
+/// Sixty-first round 1 refuses; `guard let` is the form now.
 #[test]
-fn a_match_binder_keeps_a_kind_nothing_kills() {
-    clean(
-        "task t(b: Ball?) {\n  match b {\n    none => { return }\n    k => {\n      wait 1\n      b.vx = 1\n    }\n  }\n}\n",
-    );
+fn a_guard_let_keeps_a_kind_nothing_kills() {
+    clean("task t(b: Ball?) {\n  guard let b else { return }\n  wait 1\n  b.vx = 1\n}\n");
 }
 
 /// A protocol-typed reference is killable when any kind conforming to it
@@ -232,14 +232,14 @@ fn full(body: &str) -> Vec<String> {
         .collect()
 }
 
+/// This unwrapped by a `none =>` arm, which rulings ▸ Sixty-first round 1
+/// refuses on any optional; the `if let` that replaces it is judged so.
 #[test]
-fn a_none_arm_on_a_narrowed_local_never_matches() {
+fn an_unwrap_of_a_narrowed_local_always_holds() {
     assert_eq!(
-        full(
-            "proc p(b: Ball?) {\n  if b == none { return }\n  match b {\n    none => { flag = true }\n    k => { k.vx = 1 }\n  }\n}\n"
-        ),
+        full("proc p(b: Ball?) {\n  if b == none { return }\n  if let b { b.vx = 1 }\n}\n"),
         [
-            "D-NEVER-NONE :4:5 b cannot be none here (already checked), so none => never matches | drop the none arm"
+            "D-NEVER-NONE :3:6 b cannot be none here (already checked), so let b always holds | drop let b; b is already known to exist"
         ]
     );
 }
@@ -256,36 +256,38 @@ fn a_none_arm_on_a_reference_never_matches() {
     );
 }
 
+/// Each case unwrapped by a `none =>` arm until rulings ▸ Sixty-first round
+/// 1 refused it; `if let` is the form now, and legal wherever the value may
+/// be none.
 #[test]
-fn a_none_arm_where_the_value_may_be_none_is_legal() {
+fn an_unwrap_where_the_value_may_be_none_is_legal() {
     // Never narrowed.
-    clean(
-        "proc p(b: Ball?) {\n  match b {\n    none => { return }\n    k => { k.vx = 1 }\n  }\n}\n",
-    );
+    clean("proc p(b: Ball?) {\n  if let b { b.vx = 1 }\n}\n");
     // After a wait that can kill it.
     clean(&format!(
-        "{KILLS}task t(b: Ball?) {{\n  if b == none {{ return }}\n  wait 1\n  match b {{\n    none => {{ return }}\n    k => {{ k.vx = 1 }}\n  }}\n}}\n"
+        "{KILLS}task t(b: Ball?) {{\n  if b == none {{ return }}\n  wait 1\n  if let b {{ b.vx = 1 }}\n}}\n"
     ));
     // After an assignment of a value that may be none.
     clean(
-        "fn maybe() -> Ball? {\n  return none\n}\nproc p(c: Ball) {\n  var b: Ball? = c\n  b = maybe()\n  match b {\n    none => { return }\n    k => { k.vx = 1 }\n  }\n}\n",
+        "fn maybe() -> Ball? {\n  return none\n}\nproc p(c: Ball) {\n  var b: Ball? = c\n  b = maybe()\n  if let b { b.vx = 1 }\n}\n",
     );
     // At a loop's top, where the body reassigns.
     clean(
-        "fn maybe() -> Ball? {\n  return none\n}\nproc p(c: Ball) {\n  var b: Ball? = c\n  repeat 3 {\n    match b {\n      none => { flag = true }\n      k => { k.vx = 1 }\n    }\n    b = maybe()\n  }\n}\n",
+        "fn maybe() -> Ball? {\n  return none\n}\nproc p(c: Ball) {\n  var b: Ball? = c\n  repeat 3 {\n    if let b { b.vx = 1 }\n    b = maybe()\n  }\n}\n",
     );
     // Narrowed on one branch only.
     clean(
-        "proc p(b: Ball?) {\n  if flag {\n    if b == none { return }\n  }\n  match b {\n    none => { return }\n    k => { k.vx = 1 }\n  }\n}\n",
+        "proc p(b: Ball?) {\n  if flag {\n    if b == none { return }\n  }\n  if let b { b.vx = 1 }\n}\n",
     );
 }
 
+/// As above: a `none =>` arm until rulings ▸ Sixty-first round 1.
 #[test]
-fn a_none_arm_after_a_wait_that_cannot_kill_never_matches() {
+fn an_unwrap_after_a_wait_that_cannot_kill_always_holds() {
     assert_eq!(
         codes(
-            "task t(b: Ball?) {\n  if b == none { return }\n  wait 1\n  match b {\n    none => { return }\n    k => { k.vx = 1 }\n  }\n}\n"
+            "task t(b: Ball?) {\n  if b == none { return }\n  wait 1\n  if let b { b.vx = 1 }\n}\n"
         ),
-        ["D-NEVER-NONE :5"]
+        ["D-NEVER-NONE :4"]
     );
 }

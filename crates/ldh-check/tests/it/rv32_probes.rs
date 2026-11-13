@@ -4,6 +4,8 @@
 //! asserts the correct behavior and fails today; the rest pin what was
 //! checked and found sound.
 
+use super::shadow::until_cut_over;
+
 fn parse_ok(src: &str) -> ldh_syntax::Parse {
     let parse = ldh_syntax::check("t.ldh", src);
     assert!(parse.errors().is_empty(), "{src}\n{:?}", parse.errors());
@@ -347,8 +349,10 @@ fn signed_count_remedies_check_once_written() {
 /// An `if` of literal values straight into a place is the place's type
 /// where it holds every value, and out of range where it does not: 300 in
 /// a `u8` (SUSPECTED here; it was Unknown, and clean), through `else if`
-/// and beside a value of the place's type. By a constant shift it is no
-/// place's, and stays unchecked (pinned as built).
+/// and beside a value of the place's type. By a constant shift it folds
+/// value by value (part 12 Revision 7; rulings ▸ Fifty-ninth round 4), so
+/// 200 << 2 is 800, which no `u8` holds, as `200 << 2` alone is refused;
+/// today's checker leaves it unchecked until the cut-over.
 #[test]
 fn an_if_of_literals_past_its_place_is_out_of_range() {
     for body in [
@@ -363,10 +367,13 @@ fn an_if_of_literals_past_its_place_is_out_of_range() {
         "  g8 = if ok { 255 } else { 2 }\n",
         "  gs = if ok { -1 } else { 2 }\n",
         "  g8 = if ok { w } else { 0 }\n",
-        "  g8 = (if ok { 200 } else { 2 }) << 2\n",
     ] {
         assert_eq!(codes(&in_proc(body)), Vec::<String>::new(), "{body}");
     }
+    assert_eq!(
+        codes(&in_proc("  g8 = (if ok { 200 } else { 2 }) << 2\n")),
+        until_cut_over(vec![], vec!["D-LITERAL-RANGE :10".to_owned()])
+    );
 }
 
 // ---- const_cycles.rs: a row named whole ----------------------------------------------

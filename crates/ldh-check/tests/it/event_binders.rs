@@ -11,6 +11,8 @@
 
 use ldh_diag::Diagnostic;
 
+use super::shadow::until_cut_over;
+
 fn checked_files(srcs: &[&str]) -> Vec<Diagnostic> {
     let parses: Vec<_> = srcs
         .iter()
@@ -129,15 +131,20 @@ fn a_mismatch_across_files_names_the_type_the_binder_has() {
 fn an_event_never_emitted_with_a_typed_value_leaves_its_binders_unknown() {
     // `K`, emitted with a typed value through the same relay, is typed
     // and its mismatch reported; `N` and `M`, emitted only with a literal,
-    // stay Unknown and draw nothing (review rv17: green with no binder
-    // typed, before `K` was added).
+    // stay Unknown and draw nothing in today's checker (review rv17: green
+    // with no binder typed, before `K` was added). Under the elaborator a
+    // literal-only payload is typed, `u8` here (rulings ▸ Fifty-fourth
+    // round 7; part 12 ▸ Inference that stays), so `let b: bool = u` is
+    // refused too; today's checker keeps it Unknown until the cut-over.
     let src = "var w: u16 = 0\nscene S {\n  on N(v) {\n    emit M(v)\n  }\n  on M(u) {\n    let b: bool = u\n    let c: u8 = u\n  }\n  on J(j) {\n    emit K(j)\n  }\n  on K(k) {\n    let d: bool = k\n  }\n  yield\n}\nproc a() {\n  emit N(3)\n  emit J(w)\n}\n";
     let got = all(src);
-    assert_eq!(got.len(), 1, "{got:#?}");
-    assert!(
-        got[0].starts_with("D-TYPE-MISMATCH: expected bool in local d, found u16 (k)"),
-        "{got:#?}"
-    );
+    let k = "D-TYPE-MISMATCH: expected bool in local d, found u16 (k)";
+    let u = "D-TYPE-MISMATCH: expected bool in local b, found u8 (u)";
+    let want = until_cut_over(vec![k], vec![u, k]);
+    assert_eq!(got.len(), want.len(), "{got:#?}");
+    for (g, w) in got.iter().zip(want) {
+        assert!(g.starts_with(w), "{got:#?}");
+    }
 }
 
 // ---- cost --------------------------------------------------------------------

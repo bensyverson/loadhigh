@@ -121,7 +121,9 @@ fn a_counter_incremented_by_itself_is_typed() {
 /// index, `min`/`max`/`clamp`, a `u16` field, `px` and `fx` arithmetic
 /// with an `i8` or a fixed-point local, a direction flipped to `-1`. Since
 /// the hard line (rulings ▸ Fifty-second round 1 to 3), a local meeting a
-/// number of another type is cast where they meet, as written here.
+/// number of another type is cast where they meet, as written here; an
+/// integer local into a `v2`'s component is cast too (rulings ▸ Fifty-ninth
+/// round 2: no integer goes into `px` implicitly), so `pos += (k as px, 0)`.
 #[test]
 fn idiomatic_literal_locals_check_clean() {
     clean(&with(
@@ -159,7 +161,7 @@ actor A 8x8 {
     pos.x += speed * (dir as fx)
     pos.x += dir as px
     var k = 0
-    pos += (k, 0)
+    pos += (k as px, 0)
     for i in 0..10 {
       n = small[i % 4]
       xp = xp + (i as px)

@@ -136,6 +136,11 @@ pub use sources::{
 pub use std_modules::{StdModule, std_module};
 pub use symbols::{CallableSig, Def, FieldSig, KindSig, Symbols, VariantSig};
 
+/// Whether this build runs in shadow mode (the cargo feature `core-typing`,
+/// shadow.rs), for the suites of other crates, whose expectations of the
+/// checker differ there until the cut-over.
+pub const CORE_TYPING: bool = shadow::ON;
+
 /// The result of checking a program: the typed program and its diagnostics,
 /// in file order, then source order.
 pub struct Checked<'a> {

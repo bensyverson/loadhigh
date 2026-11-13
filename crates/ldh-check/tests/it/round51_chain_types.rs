@@ -108,6 +108,8 @@ fn a_pool_subscript_never_narrows() {
     );
 }
 
+/// The last test was a `match bs[2]` with a `none =>` arm, refused since
+/// rulings ▸ Sixty-first round 1; `!= none` tests it now.
 #[test]
 fn a_pool_subscript_binds_and_tests_as_an_optional() {
     clean(
@@ -119,10 +121,7 @@ fn a_pool_subscript_binds_and_tests_as_an_optional() {
   if let d = bs[1] {
     d.hp = 2
   }
-  match bs[2] {
-    none => { }
-    _ => { }
-  }
+  flag = bs[2] != none
 }
 test t \"one\" {
   expect bs[0] != none
@@ -258,6 +257,9 @@ fn a_chained_value_ordered_or_in_arithmetic_is_refused_once() {
     );
 }
 
+/// A `match b?.hp` with a `none =>` arm stood here until rulings ▸
+/// Sixty-first round 1 refused the arm; a `match` of the chained value
+/// without one is rv31_probes ▸ rv31_the_ruled_consumers_….
 #[test]
 fn the_consumers_of_a_chained_value_are_clean() {
     clean(
@@ -270,10 +272,6 @@ fn the_consumers_of_a_chained_value_are_clean() {
   }
   let m = b?.hp else {
     return
-  }
-  match b?.hp {
-    none => { }
-    _ => { }
   }
   g = b?.hp ?? 0
   if b?.hp == 3 {

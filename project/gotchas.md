@@ -203,3 +203,7 @@ The expression probes (core_lang/elab/debug.rs) print the typed AST, and `Printe
 ## 2026-11-12 — Tests stand an unembedded std module in for an opaque one
 
 Many ldh-check tests write `use std.<m>` and call made-up members (`grid.step(1)`, `use std.grid { place }`) to test what an unknown callee does to the facts or to typing. Embedding that module makes those members real or D-UNKNOWN-NAME, and about eight tests break for no fault of the change (leaf `1Kvtb8` met it embedding `std.grid`, and moved them to `std.topdown`). Before embedding a module, `grep -rn "std.<m>" crates/*/tests` and move the opaque-module tests to a module that stays in `ldh_std::UNEMBEDDED`.
+
+## 2026-11-12 — Another crate's tests cannot `cfg` on ldh-check's shadow mode
+
+`cargo test --workspace --features ldh-check/core-typing` turns the feature on in ldh-check only, so `cfg!(feature = "core-typing")` is false in ldh-interp's or ldh-help's tests even in the shadow run. Read `ldh_check::CORE_TYPING` there (leaf `ZPrzwB`); ldh-check's own tests use `tests/it/shadow.rs` (`CORE_TYPING`, `until_cut_over`). Today's checker cannot run alone in a shadow build (its judge sites are dropped at compile time, `src/shadow.rs`), so a test comparing the elaborator with "today" can only skip the comparison there.

@@ -6,6 +6,8 @@
 
 use ldh_diag::Diagnostic;
 
+use super::shadow::until_cut_over;
+
 fn checked(src: &str) -> Vec<Diagnostic> {
     let parse = ldh_syntax::check("t.ldh", src);
     assert!(parse.errors().is_empty(), "{src}\n{:?}", parse.errors());
@@ -159,12 +161,25 @@ fn a_return_that_fits_or_is_unknown_stays_legal() {
         // return among its places (08).
         "fn f(x: u8) -> u8 {\n  return x * 2\n}\n",
         "table t: R (n) {\n  A: 1\n}\nrecord R { n: u8 }\nfn f() -> t.Index {\n  return 0\n}\n",
-        "fn f() -> v2 {\n  let a: u8 = 1\n  return (a * 16, 8)\n}\n",
+        // An integer component of a `v2` is cast: rulings ▸ Fifty-ninth
+        // round 2, an integer value never goes into `px` implicitly.
+        "fn f() -> v2 {\n  let a: u8 = 1\n  return ((a as px) * 16, 8)\n}\n",
         "proc f() {\n  return\n}\n",
     ];
     for src in ok {
         assert_eq!(all(src), Vec::<String>::new(), "{src}");
     }
+    // Uncast, the `u8` component is refused by that ruling; today's
+    // checker accepts it until the cut-over.
+    let uncast = "fn f() -> v2 {\n  let a: u8 = 1\n  return (a * 16, 8)\n}\n";
+    let codes: Vec<String> = all(uncast)
+        .iter()
+        .map(|d| d.split(':').next().unwrap_or("").to_owned())
+        .collect();
+    assert_eq!(
+        codes,
+        until_cut_over(vec![], vec!["D-TYPE-MISMATCH".to_owned()])
+    );
 }
 
 // ---- the remedy where `as` cannot convert (question 151) ---------------

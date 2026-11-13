@@ -6,6 +6,8 @@
 
 use ldh_diag::{Code, Diagnostic};
 
+use crate::shadow::{CORE_TYPING, until_cut_over};
+
 fn checked(src: &str) -> Vec<Diagnostic> {
     let p = ldh_syntax::check("t.ldh", src);
     assert!(p.errors().is_empty(), "{src}\n{:?}", p.errors());
@@ -97,22 +99,54 @@ fn f2_the_integer_twin_is_caught() {
 
 /// operand_ifs.rs ▸ operand_arms judges the literal against each value but
 /// reports at the value (`n does not fit u8`), and never checks a
-/// fixed-point literal or a comparison's literal there.
+/// fixed-point literal or a comparison's literal there. Rulings ▸
+/// Fifty-fourth round 10 (part 12 Revision 7) moved the fault: an `if`
+/// operand whose values are two types is D-MIXED-TYPES at the `if`, and
+/// today's checker reports the literal until the cut-over.
 #[test]
 fn f3_an_integer_literal_beside_an_if_is_reported_at_the_literal() {
-    assert_literal_range_at("  w = (if c { n } else { w }) + 300", "300");
-    assert_literal_range_at("  w = 300 + (if c { n } else { w })", "300");
+    for body in [
+        "  w = (if c { n } else { w }) + 300",
+        "  w = 300 + (if c { n } else { w })",
+    ] {
+        assert_eq!(
+            spans(body),
+            mixed_if_or_literal("if c { n } else { w }", "300")
+        );
+    }
 }
 
+/// The fault the ruled elaborator reports at the `if` `at_if`, or the one
+/// today's checker reports at the literal `lit`.
+fn mixed_if_or_literal(at_if: &str, lit: &str) -> Vec<(Code, String)> {
+    until_cut_over(
+        vec![(Code::LiteralRange, lit.to_owned())],
+        vec![(Code::MixedTypes, at_if.to_owned())],
+    )
+}
+
+/// `fx` and `px` values meet in `px` (part 12 Revision 7), so the `if` is
+/// a `px` and 200.0 fits it under the elaborator; today's checker judges
+/// the literal against the `fx` value until the cut-over.
 #[test]
 fn f3_a_fixed_literal_beside_an_if_is_range_checked() {
-    assert_literal_range_at("  p = (if c { f } else { p }) + 200.0", "200.0");
+    let body = "  p = (if c { f } else { p }) + 200.0";
+    let want = until_cut_over(vec![(Code::LiteralRange, "200.0".to_owned())], vec![]);
+    assert_eq!(spans(body), want);
 }
 
+/// As the two tests above, beside a comparison.
 #[test]
 fn f3_a_compared_literal_beside_an_if_is_range_checked() {
-    assert_literal_range_at("  if (if c { n } else { w }) < 300 { n = 1 }", "300");
-    assert_literal_range_at("  if (if c { f } else { p }) < 200.0 { n = 1 }", "200.0");
+    assert_eq!(
+        spans("  if (if c { n } else { w }) < 300 { n = 1 }"),
+        mixed_if_or_literal("if c { n } else { w }", "300")
+    );
+    let want = until_cut_over(vec![(Code::LiteralRange, "200.0".to_owned())], vec![]);
+    assert_eq!(
+        spans("  if (if c { f } else { p }) < 200.0 { n = 1 }"),
+        want
+    );
 }
 
 // ---- F4: remedies for an `if` operand that, applied, do not check clean ----
@@ -125,9 +159,36 @@ fn remedy(body: &str) -> String {
 }
 
 /// The remedy casts the other operand to the first refused value's type;
-/// the `if`'s other value still mixes with it.
+/// the `if`'s other value still mixes with it. Under the elaborator the
+/// fault is the `if` itself (rulings ▸ Fifty-fourth round 10), and its
+/// remedy, applied in the `if`'s place, leaves the `if` with no fault of
+/// its own; today's checker remedies the whole operation until the
+/// cut-over.
 #[test]
 fn f4_the_if_operand_remedy_applied_checks_clean() {
+    if CORE_TYPING {
+        for body in [
+            "  w = n + (if c { w } else { k })",
+            "  w = clamp(n, 0, if c { w } else { k })",
+        ] {
+            let at = "if c { w } else { k }";
+            let src = in_proc(body);
+            let ds = checked(&src);
+            assert_eq!(ds.len(), 1, "{src}\n{ds:#?}");
+            assert_eq!(ds[0].code, Code::MixedTypes);
+            let r = ds[0].remedy.clone().unwrap_or_default();
+            let written = r.strip_prefix("write ").unwrap_or(&r);
+            assert!(written.starts_with("if c {"), "{r}");
+            let applied = body.replace(at, written);
+            let src = in_proc(&applied);
+            let spans: Vec<&str> = checked(&src)
+                .iter()
+                .map(|d| &src[d.primary.start..d.primary.end])
+                .collect();
+            assert!(!spans.contains(&written), "{applied}: {spans:?}");
+        }
+        return;
+    }
     let cases = [
         // remedy today: write (n as i16) + (if c { w } else { k })
         ("  w = n + (if c { w } else { k })", "  w = "),
@@ -156,11 +217,19 @@ fn f4_the_if_operand_remedy_applied_checks_clean() {
 
 /// `w += (if c { n } else { k }) as i16` converts a `u16` that an `i16`
 /// may not hold, so the cast is interpreter-checked, as every other
-/// narrowing remedy says.
+/// narrowing remedy says. Under the elaborator the fault is the `if`'s
+/// `u8` and `u16` values (rulings ▸ Fifty-fourth round 10), and its remedy
+/// is the `if` written with the cast that loses nothing (08: a remedy is
+/// code); today's checker remedies the compound assignment until the
+/// cut-over.
 #[test]
 fn f4_a_compound_if_remedy_names_the_narrowing_value() {
     let r = remedy("  w += if c { n } else { k }");
-    assert!(r.contains("interpreter-checked"), "{r}");
+    if CORE_TYPING {
+        assert_eq!(r, "write if c { n as u16 } else { k }");
+    } else {
+        assert!(r.contains("interpreter-checked"), "{r}");
+    }
 }
 
 // ---- F5: two `if` operands, neither with one type ----
@@ -248,13 +317,21 @@ fn sound_no_false_refusals() {
         "  n = min(n, if c { 255 } else { 0 })",
         "  f = f + 127.99609375\n  f = f + -128.0\n  p = p + 32767.99609375",
         "  if f < -128.0 { n = 1 }",
-        "  f = f + 127.998",
         "  k += (n as u16) * 2\n  vel *= p as fx",
         "  var q = 1.5\n  q += 0.5\n  f = q",
         "  var q = 0\n  q += 300\n  k = q",
     ] {
         assert_clean(body);
     }
+    // An inexact literal is W-INEXACT-LITERAL wherever it meets its type,
+    // an operand too (part 12: `fit` owns it): a warning, no refusal.
+    // Today's checker is silent on it until the cut-over.
+    let want = until_cut_over(vec![], vec![Code::InexactLiteral]);
+    let codes: Vec<Code> = checked(&in_proc("  f = f + 127.998"))
+        .iter()
+        .map(|d| d.code)
+        .collect();
+    assert_eq!(codes, want);
 }
 
 #[test]

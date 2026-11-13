@@ -5,6 +5,8 @@
 
 use ldh_diag::{Code, Diagnostic};
 
+use crate::shadow::until_cut_over;
+
 fn checked(src: &str) -> Vec<Diagnostic> {
     let p = ldh_syntax::check("t.ldh", src);
     assert!(p.errors().is_empty(), "{src}\n{:?}", p.errors());
@@ -236,18 +238,28 @@ fn every_suggestion_applied_checks_clean() {
     for body in bodies {
         let src = format!("{DECLS}var q: v2 = (0, 0)\nproc go() {{\n{body}}}\n");
         let ds = checked(&src);
-        assert_eq!(ds.len(), 1, "{src}\n{ds:#?}");
-        let s = &ds[0].suggestions;
-        assert_eq!(s.len(), 1, "{src}\n{ds:#?}");
-        assert!(ds[0].fixes.is_empty());
-        let e = &s[0];
-        assert_eq!(&src[e.span.start..e.span.end], e.old);
-        let applied = format!(
-            "{}{}{}",
-            &src[..e.span.start],
-            e.replacement,
-            &src[e.span.end..]
-        );
+        // An `if` straight into a place has the place's type pushed into
+        // each value (part 12 ▸ Typing, An `if` expression; rulings ▸
+        // Fifty-fourth round 10), so each `f` is its own report under the
+        // elaborator; today's checker reports the `if` once until the
+        // cut-over.
+        let arms = body.contains(" else { f }");
+        let want = if arms { until_cut_over(1, 2) } else { 1 };
+        assert_eq!(ds.len(), want, "{src}\n{ds:#?}");
+        let mut edits = Vec::new();
+        for d in &ds {
+            assert_eq!(d.suggestions.len(), 1, "{src}\n{ds:#?}");
+            assert!(d.fixes.is_empty());
+            let e = &d.suggestions[0];
+            assert_eq!(&src[e.span.start..e.span.end], e.old);
+            edits.push(e);
+        }
+        // Applied from the last, so each span still holds.
+        edits.sort_by_key(|e| std::cmp::Reverse(e.span.start));
+        let mut applied = src.clone();
+        for e in edits {
+            applied.replace_range(e.span.start..e.span.end, &e.replacement);
+        }
         assert_clean(&applied);
     }
 }

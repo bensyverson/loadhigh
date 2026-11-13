@@ -4,11 +4,13 @@
 //! code as reviewed (named `rv46_red_…`, or `rv46_suspected_…` where it
 //! rested on a reading no ruling settled); leaf 0kQEMl fixed each and kept
 //! it as a regression test under its name without the prefix. `rv46_ok_…`
-//! probes record what was checked and found sound.
+//! probes record what was checked and found sound. The comparisons with
+//! today's checker run without the `core-typing` feature only (see `today`).
 
 use ldh_check::core_lang::debug::{Probe, ProbeWant, probe, probe_body};
 
 use super::core_elab_members::DECLS;
+use super::shadow::CORE_TYPING;
 
 const MORE: &str = "proc bump8(inout x: u8) { x += 1 }
 fn id8(n: u8) -> u8 { return n }
@@ -42,24 +44,48 @@ fn body(line: &str) -> Probe {
 }
 
 /// Today's checker: each diagnostic as `CODE [text] message | remedy`, as
-/// the probe prints them (no fixes).
-fn today(line: &str) -> Vec<String> {
+/// the probe prints them (no fixes). None in shadow mode
+/// (tests/it/shadow.rs): there `ldh_check::check` takes every judge-owned
+/// diagnostic from the elaborator, so it is no oracle for the elaborator's
+/// probe, and today's checker cannot run alone in that build (its judge
+/// sites are dropped at compile time, src/shadow.rs). Each comparison holds
+/// without the feature.
+fn today(line: &str) -> Option<Vec<String>> {
+    if CORE_TYPING {
+        return None;
+    }
     let s = src(line);
     let p = ldh_syntax::check("t.ldh", &s);
-    ldh_check::check(&[p])
-        .diagnostics
-        .iter()
-        .filter(|d| !d.code.name().starts_with("L-"))
-        .map(|d| {
-            format!(
-                "{} [{}] {} | {}",
-                d.code.name(),
-                s[d.primary.start..d.primary.end].trim(),
-                d.message,
-                d.remedy.as_deref().unwrap_or("")
-            )
-        })
-        .collect()
+    let all = ldh_check::check(&[p]).diagnostics;
+    let shown = all.iter().filter(|d| !d.code.name().starts_with("L-"));
+    Some(
+        shown
+            .map(|d| {
+                format!(
+                    "{} [{}] {} | {}",
+                    d.code.name(),
+                    s[d.primary.start..d.primary.end].trim(),
+                    d.message,
+                    d.remedy.as_deref().unwrap_or("")
+                )
+            })
+            .collect(),
+    )
+}
+
+/// Asserts `new` is what today's checker gives for `line`, where it runs
+/// alone (see [`today`]).
+fn as_today(new: &[String], line: &str) {
+    if let Some(old) = today(line) {
+        assert_eq!(new, old, "{line}");
+    }
+}
+
+/// Asserts today's checker is clean on `line`, where it runs alone.
+fn clean_today(line: &str) {
+    if let Some(old) = today(line) {
+        assert!(old.is_empty(), "{line}: {old:?}");
+    }
 }
 
 fn codes(p: &Probe) -> Vec<String> {
@@ -88,10 +114,12 @@ fn chain(n: usize, v: &str) -> String {
 fn rv46_ring_pop_in_an_expression_through_a_read_only_parameter() {
     let line = "proc probe(r: ring<u8, 4>) { take(r.pop() ?? 0) }";
     let old = today(line);
-    assert!(
-        old.iter().any(|d| d.starts_with("D-PARAM-READONLY")),
-        "{old:?}"
-    );
+    if let Some(old) = &old {
+        assert!(
+            old.iter().any(|d| d.starts_with("D-PARAM-READONLY")),
+            "{old:?}"
+        );
+    }
     let p = body(line);
     assert!(
         codes(&p).contains(&"D-PARAM-READONLY".to_owned()),
@@ -126,7 +154,7 @@ fn rv46_write_through_an_optional_reference_is_no_unknown_name() {
 fn rv46_inout_argument_through_a_chain_worded_as_today() {
     let line = "proc probe() { bump8(&wk?.hp) }";
     let p = body(line);
-    assert_eq!(p.diags, today(line));
+    as_today(&p.diags, line);
 }
 
 // ---- constructions
@@ -137,11 +165,6 @@ fn rv46_inout_argument_through_a_chain_worded_as_today() {
 #[test]
 fn rv46_array_rule_length_is_checked() {
     let line = "var probe: u8[4] = [for i in 0..3: 0]";
-    let old = today(line);
-    assert!(
-        old.iter().any(|d| d.starts_with("D-TYPE-MISMATCH")),
-        "{old:?}"
-    );
     let p = into("u8[4]", "[for i in 0..3: 0]");
     assert_eq!(
         codes(&p),
@@ -150,7 +173,7 @@ fn rv46_array_rule_length_is_checked() {
         p.diags,
         p.expr
     );
-    assert_eq!(p.diags, old);
+    as_today(&p.diags, line);
 }
 
 /// constructs.rs ▸ list: `[]` against a `ring<T, N>` is not an array
@@ -160,7 +183,7 @@ fn rv46_array_rule_length_is_checked() {
 #[test]
 fn rv46_an_empty_ring_initializer_is_clean() {
     let line = "var probe: ring<u8, 4> = []";
-    assert!(today(line).is_empty(), "{:?}", today(line));
+    clean_today(line);
     let p = into("ring<u8, 4>", "[]");
     assert!(p.diags.is_empty(), "{:?}", p.diags);
 }
@@ -172,7 +195,7 @@ fn rv46_an_empty_ring_initializer_is_clean() {
 fn rv46_an_unannotated_array_of_literals_is_typed() {
     for v in ["[1, 2]", "[LIM, 1]"] {
         let line = format!("let probe = {v}");
-        assert!(today(&line).is_empty(), "{:?}", today(&line));
+        clean_today(&line);
         let p = elab(&line, ProbeWant::Settled);
         assert!(p.diags.is_empty(), "{v}: {:?}", p.diags);
     }
@@ -187,9 +210,9 @@ fn rv46_an_unannotated_array_of_literals_is_typed() {
 #[test]
 fn rv46_an_integer_literal_cast_to_fx_is_judged_against_fx() {
     let line = "var probe: fx = 200 as fx";
-    let old = today(line);
     let p = into("fx", "200 as fx");
-    assert_eq!(p.diags, old, "new {}", p.expr);
+    assert_eq!(codes(&p), ["D-LITERAL-RANGE"], "new {}", p.expr);
+    as_today(&p.diags, line);
 }
 
 /// casts.rs ▸ cast, the `Val::Pending` arm: an `if` of literals is fitted
@@ -198,7 +221,7 @@ fn rv46_an_integer_literal_cast_to_fx_is_judged_against_fx() {
 #[test]
 fn rv46_a_wrapping_cast_of_an_if_of_literals_wraps() {
     let line = "var probe: u8 = (if ok { 1 } else { 300 }) as! u8";
-    assert!(today(line).is_empty(), "{:?}", today(line));
+    clean_today(line);
     let p = into("u8", "(if ok { 1 } else { 300 }) as! u8");
     assert!(p.diags.is_empty(), "{:?}", p.diags);
 }
@@ -212,10 +235,10 @@ fn rv46_a_wrapping_cast_of_an_if_of_literals_wraps() {
 #[test]
 fn rv46_a_checked_cast_of_an_if_of_literals_is_refused_value_by_value() {
     for (ty, arm, alone) in [("u8", "300", "300 as u8"), ("fx", "200", "200 as fx")] {
-        let want: Vec<String> = today(&format!("var probe: {ty} = {alone}"));
-        assert_eq!(want.len(), 1, "{want:?}");
+        let line = format!("var probe: {ty} = {alone}");
         let p = into(ty, &format!("(if ok {{ 1 }} else {{ {arm} }}) as {ty}"));
-        assert_eq!(p.diags, want, "{ty}: {}", p.expr);
+        assert_eq!(codes(&p), ["D-LITERAL-RANGE"], "{ty}: {}", p.expr);
+        as_today(&p.diags, &line);
     }
 }
 
@@ -232,7 +255,7 @@ fn rv46_rand_into_an_index_or_fx_place_is_no_type_mismatch() {
         "proc probe() { ix = rand(0, 3) }",
         "proc probe() { f = rand(1, 2) }",
     ] {
-        assert!(today(line).is_empty(), "{line}: {:?}", today(line));
+        clean_today(line);
     }
     for (ty, v) in [("foes.Index", "rand(0, 3)"), ("fx", "rand(1, 2)")] {
         let p = into(ty, v);
@@ -251,7 +274,7 @@ fn rv46_rand_into_an_index_or_fx_place_is_no_type_mismatch() {
 fn rv46_min_literal_range_worded_as_today() {
     let line = "var probe: u8 = min(b, 300)";
     let p = into("u8", "min(b, 300)");
-    assert_eq!(p.diags, today(line));
+    as_today(&p.diags, line);
 }
 
 /// calls.rs ▸ ring_call: "in argument of q.push"; today "in q.push".
@@ -259,7 +282,7 @@ fn rv46_min_literal_range_worded_as_today() {
 fn rv46_push_literal_range_worded_as_today() {
     let line = "proc probe() { q.push(300) }";
     let p = body(line);
-    assert_eq!(p.diags, today(line));
+    as_today(&p.diags, line);
 }
 
 /// place.rs ▸ binding_written: a ring method statement through a
@@ -269,7 +292,7 @@ fn rv46_push_literal_range_worded_as_today() {
 fn rv46_ring_method_param_readonly_worded_as_today() {
     let line = "proc probe(r: ring<u8, 4>) { r.push(1) }";
     let p = body(line);
-    assert_eq!(p.diags, today(line));
+    as_today(&p.diags, line);
 }
 
 // ---- members
@@ -280,7 +303,7 @@ fn rv46_ring_method_param_readonly_worded_as_today() {
 fn rv46_not_single_kind_spans_the_kind_as_today() {
     let line = "var probe: u8 = Runner.speed";
     let p = into("u8", "Runner.speed");
-    assert_eq!(p.diags, today(line));
+    as_today(&p.diags, line);
 }
 
 // ---- an `if` of literals folded value by value (operands_pending.rs)
@@ -449,8 +472,7 @@ fn rv46_ok_places_match_today() {
         "fn probe() { let a: u8[2] = [1, 2]\n a[0] = 1 }",
     ] {
         let p = body(line);
-        let old = today(line);
-        assert_eq!(p.diags, old, "{line}");
+        as_today(&p.diags, line);
         assert!(p.defects.is_empty(), "{line}: {:?}", p.defects);
     }
     assert_eq!(body("proc probe(w: Walker) { w.hp = 1 }").expr, "?0.hp: u8");
@@ -482,7 +504,7 @@ fn rv46_ok_values_match_today() {
     ] {
         let line = format!("var probe: {ty} = {v}");
         let p = into(ty, v);
-        assert_eq!(p.diags, today(&line), "{line}");
+        as_today(&p.diags, &line);
         assert!(p.defects.is_empty(), "{line}: {:?}", p.defects);
     }
     for (ty, v, expr) in [

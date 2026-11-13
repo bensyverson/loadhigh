@@ -219,13 +219,15 @@ fn pin_an_if_expression_narrows_its_then_value() {
 /// ruled, leaf `U2NIKF`). Before the ruling the last access was read as
 /// checked, and this test, `pin_alive_a_handler_guard_and_match_are_read_as_checked`,
 /// was clean.
+/// The last case was a `match c` whose `none =>` arm fell through; rulings
+/// ▸ Sixty-first round 1 refuses that arm, so it is an `if let` now.
 #[test]
-fn alive_a_handler_binding_and_a_match_that_falls_through() {
+fn alive_a_handler_binding_and_an_unwrap_that_falls_through() {
     assert_eq!(
         all(&with(
-            "actor Seeker 8x8 {\n  target: Ball? = none\n  every frame {\n    let t = target\n    if let u = t { u.vx = 1 }\n  }\n}\nproc p(b: Ball?, c: Ball?) {\n  if b.alive { b.vx = 1 }\n  match c {\n    none => { }\n    k => { k.vx = 1 }\n  }\n  c.vx = 2\n}\n",
+            "actor Seeker 8x8 {\n  target: Ball? = none\n  every frame {\n    let t = target\n    if let u = t { u.vx = 1 }\n  }\n}\nproc p(b: Ball?, c: Ball?) {\n  if b.alive { b.vx = 1 }\n  if let c { c.vx = 1 }\n  c.vx = 2\n}\n",
         )),
-        vec![refused("22:3", "c", "its type is Ball?", "c?.vx = 2")]
+        vec![refused("19:3", "c", "its type is Ball?", "c?.vx = 2")]
     );
 }
 

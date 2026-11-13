@@ -4,6 +4,8 @@
 
 use ldh_diag::Diagnostic;
 
+use super::shadow::until_cut_over;
+
 fn checked(src: &str) -> Vec<Diagnostic> {
     let p = ldh_syntax::check("t.ldh", src);
     assert!(p.errors().is_empty(), "{src}\n{:?}", p.errors());
@@ -335,12 +337,25 @@ fn a_none_arm_on_a_number_is_never_none_and_says_why() {
     );
 }
 
+/// This test was `a_none_arm_on_an_optional_stays_legal`. Rulings ▸
+/// Sixty-first round 1 (03 Revision 104) refuses a `none =>` arm on any
+/// optional: optionals keep one way to unwrap, `if let` and its kin.
+/// Today's checker accepts it until the cut-over; the elaborator's `match`
+/// typing refuses it at the pattern.
 #[test]
-fn a_none_arm_on_an_optional_stays_legal() {
-    clean("proc q(d: Dir?) {\n  match d {\n    none => { }\n    _ => { }\n  }\n}\n");
-    clean(&format!(
+fn a_none_arm_on_an_optional_is_refused() {
+    let dir = "proc q(d: Dir?) {\n  match d {\n    none => { }\n    _ => { }\n  }\n}\n";
+    let ball = format!(
         "{BALL}proc q(b: Ball?) {{\n  match b {{\n    none => {{ }}\n    _ => {{ }}\n  }}\n}}\n"
-    ));
+    );
+    assert_eq!(
+        codes(dir),
+        until_cut_over(vec![], vec!["D-TYPE-MISMATCH :3".to_owned()])
+    );
+    assert_eq!(
+        codes(&ball),
+        until_cut_over(vec![], vec!["D-TYPE-MISMATCH :6".to_owned()])
+    );
 }
 
 // ---- F9: the row-literal remedy keeps the comparison ---------------------------------

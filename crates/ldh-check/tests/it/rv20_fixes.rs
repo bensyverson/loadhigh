@@ -3,6 +3,8 @@
 
 use ldh_diag::{Code, Diagnostic};
 
+use super::shadow::until_cut_over;
+
 fn checked(src: &str) -> Vec<Diagnostic> {
     let p = ldh_syntax::check("t.ldh", src);
     assert!(p.errors().is_empty(), "{src}\n{:?}", p.errors());
@@ -83,11 +85,24 @@ fn pin_a_later_literal_beyond_i8_joins_the_i8_too() {
 }
 
 /// A second typed assignment joins every value given before it: `0`, the
-/// `i8` and then the `u8` need an `i16`.
+/// `i8` and then the `u8` need an `i16`. A literal-only local has one type
+/// at every use (part 12 ▸ Inference that stays), so a use before `d = n`
+/// widens it is D-ANNOTATION-NEEDED at the declaration, and the elaborator
+/// reads `d` as that one fault after it (rulings ▸ Fifty-eighth round: one
+/// fault, one error); today's checker types each use as it goes until the
+/// cut-over.
 #[test]
 fn a_second_typed_assignment_joins_the_first() {
     let src = in_proc("  var d = 0\n  d = s\n  let b: bool = d\n  d = n\n  let c: bool = d\n");
-    assert_eq!(found(&src), ["i8 (d) :9", "i16 (d) :11"]);
+    let want = until_cut_over(vec!["i8 (d) :9", "i16 (d) :11"], vec![]);
+    assert_eq!(found(&src), want);
+    assert!(
+        all(&src)
+            .iter()
+            .any(|d| d.starts_with("D-ANNOTATION-NEEDED: the type of d")),
+        "{:?}",
+        all(&src)
+    );
 }
 
 /// The same type twice changes nothing.
@@ -510,9 +525,16 @@ fn pin_counters_stepped_by_themselves_check_clean() {
 }
 
 /// Anything else the value reads is no step: `k = k + n` stays as any
-/// typed assignment is (untyped until the walk reaches it).
+/// typed assignment is (untyped until the walk reaches it, in today's
+/// checker). Under the elaborator a literal-only local has one type at
+/// every use (part 12 ▸ Inference that stays), `u8` here, and is never a
+/// silent Unknown (rulings ▸ Fifty-eighth round), so `let b: bool = k` is
+/// refused; today's checker stays silent until the cut-over.
 #[test]
 fn pin_a_value_reading_another_name_is_no_step() {
     let src = in_proc("  var k = 0\n  let b: bool = k\n  k = k + n\n");
-    assert_eq!(found(&src), Vec::<String>::new());
+    assert_eq!(
+        found(&src),
+        until_cut_over(vec![], vec!["u8 (k) :8".to_owned()])
+    );
 }

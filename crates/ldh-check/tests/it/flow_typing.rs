@@ -402,11 +402,12 @@ fn a_global_var_of_an_optional_type_is_judged() {
 
 // ---- (8) a match arm's binder -----------------------------------------------
 
+/// A `none =>` arm is refused (rulings ▸ Sixty-first round 1; 03 Revision
+/// 104): this test narrowed by `match b { none => { return } k => … }`, and
+/// `guard let` is the one way to write it now.
 #[test]
-fn a_binder_after_a_none_arm_is_the_reference() {
-    clean(
-        "proc p(b: Ball?) {\n  match b {\n    none => { return }\n    k => { k.vx = 1 }\n  }\n  b.vx = 1\n}\n",
-    );
+fn a_binder_after_a_guard_let_is_the_reference() {
+    clean("proc p(b: Ball?) {\n  guard let b else { return }\n  b.vx = 1\n}\n");
 }
 
 #[test]
@@ -417,13 +418,15 @@ fn a_binder_with_no_none_arm_before_it_may_be_none() {
     );
 }
 
+/// Written with a `none =>` arm that fell through until rulings ▸
+/// Sixty-first round 1 refused the arm; `if let … else` is its form now.
 #[test]
-fn after_a_match_whose_none_arm_falls_through_the_name_is_unnarrowed() {
+fn after_an_if_let_whose_else_falls_through_the_name_is_unnarrowed() {
     assert_eq!(
         unchecked(
-            "proc p(b: Ball?) {\n  match b {\n    none => { flag = true }\n    k => { k.vx = 1 }\n  }\n  b.vx = 1\n}\n"
+            "proc p(b: Ball?) {\n  if let b { b.vx = 1 } else { flag = true }\n  b.vx = 1\n}\n"
         ),
-        [":6 b"]
+        [":3 b"]
     );
 }
 

@@ -6,6 +6,8 @@
 
 use ldh_diag::Diagnostic;
 
+use super::shadow::until_cut_over;
+
 fn checked(src: &str) -> Vec<Diagnostic> {
     let parse = ldh_syntax::check("t.ldh", src);
     assert!(parse.errors().is_empty(), "{src}\n{:?}", parse.errors());
@@ -324,8 +326,11 @@ fn a_top_level_let_in_an_emit_has_one_type_in_both_passes() {
     for (decl, binder) in [
         ("let K: u16 = 5", "u16"),
         ("let K: Mood = .calm", "Mood"),
-        ("let K = w0", "u8"),
-        ("let K = Mood.calm", "u8"),
+        // `K` is a `u16`, or a `Mood`, by its value (03 ▸ Inference;
+        // rulings ▸ Fifty-sixth round 2); today's checker gives each `u8`
+        // until the cut-over.
+        ("let K = w0", until_cut_over("u8", "u16")),
+        ("let K = Mood.calm", until_cut_over("u8", "Mood")),
     ] {
         let src = format!(
             "enum Mood {{ calm, angry }}\nlet w0: u16 = 1\n{decl}\nvar p: u8 = 0\nproc a() {{\n  emit E(K)\n  emit E(p)\n}}\nscene S {{\n  on E(e) {{\n    let z: bool = e\n  }}\n  yield\n}}\n"
