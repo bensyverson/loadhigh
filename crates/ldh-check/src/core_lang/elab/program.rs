@@ -323,6 +323,9 @@ impl<'a> Elab<'a, '_> {
         let Some(id) = self.decls.globals.id(name) else {
             return Ok(());
         };
+        if let (false, Some(e)) = (var, init) {
+            self.constant_overflow(name, e.origin);
+        }
         let declared = if annotated {
             self.decls.global(name).map(|(_, t)| t)
         } else {
@@ -362,6 +365,34 @@ impl<'a> Elab<'a, '_> {
             };
         }
         Ok(())
+    }
+
+    /// D-LITERAL-RANGE at `init`, top-level `let` `name`'s initializer,
+    /// where an integer `+`, `-`, `*` or `/` const_values.rs folds there
+    /// does not fit its type (question 401, built as (a) provisionally, as
+    /// today's checker does: the run would stop at its first read). Not a
+    /// judge's refusal, so the value is still elaborated and typed.
+    fn constant_overflow(&mut self, name: &str, init: ldh_ir::ast::Origin) {
+        let Some(t) = self.decls.overflows.get(name).copied() else {
+            return;
+        };
+        let (ty, max) = (t.to_string(), t.max().to_string());
+        let place = format!("let {name}");
+        let d = self
+            .catalog(
+                ldh_diag::Code::LiteralRange,
+                init,
+                &[
+                    ("value", self.text(init)),
+                    ("ty", &ty),
+                    ("max", &max),
+                    ("place", &place),
+                ],
+            )
+            .with_remedy(format!(
+                "use smaller values, or cast the operands to a wider type than {ty} first"
+            ));
+        self.report(d);
     }
 
     /// An actor or a scene: its fields' defaults, a scene's settings, its

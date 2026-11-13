@@ -100,6 +100,7 @@ fn module(
         callables: main.callables.within(prefix),
         constants: Default::default(),
         zeros: Default::default(),
+        overflows: Default::default(),
         members: Default::default(),
         map_sets: Default::default(),
         pool_params: Default::default(),

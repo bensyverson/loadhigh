@@ -93,6 +93,10 @@ pub(crate) struct Decls<'a, 's> {
     /// a constant zero divisor (rulings ▸ Fiftieth round 8). Empty until
     /// [`Decls::with_constants`].
     pub zeros: std::collections::HashSet<&'a str>,
+    /// Each top-level `let` whose folded value overflowed, with the type
+    /// its fold overflowed in (question 401, provisional (a)). Empty until
+    /// [`Decls::with_constants`].
+    pub overflows: HashMap<&'a str, IntTy>,
     /// Each sprite's frames and each tileset's kinds, by name in
     /// declaration order (asset_members.rs). Empty until
     /// [`Decls::with_assets`].
@@ -114,6 +118,7 @@ impl<'a, 's> Decls<'a, 's> {
         let folded = crate::const_values::index(files);
         self.constants = folded.typed_integers().collect();
         self.zeros = folded.zeros().collect();
+        self.overflows = folded.overflows().collect();
         self
     }
 
@@ -154,6 +159,7 @@ impl<'a, 's> Decls<'a, 's> {
             callables: Ids::new(syms.callables.keys().copied()),
             constants: HashMap::new(),
             zeros: std::collections::HashSet::new(),
+            overflows: HashMap::new(),
             members: HashMap::new(),
             map_sets: HashMap::new(),
             pool_params: HashMap::new(),

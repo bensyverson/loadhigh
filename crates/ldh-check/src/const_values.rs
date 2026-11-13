@@ -119,6 +119,10 @@ struct Maps<'a> {
     /// (04 §6, Revision 94; `i64::MAX` past `px`), a folded one's whole
     /// value ×256.
     fixed_nums: HashMap<&'a str, i64>,
+    /// Each top-level `let` whose folded value overflowed (question 401),
+    /// with the integer type its fold overflowed in: the elaborator's
+    /// D-LITERAL-RANGE at the `let`, as `constant_overflow` is today's.
+    overflows: HashMap<&'a str, IntTy>,
 }
 
 impl<'a> ConstValues<'a> {
@@ -141,6 +145,12 @@ impl<'a> ConstValues<'a> {
             .iter()
             .filter(|(_, v)| v.v == 0)
             .map(|(name, _)| *name)
+    }
+
+    /// Each top-level `let` whose folded value overflows an integer `+`,
+    /// `-`, `*` or `/`'s type, with that type (question 401, provisional).
+    pub(crate) fn overflows(&self) -> impl Iterator<Item = (&'a str, IntTy)> + '_ {
+        self.maps.overflows.iter().map(|(name, t)| (*name, *t))
     }
 }
 
@@ -389,6 +399,7 @@ pub(crate) fn index(files: &[Parse]) -> ConstValues<'_> {
         }
     }
     let mut values: HashMap<&str, Value> = HashMap::new();
+    let mut overflows: HashMap<&str, IntTy> = HashMap::new();
     let mut started: std::collections::HashSet<&str> = std::collections::HashSet::new();
     for root in order {
         if !started.insert(root) {
@@ -405,10 +416,27 @@ pub(crate) fn index(files: &[Parse]) -> ConstValues<'_> {
             }
             let name = top.0;
             stack.pop();
-            let v = {
+            let (v, over) = {
                 let look = |r: NameRef<'_>| r.name().and_then(|w| values.get(w.text).copied());
-                let_value(lets[name], types.get(name).copied(), &look)
+                let v = let_value(lets[name], types.get(name).copied(), &look);
+                // The type the fold overflowed in, not the `let`'s: `A + 100`
+                // in a `u16` `let` overflows `u8` (review rv32 F2).
+                let over = match v
+                    .filter(|v| v.overflow)
+                    .and_then(|_| fold(lets[name], &look, 0))
+                {
+                    Some(Value {
+                        ty: Some(t),
+                        overflow: true,
+                        ..
+                    }) => Some(t),
+                    _ => None,
+                };
+                (v, over)
             };
+            if let Some(t) = over {
+                overflows.insert(name, t);
+            }
             // A value that overflowed is reported at its `let` (question
             // 401) and is no constant: its uses judge nothing by it, so one
             // cause draws one diagnostic.
@@ -443,6 +471,7 @@ pub(crate) fn index(files: &[Parse]) -> ConstValues<'_> {
             literal,
             fixed,
             fixed_nums,
+            overflows,
         }),
     }
 }
