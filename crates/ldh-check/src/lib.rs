@@ -262,12 +262,7 @@ fn core_typing(
     if !shadow::ON && !old_clean {
         return (None, diagnostics);
     }
-    let e = core_lang::elaborate(
-        program.files,
-        &program.symbols,
-        &program.event_types,
-        old_clean,
-    );
+    let e = core_lang::elaborate(program.files, &program.symbols, old_clean);
     if shadow::ON {
         diagnostics.extend(e.diags.into_iter().filter(|d| shadow::judge_owned(d.code)));
     }

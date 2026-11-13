@@ -191,3 +191,7 @@ In ldh-check, `Checker::member_type` knows a `Kind`, a `Protocol`, a record and 
 ## 2026-11-12 — ldh-interp's stores rely on `to_scalar` wrapping a literal
 
 `crates/ldh-interp/src/value.rs` ▸ `to_scalar` wraps an integer literal into the type, and stores depend on it: `z = ~0` with a `u8` `z` stores the literal -1 as 255, and a literal shifted exactly (`(200) << 2`) is stored wrapped where the checker accepts it (rv32, rv33). Making `to_scalar` range-check broke six probes (leaf `yNevpO`); a literal *operand* beside a typed partner, or a compound assignment's, goes through `literal_operand`, which stops on a literal its type cannot hold instead.
+
+## 2026-11-12 — Worktree builds fill the disk
+
+Each agent's worktree gets its own `target/` (1 to 5 GB after a full test build; stm64's reached 5.0 GB with the `core-typing` feature build beside the default one), and the main checkout's `target/debug` had grown to 19 GB (14 GB of stale `deps`, 4.6 GB `incremental`). With two agents building, the volume reached 162 MB free and review rv47 lost every probe run to ENOSPC, which reads as a cargo exit with no output. After integrating an agent, delete its worktree's `target/` with the worktree; check `df -h /Users/ben` before dispatching builders; `target/debug/incremental` is safe to delete (one slower rebuild).

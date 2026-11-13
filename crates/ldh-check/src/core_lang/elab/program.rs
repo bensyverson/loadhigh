@@ -5,20 +5,17 @@
 //! program only when nothing was refused: no diagnostic of error severity,
 //! from the elaborator or the stages before it, and no checker defect.
 
-use std::collections::HashMap;
-
 use ldh_diag::{Diagnostic, Severity};
 use ldh_ir::ast::{
-    Body, CallableDecl, CallableKind, GlobalDecl, Handler as IrHandler, KindId, Local, Mutability,
-    Owner, Param as IrParam, Pass, Program, SceneId, TestDecl, Type,
+    Body, CallableDecl, CallableKind, GlobalDecl, Handler as IrHandler, Local, Mutability, Owner,
+    Program, TestDecl, Type,
 };
 use ldh_syntax::Parse;
 use ldh_syntax::ast::ItemKind;
 
 use super::super::stmt::{Item, ItemBody, Param};
-use super::{Decls, Elab, Frame, Output, Reported, Site, Want};
+use super::{Decls, Elab, Output, Reported, Site, Want};
 use crate::symbols::Symbols;
-use crate::ty::Ty;
 
 /// What elaborating a program gives: the typed AST when nothing was
 /// refused, and what the elaborator wrote.
@@ -27,20 +24,14 @@ pub(crate) struct Elaborated {
     pub out: Output,
     /// The desugarer's and the resolver's diagnostics.
     pub earlier: Vec<Diagnostic>,
-    /// Whether the program needs part 12 ▸ Inference that stays.
-    pub inference: bool,
     /// The resolver's disagreements with the desugarer (resolve/drift.rs).
     pub drift: Vec<String>,
 }
 
-/// Elaborates `files`, whose events carry `events`' payload types
-/// (event_types.rs); `old_clean` says today's checker accepted them.
-pub(crate) fn elaborate(
-    files: &[Parse],
-    symbols: &Symbols<'_>,
-    events: &HashMap<String, Vec<Ty>>,
-    old_clean: bool,
-) -> Elaborated {
+/// Elaborates `files`, each event's payload types inferred from its
+/// `emit`s first (infer_events.rs); `old_clean` says today's checker
+/// accepted them.
+pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, old_clean: bool) -> Elaborated {
     let (core, mut earlier) = super::super::desugar(files, symbols);
     let resolved = super::super::resolve::resolve(files, symbols, &core);
     earlier.extend(resolved.diags.iter().cloned());
@@ -48,21 +39,10 @@ pub(crate) fn elaborate(
     let decls = Decls::new(symbols).with_constants(files);
     let mut elab = Elab::new(files, &decls, &names);
     elab.old_clean = old_clean;
-    let mut events = events.clone();
-    for name in super::program_decls::handler_events(&core) {
-        events.entry(name).or_default();
-    }
-    let events = &events;
-    elab.events = events.clone();
-    let mut names: Vec<&String> = events.keys().collect();
-    names.sort();
-    elab.event_ids = names
-        .into_iter()
-        .enumerate()
-        .map(|(i, n)| (n.clone(), i as u32))
-        .collect();
+    elab.core = Some(&core);
     elab.event_lines = super::program_decls::event_lines(files);
-    let mut prog = super::program_decls::skeleton(&decls, &core, events);
+    elab.infer_events();
+    let mut prog = super::program_decls::skeleton(&decls, &core, &elab.events);
     let mut failed = !resolved.drift.is_empty();
     for (fi, items) in core.files.iter().enumerate() {
         for item in items {
@@ -95,7 +75,6 @@ pub(crate) fn elaborate(
         program: (!failed).then_some(prog),
         out: elab.out,
         earlier,
-        inference: elab.inference,
         drift: resolved.drift.clone(),
     }
 }
@@ -103,19 +82,7 @@ pub(crate) fn elaborate(
 impl<'a> Elab<'a, '_> {
     /// Elaborates item `item` of file `file` into `prog`.
     fn item(&mut self, file: u32, item: &Item<'a>, prog: &mut Program) -> Result<(), Reported> {
-        let start = item.origin.span.start;
-        self.frame = Frame {
-            file,
-            item_start: start,
-            next_slot: self
-                .names
-                .item_slots
-                .get(&(file, start))
-                .copied()
-                .unwrap_or(0),
-            ..Frame::default()
-        };
-        self.too_deep_reported = false;
+        self.enter_item(file, item);
         let name = item.name.map_or("", |n| n.text);
         match &item.body {
             ItemBody::Callable { params, body, .. } => {
@@ -130,13 +97,8 @@ impl<'a> Elab<'a, '_> {
                 script,
             } => self.owner(item, name, fields, handlers, script, prog),
             ItemBody::Test { scene, script } => {
-                self.label = format!("test {name}");
-                let scene = scene
-                    .and_then(|s| self.decls.scenes.id(s.text))
-                    .map(SceneId);
-                self.frame.owner = scene.map(Owner::Scene);
-                self.frame.region = super::Region::Test;
-                let block = self.block(script);
+                let scene = self.test_frame(name, *scene);
+                let block = self.body_block(script);
                 prog.tests.push(TestDecl {
                     name: name.to_owned(),
                     origin: item.origin,
@@ -197,7 +159,7 @@ impl<'a> Elab<'a, '_> {
 
     /// Starts a body whose resolver slots are counted under (file, `start`):
     /// no local of the body before it is in its frame.
-    fn new_body(&mut self, start: u32) {
+    pub(super) fn new_body(&mut self, start: u32) {
         let key = (self.frame.file, start);
         self.frame.next_slot = self.names.item_slots.get(&key).copied().unwrap_or(0);
         self.frame.decl_locals.clear();
@@ -286,33 +248,8 @@ impl<'a> Elab<'a, '_> {
             return Ok(());
         };
         let defaults = self.defaults(params, "parameter");
-        let mut decl_params = Vec::new();
-        for (i, p) in params.iter().enumerate() {
-            let pname = p.name.map_or("", |n| n.text);
-            let ty = sig.params.get(i).and_then(|s| self.decls.ty(&s.ty));
-            let Some(ty) = ty else {
-                return Err(self.defect(p.origin, format!("a parameter with no type: {pname}")));
-            };
-            self.frame.params.push(ty.clone());
-            self.frame.param_names.push((pname.to_owned(), p.inout));
-            decl_params.push(IrParam {
-                name: pname.to_owned(),
-                origin: p.origin,
-                ty,
-                pass: if p.inout { Pass::Inout } else { Pass::Value },
-                default: None,
-            });
-        }
-        let returns = match &sig.ret {
-            Ty::Unit => Some(Type::Unit),
-            t => self.decls.ty(t),
-        };
-        let Some(returns) = returns else {
-            return Err(self.defect(item.origin, format!("no result type for {name}")));
-        };
-        self.frame.callable = name.to_owned();
-        self.frame.returns = Some(returns.clone());
-        let block = body.map(|b| self.block(b)).transpose();
+        let (mut decl_params, returns) = self.callable_frame(item, name, params, sig)?;
+        let block = body.map(|b| self.body_block(b)).transpose();
         for (p, d) in decl_params.iter_mut().zip(defaults?) {
             p.default = d;
         }
@@ -400,13 +337,9 @@ impl<'a> Elab<'a, '_> {
         prog: &mut Program,
     ) -> Result<(), Reported> {
         let actor = item.kind == ItemKind::Actor;
-        let owner = if actor {
-            self.decls.kinds.id(name).map(|k| Owner::Kind(KindId(k)))
-        } else {
-            self.decls.scenes.id(name).map(|s| Owner::Scene(SceneId(s)))
+        let Some(owner) = self.owner_frame(item, name) else {
+            return Ok(());
         };
-        let Some(owner) = owner else { return Ok(()) };
-        self.frame.owner = Some(owner);
         let base = format!("{} {name}", if actor { "actor" } else { "scene" });
         self.label = base.clone();
         let defaults = self.defaults(fields, "field");
@@ -433,7 +366,7 @@ impl<'a> Elab<'a, '_> {
         }
         self.label = base;
         self.new_body(item.origin.span.start);
-        let block = self.block(script);
+        let block = self.body_block(script);
         let defaults = defaults?;
         if let Some(why) = failed {
             return Err(why);

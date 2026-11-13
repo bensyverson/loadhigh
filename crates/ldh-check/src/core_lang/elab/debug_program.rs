@@ -1,6 +1,5 @@
 //! The elaborator's whole-program test hook: a program elaborated as the
-//! checker does it (program.rs), with today's checker's event payload
-//! types and its verdict, printed.
+//! checker does it (program.rs), with today's checker's verdict, printed.
 
 use ldh_ir::ast::Printer;
 use ldh_syntax::Parse;
@@ -20,9 +19,6 @@ pub struct ProgramProbe {
     pub earlier: Vec<String>,
     /// Whether today's checker gave no error.
     pub old_clean: bool,
-    /// Whether the program needs part 12 ▸ Inference that stays (a
-    /// literal-only local, an untyped event payload).
-    pub inference: bool,
 }
 
 /// Elaborates `files` whole.
@@ -31,14 +27,7 @@ pub fn elaborated(files: &[Parse]) -> ProgramProbe {
     // Under shadow mode the checker's list holds the elaborator's judge
     // diagnostics too; today's checker's verdict leaves them out.
     let own = if crate::shadow::ON {
-        elaborate(
-            files,
-            &checked.program.symbols,
-            &checked.program.event_types,
-            true,
-        )
-        .out
-        .diags
+        elaborate(files, &checked.program.symbols, true).out.diags
     } else {
         Vec::new()
     };
@@ -46,12 +35,7 @@ pub fn elaborated(files: &[Parse]) -> ProgramProbe {
         .diagnostics
         .iter()
         .any(|d| d.severity == ldh_diag::Severity::Error && !own.contains(d));
-    let e = elaborate(
-        files,
-        &checked.program.symbols,
-        &checked.program.event_types,
-        old_clean,
-    );
+    let e = elaborate(files, &checked.program.symbols, old_clean);
     let text = |file: u32, s: ldh_ir::ast::Span| {
         files[file as usize].source()[s.start as usize..s.end as usize]
             .trim()
@@ -78,6 +62,5 @@ pub fn elaborated(files: &[Parse]) -> ProgramProbe {
             .chain(e.drift.iter().map(|d| format!("drift: {d}")))
             .collect(),
         old_clean,
-        inference: e.inference,
     }
 }

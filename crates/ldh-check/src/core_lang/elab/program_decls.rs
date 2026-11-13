@@ -57,7 +57,7 @@ pub(super) fn event_lines(files: &[Parse]) -> HashMap<String, u32> {
 pub(super) fn skeleton(
     decls: &Decls<'_, '_>,
     core: &Core<'_>,
-    events: &HashMap<String, Vec<Ty>>,
+    events: &HashMap<String, Vec<Option<Type>>>,
 ) -> Program {
     let origins: HashMap<&str, Origin> = core
         .files
@@ -227,7 +227,10 @@ pub(super) fn skeleton(
         .map(|n| EventDecl {
             name: n.clone(),
             origin: hidden(),
-            payload: events[n].iter().map(typed).collect(),
+            payload: events[n]
+                .iter()
+                .map(|t| t.clone().unwrap_or(Type::Unit))
+                .collect(),
         })
         .collect();
     let mut rngs: Vec<&str> = decls

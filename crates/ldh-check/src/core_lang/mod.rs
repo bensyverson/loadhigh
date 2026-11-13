@@ -27,15 +27,14 @@ pub(crate) struct Elaborated {
     pub diags: Vec<ldh_diag::Diagnostic>,
 }
 
-/// Elaborates `files` (design part 12): today's checker's event payload
-/// types until the inference leaf, and whether it accepted the program.
+/// Elaborates `files` (design part 12), given whether today's checker
+/// accepted the program.
 pub(crate) fn elaborate(
     files: &[ldh_syntax::Parse],
     symbols: &crate::symbols::Symbols<'_>,
-    events: &std::collections::HashMap<String, Vec<crate::ty::Ty>>,
     old_clean: bool,
 ) -> Elaborated {
-    let e = elab::program::elaborate(files, symbols, events, old_clean);
+    let e = elab::program::elaborate(files, symbols, old_clean);
     Elaborated {
         program: e.program,
         diags: e.out.diags,

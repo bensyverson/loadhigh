@@ -80,6 +80,9 @@ impl<'a> Elab<'a, '_> {
                 if let Some(why) = self.lent_through_chain(place, callee, written) {
                     return Err(why);
                 }
+                if self.frame.literal.probing {
+                    self.probe_ref(place, &ty, callee);
+                }
                 let place = self.place(place, Access::Write)?;
                 if place.ty != ty {
                     return Err(self.inout_mismatch(&ty, &place, &p.name, callee));

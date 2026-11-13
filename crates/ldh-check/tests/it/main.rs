@@ -18,6 +18,7 @@ mod core_elab_rv44;
 mod core_elab_rv45;
 mod core_elab_stmts;
 mod core_elab_wants;
+mod core_infer;
 mod core_probes;
 mod core_resolve;
 mod core_resolve_oracle;

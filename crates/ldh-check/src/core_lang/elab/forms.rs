@@ -400,8 +400,10 @@ impl<'a> Elab<'a, '_> {
         args: &[Arg<'a>],
     ) -> Result<SK, Reported> {
         let event = event.ok_or_else(parser)?;
+        if self.capture_emit(at, event.text, args) {
+            return Err(Reported::issued());
+        }
         let id = self.event_id(event.text);
-        self.note_untyped_event(event.text);
         let payload = self.event_payload(event.text);
         let line = self.event_lines.get(event.text).copied().unwrap_or(0);
         let mut values = Vec::new();
@@ -411,7 +413,11 @@ impl<'a> Elab<'a, '_> {
                 failed = Some(parser());
                 continue;
             };
-            let r = match payload.as_ref().and_then(|p| p.get(i)) {
+            let r = match payload
+                .as_ref()
+                .and_then(|p| p.get(i))
+                .and_then(Option::as_ref)
+            {
                 Some(t) => {
                     let site = Site::emit(event.text, i + 1, line);
                     self.checked(e, Want::Exactly(t.clone(), site))
@@ -466,20 +472,5 @@ impl<'a> Elab<'a, '_> {
             return self.declared_call(c, n, Def::Task);
         }
         self.call(c, &Want::Nothing)
-    }
-
-    /// Event `name`'s payload types (part 12 ▸ Inference that stays): today
-    /// event_types.rs's, until the inference leaf builds its own.
-    pub(super) fn event_payload(&self, name: &str) -> Option<Vec<Type>> {
-        let tys = self.events.get(name)?;
-        let typed: Option<Vec<Type>> = tys.iter().map(|t| self.decls.ty(t)).collect();
-        typed
-    }
-
-    /// Notes an event whose payload today's checker leaves untyped.
-    pub(super) fn note_untyped_event(&mut self, name: &str) {
-        if self.event_payload(name).is_none() {
-            self.inference = true;
-        }
     }
 }

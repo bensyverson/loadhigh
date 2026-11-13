@@ -1,8 +1,7 @@
 //! The elaborator over whole programs (design part 12 ▸ The typed AST):
-//! every corpus program today's checker accepts, and that needs neither a
-//! literal-only local nor an untyped event payload (part 12 ▸ Inference
-//! that stays, the inference leaf's), yields a typed AST, with no
-//! diagnostic and no checker defect (leaf VCYufn's criterion), but for the
+//! every corpus program today's checker accepts yields a typed AST, with
+//! no diagnostic and no checker defect (leaf VCYufn's criterion, and leaf
+//! KVxl2Z's gVG once the two inferences that stay were built), but for the
 //! programs [`KNOWN`] lists.
 
 use std::path::Path;
@@ -42,12 +41,20 @@ fn corpus() -> Vec<(String, String)> {
     .collect()
 }
 
-/// The programs that do not yield a typed AST yet, each with a reason it
-/// gives, none of them a statement or declaration form of leaf VCYufn's:
+/// The programs that do not yield a typed AST yet, by the end of their
+/// path, each with a reason it gives, none of them a statement or
+/// declaration form of leaf VCYufn's nor an inference of leaf KVxl2Z's:
 /// expression forms and members the expression leaves left as defects
 /// (part 12 Revision 6), types ldh-ir cannot say, and two differences to
 /// classify. A ratchet: a program that starts yielding one must leave it.
 const KNOWN: &[(&str, &str)] = &[
+    // Programs that needed an inference, and now stop at other defects.
+    ("blocks.ldh", "the name shapes"),
+    ("s4/pong.ldh", "the built-in shown with these arguments"),
+    ("round3-battle.ldh", "the name spells"),
+    ("round3-blocks.ldh", "a std module's member"),
+    ("rpg.ldh", "the name classes"),
+    ("topdown.ldh", "a std module's member"),
     ("plat.ldh", "a std module's member"),
     ("platformer.ldh", "a std module's member"),
     ("raster.ldh", "a std module's member"),
@@ -89,17 +96,31 @@ const KNOWN: &[(&str, &str)] = &[
 ];
 
 #[test]
-fn every_clean_corpus_program_without_inference_yields_a_typed_ast() {
+fn every_clean_corpus_program_yields_a_typed_ast() {
     let mut failures = Vec::new();
     let mut known_failing = Vec::new();
     let mut typed = 0;
+    let mut refused_by_judges: Vec<String> = Vec::new();
     for (path, src) in corpus() {
         let parse = ldh_syntax::check(&path, &src);
         if !parse.errors().is_empty() {
             continue;
         }
-        let p = elaborated(&[parse]);
-        if !p.old_clean || p.inference {
+        // "Checks clean" is `ldh check`'s verdict: under shadow mode that
+        // includes the judges' diagnostics, which the probe's `old_clean`
+        // leaves out.
+        let parses = [parse];
+        let refused = ldh_check::check(&parses)
+            .diagnostics
+            .iter()
+            .any(|d| d.severity == ldh_diag::Severity::Error);
+        let p = elaborated(&parses);
+        if refused && p.old_clean {
+            // Refused by a judge alone (shadow mode): not clean, so a
+            // known program here is neither typed nor failing.
+            refused_by_judges.push(path.clone());
+        }
+        if !p.old_clean || refused {
             continue;
         }
         if p.program.is_some() {
@@ -107,6 +128,7 @@ fn every_clean_corpus_program_without_inference_yields_a_typed_ast() {
             continue;
         }
         let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
+        let known = KNOWN.iter().find(|(n, _)| path.ends_with(&format!("/{n}")));
         let why: Vec<String> = p
             .defects
             .iter()
@@ -114,9 +136,9 @@ fn every_clean_corpus_program_without_inference_yields_a_typed_ast() {
             .chain(&p.earlier)
             .cloned()
             .collect();
-        match KNOWN.iter().find(|(n, _)| *n == name) {
-            Some((_, reason)) if why.iter().any(|w| w.contains(reason)) => {
-                known_failing.push(name);
+        match known {
+            Some((n, reason)) if why.iter().any(|w| w.contains(reason)) => {
+                known_failing.push((*n).to_owned());
             }
             _ => failures.push(format!("{name}: {why:?}")),
         }
@@ -125,6 +147,11 @@ fn every_clean_corpus_program_without_inference_yields_a_typed_ast() {
         .iter()
         .map(|(n, _)| *n)
         .filter(|n| !known_failing.iter().any(|k| k == n))
+        .filter(|n| {
+            !refused_by_judges
+                .iter()
+                .any(|p| p.ends_with(&format!("/{n}")))
+        })
         .collect();
     assert!(
         failures.is_empty() && fixed.is_empty(),

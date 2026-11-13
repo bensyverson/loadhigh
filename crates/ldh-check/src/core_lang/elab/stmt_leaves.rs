@@ -118,7 +118,7 @@ pub(super) fn literal_only(e: &Expr<'_>) -> bool {
     true
 }
 /// Whether call `c` is the built-in `rand`.
-fn is_rand(c: &super::super::tree::Call<'_>) -> bool {
+pub(super) fn is_rand(c: &super::super::tree::Call<'_>) -> bool {
     use super::super::tree::{Callee, ExprKind as K, PlaceBase};
     match &c.callee {
         Callee::Expr(e) => matches!(e.kind, K::Name("rand") | K::Builtin("rand")),

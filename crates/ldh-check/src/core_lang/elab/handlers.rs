@@ -28,7 +28,7 @@ impl<'a> Elab<'a, '_> {
             .body
             .as_ref()
             .ok_or_else(parser)
-            .and_then(|b| self.block(b));
+            .and_then(|b| self.body_block(b));
         Ok((h.origin, trigger?, when?, body?))
     }
 
@@ -95,11 +95,11 @@ impl<'a> Elab<'a, '_> {
                     }
                     return Err(self.defect(at, format!("an event with no payload types: {event}")));
                 };
-                self.note_untyped_event(event);
                 let payload = self.event_payload(event);
                 let mut binders = Vec::new();
                 for (i, b) in words.iter().skip(2).enumerate() {
-                    let Some(ty) = payload.as_ref().and_then(|p| p.get(i)).cloned() else {
+                    let Some(ty) = payload.as_ref().and_then(|p| p.get(i)).cloned().flatten()
+                    else {
                         return Err(
                             self.defect(at, format!("an event binder with no type: {}", b.text))
                         );

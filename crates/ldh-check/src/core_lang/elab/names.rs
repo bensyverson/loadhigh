@@ -23,6 +23,11 @@ impl<'a> Elab<'a, '_> {
             return self.unresolved(text, origin);
         };
         self.resolved(origin, res);
+        if self.frame.literal.probing {
+            self.note_literal_read(res);
+        } else if let Some(why) = self.literal_poisoned(res) {
+            return Val::unknown(origin, why);
+        }
         if let Some((slot, ty)) = self.narrowed_as(res) {
             return Val::Typed(Typed {
                 ty,

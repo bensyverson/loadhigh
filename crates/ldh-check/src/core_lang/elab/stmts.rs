@@ -206,9 +206,6 @@ impl<'a> Elab<'a, '_> {
     /// chain's optional value is refused, since only a chain may carry
     /// one (D-OPTIONAL-RESULT, chain_misuse.rs ▸ stored_untyped).
     pub(super) fn untyped_value(&mut self, e: &Expr<'a>, name: &str) -> Result<Typed, Reported> {
-        if super::stmt_leaves::literal_only(e) {
-            self.inference = true;
-        }
         let v = self.synth(e);
         let v = self.typed(v)?;
         if super::members::in_chain(e)
@@ -248,7 +245,14 @@ impl<'a> Elab<'a, '_> {
                     Err(why)
                 }
             },
-            (None, Some(v)) => self.untyped_value(v, name),
+            (None, Some(v)) => match self.literal_binder(pattern) {
+                Some((slot, t, name_at)) => {
+                    let keyword = if mutable { "var" } else { "let" };
+                    self.literal_local_report(slot, name, keyword, name_at, v.origin, &t);
+                    self.checked(v, Want::Exactly(t, Site::named("local", name, at.span)))
+                }
+                None => self.untyped_value(v, name),
+            },
             (_, None) => Err(self.defect(at, "a local with no value".to_owned())),
         }?;
         let binder = self.bind_one(pattern, value.ty.clone(), mutability)?;
@@ -302,8 +306,24 @@ impl<'a> Elab<'a, '_> {
         Ok(SK::Destructure { bindings })
     }
 
+    /// The slot, found type and name of `p` when it binds a literal-only
+    /// local (infer_locals.rs).
+    fn literal_binder(
+        &self,
+        p: &Pattern<'a>,
+    ) -> Option<(super::super::resolve::Slot, Type, Origin)> {
+        let PatternKind::Name(id) = &p.kind else {
+            return None;
+        };
+        let slot = self.binder_slot(*id)?;
+        Some((slot, self.literal_local(slot)?, self.token_origin(id.span)))
+    }
+
     #[inline(never)]
     fn assign(&mut self, at: Origin, place: &Place<'a>, value: &Expr<'a>) -> Result<SK, Reported> {
+        if self.frame.literal.probing && self.probe_write(at, place, value) {
+            return Err(Reported::issued());
+        }
         let p = match self.place(place, Access::Write) {
             Ok(p) => p,
             Err(why) => {

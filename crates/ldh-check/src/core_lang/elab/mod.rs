@@ -24,6 +24,7 @@
 
 mod array_rule;
 mod binders;
+mod bodies;
 mod builtin_calls;
 mod builtin_names;
 mod call_args;
@@ -45,6 +46,9 @@ mod flow;
 mod forms;
 mod handlers;
 mod if_expr;
+mod infer_events;
+mod infer_locals;
+mod infer_writes;
 mod literal;
 mod members;
 mod names;
@@ -69,6 +73,7 @@ mod stmt_leaves;
 mod stmts;
 #[cfg(test)]
 mod tests;
+mod walk;
 mod want;
 mod work;
 
@@ -146,6 +151,8 @@ pub(crate) struct Frame {
     /// [`Names::temps`].
     pub file: u32,
     pub item_start: u32,
+    /// The body's literal-only locals (infer_locals.rs).
+    pub literal: infer_locals::LiteralLocals,
 }
 
 /// Where an expression's body stands, as the built-ins that are legal
@@ -200,17 +207,19 @@ pub(crate) struct Elab<'a, 's> {
     /// judge's (a pattern's shape) is then a defect of the elaborator, else
     /// today's checker reported it (patterns.rs ▸ elsewhere).
     pub old_clean: bool,
-    /// Each event's payload types, by name (event_types.rs, until the
-    /// inference leaf), and the line of the `emit` that fixed them.
-    pub events: HashMap<String, Vec<Ty>>,
+    /// The program's Core, which the event inference reads bodies from
+    /// (infer_events.rs); None in the expression probes.
+    pub core: Option<&'s super::stmt::Program<'a>>,
+    /// Each event's payload types, by name, per value (infer_events.rs:
+    /// None where no `emit` types the value), and the line of the `emit`
+    /// that fixed them.
+    pub events: HashMap<String, Vec<Option<Type>>>,
     pub event_lines: HashMap<String, u32>,
     /// Each event's id: events in name order.
     pub event_ids: HashMap<String, u32>,
-    /// Whether the program has a literal-only local or an event whose
-    /// payload today's checker leaves untyped: part 12 ▸ Inference that
-    /// stays, which the inference leaf builds; until then such a local is
-    /// given its literal's default type.
-    pub inference: bool,
+    /// While the event payloads are being inferred, what the inference has
+    /// so far (infer_events.rs).
+    pub inferring: Option<Box<infer_events::Inferring>>,
     pub out: Output,
 }
 
@@ -227,10 +236,11 @@ impl<'a, 's> Elab<'a, 's> {
             shift_place: None,
             it_pools: Vec::new(),
             old_clean: true,
+            core: None,
             events: HashMap::new(),
             event_lines: HashMap::new(),
             event_ids: HashMap::new(),
-            inference: false,
+            inferring: None,
             out: Output::default(),
         }
     }
@@ -350,8 +360,11 @@ impl<'a, 's> Elab<'a, 's> {
     }
 
     /// Records a checker defect at `origin`.
+    /// A quiet pass drops it: the loud pass meets the same construct.
     pub fn defect(&mut self, origin: Origin, what: String) -> Reported {
-        self.out.defects.push(Defect { origin, what });
+        if !self.quiet {
+            self.out.defects.push(Defect { origin, what });
+        }
         Reported::issued()
     }
 
