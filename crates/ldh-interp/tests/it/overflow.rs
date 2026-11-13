@@ -2,7 +2,8 @@
 //! question 384; 04 §6 ▸ Rounding): an integer `+`, `-` or `*` whose exact
 //! result its type does not hold stops the run, naming the operator, the
 //! operands and the value the ROM keeps; unary `-` and `/` at a signed
-//! minimum stop the same way (question 400, provisional). `+% -% *%` and
+//! minimum stop the same way (question 400), and so does fixed point's
+//! `+ - * /` (question 399 (a)). `+% -% *%` and
 //! their compound forms wrap, and `x op= e` is exactly `x = x op e`.
 
 use ldh_interp::{DebugCheck, OverflowOp, RunError};
@@ -137,13 +138,52 @@ fn a_literal_only_local_stepping_below_0_stops() {
     assert_eq!(after("  var k = 0\n  k = k -% 1\n  c = k", "c"), 255);
 }
 
-/// A vector's components overflow as scalars of their type do; `px` is
-/// fixed point, unchecked until question 399 is ruled, so it wraps.
+/// Fixed point overflows as an integer does (question 399 (a), rulings ▸
+/// Seventy-third round 11): `+`, `-`, `*`, `/` and their compound forms
+/// stop, naming the raw values in 256ths; `+%` wraps on purpose.
 #[test]
-fn fixed_point_wraps_unchecked() {
-    let r = outcome("  var p: px = 32767.0\n  p = p + 1.0\n  c = (p < 0.0) as u8");
-    let r = r.unwrap_or_else(|e| panic!("expected no stop, got {e:?}"));
-    assert_eq!(r.last().expect("a record").vars["c"], 1);
+fn fixed_point_overflow_stops() {
+    assert_eq!(
+        fired("  var p: px = 32767.0\n  p = p + 1.0"),
+        overflow(OverflowOp::Add, Scalar::Px, 8388352, 256, -8388608)
+    );
+    assert_eq!(
+        fired("  var f: fx = 127.0\n  f += 1.0"),
+        overflow(OverflowOp::Add, Scalar::Fx, 32512, 256, -32768)
+    );
+    assert_eq!(
+        fired("  var f: fx = -128.0\n  f = f - 1.0"),
+        overflow(OverflowOp::Sub, Scalar::Fx, -32768, 256, 32512)
+    );
+    assert_eq!(
+        fired("  var f: fx = 64.0\n  f = f * 2.0"),
+        overflow(OverflowOp::Mul, Scalar::Fx, 16384, 512, -32768)
+    );
+    assert_eq!(
+        fired("  var f: fx = 100.0\n  f = f / 0.5"),
+        overflow(OverflowOp::Div, Scalar::Fx, 25600, 128, -14336)
+    );
+}
+
+/// A vector's components overflow as scalars of their type do.
+#[test]
+fn a_vector_component_overflows_as_its_scalar() {
+    assert_eq!(
+        fired("  var p: v2 = (32767.0, 0.0)\n  p = p + (1.0, 0.0)"),
+        overflow(OverflowOp::Add, Scalar::Px, 8388352, 256, -8388608)
+    );
+}
+
+/// `+%` on fixed point is the wrap meant on purpose.
+#[test]
+fn fixed_point_wraps_with_the_wrapping_operators() {
+    assert_eq!(
+        after(
+            "  var p: px = 32767.0\n  p = p +% 1.0\n  c = (p < 0.0) as u8",
+            "c"
+        ),
+        1
+    );
 }
 
 /// `min`, `max` and `clamp` take one type (rule 6) and never overflow.

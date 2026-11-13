@@ -1,11 +1,11 @@
 //! A trail: a handler's or a main script's resumable state, its frames of
-//! statements still to run, its locals, and what it waits for (04 ▸ 3, 04 ▸
-//! 4).
+//! typed statements still to run (design part 12 ▸ The typed AST), its
+//! locals, and what it waits for (04 ▸ 3, 04 ▸ 4).
 
 use std::fmt;
 
 use ldh_ir::Button;
-use ldh_syntax::ast::{Block, Expr, Stmt};
+use ldh_ir::ast::{Expr, LocalSlot, ParamIx, Stmt};
 use ldh_tables::Scalar;
 
 use crate::value::Val;
@@ -47,7 +47,7 @@ pub enum Wait<'a> {
         since: u32,
     },
     /// `wait until c`, tested at the trail's turn.
-    Until(Expr<'a>),
+    Until(&'a Expr),
     /// A `race` or `par` whose branches wait: the frame on top of the
     /// trail holds each branch's own wait.
     Branches,
@@ -68,49 +68,48 @@ pub enum ForOver {
     Array,
 }
 
+/// A block of typed statements.
+pub type Stmts<'a> = &'a [Stmt];
+
 /// One level of a trail's control stack.
 pub enum Frame<'a> {
     /// A block's statements; `env_len` is the locals' length on entry,
     /// restored on exit.
     Block {
-        stmts: Vec<Stmt<'a>>,
+        stmts: Stmts<'a>,
         next: usize,
         env_len: usize,
     },
-    /// `loop`: re-enters its body each time the body ends.
-    Loop {
-        body: Block<'a>,
-    },
-    /// `while c max N`: `count` iterations since entry, or since the last
-    /// wait in a script or task (04 ▸ 4).
+    /// `while c max N` (and `loop`, `while true`): `count` iterations
+    /// since entry, or since the last wait in a script or task (04 ▸ 4).
     While {
-        cond: Expr<'a>,
+        cond: &'a Expr,
         max: Option<u32>,
         count: u32,
-        body: Block<'a>,
+        body: Stmts<'a>,
     },
     Repeat {
         left: i64,
-        body: Block<'a>,
+        body: Stmts<'a>,
     },
     /// `for x in …`: the values, from loop entry, still to visit.
     For {
-        binder: &'a str,
+        binder: Key,
         items: Vec<Val>,
         over: ForOver,
         next: usize,
-        body: Block<'a>,
+        body: Stmts<'a>,
         env_len: usize,
     },
     /// `for i in a..b`: the values still to visit, `next` up to `end`
     /// exclusive, counted rather than listed; `ty` is the binder's type,
     /// the bounds' one type in the typed AST.
     Range {
-        binder: &'a str,
+        binder: Key,
         next: i64,
         end: i64,
         ty: Scalar,
-        body: Block<'a>,
+        body: Stmts<'a>,
         env_len: usize,
     },
     /// `race` (`all` false) or `par` (`all` true): the branches, the
@@ -120,7 +119,7 @@ pub enum Frame<'a> {
     Race {
         branches: Vec<Branch<'a>>,
         all: bool,
-        finally: Option<Block<'a>>,
+        finally: Option<Stmts<'a>>,
         started: bool,
         prefix: usize,
     },
@@ -130,14 +129,14 @@ pub enum Frame<'a> {
     /// A `suspend others` not yet issued (Wait::Issue): its body runs
     /// once it issues.
     Issue {
-        body: Block<'a>,
+        body: Stmts<'a>,
     },
 }
 
 impl<'a> Frame<'a> {
-    pub fn block(body: Block<'a>, env_len: usize) -> Self {
+    pub fn block(stmts: Stmts<'a>, env_len: usize) -> Self {
         Frame::Block {
-            stmts: body.stmts().collect(),
+            stmts,
             next: 0,
             env_len,
         }
@@ -146,11 +145,7 @@ impl<'a> Frame<'a> {
     pub fn is_loop(&self) -> bool {
         matches!(
             self,
-            Frame::Loop { .. }
-                | Frame::While { .. }
-                | Frame::Repeat { .. }
-                | Frame::For { .. }
-                | Frame::Range { .. }
+            Frame::While { .. } | Frame::Repeat { .. } | Frame::For { .. } | Frame::Range { .. }
         )
     }
 }
@@ -160,51 +155,54 @@ impl<'a> Frame<'a> {
 /// done.
 pub struct Branch<'a> {
     pub frames: Vec<Frame<'a>>,
-    pub locals: Vec<(&'a str, Val)>,
+    pub locals: Vec<(Key, Val)>,
     pub wait: Option<Wait<'a>>,
     pub done: bool,
 }
 
-/// Locals and parameters, innermost last. A call's frame starts at a base
-/// index: names below it belong to the caller.
-#[derive(Default)]
-pub struct Env<'a> {
-    pub slots: Vec<(&'a str, Val)>,
+/// What a local or parameter is bound by: the typed AST's slot of its
+/// body (hidden locals included), or its callable's parameter index.
+/// Every binder has a slot of its own, so a slot needs no shadowing rule.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    Local(LocalSlot),
+    Param(ParamIx),
 }
 
-impl<'a> Env<'a> {
-    /// The index of `name` at or above `base`, innermost first.
-    pub fn find(&self, name: &str, base: usize) -> Option<usize> {
+/// Locals and parameters, innermost last. A call's frame starts at a base
+/// index: keys below it belong to the caller.
+#[derive(Default)]
+pub struct Env {
+    pub slots: Vec<(Key, Val)>,
+}
+
+impl Env {
+    /// The index of `key` at or above `base`, innermost first.
+    pub fn find(&self, key: Key, base: usize) -> Option<usize> {
         (base..self.slots.len())
             .rev()
-            .find(|&i| self.slots[i].0 == name)
+            .find(|&i| self.slots[i].0 == key)
     }
 
-    pub fn push(&mut self, name: &'a str, v: Val) {
-        self.slots.push((name, v));
+    pub fn push(&mut self, key: Key, v: Val) {
+        self.slots.push((key, v));
     }
 }
 
 /// A trail's whole state.
 pub struct Trail<'a> {
-    pub file: usize,
     pub frames: Vec<Frame<'a>>,
-    pub env: Env<'a>,
+    pub env: Env,
     /// None until the trail first runs, and while it runs.
     pub wait: Option<Wait<'a>>,
 }
 
 impl<'a> Trail<'a> {
     /// A trail that will run `stmts` with `locals` bound.
-    pub fn new(file: usize, stmts: Vec<Stmt<'a>>, locals: Vec<(&'a str, Val)>) -> Self {
+    pub fn new(stmts: Stmts<'a>, locals: Vec<(Key, Val)>) -> Self {
         let env_len = locals.len();
         Trail {
-            file,
-            frames: vec![Frame::Block {
-                stmts,
-                next: 0,
-                env_len,
-            }],
+            frames: vec![Frame::block(stmts, env_len)],
             env: Env { slots: locals },
             wait: None,
         }

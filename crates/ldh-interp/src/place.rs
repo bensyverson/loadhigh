@@ -1,10 +1,8 @@
 //! Places: what an assignment writes and an `inout` argument aliases, from
-//! a written place through the checker's resolution of its base.
+//! a typed place, its base a resolved name (design part 12 ▸ The typed
+//! AST).
 
-use ldh_check::{Def, Resolution};
-use ldh_syntax::ast::{Place, PlaceSeg};
-
-use crate::error::{DebugCheck, OPTIONAL_CHAIN, R, Unsupported};
+use crate::error::{DebugCheck, R, Unsupported};
 use crate::exec::Exec;
 use crate::memory::OwnerId;
 use crate::trail::Env;
@@ -60,13 +58,9 @@ impl<'a> Exec<'_, 'a> {
         Ok(Root::Field(r.into(), i))
     }
 
-    /// The single actor of kind `kind` (`Paddle.pos`), if one is reserved
-    /// or live.
-    pub fn single(&self, kind: &str, at: &str) -> R<ActorRef> {
-        let k = self
-            .model
-            .kind(kind)
-            .ok_or_else(|| Unsupported::new("a kind", at))?;
+    /// The single actor of kind `k` (`Paddle.pos`), if one is reserved or
+    /// live.
+    pub fn single(&self, k: usize) -> R<ActorRef> {
         let g = self
             .model
             .group(k, None)
@@ -77,105 +71,12 @@ impl<'a> Exec<'_, 'a> {
         }
     }
 
-    /// The root a bare name resolves to, through the checker's resolution
-    /// `res`; None for a name that is not a stored place.
-    pub fn name_root(
-        &self,
-        name: &str,
-        res: Option<&Resolution>,
-        env: &Env<'a>,
-        base: usize,
-    ) -> R<Option<PlaceRef>> {
-        let root = match res {
-            Some(Resolution::Local | Resolution::Param) => {
-                let i = env.find(name, base).ok_or_else(|| {
-                    Unsupported::new("a local the interpreter did not bind", name)
-                })?;
-                if let Val::Ref(p) = &env.slots[i].1 {
-                    return Ok(Some((**p).clone()));
-                }
-                Root::Local(i)
-            }
-            Some(Resolution::OwnerField | Resolution::ActorField) => {
-                let def = self.owner_def(self.owner);
-                let i = def
-                    .field(name)
-                    .ok_or_else(|| Unsupported::new("an owner field", name))?;
-                Root::Field(self.owner, i)
-            }
-            Some(Resolution::Item(Def::Var)) => Root::Var(
-                self.model
-                    .var(name)
-                    .ok_or_else(|| Unsupported::new("a var", name))?,
-            ),
-            _ => return Ok(None),
-        };
-        Ok(Some(PlaceRef {
-            root,
-            path: Vec::new(),
-        }))
-    }
-
-    /// The place a written place names.
-    pub fn place(&mut self, p: Place<'a>, env: &mut Env<'a>, base: usize) -> R<PlaceRef> {
-        let at = p.0.text();
-        if p.is_chained() {
-            return Err(Unsupported::new(OPTIONAL_CHAIN, at).into());
-        }
-        let name = p.base().map(|n| n.text).unwrap_or("");
-        let res = self.res(p.0).cloned();
-        let mut segs = p.segments().into_iter().peekable();
-        let mut place = match self.name_root(name, res.as_ref(), env, base)? {
-            Some(place) => place,
-            None => match res {
-                Some(Resolution::Item(Def::Kind)) => {
-                    let r = self.single(name, at)?;
-                    let Some(PlaceSeg::Field(f)) = segs.next() else {
-                        return Err(Unsupported::new("a kind used as a place", at).into());
-                    };
-                    PlaceRef {
-                        root: self.actor_field(r, f.text, at)?,
-                        path: Vec::new(),
-                    }
-                }
-                _ => {
-                    return Err(Unsupported::new("a place the interpreter cannot write", at).into());
-                }
-            },
-        };
-        for seg in segs {
-            match seg {
-                PlaceSeg::Field(f) => match (self.read(&place, env, at)?, f.text) {
-                    (Val::Actor(Some(r)), field) => {
-                        place = PlaceRef {
-                            root: self.actor_field(r, field, at)?,
-                            path: Vec::new(),
-                        };
-                    }
-                    (Val::Actor(None), _) => return Err(DebugCheck::DeadActor.into()),
-                    (Val::Vec2(..), "x") => place.path.push(Seg::X),
-                    (Val::Vec2(..), "y") => place.path.push(Seg::Y),
-                    _ => {
-                        return Err(
-                            Unsupported::new("a field of a record (not built yet)", at).into()
-                        );
-                    }
-                },
-                PlaceSeg::Index(e) => {
-                    let i = self.eval(e, env, base)?.int(at)?;
-                    place.path.push(Seg::Index(i));
-                }
-                PlaceSeg::OptField(_) => return Err(Unsupported::new(OPTIONAL_CHAIN, at).into()),
-            }
-        }
-        Ok(place)
-    }
-
-    /// The place a typed place names: an `&p` argument of a typed call.
+    /// The place a typed place names: an assignment's target or an `&p`
+    /// argument of a typed call.
     pub fn typed_place(
         &mut self,
         p: &'a ldh_ir::ast::Place,
-        env: &mut Env<'a>,
+        env: &mut Env,
         base: usize,
     ) -> R<PlaceRef> {
         use ldh_ir::ast::{PlaceBase as B, PlaceSeg as S, Type};
@@ -217,7 +118,7 @@ impl<'a> Exec<'_, 'a> {
         Ok(place)
     }
 
-    fn root_mut<'e>(&'e mut self, root: Root, env: &'e mut Env<'a>) -> R<&'e mut Val> {
+    fn root_mut<'e>(&'e mut self, root: Root, env: &'e mut Env) -> R<&'e mut Val> {
         // A `var` or field read while the declarations are still starting
         // (an initializer naming a later `var`, a default naming a field)
         // has no value yet.
@@ -233,7 +134,7 @@ impl<'a> Exec<'_, 'a> {
     }
 
     /// The value a place holds.
-    pub fn read(&mut self, p: &PlaceRef, env: &mut Env<'a>, at: &str) -> R<Val> {
+    pub fn read(&mut self, p: &PlaceRef, env: &mut Env, at: &str) -> R<Val> {
         let mut v = self.root_mut(p.root, env)?;
         for seg in &p.path {
             match (v, seg) {
@@ -246,7 +147,7 @@ impl<'a> Exec<'_, 'a> {
     }
 
     /// Stores `value` at a place, converted to the place's type.
-    pub fn write(&mut self, p: &PlaceRef, value: Val, env: &mut Env<'a>, at: &str) -> R<()> {
+    pub fn write(&mut self, p: &PlaceRef, value: Val, env: &mut Env, at: &str) -> R<()> {
         let mut v = self.root_mut(p.root, env)?;
         for seg in &p.path {
             match (v, seg) {

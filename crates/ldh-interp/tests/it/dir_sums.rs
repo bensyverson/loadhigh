@@ -103,10 +103,9 @@ fn a_tested_optional_dir_is_a_unit_vector() {
     )]);
 }
 
-/// The same through `if let`. Red for another reason: ldh-interp runs no
-/// `if let` yet ("a statement the interpreter does not run yet").
+/// The same through `if let`, which binds the `Dir` a `some` made (leaf
+/// YiU7Z2 runs `if let` from the typed AST).
 #[test]
-#[ignore = "ldh-interp runs no `if let` yet"]
 fn an_optional_dir_bound_by_if_let_is_a_unit_vector() {
     each_moves(&[(
         "  let o: Dir? = .up\n  if let d = o {\n    pos = pos + d\n  }",

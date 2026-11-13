@@ -1,16 +1,14 @@
-//! The program as the interpreter walks it: the checked program's owners,
-//! fields, handlers, pools and callables, read once into typed tables in
-//! declaration order (04 ▸ 3: the walk's order is the declarations').
+//! The program as the interpreter walks it: the typed AST's owners,
+//! fields, handlers, pools and globals (design part 12 ▸ The typed AST 7),
+//! read once into tables in declaration order (04 ▸ 3: the walk's order is
+//! the declarations').
 
-use std::collections::HashMap;
-
-use ldh_check::{CheckedProgram, Def};
+use ldh_check::CheckedProgram;
 use ldh_ir::Button;
-use ldh_ir::ast::RootField;
-use ldh_syntax::TokenKind;
-use ldh_syntax::ast::{
-    Binding, Block, Callable, Expr, FieldDecl, Handler, ItemKind, MemberKind, Node, Stmt,
+use ldh_ir::ast::{
+    self, Expr, FieldDecl, GlobalId, HitTarget, Mutability, PoolId, RootField, Stmt,
 };
+use ldh_syntax::ast::ItemKind;
 use ldh_tables::{Scalar, Value};
 
 use crate::error::Unsupported;
@@ -20,7 +18,7 @@ use crate::value::{Storage, Val};
 #[derive(Clone, Copy)]
 pub enum Init<'a> {
     /// Its written default, evaluated when its owner starts.
-    Expr(Expr<'a>),
+    Expr(&'a Expr),
     /// A built-in default.
     Value(Value),
     /// Its storage's zero.
@@ -34,42 +32,48 @@ pub struct FieldDef<'a> {
     pub init: Init<'a>,
 }
 
-/// What enters a handler (04 ▸ 3).
+/// What enters a handler (04 ▸ 3), as the typed AST holds it.
 #[derive(Clone)]
 pub enum Trigger<'a> {
     Press(Button),
     Release(Button),
     EveryFrame,
-    /// `every N`, N as written: phase 2 stops on 0 and on a count past
-    /// `u32` (scheduler.rs ▸ logic).
-    Every(i64),
+    /// `every N`: phase 2 stops on 0 (scheduler.rs ▸ logic).
+    Every(u16),
     /// `when c`: an edge, false to true, at the handler's turn.
-    When(Expr<'a>),
+    When(&'a Expr),
     Event {
-        name: &'a str,
-        binders: Vec<&'a str>,
+        event: ast::EventId,
+        binders: Vec<ast::Binder>,
     },
     Hit {
-        kind: &'a str,
-        binder: Option<&'a str>,
+        target: HitTarget,
+        binder: Option<ast::Binder>,
     },
 }
 
 pub struct HandlerDef<'a> {
     pub trigger: Trigger<'a>,
     /// The `when` guard: a level test (04 ▸ 3).
-    pub guard: Option<Expr<'a>>,
-    pub body: Block<'a>,
+    pub guard: Option<&'a Expr>,
+    pub body: &'a [Stmt],
+    /// The handler's source text, for an error's `at`.
+    pub origin: ast::Origin,
 }
 
 /// A scene or an actor kind.
 pub struct OwnerDef<'a> {
     pub name: &'a str,
-    pub file: usize,
+    /// The fields in the order they start: the root `Actor` fields a kind
+    /// does not declare first, at their zero (or `visible`'s true), so a
+    /// default can read them; then the declared fields, defaults in
+    /// declaration order (04 ▸ 3).
     pub fields: Vec<FieldDef<'a>>,
+    /// Each typed field's position in `fields`, by its [`ast::FieldIx`].
+    pub positions: Vec<usize>,
     pub handlers: Vec<HandlerDef<'a>>,
     /// The main script's statements.
-    pub script: Vec<Stmt<'a>>,
+    pub script: &'a [Stmt],
     /// An actor's sprite size in pixels, width then height.
     pub size: (i64, i64),
 }
@@ -78,6 +82,11 @@ impl OwnerDef<'_> {
     pub fn field(&self, name: &str) -> Option<usize> {
         self.fields.iter().position(|f| f.name == name)
     }
+
+    /// The position in `fields` of the typed field `f`.
+    pub fn position(&self, f: ast::FieldIx) -> usize {
+        self.positions[f.index()]
+    }
 }
 
 /// A run of slots the walk visits together: one of a kind's pools, or the
@@ -85,6 +94,7 @@ impl OwnerDef<'_> {
 pub struct GroupDef<'a> {
     pub kind: usize,
     pub pool: Option<&'a str>,
+    pub pool_id: Option<PoolId>,
     pub capacity: usize,
 }
 
@@ -96,24 +106,18 @@ pub struct RngDef<'a> {
 
 pub struct Model<'a> {
     pub program: &'a CheckedProgram<'a>,
-    /// The typed AST every expression is evaluated from.
-    pub typed: &'a ldh_ir::ast::Program,
-    /// Its expressions by the CST node each stands at (bridge.rs).
-    pub index: crate::bridge::Index<'a>,
+    /// The typed AST the interpreter runs.
+    pub typed: &'a ast::Program,
     pub vars: Vec<FieldDef<'a>>,
-    /// The file each `var` is declared in, parallel to `vars`.
-    pub var_files: Vec<usize>,
-    /// Each top-level constant's file and definition, whose typed AST
-    /// expression is of its type already.
-    pub consts: HashMap<&'a str, (usize, Expr<'a>)>,
+    /// For each typed global, its index in `vars` when it is a `var`.
+    pub global_vars: Vec<Option<usize>>,
     pub scenes: Vec<OwnerDef<'a>>,
-    /// Actor kinds in declaration order.
+    /// Actor kinds in declaration order, one per typed kind.
     pub kinds: Vec<OwnerDef<'a>>,
     /// The walk's groups: each kind's pools in declaration order, then its
     /// single slot, kinds in declaration order.
     pub groups: Vec<GroupDef<'a>>,
     pub rngs: Vec<RngDef<'a>>,
-    pub callables: HashMap<&'a str, (usize, Callable<'a>)>,
     pub start: usize,
 }
 
@@ -122,7 +126,7 @@ pub struct Model<'a> {
 /// interpreter does not evaluate yet (a sprite's frame or animation, a
 /// palette), held as a `u8` as the S2 prototype held them.
 fn field_storage(
-    f: &ldh_ir::ast::FieldDecl,
+    f: &FieldDecl,
     root: Option<RootField>,
     owner: &str,
 ) -> Result<Storage, Unsupported> {
@@ -134,185 +138,149 @@ fn field_storage(
     }
 }
 
-/// The button a word names.
-pub fn button(word: &str) -> Option<Button> {
-    Some(match word {
-        "a" => Button::A,
-        "b" => Button::B,
-        "select" => Button::Select,
-        "start" => Button::Start,
-        "right" => Button::Right,
-        "left" => Button::Left,
-        "up" => Button::Up,
-        "down" => Button::Down,
-        _ => return None,
-    })
+/// The source text `o` was made from.
+pub fn origin_text<'a>(program: &'a CheckedProgram<'a>, o: &ast::Origin) -> &'a str {
+    let (start, end) = (o.span.start as usize, o.span.end as usize);
+    program
+        .files
+        .get(o.file.0 as usize)
+        .and_then(|f| f.source().get(start..end))
+        .unwrap_or("")
 }
 
-fn int_token(n: Node<'_>) -> Option<i64> {
-    n.tokens()
-        .find(|t| t.kind == TokenKind::Int)
-        .and_then(|t| t.text(n.source).replace('_', "").parse().ok())
-}
-
-fn trigger<'a>(h: &Handler<'a>) -> Result<Trigger<'a>, Unsupported> {
-    let Some(t) = h.trigger() else {
-        return Err(Unsupported::new("a handler without a trigger", h.0.text()));
-    };
-    let words: Vec<&'a str> = t.words().iter().map(|w| w.text).collect();
-    let bad = || Unsupported::new("a trigger", t.0.text());
-    Ok(match words.as_slice() {
-        ["on", "press", b] => Trigger::Press(button(b).ok_or_else(bad)?),
-        ["on", "release", b] => Trigger::Release(button(b).ok_or_else(bad)?),
-        ["on", "hit", kind] => Trigger::Hit { kind, binder: None },
-        ["on", "hit", kind, "as", binder] => Trigger::Hit {
-            kind,
-            binder: Some(binder),
-        },
-        ["on", name, binders @ ..] => Trigger::Event {
-            name,
-            binders: binders.to_vec(),
-        },
-        ["every", "frame"] => Trigger::EveryFrame,
-        ["every"] => Trigger::Every(int_token(t.0).ok_or_else(bad)?),
-        ["when", ..] => Trigger::When(t.condition().ok_or_else(bad)?),
-        _ => return Err(bad()),
-    })
+/// Stops at the first declaration of a kind the interpreter does not run
+/// yet, as written (records, tables, assets and the rest).
+fn refuse_unbuilt(program: &CheckedProgram<'_>) -> Result<(), Unsupported> {
+    for parse in program.files {
+        for item in parse.file().items() {
+            match item.kind {
+                ItemKind::Game
+                | ItemKind::Enum
+                | ItemKind::Use
+                | ItemKind::Var
+                | ItemKind::Const
+                | ItemKind::Rng
+                | ItemKind::Fn
+                | ItemKind::Proc
+                | ItemKind::Task
+                | ItemKind::Pool
+                | ItemKind::Actor
+                | ItemKind::Scene
+                | ItemKind::Start => {}
+                _ => {
+                    let at = ldh_syntax::ast::Node::new(item.syntax(), parse.source()).text();
+                    return Err(Unsupported::new(
+                        "an item the interpreter does not run yet",
+                        at,
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 impl<'a> Model<'a> {
-    /// Reads `program` into the walk's tables.
+    /// Reads the typed program into the walk's tables.
     pub fn new(
         program: &'a CheckedProgram<'a>,
-        typed: &'a ldh_ir::ast::Program,
+        typed: &'a ast::Program,
     ) -> Result<Self, Unsupported> {
-        let s = &program.symbols;
+        refuse_unbuilt(program)?;
+        let text = |o: &ast::Origin| origin_text(program, o);
         let mut m = Model {
             program,
             typed,
-            index: crate::bridge::Index::build(typed),
             vars: Vec::new(),
-            var_files: Vec::new(),
-            consts: HashMap::new(),
+            global_vars: Vec::new(),
             scenes: Vec::new(),
             kinds: Vec::new(),
             groups: Vec::new(),
             rngs: Vec::new(),
-            callables: HashMap::new(),
             start: 0,
         };
-        let mut pools: Vec<(&'a str, &'a str, usize)> = Vec::new();
-        let mut start = None;
-        for (file, parse) in program.files.iter().enumerate() {
-            let src = parse.source();
-            for item in parse.file().items() {
-                let node = Node::new(item.syntax(), src);
-                let name = item.name().map(|n| n.text).unwrap_or("");
-                let at = node.text();
-                match item.kind {
-                    ItemKind::Game | ItemKind::Enum | ItemKind::Use => {}
-                    ItemKind::Var => {
-                        let b = Binding(node);
-                        let g = typed
-                            .globals
-                            .iter()
-                            .find(|g| g.name == name)
-                            .ok_or_else(|| Unsupported::new("a var the typed AST lacks", at))?;
-                        m.var_files.push(file);
-                        m.vars.push(FieldDef {
-                            name,
-                            storage: Storage::of_type(&g.ty, at)?,
-                            init: b.init().map_or(Init::Zero, Init::Expr),
-                        });
-                    }
-                    ItemKind::Const => {
-                        let b = Binding(node);
-                        if let Some(e) = b.init() {
-                            m.consts.insert(name, (file, e));
-                        }
-                    }
-                    ItemKind::Rng => {
-                        let seed =
-                            int_token(node).ok_or_else(|| Unsupported::new("an rng seed", at))?;
-                        m.rngs.push(RngDef {
-                            name,
-                            seed: seed as u16,
-                        });
-                    }
-                    ItemKind::Fn | ItemKind::Proc | ItemKind::Task => {
-                        m.callables.insert(name, (file, Callable(node)));
-                    }
-                    ItemKind::Pool => {
-                        // Its capacity and kind as the typed AST resolved
-                        // them (part 12 ▸ The typed AST 7), a constant's
-                        // value included.
-                        let p =
-                            typed.pools.iter().find(|p| p.name == name).ok_or_else(|| {
-                                Unsupported::new("a pool the typed AST lacks", at)
-                            })?;
-                        if p.recycle {
-                            return Err(Unsupported::new("a recycling pool", at));
-                        }
-                        let kind = typed.kinds[p.kind.index()].name.as_str();
-                        pools.push((name, kind, usize::from(p.capacity)));
-                    }
-                    ItemKind::Actor => {
-                        let k =
-                            typed.kinds.iter().find(|k| k.name == name).ok_or_else(|| {
-                                Unsupported::new("a kind the typed AST lacks", at)
-                            })?;
-                        if k.hitbox.is_some() {
-                            return Err(Unsupported::new("a hitbox (part 2)", at));
-                        }
-                        let fields = k.fields.iter().map(|f| (&f.decl, f.root));
-                        let mut owner = owner(name, file, &item.members(), src, fields)?;
-                        owner.size = (i64::from(k.size.width), i64::from(k.size.height));
-                        m.kinds.push(owner);
-                    }
-                    ItemKind::Scene => {
-                        let sc = typed
-                            .scenes
-                            .iter()
-                            .find(|sc| sc.name == name)
-                            .ok_or_else(|| Unsupported::new("a scene the typed AST lacks", at))?;
-                        let fields = sc.fields.iter().map(|f| (f, None));
-                        m.scenes
-                            .push(owner(name, file, &item.members(), src, fields)?);
-                    }
-                    ItemKind::Start => start = node.words().nth(1).map(|w| w.text),
-                    _ => {
-                        return Err(Unsupported::new(
-                            "an item the interpreter does not run yet",
-                            at,
-                        ));
-                    }
-                }
+        // The typed AST lists declarations by id (names sorted), not as
+        // written; `var`s start in declaration order, and the walk visits
+        // kinds and pools in it (04 ▸ 3), which their origins give.
+        let written = |o: &ast::Origin| (o.file, o.span.start);
+        m.global_vars = vec![None; typed.globals.len()];
+        let mut globals: Vec<usize> = (0..typed.globals.len()).collect();
+        globals.sort_by_key(|&g| written(&typed.globals[g].origin));
+        for i in globals {
+            let g = &typed.globals[i];
+            if g.mutability != Mutability::Var {
+                continue;
+            }
+            m.global_vars[i] = Some(m.vars.len());
+            m.vars.push(FieldDef {
+                name: g.name.as_str(),
+                storage: Storage::of_type(&g.ty, text(&g.origin))?,
+                init: g.value.as_ref().map_or(Init::Zero, Init::Expr),
+            });
+        }
+        for r in &typed.rngs {
+            let seed = r
+                .seed
+                .ok_or_else(|| Unsupported::new("an rng seed", text(&r.origin)))?;
+            m.rngs.push(RngDef {
+                name: r.name.as_str(),
+                seed,
+            });
+        }
+        for p in &typed.pools {
+            if p.recycle {
+                return Err(Unsupported::new("a recycling pool", text(&p.origin)));
             }
         }
-        for (k, kind) in m.kinds.iter().enumerate() {
-            for (pool, _, cap) in pools.iter().filter(|p| p.1 == kind.name) {
-                m.groups.push(GroupDef {
-                    kind: k,
-                    pool: Some(pool),
-                    capacity: *cap,
-                });
+        for k in &typed.kinds {
+            let at = text(&k.origin);
+            if k.hitbox.is_some() {
+                return Err(Unsupported::new("a hitbox (part 2)", at));
+            }
+            let fields = k.fields.iter().map(|f| (&f.decl, f.root));
+            let mut owner = owner(&k.name, fields, &k.handlers, &k.script.block)?;
+            owner.size = (i64::from(k.size.width), i64::from(k.size.height));
+            m.kinds.push(owner);
+        }
+        for sc in &typed.scenes {
+            if !sc.settings.is_empty() {
+                return Err(Unsupported::new(
+                    "a scene setting (part 2)",
+                    text(&sc.origin),
+                ));
+            }
+            let fields = sc.fields.iter().map(|f| (f, None));
+            m.scenes
+                .push(owner(&sc.name, fields, &sc.handlers, &sc.script.block)?);
+        }
+        let mut kinds: Vec<usize> = (0..typed.kinds.len()).collect();
+        kinds.sort_by_key(|&k| written(&typed.kinds[k].origin));
+        let mut pools: Vec<usize> = (0..typed.pools.len()).collect();
+        pools.sort_by_key(|&p| written(&typed.pools[p].origin));
+        for k in kinds {
+            for i in pools.iter().copied() {
+                let p = &typed.pools[i];
+                if p.kind.index() == k {
+                    m.groups.push(GroupDef {
+                        kind: k,
+                        pool: Some(p.name.as_str()),
+                        pool_id: Some(PoolId(i as u32)),
+                        capacity: usize::from(p.capacity),
+                    });
+                }
             }
             m.groups.push(GroupDef {
                 kind: k,
                 pool: None,
+                pool_id: None,
                 capacity: 1,
             });
         }
-        let start = start.ok_or_else(|| Unsupported::new("a program without `start`", ""))?;
-        m.start = m
-            .scene(start)
-            .ok_or_else(|| Unsupported::new("a start scene", start))?;
-        debug_assert!(s.defs.get(start) == Some(&Def::Scene));
+        let start = typed
+            .start
+            .ok_or_else(|| Unsupported::new("a program without `start`", ""))?;
+        m.start = start.index();
         Ok(m)
-    }
-
-    pub fn scene(&self, name: &str) -> Option<usize> {
-        self.scenes.iter().position(|o| o.name == name)
     }
 
     pub fn kind(&self, name: &str) -> Option<usize> {
@@ -320,87 +288,90 @@ impl<'a> Model<'a> {
     }
 
     /// The group `spawn kind [in pool]` reserves in.
-    pub fn group(&self, kind: usize, pool: Option<&str>) -> Option<usize> {
+    pub fn group(&self, kind: usize, pool: Option<PoolId>) -> Option<usize> {
         self.groups
             .iter()
-            .position(|g| g.kind == kind && g.pool == pool)
+            .position(|g| g.kind == kind && g.pool_id == pool)
     }
 
-    /// Whether `name` is a pool, and its group.
-    pub fn pool(&self, name: &str) -> Option<usize> {
-        self.groups.iter().position(|g| g.pool == Some(name))
-    }
-
-    pub fn var(&self, name: &str) -> Option<usize> {
-        self.vars.iter().position(|v| v.name == name)
+    /// The `var` a typed global is, if one.
+    pub fn var_of(&self, g: GlobalId) -> Option<usize> {
+        self.global_vars.get(g.index()).copied().flatten()
     }
 }
 
-/// An owner's fields, handlers and script: the fields as the typed AST
-/// declares them, in its order (a kind's own fields, then each root
-/// `Actor` field it does not declare; part 12 ▸ The typed AST 7), each
-/// with its written default from the CST.
+/// The trigger a typed handler has.
+fn trigger(t: &ast::Trigger) -> Trigger<'_> {
+    match t {
+        ast::Trigger::Press(b) => Trigger::Press(*b),
+        ast::Trigger::Release(b) => Trigger::Release(*b),
+        ast::Trigger::EveryFrame => Trigger::EveryFrame,
+        ast::Trigger::Every(n) => Trigger::Every(*n),
+        ast::Trigger::When(c) => Trigger::When(c),
+        ast::Trigger::Event { event, binders } => Trigger::Event {
+            event: *event,
+            binders: binders.clone(),
+        },
+        ast::Trigger::Hit { target, binder } => Trigger::Hit {
+            target: *target,
+            binder: *binder,
+        },
+    }
+}
+
+/// An owner's fields, handlers and script as the typed AST declares them:
+/// the fields in its order (a kind's own fields, then each root `Actor`
+/// field it does not declare; part 12 ▸ The typed AST 7), each with its
+/// default.
 fn owner<'a>(
     name: &'a str,
-    file: usize,
-    members: &[ldh_syntax::ast::Member<'a>],
-    src: &'a str,
-    typed_fields: impl Iterator<Item = (&'a ldh_ir::ast::FieldDecl, Option<RootField>)>,
+    typed_fields: impl Iterator<Item = (&'a FieldDecl, Option<RootField>)>,
+    handlers: &'a [ast::Handler],
+    script: &'a [Stmt],
 ) -> Result<OwnerDef<'a>, Unsupported> {
     let mut fields = Vec::new();
-    for (f, root) in typed_fields {
-        fields.push(FieldDef {
-            name: f.name.as_str(),
-            storage: field_storage(f, root, name)?,
-            init: match root {
-                // Every actor starts visible (04 ▸ 3), the one root field
-                // whose start is not its zero.
-                Some(RootField::Visible) if f.default.is_none() => Init::Value(Value::bool(true)),
-                _ => Init::Zero,
+    let mut implied = Vec::new();
+    for (i, (f, root)) in typed_fields.enumerate() {
+        let is_implied = f.origin.link == ast::Link::Hidden(ast::Hidden::Implied);
+        (if is_implied {
+            &mut implied
+        } else {
+            &mut fields
+        })
+        .push((
+            i,
+            FieldDef {
+                name: f.name.as_str(),
+                storage: field_storage(f, root, name)?,
+                init: match (&f.default, root) {
+                    (Some(d), _) => Init::Expr(d),
+                    // Every actor starts visible (04 ▸ 3), the one root field
+                    // whose start is not its zero.
+                    (None, Some(RootField::Visible)) => Init::Value(Value::bool(true)),
+                    (None, _) => Init::Zero,
+                },
             },
-        });
+        ));
     }
-    let mut handlers = Vec::new();
-    let mut script = Vec::new();
-    for member in members {
-        let node = Node::new(member.node, src);
-        match member.kind {
-            MemberKind::SceneSetting(_) => {
-                return Err(Unsupported::new("a scene setting (part 2)", node.text()));
-            }
-            MemberKind::Field => {
-                let f = FieldDecl(node);
-                let fname = f.name().map(|n| n.text).unwrap_or("");
-                let i = fields
-                    .iter()
-                    .position(|x| x.name == fname)
-                    .ok_or_else(|| Unsupported::new("a field the typed AST lacks", node.text()))?;
-                if let Some(d) = f.default() {
-                    fields[i].init = Init::Expr(d);
-                }
-            }
-            MemberKind::Handler => {
-                let h = Handler(node);
-                let body = h
-                    .body()
-                    .ok_or_else(|| Unsupported::new("a handler without a body", node.text()))?;
-                handlers.push(HandlerDef {
-                    trigger: trigger(&h)?,
-                    guard: h.guard(),
-                    body,
-                });
-            }
-            MemberKind::Statement => {
-                if let Some(st) = Stmt::cast(node) {
-                    script.push(st);
-                }
-            }
-        }
+    implied.append(&mut fields);
+    let mut positions = vec![0; implied.len()];
+    for (pos, (i, _)) in implied.iter().enumerate() {
+        positions[*i] = pos;
     }
+    let fields = implied.into_iter().map(|(_, f)| f).collect();
+    let handlers = handlers
+        .iter()
+        .map(|h| HandlerDef {
+            trigger: trigger(&h.trigger),
+            guard: h.when.as_ref(),
+            body: &h.body.block,
+            origin: h.origin,
+        })
+        .collect();
     Ok(OwnerDef {
         name,
-        file,
         fields,
+        positions,
         handlers,
         script,
         size: (0, 0),

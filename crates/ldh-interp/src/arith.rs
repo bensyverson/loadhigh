@@ -4,45 +4,13 @@
 //! a non-numeric type. The row is read, never re-derived from the values.
 
 use ldh_ir::ast::{self, BinaryOp, ExprKind, Operands, Type, WrapOp as IrWrap};
-use ldh_syntax::ast as cst;
 use ldh_tables::one_type::{self, WrapOp};
-use ldh_tables::{ArithError, BinOp, SatOp, Value, shl, shr};
+use ldh_tables::{ArithError, BinOp, Value, shl, shr};
 
 use crate::error::{DebugCheck, Fault, OverflowOp, R, Unsupported};
 use crate::exec::Exec;
 use crate::trail::Env;
 use crate::value::{MISTYPED, Val};
-
-/// The name a pattern binds, when it is a plain name.
-pub fn binder<'a>(p: &cst::Pattern<'a>) -> Option<&'a str> {
-    match p.shape() {
-        cst::PatternShape::Path { path, subs: None } if path.len() == 1 => Some(path[0].text),
-        _ => None,
-    }
-}
-
-/// The ldh-tables operator for a syntax operator whose operands meet in one
-/// type (04 ▸ 6; ldh-tables' one_type).
-pub fn table_op(op: cst::BinOp) -> Option<BinOp> {
-    use cst::BinOp as S;
-    Some(match op {
-        S::Add => BinOp::Add,
-        S::Sub => BinOp::Sub,
-        S::Mul => BinOp::Mul,
-        S::Div => BinOp::Div,
-        S::Rem => BinOp::Rem,
-        S::Lt => BinOp::Lt,
-        S::Le => BinOp::Le,
-        S::Gt => BinOp::Gt,
-        S::Ge => BinOp::Ge,
-        S::Eq => BinOp::Eq,
-        S::Ne => BinOp::Ne,
-        S::BitAnd => BinOp::BitAnd,
-        S::BitOr => BinOp::BitOr,
-        S::BitXor => BinOp::BitXor,
-        _ => return None,
-    })
-}
 
 fn wrap_op(w: IrWrap) -> WrapOp {
     match w {
@@ -110,7 +78,7 @@ pub fn shift(left: bool, x: Value, count: i64, at: &str) -> R<Value> {
 impl<'a> Exec<'_, 'a> {
     /// `a op b`. Only the left operand is evaluated here, since a
     /// right-nested chain stacks this frame once per level (`binary_rest`).
-    pub(crate) fn binary(&mut self, e: &'a ast::Expr, env: &mut Env<'a>, base: usize) -> R<Val> {
+    pub(crate) fn binary(&mut self, e: &'a ast::Expr, env: &mut Env, base: usize) -> R<Val> {
         let ExprKind::Binary { lhs, .. } = &e.kind else {
             unreachable!("value sends only binary nodes")
         };
@@ -125,7 +93,7 @@ impl<'a> Exec<'_, 'a> {
     /// leftmost operand first, so that the checker's longest sum stacks one
     /// level rather than one per term (review rv25 F1: its depth left
     /// nothing for the `emit`s around it).
-    fn left_chain(&mut self, e: &'a ast::Expr, env: &mut Env<'a>, base: usize) -> R<Val> {
+    fn left_chain(&mut self, e: &'a ast::Expr, env: &mut Env, base: usize) -> R<Val> {
         let mut spine = vec![e];
         let mut lhs = e;
         while let ExprKind::Binary { lhs: inner, .. } = &lhs.kind {
@@ -141,7 +109,7 @@ impl<'a> Exec<'_, 'a> {
         Ok(l)
     }
 
-    fn binary_rest(&mut self, e: &'a ast::Expr, l: Val, env: &mut Env<'a>, base: usize) -> R<Val> {
+    fn binary_rest(&mut self, e: &'a ast::Expr, l: Val, env: &mut Env, base: usize) -> R<Val> {
         let ExprKind::Binary { op, rhs, .. } = &e.kind else {
             unreachable!("binary_rest takes only binary nodes")
         };
@@ -161,7 +129,7 @@ impl<'a> Exec<'_, 'a> {
 
     /// A binary operator's right operand, weighed for the frames a
     /// right-nested chain stacks (depth.rs).
-    fn rhs(&mut self, rhs: &'a ast::Expr, env: &mut Env<'a>, base: usize) -> R<Val> {
+    fn rhs(&mut self, rhs: &'a ast::Expr, env: &mut Env, base: usize) -> R<Val> {
         self.deeper(crate::depth::RHS_WEIGHT, self.text(&rhs.origin))?;
         let out = self.value(rhs, env, base);
         self.shallower(crate::depth::RHS_WEIGHT);
@@ -251,25 +219,5 @@ impl<'a> Exec<'_, 'a> {
             }
         };
         Ok(Val::Num(Value::bool(same == eq)))
-    }
-}
-
-/// `x op= e` on a scalar place, exactly `x = x op e` (04 ▸ 6, compound
-/// assignment; rulings ▸ Fifty-second round 4 (7)): `e` arrives in the
-/// type the typed AST gave the rewrite's operator, and an overflow is the
-/// debug check `x op e` would give.
-pub fn compound_scalar(op: cst::BinOp, x: Value, e: Value, at: &str) -> R<Value> {
-    use cst::BinOp as S;
-    let fault = |err| Fault::arith(err, at);
-    match op {
-        S::SatAdd => one_type::compound_saturating(SatOp::Add, x, e).map_err(fault),
-        S::SatSub => one_type::compound_saturating(SatOp::Sub, x, e).map_err(fault),
-        S::WrapAdd => one_type::compound_wrapping(WrapOp::Add, x, e).map_err(fault),
-        S::WrapSub => one_type::compound_wrapping(WrapOp::Sub, x, e).map_err(fault),
-        S::WrapMul => one_type::compound_wrapping(WrapOp::Mul, x, e).map_err(fault),
-        _ => {
-            let t = table_op(op).ok_or_else(|| Unsupported::new("a compound operator", at))?;
-            one_type::compound(t, x, e).map_err(|err| overflowed(t, x, e, err, at))
-        }
     }
 }

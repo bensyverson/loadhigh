@@ -3,13 +3,12 @@
 //! the typed AST, positional and complete (design part 12 ▸ The typed AST
 //! 5), in an expression or as a statement.
 
-use ldh_check::ty::Ty;
-use ldh_ir::ast::{self, Arg, CallableId, Callee};
+use ldh_ir::ast::{self, Arg, CallableId, Callee, ParamIx, Type};
 
 use crate::depth::{BODY_WEIGHT, BUILTIN_WEIGHT, CALL_WEIGHT};
 use crate::error::{Fault, R, Unsupported};
 use crate::exec::{Exec, Outcome};
-use crate::trail::{Env, Frame};
+use crate::trail::{Env, Frame, Key};
 use crate::value::{Storage, Val, store_as};
 
 /// The unwinding a call that stopped its trail starts; out of line, off
@@ -34,7 +33,7 @@ impl<'a> Exec<'_, 'a> {
         &mut self,
         c: &'a ast::Call,
         e: &'a ast::Expr,
-        env: &mut Env<'a>,
+        env: &mut Env,
         base: usize,
     ) -> R<Val> {
         match c.callee {
@@ -55,7 +54,7 @@ impl<'a> Exec<'_, 'a> {
         c: &'a ast::Call,
         id: CallableId,
         e: &'a ast::Expr,
-        env: &mut Env<'a>,
+        env: &mut Env,
         base: usize,
     ) -> R<Val> {
         let at = self.text(&e.origin);
@@ -77,40 +76,33 @@ impl<'a> Exec<'_, 'a> {
         &mut self,
         c: &'a ast::Call,
         id: CallableId,
-        env: &mut Env<'a>,
+        env: &mut Env,
         base: usize,
         at: &str,
     ) -> R<Called> {
-        let decl = &self.model.typed.callables[id.index()];
         let mut bound = Vec::with_capacity(c.args.len());
-        for (p, a) in decl.params.iter().zip(&c.args) {
+        for (i, a) in c.args.iter().enumerate() {
             let v = match a {
                 Arg::Value(x) => self.value(x, env, base)?,
                 Arg::Inout(place) => Val::Ref(Box::new(self.typed_place(place, env, base)?)),
             };
-            bound.push((p.name.as_str(), v));
+            bound.push((Key::Param(ParamIx(i as u32)), v));
         }
-        self.run_body(&decl.name, bound, env, at)
+        self.run_body(id, bound, env, at)
     }
 
-    /// Runs a callable's body with `bound` as its parameters.
+    /// Runs callable `id`'s body with `bound` as its parameters.
     fn run_body(
         &mut self,
-        name: &str,
-        bound: Vec<(&'a str, Val)>,
-        env: &mut Env<'a>,
+        id: CallableId,
+        bound: Vec<(Key, Val)>,
+        env: &mut Env,
         at: &str,
     ) -> R<Called> {
-        let (file, callable) = *self
-            .model
-            .callables
-            .get(name)
-            .ok_or_else(|| Unsupported::new("a callable", at))?;
-        let sig = &self.model.program.symbols.callables[name];
-        let body = self.need(callable.body(), at)?;
+        let decl = &self.model.typed.callables[id.index()];
         let new_base = env.slots.len();
         env.slots.extend(bound);
-        let mut frames = vec![Frame::block(body, env.slots.len())];
+        let mut frames = vec![Frame::block(&decl.body.block, env.slots.len())];
         // The body runs as its calling trail, so a `suspend others` in it
         // issues as that trail (review rv25 F4); it records no resume
         // point, since it never waits.
@@ -119,9 +111,7 @@ impl<'a> Exec<'_, 'a> {
             world: &mut *self.world,
             owner: self.owner,
             label: self.label,
-            file,
             running: crate::exec::Running::Body,
-            scope: Default::default(),
         };
         let out = match inner.deeper(BODY_WEIGHT, at) {
             Ok(()) => {
@@ -132,10 +122,14 @@ impl<'a> Exec<'_, 'a> {
             Err(e) => Err(e),
         };
         env.slots.truncate(new_base);
+        // The value is of the declared return type already (the typed AST
+        // fitted it at the `return`); a store checks it is.
         match out? {
-            Outcome::Returned(v) if sig.ret != Ty::Unit => {
-                Ok(Called::Value(store_as(v, &Storage::of(&sig.ret, at)?, at)?))
-            }
+            Outcome::Returned(v) if decl.returns != Type::Unit => Ok(Called::Value(store_as(
+                v,
+                &Storage::of_type(&decl.returns, at)?,
+                at,
+            )?)),
             Outcome::Returned(_) | Outcome::Done => Ok(Called::Value(Val::Unit)),
             Outcome::Stopped => Ok(Called::Stopped),
             Outcome::Waiting(_) | Outcome::Break | Outcome::Continue => {
@@ -150,7 +144,7 @@ impl<'a> Exec<'_, 'a> {
         b: ast::Builtin,
         c: &'a ast::Call,
         e: &'a ast::Expr,
-        env: &mut Env<'a>,
+        env: &mut Env,
         base: usize,
     ) -> R<Val> {
         let at = self.text(&e.origin);
@@ -160,13 +154,7 @@ impl<'a> Exec<'_, 'a> {
         self.builtin_apply(b, vals?, &e.ty, at)
     }
 
-    fn eval_args(
-        &mut self,
-        args: &'a [Arg],
-        env: &mut Env<'a>,
-        base: usize,
-        at: &str,
-    ) -> R<Vec<Val>> {
+    fn eval_args(&mut self, args: &'a [Arg], env: &mut Env, base: usize, at: &str) -> R<Vec<Val>> {
         let mut vals = Vec::with_capacity(args.len());
         for a in args {
             match a {

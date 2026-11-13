@@ -213,6 +213,13 @@ given a type: it takes the type of the operand or place it meets") and decides a
 whether and how to type them. It reads `CheckedProgram.expr_types` through `Exec::ty`
 (eval.rs:52) where the checker recorded a type, and re-derives otherwise.
 
+> **2026-11-13 (leaves `52Pfen` and `YiU7Z2`):** every row of this table is gone. The
+> interpreter runs expressions (52Pfen) and statements, calls and declarations (YiU7Z2) from
+> the typed AST alone: no `Val::IntLit`, no bridge from CST nodes, no second compound
+> assignment (row 15: `x op= e` arrives as `x = x op e`, any index or effectful right side
+> in a hidden local), and a return is checked against the typed declaration's return type
+> (row 25). The file:line citations below are to the tree of 2026-11-12.
+
 | # | file:line | what it decides itself |
 |---|---|---|
 | 1 | value.rs:22-29 (`Val::IntLit`, `Val::FixedLit`) | A literal stays untyped as a run-time value until something types it; literal-only locals are stored as such literals (stmts.rs:238-241: "a literal stays a literal: the checker does not record a literal-only local's type at its declaration"). |

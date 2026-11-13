@@ -539,11 +539,11 @@ start S
 
 /// A proc's `suspend others` that must wait to issue, because a handler
 /// the caller's own `emit` entered issued first this turn: the proc would
-/// wait, which a proc never does (04 ▸ 4). As built (since F4) a typed
-/// Unsupported, never a panic; what it should do is design question 350
-/// of review rv27's report.
+/// wait, which a proc never does (04 ▸ 4). A run-time debug check
+/// (question 350 (b), rulings ▸ Seventy-third round 8; it was a typed
+/// Unsupported).
 #[test]
-fn split_a_procs_suspend_that_must_wait_to_issue_is_typed() {
+fn split_a_procs_suspend_that_must_wait_to_issue_is_a_debug_check() {
     let src = "var n: u8 = 0
 proc hold() {
   suspend others {
@@ -568,9 +568,10 @@ scene S {
 start S
 ";
     match outcome(src, 3, &[]) {
-        Err(RunError::Unsupported(u)) => {
-            assert_eq!(u.what, "a fn or proc that waits or leaves its body")
-        }
+        Err(RunError::Debug {
+            tick: 1,
+            check: ldh_interp::DebugCheck::ProcSuspendWaits,
+        }) => {}
         other => panic!("{:?}", other.map(|r| var(&r, "n"))),
     }
 }

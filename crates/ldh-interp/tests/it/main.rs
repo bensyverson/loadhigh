@@ -33,3 +33,4 @@ mod semantics;
 mod support;
 mod traces;
 mod typed_decls;
+mod typed_stmts;

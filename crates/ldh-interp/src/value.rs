@@ -6,7 +6,6 @@
 //! AST 1 and 2), so a store never converts, and a value of another type
 //! than its place stops the run as a checker defect rather than wrap.
 
-use ldh_check::ty::{IntTy, Ty};
 use ldh_tables::{Scalar, Value};
 
 use crate::error::{Fault, R, Unsupported};
@@ -38,7 +37,7 @@ pub enum Val {
     Unit,
 }
 
-/// The type a place stores, from the checker's type of the declaration.
+/// The type a place stores, from the typed AST's type of its declaration.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Storage {
     Scalar(Scalar),
@@ -48,64 +47,7 @@ pub enum Storage {
     Array(Box<Storage>, usize),
 }
 
-/// The scalar an integer type is.
-pub fn int_scalar(i: IntTy) -> Scalar {
-    match (i.signed, i.bits) {
-        (false, 8) => Scalar::U8,
-        (true, 8) => Scalar::I8,
-        (false, 16) => Scalar::U16,
-        (true, 16) => Scalar::I16,
-        (false, _) => Scalar::U32,
-        (true, _) => Scalar::I32,
-    }
-}
-
-/// The scalar a checker type is stored as, when it is one: an enum is its
-/// member index, a `u8` (03 ▸ Enums).
-pub fn scalar_of(ty: &Ty) -> Option<Scalar> {
-    Some(match ty.numeric() {
-        Ty::Int(i) => int_scalar(*i),
-        Ty::Bool => Scalar::Bool,
-        Ty::Fx => Scalar::Fx,
-        Ty::Px => Scalar::Px,
-        Ty::Enum(_) => Scalar::U8,
-        _ => return None,
-    })
-}
-
 impl Storage {
-    /// The storage of a declaration the checker typed `ty`; `at` names it
-    /// for the error when the type is one this interpreter cannot store
-    /// (records and the rest are not built yet; Unknown is a checker gap).
-    pub fn of(ty: &Ty, at: &str) -> Result<Storage, Unsupported> {
-        if let Some(s) = scalar_of(ty) {
-            return Ok(Storage::Scalar(s));
-        }
-        Ok(match ty {
-            Ty::V2 => Storage::Vec2(Scalar::Px),
-            Ty::Vel2 => Storage::Vec2(Scalar::Fx),
-            Ty::Kind(_) | Ty::Protocol(_) => Storage::Actor,
-            Ty::Optional(inner) if matches!(**inner, Ty::Kind(_) | Ty::Protocol(_)) => {
-                Storage::Actor
-            }
-            Ty::Array(elem, Some(n)) => {
-                Storage::Array(Box::new(Storage::of(elem, at)?), *n as usize)
-            }
-            Ty::Unknown => {
-                return Err(Unsupported::new(
-                    "a declaration the checker left Unknown",
-                    at,
-                ));
-            }
-            _ => {
-                return Err(Unsupported::new(
-                    "a type the interpreter cannot store yet",
-                    at,
-                ));
-            }
-        })
-    }
-
     /// The storage of a declaration of typed AST type `ty` (part 12 ▸ The
     /// typed AST 7); `at` names it for the error when the type is one this
     /// interpreter cannot store yet.

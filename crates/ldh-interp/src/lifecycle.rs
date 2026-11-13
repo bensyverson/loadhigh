@@ -4,14 +4,13 @@
 
 use std::collections::BTreeMap;
 
-use ldh_check::{Def, Resolution};
-use ldh_syntax::ast::{Arg, Expr, ForStmt, SpawnExpr};
+use ldh_ir::ast::{self, ExprKind, ForSource, Name};
 
 use crate::error::{Fault, Limit, R, Unsupported};
 use crate::exec::{Exec, Flow};
 use crate::memory::{Actor, Group, OwnerId, OwnerState, TrailSlot, World};
 use crate::model::{Init, Model, OwnerDef, Trigger, plain_init};
-use crate::trail::{Env, ForOver, Frame, Trail};
+use crate::trail::{Env, ForOver, Frame, Key, Stmts, Trail};
 use crate::value::{ActorRef, Val, store_as};
 
 impl<'a> Exec<'_, 'a> {
@@ -29,16 +28,14 @@ impl<'a> Exec<'_, 'a> {
             world: &mut *self.world,
             owner,
             label: None,
-            file: def.file,
             running: crate::exec::Running::Trail,
-            scope: Default::default(),
         };
         let mut killed = false;
         for f in &def.fields {
             let v = match (plain_init(f), f.init) {
                 _ if killed => f.storage.zero(),
                 (Some(v), _) => v,
-                (None, Init::Expr(e)) => match exec.eval(e, &mut Env::default(), 0) {
+                (None, Init::Expr(e)) => match exec.value(e, &mut Env::default(), 0) {
                     Err(Fault::Stopped(_)) if exec.world.killed(owner) => {
                         killed = true;
                         f.storage.zero()
@@ -46,7 +43,7 @@ impl<'a> Exec<'_, 'a> {
                     v => store_as(
                         v.map_err(Fault::outside_trail)?,
                         &f.storage,
-                        e.syntax().text(),
+                        exec.text(&e.origin),
                     )?,
                 },
                 (None, _) => unreachable!("plain_init covers every other start"),
@@ -62,41 +59,34 @@ impl<'a> Exec<'_, 'a> {
         Ok(())
     }
 
-    /// `spawn kind(args) [in pool]`: the lowest free slot is reserved now,
+    /// `spawn K(args) [in pool]`: the lowest free slot is reserved now,
     /// its fields set, defaults then arguments; None when the pool is full
     /// (04 ▸ 3, spawn at the statement). Weighed for the frames a default
     /// or an argument that calls a spawning proc stacks (depth.rs).
     pub fn spawn(
         &mut self,
-        kind: &str,
-        pool: Option<&str>,
-        args: Vec<Arg<'a>>,
-        env: &mut Env<'a>,
+        s: &'a ast::Spawn,
+        env: &mut Env,
         base: usize,
         at: &str,
     ) -> R<Option<ActorRef>> {
         self.deeper(crate::depth::SPAWN_WEIGHT, at)?;
-        let out = self.spawn_in(kind, pool, args, env, base, at);
+        let out = self.spawn_in(s, env, base, at);
         self.shallower(crate::depth::SPAWN_WEIGHT);
         out
     }
 
     fn spawn_in(
         &mut self,
-        kind: &str,
-        pool: Option<&str>,
-        args: Vec<Arg<'a>>,
-        env: &mut Env<'a>,
+        s: &'a ast::Spawn,
+        env: &mut Env,
         base: usize,
         at: &str,
     ) -> R<Option<ActorRef>> {
-        let k = self
-            .model
-            .kind(kind)
-            .ok_or_else(|| Unsupported::new("a kind", at))?;
+        let k = s.kind.index();
         let g = self
             .model
-            .group(k, pool)
+            .group(k, s.pool)
             .ok_or_else(|| Unsupported::new("a pool of that kind", at))?;
         let Some(slot) = self.world.groups[g].slots.iter().position(Option::is_none) else {
             return Ok(None);
@@ -110,41 +100,20 @@ impl<'a> Exec<'_, 'a> {
         });
         let id = OwnerId::Actor { group: g, slot };
         self.start_fields(id, def)?;
-        for a in &args {
-            let label = a
-                .label()
-                .ok_or_else(|| Unsupported::new("a spawn argument without a label", at))?;
-            let i = def
-                .field(label.text)
-                .ok_or_else(|| Unsupported::new("a spawn argument naming no field", at))?;
+        for a in &s.args {
             // A stop here would leave the slot half made, reserved but in
             // no walk order: kept the Unsupported it was.
             let v = self
-                .eval(self.need(a.value(), at)?, env, base)
+                .value(&a.value, env, base)
                 .map_err(Fault::outside_trail)?;
             let place = crate::place::PlaceRef {
-                root: crate::place::Root::Field(id, i),
+                root: crate::place::Root::Field(id, def.position(a.field)),
                 path: Vec::new(),
             };
             self.write(&place, v, env, at)?;
         }
         self.world.spawn_order.push((g, slot));
         Ok(Some(self.world.reference(g, slot)))
-    }
-
-    /// `spawn kind(args) [in pool]` as a right side: the reference, or
-    /// `none` when the pool is full.
-    pub(crate) fn spawn_expr(
-        &mut self,
-        s: SpawnExpr<'a>,
-        env: &mut Env<'a>,
-        base: usize,
-    ) -> R<Val> {
-        let at = s.0.text();
-        let kind = s.kind_name().map(|n| n.text).unwrap_or("");
-        let pool = s.pool().map(|n| n.text);
-        let r = self.spawn(kind, pool, s.args().collect(), env, base, at)?;
-        Ok(Val::Actor(r))
     }
 
     /// Marks an actor killed this tick; phase 5 frees it (04 ▸ 3).
@@ -158,42 +127,25 @@ impl<'a> Exec<'_, 'a> {
 
     /// `for x in pool`, `for i in a..b` or `for x in array`: the values
     /// taken at loop entry (04 ▸ 3, kill during iteration).
+    #[inline(never)]
     pub(crate) fn for_loop(
         &mut self,
-        f: ForStmt<'a>,
-        env: &mut Env<'a>,
+        st: &'a ast::Stmt,
+        source: &'a ForSource,
+        body: Stmts<'a>,
+        env: &mut Env,
         base: usize,
     ) -> R<Flow<'a>> {
-        let at = f.0.text();
-        let binder = f
-            .pattern()
-            .and_then(|p| crate::arith::binder(&p))
-            .ok_or_else(|| Unsupported::new("a `for` pattern other than a name", at))?;
-        let iterable = self.need(f.iterable(), at)?;
-        let body = self.need(f.body(), at)?;
-        let (items, over) = match iterable {
-            Expr::Name(n) if self.res(iterable.syntax()) == Some(&Resolution::Item(Def::Pool)) => {
-                let name = n.name().map(|n| n.text).unwrap_or("");
-                let g = self
-                    .model
-                    .pool(name)
-                    .ok_or_else(|| Unsupported::new("a pool", at))?;
-                let w = &self.world;
-                let items = (0..w.groups[g].slots.len())
-                    .filter(|&s| w.groups[g].slots[s].as_ref().is_some_and(|a| a.live))
-                    .map(|s| Val::Actor(Some(w.reference(g, s))))
-                    .collect::<Vec<_>>();
-                (items, ForOver::Pool)
-            }
-            Expr::Binary(b)
-                if matches!(
-                    b.op(),
-                    Some(ldh_syntax::ast::BinOp::Range | ldh_syntax::ast::BinOp::RangeIncl)
-                ) =>
-            {
-                let lo = self.eval(self.need(b.lhs(), at)?, env, base)?;
-                let hi = self.eval(self.need(b.rhs(), at)?, env, base)?;
-                let incl = i64::from(b.op() == Some(ldh_syntax::ast::BinOp::RangeIncl));
+        let at = self.text(&st.origin);
+        let (binder, items, over) = match source {
+            ForSource::Range {
+                binder,
+                from,
+                to,
+                inclusive,
+            } => {
+                let lo = self.value(from, env, base)?;
+                let hi = self.value(to, env, base)?;
                 // The bounds meet in one type in the typed AST (rulings ▸
                 // Fifty-second round 4: a range's bounds follow rule 2),
                 // which is the binder's.
@@ -205,10 +157,10 @@ impl<'a> Exec<'_, 'a> {
                 }
                 let (next, last, ty) = (a.raw(), z.raw(), a.ty());
                 let end = last
-                    .checked_add(incl)
+                    .checked_add(i64::from(*inclusive))
                     .ok_or_else(|| Fault::limit(Limit::LiteralOverflow, at))?;
                 return Ok(Flow::Push(Frame::Range {
-                    binder,
+                    binder: Key::Local(binder.slot),
                     next,
                     end,
                     ty,
@@ -216,13 +168,44 @@ impl<'a> Exec<'_, 'a> {
                     env_len: env.slots.len(),
                 }));
             }
-            e => match self.eval(e, env, base)? {
-                Val::Array(items) => (items, ForOver::Array),
+            ForSource::Pool {
+                index: None,
+                item,
+                pool,
+            } => {
+                let ExprKind::Name(Name::Pool(p)) = pool.kind else {
+                    return Err(Unsupported::new("a `for` over this", at).into());
+                };
+                let g = self
+                    .model
+                    .groups
+                    .iter()
+                    .position(|g| g.pool_id == Some(p))
+                    .ok_or_else(|| Unsupported::new("a pool", at))?;
+                let w = &self.world;
+                let items = (0..w.groups[g].slots.len())
+                    .filter(|&s| w.groups[g].slots[s].as_ref().is_some_and(|a| a.live))
+                    .map(|s| Val::Actor(Some(w.reference(g, s))))
+                    .collect::<Vec<_>>();
+                (item, items, ForOver::Pool)
+            }
+            ForSource::Elements {
+                index: None,
+                item,
+                source,
+            } => match self.value(source, env, base)? {
+                Val::Array(items) => (item, items, ForOver::Array),
                 _ => return Err(Unsupported::new("a `for` over this", at).into()),
             },
+            ForSource::Pool { index: Some(_), .. } | ForSource::Elements { index: Some(_), .. } => {
+                return Err(Unsupported::new("a `for` pattern other than a name", at).into());
+            }
+            ForSource::Protocol { .. } | ForSource::Table { .. } => {
+                return Err(Unsupported::new("a `for` over this", at).into());
+            }
         };
         Ok(Flow::Push(Frame::For {
-            binder,
+            binder: Key::Local(binder.slot),
             items,
             over,
             next: 0,
@@ -243,7 +226,7 @@ pub fn start_state<'a>(def: &OwnerDef<'a>, fields: Vec<Val>) -> OwnerState<'a> {
         main: if def.script.is_empty() {
             TrailSlot::Idle
         } else {
-            TrailSlot::Active(Trail::new(def.file, def.script.clone(), Vec::new()))
+            TrailSlot::Active(Trail::new(def.script, Vec::new()))
         },
         edges: vec![false; n],
         // `every N` first fires N ticks after the owner's first tick; phase
@@ -252,7 +235,7 @@ pub fn start_state<'a>(def: &OwnerDef<'a>, fields: Vec<Val>) -> OwnerState<'a> {
             .handlers
             .iter()
             .map(|h| match h.trigger {
-                Trigger::Every(k) => u32::try_from(k).map_or(0, |k| k.saturating_add(1)),
+                Trigger::Every(k) => u32::from(k) + 1,
                 _ => 0,
             })
             .collect(),
@@ -291,9 +274,7 @@ pub fn start_scene<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize) -
         world: &mut *world,
         owner: OwnerId::Scene,
         label: None,
-        file: def.file,
         running: crate::exec::Running::Trail,
-        scope: Default::default(),
     }
     .start_fields(OwnerId::Scene, def)
 }
@@ -321,9 +302,7 @@ fn abort_trails<'a>(model: &Model<'a>, world: &mut World<'a>, owner: OwnerId) ->
             world: &mut *world,
             owner,
             label: None,
-            file: t.file,
             running: crate::exec::Running::Trail,
-            scope: Default::default(),
         };
         // The slot's death or the scene change ends any suspension here.
         exec.abort(&mut t.frames, &mut t.env, 0)?;

@@ -4,22 +4,15 @@
 //! here decides a type from a value.
 
 use ldh_ir::ast::{self, BuiltinValue, ExprKind, Name, Origin, Type};
-use ldh_syntax::ast::Expr;
 use ldh_tables::{Scalar, Value};
 
-use crate::bridge::Scope;
 use crate::error::{DebugCheck, Fault, Limit, R, Unsupported};
 use crate::exec::Exec;
 use crate::place::{PlaceRef, Root};
-use crate::trail::Env;
+use crate::trail::{Env, Key};
 use crate::value::Val;
 
 use crate::depth::{EVAL_WEIGHT, MAX_DEPTH};
-
-/// What a CST expression with no typed counterpart stops with: the typed
-/// AST holds every expression of a program `ldh check` accepts, so only a
-/// form the elaborator does not build reaches this.
-pub const NOT_TYPED: &str = "an expression the typed AST does not hold";
 
 /// The limit `value` stops with past `MAX_DEPTH`; out of line, off
 /// `value`'s frame.
@@ -29,55 +22,13 @@ fn too_deep(at: &str) -> Fault {
 }
 
 impl<'a> Exec<'_, 'a> {
-    /// The value of the CST expression `e`: its typed AST expression's
-    /// (bridge.rs), read in that expression's scope, which this leaves set
-    /// (a caller in the middle of a typed expression restores its own,
-    /// consts.rs). A spawn still runs from the CST (lifecycle.rs) until
-    /// leaf YiU7Z2 moves the statements. Small, since every statement's
-    /// expression passes through it (depth.rs).
-    pub fn eval(&mut self, e: Expr<'a>, env: &mut Env<'a>, base: usize) -> R<Val> {
-        match self.typed_at(e)? {
-            Some(t) => self.value(t, env, base),
-            None => self.spawn_at(e, env, base),
-        }
-    }
-
-    /// The typed expression at `e`, its scope set; None for a spawn.
-    #[inline(never)]
-    fn typed_at(&mut self, mut e: Expr<'a>) -> R<Option<&'a ast::Expr>> {
-        while let Expr::Paren(p) = e {
-            e = self.need(p.inner(), p.0.text())?;
-        }
-        if let Expr::Spawn(_) = e {
-            return Ok(None);
-        }
-        let key = crate::bridge::cst_key(self.key(e.syntax()));
-        let Some((t, scope)) = self.model.index.get(&key) else {
-            return Err(Unsupported::new(NOT_TYPED, e.syntax().text()).into());
-        };
-        self.scope = scope;
-        Ok(Some(t))
-    }
-
-    /// The spawn at `e`, run from the CST.
-    #[inline(never)]
-    fn spawn_at(&mut self, mut e: Expr<'a>, env: &mut Env<'a>, base: usize) -> R<Val> {
-        while let Expr::Paren(p) = e {
-            e = self.need(p.inner(), p.0.text())?;
-        }
-        match e {
-            Expr::Spawn(s) => self.spawn_expr(s, env, base),
-            _ => Err(Unsupported::new(NOT_TYPED, e.syntax().text()).into()),
-        }
-    }
-
     /// The value of typed expression `e`, with `env` the trail's locals
     /// above `base`.
     ///
     /// Every arm only forwards to a helper: `value` is on every recursion
     /// through an expression, so its own frame is the budget for the
     /// checker's deepest programs (tests/it/rv22/limits.rs).
-    pub fn value(&mut self, e: &'a ast::Expr, env: &mut Env<'a>, base: usize) -> R<Val> {
+    pub fn value(&mut self, e: &'a ast::Expr, env: &mut Env, base: usize) -> R<Val> {
         if self.world.depth + EVAL_WEIGHT > MAX_DEPTH {
             return Err(too_deep(self.text(&e.origin)));
         }
@@ -101,38 +52,7 @@ impl<'a> Exec<'_, 'a> {
 
     /// The source text `o` was made from, for an error's `at`.
     pub fn text(&self, o: &Origin) -> &'a str {
-        let (start, end) = (o.span.start as usize, o.span.end as usize);
-        self.model
-            .program
-            .files
-            .get(o.file.0 as usize)
-            .and_then(|f| f.source().get(start..end))
-            .unwrap_or("")
-    }
-
-    /// The name a resolved local, parameter or owner field is bound by in
-    /// the trail's locals or the owner's fields; None for a hidden local.
-    fn bound_name(&self, n: Name) -> Option<&'a str> {
-        let sc: Scope<'a> = self.scope;
-        let typed = self.model.typed;
-        match n {
-            Name::Local(s) => sc.locals.get(s.index())?.name.as_deref(),
-            Name::Param(p) => Some(sc.params.get(p.index())?.name.as_str()),
-            Name::OwnerField(f) => Some(match sc.owner? {
-                ast::Owner::Kind(k) => typed.kinds[k.index()]
-                    .fields
-                    .get(f.index())?
-                    .decl
-                    .name
-                    .as_str(),
-                ast::Owner::Scene(s) => {
-                    typed.scenes[s.index()].fields.get(f.index())?.name.as_str()
-                }
-            }),
-            Name::Global(g) => Some(typed.globals[g.index()].name.as_str()),
-            Name::Single(k) => Some(typed.kinds[k.index()].name.as_str()),
-            _ => None,
-        }
+        crate::model::origin_text(self.model.program, o)
     }
 
     /// The stored place a resolved name names; None for a name that is
@@ -140,31 +60,29 @@ impl<'a> Exec<'_, 'a> {
     pub(crate) fn name_place(
         &self,
         n: Name,
-        env: &Env<'a>,
+        env: &Env,
         base: usize,
         at: &str,
     ) -> R<Option<PlaceRef>> {
         let unbound = || Fault::from(Unsupported::new("a name the interpreter did not bind", at));
         let root = match n {
             Name::Local(_) | Name::Param(_) => {
-                let name = self.bound_name(n).ok_or_else(unbound)?;
-                let i = env.find(name, base).ok_or_else(unbound)?;
+                let key = match n {
+                    Name::Local(s) => Key::Local(s),
+                    Name::Param(p) => Key::Param(p),
+                    _ => unreachable!("a local or a parameter"),
+                };
+                let i = env.find(key, base).ok_or_else(unbound)?;
                 if let Val::Ref(p) = &env.slots[i].1 {
                     return Ok(Some((**p).clone()));
                 }
                 Root::Local(i)
             }
-            Name::OwnerField(_) => {
-                let name = self.bound_name(n).ok_or_else(unbound)?;
-                let i = self.owner_def(self.owner).field(name).ok_or_else(unbound)?;
-                Root::Field(self.owner, i)
-            }
-            Name::Global(g)
-                if self.model.typed.globals[g.index()].mutability == ast::Mutability::Var =>
-            {
-                let name = self.bound_name(n).ok_or_else(unbound)?;
-                Root::Var(self.model.var(name).ok_or_else(unbound)?)
-            }
+            Name::OwnerField(f) => Root::Field(self.owner, self.owner_def(self.owner).position(f)),
+            Name::Global(g) => match self.model.var_of(g) {
+                Some(v) => Root::Var(v),
+                None => return Ok(None),
+            },
             _ => return Ok(None),
         };
         Ok(Some(PlaceRef {
@@ -173,16 +91,13 @@ impl<'a> Exec<'_, 'a> {
         }))
     }
 
-    fn name(&mut self, n: Name, e: &'a ast::Expr, env: &mut Env<'a>, base: usize) -> R<Val> {
+    fn name(&mut self, n: Name, e: &'a ast::Expr, env: &mut Env, base: usize) -> R<Val> {
         let at = self.text(&e.origin);
         if let Some(p) = self.name_place(n, env, base, at)? {
             return self.read(&p, env, at);
         }
         match n {
-            Name::Global(_) => {
-                let name = self.need(self.bound_name(n), at)?;
-                self.constant(name, at)
-            }
+            Name::Global(g) => self.constant(g, at),
             Name::Builtin(BuiltinValue::Ticks) => Ok(Val::Num(Value::new(
                 i64::from(self.world.ticks),
                 Scalar::U32,
@@ -195,10 +110,7 @@ impl<'a> Exec<'_, 'a> {
                     Err(Unsupported::new("`self` in a scene", at).into())
                 }
             },
-            Name::Single(_) => {
-                let name = self.need(self.bound_name(n), at)?;
-                Ok(Val::Actor(Some(self.single(name, at)?)))
-            }
+            Name::Single(k) => Ok(Val::Actor(Some(self.single(k.index())?))),
             _ => Err(Unsupported::new("a name the interpreter cannot read yet", at).into()),
         }
     }
@@ -257,7 +169,7 @@ impl<'a> Exec<'_, 'a> {
         b: &'a ast::Expr,
         field: ast::FieldIx,
         e: &'a ast::Expr,
-        env: &mut Env<'a>,
+        env: &mut Env,
         base: usize,
     ) -> R<Val> {
         let at = self.text(&e.origin);

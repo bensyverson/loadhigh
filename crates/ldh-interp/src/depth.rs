@@ -42,6 +42,17 @@
 //! `scene_emit_casts`, 1,115,563 for `scene_emit_calls`, 1,098,095 for
 //! `scene_emit_min` and 1,034,045 for `scene_emit_rsum`. The other figures
 //! below are from before the port.
+//!
+//! Re-measured 2026-11-13 once statements ran from the typed AST too (leaf
+//! YiU7Z2: no CST walk, no bridge, locals keyed by slot), the same way to
+//! 2 KiB (a scratch bisection over `RV28_STACK`): every frame shrank, so
+//! the weights are kept and over-charge. A statement proc chain takes
+//! 6,799 bytes a level (`stop_chain_stmt` 50 and 180), a chain through an
+//! expression 8,514 (`stop_chain_expr` 50 and 150), a `fn` chain 8,351
+//! (`fn_chain` 50 and 150), a constant chain 12,110 (`const` 50 and 100);
+//! the deepest cases need 1,359,920 bytes (`stop_chain_expr_300`),
+//! 1,327,408 (`races_256`), 1,311,152 (`spawn_300`) and 1,278,640
+//! (`stop_chain_stmt_300`).
 
 use crate::error::{Fault, Limit, R};
 use crate::exec::Exec;

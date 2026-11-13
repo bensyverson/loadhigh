@@ -411,6 +411,7 @@ impl Printer<'_> {
                     format!("on {name}({})", names.join(", "))
                 }
             }
+            Trigger::EveryFrame => "every frame".to_owned(),
             Trigger::Every(n) => format!("every {n}"),
             Trigger::When(e) => format!("when {}", self.write_expr(e)),
         }

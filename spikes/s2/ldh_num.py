@@ -166,9 +166,9 @@ def fits(t, n):
 
 def binop_one(op, a, ta, b, tb):
     """`a op b` under the hard line. Returns (value, type, overflow), where
-    overflow is True for an integer + - * / that does not fit (the value is
-    then the wrapped one the ROM computes); fixed point wraps unchecked
-    (question 399 is open)."""
+    overflow is True for a + - * / that does not fit, integer or fixed point
+    (question 399 (a), rulings ▸ Seventy-third round 11); the value is then
+    the wrapped one the ROM computes."""
     t = one_type(op, ta, tb)
     if op in COMPARISONS:
         # raw units agree for every legal pair: integers, or 256ths (fx, px)
@@ -190,7 +190,7 @@ def binop_one(op, a, ta, b, tb):
     else:
         raise ValueError(op)
     v, over = fits(t, n)
-    return v, t, over and not t.fixed and op != "%"
+    return v, t, over and op != "%"
 
 
 def neg_one(v, t):

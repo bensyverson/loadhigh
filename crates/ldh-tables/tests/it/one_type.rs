@@ -202,11 +202,35 @@ fn division_by_zero_and_rem_on_fixed_point_are_errors_as_before() {
     );
 }
 
-/// Question 399 is open: fixed point wraps unchecked until it is ruled.
+/// Fixed point's `+`, `-`, `*` and `/` report an overflow as an integer's
+/// do (question 399 (a), rulings ▸ Seventy-third round 11); `+%` is the
+/// wrap meant on purpose.
 #[test]
-fn fixed_point_wraps_without_an_overflow_report() {
-    let got = binop(BinOp::Add, v(32640, Fx), v(256, Fx));
-    assert_eq!(got, Ok(v(-32640, Fx)));
+fn fixed_point_reports_an_overflow() {
+    let over = |w| Err(ArithError::Overflow { wrapped: w });
+    // 127.5 + 1.0 in fx, 32767.0 + 1.0 in px.
+    assert_eq!(
+        binop(BinOp::Add, v(32640, Fx), v(256, Fx)),
+        over(v(-32640, Fx))
+    );
+    assert_eq!(
+        binop(BinOp::Add, v(8388352, Px), v(256, Px)),
+        over(v(-8388608, Px))
+    );
+    // -128.0 - 1.0, 64.0 * 2.0 and 100.0 / 0.5 in fx.
+    assert_eq!(
+        binop(BinOp::Sub, v(-32768, Fx), v(256, Fx)),
+        over(v(32512, Fx))
+    );
+    assert_eq!(
+        binop(BinOp::Mul, v(16384, Fx), v(512, Fx)),
+        over(v(-32768, Fx))
+    );
+    assert_eq!(
+        binop(BinOp::Div, v(25600, Fx), v(128, Fx)),
+        over(v(-14336, Fx))
+    );
+    // What fits does not stop: -0.5 * 0.5 is -0.25.
     assert_eq!(binop(BinOp::Mul, v(-128, Fx), v(128, Fx)), Ok(v(-64, Fx)));
 }
 

@@ -67,9 +67,13 @@ fn sound_fixed_products_floor_and_quotients_truncate() {
     // -1/256 * 1/256 floors to -1/256; fx / fx truncates toward zero.
     assert_eq!(binop(BinOp::Mul, v(-1, Fx), v(1, Fx)), Ok(v(-1, Fx)));
     assert_eq!(binop(BinOp::Div, v(-1, Fx), v(512, Fx)), Ok(v(0, Fx)));
-    // px * px at both extremes: 48-bit product, no host overflow.
+    // px * px at both extremes: 48-bit product, no host overflow; past px
+    // it is the overflow check (question 399 (a)), its wrapped value a px.
     let lo = Px.lo();
-    assert_eq!(binop(BinOp::Mul, v(lo, Px), v(lo, Px)).unwrap().ty(), Px);
+    assert!(matches!(
+        binop(BinOp::Mul, v(lo, Px), v(lo, Px)),
+        Err(ArithError::Overflow { wrapped }) if wrapped.ty() == Px
+    ));
     // u32 - u32 is a u32 under the hard line (it was i32 by the root rows,
     // gone since leaf `hQIjWV`): 0 - max overflows, the ROM keeping 1.
     let m = u32::MAX as i64;

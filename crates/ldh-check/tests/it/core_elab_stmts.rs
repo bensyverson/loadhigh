@@ -70,3 +70,12 @@ fn a_match_arm_written_as_a_pure_value_drops_it() {
     );
     assert!(t.contains("\"a\" => {\n        }"), "{t}");
 }
+
+/// `every frame` fires in its owner's first tick and `every 1` one tick
+/// later (04 ▸ 3), so the tree keeps them apart (part 12 Revision 36).
+#[test]
+fn every_frame_is_its_own_trigger() {
+    let t = typed("scene S {\n  every frame {\n    x = 1\n  }\n  every 1 {\n    x = 2\n  }\n}");
+    assert!(t.contains("every frame {"), "{t}");
+    assert!(t.contains("every 1 {"), "{t}");
+}

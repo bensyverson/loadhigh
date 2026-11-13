@@ -260,7 +260,10 @@ pub enum Trigger {
         event: EventId,
         binders: Vec<Binder>,
     },
-    /// `every n` frames; `every frame` is 1.
+    /// `every frame`: fires in every tick, its owner's first included.
+    EveryFrame,
+    /// `every n` frames: first fires n ticks after its owner starts (04 ▸
+    /// 3), so `every 1` is not `every frame` (part 12 Revision 36).
     Every(u16),
     When(Expr),
 }

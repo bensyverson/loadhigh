@@ -169,7 +169,7 @@ fn every_arith_vector_is_reproduced_value_and_bytes() {
         }
     }
     assert_eq!(seen, 231, "every arith vector");
-    assert_eq!(overflows, 25, "every overflowing vector");
+    assert_eq!(overflows, 97, "every overflowing vector");
 }
 
 /// `rom/num` builds the design's table, round(256·sin) (04 ▸ 6; ruling 30,

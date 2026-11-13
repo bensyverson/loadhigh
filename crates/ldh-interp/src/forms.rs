@@ -39,7 +39,7 @@ impl<'a> Exec<'_, 'a> {
         &mut self,
         op: UnaryOp,
         operand: &'a ast::Expr,
-        env: &mut Env<'a>,
+        env: &mut Env,
         base: usize,
     ) -> R<Val> {
         let v = self.value(operand, env, base)?;
@@ -48,7 +48,7 @@ impl<'a> Exec<'_, 'a> {
 
     /// Every other form; the ones that nest an expression are weighed once
     /// more, since they stack too.
-    pub(crate) fn form(&mut self, e: &'a ast::Expr, env: &mut Env<'a>, base: usize) -> R<Val> {
+    pub(crate) fn form(&mut self, e: &'a ast::Expr, env: &mut Env, base: usize) -> R<Val> {
         if let ExprKind::Convert { .. }
         | ExprKind::Index { .. }
         | ExprKind::If { .. }
@@ -63,7 +63,7 @@ impl<'a> Exec<'_, 'a> {
         self.leaf_form(e, env, base)
     }
 
-    fn nesting_form(&mut self, e: &'a ast::Expr, env: &mut Env<'a>, base: usize) -> R<Val> {
+    fn nesting_form(&mut self, e: &'a ast::Expr, env: &mut Env, base: usize) -> R<Val> {
         let at = self.text(&e.origin);
         match &e.kind {
             ExprKind::Convert { conversion, value } => {
@@ -106,10 +106,7 @@ impl<'a> Exec<'_, 'a> {
             }
             ExprKind::Alive(b) => match b.kind {
                 // `K.alive` is false once K's one actor is killed (04 ▸ 3).
-                ExprKind::Name(Name::Single(k)) => {
-                    let name = self.model.typed.kinds[k.index()].name.as_str();
-                    self.alive(self.single(name, at).ok())
-                }
+                ExprKind::Name(Name::Single(k)) => self.alive(self.single(k.index()).ok()),
                 _ => match self.value(b, env, base)? {
                     Val::Actor(r) => self.alive(r),
                     _ => Err(Unsupported::new(MISTYPED, at).into()),
@@ -171,14 +168,40 @@ impl<'a> Exec<'_, 'a> {
             }
             Cast::Number | Cast::TagInt | Cast::IntEnum => Ok(convert(n, target)),
             Cast::BoolInt => Ok(Value::new(n.raw(), target)),
-            Cast::IntIndex | Cast::IntRow => {
-                Err(Unsupported::new("a cast into a typed index or row (not run yet)", at).into())
+            // `k as arr.Index` is interpreter-checked (03 ▸ Arrays), as an
+            // index into the array is; a table's `Row` likewise.
+            Cast::IntIndex | Cast::IntRow if checked => {
+                let len = self.index_len(to, at)?;
+                if usize::try_from(n.raw()).is_ok_and(|i| i < len) {
+                    Ok(Value::new(n.raw(), target))
+                } else {
+                    Err(DebugCheck::Bounds {
+                        index: n.raw(),
+                        len,
+                    }
+                    .into())
+                }
             }
+            Cast::IntIndex | Cast::IntRow => Ok(convert(n, target)),
+        }
+    }
+
+    /// How many values a typed index or row type has: its array's length,
+    /// or its table's rows.
+    fn index_len(&self, ty: &Type, at: &str) -> R<usize> {
+        let typed = self.model.typed;
+        match ty {
+            Type::Index(g, _) => match &typed.globals[g.index()].ty {
+                Type::Array(_, n) => Ok(*n as usize),
+                _ => Err(Unsupported::new(MISTYPED, at).into()),
+            },
+            Type::Row(t, _) => Ok(typed.tables[t.index()].rows.len()),
+            _ => Err(Unsupported::new(MISTYPED, at).into()),
         }
     }
 
     /// The forms that do not nest an expression.
-    fn leaf_form(&mut self, e: &'a ast::Expr, _env: &mut Env<'a>, _base: usize) -> R<Val> {
+    fn leaf_form(&mut self, e: &'a ast::Expr, env: &mut Env, base: usize) -> R<Val> {
         let at = self.text(&e.origin);
         match &e.kind {
             ExprKind::Member(m) => Ok(Val::Num(Value::new(i64::from(m.0), Scalar::U8))),
@@ -208,15 +231,15 @@ impl<'a> Exec<'_, 'a> {
                 let d = self.need(d, at)?;
                 // A default is elaborated in its declaration's scope, with
                 // no locals (part 12 ▸ The sugar table).
-                let saved = std::mem::take(&mut self.scope);
-                let v = self.value(d, &mut Env::default(), 0);
-                self.scope = saved;
-                v
+                self.value(d, &mut Env::default(), 0)
             }
+            // `spawn K(…)` as a value: the reference, or `none` when the
+            // pool is full (04 ▸ 3).
+            ExprKind::Spawn(s) => Ok(Val::Actor(self.spawn(s, env, base, at)?)),
             ExprKind::Array(items) => {
                 let mut out = Vec::with_capacity(items.len());
                 for i in items {
-                    out.push(self.value(i, _env, _base)?);
+                    out.push(self.value(i, env, base)?);
                 }
                 Ok(Val::Array(out))
             }

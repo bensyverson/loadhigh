@@ -196,7 +196,7 @@ def cases():
     add("px * fx: -100.5 * 0.5", "*f", px(-100.5), PX, fx(0.5), FX)
     add("px * fx: -1/256 * 1/256", "*f", -1, PX, 1, FX)
     add("px * px: -300.25 * 2.5 (rare)", "*f", px(-300.25), PX, px(2.5), PX)
-    add("px * px wraps to 24 bits", "*f", px(32767), PX, px(32767), PX)
+    add("px * px overflows past 24 bits", "*f", px(32767), PX, px(32767), PX)
     for _ in range(12):
         add("px * fx random", "*f", rng.randint(-(1 << 23), (1 << 23) - 1), PX,
             rng.randint(-32768, 32767), FX)
@@ -241,12 +241,12 @@ def cases():
     add("i8 -120 -| 10", "-|", -120, I8, 10, I8)
     add("i16 -32000 -| 1000", "-|", -32000, I16, 1000, I16)
     add("fx 127 +| 1", "+|", fx(127), FX, fx(1), FX)
-    # an integer + - * or unary - that does not fit overflows (the ROM wraps);
-    # fixed point wraps unchecked (question 399)
+    # a + - * / that does not fit overflows, integer or fixed point (question
+    # 399 (a)), and so does an integer unary - (the ROM wraps)
     add("i8 127 + 1 overflows", "+", 127, I8, 1, I8)
     add("u16 65535 + 1 overflows", "+", 65535, U16, 1, U16)
     add("-vx with vx = -128 overflows (question 400)", "neg", -128, I8)
-    add("fx 127.5 + 1 wraps", "+", fx(127.5), FX, fx(1), FX)
+    add("fx 127.5 + 1 overflows (question 399)", "+", fx(127.5), FX, fx(1), FX)
     for _ in range(8):
         a, b = rng.randint(0, 255), rng.randint(0, 255)
         add("mul8 random", "mul8", a, U8, b, U8, U8)

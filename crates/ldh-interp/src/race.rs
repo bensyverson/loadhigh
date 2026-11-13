@@ -2,11 +2,9 @@
 //! `finally`, which runs when its statement completes or is aborted, the
 //! innermost first (04 ▸ 3 ▸ Lifecycle, 04 ▸ 4).
 
-use ldh_syntax::ast::Block;
-
 use crate::error::{Fault, R};
 use crate::exec::{Exec, Flow, Outcome};
-use crate::trail::{Branch, Env, Frame, Wait};
+use crate::trail::{Branch, Env, Frame, Stmts, Wait};
 
 /// What a turn of a `race` or `par` frame came to.
 pub enum RaceTurn<'a> {
@@ -14,7 +12,7 @@ pub enum RaceTurn<'a> {
     Waiting(Frame<'a>),
     /// It ended: its own `finally` body, to run next in the trail. The
     /// losing branches' inner `finally` bodies have run.
-    Ended(Option<Block<'a>>),
+    Ended(Option<Stmts<'a>>),
     /// A branch left it by `break`, `continue` or `return`: the race is
     /// aborted, its `finally` has run, and the flow goes on outward.
     Exit(Flow<'a>),
@@ -65,7 +63,7 @@ impl<'a> Exec<'_, 'a> {
     /// Runs `body`, a `finally` block, to its end, weighed for the frames a
     /// `finally` run inside another stacks (depth.rs); whether it stopped
     /// the trail. A stop ends the body there, as at any statement.
-    pub fn run_finally(&mut self, body: Block<'a>, env: &mut Env<'a>, base: usize) -> R<bool> {
+    pub fn run_finally(&mut self, body: Stmts<'a>, env: &mut Env, base: usize) -> R<bool> {
         self.deeper(crate::depth::FINALLY_WEIGHT, "finally")?;
         let saved = self.label.take();
         let mut frames = vec![Frame::block(body, env.slots.len())];
@@ -80,12 +78,7 @@ impl<'a> Exec<'_, 'a> {
     /// written, a losing branch's own locals included (04 ▸ 3, "in reverse
     /// nesting order"). Every `finally` runs once, even after one of them
     /// stopped the trail, as at any stop.
-    pub fn abort(
-        &mut self,
-        frames: &mut Vec<Frame<'a>>,
-        env: &mut Env<'a>,
-        base: usize,
-    ) -> R<Aborted> {
+    pub fn abort(&mut self, frames: &mut Vec<Frame<'a>>, env: &mut Env, base: usize) -> R<Aborted> {
         let mut out = Aborted::default();
         while let Some(f) = frames.pop() {
             match f {
@@ -119,7 +112,7 @@ impl<'a> Exec<'_, 'a> {
         &mut self,
         branches: Vec<Branch<'a>>,
         prefix: usize,
-        env: &mut Env<'a>,
+        env: &mut Env,
         base: usize,
     ) -> R<Aborted> {
         self.deeper(crate::depth::ABORT_WEIGHT, "race")?;
@@ -150,12 +143,7 @@ impl<'a> Exec<'_, 'a> {
 
     /// One turn of a `race` or `par` frame: each branch not done, in
     /// textual order, runs if it has not started or its wait is due.
-    pub fn race_turn(
-        &mut self,
-        mut f: Frame<'a>,
-        env: &mut Env<'a>,
-        base: usize,
-    ) -> R<RaceTurn<'a>> {
+    pub fn race_turn(&mut self, mut f: Frame<'a>, env: &mut Env, base: usize) -> R<RaceTurn<'a>> {
         let Frame::Race {
             branches,
             all,
@@ -249,14 +237,14 @@ impl<'a> Exec<'_, 'a> {
 
     /// Runs a branch, weighed for the frames a race nested in a branch
     /// stacks (depth.rs).
-    fn run_branch(&mut self, b: &mut Branch<'a>, env: &mut Env<'a>, base: usize) -> R<Outcome<'a>> {
+    fn run_branch(&mut self, b: &mut Branch<'a>, env: &mut Env, base: usize) -> R<Outcome<'a>> {
         self.deeper(crate::depth::RACE_WEIGHT, "race")?;
         let out = self.run(&mut b.frames, env, base);
         self.shallower(crate::depth::RACE_WEIGHT);
         out
     }
 
-    fn branch_due(&mut self, b: &mut Branch<'a>, env: &mut Env<'a>, base: usize) -> R<bool> {
+    fn branch_due(&mut self, b: &mut Branch<'a>, env: &mut Env, base: usize) -> R<bool> {
         let w = &self.world;
         Ok(match b.wait {
             None | Some(Wait::Branches) => true,
@@ -266,9 +254,9 @@ impl<'a> Exec<'_, 'a> {
             // The race frame is off the trail while its turn runs, so a
             // stop here could not abort it.
             Some(Wait::Until(c)) => self
-                .eval(c, env, base)
+                .value(c, env, base)
                 .map_err(Fault::outside_trail)?
-                .truth(c.syntax().text())?,
+                .truth(self.text(&c.origin))?,
             Some(Wait::Issue) => w.suspension.is_none(),
         })
     }

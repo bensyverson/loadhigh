@@ -23,7 +23,6 @@
 )]
 
 mod arith;
-mod bridge;
 mod builtins;
 mod call;
 mod consts;
@@ -46,7 +45,6 @@ mod trail;
 mod value;
 
 pub use error::{DebugCheck, Limit, OPTIONAL_CHAIN, OverflowOp, REFUSED, RunError, Unsupported};
-pub use eval::NOT_TYPED;
 pub use value::MISTYPED;
 
 use ldh_check::Checked;
@@ -97,7 +95,7 @@ impl<'a> Interp<'a> {
             steps: 0,
             consts: Default::default(),
         };
-        for (v, &file) in model.vars.iter().zip(&model.var_files) {
+        for v in &model.vars {
             let value = match (plain_init(v), v.init) {
                 (Some(value), _) => value,
                 (None, model::Init::Expr(e)) => {
@@ -106,12 +104,10 @@ impl<'a> Interp<'a> {
                         world: &mut world,
                         owner: OwnerId::Scene,
                         label: None,
-                        file,
                         running: crate::exec::Running::Trail,
-                        scope: Default::default(),
                     };
-                    let at = e.syntax().text();
-                    exec.eval(e, &mut Default::default(), 0)
+                    let at = exec.text(&e.origin);
+                    exec.value(e, &mut Default::default(), 0)
                         .and_then(|x| store_as(x, &v.storage, at))
                         .map_err(|f| f.at_tick(0))?
                 }

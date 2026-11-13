@@ -15,14 +15,14 @@ pub enum DebugCheck {
     EnumRange { value: i64, members: usize },
     /// Integer or fixed-point `/` or `%` by zero (04 ▸ 6, integer `/`).
     DivisionByZero,
-    /// An integer `+`, `-`, `*` (or their compound forms), unary `-` or `/`
-    /// whose exact result its type does not hold (04 ▸ 6, Rounding; rulings
-    /// ▸ Fifty-second round 1; question 400 for `-` and `/` at a signed
-    /// minimum, provisional): `a op b` (`-a` for [`OverflowOp::Neg`], `b`
-    /// then 0) in `ty`, the one integer type its operands met in, and
+    /// A `+`, `-`, `*` or `/` (or a compound form), integer or fixed point,
+    /// or an integer unary `-`, whose result its type does not hold (04 ▸ 6,
+    /// Rounding; rulings ▸ Fifty-second round 1; questions 399 (a) and
+    /// 400): `a op b` (`-a` for [`OverflowOp::Neg`], `b` then 0) in `ty`,
+    /// the one type its operands met in, raw (256ths for fixed point), and
     /// `wrapped` the value the ROM computes. Like DivisionByZero, the oracle
     /// counts it as the test failing, never as a mismatch with the ROM.
-    /// Fixed point is unchecked until question 399 is ruled. Kept to plain
+    /// Kept to plain
     /// integers so `DebugCheck`, and every `R<Val>` the walk holds, stays
     /// within its stack budget (depth.rs).
     Overflow {
@@ -44,6 +44,11 @@ pub enum DebugCheck {
     /// A field read or written through a reference to an actor that is no
     /// longer live (its slot was freed or reused).
     DeadActor,
+    /// A `suspend others` in a `fn` or `proc` body that would have to wait
+    /// to issue, another trail's suspension being in force: the body would
+    /// wait, which a callable never does (04 ▸ 4, 04 ▸ 5; question 350 (b),
+    /// rulings ▸ Seventy-third round 8).
+    ProcSuspendWaits,
     /// A reference to a slot reused a multiple of 256 times since it was
     /// made, which the ROM's 8-bit generation would read as live (03 ▸
     /// Actor references).

@@ -42,7 +42,7 @@ impl<'a> Elab<'a, '_> {
                 let c = h.condition.as_ref().ok_or_else(parser)?;
                 Ok(Trigger::When(self.condition(c, "when")?))
             }
-            ("every", "frame") => Ok(Trigger::Every(1)),
+            ("every", "frame") => Ok(Trigger::EveryFrame),
             ("every", _) => {
                 let text = self.text(at);
                 let n = text

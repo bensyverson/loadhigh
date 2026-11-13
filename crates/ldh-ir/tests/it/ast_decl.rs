@@ -168,6 +168,7 @@ fn extras() -> Program {
             vec![st(StmtKind::Return(Some(x())))],
         ),
         handler(Trigger::Every(4), None, Vec::new(), Vec::new()),
+        handler(Trigger::EveryFrame, None, Vec::new(), Vec::new()),
         handler(Trigger::When(dead), None, Vec::new(), Vec::new()),
     ];
     foe.script = Body {
@@ -267,6 +268,8 @@ actor Foe: Hurt 16x16 hitbox 8x8 at (4, 4) sprite hero {
         return x
     }
     every 4 {
+    }
+    every frame {
     }
     when (@hp == 0u8 : u8) {
     }

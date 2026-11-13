@@ -463,7 +463,10 @@ fn literal_only_locals_and_untyped_lets() {
 }
 
 /// The wrapping and saturating forms, min/max/clamp, ranges, vectors and
-/// fixed point (question 399: never an overflow stop).
+/// fixed point. Fixed point's plain `+`, `-`, `*` and `/` stop on overflow
+/// since question 399 was ruled (a) (rulings ▸ Seventy-third round 11):
+/// those rows moved to the loop at the end; unary `-` is not among the
+/// ruling's operators and still wraps.
 #[test]
 fn wrapping_saturating_extremes_ranges_vectors_and_fixed_point() {
     for (stmts, name, want) in [
@@ -491,18 +494,25 @@ fn wrapping_saturating_extremes_ranges_vectors_and_fixed_point() {
             "s16",
             127,
         ),
-        ("v = (32767, 0);;v = v + (1, 0);;ok = v.x < 0.0", "ok", 1),
         ("vel = (-128, 0);;vel = -vel;;ok = vel.x < 0.0", "ok", 1),
-        ("v = (20000, 0);;v = v * 2;;ok = v.x < 0.0", "ok", 1),
         ("v = (1, 1);;v = v +% v;;ok = v.x == 2.0", "ok", 1),
-        ("f = 127.0;;f = f + 1.0", "f", -32768),
         ("f = 127.0;;f = f +% 1.0", "f", -32768),
-        ("f = 100.0;;f = f * 2.0", "f", -14336),
-        ("p = 32767.0;;p = p * 2.0", "p", -512),
         ("f = -127.0;;f = -f", "f", 32512),
         ("p = 1.0;;f = 2.0;;p = p + f", "p", 768),
         ("p = 1.0;;f = 1.0;;p += f", "p", 512),
     ] {
         assert_eq!(of(stmts, name), Out::Ran(want), "{stmts}");
+    }
+    for (stmts, name) in [
+        ("v = (32767, 0);;v = v + (1, 0);;ok = v.x < 0.0", "ok"),
+        ("v = (20000, 0);;v = v * 2;;ok = v.x < 0.0", "ok"),
+        ("f = 127.0;;f = f + 1.0", "f"),
+        ("f = 100.0;;f = f * 2.0", "f"),
+        ("p = 32767.0;;p = p * 2.0", "p"),
+    ] {
+        match of(stmts, name) {
+            Out::Stopped(why) => assert!(why.contains("Overflow"), "{stmts}: {why}"),
+            other => panic!("{stmts}: {other:?}"),
+        }
     }
 }

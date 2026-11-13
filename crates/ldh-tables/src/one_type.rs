@@ -65,9 +65,10 @@ fn meet(op: BinOp, a: Scalar, b: Scalar) -> Result<Scalar, ArithError> {
     }
 }
 
-/// `a op b` under the hard line. A comparison is by exact value; an integer
-/// `+`, `-`, `*` or `/` that does not fit reports [`ArithError::Overflow`];
-/// fixed point wraps unchecked (question 399 is open).
+/// `a op b` under the hard line. A comparison is by exact value; a `+`,
+/// `-`, `*` or `/` that does not fit reports [`ArithError::Overflow`],
+/// integer or fixed point (question 399 (a), rulings ▸ Seventy-third round
+/// 11).
 pub fn binop(op: BinOp, a: Value, b: Value) -> Result<Value, ArithError> {
     let t = common(op, a.ty(), b.ty())?;
     if op.compares() {
@@ -78,7 +79,7 @@ pub fn binop(op: BinOp, a: Value, b: Value) -> Result<Value, ArithError> {
     }
     let r = exact(op, raw_in(a, t), raw_in(b, t), t)?;
     let checked = matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div);
-    if checked && t.integer() {
+    if checked {
         fits(r, t)
     } else {
         Ok(Value::new_wide(r, t))

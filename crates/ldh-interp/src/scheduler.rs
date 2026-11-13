@@ -2,7 +2,7 @@
 //! handler entries, resumptions and freezes, synchronous `emit`, and phase
 //! 4's `on hit` entries.
 
-use ldh_syntax::ast::Expr;
+use ldh_ir::ast::{EventId, Expr, HitTarget};
 
 use crate::depth::EMIT_WEIGHT;
 use crate::error::{Fault, Limit, R, Unsupported};
@@ -10,7 +10,7 @@ use crate::exec::{Exec, Outcome};
 use crate::memory::{OwnerId, TrailSlot, World};
 use crate::model::{Model, Trigger};
 use crate::race::freeze_waits;
-use crate::trail::{Trail, TrailLabel, Wait};
+use crate::trail::{Key, Trail, TrailLabel, Wait};
 use crate::value::Val;
 
 /// How deep `emit`s may nest at run time. The checker bounds the depth at
@@ -26,15 +26,13 @@ fn freeze(t: &mut Trail<'_>, ticks: u32) {
 
 impl<'w, 'a> Exec<'w, 'a> {
     /// An `Exec` for another owner's trail, sharing this one's state.
-    fn other<'s>(&'s mut self, owner: OwnerId, label: TrailLabel, file: usize) -> Exec<'s, 'a> {
+    fn other<'s>(&'s mut self, owner: OwnerId, label: TrailLabel) -> Exec<'s, 'a> {
         Exec {
             model: self.model,
             world: &mut *self.world,
             owner,
             label: Some(label),
-            file,
             running: crate::exec::Running::Trail,
-            scope: Default::default(),
         }
     }
 
@@ -47,7 +45,7 @@ impl<'w, 'a> Exec<'w, 'a> {
         let TrailSlot::Active(mut t) = std::mem::replace(o.trail(label), TrailSlot::Running) else {
             return Ok(false);
         };
-        let mut exec = self.other(owner, label, t.file);
+        let mut exec = self.other(owner, label);
         let due = !check || exec.due(&mut t)?;
         let after = if due {
             t.wait = None;
@@ -84,17 +82,16 @@ impl<'w, 'a> Exec<'w, 'a> {
             // only a later tick's press (rulings ▸ Nineteenth round 4).
             Some(Wait::Press { button, since }) => w.pressed(button) && w.ticks > since,
             Some(Wait::Release { button, since }) => w.released(button) && w.ticks > since,
-            Some(Wait::Until(c)) => self.eval(c, &mut t.env, 0)?.truth(c.syntax().text())?,
+            Some(Wait::Until(c)) => self.value(c, &mut t.env, 0)?.truth(self.text(&c.origin))?,
             Some(Wait::Issue) => w.suspension.is_none(),
         })
     }
 
     /// Enters handler `i` of `owner` with `locals` bound and runs it until
     /// it waits or ends.
-    pub fn enter(&mut self, owner: OwnerId, i: usize, locals: Vec<(&'a str, Val)>) -> R<()> {
+    pub fn enter(&mut self, owner: OwnerId, i: usize, locals: Vec<(Key, Val)>) -> R<()> {
         let def = self.owner_def(owner);
-        let body = def.handlers[i].body.stmts().collect();
-        let trail = Trail::new(def.file, body, locals);
+        let trail = Trail::new(def.handlers[i].body, locals);
         if let Some(o) = self.world.owner_mut(owner) {
             o.handlers[i] = TrailSlot::Active(trail);
         }
@@ -111,10 +108,11 @@ impl<'w, 'a> Exec<'w, 'a> {
             && !w.frozen(owner, TrailLabel::Handler(i))
     }
 
-    /// `emit name(vals)`: the matching handlers' entries run now, owners in
-    /// walk order then declaration order, each tested as it is reached
+    /// `emit event(vals)`: the matching handlers' entries run now, owners
+    /// in walk order then declaration order, each tested as it is reached
     /// (04 ▸ 3).
-    pub fn emit(&mut self, name: &str, vals: Vec<Val>) -> R<()> {
+    pub fn emit(&mut self, event: EventId, vals: Vec<Val>) -> R<()> {
+        let name = self.model.typed.events[event.index()].name.as_str();
         if self.world.emit_depth >= EMIT_DEPTH {
             return Err(Unsupported::new("`emit`s nested past the run-time bound", name).into());
         }
@@ -123,41 +121,41 @@ impl<'w, 'a> Exec<'w, 'a> {
         // A nested `emit` stacks a handler's whole run (depth.rs).
         self.deeper(EMIT_WEIGHT, name)?;
         self.world.emit_depth += 1;
-        let out = self.emit_walk(name, &vals);
+        let out = self.emit_walk(event, &vals);
         self.world.emit_depth -= 1;
         self.shallower(EMIT_WEIGHT);
         out
     }
 
-    fn emit_walk(&mut self, name: &str, vals: &[Val]) -> R<()> {
+    fn emit_walk(&mut self, event: EventId, vals: &[Val]) -> R<()> {
         let mut owners = vec![OwnerId::Scene];
         owners.extend(self.world.live());
         for o in owners {
             for i in 0..self.owner_def(o).handlers.len() {
-                self.event_entry(o, i, name, vals)?;
+                self.event_entry(o, i, event, vals)?;
             }
         }
         Ok(())
     }
 
-    /// Enters handler `i` of `o` if it is `on name`, enterable, and its
+    /// Enters handler `i` of `o` if it is `on event`, enterable, and its
     /// guard holds.
-    fn event_entry(&mut self, o: OwnerId, i: usize, name: &str, vals: &[Val]) -> R<()> {
+    fn event_entry(&mut self, o: OwnerId, i: usize, event: EventId, vals: &[Val]) -> R<()> {
         let def = self.owner_def(o);
         let h = &def.handlers[i];
-        let Trigger::Event {
-            name: event,
-            binders,
-        } = &h.trigger
-        else {
+        let Trigger::Event { event: e, binders } = &h.trigger else {
             return Ok(());
         };
-        if *event != name || !self.enterable(o, i) {
+        if *e != event || !self.enterable(o, i) {
             return Ok(());
         }
-        let locals: Vec<_> = binders.iter().copied().zip(vals.iter().cloned()).collect();
+        let locals: Vec<_> = binders
+            .iter()
+            .map(|b| Key::Local(b.slot))
+            .zip(vals.iter().cloned())
+            .collect();
         // The guard is a level test at the entry, binders bound (04 ▸ 3).
-        if !self.guard_holds(o, i, h.guard, &locals, def.file)? {
+        if !self.guard_holds(o, i, h.guard, &locals)? {
             return Ok(());
         }
         self.enter(o, i, locals)
@@ -195,7 +193,7 @@ impl<'w, 'a> Exec<'w, 'a> {
                 // rise while it waits is ignored, not queued (04 ▸ 2; open
                 // question 241).
                 if let Trigger::When(c) = h.trigger {
-                    self.edge(o, i, c, def.file)?;
+                    self.edge(o, i, c)?;
                 }
                 continue;
             }
@@ -204,13 +202,13 @@ impl<'w, 'a> Exec<'w, 'a> {
                 Trigger::Every(_) => every_due,
                 Trigger::Press(b) => self.world.pressed(*b),
                 Trigger::Release(b) => self.world.released(*b),
-                Trigger::When(c) => self.edge(o, i, *c, def.file)?,
+                Trigger::When(c) => self.edge(o, i, c)?,
                 Trigger::Event { .. } | Trigger::Hit { .. } => false,
             };
             // A `when` guard on another trigger is a level test (04 ▸ 3).
             let fired = fired
                 && (matches!(h.trigger, Trigger::When(_))
-                    || self.guard_holds(o, i, h.guard, &[], def.file)?);
+                    || self.guard_holds(o, i, h.guard, &[])?);
             if fired {
                 self.enter(o, i, Vec::new())?;
             }
@@ -231,11 +229,11 @@ impl<'w, 'a> Exec<'w, 'a> {
 
     /// Tests `when c` handler `i`'s condition and keeps it: whether it rose
     /// from false to true (04 ▸ 3).
-    fn edge(&mut self, o: OwnerId, i: usize, c: Expr<'a>, file: usize) -> R<bool> {
-        let mut exec = self.other(o, TrailLabel::Handler(i), file);
+    fn edge(&mut self, o: OwnerId, i: usize, c: &'a Expr) -> R<bool> {
+        let mut exec = self.other(o, TrailLabel::Handler(i));
         let now = exec
-            .eval(c, &mut Default::default(), 0)?
-            .truth(c.syntax().text())?;
+            .value(c, &mut Default::default(), 0)?
+            .truth(exec.text(&c.origin))?;
         let Some(state) = self.world.owner_mut(o) else {
             return Ok(false);
         };
@@ -268,22 +266,31 @@ impl<'w, 'a> Exec<'w, 'a> {
 
     fn hit(&mut self, x: OwnerId, y: OwnerId) -> R<()> {
         let def = self.owner_def(x);
-        let y_kind = self.owner_def(y).name;
         let OwnerId::Actor { group, slot } = y else {
             return Ok(());
         };
+        let y_kind = self.model.groups[group].kind;
         let other = Val::Actor(Some(self.world.reference(group, slot)));
         for (k, h) in def.handlers.iter().enumerate() {
-            let Trigger::Hit { kind, binder } = &h.trigger else {
+            // A protocol target is part 2's collisions (leaf qNbiK8), and
+            // matches no kind here, as before the typed AST.
+            let Trigger::Hit {
+                target: HitTarget::Kind(kind),
+                binder,
+            } = &h.trigger
+            else {
                 continue;
             };
             // Each entry tests the freeze, since an earlier `on hit` can
             // suspend (rulings ▸ Twenty-second round 2).
-            if *kind != y_kind || !self.enterable(x, k) {
+            if kind.index() != y_kind || !self.enterable(x, k) {
                 continue;
             }
-            let locals: Vec<_> = binder.iter().map(|b| (*b, other.clone())).collect();
-            if !self.guard_holds(x, k, h.guard, &locals, def.file)? {
+            let locals: Vec<_> = binder
+                .iter()
+                .map(|b| (Key::Local(b.slot), other.clone()))
+                .collect();
+            if !self.guard_holds(x, k, h.guard, &locals)? {
                 continue;
             }
             self.enter(x, k, locals)?;
@@ -297,18 +304,18 @@ impl<'w, 'a> Exec<'w, 'a> {
         &mut self,
         owner: OwnerId,
         i: usize,
-        guard: Option<Expr<'a>>,
-        locals: &[(&'a str, Val)],
-        file: usize,
+        guard: Option<&'a Expr>,
+        locals: &[(Key, Val)],
     ) -> R<bool> {
         let Some(g) = guard else { return Ok(true) };
         let mut env = crate::trail::Env {
             slots: locals.to_vec(),
         };
-        let mut exec = self.other(owner, TrailLabel::Handler(i), file);
-        exec.eval(g, &mut env, 0)
+        let mut exec = self.other(owner, TrailLabel::Handler(i));
+        let at = exec.text(&g.origin);
+        exec.value(g, &mut env, 0)
             .map_err(Fault::outside_trail)?
-            .truth(g.syntax().text())
+            .truth(at)
     }
 
     /// Whether two actors' boxes overlap: each its sprite size at its
@@ -336,9 +343,7 @@ pub fn logic<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
         world,
         owner: OwnerId::Scene,
         label: None,
-        file: 0,
         running: crate::exec::Running::Trail,
-        scope: Default::default(),
     };
     let mut owners = vec![OwnerId::Scene];
     owners.extend(exec.world.live());
@@ -351,10 +356,12 @@ pub fn logic<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
                 continue;
             };
             if let (Trigger::Every(n), false) = (&h.trigger, frozen) {
-                let period = match u32::try_from(*n) {
-                    Ok(0) => return Err(Fault::limit(Limit::EveryZero, h.body.0.text())),
-                    Ok(p) => p,
-                    Err(_) => return Err(Fault::limit(Limit::CountTooLarge, h.body.0.text())),
+                let period = match u32::from(*n) {
+                    0 => {
+                        let at = crate::model::origin_text(model.program, &h.origin);
+                        return Err(Fault::limit(Limit::EveryZero, at));
+                    }
+                    p => p,
                 };
                 s.every[i] -= 1;
                 if s.every[i] == 0 {
