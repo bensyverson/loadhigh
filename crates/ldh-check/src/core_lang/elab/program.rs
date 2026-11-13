@@ -39,7 +39,8 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, old_clean: bool)
     let decls = Decls::new(symbols)
         .with_constants(files)
         .with_assets(files)
-        .with_pool_params(files);
+        .with_pool_params(files)
+        .with_std_pool_params();
     // Boxed: the elaborator sits under the whole walk (project/gotchas.md).
     let mut elab = Box::new(Elab::new(files, &decls, &names));
     elab.old_clean = old_clean;

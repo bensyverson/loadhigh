@@ -59,12 +59,11 @@ const KNOWN: &[(&str, &str)] = &[
     ("topdown.ldh", "a std module's member"),
     ("raster.ldh", "a std module's member"),
     ("shmup.ldh", "a std module's member"),
-    // std.grid, embedded (leaf 1Kvtb8): an imported record's construction
-    // is built (leaf PxjVjO, review rv52 F6); rpg takes `any` over an
-    // array, sokoban reads a scene's map, and both call grid.slide outside
-    // an `await`.
+    // std.grid, embedded (leaf 1Kvtb8), is built through (an awaited
+    // `grid.slide`, `any(Pushable, …)`, `Level.map`: leaves Gq9lnJ and
+    // NZfZoP, and sokoban types); rpg takes `any` over an array, saves
+    // (decision leaf sh8Cjg) and runs test statements not yet built.
     ("rpg.ldh", "not yet elaborated: any over a"),
-    ("sokoban.ldh", "not yet elaborated: a map"),
     // `any(foes, it.hp > 0)` over an array: 03 states `any` over a pool or
     // a protocol only (spike S4's gap G3, never ruled; leaf Gq9lnJ's
     // question).
@@ -80,12 +79,6 @@ const KNOWN: &[(&str, &str)] = &[
     (
         "05-kernel-sequencer.L115.ldh",
         "the built-in save with these arguments",
-    ),
-    // std.racer, embedded (leaf 1Kvtb8): its steps' `pool Rival`
-    // parameters reach the game untyped, and the game calls `blit`.
-    (
-        "05-kernel-racer.L25.ldh",
-        "no type for parameter cars of racer.bump",
     ),
     // A font no declaration names, which today's checker accepts
     // (rulings ▸ Sixty-fourth round 2: refused).
@@ -182,11 +175,8 @@ const ALSO_KNOWN: &[(&str, &str)] = &[
 /// program and a part of the message (review rv48 F4). Every one a program
 /// gives must be listed, and every one listed given.
 const KNOWN_DIAGNOSTICS: &[(&str, &str)] = &[
-    // `grid.slide(self, d, 16, none)`: a callee the elaborator does not
-    // build yet, whose arguments are then typed with no parameter to
-    // expect them (a std module's member). A diagnostic an upstream defect
-    // causes.
-    ("rpg.ldh", "D-ANNOTATION-NEEDED [none]"),
+    // rpg.ldh's `D-ANNOTATION-NEEDED [none]` at `await grid.slide(self, d,
+    // 16, none)` went when the awaited std task was built (leaf Gq9lnJ).
     // `pal = if flash > 0 { flash_pal } else { none }`: spike s4's gap G44
     // ("the sprite's own palette"), which no part designs.
     ("shmup.ldh", "expected palette in field pal, found none"),
@@ -217,15 +207,13 @@ const KNOWN_DIAGNOSTICS: &[(&str, &str)] = &[
 /// second defect (`no type for t`) beside the one its value gave (with
 /// that poisoning switched off the counts were these again).
 const REASON_COUNTS: &[(&str, usize)] = &[
-    ("raster.ldh", 5),
+    ("raster.ldh", 3),
     ("shmup.ldh", 17),
-    ("sokoban.ldh", 5),
     ("05-kernel-sequencer.L115.ldh", 2),
     ("blocks.ldh", 28),
-    ("05-kernel-racer.L25.ldh", 5),
     ("round3-blocks.ldh", 25),
-    ("rpg.ldh", 20),
-    ("topdown.ldh", 10),
+    ("rpg.ldh", 10),
+    ("topdown.ldh", 7),
 ];
 
 /// Whether a program that yields no typed AST gives only the defects the

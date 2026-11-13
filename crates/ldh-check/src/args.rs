@@ -111,11 +111,35 @@ impl<'a> Checker<'a, '_> {
             };
             let param = params.and_then(|ps| param_for(ps, args, i)).map(|(_, p)| p);
             let want = param.map_or(Ty::Unknown, |p| p.ty.clone());
+            let it = i == 1 && self.open_it(callee, &out);
             let got = self.expr_expecting(v, &want);
+            if it {
+                self.it_elems.pop();
+            }
             self.checked_argument(&want, &got, v, callee, param.map(|p| p.name));
             out.push(got);
         }
         out
+    }
+
+    /// Before the predicate of built-in `any(pool, pred)` or `all(…)`, whose
+    /// first argument typed `typed[0]`: names the pool's element `it` (03:48;
+    /// a pool's or a protocol's live actors are an array of unknown length,
+    /// expr.rs ▸ def_value) and returns true, for the caller to close it.
+    /// False for any other call, and where the pool has no element type.
+    #[inline(never)]
+    fn open_it(&mut self, callee: &str, typed: &[Ty]) -> bool {
+        if !matches!(callee, "any" | "all") || self.syms.def(callee).is_some() {
+            return false;
+        }
+        let Some(Ty::Array(elem, None)) = typed.first() else {
+            return false;
+        };
+        if !matches!(**elem, Ty::Kind(_) | Ty::Protocol(_)) {
+            return false;
+        }
+        self.it_elems.push((**elem).clone());
+        true
     }
 
     /// Argument `v`, typed `got`, of parameter `param` of `callee`, which

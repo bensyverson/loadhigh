@@ -362,6 +362,8 @@ impl<'a, 's> Elab<'a, 's> {
             ExprKind::Template(parts) => self.template(e.origin, parts),
             ExprKind::Spawn(s) => self.spawn_value(s),
             ExprKind::Await(w) => self.await_value(w, e.origin),
+            ExprKind::MapOf(base) => self.map_of(e, base),
+            ExprKind::SceneMap => self.scene_map(e.origin),
             _ => self.not_yet(e),
         }
     }

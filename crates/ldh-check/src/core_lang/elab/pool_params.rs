@@ -43,6 +43,43 @@ impl<'a> Decls<'a, '_> {
         self
     }
 
+    /// These declarations with the pool parameters of each embedded std
+    /// module's callables, by their qualified names (`racer.place`), the
+    /// module's own kinds and protocols named with its prefix: what a
+    /// program's call of one binds (05-kernel-racer's
+    /// `racer.place(others)`).
+    pub fn with_std_pool_params(mut self) -> Self {
+        let mut out = HashMap::new();
+        for (prefix, m) in super::std_merge::reached(self.syms) {
+            for item in m.program.files[0].file().items() {
+                let Some(c) = item.callable() else { continue };
+                let Some(name) = c.name() else { continue };
+                let qualified = format!("{prefix}{}", name.text);
+                let Some((&q, _)) = self.syms.callables.get_key_value(qualified.as_str()) else {
+                    continue;
+                };
+                for (i, p) in c.params().enumerate() {
+                    let Some(TypeShape::Pool { path }) = p.ty().map(|t| t.shape()) else {
+                        continue;
+                    };
+                    let own: Vec<String> =
+                        path.iter().map(|w| format!("{prefix}{}", w.text)).collect();
+                    let own: Vec<&str> = own.iter().map(String::as_str).collect();
+                    let param = match self.pool_of(&own) {
+                        PoolParam::Typed(t) => PoolParam::Typed(t),
+                        PoolParam::Unknown(_) => {
+                            let words: Vec<&str> = path.iter().map(|w| w.text).collect();
+                            self.pool_of(&words)
+                        }
+                    };
+                    out.insert((q, i), param);
+                }
+            }
+        }
+        self.pool_params.extend(out);
+        self
+    }
+
     /// `pool PATH`'s type: a kind's pool, or a protocol's (`Actor` among
     /// them).
     fn pool_of(&self, path: &[&str]) -> PoolParam {

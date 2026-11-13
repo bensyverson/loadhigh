@@ -114,6 +114,9 @@ pub(crate) struct Checker<'a, 's> {
     /// walk, which type its literal-only locals (literal_scan.rs); None
     /// where no scan ran, which leaves them untyped. Boxed, as `tiles` is.
     pub literal_writes: Option<Box<crate::literal_scan::LiteralWrites<'a>>>,
+    /// The element type of each `any`/`all` predicate being typed, the
+    /// innermost last: what `it` names there (03 ▸ Protocols; args.rs).
+    pub it_elems: Vec<Ty>,
 }
 
 impl<'a, 's> Checker<'a, 's> {
@@ -145,6 +148,7 @@ impl<'a, 's> Checker<'a, 's> {
             quiet_payload: None,
             tiles: std::cell::OnceCell::new(),
             literal_writes: None,
+            it_elems: Vec::new(),
         }
     }
 

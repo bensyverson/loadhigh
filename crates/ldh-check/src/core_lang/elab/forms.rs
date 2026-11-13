@@ -43,7 +43,12 @@ impl<'a> Elab<'a, '_> {
                     return Val::unknown(origin, why);
                 }
             },
-            Wait::Form { node, .. } if node.has_word("menu") => Type::Choice,
+            // A `dialog … choice [...]` is answered as a menu is, with the
+            // one result type `Choice` (04 §9; 05-kernel-rogue ▸ branching
+            // dialog, `match c { .Pick(i) => …, .Back => … }`).
+            Wait::Form { node, .. } if node.has_word("menu") || node.has_word("choice") => {
+                Type::Choice
+            }
             Wait::Form { .. } => Type::Unit,
         };
         match self.await_wait(w) {
@@ -449,6 +454,16 @@ impl<'a> Elab<'a, '_> {
         {
             self.resolved(at, res);
             return self.declared_call(c, n, Def::Task);
+        }
+        // `await m.t(…)`, a std module's task (sokoban's `grid.slide`): the
+        // resolver recorded the member at the place (calls.rs ▸ place_call).
+        if let Callee::Place(p) = &c.callee
+            && let (PlaceBase::Name(id), [super::super::tree::Seg::Field(m)]) =
+                (p.base, p.segs.as_slice())
+            && let Some(&Res::Item(Def::Task)) = self.names.by_origin.get(&p.origin)
+            && let Some((q, Def::Task)) = self.decls.syms.std_member(id.text, m.text)
+        {
+            return self.declared_call(c, q, Def::Task);
         }
         self.call(c, &Want::Nothing)
     }

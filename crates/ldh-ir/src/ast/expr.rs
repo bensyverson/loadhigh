@@ -11,8 +11,8 @@ use ldh_tables::{BinOp, SatOp, Scalar, Value};
 use super::call::{Call, DefaultOf, Spawn, Wait};
 use super::origin::Origin;
 use super::ty::{
-    AnimIx, AssetId, FieldIx, GlobalId, KindId, LocalSlot, MemberIx, ParamIx, PoolId, RecordId,
-    RowIx, SceneId, TableId, Type, VariantIx,
+    AnimIx, AssetId, FieldIx, GlobalId, KindId, LocalSlot, MemberIx, ParamIx, PoolId, ProtocolId,
+    RecordId, RowIx, SceneId, TableId, Type, VariantIx,
 };
 use crate::input::Button;
 
@@ -210,6 +210,10 @@ pub enum Name {
     /// tiles of its parts' last change have landed (04 §7 ▸ Sprite parts).
     Pending(AssetId),
     Pool(PoolId),
+    /// The live actors conforming to a protocol, `G` in `any(G, …)` or
+    /// `all(G, …)` (03 ▸ Protocols), of type `ProtocolPool(G)`: the one
+    /// place a protocol's name is read as a value.
+    Protocol(ProtocolId),
     Builtin(BuiltinValue),
 }
 

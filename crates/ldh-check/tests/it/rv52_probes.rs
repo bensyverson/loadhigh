@@ -281,7 +281,6 @@ fn rv52_a_std_protocol_walked_as_a_set_types_its_binder() {
 /// checks clean in both builds), so it is no import fault: `it`'s type in
 /// a protocol's `any` predicate is the open part.
 #[test]
-#[ignore = "rv52 F4 split: a protocol's any predicate is untyped in both checkers, program protocols included"]
 fn rv52_a_protocols_any_predicate_is_typed() {
     for src in [
         "record C { x: u8 }\nprotocol G { cell: C }\nproc f() {\n  let b = any(G, it.cell == 3)\n}\n",
@@ -292,6 +291,35 @@ fn rv52_a_protocols_any_predicate_is_typed() {
             d.iter().any(|d| d.starts_with("D-TYPE-MISMATCH")),
             "{d:?}\n{src}"
         );
+        // The elaborator's own verdict, in both builds.
+        let p = probe(src);
+        assert!(
+            p.diags.iter().any(|d| d.starts_with("D-TYPE-MISMATCH")),
+            "{p:?}\n{src}"
+        );
+    }
+}
+
+/// NZfZoP: a well-typed predicate over a protocol, the program's own or an
+/// imported one, types `it` as a reference of the protocol in both checkers,
+/// and the typed AST names the protocol's live conformers.
+#[test]
+fn nzf_a_protocols_any_predicate_that_fits_is_clean() {
+    for (src, name) in [
+        (
+            "record C { x: u8 }\nprotocol G { cell: C }\nproc f() {\n  let b = any(G, it.cell.x == 3)\n}\n",
+            "G",
+        ),
+        (
+            "use std.grid { Gridded }\nproc f() {\n  let b = all(Gridded, it.cell.x == 3)\n}\n",
+            "grid.Gridded",
+        ),
+    ] {
+        assert!(diags(src).is_empty(), "{:?}\n{src}", diags(src));
+        let p = probe(src);
+        assert!(p.defects.is_empty() && p.diags.is_empty(), "{p:?}");
+        let t = p.program.expect("typed");
+        assert!(t.contains(&format!("({name}, ")), "{t}");
     }
 }
 

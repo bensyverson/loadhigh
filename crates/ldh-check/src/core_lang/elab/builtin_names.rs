@@ -6,10 +6,14 @@
 //! kind with no sprite does not have (Sixty-first round 2).
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_ir::ast::{Builtin, BuiltinValue, Expr as Typed, ExprKind as TKind, Name, Origin, Type};
+use ldh_ir::ast::{
+    Builtin, BuiltinValue, Expr as Typed, ExprKind as TKind, Name, Origin, ProtocolId, Type,
+};
 
-use super::super::tree::Expr;
+use super::super::resolve::Res;
+use super::super::tree::{Expr, ExprKind};
 use super::{Elab, Region, Reported, Site, Val, Want};
+use crate::symbols::Def;
 
 /// What a name that is no value is, and what to write instead.
 fn no_value(name: &str) -> Option<(&'static str, String)> {
@@ -121,7 +125,17 @@ impl<'a> Elab<'a, '_> {
         (pool, pred): (&Expr<'a>, &Expr<'a>),
     ) -> Val {
         let word = if b == Builtin::Any { "any" } else { "all" };
-        let p = self.synth(pool);
+        // A protocol's live conformers, `any(G, …)` (03 ▸ Protocols): its
+        // name is the pool, read nowhere else as a value.
+        let p = match self.protocol_named(pool) {
+            Some(Ok(q)) => Val::Typed(Typed {
+                ty: Type::ProtocolPool(q),
+                origin: pool.origin,
+                kind: TKind::Name(Name::Protocol(q)),
+            }),
+            Some(Err(why)) => Val::unknown(pool.origin, why),
+            None => self.synth(pool),
+        };
         let (p, elem) = match p {
             Val::Typed(e) => match super::pool_params::pool_member(&e.ty) {
                 Some(member) => (Val::Typed(e), member),
@@ -151,6 +165,35 @@ impl<'a> Elab<'a, '_> {
             }),
             (p, t) => self.poisoned_parts(origin, &[p, t]),
         }
+    }
+
+    /// The protocol `e` names, the program's own (`G`) or a std module's,
+    /// brought bare or named `m.P` (03 Revision 107; review rv52 F4), as
+    /// `for a in G` and `any(G, …)` walk it; None where `e` names none.
+    #[inline(never)]
+    pub(super) fn protocol_named(&mut self, e: &Expr<'a>) -> Option<Result<ProtocolId, Reported>> {
+        let std_protocol = match &e.kind {
+            ExprKind::Name(n) => self.imported_member(n),
+            ExprKind::Field(base, f) => self.std_member_of(base, f.text),
+            _ => None,
+        };
+        let q = match std_protocol {
+            Some((q, Def::Protocol)) => q,
+            _ => {
+                let ExprKind::Name(n) = e.kind else {
+                    return None;
+                };
+                let res @ Res::Item(Def::Protocol) = *self.names.by_origin.get(&e.origin)? else {
+                    return None;
+                };
+                self.resolved(e.origin, res);
+                n
+            }
+        };
+        Some(match self.decls.protocols.id(q) {
+            Some(pid) => Ok(ProtocolId(pid)),
+            None => Err(self.defect(e.origin, format!("no protocol {q}"))),
+        })
     }
 
     /// `clear(fixed)` or `clear(bg)`: the layer, a word and no value, is

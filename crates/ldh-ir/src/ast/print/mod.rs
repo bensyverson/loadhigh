@@ -173,6 +173,7 @@ impl<'a> Printer<'a> {
             }
             Name::Pending(a) => format!("{}.pending", self.asset(a.index())),
             Name::Pool(q) => nth(&p.pools, q.index(), |d| &d.name),
+            Name::Protocol(q) => self.ty(&Type::Protocol(*q)),
             Name::Builtin(b) => b.word().into(),
         }
     }

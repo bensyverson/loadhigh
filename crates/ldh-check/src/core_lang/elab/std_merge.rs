@@ -23,7 +23,7 @@ use crate::symbols::Symbols;
 
 /// Each std module the program reaches, with the prefix its items have in
 /// the program's symbols (`sound.`, `sequencer.sound.`), in a fixed order.
-fn reached(syms: &Symbols<'_>) -> Vec<(String, &'static StdModule)> {
+pub(super) fn reached(syms: &Symbols<'_>) -> Vec<(String, &'static StdModule)> {
     let mut out = Vec::new();
     let mut todo: Vec<(String, &'static StdModule)> = syms
         .modules

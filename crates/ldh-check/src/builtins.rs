@@ -181,6 +181,17 @@ pub fn signature(name: &str) -> Option<(Vec<FieldSig<'static>>, Ty)> {
             vec![param("t", Ty::Text), param("row", Ty::Int(IntTy::U8))],
             Ty::Unit,
         ),
+        // `blit(picture, col, row)` (04 ▸ 8), a background tile cell, with
+        // no result; col and row are u8 as center's row is (05 ▸ Text and
+        // font, Revision 40).
+        "blit" => (
+            vec![
+                param("picture", Ty::Asset(AssetKind::Picture)),
+                param("col", Ty::Int(IntTy::U8)),
+                param("row", Ty::Int(IntTy::U8)),
+            ],
+            Ty::Unit,
+        ),
         _ => return None,
     })
 }
@@ -301,6 +312,14 @@ impl<'a> crate::check::Checker<'a, '_> {
             };
             self.out.diags.push(d);
             return Ty::Unknown;
+        }
+        // `it` in one `any`/`all` predicate is its pool's element (args.rs
+        // ▸ open_it); nested in another it could name either, and stays
+        // untyped.
+        if name.text == "it"
+            && let [elem] = self.it_elems.as_slice()
+        {
+            return elem.clone();
         }
         value(name.text)
             .or_else(|| self.own_look_type(name.text))

@@ -64,15 +64,11 @@ fn it_is_the_pools_element_inside_any_and_all() {
         "any(foes_pool, it.speed > 0 && all(foes_pool, true))",
     );
     assert!(clean(&p), "{:?} {:?}", p.diags, p.defects);
-    // Over a protocol's conformers (03:48) the set has no value yet: a
-    // defect, and no false D-UNKNOWN-NAME at `it`.
+    // Over a protocol's conformers (03:48), `it` is a reference of the
+    // protocol (leaf NZfZoP; this pinned a defect until the set was built).
     let p = into("bool", "any(Hp, it.hp > 0)");
-    assert!(
-        p.diags.is_empty() && !p.defects.is_empty(),
-        "{:?} {:?}",
-        p.diags,
-        p.defects
-    );
+    assert!(clean(&p), "{:?} {:?}", p.diags, p.defects);
+    assert!(p.expr.starts_with("any(Hp, (it.hp"), "{}", p.expr);
 }
 
 #[test]
