@@ -71,10 +71,10 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, today: Today<'_>
             failed |= elab.item(fi as u32, item, &mut prog).is_err();
         }
     }
-    // After the items: a field with no type in a declaration whose written
-    // type D-UNKNOWN-NAME refused is that refusal, no gap (decl_types.rs).
+    // After the items: a gap in a declaration refused before elaboration (a
+    // written type, an rng's seed past a `u16`) is that refusal's.
     for (origin, what) in gaps {
-        if !elab.unknown_types_at.contains(&origin) {
+        if !elab.refused_decls_at.contains(&(origin.file, origin.span)) {
             elab.gap(origin, what);
         }
     }

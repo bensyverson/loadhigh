@@ -3,7 +3,6 @@
 //! D-PROTOCOL-FIELD-MISSING.
 
 use ldh_diag::Code;
-use ldh_syntax::TokenKind;
 use ldh_syntax::ast::{Handler, Item, ItemKind, Node};
 
 use crate::check::{Checker, Local, LocalKind, Owner};
@@ -69,7 +68,7 @@ impl<'a> Checker<'a, '_> {
                     let variant = v.name().map_or("", |n| n.text);
                     self.names_twice(&fields, &format!("variant {variant} of union {name}"));
                 }
-                self.pool_member_fields(item);
+                self.member_fields(item);
             }
             ItemKind::Protocol => {
                 self.owner = Owner::Top;
@@ -80,7 +79,7 @@ impl<'a> Checker<'a, '_> {
                     .filter_map(|f| f.name())
                     .collect();
                 self.names_twice(&fields, &format!("protocol {name}"));
-                self.pool_member_fields(item);
+                self.member_fields(item);
             }
             ItemKind::Table => self.table(item, name),
             ItemKind::Map => self.map_tiles_option(item),
@@ -223,19 +222,6 @@ impl<'a> Checker<'a, '_> {
         );
     }
 
-    /// D-RNG-SEED-ZERO: `rng name seeded 0`, which would never change
-    /// (rulings ▸ Twenty-eighth round 7).
-    fn rng_seed(&mut self, item: &Item<'a>, name: &str) {
-        let node = Node::new(item.syntax(), item.source_text());
-        let source = item.source_text();
-        let seed = node.tokens().find(|t| t.kind == TokenKind::Int);
-        if let Some(t) = seed
-            && t.text(source).bytes().all(|b| b == b'0')
-        {
-            self.report(Code::RngSeedZero, t.start, t.end(), &[("stream", name)]);
-        }
-    }
-
     fn callable(&mut self, item: &Item<'a>, name: &'a str) {
         let c = item.callable().expect("a callable");
         let def = self.syms.def(name).unwrap_or(Def::Proc);
@@ -343,6 +329,9 @@ impl<'a> Checker<'a, '_> {
         let mut types = Vec::new();
         for p in c.params() {
             let ty = p.ty().map_or(Ty::Unknown, |t| self.resolve_type(t));
+            if let (Some(n), Some(t)) = (p.name(), p.ty()) {
+                self.pool_param_held(n, t);
+            }
             if let (Some(d), Some(n)) = (p.default(), p.name()) {
                 let v = self.expr_expecting(d, &ty);
                 self.check_value(&ty, &v, d, "parameter", n.text, p.syntax());

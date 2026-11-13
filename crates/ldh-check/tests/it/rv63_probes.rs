@@ -94,9 +94,9 @@ const ROCK: &str = "actor Rock 8x8 {\n  hp: u8 = 1\n}\npool rocks: Rock[2]\n";
 /// `pool Rock[2]` keeps pools as surely as `pool Rock` does (03 ▸ Pool
 /// parameters; Revision 130: "the rule being where a pool can live"), but
 /// both checkers judge only the written shape `pool P` (pool_param.rs ▸
-/// written_pool), so the array spelling passes everywhere.
+/// written_pool), so the array spelling passed everywhere. Fixed (leaf
+/// `4xjnId`).
 #[test]
-#[ignore = "rv63 F1: a field, payload or result written `pool P[N]` is accepted by both checkers"]
 fn rv63_f1_a_pool_array_written_as_a_field_or_result_is_refused() {
     let srcs: Vec<String> = [
         "actor Ship 8x8 {\n  targets: pool Rock[2]\n}\n",
@@ -418,9 +418,9 @@ fn rv63_f7_none_through_an_if_or_a_default_is_refused_in_today() {
 
 /// `for x in [into, into]` binds `x` to a pool on each turn, a local
 /// whose type is a pool (03 ▸ Pool parameters, Revision 130), and neither
-/// checker refuses it; `let a = [into, into]` is refused in both.
+/// checker refused it; `let a = [into, into]` is refused in both. Fixed
+/// (leaf `4xjnId`).
 #[test]
-#[ignore = "rv63 F8: a for binder over an array of pools keeps a pool, and both checkers accept it"]
 fn rv63_f8_a_for_binder_over_pools_is_refused() {
     let src = format!("{ROCK}proc q(into: pool Rock) {{\n  for x in [into, rocks] {{\n  }}\n}}\n");
     let bad = missing_in_either("D-POOL-TYPE-PLACE", &[src]);
@@ -434,8 +434,8 @@ fn rv63_f8_a_for_binder_over_pools_is_refused() {
 /// today's checker accepts it and the elaborator records a defect ("a
 /// part dropped with no diagnostic"). `rng bag seeded 70000` was never
 /// judged: today's checker accepts it, the elaborator records a defect.
+/// Fixed (leaf `4xjnId`).
 #[test]
-#[ignore = "rv63 F9: a test seed past i64 and an rng seeded past u16 pass today's checker and are elaborator defects"]
 fn rv63_f9_seeds_past_their_range_are_literal_range_in_both() {
     let srcs = [
         format!("{GAME}test T \"t\" {{\n  seed 99999999999999999999\n  tick 1\n}}\n"),
@@ -461,9 +461,9 @@ fn rv63_f9_control_a_seed_just_past_u16() {
 /// std.sound` (rulings ▸ Seventieth round 1: `use` is per file), is
 /// accepted by today's checker; the elaborator records a defect for
 /// `Nope` ("a field with no type") and nothing for `sound.Env`.
-/// decl_types.rs ▸ declared_types skips both kinds of item.
+/// decl_types.rs ▸ declared_types skipped both kinds of item. Fixed (leaf
+/// `4xjnId`).
 #[test]
-#[ignore = "rv63 F10: unknown or un-used types in protocol fields and union payloads pass both checkers"]
 fn rv63_f10_types_in_protocol_fields_and_payloads_are_resolved() {
     let mut bad = Vec::new();
     for body in [
@@ -491,6 +491,233 @@ fn rv63_f10_types_in_protocol_fields_and_payloads_are_resolved() {
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// Fixed (leaf `4xjnId`): a protocol's field and a union's payload field
+/// are resolved as a record's are, so a `let` field, an array of an
+/// unknown type and a type written `T?` on a value type (D-OPTIONAL-VALUE,
+/// which today's checker now reaches there) give one diagnostic, alike.
+#[test]
+fn rv63_f10_member_types_have_the_records_words_in_both() {
+    let unknown = "D-UNKNOWN-NAME [Nope] Nope is not declared | declare it, or fix the spelling";
+    let optional = "D-OPTIONAL-VALUE [u8?] u8? is not a type; only actor references and Dir are optional | use a union or a sentinel";
+    for (body, want) in [
+        ("protocol P {\n  let e: Nope\n}\n", unknown),
+        ("union U { V(e: Nope[2]), W }\n", unknown),
+        ("union U { V(k: u8, e: Nope), W }\n", unknown),
+        ("protocol P {\n  e: u8?\n}\n", optional),
+        ("union U { V(e: u8?), W }\n", optional),
+    ] {
+        let src = format!("{GAME}{body}");
+        assert_eq!(today(&src), [want], "{}", both(&src));
+        assert_eq!(core(&src), [want], "{}", both(&src));
+    }
+    let used = format!("{GAME}use std.sound\n");
+    for body in [
+        "protocol P {\n  e: sound.Env\n}\n",
+        "union U { V(e: sound.Env), W }\n",
+    ] {
+        let files = [("a.ldh", used.as_str()), ("b.ldh", body)];
+        let want = "D-UNKNOWN-NAME [sound] sound is not declared | add use std.sound to this file: a use reaches only its own file";
+        let (t, c) = (today_files(&files), core_files(&files));
+        assert_eq!(t, [want], "{body}\n  core: {c:?}");
+        assert_eq!(c.len(), 1, "{body}\n  core: {c:?}");
+        assert!(c[0].starts_with(want), "{body}\n  core: {c:?}");
+        let own = format!("use std.sound\n{body}");
+        let files = [("a.ldh", used.as_str()), ("b.ldh", own.as_str())];
+        assert!(
+            today_files(&files).is_empty() && core_files(&files).is_empty(),
+            "{own}\n  today: {:?}\n  core: {:?}",
+            today_files(&files),
+            core_files(&files)
+        );
+    }
+}
+
+/// Fixed (leaf `4xjnId`): a type two modules bring, written as a
+/// protocol's field or a union's payload field, is used there as a
+/// record's field's is, so each checker says of it what it says of the
+/// record's.
+#[test]
+fn rv63_f10_an_ambiguous_member_type_reads_as_a_records() {
+    let head = "use std.grid { Cell }\nuse std.topdown { Cell }\n";
+    let words = |v: Vec<String>| -> Vec<String> {
+        v.iter()
+            .map(|d| d.split(" [").next().unwrap_or("").to_owned())
+            .collect()
+    };
+    let record = format!("{GAME}{head}record R {{ c: Cell }}\n");
+    let (t, c) = (words(today(&record)), words(core(&record)));
+    assert!(
+        t.contains(&"D-AMBIGUOUS-NAME".to_owned()),
+        "{}",
+        both(&record)
+    );
+    for body in [
+        "protocol P {\n  c: Cell\n}\n",
+        "union U { V(c: Cell), W }\n",
+    ] {
+        let src = format!("{GAME}{head}{body}");
+        assert_eq!(words(today(&src)), t, "{}", both(&src));
+        assert_eq!(words(core(&src)), c, "{}", both(&src));
+    }
+}
+
+/// Fixed (leaf `4xjnId`): a type written `T?` on a value type in any
+/// declaration is D-OPTIONAL-VALUE in the elaborator as in today's
+/// checker, where the elaborator accepted it (a field, a top-level `var`)
+/// or recorded a defect (a parameter, a result).
+#[test]
+fn rv63_optional_value_types_in_declarations_are_refused_alike() {
+    let want = "D-OPTIONAL-VALUE [u8?] u8? is not a type; only actor references and Dir are optional | use a union or a sentinel";
+    for body in [
+        "record R { e: u8? }\n",
+        "actor A 8x8 {\n  e: u8?\n}\n",
+        "scene S {\n  e: u8?\n}\n",
+        "var g: u8? = 1\n",
+        "fn f(x: u8?) -> u8 {\n  return 1\n}\n",
+        "fn f() -> u8? {\n  return 1\n}\n",
+    ] {
+        let src = format!("{GAME}{body}");
+        assert_eq!(today(&src), [want], "{}", both(&src));
+        assert_eq!(core(&src), [want], "{}", both(&src));
+    }
+}
+
+const POOL_WORDS: &str = ": a pool can be a parameter's type only | take the pool as a parameter, proc f(into: pool Rock), and pass it at each call";
+
+/// Fixed (leaf `4xjnId`): a written type that holds a pool, an array's or
+/// a ring's element at any depth, is refused where `pool P` is, with its
+/// words, at the field's name or the written result, in both.
+#[test]
+fn rv63_f1_types_holding_a_pool_read_as_a_pool_in_both() {
+    for (body, place) in [
+        (
+            "actor Ship 8x8 {\n  targets: pool Rock[2]\n}\n",
+            "[targets] field targets",
+        ),
+        (
+            "actor Ship 8x8 {\n  targets: ring<pool Rock, 2>\n}\n",
+            "[targets] field targets",
+        ),
+        (
+            "scene Main {\n  targets: pool Rock[2]\n}\n",
+            "[targets] field targets",
+        ),
+        (
+            "record Aim { targets: pool Rock[2][3] }\n",
+            "[targets] field targets",
+        ),
+        (
+            "protocol Hit {\n  let hp: pool Rock[2]\n}\n",
+            "[hp] field hp",
+        ),
+        (
+            "union U { A(k: u8, x: ring<pool Rock, 2>), B }\n",
+            "[x] field x",
+        ),
+        (
+            "fn f() -> pool Rock[2] {\n  return [rocks, rocks]\n}\n",
+            "[pool Rock[2]] return of f",
+        ),
+    ] {
+        let src = format!("{ROCK}{body}");
+        let want = format!("D-POOL-TYPE-PLACE {place}: pool Rock{POOL_WORDS}");
+        assert!(today(&src).contains(&want), "{want}\n{}", both(&src));
+        assert!(core(&src).contains(&want), "{want}\n{}", both(&src));
+    }
+}
+
+/// Fixed (leaf `4xjnId`; review rv63 S1): a parameter may be `pool P`
+/// only (03 ▸ Pool parameters), so one whose type holds pools is refused
+/// as their element, in both; a `pool P` parameter stays clean.
+#[test]
+fn rv63_s1_a_parameter_holding_pools_is_refused_in_both() {
+    for ty in ["pool Rock[2]", "ring<pool Rock, 2>", "pool Rock[2][2]"] {
+        let src = format!("{ROCK}proc f(xs: {ty}) {{\n}}\n");
+        let want = format!("D-POOL-TYPE-PLACE [xs] element of parameter xs: pool Rock{POOL_WORDS}");
+        assert_eq!(today(&src), [want.as_str()], "{}", both(&src));
+        assert_eq!(core(&src), [want], "{}", both(&src));
+    }
+    let ok = format!("{ROCK}proc f(into: pool Rock) {{\n}}\nproc g() {{\n  f(rocks)\n}}\n");
+    assert!(
+        refused_in_either(std::slice::from_ref(&ok)).is_empty(),
+        "{}",
+        both(&ok)
+    );
+}
+
+/// Fixed (leaf `4xjnId`): a `for` binder whose element is or holds a pool
+/// is a local that keeps one, with the local's words; a pool's own members,
+/// and a discarded element, are not.
+#[test]
+fn rv63_f8_for_binders_over_pools_read_as_locals_in_both() {
+    let want = "D-POOL-TYPE-PLACE [x] local x: pool Rock: a pool can be a parameter's type only | name the pool itself where x is used: a pool is passed, never kept";
+    for head in [
+        "x in [into, rocks]",
+        "(i, x) in [into, rocks]",
+        "x in [[into]]",
+    ] {
+        let src = format!("{ROCK}proc q(into: pool Rock) {{\n  for {head} {{\n  }}\n}}\n");
+        assert_eq!(today(&src), [want], "{}", both(&src));
+        assert_eq!(core(&src), [want], "{}", both(&src));
+    }
+    let ok: Vec<String> = [
+        "x in into",
+        "(i, x) in into",
+        "x in rocks",
+        "_ in [into, rocks]",
+        "(i, _) in [into, rocks]",
+    ]
+    .iter()
+    .map(|h| format!("{ROCK}proc q(into: pool Rock) {{\n  for {h} {{\n  }}\n}}\n"))
+    .collect();
+    let bad = refused_in_either(&ok);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// Fixed (leaf `4xjnId`; rulings ▸ Thirty-fourth round 4: a seed is 1 to
+/// 65535): an rng's seed past a `u16`, and a test's or an rng's seed past
+/// what any integer holds, read as the test's seed past a `u16` does, in
+/// both; 0 stays D-RNG-SEED-ZERO alone.
+#[test]
+fn rv63_f9_seeds_past_u16_have_the_test_seeds_words_in_both() {
+    for (src, at) in [
+        (format!("{GAME}rng bag seeded 70000\n"), "70000"),
+        (format!("{GAME}rng bag seeded 65536\n"), "65536"),
+        (
+            format!("{GAME}rng bag seeded 99999999999999999999\n"),
+            "99999999999999999999",
+        ),
+        (
+            format!("{GAME}test T \"t\" {{\n  seed 99999999999999999999\n  tick 1\n}}\n"),
+            "99999999999999999999",
+        ),
+    ] {
+        let want = format!(
+            "D-LITERAL-RANGE [{at}] {at} does not fit u16 (max 65535) in seed | write a seed from 1 to 65535"
+        );
+        assert_eq!(today(&src), [want.as_str()], "{}", both(&src));
+        assert_eq!(core(&src), [want], "{}", both(&src));
+    }
+    let ok: Vec<String> = ["1", "65535"]
+        .iter()
+        .map(|s| format!("{GAME}rng bag seeded {s}\n"))
+        .collect();
+    let bad = refused_in_either(&ok);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+    let zero = format!("{GAME}rng bag seeded 0\n");
+    let t = today(&zero);
+    assert!(
+        t.len() == 1 && t[0].starts_with("D-RNG-SEED-ZERO"),
+        "{}",
+        both(&zero)
+    );
+    assert!(
+        !core(&zero).iter().any(|d| d.starts_with("D-LITERAL-RANGE")),
+        "{}",
+        both(&zero)
+    );
 }
 
 // ---- Controls that hold -------------------------------------------------------

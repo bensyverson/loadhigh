@@ -256,26 +256,37 @@ impl<'a> Elab<'a, '_> {
         )
     }
 
-    /// D-POOL-TYPE-PLACE at each place of `item` written with a pool type:
-    /// an actor's, a scene's, a record's or a protocol's field and a union
-    /// variant's payload field, at its name, and a callable's result, at
-    /// the written type (03 ▸ Pool parameters), as
-    /// today's checker says them (pool_param.rs ▸ pool_written). The last
-    /// one reported; None where there is none.
+    /// D-POOL-TYPE-PLACE at each place of `item` written with a type that
+    /// is or holds a pool (pool_param.rs ▸ written_pool): an actor's, a
+    /// scene's, a record's or a protocol's field and a union variant's
+    /// payload field, at its name, and a callable's result, at the written
+    /// type (03 ▸ Pool parameters), and a parameter that holds pools
+    /// without being `pool P`, at its name (review rv63 S1), as today's
+    /// checker says them (pool_param.rs ▸ pool_written, pool_param_held).
+    /// The last one reported; None where there is none.
     #[inline(never)]
     pub(super) fn pool_places(&mut self, item: &super::super::stmt::Item<'a>) -> Option<Reported> {
         use super::super::stmt::ItemBody;
-        use crate::pool_param::{FIELD_PLACE, RESULT_PLACE, written_pool};
+        use crate::pool_param::{FIELD_PLACE, PARAM_PLACE, RESULT_PLACE, written_pool};
         let mut places = Vec::new();
         match &item.body {
-            ItemBody::Callable { ret: Some(t), .. } => {
-                let (start, end) = t.syntax().range();
-                let span = ldh_ir::ast::Span {
-                    start: start as u32,
-                    end: end as u32,
-                };
-                let name = item.name.map_or("", |n| n.text);
-                places.push((RESULT_PLACE, name, span, *t));
+            ItemBody::Callable { params, ret, .. } => {
+                for p in params {
+                    if let (Some(n), Some(t)) = (p.name, p.ty)
+                        && crate::pool_param::param_holding_pools(t).is_some()
+                    {
+                        places.push((PARAM_PLACE, n.text, n.span, t));
+                    }
+                }
+                if let Some(t) = ret {
+                    let (start, end) = t.syntax().range();
+                    let span = ldh_ir::ast::Span {
+                        start: start as u32,
+                        end: end as u32,
+                    };
+                    let name = item.name.map_or("", |n| n.text);
+                    places.push((RESULT_PLACE, name, span, *t));
+                }
             }
             ItemBody::Owner { fields, .. } | ItemBody::Record { fields } => {
                 for f in fields {
@@ -312,8 +323,9 @@ impl<'a> Elab<'a, '_> {
     /// The typed fields of the protocol declared at `origin`, read from the
     /// CST, since the Core holds no protocol body (stmt.rs ▸ ItemBody::Other;
     /// program_decls.rs reads its fields from the symbols, which keep no
-    /// written type): each as `pool_places` takes a place.
-    fn protocol_fields(
+    /// written type): each as `pool_places` takes a place, and
+    /// decl_types.rs resolves it.
+    pub(super) fn protocol_fields(
         &self,
         origin: Origin,
     ) -> Vec<(
@@ -322,17 +334,11 @@ impl<'a> Elab<'a, '_> {
         ldh_ir::ast::Span,
         ldh_syntax::ast::TypeRef<'a>,
     )> {
-        let Some(parse) = self.files.get(origin.file.0 as usize) else {
-            return Vec::new();
-        };
         let span = |start: usize, end: usize| ldh_ir::ast::Span {
             start: start as u32,
             end: end as u32,
         };
-        let Some(item) = parse.file().items().find(|i| {
-            let (start, end) = ldh_syntax::ast::Node::new(i.syntax(), i.source_text()).range();
-            i.kind == ldh_syntax::ast::ItemKind::Protocol && span(start, end) == origin.span
-        }) else {
+        let Some(item) = self.cst_item(origin, ldh_syntax::ast::ItemKind::Protocol) else {
             return Vec::new();
         };
         item.proto_fields()
@@ -343,6 +349,20 @@ impl<'a> Elab<'a, '_> {
                 Some((crate::pool_param::FIELD_PLACE, n.text, at, t))
             })
             .collect()
+    }
+
+    /// The CST of the item of kind `kind` declared at `origin`, for the
+    /// kinds whose parts the Core does not hold (ItemBody::Other).
+    pub(super) fn cst_item(
+        &self,
+        origin: Origin,
+        kind: ldh_syntax::ast::ItemKind,
+    ) -> Option<ldh_syntax::ast::Item<'a>> {
+        let parse = self.files.get(origin.file.0 as usize)?;
+        parse.file().items().find(|i| {
+            let (start, end) = ldh_syntax::ast::Node::new(i.syntax(), i.source_text()).range();
+            i.kind == kind && (start as u32, end as u32) == (origin.span.start, origin.span.end)
+        })
     }
 
     /// D-POOL-TYPE-PLACE at top-level `word` (`var`, `let`) `name` whose

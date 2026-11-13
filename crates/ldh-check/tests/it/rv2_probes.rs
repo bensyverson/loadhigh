@@ -278,10 +278,11 @@ fn an_unknown_target_in_a_multi_line_manifest_is_at_its_value() {
 }
 
 #[test]
-#[ignore = "waits on Ben: the rng seed's range"]
 fn a_seed_that_wraps_to_zero_in_u16_is_refused() {
     // The stream's state is a u16 (ldh_tables::RandStream); 65536 is 0
-    // there, or out of range. Either way not accepted silently.
+    // there, or out of range. Either way not accepted silently. Ruled
+    // (rulings ▸ Thirty-fourth round 4): a seed is 1 to 65535, so it is
+    // D-LITERAL-RANGE (leaf `4xjnId`).
     let got = names("rng bag seeded 65536\n");
     assert!(!got.is_empty(), "accepted silently");
 }

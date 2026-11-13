@@ -275,10 +275,10 @@ pub(crate) struct Elab<'a, 's> {
     /// `use` another file writes (use_scope.rs; decl_types.rs); empty, or
     /// None for a file, where the program's symbols are its view.
     pub file_syms: Vec<Option<Box<crate::symbols::Symbols<'a>>>>,
-    /// The declarations whose written types D-UNKNOWN-NAME refused
-    /// (decl_types.rs): a field of one with no type is that refusal's, no
-    /// gap of the skeleton's (program.rs).
-    pub unknown_types_at: HashSet<Origin>,
+    /// The declarations, by file and span, refused before elaboration (a
+    /// written type, decl_types.rs; an rng's seed, stmt_forms.rs): a gap of
+    /// one is that refusal's, no defect (program.rs).
+    pub refused_decls_at: HashSet<(ldh_ir::ast::FileId, ldh_ir::ast::Span)>,
     pub out: Output,
 }
 
@@ -306,7 +306,7 @@ impl<'a, 's> Elab<'a, 's> {
             param_writes: HashMap::new(),
             lent_written: HashMap::new(),
             file_syms: Vec::new(),
-            unknown_types_at: HashSet::new(),
+            refused_decls_at: HashSet::new(),
             out: Output::default(),
         }
     }

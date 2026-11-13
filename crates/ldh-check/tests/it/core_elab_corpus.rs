@@ -82,25 +82,14 @@ const KNOWN: &[(&str, &str)] = &[
 /// wrong (a name no declaration gives) or that the typed AST cannot say.
 /// Kept apart from `KNOWN` so the two lists change apart.
 const ALSO_KNOWN: &[(&str, &str)] = &[
-    // A union payload of type `foes.Index`, which symbols.rs does not
-    // resolve (project/gotchas.md), and a `start` naming no scene.
-    (
-        "01-language.L154.ldh",
-        "a field with no type: target of Action",
-    ),
-    ("01-language.L154.ldh", "a start that names no scene: Title"),
+    // 01-language.L154.ldh (a union payload of type `foes.Index` with no
+    // `foes`), Parse.protocol_declaration.1.ldh and
+    // Parse.protocol_field_marked_let_is_read_only.ldh (a protocol field
+    // of a type no declaration gives) left when both checkers resolved
+    // those types: each is D-UNKNOWN-NAME (review rv63 F10).
     (
         "Fonts.text_and_the_message_box_name_their_font.ldh",
         "a setting with no font",
-    ),
-    // A protocol field of a type no declaration gives.
-    (
-        "Parse.protocol_declaration.1.ldh",
-        "a field with no type: cell of Pushable",
-    ),
-    (
-        "Parse.protocol_field_marked_let_is_read_only.ldh",
-        "a field with no type: mood of Talkable",
     ),
     // A scene's `map` naming no map, now an expression its name resolves
     // in (leaf Gq9lnJ), and `sprites cycle keep` naming no kind.

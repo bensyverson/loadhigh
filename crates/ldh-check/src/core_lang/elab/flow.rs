@@ -369,6 +369,9 @@ impl<'a> Elab<'a, '_> {
                 })
             }
             Type::Array(elem, n) | Type::Ring(elem, n) => {
+                if let Some(kept) = self.pool_binder(p, &elem) {
+                    return Err(kept);
+                }
                 let (index, item) = match &p.kind {
                     PatternKind::Tuple(subs) if subs.len() == 2 => {
                         let ix = self.pair_index(it, n);
@@ -385,6 +388,24 @@ impl<'a> Elab<'a, '_> {
             }
             _ => Err(self.elsewhere(at, "a for loop over a value that is no sequence")),
         }
+    }
+
+    /// D-POOL-TYPE-PLACE at `p`'s element binder (`x` of `for x in …` or
+    /// `for (i, x) in …`) where the element type `elem` is or holds a pool
+    /// (`for x in [into, rocks]`): the binder is a local that keeps it, as
+    /// today's checker says (loop_binders.rs ▸ pool_binder; review rv63
+    /// F8). A discarded element (`_`) keeps nothing.
+    #[inline(never)]
+    fn pool_binder(&mut self, p: &Pattern<'a>, elem: &Type) -> Option<Reported> {
+        let binder = match &p.kind {
+            PatternKind::Tuple(subs) if subs.len() == 2 => &subs[1],
+            PatternKind::Tuple(_) => return None,
+            _ => p,
+        };
+        let PatternKind::Name(id) = &binder.kind else {
+            return None;
+        };
+        self.pool_local(binder, id.text, elem)
     }
 
     /// `for r in t` or `for (k, r) in t`: `k` the table's row, `r` its row

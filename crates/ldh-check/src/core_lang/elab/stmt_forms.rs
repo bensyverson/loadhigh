@@ -203,12 +203,14 @@ impl<'a> Elab<'a, '_> {
             }
             // The parser takes `seed`'s integer and `sav`'s and `screen`'s
             // strings as tokens, not expressions, so no operand holds them.
-            "seed" => match token_of(node, TokenKind::Int).and_then(crate::expr::parse_int) {
-                Some(0) => Err(self.test_seed_zero(node)),
-                Some(n) => match u16::try_from(n) {
+            "seed" => match token_of(node, TokenKind::Int).map(crate::expr::parse_int) {
+                Some(Some(0)) => Err(self.test_seed_zero(node)),
+                Some(Some(n)) => match u16::try_from(n) {
                     Ok(n) => Ok(TestStmt::Seed(n)),
                     Err(_) => Err(self.seed_past_u16(node, at)),
                 },
+                // An integer past what any integer holds (review rv63 F9).
+                Some(None) => Err(self.seed_past_u16(node, at)),
                 None => Err(parser()),
             },
             "sav" => Ok(TestStmt::Sav(token_string(node))),
@@ -245,6 +247,27 @@ impl<'a> Elab<'a, '_> {
             Some(d) => self.report(d),
             None => self.defect(at, "a seed past a u16 with no diagnostic".to_owned()),
         }
+    }
+
+    /// D-LITERAL-RANGE at rng `item`'s seed, past a `u16`, as today's
+    /// checker words it (test_seeds.rs; review rv63 F9): the declaration is
+    /// refused, so its seed's gap is no defect (program.rs). A seed of 0 is
+    /// D-RNG-SEED-ZERO, today's checker's alone.
+    pub(super) fn rng_seed_range(
+        &mut self,
+        item: &super::super::stmt::Item<'a>,
+    ) -> Result<(), Reported> {
+        let Some(cst) = self.cst_item(item.origin, ldh_syntax::ast::ItemKind::Rng) else {
+            return Ok(());
+        };
+        let parse = &self.files[item.origin.file.0 as usize];
+        let Some(d) = crate::test_seeds::rng_seed_past_u16(parse, &cst) else {
+            return Ok(());
+        };
+        self.refused_decls_at
+            .insert((item.origin.file, item.origin.span));
+        self.label = format!("rng {}", item.name.map_or("", |n| n.text));
+        Err(self.report(d))
     }
 }
 

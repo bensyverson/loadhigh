@@ -67,10 +67,39 @@ impl<'a> Checker<'a, '_> {
                 }
             }
         }
+        self.pool_binder(f, &it);
         if let Some(b) = f.body() {
             self.block(b);
         }
         self.pop();
+    }
+
+    /// D-POOL-TYPE-PLACE at `f`'s element binder (`x` of `for x in …` or
+    /// `for (i, x) in …`) where the element of `it`, the iterable's type,
+    /// or of a list literal the checker left untyped, read by its elements
+    /// (`for x in [into, rocks]`), is or holds a pool: the binder is a
+    /// local that keeps it (review rv63 F8). A pool's own members (`for b
+    /// in into`) are actors, and a discarded element (`_`) keeps nothing.
+    /// Out of line, so `for_stmt`'s frame stays as it was (tests/depth.rs).
+    #[inline(never)]
+    fn pool_binder(&mut self, f: ForStmt<'a>, it: &Ty) {
+        let elem = match it {
+            Ty::Array(t, _) | Ty::Ring(t, _) => Some((**t).clone()),
+            Ty::Unknown => match f.iterable().and_then(|e| self.list_by_elements(e)) {
+                Some(Ty::Array(t, _)) => Some(*t),
+                _ => None,
+            },
+            _ => None,
+        };
+        let (Some(elem), Some(p)) = (elem, f.pattern()) else {
+            return;
+        };
+        let binder = match p.shape() {
+            PatternShape::Tuple(subs) if subs.len() == 2 => single_binder(subs[1]),
+            PatternShape::Tuple(_) => None,
+            _ => single_binder(p),
+        };
+        self.pool_local("for", binder, &elem);
     }
 
     /// The typed index of the array `e` names, when it is a top-level

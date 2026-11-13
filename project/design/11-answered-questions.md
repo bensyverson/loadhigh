@@ -462,7 +462,7 @@ Sentences 1 and 2 are needed by `std.bigsprite`; 3 and 4 only widen what the rog
 
 ### 83. The range of an rng stream's seed (found 2026-11-10, review of ea473b6) — ruled
 
-**Ruled 2026-11-10 (rulings ▸ Thirty-fourth round 4: a seed is 1 to 65535).** Not yet applied.
+**Ruled 2026-11-10 (rulings ▸ Thirty-fourth round 4: a seed is 1 to 65535).** **Applied (2026-11-13, review rv63 F9, leaf `4xjnId`):** an rng's seed past a `u16` is D-LITERAL-RANGE at the number in both checkers, worded as a test's seed is (`70000 does not fit u16 (max 65535) in seed`, remedy `write a seed from 1 to 65535`; 04 Revision 129, 08 Revision 126); the probe below is un-ignored.
 
 `rng NAME seeded N` takes an integer literal and no part gives its type. The stream's state is a `u16`, so `rng bag seeded 65536` is accepted and is state 0, the seed the Twenty-eighth round made an error (probe `a_seed_that_wraps_to_zero_in_u16_is_refused`, ignored). **Recommendation:** the seed is a `u16` literal from 1 to 65535; anything else is D-LITERAL-RANGE, with 0 staying D-RNG-SEED-ZERO. Question 81's `reseed(n: u16)` would take the same range.
 

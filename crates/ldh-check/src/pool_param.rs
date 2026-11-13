@@ -40,17 +40,38 @@ pub(crate) const FIELD_PLACE: &str = "field";
 /// D-POOL-TYPE-PLACE's place word for a callable's result, named as a
 /// returned value's place is (`return of f`).
 pub(crate) const RESULT_PLACE: &str = "return of";
+/// D-POOL-TYPE-PLACE's place word for a parameter whose type holds pools
+/// (`xs: pool Rock[2]`): the pool is its element, not the parameter, which
+/// may be `pool P` only (review rv63 S1).
+pub(crate) const PARAM_PLACE: &str = "element of parameter";
 
-/// The kind or protocol a written `pool PATH` names, as written (`Rock`,
-/// `foes.Foe`); None for any other written type. Written as a field, a
-/// record member or a result, a pool is D-POOL-TYPE-PLACE whatever its path
-/// names, so both checkers judge the shape, not the resolved type.
+/// The kind or protocol of the pool written type `t` is or holds, as
+/// written (`Rock`, `foes.Foe`): `pool PATH` itself, or an array's or a
+/// ring's element at any depth (`pool Rock[2]`, `ring<pool Rock, 2>`;
+/// review rv63 F1), since where a pool can live is the rule, not how its
+/// type was spelled (rulings ▸ Seventieth round 2). None for any other
+/// written type. Written as a field, a record member or a result, such a
+/// type is D-POOL-TYPE-PLACE whatever its path names, so both checkers
+/// judge the shape, not the resolved type.
 pub(crate) fn written_pool(t: TypeRef<'_>) -> Option<String> {
-    let TypeShape::Pool { path } = t.shape() else {
-        return None;
-    };
-    let words: Vec<&str> = path.iter().map(|w| w.text).collect();
-    Some(words.join("."))
+    match t.shape() {
+        TypeShape::Pool { path } => {
+            let words: Vec<&str> = path.iter().map(|w| w.text).collect();
+            Some(words.join("."))
+        }
+        TypeShape::Array { elem, .. } | TypeShape::Ring { elem, .. } => written_pool(elem),
+        _ => None,
+    }
+}
+
+/// The kind or protocol of the pools a parameter's written type `t` holds
+/// without being one (`xs: pool Rock[2]`); None for `pool P`, a parameter's
+/// own type, and for a type that holds no pool.
+pub(crate) fn param_holding_pools(t: TypeRef<'_>) -> Option<String> {
+    match t.shape() {
+        TypeShape::Pool { .. } => None,
+        _ => written_pool(t),
+    }
 }
 
 /// Whether `t` is a pool's type: the live actors of a kind or protocol,
@@ -117,24 +138,23 @@ impl<'a> Checker<'a, '_> {
         self.out.diags.push(d);
     }
 
-    /// D-POOL-TYPE-PLACE at each field of protocol or union `item` (a
-    /// variant's payload field) written `pool P`, at the field's name, as
-    /// an actor's field is (rulings ▸ Seventy-first round 1). Out of line,
-    /// so items.rs's `item` frame stays as it was (tests/depth.rs).
+    /// D-POOL-TYPE-PLACE at parameter `name` whose written type `t` holds
+    /// pools without being `pool P` ([`param_holding_pools`]), at its name:
+    /// a parameter may be `pool P` only (03 ▸ Pool parameters; review rv63
+    /// S1).
     #[inline(never)]
-    pub(crate) fn pool_member_fields(&mut self, item: &ldh_syntax::ast::Item<'a>) {
-        let mut fields: Vec<(Name<'a>, TypeRef<'a>)> = item
-            .proto_fields()
-            .iter()
-            .filter_map(|f| f.name().zip(f.ty()))
-            .collect();
-        for v in item.variants() {
-            fields.extend(v.fields().filter_map(|f| f.name().zip(f.ty())));
-        }
-        for (n, t) in fields {
-            let at = (n.token.start, n.token.end());
-            self.pool_written(FIELD_PLACE, n.text, at, t);
-        }
+    pub(crate) fn pool_param_held(&mut self, name: Name<'a>, t: TypeRef<'a>) {
+        let Some(kind) = param_holding_pools(t) else {
+            return;
+        };
+        let args = [
+            ("place", PARAM_PLACE),
+            ("name", name.text),
+            ("kind", kind.as_str()),
+        ];
+        let (start, end) = (name.token.start, name.token.end());
+        let d = self.diagnostic(Code::PoolTypePlace, start, end, &args);
+        self.out.diags.push(d);
     }
 
     /// D-TYPE-MISMATCH where a pool is expected (`want`, a pool

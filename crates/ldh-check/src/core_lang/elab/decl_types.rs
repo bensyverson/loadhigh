@@ -47,10 +47,12 @@ impl<'a> Elab<'a, '_> {
     }
 
     /// D-UNKNOWN-NAME for each type `item`'s declaration writes (a
-    /// parameter's, a result's, a top-level binding's, a field's) that
-    /// names nothing in its file, before the item is elaborated against
-    /// the program's facts. A union's payloads are not judged, as today's
-    /// checker judges none (it resolves no payload type in its walk).
+    /// parameter's, a result's, a top-level binding's, a field's, a
+    /// protocol's field's and a union variant's payload field's; review
+    /// rv63 F10) that names nothing in its file, and D-OPTIONAL-VALUE for
+    /// one written `T?` on a value type, as today's checker resolves each
+    /// (check.rs ▸ resolve_type), before the item is elaborated against the
+    /// program's facts.
     pub(super) fn declared_types(&mut self, item: &Item<'a>) -> Result<(), Reported> {
         let word = match item.kind {
             ItemKind::Fn => "fn",
@@ -59,8 +61,11 @@ impl<'a> Elab<'a, '_> {
             ItemKind::Var => "var",
             ItemKind::Const => "let",
             ItemKind::Record => "record",
+            ItemKind::Union => "union",
+            ItemKind::Protocol => "protocol",
             ItemKind::Actor => "actor",
             ItemKind::Scene => "scene",
+            ItemKind::Rng => return self.rng_seed_range(item),
             _ => return Ok(()),
         };
         let mut written: Vec<(TypeRef<'a>, Origin)> = Vec::new();
@@ -73,19 +78,43 @@ impl<'a> Elab<'a, '_> {
             ItemBody::Owner { fields, .. } | ItemBody::Record { fields } => {
                 written.extend(fields.iter().filter_map(|p| Some((p.ty?, p.origin))));
             }
+            ItemBody::Union { variants } => {
+                let fields = variants.iter().flat_map(|(_, fs)| fs);
+                written.extend(fields.filter_map(|p| Some((p.ty?, p.origin))));
+            }
+            ItemBody::Other if item.kind == ItemKind::Protocol => {
+                let fields = self.protocol_fields(item.origin);
+                written.extend(fields.into_iter().map(|(_, _, _, t)| (t, item.origin)));
+            }
             _ => {}
         }
         let name = item.name.map_or("", |n| n.text);
         self.label = format!("{word} {name}");
         let mut failed = None;
         for (t, at) in written {
-            if let Err(TypeError::Unknown { name, start, end }) = self.syms_here().resolve_type(t) {
-                failed = Some(self.unknown_type(name, super::casts::span_at(at, start, end)));
-            }
+            failed = self.declared_type(t, at).err().or(failed);
         }
         if failed.is_some() {
-            self.unknown_types_at.insert(item.origin);
+            self.refused_decls_at
+                .insert((item.origin.file, item.origin.span));
         }
         failed.map_or(Ok(()), Err)
+    }
+
+    /// D-UNKNOWN-NAME or D-OPTIONAL-VALUE where written type `t`, of the
+    /// file `at` is in, does not resolve there (casts.rs ▸ written_type's
+    /// words).
+    fn declared_type(&mut self, t: TypeRef<'a>, at: Origin) -> Result<(), Reported> {
+        match self.syms_here().resolve_type(t) {
+            Ok(_) => Ok(()),
+            Err(TypeError::Unknown { name, start, end }) => {
+                Err(self.unknown_type(name, super::casts::span_at(at, start, end)))
+            }
+            Err(TypeError::OptionalValue { text, start, end }) => {
+                let at = super::casts::span_at(at, start, end);
+                let d = self.catalog(Code::OptionalValue, at, &[("ty", text)]);
+                Err(self.report(d))
+            }
+        }
     }
 }

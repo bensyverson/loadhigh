@@ -73,6 +73,7 @@ mod looks;
 mod loop_binders;
 mod loop_exits;
 mod map_types;
+mod member_types;
 mod members;
 mod mismatch;
 mod mixed_types;
