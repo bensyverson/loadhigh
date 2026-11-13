@@ -15,8 +15,9 @@ pub struct Exec<'w, 'a> {
     pub world: &'w mut World<'a>,
     pub owner: OwnerId,
     /// The trail the code runs for, for `at`, the freeze and `suspend`
-    /// (a `fn` or `proc` body runs as its caller's); None outside a trail
-    /// (a default, a guard, a `finally` body, an abort).
+    /// (a `fn` or `proc` body, and a `finally` body, runs as its trail's);
+    /// None outside a trail (a default, a guard, phase 5's abort of a
+    /// killed actor's or an old scene's trails).
     pub label: Option<TrailLabel>,
     pub running: Running,
 }
@@ -26,7 +27,8 @@ pub struct Exec<'w, 'a> {
 pub enum Running {
     /// A trail's own, each recorded as the trail's resume point.
     Trail,
-    /// A `fn` or `proc` body, which never waits, so has no resume point.
+    /// A `fn` or `proc` body, or a `finally` body (a proc body, 04 ▸ 3 ▸
+    /// Lifecycle), which never waits, so has no resume point.
     Body,
 }
 
@@ -303,8 +305,7 @@ impl<'w, 'a> Exec<'w, 'a> {
                 frames.push(f);
                 Flow::Wait(Wait::Branches)
             }
-            RaceTurn::Ended(Some(body)) => Flow::Push(Frame::block(body, env.slots.len())),
-            RaceTurn::Ended(None) => Flow::Next,
+            RaceTurn::Ended => Flow::Next,
             RaceTurn::Exit(flow) => flow,
             RaceTurn::Stopped => Flow::Stop,
         })
@@ -394,6 +395,7 @@ impl<'w, 'a> Exec<'w, 'a> {
             unreachable!("the top frame is a suspend")
         };
         let body = *body;
+        // control.rs ▸ suspend_stmt refuses one outside a trail, naming it.
         let label = self
             .label
             .ok_or_else(|| Unsupported::new("`suspend` outside a trail", ""))?;

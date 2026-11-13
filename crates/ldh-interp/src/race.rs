@@ -3,16 +3,16 @@
 //! innermost first (04 ▸ 3 ▸ Lifecycle, 04 ▸ 4).
 
 use crate::error::{Fault, R};
-use crate::exec::{Exec, Flow, Outcome};
+use crate::exec::{Exec, Flow, Outcome, Running};
 use crate::trail::{Branch, Env, Frame, Stmts, Wait};
 
 /// What a turn of a `race` or `par` frame came to.
 pub enum RaceTurn<'a> {
     /// Some branch still waits: the frame, to keep.
     Waiting(Frame<'a>),
-    /// It ended: its own `finally` body, to run next in the trail. The
-    /// losing branches' inner `finally` bodies have run.
-    Ended(Option<Stmts<'a>>),
+    /// It ended, and every `finally` in it has run: the losing branches'
+    /// inner ones, then its own.
+    Ended,
     /// A branch left it by `break`, `continue` or `return`: the race is
     /// aborted, its `finally` has run, and the flow goes on outward.
     Exit(Flow<'a>),
@@ -62,13 +62,18 @@ impl Aborted {
 impl<'a> Exec<'_, 'a> {
     /// Runs `body`, a `finally` block, to its end, weighed for the frames a
     /// `finally` run inside another stacks (depth.rs); whether it stopped
-    /// the trail. A stop ends the body there, as at any statement.
+    /// the trail. A stop ends the body there, as at any statement. One rule
+    /// however its statement ended, at its normal end or aborted: the body
+    /// is a proc body (04 ▸ 3 ▸ Lifecycle), so its `return` leaves only the
+    /// `finally` (rulings ▸ Seventy-eighth round 4), it records no resume
+    /// point, and a `suspend others` in it, or in a proc it calls, issues
+    /// as the trail it runs for (04 ▸ 5; review rv66a F1 and F2).
     pub fn run_finally(&mut self, body: Stmts<'a>, env: &mut Env, base: usize) -> R<bool> {
         self.deeper(crate::depth::FINALLY_WEIGHT, "finally")?;
-        let saved = self.label.take();
+        let saved = std::mem::replace(&mut self.running, Running::Body);
         let mut frames = vec![Frame::block(body, env.slots.len())];
         let out = self.run(&mut frames, env, base);
-        self.label = saved;
+        self.running = saved;
         self.shallower(crate::depth::FINALLY_WEIGHT);
         Ok(matches!(out?, Outcome::Stopped))
     }
@@ -210,29 +215,25 @@ impl<'a> Exec<'_, 'a> {
         // loser's `finally` or the race's own that stops the trail turns
         // the race's end, or the exit, into that stop (rv28 F1).
         let aborted = self.abort_branches(branches, prefix, env, base)?;
-        let exit = match end {
-            Outcome::Done if !aborted.stopped => {
-                self.release(aborted.left);
-                return Ok(RaceTurn::Ended(finally));
-            }
-            _ if aborted.stopped => None,
-            Outcome::Done | Outcome::Stopped => None,
-            Outcome::Break => Some(Flow::Break),
-            Outcome::Continue => Some(Flow::Continue),
-            Outcome::Returned(v) => Some(Flow::Return(v)),
+        let next = match end {
+            _ if aborted.stopped => RaceTurn::Stopped,
+            Outcome::Done => RaceTurn::Ended,
+            Outcome::Stopped => RaceTurn::Stopped,
+            Outcome::Break => RaceTurn::Exit(Flow::Break),
+            Outcome::Continue => RaceTurn::Exit(Flow::Continue),
+            Outcome::Returned(v) => RaceTurn::Exit(Flow::Return(v)),
             Outcome::Waiting(_) => unreachable!("a waiting branch does not end the race"),
         };
-        if exit.is_some() {
+        if !matches!(next, RaceTurn::Stopped) {
             self.release(aborted.left);
         }
+        // The race's own `finally` runs the same way at its normal end as
+        // when a branch's exit or a stop aborts it (review rv66a F1).
         let stopped = match finally {
             Some(body) => self.run_finally(body, env, base)?,
             None => false,
         };
-        Ok(match exit {
-            Some(flow) if !stopped => RaceTurn::Exit(flow),
-            _ => RaceTurn::Stopped,
-        })
+        Ok(if stopped { RaceTurn::Stopped } else { next })
     }
 
     /// Runs a branch, weighed for the frames a race nested in a branch

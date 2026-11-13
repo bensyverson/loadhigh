@@ -106,20 +106,15 @@ pub fn saturating(op: SatOp, a: Value, b: Value) -> Result<Value, ArithError> {
     Ok(Value::new_wide(clamped, t))
 }
 
-/// `-v`: an integer whose negation does not fit (a signed minimum, or any
-/// unsigned value but 0) reports [`ArithError::Overflow`] (question 400,
-/// provisional); fixed point wraps.
+/// `-v`: a value whose negation does not fit (a signed minimum, fixed
+/// point's included, or any unsigned value but 0) reports
+/// [`ArithError::Overflow`] (question 400; rulings ▸ Seventy-eighth round 3
+/// for `fx` and `px`).
 pub fn neg(v: Value) -> Result<Value, ArithError> {
-    let t = v.ty();
-    if t == Scalar::Bool {
+    if v.ty() == Scalar::Bool {
         return Err(ArithError::NotNumeric);
     }
-    let r = -i128::from(v.raw());
-    if t.integer() {
-        fits(r, t)
-    } else {
-        Ok(Value::new_wide(r, t))
-    }
+    fits(-i128::from(v.raw()), v.ty())
 }
 
 /// The larger of two values of one type.

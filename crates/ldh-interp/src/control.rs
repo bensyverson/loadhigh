@@ -8,7 +8,7 @@ use crate::error::{DebugCheck, Fault, Limit, R, Unsupported};
 use crate::exec::{Exec, Flow};
 use crate::memory::OwnerId;
 use crate::stmts::not_yet;
-use crate::trail::{Branch, Env, Frame, Stmts, Wait};
+use crate::trail::{Branch, Env, Frame, Stmts, TrailLabel, Wait};
 use crate::value::Val;
 
 impl<'a> Exec<'_, 'a> {
@@ -21,7 +21,7 @@ impl<'a> Exec<'_, 'a> {
             StmtKind::Emit { event, args } => self.emit_stmt(*event, args, env, base),
             StmtKind::Race { branches, finally } => Ok(race_stmt(false, branches, finally, env)),
             StmtKind::Par { branches, finally } => Ok(race_stmt(true, branches, finally, env)),
-            StmtKind::Suspend { which, body } => suspend_stmt(which, body, at),
+            StmtKind::Suspend { which, body } => suspend_stmt(which, body, self.label, at),
             _ => Err(not_yet(at)),
         }
     }
@@ -139,7 +139,17 @@ impl<'a> Exec<'_, 'a> {
     }
 }
 
-fn suspend_stmt<'a>(which: &Suspended, body: Stmts<'a>, at: &str) -> R<Flow<'a>> {
+/// A `suspend` statement; `label` is the trail it would issue as, None
+/// outside a trail (a phase-5 abort's `finally`, a default).
+fn suspend_stmt<'a>(
+    which: &Suspended,
+    body: Stmts<'a>,
+    label: Option<TrailLabel>,
+    at: &str,
+) -> R<Flow<'a>> {
+    if label.is_none() {
+        return Err(Unsupported::new("`suspend` outside a trail", at).into());
+    }
     match which {
         // It issues, or waits to, on the run loop's next step.
         Suspended::Others => Ok(Flow::Push(Frame::Issue { body })),

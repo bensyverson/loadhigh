@@ -194,10 +194,10 @@ def binop_one(op, a, ta, b, tb):
 
 
 def neg_one(v, t):
-    """`-v` under the hard line: (value, overflow); question 400 (provisional)
-    checks an integer at its signed minimum."""
-    w, over = fits(t, -v)
-    return w, over and not t.fixed
+    """`-v` under the hard line: (value, overflow); question 400 checks an
+    integer at its signed minimum, and rulings > Seventy-eighth round 3 fixed
+    point at its own."""
+    return fits(t, -v)
 
 
 def sat(op, a, b, t):

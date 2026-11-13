@@ -165,6 +165,33 @@ fn fixed_point_overflow_stops() {
     );
 }
 
+/// Unary minus on fixed point is checked as its `+ - * /` are (rulings ▸
+/// Seventy-eighth round 3): negating the most negative `fx` or `px` stops
+/// with the same overflow, the ROM keeping the value it negated; a vector's
+/// components stop as their scalars do, and every other value negates.
+#[test]
+fn fixed_point_negation_at_the_minimum_stops() {
+    assert_eq!(
+        fired("  var f: fx = -128.0\n  f = -f"),
+        overflow(OverflowOp::Neg, Scalar::Fx, -32768, 0, -32768)
+    );
+    assert_eq!(
+        fired("  var p: px = -32768.0\n  p = -p"),
+        overflow(OverflowOp::Neg, Scalar::Px, -8388608, 0, -8388608)
+    );
+    assert_eq!(
+        fired("  var p: v2 = (0.0, -32768.0)\n  p = -p"),
+        overflow(OverflowOp::Neg, Scalar::Px, -8388608, 0, -8388608)
+    );
+    assert_eq!(
+        after(
+            "  var f: fx = -127.99609375\n  f = -f\n  c = (f == 127.99609375) as u8",
+            "c"
+        ),
+        1
+    );
+}
+
 /// A vector's components overflow as scalars of their type do.
 #[test]
 fn a_vector_component_overflows_as_its_scalar() {

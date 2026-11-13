@@ -25,8 +25,9 @@ pub fn scalar(ty: &Type) -> Option<Scalar> {
     })
 }
 
-/// `-n`: an integer whose negation its type does not hold (a signed
-/// minimum) is the overflow debug check (question 400, as built: checked).
+/// `-n`: a number whose negation its type does not hold (a signed
+/// minimum, `fx`'s and `px`'s included) is the overflow debug check
+/// (question 400; rulings ▸ Seventy-eighth round 3).
 fn negate(n: Value, at: &str) -> R<Value> {
     one_type::neg(n)
         .map_err(|e| crate::arith::overflow_fault(crate::error::OverflowOp::Neg, n, 0, e, at))

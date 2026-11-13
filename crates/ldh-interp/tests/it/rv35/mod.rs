@@ -494,7 +494,6 @@ fn wrapping_saturating_extremes_ranges_vectors_and_fixed_point() {
             "s16",
             127,
         ),
-        ("vel = (-128, 0);;vel = -vel;;ok = vel.x < 0.0", "ok", 1),
         ("v = (1, 1);;v = v +% v;;ok = v.x == 2.0", "ok", 1),
         ("f = 127.0;;f = f +% 1.0", "f", -32768),
         ("f = -127.0;;f = -f", "f", 32512),
@@ -509,6 +508,9 @@ fn wrapping_saturating_extremes_ranges_vectors_and_fixed_point() {
         ("f = 127.0;;f = f + 1.0", "f"),
         ("f = 100.0;;f = f * 2.0", "f"),
         ("p = 32767.0;;p = p * 2.0", "p"),
+        // This wrapped to -128.0 (ok = 1) until the Seventy-eighth round 3
+        // checked fixed point's unary minus as its `+ - * /` are.
+        ("vel = (-128, 0);;vel = -vel;;ok = vel.x < 0.0", "ok"),
     ] {
         match of(stmts, name) {
             Out::Stopped(why) => assert!(why.contains("Overflow"), "{stmts}: {why}"),

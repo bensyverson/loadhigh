@@ -278,8 +278,13 @@ fn negation_at_a_signed_minimum_reports_overflow() {
     assert_eq!(neg(v(m, I32)), Err(overflow(m, I32)));
     assert_eq!(neg(v(5, I8)), Ok(v(-5, I8)));
     assert_eq!(neg(v(0, U8)), Ok(v(0, U8)));
-    // Fixed point wraps (question 399).
-    assert_eq!(neg(v(-32768, Fx)), Ok(v(-32768, Fx)));
+    // Fixed point is checked too (rulings ▸ Seventy-eighth round 3), as its
+    // `+ - * /` are (question 399 (a)); this pinned the old wrap, -(-128.0)
+    // as -128.0, which the ruling replaced.
+    assert_eq!(neg(v(-32768, Fx)), Err(overflow(-32768, Fx)));
+    assert_eq!(neg(v(Px.lo(), Px)), Err(overflow(Px.lo(), Px)));
+    assert_eq!(neg(v(-32767, Fx)), Ok(v(32767, Fx)));
+    assert_eq!(neg(v(Px.hi(), Px)), Ok(v(-Px.hi(), Px)));
     assert_eq!(neg(v(384, Fx)), Ok(v(-384, Fx)));
     assert_eq!(neg(Value::bool(true)), Err(ArithError::NotNumeric));
 }

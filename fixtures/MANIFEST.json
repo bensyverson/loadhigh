@@ -435,9 +435,9 @@
     },
     "trace_bytes": 6002717,
     "numeric": {
-      "vectors": 361,
+      "vectors": 364,
       "by_kind": {
-        "arith": 231,
+        "arith": 234,
         "sin": 15,
         "rand": 36,
         "aim": 36,

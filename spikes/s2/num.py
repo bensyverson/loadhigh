@@ -246,6 +246,9 @@ def cases():
     add("i8 127 + 1 overflows", "+", 127, I8, 1, I8)
     add("u16 65535 + 1 overflows", "+", 65535, U16, 1, U16)
     add("-vx with vx = -128 overflows (question 400)", "neg", -128, I8)
+    add("-f with fx -128 overflows (Seventy-eighth round 3)", "neg", fx(-128), FX)
+    add("-p with px -32768 overflows (Seventy-eighth round 3)", "neg", px(-32768), PX)
+    add("-f with fx -127.99609375 fits", "neg", fx(-127.99609375), FX)
     add("fx 127.5 + 1 overflows (question 399)", "+", fx(127.5), FX, fx(1), FX)
     for _ in range(8):
         a, b = rng.randint(0, 255), rng.randint(0, 255)

@@ -8,7 +8,6 @@ use ldh_ir::Button;
 use ldh_ir::ast::{
     self, Expr, FieldDecl, GlobalId, HitTarget, Mutability, PoolId, RootField, Stmt,
 };
-use ldh_syntax::ast::ItemKind;
 use ldh_tables::{Scalar, Value};
 
 use crate::error::Unsupported;
@@ -148,36 +147,37 @@ pub fn origin_text<'a>(program: &'a CheckedProgram<'a>, o: &ast::Origin) -> &'a 
         .unwrap_or("")
 }
 
-/// Stops at the first declaration of a kind the interpreter does not run
-/// yet, as written (records, tables, assets and the rest).
-fn refuse_unbuilt(program: &CheckedProgram<'_>) -> Result<(), Unsupported> {
-    for parse in program.files {
-        for item in parse.file().items() {
-            match item.kind {
-                ItemKind::Game
-                | ItemKind::Enum
-                | ItemKind::Use
-                | ItemKind::Var
-                | ItemKind::Const
-                | ItemKind::Rng
-                | ItemKind::Fn
-                | ItemKind::Proc
-                | ItemKind::Task
-                | ItemKind::Pool
-                | ItemKind::Actor
-                | ItemKind::Scene
-                | ItemKind::Start => {}
-                _ => {
-                    let at = ldh_syntax::ast::Node::new(item.syntax(), parse.source()).text();
-                    return Err(Unsupported::new(
-                        "an item the interpreter does not run yet",
-                        at,
-                    ));
-                }
-            }
-        }
+/// Stops at the first declaration, in source order, of a kind the
+/// interpreter does not run yet (records, tables, assets and the rest), as
+/// the typed AST lists them. A std module's own declarations, numbered
+/// after the program's files, are not the program's, nor are the ones the
+/// language implies (the built-in records), which have no CST node.
+fn refuse_unbuilt(program: &CheckedProgram<'_>, typed: &ast::Program) -> Result<(), Unsupported> {
+    let mut origins: Vec<&ast::Origin> = Vec::new();
+    origins.extend(typed.unions.iter().map(|d| &d.origin));
+    origins.extend(typed.records.iter().map(|d| &d.origin));
+    origins.extend(typed.protocols.iter().map(|d| &d.origin));
+    origins.extend(typed.tables.iter().map(|d| &d.origin));
+    origins.extend(typed.assets.iter().map(|d| &d.origin));
+    origins.extend(typed.rasters.iter().map(|d| &d.origin));
+    origins.extend(typed.tests.iter().map(|d| &d.origin));
+    // The typed AST holds no `asm` item; a program that calls one has no
+    // typed AST (lib.rs ▸ REFUSED), and one never called changes nothing
+    // the interpreter runs. A `tileprops` or `tilepal` names a `tiles`,
+    // which the assets list holds.
+    let first = origins
+        .into_iter()
+        .filter(|o| {
+            matches!(o.link, ast::Link::Cst(_)) && (o.file.0 as usize) < program.files.len()
+        })
+        .min_by_key(|o| (o.file.0, o.span.start));
+    match first {
+        Some(o) => Err(Unsupported::new(
+            "an item the interpreter does not run yet",
+            origin_text(program, o),
+        )),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 impl<'a> Model<'a> {
@@ -186,7 +186,7 @@ impl<'a> Model<'a> {
         program: &'a CheckedProgram<'a>,
         typed: &'a ast::Program,
     ) -> Result<Self, Unsupported> {
-        refuse_unbuilt(program)?;
+        refuse_unbuilt(program, typed)?;
         let text = |o: &ast::Origin| origin_text(program, o);
         let mut m = Model {
             program,
