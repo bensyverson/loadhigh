@@ -95,6 +95,9 @@ impl<'a> Elab<'a, '_> {
                     }
                     return Err(self.defect(at, format!("an event with no payload types: {event}")));
                 };
+                if self.untyped_events.contains(event) {
+                    return Err(self.untyped_binders(&words[2.min(words.len())..]));
+                }
                 let payload = self.event_payload(event);
                 let mut binders = Vec::new();
                 for (i, b) in words.iter().skip(2).enumerate() {

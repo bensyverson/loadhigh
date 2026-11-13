@@ -149,14 +149,12 @@ proc e() {\n  emit Ev(w, w)\n  emit Ev(w)\n}";
 
 /// A relay cycle no `emit` outside it reaches leaves both events with no
 /// typed value and no literal. Today's checker accepts it (binders
-/// Unknown); the elaborator's loud `emit` records a defect ("an emit value
-/// with no payload type"), so a clean program gets no typed AST and the
-/// defect says the checker is at fault. Part 12 ▸ Unknown is poison says a
-/// type the language leaves open is D-ANNOTATION-NEEDED, never a defect;
-/// no ruling says which this is (review rv48 S2, left for Ben).
+/// Unknown); the elaborator recorded defects ("an emit value with no
+/// payload type", review rv48 S2). Rulings ▸ Sixty-fifth round 2: each
+/// event is D-ANNOTATION-NEEDED, once, at its earliest `emit`, and nothing
+/// else is said (04:30, Revision 108).
 #[test]
-#[ignore = "red probe: review rv48 S2, a relay cycle no emit reaches, awaits a ruling"]
-fn rv48_suspected_a_cycle_no_emit_reaches_is_a_defect() {
+fn rv48_a_cycle_no_emit_reaches_needs_an_annotation_at_each_event() {
     let src = "scene S {\n  on A(a) {\n    yield\n    emit B(a)\n  }\n  on B(b) {\n    yield\n    emit A(b)\n  }\n  loop { yield }\n}";
     assert!(old_diags(src).is_empty(), "{:?}", old_diags(src));
     let p = probe(src);
@@ -166,6 +164,69 @@ fn rv48_suspected_a_cycle_no_emit_reaches_is_a_defect() {
         p.defects,
         p.diags
     );
+    assert_eq!(p.diags.len(), 2, "{:?}", p.diags);
+    for (event, cast) in [("A", "emit A(b as T)"), ("B", "emit B(a as T)")] {
+        let want = format!(
+            "D-ANNOTATION-NEEDED [{event}] the type of {event} is not known here: \
+             no emit outside a relay cycle gives its value a type | write the type: {cast}"
+        );
+        assert!(p.diags.contains(&want), "{want}\n{:?}", p.diags);
+    }
+}
+
+/// An event only relayed out of the cycle's events has no type either, and
+/// is D-ANNOTATION-NEEDED too; an event an outside `emit` types is not.
+#[test]
+fn rv65_an_event_relayed_from_a_cycle_needs_an_annotation_too() {
+    let src = "scene S {\n  on A(a) {\n    yield\n    emit B(a)\n    emit C(a)\n    emit D(w)\n  }\n  on B(b) {\n    yield\n    emit A(b)\n  }\n  on C(c) { w = 1 }\n  on D(d) { w = d }\n  loop { yield }\n}";
+    let p = probe(src);
+    assert!(p.defects.is_empty(), "{:?}", p.defects);
+    let named: Vec<&str> = p
+        .diags
+        .iter()
+        .map(|d| {
+            assert!(d.starts_with("D-ANNOTATION-NEEDED ["), "{d}");
+            &d["D-ANNOTATION-NEEDED [".len().."D-ANNOTATION-NEEDED [".len() + 1]
+        })
+        .collect();
+    assert_eq!(named, ["A", "B", "C"], "{:?}", p.diags);
+}
+
+/// A payload left untyped by an `emit` refused for another reason is that
+/// refusal's, not D-ANNOTATION-NEEDED: so is one relayed only from it.
+#[test]
+fn rv65_a_payload_an_unknown_name_leaves_untyped_needs_no_annotation() {
+    let src = "scene S {\n  on A(a) {\n    yield\n    emit B(a)\n  }\n  on B(b) { w = 1 }\n  emit A(nope)\n  loop { yield }\n}";
+    let p = probe(src);
+    assert!(
+        p.diags
+            .iter()
+            .all(|d| !d.starts_with("D-ANNOTATION-NEEDED")),
+        "{:?}",
+        p.diags
+    );
+}
+
+/// A relay that builds its payload's type from its own binder has no fixed
+/// point (the worklist's cap ends it, infer_events.rs ▸ record): rulings ▸
+/// Sixty-fifth round 2 makes it D-ANNOTATION-NEEDED at the event, never a
+/// defect and never a mismatch against a type the cap happened to stop at.
+#[test]
+fn rv65_a_relay_that_builds_its_payload_from_its_own_binder_needs_an_annotation() {
+    let src = "scene S {\n  on A(a) {\n    yield\n    emit A([a, a])\n  }\n  emit A(1)\n  loop { yield }\n}";
+    let p = probe(src);
+    assert!(p.defects.is_empty(), "{:?}", p.defects);
+    assert_eq!(p.diags.len(), 1, "{:?}", p.diags);
+    let d = &p.diags[0];
+    assert!(
+        d.starts_with("D-ANNOTATION-NEEDED [A] the type of A is not known here: "),
+        "{d}"
+    );
+    assert!(
+        d.contains("the emit at :") && d.contains("builds its value from its own"),
+        "{d}"
+    );
+    assert!(d.ends_with("| write the type: emit A(1 as T)"), "{d}");
 }
 
 /// A re-run `emit` now replaces its own record (F1), so the worklist's end

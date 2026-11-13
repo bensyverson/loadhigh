@@ -94,6 +94,20 @@ fn an_is_test_looks_its_variant_up_in_the_subjects_type() {
     assert!(d.contains("an is test"), "{d}");
 }
 
+/// 03 defines `is` for unions only: on an enum, or `Dir`, it is refused
+/// (rulings ▸ Sixty-fifth round 1), in either spelling of the variant.
+#[test]
+fn an_is_test_on_an_enum_is_d_type_mismatch() {
+    for value in ["mood is .mad", "mood is Mood.mad", "Dir.up is .up"] {
+        let d = refused("bool", value);
+        assert!(d.starts_with("D-TYPE-MISMATCH ["), "{value}: {d}");
+        assert!(d.contains("in an is test"), "{value}: {d}");
+        assert!(d.ends_with("| compare an enum with =="), "{value}: {d}");
+    }
+    let d = refused("bool", "mood is .mad");
+    assert!(d.contains("found Mood (mood)"), "{d}");
+}
+
 #[test]
 fn a_union_variant_with_a_payload_holds_each_field_to_its_type() {
     assert_eq!(clean("Act", ".Move(by: s)"), "Act.Move(by: s): Act");

@@ -26,7 +26,9 @@
 //! when its handler is elaborated contributes nothing, and is elaborated
 //! again once its event is typed. The whole program is inferred before the
 //! first body is elaborated loud, so the quiet bodies never stand on the
-//! loud walk's stack (each would double its depth).
+//! loud walk's stack (each would double its depth). A payload left with no
+//! type that only relay cycles reach, or one the cap stopped, is
+//! D-ANNOTATION-NEEDED at the event (infer_events_untyped.rs).
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -40,7 +42,7 @@ use super::work::PendingIf;
 use super::{Elab, Lit, Val};
 
 /// Where an `emit` stands: its file and offset.
-type Rank = (u32, u32);
+pub(super) type Rank = (u32, u32);
 
 /// A body holding an `emit`: item `item` of file `file`, and its handler
 /// `handler`, or its script or callable body when None.
@@ -82,6 +84,9 @@ struct EventTypes {
     /// Per position, how many times its `emit` changed the type at its own
     /// rank.
     rechanged: Vec<usize>,
+    /// The first position whose change the cap refused, and the `emit`
+    /// that made it: the payload has no one type (infer_events_untyped.rs).
+    capped: Option<(usize, Rank)>,
 }
 
 const LITERAL_RANK: Rank = (u32::MAX, u32::MAX);
@@ -105,13 +110,15 @@ impl EventTypes {
             values: vec![None; count],
             literals: vec![HashMap::new(); count],
             rechanged: vec![0; count],
+            capped: None,
         }
     }
 
     /// Records the `emit` at `rank`. A re-run `emit` changes the type at
     /// its own rank at most `cap` times per position: a relay that builds
     /// a new type from its own binder around a cycle (`[x]` of `x`) has no
-    /// fixed point, and the cap ends it. The cap is the program's count of
+    /// fixed point, and the cap ends it, the payload then D-ANNOTATION-NEEDED
+    /// (rulings ▸ Sixty-fifth round 2). The cap is the program's count of
     /// `emit`s, generous for relays that carry a type through, where each
     /// change follows a change of the binder the `emit` reads (a bound,
     /// not a proof that no legal program needs more; part 12 Revision 14).
@@ -134,7 +141,11 @@ impl EventTypes {
                     match slot {
                         Some((r, _)) if *r < rank => continue,
                         Some((r, old)) if *r == rank => {
-                            if old == t || self.rechanged[i] >= cap {
+                            if old == t {
+                                continue;
+                            }
+                            if self.rechanged[i] >= cap {
+                                self.capped.get_or_insert((i, rank));
                                 continue;
                             }
                             self.rechanged[i] += 1;
@@ -210,6 +221,8 @@ struct Units {
     all: Vec<Unit>,
     binds: HashMap<String, Vec<usize>>,
     emitters: HashMap<String, Vec<usize>>,
+    /// Each body's bound event, for a handler that binds one.
+    bound: Vec<Option<String>>,
     /// How many `emit`s the program holds.
     emits: usize,
 }
@@ -272,7 +285,11 @@ impl<'a> Elab<'a, '_> {
         let inf = self.inferring.take().unwrap_or_default();
         let files = self.files;
         let line = |(f, at): Rank| files[f as usize].span(at as usize, at as usize).line;
+        let mut capped = HashMap::new();
         for (e, t) in inf.state {
+            if let Some(c) = t.capped {
+                capped.insert(e.clone(), c);
+            }
             let (count, values) = t.ranks();
             let lines = EmitLines {
                 count: line(count),
@@ -284,6 +301,17 @@ impl<'a> Elab<'a, '_> {
         for e in named {
             self.events.entry(e).or_default();
         }
+        let emitted_in: HashMap<String, Vec<Option<String>>> = units
+            .emitters
+            .iter()
+            .map(|(e, us)| {
+                (
+                    e.clone(),
+                    us.iter().map(|&u| units.bound[u].clone()).collect(),
+                )
+            })
+            .collect();
+        self.untyped_payloads(core, &emitted_in, &capped);
     }
 
     /// Elaborates `u` quietly, from a fresh frame, keeping what its `emit`s
@@ -456,6 +484,7 @@ fn units(core: &super::super::stmt::Program<'_>, named: &mut Vec<String>) -> Uni
     };
     for (i, (_, unit, bound, events)) in found.into_iter().enumerate() {
         units.all.push(unit);
+        units.bound.push(bound.clone());
         if let Some(e) = bound {
             units.binds.entry(e).or_default().push(i);
         }

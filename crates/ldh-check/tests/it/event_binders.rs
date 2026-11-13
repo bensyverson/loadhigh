@@ -209,6 +209,40 @@ fn prerelease_a_chain_of_relaying_actors_is_linear() {
     grows_at_most(&chain_of_actors(500), &chain_of_actors(2000), 8.0);
 }
 
+/// [`chain_in_one_scene`] closed into a cycle, no `emit` outside it: every
+/// event is D-ANNOTATION-NEEDED (rulings ▸ Sixty-fifth round 2); with
+/// `emit E0(nope)`, refused for its own reason, none is, each leaving the
+/// set in turn (infer_events_untyped.rs's worklist).
+fn cycle_in_one_scene(n: usize, refused_head: bool) -> String {
+    let mut s = String::from("var w: u16 = 0\nscene S {\n");
+    for i in (0..n).rev() {
+        s.push_str(&format!(
+            "  on E{i}(x) {{\n    emit E{}(x)\n  }}\n",
+            (i + 1) % n
+        ));
+    }
+    s.push_str("  yield\n}\n");
+    if refused_head {
+        s.push_str("proc a() {\n  emit E0(nope)\n}\n");
+    }
+    s
+}
+
+#[test]
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_rv65_a_long_relay_cycle_needing_annotations_is_linear() {
+    grows_at_most(
+        &cycle_in_one_scene(500, false),
+        &cycle_in_one_scene(2000, false),
+        8.0,
+    );
+    grows_at_most(
+        &cycle_in_one_scene(500, true),
+        &cycle_in_one_scene(2000, true),
+        8.0,
+    );
+}
+
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
 fn prerelease_a_chain_of_relaying_handlers_in_one_scene_is_linear() {

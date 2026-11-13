@@ -9,7 +9,7 @@
 //! gap, which the elaborator records as a defect (review rv47 S2), never a
 //! silent `()` or `u8`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ldh_ir::ast::{
     AssetDecl, Body, CallableDecl, CallableKind, Conformance, EnumDecl, EventDecl, FieldDecl,
@@ -28,11 +28,14 @@ fn hidden() -> Origin {
 }
 
 /// The program's declarations, bodies and defaults empty, and each field
-/// whose type the typed AST cannot say.
+/// whose type the typed AST cannot say; an event in `annotation_needed`
+/// was reported already (infer_events_untyped.rs), so its untyped payload
+/// is no gap.
 pub(super) fn skeleton(
     decls: &Decls<'_, '_>,
     core: &Core<'_>,
     events: &HashMap<String, Vec<Option<Type>>>,
+    annotation_needed: &HashSet<String>,
 ) -> (Program, Vec<super::program_facts::Gap>) {
     let origins: HashMap<&str, Origin> = core
         .files
@@ -216,7 +219,11 @@ pub(super) fn skeleton(
             origin: hidden(),
             payload: events[n]
                 .iter()
-                .map(|t| t.clone().unwrap_or_else(|| untyped(n, "its payload")))
+                .map(|t| match t {
+                    Some(t) => t.clone(),
+                    None if annotation_needed.contains(n) => Type::Unit,
+                    None => untyped(n, "its payload"),
+                })
                 .collect(),
         })
         .collect();

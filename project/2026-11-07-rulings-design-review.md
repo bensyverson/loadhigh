@@ -828,3 +828,7 @@ Asked by the integrator from leaf `KVxl2Z` (inference), whose literal payloads m
 
 1. **`x is .V` on an enum is refused** (D-TYPE-MISMATCH, remedy "compare an enum with =="); 03 defines `is` for unions only, and today's checker's acceptance is a missed check. Asked from leaf `Gq9lnJ`; Ben chose the recommended reading. Apply in 03 and the elaborator's `is` typing.
 2. **An event payload no emit outside a relay cycle types, and a relay that builds its payload's type from its own binder (`on A(a) { emit A([a, a]) }`), are D-ANNOTATION-NEEDED at the event**: the payload needs a written type, as a literal-only local no use types does. Today's checker accepts the first silently. Asked from review rv48 S2 and leaf `CwEQD3`'s worklist cap (the cap bounds the work; this makes the case it bounds an error). Ben chose the recommended reading. Apply in 04:30's neighborhood and the elaborator's event inference.
+
+## Sixty-sixth round: a second manifest (2026-11-12, thirty-fourth session)
+
+1. **A second `game` manifest is refused**, pointing at the first: one manifest per game. Today's checker says nothing and the elaborator silently kept the second (game_decl.rs; check_sources.rs reads the first's target). Asked from review rv49 S1; Ben chose the recommended reading. Apply in 07 (the manifest) and both checkers (today's at the cut-over, as a false accept).

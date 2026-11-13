@@ -87,10 +87,6 @@ const KNOWN: &[(&str, &str)] = &[
         "a font that is no font",
     ),
     ("TwelfthRound.registers_through_a_use.ldh", "the place reg"),
-    (
-        "TwentyEighthRound.a_dot_touching_a_reserved_word_starts_a_member.3.ldh",
-        "is on an enum",
-    ),
 ];
 
 /// More defects, each a program's, beside [`KNOWN`]'s (review rv47): the
@@ -199,6 +195,12 @@ const KNOWN_DIAGNOSTICS: &[(&str, &str)] = &[
         "expected px in component x of (x, -16), found u8",
     ),
     ("shmup.ldh", "expected px in argument x0 of Dart, found u8"),
+    // `e is.x` on an enum, refused by rulings ▸ Sixty-fifth round 1; today's
+    // checker accepts it.
+    (
+        "TwentyEighthRound.a_dot_touching_a_reserved_word_starts_a_member.3.ldh",
+        "D-TYPE-MISMATCH [e is.x] expected a union in an is test, found E (e)",
+    ),
 ];
 
 /// The number of defects each of [`KNOWN`]'s programs gives that gives

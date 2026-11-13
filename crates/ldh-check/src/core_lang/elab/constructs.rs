@@ -386,7 +386,7 @@ impl<'a> Elab<'a, '_> {
                 None => self.no_member(&t, &name, variant, at),
             },
             Type::Enum(_) | Type::Dir => {
-                let why = self.defect(origin, "not yet elaborated: is on an enum".to_owned());
+                let why = self.is_on_an_enum(origin, &name, subject.origin);
                 Val::unknown(origin, why)
             }
             _ => {
@@ -394,6 +394,25 @@ impl<'a> Elab<'a, '_> {
                 Val::unknown(origin, why)
             }
         }
+    }
+
+    /// D-TYPE-MISMATCH for `x is .V` on a value of enum `name` (or `Dir`),
+    /// at the whole test: 03 defines `is` for unions only (rulings ▸
+    /// Sixty-fifth round 1).
+    fn is_on_an_enum(&mut self, origin: Origin, name: &str, subject: Origin) -> Reported {
+        let d = self
+            .catalog(
+                Code::TypeMismatch,
+                origin,
+                &[
+                    ("want", "a union"),
+                    ("place", "an is test"),
+                    ("got", name),
+                    ("expr", self.text(subject)),
+                ],
+            )
+            .with_remedy("compare an enum with ==");
+        self.report(d)
     }
 
     /// D-TYPE-MISMATCH for `x is Q.V` where `Q` is not `x`'s type `want`.

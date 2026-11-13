@@ -25,14 +25,18 @@ impl<'a> Elab<'a, '_> {
             .map(|s| Type::Scalar(*s))
     }
 
-    /// A read of the local at `res` whose declaration is D-ANNOTATION-NEEDED:
+    /// A read of the local at `res` whose declaration is D-ANNOTATION-NEEDED
+    /// (a literal-only local, or an event's binder, infer_events_untyped.rs):
     /// Unknown after that error, which silences what would follow (part
     /// 12 ▸ Unknown is poison), as today's checker leaves it untyped.
     #[inline(never)]
     pub(super) fn literal_poisoned(&self, res: Res) -> Option<Reported> {
         let Res::Local(s) = res else { return None };
         let lit = &self.frame.literal;
-        (lit.needed.contains_key(&s) || lit.inconsistent.contains(&s)).then(Reported::issued)
+        (lit.needed.contains_key(&s)
+            || lit.inconsistent.contains(&s)
+            || self.frame.untyped.contains(&s))
+        .then(Reported::issued)
     }
 
     /// Notes a read of the local at `res` during the quiet pass.

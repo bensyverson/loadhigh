@@ -283,7 +283,7 @@ impl<'a> Elab<'a, '_> {
         let b = match res {
             Res::Local(s) | Res::Temp(s) => {
                 let Some(ty) = self.frame.locals.get(&s).cloned() else {
-                    return Err(missing(self));
+                    return Err(self.literal_poisoned(res).unwrap_or_else(|| missing(self)));
                 };
                 let guard = if self.frame.fixed.contains(&s) {
                     Guard::Let(name.to_owned())

@@ -430,6 +430,11 @@ impl<'a> Elab<'a, '_> {
                     let site = Site::emit(event.text, i + 1, line);
                     self.checked(e, Want::Exactly(t.clone(), site))
                 }
+                // Reported at the event (infer_events_untyped.rs).
+                None if self.untyped_events.contains(event.text) => {
+                    let _ = self.synth(e);
+                    Err(Reported::issued())
+                }
                 None => {
                     let _ = self.synth(e);
                     Err(self.defect(

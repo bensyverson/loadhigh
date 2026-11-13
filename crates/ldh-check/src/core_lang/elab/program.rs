@@ -41,7 +41,8 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, old_clean: bool)
     elab.old_clean = old_clean;
     elab.core = Some(&core);
     elab.infer_events();
-    let (mut prog, mut gaps) = super::program_decls::skeleton(&decls, &core, &elab.events);
+    let (mut prog, mut gaps) =
+        super::program_decls::skeleton(&decls, &core, &elab.events, &elab.untyped_events);
     gaps.extend(super::program_facts::fill(files, &decls, &mut prog));
     for (origin, what) in gaps {
         elab.gap(origin, what);
@@ -181,6 +182,7 @@ impl<'a> Elab<'a, '_> {
         self.frame.locals.clear();
         self.frame.fixed.clear();
         self.frame.narrowed.clear();
+        self.frame.untyped.clear();
     }
 
     /// The body's locals, in slot order; a slot no binding declared (one

@@ -48,6 +48,7 @@ mod game_decl;
 mod handlers;
 mod if_expr;
 mod infer_events;
+mod infer_events_untyped;
 mod infer_locals;
 mod infer_writes;
 mod literal;
@@ -157,6 +158,9 @@ pub(crate) struct Frame {
     pub item_start: u32,
     /// The body's literal-only locals (infer_locals.rs).
     pub literal: infer_locals::LiteralLocals,
+    /// The binders of a handler on an event in [`Elab::untyped_events`]:
+    /// a read is Unknown, reported at the event (infer_events_untyped.rs).
+    pub untyped: HashSet<Slot>,
 }
 
 /// Where an expression's body stands, as the built-ins that are legal
@@ -221,6 +225,9 @@ pub(crate) struct Elab<'a, 's> {
     pub event_lines: HashMap<String, infer_events::EmitLines>,
     /// Each event's id: events in name order.
     pub event_ids: HashMap<String, u32>,
+    /// The events whose payload is D-ANNOTATION-NEEDED, reported once at
+    /// the event (infer_events_untyped.rs).
+    pub untyped_events: HashSet<String>,
     /// While the event payloads are being inferred, what the inference has
     /// so far (infer_events.rs).
     pub inferring: Option<Box<infer_events::Inferring>>,
@@ -244,6 +251,7 @@ impl<'a, 's> Elab<'a, 's> {
             events: HashMap::new(),
             event_lines: HashMap::new(),
             event_ids: HashMap::new(),
+            untyped_events: HashSet::new(),
             inferring: None,
             out: Output::default(),
         }
