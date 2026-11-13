@@ -81,7 +81,10 @@ map level2 cell 8 tiles cave legend { '.': rock } \"\"\"
 \"\"\"
 ";
 
-const TILE_REMEDY: &str = "split the set, or use props_at, which needs none";
+// The wording of rulings ▸ Sixty-seventh round 9: the handle is judged by its
+// type (a bare `map` of any tileset), not by the maps passed to it.
+const TILE_REMEDY: &str =
+    "write the handle's type as forest.Map, naming its tileset, or use props_at, which needs none";
 
 #[test]
 fn a_handle_used_at_three_places_in_one_proc_is_reported_once() {
@@ -91,7 +94,7 @@ fn a_handle_used_at_three_places_in_one_proc_is_reported_once() {
     assert_eq!(
         got,
         vec![format!(
-            "D-TILE-AT-TILESETS: tile_at(m, …): m can hold level1 (tiles forest) and level2 (tiles cave); a tile kind needs one tileset; and 2 more places in proc probe | {TILE_REMEDY} :10"
+            "D-TILE-AT-TILESETS: tile_at(m, …): m is a map of any tileset (forest, cave); a tile kind needs one; and 2 more places in proc probe | {TILE_REMEDY} :10"
         )]
     );
 }
@@ -101,15 +104,15 @@ fn two_handles_and_two_callables_are_separate_causes() {
     let got = all(&format!(
         "{MAPS}proc two(a: map, b: map) {{\n  let t = tile_at(a, 0, 0)\n  let u = tile_at(b, 0, 0)\n  let v = tile_at(a, 1, 1)\n}}\nproc other(a: map) {{\n  let t = tile_at(a, 0, 0)\n}}\nscene Main {{\n  two(level1, level1)\n  two(level2, level2)\n  other(level1)\n  other(level2)\n}}\n"
     ));
-    let opts = "level1 (tiles forest) and level2 (tiles cave); a tile kind needs one tileset";
+    let opts = "a map of any tileset (forest, cave); a tile kind needs one";
     assert_eq!(
         got,
         vec![
             format!(
-                "D-TILE-AT-TILESETS: tile_at(a, …): a can hold {opts}; and 1 more place in proc two | {TILE_REMEDY} :10"
+                "D-TILE-AT-TILESETS: tile_at(a, …): a is {opts}; and 1 more place in proc two | {TILE_REMEDY} :10"
             ),
-            format!("D-TILE-AT-TILESETS: tile_at(b, …): b can hold {opts} | {TILE_REMEDY} :11"),
-            format!("D-TILE-AT-TILESETS: tile_at(a, …): a can hold {opts} | {TILE_REMEDY} :15"),
+            format!("D-TILE-AT-TILESETS: tile_at(b, …): b is {opts} | {TILE_REMEDY} :11"),
+            format!("D-TILE-AT-TILESETS: tile_at(a, …): a is {opts} | {TILE_REMEDY} :15"),
         ]
     );
 }

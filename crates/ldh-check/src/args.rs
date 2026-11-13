@@ -64,7 +64,7 @@ impl<'a> Checker<'a, '_> {
                     self.array_as_map(name, args);
                 }
                 match name {
-                    "tile_at" => self.tile_at_type(args),
+                    "tile_at" => self.tile_at_type(args, arg_types),
                     "settile" => {
                         self.settile_tile(args, arg_types);
                         ret

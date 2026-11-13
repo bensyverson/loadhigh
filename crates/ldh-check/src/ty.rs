@@ -130,6 +130,8 @@ pub enum Ty {
     /// A tile kind of the named tileset, `level_tiles.Tile` (03 ▸ Asset
     /// handles): comparable with its own tileset's kinds only.
     Tile(String),
+    /// A handle of only the named tileset's maps, `ts.Map` (map_types.rs).
+    Map(String),
     /// The typed index of the named array of records, `foes.Index` (03 ▸
     /// Arrays): an integer known to be below the array's length, a `u8` for
     /// up to 256 elements and a `u16` past that (rulings ▸ Forty-fifth
@@ -263,6 +265,7 @@ impl fmt::Display for Ty {
             }
             Ty::Ring(t, n) => write!(f, "ring<{t}, {n}>"),
             Ty::Tile(set) => write!(f, "{set}.Tile"),
+            Ty::Map(set) => write!(f, "{set}.Map"),
             Ty::Index(arr, _) => write!(f, "{arr}.Index"),
             Ty::Row(table, _) => write!(f, "{table}.Row"),
             Ty::Frame(sprite) => write!(f, "frame of {sprite}"),

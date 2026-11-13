@@ -92,6 +92,10 @@ impl<'a> Elab<'a, '_> {
                 self.refused_as(e, Expected::Type(t), Repair::Length, site)
             }
             (Type::Kind(k), Type::Protocol(p)) if self.decls.conforms(*k, *p) => Val::Typed(e),
+            // A map handle of one tileset where a bare `map` of any is
+            // expected: the same handle, so no node (rulings ▸ Sixty-seventh
+            // round 9).
+            (Type::Map(_), Type::Asset(ldh_ir::ast::AssetKind::Map)) => Val::Typed(e),
             (Type::Protocol(_), Type::Protocol(p)) if self.decls.is_root_protocol(*p) => {
                 Val::Typed(e)
             }

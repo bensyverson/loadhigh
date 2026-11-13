@@ -14,7 +14,7 @@ use super::super::tree::{Expr, Ident, TemplatePart};
 use super::contextual::target;
 use super::members::ident_origin;
 use super::work::Upstream;
-use super::{Elab, Lit, Reported, Site, Val, Want};
+use super::{Decls, Elab, Lit, Reported, Site, Val, Want};
 
 impl<'a> Elab<'a, '_> {
     /// `.name` against the expected type: an enum's member, a union's
@@ -290,8 +290,14 @@ impl<'a> Elab<'a, '_> {
                 .collect(),
             _ => vals,
         };
+        // Map handles of several tilesets meet as a bare `map` (tile_calls.rs).
+        let first = first.map(|t| Decls::elements_meet(t, &vals));
         match first {
-            Some(t) if vals.iter().all(|v| matches!(v, Val::Typed(e) if e.ty == t)) => {
+            Some(t)
+                if vals
+                    .iter()
+                    .all(|v| matches!(v, Val::Typed(e) if Decls::holds(&t, e))) =>
+            {
                 let n = vals.len() as u32;
                 self.array_of(origin, vals, Type::Array(Box::new(t), n))
             }

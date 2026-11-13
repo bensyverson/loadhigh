@@ -7,18 +7,20 @@
 //! checker rejects a kind from another tileset in a map's legend); where
 //! none or several do, its kind is Unknown. Only the file being
 //! checked is read, so a map or tileset declared in another file of the
-//! game leaves the kind Unknown, the silent side. A map handle the call
-//! does not name (a parameter, `Level.map`, `level()`) is Unknown too:
-//! whether the maps it can hold share a tileset is D-TILE-AT-TILESETS's
-//! analysis (tile_handles.rs), which runs after the walk and so does not
-//! type the result. A whole top-level `let` array of maps given as the map
-//! is D-TYPE-MISMATCH ([`Checker::array_as_map`]).
+//! game leaves the kind Unknown, the silent side. `tile_at` and `settile`
+//! are typed by the type of the handle they are given, `set.Map`
+//! (map_types.rs; rulings ▸ Sixty-seventh round 9), with no flow analysis;
+//! a handle of any tileset leaves the kind Unknown, and D-TILE-AT-TILESETS
+//! refuses it where the program has several (tile_handles.rs). A whole
+//! top-level `let` array of maps given as the map is D-TYPE-MISMATCH
+//! ([`Checker::array_as_map`]). And `props_at`'s built-in record,
+//! `TileProps` (`Symbols::tile_props`).
 
 use std::collections::{HashMap, HashSet};
 
 use ldh_diag::Code;
 use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{Arg, Expr, ItemKind, Name, Node, exprs_of};
+use ldh_syntax::ast::{Arg, Expr, ItemKind, Name, Node};
 
 use crate::check::Checker;
 use crate::symbols::Def;
@@ -32,8 +34,10 @@ pub(crate) struct TileIndex<'a> {
     /// Each map's tileset.
     map_sets: HashMap<&'a str, &'a str>,
     /// Each top-level `let` whose value is an array literal of this file's
-    /// maps alone, with its length.
-    map_arrays: HashMap<&'a str, u32>,
+    /// maps alone, with those maps in order.
+    map_arrays: HashMap<&'a str, Vec<&'a str>>,
+    /// Every map this file declares.
+    maps: HashSet<&'a str>,
 }
 
 impl<'a> TileIndex<'a> {
@@ -54,8 +58,7 @@ impl<'a> TileIndex<'a> {
         let mut legends: Vec<(&'a str, Vec<&'a str>)> = Vec::new();
         // Each kind's tilesets, so a map asks only those of its first kind.
         let mut sets_of: HashMap<&'a str, Vec<&'a str>> = HashMap::new();
-        let mut maps: HashSet<&'a str> = HashSet::new();
-        let mut lists: Vec<(&'a str, Vec<Option<&'a str>>)> = Vec::new();
+        let mut lists: Vec<(&'a str, Vec<&'a str>)> = Vec::new();
         for item in parse.file().items() {
             let words = item.item_words();
             let Some(name) = item.name().map(|n| n.text) else {
@@ -75,18 +78,16 @@ impl<'a> TileIndex<'a> {
                     index.kinds.insert(name, kinds);
                 }
                 ItemKind::Const => {
-                    if let Some(Expr::List(l)) = item.binding().and_then(|b| b.init()) {
-                        let names = exprs_of(l.0)
-                            .map(|e| match e {
-                                Expr::Name(n) => n.name().map(|w| w.text),
-                                _ => None,
-                            })
-                            .collect();
+                    if let Some(names) = item
+                        .binding()
+                        .and_then(|b| b.init())
+                        .and_then(crate::map_types::listed_names)
+                    {
                         lists.push((name, names));
                     }
                 }
                 ItemKind::Map => {
-                    maps.insert(name);
+                    index.maps.insert(name);
                     if let Some(at) = words.iter().position(|w| w.text == "tiles")
                         && let Some(set) = words.get(at + 1)
                     {
@@ -117,11 +118,8 @@ impl<'a> TileIndex<'a> {
             }
         }
         for (name, elems) in lists {
-            if !elems.is_empty()
-                && elems.iter().all(|e| e.is_some_and(|e| maps.contains(e)))
-                && let Ok(len) = u32::try_from(elems.len())
-            {
-                index.map_arrays.insert(name, len);
+            if !elems.is_empty() && elems.iter().all(|e| index.maps.contains(e)) {
+                index.map_arrays.insert(name, elems);
             }
         }
         index
@@ -130,6 +128,12 @@ impl<'a> TileIndex<'a> {
     /// Map `name`'s tileset, where it is known.
     pub(crate) fn map_set(&self, name: &str) -> Option<&'a str> {
         self.map_sets.get(name).copied()
+    }
+
+    /// The maps top-level `let` `name`'s array literal names, where it
+    /// names this file's maps alone.
+    pub(crate) fn map_array(&self, name: &str) -> Option<&[&'a str]> {
+        self.map_arrays.get(name).map(Vec::as_slice)
     }
 }
 
@@ -170,25 +174,6 @@ impl<'a> Checker<'a, '_> {
         Ty::Unknown
     }
 
-    /// The tileset of the map a call names as its first argument, where the
-    /// argument is a map's declared name.
-    fn map_tileset(&self, args: &[Arg<'a>]) -> Option<String> {
-        let Some(Expr::Name(n)) = args.first().and_then(|a| a.value()) else {
-            return None;
-        };
-        let name = n.name()?.text;
-        if self.local(name).is_some()
-            || self.owner_field(name).is_some()
-            || self.syms.def(name) != Some(Def::Asset(AssetKind::Map))
-        {
-            return None;
-        }
-        self.tile_index()
-            .map_sets
-            .get(name)
-            .map(|s| (*s).to_owned())
-    }
-
     /// D-TYPE-MISMATCH where `call` (`tile_at`, `settile`, `props_at`) is
     /// given a whole top-level `let` array of maps as its map, as
     /// `tile_at(5, 0, 0)` is refused (review rv21 F6). Such a `let` is
@@ -211,13 +196,22 @@ impl<'a> Checker<'a, '_> {
         {
             return;
         }
-        let Some(len) = self.tile_index().map_arrays.get(name).copied() else {
+        let Some(len) = self
+            .tile_index()
+            .map_array(name)
+            .and_then(|m| u32::try_from(m.len()).ok())
+        else {
             return;
         };
         // Built here, not by check_mismatch, which leaves every array
         // unjudged against a non-array (mismatch.rs: element types are not
         // compared yet).
-        let got = Ty::Array(Box::new(Ty::Asset(AssetKind::Map)), Some(len)).to_string();
+        // The array of its maps' handles (map_types.rs), as the elaborator
+        // names it: `forest.Map[2]`, or `map[2]` for two tilesets' maps.
+        let got = self
+            .map_array_ty(name)
+            .unwrap_or_else(|| Ty::Array(Box::new(Ty::Asset(AssetKind::Map)), Some(len)))
+            .to_string();
         let place = format!("argument m of {call}");
         let (start, end) = v.syntax().range();
         let d = self
@@ -236,22 +230,78 @@ impl<'a> Checker<'a, '_> {
         self.out.diags.push(d);
     }
 
-    /// The result of `tile_at(m, cx, cy)`: the kind of `m`'s tileset, where
-    /// the call names the map.
-    pub(crate) fn tile_at_type(&self, args: &[Arg<'a>]) -> Ty {
-        self.map_tileset(args).map_or(Ty::Unknown, Ty::Tile)
+    /// The tileset of the map handle a call (`tile_at`, `settile`) is
+    /// given, its `m` argument by label or first, whose type is `set.Map`
+    /// (map_types.rs); none for a handle of any tileset, which
+    /// D-TILE-AT-TILESETS refuses where the program has several
+    /// (tile_handles.rs).
+    fn handle_tileset(args: &[Arg<'a>], arg_types: &[Ty]) -> Option<String> {
+        let at = args
+            .iter()
+            .position(|a| a.label().is_some_and(|l| l.text == "m"))
+            .or_else(|| args.first().filter(|a| a.label().is_none()).map(|_| 0))?;
+        match arg_types.get(at)? {
+            Ty::Map(set) => Some(set.clone()),
+            _ => None,
+        }
     }
 
-    /// `settile(m, x, y, tile)`: the tile must be a kind of `m`'s tileset,
-    /// where the call names the map (rulings ▸ Forty-third round 3).
+    /// The result of `tile_at(m, cx, cy)`: a kind of the handle's tileset.
+    pub(crate) fn tile_at_type(&self, args: &[Arg<'a>], arg_types: &[Ty]) -> Ty {
+        Self::handle_tileset(args, arg_types).map_or(Ty::Unknown, Ty::Tile)
+    }
+
+    /// `settile(m, x, y, tile)`: the tile must be a kind of the handle's
+    /// tileset (rulings ▸ Forty-third round 3, Sixty-seventh round 9).
     pub(crate) fn settile_tile(&mut self, args: &[Arg<'a>], arg_types: &[Ty]) {
         let (Some(set), Some(tile), Some(got)) = (
-            self.map_tileset(args),
+            Self::handle_tileset(args, arg_types),
             args.get(3).and_then(|a| a.value()),
             arg_types.get(3),
         ) else {
             return;
         };
         self.check_mismatch(&Ty::Tile(set), got, tile, "argument tile of settile");
+    }
+}
+
+impl<'a> crate::symbols::Symbols<'a> {
+    /// The built-in record `TileProps`, `props_at`'s result (rulings ▸
+    /// Forty-fourth round 2): a `bool` for each of 05's five standard
+    /// properties and each name any tileset's `tileprops` declares, in that
+    /// order. A program's own `TileProps` is refused (declared_twice.rs).
+    pub(crate) fn tile_props(&mut self, files: &'a [ldh_syntax::Parse]) {
+        let mut names: Vec<&'a str> = crate::builtins::STANDARD_PROPS.to_vec();
+        let mut seen: std::collections::HashSet<&'a str> = names.iter().copied().collect();
+        for f in files {
+            for item in f
+                .file()
+                .items()
+                .filter(|i| i.kind == ldh_syntax::ast::ItemKind::Tileprops)
+            {
+                let source = item.source_text();
+                for prop in item.syntax().descendants() {
+                    if prop.kind != ldh_syntax::NodeKind::Prop {
+                        continue;
+                    }
+                    let node = ldh_syntax::ast::Node::new(prop, source);
+                    if let Some(w) = node.words().next()
+                        && seen.insert(w.text)
+                    {
+                        names.push(w.text);
+                    }
+                }
+            }
+        }
+        let fields = names
+            .into_iter()
+            .map(|name| crate::symbols::FieldSig {
+                name,
+                ty: Ty::Bool,
+                marked: false,
+                defaulted: true,
+            })
+            .collect();
+        self.records.insert(crate::symbols::TILE_PROPS, fields);
     }
 }

@@ -43,6 +43,12 @@ impl Symbols<'_> {
         match index.text {
             "Index" => self.index_of(arr.text),
             "Row" => self.row_of(arr.text),
+            // A handle of one tileset's maps (map_types.rs).
+            "Map" => self.tileset_map(arr.text),
+            // A kind of the tileset (03 ▸ Tile kinds and frames).
+            "Tile" => self
+                .tileset_map(arr.text)
+                .map(|_| Ty::Tile(arr.text.to_owned())),
             _ => None,
         }
     }

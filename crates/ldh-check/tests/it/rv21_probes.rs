@@ -337,29 +337,32 @@ map level3 cell 8 tiles forest legend { '.': tree } \"\"\"
 
 /// Handles of one tileset through two layers of procs, labels out of
 /// order on a proc of two map parameters, a default, and a `fn` returning
-/// an element of a `let` array of one tileset: all clean.
+/// an element of a `let` array of one tileset: all clean, each handle
+/// typed by its tileset (rulings ▸ Sixty-seventh round 9; with bare `map`
+/// parameters every one is now refused, as the analysis that followed
+/// them is retired).
 #[test]
 fn handles_of_one_tileset_through_layers_check_clean() {
     clean(&format!(
         "{MAPS}let SAME = [level1, level3]
-proc inner(m: map) {{
+proc inner(m: forest.Map) {{
   let t = tile_at(m, 1, 2)
   settile(m, 0, 0, forest.tree)
 }}
-proc mid(m: map) {{
+proc mid(m: forest.Map) {{
   inner(m)
 }}
-proc outer(k: map, n: u8) {{
+proc outer(k: forest.Map, n: u8) {{
   mid(k)
 }}
-proc two(a: map, b: map) {{
+proc two(a: forest.Map, b: cave.Map) {{
   let t = tile_at(a, 0, 0)
   let u = tile_at(b, 0, 0)
 }}
-proc dflt(m: map = level3) {{
+proc dflt(m: forest.Map = level3) {{
   let t = tile_at(m, 0, 0)
 }}
-fn pick(i: u8) -> map {{
+fn pick(i: u8) -> forest.Map {{
   return SAME[i]
 }}
 scene Main {{
@@ -395,7 +398,9 @@ fn a_whole_array_of_maps_passed_as_a_handle_is_a_type_mismatch() {
 /// measured 2026-11-11 with the release `ldh check`, 2,000 links 0.18 s
 /// and 4,000 links 0.72 s (0.03 s with `props_at`, which skips the pass).
 /// Fixed by a worklist (leaf `TyuGsy`): the test below, debug build, took
-/// 0.39 s in all, down from about 5 s.
+/// 0.39 s in all, down from about 5 s. The analysis is retired (rulings ▸
+/// Sixty-seventh round 9): `p0`'s bare `map` is refused by its type, and
+/// the bound now guards that no chain is followed.
 fn chain(n: usize) -> String {
     let mut s = String::from(MAPS);
     s.push_str("proc p0(m: map) {\n  let t = tile_at(m, 0, 0)\n}\n");
@@ -464,7 +469,7 @@ tiles cave (rock, mud)
     assert_eq!(
         all(src),
         vec![
-            "D-TILE-AT-TILESETS: tile_at(m, …): m can hold level1 (tiles forest) and level2 (tiles cave); a tile kind needs one tileset :12",
+            "D-TILE-AT-TILESETS: tile_at(m, …): m is a map of any tileset (forest, cave); a tile kind needs one :12",
             "D-SCENE-NOT-CURRENT: Coin can be spawned in Bonus, where Level.won does not exist :16",
         ]
     );

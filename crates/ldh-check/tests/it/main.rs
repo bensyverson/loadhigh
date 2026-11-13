@@ -207,6 +207,7 @@ mod twenty_fourth_round;
 mod twenty_ninth_round;
 mod twenty_ninth_round_effects;
 mod twenty_sixth_round;
+mod typed_maps;
 mod typed_places;
 mod variable_font_no_wait;
 mod verc8a_probes;

@@ -121,6 +121,10 @@ pub struct Symbols<'a> {
     pub sprite_looks: HashMap<&'a str, HashMap<&'a str, crate::parts::Look>>,
     /// The maps declared `double`, each with a read-only `pending`.
     pub double_maps: std::collections::HashSet<&'a str>,
+    /// The tilesets the program declares (`tiles`; an `animtiles` is an
+    /// asset of the same kind and no tileset), in declaration order:
+    /// whether bare `map` names one (map_types.rs).
+    pub tilesets: Vec<&'a str>,
     /// Each embedded std module the program uses, by the name it is
     /// reached by; its items are in the maps above as `m.item`
     /// (std_modules.rs).
@@ -240,41 +244,6 @@ impl<'a> Symbols<'a> {
         }
     }
 
-    /// The built-in record `TileProps`, `props_at`'s result (rulings ▸
-    /// Forty-fourth round 2): a `bool` for each of 05's five standard
-    /// properties and each name any tileset's `tileprops` declares, in that
-    /// order. A program's own `TileProps` is refused (declared_twice.rs).
-    fn tile_props(&mut self, files: &'a [Parse]) {
-        let mut names: Vec<&'a str> = crate::builtins::STANDARD_PROPS.to_vec();
-        let mut seen: std::collections::HashSet<&'a str> = names.iter().copied().collect();
-        for f in files {
-            for item in f.file().items().filter(|i| i.kind == ItemKind::Tileprops) {
-                let source = item.source_text();
-                for prop in item.syntax().descendants() {
-                    if prop.kind != ldh_syntax::NodeKind::Prop {
-                        continue;
-                    }
-                    let node = ldh_syntax::ast::Node::new(prop, source);
-                    if let Some(w) = node.words().next()
-                        && seen.insert(w.text)
-                    {
-                        names.push(w.text);
-                    }
-                }
-            }
-        }
-        let fields = names
-            .into_iter()
-            .map(|name| FieldSig {
-                name,
-                ty: Ty::Bool,
-                marked: false,
-                defaulted: true,
-            })
-            .collect();
-        self.records.insert(TILE_PROPS, fields);
-    }
-
     /// Whether `item` was refused for a name an earlier item declared.
     pub fn refused(&self, item: &Item<'_>) -> bool {
         self.refused.contains(&node_address(item))
@@ -332,6 +301,9 @@ impl<'a> Symbols<'a> {
             if matches!(self.defs.get(name.text), None | Some(Def::Imported)) {
                 self.defs.insert(name.text, def);
                 first = true;
+                if item.kind == ItemKind::Tiles {
+                    self.tilesets.push(name.text);
+                }
             }
         }
         first
@@ -343,6 +315,8 @@ impl<'a> Symbols<'a> {
         let (start, end) = t.syntax().range();
         Ok(match t.shape() {
             TypeShape::Keyword(w) => match AssetKind::of_word(w.text) {
+                // The one tileset's handle, or a handle of any (map_types.rs).
+                Some(AssetKind::Map) => self.map_handle(None),
                 Some(k) => Ty::Asset(k),
                 None if w.text == "text" => Ty::Text,
                 None => Ty::Unknown,

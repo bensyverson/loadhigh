@@ -28,6 +28,7 @@ fn concrete(t: &Type) -> bool {
         | Type::Pool(_)
         | Type::ProtocolPool(_)
         | Type::Tile(_)
+        | Type::Map(_)
         | Type::Index(..)
         | Type::Row(..)
         | Type::Frame(_)
@@ -76,6 +77,7 @@ fn every_type() -> Vec<(Type, &'static str)> {
         (Type::Pool(KindId(0)), "pool Foe"),
         (Type::ProtocolPool(ProtocolId(0)), "pool Hurt"),
         (Type::Tile(AssetId(4)), "level.Tile"),
+        (Type::Map(AssetId(4)), "level.Map"),
         (Type::Index(GlobalId(1), IndexWidth::U8), "grid.Index"),
         (Type::Row(TableId(0), IndexWidth::U16), "kinds.Row"),
         (Type::Frame(AssetId(0)), "frame of hero"),

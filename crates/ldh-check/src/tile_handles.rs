@@ -1,20 +1,15 @@
 //! D-TILE-AT-TILESETS (03 ▸ Asset handles; rulings ▸ Twelfth round 4 and
-//! 8, Forty-third round 3): `tile_at(m, …)` and `settile(m, …)` through a
-//! map handle need every map the handle can hold to share one tileset.
-//! `props_at` needs none (08's remedy).
+//! 8, Forty-third round 3, Sixty-seventh round 9): in a program of several
+//! tilesets, `tile_at(m, …)` and `settile(m, …)` need a handle whose type
+//! names its tileset, `cave.Map`; a bare `map`, which may hold a map of any
+//! tileset, is refused, with the fix "write `T.Map`". `props_at` needs no
+//! tileset (08's remedy).
 //!
-//! What a handle can hold is read from the source, once, after the walk:
-//! a map's declared name; a `map` parameter holds what each call of its
-//! callable passes it (positionally or by label) and its default; a `fn`
-//! returning `map` holds what its `return`s give; an element of a
-//! top-level `let` array of maps holds any of them; `Level.map`, and bare
-//! `map` inside scene `Level`, hold what `Level` can show (its `map NAME`
-//! or `map LETARRAY[i]`). A local, a `var`, a field and anything else add
-//! nothing, the silent side: the rule fires only where two maps the
-//! analysis does see have two tilesets. A handle named directly is
-//! tiles.rs's case, which types the result instead. tiles.rs reads one
-//! file, and so does a map's tileset here; the handles are followed
-//! across files. What a handle holds is tile_flow.rs's.
+//! The handle's type is the walk's (map_types.rs), read once after it: no
+//! caller, `return` or array is followed, since a map of another tileset
+//! reaching a `T.Map` is D-TYPE-MISMATCH where it is passed. In a program
+//! of one tileset bare `map` is that tileset's handle, so nothing is
+//! refused.
 //!
 //! One diagnostic per cause and callable (rulings ▸ Forty-seventh round
 //! 5): an indexed handle's cause is its array (`LEVELS[i]`, `LEVELS[j]`
@@ -24,13 +19,19 @@
 use std::collections::HashMap;
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::ast::{Expr, Item, Node};
+use ldh_syntax::NodeKind;
+use ldh_syntax::ast::{Arg, Expr, Item, Node, Place};
 
+use crate::map_types::ANY_MAP;
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::symbols::Def;
-pub(crate) use crate::tile_flow::call_parts;
-use crate::tile_flow::{Ctx, Facts, Held};
-use crate::ty::AssetKind;
+
+/// Where an expression stands: its file and item.
+#[derive(Clone, Copy)]
+struct Ctx<'a> {
+    file: usize,
+    item: Item<'a>,
+}
 
 /// A use to judge: the call's name, its handle argument and where it is.
 struct Use<'a> {
@@ -39,8 +40,33 @@ struct Use<'a> {
     ctx: Ctx<'a>,
 }
 
-/// The `tile_at` and `settile` calls whose map argument is not a map's
-/// declared name.
+/// The callee name and arguments of a call node, when the callee is a
+/// bare name: `f(x)` as an expression or a statement, `await f(x)`.
+pub(crate) fn call_parts(n: Node<'_>) -> Option<(Node<'_>, Vec<Arg<'_>>)> {
+    let callee = match n.kind() {
+        NodeKind::CallExpr => n
+            .children()
+            .next()
+            .filter(|c| c.kind() == NodeKind::NameRef)?,
+        NodeKind::CallStmt | NodeKind::WaitExpr => {
+            let place = n.child(NodeKind::Place)?;
+            if !Place(place).segments().is_empty() || n.child(NodeKind::Args).is_none() {
+                return None;
+            }
+            place
+        }
+        _ => return None,
+    };
+    let args = n
+        .child(NodeKind::Args)
+        .into_iter()
+        .flat_map(|a| a.children().filter_map(Arg::cast))
+        .collect();
+    Some((callee, args))
+}
+
+/// The `tile_at` and `settile` calls whose handle the walk typed a bare
+/// `map` of any tileset.
 fn uses<'a>(program: &CheckedProgram<'a>) -> Vec<Use<'a>> {
     let mut out = Vec::new();
     for (file, parse) in program.files.iter().enumerate() {
@@ -61,37 +87,29 @@ fn uses<'a>(program: &CheckedProgram<'a>) -> Vec<Use<'a>> {
                 ) {
                     continue;
                 }
-                let Some(handle) = args.first().and_then(|a| a.value()) else {
+                let handle = args
+                    .iter()
+                    .find(|a| a.label().is_some_and(|l| l.text == "m"))
+                    .or_else(|| args.first().filter(|a| a.label().is_none()))
+                    .and_then(|a| a.value());
+                let Some(handle) = handle else {
                     continue;
                 };
-                if let Expr::Name(n) = handle
-                    && let Some(Resolution::Item(Def::Asset(AssetKind::Map))) =
-                        program.resolutions.get(&NodeKey::of(file, n.0))
+                if program
+                    .expr_types
+                    .get(&NodeKey::of(file, handle.syntax()))
+                    .is_some_and(|t| *t == ANY_MAP)
                 {
-                    continue;
+                    out.push(Use {
+                        call,
+                        handle,
+                        ctx: Ctx { file, item },
+                    });
                 }
-                out.push(Use {
-                    call,
-                    handle,
-                    ctx: Ctx { file, item },
-                });
             }
         }
     }
     out
-}
-
-/// "a (tiles x) and b (tiles y)": one map per tileset, in declaration
-/// order.
-fn options(maps: &[(&str, &str)]) -> String {
-    let parts: Vec<String> = maps
-        .iter()
-        .map(|(m, s)| format!("{m} (tiles {s})"))
-        .collect();
-    match parts.split_last() {
-        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
-        _ => parts.concat(),
-    }
 }
 
 /// The item label diagnostics carry: `proc probe`, or `actor Hero,
@@ -112,63 +130,85 @@ pub(crate) fn label(item: &Item<'_>, at: usize) -> String {
     base
 }
 
+/// The one cause a handle's type comes from, which one change cures
+/// (rulings ▸ Forty-seventh round 5): an indexed handle's array
+/// (`LEVELS[i]` and `LEVELS[j]` are one), a call's `fn`, or else the
+/// handle as written.
+fn cause(program: &CheckedProgram<'_>, file: usize, e: Expr<'_>) -> String {
+    let resolved = |n: Node<'_>| program.resolutions.get(&NodeKey::of(file, n));
+    match e {
+        Expr::Paren(p) if p.inner().is_some() => {
+            return cause(program, file, p.inner().expect("checked"));
+        }
+        Expr::Index(i) => {
+            if let Some(Expr::Name(n)) = i.base()
+                && let Some(Resolution::Item(Def::Const | Def::Var)) = resolved(n.0)
+                && let Some(w) = n.name()
+            {
+                return format!("{}[]", w.text);
+            }
+        }
+        Expr::Call(c) => {
+            if let Some(Expr::Name(n)) = c.callee()
+                && let Some(Resolution::Item(Def::Fn)) = resolved(n.0)
+                && let Some(w) = n.name()
+            {
+                return format!("{}()", w.text);
+            }
+        }
+        _ => {}
+    }
+    e.syntax().text().trim().to_owned()
+}
+
 /// D-TILE-AT-TILESETS once per handle and callable, at the first `tile_at`
-/// or `settile` (counting the others) whose handle can
-/// hold maps of two tilesets.
+/// or `settile` (counting the others) given a bare `map` in a program of
+/// several tilesets.
 pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
+    if !program.symbols.several_tilesets() {
+        return Vec::new();
+    }
     let uses = uses(program);
     if uses.is_empty() {
         return Vec::new();
     }
-    let facts = Facts::collect(program);
-    let solved = facts.solve();
+    let sets = &program.symbols.tilesets;
     // Once per handle and callable, at its first use in source order, the
-    // others counted (rulings ▸ Forty-seventh round 5): one change, which
-    // maps are passed, cures them all.
-    let mut causes: Vec<(Use<'_>, String, usize)> = Vec::new();
+    // others counted (rulings ▸ Forty-seventh round 5): one change, the
+    // handle's type, cures them all.
+    let mut causes: Vec<(Use<'_>, usize)> = Vec::new();
     let mut index: HashMap<(usize, usize, String), usize> = HashMap::new();
     for u in uses {
-        let mut held = Held::default();
-        facts.held(u.ctx, u.handle, &mut held);
-        let mut maps = held.maps;
-        for s in &held.slots {
-            maps.extend(solved.get(s).into_iter().flatten().copied());
-        }
-        let mut sets: Vec<(&str, &str)> = Vec::new();
-        for m in maps {
-            if let (name, Some(set)) = facts.maps[m]
-                && !sets.iter().any(|(_, s)| *s == set)
-            {
-                sets.push((name, set));
-            }
-        }
-        if sets.len() < 2 {
-            continue;
-        }
         let (item_at, _) = Node::new(u.ctx.item.syntax(), u.ctx.item.source_text()).range();
-        let key = (u.ctx.file, item_at, facts.cause(u.ctx, u.handle));
+        let key = (u.ctx.file, item_at, cause(program, u.ctx.file, u.handle));
         match index.get(&key) {
-            Some(&i) => causes[i].2 += 1,
+            Some(&i) => causes[i].1 += 1,
             None => {
                 index.insert(key, causes.len());
-                causes.push((u, options(&sets), 0));
+                causes.push((u, 0));
             }
         }
     }
     causes
         .into_iter()
-        .map(|(u, options, more)| diagnostic(program, &u, &options, more))
+        .map(|(u, more)| diagnostic(program, &u, sets, more))
         .collect()
 }
 
-/// D-TILE-AT-TILESETS at use `u`, whose handle can hold `options` (one
-/// map per tileset), counting `more` other uses of the handle in its
-/// callable.
-fn diagnostic(program: &CheckedProgram<'_>, u: &Use<'_>, options: &str, more: usize) -> Diagnostic {
+/// D-TILE-AT-TILESETS at use `u`, in a program of tilesets `sets`,
+/// counting `more` other uses of the handle in its callable.
+fn diagnostic(program: &CheckedProgram<'_>, u: &Use<'_>, sets: &[&str], more: usize) -> Diagnostic {
     let parse = &program.files[u.ctx.file];
     let (start, end) = u.handle.syntax().range();
     let text = u.handle.syntax().text().trim();
-    let args = [("call", u.call), ("map", text), ("options", options)];
+    let listed = sets.join(", ");
+    let example = sets.first().copied().unwrap_or("T");
+    let args = [
+        ("call", u.call),
+        ("map", text),
+        ("tilesets", listed.as_str()),
+        ("tileset", example),
+    ];
     let span = parse.span(start, end);
     let d = if more == 0 {
         Diagnostic::from_catalog(Code::TileAtTilesets, span, &args)
@@ -177,7 +217,7 @@ fn diagnostic(program: &CheckedProgram<'_>, u: &Use<'_>, options: &str, more: us
         let item = format!(
             "{} {}",
             u.ctx.item.item_words().first().map_or("", |w| w.text),
-            u.ctx.name()
+            u.ctx.item.name().map_or("", |n| n.text)
         );
         let mut all = args.to_vec();
         all.extend([("more", more.as_str()), ("item", item.as_str())]);

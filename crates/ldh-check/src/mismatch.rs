@@ -67,6 +67,11 @@ impl<'a> Checker<'a, '_> {
             }
             (w, Row(..)) => self.mismatch(w, got.numeric()),
             (Tile(a), Tile(b)) => (a != b).then_some(Repair::Remedy),
+            // A map handle of one tileset stands where any map is expected;
+            // nothing proves a bare `map` holds the tileset a `T.Map` needs
+            // (rulings ▸ Sixty-seventh round 9).
+            (Map(a), Map(b)) => (a != b).then_some(Repair::Remedy),
+            (Asset(crate::ty::AssetKind::Map), Map(_)) => None,
             // unit4 (leaf hMtGeg) integration arm: a frame or an animation
             // of another sprite (03 ▸ Asset handles).
             (Frame(a), Frame(b)) | (Anim(a), Anim(b)) => (a != b).then_some(Repair::Remedy),

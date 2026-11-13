@@ -115,6 +115,11 @@ pub enum Type {
     ProtocolPool(ProtocolId),
     /// A tile kind of the named tileset, `level_tiles.Tile`.
     Tile(AssetId),
+    /// A handle holding only maps of the named tileset, `level_tiles.Map`
+    /// (03 ▸ Asset handles; rulings ▸ Sixty-seventh round 9). A bare `map`
+    /// in a program of several tilesets, which may hold a map of any, is
+    /// `Asset(AssetKind::Map)`.
+    Map(AssetId),
     /// The typed index of a top-level array, `foes.Index` (03 ▸ Arrays).
     Index(GlobalId, IndexWidth),
     /// A row of a table, `foe_kinds.Row` (03 ▸ Tables).

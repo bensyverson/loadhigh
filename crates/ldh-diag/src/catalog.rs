@@ -523,11 +523,11 @@ catalog! {
         "make the edge cell solid in the map's tileprops",
         [("map", "level2"), ("row", "0"), ("column", "4"), ("actor", "Hero")];
     TileAtTilesets = "D-TILE-AT-TILESETS", Never,
-        "{call}({map}, …): {map} can hold {options}; a tile kind needs one tileset",
-        "split the set, or use props_at, which needs none",
-        [("call", "tile_at"), ("map", "m"), ("options", "level1 (tiles forest) and level2 (tiles cave)")],
-        also "{call}({map}, …): {map} can hold {options}; a tile kind needs one tileset; and {more} in {item}",
-        [("call", "tile_at"), ("map", "m"), ("options", "level1 (tiles forest) and level2 (tiles cave)"),
+        "{call}({map}, …): {map} is a map of any tileset ({tilesets}); a tile kind needs one",
+        "write the handle's type as {tileset}.Map, naming its tileset, or use props_at, which needs none",
+        [("call", "tile_at"), ("map", "m"), ("tilesets", "forest, cave"), ("tileset", "forest")],
+        also "{call}({map}, …): {map} is a map of any tileset ({tilesets}); a tile kind needs one; and {more} in {item}",
+        [("call", "tile_at"), ("map", "m"), ("tilesets", "forest, cave"), ("tileset", "forest"),
          ("more", "2 more places"), ("item", "proc probe")];
     RasterTarget = "D-RASTER-TARGET", Never,
         "raster {raster} {target}: a band moves scroll.x, scroll.y or show",

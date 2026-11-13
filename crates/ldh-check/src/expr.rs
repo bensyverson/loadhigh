@@ -6,7 +6,7 @@ use crate::builtins;
 use crate::check::{Checker, LocalKind, Owner};
 use crate::program::Resolution;
 use crate::symbols::Def;
-use crate::ty::{IntTy, Ty};
+use crate::ty::{AssetKind, IntTy, Ty};
 
 /// How deep a recursion over expressions goes before giving up (Unknown):
 /// half the parser's nesting limit of 512, which keeps a debug build's
@@ -61,12 +61,7 @@ impl<'a> Checker<'a, '_> {
             Expr::Field(f) => self.field(f, f.0.text()),
             Expr::OptField(f) => self.opt_field(f),
             Expr::Coalesce(c) => self.coalesce(c),
-            Expr::MapOf(m) => {
-                if let Some(Expr::Name(n)) = m.base() {
-                    self.def_name(n);
-                }
-                Ty::Asset(crate::ty::AssetKind::Map)
-            }
+            Expr::MapOf(m) => self.map_of(m),
             Expr::Index(i) => self.index_expr(i),
             Expr::Call(c) => match self.qualified_variant_call(c) {
                 Some(t) => t,
@@ -97,7 +92,7 @@ impl<'a> Checker<'a, '_> {
             Expr::If(i) => self.if_value(i),
             Expr::Spawn(s) => self.spawn(s.0, s.kind_name(), s.args().collect()),
             Expr::Await(a) => self.await_form(a.0),
-            Expr::SceneMap(_) => Ty::Asset(crate::ty::AssetKind::Map),
+            Expr::SceneMap(_) => self.scene_map_here(),
             // Reached with no expected type in hand (the contexts that have
             // one type it in implicit.rs): D-ANNOTATION-NEEDED (03 ▸
             // Inference, rule 2).
@@ -296,6 +291,7 @@ impl<'a> Checker<'a, '_> {
                 }
                 _ => Ty::Unknown,
             },
+            Def::Asset(AssetKind::Map) => self.map_name_ty(name.text),
             Def::Asset(k) => Ty::Asset(k),
             Def::Enum | Def::Union => self.type_as_value(def, name),
             Def::Imported => self.imported_value(name),

@@ -70,8 +70,10 @@ fn settile_through_a_handle_takes_a_kind_of_the_one_tileset() {
 
 #[test]
 fn settile_through_a_handle_of_another_tilesets_kind_is_a_mismatch() {
+    // Two tilesets, so the handle names its own (rulings ▸ Sixty-seventh
+    // round 9): a bare `map` here is D-TILE-AT-TILESETS, today's checker's.
     let d = refused(&format!(
-        "{LEVEL}tiles other (rock)\nproc wall(m: map) {{\n  settile(m, 0, 0, other.rock)\n}}"
+        "{LEVEL}tiles other (rock)\nproc wall(m: level_tiles.Map) {{\n  settile(m, 0, 0, other.rock)\n}}"
     ));
     assert!(d.starts_with("D-TYPE-MISMATCH"), "{d}");
     assert!(d.contains("level_tiles.Tile"), "{d}");

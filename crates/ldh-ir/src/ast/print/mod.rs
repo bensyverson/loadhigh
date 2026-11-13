@@ -100,6 +100,7 @@ impl<'a> Printer<'a> {
             Type::Pool(k) => format!("pool {}", self.ty(&Type::Kind(*k))),
             Type::ProtocolPool(p) => format!("pool {}", self.ty(&Type::Protocol(*p))),
             Type::Tile(a) => format!("{}.Tile", self.asset(a.index())),
+            Type::Map(a) => format!("{}.Map", self.asset(a.index())),
             Type::Index(g, _) => format!("{}.Index", nth(&p.globals, g.index(), |d| &d.name)),
             Type::Row(t, _) => format!("{}.Row", nth(&p.tables, t.index(), |d| &d.name)),
             Type::Frame(a) => format!("frame of {}", self.asset(a.index())),

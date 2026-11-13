@@ -256,10 +256,12 @@ fn a_whole_array_of_maps_is_a_type_mismatch_for_each_call() {
     let got = all(&format!(
         "{MAPS}proc a() {{\n  let t = tile_at(SAME, 0, 0)\n  settile(LEVELS, 0, 0, forest.grass)\n  let p = props_at(LEVELS, 0, 0)\n}}\n"
     ));
+    // SAME's maps are all forest's, so its elements are `forest.Map`
+    // (rulings ▸ Sixty-seventh round 9); LEVELS's two tilesets meet as `map`.
     assert_eq!(
         got,
         vec![
-            "D-TYPE-MISMATCH: expected map in argument m of tile_at, found map[2] (SAME) :15",
+            "D-TYPE-MISMATCH: expected map in argument m of tile_at, found forest.Map[2] (SAME) :15",
             "D-TYPE-MISMATCH: expected map in argument m of settile, found map[2] (LEVELS) :16",
             "D-TYPE-MISMATCH: expected map in argument m of props_at, found map[2] (LEVELS) :17",
         ]
@@ -274,6 +276,9 @@ fn pin_an_element_of_an_array_of_maps_is_a_map() {
 }
 
 // ---- F7: map parameters settle by a worklist -------------------------------
+// The worklist is retired with the handle analysis (rulings ▸ Sixty-seventh
+// round 9): a bare `map` parameter is refused by its type in a program of
+// two tilesets, and a diamond of `forest.Map` parameters checks clean.
 
 #[test]
 fn pin_map_parameters_through_a_diamond_of_two_tilesets_are_refused() {
@@ -283,7 +288,7 @@ fn pin_map_parameters_through_a_diamond_of_two_tilesets_are_refused() {
     assert_eq!(
         got,
         vec![
-            "D-TILE-AT-TILESETS: tile_at(m, …): m can hold level1 (tiles forest) and level2 (tiles cave); a tile kind needs one tileset :15"
+            "D-TILE-AT-TILESETS: tile_at(m, …): m is a map of any tileset (forest, cave); a tile kind needs one :15"
         ]
     );
 }
@@ -291,7 +296,7 @@ fn pin_map_parameters_through_a_diamond_of_two_tilesets_are_refused() {
 #[test]
 fn pin_map_parameters_through_a_diamond_of_one_tileset_check_clean() {
     clean(&format!(
-        "{MAPS}proc leaf(m: map) {{\n  let t = tile_at(m, 0, 0)\n}}\nproc l(m: map) {{\n  leaf(m)\n}}\nproc r(m: map) {{\n  leaf(m)\n}}\nproc top(m: map) {{\n  l(m)\n  r(m)\n}}\nscene Main {{\n  top(level1)\n  r(level3)\n}}\n"
+        "{MAPS}proc leaf(m: forest.Map) {{\n  let t = tile_at(m, 0, 0)\n}}\nproc l(m: forest.Map) {{\n  leaf(m)\n}}\nproc r(m: forest.Map) {{\n  leaf(m)\n}}\nproc top(m: forest.Map) {{\n  l(m)\n  r(m)\n}}\nscene Main {{\n  top(level1)\n  r(level3)\n}}\n"
     ));
 }
 

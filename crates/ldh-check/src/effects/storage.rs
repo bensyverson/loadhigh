@@ -151,7 +151,9 @@ impl Scope<'_, '_> {
             // A built-in's result is a value, never a reference, and ROM
             // data (a table, a const, an asset) holds none.
             Ty::Unknown if !is_builtin_call(base) && !self.in_rom(base) => vec![Storage::Unknown],
-            Ty::Asset(AssetKind::Map) => vec![Storage::Target(Target::Device(Device::Background))],
+            Ty::Asset(AssetKind::Map) | Ty::Map(_) => {
+                vec![Storage::Target(Target::Device(Device::Background))]
+            }
             _ => Vec::new(),
         }
     }

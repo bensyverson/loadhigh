@@ -1,10 +1,9 @@
-```ldh failing 6:33
+```ldh failing 5:34
 tiles forest (grass)
 tiles cave (rock)
 map a cell 8 tiles forest legend { '.': grass } """."""
 map b cell 8 tiles cave legend { '.': rock } """."""
-let LEVELS = [a, b]
-proc p(i: u8) { let t = tile_at(LEVELS[i], 0, 0) }
+proc p(m: map) { let t = tile_at(m, 0, 0) }
 ```
 
 ```ldh fixed
@@ -12,6 +11,5 @@ tiles forest (grass)
 tiles cave (rock)
 map a cell 8 tiles forest legend { '.': grass } """."""
 map b cell 8 tiles cave legend { '.': rock } """."""
-let LEVELS = [a, b]
-proc p(i: u8) { let q = props_at(LEVELS[i], 0, 0) }
+proc p(m: forest.Map) { let t = tile_at(m, 0, 0) }
 ```

@@ -198,7 +198,12 @@ impl<'a> Elab<'a, '_> {
             },
             Res::Item(Def::Asset(_)) => {
                 let (a, k) = self.decls.asset(text).ok_or_else(missing)?;
-                Ok((Name::Asset(a), Type::Asset(k)))
+                // A map's name is its tileset's handle (tile_calls.rs).
+                let ty = match k {
+                    ldh_ir::ast::AssetKind::Map => self.decls.map_named(text),
+                    k => Type::Asset(k),
+                };
+                Ok((Name::Asset(a), ty))
             }
             // A table read as a value: "a ROM array of records" (03 ▸
             // Tables), subscripted by its row (chains.rs ▸ own_index) and

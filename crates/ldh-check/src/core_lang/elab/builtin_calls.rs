@@ -353,7 +353,15 @@ impl<'a> Elab<'a, '_> {
         // `tile_at`'s result and `settile`'s tile: the map's tile kind
         // (tile_calls.rs), which the signature leaves untyped.
         let tile = match b {
-            Builtin::TileAt | Builtin::Settile => self.map_tile_type(c),
+            Builtin::TileAt | Builtin::Settile => match self.map_tile_type(c) {
+                Ok(t) => t,
+                Err(why) => {
+                    for a in &c.args {
+                        let _ = self.loose_arg(a);
+                    }
+                    return Val::unknown(c.origin, why);
+                }
+            },
             _ => None,
         };
         let params: Vec<Param> = params

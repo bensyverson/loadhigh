@@ -480,11 +480,12 @@ impl<'a> Checker<'a, '_> {
     /// The type top-level `let` `name` has where it is read: its written
     /// type, or, untyped and folded from integer literals, its literal,
     /// which adapts as a literal does (rulings ▸ Fifty-second round 4 (8),
-    /// question 380 (a)).
+    /// question 380 (a)), or of maps, their handles' array (map_types.rs).
     #[inline(never)]
     pub(crate) fn const_type(&self, name: &str) -> Ty {
         match self.syms.global(name) {
             Some(Ty::Unknown) | None if self.consts.fixed_literal(name) => Ty::FixedLit,
+            Some(Ty::Unknown) | None if let Some(t) = self.map_array_ty(name) => t,
             Some(Ty::Unknown) | None => self.consts.literal(name).map_or(Ty::Unknown, Ty::IntLit),
             Some(t) => t.clone(),
         }
