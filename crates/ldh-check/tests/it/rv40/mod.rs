@@ -161,9 +161,10 @@ fn remedy(body: &str) -> String {
 /// The remedy casts the other operand to the first refused value's type;
 /// the `if`'s other value still mixes with it. Under the elaborator the
 /// fault is the `if` itself (rulings ▸ Fifty-fourth round 10), and its
-/// remedy, applied in the `if`'s place, leaves the `if` with no fault of
-/// its own; today's checker remedies the whole operation until the
-/// cut-over.
+/// remedy, applied in the `if`'s place, checks clean: it casts the values
+/// to the partner's type (review rv53 F4; this asserted only that no
+/// diagnostic spanned the rewritten `if`); today's checker remedies the
+/// whole operation until the cut-over.
 #[test]
 fn f4_the_if_operand_remedy_applied_checks_clean() {
     if CORE_TYPING {
@@ -179,13 +180,11 @@ fn f4_the_if_operand_remedy_applied_checks_clean() {
             let r = ds[0].remedy.clone().unwrap_or_default();
             let written = r.strip_prefix("write ").unwrap_or(&r);
             assert!(written.starts_with("if c {"), "{r}");
+            let written = written.split(" (interpreter-checked)").next().unwrap();
             let applied = body.replace(at, written);
             let src = in_proc(&applied);
-            let spans: Vec<&str> = checked(&src)
-                .iter()
-                .map(|d| &src[d.primary.start..d.primary.end])
-                .collect();
-            assert!(!spans.contains(&written), "{applied}: {spans:?}");
+            let ds = checked(&src);
+            assert!(ds.is_empty(), "{applied}: {ds:#?}");
         }
         return;
     }
@@ -219,14 +218,19 @@ fn f4_the_if_operand_remedy_applied_checks_clean() {
 /// may not hold, so the cast is interpreter-checked, as every other
 /// narrowing remedy says. Under the elaborator the fault is the `if`'s
 /// `u8` and `u16` values (rulings ▸ Fifty-fourth round 10), and its remedy
-/// is the `if` written with the cast that loses nothing (08: a remedy is
-/// code); today's checker remedies the compound assignment until the
-/// cut-over.
+/// is the `if` written with its values cast to the `i16` partner `w`
+/// (`w += e` is `w = w + e`), interpreter-checked since `k` may not fit;
+/// today's checker remedies the compound assignment until the cut-over.
+/// (Review rv53 F4: this asserted `if c { n as u16 } else { k }`, the cast
+/// that loses nothing, which applied is a `u16` into `i16` `w`, refused.)
 #[test]
 fn f4_a_compound_if_remedy_names_the_narrowing_value() {
     let r = remedy("  w += if c { n } else { k }");
     if CORE_TYPING {
-        assert_eq!(r, "write if c { n as u16 } else { k }");
+        assert_eq!(
+            r,
+            "write if c { n as i16 } else { k as i16 } (interpreter-checked)"
+        );
     } else {
         assert!(r.contains("interpreter-checked"), "{r}");
     }

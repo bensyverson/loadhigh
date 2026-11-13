@@ -170,7 +170,6 @@ fn rv52_a_module_reached_twice_is_one_state() {
 /// never its fields'. A program record has the same fault (`R.x` at
 /// `var x`).
 #[test]
-#[ignore = "rv52 F1: a record field's origin is a same-named top-level item's, across files"]
 fn rv52_a_std_record_fields_origin_is_in_its_module() {
     let prog = typed("var length: u8 = 0\nuse std.sound\n");
     let tone = prog
@@ -185,7 +184,6 @@ fn rv52_a_std_record_fields_origin_is_in_its_module() {
 }
 
 #[test]
-#[ignore = "rv52 F1: a record field's origin is a same-named top-level item's"]
 fn rv52_a_program_record_fields_origin_is_not_a_global_of_its_name() {
     let src = "var x: u8 = 0\nrecord R { x: u8 = 1 }\n";
     let prog = typed(src);
@@ -199,7 +197,6 @@ fn rv52_a_program_record_fields_origin_is_not_a_global_of_its_name() {
 /// unions, tables, globals and callables only (protocols, kinds, scenes,
 /// pools and assets are left).
 #[test]
-#[ignore = "rv52 F2: a std protocol's origin names the program's file 0"]
 fn rv52_a_std_protocols_origin_is_in_its_module() {
     let prog = typed("use std.racer\n");
     let rival = prog
@@ -217,7 +214,6 @@ fn rv52_a_std_protocols_origin_is_in_its_module() {
 /// later sprite's frames, so the elaborator calls the first sprite's
 /// `hero.walk1` undeclared.
 #[test]
-#[ignore = "rv52 F3: a refused second sprite's frames replace the first's in the elaborator"]
 fn rv52_a_refused_sprites_frames_do_not_replace_the_firsts() {
     let src = "sprite hero 8x8 (stand, walk1)\nsprite hero 8x8 (zap)\nactor A 8x8 sprite hero {\n  every frame {\n    frame = hero.walk1\n  }\n}\n";
     let p = probe(src);
@@ -253,9 +249,12 @@ fn rv52_imported_protocol_conformance_is_checked() {
 /// untyped in today's checker, so `g.cell = 3` is accepted, where the same
 /// loop over a program's protocol is D-TYPE-MISMATCH (03 ▸ How `use std.m`
 /// resolves: each item is the program's `m.item` with its real type;
-/// Revision 107: an imported type is the module's type).
+/// Revision 107: an imported type is the module's type). Fixed (leaf
+/// PxjVjO) in today's checker (imports.rs ▸ imported_value, std_members.rs
+/// ▸ std_value) and in the elaborator (flow.rs ▸ for_source). The `any`
+/// case moved to its own probe below: its predicate is untyped over a
+/// program's protocol too.
 #[test]
-#[ignore = "rv52 F4: for/any over an embedded std protocol leave the binder untyped"]
 fn rv52_a_std_protocol_walked_as_a_set_types_its_binder() {
     let own = "record C { x: u8 }\nprotocol G { cell: C }\nproc f() {\n  for g in G {\n    g.cell = 3\n  }\n}\n";
     assert!(
@@ -267,6 +266,25 @@ fn rv52_a_std_protocol_walked_as_a_set_types_its_binder() {
     for src in [
         "use std.grid { Gridded }\nproc f() {\n  for g in Gridded {\n    g.cell = 3\n  }\n}\n",
         "use std.grid\nproc f() {\n  for g in grid.Gridded {\n    g.cell = 3\n  }\n}\n",
+    ] {
+        let d = diags(src);
+        assert!(
+            d.iter().any(|d| d.starts_with("D-TYPE-MISMATCH")),
+            "{d:?}\n{src}"
+        );
+    }
+}
+
+/// Split from F4 (leaf PxjVjO): `any(P, it.cell == 3)` compares a record
+/// with 3, but neither checker refuses it, over an imported protocol or a
+/// program's own (`protocol G { cell: C }` with `any(G, it.cell == 3)`
+/// checks clean in both builds), so it is no import fault: `it`'s type in
+/// a protocol's `any` predicate is the open part.
+#[test]
+#[ignore = "rv52 F4 split: a protocol's any predicate is untyped in both checkers, program protocols included"]
+fn rv52_a_protocols_any_predicate_is_typed() {
+    for src in [
+        "record C { x: u8 }\nprotocol G { cell: C }\nproc f() {\n  let b = any(G, it.cell == 3)\n}\n",
         "use std.grid { Gridded }\nproc f() {\n  let b = any(Gridded, it.cell == 3)\n}\n",
     ] {
         let d = diags(src);
@@ -282,7 +300,6 @@ fn rv52_a_std_protocol_walked_as_a_set_types_its_binder() {
 /// conformance, it is used and nothing is reported: imported_type returns
 /// None and the name stays quietly untyped.
 #[test]
-#[ignore = "rv52 F5: an ambiguous imported name used as a type or a conformance draws no D-AMBIGUOUS-NAME"]
 fn rv52_an_ambiguous_imported_type_is_reported_where_it_is_used() {
     for (src, line) in [
         (
@@ -320,7 +337,6 @@ fn rv52_one_modules_type_imported_twice_is_still_its_type() {
 /// KNOWN), and the judge's D-LITERAL-RANGE today's checker gives there is
 /// then dropped, so the program reads clean.
 #[test]
-#[ignore = "rv52 F6: under core-typing an imported std record's out-of-range field reads clean"]
 fn rv52_an_imported_records_literal_range_survives_shadow_mode() {
     for src in [
         "use std.grid { Cell }\nvar c: Cell = Cell(x: 1, y: 300)\n",

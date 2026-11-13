@@ -30,12 +30,15 @@ impl<'a> Elab<'a, '_> {
     /// Fifty-sixth round 2), which every use judges where a type meets it:
     /// its declaration gives it its default, or `px` past `fx`, only
     /// quietly, so `let H = 128.0` is no error until a place that cannot
-    /// hold it reads `H`.
+    /// hold it reads `H`. Past `px` too (`let H = 40000.0`) it is no error
+    /// (review rv53 F5): no type holds its value, so the declaration is a
+    /// `px` with no stored value, and only its uses, each its literal, are
+    /// judged. The declaration's type and value.
     pub(super) fn untyped_global_value(
         &mut self,
         e: &Expr<'a>,
         name: &str,
-    ) -> Result<ldh_ir::ast::Expr, super::Reported> {
+    ) -> Result<(Type, Option<ldh_ir::ast::Expr>), super::Reported> {
         let quiet = std::mem::replace(&mut self.quiet, true);
         let v = self.synth(e);
         let typed = match v {
@@ -52,9 +55,11 @@ impl<'a> Elab<'a, '_> {
         };
         self.quiet = quiet;
         match typed {
-            Some(typed) => typed,
+            Some(Ok(t)) => Ok((t.ty.clone(), Some(t))),
+            // Past px: the quiet pass reported nothing, and none is due.
+            Some(Err(_)) => Ok((Type::PX, None)),
             // Anything else is typed by its value, loudly.
-            None => self.untyped_value(e, name),
+            None => self.untyped_value(e, name).map(|t| (t.ty.clone(), Some(t))),
         }
     }
 

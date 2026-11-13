@@ -118,6 +118,9 @@ impl<'a> Elab<'a, '_> {
                 Some((id, _)) => Some(id),
                 None => {
                     let at = self.token_origin(p.span);
+                    if let Some(why) = self.spawn_into_param(kind, s, p.text) {
+                        return Err(why);
+                    }
                     return Err(self.elsewhere(at, "a spawn into a name that is no pool"));
                 }
             },

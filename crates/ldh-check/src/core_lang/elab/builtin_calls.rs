@@ -189,7 +189,8 @@ impl<'a> Elab<'a, '_> {
     /// (one type, a literal adapting to its partner); two integer literals
     /// fold exactly.
     fn min_max(&mut self, origin: Origin, b: Builtin, (a, c): (&Expr<'a>, &Expr<'a>)) -> Val {
-        let (l, r) = (self.synth(a), self.synth(c));
+        let l = self.synth(a);
+        let r = self.synth_beside(c, &l);
         if let (Val::Lit { lit: x, .. }, Val::Lit { lit: y, .. }) = (&l, &r)
             && let (Some(x), Some(y)) = (x.int(), y.int())
         {

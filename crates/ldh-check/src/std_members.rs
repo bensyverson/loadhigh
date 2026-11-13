@@ -18,6 +18,9 @@ impl<'a> Checker<'a, '_> {
         }
         match self.syms.std_member(module, member.text) {
             Some((q, Def::Var | Def::Const)) => self.syms.global(q).cloned().unwrap_or(Ty::Unknown),
+            // A protocol's live conformers, as a program's protocol is
+            // (expr.rs ▸ def_value; review rv52 F4).
+            Some((q, Def::Protocol)) => Ty::Array(Box::new(Ty::Protocol(q.to_owned())), None),
             Some(_) => Ty::Unknown,
             None => {
                 self.unknown_std_member(module, at.range().0, member);

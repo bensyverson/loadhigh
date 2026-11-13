@@ -221,6 +221,10 @@ pub(crate) struct Elab<'a, 's> {
     /// place's type, which a shifted literal's remedy names (operands_fold.rs
     /// ▸ shifted_type).
     pub shift_place: Option<(Origin, ldh_tables::Scalar)>,
+    /// The `if` being typed as an operand beside a typed integer partner,
+    /// and the partner's type, which the remedy for its mixed arms casts
+    /// them to (operands_arms.rs ▸ arms_remedy).
+    pub arm_partner: Option<(Origin, ldh_tables::Scalar)>,
     /// The element type of each `any`/`all` whose predicate is being
     /// typed, innermost last: what `it` names (builtin_names.rs).
     pub it_pools: Vec<Type>,
@@ -261,6 +265,7 @@ impl<'a, 's> Elab<'a, 's> {
             label: String::new(),
             too_deep_reported: false,
             shift_place: None,
+            arm_partner: None,
             it_pools: Vec::new(),
             old_clean: true,
             core: None,

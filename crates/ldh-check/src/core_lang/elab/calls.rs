@@ -322,6 +322,12 @@ impl<'a> Elab<'a, '_> {
 
     /// A record construction `R(…)`, every field in declaration order.
     fn construction(&mut self, c: &Call<'a>, n: &str) -> Val {
+        // A record `use std.m { R }` brought is the module's `m.R` (review
+        // rv52 F6).
+        let n = match self.imported_member(n) {
+            Some((q, Def::Record)) => q,
+            _ => n,
+        };
         let (Some(id), Some(fields)) = (self.decls.records.id(n), self.decls.syms.records.get(n))
         else {
             return self.not_callable(c, "a record with no fields");

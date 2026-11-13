@@ -164,7 +164,7 @@ impl<'a> Elab<'a, '_> {
             let rv = self.typed_by(at, r, &l);
             return self.operands(at, l, rv);
         }
-        let rv = self.synth(r);
+        let rv = self.synth_beside(r, &l);
         self.operands(at, l, rv)
     }
 

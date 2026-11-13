@@ -60,10 +60,11 @@ const KNOWN: &[(&str, &str)] = &[
     ("raster.ldh", "a std module's member"),
     ("shmup.ldh", "a std module's member"),
     // std.grid, embedded (leaf 1Kvtb8): an imported record's construction
-    // (`Cell(x: 1, y: 1)` after `use std.grid { Cell }`) is a record with
-    // no fields to the elaborator, and rpg also takes `any` over an array.
-    ("rpg.ldh", "not yet elaborated: a record with no fields"),
-    ("sokoban.ldh", "not yet elaborated: a record with no fields"),
+    // is built (leaf PxjVjO, review rv52 F6); rpg takes `any` over an
+    // array, sokoban reads a scene's map, and both call grid.slide outside
+    // an `await`.
+    ("rpg.ldh", "not yet elaborated: any over a"),
+    ("sokoban.ldh", "not yet elaborated: a map"),
     // `any(foes, it.hp > 0)` over an array: 03 states `any` over a pool or
     // a protocol only (spike S4's gap G3, never ruled; leaf Gq9lnJ's
     // question).
@@ -214,15 +215,12 @@ const KNOWN_DIAGNOSTICS: &[(&str, &str)] = &[
 const REASON_COUNTS: &[(&str, usize)] = &[
     ("raster.ldh", 5),
     ("shmup.ldh", 18),
-    // 24 until leaf PC9nND: `tile_at(Level.map, …)` binds its arguments
-    // before its result, so the map's own defect stands alone and "the
-    // result of tile_at" is no second one.
-    ("sokoban.ldh", 23),
+    ("sokoban.ldh", 9),
     ("05-kernel-sequencer.L115.ldh", 3),
     ("blocks.ldh", 30),
     ("05-kernel-racer.L25.ldh", 7),
     ("round3-blocks.ldh", 49),
-    ("rpg.ldh", 29),
+    ("rpg.ldh", 23),
     ("topdown.ldh", 18),
 ];
 

@@ -25,8 +25,12 @@ impl<'a> Decls<'a, '_> {
         for parse in files {
             for item in parse.file().items() {
                 if let (ItemKind::Sprite, Some(name)) = (item.kind, item.name()) {
-                    let frames = item.sprite_frames().iter().map(|n| n.text).collect();
-                    members.insert(name.text, frames);
+                    // A name declared twice means its first declaration (03;
+                    // review rv52 F3): a refused second sprite's frames never
+                    // replace the first's.
+                    members
+                        .entry(name.text)
+                        .or_insert_with(|| item.sprite_frames().iter().map(|n| n.text).collect());
                 }
             }
             let tiles = crate::tiles::TileIndex::build(parse);

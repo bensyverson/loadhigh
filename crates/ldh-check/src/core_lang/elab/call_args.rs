@@ -143,37 +143,151 @@ impl<'a> Elab<'a, '_> {
     /// (project/gotchas.md).
     #[inline(never)]
     fn unmarked_inout(&mut self, e: &Expr<'a>, param: &str, want: &Type, callee: &str) -> Reported {
-        match self.synth(e) {
+        let typed = match self.synth(e) {
             Val::Unknown { why, .. } => return why,
-            v => {
-                let _ = self.settle(v);
-            }
-        }
-        let (ty, arg) = (self.decls.name(want), self.text(e.origin));
+            v => match self.settle(v) {
+                Val::Typed(t) => Some(t),
+                _ => None,
+            },
+        };
+        let ty = self.decls.name(want);
+        let place = written_place(e).then(|| self.place_text(e));
+        let arg = place
+            .clone()
+            .unwrap_or_else(|| self.text(e.origin).to_owned());
         let args = [
             ("callee", callee),
             ("param", param),
             ("ty", ty.as_str()),
-            ("arg", arg),
+            ("arg", arg.as_str()),
         ];
-        let d = if written_place(e) {
-            let at = self.span(
-                e.origin.file.0,
-                Span {
-                    end: e.origin.span.start,
-                    ..e.origin.span
-                },
-            );
-            self.catalog(Code::InoutUnmarked, e.origin, &args)
-                .with_fix(at, "", "&")
-                .expect("D-INOUT-UNMARKED is fixable at a place")
-        } else {
-            self.catalog_also(Code::InoutUnmarked, e.origin, &args)
+        let lent = typed.as_ref().map(|t| self.lendable(e, t, want));
+        let d = match (place, lent) {
+            // 08: fixable where `&` before it makes a place `inout` takes:
+            // one that may be written, of exactly the parameter's type.
+            (Some(place), Some(Lend::Fits)) => {
+                let written = self.parenthesized_origin(e.origin);
+                let d = self.catalog(Code::InoutUnmarked, e.origin, &args);
+                // `&` takes a name, so a place written in parentheses is
+                // written again without them: `bump((x))` is `bump(&x)`.
+                let fixed = if written == e.origin && self.text(e.origin) == place {
+                    let at = Span {
+                        end: e.origin.span.start,
+                        ..e.origin.span
+                    };
+                    d.with_fix(self.span(e.origin.file.0, at), "", "&")
+                } else {
+                    let at = self.span(written.file.0, written.span);
+                    let src = self.files[written.file.0 as usize].source();
+                    let old = src[written.span.start as usize..written.span.end as usize].to_owned();
+                    d.with_fix(at, old, format!("&{place}"))
+                };
+                fixed.expect("D-INOUT-UNMARKED is fixable at a place")
+            }
+            (Some(_), Some(Lend::OtherType)) => self
+                .catalog(Code::InoutUnmarked, e.origin, &args)
                 .with_remedy(format!(
-                    "keep the value in a var on the line before, var v = {arg}, and pass &v"
-                ))
+                    "pass a place of type {ty}: inout writes through it, so its type must be exactly the parameter's"
+                )),
+            _ => {
+                let v = if arg == "v" { "v2" } else { "v" };
+                self.catalog_also(Code::InoutUnmarked, e.origin, &args)
+                    .with_remedy(format!(
+                        "keep the value in a var on the line before, var {v} = {arg}, and pass &{v}"
+                    ))
+            }
         };
         self.report(d)
+    }
+
+    /// Place `e` (a [`written_place`]) as `&` may mark it: its steps
+    /// without the parentheses the Core dropped, each index as written.
+    fn place_text(&self, e: &Expr<'a>) -> String {
+        match &e.kind {
+            ExprKind::Field(base, f) => format!("{}.{}", self.place_text(base), f.text),
+            ExprKind::Index(base, ix) => format!(
+                "{}[{}]",
+                self.place_text(base),
+                self.text(self.parenthesized_origin(ix.origin))
+            ),
+            _ => self.text(e.origin).to_owned(),
+        }
+    }
+
+    /// Whether written place `e`, typed `t`, may be lent to an `inout`
+    /// parameter of `t`'s type as `place(p)` judges a write (place.rs,
+    /// place_base.rs), without reporting: a `let`, a binder, a read-only
+    /// parameter, a constant, a ROM row's field, a protocol's marked field
+    /// and a read-only built-in may not be written. Returns `NotWritable`
+    /// for a value that is no written place.
+    fn lendable(&self, e: &Expr<'a>, t: &Typed, want: &Type) -> Lend {
+        use super::super::resolve::Res;
+        use crate::symbols::Def;
+        if !written_place(e) {
+            return Lend::NotWritable;
+        }
+        let mut through_actor = false;
+        let (mut at, mut ty) = (e, t);
+        loop {
+            match (&at.kind, &ty.kind) {
+                (ExprKind::Field(eb, f), TKind::Field { base, .. }) => {
+                    match &base.ty {
+                        Type::Row(..) => return Lend::NotWritable,
+                        Type::Protocol(_)
+                            if self.decls.field(&base.ty, f.text).is_some_and(|f| f.marked) =>
+                        {
+                            return Lend::NotWritable;
+                        }
+                        Type::Kind(_) | Type::Protocol(_) => through_actor = true,
+                        _ => {}
+                    }
+                    (at, ty) = (eb, base);
+                }
+                (ExprKind::Index(eb, _), TKind::Index { base, .. }) => (at, ty) = (eb, base),
+                _ => break,
+            }
+        }
+        // What is left is the root name, or a scene's, background's or
+        // sprite's field the typed AST names at once (`Level.won`).
+        let has_steps = !matches!(at.kind, ExprKind::Name(_));
+        let mut root = at;
+        while let ExprKind::Field(b, _) | ExprKind::Index(b, _) = &root.kind {
+            root = b;
+        }
+        let ExprKind::Name(name) = root.kind else {
+            return Lend::NotWritable;
+        };
+        let Some(&res) = self.names.by_origin.get(&root.origin) else {
+            return Lend::NotWritable;
+        };
+        let narrowed = self.narrowed_as(res).is_some();
+        let writable = match res {
+            Res::Local(s) | Res::Temp(s) => {
+                through_actor || (!narrowed && !self.frame.fixed.contains(&s))
+            }
+            Res::Param(i) => {
+                through_actor
+                    || (!narrowed
+                        && self
+                            .frame
+                            .param_names
+                            .get(i as usize)
+                            .is_some_and(|(_, inout)| *inout))
+            }
+            Res::Item(Def::Var) => !narrowed,
+            Res::Item(Def::Const) => through_actor,
+            Res::OwnerField | Res::ActorField | Res::SelfActor => true,
+            Res::Item(Def::Scene | Def::Kind | Def::Asset(crate::ty::AssetKind::Sprite)) => {
+                has_steps || through_actor
+            }
+            Res::Builtin => name == "camera" || (name == "bg" && has_steps),
+            _ => false,
+        };
+        match (writable, t.ty == *want) {
+            (false, _) => Lend::NotWritable,
+            (true, true) => Lend::Fits,
+            (true, false) => Lend::OtherType,
+        }
     }
 
     /// An argument typed for its own errors only.
@@ -219,6 +333,18 @@ impl<'a> Elab<'a, '_> {
         let why = self.defect(c.origin, format!("not yet elaborated: {what}"));
         Val::unknown(c.origin, why)
     }
+}
+
+/// What `&` before an argument bound to an `inout` parameter would lend.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Lend {
+    /// A place that may be written, of exactly the parameter's type.
+    Fits,
+    /// A place that may be written, of another type (D-TYPE-MISMATCH once
+    /// marked).
+    OtherType,
+    /// A value, or a place no write may reach.
+    NotWritable,
 }
 
 /// Whether `e` is a place as its author wrote it: a name with field and

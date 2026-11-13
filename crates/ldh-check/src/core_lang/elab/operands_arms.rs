@@ -12,6 +12,7 @@ use ldh_diag::Code;
 use ldh_ir::ast::{Conversion, Expr as Typed, Origin, Type};
 use ldh_tables::{BinOp, Scalar, one_type};
 
+use super::super::tree::{Expr, ExprKind};
 use super::fit::convert;
 use super::operands_pair::as_integer;
 use super::report::{Expected, Shape};
@@ -126,6 +127,9 @@ impl<'a> Elab<'a, '_> {
     /// would be (mixed_types.rs ▸ casts), marked interpreter-checked where a
     /// cast may lose (08: a remedy is code the reader can write).
     fn arms_remedy(&self, whole: Origin, x: &Typed, y: &Typed) -> String {
+        if let Some(r) = self.partner_remedy(whole, x, y) {
+            return r;
+        }
         let c = casts(&self.decls.old(&x.ty), &self.decls.old(&y.ty));
         let side = |e: &Typed, to: Option<&str>| match to {
             Some(t) => format!(
@@ -139,6 +143,70 @@ impl<'a> Elab<'a, '_> {
             Some(written) => format!("write {written}{}", c.note),
             None => format!("write {xs} and {ys}, so both are one type{}", c.note),
         }
+    }
+
+    /// Operand `e` beside its typed partner `partner` (already typed): an
+    /// `if` there records the partner's integer type for its arms' remedy
+    /// (rulings ▸ Fifty-fourth round 10: the `if`'s one type meets the
+    /// partner as any operand does). Out of line: on the nested-call cycle.
+    #[inline(never)]
+    pub(super) fn synth_beside(&mut self, e: &Expr<'a>, partner: &Val) -> Val {
+        let p = match (&e.kind, partner) {
+            (ExprKind::If(..), Val::Typed(p)) => match self.decls.old(&p.ty) {
+                crate::ty::Ty::Int(_) => match p.ty {
+                    Type::Scalar(s) => Some((e.origin, s)),
+                    Type::Index(_, w) | Type::Row(_, w) => Some((e.origin, w.scalar())),
+                    _ => None,
+                },
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some(p) = p else {
+            return self.synth(e);
+        };
+        let saved = self.arm_partner.replace(p);
+        let v = self.synth(e);
+        self.arm_partner = saved;
+        v
+    }
+
+    /// The remedy for an `if` operand (`whole`) beside an integer partner
+    /// whose integer values `x` and `y` do not meet: each value not of the
+    /// partner's type cast to it, so the `if` is one type and meets its
+    /// partner (Fifty-fourth round 10), marked interpreter-checked where a
+    /// cast may lose. A cast toward one value's type alone would leave the
+    /// `if` beside a partner of a third type, still D-MIXED-TYPES (review
+    /// rv53 F4). None where no such partner is recorded.
+    fn partner_remedy(&self, whole: Origin, x: &Typed, y: &Typed) -> Option<String> {
+        use crate::ty::Ty;
+        let (at, p) = self.arm_partner?;
+        if at != whole {
+            return None;
+        }
+        let Ty::Int(to) = self.decls.old(&Type::Scalar(p)) else {
+            return None;
+        };
+        let (Ty::Int(a), Ty::Int(b)) = (self.decls.old(&x.ty), self.decls.old(&y.ty)) else {
+            return None;
+        };
+        let name = self.decls.name(&Type::Scalar(p));
+        let side = |e: &Typed, from: crate::ty::IntTy| {
+            let text = self.text(e.origin);
+            if from == to {
+                text.to_owned()
+            } else {
+                format!("{} as {name}", cast_text(text, Shape::of(&e.kind)))
+            }
+        };
+        let (xs, ys) = (side(x, a), side(y, b));
+        let note = if a.fits_in(to) && b.fits_in(to) {
+            ""
+        } else {
+            " (interpreter-checked)"
+        };
+        let written = self.rewritten(whole, &[(x.origin, &xs), (y.origin, &ys)])?;
+        Some(format!("write {written}{note}"))
     }
 
     /// The text of `whole` with each origin of `parts`, in source order
@@ -176,6 +244,13 @@ fn trimmed(src: &str, o: Origin) -> Option<(usize, usize)> {
 /// or row is its integer, `fx` with `px` is `px` (04:72), `v2` with `vel2`
 /// a `v2` (04:79); None where they do not meet.
 fn arms_type(a: &Type, b: &Type) -> Option<Type> {
+    // Rows of two tables, or indexes of two arrays, are an `if` of two
+    // types (review rv53 S1): met as integers, the row would be lost, and
+    // with it question 332's refusal where one indexes the other table.
+    let addressed = |t: &Type| matches!(t, Type::Index(..) | Type::Row(..));
+    if addressed(a) && addressed(b) && a != b {
+        return None;
+    }
     let integer = |t: &Type| match t {
         Type::Index(_, w) | Type::Row(_, w) => Type::Scalar(w.scalar()),
         t => t.clone(),

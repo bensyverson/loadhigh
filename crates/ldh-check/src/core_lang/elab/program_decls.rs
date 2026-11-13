@@ -51,9 +51,12 @@ pub(super) fn skeleton(
         Type::Unit
     };
     let typed = |owner: &str, f: &str, t: &Ty| decls.ty(t).unwrap_or_else(|| untyped(owner, f));
-    let field = |name: &str, ty: Type| FieldDecl {
+    // A field starts at its owner's origin, never at a top-level item that
+    // shares its name (review rv52 F1); program.rs gives a declared field
+    // its own.
+    let field = |owner: &str, name: &str, ty: Type| FieldDecl {
         name: name.to_owned(),
-        origin: at(name),
+        origin: at(owner),
         ty,
         default: None,
     };
@@ -64,7 +67,7 @@ pub(super) fn skeleton(
             .iter()
             .map(|n| {
                 let ty = root_type(decls, t, n).unwrap_or_else(|| untyped(owner, n));
-                field(n, ty)
+                field(owner, n, ty)
             })
             .collect()
     };
@@ -97,7 +100,7 @@ pub(super) fn skeleton(
                     fields: v
                         .fields
                         .iter()
-                        .map(|f| field(f.name, typed(n, f.name, &f.ty)))
+                        .map(|f| field(n, f.name, typed(n, f.name, &f.ty)))
                         .collect(),
                 })
                 .collect(),
@@ -112,7 +115,7 @@ pub(super) fn skeleton(
             origin: at(n),
             fields: decls.syms.records[n]
                 .iter()
-                .map(|f| field(f.name, typed(n, f.name, &f.ty)))
+                .map(|f| field(n, f.name, typed(n, f.name, &f.ty)))
                 .collect(),
         })
         .collect();
@@ -140,7 +143,7 @@ pub(super) fn skeleton(
             settings: Vec::new(),
             fields: decls.syms.scenes[n]
                 .iter()
-                .map(|f| field(f.name, typed(n, f.name, &f.ty)))
+                .map(|f| field(n, f.name, typed(n, f.name, &f.ty)))
                 .collect(),
             handlers: Vec::new(),
             script: Body::default(),

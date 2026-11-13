@@ -294,10 +294,13 @@ impl<'a> Checker<'a, '_> {
         self.syms.std_member(module, name.text)
     }
 
-    /// Imported `name` as a value: a constant's or `var`'s type.
+    /// Imported `name` as a value: a constant's or `var`'s type, or a
+    /// protocol's live conformers, as a program's protocol is (expr.rs ▸
+    /// def_value; 03 Revision 107: an imported type is the module's).
     pub fn imported_value(&mut self, name: Name<'a>) -> Ty {
         match self.imported(name) {
             Some((q, Def::Var | Def::Const)) => self.syms.global(q).cloned().unwrap_or(Ty::Unknown),
+            Some((q, Def::Protocol)) => Ty::Array(Box::new(Ty::Protocol(q.to_owned())), None),
             _ => Ty::Unknown,
         }
     }

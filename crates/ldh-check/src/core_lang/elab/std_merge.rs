@@ -168,6 +168,22 @@ fn place(main: &Decls<'_, '_>, decls: &Decls<'_, '_>, item: &Item<'_>, prog: &mu
         ItemKind::Table => set!(tables, tables),
         ItemKind::Const | ItemKind::Var => set!(globals, globals),
         ItemKind::Fn | ItemKind::Proc | ItemKind::Task => set!(callables, callables),
+        // A protocol's fields have no body to give them their own origins
+        // (program.rs), so each takes the protocol's, as the skeleton gives
+        // a program's (review rv52 F2).
+        ItemKind::Protocol => {
+            set!(protocols, protocols);
+            if let Some(i) = decls.protocols.id(name)
+                && let Some(d) = prog.protocols.get_mut(i as usize)
+            {
+                for f in &mut d.fields {
+                    f.origin = item.origin;
+                }
+            }
+        }
+        ItemKind::Actor => set!(kinds, kinds),
+        ItemKind::Pool => set!(pools, pools),
+        ItemKind::Scene => set!(scenes, scenes),
         _ => {}
     }
 }

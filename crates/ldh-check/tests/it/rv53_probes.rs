@@ -53,36 +53,56 @@ const BUMP: &str = "proc bump(inout n: u8) {\n  n += 1\n}\n";
 /// F1: 08 ▸ D-INOUT-UNMARKED is fixable "when the argument is a variable,
 /// field or element", but the fix is offered for any name: a `let`, a
 /// top-level `let`, a by-value parameter, a `for` binder. Each fixed program
-/// is refused (D-LET-REASSIGNED, D-PARAM-READONLY).
+/// is refused (D-LET-REASSIGNED, D-PARAM-READONLY). The same holds for a ROM
+/// row's field and a place of another type. Fixed (leaf aEbFwx): the fix is
+/// offered only where the place may be written and has the parameter's
+/// type; elsewhere the code stands with a remedy and no fix. (The probe
+/// first applied the fix and asked for a clean program; with no fix
+/// offered there is nothing to apply, so it now asks for none.)
 #[test]
-#[ignore = "rv53 F1: D-INOUT-UNMARKED's fix writes & before a let, a by-value parameter or a loop binder"]
 fn rv53_red_inout_fix_on_a_constant_name_checks() {
     if !CORE_TYPING {
-        panic!("needs --features ldh-check/core-typing");
+        return;
     }
     for body in [
         "  let k: u8 = 1\n  bump(k)\n",
         "  bump(K)\n",
         "  bump(v)\n",
         "  for i in 0..3 {\n    bump(i)\n  }\n",
+        "  bump(w)\n",
+        "  bump(spells.FIRE.mp)\n",
+        "  let s = spells[0]\n  bump(s.mp)\n",
     ] {
-        let src = format!("let K: u8 = 3\n{BUMP}proc go(v: u8) {{\n{body}}}\n");
-        let after = fixed(&src, "D-INOUT-UNMARKED");
-        assert_eq!(codes(&after), Vec::<String>::new(), "{after}");
+        let src = format!(
+            "let K: u8 = 3\nvar w: u16 = 0\nrecord Spell {{ mp: u8 }}\ntable spells: Spell (mp) {{\n  FIRE: 4\n}}\n{BUMP}proc go(v: u8) {{\n{body}}}\n"
+        );
+        let ds = check(&src);
+        let unmarked: Vec<_> = ds
+            .iter()
+            .filter(|d| d.code.name() == "D-INOUT-UNMARKED")
+            .collect();
+        assert_eq!(unmarked.len(), 1, "{src}\n{ds:#?}");
+        assert!(unmarked[0].fixes.is_empty(), "{src}\n{:#?}", unmarked[0]);
+        assert!(unmarked[0].remedy.is_some(), "{src}");
     }
 }
 
 /// F2: a parenthesized argument `bump((x))` gets its `&` inside the
-/// parentheses, `bump((&x))`, which is D-SYNTAX.
+/// parentheses, `bump((&x))`, which is D-SYNTAX. Fixed (leaf aEbFwx): `&`
+/// takes a name (`&(x)` is D-SYNTAX too), so the fix writes the place again
+/// without its parentheses, `bump(&x)`.
 #[test]
-#[ignore = "rv53 F2: D-INOUT-UNMARKED's fix inserts & inside parentheses, a syntax error"]
 fn rv53_red_inout_fix_inside_parentheses_parses() {
     if !CORE_TYPING {
-        panic!("needs --features ldh-check/core-typing");
+        return;
     }
-    let src = format!("var x: u8 = 0\n{BUMP}proc go() {{\n  bump((x))\n}}\n");
-    let after = fixed(&src, "D-INOUT-UNMARKED");
-    assert_eq!(codes(&after), Vec::<String>::new(), "{after}");
+    for arg in ["(x)", "((x))", "(r).a", "(r.a)", "xs[(1)]", "(xs)[1]"] {
+        let src = format!(
+            "record R {{ a: u8 = 0 }}\nvar r: R = R()\nvar xs: u8[4] = [0, 0, 0, 0]\nvar x: u8 = 0\n{BUMP}proc go() {{\n  bump({arg})\n}}\n"
+        );
+        let after = fixed(&src, "D-INOUT-UNMARKED");
+        assert_eq!(codes(&after), Vec::<String>::new(), "{after}");
+    }
 }
 
 #[test]
@@ -218,8 +238,9 @@ fn rv53_probe_if_index_verdicts() {
 /// table's row it is refused. The arms meet as integers (a row "is an
 /// integer to every number rule"), so the subscript sees a plain integer;
 /// whether 332's D-TYPE-MISMATCH should see through that join is unruled.
+/// Fixed (leaf aEbFwx): rows of two tables are an `if` of two types (part
+/// 12 ▸ An `if` expression), D-TYPE-MISMATCH at the second value.
 #[test]
-#[ignore = "rv53 S1: spells[if ok { r } else { s }] with r another table's row is accepted"]
 fn rv53_suspected_another_tables_row_in_an_if_index() {
     refuses(
         &format!(
@@ -312,18 +333,13 @@ fn rv53_ok_a_protocol_pools_member_has_only_the_protocols_fields() {
 /// Shot`, or `pool Projectile` that Rock does not conform to) checks clean
 /// in both checkers; 03 ▸ Pool parameters spawns only `P(…)` there. The
 /// elaborator calls it "a spawn into a name that is no pool", an error
-/// reported elsewhere, though nothing reports it.
+/// reported elsewhere, though nothing reports it. Fixed (leaf aEbFwx):
+/// D-TYPE-MISMATCH at the kind.
 #[test]
-#[ignore = "rv53 S2: a kind spawned into a pool parameter of another kind or protocol is accepted"]
 fn rv53_suspected_spawn_into_a_pool_parameter_of_another_kind() {
     for param in ["pool Shot", "pool Projectile"] {
         let src = format!("{SHOTS}proc fire(into: {param}) {{\n  spawn Rock() in into\n}}\n");
-        let (codes, defects, typed) = elab(&src);
-        eprintln!("spawn-in: {param}: {codes:?} {defects:?} {typed}");
-        assert!(
-            !codes.is_empty(),
-            "{param}: {codes:?} {defects:?} typed {typed}"
-        );
+        refuses(&src, "D-TYPE-MISMATCH");
     }
 }
 
@@ -390,12 +406,13 @@ fn rv53_probe_mixed_if_remedy_applied() {
 /// rewritten `if`; the program with the remedy applied is still refused
 /// (`w = n + (if c { w as i32 } else { k as i32 })` is D-MIXED-TYPES: `n`
 /// is a `u8` beside an `i32`, and an `i32` into `i16` `w`). The test no
-/// longer tests its title, and the remedy, applied, does not check.
+/// longer tests its title, and the remedy, applied, does not check. Fixed
+/// (leaf aEbFwx): beside an integer partner the remedy casts the values to
+/// the partner's type, which the `if` then meets (Fifty-fourth round 10).
 #[test]
-#[ignore = "rv53 F4: the mixed-if remedy, applied, is still D-MIXED-TYPES; rv40 f4 no longer asserts clean"]
 fn rv53_red_mixed_if_remedy_applied_checks_clean() {
     if !CORE_TYPING {
-        panic!("needs --features ldh-check/core-typing");
+        return;
     }
     for body in [
         "  w = n + (if c { w } else { k })",
@@ -425,8 +442,8 @@ fn rv53_red_mixed_if_remedy_applied_checks_clean() {
 /// constant at its uses only (core_folds_shifts.rs ▸
 /// an_untyped_fixed_constant_past_fx_is_no_error_at_its_declaration); its
 /// declaration may not fail quietly (rulings ▸ Fifty-eighth round 1).
+/// Fixed (leaf aEbFwx): the declaration is a `px` with no stored value.
 #[test]
-#[ignore = "rv53 F5: an untyped fixed constant past px is a checker defect with no diagnostic"]
 fn rv53_red_fixed_constant_past_px_is_no_silent_defect() {
     for src in [
         "let A = 0.5\nlet H = A * 100000\nvar r: px = H / 4\n",

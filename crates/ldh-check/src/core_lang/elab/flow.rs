@@ -301,6 +301,21 @@ impl<'a> Elab<'a, '_> {
                 inclusive: *op == BinOp::RangeIncl,
             });
         }
+        // A std module's protocol, brought bare or named `m.P`, is walked as
+        // the program's own is (03 Revision 107; review rv52 F4).
+        let std_protocol = match &it.kind {
+            ExprKind::Name(n) => self.imported_member(n),
+            ExprKind::Field(base, f) => self.std_member_of(base, f.text),
+            _ => None,
+        };
+        if let Some((q, Def::Protocol)) = std_protocol {
+            let Some(pid) = self.decls.protocols.id(q) else {
+                return Err(self.defect(it.origin, format!("no protocol {q}")));
+            };
+            let protocol = ldh_ir::ast::ProtocolId(pid);
+            let item = self.bind_one(p, Type::Protocol(protocol), Mutability::Let)?;
+            return Ok(ForSource::Protocol { item, protocol });
+        }
         if let ExprKind::Name(n) = it.kind {
             match self.names.by_origin.get(&it.origin) {
                 Some(&res @ Res::Item(Def::Protocol)) => {

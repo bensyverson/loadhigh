@@ -161,8 +161,9 @@ impl<'a> Elab<'a, '_> {
                 };
                 let defaults = self.defaults(fields, "field")?;
                 if let Some(rec) = prog.records.get_mut(r as usize) {
-                    for (f, d) in rec.fields.iter_mut().zip(defaults) {
+                    for ((f, d), p) in rec.fields.iter_mut().zip(defaults).zip(fields) {
                         f.default = d;
+                        f.origin = p.origin;
                     }
                 }
                 Ok(())
@@ -181,8 +182,9 @@ impl<'a> Elab<'a, '_> {
                                 .get_mut(u as usize)
                                 .and_then(|u| u.variants.get_mut(vi))
                             {
-                                for (f, d) in v.fields.iter_mut().zip(ds) {
+                                for ((f, d), p) in v.fields.iter_mut().zip(ds).zip(fields) {
                                     f.default = d;
+                                    f.origin = p.origin;
                                 }
                             }
                         }
@@ -331,17 +333,23 @@ impl<'a> Elab<'a, '_> {
         } else {
             None
         };
-        let value = match (init, declared.clone()) {
-            (Some(e), Some(t)) => Some(self.checked(
-                e,
-                Want::Exactly(t, Site::named(word, name, item.origin.span)),
-            )?),
-            (Some(e), None) => Some(self.untyped_global_value(e, name)?),
-            (None, _) => None,
+        let (value, untyped) = match (init, declared.clone()) {
+            (Some(e), Some(t)) => (
+                Some(self.checked(
+                    e,
+                    Want::Exactly(t, Site::named(word, name, item.origin.span)),
+                )?),
+                None,
+            ),
+            (Some(e), None) => {
+                let (t, v) = self.untyped_global_value(e, name)?;
+                (v, Some(t))
+            }
+            (None, _) => (None, None),
         };
-        let ty = match (declared, &value) {
+        let ty = match (declared, untyped) {
             (Some(t), _) => t,
-            (None, Some(v)) => v.ty.clone(),
+            (None, Some(t)) => t,
             (None, None) => {
                 return Err(self.defect(item.origin, format!("a global with no type: {name}")));
             }
@@ -449,17 +457,18 @@ impl<'a> Elab<'a, '_> {
             locals: self.locals(),
             block,
         };
-        let named: Vec<(&str, Option<ldh_ir::ast::Expr>)> = fields
+        let named: Vec<(&str, ldh_ir::ast::Origin, Option<ldh_ir::ast::Expr>)> = fields
             .iter()
             .zip(defaults)
-            .map(|(f, d)| (f.name.map_or("", |n| n.text), d))
+            .map(|(f, d)| (f.name.map_or("", |n| n.text), f.origin, d))
             .collect();
         match owner {
             Owner::Kind(k) => {
                 if let Some(kd) = prog.kinds.get_mut(k.0 as usize) {
-                    for (n, d) in named {
+                    for (n, origin, d) in named {
                         if let Some(f) = kd.fields.iter_mut().find(|f| f.decl.name == n) {
                             f.decl.default = d;
+                            f.decl.origin = origin;
                         }
                     }
                     kd.handlers = handlers;
@@ -469,9 +478,10 @@ impl<'a> Elab<'a, '_> {
             }
             Owner::Scene(s) => {
                 if let Some(sd) = prog.scenes.get_mut(s.0 as usize) {
-                    for (n, d) in named {
+                    for (n, origin, d) in named {
                         if let Some(f) = sd.fields.iter_mut().find(|f| f.name == n) {
                             f.default = d;
+                            f.origin = origin;
                         }
                     }
                     sd.handlers = handlers;

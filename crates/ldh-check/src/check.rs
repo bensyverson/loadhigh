@@ -325,6 +325,9 @@ impl<'a, 's> Checker<'a, 's> {
 
     /// Resolves a written type, reporting why it does not.
     pub fn resolve_type(&mut self, t: TypeRef<'a>) -> Ty {
+        if self.ambiguous_type(t) {
+            return Ty::Unknown;
+        }
         match self.syms.resolve_type(t) {
             // `foes.Index`, which symbols.rs leaves Unknown (typed_index.rs).
             Ok(Ty::Unknown) => self.syms.typed_index(t).unwrap_or(Ty::Unknown),
@@ -338,6 +341,29 @@ impl<'a, 's> Checker<'a, 's> {
                 Ty::Unknown
             }
         }
+    }
+
+    /// Whether written type `t` names a type two modules bring (`Cell` from
+    /// std.grid and std.topdown): D-AMBIGUOUS-NAME at it, a use of the name
+    /// (03 Revision 38; review rv52 F5), as a value's is (imports.rs).
+    #[inline(never)]
+    fn ambiguous_type(&mut self, t: TypeRef<'a>) -> bool {
+        let ldh_syntax::ast::TypeShape::Named { path, .. } = t.shape() else {
+            return false;
+        };
+        let [head] = path.as_slice() else {
+            return false;
+        };
+        let two = self.syms.def(head.text) == Some(crate::symbols::Def::Imported)
+            && self
+                .syms
+                .imports
+                .get(head.text)
+                .is_some_and(|m| m.len() > 1);
+        if two {
+            let _ = self.imported(*head);
+        }
+        two
     }
 
     // ---- statements -------------------------------------------------------
