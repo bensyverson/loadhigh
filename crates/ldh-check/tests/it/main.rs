@@ -181,6 +181,7 @@ mod rv5_fixes;
 mod rv5_probes;
 mod rv60_fixes;
 mod rv60_probes;
+mod rv62_probes;
 mod rv6_fixes;
 mod rv6_probes;
 mod rv7_fixes;
