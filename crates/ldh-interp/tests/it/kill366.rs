@@ -12,7 +12,7 @@ use ldh_interp::RunError;
 use ldh_ir::Button::{self, A};
 use ldh_ir::TraceRecord;
 
-use crate::support::{input, parse_clean, run, run_refused_all};
+use crate::support::{input, parse_clean, run};
 
 /// `E`, the one actor of pool `es`, runs `BODY` when A is pressed (tick 1),
 /// and `PING` on `ping`. Spawning `K` kills it through the pool in `K`'s
@@ -206,14 +206,7 @@ fn a_finally_at_its_races_end_whose_spawn_kills_its_slot_stops() {
     after = 1",
         "yield",
     );
-    let r = run_refused_all(
-        &parse_clean("t.ldh", &src),
-        &input(4, &[(1, &[A])]),
-        "D-FINALLY-EFFECT",
-    )
-    .unwrap_or_else(|e| panic!("{e:?}"));
-    assert_eq!(var(&r, "fin"), [0, 0, 1, 1]);
-    assert_eq!(var(&r, "after"), [0, 0, 0, 0]);
+    crate::support::not_run(&parse_clean("t.ldh", &src), "D-FINALLY-EFFECT");
 }
 
 /// A proc called from the trail `emit`s, and another owner's handler
@@ -243,11 +236,5 @@ fn a_finally_of_a_slot_killed_before_it_runs_to_its_end() {
     }",
         "yield",
     );
-    let r = run_refused_all(
-        &parse_clean("t.ldh", &src),
-        &input(3, &[(1, &[A])]),
-        "D-FINALLY-EFFECT",
-    )
-    .unwrap_or_else(|e| panic!("{e:?}"));
-    assert_eq!(var(&r, "fin"), [0, 2, 2]);
+    crate::support::not_run(&parse_clean("t.ldh", &src), "D-FINALLY-EFFECT");
 }

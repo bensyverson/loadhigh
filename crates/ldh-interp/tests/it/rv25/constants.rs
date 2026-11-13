@@ -3,8 +3,6 @@
 //! check` refuses (D-RECURSION) and a caller may hand it unchecked, stops
 //! with a typed limit.
 
-use ldh_interp::{Limit, RunError};
-
 use super::{records, var};
 
 /// `n` constants, each naming the one before, read by a scene.
@@ -62,15 +60,10 @@ start S
 }
 
 /// `ldh check` refuses a cycle since leaf `RZoSi3` (D-RECURSION), so the
-/// program runs past the checker.
+/// interpreter, which runs only the typed AST, never meets one (leaf
+/// 52Pfen: this ran the program past the checker).
 fn cycle_limit(src: &str) {
-    match super::refused(src, 1, "D-RECURSION") {
-        Err(RunError::Limit {
-            limit: Limit::ConstantCycle,
-            ..
-        }) => {}
-        other => panic!("expected a constant cycle, got {:?}", other.map(|_| ())),
-    }
+    super::not_run(src, "D-RECURSION");
 }
 
 /// Two constants defined by each other pass `ldh check`.

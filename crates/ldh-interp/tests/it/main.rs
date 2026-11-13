@@ -31,3 +31,4 @@ mod rv64a_probes;
 mod semantics;
 mod support;
 mod traces;
+mod typed_decls;

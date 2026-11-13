@@ -3,7 +3,7 @@
 
 use ldh_interp::{DebugCheck, RunError};
 
-use super::{outcome, records, refused, var};
+use super::{not_run, outcome, records, var};
 
 /// A kind's field default that names another of its fields reads the new
 /// actor's field, never the spawner's field of the same name: F's `b` is
@@ -218,10 +218,7 @@ scene S {
 }
 start S
 ";
-    match refused(src, 1, &[], "D-TYPE-MISMATCH") {
-        Err(RunError::Unsupported(u)) => assert!(u.what.contains("scalar before a vector")),
-        other => panic!("expected Unsupported, got {other:?}"),
-    }
+    not_run(src, "D-TYPE-MISMATCH");
 }
 
 /// A scalar times a `v2` scales each component, in its written order.
@@ -252,8 +249,7 @@ scene S {
 }
 start S
 ";
-    let r = refused(src, 1, &[], "D-LITERAL-RANGE").expect("the run");
-    assert_eq!(var(&r, "lt"), [1]);
+    not_run(src, "D-LITERAL-RANGE");
 }
 
 /// 04 ▸ 6: `as` is checked in the interpreter unless `as!`; -1 does not
@@ -268,10 +264,7 @@ scene S {
 }
 start S
 ";
-    match refused(src, 1, &[], "D-LITERAL-RANGE") {
-        Err(RunError::Debug { tick: 0, .. }) => {}
-        other => panic!("expected a debug check, got {other:?}"),
-    }
+    not_run(src, "D-LITERAL-RANGE");
 }
 
 /// 04 ▸ 6: `floor`, `ceil` and `round` take `fx`/`px`; a fixed-point

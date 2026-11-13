@@ -1,11 +1,15 @@
 //! Runtime values and the storage types places hold (04 ▸ 6 for the
 //! numbers, which ldh-tables computes; 03 for the composite types).
+//!
+//! Every value has its type: the typed AST gives every expression a
+//! concrete type and every conversion a node (design part 12 ▸ The typed
+//! AST 1 and 2), so a store never converts, and a value of another type
+//! than its place stops the run as a checker defect rather than wrap.
 
 use ldh_check::ty::{IntTy, Ty};
-use ldh_tables::{Scalar, Value, convert};
+use ldh_tables::{Scalar, Value};
 
 use crate::error::{Fault, R, Unsupported};
-use crate::fixed_lit::FixedLit;
 
 /// A live actor's identity: its walk group, its slot there and the slot's
 /// generation when the reference was made (04 ▸ 3; 06 ▸ Trace).
@@ -19,19 +23,15 @@ pub struct ActorRef {
 
 /// A value as evaluation produces it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Val<'a> {
+pub enum Val {
+    /// A number, `bool`, enum member (its index, a `u8`), `Dir` (its tag)
+    /// or typed index (its integer).
     Num(Value),
-    /// An integer literal not yet given a type: it takes the type of the
-    /// operand or place it meets (04 ▸ 6, last row of the first table).
-    IntLit(i64),
-    /// A fixed-point literal not yet given a type, as written or computed
-    /// exactly from literals alone (04 ▸ 6, literals; fixed_lit.rs).
-    FixedLit(FixedLit<'a>),
     /// A `v2` (components `px`) or `vel2` (components `fx`).
     Vec2(Value, Value),
     /// An actor reference; None is `none`.
     Actor(Option<ActorRef>),
-    Array(Vec<Val<'a>>),
+    Array(Vec<Val>),
     /// An `inout` parameter: the caller's place it aliases.
     Ref(Box<crate::place::PlaceRef>),
     /// What a proc without a result gives.
@@ -106,8 +106,31 @@ impl Storage {
         })
     }
 
+    /// The storage of a declaration of typed AST type `ty` (part 12 ▸ The
+    /// typed AST 7); `at` names it for the error when the type is one this
+    /// interpreter cannot store yet.
+    pub fn of_type(ty: &ldh_ir::ast::Type, at: &str) -> Result<Storage, Unsupported> {
+        use ldh_ir::ast::Type as T;
+        if let Some(s) = crate::forms::scalar(ty) {
+            return Ok(Storage::Scalar(s));
+        }
+        Ok(match ty {
+            T::V2 => Storage::Vec2(Scalar::Px),
+            T::Vel2 => Storage::Vec2(Scalar::Fx),
+            T::Kind(_) | T::Protocol(_) => Storage::Actor,
+            T::Optional(inner) if matches!(**inner, T::Kind(_) | T::Protocol(_)) => Storage::Actor,
+            T::Array(elem, n) => Storage::Array(Box::new(Storage::of_type(elem, at)?), *n as usize),
+            _ => {
+                return Err(Unsupported::new(
+                    "a type the interpreter cannot store yet",
+                    at,
+                ));
+            }
+        })
+    }
+
     /// The value a place of this storage holds before anything is written.
-    pub fn zero<'a>(&self) -> Val<'a> {
+    pub fn zero(&self) -> Val {
         match self {
             Storage::Scalar(s) => Val::Num(Value::new(0, *s)),
             Storage::Vec2(s) => Val::Vec2(Value::new(0, *s), Value::new(0, *s)),
@@ -115,82 +138,63 @@ impl Storage {
             Storage::Array(elem, n) => Val::Array(vec![elem.zero(); *n]),
         }
     }
-}
 
-/// A literal or a typed value as a value of scalar `ty`. A typed value
-/// converts as 04 ▸ 6's implicit conversions do (the checker has proved the
-/// conversion exact); a literal takes the type (D-LITERAL-RANGE has proved
-/// it fits). A store relies on the wrap: `z = ~0` with a `u8` `z` stores
-/// the literal -1 as 255 (rv33).
-pub fn to_scalar(v: &Val<'_>, ty: Scalar, at: &str) -> R<Value> {
-    match v {
-        Val::Num(n) => Ok(convert(*n, ty)),
-        Val::IntLit(n) => Ok(Value::new(n << ty.frac(), ty)),
-        Val::FixedLit(l) => l.typed(ty, at),
-        _ => Err(Unsupported::new("a value where a number is needed", at).into()),
-    }
-}
-
-/// What a literal its type cannot hold stops with: the checker refuses it,
-/// so only a program run unchecked gets here, and wrapping the literal
-/// would run a value no source wrote (review rv35 F1: `a8 += 300` added 44).
-pub const LITERAL_RANGE: &str =
-    "a literal its type cannot hold, which the checker refuses (D-LITERAL-RANGE)";
-
-/// A literal operand as a value of its partner's scalar `ty` (04 ▸ 6, the
-/// literal row), or a typed value as [`to_scalar`] converts it: unlike a
-/// store, an operand the type cannot hold is never wrapped, but stops
-/// ([`LITERAL_RANGE`]).
-pub fn literal_operand(v: &Val<'_>, ty: Scalar, at: &str) -> R<Value> {
-    if let Val::IntLit(n) = v {
-        let raw = i128::from(*n) << ty.frac();
-        if raw < i128::from(ty.lo()) || raw > i128::from(ty.hi()) {
-            return Err(Unsupported::new(LITERAL_RANGE, at).into());
-        }
-    }
-    to_scalar(v, ty, at)
-}
-
-/// `v` stored as the value `like` already holds is stored: the place keeps
-/// its type, whatever the value's (the checker has proved it assignable).
-pub fn store_like<'a>(v: Val<'a>, like: &Val<'a>, at: &str) -> R<Val<'a>> {
-    Ok(match like {
-        Val::Num(old) => Val::Num(to_scalar(&v, old.ty(), at)?),
-        Val::Vec2(x, _) => {
-            let (vx, vy) = components(&v, x.ty(), at)?;
-            Val::Vec2(vx, vy)
-        }
-        Val::Array(old) => match v {
-            Val::Array(items) if items.len() == old.len() => {
-                let mut out = Vec::with_capacity(items.len());
-                for (item, was) in items.into_iter().zip(old) {
-                    out.push(store_like(item, was, at)?);
-                }
-                Val::Array(out)
+    /// Whether `v` is a value of this storage's type.
+    fn holds(&self, v: &Val) -> bool {
+        match (self, v) {
+            (Storage::Scalar(s), Val::Num(n)) => n.ty() == *s,
+            (Storage::Vec2(s), Val::Vec2(x, y)) => x.ty() == *s && y.ty() == *s,
+            (Storage::Actor, Val::Actor(_)) => true,
+            (Storage::Array(elem, n), Val::Array(items)) => {
+                items.len() == *n && items.iter().all(|i| elem.holds(i))
             }
-            _ => return Err(Unsupported::new("an array of another length", at).into()),
-        },
-        // An untyped local (a literal-only `var`) or an actor reference
-        // takes the value as it is.
-        _ => v,
-    })
-}
-
-/// The value of storage `s`: what a declaration's initializer, a spawn's
-/// argument or a call's by-value argument becomes.
-pub fn store_as<'a>(v: Val<'a>, s: &Storage, at: &str) -> R<Val<'a>> {
-    store_like(v, &s.zero(), at)
-}
-
-/// A `v2` or `vel2` value's components as `ty`.
-pub fn components(v: &Val<'_>, ty: Scalar, at: &str) -> R<(Value, Value)> {
-    match v {
-        Val::Vec2(x, y) => Ok((convert(*x, ty), convert(*y, ty))),
-        _ => Err(Unsupported::new("a value where a v2 is needed", at).into()),
+            _ => false,
+        }
     }
 }
 
-impl<'a> Val<'a> {
+/// What a store of a value of another type than its place stops with: the
+/// typed AST converts every value before it meets its place, so only a
+/// checker defect gets here, and converting would run a value no source
+/// wrote (project/gotchas.md: stores once relied on a silent wrap).
+pub const MISTYPED: &str =
+    "a value of another type than its place, which the typed AST never holds (a checker defect)";
+
+/// `v` stored in a place of storage `s`: unchanged, since it is already of
+/// the place's type, or the [`MISTYPED`] stop.
+pub fn store_as(v: Val, s: &Storage, at: &str) -> R<Val> {
+    if s.holds(&v) {
+        Ok(v)
+    } else {
+        Err(Unsupported::new(MISTYPED, at).into())
+    }
+}
+
+/// `v` stored where `old` is: unchanged when both are of one type, or the
+/// [`MISTYPED`] stop. The place's value is read only to check, never to
+/// choose a conversion.
+pub fn store_like(v: Val, old: &Val, at: &str) -> R<Val> {
+    if same_type(&v, old) {
+        Ok(v)
+    } else {
+        Err(Unsupported::new(MISTYPED, at).into())
+    }
+}
+
+/// Whether `a` and `b` are values of one type.
+fn same_type(a: &Val, b: &Val) -> bool {
+    match (a, b) {
+        (Val::Num(x), Val::Num(y)) => x.ty() == y.ty(),
+        (Val::Vec2(x, _), Val::Vec2(y, _)) => x.ty() == y.ty(),
+        (Val::Actor(_), Val::Actor(_)) => true,
+        (Val::Array(xs), Val::Array(ys)) => {
+            xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| same_type(x, y))
+        }
+        _ => false,
+    }
+}
+
+impl Val {
     /// The truth of a `bool` value.
     pub fn truth(&self, at: &str) -> R<bool> {
         match self {
@@ -202,12 +206,20 @@ impl<'a> Val<'a> {
         }
     }
 
-    /// The value as an integer: a typed integer's raw value or a literal's.
+    /// The value as an integer: a typed integer's raw value.
     pub fn int(&self, at: &str) -> R<i64> {
         match self {
             Val::Num(n) if n.ty().integer() => Ok(n.raw()),
-            Val::IntLit(n) => Ok(*n),
             _ => Err(Unsupported::new("a value where an integer is needed", at).into()),
+        }
+    }
+
+    /// The value as a number of scalar `ty`, which the typed AST says it
+    /// is; another type is the [`MISTYPED`] stop, never a conversion.
+    pub fn num(&self, ty: Scalar, at: &str) -> R<Value> {
+        match self {
+            Val::Num(n) if n.ty() == ty => Ok(*n),
+            _ => Err(Unsupported::new(MISTYPED, at).into()),
         }
     }
 }

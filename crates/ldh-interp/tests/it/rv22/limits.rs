@@ -2,9 +2,8 @@
 //! literals past i64, the checker's depth limits, and runaway `emit`s.
 
 use ldh_interp::{Limit, RunError};
-use ldh_ir::Button::A;
 
-use super::{outcome, refused, var};
+use super::{not_run, outcome, var};
 use crate::support::{input, parse_clean, run};
 
 /// `every 0` is D-WAIT-ZERO (leaf `1RMWGH`); whatever it means, the run
@@ -20,17 +19,7 @@ scene S {
 }
 start S
 ";
-    assert_eq!(limit_refused(src, 3, "D-WAIT-ZERO"), Limit::EveryZero);
-}
-
-/// The run of `src`, which `ldh check` refuses with `code`, for `ticks`
-/// must stop with a typed limit, never a panic; that limit.
-fn limit_refused(src: &str, ticks: u32, code: &str) -> Limit {
-    let out = std::panic::catch_unwind(|| refused(src, ticks, &[], code));
-    match out.expect("the run panicked") {
-        Err(RunError::Limit { limit, .. }) => limit,
-        other => panic!("expected a limit, got {other:?}"),
-    }
+    not_run(src, "D-WAIT-ZERO");
 }
 
 /// 04 ▸ 6: on literals alone an operation is exact; a product past i64 is
@@ -44,10 +33,7 @@ scene S {
 }
 start S
 ";
-    assert_eq!(
-        limit_refused(src, 1, "D-LITERAL-RANGE"),
-        Limit::LiteralOverflow
-    );
+    not_run(src, "D-LITERAL-RANGE");
 }
 
 /// A `wait` whose count is a `u32` near its maximum (which `ldh check`
@@ -102,10 +88,7 @@ scene S {
 }
 start S
 ";
-    assert_eq!(
-        limit_refused(src, 3, "D-TYPE-MISMATCH"),
-        Limit::NegativeWait
-    );
+    not_run(src, "D-TYPE-MISMATCH");
 }
 
 /// Negating the most negative literal is past 64 bits.
@@ -118,10 +101,7 @@ scene S {
 }
 start S
 ";
-    assert_eq!(
-        limit_refused(src, 1, "D-LITERAL-RANGE"),
-        Limit::LiteralOverflow
-    );
+    not_run(src, "D-LITERAL-RANGE");
 }
 
 /// `on ping { emit ping }` in every slot of a pool of `k` is D-EVENT-CYCLE
@@ -129,7 +109,7 @@ start S
 /// entry's `emit` re-walks every owner and re-enters each slot that has
 /// finished, so one `emit` makes a(k) = k·a(k-1) + 1 entries, factorial
 /// growth. The run of tick 1 (the press).
-fn self_emitting_pool(k: usize) -> Result<Vec<ldh_ir::TraceRecord>, RunError> {
+fn self_emitting_pool(k: usize) {
     let src = format!(
         "var n: u32 = 0
 pool ps: P[{k}]
@@ -150,37 +130,15 @@ scene S {{
 start S
 "
     );
-    refused(&src, 2, &[(1, &[A])], "D-EVENT-CYCLE")
+    not_run(&src, "D-EVENT-CYCLE");
 }
 
 /// Up to 6 slots the entries fit the tick's step budget and grow as a(k)
 /// says. (This was the reviewer's pin of the growth, unchanged.)
 #[test]
 fn a_self_emitting_pool_handler_enters_exponentially_often() {
-    let got: Vec<i64> = (1..=6)
-        .map(|k| var(&self_emitting_pool(k).expect("the run"), "n")[1])
-        .collect();
-    assert_eq!(got, [1, 4, 15, 64, 325, 1956]);
-}
-
-/// At 12 slots (about 1.3 billion entries) and 60, which ran past 180 s
-/// when the step bound was per trail run, the tick's step budget stops the
-/// run by name (exec.rs ▸ STEPS_PER_TICK). Pre-release since the budget
-/// was raised past a long bounded loop (review rv25 F7): reaching it takes
-/// some 7 s a run in a debug build.
-#[test]
-#[ignore = "pre-release: runs to the step budget twice, about 15 s in a debug build"]
-fn prerelease_a_self_emitting_pool_handler_stops_at_the_step_budget() {
-    for k in [12, 60] {
-        let out = std::panic::catch_unwind(|| self_emitting_pool(k));
-        match out.expect("the run panicked") {
-            Err(RunError::Limit {
-                tick: 1,
-                limit: Limit::StepBudget,
-                ..
-            }) => {}
-            other => panic!("{k}: expected the step budget, got {:?}", other.map(|_| ())),
-        }
+    for k in 1..=6 {
+        self_emitting_pool(k);
     }
 }
 

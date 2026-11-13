@@ -45,7 +45,7 @@ impl TrailSlot<'_> {
 /// What a scene and an actor share: fields and trails.
 pub struct OwnerState<'a> {
     /// Parallel to the owner's `OwnerDef::fields`.
-    pub fields: Vec<Val<'a>>,
+    pub fields: Vec<Val>,
     /// One per handler, in declaration order.
     pub handlers: Vec<TrailSlot<'a>>,
     pub main: TrailSlot<'a>,
@@ -125,7 +125,7 @@ pub struct Suspension {
 
 /// The whole mutable state of a run.
 pub struct World<'a> {
-    pub vars: Vec<Val<'a>>,
+    pub vars: Vec<Val>,
     pub scene_index: usize,
     pub scene: OwnerState<'a>,
     pub groups: Vec<Group<'a>>,
@@ -148,7 +148,7 @@ pub struct World<'a> {
     /// The steps this tick has run (exec.rs ▸ STEPS_PER_TICK).
     pub steps: u32,
     /// The top-level constants read so far, by name (consts.rs).
-    pub consts: HashMap<&'a str, Constant<'a>>,
+    pub consts: HashMap<&'a str, Constant>,
 }
 
 impl<'a> World<'a> {

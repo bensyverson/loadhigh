@@ -126,7 +126,7 @@ impl<'a> Exec<'_, 'a> {
         Ok(Flow::Next)
     }
 
-    fn emit_args(&mut self, n: Node<'a>, env: &mut Env<'a>, base: usize) -> R<Vec<Val<'a>>> {
+    fn emit_args(&mut self, n: Node<'a>, env: &mut Env<'a>, base: usize) -> R<Vec<Val>> {
         let at = n.text();
         let mut vals = Vec::new();
         for a in ast::Node::child(n, ldh_syntax::NodeKind::Args)

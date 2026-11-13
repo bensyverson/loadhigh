@@ -96,7 +96,7 @@ pub enum Frame<'a> {
     /// `for x in …`: the values, from loop entry, still to visit.
     For {
         binder: &'a str,
-        items: Vec<Val<'a>>,
+        items: Vec<Val>,
         over: ForOver,
         next: usize,
         body: Block<'a>,
@@ -104,12 +104,12 @@ pub enum Frame<'a> {
     },
     /// `for i in a..b`: the values still to visit, `next` up to `end`
     /// exclusive, counted rather than listed; `ty` is the binder's type,
-    /// None for a range of literals.
+    /// the bounds' one type in the typed AST.
     Range {
         binder: &'a str,
         next: i64,
         end: i64,
-        ty: Option<Scalar>,
+        ty: Scalar,
         body: Block<'a>,
         env_len: usize,
     },
@@ -160,7 +160,7 @@ impl<'a> Frame<'a> {
 /// done.
 pub struct Branch<'a> {
     pub frames: Vec<Frame<'a>>,
-    pub locals: Vec<(&'a str, Val<'a>)>,
+    pub locals: Vec<(&'a str, Val)>,
     pub wait: Option<Wait<'a>>,
     pub done: bool,
 }
@@ -169,7 +169,7 @@ pub struct Branch<'a> {
 /// index: names below it belong to the caller.
 #[derive(Default)]
 pub struct Env<'a> {
-    pub slots: Vec<(&'a str, Val<'a>)>,
+    pub slots: Vec<(&'a str, Val)>,
 }
 
 impl<'a> Env<'a> {
@@ -180,7 +180,7 @@ impl<'a> Env<'a> {
             .find(|&i| self.slots[i].0 == name)
     }
 
-    pub fn push(&mut self, name: &'a str, v: Val<'a>) {
+    pub fn push(&mut self, name: &'a str, v: Val) {
         self.slots.push((name, v));
     }
 }
@@ -196,7 +196,7 @@ pub struct Trail<'a> {
 
 impl<'a> Trail<'a> {
     /// A trail that will run `stmts` with `locals` bound.
-    pub fn new(file: usize, stmts: Vec<Stmt<'a>>, locals: Vec<(&'a str, Val<'a>)>) -> Self {
+    pub fn new(file: usize, stmts: Vec<Stmt<'a>>, locals: Vec<(&'a str, Val)>) -> Self {
         let env_len = locals.len();
         Trail {
             file,

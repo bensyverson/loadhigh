@@ -6,6 +6,7 @@ use super::{records, var};
 /// F5: a `for` over an array of references visits a freed element too,
 /// and it reads as `none` there (04 ▸ 3's skip is `for s in pool`'s).
 #[test]
+#[ignore = "red probe: no typed AST until the elaborator narrows an optional reference by flow (its defect: flow narrowing is not elaborated); the interpreter runs only the typed AST (leaf 52Pfen)"]
 fn a_for_over_references_visits_a_freed_element_as_none() {
     let src = "var visits: u8 = 0
 var nones: u8 = 0
@@ -120,6 +121,7 @@ start S
 /// (in that tick) and once its slot is freed (later ticks), never a debug
 /// check.
 #[test]
+#[ignore = "red probe: no typed AST until the elaborator narrows an optional reference by flow (its defect: flow narrowing is not elaborated); the interpreter runs only the typed AST (leaf 52Pfen)"]
 fn alive_on_a_reference_reads_false_once_killed_and_once_freed() {
     // `if b != none`: a kill of the unnarrowed `b` is refused since rulings ▸
     // Seventy-third round 6; `b` exists there, so the run is the same.

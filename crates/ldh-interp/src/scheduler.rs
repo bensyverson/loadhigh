@@ -11,7 +11,7 @@ use crate::memory::{OwnerId, TrailSlot, World};
 use crate::model::{Model, Trigger};
 use crate::race::freeze_waits;
 use crate::trail::{Trail, TrailLabel, Wait};
-use crate::value::{Storage, Val, store_as};
+use crate::value::Val;
 
 /// How deep `emit`s may nest at run time. The checker bounds the depth at
 /// compile time (04 ▸ 3, ruling 2); this only keeps a gap there from
@@ -34,6 +34,7 @@ impl<'w, 'a> Exec<'w, 'a> {
             label: Some(label),
             file,
             running: crate::exec::Running::Trail,
+            scope: Default::default(),
         }
     }
 
@@ -90,7 +91,7 @@ impl<'w, 'a> Exec<'w, 'a> {
 
     /// Enters handler `i` of `owner` with `locals` bound and runs it until
     /// it waits or ends.
-    pub fn enter(&mut self, owner: OwnerId, i: usize, locals: Vec<(&'a str, Val<'a>)>) -> R<()> {
+    pub fn enter(&mut self, owner: OwnerId, i: usize, locals: Vec<(&'a str, Val)>) -> R<()> {
         let def = self.owner_def(owner);
         let body = def.handlers[i].body.stmts().collect();
         let trail = Trail::new(def.file, body, locals);
@@ -113,11 +114,12 @@ impl<'w, 'a> Exec<'w, 'a> {
     /// `emit name(vals)`: the matching handlers' entries run now, owners in
     /// walk order then declaration order, each tested as it is reached
     /// (04 ▸ 3).
-    pub fn emit(&mut self, name: &str, vals: Vec<Val<'a>>) -> R<()> {
+    pub fn emit(&mut self, name: &str, vals: Vec<Val>) -> R<()> {
         if self.world.emit_depth >= EMIT_DEPTH {
             return Err(Unsupported::new("`emit`s nested past the run-time bound", name).into());
         }
-        let vals = self.payload(name, vals)?;
+        // Each value is already its payload's type: the typed AST fitted
+        // every `emit` argument to it (part 12 ▸ Positions).
         // A nested `emit` stacks a handler's whole run (depth.rs).
         self.deeper(EMIT_WEIGHT, name)?;
         self.world.emit_depth += 1;
@@ -127,26 +129,7 @@ impl<'w, 'a> Exec<'w, 'a> {
         out
     }
 
-    /// The values `emit name(vals)` passes, each stored as the type the
-    /// checker gives the event's binders (event_types.rs; 04 ▸ 6: a literal
-    /// takes its place's type), so a handler reads one value whatever its
-    /// `emit` wrote (review rv29 F3). A value of a type the checker did not
-    /// settle is passed as it is.
-    #[inline(never)]
-    fn payload(&self, name: &str, vals: Vec<Val<'a>>) -> R<Vec<Val<'a>>> {
-        let Some(types) = self.model.program.event_types.get(name) else {
-            return Ok(vals);
-        };
-        vals.into_iter()
-            .enumerate()
-            .map(|(i, v)| match types.get(i).map(|t| Storage::of(t, name)) {
-                Some(Ok(s)) => store_as(v, &s, name),
-                _ => Ok(v),
-            })
-            .collect()
-    }
-
-    fn emit_walk(&mut self, name: &str, vals: &[Val<'a>]) -> R<()> {
+    fn emit_walk(&mut self, name: &str, vals: &[Val]) -> R<()> {
         let mut owners = vec![OwnerId::Scene];
         owners.extend(self.world.live());
         for o in owners {
@@ -159,7 +142,7 @@ impl<'w, 'a> Exec<'w, 'a> {
 
     /// Enters handler `i` of `o` if it is `on name`, enterable, and its
     /// guard holds.
-    fn event_entry(&mut self, o: OwnerId, i: usize, name: &str, vals: &[Val<'a>]) -> R<()> {
+    fn event_entry(&mut self, o: OwnerId, i: usize, name: &str, vals: &[Val]) -> R<()> {
         let def = self.owner_def(o);
         let h = &def.handlers[i];
         let Trigger::Event {
@@ -315,7 +298,7 @@ impl<'w, 'a> Exec<'w, 'a> {
         owner: OwnerId,
         i: usize,
         guard: Option<Expr<'a>>,
-        locals: &[(&'a str, Val<'a>)],
+        locals: &[(&'a str, Val)],
         file: usize,
     ) -> R<bool> {
         let Some(g) = guard else { return Ok(true) };
@@ -355,6 +338,7 @@ pub fn logic<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
         label: None,
         file: 0,
         running: crate::exec::Running::Trail,
+        scope: Default::default(),
     };
     let mut owners = vec![OwnerId::Scene];
     owners.extend(exec.world.live());

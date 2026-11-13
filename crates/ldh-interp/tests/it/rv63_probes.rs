@@ -16,7 +16,7 @@ fn ok_past_the_checker(stmts: &str) -> Result<i64, String> {
     assert!(parse.errors().is_empty(), "{:?}", parse.errors());
     let files = [parse];
     let checked = ldh_check::check(&files);
-    match ldh_interp::trace(&checked.program, &input(1, &[])) {
+    match ldh_interp::trace(&checked, &input(1, &[])) {
         Ok(r) => Ok(r.last().expect("a record").vars["ok"]),
         Err(e) => Err(format!("{e:?}")),
     }

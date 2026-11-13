@@ -5,14 +5,13 @@
 use ldh_syntax::ast::{
     self, AssignStmt, CallStmt, Expr, IfStmt, LetStmt, Node, SpawnStmt, Stmt, StmtKind, VarStmt,
 };
-use ldh_tables::one_type::{self, WrapOp};
-use ldh_tables::{SatOp, Value};
+use ldh_tables::Value;
 
-use crate::arith::{overflowed, shift, table_op};
+use crate::arith::{compound_scalar, shift};
 use crate::error::{Fault, R, Unsupported};
 use crate::exec::{Exec, Flow};
 use crate::trail::{Env, Frame};
-use crate::value::{Val, scalar_of, store_like};
+use crate::value::Val;
 
 /// The statement tag the trace's `at` names a resume point by: the S2
 /// prototype's statement kinds (`spikes/s2/interp.py` ▸ `stmt`), which the
@@ -96,7 +95,7 @@ impl<'a> Exec<'_, 'a> {
             // like `as` (04 ▸ 6).
             Some(op) => {
                 let cur = self.read(&place, env, at)?;
-                self.compound(a, op, &cur, v, at)?
+                self.compound(op, &cur, v, at)?
             }
         };
         self.write(&place, v, env, at)?;
@@ -115,7 +114,8 @@ impl<'a> Exec<'_, 'a> {
             .pattern()
             .and_then(|p| crate::arith::binder(&p))
             .ok_or_else(|| Unsupported::new("a `let` pattern other than a name", at))?;
-        env.push(name, self.local_value(v, l.ty(), at)?);
+        // Already of the local's type: the typed AST fitted it there.
+        env.push(name, v);
         Ok(Flow::Next)
     }
 
@@ -126,7 +126,7 @@ impl<'a> Exec<'_, 'a> {
             Some(e) => self.eval(e, env, base)?,
             None => return Err(Unsupported::new("a `var` without a value", at).into()),
         };
-        env.push(name, self.local_value(value, v.ty(), at)?);
+        env.push(name, value);
         Ok(Flow::Next)
     }
 
@@ -138,15 +138,39 @@ impl<'a> Exec<'_, 'a> {
         if callee.is_chained() {
             return Err(Unsupported::new(crate::error::OPTIONAL_CHAIN, at).into());
         }
-        let name = callee.base().map(|n| n.text).unwrap_or("");
-        let args: Vec<_> = c.args().collect();
+        let (call, id) = self.typed_call_stmt(c)?;
         self.deeper(crate::depth::CALL_WEIGHT, at)?;
-        let out = self.user_call(name, &args, env, base, at);
+        let out = self.typed_call(call, id, env, base, at);
         self.shallower(crate::depth::CALL_WEIGHT);
         Ok(match out? {
             crate::call::Called::Value(_) => Flow::Next,
             crate::call::Called::Stopped => Flow::Stop,
         })
+    }
+
+    /// The typed call of call statement `c` and its callee, its scope set;
+    /// out of line, off the statement chain's frames (depth.rs).
+    #[inline(never)]
+    fn typed_call_stmt(
+        &mut self,
+        c: CallStmt<'a>,
+    ) -> R<(&'a ldh_ir::ast::Call, ldh_ir::ast::CallableId)> {
+        let at = c.0.text();
+        let key = crate::bridge::cst_key(self.key(c.0));
+        let (call, scope) = self
+            .model
+            .index
+            .call(&key)
+            .ok_or_else(|| Unsupported::new(crate::eval::NOT_TYPED, at))?;
+        self.scope = scope;
+        match call.callee {
+            ldh_ir::ast::Callee::Fn(id) | ldh_ir::ast::Callee::Proc(id) => Ok((call, id)),
+            _ => Err(Unsupported::new(
+                "a call statement of a built-in or a ring (not run yet)",
+                at,
+            )
+            .into()),
+        }
     }
 
     fn if_stmt(&mut self, i: IfStmt<'a>, env: &mut Env<'a>, base: usize) -> R<Flow<'a>> {
@@ -235,82 +259,22 @@ impl<'a> Exec<'_, 'a> {
         })
     }
 
-    /// A local's value: a written scalar type converts it; otherwise it
-    /// keeps the value's own type (a literal stays a literal: the checker
-    /// does not record a literal-only local's type at its declaration).
-    fn local_value(&self, v: Val<'a>, ty: Option<ast::TypeRef<'a>>, at: &str) -> R<Val<'a>> {
-        let Some(t) = ty else { return Ok(v) };
-        match self.ty(t.0).cloned() {
-            Some(ty) => crate::value::store_as(v, &crate::value::Storage::of(&ty, at)?, at),
-            None => match t.0.text().parse::<ldh_tables::Scalar>() {
-                Ok(s) => crate::value::store_as(v, &crate::value::Storage::Scalar(s), at),
-                Err(_) => Ok(v),
-            },
-        }
-    }
-
-    fn compound(
-        &self,
-        a: AssignStmt<'a>,
-        op: ast::BinOp,
-        cur: &Val<'a>,
-        v: Val<'a>,
-        at: &str,
-    ) -> R<Val<'a>> {
+    /// `x op= e` once `x`'s value `cur` and `e`'s value `v` are known: `v`
+    /// arrives from the typed AST in the type its rewrite `x = x op e`
+    /// gives the operator (part 12 ▸ The sugar table), a `Dir` already its
+    /// unit `v2`, so nothing here converts.
+    fn compound(&self, op: ast::BinOp, cur: &Val, v: Val, at: &str) -> R<Val> {
         use ast::BinOp as S;
-        let v = self.dir_compound_value(a, op, v);
-        let Val::Num(x) = cur else {
-            return self.untyped_compound(a, op, cur, v, at);
-        };
-        // A shift's count is any unsigned integer, never converted to the
-        // target's type (04 ▸ 6, shifts).
-        if let S::Shl | S::Shr = op {
-            let shifted = shift(op == S::Shl, cur, &v, at)?;
-            return store_like(shifted, cur, at);
-        }
-        let e = match &v {
-            Val::Num(e) => *e,
-            lit => crate::value::literal_operand(lit, x.ty(), at)?,
-        };
-        compound_scalar(op, *x, e, at).map(Val::Num)
-    }
-}
-
-impl<'a> Exec<'_, 'a> {
-    /// Compound assignment `a` to an untyped local, a literal-only `var`
-    /// this interpreter keeps as its literal (leaf r1IqLV): done in the
-    /// local's type as the checker typed it (03 ▸ Inference; 04 ▸ 6: `x op=
-    /// e` is `x = x op e`), except a shift of an integer literal by a literal
-    /// count, which is exact.
-    #[inline(never)]
-    fn untyped_compound(
-        &self,
-        a: AssignStmt<'a>,
-        op: ast::BinOp,
-        cur: &Val<'a>,
-        v: Val<'a>,
-        at: &str,
-    ) -> R<Val<'a>> {
-        use ast::BinOp as S;
-        // A fixed-point local's shift has no literal semantics at all (its
-        // raw bits are its type's), whatever the count (review rv30 F3).
-        // Every other operator computes in the local's type, so a step past
-        // it overflows (rulings ▸ Fifty-second round 1: `var k = 0; k -= 1`
-        // is a `u8` 0 minus 1).
-        let needs_type = match op {
-            S::Shl | S::Shr => !matches!(v, Val::IntLit(_)) || matches!(cur, Val::FixedLit(_)),
-            _ => true,
-        };
-        let ty = a.place().and_then(|p| self.ty(p.0)).and_then(scalar_of);
-        match (cur, ty) {
-            (Val::IntLit(_) | Val::FixedLit(_), Some(s))
-                if needs_type && (s.integer() || s.frac() > 0) =>
-            {
-                let typed = Val::Num(crate::value::to_scalar(cur, s, at)?);
-                self.compound(a, op, &typed, v, at)
+        let c = |x: Value, e: Value| compound_scalar(op, x, e, at);
+        Ok(match (cur, v) {
+            (Val::Num(x), v) if matches!(op, S::Shl | S::Shr) => {
+                Val::Num(shift(op == S::Shl, *x, v.int(at)?, at)?)
             }
-            _ => crate::arith::operate(op, cur, &v, at),
-        }
+            (Val::Num(x), Val::Num(e)) => Val::Num(c(*x, e)?),
+            (Val::Vec2(x, y), Val::Vec2(a, b)) => Val::Vec2(c(*x, a)?, c(*y, b)?),
+            (Val::Vec2(x, y), Val::Num(k)) => Val::Vec2(c(*x, k)?, c(*y, k)?),
+            _ => return Err(Unsupported::new(crate::value::MISTYPED, at).into()),
+        })
     }
 }
 
@@ -319,23 +283,4 @@ fn spawn_pool<'a>(n: Node<'a>) -> Option<&'a str> {
     let mut words = n.words().skip(2);
     words.next().filter(|w| w.text == "in")?;
     words.next().map(|w| w.text)
-}
-
-/// `x op= e` on a scalar place, exactly `x = x op e` (04 ▸ 6, compound
-/// assignment; rulings ▸ Fifty-second round 4 (7)): `e` is not converted,
-/// and an overflow is the debug check `x op e` would give.
-fn compound_scalar(op: ast::BinOp, x: Value, e: Value, at: &str) -> R<Value> {
-    use ast::BinOp as S;
-    let fault = |err| Fault::arith(err, at);
-    match op {
-        S::SatAdd => one_type::compound_saturating(SatOp::Add, x, e).map_err(fault),
-        S::SatSub => one_type::compound_saturating(SatOp::Sub, x, e).map_err(fault),
-        S::WrapAdd => one_type::compound_wrapping(WrapOp::Add, x, e).map_err(fault),
-        S::WrapSub => one_type::compound_wrapping(WrapOp::Sub, x, e).map_err(fault),
-        S::WrapMul => one_type::compound_wrapping(WrapOp::Mul, x, e).map_err(fault),
-        _ => {
-            let t = table_op(op).ok_or_else(|| Unsupported::new("a compound operator", at))?;
-            one_type::compound(t, x, e).map_err(|err| overflowed(t, x, e, err, at))
-        }
-    }
 }

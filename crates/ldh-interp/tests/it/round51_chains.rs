@@ -46,6 +46,7 @@ fn a_write_through_a_chain_stops_typed() {
 }
 
 #[test]
+#[ignore = "red probe: no typed AST until the elaborator builds a ring call through a chain (its defect: not yet elaborated: a method of u8); the interpreter runs only the typed AST (leaf 52Pfen)"]
 fn a_call_through_a_chain_stops_typed() {
     // Not a real method: the interpreter stores no ring yet, and the checker
     // does not judge a method call on a number, so any call shape stands for

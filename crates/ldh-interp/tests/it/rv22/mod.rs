@@ -16,6 +16,12 @@ use crate::support::{input, parse_clean, run};
 
 const HEAD: &str = "game T { target: dmg, edition: 1 }\n";
 
+/// Asserts that `ldh check` refuses `body` with `code` alone and that the
+/// interpreter does not run it (support.rs ▸ not_run).
+fn not_run(body: &str, code: &str) {
+    crate::support::not_run(&parse_clean("t.ldh", &format!("{HEAD}{body}")), code);
+}
+
 fn outcome(
     body: &str,
     ticks: u32,
@@ -23,27 +29,6 @@ fn outcome(
 ) -> Result<Vec<TraceRecord>, RunError> {
     let files = parse_clean("t.ldh", &format!("{HEAD}{body}"));
     run(&files, &input(ticks, keys))
-}
-
-/// As [`outcome`], for a program `ldh check` refuses with the one error
-/// `code`: run past the checker, since the interpreter must not panic on
-/// what a caller may hand it unchecked.
-fn refused(
-    body: &str,
-    ticks: u32,
-    keys: &[(u32, &[Button])],
-    code: &str,
-) -> Result<Vec<TraceRecord>, RunError> {
-    let files = parse_clean("t.ldh", &format!("{HEAD}{body}"));
-    let checked = ldh_check::check(&files);
-    let errors: Vec<&str> = checked
-        .diagnostics
-        .iter()
-        .filter(|d| d.severity == ldh_diag::Severity::Error)
-        .map(|d| d.code.name())
-        .collect();
-    assert_eq!(errors, [code], "the checker's errors");
-    ldh_interp::trace(&checked.program, &input(ticks, keys))
 }
 
 fn records(body: &str, ticks: u32, keys: &[(u32, &[Button])]) -> Vec<TraceRecord> {

@@ -68,7 +68,7 @@ fn checked_run(src: &str) -> Result<Vec<TraceRecord>, RunError> {
         .map(|d| d.code.name())
         .collect();
     assert!(errors.is_empty(), "the checker's errors: {errors:?}");
-    ldh_interp::trace(&checked.program, &input(4, &[(1, &[A])]))
+    ldh_interp::trace(&checked, &input(4, &[(1, &[A])]))
 }
 
 fn var(r: &[TraceRecord], name: &str) -> Vec<i64> {

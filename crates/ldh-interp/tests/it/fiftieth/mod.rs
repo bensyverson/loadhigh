@@ -27,7 +27,7 @@ fn outcome(
 fn unchecked(body: &str, ticks: u32) -> Result<Vec<TraceRecord>, RunError> {
     let files = parse_clean("t.ldh", &format!("{HEAD}{body}"));
     let checked = ldh_check::check(&files);
-    ldh_interp::trace(&checked.program, &input(ticks, &[]))
+    ldh_interp::trace(&checked, &input(ticks, &[]))
 }
 
 fn records(body: &str, ticks: u32, keys: &[(u32, &[Button])]) -> Vec<TraceRecord> {

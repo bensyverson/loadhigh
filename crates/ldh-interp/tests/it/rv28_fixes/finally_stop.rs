@@ -8,9 +8,7 @@
 //! order: each `finally` appends its digit (`ord = ord * 10 + d`), and a
 //! 9 marks code that must not run.
 
-use ldh_ir::Button::A;
-
-use super::{records, stopped, var};
+use super::{not_run, records, var};
 
 /// Globals and procs every program here shares: `die` kills its caller's
 /// actor through a proc, `fire` does it through an `emit`'s handler.
@@ -76,10 +74,7 @@ fn nested_races_run_each_outer_finally_once_after_an_inner_finallys_kill() {
   }
   after = 1
   loop { yield }";
-    let r = stopped(&program(body), 4, &[]);
-    assert_eq!(var(&r, "ord"), [0, 0, 12, 12]);
-    assert_eq!(var(&r, "after"), [0, 0, 0, 0]);
-    assert!(r[3].actors.is_empty(), "{:?}", r[3].actors);
+    not_run(&program(body), "D-FINALLY-EFFECT");
 }
 
 /// `continue` leaves the race; its `finally` kills the trail through an
@@ -101,10 +96,7 @@ fn a_finally_at_continue_whose_emit_kills_stops_the_loop() {
   }
   after = 1
   loop { yield }";
-    let r = stopped(&program(body), 4, &[]);
-    assert_eq!(var(&r, "n"), [0, 1, 1, 1]);
-    assert_eq!(var(&r, "ord"), [0, 0, 1, 1]);
-    assert_eq!(var(&r, "after"), [0, 0, 0, 0]);
+    not_run(&program(body), "D-FINALLY-EFFECT");
 }
 
 /// The same with `par`, which a branch's `break` also leaves.
@@ -124,9 +116,7 @@ fn a_par_left_by_break_whose_finally_kills_stops_the_trail() {
   }
   after = 1
   loop { yield }";
-    let r = stopped(&program(body), 4, &[]);
-    assert_eq!(var(&r, "ord"), [0, 0, 1, 1]);
-    assert_eq!(var(&r, "after"), [0, 0, 0, 0]);
+    not_run(&program(body), "D-FINALLY-EFFECT");
 }
 
 /// A losing branch's inner `finally` kills the trail as the winner's
@@ -154,9 +144,7 @@ fn a_losers_finally_that_kills_at_a_break_stops_the_trail() {
   }
   after = 1
   loop { yield }";
-    let r = stopped(&program(body), 4, &[]);
-    assert_eq!(var(&r, "ord"), [0, 0, 12, 12]);
-    assert_eq!(var(&r, "after"), [0, 0, 0, 0]);
+    not_run(&program(body), "D-FINALLY-EFFECT");
 }
 
 /// A loser's `finally` that kills as the winner completes (no exit): the
@@ -180,9 +168,7 @@ fn a_losers_finally_that_kills_as_the_race_ends_stops_the_trail() {
   }
   after = 1
   loop { yield }";
-    let r = stopped(&program(body), 4, &[]);
-    assert_eq!(var(&r, "ord"), [0, 0, 12, 12]);
-    assert_eq!(var(&r, "after"), [0, 0, 0, 0]);
+    not_run(&program(body), "D-FINALLY-EFFECT");
 }
 
 /// In a handler: the handler's trail stops at its `finally`'s kill.
@@ -214,9 +200,7 @@ scene S {{
 start S
 "
     );
-    let r = stopped(&src, 5, &[(1, &[A])]);
-    assert_eq!(var(&r, "ord"), [0, 0, 1, 1, 1]);
-    assert_eq!(var(&r, "after"), [0, 0, 0, 0, 0]);
+    not_run(&src, "D-FINALLY-EFFECT");
 }
 
 /// In a proc: a race whose first branch breaks at once, its `finally`
@@ -252,9 +236,7 @@ scene S {{
 start S
 "
     );
-    let r = stopped(&src, 3, &[(1, &[A])]);
-    assert_eq!(var(&r, "ord"), [0, 1, 1]);
-    assert_eq!(var(&r, "after"), [0, 0, 0]);
+    not_run(&src, "D-FINALLY-EFFECT");
 }
 
 /// `return` leaves a proc's race; the `finally` kills the caller's actor
@@ -288,10 +270,7 @@ scene S {{
 start S
 "
     );
-    let r = stopped(&src, 3, &[(1, &[A])]);
-    assert_eq!(var(&r, "ord"), [0, 1, 1]);
-    assert_eq!(var(&r, "v"), [0, 0, 0]);
-    assert_eq!(var(&r, "after"), [0, 0, 0]);
+    not_run(&src, "D-FINALLY-EFFECT");
 }
 
 /// The same `finally` with no stop in it: `break` still leaves the race

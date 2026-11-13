@@ -2,10 +2,8 @@
 //! its place cannot hold, wrapping and saturating vectors, and negation and
 //! `abs` that fit.
 
-use ldh_interp::RunError;
-
-use super::{Out, VARS, of, of_top, stopped};
-use crate::support::{input, parse_clean, run_refused};
+use super::{Out, VARS, of, of_top};
+use crate::support::parse_clean;
 
 /// The source of a scene running `stmts` (`;;` between statements).
 fn program(stmts: &str) -> String {
@@ -32,12 +30,7 @@ fn an_unchecked_literal_its_place_cannot_hold_stops_and_never_wraps() {
         "a32 = 9;;a32 += 4294967296",
     ] {
         let files = parse_clean("t.ldh", &program(stmts));
-        let out = run_refused(&files, &input(1, &[]), "D-LITERAL-RANGE");
-        assert!(
-            matches!(&out, Err(e) if stopped(e).contains("D-LITERAL-RANGE")),
-            "{stmts}: {:?}",
-            out.map(|r| r.last().map(|l| l.vars.clone()))
-        );
+        crate::support::not_run(&files, "D-LITERAL-RANGE");
     }
 }
 
@@ -72,12 +65,7 @@ fn wrapping_and_saturating_vectors_follow_their_plain_rows() {
 fn an_unchecked_vector_with_no_row_stops_typed() {
     for stmts in ["v = v +% 2", "v = 2 +| v"] {
         let files = parse_clean("t.ldh", &program(stmts));
-        let out = run_refused(&files, &input(1, &[]), "D-TYPE-MISMATCH");
-        assert!(
-            matches!(&out, Err(RunError::Unsupported(u)) if u.what.contains("no row")),
-            "{stmts}: {:?}",
-            out.map(|_| ())
-        );
+        crate::support::not_run(&files, "D-TYPE-MISMATCH");
     }
 }
 

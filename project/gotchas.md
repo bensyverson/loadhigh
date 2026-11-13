@@ -148,7 +148,7 @@ The stack entries above name `Checker::call`, `expr` and `check`; the D-OPTIONAL
 
 ## 2026-11-11 — ldh-interp's stack is budgeted by weights in `src/depth.rs`
 
-A frame on `eval`, `binary`, the call path or `race_turn` that grows past its weight in `crates/ldh-interp/src/depth.rs` overflows `rv22::limits::the_deepest_*` or `rv25::stack::` (an abort with no `FAILED` line). The weights were measured in a debug build on one machine, not proved; re-measure as depth.rs says after changing any of those functions. `exec.rs ▸ run`/`step` and `stmts.rs ▸ stmt`/`other_stmt` are on every statement-level recursion (calls, `emit`, `finally`): keep each arm one helper call, since debug builds give every arm's temporaries their own stack slots (one `match` in `stmt` was 16 KB a level before leaf `eSKQC0` split it), and a new recursion path needs its own `deeper` charge.
+A frame on `eval`, `binary`, the call path or `race_turn` that grows past its weight in `crates/ldh-interp/src/depth.rs` overflows `rv22::limits::the_deepest_*` or `rv25::stack::` (an abort with no `FAILED` line). The weights were measured in a debug build on one machine, not proved; re-measure as depth.rs says after changing any of those functions. `exec.rs ▸ run`/`step` and `stmts.rs ▸ stmt`/`other_stmt` are on every statement-level recursion (calls, `emit`, `finally`): keep each arm one helper call, since debug builds give every arm's temporaries their own stack slots (one `match` in `stmt` was 16 KB a level before leaf `eSKQC0` split it), and a new recursion path needs its own `deeper` charge. Since leaf `52Pfen` `eval.rs ▸ eval`, the bridge from a CST statement to its typed expression, is on every statement's expression path too, and a constant's first read charges `CONST_WEIGHT`; `rv28::stack::measure` (with `RV28_CASE` and `RV28_STACK`) bisects a case's smallest stack.
 
 ## 2026-11-11 — A dirty `.jobs/log` blocks a squash merge; a reviewer's SUSPECTED items reach nobody unless the integrator files them
 
@@ -156,7 +156,7 @@ A frame on `eval`, `binary`, the call path or `race_turn` that grows past its we
 
 ## 2026-11-11 — ldh-interp's tests run only programs ldh-check accepts
 
-`crates/ldh-interp/tests/it/support.rs` ▸ `run` asserts the checker gives no error before it runs a program, so a new refusal in ldh-check fails every interpreter probe that pinned the old defect with the refused program (leaf `1RMWGH`: nine rv22 probes, each a panic that looked like an interpreter bug). Such a probe still matters, since the interpreter must not panic on what a caller hands it unchecked: run it through `rv22/mod.rs` ▸ `refused`, which asserts the checker's one error and runs past it. A checker leaf should run `cargo test -p ldh-interp` too, not only ldh-check's suite.
+`crates/ldh-interp/tests/it/support.rs` ▸ `run` asserts the checker gives no error before it runs a program, so a new refusal in ldh-check fails every interpreter probe that pinned the old defect with the refused program (leaf `1RMWGH`: nine rv22 probes, each a panic that looked like an interpreter bug). Since leaf `52Pfen` the interpreter runs only the typed AST, which a refused program does not have (`ldh_interp::REFUSED`), so such a probe keeps its refusal through `support.rs` ▸ `not_run` and loses its run. A program today's checker accepts can still have no typed AST, when the elaborator refuses it with a code that is no judge's (D-ANNOTATION-NEEDED) or meets one of its defects: shadow mode does not show those, the interpreter's suite does (`support.rs` ▸ `no_typed_ast`). A checker leaf should run `cargo test -p ldh-interp` too, not only ldh-check's suite.
 
 ## 2026-11-11 — A Rust mutation restored with `mv file.bak file` is not rebuilt
 
@@ -184,13 +184,9 @@ In ldh-check, `Checker::member_type` knows a `Kind`, a `Protocol`, a record and 
 `crates/ldh-diag/tests/it/catalog_matches_08.rs` holds 08's code column, example message and remedy to `crates/ldh-diag/src/catalog.rs` in both directions, so a design leaf cannot rename, remove or reword a code's row in prose alone (leaf `ERLZt9` had to leave D-MIXED-WIDTH's rename as a note until the checker leaf changed the catalog). Plan such a change with the catalog. Separately, `fixtures/programs/*.ldh` are hand-written, not frozen from a spike: their statement-for-statement twins are the Python ASTs in `spikes/s2/programs.py`, and a re-freeze re-runs only those, so edit both.
 
 
-## 2026-11-12 — ldh-interp holds a `Dir` as a bare `u8`; a fixed-point literal's type has no value
+## 2026-11-12 — a fixed-point literal's type has no value in today's checker
 
-`eval.rs ▸ enum_member` makes `Dir.right` a `Val::Num` `u8` 3, so arith.rs cannot tell a `Dir` from a `u8`: a guess there that a `u8` beside a vector is a `Dir` (leaf `iTNfN0`) read `Dir.down * 2`, a `u8` 2, as `left`. Dir arithmetic in the interpreter needs the checker's type at evaluation. Separately, in ldh-check `Ty::FixedLit` carries no value, so a fixed-point literal's range is read from its text (`literal_scan::literal`), as `write.rs ▸ check_value` does; a fold such as `100.0 + 100.0` is never judged. A fixed-point top-level `let` named alone is the exception: `const_values.rs` keeps its value in 256ths and `check_value` judges it by that (review rv44); `-B` or `(B)` is still text, so unjudged.
-
-## 2026-11-12 — ldh-interp's stores rely on `to_scalar` wrapping a literal
-
-`crates/ldh-interp/src/value.rs` ▸ `to_scalar` wraps an integer literal into the type, and stores depend on it: `z = ~0` with a `u8` `z` stores the literal -1 as 255, and a literal shifted exactly (`(200) << 2`) is stored wrapped where the checker accepts it (rv32, rv33). Making `to_scalar` range-check broke six probes (leaf `yNevpO`); a literal *operand* beside a typed partner, or a compound assignment's, goes through `literal_operand`, which stops on a literal its type cannot hold instead.
+In ldh-check `Ty::FixedLit` carries no value, so a fixed-point literal's range is read from its text (`literal_scan::literal`), as `write.rs ▸ check_value` does; a fold such as `100.0 + 100.0` is never judged. A fixed-point top-level `let` named alone is the exception: `const_values.rs` keeps its value in 256ths and `check_value` judges it by that (review rv44); `-B` or `(B)` is still text, so unjudged. (This entry also said ldh-interp could not tell a `Dir` from a `u8`; since leaf `52Pfen` the typed AST's `Conversion::DirUnit` says where a `Dir` is a unit `v2`.)
 
 ## 2026-11-12 — Worktree builds fill the disk
 

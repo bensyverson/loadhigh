@@ -6,7 +6,7 @@
 use ldh_interp::RunError;
 use ldh_ir::Button::A;
 
-use super::{outcome, records, refused, var};
+use super::{not_run, outcome, records, var};
 
 /// The race's `finally` runs; the assignment and the rest do not.
 #[test]
@@ -136,7 +136,7 @@ scene T {
 }
 start S
 ";
-    is_typed_stop(refused(src, 3, &[(1, &[A])], "D-PROC-IN-EXPRESSION"));
+    not_run(src, "D-PROC-IN-EXPRESSION");
 }
 
 fn is_typed_stop(r: Result<Vec<ldh_ir::TraceRecord>, RunError>) {
@@ -173,7 +173,7 @@ scene T {
 }
 start S
 ";
-    is_typed_stop(refused(src, 3, &[(1, &[A])], "D-PROC-IN-EXPRESSION"));
+    not_run(src, "D-PROC-IN-EXPRESSION");
 }
 
 /// Unchecked: a stopping proc in a race branch's `wait until`, reached
@@ -202,7 +202,7 @@ scene T {
 }
 start S
 ";
-    is_typed_stop(refused(src, 3, &[], "D-PROC-IN-EXPRESSION"));
+    not_run(src, "D-PROC-IN-EXPRESSION");
 }
 
 /// A field default runs outside any trail, so a proc in it that would stop

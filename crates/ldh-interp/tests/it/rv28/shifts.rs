@@ -93,11 +93,7 @@ scene S {
 start S
 ";
     let files = crate::support::parse_clean("t.ldh", &format!("{}{src}", super::HEAD));
-    let input = crate::support::input(1, &[]);
-    match crate::support::run_refused(&files, &input, "D-TYPE-MISMATCH") {
-        Err(ldh_interp::RunError::Unsupported(u)) => assert_eq!(u.what, "a negative shift count"),
-        other => panic!("{other:?}"),
-    }
+    crate::support::not_run(&files, "D-TYPE-MISMATCH");
 }
 
 /// Unchecked: a literal shifted by a typed count is D-ANNOTATION-NEEDED
@@ -115,17 +111,7 @@ scene S {
 start S
 ";
     let files = crate::support::parse_clean("t.ldh", &format!("{}{src}", super::HEAD));
-    let input = crate::support::input(1, &[]);
-    match crate::support::run_refused(&files, &input, "D-ANNOTATION-NEEDED") {
-        Err(ldh_interp::RunError::Unsupported(u)) => {
-            assert!(
-                u.what
-                    .starts_with("a literal shifted by a count that is not a constant"),
-                "{u:?}"
-            );
-        }
-        other => panic!("{other:?}"),
-    }
+    crate::support::not_run(&files, "D-ANNOTATION-NEEDED");
 }
 
 /// Checked, a literal-only local is a typed value (03 ▸ Inference: `var k

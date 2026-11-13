@@ -19,7 +19,8 @@ fn probe(body: &str) -> (Vec<String>, Option<Result<Vec<TraceRecord>, RunError>>
     let parse = ldh_syntax::check("t.ldh", &src);
     assert!(parse.errors().is_empty(), "{body}\n{:?}", parse.errors());
     let files = vec![parse];
-    let errors: Vec<String> = ldh_check::check(&files)
+    let checked = ldh_check::check(&files);
+    let errors: Vec<String> = checked
         .diagnostics
         .iter()
         .filter(|d| d.severity == ldh_diag::Severity::Error)
@@ -27,6 +28,11 @@ fn probe(body: &str) -> (Vec<String>, Option<Result<Vec<TraceRecord>, RunError>>
         .collect();
     if !errors.is_empty() {
         return (errors, None);
+    }
+    // Accepted by today's checker and refused by the elaborator: no typed
+    // AST, so refused for the run (crate::support::no_typed_ast).
+    if checked.typed.is_none() {
+        return (crate::support::no_typed_ast(&files), None);
     }
     (errors, Some(run(&files, &input(1, &[]))))
 }
@@ -83,14 +89,22 @@ fn an_untyped_binder_shifted_by_a_variable_runs_or_is_refused() {
     );
 }
 
-/// Sound: the same binder as a count, beside a literal, is two literals
-/// and exact.
+/// The same binder as a count, beside a literal: the binder is a `u8`
+/// (its `emit`'s literal types it, part 12 ▸ Event payloads; rulings ▸
+/// Fifty-fourth round 7), so `1 << v` is a literal shifted by a count that
+/// is no constant, whose type must be written (rulings ▸ Fifty-first round
+/// 7): the elaborator refuses it, and it is not run. (It ran as two exact
+/// literals, 8, while the binder was untyped; leaf 52Pfen.)
 #[test]
-fn an_untyped_binder_as_a_count_runs() {
-    let r = records(
+fn an_untyped_binder_as_a_count_is_refused_by_the_elaborator() {
+    let (errors, out) = probe(
         "var y: u8 = 9\nscene S {\n  on ping(v) {\n    y = 1 << v\n  }\n  emit ping(3)\n  loop { yield }\n}\nstart S\n",
     );
-    assert_eq!(var(&r, "y"), 8);
+    assert!(out.is_none());
+    assert!(
+        errors[0].starts_with("D-ANNOTATION-NEEDED [1]"),
+        "{errors:?}"
+    );
 }
 
 // ---- F3: a fixed-point literal-only local ----------------------------------------
@@ -121,29 +135,24 @@ fn a_fixed_point_literal_only_local_shifts_by_a_literal_count_in_fx() {
     assert_eq!(var(&records(binary), "f"), 768);
 }
 
-// ---- eval.rs ▸ literal_shift's arms no other test reaches ------------------------
+// ---- the side tables ---------------------------------------------------------------
 
-/// The outer `None` arm (the checker typed no node for the shift) is
-/// reached by no test in the suite (checked by mutation: a panic there
-/// failed nothing). Handed a program whose types were dropped, the
-/// interpreter stops with LITERAL_SHIFT, never a panic. (The `Some(IntLit)`
-/// arm's `_` is unreachable: eval.rs ▸ operate routes only an IntLit left
-/// operand there.)
+/// The interpreter takes every type from the typed AST (design part 12 ▸
+/// The typed AST), none from the checker's side tables: with
+/// `expr_types` cleared, a typed shift and a literal-only local's
+/// arithmetic run as before. (This replaced a probe that cleared the
+/// table to reach eval.rs ▸ literal_shift's untyped arm, gone with the
+/// port; leaf 52Pfen.)
 #[test]
-fn a_shift_the_checker_did_not_type_stops_typed() {
+fn the_run_reads_no_expression_type_from_the_side_tables() {
     let src = format!(
-        "{HEAD}var n: u8 = 1\nvar y: u8 = 0\nscene S {{\n  y = 1 << n\n  loop {{ yield }}\n}}\nstart S\n"
+        "{HEAD}var n: u8 = 1\nvar y: u8 = 0\nvar z: u16 = 0\nscene S {{\n  var k = 250\n  k += 5\n  y = (1 as u8) << n\n  z = k\n  loop {{ yield }}\n}}\nstart S\n"
     );
     let files = vec![ldh_syntax::check("t.ldh", &src)];
     let mut checked = ldh_check::check(&files);
     checked.program.expr_types.clear();
-    match ldh_interp::trace(&checked.program, &input(1, &[])) {
-        Err(RunError::Unsupported(u)) => {
-            assert!(u.what.starts_with("a literal shifted by a count"), "{u:?}");
-            assert_eq!(u.at, "1 << n");
-        }
-        other => panic!("{other:?}"),
-    }
+    let r = ldh_interp::trace(&checked, &input(1, &[])).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!((var(&r, "y"), var(&r, "z")), (2, 255));
 }
 
 // ---- F4: the parenthesized fixed-point remedy ------------------------------------
@@ -167,10 +176,14 @@ fn the_parenthesized_fixed_remedy_stops_typed() {
         );
         return;
     }
-    match outcome(src) {
-        Err(RunError::Unsupported(u)) => assert!(u.what.contains("fixed-point literal"), "{u:?}"),
-        other => panic!("{other:?}"),
-    }
+    // Today's checker accepts it; the elaborator refuses it, so it has no
+    // typed AST and is not run (it stopped with a typed Unsupported).
+    let (errors, out) = probe(src);
+    assert!(out.is_none());
+    assert!(
+        errors[0].starts_with("D-LITERAL-RANGE [(200.0)]"),
+        "{errors:?}"
+    );
 }
 
 // ---- sound: untyped_compound ------------------------------------------------------
@@ -197,14 +210,25 @@ fn a_literal_only_local_in_a_shift_chain_runs_in_its_type() {
     assert_eq!((var(&r, "y"), var(&r, "z")), (0, 144));
 }
 
-/// A folded constant count in an expression, and an untyped constant one,
-/// are exact.
+/// An untyped constant count is exact, and so is a literal shifted by a
+/// typed constant. A typed constant in an expression, `1 << (SH + 0)`, is
+/// a count that is no constant to the elaborator, which refuses the
+/// literal's untyped shift (rulings ▸ Fifty-first round 7), so that
+/// program is not run. (It ran as 256 by today's fold; leaf 52Pfen.)
 #[test]
 fn folded_constant_counts_are_exact() {
     let r = records(
-        "let SH: u8 = 8\nlet T2 = 4\nvar y: u16 = 9\nvar z: u16 = 9\nvar v: u8 = 9\nscene S {\n  y = 1 << (SH + 0)\n  z = 1 << T2\n  v = 256 >> SH\n  loop { yield }\n}\nstart S\n",
+        "let SH: u8 = 8\nlet T2 = 4\nvar z: u16 = 9\nvar v: u8 = 9\nscene S {\n  z = 1 << T2\n  v = 256 >> SH\n  loop { yield }\n}\nstart S\n",
     );
-    assert_eq!((var(&r, "y"), var(&r, "z"), var(&r, "v")), (256, 16, 1));
+    assert_eq!((var(&r, "z"), var(&r, "v")), (16, 1));
+    let (errors, out) = probe(
+        "let SH: u8 = 8\nvar y: u16 = 9\nscene S {\n  y = 1 << (SH + 0)\n  loop { yield }\n}\nstart S\n",
+    );
+    assert!(out.is_none());
+    assert!(
+        errors[0].starts_with("D-ANNOTATION-NEEDED [1]"),
+        "{errors:?}"
+    );
 }
 
 // ---- sound: payload ---------------------------------------------------------------

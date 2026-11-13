@@ -15,7 +15,7 @@ use crate::value::Val;
 /// a `v2` as `name.x` and `name.y`. An actor reference or an array has no
 /// raw form in ldh-ir's `RawValue` and is left out (06 ▸ Trace format
 /// spells a reference `{"slot", "gen"}`, which `RawValue` cannot hold).
-fn flatten(name: &str, v: &Val<'_>, out: &mut BTreeMap<String, RawValue>) {
+fn flatten(name: &str, v: &Val, out: &mut BTreeMap<String, RawValue>) {
     match v {
         Val::Num(n) => {
             out.insert(name.to_owned(), n.raw());
@@ -28,7 +28,7 @@ fn flatten(name: &str, v: &Val<'_>, out: &mut BTreeMap<String, RawValue>) {
     }
 }
 
-fn fields(defs: &[FieldDef<'_>], vals: &[Val<'_>]) -> BTreeMap<String, RawValue> {
+fn fields(defs: &[FieldDef<'_>], vals: &[Val]) -> BTreeMap<String, RawValue> {
     let mut out = BTreeMap::new();
     for (d, v) in defs.iter().zip(vals) {
         flatten(d.name, v, &mut out);
@@ -121,7 +121,7 @@ pub fn record(model: &Model<'_>, world: &World<'_>) -> TraceRecord {
 pub fn poke(model: &Model<'_>, world: &mut World<'_>, p: &Poke) -> Result<(), RunError> {
     let bad = || RunError::BadPoke(p.path.clone());
     let (head, rest) = p.path.split_once('.').ok_or_else(bad)?;
-    let (vals, defs, key): (&mut Vec<Val<'_>>, &[FieldDef<'_>], &str) = match head {
+    let (vals, defs, key): (&mut Vec<Val>, &[FieldDef<'_>], &str) = match head {
         "vars" => (&mut world.vars, &model.vars, rest),
         "scene_fields" => (
             &mut world.scene.fields,

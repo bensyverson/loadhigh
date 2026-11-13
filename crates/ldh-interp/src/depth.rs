@@ -12,10 +12,10 @@
 //! entries, a spawn's defaults and arguments, and an abort of races nested
 //! in branches. Blocks and loops are frames in a trail's `Vec`, not host
 //! recursion, and a left-nested chain of operators is folded in a loop
-//! (eval.rs ▸ left_chain). Two recursions charge nothing: race.rs ▸
-//! freeze_waits (a few dozen bytes a level, run from phase 3's top level)
-//! and a constant's first read through a `fn` (consts.rs; its `eval` and
-//! call are charged).
+//! (arith.rs ▸ left_chain). One recursion charges nothing: race.rs ▸
+//! freeze_waits (a few dozen bytes a level, run from phase 3's top level).
+//! (A constant's first read through a `fn` charged nothing either until
+//! the typed-AST port, leaf 52Pfen; it charges `CONST_WEIGHT` now.)
 //!
 //! Measured 2026-11-11 (Apple M1, cargo 1.99.1, debug build) with a
 //! temporary probe: the address of a local at `eval`, `run`, `stmt`,
@@ -29,6 +29,19 @@
 //! that. Re-measure after adding to any frame on these paths: the tests in
 //! stack.rs and the `the_deepest_*` tests abort if a frame grows past its
 //! weight.
+//!
+//! Re-measured 2026-11-13 after the interpreter began evaluating the typed
+//! AST (leaf 52Pfen), with `rv28::stack::measure` (smallest passing stack,
+//! one process a try): a `fn` chain through `return f(v)` takes 10,966
+//! bytes a level (charged 13 units, 11,050), a constant chain 15,721
+//! (`CONST_WEIGHT`), a chain of procs called as statements 9,197 once they
+//! ran their typed calls (leaf YiU7Z2; charged 11 units, 9,350), and the
+//! deepest cases stay under 2 MiB: 1,934,630 bytes for
+//! `stop_chain_expr_300`, 1,769,652 for `spawn_300`, 1,754,125 for
+//! `stop_chain_stmt_300`, 1,573,619 for `races_256`, 1,263,072 for
+//! `scene_emit_casts`, 1,115,563 for `scene_emit_calls`, 1,098,095 for
+//! `scene_emit_min` and 1,034,045 for `scene_emit_rsum`. The other figures
+//! below are from before the port.
 
 use crate::error::{Fault, Limit, R};
 use crate::exec::Exec;
@@ -50,6 +63,14 @@ pub const CALL_WEIGHT: u32 = 6;
 
 /// A built-in call, past its `eval`: 4,372 bytes a level in all.
 pub const BUILTIN_WEIGHT: u32 = 4;
+
+/// A constant's first read (consts.rs ▸ evaluate_constant), past the
+/// `value`, call and body around it: a chain of constants each defined by
+/// a `fn` returning the next (`let K0: u8 = f0()`, `f0` returning `K1`)
+/// takes 15,721 bytes a level, charged 19 units (16,150) with this.
+/// Measured 2026-11-13 (leaf 52Pfen) as `BODY_WEIGHT`'s figures are: the
+/// smallest passing thread stack for 50 and 100 levels.
+pub const CONST_WEIGHT: u32 = 4;
 
 /// A cast, index, `if` or tuple, past its `eval`: 3,780 bytes a level in
 /// all (a cast).

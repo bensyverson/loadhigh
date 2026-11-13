@@ -1,9 +1,11 @@
 //! The typed-AST interpreter: scheduler, memory model, debug checks,
 //! framebuffer and test runner.
 //!
-//! [`trace`] runs a checked program ([`ldh_check::CheckedProgram`]) tick by
-//! tick for a case's [`ldh_ir::Input`] and gives one [`ldh_ir::TraceRecord`]
-//! per tick; [`Interp`] runs it a tick at a time. It runs the tick of design
+//! [`trace`] runs a checked program ([`ldh_check::Checked`], its typed AST
+//! with it: design part 12 ▸ The typed AST) tick by tick for a case's
+//! [`ldh_ir::Input`] and gives one [`ldh_ir::TraceRecord`] per tick;
+//! [`Interp`] runs it a tick at a time. It runs only a program `ldh check`
+//! accepts, since only such a program has a typed AST ([`REFUSED`]). It runs the tick of design
 //! part 04 ▸ 3; a debug check (04 ▸ 6) or a construct not built yet stops
 //! the run with a typed [`RunError`], never a panic.
 //!
@@ -21,6 +23,7 @@
 )]
 
 mod arith;
+mod bridge;
 mod builtins;
 mod call;
 mod consts;
@@ -30,7 +33,6 @@ mod dir_vec;
 mod error;
 mod eval;
 mod exec;
-mod fixed_lit;
 mod forms;
 mod lifecycle;
 mod memory;
@@ -43,9 +45,11 @@ mod trace;
 mod trail;
 mod value;
 
-pub use error::{DebugCheck, Limit, OPTIONAL_CHAIN, OverflowOp, RunError, Unsupported};
+pub use error::{DebugCheck, Limit, OPTIONAL_CHAIN, OverflowOp, REFUSED, RunError, Unsupported};
+pub use eval::NOT_TYPED;
+pub use value::MISTYPED;
 
-use ldh_check::CheckedProgram;
+use ldh_check::Checked;
 use ldh_ir::{Button, Input, Poke, TraceRecord};
 use ldh_tables::RandStream;
 
@@ -64,8 +68,12 @@ impl<'a> Interp<'a> {
     /// The program at power-on: `var`s at their initializers, the start
     /// scene about to run its first tick (04 ▸ Semantics the draft didn't
     /// cover).
-    pub fn new(program: &'a CheckedProgram<'a>) -> Result<Self, RunError> {
-        let model = Model::new(program)?;
+    pub fn new(checked: &'a Checked<'a>) -> Result<Self, RunError> {
+        let typed = checked
+            .typed
+            .as_ref()
+            .ok_or_else(|| Unsupported::new(REFUSED, ""))?;
+        let model = Model::new(&checked.program, typed)?;
         let mut rng = vec![RandStream::DEFAULT];
         for r in &model.rngs {
             let s = RandStream::new(r.seed)
@@ -100,6 +108,7 @@ impl<'a> Interp<'a> {
                         label: None,
                         file,
                         running: crate::exec::Running::Trail,
+                        scope: Default::default(),
                     };
                     let at = e.syntax().text();
                     exec.eval(e, &mut Default::default(), 0)
@@ -141,8 +150,8 @@ impl<'a> Interp<'a> {
 
 /// Runs `program` for `input.ticks` ticks with its keys and pokes, and gives
 /// the record after each tick.
-pub fn trace(program: &CheckedProgram<'_>, input: &Input) -> Result<Vec<TraceRecord>, RunError> {
-    let mut interp = Interp::new(program)?;
+pub fn trace(checked: &Checked<'_>, input: &Input) -> Result<Vec<TraceRecord>, RunError> {
+    let mut interp = Interp::new(checked)?;
     let mut held: Vec<Button> = Vec::new();
     let mut out = Vec::with_capacity(input.ticks as usize);
     for tick in 0..input.ticks {

@@ -24,11 +24,10 @@ fn outcome(
     run(&files, &input(ticks, keys))
 }
 
-/// As [`outcome`], for a program `ldh check` now refuses with the one
-/// error `code` (leaf `RZoSi3`).
-fn refused(body: &str, ticks: u32, code: &str) -> Result<Vec<TraceRecord>, RunError> {
-    let files = parse_clean("t.ldh", &format!("{HEAD}{body}"));
-    crate::support::run_refused(&files, &input(ticks, &[]), code)
+/// Asserts that `ldh check` refuses `body` with `code` alone and that the
+/// interpreter does not run it (support.rs ▸ not_run).
+fn not_run(body: &str, code: &str) {
+    crate::support::not_run(&parse_clean("t.ldh", &format!("{HEAD}{body}")), code);
 }
 
 fn records(body: &str, ticks: u32, keys: &[(u32, &[Button])]) -> Vec<TraceRecord> {

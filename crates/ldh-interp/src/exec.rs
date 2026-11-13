@@ -24,6 +24,9 @@ pub struct Exec<'w, 'a> {
     /// The file the running code is in, for node keys.
     pub file: usize,
     pub running: Running,
+    /// The scope the typed expression being evaluated reads its names in
+    /// (bridge.rs), set by `eval` for each expression it looks up.
+    pub scope: crate::bridge::Scope<'a>,
 }
 
 /// Whose statements are running.
@@ -41,7 +44,7 @@ pub enum Outcome<'a> {
     /// Its statements ran out.
     Done,
     /// `return` in a `fn` or `proc` body.
-    Returned(Val<'a>),
+    Returned(Val),
     /// `goto`, the owner's own `kill`, or a statement during which its slot
     /// was killed: the trail stops at once (04 ▸ 3).
     Stopped,
@@ -61,7 +64,7 @@ pub(crate) enum Flow<'a> {
     Push2(Frame<'a>, Frame<'a>),
     Wait(Wait<'a>),
     Stop,
-    Return(Val<'a>),
+    Return(Val),
     Break,
     Continue,
 }
@@ -95,10 +98,7 @@ fn range_step<'a>(frames: &mut Vec<Frame<'a>>, env: &mut Env<'a>) -> Flow<'a> {
         frames.pop();
         return Flow::Next;
     }
-    let v = match ty {
-        Some(t) => Val::Num(ldh_tables::Value::new(*next, *t)),
-        None => Val::IntLit(*next),
-    };
+    let v = Val::Num(ldh_tables::Value::new(*next, *ty));
     *next += 1;
     env.push(binder, v);
     Flow::Push(Frame::block(*body, env.slots.len()))

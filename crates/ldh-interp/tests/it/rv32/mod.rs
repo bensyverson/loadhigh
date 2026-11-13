@@ -20,7 +20,8 @@ fn probe(body: &str) -> (Vec<String>, Option<Result<Vec<TraceRecord>, RunError>>
     let parse = ldh_syntax::check("t.ldh", &src);
     assert!(parse.errors().is_empty(), "{body}\n{:?}", parse.errors());
     let files = vec![parse];
-    let errors: Vec<String> = ldh_check::check(&files)
+    let checked = ldh_check::check(&files);
+    let errors: Vec<String> = checked
         .diagnostics
         .iter()
         .filter(|d| d.severity == ldh_diag::Severity::Error)
@@ -28,6 +29,11 @@ fn probe(body: &str) -> (Vec<String>, Option<Result<Vec<TraceRecord>, RunError>>
         .collect();
     if !errors.is_empty() {
         return (errors, None);
+    }
+    // Accepted by today's checker and refused by the elaborator: no typed
+    // AST, so refused for the run (crate::support::no_typed_ast).
+    if checked.typed.is_none() {
+        return (crate::support::no_typed_ast(&files), None);
     }
     (errors, Some(run(&files, &input(1, &[]))))
 }
@@ -52,15 +58,29 @@ fn refused_or_runs(body: &str) {
 
 // ---- an untyped event binder ---------------------------------------------------------
 
-/// A binder no `emit` types (LocalKind::Binder) beside literals and by a
-/// constant count: accepted (only a variable count is refused), so it must
-/// run.
+/// A binder only a literal `emit` types, beside literals and by a constant
+/// count: refused or run. Since the typed AST it is a `u8` (part 12 ▸ Event
+/// payloads; rulings ▸ Fifty-fourth round 7), so `v * 2` of 200 is the
+/// overflow debug check, a stop the language gives and no interpreter gap;
+/// it ran as the exact literal 400 while the binder was untyped (leaf
+/// 52Pfen).
 #[test]
 fn an_untyped_binder_in_arithmetic_runs_or_is_refused() {
     for e in ["v << 2", "v + 300", "v * 2", "v +| 10", "-v", "~v"] {
-        refused_or_runs(&format!(
+        let body = format!(
             "var y: u8 = 9\nscene S {{\n  on ping(v) {{\n    y = {e}\n  }}\n  emit ping(200)\n  loop {{ yield }}\n}}\nstart S\n"
-        ));
+        );
+        match probe(&body) {
+            (_, None | Some(Ok(_))) => {}
+            (
+                _,
+                Some(Err(RunError::Debug {
+                    check: DebugCheck::Overflow { .. },
+                    ..
+                })),
+            ) if e == "v * 2" => {}
+            (_, Some(Err(err))) => panic!("{e}: accepted, then stopped: {err:?}"),
+        }
     }
 }
 

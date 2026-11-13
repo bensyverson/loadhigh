@@ -1,9 +1,10 @@
 //! Calls: a user `fn` or `proc` (by-value and `inout` parameters, 03 ▸
-//! Callables) and the built-in functions (04 ▸ 6).
+//! Callables) and the built-in functions (04 ▸ 6). Every call comes from
+//! the typed AST, positional and complete (design part 12 ▸ The typed AST
+//! 5), in an expression or as a statement.
 
 use ldh_check::ty::Ty;
-use ldh_check::{Def, Resolution};
-use ldh_syntax::ast::{Arg, CallExpr, Expr};
+use ldh_ir::ast::{self, Arg, CallableId, Callee};
 
 use crate::depth::{BODY_WEIGHT, BUILTIN_WEIGHT, CALL_WEIGHT};
 use crate::error::{Fault, R, Unsupported};
@@ -19,42 +20,47 @@ fn stopped(at: &str) -> Fault {
 }
 
 /// How a `fn` or `proc` call ended.
-pub enum Called<'a> {
-    Value(Val<'a>),
+pub enum Called {
+    Value(Val),
     /// Its body stopped the caller's trail (`goto`, the owner's `kill`).
     Stopped,
 }
 
 impl<'a> Exec<'_, 'a> {
     /// The value of a call expression. Nested calls stack this frame, the
-    /// callee's and `eval`'s once per level, so each is kept small and the
+    /// callee's and `value`'s once per level, so each is kept small and the
     /// rare paths are out of line (tests/it/rv22/limits.rs).
-    pub fn call(&mut self, c: CallExpr<'a>, env: &mut Env<'a>, base: usize) -> R<Val<'a>> {
-        match c.callee() {
-            Some(callee @ Expr::Name(n))
-                if matches!(
-                    self.res(callee.syntax()),
-                    Some(Resolution::Item(Def::Fn | Def::Proc))
-                ) =>
-            {
-                self.user_value(c, n.name().map(|n| n.text).unwrap_or(""), env, base)
+    pub fn call(
+        &mut self,
+        c: &'a ast::Call,
+        e: &'a ast::Expr,
+        env: &mut Env<'a>,
+        base: usize,
+    ) -> R<Val> {
+        match c.callee {
+            Callee::Fn(id) | Callee::Proc(id) => self.user_value(c, id, e, env, base),
+            Callee::Builtin(b) => self.builtin(b, c, e, env, base),
+            Callee::Task(_) => {
+                Err(Unsupported::new("a task call (stage C)", self.text(&e.origin)).into())
             }
-            _ => self.other_call(c, env, base),
+            Callee::Ring(_) => {
+                Err(Unsupported::new("a ring method (not run yet)", self.text(&e.origin)).into())
+            }
         }
     }
 
     /// A `fn` or `proc` call's value.
     fn user_value(
         &mut self,
-        c: CallExpr<'a>,
-        name: &str,
+        c: &'a ast::Call,
+        id: CallableId,
+        e: &'a ast::Expr,
         env: &mut Env<'a>,
         base: usize,
-    ) -> R<Val<'a>> {
-        let at = c.0.text();
-        let args: Vec<Arg<'a>> = c.args().collect();
+    ) -> R<Val> {
+        let at = self.text(&e.origin);
         self.deeper(CALL_WEIGHT, at)?;
-        let out = self.user_call(name, &args, env, base, at);
+        let out = self.typed_call(c, id, env, base, at);
         self.shallower(CALL_WEIGHT);
         match out? {
             Called::Value(v) => Ok(v),
@@ -62,122 +68,44 @@ impl<'a> Exec<'_, 'a> {
         }
     }
 
-    /// A call of a built-in, a named stream's `rand`, or a task.
-    fn other_call(&mut self, c: CallExpr<'a>, env: &mut Env<'a>, base: usize) -> R<Val<'a>> {
-        let at = c.0.text();
-        let callee = self.need(c.callee(), at)?;
-        let args: Vec<Arg<'a>> = c.args().collect();
-        match callee {
-            Expr::Name(n) => {
-                let name = n.name().map(|n| n.text).unwrap_or("");
-                match self.res(callee.syntax()) {
-                    Some(Resolution::Item(Def::Task)) => {
-                        Err(Unsupported::new("a task call (stage C)", at).into())
-                    }
-                    _ => {
-                        let ty = self.ty(c.0);
-                        self.builtin(name, &args, ty, None, env, base, at)
-                    }
-                }
-            }
-            Expr::Field(f) => {
-                // `bag.rand(a, b)`: a named stream (04 ▸ 6, `rand` streams).
-                let stream = f.base().and_then(|b| match b {
-                    Expr::Name(n) if self.res(b.syntax()) == Some(&Resolution::Item(Def::Rng)) => {
-                        n.name().map(|n| n.text)
-                    }
-                    _ => None,
-                });
-                let method = f.name().map(|n| n.text).unwrap_or("");
-                match (stream, method) {
-                    (Some(s), "rand") => {
-                        let i = self
-                            .model
-                            .rngs
-                            .iter()
-                            .position(|r| r.name == s)
-                            .map(|i| i + 1);
-                        let ty = self.ty(c.0);
-                        self.builtin("rand", &args, ty, i, env, base, at)
-                    }
-                    _ => Err(Unsupported::new("a method call", at).into()),
-                }
-            }
-            _ => Err(Unsupported::new("a call of an expression", at).into()),
-        }
-    }
-
-    /// A `fn` or `proc` call: parameters bound, the body run to its end (it
-    /// never waits, 04 ▸ 4), the result converted to the return type. A
-    /// proc runs in its caller's owner (03 ▸ Callables), so a bare `kill`
-    /// or a `goto` in it stops the caller's trail.
-    pub fn user_call(
+    /// A typed call, in an expression or as a statement: one argument per
+    /// parameter, in order, each already of its parameter's type (a
+    /// left-out one its default), then the body, run to its end (it never
+    /// waits, 04 ▸ 4). A proc runs in its caller's owner (03 ▸ Callables),
+    /// so a bare `kill` or a `goto` in it stops the caller's trail.
+    pub(crate) fn typed_call(
         &mut self,
-        name: &str,
-        args: &[Arg<'a>],
+        c: &'a ast::Call,
+        id: CallableId,
         env: &mut Env<'a>,
         base: usize,
         at: &str,
-    ) -> R<Called<'a>> {
-        let bound = self.bind_args(name, args, env, base, at)?;
-        self.run_body(name, bound, env, at)
-    }
-
-    /// A call's parameters bound to its arguments, or their defaults.
-    fn bind_args(
-        &mut self,
-        name: &str,
-        args: &[Arg<'a>],
-        env: &mut Env<'a>,
-        base: usize,
-        at: &str,
-    ) -> R<Vec<(&'a str, Val<'a>)>> {
-        let (file, callable) = *self
-            .model
-            .callables
-            .get(name)
-            .ok_or_else(|| Unsupported::new("a callable", at))?;
-        let sig = &self.model.program.symbols.callables[name];
-        let params: Vec<_> = callable.params().collect();
-        let mut bound = Vec::with_capacity(params.len());
-        for (i, p) in params.iter().enumerate() {
-            let pname = p.name().map(|n| n.text).unwrap_or("");
-            let arg = args
-                .iter()
-                .find(|a| a.label().is_some_and(|l| l.text == pname))
-                .or_else(|| args.get(i).filter(|a| a.label().is_none()));
-            let v = match arg {
-                Some(a) if a.is_ref() => {
-                    let place = self.need(a.place(), at)?;
-                    Val::Ref(Box::new(self.place(place, env, base)?))
-                }
-                Some(a) => self.eval(self.need(a.value(), at)?, env, base)?,
-                None => {
-                    let d = self.need(p.default(), at)?;
-                    let saved = std::mem::replace(&mut self.file, file);
-                    let v = self.eval(d, &mut Env::default(), 0);
-                    self.file = saved;
-                    v?
-                }
+    ) -> R<Called> {
+        let decl = &self.model.typed.callables[id.index()];
+        let mut bound = Vec::with_capacity(c.args.len());
+        for (p, a) in decl.params.iter().zip(&c.args) {
+            let v = match a {
+                Arg::Value(x) => self.value(x, env, base)?,
+                Arg::Inout(place) => Val::Ref(Box::new(self.typed_place(place, env, base)?)),
             };
-            let v = match v {
-                Val::Ref(_) => v,
-                v => store_as(v, &Storage::of(&sig.params[i].ty, at)?, at)?,
-            };
-            bound.push((pname, v));
+            bound.push((p.name.as_str(), v));
         }
-        Ok(bound)
+        self.run_body(&decl.name, bound, env, at)
     }
 
     /// Runs a callable's body with `bound` as its parameters.
     fn run_body(
         &mut self,
         name: &str,
-        bound: Vec<(&'a str, Val<'a>)>,
+        bound: Vec<(&'a str, Val)>,
         env: &mut Env<'a>,
         at: &str,
-    ) -> R<Called<'a>> {
-        let (file, callable) = self.model.callables[name];
+    ) -> R<Called> {
+        let (file, callable) = *self
+            .model
+            .callables
+            .get(name)
+            .ok_or_else(|| Unsupported::new("a callable", at))?;
         let sig = &self.model.program.symbols.callables[name];
         let body = self.need(callable.body(), at)?;
         let new_base = env.slots.len();
@@ -193,6 +121,7 @@ impl<'a> Exec<'_, 'a> {
             label: self.label,
             file,
             running: crate::exec::Running::Body,
+            scope: Default::default(),
         };
         let out = match inner.deeper(BODY_WEIGHT, at) {
             Ok(()) => {
@@ -215,33 +144,41 @@ impl<'a> Exec<'_, 'a> {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
+    /// A built-in call: its arguments, then its value.
     fn builtin(
         &mut self,
-        name: &str,
-        args: &[Arg<'a>],
-        ty: Option<&Ty>,
-        stream: Option<usize>,
+        b: ast::Builtin,
+        c: &'a ast::Call,
+        e: &'a ast::Expr,
         env: &mut Env<'a>,
         base: usize,
-        at: &str,
-    ) -> R<Val<'a>> {
+    ) -> R<Val> {
+        let at = self.text(&e.origin);
         self.deeper(BUILTIN_WEIGHT, at)?;
-        let vals = self.eval_args(args, env, base, at);
+        let vals = self.eval_args(&c.args, env, base, at);
         self.shallower(BUILTIN_WEIGHT);
-        self.builtin_apply(name, vals?, ty, stream, at)
+        self.builtin_apply(b, vals?, &e.ty, at)
     }
 
     fn eval_args(
         &mut self,
-        args: &[Arg<'a>],
+        args: &'a [Arg],
         env: &mut Env<'a>,
         base: usize,
         at: &str,
-    ) -> R<Vec<Val<'a>>> {
+    ) -> R<Vec<Val>> {
         let mut vals = Vec::with_capacity(args.len());
         for a in args {
-            vals.push(self.eval(self.need(a.value(), at)?, env, base)?);
+            match a {
+                Arg::Value(x) => vals.push(self.value(x, env, base)?),
+                Arg::Inout(_) => {
+                    return Err(Unsupported::new(
+                        "a built-in with an inout argument (not run yet)",
+                        at,
+                    )
+                    .into());
+                }
+            }
         }
         Ok(vals)
     }

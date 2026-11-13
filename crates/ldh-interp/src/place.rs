@@ -8,7 +8,7 @@ use crate::error::{DebugCheck, OPTIONAL_CHAIN, R, Unsupported};
 use crate::exec::Exec;
 use crate::memory::OwnerId;
 use crate::trail::Env;
-use crate::value::{ActorRef, Val, store_like, to_scalar};
+use crate::value::{ActorRef, Val, store_like};
 
 /// Where a place's value is stored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,7 +34,7 @@ pub struct PlaceRef {
     pub path: Vec<Seg>,
 }
 
-fn step<'v, 'a>(v: &'v mut Val<'a>, seg: Seg, at: &str) -> R<&'v mut Val<'a>> {
+fn step<'v>(v: &'v mut Val, seg: Seg, at: &str) -> R<&'v mut Val> {
     match (v, seg) {
         (Val::Array(items), Seg::Index(i)) => {
             let len = items.len();
@@ -171,7 +171,53 @@ impl<'a> Exec<'_, 'a> {
         Ok(place)
     }
 
-    fn root_mut<'e>(&'e mut self, root: Root, env: &'e mut Env<'a>) -> R<&'e mut Val<'a>> {
+    /// The place a typed place names: an `&p` argument of a typed call.
+    pub fn typed_place(
+        &mut self,
+        p: &'a ldh_ir::ast::Place,
+        env: &mut Env<'a>,
+        base: usize,
+    ) -> R<PlaceRef> {
+        use ldh_ir::ast::{PlaceBase as B, PlaceSeg as S, Type};
+        let at = self.text(&p.origin);
+        let mut place = match &p.base {
+            B::Name(n) => self
+                .name_place(*n, env, base, at)?
+                .ok_or_else(|| Unsupported::new("a place the interpreter cannot write", at))?,
+            B::ActorField { actor, field } => {
+                let r = match self.value(actor, env, base)? {
+                    Val::Actor(Some(r)) => r,
+                    Val::Actor(None) => return Err(DebugCheck::DeadActor.into()),
+                    _ => return Err(Unsupported::new(crate::value::MISTYPED, at).into()),
+                };
+                let name = self
+                    .actor_field_name(&actor.ty, *field)
+                    .ok_or_else(|| Unsupported::new("an actor field", at))?;
+                PlaceRef {
+                    root: self.actor_field(r, name, at)?,
+                    path: Vec::new(),
+                }
+            }
+        };
+        for seg in &p.segs {
+            match seg {
+                S::Field {
+                    base_ty: Type::V2 | Type::Vel2,
+                    field,
+                } => place.path.push(if field.0 == 0 { Seg::X } else { Seg::Y }),
+                S::Field { .. } => {
+                    return Err(Unsupported::new("a field of a record (not built yet)", at).into());
+                }
+                S::Index { index, .. } => {
+                    let i = self.value(index, env, base)?.int(at)?;
+                    place.path.push(Seg::Index(i));
+                }
+            }
+        }
+        Ok(place)
+    }
+
+    fn root_mut<'e>(&'e mut self, root: Root, env: &'e mut Env<'a>) -> R<&'e mut Val> {
         // A `var` or field read while the declarations are still starting
         // (an initializer naming a later `var`, a default naming a field)
         // has no value yet.
@@ -187,7 +233,7 @@ impl<'a> Exec<'_, 'a> {
     }
 
     /// The value a place holds.
-    pub fn read(&mut self, p: &PlaceRef, env: &mut Env<'a>, at: &str) -> R<Val<'a>> {
+    pub fn read(&mut self, p: &PlaceRef, env: &mut Env<'a>, at: &str) -> R<Val> {
         let mut v = self.root_mut(p.root, env)?;
         for seg in &p.path {
             match (v, seg) {
@@ -200,16 +246,16 @@ impl<'a> Exec<'_, 'a> {
     }
 
     /// Stores `value` at a place, converted to the place's type.
-    pub fn write(&mut self, p: &PlaceRef, value: Val<'a>, env: &mut Env<'a>, at: &str) -> R<()> {
+    pub fn write(&mut self, p: &PlaceRef, value: Val, env: &mut Env<'a>, at: &str) -> R<()> {
         let mut v = self.root_mut(p.root, env)?;
         for seg in &p.path {
             match (v, seg) {
                 (Val::Vec2(x, _), Seg::X) => {
-                    *x = to_scalar(&value, x.ty(), at)?;
+                    *x = value.num(x.ty(), at)?;
                     return Ok(());
                 }
                 (Val::Vec2(_, y), Seg::Y) => {
-                    *y = to_scalar(&value, y.ty(), at)?;
+                    *y = value.num(y.ty(), at)?;
                     return Ok(());
                 }
                 (v2, s) => v = step(v2, *s, at)?,

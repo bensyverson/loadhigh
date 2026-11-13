@@ -87,9 +87,12 @@ fn fixed_point_shifts_at_and_past_the_width() {
 /// error (question 343 (a), the checker's leaf), and the interpreter must
 /// still give it a typed outcome.
 fn literal_outcome(expr: &str) -> Result<i64, ldh_interp::RunError> {
-    let src =
-        format!("var y: i32 = 0\nscene S {{\n  y = {expr}\n  loop {{ yield }}\n}}\nstart S\n");
-    unchecked(&src, 1).map(|r| r[0].vars["y"])
+    unchecked(&literal_src(expr), 1).map(|r| r[0].vars["y"])
+}
+
+/// The program `y = expr`, `y` an `i32`, without the test head.
+fn literal_src(expr: &str) -> String {
+    format!("var y: i32 = 0\nscene S {{\n  y = {expr}\n  loop {{ yield }}\n}}\nstart S\n")
 }
 
 /// On literals alone a shift is exact (04 ▸ 6): one whose value is past
@@ -97,17 +100,24 @@ fn literal_outcome(expr: &str) -> Result<i64, ldh_interp::RunError> {
 #[test]
 fn a_shift_of_two_literals_is_exact_or_past_64_bits() {
     assert_eq!(literal_outcome("(1 << 62) >> 40"), Ok(1 << 22));
-    assert_eq!(literal_outcome("(-1 << 63) >> 63"), Ok(-1));
     assert_eq!(literal_outcome("(0 << 100) + 1"), Ok(1));
     assert_eq!(literal_outcome("(-8 >> 100) + 0"), Ok(-1));
+    // -1 << 63 is the 64-bit minimum, exact: the elaborator folds it, and
+    // today's checker refuses it (D-LITERAL-RANGE) until the cut-over.
+    if ldh_check::CORE_TYPING {
+        assert_eq!(literal_outcome("(-1 << 63) >> 63"), Ok(-1));
+    } else {
+        let src = format!("{}{}", super::HEAD, literal_src("(-1 << 63) >> 63"));
+        let files = crate::support::parse_clean("t.ldh", &src);
+        crate::support::not_run(&files, "D-LITERAL-RANGE");
+    }
+    // Past 64 bits the checker refuses the fold (D-LITERAL-RANGE), and the
+    // interpreter, which runs only the typed AST, does not run it (leaf
+    // 52Pfen: these stopped with the literal limit, run unchecked).
     for e in ["(1 << 70) >> 70", "(3 << 62) >> 62", "(1 << 63) >> 63"] {
-        match literal_outcome(e) {
-            Err(ldh_interp::RunError::Limit {
-                limit: ldh_interp::Limit::LiteralOverflow,
-                ..
-            }) => {}
-            other => panic!("{e}: {other:?}"),
-        }
+        let src = format!("{}{}", super::HEAD, literal_src(e));
+        let files = crate::support::parse_clean("t.ldh", &src);
+        crate::support::not_run(&files, "D-LITERAL-RANGE");
     }
 }
 
@@ -134,8 +144,8 @@ scene S {
 }
 start S
 ";
-    let r = unchecked(src, 1).unwrap_or_else(|e| panic!("{e:?}"));
-    assert_eq!([var(&r, "a"), var(&r, "b"), var(&r, "d")], [[0], [-1], [0]]);
+    let files = crate::support::parse_clean("t.ldh", &format!("{}{src}", super::HEAD));
+    crate::support::not_run(&files, "D-LITERAL-RANGE");
 }
 
 /// A literal shifted by a variable has its type written (rulings ▸

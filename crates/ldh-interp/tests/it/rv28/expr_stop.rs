@@ -6,7 +6,7 @@
 
 use ldh_ir::Button::A;
 
-use super::{records, stopped, var};
+use super::{not_run, records, var};
 
 /// The actor whose `on press a` handler runs `stmt` (which may call
 /// `fire`, `die` or `go`), then `after = 1`; `on boom` kills it. `g` starts
@@ -105,14 +105,7 @@ fn unchecked_a_return_of_a_stopping_proc_stops_the_trail() {
         "proc ret() -> u8 {\n  return fire()\n}\nactor E 8x8",
     );
     let files = crate::support::parse_clean("t.ldh", &format!("{}{src}", super::HEAD));
-    let r = crate::support::run_refused(
-        &files,
-        &crate::support::input(4, &[(1, &[A])]),
-        "D-PROC-IN-EXPRESSION",
-    )
-    .unwrap_or_else(|e| panic!("{e:?}"));
-    assert_eq!(var(&r, "after"), [0, 0, 0, 0]);
-    assert_eq!(var(&r, "v"), [0, 0, 0, 0]);
+    crate::support::not_run(&files, "D-PROC-IN-EXPRESSION");
 }
 
 /// A `goto` in a proc called in a handler entered by an `emit` stops only
@@ -216,27 +209,14 @@ start S
 /// on (race.rs ▸ race_turn, `RaceTurn::Exit`); fixed in leaf TYlzXN.
 #[test]
 fn a_finally_that_kills_its_trail_through_a_proc_stops_the_trail() {
-    let got: Vec<_> = ["v = die()", "die2()", "v = fire()"]
-        .into_iter()
-        .map(|stmt| {
-            let r = stopped(&finally_program(stmt), 4, &[]);
-            (stmt, var(&r, "fin"), var(&r, "after"))
-        })
-        .collect();
-    for (stmt, fin, after) in &got {
-        assert!(
-            *fin == [0, 0, 1, 1] && *after == [0, 0, 0, 0],
-            "{got:?} ({stmt})"
-        );
+    for stmt in ["v = die()", "die2()", "v = fire()"] {
+        not_run(&finally_program(stmt), "D-FINALLY-EFFECT");
     }
 }
 
 #[test]
 fn a_finally_whose_proc_goes_to_a_scene_stops_the_trail() {
-    let r = stopped(&finally_program("v = go()"), 4, &[]);
-    assert_eq!(var(&r, "fin"), [0, 0, 1, 1]);
-    assert_eq!(var(&r, "after"), [0, 0, 0, 0]);
-    assert_eq!(r[3].scene, "U");
+    not_run(&finally_program("v = go()"), "D-FINALLY-EFFECT");
 }
 
 /// The same `finally` reached by the trail's own `kill` in the branch (no
@@ -246,9 +226,7 @@ fn a_finally_whose_proc_goes_to_a_scene_stops_the_trail() {
 fn a_finally_run_at_a_stop_ends_at_its_procs_kill() {
     let src = finally_program("v = die()")
         .replace("      wait 1\n      break", "      wait 1\n      kill");
-    let r = stopped(&src, 4, &[]);
-    assert_eq!(var(&r, "fin"), [0, 0, 1, 1]);
-    assert_eq!(var(&r, "after"), [0, 0, 0, 0]);
+    not_run(&src, "D-FINALLY-EFFECT");
 }
 
 /// `kill e` with `e` the caller itself, through a proc called in an

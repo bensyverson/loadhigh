@@ -13,13 +13,13 @@ use ldh_syntax::ast::Expr;
 use crate::error::{Fault, Limit, R, Unsupported};
 use crate::exec::Exec;
 use crate::trail::Env;
-use crate::value::{Val, to_scalar};
+use crate::value::Val;
 
 /// A constant's state once its first read has begun.
-pub enum Constant<'a> {
+pub enum Constant {
     /// Its definition is being evaluated: a read now is a cycle.
     Evaluating,
-    Done(Val<'a>),
+    Done(Val),
     /// Its definition stopped with this fault, which a read reaching it
     /// reports. A constant cannot vary (the checker refuses one that
     /// could), so evaluating it again would give the same fault.
@@ -28,7 +28,7 @@ pub enum Constant<'a> {
 
 impl<'a> Exec<'_, 'a> {
     /// The value of constant `name`, read at `at`.
-    pub(crate) fn constant(&mut self, name: &'a str, at: &str) -> R<Val<'a>> {
+    pub(crate) fn constant(&mut self, name: &'a str, at: &str) -> R<Val> {
         if !self.model.consts.contains_key(name) {
             return Err(Unsupported::new("a constant without a value", at).into());
         }
@@ -81,15 +81,23 @@ impl<'a> Exec<'_, 'a> {
     /// constants were being evaluated around it, not on the definition, so
     /// either is given back instead, and the next read tries again.
     fn evaluate_constant(&mut self, name: &'a str) -> R<()> {
-        let (file, init, ty) = self.model.consts[name];
+        let (file, init) = self.model.consts[name];
         self.world.consts.insert(name, Constant::Evaluating);
         let saved = std::mem::replace(&mut self.file, file);
-        let v = self
-            .eval(init, &mut Env::default(), 0)
-            .and_then(|v| match ty {
-                Some(ty) => Ok(Val::Num(to_scalar(&v, ty, init.syntax().text())?)),
-                None => Ok(v),
-            });
+        // Of its written type, or its literal's, already: the typed AST
+        // fitted it (part 12 ▸ The typed AST 2).
+        let scope = self.scope;
+        // Weighed: a constant read inside a `fn` its definition calls
+        // evaluates here, once per level of such a chain (depth.rs).
+        let v = match self.deeper(crate::depth::CONST_WEIGHT, init.syntax().text()) {
+            Ok(()) => {
+                let v = self.eval(init, &mut Env::default(), 0);
+                self.shallower(crate::depth::CONST_WEIGHT);
+                v
+            }
+            Err(e) => Err(e),
+        };
+        self.scope = scope;
         self.file = saved;
         match v {
             Ok(v) => {
@@ -111,7 +119,7 @@ impl<'a> Exec<'_, 'a> {
     /// The constants `name`'s definition names, by the checker's
     /// resolutions.
     fn const_deps(&self, name: &str) -> Vec<&'a str> {
-        let (file, init, _) = self.model.consts[name];
+        let (file, init) = self.model.consts[name];
         let resolutions = &self.model.program.resolutions;
         let mut out = Vec::new();
         let mut todo = vec![init.syntax()];

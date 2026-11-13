@@ -3,9 +3,7 @@
 //! rulings ▸ Fiftieth round 1). A `finally` run for a slot killed before
 //! the `emit` runs to its end (04 ▸ 4).
 
-use ldh_ir::Button::A;
-
-use super::{stopped, var};
+use super::not_run;
 
 /// Two `emit`s in the `finally` of an actor stopped by its own `kill
 /// self`: both enter their handlers, and the statement after them runs.
@@ -34,9 +32,7 @@ scene S {
 }
 start S
 ";
-    let r = stopped(src, 4, &[]);
-    assert_eq!(var(&r, "pinged"), [0, 0, 2, 2]);
-    assert_eq!(var(&r, "fin"), [0, 0, 1, 1]);
+    not_run(src, "D-FINALLY-EFFECT");
 }
 
 /// The `finally` of an already-killed actor whose `emit` kills a different
@@ -70,9 +66,7 @@ scene S {
 }
 start S
 ";
-    let r = stopped(src, 4, &[]);
-    assert_eq!(var(&r, "gone"), [0, 0, 1, 1]);
-    assert_eq!(var(&r, "fin"), [0, 0, 1, 1]);
+    not_run(src, "D-FINALLY-EFFECT");
 }
 
 /// The scene's own `finally`, run when a branch's `goto` stops its trail:
@@ -100,9 +94,7 @@ scene T {
 }
 start S
 ";
-    let r = stopped(src, 3, &[]);
-    assert_eq!(var(&r, "pinged"), [0, 1, 1]);
-    assert_eq!(var(&r, "fin"), [0, 1, 1]);
+    not_run(src, "D-FINALLY-EFFECT");
 }
 
 /// The rule itself inside a `finally`: a live actor's `finally` (its race
@@ -133,6 +125,5 @@ scene S {
 }
 start S
 ";
-    let r = stopped(src, 4, &[(1, &[A])]);
-    assert_eq!(var(&r, "fin"), [0, 0, 0, 0]);
+    not_run(src, "D-FINALLY-EFFECT");
 }

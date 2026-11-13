@@ -18,6 +18,12 @@ use crate::support::{input, parse_clean, run};
 
 const HEAD: &str = "game T { target: dmg, edition: 1 }\n";
 
+/// Asserts that `ldh check` refuses `body` with `code` alone and that the
+/// interpreter does not run it (support.rs ▸ not_run).
+fn not_run(body: &str, code: &str) {
+    crate::support::not_run(&parse_clean("t.ldh", &format!("{HEAD}{body}")), code);
+}
+
 fn outcome(
     body: &str,
     ticks: u32,
@@ -29,12 +35,6 @@ fn outcome(
 
 fn records(body: &str, ticks: u32, keys: &[(u32, &[Button])]) -> Vec<TraceRecord> {
     outcome(body, ticks, keys).unwrap_or_else(|e| panic!("{e:?}"))
-}
-
-/// As [`records`], for a program `ldh check` refuses only with
-/// D-FINALLY-EFFECT (support.rs ▸ stopped).
-fn stopped(body: &str, ticks: u32, keys: &[(u32, &[Button])]) -> Vec<TraceRecord> {
-    crate::support::stopped(&format!("{HEAD}{body}"), ticks, keys)
 }
 
 fn var(records: &[TraceRecord], name: &str) -> Vec<i64> {

@@ -21,7 +21,7 @@ fn run(stmts: &str) -> (Vec<String>, Result<i64, String>) {
         .filter(|d| d.severity == ldh_diag::Severity::Error)
         .map(|d| format!("{} {}", d.code.name(), d.message))
         .collect();
-    let ran = match ldh_interp::trace(&checked.program, &input(1, &[])) {
+    let ran = match ldh_interp::trace(&checked, &input(1, &[])) {
         Ok(r) => Ok(r.last().expect("a record").vars["ok"]),
         Err(e) => Err(format!("{e:?}")),
     };
@@ -32,8 +32,8 @@ fn run(stmts: &str) -> (Vec<String>, Result<i64, String>) {
 /// integer literal that the call's fixed-point type cannot hold, and the
 /// run stopped at the call with Unsupported ("a literal its type cannot
 /// hold, which the checker refuses (D-LITERAL-RANGE)"). The checker now
-/// refuses each with that one error, and the run handed the refused
-/// program still stops cleanly rather than panicking.
+/// refuses each with that one error, and the refused program, which has
+/// no typed AST, is not run (ldh_interp::REFUSED).
 #[test]
 fn rv64a_f2_min_max_clamp_with_a_literal_fixed_point_cannot_hold_is_refused() {
     let mut bad = Vec::new();

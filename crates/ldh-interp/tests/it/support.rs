@@ -28,36 +28,15 @@ pub fn run(files: &[Parse], input: &Input) -> Result<Vec<TraceRecord>, ldh_inter
         .map(|d| d.code)
         .collect();
     assert!(errors.is_empty(), "checker errors: {errors:?}");
-    ldh_interp::trace(&checked.program, input)
+    ldh_interp::trace(&checked, input)
 }
 
-/// As [`run`], for a program `ldh check` refuses with the one error `code`:
-/// run past the checker, since the interpreter must not panic on what a
-/// caller may hand it unchecked (as rv22/mod.rs ▸ refused does).
-pub fn run_refused(
-    files: &[Parse],
-    input: &Input,
-    code: &str,
-) -> Result<Vec<TraceRecord>, ldh_interp::RunError> {
-    let checked = ldh_check::check(files);
-    let errors: Vec<&str> = checked
-        .diagnostics
-        .iter()
-        .filter(|d| d.severity == ldh_diag::Severity::Error)
-        .map(|d| d.code.name())
-        .collect();
-    assert_eq!(errors, [code], "the checker's errors");
-    ldh_interp::trace(&checked.program, input)
-}
-
-/// As [`run_refused`], for a program whose every checker error, one or
-/// more, is `code`: a program with several `finally` bodies that stop the
-/// trail draws D-FINALLY-EFFECT at each (question 365, leaf `ItxAsF`).
-pub fn run_refused_all(
-    files: &[Parse],
-    input: &Input,
-    code: &str,
-) -> Result<Vec<TraceRecord>, ldh_interp::RunError> {
+/// Asserts that `ldh check` refuses `files`, every error `code`, and that
+/// the interpreter does not run them: it runs only the typed AST, which a
+/// refused program does not have (design part 12 ▸ The typed AST 1). A
+/// probe that ran such a program past the checker keeps this half (leaf
+/// 52Pfen).
+pub fn not_run(files: &[Parse], code: &str) {
     let checked = ldh_check::check(files);
     let errors: Vec<&str> = checked
         .diagnostics
@@ -69,17 +48,27 @@ pub fn run_refused_all(
         !errors.is_empty() && errors.iter().all(|e| *e == code),
         "the checker's errors: {errors:?}"
     );
-    ldh_interp::trace(&checked.program, input)
+    assert!(checked.typed.is_none(), "a refused program has a typed AST");
+    match ldh_interp::trace(&checked, &input(1, &[])) {
+        Err(ldh_interp::RunError::Unsupported(u)) if u.what == ldh_interp::REFUSED => {}
+        other => panic!("expected the interpreter to refuse it, got {other:?}"),
+    }
 }
 
-/// The run of `source`, which `ldh check` refuses only with
-/// D-FINALLY-EFFECT: a `finally` that stops its trail through a proc or an
-/// `emit`, which 04 §3 (Revisions 72 and 78) describes for unchecked
-/// programs since question 365 was built (leaf `ItxAsF`).
-pub fn stopped(source: &str, ticks: u32, keys: &[(u32, &[ldh_ir::Button])]) -> Vec<TraceRecord> {
-    let files = parse_clean("t.ldh", source);
-    run_refused_all(&files, &input(ticks, keys), "D-FINALLY-EFFECT")
-        .unwrap_or_else(|e| panic!("{e:?}"))
+/// The elaborator's diagnostics for `files` (`CODE [text] message |
+/// remedy`), a program with no typed AST: the interpreter does not run it.
+/// Today's checker may still accept it until the cut-over (leaf `kVipam`)
+/// makes the elaborator's verdict the checker's; shadow mode shows only a
+/// judge's code, so a refusal such as D-ANNOTATION-NEEDED is visible here
+/// and not there.
+pub fn no_typed_ast(files: &[Parse]) -> Vec<String> {
+    let checked = ldh_check::check(files);
+    assert!(checked.typed.is_none(), "it has a typed AST");
+    match ldh_interp::trace(&checked, &input(1, &[])) {
+        Err(ldh_interp::RunError::Unsupported(u)) if u.what == ldh_interp::REFUSED => {}
+        other => panic!("expected the interpreter to refuse it, got {other:?}"),
+    }
+    ldh_check::core_lang::debug::elaborated(files).diags
 }
 
 /// An input of `ticks` ticks with `keys` (tick, held) and no pokes.

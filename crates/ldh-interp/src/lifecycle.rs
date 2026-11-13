@@ -5,9 +5,8 @@
 use std::collections::BTreeMap;
 
 use ldh_check::{Def, Resolution};
-use ldh_syntax::ast::{Arg, Expr, ForStmt};
+use ldh_syntax::ast::{Arg, Expr, ForStmt, SpawnExpr};
 
-use crate::arith::typed_pair;
 use crate::error::{Fault, Limit, R, Unsupported};
 use crate::exec::{Exec, Flow};
 use crate::memory::{Actor, Group, OwnerId, OwnerState, TrailSlot, World};
@@ -32,6 +31,7 @@ impl<'a> Exec<'_, 'a> {
             label: None,
             file: def.file,
             running: crate::exec::Running::Trail,
+            scope: Default::default(),
         };
         let mut killed = false;
         for f in &def.fields {
@@ -132,6 +132,21 @@ impl<'a> Exec<'_, 'a> {
         Ok(Some(self.world.reference(g, slot)))
     }
 
+    /// `spawn kind(args) [in pool]` as a right side: the reference, or
+    /// `none` when the pool is full.
+    pub(crate) fn spawn_expr(
+        &mut self,
+        s: SpawnExpr<'a>,
+        env: &mut Env<'a>,
+        base: usize,
+    ) -> R<Val> {
+        let at = s.0.text();
+        let kind = s.kind_name().map(|n| n.text).unwrap_or("");
+        let pool = s.pool().map(|n| n.text);
+        let r = self.spawn(kind, pool, s.args().collect(), env, base, at)?;
+        Ok(Val::Actor(r))
+    }
+
     /// Marks an actor killed this tick; phase 5 frees it (04 ▸ 3).
     pub fn kill(&mut self, id: OwnerId) {
         if let OwnerId::Actor { group, slot } = id
@@ -179,22 +194,16 @@ impl<'a> Exec<'_, 'a> {
                 let lo = self.eval(self.need(b.lhs(), at)?, env, base)?;
                 let hi = self.eval(self.need(b.rhs(), at)?, env, base)?;
                 let incl = i64::from(b.op() == Some(ldh_syntax::ast::BinOp::RangeIncl));
-                let (next, last, ty) = match (&lo, &hi) {
-                    (Val::IntLit(a), Val::IntLit(z)) => (*a, *z, None),
-                    _ => {
-                        let (a, z) = typed_pair(&lo, &hi, at)?;
-                        // Stand-in (leaf r1IqLV): ldh-check types the
-                        // binder (loop_binders.rs ▸ range_binder) but does
-                        // not record it; it is the bounds' one type
-                        // (rulings ▸ Fifty-second round 4: a range's bounds
-                        // follow rule 2), which ldh-tables gives.
-                        let t =
-                            ldh_tables::one_type::common(ldh_tables::BinOp::Add, a.ty(), z.ty())
-                                .map_err(|e| Fault::arith(e, at))?;
-                        let (a, z) = (ldh_tables::convert(a, t), ldh_tables::convert(z, t));
-                        (a.raw(), z.raw(), Some(t))
-                    }
+                // The bounds meet in one type in the typed AST (rulings ▸
+                // Fifty-second round 4: a range's bounds follow rule 2),
+                // which is the binder's.
+                let (Val::Num(a), Val::Num(z)) = (&lo, &hi) else {
+                    return Err(Unsupported::new(crate::value::MISTYPED, at).into());
                 };
+                if a.ty() != z.ty() {
+                    return Err(Unsupported::new(crate::value::MISTYPED, at).into());
+                }
+                let (next, last, ty) = (a.raw(), z.raw(), a.ty());
                 let end = last
                     .checked_add(incl)
                     .ok_or_else(|| Fault::limit(Limit::LiteralOverflow, at))?;
@@ -226,7 +235,7 @@ impl<'a> Exec<'_, 'a> {
 /// An owner's trails and timers as it starts: handlers idle, the main
 /// script not yet run, `when` edges false, `every N` counting down (04 ▸
 /// 3).
-pub fn start_state<'a>(def: &OwnerDef<'a>, fields: Vec<Val<'a>>) -> OwnerState<'a> {
+pub fn start_state<'a>(def: &OwnerDef<'a>, fields: Vec<Val>) -> OwnerState<'a> {
     let n = def.handlers.len();
     OwnerState {
         fields,
@@ -284,6 +293,7 @@ pub fn start_scene<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize) -
         label: None,
         file: def.file,
         running: crate::exec::Running::Trail,
+        scope: Default::default(),
     }
     .start_fields(OwnerId::Scene, def)
 }
@@ -313,6 +323,7 @@ fn abort_trails<'a>(model: &Model<'a>, world: &mut World<'a>, owner: OwnerId) ->
             label: None,
             file: t.file,
             running: crate::exec::Running::Trail,
+            scope: Default::default(),
         };
         // The slot's death or the scene change ends any suspension here.
         exec.abort(&mut t.frames, &mut t.env, 0)?;

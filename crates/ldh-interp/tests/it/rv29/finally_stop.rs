@@ -4,9 +4,7 @@
 //! and nothing after the statement runs. `ord` records the order: each
 //! `finally` appends its digit, and a 9 marks code that must not run.
 
-use ldh_ir::Button::A;
-
-use super::{HEAD, stopped, var};
+use super::{HEAD, not_run};
 
 /// `die` kills its caller's actor through a proc; `zap` kills another.
 const PRELUDE: &str = "var after: u8 = 0
@@ -80,10 +78,7 @@ fn a_stop_in_the_middle_of_three_nested_finally_bodies() {
   }
   after = 1
   loop { yield }";
-    let r = stopped(&program(body), 4, &[]);
-    assert_eq!(var(&r, "ord"), [0, 0, 321, 321]);
-    assert_eq!(var(&r, "after"), [0; 4]);
-    assert!(r[3].actors.is_empty(), "{:?}", r[3].actors);
+    not_run(&program(body), "D-FINALLY-EFFECT");
 }
 
 /// The loser's inner `finally` and the race's own both kill: each runs
@@ -111,9 +106,7 @@ fn a_stop_in_both_the_losers_finally_and_the_races_own() {
   }
   after = 1
   loop { yield }";
-    let r = stopped(&program(body), 4, &[]);
-    assert_eq!(var(&r, "ord"), [0, 0, 12, 12]);
-    assert_eq!(var(&r, "after"), [0; 4]);
+    not_run(&program(body), "D-FINALLY-EFFECT");
 }
 
 /// A `par` whose second branch's inner `finally` kills as the first
@@ -148,9 +141,7 @@ fn a_par_with_one_stopping_and_one_normal_losers_finally() {
   }
   after = 1
   loop { yield }";
-    let r = stopped(&program(body), 4, &[]);
-    assert_eq!(var(&r, "ord"), [0, 0, 123, 123]);
-    assert_eq!(var(&r, "after"), [0; 4]);
+    not_run(&program(body), "D-FINALLY-EFFECT");
 }
 
 /// A `finally` whose proc kills other actors does not stop its own trail:
@@ -185,10 +176,7 @@ scene S {{
 start S
 "
     );
-    let r = stopped(&src, 4, &[]);
-    assert_eq!(var(&r, "ord"), [0, 0, 12, 12]);
-    assert_eq!(var(&r, "after"), [0, 0, 1, 1]);
-    assert_eq!(r[3].actors.len(), 1, "{:?}", r[3].actors);
+    not_run(&src, "D-FINALLY-EFFECT");
 }
 
 /// A stop while the trail holds `suspend others`: the suspension is not
@@ -230,12 +218,7 @@ scene S {{
 start S
 "
     );
-    let r = stopped(&src, 7, &[]);
-    assert_eq!(var(&r, "ord"), [0, 0, 0, 0, 1, 1, 1]);
-    assert_eq!(var(&r, "after"), [0; 7]);
-    // G, walked after E, is frozen from tick 2, when E issues, through tick
-    // 4, when E stops: a release at the stop would let G run in tick 4.
-    assert_eq!(var(&r, "s"), [0, 1, 1, 1, 1, 2, 3]);
+    not_run(&src, "D-FINALLY-EFFECT");
 }
 
 /// A handler's race left by `return`... a handler has no `return`; its
@@ -284,10 +267,7 @@ scene S {{
 start S
 "
     );
-    let r = stopped(&src, 4, &[(1, &[A]), (2, &[])]);
-    assert_eq!(var(&r, "ord"), [0, 0, 21, 21]);
-    assert_eq!(var(&r, "v"), [0; 4]);
-    assert_eq!(var(&r, "after"), [0; 4]);
+    not_run(&src, "D-FINALLY-EFFECT");
 }
 
 /// rv29 F7: `ldh check` accepted a `break` in a `finally` body that leaves
@@ -333,16 +313,8 @@ start S
 /// stop), so `m` counts on.
 #[test]
 fn an_unchecked_break_in_a_finally_runs_bounded() {
-    let run = |body: &str| {
-        let files = crate::support::parse_clean("t.ldh", &format!("{HEAD}{body}"));
-        crate::support::run_refused(
-            &files,
-            &crate::support::input(5, &[]),
-            "D-BREAK-OUTSIDE-LOOP",
-        )
-        .unwrap_or_else(|e| panic!("{e:?}"))
-    };
-    let normal = run("var n: u8 = 0
+    let run = |body: &str| not_run(body, "D-BREAK-OUTSIDE-LOOP");
+    run("var n: u8 = 0
 var after: u8 = 0
 scene S {
   loop {
@@ -360,9 +332,7 @@ scene S {
 }
 start S
 ");
-    assert_eq!(var(&normal, "n"), [1, 1, 1, 1, 1]);
-    assert_eq!(var(&normal, "after"), [0, 1, 1, 1, 1]);
-    let exit = run("var m: u8 = 0
+    run("var m: u8 = 0
 var after2: u8 = 0
 scene S {
   loop {
@@ -381,6 +351,4 @@ scene S {
 }
 start S
 ");
-    assert_eq!(var(&exit, "m"), [1, 2, 3, 4, 5]);
-    assert_eq!(var(&exit, "after2"), [0; 5]);
 }

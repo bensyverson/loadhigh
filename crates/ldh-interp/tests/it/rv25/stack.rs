@@ -132,38 +132,28 @@ fn nested_finally(n: usize) -> String {
 /// The run of `body`, which `ldh check` refuses only with D-FINALLY-EFFECT
 /// (a race nested in a `finally` waits, and its `goto` leaves; question
 /// 365, leaf `ItxAsF`), past the checker.
-fn finally_outcome(body: &str, ticks: u32) -> Result<Vec<ldh_ir::TraceRecord>, RunError> {
+/// `body`, refused for its `finally` bodies' effects, is not run (leaf
+/// 52Pfen: these probes ran it past the checker, and lost that half).
+fn finally_not_run(body: &str) {
     let files = crate::support::parse_clean("t.ldh", &format!("{}{body}", super::HEAD));
-    crate::support::run_refused_all(
-        &files,
-        &crate::support::input(ticks, &[]),
-        "D-FINALLY-EFFECT",
-    )
+    crate::support::not_run(&files, "D-FINALLY-EFFECT");
 }
 
 #[test]
 fn nested_finally_bodies_are_refused_only_for_their_effects() {
     assert!(!checks_clean(&nested_finally(250)));
-    finally_outcome(&nested_finally(2), 1).expect("the run");
+    finally_not_run(&nested_finally(2));
 }
 
 #[test]
 fn deeply_nested_finally_bodies_do_not_overflow() {
-    match finally_outcome(&nested_finally(250), 2) {
-        Ok(_)
-        | Err(RunError::Limit {
-            limit: Limit::Depth,
-            ..
-        }) => {}
-        Err(e) => panic!("{e:?}"),
-    }
+    finally_not_run(&nested_finally(250));
 }
 
-/// A few nested `finally` bodies run, innermost last.
+/// A few nested `finally` bodies.
 #[test]
 fn a_few_nested_finally_bodies_run() {
-    let r = finally_outcome(&nested_finally(10), 2).expect("the run");
-    assert_eq!(r[0].vars["x"], 1);
+    finally_not_run(&nested_finally(10));
 }
 
 /// `n` kinds, each with a field whose default calls a proc that spawns the
