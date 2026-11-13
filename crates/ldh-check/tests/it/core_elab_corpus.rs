@@ -52,15 +52,20 @@ fn corpus() -> Vec<(String, String)> {
 /// yielding one must leave it.
 const KNOWN: &[(&str, &str)] = &[
     // Members of std modules ldh-std does not embed (std.blocks,
-    // std.topdown, std.bands, std.shmup, std.grid's `Cell`), which have no
-    // declarations to merge (03 ▸ How `use std.m` resolves).
+    // std.topdown, std.bands, std.shmup), which have no declarations to
+    // merge (03 ▸ How `use std.m` resolves).
     ("blocks.ldh", "a written type ldh-ir cannot say: Playfield"),
     ("round3-blocks.ldh", "a std module's member"),
-    ("rpg.ldh", "no type for the root Actor field cell"),
     ("topdown.ldh", "a std module's member"),
     ("raster.ldh", "a std module's member"),
     ("shmup.ldh", "a std module's member"),
-    ("sokoban.ldh", "a written type ldh-ir cannot say: Cell"),
+    // std.grid, embedded (leaf 1Kvtb8): its bodies walk a protocol as a
+    // set (`for p in Pushable`, `any(Blocking, …)`), which the elaborator
+    // does not build yet, and an imported record's construction
+    // (`Cell(x: 1, y: 1)` after `use std.grid { Cell }`) is a record with
+    // no fields to it.
+    ("rpg.ldh", "not yet elaborated: the name Pushable"),
+    ("sokoban.ldh", "not yet elaborated: the name Pushable"),
     ("round3-battle.ldh", "the name spells"),
     // `settile`'s tile is typed by its map's tileset (03 ▸ Tile kinds and
     // frames, Revision 39), which the elaborator does not follow yet.
@@ -225,12 +230,12 @@ const REASON_COUNTS: &[(&str, usize)] = &[
     ("platformer.ldh", 4),
     ("raster.ldh", 5),
     ("shmup.ldh", 19),
-    ("sokoban.ldh", 52),
+    ("sokoban.ldh", 24),
     ("05-kernel-sequencer.L115.ldh", 45),
     ("blocks.ldh", 39),
     ("round3-battle.ldh", 4),
     ("round3-blocks.ldh", 49),
-    ("rpg.ldh", 82),
+    ("rpg.ldh", 63),
     ("topdown.ldh", 20),
 ];
 

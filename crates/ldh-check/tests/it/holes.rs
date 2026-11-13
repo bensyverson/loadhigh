@@ -245,7 +245,11 @@ fn a_width_on_text_is_hole_format() {
 
 #[test]
 fn a_format_on_an_unknown_value_is_not_judged() {
-    clean(&show("use std.grid\nvar hp: u8 = 3\n", "{hp:3} {grid.x:+}"));
+    // An unembedded module's member is the unknown value.
+    clean(&show(
+        "use std.topdown\nvar hp: u8 = 3\n",
+        "{hp:3} {topdown.x:+}",
+    ));
 }
 
 // ---- strings read from the tree ----------------------------------------------

@@ -1,5 +1,9 @@
-// std.grid, edition 1. The protocols and `Cell` are declared above. Maps are `cell 16`;
-// cells are i8, pixels px.
+// std.grid, edition 1. Maps are `cell 16`; cells are i8, pixels px.
+protocol Gridded { cell: Cell }                  // anything that stands on a cell
+protocol Pushable { cell: Cell }                 // a Gridded thing a mover may shove
+protocol Blocking { cell: Cell }                 // a Gridded thing that stops a move and cannot be shoved
+record Cell { x: i8, y: i8 }
+
 let CELL_SHIFT: u8 = 4                       // 16 px cells (GG-5)
 
 // ---- moves -------------------------------------------------------------------

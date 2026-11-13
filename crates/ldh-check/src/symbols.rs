@@ -417,6 +417,9 @@ impl<'a> Symbols<'a> {
             "Actor" => return Some(Ty::Protocol("Actor".to_owned())),
             _ => {}
         }
+        if let Some(q) = self.imported_type(name) {
+            return self.named_type(q);
+        }
         let owned = name.to_owned();
         Some(match self.def(name)? {
             Def::Record => Ty::Record(owned),
@@ -533,9 +536,14 @@ impl<'a> Symbols<'a> {
                 if item.kind == ItemKind::Scene {
                     self.scenes.insert(name, fields);
                 } else {
+                    let conforms = item
+                        .conforms()
+                        .iter()
+                        .map(|n| self.imported_type(n.text).unwrap_or(n.text))
+                        .collect();
                     let kind = self.kinds.entry(name).or_default();
                     kind.fields = fields;
-                    kind.conforms = item.conforms().iter().map(|n| n.text).collect();
+                    kind.conforms = conforms;
                     kind.sprite = item.actor_sprite().map(|n| n.text);
                 }
             }

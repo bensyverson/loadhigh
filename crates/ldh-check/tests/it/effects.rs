@@ -90,7 +90,8 @@ fn writes_and_reads_name_globals_fields_and_devices() {
 
 #[test]
 fn a_std_callee_makes_the_facts_incomplete() {
-    let src = "use std.grid\ntask t() { grid.step(1) }\n";
+    // A module ldh-std does not embed: its callees' facts are unknown.
+    let src = "use std.topdown\ntask t() { topdown.step(1) }\n";
     facts(src, |f| assert!(!f.callable("t").unwrap().complete));
 }
 
@@ -112,7 +113,7 @@ fn a_task_that_never_waits_is_reported_with_its_fix() {
     assert_eq!(edits, vec![("task", "proc"), ("await ", "")]);
     lacks("task w() { wait 1 }\n", "D-TASK-NEVER-WAITS");
     lacks(
-        "use std.grid\ntask w() { grid.walk(1) }\n",
+        "use std.topdown\ntask w() { topdown.walk(1) }\n",
         "D-TASK-NEVER-WAITS",
     );
 }

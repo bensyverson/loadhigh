@@ -177,6 +177,7 @@ mod shadows_frame;
 mod shadows_local;
 mod sixty_sixth_round;
 mod sound;
+mod std_imports;
 mod std_modules;
 mod stored_templates;
 mod task_copies;

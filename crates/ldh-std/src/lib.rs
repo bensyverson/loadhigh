@@ -25,11 +25,18 @@ pub enum Module {
     /// `std.sequencer`, the music app's kernel: 05-kernel-sequencer.md ▸
     /// The kernel. It uses `std.sound`.
     Sequencer,
+    /// `std.grid`, cell maps and grid moves: 05 ▸ `std.grid` ▸ The bodies.
+    Grid,
 }
 
 impl Module {
     /// Every embedded module, in a fixed order.
-    pub const ALL: [Module; 3] = [Module::Platformer, Module::Sound, Module::Sequencer];
+    pub const ALL: [Module; 4] = [
+        Module::Platformer,
+        Module::Sound,
+        Module::Sequencer,
+        Module::Grid,
+    ];
 
     /// The dotted path a `use` names, as `std.platformer`.
     pub fn path(self) -> &'static str {
@@ -37,6 +44,7 @@ impl Module {
             Module::Platformer => "std.platformer",
             Module::Sound => "std.sound",
             Module::Sequencer => "std.sequencer",
+            Module::Grid => "std.grid",
         }
     }
 
@@ -47,6 +55,7 @@ impl Module {
             Module::Platformer => "platformer",
             Module::Sound => "sound",
             Module::Sequencer => "sequencer",
+            Module::Grid => "grid",
         }
     }
 
@@ -56,6 +65,7 @@ impl Module {
             Module::Platformer => "std/platformer.ldh",
             Module::Sound => "std/sound.ldh",
             Module::Sequencer => "std/sequencer.ldh",
+            Module::Grid => "std/grid.ldh",
         }
     }
 
@@ -63,10 +73,11 @@ impl Module {
     pub fn source(self) -> &'static str {
         match self {
             Module::Platformer => include_str!("../std/platformer.ldh"),
-            // These two are 05-kernel-sequencer.md's blocks, byte for byte
-            // (tests/design_blocks.rs).
+            // These are their design parts' blocks, byte for byte
+            // (tests/it/design_blocks.rs).
             Module::Sound => include_str!("../std/sound.ldh"),
             Module::Sequencer => include_str!("../std/sequencer.ldh"),
+            Module::Grid => include_str!("../std/grid.ldh"),
         }
     }
 
@@ -80,8 +91,7 @@ impl Module {
 /// whose sources this crate does not embed yet. A `use` of one is legal and
 /// its members are not typed until it is embedded; a `use` of a path that is
 /// neither here nor a [`Module`] names nothing (D-UNKNOWN-NAME).
-pub const UNEMBEDDED: [&str; 8] = [
-    "std.grid",
+pub const UNEMBEDDED: [&str; 7] = [
     "std.topdown",
     "std.shmup",
     "std.battle",

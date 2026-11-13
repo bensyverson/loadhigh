@@ -347,13 +347,12 @@ fn span_cells(n: u8) -> u8 { return ((((n as u16) + 7) >> TILE_SHIFT) as u8) + 1
 
 ### `std.grid` (edition 1)
 
-Cell maps (`map … cell 16 ram`) and three field-only protocols the kernel declares ([03-types.md](03-types.md) ▸ Protocols; ruled, check C3; `Blocking` added by rulings ▸ Twelfth round 13, GG-6):
+Cell maps (`map … cell 16 ram`) and three field-only protocols the kernel declares ([03-types.md](03-types.md) ▸ Protocols; ruled, check C3; `Blocking` added by rulings ▸ Twelfth round 13, GG-6), `Gridded`, `Pushable` and `Blocking`, each naming `cell: Cell`, declared with `Cell` at the head of ▸ The bodies below. A game uses them as Sokoban does:
+
+> **Revision 39 (2026-11-12, leaf `1Kvtb8`).** The protocols and `Cell` were declared in the example block below, and the bodies' first block said "The protocols and `Cell` are declared above". They moved, unchanged, to the head of the bodies, so that the bodies' blocks are the whole module, which ldh-std embeds as `std/grid.ldh` byte for byte (`crates/ldh-std/tests/it/design_blocks.rs`), and the example reaches them with a `use`, as a game would.
 
 ```ldh
-protocol Gridded { cell: Cell }                  // anything that stands on a cell
-protocol Pushable { cell: Cell }                 // a Gridded thing a mover may shove
-protocol Blocking { cell: Cell }                 // a Gridded thing that stops a move and cannot be shoved
-record Cell { x: i8, y: i8 }
+use std.grid { Cell, Gridded, Pushable }
 
 actor Hero: Gridded 16x16 sprite hero {
   cell: Cell = Cell(x: 1, y: 1)
@@ -376,8 +375,12 @@ Signatures: `grid.at(cell) -> Gridded?` (the first live `Gridded` on a cell, wal
 Written 2026-11-07 so that S7 lowers one `push` and Sokoban runs one kernel, on the model of ▸ `std.platformer` ▸ The bodies. **The model is the spec's** (specs ▸ 2): a move into floor or target moves the mover; a move into a crate shoves it one cell when the cell beyond is neither solid nor holding another crate, and otherwise nothing moves; walls block. Two conventions the spec leaves open: **the shoved crate glides beside the mover** (GG-3, ruled: `push` moves both cells and returns the crate, and `slide` moves both `pos`es by the same steps; **Revision 4:** it jumped), and **every write to `pos` is a relative step**, never a target computed from the cell, so the kernel never needs the map's screen origin and an undo that lands mid-slide composes with the slide still running (the scratch model below found that a slide which writes `start + offset` desynchronizes `pos` from `cell` in exactly that case). The map is read through PG-1's `props_at`; no other map read is added. `place` is new: Sokoban's undo needs a teleport, which S4 invented as `grid.place` (G27). `grid.apply` gets no body: no edition-1 game calls it.
 
 ```ldh
-// std.grid, edition 1. The protocols and `Cell` are declared above. Maps are `cell 16`;
-// cells are i8, pixels px.
+// std.grid, edition 1. Maps are `cell 16`; cells are i8, pixels px.
+protocol Gridded { cell: Cell }                  // anything that stands on a cell
+protocol Pushable { cell: Cell }                 // a Gridded thing a mover may shove
+protocol Blocking { cell: Cell }                 // a Gridded thing that stops a move and cannot be shoved
+record Cell { x: i8, y: i8 }
+
 let CELL_SHIFT: u8 = 4                       // 16 px cells (GG-5)
 
 // ---- moves -------------------------------------------------------------------

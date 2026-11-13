@@ -10,17 +10,45 @@ fn a_use_path_finds_its_module_and_no_other() {
     );
     assert_eq!(Module::from_path("std.sound"), Some(Module::Sound));
     assert_eq!(Module::from_path("std.sequencer"), Some(Module::Sequencer));
-    assert_eq!(Module::from_path("std.grid"), None);
+    assert_eq!(Module::from_path("std.grid"), Some(Module::Grid));
+    assert_eq!(Module::from_path("std.topdown"), None);
     assert_eq!(Module::from_path("platformer"), None);
+    assert_eq!(Module::from_path("grid"), None);
     assert_eq!(Module::from_path("sound"), None);
 }
 
 #[test]
 fn a_path_05_names_but_this_crate_does_not_embed_is_listed_and_no_module() {
-    assert!(UNEMBEDDED.contains(&"std.grid"));
+    assert!(UNEMBEDDED.contains(&"std.topdown"));
     assert!(UNEMBEDDED.contains(&"std.hw.gb.reg"));
     for path in UNEMBEDDED {
         assert_eq!(Module::from_path(path), None, "{path}");
+    }
+}
+
+#[test]
+fn an_embedded_module_is_not_also_listed_unembedded() {
+    for m in Module::ALL {
+        assert!(!UNEMBEDDED.contains(&m.path()), "{}", m.path());
+    }
+}
+
+#[test]
+fn the_grid_source_declares_its_protocols_and_cell() {
+    let src = Module::Grid.source();
+    assert!(src.starts_with("// std.grid, edition 1."));
+    for item in [
+        "protocol Gridded {",
+        "protocol Pushable {",
+        "protocol Blocking {",
+        "record Cell {",
+        "proc push(",
+        "proc place(",
+        "proc face(",
+        "task slide(",
+        "fn at(",
+    ] {
+        assert!(src.contains(item), "no `{item}`");
     }
 }
 

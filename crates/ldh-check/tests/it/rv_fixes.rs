@@ -214,6 +214,6 @@ fn a_member_arm_on_an_integer_names_nothing() {
 #[test]
 fn an_enum_arm_on_an_unknown_value_absorbs() {
     clean(&format!(
-        "{MOOD}use std.grid {{ step }}\nproc p() {{\n  match step(1) {{\n    Mood.calm => {{}}\n    .up => {{}}\n    _ => {{}}\n  }}\n}}\n"
+        "{MOOD}use std.topdown {{ step }}\nproc p() {{\n  match step(1) {{\n    Mood.calm => {{}}\n    .up => {{}}\n    _ => {{}}\n  }}\n}}\n"
     ));
 }

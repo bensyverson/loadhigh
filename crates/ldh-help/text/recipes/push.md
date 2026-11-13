@@ -9,7 +9,7 @@ map yard cell 16 ram legend { '.': floor, '#': wall, '@': floor spawn Hero, 'c':
 #@.c..#
 """
 record Move { from: Cell, box: Pushable? }; var undo: ring<Move, 32>
-actor Crate: Pushable 16x16 sprite crate { cell: Cell = Cell(x: 0, y: 0) }
+actor Crate: Gridded, Pushable 16x16 sprite crate { cell: Cell = Cell(x: 0, y: 0) }
 actor Hero: Gridded 16x16 sprite hero {
   cell: Cell = Cell(x: 0, y: 0)
   on press right {
@@ -17,7 +17,7 @@ actor Hero: Gridded 16x16 sprite hero {
     if cell != from { undo.push(Move(from: from, box: box)); await grid.slide(self, Dir.right, 8, box) }
   }
   on press b { let last = undo.pop(); if let m = last { grid.place(self, m.from)
-    if let c = m.box { grid.place(c, Cell(x: c.cell.x - 1, y: c.cell.y)) } } }
+    if let c = m.box { if let g = grid.at(c.cell) { grid.place(g, Cell(x: g.cell.x - 1, y: g.cell.y)) } } } }
 }
 scene Level { map yard; wait press start; goto Level }
 start Level

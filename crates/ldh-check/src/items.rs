@@ -303,7 +303,8 @@ impl<'a> Checker<'a, '_> {
             return;
         };
         for proto in item.conforms() {
-            let Some(fields) = self.syms.protocols.get(proto.text) else {
+            let named = self.syms.imported_type(proto.text).unwrap_or(proto.text);
+            let Some(fields) = self.syms.protocols.get(named) else {
                 if self.syms.def(proto.text).is_none() {
                     self.report_undeclared(proto.text, proto.token.start, proto.token.end());
                 }
@@ -322,7 +323,7 @@ impl<'a> Checker<'a, '_> {
                         name.token.end(),
                         &[
                             ("actor", kind),
-                            ("protocol", proto.text),
+                            ("protocol", named),
                             ("field", f.name),
                             ("ty", &ty),
                         ],

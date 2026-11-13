@@ -624,7 +624,10 @@ fn guard_long_unary_and_paren_chain() {
 
 #[test]
 fn guard_use_imports_and_sfx_names() {
-    clean("use std.grid { place, push }\nproc f() {\n  place(1)\n  push(2)\n  grid.x(3)\n}\n");
+    // A module ldh-std does not embed: its names are untyped.
+    clean(
+        "use std.topdown { place, push }\nproc f() {\n  place(1)\n  push(2)\n  topdown.x(3)\n}\n",
+    );
     clean("sfx jump land\nproc f() {\n  let s = jump\n  let t = land\n}\n");
 }
 

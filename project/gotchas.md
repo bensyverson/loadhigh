@@ -199,3 +199,7 @@ Each agent's worktree gets its own `target/` (1 to 5 GB after a full test build;
 ## 2026-11-12 — ldh-ir's printer is on the elaborator probes' stack too
 
 The expression probes (core_lang/elab/debug.rs) print the typed AST, and `Printer::write_expr` (crates/ldh-ir/src/ast/print/expr.rs) recurses once per nesting level, so its frame counts toward `core_elab_members::the_new_forms_nested_to_the_depth_limit_stay_within_the_stack` (250 nested `abs(…)`) as much as the elaborator's do. Leaf `Gq9lnJ`'s two new `write_expr` arms, each with a `format!` and an `Option` inline, overflowed it with no elaborator change on that path (it passed at `RUST_MIN_STACK=2200000`); one `#[inline(never)]` helper for both fixed it. Keep `write_expr`'s arms one helper call each.
+
+## 2026-11-12 — Tests stand an unembedded std module in for an opaque one
+
+Many ldh-check tests write `use std.<m>` and call made-up members (`grid.step(1)`, `use std.grid { place }`) to test what an unknown callee does to the facts or to typing. Embedding that module makes those members real or D-UNKNOWN-NAME, and about eight tests break for no fault of the change (leaf `1Kvtb8` met it embedding `std.grid`, and moved them to `std.topdown`). Before embedding a module, `grep -rn "std.<m>" crates/*/tests` and move the opaque-module tests to a module that stays in `ldh_std::UNEMBEDDED`.

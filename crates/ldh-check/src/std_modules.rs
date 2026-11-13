@@ -292,6 +292,26 @@ impl<'a> Symbols<'a> {
             .map(|(k, d)| (*k, *d))
     }
 
+    /// The module type a name `use std.m { X }` brought stands for, `m.X`,
+    /// when one embedded module alone brings it and declares it a type (03
+    /// ▸ How `use std.m` resolves); None otherwise, the name untyped. So a
+    /// written `Cell` is `grid.Cell`, and `actor Hero: Gridded` conforms to
+    /// `grid.Gridded`.
+    pub(crate) fn imported_type(&self, name: &str) -> Option<&'a str> {
+        if self.defs.get(name) != Some(&Def::Imported) {
+            return None;
+        }
+        let [(_, reach)] = self.imports.get(name)?.as_slice() else {
+            return None;
+        };
+        let (q, def) = self.std_member(reach, name)?;
+        matches!(
+            def,
+            Def::Record | Def::Union | Def::Enum | Def::Protocol | Def::Kind
+        )
+        .then_some(q)
+    }
+
     /// A written type `m.T` whose head names an embedded std module: the
     /// type, or why it does not resolve. None for any other type.
     pub(crate) fn std_type(

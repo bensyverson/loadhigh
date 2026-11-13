@@ -144,7 +144,7 @@ fn a_use_of_no_std_module_is_unknown_name_and_one_05_names_stays_opaque() {
     expect("use std.platformr\n", "D-UNKNOWN-NAME", 1, "std.platformer");
     // A module 05 names that ldh-std does not embed yet: its members are
     // not typed, as before.
-    clean("use std.grid\nproc p() {\n  grid.anything(1)\n}\n");
+    clean("use std.topdown\nproc p() {\n  topdown.anything(1)\n}\n");
     clean("use std.hw.gb.reg\nproc p() {\n  reg.scx = 1\n}\n");
 }
 

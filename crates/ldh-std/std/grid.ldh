@@ -1,0 +1,87 @@
+// std.grid, edition 1. Maps are `cell 16`; cells are i8, pixels px.
+protocol Gridded { cell: Cell }                  // anything that stands on a cell
+protocol Pushable { cell: Cell }                 // a Gridded thing a mover may shove
+protocol Blocking { cell: Cell }                 // a Gridded thing that stops a move and cannot be shoved
+record Cell { x: i8, y: i8 }
+
+let CELL_SHIFT: u8 = 4                       // 16 px cells (GG-5)
+
+// ---- moves -------------------------------------------------------------------
+
+proc push(mover: Gridded, dir: Dir, level: map) -> Pushable? {
+  let to = ahead(mover.cell, dir)            // the mover's cell: one of its two dynamic-kind accesses
+  if blocked(level, to) || blocking_at(to) { return none }   // a wall, or an actor that cannot be shoved (GG-6)
+  for p in Pushable {                        // kinds in declaration order, slots in index order
+    if p.cell == to {                        // the first Pushable on the target (record ==, G-2)
+      let beyond = ahead(to, dir)
+      if blocked(level, beyond) || pushable_at(beyond) || blocking_at(beyond) { return none }
+      p.cell = beyond                        // its cell moves now; `slide` moves its pos beside the mover's (GG-3)
+      mover.cell = to
+      return p
+    }
+  }
+  mover.cell = to                            // the map's own tileprops decide `solid` (GG-1)
+  return none
+}
+
+proc place(mover: Gridded, to: Cell) {       // a teleport, for undo; pos moves with cell (GG-7)
+  let from = mover.cell
+  mover.pos.x += cell_px((to.x as i16) - (from.x as i16)) as px
+  mover.pos.y += cell_px((to.y as i16) - (from.y as i16)) as px
+  mover.cell = to
+}
+
+proc face(mover: Gridded, dir: Dir) {
+  mover.flip = dir == Dir.left               // the one facing fact a kernel can set: frames are the sprite's (G25)
+}
+
+// ---- slide: types under G-1's ruling (a one-screen legend spawn may cross a wait). ----
+
+task slide(mover: Gridded, dir: Dir, frames: u8, shoved: Pushable?) {
+  if frames == 0 {                           // no animation: arrive at once
+    mover.pos += dir * (cell_px(1) as px)
+    if let s = shoved { s.pos += dir * (cell_px(1) as px) }
+    return
+  }
+  var i: u8 = 0
+  var done: i16 = 0                          // pixels covered so far
+  while i < frames max 1 {                   // a task's `max` counts since the last wait (rulings ▸ Sixth round 3)
+    i += 1
+    let next = slide_px(i, frames)
+    let d_px = dir * ((next - done) as px)   // a step, not a target: an undo mid-slide composes
+    mover.pos += d_px
+    if let s = shoved { s.pos += d_px }      // narrowed again after every wait: a killed crate reads as none
+    done = next
+    wait 1
+  }
+}
+
+// ---- queries -------------------------------------------------------------------
+
+fn at(c: Cell) -> Gridded? {                 // the first live Gridded on `c`, in slot order
+  for g in Gridded {
+    if g.cell == c { return g }
+  }
+  return none
+}
+
+fn pushable_at(c: Cell) -> bool { return any(Pushable, it.cell == c) }
+
+fn blocking_at(c: Cell) -> bool { return any(Blocking, it.cell == c) }   // GG-6: a walk apart from the mover's
+
+fn blocked(m: map, c: Cell) -> bool {        // PG-1's read; a column off the map is solid, a row is not (GG-4)
+  return props_at(m, c.x as i16, c.y as i16).solid
+}
+
+fn ahead(c: Cell, d: Dir) -> Cell {
+  if d == Dir.up { return Cell(x: c.x, y: c.y - 1) }
+  if d == Dir.down { return Cell(x: c.x, y: c.y + 1) }
+  if d == Dir.left { return Cell(x: c.x - 1, y: c.y) }
+  return Cell(x: c.x + 1, y: c.y)
+}
+
+fn cell_px(n: i16) -> i16 { return n << CELL_SHIFT }                     // cells to pixels (PG-3)
+
+fn slide_px(i: u8, n: u8) -> i16 {           // pixels covered after tick i of n: 16·i/n, truncated
+  return (((i as u16) << CELL_SHIFT) / (n as u16)) as i16
+}

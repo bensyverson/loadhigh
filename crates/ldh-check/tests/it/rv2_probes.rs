@@ -314,7 +314,11 @@ fn a_protocol_write_does_not_reach_a_nonconforming_kind() {
 
 #[test]
 fn a_callee_reaching_an_unknown_std_member_is_no_false_refusal() {
+    // std.topdown, which ldh-std does not embed: its members' facts are
+    // unknown. (This was std.grid until ldh-std embedded it; with grid's
+    // facts `place` writes `Gridded.cell`, and passing `cell` beside `self`
+    // is D-EXCLUSIVITY, std_imports.rs.)
     clean(&format!(
-        "{STATS}use std.grid {{ Cell, Gridded }}\nproc p(m: Gridded, c: Cell, h: u8) {{\n  grid.place(m, c)\n  g = h\n}}\nactor K: Gridded 8x8 {{\n  cell: Cell = Cell(x: 0, y: 0)\n  p(self, cell, stats.hp)\n  wait 1\n}}\n"
+        "{STATS}use std.topdown {{ Cell, Gridded }}\nproc p(m: Gridded, c: Cell, h: u8) {{\n  topdown.place(m, c)\n  g = h\n}}\nactor K: Gridded 8x8 {{\n  cell: Cell = Cell(x: 0, y: 0)\n  p(self, cell, stats.hp)\n  wait 1\n}}\n"
     ));
 }

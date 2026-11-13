@@ -145,7 +145,7 @@ proc new_game() {
   hero_cell = Cell(x: 4, y: 3)
 }
 
-fn cell_pos(c: Cell) -> v2 { return (c.x * 16, c.y * 16) }
+fn cell_pos(c: Cell) -> v2 { return ((c.x as px) * 16, (c.y as px) * 16) }
 
 fn held_dir() -> Dir {
   if held.up { return .up }

@@ -85,9 +85,10 @@ fn an_awaited_std_task_in_a_let_makes_a_task_timed() {
 #[test]
 fn a_bare_std_call_cannot_wait() {
     // Only a task waits, and a task must be awaited: a call that is not
-    // awaited adds no wait, though the facts stay incomplete.
+    // awaited adds no wait, though the facts stay incomplete. The module
+    // is one ldh-std does not embed, whose calls' facts are unknown.
     facts(
-        "use std.grid\nproc p() { grid.push(none, Dir.right) }\n",
+        "use std.topdown\nproc p() { topdown.push(none, Dir.right) }\n",
         |f| {
             let p = f.callable("p").unwrap();
             assert_eq!(p.waits, Waits::Never);

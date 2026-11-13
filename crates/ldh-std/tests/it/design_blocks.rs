@@ -1,28 +1,46 @@
 //! The modules whose design part prints them whole are those blocks, byte
 //! for byte: `std/sound.ldh` is the `ldh` blocks under 05-kernel-sequencer.md
-//! ▸ The module, `std.sound`, and `std/sequencer.ldh` those under ▸ The
-//! kernel, `std.sequencer`, each joined by one blank line. Editing either
+//! ▸ The module, `std.sound`, `std/sequencer.ldh` those under ▸ The kernel,
+//! `std.sequencer`, and `std/grid.ldh` those under 05-runtime-kernels.md ▸
+//! `std.grid` ▸ The bodies, each joined by one blank line. Editing either
 //! side alone fails here, so the part and the embedded source cannot drift.
 //!
-//! The part is read with `include_str!`, at compile time, so the test does
+//! The parts are read with `include_str!`, at compile time, so the test does
 //! no I/O, as the crate's lints require.
 
 use ldh_std::Module;
 
-const PART: &str = include_str!("../../../../project/design/05-kernel-sequencer.md");
+const SEQUENCER: &str = include_str!("../../../../project/design/05-kernel-sequencer.md");
+const KERNELS: &str = include_str!("../../../../project/design/05-runtime-kernels.md");
 
-/// The `ldh` blocks between the heading `heading` and the next `## `
-/// heading, joined by one blank line.
-fn blocks_under(heading: &str) -> String {
-    let start = PART
-        .find(&format!("\n{heading}\n"))
-        .unwrap_or_else(|| panic!("the part has no heading {heading:?}"));
-    let rest = &PART[start + heading.len() + 2..];
-    let section = rest.find("\n## ").map_or(rest, |end| &rest[..end]);
+/// A Markdown heading's level, its count of leading `#`s; 0 for a line
+/// that is not a heading.
+fn level(line: &str) -> usize {
+    let hashes = line.bytes().take_while(|b| *b == b'#').count();
+    if hashes > 0 && line[hashes..].starts_with(' ') {
+        hashes
+    } else {
+        0
+    }
+}
+
+/// The `ldh` blocks of `part` under the last of `headings`, each heading
+/// found after the one before it, up to the next heading of the same level
+/// or higher, joined by one blank line.
+fn blocks_under(part: &str, headings: &[&str]) -> String {
+    let mut at = 0;
+    for heading in headings {
+        let found = part[at..]
+            .find(&format!("\n{heading}\n"))
+            .unwrap_or_else(|| panic!("the part has no heading {heading:?} after {at}"));
+        at += found + heading.len() + 2;
+    }
+    let last = level(headings.last().expect("a heading"));
     let mut blocks = Vec::new();
     let mut current: Option<String> = None;
-    for line in section.lines() {
+    for line in part[at..].lines() {
         match current.as_mut() {
+            None if (1..=last).contains(&level(line)) => break,
             None if line == "```ldh" => current = Some(String::new()),
             None => {}
             Some(_) if line == "```" => blocks.push(current.take().unwrap()),
@@ -32,7 +50,7 @@ fn blocks_under(heading: &str) -> String {
             }
         }
     }
-    assert!(!blocks.is_empty(), "no ldh block under {heading:?}");
+    assert!(!blocks.is_empty(), "no ldh block under {headings:?}");
     blocks.join("\n")
 }
 
@@ -40,7 +58,7 @@ fn blocks_under(heading: &str) -> String {
 fn std_sound_is_the_parts_module_blocks() {
     assert_eq!(
         Module::Sound.source(),
-        blocks_under("## The module, `std.sound`")
+        blocks_under(SEQUENCER, &["## The module, `std.sound`"])
     );
 }
 
@@ -48,6 +66,25 @@ fn std_sound_is_the_parts_module_blocks() {
 fn std_sequencer_is_the_parts_kernel_blocks() {
     assert_eq!(
         Module::Sequencer.source(),
-        blocks_under("## The kernel, `std.sequencer`")
+        blocks_under(SEQUENCER, &["## The kernel, `std.sequencer`"])
     );
+}
+
+#[test]
+fn std_grid_is_05s_bodies_blocks() {
+    assert_eq!(
+        Module::Grid.source(),
+        blocks_under(
+            KERNELS,
+            &["### `std.grid` (edition 1)", "#### The bodies (edition 1)"]
+        )
+    );
+}
+
+#[test]
+fn a_section_ends_at_the_next_heading_of_its_level_or_higher() {
+    let part = "\n## A\n```ldh\na\n```\n### A1\n```ldh\nb\n```\n## B\n```ldh\nc\n```\n";
+    assert_eq!(blocks_under(part, &["## A"]), "a\n\nb\n");
+    assert_eq!(blocks_under(part, &["## A", "### A1"]), "b\n");
+    assert_eq!(blocks_under(part, &["## B"]), "c\n");
 }
