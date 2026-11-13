@@ -85,24 +85,17 @@ impl<'a> Checker<'a, '_> {
             ItemKind::Use => self.use_path(item),
             ItemKind::Var | ItemKind::Const => {
                 self.owner = Owner::Top;
-                self.label = format!(
-                    "{} {name}",
-                    if item.kind == ItemKind::Var {
-                        "var"
-                    } else {
-                        "let"
-                    }
-                );
+                let keyword = if item.kind == ItemKind::Var {
+                    "var"
+                } else {
+                    "let"
+                };
+                self.label = format!("{keyword} {name}");
                 let b = item.binding().expect("a binding");
                 if let Some(n) = b.name()
                     && self.guards(n.text)
                 {
-                    let word = if item.kind == ItemKind::Var {
-                        "var"
-                    } else {
-                        "let"
-                    };
-                    let decl = format!("{word} {}", n.text);
+                    let decl = format!("{keyword} {}", n.text);
                     self.report(
                         Code::ShadowsBuiltin,
                         n.token.start,
@@ -111,11 +104,6 @@ impl<'a> Checker<'a, '_> {
                     );
                 }
                 let ty = b.ty().map(|t| self.resolve_type(t));
-                let keyword = if item.kind == ItemKind::Var {
-                    "var"
-                } else {
-                    "let"
-                };
                 self.top_let = item.kind == ItemKind::Const;
                 let v = self.initializer(keyword, b.name(), ty.as_ref(), b.init());
                 self.top_let = false;
@@ -291,6 +279,8 @@ impl<'a> Checker<'a, '_> {
         }
         if let Some(ret) = c.ret() {
             self.resolve_type(ret);
+            let place = crate::pool_param::RESULT_PLACE;
+            self.pool_written(place, name, ret.syntax().range(), ret);
         }
         if let Some(body) = c.body() {
             self.block(body);
@@ -365,6 +355,10 @@ impl<'a> Checker<'a, '_> {
     fn record_defaults(&mut self, item: &Item<'a>) {
         for f in item.record_fields() {
             let ty = f.ty().map_or(Ty::Unknown, |t| self.resolve_type(t));
+            if let (Some(t), Some(n)) = (f.ty(), f.name()) {
+                let at = (n.token.start, n.token.end());
+                self.pool_written(crate::pool_param::FIELD_PLACE, n.text, at, t);
+            }
             if let (Some(d), Some(n)) = (f.default(), f.name()) {
                 let v = self.expr_expecting(d, &ty);
                 self.check_value(&ty, &v, d, "field", n.text, f.0);
@@ -379,6 +373,10 @@ impl<'a> Checker<'a, '_> {
         self.fields_shadow_builtins(&fields);
         for f in item.fields() {
             let ty = f.ty().map_or(Ty::Unknown, |t| self.resolve_type(t));
+            if let (Some(t), Some(n)) = (f.ty(), f.name()) {
+                let at = (n.token.start, n.token.end());
+                self.pool_written(crate::pool_param::FIELD_PLACE, n.text, at, t);
+            }
             if let (Some(d), Some(n)) = (f.default(), f.name()) {
                 let v = self.expr_expecting(d, &ty);
                 self.check_value(&ty, &v, d, "field", n.text, f.0);

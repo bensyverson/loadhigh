@@ -78,6 +78,7 @@ mod number_tables;
 mod operator_rows;
 mod optional_flow;
 mod part_remedies;
+mod pool_type_place;
 mod proc_in_hole;
 mod proc_outside_bodies;
 mod protocol_pin;

@@ -6,7 +6,7 @@
 //! elaborator judges it (review rv59 S1).
 
 use ldh_diag::Code;
-use ldh_syntax::ast::{Expr, Name};
+use ldh_syntax::ast::{Expr, Name, TypeRef, TypeShape};
 
 use crate::check::Checker;
 use crate::symbols::Symbols;
@@ -31,6 +31,25 @@ impl Symbols<'_> {
 /// the body already reaches the pool, by its name or its parameter.
 pub(crate) fn local_pool_remedy(name: &str) -> String {
     format!("name the pool itself where {name} is used: a pool is passed, never kept")
+}
+
+/// D-POOL-TYPE-PLACE's place word for an actor's, a scene's or a record's
+/// field, which both checkers give.
+pub(crate) const FIELD_PLACE: &str = "field";
+/// D-POOL-TYPE-PLACE's place word for a callable's result, named as a
+/// returned value's place is (`return of f`).
+pub(crate) const RESULT_PLACE: &str = "return of";
+
+/// The kind or protocol a written `pool PATH` names, as written (`Rock`,
+/// `foes.Foe`); None for any other written type. Written as a field, a
+/// record member or a result, a pool is D-POOL-TYPE-PLACE whatever its path
+/// names, so both checkers judge the shape, not the resolved type.
+pub(crate) fn written_pool(t: TypeRef<'_>) -> Option<String> {
+    let TypeShape::Pool { path } = t.shape() else {
+        return None;
+    };
+    let words: Vec<&str> = path.iter().map(|w| w.text).collect();
+    Some(words.join("."))
 }
 
 /// Whether `t` is a pool's type: the live actors of a kind or protocol,
@@ -61,6 +80,26 @@ impl<'a> Checker<'a, '_> {
         } else {
             d.with_remedy(local_pool_remedy(b.text))
         };
+        self.out.diags.push(d);
+    }
+
+    /// D-POOL-TYPE-PLACE where written type `t` of `place` `name` (a field,
+    /// at the field's name, or a result, at `t`, from `start` to `end`) is
+    /// a pool: a pool can be a parameter's type only (03 ▸ Pool
+    /// parameters). Out of line: items.rs's loops call it once a field.
+    #[inline(never)]
+    pub(crate) fn pool_written(
+        &mut self,
+        place: &str,
+        name: &str,
+        (start, end): (usize, usize),
+        t: TypeRef<'a>,
+    ) {
+        let Some(kind) = written_pool(t) else {
+            return;
+        };
+        let args = [("place", place), ("name", name), ("kind", kind.as_str())];
+        let d = self.diagnostic(Code::PoolTypePlace, start, end, &args);
         self.out.diags.push(d);
     }
 

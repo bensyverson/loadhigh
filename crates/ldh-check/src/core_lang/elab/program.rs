@@ -114,7 +114,8 @@ impl<'a> Elab<'a, '_> {
     ) -> Result<(), Reported> {
         self.enter_item(file, item);
         let name = item.name.map_or("", |n| n.text);
-        match &item.body {
+        let pool_placed = self.pool_places(item);
+        let done = match &item.body {
             ItemBody::Callable { params, body, .. } => {
                 self.callable(item, name, params, body.as_ref(), prog)
             }
@@ -198,7 +199,8 @@ impl<'a> Elab<'a, '_> {
                 failed.map_or(Ok(()), Err)
             }
             ItemBody::Other => Ok(()),
-        }
+        };
+        pool_placed.map_or(done, Err)
     }
 
     /// Starts a body whose resolver slots are counted under (file, `start`):
@@ -359,6 +361,9 @@ impl<'a> Elab<'a, '_> {
                 return Err(self.defect(item.origin, format!("a global with no type: {name}")));
             }
         };
+        if let Some(why) = item.name.and_then(|n| self.pool_global(word, n, &ty)) {
+            return Err(why);
+        }
         let saved = self
             .text(item.origin)
             .split_whitespace()

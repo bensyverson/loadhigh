@@ -200,4 +200,67 @@ impl<'a> Elab<'a, '_> {
             .with_remedy(crate::pool_param::local_pool_remedy(name));
         Some(self.report(d))
     }
+
+    /// D-POOL-TYPE-PLACE at each place of `item` written with a pool type:
+    /// an actor's, a scene's or a record's field, at its name, and a
+    /// callable's result, at the written type (03 ▸ Pool parameters), as
+    /// today's checker says them (pool_param.rs ▸ pool_written). The last
+    /// one reported; None where there is none.
+    #[inline(never)]
+    pub(super) fn pool_places(&mut self, item: &super::super::stmt::Item<'a>) -> Option<Reported> {
+        use super::super::stmt::ItemBody;
+        use crate::pool_param::{FIELD_PLACE, RESULT_PLACE, written_pool};
+        let mut places = Vec::new();
+        match &item.body {
+            ItemBody::Callable { ret: Some(t), .. } => {
+                let (start, end) = t.syntax().range();
+                let span = ldh_ir::ast::Span {
+                    start: start as u32,
+                    end: end as u32,
+                };
+                let name = item.name.map_or("", |n| n.text);
+                places.push((RESULT_PLACE, name, span, *t));
+            }
+            ItemBody::Owner { fields, .. } | ItemBody::Record { fields } => {
+                for f in fields {
+                    if let (Some(n), Some(t)) = (f.name, f.ty) {
+                        places.push((FIELD_PLACE, n.text, n.span, t));
+                    }
+                }
+            }
+            _ => {}
+        }
+        let mut refused = None;
+        for (place, name, span, t) in places {
+            let Some(kind) = written_pool(t) else {
+                continue;
+            };
+            let at = self.token_origin(span);
+            let args = [("place", place), ("name", name), ("kind", kind.as_str())];
+            let d = self.catalog(ldh_diag::Code::PoolTypePlace, at, &args);
+            refused = Some(self.report(d));
+        }
+        refused
+    }
+
+    /// D-POOL-TYPE-PLACE at top-level `word` (`var`, `let`) `name` whose
+    /// type `ty`, written or inferred, is a pool, as today's checker says it
+    /// (pool_param.rs ▸ pool_local). None for any other type.
+    #[inline(never)]
+    pub(super) fn pool_global(
+        &mut self,
+        word: &str,
+        name: super::super::tree::Ident<'a>,
+        ty: &Type,
+    ) -> Option<Reported> {
+        let kind = self.decls.name(&pool_member(ty)?);
+        let at = self.token_origin(name.span);
+        let args = [
+            ("place", word),
+            ("name", name.text),
+            ("kind", kind.as_str()),
+        ];
+        let d = self.catalog(ldh_diag::Code::PoolTypePlace, at, &args);
+        Some(self.report(d))
+    }
 }
