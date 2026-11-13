@@ -223,3 +223,7 @@ Symbols gives `tiles` and `animtiles` declarations one `Def`, so counting a prog
 ## 2026-11-13 — In shadow mode the program probe takes today's error for the elaborator's when they are identical
 
 `core_lang::debug::elaborated` (elab/debug_program.rs) under `core-typing` reads today's checker as clean when every error it gave is also one the elaborator gave, byte for byte, since shadow mode merges the elaborator's judge diagnostics into today's list. A non-judge code both checkers word the same (leaf `Qkj0AH`'s D-UNKNOWN-NAME for `record R { e: Foo }`) therefore makes `old_clean` true there, and the elaborator's gaps become defects that the default build never shows: a test green in `cargo test` fails only in the shadow run. Run a new elaborator refusal's tests under `--features ldh-check/core-typing` too.
+
+## 2026-11-13 — Shadow mode's count needs `--no-fail-fast`
+
+`cargo test --workspace --features ldh-check/core-typing` stops at the first crate with a failing test, so it shows ldh-check's one known difference and never runs ldh-interp, where the second lives (three agents, thirty-eighth session). Count differences with `cargo test --workspace --no-fail-fast --features ldh-check/core-typing` and grep `FAILED` and `has overflowed`; on 2026-11-13 at `df39c0e` that gave exactly 2 (rv30_probes in ldh-check, rv35 in ldh-interp).

@@ -891,3 +891,7 @@ Ben ruled the ballot [2026-11-13-open-questions-round.md](2026-11-13-open-questi
 15. **Question 415 (a):** a ring's `pop` inside an expression is D-PROC-IN-EXPRESSION. As built.
 16. **Question 361 (a):** D-MATCH-NOT-EXHAUSTIVE's fix is built, after the cut-over.
 17. **New (a):** `ldh run --rand-seed 0` and `oracle --rand-seed 0` are refused as a usage error, as a source `seed 0` is, when those verbs are built (found by agent seed0, leaf `CcvjYn`).
+
+## Seventy-fourth round: a pool's count (2026-11-13, thirty-eighth session)
+
+1. **`pool.count` is a `u8`**, the pool's live members (a pool holds at most the object table's 40): agent fix61's choice when it elaborated `into.count` (03 Revision 130, review rv61 S1), which no part had typed. Ben: "u8 is fine for pool.count". Today's checker types it Unknown until the cut-over.
