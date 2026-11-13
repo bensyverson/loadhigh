@@ -30,9 +30,18 @@ fn number(t: &Ty) -> bool {
 }
 
 /// Whether `a == b` has no row: two types, neither left to another rule.
+/// A union beside anything is union_eq.rs's, and two tile kinds, frames or
+/// animations of two assets are binary.rs ▸ compared_operands' (naming
+/// both assets); a tile kind or frame beside any other type is this rule's
+/// (review rv62 F3: it was left to compared_operands, which never judged
+/// it).
 fn unequal(a: &Ty, b: &Ty) -> bool {
-    let elsewhere = |t: &Ty| matches!(t, Ty::Union(_) | Ty::Frame(_) | Ty::Anim(_) | Ty::Tile(_));
-    if a == b || elsewhere(a) || elsewhere(b) {
+    let union = |t: &Ty| matches!(t, Ty::Union(_));
+    let two_assets = matches!(
+        (a, b),
+        (Ty::Tile(_), Ty::Tile(_)) | (Ty::Frame(_), Ty::Frame(_)) | (Ty::Anim(_), Ty::Anim(_))
+    );
+    if a == b || union(a) || union(b) || two_assets {
         return false;
     }
     !(a.is_actor_ref() && b.is_actor_ref()) && !(map_handle(a) && map_handle(b))

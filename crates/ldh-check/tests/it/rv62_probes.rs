@@ -47,7 +47,6 @@ const SOUND_USED: &str = "use std.sound\nvar k: u8 = sound.P1\n";
 /// types are resolved against the program's symbols, not the file's own
 /// view (use_scope.rs reaches only the resolver).
 #[test]
-#[ignore = "rv62 F1: the elaborator accepts sound.Env as a type in a file without use std.sound"]
 fn rv62_f1_module_type_without_use_is_refused_by_both() {
     for b in [
         "var e: sound.Env\n",
@@ -75,7 +74,6 @@ fn rv62_f1_module_type_without_use_is_refused_by_both() {
 /// F1, the brought form: `use std.sound { Env }` in a.ldh; b.ldh's `Env`
 /// as a type.
 #[test]
-#[ignore = "rv62 F1: the elaborator accepts a brought Env as a type in a file without its use"]
 fn rv62_f1_brought_type_without_use_is_refused_by_both() {
     let files = [
         ("a.ldh", "use std.sound { Env }\nvar e: Env\n"),
@@ -101,7 +99,6 @@ const SETS: &str = "tiles forest (grass, tree)\ntiles cave (rock, mud)\n";
 /// rejects a kind from another tileset in a map's legend". Before 0098448
 /// the legend decided, so this map was a cave.Map.
 #[test]
-#[ignore = "rv62 F2: a legend kind of another tileset than the map's tiles option is accepted"]
 fn rv62_f2_legend_kind_of_another_tileset_is_refused() {
     let src = format!(
         "{SETS}map lv cell 8 ram tiles forest legend {{ '.': rock }} \"\"\"\n.\n\"\"\"\nproc walk(m: forest.Map) {{ }}\nproc p() {{\n  walk(lv)\n}}\n"
@@ -113,7 +110,6 @@ fn rv62_f2_legend_kind_of_another_tileset_is_refused() {
 
 /// F2, the kind no tileset declares: `'.': lava` is no tile kind at all.
 #[test]
-#[ignore = "rv62 F2: a legend kind no tileset declares is accepted"]
 fn rv62_f2_legend_kind_of_no_tileset_is_refused() {
     let src =
         format!("{SETS}map lv cell 8 ram tiles forest legend {{ '.': lava }} \"\"\"\n.\n\"\"\"\n");
@@ -126,7 +122,6 @@ fn rv62_f2_legend_kind_of_no_tileset_is_refused() {
 /// compared_operands (operator_rows.rs ▸ unequal's `elsewhere`), which
 /// judges only two of one kind; the elaborator refuses each.
 #[test]
-#[ignore = "rv62 F3: today's checker accepts forest.grass == 0, != lv, == hero.a; the elaborator refuses"]
 fn rv62_f3_tile_compared_with_another_type_agrees() {
     let map = "map lv cell 8 ram tiles forest legend { '.': grass } \"\"\"\n.\n\"\"\"\nsprite hero 8x8 (a)\n";
     let mut differ = Vec::new();
@@ -149,7 +144,6 @@ fn rv62_f3_tile_compared_with_another_type_agrees() {
 /// F4: `sav`'s path keeps its escapes undecoded: `"dir\\one.sav"` is the
 /// path `dir\one.sav`, but token_string only trims the quotes.
 #[test]
-#[ignore = "rv62 F4: sav's path keeps its backslash escapes undecoded"]
 fn rv62_f4_sav_path_decodes_escapes() {
     let t =
         super::core_elab_stmts::typed("test T \"t\" {\n  sav \"dir\\\\one.sav\"\n  power_cycle\n}");
@@ -159,7 +153,6 @@ fn rv62_f4_sav_path_decodes_escapes() {
 
 /// F4: a path ending in an escaped quote loses it.
 #[test]
-#[ignore = "rv62 F4: sav's path drops an escaped closing quote"]
 fn rv62_f4_sav_path_keeps_an_escaped_quote() {
     let t = super::core_elab_stmts::typed("test T \"t\" {\n  sav \"a\\\"\"\n  power_cycle\n}");
     assert!(t.contains("sav \"a\\\"\""), "{t}");
@@ -169,7 +162,6 @@ fn rv62_f4_sav_path_keeps_an_escaped_quote() {
 /// leading comment and its `game` manifest, where the corpus writes its
 /// `use` lines after both.
 #[test]
-#[ignore = "rv62 S1: the missing-use fix lands above the file's header comment and game manifest"]
 fn rv62_s1_missing_use_fix_lands_after_the_header() {
     let b = "// the header\ngame G { target: dmg, edition: 1 }\n\nvar q: u8 = sound.P2\n";
     let parses = parses(&[("a.ldh", SOUND_USED), ("b.ldh", b)]);
@@ -181,7 +173,6 @@ fn rv62_s1_missing_use_fix_lands_after_the_header() {
 /// SUSPECTED S2: each naming of the missing module carries the same
 /// insertion, so applying a file's fixes together writes the `use` twice.
 #[test]
-#[ignore = "rv62 S2: two namings of a missing module give two identical use insertions"]
 fn rv62_s2_one_insertion_per_missing_use() {
     let b = "proc q() {\n  let x = sound.P2\n  let y = sound.P1\n}\n";
     let parses = parses(&[("a.ldh", SOUND_USED), ("b.ldh", b)]);
@@ -194,7 +185,6 @@ fn rv62_s2_one_insertion_per_missing_use() {
 /// reads no seed) and is an elaborator defect, not a diagnostic, though
 /// part 12 Revision 31 makes the seed a u16 literal.
 #[test]
-#[ignore = "rv62 S3: seed 70000 is accepted by today's checker"]
 fn rv62_s3_seed_past_a_u16_is_refused() {
     let files = [("t.ldh", "test T \"t\" {\n  seed 70000\n  tick 1\n}\n")];
     assert!(!today(&files).is_empty());

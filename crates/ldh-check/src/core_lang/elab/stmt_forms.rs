@@ -207,7 +207,7 @@ impl<'a> Elab<'a, '_> {
                 Some(0) => Err(self.test_seed_zero(node)),
                 Some(n) => match u16::try_from(n) {
                     Ok(n) => Ok(TestStmt::Seed(n)),
-                    Err(_) => Err(self.elsewhere(at, "a seed past a u16")),
+                    Err(_) => Err(self.seed_past_u16(node, at)),
                 },
                 None => Err(parser()),
             },
@@ -233,6 +233,18 @@ impl<'a> Elab<'a, '_> {
         });
         let span = self.span(at.file.0, at.span);
         self.report(crate::test_seed_zero::diagnostic(span))
+    }
+}
+
+impl<'a> Elab<'a, '_> {
+    /// D-LITERAL-RANGE at `node`'s seed, past a `u16`, as today's checker
+    /// words it (test_seeds.rs; review rv62 S3).
+    fn seed_past_u16(&mut self, node: Node<'a>, at: ldh_ir::ast::Origin) -> Reported {
+        let parse = &self.files[at.file.0 as usize];
+        match crate::test_seeds::seed_past_u16(parse, node) {
+            Some(d) => self.report(d),
+            None => self.defect(at, "a seed past a u16 with no diagnostic".to_owned()),
+        }
     }
 }
 
@@ -269,9 +281,47 @@ fn token_of<'a>(node: Node<'a>, kind: TokenKind) -> Option<&'a str> {
         .map(|t| t.text(node.source))
 }
 
-/// The node's own string token's text, unquoted.
+/// The node's own string token's value: its quotes taken off and its
+/// escapes read (review rv62 F4: `"dir\\one.sav"` is the path `dir\one.sav`,
+/// and `"a\""` ends in a quote).
 fn token_string(node: Node<'_>) -> String {
-    token_of(node, TokenKind::String)
-        .map(|t| t.trim_matches('"').to_owned())
-        .unwrap_or_default()
+    let text = token_of(node, TokenKind::String).unwrap_or_default();
+    let inner = text.strip_prefix('"').unwrap_or(text);
+    decoded(inner.strip_suffix('"').unwrap_or(inner))
+}
+
+/// `s` with the escapes the lexer accepts read (`\" \\ \n \{ \} \u{hex}`);
+/// `\g{name}`, a glyph, has no character of its own and stays as written.
+fn decoded(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find('\\') {
+        out.push_str(&rest[..i]);
+        let after = &rest[i + 1..];
+        let mut chars = after.chars();
+        let (value, len) = match chars.next() {
+            Some(c @ ('"' | '\\' | '{' | '}')) => (Some(c), 1),
+            Some('n') => (Some('\n'), 1),
+            Some('u') => match after[1..].strip_prefix('{').and_then(|h| h.split_once('}')) {
+                Some((hex, _)) => (
+                    u32::from_str_radix(hex, 16).ok().and_then(char::from_u32),
+                    hex.len() + 3,
+                ),
+                None => (None, 0),
+            },
+            _ => (None, 0),
+        };
+        match value {
+            Some(c) => {
+                out.push(c);
+                rest = &after[len..];
+            }
+            None => {
+                out.push('\\');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }

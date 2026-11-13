@@ -228,15 +228,14 @@ impl<'a> Elab<'a, '_> {
 
     /// Written type `t` as ldh-ir's (check.rs ▸ resolve_type, whose rules
     /// symbols.rs holds): D-UNKNOWN-NAME for a name no type has,
-    /// D-OPTIONAL-VALUE for `T?` on a value type.
+    /// D-OPTIONAL-VALUE for `T?` on a value type. Resolved against the
+    /// file's own `use` lines (decl_types.rs).
     pub(super) fn written_type(&mut self, t: TypeRef<'a>, at: Origin) -> Result<Type, Reported> {
-        let ty = match self.decls.syms.resolve_type(t) {
-            Ok(crate::ty::Ty::Unknown) => self.decls.syms.typed_index(t),
+        let ty = match self.syms_here().resolve_type(t) {
+            Ok(crate::ty::Ty::Unknown) => self.syms_here().typed_index(t),
             Ok(ty) => Some(ty),
             Err(TypeError::Unknown { name, start, end }) => {
-                let at = span_at(at, start, end);
-                let d = self.catalog_also(Code::UnknownName, at, &[("name", name)]);
-                return Err(self.report(d));
+                return Err(self.unknown_type(name, span_at(at, start, end)));
             }
             Err(TypeError::OptionalValue { text, start, end }) => {
                 let d = self.catalog(
@@ -271,7 +270,7 @@ fn retarget(v: Val, origin: Origin) -> Val {
     }
 }
 
-fn span_at(o: Origin, start: usize, end: usize) -> Origin {
+pub(super) fn span_at(o: Origin, start: usize, end: usize) -> Origin {
     Origin {
         span: Span {
             start: start as u32,

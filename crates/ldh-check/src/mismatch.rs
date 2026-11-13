@@ -365,7 +365,7 @@ fn components_remedy(e: Expr<'_>) -> String {
 }
 
 /// Whether `e` is the literal `none`.
-fn is_none(e: Expr<'_>) -> bool {
+pub(crate) fn is_none(e: Expr<'_>) -> bool {
     matches!(e, Expr::Literal(l) if l.kind() == ldh_syntax::ast::LitKind::None)
 }
 

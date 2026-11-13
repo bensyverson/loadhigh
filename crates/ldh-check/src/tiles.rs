@@ -129,7 +129,7 @@ fn tiles_option<'a>(item: &ldh_syntax::ast::Item<'a>) -> Option<&'a str> {
 }
 
 /// The name map `item`'s `tiles NAME` option writes, with its token.
-fn tiles_option_name<'a>(item: &ldh_syntax::ast::Item<'a>) -> Option<Name<'a>> {
+pub(crate) fn tiles_option_name<'a>(item: &ldh_syntax::ast::Item<'a>) -> Option<Name<'a>> {
     Node::new(item.syntax(), item.source_text())
         .children()
         .filter(|c| c.kind() == NodeKind::MapOpt)
@@ -192,10 +192,13 @@ fn legend_kinds<'a>(item: &'a ldh_syntax::SyntaxNode, source: &'a str) -> Vec<&'
 
 impl<'a> Checker<'a, '_> {
     /// Map `item`'s `tiles NAME` option, where it names no tileset
-    /// ([`tiles_option_unknown`]).
+    /// ([`tiles_option_unknown`]), and its legend's kinds that are not its
+    /// tileset's (legend_kinds.rs).
     pub(crate) fn map_tiles_option(&mut self, item: &ldh_syntax::ast::Item<'a>) {
         let d = tiles_option_unknown(self.syms, self.parse, item);
         self.out.diags.extend(d);
+        let legend = crate::legend_kinds::legend_unknown(self.syms, self.parse, item);
+        self.out.diags.extend(legend);
     }
 
     /// `ts.wall`: a kind of tileset `set`, declared in any file, typed

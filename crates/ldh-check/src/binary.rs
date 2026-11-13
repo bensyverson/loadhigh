@@ -170,6 +170,9 @@ impl<'a> Checker<'a, '_> {
             None => Ty::Unknown,
         };
         self.complement_partners(b, &mut l, &mut r);
+        if self.none_operand(b, &l, &r) {
+            return Ty::Unknown;
+        }
         let Some(op) = b.op() else {
             return Ty::Unknown;
         };

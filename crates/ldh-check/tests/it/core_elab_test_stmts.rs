@@ -22,13 +22,18 @@ fn a_seed_as_wide_as_a_u16_is_typed() {
 
 #[test]
 fn a_seed_past_a_u16_is_no_typed_ast() {
-    // The game's rng state is 16 bits (04 ▸ 6, `rng … seeded` the same);
-    // today's checker reads no seed, so this is a difference, not a judge's.
+    // The game's rng state is 16 bits (04 ▸ 6, `rng … seeded` the same):
+    // D-LITERAL-RANGE in both checkers since review rv62 S3, where it was
+    // a defect while today's checker read no seed (test_seeds.rs).
     let p = probe("test T \"t\" {\n  seed 65536\n}");
     assert!(p.program.is_none(), "{p:?}");
-    assert!(
-        p.defects.iter().any(|d| d.contains("a seed past a u16")),
-        "{p:?}"
+    assert!(p.defects.is_empty(), "{p:?}");
+    assert_eq!(
+        p.diags,
+        [
+            "D-LITERAL-RANGE [65536] 65536 does not fit u16 (max 65535) in seed \
+          | write a seed from 1 to 65535"
+        ]
     );
 }
 

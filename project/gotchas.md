@@ -219,3 +219,7 @@ D-EXCLUSIVITY's half against a callee's own writes lives only in the effect pass
 ## 2026-11-13 — An `animtiles` is `Def::Asset(AssetKind::Tiles)`
 
 Symbols gives `tiles` and `animtiles` declarations one `Def`, so counting a program's tilesets by `Def::Asset(AssetKind::Tiles)` counts every `animtiles` too: leaf `s47p8g` read spikes/s4/scroller.ldh (one tileset, one `animtiles`) as a program of two tilesets and refused its bare `map` handle. `Symbols::tilesets` lists the `tiles` declarations alone, in declaration order.
+
+## 2026-11-13 — In shadow mode the program probe takes today's error for the elaborator's when they are identical
+
+`core_lang::debug::elaborated` (elab/debug_program.rs) under `core-typing` reads today's checker as clean when every error it gave is also one the elaborator gave, byte for byte, since shadow mode merges the elaborator's judge diagnostics into today's list. A non-judge code both checkers word the same (leaf `Qkj0AH`'s D-UNKNOWN-NAME for `record R { e: Foo }`) therefore makes `old_clean` true there, and the elaborator's gaps become defects that the default build never shows: a test green in `cargo test` fails only in the shadow run. Run a new elaborator refusal's tests under `--features ldh-check/core-typing` too.

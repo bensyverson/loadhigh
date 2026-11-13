@@ -63,16 +63,21 @@ impl<'a> Decls<'a, '_> {
 }
 
 impl<'a> Elab<'a, '_> {
-    /// D-UNKNOWN-NAME for each map whose `tiles NAME` names no tileset, as
-    /// today's checker reports it (tiles.rs ▸ tiles_option_unknown).
+    /// D-UNKNOWN-NAME for each map whose `tiles NAME` names no tileset, and
+    /// for each legend kind that is not its map's tileset's, as today's
+    /// checker reports them (tiles.rs ▸ tiles_option_unknown,
+    /// legend_kinds.rs).
     pub(super) fn map_tiles_options(&mut self) {
         let syms = self.decls.syms;
         for parse in self.files {
             for item in parse.file().items() {
-                if item.kind == ldh_syntax::ast::ItemKind::Map
-                    && !syms.refused(&item)
-                    && let Some(d) = crate::tiles::tiles_option_unknown(syms, parse, &item)
-                {
+                if item.kind != ldh_syntax::ast::ItemKind::Map || syms.refused(&item) {
+                    continue;
+                }
+                if let Some(d) = crate::tiles::tiles_option_unknown(syms, parse, &item) {
+                    self.report(d);
+                }
+                for d in crate::legend_kinds::legend_unknown(syms, parse, &item) {
                     self.report(d);
                 }
             }

@@ -869,3 +869,25 @@ Asked by the integrator from leaf `KVxl2Z` (inference), whose literal payloads m
 ## Seventy-second round: undesigned std modules wait (2026-11-13, thirty-eighth session)
 
 1. **Programs that use std modules with no designed bodies are out of the typed-AST corpus criterion until those modules are designed**: `std.topdown`, `std.battle`, `std.blocks` and `std.ui` have only signatures or sketches in 05, so blocks.ldh, round3-blocks.ldh and topdown.ldh stay in `core_elab_corpus.rs`'s KNOWN list and no longer hold leaf `Gq9lnJ` open; designing those bodies is parked in project/backlog.md. shmup.ldh stays in the criterion (std.shmup is designed and waits on build leaf `y10gH7`), and so does Fonts (convergence). The cut-over (`kVipam`) never depended on these. Ben chose the recommended option ("Let's do option 2 so we're unblocked").
+
+## Seventy-third round: the open questions before the interpreter port (2026-11-13, thirty-eighth session)
+
+Ben ruled the ballot [2026-11-13-open-questions-round.md](2026-11-13-open-questions-round.md) "all as recommended"; each item's options and grounds are there. Questions 335, 360, 363, 391 and 402 were found already settled (that doc ▸ Already settled, stale or held) and only close; 131 and 132 stay held.
+
+1. **Question 352 (a):** a proc called as a whole right-hand side (`v = fire()`) that stops its caller stops the trail at that statement; its `finally` bodies run there and the assignment is not made. As built.
+2. **Question 353 (a):** an `every N` timer whose firing a freeze delayed keeps its phase (it reloads when it comes due). As built.
+3. **Question 325 (a):** an actor spawned by a scene's field default after a `goto` goes live at the next tick's phase 5. As built; 04 gains the sentence.
+4. **Question 414 (b):** a spawn on a full pool evaluates neither its defaults nor its arguments; they are evaluated only when a slot is free, defaults first (Fifty-fifth round 3). The reverse of the question's own recommendation, which broke that order; the interpreter (lifecycle.rs ▸ spawn_in) and the checker already do (b).
+5. **Question 413 (b):** a proc call may be the whole of a field's default and may not be a top-level `var`'s initializer. As built.
+6. **Question 392 (a):** `kill` of an optional reference (`kill bs[0]`, `kill c` with `c: Ball?`) is D-OPTIONAL-UNCHECKED until narrowed. Changes today's checker (accepts it) and the elaborator (a defect today).
+7. **Question 425 (a):** a local may not hold a ring's `T?` unnarrowed; `let … else` narrows it, as 03:40 says. Changes both checkers, which allow it, and the 03:41 and part 12 text that assumes otherwise.
+8. **Question 350 (b):** a proc's `suspend others` that would have to wait to issue is a run-time debug check, not a typed Unsupported. Changes the interpreter.
+9. **Question 324 (a), later (c):** the per-tick step budget stays 4,194,304; it becomes a run option when `ldh run` is built.
+10. **Question 323 (b):** a trace path names the group when a kind has both a pool and a single slot, at ldh-ir's next trace-format change.
+11. **Question 399 (a):** the overflow check covers `fx` and `px`. Changes ldh-tables and the interpreter.
+12. **Question 400 (a):** unary `-` and `/` at a signed minimum are checked; the provisional mark goes. As built.
+13. **Question 419 (b):** every union stays refused under `==`, payloads or not; write an enum. As built.
+14. **Question 334 (a), later (b):** D-EVENT-CYCLE keeps today's reading of a waiting `for` or `repeat n` until the backend sizes its stack.
+15. **Question 415 (a):** a ring's `pop` inside an expression is D-PROC-IN-EXPRESSION. As built.
+16. **Question 361 (a):** D-MATCH-NOT-EXHAUSTIVE's fix is built, after the cut-over.
+17. **New (a):** `ldh run --rand-seed 0` and `oracle --rand-seed 0` are refused as a usage error, as a source `seed 0` is, when those verbs are built (found by agent seed0, leaf `CcvjYn`).

@@ -58,12 +58,71 @@ impl Checker<'_, '_> {
 }
 
 /// `d`, D-UNKNOWN-NAME in `parse`'s file for a name `line` (a `use`)
-/// declares: that `use` as its remedy, and as its fix, inserted at the
-/// file's start (rulings ▸ Seventieth round 1). Both checkers attach it.
+/// declares: that `use` as its remedy, and as its fix, inserted where the
+/// file's `use` lines stand (rulings ▸ Seventieth round 1;
+/// [`use_insertion`]). Both checkers attach it; a file's second naming of
+/// the name keeps the remedy and loses the fix ([`one_fix_per_use`]).
 pub(crate) fn missing_use_fix(d: Diagnostic, parse: &ldh_syntax::Parse, line: &str) -> Diagnostic {
     let d = d.with_remedy(crate::use_scope::missing_use_remedy(line));
-    d.with_fix(parse.span(0, 0), "", format!("{line}\n"))
+    let (at, text) = use_insertion(parse, line);
+    d.with_fix(parse.span(at, at), "", text)
         .expect("D-UNKNOWN-NAME is fixable where a use declares the name")
+}
+
+/// Where a `use` line goes in `parse`'s file, and the text inserted there
+/// (review rv62 S1: it went at byte 0, above a header comment and the
+/// `game` manifest, where the corpus writes its `use` lines after both).
+/// After the file's last `use`; else after its `game` manifest, set apart
+/// by a blank line; else above its first declaration and the comment lines
+/// touching it, which are that declaration's, below any header set apart.
+fn use_insertion(parse: &ldh_syntax::Parse, line: &str) -> (usize, String) {
+    use ldh_syntax::ast::ItemKind;
+    let source = parse.source();
+    let items: Vec<_> = parse.file().items().collect();
+    let range = |i: &ldh_syntax::ast::Item<'_>| {
+        ldh_syntax::ast::Node::new(i.syntax(), i.source_text()).range()
+    };
+    let anchor = |kind| items.iter().rev().find(|i| i.kind == kind);
+    let after = |end: usize| {
+        source[end..]
+            .find('\n')
+            .map_or(source.len(), |n| end + n + 1)
+    };
+    let at_end = |at: usize| at == source.len() && !source.ends_with('\n');
+    if let Some(u) = anchor(ItemKind::Use) {
+        let at = after(range(u).1);
+        let lead = if at_end(at) { "\n" } else { "" };
+        return (at, format!("{lead}{line}\n"));
+    }
+    if let Some(g) = anchor(ItemKind::Game) {
+        let at = after(range(g).1);
+        let lead = if at_end(at) { "\n\n" } else { "\n" };
+        return (at, format!("{lead}{line}\n"));
+    }
+    let first = items.first().map_or(source.len(), |i| range(i).0);
+    let mut at = source[..first].rfind('\n').map_or(0, |n| n + 1);
+    while at > 0 {
+        let above = source[..at - 1].rfind('\n').map_or(0, |n| n + 1);
+        if !source[above..at].trim_start().starts_with("//") {
+            break;
+        }
+        at = above;
+    }
+    (at, format!("{line}\n"))
+}
+
+/// `diags` with each `use` insertion kept on the first diagnostic of its
+/// file that carries it (review rv62 S2: two namings of a module gave two
+/// identical fixes, so applying a file's fixes together wrote the `use`
+/// twice). The remedy stays on every one.
+pub(crate) fn one_fix_per_use(diags: &mut [Diagnostic]) {
+    let mut seen = std::collections::HashSet::new();
+    for d in diags.iter_mut().filter(|d| d.code == Code::UnknownName) {
+        d.fixes.retain(|f| {
+            !f.replacement.trim_start().starts_with("use ")
+                || seen.insert((f.span.file.clone(), f.span.start, f.replacement.clone()))
+        });
+    }
 }
 
 /// D-UNKNOWN-NAME's remedy for `.member` where a value of `ty`, a known

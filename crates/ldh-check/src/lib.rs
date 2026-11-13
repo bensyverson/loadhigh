@@ -62,6 +62,7 @@ mod implicit;
 mod imports;
 mod items;
 mod kill_self;
+mod legend_kinds;
 mod literal_compared;
 mod literal_fit;
 mod literal_locals;
@@ -79,6 +80,7 @@ mod narrowing;
 mod nearest;
 pub mod nfc;
 mod no_result;
+mod none_operand;
 mod one_type_args;
 mod operand_ifs;
 mod operator_rows;
@@ -111,6 +113,7 @@ mod table;
 mod table_types;
 mod task_copy;
 mod test_seed_zero;
+mod test_seeds;
 mod test_set;
 mod tile_handles;
 mod tiles;
@@ -188,6 +191,7 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     out.extend(optional_flow::check(program));
     out.extend(every_zero::check(program.files));
     out.extend(loop_exits::check(program.files));
+    out.extend(test_seeds::check(program.files));
     out
 }
 
@@ -262,6 +266,7 @@ fn finish(program: CheckedProgram<'_>, diagnostics: Vec<Diagnostic>) -> Checked<
         (&a.primary.file, a.primary.start).cmp(&(&b.primary.file, b.primary.start))
     });
     diagnostics.dedup();
+    nearest::one_fix_per_use(&mut diagnostics);
     Checked {
         program,
         diagnostics,

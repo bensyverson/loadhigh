@@ -167,6 +167,12 @@ impl<'a> Elab<'a, '_> {
                 ("expr", text),
             ],
         );
+        // `none` beside `&&` or `||`: no `as` makes it a `bool`, so 08's
+        // "convert it (as)" is not the remedy (none_operand.rs, as today's
+        // checker words it).
+        if *got == Work::NoneLit && crate::none_operand::logic_operand(&site.place) {
+            return self.report(d.with_remedy(crate::none_operand::NONE_IN_LOGIC));
+        }
         let d = match repair {
             Repair::Convert => d,
             Repair::WriteValue => d.with_remedy(format!(

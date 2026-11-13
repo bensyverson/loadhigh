@@ -47,6 +47,7 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, today: Today<'_>
     elab.core = Some(&core);
     elab.param_writes = crate::exclusivity::program_writes(symbols, files);
     elab.lent_written = today.effects.lent_written.clone();
+    elab.per_file_symbols();
     elab.map_tiles_options();
     elab.type_untyped_globals(&core);
     elab.infer_events();
@@ -54,9 +55,6 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, today: Today<'_>
     let (mut prog, mut gaps) =
         super::program_decls::skeleton(&decls, &core, &elab.events, &elab.untyped_events);
     gaps.extend(super::program_facts::fill(files, &decls, &mut prog));
-    for (origin, what) in gaps {
-        elab.gap(origin, what);
-    }
     let mut failed = !resolved.drift.is_empty();
     // A callable declared again is D-MEMBER-TWICE, today's checker's, and
     // the symbols hold the first's signature, so the second's body is
@@ -71,6 +69,13 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, today: Today<'_>
                 continue;
             }
             failed |= elab.item(fi as u32, item, &mut prog).is_err();
+        }
+    }
+    // After the items: a field with no type in a declaration whose written
+    // type D-UNKNOWN-NAME refused is that refusal, no gap (decl_types.rs).
+    for (origin, what) in gaps {
+        if !elab.unknown_types_at.contains(&origin) {
+            elab.gap(origin, what);
         }
     }
     failed |= !super::std_merge::merge(files, &decls, &mut elab, &mut prog);
@@ -113,6 +118,7 @@ impl<'a> Elab<'a, '_> {
         prog: &mut Program,
     ) -> Result<(), Reported> {
         self.enter_item(file, item);
+        self.declared_types(item)?;
         let name = item.name.map_or("", |n| n.text);
         let pool_placed = self.pool_places(item);
         let done = match &item.body {
