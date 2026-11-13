@@ -6,7 +6,8 @@
 //! Judged (optional_judge.rs): an access through a local or parameter of an
 //! optional reference type, a `var` included, and through a field or a
 //! top-level `var` of one (`target.vx`, `self.target.vx`); a write counts
-//! as a read; `b.alive` is a test, not an access.
+//! as a read; `b.alive` is a test, not an access; `kill b` is one (rulings
+//! ▸ Seventy-third round 6), and so is `kill bs[0]`, which never narrows.
 //!
 //! What narrows a local (optional_conds.rs says what a condition rules
 //! out): a test narrows every path it dominates: an `if`'s block by its
@@ -253,9 +254,10 @@ impl<'a> Walk<'_, 'a> {
                 self.children(n, narrowed);
                 self.lent(n);
             }
-            N::ReturnStmt | N::BreakStmt | N::ContinueStmt | N::GotoStmt | N::KillStmt => {
+            N::ReturnStmt | N::BreakStmt | N::ContinueStmt | N::GotoStmt => {
                 self.leaves(n, narrowed);
             }
+            N::KillStmt => self.kill_stmt(n, narrowed),
             N::Handler => self.handler(n),
             N::RaceStmt | N::ParStmt => self.branches(n, narrowed),
             N::SpawnStmt => self.spawn_stmt(n, narrowed),

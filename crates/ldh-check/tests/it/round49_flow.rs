@@ -97,7 +97,10 @@ fn a_guard_else_that_kills_another_actor_must_still_leave() {
         codes(
             "actor Hunter 8x8 {\n  let s = spawn Shot(pos: (0, 0))\n  let b = spawn Ball(pos: (0, 0))\n  guard let t = s, let c = b else { kill shots[0] }\n  t.vx = 1\n  yield\n}\n"
         ),
-        ["D-ELSE-MUST-LEAVE :4"]
+        // `shots[0]` may be none, and since rulings ▸ Seventy-third round
+        // 6 killing it unnarrowed is refused too; the else still does not
+        // leave.
+        ["D-ELSE-MUST-LEAVE :4", "D-OPTIONAL-UNCHECKED :4"]
     );
 }
 

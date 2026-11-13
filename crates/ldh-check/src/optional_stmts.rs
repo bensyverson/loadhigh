@@ -12,7 +12,7 @@ use super::{Decl, Flow, Key, Narrowed, State, Walk, join};
 use crate::implicit::single_binder;
 use crate::kill_self::kills_self;
 use crate::optional_conds::chain;
-use crate::optional_judge::spawn_reason;
+use crate::optional_judge::{of_kill, spawn_reason};
 use crate::program::{NodeKey, Resolution};
 use crate::ty::Ty;
 use ldh_syntax::ast::Node;
@@ -367,6 +367,23 @@ impl<'a> Walk<'_, 'a> {
         let state = self.state.take();
         if n.kind() == NodeKind::BreakStmt {
             self.break_state(state);
+        }
+    }
+
+    /// `kill e`: an optional `e` is judged as an access is (rulings ▸
+    /// Seventy-third round 6), unless a link inside it already drew this
+    /// code (a place reports only its first unchecked link); a `kill self`
+    /// leaves.
+    #[inline(never)]
+    pub(super) fn kill_stmt(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+        let before = self.out.len();
+        self.leaves(n, narrowed);
+        if self.out.len() > before {
+            return;
+        }
+        let target = n.children().find_map(Expr::cast);
+        if let Some(a) = target.and_then(|e| of_kill(self.program, self.file, e)) {
+            self.judge(a, narrowed);
         }
     }
 

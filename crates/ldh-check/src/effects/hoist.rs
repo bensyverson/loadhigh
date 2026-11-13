@@ -26,6 +26,10 @@
 //! would let two hoists in one statement bind the same local, the second
 //! shadowing the first.
 //!
+//! A ring's `pop` is reported and never hoisted: its `let` would hold the
+//! ring's `T?`, which no local may (rulings ▸ Seventy-third round 7), so
+//! its remedy names the forms that may (`?? …`, `let … else`).
+//!
 //! A call inside a template hole is reported with the hole as its
 //! expression and never fixed: it stands inside a string, where no `let`
 //! can replace it (03 ▸ Templates; rulings ▸ Thirty-eighth round 1).
@@ -142,6 +146,13 @@ impl<'c, 'a> Hoists<'c, 'a> {
             end,
             &[("call", text), ("expr", &plan.expr), ("local", &plan.local)],
         );
+        if matches!(call.callee, Callee::Ring) {
+            return d.with_remedy(format!(
+                "let {local} = {text} ?? … or let {local} = {text} else {{ … }} on the line \
+                 before; a proc is a statement or a whole right-hand side",
+                local = plan.local
+            ));
+        }
         let Some((at, lets, replaced)) = plan.fix else {
             return without_fix_claim(d);
         };
@@ -203,10 +214,18 @@ impl<'c, 'a> Hoists<'c, 'a> {
         let ctx = self.ctx;
         let can_move = movable(&stmt.events, &local.calls, calls, |n| ctx.callable(n));
         let site = |j: usize| local.calls[calls[j]].site;
+        // A ring's pop is never hoisted: its `let` would hold the ring's
+        // `T?`, which no local may (rulings ▸ Seventy-third round 7).
         let fixable: Vec<bool> = (0..calls.len())
             .map(|j| {
                 let s = site(j);
-                reported(calls[j]) && !s.cond && s.hole.is_none() && can_move[j] && indent_ok
+                let pop = matches!(local.calls[calls[j]].callee, Callee::Ring);
+                reported(calls[j])
+                    && !pop
+                    && !s.cond
+                    && s.hole.is_none()
+                    && can_move[j]
+                    && indent_ok
             })
             .collect();
         // Locals in evaluation order, so the lets read in the order they run.

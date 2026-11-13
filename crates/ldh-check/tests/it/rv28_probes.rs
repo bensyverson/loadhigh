@@ -516,12 +516,14 @@ fn a_row_beside_any_spelling_of_an_integer_literal_is_refused_once() {
 // ---- sound: let clauses of optional values -----------------------------------------
 
 /// Rulings ▸ Forty-ninth round 25 refuses a `let` clause of a value with no
-/// none; a ring's results are optional and stay legal. (Leaf `FmVzKb`: each
-/// pop is bound first, since a pop inside a clause is D-PROC-IN-EXPRESSION,
-/// as a proc call there is; question 415.)
+/// none; a ring's results are optional and stay legal. (Leaf `FmVzKb`: a
+/// pop inside a clause is D-PROC-IN-EXPRESSION, as a proc call there is,
+/// question 415; this bound each pop to a local first, which rulings ▸
+/// Seventy-third round 7 refuses, so the clauses take `top`, which writes
+/// nothing.)
 #[test]
 fn a_let_clause_of_a_ring_result_is_legal() {
     clean(
-        "proc w(inout h: ring<u8, 4>) {\n  let p = h.pop()\n  if let t = p {\n    h.push(t)\n  }\n  let q = h.pop()\n  guard let u = q else { return }\n  h.push(u)\n}\n",
+        "proc w(inout h: ring<u8, 4>) {\n  if let t = h.top() {\n    h.push(t)\n  }\n  guard let u = h.top() else { return }\n  h.push(u)\n}\n",
     );
 }

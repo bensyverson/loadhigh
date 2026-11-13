@@ -16,14 +16,27 @@ use crate::ty::Ty;
 pub const RING_WRITES: &[&str] = &["push", "pop", "clear"];
 pub const RING_READS: &[&str] = &["size", "top"];
 
-/// Whether `e` is a call of a ring's `pop` or `top`, whose `T?` a local
-/// may hold (03 ▸ ring).
+/// Whether `e` is a call of a ring's `pop` or `top`, outside a chain (a
+/// chain's ring call gives the chain's optional value, chain_misuse.rs).
 pub(crate) fn ring_result(e: Expr<'_>) -> bool {
     let Expr::Call(c) = e else { return false };
     let Some(Expr::Field(f)) = c.callee() else {
         return false;
     };
-    f.name().is_some_and(|m| matches!(m.text, "pop" | "top"))
+    f.name().is_some_and(|m| matches!(m.text, "pop" | "top")) && !crate::optional_chain::in_chain(e)
+}
+
+/// D-OPTIONAL-RESULT's remedy where local `name` would hold `value`, a
+/// ring's `T?` (rulings ▸ Seventy-third round 7: unwrapped by `let … else`,
+/// 03:40, or given a default), `default` the default for `T` where one
+/// reads naturally. Shared with the elaborator (elab/stmts.rs), so both
+/// word it alike.
+pub(crate) fn held_remedy(name: &str, value: &str, default: Option<&str>) -> String {
+    let unwrap = format!("unwrap it: let {name} = {value} else {{ … }}");
+    match default {
+        Some(d) => format!("{unwrap}, or give a default: let {name} = {value} ?? {d}"),
+        None => unwrap,
+    }
 }
 
 /// One step of a receiver path: a field, or an element.
@@ -283,6 +296,43 @@ impl<'a> Checker<'a, '_> {
         if matches!(ty, Ty::Ring(..)) {
             self.param_readonly(at, base.text, &l.ty, text);
         }
+    }
+
+    /// D-OPTIONAL-RESULT where local `name` would hold `e`, typed `v`, a
+    /// ring's `pop` or `top` giving a value's `T?`: a local may not hold
+    /// it unnarrowed (rulings ▸ Seventy-third round 7, question 425 (a)).
+    /// A ring of references or of `Dir` gives a storable optional (the
+    /// optional-chaining design ▸ P2), which a local may hold. Whether it
+    /// was refused.
+    #[inline(never)]
+    pub(crate) fn ring_result_held(&mut self, v: &Ty, e: Expr<'a>, name: &str) -> bool {
+        if !ring_result(e) || !crate::chain_misuse::is_chained_value(v) {
+            return false;
+        }
+        let value = e.syntax().text().trim();
+        let default = match crate::optional_chain::present(v).numeric() {
+            Ty::Int(_) | Ty::Fx | Ty::Px => Some("0"),
+            Ty::Bool => Some("false"),
+            Ty::V2 | Ty::Vel2 => Some("(0, 0)"),
+            _ => None,
+        };
+        let (start, end) = e.syntax().range();
+        let words = format!("stored in {name}");
+        let d = self
+            .diagnostic(
+                Code::OptionalResult,
+                start,
+                end,
+                &[
+                    ("value", value),
+                    ("use", &words),
+                    ("default", default.unwrap_or("0")),
+                    ("name", name),
+                ],
+            )
+            .with_remedy(held_remedy(name, value, default));
+        crate::shadow::judge_site(&mut self.out.diags, d);
+        true
     }
 
     /// D-PARAM-READONLY: read-only parameter `param`, of type `ty`, is

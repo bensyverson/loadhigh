@@ -142,6 +142,12 @@ impl<'a> Checker<'a, '_> {
             // A component keeps a pool as `let a = into` would (review
             // rv61 F4).
             self.pool_local("let", binder, &v);
+            // Nor a ring's `T?`, as `let a = h.top()` would not (rulings ▸
+            // Seventy-third round 7).
+            let v = match binder {
+                Some(b) if self.ring_result_held(&v, item, b.text) => Ty::Unknown,
+                _ => v,
+            };
             let (ty, literal) = self.untyped_local("let", binder, v, Some(item));
             self.bind_pattern(sub, &ty, PatternAt::Binding, LocalKind::Let, "let");
             if let (Some(lit), Some(b)) = (literal, binder) {

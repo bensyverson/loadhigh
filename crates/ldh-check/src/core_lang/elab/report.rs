@@ -289,13 +289,28 @@ impl<'a> Elab<'a, '_> {
     /// D-OPTIONAL-RESULT: the chain's optional value at `at`, of value
     /// type `inner`, used where a plain value is needed.
     pub(super) fn optional_result(&mut self, at: Origin, inner: &Type, site: &Site) -> Reported {
+        let d = self.optional_result_diag(at, inner, site);
+        self.report(d)
+    }
+
+    /// [`Self::optional_result`] with its remedy `remedy` (a ring's `T?`
+    /// held in a local: ring_method.rs ▸ held_remedy).
+    pub(super) fn optional_result_with(
+        &mut self,
+        at: Origin,
+        inner: &Type,
+        site: &Site,
+        remedy: String,
+    ) -> Reported {
+        let d = self
+            .optional_result_diag(at, inner, site)
+            .with_remedy(remedy);
+        self.report(d)
+    }
+
+    fn optional_result_diag(&self, at: Origin, inner: &Type, site: &Site) -> ldh_diag::Diagnostic {
         let value = self.text(at);
-        let default = match inner {
-            Type::Scalar(ldh_tables::Scalar::Bool) => Some("false"),
-            Type::Scalar(_) | Type::Index(..) | Type::Row(..) => Some("0"),
-            Type::V2 | Type::Vel2 => Some("(0, 0)"),
-            _ => None,
-        };
+        let default = default_of(inner);
         let name = value
             .rsplit(['.', '?'])
             .next()
@@ -311,11 +326,21 @@ impl<'a> Elab<'a, '_> {
                 ("name", name),
             ],
         );
-        let d = match default {
+        match default {
             Some(_) => d,
             None => d.with_remedy(format!("unwrap it: if let {name} = {value} {{ … }}")),
-        };
-        self.report(d)
+        }
+    }
+}
+
+/// The default D-OPTIONAL-RESULT's remedy offers for a value of type
+/// `inner`, where one reads naturally.
+pub(super) fn default_of(inner: &Type) -> Option<&'static str> {
+    match inner {
+        Type::Scalar(ldh_tables::Scalar::Bool) => Some("false"),
+        Type::Scalar(_) | Type::Index(..) | Type::Row(..) => Some("0"),
+        Type::V2 | Type::Vel2 => Some("(0, 0)"),
+        _ => None,
     }
 }
 

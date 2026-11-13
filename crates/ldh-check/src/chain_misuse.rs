@@ -194,7 +194,7 @@ impl<'a> Checker<'a, '_> {
     /// value used as `misuse` says; whether it was.
     #[inline(never)]
     pub(crate) fn optional_result(&mut self, t: &Ty, e: Expr<'a>, misuse: Misuse<'_>) -> bool {
-        if !is_chained_value(t) || self.holds_ring_result(e) {
+        if !is_chained_value(t) || self.refused_where_held(e) {
             return false;
         }
         let inner = crate::optional_chain::present(t);
@@ -221,10 +221,10 @@ impl<'a> Checker<'a, '_> {
         true
     }
 
-    /// Whether `e` is a local holding a ring's `pop` or `top` result, the
-    /// only optional value a local holds (stored_untyped): the flow walk
-    /// judges its reads as it does an optional reference's.
-    fn holds_ring_result(&self, e: Expr<'a>) -> bool {
+    /// Whether `e` is a local, whose optional value, if it has one, was
+    /// refused where the local took it (stored_untyped; D-OPTIONAL-VALUE
+    /// for a written `u8?`), so a use of it draws no second report.
+    fn refused_where_held(&self, e: Expr<'a>) -> bool {
         matches!(e, Expr::Name(n) if n.name().is_some_and(|w| self.local(w.text).is_some()))
     }
 
@@ -352,8 +352,9 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// The type local `name` takes from initializer `value`, typed `v`:
-    /// Unknown after D-OPTIONAL-RESULT when it is a chain's optional value,
-    /// which no local holds (a ring's result it may). With a written type (`typed`) check_value
+    /// Unknown after D-OPTIONAL-RESULT when it is a chain's optional value
+    /// or a ring's `T?`, neither of which a local holds (rulings ▸
+    /// Seventy-third round 7). With a written type (`typed`) check_value
     /// reports it instead.
     pub(crate) fn stored_untyped(
         &mut self,
@@ -363,10 +364,11 @@ impl<'a> Checker<'a, '_> {
         typed: bool,
     ) -> Ty {
         match (value, name) {
-            // A ring's `pop` or `top` gives a `T?` a local may hold until
-            // it is unwrapped (03 ▸ ring), unlike a chain's value.
-            (Some(e), _) if crate::ring_method::ring_result(e) => v,
-            (Some(e), Some(n)) if !typed && self.optional_result(&v, e, Misuse::Stored(n)) => {
+            (Some(e), Some(n))
+                if !typed
+                    && (self.ring_result_held(&v, e, n)
+                        || self.optional_result(&v, e, Misuse::Stored(n))) =>
+            {
                 Ty::Unknown
             }
             _ => v,

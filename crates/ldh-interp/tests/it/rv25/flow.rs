@@ -121,6 +121,8 @@ start S
 /// check.
 #[test]
 fn alive_on_a_reference_reads_false_once_killed_and_once_freed() {
+    // `if b != none`: a kill of the unnarrowed `b` is refused since rulings ▸
+    // Seventy-third round 6; `b` exists there, so the run is the same.
     let src = "var then: u8 = 9
 var later: u8 = 9
 pool fs: F[2]
@@ -130,7 +132,7 @@ actor F 8x8 {
 scene S {
   let b = spawn F in fs
   yield
-  kill b
+  if b != none { kill b }
   then = b.alive as u8
   yield
   later = b.alive as u8

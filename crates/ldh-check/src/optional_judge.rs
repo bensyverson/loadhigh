@@ -6,6 +6,8 @@
 //! through a value of type `Kind?` or `Protocol?`: a local or parameter
 //! (`b.vx`), or a field or top-level `var` of that type (`target.vx`,
 //! `self.target.vx`, `hero.vx`). `b.alive` is no access: it is a test.
+//! `kill e` of an optional reference is one too (rulings ▸ Seventy-third
+//! round 6): killing `none` is refused until `e` is narrowed.
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{Expr, FieldExpr, Item, Place, PlaceSeg, SpawnExpr};
@@ -53,6 +55,9 @@ pub(crate) enum Does<'a> {
     Write(&'a str),
     /// Anything else (`&b.hp` lent to an `inout`).
     Other,
+    /// Kills the reference itself (`kill c`; rulings ▸ Seventy-third
+    /// round 6).
+    Kill,
 }
 
 /// The default a remedy offers for a member of type `t`.
@@ -169,6 +174,44 @@ pub(crate) fn of_field_expr<'a>(
         at,
         ty,
         does,
+    })
+}
+
+/// The access `kill e` makes, when `e` is an optional reference (rulings
+/// ▸ Seventy-third round 6, question 392 (a)): a local or parameter, a
+/// field or top-level `var`, or a pool's subscript or a chain ending in a
+/// reference, which never narrow. `kill (c)` kills what `c` is.
+pub(crate) fn of_kill<'a>(
+    program: &CheckedProgram<'a>,
+    file: usize,
+    e: Expr<'a>,
+) -> Option<Access<'a>> {
+    let ty = optional_ref(program.expr_types.get(&NodeKey::of(file, e.syntax())))?;
+    let mut inner = e;
+    while let Expr::Paren(p) = inner {
+        inner = p.inner()?;
+    }
+    let n = inner.syntax();
+    let text = n.text().trim();
+    let through = match inner {
+        Expr::Name(name) => {
+            let text = name.name()?.text;
+            match program.resolutions.get(&NodeKey::of(file, n)) {
+                Some(Resolution::Local | Resolution::Param) => Through::Local(text),
+                r if holds_field(r) => Through::Field(text),
+                _ => return None,
+            }
+        }
+        _ if crate::optional_chain::in_chain(inner) => Through::Subscript(text),
+        Expr::Field(_) => Through::Field(text),
+        Expr::Index(_) => Through::Subscript(text),
+        _ => return None,
+    };
+    Some(Access {
+        through,
+        at: n.range().0 + (n.text().len() - n.text().trim_start().len()),
+        ty,
+        does: Does::Kill,
     })
 }
 
@@ -333,8 +376,12 @@ fn new_name(t: Through<'_>) -> &'static str {
 /// after the unwrapping. Never an automatic fix: `?.` turns "refused" into
 /// "skipped", which is the writer's choice.
 fn unspawned_remedy(name: &str, a: &Access<'_>) -> String {
-    let unwrap = match a.through {
-        Through::Subscript(s) => format!("if let {} = {s} {{ … }}", binder(&a.ty)),
+    let unwrap = match (a.through, a.does) {
+        (Through::Subscript(s), Does::Kill) => {
+            let b = binder(&a.ty);
+            format!("if let {b} = {s} {{ kill {b} }}")
+        }
+        (Through::Subscript(s), _) => format!("if let {} = {s} {{ … }}", binder(&a.ty)),
         _ => format!("if let {name} {{ … }}"),
     };
     match (a.does, chained(a)) {
@@ -373,7 +420,7 @@ fn chained(a: &Access<'_>) -> Option<String> {
             rest.starts_with('.').then(|| format!("{name}?{rest}"))
         }
         Does::Read { field, default } => Some(format!("{name}?.{field} ?? {}", default?)),
-        Does::Other => None,
+        Does::Other | Does::Kill => None,
     }
 }
 

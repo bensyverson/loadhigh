@@ -255,7 +255,7 @@ impl<'a> Elab<'a, '_> {
                     self.literal_local_report(slot, name, keyword, name_at, v.origin, &t);
                     self.checked(v, Want::Exactly(t, Site::named("local", name, at.span)))
                 }
-                None => self.untyped_value(v, name),
+                None => self.untyped_local(v, name),
             },
             (_, None) => Err(self.defect(at, "a local with no value".to_owned())),
         };
@@ -295,11 +295,11 @@ impl<'a> Elab<'a, '_> {
         let mut typed = Vec::new();
         let mut failed = None;
         for (v, p) in values.iter().zip(binders) {
-            let name = match &p.kind {
-                PatternKind::Name(id) => id.text,
-                _ => "_",
+            let value = match &p.kind {
+                PatternKind::Name(id) => self.untyped_local(v, id.text),
+                _ => self.untyped_value(v, "_"),
             };
-            match self.untyped_value(v, name) {
+            match value {
                 Ok(e) => typed.push(e),
                 Err(why) => failed = Some(why),
             }

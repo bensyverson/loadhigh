@@ -1,9 +1,10 @@
 //! A ring's writing method called inside an expression (`1 + (hist.pop()
 //! ?? 0)`) writes state from an expression, which 03 ▸ Where a proc may be
-//! called keeps pure: it is D-PROC-IN-EXPRESSION, hoisted by the same fix
-//! where the hoist keeps meaning (leaf `FmVzKb`; question 415, built
-//! provisionally). As a statement or a whole right-hand side, including
-//! the head of a `??` that is one, it stands as a proc call does.
+//! called keeps pure: it is D-PROC-IN-EXPRESSION (leaf `FmVzKb`; question
+//! 415). It is not hoisted, since its `let` would hold the ring's `T?`,
+//! which no local may (rulings ▸ Seventy-third round 7). As a statement or
+//! a whole right-hand side, including the head of a `??` that is one, it
+//! stands as a proc call does.
 
 fn parse_ok(src: &str) -> ldh_syntax::Parse {
     let parse = ldh_syntax::check("t.ldh", src);
@@ -48,28 +49,17 @@ fn the_hoist(src: &str) -> ldh_diag::Diagnostic {
     ds.into_iter().next().unwrap()
 }
 
-fn apply(src: &str, ds: &[ldh_diag::Diagnostic]) -> String {
-    let mut edits: Vec<_> = ds
-        .iter()
-        .flat_map(|d| d.fixes.iter())
-        .map(|e| (e.span.start, e.span.end, e.replacement.clone()))
-        .collect();
-    edits.sort_by_key(|e| std::cmp::Reverse(e.0));
-    let mut out = src.to_owned();
-    for (s, e, r) in edits {
-        out.replace_range(s..e, &r);
-    }
-    out
-}
-
 const HIST: &str = "var n: u8 = 0\nvar hist: ring<u8, 4>\n";
 
 fn in_proc(body: &str) -> String {
     format!("{HIST}proc w() {{\n{body}}}\n")
 }
 
+/// Rulings ▸ Seventy-third round 7: this hoisted the pop into `let p =
+/// hist.pop()`, a local holding the ring's `T?`, which is now refused, so
+/// no fix is offered and the remedy names the forms a local may take.
 #[test]
-fn a_pop_inside_arithmetic_is_refused_and_hoisted() {
+fn a_pop_inside_arithmetic_is_refused_and_not_hoisted() {
     let src = in_proc("  n = 1 + (hist.pop() ?? 0)\n");
     let d = the_hoist(&src);
     assert_eq!(
@@ -84,21 +74,22 @@ fn a_pop_inside_arithmetic_is_refused_and_hoisted() {
         "got {:?}",
         d.message
     );
-    assert!(!d.fixes.is_empty(), "the hoist keeps meaning here");
-    let fixed = apply(&src, &[d]);
-    assert!(
-        fixed.contains("  let p = hist.pop()\n  n = 1 + (p ?? 0)\n"),
-        "got {fixed}"
+    assert!(d.fixes.is_empty(), "{:?}", d.fixes);
+    assert_eq!(
+        d.remedy.as_deref(),
+        Some(
+            "let p = hist.pop() ?? … or let p = hist.pop() else { … } on the line before; a proc is a statement or a whole right-hand side"
+        )
     );
-    clean(&fixed);
+    clean(&in_proc("  let p = hist.pop() ?? 0\n  n = 1 + p\n"));
 }
 
+/// As above: the clause always runs, but its hoist would hold the `T?`.
 #[test]
 fn a_pop_in_an_if_let_is_refused_as_a_proc_there_is() {
     let src = in_proc("  if let m = hist.pop() {\n    n = m\n  }\n");
     let d = the_hoist(&src);
-    assert!(!d.fixes.is_empty(), "the clause always runs");
-    clean(&apply(&src, &[d]));
+    assert!(d.fixes.is_empty(), "{:?}", d.fixes);
 }
 
 #[test]
@@ -138,9 +129,20 @@ fn a_pop_as_a_whole_right_hand_side_stands() {
         "  let t = hist.pop() else {\n    return\n  }\n  n = t\n",
     ));
     clean(&in_proc("  n = hist.pop() ?? 0\n"));
-    clean(&in_proc(
+}
+
+/// This held `let m = hist.pop()` then `if let m` as clean; rulings ▸
+/// Seventy-third round 7 (question 425 (a)) refuses a local holding the
+/// ring's `T?` unnarrowed (seventy_third_round.rs has the wording).
+#[test]
+fn a_pop_held_in_a_local_unnarrowed_is_refused() {
+    let got = codes(&in_proc(
         "  let m = hist.pop()\n  if let m {\n    n = m\n  }\n",
     ));
+    assert_eq!(
+        got,
+        ["D-OPTIONAL-RESULT :4:11 hist.pop() may be none, so it cannot be stored in m"]
+    );
 }
 
 #[test]

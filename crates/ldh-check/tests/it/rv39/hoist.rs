@@ -57,56 +57,65 @@ fn a_pop_in_a_spawn_argument_has_no_fix() {
     refused_unfixed(&src);
 }
 
+// Rulings ▸ Seventy-third round 7: a pop is no longer hoisted, since its
+// `let` would hold the ring's `T?`, which no local may. The probes below
+// hoisted pops and checked the result clean; each now holds that no pop
+// is fixed, and that a proc hoisted beside one keeps its order.
+
 #[test]
-fn two_pops_hoist_in_order_and_check_clean() {
-    let fixed = fixed_clean(&in_proc(
-        "  n = (hist.pop() ?? 0) + 2 * (hist.pop() ?? 0)\n",
-    ));
+fn two_pops_are_refused_unfixed() {
+    let src = in_proc("  n = (hist.pop() ?? 0) + 2 * (hist.pop() ?? 0)\n");
+    let ds = full(&src);
+    assert_eq!(ds.len(), 2, "{:#?}", codes(&src));
     assert!(
-        fixed.contains(
-            "  let p = hist.pop()\n  let p2 = hist.pop()\n  n = (p ?? 0) + 2 * (p2 ?? 0)\n"
-        ),
-        "{fixed}"
+        ds.iter()
+            .all(|d| d.code.name() == "D-PROC-IN-EXPRESSION" && d.fixes.is_empty()),
+        "{ds:#?}"
     );
 }
 
 #[test]
-fn a_pop_then_a_read_of_its_ring_hoists_clean() {
-    let fixed = fixed_clean(&in_proc("  n = (hist.pop() ?? 0) + (hist.top() ?? 0)\n"));
-    assert!(fixed.contains("let p = hist.pop()"), "{fixed}");
+fn a_pop_then_a_read_of_its_ring_is_refused_unfixed() {
+    refused_unfixed(&in_proc("  n = (hist.pop() ?? 0) + (hist.top() ?? 0)\n"));
 }
 
 #[test]
 fn a_pop_and_a_proc_writing_its_ring_keep_their_order() {
-    // The proc writes the ring after the pop in source order; a hoist of
-    // both keeps that order, or withholds.
+    // The proc writes the ring after the pop in source order, and may not
+    // move ahead of it, so neither is hoisted.
     let src = format!(
         "{HIST}proc grow() -> u8 {{\n  hist.push(1)\n  return 1\n}}\nproc w() {{\n  n = (hist.pop() ?? 0) + grow()\n}}\n"
     );
-    let fixed = fixed_clean(&src);
-    let body = &fixed[fixed.find("proc w()").unwrap()..];
-    let p = body.find("hist.pop()").unwrap();
-    let g = body.find("grow()").unwrap();
-    assert!(p < g, "pop must still run first:\n{fixed}");
+    let ds = full(&src);
+    assert_eq!(ds.len(), 2, "{:#?}", codes(&src));
+    assert!(ds.iter().all(|d| d.fixes.is_empty()), "{ds:#?}");
 }
 
 #[test]
 fn a_proc_writing_the_ring_before_a_pop_is_not_reordered() {
+    // The proc is hoisted alone, ahead of the pop it ran before.
     let src = format!(
         "{HIST}proc grow() -> u8 {{\n  hist.push(1)\n  return 1\n}}\nproc w() {{\n  n = grow() + (hist.pop() ?? 0)\n}}\n"
     );
-    let fixed = fixed_clean(&src);
+    let fixed = settle(&src);
     let body = &fixed[fixed.find("proc w()").unwrap()..];
     let p = body.find("hist.pop()").unwrap();
     let g = body.find("grow()").unwrap();
     assert!(g < p, "grow must still run first:\n{fixed}");
+    let left = codes(&fixed);
+    assert!(
+        left.len() == 1
+            && left[0].starts_with("D-PROC-IN-EXPRESSION")
+            && left[0].contains("hist.pop()"),
+        "{left:#?}"
+    );
 }
 
 #[test]
 fn a_pop_as_a_whole_let_and_in_a_match_arm_stands() {
-    clean(&in_proc(
-        "  let m = hist.pop()\n  if let m {\n    n = m\n  }\n",
-    ));
+    // This held `let m = hist.pop()` then `if let m`, which ruling 7
+    // refuses; a default makes the `let` whole and legal.
+    clean(&in_proc("  let m = hist.pop() ?? 0\n  n = m\n"));
     clean(&in_proc(
         "  match n {\n    0 => hist.pop()\n    _ => { n = 2 }\n  }\n",
     ));
@@ -204,10 +213,11 @@ fn a_fn_returning_a_pop_is_judged_as_one_returning_a_proc_call() {
     assert_eq!(call, pop);
 }
 
-/// A pop in a guard's first clause: hoisted, and the result checks clean.
+/// A pop in a guard's first clause: refused, and no longer hoisted (ruling
+/// 7); `let m = hist.pop() else { … }` is the form that stands.
 #[test]
-fn a_pop_in_a_guards_first_clause_hoists_clean() {
-    fixed_clean(&in_proc(
+fn a_pop_in_a_guards_first_clause_is_refused_unfixed() {
+    refused_unfixed(&in_proc(
         "  guard let m = hist.pop() else {\n    return\n  }\n  n = m\n",
     ));
 }

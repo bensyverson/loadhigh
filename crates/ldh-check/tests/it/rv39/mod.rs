@@ -66,33 +66,13 @@ fn in_proc(body: &str) -> String {
     format!("{HIST}proc w() {{\n{body}}}\n")
 }
 
-/// A pop that must be refused with no fix: it runs conditionally.
+/// A pop that must be refused with no fix: it runs conditionally, or its
+/// hoisted `let` would hold the ring's `T?` (rulings ▸ Seventy-third round
+/// 7), which is now every pop.
 #[track_caller]
 fn refused_unfixed(src: &str) {
     let d = one_proc(src);
-    assert!(
-        d.fixes.is_empty(),
-        "runs conditionally: {:?}\n{src}",
-        d.fixes
-    );
-}
-
-/// A pop refused with a fix that checks clean once applied.
-#[track_caller]
-fn fixed_clean(src: &str) -> String {
-    let ds = full(src);
-    assert!(
-        !ds.is_empty() && ds.iter().all(|d| d.code.name() == "D-PROC-IN-EXPRESSION"),
-        "want D-PROC-IN-EXPRESSION only, got {:#?}\n{src}",
-        codes(src)
-    );
-    assert!(
-        ds.iter().any(|d| !d.fixes.is_empty()),
-        "want a fix: {ds:#?}"
-    );
-    let fixed = settle(src);
-    clean(&fixed);
-    fixed
+    assert!(d.fixes.is_empty(), "want no fix: {:?}\n{src}", d.fixes);
 }
 
 /// `src` with the fixes applied pass by pass until none is left, as
