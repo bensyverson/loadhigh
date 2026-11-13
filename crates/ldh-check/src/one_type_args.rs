@@ -70,6 +70,20 @@ impl<'a> Checker<'a, '_> {
             crate::shadow::judge_site(&mut self.out.diags, d);
             return;
         }
+        // Every typed value meets the first, so their one type is their
+        // fold: `fx` with `px` is `px`, wherever the `px` stands (04 ▸ 6;
+        // review rv63 F2: a literal was held to the first typed argument,
+        // so `max(f, 200.5, p)` refused 200.5 as no `fx`).
+        let t0 = values
+            .iter()
+            .filter(|v| typed(&v.2))
+            .map(|v| v.2.numeric().clone())
+            .fold(t0, |acc, t| {
+                crate::ty::arith(crate::ty::Arith::Add, &acc, &t)
+                    .ok()
+                    .filter(Ty::is_known)
+                    .unwrap_or(acc)
+            });
         let place = format!("an argument of {name}");
         for (_, e, t) in &values {
             let Some(e) = *e else { continue };

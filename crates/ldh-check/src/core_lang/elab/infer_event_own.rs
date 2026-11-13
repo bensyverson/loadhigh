@@ -21,6 +21,20 @@
 //! under `fx`) leaves one answer in that pair; such single answers from two
 //! pairs, so from two binder types, that agree count too, unless a pair
 //! gave two answers that differ, which shows the value follows its binder.
+//!
+//! An integer pair whose narrower run passes nothing (`a > 40000` under
+//! `u8`) is asked once more one width up, `u32` after `u16` and `i32` after
+//! `i16`, and the wider two runs count as the pair's: alike, the position
+//! settles; different, the value follows its binder (`a + 40000`, a `u16`
+//! and then a `u32`). A family's widest type, `u32`, `i32` or `px`, has no
+//! width above it, so its answer where every narrower run of its family
+//! passed nothing (`a > 70000`, `a > 200.5`) counts by itself where no
+//! binder read as that type can have given it: literals, or a type with
+//! that type nowhere in it (`w`, a `u16`), since a value typed by its
+//! binder carries the binder's type (`a * 200.5` is a `px`, `[a * 200.5]`
+//! an array of them, and a `v2` binder would make each a `v2`); such an
+//! answer waits for step 2 (review rv63 F3: `a > 200.5`, `a > -200.5` and
+//! `a > 40000` gave one answer in one pair and counted as nothing).
 
 use std::collections::HashMap;
 
@@ -40,6 +54,16 @@ const PROBES: [[Scalar; 2]; 3] = [
     [Scalar::Fx, Scalar::Px],
 ];
 
+/// The width a pair is asked at when its narrower type passed nothing; None
+/// for `px`, the widest fixed point.
+const fn wider(t: Scalar) -> Option<Scalar> {
+    match t {
+        Scalar::U16 => Some(Scalar::U32),
+        Scalar::I16 => Some(Scalar::I32),
+        _ => None,
+    }
+}
+
 /// What one quiet run of one handler passed, by its `emit`s' ranks.
 type Run = HashMap<Rank, Vec<Cap>>;
 
@@ -49,8 +73,9 @@ impl Elab<'_, '_> {
     /// position, the type both runs of the first agreeing pair gave, or the
     /// literals both passed, else what single answers agree on
     /// ([`Votes::verdict`]), else nothing. A handler runs under the next
-    /// pair only while one of its relay positions is unsettled, so each
-    /// runs at most six times more and step 1 stays linear.
+    /// pair only while one of its relay positions is unsettled, and one
+    /// width up only after a pair's narrower type passed nothing there,
+    /// so each runs at most eight times more and step 1 stays linear.
     pub(super) fn own_relay_values(&mut self, relaying: &[Unit]) -> HashMap<Rank, Vec<Cap>> {
         let mut own: HashMap<Rank, Vec<Votes>> = HashMap::new();
         let Some(inf) = self.inferring.as_mut() else {
@@ -64,13 +89,25 @@ impl Elab<'_, '_> {
             }
             let first = self.probe_runs(&pending, s);
             let second = self.probe_runs(&pending, t);
-            let mut open = Vec::new();
+            let mut lone = Vec::new();
             for ((u, a), b) in pending.iter().zip(&first).zip(&second) {
-                if self.settle_own(&mut own, a, b) {
-                    open.push(*u);
+                if vote_pair(&mut own, a, b, t) {
+                    lone.push(*u);
                 }
             }
-            pending = open;
+            if let Some(up) = wider(t)
+                && !lone.is_empty()
+            {
+                for run in self.probe_runs(&lone, up) {
+                    vote_wider(&mut own, &run, up);
+                }
+            }
+            pending = pending
+                .iter()
+                .zip(&first)
+                .filter(|(_, a)| self.relay_open(&own, a))
+                .map(|(u, _)| *u)
+                .collect();
         }
         if let Some(inf) = self.inferring.as_mut() {
             inf.assumed = None;
@@ -100,28 +137,54 @@ impl Elab<'_, '_> {
         runs
     }
 
-    /// Notes in `own` what one handler's two runs `a` and `b`, under one
-    /// pair of [`PROBES`], passed at each position not settled yet. Whether
-    /// a relay position of the handler is left unsettled.
-    fn settle_own(&self, own: &mut HashMap<Rank, Vec<Votes>>, a: &Run, b: &Run) -> bool {
-        let mut open = false;
-        for (rank, xs) in a {
-            let Some(ys) = b.get(rank) else { continue };
+    /// Whether a relay position of the handler whose run was `a` is left
+    /// unsettled in `own`.
+    fn relay_open(&self, own: &HashMap<Rank, Vec<Votes>>, a: &Run) -> bool {
+        a.keys().any(|rank| {
             let relays = self
                 .inferring
                 .as_ref()
                 .and_then(|inf| inf.relays.sites.get(rank))
                 .map_or(&[][..], |s| &s.relays[..]);
-            let votes = own
-                .entry(*rank)
-                .or_insert_with(|| (0..xs.len()).map(|_| Votes::default()).collect());
-            for (i, (x, y)) in xs.iter().zip(ys).enumerate() {
-                let Some(v) = votes.get_mut(i) else { continue };
-                v.pair(x, y);
-                open |= v.settled.is_none() && relays.get(i).copied().unwrap_or(false);
-            }
+            own.get(rank).is_some_and(|votes| {
+                votes
+                    .iter()
+                    .zip(relays)
+                    .any(|(v, relay)| *relay && v.settled.is_none())
+            })
+        })
+    }
+}
+
+/// Notes in `own` what one handler's two runs `a` and `b`, under the pair
+/// of [`PROBES`] whose wider type is `t`, passed at each position not
+/// settled yet. Whether a position's narrower run passed nothing under a
+/// pair with a width up, so the handler runs one width up.
+fn vote_pair(own: &mut HashMap<Rank, Vec<Votes>>, a: &Run, b: &Run, t: Scalar) -> bool {
+    let mut lone = false;
+    for (rank, xs) in a {
+        let Some(ys) = b.get(rank) else { continue };
+        let votes = own
+            .entry(*rank)
+            .or_insert_with(|| (0..xs.len()).map(|_| Votes::default()).collect());
+        for (i, (x, y)) in xs.iter().zip(ys).enumerate() {
+            let Some(v) = votes.get_mut(i) else { continue };
+            lone |= v.pair(x, y, t);
         }
-        open
+    }
+    lone
+}
+
+/// Notes in `own` what one handler's run one width up, `up`, passed, at
+/// each position whose pair's narrower run passed nothing.
+fn vote_wider(own: &mut HashMap<Rank, Vec<Votes>>, run: &Run, up: Scalar) {
+    for (rank, zs) in run {
+        let Some(votes) = own.get_mut(rank) else {
+            continue;
+        };
+        for (v, z) in votes.iter_mut().zip(zs) {
+            v.wider(z, up);
+        }
     }
 }
 
@@ -135,32 +198,74 @@ struct Votes {
     /// Whether a pair gave two answers that differ: the value follows its
     /// binder.
     split: bool,
+    /// What the current pair passed under its wider type where its narrower
+    /// passed nothing (nothing too, if the wider did), waiting for the run
+    /// one width up.
+    waiting: Option<Cap>,
+    /// Whether a lone answer under a family's widest type was heard that no
+    /// binder read as that type can have given: it counts by itself.
+    alone: bool,
 }
 
 impl Votes {
-    /// Notes what one pair's two runs passed, `x` and `y`.
-    fn pair(&mut self, x: &Cap, y: &Cap) {
+    /// Notes what one pair's two runs passed, `x` and `y`, `t` the pair's
+    /// wider type. Whether the narrower run passed nothing under a pair
+    /// with a width up to ask.
+    fn pair(&mut self, x: &Cap, y: &Cap, t: Scalar) -> bool {
+        self.waiting = None;
         if self.settled.is_some() {
-            return;
+            return false;
         }
         match (answer(x), answer(y)) {
             (Some(x), Some(y)) if same(x, y) => self.settled = Some(x.clone()),
             (Some(_), Some(_)) => self.split = true,
-            (Some(one), None) | (None, Some(one)) => self.single.push(one.clone()),
+            (None, _) if wider(t).is_some() => {
+                self.waiting = Some(y.clone());
+                return true;
+            }
+            (None, Some(one)) => self.lone_widest(one, t),
+            (Some(one), None) => self.single.push(one.clone()),
+            (None, None) => {}
+        }
+        false
+    }
+
+    /// Notes what the run one width up, `up`, passed, `z`, after a pair
+    /// whose narrower run passed nothing: beside the wider run's answer,
+    /// alike settles the position and different shows the value follows
+    /// its binder; with no such answer, `z` is the family's widest type's
+    /// lone answer.
+    fn wider(&mut self, z: &Cap, up: Scalar) {
+        let Some(w) = self.waiting.take() else { return };
+        match (answer(&w), answer(z)) {
+            (Some(w), Some(z)) if same(z, w) => self.settled = Some(w.clone()),
+            (Some(_), Some(_)) => self.split = true,
+            (Some(w), None) => self.single.push(w.clone()),
+            (None, Some(z)) => self.lone_widest(z, up),
             (None, None) => {}
         }
     }
 
+    /// Notes `one`, the one answer of a family, heard under its widest type
+    /// `t` alone: single, and counting by itself unless it carries `t`.
+    fn lone_widest(&mut self, one: &Cap, t: Scalar) {
+        self.alone |= !carries(one, t);
+        self.single.push(one.clone());
+    }
+
     /// What the position passes whatever its binders' types: the first
-    /// agreeing pair's answer, else the single answers of two pairs or more
-    /// when they agree and no pair split, else nothing.
+    /// agreeing pair's answer, else the single answers when they agree, no
+    /// pair split, and there are two or more or one counts by itself, else
+    /// nothing.
     fn verdict(self) -> Cap {
         if let Some(c) = self.settled {
             return c;
         }
         match self.single.split_first() {
             Some((first, rest))
-                if !self.split && !rest.is_empty() && rest.iter().all(|c| same(c, first)) =>
+                if !self.split
+                    && (self.alone || !rest.is_empty())
+                    && rest.iter().all(|c| same(c, first)) =>
             {
                 first.clone()
             }
@@ -181,4 +286,19 @@ fn same(a: &Cap, b: &Cap) -> bool {
         (Cap::Literals(x), Cap::Literals(y)) => x == y,
         _ => false,
     }
+}
+
+/// Whether answer `c` is a type with `s` in it, as a value typed by a
+/// binder read as `s` is: `s`, a `v2` for `px` (two of them), or an
+/// optional, array or ring of one.
+fn carries(c: &Cap, s: Scalar) -> bool {
+    fn has(t: &Type, s: Scalar) -> bool {
+        match t {
+            Type::Scalar(x) => *x == s,
+            Type::V2 => s == Scalar::Px,
+            Type::Optional(e) | Type::Array(e, _) | Type::Ring(e, _) => has(e, s),
+            _ => false,
+        }
+    }
+    matches!(c, Cap::Typed(t) if has(t, s))
 }

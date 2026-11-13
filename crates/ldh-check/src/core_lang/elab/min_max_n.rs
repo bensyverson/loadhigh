@@ -141,10 +141,40 @@ impl<'a> Elab<'a, '_> {
         if let Some(why) = self.clamp_mixed(origin, &vals) {
             return Some(Val::unknown(origin, why));
         }
-        let [v, lo, hi] = vals;
+        let [v, lo, hi] = self.clamp_literals(vals);
         let max = self.min_max_of(c.origin, Builtin::Max, v, lo);
         self.record(inner.origin, &max.work());
         Some(self.min_max_of(origin, Builtin::Min, max, hi))
+    }
+
+    /// A clamp's arguments `vals`, which meet, with each literal fitted to
+    /// their one type where it is fixed point (04 ▸ 6: one type for every
+    /// argument). Met pairwise as `min(max(v, lo), hi)`, a literal `lo`
+    /// would take `v`'s type alone: review rv63 F2's `clamp(f, 200.5, p)`
+    /// held 200.5 to `fx` where `p` makes the clamp `px`, and
+    /// `clamp(200, 1.5, p)` met 200 and 1.5 before `p`. An integer one type
+    /// is left to the pairs, which word its refusals already.
+    #[inline(never)]
+    fn clamp_literals(&mut self, vals: [Val; 3]) -> [Val; 3] {
+        let one = vals
+            .iter()
+            .filter_map(|v| match v {
+                Val::Typed(e) => match e.ty {
+                    Type::Scalar(s) => Some(s),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .reduce(|a, s| one_type::common(BinOp::Add, a, s).unwrap_or(a));
+        let Some(one @ (Scalar::Fx | Scalar::Px)) = one else {
+            return vals;
+        };
+        let site = Site {
+            range: "an argument of clamp".to_owned(),
+            ..Site::operand("clamp", "added")
+        };
+        let want = Want::Exactly(Type::Scalar(one), site);
+        vals.map(|v| if v.waiting() { self.fit(v, &want) } else { v })
     }
 
     /// D-MIXED-TYPES at clamp `origin` where two of its typed number

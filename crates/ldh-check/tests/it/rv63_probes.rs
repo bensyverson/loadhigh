@@ -120,7 +120,6 @@ fn rv63_f1_a_pool_array_written_as_a_field_or_result_is_refused() {
 /// and 200.5 fits px; today's checker holds the literal to the first typed
 /// argument's type, fx, and refuses it, while the elaborator accepts it.
 #[test]
-#[ignore = "rv63 F2: today's checker refuses a literal that fits the common px type of max(f, …, p)"]
 fn rv63_f2_max_of_fx_and_px_holds_literals_to_px() {
     let srcs: Vec<String> = [
         "p = max(f, 200.5, p)",
@@ -128,6 +127,12 @@ fn rv63_f2_max_of_fx_and_px_holds_literals_to_px() {
         "p = max(f, p, 200.5)",
         "p = min(f, -200.5, p)",
         "p = clamp(f, 200.5, p + 300.0)",
+        // The fixer's additions: two literals before the px (the brief's
+        // known difference), an `if` of literals, the px between them.
+        "p = clamp(200, 1.5, p)",
+        "p = clamp(f, -200.5, p)",
+        "p = max(f, if f > 0.0 { 200.5 } else { 1.0 }, p)",
+        "p = max(f, f, p, -300.25)",
     ]
     .iter()
     .map(|s| format!("var f: fx = 0.0\nvar p: px = 0.0\nproc q() {{\n  {s}\n}}\n"))
@@ -174,7 +179,6 @@ fn relay(value: &str, a: &str, b: &str) -> String {
 /// its literal 7: the elaborator refuses with D-EMIT-MISMATCH, today's
 /// checker accepts.
 #[test]
-#[ignore = "rv63 F3: an own relay whose literal only one wide probe type holds is refused by the elaborator"]
 fn rv63_f3_own_relays_of_literals_only_one_wide_type_holds() {
     let srcs: Vec<String> = [
         ("if a > 200.5 { 1 } else { 300 }", "250.5", "7"),
@@ -203,6 +207,77 @@ fn rv63_f3_controls_literals_two_pairs_hold() {
     .collect();
     let bad = refused_in_either(&srcs);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// Controls for F3's fix: a value that follows its binder and that only the
+/// wide type of one pair allows still waits for its binder. `a + 40000`
+/// with a `u32` binder is a `u32` (it would be a `u16` were the `u16`
+/// probe's lone answer taken), and `a * 200.5` with a `v2` binder is a
+/// `v2` (the `px` probe's answer is a `px`): both stay clean.
+#[test]
+fn rv63_f3_controls_values_that_follow_their_binder_wait_for_it() {
+    let follow = |decl: &str, value: &str, a: &str, store: &str| {
+        format!(
+            "{decl}scene S {{\n  on A(a) {{\n    yield\n    emit B({value})\n  }}\n  on B(b) {{\n    yield\n    {store} = b\n  }}\n  loop {{ yield }}\n}}\nproc p() {{\n  emit A({a})\n}}\n"
+        )
+    };
+    let srcs = [
+        follow("var k: u32 = 0\n", "a + 40000", "70000", "k"),
+        follow("var q: v2 = (0, 0)\n", "a * 200.5", "q", "q"),
+        follow("var q: v2 = (0, 0)\n", "[a * 200.5, a][0]", "q", "q"),
+    ];
+    let bad = refused_in_either(&srcs);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// F3 one width further, found by its fixer: a literal only `u32` or
+/// `i32` holds leaves no answer in any pair, so the elaborator refused as
+/// in F3 until a family's widest type was asked too.
+#[test]
+fn rv63_f3_own_relays_of_literals_only_u32_or_i32_holds() {
+    let srcs: Vec<String> = [
+        ("if a > 70000 { 1 } else { 300 }", "80000", "7"),
+        ("if a > -40000 { 1 } else { 300 }", "-50000", "7"),
+        ("if a > 70000 { w } else { w }", "80000", "1"),
+    ]
+    .iter()
+    .map(|(v, a, b)| relay(v, a, b))
+    .collect();
+    let bad = refused_in_either(&srcs);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// A ring of `n` actors, each relaying its event into the next with an own
+/// value only the `u16` probe holds, so every handler runs one width up
+/// too (infer_event_own.rs).
+fn wide_own_ring(n: usize) -> String {
+    let mut s = String::from("var w: u16 = 0\n");
+    for i in 0..n {
+        let to = (i + 1) % n;
+        s.push_str(&format!(
+            "actor K{i} 8x8 {{\n  on E{i}(v) {{\n    yield\n    emit E{to}(if v > 40000 {{ w }} else {{ w }})\n  }}\n  loop {{ yield }}\n}}\n"
+        ));
+    }
+    s.push_str("proc p() {\n  emit E0(50000)\n}\n");
+    s
+}
+
+/// F3's fix runs a handler at most eight more times, so a ring of own
+/// relays that each need the run one width up stays linear.
+#[test]
+#[ignore = "pre-release: a timing bound, which needs a quiet core"]
+fn prerelease_rv63_own_relays_one_width_up_stay_linear() {
+    let time = |n: usize| {
+        let src = wide_own_ring(n);
+        let t = std::time::Instant::now();
+        let c = core(&src);
+        let secs = t.elapsed().as_secs_f64();
+        assert!(c.is_empty(), "{:?}", &c[..c.len().min(3)]);
+        secs
+    };
+    let (small, large) = (time(250), time(1000));
+    eprintln!("own ring: 250 {small:.3}s, 1000 {large:.3}s");
+    assert!(large / small < 8.0, "250 {small:.3}s, 1000 {large:.3}s");
 }
 
 // ---- F4: none beside a value that is no number --------------------------------

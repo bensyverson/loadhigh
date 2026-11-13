@@ -92,13 +92,19 @@ impl<'a> Exec<'_, 'a> {
 /// typed arguments' one type, wherever it stands (04 ▸ 6: the checker
 /// holds each argument to that type; review rv61 F3: literals before the
 /// typed argument folded among themselves first, so `max(200, 1.5, p)`
-/// with a `px` `p` met 200 and 1.5 as `fx` and ran to 1.5). Unchanged
-/// where every argument is a literal.
+/// with a `px` `p` met 200 and 1.5 as `fx` and ran to 1.5). That type is
+/// the typed arguments' fold, so `fx` with `px` is `px` wherever the `px`
+/// stands (review rv63 F2: `max(f, 200.5, p)` held 200.5 to `fx`).
+/// Unchanged where every argument is a literal.
 fn in_typed_type<'a>(vals: &[Val<'a>], at: &str) -> R<Vec<Val<'a>>> {
-    let Some(t) = vals.iter().find_map(|v| match v {
-        Val::Num(n) => Some(n.ty()),
-        _ => None,
-    }) else {
+    let Some(t) = vals
+        .iter()
+        .filter_map(|v| match v {
+            Val::Num(n) => Some(n.ty()),
+            _ => None,
+        })
+        .reduce(|a, b| ldh_tables::one_type::common(ldh_tables::BinOp::Add, a, b).unwrap_or(a))
+    else {
         return Ok(vals.to_vec());
     };
     vals.iter()

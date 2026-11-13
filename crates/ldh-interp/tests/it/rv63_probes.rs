@@ -28,7 +28,6 @@ fn ok_past_the_checker(stmts: &str) -> Result<i64, String> {
 /// (fx) first a literal only px holds stops the run ("a fixed-point
 /// literal its type cannot hold"), where the design's value is 200.5.
 #[test]
-#[ignore = "rv63 F2: max/min/clamp hold literals to the first typed argument's type, fx, not the common px"]
 fn rv63_f2_max_of_fx_and_px_takes_the_px_literal() {
     let mut bad = Vec::new();
     for (stmt, want) in [
@@ -37,6 +36,11 @@ fn rv63_f2_max_of_fx_and_px_takes_the_px_literal() {
         ("p = max(f, p, 200.5)", "p == 200.5"),
         ("p = min(f, -200.5, p)", "p == -200.5"),
         ("p = clamp(f, 200.5, p + 300.0)", "p == 200.5"),
+        // The fixer's additions: two literals before the px, the px
+        // between two fx.
+        ("p = clamp(200, 1.5, p + 300.0)", "p == 200.0"),
+        ("p = min(f, -200.5, f, p)", "p == -200.5"),
+        ("p = max(f, p - 300.0, -300.25, f)", "p == 0.0"),
     ] {
         match ok_past_the_checker(&format!("  {stmt}\n  ok = {want}")) {
             Ok(1) => {}
