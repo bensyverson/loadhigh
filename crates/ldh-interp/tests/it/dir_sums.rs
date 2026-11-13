@@ -158,7 +158,7 @@ fn a_wrapping_product_of_a_dir_scales_its_unit_vector() {
     ]);
 }
 
-/// `-d` is the unit `v2` negated (04 §6, Revision 941; the integrator's
+/// `-d` is the unit `v2` negated (04 §6, Revision 116; the integrator's
 /// call on review rv58 F7), as ldh-check types it.
 #[test]
 fn a_negated_dir_is_the_opposite_unit_vector() {
