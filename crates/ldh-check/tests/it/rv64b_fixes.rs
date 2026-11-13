@@ -105,14 +105,14 @@ fn a_kill_of_a_call_in_parentheses_is_refused_alike() {
 #[test]
 fn a_kill_of_an_if_or_a_coalesce_that_cannot_be_none_stays_clean() {
     for body in [
-        "proc a(b: Ball, c: Ball?) {\n  kill if c != none { c } else { b }\n}\n",
         "proc a(b: Ball) {\n  kill g ?? b\n}\n",
-        "proc a(b: Ball, c: Ball?) {\n  if c != none {\n    kill if b.hp > 0 { c } else { b }\n  }\n}\n",
+        "proc a(b: Ball, c: Ball?) {\n  if let c {\n    kill if b.hp > 0 { c } else { b }\n  }\n}\n",
     ] {
         let src = format!("{BALL}{body}");
         assert_eq!(today(&src), Vec::<String>::new(), "{src}");
-        // The elaborator leaves an `if`'s and a `??`'s kill to the flow
-        // walk, as it does a name's: a defect, never a refusal.
+        // The elaborator judges each value itself (rulings ▸ Seventy-sixth
+        // round 1; `kill if c != none { c } else { b }` was clean here until
+        // then, and is refused now: seventy_sixth_round.rs).
         assert!(core(&src).0.is_empty(), "{:?}\n{src}", core(&src));
     }
 }

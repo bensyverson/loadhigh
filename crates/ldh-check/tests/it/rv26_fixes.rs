@@ -75,7 +75,7 @@ fn a_later_binder_tested_before_use_is_clean() {
         "proc a(b: Ball?) {
   if let x = b { x.vx = 1 }
   for x in slots {
-    if x != none {
+    if let x {
       x.vx = 1
     }
   }

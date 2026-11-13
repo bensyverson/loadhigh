@@ -3,9 +3,9 @@
 //!
 //! A test is checked as an `if`'s condition was, and `let x = e` as `if
 //! let`'s was, each clause seeing the bindings before it. `let b` keeps
-//! `b` the optional it is, as `if b != none` does: the flow walk
-//! (optional_flow.rs) narrows it where the clause holds, so a wait ends
-//! that narrowing as it ends any other (Forty-seventh round 14). A guard's
+//! `b` the optional it is here: the flow walk (optional_flow.rs) unwraps it
+//! where the clause holds, the one narrowing left since rulings ▸
+//! Seventy-sixth round 1, so a wait ends it (Forty-seventh round 14). A guard's
 //! `else` must leave (optional_clauses.rs ▸ else_block), so its bindings
 //! and its tests' `K.alive` guards last to the end of the enclosing block.
 //! A `let` clause of a value that is never none is D-NEVER-NONE (rulings ▸

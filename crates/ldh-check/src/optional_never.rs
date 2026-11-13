@@ -2,18 +2,18 @@
 //! unwrapping a value already known to exist. The subject is a local or a
 //! parameter, named (`b != none`, `b == none`, `let s = b`, `let s = b
 //! else`) or unwrapped (`let b`), whose type is a reference that is not
-//! optional, or which the flow walk has narrowed on every path reaching
-//! here. A wait, an assignment that may make it none and a loop's top end
-//! a narrowing (optional_flow.rs), so a test there is legal; a field or a
-//! top-level `var` is narrowed only within one statement and never judged
-//! here. A `match` on such a name with a `none =>` arm is judged at the
-//! arm's pattern (question 311).
+//! optional, or which a `let b` clause has unwrapped on every path reaching
+//! here (no test narrows: rulings ▸ Seventy-sixth round 1). A wait, an
+//! assignment and a loop's top end an unwrapping (optional_flow.rs), so a
+//! test there is legal; a field or a top-level `var` is never judged here.
+//! A `match` on such a name with a `none =>` arm is judged at the arm's
+//! pattern (question 311).
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::TokenKind;
 use ldh_syntax::ast::{BinExpr, CoalesceExpr, Expr, Node, OptFieldExpr, Place, PlaceSeg};
 
-use super::{Key, Narrowed, Walk};
+use super::{Key, Walk};
 use crate::optional_conds::none_test;
 use crate::program::{NodeKey, Resolution};
 use crate::tile_handles::label;
@@ -36,7 +36,7 @@ pub(crate) enum Form<'s> {
 impl<'a> Walk<'_, 'a> {
     /// Why the subject typed at `typed`, the local `key`, cannot be none
     /// here; None where it may be, or where no path reaches.
-    fn never_none(&self, typed: Node<'a>, key: Key<'a>, narrowed: &Narrowed<'a>) -> Option<String> {
+    fn never_none(&self, typed: Node<'a>, key: Key<'a>) -> Option<String> {
         if self.state.is_none() || !matches!(key, Key::Local(_)) {
             return None;
         }
@@ -51,16 +51,14 @@ impl<'a> Walk<'_, 'a> {
                 None
             }
             Some(t @ (Ty::Kind(_) | Ty::Protocol(_))) => Some(format!("its type is {t}")),
-            Some(Ty::Optional(_)) if self.is_narrowed(key, narrowed) => {
-                Some("already checked".into())
-            }
+            Some(Ty::Optional(_)) if self.is_narrowed(key) => Some("already checked".into()),
             _ => None,
         }
     }
 
     /// `s != none` or `s == none` at `n`, on a name known to exist.
     #[inline(never)]
-    pub(super) fn none_test(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+    pub(super) fn none_test(&mut self, n: Node<'a>) {
         let Some((s, ne)) = none_test(BinExpr(n)) else {
             return;
         };
@@ -72,7 +70,7 @@ impl<'a> Walk<'_, 'a> {
             s => s,
         };
         if let Expr::Name(_) = s {
-            self.judge_subject(n, s, Form::Test(ne), narrowed);
+            self.judge_subject(n, s, Form::Test(ne));
         }
     }
 
@@ -80,19 +78,13 @@ impl<'a> Walk<'_, 'a> {
     /// else`) at `at`, when it is a name known to exist.
     pub(super) fn judge_value(&mut self, at: Node<'a>, v: Option<Expr<'a>>, form: Form<'_>) {
         if let Some(v @ Expr::Name(_)) = v {
-            self.judge_subject(at, v, form, &[]);
+            self.judge_subject(at, v, form);
         }
     }
 
-    fn judge_subject(
-        &mut self,
-        at: Node<'a>,
-        s: Expr<'a>,
-        form: Form<'_>,
-        narrowed: &Narrowed<'a>,
-    ) {
+    fn judge_subject(&mut self, at: Node<'a>, s: Expr<'a>, form: Form<'_>) {
         let Some(key) = self.key_of(s) else { return };
-        if let Some(why) = self.never_none(s.syntax(), key, narrowed) {
+        if let Some(why) = self.never_none(s.syntax(), key) {
             let name = s.syntax().text().trim();
             self.refuse(at, name, &why, form);
         }
@@ -102,7 +94,7 @@ impl<'a> Walk<'_, 'a> {
     /// name known to exist (question 311).
     pub(super) fn judge_none_arm(&mut self, p: Node<'a>, s: Expr<'a>) {
         if let Expr::Name(_) = s {
-            self.judge_subject(p, s, Form::NoneArm, &[]);
+            self.judge_subject(p, s, Form::NoneArm);
         }
     }
 
@@ -113,14 +105,14 @@ impl<'a> Walk<'_, 'a> {
             self.program.resolutions.get(&NodeKey::of(self.file, u)),
             Some(Resolution::Local | Resolution::Param)
         );
-        if local && let Some(why) = self.never_none(u, key, &[]) {
+        if local && let Some(why) = self.never_none(u, key) {
             self.refuse(u, name, &why, Form::Unwrap);
         }
     }
 
     /// Whether `e` is a local or parameter of an optional type that the
     /// flow walk narrowed on every path to here.
-    fn narrowed_optional(&self, e: Expr<'a>, narrowed: &Narrowed<'a>) -> bool {
+    fn narrowed_optional(&self, e: Expr<'a>) -> bool {
         let typed = self
             .program
             .expr_types
@@ -129,14 +121,14 @@ impl<'a> Walk<'_, 'a> {
             && matches!(typed, Some(Ty::Optional(_)))
             && self
                 .key_of(e)
-                .is_some_and(|k| matches!(k, Key::Local(_)) && self.is_narrowed(k, narrowed))
+                .is_some_and(|k| matches!(k, Key::Local(_)) && self.is_narrowed(k))
     }
 
     /// `b?.vx` at `n`, on a name narrowed on every path here: D-NEVER-NONE
     /// at the `?.`, fixed by writing `.` (the optional-chaining design ▸
     /// P5). A base that cannot be none by its type is the checker's.
     #[inline(never)]
-    pub(super) fn opt_link(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+    pub(super) fn opt_link(&mut self, n: Node<'a>) {
         let f = OptFieldExpr(n);
         let (Some(base @ Expr::Name(_)), Some(name)) = (f.base(), f.name()) else {
             return;
@@ -144,7 +136,7 @@ impl<'a> Walk<'_, 'a> {
         let Some(dot) = n.tokens().find(|t| t.kind == TokenKind::QuestionDot) else {
             return;
         };
-        if self.narrowed_optional(base, narrowed) {
+        if self.narrowed_optional(base) {
             let subject = base.syntax().text().trim();
             let fixed = format!("{subject}.{}", name.text);
             self.never_skips(dot.start, subject, &fixed);
@@ -154,7 +146,7 @@ impl<'a> Walk<'_, 'a> {
     /// `b?.vx = 1`, place `p`, on a name narrowed on every path here, as
     /// [`Self::opt_link`] judges a read.
     #[inline(never)]
-    pub(super) fn place_link(&mut self, p: Place<'a>, narrowed: &Narrowed<'a>) {
+    pub(super) fn place_link(&mut self, p: Place<'a>) {
         let (Some(base), Some(PlaceSeg::OptField(name))) =
             (p.base(), p.segments().first().copied())
         else {
@@ -167,7 +159,7 @@ impl<'a> Walk<'_, 'a> {
         );
         let key = Key::Local(self.decl(base.text));
         let optional = matches!(self.program.expr_types.get(&k), Some(Ty::Optional(_)));
-        if !(local && optional && self.state.is_some() && self.is_narrowed(key, narrowed)) {
+        if !(local && optional && self.state.is_some() && self.is_narrowed(key)) {
             return;
         }
         let before = &p.0.source[..name.token.start];
@@ -203,7 +195,7 @@ impl<'a> Walk<'_, 'a> {
     /// chain whose one `?.` is on one (the fix of that `?.` leaves this
     /// `??` unused, so the two are reported together, design ▸ P5).
     #[inline(never)]
-    pub(super) fn default_unused(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+    pub(super) fn default_unused(&mut self, n: Node<'a>) {
         let c = CoalesceExpr(n);
         let Some(lhs) = c.lhs() else { return };
         let typed = self
@@ -220,7 +212,7 @@ impl<'a> Walk<'_, 'a> {
                 None => return,
             },
         };
-        if !self.narrowed_optional(subject, narrowed) || self.still_optional(lhs) {
+        if !self.narrowed_optional(subject) || self.still_optional(lhs) {
             return;
         }
         let file = &self.program.files[self.file];

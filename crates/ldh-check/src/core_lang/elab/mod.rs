@@ -101,6 +101,7 @@ mod tables;
 #[cfg(test)]
 mod tests;
 mod tile_calls;
+mod unchecked;
 mod untyped_globals;
 mod walk;
 mod want;
@@ -176,6 +177,11 @@ pub(crate) struct Frame {
     pub narrowed: Vec<(Res, ldh_ir::ast::LocalSlot, Type)>,
     /// The next slot no resolver binder took, for a narrowed name.
     pub next_slot: u32,
+    /// Why each local a `spawn` bound may be none (unchecked.rs).
+    pub spawned: HashMap<Slot, String>,
+    /// Each name an early exit on `== none` tested in a block around here,
+    /// with that exit's block as a remedy shows it (unchecked.rs).
+    pub exits: Vec<(Res, String)>,
     /// The enclosing callable's result type, which `return` meets.
     pub returns: Option<Type>,
     /// The file and the start of the item being elaborated: the keys of

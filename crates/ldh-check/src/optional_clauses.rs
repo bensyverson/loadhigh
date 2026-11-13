@@ -1,7 +1,9 @@
 //! D-OPTIONAL-UNCHECKED's walk of conditions (optional_flow.rs has the
 //! rule and its state): an `if`'s branches and a `guard`, each a chain of
 //! clauses (rulings ▸ Forty-seventh round 8, 9 and 13), and what each
-//! clause narrows where it holds and where it fails.
+//! `let b` clause unwraps where it holds (rulings ▸ Seventy-sixth round 1:
+//! no test narrows), and where that ends: an `if let`'s with its block, a
+//! `guard let`'s with the block around it.
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
@@ -10,39 +12,107 @@ use ldh_syntax::ast::{Clause, Node, UnwrapClause};
 use crate::tile_handles::label;
 
 use super::never::Form;
-use super::{Key, Narrowed, State, Walk, join};
+use super::{Flow, Key, State, Walk, join};
 use crate::program::{NodeKey, Resolution};
 
 impl<'a> Walk<'_, 'a> {
-    /// `if c1 { … } else if c2 { … } else { … }`: each block is narrowed by
-    /// what its condition rules out true, on the path where the conditions
-    /// before it were false; after the `if`, the paths that reach its end
-    /// meet. A condition may be several clauses (a chain): each later
-    /// clause, and the block, see what the earlier ones narrowed.
-    pub(super) fn if_stmt(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+    /// Drops at a block's end the early exits noted in it and what its
+    /// `guard let`s unwrapped.
+    #[inline(never)]
+    pub(super) fn close_block(&mut self) {
+        let (exits, guarded) = self.marks.pop().unwrap_or((0, 0));
+        self.exits.truncate(exits);
+        let keys = self.guarded.split_off(guarded.min(self.guarded.len()));
+        self.unscope(&keys);
+    }
+
+    /// Ends the unwrapping of each of `keys` as its scope closes: on the
+    /// current path, and in the states a `finally` or a loop's end will
+    /// start from, which were taken inside the scope (a `return` or a wait
+    /// there is a way out, a `break` reaches its loop's end) but are walked
+    /// outside it, where the elaborator reads the optional itself.
+    pub(super) fn unscope(&mut self, keys: &[Key<'a>]) {
+        if keys.is_empty() {
+            return;
+        }
+        let strip = |f: &mut Flow<'a>| {
+            for k in keys {
+                f.narrowed.remove(k);
+                f.ended.remove(k);
+            }
+        };
+        if let Some(f) = &mut self.state {
+            strip(f);
+        }
+        for fin in &mut self.finals {
+            fin.strip(&strip);
+        }
+        for b in self.breaks.iter_mut().flatten().flatten() {
+            strip(b);
+        }
+    }
+
+    /// `if c1 { … } else if c2 { … } else { … }`: each block runs where its
+    /// clauses held, on the path where the conditions before it failed;
+    /// after the `if`, the paths that reach its end meet. A condition may
+    /// be several clauses (a chain): each later clause, and the block, see
+    /// what the earlier `let b` clauses unwrapped. An `if` that is an early
+    /// exit on `b == none` is noted for the remedies after it.
+    pub(super) fn if_stmt(&mut self, n: Node<'a>) {
         let mut cur = self.state.take();
         // The paths on which the current branch's clauses failed.
         let mut failed: State<'a> = None;
         let mut exits: State<'a> = None;
-        let mut inner = narrowed.to_vec();
+        // What this branch's `let b` clauses unwrapped, which its block
+        // alone sees, as the elaborator scopes it (elab/flow.rs ▸ if_stmt):
+        // `guard let` is the form that unwraps what follows.
+        let mut unwrapped: Vec<Key<'a>> = Vec::new();
         // The clauses' binders are the `if`'s (a guard's, its block's).
         self.visible.open(false);
         for c in n.children() {
             self.state = cur;
             if c.kind() == NodeKind::Block {
-                self.node(c, &[]);
+                self.node(c);
+                self.drop_unwrapped(&mut unwrapped);
                 exits = join(exits, self.state.take());
                 // The next condition, or the `else`, runs where these failed.
                 cur = std::mem::take(&mut failed);
-                inner = narrowed.to_vec();
             } else {
-                self.clause(c, &mut inner, &mut failed);
+                unwrapped.extend(self.branch_clause(c, &mut failed));
                 cur = self.state.take();
             }
         }
         self.visible.close();
         // With no `else`, the last conditions' failure falls through.
         self.state = join(exits, cur);
+        self.note_early_exit(n);
+    }
+
+    /// A clause of an `if`'s branch ([`Self::clause`]): what it unwrapped
+    /// that was not unwrapped before it. Out of line, so the copy of the
+    /// state stays off `if_stmt`'s frame (tests/it/depth.rs).
+    #[inline(never)]
+    fn branch_clause(&mut self, c: Node<'a>, failed: &mut State<'a>) -> Option<Key<'a>> {
+        let before = self.state.as_ref().map(|f| f.narrowed.clone());
+        let k = self.clause(c, failed)?;
+        (!before.is_some_and(|b| b.contains(&k))).then_some(k)
+    }
+
+    /// Ends, after an `if`'s block, what its clauses unwrapped.
+    #[inline(never)]
+    fn drop_unwrapped(&mut self, unwrapped: &mut Vec<Key<'a>>) {
+        self.unscope(unwrapped);
+        unwrapped.clear();
+    }
+
+    /// Notes `if b == none { …; return }` for the remedies of the accesses
+    /// after it in its block (crate::early_exit has the shape).
+    #[inline(never)]
+    fn note_early_exit(&mut self, n: Node<'a>) {
+        if let Some((name, exit)) = crate::early_exit::of_if(n) {
+            let d = self.decl(name);
+            self.exits.push((d, exit));
+        }
     }
 
     /// `guard CLAUSES else { … }`: the `else` runs on the paths where a
@@ -50,15 +120,16 @@ impl<'a> Walk<'_, 'a> {
     /// meets the `else`'s end, which is no path when it leaves (as the
     /// D-ELSE-MUST-LEAVE requires: else_block).
     #[inline(never)]
-    pub(super) fn guard_stmt(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+    pub(super) fn guard_stmt(&mut self, n: Node<'a>) {
         let mut failed: State<'a> = None;
-        let mut inner = narrowed.to_vec();
         let mut otherwise = None;
         for c in n.children() {
             if c.kind() == NodeKind::Block {
                 otherwise = Some(c);
-            } else {
-                self.clause(c, &mut inner, &mut failed);
+            } else if let Some(k) = self.branch_clause(c, &mut failed) {
+                // The block around the guard sees it (optional_flow.rs ▸
+                // close_block).
+                self.guarded.push(k);
             }
         }
         let held = std::mem::replace(&mut self.state, failed);
@@ -79,7 +150,7 @@ impl<'a> Walk<'_, 'a> {
     pub(super) fn else_block(&mut self, s: Node<'a>, b: Node<'a>) {
         let outer = std::mem::replace(&mut self.truncated, false);
         let entered = self.state.is_some();
-        self.node(b, &[]);
+        self.node(b);
         if entered && self.state.is_some() && !self.truncated {
             let head = &s.text()[..b.range().0.saturating_sub(s.range().0)];
             let form = head.trim_end().strip_suffix("else").unwrap_or(head).trim();
@@ -93,44 +164,31 @@ impl<'a> Walk<'_, 'a> {
         self.truncated |= outer;
     }
 
-    /// One clause of a condition, walked from the current state: the state
-    /// becomes the path where it holds, the path where it fails joins
-    /// `failed`, and `inner` gains the fields it narrows for the clauses
-    /// after it (a local's narrowing is in the state, so a chain of tests
-    /// of one local adds nothing per clause: rv24_depth.rs).
-    fn clause(&mut self, c: Node<'a>, inner: &mut Vec<(Key<'a>, u32)>, failed: &mut State<'a>) {
-        self.node(c, &inner[..]);
-        let (t, f) = match Clause::cast(c) {
-            Some(Clause::Test(e)) => (self.tested(e, true), self.tested(e, false)),
-            // `let s = v` holds where `v` exists, and `let b` where `b` does.
+    /// One clause of a condition, walked from the current state: the path
+    /// where it fails joins `failed`, and the state becomes the path where
+    /// it holds, on which `let b` has unwrapped `b`. A test narrows nothing,
+    /// and `let s = v` binds `s` alone (rulings ▸ Seventy-sixth round 1).
+    /// A field `let b` unwraps is refused (conditions.rs ▸ unwrap_clause);
+    /// narrowing it keeps its uses from saying so again.
+    /// Returns what it unwrapped.
+    fn clause(&mut self, c: Node<'a>, failed: &mut State<'a>) -> Option<Key<'a>> {
+        self.node(c);
+        let unwrapped = match Clause::cast(c) {
+            Some(Clause::Test(_)) => None,
             Some(Clause::Bind(l)) => {
                 let binder = l.pattern().map_or("", |p| p.0.text().trim());
                 self.judge_value(c, l.value(), Form::Bind(binder));
-                let k = l.value().and_then(|v| self.key_of(v));
                 self.bind_pattern(l.pattern());
-                (k.into_iter().collect(), Vec::new())
+                None
             }
-            Some(Clause::Unwrap(u)) => {
-                let k = self.unwrapped(u);
-                (k.into_iter().collect(), Vec::new())
-            }
-            None => return,
+            Some(Clause::Unwrap(u)) => self.unwrapped(u),
+            None => return None,
         };
-        let held = self.state.take();
-        self.state = held.clone();
-        self.narrow(&f);
-        *failed = join(failed.take(), self.state.take());
-        self.state = held;
-        self.narrow(&t);
-        // A field `let b` unwraps is refused (conditions.rs ▸
-        // unwrap_clause); narrowing it keeps its uses from saying so again.
-        if let (Some(fl), Some(Clause::Unwrap(_))) = (&mut self.state, Clause::cast(c)) {
-            fl.narrowed
-                .extend(t.iter().filter(|k| matches!(k, Key::Field(_))));
+        *failed = join(failed.take(), self.state.clone());
+        if let Some(k) = unwrapped {
+            self.narrow(k);
         }
-        let waits = self.waits;
-        let fields = t.into_iter().filter(|k| matches!(k, Key::Field(_)));
-        inner.extend(fields.map(|k| (k, waits)));
+        unwrapped
     }
 
     /// What `let b` unwraps, as the checker resolved it (conditions.rs ▸
@@ -144,6 +202,9 @@ impl<'a> Walk<'_, 'a> {
             _ => return None,
         };
         self.judge_unwrap(u.0, name, key);
+        // A kind nothing kills stays unwrapped across a wait, as a tested
+        // name did before rulings ▸ Seventy-sixth round 1 (optional_waits.rs).
+        self.note_lasting(key, u.0);
         Some(key)
     }
 }

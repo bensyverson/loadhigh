@@ -379,7 +379,6 @@ start S
 /// or freed (a reference element reads `none` there, and the body must
 /// see it), so the body runs once here, not twice.
 #[test]
-#[ignore = "red probe: no typed AST until the elaborator narrows an optional reference by flow (its defect: flow narrowing is not elaborated); the interpreter runs only the typed AST (leaf 52Pfen)"]
 fn a_for_over_an_array_of_references_visits_a_killed_one() {
     let src = "var c: u8 = 0
 pool fs: F[2]
@@ -391,7 +390,7 @@ scene S {
   let a = spawn F in fs
   list[0] = a
   list[1] = spawn F in fs
-  if a != none {
+  if let a {
     kill a
   }
   for t in list {
@@ -545,7 +544,6 @@ start S
 /// Unsupported "an actor field" (and on a freed reference it would stop
 /// with DeadActor before that, where `alive` must read false).
 #[test]
-#[ignore = "red probe: no typed AST until the elaborator narrows an optional reference by flow (its defect: flow narrowing is not elaborated); the interpreter runs only the typed AST (leaf 52Pfen)"]
 fn alive_on_a_reference_reads_true_for_a_live_actor() {
     let src = "var c: u8 = 0
 pool fs: F[2]

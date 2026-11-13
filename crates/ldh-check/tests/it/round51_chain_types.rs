@@ -311,7 +311,7 @@ fn a_chain_on_a_reference_that_is_not_optional_is_never_none() {
 
 #[test]
 fn a_chain_on_a_narrowed_name_is_never_none() {
-    let body = "proc p(b: Ball?) {\n  if b == none {\n    return\n  }\n  b?.hp = 1\n}\n";
+    let body = "proc p(b: Ball?) {\n  guard let b else {\n    return\n  }\n  b?.hp = 1\n}\n";
     assert_eq!(
         all(body),
         [

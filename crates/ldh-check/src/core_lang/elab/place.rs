@@ -113,16 +113,12 @@ impl<'a> Elab<'a, '_> {
                                 && place.segs.is_empty();
                             return Err(self.rom_write(p, &text, table, at_base));
                         }
-                        // `wk.hp = 1` with `wk: Walker?`: D-OPTIONAL-UNCHECKED
-                        // is the flow walk's, as for a read (members.rs ▸
-                        // member_of), never a confident D-UNKNOWN-NAME.
-                        Type::Optional(_) => {
-                            return Err(self.defect(
-                                at,
-                                "a field written through an optional reference: flow \
-                                 narrowing is not elaborated"
-                                    .to_owned(),
-                            ));
+                        // `wk.hp = 1` with `wk: Walker?`: D-OPTIONAL-UNCHECKED,
+                        // as for a read (members.rs ▸ member_of), never a
+                        // confident D-UNKNOWN-NAME.
+                        Type::Optional(r) => {
+                            let first = std::ptr::eq(seg, &segs[base_skip]);
+                            return Err(self.unchecked_place(p, first, f.span.start, &r));
                         }
                         recv => {
                             let found = self.place_field(&recv, f.text, f.span, at)?;

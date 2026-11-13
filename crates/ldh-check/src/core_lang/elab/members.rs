@@ -97,15 +97,23 @@ impl<'a> Elab<'a, '_> {
         let chained = self.chained_at(origin, base);
         let recv = match (&e.ty, chained) {
             (Type::Optional(inner), true) => (**inner).clone(),
-            (Type::Optional(_), false) => {
-                // `wk.hp` with `wk: Walker?`: D-OPTIONAL-UNCHECKED is the flow
-                // walk's, and a read narrowed by flow has no node yet.
-                let why = self.defect(
-                    e.origin,
-                    "a member read through an optional reference: flow narrowing is not \
-                     elaborated"
-                        .to_owned(),
-                );
+            // `b.alive` with `b: Ball?` is a test, no access (03 ▸ Optional
+            // references; optional_judge.rs ▸ of_field_expr): false for
+            // none, as for a reference that names no live actor.
+            (Type::Optional(inner), false)
+                if f.text == "alive" && matches!(**inner, Type::Kind(_) | Type::Protocol(_)) =>
+            {
+                return Val::Typed(Typed {
+                    ty: Type::BOOL,
+                    origin,
+                    kind: TKind::Alive(Box::new(e)),
+                });
+            }
+            (Type::Optional(inner), false) => {
+                // `wk.hp` with `wk: Walker?`: only `if let` and `guard let`
+                // unwrap, into a plain reference (rulings ▸ Seventy-sixth
+                // round 1), so this read is through what may be none.
+                let why = self.unchecked(base, inner, super::unchecked::Use::Read(f.text));
                 return Val::unknown(origin, why);
             }
             (t, _) => t.clone(),

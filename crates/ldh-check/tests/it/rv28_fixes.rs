@@ -107,7 +107,7 @@ fn a_statement_after_a_kill_of_another_actor_runs() {
 #[test]
 fn a_qualified_row_match_whose_arms_all_leave_leaves() {
     clean(&format!(
-        "{FOES}{BALL}proc t(b: Ball?, r: foes.Row) {{\n  if b == none {{\n    match r {{\n      foes.A => {{ return }}\n      foes.B => {{ return }}\n    }}\n  }}\n  b.vx = 1\n}}\n"
+        "{FOES}{BALL}proc t(b: Ball?, r: foes.Row) {{\n  guard let b else {{\n    match r {{\n      foes.A => {{ return }}\n      foes.B => {{ return }}\n    }}\n  }}\n  b.vx = 1\n}}\n"
     ));
 }
 
@@ -127,7 +127,7 @@ fn a_row_match_with_an_arm_that_goes_on_leaves_the_access_judged() {
 fn a_non_exhaustive_row_match_is_reported_once() {
     assert_eq!(
         codes(&format!(
-            "{FOES}{BALL}proc t(b: Ball?, r: foes.Row) {{\n  if b == none {{\n    match r {{\n      .A => {{ return }}\n    }}\n  }}\n  b.vx = 1\n}}\n"
+            "{FOES}{BALL}proc t(b: Ball?, r: foes.Row) {{\n  guard let b else {{\n    match r {{\n      .A => {{ return }}\n    }}\n  }}\n  b.vx = 1\n}}\n"
         )),
         ["D-MATCH-NOT-EXHAUSTIVE :11"]
     );
@@ -159,13 +159,20 @@ fn a_finally_is_walked_from_each_wait_a_race_may_be_aborted_at() {
     );
 }
 
-/// What the branches' normal ends narrowed still holds after the race: the
-/// way out by `return` reaches the `finally`, not the statement after it.
+/// What the branches' normal ends narrowed held after the race (the way
+/// out by `return` reaching the `finally`, not the statement after it)
+/// while a test in a branch narrowed; since rulings ▸ Seventy-sixth round 1
+/// only a `guard let` does, and its unwrapping ends with the branch's block
+/// (03 ▸ Optional references: "to the end of the enclosing block"), so the
+/// read after the race is unchecked.
 #[test]
-fn the_narrowing_after_a_race_is_its_branches_normal_ends() {
-    clean(&format!(
-        "{BALL}task t(b: Ball?) {{\n  race {{\n    if b == none {{ return }}\n    wait 1\n  }} with {{\n    if b == none {{ return }}\n    wait 2\n  }} finally {{\n  }}\n  b.vx = 1\n}}\n"
-    ));
+fn an_unwrap_in_a_branch_ends_with_its_block() {
+    assert_eq!(
+        codes(&format!(
+            "{BALL}task t(b: Ball?) {{\n  race {{\n    guard let b else {{ return }}\n    wait 1\n  }} with {{\n    guard let b else {{ return }}\n    wait 2\n  }} finally {{\n  }}\n  b.vx = 1\n}}\n"
+        )),
+        ["D-OPTIONAL-UNCHECKED :13"]
+    );
 }
 
 /// Races nested in `finally` bodies, each left by a `goto`: the walk takes
@@ -203,7 +210,7 @@ fn what_a_finally_ends_stays_ended_after_the_race() {
 #[test]
 fn a_narrowing_held_on_every_way_out_holds_in_the_finally() {
     clean(&format!(
-        "{BALL}task t(b: Ball?) {{\n  if b == none {{ return }}\n  race {{\n    return\n  }} with {{\n    wait 1\n  }} finally {{\n    b.vx = 1\n  }}\n}}\n"
+        "{BALL}task t(b: Ball?) {{\n  guard let b else {{ return }}\n  race {{\n    return\n  }} with {{\n    wait 1\n  }} finally {{\n    b.vx = 1\n  }}\n}}\n"
     ));
 }
 
@@ -409,7 +416,7 @@ fn the_row_literal_remedies_check_when_written() {
 #[test]
 fn a_yield_keeps_the_narrowing_of_a_dir_optional() {
     assert_eq!(
-        codes("task t(d: Dir?) {\n  if d == none { return }\n  yield\n  if d != none { }\n}\n"),
+        codes("task t(d: Dir?) {\n  guard let d else { return }\n  yield\n  if let d { }\n}\n"),
         ["D-NEVER-NONE :4"]
     );
 }

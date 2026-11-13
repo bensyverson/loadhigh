@@ -150,7 +150,7 @@ fn a_later_binder_of_the_same_name_is_not_narrowed() {
 proc a(b: Ball?) {
   if let x = b { g = 1 } else { return }
   for x in slots {
-    if x != none {
+    if let x {
       x.vx = 1
     }
   }
@@ -664,18 +664,18 @@ task sub() {
   wait 1
 }
 task t2(b: Ball?) {
-  if b == none { return }
+  guard let b else { return }
   race {
     wait 1
   } with {
     wait 2
   }
-  if b != none {
+  if let b {
     b.vx = 1
   }
 }
 task t3(b: Ball?) {
-  if b == none { return }
+  guard let b else { return }
   par {
     wait 1
   } with {
@@ -688,15 +688,14 @@ task t3(b: Ball?) {
 task t9(b: Ball?) {
   guard let b else { return }
   await sub()
-  if b != none {
+  if let b {
     b.vx = 1
   }
 }
 proc p4(b: Ball?) {
   var c: Ball? = b
-  if c == none { return }
   repeat 3 {
-    if c != none {
+    if let c {
       c.vx = 1
     }
     c = maybe()
@@ -704,17 +703,17 @@ proc p4(b: Ball?) {
 }
 proc p6(b: Ball?) {
   if flag {
-    if b == none { return }
+    guard let b else { return }
   }
-  if b != none {
+  if let b {
     b.vx = 1
   }
 }
 proc p10(b: Ball?) {
-  if b == none { return }
+  guard let b else { return }
   var c: Ball? = b
   c = maybe()
-  if c != none {
+  if let c {
     c.vx = 1
   }
 }
@@ -736,7 +735,7 @@ fn a_test_known_true_is_refused_in_each_form() {
   b.vx = 1
 }
 proc a5(b: Ball?) {
-  if b != none {
+  if let b {
     if let b {
       b.vx = 1
     }

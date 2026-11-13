@@ -10,7 +10,7 @@ use ldh_ir::ast::{
 };
 
 use super::super::stmt::{Block, Pattern, PatternKind, WaitFor};
-use super::super::tree::{Expr, Ident};
+use super::super::tree::{Expr, ExprKind as CKind, Ident};
 use super::stmts::parser;
 use super::{Elab, Reported, Site, Want};
 
@@ -102,17 +102,12 @@ impl<'a> Elab<'a, '_> {
         let v = self.typed(v)?;
         match &v.ty {
             Type::Kind(_) | Type::Protocol(_) => Ok(SK::Kill(KillTarget::Actor(v))),
-            // `kill c` with `c: Ball?`: D-OPTIONAL-UNCHECKED until narrowed
-            // (rulings ▸ Seventy-third round 6), which is the flow walk's,
-            // as for a member read (members.rs ▸ member_of); a kill
-            // narrowed by flow has no node yet.
+            // `kill c` with `c: Ball?`: D-OPTIONAL-UNCHECKED until `if let`
+            // or `guard let` unwraps it (rulings ▸ Seventy-third round 6,
+            // Seventy-sixth round 1), whose binder is a plain reference.
             Type::Optional(r) if matches!(**r, Type::Kind(_) | Type::Protocol(_)) => {
                 if narrowable(&v) {
-                    return Err(self.defect(
-                        v.origin,
-                        "a kill of an optional reference: flow narrowing is not elaborated"
-                            .to_owned(),
-                    ));
+                    return Err(self.kill_values(e, &v));
                 }
                 Err(self.kill_unnarrowed(&v, r))
             }
@@ -120,8 +115,43 @@ impl<'a> Elab<'a, '_> {
         }
     }
 
+    /// D-OPTIONAL-UNCHECKED at each value `kill e` (typed `v`) may kill
+    /// that may be none: an `if`'s values and a `??`'s default, each judged
+    /// alone, as optional_stmts.rs ▸ kill_values does; a name or a field
+    /// itself. By a loop, not recursion.
+    #[inline(never)]
+    fn kill_values(&mut self, e: &Expr<'a>, v: &Typed) -> Reported {
+        let mut first = None;
+        let mut todo = vec![(e, v)];
+        while let Some((e, v)) = todo.pop() {
+            match (&e.kind, &v.kind) {
+                (
+                    CKind::If(_, a, b),
+                    TKind::If {
+                        then, otherwise, ..
+                    },
+                ) => {
+                    todo.push((b, otherwise));
+                    todo.push((a, then));
+                }
+                (CKind::Coalesce(_, d), TKind::Coalesce { default, .. }) => todo.push((d, default)),
+                _ => {
+                    if let Type::Optional(r) = &v.ty
+                        && !matches!(v.kind, TKind::Convert { .. })
+                    {
+                        let why = self.unchecked(e, r, super::unchecked::Use::Kill);
+                        first.get_or_insert(why);
+                    }
+                }
+            }
+        }
+        first.unwrap_or_else(|| {
+            self.elsewhere(e.origin, "kill of an optional with no optional value")
+        })
+    }
+
     /// D-OPTIONAL-UNCHECKED at `kill v`, `v` of type `ref?` a value no
-    /// flow narrows (a pool's subscript, a chain, a call; review rv64b F2),
+    /// `let` names (a pool's subscript, a chain, a call; review rv64b F2),
     /// worded as optional_judge.rs words it.
     #[inline(never)]
     fn kill_unnarrowed(&mut self, v: &Typed, r: &Type) -> Reported {
@@ -183,10 +213,11 @@ impl<'a> Elab<'a, '_> {
     }
 }
 
-/// Whether flow may narrow a kill of `e`: a name, or a field not reached
-/// through a chain (optional_judge.rs ▸ of_kill's `Local` and `Field`), or
-/// an `if` or a `??`, whose values today's walk judges each, narrowed by
-/// the `if`'s condition (optional_stmts.rs ▸ kill_values).
+/// Whether a kill of `e` is judged as an access through a name is: a name,
+/// or a field not reached through a chain (optional_judge.rs ▸ of_kill's
+/// `Local` and `Field`), or an `if` or a `??`, whose values are judged each
+/// (optional_stmts.rs ▸ kill_values); anything else is [`Elab`]'s
+/// `kill_unnarrowed`.
 fn narrowable(e: &Typed) -> bool {
     let mut base = match &e.kind {
         TKind::Name(_) | TKind::If { .. } | TKind::Coalesce { .. } => return true,

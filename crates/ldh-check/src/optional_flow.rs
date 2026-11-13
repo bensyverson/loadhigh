@@ -1,44 +1,37 @@
 //! D-OPTIONAL-UNCHECKED (03 ▸ Optional references): a field read or
-//! written through a `Kind?` (or `Protocol?`) that is not narrowed. Flow
-//! typing as TypeScript's (question 223 option (a), rulings ▸ Forty-eighth
-//! round 7 and 23, Forty-seventh round 14).
+//! written through a `Kind?` (or `Protocol?`) that is not unwrapped.
 //!
 //! Judged (optional_judge.rs): an access through a local or parameter of an
 //! optional reference type, a `var` included, and through a field or a
 //! top-level `var` of one (`target.vx`, `self.target.vx`); a write counts
 //! as a read; `b.alive` is a test, not an access; `kill b` is one (rulings
-//! ▸ Seventy-third round 6), and so is `kill bs[0]`, which never narrows.
+//! ▸ Seventy-third round 6), and so is `kill bs[0]`.
 //!
-//! What narrows a local (optional_conds.rs says what a condition rules
-//! out): a test narrows every path it dominates: an `if`'s block by its
-//! condition, the rest of the block after an `if` whose other paths leave
-//! (`return`, `break`, `continue`, `goto`), an `else` by what the
-//! condition rules out when false (a trail's own `kill self` leaves too,
-//! question 281); a `while`'s body by its condition and
-//! what follows it by the condition's falsehood; what follows `wait until
-//! c` by `c`; a handler's body by its `when`; the right operand of `&&` by
-//! the left's truth and of `||` by its falsehood, wherever the expression
-//! stands; an `if` expression's branches likewise. A test narrows only
-//! what runs after it: in `b.vx > 0 && b != none` the read is judged. An
-//! assignment or an initializer re-types the name: a value known to exist
-//! (a reference, or a narrowed name) narrows it from there, any other
-//! value, `none` included, ends its narrowing, and so does `&b`. `if let s
-//! = b`, `let s = b else { }` and a match arm's binder after a `none =>`
-//! arm bind the reference (and narrow `b` where they hold); a binder with
-//! no `none =>` arm before it may be none, and is judged.
+//! Only `let b`, a clause of an `if`, an `else if` or a `guard`, unwraps
+//! (rulings ▸ Seventy-sixth round 1): it narrows the local `b` where the
+//! clause holds, to the end of its block (a guard's, to the end of the
+//! block around it). `if let s = v` and `let s = v else { }` bind `s`, a
+//! plain reference, and leave `v` as it was. No test narrows: a comparison
+//! with `none`, `b.alive`, a `while` or `wait until` condition, a
+//! handler's `when`, an `&&` chain, a `match` arm after `none =>`; nor does
+//! an assignment of a value known to exist. An assignment, or `&b`, ends a
+//! narrowing. Where an access follows an early exit on `b == none` in a
+//! block around it, the remedy offers `guard let b else { … }` (the shape
+//! the elaborator reads alike, elab/unchecked.rs).
 //!
 //! A wait ends the narrowing of a local whose kind some `kill` can kill
 //! (optional_waits.rs, question 282): after any node the effects pass says
-//! can wait (wait_nodes.rs), such a name must be tested again. A loop's
+//! can wait (wait_nodes.rs), such a name must be unwrapped again. A loop's
 //! body is walked once, so its top drops every narrowing a later statement
 //! of the body can end (optional_loops.rs), as the next iteration would.
 //! D-REF-ACROSS-WAIT judges what a wait does to a reference that is not
-//! optional (a binder of `if let`, a `Ball`), this rule what it does to an
-//! optional one, so one mistake draws one of the two.
+//! optional (a binder of `if let s = v`, a `Ball`), this rule what it does
+//! to an unwrapped optional, so one mistake draws one of the two.
 //!
-//! A field or a top-level `var` is narrowed only within one statement (a
-//! test and an access in one condition chain): anything may write it
-//! between statements, so its remedy binds it to a local first.
+//! A field or a top-level `var` is never narrowed (its `let` is
+//! D-UNWRAP-NOT-LOCAL, whose narrowing only keeps its uses from saying so
+//! again): anything may write it between statements, so its remedy binds
+//! it to a local first.
 //!
 //! What a local is belongs to its declaration, not its name (review rv21
 //! F3, F4): the one a name means is found as literal_scan.rs finds it
@@ -54,7 +47,7 @@ use std::collections::{HashMap, HashSet};
 
 use ldh_diag::Diagnostic;
 use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{BinExpr, BinOp, Expr, FieldExpr, IfExpr, Item, Node, Pattern, Place};
+use ldh_syntax::ast::{Expr, FieldExpr, Item, Node, Pattern, Place};
 
 use crate::literal_scan::{Visible, declared};
 use crate::patterns::binders;
@@ -69,12 +62,10 @@ pub(crate) mod never;
 mod stmts;
 #[path = "optional_waits.rs"]
 mod waits;
-use crate::optional_conds::rules_out;
 use crate::optional_judge::{Access, Through, Why, diagnostic, field_key, of_field_expr, of_place};
 use crate::optional_loops::{LoopFacts, loop_facts};
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::symbols::Def;
-use crate::ty::Ty;
 
 /// The local a name means: the `let` or `var` declaring it, by the offset
 /// of its declaring name, or, for a name no such local holds (a parameter,
@@ -93,7 +84,8 @@ impl<'a> Decl<'a> {
     }
 }
 
-/// What a narrowing is of: a local, or a field path (within one statement).
+/// What a narrowing is of: a local, or a field path (only a refused `let`
+/// of one, D-UNWRAP-NOT-LOCAL).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Key<'a> {
     Local(Decl<'a>),
@@ -123,11 +115,6 @@ fn join<'a>(a: State<'a>, b: State<'a>) -> State<'a> {
     }
 }
 
-/// What an expression's operands see narrowed within its statement: each
-/// key with the count of waits before it was made, so a wait between the
-/// test and the access ends it.
-type Narrowed<'a> = [(Key<'a>, u32)];
-
 struct Walk<'p, 'a> {
     program: &'p CheckedProgram<'a>,
     file: usize,
@@ -151,6 +138,15 @@ struct Walk<'p, 'a> {
     /// Each name whose narrowing an assignment, `&` or a loop's top ended,
     /// in walk order: what a `finally` touched (optional_finally.rs).
     touched: Vec<&'a str>,
+    /// Each local an early exit on `== none` tested in a block the walk is
+    /// in, with that exit's block as a remedy shows it (`{ return }`), and
+    /// where each open block's entries start.
+    exits: Vec<(Decl<'a>, String)>,
+    /// Each local a `guard let` in a block the walk is in unwrapped, which
+    /// that block alone sees (as the elaborator scopes it).
+    guarded: Vec<Key<'a>>,
+    /// Where each open block's entries of `exits` and `guarded` start.
+    marks: Vec<(usize, usize)>,
     out: Vec<Diagnostic>,
     depth: usize,
     /// Whether the walk skipped a subtree past [`MAX_NODE_DEPTH`], so a
@@ -164,21 +160,15 @@ struct Walk<'p, 'a> {
 /// stay within the test thread's stack (tests/it/depth.rs).
 const MAX_NODE_DEPTH: usize = 640;
 
-/// Whether `n` is `a && b` or `a || b`.
-#[inline(never)]
-fn short_circuit(n: Node<'_>) -> bool {
-    matches!(BinExpr(n).op(), Some(BinOp::And | BinOp::Or))
-}
-
 impl<'a> Walk<'_, 'a> {
-    fn node(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+    fn node(&mut self, n: Node<'a>) {
         if self.depth >= MAX_NODE_DEPTH {
             self.truncated = true;
             return;
         }
         self.depth += 1;
         self.enter(n);
-        self.visit(n, narrowed);
+        self.visit(n);
         self.leave(n);
         self.depth -= 1;
     }
@@ -188,7 +178,11 @@ impl<'a> Walk<'_, 'a> {
     #[inline(never)]
     fn enter(&mut self, n: Node<'a>) {
         match n.kind() {
-            NodeKind::Block | NodeKind::Arm => self.visible.open(false),
+            NodeKind::Block => {
+                self.visible.open(false);
+                self.marks.push((self.exits.len(), self.guarded.len()));
+            }
+            NodeKind::Arm => self.visible.open(false),
             NodeKind::Handler => self.visible.open(true),
             _ => {}
         }
@@ -200,7 +194,11 @@ impl<'a> Walk<'_, 'a> {
     #[inline(never)]
     fn leave(&mut self, n: Node<'a>) {
         match n.kind() {
-            NodeKind::Block | NodeKind::Arm | NodeKind::Handler => self.visible.close(),
+            NodeKind::Block => {
+                self.visible.close();
+                self.close_block();
+            }
+            NodeKind::Arm | NodeKind::Handler => self.visible.close(),
             NodeKind::WaitStmt => {}
             _ => {
                 if n.kind() == NodeKind::LetStmt {
@@ -230,60 +228,54 @@ impl<'a> Walk<'_, 'a> {
     }
 
     #[inline(never)]
-    fn visit(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+    fn visit(&mut self, n: Node<'a>) {
         use NodeKind as N;
         match n.kind() {
-            // A statement's narrowing of a field ends with it.
-            N::Block => self.children(n, &[]),
-            N::IfStmt => self.if_stmt(n, narrowed),
-            N::GuardStmt => self.guard_stmt(n, narrowed),
-            N::IfExpr => self.if_expr(IfExpr(n), narrowed),
-            N::BinExpr if short_circuit(n) => self.operands(BinExpr(n), narrowed),
+            N::IfStmt => self.if_stmt(n),
+            N::GuardStmt => self.guard_stmt(n),
             N::BinExpr => {
-                self.none_test(n, narrowed);
-                self.children(n, narrowed);
+                self.none_test(n);
+                self.children(n);
             }
-            N::WhileStmt | N::LoopStmt | N::RepeatStmt | N::ForStmt => self.looped(n, narrowed),
-            N::WaitStmt => self.wait_stmt(n, narrowed),
-            N::MatchStmt => self.match_stmt(n, narrowed),
-            N::IfLet => self.if_let(n, narrowed),
-            N::LetStmt => self.let_stmt(n, narrowed),
-            N::VarStmt => self.var_stmt(n, narrowed),
-            N::Assign => self.assign(n, narrowed),
+            N::WhileStmt | N::LoopStmt | N::RepeatStmt | N::ForStmt => self.looped(n),
+            N::WaitStmt => self.wait_stmt(n),
+            N::MatchStmt => self.match_stmt(n),
+            N::IfLet => self.if_let(n),
+            N::LetStmt => self.let_stmt(n),
+            N::VarStmt => self.var_stmt(n),
+            N::Assign => self.assign(n),
             N::Arg => {
-                self.children(n, narrowed);
+                self.children(n);
                 self.lent(n);
             }
-            N::ReturnStmt | N::BreakStmt | N::ContinueStmt | N::GotoStmt => {
-                self.leaves(n, narrowed);
-            }
-            N::KillStmt => self.kill_stmt(n, narrowed),
+            N::ReturnStmt | N::BreakStmt | N::ContinueStmt | N::GotoStmt => self.leaves(n),
+            N::KillStmt => self.kill_stmt(n),
             N::Handler => self.handler(n),
-            N::RaceStmt | N::ParStmt => self.branches(n, narrowed),
-            N::SpawnStmt => self.spawn_stmt(n, narrowed),
+            N::RaceStmt | N::ParStmt => self.branches(n),
+            N::SpawnStmt => self.spawn_stmt(n),
             N::FieldExpr => {
-                self.field_expr(n, narrowed);
-                self.children(n, narrowed);
+                self.field_expr(n);
+                self.children(n);
             }
             N::OptFieldExpr => {
-                self.opt_link(n, narrowed);
-                self.children(n, narrowed);
+                self.opt_link(n);
+                self.children(n);
             }
             N::CoalesceExpr => {
-                self.default_unused(n, narrowed);
-                self.children(n, narrowed);
+                self.default_unused(n);
+                self.children(n);
             }
             N::Place => {
-                self.place(n, narrowed);
-                self.children(n, narrowed);
+                self.place(n);
+                self.children(n);
             }
-            _ => self.children(n, narrowed),
+            _ => self.children(n),
         }
     }
 
-    fn children(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+    fn children(&mut self, n: Node<'a>) {
         for c in n.children() {
-            self.node(c, narrowed);
+            self.node(c);
         }
     }
 
@@ -305,8 +297,7 @@ impl<'a> Walk<'_, 'a> {
             .map_or(Decl::Name(name), |at| Decl::At(at, name))
     }
 
-    /// What a test's subject is narrowed as: a local or parameter, or a
-    /// field path.
+    /// What a subject is keyed as: a local or parameter, or a field path.
     fn key_of(&self, e: Expr<'a>) -> Option<Key<'a>> {
         match e {
             Expr::Name(n) => {
@@ -330,32 +321,11 @@ impl<'a> Walk<'_, 'a> {
         }
     }
 
-    /// The keys `cond` proves are not none when it is `when`. This is the
-    /// seam a condition chain's clause or a `guard` narrows by.
-    fn tested(&self, cond: Expr<'a>, when: bool) -> Vec<Key<'a>> {
-        let mut subjects = Vec::new();
-        rules_out(cond, when, &mut subjects);
-        subjects
-            .into_iter()
-            .filter_map(|s| self.key_of(s))
-            .collect()
-    }
-
-    /// `narrowed` and `keys`, made now.
-    fn with(&self, narrowed: &Narrowed<'a>, keys: &[Key<'a>]) -> Vec<(Key<'a>, u32)> {
-        let mut v = narrowed.to_vec();
-        v.extend(keys.iter().map(|k| (*k, self.waits)));
-        v
-    }
-
-    /// Narrows the locals among `keys` for the rest of the path; a field's
-    /// narrowing does not outlive its statement.
-    fn narrow(&mut self, keys: &[Key<'a>]) {
+    /// Narrows `key` for the rest of the path.
+    fn narrow(&mut self, key: Key<'a>) {
         if let Some(f) = &mut self.state {
-            for k in keys.iter().filter(|k| matches!(k, Key::Local(_))) {
-                f.narrowed.insert(*k);
-                f.ended.remove(k);
-            }
+            f.narrowed.insert(key);
+            f.ended.remove(&key);
         }
     }
 
@@ -370,25 +340,21 @@ impl<'a> Walk<'_, 'a> {
         }
     }
 
-    fn is_narrowed(&self, key: Key<'a>, narrowed: &Narrowed<'a>) -> bool {
+    fn is_narrowed(&self, key: Key<'a>) -> bool {
         match &self.state {
             None => true,
-            Some(f) => f.narrowed.contains(&key) || narrowed.contains(&(key, self.waits)),
+            Some(f) => f.narrowed.contains(&key),
         }
     }
 
-    /// Whether `v` is known to exist here: a reference, or a narrowed name.
-    fn exists(&self, v: Option<Expr<'a>>) -> bool {
-        let Some(v) = v else { return false };
-        if let Expr::Paren(p) = v {
-            return self.exists(p.inner());
-        }
-        let ty = self
-            .program
-            .expr_types
-            .get(&NodeKey::of(self.file, v.syntax()));
-        matches!(ty, Some(Ty::Kind(_) | Ty::Protocol(_)))
-            || self.key_of(v).is_some_and(|k| self.is_narrowed(k, &[]))
+    /// The early exit on `== none` a block around here made for local `d`,
+    /// as a remedy shows its block.
+    fn early_exit(&self, d: Decl<'a>) -> Option<String> {
+        self.exits
+            .iter()
+            .rev()
+            .find(|(e, _)| *e == d)
+            .map(|(_, b)| b.clone())
     }
 
     /// A wait at `n`: every narrowing ends but those of a kind nothing
@@ -423,34 +389,37 @@ impl<'a> Walk<'_, 'a> {
     // ---- accesses ----------------------------------------------------------
 
     #[inline(never)]
-    fn field_expr(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+    fn field_expr(&mut self, n: Node<'a>) {
         if let Some(a) = of_field_expr(self.program, self.file, FieldExpr(n)) {
-            self.judge(a, narrowed);
+            self.judge(a);
         }
     }
 
     #[inline(never)]
-    fn place(&mut self, n: Node<'a>, narrowed: &Narrowed<'a>) {
+    fn place(&mut self, n: Node<'a>) {
         if let Some(a) = of_place(self.program, self.file, Place(n)) {
-            self.judge(a, narrowed);
+            self.judge(a);
         }
-        self.place_link(Place(n), narrowed);
+        self.place_link(Place(n));
     }
 
-    /// D-OPTIONAL-UNCHECKED at access `a`, unless it is narrowed here.
-    fn judge(&mut self, a: Access<'a>, narrowed: &Narrowed<'a>) {
+    /// D-OPTIONAL-UNCHECKED at access `a`, unless it is unwrapped here.
+    fn judge(&mut self, a: Access<'a>) {
         let key = match a.through {
             Through::Local(n) => Key::Local(self.decl(n)),
             Through::Field(t) => Key::Field(field_key(t)),
-            // A pool's subscript never narrows (design ▸ P4).
+            // A pool's subscript is never unwrapped in place (design ▸ P4).
             Through::Subscript(_) => {
-                let why = Why::Unnarrowed { spawned: None };
+                let why = Why::Unnarrowed {
+                    spawned: None,
+                    early: None,
+                };
                 let d = diagnostic(self.program, self.file, &self.item, &a, why);
                 self.out.push(d);
                 return;
             }
         };
-        if self.is_narrowed(key, narrowed) {
+        if self.is_narrowed(key) {
             return;
         }
         let ended = self.state.as_ref().and_then(|f| f.ended.get(&key)).cloned();
@@ -463,8 +432,12 @@ impl<'a> Walk<'_, 'a> {
             (Some((w, line)), _) => Why::Waited(w, line),
             (None, Key::Local(d)) => Why::Unnarrowed {
                 spawned: self.reasons.get(&d).cloned(),
+                early: self.early_exit(d),
             },
-            (None, Key::Field(_)) => Why::Unnarrowed { spawned: None },
+            (None, Key::Field(_)) => Why::Unnarrowed {
+                spawned: None,
+                early: None,
+            },
         };
         let d = diagnostic(self.program, self.file, &self.item, &a, why);
         self.out.push(d);
@@ -491,12 +464,15 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                 breaks: Vec::new(),
                 finals: Vec::new(),
                 touched: Vec::new(),
+                exits: Vec::new(),
+                guarded: Vec::new(),
+                marks: Vec::new(),
                 out: Vec::new(),
                 depth: 0,
                 truncated: false,
             };
             walk.visible.open(false);
-            walk.node(root, &[]);
+            walk.node(root);
             never::settle_fixes(&mut walk.out);
             out.extend(walk.out);
         }

@@ -77,7 +77,8 @@ pub enum ExprKind {
     },
     /// `r.alive`: whether the actor reference `r` names (an actor kind or
     /// protocol, or `K` for a single kind's slot) is live (03 ▸ Optional
-    /// references), a `bool`.
+    /// references), a `bool`. `r` may be an optional reference (`b.alive`
+    /// with `b: Ball?` is a test, no access): none is not live.
     Alive(Box<Expr>),
     /// `r?.alive`, `r` an optional reference: a `bool?`, none where `r`
     /// is (03 ▸ Optional references, Revision 83), as `OptField` is to

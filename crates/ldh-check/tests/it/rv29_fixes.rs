@@ -23,7 +23,8 @@ const BALL: &str = "actor Ball 8x8 {\n  vx: i8 = 0\n}\n";
 
 /// A `break` through two nested races runs both `finally` bodies before the
 /// loop is left: the inner one's `c = none` holds after the loop, and the
-/// outer one's `c = b` overrides it.
+/// outer one's `c = b` overrode it until rulings ▸ Seventy-sixth round 1,
+/// since when an assignment narrows nothing and `c` is unchecked either way.
 #[test]
 fn a_break_through_two_finally_bodies_holds_what_both_did() {
     let src = |outer: &str| {
@@ -32,16 +33,18 @@ fn a_break_through_two_finally_bodies_holds_what_both_did() {
         )
     };
     assert_eq!(codes(&src("b.vx = 0")), ["D-OPTIONAL-UNCHECKED :22"]);
-    assert_eq!(codes(&src("c = b")), Vec::<String>::new());
+    assert_eq!(codes(&src("c = b")), ["D-OPTIONAL-UNCHECKED :22"]);
 }
 
 /// A `break` of a loop inside the branch stays in the branch: what the
-/// `finally` does is not on the way to that loop's end.
+/// `finally` does is not on the way to that loop's end. (The `guard let`
+/// was `var c: Ball? = b` narrowing `c` until rulings ▸ Seventy-sixth
+/// round 1; the `finally`'s `c` is the `var`, out of the guard's block.)
 #[test]
 fn a_break_of_a_loop_inside_the_branch_does_not_run_the_finally() {
     assert_eq!(
         codes(&format!(
-            "{BALL}task t(b: Ball) {{\n  var c: Ball? = b\n  race {{\n    loop {{\n      break\n    }}\n    c.vx = 2\n    wait 1\n  }} with {{\n    wait 2\n  }} finally {{\n    c = none\n  }}\n}}\n"
+            "{BALL}task t(b: Ball?) {{\n  var c: Ball? = b\n  race {{\n    guard let c else {{ return }}\n    loop {{\n      break\n    }}\n    c.vx = 2\n    wait 1\n  }} with {{\n    wait 2\n  }} finally {{\n    c = none\n  }}\n}}\n"
         )),
         Vec::<String>::new()
     );
@@ -51,7 +54,10 @@ fn a_break_of_a_loop_inside_the_branch_does_not_run_the_finally() {
 
 /// A proc that only writes, spawns or kills another actor does not stop its
 /// caller's trail, so a call of it is no way out to the `finally`; one that
-/// stops it through a callee is.
+/// stops it through a callee is. Each branch's `c = b` made `c` exist
+/// until rulings ▸ Seventy-sixth round 1; nothing in a branch can unwrap
+/// for the `finally` now (an unwrap ends with its block), so every form
+/// is unchecked and the way out is no longer seen through this code.
 #[test]
 fn only_a_call_that_may_stop_the_trail_reaches_the_finally() {
     let src = |stop: &str| {
@@ -60,19 +66,21 @@ fn only_a_call_that_may_stop_the_trail_reaches_the_finally() {
         )
     };
     for quiet in ["tidy()", "more()", "other(f)"] {
-        assert_eq!(codes(&src(quiet)), Vec::<String>::new(), "{quiet}");
+        assert_eq!(codes(&src(quiet)), ["D-OPTIONAL-UNCHECKED :33"], "{quiet}");
     }
     assert_eq!(codes(&src("deep()")), ["D-OPTIONAL-UNCHECKED :33"]);
 }
 
-/// An `emit` whose handlers never kill is no way out.
+/// An `emit` whose handlers never kill is no way out. As above, `c = b`
+/// narrows nothing since rulings ▸ Seventy-sixth round 1, so `c` is
+/// unchecked in the `finally` whatever the `emit` is.
 #[test]
 fn an_emit_no_handler_of_which_kills_is_no_way_out() {
     assert_eq!(
         codes(&format!(
             "{BALL}var hp: u8 = 0\nactor Hunter 8x8 {{\n  on ping {{\n    hp = 1\n  }}\n  yield\n}}\ntask t(b: Ball) {{\n  var c: Ball? = none\n  race {{\n    emit ping\n    c = b\n    wait 1\n  }} with {{\n    c = b\n    wait 2\n  }} finally {{\n    c.vx = 1\n  }}\n}}\n"
         )),
-        Vec::<String>::new()
+        ["D-OPTIONAL-UNCHECKED :21"]
     );
 }
 

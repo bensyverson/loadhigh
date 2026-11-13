@@ -107,12 +107,16 @@ fn a_break_through_a_finally_that_clears_the_value_is_judged_after_the_loop() {
 }
 
 /// The same seam the other way: the `finally` sets `c`, the `break` leaves
-/// through it, so `c` exists after the loop; today a false error.
+/// through it, so `c` existed after the loop until rulings ▸ Seventy-sixth
+/// round 1, since when an assignment narrows nothing.
 #[test]
-fn a_break_through_a_finally_that_sets_the_value_needs_no_check_after_the_loop() {
-    clean(&format!(
-        "{BALL}task t(b: Ball) {{\n  var c: Ball? = none\n  loop {{\n    race {{\n      break\n    }} with {{\n      wait 2\n    }} finally {{\n      c = b\n    }}\n    wait 1\n  }}\n  c.vx = 1\n}}\n"
-    ));
+fn a_break_through_a_finally_that_sets_the_value_no_longer_narrows_after_the_loop() {
+    assert_eq!(
+        codes(&format!(
+            "{BALL}task t(b: Ball) {{\n  var c: Ball? = none\n  loop {{\n    race {{\n      break\n    }} with {{\n      wait 2\n    }} finally {{\n      c = b\n    }}\n    wait 1\n  }}\n  c.vx = 1\n}}\n"
+        )),
+        ["D-OPTIONAL-UNCHECKED :16"]
+    );
 }
 
 // ---- F2: the constant fold ignores the declared type's wrapping -------------
@@ -320,21 +324,26 @@ fn a_shift_count_that_is_no_integer_is_refused() {
 #[test]
 fn what_nothing_kills_stays_narrowed_in_and_after_nested_finallys() {
     clean(&format!(
-        "{BALL}task t(b: Ball?, d: Dir?) {{\n  if b == none {{ return }}\n  if d == none {{ return }}\n  race {{\n    wait 1\n    race {{\n      wait 3\n    }} with {{\n      wait 4\n    }} finally {{\n      b.vx = 2\n      var e: Dir = d\n    }}\n  }} with {{\n    wait 2\n  }} finally {{\n    b.vx = 1\n    var f: Dir = d\n  }}\n  b.vx = 3\n  var g: Dir = d\n  wait 1\n}}\ntask u(b: Ball?) {{\n  guard let c = b else {{ return }}\n  par {{\n    wait 1\n  }} with {{\n    wait 2\n  }} finally {{\n    b.vx = 1\n  }}\n  b.vx = 2\n}}\ntask w(b: Ball?) {{\n  race {{\n    if b == none {{ return }}\n    wait 1\n    b.vx = 1\n  }} with {{\n    wait 2\n  }} finally {{\n    if b != none {{\n      b.vx = 1\n    }}\n  }}\n}}\n"
+        "{BALL}task t(b: Ball?, d: Dir?) {{\n  guard let b else {{ return }}\n  guard let d else {{ return }}\n  race {{\n    wait 1\n    race {{\n      wait 3\n    }} with {{\n      wait 4\n    }} finally {{\n      b.vx = 2\n      var e: Dir = d\n    }}\n  }} with {{\n    wait 2\n  }} finally {{\n    b.vx = 1\n    var f: Dir = d\n  }}\n  b.vx = 3\n  var g: Dir = d\n  wait 1\n}}\ntask u(b: Ball?) {{\n  guard let b else {{ return }}\n  par {{\n    wait 1\n  }} with {{\n    wait 2\n  }} finally {{\n    b.vx = 1\n  }}\n  b.vx = 2\n}}\ntask w(b: Ball?) {{\n  race {{\n    guard let b else {{ return }}\n    wait 1\n    b.vx = 1\n  }} with {{\n    wait 2\n  }} finally {{\n    if let b {{\n      b.vx = 1\n    }}\n  }}\n}}\n"
     ));
 }
 
-/// A killable value narrowed after each branch's last wait is narrowed
-/// after the statement when the `finally` leaves it alone, and judged in
-/// the `finally` itself, which a wait may reach.
+/// A killable value narrowed after each branch's last wait was narrowed
+/// after the statement when the `finally` left it alone, while a test in a
+/// branch narrowed; since rulings ▸ Seventy-sixth round 1 a branch's
+/// `guard let` ends with its block, so the read after is unchecked. It is
+/// judged in the `finally` itself, which a wait may reach.
 #[test]
-fn a_narrowing_made_after_the_last_wait_of_each_branch_survives_an_idle_finally() {
-    clean(&format!(
-        "{KILLED_BALL}task u(b: Ball?) {{\n  race {{\n    wait 1\n    if b == none {{ return }}\n  }} with {{\n    wait 2\n    if b == none {{ return }}\n  }} finally {{\n  }}\n  b.vx = 1\n}}\n"
-    ));
+fn a_narrowing_made_after_the_last_wait_of_each_branch_ends_with_the_branch() {
     assert_eq!(
         codes(&format!(
-            "{KILLED_BALL}task u(b: Ball?) {{\n  if b == none {{ return }}\n  race {{\n    wait 1\n  }} with {{\n    wait 2\n  }} finally {{\n    b.vx = 1\n  }}\n}}\n"
+            "{KILLED_BALL}task u(b: Ball?) {{\n  race {{\n    wait 1\n    guard let b else {{ return }}\n  }} with {{\n    wait 2\n    guard let b else {{ return }}\n  }} finally {{\n  }}\n  b.vx = 1\n}}\n"
+        )),
+        ["D-OPTIONAL-UNCHECKED :16"]
+    );
+    assert_eq!(
+        codes(&format!(
+            "{KILLED_BALL}task u(b: Ball?) {{\n  guard let b else {{ return }}\n  race {{\n    wait 1\n  }} with {{\n    wait 2\n  }} finally {{\n    b.vx = 1\n  }}\n}}\n"
         )),
         ["D-OPTIONAL-UNCHECKED :14"]
     );

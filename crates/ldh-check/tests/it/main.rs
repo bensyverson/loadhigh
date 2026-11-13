@@ -203,6 +203,7 @@ mod rv_fixes;
 mod scalar_methods;
 mod scene_current;
 mod seventieth_round;
+mod seventy_sixth_round;
 mod seventy_third_round;
 mod shadow;
 mod shadow_wording;

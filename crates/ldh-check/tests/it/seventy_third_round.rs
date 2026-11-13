@@ -137,9 +137,9 @@ fn a_kill_through_an_unchecked_link_reports_that_link_alone() {
 fn a_narrowed_kill_is_clean() {
     for body in [
         "proc a(c: Ball?) {\n  if let c {\n    kill c\n  }\n}\n",
-        "proc a(c: Ball?) {\n  if c != none {\n    kill c\n  }\n}\n",
+        "proc a(c: Ball?) {\n  if let c {\n    kill c\n  }\n}\n",
         "proc a(c: Ball?) {\n  guard let c else {\n    return\n  }\n  kill c\n}\n",
-        "proc a(c: Ball?) {\n  if c == none {\n    return\n  }\n  kill c\n}\n",
+        "proc a(c: Ball?) {\n  guard let c else {\n    return\n  }\n  kill c\n}\n",
         "proc a() {\n  if let b = bs[0] {\n    kill b\n  }\n}\n",
         "proc a() {\n  if let t = g {\n    kill t\n  }\n}\n",
         "proc a(x: Ball?) {\n  if let m = x?.mate {\n    kill m\n  }\n}\n",
@@ -161,18 +161,25 @@ fn a_wait_ends_the_narrowing_a_kill_needs() {
 }
 
 #[test]
-fn the_elaborator_leaves_an_optional_kill_to_the_flow_walk() {
-    // Narrowed by flow, which the typed AST has no node for yet: the same
-    // defect as a field read through an optional (members.rs ▸
-    // member_of), never a refusal of its own.
+fn the_elaborator_kills_an_unwrapped_name_and_refuses_an_unchecked_one() {
+    // This was the elaborator's defect "flow narrowing is not elaborated"
+    // for `if c != none { kill c }`; since rulings ▸ Seventy-sixth round 1
+    // only `if let` and `guard let` unwrap, into a plain reference, and the
+    // elaborator refuses an unchecked kill itself, worded as today's.
     let p = probe(&balls(
-        "proc a(c: Ball?) {\n  if c != none {\n    kill c\n  }\n}\n",
+        "proc a(c: Ball?) {\n  if let c {\n    kill c\n  }\n}\n",
     ));
     assert!(p.old_clean, "{:?}", p.earlier);
     assert!(p.diags.is_empty(), "{:?}", p.diags);
+    assert!(p.defects.is_empty(), "{:?}", p.defects);
+    assert!(p.program.expect("a typed AST").contains("kill c"));
+    let p = probe(&balls("proc a(c: Ball?) {\n  kill c\n}\n"));
+    assert!(p.defects.is_empty(), "{:?}", p.defects);
     assert_eq!(
-        p.defects,
-        ["[c] a kill of an optional reference: flow narrowing is not elaborated"]
+        p.diags,
+        [
+            "D-OPTIONAL-UNCHECKED [c] c may be none here (its type is Ball?) | unwrap it: if let c { … }, or guard let c else { … }"
+        ]
     );
     // A pool's subscript never narrows (the optional-chaining design ▸
     // P4), so no flow is needed: the elaborator gives the flow walk's

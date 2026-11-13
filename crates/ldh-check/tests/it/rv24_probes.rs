@@ -159,13 +159,13 @@ fn lending_a_field_of_a_narrowed_reference_keeps_it_narrowed() {
   v = v + 1
 }
 proc a(b: Ball?) {
-  if b != none {
+  if let b {
     bump(&b.vx)
     b.vx = 1
   }
 }
 proc r(b: Ball?) {
-  if b == none { return }
+  guard let b else { return }
   repeat 3 {
     bump(&b.vx)
   }
@@ -174,16 +174,14 @@ proc r(b: Ball?) {
     ));
 }
 
-/// The one-clause `if let s = b { … }` narrows `b` in its block
-/// (optional_flow.rs's module doc: "`if let s = b` … bind the reference
-/// (and narrow `b` where they hold)"; optional_stmts.rs ▸ if_let). The same
-/// clause in a chain does not: `if_stmt` narrows only by test clauses, so
-/// a later clause, the block, and the paths after a block that falls
-/// through read `b` as un-narrowed.
+/// rv24 found the one-clause `if let s = b { … }` narrowing `b` in its
+/// block and the same clause in a chain not; this test asked the chain to
+/// narrow `b` too. Rulings ▸ Seventy-sixth round 1 settles it the other
+/// way: `let s = b` binds `s` and unwraps nothing else, in a chain or
+/// alone, so both reads through `b` are unchecked.
 #[test]
-fn a_let_clause_in_a_chain_narrows_its_value_as_if_let_does() {
-    clean(&with(
-        "proc a(b: Ball?) {
+fn a_let_clause_binds_its_new_name_and_leaves_its_value_unwrapped() {
+    let body = "proc a(b: Ball?) {
   if let s = b, b.vx > 0 {
     s.vx = 1
   }
@@ -196,47 +194,49 @@ proc c(b: Ball?) {
   }
   b.vx = 2
 }
-",
-    ));
+";
+    assert_eq!(unchecked_lines(body), [2, 12]);
 }
 
 // ---- (1) pins: green today --------------------------------------------------
 
 /// Paths that the walk joins correctly (each pin found sound by rv24): an
-/// early return in the first branch of an `else if` chain, a `break` out
-/// of a loop when none, a narrowed copy that outlives the original's
-/// narrowing, a `while` whose body sets the name to none, a `for` whose
-/// test ran in one iteration only.
+/// early return before an `if`, a `break` out of a loop when none, a copy
+/// of an unwrapped name that outlives the original's assignment, a `while`
+/// whose body sets the name to none, a `for` whose unwrap ran in one
+/// iteration only. Each tested by comparison with `none` until rulings ▸
+/// Seventy-sixth round 1; `guard let` and `if let` stand in.
 #[test]
 fn pin_joins_rv24_found_sound() {
     let body = "proc c3(b: Ball?) {
-  if b == none {
+  guard let b else {
     return
-  } else if flag {
+  }
+  if flag {
     g = 1
   }
   b.vx = 3
 }
 proc e4(b: Ball?) {
   repeat 4 {
-    if b == none { break }
+    guard let b else { break }
     b.vx = 4
   }
   b.vx = 4
 }
 proc e7(p: Ball?) {
   var b: Ball? = p
-  if b != none {
-    let c = b
+  if let c = b {
+    let d = c
     b = none
-    c.vx = 7
+    d.vx = 7
     b.vx = 7
   }
 }
 proc e8(p: Ball?) {
   var b: Ball? = p
-  while b != none max 4 {
-    b.vx = 1
+  while flag max 4 {
+    if let b { b.vx = 1 }
     b = none
     b.vx = 8
   }
@@ -244,13 +244,13 @@ proc e8(p: Ball?) {
 proc e9(b: Ball?) {
   for i in 0..3 {
     if i == 0 {
-      if b == none { return }
+      guard let b else { return }
     }
     b.vx = 9
   }
 }
 ";
-    assert_eq!(unchecked_lines(body), [14, 22, 30, 38]);
+    assert_eq!(unchecked_lines(body), [15, 23, 31, 39]);
 }
 
 // ---- (2) condition clauses ---------------------------------------------------

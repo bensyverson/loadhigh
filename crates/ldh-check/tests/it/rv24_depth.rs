@@ -63,35 +63,36 @@ fn nested_chains_and_guards_check_at_the_parsers_limit() {
 }
 
 // The three shapes below tested `b` again after it was narrowed until leaf
-// `VFAGKn` made that D-NEVER-NONE (rulings ▸ Forty-eighth round 26): each
-// now tests once, then reads, or ends the narrowing before testing again,
-// so the walk still narrows and reads at every step.
+// `VFAGKn` made that D-NEVER-NONE (rulings ▸ Forty-eighth round 26), and
+// narrowed by a test until rulings ▸ Seventy-sixth round 1 made `let b`
+// the one way: each now unwraps once, then reads, or ends the unwrapping
+// before unwrapping again, so the walk still unwraps and reads at every
+// step.
 
-/// A test of `b`, then `2n` clauses, alternately a read through it and a
-/// test of the flag.
+/// `let b`, then `2n` clauses, alternately a read through it and a test of
+/// the flag.
 fn clause_chain(n: usize) -> String {
     format!(
-        "{DECLS}proc f(b: Ball?) {{\n  if b != none, {}flag {{\n    b.vx = 1\n  }}\n}}\n",
+        "{DECLS}proc f(b: Ball?) {{\n  if let b, {}flag {{\n    b.vx = 1\n  }}\n}}\n",
         "b.vx > 0, flag, ".repeat(n)
     )
 }
 
-/// One `&&` chain: a test of `b`, then `2n` operands, alternately a read
-/// through it and a test of the flag.
+/// One `&&` chain of `2n` operands, alternately a read through an
+/// unwrapped `b` and a test of the flag.
 fn and_chain(n: usize) -> String {
     format!(
-        "{DECLS}proc f(b: Ball?) {{\n  flag = b != none && {}flag\n}}\n",
+        "{DECLS}proc f(b: Ball?) {{\n  if let b {{\n    flag = {}flag\n  }}\n}}\n",
         "b.vx > 0 && flag && ".repeat(n)
     )
 }
 
-/// `n` statements of early exits and reads, each ending the narrowing.
-fn early_exits(n: usize) -> String {
+/// `n` statements of unwraps and reads, each assignment ending what the
+/// one before unwrapped.
+fn unwraps_and_clauses(n: usize) -> String {
     let mut s = format!("{DECLS}proc f(p: Ball?, c: Ball?) {{\n  var b: Ball? = p\n");
     for _ in 0..n {
-        s.push_str(
-            "  if b == none { return }\n  b.vx = 1\n  b = c\n  if flag, c != none { c.vx = 1 }\n",
-        );
+        s.push_str("  if let b {\n    b.vx = 1\n  }\n  b = c\n  if flag, let c { c.vx = 1 }\n");
     }
     s.push_str("}\n");
     s
@@ -101,7 +102,7 @@ fn early_exits(n: usize) -> String {
 fn long_chains_and_bodies_check_clean() {
     assert_eq!(diags(&clause_chain(500)), Vec::<String>::new());
     assert_eq!(diags(&and_chain(500)), Vec::<String>::new());
-    assert_eq!(diags(&early_exits(500)), Vec::<String>::new());
+    assert_eq!(diags(&unwraps_and_clauses(500)), Vec::<String>::new());
 }
 
 /// The fastest of three checks of `src`.
@@ -155,6 +156,6 @@ fn prerelease_a_long_and_chain_of_tests_costs_about_a_plain_one() {
 
 #[test]
 #[ignore = "pre-release: a timing bound, which needs a quiet core"]
-fn prerelease_a_body_of_early_exits_and_clauses_is_linear() {
-    linear(&early_exits, 1250);
+fn prerelease_a_body_of_unwraps_and_clauses_is_linear() {
+    linear(&unwraps_and_clauses, 1250);
 }

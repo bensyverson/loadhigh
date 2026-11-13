@@ -1,0 +1,267 @@
+//! D-OPTIONAL-UNCHECKED from the elaborator (rulings ▸ Seventy-sixth round
+//! 1): only `if let` and `guard let` unwrap an optional, and they bind a
+//! plain reference (binders.rs ▸ narrow, or the `let` clause's own
+//! binder), so a field read or written, or a kill, through a value whose
+//! type is still optional is refused where it stands, with no flow to
+//! follow. Worded as today's checker words it (optional_judge.rs ▸
+//! reason_and_remedy): the spawn that bound a local, and an early exit on
+//! `b == none` in a block around the access (early_exit.rs), pick the
+//! reason and the remedy. What a wait does to an unwrapped name is today's
+//! flow walk's alone (optional_flow.rs), as D-REF-ACROSS-WAIT is the
+//! effects pass's.
+
+use ldh_diag::Code;
+use ldh_ir::ast::{Origin, Type};
+use ldh_syntax::NodeKind;
+use ldh_syntax::ast::{BinOp, LitKind};
+
+use super::super::resolve::Res;
+use super::super::stmt::{Block, Branch, Clause, StmtKind};
+use super::super::tree::{Expr, ExprKind, Spawn};
+use super::{Elab, Reported};
+use crate::optional_judge::{Does, Through, Why, Wording, reason_and_remedy};
+use crate::symbols::Def;
+
+/// What an access through an optional does, as the elaborator meets it.
+pub(super) enum Use<'f> {
+    /// Reads member `field`.
+    Read(&'f str),
+    /// Writes through the place whose origin this is (`b.hp = 1`), or
+    /// lends it.
+    Place(Origin),
+    Kill,
+}
+
+impl<'a> Elab<'a, '_> {
+    /// D-OPTIONAL-UNCHECKED at an access through `base`, of type `ref?`.
+    #[inline(never)]
+    pub(super) fn unchecked(&mut self, base: &Expr<'a>, r: &Type, does: Use<'_>) -> Reported {
+        let (through, at) = self.through(base, matches!(does, Use::Kill));
+        let res = match &base.kind {
+            ExprKind::Name(_) => self.names.by_origin.get(&base.origin).copied(),
+            _ => None,
+        };
+        self.unchecked_at(through, at, res, r, does)
+    }
+
+    /// D-OPTIONAL-UNCHECKED at a field of place `p` reached through an
+    /// optional of type `ref?`: the field named at byte `field` (`b.hp =
+    /// 1`, `x.mate.hp = 1`, `bs[0].hp = 1`), read as optional_judge.rs ▸
+    /// of_place reads it: through the base's name where the field is its
+    /// first segment, else through the path before the field.
+    #[inline(never)]
+    pub(super) fn unchecked_place(
+        &mut self,
+        p: &super::super::tree::Place<'a>,
+        first: bool,
+        field: u32,
+        r: &Type,
+    ) -> Reported {
+        let src = self.files[p.origin.file.0 as usize].source();
+        let start = p.origin.span.start as usize;
+        if let (true, super::super::tree::PlaceBase::Name(id)) = (first, p.base) {
+            let res = self.names.by_origin.get(&p.origin).copied();
+            let at = self.token_origin(id.span);
+            let through = match res {
+                Some(Res::Local(_) | Res::Param(_)) => Some(Through::Local(id.text)),
+                Some(Res::OwnerField | Res::ActorField | Res::Item(Def::Var)) => {
+                    Some(Through::Field(id.text))
+                }
+                _ => None,
+            };
+            if let Some(t) = through {
+                return self.unchecked_at(t, at, res, r, Use::Place(p.origin));
+            }
+        }
+        let path = src[start..field as usize].trim_end();
+        let path = path.strip_suffix('.').unwrap_or(path).trim_end();
+        let at = Origin {
+            span: ldh_ir::ast::Span {
+                start: start as u32,
+                end: (start + path.len()) as u32,
+            },
+            ..p.origin
+        };
+        let through = if path.ends_with(']') {
+            Through::Subscript(path)
+        } else {
+            Through::Field(path)
+        };
+        self.unchecked_at(through, at, None, r, Use::Place(p.origin))
+    }
+
+    /// D-OPTIONAL-UNCHECKED at `at`, an access through `through` (the local
+    /// `res` names, where it is one) of type `ref?`.
+    fn unchecked_at(
+        &mut self,
+        through: Through<'a>,
+        at: Origin,
+        res: Option<Res>,
+        r: &Type,
+        does: Use<'_>,
+    ) -> Reported {
+        let of = self.decls.name(r).to_owned();
+        let initial = match r {
+            Type::Kind(_) => of
+                .chars()
+                .next()
+                .map_or("a".into(), |c| c.to_lowercase().to_string()),
+            _ => "a".to_owned(),
+        };
+        let does = match does {
+            Use::Read(field) => Does::Read {
+                field,
+                default: crate::optional_judge::read_default(self.decls.syms, &of, field),
+            },
+            Use::Place(p) => {
+                let src = self.files[p.file.0 as usize].source();
+                let (start, end) = (p.span.start as usize, p.span.end as usize);
+                match crate::optional_judge::assignment(src, start, end) {
+                    Some(line) => Does::Write(line),
+                    None => Does::Other,
+                }
+            }
+            Use::Kill => Does::Kill,
+        };
+        let why = Why::Unnarrowed {
+            spawned: res.and_then(|r| self.spawned_as(r)),
+            early: res.and_then(|r| self.early_exit_of(r)),
+        };
+        let w = Wording {
+            through,
+            ty: format!("{of}?"),
+            initial,
+            does,
+            scope: self.item_scope(at),
+        };
+        let (reason, remedy) = reason_and_remedy(&w, &why);
+        let name = crate::optional_judge::shown(through);
+        let d = self.catalog(
+            Code::OptionalUnchecked,
+            at,
+            &[("name", name), ("reason", &reason)],
+        );
+        let d = match remedy {
+            Some(r) => d.with_remedy(r),
+            None => d,
+        };
+        self.report(d)
+    }
+
+    /// What an access through `base` reaches through, and where a report
+    /// stands: a local or parameter by its name, a field or a top-level
+    /// `var` by its path as written, anything else (a pool's subscript, a
+    /// chain, a call) by its text, as optional_judge.rs ▸ of_field_expr and
+    /// of_kill read them: a member's base with the parentheses written
+    /// around it, a kill's target without (`kill (c)` kills what `c` is).
+    fn through(&self, base: &Expr<'a>, kill: bool) -> (Through<'a>, Origin) {
+        if let ExprKind::Name(n) = base.kind {
+            match self.names.by_origin.get(&base.origin) {
+                Some(Res::Local(_) | Res::Param(_)) => return (Through::Local(n), base.origin),
+                Some(Res::OwnerField | Res::ActorField | Res::Item(Def::Var)) => {
+                    return (Through::Field(n), base.origin);
+                }
+                _ => {}
+            }
+        }
+        let at = if kill {
+            base.origin
+        } else {
+            self.parenthesized_origin(base.origin)
+        };
+        let text = self.text(at);
+        match base.kind {
+            ExprKind::Field(..) if !self.in_chain(base) => (Through::Field(text), at),
+            _ => (Through::Subscript(text), at),
+        }
+    }
+
+    /// The text of the top-level item around `at`, in which a remedy's
+    /// binder must be fresh.
+    fn item_scope(&self, at: Origin) -> &'a str {
+        let p = &self.files[at.file.0 as usize];
+        crate::optional_judge::item_scope(p, at.span.start as usize)
+    }
+
+    /// Why the local `res` names may be none, where a spawn bound it.
+    fn spawned_as(&self, res: Res) -> Option<String> {
+        match res {
+            Res::Local(s) => self.frame.spawned.get(&s).cloned(),
+            _ => None,
+        }
+    }
+
+    /// The early exit on `== none` a block around here made for `res`, as
+    /// a remedy shows its block.
+    fn early_exit_of(&self, res: Res) -> Option<String> {
+        self.frame
+            .exits
+            .iter()
+            .rev()
+            .find(|(r, _)| *r == res)
+            .map(|(_, b)| b.clone())
+    }
+
+    /// Records that the local `pattern` binds was bound by `spawn`, which
+    /// can fail.
+    #[inline(never)]
+    pub(super) fn note_spawned(&mut self, id: super::super::tree::Ident<'a>, value: &Expr<'a>) {
+        let ExprKind::Spawn(s) = &value.kind else {
+            return;
+        };
+        let Spawn { kind, pool, .. } = &**s;
+        let kind = kind.map_or("", |k| k.text);
+        let reason =
+            crate::optional_judge::spawn_reason_of(self.decls.syms, kind, pool.map(|p| p.text));
+        if let Some(slot) = self.binder_slot(id) {
+            self.frame.spawned.insert(slot, reason);
+        }
+    }
+
+    /// Notes an `if` that is an early exit on `b == none` (early_exit.rs),
+    /// for the remedies of the accesses after it in its block.
+    #[inline(never)]
+    pub(super) fn note_early_exit(
+        &mut self,
+        branches: &[Branch<'a>],
+        else_block: Option<&Block<'a>>,
+    ) {
+        let ([b], None) = (branches, else_block) else {
+            return;
+        };
+        let [Clause::Test(e)] = b.clauses.as_slice() else {
+            return;
+        };
+        let ExprKind::Binary(BinOp::Eq, l, r) = &e.kind else {
+            return;
+        };
+        let none = |x: &Expr<'_>| matches!(x.kind, ExprKind::Lit(LitKind::None, _));
+        let subject = match (none(l), none(r)) {
+            (false, true) => l,
+            (true, false) => r,
+            _ => return,
+        };
+        let ExprKind::Name(_) = subject.kind else {
+            return;
+        };
+        let Some(&res) = self.names.by_origin.get(&subject.origin) else {
+            return;
+        };
+        let Some(last) = b.block.stmts.last() else {
+            return;
+        };
+        let leaves = match &last.kind {
+            StmtKind::Return(_) | StmtKind::Break | StmtKind::Continue => true,
+            StmtKind::Kill(None) => true,
+            StmtKind::Kill(Some(e)) => matches!(e.kind, ExprKind::Name("self")),
+            StmtKind::Form { node, .. } => node.kind() == NodeKind::GotoStmt,
+            _ => false,
+        };
+        if !leaves {
+            return;
+        }
+        let only = (b.block.stmts.len() == 1).then(|| self.text(last.origin));
+        let exit = crate::early_exit::exit_block(only);
+        self.frame.exits.push((res, exit));
+    }
+}

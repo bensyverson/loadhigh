@@ -52,9 +52,14 @@ fn with(body: &str) -> String {
 /// expression is clean as an `if` condition (rv21_fixes.rs ▸
 /// pin_an_and_chain_with_a_none_test_checks_clean).
 #[test]
-fn an_and_chain_outside_an_if_narrows_its_later_operands() {
-    clean(&with(
-        "fn moving(b: Ball?) -> bool {
+/// An `&&` chain narrowed its later operands until rulings ▸ Seventy-sixth
+/// round 1.
+fn an_and_chain_outside_an_if_narrows_nothing() {
+    let unchecked =
+        |line: u32| format!("D-OPTIONAL-UNCHECKED: b may be none here (its type is Ball?) :{line}");
+    assert_eq!(
+        all(&with(
+            "fn moving(b: Ball?) -> bool {
   return b != none && b.vx > 0
 }
 proc a(b: Ball?) {
@@ -62,17 +67,21 @@ proc a(b: Ball?) {
   flag = b != none && b.vx < 0
 }
 ",
-    ));
+        )),
+        [unchecked(6), unchecked(9), unchecked(10)]
+    );
 }
 
-/// `b == none || b.vx == 0` is silent as an `if` condition
-/// (rv21_fixes.rs ▸ pin_an_or_with_a_none_test_stays_silent) and correct by
-/// short-circuit; as an assignment's value it is reported.
+/// `b == none || b.vx == 0` was silent, inside an `if` condition and out,
+/// until rulings ▸ Seventy-sixth round 1; it is reported in both.
 #[test]
-fn an_or_with_a_none_test_outside_an_if_is_silent_as_inside() {
-    clean(&with(
-        "proc c(b: Ball?) {\n  flag = b == none || b.vx == 0\n}\n",
-    ));
+fn an_or_with_a_none_test_outside_an_if_is_reported_as_inside() {
+    assert_eq!(
+        all(&with(
+            "proc c(b: Ball?) {\n  flag = b == none || b.vx == 0\n}\n",
+        )),
+        ["D-OPTIONAL-UNCHECKED: b may be none here (its type is Ball?) :6"]
+    );
 }
 
 /// 03 ▸ Optional references: `if s != none { … s … }` is flow typing,
@@ -84,7 +93,7 @@ fn an_or_with_a_none_test_outside_an_if_is_silent_as_inside() {
 fn a_copy_of_a_narrowed_optional_is_not_unchecked() {
     clean(&with(
         "proc a(b: Ball?) {
-  if b != none {
+  if let b {
     let c = b
     c.vx = 1
   }
@@ -190,7 +199,7 @@ fn pin_narrowing_reaches_predicates_loops_and_if_expressions() {
         "pool shots: Ball[4]
 var g: i8 = 0
 proc a1(b: Ball?) {
-  if b != none {
+  if let b {
     if any(shots, it.vx > b.vx) {
       g = b.vx
     }
@@ -204,9 +213,9 @@ proc a1(b: Ball?) {
   }
 }
 proc a2(b: Ball?, c: Ball?) {
-  g = if (b != none) && (b.vx > 0) { b.vx } else { 0 }
-  if b != none {
-    if c != none {
+  if let b {
+    g = if b.vx > 0 { b.vx } else { 0 }
+    if let c {
       b.vx = c.vx
     } else {
       b.vx = 0

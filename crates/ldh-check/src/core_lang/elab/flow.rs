@@ -42,6 +42,7 @@ impl<'a> Elab<'a, '_> {
             }
         }
         let otherwise = self.opt_block(else_block);
+        self.note_early_exit(branches, else_block);
         if let Some(why) = failed {
             return Err(why);
         }
@@ -149,6 +150,13 @@ impl<'a> Elab<'a, '_> {
                         format!("an unwrapped name with no resolution: {}", id.text),
                     ));
                 };
+                // A field's or top-level `var`'s `let` is D-UNWRAP-NOT-LOCAL
+                // (conditions.rs ▸ unwrap_clause); narrowing its `Res`,
+                // which names no one declaration, would turn every `var`
+                // read after it into this binder.
+                if !matches!(res, Res::Local(_) | Res::Param(_)) {
+                    return Err(self.elsewhere(origin, "an unwrap of a name that is no local"));
+                }
                 let b = self.narrow(res, id.text, inner.clone(), pattern.origin);
                 IrPattern {
                     ty: inner,

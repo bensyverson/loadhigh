@@ -87,7 +87,7 @@ fn a_field_read_beside_an_and_without_a_test_is_unchecked() {
 #[test]
 fn a_field_read_in_a_condition_before_a_none_test_is_unchecked() {
     let got = all(&with(
-        "proc a(b: Ball?) {\n  if b.vx > 0 {\n    g = 1\n  }\n  if b != none {\n    b.vx = 1\n  }\n}\n",
+        "proc a(b: Ball?) {\n  if b.vx > 0 {\n    g = 1\n  }\n  if let b {\n    b.vx = 1\n  }\n}\n",
     ));
     assert_eq!(got, vec![unchecked("b", BALL, 11)]);
 }
@@ -95,14 +95,14 @@ fn a_field_read_in_a_condition_before_a_none_test_is_unchecked() {
 #[test]
 fn pin_a_field_read_in_a_condition_after_narrowing_checks_clean() {
     clean(&with(
-        "proc a(b: Ball?) {\n  if b != none {\n    if b.vx > 0 {\n      b.vx = 1\n    }\n    while b.vx > 0 max 4 {\n      b.vx -= 1\n    }\n    match b.vx {\n      0 => { g = 0 }\n      _ => { g = 1 }\n    }\n    let v: i8 = if b.vx > 0 { 1 } else { 2 }\n  }\n}\n",
+        "proc a(b: Ball?) {\n  if let b {\n    if b.vx > 0 {\n      b.vx = 1\n    }\n    while b.vx > 0 max 4 {\n      b.vx -= 1\n    }\n    match b.vx {\n      0 => { g = 0 }\n      _ => { g = 1 }\n    }\n    let v: i8 = if b.vx > 0 { 1 } else { 2 }\n  }\n}\n",
     ));
 }
 
 #[test]
 fn pin_a_field_read_after_an_early_exit_checks_clean() {
     clean(&with(
-        "proc a(b: Ball?) {\n  if b == none { return }\n  if b.vx > 0 {\n    b.vx = 1\n  }\n}\n",
+        "proc a(b: Ball?) {\n  guard let b else { return }\n  if b.vx > 0 {\n    b.vx = 1\n  }\n}\n",
     ));
 }
 
@@ -110,25 +110,40 @@ fn pin_a_field_read_after_an_early_exit_checks_clean() {
 /// `U2NIKF`): `c.vx > 0 || c == none` reads `c.vx` first. Before, this was
 /// `pin_an_or_with_a_none_test_stays_silent`, clean.
 #[test]
-fn an_or_narrows_only_its_later_operand() {
+/// `||` narrowed its later operand until rulings ▸ Seventy-sixth round 1.
+fn an_or_narrows_neither_operand() {
     let got = all(&with(
         "proc a(b: Ball?, c: Ball?) {\n  if b == none || b.vx > 0 {\n    g = 1\n  }\n  if c.vx > 0 || c == none {\n    g = 2\n  }\n}\n",
     ));
-    assert_eq!(got, vec![unchecked("c", BALL, 14)]);
+    assert_eq!(
+        got,
+        vec![unchecked("b", BALL, 11), unchecked("c", BALL, 14)]
+    );
 }
 
 #[test]
-fn pin_an_and_chain_with_a_none_test_checks_clean() {
+/// An `&&` chain with a none test, until rulings ▸ Seventy-sixth round 1.
+fn pin_a_chain_with_an_unwrap_checks_clean() {
     clean(&with(
-        "proc a(b: Ball?, c: Ball?) {\n  if b != none && b.vx > 0 {\n    b.vx = 1\n  }\n  if flag && c != none && c.vx > 0 && flag {\n    c.vx = 1\n  }\n}\n",
+        "proc a(b: Ball?, c: Ball?) {\n  if let b, b.vx > 0 {\n    b.vx = 1\n  }\n  if flag, let c, c.vx > 0, flag {\n    c.vx = 1\n  }\n}\n",
     ));
 }
 
 #[test]
-fn pin_alive_in_a_condition_is_a_test() {
-    clean(&with(
+/// `b.alive` is a test, no access; it narrowed until rulings ▸
+/// Seventy-sixth round 1.
+fn alive_in_a_condition_is_a_test_that_narrows_nothing() {
+    let got = all(&with(
         "proc a(b: Ball?, c: Ball?) {\n  if b.alive && b.vx > 0 {\n    b.vx = 1\n  }\n  while c.alive max 4 {\n    c.vx = 1\n  }\n}\n",
     ));
+    assert_eq!(
+        got,
+        vec![
+            unchecked("b", BALL, 11),
+            unchecked("b", BALL, 12),
+            unchecked("c", BALL, 15)
+        ]
+    );
 }
 
 /// `wait until` and `while` narrow; after a match whose `none =>` arm falls
@@ -137,11 +152,20 @@ fn pin_alive_in_a_condition_is_a_test() {
 /// The `match d` with a falling-through `none =>` arm is an `if let d` now:
 /// rulings ▸ Sixty-first round 1 refuses the arm.
 #[test]
-fn a_name_tested_by_while_wait_or_if_let() {
+/// `wait until` and `while` tests narrowed until rulings ▸ Seventy-sixth
+/// round 1; an `if let` unwraps its block alone.
+fn a_name_tested_by_while_or_wait_is_unchecked_and_if_let_ends_with_its_block() {
     let got = all(&with(
         "task a(b: Ball?, c: Ball?, d: Ball?) {\n  wait until b != none\n  b.vx = 1\n  while c != none max 4 {\n    c.vx = 1\n    wait 1\n  }\n  if let d { d.vx = 1 }\n  if d.vx > 0 { g = 1 }\n}\n",
     ));
-    assert_eq!(got, vec![unchecked("d", BALL, 18)]);
+    assert_eq!(
+        got,
+        vec![
+            unchecked("b", BALL, 12),
+            unchecked("c", BALL, 14),
+            unchecked("d", BALL, 18)
+        ]
+    );
 }
 
 /// `if let k = b` narrows its block only, so `b.vx` after it is judged;
@@ -149,11 +173,16 @@ fn a_name_tested_by_while_wait_or_if_let() {
 /// leaf `U2NIKF`). Before, this was
 /// `pin_if_let_and_let_else_values_then_used_check_clean`, clean.
 #[test]
-fn if_let_narrows_its_block_and_let_else_what_follows() {
+/// `let j = c else` narrowed `c` too until rulings ▸ Seventy-sixth round 1;
+/// it binds `j` alone.
+fn if_let_and_let_else_bind_their_new_name_alone() {
     let got = all(&with(
         "proc a(b: Ball?, c: Ball?) {\n  if let k = b {\n    if k.vx > 0 { k.vx = 1 }\n  }\n  b.vx = 2\n  let j = c else { return }\n  if j.vx > 0 { j.vx = 1 }\n  c.vx = 1\n}\n",
     ));
-    assert_eq!(got, vec![unchecked("b", BALL, 14)]);
+    assert_eq!(
+        got,
+        vec![unchecked("b", BALL, 14), unchecked("c", BALL, 17)]
+    );
 }
 
 /// A call's argument proves nothing (question 223 ruled, leaf `U2NIKF`).
@@ -191,15 +220,17 @@ fn pin_nested_unwrap_binders_check_clean() {
 #[test]
 fn an_early_exit_in_one_block_does_not_check_a_sibling_of_the_same_name() {
     let got = all(&with(
-        "proc r(c: Ball?, d: Ball?) {\n  if flag {\n    let b = c\n    if b == none { return }\n    b.vx = 1\n  } else {\n    let b = d\n    b.vx = 2\n  }\n}\n",
+        "proc r(c: Ball?, d: Ball?) {\n  if flag {\n    let b = c\n    guard let b else { return }\n    b.vx = 1\n  } else {\n    let b = d\n    b.vx = 2\n  }\n}\n",
     ));
     assert_eq!(got, vec![unchecked("b", BALL, 17)]);
 }
 
 #[test]
-fn an_assignment_in_one_block_does_not_check_a_sibling_of_the_same_name() {
+/// An assignment narrowed `b` here until rulings ▸ Seventy-sixth round 1;
+/// a `guard let` stands in for it.
+fn an_unwrap_in_one_block_does_not_check_a_sibling_of_the_same_name() {
     let got = all(&with(
-        "proc r(c: Ball?, f: Ball) {\n  if flag {\n    var b: Ball? = c\n    b = f\n    b.vx = 1\n  }\n  if flag {\n    var b: Ball? = c\n    b.vx = 2\n  }\n}\n",
+        "proc r(c: Ball?, f: Ball) {\n  if flag {\n    var b: Ball? = c\n    guard let b else { return }\n    b.vx = 1\n  }\n  if flag {\n    var b: Ball? = c\n    b.vx = 2\n  }\n}\n",
     ));
     assert_eq!(got, vec![unchecked("b", BALL, 18)]);
 }
@@ -207,7 +238,7 @@ fn an_assignment_in_one_block_does_not_check_a_sibling_of_the_same_name() {
 #[test]
 fn pin_siblings_of_one_name_each_checked_stay_clean() {
     clean(&with(
-        "proc r(c: Ball?, d: Ball?) {\n  if flag {\n    let b = c\n    if b == none { return }\n    b.vx = 1\n  } else {\n    let b = d\n    if let k = b { k.vx = 2 }\n    if b != none { b.vx = 3 }\n  }\n  repeat 2 {\n    let b = spawn Shot(pos: (8, 8)) else { return }\n    b.vx = 4\n  }\n}\n",
+        "proc r(c: Ball?, d: Ball?) {\n  if flag {\n    let b = c\n    guard let b else { return }\n    b.vx = 1\n  } else {\n    let b = d\n    if let k = b { k.vx = 2 }\n    if let b { b.vx = 3 }\n  }\n  repeat 2 {\n    let b = spawn Shot(pos: (8, 8)) else { return }\n    b.vx = 4\n  }\n}\n",
     ));
 }
 

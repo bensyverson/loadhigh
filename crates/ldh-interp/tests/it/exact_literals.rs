@@ -137,9 +137,8 @@ fn spawned(scene: &str) -> Result<Vec<TraceRecord>, RunError> {
 /// killed, and the spawner's trail goes on. Phase 5 frees the slot, so a
 /// later spawn in the one-slot pool finds it free.
 #[test]
-#[ignore = "red probe: no typed AST until the elaborator narrows an optional reference by flow (its defect: flow narrowing is not elaborated); the interpreter runs only the typed AST (leaf 52Pfen)"]
 fn a_default_that_kills_its_own_actor_ends_the_defaults_and_the_spawner_goes_on() {
-    let r = spawned("let z = spawn Z in zs\n  if z == none {\n    after = 9\n  } else if z.alive {\n    after = 8\n  } else {\n    after = 1\n  }")
+    let r = spawned("let z = spawn Z in zs\n  if let z {\n    if z.alive {\n      after = 8\n    } else {\n      after = 1\n    }\n  } else {\n    after = 9\n  }")
         .unwrap_or_else(|e| panic!("{e:?}"));
     let after: Vec<i64> = r.iter().map(|x| x.vars["after"]).collect();
     let seen: Vec<i64> = r.iter().map(|x| x.vars["seen"]).collect();

@@ -125,11 +125,27 @@ impl SyntaxNode {
     }
 
     /// The source text the node covers, trivia included.
+    /// A cost in the tree's depth, not its size: it was every token
+    /// collected, which made a pass that names its item's text per
+    /// diagnostic quadratic (optional_judge.rs, 2026-11-13).
     pub fn text<'a>(&self, source: &'a str) -> &'a str {
-        let tokens = self.tokens();
-        match (tokens.first(), tokens.last()) {
+        match (self.edge_token(false), self.edge_token(true)) {
             (Some(a), Some(b)) => &source[a.start..b.end()],
             _ => "",
+        }
+    }
+
+    /// The first token under this node in source order, trivia included,
+    /// or the last when `last`; a child node with no token is passed over.
+    fn edge_token(&self, last: bool) -> Option<Token> {
+        let pick = |c: &SyntaxElement| match c {
+            SyntaxElement::Token(t) => Some(*t),
+            SyntaxElement::Node(n) => n.edge_token(last),
+        };
+        if last {
+            self.children.iter().rev().find_map(pick)
+        } else {
+            self.children.iter().find_map(pick)
         }
     }
 

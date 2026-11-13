@@ -219,6 +219,8 @@ impl<'a> Elab<'a, '_> {
         self.frame.fixed.clear();
         self.frame.narrowed.clear();
         self.frame.untyped.clear();
+        self.frame.spawned.clear();
+        self.frame.exits.clear();
     }
 
     /// The body's locals, in slot order; a slot no binding declared (one

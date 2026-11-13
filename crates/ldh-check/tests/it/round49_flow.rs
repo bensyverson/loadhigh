@@ -60,14 +60,14 @@ fn codes(body: &str) -> Vec<String> {
 #[test]
 fn a_kill_of_self_narrows_what_follows() {
     clean(
-        "actor Hunter 8x8 {\n  let s = spawn Shot(pos: (0, 0))\n  if s == none { kill self }\n  s.vx = 1\n  yield\n}\n",
+        "actor Hunter 8x8 {\n  let s = spawn Shot(pos: (0, 0))\n  guard let s else { kill self }\n  s.vx = 1\n  yield\n}\n",
     );
 }
 
 #[test]
 fn a_bare_kill_narrows_what_follows() {
     clean(
-        "actor Hunter 8x8 {\n  let s = spawn Shot(pos: (0, 0))\n  if s == none { kill }\n  s.vx = 1\n  yield\n}\n",
+        "actor Hunter 8x8 {\n  let s = spawn Shot(pos: (0, 0))\n  guard let s else { kill }\n  s.vx = 1\n  yield\n}\n",
     );
 }
 
@@ -75,7 +75,7 @@ fn a_bare_kill_narrows_what_follows() {
 fn a_kill_of_another_actor_does_not_leave() {
     assert_eq!(
         codes(
-            "actor Hunter 8x8 {\n  let s = spawn Shot(pos: (0, 0))\n  let b = spawn Ball(pos: (0, 0))\n  if b == none { return }\n  if s == none { kill b }\n  s.vx = 1\n  yield\n}\n"
+            "actor Hunter 8x8 {\n  let s = spawn Shot(pos: (0, 0))\n  let b = spawn Ball(pos: (0, 0))\n  guard let b else { return }\n  if s == none { kill b }\n  s.vx = 1\n  yield\n}\n"
         ),
         ["D-OPTIONAL-UNCHECKED :6"]
     );
@@ -109,7 +109,7 @@ fn a_race_branch_that_kills_self_leaves_only_that_branch() {
     // The race may end by the other branch, so the paths meet.
     assert_eq!(
         codes(
-            "actor Hunter 8x8 {\n  let s = spawn Shot(pos: (0, 0))\n  race {\n    if s == none { kill self }\n    s.vx = 1\n  } with {\n    yield\n  }\n  s.vx = 2\n  yield\n}\n"
+            "actor Hunter 8x8 {\n  let s = spawn Shot(pos: (0, 0))\n  race {\n    guard let s else { kill self }\n    s.vx = 1\n  } with {\n    yield\n  }\n  s.vx = 2\n  yield\n}\n"
         ),
         ["D-OPTIONAL-UNCHECKED :9"]
     );
@@ -119,8 +119,8 @@ fn a_race_branch_that_kills_self_leaves_only_that_branch() {
 
 #[test]
 fn a_wait_keeps_the_narrowing_of_a_kind_nothing_kills() {
-    clean("task t(b: Ball?) {\n  if b == none { return }\n  wait 1\n  b.vx = 1\n}\n");
-    clean("task t(b: Ball?) {\n  if b != none {\n    yield\n    b.vx = 1\n  }\n}\n");
+    clean("task t(b: Ball?) {\n  guard let b else { return }\n  wait 1\n  b.vx = 1\n}\n");
+    clean("task t(b: Ball?) {\n  if let b {\n    yield\n    b.vx = 1\n  }\n}\n");
 }
 
 #[test]
@@ -136,13 +136,13 @@ fn a_wait_ends_the_narrowing_of_a_killable_kind() {
 #[test]
 fn a_race_a_par_and_an_await_keep_the_narrowing_of_a_kind_nothing_kills() {
     clean(
-        "task t(b: Ball?) {\n  if b == none { return }\n  race {\n    wait 1\n  } with {\n    wait 2\n  }\n  b.vx = 1\n}\n",
+        "task t(b: Ball?) {\n  guard let b else { return }\n  race {\n    wait 1\n  } with {\n    wait 2\n  }\n  b.vx = 1\n}\n",
     );
     clean(
-        "task t(b: Ball?) {\n  if b == none { return }\n  par {\n    wait 1\n  } with {\n    wait 2\n  }\n  b.vx = 1\n}\n",
+        "task t(b: Ball?) {\n  guard let b else { return }\n  par {\n    wait 1\n  } with {\n    wait 2\n  }\n  b.vx = 1\n}\n",
     );
     clean(
-        "task w() { wait 1 }\ntask t(b: Ball?) {\n  if b == none { return }\n  await w()\n  b.vx = 1\n}\n",
+        "task w() { wait 1 }\ntask t(b: Ball?) {\n  guard let b else { return }\n  await w()\n  b.vx = 1\n}\n",
     );
 }
 
@@ -165,14 +165,22 @@ fn a_race_and_an_await_end_the_narrowing_of_a_killable_kind() {
 #[test]
 fn a_loop_whose_body_waits_keeps_a_kind_nothing_kills_narrowed_at_its_top() {
     clean(
-        "task t(b: Ball?) {\n  if b == none { return }\n  loop {\n    b.vx = 1\n    wait 1\n  }\n}\n",
+        "task t(b: Ball?) {\n  guard let b else { return }\n  loop {\n    b.vx = 1\n    wait 1\n  }\n}\n",
     );
 }
 
 #[test]
-fn a_local_narrowed_by_its_initializer_keeps_a_kind_nothing_kills() {
-    clean("task t(c: Ball) {\n  var b: Ball? = c\n  wait 1\n  b.vx = 1\n}\n");
-    clean("task t(c: Ball) {\n  var b: Ball? = none\n  b = c\n  wait 1\n  b.vx = 1\n}\n");
+/// An initializer known to exist narrowed a declared optional until
+/// rulings ▸ Seventy-sixth round 1; a local bound to an unwrapped name is
+/// a plain reference, and keeps a kind nothing kills across a wait.
+fn a_local_bound_to_an_unwrapped_name_keeps_a_kind_nothing_kills() {
+    clean(
+        "task t(c: Ball?) {\n  guard let c else { return }\n  let b = c\n  wait 1\n  b.vx = 1\n}\n",
+    );
+    assert_eq!(
+        codes("task t(c: Ball) {\n  var b: Ball? = c\n  wait 1\n  b.vx = 1\n}\n"),
+        ["D-OPTIONAL-UNCHECKED :4"]
+    );
 }
 
 /// This narrowed by a `match` with a `none =>` arm, which rulings ▸
@@ -188,11 +196,11 @@ fn a_guard_let_keeps_a_kind_nothing_kills() {
 fn a_protocol_reference_is_killable_when_a_conforming_kind_is() {
     let decls = "protocol Mover { vx: i8 }\nactor Fly: Mover 8x8 {\n  vx: i8 = 0\n}\n";
     clean(&format!(
-        "{decls}task t(m: Mover?) {{\n  if m == none {{ return }}\n  wait 1\n  m.vx = 1\n}}\n"
+        "{decls}task t(m: Mover?) {{\n  guard let m else {{ return }}\n  wait 1\n  m.vx = 1\n}}\n"
     ));
     assert_eq!(
         codes(&format!(
-            "{decls}proc k(f: Fly) {{ kill f }}\ntask t(m: Mover?) {{\n  if m == none {{ return }}\n  wait 1\n  m.vx = 1\n}}\n"
+            "{decls}proc k(f: Fly) {{ kill f }}\ntask t(m: Mover?) {{\n  guard let m else {{ return }}\n  wait 1\n  m.vx = 1\n}}\n"
         )),
         ["D-OPTIONAL-UNCHECKED :9"]
     );
@@ -205,7 +213,7 @@ fn a_protocol_reference_is_killable_when_a_conforming_kind_is() {
 fn a_recheck_after_a_wait_that_cannot_kill_is_never_none() {
     assert_eq!(
         codes(
-            "task t(b: Ball?) {\n  if b == none { return }\n  wait 1\n  if b != none {\n    b.vx = 1\n  }\n}\n"
+            "task t(b: Ball?) {\n  guard let b else { return }\n  wait 1\n  if let b {\n    b.vx = 1\n  }\n}\n"
         ),
         ["D-NEVER-NONE :4"]
     );
@@ -240,7 +248,7 @@ fn full(body: &str) -> Vec<String> {
 #[test]
 fn an_unwrap_of_a_narrowed_local_always_holds() {
     assert_eq!(
-        full("proc p(b: Ball?) {\n  if b == none { return }\n  if let b { b.vx = 1 }\n}\n"),
+        full("proc p(b: Ball?) {\n  guard let b else { return }\n  if let b { b.vx = 1 }\n}\n"),
         [
             "D-NEVER-NONE :3:6 b cannot be none here (already checked), so let b always holds | drop let b; b is already known to exist"
         ]
@@ -289,7 +297,7 @@ fn an_unwrap_where_the_value_may_be_none_is_legal() {
 fn an_unwrap_after_a_wait_that_cannot_kill_always_holds() {
     assert_eq!(
         codes(
-            "task t(b: Ball?) {\n  if b == none { return }\n  wait 1\n  if let b { b.vx = 1 }\n}\n"
+            "task t(b: Ball?) {\n  guard let b else { return }\n  wait 1\n  if let b { b.vx = 1 }\n}\n"
         ),
         ["D-NEVER-NONE :4"]
     );

@@ -6,7 +6,6 @@ use super::{records, var};
 /// F5: a `for` over an array of references visits a freed element too,
 /// and it reads as `none` there (04 ▸ 3's skip is `for s in pool`'s).
 #[test]
-#[ignore = "red probe: no typed AST until the elaborator narrows an optional reference by flow (its defect: flow narrowing is not elaborated); the interpreter runs only the typed AST (leaf 52Pfen)"]
 fn a_for_over_references_visits_a_freed_element_as_none() {
     let src = "var visits: u8 = 0
 var nones: u8 = 0
@@ -19,7 +18,7 @@ scene S {
   list[0] = spawn F in fs
   list[1] = spawn F in fs
   let a = list[0]
-  if a != none {
+  if let a {
     kill a
   }
   yield
@@ -121,10 +120,10 @@ start S
 /// (in that tick) and once its slot is freed (later ticks), never a debug
 /// check.
 #[test]
-#[ignore = "red probe: no typed AST until the elaborator narrows an optional reference by flow (its defect: flow narrowing is not elaborated); the interpreter runs only the typed AST (leaf 52Pfen)"]
 fn alive_on_a_reference_reads_false_once_killed_and_once_freed() {
-    // `if b != none`: a kill of the unnarrowed `b` is refused since rulings ▸
-    // Seventy-third round 6; `b` exists there, so the run is the same.
+    // `if let b`: a kill of the unnarrowed `b` is refused since rulings ▸
+    // Seventy-third round 6, and only `if let` unwraps since Seventy-sixth
+    // round 1; `b` exists there, so the run is the same.
     let src = "var then: u8 = 9
 var later: u8 = 9
 pool fs: F[2]
@@ -134,7 +133,7 @@ actor F 8x8 {
 scene S {
   let b = spawn F in fs
   yield
-  if b != none { kill b }
+  if let b { kill b }
   then = b.alive as u8
   yield
   later = b.alive as u8

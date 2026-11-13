@@ -93,7 +93,7 @@ fn a_loop_with_a_path_that_neither_kills_nor_waits_is_still_refused() {
 #[test]
 fn an_exhaustive_row_match_whose_arms_all_leave_leaves() {
     clean(&format!(
-        "{FOES}{BALL}proc t(b: Ball?, r: foes.Row) {{\n  if b == none {{\n    match r {{\n      .A => {{ return }}\n      .B => {{ return }}\n    }}\n  }}\n  b.vx = 1\n}}\n"
+        "{FOES}{BALL}proc t(b: Ball?, r: foes.Row) {{\n  guard let b else {{\n    match r {{\n      .A => {{ return }}\n      .B => {{ return }}\n    }}\n  }}\n  b.vx = 1\n}}\n"
     ));
     clean(&format!(
         "{FOES}{BALL}proc t(b: Ball?, r: foes.Row) {{\n  guard let c = b else {{\n    match r {{\n      .A => {{ return }}\n      .B => {{ return }}\n    }}\n  }}\n  c.vx = 1\n}}\n"
@@ -249,7 +249,7 @@ fn the_row_literal_remedy_keeps_the_operator() {
 #[test]
 fn a_wait_keeps_the_narrowing_of_a_dir_optional() {
     assert_eq!(
-        codes("task t(d: Dir?) {\n  if d == none { return }\n  wait 1\n  if d != none { }\n}\n"),
+        codes("task t(d: Dir?) {\n  guard let d else { return }\n  wait 1\n  if let d { }\n}\n"),
         ["D-NEVER-NONE :4"]
     );
 }
@@ -257,7 +257,7 @@ fn a_wait_keeps_the_narrowing_of_a_dir_optional() {
 #[test]
 fn a_dir_optional_rechecked_with_no_wait_is_never_none() {
     assert_eq!(
-        codes("task t(d: Dir?) {\n  if d == none { return }\n  if d != none { }\n  wait 1\n}\n"),
+        codes("task t(d: Dir?) {\n  guard let d else { return }\n  if let d { }\n  wait 1\n}\n"),
         ["D-NEVER-NONE :3"]
     );
 }
@@ -374,7 +374,7 @@ fn every_spelling_of_a_kill_makes_the_kind_killable() {
 #[test]
 fn a_parenthesized_kill_self_leaves() {
     clean(&format!(
-        "{BALL}actor Hunter 8x8 {{\n  let s = spawn Ball(pos: (0, 0))\n  if s == none {{ kill (self) }}\n  s.vx = 1\n  yield\n}}\n"
+        "{BALL}actor Hunter 8x8 {{\n  let s = spawn Ball(pos: (0, 0))\n  guard let s else {{ kill (self) }}\n  s.vx = 1\n  yield\n}}\n"
     ));
 }
 

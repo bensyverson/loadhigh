@@ -17,6 +17,10 @@ use crate::symbols::Def;
 use crate::tile_handles::label;
 use crate::ty::Ty;
 
+pub(crate) use crate::optional_remedy::{
+    Why, Wording, fresh, item_scope, kill_remedy, reason_and_remedy,
+};
+
 /// What an access reaches through.
 #[derive(Clone, Copy)]
 pub(crate) enum Through<'a> {
@@ -73,33 +77,65 @@ fn default_of(t: &Ty) -> Option<&'static str> {
 
 /// The type of member `name` of the actor reference `ty` (optional or not).
 pub(crate) fn member_ty(program: &CheckedProgram<'_>, ty: &Ty, name: &str) -> Ty {
-    let found = match crate::optional_chain::present(ty) {
-        Ty::Kind(k) => program
-            .symbols
-            .kinds
-            .get(k.as_str())
-            .and_then(|s| s.fields.iter().find(|f| f.name == name))
-            .map(|f| f.ty.clone()),
-        Ty::Protocol(p) => program
-            .symbols
+    match crate::optional_chain::present(ty) {
+        Ty::Kind(k) | Ty::Protocol(k) => member_of_named(&program.symbols, k.as_str(), name),
+        _ => crate::builtins::actor_field(name).unwrap_or(Ty::Unknown),
+    }
+}
+
+/// The type of member `name` of a reference to the kind or protocol
+/// named `of`, a root `Actor` field included.
+fn member_of_named(symbols: &crate::symbols::Symbols<'_>, of: &str, name: &str) -> Ty {
+    let kind = symbols
+        .kinds
+        .get(of)
+        .and_then(|s| s.fields.iter().find(|f| f.name == name))
+        .map(|f| f.ty.clone());
+    let protocol = || {
+        symbols
             .protocols
-            .get(p.as_str())
+            .get(of)
             .and_then(|fs| fs.iter().find(|f| f.name == name))
-            .map(|f| f.ty.clone()),
-        _ => None,
+            .map(|f| f.ty.clone())
     };
-    found
+    kind.or_else(protocol)
         .or_else(|| crate::builtins::actor_field(name))
         .unwrap_or(Ty::Unknown)
 }
 
+/// The default a remedy offers for member `field` of a reference to the
+/// kind or protocol named `of`, for the elaborator (elab/unchecked.rs).
+pub(crate) fn read_default(
+    symbols: &crate::symbols::Symbols<'_>,
+    of: &str,
+    field: &str,
+) -> Option<&'static str> {
+    default_of(&member_of_named(symbols, of, field))
+}
+
 /// The assignment written from byte `start` of `source`, when the place
 /// ending at byte `end` is its target: to the end of the line, short of a
-/// comment.
-fn assignment(source: &str, start: usize, end: usize) -> Option<&str> {
+/// comment and of a `}` that closes a block around it (`if t { b.vx = 1
+/// }` on one line, which since rulings ▸ Seventy-sixth round 1 draws this
+/// code where `t` tests `b`).
+pub(crate) fn assignment(source: &str, start: usize, end: usize) -> Option<&str> {
     let line_end = source[end..].find('\n').map_or(source.len(), |i| end + i);
     let line = &source[start..line_end];
-    let line = line.split("//").next().unwrap_or(line).trim_end();
+    let line = line.split("//").next().unwrap_or(line);
+    let mut depth = 0usize;
+    let close = line.char_indices().find_map(|(i, c)| match c {
+        '{' => {
+            depth += 1;
+            None
+        }
+        '}' if depth == 0 => Some(i),
+        '}' => {
+            depth -= 1;
+            None
+        }
+        _ => None,
+    });
+    let line = line[..close.unwrap_or(line.len())].trim_end();
     let rest = source.get(end..start + line.len())?.trim_start();
     let op_len = rest.find('=')?;
     let assigns = rest[..op_len]
@@ -303,16 +339,6 @@ pub(crate) fn shown<'a>(t: Through<'a>) -> &'a str {
     }
 }
 
-/// Why an access may be none.
-pub(crate) enum Why {
-    /// No narrowing reaches it: its type (`its type is Ball?`) or the
-    /// spawn that bound it.
-    Unnarrowed { spawned: Option<String> },
-    /// A narrowing that held before the wait (its text and line) ended
-    /// there (rulings ▸ Forty-seventh round 14).
-    Waited(String, usize),
-}
-
 /// D-OPTIONAL-UNCHECKED at access `a`.
 pub(crate) fn diagnostic(
     program: &CheckedProgram<'_>,
@@ -322,27 +348,21 @@ pub(crate) fn diagnostic(
     why: Why,
 ) -> Diagnostic {
     let name = shown(a.through);
-    let scope = item.syntax().text(item.source_text());
-    let (reason, remedy) = match (&why, a.through) {
-        (Why::Waited(w, line), _) => (
-            format!("checked before {w} (:{line})"),
-            Some(format!(
-                "check it again after the wait: if let {name} {{ … }}, or guard let {name} else {{ … }}"
-            )),
-        ),
-        (Why::Unnarrowed { .. }, Through::Field(_)) => (
-            format!("its type is {}", a.ty),
-            Some(format!(
-                "bind it to a local first, since anything may write a field between statements: if let {} = {name} {{ … }}",
-                new_name(a.through, scope)
-            )),
-        ),
-        (Why::Unnarrowed { spawned: Some(s) }, _) => (s.clone(), spawned_remedy(name, a)),
-        (Why::Unnarrowed { spawned: None }, _) => (
-            format!("its type is {}", a.ty),
-            Some(unspawned_remedy(name, a, scope)),
-        ),
+    let initial = match crate::optional_chain::present(&a.ty) {
+        Ty::Kind(k) => k
+            .chars()
+            .next()
+            .map_or("a".into(), |c| c.to_lowercase().to_string()),
+        _ => "a".into(),
     };
+    let w = Wording {
+        through: a.through,
+        ty: a.ty.to_string(),
+        initial,
+        does: a.does,
+        scope: item.syntax().text(item.source_text()),
+    };
+    let (reason, remedy) = reason_and_remedy(&w, &why);
     let span = program.files[file].span(a.at, a.at + name.len());
     let d = Diagnostic::from_catalog(
         Code::OptionalUnchecked,
@@ -357,136 +377,21 @@ pub(crate) fn diagnostic(
     }
 }
 
-/// A name to bind other than `name`'s own last word (rulings ▸
-/// Forty-seventh round 7: `if let b = b` is D-SHADOWS-LOCAL): `s` for a
-/// local, `t` for a field (`if let t = self.target`), the other where the
-/// name is already that; numbered where `scope` names it ([`fresh`]).
-fn new_name(t: Through<'_>, scope: &str) -> String {
-    let wanted = match t {
-        Through::Local("s") => "t",
-        Through::Local(_) => "s",
-        Through::Field(path) if path.rsplit('.').next() == Some("t") => "s",
-        Through::Field(_) => "t",
-        Through::Subscript(_) => "s",
-    };
-    fresh(scope, wanted)
-}
-
-/// The remedy where no spawn bound `name` (a parameter, a declared
-/// `Ball?`, a pool's subscript): unwrap it, under its own name where it is
-/// a local (rulings ▸ Forty-eighth round 22; `if let b` is no shadow,
-/// Forty-seventh round 8), and the chain form of access `a` (the
-/// optional-chaining design ▸ P10): a write chained first, a read's default
-/// after the unwrapping. Never an automatic fix: `?.` turns "refused" into
-/// "skipped", which is the writer's choice.
-fn unspawned_remedy(name: &str, a: &Access<'_>, scope: &str) -> String {
-    let unwrap = match (a.through, a.does) {
-        (Through::Subscript(s), Does::Kill) => return kill_remedy(s, &binder(&a.ty, scope)),
-        (Through::Subscript(s), _) => format!("if let {} = {s} {{ … }}", binder(&a.ty, scope)),
-        _ => format!("if let {name} {{ … }}"),
-    };
-    match (a.does, chained(a)) {
-        (Does::Write(_), Some(chain)) => {
-            format!("chain it, skipped when none: {chain}, or unwrap it: {unwrap}")
-        }
-        (Does::Read { .. }, Some(chain)) => {
-            format!("unwrap it: {unwrap}, or give a default: {chain}")
-        }
-        _ if matches!(a.through, Through::Subscript(_)) => format!("unwrap it: {unwrap}"),
-        _ => format!("unwrap it: if let {name} {{ … }}, or guard let {name} else {{ … }}"),
-    }
-}
-
-/// The remedy where a spawn bound `name`: the row's, then the chain form
-/// of access `a`, when it has one.
-fn spawned_remedy(name: &str, a: &Access<'_>) -> Option<String> {
-    let chain = chained(a)?;
-    let row = Code::OptionalUnchecked
-        .remedy_template()
-        .replace("{name}", name);
-    Some(match a.does {
-        Does::Write(_) => format!("{row}, or chain it, skipped when none: {chain}"),
-        _ => format!("{row}, or give a default: {chain}"),
-    })
-}
-
-/// Access `a` written through a chain: the write with `?.` for its first
-/// `.` (`b?.hp = 1`), or the read with its default (`b?.hp ?? 0`); None
-/// where it has no such form.
-fn chained(a: &Access<'_>) -> Option<String> {
-    let name = shown(a.through);
-    match a.does {
-        Does::Write(line) => {
-            let rest = line.get(name.len()..)?;
-            rest.starts_with('.').then(|| format!("{name}?{rest}"))
-        }
-        Does::Read { field, default } => Some(format!("{name}?.{field} ?? {}", default?)),
-        Does::Other | Does::Kill => None,
-    }
-}
-
-/// The name a remedy binds an element of a pool to: its kind's initial,
-/// unless `scope` names it (see [`fresh`]).
-fn binder(ty: &Ty, scope: &str) -> String {
-    let initial = match crate::optional_chain::present(ty) {
-        Ty::Kind(k) => k
-            .chars()
-            .next()
-            .map_or("a".into(), |c| c.to_lowercase().to_string()),
-        _ => "a".into(),
-    };
-    fresh(scope, &initial)
-}
-
-/// `wanted`, or `wanted` with the first of 2, 3, … after it, whichever no
-/// word of `scope` (the enclosing item's text) is, so a remedy's binder,
-/// followed, shadows no parameter, local or field (review rv64b F8: `if
-/// let b = b.mate?.mate { kill b }` was D-SHADOWS-LOCAL). Every word
-/// counts, a field's or a comment's too: a name used nowhere in the item
-/// is free in it. Shared with the elaborator (elab/stmt_leaves.rs).
-pub(crate) fn fresh(scope: &str, wanted: &str) -> String {
-    let taken: std::collections::HashSet<&str> = scope
-        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
-        .collect();
-    if !taken.contains(wanted) {
-        return wanted.to_owned();
-    }
-    (2..)
-        .map(|i| format!("{wanted}{i}"))
-        .find(|n| !taken.contains(n.as_str()))
-        .expect("a scope's words are finite")
-}
-
-/// The source of the top-level item of `p` around byte `at`, the scope a
-/// remedy's binder must be fresh in ([`fresh`]); empty where none is.
-pub(crate) fn item_scope(p: &ldh_syntax::Parse, at: usize) -> &str {
-    p.file()
-        .items()
-        .map(|i| i.syntax())
-        .find(|n| {
-            let (Some(a), Some(b)) = (n.first_token(), n.last_token()) else {
-                return false;
-            };
-            (a.start..b.end()).contains(&at)
-        })
-        .map_or("", |n| n.text(p.source()))
-}
-
-/// D-OPTIONAL-UNCHECKED's remedy for `kill shown`, a value no narrowing
-/// reaches (a pool's subscript, a chain, a call), binding it to `b`.
-/// Shared with the elaborator (elab/stmt_leaves.rs).
-pub(crate) fn kill_remedy(shown: &str, b: &str) -> String {
-    format!("unwrap it: if let {b} = {shown} {{ kill {b} }}")
-}
-
 /// "spawn in shots can fail", or "spawn of Ball can fail" for a kind with
 /// no pool.
 pub(crate) fn spawn_reason(program: &CheckedProgram<'_>, s: SpawnExpr<'_>) -> String {
     let kind = s.kind_name().map_or("", |k| k.text);
-    let pool = s
-        .pool()
-        .map(|p| p.text)
-        .or_else(|| program.symbols.kinds.get(kind).and_then(|k| k.pool));
+    spawn_reason_of(&program.symbols, kind, s.pool().map(|p| p.text))
+}
+
+/// [`spawn_reason`] of a spawn of `kind` into `pool` as written, for the
+/// elaborator too (elab/unchecked.rs).
+pub(crate) fn spawn_reason_of(
+    symbols: &crate::symbols::Symbols<'_>,
+    kind: &str,
+    pool: Option<&str>,
+) -> String {
+    let pool = pool.or_else(|| symbols.kinds.get(kind).and_then(|k| k.pool));
     match pool {
         Some(p) => format!("spawn in {p} can fail"),
         None => format!("spawn of {kind} can fail"),

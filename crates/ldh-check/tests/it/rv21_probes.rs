@@ -89,7 +89,7 @@ proc c() {
 }
 task d() {
   let s = spawn Shot(pos: (8, 8))
-  if s != none {
+  if let s {
     s.vx = 1
     repeat 3 {
       s.vx += 1
@@ -107,10 +107,10 @@ task d() {
   }
 }
 proc e(b: Ball?, c: Ball?) {
-  if b != none && flag {
+  if let b, flag {
     b.vx = 1
   }
-  if flag && c != none && c.vx > 0 {
+  if flag, let c, c.vx > 0 {
     c.vx = 1
   }
 }

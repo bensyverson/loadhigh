@@ -208,18 +208,23 @@ fn an_unknown_name_is_reported_once_and_silences_what_follows() {
 }
 
 #[test]
-fn a_form_this_leaf_does_not_type_is_a_visible_defect() {
-    // Operators are `operands`' (leaf 3mBbIM), casts and the other
-    // expression forms leaf Ntl6rx's (this held a cast's defect until
-    // then, a table read as a value until leaf Gq9lnJ typed it, and `any`
-    // over an array until rulings ▸ Sixty-seventh round 4 (6)); a member
-    // read through an optional reference waits on flow narrowing.
+fn a_member_read_through_an_optional_is_refused_with_no_defect() {
+    // This test was `a_form_this_leaf_does_not_type_is_a_visible_defect`:
+    // operators are `operands`' (leaf 3mBbIM), casts and the other
+    // expression forms leaf Ntl6rx's (it held a cast's defect until then, a
+    // table read as a value until leaf Gq9lnJ typed it, and `any` over an
+    // array until rulings ▸ Sixty-seventh round 4 (6)), and last a member
+    // read through an optional reference, which waited on flow narrowing
+    // until rulings ▸ Seventy-sixth round 1 withdrew narrowing by a test:
+    // the elaborator refuses it itself, worded as today's.
     let p = run("var probe: u8 = wk.hp", ProbeWant::Declared);
     assert_eq!(p.expr, "<unknown>");
-    assert!(p.diags.is_empty(), "{:?}", p.diags);
+    assert!(p.defects.is_empty(), "{:?}", p.defects);
     assert_eq!(
-        p.defects,
-        ["[wk] a member read through an optional reference: flow narrowing is not elaborated"]
+        p.diags,
+        [
+            "D-OPTIONAL-UNCHECKED [wk] wk may be none here (its type is Walker?) | bind it to a local first, since anything may write a field between statements: if let t = wk { … }"
+        ]
     );
     assert!(p.tables.iter().any(|t| t.ends_with(" ?")), "{:?}", p.tables);
 }

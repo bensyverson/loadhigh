@@ -51,7 +51,7 @@ fn clean(body: &str) {
 fn a_test_of_a_narrowed_name_is_refused() {
     assert_eq!(
         all("proc a(b: Ball?) {
-  if b == none { return }
+  guard let b else { return }
   if b != none {
     b.vx = 1
   }
@@ -78,8 +78,8 @@ fn a_test_of_a_reference_that_is_not_optional_is_refused() {
 }
 
 #[test]
-fn a_second_test_in_one_condition_is_refused() {
-    let got = all("proc a(b: Ball?) {\n  if b != none && b != none {\n    b.vx = 1\n  }\n}\n");
+fn a_test_after_an_unwrap_in_one_condition_is_refused() {
+    let got = all("proc a(b: Ball?) {\n  if let b, b != none {\n    b.vx = 1\n  }\n}\n");
     assert_eq!(got.len(), 1, "{got:#?}");
     assert!(
         got[0].starts_with(
@@ -126,9 +126,9 @@ fn a_recheck_after_a_wait_is_legal() {
     // nothing kills (question 282), and a recheck there is D-NEVER-NONE.
     clean(
         "task t(b: Ball?) {
-  if b != none {
+  if let b {
     wait 1
-    if b != none {
+    if let b {
       b.vx = 1
     }
     guard let b else { return }
@@ -146,15 +146,20 @@ proc kb(b: Ball) {
 }
 
 #[test]
+/// An assignment ended the narrowing here until rulings ▸ Seventy-sixth
+/// round 1; assigning a name `let d` unwrapped is a `let`'s write to the
+/// elaborator (an open question, leaf `HiNeS6`'s report), so the recheck
+/// follows the assignment to the `var` outside the unwrapping.
 fn a_recheck_after_an_assignment_that_ends_the_narrowing_is_legal() {
     clean(
         "proc a(p: Ball?, q: Ball?) {
   var d: Ball? = p
-  if d != none {
-    d = q
-    if d != none {
-      d.vx = 1
-    }
+  if let d {
+    d.vx = 1
+  }
+  d = q
+  if let d {
+    d.vx = 1
   }
 }
 ",
@@ -162,23 +167,22 @@ fn a_recheck_after_an_assignment_that_ends_the_narrowing_is_legal() {
 }
 
 #[test]
+/// Written with `if d == none { return }` and an assignment in the body
+/// until rulings ▸ Seventy-sixth round 1; a wait of a kind some `kill` can
+/// kill ends the unwrapping now, since an unwrapped name is a `let` to the
+/// elaborator (binders.rs ▸ narrow).
 fn a_loop_whose_body_ends_the_narrowing_may_test_at_its_top() {
     clean(
-        "proc a(p: Ball?, q: Ball?) {
-  var d: Ball? = p
-  if d == none { return }
-  repeat 3 {
-    if d != none {
-      d.vx = 1
+        "task a(p: Ball?) {
+  guard let p else { return }
+  loop {
+    if let p {
+      p.vx = 1
     }
-    d = q
-  }
-  if d == none { return }
-  while d != none max 4 {
-    d.vx = 2
-    d = q
+    wait 1
   }
 }
+proc kb(b: Ball) { kill b }
 ",
     );
 }

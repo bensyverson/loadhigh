@@ -31,6 +31,19 @@ pub(super) struct Final<'a> {
     breaks: Vec<Flow<'a>>,
 }
 
+impl<'a> Final<'a> {
+    /// Applies `strip` to each state the frame holds (optional_flow.rs ▸
+    /// unscope).
+    pub(super) fn strip(&mut self, strip: &dyn Fn(&mut Flow<'a>)) {
+        if let Some(f) = &mut self.exits {
+            strip(f);
+        }
+        for b in &mut self.breaks {
+            strip(b);
+        }
+    }
+}
+
 impl<'a> Walk<'_, 'a> {
     /// Opens a `finally`'s frame before its statement's branches.
     pub(super) fn open_finally(&mut self) {
@@ -85,12 +98,12 @@ impl<'a> Walk<'_, 'a> {
         let normal = self.state.take();
         if exits.is_none() {
             self.state = normal;
-            self.node(f, &[]);
+            self.node(f);
             return;
         }
         let (touched, waits) = (self.touched.len(), self.waits);
         self.state = join(normal.clone(), exits);
-        self.node(f, &[]);
+        self.node(f);
         let end = self.state.take();
         // Each way out goes on out of an enclosing statement's branches.
         if let Some(outer) = self.finals.last_mut() {

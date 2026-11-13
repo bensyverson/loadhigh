@@ -27,10 +27,10 @@ pub(super) fn parser() -> Reported {
 }
 
 impl<'a> Elab<'a, '_> {
-    /// A block: each statement in order, the names narrowed in it dropped at
-    /// its end.
+    /// A block: each statement in order, the names narrowed in it, and the
+    /// early exits noted in it (unchecked.rs), dropped at its end.
     pub(crate) fn block(&mut self, b: &Block<'a>) -> Result<IrBlock, Reported> {
-        let narrowed = self.frame.narrowed.len();
+        let marks = (self.frame.narrowed.len(), self.frame.exits.len());
         let mut out = Vec::with_capacity(b.stmts.len());
         let mut failed = None;
         for s in &b.stmts {
@@ -38,7 +38,8 @@ impl<'a> Elab<'a, '_> {
                 failed = Some(why);
             }
         }
-        self.unnarrow(narrowed);
+        self.unnarrow(marks.0);
+        self.frame.exits.truncate(marks.1);
         match failed {
             Some(why) => Err(why),
             None => Ok(out),
@@ -229,6 +230,7 @@ impl<'a> Elab<'a, '_> {
         ty: Option<TypeRef<'a>>,
         value: Option<&Expr<'a>>,
     ) -> Result<SK, Reported> {
+        let value_expr = value;
         let mutability = if mutable {
             Mutability::Var
         } else {
@@ -266,6 +268,9 @@ impl<'a> Elab<'a, '_> {
             return Err(why);
         }
         let binder = self.bind_one(pattern, value.ty.clone(), mutability)?;
+        if let (PatternKind::Name(id), Some(v)) = (&pattern.kind, value_expr) {
+            self.note_spawned(*id, v);
+        }
         Ok(SK::Let { binder, value })
     }
 

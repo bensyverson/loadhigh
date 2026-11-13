@@ -307,15 +307,15 @@ fn a_guards_alive_test_does_not_guard_its_else() {
 // ---- a chain is && ------------------------------------------------------------
 
 #[test]
-fn a_chain_of_tests_narrows_as_and_does() {
+fn a_chain_of_clauses_unwraps_by_its_lets_only() {
     let got = codes(
         "proc a(b: Ball?, c: Ball?) {
-  if b != none, c != none {
+  if let b, let c {
     b.vx = c.vx
   } else {
     b.vx = 1
   }
-  if b != none && c != none {
+  if let b, c != none {
     b.vx = c.vx
   } else {
     c.vx = 1
@@ -323,7 +323,16 @@ fn a_chain_of_tests_narrows_as_and_does() {
 }
 ",
     );
-    assert_eq!(got, ["D-OPTIONAL-UNCHECKED :5", "D-OPTIONAL-UNCHECKED :10"]);
+    // A test clause unwraps nothing (rulings ▸ Seventy-sixth round 1):
+    // `c` at 8 is unchecked, as `b` and `c` in the else branches are.
+    assert_eq!(
+        got,
+        [
+            "D-OPTIONAL-UNCHECKED :5",
+            "D-OPTIONAL-UNCHECKED :8",
+            "D-OPTIONAL-UNCHECKED :10"
+        ]
+    );
 }
 
 // ---- scopes -------------------------------------------------------------------

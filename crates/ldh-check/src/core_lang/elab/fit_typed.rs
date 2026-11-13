@@ -120,12 +120,17 @@ impl<'a> Elab<'a, '_> {
                 Val::unknown(e.origin, why)
             }
             (Type::Optional(g), w) if self.reference_into(g, w) || **g == *w => {
-                // Narrowed by the flow walk (D-OPTIONAL-UNCHECKED is its),
-                // which the typed AST has no node for yet.
+                // Never unwrapped here: `if let` and `guard let` bind a plain
+                // reference (rulings ▸ Seventy-sixth round 1). Today's
+                // checker judges a named optional passed or stored so not
+                // at all (a pool's subscript and a chain are
+                // chain_misuse.rs ▸ optional_reference_escapes'), so the
+                // refusal waits on a ruling; a defect keeps the typed AST
+                // from a program today's checker accepts.
                 let why = self.defect(
                     e.origin,
-                    "an optional reference where a plain one is expected: flow narrowing is not \
-                     elaborated"
+                    "an optional reference where a plain one is expected: today's checker does \
+                     not judge it"
                         .to_owned(),
                 );
                 Val::unknown(e.origin, why)
