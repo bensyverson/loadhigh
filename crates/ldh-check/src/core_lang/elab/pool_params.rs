@@ -177,4 +177,27 @@ impl<'a> Elab<'a, '_> {
             ));
         Some(self.report(d))
     }
+
+    /// D-POOL-TYPE-PLACE at local `pattern` (`name`) whose type `ty`,
+    /// written or inferred, is a pool: a pool can be a parameter's type
+    /// only (03 ▸ Pool parameters; rulings ▸ Seventieth round 2: `let p =
+    /// into` is refused as `let p: pool Rock = into` is), as today's
+    /// checker says (pool_param.rs ▸ pool_local). None for any other type.
+    #[inline(never)]
+    pub(super) fn pool_local(
+        &mut self,
+        pattern: &super::super::stmt::Pattern<'a>,
+        name: &str,
+        ty: &Type,
+    ) -> Option<Reported> {
+        let kind = self.decls.name(&pool_member(ty)?);
+        let d = self
+            .catalog(
+                ldh_diag::Code::PoolTypePlace,
+                pattern.origin,
+                &[("place", "local"), ("name", name), ("kind", &kind)],
+            )
+            .with_remedy(crate::pool_param::local_pool_remedy(name));
+        Some(self.report(d))
+    }
 }

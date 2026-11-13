@@ -13,6 +13,7 @@ use ldh_ir::ast::{
 use ldh_syntax::Parse;
 use ldh_syntax::ast::ItemKind;
 
+use super::super::Today;
 use super::super::stmt::{Item, ItemBody, Param};
 use super::{Decls, Elab, Output, Reported, Site, Want};
 use crate::symbols::Symbols;
@@ -29,9 +30,8 @@ pub(crate) struct Elaborated {
 }
 
 /// Elaborates `files`, each event's payload types inferred from its
-/// `emit`s first (infer_events.rs); `old_clean` says today's checker
-/// accepted them.
-pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, old_clean: bool) -> Elaborated {
+/// `emit`s first (infer_events.rs), weighing what today's checker found.
+pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, today: Today<'_>) -> Elaborated {
     let (core, mut earlier) = super::super::desugar(files, symbols);
     let resolved = super::super::resolve::resolve(files, symbols, &core);
     earlier.extend(resolved.diags.iter().cloned());
@@ -43,9 +43,10 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, old_clean: bool)
         .with_std_pool_params();
     // Boxed: the elaborator sits under the whole walk (project/gotchas.md).
     let mut elab = Box::new(Elab::new(files, &decls, &names));
-    elab.old_clean = old_clean;
+    elab.old_clean = today.old_clean;
     elab.core = Some(&core);
     elab.param_writes = crate::exclusivity::program_writes(symbols, files);
+    elab.lent_written = today.effects.lent_written.clone();
     elab.map_tiles_options();
     elab.type_untyped_globals(&core);
     elab.infer_events();
@@ -81,7 +82,7 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, old_clean: bool)
         .any(|d| d.severity == Severity::Error);
     // A part dropped as the parser's error that the parser never reported
     // would vanish silently: a defect (rulings ▸ Fifty-eighth round).
-    if failed && !refused && elab.out.defects.is_empty() && old_clean {
+    if failed && !refused && elab.out.defects.is_empty() && today.old_clean {
         let origin = core.files.iter().flatten().next().map_or_else(
             || {
                 ldh_ir::ast::Origin::hidden(

@@ -175,6 +175,9 @@ impl<'a> Checker<'a, '_> {
             self.check_value(want, got, v, "argument", &place, v.syntax());
             return;
         }
+        if self.no_pool_argument(want, got, v, &place) {
+            return;
+        }
         self.check_mismatch(want, got, v, &place);
     }
 

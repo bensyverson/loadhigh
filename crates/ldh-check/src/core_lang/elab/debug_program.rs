@@ -4,6 +4,7 @@
 use ldh_ir::ast::Printer;
 use ldh_syntax::Parse;
 
+use super::super::Today;
 use super::program::elaborate;
 
 /// What elaborating a whole program gave.
@@ -24,10 +25,12 @@ pub struct ProgramProbe {
 /// Elaborates `files` whole.
 pub fn elaborated(files: &[Parse]) -> ProgramProbe {
     let checked = crate::check(files);
+    let (symbols, effects) = (&checked.program.symbols, &checked.program.effects);
+    let today = |old_clean| Today { old_clean, effects };
     // Under shadow mode the checker's list holds the elaborator's judge
     // diagnostics too; today's checker's verdict leaves them out.
     let own = if crate::shadow::ON {
-        elaborate(files, &checked.program.symbols, true).out.diags
+        elaborate(files, symbols, today(true)).out.diags
     } else {
         Vec::new()
     };
@@ -35,7 +38,7 @@ pub fn elaborated(files: &[Parse]) -> ProgramProbe {
         .diagnostics
         .iter()
         .any(|d| d.severity == ldh_diag::Severity::Error && !own.contains(d));
-    let e = elaborate(files, &checked.program.symbols, old_clean);
+    let e = elaborate(files, symbols, today(old_clean));
     // A std module's file is numbered after the program's (std_merge.rs).
     let text = |file: u32, s: ldh_ir::ast::Span| match files.get(file as usize) {
         Some(f) => f.source()[s.start as usize..s.end as usize]

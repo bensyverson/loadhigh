@@ -24,7 +24,7 @@ use ldh_diag::{Code, Diagnostic};
 
 use super::body::Body;
 use super::callables::Context;
-use super::facts::Target;
+use super::facts::{SourceRange, Target};
 use super::local::Local;
 use crate::program::{CheckedProgram, NodeKey};
 use crate::symbols::Def;
@@ -54,14 +54,7 @@ pub(crate) fn check(
         {
             continue;
         }
-        let Some(effects) = ctx.callable(call.name) else {
-            continue;
-        };
-        let Some((written, _)) = effects
-            .writes
-            .iter()
-            .find(|(w, _)| overlaps(program, w, &p.target))
-        else {
+        let Some(written) = callee_write(program, ctx, call.name, &p.target) else {
             continue;
         };
         reported.push(p.call);
@@ -82,6 +75,43 @@ pub(crate) fn check(
         out.push(d);
     }
     out
+}
+
+/// Each argument of a body's calls bound to an `inout` parameter without
+/// `&` (D-INOUT-UNMARKED) whose place the callee writes otherwise, with
+/// that write: `&` before it would make the call D-EXCLUSIVITY by [`check`]'s
+/// rule, so the elaborator withholds the fix (review rv59 F1; 08
+/// D-INOUT-UNMARKED). A task takes no `inout` (D-INOUT-IN-TASK).
+pub(crate) fn lent_written(
+    program: &CheckedProgram<'_>,
+    b: &Body<'_>,
+    l: &Local<'_>,
+    ctx: &Context<'_, '_>,
+) -> Vec<(SourceRange, Target)> {
+    l.unmarked
+        .iter()
+        .filter_map(|p| {
+            let written = callee_write(program, ctx, l.calls[p.call].name, &p.target)?;
+            Some((SourceRange::of(b.file, p.arg), written.clone()))
+        })
+        .collect()
+}
+
+/// The first place callable `callee` writes, its callees' writes included,
+/// that overlaps `target`: D-EXCLUSIVITY's half against the callee's own
+/// writes, which [`check`] reports and [`lent_written`] foresees. None for
+/// a callee whose facts are unknown.
+fn callee_write<'e>(
+    program: &CheckedProgram<'_>,
+    ctx: &'e Context<'_, '_>,
+    callee: &str,
+    target: &Target,
+) -> Option<&'e Target> {
+    ctx.callable(callee)?
+        .writes
+        .iter()
+        .map(|(w, _)| w)
+        .find(|w| overlaps(program, w, target))
 }
 
 /// Whether a write to `w` can change what `t` names: the same place, or a

@@ -47,7 +47,6 @@ fn offers_fix(src: &str) -> bool {
 /// actor where `heal` writes `hp` of every Hero, is offered `&x`, and the
 /// fixed call is D-EXCLUSIVITY: the fix teaches an aliasing call.
 #[test]
-#[ignore = "rv59 F1: the inout fix is offered where the callee writes the lent place"]
 fn rv59_inout_fix_not_offered_where_the_callee_writes_the_place() {
     let cases = [
         (
@@ -89,6 +88,25 @@ fn rv59_ok_inout_fix_beside_an_unrelated_global_write() {
     assert!(today(&fixed).is_empty(), "{:?}", today(&fixed));
 }
 
+/// Where the fix is withheld for the callee's own write, the remedy names
+/// that write, written in parentheses or after a label as well (fix59).
+#[test]
+fn rv59_withheld_inout_fix_names_the_callees_write() {
+    let head = "var x: u8 = 0\nproc bump(inout n: u8) {\n  n += 1\n  x = 1\n}\n";
+    for call in ["bump(x)", "bump((x))", "bump(n: x)"] {
+        let src = format!("{head}proc go() {{\n  {call}\n}}\n");
+        let d = elab(&src).diags;
+        let want =
+            "pass a place bump does not write itself: bump writes x, and inout may not overlap it";
+        assert!(
+            d.iter().any(|d| d.starts_with("D-INOUT-UNMARKED")
+                && d.contains(want)
+                && !d.contains("fix:")),
+            "{call}: {d:?}"
+        );
+    }
+}
+
 // ---- F2: a returned fixed-point literal's wording (182a87c) ----
 
 /// F2 (low, wording): returns.rs now sends a returned literal through
@@ -97,7 +115,6 @@ fn rv59_ok_inout_fix_beside_an_unrelated_global_write() {
 /// from a `u8` fn says "expected u8 in return return of f". Before
 /// 182a87c, and in the elaborator, it is "in return of f".
 #[test]
-#[ignore = "rv59 F2: a returned fixed literal's mismatch says 'return return of f'"]
 fn rv59_returned_fixed_literal_mismatch_says_return_once() {
     let src = "fn f() -> u8 {\n  return 1.5\n}\n";
     let t = today(src);
@@ -120,12 +137,38 @@ fn rv59_returned_fixed_literal_mismatch_says_return_once() {
 /// such a local and both checkers accept it. Whether an inferred local
 /// counts is unruled.
 #[test]
-#[ignore = "rv59 S3: let p = into (a pool parameter) checks clean in both"]
 fn rv59_pool_parameter_in_a_local_is_refused() {
     let src = "actor Rock 8x8 {\n  hp: u8 = 1\n}\npool rocks: Rock[2]\nproc spray(into: pool Rock) {\n  let p = into\n}\n";
     let t = today(src);
     let e = elab(src).diags;
     assert!(!t.is_empty() && !e.is_empty(), "today {t:?} | elab {e:?}");
+}
+
+/// Rulings ▸ Seventieth round 2: a local whose type, written or inferred,
+/// is a pool is D-POOL-TYPE-PLACE in both checkers, one diagnostic each,
+/// worded alike (fix59).
+#[test]
+fn rv59_pool_typed_locals_are_refused_alike() {
+    let head =
+        "actor Rock 8x8 {\n  hp: u8 = 1\n}\npool rocks: Rock[2]\nproc spray(into: pool Rock) {\n";
+    for (body, name) in [
+        ("  let p = into\n", "p"),
+        ("  var q = rocks\n", "q"),
+        ("  let r: pool Rock = into\n", "r"),
+    ] {
+        let src = format!("{head}{body}}}\n");
+        let msg = format!("local {name}: pool Rock: a pool can be a parameter's type only");
+        let t = today(&src);
+        assert!(
+            t.len() == 1 && t[0].starts_with("D-POOL-TYPE-PLACE") && t[0].ends_with(&msg),
+            "{body}: today {t:?}"
+        );
+        let e = elab(&src).diags;
+        assert!(
+            e.len() == 1 && e[0].starts_with("D-POOL-TYPE-PLACE") && e[0].contains(&msg),
+            "{body}: elab {e:?}"
+        );
+    }
 }
 
 // ---- S1: pool parameters in today's checker (182a87c) ----
@@ -136,7 +179,6 @@ fn rv59_pool_parameter_in_a_local_is_refused() {
 /// which the elaborator refuses (D-TYPE-MISMATCH). Shadow mode reports
 /// the elaborator's; the default build checks both clean.
 #[test]
-#[ignore = "rv59 S1: today's checker accepts an actor or a Shot?[4] passed as pool Shot"]
 fn rv59_pool_parameter_refuses_what_is_no_pool_in_both() {
     let head = "actor Shot 8x8 {\n  hp: u8 = 1\n}\npool shots: Shot[4]\nvar one: Shot? = none\nvar xs: Shot?[4]\nproc b(into: pool Shot) {\n}\n";
     let mut bad = Vec::new();
@@ -151,4 +193,19 @@ fn rv59_pool_parameter_refuses_what_is_no_pool_in_both() {
         }
     }
     assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// Today's refusal of what is no pool reads as the elaborator's, and a
+/// declared pool or a pool parameter passed on still stands (fix59).
+#[test]
+fn rv59_pool_parameter_mismatch_reads_as_the_elaborators() {
+    let head = "actor Shot 8x8 {\n  hp: u8 = 1\n}\npool shots: Shot[4]\nvar xs: Shot?[4]\nproc b(into: pool Shot) {\n}\nproc c(into: pool Shot) {\n  b(into)\n}\n";
+    let src = format!("{head}proc a() {{\n  b(xs)\n}}\n");
+    let t = today(&src);
+    let msg = "expected Shot[?] in argument into of b, found Shot?[4] (xs)";
+    assert!(t.iter().any(|d| d.ends_with(msg)), "{t:?}");
+    let e = elab(&src).diags;
+    assert!(e.iter().any(|d| d.contains(msg)), "{e:?}");
+    let ok = format!("{head}proc a() {{\n  b(shots)\n  c(shots)\n}}\n");
+    assert!(today(&ok).is_empty(), "{:?}", today(&ok));
 }

@@ -34,6 +34,7 @@ use std::collections::{HashMap, HashSet};
 
 use ldh_diag::Diagnostic;
 
+pub(crate) use facts::SourceRange;
 pub use facts::{Device, EffectFacts, Effects, Target, Waits};
 
 use body::BodyKind;
@@ -81,7 +82,9 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
     diags.extend(emit_cycles::check(&ctx));
     let killable = refwait::killable(program, &bodies, &locals);
     let mut stale_refs = HashSet::new();
+    let mut lent_written = HashMap::new();
     for (b, l) in bodies.iter().zip(&locals) {
+        lent_written.extend(by_value::lent_written(program, b, l, &ctx));
         diags.extend(cfg::check(b, l, &ctx));
         diags.extend(fontwait::check(b, l));
         diags.extend(finally_effect::check(b, l, &ctx));
@@ -99,6 +102,7 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
         stop_nodes: stops::stop_nodes(&bodies, &locals, &index),
         stale_refs,
         killable: killable.into_keys().collect(),
+        lent_written,
         ..EffectFacts::default()
     };
     for (b, e) in bodies.iter().zip(effects) {

@@ -49,7 +49,9 @@ impl<'a> Exec<'_, 'a> {
                 }
                 Ok(Val::Num(Value::new(v.raw().abs(), v.ty())))
             }
-            ("min" | "max", [a, b]) => extreme(name == "max", a, b, at),
+            ("min" | "max", [first, rest @ ..]) if !rest.is_empty() => {
+                extremes(name == "max", first, rest, at)
+            }
             ("clamp", [v, lo, hi]) => {
                 let low = extreme(true, v, lo, at)?;
                 extreme(false, &low, hi, at)
@@ -80,6 +82,19 @@ impl<'a> Exec<'_, 'a> {
             }
         }
     }
+}
+
+/// `max(a, b, …)` or `min(a, b, …)`: each argument met left to right with
+/// the extreme so far, as the checker meets them (elab/min_max_n.rs). The
+/// checker holds every argument to the typed arguments' one type, so once
+/// a typed argument is met each literal after it takes that type, and
+/// literals before it fold among themselves, as [`extreme`] does two.
+fn extremes<'a>(max: bool, first: &Val<'a>, rest: &[Val<'a>], at: &str) -> R<Val<'a>> {
+    let mut acc = extreme(max, first, &rest[0], at)?;
+    for v in &rest[1..] {
+        acc = extreme(max, &acc, v, at)?;
+    }
+    Ok(acc)
 }
 
 /// `max(a, b)` or `min(a, b)` in their one type, a literal taking its

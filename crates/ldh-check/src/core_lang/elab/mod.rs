@@ -262,6 +262,11 @@ pub(crate) struct Elab<'a, 's> {
     /// program_writes), which D-INOUT-UNMARKED's fix weighs
     /// (call_alias.rs); empty where the caller sets none.
     pub param_writes: HashMap<&'a str, Vec<bool>>,
+    /// Each unmarked `inout` argument whose place its callee writes
+    /// otherwise (effects/by_value.rs ▸ lent_written), where
+    /// D-INOUT-UNMARKED's fix is withheld (call_alias.rs); empty where the
+    /// caller sets none.
+    pub lent_written: HashMap<crate::effects::SourceRange, crate::effects::Target>,
     pub out: Output,
 }
 
@@ -287,6 +292,7 @@ impl<'a, 's> Elab<'a, 's> {
             inferring: None,
             untyped_globals: HashMap::new(),
             param_writes: HashMap::new(),
+            lent_written: HashMap::new(),
             out: Output::default(),
         }
     }

@@ -70,6 +70,10 @@ pub(crate) struct Local<'a> {
     /// Each by-value argument of a declared callee that names a place
     /// beyond the body's locals (ruling 38's exclusivity; by_value.rs).
     pub passed: Vec<args::Passed<'a>>,
+    /// Each argument bound to an `inout` parameter without `&` that names
+    /// such a place: D-INOUT-UNMARKED's fix would lend it (by_value.rs ▸
+    /// lent_written).
+    pub unmarked: Vec<args::Passed<'a>>,
     /// Every statement of the body, for the calls' sites.
     pub stmts: Vec<StmtSite<'a>>,
     /// The nodes of `waits`, so a later pass asks whether a statement is a

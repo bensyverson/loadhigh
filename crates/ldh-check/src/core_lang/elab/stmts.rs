@@ -260,6 +260,10 @@ impl<'a> Elab<'a, '_> {
             (_, None) => Err(self.defect(at, "a local with no value".to_owned())),
         };
         let value = value.inspect_err(|_| self.refused_binders(pattern, written, mutability))?;
+        if let Some(why) = self.pool_local(pattern, name, &value.ty) {
+            self.refused_binders(pattern, None, mutability);
+            return Err(why);
+        }
         let binder = self.bind_one(pattern, value.ty.clone(), mutability)?;
         Ok(SK::Let { binder, value })
     }

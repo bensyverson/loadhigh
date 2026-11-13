@@ -161,6 +161,26 @@ pub struct EffectFacts {
     /// Each kind some `kill` can kill (refwait.rs ▸ killable), whose
     /// narrowing a wait ends (question 282).
     pub(crate) killable: HashSet<String>,
+    /// Each argument bound to an `inout` parameter without `&` whose place
+    /// the callee writes otherwise, with that write (by_value.rs ▸
+    /// lent_written): D-INOUT-UNMARKED's fix is withheld there.
+    pub(crate) lent_written: HashMap<SourceRange, Target>,
+}
+
+/// Where a node stands in the program's sources: its file's index and its
+/// byte range, which the elaborator's origins share with the tree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct SourceRange {
+    pub file: usize,
+    pub start: usize,
+    pub end: usize,
+}
+
+impl SourceRange {
+    pub(crate) fn of(file: usize, node: ldh_syntax::ast::Node<'_>) -> Self {
+        let (start, end) = node.range();
+        SourceRange { file, start, end }
+    }
 }
 
 impl EffectFacts {

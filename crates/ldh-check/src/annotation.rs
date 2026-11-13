@@ -22,6 +22,18 @@ impl<'a> Checker<'a, '_> {
         declared: Option<&Ty>,
         value: Option<Expr<'a>>,
     ) -> Ty {
+        let t = self.initializer_type(keyword, binder, declared, value);
+        self.pool_local(keyword, binder, declared.unwrap_or(&t));
+        t
+    }
+
+    fn initializer_type(
+        &mut self,
+        keyword: &str,
+        binder: Option<Name<'a>>,
+        declared: Option<&Ty>,
+        value: Option<Expr<'a>>,
+    ) -> Ty {
         let Some(e) = value else {
             return Ty::Unknown;
         };

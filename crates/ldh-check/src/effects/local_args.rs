@@ -2,6 +2,8 @@
 //! exclusivity against the callee's writes (by_value.rs): a by-value
 //! argument, which is not copied (ruling 38), and an `inout` one, which the
 //! callee writes through its parameter (03 ▸ Parameters ▸ Exclusivity).
+//! An argument bound to an `inout` parameter without `&` is kept apart:
+//! D-INOUT-UNMARKED's fix would lend it (by_value.rs ▸ lent_written).
 
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Arg, Node};
@@ -42,38 +44,53 @@ impl<'a> Walker<'_, 'a> {
             if a.is_ref() {
                 if let Some(p) = a.place() {
                     let (to, _) = self.scope.place(p);
-                    self.passed(index, p.0, to);
+                    if let Some(p) = beyond(index, p.0, to) {
+                        self.out.passed.push(p);
+                    }
                 }
                 continue;
             }
-            if param.marked || param.ty.is_actor_ref() {
+            if !param.marked && param.ty.is_actor_ref() {
                 continue;
             }
             let Some(e) = a.value().map(|v| v.syntax()) else {
                 continue;
             };
-            let Some(r) = self.receiver(e) else {
+            let Some(to) = self.value_storage(e) else {
                 continue;
             };
-            let (all, _) = self.scope.typed_path(r.res.as_ref(), r.base, &r.steps);
-            if let Some(to) = all.last() {
-                self.passed(index, e, to.clone());
+            let Some(p) = beyond(index, e, to) else {
+                continue;
+            };
+            // Unmarked for an `inout` parameter, the argument is
+            // D-INOUT-UNMARKED, and only `&` would lend it.
+            if param.marked {
+                self.out.unmarked.push(p);
+            } else {
+                self.out.passed.push(p);
             }
         }
     }
 
-    /// Records argument `arg` of call `index`, landing at `to`, where that
-    /// is a place beyond the body: not a local, not the body's own `inout`
-    /// parameter (its caller passed that place), not the language's state.
-    fn passed(&mut self, call: usize, arg: Node<'a>, to: Storage) {
-        if let Storage::Target(t) = to
-            && !matches!(t, Target::Param(_) | Target::Device(_))
-        {
-            self.out.passed.push(Passed {
-                call,
-                arg,
-                target: t,
-            });
-        }
+    /// Where the place value `e` names lands; None for a value that names
+    /// no place.
+    fn value_storage(&self, e: Node<'a>) -> Option<Storage> {
+        let r = self.receiver(e)?;
+        let (all, _) = self.scope.typed_path(r.res.as_ref(), r.base, &r.steps);
+        all.last().cloned()
+    }
+}
+
+/// Argument `arg` of call `call`, landing at `to`, where that is a place
+/// beyond the body: not a local, not the body's own `inout` parameter (its
+/// caller passed that place), not the language's state.
+fn beyond(call: usize, arg: Node<'_>, to: Storage) -> Option<Passed<'_>> {
+    match to {
+        Storage::Target(t) if !matches!(t, Target::Param(_) | Target::Device(_)) => Some(Passed {
+            call,
+            arg,
+            target: t,
+        }),
+        _ => None,
     }
 }

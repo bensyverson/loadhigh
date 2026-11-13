@@ -212,6 +212,10 @@ Many ldh-check tests write `use std.<m>` and call made-up members (`grid.step(1)
 
 `probe(src).program` (core_lang/elab/debug_program.rs) is None whenever today's checker reports an error, even when the elaborator gives no diagnostic and no defect, so "no program" is not "refused". Leaf `qxjUwv` read a None program as an inference fault; the elaborator's own result is in `diags` and `defects`, and a debug `eprintln!` of `Elab::events` at the end of `infer_events` shows the payloads. Also: the elaborator runs no arm of a `match` whose scrutinee is Unknown, so an `emit` inside one is never captured by the event inference.
 
+## 2026-11-13 — The elaborator sees no effect facts unless it is handed them
+
+D-EXCLUSIVITY's half against a callee's own writes lives only in the effect pass (effects/by_value.rs), which reads today's checker's expression types, so the elaborator cannot judge it from the Core alone. Since leaf `0otgxb` `core_lang::elaborate` takes `&EffectFacts` and reads the effect pass's verdict by source range (`EffectFacts::lent_written`); a new elaborator rule that needs a callee's writes should do the same rather than re-derive them. Separately, a worktree agent's Bash call that redirects into the scratchpad and adds a second command is refused as one that "names git", because the scratchpad path contains `-Users-ben-git-loadhigh`: run the redirecting command alone.
+
 ## 2026-11-13 — An `animtiles` is `Def::Asset(AssetKind::Tiles)`
 
 Symbols gives `tiles` and `animtiles` declarations one `Def`, so counting a program's tilesets by `Def::Asset(AssetKind::Tiles)` counts every `animtiles` too: leaf `s47p8g` read spikes/s4/scroller.ldh (one tileset, one `animtiles`) as a program of two tilesets and refused its bare `map` handle. `Symbols::tilesets` lists the `tiles` declarations alone, in declaration order.

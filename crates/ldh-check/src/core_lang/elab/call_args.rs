@@ -171,8 +171,10 @@ impl<'a> Elab<'a, '_> {
             ("ty", ty.as_str()),
             ("arg", arg.as_str()),
         ];
+        let written_by_callee = self.lent_written(e);
         let lent = typed.as_ref().map(|t| match self.lendable(e, t, want) {
             Lend::Fits if self.lent_beside(at) => Lend::Beside,
+            Lend::Fits if written_by_callee.is_some() => Lend::Written,
             l => l,
         });
         let d = match (place, lent) {
@@ -203,6 +205,14 @@ impl<'a> Elab<'a, '_> {
                 .with_remedy(format!(
                     "pass a place no other argument of {callee} names: inout may not overlap another argument"
                 )),
+            // 08 D-EXCLUSIVITY: marked, it would alias the callee's own write.
+            (Some(_), Some(Lend::Written)) => {
+                let written = written_by_callee.unwrap_or_default();
+                self.catalog(Code::InoutUnmarked, e.origin, &args)
+                    .with_remedy(format!(
+                        "pass a place {callee} does not write itself: {callee} writes {written}, and inout may not overlap it"
+                    ))
+            }
             (Some(_), Some(Lend::OtherType)) => self
                 .catalog(Code::InoutUnmarked, e.origin, &args)
                 .with_remedy(format!(
@@ -376,6 +386,10 @@ enum Lend {
     /// A place that fits but overlaps another argument of the call
     /// (D-EXCLUSIVITY once marked; call_alias.rs).
     Beside,
+    /// A place that fits but that the callee writes otherwise, its
+    /// callees' writes included (D-EXCLUSIVITY once marked; call_alias.rs
+    /// ▸ lent_written).
+    Written,
     /// A value, or a place no write may reach.
     NotWritable,
 }

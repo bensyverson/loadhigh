@@ -27,14 +27,24 @@ pub(crate) struct Elaborated {
     pub diags: Vec<ldh_diag::Diagnostic>,
 }
 
-/// Elaborates `files` (design part 12), given whether today's checker
-/// accepted the program.
+/// What today's checker found that the elaborator weighs until the
+/// cut-over.
+#[derive(Clone, Copy)]
+pub(crate) struct Today<'t> {
+    /// Whether it gave no error.
+    pub old_clean: bool,
+    /// Its effect facts, which judge D-EXCLUSIVITY against a callee's own
+    /// writes, for D-INOUT-UNMARKED's fix (elab/call_alias.rs).
+    pub effects: &'t crate::effects::EffectFacts,
+}
+
+/// Elaborates `files` (design part 12), given what today's checker found.
 pub(crate) fn elaborate(
     files: &[ldh_syntax::Parse],
     symbols: &crate::symbols::Symbols<'_>,
-    old_clean: bool,
+    today: Today<'_>,
 ) -> Elaborated {
-    let e = elab::program::elaborate(files, symbols, old_clean);
+    let e = elab::program::elaborate(files, symbols, today);
     Elaborated {
         program: e.program,
         diags: e.out.diags,

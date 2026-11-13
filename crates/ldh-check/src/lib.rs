@@ -265,7 +265,11 @@ fn core_typing(
     if !shadow::ON && !old_clean {
         return (None, diagnostics);
     }
-    let e = core_lang::elaborate(program.files, &program.symbols, old_clean);
+    let today = core_lang::Today {
+        old_clean,
+        effects: &program.effects,
+    };
+    let e = core_lang::elaborate(program.files, &program.symbols, today);
     if shadow::ON {
         diagnostics.extend(
             e.diags

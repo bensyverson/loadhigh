@@ -2,7 +2,10 @@
 //! review rv56 F1): `&` before an argument lends it to its `inout`
 //! parameter, and a place lent beside another argument it overlaps is
 //! refused, so the fix is withheld there. The overlap is today's checker's
-//! rule (exclusivity.rs ▸ clashes), fed the Core's arguments.
+//! rule (exclusivity.rs ▸ clashes), fed the Core's arguments. So is a
+//! place the callee writes otherwise, its callees' writes included (review
+//! rv59 F1): that half of D-EXCLUSIVITY is judged by the effect pass
+//! (effects/by_value.rs ▸ lent_written), whose verdict this reads.
 
 use ldh_syntax::ast::LitKind;
 
@@ -53,6 +56,19 @@ impl<'a> Elab<'a, '_> {
             .enumerate()
             .filter(|(j, _)| *j != i)
             .any(|(_, u)| clashes(syms, task, lent, u) || clashes(syms, task, u, lent))
+    }
+
+    /// The place the callee writes otherwise that argument `e`, once marked
+    /// `&`, would overlap, as D-EXCLUSIVITY names it (`x`, `Hero.hp`); None
+    /// where the callee writes no such place.
+    pub(super) fn lent_written(&self, e: &Expr<'a>) -> Option<String> {
+        let o = self.parenthesized_origin(e.origin);
+        let at = crate::effects::SourceRange {
+            file: o.file.0 as usize,
+            start: o.span.start as usize,
+            end: o.span.end as usize,
+        };
+        self.lent_written.get(&at).map(ToString::to_string)
     }
 
     /// The storage argument `a` names, as exclusivity.rs ▸ arg_path writes

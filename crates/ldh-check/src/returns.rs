@@ -34,9 +34,15 @@ impl<'a> Checker<'a, '_> {
         // argument's does (args.rs ▸ checked_argument) and as the
         // elaborator judges it (review rv55 F10: `return max(1, 300)` from
         // a `u8` fn checked clean); a wider typed value is not refused.
-        if matches!(got, Ty::IntLit(_) | Ty::FixedLit)
-            && matches!(want, Ty::Int(_) | Ty::Fx | Ty::Px)
-        {
+        // A fixed-point literal into an integer is no range question but a
+        // mismatch, which check_value would word "{what} {name}", "return
+        // return of f" (review rv59 F2); check_mismatch below takes the
+        // place whole.
+        let range_question = matches!(
+            (&got, &want),
+            (Ty::IntLit(_), Ty::Int(_) | Ty::Fx | Ty::Px) | (Ty::FixedLit, Ty::Fx | Ty::Px)
+        );
+        if range_question {
             self.check_value(&want, &got, e, "return", &place, n);
             return;
         }
