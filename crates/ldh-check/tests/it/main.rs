@@ -44,6 +44,7 @@ mod events;
 mod exclusivity_callee;
 mod finally_effect;
 mod finally_exits;
+mod fix58;
 mod fixed_into_integer;
 mod fixtures;
 mod flow_typing;

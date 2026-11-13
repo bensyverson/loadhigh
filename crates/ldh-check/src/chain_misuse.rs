@@ -102,12 +102,15 @@ pub(crate) fn is_chained_value(t: &Ty) -> bool {
 /// The type of an `if` expression whose branches are typed `a` and `b`:
 /// their type when they agree; a branch that is a chain's optional value
 /// makes the whole one, so D-OPTIONAL-RESULT follows it where it goes
-/// (review rv31 F3); Unknown otherwise.
+/// (review rv31 F3); two map handles meet (map_types.rs ▸ meet: two
+/// tilesets' maps as a bare `map`, review rv58 F2); Unknown otherwise.
 pub(crate) fn branches(a: Ty, b: Ty) -> Ty {
     if a == b || is_chained_value(&a) {
         a
     } else if is_chained_value(&b) {
         b
+    } else if let Some(m) = crate::map_types::meet(&a, &b) {
+        m
     } else {
         Ty::Unknown
     }

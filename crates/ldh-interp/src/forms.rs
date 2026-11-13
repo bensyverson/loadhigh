@@ -45,6 +45,12 @@ impl<'a> Exec<'_, 'a> {
     /// negating the kept literal gave 128.
     #[inline(never)]
     fn unary_typed(&self, u: UnaryExpr<'a>, o: Expr<'a>, v: Val<'a>) -> R<Val<'a>> {
+        // `-d` negates a `Dir`'s unit `v2` (04 §6, Revision 941).
+        let v = if u.op() == Some(UnOp::Neg) {
+            self.dir_operand(o, v)
+        } else {
+            v
+        };
         let v = self.in_its_type(o, v)?;
         let fixed = self.ty(u.0).and_then(scalar_of).filter(|s| s.fixed());
         unary_apply(u, v, fixed)

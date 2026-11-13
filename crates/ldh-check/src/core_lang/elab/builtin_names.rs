@@ -1,7 +1,7 @@
 //! The built-in values a name or a member reads (rulings ▸ Sixty-second
 //! round): `it` inside `any`/`all`'s predicate, `line` in a raster band,
 //! `tear`, `lag` and `oam.max_per_line` in a test, and the names that are
-//! no value (`screen`, `fixed`, plain `bg`, `reg`, `oam`, and bare `held`,
+//! no value (`screen`, `fixed`, plain `bg`, `oam`, and bare `held`,
 //! `pressed`, `released`), D-TYPE-AS-VALUE. And the root `Actor` looks a
 //! kind with no sprite does not have (Sixty-first round 2).
 
@@ -30,10 +30,6 @@ fn no_value(name: &str) -> Option<(&'static str, String)> {
         "bg" => (
             "where text goes and what clear clears",
             "read its palette, bg.pal".to_owned(),
-        ),
-        "reg" => (
-            "the module std.hw.gb.reg",
-            "read one of its registers, reg.NAME".to_owned(),
         ),
         "oam" => (
             "a test's view of the sprites",

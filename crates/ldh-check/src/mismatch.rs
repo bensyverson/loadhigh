@@ -86,13 +86,17 @@ impl<'a> Checker<'a, '_> {
             (Protocol(a), Protocol(b)) => (a != b && a != "Actor").then_some(Repair::Remedy),
             (Asset(a), Asset(b)) => (a != b).then_some(Repair::Remedy),
             // Two arrays of different lengths, at any level of nesting; a
-            // length the checker does not know is compared with none, and
-            // element types are not compared yet (a listed literal is
-            // Unknown, an array rule carries its length, array_rule.rs).
-            (Array(w, n), Array(g, m)) => match (n, m, &**w, &**g) {
-                (Some(n), Some(m), ..) if n != m => Some(Repair::Length),
-                (_, _, Array(..), Array(..)) => self.mismatch(w, g),
-                _ => None,
+            // length the checker does not know is compared with none. Then
+            // their elements, as a value is judged (review rv58 F6:
+            // `cave.Map[2]` into `forest.Map[2]` was clean), but repaired
+            // by the author alone, since no `as` converts an array; numbers
+            // among themselves stay unjudged, as above.
+            (Array(w, n), Array(g, m)) => match (n, m) {
+                (Some(n), Some(m)) if n != m => Some(Repair::Length),
+                _ => match self.mismatch(w, g)? {
+                    Repair::Length => Some(Repair::Length),
+                    _ => Some(Repair::Remedy),
+                },
             },
             (Array(..) | Ring(..), _) | (_, Array(..) | Ring(..)) => None,
             // A `vel2` widens into a `v2` as `fx` into `px`; a `v2` into a
@@ -130,12 +134,23 @@ impl<'a> Checker<'a, '_> {
         if self.optional_reference_escapes(want, got, e) {
             return true;
         }
-        let Some(repair) = self.mismatch(want, got) else {
-            return false;
+        // `none` is no value of a type that is not optional (03 ▸
+        // Optional references; review rv58 F9: `bg.pal = none`, a plain
+        // palette, was clean). `none` itself types Unknown here.
+        let none = is_none(e) && !matches!(want, Ty::Optional(_) | Ty::Unknown | Ty::Unit);
+        let repair = match self.mismatch(want, got) {
+            Some(r) => r,
+            None if none => Repair::Remedy,
+            None => return false,
         };
         let text = e.syntax().text();
         let (start, end) = e.syntax().range();
-        let (want_text, got_text) = (want.to_string(), got.to_string());
+        let want_text = want.to_string();
+        let got_text = if none {
+            "none".to_owned()
+        } else {
+            got.to_string()
+        };
         let mut d = self.diagnostic(
             Code::TypeMismatch,
             start,
@@ -305,6 +320,11 @@ fn components_remedy(e: Expr<'_>) -> String {
          (interpreter-checked), or change the declaration to v2"
             .to_owned()
     }
+}
+
+/// Whether `e` is the literal `none`.
+fn is_none(e: Expr<'_>) -> bool {
+    matches!(e, Expr::Literal(l) if l.kind() == ldh_syntax::ast::LitKind::None)
 }
 
 /// Two types of one kind that `mismatch` does not compare further.

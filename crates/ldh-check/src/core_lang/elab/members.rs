@@ -56,18 +56,14 @@ impl<'a> Elab<'a, '_> {
                 }
                 // A member of a built-in that is no value alone (rulings ▸
                 // Sixty-second round 5).
-                Res::Builtin if matches!(*n, "oam" | "bg" | "reg") => {
+                Res::Builtin if matches!(*n, "oam" | "bg") => {
                     self.resolved(base.origin, res);
                     self.record(base.origin, &super::Work::Unknown);
                     let at = ident_origin(origin, f.span);
                     if *n == "oam" {
                         return Some(self.oam_member(origin, at, f.text));
                     }
-                    if *n == "bg" {
-                        return Some(self.bg_member(origin, at, f.text));
-                    }
-                    let why = self.defect(origin, format!("not yet elaborated: {n}.{}", f.text));
-                    return Some(Val::unknown(origin, why));
+                    return Some(self.bg_member(origin, at, f.text));
                 }
                 _ => {}
             }

@@ -128,6 +128,16 @@ impl<'a> Elab<'a, '_> {
             Val::Typed(e) => Val::Typed(as_integer(e)),
             v => v,
         });
+        // An argument that is no number is refused as the `clamp` written,
+        // as today's checker words it, not the `max` it became (leaf
+        // vRdveu). A chain's optional value is min_max_of's to refuse
+        // (D-OPTIONAL-RESULT), as for `min` and `max`.
+        let chained = vals.iter().any(
+            |v| matches!(v, Val::Typed(e) if super::fit_typed::chained_value(&e.ty).is_some()),
+        );
+        if !chained && let Some(why) = self.no_number(origin, "clamp", &vals) {
+            return Some(Val::unknown(origin, why));
+        }
         if let Some(why) = self.clamp_mixed(origin, &vals) {
             return Some(Val::unknown(origin, why));
         }

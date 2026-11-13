@@ -65,7 +65,8 @@ impl<'a> Elab<'a, '_> {
                 self.cast_written(value, "fx")
             )
         } else if *t == Type::Vel2 {
-            format!("add a {want} to {p}, or make {p} a {got}")
+            let cast = self.scalar_cast(value);
+            crate::vector_arith::sum_remedy((&p, &op_text), (&want, &got), cast)
         } else {
             format!(
                 "write {p} {op_text} {} (interpreter-checked)",
@@ -145,6 +146,40 @@ impl<'a> Elab<'a, '_> {
             on_leaves
         };
         (format!("{p} {op} {cast}"), None)
+    }
+
+    /// Where `value` scales a vector by a `px` (`vel * p`), the value
+    /// written with that scalar cast to `fx`, `vel * (p as fx)`, as today's
+    /// checker writes it (vector_arith.rs ▸ scalar_cast; review rv58 F10).
+    fn scalar_cast(&self, value: &Typed) -> Option<String> {
+        let TKind::Binary { op, lhs, rhs, .. } = &value.kind else {
+            return None;
+        };
+        let scales = matches!(
+            op,
+            BinaryOp::Arith(BinOp::Mul | BinOp::Div) | BinaryOp::Wrap(WrapOp::Mul)
+        );
+        if !scales || self.parenthesized_origin(value.origin) != value.origin {
+            return None;
+        }
+        let (l, r) = (written(lhs), written(rhs));
+        let vector = |t: &Type| matches!(t, Type::V2 | Type::Vel2);
+        let px = |t: &Type| *t == Type::Scalar(ldh_tables::Scalar::Px);
+        let scalar = match (vector(&l.ty), vector(&r.ty)) {
+            (true, false) if px(&r.ty) => r,
+            (false, true) if px(&l.ty) => l,
+            _ => return None,
+        };
+        let at = self.parenthesized_origin(scalar.origin);
+        let range = |o: Origin| (o.span.start as usize, o.span.end as usize);
+        let src = self.files[value.origin.file.0 as usize].source();
+        let (start, end) = range(value.origin);
+        crate::vector_arith::with_scalar_cast(
+            src.get(start..end)?,
+            (range(value.origin), range(at)),
+            self.text(at),
+            "fx",
+        )
     }
 
     /// `e` as written followed by `as to`, parenthesized where it is an

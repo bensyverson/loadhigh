@@ -94,7 +94,7 @@ impl<'a> Exec<'_, 'a> {
     /// Operand `o`, of value `v`, as a unit `v2` of `px` components (a
     /// `v2`'s) where the checker typed it a `Dir`, or a `Dir?` holding one;
     /// any other value is `v`.
-    fn dir_operand(&self, o: Expr<'a>, v: Val<'a>) -> Val<'a> {
+    pub(crate) fn dir_operand(&self, o: Expr<'a>, v: Val<'a>) -> Val<'a> {
         let Val::Num(tag) = v else { return v };
         let is_dir = |t: &Ty| matches!(t, Ty::Enum(n) if n == DIR);
         let typed_dir = match self.ty(o.syntax()) {

@@ -15,7 +15,7 @@ use ldh_tables::Scalar;
 
 use super::super::tree::Expr;
 use super::work::PendingIf;
-use super::{Elab, Lit, Site, Val, Want};
+use super::{Decls, Elab, Lit, Site, Val, Want};
 
 impl<'a> Elab<'a, '_> {
     #[inline(never)]
@@ -43,6 +43,14 @@ impl<'a> Elab<'a, '_> {
                 let otherwise = self.synth(b);
                 if then.waiting() && otherwise.waiting() {
                     self.pending(e.origin, cond, then, otherwise)
+                } else if let (Val::Typed(x), Val::Typed(y)) = (&then, &otherwise)
+                    && x.ty != y.ty
+                    && let Some(m) = Decls::map_meet(&x.ty, &y.ty)
+                {
+                    // Two tilesets' handles meet as a bare `map`, as an
+                    // array literal's elements do (tile_calls.rs; review
+                    // rv58 F2).
+                    self.built(e.origin, Some(m), cond, (then, otherwise))
                 } else {
                     let (then, otherwise) = self.meet_arms(e.origin, then, otherwise);
                     self.built(e.origin, None, cond, (then, otherwise))

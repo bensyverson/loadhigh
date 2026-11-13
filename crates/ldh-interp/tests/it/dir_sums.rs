@@ -158,6 +158,17 @@ fn a_wrapping_product_of_a_dir_scales_its_unit_vector() {
     ]);
 }
 
+/// `-d` is the unit `v2` negated (04 §6, Revision 941; the integrator's
+/// call on review rv58 F7), as ldh-check types it.
+#[test]
+fn a_negated_dir_is_the_opposite_unit_vector() {
+    each_moves(&[
+        ("  pos = -Dir.right", "(-1, 0)"),
+        ("  pos = pos + -facing", "(11, 20)"),
+        ("  pos += -Dir.up * 2", "(10, 22)"),
+    ]);
+}
+
 /// A `Dir` compared or stored stays a `Dir`: only arithmetic makes it a
 /// vector, so `Dir.down * 2` is not the tag 2 (`left`) and `d == .down`
 /// compares tags.

@@ -108,7 +108,6 @@ fn one(body: &str) -> String {
 /// `expected cave.Tile in argument tile of settile, found cave.Map (m)`.
 /// The elaborator accepts it.
 #[test]
-#[ignore = "rv58 F1"]
 fn rv58_labeled_settile_is_not_refused() {
     for call in [
         "settile(x: 0, y: 0, tile: cave.rock, m: m)",
@@ -121,7 +120,6 @@ fn rv58_labeled_settile_is_not_refused() {
 /// F1, the other side: the wrong kind given by label is blamed on the
 /// handle, not on the kind.
 #[test]
-#[ignore = "rv58 F1"]
 fn rv58_labeled_settile_blames_the_tile() {
     let d = today(&two(
         "proc p(m: cave.Map) {\n  settile(x: 0, y: 0, tile: forest.grass, m: m)\n}\n",
@@ -137,7 +135,6 @@ fn rv58_labeled_settile_blames_the_tile() {
 /// the meet nor D-TILE-AT-TILESETS happens: a forest kind written into a
 /// map that may be a cave map checks clean.
 #[test]
-#[ignore = "rv58 F2"]
 fn rv58_if_of_two_tilesets_reaching_settile_is_refused_today() {
     let src = two(
         "proc p(c: bool) {\n  let m = if c { level1 } else { level2 }\n  settile(m, 0, 0, forest.grass)\n}\n",
@@ -151,7 +148,6 @@ fn rv58_if_of_two_tilesets_reaching_settile_is_refused_today() {
 /// it meets an array literal's elements as a bare `map`, so a correct
 /// program that only reads properties is refused.
 #[test]
-#[ignore = "rv58 F2"]
 fn rv58_if_of_two_tilesets_meets_as_bare_map_in_the_elaborator() {
     clean(&two(
         "proc p(c: bool) {\n  let m = if c { level1 } else { level2 }\n  let q = props_at(m, 0, 0)\n}\n",
@@ -175,7 +171,6 @@ fn rv58_ok_array_literal_of_two_tilesets_meets() {
 /// longer fires. 03 Revision 117 says every case the analysis refused is
 /// still refused. The elaborator refuses (a defect: no judge's rule).
 #[test]
-#[ignore = "rv58 F3"]
 fn rv58_bare_map_from_another_file_reaching_tile_at_is_refused() {
     let a = two(
         "let LEVELS = [level1, level2]\nscene Level {\n  stage: u8 = 0\n  map LEVELS[stage]\n}\n",
@@ -212,7 +207,6 @@ fn rv58_ok_bare_map_in_the_same_file_reaching_tile_at_is_refused() {
 /// stored in a `cave.Map?` checks clean. The elaborator cannot say the
 /// type (a defect) and refuses `none` there as D-ANNOTATION-NEEDED.
 #[test]
-#[ignore = "rv58 F5"]
 fn rv58_optional_map_handle_is_refused_or_typed() {
     for src in [
         two("var o: cave.Map? = level1\n"),
@@ -299,7 +293,6 @@ fn rv58_ok_wrong_tileset_refused_in_every_position() {
 /// the elaborator refuses it. 03 lists "an array element" among the
 /// positions that refuse a map of another tileset.
 #[test]
-#[ignore = "rv58 F6"]
 fn rv58_array_of_another_tilesets_maps_is_refused_today() {
     let src = two(
         "let A: cave.Map[2] = [level2, level2]\nvar b: forest.Map[2] = [level1, level3]\nproc p() {\n  b = A\n}\n",
@@ -336,7 +329,6 @@ fn rv58_ok_one_tileset_programs() {
 /// `bool` included. 05 ▸ Hardware access, Revision 4: `reg.*` is reached
 /// only by the `use`. The elaborator records a defect, no diagnostic.
 #[test]
-#[ignore = "rv58 F4"]
 fn rv58_reg_without_the_use_is_refused() {
     for body in ["reg.scx = 1", "reg.nope = 1", "reg.lcdc = true"] {
         let src = format!("proc p() {{\n  {body}\n}}\n");
@@ -389,7 +381,6 @@ fn rv58_ok_one_module_instance() {
 /// `palette`, not optional (builtins.rs ▸ member, `("bg", "pal")`); the
 /// elaborator refuses `none` there, today's checker accepts it.
 #[test]
-#[ignore = "rv58 F9"]
 fn rv58_bg_pal_none_is_refused_today() {
     let src = "palette fp (black, darkgray, lightgray, white)\nproc p() {\n  bg.pal = none\n}\n";
     has_code(&core(src), "D-TYPE-MISMATCH");
@@ -521,7 +512,6 @@ fn rv58_ok_compound_store_codes() {
 /// subtraction, and in `vel -= vel * p` the fix is the scalar's
 /// conversion, `vel -= vel * (p as fx)`, as `vel *= p`'s remedy says.
 #[test]
-#[ignore = "rv58 F10"]
 fn rv58_vector_compound_remedy_names_the_operation() {
     for s in ["vel -= pos", "vel -= vel * p"] {
         let d = today(&stmt(s));
@@ -534,7 +524,6 @@ fn rv58_vector_compound_remedy_names_the_operation() {
 /// for numbers and, now, vectors; the elaborator refuses `-d`, today's
 /// checker accepts it (expr.rs ▸ unary falls through to Unknown).
 #[test]
-#[ignore = "rv58 F7"]
 fn rv58_minus_dir_is_refused_today() {
     let src = stmt("d = -d");
     has_code(&core(&src), "D-TYPE-MISMATCH");
@@ -546,7 +535,6 @@ fn rv58_minus_dir_is_refused_today() {
 /// synthesizes `-`'s operand without it, D-ANNOTATION-NEEDED, while
 /// today's checker accepts it.
 #[test]
-#[ignore = "rv58 F8"]
 fn rv58_negated_vector_literal_takes_its_place() {
     clean(&stmt("vel = (1, 2)"));
     clean(&stmt("vel = -(1, 2)"));

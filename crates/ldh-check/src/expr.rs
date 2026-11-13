@@ -151,7 +151,10 @@ impl<'a> Checker<'a, '_> {
                 }
                 Ty::Unknown
             }
-            (Some(UnOp::Neg), t @ (Ty::Fx | Ty::Px | Ty::FixedLit)) => t,
+            (Some(UnOp::Neg), t @ (Ty::Fx | Ty::Px | Ty::FixedLit | Ty::V2 | Ty::Vel2)) => t,
+            // A `Dir` negates as its unit `v2` (04 §6; review rv58 F7), so
+            // `d = -d` is a `v2` into a `Dir`.
+            (Some(UnOp::Neg), Ty::Enum(d)) if d == "Dir" => Ty::V2,
             // On a literal, exact, as unary minus is (04 §6).
             (Some(UnOp::BitNot), Ty::IntLit(v)) => Ty::IntLit(!v),
             (Some(UnOp::BitNot), t @ Ty::Int(_)) => t,

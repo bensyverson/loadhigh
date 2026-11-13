@@ -403,7 +403,8 @@ impl<'a> Checker<'a, '_> {
                     let to = component(place_ty).to_string();
                     format!("write {p} {op_text} {} (interpreter-checked)", whole(&to))
                 } else if crate::ty::scaled(place_ty) {
-                    format!("add a {want} to {p}, or make {p} a {got_s}")
+                    let cast = self.scalar_cast(value, &component(place_ty));
+                    crate::vector_arith::sum_remedy((p, op_text), (&want, &got_s), cast)
                 } else {
                     format!("write {p} {op_text} {} (interpreter-checked)", whole(&want))
                 };

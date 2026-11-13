@@ -338,7 +338,7 @@ pub(super) fn as_integer(e: Typed) -> Typed {
 }
 
 /// `e` made its unit `v2` where it is a `Dir`.
-fn dir_unit(e: Typed) -> Typed {
+pub(super) fn dir_unit(e: Typed) -> Typed {
     if e.ty == Type::Dir {
         convert(e, Conversion::DirUnit, Type::V2)
     } else {

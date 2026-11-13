@@ -63,9 +63,11 @@ pub fn value(name: &str) -> Option<Ty> {
         // The camera's position in map pixels, writable (04 §7 ▸ Camera).
         "camera" => Ty::V2,
         // The buttons' states are typed as members ([`member`]); the
-        // value itself has no type the design states.
-        "held" | "pressed" | "released" | "it" | "line" | "self" | "none" | "screen" | "reg"
-        | "oam" | "bg" | "fixed" => Ty::Unknown,
+        // value itself has no type the design states. `reg` is none: the
+        // registers are reached only through `use std.hw.gb.reg` (05 ▸
+        // Hardware access, Revision 4; review rv58 F4).
+        "held" | "pressed" | "released" | "it" | "line" | "self" | "none" | "screen" | "oam"
+        | "bg" | "fixed" => Ty::Unknown,
         // The ROM's tear and lag counters, which tests read (04 ▸ 7, 11).
         "tear" | "lag" => Ty::Unknown,
         _ => return None,

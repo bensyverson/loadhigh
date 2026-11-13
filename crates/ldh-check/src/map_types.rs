@@ -7,8 +7,12 @@
 //! tileset); a scene's map, bare `map` inside the scene or `S.map` outside
 //! it, is the handle of what the scene can show, its `map NAME` or `map
 //! LETARRAY[i]`; two handles of different tilesets meet as a bare `map`.
-//! Only the file being checked is read, so a map or scene declared in
-//! another file of a game of several tilesets is Unknown, the silent side.
+//! Every file of the game is read ([`GameMaps`]), so a map, scene or `let`
+//! array declared in another file types as one in this file does (review
+//! rv58 F3); a map's tileset is still read from its own file's tilesets
+//! (tiles.rs).
+
+use std::collections::{HashMap, HashSet};
 
 use ldh_syntax::ast::{Expr, Item, ItemKind, Node, exprs_of};
 use ldh_syntax::{NodeKind, TokenKind};
@@ -69,6 +73,76 @@ pub(crate) fn meet(a: &Ty, b: &Ty) -> Option<Ty> {
     }
 }
 
+/// The game's maps, read from every file: each map's tileset (its own
+/// file's [`crate::tiles::TileIndex`]), each top-level `let` whose value is
+/// an array literal of the game's maps alone, and each scene's `map`
+/// setting. A name declared twice keeps its first declaration.
+#[derive(Debug, Default)]
+pub struct GameMaps<'a> {
+    sets: HashMap<&'a str, &'a str>,
+    arrays: HashMap<&'a str, Vec<&'a str>>,
+    scenes: HashMap<&'a str, Shown<'a>>,
+}
+
+impl<'a> GameMaps<'a> {
+    pub(crate) fn collect(files: &'a [ldh_syntax::Parse]) -> Self {
+        let mut out = GameMaps::default();
+        let mut maps: HashSet<&'a str> = HashSet::new();
+        let mut lists: Vec<(&'a str, Vec<&'a str>)> = Vec::new();
+        for parse in files {
+            let index = crate::tiles::TileIndex::build(parse);
+            for (map, set) in index.map_tilesets() {
+                out.sets.entry(map).or_insert(set);
+            }
+            for item in parse.file().items() {
+                let Some(name) = item.name().map(|n| n.text) else {
+                    continue;
+                };
+                match item.kind {
+                    ItemKind::Map => {
+                        maps.insert(name);
+                    }
+                    ItemKind::Const => {
+                        if let Some(names) =
+                            item.binding().and_then(|b| b.init()).and_then(listed_names)
+                        {
+                            lists.push((name, names));
+                        }
+                    }
+                    ItemKind::Scene => {
+                        if let Some(shown) = scene_shows(&item) {
+                            out.scenes.entry(name).or_insert(shown);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        for (name, elems) in lists {
+            if !elems.is_empty() && elems.iter().all(|e| maps.contains(e)) {
+                out.arrays.entry(name).or_insert(elems);
+            }
+        }
+        out
+    }
+
+    /// Map `name`'s tileset, where it is known.
+    pub(crate) fn set(&self, name: &str) -> Option<&'a str> {
+        self.sets.get(name).copied()
+    }
+
+    /// The maps top-level `let` `name`'s array literal names, where it
+    /// names the game's maps alone.
+    pub(crate) fn array(&self, name: &str) -> Option<&[&'a str]> {
+        self.arrays.get(name).map(Vec::as_slice)
+    }
+
+    /// What scene `scene`'s `map` setting names, where it has one.
+    pub(crate) fn shown(&self, scene: &str) -> Option<Shown<'a>> {
+        self.scenes.get(scene).copied()
+    }
+}
+
 /// What a scene's `map` setting names: a map, or an element of a
 /// top-level `let` array (`map LEVELS[stage]`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,15 +171,11 @@ pub(crate) fn scene_shows<'a>(item: &Item<'a>) -> Option<Shown<'a>> {
 impl<'a> Checker<'a, '_> {
     /// The type of map `name`'s declared name: its tileset's handle. In a
     /// program of several tilesets, Unknown where the map's tileset is not
-    /// known (no one tileset declares its legend's kinds, 03 ▸ Revision
-    /// 42, or it is declared in another file): the map has a tileset the
-    /// checker cannot name, which is no handle of any.
+    /// known (no one tileset of its file declares its legend's kinds, 03 ▸
+    /// Revision 42): the map has a tileset the checker cannot name, which
+    /// is no handle of any.
     pub(crate) fn map_name_ty(&self, name: &str) -> Ty {
-        match self
-            .tile_index()
-            .map_set(name)
-            .or_else(|| self.syms.one_tileset())
-        {
+        match self.syms.maps.set(name).or_else(|| self.syms.one_tileset()) {
             Some(set) => Ty::Map(set.to_owned()),
             None => Ty::Unknown,
         }
@@ -113,21 +183,9 @@ impl<'a> Checker<'a, '_> {
 
     /// The type of scene `scene`'s map (`S.map`, or bare `map` inside it):
     /// the handle of what it can show. A scene of no `map` setting may show
-    /// any; one declared in another file is Unknown where the program has
-    /// several tilesets.
+    /// any.
     pub(crate) fn scene_map_ty(&self, scene: &str) -> Ty {
-        let item = self
-            .parse
-            .file()
-            .items()
-            .find(|i| i.kind == ItemKind::Scene && i.name().is_some_and(|n| n.text == scene));
-        let Some(item) = item else {
-            return match self.syms.one_tileset() {
-                Some(_) => self.syms.map_handle(None),
-                None => Ty::Unknown,
-            };
-        };
-        match scene_shows(&item) {
+        match self.syms.maps.shown(scene) {
             Some(Shown::Map(m)) => self.map_name_ty(m),
             Some(Shown::Element(arr)) => match self.const_type(arr) {
                 Ty::Array(elem, _) => *elem,
@@ -162,9 +220,9 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// The type of untyped top-level `let` `name` whose value is an array
-    /// literal of this file's maps alone: an array of their handles' meet.
+    /// literal of the game's maps alone: an array of their handles' meet.
     pub(crate) fn map_array_ty(&self, name: &str) -> Option<Ty> {
-        let elems = self.tile_index().map_array(name)?.to_vec();
+        let elems = self.syms.maps.array(name)?;
         let mut elem: Option<Ty> = None;
         for m in elems {
             let t = self.map_name_ty(m);
@@ -176,7 +234,7 @@ impl<'a> Checker<'a, '_> {
                 Some(e) => meet(&e, &t)?,
             });
         }
-        let len = u32::try_from(self.tile_index().map_array(name)?.len()).ok()?;
+        let len = u32::try_from(elems.len()).ok()?;
         Some(Ty::Array(Box::new(elem?), Some(len)))
     }
 }

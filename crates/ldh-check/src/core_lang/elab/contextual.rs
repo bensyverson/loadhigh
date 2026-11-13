@@ -29,6 +29,11 @@ impl<'a> Elab<'a, '_> {
             } => self.rule(e.origin, *binder, (lo, hi), body, want),
             ExprKind::Call(c) => self.call(c, want),
             ExprKind::Field(..) => self.field_in_context(e, want),
+            ExprKind::Unary(ldh_syntax::ast::UnOp::Neg, x)
+                if super::operands_unary::vector_literal_into(x, want) =>
+            {
+                self.negated_vector_literal(e.origin, x, want)
+            }
             _ => self.form(e),
         }
     }

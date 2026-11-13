@@ -304,7 +304,8 @@ impl<'a, 's> Elab<'a, 's> {
             | ExprKind::List(_)
             | ExprKind::Rule { .. }
             | ExprKind::Call(_)
-            | ExprKind::Field(..) => self.contextual(e, want),
+            | ExprKind::Field(..)
+            | ExprKind::Unary(..) => self.contextual(e, want),
             _ => self.form(e),
         };
         self.record(e.origin, &v.work());

@@ -28,13 +28,12 @@ impl Symbols<'_> {
     /// `foes.Index`, where `foes` is a top-level array of known length (03
     /// ▸ Arrays: every one has one, whatever its elements; rulings ▸
     /// Forty-eighth round 25), or `foe_kinds.Row`, where `foe_kinds` is a
-    /// table (rulings ▸ Forty-eighth round 21).
+    /// table (rulings ▸ Forty-eighth round 21). The type `T` of a written
+    /// `T?` too, which resolve_type then refuses as a value's optional,
+    /// D-OPTIONAL-VALUE (review rv58 F5: `cave.Map?` was Unknown's
+    /// optional, unjudged).
     pub(crate) fn typed_index(&self, t: TypeRef<'_>) -> Option<Ty> {
-        let TypeShape::Named {
-            path,
-            optional: false,
-        } = t.shape()
-        else {
+        let TypeShape::Named { path, .. } = t.shape() else {
             return None;
         };
         let [arr, index] = path.as_slice() else {

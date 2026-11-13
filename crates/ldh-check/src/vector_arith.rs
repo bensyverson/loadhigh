@@ -2,6 +2,9 @@
 //! and `-`, scaled by a scalar under `*` and `/`, a `Dir` a unit `v2`
 //! there; split from ty.rs, whose [`arith`] calls it.
 
+use ldh_syntax::ast::{BinOp, Expr};
+
+use crate::check::Checker;
 use crate::table_types::common;
 use crate::ty::{Arith, ArithError, Ty, arith};
 
@@ -75,4 +78,66 @@ pub(crate) fn vector_scale(op: Arith, v: &Ty, s: &Ty) -> Result<Ty, ArithError> 
         Ty::Fx => Ty::Vel2,
         _ => Ty::Unknown,
     })
+}
+
+/// The remedy of vector compound `p op= value` whose result, a `got`, is
+/// not the place's vector `want` (review rv58 F10): where the value scales
+/// a vector by a scalar of another fixed point, the scalar converts, as
+/// `vel *= p`'s remedy says, and `scalar_cast` is the value written so
+/// (`vel * (p as fx)`); else the place's own vector added or subtracted,
+/// as the operator does.
+pub(crate) fn sum_remedy(
+    (p, op_text): (&str, &str),
+    (want, got): (&str, &str),
+    scalar_cast: Option<String>,
+) -> String {
+    match scalar_cast {
+        Some(v) => format!("write {p} {op_text} {v} (interpreter-checked)"),
+        None if op_text.starts_with('-') => {
+            format!("subtract a {want} from {p}, or make {p} a {got}")
+        }
+        None => format!("add a {want} to {p}, or make {p} a {got}"),
+    }
+}
+
+/// `value` written with its scalar operand `scalar` cast to `to`,
+/// parenthesized: `vel * (p as fx)`. `ranges` are each one's byte range.
+pub(crate) fn with_scalar_cast(
+    value: &str,
+    ((v_start, _), (s_start, s_end)): ((usize, usize), (usize, usize)),
+    scalar: &str,
+    to: &str,
+) -> Option<String> {
+    let (head, tail) = (
+        value.get(..s_start.checked_sub(v_start)?)?,
+        value.get(s_end.checked_sub(v_start)?..)?,
+    );
+    Some(format!("{head}({} as {to}){tail}", scalar.trim()))
+}
+
+impl<'a> Checker<'a, '_> {
+    /// Where `value`, already typed, scales a vector by a scalar of a fixed
+    /// point other than `to` (`vel * p`, `p: px`, beside an `fx`
+    /// component): the value written with that scalar cast to `to`.
+    pub(crate) fn scalar_cast(&self, value: Expr<'a>, to: &Ty) -> Option<String> {
+        let Expr::Binary(b) = value else { return None };
+        if !matches!(b.op(), Some(BinOp::Mul | BinOp::WrapMul | BinOp::Div)) {
+            return None;
+        }
+        let ty = |e: Expr<'a>| self.out.expr_types.get(&self.key(e.syntax())).cloned();
+        let (l, r) = (b.lhs()?, b.rhs()?);
+        let (lt, rt) = (ty(l)?, ty(r)?);
+        let other_fixed = |t: &Ty| matches!(t, Ty::Fx | Ty::Px) && t != to;
+        let scalar = match (is_vector(&lt), is_vector(&rt)) {
+            (true, false) if other_fixed(&rt) => r,
+            (false, true) if other_fixed(&lt) => l,
+            _ => return None,
+        };
+        with_scalar_cast(
+            value.syntax().text(),
+            (value.syntax().range(), scalar.syntax().range()),
+            scalar.syntax().text(),
+            &to.to_string(),
+        )
+    }
 }

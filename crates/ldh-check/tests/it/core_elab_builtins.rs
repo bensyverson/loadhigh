@@ -137,12 +137,17 @@ fn alive_is_a_bool_member_only() {
 #[test]
 fn the_non_values_are_types_as_values() {
     for n in [
-        "screen", "fixed", "bg", "reg", "oam", "held", "pressed", "released",
+        "screen", "fixed", "bg", "oam", "held", "pressed", "released",
     ] {
         let p = into("bool", n);
         assert_eq!(codes(&p), ["D-TYPE-AS-VALUE"], "{n}: {:?}", p.diags);
         assert!(p.defects.is_empty(), "{n}: {:?}", p.defects);
     }
+    // `reg` is no built-in: without `use std.hw.gb.reg` it names nothing,
+    // the resolver's D-UNKNOWN-NAME, not the elaborator's (05 ▸ Hardware
+    // access, Revision 4; review rv58 F4).
+    let p = into("bool", "reg");
+    assert!(p.diags.is_empty() && p.defects.is_empty(), "{p:?}");
 }
 
 #[test]

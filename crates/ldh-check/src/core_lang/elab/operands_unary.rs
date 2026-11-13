@@ -44,6 +44,19 @@ impl<'a> Elab<'a, '_> {
         }
     }
 
+    /// `-(x, y)` into a vector place: the literal takes the place's type,
+    /// as `(x, y)` alone does, then negates (review rv58 F8).
+    #[inline(never)]
+    pub(super) fn negated_vector_literal(
+        &mut self,
+        whole: Origin,
+        x: &Expr<'a>,
+        want: &Want,
+    ) -> Val {
+        let operand = self.check(x, want);
+        self.negate(whole, operand)
+    }
+
     pub(super) fn negate(&mut self, whole: Origin, v: Val) -> Val {
         let lit = |lit| Val::Lit { lit, origin: whole };
         match v {
@@ -108,6 +121,14 @@ impl<'a> Elab<'a, '_> {
                         let ty = e.ty.clone();
                         Val::Typed(unary_node(whole, UnaryOp::Neg, ty, e))
                     }
+                    // A `Dir` negates as its unit `v2` (04 §6, the
+                    // integrator's call on review rv58 F7).
+                    Type::Dir => Val::Typed(unary_node(
+                        whole,
+                        UnaryOp::Neg,
+                        Type::V2,
+                        super::operands_pair::dir_unit(e),
+                    )),
                     _ => {
                         let why = self.not_a_number(&e);
                         Val::unknown(whole, why)
@@ -221,6 +242,11 @@ impl<'a> Elab<'a, '_> {
             .with_remedy(format!("- takes no {got}: negate a number"));
         self.report(d)
     }
+}
+
+/// Whether `x`, negated, is a vector literal whose place is a vector.
+pub(super) fn vector_literal_into(x: &Expr<'_>, want: &Want) -> bool {
+    matches!(x.kind, ExprKind::Tuple(_)) && matches!(want, Want::Exactly(Type::V2 | Type::Vel2, _))
 }
 
 fn unary_node(whole: Origin, op: UnaryOp, ty: Type, e: Typed) -> Typed {
