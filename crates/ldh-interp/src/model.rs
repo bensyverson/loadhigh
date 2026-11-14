@@ -125,6 +125,8 @@ pub struct Model<'a> {
     pub groups: Vec<GroupDef<'a>>,
     pub rngs: Vec<RngDef<'a>>,
     pub start: usize,
+    /// std.sound's procs and image, when the program reaches it (sound.rs).
+    pub sound: Option<crate::sound::SoundModel>,
 }
 
 /// The storage of field `f` of owner `owner`, from its typed AST type. The
@@ -210,6 +212,7 @@ impl<'a> Model<'a> {
             groups: Vec::new(),
             rngs: Vec::new(),
             start: 0,
+            sound: None,
         };
         // The typed AST lists declarations by id (names sorted), not as
         // written; `var`s start in declaration order, and the walk visits
@@ -248,12 +251,16 @@ impl<'a> Model<'a> {
             m.kinds.push(owner);
         }
         for sc in &typed.scenes {
-            // `map` and `hud` run (assets.rs ▸ start_settings).
-            if sc
-                .settings
-                .iter()
-                .any(|s| !matches!(s, ast::SceneSetting::Map(_) | ast::SceneSetting::Hud { .. }))
-            {
+            // `map` and `hud` run (assets.rs ▸ start_settings), and
+            // `voices` (sound.rs).
+            if sc.settings.iter().any(|s| {
+                !matches!(
+                    s,
+                    ast::SceneSetting::Map(_)
+                        | ast::SceneSetting::Hud { .. }
+                        | ast::SceneSetting::Voices(_)
+                )
+            }) {
                 return Err(Unsupported::new(
                     "a scene setting (part 2)",
                     text(&sc.origin),
@@ -297,6 +304,7 @@ impl<'a> Model<'a> {
             .start
             .ok_or_else(|| Unsupported::new("a program without `start`", ""))?;
         m.start = start.index();
+        m.sound = crate::sound::SoundModel::new(&m)?;
         Ok(m)
     }
 

@@ -55,6 +55,11 @@ pub struct TraceRecord {
     pub scene: String,
     #[serde(deserialize_with = "unique::map")]
     pub scene_fields: BTreeMap<String, RawValue>,
+    /// The sound step's register writes for the tick, in order, as
+    /// (address, value), present for a tick that published any (06 ▸
+    /// Trace format ▸ Sound in the trace; ldh_target::sound).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound: Option<Vec<(u16, u8)>>,
     /// `ticks` after the tick: record k's `tick` is k.
     pub tick: u32,
     #[serde(deserialize_with = "unique::map")]

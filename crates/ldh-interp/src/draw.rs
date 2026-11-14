@@ -8,7 +8,7 @@ use ldh_ir::ast::{
 };
 use ldh_target::Write;
 
-use crate::error::{Fault, R, Unsupported};
+use crate::error::{DebugCheck, Fault, R, Unsupported};
 use crate::exec::{Exec, Flow};
 use crate::trail::Env;
 use crate::value::Val;
@@ -16,9 +16,6 @@ use crate::value::Val;
 /// What a text on a `double` map's background stops as: its writes go to
 /// the `double` lane, which queue.rs does not build (question 450).
 const TEXT_DOUBLE: &str = "a text on a `double` map (the `double` lane)";
-
-/// What a text whose cells the hardware map does not have stops as.
-const TEXT_OUTSIDE: &str = "a text outside the hardware's tile map";
 
 impl<'a> Exec<'_, 'a> {
     /// `text e at (x, y)`: its glyphs written from cell (x, y) of its
@@ -49,7 +46,8 @@ impl<'a> Exec<'_, 'a> {
     /// layer when the scene declares a `hud`, else the background, unless
     /// the text names one (04 §7). The background is the first hardware
     /// map and the fixed layer the second, a row of either at its row
-    /// (open question 451).
+    /// (open question 451). A text whose glyphs the map has no cells for
+    /// is a debug check (question 465).
     fn queue_text(&mut self, layer: Option<Layer>, col: i64, row: i64, n: u32, at: &str) -> R<()> {
         let scene = &self.model.typed.scenes[self.world.scene_index];
         let has_fixed = scene
@@ -66,12 +64,26 @@ impl<'a> Exec<'_, 'a> {
             }
             Layer::Fixed => 1,
         };
+        let outside = || DebugCheck::TextOutsideMap {
+            col,
+            row,
+            glyphs: n,
+        };
+        let maps = &self.model.profile().maps;
         let address = u16::try_from(col)
             .ok()
             .zip(u16::try_from(row).ok())
-            .and_then(|(c, r)| self.model.profile().maps.cell_address(map, c, r))
-            .ok_or_else(|| Unsupported::new(TEXT_OUTSIDE, at))?;
-        let length = u16::try_from(n).map_err(|_| Unsupported::new(TEXT_OUTSIDE, at))?;
+            .and_then(|(c, r)| maps.cell_address(map, c, r))
+            .ok_or_else(outside)?;
+        // Its glyphs run on from column 31 into the next row, as its bytes
+        // do, but not past the map's last cell (open question 465).
+        let cells = u32::from(maps.width_tiles) * u32::from(maps.height_tiles);
+        let first = u32::try_from(row).unwrap_or(0) * u32::from(maps.width_tiles)
+            + u32::try_from(col).unwrap_or(0);
+        if first + n > cells {
+            return Err(outside().into());
+        }
+        let length = u16::try_from(n).map_err(|_| outside())?;
         self.queue_write(Write { address, length })
     }
 

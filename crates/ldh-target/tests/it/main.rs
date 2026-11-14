@@ -2,3 +2,4 @@ mod dmg;
 mod queue;
 mod review_90d_probes;
 mod rv86b_probes;
+mod sound;

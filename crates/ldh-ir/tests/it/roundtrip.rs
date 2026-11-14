@@ -69,3 +69,21 @@ fn every_layout_round_trips() {
         assert_eq!(layout.to_json(), text, "{}", path.display());
     }
 }
+
+/// The sound step's writes (06 ▸ Trace format ▸ Sound in the trace; leaf
+/// wTXM7d): `sound: [[addr, value], …]`, in its sorted place between
+/// `scene_fields` and `tick`, absent for a tick that wrote none.
+#[test]
+fn a_records_sound_writes_round_trip_in_their_sorted_place() {
+    const BASE: &str = r#"{"actors": [], "at": {}, "budget": null, "camera": {"x": 0, "y": 0}, "measured": null, "pools": {}, "rng": {}, "scene": "A", "scene_fields": {}, "tick": 1, "vars": {}}"#;
+    let mut r = TraceRecord::from_json_line(BASE).unwrap();
+    assert_eq!(r.sound, None);
+    assert_eq!(r.to_json_line(), BASE);
+    r.sound = Some(vec![(0xFF12, 8), (0xFF14, 0x80)]);
+    let line = r.to_json_line();
+    assert!(
+        line.contains(r#""scene_fields": {}, "sound": [[65298, 8], [65300, 128]], "tick": 1"#),
+        "{line}"
+    );
+    assert_eq!(TraceRecord::from_json_line(&line).unwrap(), r);
+}

@@ -5,7 +5,7 @@ use ldh_tables::{ArithError, Narrowing, Scalar, Value};
 
 /// A debug check that fired: the program did something 04 makes an
 /// interpreter error.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DebugCheck {
     /// A checked `as` whose value the target type cannot hold (04 ▸ 6,
     /// `as`).
@@ -62,6 +62,20 @@ pub enum DebugCheck {
     /// the budget B, more than one drain may spend, so the queue could
     /// never apply it (open question 453).
     WriteOverBudget { charge: u32 },
+    /// A `text` or `center` of `glyphs` glyphs from cell (`col`, `row`)
+    /// whose glyphs its layer's hardware map has no cells for: the ROM
+    /// would write past the map, into the next one or out of video memory
+    /// (open question 465).
+    TextOutsideMap { col: i64, row: i64, glyphs: u32 },
+    /// A std.sound call (`call`, its proc's name) that acts on a voice
+    /// the scene running does not declare in its `voices` (04 §7a ▸ A call
+    /// on a voice the scene does not own; D-VOICE-NOT-OWNED). The ROM does
+    /// not check.
+    VoiceNotOwned {
+        scene: Box<str>,
+        voice: ldh_ir::ast::Voice,
+        call: &'static str,
+    },
 }
 
 /// The operator of a [`DebugCheck::Overflow`], compound forms included

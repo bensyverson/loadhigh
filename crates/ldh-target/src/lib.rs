@@ -23,6 +23,7 @@ use std::str::FromStr;
 
 mod dmg;
 mod queue;
+pub mod sound;
 
 pub use queue::{Entry, Write};
 

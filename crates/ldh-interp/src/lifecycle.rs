@@ -445,7 +445,9 @@ pub fn phase5<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
         for o in owners {
             abort_trails(model, world, o)?;
         }
+        let old = world.scene_index;
         start_scene(model, world, scene)?;
+        crate::sound::scene_start(model, world, Some(old), seamless)?;
         // The implicit cut: this tick's frame and the new scene's first
         // tick are applied with the display off, unbudgeted (04 §7 ▸
         // Scene start). Under `seamless` this tick keeps the budget, and

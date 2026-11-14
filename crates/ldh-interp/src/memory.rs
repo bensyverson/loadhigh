@@ -212,6 +212,10 @@ pub struct World<'a> {
     pub camera: Val,
     /// What the record carries (wlog.rs).
     pub shape: crate::wlog::TraceShape,
+    /// The hardware layer's sound state between publications (sound.rs).
+    pub sound_step: ldh_target::sound::SoundStep,
+    /// The sound step's writes for the tick just run, the record's `sound`.
+    pub sound: Vec<(u16, u8)>,
 }
 
 impl<'a> World<'a> {

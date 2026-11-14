@@ -86,6 +86,10 @@ impl<'a> Exec<'_, 'a> {
             };
             bound.push((Key::Param(ParamIx(i as u32)), v));
         }
+        if let Some(s) = self.model.sound.as_ref() {
+            let first = bound.first().map(|(_, v)| v);
+            s.check(self.model, self.world.scene_index, id, first, at)?;
+        }
         self.run_body(id, bound, env, at)
     }
 
@@ -172,4 +176,29 @@ impl<'a> Exec<'_, 'a> {
         }
         Ok(vals)
     }
+}
+
+/// The runtime's own call of proc `id` with `args`, outside any statement:
+/// the scene's start stopping a voice (sound.rs), which no ownership
+/// check applies to.
+pub(crate) fn run_proc<'a>(
+    model: &crate::model::Model<'a>,
+    world: &mut crate::memory::World<'a>,
+    id: CallableId,
+    args: Vec<Val>,
+    at: &str,
+) -> R<()> {
+    let bound = (0u32..)
+        .zip(args)
+        .map(|(i, v)| (Key::Param(ParamIx(i)), v))
+        .collect();
+    let mut exec = Exec {
+        model,
+        world,
+        owner: crate::memory::OwnerId::Scene,
+        label: None,
+        running: crate::exec::Running::Trail,
+    };
+    exec.run_body(id, bound, &mut Env::default(), at)
+        .map(|_| ())
 }

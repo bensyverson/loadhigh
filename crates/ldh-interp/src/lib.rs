@@ -49,6 +49,7 @@ mod report;
 mod scheduler;
 mod session;
 mod snapshot;
+mod sound;
 mod stmts;
 mod task;
 mod test_run;
@@ -155,6 +156,8 @@ impl<'a> Interp<'a> {
             seamless_draw: None,
             camera: view::origin(),
             shape: TraceShape::default(),
+            sound_step: Default::default(),
+            sound: Vec::new(),
         };
         Ok(Interp { model, world })
     }
@@ -185,7 +188,9 @@ impl<'a> Interp<'a> {
             };
             world.vars.push(value);
         }
-        lifecycle::start_scene(&model, &mut world, start).map_err(|f| f.at_tick(0))?;
+        lifecycle::start_scene(&model, &mut world, start)
+            .and_then(|()| sound::scene_start(&model, &mut world, None, false))
+            .map_err(|f| f.at_tick(0))?;
         // Tick 0 runs with the display off, as a `goto`'s new scene does.
         world.flush_through = Some(0);
         Ok(Interp { model, world })
@@ -206,6 +211,8 @@ impl<'a> Interp<'a> {
         // drain runs (04 ▸ 3, 04 §7); drawing pixels is the framebuffer's.
         assets::anim_step(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
         view::drain(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
+        // The tick publishes, and its sound with it (04 §7a).
+        sound::publish(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
         self.world.ticks += 1;
         Ok(())
     }

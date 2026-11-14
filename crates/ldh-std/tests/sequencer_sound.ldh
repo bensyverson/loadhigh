@@ -41,6 +41,7 @@ fn high_of(p: u16) -> u8 { return (sound.pulse_period(p) >> 8) as u8 }
 let C4: u16 = 36 << 8                        // place 0 in C major, from the default low row
 
 scene Idle {                                 // the tests drive the engine themselves
+  voices all                                 // 04 §7a: a std.sound call on a voice the scene does not own stops
   loop { yield }
 }
 

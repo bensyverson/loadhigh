@@ -24,6 +24,17 @@ pub(crate) fn value(v: Value) -> String {
     number(v.raw(), v.ty())
 }
 
+/// A voice as `voices` names it (04 §7a).
+pub(crate) const fn voice_name(v: ldh_ir::ast::Voice) -> &'static str {
+    use ldh_ir::ast::Voice;
+    match v {
+        Voice::Pulse1 => "pulse1",
+        Voice::Pulse2 => "pulse2",
+        Voice::Wave => "wave",
+        Voice::Noise => "noise",
+    }
+}
+
 impl DebugCheck {
     /// The check's short name, as `--json` gives it.
     pub const fn name(&self) -> &'static str {
@@ -41,6 +52,8 @@ impl DebugCheck {
             DebugCheck::WrappedGeneration => "wrapped_generation",
             DebugCheck::UnallowedTear => "unallowed_tear",
             DebugCheck::WriteOverBudget { .. } => "write_over_budget",
+            DebugCheck::TextOutsideMap { .. } => "text_outside_map",
+            DebugCheck::VoiceNotOwned { .. } => "voice_not_owned",
         }
     }
 }
@@ -102,6 +115,19 @@ impl fmt::Display for DebugCheck {
             DebugCheck::WriteOverBudget { charge } => write!(
                 f,
                 "a background write is charged {charge} against the write budget, more than one frame's drain may spend"
+            ),
+            DebugCheck::TextOutsideMap { col, row, glyphs } => write!(
+                f,
+                "a text of {glyphs} glyphs from cell ({col}, {row}) runs outside the hardware's tile map"
+            ),
+            DebugCheck::VoiceNotOwned {
+                ref scene,
+                voice,
+                call,
+            } => write!(
+                f,
+                "scene {scene} does not own {}, which sound.{call} plays",
+                voice_name(voice)
             ),
         }
     }

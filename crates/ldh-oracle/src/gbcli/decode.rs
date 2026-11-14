@@ -67,6 +67,7 @@ impl Plan {
             rng: BTreeMap::new(),
             scene: String::new(),
             scene_fields: BTreeMap::new(),
+            sound: None,
             tick: 0,
             vars: BTreeMap::new(),
             wrote: None,

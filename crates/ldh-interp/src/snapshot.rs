@@ -56,6 +56,8 @@ pub struct Snapshot<'a> {
     /// Each of the shape's traced cells: None when its map has no shadow
     /// (or is no asset), else the cell's tile kind, if any.
     cells: Vec<Option<Option<u16>>>,
+    /// The sound step's writes for the tick.
+    sound: Vec<(u16, u8)>,
 }
 
 impl<'a> Snapshot<'a> {
@@ -116,6 +118,7 @@ impl<'a> Snapshot<'a> {
             self.camera = (x.raw(), y.raw());
         }
         self.tear = world.queue.tear;
+        self.sound.clone_from(&world.sound);
         self.wlog.clear();
         if world.shape.lines {
             self.wlog.clone_from(&world.wlog);
@@ -226,6 +229,7 @@ impl<'a> Snapshot<'a> {
             rng,
             scene: scene.name.to_owned(),
             scene_fields: fields(model.typed, &scene.fields, &self.scene_fields),
+            sound: (!self.sound.is_empty()).then(|| self.sound.clone()),
             tick: self.ticks,
             vars: fields(model.typed, &model.vars, &self.vars),
             wrote,
