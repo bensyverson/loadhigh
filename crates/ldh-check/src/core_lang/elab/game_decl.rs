@@ -96,10 +96,8 @@ impl<'a> Elab<'a, '_> {
         };
         let site = super::Site::named("game", "edition", e.origin.span);
         let v = self.checked(e, super::Want::Unsigned(site))?;
-        let edition = match &v.kind {
-            ldh_ir::ast::ExprKind::Const(c) => u32::try_from(c.raw()).ok(),
-            _ => None,
-        };
+        // A typed top-level `let` is a constant too (review rv68a F8).
+        let edition = self.constant_value(&v).and_then(|c| u32::try_from(c).ok());
         let Some(edition) = edition else {
             let t = self.text(e.origin).to_owned();
             return Err(self.gap(e.origin, format!("a game edition that is no constant: {t}")));

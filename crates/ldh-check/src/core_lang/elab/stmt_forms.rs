@@ -95,7 +95,7 @@ impl<'a> Elab<'a, '_> {
     fn text_stmt(&mut self, node: Node<'a>, operands: &[Expr<'a>]) -> Result<TextStmt, Reported> {
         let text = self.operand_after(operands, &["text"]).ok_or_else(parser)?;
         let text = self.shown(text, "text");
-        let pos = self.position(operands);
+        let pos = self.position(node, operands);
         let speed = self.speed(node, operands);
         let words: Vec<&str> = node.words().map(|w| w.text).collect();
         let after = |w: &str| {

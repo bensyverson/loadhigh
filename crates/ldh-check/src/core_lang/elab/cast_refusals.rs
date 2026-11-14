@@ -19,17 +19,20 @@ impl Elab<'_, '_> {
     #[inline(never)]
     pub(super) fn no_conversion(&mut self, origin: Origin, e: &Typed, target: &Type) -> Reported {
         let operand = self.text(e.origin);
+        // What a remedy pastes, parenthesized where the operand is compound,
+        // so the remedy followed types (review rv68a F4).
+        let pasted = pasted(e, operand);
         let got = self.decls.name(&e.ty);
         let to = self.decls.name(target);
         let vector = |t: &Type| matches!(t, Type::V2 | Type::Vel2);
         let (want, remedy) = match target {
             Type::Scalar(s) if s.fixed() && e.ty == Type::BOOL => (
                 "a number".to_owned(),
-                format!("as converts a bool to an integer only: write ({operand} as u8) as {to}"),
+                format!("as converts a bool to an integer only: write ({pasted} as u8) as {to}"),
             ),
             Type::Scalar(s) if *s != Scalar::Bool && vector(&e.ty) => (
                 "a number".to_owned(),
-                format!("no as converts a vector: convert a component, {operand}.x as {to}"),
+                format!("no as converts a vector: convert a component, {pasted}.x as {to}"),
             ),
             Type::Scalar(s) if s.fixed() => (
                 "a number".to_owned(),
@@ -45,7 +48,9 @@ impl Elab<'_, '_> {
                 "an integer".to_owned(),
                 format!("as gives {to} only from an integer, an index or a row"),
             ),
-            Type::Enum(_) => (
+            // `k as Dir` converts an integer as `k as E` does (03 ▸ Numbers;
+            // review rv68a F5).
+            Type::Enum(_) | Type::Dir => (
                 "an integer".to_owned(),
                 format!("as gives {to} only from an integer"),
             ),
@@ -53,10 +58,7 @@ impl Elab<'_, '_> {
                 to.clone(),
                 format!("no as converts to {to}: build it from its components, (x, y)"),
             ),
-            Type::Scalar(Scalar::Bool) => (
-                to.clone(),
-                format!("no as converts to bool: compare it, {operand} != 0"),
-            ),
+            Type::Scalar(Scalar::Bool) => (to.clone(), to_bool_remedy(&e.ty, &pasted)),
             _ => (to.clone(), format!("no as converts to {to}")),
         };
         let place = self.text(origin);
@@ -73,5 +75,41 @@ impl Elab<'_, '_> {
             )
             .with_remedy(remedy);
         self.report(d)
+    }
+}
+
+/// Operand `e`, written `text`, as a remedy pastes it before `as`, `.x` or
+/// `!=`: in parentheses where it is compound, since the tree drops the
+/// parentheses written around it (`(a == b) as fx`).
+fn pasted(e: &Typed, text: &str) -> String {
+    use ldh_ir::ast::ExprKind as K;
+    match e.kind {
+        K::Unary { .. }
+        | K::Binary { .. }
+        | K::Convert { .. }
+        | K::If { .. }
+        | K::Coalesce { .. }
+        | K::Is { .. }
+        | K::Spawn(_)
+        | K::Await(_) => format!("({text})"),
+        _ => text.to_owned(),
+    }
+}
+
+/// The remedy of a cast to `bool` from `got`, the operand pasted as
+/// `pasted`: `!= 0` compares only a number, so a tag, an index or a row is
+/// converted to an integer first (review rv68a F4).
+fn to_bool_remedy(got: &Type, pasted: &str) -> String {
+    match got {
+        Type::Scalar(s) if *s != Scalar::Bool => {
+            format!("no as converts to bool: compare it, {pasted} != 0")
+        }
+        Type::Enum(_) | Type::Dir => {
+            format!("no as converts to bool: compare it as an integer, ({pasted} as u8) != 0")
+        }
+        Type::Index(..) | Type::Row(..) => {
+            format!("no as converts to bool: compare it as an integer, ({pasted} as u16) != 0")
+        }
+        _ => "no as converts to bool".to_owned(),
     }
 }

@@ -109,7 +109,8 @@ impl<'a> Elab<'a, '_> {
                             );
                         }
                         Type::Pool(_) | Type::ProtocolPool(_) => {
-                            return Err(self.pool_member_place(p, *f));
+                            let next = segs.iter().skip_while(|s| !std::ptr::eq(*s, seg)).nth(1);
+                            return Err(self.pool_member_place_through(p, &place.ty, *f, next));
                         }
                         Type::Row(table, _) if write && !rom => {
                             let at_base = matches!(&place.base, IrBase::Name(Name::Local(_)))
@@ -157,8 +158,9 @@ impl<'a> Elab<'a, '_> {
                         }
                     };
                     let base_read = read_of(place.clone());
-                    let base_text = self.place_text_upto(p, e.origin.span.start);
-                    let base_text = base_text.trim_end().trim_end_matches('[').trim_end();
+                    let base_at = self.indexed_base(p, e.origin.span.start);
+                    let base_text = self.text(base_at).to_owned();
+                    let base_text = base_text.as_str();
                     let iv = self.synth(e);
                     match self.index_value(iv, &base_read, base_text, len, p.origin) {
                         Val::Typed(ix) => place = place.index(ix, elem),
@@ -319,14 +321,14 @@ impl<'a> Elab<'a, '_> {
     }
 
     /// The origin of what place `p` indexes at the index starting at
-    /// `index`: its text up to the `[`.
+    /// `index`: its text up to the `[`. The tree drops an index's
+    /// parentheses, so `index` may start past `(`s (`k[(1)]`, review rv68a
+    /// F2): the `[` is the last one before it.
     fn indexed_base(&self, p: &Place<'a>, index: u32) -> ldh_ir::ast::Origin {
         let src = self.files[p.origin.file.0 as usize].source();
         let start = p.origin.span.start;
-        let base = src[start as usize..index as usize]
-            .trim_end()
-            .trim_end_matches('[')
-            .trim_end();
+        let upto = &src[start as usize..index as usize];
+        let base = upto[..upto.rfind('[').unwrap_or(upto.len())].trim_end();
         let mut at = p.origin;
         at.span.end = start + base.len() as u32;
         at

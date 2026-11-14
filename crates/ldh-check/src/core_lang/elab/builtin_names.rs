@@ -278,16 +278,23 @@ impl<'a> Elab<'a, '_> {
         })
     }
 
-    /// `p.m(…)` as a statement, `m` no ring method: `oam.m(…)` or `bg.m(…)`
-    /// as [`Self::builtin_member_call`] gives it, any other a defect.
-    pub(super) fn place_method_call(&mut self, c: &Call<'a>, p: &Place<'a>, m: Ident<'a>) -> Val {
+    /// `p.m(…)` as a statement where `p` is the built-in `oam` or `bg`, a
+    /// ring method's name among the members (`oam.push(1)`, `bg.pop()`), as
+    /// [`Self::builtin_member_call`] gives it; None for any other place.
+    #[inline(never)]
+    pub(super) fn builtin_place_call(
+        &mut self,
+        c: &Call<'a>,
+        p: &Place<'a>,
+        m: Ident<'a>,
+    ) -> Option<Val> {
         if let (PlaceBase::Name(id), [_]) = (p.base, p.segs.as_slice())
             && matches!(id.text, "oam" | "bg")
             && self.names.by_origin.get(&p.origin) == Some(&Res::Builtin)
         {
-            return self.builtin_member_call(c, p.origin, id.text, m);
+            return Some(self.builtin_member_call(c, p.origin, id.text, m));
         }
-        self.not_callable(c, "a method call")
+        None
     }
 
     /// `oam.m(…)` or `bg.m(…)`, the base resolved at `base`: D-UNKNOWN-NAME

@@ -2,7 +2,8 @@
 //! 12 ▸ Positions): a spawn (spawns.rs), an `await` of a task call or of
 //! `say`, `fade`, `menu` or `dialog`, `emit` (each value `Exactly` its
 //! payload type), and the presentation statements and a test's statements,
-//! read through their CST node, each operand named by the word before it.
+//! read through their CST node, each operand named by the word before it,
+//! or, for a position and a menu's options, by the child node holding it.
 
 use ldh_ir::ast::{
     Axis, Expr as Typed, FadeDirection, Menu, MenuOption, MenuSource, Speed, StmtKind as SK, Type,
@@ -145,6 +146,23 @@ impl<'a> Elab<'a, '_> {
         let mut target = None;
         let mut options = Vec::new();
         let mut failed = None;
+        // Each option is a `MenuOpt` node named by its first word; an
+        // operand is the option's whose node holds it (review rv68a F7:
+        // by the tree, not by the text before it on its line).
+        let opts: Vec<_> = node
+            .children()
+            .filter(|n| n.kind() == ldh_syntax::NodeKind::MenuOpt)
+            .collect();
+        let opt_word = |e: &Expr<'a>| {
+            opts.iter()
+                .find(|n| inside(e, Some(**n)))
+                .and_then(|n| n.words().next())
+                .map_or("", |w| w.text)
+        };
+        let mut disabled = opts
+            .iter()
+            .any(|n| n.words().next().is_some_and(|w| w.text == "disabled"))
+            .then(Vec::new);
         for e in operands {
             if inside(e, src) {
                 if targets {
@@ -155,7 +173,9 @@ impl<'a> Elab<'a, '_> {
                 }
                 continue;
             }
-            match self.word_before(e) {
+            match opt_word(e) {
+                // A coordinate of `at (x, y)`, read below.
+                "at" => {}
                 "start" => match self.checked(e, Want::Integer(Site::count("menu start"))) {
                     Ok(v) => options.push(MenuOption::Start(v)),
                     Err(why) => failed = Some(why),
@@ -165,18 +185,14 @@ impl<'a> Elab<'a, '_> {
                         ExprKind::List(items) => items,
                         _ => std::slice::from_ref(e),
                     };
-                    let mut out = Vec::new();
                     for item in parts {
                         let v = self.synth(item);
                         match self.typed(v) {
-                            Ok(v) => out.push(v),
+                            Ok(v) => disabled.get_or_insert_with(Vec::new).push(v),
                             Err(why) => failed = Some(why),
                         }
                     }
-                    options.push(MenuOption::Disabled(out));
                 }
-                // A coordinate of `at (x, y)`, read below.
-                _ if self.text_before(e).contains("at (") || self.word_before(e) == "at" => {}
                 w => {
                     return Err(self.defect(
                         e.origin,
@@ -188,6 +204,10 @@ impl<'a> Elab<'a, '_> {
         if let Some(why) = failed {
             return Err(why);
         }
+        if let Some(out) = disabled {
+            options.push(MenuOption::Disabled(out));
+        }
+        let at = at_operands(node, operands);
         let source = if targets {
             Some(MenuSource::Targets(target.ok_or_else(parser)??))
         } else {
@@ -195,11 +215,18 @@ impl<'a> Elab<'a, '_> {
                 items.into_iter().collect::<Result<_, _>>()?,
             ))
         };
-        if node.has_word("at") {
-            let (x, y) = self.position(operands)?;
+        // The options sit in `MenuOpt` nodes of their own, whose words the
+        // menu's node does not hold (review rv68a F7).
+        if at.is_some() {
+            let (x, y) = self.position(node, operands)?;
             options.push(MenuOption::At { x, y });
         }
-        let words: Vec<&str> = node.words().map(|w| w.text).collect();
+        let words: Vec<&str> = node
+            .children()
+            .filter(|n| n.kind() == ldh_syntax::NodeKind::MenuOpt)
+            .flat_map(|n| n.words())
+            .map(|w| w.text)
+            .collect();
         for (i, w) in words.iter().enumerate() {
             match *w {
                 "wrap" => options.push(MenuOption::Wrap),
@@ -230,35 +257,19 @@ impl<'a> Elab<'a, '_> {
         self.checked(e, Want::Exactly(Type::Text, Site::argument(param, by)))
     }
 
-    /// `at (x, y)`: each a tile coordinate, `Exactly(u8)` (04 §7 gives a
-    /// screen position in tiles). The pair is a tuple operand, or its two
-    /// coordinates as operands of their own.
-    pub(super) fn position(&mut self, operands: &[Expr<'a>]) -> Result<(Typed, Typed), Reported> {
-        let (x, y) = match operands.iter().position(|e| self.word_before(e) == "at") {
-            Some(i) => match &operands[i].kind {
-                ExprKind::Tuple(items) if items.len() == 2 => (&items[0], &items[1]),
-                _ => return Err(self.elsewhere(operands[i].origin, "a position that is no pair")),
-            },
-            None => {
-                let i = operands
-                    .iter()
-                    .position(|e| at_paren(&self.text_before(e)))
-                    .ok_or_else(parser)?;
-                (&operands[i], operands.get(i + 1).ok_or_else(parser)?)
-            }
-        };
+    /// `at (x, y)` of form `node`: each a tile coordinate, `Exactly(u8)`
+    /// (04 §7 gives a screen position in tiles), two operands of their own
+    /// (the parser reads `at ( e , e )`, never a tuple).
+    pub(super) fn position(
+        &mut self,
+        node: ldh_syntax::ast::Node<'a>,
+        operands: &[Expr<'a>],
+    ) -> Result<(Typed, Typed), Reported> {
+        let (x, y) = at_operands(node, operands).ok_or_else(parser)?;
+        let (x, y) = (&operands[x], &operands[y]);
         let x = self.checked(x, Want::Exactly(Type::U8, Site::argument("x", "at")));
         let y = self.checked(y, Want::Exactly(Type::U8, Site::argument("y", "at")));
         Ok((x?, y?))
-    }
-
-    /// The source before `e` on its line, its spaces squeezed: `at (`.
-    pub(super) fn text_before(&self, e: &Expr<'a>) -> String {
-        let src = self.files[e.origin.file.0 as usize].source();
-        let before = &src[..e.origin.span.start as usize];
-        let line = before.rsplit('\n').next().unwrap_or("");
-        let squeezed: Vec<&str> = line.split_whitespace().collect();
-        squeezed.join(" ").replace("( ", "(")
     }
 
     /// `speed max` or `speed n` (a count, `Unsigned`), where written.
@@ -372,11 +383,42 @@ impl<'a> Elab<'a, '_> {
     }
 }
 
-/// Whether `before`, the squeezed source before an operand, ends a
-/// position's `at (`, with any parentheses of the operand's own after it:
-/// `at ((0), 0)` drew no diagnostic and dropped its statement (leaf
-/// WqA48L).
-fn at_paren(before: &str) -> bool {
-    let bare = before.trim_end_matches(['(', ' ']);
-    bare.len() < before.len() && before.ends_with('(') && (bare == "at" || bare.ends_with(" at"))
+/// The indices of the operands of form `node`'s `at (x, y)`, found by its
+/// tokens and child nodes, not by a line's text: `at (` and its
+/// coordinates may sit on lines of their own, and a coordinate in
+/// parentheses of its own (`at ((0), 0)`) is the operand inside its node
+/// (review rv68a F7). A `text` holds `at` itself, a menu in a `MenuOpt`.
+/// None where neither holds one.
+pub(super) fn at_operands(
+    node: ldh_syntax::ast::Node<'_>,
+    operands: &[Expr<'_>],
+) -> Option<(usize, usize)> {
+    use ldh_syntax::ast::Element;
+    use ldh_syntax::{NodeKind, TokenKind};
+    let src = node.source;
+    let is_at = |e: &Element<'_>| matches!(e, Element::Token(t) if t.kind == TokenKind::Ident && t.text(src) == "at");
+    let holder = std::iter::once(node)
+        .chain(node.children().filter(|n| n.kind() == NodeKind::MenuOpt))
+        .find(|n| n.elements().any(|e| is_at(&e)))?;
+    // The operand a child node holds: the parentheses the Core drops leave
+    // the operand's start inside the node's range.
+    let held = |e: Option<Element<'_>>| {
+        let Some(Element::Node(n)) = e else {
+            return None;
+        };
+        let (s, t) = n.range();
+        operands
+            .iter()
+            .position(|e| (s..t).contains(&(e.origin.span.start as usize)))
+    };
+    let token = |e: Option<Element<'_>>, kind: TokenKind| matches!(e, Some(Element::Token(t)) if t.kind == kind);
+    let mut els = holder.elements().skip_while(|e| !is_at(e)).skip(1);
+    if !token(els.next(), TokenKind::LParen) {
+        return None;
+    }
+    let x = held(els.next())?;
+    if !token(els.next(), TokenKind::Comma) {
+        return None;
+    }
+    Some((x, held(els.next())?))
 }

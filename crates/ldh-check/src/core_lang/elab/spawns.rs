@@ -178,8 +178,21 @@ impl<'a> Elab<'a, '_> {
                         self.decls.name(&ty)
                     }
                 };
-                Err(self.spawn_into_no_pool(m, pool.text, &got, at))
+                Err(self.spawn_into_no_pool(m, pool.text, &got, at, res))
             }
+        }
+    }
+
+    /// What hides the declared pool `pool` names, by its word (`local`,
+    /// `parameter`, `field`), where `res`, its resolution in a spawn, is a
+    /// local, a parameter or a field and a pool of that name is declared.
+    fn pool_hidden_by(&self, pool: &str, res: Option<Res>) -> Option<&'static str> {
+        self.decls.syms.pools.get(pool)?;
+        match res? {
+            Res::Local(_) => Some("local"),
+            Res::Param(_) => Some("parameter"),
+            Res::OwnerField | Res::ActorField => Some("field"),
+            _ => None,
         }
     }
 
@@ -215,8 +228,17 @@ impl<'a> Elab<'a, '_> {
 
     /// D-TYPE-MISMATCH at `pool`, which is `got` (a type, or a
     /// declaration's word) and no pool, a spawn of kind `made` into it (12
-    /// Revision 43).
-    fn spawn_into_no_pool(&mut self, made: KindId, pool: &str, got: &str, at: Origin) -> Reported {
+    /// Revision 43). Where `pool` is a local, a parameter or a field hiding
+    /// a declared pool of its name (`res`), the remedy names what hides it,
+    /// since naming that pool again is the same program (review rv68a F3).
+    fn spawn_into_no_pool(
+        &mut self,
+        made: KindId,
+        pool: &str,
+        got: &str,
+        at: Origin,
+        res: Option<Res>,
+    ) -> Reported {
         let kind = self.decls.name(&Type::Kind(made));
         let holes = [
             ("want", "a pool"),
@@ -229,9 +251,13 @@ impl<'a> Elab<'a, '_> {
             .map(|(n, _)| *n)
             .collect();
         pools.sort_unstable();
-        let remedy = match pools.first() {
-            Some(p) => format!("spawn {kind}(…) in {p}, a pool of {kind}"),
-            None => format!(
+        let hidden = self.pool_hidden_by(pool, res);
+        let remedy = match (hidden, pools.first()) {
+            (Some(word), _) => format!(
+                "the {word} {pool} hides the pool {pool}; rename the {word} to spawn into the pool"
+            ),
+            (None, Some(p)) => format!("spawn {kind}(…) in {p}, a pool of {kind}"),
+            (None, None) => format!(
                 "spawn {kind}(…) in a pool of {kind}: declare pool NAME: {kind}[N], or take into: pool {kind}"
             ),
         };

@@ -94,7 +94,7 @@ impl<'a> Elab<'a, '_> {
 
     /// The value of `e` where it is a constant count: a constant (a fold
     /// of literals) or a typed top-level `let` const_values.rs folds.
-    fn constant_value(&self, e: &Typed) -> Option<i64> {
+    pub(super) fn constant_value(&self, e: &Typed) -> Option<i64> {
         match &e.kind {
             TKind::Const(v) if matches!(e.ty, Type::Scalar(s) if s.integer()) => Some(v.raw()),
             TKind::Name(ldh_ir::ast::Name::Global(g)) => self.decls.constant(*g),

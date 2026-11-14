@@ -125,8 +125,13 @@ impl<'a> Elab<'a, '_> {
         if let Some(v) = self.stream_place_call(c, p, *m, want) {
             return v;
         }
+        // Before the ring path: `oam.push(1)` names no ring (review rv68a
+        // F6).
+        if let Some(v) = self.builtin_place_call(c, p, *m) {
+            return v;
+        }
         let Some(op) = ring_op(m.text) else {
-            return self.place_method_call(c, p, *m);
+            return self.not_callable(c, "a method call");
         };
         // The receiver is the place without its method.
         let access = if op.mutates() {

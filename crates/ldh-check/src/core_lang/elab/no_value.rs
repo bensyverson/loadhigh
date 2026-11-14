@@ -113,8 +113,22 @@ impl<'a> Elab<'a, '_> {
     /// however it is used (written, set by a test, lent, or the receiver of
     /// a ring's method), since the runtime keeps them and a place of
     /// either has no meaning; D-UNKNOWN-NAME at `m` for any other member.
+    /// A field through `first` (`next`, as in `rocks.first.hp = 1`) writes
+    /// the member, not `first`: D-OPTIONAL-UNCHECKED as the read of it is,
+    /// since `first` is a `K?` (review rv68a F1).
     #[inline(never)]
-    pub(super) fn pool_member_place(&mut self, p: &Place<'a>, m: Ident<'a>) -> Reported {
+    pub(super) fn pool_member_place_through(
+        &mut self,
+        p: &Place<'a>,
+        pool: &ldh_ir::ast::Type,
+        m: Ident<'a>,
+        next: Option<&Seg<'a>>,
+    ) -> Reported {
+        if let (Some(Seg::Field(g)), Some((_, ldh_ir::ast::Type::Optional(r)))) =
+            (next, Self::pool_member(pool, m.text))
+        {
+            return self.unchecked_place(p, false, g.span.start, &r);
+        }
         let src = self.files[p.origin.file.0 as usize].source();
         let start = p.origin.span.start;
         let pool = src[start as usize..m.span.start as usize]
