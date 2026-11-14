@@ -239,3 +239,7 @@ An `asm proc` is in none of `ldh_ir::ast::Program`'s lists (symbols.rs gives it 
 ## 2026-11-13 — An actor's or scene's script has no `Block` node; a worktree agent that may not commit syncs by patch
 
 The statements of an actor's or a scene's script are children of the item node itself, not of a `NodeKind::Block`, so a helper that finds "the block around" a statement by its innermost `Block` ancestor finds none there (leaf `y2KD93`: early_exit.rs ▸ guard_holds dropped the `guard let` remedy in every scene script until it took the statement's parent node instead). Separately, a worktree agent told neither to commit nor to stash, whose files `main` changed meanwhile, synced with `git diff > <scratch>/x.patch`, `git restore -- <paths>`, `git merge --ff-only main`, `git apply --3way <scratch>/x.patch` (one conflict, in `tests/it/main.rs`'s module list, resolved by hand), then `git restore --staged`, since `--3way` stages what it applies.
+
+## 2026-11-13 — A bisect build sharing the main `target/` leaves stale artifacts there
+
+Bisecting a slow test in a scratch worktree with `CARGO_TARGET_DIR=<main>/target` (to skip a cold build) built an older ldh-std into the shared directory, and the next gate run on main failed to compile (`no variant … Module::Shmup`) although main's source had it: the bisect's files were newer than main's, so cargo kept the old artifacts. `find crates -name '*.rs' -path '*/src/*' -exec touch {} +` (and the `.ldh` files) forced the rebuild. Bisect in a worktree with its own `target/`, or touch the sources after.
