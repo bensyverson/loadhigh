@@ -4,14 +4,24 @@
 //! options and legend spawns, read from the map's text literal through its
 //! legend and `{c*n}` runs (09 ▸ Map), and a legend spawn's arguments. A
 //! grid the elaborator cannot read (a character the legend lacks, rows of
-//! two widths, a malformed run, no cells) or an option the typed AST
-//! cannot hold is a checker defect, never a guess.
+//! two widths, a malformed run) is a checker defect, never a guess; the
+//! forms the checker refuses (map_anim_refusals.rs) leave no data and no
+//! defect.
 
 use super::core_elab_stmts::{probe, typed};
 
 #[track_caller]
 fn has(t: &str, want: &str) {
     assert!(t.contains(want), "wanted {want:?} in:\n{t}");
+}
+
+/// The program has no typed AST, and no checker defect: a diagnostic
+/// refuses it.
+#[track_caller]
+fn refused_without_a_defect(src: &str) {
+    let p = probe(src);
+    assert!(p.program.is_none(), "{p:?}");
+    assert!(p.defects.is_empty(), "{p:?}");
 }
 
 #[track_caller]
@@ -91,14 +101,23 @@ fn a_maps_tiles_option_names_its_tileset() {
     has(&t, "    cell 16 tiles other 2x1\n    row 0: empty*2\n");
 }
 
+// This was `a_spawn_only_legend_entry_leaves_its_cell_without_a_tile_kind`:
+// `'@': spawn Hero` is now D-LEGEND-NO-TILE (rulings ▸ Eighty-second round
+// 5), so the typed AST never holds its cell. A named point still gives its
+// cell no kind, which 02's grammar has no place to write.
 #[test]
-fn a_spawn_only_legend_entry_leaves_its_cell_without_a_tile_kind() {
-    // No part gives `'@': spawn Hero`'s cell a tile (question 434): the
-    // typed AST says none, and the interpreter stops if it is read.
+fn a_named_points_cell_has_no_tile_kind() {
     let t = typed(&format!(
+        "{ASSETS}map level cell 8 ram legend {{ '.': empty, 'p': point Start }} \"\"\"\n.p\n\"\"\"\n"
+    ));
+    has(&t, "    row 0: empty, -\n");
+}
+
+#[test]
+fn a_spawn_only_legend_entry_is_refused_without_a_defect() {
+    refused_without_a_defect(&format!(
         "{ASSETS}map level cell 8 ram legend {{ '.': empty, '@': spawn Hero }} \"\"\"\n.@\n\"\"\"\n"
     ));
-    has(&t, "    row 0: empty, -\n    spawn Hero at r0c1\n");
 }
 
 #[test]
@@ -213,31 +232,22 @@ fn ram_double_is_typed_as_both() {
     has(&t, "    cell 8 double tiles ts 2x1\n");
 }
 
+// This was `map_options_the_typed_ast_cannot_hold_are_defects`: each is now
+// D-MAP-OPTION or D-MEMBER-TWICE (rulings ▸ Eighty-second round 8).
 #[test]
-fn map_options_the_typed_ast_cannot_hold_are_defects() {
+fn refused_map_options_leave_no_defect() {
     let map = |opts: &str| {
         format!("{ASSETS}map level {opts} legend {{ '.': empty }} \"\"\"\n..\n\"\"\"\n")
     };
-    defect(
-        &map("cell 12 ram"),
-        "a map cell size other than 8 or 16: level",
-    );
-    defect(
-        &map("cell 256 ram"),
-        "a map cell size other than 8 or 16: level",
-    );
-    defect(
-        &map("cell 8 edits 70000"),
-        "an edits count past a u16: level",
-    );
-    defect(
-        &map("cell 8 cell 16"),
-        "a map option written twice: cell of level",
-    );
-    defect(
-        &map("cell 8 ram edits 4"),
-        "a map both ram and edits: level",
-    );
+    for opts in [
+        "cell 12 ram",
+        "cell 256 ram",
+        "cell 8 edits 70000",
+        "cell 8 cell 16",
+        "cell 8 ram edits 4",
+    ] {
+        refused_without_a_defect(&map(opts));
+    }
 }
 
 #[test]
@@ -251,13 +261,12 @@ fn a_crlf_maps_rows_lose_their_carriage_returns() {
     );
 }
 
+// This was `a_map_with_no_cells_is_a_defect`: it is now D-MAP-OPTION.
 #[test]
-fn a_map_with_no_cells_is_a_defect() {
-    // 09 ▸ Map gives a map no meaning without cells.
-    defect(
-        &format!("{ASSETS}map level cell 8 ram legend {{ '.': empty }} \"\"\"\n\"\"\"\n"),
-        "a map with no cells: level",
-    );
+fn a_map_with_no_cells_leaves_no_defect() {
+    refused_without_a_defect(&format!(
+        "{ASSETS}map level cell 8 ram legend {{ '.': empty }} \"\"\"\n\"\"\"\n"
+    ));
 }
 
 #[test]
@@ -314,12 +323,11 @@ fn a_legend_spawn_into_a_pool_of_another_kind_is_a_defect() {
     );
 }
 
+// This was `an_animation_with_no_rate_says_none`: an animation with no
+// `every` is now D-ANIM-NO-EVERY (rulings ▸ Eighty-second round 6).
 #[test]
-fn an_animation_with_no_rate_says_none() {
-    // `every` is optional in the grammar and no part gives a default
-    // (question 435).
-    let t = typed(&format!(
+fn an_animation_with_no_rate_leaves_no_defect() {
+    refused_without_a_defect(&format!(
         "{ASSETS}sprite runner 16x16 (a, b) {{\n  go: [b, a]\n}}\n"
     ));
-    has(&t, "    anim go: [b, a]\n");
 }

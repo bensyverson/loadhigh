@@ -20,7 +20,7 @@ impl Printer<'_> {
                         .map(|f| nth(&d.members, usize::from(*f), |s| s))
                         .collect();
                     let name = nth(&d.anims, i, |s| s);
-                    let every = a.every.map_or_else(String::new, |n| format!(" every {n}"));
+                    let every = format!(" every {}", a.every);
                     let text = format!("anim {name}: [{}]{every}", frames.join(", "));
                     self.line(out, 1, &text, None);
                 }

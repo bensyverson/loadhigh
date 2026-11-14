@@ -80,6 +80,7 @@ mod let_reserved;
 mod linear;
 mod literal_local_fix;
 mod literals;
+mod map_anim_refusals;
 mod map_tileset_option;
 mod moved_codes;
 mod moved_partial;

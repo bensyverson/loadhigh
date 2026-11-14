@@ -24,6 +24,7 @@
 
 mod arms_optional;
 mod array_rule;
+mod asset_checks;
 mod asset_data;
 mod asset_maps;
 mod asset_members;

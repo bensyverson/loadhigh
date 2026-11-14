@@ -62,9 +62,9 @@ pub const NOT_YET_BUILT: &[&str] = &[
     "an `await` (stage C)",
     "a scene setting (part 2)",
     // Leaf JOXGM2: an `edits N` or `double` map's `settile`, a text hole
-    // other than an integer, a bare map's cells, and two forms no part
-    // gives a meaning yet (questions 434 and 435). Leaf x8F39B split the
-    // `settile` stop in three, and added a streamed map's legend spawns:
+    // other than an integer, a bare map's cells, and a named point's cell,
+    // which no part gives a tile (question 434; 435's stop went with
+    // D-ANIM-NO-EVERY). Leaf x8F39B split the `settile` stop in three, and added a streamed map's legend spawns:
     // a ROM map's `settile` is D-MAP-NEEDS-STORAGE's, which the checker
     // does not build yet.
     "a `settile` on a map that declares neither `ram` nor `edits`",
@@ -73,8 +73,7 @@ pub const NOT_YET_BUILT: &[&str] = &[
     "a legend spawn in a map larger than the screen (its points are the camera streamer's)",
     "a text hole of this type",
     "a map whose cells the typed AST does not hold",
-    "a map cell with no tile kind (question 434)",
-    "an animation with no rate (question 435)",
+    "a named point's map cell, which has no tile kind (question 434)",
     "a recycling spawn that replaces an actor whose trail is running (the spawner, or an emitter whose handler spawns; question 430)",
     "this item",
     "a ring method",

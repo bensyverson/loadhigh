@@ -115,14 +115,16 @@ fn settile_on_a_ram_double_map_stops_at_the_double_lane() {
     assert!(u.what.contains("`double`"), "{u:?}");
 }
 
-/// An animation whose cycle is 80,000 ticks: its second frame shows from
-/// count 40,000 to 79,999, so after 65,537 ticks it still shows. A counter
-/// kept in 16 bits wrapped at 65,536 and showed the first frame again.
+/// This was `an_animation_cycle_past_65536_ticks_does_not_wrap_early`, over
+/// an 80,000-tick cycle, which the checker now refuses (D-COUNT-RANGE,
+/// rulings ▸ Eighty-second round 9). The longest cycle it takes, 65,535
+/// ticks, shows its last frame to its end and then its first: a counter
+/// wrapped at 65,536 would show the last frame one tick too long.
 #[test]
-fn an_animation_cycle_past_65536_ticks_does_not_wrap_early() {
+fn the_longest_animation_cycle_wraps_at_65535_ticks() {
     let src = "game G { target: dmg, edition: 1 }
-sprite hero 8x8 (idle, a1) {
-  slow: [idle, a1] every 40000
+sprite hero 8x8 (idle, a1, a2) {
+  slow: [idle, a1, a2] every 21845
 }
 actor Hero 8x8 sprite hero {
   anim slow
@@ -138,6 +140,7 @@ start Level
 ";
     let r = records(src, 65_540);
     let frame = |t: usize| r[t].actors[0].fields["frame"];
-    assert_eq!(frame(40_000), 1);
-    assert_eq!(frame(65_539), 1);
+    assert_eq!(frame(43_700), 2);
+    assert_eq!(frame(65_533), 2);
+    assert_eq!(frame(65_536), 0);
 }

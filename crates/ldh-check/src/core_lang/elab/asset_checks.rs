@@ -1,0 +1,305 @@
+//! The asset forms an author is told of rather than left to a gap (rulings
+//! ▸ Eighty-second round 5, 6, 8 and 9; leaf `9qubaH`): a map option
+//! written twice (D-MEMBER-TWICE), a map that is both `ram` and `edits`,
+//! a `cell` other than 8 or 16, an `edits` count past a `u16` and a map of
+//! no cells (D-MAP-OPTION), a legend spawn entry naming no tile kind
+//! (D-LEGEND-NO-TILE), an animation with no `every` (D-ANIM-NO-EVERY), and
+//! an animation whose cycle passes the 2-byte counter (D-COUNT-RANGE at its
+//! `every`). Each is read from the CST, as the walk read its checks, and
+//! kept whatever else the program reports (moved_checks.rs). asset_maps.rs
+//! and asset_data.rs ask the same functions here, so a refused map or
+//! sprite has no data and no gap.
+
+use ldh_diag::{Code, Diagnostic};
+use ldh_syntax::ast::{ItemKind, Node};
+use ldh_syntax::{NodeKind, Parse, Token, TokenKind};
+
+use super::Elab;
+
+/// The longest cycle the runtime's 2-byte animation counter holds (09 ▸
+/// Animations; question 438).
+pub(super) const MAX_CYCLE: u32 = 65_535;
+
+/// The largest `every` an animation of `frames` frames takes, so that its
+/// cycle, `every` × frames, fits [`MAX_CYCLE`].
+pub(super) fn max_every(frames: usize) -> u32 {
+    MAX_CYCLE / u32::try_from(frames.max(1)).unwrap_or(u32::MAX)
+}
+
+/// An animation's `every` count token, if written.
+pub(super) fn every_token(def: Node<'_>) -> Option<Token> {
+    let source = def.source;
+    def.tokens()
+        .skip_while(|t| !(t.kind == TokenKind::Ident && t.text(source) == "every"))
+        .nth(1)
+}
+
+/// An animation's frame names, as written.
+pub(super) fn frame_names(def: Node<'_>) -> Vec<&str> {
+    let source = def.source;
+    def.tokens()
+        .skip_while(|t| t.kind != TokenKind::LBrack)
+        .take_while(|t| t.kind != TokenKind::RBrack)
+        .filter(|t| t.kind == TokenKind::Ident)
+        .map(|t| t.text(source))
+        .collect()
+}
+
+/// An animation's rate: its `every` count where that is from 1 to the
+/// largest its frames allow; None where it is refused (unwritten, or out
+/// of range).
+pub(super) fn rate(def: Node<'_>) -> Option<u16> {
+    let t = every_token(def)?;
+    let v = crate::expr::parse_int(t.text(def.source))?;
+    let max = i64::from(max_every(frame_names(def).len()));
+    (1..=max)
+        .contains(&v)
+        .then(|| u16::try_from(v).ok())
+        .flatten()
+}
+
+/// One map refusal: its code, the token it stands at, and its holes.
+pub(super) struct MapFault {
+    pub code: Code,
+    pub at: Token,
+    pub args: Vec<(&'static str, String)>,
+}
+
+/// Map `node`'s refused options and shape, in source order: each option
+/// written twice, `cell` other than 8 or 16, `edits` past a `u16`, both
+/// `ram` and `edits`, and a text of no cells.
+pub(super) fn map_faults(node: Node<'_>, name: &str) -> Vec<MapFault> {
+    let source = node.source;
+    let mut out = Vec::new();
+    let mut seen: Vec<&str> = Vec::new();
+    let (mut ram, mut edits) = (None, None);
+    for opt in node.children().filter(|c| c.kind() == NodeKind::MapOpt) {
+        let Some(word) = opt.words().next() else {
+            continue;
+        };
+        if seen.contains(&word.text) {
+            out.push(MapFault {
+                code: Code::MemberTwice,
+                at: word.token,
+                args: vec![
+                    ("member", word.text.to_owned()),
+                    ("owner", format!("map {name}")),
+                ],
+            });
+            continue;
+        }
+        seen.push(word.text);
+        let int = opt.tokens().find(|t| t.kind == TokenKind::Int);
+        let value = int.and_then(|t| crate::expr::parse_int(t.text(source)));
+        let count = int.map_or("", |t| t.text(source));
+        match word.text {
+            "cell" if !matches!(value, Some(8 | 16)) => out.push(MapFault {
+                code: Code::MapOption,
+                at: int.unwrap_or(word.token),
+                args: vec![
+                    (
+                        "problem",
+                        format!("is cell {count}, and a map's cells are 8 or 16 pixels"),
+                    ),
+                    ("fix", "write cell 8 or cell 16".to_owned()),
+                ],
+            }),
+            "edits" if value.and_then(|v| u16::try_from(v).ok()).is_none() => {
+                out.push(MapFault {
+                    code: Code::MapOption,
+                    at: int.unwrap_or(word.token),
+                    args: vec![
+                        (
+                            "problem",
+                            format!("logs edits {count}, past the 65535 a map can log"),
+                        ),
+                        ("fix", "write an edits count up to 65535, or ram".to_owned()),
+                    ],
+                });
+            }
+            "edits" => edits = Some((word.token, count)),
+            "ram" => ram = Some(word.token),
+            _ => {}
+        }
+    }
+    if let (Some(r), Some((e, n))) = (ram, edits) {
+        out.push(MapFault {
+            code: Code::MapOption,
+            at: if r.start > e.start { r } else { e },
+            args: vec![
+                ("problem", format!("declares both ram and edits {n}")),
+                (
+                    "fix",
+                    format!(
+                        "keep one: ram keeps every cell in RAM, edits {n} logs up to {n} changes to a ROM map"
+                    ),
+                ),
+            ],
+        });
+    }
+    if let Some(raw) = node.tokens().find(|t| t.kind == TokenKind::RawString)
+        && no_cells(raw.text(source))
+    {
+        out.push(MapFault {
+            code: Code::MapOption,
+            at: raw,
+            args: vec![
+                ("problem", "has no cells".to_owned()),
+                (
+                    "fix",
+                    "write at least one row of cells between its \"\"\" lines".to_owned(),
+                ),
+            ],
+        });
+    }
+    out
+}
+
+/// Whether a map's text holds no cell (09 ▸ Map gives such a map no
+/// meaning).
+pub(super) fn no_cells(raw: &str) -> bool {
+    let lines = super::asset_maps::grid_lines(raw);
+    lines.first().is_none_or(|l| l.is_empty())
+}
+
+/// Whether legend entry `e` spawns with no tile kind before its `spawn`
+/// (`'@': spawn Hero`), which D-LEGEND-NO-TILE refuses. A named point is
+/// not: 02's grammar gives it no place for a kind.
+pub(super) fn spawn_without_tile(e: Node<'_>) -> bool {
+    e.words().next().is_some_and(|w| w.text == "spawn")
+}
+
+impl Elab<'_, '_> {
+    /// Reports every refusal [`map_faults`], [`spawn_without_tile`] and
+    /// the sprites' animations find, in every file.
+    pub(super) fn asset_refusals(&mut self) {
+        let files = self.files;
+        for parse in files {
+            for item in parse.file().items() {
+                if self.decls.syms.refused(&item) {
+                    continue;
+                }
+                let node = Node::new(item.syntax(), item.source_text());
+                let name = item.name().map_or("", |n| n.text);
+                match item.kind {
+                    ItemKind::Map => self.map_refusals(parse, node, name),
+                    ItemKind::Sprite => self.anim_refusals(parse, node, name),
+                    _ => {}
+                }
+            }
+        }
+        self.label.clear();
+    }
+
+    fn map_refusals(&mut self, parse: &Parse, node: Node<'_>, name: &str) {
+        let mut diags = Vec::new();
+        for f in map_faults(node, name) {
+            let mut args: Vec<(&str, &str)> = Vec::new();
+            if f.code == Code::MapOption {
+                args.push(("map", name));
+            }
+            args.extend(f.args.iter().map(|(k, v)| (*k, v.as_str())));
+            diags.push(catalog(parse, f.code, f.at, &args));
+        }
+        let entries: Vec<Node<'_>> = node
+            .node
+            .descendants()
+            .into_iter()
+            .filter(|d| d.kind == NodeKind::LegendEntry)
+            .map(|d| Node::new(d, node.source))
+            .collect();
+        for e in entries.iter().copied().filter(|e| spawn_without_tile(*e)) {
+            let Some(at) = e.tokens().find(|t| t.kind == TokenKind::Char) else {
+                continue;
+            };
+            let Some(colon) = e.tokens().find(|t| t.kind == TokenKind::Colon) else {
+                continue;
+            };
+            let ch = at.text(node.source);
+            let rest = node.source[colon.end()..e.range().1].trim();
+            let kind = self.remedy_kind(&entries, name);
+            let entry = format!("{ch}: {kind} {rest}");
+            diags.push(catalog(
+                parse,
+                Code::LegendNoTile,
+                at,
+                &[("ch", ch), ("map", name), ("entry", &entry)],
+            ));
+        }
+        self.label = format!("map {name}");
+        self.report_moved(diags);
+    }
+
+    /// The tile kind D-LEGEND-NO-TILE's remedy offers: the first the
+    /// legend names, else the map's tileset's first, else a placeholder.
+    fn remedy_kind(&self, entries: &[Node<'_>], map: &str) -> String {
+        let named = entries.iter().find_map(|e| {
+            let w = e.words().next()?;
+            (!matches!(w.text, "spawn" | "point")).then_some(w.text)
+        });
+        let set = || {
+            let set = self.decls.map_sets.get(map)?;
+            self.decls.members.get(set)?.first().copied()
+        };
+        named.or_else(set).unwrap_or("KIND").to_owned()
+    }
+
+    fn anim_refusals(&mut self, parse: &Parse, node: Node<'_>, name: &str) {
+        let Some(defs) = node.child(NodeKind::Anims) else {
+            return;
+        };
+        let source = node.source;
+        let mut diags = Vec::new();
+        for def in defs.children().filter(|c| c.kind() == NodeKind::AnimDef) {
+            let Some(anim) = def.words().next() else {
+                continue;
+            };
+            let frames = frame_names(def);
+            let Some(every) = every_token(def) else {
+                diags.push(catalog(
+                    parse,
+                    Code::AnimNoEvery,
+                    anim.token,
+                    &[
+                        ("anim", anim.text),
+                        ("sprite", name),
+                        ("frames", &frames.join(", ")),
+                    ],
+                ));
+                continue;
+            };
+            if rate(def).is_some() || every.kind != TokenKind::Int {
+                continue;
+            }
+            let max = max_every(frames.len()).to_string();
+            let d = catalog(
+                parse,
+                Code::CountRange,
+                every,
+                &[
+                    ("form", "every"),
+                    ("value", every.text(source)),
+                    ("min", "1"),
+                    ("max", &max),
+                ],
+            )
+            .with_remedy(format!(
+                "write a count from 1 to {max}: {}'s {} of every N ticks are one cycle, which the animation counter holds up to {MAX_CYCLE} ticks",
+                anim.text,
+                match frames.len() {
+                    1 => "1 frame".to_owned(),
+                    n => format!("{n} frames"),
+                }
+            ));
+            diags.push(d);
+        }
+        self.label = format!("sprite {name}");
+        self.report_moved(diags);
+    }
+}
+
+/// `code` at token `at` of `parse`, with 08's first wording.
+fn catalog(parse: &Parse, code: Code, at: Token, args: &[(&str, &str)]) -> Diagnostic {
+    Diagnostic::from_catalog(code, parse.span(at.start, at.end()), args)
+        .expect("08's template, filled with its holes")
+}

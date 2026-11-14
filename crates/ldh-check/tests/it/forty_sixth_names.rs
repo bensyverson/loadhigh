@@ -243,7 +243,7 @@ fn a_palette_color_named_like_a_declaration_is_still_no_color() {
 
 // ---- question 193: a frame list's length, .len and an array's members -------
 
-const ARRAYS: &str = "sprite hero 8x8 (stand, walk1, jump) {\n  walk: [walk1, stand]\n}\nvar xs: u8[4] = [0, 0, 0, 0]\nvar big: u8[300]\nvar k: u8 = 0\nvar f: u8 = 0\n";
+const ARRAYS: &str = "sprite hero 8x8 (stand, walk1, jump) {\n  walk: [walk1, stand] every 8\n}\nvar xs: u8[4] = [0, 0, 0, 0]\nvar big: u8[300]\nvar k: u8 = 0\nvar f: u8 = 0\n";
 
 #[test]
 fn a_constant_index_past_a_sprites_frames_is_literal_range() {

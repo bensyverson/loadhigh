@@ -675,6 +675,19 @@ catalog! {
         "sram: {value} is no size a {target} cartridge offers",
         "write one of {sizes}, a byte count",
         [("value", "8000"), ("target", "dmg"), ("sizes", "8192, 32768")];
+    MapOption = "D-MAP-OPTION", Never,
+        "map {map} {problem}",
+        "{fix}",
+        [("map", "level"), ("problem", "declares both ram and edits 64"),
+         ("fix", "keep one: ram keeps every cell in RAM, edits 64 logs up to 64 changes to a ROM map")];
+    LegendNoTile = "D-LEGEND-NO-TILE", Never,
+        "legend entry {ch} of map {map} names no tile kind, so no part says what its cells show",
+        "name the tile under it: {entry}",
+        [("ch", "'@'"), ("map", "room1"), ("entry", "'@': floor spawn Hero")];
+    AnimNoEvery = "D-ANIM-NO-EVERY", Never,
+        "animation {anim} of sprite {sprite} has no every, and an animation has no default rate",
+        "write the ticks each frame shows: {anim}: [{frames}] every 8",
+        [("anim", "run"), ("sprite", "hero"), ("frames", "run1, run2")];
     CheckerGap = "D-CHECKER-GAP", Never,
         "the checker cannot type this yet: {what}",
         "write it another way for now: this is a gap in ldh check, not a rule of the language",

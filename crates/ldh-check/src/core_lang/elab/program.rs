@@ -59,6 +59,7 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, today: Today<'_>
     elab.killable = today.effects.killable.clone();
     elab.per_file_symbols();
     elab.map_tiles_options();
+    elab.asset_refusals();
     elab.type_untyped_globals(&core);
     elab.note_failed_globals(&core);
     elab.number_events();

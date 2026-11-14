@@ -52,9 +52,15 @@ const SETTILE_EDITS: &str = "a `settile` on an `edits` map (its edit log)";
 /// `double` lane (04 §7 ▸ A back buffer), which queue.rs does not build.
 const SETTILE_DOUBLE: &str = "a `settile` on a `double` map (the `double` lane)";
 
-/// The stop for a cell whose legend entry names no tile kind.
+/// The stop for a cell whose legend entry names no tile kind: a named
+/// point (`'p': point Start`), whose grammar has no place for one; a spawn
+/// entry with none is D-LEGEND-NO-TILE (rulings ▸ Eighty-second round 5).
 fn no_kind(at: &str) -> Fault {
-    Unsupported::new("a map cell with no tile kind (question 434)", at).into()
+    Unsupported::new(
+        "a named point's map cell, which has no tile kind (question 434)",
+        at,
+    )
+    .into()
 }
 
 impl<'a> Exec<'_, 'a> {
@@ -303,11 +309,11 @@ pub fn anim_step<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
         };
         let Some(anim) = anims.get(ix) else { continue };
         let at = def.name;
-        let every = anim
-            .every
-            .ok_or_else(|| Unsupported::new("an animation with no rate (question 435)", at))?;
-        // A cycle may pass 65,536 ticks (`every` is a u16, and so may be the
-        // frame count), so the count is kept in 32 bits and stepped in 64.
+        let every = anim.every;
+        // The checker holds a cycle to 65,535 ticks and `every` to 1 or more
+        // (D-COUNT-RANGE, rulings ▸ Eighty-second round 9), which the
+        // 2-byte counter 09 budgets holds; the count is stepped in 64 bits
+        // all the same.
         let n = (anim.frames.len() as u64).max(1);
         let cycle = u64::from(every) * n;
         let t = (u64::from(actor.state.anim_t) + 1) % cycle;

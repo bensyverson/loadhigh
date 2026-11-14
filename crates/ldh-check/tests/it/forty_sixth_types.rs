@@ -157,7 +157,7 @@ fn a_pair_binders_index_over_a_byte_array_is_its_index() {
 
 // ---- question 190: an actor's anim ------------------------------------------
 
-const HERO: &str = "sprite hero 8x8 (stand, walk1, walk2) {\n  walk: [walk1, walk2]\n  idle: [stand]\n}\nsprite foe 8x8 (blob) {\n  wob: [blob]\n}\nvar g: bool = false\nprotocol Drawn { hp: u8 }\n";
+const HERO: &str = "sprite hero 8x8 (stand, walk1, walk2) {\n  walk: [walk1, walk2] every 8\n  idle: [stand] every 8\n}\nsprite foe 8x8 (blob) {\n  wob: [blob] every 8\n}\nvar g: bool = false\nprotocol Drawn { hp: u8 }\n";
 
 #[test]
 fn an_actors_anim_is_an_animation_of_its_kinds_sprite() {

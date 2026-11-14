@@ -27,12 +27,13 @@ pub enum AssetData {
 }
 
 /// `run: [run1, run2] every 8`: frames by index into the sprite's
-/// members, and the ticks each frame shows; None where `every` is not
-/// written, a rate no part gives (question 435).
+/// members, and the ticks each frame shows (an animation with no `every`
+/// is refused, D-ANIM-NO-EVERY, rulings ▸ Eighty-second round 6; one
+/// whose cycle, `every` × frames, passes 65,535 ticks is D-COUNT-RANGE).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Animation {
     pub frames: Vec<u16>,
-    pub every: Option<u16>,
+    pub every: u16,
 }
 
 /// `solid: [wall, floor]`: a property of
@@ -55,9 +56,9 @@ pub struct MapData {
     pub cell: u8,
     pub storage: MapStorage,
     /// Rows top to bottom, each the same width: a cell's tile kind, by
-    /// index into the tileset's members; None where its legend entry names
-    /// no tile kind (`'@': spawn Hero`), a cell no part gives a tile
-    /// (question 434).
+    /// index into the tileset's members; None for a named point's cell
+    /// (`'p': point Start`), which no part gives a tile (question 434; a
+    /// spawn entry with no kind is D-LEGEND-NO-TILE).
     pub rows: Vec<Vec<Option<u16>>>,
     /// The legend's spawns, in reading order (rows top to bottom, each
     /// left to right): the order the scene start makes them (04 §3 ▸

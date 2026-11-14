@@ -3,11 +3,12 @@
 //! through its legend and `{c*n}` runs (09 ▸ Map), and its legend spawns in
 //! reading order. What the typed AST cannot say is a gap
 //! (program_facts.rs), never a guess: a grid character the legend lacks,
-//! rows of two widths, a malformed run, a map with no cells, a cell size
-//! other than 8 or 16, an `edits` count past a `u16`, an option written
-//! twice, `ram` with `edits`. A name another check refuses (a legend kind
-//! its tileset lacks, D-UNKNOWN-NAME; a character the legend gives twice,
-//! D-MEMBER-TWICE, legend_kinds.rs) leaves the map without data, as does a
+//! rows of two widths, a malformed run. A name or form another check
+//! refuses (a legend kind its tileset lacks, D-UNKNOWN-NAME; a character
+//! the legend gives twice, D-MEMBER-TWICE, legend_kinds.rs; a map option
+//! written twice, `ram` with `edits`, a `cell` other than 8 or 16, an
+//! `edits` count past a `u16`, a map of no cells, a legend spawn naming no
+//! tile kind, asset_checks.rs) leaves the map without data, as does a
 //! map whose tileset is not known, which 03 allows (a bare `map`, Revision
 //! 122): the interpreter stops where it reads such a map. A legend spawn's
 //! arguments are typed with the items (legend_args.rs), which fills them
@@ -67,7 +68,11 @@ fn read_map(
         .get(set)
         .map(Vec::as_slice)
         .unwrap_or_default();
-    let (cell, storage) = options(node, name)?;
+    // D-MEMBER-TWICE's and D-MAP-OPTION's (asset_checks.rs).
+    if !super::asset_checks::map_faults(node, name).is_empty() {
+        return Err(Unread::Skip);
+    }
+    let (cell, storage) = options(node);
     let mut legend: Vec<Entry> = Vec::new();
     for d in item.syntax().descendants() {
         if d.kind != NodeKind::LegendEntry {
@@ -111,10 +116,6 @@ fn read_map(
     if rows.windows(2).any(|w| w[0].len() != w[1].len()) {
         return Err(format!("a map whose rows differ in width: {name}").into());
     }
-    // 09 ▸ Map gives a map of no cells no meaning.
-    if rows.first().is_none_or(Vec::is_empty) {
-        return Err(format!("a map with no cells: {name}").into());
-    }
     Ok(MapData {
         tileset,
         cell,
@@ -128,48 +129,33 @@ fn lacks(name: &str) -> String {
     format!("a map cell whose character the legend lacks: {name}")
 }
 
-/// `cell N` (8 when unwritten) and where the cells live. 09 and the typed
-/// AST hold `cell 8` and `cell 16` alone, and an `edits` count in a `u16`;
-/// no part says what an option written twice, or `ram` with `edits`,
-/// means. Each of those is a gap.
-fn options(node: Node<'_>, name: &str) -> Result<(u8, MapStorage), String> {
+/// `cell N` (8 when unwritten) and where the cells live, of a map whose
+/// options asset_checks.rs ▸ map_faults finds none refused: each written
+/// once, `cell` 8 or 16, `edits` in a `u16`, and not both `ram` and
+/// `edits`.
+fn options(node: Node<'_>) -> (u8, MapStorage) {
     let mut cell = 8;
     let (mut ram, mut edits, mut double) = (false, None, false);
-    let mut seen: Vec<&str> = Vec::new();
     for opt in node.children().filter(|c| c.kind() == NodeKind::MapOpt) {
         let word = opt.words().next().map_or("", |w| w.text);
-        if seen.contains(&word) {
-            return Err(format!("a map option written twice: {word} of {name}"));
-        }
-        seen.push(word);
         let int = opt
             .tokens()
             .find(|t| t.kind == TokenKind::Int)
             .and_then(|t| crate::expr::parse_int(t.text(node.source)));
         match word {
-            "cell" => {
-                cell = match int {
-                    Some(8) => 8,
-                    Some(16) => 16,
-                    _ => return Err(format!("a map cell size other than 8 or 16: {name}")),
-                }
-            }
+            "cell" => cell = if int == Some(16) { 16 } else { 8 },
             "ram" => ram = true,
             "double" => double = true,
-            "edits" => {
-                let n = int.and_then(|v| u16::try_from(v).ok());
-                edits = Some(n.ok_or_else(|| format!("an edits count past a u16: {name}"))?);
-            }
+            "edits" => edits = int.and_then(|v| u16::try_from(v).ok()),
             _ => {}
         }
     }
     let cells = match (ram, edits) {
-        (true, Some(_)) => return Err(format!("a map both ram and edits: {name}")),
-        (false, Some(n)) => MapCells::Edits(n),
+        (_, Some(n)) => MapCells::Edits(n),
         (true, None) => MapCells::Ram,
         (false, None) => MapCells::Rom,
     };
-    Ok((cell, MapStorage { cells, double }))
+    (cell, MapStorage { cells, double })
 }
 
 /// `'w': empty spawn Walker in walkers`, read; a spawn's arguments are
@@ -190,6 +176,10 @@ fn entry<'a>(
             "a legend character the elaborator cannot read: {map}"
         ))
     })?;
+    // D-LEGEND-NO-TILE's (asset_checks.rs).
+    if super::asset_checks::spawn_without_tile(e) {
+        return Err(Unread::Skip);
+    }
     let words: Vec<&str> = e.words().map(|w| w.text).collect();
     let mut i = 0;
     let mut kind = None;

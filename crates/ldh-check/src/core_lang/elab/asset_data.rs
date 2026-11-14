@@ -7,8 +7,8 @@
 //! frame the sprite lacks) leaves the asset without data.
 
 use ldh_ir::ast::{Animation, AssetData, FieldIx, TileProp};
+use ldh_syntax::NodeKind;
 use ldh_syntax::ast::Node;
-use ldh_syntax::{NodeKind, TokenKind};
 
 use super::Decls;
 
@@ -26,7 +26,6 @@ pub(super) fn sprite(
     let Some(defs) = node.child(NodeKind::Anims) else {
         return Ok(AssetData::Sprite { anims: Vec::new() });
     };
-    let source = node.source;
     for def in defs.children().filter(|c| c.kind() == NodeKind::AnimDef) {
         let Some(anim) = def.words().next() else {
             continue;
@@ -35,13 +34,7 @@ pub(super) fn sprite(
             continue;
         };
         let mut frames = Vec::new();
-        for t in def
-            .tokens()
-            .skip_while(|t| t.kind != TokenKind::LBrack)
-            .take_while(|t| t.kind != TokenKind::RBrack)
-            .filter(|t| t.kind == TokenKind::Ident)
-        {
-            let f = t.text(source);
+        for f in super::asset_checks::frame_names(def) {
             // D-UNKNOWN-FRAME's (looks.rs ▸ anim_frames).
             let Some(i) = frames_of
                 .and_then(|fs| fs.iter().position(|x| *x == f))
@@ -51,24 +44,9 @@ pub(super) fn sprite(
             };
             frames.push(i);
         }
-        // `every` is optional in the grammar, and no part gives an unwritten
-        // rate (question 435); a written one is a positive `u16`.
-        let every = match def.has_word("every") {
-            false => None,
-            true => Some(
-                def.tokens()
-                    .skip_while(|t| !(t.kind == TokenKind::Ident && t.text(source) == "every"))
-                    .find(|t| t.kind == TokenKind::Int)
-                    .and_then(|t| crate::expr::parse_int(t.text(source)))
-                    .and_then(|v| u16::try_from(v).ok())
-                    .filter(|v| *v > 0)
-                    .ok_or_else(|| {
-                        format!(
-                            "an animation rate that is no positive u16: {name}.{}",
-                            anim.text
-                        )
-                    })?,
-            ),
+        // D-ANIM-NO-EVERY's and D-COUNT-RANGE's (asset_checks.rs).
+        let Some(every) = super::asset_checks::rate(def) else {
+            return Ok(AssetData::None);
         };
         if anims[ix].is_none() {
             anims[ix] = Some(Animation { frames, every });

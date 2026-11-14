@@ -161,7 +161,7 @@ table foe_kinds: Stats (hp, atk, def) {       // ROM table; rows by name or inde
   SLIME: 12 5 2
   BAT:    9 6 1
 }
-map room1 cell 16 ram legend { '#': wall, '.': floor, '@': spawn Hero } """
+map room1 cell 16 ram legend { '#': wall, '.': floor, '@': floor spawn Hero } """
 #{#*18}#
 #........@.........#
 """
@@ -220,7 +220,7 @@ scene Boss allow tear {
 
 ```ldh
 sprite boss 32x32 from "assets/sprites/boss.png" dmg "assets/sprites/boss_dmg.png" (idle, hit)
-map level2 cell 8 bank world2 edits 64 legend { '#': wall, 'w': spawn Walker in walkers } """
+map level2 cell 8 bank world2 edits 64 legend { '#': wall, 'w': floor spawn Walker in walkers } """
 {#*32}
 """
 
