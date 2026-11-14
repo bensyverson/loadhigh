@@ -942,3 +942,20 @@ Ben asked whether the checker would be much simpler with no implicit typing. Mea
 Ruled now rather than parked, because it collapses the hardest remainder of leaf `n3OK3g` (D-ANNOTATION-NEEDED and W-WIDENED-LOCAL were the worst differences between the walk and the elaborator) and the cost of annotating grows with every program written meanwhile. Order: a survey of the sites that need annotations, then item 2, then item 1, then `n3OK3g`'s remainder. The integrator recommended all three; Ben agreed.
 4. **An event's payload is declared by a top-level `event` item, `event struck(dmg: u8, at: v2)`, written like a `fn` signature** (2026-11-14, after the survey, `scripts/strict_types_survey.py`, found the language had no way to declare one: every one of the 25 events carrying values was inferred). `emit hit(3, pos)` is checked against it as a call is (count, types, literals fitted); a handler's binders, `on hit(d, p)`, take the declared types; an `emit` with a payload of an undeclared event is refused, its remedy the declaration. A payload-free event (`emit go`) may stay undeclared. `event` becomes a reserved word (no program uses it as a name). Options weighed: typed handler parameters (each handler repeats the types, and an event with no handler has nowhere to declare them) and a record as the payload (wordy for one or two values). The integrator recommended the `event` item; Ben agreed.
 5. **`press`, `release` and `hit` are the system's events, so no program event takes those names.** After `on` they always mean the built-in button and collision handlers (`on press a`, `on hit Walker as w`), so an event named `hit` could be emitted but never handled (`on hit { … }` fails to parse; found by leaf `MKs7o6`). An `event` declaration or an `emit` naming one of the three is D-RESERVED-NAME, its remedy to name the event something else; the three stay usable as ordinary names (`var hit: u8`), and are not added to the reserved words. Item 4's example is written `event struck(dmg: u8, at: v2)`. Options weighed: reserving the three everywhere (breaks programs that use them as names) and leaving the trap. The integrator recommended this; Ben agreed ("those words are basically a special form of system-emitted event").
+
+## Eighty-second round: questions 429 and 431 to 439 (2026-11-14, forty-second session)
+
+The integrator put each open question to Ben in one line with its recommendation (project/design/11-open-questions.md has each in full); Ben took every recommendation.
+
+1. **429:** a second named `suspend` by another trail waits for the first, as two `suspend others` do (as built).
+2. **431:** a pool parameter may be subscripted, `xs[i]` typed `K?` as `xs.first` is (as built; 03 lists it).
+3. **432:** of the forms only D-CHECKER-GAP refuses, the wrong programs get real diagnostics (a pool slot assigned whole, a range as a value, `&` to a non-`inout` parameter, `back` outside a menu), and the right ones are typed (an `asm proc` call, unembedded std modules, the elaborator's leftover gaps).
+4. **433:** a pool subscript past the pool's capacity is a debug check (as built).
+5. **434:** a legend entry that names no tile kind is refused unless the map says what fills the cell.
+6. **435:** an animation written with no `every` is refused.
+7. **436:** the platformer traces are frozen again to follow the Twelfth round 18's animation counter.
+8. **437:** a map option written twice is D-MEMBER-TWICE; an empty map, `ram` with `edits`, a cell size no target draws and an `edits` count past a `u16` get a new code in place of the gap.
+9. **438:** an animation cycle longer than 65,535 ticks is refused at the declaration.
+10. **439:** a tuple pattern on a `u8`, `for` over a `bool` and a value returned from a callable with no result are D-TYPE-MISMATCH with a place wording of their own; a payload pattern on an enum member or of the wrong count is D-ARG-COUNT worded for patterns; `if let B` of a single kind is D-NEVER-NONE with the remedy "test `B.alive`".
+
+Leaves: `euBf3Q` (3, and 2's line in 03), `9qubaH` (5, 6, 8, 9), `u6V1iY` (7), `m8SnsW` (10).
