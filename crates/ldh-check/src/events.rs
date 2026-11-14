@@ -2,7 +2,7 @@
 //! declared. Each binder of `on Event(a, b)` takes the type of the matching
 //! argument of the event's `emit`s, wherever they are, so the `emit`s are
 //! read first (event_types.rs); `emit`s of one name that disagree in count
-//! or type are D-EMIT-MISMATCH at the later one.
+//! or type are the elaborator's D-EMIT-MISMATCH at the later one.
 
 use std::collections::HashMap;
 
@@ -13,7 +13,7 @@ use ldh_syntax::{NodeKind, Parse};
 use crate::check::{Checker, Output};
 use crate::symbols::Symbols;
 use crate::ty::Ty;
-use crate::write::{fixed_num, holds_fixed, holds_int};
+use crate::write::fixed_num;
 
 /// One value an `emit` passes. A literal constrains nothing (04 ▸ Events)
 /// but must fit the typed values' type, so it keeps its value.
@@ -45,10 +45,6 @@ impl Value {
             _ => None,
         }
     }
-
-    fn literal(&self) -> bool {
-        !matches!(self, Value::Typed(_))
-    }
 }
 
 /// One `emit` as the pass before the walk records it (event_types.rs):
@@ -58,98 +54,6 @@ pub(crate) struct RawEmit {
     pub offset: usize,
     pub event: String,
     pub values: Vec<Value>,
-}
-
-/// What the `emit`s of one event passed so far: the first's count and line,
-/// and what each value has been.
-#[derive(Debug, Clone)]
-pub(crate) struct EmitSig {
-    count: usize,
-    line: u32,
-    values: Vec<Slot>,
-}
-
-/// One value of an event's `emit`s. A literal constrains nothing (04 ▸
-/// Events), so the value's type is the first typed one's, wherever the
-/// literals fall and whatever that `emit`'s other values do; until one
-/// comes, the literals wait, to be held to it then.
-#[derive(Debug, Clone, Default)]
-struct Slot {
-    /// The first typed value's type and line.
-    typed: Option<(Ty, u32)>,
-    /// Of the literals passed before it, only those a type could refuse
-    /// first, each with its line, so many `emit`s cost no more than five:
-    /// the least integer and the greatest, the first fixed-point one (no
-    /// integer type holds it), and the least fixed-point one and the
-    /// greatest (an `fx` or a `px` may not).
-    least: Option<(i64, u32)>,
-    greatest: Option<(i64, u32)>,
-    fixed: Option<u32>,
-    fixed_least: Option<(i64, u32)>,
-    fixed_greatest: Option<(i64, u32)>,
-}
-
-/// Keeps `(v, line)` in `slot` if it is less than what it holds (`less`),
-/// or if it holds nothing.
-fn keep(slot: &mut Option<(i64, u32)>, v: i64, line: u32, less: bool) {
-    if slot.is_none_or(|(x, _)| if less { v < x } else { v > x }) {
-        *slot = Some((v, line));
-    }
-}
-
-impl Slot {
-    /// Records the first `emit`'s value `v`, passed at `line`.
-    fn pass(&mut self, v: &Value, line: u32) {
-        if v.literal() {
-            self.wait(v, line);
-        } else if let Some(t) = v.typed() {
-            self.typed = Some((t.clone(), line));
-        }
-    }
-
-    /// Records literal `v`, passed at `line`, before any typed value.
-    fn wait(&mut self, v: &Value, line: u32) {
-        match *v {
-            Value::Int(n) => {
-                keep(&mut self.least, n, line, true);
-                keep(&mut self.greatest, n, line, false);
-            }
-            Value::Fixed(n) => {
-                self.fixed.get_or_insert(line);
-                if let Some(n) = n {
-                    keep(&mut self.fixed_least, n, line, true);
-                    keep(&mut self.fixed_greatest, n, line, false);
-                }
-            }
-            Value::Typed(_) => {}
-        }
-    }
-
-    /// The literals that waited, in the order they were passed.
-    fn waited(&self) -> Vec<(Value, u32)> {
-        let ints = [self.least, self.greatest].into_iter().flatten();
-        let mut all: Vec<(Value, u32)> = ints.map(|(v, line)| (Value::Int(v), line)).collect();
-        all.extend(self.fixed.map(|line| (Value::Fixed(None), line)));
-        let fixed = [self.fixed_least, self.fixed_greatest]
-            .into_iter()
-            .flatten();
-        all.extend(fixed.map(|(v, line)| (Value::Fixed(Some(v)), line)));
-        all.sort_by_key(|(_, line)| *line);
-        all
-    }
-}
-
-/// Why an `emit` disagrees with the earlier `emit`s of its event.
-pub(crate) enum Refusal {
-    /// It passes `count` values where the first passed `first`, at `line`.
-    Count {
-        count: usize,
-        first: usize,
-        line: u32,
-    },
-    /// A value of another type than an earlier emit passed there (the
-    /// elaborator's D-EMIT-MISMATCH).
-    Value,
 }
 
 /// The walk's empty output, holding each event's binder types. Built here,
@@ -301,7 +205,7 @@ impl<'a> Checker<'a, '_> {
                 _ => Value::Typed(Ty::Unknown),
             })
             .collect();
-        let (start, end) = (event.token.start, event.token.end());
+        let start = event.token.start;
         if let Some(raw) = self.out.raw_emits.as_mut() {
             let event = event.text.to_owned();
             raw.push(RawEmit {
@@ -311,118 +215,10 @@ impl<'a> Checker<'a, '_> {
             });
             return;
         }
+        // Another count or a value of another type than the event's
+        // earliest `emit` in source order (04:30) passed is the elaborator's
+        // D-EMIT-MISMATCH (this walk visits an owner's handlers first).
         self.pool_emitted(event.text, &args, &vals);
         self.untyped_pairs_emitted(event.text, &args);
-        let line = self.parse.span(start, end).line;
-        let mut sig = self.out.emits.remove(event.text);
-        let refusal = self.admit(&mut sig, &vals, line);
-        if let Some(sig) = sig {
-            self.out.emits.insert(event.text.to_owned(), sig);
-        }
-        match refusal {
-            Some(Refusal::Count { count, first, line }) => {
-                let (count, first, at) = (values(count), values(first), line.to_string());
-                let args = [
-                    ("event", event.text),
-                    ("count", count.as_str()),
-                    ("line", &at),
-                    ("first", &first),
-                ];
-                self.report(Code::EmitMismatch, start, end, &args);
-            }
-            // A value of another type: the elaborator's D-EMIT-MISMATCH.
-            Some(Refusal::Value) | None => {}
-        }
-    }
-
-    /// Holds an `emit`'s values `vals`, passed at `line`, to what the
-    /// earlier `emit`s of its event passed (`sig`, None before the first)
-    /// and records them there: the refusal at the first value that
-    /// disagrees. Each value is recorded on its own, whatever the others
-    /// do, so a value the earlier `emit`s left untyped takes this one's
-    /// type though another value is refused (review rv17 F2); an `emit` of
-    /// another count records nothing. This is the rule event_types.rs types
-    /// the binders by, so a binder's type is what D-EMIT-MISMATCH names.
-    fn admit(&self, sig: &mut Option<EmitSig>, vals: &[Value], line: u32) -> Option<Refusal> {
-        let Some(sig) = sig else {
-            let mut slots = vec![Slot::default(); vals.len()];
-            for (slot, v) in slots.iter_mut().zip(vals) {
-                slot.pass(v, line);
-            }
-            *sig = Some(EmitSig {
-                count: vals.len(),
-                line,
-                values: slots,
-            });
-            return None;
-        };
-        if sig.count != vals.len() {
-            return Some(Refusal::Count {
-                count: vals.len(),
-                first: sig.count,
-                line: sig.line,
-            });
-        }
-        let mut first = None;
-        for (i, v) in vals.iter().enumerate() {
-            let slot = &mut sig.values[i];
-            let refusal = match (&slot.typed, v.typed()) {
-                // A literal agrees with the type it fits; two typed values,
-                // only with the same type (04 Revision 38).
-                (Some((want, _)), _) if v.literal() && !self.fits(v, want) => Some(Refusal::Value),
-                (Some((want, _)), Some(t)) if !self.same(want, t) => Some(Refusal::Value),
-                (Some(_), _) => None,
-                (None, _) if v.literal() => {
-                    slot.wait(v, line);
-                    None
-                }
-                // The first typed value types the position though a
-                // literal before it does not fit, which is refused here,
-                // at the later `emit`.
-                (None, Some(t)) => {
-                    let mut waited = slot.waited().into_iter();
-                    let bad = waited.find(|(l, _)| !self.fits(l, t));
-                    slot.typed = Some((t.clone(), line));
-                    bad.map(|_| Refusal::Value)
-                }
-                (None, None) => None,
-            };
-            first = first.or(refusal);
-        }
-        first
-    }
-
-    /// Whether literal `lit` is a value of type `t`: within a number
-    /// type's range as a write to it is held (write.rs), or, for any other
-    /// type, a value it takes.
-    fn fits(&self, lit: &Value, t: &Ty) -> bool {
-        match (lit, t) {
-            (Value::Int(v), t) => {
-                holds_int(t, *v).unwrap_or_else(|| self.mismatch(t, &Ty::IntLit(*v)).is_none())
-            }
-            (Value::Fixed(_), Ty::Int(_)) => false,
-            (Value::Fixed(n), Ty::Fx | Ty::Px) => n.and_then(|n| holds_fixed(t, n)).unwrap_or(true),
-            (Value::Fixed(_), t) => self.mismatch(t, &Ty::FixedLit).is_none(),
-            (Value::Typed(_), _) => true,
-        }
-    }
-
-    /// Whether two typed values agree: the same type, where a part the
-    /// checker does not know agrees with anything. Two numeric types
-    /// differ though one converts to the other, as do arrays, rings and
-    /// optionals of them (review rv17 F7), compared element by element
-    /// before the rest of the type is.
-    fn same(&self, a: &Ty, b: &Ty) -> bool {
-        let numeric = |t: &Ty| matches!(t, Ty::Int(_) | Ty::Fx | Ty::Px);
-        if numeric(a) && numeric(b) {
-            return a == b;
-        }
-        let elements = match (a, b) {
-            (Ty::Array(x, _), Ty::Array(y, _))
-            | (Ty::Ring(x, _), Ty::Ring(y, _))
-            | (Ty::Optional(x), Ty::Optional(y)) => self.same(x, y),
-            _ => true,
-        };
-        elements && self.mismatch(a, b).is_none()
     }
 }

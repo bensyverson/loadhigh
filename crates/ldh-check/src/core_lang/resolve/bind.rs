@@ -161,7 +161,15 @@ impl<'a> Resolver<'a, '_> {
     /// rest of a qualified pattern is pattern_rules.rs's). Kept whatever
     /// else is reported, as the walk's was.
     fn undeclared_qualifier(&mut self, q: Ident<'a>) {
-        if self.syms.def(q.text).is_some() || !self.unknown_at.insert(q.span.start) {
+        if self.syms.def(q.text).is_none() {
+            self.unknown_kept(q);
+        }
+    }
+
+    /// D-UNKNOWN-NAME at `q`, a name no check of the walk reports, so kept
+    /// whatever else is reported (owners.rs ▸ merge); once per position.
+    pub(super) fn unknown_kept(&mut self, q: Ident<'a>) {
+        if !self.unknown_at.insert(q.span.start) {
             return;
         }
         let d = self.unknown_diagnostic(q.text, q.span);

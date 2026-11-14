@@ -298,20 +298,16 @@ impl<'a> Checker<'a, '_> {
     /// protocol's live conformers, as a program's protocol is (expr.rs ▸
     /// def_value; 03 Revision 107: an imported type is the module's).
     pub fn imported_value(&mut self, name: Name<'a>) -> Ty {
-        self.imported_typed(name, true)
+        self.imported_typed(name)
     }
 
-    /// Imported `name`'s type, as a value with `read`, else as a place
+    /// Imported `name`'s type, as a value or as a place
     /// written (std_members.rs ▸ imported_place).
-    pub fn imported_typed(&mut self, name: Name<'a>, read: bool) -> Ty {
+    pub fn imported_typed(&mut self, name: Name<'a>) -> Ty {
         match self.imported(name) {
-            Some((q, Def::Var | Def::Const)) => {
-                // `nr13` brought from std.hw.gb.reg reads back $FF.
-                if read {
-                    self.write_only_read(q, name.token.start, name.token.end());
-                }
-                self.syms.global(q).cloned().unwrap_or(Ty::Unknown)
-            }
+            // `nr13` brought from std.hw.gb.reg reads back $FF: the
+            // elaborator's D-REGISTER-WRITE-ONLY.
+            Some((q, Def::Var | Def::Const)) => self.syms.global(q).cloned().unwrap_or(Ty::Unknown),
             Some((q, Def::Protocol)) => Ty::Array(Box::new(Ty::Protocol(q.to_owned())), None),
             _ => Ty::Unknown,
         }

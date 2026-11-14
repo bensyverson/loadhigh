@@ -7,12 +7,16 @@
 //! `rand` is D-UNKNOWN-NAME. A pool's `count` and `first` read the pool
 //! (03 ▸ Pool parameters, Revision 143): the runtime keeps them, so a write
 //! to either is D-BUILTIN-READONLY, worded as a write to `ticks` is; a
-//! pool has no other member.
+//! pool has no other member. A record's name, the program's or one a `use`
+//! brings, read as a value is D-TYPE-AS-VALUE too, and a `suspend` of a
+//! name that is no pool or kind D-TYPE-MISMATCH (review rv75a F2).
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_ir::ast::Origin;
 
+use super::super::resolve::Res;
 use super::super::tree::{Ident, Place, PlaceBase, Seg};
+use super::work::Upstream;
 use super::{Elab, Reported, Val};
 use crate::symbols::Def;
 
@@ -31,6 +35,50 @@ impl<'a> Elab<'a, '_> {
         let d = Diagnostic::new(Code::TypeAsValue, self.span(at.file.0, at.span), message)
             .with_remedy(remedy);
         Some(self.report(d))
+    }
+
+    /// D-TYPE-AS-VALUE at `at`, where record `name` stands as a value: a
+    /// report no check of the walk gives, so kept whatever else is
+    /// reported (owners.rs ▸ merge).
+    #[inline(never)]
+    pub(super) fn record_as_value(&mut self, name: &str, at: Origin) -> Reported {
+        let message = format!("{name} is the record {name}, a type, not a value");
+        let d = Diagnostic::new(Code::TypeAsValue, self.span(at.file.0, at.span), message)
+            .with_remedy(format!("construct one, {name}()"));
+        self.report_moved(vec![d]);
+        Reported::issued()
+    }
+
+    /// D-TYPE-MISMATCH at `at`, where `suspend` names `name`, which is no
+    /// pool or kind: found its type, or what it declares. A name nothing
+    /// declares is the resolver's D-UNKNOWN-NAME; a name whose read is
+    /// refused is that refusal's.
+    #[inline(never)]
+    pub(super) fn not_suspendable(&mut self, name: &str, at: Origin) -> Reported {
+        let Some(&res) = self.names.by_origin.get(&at) else {
+            return Reported::upstream(Upstream::Resolver);
+        };
+        let got = match res {
+            Res::Item(d) if let Some(word) = declaration_word(d) => word.to_owned(),
+            _ => {
+                let v = self.name(name, at);
+                match self.typed(v) {
+                    Ok(e) => self.decls.name(&e.ty),
+                    Err(why) => return why,
+                }
+            }
+        };
+        let d = self.catalog(
+            Code::TypeMismatch,
+            at,
+            &[
+                ("want", "a pool or a kind"),
+                ("place", "suspend"),
+                ("got", &got),
+                ("expr", name),
+            ],
+        );
+        self.report(d)
     }
 
     /// `D.m` read as a value, `D` (written at `at.1`) an rng or a raster
@@ -165,4 +213,23 @@ fn no_value_wording(name: &str, def: Def) -> Option<(String, String)> {
         )),
         _ => None,
     }
+}
+
+/// What a declaration that holds no value is, as D-TYPE-MISMATCH's `got`
+/// names it (`found proc (z)`); None for one whose name reads a value.
+fn declaration_word(def: Def) -> Option<&'static str> {
+    Some(match def {
+        Def::Fn => "fn",
+        Def::Proc => "proc",
+        Def::Task => "task",
+        Def::Record => "record",
+        Def::Union => "union",
+        Def::Enum => "enum",
+        Def::Protocol => "protocol",
+        Def::Scene => "scene",
+        Def::Rng => "rng",
+        Def::Raster => "raster",
+        Def::Module => "module",
+        _ => return None,
+    })
 }

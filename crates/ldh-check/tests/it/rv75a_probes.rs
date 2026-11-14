@@ -39,41 +39,77 @@ fn rv75a_f1_chain_through_a_guarded_name_after_a_wait_is_clean() {
     assert_eq!(diags(&src), Vec::<String>::new(), "{src}");
 }
 
-/// Programs with a real user error whose only report is D-CHECKER-GAP
-/// ("refused, though no judge's rule: ..."): the elaborator refuses them
-/// through `elsewhere` (elab/patterns.rs:22), trusting the walk to have
-/// reported, and the walk has not. The gap code is for a program with no
-/// user error (08 Revision 153), and none of these forms is in question
-/// 432's list of what only D-CHECKER-GAP refuses.
+/// Programs with a real user error whose only report was D-CHECKER-GAP
+/// ("refused, though no judge's rule: ..."): the elaborator refused them
+/// through `elsewhere` (elab/patterns.rs), trusting the walk to have
+/// reported, and the walk had not. The gap code is for a program with no
+/// user error (08 Revision 153). These now get the code the integrator
+/// chose for each (leaf `n3OK3g`).
 #[test]
-#[ignore = "rv75a F2: user errors reported only as D-CHECKER-GAP"]
 fn rv75a_f2_user_errors_get_a_real_code() {
     let cases = [
-        // elab/flow.rs:347
+        // elab/patterns.rs ▸ keyword_pattern
+        (
+            "proc p(x: u8) {\n  match x {\n    true => {}\n    _ => {}\n  }\n}\n",
+            "D-TYPE-MISMATCH :3 expected u8 in a match pattern, found bool (true)",
+        ),
+        // elab/patterns.rs ▸ literal_pattern
+        (
+            "proc p(x: u8) {\n  match x {\n    \"hi\" => {}\n    _ => {}\n  }\n}\n",
+            "D-TYPE-MISMATCH :3 expected u8 in a match pattern, found text (\"hi\")",
+        ),
+        // elab/stmt_leaves.rs ▸ suspend_stmt (660e0d05): a name nothing
+        // declares
+        (
+            "scene Main {\n  suspend zork {\n    wait 1\n  }\n}\n",
+            "D-UNKNOWN-NAME :2 zork is not declared",
+        ),
+        // the same: a var
+        (
+            "var q: u8 = 0\nscene Main {\n  suspend q {\n    wait 1\n  }\n}\n",
+            "D-TYPE-MISMATCH :3 expected a pool or a kind in suspend, found u8 (q)",
+        ),
+        // An imported type read as a value, "the name Env"; `play` of one
+        // too, as 660e0d05's `played` takes Def::Imported as a value.
+        (
+            "use std.sound { Env }\nproc p() {\n  let e = Env\n}\n",
+            "D-TYPE-AS-VALUE :3 Env is the record Env, a type, not a value",
+        ),
+        (
+            "use std.sound { Env }\nproc p() {\n  play Env\n}\n",
+            "D-TYPE-AS-VALUE :3 Env is the record Env, a type, not a value",
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (src, want) in cases {
+        let ds = diags(src);
+        if ds != [want] {
+            wrong.push(format!("{src}want {want}\ngot {ds:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
+}
+
+/// The rest of rv75a F2: user errors still reported only as
+/// D-CHECKER-GAP, each waiting on a wording ruling (design part 11 ▸
+/// question 439).
+#[test]
+#[ignore = "rv75a F2, question 439: user errors reported only as D-CHECKER-GAP"]
+fn rv75a_f2_forms_awaiting_question_439() {
+    let cases = [
+        // elab/flow.rs ▸ for over a value that is no array, pool or range
         "var n: u8 = 0\nproc p(b: bool) {\n  for x in b {\n    n = 1\n  }\n}\n",
-        // elab/stmts.rs:490
+        // elab/stmts.rs ▸ a value returned from a proc
         "proc p() {\n  return 3\n}\n",
-        // elab/patterns.rs:87
-        "proc p(x: u8) {\n  match x {\n    true => {}\n    _ => {}\n  }\n}\n",
-        // elab/patterns.rs:100
-        "proc p(x: u8) {\n  match x {\n    \"hi\" => {}\n    _ => {}\n  }\n}\n",
-        // elab/patterns.rs:140
+        // elab/patterns.rs ▸ member_pattern: a payload on an enum member
         "enum Mood { calm, angry }\nproc p(m: Mood) {\n  match m {\n    .calm(x) => {}\n    _ => {}\n  }\n}\n",
-        // elab/patterns.rs:146
+        // elab/patterns.rs ▸ member_pattern: a variant's payload count
         "union A { Hit(n: u8), Miss }\nproc p(a: A) {\n  match a {\n    .Hit(x, y) => {}\n    _ => {}\n  }\n}\n",
-        // elab/patterns.rs:173
+        // elab/patterns.rs ▸ tuple_pattern
         "proc p(m: u8) {\n  match m {\n    (a, b) => {}\n    _ => {}\n  }\n}\n",
-        // elab/let_clause.rs:59
+        // elab/let_clause.rs: a kind's name unwrapped; `K` alone is the
+        // single kind's live actor (03:44), a value, so not D-TYPE-AS-VALUE
         "actor B 8x8 {\n  hp: u8 = 1\n}\nproc p() {\n  if let B {\n  }\n}\n",
-        // elab/stmt_leaves.rs:278 (660e0d05): a name nothing declares
-        "scene Main {\n  suspend zork {\n    wait 1\n  }\n}\n",
-        // elab/stmt_leaves.rs:278: a var
-        "var q: u8 = 0\nscene Main {\n  suspend q {\n    wait 1\n  }\n}\n",
-        // An imported type read as a value, "the name Env" (a local
-        // record there is D-TYPE-MISMATCH, "found record (R)"); `play` of
-        // one too, as 660e0d05's `played` takes Def::Imported as a value.
-        "use std.sound { Env }\nproc p() {\n  let e = Env\n}\n",
-        "use std.sound { Env }\nproc p() {\n  play Env\n}\n",
     ];
     let mut only_gap = Vec::new();
     for src in cases {

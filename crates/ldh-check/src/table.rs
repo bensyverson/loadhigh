@@ -2,9 +2,8 @@
 //! written `.member` is typed by it (rulings ▸ Twenty-ninth round 1, open
 //! question 40), as a construction's label types its argument. A column of
 //! a union with a payload is D-TABLE-PAYLOAD-UNION, since a cell takes no
-//! call (rulings ▸ Fortieth round 13).
+//! call (rulings ▸ Fortieth round 13), and its cells say nothing more.
 
-use ldh_diag::Code;
 use ldh_syntax::ast::{Cell, Expr, Item};
 
 use crate::check::{Checker, Owner};
@@ -24,16 +23,8 @@ impl<'a> Checker<'a, '_> {
                 .flatten()
                 .find(|f| f.name == c.text)
                 .map_or(Ty::Unknown, |f| f.ty.clone());
+            // D-TABLE-PAYLOAD-UNION, the post-pass's (decl_checks.rs).
             let payload = matches!(&ty, Ty::Union(u) if self.union_has_payload(u));
-            if payload {
-                let tytext = ty.to_string();
-                self.report(
-                    Code::TablePayloadUnion,
-                    c.token.start,
-                    c.token.end(),
-                    &[("column", c.text), ("table", name), ("ty", &tytext)],
-                );
-            }
             columns.push(ty);
             refused.push(payload);
         }

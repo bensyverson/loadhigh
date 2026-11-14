@@ -1,8 +1,7 @@
 //! The items: callables, owners (actors and scenes) with their fields and
-//! handlers, tests and top-level bindings, and the item-level rule
-//! D-PROTOCOL-FIELD-MISSING.
+//! handlers, tests and top-level bindings. The checks of declarations
+//! alone are the post-pass's (decl_checks.rs).
 
-use ldh_diag::Code;
 use ldh_syntax::ast::{Handler, Item, ItemKind};
 
 use crate::check::{Checker, Local, LocalKind, Owner};
@@ -28,7 +27,7 @@ impl<'a> Checker<'a, '_> {
             ItemKind::Actor => {
                 self.owner = Owner::Actor(name);
                 self.label = format!("actor {name}");
-                self.conformance(item, name);
+                self.conformance_names(item, name);
                 self.owner_body(item);
             }
             ItemKind::Scene => {
@@ -46,7 +45,6 @@ impl<'a> Checker<'a, '_> {
                 self.owner = Owner::Test(scene_name.map(|w| w.text));
                 self.label = format!("test {name}");
                 self.test_scene(scene_name);
-                self.test_seed_zero(item);
                 for s in item.script() {
                     self.stmt(s);
                 }
@@ -54,31 +52,16 @@ impl<'a> Checker<'a, '_> {
             ItemKind::Record => {
                 self.owner = Owner::Top;
                 self.label = format!("record {name}");
-                let fields: Vec<_> = item.record_fields().filter_map(|f| f.name()).collect();
-                self.names_twice(&fields, &format!("record {name}"));
                 self.record_defaults(item);
             }
             ItemKind::Union => {
                 self.owner = Owner::Top;
                 self.label = format!("union {name}");
-                let variants: Vec<_> = item.variants().iter().filter_map(|v| v.name()).collect();
-                self.names_twice(&variants, &format!("union {name}"));
-                for v in item.variants() {
-                    let fields: Vec<_> = v.fields().filter_map(|f| f.name()).collect();
-                    let variant = v.name().map_or("", |n| n.text);
-                    self.names_twice(&fields, &format!("variant {variant} of union {name}"));
-                }
                 self.member_fields(item);
             }
             ItemKind::Protocol => {
                 self.owner = Owner::Top;
                 self.label = format!("protocol {name}");
-                let fields: Vec<_> = item
-                    .proto_fields()
-                    .iter()
-                    .filter_map(|f| f.name())
-                    .collect();
-                self.names_twice(&fields, &format!("protocol {name}"));
                 self.member_fields(item);
             }
             ItemKind::Table => self.table(item, name),
@@ -93,17 +76,6 @@ impl<'a> Checker<'a, '_> {
                 };
                 self.label = format!("{keyword} {name}");
                 let b = item.binding().expect("a binding");
-                if let Some(n) = b.name()
-                    && self.guards(n.text)
-                {
-                    let decl = format!("{keyword} {}", n.text);
-                    self.report(
-                        Code::ShadowsBuiltin,
-                        n.token.start,
-                        n.token.end(),
-                        &[("decl", &decl), ("name", n.text)],
-                    );
-                }
                 let ty = b.ty().map(|t| self.resolve_type(t));
                 self.top_let = item.kind == ItemKind::Const;
                 let v = self.initializer(keyword, b.name(), ty.as_ref(), b.init());
@@ -112,18 +84,9 @@ impl<'a> Checker<'a, '_> {
                     self.value_into(&ty, &v, init);
                 }
             }
-            ItemKind::Game => {
-                self.owner = Owner::Top;
-                self.label = format!("game {name}");
-                self.game_target(item, name);
-                self.game_sram(item);
-                let fields = crate::check_sources::field_names(item);
-                self.names_twice(&fields, &format!("game {name}"));
-            }
             ItemKind::Sprite => {
                 self.owner = Owner::Top;
                 self.label = format!("sprite {name}");
-                self.part_names(item, name);
                 self.anim_frames(item, name);
             }
             ItemKind::Raster => {
@@ -131,85 +94,9 @@ impl<'a> Checker<'a, '_> {
                 self.label = format!("raster {name}");
                 self.band_values(item);
             }
-            ItemKind::Enum => {
-                self.owner = Owner::Top;
-                self.label = format!("enum {name}");
-                self.names_twice(&item.enum_members(), &format!("enum {name}"));
-            }
-            ItemKind::Rng => {
-                self.owner = Owner::Top;
-                self.label = format!("rng {name}");
-                self.rng_seed(item, name);
-            }
             _ => {}
         }
         self.pop();
-    }
-
-    /// D-UNKNOWN-TARGET, in its second wording: manifest `game`'s `target:`
-    /// names no target this toolchain builds (rulings ▸ Twenty-ninth round
-    /// 5).
-    fn game_target(&mut self, game: &Item<'a>, name: &str) {
-        let Some(value) = crate::check_sources::target_value(game) else {
-            return;
-        };
-        let written = value.text().trim();
-        if written.parse::<ldh_target::Target>().is_ok() {
-            return;
-        }
-        let targets: Vec<&str> = ldh_target::Target::ALL.iter().map(|t| t.name()).collect();
-        let (start, end) = value.range();
-        let d = ldh_diag::Diagnostic::from_catalog_also(
-            Code::UnknownTarget,
-            self.parse.span(start, end),
-            &[
-                ("kind", "game"),
-                ("name", name),
-                ("target", written),
-                ("valid", &targets.join(", ")),
-            ],
-        )
-        .expect("08's second wording for D-UNKNOWN-TARGET")
-        .with_item(self.label.clone());
-        self.out.diags.push(d);
-    }
-
-    /// D-SRAM-SIZE: manifest `game`'s `sram:` is not a byte count from the
-    /// sizes its target's cartridge offers (rulings ▸ Forty-second round 2).
-    /// A value the parser stopped inside (`sram: 8k`, a syntax error at
-    /// `k`) is not judged: its syntax error is the one diagnostic.
-    fn game_sram(&mut self, game: &Item<'a>) {
-        let Some(value) = crate::check_sources::field_value(game, "sram") else {
-            return;
-        };
-        if !crate::check_sources::field_closed(game, "sram") {
-            return;
-        }
-        let written = value.text().trim();
-        // The manifest's own target where it names one this toolchain
-        // builds; an unknown one is D-UNKNOWN-TARGET's, and the default's
-        // sizes stand in.
-        let target = crate::check_sources::target_value(game)
-            .and_then(|v| v.text().trim().parse::<ldh_target::Target>().ok())
-            .unwrap_or(crate::check_sources::DEFAULT_TARGET);
-        let profile = target.profile();
-        if crate::expr::parse_int(written)
-            .is_some_and(|n| u32::try_from(n).is_ok_and(|n| profile.sram_sizes.contains(&n)))
-        {
-            return;
-        }
-        let sizes: Vec<String> = profile.sram_sizes.iter().map(u32::to_string).collect();
-        let (start, end) = value.range();
-        self.report(
-            Code::SramSize,
-            start,
-            end,
-            &[
-                ("value", written),
-                ("target", profile.target.name()),
-                ("sizes", &sizes.join(", ")),
-            ],
-        );
     }
 
     fn callable(&mut self, item: &Item<'a>, name: &'a str) {
@@ -222,24 +109,11 @@ impl<'a> Checker<'a, '_> {
         };
         self.owner = Owner::Callable(name, def);
         self.label = format!("{word} {name}");
-        // `_` is a discard, and may repeat (rulings ▸ Fortieth round 11).
-        let params: Vec<_> = c
-            .params()
-            .filter_map(|p| p.name())
-            .filter(|n| n.text != "_")
-            .collect();
-        self.names_twice(&params, &format!("the parameters of {word} {name}"));
         let types = self.param_defaults(c);
         for (p, ty) in c.params().zip(types) {
             let Some(pname) = p.name() else { continue };
-            if p.is_inout() && def == Def::Task {
-                let tytext = p.ty().map_or("", |t| t.syntax().text());
-                self.report_at(
-                    Code::InoutInTask,
-                    p.syntax(),
-                    &[("task", name), ("param", pname.text), ("ty", tytext)],
-                );
-            } else if def == Def::Task {
+            // An `inout` one is D-INOUT-IN-TASK (decl_checks.rs).
+            if def == Def::Task && !p.is_inout() {
                 self.task_copy(name, p, &ty);
             }
             let kind = LocalKind::Param {
@@ -265,15 +139,16 @@ impl<'a> Checker<'a, '_> {
         }
     }
 
-    /// D-PROTOCOL-FIELD-MISSING: a conformer declares every protocol field
-    /// with the protocol's type.
-    fn conformance(&mut self, item: &Item<'a>, kind: &'a str) {
-        let Some(sig) = self.syms.kinds.get(kind) else {
+    /// Each protocol an actor conforms to that names no protocol: a use of
+    /// the name. D-PROTOCOL-FIELD-MISSING is the post-pass's
+    /// (decl_checks.rs).
+    fn conformance_names(&mut self, item: &Item<'a>, kind: &str) {
+        if !self.syms.kinds.contains_key(kind) {
             return;
-        };
+        }
         for proto in item.conforms() {
             let named = self.syms.imported_type(proto.text).unwrap_or(proto.text);
-            let Some(fields) = self.syms.protocols.get(named) else {
+            if !self.syms.protocols.contains_key(named) {
                 match self.syms.def(proto.text) {
                     None => {
                         self.report_undeclared(proto.text, proto.token.start, proto.token.end())
@@ -284,27 +159,6 @@ impl<'a> Checker<'a, '_> {
                         let _ = self.imported(proto);
                     }
                     Some(_) => {}
-                }
-                continue;
-            };
-            for f in fields {
-                let has = sig.fields.iter().any(|k| {
-                    k.name == f.name && (k.ty == f.ty || !k.ty.is_known() || !f.ty.is_known())
-                });
-                if !has {
-                    let name = item.name().expect("a named actor");
-                    let ty = f.ty.to_string();
-                    self.report(
-                        Code::ProtocolFieldMissing,
-                        name.token.start,
-                        name.token.end(),
-                        &[
-                            ("actor", kind),
-                            ("protocol", named),
-                            ("field", f.name),
-                            ("ty", &ty),
-                        ],
-                    );
                 }
             }
         }
@@ -348,10 +202,6 @@ impl<'a> Checker<'a, '_> {
     }
 
     fn owner_body(&mut self, item: &Item<'a>) {
-        let fields: Vec<_> = item.fields().iter().filter_map(|f| f.name()).collect();
-        let label = self.label.clone();
-        self.names_twice(&fields, &label);
-        self.fields_shadow_builtins(&fields);
         for f in item.fields() {
             let ty = f.ty().map_or(Ty::Unknown, |t| self.resolve_type(t));
             if let (Some(t), Some(n)) = (f.ty(), f.name()) {
@@ -371,27 +221,6 @@ impl<'a> Checker<'a, '_> {
         self.label = base;
         for s in item.script() {
             self.stmt(s);
-        }
-    }
-
-    /// D-SHADOWS-BUILTIN at each of the owner's `fields` that is named like
-    /// a built-in it would hide: an owner's bodies read its fields bare, so
-    /// `ticks: u16 = 0` hides the global `ticks` there, and in an actor
-    /// `pos: v2` its own `pos` (rulings ▸ Twenty-ninth round 10). A record's
-    /// field is reached through a dot and hides nothing (question 271).
-    /// Out of line, so `owner_body`'s frame stays as it was (tests/depth.rs).
-    #[inline(never)]
-    fn fields_shadow_builtins(&mut self, fields: &[ldh_syntax::ast::Name<'a>]) {
-        for n in fields {
-            if self.guards(n.text) {
-                let decl = format!("field {}", n.text);
-                self.report(
-                    Code::ShadowsBuiltin,
-                    n.token.start,
-                    n.token.end(),
-                    &[("decl", &decl), ("name", n.text)],
-                );
-            }
         }
     }
 

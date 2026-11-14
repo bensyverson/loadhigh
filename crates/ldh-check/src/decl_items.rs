@@ -1,0 +1,135 @@
+//! The declaration-level checks of a manifest `game` and a sprite's part
+//! names, in the post-pass after the walk (decl_checks.rs): D-UNKNOWN-TARGET,
+//! D-SRAM-SIZE, D-PART-NAME-TAKEN, and D-MEMBER-TWICE for a variant named
+//! twice in one part.
+
+use ldh_diag::{Code, Diagnostic};
+use ldh_syntax::ast::{Item, Name};
+
+use crate::decl_checks::Decls;
+use crate::parts::{PENDING, enum_name};
+
+impl<'a> Decls<'a, '_> {
+    /// D-UNKNOWN-TARGET, in its second wording: manifest `game`'s `target:`
+    /// names no target this toolchain builds (rulings ▸ Twenty-ninth round
+    /// 5).
+    pub(crate) fn game_target(&mut self, game: &Item<'a>, name: &str) {
+        let Some(value) = crate::check_sources::target_value(game) else {
+            return;
+        };
+        let written = value.text().trim();
+        if written.parse::<ldh_target::Target>().is_ok() {
+            return;
+        }
+        let targets: Vec<&str> = ldh_target::Target::ALL.iter().map(|t| t.name()).collect();
+        let (start, end) = value.range();
+        let d = Diagnostic::from_catalog_also(
+            Code::UnknownTarget,
+            self.parse.span(start, end),
+            &[
+                ("kind", "game"),
+                ("name", name),
+                ("target", written),
+                ("valid", &targets.join(", ")),
+            ],
+        )
+        .expect("08's second wording for D-UNKNOWN-TARGET");
+        self.push(d);
+    }
+
+    /// D-SRAM-SIZE: manifest `game`'s `sram:` is not a byte count from the
+    /// sizes its target's cartridge offers (rulings ▸ Forty-second round 2).
+    /// A value the parser stopped inside (`sram: 8k`, a syntax error at
+    /// `k`) is not judged: its syntax error is the one diagnostic.
+    pub(crate) fn game_sram(&mut self, game: &Item<'a>) {
+        let Some(value) = crate::check_sources::field_value(game, "sram") else {
+            return;
+        };
+        if !crate::check_sources::field_closed(game, "sram") {
+            return;
+        }
+        let written = value.text().trim();
+        // The manifest's own target where it names one this toolchain
+        // builds; an unknown one is D-UNKNOWN-TARGET's, and the default's
+        // sizes stand in.
+        let target = crate::check_sources::target_value(game)
+            .and_then(|v| v.text().trim().parse::<ldh_target::Target>().ok())
+            .unwrap_or(crate::check_sources::DEFAULT_TARGET);
+        let profile = target.profile();
+        if crate::expr::parse_int(written)
+            .is_some_and(|n| u32::try_from(n).is_ok_and(|n| profile.sram_sizes.contains(&n)))
+        {
+            return;
+        }
+        let sizes: Vec<String> = profile.sram_sizes.iter().map(u32::to_string).collect();
+        let (start, end) = value.range();
+        self.report(
+            Code::SramSize,
+            start,
+            end,
+            &[
+                ("value", written),
+                ("target", profile.target.name()),
+                ("sizes", &sizes.join(", ")),
+            ],
+        );
+    }
+
+    /// D-PART-NAME-TAKEN: a part named `pending`, like one of the sprite's
+    /// frames or animations, or like an earlier part, or whose enum's name
+    /// an earlier part's has (02 ▸ Revision 23); and D-MEMBER-TWICE for a
+    /// variant named twice in one part.
+    pub(crate) fn part_names(&mut self, item: &Item<'a>, sprite: &str) {
+        let frames = item.sprite_frames();
+        let anims = item.sprite_anims();
+        let mut seen: Vec<&str> = Vec::new();
+        for part in item.sprite_parts() {
+            let Some(name) = part.name() else { continue };
+            let n = name.text;
+            self.names_twice(&part.variants(), &format!("part {n} of sprite {sprite}"));
+            let enum_of = enum_name(sprite, n);
+            let same_enum = seen.iter().find(|s| enum_name(sprite, s) == enum_of);
+            let other = if n == PENDING {
+                Some(format!("its built-in {n}"))
+            } else if frames.iter().any(|f| f.text == n) {
+                Some(format!("its frame {n}"))
+            } else if anims.iter().any(|a| a.text == n) {
+                Some(format!("its animation {n}"))
+            } else if seen.contains(&n) {
+                Some(format!("its part {n}"))
+            } else {
+                same_enum.map(|s| format!("its part {s} (both enums would be {enum_of})"))
+            };
+            if let Some(other) = other {
+                self.report(
+                    Code::PartNameTaken,
+                    name.token.start,
+                    name.token.end(),
+                    &[("part", n), ("sprite", sprite), ("other", &other)],
+                );
+            }
+            seen.push(n);
+        }
+        if !seen.is_empty() {
+            self.look_named_pending(&frames, "frame", sprite);
+            self.look_named_pending(&anims, "animation", sprite);
+        }
+    }
+
+    /// D-PART-NAME-TAKEN's second wording for a frame or an animation (its
+    /// `kind`) named `pending` on a sprite with parts, which would hide the
+    /// built-in a program waits on: the builder's choice awaiting Ben (open
+    /// question 113, option a). A sprite without parts may have one.
+    fn look_named_pending(&mut self, looks: &[Name<'a>], kind: &str, sprite: &str) {
+        for look in looks.iter().filter(|l| l.text == PENDING) {
+            let d = Diagnostic::from_catalog_also(
+                Code::PartNameTaken,
+                self.parse.span(look.token.start, look.token.end()),
+                &[("kind", kind), ("sprite", sprite)],
+            )
+            .expect("08's second wording for D-PART-NAME-TAKEN")
+            .with_remedy(format!("rename the {kind}"));
+            self.push(d);
+        }
+    }
+}

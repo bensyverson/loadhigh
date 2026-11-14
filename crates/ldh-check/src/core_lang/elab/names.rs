@@ -69,6 +69,14 @@ impl<'a> Elab<'a, '_> {
         {
             return Val::unknown(origin, why);
         }
+        // A record's name, or one `use std.m { R }` brought.
+        let record = res == Res::Item(Def::Record)
+            || (res == Res::Item(Def::Imported)
+                && matches!(self.imported_member(text), Some((_, Def::Record))));
+        if record {
+            let why = self.record_as_value(text, origin);
+            return Val::unknown(origin, why);
+        }
         match self.name_type(text, res) {
             // A parameter or global whose written type failed: poison
             // (Revision 65).

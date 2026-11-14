@@ -17,8 +17,6 @@ impl<'a> Checker<'a, '_> {
         let mut target = self.place(place, true);
         let Some(value) = a.value() else { return };
         if let Some(op) = a.op() {
-            // `x op= v` reads `x` too.
-            self.register_place_read(place);
             self.compound_literal_target(place, &mut target);
             // `x op= v` is `x = x op v`, so the value is an operand of `op`:
             // against an integer place a literal (or `rand`) takes the

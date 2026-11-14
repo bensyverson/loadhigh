@@ -14,6 +14,21 @@ use super::super::tree::{ExprKind, Ident, Wait};
 use super::{LocalKind, Res, Resolver};
 
 impl<'a> Resolver<'a, '_> {
+    /// The names a `suspend` freezes (04 ▸ 5): each one's resolution, for
+    /// the elaborator's D-TYPE-MISMATCH at one that is no pool or kind,
+    /// and D-UNKNOWN-NAME at one nothing declares, which no check of the
+    /// walk reports (review rv75a F2).
+    fn suspended(&mut self, names: &[Ident<'a>]) {
+        for n in names {
+            let res = self.value_res(n.text);
+            if res == Res::Unknown {
+                self.unknown_kept(*n);
+            } else {
+                self.record(n.text, played_origin(self.file, *n), res);
+            }
+        }
+    }
+
     /// A block in a scope of its own.
     pub fn block(&mut self, b: &Block<'a>) {
         self.scopes.push();
@@ -155,7 +170,11 @@ impl<'a> Resolver<'a, '_> {
                     self.arg(a);
                 }
             }
-            StmtKind::Suspend { body, .. } | StmtKind::AllowTear(body) => self.block(body),
+            StmtKind::Suspend { names, body } => {
+                self.suspended(names);
+                self.block(body);
+            }
+            StmtKind::AllowTear(body) => self.block(body),
             StmtKind::Form {
                 node,
                 operands,

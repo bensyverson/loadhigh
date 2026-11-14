@@ -47,6 +47,8 @@ mod constant_ops;
 pub mod core_lang;
 mod counts;
 mod decl_calls;
+mod decl_checks;
+mod decl_items;
 mod declared_twice;
 mod depth_limit;
 mod early_exit;
@@ -176,8 +178,9 @@ impl Checked<'_> {
 /// top-level name declared twice (declared_twice.rs), `tile_at` through a
 /// handle of two tilesets (tile_handles.rs), a stored template's holes
 /// (stored_templates.rs), a scene's field named by an actor that can be
-/// live in another scene (scene_current.rs), and a field reached through an
-/// unnarrowed optional reference (optional_flow.rs).
+/// live in another scene (scene_current.rs), a field reached through an
+/// unnarrowed optional reference (optional_flow.rs), and the checks of
+/// declarations alone (decl_checks.rs).
 /// Out of line: each temporary in `check`'s own frame sits under the whole
 /// walk, and tests/review_probes2.rs's deepest expression has bytes to
 /// spare (project/gotchas.md).
@@ -203,6 +206,7 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     out.extend(every_zero::check(program.files));
     out.extend(loop_exits::check(program.files));
     out.extend(sprites_cycle::check(program));
+    out.extend(decl_checks::check(program));
     out
 }
 
@@ -262,6 +266,13 @@ fn walk<'a>(files: &'a [Parse], symbols: &Symbols<'a>) -> check::Output {
 fn walk_resolutions(files: &[Parse]) -> std::collections::HashMap<NodeKey, Resolution> {
     let symbols = Symbols::collect(files);
     walk(files, &symbols).resolutions
+}
+
+/// The walk's own diagnostics, before any pass after it: which checks are
+/// still the walk's (core_lang::debug::walk_diagnostics).
+fn walk_diagnostics(files: &[Parse]) -> Vec<Diagnostic> {
+    let symbols = Symbols::collect(files);
+    walk(files, &symbols).diags
 }
 
 /// The side tables the passes after the walk read, from the Core resolver

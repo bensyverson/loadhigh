@@ -4,7 +4,10 @@
 //! its type, today's checker reports it (patterns.rs, qualified_pattern.rs),
 //! so the elaborator reports nothing of its own there ([`Elab::elsewhere`]),
 //! except a `none` arm, which rulings ▸ Sixty-first round 1 refuses and
-//! today's checker accepts.
+//! today's checker accepts, and a keyword or text pattern of another type,
+//! which no check of the walk reports (review rv75a F2): D-TYPE-MISMATCH,
+//! worded by where the pattern stands, as a qualified pattern of another
+//! type is (pattern_rules.rs).
 
 use ldh_diag::Code;
 use ldh_ir::ast::{Mutability, Origin, Pattern as IrPattern, PatternKind as PK, Type};
@@ -32,8 +35,14 @@ impl<'a> Elab<'a, '_> {
     }
 
     /// Pattern `p` matched against a value of type `ty`, its names bound
-    /// as `let`s.
-    pub(super) fn pattern(&mut self, p: &Pattern<'a>, ty: &Type) -> Result<IrPattern, Reported> {
+    /// as `let`s, written in a `decl` (`match`, `if let`, `guard let`,
+    /// `let`), which a mismatch's place names.
+    pub(super) fn pattern(
+        &mut self,
+        p: &Pattern<'a>,
+        ty: &Type,
+        decl: &str,
+    ) -> Result<IrPattern, Reported> {
         let kind = match &p.kind {
             PatternKind::Wildcard => PK::Wild,
             PatternKind::Name(id) => {
@@ -43,16 +52,16 @@ impl<'a> Elab<'a, '_> {
                 PK::Bind(self.declare_named(*id, ty.clone(), Mutability::Let, p.origin)?)
             }
             PatternKind::Temp(t) => PK::Bind(self.declare_temp(*t, ty.clone(), p.origin)?),
-            PatternKind::Keyword(k) => self.keyword_pattern(k, ty, p.origin)?,
-            PatternKind::Literal(text) => self.literal_pattern(text, ty, p.origin)?,
+            PatternKind::Keyword(k) => self.keyword_pattern(k, ty, p.origin, decl)?,
+            PatternKind::Literal(text) => self.literal_pattern(text, ty, p.origin, decl)?,
             PatternKind::Path { path, subs } => match path.last() {
-                Some(name) => self.member_pattern(*name, subs.as_deref(), ty, p.origin)?,
+                Some(name) => self.member_pattern(*name, subs.as_deref(), ty, (p.origin, decl))?,
                 None => return Err(Reported::upstream(Upstream::Parser)),
             },
             PatternKind::Member { name, subs } => {
-                self.member_pattern(*name, subs.as_deref(), ty, p.origin)?
+                self.member_pattern(*name, subs.as_deref(), ty, (p.origin, decl))?
             }
-            PatternKind::Tuple(subs) => self.tuple_pattern(subs, ty, p.origin)?,
+            PatternKind::Tuple(subs) => self.tuple_pattern(subs, ty, p.origin, decl)?,
         };
         Ok(IrPattern {
             ty: ty.clone(),
@@ -61,7 +70,13 @@ impl<'a> Elab<'a, '_> {
         })
     }
 
-    fn keyword_pattern(&mut self, k: &str, ty: &Type, at: Origin) -> Result<PK, Reported> {
+    fn keyword_pattern(
+        &mut self,
+        k: &str,
+        ty: &Type,
+        at: Origin,
+        decl: &str,
+    ) -> Result<PK, Reported> {
         match (k, ty) {
             ("true" | "false", t) if *t == Type::BOOL => {
                 Ok(PK::Const(Value::new(i64::from(k == "true"), Scalar::Bool)))
@@ -74,7 +89,7 @@ impl<'a> Elab<'a, '_> {
                     at,
                     &[
                         ("want", &want),
-                        ("place", "a match pattern"),
+                        ("place", &crate::pattern_rules::pattern_place(decl)),
                         ("got", "none"),
                         ("expr", "none"),
                     ],
@@ -88,12 +103,19 @@ impl<'a> Elab<'a, '_> {
                 }),
                 None => Err(self.defect(at, "Choice has no Back".to_owned())),
             },
+            ("true" | "false", t) => Err(self.pattern_mismatch(t, "bool", k, (at, decl))),
             _ => Err(self.elsewhere(at, "a keyword pattern of another type")),
         }
     }
 
     /// A number or text written as a pattern, fitted to the matched type.
-    fn literal_pattern(&mut self, text: &str, ty: &Type, at: Origin) -> Result<PK, Reported> {
+    fn literal_pattern(
+        &mut self,
+        text: &str,
+        ty: &Type,
+        at: Origin,
+        decl: &str,
+    ) -> Result<PK, Reported> {
         let text = text.trim();
         if text.starts_with('"') || text.starts_with('\'') {
             return match self.literal(LitKind::String, text, at) {
@@ -101,7 +123,8 @@ impl<'a> Elab<'a, '_> {
                     ldh_ir::ast::ExprKind::Text(t) => Ok(PK::Text(t)),
                     _ => Err(self.defect(at, "a text pattern".to_owned())),
                 },
-                _ => Err(self.elsewhere(at, "a text pattern of another type")),
+                Val::Unknown { why, .. } => Err(why),
+                _ => Err(self.pattern_mismatch(ty, "text", text, (at, decl))),
             };
         }
         let (neg, digits) = match text.strip_prefix('-') {
@@ -136,7 +159,7 @@ impl<'a> Elab<'a, '_> {
         name: Ident<'a>,
         subs: Option<&[Pattern<'a>]>,
         ty: &Type,
-        at: Origin,
+        (at, decl): (Origin, &str),
     ) -> Result<PK, Reported> {
         if let Some(m) = self.decls.member(ty, name.text) {
             return match subs {
@@ -154,7 +177,7 @@ impl<'a> Elab<'a, '_> {
                 let Some(fty) = fty else {
                     return Err(self.defect(sub.origin, "a payload with no type".to_owned()));
                 };
-                fields.push(self.pattern(sub, &fty)?);
+                fields.push(self.pattern(sub, &fty, decl)?);
             }
             return Ok(PK::Variant { variant, fields });
         }
@@ -172,6 +195,7 @@ impl<'a> Elab<'a, '_> {
         subs: &[Pattern<'a>],
         ty: &Type,
         at: Origin,
+        decl: &str,
     ) -> Result<PK, Reported> {
         if !matches!(ty, Type::V2 | Type::Vel2) || subs.len() != 2 {
             return Err(self.elsewhere(at, "a tuple pattern of another type"));
@@ -181,8 +205,35 @@ impl<'a> Elab<'a, '_> {
             let Some(t) = self.decls.field(ty, axis).and_then(|f| f.ty) else {
                 return Err(self.defect(at, format!("no {axis} on a vector")));
             };
-            out.push(self.pattern(sub, &t)?);
+            out.push(self.pattern(sub, &t, decl)?);
         }
         Ok(PK::Tuple(out))
+    }
+
+    /// D-TYPE-MISMATCH at pattern `written` (of type `got`), standing at
+    /// `at` in a `decl`, against a value of type `want`; a check moved here
+    /// from the walk that reported within it is that refusal's report.
+    fn pattern_mismatch(
+        &mut self,
+        want: &Type,
+        got: &str,
+        written: &str,
+        (at, decl): (Origin, &str),
+    ) -> Reported {
+        if self.moved_error_within(at) {
+            return Reported::issued();
+        }
+        let want = self.decls.name(want);
+        let d = self.catalog(
+            Code::TypeMismatch,
+            at,
+            &[
+                ("want", &want),
+                ("place", &crate::pattern_rules::pattern_place(decl)),
+                ("got", got),
+                ("expr", written),
+            ],
+        );
+        self.report(d)
     }
 }

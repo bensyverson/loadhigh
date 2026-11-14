@@ -1,0 +1,345 @@
+//! The checks of declarations alone, which need no expression type: a CST
+//! post-pass after the walk (question 428 (c); design part 12 ▸ Where the
+//! checks no judge owns live). D-MEMBER-TWICE for a declaration's members
+//! (a record's, union's, variant's, protocol's, enum's, owner's, game's
+//! fields and a callable's parameters), D-SHADOWS-BUILTIN for a top-level
+//! binding or an owner's field, D-INOUT-IN-TASK,
+//! D-PROTOCOL-FIELD-MISSING, D-UNKNOWN-TARGET, D-SRAM-SIZE,
+//! D-TABLE-PAYLOAD-UNION and D-RNG-SEED-ZERO; a sprite's part names are
+//! decl_items.rs's, with a manifest's. Each keeps the walk's wording, span and item.
+
+use ldh_diag::{Code, Diagnostic};
+use ldh_syntax::Parse;
+use ldh_syntax::TokenKind;
+use ldh_syntax::ast::{Item, ItemKind, Name, Node};
+
+use crate::builtins;
+use crate::program::CheckedProgram;
+use crate::symbols::{Def, Symbols};
+use crate::ty::Ty;
+
+/// Every declaration-level diagnostic of `program`. An item refused for a
+/// name an earlier item declared is not read (declared_twice.rs), as the
+/// walk never read one; each file sees the symbols its own `use` lines
+/// give it (use_scope.rs).
+pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    for (i, parse) in program.files.iter().enumerate() {
+        let own = crate::use_scope::file_symbols(&program.symbols, program.files, i);
+        let syms = own.as_deref().unwrap_or(&program.symbols);
+        let mut decls = Decls {
+            syms,
+            parse,
+            label: String::new(),
+            out: &mut out,
+        };
+        for item in parse.file().items() {
+            if !syms.refused(&item) {
+                decls.item(&item);
+            }
+        }
+    }
+    out
+}
+
+/// The post-pass over one file: its symbols, and the item being read, as
+/// a diagnostic's item names it (`record P`).
+pub(crate) struct Decls<'a, 's> {
+    pub syms: &'s Symbols<'a>,
+    pub parse: &'a Parse,
+    pub label: String,
+    pub out: &'s mut Vec<Diagnostic>,
+}
+
+impl<'a> Decls<'a, '_> {
+    /// Reports `code` over `start..end` in the item being read, filling
+    /// 08's template with `args`.
+    pub fn report(&mut self, code: Code, start: usize, end: usize, args: &[(&str, &str)]) {
+        let d = Diagnostic::from_catalog(code, self.parse.span(start, end), args)
+            .expect("08's template, filled with its holes")
+            .with_item(self.label.clone());
+        self.out.push(d);
+    }
+
+    /// Pushes `d`, made elsewhere, in the item being read.
+    pub fn push(&mut self, d: Diagnostic) {
+        self.out.push(d.with_item(self.label.clone()));
+    }
+
+    fn item(&mut self, item: &Item<'a>) {
+        let name = item.name().map_or("", |n| n.text);
+        match item.kind {
+            ItemKind::Fn | ItemKind::Proc | ItemKind::Task => self.callable(item, name),
+            ItemKind::Actor => {
+                self.label = format!("actor {name}");
+                self.conformance(item, name);
+                self.owner_fields(item, true);
+            }
+            ItemKind::Scene => {
+                self.label = format!("scene {name}");
+                self.owner_fields(item, false);
+            }
+            ItemKind::Test => {
+                self.label = format!("test {name}");
+                self.test_seed_zero(item);
+            }
+            ItemKind::Record => {
+                self.label = format!("record {name}");
+                let fields: Vec<_> = item.record_fields().filter_map(|f| f.name()).collect();
+                self.names_twice(&fields, &format!("record {name}"));
+            }
+            ItemKind::Union => {
+                self.label = format!("union {name}");
+                let variants: Vec<_> = item.variants().iter().filter_map(|v| v.name()).collect();
+                self.names_twice(&variants, &format!("union {name}"));
+                for v in item.variants() {
+                    let fields: Vec<_> = v.fields().filter_map(|f| f.name()).collect();
+                    let variant = v.name().map_or("", |n| n.text);
+                    self.names_twice(&fields, &format!("variant {variant} of union {name}"));
+                }
+            }
+            ItemKind::Protocol => {
+                self.label = format!("protocol {name}");
+                let fields: Vec<_> = item
+                    .proto_fields()
+                    .iter()
+                    .filter_map(|f| f.name())
+                    .collect();
+                self.names_twice(&fields, &format!("protocol {name}"));
+            }
+            ItemKind::Table => {
+                self.label = format!("table {name}");
+                self.table_columns(item, name);
+            }
+            ItemKind::Var | ItemKind::Const => self.top_binding(item, name),
+            ItemKind::Game => {
+                self.label = format!("game {name}");
+                self.game_target(item, name);
+                self.game_sram(item);
+                let fields = crate::check_sources::field_names(item);
+                self.names_twice(&fields, &format!("game {name}"));
+            }
+            ItemKind::Sprite => {
+                self.label = format!("sprite {name}");
+                self.part_names(item, name);
+            }
+            ItemKind::Enum => {
+                self.label = format!("enum {name}");
+                self.names_twice(&item.enum_members(), &format!("enum {name}"));
+            }
+            ItemKind::Rng => {
+                self.label = format!("rng {name}");
+                self.rng_seed(item, name);
+            }
+            _ => {}
+        }
+    }
+
+    /// D-MEMBER-TWICE at each of `names` an earlier one repeats, in
+    /// `owner` (`enum Dir`, `union Act`, `record Point`, `part hat of
+    /// sprite lead`).
+    pub fn names_twice(&mut self, names: &[Name<'a>], owner: &str) {
+        for (i, n) in names.iter().enumerate() {
+            if names[..i].iter().any(|m| m.text == n.text) {
+                self.report(
+                    Code::MemberTwice,
+                    n.token.start,
+                    n.token.end(),
+                    &[("member", n.text), ("owner", owner)],
+                );
+            }
+        }
+    }
+
+    /// A callable's parameters named twice (`_` is a discard, and may
+    /// repeat: rulings ▸ Fortieth round 11), and D-INOUT-IN-TASK at each
+    /// `inout` parameter of a task.
+    fn callable(&mut self, item: &Item<'a>, name: &'a str) {
+        let Some(c) = item.callable() else { return };
+        let def = self.syms.def(name).unwrap_or(Def::Proc);
+        let word = match def {
+            Def::Fn => "fn",
+            Def::Task => "task",
+            _ => "proc",
+        };
+        self.label = format!("{word} {name}");
+        let params: Vec<_> = c
+            .params()
+            .filter_map(|p| p.name())
+            .filter(|n| n.text != "_")
+            .collect();
+        self.names_twice(&params, &format!("the parameters of {word} {name}"));
+        if def != Def::Task {
+            return;
+        }
+        for p in c.params() {
+            let Some(pname) = p.name() else { continue };
+            if p.is_inout() {
+                let tytext = p.ty().map_or("", |t| t.syntax().text());
+                let (start, end) = p.syntax().range();
+                self.report(
+                    Code::InoutInTask,
+                    start,
+                    end,
+                    &[("task", name), ("param", pname.text), ("ty", tytext)],
+                );
+            }
+        }
+    }
+
+    /// D-PROTOCOL-FIELD-MISSING: a conformer declares every protocol field
+    /// with the protocol's type. A protocol name that names no protocol is
+    /// the walk's D-UNKNOWN-NAME or D-AMBIGUOUS-NAME (items.rs).
+    fn conformance(&mut self, item: &Item<'a>, kind: &'a str) {
+        let Some(sig) = self.syms.kinds.get(kind) else {
+            return;
+        };
+        for proto in item.conforms() {
+            let named = self.syms.imported_type(proto.text).unwrap_or(proto.text);
+            let Some(fields) = self.syms.protocols.get(named) else {
+                continue;
+            };
+            for f in fields {
+                let has = sig.fields.iter().any(|k| {
+                    k.name == f.name && (k.ty == f.ty || !k.ty.is_known() || !f.ty.is_known())
+                });
+                if !has {
+                    let name = item.name().expect("a named actor");
+                    let ty = f.ty.to_string();
+                    self.report(
+                        Code::ProtocolFieldMissing,
+                        name.token.start,
+                        name.token.end(),
+                        &[
+                            ("actor", kind),
+                            ("protocol", named),
+                            ("field", f.name),
+                            ("ty", &ty),
+                        ],
+                    );
+                }
+            }
+        }
+    }
+
+    /// An actor's or a scene's fields named twice, and D-SHADOWS-BUILTIN
+    /// at each named like a built-in it would hide: an owner's bodies read
+    /// its fields bare, so `ticks: u16 = 0` hides the global `ticks` there,
+    /// and in an actor (`actor`) `pos: v2` its own `pos` (rulings ▸
+    /// Twenty-ninth round 10). A record's field is reached through a dot
+    /// and hides nothing (question 271).
+    fn owner_fields(&mut self, item: &Item<'a>, actor: bool) {
+        let fields: Vec<_> = item.fields().iter().filter_map(|f| f.name()).collect();
+        let label = self.label.clone();
+        self.names_twice(&fields, &label);
+        for n in &fields {
+            if guards(n.text, actor) {
+                let decl = format!("field {}", n.text);
+                self.report(
+                    Code::ShadowsBuiltin,
+                    n.token.start,
+                    n.token.end(),
+                    &[("decl", &decl), ("name", n.text)],
+                );
+            }
+        }
+    }
+
+    /// D-SHADOWS-BUILTIN at a top-level `var` or `let` named like a
+    /// global built-in.
+    fn top_binding(&mut self, item: &Item<'a>, name: &str) {
+        let keyword = if item.kind == ItemKind::Var {
+            "var"
+        } else {
+            "let"
+        };
+        self.label = format!("{keyword} {name}");
+        let Some(n) = item.binding().and_then(|b| b.name()) else {
+            return;
+        };
+        if guards(n.text, false) {
+            let decl = format!("{keyword} {}", n.text);
+            self.report(
+                Code::ShadowsBuiltin,
+                n.token.start,
+                n.token.end(),
+                &[("decl", &decl), ("name", n.text)],
+            );
+        }
+    }
+
+    /// D-TABLE-PAYLOAD-UNION at each column of a union with a payload,
+    /// since a cell takes no call (rulings ▸ Fortieth round 13). The walk
+    /// still types the cells, quietly under such a column (table.rs).
+    fn table_columns(&mut self, item: &Item<'a>, name: &str) {
+        let record = item.table_type().map(|t| t.syntax().text());
+        let fields = record.and_then(|r| self.syms.records.get(r));
+        for c in item.table_columns() {
+            let ty = fields
+                .iter()
+                .copied()
+                .flatten()
+                .find(|f| f.name == c.text)
+                .map_or(Ty::Unknown, |f| f.ty.clone());
+            if let Ty::Union(u) = &ty
+                && union_has_payload(self.syms, u)
+            {
+                let tytext = ty.to_string();
+                self.report(
+                    Code::TablePayloadUnion,
+                    c.token.start,
+                    c.token.end(),
+                    &[("column", c.text), ("table", name), ("ty", &tytext)],
+                );
+            }
+        }
+    }
+
+    /// `rng name seeded N`'s seed: D-RNG-SEED-ZERO for 0, which would never
+    /// change (rulings ▸ Twenty-eighth round 7); past a `u16` it is the
+    /// elaborator's D-LITERAL-RANGE (test_seeds.rs).
+    fn rng_seed(&mut self, item: &Item<'a>, name: &str) {
+        let node = Node::new(item.syntax(), item.source_text());
+        let source = item.source_text();
+        let seed = node.tokens().find(|t| t.kind == TokenKind::Int);
+        if let Some(t) = seed
+            && t.text(source).bytes().all(|b| b == b'0')
+        {
+            self.report(Code::RngSeedZero, t.start, t.end(), &[("stream", name)]);
+        }
+    }
+
+    /// D-RNG-SEED-ZERO at each `seed 0` among test `item`'s statements
+    /// (rulings ▸ Seventy-first round 2). A test's statements stand only
+    /// at the top of its block (02; the parser's `test_block`), so its
+    /// script is all there is to read.
+    fn test_seed_zero(&mut self, item: &Item<'a>) {
+        for s in item.script() {
+            let node = s.syntax();
+            let seed = node.words().next().map(|w| w.text) == Some("seed");
+            if s.kind() != ldh_syntax::ast::StmtKind::Test || !seed {
+                continue;
+            }
+            let Some(t) = node.tokens().find(|t| t.kind == TokenKind::Int) else {
+                continue;
+            };
+            if crate::expr::parse_int(t.text(node.source)) == Some(0) {
+                let d = crate::test_seed_zero::diagnostic(self.parse.span(t.start, t.end()));
+                self.push(d);
+            }
+        }
+    }
+}
+
+/// Whether a declaration named `name` would hide a built-in: a global one
+/// anywhere, an actor's own only in an actor (`actor`).
+fn guards(name: &str, actor: bool) -> bool {
+    builtins::GLOBAL_GUARDED.contains(&name) || (actor && builtins::OWNER_GUARDED.contains(&name))
+}
+
+/// Whether union `u` has a variant with a payload.
+fn union_has_payload(syms: &Symbols<'_>, u: &str) -> bool {
+    syms.unions
+        .get(u)
+        .is_some_and(|vs| vs.iter().any(|v| !v.fields.is_empty()))
+}

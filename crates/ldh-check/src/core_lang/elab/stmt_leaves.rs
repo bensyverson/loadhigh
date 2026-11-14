@@ -274,8 +274,7 @@ impl<'a> Elab<'a, '_> {
                     frozen.push(Frozen::Pool(p));
                 } else {
                     let at = self.token_origin(n.span);
-                    let what = "suspend of a name that is no pool or kind";
-                    return Err(self.elsewhere(at, what));
+                    return Err(self.not_suspendable(n.text, at));
                 }
             }
             Suspended::Named(frozen)

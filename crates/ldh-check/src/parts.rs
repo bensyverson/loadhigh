@@ -2,9 +2,10 @@
 //! ▸ Sprite parts): each part declares an enum of its variants, named for
 //! the part with a capital (`lead.Hat` for `part hat`), and a field of that
 //! type on the sprite's name; a parted sprite also has a read-only
-//! `pending`. Here: collecting them, D-PART-NAME-TAKEN, and a part's enum
+//! `pending`. Here: collecting them, and a part's enum
 //! as a type wherever a type stands (open question 96, option b) and as
-//! the qualifier of a variant, `lead.Hat.narrow`.
+//! the qualifier of a variant, `lead.Hat.narrow`. D-PART-NAME-TAKEN is the
+//! post-pass's (decl_items.rs).
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{Item, Name, Node, PlaceSeg, TypeRef};
@@ -318,80 +319,5 @@ impl<'a> Checker<'a, '_> {
             return None;
         };
         Some(self.qualified_member(Def::Enum, &name, member))
-    }
-
-    /// D-MEMBER-TWICE at each of `names` an earlier one repeats, in
-    /// `owner` (`enum Dir`, `union Act`, `record Point`, `part hat of
-    /// sprite lead`).
-    pub fn names_twice(&mut self, names: &[Name<'a>], owner: &str) {
-        for (i, n) in names.iter().enumerate() {
-            if names[..i].iter().any(|m| m.text == n.text) {
-                self.report(
-                    Code::MemberTwice,
-                    n.token.start,
-                    n.token.end(),
-                    &[("member", n.text), ("owner", owner)],
-                );
-            }
-        }
-    }
-
-    /// D-PART-NAME-TAKEN: a part named `pending`, like one of the sprite's
-    /// frames or animations, or like an earlier part, or whose enum's name
-    /// an earlier part's has (02 ▸ Revision 23); and D-MEMBER-TWICE for a
-    /// variant named twice in one part.
-    pub fn part_names(&mut self, item: &Item<'a>, sprite: &str) {
-        let frames = item.sprite_frames();
-        let anims = item.sprite_anims();
-        let mut seen: Vec<&str> = Vec::new();
-        for part in item.sprite_parts() {
-            let Some(name) = part.name() else { continue };
-            let n = name.text;
-            self.names_twice(&part.variants(), &format!("part {n} of sprite {sprite}"));
-            let enum_of = enum_name(sprite, n);
-            let same_enum = seen.iter().find(|s| enum_name(sprite, s) == enum_of);
-            let other = if n == PENDING {
-                Some(format!("its built-in {n}"))
-            } else if frames.iter().any(|f| f.text == n) {
-                Some(format!("its frame {n}"))
-            } else if anims.iter().any(|a| a.text == n) {
-                Some(format!("its animation {n}"))
-            } else if seen.contains(&n) {
-                Some(format!("its part {n}"))
-            } else {
-                same_enum.map(|s| format!("its part {s} (both enums would be {enum_of})"))
-            };
-            if let Some(other) = other {
-                self.report(
-                    Code::PartNameTaken,
-                    name.token.start,
-                    name.token.end(),
-                    &[("part", n), ("sprite", sprite), ("other", &other)],
-                );
-            }
-            seen.push(n);
-        }
-        if !seen.is_empty() {
-            self.look_named_pending(&frames, "frame", sprite);
-            self.look_named_pending(&anims, "animation", sprite);
-        }
-    }
-
-    /// D-PART-NAME-TAKEN's second wording for a frame or an animation (its
-    /// `kind`) named `pending` on a sprite with parts, which would hide the
-    /// built-in a program waits on: the builder's choice awaiting Ben (open
-    /// question 113, option a). A sprite without parts may have one.
-    fn look_named_pending(&mut self, looks: &[Name<'a>], kind: &str, sprite: &str) {
-        for look in looks.iter().filter(|l| l.text == PENDING) {
-            let d = Diagnostic::from_catalog_also(
-                Code::PartNameTaken,
-                self.parse.span(look.token.start, look.token.end()),
-                &[("kind", kind), ("sprite", sprite)],
-            )
-            .expect("08's second wording for D-PART-NAME-TAKEN")
-            .with_remedy(format!("rename the {kind}"))
-            .with_item(self.label.clone());
-            self.out.diags.push(d);
-        }
     }
 }

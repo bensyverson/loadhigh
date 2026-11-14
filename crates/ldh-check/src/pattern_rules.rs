@@ -469,8 +469,7 @@ impl<'a, 's> Rules<'a, 's> {
             None => return false,
         };
         let (start, end) = p.syntax().range();
-        let article = if decl.starts_with('i') { "an" } else { "a" };
-        let place = format!("{article} {decl} pattern");
+        let place = pattern_place(decl);
         let d = self.catalog(
             Code::TypeMismatch,
             start,
@@ -485,6 +484,13 @@ impl<'a, 's> Rules<'a, 's> {
         self.diags.push(d);
         true
     }
+}
+
+/// D-TYPE-MISMATCH's place for a pattern written in a `decl` (`match`,
+/// `if let`, `guard let`, `let`): `a match pattern`, `an if let pattern`.
+pub(crate) fn pattern_place(decl: &str) -> String {
+    let article = if decl.starts_with('i') { "an" } else { "a" };
+    format!("{article} {decl} pattern")
 }
 
 /// Whether `ty` is a known type that has no members or variants, against

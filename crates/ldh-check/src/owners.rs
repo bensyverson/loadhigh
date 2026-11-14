@@ -45,6 +45,7 @@ pub(crate) fn elaborator_only(code: Code) -> bool {
             | Code::NotSingleKind
             | Code::UnwrapNotLocal
             | Code::TestOnly
+            | Code::RegisterWriteOnly
     )
 }
 

@@ -31,8 +31,6 @@ pub(crate) struct Output {
     pub first_voice_call: Option<Diagnostic>,
     /// Each actor and name already told L-SHADOWS-FRAME (shadows_frame.rs).
     pub shadowed_frames: HashSet<(String, String)>,
-    /// What each event's `emit`s passed so far (events.rs).
-    pub emits: HashMap<String, crate::events::EmitSig>,
     /// Each event's binder types, read from every `emit` before the walk.
     pub event_types: HashMap<String, Vec<Ty>>,
     /// Per event, the most values any of its `emit`s passes (events.rs ▸

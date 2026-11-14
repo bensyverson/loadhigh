@@ -119,7 +119,7 @@ impl<'a> Elab<'a, '_> {
                     pattern.origin,
                 )?),
             },
-            _ => self.pattern(pattern, &inner)?,
+            _ => self.pattern(pattern, &inner, &decl)?,
         };
         Ok(IrClause::Let { pattern, value: v })
     }

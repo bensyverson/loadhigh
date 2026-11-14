@@ -298,6 +298,13 @@ pub mod debug {
         crate::walk_resolutions(files)
     }
 
+    /// The walk's own diagnostics (check.rs), before the passes after it
+    /// and the elaborator: which checks no judge owns are still the walk's
+    /// (question 428 (c)).
+    pub fn walk_diagnostics(files: &[Parse]) -> Vec<Diagnostic> {
+        crate::walk_diagnostics(files)
+    }
+
     /// What the resolver gives for a program (core_lang/resolve/).
     pub struct ResolvedNames {
         /// The `resolutions` entries it records, keyed as today's checker

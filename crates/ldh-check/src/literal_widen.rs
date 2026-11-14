@@ -213,8 +213,6 @@ impl<'a> Checker<'a, '_> {
         // `&x` lends x to be written, so x must be writable, as an
         // assignment's place must.
         let ty = self.place(p, true);
-        // The callee reads what it is lent.
-        self.register_place_read(p);
         if self.lent_through_chain(p) {
             return Ty::Unknown;
         }

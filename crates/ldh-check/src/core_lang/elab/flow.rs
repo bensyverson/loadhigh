@@ -186,7 +186,7 @@ impl<'a> Elab<'a, '_> {
 
     fn arm(&mut self, arm: &Arm<'a>, ty: &Type) -> Result<IrArm, Reported> {
         let pattern = arm.pattern.as_ref().ok_or_else(parser)?;
-        let pattern = self.pattern(pattern, matched_type(pattern, ty));
+        let pattern = self.pattern(pattern, matched_type(pattern, ty), "match");
         let guard = arm
             .guard
             .as_ref()

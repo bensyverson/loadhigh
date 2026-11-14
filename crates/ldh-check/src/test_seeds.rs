@@ -6,13 +6,11 @@
 //! code the elaborator reports with the wording made here
 //! (elab/stmt_forms.rs). A zero seed
 //! (rulings ▸ Twenty-eighth round 7, Seventy-first round 2) is
-//! D-RNG-SEED-ZERO's, a rule of its own beside this one.
+//! D-RNG-SEED-ZERO's, a rule of its own beside this one (decl_checks.rs).
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{Item, Node};
 use ldh_syntax::{Parse, Token, TokenKind};
-
-use crate::check::Checker;
 
 /// D-LITERAL-RANGE where seed `t`, an integer token of `parse`'s file,
 /// does not fit a `u16`; None where it fits.
@@ -54,20 +52,4 @@ pub(crate) fn rng_seed_past_u16(parse: &Parse, item: &Item<'_>) -> Option<Diagno
     let node = Node::new(item.syntax(), item.source_text());
     let t = node.tokens().find(|t| t.kind == TokenKind::Int)?;
     past_u16(parse, t, item.source_text())
-}
-
-impl<'a> Checker<'a, '_> {
-    /// `rng name seeded N`'s seed: D-RNG-SEED-ZERO for 0, which would never
-    /// change (rulings ▸ Twenty-eighth round 7), and D-LITERAL-RANGE past a
-    /// `u16`.
-    pub(crate) fn rng_seed(&mut self, item: &Item<'a>, name: &str) {
-        let node = Node::new(item.syntax(), item.source_text());
-        let source = item.source_text();
-        let seed = node.tokens().find(|t| t.kind == TokenKind::Int);
-        if let Some(t) = seed
-            && t.text(source).bytes().all(|b| b == b'0')
-        {
-            self.report(Code::RngSeedZero, t.start, t.end(), &[("stream", name)]);
-        }
-    }
 }

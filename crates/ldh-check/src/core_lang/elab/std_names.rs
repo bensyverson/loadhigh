@@ -32,9 +32,10 @@ impl<'a> Elab<'a, '_> {
     pub(super) fn std_value(&mut self, origin: Origin, base: &Expr<'a>, f: Ident<'a>) -> Val {
         match self.std_member_of(base, f.text) {
             // `reg.ly`: the register at its address (ldh_std::reg); a
-            // write-only one reads back $FF.
+            // write-only one reads back $FF, reported at the module's name
+            // as today's checker reported it.
             Some((q, Def::Var)) if let Some((r, access, ty)) = self.decls.register(q) => {
-                if let Some(why) = self.write_only_read(q, access, origin) {
+                if let Some(why) = self.write_only_read(q, access, base.origin) {
                     return Val::unknown(origin, why);
                 }
                 Val::Typed(Typed {
@@ -104,7 +105,8 @@ impl<'a> Elab<'a, '_> {
     /// are D-AMBIGUOUS-NAME, today's checker's).
     /// D-REGISTER-WRITE-ONLY at `origin`, a read of register `q` (`reg.nr13`)
     /// whose access is `access`, when it is write-only (rulings ▸
-    /// Seventieth round 3; std_members.rs ▸ register_read words it alike).
+    /// Seventieth round 3), the walk's report no longer (owners.rs ▸
+    /// elaborator_only).
     #[inline(never)]
     pub(super) fn write_only_read(
         &mut self,
