@@ -268,3 +268,7 @@ Since part 12 Revision 65 every program has a typed AST (`Checked::typed`, with 
 ## 2026-11-14 — The walk-diff instrument does not revert after `cargo fmt`; its run must not stop at the first failing binary
 
 scripts/patches/walk_diff_instrument.patch is unformatted, so a `cargo fmt --all` while it is applied rewrites it in crates/ldh-check/src/lib.rs and `git apply -R` then fails (leaf `n3OK3g`): restore lib.rs from HEAD instead, after checking `git diff` shows only the instrument's additions. Run the suite under it with `--no-fail-fast`: its env and fs reads fail ldh's core-crates test, and without the flag cargo stops there, before ldh-check's suite, leaving an empty log. Under worktree isolation a command that names the scratchpad path (it holds `-Users-ben-git-loadhigh`) beside a second command is refused as naming git; a script in the scratchpad that does the `cd`, the run and the summary is not.
+
+## 2026-11-14 — The elaborator reaches a used std module's bodies with the module as file 0
+
+A hook inside the elaborator that keys what it sees by an origin's file id (leaf `qX7i8t`'s `core_lang::debug::literal_locals`) also records a used std module's locals, under file 0 with the module's spans, so a filter on `file == 0` credits `var hit = false` in std.racer to the program that `use`s it, at whatever line that offset lands on. Key by the parse's `file_name()` (`Elab::files`) instead.

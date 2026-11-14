@@ -67,18 +67,18 @@ pub(crate) struct LiteralLocals {
 }
 
 /// A literal-only declaration the scan found.
-struct Decl<'x, 'a> {
-    slot: Slot,
-    init: &'x Expr<'a>,
+pub(super) struct Decl<'x, 'a> {
+    pub(super) slot: Slot,
+    pub(super) init: &'x Expr<'a>,
 }
 
 /// What a body writes to one literal-only local.
 #[derive(Default)]
-struct Writes<'x, 'a> {
-    literals: Vec<&'x Expr<'a>>,
-    steps: Vec<&'x Expr<'a>>,
+pub(super) struct Writes<'x, 'a> {
+    pub(super) literals: Vec<&'x Expr<'a>>,
+    pub(super) steps: Vec<&'x Expr<'a>>,
     /// A typed write or an `&` argument, which only the quiet pass types.
-    typed: bool,
+    pub(super) typed: bool,
 }
 
 /// A step's fit in a type tried.
@@ -110,6 +110,7 @@ impl<'a> Elab<'a, '_> {
         if probe {
             self.probe_body(b, &decls, &writes);
         }
+        self.survey_literal_locals(&decls, &writes);
         self.block(b)
     }
 
@@ -258,7 +259,7 @@ impl<'a> Elab<'a, '_> {
 
     /// The literal values `e`, a literal-only value, folds to; `rand` of
     /// two literals gives both bounds (rulings ▸ Thirty-third round 2).
-    fn literals_of(&mut self, e: &Expr<'a>) -> Vec<Lit> {
+    pub(super) fn literals_of(&mut self, e: &Expr<'a>) -> Vec<Lit> {
         if let ExprKind::Call(c) = &e.kind
             && super::stmt_leaves::is_rand(c)
         {

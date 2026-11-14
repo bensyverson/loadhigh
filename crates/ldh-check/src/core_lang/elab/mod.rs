@@ -116,6 +116,7 @@ mod std_names;
 mod stmt_forms;
 mod stmt_leaves;
 mod stmts;
+pub(crate) mod survey_locals;
 mod tables;
 mod temp_want;
 #[cfg(test)]
