@@ -199,6 +199,8 @@ mod rv66b;
 mod rv66b_fixes;
 mod rv66c;
 mod rv66c_fixes;
+mod rv67a_probes;
+mod rv67c_probes;
 mod rv6_fixes;
 mod rv6_probes;
 mod rv7_fixes;
