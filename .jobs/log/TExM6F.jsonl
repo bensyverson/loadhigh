@@ -3685,3 +3685,5 @@
 {"v":1,"rep":"TExM6F","seq":3685,"ts":1794669236452,"actor":"claude","type":"found_in_set","task":"VwRbZE","data":{"task_id":"VwRbZE","source_id":"D84rlV"}}
 {"v":1,"rep":"TExM6F","seq":3686,"ts":1794669236499,"actor":"claude","type":"labeled","task":"D84rlV","data":{"names":["reviewed"],"existing":[]}}
 {"v":1,"rep":"TExM6F","seq":3687,"ts":1794669236500,"actor":"claude","type":"labeled","task":"6DPX4m","data":{"names":["reviewed"],"existing":[]}}
+{"v":1,"rep":"TExM6F","seq":3688,"ts":1794669321138,"actor":"rv79-builder","type":"claimed","task":"VwRbZE","data":{"duration":"2h","expires_at":1794676521}}
+{"v":1,"rep":"TExM6F","seq":3689,"ts":1794669321174,"actor":"rv79-builder","type":"claimed","task":"DLogYa","data":{"duration":"2h","expires_at":1794676521}}
