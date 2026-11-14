@@ -66,8 +66,8 @@ fn alias_chain(links: usize, pool: bool) -> String {
 /// then 7.9 s, 215x; the same 1200-link chain is 46 ms in a callee with
 /// no `pool Actor`, and 59 ms when its head is no member).
 #[test]
-#[ignore = "rv69 F1: pool_members member_locals is cubic on an alias chain"]
-fn rv69_f1_alias_chain_in_a_pool_of_actor_callee_is_linear() {
+#[ignore = "pre-release: asserts a time bound (rv69 F1)"]
+fn prerelease_rv69_f1_alias_chain_in_a_pool_of_actor_callee_is_linear() {
     let (a, b) = (
         time(&alias_chain(150, true)),
         time(&alias_chain(1200, true)),
@@ -91,25 +91,13 @@ fn rv69_f1_alias_chain_in_a_pool_of_actor_callee_is_linear() {
 
 // ---- F2: a cast remedy pastes a folded constant unparenthesized ---------
 
-/// cast_refusals.rs ▸ pasted parenthesizes by the typed node's kind, but
-/// the elaborator folds `1 == 2` to a `Const`, so the remedy writes
-/// `(1 == 2 as u8) as fx`, which parses as `1 == (2 as u8)`: still a
-/// bool, still refused.
-#[test]
-#[ignore = "rv69 F2: a cast remedy for a folded compound operand does not type"]
-fn rv69_f2_cast_remedy_of_a_constant_comparison_types() {
-    let p = probe("proc g() {\n  let y = (1 == 2) as fx\n}\n");
-    assert_eq!(p.diags.len(), 1, "{:?}", p.diags);
-    let d = &p.diags[0];
-    let (_, remedy) = d.split_once(" | ").expect("a remedy");
-    let written = remedy.rsplit_once("write ").expect("written code").1;
-    let followed = probe(&format!("proc g() {{\n  let y = {written}\n}}\n"));
-    assert!(
-        followed.diags.is_empty() && followed.defects.is_empty(),
-        "{d}\nfollowed: {:?}",
-        followed.diags
-    );
-}
+// Retired (leaf `6s7Ybl`): its example, `(1 == 2) as fx`, is legal since
+// 786e5b3f (a bool casts to fx), and no refused cast's remedy pastes a
+// folded operand where bare text parses otherwise: a folded node is a
+// scalar `Const`, a scalar is pasted only before `!= 0`, and every
+// operator that folds binds tighter than `!=`. `pasted` now decides by the
+// operand's syntax anyway (rv69_fixes.rs ▸
+// a_folded_compound_operand_is_pasted_in_parentheses).
 
 // ---- F3: the hidden-pool remedy names a pool of another kind ------------
 
@@ -117,7 +105,6 @@ fn rv69_f2_cast_remedy_of_a_constant_comparison_types() {
 /// declared, not that it holds the kind spawned: renaming the local, as
 /// the remedy says, gives a spawn of a Mortal into a pool of Rock.
 #[test]
-#[ignore = "rv69 F3: the hidden-pool remedy points at a pool of another kind"]
 fn rv69_f3_hidden_pool_remedy_followed_types() {
     let head = "actor Mortal 8x8 {\n  hp: u8 = 0\n}\nactor Rock 8x8 {\n  hp: u8 = 0\n}\npool mortals: Rock[3]\npool ms: Mortal[3]\n";
     let p = probe(&format!(
@@ -144,7 +131,6 @@ fn rv69_f3_hidden_pool_remedy_followed_types() {
 /// `if let t = g.mate.hp`. Today's checker reports it once. `=` is once
 /// in both (rv68b_fixes.rs).
 #[test]
-#[ignore = "rv69 F4: the elaborator reports a compound write through an optional twice"]
 fn rv69_f4_compound_write_through_an_optional_is_one_report() {
     let ball = "actor Ball 8x8 {\n  hp: u8 = 1\n  mate: Ball? = none\n}\nactor F 8x8 {\n  us: Ball[2]\n  ms: Ball?[2]\n}\n";
     for body in [

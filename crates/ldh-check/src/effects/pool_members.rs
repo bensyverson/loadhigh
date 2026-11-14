@@ -11,7 +11,7 @@
 //! make a member's kill a kill of every kind, never the reverse. A `var`
 //! is never one, since it may be assigned anything after.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Expr, LetClause, Node, PatternShape, Stmt};
@@ -127,27 +127,7 @@ impl<'p, 'a> Members<'p, 'a> {
                 self.binding(d, &mut binds, &mut read);
             }
         }
-        // The least fixed point: a local is a member once every binding of
-        // it is a member or a local already found one.
-        let mut members = HashSet::new();
-        loop {
-            let names: HashSet<&str> = binds.iter().map(|(n, _)| *n).collect();
-            let found: Vec<&str> = names
-                .into_iter()
-                .filter(|n| !members.contains(n))
-                .filter(|n| {
-                    binds.iter().filter(|(m, _)| m == n).all(|(_, s)| match s {
-                        Source::Member => true,
-                        Source::Alias(a) => members.contains(a),
-                        Source::Other => false,
-                    })
-                })
-                .collect();
-            if found.is_empty() {
-                return members;
-            }
-            members.extend(found);
-        }
+        least_members(&binds)
     }
 
     /// The bindings node `d` makes, each pattern it reads marked `read`; a
@@ -206,6 +186,63 @@ impl<'p, 'a> Members<'p, 'a> {
     fn value(&self, e: Option<Expr<'a>>) -> Source<'a> {
         e.map_or(Source::Other, |e| self.source(e))
     }
+}
+
+/// The least fixed point over `binds`: a local is a member once every
+/// binding of it is a member or an alias of a local already found one.
+/// A worklist, linear in the bindings: each name counts its aliases not
+/// yet found, and finding a name counts down the names that alias it
+/// (review rv69 F1: a round-by-round rescan was cubic on an alias chain).
+fn least_members<'a>(binds: &[(&'a str, Source<'a>)]) -> HashSet<&'a str> {
+    struct Name<'a> {
+        /// Bound in the body at all (not only named by an alias).
+        bound: bool,
+        /// Bound to something other than a member or an alias.
+        other: bool,
+        /// Its alias bindings whose local is not yet found a member.
+        waiting: usize,
+        /// One entry per alias binding of another name to this one.
+        aliased_by: Vec<&'a str>,
+    }
+    let mut names: HashMap<&'a str, Name<'a>> = HashMap::new();
+    let blank = || Name {
+        bound: false,
+        other: false,
+        waiting: 0,
+        aliased_by: Vec::new(),
+    };
+    for &(n, s) in binds {
+        let e = names.entry(n).or_insert_with(blank);
+        e.bound = true;
+        match s {
+            Source::Member => {}
+            Source::Other => e.other = true,
+            Source::Alias(a) => {
+                e.waiting += 1;
+                names.entry(a).or_insert_with(blank).aliased_by.push(n);
+            }
+        }
+    }
+    let mut work: Vec<&'a str> = names
+        .iter()
+        .filter(|(_, e)| e.bound && !e.other && e.waiting == 0)
+        .map(|(n, _)| *n)
+        .collect();
+    let mut members = HashSet::new();
+    while let Some(n) = work.pop() {
+        if !members.insert(n) {
+            continue;
+        }
+        let by = std::mem::take(&mut names.get_mut(n).expect("a named local").aliased_by);
+        for m in by {
+            let e = names.get_mut(m).expect("an aliasing local");
+            e.waiting -= 1;
+            if e.waiting == 0 && !e.other {
+                work.push(m);
+            }
+        }
+    }
+    members
 }
 
 /// Binds every word under pattern node `p` to anything.

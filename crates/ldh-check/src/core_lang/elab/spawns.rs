@@ -185,9 +185,13 @@ impl<'a> Elab<'a, '_> {
 
     /// What hides the declared pool `pool` names, by its word (`local`,
     /// `parameter`, `field`), where `res`, its resolution in a spawn, is a
-    /// local, a parameter or a field and a pool of that name is declared.
-    fn pool_hidden_by(&self, pool: &str, res: Option<Res>) -> Option<&'static str> {
-        self.decls.syms.pools.get(pool)?;
+    /// local, a parameter or a field and a pool of that name holding
+    /// `kind`, the kind spawned, is declared: one of another kind is no
+    /// remedy, since renaming would spawn into it (review rv69 F3).
+    fn pool_hidden_by(&self, pool: &str, kind: &str, res: Option<Res>) -> Option<&'static str> {
+        if self.decls.syms.pools.get(pool)?.kind != kind {
+            return None;
+        }
         match res? {
             Res::Local(_) => Some("local"),
             Res::Param(_) => Some("parameter"),
@@ -251,7 +255,7 @@ impl<'a> Elab<'a, '_> {
             .map(|(n, _)| *n)
             .collect();
         pools.sort_unstable();
-        let hidden = self.pool_hidden_by(pool, res);
+        let hidden = self.pool_hidden_by(pool, &kind, res);
         let remedy = match (hidden, pools.first()) {
             (Some(word), _) => format!(
                 "the {word} {pool} hides the pool {pool}; rename the {word} to spawn into the pool"

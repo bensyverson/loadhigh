@@ -377,7 +377,18 @@ impl<'a> Elab<'a, '_> {
                 let ty = self.unwrapped_binding_type(place).unwrap_or(p.ty);
                 let _ = self.checked(value, Want::Exactly(ty, site));
             }
-            Err(_) => self.judged_alone(value),
+            // `x op= e` is `x = x op e`: the read of `x` is a copy of the
+            // place the write just refused, so only `e` is judged, or the
+            // place's error is reported again, worded as the copy's
+            // (leaf `ikye36`).
+            Err(_) => match &value.kind {
+                ExprKind::Binary(_, _, rhs)
+                    if super::compound_report::is_compound(value.origin) =>
+                {
+                    self.judged_alone(rhs)
+                }
+                _ => self.judged_alone(value),
+            },
         }
     }
 

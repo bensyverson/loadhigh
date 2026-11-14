@@ -9,7 +9,7 @@
 //! converts to or from a vector (04 §6, the `v2` with `vel2` row).
 
 use ldh_diag::Code;
-use ldh_ir::ast::{Expr as Typed, Origin, Type};
+use ldh_ir::ast::{Expr as Typed, Link, Origin, Type};
 use ldh_tables::Scalar;
 
 use super::{Elab, Reported};
@@ -77,9 +77,29 @@ impl Elab<'_, '_> {
 
 /// Operand `e`, written `text`, as a remedy pastes it before `as`, `.x` or
 /// `!=`: in parentheses where it is compound, since the tree drops the
-/// parentheses written around it (`(a == b) as fx`).
+/// parentheses written around it (`(a == b) as fx`). Decided by the
+/// syntax it was written as where it has any, since the elaborator folds
+/// `1 + 2` to a constant (review rv69 F2); by its typed node otherwise.
 fn pasted(e: &Typed, text: &str) -> String {
     use ldh_ir::ast::ExprKind as K;
+    use ldh_syntax::NodeKind as N;
+    if let Link::Cst(k) = e.origin.link {
+        let compound = [
+            N::BinExpr,
+            N::UnaryExpr,
+            N::CastExpr,
+            N::IsExpr,
+            N::CoalesceExpr,
+            N::IfExpr,
+            N::SpawnExpr,
+            N::AwaitExpr,
+        ];
+        return if compound.iter().any(|n| *n as u16 == k.0) {
+            format!("({text})")
+        } else {
+            text.to_owned()
+        };
+    }
     match e.kind {
         K::Unary { .. }
         | K::Binary { .. }

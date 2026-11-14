@@ -123,3 +123,5 @@ The shadow-mode transition paid for every rule twice, and every disagreement bec
 1. The direction: move the flow analyses onto one graph with per-analysis lattices?
 2. Option (a) or (b) for programs with errors? The recommendation is (b).
 3. The port discipline: one analysis per leaf, the old walk deleted in the same leaf, no long shadow period?
+
+> **Ben's answers (2026-11-13, after reading this in full):** yes to all three — the direction, option (b), and the port discipline — and to this order: the cut-over (`kVipam`) first, then option (b)'s `Error` nodes as their own leaf (`48599m`, worth building even if the port is parked), then measure, then decide the port by "What would make this the wrong call" above. Each port leaf still compares the old and new analysis over the tests, the corpus and a fuzzer run before deleting the old walk.
