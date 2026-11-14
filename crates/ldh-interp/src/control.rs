@@ -2,7 +2,9 @@
 //! `yield`, `wait`, `kill`, `goto`, `emit`, `race` and `par`, and `suspend`
 //! (04 ▸ 3, 04 ▸ 4, 04 ▸ 5).
 
-use ldh_ir::ast::{EventId, Expr, KillTarget, SceneId, Stmt, StmtKind, Suspended, WaitFor};
+use ldh_ir::ast::{
+    EventId, Expr, KillTarget, SceneId, Seamless, Stmt, StmtKind, Suspended, WaitFor,
+};
 
 use crate::error::{DebugCheck, Fault, Limit, R, Unsupported};
 use crate::exec::{Exec, Flow};
@@ -17,7 +19,7 @@ impl<'a> Exec<'_, 'a> {
         match &st.kind {
             StmtKind::Wait(w) => self.wait(w, at, env, base),
             StmtKind::Kill(k) => self.kill_stmt(k, env, base),
-            StmtKind::Goto { scene, seamless } => Ok(self.goto_stmt(*scene, seamless.is_some())),
+            StmtKind::Goto { scene, seamless } => Ok(self.goto_stmt(*scene, *seamless)),
             StmtKind::Emit { event, args } => self.emit_stmt(*event, args, env, base),
             StmtKind::Race { branches, finally } => Ok(race_stmt(false, branches, finally, env)),
             StmtKind::Par { branches, finally } => Ok(race_stmt(true, branches, finally, env)),
@@ -127,12 +129,24 @@ impl<'a> Exec<'_, 'a> {
         }
     }
 
-    fn goto_stmt(&mut self, scene: SceneId, seamless: bool) -> Flow<'a> {
+    fn goto_stmt(&mut self, scene: SceneId, seamless: Option<Seamless>) -> Flow<'a> {
         // The change is phase 5's, and the issuing trail stops (04 ▸ 3).
         // That the first `goto` of a tick wins is this interpreter's choice:
         // 04 does not say, and a second one reached through a proc from a
-        // `finally` is open question 365.
-        self.world.goto.get_or_insert((scene.index(), seamless));
+        // `finally` is open question 365. While a seamless change is not
+        // yet whole, a `goto` of any kind changes nothing (04 §7 ▸ Tile
+        // data under `seamless`); a faded one starts its scene after its
+        // fade-out (change.rs).
+        if self.world.goto.is_some() || self.world.change.is_some_and(|c| c.blocks()) {
+            return Flow::Stop;
+        }
+        match seamless.and_then(|s| s.fade) {
+            Some(n) => {
+                let c = crate::change::Change::faded(scene.index(), n, self.world.ticks);
+                self.world.change = Some(c);
+            }
+            None => self.world.goto = Some((scene.index(), seamless.is_some())),
+        }
         Flow::Stop
     }
 

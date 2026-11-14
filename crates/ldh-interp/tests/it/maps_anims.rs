@@ -127,6 +127,7 @@ fn a_cells_traced_value_and_its_settile_are_in_the_record() {
     let shape = TraceShape {
         cells: vec![("level".into(), 1, 2), ("level".into(), 0, 0)],
         display: true,
+        stream: false,
         lines: true,
     };
     let r = run_shaped(&files, &input(1, &[]), shape).unwrap();

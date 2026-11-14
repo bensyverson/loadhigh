@@ -17,6 +17,9 @@ pub enum Root {
     Local(usize),
     /// `camera` (view.rs).
     Camera,
+    /// A sprite's part, `lead.hat`: its asset index and the part's
+    /// (parts.rs).
+    Part(usize, u16),
 }
 
 /// One step into a stored value.
@@ -138,6 +141,9 @@ impl<'a> Exec<'_, 'a> {
             Root::Var(i) => self.world.vars.get_mut(i).ok_or_else(unset),
             Root::Local(i) => Ok(&mut env.slots[i].1),
             Root::Camera => Ok(&mut self.world.camera),
+            Root::Part(a, p) => self.world.looks[a]
+                .get_mut(usize::from(p))
+                .ok_or_else(unset),
             Root::Field(owner, i) => match self.world.owner_mut(owner) {
                 Some(o) => o.fields.get_mut(i).ok_or_else(unset),
                 None => Err(DebugCheck::DeadActor.into()),
@@ -168,8 +174,10 @@ impl<'a> Exec<'_, 'a> {
             self.log_write(p, &value);
         }
         self.store(p, value, env, at)?;
-        if p.root == Root::Camera {
-            crate::view::clamp_camera(self.model, self.world, at)?;
+        match p.root {
+            Root::Camera => crate::view::clamp_camera(self.model, self.world, at)?,
+            Root::Part(a, part) => crate::parts::assigned(self.model, self.world, a, part),
+            _ => {}
         }
         Ok(())
     }

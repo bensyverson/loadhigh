@@ -47,12 +47,14 @@ pub fn origin() -> Val {
 /// first tick's group (queue.rs ▸ seamless_draw).
 pub fn drain(model: &Model<'_>, world: &mut World<'_>) -> R<()> {
     let b = &model.profile().write_budget;
+    crate::change::before_drain(model, world);
     if world.flush_through.is_some_and(|t| world.ticks <= t) {
         world.queue.flush();
     } else {
         world.flush_through = None;
         world.queue.drain(b)?;
     }
+    crate::change::after_drain(world);
     if let Some(draw) = world.seamless_draw.take() {
         world.queue.seamless_draw(b, &draw);
     }

@@ -60,6 +60,10 @@ pub struct TraceRecord {
     /// Trace format ▸ Sound in the trace; ldh_target::sound).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<Vec<(u16, u8)>>,
+    /// Streaming's state after the tick's drain (06 ▸ Trace format ▸
+    /// Streaming in the trace), present when the run asks for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream: Option<Stream>,
     /// `ticks` after the tick: record k's `tick` is k.
     pub tick: u32,
     #[serde(deserialize_with = "unique::map")]
@@ -105,6 +109,51 @@ pub struct Display {
     pub shown: u8,
     /// Drain stops that left a closed group's visible entries partly applied.
     pub tear: u32,
+}
+
+/// Streaming's state (04 §7 ▸ Tile data under `seamless`, and the
+/// seamless fade), compared.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stream {
+    /// The scene's `loading` as the next tick reads it.
+    pub loading: bool,
+    /// The seamless fade in progress, if one is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fade: Option<Fade>,
+    /// The tiles still to stream, the stream set's and the parts'.
+    pub tiles: u32,
+    /// Each parted sprite's look and `pending`, by its name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sprites: BTreeMap<String, SpriteLook>,
+}
+
+/// A parted sprite's look, each part's variant by the part's name, and
+/// whether its tiles are still to land (04 §7 ▸ Sprite parts).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpriteLook {
+    pub variants: BTreeMap<String, String>,
+    pub pending: bool,
+}
+
+/// A seamless fade: the shifts applied to the palettes as published, 0
+/// to 3, and which part of the change the tick was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Fade {
+    pub shifts: u8,
+    pub phase: FadePhase,
+}
+
+/// The parts of a seamless fade: the old scene's N ticks, the new
+/// scene's ticks while it is `loading`, and its N fade-in ticks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FadePhase {
+    Out,
+    Blank,
+    In,
 }
 
 /// Bytes queued in each lane.

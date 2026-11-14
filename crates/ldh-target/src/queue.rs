@@ -54,6 +54,15 @@ impl WriteBudget {
         u32::from(e.length) + self.entry
     }
 
+    /// How many streamed tiles of `tile_bytes` a tick queues, last in
+    /// phase 6, when everything else it is charged (its header included)
+    /// and the entries still waiting from earlier ticks come to `charged`:
+    /// max(0, ⌊(B − w) ÷ (tile + E)⌋) (04 §7 ▸ Tile data under `seamless`
+    /// ▸ The order). They then land in that tick's drain.
+    pub fn stream_share(&self, tile_bytes: u16, charged: u32) -> u32 {
+        self.budget.saturating_sub(charged) / (u32::from(tile_bytes) + self.entry)
+    }
+
     /// A tick's visible-lane group as the charges of its items in drain
     /// order: the group header H, then each entry's; nothing for a tick
     /// that queued no entry, since a lane's header is appended only when

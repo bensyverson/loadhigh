@@ -149,6 +149,19 @@ impl Queue {
         Ok(())
     }
 
+    /// What the queue is charged now: the closed groups' items still
+    /// waiting and the open tick's entries, its header not counted.
+    pub fn charged(&self, b: &WriteBudget) -> u32 {
+        self.backlog() + self.open.iter().map(|&e| b.charge(e)).sum::<u32>()
+    }
+
+    /// Whether a `seamless` scene's map draw has not all landed: its
+    /// group, exempt from tearing, is still open or waiting.
+    pub fn drawing(&self) -> bool {
+        self.open_tearing == Tearing::Exempt
+            || self.groups.iter().any(|g| g.tearing == Tearing::Exempt)
+    }
+
     /// The visible lane's backlog: the charges still queued.
     pub fn backlog(&self) -> u32 {
         self.groups.iter().flat_map(|g| &g.items).sum()

@@ -67,6 +67,8 @@ impl<'a> Exec<'_, 'a> {
             }
             (Builtin::PropsAt, [m, cx, cy]) => self.props_at(m, cx.int(at)?, cy.int(at)?, at),
             (Builtin::TileAt, [m, cx, cy]) => self.tile_at(m, cx.int(at)?, cy.int(at)?, at),
+            (Builtin::Restore, [slot]) => self.restore_slot(slot, at),
+            (Builtin::HasSave, [slot]) => self.has_save(slot, at),
             _ => Err(Unsupported::new("this built-in call", at).into()),
         }
     }

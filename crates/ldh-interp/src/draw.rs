@@ -191,6 +191,15 @@ impl<'a> Exec<'_, 'a> {
                 self.settile(&vals, at)?;
                 Ok(Flow::Next)
             }
+            (Builtin::Save | Builtin::Restore, [Arg::Value(slot)]) => {
+                let slot = self.value(slot, env, base)?;
+                if b == Builtin::Save {
+                    self.save_slot(&slot, at)?;
+                } else {
+                    self.restore_slot(&slot, at)?;
+                }
+                Ok(Flow::Next)
+            }
             _ => Err(Unsupported::new("a built-in called as a statement", at).into()),
         }
     }

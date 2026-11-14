@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 
 use ldh_ir::ast::Stmt;
-use ldh_ir::{ActorRecord, Backlog, Camera, Display, FieldWrite, RawValue, TraceRecord};
+use ldh_ir::{ActorRecord, Backlog, Camera, Display, FieldWrite, RawValue, Stream, TraceRecord};
 
 use crate::memory::{OwnerId, OwnerState, World};
 use crate::model::Model;
@@ -58,6 +58,8 @@ pub struct Snapshot<'a> {
     cells: Vec<Option<Option<u16>>>,
     /// The sound step's writes for the tick.
     sound: Vec<(u16, u8)>,
+    /// Streaming's state (change.rs).
+    stream: Stream,
 }
 
 impl<'a> Snapshot<'a> {
@@ -119,6 +121,16 @@ impl<'a> Snapshot<'a> {
         }
         self.tear = world.queue.tear;
         self.sound.clone_from(&world.sound);
+        self.stream = Stream {
+            loading: world.change.is_some_and(|c| c.loading()),
+            fade: world.change.and_then(|c| c.traced()),
+            tiles: world.stream_left + crate::parts::waiting(world),
+            sprites: if world.shape.stream {
+                crate::parts::traced(model, world)
+            } else {
+                BTreeMap::new()
+            },
+        };
         self.wlog.clear();
         if world.shape.lines {
             self.wlog.clone_from(&world.wlog);
@@ -230,6 +242,7 @@ impl<'a> Snapshot<'a> {
             scene: scene.name.to_owned(),
             scene_fields: fields(model.typed, &scene.fields, &self.scene_fields),
             sound: (!self.sound.is_empty()).then(|| self.sound.clone()),
+            stream: shape.stream.then(|| self.stream.clone()),
             tick: self.ticks,
             vars: fields(model.typed, &model.vars, &self.vars),
             wrote,

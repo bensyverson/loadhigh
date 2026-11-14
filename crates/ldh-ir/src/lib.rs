@@ -36,5 +36,6 @@ pub use layout::{
 };
 pub use ordered::OrderedMap;
 pub use trace::{
-    ActorRecord, Backlog, Budget, Camera, Display, FieldWrite, Measured, RawValue, TraceRecord,
+    ActorRecord, Backlog, Budget, Camera, Display, Fade, FadePhase, FieldWrite, Measured, RawValue,
+    SpriteLook, Stream, TraceRecord,
 };

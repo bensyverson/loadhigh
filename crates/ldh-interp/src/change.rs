@@ -1,0 +1,217 @@
+//! A `seamless` scene change while it runs (04 §7 ▸ Tile data under
+//! `seamless`, and the seamless fade): `goto X seamless fade N`'s N
+//! fade-out ticks, in which the old scene's other trails run on; the new
+//! scene's ticks while it is `loading`, in which the stream set's tiles
+//! take the room each tick's other writes leave, last in phase 6; and N
+//! fade-in ticks. Until it is whole another `goto` changes nothing.
+//!
+//! The stream set is the compiler's (06 ▸ Streaming in the trace: one
+//! function in ldh-lower's placement, which is not built), so a run is
+//! given it by its host, as a tile count for each pair of scenes a change
+//! joins; a pair it does not list streams no tile (open question 475).
+//! The fade's shifts are traced; the interpreter has no palettes to shift.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use ldh_ir::{Fade, FadePhase};
+use ldh_target::Write;
+
+use crate::memory::World;
+use crate::model::Model;
+
+/// What the compiler's placement decides that a run reads, given by its
+/// host (open question 475); what it leaves out streams nothing.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Placement {
+    /// Each seamless change's stream set, as the tiles it streams, keyed
+    /// by the old scene's name and the new one's.
+    pub stream_sets: BTreeMap<(String, String), u32>,
+    /// The tiles each part of a sprite draws in, keyed by the sprite's
+    /// name and the part's (04 §7 ▸ Sprite parts ▸ What the build stores).
+    pub part_tiles: BTreeMap<(String, String), u32>,
+    /// The scenes whose tile set holds a sprite, as (scene, sprite).
+    pub holds: BTreeSet<(String, String)>,
+}
+
+/// A seamless change in progress.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Change {
+    /// `fade N`'s N, if the change fades.
+    pub fade: Option<u16>,
+    pub stage: Stage,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    /// The `goto`'s tick and the fade-out: `done` of N ticks have run.
+    /// Once `done` is N the new scene has started, in phase 5 of the last.
+    Out { to: usize, done: u16, issued: u32 },
+    /// The new scene, until its map draw and stream set have landed.
+    Loading { landed: bool },
+    /// The fade-in: `done` of N ticks have run.
+    In { done: u16 },
+}
+
+impl Change {
+    /// A `goto X seamless fade n` issued in tick `issued`.
+    pub fn faded(to: usize, n: u16, issued: u32) -> Self {
+        Change {
+            fade: Some(n),
+            stage: Stage::Out {
+                to,
+                done: 0,
+                issued,
+            },
+        }
+    }
+
+    fn n(&self) -> u16 {
+        self.fade.unwrap_or(0)
+    }
+
+    /// Whether a `goto` now stops its trail and changes nothing: until
+    /// `loading` is false and any fade-in has ended.
+    pub fn blocks(&self) -> bool {
+        !matches!(self.stage, Stage::In { done } if done == self.n())
+    }
+
+    /// `loading` as a script reads it: from the new scene's start until
+    /// its tiles have landed.
+    pub fn loading(&self) -> bool {
+        match self.stage {
+            Stage::Out { done, .. } => done == self.n(),
+            Stage::Loading { landed } => !landed,
+            Stage::In { .. } => false,
+        }
+    }
+
+    /// The fade as the record traces it (04: after tick i of the fade-out
+    /// s = ⌊3i ÷ N⌋, 3 while `loading`, after tick j of the fade-in
+    /// s = 3 − ⌊3j ÷ N⌋).
+    pub fn traced(&self) -> Option<Fade> {
+        let n = u32::from(self.fade?);
+        let third = |k: u16| (3 * u32::from(k) / n) as u8;
+        Some(match self.stage {
+            Stage::Out { done, .. } => Fade {
+                shifts: third(done),
+                phase: FadePhase::Out,
+            },
+            Stage::Loading { .. } => Fade {
+                shifts: 3,
+                phase: FadePhase::Blank,
+            },
+            Stage::In { done } => Fade {
+                shifts: 3 - third(done),
+                phase: FadePhase::In,
+            },
+        })
+    }
+}
+
+/// Phase 5, before a `goto` applies: a fade-out tick is counted, and the
+/// last one starts the new scene.
+pub fn phase5(world: &mut World<'_>) {
+    let Some(c) = &mut world.change else { return };
+    let n = c.fade.unwrap_or(0);
+    if let Stage::Out { to, done, issued } = &mut c.stage
+        && *issued != world.ticks
+        && *done < n
+    {
+        *done += 1;
+        if *done == n {
+            world.goto = Some((*to, true));
+        }
+    }
+}
+
+/// Phase 5, after a seamless `goto` started scene `to` from `from`: the
+/// stream set is the pair's, and what was left of an earlier one is
+/// discarded (04: "any scene change discards what is left in the
+/// stream"). An unfaded change is `loading` at once; a faded one moves
+/// on at the next phase 6, so this tick still traces its fade-out.
+pub fn started(model: &Model<'_>, world: &mut World<'_>, from: usize, to: usize) {
+    let key = (
+        model.scenes[from].name.to_owned(),
+        model.scenes[to].name.to_owned(),
+    );
+    world.stream_left = world.placement.stream_sets.get(&key).copied().unwrap_or(0);
+    if world.change.is_none_or(|c| !c.blocks()) {
+        world.change = Some(Change {
+            fade: None,
+            stage: Stage::Loading { landed: false },
+        });
+    }
+}
+
+/// A scene start through a cut: no change is in progress after it.
+pub fn cut(world: &mut World<'_>) {
+    world.change = None;
+    world.stream_left = 0;
+}
+
+/// Phase 6, before the drain: the change moves on a stage, and while it is
+/// `loading` the stream's share of this tick is queued, last.
+pub fn before_drain(model: &Model<'_>, world: &mut World<'_>) {
+    // The tick that changes scene is the old scene's last, the fade-out's
+    // too: the stage moves on, and the stream starts, in the new scene's
+    // first, behind its map draw.
+    let changing = world.seamless_draw.is_some();
+    if let Some(c) = world.change.filter(|_| !changing) {
+        let n = c.n();
+        let stage = match c.stage {
+            Stage::Out { done, .. } if done == n => Some(Stage::Loading { landed: false }),
+            Stage::Loading { landed: true } => Some(Stage::In { done: 1 }),
+            Stage::In { done } if done == n => None,
+            Stage::In { done } => Some(Stage::In { done: done + 1 }),
+            s => Some(s),
+        };
+        world.change = stage.map(|stage| Change { stage, ..c });
+    }
+    let set = if !changing && world.change.is_some_and(|c| c.loading()) {
+        world.stream_left
+    } else {
+        0
+    };
+    if set == 0 && world.part_waiting.is_empty() {
+        return;
+    }
+    let p = model.profile();
+    let b = &p.write_budget;
+    let charged = world.queue.charged(b) + b.group_header;
+    let room = b.stream_share(p.vram.tile_bytes, charged);
+    // The stream set's tiles, then the parts' (slot order is the
+    // placement's).
+    let from_set = room.min(set);
+    world.stream_left -= from_set;
+    let share = from_set + crate::parts::take(world, room - from_set);
+    for k in 0..share {
+        // Which slots the set holds is the placement's; every slot's data
+        // is a whole tile within a page, so any one is shaped alike.
+        let slot = (k as u16) % p.vram.tiles;
+        if let Some(address) = p.vram.tile_address(slot) {
+            let w = Write {
+                address,
+                length: p.vram.tile_bytes,
+            };
+            world.queue.write(b, w, false);
+        }
+    }
+}
+
+/// Phase 6, after the drain: `loading` ends in the drain that lands the
+/// map draw and the stream set's last tile; an unfaded change is then
+/// over.
+pub fn after_drain(world: &mut World<'_>) {
+    let Some(c) = &mut world.change else { return };
+    if c.stage == (Stage::Loading { landed: false })
+        && world.seamless_draw.is_none()
+        && world.stream_left == 0
+        && !world.queue.drawing()
+    {
+        if c.fade.is_some() {
+            c.stage = Stage::Loading { landed: true };
+        } else {
+            world.change = None;
+        }
+    }
+}

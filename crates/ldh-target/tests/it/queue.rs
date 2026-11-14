@@ -126,3 +126,19 @@ fn a_maps_cells_are_rows_of_its_width_from_its_base() {
     assert_eq!(maps.cell_address(0, 0, 32), None, "past the map");
     assert_eq!(maps.cell_address(2, 0, 0), None, "no third map");
 }
+
+/// 04 §7 ▸ Tile data under `seamless` ▸ The order: max(0, ⌊(B − w) ÷ 21⌋)
+/// tiles a tick, a tile 16 bytes charged with E; with nothing else
+/// written w is the header alone, 7 tiles [I: ⌊(170 − 8) ÷ 21⌋].
+#[test]
+fn the_stream_takes_the_room_the_ticks_other_writes_leave() {
+    let p = Target::Dmg.profile();
+    assert_eq!(p.vram.tile_bytes, 16);
+    assert_eq!(p.vram.tile_address(3), Some(0x8030));
+    assert_eq!(p.vram.tile_address(384), None, "no slot 384");
+    let b = &p.write_budget;
+    assert_eq!(b.stream_share(p.vram.tile_bytes, 8), 7);
+    assert_eq!(b.stream_share(p.vram.tile_bytes, 8 + 96), 3);
+    assert_eq!(b.stream_share(p.vram.tile_bytes, 158), 0);
+    assert_eq!(b.stream_share(p.vram.tile_bytes, 458), 0, "w past B");
+}

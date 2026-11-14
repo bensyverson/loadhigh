@@ -437,6 +437,7 @@ pub fn phase5<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
             a.live = true;
         }
     }
+    crate::change::phase5(world);
     if let Some((scene, seamless)) = world.goto.take() {
         // The old scene's live trails are aborted now, their `finally`
         // bodies run in this tick (04 ▸ 3 ▸ Lifecycle).
@@ -448,6 +449,7 @@ pub fn phase5<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
         let old = world.scene_index;
         start_scene(model, world, scene)?;
         crate::sound::scene_start(model, world, Some(old), seamless)?;
+        crate::parts::scene_start(model, world, seamless);
         // The implicit cut: this tick's frame and the new scene's first
         // tick are applied with the display off, unbudgeted (04 §7 ▸
         // Scene start). Under `seamless` this tick keeps the budget, and
@@ -456,8 +458,10 @@ pub fn phase5<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
         if seamless {
             let at = model.scenes[scene].name;
             world.seamless_draw = Some(crate::view::seamless_draw(model, world, at)?);
+            crate::change::started(model, world, old, scene);
         } else {
             world.flush_through = Some(world.ticks + 1);
+            crate::change::cut(world);
         }
     }
     Ok(())

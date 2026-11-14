@@ -216,6 +216,18 @@ pub struct World<'a> {
     pub sound_step: ldh_target::sound::SoundStep,
     /// The sound step's writes for the tick just run, the record's `sound`.
     pub sound: Vec<(u16, u8)>,
+    /// The seamless change in progress, if one is (change.rs).
+    pub change: Option<crate::change::Change>,
+    /// The stream set's tiles not yet queued.
+    pub stream_left: u32,
+    /// The placement's tables, as the run's host gives them.
+    pub placement: crate::change::Placement,
+    /// Each asset's look, by asset index (parts.rs).
+    pub looks: Vec<Vec<Val>>,
+    /// The tiles of each (sprite, part) still to stream.
+    pub part_waiting: std::collections::BTreeMap<(usize, u16), u32>,
+    /// Save memory: each slot saved to, its `saved` vars' values (save.rs).
+    pub sram: std::collections::BTreeMap<u8, Vec<Val>>,
 }
 
 impl<'a> World<'a> {

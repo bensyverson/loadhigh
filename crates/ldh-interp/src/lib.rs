@@ -26,6 +26,7 @@ mod arith;
 mod assets;
 mod builtins;
 mod call;
+mod change;
 mod consts;
 mod control;
 mod depth;
@@ -42,10 +43,12 @@ mod lifecycle;
 mod matching;
 mod memory;
 mod model;
+mod parts;
 mod place;
 mod queue;
 mod race;
 mod report;
+mod save;
 mod scheduler;
 mod session;
 mod snapshot;
@@ -59,6 +62,7 @@ mod value;
 mod view;
 mod wlog;
 
+pub use change::Placement;
 pub use error::{DebugCheck, Limit, OPTIONAL_CHAIN, OverflowOp, REFUSED, RunError, Unsupported};
 pub use exec::STEPS_PER_TICK;
 pub use session::{
@@ -158,6 +162,12 @@ impl<'a> Interp<'a> {
             shape: TraceShape::default(),
             sound_step: Default::default(),
             sound: Vec::new(),
+            change: None,
+            stream_left: 0,
+            placement: Default::default(),
+            looks: parts::power_on(typed),
+            part_waiting: Default::default(),
+            sram: Default::default(),
         };
         Ok(Interp { model, world })
     }
@@ -222,6 +232,14 @@ impl<'a> Interp<'a> {
     /// write log (wlog.rs).
     pub fn set_shape(&mut self, shape: TraceShape) {
         self.world.shape = shape;
+    }
+
+    /// What the compiler's placement decides that the run reads: each
+    /// seamless change's stream set, each part's tiles and the scenes that
+    /// hold each sprite (change.rs; open question 475). What it leaves
+    /// out streams no tile.
+    pub fn set_placement(&mut self, placement: Placement) {
+        self.world.placement = placement;
     }
 
     /// The state now, as the trace records it.

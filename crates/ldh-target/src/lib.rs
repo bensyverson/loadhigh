@@ -151,6 +151,18 @@ pub struct Vram {
     pub tiles: u16,
     /// Tiles one background map can index.
     pub tiles_per_map: u16,
+    /// The bytes of one tile's data.
+    pub tile_bytes: u16,
+    /// Where slot 0's data lies; the slots follow one another.
+    pub base: u16,
+}
+
+impl Vram {
+    /// The address of tile slot `slot`'s data; None for a slot the
+    /// hardware does not have.
+    pub fn tile_address(&self, slot: u16) -> Option<u16> {
+        (slot < self.tiles).then(|| self.base + slot * self.tile_bytes)
+    }
 }
 
 /// Object attribute memory: how many sprites exist and show on one line.

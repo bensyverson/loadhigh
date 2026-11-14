@@ -13,6 +13,8 @@ use crate::value::{Storage, Val};
 
 /// How `camera` is stored: a `v2` of `px`.
 const CAMERA: Storage = Storage::Vec2(ldh_tables::Scalar::Px);
+/// A part's variant, an enum member.
+const PART: Storage = Storage::Scalar(ldh_tables::Scalar::U8);
 
 /// The parts of the record a run asks for.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -24,6 +26,8 @@ pub struct TraceShape {
     /// declares a write queue, which the ROM's layout says by listing
     /// `$display`).
     pub display: bool,
+    /// `stream`, streaming's state (06 ▸ Streaming in the trace).
+    pub stream: bool,
     /// `at` and `wrote` name each statement by its source line (`@L61`, or
     /// `@<module>:L140` in a std module), and the record carries `wrote`;
     /// otherwise `at` names a statement by its kind (`set`, `if`), as the
@@ -77,6 +81,15 @@ impl<'a> Exec<'_, 'a> {
         let (mut path, storage) = match p.root {
             Root::Local(_) => return,
             Root::Camera => ("camera".to_owned(), &CAMERA),
+            Root::Part(a, part) => {
+                let a = &self.model.typed.assets[a];
+                let name = format!(
+                    "stream.sprites.{}.{}",
+                    a.name,
+                    a.parts[usize::from(part)].name
+                );
+                (name, &PART)
+            }
             Root::Var(i) => {
                 let f = &self.model.vars[i];
                 (format!("vars.{}", f.name), &f.storage)

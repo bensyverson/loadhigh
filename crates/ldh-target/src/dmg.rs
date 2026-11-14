@@ -25,6 +25,9 @@ pub(crate) const PROFILE: Profile = Profile {
     vram: Vram {
         tiles: 384,
         tiles_per_map: 256,
+        // 8 × 8 pixels of 2 bits (Pan Docs ▸ Tile Data).
+        tile_bytes: 16,
+        base: 0x8000,
     },
     oam: Oam {
         sprites: 40,

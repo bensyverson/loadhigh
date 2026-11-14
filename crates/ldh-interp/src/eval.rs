@@ -96,6 +96,7 @@ impl<'a> Exec<'_, 'a> {
                 None => return Ok(None),
             },
             Name::Builtin(BuiltinValue::Camera) => Root::Camera,
+            Name::Part { sprite, part } => Root::Part(sprite.index(), part),
             _ => return Ok(None),
         };
         Ok(Some(PlaceRef {
@@ -127,15 +128,19 @@ impl<'a> Exec<'_, 'a> {
             Name::Pool(p) => self.pool_group(p, at).map(Val::Pool),
             Name::Asset(a) => Ok(Val::Asset(a)),
             Name::Builtin(BuiltinValue::Map) => self.scene_map(None, at),
+            Name::Pending(a) => Ok(Val::Num(Value::bool(crate::parts::pending(
+                self.world,
+                a.index(),
+            )))),
+            Name::Builtin(BuiltinValue::Loading) => Ok(Val::Num(Value::bool(
+                self.world.change.is_some_and(|c| c.loading()),
+            ))),
             Name::SceneField(..)
             | Name::Register(_)
             | Name::Table(_)
-            | Name::Part { .. }
-            | Name::Pending(_)
             | Name::Protocol(_)
             | Name::Builtin(
-                BuiltinValue::Loading
-                | BuiltinValue::Tear
+                BuiltinValue::Tear
                 | BuiltinValue::Lag
                 | BuiltinValue::It
                 | BuiltinValue::Line
@@ -144,6 +149,7 @@ impl<'a> Exec<'_, 'a> {
             ) => Err(Unsupported::new("a read of this name", at).into()),
             // `name_place` answers these before this match.
             Name::Local(_)
+            | Name::Part { .. }
             | Name::Param(_)
             | Name::OwnerField(_)
             | Name::Builtin(BuiltinValue::Camera) => {
