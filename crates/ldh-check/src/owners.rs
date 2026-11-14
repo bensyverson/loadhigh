@@ -36,7 +36,7 @@ pub(crate) fn judge_owned(code: Code) -> bool {
 /// code; the rest are the walk's checks whose every report the elaborator
 /// or the resolver already gave word for word, moved by deleting the
 /// walk's (question 428; design part 12 Revision 70), or moved into the
-/// elaborator with the walk's wording (Revision 901: D-TARGETS-SHAPE,
+/// elaborator with the walk's wording (Revision 79: D-TARGETS-SHAPE,
 /// D-WAIT-ZERO, W-UNREACHABLE for a recycling spawn's `else`, a payload's
 /// D-ARG-ORDER and D-ARG-TWICE, whose call half is the desugarer's). A
 /// CST post-pass may give one too (every_zero.rs, effects/cfg.rs): its

@@ -1,7 +1,7 @@
 //! The rules on a union variant's payload (payload_rules.rs), run where
 //! the elaborator decides the union of a variant's call, `.Heal(…)` or
 //! `Act.Heal(…)` (design part 12 ▸ Where the checks no judge owns live,
-//! Revision 901). They read the CST node the Core node stands for
+//! Revision 79). They read the CST node the Core node stands for
 //! (moved_checks.rs ▸ cst_node).
 
 use ldh_ir::ast::{Origin, Type};

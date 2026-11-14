@@ -1,6 +1,6 @@
 //! Checks of a statement form's typed parts, moved here from the walk
 //! over the CST (design part 12 ▸ Where the checks no judge owns live,
-//! Revision 901; question 428 (c)), each with the walk's wording and span
+//! Revision 79; question 428 (c)), each with the walk's wording and span
 //! and reported as a moved check is (moved_checks.rs ▸ report_moved).
 
 use ldh_diag::Code;

@@ -9,7 +9,7 @@
 //! question 191): `expected sfx in play, found song (tune)`, and so is a
 //! local or field whose type is known and no sound; the elaborator reports
 //! it (elab/stmt_forms.rs ▸ played, elab/handlers.rs; design part 12
-//! Revision 901). A test's scene is held to a scene as a `goto`'s is.
+//! Revision 79). A test's scene is held to a scene as a `goto`'s is.
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{ItemKind, Name, Node, StmtKind};

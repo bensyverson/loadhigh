@@ -1,6 +1,6 @@
 //! Codes only the walk gave, moved into the elaborator at the position
 //! where their type is decided (question 428 (c), leaf `n3OK3g`; design
-//! part 12 ▸ Where the checks no judge owns live, Revision 901), each
+//! part 12 ▸ Where the checks no judge owns live, Revision 79), each
 //! with the walk's wording and span. What each move newly reaches: a
 //! report beside another error, which must stay one report, and an
 //! operand an earlier error left Unknown, which must stay silent.
