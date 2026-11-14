@@ -139,6 +139,8 @@ var ie: u8       // $FFFF the interrupts enabled
 
 A kernel is a module of records (configuration), procs (per-tick steps) and tasks (multi-tick flows). The author configures with a `const` record and calls steps from their own `every frame`; overriding means calling the parts. Nothing here is syntax. State the kernel updates is passed `inout` with `&` at the call site ([03-types.md](03-types.md) ▸ Callables), so every write is visible where it happens.
 
+**A kernel is general; the app composes it** (rulings ▸ Eighty-fourth round 8; Ben: "Kernels should provide general functionality, which apps can compose however they see fit. The sequencer should be able to do much simpler and much more sophisticated things based on how the user calls into it"). A kernel holds the mechanism a family of programs shares, never one program's screens, words or user-interface rules; its shape (sizes, counts) is the caller's to choose where RAM allows. One example program's behavior belongs in that program. `std.sequencer` is the first kernel revised to this (leaf `V0CEwC`).
+
 ### `std.platformer` (edition 1)
 
 ```ldh
