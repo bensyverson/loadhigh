@@ -134,9 +134,7 @@ impl<'a> Exec<'_, 'a> {
                 Val::Num(self.cast(cast, check, n, from, to, at)?)
             }
             _ => {
-                return Err(
-                    Unsupported::new("a conversion the interpreter does not run yet", at).into(),
-                );
+                return Err(Unsupported::new("this conversion", at).into());
             }
         })
     }
@@ -225,11 +223,7 @@ impl<'a> Exec<'_, 'a> {
                 Type::Optional(inner) if matches!(**inner, Type::Kind(_) | Type::Protocol(_)) => {
                     Ok(Val::Actor(None))
                 }
-                _ => Err(Unsupported::new(
-                    "`none` of a type that is no reference (not run yet)",
-                    at,
-                )
-                .into()),
+                _ => Err(Unsupported::new("`none` of a type that is no reference", at).into()),
             },
             ExprKind::Button { set, button } => {
                 let w = &self.world;
@@ -278,7 +272,7 @@ impl<'a> Exec<'_, 'a> {
             | ExprKind::ArrayRule { .. }
             | ExprKind::Is { .. }
             | ExprKind::Default(DefaultOf::Payload(..)) => {
-                Err(Unsupported::new("an expression the interpreter does not run yet", at).into())
+                Err(Unsupported::new("this expression", at).into())
             }
             // `value` and `form` send these elsewhere.
             ExprKind::Const(_)

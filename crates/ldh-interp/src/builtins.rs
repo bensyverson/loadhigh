@@ -65,9 +65,7 @@ impl<'a> Exec<'_, 'a> {
             (Builtin::Len, [Val::Array(items)]) => {
                 Ok(Val::Num(Value::new(items.len() as i64, result()?)))
             }
-            _ => {
-                Err(Unsupported::new("a built-in call the interpreter does not run yet", at).into())
-            }
+            _ => Err(Unsupported::new("this built-in call", at).into()),
         }
     }
     /// `pool.count` and `pool.first` of `pool`, a declared pool or a pool

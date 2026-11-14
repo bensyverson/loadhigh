@@ -296,8 +296,10 @@ fn a_debug_check_in_a_test_stops_it() {
     match one("test T \"x\" in Shop {\n  set gold = 2\n  set n = 250\n  set n = n + 10\n}\n") {
         TestOutcome::Stopped {
             at: Some(at),
+            // TestDebug, not Debug: the check fired in the test's own
+            // statements, between ticks (review rv72 follow-up).
             error:
-                RunError::Debug {
+                RunError::TestDebug {
                     check: DebugCheck::Overflow { .. },
                     ..
                 },

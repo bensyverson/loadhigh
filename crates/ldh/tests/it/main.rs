@@ -4,6 +4,7 @@ mod cli_interp;
 mod fixtures;
 mod fuzz;
 mod review_probes;
+mod rv72_fixes;
 mod rv72_probes;
 mod unit_args;
 mod unit_check;

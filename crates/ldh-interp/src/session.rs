@@ -39,12 +39,59 @@ impl Default for RunOptions {
     }
 }
 
+/// The ticks a run runs when its host names none (`ldh run` with no
+/// `--logic-ticks`), as gbcli gives a run with no budget 600 frames.
+pub const DEFAULT_LOGIC_TICKS: u32 = 600;
+
 /// What the host answers after each tick.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
     Go,
-    /// Stop now: the host's own bound (its wall guard) ran out.
+    /// Stop before the next tick: the host's own bound (its wall guard)
+    /// ran out. After the last tick it stops nothing: the run finished.
     Stop,
+}
+
+/// What a run or a test run answers, for the host to map to its exit
+/// (07 ▸ Verbs: 0, 1, or 3 told apart by code).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verdict<'r> {
+    /// Every tick ran, or every test passed or is rom-only.
+    Holds,
+    /// A debug check stopped the run, or a test failed or stopped.
+    No,
+    /// A tick, or a test's own statements, ran past the step budget:
+    /// reproducible. `test` names the test it ended.
+    StepBudget {
+        error: &'r RunError,
+        test: Option<&'r str>,
+    },
+    /// The host's guard stopped it after `ticks` ticks: not reproducible.
+    WallGuard { ticks: u32, test: Option<&'r str> },
+}
+
+/// What a run's end answers. A debug check is a no unless `allow_debug`;
+/// an error that is neither a debug check nor the step budget (a
+/// construct not run yet, a scene not declared) is no verdict, and comes
+/// back for the host to report.
+pub fn run_verdict(
+    end: &Result<RunEnd, RunError>,
+    allow_debug: bool,
+) -> Result<Verdict<'_>, &RunError> {
+    match end {
+        Ok(RunEnd::Finished) => Ok(Verdict::Holds),
+        Ok(RunEnd::Stopped { ticks }) => Ok(Verdict::WallGuard {
+            ticks: *ticks,
+            test: None,
+        }),
+        Err(RunError::Debug { .. }) if allow_debug => Ok(Verdict::Holds),
+        Err(RunError::Debug { .. }) => Ok(Verdict::No),
+        Err(e) if e.is_step_budget() => Ok(Verdict::StepBudget {
+            error: e,
+            test: None,
+        }),
+        Err(e) => Err(e),
+    }
 }
 
 /// How a run that met no error ended.
@@ -118,7 +165,9 @@ fn button(b: gbcli_protocol::Button) -> Button {
 }
 
 /// Plays `input` on `interp` from the tick it is at: before each tick its
-/// held set and pokes, then the tick, then `each`, which may stop the run.
+/// held set and pokes, then the tick, then `each`, which may stop the run
+/// before the next tick; a stop after the last tick finishes it (review
+/// rv72: the host's time ran out with no tick left to stop).
 pub fn drive(
     interp: &mut Interp<'_>,
     input: &Input,
@@ -135,7 +184,7 @@ pub fn drive(
             }
         }
         interp.tick(&held)?;
-        if each(interp) == Control::Stop {
+        if each(interp) == Control::Stop && tick + 1 < input.ticks {
             return Ok(RunEnd::Stopped { ticks: tick + 1 });
         }
     }

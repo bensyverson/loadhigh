@@ -129,7 +129,7 @@ impl<'a> Exec<'_, 'a> {
                 | BuiltinValue::Line
                 | BuiltinValue::OamMaxPerLine
                 | BuiltinValue::BgPal,
-            ) => Err(Unsupported::new("a name the interpreter cannot read yet", at).into()),
+            ) => Err(Unsupported::new("a read of this name", at).into()),
             // `name_place` answers these before this match.
             Name::Local(_) | Name::Param(_) | Name::OwnerField(_) => {
                 Err(Unsupported::new(crate::value::MISTYPED, at).into())
@@ -236,7 +236,7 @@ impl<'a> Exec<'_, 'a> {
         }
         let name = self
             .actor_field_name(&b.ty, field)
-            .ok_or_else(|| Unsupported::new("a field the interpreter cannot read yet", at))?;
+            .ok_or_else(|| Unsupported::new("a read of this field", at))?;
         let r = match self.value(b, env, base)? {
             Val::Actor(Some(r)) => r,
             Val::Actor(None) => return Err(DebugCheck::DeadActor.into()),

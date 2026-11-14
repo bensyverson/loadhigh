@@ -2,8 +2,9 @@
 //! (rulings ▸ Twenty-eighth round 2): `{ok, rev?, result | error, warnings}`
 //! on one line, so an agent that reads one tool's `.ok` and `.error.code`
 //! reads both. `rev` is left out where a verb's revisions are narrower than
-//! the whole answer, as `check`'s are per file, inside its result.
-//! `warnings` is the CLI's own warnings (a key event `ldh run` never
+//! the whole answer, as `check`'s are per file, inside its result. One
+//! error carries a result beside it: `ldh test`'s exit 3, whose rows are
+//! the state the budget left ([`error_with`]). `warnings` is the CLI's own warnings (a key event `ldh run` never
 //! applied); a checker's warning diagnostics are part of its result.
 
 use serde::Serialize;
@@ -42,6 +43,18 @@ pub fn error(e: &CliError) -> String {
         result: None,
         error: Some(e),
         warnings: &[],
+    })
+}
+
+/// An error with the state it left attached as the result (an exit 3
+/// whose rows still print: cli-design ▸ Exit codes, "last state
+/// attached"), enveloped.
+pub fn error_with(e: &CliError, result: &impl Serialize, warnings: &[String]) -> String {
+    line(&Envelope {
+        ok: false,
+        result: Some(result),
+        error: Some(e),
+        warnings,
     })
 }
 

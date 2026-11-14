@@ -64,7 +64,6 @@ fn one(body: &str) -> TestOutcome {
 /// runner screens only a plain `expect` for them, so `expect within`
 /// reading `lag` stops the test as an error instead of reporting rom-only.
 #[test]
-#[ignore = "rv72 F2: expect within N reading lag is an error, not rom-only"]
 fn rv72_expect_within_reading_lag_is_rom_only() {
     match one("test T \"x\" in Count {\n  expect within 3: lag == 0\n}\n") {
         TestOutcome::RomOnly(_) => {}
@@ -77,7 +76,6 @@ fn rv72_expect_within_reading_lag_is_rom_only() {
 /// so a right side that faults turns the failure into an error naming a
 /// fault the test never caused.
 #[test]
-#[ignore = "rv72 F3: a failed expect's message evaluates a short-circuited side"]
 fn rv72_a_failed_short_circuit_expect_is_a_failure() {
     match one("test T \"x\" in Count {\n  expect n != 0 && 10 / n == 1\n}\n") {
         TestOutcome::Failed(_) => {}
@@ -91,7 +89,6 @@ fn rv72_a_failed_short_circuit_expect_is_a_failure() {
 /// to that tick's steps and stop the test with StepBudget although no
 /// tick ran past it.
 #[test]
-#[ignore = "rv72 F5: test statements between ticks count against the last tick's step budget"]
 fn rv72_test_statements_do_not_spend_the_ticks_step_budget() {
     // Find a budget the Busy tick fits with no statements after it.
     let tick_only = "test T \"x\" in Busy {\n  tick 1\n}\n";
@@ -108,7 +105,6 @@ fn rv72_test_statements_do_not_spend_the_ticks_step_budget() {
 /// `drive` report the run stopped after every tick ran, so `ldh run` exits
 /// 3 (wall_guard) for a run that finished.
 #[test]
-#[ignore = "rv72 F6: a guard firing after the last tick reports a finished run as stopped"]
 fn rv72_a_stop_after_the_last_tick_is_a_finished_run() {
     let files = parse_clean("t.ldh", GAME);
     let checked = check(&files);

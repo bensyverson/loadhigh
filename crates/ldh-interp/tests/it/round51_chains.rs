@@ -71,7 +71,7 @@ start S
     // storage before it reaches the chain.
     match run(&files, &input(2, &[])) {
         Err(RunError::Unsupported(u)) => assert!(
-            u.what == OPTIONAL_CHAIN || u.what == "a type the interpreter cannot store yet",
+            u.what == OPTIONAL_CHAIN || u.what == "a store of this type",
             "{u:?}"
         ),
         other => panic!("{:?}", other.map(|r| r.len())),

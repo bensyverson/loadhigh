@@ -42,9 +42,7 @@ impl<'a> Exec<'_, 'a> {
             Callee::Task(_) => {
                 Err(Unsupported::new("a task call (stage C)", self.text(&e.origin)).into())
             }
-            Callee::Ring(_) => {
-                Err(Unsupported::new("a ring method (not run yet)", self.text(&e.origin)).into())
-            }
+            Callee::Ring(_) => Err(Unsupported::new("a ring method", self.text(&e.origin)).into()),
         }
     }
 
@@ -165,11 +163,7 @@ impl<'a> Exec<'_, 'a> {
             match a {
                 Arg::Value(x) => vals.push(self.value(x, env, base)?),
                 Arg::Inout(_) => {
-                    return Err(Unsupported::new(
-                        "a built-in with an inout argument (not run yet)",
-                        at,
-                    )
-                    .into());
+                    return Err(Unsupported::new("a built-in with an inout argument", at).into());
                 }
             }
         }

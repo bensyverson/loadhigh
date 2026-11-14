@@ -8,8 +8,8 @@ use ldh_ir::ast::{Origin, TestDecl};
 
 use crate::Interp;
 use crate::error::RunError;
-use crate::harness::Harness;
-use crate::session::{Control, RunOptions};
+use crate::harness::{Guard, Harness};
+use crate::session::{Control, RunOptions, Verdict};
 
 /// Which tests to run, and the bound each tick runs under.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,6 +54,54 @@ pub enum TestOutcome {
     Interrupted,
 }
 
+/// The status a test's row gives it (07 ▸ `ldh test`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TestStatus {
+    Pass,
+    Fail,
+    /// Not passed: the ROM measures what is left (07 ▸ `ldh test`).
+    RomOnly,
+    /// The run stopped in it, the host's guard included.
+    Error,
+}
+
+impl TestStatus {
+    /// The status as its row writes it.
+    pub const fn word(self) -> &'static str {
+        match self {
+            TestStatus::Pass => "pass",
+            TestStatus::Fail => "fail",
+            TestStatus::RomOnly => "rom-only",
+            TestStatus::Error => "error",
+        }
+    }
+
+    /// Whether a test of this status makes the run's answer no.
+    pub const fn fails(self) -> bool {
+        matches!(self, TestStatus::Fail | TestStatus::Error)
+    }
+}
+
+impl TestOutcome {
+    pub fn status(&self) -> TestStatus {
+        match self {
+            TestOutcome::Passed => TestStatus::Pass,
+            TestOutcome::Failed(_) => TestStatus::Fail,
+            TestOutcome::RomOnly(_) => TestStatus::RomOnly,
+            TestOutcome::Stopped { .. } | TestOutcome::Interrupted => TestStatus::Error,
+        }
+    }
+}
+
+/// How many tests ended in each status.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TestCounts {
+    pub pass: usize,
+    pub fail: usize,
+    pub rom_only: usize,
+    pub error: usize,
+}
+
 /// One test's report.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TestReport {
@@ -73,6 +121,53 @@ pub struct TestRun {
     pub reports: Vec<TestReport>,
 }
 
+impl TestRun {
+    pub fn counts(&self) -> TestCounts {
+        let mut c = TestCounts::default();
+        for r in &self.reports {
+            match r.outcome.status() {
+                TestStatus::Pass => c.pass += 1,
+                TestStatus::Fail => c.fail += 1,
+                TestStatus::RomOnly => c.rom_only += 1,
+                TestStatus::Error => c.error += 1,
+            }
+        }
+        c
+    }
+
+    /// What the run answers: the host's guard if it ended the run (it
+    /// stops the run, so nothing after it ran), else the first test the
+    /// step budget stopped, else no if a test failed or stopped, else
+    /// holds; no tests at all holds (07: "0 all pass").
+    pub fn verdict(&self) -> Verdict<'_> {
+        if let Some(r) = self
+            .reports
+            .iter()
+            .find(|r| r.outcome == TestOutcome::Interrupted)
+        {
+            return Verdict::WallGuard {
+                ticks: r.ticks,
+                test: Some(&r.name),
+            };
+        }
+        let over_budget = self.reports.iter().find_map(|r| match &r.outcome {
+            TestOutcome::Stopped { error, .. } if error.is_step_budget() => Some((r, error)),
+            _ => None,
+        });
+        if let Some((r, error)) = over_budget {
+            return Verdict::StepBudget {
+                error,
+                test: Some(&r.name),
+            };
+        }
+        if self.reports.iter().any(|r| r.outcome.status().fails()) {
+            Verdict::No
+        } else {
+            Verdict::Holds
+        }
+    }
+}
+
 /// Why no test could run.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TestsError {
@@ -84,7 +179,8 @@ pub enum TestsError {
 
 /// Runs the program's tests in source order, or the one `options.only`
 /// names. `guard` is asked after every tick, so the host's wall guard can
-/// stop the run.
+/// stop the run; a stop takes effect before the next tick, in this test or
+/// a later one, so a test whose last tick met it finished.
 pub fn run_tests(
     checked: &Checked<'_>,
     options: &TestOptions,
@@ -105,8 +201,9 @@ pub fn run_tests(
         }
     }
     let mut run = TestRun::default();
+    let mut guard = Guard::new(guard);
     for test in tests {
-        let report = one(checked, test, options.step_budget, guard);
+        let report = one(checked, test, options.step_budget, &mut guard);
         let stop = report.outcome == TestOutcome::Interrupted;
         run.reports.push(report);
         if stop {
@@ -120,7 +217,7 @@ fn one<'a>(
     checked: &'a Checked<'a>,
     test: &'a TestDecl,
     step_budget: u32,
-    guard: &mut dyn FnMut() -> Control,
+    guard: &mut Guard<'_>,
 ) -> TestReport {
     let report = |ticks, outcome| TestReport {
         name: test.name.clone(),

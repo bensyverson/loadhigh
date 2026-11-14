@@ -231,7 +231,7 @@ fn rv66a_m1_an_unbuilt_item_is_refused_naming_its_declaration() {
         let src = scene(decl, "  yield");
         match outcome(&src, 1) {
             Err(RunError::Unsupported(u)) => {
-                assert_eq!(u.what, "an item the interpreter does not run yet", "{decl}");
+                assert_eq!(u.what, "this item", "{decl}");
                 assert!(u.at.starts_with(named), "{decl}: at {:?}", u.at);
             }
             other => panic!("{decl}: {other:?}"),

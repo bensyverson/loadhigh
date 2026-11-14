@@ -48,7 +48,6 @@ fn ldh(dir: &Path, args: &[&str]) -> Output {
 /// error at all on stdout and exits 3, so an agent reading the envelope
 /// sees success and cannot tell budget_exhausted from wall_guard.
 #[test]
-#[ignore = "rv72 F1: ldh test --json ending in exit 3 prints ok:true with no error code"]
 fn rv72_test_json_exit_3_carries_its_error_code() {
     let dir = scratch("test-json-budget", &[("long.ldh", LONG_TEST)]);
     let o = ldh(&dir, &["test", "long.ldh", "--json", "--step-budget", "50"]);
@@ -64,7 +63,6 @@ fn rv72_test_json_exit_3_carries_its_error_code() {
 /// tests_error); `ldh run --help` and `ldh trace --help` list exit 5, and
 /// `ldh test --help` does not.
 #[test]
-#[ignore = "rv72 F7: ldh test --help omits exit 5, which ldh test returns"]
 fn rv72_test_help_lists_exit_5() {
     let dir = scratch("test-help", &[]);
     let o = ldh(&dir, &["test", "--help"]);

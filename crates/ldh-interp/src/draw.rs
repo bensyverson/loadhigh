@@ -36,7 +36,7 @@ impl<'a> Exec<'_, 'a> {
                 self.value(row, env, base)?;
                 Ok(Flow::Next)
             }
-            _ => Err(Unsupported::new("a built-in called as a statement (not run yet)", at).into()),
+            _ => Err(Unsupported::new("a built-in called as a statement", at).into()),
         }
     }
 }

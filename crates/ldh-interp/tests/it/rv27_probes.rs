@@ -696,7 +696,7 @@ fn runs_or_stops_at_the_guard(body: &str, ticks: u32, keys: &[(u32, &[Button])])
             limit: ldh_interp::Limit::Depth,
             ..
         }) => {}
-        Err(RunError::Unsupported(u)) if u.what == "a name the interpreter cannot read yet" => {}
+        Err(RunError::Unsupported(u)) if u.what == "a read of this name" => {}
         Err(e) => panic!("{e:?}"),
     }
 }

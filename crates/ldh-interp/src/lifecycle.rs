@@ -14,7 +14,7 @@ use crate::trail::{Env, ForOver, Frame, Key, Stmts, Trail};
 use crate::value::{ActorRef, Val, store_as};
 
 /// What a `for` over a protocol or a table stops as.
-const NOT_BUILT_FOR_OVER: &str = "a `for` over a protocol or a table (not built yet)";
+const NOT_BUILT_FOR_OVER: &str = "a `for` over a protocol or a table";
 
 /// What a recycling spawn whose oldest member is running stops as
 /// (question 430).

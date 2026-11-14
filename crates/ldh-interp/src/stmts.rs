@@ -77,7 +77,7 @@ pub(crate) fn test_outside_a_test(at: &str) -> Fault {
 
 /// The error for a statement the interpreter does not run yet.
 pub(crate) fn not_yet(at: &str) -> Fault {
-    Unsupported::new("a statement the interpreter does not run yet", at).into()
+    Unsupported::new("this statement", at).into()
 }
 
 impl<'a> Exec<'_, 'a> {
@@ -158,9 +158,7 @@ impl<'a> Exec<'_, 'a> {
             Callee::Fn(id) | Callee::Proc(id) => id,
             Callee::Builtin(b) => return self.builtin_stmt(b, c, env, base, at),
             _ => {
-                return Err(
-                    Unsupported::new("a call statement of a ring (not run yet)", at).into(),
-                );
+                return Err(Unsupported::new("a call statement of a ring", at).into());
             }
         };
         self.deeper(crate::depth::CALL_WEIGHT, at)?;
@@ -241,11 +239,9 @@ impl<'a> Exec<'_, 'a> {
             PatternKind::Wild => {}
             PatternKind::Bind(b) => env.push(Key::Local(b.slot), v),
             _ => {
-                return Err(Unsupported::new(
-                    "a `let` clause pattern other than a name (not run yet)",
-                    at,
-                )
-                .into());
+                return Err(
+                    Unsupported::new("a `let` clause pattern other than a name", at).into(),
+                );
             }
         }
         Ok(true)

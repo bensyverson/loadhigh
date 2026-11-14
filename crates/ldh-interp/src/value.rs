@@ -102,10 +102,7 @@ impl Storage {
             | T::Map(_)
             | T::Frame(_)
             | T::Anim(_) => {
-                return Err(Unsupported::new(
-                    "a type the interpreter cannot store yet",
-                    at,
-                ));
+                return Err(Unsupported::new("a store of this type", at));
             }
         })
     }

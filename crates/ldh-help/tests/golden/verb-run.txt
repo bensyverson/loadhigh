@@ -13,7 +13,9 @@ ticks it ran and the scene it ended in. A debug check (an overflow, an
 index out of bounds, a checked as that does not fit, a while past its
 max) stops the run in its tick and prints a line saying which. --state
 prints the compared state at the end, one row per field, as raw values
-(px and fx in 256ths, a bool 0 or 1) under the names a trace uses.
+(px and fx in 256ths, a bool 0 or 1) under the names a trace uses. A
+key event at or past the last tick is never read; a warning on stderr
+names it.
 
 CLASS
   act: runs the game in memory; changes no file but --trace's

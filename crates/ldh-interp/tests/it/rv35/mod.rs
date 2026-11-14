@@ -102,7 +102,7 @@ fn deepest_overflows(make: &dyn Fn(usize) -> String) {
             check: ldh_interp::DebugCheck::Overflow { .. },
             ..
         }) => {}
-        Err(RunError::Unsupported(u)) if u.what == "a name the interpreter cannot read yet" => {}
+        Err(RunError::Unsupported(u)) if u.what == "a read of this name" => {}
         other => panic!("depth {depth}: {:?}", other.map(|_| ())),
     }
 }

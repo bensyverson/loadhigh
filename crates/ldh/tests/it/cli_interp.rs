@@ -428,10 +428,12 @@ fn a_key_event_past_the_last_tick_is_a_warning() {
         ],
     );
     exits(&o, 0);
+    // On stderr, as `ldh trace` prints it (the integrator's decision on
+    // review rv72: one stream for the CLI's warnings); it was on stdout.
+    assert_eq!(out(&o), "ran 10 of 10 logic ticks; scene Title\n");
     assert_eq!(
-        out(&o),
-        "ran 10 of 10 logic ticks; scene Title\n\
-         warning: not applied, at or past tick 10: -A@10 B@12\n"
+        err(&o),
+        "warning: not applied, at or past tick 10: -A@10 B@12\n"
     );
 }
 
@@ -588,7 +590,8 @@ fn test_reports_each_test_and_exits_1_on_a_failure() {
            shop.ldh:25:3: expect lag == 0\n\
          T4 error \"gold wraps\"\n  \
            shop.ldh:30:3: set gold = gold + 1\n  \
-           a debug check fired in tick 0: 65535 + 1 does not fit u16 (the ROM gives 0)\n\
+           a debug check fired in the test's own statements before tick 0: \
+           65535 + 1 does not fit u16 (the ROM gives 0)\n\
          4 tests: 1 pass, 1 fail, 1 rom-only, 1 error\n"
     );
     assert_eq!(err(&o), "");

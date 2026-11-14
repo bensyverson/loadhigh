@@ -106,6 +106,7 @@ impl Limit {
             Limit::NegativeWait => "`wait n` with n negative",
             Limit::LiteralOverflow => "arithmetic on literals past 64 bits",
             Limit::StepBudget => "a tick ran past the step budget",
+            Limit::TestStepBudget => "the test's own statements ran past the step budget",
             Limit::CountTooLarge => "a wait or every count past 4,294,967,295 ticks",
             Limit::Depth => "expressions or calls nested deeper than the interpreter runs",
             Limit::ConstantCycle => "a top-level constant whose value depends on itself",
@@ -118,6 +119,22 @@ impl fmt::Display for RunError {
         match self {
             RunError::Debug { tick, check } => {
                 write!(f, "a debug check fired in tick {tick}: {check}")
+            }
+            // Between ticks: tick `tick` has not run yet.
+            RunError::TestDebug { tick, check } => write!(
+                f,
+                "a debug check fired in the test's own statements before tick {tick}: {check}"
+            ),
+            RunError::Limit {
+                tick,
+                limit: limit @ Limit::TestStepBudget,
+                at,
+            } => {
+                write!(f, "{} before tick {tick}", limit.what())?;
+                if !at.is_empty() {
+                    write!(f, ", at `{at}`")?;
+                }
+                Ok(())
             }
             RunError::Limit { tick, limit, at } if at.is_empty() => {
                 write!(f, "{} in tick {tick}", limit.what())

@@ -48,11 +48,11 @@ pub struct Failure {
 }
 
 /// The constructs ldh-interp names when it stops on something it does not
-/// run yet, each documented as not built (stage C, part 2, "not run yet",
-/// "not built yet", "does not run yet", "cannot … yet"), so a stop on one
-/// is no failure. Every other Unsupported is, ldh-interp's defect stop
-/// ([`ldh_interp::MISTYPED`]) among them. An approximation: the general
-/// "… does not run yet" / "… cannot … yet" stops are ldh-interp's arms for
+/// run yet, each documented as not built (stage C, part 2, or a bare
+/// phrase its message wraps in "the interpreter does not run … yet"), so a
+/// stop on one is no failure. Every other Unsupported is, ldh-interp's
+/// defect stop ([`ldh_interp::MISTYPED`]) among them. An approximation: the
+/// general "this statement" / "a read of this name" stops are ldh-interp's arms for
 /// the variants it does not run, which a dispatch bug that sends a variant
 /// to the wrong arm would reach too; those arms list their variants, and a
 /// variant dispatched elsewhere stops as MISTYPED (leaf kiPEIG).
@@ -62,26 +62,26 @@ pub const NOT_YET_BUILT: &[&str] = &[
     "an `await` (stage C)",
     "a scene setting (part 2)",
     "a recycling spawn that replaces an actor whose trail is running (the spawner, or an emitter whose handler spawns; question 430)",
-    "an item the interpreter does not run yet",
-    "a ring method (not run yet)",
-    "a built-in with an inout argument (not run yet)",
-    "a call statement of a ring (not run yet)",
-    "a built-in called as a statement (not run yet)",
-    "an `await` of a built-in wait (not run yet)",
-    "a `match` pattern the interpreter does not run yet",
-    "a `let` clause pattern other than a name (not run yet)",
-    "`none` of a type that is no reference (not run yet)",
-    "a field of this type (not built yet)",
-    "a built-in call the interpreter does not run yet",
-    "an operator row the interpreter does not run yet",
-    "an equality the interpreter does not run yet",
-    "a conversion the interpreter does not run yet",
-    "an expression the interpreter does not run yet",
-    "a statement the interpreter does not run yet",
-    "a type the interpreter cannot store yet",
-    "a name the interpreter cannot read yet",
-    "a field the interpreter cannot read yet",
-    "a `for` over a protocol or a table (not built yet)",
+    "this item",
+    "a ring method",
+    "a built-in with an inout argument",
+    "a call statement of a ring",
+    "a built-in called as a statement",
+    "an `await` of a built-in wait",
+    "this `match` pattern",
+    "a `let` clause pattern other than a name",
+    "`none` of a type that is no reference",
+    "a field of this type",
+    "this built-in call",
+    "this operator row",
+    "this equality",
+    "this conversion",
+    "this expression",
+    "this statement",
+    "a store of this type",
+    "a read of this name",
+    "a read of this field",
+    "a `for` over a protocol or a table",
     "a `for` pattern other than a name",
 ];
 
@@ -202,7 +202,8 @@ fn run(checked: &ldh_check::Checked<'_>) -> (u32, Option<Failure>) {
 /// The failure an interpreter run's outcome is, if any.
 pub fn run_failure(outcome: &Result<(), RunError>) -> Option<Failure> {
     match outcome {
-        Ok(()) | Err(RunError::Debug { .. } | RunError::Limit { .. }) => None,
+        Ok(())
+        | Err(RunError::Debug { .. } | RunError::TestDebug { .. } | RunError::Limit { .. }) => None,
         Err(RunError::Unsupported(u)) if not_yet_built(u) || RUN_TIME_BOUNDS.contains(&u.what) => {
             None
         }

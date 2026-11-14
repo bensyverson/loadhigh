@@ -192,7 +192,7 @@ fn run_deepest(make: &dyn Fn(usize) -> String) -> Result<(), RunError> {
 fn runs_or_meets_the_checker_gap(out: Result<(), RunError>) {
     match out {
         Ok(()) => {}
-        Err(RunError::Unsupported(u)) if u.what == "a name the interpreter cannot read yet" => {}
+        Err(RunError::Unsupported(u)) if u.what == "a read of this name" => {}
         Err(e) => panic!("{e:?}"),
     }
 }

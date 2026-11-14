@@ -121,46 +121,74 @@ impl WallGuard {
         }
     }
 
-    /// The error a run the guard stopped ends with: `ticks` of `of` ran.
-    pub fn error(&self, what: &str, ticks: u32, of: Option<u32>) -> CliError {
-        let of = of.map_or(String::new(), |n| format!(" of {n}"));
+    /// The error a run the guard stopped ends with, after `ticks` ticks.
+    pub fn error(&self, stopped: Guarded<'_>, ticks: u32) -> CliError {
+        let (what, of, fewer) = match stopped {
+            Guarded::Run { logic_ticks } => (
+                "run".to_owned(),
+                format!(" of {logic_ticks}"),
+                "--logic-ticks",
+            ),
+            Guarded::Test { name } => (
+                format!("test {name}"),
+                String::new(),
+                "tests with --only ID",
+            ),
+        };
         CliError::new(
             ErrorCode::WallGuard,
             format!(
                 "the {what} took more than {} s of host time, stopped after {ticks}{of} logic ticks",
                 self.seconds
             ),
-            "host time ran out, not a budget of the game's: retry, raise --wall-guard SECONDS \
-             (up to 3600), or run fewer --logic-ticks",
+            format!(
+                "host time ran out, not a budget of the game's: retry, raise --wall-guard SECONDS \
+                 (up to 3600), or run fewer {fewer}"
+            ),
         )
     }
 }
 
-/// A run's error that is not a debug check, as the CLI error it ends with.
-pub fn run_error(e: RunError) -> CliError {
+/// What the wall guard stopped: the remedy names the verb's own way to ask
+/// for less.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Guarded<'a> {
+    /// `ldh run` or `ldh trace`, asked for `logic_ticks` ticks.
+    Run { logic_ticks: u32 },
+    /// One test of `ldh test`.
+    Test { name: &'a str },
+}
+
+/// The code a run's error ends a run with: a test's error row carries it
+/// too.
+pub fn code_of(e: &RunError) -> ErrorCode {
     match e {
-        RunError::Limit {
-            limit: ldh_interp::Limit::StepBudget,
-            ..
-        } => CliError::new(
-            ErrorCode::BudgetExhausted,
-            e.to_string(),
-            format!(
-                "a loop or emit cycle runs away, or the tick is meant to be this long: \
-                 raise --step-budget N (default {})",
-                ldh_interp::STEPS_PER_TICK
-            ),
-        ),
-        RunError::UnknownScene { .. } => CliError::new(
-            ErrorCode::BadRequest,
-            e.to_string(),
-            "pass one of them to --scene, or leave it out to start in the game's start scene",
-        ),
-        _ => CliError::new(
-            ErrorCode::Unsupported,
-            e.to_string(),
-            "ldh check accepts it, but the interpreter cannot run it yet; \
-             run a game without it",
-        ),
+        RunError::Debug { .. } | RunError::TestDebug { .. } => ErrorCode::DebugCheck,
+        e if e.is_step_budget() => ErrorCode::BudgetExhausted,
+        RunError::UnknownScene { .. } => ErrorCode::BadRequest,
+        _ => ErrorCode::Unsupported,
     }
+}
+
+/// A run's error as the CLI error it ends with.
+pub fn run_error(e: &RunError) -> CliError {
+    let code = code_of(e);
+    let remedy = match code {
+        // Only power-on's: a tick's debug check is the run's verdict.
+        ErrorCode::DebugCheck => {
+            "fix what the check names: it fired at power-on, before the first tick".into()
+        }
+        ErrorCode::BudgetExhausted => format!(
+            "a loop or emit cycle runs away, or the tick is meant to be this long: \
+             raise --step-budget N (default {})",
+            ldh_interp::STEPS_PER_TICK
+        ),
+        ErrorCode::BadRequest => {
+            "pass one of them to --scene, or leave it out to start in the game's start scene".into()
+        }
+        _ => "ldh check accepts it, but the interpreter cannot run it yet; \
+              run a game without it"
+            .into(),
+    };
+    CliError::new(code, e.to_string(), remedy)
 }

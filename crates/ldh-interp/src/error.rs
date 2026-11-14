@@ -84,7 +84,9 @@ impl OverflowOp {
 /// than guess.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unsupported {
-    /// What is missing, in a few words.
+    /// What is missing, in a few words: a bare phrase ("this statement",
+    /// "a read of this name"), which the message wraps in "the interpreter
+    /// does not run … yet", so it says no "yet" of its own.
     pub what: &'static str,
     /// The source text it was met at, when there is one.
     pub at: String,
@@ -103,7 +105,7 @@ impl Unsupported {
 /// through a chain (rulings ▸ Fifty-first round 12 to 16), which ldh-syntax
 /// parses and this interpreter does not run yet.
 pub const OPTIONAL_CHAIN: &str =
-    "optional chaining, ?. or ?? (not run yet: leaf 8vsKcW; typed by leaf 5MZetN)";
+    "optional chaining, ?. or ?? (run by leaf 8vsKcW; typed by leaf 5MZetN)";
 
 /// What [`Unsupported`] names for a program `ldh check` refuses: its typed
 /// AST's verdict is Refused, and it may hold an Error node wherever typing
@@ -126,6 +128,10 @@ pub enum Limit {
     /// some 200 frames of the ROM's fastest statements: a loop or `emit`
     /// cycle the checker should refuse.
     StepBudget,
+    /// A test's own statements between two ticks (a call, a `set`, a
+    /// condition polled) ran past the step budget, which they get afresh
+    /// apart from the ticks' (review rv72).
+    TestStepBudget,
     /// A `wait n` or `every n` whose count is past 4,294,967,295, the
     /// largest count of ticks (the tick counter's range).
     CountTooLarge,
@@ -145,6 +151,12 @@ pub enum RunError {
         tick: u32,
         check: DebugCheck,
     },
+    /// A debug check fired in a test's own statements, between ticks:
+    /// `tick` is the next tick, not yet run (review rv72).
+    TestDebug {
+        tick: u32,
+        check: DebugCheck,
+    },
     /// A limit was reached in `tick`, at the source text `at`.
     Limit {
         tick: u32,
@@ -159,6 +171,29 @@ pub enum RunError {
         given: String,
         scenes: Vec<String>,
     },
+}
+
+impl RunError {
+    /// Whether a tick or a test's statements ran past the step budget:
+    /// the reproducible exhaustion (07 ▸ Verbs, `budget_exhausted`).
+    pub fn is_step_budget(&self) -> bool {
+        matches!(
+            self,
+            RunError::Limit {
+                limit: Limit::StepBudget | Limit::TestStepBudget,
+                ..
+            }
+        )
+    }
+
+    /// The debug check that stopped the run, in a tick or in a test's own
+    /// statements.
+    pub fn debug_check(&self) -> Option<&DebugCheck> {
+        match self {
+            RunError::Debug { check, .. } | RunError::TestDebug { check, .. } => Some(check),
+            _ => None,
+        }
+    }
 }
 
 impl From<Unsupported> for RunError {

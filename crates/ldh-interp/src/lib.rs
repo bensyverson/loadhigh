@@ -35,6 +35,7 @@ mod eval;
 mod exec;
 mod forms;
 mod harness;
+mod harness_show;
 mod lifecycle;
 mod matching;
 mod memory;
@@ -53,9 +54,13 @@ mod value;
 
 pub use error::{DebugCheck, Limit, OPTIONAL_CHAIN, OverflowOp, REFUSED, RunError, Unsupported};
 pub use exec::STEPS_PER_TICK;
-pub use session::{Control, Keys, RunEnd, RunOptions, drive, key_changes};
+pub use session::{
+    Control, DEFAULT_LOGIC_TICKS, Keys, RunEnd, RunOptions, Verdict, drive, key_changes,
+    run_verdict,
+};
 pub use test_run::{
-    Located, TestFailure, TestOptions, TestOutcome, TestReport, TestRun, TestsError, run_tests,
+    Located, TestCounts, TestFailure, TestOptions, TestOutcome, TestReport, TestRun, TestStatus,
+    TestsError, run_tests,
 };
 pub use value::MISTYPED;
 

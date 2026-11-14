@@ -52,11 +52,7 @@ impl<'a> Exec<'_, 'a> {
                     && self.pattern(&ps[1], &Val::Num(*y), env, at)?
             }
             _ => {
-                return Err(Unsupported::new(
-                    "a `match` pattern the interpreter does not run yet",
-                    at,
-                )
-                .into());
+                return Err(Unsupported::new("this `match` pattern", at).into());
             }
         })
     }

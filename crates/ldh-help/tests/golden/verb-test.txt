@@ -10,9 +10,10 @@ statement and both sides' values; under rom-only, the statements only
 the ROM measures (expect lag, expect tear, screen), which the
 interpreter skips, so the test is not passed; under an error, what
 stopped it (a debug check, or a construct the interpreter does not run
-yet). The last line counts them. ldh help tests shows what a test can
-say. --on rom and --on both, which run the same inputs on the ROM, and
---std are not built yet.
+yet). The last line counts them; a game with no test block passes, with
+a warning on stderr. ldh help tests shows what a test can say. --on rom
+and --on both, which run the same inputs on the ROM, and --std are not
+built yet.
 
 CLASS
   act: runs the game in memory; changes no file
@@ -23,17 +24,20 @@ FLAGS
   --step-budget N       the steps one tick may run before it stops (default 4194304)
   --wall-guard SECONDS  stop after this much host time, 1 to 3600 (default 60)
   --target T            the machine to run for (default: the game's target:); this ldh builds dmg
-  --json                print {ok, result: {target, tests, pass, fail, rom_only, error}, warnings} as one line
+  --json                print {ok, result: {target, tests, pass, fail, rom_only, error}, warnings} as one line; at exit 3, ok is false and error sits beside the result
 
 EXIT
   0  every test passed or is rom-only
   1  a test failed, or an error stopped one
   2  an unknown flag, an --only that names no test, or --on rom, --on both or
      --std, which are not built yet
-  3  budget_exhausted: a tick ran past --step-budget (reproducible); wall_guard:
-     the run took longer than --wall-guard (not reproducible)
+  3  budget_exhausted: a tick, or a test's statements between ticks, ran past
+     --step-budget (reproducible); wall_guard: the run took longer than
+     --wall-guard (not reproducible); the rows print first
   4  PATH is missing or unreadable or holds no .ldh file, or the game has errors
      (check_failed; ldh check lists them)
+  5  the interpreter cannot run the game at all (unsupported); a construct it
+     does not run inside one test is that test's error
 
 EXAMPLE
   ldh test pong --only P3

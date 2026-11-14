@@ -65,7 +65,9 @@ ticks it ran and the scene it ended in. A debug check (an overflow, an
 index out of bounds, a checked as that does not fit, a while past its
 max) stops the run in its tick and prints a line saying which. --state
 prints the compared state at the end, one row per field, as raw values
-(px and fx in 256ths, a bool 0 or 1) under the names a trace uses.",
+(px and fx in 256ths, a bool 0 or 1) under the names a trace uses. A
+key event at or past the last tick is never read; a warning on stderr
+names it.",
         class: Class::Act,
         needs: "runs the game in memory; changes no file but --trace's",
         flags: vec![
@@ -194,9 +196,10 @@ statement and both sides' values; under rom-only, the statements only
 the ROM measures (expect lag, expect tear, screen), which the
 interpreter skips, so the test is not passed; under an error, what
 stopped it (a debug check, or a construct the interpreter does not run
-yet). The last line counts them. ldh help tests shows what a test can
-say. --on rom and --on both, which run the same inputs on the ROM, and
---std are not built yet.",
+yet). The last line counts them; a game with no test block passes, with
+a warning on stderr. ldh help tests shows what a test can say. --on rom
+and --on both, which run the same inputs on the ROM, and --std are not
+built yet.",
         class: Class::Act,
         needs: "runs the game in memory; changes no file",
         flags: vec![
@@ -214,7 +217,8 @@ say. --on rom and --on both, which run the same inputs on the ROM, and
             Flag {
                 name: "--json",
                 help: "print {ok, result: {target, tests, pass, fail, rom_only, error}, \
-                       warnings} as one line",
+                       warnings} as one line; at exit 3, ok is false and error sits \
+                       beside the result",
             },
         ],
         exits: vec![
@@ -225,8 +229,18 @@ say. --on rom and --on both, which run the same inputs on the ROM, and
                 "an unknown flag, an --only that names no test, or --on rom, --on both \
                  or --std, which are not built yet",
             ),
-            exit(ExitCode::Conflict, BUDGETS),
+            exit(
+                ExitCode::Conflict,
+                "budget_exhausted: a tick, or a test's statements between ticks, ran past \
+                 --step-budget (reproducible); wall_guard: the run took longer than \
+                 --wall-guard (not reproducible); the rows print first",
+            ),
             exit(ExitCode::Unreadable, UNREADABLE),
+            exit(
+                ExitCode::Environment,
+                "the interpreter cannot run the game at all (unsupported); a construct \
+                 it does not run inside one test is that test's error",
+            ),
         ],
         example: Worked {
             command: "ldh test pong --only P3",

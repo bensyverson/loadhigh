@@ -63,7 +63,7 @@ fn scalar_op(op: BinaryOp, x: Value, y: Value, at: &str) -> R<Value> {
         BinaryOp::Arith(b) => checked(b, x, y, at),
         BinaryOp::Wrap(w) => one_type::wrapping(wrap_op(w), x, y).map_err(arith),
         BinaryOp::Sat(s) => one_type::saturating(s, x, y).map_err(arith),
-        _ => Err(Unsupported::new("an operator row the interpreter does not run yet", at).into()),
+        _ => Err(Unsupported::new("this operator row", at).into()),
     }
 }
 
@@ -87,6 +87,35 @@ impl<'a> Exec<'_, 'a> {
         }
         let l = self.value(lhs, env, base)?;
         self.binary_rest(e, l, env, base)
+    }
+
+    /// `a op b` and the operands it evaluated, each once: the left, and the
+    /// right unless `&&` or `||` short-circuited. A failed `expect` shows
+    /// these (harness.rs), never a side the condition skipped or a call
+    /// run a second time (review rv72).
+    pub(crate) fn binary_sides(
+        &mut self,
+        e: &'a ast::Expr,
+        env: &mut Env,
+        base: usize,
+    ) -> R<(Val, Val, Option<Val>)> {
+        let ExprKind::Binary { op, lhs, rhs, .. } = &e.kind else {
+            unreachable!("binary_sides takes only binary nodes")
+        };
+        let l = self.value(lhs, env, base)?;
+        if let BinaryOp::And | BinaryOp::Or = op {
+            let at = self.text(&e.origin);
+            let lt = l.truth(at)?;
+            if lt == (*op == BinaryOp::Or) {
+                return Ok((Val::Num(Value::bool(lt)), l, None));
+            }
+            let r = self.rhs(rhs, env, base)?;
+            let rt = r.truth(at)?;
+            return Ok((Val::Num(Value::bool(rt)), l, Some(r)));
+        }
+        let r = self.rhs(rhs, env, base)?;
+        let out = self.operate(e, l.clone(), r.clone())?;
+        Ok((out, l, Some(r)))
     }
 
     /// A left-nested chain (`a + b - c`, any operators), folded in a loop,
@@ -213,9 +242,7 @@ impl<'a> Exec<'_, 'a> {
             (Val::Actor(x), Val::Actor(y)) => self.world.present(x)? == self.world.present(y)?,
             (Val::Num(x), Val::Num(y)) if x.ty() == y.ty() => x.raw() == y.raw(),
             _ => {
-                return Err(
-                    Unsupported::new("an equality the interpreter does not run yet", at).into(),
-                );
+                return Err(Unsupported::new("this equality", at).into());
             }
         };
         Ok(Val::Num(Value::bool(same == eq)))

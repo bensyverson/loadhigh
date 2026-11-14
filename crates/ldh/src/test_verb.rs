@@ -1,10 +1,13 @@
 //! `ldh test`: the game's test blocks on the interpreter (07 ▸ `ldh
-//! test`). The runner is ldh-interp's ([`ldh_interp::run_tests`]); this
-//! module keeps the wall guard's clock and renders one row per test.
+//! test`). The runner is ldh-interp's ([`ldh_interp::run_tests`]), and so
+//! are each test's status and what the run answers ([`TestRun::verdict`]);
+//! this module keeps the wall guard's clock, maps the verdict to an exit,
+//! and renders one row per test.
 
 use ldh_help::{ErrorCode, ExitCode};
 use ldh_interp::{
-    Limit, Located, RunError, STEPS_PER_TICK, TestOptions, TestOutcome, TestReport, TestsError,
+    Located, STEPS_PER_TICK, TestCounts, TestOptions, TestOutcome, TestReport, TestRun, TestsError,
+    Verdict,
 };
 use serde::Serialize;
 
@@ -12,22 +15,13 @@ use crate::Output;
 use crate::args::TestArgs;
 use crate::envelope;
 use crate::error::CliError;
-use crate::game::{self, WallGuard};
+use crate::game::{self, Guarded, WallGuard};
 
-/// The word a test's row gives its outcome.
-fn status(o: &TestOutcome) -> &'static str {
-    match o {
-        TestOutcome::Passed => "pass",
-        TestOutcome::Failed(_) => "fail",
-        TestOutcome::RomOnly(_) => "rom-only",
-        TestOutcome::Stopped { .. } | TestOutcome::Interrupted => "error",
-    }
-}
+/// What a test the wall guard stopped says.
+const INTERRUPTED: &str = "the wall guard stopped it";
 
-/// What an error that stopped a test says.
-fn stopped_message(error: &RunError) -> String {
-    error.to_string()
-}
+/// The CLI's warning for a game with no test block.
+const NO_TESTS: &str = "the game has no test blocks; `ldh help tests` shows how to write one";
 
 #[derive(Serialize)]
 struct Place<'a> {
@@ -59,6 +53,9 @@ struct Failure<'a> {
 struct Stopped<'a> {
     #[serde(flatten)]
     at: Option<Place<'a>>,
+    /// The code the error ends a run with (`debug_check`,
+    /// `budget_exhausted`, `wall_guard`, `unsupported`).
+    code: ErrorCode,
     /// The debug check's short name, when a debug check stopped it.
     check: Option<&'static str>,
     message: String,
@@ -83,7 +80,7 @@ fn row(r: &TestReport) -> TestRow<'_> {
         description: &r.description,
         file: &r.at.file,
         line: r.at.line,
-        status: status(&r.outcome),
+        status: r.outcome.status().word(),
         ticks: r.ticks,
         failure: None,
         rom_only: Vec::new(),
@@ -101,18 +98,17 @@ fn row(r: &TestReport) -> TestRow<'_> {
         TestOutcome::Stopped { at, error } => {
             row.error = Some(Stopped {
                 at: at.as_ref().map(Place::from),
-                check: match error {
-                    RunError::Debug { check, .. } => Some(check.name()),
-                    _ => None,
-                },
-                message: stopped_message(error),
+                code: game::code_of(error),
+                check: error.debug_check().map(|c| c.name()),
+                message: error.to_string(),
             });
         }
         TestOutcome::Interrupted => {
             row.error = Some(Stopped {
                 at: None,
+                code: ErrorCode::WallGuard,
                 check: None,
-                message: "the wall guard stopped it".into(),
+                message: INTERRUPTED.into(),
             });
         }
     }
@@ -134,13 +130,13 @@ fn located(l: &Located) -> String {
 }
 
 /// One row per test, the lines under it, then the counts.
-fn text(reports: &[TestReport], counts: [usize; 4]) -> String {
+fn text(reports: &[TestReport], c: TestCounts) -> String {
     let mut out = String::new();
     for r in reports {
         out.push_str(&format!(
             "{} {} \"{}\"\n",
             r.name,
-            status(&r.outcome),
+            r.outcome.status().word(),
             r.description
         ));
         match &r.outcome {
@@ -154,18 +150,38 @@ fn text(reports: &[TestReport], counts: [usize; 4]) -> String {
                 if let Some(l) = at {
                     out.push_str(&located(l));
                 }
-                out.push_str(&format!("  {}\n", stopped_message(error)));
+                out.push_str(&format!("  {error}\n"));
             }
-            TestOutcome::Interrupted => out.push_str("  the wall guard stopped it\n"),
+            TestOutcome::Interrupted => out.push_str(&format!("  {INTERRUPTED}\n")),
         }
     }
-    let [pass, fail, rom_only, error] = counts;
     let n = reports.len();
     let s = if n == 1 { "" } else { "s" };
     out.push_str(&format!(
-        "{n} test{s}: {pass} pass, {fail} fail, {rom_only} rom-only, {error} error\n"
+        "{n} test{s}: {} pass, {} fail, {} rom-only, {} error\n",
+        c.pass, c.fail, c.rom_only, c.error
     ));
     out
+}
+
+/// The verdict as an exit, or as the exit-3 error it ends with.
+fn verdict_exit(run: &TestRun, guard: &WallGuard) -> Result<ExitCode, CliError> {
+    match run.verdict() {
+        Verdict::Holds => Ok(ExitCode::Success),
+        Verdict::No => Ok(ExitCode::No),
+        Verdict::StepBudget { error, test } => {
+            let mut e = game::run_error(error);
+            if let Some(name) = test {
+                e.message = format!("test {name}: {}", e.message);
+            }
+            Err(e)
+        }
+        Verdict::WallGuard { ticks, test } => {
+            // A test run's verdict always names its test.
+            let name = test.unwrap_or_default();
+            Err(guard.error(Guarded::Test { name }, ticks))
+        }
+    }
 }
 
 /// `ldh test`.
@@ -180,67 +196,45 @@ pub fn test_verb(a: &TestArgs) -> Result<Output, CliError> {
     let guard = WallGuard::new(a.wall_guard);
     let run =
         ldh_interp::run_tests(&checked, &options, &mut || guard.control()).map_err(tests_error)?;
-    let reports = &run.reports;
-    let count = |s: &str| reports.iter().filter(|r| status(&r.outcome) == s).count();
-    let counts = [
-        count("pass"),
-        count("fail"),
-        count("rom-only"),
-        count("error"),
-    ];
-    let stdout = if a.json {
-        envelope::ok(&TestResult {
-            target: game.target.name(),
-            tests: reports.iter().map(row).collect(),
-            pass: counts[0],
-            fail: counts[1],
-            rom_only: counts[2],
-            error: counts[3],
-        })
+    let counts = run.counts();
+    let warnings: Vec<String> = if run.reports.is_empty() {
+        vec![NO_TESTS.to_owned()]
     } else {
-        text(reports, counts)
+        Vec::new()
     };
-    // A run the wall guard or the step budget ended is exit 3, told apart
-    // by its code; the rows above it still print.
-    let interrupted = reports
-        .iter()
-        .find(|r| r.outcome == TestOutcome::Interrupted);
-    let over_budget = reports.iter().find_map(|r| match &r.outcome {
-        TestOutcome::Stopped {
-            error:
-                e @ RunError::Limit {
-                    limit: Limit::StepBudget,
-                    ..
-                },
-            ..
-        } => Some((r, e)),
-        _ => None,
-    });
-    let late = if let Some(r) = interrupted {
-        Some(guard.error(&format!("test {}", r.name), r.ticks, None))
-    } else {
-        over_budget.map(|(r, e)| {
-            let mut err = game::run_error(e.clone());
-            err.message = format!("test {}: {}", r.name, err.message);
-            err
-        })
+    let verdict = verdict_exit(&run, &guard);
+    let result = || TestResult {
+        target: game.target.name(),
+        tests: run.reports.iter().map(row).collect(),
+        pass: counts.pass,
+        fail: counts.fail,
+        rom_only: counts.rom_only,
+        error: counts.error,
     };
-    if let Some(e) = late {
-        return Ok(Output {
-            stdout,
-            stderr: e.text(),
-            exit: e.exit_code(),
-        });
+    let stdout = match (&verdict, a.json) {
+        (Ok(_), true) => envelope::ok_warning(&result(), &warnings),
+        // Exit 3 is an error, told apart by its code; the rows it left
+        // are its result (review rv72).
+        (Err(e), true) => envelope::error_with(e, &result(), &warnings),
+        (_, false) => text(&run.reports, counts),
+    };
+    let mut stderr = String::new();
+    if !a.json {
+        for w in &warnings {
+            stderr.push_str(&format!("warning: {w}\n"));
+        }
     }
-    let failed = counts[1] + counts[3] > 0;
+    let exit = match verdict {
+        Ok(exit) => exit,
+        Err(e) => {
+            stderr.push_str(&e.text());
+            e.exit_code()
+        }
+    };
     Ok(Output {
         stdout,
-        stderr: String::new(),
-        exit: if failed {
-            ExitCode::No
-        } else {
-            ExitCode::Success
-        },
+        stderr,
+        exit,
     })
 }
 

@@ -1,12 +1,13 @@
 //! `ldh run` and `ldh trace`: a game played on the interpreter for some
 //! logic ticks (07 ▸ Verbs), and what each prints. The run is
-//! ldh-interp's ([`ldh_interp::drive`]); this module reads the flags'
-//! files, keeps the wall guard's clock, and renders.
+//! ldh-interp's ([`ldh_interp::drive`]), and so is what its end answers
+//! ([`ldh_interp::run_verdict`]); this module reads the flags' files,
+//! keeps the wall guard's clock, maps the verdict to an exit, and renders.
 
 use std::fs;
 
 use ldh_help::{ErrorCode, ExitCode};
-use ldh_interp::{Interp, RunEnd, RunError, RunOptions, STEPS_PER_TICK};
+use ldh_interp::{DEFAULT_LOGIC_TICKS, Interp, RunError, RunOptions, STEPS_PER_TICK, Verdict};
 use ldh_ir::{Input, TraceRecord};
 use serde::Serialize;
 
@@ -14,11 +15,7 @@ use crate::Output;
 use crate::args::PlayArgs;
 use crate::envelope;
 use crate::error::CliError;
-use crate::game::{self, WallGuard};
-
-/// The ticks `ldh run` runs with no `--logic-ticks`, as gbcli's run
-/// without a budget gets 600 frames.
-pub const DEFAULT_LOGIC_TICKS: u32 = 600;
+use crate::game::{self, Guarded, WallGuard};
 
 /// A debug check that stopped a run.
 #[derive(Serialize)]
@@ -38,6 +35,9 @@ struct Played {
     records: Vec<TraceRecord>,
     last: TraceRecord,
     unapplied: Vec<String>,
+    /// The verdict's exit: 0, or 1 for a debug check without
+    /// `--allow-debug`.
+    exit: ExitCode,
 }
 
 fn play(a: &PlayArgs, record_each: bool) -> Result<Played, CliError> {
@@ -52,7 +52,7 @@ fn play(a: &PlayArgs, record_each: bool) -> Result<Played, CliError> {
         rand_seed: a.rand_seed,
         step_budget: a.step_budget.unwrap_or(STEPS_PER_TICK),
     };
-    let mut interp = Interp::start(&checked, &options).map_err(game::run_error)?;
+    let mut interp = Interp::start(&checked, &options).map_err(|e| game::run_error(&e))?;
     let input = Input {
         ticks: logic_ticks,
         keys: keys.changes,
@@ -66,17 +66,22 @@ fn play(a: &PlayArgs, record_each: bool) -> Result<Played, CliError> {
         }
         guard.control()
     });
-    let stopped = match end {
-        Ok(RunEnd::Finished) => None,
-        Ok(RunEnd::Stopped { ticks }) => {
-            return Err(guard.error("run", ticks, Some(logic_ticks)));
+    let exit = match ldh_interp::run_verdict(&end, a.allow_debug) {
+        Ok(Verdict::Holds) => ExitCode::Success,
+        Ok(Verdict::No) => ExitCode::No,
+        Ok(Verdict::StepBudget { error, .. }) => return Err(game::run_error(error)),
+        Ok(Verdict::WallGuard { ticks, .. }) => {
+            return Err(guard.error(Guarded::Run { logic_ticks }, ticks));
         }
+        Err(e) => return Err(game::run_error(e)),
+    };
+    let stopped = match end {
         Err(RunError::Debug { tick, check }) => Some(Stop {
             tick,
             check: check.name(),
             message: check.to_string(),
         }),
-        Err(e) => return Err(game::run_error(e)),
+        _ => None,
     };
     Ok(Played {
         target: game.target.name(),
@@ -87,16 +92,8 @@ fn play(a: &PlayArgs, record_each: bool) -> Result<Played, CliError> {
         records,
         last: interp.record(),
         unapplied: keys.unapplied.iter().map(|e| e.to_string()).collect(),
+        exit,
     })
-}
-
-/// 1 when a debug check stopped the run, unless `--allow-debug`.
-fn exit(p: &Played, a: &PlayArgs) -> ExitCode {
-    if p.stopped.is_some() && !a.allow_debug {
-        ExitCode::No
-    } else {
-        ExitCode::Success
-    }
 }
 
 /// The CLI's warning for key events no tick reads.
@@ -184,16 +181,22 @@ pub fn run_verb(a: &PlayArgs) -> Result<Output, CliError> {
         if let Some(t) = trace {
             out.push_str(&format!("trace {}: {} records\n", t.file, t.records));
         }
-        out.extend(unapplied_line(&p));
         if a.state {
             out.push_str(&state_rows(&p.last));
         }
         out
     };
+    // The CLI's warning goes where `ldh trace` puts it: stderr, or the
+    // envelope's warnings with --json.
+    let stderr = if a.json {
+        String::new()
+    } else {
+        unapplied_line(&p).unwrap_or_default()
+    };
     Ok(Output {
         stdout,
-        stderr: String::new(),
-        exit: exit(&p, a),
+        stderr,
+        exit: p.exit,
     })
 }
 
@@ -224,7 +227,7 @@ pub fn trace_verb(a: &PlayArgs) -> Result<Output, CliError> {
         return Ok(Output {
             stdout,
             stderr: String::new(),
-            exit: exit(&p, a),
+            exit: p.exit,
         });
     }
     let mut stderr: String = unapplied_line(&p).unwrap_or_default();
@@ -239,7 +242,7 @@ pub fn trace_verb(a: &PlayArgs) -> Result<Output, CliError> {
     Ok(Output {
         stdout: lines(&p.records),
         stderr,
-        exit: exit(&p, a),
+        exit: p.exit,
     })
 }
 

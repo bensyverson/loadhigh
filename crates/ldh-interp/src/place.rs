@@ -116,7 +116,7 @@ impl<'a> Exec<'_, 'a> {
                     field,
                 } => place.path.push(Seg::Field(field.index())),
                 S::Field { .. } => {
-                    return Err(Unsupported::new("a field of this type (not built yet)", at).into());
+                    return Err(Unsupported::new("a field of this type", at).into());
                 }
                 S::Index { index, .. } => {
                     let i = self.value(index, env, base)?.int(at)?;

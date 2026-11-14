@@ -5,18 +5,22 @@
 //! (`spikes/s2/plat_tests.py`): `press` is one tick with the buttons held,
 //! `hold b for n` n ticks then lets go, `hold b until c within n` keeps b
 //! held until a `release`, `expect within n` tests now and after each of n
-//! ticks, and `set` writes between ticks.
+//! ticks, and `set` writes between ticks. The test's statements between
+//! two ticks get the step budget afresh, apart from the ticks' (review
+//! rv72), and a failed condition's message shows the values its sides had
+//! when the condition read them (harness_show.rs).
 
 use std::collections::BTreeSet;
 
 use ldh_check::Checked;
 use ldh_ir::Button;
-use ldh_ir::ast::{BuiltinValue, Expr, ExprKind, Name, Stmt, StmtKind, TestStmt, Type};
+use ldh_ir::ast::{Expr, ExprKind, Stmt, StmtKind, TestStmt};
 use ldh_tables::RandStream;
 
 use crate::Interp;
-use crate::error::{RunError, Unsupported};
+use crate::error::{Fault, Limit, RunError, Unsupported};
 use crate::exec::{Exec, Outcome, Running};
+use crate::harness_show::{reads_rom_only, sides};
 use crate::memory::OwnerId;
 use crate::session::{Control, RunOptions};
 use crate::test_run::{Located, TestFailure, TestOutcome, locate};
@@ -30,9 +34,32 @@ enum Halt {
     Interrupted,
 }
 
+/// The host's guard across a test run: asked after every tick, a stop
+/// taking effect before the next tick, in whichever test it falls, so a
+/// stop after the run's last tick ends nothing (review rv72).
+pub(crate) struct Guard<'f> {
+    ask: &'f mut dyn FnMut() -> Control,
+    stopped: bool,
+}
+
+impl<'f> Guard<'f> {
+    pub fn new(ask: &'f mut dyn FnMut() -> Control) -> Self {
+        Guard {
+            ask,
+            stopped: false,
+        }
+    }
+}
+
+/// A condition's truth, and the sides it evaluated with their values.
+struct Judged<'a> {
+    holds: bool,
+    sides: Vec<(&'a Expr, Val)>,
+}
+
 /// One test's run: the interpreter, the buttons the test holds, the
 /// ROM-only statements it passed over, and the host's guard.
-pub(crate) struct Harness<'g, 'a> {
+pub(crate) struct Harness<'g, 'f, 'a> {
     checked: &'a Checked<'a>,
     interp: Interp<'a>,
     step_budget: u32,
@@ -40,15 +67,15 @@ pub(crate) struct Harness<'g, 'a> {
     rom_only: Vec<Located>,
     /// The ticks run, across a `power_cycle`.
     pub ticks: u32,
-    guard: &'g mut dyn FnMut() -> Control,
+    guard: &'g mut Guard<'f>,
 }
 
-impl<'g, 'a> Harness<'g, 'a> {
+impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
     pub fn new(
         checked: &'a Checked<'a>,
         interp: Interp<'a>,
         step_budget: u32,
-        guard: &'g mut dyn FnMut() -> Control,
+        guard: &'g mut Guard<'f>,
     ) -> Self {
         Harness {
             checked,
@@ -76,12 +103,33 @@ impl<'g, 'a> Harness<'g, 'a> {
         crate::model::origin_text(&self.checked.program, &e.origin)
     }
 
+    /// A fresh step budget for the test's own statements: a tick's steps
+    /// are its own (rulings ▸ Seventy-third round 9).
+    fn fresh(&mut self) {
+        self.interp.world.steps = 0;
+    }
+
+    /// A fault in the test's own statements, which run between ticks, as
+    /// the run's error: the next tick, `world.ticks`, has not run yet.
+    fn between(&self, f: Fault) -> RunError {
+        let tick = self.interp.world.ticks;
+        match f {
+            Fault::Limit(Limit::StepBudget, at) => RunError::Limit {
+                tick,
+                limit: Limit::TestStepBudget,
+                at,
+            },
+            Fault::Check(check) => RunError::TestDebug { tick, check },
+            f => f.at_tick(tick),
+        }
+    }
+
     /// Runs the test's body to its end or to the statement that ends it.
     pub fn body(&mut self, block: &'a [Stmt]) -> TestOutcome {
         let mut frames = vec![Frame::block(block, 0)];
         let mut env = Env { slots: Vec::new() };
         loop {
-            let tick = self.interp.world.ticks;
+            self.fresh();
             let st = match self.exec().run(&mut frames, &mut env, 0) {
                 Ok(Outcome::Done) if self.rom_only.is_empty() => return TestOutcome::Passed,
                 Ok(Outcome::Done) => {
@@ -99,7 +147,7 @@ impl<'g, 'a> Harness<'g, 'a> {
                     let at = last_statement(&frames).map(|s| locate(self.checked, &s.origin));
                     return TestOutcome::Stopped {
                         at,
-                        error: f.at_tick(tick),
+                        error: self.between(f),
                     };
                 }
             };
@@ -107,6 +155,7 @@ impl<'g, 'a> Harness<'g, 'a> {
                 unreachable!("only a test statement waits for the harness")
             };
             let at = || locate(self.checked, &st.origin);
+            self.fresh();
             match self.statement(st, ts, &mut env) {
                 Ok(()) => {}
                 Err(Halt::Fail(message)) => {
@@ -121,6 +170,14 @@ impl<'g, 'a> Harness<'g, 'a> {
                 Err(Halt::Interrupted) => return TestOutcome::Interrupted,
             }
         }
+    }
+
+    /// A statement whose condition reads what only the ROM measures is
+    /// passed over and listed, whatever statement holds the condition
+    /// (07 ▸ `ldh test`; review rv72).
+    fn rom_only(&mut self, st: &'a Stmt) -> Result<(), Halt> {
+        self.rom_only.push(locate(self.checked, &st.origin));
+        Ok(())
     }
 
     fn statement(&mut self, st: &'a Stmt, ts: &'a TestStmt, env: &mut Env) -> Result<(), Halt> {
@@ -145,6 +202,12 @@ impl<'g, 'a> Harness<'g, 'a> {
                 self.held.remove(button);
                 Ok(())
             }
+            // Passed over, it runs no tick; the button is held from here
+            // on, as the statement holds it until a `release`.
+            TestStmt::HoldUntil { button, cond, .. } if reads_rom_only(cond) => {
+                self.held.insert(*button);
+                self.rom_only(st)
+            }
             TestStmt::HoldUntil {
                 button,
                 cond,
@@ -158,25 +221,24 @@ impl<'g, 'a> Harness<'g, 'a> {
                 let n = self.count(frames, env)?;
                 self.ticks_of(n)
             }
-            TestStmt::Expect(cond) if reads_rom_only(cond) => {
-                self.rom_only.push(locate(self.checked, &st.origin));
-                Ok(())
+            TestStmt::Expect(cond) | TestStmt::ExpectWithin { cond, .. }
+                if reads_rom_only(cond) =>
+            {
+                self.rom_only(st)
             }
             TestStmt::Expect(cond) => {
-                if self.truth(cond, env)? {
+                let j = self.judge(cond, env)?;
+                if j.holds {
                     return Ok(());
                 }
-                let sides = self.sides(cond, env)?;
+                let sides = sides(&self.interp.model, &j.sides);
                 Err(Halt::Fail(format!("{} is false{sides}", self.text(cond))))
             }
             TestStmt::ExpectWithin { frames, cond } => {
                 let n = self.count(frames, env)?;
                 self.within(cond, n, env, true)
             }
-            TestStmt::Screen { .. } => {
-                self.rom_only.push(locate(self.checked, &st.origin));
-                Ok(())
-            }
+            TestStmt::Screen { .. } => self.rom_only(st),
             TestStmt::Seed(n) => {
                 // The checker refuses `seed 0` (D-RNG-SEED-ZERO).
                 let stream = RandStream::new(*n).map_err(|_| {
@@ -191,7 +253,8 @@ impl<'g, 'a> Harness<'g, 'a> {
             TestStmt::PowerCycle => {
                 // Power-on in the start scene, whatever scene the test
                 // began in. The interpreter keeps no save memory yet, so
-                // nothing survives.
+                // nothing survives; the buttons the test holds stay held,
+                // as a power cycle lifts no finger (07 ▸ `ldh test`).
                 let start = RunOptions {
                     step_budget: self.step_budget,
                     ..RunOptions::default()
@@ -209,29 +272,38 @@ impl<'g, 'a> Harness<'g, 'a> {
         value: &'a Expr,
         env: &mut Env,
     ) -> Result<(), Halt> {
-        let tick = self.interp.world.ticks;
         let at = crate::model::origin_text(&self.checked.program, &st.origin);
         let mut exec = self.exec();
         let wrote = exec.typed_place(place, env, 0).and_then(|p| {
             let v = exec.value(value, env, 0)?;
             exec.write(&p, v, env, at)
         });
-        wrote.map_err(|f| Halt::Stop(f.at_tick(tick)))
+        wrote.map_err(|f| Halt::Stop(self.between(f)))
     }
 
     /// Up to `n` ticks until `cond` holds after one, testing it first when
-    /// `now` (`expect within`), or the failure saying it never did.
+    /// `now` (`expect within`), or the failure saying it never did, with
+    /// the sides as its last test read them.
     fn within(&mut self, cond: &'a Expr, n: u32, env: &mut Env, now: bool) -> Result<(), Halt> {
-        if now && self.truth(cond, env)? {
-            return Ok(());
+        let mut last = None;
+        if now {
+            let j = self.judge(cond, env)?;
+            if j.holds {
+                return Ok(());
+            }
+            last = Some(j);
         }
         for _ in 0..n {
             self.tick()?;
-            if self.truth(cond, env)? {
+            self.fresh();
+            let j = self.judge(cond, env)?;
+            if j.holds {
                 return Ok(());
             }
+            last = Some(j);
         }
-        let sides = self.sides(cond, env)?;
+        let read = last.map(|j| j.sides).unwrap_or_default();
+        let sides = sides(&self.interp.model, &read);
         let s = if n == 1 { "" } else { "s" };
         Err(Halt::Fail(format!(
             "{} is still false after {n} tick{s}{sides}",
@@ -246,93 +318,52 @@ impl<'g, 'a> Harness<'g, 'a> {
         Ok(())
     }
 
-    /// One tick with the held set, then the host's guard.
+    /// One tick with the held set, unless the host's guard stopped the run
+    /// after the tick before; then the guard is asked.
     fn tick(&mut self) -> Result<(), Halt> {
+        if self.guard.stopped {
+            return Err(Halt::Interrupted);
+        }
         let held: Vec<Button> = self.held.iter().copied().collect();
         self.interp.tick(&held).map_err(Halt::Stop)?;
         self.ticks += 1;
-        match (self.guard)() {
-            Control::Go => Ok(()),
-            Control::Stop => Err(Halt::Interrupted),
-        }
+        self.guard.stopped = (self.guard.ask)() == Control::Stop;
+        Ok(())
     }
 
     fn eval(&mut self, e: &'a Expr, env: &mut Env) -> Result<Val, Halt> {
-        let tick = self.interp.world.ticks;
-        self.exec()
-            .value(e, env, 0)
-            .map_err(|f| Halt::Stop(f.at_tick(tick)))
+        let v = self.exec().value(e, env, 0);
+        v.map_err(|f| Halt::Stop(self.between(f)))
     }
 
-    fn truth(&mut self, e: &'a Expr, env: &mut Env) -> Result<bool, Halt> {
-        let tick = self.interp.world.ticks;
-        let v = self.eval(e, env)?;
-        v.truth(self.text(e))
-            .map_err(|f| Halt::Stop(f.at_tick(tick)))
+    /// `cond`'s truth, each part evaluated once: for a binary condition,
+    /// its sides as the operator evaluated them, a short-circuited one
+    /// left out.
+    fn judge(&mut self, cond: &'a Expr, env: &mut Env) -> Result<Judged<'a>, Halt> {
+        let (v, sides) = match &cond.kind {
+            ExprKind::Binary { lhs, rhs, .. } => {
+                let got = self.exec().binary_sides(cond, env, 0);
+                let (v, l, r) = got.map_err(|f| Halt::Stop(self.between(f)))?;
+                let mut sides = vec![(&**lhs, l)];
+                sides.extend(r.map(|r| (&**rhs, r)));
+                (v, sides)
+            }
+            _ => (self.eval(cond, env)?, Vec::new()),
+        };
+        let holds = v
+            .truth(self.text(cond))
+            .map_err(|f| Halt::Stop(self.between(f)))?;
+        Ok(Judged { holds, sides })
     }
 
     /// A frame count, never negative.
     fn count(&mut self, e: &'a Expr, env: &mut Env) -> Result<u32, Halt> {
-        let tick = self.interp.world.ticks;
         let at = self.text(e);
-        let n = self
-            .eval(e, env)?
-            .int(at)
-            .map_err(|f| Halt::Stop(f.at_tick(tick)))?;
+        let n = self.eval(e, env)?.int(at);
+        let n = n.map_err(|f| Halt::Stop(self.between(f)))?;
         u32::try_from(n).map_err(|_| {
             Halt::Stop(Unsupported::new("a frame count that is negative or past u32", at).into())
         })
-    }
-
-    /// `: lhs is 15, rhs is 3` for a binary condition, each side's value
-    /// now; a side whose text is its value (a literal) is left out.
-    fn sides(&mut self, cond: &'a Expr, env: &mut Env) -> Result<String, Halt> {
-        let ExprKind::Binary { lhs, rhs, .. } = &cond.kind else {
-            return Ok(String::new());
-        };
-        let mut parts = Vec::new();
-        for side in [lhs, rhs] {
-            let v = self.eval(side, env)?;
-            let (text, shown) = (self.text(side), self.show(&v, &side.ty));
-            if shown != text {
-                parts.push(format!("{text} is {shown}"));
-            }
-        }
-        Ok(if parts.is_empty() {
-            String::new()
-        } else {
-            format!(": {}", parts.join(", "))
-        })
-    }
-
-    /// A value as the source writes it.
-    fn show(&self, v: &Val, ty: &Type) -> String {
-        let model = &self.interp.model;
-        match (v, ty) {
-            (Val::Num(n), Type::Enum(id)) => {
-                let e = &model.typed.enums[id.index()];
-                match e.members.get(n.raw() as usize) {
-                    Some(m) => format!("{}.{m}", e.name),
-                    None => n.raw().to_string(),
-                }
-            }
-            (Val::Num(n), _) => crate::report::value(*n),
-            (Val::Vec2(x, y), _) => format!(
-                "({}, {})",
-                crate::report::value(*x),
-                crate::report::value(*y)
-            ),
-            (Val::Actor(None), _) => "none".to_owned(),
-            (Val::Actor(Some(r)), _) => {
-                let kind = model.kinds[model.groups[r.group].kind].name;
-                format!("{kind}[{}]", r.slot)
-            }
-            (Val::Array(xs), Type::Array(elem, _)) => {
-                let items: Vec<String> = xs.iter().map(|x| self.show(x, elem)).collect();
-                format!("[{}]", items.join(", "))
-            }
-            _ => "a value".to_owned(),
-        }
     }
 }
 
@@ -343,16 +374,4 @@ fn last_statement<'a>(frames: &[Frame<'a>]) -> Option<&'a Stmt> {
         Frame::Block { stmts, next, .. } => stmts.get(next.checked_sub(1)?),
         _ => None,
     })
-}
-
-/// Whether `e` reads `lag` or `tear`, the ROM's own measurements, which
-/// the interpreter has no timing model for (07 ▸ `ldh test`).
-fn reads_rom_only(e: &Expr) -> bool {
-    match &e.kind {
-        ExprKind::Name(Name::Builtin(BuiltinValue::Lag | BuiltinValue::Tear)) => true,
-        ExprKind::Binary { lhs, rhs, .. } => reads_rom_only(lhs) || reads_rom_only(rhs),
-        ExprKind::Unary { operand, .. } => reads_rom_only(operand),
-        ExprKind::Convert { value, .. } => reads_rom_only(value),
-        _ => false,
-    }
 }

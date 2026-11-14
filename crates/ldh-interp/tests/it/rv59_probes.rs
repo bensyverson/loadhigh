@@ -6,7 +6,7 @@
 use crate::support::{input, run};
 
 /// S2 (suspected, low): a checked-clean `max(a, b, c)` stops the run as
-/// Unsupported ("a built-in call the interpreter does not run yet").
+/// Unsupported ("this built-in call").
 #[test]
 fn rv59_max_of_three_runs() {
     let src = "game T { target: dmg, edition: 1 }\nvar a: u8 = 3\nvar b: u8 = 9\nvar c: u8 = 0\nscene S {\n  c = max(a, b, 4)\n  loop { yield }\n}\nstart S\n";

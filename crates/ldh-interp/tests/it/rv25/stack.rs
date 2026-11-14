@@ -83,8 +83,7 @@ fn deep_expressions_at_the_bottom_of_an_emit_chain_do_not_overflow() {
             }) => {}
             // At its own depth limit the checker leaves the innermost name
             // unresolved (rv22::limits ▸ runs_or_meets_the_checker_gap).
-            Err(RunError::Unsupported(u)) if u.what == "a name the interpreter cannot read yet" => {
-            }
+            Err(RunError::Unsupported(u)) if u.what == "a read of this name" => {}
             Err(e) => panic!("{e:?}"),
         }
     }

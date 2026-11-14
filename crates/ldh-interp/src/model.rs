@@ -175,10 +175,7 @@ fn refuse_unbuilt(program: &CheckedProgram<'_>, typed: &ast::Program) -> Result<
         })
         .min_by_key(|o| (o.file.0, o.span.start));
     match first {
-        Some(o) => Err(Unsupported::new(
-            "an item the interpreter does not run yet",
-            origin_text(program, o),
-        )),
+        Some(o) => Err(Unsupported::new("this item", origin_text(program, o))),
         None => Ok(()),
     }
 }

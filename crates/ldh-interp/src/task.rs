@@ -42,7 +42,7 @@ impl<'a> Exec<'_, 'a> {
         at: &str,
     ) -> R<Flow<'a>> {
         let Wait::Task(call) = w else {
-            return Err(Unsupported::new("an `await` of a built-in wait (not run yet)", at).into());
+            return Err(Unsupported::new("an `await` of a built-in wait", at).into());
         };
         let Callee::Task(id) = call.callee else {
             return Err(Unsupported::new(crate::value::MISTYPED, at).into());
