@@ -42,9 +42,31 @@ FIXTURES = os.path.join(REPO, "fixtures")
 S2 = os.path.join(REPO, "spikes", "s2")
 BUTTONS = ["a", "b", "select", "start", "right", "left", "up", "down"]  # interp.BUTTONS' order
 PARSE_TEST = "fixtures::every_parse_program_parses_and_reprints_byte_for_byte"
+# num.py's record of the vectors whose bytes rom/num matched on its last run with gbcli.
+NUM_ROM_CHECKED = os.path.join(S2, "num_rom_checked.jsonl")
 
 
 # ---- helpers (tested in test_freeze_fixtures.py) ---------------------------------
+
+def vector_key(v):
+    """A numeric vector's line in vectors.jsonl, which names it exactly."""
+    return json.dumps(v, sort_keys=True)
+
+
+def numeric_rom_check(vecs, checked):
+    """(whether rom/num matched every vector that has ROM bytes, the rows it did
+    not check). `checked` holds the vector_key of each vector it matched; a vector
+    with no `want` (a D-MIXED-TYPES pair) has no ROM side."""
+    unchecked = [v["row"] for v in vecs if "want" in v and vector_key(v) not in checked]
+    return not unchecked, unchecked
+
+
+def read_rom_checked(path):
+    if not os.path.exists(path):
+        return set()
+    with open(path, encoding="utf-8") as f:
+        return {vector_key(json.loads(ln)) for ln in f if ln.strip()}
+
 
 @dataclass
 class Block:
@@ -300,11 +322,17 @@ def freeze_traces():
     vec_dir = os.path.join(out_dir, "numeric")
     os.makedirs(vec_dir)
     vecs = num.interp_vectors(num.cases()) + num.mixed_types_vectors()
-    write(os.path.join(vec_dir, "vectors.jsonl"), "".join(json.dumps(v, sort_keys=True) + "\n" for v in vecs))
-    write_json(os.path.join(vec_dir, "case.json"), {
+    write(os.path.join(vec_dir, "vectors.jsonl"), "".join(vector_key(v) + "\n" for v in vecs))
+    agrees, unchecked = numeric_rom_check(vecs, read_rom_checked(NUM_ROM_CHECKED))
+    case = {
         "kind": "vectors", "source": "spikes/s2/num.py (interp_vectors, mixed_types_vectors)",
-        "rom": "spikes/s2/rom/num", "rom_agrees": True, "count": len(vecs),
-    })
+        "rom": "spikes/s2/rom/num", "rom_agrees": agrees, "count": len(vecs),
+    }
+    if unchecked:
+        case["rom_unchecked"] = unchecked
+        print(f"numeric: {len(unchecked)} vectors not matched on rom/num; run spikes/s2/num.py with gbcli",
+              file=sys.stderr)
+    write_json(os.path.join(vec_dir, "case.json"), case)
     by_kind = {}
     for v in vecs:
         by_kind[v["kind"]] = by_kind.get(v["kind"], 0) + 1

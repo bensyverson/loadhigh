@@ -7,7 +7,9 @@ Writes spikes/s2/include/num_vectors.inc from the case list below, builds
 rom/num with gbcli, runs it until wDone, reads wOut, and compares every result
 byte for byte with ldh_num.py (the interpreter's numeric core). Prints one row
 per case and a summary; exits 1 on any mismatch. GBCLI overrides the binary.
-WORKDIR holds the ROM and the gbcli session; nothing else is written.
+WORKDIR holds the ROM and the gbcli session. num_rom_checked.jsonl, beside this
+file, records the vectors whose bytes the ROM matched; scripts/freeze_fixtures.py
+sets the numeric fixtures' rom_agrees from it.
 
 The rows are the hard line's (rulings ▸ Fifty-second round 1 to 4): a binary
 case whose two types do not meet is refused (D-MIXED-TYPES, no ROM side), and an
@@ -432,11 +434,14 @@ def main():
     lit_diff = 0
     fails, i = 0, 0
     rows = []
+    matched = []
     for vec in interp_vectors(cs):
         want = vec["want"]
         have = got[i:i + len(want)]
         i += len(want)
         ok = want == have
+        if ok:
+            matched.append(vec)
         k = vec["kind"]
         if k == "literal":
             lit_diff += not ok
@@ -465,6 +470,9 @@ def main():
     print(f"\ncases {len(cs)} arithmetic ({len(errors)} refused) + {len(SIN_VECS)} sin + {len(RAND_VECS)} rand + "
           f"{len(AIM_VECS)} aim; mismatches {fails}; literal differences vs rgbasm {lit_diff} of {len(LITS)}")
     print(f"rom stop: {run['result'].get('stop')}")
+    # scripts/freeze_fixtures.py reads this to set rom_agrees from what was run, not assume it.
+    with open(os.path.join(HERE, "num_rom_checked.jsonl"), "w") as f:
+        f.write("".join(json.dumps(v, sort_keys=True) + "\n" for v in matched))
     sys.exit(1 if fails or any(e.startswith("FAIL") for e in errors) else 0)
 
 

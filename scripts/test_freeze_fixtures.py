@@ -172,5 +172,33 @@ class Manifest(unittest.TestCase):
         self.assertEqual(got["generated_by"], "scripts/freeze_fixtures.py")
 
 
+class NumericRomAgrees(unittest.TestCase):
+    """rom_agrees for the numeric vectors comes from the record num.py writes of
+    the vectors whose bytes rom/num matched, not from a constant."""
+
+    A = {"kind": "arith", "row": "a", "want": [1]}
+    B = {"kind": "arith", "row": "b", "want": [2]}
+    REFUSED = {"kind": "mixed-types", "row": "m"}
+
+    def test_every_rom_vector_checked_agrees(self):
+        checked = {ff.vector_key(self.A), ff.vector_key(self.B)}
+        self.assertEqual(ff.numeric_rom_check([self.A, self.B, self.REFUSED], checked), (True, []))
+
+    def test_an_unchecked_vector_does_not_agree_and_is_named(self):
+        checked = {ff.vector_key(self.A)}
+        self.assertEqual(ff.numeric_rom_check([self.A, self.B], checked), (False, ["b"]))
+
+    def test_a_changed_vector_is_unchecked(self):
+        checked = {ff.vector_key(self.A)}
+        moved = dict(self.A, want=[9])
+        self.assertEqual(ff.numeric_rom_check([moved], checked), (False, ["a"]))
+
+    def test_no_record_checks_nothing(self):
+        self.assertEqual(ff.numeric_rom_check([self.A], set()), (False, ["a"]))
+
+    def test_a_vector_with_no_rom_side_needs_no_check(self):
+        self.assertEqual(ff.numeric_rom_check([self.REFUSED], set()), (True, []))
+
+
 if __name__ == "__main__":
     unittest.main()
