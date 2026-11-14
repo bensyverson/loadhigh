@@ -231,6 +231,12 @@ pub(crate) enum ItemBody<'a> {
     Union {
         variants: Vec<(Option<Ident<'a>>, Vec<Param<'a>>)>,
     },
+    /// The manifest: its `edition:`, a position expecting an unsigned
+    /// integer (part 12 Revision 49). Its other settings are read from
+    /// the CST (game_decl.rs).
+    Game {
+        edition: Option<Expr<'a>>,
+    },
     Other,
 }
 
@@ -253,6 +259,8 @@ pub(crate) struct Row<'a> {
 pub(crate) struct Band<'a> {
     pub from: Option<i64>,
     pub to: Option<i64>,
+    /// Where `from` and `to` are written, each as far as parsed.
+    pub lines_at: [Option<Span>; 2],
     pub value: Expr<'a>,
     pub origin: Origin,
 }

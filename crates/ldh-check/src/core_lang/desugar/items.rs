@@ -143,6 +143,11 @@ impl<'a> Desugarer<'a, '_> {
             }
             ItemKind::Table => self.table(item, text),
             ItemKind::Raster => self.raster(item, text),
+            ItemKind::Game => ItemBody::Game {
+                edition: crate::check_sources::field_value(item, "edition")
+                    .and_then(ldh_syntax::ast::Expr::cast)
+                    .map(|e| self.expr(e)),
+            },
             _ => ItemBody::Other,
         };
         Item {

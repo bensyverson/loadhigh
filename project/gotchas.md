@@ -243,3 +243,8 @@ The statements of an actor's or a scene's script are children of the item node i
 ## 2026-11-13 — A bisect build sharing the main `target/` leaves stale artifacts there
 
 Bisecting a slow test in a scratch worktree with `CARGO_TARGET_DIR=<main>/target` (to skip a cold build) built an older ldh-std into the shared directory, and the next gate run on main failed to compile (`no variant … Module::Shmup`) although main's source had it: the bisect's files were newer than main's, so cargo kept the old artifacts. `find crates -name '*.rs' -path '*/src/*' -exec touch {} +` (and the `.ldh` files) forced the rebuild. Bisect in a worktree with its own `target/`, or touch the sources after.
+
+
+## 2026-11-13 — Turning an elaborator defect into a refusal shows its misses only in the shadow run; the shadow count is 2 at 95d127bf
+
+An elaborator defect hides every program it fires on, rightly accepted ones too: "a cast with no conversion" also fired on `i as big.Index` (another array's index), which question 332's remedy writes, and no test saw it, since the default build reports today's verdict. Made a D-TYPE-MISMATCH (leaf `WqA48L`), it failed only `cargo test --features ldh-check/core-typing` (rv26_types), where a judge's code reaches today's list. Before replacing a defect with a judge's code, grep the tests and design parts for the forms it fired on, and run the shadow run. Separately, the shadow run's count at `95d127bf` is 2, both in ldh's `fuzz::props` (an `i8` in a `v2` component, which shadow mode refuses, so the probe program is no longer "accepted"); the entry of 2026-11-13 above counted rv30_probes and rv35.

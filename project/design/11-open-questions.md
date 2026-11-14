@@ -483,3 +483,11 @@ Questions 1 (actor references writable without `&`: yes, option a) and 2 (E besi
 ### 420. Is an argument wider than its parameter D-NARROWING? (found 2026-11-12, leaf `iTNfN0`, review rv36's suspected S1) — ruled 2026-11-12 (rulings ▸ Fifty-fourth round 6: (a)) — answered, see [11-answered-questions.md](11-answered-questions.md#420-is-an-argument-wider-than-its-parameter-d-narrowing-found-2026-11-12-leaf-itnfn0-review-rv36s-suspected-s1--ruled-2026-11-12-rulings--fifty-fourth-round-6-a)
 
 ### 425. May a local hold a ring's `T?` unnarrowed, and is its read judged? (found 2026-11-12, leaf `3gw6qr`) — ruled 2026-11-13 (rulings ▸ Seventy-third round 7: (a)) — answered, see [11-answered-questions.md](11-answered-questions.md#425-may-a-local-hold-a-rings-t-unnarrowed-and-is-its-read-judged-found-2026-11-12-leaf-3gw6qr--ruled-2026-11-13-rulings--seventy-third-round-7-a)
+
+### 426. Is a raster band's line past the screen refused? (found 2026-11-13, leaf `WqA48L`)
+
+A band's lines are scanlines, a `u8` (04 §7 ▸ Raster bands, Revision 106), and the elaborator now refuses a line past a `u8` (`lines 16..300`) as D-LITERAL-RANGE (12 Revision 48). A line from 145 to 255 fits a `u8` and no screen shows it: `lines 100..200` checks clean, and its lines past 144 never run. Options: (a) as built, only the `u8` bound; (b) D-LITERAL-RANGE past 144 too, the screen's height on every edition-1 target, with the remedy already written (`write a line from 0 to 144, the screen's`). **Recommendation: (b)**: a band naming lines no screen draws is a mistake, and the remedy already says so; the half-open end 144 stays legal.
+
+### 427. Which values does a manifest's `edition:` take? (found 2026-11-13, leaf `WqA48L`)
+
+No part designs the manifest's `edition:` beyond the examples' `edition: 1`. The elaborator now types it as an unsigned constant (12 Revision 49), so `edition: 7` checks clean and `edition: true` is D-TYPE-MISMATCH; ldh-ir's `Game::edition` is a `u32`. Options: (a) as built, any unsigned constant; (b) the editions this toolchain builds, 1 today, any other refused with a new code naming them, as D-UNKNOWN-TARGET names the targets; (c) drop the setting until a second edition exists. **Recommendation: (b)**: a program written for an edition the toolchain does not know should say so at `ldh check`, not build as if it were edition 1.

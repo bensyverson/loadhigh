@@ -154,15 +154,19 @@ impl<'a> Elab<'a, '_> {
         }
         let int = |t: &Type| matches!(t, Type::Scalar(s) if s.integer());
         let number = |t: &Type| matches!(t, Type::Scalar(s) if *s != Scalar::Bool);
+        let tag = |t: &Type| matches!(t, Type::Index(..) | Type::Row(..));
         let cast = match (&e.ty, target) {
             (f, t) if number(f) && number(t) => Cast::Number,
             (Type::Scalar(Scalar::Bool), t) if int(t) => Cast::BoolInt,
             (Type::Enum(_) | Type::Dir | Type::Index(..) | Type::Row(..), t) if int(t) => {
                 Cast::TagInt
             }
-            (f, Type::Index(..)) if int(f) => Cast::IntIndex,
-            (f, Type::Row(..)) if int(f) => Cast::IntRow,
-            (f, Type::Enum(_)) if int(f) => Cast::IntEnum,
+            // Another array's index or table's row is the integer it is
+            // (question 332's remedy, `i as big.Index`).
+            (f, Type::Index(..)) if int(f) || tag(f) => Cast::IntIndex,
+            (f, Type::Row(..)) if int(f) || tag(f) => Cast::IntRow,
+            // `k as Dir` too (03 ▸ Numbers: "`7 as Dir` included").
+            (f, Type::Enum(_) | Type::Dir) if int(f) => Cast::IntEnum,
             (Type::Row(table, _), Type::Record(r)) if self.decls.row_record(*table) == Some(*r) => {
                 return Val::Typed(Typed {
                     ty: target.clone(),
@@ -174,17 +178,9 @@ impl<'a> Elab<'a, '_> {
                 });
             }
             (f, t) if f == t => return Val::Typed(e),
-            (f, t) => {
-                // No code refuses an `as` 04 §6 gives no conversion for
-                // (part 12 ▸ open; reported by this leaf).
-                let why = self.defect(
-                    origin,
-                    format!(
-                        "a cast with no conversion: {} as {}",
-                        self.decls.name(f),
-                        self.decls.name(t)
-                    ),
-                );
+            // An `as` 04 §6 gives no conversion for (part 12 Revision 46).
+            (_, t) => {
+                let why = self.no_conversion(origin, &e, t);
                 return Val::unknown(origin, why);
             }
         };

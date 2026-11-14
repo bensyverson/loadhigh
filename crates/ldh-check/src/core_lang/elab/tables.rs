@@ -56,6 +56,18 @@ impl<'a> Elab<'a, '_> {
         let mut types = Vec::new();
         for c in columns {
             let at = fields.iter().position(|f| f.name == c.text);
+            // A column naming no field of the row record: D-UNKNOWN-NAME,
+            // as `Foe.r` read is (part 12 Revision 47).
+            if at.is_none() {
+                let ty = self.decls.records.name(record.0).to_owned();
+                let names = fields.iter().map(|f| f.name);
+                let near: Vec<String> = crate::nearest::closest(c.text, names)
+                    .into_iter()
+                    .map(|m| format!("{ty}.{m}"))
+                    .collect();
+                let at = super::members::ident_origin(origin, c.span);
+                return Err(self.unknown_named(&format!("{ty}.{}", c.text), &near, at));
+            }
             let ty = at.and_then(|i| self.decls.ty(&fields[i].ty));
             let (Some(i), Some(ty)) = (at, ty) else {
                 return Err(self.gap(origin, format!("a column with no type: {}", c.text)));
@@ -136,7 +148,7 @@ impl<'a> Elab<'a, '_> {
                     value,
                 }),
                 (_, _, Err(why)) => failed = Some(why),
-                _ => failed = Some(self.gap(b.origin, "a band's lines past a u8".to_owned())),
+                _ => failed = Some(self.band_lines(name, b)),
             }
         }
         self.frame.region = Region::Body;
@@ -150,6 +162,33 @@ impl<'a> Elab<'a, '_> {
             bands: done,
         };
         Ok(())
+    }
+
+    /// D-LITERAL-RANGE at the first of band `b`'s lines past a `u8`, the
+    /// scanline's type (part 12 Revision 48); a gap where neither is.
+    fn band_lines(&mut self, raster: &str, b: &Band<'a>) -> Reported {
+        let past = [b.from, b.to]
+            .into_iter()
+            .zip(b.lines_at)
+            .find_map(|(v, at)| Some((v?, at?)).filter(|(v, _)| u8::try_from(*v).is_err()));
+        let Some((_, span)) = past else {
+            return self.gap(b.origin, "a band's lines past a u8".to_owned());
+        };
+        let at = Origin { span, ..b.origin };
+        let place = format!("the lines of raster {raster}");
+        let d = self
+            .catalog(
+                ldh_diag::Code::LiteralRange,
+                at,
+                &[
+                    ("value", self.text(at)),
+                    ("ty", "u8"),
+                    ("max", "255"),
+                    ("place", &place),
+                ],
+            )
+            .with_remedy("write a line from 0 to 144, the screen's");
+        self.report(d)
     }
 }
 

@@ -11,7 +11,7 @@ use ldh_ir::ast::{
 };
 
 use super::super::resolve::Res;
-use super::super::tree::{Expr, ExprKind};
+use super::super::tree::{Call, Expr, ExprKind, Ident, Place, PlaceBase};
 use super::{Elab, Region, Reported, Site, Val, Want};
 use crate::symbols::Def;
 
@@ -276,6 +276,46 @@ impl<'a> Elab<'a, '_> {
             origin,
             kind: TKind::Name(Name::Builtin(BuiltinValue::OamMaxPerLine)),
         })
+    }
+
+    /// `p.m(…)` as a statement, `m` no ring method: `oam.m(…)` or `bg.m(…)`
+    /// as [`Self::builtin_member_call`] gives it, any other a defect.
+    pub(super) fn place_method_call(&mut self, c: &Call<'a>, p: &Place<'a>, m: Ident<'a>) -> Val {
+        if let (PlaceBase::Name(id), [_]) = (p.base, p.segs.as_slice())
+            && matches!(id.text, "oam" | "bg")
+            && self.names.by_origin.get(&p.origin) == Some(&Res::Builtin)
+        {
+            return self.builtin_member_call(c, p.origin, id.text, m);
+        }
+        self.not_callable(c, "a method call")
+    }
+
+    /// `oam.m(…)` or `bg.m(…)`, the base resolved at `base`: D-UNKNOWN-NAME
+    /// for a member neither has, `oam.drawn_within` among them, refused
+    /// until a drawn-object observable is designed (rulings ▸ Eightieth
+    /// round 1). Neither built-in has a callable member.
+    #[inline(never)]
+    pub(super) fn builtin_member_call(
+        &mut self,
+        c: &Call<'a>,
+        base: Origin,
+        n: &str,
+        m: Ident<'a>,
+    ) -> Val {
+        self.resolved(base, Res::Builtin);
+        self.drop_args(c);
+        let known = if n == "oam" { "max_per_line" } else { "pal" };
+        if m.text != known {
+            let at = super::members::ident_origin(c.origin, m.span);
+            let near = [format!("{n}.{known}")];
+            let why = self.unknown_named(&format!("{n}.{}", m.text), &near, at);
+            return Val::unknown(c.origin, why);
+        }
+        let why = self.defect(
+            c.origin,
+            format!("not yet elaborated: a call of {n}.{known}"),
+        );
+        Val::unknown(c.origin, why)
     }
 
     /// `bg.m`: `bg.pal`, the background's palette, a palette place (04 §7

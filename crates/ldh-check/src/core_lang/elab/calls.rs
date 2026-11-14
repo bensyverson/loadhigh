@@ -123,7 +123,7 @@ impl<'a> Elab<'a, '_> {
             return self.resolved_call(c, q, Res::Item(def), want);
         }
         let Some(op) = ring_op(m.text) else {
-            return self.not_callable(c, "a method call");
+            return self.place_method_call(c, p, *m);
         };
         // The receiver is the place without its method.
         let access = if op.mutates() {
@@ -148,6 +148,9 @@ impl<'a> Elab<'a, '_> {
                         return self.not_callable(c, "a union with no id");
                     };
                     return self.variant_call(c, &Type::Union(ldh_ir::ast::UnionId(id)), m);
+                }
+                Res::Builtin if matches!(*n, "oam" | "bg") => {
+                    return self.builtin_member_call(c, base.origin, n, m);
                 }
                 Res::Item(Def::Rng) if m.text == "rand" => {
                     self.resolved(base.origin, res);

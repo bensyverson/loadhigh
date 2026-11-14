@@ -32,6 +32,7 @@ mod builtin_names;
 mod call_alias;
 mod call_args;
 mod calls;
+mod cast_refusals;
 mod casts;
 mod chains;
 mod compound_report;

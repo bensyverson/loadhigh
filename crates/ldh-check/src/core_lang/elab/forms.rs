@@ -242,7 +242,7 @@ impl<'a> Elab<'a, '_> {
             None => {
                 let i = operands
                     .iter()
-                    .position(|e| self.text_before(e).ends_with("at ("))
+                    .position(|e| at_paren(&self.text_before(e)))
                     .ok_or_else(parser)?;
                 (&operands[i], operands.get(i + 1).ok_or_else(parser)?)
             }
@@ -370,4 +370,13 @@ impl<'a> Elab<'a, '_> {
         }
         self.call(c, &Want::Nothing)
     }
+}
+
+/// Whether `before`, the squeezed source before an operand, ends a
+/// position's `at (`, with any parentheses of the operand's own after it:
+/// `at ((0), 0)` drew no diagnostic and dropped its statement (leaf
+/// WqA48L).
+fn at_paren(before: &str) -> bool {
+    let bare = before.trim_end_matches(['(', ' ']);
+    bare.len() < before.len() && before.ends_with('(') && (bare == "at" || bare.ends_with(" at"))
 }

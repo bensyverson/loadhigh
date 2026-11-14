@@ -15,16 +15,30 @@ const KNOWN: &[(&str, &str)] = &[
     // program names something `a`.
     ("untyped: D-TYPE-MISMATCH expected _ in a", "kVipam"),
     ("untyped: D-TYPE-MISMATCH expected _ in _", "kVipam"),
-    ("untyped: _ band's _ past _ uN", "WqA48L"),
-    ("untyped: _ cast with no conversion", "WqA48L"),
-    ("untyped: _ column with no type", "WqA48L"),
-    ("untyped: _ game _ that is no count", "WqA48L"),
-    ("untyped: _ part dropped with no diagnostic", "WqA48L"),
-    ("untyped: a cast with no conversion", "WqA48L"),
-    ("untyped: a part dropped with no diagnostic", "WqA48L"),
+    // Refusals only the elaborator gives, rightly; today's checker accepts
+    // and the cut-over deletes it (leaf WqA48L's among them, 2026-11-13).
+    ("untyped: D-TEST-ONLY in _", "XHcnsT"),
+    ("untyped: D-NARROWING to uN array", "XHcnsT"),
+    ("untyped: D-TYPE-MISMATCH expected bool in _", "XHcnsT"),
+    ("untyped: D-TYPE-MISMATCH expected bool in N", "XHcnsT"),
+    ("untyped: D-TYPE-MISMATCH expected a number in _", "XHcnsT"),
+    ("untyped: D-TYPE-MISMATCH expected _ number in _", "XHcnsT"),
+    ("untyped: D-LITERAL-RANGE in the", "XHcnsT"),
+    ("untyped: D-LITERAL-RANGE in _", "XHcnsT"),
+    (
+        "untyped: D-TYPE-MISMATCH expected an unsigned integer in game",
+        "XHcnsT",
+    ),
+    (
+        "agree: only today D-LITERAL-RANGE D-MIXED-TYPES; only the elaborator D-TYPE-MISMATCH",
+        "XHcnsT",
+    ),
     ("untyped: D-LITERAL-RANGE in argument", "1ftNZw"),
     ("untyped: D-NARROWING to iN argument", "1ftNZw"),
     ("untyped: D-NARROWING to uN argument", "1ftNZw"),
+    // An argument's narrowing where the program names something `to`, so
+    // the key loses its position (std/sound.ldh's `pan(v, to: Pan)`).
+    ("untyped: D-NARROWING", "1ftNZw"),
     (
         "untyped: D-TYPE-MISMATCH expected _ number in argument",
         "1ftNZw",
@@ -70,6 +84,7 @@ const KNOWN: &[(&str, &str)] = &[
         "NkoiJO",
     ),
     ("untyped: D-NARROWING to uN return", "lBcvbB"),
+    ("untyped: D-NARROWING to iN return", "lBcvbB"),
     ("untyped: D-TYPE-MISMATCH expected uN in return", "lBcvbB"),
     ("untyped: D-MIXED-TYPES", "9sRz5N"),
     (
@@ -99,6 +114,10 @@ const KNOWN: &[(&str, &str)] = &[
     ),
     (
         "agree: only today D-MIXED-TYPES; only the elaborator D-NARROWING",
+        "ksV9gO",
+    ),
+    (
+        "agree: only today D-MIXED-TYPES; only the elaborator D-NARROWING D-TYPE-MISMATCH",
         "ksV9gO",
     ),
     (

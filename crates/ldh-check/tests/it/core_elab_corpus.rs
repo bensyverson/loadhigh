@@ -59,10 +59,9 @@ const KNOWN: &[(&str, &str)] = &[
     ("round3-blocks.ldh", "a std module's member"),
     ("topdown.ldh", "a std module's member"),
     // shmup.ldh's std.shmup members type since the module was embedded
-    // (leaf 1Kvtb8); what stays is its test H6's `oam.drawn_within`, spike
-    // s4's gap G42, which rulings ▸ Sixty-second round 6 leaves undefined
-    // until designed and today's checker accepts as Unknown.
-    ("shmup.ldh", "[oam.drawn_within(it, 2)] not yet elaborated"),
+    // (leaf 1Kvtb8); its test H6's `oam.drawn_within` left for
+    // KNOWN_DIAGNOSTICS when the elaborator refused it (rulings ▸
+    // Eightieth round 1).
     // std.grid, embedded (leaf 1Kvtb8), is built through (an awaited
     // `grid.slide`, `any(Pushable, …)`, `Level.map`: leaves Gq9lnJ and
     // NZfZoP, and sokoban types); rpg.ldh types since its `any` over an
@@ -157,6 +156,18 @@ const KNOWN_DIAGNOSTICS: &[(&str, &str)] = &[
         "Fonts.text_and_the_message_box_name_their_font.ldh",
         "D-UNKNOWN-NAME [talk] talk is not declared",
     ),
+    // spike s4's test H6 reads `oam.drawn_within` (gap G42) twice: refused
+    // as an unknown name until a drawn-object observable is designed
+    // (rulings ▸ Eightieth round 1), a known gap; today's checker types it
+    // Unknown and accepts it, and the cut-over (leaf kVipam) drops that.
+    (
+        "shmup.ldh",
+        "D-UNKNOWN-NAME [drawn_within] oam.drawn_within is not declared",
+    ),
+    (
+        "shmup.ldh",
+        "D-UNKNOWN-NAME [drawn_within] oam.drawn_within is not declared",
+    ),
     // `pool foes.Foe` with no `foes`: refused as a written `foes.Index` is
     // (symbols.rs ▸ resolve_type: the head must exist); today's checker
     // types every pool parameter Unknown and accepts it.
@@ -177,12 +188,13 @@ const KNOWN_DIAGNOSTICS: &[(&str, &str)] = &[
 /// went from 16 to 3 when a pool's `count` was built (review rv61 S1), and
 /// to 2 (its two `oam.drawn_within`) when std.shmup was embedded,
 /// blocks.ldh and round3-blocks.ldh one each when a stream's `rand` was
-/// (leaf hNndjM).
+/// (leaf hNndjM); shmup.ldh left when `oam.drawn_within` became a
+/// diagnostic, and topdown.ldh went from 7 to 6 when `k as Dir` typed (leaf
+/// WqA48L).
 const REASON_COUNTS: &[(&str, usize)] = &[
-    ("shmup.ldh", 2),
     ("blocks.ldh", 26),
     ("round3-blocks.ldh", 24),
-    ("topdown.ldh", 7),
+    ("topdown.ldh", 6),
 ];
 
 /// Whether a program that yields no typed AST gives only the defects the

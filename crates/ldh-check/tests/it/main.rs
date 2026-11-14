@@ -14,6 +14,7 @@ mod core_elab_compound;
 mod core_elab_corpus;
 mod core_elab_fonts;
 mod core_elab_forms;
+mod core_elab_fuzz_finds;
 mod core_elab_game;
 mod core_elab_gaps;
 mod core_elab_gaps2;

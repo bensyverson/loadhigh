@@ -15,7 +15,7 @@ use ldh_ir::ast::{AssetKind, Game, Origin, Program, Span};
 use ldh_syntax::ast::{Item, ItemKind, Node};
 
 use super::super::stmt::Program as Core;
-use super::{Decls, Elab};
+use super::{Decls, Elab, Reported};
 use crate::check_sources::{DEFAULT_TARGET, field_names, field_value};
 
 /// Fills `prog.game` from manifest `item`, named `name`, unless an earlier
@@ -52,9 +52,10 @@ pub(super) fn game(
             Err(_) => return Some(format!("a game target that is no target: {t}")),
         },
     };
-    let (edition, sram) = match (int("edition"), int("sram")) {
-        (Ok(e), Ok(s)) => (e, s),
-        (Err(why), _) | (_, Err(why)) => return Some(why),
+    // The edition is typed with the items, a position (game_edition).
+    let sram = match int("sram") {
+        Ok(s) => s,
+        Err(why) => return Some(why),
     };
     let font = match text("font") {
         None => None,
@@ -69,14 +70,46 @@ pub(super) fn game(
         name: name.to_owned(),
         origin,
         target,
-        edition,
+        edition: None,
         sram,
         font,
     });
     None
 }
 
-impl Elab<'_, '_> {
+impl<'a> Elab<'a, '_> {
+    /// The `edition:` of manifest `item`, `e`, into the program's game
+    /// where `item` is its manifest: a position expecting an unsigned
+    /// integer (part 12 Revision 49), so `(1)` is 1 and `-(1 + 1.5)` or
+    /// `true` is D-TYPE-MISMATCH, where a manifest's text once had to read
+    /// as an integer or the setting was dropped as a defect.
+    pub(super) fn game_edition(
+        &mut self,
+        item: &super::super::stmt::Item<'a>,
+        e: Option<&super::super::tree::Expr<'a>>,
+        prog: &mut Program,
+    ) -> Result<(), Reported> {
+        let first =
+            |g: &Game| g.origin.file == item.origin.file && g.origin.span == item.origin.span;
+        let (Some(e), true) = (e, prog.game.as_ref().is_some_and(first)) else {
+            return Ok(());
+        };
+        let site = super::Site::named("game", "edition", e.origin.span);
+        let v = self.checked(e, super::Want::Unsigned(site))?;
+        let edition = match &v.kind {
+            ldh_ir::ast::ExprKind::Const(c) => u32::try_from(c.raw()).ok(),
+            _ => None,
+        };
+        let Some(edition) = edition else {
+            let t = self.text(e.origin).to_owned();
+            return Err(self.gap(e.origin, format!("a game edition that is no constant: {t}")));
+        };
+        if let Some(g) = prog.game.as_mut() {
+            g.edition = Some(edition);
+        }
+        Ok(())
+    }
+
     /// D-UNKNOWN-NAME at the `font:` of each `game` manifest that names
     /// nothing declared, as a `text` statement's font is (rulings ▸
     /// Sixty-fourth round 2).

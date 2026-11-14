@@ -153,12 +153,19 @@ impl<'a> Desugarer<'a, '_> {
             .children()
             .filter(|c| c.kind() == NodeKind::Band)
             .map(|b| {
-                let ints: Vec<i64> = b
+                let lines: Vec<(i64, Span)> = b
                     .tokens()
                     .filter(|t| t.kind == TokenKind::Int)
                     .take(2)
-                    .filter_map(|t| crate::expr::parse_int(t.text(source)))
+                    .filter_map(|t| {
+                        let v = crate::expr::parse_int(t.text(source))?;
+                        let start = t.start as u32;
+                        let end = start + t.len as u32;
+                        Some((v, Span { start, end }))
+                    })
                     .collect();
+                let ints: Vec<i64> = lines.iter().map(|(v, _)| *v).collect();
+                let at = |i: usize| lines.get(i).map(|(_, s)| *s);
                 let value = match b.children().find_map(SExpr::cast) {
                     Some(e) => self.expr(e),
                     None => self.missing(b),
@@ -166,6 +173,7 @@ impl<'a> Desugarer<'a, '_> {
                 Band {
                     from: ints.first().copied(),
                     to: ints.get(1).copied(),
+                    lines_at: [at(0), at(1)],
                     value,
                     origin: self.at(b),
                 }

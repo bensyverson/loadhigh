@@ -207,6 +207,7 @@ impl<'a> Elab<'a, '_> {
                 }
                 failed.map_or(Ok(()), Err)
             }
+            ItemBody::Game { edition } => self.game_edition(item, edition.as_ref(), prog),
             ItemBody::Other => Ok(()),
         };
         pool_placed.map_or(done, Err)

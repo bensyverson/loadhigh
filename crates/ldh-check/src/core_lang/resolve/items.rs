@@ -118,6 +118,10 @@ impl<'a> Resolver<'a, '_> {
                     self.opt_expr(Some(&b.value));
                 }
             }
+            ItemBody::Game { edition } => {
+                self.label = format!("game {name}");
+                self.opt_expr(edition.as_ref());
+            }
             ItemBody::Other => {}
         }
     }

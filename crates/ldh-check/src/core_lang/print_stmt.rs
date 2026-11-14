@@ -114,7 +114,10 @@ impl Printer<'_> {
                 }
                 out.push_str("}\n");
             }
-            ItemBody::Other => {
+            ItemBody::Game { edition: Some(e) } => {
+                let _ = writeln!(out, "{word} {name} {{ edition: {} }}", self.expr(e));
+            }
+            ItemBody::Game { edition: None } | ItemBody::Other => {
                 let _ = writeln!(out, "{word} {name}");
             }
         }

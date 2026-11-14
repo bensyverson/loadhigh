@@ -100,7 +100,7 @@ Every place the grammar or the library lacked a form. Each gap is marked `// GAP
 | G39 | D | shmup | a pool holds one kind; "at most 8 enemies" spans three kinds | `darts[5]`, `turrets[2]`, one `Boss` (8 by the wave table) |
 | G40 | D | shmup | 05's `shmup.aimed`/`spread` "pattern tasks" cannot spawn the *author's* bullet kind (no kind parameters), and they never wait | hand-written `fire_aimed` with `aim` |
 | G41 | T | shmup | no "holds on every tick of a span" (H1's "never more than 4") | sampled `expect` |
-| G42 | T | shmup | no observable for "this object was drawn" (H6) | `oam.drawn_within(it, 2)` |
+| G42 | T | shmup | no observable for "this object was drawn" (H6) | `oam.drawn_within(it, 2)` *(Corrected 2026-11-13, rulings ▸ Eightieth round 1, leaf `zSAfCT`: refused as D-UNKNOWN-NAME until a drawn-object observable is designed, a known gap in the corpus lists (crates/ldh-check/tests/it/core_elab_corpus.rs ▸ KNOWN_DIAGNOSTICS). The elaborator refuses it; today's checker, which `ldh check` runs until the cut-over (leaf `kVipam`), still accepts it, so shmup.ldh stops checking clean then.)* |
 | G43 | L | shmup | `aim`'s signature, a vector rotation, and angle units | `aim(from, to, speed)`, `rotate(v, rad)`, `angle_between` |
 | G44 | L | shmup | "the sprite's own palette" as a value for `pal` | `none` |
 | G46 | T | scroller | X2's per-frame screenshot diff against the map | one sampled `screen` plus `expect tear == 0` |

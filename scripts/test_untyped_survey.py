@@ -38,7 +38,7 @@ class Untyped(unittest.TestCase):
         self.assertEqual(u.classify(reasons["e.ldh"]), ("?", ""))
 
     def test_the_undefined_oam_observer_is_todays_to_refuse(self):
-        rows = [("defect", "[oam.drawn_within(it, 2)] not yet elaborated: a method call")]
+        rows = [("diag", "D-UNKNOWN-NAME [drawn_within] oam.drawn_within is not declared")]
         self.assertEqual(u.classify(rows)[0], "today")
 
 
