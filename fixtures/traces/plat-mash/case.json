@@ -6,5 +6,6 @@
   "spike_ticks": 3600,
   "command": "python3 -I -B spikes/s2/interp.py plat plat-mash 600 OUT.jsonl --order decl --rng design",
   "rom": "spikes/s7/rom/plat",
-  "rom_agrees": true
+  "rom_agrees": false,
+  "rom_disagrees": "interp.py's animation counter follows 04 §7 ▸ Animation as ruled (a different animation restarts the cycle, a frozen actor's counter stops, it wraps at the cycle's length); S7's DrawActor16 does not yet, so an animating actor's frame differs until spikes/s7/rom/plat is rebuilt with the same counter (rulings ▸ Eighty-second round 7, question 436)"
 }

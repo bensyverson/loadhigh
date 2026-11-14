@@ -243,9 +243,9 @@ TRACES = (
     ("pong", "pong-idle", 1200, 3600, "spikes/s1/rom/pong", True),
     ("pong", "pong-mash", 600, 3600, "spikes/s1/rom/pong", True),
     ("pong", "pong-track", 600, 3600, "spikes/s1/rom/pong", True),
-    ("plat", "plat-run", 600, 3600, "spikes/s7/rom/plat", True),
-    ("plat", "plat-exit", 600, 3600, "spikes/s7/rom/plat", True),
-    ("plat", "plat-mash", 600, 3600, "spikes/s7/rom/plat", True),
+    ("plat", "plat-run", 600, 3600, "spikes/s7/rom/plat", False),
+    ("plat", "plat-exit", 600, 3600, "spikes/s7/rom/plat", False),
+    ("plat", "plat-mash", 600, 3600, "spikes/s7/rom/plat", False),
     ("das", "das", 120, 120, "spikes/s2/rom/das", True),
     ("event", "event", 60, 60, "spikes/s2/rom/ev", True),
     ("r13-wait", "r13-wait", 60, 60, "spikes/s2/rom/r13_wait", True),
@@ -267,6 +267,15 @@ TRACES = (
     ("r19-start", "r19-start2", 18, 18, "spikes/s2/rom/r19_start", True),
 )
 FLAGS = ["--order", "decl", "--rng", "design"]   # interp.py's defaults, written out
+
+# Why a ROM listed false in TRACES does not agree, written to case.json as
+# `rom_disagrees`. The platformer's: rulings ▸ Eighty-second round 7 (question 436).
+PLAT_ROM = ("interp.py's animation counter follows 04 §7 ▸ Animation as ruled (a different "
+            "animation restarts the cycle, a frozen actor's counter stops, it wraps at the "
+            "cycle's length); S7's DrawActor16 does not yet, so an animating actor's frame "
+            "differs until spikes/s7/rom/plat is rebuilt with the same counter "
+            "(rulings ▸ Eighty-second round 7, question 436)")
+ROM_DISAGREES = {"plat-run": PLAT_ROM, "plat-exit": PLAT_ROM, "plat-mash": PLAT_ROM}
 
 
 def pong_layout():
@@ -315,6 +324,7 @@ def freeze_traces():
             "kind": "trace", "program": prog, "script": script, "ticks": ticks, "spike_ticks": full,
             "command": f"python3 -I -B spikes/s2/interp.py {prog} {script} {ticks} OUT.jsonl {' '.join(FLAGS)}",
             "rom": rom, "rom_agrees": agrees,
+            **({"rom_disagrees": ROM_DISAGREES[script]} if not agrees else {}),
         })
         cases[script] = {"ticks": ticks, "spike_ticks": full, "bytes": os.path.getsize(trace),
                          "rom": rom, "rom_agrees": agrees}

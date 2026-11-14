@@ -348,7 +348,7 @@ def calibrations():
     oneway = _replace(PLAT, "was_bottom < cell_start(r)", "was_bottom <= cell_start(r)")
     hitbox = copy.deepcopy(PLAT)
     del hitbox["actors"]["Hero"]["hitbox"]          # the sprite's box, not PG-2's bottom-centered 12x15
-    anim = {**PLAT, "anim_restart": True}           # 09's other reading: a new anim restarts its cycle
+    anim = {**PLAT, "anim_s7": True}                # S7's DrawActor16: a new anim never restarts, a frozen actor steps
     return {"plat-cal-coyote": coyote, "plat-cal-oneway": oneway, "plat-cal-hitbox": hitbox,
             "plat-cal-anim": anim}
 

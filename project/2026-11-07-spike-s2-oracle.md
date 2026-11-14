@@ -289,6 +289,8 @@ Job leaf `2r5ADc`, agent `platorc`. **Verdict: the platformer half of sDx PASSES
 
 The animation row is a **real gap for Ben**. The `plat-cal-anim` mutant, which takes 09's other natural reading (a new `anim` restarts its cycle), diverges on `Hero.frame` from the first run start in every script: 584 / 214 / 111 field-ticks. The author's own guard, `if h.anim != hero.run { h.anim = hero.run }`, suggests the restart reading. 09 should say which.
 
+> **Correction (2026-11-14, leaf `u6V1iY`):** ruled the restart reading (rulings ▸ Twelfth round 18; 04 §7 ▸ Animation), with a frozen actor's counter stopped too, and since rulings ▸ Eighty-second round 7 `interp.py` runs it: the base configuration now restarts, stops for frozen actors and wraps at the cycle's length, and `plat-cal-anim` is the mutant that keeps S7's `DrawActor16` counter (`anim_s7`). S7's ROM was not rebuilt, so the base configuration no longer agrees with it on an animating actor's `frame`, and the 0 / 0 / 0 rows here are history (fixtures/README.md ▸ traces).
+
 ### The key scripts (plat_scripts.py)
 
 Each is a key log made once by a closed-loop run of the interpreter in the design configuration, then replayed open-loop on both sides, as `pong-rally` is. None ever holds Left with Right (gbcli masks it; S0 finding). START traps the hero (S7 D3), so pokes put it back on the open floor at (72, 120), as F1–F3 do. Every script ends with the same exit segment (ticks 3,000–3,599): coins poked to 7, the coin at row 15 column 8 restored, walker 0 squashed; then the bot takes the 8th coin, which opens the door, jumps through row 13's gap and runs to the door. YOU WIN, Start, `restart()`, `goto Level`.

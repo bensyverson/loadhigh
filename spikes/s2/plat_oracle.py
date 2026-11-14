@@ -20,6 +20,12 @@ Prints, per script, what the interpreter's trace exercised, the divergence
 count, the first divergence with both sides' `at` and the localized writes,
 and the first tick and count of every diverging path. Exits 1 on any
 divergence or tear_unallowed.
+
+Since 2026-11-14 (rulings ▸ Eighty-second round 7) interp.py's animation
+counter follows 04 §7 ▸ Animation and S7's DrawActor16 does not, so the base
+run diverges on an animating actor's `frame` until S7's ROM is rebuilt with
+the same counter; the calibration plat-cal-anim (S7's counter) is the one
+that matches it there.
 """
 
 import json

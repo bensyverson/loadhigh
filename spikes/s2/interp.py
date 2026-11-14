@@ -495,13 +495,32 @@ class Machine:
             where, kind = self.singles[where], "obj"
         if kind == "ref":
             full = where.prefix + key if key else where.prefix[:-1]
-            self.assign(where.store, full, v, self.log_prefix(where.owner))
+            if not self.anim_noop(where.owner, where.store, full, v):
+                self.assign(where.store, full, v, self.log_prefix(where.owner))
         elif kind == "obj":
-            self.assign(where.fields, key, v, self.log_prefix(where))
+            if not self.anim_noop(where, where.fields, key, v):
+                self.assign(where.fields, key, v, self.log_prefix(where))
         elif kind == "vars":
             self.assign(where, key, v, "vars.")
         else:
             raise NameError(f"{name} is not writable")
+
+    def anim_noop(self, o, store, key, v):
+        """A store of v at an actor's `anim` (04 §7 ▸ Animation, rulings ▸
+        Twelfth round 18): another animation than it holds restarts the cycle,
+        and the one playing is a no-op, no store and so no write logged.
+        `none` over `none` is a store like any other: no animation is playing.
+        True for that no-op. The calibration `anim_s7` keeps S7's DrawActor16,
+        which stores every time and never restarts."""
+        if (self.p.get("anim_s7") or not isinstance(o, Owner) or o is self.scene
+                or store is not o.fields or key != "anim" or isinstance(v, Ref)):
+            return False
+        old, t = store["anim"]
+        new = to_type(v, t)[0]
+        if new == old:
+            return new != 0
+        o.anim_t = 0
+        return False
 
     def make_ref(self, name, env, owner):
         """`&name`: the place itself, for an `inout` parameter."""
@@ -957,24 +976,27 @@ class Machine:
         self.ticks += 1                                            # phase 6 ends the tick
 
     def animate(self):
-        """Phase 6's animation step (09 ▸ Animations: `anim run` sets `frame`
-        from the cycle each tick while `anim` holds it). SPIKE CHOICE, where 09
-        is silent, copying S7's DrawActor16: the counter is a u8 per actor that
-        steps only while `anim` is not none and the actor is visible, is never
-        reset (a new `anim` continues the count), steps before the frame is
-        chosen, and runs for frozen owners too (04 §5: drawing continues).
-        `anim` holds the anim's id, its first frame's index + 1 (S7's encoding)."""
+        """Phase 6's animation step (04 §7 ▸ Animation, rulings ▸ Twelfth round
+        18; 09 ▸ Animations): each actor playing an animation, visible and not
+        frozen by a suspension (04 §5), steps its counter, then shows the frame
+        the count reaches. The counter steps before the frame is chosen, as S7's
+        DrawActor16 does, so a cycle's first frame shows `every - 1` ticks the
+        first time round; it wraps at the cycle's length, `every` x frames (04 §7
+        Revision 148); a different animation restarts it at the store
+        (anim_noop). `anim` holds the anim's id, its first frame's index + 1
+        (S7's encoding). The calibration `anim_s7` (plat_program.calibrations)
+        keeps S7's DrawActor16 counter as it stands: a u8 that a new `anim`
+        never resets and that steps for frozen owners too."""
+        s7 = self.p.get("anim_s7")
         for a in self.actors:
             spr = self.p.get("sprites", {}).get(a.decl.get("sprite"))
             anim = a.fields["anim"][0]
-            restart = self.p.get("anim_restart") and anim != getattr(a, "anim_last", 0)
-            a.anim_last = anim
             if spr is None or anim == 0 or not a.fields["visible"][0]:
                 continue
+            if not s7 and self.frozen(a, "main"):
+                continue
             frames, every = spr["anims"][anim]
-            if restart:
-                a.anim_t = 0                  # calibration only (plat_program.calibrations)
-            a.anim_t = (a.anim_t + 1) & 0xFF
+            a.anim_t = (a.anim_t + 1) & 0xFF if s7 else (a.anim_t + 1) % (every * len(frames))
             a.fields["frame"] = (frames[(a.anim_t // every) % len(frames)], N.U8)
 
     def drain(self):
