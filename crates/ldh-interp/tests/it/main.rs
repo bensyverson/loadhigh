@@ -36,6 +36,7 @@ mod rv64a_probes;
 mod rv65_probes;
 mod rv66a;
 mod rv67b;
+mod rv71_probes;
 mod semantics;
 mod support;
 mod traces;
