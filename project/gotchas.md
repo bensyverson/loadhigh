@@ -64,7 +64,7 @@ Writing a Rust test with the literal `r#"\u2665"#` through the Write tool put th
 
 ## 2026-11-09 — `../gbcli/target/release/gbcli` is stale, and an agent's open-question numbers collide
 
-The release binary at `../gbcli/target/release/gbcli` was built on 2026-11-07 and reports protocol 1 (still so on 2026-11-10); `target/debug/gbcli` is the current build, and `gbcli` is not on `PATH` in agent shells. Point briefs at the debug binary or rebuild. Separately, two agents appending to `design/11-open-questions.md` in parallel both took numbers 30–32, and the second one's numbers were cited in thirteen files by the time it merged. Give each parallel agent its own number range in the brief.
+The release binary at `../gbcli/target/release/gbcli` was built on 2026-11-07 and reports protocol 1 (still so on 2026-11-10); `target/debug/gbcli` is the current build when one exists (on 2026-11-13 `../gbcli` had no `target/` at all, which is why leaf 7qQnUn never ran its vectors on the ROM: run `cargo build` in `../gbcli` first), and `gbcli` is not on `PATH` in agent shells. Point briefs at the debug binary and tell them to build it if missing. Separately, two agents appending to `design/11-open-questions.md` in parallel both took numbers 30–32, and the second one's numbers were cited in thirteen files by the time it merged. Give each parallel agent its own number range in the brief.
 
 ## 2026-11-09 — rule: a brief that names a design part must also name the guide that part calls binding
 
