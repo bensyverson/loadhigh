@@ -290,7 +290,12 @@ impl<'a> Elab<'a, '_> {
                 ("clamp", clamp),
             ],
         );
-        self.report(d)
+        // At a typed write to a literal-only local, the remedy names its
+        // declaration's type too (literal_fix.rs).
+        let local = self
+            .typed_local_write(at)
+            .map(|slot| (slot, super::literal_fix::Wording::Narrowing));
+        self.report_local(d, local)
     }
 
     /// D-OPTIONAL-RESULT: the chain's optional value at `at`, of value

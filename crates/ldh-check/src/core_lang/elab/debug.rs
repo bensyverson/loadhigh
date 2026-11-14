@@ -13,6 +13,7 @@ use ldh_ir::ast::{
 use ldh_syntax::Parse;
 use ldh_syntax::ast::ItemKind;
 
+use super::super::resolve::Res;
 use super::super::stmt::{Item, ItemBody};
 use super::{Decls, Elab, Names, Region, Site, Val, Want};
 use crate::symbols::Symbols;
@@ -138,6 +139,14 @@ pub(super) fn names_of(resolved: &super::super::resolve::Resolved<'_>) -> Names 
     let mut names = Names::default();
     for n in &resolved.names {
         names.by_origin.insert(n.origin, n.res);
+        if let Res::Local(slot) = n.res {
+            let at = (n.origin.file.0, slot);
+            names.by_slot.entry(at).or_default().push(n.origin);
+        }
+    }
+    for v in names.by_slot.values_mut() {
+        v.sort_by_key(|o| (o.span.start, o.span.end));
+        v.dedup();
     }
     for d in resolved
         .diags

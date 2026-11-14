@@ -361,11 +361,11 @@ impl<'a> Elab<'a, '_> {
             }
         };
         let site = Site::named(place_kind(&p), self.text(place.origin), at.span);
-        // A literal written to a literal-only local names its declaration
-        // in D-LITERAL-RANGE's remedy (infer_locals.rs).
-        let before = self.begin_literal_write(self.literal_write(place, value));
+        // A value written to a literal-only local that its type does not
+        // hold names its declaration in the remedy (infer_locals.rs).
+        let mark = self.begin_local_write(place, value);
         let value = self.checked(value, Want::Exactly(p.ty.clone(), site));
-        self.end_literal_write(before);
+        self.end_local_write(mark);
         Ok(SK::Assign {
             place: p,
             value: value?,

@@ -71,6 +71,7 @@ mod infer_locals;
 mod legend_args;
 mod let_clause;
 mod literal;
+mod literal_fix;
 mod member_decls;
 mod members;
 mod method_calls;
@@ -166,6 +167,20 @@ pub(crate) struct Names {
     pub binders: HashMap<(u32, u32, u32), Slot>,
     pub temps: HashMap<(u32, u32, u32), Slot>,
     pub item_slots: HashMap<(u32, u32), u32>,
+    /// Each local slot's names by file, in source order (literal_fix.rs).
+    pub by_slot: HashMap<(u32, Slot), Vec<Origin>>,
+}
+
+impl Names {
+    /// The names of local `slot` in `file` within bytes `from..to`.
+    pub fn slot_names(&self, file: u32, slot: Slot, from: u32, to: u32) -> &[Origin] {
+        let Some(all) = self.by_slot.get(&(file, slot)) else {
+            return &[];
+        };
+        let lo = all.partition_point(|o| o.span.start < from);
+        let hi = all.partition_point(|o| o.span.start < to);
+        &all[lo..hi.max(lo)]
+    }
 }
 
 /// The types of the enclosing body's locals and parameters, which the
@@ -408,6 +423,10 @@ impl<'a, 's> Elab<'a, 's> {
         if let Want::Exactly(Type::Error, _) = want {
             return self.against_error(e);
         }
+        // What a literal-only local's remedy weighs (literal_fix.rs).
+        if !self.frame.literal.decls.is_empty() {
+            self.note_local_use(e, want);
+        }
         let v = match &e.kind {
             ExprKind::If(c, a, b) => return self.if_expr(e, c, a, b, want),
             ExprKind::Binary(BinOp::Shl | BinOp::Shr, ..) if matches!(want, Want::Exactly(Type::Scalar(s), _) if s.integer() || s.fixed()) =>
@@ -426,6 +445,9 @@ impl<'a, 's> Elab<'a, 's> {
             _ => self.form(e),
         };
         self.record(e.origin, &v.work());
+        if self.frame.literal.typed_write.is_some() {
+            self.capture_local_write(e.origin, &v);
+        }
         // An inlined constant's use is a name in the CST, which today's
         // walk resolves to its `let` (review rv44).
         if e.origin.sugar == Some(ldh_ir::ast::Sugar::Constant) {

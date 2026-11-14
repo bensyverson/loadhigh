@@ -164,7 +164,7 @@ catalog! {
         "-{operand} negates an unsigned {ty}; write the widening out",
         "write -({operand} as {wide})",
         [("operand", "hp"), ("ty", "u8"), ("wide", "i16")];
-    Narrowing = "D-NARROWING", Never,
+    Narrowing = "D-NARROWING", Sometimes,
         "assigning {from} ({expr}) to {to} {what} {field} loses bits",
         "write as {to} (interpreter-checked) or as! {to} (wraps); clamp first if it may be out of range: {clamp} as {to}",
         [("from", "u16"), ("expr", "total"), ("to", "u8"), ("what", "field"), ("field", "hp"), ("clamp", "min(total, 255)")],

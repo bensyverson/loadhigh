@@ -301,9 +301,11 @@ fn a_literal_only_locals_step_keeps_its_literal_type() {
 
 #[test]
 fn a_steps_literal_the_locals_type_does_not_hold_is_out_of_range() {
+    // `let z: u8 = k` ties k to u8, so the remedy names the type with no
+    // fix (literal_fix.rs; leaf `VwRbZE`).
     one(
         "  var k = 0\n  k = k + 300\n  let z: u8 = k\n",
-        "D-LITERAL-RANGE: 300 does not fit u8 (max 255) in an operand of + | write the type at :14: var k: u16 = 0 (ldh fix writes it), or use a smaller value",
+        "D-LITERAL-RANGE: 300 does not fit u8 (max 255) in an operand of + | write the type at :14: var k: u16 = 0, or use a smaller value",
     );
 }
 

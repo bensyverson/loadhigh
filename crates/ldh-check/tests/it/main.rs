@@ -79,6 +79,7 @@ mod hoist_once;
 mod holes;
 mod let_reserved;
 mod linear;
+mod literal_local_fix;
 mod literals;
 mod map_tileset_option;
 mod moved_codes;

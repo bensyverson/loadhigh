@@ -10,6 +10,7 @@ use ldh_tables::{Scalar, Value};
 
 use super::decls::int_ty;
 use super::literal::{const_of, int_holding};
+use super::literal_fix::Wording;
 use super::report::{Expected, Repair, Shape};
 use super::work::Fixed;
 use super::{Elab, Lit, Site, Val, Want};
@@ -188,6 +189,7 @@ impl<'a> Elab<'a, '_> {
         // today's checker reports at its CST node.
         let shown = self.parenthesized_origin(origin);
         let value = self.text(shown);
+        let mut local = None;
         let d = match ty {
             Some(s) if s.fixed() => return self.fixed_out_of_range(s, origin, place),
             Some(s) => {
@@ -202,8 +204,10 @@ impl<'a> Elab<'a, '_> {
                         ("place", place),
                     ],
                 );
-                let d = d.with_remedy(crate::binary::int_range_remedy(x, int_ty(s)));
-                self.declared_type_remedy(d, x, s)
+                local = self
+                    .literal_written(x, s, origin)
+                    .map(|slot| (slot, Wording::Range));
+                d.with_remedy(crate::binary::int_range_remedy(x, int_ty(s)))
             }
             None => self
                 .catalog_also(
@@ -217,7 +221,7 @@ impl<'a> Elab<'a, '_> {
                 )
                 .with_remedy("write a value i32 or u32 holds"),
         };
-        let why = self.report(d);
+        let why = self.report_local(d, local);
         Val::unknown(origin, why)
     }
 
@@ -236,15 +240,16 @@ impl<'a> Elab<'a, '_> {
         raw: Option<i64>,
     ) -> Val {
         let d = self.fixed_range_diagnostic(s, origin, &site.range);
+        let mut local = None;
         let d = if s == Scalar::Px && site.operand {
             d.with_remedy("use a value px holds")
         } else {
-            match raw {
-                Some(raw) => self.declared_type_remedy(d, raw, s),
-                None => d,
-            }
+            local = raw
+                .and_then(|raw| self.literal_written(raw, s, origin))
+                .map(|slot| (slot, Wording::Range));
+            d
         };
-        let why = self.report(d);
+        let why = self.report_local(d, local);
         Val::unknown(origin, why)
     }
 

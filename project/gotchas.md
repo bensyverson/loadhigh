@@ -274,3 +274,7 @@ scripts/patches/walk_diff_instrument.patch is unformatted, so a `cargo fmt --all
 ## 2026-11-14 — The elaborator reaches a used std module's bodies with the module as file 0
 
 A hook inside the elaborator that keys what it sees by an origin's file id (leaf `qX7i8t`'s `core_lang::debug::literal_locals`) also records a used std module's locals, under file 0 with the module's spans, so a filter on `file == 0` credits `var hit = false` in std.racer to the program that `use`s it, at whatever line that offset lands on. Key by the parse's `file_name()` (`Elab::files`) instead.
+
+## 2026-11-14 — Under worktree isolation the gate script and scratchpad redirects can be refused as git commands
+
+A worktree-isolated agent's harness refused `scripts/hooks/pre-commit` (also with `sh`). It also refused some commands that send output to a scratchpad path, since the path holds `-Users-ben-git-loadhigh`. Each was turned away with "names git in a form too complex to verify". Run the hook's steps by hand (`agents check`, `cargo fmt --all --check`, the clippy line, `cargo test --quiet --workspace`, and the three Python suites), and send long output to `target/`, which is gitignored.

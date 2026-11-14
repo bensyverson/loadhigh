@@ -56,7 +56,6 @@ mod f1_fix_ignores_other_writes {
     /// writes `i8`, which holds 1 and -1 but not 200, so the fixed program
     /// is refused at a line that was fine.
     #[test]
-    #[ignore = "rv79 F1: the D-LITERAL-RANGE fix's type ignores the local's other literal writes"]
     fn the_fix_holds_every_literal_written_to_the_local() {
         let src = "proc p() {\n  var k = 1\n  k = 200\n  k = -1\n}\n";
         let after = fixed(src);
@@ -67,7 +66,6 @@ mod f1_fix_ignores_other_writes {
     /// (`: i8` and `: u16`); applied together they write `var k: i8: u16`,
     /// and neither alone holds both (i16 does).
     #[test]
-    #[ignore = "rv79 F1: two literal writes to one local give two conflicting fixes"]
     fn two_refused_writes_give_one_type_that_holds_both() {
         let src = "proc p() {\n  var k = 1\n  k = -1\n  k = 300\n}\n";
         let after = fixed(src);
@@ -78,7 +76,6 @@ mod f1_fix_ignores_other_writes {
     /// `k = -1` makes it an `i8`, and the fixed program refuses `k = n`
     /// (D-NARROWING), a line the fix never mentions (i16 holds both).
     #[test]
-    #[ignore = "rv79 F1: the D-LITERAL-RANGE fix flips signedness under a typed write it breaks"]
     fn the_fix_breaks_no_typed_write() {
         let src = "proc p(n: u8) {\n  var k = 0\n  k = n\n  k = -1\n}\n";
         let after = fixed(src);
