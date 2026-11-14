@@ -112,101 +112,83 @@ impl<'a> Checker<'a, '_> {
         u32::try_from(n).ok()
     }
 
-    /// D-UNKNOWN-FRAME at bare `name` where `want`, the expected type, is a
-    /// look of the actor's own sprite and `name` resolves to nothing. True
-    /// when reported.
-    pub(crate) fn unknown_bare_look(&mut self, name: Name<'a>, want: &Ty) -> bool {
-        let (sprite, expected) = match want {
-            Ty::Frame(s) => (s, Expected::Frame),
-            Ty::Anim(s) => (s, Expected::Anim),
+    /// Whether bare `name`, where `want`, a look of the actor's own
+    /// sprite, is expected, resolves to nothing: the elaborator's
+    /// D-UNKNOWN-FRAME (elab/bare_members.rs ▸ bare_look_rule), which this
+    /// walk leaves quiet.
+    pub(crate) fn unknown_bare_look(&self, name: Name<'a>, want: &Ty) -> bool {
+        let sprite = match want {
+            Ty::Frame(s) | Ty::Anim(s) => s,
             _ => return false,
         };
-        if self.own_sprite() != Some(sprite.as_str()) || self.name_exists(name.text) {
-            return false;
-        }
-        let sprite = sprite.clone();
-        self.report_unknown_look(&sprite, expected, name);
-        true
+        self.own_sprite() == Some(sprite.as_str()) && !self.name_exists(name.text)
     }
+}
 
-    /// D-UNKNOWN-FRAME for `name`, which sprite `sprite` lacks, with the
-    /// nearest of its looks and, where one alone is nearest, that as the
-    /// fix.
-    pub(crate) fn report_unknown_look(&mut self, sprite: &str, expected: Expected, name: Name<'a>) {
-        let syms = self.syms;
-        let nearest = syms
-            .sprite_looks
-            .get(sprite)
-            .map(|looks| closest(name.text, looks.keys().copied()))
-            .unwrap_or_default();
-        let (start, end) = (name.token.start, name.token.end());
-        let span = self.parse.span(start, end);
-        let joined = nearest.join(", ");
-        let mut args = vec![
-            ("sprite", sprite),
-            ("look", expected.word()),
-            ("name", name.text),
-        ];
-        let d = if nearest.is_empty() {
-            Diagnostic::from_catalog_also(Code::UnknownFrame, span.clone(), &args)
-        } else {
-            args.push(("nearest", joined.as_str()));
-            Diagnostic::from_catalog(Code::UnknownFrame, span.clone(), &args)
-        };
-        let mut d = d.expect("08's templates for D-UNKNOWN-FRAME");
-        if let [one] = nearest.as_slice() {
-            d = d
-                .with_fix(span, name.text, *one)
-                .expect("D-UNKNOWN-FRAME is fixable with one nearest name");
-        }
-        if !self.label.is_empty() {
-            d = d.with_item(self.label.clone());
-        }
-        self.out.diags.push(d);
+/// D-UNKNOWN-FRAME over `span` for `name`, which sprite `sprite` lacks,
+/// where a look of kind `expected` stands, with the nearest of its looks
+/// and, where one alone is nearest, that as the fix. Not yet naming the
+/// item.
+pub(crate) fn unknown_look(
+    syms: &crate::symbols::Symbols<'_>,
+    span: ldh_diag::Span,
+    sprite: &str,
+    expected: Expected,
+    name: &str,
+) -> Diagnostic {
+    let nearest = syms
+        .sprite_looks
+        .get(sprite)
+        .map(|looks| closest(name, looks.keys().copied()))
+        .unwrap_or_default();
+    let joined = nearest.join(", ");
+    let mut args = vec![
+        ("sprite", sprite),
+        ("look", expected.word()),
+        ("name", name),
+    ];
+    let d = if nearest.is_empty() {
+        Diagnostic::from_catalog_also(Code::UnknownFrame, span.clone(), &args)
+    } else {
+        args.push(("nearest", joined.as_str()));
+        Diagnostic::from_catalog(Code::UnknownFrame, span.clone(), &args)
+    };
+    let d = d.expect("08's templates for D-UNKNOWN-FRAME");
+    match nearest.as_slice() {
+        [one] => d
+            .with_fix(span, name, *one)
+            .expect("D-UNKNOWN-FRAME is fixable with one nearest name"),
+        _ => d,
     }
+}
 
-    /// `anim NAME` in an actor drawn with a sprite: NAME is one of its
-    /// animations, unless it names something in scope (question 134).
-    pub(crate) fn anim_stmt(&mut self, n: Node<'a>) {
-        let Some(name) = n.words().nth(1) else {
-            return;
-        };
-        let Some(sprite) = self.own_sprite() else {
-            return;
-        };
-        if name.text == "none"
-            || self.name_declared(name.text)
-            || self.syms.sprite_look_of(sprite, name.text).is_some()
-        {
-            return;
-        }
-        self.report_unknown_look(sprite, Expected::Anim, name);
-    }
-
-    /// Each name in sprite `item`'s animations (`walk: [walk1, walk2]`) is
-    /// one of its looks.
-    pub(crate) fn anim_frames(&mut self, item: &Item<'a>, sprite: &str) {
-        let node = Node::new(item.syntax(), item.source_text());
-        let Some(anims) = node.child(NodeKind::Anims) else {
-            return;
-        };
-        let source = node.source;
-        for def in anims.children().filter(|c| c.kind() == NodeKind::AnimDef) {
-            let names: Vec<Name<'a>> = def
-                .tokens()
-                .skip_while(|t| t.kind != TokenKind::LBrack)
-                .take_while(|t| t.kind != TokenKind::RBrack)
-                .filter(|t| t.kind == TokenKind::Ident)
-                .map(|t| Name {
-                    text: t.text(source),
-                    token: t,
-                })
-                .collect();
-            for name in names {
-                if self.syms.sprite_look_of(sprite, name.text).is_none() {
-                    self.report_unknown_look(sprite, Expected::Frame, name);
-                }
+/// D-UNKNOWN-FRAME for each name in sprite `item`'s animations (`walk:
+/// [walk1, walk2]`) that is none of its looks: a declaration check
+/// (decl_checks.rs). Not yet naming the item.
+pub(crate) fn anim_frames(
+    syms: &crate::symbols::Symbols<'_>,
+    parse: &ldh_syntax::Parse,
+    item: &Item<'_>,
+    sprite: &str,
+) -> Vec<Diagnostic> {
+    let node = Node::new(item.syntax(), item.source_text());
+    let Some(anims) = node.child(NodeKind::Anims) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for def in anims.children().filter(|c| c.kind() == NodeKind::AnimDef) {
+        let names = def
+            .tokens()
+            .skip_while(|t| t.kind != TokenKind::LBrack)
+            .take_while(|t| t.kind != TokenKind::RBrack)
+            .filter(|t| t.kind == TokenKind::Ident);
+        for t in names {
+            let text = t.text(node.source);
+            if syms.sprite_look_of(sprite, text).is_none() {
+                let span = parse.span(t.start, t.end());
+                out.push(unknown_look(syms, span, sprite, Expected::Frame, text));
             }
         }
     }
+    out
 }

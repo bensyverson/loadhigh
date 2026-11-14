@@ -131,6 +131,16 @@ impl<'a> Elab<'a, '_> {
         {
             return self.resolved_call(c, q, Res::Item(def), want);
         }
+        // `m.nosuch(…)` as a statement, `m` a std module no local or field
+        // hides.
+        if let (super::super::tree::PlaceBase::Name(id), [_]) = (p.base, p.segs.as_slice())
+            && !self.names.by_origin.contains_key(&p.origin)
+            && self.decls.syms.def(id.text) == Some(Def::Module)
+            && let Some(why) = self.unknown_std_member(id.text, p.origin, *m)
+        {
+            self.drop_args(c);
+            return Val::unknown(c.origin, why);
+        }
         if let Some(v) = self.stream_place_call(c, p, *m, want) {
             return v;
         }
@@ -183,7 +193,13 @@ impl<'a> Elab<'a, '_> {
                 Res::Item(Def::Module | Def::Imported) => {
                     return match self.std_member_of(base, m.text) {
                         Some((q, def)) => self.resolved_call(c, q, Res::Item(def), want),
-                        None => self.not_callable(c, "a std module's member"),
+                        None => match self.unknown_std_member(n, base.origin, m) {
+                            Some(why) => {
+                                self.drop_args(c);
+                                Val::unknown(c.origin, why)
+                            }
+                            None => self.not_callable(c, "a std module's member"),
+                        },
                     };
                 }
                 _ => {}

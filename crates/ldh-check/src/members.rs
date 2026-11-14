@@ -1,70 +1,15 @@
 //! Members: `x.f` on a value, `D.m` on a declaration, and the single-kind
 //! rules (D-SINGLE-KIND-UNGUARDED, D-NOT-SINGLE-KIND).
 
-use ldh_diag::Code;
-use ldh_syntax::ast::{Expr, FieldExpr, Name, Node};
+use ldh_syntax::ast::{Expr, FieldExpr, Name};
 
 use crate::builtins;
-use crate::check::{Checker, Owner};
+use crate::check::Checker;
 use crate::program::Resolution;
 use crate::symbols::Def;
 use crate::ty::{IntTy, Ty};
 
 impl<'a> Checker<'a, '_> {
-    /// D-SINGLE-KIND-UNGUARDED and D-NOT-SINGLE-KIND for a use of kind
-    /// `kind` by name at `at`; `field` for `K.field`.
-    pub fn single_kind(&mut self, kind: &str, at: Node<'a>, access: &str, field: Option<&str>) {
-        let Some(sig) = self.syms.kinds.get(kind) else {
-            return;
-        };
-        // A pooled kind's field read by the kind's name is the
-        // elaborator's D-NOT-SINGLE-KIND (owners.rs ▸ elaborator_only).
-        if sig.pool.is_some() {
-            return;
-        }
-        let _ = field;
-        let exempt = matches!(self.owner, Owner::Test(_) | Owner::Top)
-            || matches!(self.owner, Owner::Actor(k) if k == kind)
-            || self.guarded.contains(&kind)
-            || self.spawned.contains(&kind);
-        if !exempt {
-            let owner = self.label.split(',').next().unwrap_or("").to_owned();
-            self.report_at(
-                Code::SingleKindUnguarded,
-                at,
-                &[("access", access), ("owner", &owner), ("kind", kind)],
-            );
-        }
-    }
-
-    /// Records the single kinds whose `alive` a condition tests on every
-    /// path into its block: the condition or a conjunct of it.
-    pub fn collect_guards(&mut self, e: Expr<'a>) {
-        match e {
-            Expr::Field(f) if f.name().is_some_and(|n| n.text == "alive") => {
-                if let Some(Expr::Name(n)) = f.base()
-                    && let Some(name) = n.name()
-                {
-                    self.guarded.push(name.text);
-                }
-            }
-            Expr::Binary(b) if b.op() == Some(ldh_syntax::ast::BinOp::And) => {
-                if let Some(l) = b.lhs() {
-                    self.collect_guards(l);
-                }
-                if let Some(r) = b.rhs() {
-                    self.collect_guards(r);
-                }
-            }
-            Expr::Paren(p) => {
-                if let Some(i) = p.inner() {
-                    self.collect_guards(i);
-                }
-            }
-            _ => {}
-        }
-    }
-
     /// The type of member `name` of a value of type `base`.
     pub fn member_type(&self, base: &Ty, name: &str) -> Ty {
         let find = |fields: &[crate::symbols::FieldSig<'_>]| {
@@ -97,7 +42,7 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// Types `base.name`; `access` is the whole chain's text, for messages.
-    pub fn field(&mut self, f: FieldExpr<'a>, access: &str) -> Ty {
+    pub fn field(&mut self, f: FieldExpr<'a>) -> Ty {
         let Some(name) = f.name() else {
             return Ty::Unknown;
         };
@@ -111,7 +56,7 @@ impl<'a> Checker<'a, '_> {
                     (false, Some(def)) => {
                         let key = self.key(n.0);
                         self.out.resolutions.insert(key, Resolution::Item(def));
-                        return self.def_member(def, text, name, n.0, access);
+                        return self.def_member(def, text, name);
                     }
                     (false, None) => {
                         // `held.left`: the set is no value alone, so its
@@ -133,7 +78,7 @@ impl<'a> Checker<'a, '_> {
                 if let Some(t) = self.part_variant_access(inner, name) {
                     return t;
                 }
-                let t = self.field(inner, access);
+                let t = self.field(inner);
                 let key = self.key(inner.0);
                 self.out.expr_types.insert(key, t.clone());
                 t
@@ -165,14 +110,7 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// `D.member` for a declaration D; `Mood.nosuch` is D-UNKNOWN-NAME.
-    fn def_member(
-        &mut self,
-        def: Def,
-        d: &str,
-        member_name: Name<'a>,
-        at: Node<'a>,
-        access: &str,
-    ) -> Ty {
+    fn def_member(&mut self, def: Def, d: &str, member_name: Name<'a>) -> Ty {
         let member = member_name.text;
         match def {
             Def::Kind if member == "alive" => Ty::Bool,
@@ -186,10 +124,7 @@ impl<'a> Checker<'a, '_> {
                     None => Ty::Unknown,
                 }
             }
-            Def::Kind => {
-                self.single_kind(d, at, &format!("{access} read"), Some(member));
-                self.checked_member(&Ty::Kind(d.to_owned()), member_name)
-            }
+            Def::Kind => self.checked_member(&Ty::Kind(d.to_owned()), member_name),
             Def::Enum | Def::Union => self.qualified_member(def, d, member_name),
             Def::Scene => self.checked_scene_field(d, member_name),
             Def::Table => match self.syms.tables.get(d) {
@@ -213,10 +148,8 @@ impl<'a> Checker<'a, '_> {
                 let t = self.syms.global(d).cloned().unwrap_or(Ty::Unknown);
                 self.value_member(&t, d, member_name)
             }
-            Def::Module => self.std_value(d, at, member_name),
-            Def::Asset(crate::ty::AssetKind::Sprite) => {
-                self.sprite_field(d, member_name, at.range().0)
-            }
+            Def::Module => self.std_value(d, member_name),
+            Def::Asset(crate::ty::AssetKind::Sprite) => self.sprite_field(d, member_name),
             Def::Asset(crate::ty::AssetKind::Tiles) => self.tileset_member(d, member_name),
             _ => Ty::Unknown,
         }

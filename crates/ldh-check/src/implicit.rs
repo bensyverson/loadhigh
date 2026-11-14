@@ -67,8 +67,8 @@ impl<'a> Checker<'a, '_> {
     /// type is not known to this checker, which absorbs). Only the forms whose
     /// type comes from the context read `want`; any other is typed as usual.
     pub fn expr_expecting(&mut self, e: Expr<'a>, want: &Ty) -> Ty {
+        // D-NESTING-TOO-DEEP is the elaborator's (owners.rs ▸ elaborator_only).
         if self.depth >= MAX_EXPR_DEPTH {
-            self.too_deep(e);
             return Ty::Unknown;
         }
         self.depth += 1;
@@ -143,15 +143,12 @@ impl<'a> Checker<'a, '_> {
     /// (tests/depth.rs).
     #[inline(never)]
     fn if_expecting(&mut self, i: ldh_syntax::ast::IfExpr<'a>, want: &Ty) -> Ty {
-        let guards = self.guarded.len();
         if let Some(c) = i.cond() {
             self.condition(c);
-            self.collect_guards(c);
         }
         let a = i
             .then_value()
             .map_or(Ty::Unknown, |v| self.expr_expecting(v, want));
-        self.guarded.truncate(guards);
         let b = i
             .else_value()
             .map_or(Ty::Unknown, |v| self.expr_expecting(v, want));

@@ -21,6 +21,9 @@ impl<'a> Elab<'a, '_> {
     /// name read as any other.
     #[inline(never)]
     pub(super) fn bare_name(&mut self, e: &Expr<'a>, text: &str, want: &Want) -> Val {
+        if let Some(why) = self.bare_look_rule(e.origin, text, want) {
+            return Val::unknown(e.origin, why);
+        }
         match self.bare_member_rule(e.origin, text, want) {
             Some(why) => Val::unknown(e.origin, why),
             None => self.form(e),
@@ -32,6 +35,18 @@ impl<'a> Elab<'a, '_> {
     /// operator, as the walk read it).
     pub(super) fn unresolved_name(&self, e: &Expr<'a>) -> bool {
         matches!(e.kind, ExprKind::Name(_)) && self.unknown_key(e.origin).is_some()
+    }
+
+    /// [`Self::unresolved_name`], or a call of one, `Move(by: 1)`, which
+    /// its partner's type may make a variant written bare (review rv85 F4).
+    pub(super) fn unresolved_name_or_callee(&self, e: &Expr<'a>) -> bool {
+        match &e.kind {
+            ExprKind::Call(c) => match &c.callee {
+                super::super::tree::Callee::Expr(f) => self.unresolved_name(f),
+                super::super::tree::Callee::Place(_) => false,
+            },
+            _ => self.unresolved_name(e),
+        }
     }
 
     /// The resolver's D-UNKNOWN-NAME key for the name at `origin`, where
@@ -63,6 +78,35 @@ impl<'a> Elab<'a, '_> {
             return None;
         }
         self.report_bare_member(origin, text, members);
+        if !self.quiet {
+            self.out.withdrawn.insert(key);
+        }
+        Some(Reported::issued())
+    }
+
+    /// D-UNKNOWN-FRAME at the name `text` at `origin`, where a frame or an
+    /// animation of the actor's own sprite is expected and the resolver
+    /// found no declaration for it (rulings ▸ Forty-third round 1), moved
+    /// from the walk (looks.rs ▸ unknown_bare_look; question 428 (c)): the
+    /// resolver's D-UNKNOWN-NAME is withdrawn. None anywhere else.
+    fn bare_look_rule(&mut self, origin: Origin, text: &str, want: &Want) -> Option<Reported> {
+        let (id, expected) = match want {
+            Want::Exactly(Type::Frame(id), _) => (*id, crate::looks::Expected::Frame),
+            Want::Exactly(Type::Anim(id), _) => (*id, crate::looks::Expected::Anim),
+            _ => return None,
+        };
+        let Some(ldh_ir::ast::Owner::Kind(k)) = self.frame.owner else {
+            return None;
+        };
+        let syms = self.decls.syms;
+        let sprite = syms.kinds.get(self.decls.kinds.name(k.0))?.sprite?;
+        if self.decls.asset(sprite).map(|(a, _)| a) != Some(id) {
+            return None;
+        }
+        let key = self.unknown_key(origin)?;
+        let span = self.span(origin.file.0, origin.span);
+        let d = crate::looks::unknown_look(syms, span, sprite, expected, text);
+        self.report_moved(vec![d]);
         if !self.quiet {
             self.out.withdrawn.insert(key);
         }

@@ -271,6 +271,10 @@ pub(crate) struct Output {
     /// is poison under a reported error, such as a chain past the depth
     /// limit, and no such link.
     pub narrowed_links: HashSet<CstKey>,
+    /// Each named optional reference passed or stored where a plain
+    /// reference is expected, for the flow walk (side_tables.rs ▸
+    /// note_passed).
+    pub optional_passed: HashSet<CstKey>,
     /// Each diagnostic reported, so the same one is not reported twice:
     /// the values folded from an `if` of literals share their operation's
     /// origin, and one fault there is one error (part 12 ▸ Unknown is
@@ -639,7 +643,10 @@ impl<'a, 's> Elab<'a, 's> {
     }
 
     /// D-NESTING-TOO-DEEP at an expression past the desugarer's depth
-    /// limit, once per item, worded as depth_limit.rs words it.
+    /// limit, once per item, as ldh-syntax reports its own limits (02 ▸
+    /// Nesting limits; rulings ▸ Forty-ninth round 16, question 292): an
+    /// expression nested deeper is not typed, so it is refused rather than
+    /// passed unchecked.
     #[inline(never)]
     fn too_deep(&mut self, origin: Origin) -> Val {
         if self.too_deep_reported {

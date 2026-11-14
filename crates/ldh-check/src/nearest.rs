@@ -23,25 +23,7 @@ impl Checker<'_, '_> {
     /// A std module's name or a brought name another file's `use` declares
     /// gets the `use` as its remedy and fix (use_scope.rs).
     pub fn report_unknown(&mut self, name: &str, nearest: &str, start: usize, end: usize) {
-        let d = if nearest.is_empty() {
-            Diagnostic::from_catalog_also(
-                Code::UnknownName,
-                self.parse.span(start, end),
-                &[("name", name)],
-            )
-            .expect("08's second wording for D-UNKNOWN-NAME")
-        } else {
-            Diagnostic::from_catalog(
-                Code::UnknownName,
-                self.parse.span(start, end),
-                &[("name", name), ("nearest", nearest)],
-            )
-            .expect("08's template for D-UNKNOWN-NAME")
-        };
-        let d = match self.syms.missing_use(name) {
-            Some(line) => missing_use_fix(d, self.parse, &line),
-            None => d,
-        };
+        let d = unknown_name(self.syms, self.parse, name, nearest, (start, end));
         let d = if self.label.is_empty() {
             d
         } else {
@@ -54,6 +36,35 @@ impl Checker<'_, '_> {
     pub fn report_undeclared(&mut self, name: &str, start: usize, end: usize) {
         let nearest = self.nearest(name);
         self.report_unknown(name, &nearest, start, end);
+    }
+}
+
+/// D-UNKNOWN-NAME for `name` over `start..end` in `parse`'s file, with the
+/// nearest names when `nearest` is not empty and 08's wording without them
+/// when it is (rulings ▸ Twenty-fourth round 1, open question 18); a std
+/// module's name or a brought name another file's `use` declares gets the
+/// `use` as its remedy and fix (use_scope.rs). Not yet naming the item.
+pub(crate) fn unknown_name(
+    syms: &crate::symbols::Symbols<'_>,
+    parse: &ldh_syntax::Parse,
+    name: &str,
+    nearest: &str,
+    (start, end): (usize, usize),
+) -> Diagnostic {
+    let d = if nearest.is_empty() {
+        Diagnostic::from_catalog_also(Code::UnknownName, parse.span(start, end), &[("name", name)])
+            .expect("08's second wording for D-UNKNOWN-NAME")
+    } else {
+        Diagnostic::from_catalog(
+            Code::UnknownName,
+            parse.span(start, end),
+            &[("name", name), ("nearest", nearest)],
+        )
+        .expect("08's template for D-UNKNOWN-NAME")
+    };
+    match syms.missing_use(name) {
+        Some(line) => missing_use_fix(d, parse, &line),
+        None => d,
     }
 }
 

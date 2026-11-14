@@ -103,6 +103,8 @@ pub(crate) struct Tables {
     /// name an `if let` or `guard let` narrowed
     /// ([`crate::CheckedProgram::narrowed_links`]).
     pub narrowed_links: std::collections::HashSet<crate::NodeKey>,
+    /// [`crate::CheckedProgram::optional_passed`].
+    pub optional_passed: std::collections::HashSet<crate::NodeKey>,
 }
 
 /// The side tables of `files`. The elaborator weighs the effect pass's
@@ -137,6 +139,12 @@ pub(crate) fn tables(files: &[ldh_syntax::Parse], symbols: &crate::symbols::Symb
         .iter()
         .filter_map(|&k| key(k))
         .collect();
+    let optional_passed = e
+        .out
+        .optional_passed
+        .iter()
+        .filter_map(|&k| key(k))
+        .collect();
     let mut expr_types: std::collections::HashMap<_, _> = e
         .out
         .expr_types
@@ -149,6 +157,7 @@ pub(crate) fn tables(files: &[ldh_syntax::Parse], symbols: &crate::symbols::Symb
         expr_types,
         resolutions,
         narrowed_links,
+        optional_passed,
     }
 }
 

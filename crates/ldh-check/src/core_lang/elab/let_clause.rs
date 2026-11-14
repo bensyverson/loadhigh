@@ -90,6 +90,12 @@ impl<'a> Elab<'a, '_> {
             _ if self.single_kind_value(value, &v) => {
                 return Err(self.single_kind_never_none(pattern, (value, unwrap), origin));
             }
+            // `if let hp` of a field or a top-level `var`: the resolver's
+            // D-UNWRAP-NOT-LOCAL is the clause's one report (review rv85
+            // F2).
+            _ if unwrap && self.unwraps_no_local(origin) => {
+                return Err(self.elsewhere(origin, "an unwrap of a name that is no local"));
+            }
             t => {
                 let t = t.clone();
                 return Err(
@@ -146,6 +152,16 @@ impl<'a> Elab<'a, '_> {
             _ => self.pattern(pattern, &inner, &decl)?,
         };
         Ok(IrClause::Let { pattern, value: v })
+    }
+
+    /// Whether the unwrapped name of the clause at `origin` resolves to no
+    /// local or parameter (a field, a top-level `var`): the resolver's
+    /// D-UNWRAP-NOT-LOCAL.
+    fn unwraps_no_local(&self, origin: Origin) -> bool {
+        self.names
+            .by_origin
+            .get(&origin)
+            .is_some_and(|r| !matches!(r, Res::Local(_) | Res::Param(_)))
     }
 
     /// A narrowed name tested again (`if let b` or `if let s = b` after

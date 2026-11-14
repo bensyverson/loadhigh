@@ -18,15 +18,12 @@ impl<'a> Checker<'a, '_> {
             return;
         }
         let name = item.name().map_or("", |n| n.text);
-        self.guarded.clear();
-        self.spawned.clear();
         self.reset_scopes();
         match item.kind {
             ItemKind::Fn | ItemKind::Proc | ItemKind::Task => self.callable(item, name),
             ItemKind::Actor => {
                 self.owner = Owner::Actor(name);
                 self.label = format!("actor {name}");
-                self.conformance_names(item, name);
                 self.owner_body(item);
             }
             ItemKind::Scene => {
@@ -43,7 +40,6 @@ impl<'a> Checker<'a, '_> {
                     .copied();
                 self.owner = Owner::Test(scene_name.map(|w| w.text));
                 self.label = format!("test {name}");
-                self.test_scene(scene_name);
                 for s in item.script() {
                     self.stmt(s);
                 }
@@ -65,7 +61,6 @@ impl<'a> Checker<'a, '_> {
             }
             ItemKind::Table => self.table(item, name),
             ItemKind::Map => self.map_tiles_option(item),
-            ItemKind::Use => self.use_path(item),
             ItemKind::Var | ItemKind::Const => {
                 self.owner = Owner::Top;
                 let keyword = if item.kind == ItemKind::Var {
@@ -82,11 +77,6 @@ impl<'a> Checker<'a, '_> {
                 if let (Some(init), Some(ty)) = (b.init(), ty) {
                     self.value_into(&ty, &v, init);
                 }
-            }
-            ItemKind::Sprite => {
-                self.owner = Owner::Top;
-                self.label = format!("sprite {name}");
-                self.anim_frames(item, name);
             }
             ItemKind::Raster => {
                 self.owner = Owner::Top;
@@ -132,21 +122,6 @@ impl<'a> Checker<'a, '_> {
         }
         if let Some(body) = c.body() {
             self.block(body);
-        }
-    }
-
-    /// Each protocol an actor conforms to that names nothing: a use of the
-    /// name. D-PROTOCOL-FIELD-MISSING and a name two modules bring in
-    /// (D-AMBIGUOUS-NAME) are the post-pass's (decl_checks.rs).
-    fn conformance_names(&mut self, item: &Item<'a>, kind: &str) {
-        if !self.syms.kinds.contains_key(kind) {
-            return;
-        }
-        for proto in item.conforms() {
-            let named = self.syms.imported_type(proto.text).unwrap_or(proto.text);
-            if !self.syms.protocols.contains_key(named) && self.syms.def(proto.text).is_none() {
-                self.report_undeclared(proto.text, proto.token.start, proto.token.end())
-            }
         }
     }
 
@@ -212,10 +187,8 @@ impl<'a> Checker<'a, '_> {
 
     pub fn handler(&mut self, h: Handler<'a>) {
         self.push();
-        let guards = self.guarded.len();
         if let Some(t) = h.trigger() {
             let words = t.words();
-            self.hit_kind(&words);
             // `on hit K as p` binds p to the K hit.
             if let Some(i) = words.iter().position(|w| w.text == "as")
                 && let (Some(kind), Some(binder)) = (words.get(i - 1), words.get(i + 1))
@@ -251,10 +224,9 @@ impl<'a> Checker<'a, '_> {
                 }
             }
             if let Some(c) = t.condition() {
-                // `when K.alive { … }` runs its body when the condition holds.
+                // `when c { … }` runs its body when the condition holds.
                 if words.first().is_some_and(|w| w.text == "when") {
                     self.condition(c);
-                    self.collect_guards(c);
                 } else {
                     self.expr(c);
                 }
@@ -262,12 +234,10 @@ impl<'a> Checker<'a, '_> {
         }
         if let Some(g) = h.guard() {
             self.condition(g);
-            self.collect_guards(g);
         }
         if let Some(b) = h.body() {
             self.block(b);
         }
-        self.guarded.truncate(guards);
         self.pop();
     }
 }

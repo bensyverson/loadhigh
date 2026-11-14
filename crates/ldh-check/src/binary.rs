@@ -29,45 +29,14 @@ impl<'a> Checker<'a, '_> {
             l = innermost.lhs().map_or(Ty::Unknown, |e| self.expr(e));
         }
         let levels = spine.len() - usize::from(left_done);
-        let base = self.guarded.len();
         for (i, level) in spine.iter().enumerate().take(levels).rev() {
-            self.chain_guards(*level, base);
             l = self.binary_level(*level, l);
             if i > 0 {
                 let key = self.key(level.0);
                 self.out.expr_types.insert(key, l.clone());
             }
         }
-        self.guarded.truncate(base);
         l
-    }
-
-    /// `K.alive && …`: the right side of an `&&` level runs only where its
-    /// left side holds, so the single kinds whose `alive` the left side
-    /// tests are guarded there (members.rs ▸ collect_guards). Along a chain
-    /// `a && b && c` each level keeps what the one below it collected and
-    /// adds the conjunct it brings, so a chain of n operands walks each
-    /// once, not its whole prefix at every level (review rv26 F8); any
-    /// other level drops what the chain collected, back to `base`.
-    #[inline(never)]
-    fn chain_guards(&mut self, level: BinExpr<'a>, base: usize) {
-        if level.op() != Some(BinOp::And) {
-            self.guarded.truncate(base);
-            return;
-        }
-        match level.lhs() {
-            Some(Expr::Binary(below)) if below.op() == Some(BinOp::And) => {
-                if let Some(r) = below.rhs() {
-                    self.collect_guards(r);
-                }
-            }
-            lhs => {
-                self.guarded.truncate(base);
-                if let Some(l) = lhs {
-                    self.collect_guards(l);
-                }
-            }
-        }
     }
 
     /// Types `b`, the innermost level of a chain, into `l` when its left

@@ -259,6 +259,9 @@ impl<'a> Elab<'a, '_> {
                 let Some((q, def @ (Def::Var | Def::Const))) =
                     self.decls.syms.std_member(name, f.text)
                 else {
+                    if let Some(why) = self.unknown_std_member(name, p.origin, *f) {
+                        return Err(why);
+                    }
                     return Err(
                         self.defect(p.origin, format!("not yet elaborated: the place {text}"))
                     );
@@ -321,6 +324,17 @@ impl<'a> Elab<'a, '_> {
                         && let Some(why) = self.part_enum_as_value(p.origin, name, *f)
                     {
                         return Err(why);
+                    }
+                    // `lead.pending` on a sprite without parts, or a frame
+                    // or animation so named (D-PART-NAME-TAKEN's, where the
+                    // sprite has parts).
+                    if let Some(Seg::Field(f)) = p.segs.first()
+                        && f.text == crate::parts::PENDING
+                        && !self.decls.syms.sprite_look(name, f.text)
+                        && self.decls.syms.sprite_member(name, f.text).is_none()
+                    {
+                        let at = super::members::ident_origin(p.origin, f.span);
+                        return Err(self.sprite_lacks(p.origin, name, *f, at));
                     }
                     return Err(
                         self.defect(p.origin, format!("not yet elaborated: the place {name}"))

@@ -5,7 +5,8 @@
 //! fields and a callable's parameters), D-SHADOWS-BUILTIN for a top-level
 //! binding or an owner's field, D-INOUT-IN-TASK, W-TASK-COPIES-ARG,
 //! D-PROTOCOL-FIELD-MISSING, D-UNKNOWN-TARGET, D-SRAM-SIZE,
-//! D-TABLE-PAYLOAD-UNION and D-RNG-SEED-ZERO; a sprite's part names are
+//! D-TABLE-PAYLOAD-UNION, D-RNG-SEED-ZERO and D-UNKNOWN-FRAME for a
+//! sprite's animation list (looks.rs ▸ anim_frames); a sprite's part names are
 //! decl_items.rs's, with a manifest's. Each keeps the walk's wording, span and item.
 
 use ldh_diag::{Code, Diagnostic};
@@ -74,13 +75,16 @@ impl<'a> Decls<'a, '_> {
                 self.label = format!("actor {name}");
                 self.conformance(item, name);
                 self.owner_fields(item, true);
+                self.hit_kinds(item);
             }
             ItemKind::Scene => {
                 self.label = format!("scene {name}");
                 self.owner_fields(item, false);
+                self.hit_kinds(item);
             }
             ItemKind::Test => {
                 self.label = format!("test {name}");
+                self.test_scene(item);
                 self.test_seed_zero(item);
             }
             ItemKind::Record => {
@@ -122,6 +126,9 @@ impl<'a> Decls<'a, '_> {
             ItemKind::Sprite => {
                 self.label = format!("sprite {name}");
                 self.part_names(item, name);
+                for d in crate::looks::anim_frames(self.syms, self.parse, item, name) {
+                    self.push(d);
+                }
             }
             ItemKind::Event => {
                 self.label = format!("event {name}");
@@ -131,6 +138,11 @@ impl<'a> Decls<'a, '_> {
             ItemKind::Enum => {
                 self.label = format!("enum {name}");
                 self.names_twice(&item.enum_members(), &format!("enum {name}"));
+            }
+            // Names no item, as the walk's did not.
+            ItemKind::Use => {
+                let diags = crate::imports::use_names(self.syms, self.parse, item);
+                self.out.extend(diags);
             }
             ItemKind::Rng => {
                 self.label = format!("rng {name}");
@@ -200,7 +212,8 @@ impl<'a> Decls<'a, '_> {
     /// D-PROTOCOL-FIELD-MISSING: a conformer declares every protocol field
     /// with the protocol's type. A protocol name two modules bring in is
     /// D-AMBIGUOUS-NAME, a use of the name (03 Revision 38; review rv52
-    /// F5); one that names nothing is the walk's D-UNKNOWN-NAME (items.rs).
+    /// F5); one that names nothing is D-UNKNOWN-NAME, moved here from the
+    /// walk (question 428 (c)).
     fn conformance(&mut self, item: &Item<'a>, kind: &'a str) {
         let Some(sig) = self.syms.kinds.get(kind) else {
             return;
@@ -208,8 +221,17 @@ impl<'a> Decls<'a, '_> {
         for proto in item.conforms() {
             let named = self.syms.imported_type(proto.text).unwrap_or(proto.text);
             let Some(fields) = self.syms.protocols.get(named) else {
-                let span = self.parse.span(proto.token.start, proto.token.end());
+                let at = (proto.token.start, proto.token.end());
+                let span = self.parse.span(at.0, at.1);
                 if let Some(d) = self.syms.ambiguous_use(proto.text, span) {
+                    self.push(d);
+                } else if self.syms.def(proto.text).is_none() {
+                    let nearest =
+                        crate::nearest::closest(proto.text, self.syms.defs.keys().copied());
+                    let nearest = nearest.join(", ");
+                    let d = crate::nearest::unknown_name(
+                        self.syms, self.parse, proto.text, &nearest, at,
+                    );
                     self.push(d);
                 }
                 continue;

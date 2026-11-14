@@ -13,7 +13,7 @@ use ldh_syntax::ast::ItemKind;
 
 use super::super::tree::Ident;
 use super::{Decls, Elab, Val};
-use crate::parts::Look;
+use crate::parts::{Look, PENDING};
 use crate::ty::AssetKind;
 
 /// Each asset member's index, by asset and name ([`Decls::member_index`]).
@@ -135,17 +135,54 @@ impl<'a> Elab<'a, '_> {
         {
             return Val::unknown(origin, why);
         }
-        // An error path only: the list is cloned once, for the nearest names.
-        let mut names = self.decls.members.get(a).cloned().unwrap_or_default();
         if kind == AssetKind::Sprite {
-            names.extend(super::stmt_forms::anim_names(self.decls.syms, a));
+            let why = self.sprite_lacks(origin, a, m, at);
+            return Val::unknown(origin, why);
         }
+        // An error path only: the list is cloned once, for the nearest names.
+        let names = self.decls.members.get(a).cloned().unwrap_or_default();
         let near = crate::nearest::closest(m.text, names.iter().copied())
             .into_iter()
             .map(|n| format!("{a}.{n}"))
             .collect::<Vec<_>>();
         let why = self.unknown_named(&format!("{a}.{}", m.text), &near, at);
         Val::unknown(origin, why)
+    }
+
+    /// `a.m` at `origin`, `m` at `at`, where sprite `a` has no member `m`
+    /// (rulings ▸ Forty-third round 1), moved from the walk (parts.rs ▸
+    /// sprite_field, sprite_lacks; question 428 (c)): `pending` on a
+    /// sprite without parts is D-UNKNOWN-NAME over `a.pending`, any other
+    /// name D-UNKNOWN-FRAME at `m`. Kept whatever else is reported.
+    pub(super) fn sprite_lacks(
+        &mut self,
+        origin: Origin,
+        a: &str,
+        m: Ident<'a>,
+        at: Origin,
+    ) -> super::Reported {
+        let d = if m.text == PENDING {
+            let whole = ldh_ir::ast::Span {
+                start: origin.span.start,
+                end: at.span.end,
+            };
+            self.catalog_also(
+                ldh_diag::Code::UnknownName,
+                Origin { span: whole, ..at },
+                &[("name", &format!("{a}.{PENDING}"))],
+            )
+        } else {
+            let span = self.span(at.file.0, at.span);
+            crate::looks::unknown_look(
+                self.decls.syms,
+                span,
+                a,
+                crate::looks::Expected::Either,
+                m.text,
+            )
+        };
+        self.report_moved(vec![d]);
+        super::Reported::issued()
     }
 
     /// Member `m` of sprite `a` (`id`), at frame `index` where it is one: a

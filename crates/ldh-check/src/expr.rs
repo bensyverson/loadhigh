@@ -20,8 +20,8 @@ impl<'a> Checker<'a, '_> {
     /// and nested parens the parser accepts that deep are typed in loops
     /// and do not count.
     pub fn expr(&mut self, e: Expr<'a>) -> Ty {
+        // D-NESTING-TOO-DEEP is the elaborator's (owners.rs ▸ elaborator_only).
         if self.depth >= MAX_EXPR_DEPTH {
-            self.too_deep(e);
             return Ty::Unknown;
         }
         self.depth += 1;
@@ -40,7 +40,7 @@ impl<'a> Checker<'a, '_> {
             Expr::Unary(u) => self.unary(u),
             Expr::Cast(c) => self.cast(c),
             Expr::Is(i) => self.is_test(i),
-            Expr::Field(f) => self.field(f, f.0.text()),
+            Expr::Field(f) => self.field(f),
             Expr::OptField(f) => self.opt_field(f),
             Expr::Coalesce(c) => self.coalesce(c),
             Expr::MapOf(m) => self.map_of(m),
@@ -89,13 +89,10 @@ impl<'a> Checker<'a, '_> {
     /// expression walk's frame stays small (tests/depth.rs).
     #[inline(never)]
     fn if_value(&mut self, i: ldh_syntax::ast::IfExpr<'a>) -> Ty {
-        let guards = self.guarded.len();
         if let Some(c) = i.cond() {
             self.condition(c);
-            self.collect_guards(c);
         }
         let a = i.then_value().map_or(Ty::Unknown, |v| self.expr(v));
-        self.guarded.truncate(guards);
         let b = i.else_value().map_or(Ty::Unknown, |v| self.expr(v));
         let none = |v: Option<Expr<'a>>| {
             v.map(crate::operand_ifs::unparen)
@@ -198,7 +195,7 @@ impl<'a> Checker<'a, '_> {
             }
         }
         match self.def_name(n) {
-            Some(def) => self.def_value(def, name, n.0),
+            Some(def) => self.def_value(def, name),
             // A built-in value has its type where the design states one
             // (builtins.rs ▸ builtin_value); a frame or an animation of the
             // actor's sprite is typed by the sprite (looks.rs).
@@ -235,15 +232,12 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// The value a declaration's name denotes.
-    pub fn def_value(&mut self, def: Def, name: Name<'a>, at: Node<'a>) -> Ty {
+    pub fn def_value(&mut self, def: Def, name: Name<'a>) -> Ty {
         let text = name.text.to_owned();
         match def {
             Def::Var => self.syms.global(name.text).cloned().unwrap_or(Ty::Unknown),
             Def::Const => self.const_type(name.text),
-            Def::Kind => {
-                self.single_kind(name.text, at, &format!("{} used", name.text), None);
-                Ty::Kind(text)
-            }
+            Def::Kind => Ty::Kind(text),
             // How many of a pool's or a protocol's actors are live is known
             // only at run time.
             Def::Pool => match self.syms.pools.get(name.text) {
@@ -391,7 +385,6 @@ impl<'a> Checker<'a, '_> {
             }
             return Ty::Unknown;
         }
-        self.spawned.push(kind.text);
         let ty = Ty::Kind(kind.text.to_owned());
         if self.recycling_pool(node).is_some() {
             ty

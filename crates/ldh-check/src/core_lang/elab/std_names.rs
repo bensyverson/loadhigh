@@ -75,6 +75,11 @@ impl<'a> Elab<'a, '_> {
                 );
                 Val::unknown(origin, why)
             }
+            None if let ExprKind::Name(m) = base.kind
+                && let Some(why) = self.unknown_std_member(m, base.origin, f) =>
+            {
+                Val::unknown(origin, why)
+            }
             None => {
                 let why = self.defect(
                     origin,
@@ -86,6 +91,30 @@ impl<'a> Elab<'a, '_> {
                 Val::unknown(origin, why)
             }
         }
+    }
+
+    /// D-UNKNOWN-NAME for `module.member`, from the module's name at `at`
+    /// to the member's end, with the nearest declared names, where
+    /// `module` is an embedded std module that lacks the member: moved
+    /// from the walk (std_members.rs ▸ unknown_std_member; question 428
+    /// (c)), kept whatever else is reported. None anywhere else.
+    pub(super) fn unknown_std_member(
+        &mut self,
+        module: &str,
+        at: Origin,
+        member: Ident<'a>,
+    ) -> Option<super::Reported> {
+        let syms = self.decls.syms;
+        if syms.std_module(module).is_none() || syms.std_member(module, member.text).is_some() {
+            return None;
+        }
+        let qualified = format!("{module}.{}", member.text);
+        let nearest = crate::nearest::closest(&qualified, syms.defs.keys().copied()).join(", ");
+        let file = self.files.get(at.file.0 as usize)?;
+        let range = (at.span.start as usize, member.span.end as usize);
+        let d = crate::nearest::unknown_name(syms, file, &qualified, &nearest, range);
+        self.report_moved(vec![d]);
+        Some(super::Reported::issued())
     }
 
     /// A call of `n`, which has no signature of its own: the std member

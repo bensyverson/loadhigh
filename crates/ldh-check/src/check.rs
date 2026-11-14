@@ -2,11 +2,11 @@
 //! Expressions are in expr.rs, writes in write.rs, patterns in patterns.rs
 //! and call exclusivity in exclusivity.rs.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::Parse;
-use ldh_syntax::ast::{Block, Clause, Expr, Handler, IfBranch, Node, Stmt, StmtKind, TypeRef};
+use ldh_syntax::ast::{Block, Expr, Handler, Node, Stmt, StmtKind, TypeRef};
 
 use crate::builtins;
 use crate::program::{NodeKey, Resolution};
@@ -19,16 +19,6 @@ pub(crate) struct Output {
     pub diags: Vec<Diagnostic>,
     pub expr_types: HashMap<NodeKey, Ty>,
     pub resolutions: HashMap<NodeKey, Resolution>,
-    /// Calls refused for overlapping arguments (exclusivity.rs).
-    pub exclusive_calls: HashSet<NodeKey>,
-    /// Each named optional reference passed or stored where a plain
-    /// reference is expected (optional_escapes.rs ▸ optional_reference_escapes),
-    /// for the flow walk, which knows where it is unwrapped (rulings ▸
-    /// Seventy-eighth round 2).
-    pub optional_passed: HashSet<NodeKey>,
-    /// D-VOICES-UNDECLARED at the first call that plays a voice, reported
-    /// only if no scene declares `voices` (voices.rs).
-    pub first_voice_call: Option<Diagnostic>,
 }
 
 /// The body being checked.
@@ -66,8 +56,6 @@ pub(crate) struct Checker<'a, 's> {
     pub parse: &'a Parse,
     pub file: usize,
     pub out: &'s mut Output,
-    /// For each callable, which parameters its body writes (exclusivity.rs).
-    pub param_writes: &'s HashMap<&'a str, Vec<bool>>,
     /// Each top-level `let`'s folded value (const_values.rs).
     pub consts: &'s crate::const_values::ConstValues<'a>,
     pub owner: Owner<'a>,
@@ -84,10 +72,6 @@ pub(crate) struct Checker<'a, 's> {
     /// The shift whose value goes straight into a number place, and that
     /// place's type, which its literal's remedy names (literal_shift.rs).
     pub shift_place: Option<(NodeKey, crate::literal_shift::ShiftPlace)>,
-    /// Single kinds whose `alive` an enclosing condition tests.
-    pub guarded: Vec<&'a str>,
-    /// Kinds a `spawn` earlier in this owner spawned.
-    pub spawned: Vec<&'a str>,
     /// Typing a top-level `let`'s initializer, which is evaluated at
     /// compile time, so an array rule in it is not a fill (array_rule.rs).
     pub top_let: bool,
@@ -110,7 +94,6 @@ impl<'a, 's> Checker<'a, 's> {
         parse: &'a Parse,
         file: usize,
         out: &'s mut Output,
-        param_writes: &'s HashMap<&'a str, Vec<bool>>,
         consts: &'s crate::const_values::ConstValues<'a>,
     ) -> Self {
         Checker {
@@ -118,7 +101,6 @@ impl<'a, 's> Checker<'a, 's> {
             parse,
             file,
             out,
-            param_writes,
             consts,
             owner: Owner::Top,
             label: String::new(),
@@ -127,8 +109,6 @@ impl<'a, 's> Checker<'a, 's> {
             depth: 0,
             rand_want: None,
             shift_place: None,
-            guarded: Vec::new(),
-            spawned: Vec::new(),
             top_let: false,
             it_elems: Vec::new(),
             taken: Default::default(),
@@ -156,11 +136,6 @@ impl<'a, 's> Checker<'a, 's> {
         } else {
             d.with_item(self.label.clone())
         }
-    }
-
-    pub fn report_at(&mut self, code: Code, node: Node<'_>, args: &[(&str, &str)]) {
-        let (start, end) = node.range();
-        self.report(code, start, end, args);
     }
 
     pub fn key(&self, node: Node<'_>) -> NodeKey {
@@ -308,39 +283,10 @@ impl<'a, 's> Checker<'a, 's> {
 
     pub fn block(&mut self, b: Block<'a>) {
         self.push();
-        let guards = self.guarded.len();
         for s in b.stmts() {
             self.stmt(s);
-            self.early_exit_guard(s);
         }
-        self.guarded.truncate(guards);
         self.pop();
-    }
-
-    /// `if !K.alive { return }`: after an `if` with no `else` whose
-    /// condition is `!K.alive` and whose block leaves, `K` is live for the
-    /// rest of the block.
-    fn early_exit_guard(&mut self, s: Stmt<'a>) {
-        let Stmt::If(i) = s else { return };
-        let branches = i.if_branches();
-        let [IfBranch { clauses, block }] = branches.as_slice() else {
-            return;
-        };
-        let [Clause::Test(Expr::Unary(u))] = clauses.as_slice() else {
-            return;
-        };
-        let leaves = block.stmts().last().is_some_and(|last| {
-            matches!(
-                last.kind(),
-                StmtKind::Return | StmtKind::Goto | StmtKind::Break | StmtKind::Continue
-            )
-        });
-        if u.op() == Some(ldh_syntax::ast::UnOp::Not)
-            && leaves
-            && let Some(operand) = u.operand()
-        {
-            self.collect_guards(operand);
-        }
     }
 
     pub fn stmt(&mut self, s: Stmt<'a>) {
@@ -418,18 +364,11 @@ impl<'a, 's> Checker<'a, 's> {
         if kind == StmtKind::Test && self.test_set(n) {
             return;
         }
-        match kind {
-            StmtKind::Anim => self.anim_stmt(n),
-            StmtKind::Play | StmtKind::Music => self.sound_name(kind, n),
-            _ => {}
-        }
         if kind == StmtKind::While {
-            // `while K.alive { … }`: the condition, the first expression,
-            // guards the rest of the loop.
-            let guards = self.guarded.len();
+            // `while c { … }`: the condition, the first expression, then
+            // the rest of the loop.
             if let Some(cond) = n.children().find_map(Expr::cast) {
                 self.condition(cond);
-                self.collect_guards(cond);
                 for c in n
                     .children()
                     .filter(|c| !std::ptr::eq(c.node, cond.syntax().node))
@@ -437,15 +376,10 @@ impl<'a, 's> Checker<'a, 's> {
                     self.descend_one(c);
                 }
             }
-            self.guarded.truncate(guards);
             return;
         }
-        if kind == StmtKind::Goto
-            && let Some(scene) = n.words().nth(1)
-            && self.syms.def(scene.text) != Some(Def::Scene)
-        {
-            self.report_undeclared(scene.text, scene.token.start, scene.token.end());
-        }
+        // A played name's and a `goto`'s scene's D-UNKNOWN-NAME are the
+        // resolver's (resolve/forms.rs).
         self.descend(n);
         if kind == StmtKind::Test {
             self.expect_condition(n);

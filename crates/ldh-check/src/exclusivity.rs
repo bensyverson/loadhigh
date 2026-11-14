@@ -12,13 +12,11 @@
 
 use std::collections::HashMap;
 
-use ldh_diag::Code;
-use ldh_syntax::ast::{Arg, Expr, Item, LitKind, Node, PlaceSeg};
+use ldh_syntax::ast::{Arg, Expr, Item, LitKind, Node};
 use ldh_syntax::{NodeKind, Parse};
 
 use crate::arg_binding::param_for;
-use crate::check::{Checker, Owner};
-use crate::symbols::{Def, Symbols};
+use crate::symbols::Symbols;
 
 /// What one callable's body does with its parameters, before the call
 /// graph is followed.
@@ -153,95 +151,7 @@ fn resolve<'a>(
     writes
 }
 
-impl<'a> Checker<'a, '_> {
-    /// D-EXCLUSIVITY at a call of `callee` with `args`.
-    pub fn exclusivity(&mut self, call: Node<'a>, callee: &str, args: &[Arg<'a>]) {
-        let Some(sig) = self.syms.callable(callee) else {
-            return;
-        };
-        let writes = self.param_writes.get(callee);
-        let uses: Vec<ArgUse<'_>> = args
-            .iter()
-            .enumerate()
-            .map(|(i, a)| {
-                let path = self.arg_path(*a);
-                match param_for(&sig.params, args, i) {
-                    Some((pidx, param)) => ArgUse::new(
-                        path,
-                        &param.ty,
-                        param.marked,
-                        writes.is_some_and(|w| w.get(pidx) == Some(&true)),
-                    ),
-                    None => ArgUse::unbound(path),
-                }
-            })
-            .collect();
-        let task = sig.def == Def::Task;
-        for (i, ui) in uses.iter().enumerate() {
-            for (j, uj) in uses.iter().enumerate() {
-                if i == j || !clashes(self.syms, task, ui, uj) {
-                    continue;
-                }
-                let (arg, other) = (args[i], args[j]);
-                let text = call.text();
-                let both_inout = ui.marked && uj.marked;
-                let (start, end) = call.range();
-                let d = if both_inout {
-                    self.diagnostic(Code::Exclusivity, start, end, &[("call", text)])
-                } else {
-                    // 08's second wording for D-EXCLUSIVITY (Revision 5).
-                    let (a, b) = (arg_place_text(arg), arg_place_text(other));
-                    let d = ldh_diag::Diagnostic::from_catalog_also(
-                        Code::Exclusivity,
-                        self.parse.span(start, end),
-                        &[
-                            ("call", text),
-                            ("written", a),
-                            ("callee", callee),
-                            ("beside", b),
-                        ],
-                    )
-                    .expect("08's second wording for D-EXCLUSIVITY");
-                    if self.label.is_empty() {
-                        d
-                    } else {
-                        d.with_item(self.label.clone())
-                    }
-                };
-                self.out.diags.push(d);
-                let key = self.key(call);
-                self.out.exclusive_calls.insert(key);
-                return;
-            }
-        }
-    }
-
-    /// The storage an argument names, as a path; `[]` for an index. None
-    /// for a value that names no storage.
-    fn arg_path(&self, arg: Arg<'a>) -> Option<Vec<String>> {
-        let mut path = if let Some(p) = arg.place() {
-            let mut out = vec![p.base()?.text.to_owned()];
-            for s in p.segments() {
-                out.push(match s {
-                    PlaceSeg::Field(f) | PlaceSeg::OptField(f) => f.text.to_owned(),
-                    PlaceSeg::Index(e) => index_step(Some(e)),
-                });
-            }
-            out
-        } else {
-            expr_path(arg.value()?)?
-        };
-        let bare_field = self.local(&path[0]).is_none()
-            && (self.owner_field(&path[0]).is_some()
-                || crate::builtins::actor_field(&path[0]).is_some());
-        if bare_field && matches!(self.owner, Owner::Actor(_)) {
-            path.insert(0, "self".to_owned());
-        }
-        Some(path)
-    }
-}
-
-fn expr_path(e: Expr<'_>) -> Option<Vec<String>> {
+pub(crate) fn expr_path(e: Expr<'_>) -> Option<Vec<String>> {
     match e {
         Expr::Name(n) => Some(vec![n.name()?.text.to_owned()]),
         Expr::Field(f) => {
@@ -261,7 +171,7 @@ fn expr_path(e: Expr<'_>) -> Option<Vec<String>> {
 
 /// The path step of an index: `[3]` for an integer literal, `[]` for any
 /// other (dynamic) index.
-fn index_step(e: Option<Expr<'_>>) -> String {
+pub(crate) fn index_step(e: Option<Expr<'_>>) -> String {
     let constant = match e {
         Some(Expr::Literal(l)) if l.kind() == LitKind::Int => crate::expr::parse_int(l.text()),
         _ => None,
@@ -383,7 +293,7 @@ pub(crate) fn program_writes<'a>(
 
 /// The place an argument names, as 08's second wording prints it: its
 /// place or value without a label or `&` (`a: &h` is `h`).
-fn arg_place_text<'s>(a: Arg<'s>) -> &'s str {
+pub(crate) fn arg_place_text<'s>(a: Arg<'s>) -> &'s str {
     match (a.place(), a.value()) {
         (Some(p), _) => p.0.text(),
         (None, Some(v)) => v.syntax().text(),

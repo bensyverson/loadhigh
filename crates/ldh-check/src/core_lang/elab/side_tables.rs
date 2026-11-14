@@ -78,6 +78,26 @@ impl<'a> Elab<'a, '_> {
         v
     }
 
+    /// Records `e` where `t`, a plain reference, is expected, when it is a
+    /// named optional reference: a name an `if let` or `guard let`
+    /// narrowed or a member through one (whose binding is the optional),
+    /// or an optional named alone (`hurt(c)`, `c: Ball?`). The flow walk
+    /// judges each where it knows whether it is unwrapped (optional_judge.rs
+    /// ▸ of_passed; rulings ▸ Seventy-eighth round 2), as the walk's typing
+    /// recorded them (CheckedProgram::optional_passed).
+    #[inline(never)]
+    pub(super) fn note_passed(&mut self, e: &Typed, named: bool) {
+        if self.quiet {
+            return;
+        }
+        let Some(key) = e.origin.cst_key() else {
+            return;
+        };
+        if named || self.narrowed_read(e) || self.out.narrowed_links.contains(&key) {
+            self.out.optional_passed.insert(key);
+        }
+    }
+
     /// An unwrap clause at `origin` testing `v`: its entry is the value
     /// tested, a narrowed name's being its binding's optional (the flow
     /// walk's D-NEVER-NONE).

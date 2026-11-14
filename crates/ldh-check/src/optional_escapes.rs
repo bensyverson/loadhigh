@@ -1,8 +1,9 @@
 //! D-OPTIONAL-UNCHECKED where an optional reference is passed or stored
 //! where a plain reference is expected (`hurt(bs[0])`, `hurt(c)` with `c:
 //! Ball?`; rulings ▸ Seventy-eighth round 2): a pool's subscript, a chain,
-//! a call or a `??` reported here; a named one recorded for the flow walk,
-//! which knows where it is unwrapped (optional_judge.rs ▸ of_passed).
+//! a call or a `??` reported here; a named one left to the flow walk,
+//! which knows where it is unwrapped (optional_judge.rs ▸ of_passed), from
+//! the elaborator's record of it (elab/side_tables.rs ▸ note_passed).
 //! Split from chain_misuse.rs.
 
 use ldh_diag::Code;
@@ -75,12 +76,13 @@ impl<'a> Checker<'a, '_> {
         true
     }
 
-    /// Records `e`, a named optional reference of type `got` where `want`
-    /// is expected, for the flow walk to judge, which knows whether it is
-    /// unwrapped there (rulings ▸ Seventy-eighth round 2: `hurt(c)` with `c:
-    /// Ball?`); whether it was one. A local, a parameter, a field or a
+    /// Whether `e`, of type `got` where `want` is expected, is a named
+    /// optional reference, which the flow walk judges where it knows
+    /// whether it is unwrapped (rulings ▸ Seventy-eighth round 2: `hurt(c)`
+    /// with `c: Ball?`), from the elaborator's record of it (side_tables.rs
+    /// ▸ note_passed). A local, a parameter, a field or a
     /// top-level `var`; one of another kind than `want` is a mismatch.
-    fn named_optional_passed(&mut self, want: &Ty, got: &Ty, e: Expr<'a>) -> bool {
+    fn named_optional_passed(&self, want: &Ty, got: &Ty, e: Expr<'a>) -> bool {
         let fits = self.passes_as(want, got);
         let named = match e {
             Expr::Name(_) => matches!(
@@ -96,12 +98,7 @@ impl<'a> Checker<'a, '_> {
             Expr::Field(_) => true,
             _ => false,
         };
-        if !(fits && named) {
-            return false;
-        }
-        let key = self.key(e.syntax());
-        self.out.optional_passed.insert(key);
-        true
+        fits && named
     }
 
     /// [`Self::named_optional_passed`] for a field chain read through a
@@ -112,7 +109,7 @@ impl<'a> Checker<'a, '_> {
     /// name's reference (optional_judge.rs ▸ unwrapped_chain). The flow walk
     /// judges it only where the name is unwrapped (optional_judge.rs ▸
     /// of_passed), as the elaborator does.
-    fn unwrapped_field_passed(&mut self, want: &Ty, e: Expr<'a>) -> bool {
+    fn unwrapped_field_passed(&self, want: &Ty, e: Expr<'a>) -> bool {
         if !matches!(e, Expr::Field(_) | Expr::Index(_)) {
             return false;
         }
@@ -128,12 +125,7 @@ impl<'a> Checker<'a, '_> {
         // An element (`f.ms[0]`) is recorded as a field's path is; the
         // flow walk words it as a subscript (review rv68b F2).
         if let Expr::Index(_) = e {
-            if !self.passes_as(want, &member) {
-                return false;
-            }
-            let key = self.key(e.syntax());
-            self.out.optional_passed.insert(key);
-            return true;
+            return self.passes_as(want, &member);
         }
         self.named_optional_passed(want, &member, e)
     }

@@ -88,16 +88,8 @@ impl<'a> Checker<'a, '_> {
                 // The elaborator's D-LET-REASSIGNED and D-ROM-WRITE.
                 Def::Const if write => Ty::Unknown,
                 Def::Table if write && !segs.is_empty() => return Ty::Unknown,
-                Def::Kind => {
-                    if let Some(PlaceSeg::Field(f)) = segs.first()
-                        && f.text != "alive"
-                    {
-                        let verb = if write { "written" } else { "read" };
-                        let access = format!("{text} {verb}");
-                        self.single_kind(base.text, p.0, &access, Some(f.text));
-                    }
-                    Ty::Kind(base.text.to_owned())
-                }
+                // D-SINGLE-KIND-UNGUARDED is single_kind.rs's.
+                Def::Kind => Ty::Kind(base.text.to_owned()),
                 // `road[0] = 1`: a raster is no array (raster.rs).
                 // The elaborator's D-TYPE-MISMATCH.
                 Def::Raster if matches!(segs.first(), Some(PlaceSeg::Index(_))) => {
@@ -114,13 +106,13 @@ impl<'a> Checker<'a, '_> {
                     return self.walk_segments(t, &segs[1..], text, p.0.range().0, write);
                 }
                 Def::Asset(AssetKind::Sprite) => {
-                    if let Some(t) = self.sprite_place(base.text, &segs, p.0) {
+                    if let Some(t) = self.sprite_place(base.text, &segs) {
                         let start = p.0.range().0;
                         return self.walk_segments(t, &segs[1..], text, start, write);
                     }
-                    self.def_value(def, base, p.0)
+                    self.def_value(def, base)
                 }
-                d => self.def_value(d, base, p.0),
+                d => self.def_value(d, base),
             };
         } else {
             if builtins::value(base.text).is_none() {

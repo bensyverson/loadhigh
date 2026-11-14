@@ -9,19 +9,18 @@
 //! A file with no scene is not a whole game (a std module, one file of a
 //! program checked alone), so it is never told to declare one. A call
 //! through a selective import, `use std.sound { pulse }`, counts as
-//! `sound.pulse` (std_members.rs ▸ imported_callee).
+//! `sound.pulse` (call_facts.rs, the pass over calls, which keeps the
+//! first in source order).
 //!
 //! Also the scene's settings named twice (rulings ▸ Fortieth round 10,
 //! question 110): a voice twice in one line is D-MEMBER-TWICE, and a second
 //! `voices` or `sprites cycle` line D-SETTING-TWICE, at the later one.
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_std::Module;
 use ldh_syntax::Parse;
 use ldh_syntax::ast::{ItemKind, Node};
 use ldh_target::Profile;
 
-use crate::check::Checker;
 use crate::check_sources::DEFAULT_TARGET;
 use crate::program::CheckedProgram;
 
@@ -31,29 +30,6 @@ use crate::program::CheckedProgram;
 pub(crate) const VOICE_PROCS: [&str; 8] = [
     "pulse", "sweep", "wave", "shape", "noise", "tune", "stop", "pan",
 ];
-
-impl<'a> Checker<'a, '_> {
-    /// Keeps D-VOICES-UNDECLARED for the program's first call of a
-    /// [`VOICE_PROCS`] proc of `std.sound`; `callee` is the call's
-    /// qualified std callee, written over `start..end`.
-    pub fn note_voice_call(&mut self, callee: &str, start: usize, end: usize) {
-        if self.out.first_voice_call.is_some() {
-            return;
-        }
-        let Some(member) = callee.strip_prefix(Module::Sound.name()) else {
-            return;
-        };
-        let Some(proc_name) = member.strip_prefix('.') else {
-            return;
-        };
-        if !VOICE_PROCS.contains(&proc_name) {
-            return;
-        }
-        let call = format!("{}.{proc_name}", Module::Sound.name());
-        let d = self.diagnostic(Code::VoicesUndeclared, start, end, &[("call", &call)]);
-        self.out.first_voice_call = Some(d);
-    }
-}
 
 /// The program's voice diagnostics: D-VOICE-UNKNOWN at each name no voice
 /// has, and `first_call` (D-VOICES-UNDECLARED) when the program has scenes

@@ -34,6 +34,7 @@ mod array_types;
 mod asset_names;
 mod binary;
 mod builtins;
+mod call_facts;
 mod chain_misuse;
 mod check;
 mod check_sources;
@@ -50,7 +51,6 @@ mod decl_calls;
 mod decl_checks;
 mod decl_items;
 mod declared_twice;
-mod depth_limit;
 mod early_exit;
 mod effects;
 mod events;
@@ -107,6 +107,7 @@ mod recycle;
 mod returns;
 mod ring_method;
 mod scene_current;
+mod single_kind;
 mod sources;
 mod sprites_cycle;
 mod std_members;
@@ -198,6 +199,7 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     out.extend(tile_handles::check(program));
     out.extend(stored_templates::check(program));
     out.extend(scene_current::check(program));
+    out.extend(single_kind::check(program));
     out.extend(optional_flow::check(program));
     out.extend(every_zero::check(program.files));
     out.extend(loop_exits::check(program.files));
@@ -219,19 +221,26 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
         expr_types: tables.expr_types,
         resolutions: tables.resolutions,
         narrowed_links: tables.narrowed_links,
-        exclusive_calls: out.exclusive_calls,
-        optional_passed: out.optional_passed,
+        exclusive_calls: Default::default(),
+        optional_passed: tables.optional_passed,
         effects: EffectFacts::default(),
     };
+    // Before the effect pass, which skips a call refused here.
+    let calls = call_facts::check(&program);
+    program.exclusive_calls = calls.refused;
     let (effects, effect_diags) = effects::analyze(&program);
     program.effects = effects;
     let mut diagnostics = out.diags;
+    diagnostics.extend(calls.diags);
     diagnostics.extend(effect_diags);
     diagnostics.extend(top_level_checks(&program));
     diagnostics.extend(parts_shared::check(&program));
     diagnostics.extend(counts::check(files));
     diagnostics.extend(strings::check(files));
-    diagnostics.extend(voices::check(&program, out.first_voice_call));
+    diagnostics.extend(voices::check(
+        &program,
+        calls.first_voice_call.map(|(_, d)| d),
+    ));
     diagnostics.extend(raster::check(&program));
     // Each module used once, however many files name it (std_modules.rs).
     let mut used: Vec<&StdModule> = program.symbols.modules.values().copied().collect();
@@ -247,11 +256,10 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
 /// judge owns, and the facts only it records.
 #[inline(never)]
 fn walk<'a>(files: &'a [Parse], symbols: &Symbols<'a>) -> check::Output {
-    let writes = exclusivity::program_writes(symbols, files);
     let consts = const_values::index(files);
     let mut out = check::Output::default();
     for i in 0..files.len() {
-        check_file(symbols, files, i, &mut out, (&writes, &consts));
+        check_file(symbols, files, i, &mut out, &consts);
     }
     out
 }
@@ -288,14 +296,11 @@ fn check_file<'a>(
     files: &'a [Parse],
     i: usize,
     out: &mut check::Output,
-    (writes, consts): (
-        &std::collections::HashMap<&'a str, Vec<bool>>,
-        &const_values::ConstValues<'a>,
-    ),
+    consts: &const_values::ConstValues<'a>,
 ) {
     let own = use_scope::file_symbols(symbols, files, i);
     let syms = own.as_deref().unwrap_or(symbols);
-    let mut checker = check::Checker::new(syms, &files[i], i, out, writes, consts);
+    let mut checker = check::Checker::new(syms, &files[i], i, out, consts);
     for item in files[i].file().items() {
         checker.item(&item);
     }

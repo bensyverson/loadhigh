@@ -8,7 +8,7 @@
 //! post-pass's (decl_items.rs).
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::ast::{Item, Name, Node, PlaceSeg, TypeRef};
+use ldh_syntax::ast::{Item, Name, PlaceSeg, TypeRef};
 
 use crate::check::Checker;
 use crate::symbols::{Def, Symbols, TypeError};
@@ -196,17 +196,12 @@ impl<'a> Checker<'a, '_> {
     /// A place on sprite `sprite` whose first segment is a part or its
     /// `pending`: that member's type, refusing a write to `pending`
     /// (D-BUILTIN-READONLY). None where the first segment is neither.
-    pub fn sprite_place(
-        &mut self,
-        sprite: &str,
-        segs: &[PlaceSeg<'a>],
-        place: Node<'a>,
-    ) -> Option<Ty> {
+    pub fn sprite_place(&mut self, sprite: &str, segs: &[PlaceSeg<'a>]) -> Option<Ty> {
         let Some(PlaceSeg::Field(f)) = segs.first() else {
             return None;
         };
         let Some(ty) = self.syms.sprite_member(sprite, f.text) else {
-            return self.sprite_lacks(sprite, *f, place.range().0);
+            return self.sprite_lacks(sprite, *f);
         };
         Some(ty)
     }
@@ -233,34 +228,34 @@ impl<'a> Checker<'a, '_> {
     /// animation, typed by the sprite, its frame list, a part, a parted
     /// sprite's `pending`; any other member is D-UNKNOWN-FRAME (rulings ▸
     /// Forty-third round 1), and Unknown.
-    pub fn sprite_field(&mut self, sprite: &str, member: Name<'a>, start: usize) -> Ty {
+    pub fn sprite_field(&mut self, sprite: &str, member: Name<'a>) -> Ty {
         if let Some(t) = self.sprite_look_member(sprite, member.text) {
             return t;
         }
         if let Some(t) = self
             .syms
             .sprite_member(sprite, member.text)
-            .or_else(|| self.sprite_lacks(sprite, member, start))
+            .or_else(|| self.sprite_lacks(sprite, member))
         {
             return t;
         }
-        self.report_unknown_look(sprite, crate::looks::Expected::Either, member);
+        // D-UNKNOWN-FRAME is the elaborator's (asset_members.rs).
         Ty::Unknown
     }
 
-    /// Member `m` of a sprite that has no such part, from `start`, as a
-    /// place or a value: `pending` on a sprite without parts is
-    /// D-UNKNOWN-NAME; a part's enum named alone (`lead.Hat`), a type,
+    /// Member `m` of a sprite that has no such part, as a place or a
+    /// value: `pending` on a sprite without parts is the elaborator's
+    /// D-UNKNOWN-NAME (asset_members.rs ▸ spriteless_pending); a part's
+    /// enum named alone (`lead.Hat`), a type,
     /// which is no value and no place, is the elaborator's D-TYPE-AS-VALUE
     /// (asset_members.rs, place_base.rs, through [`part_enum_as_value`]);
     /// each is Unknown. None for anything else, and for a frame or an
     /// animation first, whatever its name.
-    fn sprite_lacks(&mut self, sprite: &str, m: Name<'a>, start: usize) -> Option<Ty> {
+    fn sprite_lacks(&self, sprite: &str, m: Name<'a>) -> Option<Ty> {
         if self.syms.sprite_look(sprite, m.text) {
             return None;
         }
         if m.text == PENDING {
-            self.report_unknown(&format!("{sprite}.{PENDING}"), "", start, m.token.end());
             return Some(Ty::Unknown);
         }
         self.syms.part_of_enum(&format!("{sprite}.{}", m.text))?;

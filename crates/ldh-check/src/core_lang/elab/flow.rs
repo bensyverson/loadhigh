@@ -124,6 +124,7 @@ impl<'a> Elab<'a, '_> {
     ) -> Result<SK, Reported> {
         let s = scrutinee.ok_or_else(parser)?;
         let v = self.synth(s);
+        let number = Self::number_literal(&v);
         let scrutinee = match self.typed(v) {
             Ok(t) => t,
             Err(why) => {
@@ -140,7 +141,7 @@ impl<'a> Elab<'a, '_> {
         };
         self.exhaustive_rule(at, &scrutinee.ty);
         self.arm_rules(arms, Some(&scrutinee.ty));
-        self.none_arm_rule(s, &scrutinee.ty, arms);
+        self.none_arm_rule(s, &scrutinee.ty, number, arms);
         let mut out = Vec::new();
         let mut failed = None;
         for arm in arms {

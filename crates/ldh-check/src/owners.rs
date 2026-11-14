@@ -42,7 +42,8 @@ pub(crate) fn judge_owned(code: Code) -> bool {
 /// D-WAIT-ZERO, W-UNREACHABLE for a recycling spawn's `else`, a payload's
 /// D-ARG-ORDER and D-ARG-TWICE, whose call half is the desugarer's;
 /// Revision 83: D-AMBIGUOUS-NAME and L-SHADOWS-FRAME, the resolver's,
-/// and D-HOLE-FORMAT; Revision 86: D-BARE-MEMBER and D-UNION-EQUALITY). A
+/// and D-HOLE-FORMAT; Revision 86: D-BARE-MEMBER and D-UNION-EQUALITY; Revision 87:
+/// D-NESTING-TOO-DEEP, the desugarer's depth limit). A
 /// CST post-pass may give one too (every_zero.rs, effects/cfg.rs): its
 /// report is never merged away.
 pub(crate) fn elaborator_only(code: Code) -> bool {
@@ -65,6 +66,7 @@ pub(crate) fn elaborator_only(code: Code) -> bool {
             | Code::ShadowsFrame
             | Code::BareMember
             | Code::UnionEquality
+            | Code::NestingTooDeep
     )
 }
 
@@ -107,6 +109,20 @@ pub(crate) fn merge(
     let (earlier_owned, earlier_others): (Vec<Diagnostic>, Vec<Diagnostic>) =
         earlier.partition(|d| elaborator_only(d.code));
     drop(kept_set);
+    // A member written bare (elab/bare_members.rs) is its name's one
+    // report: the walk's D-UNKNOWN-NAME there goes, as the resolver's does
+    // (review rv85 F3).
+    let bare: HashSet<(String, usize)> = kept
+        .iter()
+        .filter(|d| d.code == Code::BareMember)
+        .map(|d| (d.primary.file.clone(), d.primary.start))
+        .collect();
+    if !bare.is_empty() {
+        walk.retain(|d| {
+            d.code != Code::UnknownName
+                || !bare.contains(&(d.primary.file.clone(), d.primary.start))
+        });
+    }
     walk.extend(kept);
     others.extend(earlier_others);
     walk.extend(owned);

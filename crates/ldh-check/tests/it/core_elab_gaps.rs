@@ -97,10 +97,16 @@ fn a_sprites_frames_are_an_array_of_its_frames() {
 
 #[test]
 fn a_frame_a_sprite_lacks_is_unknown() {
+    // D-UNKNOWN-FRAME, the walk's wording, since the check moved here (leaf
+    // `n3OK3g`); it was the elaborator's own D-UNKNOWN-NAME, which the
+    // checker dropped beside the walk's report.
     let d = refused(
         "sprite hero 16x16 from \"h.png\" (idle, run)\nactor H 16x16 sprite hero {\n  frame = hero.jump\n}",
     );
-    assert!(d.starts_with("D-UNKNOWN-NAME"), "{d}");
+    assert!(
+        d.starts_with("D-UNKNOWN-FRAME [jump] sprite hero has no frame or animation jump"),
+        "{d}"
+    );
 }
 
 #[test]

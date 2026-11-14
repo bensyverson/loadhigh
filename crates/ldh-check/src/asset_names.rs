@@ -12,42 +12,34 @@
 //! Revision 79). A test's scene is held to a scene as a `goto`'s is.
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::ast::{ItemKind, Name, Node, StmtKind};
+use ldh_syntax::ast::{Item, ItemKind, Node, StmtKind};
 use ldh_syntax::{Parse, TokenKind};
 
-use crate::check::Checker;
+use crate::decl_checks::Decls;
 use crate::nearest::closest;
 use crate::symbols::{Def, Symbols};
 use crate::ty::{AssetKind, Ty};
 
-impl<'a> Checker<'a, '_> {
-    /// D-UNKNOWN-NAME for `name` with the nearest of the declarations
-    /// `defs` admits.
-    fn unknown_of(&mut self, name: Name<'a>, defs: impl Fn(Def) -> bool) {
-        let syms = self.syms;
-        let candidates = syms.defs.iter().filter(|(_, d)| defs(**d)).map(|(n, _)| *n);
-        let nearest = closest(name.text, candidates).join(", ");
-        self.report_unknown(name.text, &nearest, name.token.start, name.token.end());
-    }
+/// D-UNKNOWN-NAME for `name` in `parse`'s file with the nearest of the
+/// declarations `defs` admits. Not yet naming the item.
+pub(crate) fn unknown_among(
+    syms: &Symbols<'_>,
+    parse: &Parse,
+    name: &str,
+    (start, end): (usize, usize),
+    defs: impl Fn(Def) -> bool,
+) -> Diagnostic {
+    let candidates = syms.defs.iter().filter(|(_, d)| defs(**d)).map(|(n, _)| *n);
+    let nearest = closest(name, candidates).join(", ");
+    crate::nearest::unknown_name(syms, parse, name, &nearest, (start, end))
+}
 
-    /// `play NAME` and `music NAME`: NAME is a sound or a song, or a name in
-    /// scope that may hold one (a handle is a value, 09 ▸ How the language
-    /// references assets).
-    pub(crate) fn sound_name(&mut self, kind: StmtKind, n: Node<'a>) {
-        let Some(name) = n.words().nth(1) else {
-            return;
-        };
-        if kind == StmtKind::Music && matches!(name.text, "stop" | "pause") {
-            return;
-        }
-        let want = if kind == StmtKind::Play {
-            AssetKind::Sfx
-        } else {
-            AssetKind::Song
-        };
-        if !self.name_exists(name.text) {
-            self.unknown_of(name, |d| d == Def::Asset(want));
-        }
+/// What a `play` (`Def::Asset(Sfx)`) or `music` form's name must be.
+pub(crate) fn played_def(kind: StmtKind) -> Def {
+    if kind == StmtKind::Play {
+        Def::Asset(AssetKind::Sfx)
+    } else {
+        Def::Asset(AssetKind::Song)
     }
 }
 
@@ -82,28 +74,45 @@ pub(crate) fn declared_kind(syms: &Symbols<'_>, name: &str) -> Option<String> {
     Some(word.to_owned())
 }
 
-impl<'a> Checker<'a, '_> {
-    /// `on hit K`, with or without `as`: K is a kind or a protocol; one of
-    /// another kind is the elaborator's D-TYPE-MISMATCH (elab/handlers.rs).
-    pub(crate) fn hit_kind(&mut self, words: &[Name<'a>]) {
-        let [on, hit, kind, ..] = words else {
-            return;
-        };
-        if on.text != "on" || hit.text != "hit" {
-            return;
+impl<'a> Decls<'a, '_> {
+    /// `on hit K` in each handler of owner `item`, with or without `as`: K
+    /// is a kind or a protocol; one of another kind is the elaborator's
+    /// D-TYPE-MISMATCH (elab/handlers.rs). Each named as its handler.
+    pub(crate) fn hit_kinds(&mut self, item: &Item<'a>) {
+        let base = self.label.clone();
+        for h in item.handlers() {
+            let Some(t) = h.trigger() else { continue };
+            let words = t.words();
+            let [on, hit, kind, ..] = words.as_slice() else {
+                continue;
+            };
+            if on.text != "on" || hit.text != "hit" || self.syms.def(kind.text).is_some() {
+                continue;
+            }
+            let at = (kind.token.start, kind.token.end());
+            let d = unknown_among(self.syms, self.parse, kind.text, at, |d| {
+                matches!(d, Def::Kind | Def::Protocol)
+            });
+            self.label = format!("{base}, handler {}", t.0.text());
+            self.push(d);
         }
-        if self.syms.def(kind.text).is_none() {
-            self.unknown_of(*kind, |d| matches!(d, Def::Kind | Def::Protocol));
-        }
+        self.label = base;
     }
 
     /// `test … in S`: S is a scene, as a `goto`'s is.
-    pub(crate) fn test_scene(&mut self, scene: Option<Name<'a>>) {
-        let Some(scene) = scene else {
+    pub(crate) fn test_scene(&mut self, item: &Item<'a>) {
+        let words = item.item_words();
+        let Some(scene) = words
+            .iter()
+            .position(|w| w.text == "in")
+            .and_then(|i| words.get(i + 1))
+        else {
             return;
         };
         if self.syms.def(scene.text) != Some(Def::Scene) {
-            self.unknown_of(scene, |d| d == Def::Scene);
+            let at = (scene.token.start, scene.token.end());
+            let d = unknown_among(self.syms, self.parse, scene.text, at, |d| d == Def::Scene);
+            self.push(d);
         }
     }
 }

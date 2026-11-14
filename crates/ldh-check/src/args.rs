@@ -194,7 +194,8 @@ impl<'a> Checker<'a, '_> {
 
     /// A call of declared callable or record `name` (the program's own, or
     /// a std member's qualified name) at `node`, whose callee is `at`: its
-    /// resolution, exclusivity and argument count, and its type.
+    /// resolution and argument count, and its type (D-EXCLUSIVITY is
+    /// call_facts.rs's pass).
     #[inline(never)]
     pub fn declared_call(
         &mut self,
@@ -210,7 +211,6 @@ impl<'a> Checker<'a, '_> {
                     let key = self.key(at);
                     self.out.resolutions.insert(key, Resolution::Item(def));
                 }
-                self.exclusivity(node, name, args);
                 let Some(sig) = self.syms.callable(name) else {
                     return Ty::Unknown;
                 };

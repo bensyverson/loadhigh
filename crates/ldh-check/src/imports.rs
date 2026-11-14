@@ -263,7 +263,7 @@ impl<'a> Symbols<'a> {
 
     /// The first two modules, by path, that bring `name` in, when more than
     /// one does: `(path, reach)` each.
-    fn ambiguity(&self, name: &str) -> Option<[&(String, &'a str); 2]> {
+    pub(crate) fn ambiguity(&self, name: &str) -> Option<[&(String, &'a str); 2]> {
         match self.imports.get(name)?.as_slice() {
             [a, b, ..] => Some([a, b]),
             _ => None,
@@ -327,17 +327,59 @@ impl<'a> Checker<'a, '_> {
             _ => Ty::Unknown,
         }
     }
+}
 
-    /// `use PATH { x, y }` for an embedded module reached as `reach`:
-    /// D-UNKNOWN-NAME at each name the module lacks.
-    pub fn selective_names(&mut self, item: &Item<'a>, reach: &str) {
-        if self.syms.std_module(reach).is_none() {
-            return;
-        }
-        for w in item.item_words().iter().skip(1) {
-            if self.syms.std_member(reach, w.text).is_none() {
-                self.unknown_std_member(reach, w.token.start, *w);
-            }
-        }
+/// `use P`'s D-UNKNOWN-NAME, in `parse`'s file: at the path when P is
+/// neither a module ldh-std embeds nor one the design names that it does
+/// not embed yet, else at each name `use P { x, y }` brings that the
+/// embedded module lacks, with the nearest declared names. A declaration
+/// check (decl_checks.rs), moved from the walk (question 428 (c)); it
+/// names no item.
+pub(crate) fn use_names(syms: &Symbols<'_>, parse: &Parse, item: &Item<'_>) -> Vec<Diagnostic> {
+    let Some(path) = item
+        .syntax()
+        .nodes()
+        .find(|n| n.kind == ldh_syntax::NodeKind::Path)
+    else {
+        return Vec::new();
+    };
+    let source = item.source_text();
+    let words: Vec<&str> = path
+        .significant_tokens()
+        .filter(|t| t.kind == ldh_syntax::TokenKind::Ident)
+        .map(|t| t.text(source))
+        .collect();
+    let written = words.join(".");
+    let unknown = |name: &str, nearest: &str, at: (usize, usize)| {
+        crate::nearest::unknown_name(syms, parse, name, nearest, at)
+    };
+    if ldh_std::Module::from_path(&written).is_some() {
+        let Some(reach) = words.last().filter(|r| syms.std_module(r).is_some()) else {
+            return Vec::new();
+        };
+        return item
+            .item_words()
+            .iter()
+            .skip(1)
+            .filter(|w| syms.std_member(reach, w.text).is_none())
+            .map(|w| {
+                let qualified = format!("{reach}.{}", w.text);
+                let nearest =
+                    crate::nearest::closest(&qualified, syms.defs.keys().copied()).join(", ");
+                unknown(&qualified, &nearest, (w.token.start, w.token.end()))
+            })
+            .collect();
     }
+    if ldh_std::UNEMBEDDED.contains(&written.as_str()) {
+        return Vec::new();
+    }
+    let (Some(first), Some(last)) = (path.first_token(), path.last_token()) else {
+        return Vec::new();
+    };
+    let known = ldh_std::Module::ALL
+        .iter()
+        .map(|m| m.path())
+        .chain(ldh_std::UNEMBEDDED);
+    let nearest = crate::nearest::closest(&written, known).join(", ");
+    vec![unknown(&written, &nearest, (first.start, last.end()))]
 }

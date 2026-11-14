@@ -68,6 +68,9 @@ impl<'a> Elab<'a, '_> {
 
     /// `e` where a place of type `t` is expected.
     fn typed_place(&mut self, e: Typed, t: &Type, site: &Site) -> Val {
+        if matches!(t, Type::Kind(_) | Type::Protocol(_)) && e.ty == *t {
+            self.note_passed(&e, false);
+        }
         if e.ty == *t {
             return Val::Typed(e);
         }
@@ -94,12 +97,16 @@ impl<'a> Elab<'a, '_> {
             (Type::Array(_, n), Type::Array(_, m)) if n != m => {
                 self.refused_as(e, Expected::Type(t), Repair::Length, site)
             }
-            (Type::Kind(k), Type::Protocol(p)) if self.decls.conforms(*k, *p) => Val::Typed(e),
+            (Type::Kind(k), Type::Protocol(p)) if self.decls.conforms(*k, *p) => {
+                self.note_passed(&e, false);
+                Val::Typed(e)
+            }
             // A map handle of one tileset where a bare `map` of any is
             // expected: the same handle, so no node (rulings ▸ Sixty-seventh
             // round 9).
             (Type::Map(_), Type::Asset(ldh_ir::ast::AssetKind::Map)) => Val::Typed(e),
             (Type::Protocol(_), Type::Protocol(p)) if self.decls.is_root_protocol(*p) => {
+                self.note_passed(&e, false);
                 Val::Typed(e)
             }
             // A pool passed where a protocol's pool parameter is (03 ▸ Pool

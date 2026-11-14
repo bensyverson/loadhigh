@@ -46,7 +46,7 @@ impl<'a> Elab<'a, '_> {
     ) -> Option<Reported> {
         let old = self.decls.old(ty);
         let reference = matches!(old, Ty::Kind(_) | Ty::Protocol(_));
-        let named = matches!(value.kind, ExprKind::Name(_));
+        let named = self.named_alone(value);
         if origin.sugar == Some(ldh_ir::ast::Sugar::LetElse)
             || !old.is_known()
             || matches!(old, Ty::Unit)
@@ -55,10 +55,11 @@ impl<'a> Elab<'a, '_> {
         {
             return None;
         }
-        // An unwrapped name's origin is its whole clause, `let n`.
+        // An unwrapped name's origin is its whole clause, `let n`; any other
+        // value is named as written, with its parentheses.
         let s = match (unwrap, &value.kind) {
             (true, ExprKind::Name(n)) => *n,
-            _ => self.text(value.origin),
+            _ => self.text(self.parenthesized_origin(value.origin)),
         };
         let why = if number {
             "it is a number".to_owned()
@@ -98,13 +99,19 @@ impl<'a> Elab<'a, '_> {
     }
 
     /// D-NEVER-NONE at the first `none =>` arm of the `match` on `s`,
-    /// typed `ty`, a type with no none.
-    pub(super) fn none_arm_rule(&mut self, s: &Expr<'a>, ty: &Type, arms: &[Arm<'a>]) {
+    /// typed `ty`, a type with no none; a number literal where `number`.
+    pub(super) fn none_arm_rule(
+        &mut self,
+        s: &Expr<'a>,
+        ty: &Type,
+        number: bool,
+        arms: &[Arm<'a>],
+    ) {
         let old = self.decls.old(ty);
         let reference = matches!(old, Ty::Kind(_) | Ty::Protocol(_));
         if !old.is_known()
             || matches!(old, Ty::Optional(_) | Ty::Unit)
-            || (reference && matches!(s.kind, ExprKind::Name(_)))
+            || (reference && self.named_alone(s))
         {
             return;
         }
@@ -113,15 +120,22 @@ impl<'a> Elab<'a, '_> {
             .filter_map(|a| a.pattern.as_ref())
             .find(|p| matches!(p.kind, PatternKind::Keyword("none")));
         if let Some(p) = none {
-            let subject = self.text(s.origin);
-            self.never_none_at(
-                p.origin,
-                subject,
-                &value_why(&old),
-                &Form::NoneArm,
-                reference,
-            );
+            let subject = self.text(self.parenthesized_origin(s.origin));
+            let why = if number {
+                "it is a number".to_owned()
+            } else {
+                value_why(&old)
+            };
+            self.never_none_at(p.origin, subject, &why, &Form::NoneArm, reference);
         }
+    }
+
+    /// Whether `e` is a name written alone, with no parentheses around it:
+    /// what the flow walk judges (optional_never.rs reads a CST
+    /// `Expr::Name`); the Core drops a parenthesized name's parentheses
+    /// (review rv85 F1).
+    fn named_alone(&self, e: &Expr<'a>) -> bool {
+        matches!(e.kind, ExprKind::Name(_)) && self.parenthesized_origin(e.origin) == e.origin
     }
 
     /// D-NEVER-NONE at `at`, `s` being `why` never none, in `form`.

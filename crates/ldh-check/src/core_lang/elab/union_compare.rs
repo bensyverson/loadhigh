@@ -119,7 +119,11 @@ impl<'a> Elab<'a, '_> {
         };
         let d = self.union_equality_diag(at, subject, other, &u);
         self.report_moved(vec![d]);
-        Some(Val::unknown(at.whole, Reported::issued()))
+        // A comparison is a `bool` whatever failed inside it, as the walk
+        // typed it: `if let b = g == .Idle` is still D-NEVER-NONE (review
+        // rv85 F4).
+        let e = self.error_expr_of(at.whole, Type::BOOL, Reported::issued());
+        Some(Val::Typed(e))
     }
 
     /// The walk's D-UNION-EQUALITY at `at` comparing `subject`, the side
@@ -133,7 +137,9 @@ impl<'a> Elab<'a, '_> {
         u: &Type,
     ) -> Diagnostic {
         let name = self.decls.name(u);
-        let subject_text = self.text(subject.origin);
+        // As written, with its parentheses, which an `if` needs before `is`
+        // (review rv85 F5).
+        let subject_text = self.text(self.parenthesized_origin(subject.origin));
         let variant = self.variant_named(other, u);
         let is_test = format!("{subject_text} is .{}", variant.unwrap_or("Variant"));
         let test = if at.op == SOp::Ne {

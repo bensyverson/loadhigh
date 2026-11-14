@@ -3,7 +3,7 @@
 //! does not embed is opaque here, its members Unknown; a `use` of a path
 //! that is neither is D-UNKNOWN-NAME at the path.
 
-use ldh_syntax::ast::{Expr, Item, Name, Node, Place, PlaceSeg};
+use ldh_syntax::ast::{Expr, Name, Node, Place, PlaceSeg};
 
 use crate::check::Checker;
 use crate::program::Resolution;
@@ -13,13 +13,13 @@ use crate::ty::Ty;
 impl<'a> Checker<'a, '_> {
     /// `m.member` as a value, `m` the module reached by `base` (at `at`): a
     /// write-only register's read is D-REGISTER-WRITE-ONLY.
-    pub fn std_value(&mut self, module: &str, at: Node<'a>, member: Name<'a>) -> Ty {
-        self.std_member_ty(module, at, member)
+    pub fn std_value(&mut self, module: &str, member: Name<'a>) -> Ty {
+        self.std_member_ty(module, member)
     }
 
     /// `m.member`'s type, `m` the module reached by `base` (at `at`), read
     /// or written.
-    fn std_member_ty(&mut self, module: &str, at: Node<'a>, member: Name<'a>) -> Ty {
+    fn std_member_ty(&mut self, module: &str, member: Name<'a>) -> Ty {
         if self.syms.std_module(module).is_none() {
             return Ty::Unknown;
         }
@@ -28,11 +28,9 @@ impl<'a> Checker<'a, '_> {
             // A protocol's live conformers, as a program's protocol is
             // (expr.rs ▸ def_value; review rv52 F4).
             Some((q, Def::Protocol)) => Ty::Array(Box::new(Ty::Protocol(q.to_owned())), None),
-            Some(_) => Ty::Unknown,
-            None => {
-                self.unknown_std_member(module, at.range().0, member);
-                Ty::Unknown
-            }
+            // A member the module lacks is the elaborator's D-UNKNOWN-NAME
+            // (std_names.rs ▸ unknown_std_member).
+            Some(_) | None => Ty::Unknown,
         }
     }
 
@@ -59,9 +57,9 @@ impl<'a> Checker<'a, '_> {
         // A write-only register read is the elaborator's
         // D-REGISTER-WRITE-ONLY (owners.rs ▸ elaborator_only).
         let t = if write {
-            self.std_member_ty(module, at, *f)
+            self.std_member_ty(module, *f)
         } else {
-            self.std_value(module, at, *f)
+            self.std_value(module, *f)
         };
         self.walk_segments(t, &segs[1..], text, at.range().0, write)
     }
@@ -92,8 +90,8 @@ impl<'a> Checker<'a, '_> {
     }
 
     /// When a call's callee is `m.f` for an embedded std module `m`:
-    /// `Some(Some(m.f))`, its qualified name, or `Some(None)` after
-    /// D-UNKNOWN-NAME when the module has no `f`. None for any other callee.
+    /// `Some(Some(m.f))`, its qualified name, or `Some(None)` when the
+    /// module has no `f` (the elaborator's D-UNKNOWN-NAME). None for any other callee.
     #[inline(never)]
     pub fn std_callee(
         &mut self,
@@ -127,20 +125,13 @@ impl<'a> Checker<'a, '_> {
                 .insert(key, Resolution::Item(Def::Module));
         }
         match self.syms.std_member(base.text, member.text) {
-            Some((q, _)) => {
-                self.note_voice_call(q, base.token.start, member.token.end());
-                Some(Some(q))
-            }
-            None => {
-                self.unknown_std_member(base.text, base.token.start, member);
-                Some(None)
-            }
+            Some((q, _)) => Some(Some(q)),
+            None => Some(None),
         }
     }
 
     /// A callee `f` that `use std.m { f }` brought (imports.rs): typed as
-    /// `m.f` when its module is embedded and has it, and counted as `m.f`
-    /// toward D-VOICES-UNDECLARED (leaf `0QkMkq`); `Some(None)` after
+    /// `m.f` when its module is embedded and has it; `Some(None)` after
     /// D-AMBIGUOUS-NAME; None, an untyped call, otherwise.
     fn imported_callee(&mut self, name: Name<'a>) -> Option<Option<&'a str>> {
         if self.local(name.text).is_some()
@@ -159,52 +150,6 @@ impl<'a> Checker<'a, '_> {
             return Some(None);
         }
         let (q, _) = self.imported(name)?;
-        self.note_voice_call(q, name.token.start, name.token.end());
         Some(Some(q))
-    }
-
-    /// D-UNKNOWN-NAME for `module.member`, from `start` to the member's end.
-    pub(crate) fn unknown_std_member(&mut self, module: &str, start: usize, member: Name<'a>) {
-        let qualified = format!("{module}.{}", member.text);
-        let nearest = self.nearest(&qualified);
-        self.report_unknown(&qualified, &nearest, start, member.token.end());
-    }
-
-    /// `use P`: D-UNKNOWN-NAME when P is neither a module ldh-std embeds
-    /// nor one the design names that it does not embed yet.
-    pub fn use_path(&mut self, item: &Item<'a>) {
-        let Some(path) = item
-            .syntax()
-            .nodes()
-            .find(|n| n.kind == ldh_syntax::NodeKind::Path)
-        else {
-            return;
-        };
-        let source = item.source_text();
-        let words: Vec<&str> = path
-            .significant_tokens()
-            .filter(|t| t.kind == ldh_syntax::TokenKind::Ident)
-            .map(|t| t.text(source))
-            .collect();
-        let written = words.join(".");
-        if ldh_std::Module::from_path(&written).is_some() {
-            if let Some(reach) = words.last() {
-                self.selective_names(item, reach);
-            }
-            return;
-        }
-        if ldh_std::UNEMBEDDED.contains(&written.as_str()) {
-            return;
-        }
-        let (Some(first), Some(last)) = (path.first_token(), path.last_token()) else {
-            return;
-        };
-        let (start, end) = (first.start, last.end());
-        let known = ldh_std::Module::ALL
-            .iter()
-            .map(|m| m.path())
-            .chain(ldh_std::UNEMBEDDED);
-        let nearest = crate::nearest::closest(&written, known).join(", ");
-        self.report_unknown(&written, &nearest, start, end);
     }
 }

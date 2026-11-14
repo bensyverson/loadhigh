@@ -179,6 +179,9 @@ impl<'a> Elab<'a, '_> {
         // (review rv67a F9).
         let named =
             matches!(e.kind, TK::Name(_)) || matches!(e.kind, TK::Field { .. } if !chained(e));
+        if named {
+            self.note_passed(e, true);
+        }
         let at = if named {
             e.origin
         } else {

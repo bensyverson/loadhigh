@@ -12,9 +12,7 @@
 //! Forty-ninth round 25), and so is a `none =>` arm of a match on one: the
 //! elaborator's (elab/never_none.rs).
 
-use ldh_syntax::ast::{
-    Clause, Expr, GuardStmt, IfLetStmt, IfStmt, LetClause, Pattern, UnwrapClause,
-};
+use ldh_syntax::ast::{Clause, GuardStmt, IfLetStmt, IfStmt, LetClause, Pattern, UnwrapClause};
 
 use crate::check::{Checker, LocalKind};
 use crate::patterns::PatternAt;
@@ -28,23 +26,21 @@ impl<'a> Checker<'a, '_> {
     #[inline(never)]
     pub(crate) fn if_stmt(&mut self, i: IfStmt<'a>) {
         for b in i.if_branches() {
-            let guards = self.guarded.len();
             self.push();
             for c in b.clauses {
-                self.clause(c, true, "if let");
+                self.clause(c, "if let");
             }
             self.block(b.block);
             self.pop();
-            self.guarded.truncate(guards);
         }
     }
 
     /// One clause, in the current scope; `guards`: a test's `K.alive`
     /// guards what follows it; `decl` names a binding's declaration.
-    fn clause(&mut self, c: Clause<'a>, guards: bool, decl: &str) -> Option<(Pattern<'a>, Ty)> {
+    fn clause(&mut self, c: Clause<'a>, decl: &str) -> Option<(Pattern<'a>, Ty)> {
         match c {
             Clause::Test(e) => {
-                self.test_clause(e, guards);
+                self.condition(e);
                 None
             }
             Clause::Bind(l) => self.bind_clause(l, decl),
@@ -52,13 +48,6 @@ impl<'a> Checker<'a, '_> {
                 self.unwrap_clause(u, decl);
                 None
             }
-        }
-    }
-
-    fn test_clause(&mut self, e: Expr<'a>, guards: bool) {
-        self.condition(e);
-        if guards {
-            self.collect_guards(e);
         }
     }
 
@@ -162,7 +151,7 @@ impl<'a> Checker<'a, '_> {
         self.push();
         let bound: Vec<(Pattern<'a>, Ty)> = clauses
             .iter()
-            .filter_map(|c| self.clause(*c, false, "guard let"))
+            .filter_map(|c| self.clause(*c, "guard let"))
             .collect();
         self.pop();
         if let Some(b) = g.else_block() {
@@ -177,11 +166,6 @@ impl<'a> Checker<'a, '_> {
                 && self.local(name.text).is_some()
             {
                 self.note_unwrapped(name.text, "guard let");
-            }
-        }
-        for c in clauses {
-            if let Clause::Test(e) = c {
-                self.collect_guards(e);
             }
         }
     }
