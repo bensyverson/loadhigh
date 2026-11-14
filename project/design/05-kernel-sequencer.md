@@ -1402,7 +1402,7 @@ fn octave_of(note: u8) -> u8 {               // note 0 is C1
 
 | piece | cost | from |
 |---|---|---|
-| the sound step, the most it can do | ≈ 280 M, 37 register bytes | as before: pulse 5 + 4 bytes, wave 1 + 16 + 5, noise 4, mix 2; a tune is 2 bytes, 3 on pulse one and the wave, and a stop 2 (Revision 36) |
+| the sound step, the most it can do | ≈ 280 M, 38 register bytes | as before: pulse 5 + 4 bytes, wave 1 + 16 + 1 + 5, noise 4, mix 2; a tune is 2 bytes, 3 on pulse one and the wave, and a stop 2, 1 on the wave (Revision 36; Revision 41: said 37 bytes and wave 1 + 16 + 5, before [question 466](11-open-questions.md) (a) built the turn-on after the samples, and a stop 2 on every voice; review rv88a) |
 | `step` and four `perform`s, a step's first tick, four parts striking | ≈ 2,600 M | per part: the step's address, the scale walk in `tone`, the instrument, a `Tone`, the strike, about 650 M |
 | `step` and four `perform`s, a later tick, four tricks running | ≈ 1,800 M | `carry`, `tone` and `tune`, about 450 M a part; about 40 M for a part with none |
 | the music app's `claim`, the first change to an untouched pattern | ≈ 900 M, once | a 141-byte copy at about 6 M a byte |
