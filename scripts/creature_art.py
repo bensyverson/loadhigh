@@ -1,0 +1,375 @@
+"""The music app's creature sheets: write them from text grids, check them, show them.
+
+Usage:
+  python3 -I scripts/creature_art.py grids GRID_DIR ART_DIR
+  python3 -I scripts/creature_art.py check ART_DIR
+  python3 -I scripts/creature_art.py sheet ART_DIR OUT_PNG [SCALE]
+
+Each creature NAME has four sheets in ART_DIR, each a row of frames:
+  NAME.png          32 x 32 frames: rest, sing, change (the mouth half open)
+  NAME-hats.png     its family's hats as a part (04 §7 ▸ Sprite parts), in HATS order
+  NAME-tricks.png   the five tricks as a part, in TRICKS order (`plain` draws nothing)
+  NAME-chooser.png  one 16 x 16 frame, the chooser's picture
+A part's frame is drawn over every pose: a pixel it paints replaces the
+creature's, and a clear pixel leaves it.
+
+`grids` turns drafts into sheets: GRID_DIR holds NAME-POSE.txt,
+NAME-hat-KIND.txt, NAME-trick-KIND.txt and NAME-chooser.txt, square grids of
+'.' (clear) and '0' to '3' (a shade, white to black). The drafts are scratch:
+the PNGs are the source of truth once written, since Ben touches them up.
+
+Shade 0 is written transparent (alpha 0) wherever it falls, outside the
+creature or in its white fur: a Game Boy sprite has three shades and
+transparent, and the band view's ground behind a creature is white, so white
+is drawn by the ground (music-app interface ▸ The lighter ground; gbcli help
+images ▸ dmg_palette). So a part cannot paint white over the creature. Shades
+1 to 3 are the DMG grays gbcli knows (#aaaaaa, #555555, #000000), so it reads
+them as exactly those shades.
+
+`check` fails unless every PNG in ART_DIR is a row of whole frames of its
+kind's size holding only those four pixel values, and every creature with
+sheets has all four with the right frame counts. It prints each sheet's
+distinct non-blank 8 x 8 tiles (no flips) and, per creature, the tile versions
+the build would store for its poses with its hats and tricks (09 ▸ Sprite
+parts: one version of each tile for each combination of the variants of the
+parts that draw in it, `plain` counted as a trick variant).
+
+`sheet` draws a contact sheet to review: a row per creature, its poses, then
+each hat and trick drawn over the rest pose, then the chooser picture.
+"""
+
+import os
+import struct
+import sys
+import zlib
+
+FRAME = 32
+CHOOSER = 16
+POSES = ["rest", "sing", "change"]
+FAMILIES = {
+    "pulse": ["froggy", "big-miss-amelia", "sophia", "breadcat", "huggy", "zoey"],
+    "wave": ["floppy", "cinnamon", "snowy", "sunny", "beijo"],
+    "noise": ["stripey", "chocolate", "jizo", "ketchup"],
+}
+ROSTER = [n for names in FAMILIES.values() for n in names]
+FAMILY_OF = {n: f for f, names in FAMILIES.items() for n in names}
+# The orders std.sequencer's sprites declare them in (05 ▸ the program's sprites).
+HATS = {
+    "pulse": ["eighth", "quarter", "half"],
+    "wave": ["triangle", "saw", "round", "square"],
+    "noise": ["hiss", "buzz"],
+}
+TRICKS = ["shades", "phones", "bowtie", "feather", "patch"]
+CLEAR = (255, 255, 255, 0)
+SHADES = {0: CLEAR, 1: (170, 170, 170, 255), 2: (85, 85, 85, 255), 3: (0, 0, 0, 255)}
+ALLOWED = set(SHADES.values())
+SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def _chunk(kind, data):
+    body = kind + data
+    return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+
+def write_png(path, width, height, pixels):
+    """Writes an 8-bit RGBA PNG; `pixels` is a flat row-major list of (r, g, b, a)."""
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)
+        for x in range(width):
+            rows.extend(pixels[y * width + x])
+    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    with open(path, "wb") as f:
+        f.write(SIGNATURE)
+        f.write(_chunk(b"IHDR", header))
+        f.write(_chunk(b"IDAT", zlib.compress(bytes(rows), 9)))
+        f.write(_chunk(b"IEND", b""))
+
+
+def _paeth(a, b, c):
+    p = a + b - c
+    pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+    if pa <= pb and pa <= pc:
+        return a
+    return b if pb <= pc else c
+
+
+def read_png(path):
+    """Reads a non-interlaced 8-bit RGBA, RGB, gray or gray-alpha PNG, or an
+    indexed one of any depth: what a pixel editor saves. Returns (w, h, pixels)."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if data[:8] != SIGNATURE:
+        raise ValueError(f"{path}: not a PNG")
+    pos, idat, palette, trns, header = 8, b"", None, None, None
+    while pos < len(data):
+        (length,) = struct.unpack(">I", data[pos : pos + 4])
+        kind = data[pos + 4 : pos + 8]
+        body = data[pos + 8 : pos + 8 + length]
+        pos += 12 + length
+        if kind == b"IHDR":
+            header = struct.unpack(">IIBBBBB", body)
+        elif kind == b"PLTE":
+            palette = [tuple(body[i : i + 3]) for i in range(0, len(body), 3)]
+        elif kind == b"tRNS":
+            trns = body
+        elif kind == b"IDAT":
+            idat += body
+    width, height, depth, ctype, _, _, interlace = header
+    if interlace != 0 or (depth != 8 and not (ctype == 3 and depth in (1, 2, 4))):
+        raise ValueError(f"{path}: unsupported PNG (depth {depth}, type {ctype})")
+    channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[ctype]
+    stride = (width * channels * depth + 7) // 8
+    step = max(1, channels * depth // 8)
+    raw = zlib.decompress(idat)
+    prev = bytearray(stride)
+    pixels = []
+    for y in range(height):
+        base = y * (stride + 1)
+        ftype = raw[base]
+        line = bytearray(raw[base + 1 : base + 1 + stride])
+        for i in range(stride):
+            a = line[i - step] if i >= step else 0
+            b = prev[i]
+            c = prev[i - step] if i >= step else 0
+            if ftype == 1:
+                line[i] = (line[i] + a) & 255
+            elif ftype == 2:
+                line[i] = (line[i] + b) & 255
+            elif ftype == 3:
+                line[i] = (line[i] + ((a + b) >> 1)) & 255
+            elif ftype == 4:
+                line[i] = (line[i] + _paeth(a, b, c)) & 255
+        prev = line
+        for x in range(width):
+            if depth < 8:
+                shift = 8 - depth - (x * depth) % 8
+                p = [(line[x * depth // 8] >> shift) & ((1 << depth) - 1)]
+            else:
+                p = line[x * channels : (x + 1) * channels]
+            if ctype == 0:
+                pixels.append((p[0], p[0], p[0], 255))
+            elif ctype == 2:
+                pixels.append((p[0], p[1], p[2], 255))
+            elif ctype == 3:
+                r, g, b = palette[p[0]]
+                alpha = trns[p[0]] if trns and p[0] < len(trns) else 255
+                pixels.append((r, g, b, alpha))
+            elif ctype == 4:
+                pixels.append((p[0], p[0], p[0], p[1]))
+            else:
+                pixels.append(tuple(p))
+    return width, height, pixels
+
+
+def shade_of(pixel):
+    """The shade a checked pixel stands for (any alpha-0 pixel is shade 0)."""
+    if pixel[3] == 0:
+        return 0
+    for shade, value in SHADES.items():
+        if value == pixel:
+            return shade
+    raise ValueError(f"pixel {pixel} is not one of the four shades")
+
+
+def read_grid(path):
+    with open(path) as f:
+        rows = [line.rstrip("\n") for line in f if line.strip()]
+    size = len(rows)
+    if size not in (FRAME, CHOOSER) or any(len(r) != size for r in rows):
+        raise ValueError(f"{path}: not a square grid of {FRAME} or {CHOOSER}")
+    bad = {ch for r in rows for ch in r} - set(".0123")
+    if bad:
+        raise ValueError(f"{path}: characters {sorted(bad)} are not '.' or 0-3")
+    return [[0 if ch == "." else int(ch) for ch in r] for r in rows]
+
+
+def write_frames(path, frames):
+    size = len(frames[0])
+    width = size * len(frames)
+    pixels = [SHADES[frames[x // size][y][x % size]] for y in range(size) for x in range(width)]
+    write_png(path, width, size, pixels)
+
+
+def layouts(name):
+    """Each of a creature's sheets: (file, frame size, the grid stems in order)."""
+    family = FAMILY_OF[name]
+    return [
+        (f"{name}.png", FRAME, [f"{name}-{p}" for p in POSES]),
+        (f"{name}-hats.png", FRAME, [f"{name}-hat-{h}" for h in HATS[family]]),
+        (f"{name}-tricks.png", FRAME, [f"{name}-trick-{t}" for t in TRICKS]),
+        (f"{name}-chooser.png", CHOOSER, [f"{name}-chooser"]),
+    ]
+
+
+def cmd_grids(grid_dir, art_dir):
+    have = {os.path.splitext(e)[0] for e in os.listdir(grid_dir) if e.endswith(".txt")}
+    os.makedirs(art_dir, exist_ok=True)
+    for name in ROSTER:
+        for file, _, stems in layouts(name):
+            present = [s for s in stems if s in have]
+            if not present:
+                continue
+            if present != stems[: len(present)]:
+                raise ValueError(f"{file}: drafts {present} leave a gap in {stems}")
+            write_frames(os.path.join(art_dir, file), [read_grid(os.path.join(grid_dir, s + ".txt")) for s in present])
+            print(f"{file}  {len(present)} frames")
+
+
+def frames_of(width, height, pixels):
+    """A sheet's frames as grids of shades."""
+    return [
+        [[shade_of(pixels[y * width + f * height + x]) for x in range(height)] for y in range(height)]
+        for f in range(width // height)
+    ]
+
+
+def tiles(grid):
+    """A grid's 8 x 8 tiles in reading order, as shade tuples."""
+    size = len(grid)
+    return [
+        tuple(grid[ty + y][tx + x] for y in range(8) for x in range(8))
+        for ty in range(0, size, 8)
+        for tx in range(0, size, 8)
+    ]
+
+
+def versions(poses, hats, tricks):
+    """The tile versions stored for a creature's poses under its hat and trick parts."""
+    hat_draws = [any(any(t) for t in group) for group in zip(*[tiles(h) for h in hats])] if hats else None
+    trick_draws = [any(any(t) for t in group) for group in zip(*[tiles(t) for t in tricks])] if tricks else None
+    total = 0
+    for pose in poses:
+        for i, tile in enumerate(tiles(pose)):
+            hat, trick = bool(hat_draws and hat_draws[i]), bool(trick_draws and trick_draws[i])
+            if any(tile) or hat or trick:
+                total += (len(hats) if hat else 1) * (len(tricks) + 1 if trick else 1)
+    return total
+
+
+def cmd_check(art_dir):
+    failures = 0
+    files = {e for e in os.listdir(art_dir) if e.endswith(".png")}
+    known = set()
+    for name in ROSTER:
+        sheets = {}
+        for file, size, stems in layouts(name):
+            known.add(file)
+            if file not in files:
+                continue
+            width, height, pixels = read_png(os.path.join(art_dir, file))
+            problems = []
+            if height != size or width % size:
+                problems.append(f"size {width} x {height} is not a row of {size} x {size} frames")
+            elif width // size != len(stems):
+                problems.append(f"{width // size} frames, not {len(stems)}")
+            strays = {p for p in pixels if p not in ALLOWED and p[3] != 0}
+            if strays:
+                problems.append(f"{len(strays)} colors outside the four shades, e.g. {sorted(strays)[0]}")
+            if problems:
+                failures += 1
+                print(f"FAIL {file}: {'; '.join(problems)}")
+                continue
+            sheets[file] = frames_of(width, height, pixels)
+            distinct = {t for f in sheets[file] for t in tiles(f) if any(t)}
+            print(f"ok   {file}: {width // size} frames, {len(distinct)} distinct tiles")
+        if not sheets:
+            continue
+        missing = [file for file, _, _ in layouts(name) if file not in sheets]
+        if missing:
+            failures += 1
+            print(f"FAIL {name}: no good {', '.join(missing)}")
+            continue
+        poses = sheets[f"{name}.png"]
+        stored = versions(poses, sheets[f"{name}-hats.png"], sheets[f"{name}-tricks.png"])
+        plain = len({t for f in poses for t in tiles(f) if any(t)})
+        print(f"     {name}: poses {plain} distinct tiles; with hats and tricks {stored} tile versions")
+    for file in sorted(files - known):
+        failures += 1
+        print(f"FAIL {file}: not a sheet of any creature in the roster")
+    if failures:
+        print(f"{failures} failures")
+        return 1
+    return 0
+
+# A 3 x 5 face for the contact sheet's captions, capitals, digits and '-'.
+GLYPHS = {
+    "A": "010101111101101", "B": "110101110101110", "C": "011100100100011",
+    "D": "110101101101110", "E": "111100110100111", "F": "111100110100100",
+    "G": "011100101101011", "H": "101101111101101", "I": "111010010010111",
+    "J": "001001001101010", "K": "101101110101101", "L": "100100100100111",
+    "M": "101111111101101", "N": "110101101101101", "O": "010101101101010",
+    "P": "110101110100100", "Q": "010101101110011", "R": "110101110101101",
+    "S": "011100010001110", "T": "111010010010010", "U": "101101101101111",
+    "V": "101101101101010", "W": "101101111111101", "X": "101101010101101",
+    "Y": "101101010010010", "Z": "111001010100111", "-": "000000111000000",
+    " ": "000000000000000",
+}
+
+
+def cmd_sheet(art_dir, out_png, scale=3):
+    rows = []
+    for name in ROSTER:
+        path = os.path.join(art_dir, f"{name}.png")
+        if not os.path.exists(path):
+            continue
+        poses = frames_of(*read_png(path))
+        cells = list(poses)
+        for part in ("hats", "tricks"):
+            path = os.path.join(art_dir, f"{name}-{part}.png")
+            if os.path.exists(path):
+                for frame in frames_of(*read_png(path)):
+                    cells.append([[p or r for p, r in zip(prow, rrow)] for prow, rrow in zip(frame, poses[0])])
+        path = os.path.join(art_dir, f"{name}-chooser.png")
+        if os.path.exists(path):
+            cells.append(frames_of(*read_png(path))[0])
+        rows.append((name, cells))
+    gap, caption = 6, 16
+    cell = FRAME * scale + gap
+    columns = max(len(cells) for _, cells in rows)
+    width = gap + columns * cell
+    height = gap + len(rows) * (FRAME * scale + caption + gap)
+    canvas = [(255, 255, 255, 255)] * (width * height)
+
+    def dot(x, y, color):
+        if 0 <= x < width and 0 <= y < height:
+            canvas[y * width + x] = color
+
+    for r, (name, cells) in enumerate(rows):
+        y0 = gap + r * (FRAME * scale + caption + gap)
+        for i, grid in enumerate(cells):
+            x0 = gap + i * cell
+            for y, line in enumerate(grid):
+                for x, shade in enumerate(line):
+                    color = (255, 255, 255, 255) if shade == 0 else SHADES[shade]
+                    for sy in range(scale):
+                        for sx in range(scale):
+                            dot(x0 + x * scale + sx, y0 + y * scale + sy, color)
+            for x in range(FRAME * scale):  # a hairline under each cell marks its edge
+                dot(x0 + x, y0 + FRAME * scale, (220, 220, 220, 255))
+        ty = y0 + FRAME * scale + 4
+        for c, ch in enumerate(name.upper()):
+            for b, bit in enumerate(GLYPHS.get(ch, GLYPHS[" "])):
+                if bit == "1":
+                    for sy in range(2):
+                        for sx in range(2):
+                            dot(gap + c * 8 + (b % 3) * 2 + sx, ty + (b // 3) * 2 + sy, (0, 0, 0, 255))
+    write_png(out_png, width, height, canvas)
+    print(f"wrote {out_png} ({width} x {height})")
+
+
+def main(argv):
+    if len(argv) == 3 and argv[0] == "grids":
+        cmd_grids(argv[1], argv[2])
+        return 0
+    if len(argv) == 2 and argv[0] == "check":
+        return cmd_check(argv[1])
+    if len(argv) in (3, 4) and argv[0] == "sheet":
+        cmd_sheet(argv[1], argv[2], int(argv[3]) if len(argv) == 4 else 3)
+        return 0
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

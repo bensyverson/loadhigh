@@ -1,0 +1,25 @@
+# The music app's creatures
+
+Four PNG sheets for each creature of the music app's band (the roster is [the interface doc](../../../project/2026-11-10-music-app-interface.md) ▸ Flair, the tricks and the band, item 5), named in lowercase (`froggy`, `big-miss-amelia`, …). An agent drew the first pass from Ben's photos and the doc's descriptions; Ben touches them up by hand in a pixel editor, and these PNGs are the source of truth from then on.
+
+| file | frames, left to right |
+|---|---|
+| `NAME.png` | 32 × 32: rest, sing (mouth open), change (mouth half open, between notes) |
+| `NAME-hats.png` | 32 × 32: the family's hats, drawn for this creature: pulse `eighth`, `quarter`, `half` (the crown's width is that share of the 16-pixel brim); wave `triangle`, `saw`, `round`, `square`; noise `hiss` (tall), `buzz` (short) |
+| `NAME-tricks.png` | 32 × 32: `shades` (arp), `phones` (echo), `bowtie` (swing), `feather` (bend), `patch` (sync); `plain` draws nothing, so it has no frame |
+| `NAME-chooser.png` | one 16 × 16 picture for the chooser |
+
+The orders are the ones `std.sequencer`'s sprites declare their parts in ([05](../../../project/design/05-kernel-sequencer.md)). Hats and tricks are **parts** ([04 §7 ▸ Sprite parts](../../../project/design/04-semantics.md)): each frame is drawn over every pose, a pixel it paints replacing the creature's and a clear pixel leaving it, so only the mouth may change between poses, and a part draws only in shades 1 to 3. Each creature keeps at least two clear pixels inside its cell on every side (rulings ▸ Thirty-sixth round 20), parts included.
+
+**Shades.** A Game Boy sprite draws three shades and transparent (`gbcli help images` ▸ `dmg_palette`), so the sheets use exactly four pixel values:
+
+| shade | pixel | means |
+|---|---|---|
+| 0 | transparent (alpha 0) | white: outside the creature *and* its white fur, eyes and patches, which the white ground behind it shows through |
+| 1 | `#aaaaaa` | light gray |
+| 2 | `#555555` | dark gray |
+| 3 | `#000000` | black |
+
+gbcli knows these three grays as the DMG's, so it reads each as exactly its shade. Paint white as transparent, never as opaque `#ffffff`: a fourth opaque shade is more than a sprite has. A transparent pixel of any color counts as shade 0. Because white is the ground showing through, a creature drawn over anything but a white ground shows that ground in its white parts.
+
+**Checking.** `python3 -I scripts/creature_art.py check examples/music/art` fails on a sheet with the wrong size or frame count or any other pixel value, and prints each sheet's distinct 8 × 8 tiles and each creature's tile versions under its parts; `python3 -I scripts/creature_art.py sheet examples/music/art OUT.png` draws a contact sheet of every pose, every part over the rest pose, and the chooser picture.
