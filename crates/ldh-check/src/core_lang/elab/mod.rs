@@ -363,6 +363,10 @@ pub(crate) struct Elab<'a, 's> {
     /// it last asked in (early_exit.rs ▸ ExitIndex; unchecked.rs ▸
     /// with_exit_index).
     pub exit_index: std::cell::RefCell<Option<(usize, crate::early_exit::ExitIndex<'a>)>>,
+    /// Each file's CST nodes by (start, end, kind), built on the first
+    /// lookup (moved_checks.rs ▸ cst_node): descending from the root
+    /// scanned every item, and every statement of a body, per lookup.
+    pub cst_index: std::cell::RefCell<Vec<Option<moved_checks::CstIndex<'a>>>>,
     /// How many Error nodes the loud pass put in the tree (part 12 ▸ The
     /// typed AST, Revision 65): a program with any is refused.
     pub errors: u32,
@@ -399,6 +403,7 @@ impl<'a, 's> Elab<'a, 's> {
             killable: HashSet::new(),
             taken: Default::default(),
             exit_index: Default::default(),
+            cst_index: Default::default(),
             errors: 0,
             out: Output::default(),
         }

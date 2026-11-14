@@ -9,24 +9,15 @@ use ldh_syntax::ast::Node;
 
 use super::Elab;
 
+/// A file's CST nodes by (start, end, kind); the outermost node wins
+/// where nested ones share all three, as a descent from the root found.
+pub(crate) type CstIndex<'a> = std::collections::HashMap<(usize, usize, u16), Node<'a>>;
+
 impl<'a> Elab<'a, '_> {
-    /// The CST node `origin` links: found by descending from its file's
-    /// root through the nodes whose range holds it, so the cost is the
-    /// node's depth times its ancestors' widths. None for a hidden node.
+    /// The CST node `origin` links. None for a hidden node.
     pub(super) fn cst_node(&self, origin: Origin) -> Option<Node<'a>> {
         let key = origin.cst_key()?;
-        let parse = self.files.get(key.file)?;
-        let mut node = Node::new(parse.root(), parse.source());
-        loop {
-            let (start, end) = node.range();
-            if (start, end) == (key.start, key.end) && node.kind() as u16 == key.kind.0 {
-                return Some(node);
-            }
-            node = node.children().find(|c| {
-                let (s, e) = c.range();
-                s <= key.start && key.end <= e
-            })?;
-        }
+        self.indexed_node(key.file, key.start, key.end, key.kind.0)
     }
 
     /// The CST node of `kind` spanning exactly `origin`'s span, hidden or
@@ -36,18 +27,30 @@ impl<'a> Elab<'a, '_> {
         origin: Origin,
         kind: ldh_syntax::NodeKind,
     ) -> Option<Node<'a>> {
-        let parse = self.files.get(origin.file.0 as usize)?;
         let (start, end) = (origin.span.start as usize, origin.span.end as usize);
-        let mut node = Node::new(parse.root(), parse.source());
-        loop {
-            if node.range() == (start, end) && node.kind() == kind {
-                return Some(node);
-            }
-            node = node.children().find(|c| {
-                let (s, e) = c.range();
-                s <= start && end <= e
-            })?;
+        self.indexed_node(origin.file.0 as usize, start, end, kind as u16)
+    }
+
+    /// The node at (start, end, kind) in `file`, through the file's index,
+    /// built in one walk of its tree on the first lookup.
+    fn indexed_node(&self, file: usize, start: usize, end: usize, kind: u16) -> Option<Node<'a>> {
+        let parse = self.files.get(file)?;
+        let mut cache = self.cst_index.borrow_mut();
+        if cache.len() <= file {
+            cache.resize_with(file + 1, || None);
         }
+        let index = cache[file].get_or_insert_with(|| {
+            let mut index = CstIndex::new();
+            let mut stack = vec![Node::new(parse.root(), parse.source())];
+            while let Some(node) = stack.pop() {
+                let (s, e) = node.range();
+                index.entry((s, e, node.kind() as u16)).or_insert(node);
+                let children: Vec<Node<'a>> = node.children().collect();
+                stack.extend(children.into_iter().rev());
+            }
+            index
+        });
+        index.get(&(start, end, kind)).copied()
     }
 
     /// Reports `diags`, each naming the item, as checks the walk no longer
