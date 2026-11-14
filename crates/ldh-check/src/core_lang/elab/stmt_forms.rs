@@ -94,13 +94,30 @@ impl<'a> Elab<'a, '_> {
                     | Res::Item(Def::Var | Def::Const | Def::Asset(_) | Def::Imported)
             )
         );
-        if !value {
+        let want = Type::Asset(kind);
+        let place = if kind == AssetKind::Sfx {
+            "play"
+        } else {
+            "music"
+        };
+        let wanted = self.decls.name(&want);
+        let remedy = format!("write a value of {wanted}, or change the declaration");
+        let wording = (wanted.as_str(), place, remedy.as_str());
+        let got = if value {
+            match self.name(name.text, origin) {
+                Val::Typed(e) if e.ty == want => return Ok(e),
+                Val::Unknown { why, .. } => return Err(why),
+                Val::Typed(e) => Some(e.ty),
+                _ => return Err(self.elsewhere(at, what)),
+            }
+        } else if self.names.by_origin.contains_key(&origin) {
+            None
+        } else {
             return Err(self.elsewhere(at, what));
-        }
-        match self.name(name.text, origin) {
-            Val::Typed(e) if e.ty == Type::Asset(kind) => Ok(e),
-            Val::Unknown { why, .. } => Err(why),
-            _ => Err(self.elsewhere(at, what)),
+        };
+        match self.wrong_kind_rule((origin, name.text), got.as_ref(), wording) {
+            Some(why) => Err(why),
+            None => Err(self.elsewhere(at, what)),
         }
     }
 

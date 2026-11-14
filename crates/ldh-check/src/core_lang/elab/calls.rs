@@ -400,6 +400,10 @@ impl<'a> Elab<'a, '_> {
             let at = super::members::ident_origin(c.origin, v.span);
             return self.no_member(t, &tname, v, at);
         };
+        if self.payload_call_rules(c.origin, t, v.text) {
+            self.drop_args(c);
+            return Val::Typed(self.error_expr_of(c.origin, t.clone(), Reported::issued()));
+        }
         let callee = format!("{tname}.{}", v.text);
         let mut slots: Vec<Option<&Arg<'a>>> = fields.iter().map(|_| None).collect();
         for (i, a) in c.args.iter().enumerate() {

@@ -169,7 +169,11 @@ impl<'a> Elab<'a, '_> {
             if inside(e, src) {
                 if targets {
                     let v = self.synth(e);
-                    target = Some(self.typed(v));
+                    let list = self.typed(v);
+                    if let Ok(list) = &list {
+                        self.targets_shape(list);
+                    }
+                    target = Some(list);
                 } else {
                     items.push(self.shown(e, "menu"));
                 }

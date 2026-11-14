@@ -6,10 +6,9 @@
 //! parameter without a default left unbound, D-ARG-COUNT; the binding
 //! rule's own errors are arg_binding.rs's.
 
-use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{Arg, Node};
 
-use crate::arg_binding::{first_misplaced, param_for};
+use crate::arg_binding::param_for;
 use crate::builtins;
 use crate::check::Checker;
 use crate::program::Resolution;
@@ -90,9 +89,6 @@ impl<'a> Checker<'a, '_> {
         params: Option<&[FieldSig<'a>]>,
         args: &[Arg<'a>],
     ) -> Vec<Ty> {
-        if let Some(ps) = params {
-            self.arg_binding(callee, ps, args);
-        }
         let mut out = Vec::with_capacity(args.len());
         for (i, a) in args.iter().enumerate() {
             if let Some(ps) = params {
@@ -244,46 +240,9 @@ impl<'a> Checker<'a, '_> {
         params: &[FieldSig<'a>],
         args: &[Arg<'a>],
     ) {
-        let (start, end) = node.range();
-        if args.len() > params.len() {
-            let n = params.len();
-            let takes = format!("{n} argument{}", if n == 1 { "" } else { "s" });
-            let passes = args.len().to_string();
-            self.report(
-                Code::ArgCount,
-                start,
-                end,
-                &[("callee", callee), ("takes", &takes), ("passes", &passes)],
-            );
+        let Some(d) = crate::payload_rules::count(self.parse, node, callee, params, args) else {
             return;
-        }
-        if first_misplaced(args).is_some() {
-            return;
-        }
-        let bound: Vec<&str> = args
-            .iter()
-            .enumerate()
-            .filter_map(|(i, _)| param_for(params, args, i).map(|(_, p)| p.name))
-            .collect();
-        let missing: Vec<String> = params
-            .iter()
-            .filter(|p| !p.defaulted && !bound.contains(&p.name))
-            .map(|p| match p.ty {
-                // A built-in parameter whose type the call decides
-                // (`settile`'s tile) or the design does not state.
-                Ty::Unknown => p.name.to_owned(),
-                _ => format!("{}: {}", p.name, p.ty),
-            })
-            .collect();
-        if missing.is_empty() {
-            return;
-        }
-        let d = Diagnostic::from_catalog_also(
-            Code::ArgCount,
-            self.parse.span(start, end),
-            &[("callee", callee), ("params", &missing.join(", "))],
-        )
-        .expect("08's second wording for D-ARG-COUNT");
+        };
         let d = if self.label.is_empty() {
             d
         } else {

@@ -2,14 +2,14 @@
 //! `1RMWGH`): an unsigned integer. A count of another type is
 //! D-TYPE-MISMATCH (a signed one could be negative, which no tick count
 //! is), and a negative constant or one past `u32` D-LITERAL-RANGE; a
-//! constant 0, written or a top-level `let` folded to it, D-WAIT-ZERO
-//! (review rv28 F4; the effects pass judged only the written `wait 0`).
+//! constant 0 is D-WAIT-ZERO (review rv28 F4). Each is the elaborator's
+//! (elab/stmt_leaves.rs ▸ wait_stmt, elab/moved_forms.rs ▸ wait_zero_rule);
+//! the walk only types the count's parts.
 
-use ldh_diag::{Code, Diagnostic};
+use ldh_diag::Diagnostic;
 use ldh_syntax::ast::{Expr, Node};
 
 use crate::check::Checker;
-use crate::ty::Ty;
 
 /// D-LITERAL-RANGE's remedy for a count of ticks past `u32`, in `wait`
 /// and in a handler's `every` (every_zero.rs).
@@ -18,32 +18,9 @@ pub(crate) fn count_past_u32(d: Diagnostic) -> Diagnostic {
 }
 
 impl<'a> Checker<'a, '_> {
-    /// D-WAIT-ZERO at wait statement `n` whose count `e`, typed `t`, is a
-    /// constant 0 (`wait 0`, `wait (0)`, or a top-level `let` the checker
-    /// folds to 0: const_values.rs). Whether it reported.
-    fn waits_zero(&mut self, n: Node<'a>, e: Expr<'a>, t: &Ty) -> bool {
-        let zero = match t.numeric() {
-            Ty::IntLit(v) => *v == 0,
-            _ => self.const_value(e) == Some(0),
-        };
-        if !zero {
-            return false;
-        }
-        let text = e.syntax().text().trim();
-        let d = self.diagnostic(Code::WaitZero, n.range().0, n.range().1, &[]);
-        let d = if text == "0" {
-            d
-        } else {
-            d.with_remedy(format!("delete it, or yield: {text} is 0"))
-        };
-        self.out.diags.push(d);
-        true
-    }
-
-    /// Checks wait statement `n`: its count when it is `wait N` (whether
-    /// it waits zero ticks; the count's type is the elaborator's), its
-    /// parts as any statement's otherwise (`wait until c`, `wait press b`).
-    /// Out of line, so `other`'s frame stays small (tests/depth.rs).
+    /// Checks wait statement `n`: its count's parts when it is `wait N`,
+    /// its parts as any statement's otherwise (`wait until c`, `wait press
+    /// b`). Out of line, so `other`'s frame stays small (tests/depth.rs).
     #[inline(never)]
     pub(crate) fn wait_stmt(&mut self, n: Node<'a>) {
         let counted = !n
@@ -59,7 +36,6 @@ impl<'a> Checker<'a, '_> {
             }
             return;
         };
-        let t = self.expr(e);
-        self.waits_zero(n, e, &t);
+        self.expr(e);
     }
 }

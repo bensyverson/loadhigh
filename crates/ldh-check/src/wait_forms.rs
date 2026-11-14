@@ -5,7 +5,6 @@
 //! `menu targets arr` needs an array of records with `name: text` and
 //! `hp: u8` (D-TARGETS-SHAPE).
 
-use ldh_diag::Code;
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Expr, Node};
 
@@ -74,37 +73,30 @@ impl<'a> Checker<'a, '_> {
                 self.shown_text(e);
                 continue;
             }
-            let list = self.expr(e);
-            self.targets_shape(&list, e);
+            self.expr(e);
         }
     }
+}
 
-    /// D-TARGETS-SHAPE for each field `menu targets` reads that the
-    /// records of `list`, the expression `e`, lack. A list that is not an
-    /// array of records is not judged here.
-    fn targets_shape(&mut self, list: &Ty, e: Expr<'a>) {
-        let Ty::Array(elem, _) = list else { return };
-        let Ty::Record(record) = &**elem else { return };
-        let Some(fields) = self.syms.records.get(record.as_str()) else {
-            return;
-        };
-        let missing: Vec<(&str, String)> = TARGET_FIELDS
-            .iter()
-            .filter(|(name, ty)| !fields.iter().any(|f| f.name == *name && f.ty == *ty))
-            .map(|(name, ty)| (*name, ty.to_string()))
-            .collect();
-        let text = e.syntax().text();
-        for (field, ty) in missing {
-            self.report_at(
-                Code::TargetsShape,
-                e.syntax(),
-                &[
-                    ("list", text),
-                    ("record", record),
-                    ("field", field),
-                    ("ty", &ty),
-                ],
-            );
-        }
-    }
+/// Each field `menu targets` reads that the records of `list` lack, with
+/// its type, and the record's name (D-TARGETS-SHAPE, reported by the
+/// elaborator: elab/moved_forms.rs). A list that is not an array of
+/// records is not judged.
+pub(crate) fn missing_target_fields<'r>(
+    list: &'r Ty,
+    syms: &crate::symbols::Symbols<'_>,
+) -> Option<(&'r str, Vec<(&'static str, String)>)> {
+    let Ty::Array(elem, _) = list else {
+        return None;
+    };
+    let Ty::Record(record) = &**elem else {
+        return None;
+    };
+    let fields = syms.records.get(record.as_str())?;
+    let missing = TARGET_FIELDS
+        .iter()
+        .filter(|(name, ty)| !fields.iter().any(|f| f.name == *name && f.ty == *ty))
+        .map(|(name, ty)| (*name, ty.to_string()))
+        .collect();
+    Some((record, missing))
 }

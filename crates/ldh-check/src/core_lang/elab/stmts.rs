@@ -84,7 +84,9 @@ impl<'a> Elab<'a, '_> {
                 blocks,
                 finally,
             } => self.boxed_race(*par, blocks, finally.as_ref()),
-            StmtKind::Spawn { spawn, else_block } => self.boxed_spawn(spawn, else_block.as_ref()),
+            StmtKind::Spawn { spawn, else_block } => {
+                self.boxed_spawn(at, spawn, else_block.as_ref())
+            }
             StmtKind::Suspend { names, body } => self.boxed_suspend(names, body),
             StmtKind::AllowTear(b) => self.boxed_allow(b),
             StmtKind::Form {
@@ -119,7 +121,7 @@ impl<'a> Elab<'a, '_> {
             StmtKind::Break => Ok(SK::Break),
             StmtKind::Continue => Ok(SK::Continue),
             StmtKind::Return(e) => self.return_stmt(at, e.as_ref()),
-            StmtKind::Wait(w) => self.wait_stmt(w),
+            StmtKind::Wait(w) => self.wait_stmt(at, w),
             StmtKind::Yield => Ok(SK::Wait(IrWait::Yield)),
             StmtKind::Await(w) => self.await_wait(w).map(SK::Await),
             StmtKind::Emit { event, args } => self.emit_stmt(at, *event, args),
@@ -162,10 +164,11 @@ impl<'a> Elab<'a, '_> {
     #[inline(never)]
     fn boxed_spawn(
         &mut self,
+        at: ldh_ir::ast::Origin,
         s: &super::super::tree::Spawn<'a>,
         e: Option<&Block<'a>>,
     ) -> Result<Box<SK>, Reported> {
-        self.spawn_stmt(s, e).map(Box::new)
+        self.spawn_stmt(at, s, e).map(Box::new)
     }
 
     #[inline(never)]

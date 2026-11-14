@@ -119,6 +119,11 @@ pub(crate) enum Callee<'a> {
 }
 
 impl Callee<'_> {
+    /// Whether this is a variant's implicit `.V`, as in `.V(…)`.
+    pub fn is_variant(&self) -> bool {
+        matches!(self, Callee::Expr(e) if matches!(e.kind, ExprKind::Member(_)))
+    }
+
     /// Whether this names `rand`: the built-in, or a stream's `bag.rand`
     /// (04 ▸ 6, `rand` streams), whose bounds are typed alike. By its
     /// words: a `.rand` of anything but an `rng` is refused where it is

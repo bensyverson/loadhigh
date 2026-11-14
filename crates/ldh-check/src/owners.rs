@@ -35,7 +35,12 @@ pub(crate) fn judge_owned(code: Code) -> bool {
 /// 102) sits at an argument position, not in a judge, so it is no judge's
 /// code; the rest are the walk's checks whose every report the elaborator
 /// or the resolver already gave word for word, moved by deleting the
-/// walk's (question 428; design part 12 Revision 70).
+/// walk's (question 428; design part 12 Revision 70), or moved into the
+/// elaborator with the walk's wording (Revision 901: D-TARGETS-SHAPE,
+/// D-WAIT-ZERO, W-UNREACHABLE for a recycling spawn's `else`, a payload's
+/// D-ARG-ORDER and D-ARG-TWICE, whose call half is the desugarer's). A
+/// CST post-pass may give one too (every_zero.rs, effects/cfg.rs): its
+/// report is never merged away.
 pub(crate) fn elaborator_only(code: Code) -> bool {
     matches!(
         code,
@@ -46,6 +51,11 @@ pub(crate) fn elaborator_only(code: Code) -> bool {
             | Code::UnwrapNotLocal
             | Code::TestOnly
             | Code::RegisterWriteOnly
+            | Code::TargetsShape
+            | Code::ArgOrder
+            | Code::ArgTwice
+            | Code::WaitZero
+            | Code::Unreachable
     )
 }
 

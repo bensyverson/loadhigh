@@ -100,6 +100,7 @@ mod parts;
 mod parts_shared;
 mod pattern_rules;
 mod patterns;
+mod payload_rules;
 mod pool_param;
 mod program;
 mod raster;

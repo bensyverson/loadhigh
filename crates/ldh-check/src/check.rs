@@ -372,9 +372,6 @@ impl<'a, 's> Checker<'a, 's> {
                     self.value_into(t, &v, e);
                 }
                 if let Some(b) = l.else_block() {
-                    if let Some(Expr::Spawn(s)) = value {
-                        self.recycling_else(s.0, b);
-                    }
                     self.block(b);
                 }
                 if let Some(p) = l.pattern() {
@@ -407,7 +404,6 @@ impl<'a, 's> Checker<'a, 's> {
             Stmt::Spawn(sp) => {
                 self.spawn(sp.0, sp.kind_name(), sp.args().collect());
                 if let Some(b) = sp.else_block() {
-                    self.recycling_else(sp.0, b);
                     self.block(b);
                 }
             }

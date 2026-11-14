@@ -70,6 +70,7 @@ impl<'a> Elab<'a, '_> {
             t if matches!(v.kind, ldh_ir::ast::ExprKind::Spawn(_))
                 && origin.sugar == Some(ldh_ir::ast::Sugar::LetElse) =>
             {
+                self.recycling_else_rule(origin);
                 t.clone()
             }
             _ => {

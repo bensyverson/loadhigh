@@ -306,9 +306,13 @@ impl<'a> Elab<'a, '_> {
     #[inline(never)]
     pub(super) fn spawn_stmt(
         &mut self,
+        at: ldh_ir::ast::Origin,
         s: &Spawn<'a>,
         otherwise: Option<&Block<'a>>,
     ) -> Result<SK, Reported> {
+        if otherwise.is_some() {
+            self.recycling_else_rule(at);
+        }
         let spawn = self.spawn_of(s);
         let otherwise = self.opt_block(otherwise);
         Ok(SK::Spawn {

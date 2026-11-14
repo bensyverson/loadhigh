@@ -29,6 +29,27 @@ impl<'a> Elab<'a, '_> {
         }
     }
 
+    /// The CST node of `kind` spanning exactly `origin`'s span, hidden or
+    /// not: a hidden copy's statement (a `let … else`'s clause).
+    pub(super) fn cst_node_spanning(
+        &self,
+        origin: Origin,
+        kind: ldh_syntax::NodeKind,
+    ) -> Option<Node<'a>> {
+        let parse = self.files.get(origin.file.0 as usize)?;
+        let (start, end) = (origin.span.start as usize, origin.span.end as usize);
+        let mut node = Node::new(parse.root(), parse.source());
+        loop {
+            if node.range() == (start, end) && node.kind() == kind {
+                return Some(node);
+            }
+            node = node.children().find(|c| {
+                let (s, e) = c.range();
+                s <= start && end <= e
+            })?;
+        }
+    }
+
     /// Reports `diags`, each naming the item, as checks the walk no longer
     /// runs: the checker keeps them whatever else it reports (owners.rs ▸
     /// merge). D-RESERVED-NAME names no item, as every other report of it

@@ -21,7 +21,7 @@ use ldh_ir::ast::{Origin, Type};
 use ldh_syntax::ast::BinOp as SOp;
 use ldh_tables::Scalar;
 
-use super::super::tree::{Callee, Expr, ExprKind};
+use super::super::tree::{Expr, ExprKind};
 use super::{Elab, Lit, Reported, Site, Val, Want};
 
 /// An operator site as the rows and their messages need it.
@@ -424,11 +424,11 @@ impl<'a> Elab<'a, '_> {
 }
 
 /// Whether `e` cannot be typed alone, so its partner's type types it: a
-/// `.member`, a tuple, or `rand(a, b)` (part 12 ▸ Typing, judge 2).
+/// `.member`, `.V(…)`, a tuple, or `rand(a, b)` (part 12 ▸ Typing, judge 2).
 pub(super) fn needs_context(e: &Expr<'_>) -> bool {
     match &e.kind {
         ExprKind::Member(_) | ExprKind::Tuple(_) => true,
-        ExprKind::Call(c) => matches!(c.callee, Callee::Expr(_)) && c.callee.is_rand(),
+        ExprKind::Call(c) => c.callee.is_variant() || c.callee.is_rand(),
         _ => false,
     }
 }

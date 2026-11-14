@@ -60,12 +60,18 @@ impl<'a> Elab<'a, '_> {
     }
 
     #[inline(never)]
-    pub(super) fn wait_stmt(&mut self, w: &WaitFor<'a>) -> Result<SK, Reported> {
+    pub(super) fn wait_stmt(
+        &mut self,
+        at: ldh_ir::ast::Origin,
+        w: &WaitFor<'a>,
+    ) -> Result<SK, Reported> {
         let w = match w {
             WaitFor::Frames(e) => {
                 let e = e.as_ref().ok_or_else(parser)?;
                 let stmt = format!("wait {}", self.text(e.origin));
-                IrWait::Frames(self.checked(e, Want::Unsigned(Site::wait(&stmt)))?)
+                let count = self.checked(e, Want::Unsigned(Site::wait(&stmt)));
+                self.wait_zero_rule(at, e, count.as_ref().ok());
+                IrWait::Frames(count?)
             }
             WaitFor::Until(e) => {
                 IrWait::Until(self.condition(e.as_ref().ok_or_else(parser)?, "wait until")?)

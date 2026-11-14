@@ -11,6 +11,7 @@ use super::super::stmt::Handler;
 use super::super::tree::Ident;
 use super::stmts::parser;
 use super::{Elab, Reported};
+use crate::symbols::Def;
 
 impl<'a> Elab<'a, '_> {
     #[allow(clippy::type_complexity)]
@@ -73,7 +74,7 @@ impl<'a> Elab<'a, '_> {
                         Type::Protocol(ProtocolId(p)),
                     )
                 } else {
-                    return Err(self.elsewhere(at, "on hit of a name that is no kind"));
+                    return Err(self.hit_of_another_kind(at, words.get(2).copied()));
                 };
                 let binder = match words
                     .iter()
@@ -145,5 +146,23 @@ impl<'a> Elab<'a, '_> {
                 self.frame.untyped.insert(s);
             }
         }
+    }
+
+    /// `on hit K` at `at` with `K` no kind or protocol: D-TYPE-MISMATCH
+    /// where `K` declares something else (asset_names.rs); a name nothing
+    /// declares is the walk's D-UNKNOWN-NAME.
+    #[inline(never)]
+    fn hit_of_another_kind(&mut self, at: Origin, target: Option<Ident<'a>>) -> Reported {
+        let declared =
+            target.filter(|t| !matches!(self.decls.syms.def(t.text), None | Some(Def::Imported)));
+        let reported = declared.and_then(|t| {
+            let wording = (
+                "an actor kind or protocol",
+                "on hit",
+                "name an actor kind or a protocol",
+            );
+            self.wrong_kind_rule((self.token_origin(t.span), t.text), None, wording)
+        });
+        reported.unwrap_or_else(|| self.elsewhere(at, "on hit of a name that is no kind"))
     }
 }

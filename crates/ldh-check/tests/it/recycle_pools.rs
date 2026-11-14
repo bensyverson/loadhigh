@@ -125,11 +125,20 @@ fn an_else_on_a_plain_spawn_is_reachable() {
 
 #[test]
 fn the_elaborator_takes_an_else_on_a_recycling_spawn() {
-    // W-UNREACHABLE is today's checker's (a warning no judge owns); the
-    // elaborator still gives the statement a typed AST.
-    let t = typed(&format!(
+    // W-UNREACHABLE is the elaborator's since leaf n3OK3g (a warning no
+    // judge owns; part 12 Revision 901), and it still gives the statement
+    // a typed AST.
+    let p = probe(&format!(
         "{HEAD}proc fire() {{\n  spawn Shot() in sparks else {{\n    x = 1\n  }}\n  let p = spawn Shot() in sparks else {{ return }}\n  p.hp = 2\n}}"
     ));
+    assert!(p.defects.is_empty(), "{:?}", p.defects);
+    let codes: Vec<&str> = p
+        .diags
+        .iter()
+        .map(|d| d.split(' ').next().unwrap_or(""))
+        .collect();
+    assert_eq!(codes, ["W-UNREACHABLE", "W-UNREACHABLE"], "{:?}", p.diags);
+    let t = p.program.unwrap_or_default();
     assert!(t.contains("spawn Shot in sparks else"), "{t}");
 }
 
