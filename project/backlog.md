@@ -180,3 +180,7 @@ The roster is Ben's daughter's stuffed animals (rulings ▸ Thirty-sixth round 3
 **Why it's parked:** rulings ▸ Seventy-second round: designing four kernels is design work that would hold the core-language cut-over's corpus criterion (leaf `Gq9lnJ`) for no gain to the cut-over itself, so their programs were taken out of that criterion.
 
 **What would un-park it:** a game or kernel that needs one of these modules, the backend needing std bodies to compile the corpus, or the end of the interpreter port and cut-over (`kVipam`), when the corpus criterion should be restored in full.
+
+## 2026-11-14 — Stereo in the music app
+
+Ben asked whether the music app separates its voices in stereo; it does not: `std.sound` has `sound.pan` (hard left, right, both or off per voice; the DMG's speaker is mono, so only headphones hear it), and neither `std.sequencer` nor the app calls it. Three options were put to him: a fixed layout (harmony left, drums right), a per-creature place on the Flair screen, or one "stereo: off / wide" switch on the Options screen (the integrator's recommendation, off by default). Ben: "Let's skip it for now." **Un-park when** the app is playable on hardware with headphones and the mix sounds crowded, or a child asks where each creature is.
