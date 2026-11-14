@@ -985,3 +985,9 @@ Leaves: `c5GAGs` (1), `k54fE2` (2), `a2iggP` (3).
 8. **Kernels are general; apps compose them** (written into 05-runtime-kernels.md ▸ Kernels). Asked whether `std.sequencer` is overfit to the music app, Ben: "Kernels should provide general functionality, which apps can compose however they see fit. The sequencer should be able to do much simpler and much more sophisticated things based on how the user calls into it." So `std.sequencer` is split: the engine and editing stay (timing, scales, instruments, tricks, notes, held keys), its shape becomes the caller's, and the app's own rules (`shown`/`source`, `bop`, `steer`, the lineup, the flair words) move into the app. Leaf `V0CEwC`.
 
 Leaves: the edition-1 plan's goal; `noCeEH` (detailing its path).
+
+## Eighty-fifth round: the 32 KB setting, question 455, the creatures' art (2026-11-14, forty-fifth session)
+
+1. **A program asks for a 32 KB build with `rom: 32k`** in its `game { … }` block, beside `sram:`, with MBC5 the default (Ben: "`rom: 32k` is fine"). Leaf `U88aro`.
+2. **Question 455 waits for the cart.** Ben: "Let's wait to judge it." Option (a), every DAC kept on, stays built until he has heard the app on his flash cart.
+3. **An agent draws the creatures first and Ben touches them up** (Ben: "Maybe I'll let you (or an agent more likely) take a first pass at the artwork, and I'll touch it up"). Leaf `ScqeEB`.
