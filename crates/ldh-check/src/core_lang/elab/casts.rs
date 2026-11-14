@@ -158,6 +158,8 @@ impl<'a> Elab<'a, '_> {
         let cast = match (&e.ty, target) {
             (f, t) if number(f) && number(t) => Cast::Number,
             (Type::Scalar(Scalar::Bool), t) if int(t) => Cast::BoolInt,
+            // 0 or 1 in fixed point (Ben's ruling of 2026-11-13).
+            (Type::Scalar(Scalar::Bool), Type::Scalar(s)) if s.fixed() => Cast::BoolFixed,
             (Type::Enum(_) | Type::Dir | Type::Index(..) | Type::Row(..), t) if int(t) => {
                 Cast::TagInt
             }

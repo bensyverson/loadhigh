@@ -43,7 +43,7 @@ fn root(p: &Program, q: ProtocolId) -> bool {
 }
 
 /// Whether `cast` converts `from` into `to`, as 04 §6 gives the pairs: a
-/// number into a number, `bool` into an integer, a tag (an enum's, `Dir`'s,
+/// number into a number, `bool` into an integer or fixed point, a tag (an enum's, `Dir`'s,
 /// an index's or a row's) into an integer, an integer or another index or
 /// row into an index or a row, an integer into an enum or `Dir`.
 pub(crate) fn casts(cast: Cast, from: &Type, to: &Type) -> bool {
@@ -53,6 +53,7 @@ pub(crate) fn casts(cast: Cast, from: &Type, to: &Type) -> bool {
     match cast {
         Cast::Number => number(from) && number(to),
         Cast::BoolInt => *from == Type::BOOL && int(to),
+        Cast::BoolFixed => *from == Type::BOOL && matches!(to, Type::Scalar(s) if s.fixed()),
         Cast::TagInt => (tag(from) || matches!(from, Type::Enum(_) | Type::Dir)) && int(to),
         Cast::IntIndex => (int(from) || tag(from)) && matches!(to, Type::Index(..)),
         Cast::IntRow => (int(from) || tag(from)) && matches!(to, Type::Row(..)),

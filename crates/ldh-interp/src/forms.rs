@@ -169,6 +169,8 @@ impl<'a> Exec<'_, 'a> {
             }
             Cast::Number | Cast::TagInt | Cast::IntEnum => Ok(convert(n, target)),
             Cast::BoolInt => Ok(Value::new(n.raw(), target)),
+            // 1.0's raw bits: a fixed-point value is its value times 256.
+            Cast::BoolFixed => Ok(Value::new(n.raw() << 8, target)),
             // `k as arr.Index` is interpreter-checked (03 ▸ Arrays), as an
             // index into the array is; a table's `Row` likewise.
             Cast::IntIndex | Cast::IntRow if checked => {

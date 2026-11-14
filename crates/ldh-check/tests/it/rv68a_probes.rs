@@ -214,18 +214,14 @@ fn a_spawn_into_a_name_hiding_a_pool_names_what_hides_it() {
 
 // ---- F4: cast remedies that do not compile -----------------------------
 
-/// 987d7bba (cast_refusals.rs ▸ no_conversion) pastes the operand's text
-/// into each remedy unparenthesized, and offers `!= 0` for any operand:
-/// each remedy below, followed, is refused again.
+/// 987d7bba (cast_refusals.rs ▸ no_conversion) pasted the operand's text
+/// into each remedy unparenthesized, and offered `!= 0` for any operand:
+/// each remedy below, followed, was refused again. This file's first probe
+/// was `(a == b) as fx`, offered `((a == b) as u8) as fx`; a bool now casts
+/// straight to fixed point (Ben's ruling of 2026-11-13), so it types.
 #[test]
-fn the_bool_to_fixed_remedy_keeps_the_operands_parentheses() {
-    let src = "var a: u8 = 0\nvar b: u8 = 0\nvar f: fx = 0.0\nscene S {\n  f = (a == b) as fx\n}\n";
-    let d = one(src);
-    assert!(d.contains("((a == b) as u8) as fx"), "{d}");
-    // What it offers today is refused again.
-    refused_without_defect(
-        "var a: u8 = 0\nvar b: u8 = 0\nvar f: fx = 0.0\nscene S {\n  f = (a == b as u8) as fx\n}\n",
-    );
+fn a_comparison_cast_to_fixed_point_types() {
+    types("var a: u8 = 0\nvar b: u8 = 0\nvar f: fx = 0.0\nscene S {\n  f = (a == b) as fx\n}\n");
 }
 
 #[test]
@@ -252,8 +248,6 @@ fn every_cast_remedy_followed_types() {
     let params =
         "a: u8, b: u8, f: fx, o: bool, d: Dir, e: E, v: v2, w: v2, i: xs.Index, j: big.Index";
     for (cast, want) in [
-        ("(a == b) as fx", "((a == b) as u8) as fx"),
-        ("o as fx", "(o as u8) as fx"),
         ("(v + w) as px", "(v + w).x as px"),
         ("v as px", "v.x as px"),
         ("(a + b) as bool", "(a + b) != 0"),

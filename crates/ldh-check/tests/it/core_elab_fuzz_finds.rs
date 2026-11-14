@@ -54,24 +54,68 @@ fn in_fn(body: &str) -> String {
     )
 }
 
+// A bool casts straight to fixed point, 0 or 1, as it does to an integer
+// (Ben's ruling of 2026-11-13; these two were refused with the remedy
+// `(lit as u8) as px` until then, 03 Revision 146).
+
 #[test]
-fn a_bool_cast_to_fixed_point_is_a_mismatch() {
-    let p = refused(
-        &in_fn("  let x = lit as px"),
-        "D-TYPE-MISMATCH [lit] expected a number in lit as px, found bool (lit)",
-    );
-    remedy(
-        &p,
-        "as converts a bool to an integer only: write (lit as u8) as px",
+fn a_bool_cast_to_px_types_in_both_checkers() {
+    let p = probe(&in_fn(
+        "  let x = lit as px\n  let y = true as px\n  let z = lit as! px",
+    ));
+    assert!(p.old_clean, "today's checker: {:?}", p.earlier);
+    assert!(p.defects.is_empty(), "defects: {:?}", p.defects);
+    assert!(p.diags.is_empty(), "diags: {:?}", p.diags);
+    let program = p.program.expect("a typed AST");
+    assert!(program.contains("as.bool_fixed<px>(lit)"), "{program}");
+    assert!(program.contains("as!.bool_fixed<px>(lit)"), "{program}");
+}
+
+#[test]
+fn a_bool_cast_to_fx_types_in_both_checkers() {
+    let p = probe(&in_fn("  let x = lit as fx\n  let y = (amp < 3) as fx"));
+    assert!(p.old_clean, "today's checker: {:?}", p.earlier);
+    assert!(p.diags.is_empty(), "diags: {:?}", p.diags);
+    let program = p.program.expect("a typed AST");
+    assert!(program.contains("as.bool_fixed<fx>(lit)"), "{program}");
+}
+
+/// Today's checker types `lit as px` as `px`, as the elaborator does: an
+/// `fx` place it meets narrows, in both.
+#[test]
+fn a_bool_cast_to_px_is_px_in_both_checkers() {
+    let src = in_fn("  var x: fx = lit as px");
+    let parses = [ldh_syntax::check("t.ldh", &src)];
+    let codes: Vec<_> = ldh_check::check(&parses)
+        .diagnostics
+        .iter()
+        .map(|d| d.code.name())
+        .collect();
+    assert_eq!(codes, ["D-NARROWING"]);
+    let p = probe(&src);
+    assert!(
+        p.diags.iter().any(|d| d.starts_with("D-NARROWING")),
+        "{:?}",
+        p.diags
     );
 }
 
 #[test]
-fn a_bool_cast_to_fx_is_a_mismatch() {
-    refused(
-        &in_fn("  let x = lit as fx"),
-        "D-TYPE-MISMATCH [lit] expected a number in lit as fx, found bool (lit)",
+fn a_fixed_point_cast_names_the_bool_among_what_it_converts() {
+    let p = refused(
+        &in_fn("  let x = Mood.calm as fx"),
+        "D-TYPE-MISMATCH [Mood.calm] expected a number in Mood.calm as fx, found Mood (Mood.calm)",
     );
+    remedy(&p, "as gives fx only from a number or a bool");
+}
+
+#[test]
+fn a_fixed_point_value_cast_to_bool_is_still_a_mismatch() {
+    let p = refused(
+        &in_fn("  var f: fx = 0.5\n  let b = f as bool"),
+        "D-TYPE-MISMATCH [f] expected bool in f as bool, found fx (f)",
+    );
+    remedy(&p, "no as converts to bool: compare it, f != 0");
 }
 
 #[test]

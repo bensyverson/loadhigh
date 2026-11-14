@@ -234,6 +234,15 @@ fn a_typed_cast_is_a_conversion_node_naming_its_kind() {
         "as.int_index<foes.Index>(b): foes.Index"
     );
     assert_eq!(clean("Foe", "row as Foe"), "row_record<Foe>(row): Foe");
+    // A bool casts straight to fixed point, 0 or 1 (Ben's ruling of
+    // 2026-11-13; design part 03 ▸ Numbers).
+    assert_eq!(clean("fx", "ok as fx"), "as.bool_fixed<fx>(ok): fx");
+    assert_eq!(clean("px", "ok as px"), "as.bool_fixed<px>(ok): px");
+    assert_eq!(clean("px", "ok as! px"), "as!.bool_fixed<px>(ok): px");
+    assert_eq!(
+        clean("fx", "(b < 3) as fx"),
+        "as.bool_fixed<fx>((b < 3u8 : u8)): fx"
+    );
     let d = refused("u16", "wk?.hp as u16");
     assert!(d.starts_with("D-OPTIONAL-RESULT"), "{d}");
     assert!(d.contains("converted with as"), "{d}");

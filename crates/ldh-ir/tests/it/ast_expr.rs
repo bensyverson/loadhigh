@@ -377,6 +377,10 @@ fn every_conversion_is_a_node() {
             "as.bool_int<u8>(c)",
         ),
         (
+            conv(cast(Cast::BoolFixed, Check::Checked), Type::PX, c()),
+            "as.bool_fixed<px>(c)",
+        ),
+        (
             conv(cast(Cast::TagInt, Check::Checked), Type::U8, row),
             "as.tag_int<u8>(kinds.SLIME)",
         ),

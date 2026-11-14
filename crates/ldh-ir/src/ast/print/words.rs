@@ -143,6 +143,7 @@ pub(super) fn conversion_word(c: Conversion) -> String {
             let kind = match cast {
                 Cast::Number => return head.into(),
                 Cast::BoolInt => "bool_int",
+                Cast::BoolFixed => "bool_fixed",
                 Cast::TagInt => "tag_int",
                 Cast::IntIndex => "int_index",
                 Cast::IntRow => "int_row",

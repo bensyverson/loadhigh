@@ -1,7 +1,8 @@
 //! An `as` 04 §6 gives no conversion for (part 12 Revision 46): D-TYPE-
 //! MISMATCH at the operand, naming what the target converts from, with a
 //! remedy that writes a conversion that exists where one does. 03 ▸
-//! Numbers lists them: among numbers, a `bool` to an integer (0 or 1), an
+//! Numbers lists them: among numbers, a `bool` to an integer or to `fx` or
+//! `px` (0 or 1; Ben's ruling of 2026-11-13), an
 //! enum, a `Dir`, a typed index or a row to an integer, an integer, a
 //! typed index or a row to a typed index or a row (question 332's remedy),
 //! an integer to an enum or a `Dir`, and a row to its record; no `as`
@@ -26,17 +27,13 @@ impl Elab<'_, '_> {
         let to = self.decls.name(target);
         let vector = |t: &Type| matches!(t, Type::V2 | Type::Vel2);
         let (want, remedy) = match target {
-            Type::Scalar(s) if s.fixed() && e.ty == Type::BOOL => (
-                "a number".to_owned(),
-                format!("as converts a bool to an integer only: write ({pasted} as u8) as {to}"),
-            ),
             Type::Scalar(s) if *s != Scalar::Bool && vector(&e.ty) => (
                 "a number".to_owned(),
                 format!("no as converts a vector: convert a component, {pasted}.x as {to}"),
             ),
             Type::Scalar(s) if s.fixed() => (
                 "a number".to_owned(),
-                format!("as gives {to} only from a number"),
+                format!("as gives {to} only from a number or a bool"),
             ),
             Type::Scalar(s) if s.integer() => (
                 "a number".to_owned(),

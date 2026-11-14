@@ -346,6 +346,8 @@ pub enum Cast {
     Number,
     /// `bool as u8` (or another integer).
     BoolInt,
+    /// `bool as fx` or `bool as px`: 0 or 1.0.
+    BoolFixed,
     /// An enum's, row's or index's tag as its integer.
     TagInt,
     /// An integer into a typed index, checked against the array's length.

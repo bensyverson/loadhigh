@@ -1,3 +1,4 @@
+mod bool_fixed_casts;
 mod debug_checks;
 mod dir_sums;
 mod exact_literals;

@@ -72,13 +72,18 @@ fn cast(cast: Cast, value: Expr, to: Type) -> Expr {
 }
 
 /// 04 §6's casts, each between the types it names: a number into a
-/// number, `bool` into an integer, a tag into an integer, an integer (or
+/// number, `bool` into an integer or fixed point, a tag into an integer, an integer (or
 /// another tag) into an index, a row or an enum.
 #[test]
 fn a_cast_converts_only_between_the_types_its_kind_names() {
     let ok = |c: Expr| assert_eq!(rules(&global(c.ty.clone(), c)), Vec::<&str>::new());
     ok(cast(Cast::Number, konst(1, Scalar::U8), scalar(Scalar::Fx)));
     ok(cast(Cast::BoolInt, konst(1, Scalar::Bool), U8));
+    ok(cast(
+        Cast::BoolFixed,
+        konst(1, Scalar::Bool),
+        scalar(Scalar::Px),
+    ));
     let bad = |c: Expr| assert_eq!(rules(&global(c.ty.clone(), c)), [CONVERT]);
     bad(cast(Cast::Number, konst(1, Scalar::Bool), U8));
     bad(cast(Cast::Number, konst(1, Scalar::U8), Type::V2));
@@ -86,6 +91,12 @@ fn a_cast_converts_only_between_the_types_its_kind_names() {
     bad(cast(
         Cast::BoolInt,
         konst(1, Scalar::Bool),
+        scalar(Scalar::Fx),
+    ));
+    bad(cast(Cast::BoolFixed, konst(1, Scalar::Bool), U8));
+    bad(cast(
+        Cast::BoolFixed,
+        konst(1, Scalar::U8),
         scalar(Scalar::Fx),
     ));
     bad(cast(Cast::TagInt, konst(1, Scalar::U8), U8));
