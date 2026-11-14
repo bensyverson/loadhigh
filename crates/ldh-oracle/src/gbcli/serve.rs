@@ -1,26 +1,48 @@
 //! One `gbcli serve` process: a request per line on its stdin, a response
 //! per line on its stdout, in the protocol crate's own types. Starting one
 //! checks its protocol through the `version` op before anything relies on
-//! it (07 ▸ How `ldh` talks to gbcli).
+//! it (07 ▸ How `ldh` talks to gbcli). Every wait on it is bounded: an
+//! answer by the request's wall guard plus [`ANSWER_MARGIN`], its exit by
+//! [`EXIT_GRACE`], after which the child is killed.
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::Path;
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::thread::JoinHandle;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use gbcli_protocol::{
     BuildArgs, BuildMade, Op, Request, Response, ResultBody, VersionMade, WallGuardSeconds,
 };
 
-use super::{HarnessError, check_protocol};
+use super::{FoundProtocol, HarnessError, check_protocol};
+
+/// gbcli's own wall guard when a request names none (gbcli
+/// crates/server/src/watchdog.rs `WALL_GUARD`): gbcli answers every
+/// request within it, with `wall_guard` if it ran out.
+const GBCLI_WALL_GUARD: Duration = Duration::from_secs(60);
+/// How long past its wall guard an answer may take: the guard's trip, the
+/// emulator's poll of it and the answer's line. A healthy gbcli needs
+/// milliseconds of it; past it gbcli is wedged.
+const ANSWER_MARGIN: Duration = Duration::from_secs(2);
+/// How long gbcli may take to exit once its stdin closes before it is
+/// killed: `serve` ends at EOF, its last request already answered.
+const EXIT_GRACE: Duration = Duration::from_secs(3);
+/// How long a dead gbcli's stderr is waited on to explain its death; a
+/// grandchild may hold the pipe open past the child's exit.
+const STDERR_GRACE: Duration = Duration::from_millis(500);
 
 /// A running `gbcli serve`, its protocol checked.
 pub struct Serve {
     child: Child,
     stdin: Option<ChildStdin>,
-    stdout: BufReader<ChildStdout>,
-    /// What gbcli writes on stderr, collected until it exits.
-    stderr: Option<JoinHandle<String>>,
+    /// Each line gbcli writes on stdout, read on a thread so a wait for one
+    /// can time out.
+    answers: Receiver<io::Result<String>>,
+    /// What gbcli has written on stderr so far, and a signal at its end.
+    stderr: Arc<Mutex<String>>,
+    stderr_end: Receiver<()>,
     next_id: u64,
     wall_guard: Option<WallGuardSeconds>,
 }
@@ -49,20 +71,46 @@ impl Serve {
                 why: e.to_string(),
             })?;
         let stdin = child.stdin.take();
-        let stdout = BufReader::new(child.stdout.take().expect("stdout is piped"));
+        let mut stdout = BufReader::new(child.stdout.take().expect("stdout is piped"));
+        let (send, answers) = mpsc::channel();
+        std::thread::spawn(move || {
+            loop {
+                let mut line = String::new();
+                match stdout.read_line(&mut line) {
+                    Ok(0) => break,
+                    Ok(_) => {
+                        if send.send(Ok(line)).is_err() {
+                            break;
+                        }
+                    }
+                    Err(e) => {
+                        let _ = send.send(Err(e));
+                        break;
+                    }
+                }
+            }
+        });
         // Drained as it comes, so a chatty stderr cannot fill its pipe and
         // stall gbcli; kept to explain a death.
         let mut stderr_pipe = child.stderr.take().expect("stderr is piped");
-        let stderr = std::thread::spawn(move || {
-            let mut text = String::new();
-            let _ = stderr_pipe.read_to_string(&mut text);
-            text
+        let stderr = Arc::new(Mutex::new(String::new()));
+        let (end, stderr_end) = mpsc::channel();
+        let text = Arc::clone(&stderr);
+        std::thread::spawn(move || {
+            let mut chunk = [0u8; 4096];
+            while let Ok(n @ 1..) = stderr_pipe.read(&mut chunk) {
+                if let Ok(mut t) = text.lock() {
+                    t.push_str(&String::from_utf8_lossy(&chunk[..n]));
+                }
+            }
+            let _ = end.send(());
         });
         let mut serve = Serve {
             child,
             stdin,
-            stdout,
-            stderr: Some(stderr),
+            answers,
+            stderr,
+            stderr_end,
             next_id: 0,
             wall_guard: None,
         };
@@ -72,13 +120,23 @@ impl Serve {
     }
 
     /// Raises gbcli's wall guard for every later request (`wall_guard_s`),
-    /// for a request that runs long; None leaves gbcli's default.
+    /// for a request that runs long; None leaves gbcli's default. The wait
+    /// for each answer follows it.
     pub fn set_wall_guard(&mut self, guard: Option<WallGuardSeconds>) {
         self.wall_guard = guard;
     }
 
+    /// How long a request's answer is waited for: its wall guard, which
+    /// gbcli promises to answer within, plus [`ANSWER_MARGIN`].
+    fn answer_deadline(&self) -> Duration {
+        self.wall_guard
+            .map_or(GBCLI_WALL_GUARD, |g| Duration::from_secs(g.get()))
+            + ANSWER_MARGIN
+    }
+
     /// Sends `op` to the default session and gives its result, or gbcli's
-    /// error verbatim.
+    /// error verbatim. A gbcli that does not answer within the request's
+    /// wall guard plus [`ANSWER_MARGIN`] is killed, and the call fails.
     pub fn call(&mut self, op: Op) -> Result<ResultBody, HarnessError> {
         self.next_id += 1;
         let id = self.next_id.to_string();
@@ -100,12 +158,24 @@ impl Serve {
         if let Err(e) = writeln!(stdin, "{line}").and_then(|()| stdin.flush()) {
             return Err(self.dead(&format!("writing request {id}: {e}")));
         }
-        let mut answer = String::new();
-        match self.stdout.read_line(&mut answer) {
-            Ok(0) => return Err(self.dead(&format!("no answer to request {id}"))),
-            Ok(_) => {}
-            Err(e) => return Err(self.dead(&format!("reading the answer to request {id}: {e}"))),
-        }
+        let deadline = self.answer_deadline();
+        let answer = match self.answers.recv_timeout(deadline) {
+            Ok(Ok(answer)) => answer,
+            Ok(Err(e)) => {
+                return Err(self.dead(&format!("reading the answer to request {id}: {e}")));
+            }
+            Err(RecvTimeoutError::Disconnected) => {
+                return Err(self.dead(&format!("no answer to request {id}")));
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                let _ = self.child.kill();
+                return Err(self.dead(&format!(
+                    "no answer to request {id} within {} s (its wall guard plus {} s), so gbcli was stopped",
+                    deadline.as_secs(),
+                    ANSWER_MARGIN.as_secs()
+                )));
+            }
+        };
         let response: Response = serde_json::from_str(&answer).map_err(|e| {
             HarnessError::Pipe(format!("the answer to request {id} is not a response: {e}"))
         })?;
@@ -121,11 +191,21 @@ impl Serve {
         })
     }
 
-    /// gbcli's version and protocol.
+    /// gbcli's version and protocol. Any error answer to `version` means
+    /// gbcli does not speak this crate's protocol (one from before the op
+    /// answers `bad_request`), so it is a protocol mismatch, gbcli's error
+    /// kept in it.
     pub fn version(&mut self) -> Result<VersionMade, HarnessError> {
-        self.call(Op::Version)?
-            .version
-            .ok_or_else(|| HarnessError::Pipe("`version` answered no version".into()))
+        match self.call(Op::Version) {
+            Ok(body) => body
+                .version
+                .ok_or_else(|| HarnessError::Pipe("`version` answered no version".into())),
+            Err(HarnessError::Gbcli { error, .. }) => Err(HarnessError::ProtocolMismatch {
+                found: FoundProtocol::NoVersion(error),
+                want: gbcli_protocol::PROTOCOL_VERSION,
+            }),
+            Err(e) => Err(e),
+        }
     }
 
     /// Builds a ROM (gbcli's `build` op).
@@ -135,19 +215,37 @@ impl Serve {
             .ok_or_else(|| HarnessError::Pipe("`build` answered no build".into()))
     }
 
-    /// The pipe broke: closes stdin, waits for gbcli to end, and names
-    /// what it said on stderr.
-    fn dead(&mut self, what: &str) -> HarnessError {
+    /// Closes stdin and reaps gbcli, killing it if it has not exited
+    /// within [`EXIT_GRACE`]; its exit status, or why there is none.
+    fn end(&mut self) -> String {
         self.stdin = None;
-        let status = self
-            .child
-            .wait()
-            .map_or_else(|e| e.to_string(), |s| s.to_string());
-        let stderr = self
-            .stderr
-            .take()
-            .and_then(|h| h.join().ok())
-            .unwrap_or_default();
+        let until = Instant::now() + EXIT_GRACE;
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(status)) => return status.to_string(),
+                Ok(None) if Instant::now() < until => {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Ok(None) => {
+                    let _ = self.child.kill();
+                    return match self.child.wait() {
+                        Ok(s) => format!(
+                            "{s}, stopped after {} s without exiting",
+                            EXIT_GRACE.as_secs()
+                        ),
+                        Err(e) => e.to_string(),
+                    };
+                }
+                Err(e) => return e.to_string(),
+            }
+        }
+    }
+
+    /// The pipe broke: ends gbcli and names what it said on stderr.
+    fn dead(&mut self, what: &str) -> HarnessError {
+        let status = self.end();
+        let _ = self.stderr_end.recv_timeout(STDERR_GRACE);
+        let stderr = self.stderr.lock().map(|t| t.clone()).unwrap_or_default();
         HarnessError::Pipe(format!(
             "{what}; gbcli serve ended ({status}): {}",
             stderr.trim()
@@ -157,8 +255,7 @@ impl Serve {
 
 impl Drop for Serve {
     fn drop(&mut self) {
-        // Closing stdin ends `serve`; waiting reaps it.
-        self.stdin = None;
-        let _ = self.child.wait();
+        // Closing stdin ends `serve`; reaping it is bounded.
+        self.end();
     }
 }

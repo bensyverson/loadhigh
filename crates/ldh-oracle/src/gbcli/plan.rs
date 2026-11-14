@@ -85,7 +85,11 @@ fn known_path(path: &str) -> bool {
 
 /// An actor path's kind and slot.
 pub(super) fn owner_parts(path: &str) -> Option<(&str, u8)> {
-    let owner = owner_of(path)?;
+    actor_parts(owner_of(path)?)
+}
+
+/// An actor's (`actors.Kind[slot]`) kind and slot.
+pub(super) fn actor_parts(owner: &str) -> Option<(&str, u8)> {
     let inner = owner.strip_prefix("actors.")?.strip_suffix(']')?;
     let (kind, slot) = inner.split_once('[')?;
     Some((kind, slot.parse().ok()?))
@@ -115,6 +119,11 @@ impl Plan {
                 LayoutItem::Ready(r) => ready = Some(r.clone()),
                 LayoutItem::Live(m) => {
                     for (owner, a) in m.iter() {
+                        if actor_parts(owner).is_none() {
+                            return Err(layout(format!(
+                                "`$live` tests `{owner}`, which is not an actor (`actors.Kind[slot]`)"
+                            )));
+                        }
                         live.push((owner.to_owned(), symbols.resolve(a)?));
                     }
                 }
@@ -293,13 +302,27 @@ impl Plan {
             + 2 * self.trails.len()
     }
 
-    /// What the layout lets a comparison see.
+    /// Whether the layout maps `path` to memory.
+    pub(super) fn maps(&self, path: &str) -> bool {
+        self.fields.iter().any(|f| f.path == path)
+    }
+
+    /// What the layout lets a comparison see. A pool counted from `$live`
+    /// is compared as `pools.<n>`; one also mapped to memory is compared
+    /// both ways, its byte as `pools.<n>` and its count as
+    /// `pools.<n>.$live` (as spikes/s2/oracle.py compares both).
     pub fn scope(&self) -> Scope {
         let mut fields: BTreeSet<String> = self.fields.iter().map(|f| f.path.clone()).collect();
         fields.extend(self.pools.iter().map(|(n, _)| format!("pools.{n}")));
         Scope {
             fields,
             live: self.live.iter().map(|(o, _)| o.clone()).collect(),
+            counted: self
+                .pools
+                .iter()
+                .filter(|(n, _)| self.maps(&format!("pools.{n}")))
+                .map(|(n, owners)| (n.clone(), owners.clone()))
+                .collect(),
         }
     }
 

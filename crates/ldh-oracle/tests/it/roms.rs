@@ -13,8 +13,10 @@ use ldh_oracle::{FieldValue, Scope, compare};
 use crate::support::{Case, build_rom, case, gbcli, interpret, mutate, program_source, workdir};
 
 /// The ROM's trace of `c` and what its layout lets a comparison see, or
-/// None when the test must skip.
-fn rom_trace(c: &Case) -> Option<(Vec<TraceRecord>, Scope)> {
+/// None when the test must skip. `test` names the calling test, whose
+/// workdir, session store and session are its own, so tests run in
+/// parallel.
+fn rom_trace(test: &str, c: &Case) -> Option<(Vec<TraceRecord>, Scope)> {
     let Some(bin) = gbcli() else {
         eprintln!(
             "skipped {}: no gbcli (set LDH_GBCLI, or run `cargo build` in a gbcli checkout beside this one)",
@@ -22,11 +24,12 @@ fn rom_trace(c: &Case) -> Option<(Vec<TraceRecord>, Scope)> {
         );
         return None;
     };
-    let work = workdir(&c.name);
+    let work = workdir(test, &c.name);
     let rom = build_rom(&bin, &work, c)?;
     let sym = std::fs::read_to_string(rom.with_extension("sym")).expect("the ROM's .sym");
     let plan = Plan::new(&c.layout, &Symbols::parse(&sym)).expect("the case's layout");
-    let mut serve = Serve::start(&bin, &work, Some((&c.name, &rom))).expect("gbcli serve");
+    let mut serve = Serve::start(&bin, &work, Some((&format!("{test}-{}", c.name), &rom)))
+        .expect("gbcli serve");
     let records = run_rom(&mut serve, &plan, &c.input)
         .unwrap_or_else(|e| panic!("{}: {e}\nremedy: {}", c.name, e.remedy()));
     assert_eq!(records.len(), c.input.ticks as usize);
@@ -38,7 +41,7 @@ fn rom_trace(c: &Case) -> Option<(Vec<TraceRecord>, Scope)> {
 /// diverges first at `want`: tick, path, interpreter's value, ROM's.
 fn agrees_then_mutant_diverges(name: &str, mutation: (&str, &str), want: (u32, &str, i64, i64)) {
     let c = case(name);
-    let Some((rom, scope)) = rom_trace(&c) else {
+    let Some((rom, scope)) = rom_trace("mutant", &c) else {
         return;
     };
     let source = program_source(&c);
@@ -99,7 +102,7 @@ fn prerelease_every_pong_and_order_case_agrees_with_its_rom() {
     let mut disagree = Vec::new();
     for name in &names {
         let c = case(name);
-        let Some((rom, scope)) = rom_trace(&c) else {
+        let Some((rom, scope)) = rom_trace("every", &c) else {
             return;
         };
         let v = compare(&interpret(&c, &program_source(&c)), &rom, &scope, "rom");

@@ -10,11 +10,11 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use gbcli_protocol::{
-    ErrorBody, ErrorCode, Op, PROTOCOL_VERSION, Response, ResultBody, VersionMade,
+    ErrorBody, ErrorCode, Op, PROTOCOL_VERSION, Response, ResultBody, VersionMade, WallGuardSeconds,
 };
 use ldh_ir::{ActorRecord, Button, Input, KeyChange, Layout, TraceRecord};
 use ldh_oracle::gbcli::{HarnessError, Plan, Serve, Symbols, key_events};
-use ldh_oracle::{compare, flatten};
+use ldh_oracle::{FieldValue, compare, flatten};
 
 const SYM: &str = "00:0150 Main\n00:c000 wTicks\n";
 
@@ -46,7 +46,6 @@ fn ball(slot: u8) -> ActorRecord {
 /// not have. spikes/s2/oracle.py takes liveness from the kind byte and
 /// agrees.
 #[test]
-#[ignore = "rv83a F1: a $live owner with no mapped fields reads dead on the ROM, a false .live divergence"]
 fn rv83a_a_live_only_owner_is_live_on_the_rom_when_its_kind_byte_says_so() {
     let p = plan(
         r#"{
@@ -72,7 +71,6 @@ fn rv83a_a_live_only_owner_is_live_on_the_rom_when_its_kind_byte_says_so() {
 /// both. Here the ROM's counter reads 7 while one Ball is live and the
 /// interpreter says 1: the oracle agrees.
 #[test]
-#[ignore = "rv83a F2: a pools.N field also in $pools has its read byte dropped, never compared"]
 fn rv83a_a_pool_counter_mapped_to_memory_is_compared_or_refused() {
     let layout = Layout::from_json(
         r#"{
@@ -96,6 +94,76 @@ fn rv83a_a_pool_counter_mapped_to_memory_is_compared_or_refused() {
     assert!(
         !v.agrees(),
         "the ROM's counter reads 7 and the interpreter's 1, yet:\n{v}"
+    );
+}
+
+/// F2, the count: a pool both read and counted keeps the byte it read,
+/// and its count of live actors is compared too, as `pools.<n>.$live`.
+/// Here the counter reads 1 and agrees, but the ROM's Ball is dead, so
+/// the count (0) differs from the interpreter's 1.
+#[test]
+fn rv83a_a_pool_both_read_and_counted_compares_its_count_as_dollar_live() {
+    let p = plan(
+        r#"{
+      "$live": {"actors.Ball[0]": "$D040"},
+      "$pools": {"balls": ["actors.Ball[0]"]},
+      "ticks": {"address": "wTicks", "type": "u16"},
+      "pools.balls": {"address": "$D060", "type": "u8"}
+    }"#,
+    );
+    assert_eq!(
+        p.scope().counted,
+        [("balls".to_owned(), vec!["actors.Ball[0]".to_owned()])].into()
+    );
+    // ticks 1; pools.balls byte 1; Ball's kind byte 0: dead.
+    let rom = p.decode(&[1, 0, 1, 0]).unwrap();
+    assert_eq!(rom.pools["balls"], 1, "the byte read, not the count");
+    let mut ours = record(1);
+    ours.actors.push(ball(0));
+    ours.pools.insert("balls".into(), 1);
+    let v = compare(&[ours], &[rom], &p.scope(), "rom");
+    let found: Vec<(&str, Option<i64>, Option<i64>)> = v
+        .paths
+        .iter()
+        .map(|d| {
+            let int = |x: &Option<FieldValue>| match x {
+                Some(FieldValue::Int(i)) => Some(*i),
+                _ => None,
+            };
+            (
+                d.first.path.as_str(),
+                int(&d.first.interpreter),
+                int(&d.first.other),
+            )
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("actors.Ball[0].live", Some(1), Some(0)),
+            ("pools.balls.$live", Some(1), Some(0)),
+        ],
+        "{v}"
+    );
+    assert_eq!(v.fields, 3, "ticks, pools.balls and its count");
+}
+
+/// F1's ground: a `$live` entry must name an actor, since the decoded
+/// record holds a live one as an actor.
+#[test]
+fn rv83a_a_live_entry_that_is_not_an_actor_is_refused() {
+    let layout = Layout::from_json(
+        r#"{
+      "$live": {"vars.x": "$D040"},
+      "ticks": {"address": "wTicks", "type": "u16"}
+    }"#,
+    )
+    .unwrap();
+    let e = Plan::new(&layout, &Symbols::parse(SYM)).unwrap_err();
+    assert_eq!(e.exit_code(), 4, "{e}");
+    assert!(
+        e.to_string().contains("`vars.x`, which is not an actor"),
+        "{e}"
     );
 }
 
@@ -149,7 +217,6 @@ fn rv83a_u32_halves_and_signed_i16_decode() {
 /// and stops at the first later change, so the two sides are given
 /// different keys and diverge on input, not on the compiler.
 #[test]
-#[ignore = "rv83a F3: key_events and the interpreter read an unsorted key script differently"]
 fn rv83a_an_unsorted_key_script_drives_the_rom_as_it_drives_the_interpreter() {
     let input = Input {
         ticks: 12,
@@ -236,7 +303,6 @@ fn rv83a_serve_refuses_a_gbcli_of_another_protocol_with_exit_5() {
 /// where a protocol mismatch must be refused with exit 5 naming the gbcli
 /// to install.
 #[test]
-#[ignore = "rv83a F4: a gbcli without the version op is gbcli's exit 2, not a protocol mismatch's exit 5"]
 fn rv83a_a_gbcli_without_the_version_op_is_a_protocol_mismatch() {
     let body = ErrorBody::new(
         ErrorCode::BadRequest,
@@ -253,15 +319,22 @@ fn rv83a_a_gbcli_without_the_version_op_is_a_protocol_mismatch() {
         "{}",
         e.remedy()
     );
+    let text = e.to_string();
+    assert!(
+        text.contains("bad_request: not a request: unknown variant `version`"),
+        "gbcli's own message is kept: {text}"
+    );
 }
 
 /// F5. A gbcli that stops answering (here: answers `version`, then reads
 /// the next request and sleeps) blocks `Serve::call` with no bound on the
 /// ldh side: `read_line` waits forever. gbcli's own wall guard bounds a
-/// healthy gbcli's runs; nothing bounds a wedged one.
+/// healthy gbcli's runs; nothing bounds a wedged one. The call's wait is
+/// its wall guard plus a margin, so the guard is set to 1 s here to keep
+/// the wait under the probe's 5 s; the call fails, gbcli stopped.
 #[test]
-#[ignore = "rv83a F5: Serve::call waits forever on a gbcli that never answers"]
-fn rv83a_a_gbcli_that_never_answers_does_not_hang_the_oracle() {
+#[ignore = "pre-release: measures time, waiting up to 5 s for a bounded call to give up"]
+fn prerelease_rv83a_a_gbcli_that_never_answers_does_not_hang_the_oracle() {
     let bin = fake_gbcli(
         "mute",
         &version_answer(PROTOCOL_VERSION),
@@ -271,6 +344,7 @@ fn rv83a_a_gbcli_that_never_answers_does_not_hang_the_oracle() {
     std::thread::spawn(move || {
         let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
         let mut s = Serve::start(&bin, &dir, None).expect("version answered");
+        s.set_wall_guard(Some(WallGuardSeconds::new(1).unwrap()));
         let r = s.call(Op::Version).map(|_| ());
         let _ = tx.send(r);
     });
@@ -279,14 +353,19 @@ fn rv83a_a_gbcli_that_never_answers_does_not_hang_the_oracle() {
         got.is_ok(),
         "no answer within 5 s: the call is still blocked"
     );
+    let e = got
+        .unwrap()
+        .expect_err("a gbcli that never answers fails the call");
+    assert!(matches!(e, HarnessError::Pipe(_)), "{e:?}");
+    assert!(e.to_string().contains("within 3 s"), "{e}");
 }
 
 /// F5, the drop: a gbcli that does not exit when its stdin closes (here:
 /// answers `version`, then sleeps without reading) blocks `Serve`'s Drop,
 /// which waits on the child with no bound.
 #[test]
-#[ignore = "rv83a F5: Serve's Drop waits forever on a gbcli that does not exit at EOF"]
-fn rv83a_dropping_serve_does_not_wait_forever_on_its_child() {
+#[ignore = "pre-release: measures time, waiting up to 5 s for a bounded drop"]
+fn prerelease_rv83a_dropping_serve_does_not_wait_forever_on_its_child() {
     let bin = fake_gbcli("deaf", &version_answer(PROTOCOL_VERSION), "sleep 20");
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {

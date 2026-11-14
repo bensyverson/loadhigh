@@ -227,6 +227,7 @@ fn the_scope_is_the_layouts_fields_its_pools_and_its_live_actors() {
         .map(String::from)
         .into(),
         live: ["actors.Ball[0]".to_owned()].into(),
+        counted: Default::default(),
     };
     assert_eq!(p.scope(), want);
     assert_eq!(

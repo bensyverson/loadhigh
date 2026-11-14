@@ -21,19 +21,20 @@ fn gbcli_button(b: Button) -> gbcli_protocol::Button {
 
 /// Each tick's key changes against the tick before, as gbcli events at
 /// frame 0 of that tick's run: one list per tick of `input.ticks`. Nothing
-/// is held before tick 0. Presses come before releases, each in the
-/// script's button order. gbcli masks opposing directions (Down under Up,
+/// is held before tick 0. The held set at a tick is the last change in the
+/// script's list at or before it, the interpreter's own rule (ldh-interp
+/// session.rs `drive`), so an unsorted script drives both alike. Presses
+/// come before releases, each in the script's button order. gbcli masks opposing directions (Down under Up,
 /// Left under Right), so a script that holds both diverges from an
 /// interpreter that takes the held set as given.
 pub fn key_events(input: &Input) -> Vec<Vec<KeyEvent>> {
     let mut held: BTreeSet<Button> = BTreeSet::new();
-    let mut changes = input.keys.iter().peekable();
     (0..input.ticks)
         .map(|tick| {
-            let mut now = held.clone();
-            while let Some(c) = changes.next_if(|c| c.tick <= tick) {
-                now = c.held.iter().copied().collect();
-            }
+            let now: BTreeSet<Button> = match input.keys.iter().rev().find(|k| k.tick <= tick) {
+                Some(k) => k.held.iter().copied().collect(),
+                None => held.clone(),
+            };
             let event = |b: &Button, action| KeyEvent {
                 at: 0,
                 button: gbcli_button(*b),

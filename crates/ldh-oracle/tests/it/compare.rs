@@ -30,6 +30,7 @@ fn scope(fields: &[&str], live: &[&str]) -> Scope {
     Scope {
         fields: fields.iter().map(|s| s.to_string()).collect(),
         live: live.iter().map(|s| s.to_string()).collect(),
+        ..Scope::default()
     }
 }
 

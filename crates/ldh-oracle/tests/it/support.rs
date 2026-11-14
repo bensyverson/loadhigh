@@ -28,12 +28,14 @@ pub fn gbcli() -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-/// A fresh working folder with its own `.gbcli/` session store, so no
-/// other run's sessions are seen (project/gotchas.md, 2026-11-07).
-pub fn workdir(name: &str) -> PathBuf {
+/// A fresh working folder for one test's run of one case, with its own
+/// `.gbcli/` session store, so no other run's sessions are seen
+/// (project/gotchas.md, 2026-11-07) and tests run in parallel.
+pub fn workdir(test: &str, case: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("ldh-oracle")
-        .join(name);
+        .join(test)
+        .join(case);
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(dir.join(".gbcli")).expect("the working folder");
     dir
@@ -66,32 +68,55 @@ pub fn case(name: &str) -> Case {
     }
 }
 
+/// Copies the folder `from` to `to`, files and subfolders.
+fn copy_dir(from: &Path, to: &Path) {
+    fs::create_dir_all(to).expect("a copy's folder");
+    for entry in fs::read_dir(from).expect("a folder to copy") {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_dir(&entry.path(), &target);
+        } else {
+            fs::copy(entry.path(), target).expect("a file to copy");
+        }
+    }
+}
+
 /// Builds the case's spike ROM into `work` as the spike's own script does
 /// (spikes/s1 as `pong_oracle.py`, spikes/s2 as `run_all.py`), through
 /// gbcli's `build` op; None when RGBDS is missing, so the caller skips.
+/// It builds a copy of the sources under `work`: gbcli writes object files
+/// under the project's build/ whatever `out` says (gotchas, 2026-11-07),
+/// which parallel builds of one spike would otherwise share.
 pub fn build_rom(bin: &Path, work: &Path, c: &Case) -> Option<PathBuf> {
     let (spike, src) = c.rom.split_once("/rom/").expect("spikes/<s>/rom/<name>");
-    let include = match spike {
-        "spikes/s1" => "../s3/include",
-        "spikes/s2" => "../s1/include",
+    let sibling = match spike {
+        "spikes/s1" => "s3",
+        "spikes/s2" => "s1",
         other => panic!("{}: no build recipe for {other}", c.name),
     };
-    let project = repo().join(spike);
-    let had_build = project.join("build").exists();
+    let spike_name = spike.strip_prefix("spikes/").expect("spikes/<s>");
+    let sources = work.join("spikes");
+    let project = sources.join(spike_name);
+    let original = repo().join(spike);
+    copy_dir(&original.join("include"), &project.join("include"));
+    copy_dir(
+        &original.join("rom").join(src),
+        &project.join("rom").join(src),
+    );
+    copy_dir(
+        &repo().join("spikes").join(sibling).join("include"),
+        &sources.join(sibling).join("include"),
+    );
     let rom = work.join(format!("{}.gb", c.name));
     let mut serve = Serve::start(bin, work, None).expect("gbcli serve, its protocol checked");
     let built = serve.build(BuildArgs {
         dir: Some(project.display().to_string()),
         src: vec![format!("rom/{src}")],
-        include: vec!["include".into(), include.into()],
+        include: vec!["include".into(), format!("../{sibling}/include")],
         out: Some(rom.display().to_string()),
         ..BuildArgs::default()
     });
-    // gbcli writes object files under the project's build/ whatever --out
-    // says (gotchas, 2026-11-07); remove it as the spikes' scripts do.
-    if !had_build {
-        let _ = fs::remove_dir_all(project.join("build"));
-    }
     match built {
         Ok(_) => Some(rom),
         Err(HarnessError::Gbcli { error, .. }) if error.code == ErrorCode::ToolchainMissing => {

@@ -87,6 +87,11 @@ pub struct Scope {
     /// both sides. An actor not listed is taken as live on the other side
     /// whenever the layout names its fields.
     pub live: BTreeSet<String>,
+    /// Pools the other side both reads (`pools.<n>`, a compared field)
+    /// and counts from its actors' liveness, each with the actors it
+    /// counts: the interpreter's `pools.<n>` is compared with that count
+    /// too, as the path `pools.<n>.$live`.
+    pub counted: BTreeMap<String, Vec<String>>,
 }
 
 /// One field that differs at one record.
@@ -118,7 +123,8 @@ pub struct Comparison {
     /// Records on each side; only the shorter run's are compared.
     pub interpreter_records: usize,
     pub other_records: usize,
-    /// Compared fields and liveness tests per record.
+    /// Compared fields (pool counts beside a read counter included) and
+    /// liveness tests per record.
     pub fields: usize,
     pub live: usize,
     /// Every field-record that differs.
@@ -204,6 +210,14 @@ pub fn compare(
                 diverge(path.clone(), x.cloned(), y.cloned());
             }
         }
+        for (name, owners) in &scope.counted {
+            let n = owners.iter().filter(|o| live_in(&b, o)).count();
+            let x = a.get(&format!("pools.{name}"));
+            let y = FieldValue::Int(n as RawValue);
+            if x != Some(&y) {
+                diverge(format!("pools.{name}.$live"), x.cloned(), Some(y));
+            }
+        }
     }
     // Stable: paths that first diverge at one record keep the order they
     // were met in, liveness first, then the fields by path.
@@ -218,7 +232,7 @@ pub fn compare(
         other_name: other_name.into(),
         interpreter_records: interpreter.len(),
         other_records: other.len(),
-        fields: scope.fields.len(),
+        fields: scope.fields.len() + scope.counted.len(),
         live: scope.live.len(),
         divergences,
         paths,

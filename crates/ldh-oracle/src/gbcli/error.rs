@@ -5,6 +5,16 @@ use std::fmt;
 
 use gbcli_protocol::{ErrorBody, PROTOCOL_VERSION};
 
+/// What a gbcli of the wrong protocol answered to `version`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FoundProtocol {
+    /// Its protocol number.
+    Version(u32),
+    /// An error, kept as gbcli gave it: a gbcli from before the `version`
+    /// op answers it `bad_request`.
+    NoVersion(Box<ErrorBody>),
+}
+
 /// A harness failure.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HarnessError {
@@ -13,7 +23,7 @@ pub enum HarnessError {
     Missing { binary: String, why: String },
     /// gbcli speaks another protocol than the one this `ldh` was built
     /// against.
-    ProtocolMismatch { found: u32, want: u32 },
+    ProtocolMismatch { found: FoundProtocol, want: u32 },
     /// gbcli answered a request with an error, passed through verbatim
     /// (07: never rewritten), with the request it answered.
     Gbcli {
@@ -67,9 +77,21 @@ impl fmt::Display for HarnessError {
                     "the target's harness is missing: gbcli (`{binary}`): {why}"
                 )
             }
-            HarnessError::ProtocolMismatch { found, want } => write!(
+            HarnessError::ProtocolMismatch {
+                found: FoundProtocol::Version(found),
+                want,
+            } => write!(
                 f,
                 "gbcli speaks protocol {found}, and this ldh was built against protocol {want}"
+            ),
+            HarnessError::ProtocolMismatch {
+                found: FoundProtocol::NoVersion(error),
+                want,
+            } => write!(
+                f,
+                "gbcli answered `version` with {}: {}, so it does not speak protocol {want}, which this ldh was built against",
+                code_name(error),
+                error.message
             ),
             HarnessError::Gbcli { request, error } => {
                 write!(
@@ -102,7 +124,7 @@ pub fn check_protocol(found: u32) -> Result<(), HarnessError> {
         Ok(())
     } else {
         Err(HarnessError::ProtocolMismatch {
-            found,
+            found: FoundProtocol::Version(found),
             want: PROTOCOL_VERSION,
         })
     }

@@ -10,7 +10,7 @@ mod plan;
 mod serve;
 mod symbols;
 
-pub use error::{HarnessError, check_protocol};
+pub use error::{FoundProtocol, HarnessError, check_protocol};
 pub use keys::key_events;
 pub use plan::Plan;
 pub use serve::Serve;

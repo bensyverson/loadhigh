@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ldh_ir::{ActorRecord, Camera, FieldType, RawValue, TraceRecord};
 
 use super::HarnessError;
-use super::plan::{FieldRead, Plan, layout, owner_parts, width};
+use super::plan::{FieldRead, Plan, actor_parts, layout, owner_parts, width};
 use crate::owner_of;
 
 impl Plan {
@@ -151,7 +151,25 @@ impl Plan {
                 }
             }
         }
+        // An actor live by its kind byte is in the record even when the
+        // layout maps none of its fields, so comparison sees it live.
+        for (owner, is_live) in &live {
+            if *is_live && !actors.contains_key(owner) {
+                let (kind, slot) = actor_parts(owner).expect("checked by Plan::new");
+                rec.actors.push(ActorRecord {
+                    fields: BTreeMap::new(),
+                    generation: 0,
+                    kind: kind.to_owned(),
+                    slot,
+                });
+            }
+        }
+        // A pool mapped to memory keeps the byte read there; its count is
+        // compared beside it (`Scope::counted`).
         for (name, owners) in &self.pools {
+            if self.maps(&format!("pools.{name}")) {
+                continue;
+            }
             let n = owners
                 .iter()
                 .filter(|o| live.get(o.as_str()) == Some(&true))
