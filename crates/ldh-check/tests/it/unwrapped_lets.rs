@@ -169,7 +169,7 @@ fn storing_a_named_optional_where_a_plain_reference_is_expected_is_unchecked() {
         ],
     );
     both(
-        "actor H 8x8 {\n  t: Ball? = none\n  u: Ball = Ball()\n  on tick {\n    self.u = self.t\n  }\n}\n",
+        "actor H 8x8 {\n  t: Ball? = none\n  u: Ball\n  on tick {\n    self.u = self.t\n  }\n}\n",
         &[
             "D-OPTIONAL-UNCHECKED self.t may be none here (its type is Ball?) | bind it to a local first, since anything may write a field between statements: if let s = self.t { … }",
         ],

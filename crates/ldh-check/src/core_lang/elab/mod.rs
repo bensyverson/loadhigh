@@ -59,6 +59,8 @@ mod fit_typed;
 mod flow;
 mod forms;
 mod game_decl;
+mod gap_decls;
+mod gap_refusals;
 mod handlers;
 mod if_expr;
 mod infer_locals;
@@ -432,6 +434,7 @@ impl<'a, 's> Elab<'a, 's> {
             {
                 return self.shift_into(e, want);
             }
+            _ if Self::is_no_value_form(e) => return self.no_value_form(e, want),
             ExprKind::Binary(..) if Self::beside_literal(e, want) => self.literal_partner(e, want),
             // A form typed by its expected type (part 12 ▸ Positions).
             ExprKind::Member(_)

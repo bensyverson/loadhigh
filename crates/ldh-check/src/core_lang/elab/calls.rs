@@ -91,7 +91,10 @@ impl<'a> Elab<'a, '_> {
                 Val::unknown(c.origin, Reported::upstream(Upstream::Resolver))
             }
             Res::Item(Def::Task) => self.not_callable(c, "a task called outside await"),
-            _ => self.not_callable(c, "a call of this callee"),
+            _ => match self.not_a_callee(c, n, res) {
+                Some(v) => v,
+                None => self.not_callable(c, "a call of this callee"),
+            },
         }
     }
 
@@ -132,6 +135,9 @@ impl<'a> Elab<'a, '_> {
             return v;
         }
         let Some(op) = ring_op(m.text) else {
+            if let Some(v) = self.no_method_place(c, p, *m) {
+                return v;
+            }
             return self.not_callable(c, "a method call");
         };
         // The receiver is the place without its method.
@@ -183,7 +189,7 @@ impl<'a> Elab<'a, '_> {
             return v;
         }
         let Some(op) = ring_op(m.text) else {
-            return self.no_ring_method(c, base);
+            return self.no_ring_method(c, base, m);
         };
         if self.in_chain(base) {
             return self.chain_call(c, (op, m), base);

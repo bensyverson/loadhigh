@@ -10,7 +10,7 @@ use super::rv66b_fixes::{both, both_say};
 const HURT: &str = "proc hurt(b: Ball) {\n  b.hp -= 1\n}\n";
 
 /// A kind with a plain reference field, and a callable taking any actor.
-const F: &str = "actor F 8x8 {\n  u: Ball = Ball()\n}\nproc any(a: Actor) {\n  n = 1\n}\n";
+const F: &str = "actor F 8x8 {\n  u: Ball\n}\nproc any(a: Actor) {\n  n = 1\n}\n";
 
 /// D-OPTIONAL-UNCHECKED at `path` as both checkers word a field reached
 /// through an unwrapped name, its remedy's binder `binder`.
@@ -93,7 +93,7 @@ fn a_chain_past_an_optional_link_is_one_report_at_that_link() {
 fn a_chain_through_self_is_judged_as_a_field_path() {
     both(
         &format!(
-            "{HURT}actor G 8x8 {{\n  u: Ball = Ball()\n  on tick {{\n    hurt(self.u.mate)\n    n = (self.u).mate.hp\n  }}\n}}\n"
+            "{HURT}actor G 8x8 {{\n  u: Ball\n  on tick {{\n    hurt(self.u.mate)\n    n = (self.u).mate.hp\n  }}\n}}\n"
         ),
         &[&at_path("self.u.mate", "t"), &at_path("(self.u).mate", "t")],
     );
@@ -179,10 +179,6 @@ fn both_say_full(src: &str) -> (Vec<String>, Vec<String>) {
     let today = ldh_check::check(std::slice::from_ref(&p))
         .diagnostics
         .iter()
-        // D-CHECKER-GAP stays filtered: F's `u: Ball = Ball()` calls a kind, which no design part
-        // makes a value (today's walk passes it; the elaborator refuses it, a form question 432
-        // lists). These tests ask about the other codes.
-        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .map(|d| {
             format!(
                 "{} {} | {}",

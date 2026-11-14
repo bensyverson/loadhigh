@@ -37,8 +37,13 @@ fn a_tree_the_walk_refused_is_not_run() {
     );
 }
 
-/// A form the elaborator cannot build yet: D-CHECKER-GAP, never run.
+/// A form the elaborator cannot build yet: D-CHECKER-GAP, never run. An
+/// `asm proc` called (the typed AST holds no `asm` item, question 432
+/// (5)); a range as a value was the example until question 432 made it
+/// D-TYPE-MISMATCH.
 #[test]
 fn a_checker_gap_is_not_run() {
-    refused("scene S {\n  let r = 0..3\n  loop { yield }\n}\nstart S\n");
+    refused(
+        "asm proc a(t: u16 in hl) {\n  model { }\n  gb \"\"\"\n  nop\n  \"\"\"\n}\nscene S {\n  a(1)\n  loop { yield }\n}\nstart S\n",
+    );
 }

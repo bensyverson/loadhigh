@@ -217,6 +217,9 @@ impl<'a> Elab<'a, '_> {
     /// one (D-OPTIONAL-RESULT, chain_misuse.rs ▸ stored_untyped), and so is
     /// an `if` whose value is one or a ring's `T?` (review rv64b F3).
     pub(super) fn untyped_value(&mut self, e: &Expr<'a>, name: &str) -> Result<Typed, Reported> {
+        if Self::is_no_value_form(e) {
+            return Err(self.no_value_local(e, name));
+        }
         let v = self.synth(e);
         let v = self.typed(v)?;
         if (self.stored_chain(e) || matches!(e.kind, ExprKind::If(..)))
@@ -280,6 +283,12 @@ impl<'a> Elab<'a, '_> {
         self.let_pattern_rules(pattern, matched.as_ref());
         let value =
             value.inspect_err(|_| self.refused_binders(pattern, written.clone(), mutability))?;
+        if written.is_none()
+            && let Some(why) = self.no_vector_destructured(pattern, &value.ty)
+        {
+            self.refused_binders(pattern, None, mutability);
+            return Err(why);
+        }
         if let Some(why) = self.pool_local(pattern, name, &value.ty) {
             self.refused_binders(pattern, None, mutability);
             return Err(why);
@@ -307,6 +316,11 @@ impl<'a> Elab<'a, '_> {
             PatternKind::Wildcard => {
                 let s = self.fresh_slot();
                 Ok(self.declare(s, None, ty, mutability, p.origin))
+            }
+            // `let (a, b) = m` of another type (a vector of two is the
+            // desugarer's, desugar/binding.rs ▸ vector_destructure).
+            PatternKind::Tuple(subs) => {
+                Err(self.tuple_pattern_mismatch(&ty, subs.len(), (p.origin, "let")))
             }
             _ => Err(self.elsewhere(p.origin, "a pattern where one name binds")),
         }

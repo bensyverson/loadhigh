@@ -8,7 +8,8 @@ use super::rv66b_fixes::{both, both_say};
 const HURT: &str = "proc hurt(b: Ball) {\n  b.hp -= 1\n}\n";
 
 /// A kind with a plain reference field and a protocol-typed optional one.
-const F: &str = "actor F 8x8 {\n  u: Ball = Ball()\n  tgt: Actor? = none\n}\nproc any(a: Actor) {\n  n = 1\n}\n";
+const F: &str =
+    "actor F 8x8 {\n  u: Ball\n  tgt: Actor? = none\n}\nproc any(a: Actor) {\n  n = 1\n}\n";
 
 fn with(head: &str, body: &str) -> String {
     format!("{HURT}{head}{body}")

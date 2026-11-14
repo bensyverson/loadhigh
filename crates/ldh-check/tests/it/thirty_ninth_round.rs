@@ -19,10 +19,6 @@ fn checked(src: &str) -> Vec<Diagnostic> {
     ldh_check::check(&parses)
         .diagnostics
         .into_iter()
-        // D-CHECKER-GAP stays filtered for another_dotted_type_is_untouched: `table foes: u8`
-        // has no row record (03 ▸ Tables: a ROM array of records), which today's walk passes and
-        // the elaborator refuses (question 432). These tests ask about the other codes.
-        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .collect::<Vec<_>>()
 }
 
@@ -405,7 +401,9 @@ fn another_dotted_type_is_untouched() {
     // This initialized `r` with `0`, clean while `foes.Row` was untyped;
     // rulings ▸ Forty-eighth round 21 built `t.Row`, which a row name makes
     // and a literal does not.
-    clean("table foes: u8 (hp) { SLIME: 3 }\nvar r: foes.Row = foes.SLIME\n");
+    // The table's row type was `u8`, no record, D-TYPE-MISMATCH since
+    // question 432; the guard is about the path, so it has a record now.
+    clean("record F { hp: u8 }\ntable foes: F (hp) { SLIME: 3 }\nvar r: foes.Row = foes.SLIME\n");
 }
 
 #[test]

@@ -121,6 +121,7 @@ impl<'a> Checker<'a, '_> {
             || matches!(v, Ty::Optional(_) | Ty::Unit)
             || !irrefutable(p)
             || (reference && matches!(e, Expr::Name(_)))
+            || tuple_of_another_type(p, v)
         {
             return;
         }
@@ -290,6 +291,16 @@ fn irrefutable(p: Pattern<'_>) -> bool {
         PatternShape::Wildcard => true,
         PatternShape::Path { path, subs: None } => path.len() == 1,
         PatternShape::Tuple(ps) => ps.into_iter().all(irrefutable),
+        _ => false,
+    }
+}
+
+/// Whether `p` is a tuple pattern that a value of type `v` cannot match,
+/// no vector or a vector and a tuple of another count: the elaborator's
+/// D-TYPE-MISMATCH is that clause's one report (question 432).
+fn tuple_of_another_type(p: Pattern<'_>, v: &Ty) -> bool {
+    match p.shape() {
+        PatternShape::Tuple(ps) => !matches!(v, Ty::V2 | Ty::Vel2) || ps.len() != 2,
         _ => false,
     }
 }

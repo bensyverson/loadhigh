@@ -93,15 +93,29 @@ impl<'a> Elab<'a, '_> {
     /// reading any other base may report it anew (`oam` alone is
     /// D-TYPE-AS-VALUE, `oam.drawn_within(…)` the defect).
     #[inline(never)]
-    pub(super) fn no_ring_method(&mut self, c: &Call<'a>, base: &Expr<'a>) -> Val {
+    pub(super) fn no_ring_method(&mut self, c: &Call<'a>, base: &Expr<'a>, m: Ident<'a>) -> Val {
         let binding = matches!(base.kind, ExprKind::Name(_))
             && matches!(
                 self.names.by_origin.get(&base.origin),
-                Some(Res::Local(_) | Res::Temp(_) | Res::Param(_))
+                Some(
+                    Res::Local(_) | Res::Temp(_) | Res::Param(_) | Res::Item(Def::Var | Def::Const)
+                )
             );
-        if binding && let Val::Unknown { why, .. } = self.synth(base) {
-            self.drop_args(c);
-            return Val::unknown(c.origin, why);
+        if binding {
+            match self.synth(base) {
+                Val::Unknown { why, .. } => {
+                    self.drop_args(c);
+                    return Val::unknown(c.origin, why);
+                }
+                // A method no type has (`pos.len()`; question 432).
+                Val::Typed(t) => {
+                    if let Some(why) = self.no_method_on(&t.ty, m) {
+                        self.drop_args(c);
+                        return Val::unknown(c.origin, why);
+                    }
+                }
+                _ => {}
+            }
         }
         self.not_callable(c, "a method call")
     }

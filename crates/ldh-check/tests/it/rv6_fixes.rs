@@ -12,10 +12,6 @@ fn diags(src: &str) -> Vec<ldh_diag::Diagnostic> {
     ldh_check::check(&[parse_ok(src)])
         .diagnostics
         .into_iter()
-        // D-CHECKER-GAP stays filtered for an_array_type_whose_length_overflows_u32_is_not_compared:
-        // ldh-ir has no type for `u8[5000000000]`, so the elaborator refuses it (question 432).
-        // These tests ask about the other codes.
-        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .collect::<Vec<_>>()
 }
 
@@ -84,7 +80,14 @@ fn a_declared_array_of_another_length_is_still_a_mismatch() {
 
 #[test]
 fn an_array_type_whose_length_overflows_u32_is_not_compared() {
-    clean("var a: u8[5000000000]\nvar b: u8[4] = a\n");
+    // The length is D-LITERAL-RANGE since question 432 (it was a checker
+    // gap); `b = a` still draws no comparison of the two types.
+    assert_eq!(
+        names("var a: u8[5000000000]\nvar b: u8[4] = a\n"),
+        [
+            "D-LITERAL-RANGE 5000000000 does not fit an array length (max 4294967295) in u8[5000000000]"
+        ]
+    );
 }
 
 // ---- high 2: the task-copy sizer ------------------------------------------------

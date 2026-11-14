@@ -350,6 +350,13 @@ impl<'a> Elab<'a, '_> {
                 // judge the subscript (optional_place.rs).
                 if let (Res::Item(Def::Pool), Some((_, k))) = (res, self.decls.pool(name)) {
                     self.record(p.origin, &super::Work::Known(Type::Pool(k)));
+                    // The slot itself written (`shots[i] = none`).
+                    if let (true, 1, Some(Seg::Index(ix))) = (write, n, p.segs.first()) {
+                        let at = self.through_bracket(p.origin, ix.origin.span.end);
+                        let kind = self.decls.name(&Type::Kind(k));
+                        let text = self.text(at).to_owned();
+                        return Err(self.slot_written(at, &text, (name, &kind)));
+                    }
                 }
                 return Err(self.defect(p.origin, format!("not yet elaborated: the place {name}")));
             }

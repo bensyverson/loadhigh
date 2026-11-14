@@ -66,6 +66,15 @@ impl<'a> Desugarer<'a, '_> {
             if let (Some(axes), 2) = (vector_axes(l.ty()), subs.len()) {
                 return self.vector_destructure(l, p, &subs, axes, out);
             }
+            // `let (a, b) = v` with no written type and a value that is no
+            // tuple literal: destructured as a vector, which the elaborator
+            // holds the value to (elab/stmts.rs ▸ let_stmt; question 432).
+            if l.ty().is_none()
+                && subs.len() == 2
+                && l.value().is_some_and(|v| whole_tuple(v).is_none())
+            {
+                return self.vector_destructure(l, p, &subs, ["x", "y"], out);
+            }
         }
         let value = l.value().map(|e| self.expr(e));
         let pattern = match l.pattern() {

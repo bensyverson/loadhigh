@@ -77,15 +77,20 @@ fn nothing_reports_through_an_error_type() {
     }
 }
 
+/// An `asm proc` called: the typed AST holds no `asm` item (question 432
+/// (5)), a form the elaborator cannot build yet. A range as a value was
+/// this file's example until question 432 made it D-TYPE-MISMATCH.
+const ASM_CALL: &str = "asm proc a(t: u16 in hl) {\n  model { }\n  gb \"\"\"\n  nop\n  \"\"\"\n}\n";
+
 /// A form the elaborator cannot build yet, which nothing else refuses, is
 /// D-CHECKER-GAP naming it: the program is refused, never accepted with
 /// a tree the interpreter cannot run.
 #[test]
 fn an_elaborator_defect_alone_is_a_checker_gap() {
-    let (ds, typed) = checked("proc p() {\n  let r = 0..3\n}\n");
+    let (ds, typed) = checked(&format!("{ASM_CALL}proc p() {{\n  a(1)\n}}\n"));
     assert_eq!(
         ds,
-        ["D-CHECKER-GAP the checker cannot type this yet: a range outside a for loop"],
+        ["D-CHECKER-GAP the checker cannot type this yet: a callable with no signature"],
     );
     assert_eq!(typed.verdict, Verdict::Refused);
 }
@@ -94,7 +99,9 @@ fn an_elaborator_defect_alone_is_a_checker_gap() {
 /// already.
 #[test]
 fn a_defect_beside_an_error_is_not_reported_again() {
-    let (ds, typed) = checked("var g: u8 = 0\nproc p() {\n  let r = 0..3\n  g = true\n}\n");
+    let (ds, typed) = checked(&format!(
+        "{ASM_CALL}var g: u8 = 0\nproc p() {{\n  a(1)\n  g = true\n}}\n"
+    ));
     assert_eq!(errors(&ds).len(), 1, "{ds:#?}");
     assert!(ds[0].starts_with("D-TYPE-MISMATCH"), "{ds:#?}");
     assert_eq!(typed.verdict, Verdict::Refused);

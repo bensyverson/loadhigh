@@ -39,7 +39,15 @@ impl<'a> Elab<'a, '_> {
                 }
                 Err(self.unknown_type(kind.text, at))
             }
-            Some(_) => Err(self.gap(at, format!("a pool of no actor kind: {name}"))),
+            Some(ty) => {
+                let remedy =
+                    format!("a pool holds actors: write pool {name}: K[2] with K an actor kind");
+                let decl = format!("pool {name}");
+                match self.wrong_sort(at, (kind.text, &ty), ("an actor kind", &decl), remedy) {
+                    Some(why) => Err(why),
+                    None => Err(self.gap(at, format!("a pool of no actor kind: {name}"))),
+                }
+            }
         }
     }
 }

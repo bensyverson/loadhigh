@@ -114,10 +114,7 @@ impl<'a> Elab<'a, '_> {
             Arg::Written { value, .. } => self.bound_arg(value, p, at),
             a => {
                 let _ = self.loose_arg(a);
-                Err(self.defect(
-                    self.arg_origin(a),
-                    format!("not yet elaborated: & against parameter {} of {callee}, which is not inout", p.name),
-                ))
+                Err(self.lent_to_value(a, (&p.name, callee), &ty))
             }
         }
     }
@@ -350,7 +347,7 @@ impl<'a> Elab<'a, '_> {
         }
     }
 
-    fn arg_origin(&self, a: &Arg<'a>) -> Origin {
+    pub(super) fn arg_origin(&self, a: &Arg<'a>) -> Origin {
         match a {
             Arg::Value(e) => e.origin,
             Arg::Ref(p) => p.origin,

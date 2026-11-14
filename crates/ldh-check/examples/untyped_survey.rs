@@ -12,6 +12,7 @@
 //! ```text
 //! file     PATH  ERRORS  TYPED          (checker errors; TYPED yes or no)
 //! skip     PATH  REASON                 (a syntax error: nothing typed)
+//! gap      PATH  MESSAGE                (one D-CHECKER-GAP the checker gave)
 //! untyped  PATH  KIND  TEXT             (one reason an accepted program has
 //!                                        no typed AST)
 //! ```
@@ -83,6 +84,11 @@ fn survey(path: &str, sources: &[(String, String)], out: &mut String) {
         "no"
     };
     let _ = writeln!(out, "file\t{path}\t{errors}\t{typed}");
+    for d in &checked.diagnostics {
+        if d.code == ldh_diag::Code::CheckerGap {
+            let _ = writeln!(out, "gap\t{path}\t{}", flat(&d.message));
+        }
+    }
     if errors > 0 || checked.runnable().is_some() {
         return;
     }

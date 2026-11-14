@@ -21,6 +21,9 @@ impl<'a> Elab<'a, '_> {
         lo: &Expr<'a>,
         hi: &Expr<'a>,
     ) -> Option<(ldh_ir::ast::Expr, ldh_ir::ast::Expr)> {
+        if self.no_value_bound(lo, hi) {
+            return None;
+        }
         let at = At {
             whole,
             op,

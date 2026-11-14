@@ -129,7 +129,14 @@ impl<'a> Elab<'a, '_> {
             return Err(why);
         }
         match self.syms_here().resolve_type(t) {
-            Ok(_) => Ok(()),
+            // A length no type holds is reported here, and the declaration
+            // goes on as one whose written type failed: poison at its uses,
+            // its value typed alone (Revision 65), the gap it leaves silent
+            // beside this error.
+            Ok(_) => {
+                let _ = self.overlong_length(t, at);
+                Ok(())
+            }
             Err(TypeError::Unknown { name, start, end }) => {
                 Err(self.unknown_type(name, super::casts::span_at(at, start, end)))
             }

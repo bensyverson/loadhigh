@@ -12,10 +12,6 @@ fn checked(src: &str) -> Vec<Diagnostic> {
     ldh_check::check(&[p])
         .diagnostics
         .into_iter()
-        // D-CHECKER-GAP stays filtered for sound_methods_on_numbers: `pos.len()` is a method no
-        // design part gives a `v2` (03 gives `len` to arrays and tables), which today's walk
-        // absorbs and the elaborator refuses (question 432). These tests ask about the other codes.
-        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .collect::<Vec<_>>()
 }
 
@@ -378,5 +374,10 @@ fn sound_methods_on_numbers() {
                var q = 0\n  n = q.baz()\n}\n";
     let codes: Vec<_> = checked(src).iter().map(|d| d.code).collect();
     assert_eq!(codes, [Code::UnknownName; 3], "{src}");
-    assert_clean("  let l = pos.len()");
+    // `len` is no method of a `v2` (03 gives `len` to arrays and tables);
+    // today's walk absorbed it, and since question 432 the elaborator
+    // refuses it as `pos.push(1)` is refused.
+    let src = in_proc("  let l = pos.len()");
+    let codes: Vec<_> = checked(&src).iter().map(|d| d.code).collect();
+    assert_eq!(codes, [Code::UnknownName], "{src}");
 }

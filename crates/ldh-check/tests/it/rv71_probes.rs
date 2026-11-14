@@ -5,7 +5,7 @@ use super::rv66b_fixes::both_say;
 
 const KINDS: &str = "actor U 8x8 {\n  hp: u8 = 1\n  mate: Ball? = none\n}\n\
                      record R {\n  m: Ball? = none\n}\n\
-                     actor W 8x8 {\n  u: U = U()\n  ms: Ball?[2] = [none, none]\n  r: R = R()\n}\n\
+                     actor W 8x8 {\n  u: U\n  ms: Ball?[2] = [none, none]\n  r: R = R()\n}\n\
                      proc hurt(x: Ball) {\n  n = 1\n}\n";
 
 /// Today's checker's verdict on `body` after rv66b's head and `KINDS`.

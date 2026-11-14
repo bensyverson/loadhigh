@@ -252,7 +252,9 @@ fn a_failed_global_or_field_type_is_poison_at_every_use() {
     let global = "D-CHECKER-GAP :6 the checker cannot type this yet: a global with no type: f";
     let play =
         "D-CHECKER-GAP :6 the checker cannot type this yet: a field with no type: field of Play";
-    let big = "D-CHECKER-GAP :5 the checker cannot type this yet: a global with no type: a";
+    // The length is D-LITERAL-RANGE since question 432 (it was a checker
+    // gap); the declaration's one report either way.
+    let big = "D-LITERAL-RANGE :5 5000000000 does not fit an array length (max 4294967295) in u8[5000000000]";
     let cases: &[(String, &[&str])] = &[
         // Globals: a read, a write, a compound write, an argument, the
         // whole, a read before the declaration.
@@ -293,7 +295,9 @@ fn a_failed_global_or_field_type_is_poison_at_every_use() {
         ),
         (
             format!("{BIG}proc p() {{\n  n = a[0]\n  n = a[1]\n}}\nvar a: u8[5000000000]\n"),
-            &["D-CHECKER-GAP :9 the checker cannot type this yet: a global with no type: a"],
+            &[
+                "D-LITERAL-RANGE :9 5000000000 does not fit an array length (max 4294967295) in u8[5000000000]",
+            ],
         ),
         // Fields: bare in the owner, through `self`, through a reference,
         // written, in a record, in a scene, an array field.
@@ -332,7 +336,7 @@ fn a_failed_global_or_field_type_is_poison_at_every_use() {
                 "{BIG}actor Play 8x8 {{\n  cells: u8[5000000000]\n  every frame {{\n    n = cells[0]\n    cells[1] = 2\n  }}\n}}\n"
             ),
             &[
-                "D-CHECKER-GAP :5 the checker cannot type this yet: a field with no type: cells of Play",
+                "D-LITERAL-RANGE :6 5000000000 does not fit an array length (max 4294967295) in u8[5000000000]",
             ],
         ),
         (
@@ -340,7 +344,7 @@ fn a_failed_global_or_field_type_is_poison_at_every_use() {
                 "{BIG}record R {{\n  cells: u8[5000000000]\n}}\nproc p(r: R) {{\n  n = r.cells[0]\n  q(r.cells[1])\n}}\n"
             ),
             &[
-                "D-CHECKER-GAP :5 the checker cannot type this yet: a field with no type: cells of R",
+                "D-LITERAL-RANGE :6 5000000000 does not fit an array length (max 4294967295) in u8[5000000000]",
             ],
         ),
         (
@@ -376,13 +380,13 @@ fn a_failed_field_type_is_poison_at_a_spawn_and_a_construction() {
             format!(
                 "{BIG}actor Play 8x8 {{\n  cells: u8[5000000000]\n}}\nproc p() {{\n  spawn Play(cells: 0)\n  spawn Play(cells: 1)\n}}\n"
             ),
-            "D-CHECKER-GAP :5 the checker cannot type this yet: a field with no type: cells of Play",
+            "D-LITERAL-RANGE :6 5000000000 does not fit an array length (max 4294967295) in u8[5000000000]",
         ),
         (
             format!(
                 "{BIG}record R {{\n  cells: u8[5000000000]\n}}\nproc p() {{\n  let r = R(cells: 0)\n  let s = R(cells: 1)\n}}\n"
             ),
-            "D-CHECKER-GAP :5 the checker cannot type this yet: a field with no type: cells of R",
+            "D-LITERAL-RANGE :6 5000000000 does not fit an array length (max 4294967295) in u8[5000000000]",
         ),
     ];
     for (src, want) in cases {

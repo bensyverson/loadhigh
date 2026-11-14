@@ -163,12 +163,13 @@ fn compound_and_literal_beside_poison() {
     {
         let src = game(decls, &format!("  {line}\n"));
         let (ds, runs) = verdict(&src);
-        // The declaration's gap is dropped beside a real error.
-        let want_codes = [if want {
-            "D-TYPE-MISMATCH :6"
+        // The declaration's length is D-LITERAL-RANGE since question 432
+        // (it was a gap, dropped beside a real error); it stands beside one.
+        let want_codes: &[&str] = if want {
+            &["D-LITERAL-RANGE :2", "D-TYPE-MISMATCH :6"]
         } else {
-            "D-CHECKER-GAP :2"
-        }];
+            &["D-LITERAL-RANGE :2"]
+        };
         if runs || codes(&ds) != want_codes {
             wrong.push(format!("{line}: runnable {runs} {ds:#?}"));
         }

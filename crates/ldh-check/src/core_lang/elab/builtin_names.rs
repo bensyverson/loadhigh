@@ -53,6 +53,8 @@ impl<'a> Elab<'a, '_> {
         };
         Some(match text {
             "it" => self.it_value(origin),
+            // Inside an actor `self` resolves to it (Res::SelfActor).
+            "self" => self.self_outside_actor(origin),
             "line" if self.frame.region == Region::Band => typed(BuiltinValue::Line, Type::U8),
             "line" => {
                 let d = self.custom(

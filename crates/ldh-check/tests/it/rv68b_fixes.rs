@@ -99,7 +99,7 @@ const HURT: &str = "proc hurt(b: Ball) {\n  b.hp -= 1\n}\nproc any(a: Actor) {\n
 
 /// Kinds with arrays of plain references, at the chain's first link and
 /// past a plain field and a subscript.
-const F: &str = "actor W 8x8 {\n  us: Ball[2]\n}\nactor F 8x8 {\n  us: Ball[2]\n  ws: W[2]\n  w: W = W()\n  ms: Ball?[2]\n}\n";
+const F: &str = "actor W 8x8 {\n  us: Ball[2]\n}\nactor F 8x8 {\n  us: Ball[2]\n  ws: W[2]\n  w: W\n  ms: Ball?[2]\n}\n";
 
 fn at_path(path: &str, binder: &str) -> String {
     format!(
@@ -251,8 +251,7 @@ fn a_plain_element_through_an_unwrapped_name_is_clean() {
 
 /// A plain field chain `b.u.u.…` of `links` links.
 fn chain(links: usize) -> String {
-    let mut s =
-        String::from("actor U 8x8 {\n  hp: u8 = 1\n  u: U = U()\n}\nproc p(b: U) {\n  n = b");
+    let mut s = String::from("actor U 8x8 {\n  hp: u8 = 1\n  u: U\n}\nproc p(b: U) {\n  n = b");
     for _ in 0..links {
         s.push_str(".u");
     }

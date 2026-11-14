@@ -43,6 +43,9 @@ impl<'a> Elab<'a, '_> {
             return Ok(());
         };
         let Some(record) = self.decls.row_record(TableId(id)) else {
+            if let Some(why) = self.table_of_no_record(origin, name, columns) {
+                return Err(why);
+            }
             return Err(self.gap(origin, format!("a table with no row record: {name}")));
         };
         let fields = self
@@ -79,14 +82,7 @@ impl<'a> Elab<'a, '_> {
         let mut failed = None;
         for r in rows {
             if r.cells.len() != columns.len() {
-                failed = Some(self.gap(
-                    r.origin,
-                    format!(
-                        "a row of {} cells in a table of {} columns",
-                        r.cells.len(),
-                        columns.len()
-                    ),
-                ));
+                failed = Some(self.row_count(r, name, columns));
                 continue;
             }
             let mut cells = Vec::new();

@@ -408,30 +408,25 @@ fn rv46_an_if_of_literals_index_worded_as_a_literal_index() {
 
 #[test]
 fn rv46_unruled_forms_are_defects() {
-    for (line, what) in [
-        (
-            "proc probe() { Walker = one }",
-            "the single kind Walker itself",
-        ),
-        (
-            "proc probe() { take(id8(&b)) }",
-            "& against parameter n of id8",
-        ),
-        // `bump8(b)`, a value against an inout parameter, was a defect
-        // here; it is D-INOUT-UNMARKED now (core_elab_inout.rs).
-        // `take(bag.rand(0, 3))` was one too, "a method call"; the
-        // elaborator types a stream's `rand` since leaf hNndjM, and today's
-        // checker refuses it there as a proc call inside an expression
-        // (core_elab_accepted.rs).
-    ] {
-        let p = body(line);
-        assert!(p.diags.is_empty(), "{line}: {:?}", p.diags);
-        assert!(
-            p.defects.iter().any(|d| d.contains(what)),
-            "{line}: {:?}",
-            p.defects
-        );
-    }
+    // `take(id8(&b))`, `&` against a parameter that is not inout, was a
+    // defect here; it is D-TYPE-MISMATCH since question 432
+    // (question_432_forms.rs). `bump8(b)`, a value against an inout
+    // parameter, was a defect here; it is D-INOUT-UNMARKED now
+    // (core_elab_inout.rs). `take(bag.rand(0, 3))` was one too, "a method
+    // call"; the elaborator types a stream's `rand` since leaf hNndjM, and
+    // today's checker refuses it there as a proc call inside an expression
+    // (core_elab_accepted.rs).
+    let (line, what) = (
+        "proc probe() { Walker = one }",
+        "the single kind Walker itself",
+    );
+    let p = body(line);
+    assert!(p.diags.is_empty(), "{line}: {:?}", p.diags);
+    assert!(
+        p.defects.iter().any(|d| d.contains(what)),
+        "{line}: {:?}",
+        p.defects
+    );
 }
 
 // ---- checked and found sound

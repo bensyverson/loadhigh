@@ -16,10 +16,6 @@ fn checked(src: &str) -> Vec<Diagnostic> {
     ldh_check::check(&[p])
         .diagnostics
         .into_iter()
-        // D-CHECKER-GAP stays filtered for a_statement_after_kill_self_in_a_proc_is_unreachable:
-        // `self` in a top-level proc names nothing (02 ▸ built-in names), which today's walk
-        // passes and the elaborator refuses (question 432). These tests ask about the other codes.
-        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .collect::<Vec<_>>()
 }
 
@@ -478,13 +474,19 @@ fn the_constant_rules_at_the_leaf_of_the_deepest_nested_calls_check() {
 
 // ---- sound: the trail's own kill ---------------------------------------------
 
-/// A `kill self` in a proc stops the caller's trail (04 §3 Revision 72), so
-/// what follows it in the proc never runs.
+/// A bare `kill` in a proc stops the caller's trail (04 §3 Revision 72),
+/// so what follows it in the proc never runs. (This wrote `kill self`,
+/// which names nothing in a top-level proc: D-UNKNOWN-NAME since question
+/// 432, which leaves the unreachable statement after it judged.)
 #[test]
 fn a_statement_after_kill_self_in_a_proc_is_unreachable() {
     assert_eq!(
-        codes("var x: u8 = 0\nproc die() {\n  kill self\n  x = 1\n  x = 2\n}\n"),
+        codes("var x: u8 = 0\nproc die() {\n  kill\n  x = 1\n  x = 2\n}\n"),
         ["W-UNREACHABLE :4"]
+    );
+    assert_eq!(
+        codes("var x: u8 = 0\nproc die() {\n  kill self\n  x = 1\n  x = 2\n}\n"),
+        ["D-UNKNOWN-NAME :3", "W-UNREACHABLE :4"]
     );
 }
 

@@ -18,10 +18,6 @@ fn both(src: &str) -> (Vec<Diagnostic>, Vec<Diagnostic>) {
     let checked = ldh_check::check(&parses)
         .diagnostics
         .into_iter()
-        // D-CHECKER-GAP stays filtered for a_cell_past_the_last_column_says_nothing_of_its_type:
-        // a row of more cells than columns has no typed AST, which the elaborator refuses
-        // (question 432). These tests ask about the other codes.
-        .filter(|d| d.code != ldh_diag::Code::CheckerGap)
         .collect::<Vec<_>>();
     (syntax, checked)
 }
@@ -87,9 +83,19 @@ fn columns_follow_the_header_not_the_records_field_order() {
     clean(&src);
 }
 
+/// A cell past the last column says nothing of its type, but the row is of
+/// another count than the columns: D-TYPE-MISMATCH (question 432; this
+/// checked clean, the row then a checker gap).
 #[test]
 fn a_cell_past_the_last_column_says_nothing_of_its_type() {
-    clean(&foes("  SLIME: 12 .left .up\n"));
+    let src = foes("  SLIME: 12 .left .up\n");
+    let (syntax, checked) = both(&src);
+    assert!(syntax.is_empty(), "{syntax:?}");
+    let messages: Vec<&str> = checked.iter().map(|d| d.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        ["expected 2 cells in row SLIME of table foes, found 3 cells (SLIME: 12 .left .up)"]
+    );
 }
 
 /// Found applying ruling 1: the table's row type was read as its first

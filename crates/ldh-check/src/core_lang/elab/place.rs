@@ -151,6 +151,13 @@ impl<'a> Elab<'a, '_> {
                             if let Some(why) = self.no_array_indexed(at, t) {
                                 return Err(why);
                             }
+                            // A pool parameter's slot itself written.
+                            if write
+                                && std::ptr::eq(seg, &segs[segs.len() - 1])
+                                && let Some(why) = self.param_slot_written(at, e, t)
+                            {
+                                return Err(why);
+                            }
                             let t = self.decls.name(t);
                             return Err(self.defect(
                                 p.origin,

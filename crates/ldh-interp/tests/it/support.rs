@@ -12,7 +12,8 @@ pub fn fixtures() -> PathBuf {
 
 /// `ldh_check::check`, which every test here calls through, so that
 /// `scripts/untyped_survey.py` can list the programs today's checker
-/// accepts and the elaborator gives no typed AST: with
+/// accepts and the elaborator gives no typed AST, and those it refuses with
+/// D-CHECKER-GAP: with
 /// `LDH_UNTYPED_SURVEY=DIR` set, each such program's source goes to
 /// `DIR/<test name>-<n>.ldh`, or a multi-file program's files to the
 /// directory `DIR/<test name>-<n>/` (read back in name order).
@@ -23,7 +24,11 @@ pub fn check(files: &[Parse]) -> ldh_check::Checked<'_> {
             .diagnostics
             .iter()
             .any(|d| d.severity == ldh_diag::Severity::Error);
-        if accepted && checked.runnable().is_none() {
+        let gap = checked
+            .diagnostics
+            .iter()
+            .any(|d| d.code == ldh_diag::Code::CheckerGap);
+        if (accepted && checked.runnable().is_none()) || gap {
             record_untyped(std::path::Path::new(&dir), files);
         }
     }

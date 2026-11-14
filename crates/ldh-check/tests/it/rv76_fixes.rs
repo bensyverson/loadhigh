@@ -73,7 +73,12 @@ fn a_failed_written_type_is_refused_at_its_declaration() {
     for decl in &cases {
         let src = game(decl);
         let (ds, runs) = verdict(&src);
-        let only_gaps = !ds.is_empty() && ds.iter().all(|d| d.starts_with("D-CHECKER-GAP"));
+        // An array length past a `u32` is D-LITERAL-RANGE since question
+        // 432; the declaration's one report, as the gap was.
+        let only_gaps = !ds.is_empty()
+            && ds.iter().all(|d| {
+                d.starts_with("D-CHECKER-GAP") || d.contains("does not fit an array length")
+            });
         if runs || !only_gaps {
             wrong.push(format!("{src}runnable {runs} {ds:#?}"));
         }
@@ -100,20 +105,21 @@ fn a_failed_written_type_is_refused_at_its_declaration() {
 /// of its own, "no type for a").
 #[test]
 fn a_failed_global_read_after_its_declaration_reports_once() {
-    for (decl, line) in [
-        ("var a: u8[5000000000] = 7\n", 2),
-        ("use std.blocks { Playfield }\nvar a: Playfield = 3\n", 3),
+    for (decl, code, line) in [
+        // D-LITERAL-RANGE since question 432 (it was a checker gap).
+        ("var a: u8[5000000000] = 7\n", "D-LITERAL-RANGE", 2),
+        (
+            "use std.blocks { Playfield }\nvar a: Playfield = 3\n",
+            "D-CHECKER-GAP",
+            3,
+        ),
     ] {
         let src = game(&format!(
             "{decl}var n: u8 = 0\nproc q(x: u8) {{\n  n = x\n}}\nproc p() {{\n  n = a\n  a = 3\n  q(a)\n  n = a + 1\n}}\n"
         ));
         let (ds, runs) = verdict(&src);
         assert!(!runs, "{src}");
-        assert_eq!(
-            codes(&ds),
-            [format!("D-CHECKER-GAP :{line}")],
-            "{src}{ds:#?}"
-        );
+        assert_eq!(codes(&ds), [format!("{code} :{line}")], "{src}{ds:#?}");
     }
 }
 
@@ -150,18 +156,26 @@ fn a_pools_kind_that_is_no_kind_is_refused() {
             wrong.push(format!("{src}runnable {runs} {ds:#?}"));
         }
     }
+    // A record, a number type and a scene are D-TYPE-MISMATCH since
+    // question 432 (question_432_forms.rs); a member of a module ldh-std
+    // does not embed stays the checker's gap.
     for decl in [
         "record R { a: u8 }\npool ps: R[2]\n",
         "pool ps: u8[2]\n",
         "pool ps: S[2]\n",
-        "use std.blocks { Playfield }\npool ps: Playfield[2]\n",
     ] {
         let src = game(decl);
         let (ds, runs) = verdict(&src);
-        let only_gaps = !ds.is_empty() && ds.iter().all(|d| d.starts_with("D-CHECKER-GAP"));
-        if runs || !only_gaps {
+        let mismatch = ds.len() == 1 && ds[0].starts_with("D-TYPE-MISMATCH");
+        if runs || !mismatch {
             wrong.push(format!("{src}runnable {runs} {ds:#?}"));
         }
+    }
+    let src = game("use std.blocks { Playfield }\npool ps: Playfield[2]\n");
+    let (ds, runs) = verdict(&src);
+    let only_gaps = !ds.is_empty() && ds.iter().all(|d| d.starts_with("D-CHECKER-GAP"));
+    if runs || !only_gaps {
+        wrong.push(format!("{src}runnable {runs} {ds:#?}"));
     }
     let control = game("actor K 8x8 {\n}\npool ks: K[2]\n");
     let (ds, runs) = verdict(&control);

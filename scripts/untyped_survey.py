@@ -11,7 +11,9 @@ modules, the help examples, the design parts' blocks; each checked alone, a
 duplicate counted once), fixtures/parse's programs, and every program
 ldh-interp's tests check
 (their support's `check`, with LDH_UNTYPED_SURVEY set; ignored tests too),
-and groups them by the elaborator's first reason.
+and groups them by the elaborator's first reason. It also lists every
+program the checker refuses with D-CHECKER-GAP, grouped by the gap's
+message: the forms question 432 asks to be given a real diagnostic or typed.
 
     python3 -I scripts/untyped_survey.py             # the grouped list
     python3 -I scripts/untyped_survey.py --no-tests  # skip ldh-interp's tests
@@ -62,10 +64,11 @@ REASONS = [
 
 
 def parse_rows(text):
-    """The example's rows as (files, reasons): files maps a path to
+    """The example's rows as (files, reasons, gaps): files maps a path to
     (errors, typed) or None when skipped; reasons maps a path to its
-    [(kind, text)]."""
+    [(kind, text)]; gaps maps a path to its D-CHECKER-GAP messages."""
     files, reasons = {}, collections.defaultdict(list)
+    gaps = collections.defaultdict(list)
     for line in text.splitlines():
         f = line.split("\t")
         if f[0] == "file" and len(f) == 4:
@@ -74,7 +77,9 @@ def parse_rows(text):
             files[f[1]] = None
         elif f[0] == "untyped" and len(f) == 4:
             reasons[f[1]].append((f[2], f[3]))
-    return files, dict(reasons)
+        elif f[0] == "gap" and len(f) == 3:
+            gaps[f[1]].append(f[2])
+    return files, dict(reasons), dict(gaps)
 
 
 def classify(rows):
@@ -147,19 +152,20 @@ def run(with_tests):
             paths.append(p)
     text = subprocess.run([exe] + paths, cwd=ROOT, capture_output=True, text=True,
                           check=True).stdout
-    files, reasons = parse_rows(text)
-    return files, reasons, origin, tmp
+    files, reasons, gaps = parse_rows(text)
+    return files, reasons, gaps, origin, tmp
 
 
-def report(files, reasons, origin):
+def report(files, reasons, gaps, origin):
     out = []
     w = out.append
     groups = collections.Counter(origin[p][0] for p in files)
     accepted = collections.Counter(origin[p][0] for p, v in files.items() if v and v[0] == 0)
     untyped = collections.Counter(origin[p][0] for p in reasons)
-    w("group    programs  accepted  untyped")
+    gapped = collections.Counter(origin[p][0] for p in gaps)
+    w("group    programs  accepted  untyped  gap")
     for g in sorted(groups):
-        w(f"{g:<8} {groups[g]:>8}  {accepted[g]:>8}  {untyped[g]:>7}")
+        w(f"{g:<8} {groups[g]:>8}  {accepted[g]:>8}  {untyped[g]:>7}  {gapped[g]:>3}")
     by_class = collections.defaultdict(lambda: collections.defaultdict(list))
     for p, rows in reasons.items():
         cls, note = classify(rows)
@@ -172,7 +178,24 @@ def report(files, reasons, origin):
             for p in sorted(ps, key=lambda p: origin[p]):
                 g, where = origin[p]
                 w(f"    {g}  {where}")
+    by_gap = collections.defaultdict(list)
+    for p, messages in gaps.items():
+        for m in sorted(set(messages)):
+            by_gap[gap_key(m)].append(p)
+    if by_gap:
+        w(f"\n== D-CHECKER-GAP: {len(gaps)} programs")
+        for k, ps in sorted(by_gap.items()):
+            w(f"- {k}  x{len(ps)}")
+            for p in sorted(ps, key=lambda p: origin[p]):
+                g, where = origin[p]
+                w(f"    {g}  {where}")
     return "\n".join(out)
+
+
+def gap_key(message):
+    """A D-CHECKER-GAP message without its fixed head."""
+    m = re.sub(r"^the checker cannot type this yet: ", "", message)
+    return m
 
 
 def main():
@@ -180,8 +203,8 @@ def main():
     ap.add_argument("--no-tests", action="store_true", help="skip ldh-interp's tests")
     ap.add_argument("--keep", action="store_true", help="keep the scratch directory")
     a = ap.parse_args()
-    files, reasons, origin, tmp = run(not a.no_tests)
-    print(report(files, reasons, origin))
+    files, reasons, gaps, origin, tmp = run(not a.no_tests)
+    print(report(files, reasons, gaps, origin))
     if a.keep:
         print(f"\nscratch: {tmp}")
     else:

@@ -29,7 +29,7 @@ fn says(src: &str) -> Vec<String> {
 /// `.mate.hp` (`mate` a `U?`).
 fn unwrapped_chain(links: usize) -> String {
     let mut s = String::from(
-        "actor U 8x8 {\n  hp: u8 = 1\n  u: U = U()\n  mate: U? = none\n}\nproc p(f: U?) {\n  if let f {\n    n = f",
+        "actor U 8x8 {\n  hp: u8 = 1\n  u: U\n  mate: U? = none\n}\nproc p(f: U?) {\n  if let f {\n    n = f",
     );
     for _ in 0..links {
         s.push_str(".u");
