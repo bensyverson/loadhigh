@@ -62,9 +62,9 @@ Under `-I` the current directory is not on `sys.path`, so `python -I -m unittest
 
 Writing a Rust test with the literal `r#"\u2665"#` through the Write tool put the heart character itself in the file, so a test meant to hold a bad escape held a plain string and failed for the wrong reason (`crates/ldh-syntax/tests/it/lexer.rs`). The braced form `\u{2665}` survived. After writing escape-heavy text (LoadHigh strings, lexer tests), grep the file for the escape before trusting a red or green; fix it with `sed`.
 
-## 2026-11-09 — `../gbcli/target/release/gbcli` is stale, and an agent's open-question numbers collide
+## 2026-11-09 — Use gbcli's debug build, and an agent's open-question numbers collide
 
-The release binary at `../gbcli/target/release/gbcli` was built on 2026-11-07 and reports protocol 1 (still so on 2026-11-10); `target/debug/gbcli` is the current build when one exists (on 2026-11-13 `../gbcli` had no `target/` at all, which is why leaf 7qQnUn never ran its vectors on the ROM: run `cargo build` in `../gbcli` first), and `gbcli` is not on `PATH` in agent shells. Point briefs at the debug binary and tell them to build it if missing. Separately, two agents appending to `design/11-open-questions.md` in parallel both took numbers 30–32, and the second one's numbers were cited in thirteen files by the time it merged. Give each parallel agent its own number range in the brief.
+`gbcli` is not on `PATH` in agent shells; use `../gbcli/target/debug/gbcli`, and run `cargo build` in `../gbcli` first if it is missing (on 2026-11-13 `../gbcli` had no `target/`, so leaf 7qQnUn never ran its vectors on the ROM; on 2026-11-14 the stale release binary was gone and the debug build, protocol 8, was current). ldh-oracle's tests find it through `LDH_GBCLI` or that path. Separately, two agents appending to `design/11-open-questions.md` in parallel both took numbers 30–32, and the second one's numbers were cited in thirteen files by the time it merged. Give each parallel agent its own number range in the brief.
 
 ## 2026-11-09 — rule: a brief that names a design part must also name the guide that part calls binding
 

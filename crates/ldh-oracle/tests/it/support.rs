@@ -1,0 +1,142 @@
+//! Test setup for the cases that drive gbcli: finding the binary, building
+//! a spike's ROM through gbcli's `build` op, and running the interpreter
+//! on a fixtures/programs source.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use gbcli_protocol::{BuildArgs, ErrorCode};
+use ldh_interp::TraceShape;
+use ldh_ir::{Input, Layout, TraceRecord};
+use ldh_oracle::gbcli::{HarnessError, Serve};
+
+pub fn repo() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// gbcli's binary: `LDH_GBCLI`, else a sibling checkout's debug build,
+/// found by walking up from this crate (a worktree sits deeper than the
+/// main checkout). Its release build is not taken: it was stale on
+/// 2026-11-09 (project/gotchas.md).
+pub fn gbcli() -> Option<PathBuf> {
+    if let Some(p) = std::env::var_os("LDH_GBCLI") {
+        return Some(PathBuf::from(p));
+    }
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .map(|a| a.join("gbcli/target/debug/gbcli"))
+        .find(|p| p.is_file())
+}
+
+/// A fresh working folder with its own `.gbcli/` session store, so no
+/// other run's sessions are seen (project/gotchas.md, 2026-11-07).
+pub fn workdir(name: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("ldh-oracle")
+        .join(name);
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join(".gbcli")).expect("the working folder");
+    dir
+}
+
+/// One case of fixtures/traces: its program, input, layout and ROM.
+pub struct Case {
+    pub name: String,
+    pub program: String,
+    pub input: Input,
+    pub layout: Layout,
+    /// `spikes/<spike>/rom/<name>`, the ROM's source folder.
+    pub rom: String,
+}
+
+pub fn case(name: &str) -> Case {
+    let dir = repo().join("fixtures/traces").join(name);
+    let read = |f: &str| fs::read_to_string(dir.join(f)).expect(f);
+    let meta: serde_json::Value = serde_json::from_str(&read("case.json")).unwrap();
+    assert_eq!(
+        meta["rom_agrees"], true,
+        "{name}: the spike's ROM must agree"
+    );
+    Case {
+        name: name.into(),
+        program: meta["program"].as_str().unwrap().into(),
+        input: Input::from_json(&read("input.json")).unwrap(),
+        layout: Layout::from_json(&read("layout.json")).unwrap(),
+        rom: meta["rom"].as_str().unwrap().into(),
+    }
+}
+
+/// Builds the case's spike ROM into `work` as the spike's own script does
+/// (spikes/s1 as `pong_oracle.py`, spikes/s2 as `run_all.py`), through
+/// gbcli's `build` op; None when RGBDS is missing, so the caller skips.
+pub fn build_rom(bin: &Path, work: &Path, c: &Case) -> Option<PathBuf> {
+    let (spike, src) = c.rom.split_once("/rom/").expect("spikes/<s>/rom/<name>");
+    let include = match spike {
+        "spikes/s1" => "../s3/include",
+        "spikes/s2" => "../s1/include",
+        other => panic!("{}: no build recipe for {other}", c.name),
+    };
+    let project = repo().join(spike);
+    let had_build = project.join("build").exists();
+    let rom = work.join(format!("{}.gb", c.name));
+    let mut serve = Serve::start(bin, work, None).expect("gbcli serve, its protocol checked");
+    let built = serve.build(BuildArgs {
+        dir: Some(project.display().to_string()),
+        src: vec![format!("rom/{src}")],
+        include: vec!["include".into(), include.into()],
+        out: Some(rom.display().to_string()),
+        ..BuildArgs::default()
+    });
+    // gbcli writes object files under the project's build/ whatever --out
+    // says (gotchas, 2026-11-07); remove it as the spikes' scripts do.
+    if !had_build {
+        let _ = fs::remove_dir_all(project.join("build"));
+    }
+    match built {
+        Ok(_) => Some(rom),
+        Err(HarnessError::Gbcli { error, .. }) if error.code == ErrorCode::ToolchainMissing => {
+            eprintln!("skipped {}: gbcli has no RGBDS: {}", c.name, error.message);
+            None
+        }
+        Err(e) => panic!("{}: building {}: {e}", c.name, c.rom),
+    }
+}
+
+/// The interpreter's trace of `source` for the case, shaped by its layout
+/// as ldh-interp's own fixture test shapes it.
+pub fn interpret(c: &Case, source: &str) -> Vec<TraceRecord> {
+    let file = format!("{}.ldh", c.program);
+    let parse = ldh_syntax::check(&file, source);
+    assert!(parse.errors().is_empty(), "{file}: {:?}", parse.errors());
+    let files = [parse];
+    let checked = ldh_check::check(&files);
+    let errors: Vec<_> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == ldh_diag::Severity::Error)
+        .map(|d| d.code)
+        .collect();
+    assert!(errors.is_empty(), "{file}: checker errors {errors:?}");
+    let mut shape = TraceShape::from_layout(&c.layout);
+    shape.lines = shape.display;
+    ldh_interp::trace_shaped(&checked, &c.input, shape).expect("the interpreter runs it")
+}
+
+pub fn program_source(c: &Case) -> String {
+    fs::read_to_string(
+        repo()
+            .join("fixtures/programs")
+            .join(format!("{}.ldh", c.program)),
+    )
+    .unwrap()
+}
+
+/// `source` with `from` replaced by `to` exactly once.
+pub fn mutate(source: &str, from: &str, to: &str) -> String {
+    assert_eq!(
+        source.matches(from).count(),
+        1,
+        "the mutation's site `{from}`"
+    );
+    source.replacen(from, to, 1)
+}

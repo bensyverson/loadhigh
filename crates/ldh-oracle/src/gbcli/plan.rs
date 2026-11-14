@@ -1,0 +1,310 @@
+//! The boundary protocol as data (`spikes/s2/trace.md` ▸ Boundary
+//! protocol): what each request reads, and (in decode.rs) how its bytes
+//! decode into a trace record. No process is spawned here, so all of it is
+//! tested without gbcli.
+
+use std::collections::BTreeSet;
+
+use gbcli_protocol::{KeyEvent, RunArgs, WriteArg, WriteKind};
+use ldh_ir::{FieldType, Layout, LayoutItem, Poke, TrailAddresses};
+
+use super::{HarnessError, Symbols};
+use crate::{Scope, owner_of};
+
+/// The frames a boundary may take: a tick that lags longer fails its
+/// request (trace.md ▸ Boundary protocol 2).
+const BOUNDARY_FRAMES: u64 = 10;
+/// The frames the ROM may take to reach `$ready`.
+const READY_FRAMES: u64 = 600;
+
+/// One layout's reads and decoding, against one ROM's symbols.
+#[derive(Clone, Debug)]
+pub struct Plan {
+    pub(super) fields: Vec<FieldRead>,
+    ticks: TickCounter,
+    ready: Option<String>,
+    /// Each live-tested actor and its kind byte.
+    pub(super) live: Vec<(String, u16)>,
+    pub(super) pools: Vec<(String, Vec<String>)>,
+    pub(super) trails: Vec<TrailRead>,
+    excluded: Vec<(String, String)>,
+    pub(super) symbols: Symbols,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct FieldRead {
+    pub(super) path: String,
+    pub(super) ty: FieldType,
+    at: u16,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum TickCounter {
+    U16(u16),
+    U32(u16),
+}
+
+/// One trail's resume point: two bytes, hi then lo.
+#[derive(Clone, Debug)]
+pub(super) struct TrailRead {
+    pub(super) owner: String,
+    /// The trail's key in the record's `at`: its index in a list, or the
+    /// scene it belongs to (`*` for any other) in a scene's map.
+    pub(super) key: String,
+    /// For a scene's map: whether the key names a scene, read only while
+    /// that scene runs, or is `*`.
+    pub(super) by_scene: bool,
+    at: u16,
+}
+
+pub(super) fn width(ty: &FieldType) -> usize {
+    match ty {
+        FieldType::Scalar(s) => s.bytes(),
+        FieldType::Enum(_) => 1,
+    }
+}
+
+pub(super) fn layout(why: impl Into<String>) -> HarnessError {
+    HarnessError::Layout(why.into())
+}
+
+/// Whether the record has a place for `path`.
+fn known_path(path: &str) -> bool {
+    const PREFIXES: [&str; 6] = [
+        "vars.",
+        "scene_fields.",
+        "pools.",
+        "rng.",
+        "maps.",
+        "actors.",
+    ];
+    matches!(path, "ticks" | "scene" | "camera.x" | "camera.y")
+        || (PREFIXES.iter().any(|p| path.starts_with(p))
+            && (!path.starts_with("actors.") || owner_parts(path).is_some()))
+}
+
+/// An actor path's kind and slot.
+pub(super) fn owner_parts(path: &str) -> Option<(&str, u8)> {
+    let owner = owner_of(path)?;
+    let inner = owner.strip_prefix("actors.")?.strip_suffix(']')?;
+    let (kind, slot) = inner.split_once('[')?;
+    Some((kind, slot.parse().ok()?))
+}
+
+impl Plan {
+    /// Resolves every address `layout` names through `symbols`.
+    pub fn new(layout_map: &Layout, symbols: &Symbols) -> Result<Plan, HarnessError> {
+        let mut fields = Vec::new();
+        let mut ready = None;
+        let mut live = Vec::new();
+        let mut pools = Vec::new();
+        let mut trails = Vec::new();
+        let mut excluded = Vec::new();
+        for item in &layout_map.items {
+            match item {
+                LayoutItem::Field { path, spec } => {
+                    if !known_path(path) {
+                        return Err(layout(format!("`{path}` is not a trace path")));
+                    }
+                    fields.push(FieldRead {
+                        path: path.clone(),
+                        ty: spec.ty.clone(),
+                        at: symbols.resolve(&spec.address)?,
+                    });
+                }
+                LayoutItem::Ready(r) => ready = Some(r.clone()),
+                LayoutItem::Live(m) => {
+                    for (owner, a) in m.iter() {
+                        live.push((owner.to_owned(), symbols.resolve(a)?));
+                    }
+                }
+                LayoutItem::Pools(m) => {
+                    pools.extend(m.iter().map(|(n, o)| (n.to_owned(), o.clone())));
+                }
+                LayoutItem::At(m) => {
+                    for (owner, spec) in m.iter() {
+                        match spec {
+                            TrailAddresses::List(list) => {
+                                for (i, a) in list.iter().enumerate() {
+                                    trails.push(TrailRead {
+                                        owner: owner.to_owned(),
+                                        key: i.to_string(),
+                                        by_scene: false,
+                                        at: symbols.resolve(a)?,
+                                    });
+                                }
+                            }
+                            TrailAddresses::Named(named) => {
+                                for (scene, a) in named.iter() {
+                                    trails.push(TrailRead {
+                                        owner: owner.to_owned(),
+                                        key: scene.to_owned(),
+                                        by_scene: true,
+                                        at: symbols.resolve(a)?,
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+                LayoutItem::Excluded(m) => {
+                    excluded.extend(m.iter().map(|(p, why)| (p.to_owned(), why.clone())));
+                }
+                LayoutItem::Note { .. } => {}
+                LayoutItem::Scoped(_) | LayoutItem::Display(_) | LayoutItem::Measured(_) => {
+                    let key = match item {
+                        LayoutItem::Scoped(_) => "$scoped",
+                        LayoutItem::Display(_) => "$display",
+                        _ => "$measured",
+                    };
+                    return Err(layout(format!(
+                        "the harness does not read `{key}` yet (the platformer's layout, which waits on the camera)"
+                    )));
+                }
+            }
+        }
+        let ticks = match fields.iter().find(|f| f.path == "ticks") {
+            None => {
+                return Err(layout(
+                    "no `ticks` field: the boundary protocol needs the tick counter",
+                ));
+            }
+            Some(f) => match &f.ty {
+                FieldType::Scalar(s) if s.name() == "u16" => TickCounter::U16(f.at),
+                FieldType::Scalar(s) if s.name() == "u32" => TickCounter::U32(f.at),
+                other => {
+                    return Err(layout(format!(
+                        "`ticks` is {other}; the tick counter is u16 or u32"
+                    )));
+                }
+            },
+        };
+        for (name, owners) in &pools {
+            if let Some(o) = owners.iter().find(|o| !live.iter().any(|(l, _)| l == *o)) {
+                return Err(layout(format!(
+                    "pool `{name}` counts `{o}`, which `$live` does not test"
+                )));
+            }
+        }
+        Ok(Plan {
+            fields,
+            ticks,
+            ready,
+            live,
+            pools,
+            trails,
+            excluded,
+            symbols: symbols.clone(),
+        })
+    }
+
+    /// The condition that holds once the tick counter reads `n`. gbcli's
+    /// expressions have no `u32[ ]`, so a u32 counter is two u16 halves.
+    fn ticks_read(&self, n: u64) -> Result<String, HarnessError> {
+        match self.ticks {
+            TickCounter::U16(a) if n <= 0xFFFF => Ok(format!("u16[${a:04X}] == {n}")),
+            TickCounter::U16(_) => Err(layout(format!(
+                "a u16 tick counter cannot count to {n}; run fewer ticks or widen it to u32"
+            ))),
+            TickCounter::U32(a) if n <= 0xFFFF_FFFF => Ok(format!(
+                "u16[${a:04X}] == {} && u16[${:04X}] == {}",
+                n & 0xFFFF,
+                a + 2,
+                n >> 16
+            )),
+            TickCounter::U32(_) => Err(layout(format!("a u32 tick counter cannot count to {n}"))),
+        }
+    }
+
+    /// The first request's run: to `$ready` (default: the tick counter
+    /// reading 0), at most 600 frames.
+    pub fn ready(&self) -> RunArgs {
+        let until = match &self.ready {
+            Some(r) => r.clone(),
+            None => self.ticks_read(0).expect("every counter reads 0"),
+        };
+        RunArgs {
+            until: Some(until),
+            frames: Some(READY_FRAMES),
+            ..RunArgs::default()
+        }
+    }
+
+    /// Tick `tick`'s request: its key changes and pokes at the stop before
+    /// it, then a run until the tick counter reads `tick + 1`, at most 10
+    /// frames, reading every byte the layout names.
+    pub fn boundary(
+        &self,
+        tick: u32,
+        keys: Vec<KeyEvent>,
+        pokes: &[Poke],
+    ) -> Result<RunArgs, HarnessError> {
+        let writes = pokes
+            .iter()
+            .map(|p| {
+                let f = self
+                    .fields
+                    .iter()
+                    .find(|f| f.path == p.path)
+                    .ok_or_else(|| {
+                        layout(format!(
+                            "the script pokes `{}`, which the layout does not name",
+                            p.path
+                        ))
+                    })?;
+                let bytes = match &f.ty {
+                    FieldType::Scalar(s) => s.to_le_bytes(p.raw),
+                    FieldType::Enum(_) => vec![p.raw as u8],
+                };
+                Ok(WriteArg {
+                    kind: WriteKind::Poke,
+                    target: format!("${:04X}", f.at),
+                    bytes,
+                })
+            })
+            .collect::<Result<Vec<_>, HarnessError>>()?;
+        Ok(RunArgs {
+            until: Some(self.ticks_read(u64::from(tick) + 1)?),
+            frames: Some(BOUNDARY_FRAMES),
+            read: self.reads(),
+            keys,
+            writes,
+            ..RunArgs::default()
+        })
+    }
+
+    fn reads(&self) -> Vec<String> {
+        let byte = |a: u16| format!("[${a:04X}]");
+        let mut out = Vec::with_capacity(self.read_count());
+        for f in &self.fields {
+            out.extend((0..width(&f.ty) as u16).map(|i| byte(f.at + i)));
+        }
+        out.extend(self.live.iter().map(|(_, a)| byte(*a)));
+        for t in &self.trails {
+            out.extend([byte(t.at), byte(t.at + 1)]);
+        }
+        out
+    }
+
+    /// How many values a boundary's reads answer.
+    pub fn read_count(&self) -> usize {
+        self.fields.iter().map(|f| width(&f.ty)).sum::<usize>()
+            + self.live.len()
+            + 2 * self.trails.len()
+    }
+
+    /// What the layout lets a comparison see.
+    pub fn scope(&self) -> Scope {
+        let mut fields: BTreeSet<String> = self.fields.iter().map(|f| f.path.clone()).collect();
+        fields.extend(self.pools.iter().map(|(n, _)| format!("pools.{n}")));
+        Scope {
+            fields,
+            live: self.live.iter().map(|(o, _)| o.clone()).collect(),
+        }
+    }
+
+    /// The paths the layout excludes, with why: printed, never compared.
+    pub fn excluded(&self) -> &[(String, String)] {
+        &self.excluded
+    }
+}

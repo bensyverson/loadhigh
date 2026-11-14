@@ -15,6 +15,18 @@ test = false
 
 [dependencies]
 ldh-ir.workspace = true
+ldh-tables.workspace = true
+# The harness speaks gbcli's own wire types (07 ▸ Shared types); serde_json
+# is the one the protocol crate brings.
+gbcli-protocol.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+# The gbcli cases run the interpreter on fixtures/programs.
+ldh-syntax.workspace = true
+ldh-check.workspace = true
+ldh-diag.workspace = true
+ldh-interp.workspace = true
 
 [lints]
 workspace = true

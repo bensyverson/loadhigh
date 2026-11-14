@@ -1,0 +1,185 @@
+//! A boundary's read values decoded into the record the ROM's state
+//! gives.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use ldh_ir::{ActorRecord, Camera, FieldType, RawValue, TraceRecord};
+
+use super::HarnessError;
+use super::plan::{FieldRead, Plan, layout, owner_parts, width};
+use crate::owner_of;
+
+impl Plan {
+    /// A boundary's read values as the record the ROM's state gives.
+    pub fn decode(&self, values: &[i64]) -> Result<TraceRecord, HarnessError> {
+        if values.len() != self.read_count() {
+            return Err(HarnessError::Pipe(format!(
+                "{} read values where the layout reads {}",
+                values.len(),
+                self.read_count()
+            )));
+        }
+        let bytes: Vec<u8> = values
+            .iter()
+            .map(|&v| {
+                u8::try_from(v).map_err(|_| HarnessError::Pipe(format!("read {v}, not a byte")))
+            })
+            .collect::<Result<_, _>>()?;
+        let mut rest = bytes.as_slice();
+        let mut take = |n: usize| {
+            let (head, tail) = rest.split_at(n);
+            rest = tail;
+            head
+        };
+        let mut decoded: Vec<(&FieldRead, Decoded)> = Vec::new();
+        for f in &self.fields {
+            let b = take(width(&f.ty));
+            let v = match &f.ty {
+                FieldType::Enum(members) => Decoded::Name(
+                    members
+                        .get(usize::from(b[0]))
+                        .cloned()
+                        .unwrap_or_else(|| format!("<enum index {}>", b[0])),
+                ),
+                FieldType::Scalar(s) => {
+                    Decoded::Int(s.from_le_bytes(b).unwrap_or_else(|| RawValue::from(b[0])))
+                }
+            };
+            decoded.push((f, v));
+        }
+        let live: BTreeMap<&str, bool> = self
+            .live
+            .iter()
+            .map(|(owner, _)| {
+                let k = take(1)[0];
+                (owner.as_str(), k != 0 && k & 0x80 == 0)
+            })
+            .collect();
+        let mut rec = TraceRecord {
+            actors: Vec::new(),
+            at: BTreeMap::new(),
+            budget: None,
+            camera: Camera::default(),
+            display: None,
+            maps: None,
+            measured: None,
+            pools: BTreeMap::new(),
+            rng: BTreeMap::new(),
+            scene: String::new(),
+            scene_fields: BTreeMap::new(),
+            tick: 0,
+            vars: BTreeMap::new(),
+            wrote: None,
+        };
+        let mut actors: BTreeMap<&str, usize> = BTreeMap::new();
+        for (f, v) in decoded {
+            let path = f.path.as_str();
+            let int = || match &v {
+                Decoded::Int(i) => Ok(*i),
+                Decoded::Name(_) => Err(layout(format!(
+                    "`{path}` is an enum; its place holds a number"
+                ))),
+            };
+            let narrow = |i: RawValue| {
+                HarnessError::Pipe(format!("`{path}` read {i}, too wide for the record"))
+            };
+            if let Some(owner) = owner_of(path) {
+                if live.get(owner) == Some(&false) {
+                    continue;
+                }
+                let (kind, slot) = owner_parts(path).expect("checked by Plan::new");
+                let i = *actors.entry(owner).or_insert_with(|| {
+                    rec.actors.push(ActorRecord {
+                        fields: BTreeMap::new(),
+                        generation: 0,
+                        kind: kind.to_owned(),
+                        slot,
+                    });
+                    rec.actors.len() - 1
+                });
+                let field = &path[owner.len() + 1..];
+                let i64v = int()?;
+                if field == "gen" {
+                    rec.actors[i].generation = u8::try_from(i64v).map_err(|_| narrow(i64v))?;
+                } else {
+                    rec.actors[i].fields.insert(field.to_owned(), i64v);
+                }
+                continue;
+            }
+            match path {
+                "scene" => {
+                    rec.scene = match &v {
+                        Decoded::Name(n) => n.clone(),
+                        Decoded::Int(i) => i.to_string(),
+                    }
+                }
+                "ticks" => {
+                    let i = int()?;
+                    rec.tick = u32::try_from(i).map_err(|_| narrow(i))?;
+                }
+                "camera.x" => rec.camera.x = int()?,
+                "camera.y" => rec.camera.y = int()?,
+                _ => {
+                    let (group, name) = path.split_once('.').expect("checked by Plan::new");
+                    let i = int()?;
+                    match group {
+                        "vars" => {
+                            rec.vars.insert(name.to_owned(), i);
+                        }
+                        "scene_fields" => {
+                            rec.scene_fields.insert(name.to_owned(), i);
+                        }
+                        "pools" => {
+                            rec.pools
+                                .insert(name.to_owned(), u32::try_from(i).map_err(|_| narrow(i))?);
+                        }
+                        "rng" => {
+                            rec.rng
+                                .insert(name.to_owned(), u16::try_from(i).map_err(|_| narrow(i))?);
+                        }
+                        _ => {
+                            let (map, cell) = name
+                                .split_once('.')
+                                .ok_or_else(|| layout(format!("`{path}` names no map cell")))?;
+                            rec.maps
+                                .get_or_insert_with(BTreeMap::new)
+                                .entry(map.to_owned())
+                                .or_default()
+                                .insert(cell.to_owned(), i);
+                        }
+                    }
+                }
+            }
+        }
+        for (name, owners) in &self.pools {
+            let n = owners
+                .iter()
+                .filter(|o| live.get(o.as_str()) == Some(&true))
+                .count();
+            rec.pools.insert(name.clone(), n as u32);
+        }
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        for t in &self.trails {
+            let b = take(2);
+            let wanted = !t.by_scene
+                || t.key == rec.scene
+                || (t.key == "*" && !seen.contains(t.owner.as_str()));
+            if !wanted {
+                continue;
+            }
+            seen.insert(&t.owner);
+            if let Some(label) = self.symbols.label(b[0], b[1]) {
+                rec.at
+                    .entry(t.owner.clone())
+                    .or_default()
+                    .insert(t.key.clone(), label);
+            }
+        }
+        Ok(rec)
+    }
+}
+
+enum Decoded {
+    Int(RawValue),
+    Name(String),
+}
