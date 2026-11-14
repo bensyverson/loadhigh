@@ -408,7 +408,9 @@ impl<'a> Checker<'a, '_> {
             return Ty::Optional(Box::new(Ty::Protocol(kind.text.to_owned())));
         }
         if self.syms.def(kind.text) != Some(Def::Kind) {
-            self.unknown(kind);
+            if !self.spawns_into_refused_pool(node, kind.text) {
+                self.unknown(kind);
+            }
             return Ty::Unknown;
         }
         self.spawned.push(kind.text);
@@ -418,6 +420,16 @@ impl<'a> Checker<'a, '_> {
         } else {
             Ty::Optional(Box::new(ty))
         }
+    }
+
+    /// Whether spawn `node` of `kind` is into a declared pool refused for
+    /// that kind, no actor kind (symbols.rs ▸ refused_pool_kind).
+    fn spawns_into_refused_pool(&self, node: Node<'a>, kind: &str) -> bool {
+        let mut words = node.words().skip(2);
+        let Some(pool) = words.next().filter(|w| w.text == "in").and(words.next()) else {
+            return false;
+        };
+        self.local(pool.text).is_none() && self.syms.refused_pool_kind(pool.text, kind)
     }
 
     /// Whether spawn `node` of `name` is `spawn P(…) in into` with `P` a

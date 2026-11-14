@@ -25,6 +25,26 @@ impl<'a> Elab<'a, '_> {
         Val::unknown(e.origin, stmts::refused_type())
     }
 
+    /// Whether `e` constructs the type written `written`, which failed
+    /// (`Playfield(x: 1)` for a `Playfield` of a module ldh-std does not
+    /// embed): such a call depends on the failed type, as `none` does, so
+    /// only its arguments are judged, each for its own faults, and the
+    /// declaration's report is the fault's one (review rv77b F4).
+    pub(super) fn constructs_failed_type(&mut self, e: &Expr<'a>, written: &str) -> bool {
+        use super::super::tree::Callee;
+        let ExprKind::Call(c) = &e.kind else {
+            return false;
+        };
+        let Callee::Expr(f) = &c.callee else {
+            return false;
+        };
+        if !matches!(f.kind, ExprKind::Name(n) if n == written.trim()) {
+            return false;
+        }
+        self.drop_args(c);
+        true
+    }
+
     /// An Error expression at `origin`, where typing failed after `_why`
     /// (part 12 ▸ The typed AST, Revision 65): its type is Error, poison
     /// to every reader. A quiet pass's counts nothing: its tree is dropped.

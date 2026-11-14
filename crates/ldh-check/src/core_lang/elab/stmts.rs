@@ -254,7 +254,9 @@ impl<'a> Elab<'a, '_> {
                     self.checked(v, Want::Exactly(t, Site::named("local", name, at.span)))
                 }
                 Err(why) => {
-                    let _ = self.synth(v);
+                    if !self.constructs_failed_type(v, t.syntax().text()) {
+                        let _ = self.synth(v);
+                    }
                     Err(why)
                 }
             },
@@ -392,14 +394,18 @@ impl<'a> Elab<'a, '_> {
                 let _ = self.checked(value, Want::Exactly(ty, site));
             }
             // `x op= e` is `x = x op e`: the read of `x` is a copy of the
-            // place the write just refused, so only `e` is judged, or the
+            // place the write just refused, so it is not read again, or the
             // place's error is reported again, worded as the copy's
-            // (leaf `ikye36`).
-            Err(_) => match &value.kind {
-                ExprKind::Binary(_, _, rhs)
+            // (leaf `ikye36`); `e` meets the operator beside it as beside
+            // poison, refused where no partner makes it right (review
+            // rv77b F2).
+            Err(why) => match &value.kind {
+                ExprKind::Binary(op, lhs, rhs)
                     if super::compound_report::is_compound(value.origin) =>
                 {
-                    self.judged_alone(rhs)
+                    let at = self.at(value, *op, lhs, rhs);
+                    let r = self.synth(rhs);
+                    let _ = self.operands(&at, Val::unknown(lhs.origin, why), r);
                 }
                 _ => self.judged_alone(value),
             },

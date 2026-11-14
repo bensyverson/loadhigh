@@ -97,6 +97,12 @@ impl<'a> Elab<'a, '_> {
                         "a spawn argument of a field with no type".to_owned(),
                     ))
                 }
+                // No kind to have the field: a refused pool's (review
+                // rv77b F1), its value still judged.
+                None if made.is_none() && self.spawns_into_refused_pool(s, param) => {
+                    self.judged_alone(e);
+                    Err(super::stmts::refused_type())
+                }
                 // No field: its error was reported (the desugarer's
                 // D-ARG-COUNT or the resolver's D-UNKNOWN-NAME).
                 None => {
@@ -113,6 +119,10 @@ impl<'a> Elab<'a, '_> {
             return Err(why);
         }
         let Some(made) = made else {
+            // A refused pool's kind, spawned into it: that pool's fault.
+            if self.spawns_into_refused_pool(s, param) {
+                return Err(super::stmts::refused_type());
+            }
             return Err(self.elsewhere(s.origin, "a spawn of a name that is no kind"));
         };
         let into = match (s.pool, param) {
@@ -132,6 +142,18 @@ impl<'a> Elab<'a, '_> {
         })
     }
 
+    /// Whether spawn `s`, `param` the pool parameter it names if any, is
+    /// into a declared pool refused for its kind, the kind spawned
+    /// (symbols.rs ▸ refused_pool_kind).
+    fn spawns_into_refused_pool(&self, s: &Spawn<'a>, param: Option<usize>) -> bool {
+        let (Some(pool), Some(kind), None) = (s.pool, s.kind, param) else {
+            return false;
+        };
+        let res = self.names.by_origin.get(&self.token_origin(pool.span));
+        res == Some(&Res::Item(Def::Pool))
+            && self.decls.syms.refused_pool_kind(pool.text, kind.text)
+    }
+
     /// The declared pool `pool` names in a spawn of `made`: D-TYPE-MISMATCH
     /// where it is a pool of another kind (12 Revision 42), or a name that
     /// is no pool, a local or a global hiding a pool of its name among them
@@ -147,6 +169,10 @@ impl<'a> Elab<'a, '_> {
         let at = self.token_origin(pool.span);
         let res = self.names.by_origin.get(&at).copied();
         let declared = match res {
+            // A refused pool is poison, whatever is spawned into it.
+            Some(Res::Item(Def::Pool)) if self.decls.refused_pool(pool.text).is_some() => {
+                return Err(super::stmts::refused_type());
+            }
             Some(Res::Item(Def::Pool)) => self.decls.pool(pool.text),
             _ => None,
         };

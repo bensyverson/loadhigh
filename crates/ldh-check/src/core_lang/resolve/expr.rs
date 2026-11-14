@@ -249,7 +249,16 @@ impl<'a> Resolver<'a, '_> {
             None => k.text == "Actor",
             _ => false,
         };
-        if self.syms.def(k.text) != Some(Def::Kind) && !(protocol && into_param) {
+        // The kind of a pool refused for its kind (elab/pool_kind.rs) is
+        // that fault, reported once at the pool (review rv77b F1).
+        let refused_pools_kind = s.pool.is_some_and(|p| {
+            self.value_res(p.text) == Res::Item(Def::Pool)
+                && self.syms.refused_pool_kind(p.text, k.text)
+        });
+        if self.syms.def(k.text) != Some(Def::Kind)
+            && !(protocol && into_param)
+            && !refused_pools_kind
+        {
             self.unknown(k.text, k.span);
         }
     }

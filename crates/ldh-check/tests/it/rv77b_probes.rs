@@ -34,7 +34,6 @@ fn game(decls: &str, body: &str) -> String {
 /// error, and a failed type is poison. The fault is the pool's kind; the
 /// report should be the declaration's and nothing else.
 #[test]
-#[ignore = "rv77b F1: a pool of no actor kind's uses are judged against the failed kind"]
 fn rv77b_f1_uses_of_a_pool_of_no_actor_kind_are_poison() {
     let cases = [
         (
@@ -67,7 +66,6 @@ fn rv77b_f1_uses_of_a_pool_of_no_actor_kind_are_poison() {
 /// with no operator, and operands_poison.rs ▸ known_beside_poison reads
 /// only a typed side, not a literal one.
 #[test]
-#[ignore = "rv77b F2: a compound assignment to poison, and a fixed literal under %, keep no error"]
 fn rv77b_f2_compound_and_literal_beside_poison_keep_their_error() {
     let decls = "var g: u8[5000000000] = 0\nvar x: u8 = 0\nvar b: bool = false\n";
     let lines = ["g += true", "g |= b", "g <<= b", "x = g % 1.5"];
@@ -92,7 +90,6 @@ fn rv77b_f2_compound_and_literal_beside_poison_keep_their_error() {
 /// though it depends on the failed type, as `none` does, which that doc
 /// comment exempts. The blocks spike writes this value as a scene field.
 #[test]
-#[ignore = "rv77b F4: a failed global's constructor value is reported beside the declaration's gap"]
 fn rv77b_f4_a_failed_globals_constructor_value_is_one_report() {
     let decls = "use std.blocks { Playfield }\nvar well: u8 = 0\n";
     let lines = [

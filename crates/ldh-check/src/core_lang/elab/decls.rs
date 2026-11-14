@@ -207,6 +207,17 @@ impl<'a, 's> Decls<'a, 's> {
         Some((AssetId(self.assets.id(name)?), asset_kind(k)))
     }
 
+    /// Declared pool `name` when its kind is no actor kind, so the symbols
+    /// made none (symbols.rs ▸ fill): its declaration is refused
+    /// (pool_kind.rs) and every use of it is poison (review rv77b F1).
+    pub fn refused_pool(&self, name: &str) -> Option<PoolId> {
+        let p = self.syms.pools.get(name)?;
+        if self.syms.kinds.contains_key(p.kind) {
+            return None;
+        }
+        Some(PoolId(self.pools.id(name)?))
+    }
+
     pub fn pool(&self, name: &str) -> Option<(PoolId, KindId)> {
         let p = self.syms.pools.get(name)?;
         Some((PoolId(self.pools.id(name)?), KindId(self.kinds.id(p.kind)?)))

@@ -326,6 +326,10 @@ pub(crate) struct Elab<'a, 's> {
     /// Each top-level `let` or `var` whose written type failed and whose
     /// declaration reports it, poison where it is used (untyped_globals.rs).
     pub failed_globals: HashSet<String>,
+    /// Each field, (owner, field), whose written type failed with a
+    /// report where its default was judged, so the skeleton's gap for it
+    /// is that report's (program.rs ▸ defaults).
+    pub field_types_reported: HashSet<(String, String)>,
     /// Which parameters each callable writes (exclusivity.rs ▸
     /// program_writes), which D-INOUT-UNMARKED's fix weighs
     /// (call_alias.rs); empty where the caller sets none.
@@ -386,6 +390,7 @@ impl<'a, 's> Elab<'a, 's> {
             inferring: None,
             untyped_globals: HashMap::new(),
             failed_globals: HashSet::new(),
+            field_types_reported: HashSet::new(),
             param_writes: HashMap::new(),
             lent_written: HashMap::new(),
             file_syms: Vec::new(),

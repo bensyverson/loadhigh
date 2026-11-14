@@ -71,7 +71,7 @@ impl<'a> Elab<'a, '_> {
     /// Revision 71; it took its value's type and ran), its type in the
     /// tree Error. Its value is typed alone for its own faults, as one
     /// meeting an Error place is, and a value that needs the type to type
-    /// (`none`) is no fault of its own.
+    /// (`none`, a construction of the type) is no fault of its own.
     pub(super) fn failed_global_decl(
         &mut self,
         item: &Item<'a>,
@@ -79,7 +79,13 @@ impl<'a> Elab<'a, '_> {
         e: &Expr<'a>,
         prog: &mut ldh_ir::ast::Program,
     ) -> super::Reported {
-        let _ = self.against_error(e);
+        let written = match &item.body {
+            ItemBody::Binding { ty: Some(t), .. } => t.syntax().text(),
+            _ => "",
+        };
+        if !self.constructs_failed_type(e, written) {
+            let _ = self.against_error(e);
+        }
         let name = item.name.map_or("", |n| n.text);
         let why = self.gap(e.origin, format!("a global of no known type: {name}"));
         let (ty, value) = (self.error_type(why), self.error_expr(e.origin, why));

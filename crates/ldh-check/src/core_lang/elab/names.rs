@@ -243,10 +243,14 @@ impl<'a> Elab<'a, '_> {
             // passed where an array of its row record is expected, as
             // today's checker passes it.
             Res::Item(Def::Table) => self.table_value(text).ok_or_else(missing),
-            Res::Item(Def::Pool) => {
-                let (p, k) = self.decls.pool(text).ok_or_else(missing)?;
-                Ok((Name::Pool(p), Type::Pool(k)))
-            }
+            Res::Item(Def::Pool) => match self.decls.pool(text) {
+                Some((p, k)) => Ok((Name::Pool(p), Type::Pool(k))),
+                // Its kind is no actor kind: poison, as a failed global is.
+                None => {
+                    let p = self.decls.refused_pool(text).ok_or_else(missing)?;
+                    Ok((Name::Pool(p), Type::Error))
+                }
+            },
             // `K` alone, a single kind's one live actor (03:44).
             Res::Item(Def::Kind) => {
                 let k = self.decls.kinds.id(text).ok_or_else(missing)?;

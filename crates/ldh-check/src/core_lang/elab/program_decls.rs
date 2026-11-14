@@ -24,6 +24,14 @@ use super::super::stmt::Program as Core;
 use super::Decls;
 use crate::ty::Ty;
 
+/// A field whose type the typed AST cannot say: the gap, at its owner,
+/// and the owner's and field's names.
+pub(super) struct FieldGap {
+    pub gap: super::program_facts::Gap,
+    pub owner: String,
+    pub field: String,
+}
+
 fn hidden() -> Origin {
     Origin::hidden(FileId(0), Span { start: 0, end: 0 }, Hidden::Implied)
 }
@@ -37,7 +45,7 @@ pub(super) fn skeleton(
     core: &Core<'_>,
     events: &HashMap<String, Vec<Option<Type>>>,
     annotation_needed: &HashSet<String>,
-) -> (Program, Vec<super::program_facts::Gap>) {
+) -> (Program, Vec<FieldGap>) {
     let origins: HashMap<&str, Origin> = core
         .files
         .iter()
@@ -62,7 +70,11 @@ pub(super) fn skeleton(
     let gaps = std::cell::RefCell::new(Vec::new());
     let untyped = |owner: &str, f: &str| {
         let what = format!("a field with no type: {f} of {owner}");
-        gaps.borrow_mut().push((at(owner), what));
+        gaps.borrow_mut().push(FieldGap {
+            gap: (at(owner), what),
+            owner: owner.to_owned(),
+            field: f.to_owned(),
+        });
         Type::Unit
     };
     let typed = |owner: &str, f: &str, t: &Ty| decls.ty(t).unwrap_or_else(|| untyped(owner, f));

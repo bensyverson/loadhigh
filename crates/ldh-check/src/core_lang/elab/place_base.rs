@@ -199,6 +199,10 @@ impl<'a> Elab<'a, '_> {
                 return Err(self.no_value_place(p, name, def));
             }
             // `rocks.count = 1`: the pool, whose member place.rs judges.
+            // A refused pool's every use is poison (names.rs ▸ name_type).
+            Res::Item(Def::Pool) if self.decls.refused_pool(name).is_some() => {
+                return Err(super::stmts::refused_type());
+            }
             Res::Item(Def::Pool) if matches!(p.segs.first(), Some(Seg::Field(_))) => {
                 let Some((pool, k)) = self.decls.pool(name) else {
                     return Err(missing(self));

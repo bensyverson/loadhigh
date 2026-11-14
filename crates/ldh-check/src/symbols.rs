@@ -565,7 +565,13 @@ impl<'a> Symbols<'a> {
                         recycle: item.pool_recycles(),
                     };
                     self.pools.insert(name, sig);
-                    self.kinds.entry(kind.text).or_default().pool = Some(name);
+                    // A word that is no actor kind makes none: the pool is
+                    // refused (elab/pool_kind.rs) and its uses are poison,
+                    // never judged against a kind made up of a record or
+                    // `u8` (review rv77b F1).
+                    if matches!(self.defs.get(kind.text), Some(Def::Kind | Def::Imported)) {
+                        self.kinds.entry(kind.text).or_default().pool = Some(name);
+                    }
                 }
             }
             ItemKind::Sprite => self.fill_sprite(name, item),
@@ -593,6 +599,18 @@ impl<'a> Symbols<'a> {
             }
             _ => {}
         }
+    }
+
+    /// Whether `kind` is the kind written for declared pool `pool` and is
+    /// no actor kind, so the pool is refused (elab/pool_kind.rs) and a
+    /// spawn of `kind` into it is that fault, reported there (review
+    /// rv77b F1).
+    pub fn refused_pool_kind(&self, pool: &str, kind: &str) -> bool {
+        self.def(pool) == Some(Def::Pool)
+            && self
+                .pools
+                .get(pool)
+                .is_some_and(|p| p.kind == kind && !self.kinds.contains_key(kind))
     }
 
     /// The payload variants named `name`, in any union: (union, variant).

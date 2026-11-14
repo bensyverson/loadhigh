@@ -65,9 +65,9 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, today: Today<'_>
     elab.infer_events();
     elab.second_manifests(&core);
     elab.manifest_fonts();
-    let (mut prog, mut gaps) =
+    let (mut prog, field_gaps) =
         super::program_decls::skeleton(&decls, &core, &elab.events, &elab.untyped_events);
-    gaps.extend(super::program_facts::fill(files, &decls, &mut prog));
+    let gaps = super::program_facts::fill(files, &decls, &mut prog);
     let mut failed = !resolved.drift.is_empty();
     // A callable declared again is D-MEMBER-TWICE, today's checker's, and
     // the symbols hold the first's signature, so the second's body is
@@ -86,7 +86,18 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, today: Today<'_>
     }
     // After the items: a gap in a declaration refused before elaboration (a
     // written type, an rng's seed past a `u16`) is that refusal's.
-    for (origin, what) in gaps {
+    // A field's whose written type its default's judging reported is
+    // that report's (review rv77b F4).
+    let field_gaps = field_gaps
+        .into_iter()
+        .filter(|g| {
+            !elab
+                .field_types_reported
+                .contains(&(g.owner.clone(), g.field.clone()))
+        })
+        .map(|g| g.gap)
+        .collect::<Vec<_>>();
+    for (origin, what) in field_gaps.into_iter().chain(gaps) {
         if !elab.refused_decls_at.contains(&(origin.file, origin.span)) {
             elab.gap(origin, what);
         }
@@ -189,7 +200,7 @@ impl<'a> Elab<'a, '_> {
                 let Some(r) = self.decls.records.id(name) else {
                     return Ok(());
                 };
-                let defaults = self.defaults(fields, "field");
+                let defaults = self.defaults(fields, "field", name);
                 if let Some(rec) = prog.records.get_mut(r as usize) {
                     for ((f, d), p) in rec.fields.iter_mut().zip(defaults).zip(fields) {
                         f.default = d;
@@ -204,7 +215,7 @@ impl<'a> Elab<'a, '_> {
                     return Ok(());
                 };
                 for (vi, (_, fields)) in variants.iter().enumerate() {
-                    let ds = self.defaults(fields, "field");
+                    let ds = self.defaults(fields, "field", name);
                     if let Some(v) = prog
                         .unions
                         .get_mut(u as usize)
@@ -264,7 +275,12 @@ impl<'a> Elab<'a, '_> {
 
     /// Each default of `params`, `Exactly` its declared type, worded as a
     /// `what` (`parameter`, `field`) default; one that failed an Error.
-    fn defaults(&mut self, params: &[Param<'a>], what: &str) -> Vec<Option<ldh_ir::ast::Expr>> {
+    fn defaults(
+        &mut self,
+        params: &[Param<'a>],
+        what: &str,
+        owner: &str,
+    ) -> Vec<Option<ldh_ir::ast::Expr>> {
         let mut out = Vec::new();
         for p in params {
             let Some(d) = &p.default else {
@@ -276,6 +292,10 @@ impl<'a> Elab<'a, '_> {
                 Some(t) => self.written_type(t, p.origin),
                 None => Err(super::stmts::parser()),
             };
+            if ty.is_err() && !self.quiet {
+                self.field_types_reported
+                    .insert((owner.to_owned(), name.to_owned()));
+            }
             let r = ty.and_then(|t| {
                 self.checked(d, Want::Exactly(t, Site::named(what, name, p.origin.span)))
             });
@@ -310,7 +330,7 @@ impl<'a> Elab<'a, '_> {
         ) else {
             return Ok(());
         };
-        let defaults = self.defaults(params, "parameter");
+        let defaults = self.defaults(params, "parameter", name);
         let (mut decl_params, returns, failed) = self.callable_frame(item, name, params, sig);
         let block = body.map(|b| self.body_block(b)).unwrap_or_default();
         for (p, d) in decl_params.iter_mut().zip(defaults) {
@@ -453,7 +473,7 @@ impl<'a> Elab<'a, '_> {
         };
         let base = format!("{} {name}", if actor { "actor" } else { "scene" });
         self.label = base.clone();
-        let defaults = self.defaults(fields, "field");
+        let defaults = self.defaults(fields, "field", name);
         let scene_settings = self.scene_settings(settings, prog);
         let mut done = Vec::new();
         let mut failed = None;

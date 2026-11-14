@@ -31,7 +31,11 @@ impl<'a> Elab<'a, '_> {
     /// 12 ▸ Unknown is poison), as today's checker leaves it untyped.
     #[inline(never)]
     pub(super) fn literal_poisoned(&self, res: Res) -> Option<Reported> {
-        let Res::Local(s) = res else { return None };
+        let s = match res {
+            Res::Local(s) => s,
+            Res::Temp(s) => return self.frame.untyped.contains(&s).then(Reported::issued),
+            _ => return None,
+        };
         let lit = &self.frame.literal;
         (lit.needed.contains_key(&s)
             || lit.inconsistent.contains(&s)

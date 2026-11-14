@@ -38,6 +38,13 @@ impl<'a> Elab<'a, '_> {
                         self.frame.untyped.insert(s);
                     }
                 }
+                // A chain's hidden local (`ps[1]?.a = 2` past a refused
+                // pool, review rv77b F1).
+                PatternKind::Temp(t) => {
+                    if let Some(s) = self.temp_slot(*t) {
+                        self.frame.untyped.insert(s);
+                    }
+                }
                 PatternKind::Path { subs, .. } | PatternKind::Member { subs, .. } => {
                     stack.extend(subs.iter().flatten());
                 }
