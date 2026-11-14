@@ -4,14 +4,16 @@
 //! a pool parameter of it (03 ▸ Pool parameters).
 
 use ldh_ir::ast::{
-    Expr as Typed, KindId, ParamIx, ProtocolId, Spawn as IrSpawn, SpawnArg as IrSpawnArg,
+    Expr as Typed, KindId, Origin, ParamIx, ProtocolId, Spawn as IrSpawn, SpawnArg as IrSpawnArg,
     SpawnTarget, Spawned, StmtKind as SK, Type,
 };
 
+use super::super::resolve::Res;
 use super::super::stmt::Block;
 use super::super::tree::Spawn;
 use super::stmts::parser;
 use super::{Elab, Reported, Site, Val, Want};
+use crate::symbols::Def;
 
 impl<'a> Elab<'a, '_> {
     /// A spawn read as a value: `K?`, none when the pool is full; `K` in a
@@ -115,19 +117,128 @@ impl<'a> Elab<'a, '_> {
                 }
                 SpawnTarget::Param(ParamIx(ix as u32))
             }
-            (Some(p), None) => match (made, self.decls.pool(p.text)) {
-                (Spawned::Kind(_), Some((id, _))) => SpawnTarget::Pool(id),
-                _ => {
-                    let at = self.token_origin(p.span);
-                    return Err(self.elsewhere(at, "a spawn into a name that is no pool"));
-                }
-            },
+            (Some(p), None) => SpawnTarget::Pool(self.declared_pool(made, s, p)?),
         };
         Ok(IrSpawn {
             kind: made,
             into,
             args,
         })
+    }
+
+    /// The declared pool `pool` names in a spawn of `made`: D-TYPE-MISMATCH
+    /// where it is a pool of another kind (12 Revision 42), or a name that
+    /// is no pool, a local or a global hiding a pool of its name among them
+    /// (Revision 43); after the resolver's D-UNKNOWN-NAME where it names
+    /// nothing.
+    #[inline(never)]
+    fn declared_pool(
+        &mut self,
+        made: Spawned,
+        s: &Spawn<'a>,
+        pool: super::super::tree::Ident<'a>,
+    ) -> Result<ldh_ir::ast::PoolId, Reported> {
+        let at = self.token_origin(pool.span);
+        let res = self.names.by_origin.get(&at).copied();
+        let declared = match res {
+            Some(Res::Item(Def::Pool)) => self.decls.pool(pool.text),
+            _ => None,
+        };
+        match (made, declared) {
+            (Spawned::Kind(m), Some((id, k))) if k == m => Ok(id),
+            (Spawned::Kind(m), Some((_, k))) => {
+                let want = self.decls.name(&Type::Kind(k));
+                let got = self.decls.name(&Type::Kind(m));
+                let remedy = format!(
+                    "spawn {want}(…) in {}, or spawn {got}(…) in a pool of {got}",
+                    pool.text
+                );
+                Err(self.spawn_into_another(s, pool.text, &Type::Kind(k), remedy))
+            }
+            // Only a pool parameter makes a protocol (spawn_of's `made`).
+            (Spawned::Protocol(_), _) => {
+                Err(self.elsewhere(at, "a spawn of a protocol into a declared pool"))
+            }
+            (Spawned::Kind(m), None) => {
+                // A declaration that is no value (a kind, a scene, an
+                // enum) is named by its word, as today's checker names it.
+                let word = match res {
+                    Some(Res::Item(d))
+                        if !matches!(d, Def::Var | Def::Const | Def::Asset(_) | Def::Imported) =>
+                    {
+                        crate::asset_names::declared_kind(self.decls.syms, pool.text)
+                    }
+                    _ => None,
+                };
+                let got = match word {
+                    Some(w) => w,
+                    None => {
+                        let v = self.name(pool.text, at);
+                        let ty = self.typed(v)?.ty;
+                        self.decls.name(&ty)
+                    }
+                };
+                Err(self.spawn_into_no_pool(m, pool.text, &got, at))
+            }
+        }
+    }
+
+    /// D-TYPE-MISMATCH at `s`'s kind, spawned into `pool`, a pool of
+    /// `member` (a kind, or a pool parameter's protocol), as Revision 111
+    /// words it for a pool parameter, with `remedy`.
+    pub(super) fn spawn_into_another(
+        &mut self,
+        s: &Spawn<'a>,
+        pool: &str,
+        member: &Type,
+        remedy: String,
+    ) -> Reported {
+        let Some(written) = s.kind else {
+            return Reported::upstream(super::work::Upstream::Parser);
+        };
+        let want = self.decls.name(member);
+        let got = written.text;
+        let place = format!("a spawn into {pool}, a pool {want}");
+        let expr = format!("{got}(…)");
+        let at = self.token_origin(written.span);
+        let holes = [
+            ("want", want.as_str()),
+            ("place", place.as_str()),
+            ("got", got),
+            ("expr", expr.as_str()),
+        ];
+        let d = self
+            .catalog(ldh_diag::Code::TypeMismatch, at, &holes)
+            .with_remedy(remedy);
+        self.report(d)
+    }
+
+    /// D-TYPE-MISMATCH at `pool`, which is `got` (a type, or a
+    /// declaration's word) and no pool, a spawn of kind `made` into it (12
+    /// Revision 43).
+    fn spawn_into_no_pool(&mut self, made: KindId, pool: &str, got: &str, at: Origin) -> Reported {
+        let kind = self.decls.name(&Type::Kind(made));
+        let holes = [
+            ("want", "a pool"),
+            ("place", "spawn"),
+            ("got", got),
+            ("expr", pool),
+        ];
+        let mut pools: Vec<&str> = (self.decls.syms.pools.iter())
+            .filter(|(_, p)| p.kind == kind)
+            .map(|(n, _)| *n)
+            .collect();
+        pools.sort_unstable();
+        let remedy = match pools.first() {
+            Some(p) => format!("spawn {kind}(…) in {p}, a pool of {kind}"),
+            None => format!(
+                "spawn {kind}(…) in a pool of {kind}: declare pool NAME: {kind}[N], or take into: pool {kind}"
+            ),
+        };
+        let d = self
+            .catalog(ldh_diag::Code::TypeMismatch, at, &holes)
+            .with_remedy(remedy);
+        self.report(d)
     }
 
     #[inline(never)]

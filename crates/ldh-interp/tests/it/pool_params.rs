@@ -177,3 +177,20 @@ fn std_shmups_advance_moves_and_culls_the_pool_passed() {
     assert!(first > 10 * 256, "not moved: {first}");
     assert_eq!(fields(&r[2], "Shot", "pos.x")[0] + 2 * 256, first);
 }
+
+#[test]
+fn a_spawn_into_a_pool_of_another_kind_is_not_run() {
+    // Leaf zZ1Nse (ldh-fuzz, seed 1 case 1033): the interpreter stopped
+    // with Unsupported 'a pool of that kind'. The elaborator refuses it
+    // (12 Revision 42), so the program has no typed AST to run.
+    let src = format!(
+        "{HEAD}actor Mortal 8x8 {{\n  id: u8 = 0\n  every frame {{}}\n}}\npool ms: Caller[3]\nactor Caller 8x8 {{}}\nscene K {{\n  spawn Mortal(id: 4) in ms\n}}\nstart K\n"
+    );
+    let diags = crate::support::no_typed_ast(&[ldh_syntax::check("t.ldh", &src)]);
+    assert!(
+        diags.iter().any(|d| d.starts_with(
+            "D-TYPE-MISMATCH [Mortal] expected Caller in a spawn into ms, a pool Caller, found Mortal"
+        )),
+        "{diags:?}"
+    );
+}

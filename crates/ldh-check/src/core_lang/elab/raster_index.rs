@@ -2,9 +2,11 @@
 //! a raster's name is an ordinary top-level name, and a band holds no
 //! values, so indexing it as a value or a place is D-TYPE-MISMATCH at the
 //! name, worded as today's checker words it (raster.rs ▸ raster_indexed).
+//! Any other value that is no array, ring or pool is refused the same way
+//! (12 Revision 45).
 
 use ldh_diag::Code;
-use ldh_ir::ast::Origin;
+use ldh_ir::ast::{Origin, Type};
 
 use super::super::resolve::Res;
 use super::super::tree::{Expr, ExprKind};
@@ -27,6 +29,43 @@ impl<'a> Elab<'a, '_> {
         self.resolved(base.origin, res);
         let _ = self.synth(ix);
         Some(self.raster_indexed(base.origin, name))
+    }
+
+    /// D-TYPE-MISMATCH at `at`, the base of an index, of type `ty`, a value
+    /// that is no array, ring or pool (`k[1]`, `k: u8`), worded as a
+    /// raster's name indexed reads (12 Revision 45). None for a type an
+    /// index may yet reach by another rule: an optional (a chain, or a
+    /// value to unwrap first), a pool parameter, an asset or a map handle,
+    /// a tile's properties.
+    #[inline(never)]
+    pub(super) fn no_array_indexed(&mut self, at: Origin, ty: &Type) -> Option<Reported> {
+        if matches!(
+            ty,
+            Type::Optional(_)
+                | Type::Array(..)
+                | Type::Ring(..)
+                | Type::Pool(_)
+                | Type::ProtocolPool(_)
+                | Type::Asset(_)
+                | Type::Map(_)
+                | Type::TileProps
+        ) {
+            return None;
+        }
+        let got = self.decls.name(ty);
+        let expr = self.text(at);
+        let holes = [
+            ("want", "an array"),
+            ("place", "an index"),
+            ("got", got.as_str()),
+            ("expr", expr),
+        ];
+        let d = self
+            .catalog(Code::TypeMismatch, at, &holes)
+            .with_remedy(format!(
+                "index an array, a ring or a pool; {expr} is a {got}"
+            ));
+        Some(self.report(d))
     }
 
     /// D-TYPE-MISMATCH at `at`, raster `name` indexed.

@@ -169,27 +169,12 @@ impl<'a> Elab<'a, '_> {
             (t @ (Type::Pool(_) | Type::ProtocolPool(_)), _) => t.clone(),
             _ => return None,
         };
-        let written = s.kind?;
-        let want = self.decls.name(&pool_member(&own)?);
-        let got = written.text;
-        let place = format!("a spawn into {pool}, a pool {want}");
-        let expr = format!("{got}(…)");
-        let at = self.token_origin(written.span);
-        let d = self
-            .catalog(
-                ldh_diag::Code::TypeMismatch,
-                at,
-                &[
-                    ("want", &want),
-                    ("place", &place),
-                    ("got", got),
-                    ("expr", &expr),
-                ],
-            )
-            .with_remedy(format!(
-                "spawn {want}(…) in {pool}: a pool parameter spawns only its own kind or protocol"
-            ));
-        Some(self.report(d))
+        let member = pool_member(&own)?;
+        let want = self.decls.name(&member);
+        let remedy = format!(
+            "spawn {want}(…) in {pool}: a pool parameter spawns only its own kind or protocol"
+        );
+        Some(self.spawn_into_another(s, pool, &member, remedy))
     }
 
     /// D-POOL-TYPE-PLACE at local `pattern` (`name`, at its name where it

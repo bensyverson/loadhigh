@@ -124,8 +124,32 @@ impl<'a> Elab<'a, '_> {
                 }
                 Err(self.kill_unnarrowed(&v, r))
             }
-            _ => Err(self.elsewhere(e.origin, "kill of a value that is no actor")),
+            t => Err(self.killed_no_actor(e.origin, t)),
         }
+    }
+
+    /// D-TYPE-MISMATCH at `kill e`, `e` (at `at`) of type `t`, no actor:
+    /// worded as `kill none` reads (none_operand.rs ▸ killed_nones; 12
+    /// Revision 44).
+    #[inline(never)]
+    fn killed_no_actor(&mut self, at: ldh_ir::ast::Origin, t: &Type) -> Reported {
+        // A pool as its parameter is written, not `K[?]`.
+        let got = match super::pool_params::pool_member(t) {
+            Some(m) => format!("pool {}", self.decls.name(&m)),
+            None => self.decls.name(t),
+        };
+        let expr = self.text(at);
+        let (want, place) = crate::none_operand::KILL_WANTS;
+        let holes = [
+            ("want", want),
+            ("place", place),
+            ("got", got.as_str()),
+            ("expr", expr),
+        ];
+        let d = self
+            .catalog(ldh_diag::Code::TypeMismatch, at, &holes)
+            .with_remedy(format!("kill an actor here; {expr} is no actor"));
+        self.report(d)
     }
 
     /// D-OPTIONAL-UNCHECKED at each value `kill e` (typed `v`) may kill

@@ -2,7 +2,7 @@
 //! position's rule (names.rs), D-UNKNOWN-NAME where today's checker gives
 //! it. Member names are left to typing.
 
-use ldh_ir::ast::{Origin, Sugar};
+use ldh_ir::ast::{FileId, Hidden, Origin, Sugar};
 
 use crate::symbols::Def;
 
@@ -221,10 +221,21 @@ impl<'a> Resolver<'a, '_> {
     /// A spawn: its kind must be a kind (expr.rs ▸ spawn), or a protocol
     /// (the root `Actor` among them) spawned into a pool parameter, whose
     /// kind or protocol the elaborator judges (03 ▸ Pool parameters); its
-    /// arguments.
+    /// arguments; the pool it names, as a value, recorded at the name's
+    /// token, so a name that is no pool is typed by the elaborator and one
+    /// that names nothing is D-UNKNOWN-NAME (12 Revision 43).
     pub fn spawn(&mut self, s: &Spawn<'a>) {
         for a in &s.args {
             self.arg(&a.value);
+        }
+        if let Some(p) = s.pool {
+            match self.value_res(p.text) {
+                Res::Unknown => self.unknown(p.text, p.span),
+                res => {
+                    let at = Origin::hidden(FileId(self.file), p.span, Hidden::Implied);
+                    self.record(p.text, at, res);
+                }
+            }
         }
         let Some(k) = s.kind else { return };
         let into_param = s.pool.is_some_and(|p| {

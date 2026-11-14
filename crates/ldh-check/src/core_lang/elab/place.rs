@@ -142,6 +142,10 @@ impl<'a> Elab<'a, '_> {
                         Type::Array(t, n) => ((**t).clone(), Some(*n)),
                         Type::Ring(t, _) => ((**t).clone(), None),
                         t => {
+                            let at = self.indexed_base(p, e.origin.span.start);
+                            if let Some(why) = self.no_array_indexed(at, t) {
+                                return Err(why);
+                            }
                             let t = self.decls.name(t);
                             return Err(self.defect(
                                 p.origin,
@@ -309,6 +313,20 @@ impl<'a> Elab<'a, '_> {
                 "unwrap it: {bind} {{ {callee}(&{name}.{rest}{more}) }}"
             ));
         Some(self.report(d))
+    }
+
+    /// The origin of what place `p` indexes at the index starting at
+    /// `index`: its text up to the `[`.
+    fn indexed_base(&self, p: &Place<'a>, index: u32) -> ldh_ir::ast::Origin {
+        let src = self.files[p.origin.file.0 as usize].source();
+        let start = p.origin.span.start;
+        let base = src[start as usize..index as usize]
+            .trim_end()
+            .trim_end_matches('[')
+            .trim_end();
+        let mut at = p.origin;
+        at.span.end = start + base.len() as u32;
+        at
     }
 
     /// The source of place `p` up to byte `end`.

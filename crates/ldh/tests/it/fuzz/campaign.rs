@@ -10,7 +10,11 @@ use ldh_fuzz::{Campaign, Failure, Property, SeedProgram};
 /// Filed from the first long runs (2026-11-13, seeds 1 to 3); each leaf
 /// holds its keys' minimized reproducers.
 const KNOWN: &[(&str, &str)] = &[
-    ("unsupported: a pool of that kind", "zZ1Nse"),
+    // zZ1Nse's spawn into a pool of another kind, refused by the elaborator
+    // alone until the cut-over; the place's first word is `_` where the
+    // program names something `a`.
+    ("untyped: D-TYPE-MISMATCH expected _ in a", "kVipam"),
+    ("untyped: D-TYPE-MISMATCH expected _ in _", "kVipam"),
     ("untyped: _ band's _ past _ uN", "WqA48L"),
     ("untyped: _ cast with no conversion", "WqA48L"),
     ("untyped: _ column with no type", "WqA48L"),

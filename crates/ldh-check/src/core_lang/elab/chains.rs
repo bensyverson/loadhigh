@@ -237,6 +237,9 @@ impl<'a> Elab<'a, '_> {
             (t, _) => t.clone(),
         };
         let Some((elem, len)) = self.indexed(&e, &recv) else {
+            if let Some(why) = self.no_array_indexed(base.origin, &recv) {
+                return Val::unknown(origin, why);
+            }
             let why = self.defect(
                 origin,
                 format!("not yet elaborated: an index of {}", self.decls.name(&recv)),
