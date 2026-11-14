@@ -220,6 +220,7 @@ impl<'a> Elab<'a, '_> {
             }
             ItemBody::Game { edition } => self.game_edition(item, edition.as_ref(), prog),
             ItemBody::Map { raw, spawns } => self.legend_args(name, *raw, spawns, prog),
+            ItemBody::Other if item.kind == ItemKind::Pool => self.pool_kind(item, name),
             ItemBody::Other => Ok(()),
         };
         let done = done.and(declared);
@@ -365,14 +366,10 @@ impl<'a> Elab<'a, '_> {
                 });
                 (Some(v), None)
             }
-            // A written type that did not resolve: refused where it is
-            // written, or one no design settles (`tb.Index`), typed by its
-            // value as an untyped global's; or a member of a module ldh-std
-            // does not embed, which stays unknown and unreported (03
-            // Revision 136), so a value that needs that type to type
-            // (`none`) is no fault of its own.
-            (Some(e), None) if annotated && !self.types_alone(e, name) => {
-                return Err(self.gap(e.origin, format!("a global of no known type: {name}")));
+            // A written type that failed with no report of its own (one
+            // refused where it is written never reaches here).
+            (Some(e), None) if annotated => {
+                return Err(self.failed_global_decl(item, id, e, prog));
             }
             (Some(e), None) => {
                 let (t, v) = self.untyped_global_value(e, name)?;

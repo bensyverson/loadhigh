@@ -260,10 +260,14 @@ impl<'a> Elab<'a, '_> {
 
     /// The arithmetic and comparison operators, ranges' bounds included.
     pub(super) fn arith(&mut self, at: &At, l: Val, r: Val) -> Val {
-        if let Some(why) = unknown(&l, &r) {
+        // A side refused on its own is refused beside poison too (part 12
+        // ▸ Unknown is poison: only what depends on the failed side is
+        // silent; review rv76 F4).
+        if let Some(why) = self.refused_operand(at, &l, &r) {
             return Val::unknown(at.whole, why);
         }
-        if let Some(why) = self.refused_operand(at, &l, &r) {
+        if let Some(why) = unknown(&l, &r) {
+            self.beside_poison(at, &l, &r);
             return Val::unknown(at.whole, why);
         }
         match (l, r) {

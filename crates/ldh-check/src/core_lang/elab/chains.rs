@@ -249,7 +249,12 @@ impl<'a> Elab<'a, '_> {
             );
             return Val::unknown(origin, why);
         };
-        let index = self.index_value(iv, &e, &base_text, len, origin);
+        // A failed index is an Error node; the element's type does not
+        // depend on it (part 12 ▸ Unknown is poison; review rv76 F4).
+        let index = match self.index_value(iv, &e, &base_text, len, origin) {
+            Val::Unknown { why, origin: at } => Val::Typed(self.error_expr(at, why)),
+            v => v,
+        };
         match index {
             Val::Typed(index) => {
                 let ty = if chained { optional(elem) } else { elem };

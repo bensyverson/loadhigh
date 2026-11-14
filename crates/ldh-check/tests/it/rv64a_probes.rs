@@ -420,9 +420,10 @@ fn rv64a_f5_every_place_a_dotted_type_stands_is_refused_alike() {
 /// index of an array declared after the type that names it), and a member
 /// of a module ldh-std does not embed stays unknown unreported. `tb.Index`
 /// (a table) and `rocks.Index` (a pool), whose standing as types is not
-/// settled, are left as they were: each types Unknown, both checkers
-/// accept them as a `var`'s type, and as a record's field today's checker
-/// accepts them and the elaborator records "a field with no type".
+/// settled, type Unknown and are named unknown by neither checker. As a
+/// `var`'s type each was accepted, the global typed by its value; since
+/// review rv76 F3 (part 12 Revision 71) the declaration is the checker's
+/// gap, D-CHECKER-GAP its one report, as a record's field of either is.
 #[test]
 fn rv64a_f5_controls_members_that_exist_stay_typed() {
     let srcs: Vec<String> = [
@@ -430,14 +431,21 @@ fn rv64a_f5_controls_members_that_exist_stay_typed() {
         "var q: tb.Row = tb.ONE\n",
         "var q: forest.Tile = forest.grass\n",
         "var q: later.Index = 0\nvar later: u8[3] = [1, 2, 3]\n",
-        "var q: tb.Index = 0\n",
-        "var q: rocks.Index = 0\n",
     ]
     .iter()
     .map(|s| format!("{F5_DECLS}{s}"))
     .collect();
     let bad = refused_in_either(&srcs);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+    for s in ["var q: tb.Index = 0\n", "var q: rocks.Index = 0\n"] {
+        let src = format!("{F5_DECLS}{s}");
+        let t = today(&src);
+        assert!(
+            t.len() == 1 && t[0].starts_with("D-CHECKER-GAP"),
+            "{}",
+            both(&src)
+        );
+    }
     // The elaborator records a defect for the parameter of an opaque
     // module's type, as it did before; neither names it unknown.
     let opaque = format!("{F5_DECLS}use std.topdown\nproc f(c: topdown.Cell) {{\n}}\n");

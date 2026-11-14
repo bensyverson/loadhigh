@@ -1,6 +1,6 @@
 //! Review rv76's probes of the checker after cbc5728a (Revision 69: a
-//! failed global or field type is poison). Each is ignored with its
-//! finding and is red when run with `--ignored`.
+//! failed global or field type is poison), red until leaf Q9Gwcq fixed
+//! them.
 
 /// Every diagnostic of `src`, as `CODE :line message`, and whether it has
 /// a runnable typed AST.
@@ -26,7 +26,6 @@ fn verdict(src: &str) -> (Vec<String>, bool) {
 /// program can have and std.blocks is not embedded (Revision 65 refuses
 /// such programs). `ldh run --state` prints `vars.a 1`, `vars.f 3`.
 #[test]
-#[ignore = "rv76 F3: a failed global type whose value types alone is accepted and runnable when never read"]
 fn a_failed_global_type_typed_by_its_value_is_refused_unread() {
     let cases = [
         "var a: u8[5000000000] = true\n",
@@ -54,7 +53,6 @@ fn a_failed_global_type_typed_by_its_value_is_refused_unread() {
 /// failed does the same since Revision 65, which Revision 69 now extends
 /// to every global and field.
 #[test]
-#[ignore = "rv76 F4: a failed global in an index or operand silences the statement's unrelated type errors"]
 fn poison_in_an_index_or_operand_keeps_the_values_own_error() {
     let src = "game T { target: dmg, edition: 1 }
 var g: Bogus = 0

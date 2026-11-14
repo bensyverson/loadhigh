@@ -22,6 +22,7 @@ impl<'a> Elab<'a, '_> {
     #[inline(never)]
     pub(super) fn shift(&mut self, at: &At, l: Val, r: Val) -> Val {
         if let Some(why) = unknown(&l, &r) {
+            self.shift_beside_poison(at, &l, &r);
             return Val::unknown(at.whole, why);
         }
         // `none` is no value to shift, and no fixed-point literal.
@@ -320,7 +321,7 @@ impl<'a> Elab<'a, '_> {
 
     /// A typed count: any unsigned integer; a constant one below the
     /// value's width.
-    fn count(&mut self, at: &At, e: Typed) -> Result<Typed, Reported> {
+    pub(super) fn count(&mut self, at: &At, e: Typed) -> Result<Typed, Reported> {
         let e = as_integer(e);
         match e.ty {
             Type::Scalar(s) if s.integer() && !s.signed() => Ok(e),

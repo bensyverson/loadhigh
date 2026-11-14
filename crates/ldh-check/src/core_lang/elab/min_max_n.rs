@@ -24,18 +24,16 @@ impl<'a> Elab<'a, '_> {
     pub(super) fn min_max_n(&mut self, origin: Origin, b: Builtin, args: &[&Expr<'a>]) -> Val {
         let vals: Vec<Val> = args.iter().map(|a| self.synth(a)).collect();
         if vals.iter().any(|v| matches!(v, Val::Unknown { .. })) {
+            // An argument that is no number is its own error beside poison
+            // (review rv76 F4).
+            let integers: Vec<Val> = vals.iter().cloned().map(integer_val).collect();
+            let _ = self.no_number(origin, builtin_word(b), &integers);
             return self.poisoned_parts(origin, &vals);
         }
         if let Some(v) = fold_literals(origin, b, &vals) {
             return v;
         }
-        let vals: Vec<Val> = vals
-            .into_iter()
-            .map(|v| match v {
-                Val::Typed(e) => Val::Typed(as_integer(e)),
-                v => v,
-            })
-            .collect();
+        let vals: Vec<Val> = vals.into_iter().map(integer_val).collect();
         let vals = self.fixed_beside_integer(vals);
         let word = builtin_word(b);
         if let Some(x) = vals.iter().find_map(|v| match v {
@@ -307,21 +305,33 @@ impl<'a> Elab<'a, '_> {
         };
         let w = vals.iter().position(refused)?;
         let partner = if w == 0 { 1 } else { w - 1 };
-        let (Val::Typed(wrong), Val::Typed(other)) = (&vals[w], self.settle(vals[partner].clone()))
-        else {
-            return None;
-        };
         let at = super::operands::At {
             whole: origin,
             op: SOp::Add,
             text: word.to_owned(),
             form: super::operands::Form::Call,
         };
+        let (Val::Typed(wrong), other) = (&vals[w], self.settle(vals[partner].clone())) else {
+            return None;
+        };
+        // Beside poison, judged alone (part 12 ▸ Unknown is poison; review
+        // rv76 F4).
+        let Val::Typed(other) = other else {
+            return self.operand_alone(&at, wrong);
+        };
         Some(if w == 0 {
             self.no_row(&at, wrong, &other)
         } else {
             self.no_row(&at, &other, wrong)
         })
+    }
+}
+
+/// `v` read as its integer where it is a typed `Index` or `Row`.
+fn integer_val(v: Val) -> Val {
+    match v {
+        Val::Typed(e) => Val::Typed(as_integer(e)),
+        v => v,
     }
 }
 

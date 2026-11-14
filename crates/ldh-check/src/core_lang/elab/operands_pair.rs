@@ -325,7 +325,7 @@ pub(super) fn binary_op(op: SOp) -> BinaryOp {
 
 /// Whether a bitwise operator (or `%`) refuses an operand of type `t`:
 /// a bitwise one takes integers only, `%` no fixed point (04 §6).
-fn refused_bits(at: &At, t: &Type) -> bool {
+pub(super) fn refused_bits(at: &At, t: &Type) -> bool {
     if at.op == SOp::Rem {
         matches!(t, Type::Scalar(s) if s.fixed())
     } else {

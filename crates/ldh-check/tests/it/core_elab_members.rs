@@ -202,13 +202,23 @@ fn an_index_is_an_integer_and_a_constant_one_must_be_inside_the_array() {
     assert_eq!(clean("u8", "foes[ix]"), "foes[ix]: u8");
     assert_eq!(clean("u8", "foes[2]"), "foes[2u8]: u8");
     assert_eq!(clean("u8", "bx.xs[s]"), "bx.xs[s]: u8");
-    let d = refused("u8", "foes[4]");
+    // A refused index is an Error node, and the element keeps its type,
+    // which does not depend on the index, so what meets it is judged (part
+    // 12 ▸ Unknown is poison; review rv76 F4); the read was Unknown.
+    let refused_index = |value: &str| {
+        let p = run(&format!("var probe: u8 = {value}"), ProbeWant::Declared);
+        assert!(p.defects.is_empty(), "{:?}", p.defects);
+        assert_eq!(p.expr, "foes[<error>]: u8", "{value}");
+        assert_eq!(p.diags.len(), 1, "{value}: {:?}", p.diags);
+        p.diags[0].clone()
+    };
+    let d = refused_index("foes[4]");
     assert!(d.starts_with("D-LITERAL-RANGE [4]"), "{d}");
     assert!(d.contains("use an index from 0 to 3"), "{d}");
-    let d = refused("u8", "foes[f]");
+    let d = refused_index("foes[f]");
     assert!(d.starts_with("D-TYPE-MISMATCH [f]"), "{d}");
     assert!(d.contains("an index of foes"), "{d}");
-    let d = refused("u8", "foes[row]");
+    let d = refused_index("foes[row]");
     assert!(d.contains("expected foes.Index"), "{d}");
 }
 

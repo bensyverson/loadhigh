@@ -190,7 +190,7 @@ impl<'a> Elab<'a, '_> {
 
     /// D-TYPE-MISMATCH at `wrong`, an operand of `at`: `want` expected,
     /// `got` found.
-    fn operand_mismatch(
+    pub(super) fn operand_mismatch(
         &mut self,
         at: &At,
         wrong: &Typed,
@@ -350,7 +350,7 @@ impl<'a> Elab<'a, '_> {
 
 /// The type a message names for `e`: a `Dir` made a unit `v2` keeps its
 /// own name.
-fn shown(e: &Typed) -> Type {
+pub(super) fn shown(e: &Typed) -> Type {
     match &e.kind {
         TKind::Convert {
             conversion: Conversion::DirUnit,

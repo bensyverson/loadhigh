@@ -164,7 +164,13 @@ impl<'a> Elab<'a, '_> {
                     let iv = self.synth(e);
                     match self.index_value(iv, &base_read, base_text, len, p.origin) {
                         Val::Typed(ix) => place = place.index(ix, elem),
-                        Val::Unknown { why, .. } => return Err(why),
+                        // The element's type does not depend on the index, so
+                        // a value stored there is still judged against it
+                        // (part 12 ▸ Unknown is poison; review rv76 F4).
+                        Val::Unknown { why, origin } => {
+                            let ix = self.error_expr(origin, why);
+                            place = place.index(ix, elem);
+                        }
                         v => {
                             return Err(self.defect(v.origin(), "an index left untyped".to_owned()));
                         }

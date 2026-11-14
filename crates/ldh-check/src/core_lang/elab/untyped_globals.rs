@@ -5,10 +5,10 @@
 //! name takes that type (names.rs ▸ name_type). One whose value reads a
 //! later one stays untyped, a defect where it is read.
 
-use super::super::stmt::{ItemBody, Program};
+use super::super::stmt::{Item, ItemBody, Program};
 use super::super::tree::Expr;
 use super::{Elab, Lit, Site, Val, Want};
-use ldh_ir::ast::Type;
+use ldh_ir::ast::{Mutability, Type};
 use ldh_syntax::ast::ItemKind;
 
 impl<'a> Elab<'a, '_> {
@@ -63,13 +63,37 @@ impl<'a> Elab<'a, '_> {
         }
     }
 
-    /// Whether global `name`'s value `e` types alone, quietly: what
-    /// [`Self::untyped_global_value`] would then type it by.
-    pub(super) fn types_alone(&mut self, e: &Expr<'a>, name: &str) -> bool {
-        let quiet = std::mem::replace(&mut self.quiet, true);
-        let ok = self.untyped_global_value(e, name).is_ok();
-        self.quiet = quiet;
-        ok
+    /// Top-level `let` or `var` `item`, global `id`, valued `e`, whose
+    /// written type failed with no report of its own: a type ldh-ir cannot
+    /// say (`u8[5000000000]`), one no design settles (`tb.Index`), or a
+    /// member of a module ldh-std does not embed, unknown and unreported
+    /// (03 Revision 136). The declaration is the gap, read or not (part 12
+    /// Revision 71; it took its value's type and ran), its type in the
+    /// tree Error. Its value is typed alone for its own faults, as one
+    /// meeting an Error place is, and a value that needs the type to type
+    /// (`none`) is no fault of its own.
+    pub(super) fn failed_global_decl(
+        &mut self,
+        item: &Item<'a>,
+        id: u32,
+        e: &Expr<'a>,
+        prog: &mut ldh_ir::ast::Program,
+    ) -> super::Reported {
+        let _ = self.against_error(e);
+        let name = item.name.map_or("", |n| n.text);
+        let why = self.gap(e.origin, format!("a global of no known type: {name}"));
+        let (ty, value) = (self.error_type(why), self.error_expr(e.origin, why));
+        if let Some(slot) = prog.globals.get_mut(id as usize) {
+            slot.origin = item.origin;
+            slot.ty = ty;
+            slot.mutability = if item.kind == ItemKind::Var {
+                Mutability::Var
+            } else {
+                Mutability::Let
+            };
+            slot.value = Some(value);
+        }
+        why
     }
 
     /// Types the untyped `let`s of `core` the symbols leave untyped.
@@ -103,16 +127,14 @@ impl<'a> Elab<'a, '_> {
     }
 
     /// Notes each top-level `let` or `var` of `core` whose written type
-    /// failed and whose declaration reports it (program.rs ▸ global: a
-    /// refused type, or no value that types alone), before any body reads
-    /// it: a use is poison, as a parameter's is (part 12 ▸ Unknown is
-    /// poison). One whose value types alone takes that type at its
-    /// declaration, which reports nothing (03 Revision 136), so its uses
-    /// stay the checker's gap.
+    /// failed, before any body reads it: its declaration reports it
+    /// (program.rs ▸ global: a refused type, or the gap, whatever its
+    /// value; part 12 Revision 71), so a use is poison, as a parameter's
+    /// is (part 12 ▸ Unknown is poison).
     pub(super) fn note_failed_globals(&mut self, core: &Program<'a>) {
         for items in &core.files {
             for item in items {
-                let (Some(name), ItemBody::Binding { init, ty: Some(_) }) = (item.name, &item.body)
+                let (Some(name), ItemBody::Binding { ty: Some(_), .. }) = (item.name, &item.body)
                 else {
                     continue;
                 };
@@ -121,12 +143,6 @@ impl<'a> Elab<'a, '_> {
                     || self.decls.global(name.text).is_some()
                 {
                     continue;
-                }
-                if let Some(e) = init {
-                    self.enter_item(item.origin.file.0, item);
-                    if self.types_alone(e, name.text) {
-                        continue;
-                    }
                 }
                 self.failed_globals.insert(name.text.to_owned());
             }
