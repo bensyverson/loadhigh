@@ -959,3 +959,16 @@ The integrator put each open question to Ben in one line with its recommendation
 10. **439:** a tuple pattern on a `u8`, `for` over a `bool` and a value returned from a callable with no result are D-TYPE-MISMATCH with a place wording of their own; a payload pattern on an enum member or of the wrong count is D-ARG-COUNT worded for patterns; `if let B` of a single kind is D-NEVER-NONE with the remedy "test `B.alive`".
 
 Leaves: `euBf3Q` (3, and 2's line in 03), `9qubaH` (5, 6, 8, 9), `u6V1iY` (7), `m8SnsW` (10).
+
+## Eighty-third round: point legend entries, a hidden actor's animation, `.Index` of tables and pools (2026-11-14, forty-third session)
+
+The integrator put three questions to Ben with its recommendations (handoff 37); Ben took each.
+
+1. **434, its other half:** a `point` legend entry names its tile, `'A': floor point A`, and one with none is refused as a spawn entry is (D-LEGEND-NO-TILE).
+2. **Review rv82 S1:** an actor that is not visible does not step its animation counter while hidden, as spikes/s2/interp.py does.
+3. **`tb.Index` of a table and `rocks.Index` of a pool** are types and behave as an array's `arr.Index` does: an integer in range by construction (Ben: "we have .Index types for other collections … these should behave the same way"). `tb.Row` stays the table's named form.
+
+Also: `qNbiK8` (the camera and the drawing model) comes next, to unblock the platformer's half of the oracle (the edition-1 plan's direction note).
+
+Leaves: `c5GAGs` (1), `k54fE2` (2), `a2iggP` (3).
+

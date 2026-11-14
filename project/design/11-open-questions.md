@@ -547,6 +547,8 @@ Since 12 Revision 65 a form the elaborator cannot type, which nothing else refus
 
 > **Ruled by Ben, 2026-11-14 (rulings ▸ Eighty-second round 5):** (c), such an entry is refused unless the map says what fills the cell; leaf `9qubaH`.
 
+> **Ruled by Ben, 2026-11-14 (rulings ▸ Eighty-third round 1):** a `point` entry names its tile too, `'A': floor point A`, and one with none is refused; leaf `c5GAGs`.
+
 ### 435. What rate does an animation written with no `every` have? (found 2026-11-14, leaf `JOXGM2`)
 
 02's sprite grammar makes `every N` optional in `walk: [walk1, walk2]`, and 09 ▸ Animations gives no default. The typed AST carries the rate as None, and the interpreter stops when it steps such an animation. Options: (a) a default, `every 8` (S7's and the platformer's); (b) refuse an animation with no `every` (a new code, or the grammar makes it required). **Recommendation: (b)**: the rate is the animation's one number and has no natural value.
