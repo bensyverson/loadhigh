@@ -88,11 +88,7 @@ impl<'a> Exec<'_, 'a> {
             return Err(Unsupported::new(MISTYPED, at).into());
         };
         let w = &self.world;
-        let mut live = (0..w.groups[g].slots.len()).filter(|&s| {
-            w.groups[g].slots[s]
-                .as_ref()
-                .is_some_and(|a| a.live && !a.killed)
-        });
+        let mut live = (0..w.groups[g].slots.len()).filter(|&s| self.member(g, s));
         match b {
             Builtin::First => Ok(Val::Actor(live.next().map(|s| w.reference(g, s)))),
             _ => {
@@ -100,5 +96,30 @@ impl<'a> Exec<'_, 'a> {
                 Ok(Val::Num(Value::new(live.count() as i64, t)))
             }
         }
+    }
+
+    /// Whether slot `s` of walk group `g` holds a member `first`, `count`
+    /// and a subscript see: live, not reserved this tick, not killed.
+    fn member(&self, g: usize, s: usize) -> bool {
+        self.world.groups[g].slots[s]
+            .as_ref()
+            .is_some_and(|a| a.live && !a.killed)
+    }
+
+    /// `xs[i]` of a pool, declared or a pool parameter's (03 ▸ Optional
+    /// references: a pool subscript is `Kind?`; 03 ▸ Pool parameters,
+    /// Revision 151): the member in slot `i`, or `none` for a slot that
+    /// holds none `first` would see. An index past the pool's capacity is a
+    /// debug check, as an array's index out of range is (04 ▸ 6; question
+    /// 660). Out of line, off the expression recursion's frame.
+    #[inline(never)]
+    pub(crate) fn pool_slot(&self, g: usize, i: i64) -> R<Val> {
+        let len = self.world.groups[g].slots.len();
+        let s = usize::try_from(i)
+            .ok()
+            .filter(|&s| s < len)
+            .ok_or(DebugCheck::Bounds { index: i, len })?;
+        let r = self.member(g, s).then(|| self.world.reference(g, s));
+        Ok(Val::Actor(r))
     }
 }

@@ -9,18 +9,24 @@ use ldh_ir::ast::{Arg, Callee, Expr, ExprKind, ParamIx, Place, Wait};
 use crate::error::{R, Unsupported};
 
 use crate::exec::{Exec, Flow, Outcome};
-use crate::place::PlaceRef;
 use crate::race::RaceTurn;
 use crate::trail::{Branch, Env, Frame, Key};
 
+/// What a task's `inout` argument stops as: D-INOUT-IN-TASK refuses it, so
+/// no checked program reaches it, and an alias held across the task's
+/// waits could outlive its place.
+const INOUT_IN_TASK: &str =
+    "an `inout` argument to a task, which D-INOUT-IN-TASK refuses (a checker defect)";
+
 /// Where a task's result goes when it ends.
-pub enum TaskEnd {
+pub enum TaskEnd<'a> {
     /// `await t()` as a statement: dropped.
     Drop,
     /// `let x = await t()`.
     Bind(Key),
-    /// `x = await t()`, the place resolved at the statement.
-    Write(PlaceRef),
+    /// `x = await t()`: the place, resolved when the task ends, after it
+    /// has run, its index included (04 ▸ 6, Revisions 100 and 144).
+    Write(&'a Place),
 }
 
 impl<'a> Exec<'_, 'a> {
@@ -30,7 +36,7 @@ impl<'a> Exec<'_, 'a> {
     pub(crate) fn await_stmt(
         &mut self,
         w: &'a Wait,
-        end: TaskEnd,
+        end: TaskEnd<'a>,
         env: &mut Env,
         base: usize,
         at: &str,
@@ -41,13 +47,12 @@ impl<'a> Exec<'_, 'a> {
         let Callee::Task(id) = call.callee else {
             return Err(Unsupported::new(crate::value::MISTYPED, at).into());
         };
-        // By-value arguments are copied at the call (04 ▸ 4, Revision 27);
-        // an `inout` one aliases the caller's place.
+        // By-value arguments are copied at the call (04 ▸ 4, Revision 27).
         let mut locals = Vec::with_capacity(call.args.len());
         for (i, a) in call.args.iter().enumerate() {
             let v = match a {
                 Arg::Value(x) => self.value(x, env, base)?,
-                Arg::Inout(p) => crate::value::Val::Ref(Box::new(self.typed_place(p, env, base)?)),
+                Arg::Inout(_) => return Err(Unsupported::new(INOUT_IN_TASK, at).into()),
             };
             locals.push((Key::Param(ParamIx(i as u32)), v));
         }
@@ -78,7 +83,13 @@ impl<'a> Exec<'_, 'a> {
         }
     }
 
-    /// `x = await …`: the place first, as any assignment resolves it.
+    /// `x = await …`: the task runs first and the place is resolved when it
+    /// ends, as any assignment reads its place after its right side (04 ▸
+    /// 6, Revisions 100 and 144). The desugarer hoists `xs[k] = await …`
+    /// into a hidden local (rv71_probes.rs ▸
+    /// rv71_await_reads_its_place_after_the_task), and the suite reaches
+    /// here only with a plain name, whose resolution reads nothing the task
+    /// could change; the order is the design's all the same.
     pub(crate) fn await_into(
         &mut self,
         place: &'a Place,
@@ -87,8 +98,7 @@ impl<'a> Exec<'_, 'a> {
         base: usize,
         at: &str,
     ) -> R<Flow<'a>> {
-        let p = self.typed_place(place, env, base)?;
-        self.await_stmt(w, TaskEnd::Write(p), env, base, at)
+        self.await_stmt(w, TaskEnd::Write(place), env, base, at)
     }
 }
 
@@ -98,7 +108,7 @@ impl<'a> Exec<'_, 'a> {
     /// a stop in the body (a `kill`, a `goto`) stops the trail.
     pub(crate) fn task_ended(
         &mut self,
-        to: TaskEnd,
+        to: TaskEnd<'a>,
         end: Outcome<'a>,
         branches: Vec<Branch<'a>>,
         prefix: usize,
@@ -120,7 +130,10 @@ impl<'a> Exec<'_, 'a> {
         match to {
             TaskEnd::Drop => {}
             TaskEnd::Bind(key) => env.push(key, v),
-            TaskEnd::Write(p) => self.write(&p, v, env, "await")?,
+            TaskEnd::Write(place) => {
+                let p = self.typed_place(place, env, base)?;
+                self.write(&p, v, env, "await")?;
+            }
         }
         Ok(RaceTurn::Ended)
     }

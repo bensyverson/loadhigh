@@ -1,6 +1,6 @@
 //! The statements that wait or move control between trails and owners:
-//! `yield`, `wait`, `kill`, `goto`, `emit`, `race` and `par`, and `suspend
-//! others` (04 ▸ 3, 04 ▸ 4, 04 ▸ 5).
+//! `yield`, `wait`, `kill`, `goto`, `emit`, `race` and `par`, and `suspend`
+//! (04 ▸ 3, 04 ▸ 4, 04 ▸ 5).
 
 use ldh_ir::ast::{EventId, Expr, KillTarget, SceneId, Stmt, StmtKind, Suspended, WaitFor};
 
@@ -21,10 +21,7 @@ impl<'a> Exec<'_, 'a> {
             StmtKind::Emit { event, args } => self.emit_stmt(*event, args, env, base),
             StmtKind::Race { branches, finally } => Ok(race_stmt(false, branches, finally, env)),
             StmtKind::Par { branches, finally } => Ok(race_stmt(true, branches, finally, env)),
-            StmtKind::Suspend { which, body } => {
-                let only = self.suspended_groups(which, at)?;
-                suspend_stmt(only, body, self.label, at)
-            }
+            StmtKind::Suspend { which, body } => suspend_stmt(which, body, self.label, at),
             // Sound is not in the trace's compared state (06 ▸ Trace format).
             StmtKind::Play(_) | StmtKind::Music(_) => Ok(Flow::Next),
             StmtKind::Text(t) => self.text_stmt(t, env, base),
@@ -169,7 +166,7 @@ impl<'a> Exec<'_, 'a> {
 /// A `suspend` statement; `label` is the trail it would issue as, None
 /// outside a trail (a phase-5 abort's `finally`, a default).
 fn suspend_stmt<'a>(
-    only: Option<u64>,
+    which: &'a Suspended,
     body: Stmts<'a>,
     label: Option<TrailLabel>,
     at: &str,
@@ -178,28 +175,7 @@ fn suspend_stmt<'a>(
         return Err(Unsupported::new("`suspend` outside a trail", at).into());
     }
     // It issues, or waits to, on the run loop's next step.
-    Ok(Flow::Push(Frame::Issue { body, only }))
-}
-
-impl Exec<'_, '_> {
-    /// What a `suspend` freezes: None for `suspend others`; for `suspend
-    /// K, …` the bit set of the walk groups (single and pooled) of the
-    /// kinds named (open question 429).
-    fn suspended_groups(&self, which: &Suspended, at: &str) -> R<Option<u64>> {
-        let Suspended::Kinds(kinds) = which else {
-            return Ok(None);
-        };
-        let mut mask = 0u64;
-        for (i, g) in self.model.groups.iter().enumerate() {
-            if kinds.iter().any(|k| k.index() == g.kind) {
-                if i >= 64 {
-                    return Err(Unsupported::new("`suspend K` past 64 walk groups", at).into());
-                }
-                mask |= 1 << i;
-            }
-        }
-        Ok(Some(mask))
-    }
+    Ok(Flow::Push(Frame::Issue { body, which }))
 }
 
 /// `race` or `par` (`all`): a frame whose branches have not had their

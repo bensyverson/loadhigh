@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use ldh_ir::Button;
+use ldh_ir::ast::Suspended;
 use ldh_tables::RandStream;
 
 use crate::consts::Constant;
@@ -85,6 +86,8 @@ pub struct Actor<'a> {
 pub struct Group<'a> {
     pub slots: Vec<Option<Actor<'a>>>,
     pub generations: Vec<u32>,
+    /// The kind its actors are, as model.rs numbers kinds.
+    pub kind: usize,
 }
 
 /// The input latch's sample: the buttons held, opposing directions masked.
@@ -114,17 +117,38 @@ impl Buttons {
     }
 }
 
-/// The `suspend others` in force: the trail that issued it, and how many
-/// of its bodies that trail is inside. Nested suspensions union, so it
-/// ends when the last of them is left (04 ▸ 5).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Suspension {
+/// The suspension in force: the trail that issued it, and what each of
+/// the `suspend` bodies that trail is inside freezes (`others`, or the
+/// kinds it names). Nested suspensions union (04 ▸ 5): what is frozen is
+/// what any level freezes, and it ends when the last level is left.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Suspension<'a> {
     pub issuer: (OwnerId, TrailLabel),
-    pub depth: u32,
-    /// What it freezes: every other trail (`suspend others`, None), or
-    /// the actors of the walk groups whose bits are set (`suspend K`, the
-    /// groups of the kinds named; open question 429).
-    pub only: Option<u64>,
+    pub levels: Vec<&'a Suspended>,
+    /// Levels an abort has left, newest last, still in force until the
+    /// abort's caller commits them (World::commit): a trail the abort
+    /// stops keeps its suspension to phase 5 (04 ▸ 5).
+    pub left: Vec<&'a Suspended>,
+}
+
+/// Whether a level freezing `which` freezes `owner`'s trails (the issuer's
+/// own trail aside): every owner for `others`, and for `suspend K, …` the
+/// actors of the kinds named, single and pooled (open question 429).
+fn freezes(which: &Suspended, owner: OwnerId, groups: &[Group<'_>]) -> bool {
+    match (which, owner) {
+        (Suspended::Others, _) => true,
+        (Suspended::Kinds(ks), OwnerId::Actor { group, .. }) => {
+            ks.iter().any(|k| k.index() == groups[group].kind)
+        }
+        (Suspended::Kinds(_), OwnerId::Scene) => false,
+    }
+}
+
+/// Removes one level freezing `which` (the same statement's) from `levels`.
+fn remove_level<'a>(levels: &mut Vec<&'a Suspended>, which: &'a Suspended) {
+    if let Some(i) = levels.iter().rposition(|l| std::ptr::eq(*l, which)) {
+        levels.remove(i);
+    }
 }
 
 /// The whole mutable state of a run.
@@ -141,8 +165,8 @@ pub struct World<'a> {
     /// The scene's default stream, then the named streams in declaration
     /// order.
     pub rng: Vec<RandStream>,
-    /// The `suspend others` in force, if one is.
-    pub suspension: Option<Suspension>,
+    /// The suspension in force, if one is.
+    pub suspension: Option<Suspension<'a>>,
     /// The scene a `goto` issued this tick changes to in phase 5.
     pub goto: Option<usize>,
     /// How deep `emit`s are nested now.
@@ -236,51 +260,83 @@ impl<'a> World<'a> {
         out
     }
 
-    /// Whether trail `label` of `owner` is frozen now: a `suspend others`
-    /// is in force and this is not its issuer (04 ▸ 5).
+    /// Whether trail `label` of `owner` is frozen now: a suspension is in
+    /// force, this is not its issuer, and one of its levels freezes the
+    /// owner (04 ▸ 5).
     pub fn frozen(&self, owner: OwnerId, label: TrailLabel) -> bool {
-        self.suspension.is_some_and(|s| {
-            s.issuer != (owner, label)
-                && match (s.only, owner) {
-                    (None, _) => true,
-                    (Some(mask), OwnerId::Actor { group, .. }) => mask >> group & 1 == 1,
-                    (Some(_), OwnerId::Scene) => false,
-                }
+        self.suspension.as_ref().is_some_and(|s| {
+            s.issuer != (owner, label) && s.levels.iter().any(|l| freezes(l, owner, &self.groups))
         })
     }
 
-    /// Trail `me` reaches a `suspend others`: whether it issues now. It
-    /// does when none is in force or its own is (nesting); otherwise the
-    /// one in force came first and `me` waits for it to end (04 ▸ 5).
-    pub fn issue(&mut self, me: (OwnerId, TrailLabel), only: Option<u64>) -> bool {
+    /// Whether `owner` may run or be entered now: the scene, or an actor
+    /// live and not killed this tick. A slot reserved this tick, a recycled
+    /// slot's new member among them, is passed over by the walk, `emit` and
+    /// phase 4 until phase 5 (04 ▸ 3).
+    pub fn runs(&self, owner: OwnerId) -> bool {
+        match owner {
+            OwnerId::Scene => true,
+            OwnerId::Actor { .. } => self.actor(owner).is_some_and(|a| a.live && !a.killed),
+        }
+    }
+
+    /// Trail `me` reaches a `suspend` of `which`: whether it issues now. It
+    /// does when none is in force, or when its own is, which the new level
+    /// joins (nested suspensions union); otherwise the one in force came
+    /// first and `me` waits for it to end (04 ▸ 5; whether a named one
+    /// waits too is open question 429's open part, and here it does).
+    pub fn issue(&mut self, me: (OwnerId, TrailLabel), which: &'a Suspended) -> bool {
         match &mut self.suspension {
             None => {
                 self.suspension = Some(Suspension {
                     issuer: me,
-                    depth: 1,
-                    only,
+                    levels: vec![which],
+                    left: Vec::new(),
                 });
                 true
             }
             Some(s) if s.issuer == me => {
-                s.depth += 1;
+                s.levels.push(which);
                 true
             }
             Some(_) => false,
         }
     }
 
-    /// Trail `me` has left `n` of its `suspend others` bodies; the
-    /// suspension ends with the last.
-    pub fn release(&mut self, me: (OwnerId, TrailLabel), n: u32) {
-        if n == 0 {
-            return;
-        }
+    /// Trail `me` has left its `suspend` body of `which`: that level ends,
+    /// whichever level it is (two branches of one `race` are one trail, so
+    /// nest, and either may end first), and the suspension ends with the
+    /// last.
+    pub fn release(&mut self, me: (OwnerId, TrailLabel), which: &'a Suspended) {
+        self.with_levels(me, |s| remove_level(&mut s.levels, which));
+    }
+
+    /// An abort has left trail `me`'s `suspend` body of `which`; the level
+    /// stays in force until [`World::commit`].
+    pub fn leave(&mut self, me: (OwnerId, TrailLabel), which: &'a Suspended) {
+        self.with_levels(me, |s| s.left.push(which));
+    }
+
+    /// The last `n` levels trail `me`'s aborts left end: the abort did not
+    /// stop the trail.
+    pub fn commit(&mut self, me: (OwnerId, TrailLabel), n: u32) {
+        self.with_levels(me, |s| {
+            for _ in 0..n {
+                if let Some(which) = s.left.pop() {
+                    remove_level(&mut s.levels, which);
+                }
+            }
+        });
+    }
+
+    /// Runs `f` on the suspension `me` issued, if it is in force, and ends
+    /// it once no level is left.
+    fn with_levels(&mut self, me: (OwnerId, TrailLabel), f: impl FnOnce(&mut Suspension<'a>)) {
         if let Some(s) = &mut self.suspension
             && s.issuer == me
         {
-            s.depth = s.depth.saturating_sub(n);
-            if s.depth == 0 {
+            f(s);
+            if s.levels.is_empty() {
                 self.suspension = None;
             }
         }

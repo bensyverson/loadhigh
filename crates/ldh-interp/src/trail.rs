@@ -5,7 +5,7 @@
 use std::fmt;
 
 use ldh_ir::Button;
-use ldh_ir::ast::{Expr, LocalSlot, ParamIx, Stmt};
+use ldh_ir::ast::{Expr, LocalSlot, ParamIx, Stmt, Suspended};
 use ldh_tables::Scalar;
 
 use crate::value::Val;
@@ -128,18 +128,21 @@ pub enum Frame<'a> {
         prefix: usize,
         /// An `await`ed task's frame (task.rs): its one branch is the
         /// task's body, found from `prefix`, and where its result goes.
-        task: Option<crate::task::TaskEnd>,
+        task: Option<crate::task::TaskEnd<'a>>,
     },
-    /// The end of a `suspend others` body: one level of the trail's
-    /// suspension ends when this frame is left, by any path (04 ▸ 5).
-    Suspend,
-    /// A `suspend others` not yet issued (Wait::Issue): its body runs
-    /// once it issues.
+    /// The end of a `suspend` body: its level of the trail's suspension,
+    /// freezing `which`, ends when this frame is left, by any path (04 ▸
+    /// 5).
+    Suspend {
+        which: &'a Suspended,
+    },
+    /// A `suspend` not yet issued (Wait::Issue): its body runs once it
+    /// issues.
     Issue {
         body: Stmts<'a>,
-        /// The walk groups a `suspend K` freezes, as a bit set; None for
-        /// `suspend others` (memory.rs ▸ Suspension).
-        only: Option<u64>,
+        /// What it freezes: `others`, or the kinds it names
+        /// (memory.rs ▸ Suspension).
+        which: &'a Suspended,
     },
 }
 

@@ -41,8 +41,8 @@ pub fn freeze_waits(frames: &mut [Frame<'_>], wait: &mut Option<Wait<'_>>, ticks
 /// What aborting statements came to.
 #[derive(Clone, Copy, Default)]
 pub struct Aborted {
-    /// How many `suspend others` bodies it left, for the caller to release
-    /// or not.
+    /// How many `suspend` bodies it left (World::leave), for the caller to
+    /// commit (`commit_left`) or not.
     pub left: u32,
     /// Whether a `finally` it ran stopped the trail (a `kill` or `goto`
     /// reached through a proc, or an `emit` whose handler killed the slot):
@@ -92,7 +92,10 @@ impl<'a> Exec<'_, 'a> {
                 | Frame::Range { env_len, .. } => {
                     env.slots.truncate(env_len);
                 }
-                Frame::Suspend => out.left += 1,
+                Frame::Suspend { which } => {
+                    out.left += 1;
+                    self.leave(which);
+                }
                 Frame::Race {
                     branches,
                     finally,
@@ -139,10 +142,30 @@ impl<'a> Exec<'_, 'a> {
         out.map(|()| total)
     }
 
-    /// Leaves `n` `suspend others` bodies of this trail (04 ▸ 5).
-    pub fn release(&mut self, n: u32) {
+    /// Ends the suspension level of this trail's `suspend` body of `which`,
+    /// which it has left (04 ▸ 5).
+    pub fn release(&mut self, which: &'a ldh_ir::ast::Suspended) {
         if let Some(label) = self.label {
-            self.world.release((self.owner, label), n);
+            self.world.release((self.owner, label), which);
+        }
+    }
+
+    /// An abort has left this trail's `suspend` body of `which`; out of
+    /// line, off the abort's recursion (depth.rs).
+    #[inline(never)]
+    fn leave(&mut self, which: &'a ldh_ir::ast::Suspended) {
+        if let Some(label) = self.label {
+            self.world.leave((self.owner, label), which);
+        }
+    }
+
+    /// Ends the last `n` levels this trail's aborts left: the trail goes
+    /// on (04 ▸ 5).
+    pub fn commit_left(&mut self, n: u32) {
+        if let Some(label) = self.label
+            && n > 0
+        {
+            self.world.commit((self.owner, label), n);
         }
     }
 
@@ -232,7 +255,7 @@ impl<'a> Exec<'_, 'a> {
             Outcome::Waiting(_) => unreachable!("a waiting branch does not end the race"),
         };
         if !matches!(next, RaceTurn::Stopped) {
-            self.release(aborted.left);
+            self.commit_left(aborted.left);
         }
         // The race's own `finally` runs the same way at its normal end as
         // when a branch's exit or a stop aborts it (review rv66a F1).

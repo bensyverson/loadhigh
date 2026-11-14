@@ -16,6 +16,19 @@ use crate::value::{ActorRef, Val, store_as};
 /// What a `for` over a protocol or a table stops as.
 const NOT_BUILT_FOR_OVER: &str = "a `for` over a protocol or a table (not built yet)";
 
+/// What a recycling spawn whose oldest member is running stops as
+/// (question 430).
+const RECYCLES_A_RUNNING_TRAIL: &str = "a recycling spawn that replaces an actor whose trail is running (the spawner, or an emitter whose handler spawns; question 430)";
+
+/// Whether one of `state`'s trails is running now, up the stack.
+fn running(state: &OwnerState<'_>) -> bool {
+    state
+        .handlers
+        .iter()
+        .chain(std::iter::once(&state.main))
+        .any(|t| matches!(t, TrailSlot::Running))
+}
+
 impl<'a> Exec<'_, 'a> {
     /// Sets the fields of `owner`, whose state starts with none, each to
     /// its default, else its zero, in declaration order. A default runs
@@ -167,6 +180,14 @@ impl<'a> Exec<'_, 'a> {
     /// any other), which dies at the statement: its trails' `finally`
     /// bodies run, its generation is bumped and a suspension it issued
     /// ends, and the slot is free for the new member (04 ▸ 3, Revision 21).
+    ///
+    /// An oldest member with a trail running now, up the stack of the code
+    /// that reached this spawn (the spawner itself, question 430, or an
+    /// emitter whose handler spawns, review rv71 F1), stops the run with an
+    /// Unsupported: that trail's frames are held by the call that runs it,
+    /// out of reach here, so its `finally` bodies could not run at this
+    /// statement with the old member's fields, as 04 says, and letting it
+    /// go on would run it as the new member.
     fn recycle(&mut self, g: usize, at: &str) -> R<Option<usize>> {
         if !self.model.groups[g].recycle {
             return Ok(None);
@@ -175,10 +196,8 @@ impl<'a> Exec<'_, 'a> {
             return Ok(None);
         };
         let old = OwnerId::Actor { group: g, slot };
-        if self.owner == old {
-            return Err(
-                Unsupported::new("a recycling spawn that replaces its own spawner", at).into(),
-            );
+        if self.owner == old || self.world.owner(old).is_some_and(running) {
+            return Err(Unsupported::new(RECYCLES_A_RUNNING_TRAIL, at).into());
         }
         abort_trails(self.model, self.world, old)?;
         free_slot(self.world, g, slot);
@@ -316,6 +335,7 @@ pub fn empty_groups<'a>(model: &Model<'a>) -> Vec<Group<'a>> {
         .map(|g| Group {
             slots: (0..g.capacity).map(|_| None).collect(),
             generations: vec![0; g.capacity],
+            kind: g.kind,
         })
         .collect()
 }
@@ -383,6 +403,7 @@ fn free_slot(world: &mut World<'_>, g: usize, s: usize) {
     world.spawn_order.retain(|&x| x != (g, s));
     if world
         .suspension
+        .as_ref()
         .is_some_and(|x| x.issuer.0 == OwnerId::Actor { group: g, slot: s })
     {
         world.suspension = None;

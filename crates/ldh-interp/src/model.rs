@@ -313,7 +313,9 @@ fn hitbox((w, h): (i64, i64), declared: Option<ast::Hitbox>) -> (i64, i64, i64, 
     let (bw, bh) = (i64::from(b.size.width), i64::from(b.size.height));
     match b.at {
         Some((x, y)) => (i64::from(x), i64::from(y), bw, bh),
-        None => ((w - bw) / 2, h - bh, bw, bh),
+        // Floor division, as the prototype's `//`: a box wider than its
+        // sprite by an odd count sits one pixel further left.
+        None => ((w - bw).div_euclid(2), h - bh, bw, bh),
     }
 }
 

@@ -193,10 +193,10 @@ impl<'w, 'a> Exec<'w, 'a> {
             Some(Frame::For { .. }) => self.for_step(frames, env),
             Some(Frame::Range { .. }) => Ok(range_step(frames, env)),
             Some(Frame::Race { .. }) => self.race_step(frames, env, base),
-            Some(Frame::Suspend) => {
-                // The suspension ends at the statement (04 ▸ 5).
+            Some(&mut Frame::Suspend { which }) => {
+                // The suspension's level ends at the statement (04 ▸ 5).
                 frames.pop();
-                self.release(1);
+                self.release(which);
                 Ok(Flow::Next)
             }
             Some(Frame::Issue { .. }) => self.try_issue(frames, env),
@@ -354,7 +354,7 @@ impl<'w, 'a> Exec<'w, 'a> {
                 if aborted.stopped {
                     return Ok(Some(Outcome::Stopped));
                 }
-                self.release(aborted.left);
+                self.commit_left(aborted.left);
                 return Ok(Some(Outcome::Returned(v)));
             }
             Flow::Break => {
@@ -372,35 +372,33 @@ impl<'w, 'a> Exec<'w, 'a> {
         Ok(None)
     }
 
-    /// Pops frames down to the innermost loop, leaving any `suspend
-    /// others` body on the way; whether there was a loop.
+    /// Pops frames down to the innermost loop, leaving any `suspend` body
+    /// on the way; whether there was a loop.
     fn unwind_to_loop(&mut self, frames: &mut Vec<Frame<'a>>, env: &mut Env) -> bool {
-        let mut left = 0;
         while let Some(f) = frames.last() {
-            match f {
-                f if f.is_loop() => break,
-                Frame::Block { env_len, .. } => env.slots.truncate(*env_len),
-                Frame::Suspend => left += 1,
+            match *f {
+                ref f if f.is_loop() => break,
+                Frame::Block { env_len, .. } => env.slots.truncate(env_len),
+                Frame::Suspend { which } => self.release(which),
                 _ => {}
             }
             frames.pop();
         }
-        self.release(left);
         !frames.is_empty()
     }
 
-    /// The `suspend others` on top of `frames`, reached or waiting: it
-    /// issues and its body runs, or the trail waits for the suspension in
-    /// force to end (04 ▸ 5).
+    /// The `suspend` on top of `frames`, reached or waiting: it issues and
+    /// its body runs, or the trail waits for the suspension in force to end
+    /// (04 ▸ 5).
     fn try_issue(&mut self, frames: &mut Vec<Frame<'a>>, env: &Env) -> R<Flow<'a>> {
-        let Some(&Frame::Issue { body, only }) = frames.last() else {
+        let Some(&Frame::Issue { body, which }) = frames.last() else {
             unreachable!("the top frame is a suspend")
         };
         // control.rs ▸ suspend_stmt refuses one outside a trail, naming it.
         let label = self
             .label
             .ok_or_else(|| Unsupported::new("`suspend` outside a trail", ""))?;
-        if !self.world.issue((self.owner, label), only) {
+        if !self.world.issue((self.owner, label), which) {
             // A callable's body never waits (04 ▸ 4): its `suspend others`
             // that must wait to issue is a debug check (question 350 (b)).
             if self.running == Running::Body {
@@ -411,7 +409,7 @@ impl<'w, 'a> Exec<'w, 'a> {
         frames.pop();
         // The body runs above the marker that ends it.
         Ok(Flow::Push2(
-            Frame::Suspend,
+            Frame::Suspend { which },
             Frame::block(body, env.slots.len()),
         ))
     }

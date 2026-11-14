@@ -82,6 +82,7 @@ impl<'a> Exec<'_, 'a> {
                             .and_then(|i| items.into_iter().nth(i))
                             .ok_or_else(|| DebugCheck::Bounds { index: i, len }.into())
                     }
+                    Val::Pool(g) => self.pool_slot(g, i),
                     _ => Err(Unsupported::new(MISTYPED, at).into()),
                 }
             }

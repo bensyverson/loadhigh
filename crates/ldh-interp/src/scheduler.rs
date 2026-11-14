@@ -42,8 +42,13 @@ impl<'w, 'a> Exec<'w, 'a> {
         let Some(o) = self.world.owner_mut(owner) else {
             return Ok(false);
         };
-        let TrailSlot::Active(mut t) = std::mem::replace(o.trail(label), TrailSlot::Running) else {
+        // An idle trail stays idle: only an active one is taken out to run.
+        let slot = o.trail(label);
+        if !matches!(slot, TrailSlot::Active(_)) {
             return Ok(false);
+        }
+        let TrailSlot::Active(mut t) = std::mem::replace(slot, TrailSlot::Running) else {
+            unreachable!("tested above");
         };
         let mut exec = self.other(owner, label);
         let due = !check || exec.due(&mut t)?;
@@ -103,11 +108,12 @@ impl<'w, 'a> Exec<'w, 'a> {
     }
 
     /// Whether a handler of `owner` may be entered now: idle, its owner
-    /// not killed this tick and not frozen (04 ▸ 3, 04 ▸ 5).
+    /// live (not reserved this tick, a recycled slot's new member included)
+    /// and not killed this tick, and not frozen (04 ▸ 3, 04 ▸ 5).
     fn enterable(&self, owner: OwnerId, i: usize) -> bool {
         let w = &self.world;
         w.owner(owner).is_some_and(|o| o.handlers[i].is_idle())
-            && !w.killed(owner)
+            && w.runs(owner)
             && !w.frozen(owner, TrailLabel::Handler(i))
     }
 
@@ -169,8 +175,10 @@ impl<'w, 'a> Exec<'w, 'a> {
     fn turn(&mut self, o: OwnerId) -> R<()> {
         let def = self.owner_def(o);
         for (i, h) in def.handlers.iter().enumerate() {
-            // A slot killed this tick runs nothing more (04 ▸ 3).
-            if self.world.killed(o) {
+            // A slot killed this tick runs nothing more, and one reserved
+            // since the walk listed it (a recycled slot's new member) runs
+            // nothing until the next tick (04 ▸ 3).
+            if !self.world.runs(o) {
                 return Ok(());
             }
             let label = TrailLabel::Handler(i);
@@ -216,7 +224,7 @@ impl<'w, 'a> Exec<'w, 'a> {
                 self.enter(o, i, Vec::new())?;
             }
         }
-        if self.world.killed(o) {
+        if !self.world.runs(o) {
             return Ok(());
         }
         let ticks = self.world.ticks;
@@ -256,8 +264,10 @@ impl<'w, 'a> Exec<'w, 'a> {
                 }
                 for (x, y) in [(a, b), (b, a)] {
                     // A pair with a slot killed this tick fires neither side
-                    // (rulings ▸ Nineteenth round 3).
-                    if self.world.killed(a) || self.world.killed(b) {
+                    // (rulings ▸ Nineteenth round 3), nor one whose slot an
+                    // earlier entry recycled, its new member reserved (04 ▸
+                    // 3).
+                    if !self.world.runs(a) || !self.world.runs(b) {
                         break;
                     }
                     self.hit(x, y)?;
@@ -379,9 +389,8 @@ pub fn logic<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
     for o in owners {
         exec.turn(o)?;
     }
-    // Phase 4: `on hit` is frozen with the rest (04 ▸ 5).
-    if exec.world.suspension.is_none() {
-        exec.collisions()?;
-    }
+    // Phase 4: each entry tests the freeze (`enterable`), so a frozen
+    // owner's `on hit` is not entered and an unfrozen one's is (04 ▸ 5).
+    exec.collisions()?;
     Ok(())
 }
