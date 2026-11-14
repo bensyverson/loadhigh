@@ -92,7 +92,7 @@ impl<'a> Exec<'_, 'a> {
     pub(crate) fn queue_write(&mut self, w: Write) -> R<()> {
         let allow = self.model.typed.scenes[self.world.scene_index].allow_tear;
         let b = &self.model.profile().write_budget;
-        self.world.queue.write(b, w, allow)?;
+        self.world.queue.write(b, w, allow);
         Ok(())
     }
 

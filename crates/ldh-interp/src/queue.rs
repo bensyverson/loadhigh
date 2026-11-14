@@ -6,7 +6,10 @@
 //! tick applies them, stopping before an item that does not fit. A stop
 //! that leaves a group with an entry applied and one pending is a tear,
 //! an error outside `allow tear`. A scene start's implicit cut applies
-//! everything queued, unbudgeted (04 §7 ▸ Scene start).
+//! everything queued, unbudgeted (04 §7 ▸ Scene start); a `seamless`
+//! scene's first tick is one group behind its map draw, which drains over
+//! as many ticks as it takes and never tears (04 §7 ▸ Tile data under
+//! `seamless` ▸ The order).
 //!
 //! Not built: the `double` lane, its flips and twins (no construct of the
 //! typed AST queues a flip: open question 450), so `pending`, `shown` and
@@ -20,12 +23,26 @@ use ldh_target::{Write, WriteBudget};
 use crate::error::DebugCheck;
 
 /// A closed group: its items' charges still to apply, how many were
-/// applied, and whether it is opted in to tearing.
+/// applied, and what a drain that stops inside it counts.
 #[derive(Clone, Debug)]
 struct Group {
     items: VecDeque<u32>,
     applied: u32,
-    allow_tear: bool,
+    tearing: Tearing,
+}
+
+/// What a drain stopping inside a group, with its header and an entry
+/// applied, counts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Tearing {
+    /// A tear, a debug error (04 §7 ▸ A group over B).
+    #[default]
+    Refused,
+    /// A tear, counted: the group is opted in by `allow tear`.
+    Allowed,
+    /// Nothing: a `seamless` scene's first tick, map draw and all, drains
+    /// over as many ticks as it takes, counting no tear, allowed or not.
+    Exempt,
 }
 
 /// The visible lane: the groups waiting, the open tick's entries' charges,
@@ -34,8 +51,8 @@ struct Group {
 pub struct Queue {
     groups: VecDeque<Group>,
     open: Vec<ldh_target::Entry>,
-    /// Whether a write of the open tick was opted in to tearing.
-    open_tear: bool,
+    /// What the open tick's group will count when a drain stops in it.
+    open_tearing: Tearing,
     pub tear: u32,
 }
 
@@ -43,23 +60,33 @@ impl Queue {
     /// A write in this tick's group, as the entries the shared function
     /// shapes it into; `allow_tear` opts the group in (the header has one
     /// flag, so a write opted in opts in its whole group: open question
-    /// 451). An entry charged more than B could never drain.
-    pub fn write(&mut self, b: &WriteBudget, w: Write, allow_tear: bool) -> Result<(), DebugCheck> {
-        self.open_tear |= allow_tear;
-        for e in b.shape(w) {
-            let charge = b.charge(e);
-            if charge > b.budget {
-                return Err(DebugCheck::WriteOverBudget { charge });
-            }
-            self.open.push(e);
+    /// 451).
+    pub fn write(&mut self, b: &WriteBudget, w: Write, allow_tear: bool) {
+        if allow_tear && self.open_tearing == Tearing::Refused {
+            self.open_tearing = Tearing::Allowed;
         }
-        Ok(())
+        self.open.extend(b.shape(w));
+    }
+
+    /// A `seamless` scene's map draw, queued whole as the start of its
+    /// first tick's group, ahead of that tick's own writes, and that group
+    /// exempt from tearing (04 §7 ▸ Tile data under `seamless` ▸ The
+    /// order). Called between the `goto`'s tick's drain and the new
+    /// scene's first tick, so the open group is empty.
+    pub fn seamless_draw(&mut self, b: &WriteBudget, draw: &[Write]) {
+        self.open_tearing = Tearing::Exempt;
+        for &w in draw {
+            self.open.extend(b.shape(w));
+        }
     }
 
     /// Phase 6's end: the tick's group closes and one drain of B runs. A
-    /// stop inside a group not opted in is a tear the ROM does not allow.
+    /// stop inside a group not opted in is a tear the ROM does not allow,
+    /// and an entry charged more than B, which no drain could apply, is an
+    /// error here, where the tick is drained against B, and not in a tick
+    /// a scene start flushes (question 453 (b)).
     pub fn drain(&mut self, b: &WriteBudget) -> Result<(), DebugCheck> {
-        self.close(b);
+        self.close(b)?;
         let mut budget = b.budget;
         while let Some(g) = self.groups.front_mut() {
             while let Some(&first) = g.items.front() {
@@ -74,9 +101,13 @@ impl Queue {
                 // The header and at least one entry applied; a group not
                 // yet started, or only its header, is lag, not a tear.
                 if g.applied > 1 {
-                    self.tear += 1;
-                    if !g.allow_tear {
-                        return Err(DebugCheck::UnallowedTear);
+                    match g.tearing {
+                        Tearing::Refused => {
+                            self.tear += 1;
+                            return Err(DebugCheck::UnallowedTear);
+                        }
+                        Tearing::Allowed => self.tear += 1,
+                        Tearing::Exempt => {}
                     }
                 }
                 return Ok(());
@@ -91,22 +122,31 @@ impl Queue {
     /// backlog empties and nothing tears (04 §7 ▸ Scene start; 05 ▸ Cuts).
     pub fn flush(&mut self) {
         self.open.clear();
-        self.open_tear = false;
+        self.open_tearing = Tearing::Refused;
         self.groups.clear();
     }
 
-    fn close(&mut self, b: &WriteBudget) {
-        let allow_tear = std::mem::take(&mut self.open_tear);
+    fn close(&mut self, b: &WriteBudget) -> Result<(), DebugCheck> {
+        let tearing = std::mem::take(&mut self.open_tearing);
+        if let Some(charge) = self
+            .open
+            .iter()
+            .map(|&e| b.charge(e))
+            .find(|&c| c > b.budget)
+        {
+            return Err(DebugCheck::WriteOverBudget { charge });
+        }
         if self.open.is_empty() {
-            return;
+            return Ok(());
         }
         let items = b.group(&self.open).into();
         self.open.clear();
         self.groups.push_back(Group {
             items,
             applied: 0,
-            allow_tear,
+            tearing,
         });
+        Ok(())
     }
 
     /// The visible lane's backlog: the charges still queued.

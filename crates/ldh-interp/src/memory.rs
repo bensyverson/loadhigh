@@ -205,6 +205,9 @@ pub struct World<'a> {
     /// The last tick whose drain is a scene start's display-off flush:
     /// the `goto`'s tick and the new scene's first (04 §7 ▸ Scene start).
     pub flush_through: Option<u32>,
+    /// A `seamless` start's map draw, queued after the `goto`'s tick's
+    /// drain as the head of the new scene's first group (view.rs).
+    pub seamless_draw: Option<Vec<ldh_target::Write>>,
     /// `camera`, a `v2` of `px` (view.rs).
     pub camera: Val,
     /// What the record carries (wlog.rs).

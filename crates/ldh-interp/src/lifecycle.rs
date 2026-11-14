@@ -448,8 +448,13 @@ pub fn phase5<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
         start_scene(model, world, scene)?;
         // The implicit cut: this tick's frame and the new scene's first
         // tick are applied with the display off, unbudgeted (04 §7 ▸
-        // Scene start); `seamless` keeps the budget.
-        if !seamless {
+        // Scene start). Under `seamless` this tick keeps the budget, and
+        // the new scene's first tick opens with its map draw, a group
+        // exempt from tearing (04 §7 ▸ Tile data under `seamless`).
+        if seamless {
+            let at = model.scenes[scene].name;
+            world.seamless_draw = Some(crate::view::seamless_draw(model, world, at)?);
+        } else {
             world.flush_through = Some(world.ticks + 1);
         }
     }

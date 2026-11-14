@@ -124,12 +124,19 @@ mod queue {
     }
 
     #[test]
-    fn a_seamless_goto_keeps_the_budget() {
+    fn a_seamless_goto_drains_the_first_tick_whole_without_a_tear() {
+        // This asserted [(0, 0), (0, 0), (65, 1), (0, 1)], a tear in B's
+        // first tick, against 04 §7 ▸ Tile data under `seamless` ▸ The
+        // order: that tick's group is the map draw (B has no map, so the
+        // hardware map cleared, 32 × 37) ahead of its texts, and it drains
+        // over as many ticks as it takes counting no tear (review rv86b F1;
+        // tests/it/seamless.rs). Items 8, 32 × 37, 3 × 65: 8 + 4 × 37, then
+        // 4 × 37.
         let src = format!(
             "{GAME}scene A {{\n  wait 1\n  goto B seamless\n}}\nscene B allow tear {{\n{}  wait 9\n}}\nstart A\n",
             three_texts()
         );
-        assert_eq!(queue(&src, 4), [(0, 0), (0, 0), (65, 1), (0, 1)]);
+        assert_eq!(queue(&src, 4), [(0, 0), (0, 0), (1231, 0), (1083, 0)]);
     }
 
     #[test]

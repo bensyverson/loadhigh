@@ -152,6 +152,7 @@ impl<'a> Interp<'a> {
             wlog: Vec::new(),
             queue: Default::default(),
             flush_through: None,
+            seamless_draw: None,
             camera: view::origin(),
             shape: TraceShape::default(),
         };

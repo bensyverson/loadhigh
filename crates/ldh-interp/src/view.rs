@@ -1,7 +1,8 @@
 //! Phase 6's view state that the record compares: the camera (04 §7 ▸
 //! Camera, as open question 452 recommends) and the tick's drain of the
 //! write queue (queue.rs), which a scene start's implicit cut turns into a
-//! display-off flush (04 §7 ▸ Scene start).
+//! display-off flush (04 §7 ▸ Scene start), and the map draw a `seamless`
+//! start queues instead (question 456).
 //!
 //! The camera is a `v2` of `px`, at (0, 0) at every scene start, and held
 //! to the scene's map at every write: each axis from 0 to the map's size
@@ -13,6 +14,7 @@
 
 use ldh_ir::ast::AssetData;
 use ldh_tables::{Scalar, Value};
+use ldh_target::Write;
 
 use crate::error::{R, Unsupported};
 use crate::memory::World;
@@ -22,6 +24,16 @@ use crate::value::Val;
 /// What a camera write in a map larger than the hardware's stops as.
 const STREAMER: &str = "a camera move in a map larger than the hardware's (the camera streamer)";
 
+/// What a `seamless` start's draw of a map larger than the hardware's
+/// stops as.
+const DRAW_STREAMER: &str =
+    "a seamless start's draw of a map larger than the hardware's (the camera streamer)";
+
+/// What a `seamless` start's draw of a `double` map stops as: it goes to
+/// the back buffer and flips, on the lane queue.rs does not build
+/// (question 450).
+const DRAW_DOUBLE: &str = "a seamless start's draw of a `double` map (the `double` lane)";
+
 /// The camera at a scene's start.
 pub fn origin() -> Val {
     Val::Vec2(Value::new(0, Scalar::Px), Value::new(0, Scalar::Px))
@@ -30,14 +42,58 @@ pub fn origin() -> Val {
 /// Phase 6's drain: the tick's group closes and one drain of B runs, or,
 /// in a `goto`'s tick and the new scene's first, everything queued is
 /// applied with the display off.
+///
+/// After a `seamless` `goto`'s tick, the new scene's map draw opens its
+/// first tick's group (queue.rs ▸ seamless_draw).
 pub fn drain(model: &Model<'_>, world: &mut World<'_>) -> R<()> {
+    let b = &model.profile().write_budget;
     if world.flush_through.is_some_and(|t| world.ticks <= t) {
         world.queue.flush();
-        return Ok(());
+    } else {
+        world.flush_through = None;
+        world.queue.drain(b)?;
     }
-    world.flush_through = None;
-    world.queue.drain(&model.profile().write_budget)?;
+    if let Some(draw) = world.seamless_draw.take() {
+        world.queue.seamless_draw(b, &draw);
+    }
     Ok(())
+}
+
+/// A `seamless` start's map draw (question 456): every tile row of the
+/// scene's map from the first hardware map's top left, one write a row of
+/// the map's width in tiles (a `cell 16` cell row is two), so each row is
+/// shaped by the shared function; a scene with no map shows a blank
+/// background, so its draw clears the hardware map whole. A map larger
+/// than the hardware's, or `double`, stops the run as Unsupported. `at`
+/// is the scene's name.
+pub fn seamless_draw(model: &Model<'_>, world: &World<'_>, at: &str) -> R<Vec<Write>> {
+    let maps = model.profile().maps;
+    let (cols, rows) = match world.scene_map.map(|a| &model.typed.assets[a.index()].data) {
+        Some(AssetData::Map(m)) => {
+            if m.storage.double {
+                return Err(Unsupported::new(DRAW_DOUBLE, at).into());
+            }
+            let tiles = usize::from(m.cell / 8).max(1);
+            let cols = m.rows.first().map_or(0, Vec::len) * tiles;
+            let rows = m.rows.len() * tiles;
+            if cols > usize::from(maps.width_tiles) || rows > usize::from(maps.height_tiles) {
+                return Err(Unsupported::new(DRAW_STREAMER, at).into());
+            }
+            // Both fit the hardware map's u16 sizes, checked above.
+            (cols as u16, rows as u16)
+        }
+        _ => (maps.width_tiles, maps.height_tiles),
+    };
+    if cols == 0 {
+        return Ok(Vec::new());
+    }
+    Ok((0..rows)
+        .filter_map(|r| maps.cell_address(0, 0, r))
+        .map(|address| Write {
+            address,
+            length: cols,
+        })
+        .collect())
 }
 
 /// Holds the camera to the scene's map after a write.

@@ -46,9 +46,12 @@ fn texts(n: usize, glyphs: usize, row0: usize) -> String {
 /// tear, allowed or not". Here A leaves 65 in the backlog (allowed) and goes
 /// seamless to B, whose first tick writes two entries of 65 (138 with H,
 /// within B, so D-WRITES-EXCEED-BUDGET has nothing to say). Behind the
-/// backlog B's group tears; the interpreter stops with UnallowedTear.
+/// backlog B's group tears; the interpreter stopped with UnallowedTear.
+///
+/// (Leaf 3677ry: this asserted `q[2].1 == 0`, which no fix could meet:
+/// `display.tear` is a running count, and A's own allowed tear in tick 1
+/// counts 1. What 04 asks is that B's first tick adds none.)
 #[test]
-#[ignore = "rv86b: F1 a seamless scene's first-tick group is not exempt from the tear check"]
 fn rv86b_f1_seamless_first_tick_group_counts_no_tear() {
     let src = format!(
         "{GAME}scene A allow tear {{\n  wait 1\n{}  goto B seamless\n}}\n\
@@ -57,7 +60,8 @@ fn rv86b_f1_seamless_first_tick_group_counts_no_tear() {
         texts(2, 60, 10),
     );
     let q = queue(&src, 4);
-    assert_eq!(q[2].1, 0, "B's first tick counts no tear: {q:?}");
+    assert_eq!(q[1].1, 1, "A's own tear, allowed: {q:?}");
+    assert_eq!(q[2].1, 1, "B's first tick counts no tear: {q:?}");
 }
 
 /// F1, the same in a scene that allows tear: the interpreter counts the
@@ -65,7 +69,6 @@ fn rv86b_f1_seamless_first_tick_group_counts_no_tear() {
 /// from a ROM built to 04 (view.rs's own test a_seamless_goto_keeps_the_budget
 /// asserts the tear).
 #[test]
-#[ignore = "rv86b: F1 a seamless scene's first-tick group counts a tear"]
 fn rv86b_f1_seamless_first_tick_tear_is_counted() {
     let src = format!(
         "{GAME}scene A {{\n  wait 1\n  goto B seamless\n}}\n\
@@ -80,7 +83,6 @@ fn rv86b_f1_seamless_first_tick_tear_is_counted() {
 /// display off (the start scene's tick 0) is applied unbudgeted, yet the
 /// check fires at the write.
 #[test]
-#[ignore = "rv86b: F2 WriteOverBudget fires in a display-off (flushed) tick"]
 fn rv86b_f2_long_text_at_tick_0_is_flushed_not_refused() {
     let src = format!(
         "{GAME}scene Level {{\n{}  wait 9\n}}\nstart Level\n",
@@ -92,7 +94,6 @@ fn rv86b_f2_long_text_at_tick_0_is_flushed_not_refused() {
 
 /// F2, in the `goto` tick, also flushed.
 #[test]
-#[ignore = "rv86b: F2 WriteOverBudget fires in the goto tick, which is flushed"]
 fn rv86b_f2_long_text_in_the_goto_tick() {
     let src = format!(
         "{GAME}scene A {{\n  wait 1\n{}  goto B\n}}\nscene B {{\n  wait 9\n}}\nstart A\n",
@@ -108,7 +109,6 @@ fn rv86b_f2_long_text_in_the_goto_tick() {
 /// nothing for it, so its `display.backlog.visible` reads 0 where the ROM's
 /// would not.
 #[test]
-#[ignore = "rv86b: F1 a seamless scene's map draw is not queued"]
 fn rv86b_f1_seamless_map_draw_is_queued() {
     let row = ".".repeat(20);
     let rows = vec![row; 18].join("\n");
@@ -127,23 +127,23 @@ fn rv86b_f1_seamless_map_draw_is_queued() {
 /// entry charged 165 (160 glyphs) is 173 with H, over B, yet never tears
 /// (H drains alone, then the entry), so it runs with no error: a second
 /// difference 453 (a) does not name.
+///
+/// (Leaf 3677ry: this asserted the run's error, 04 §7's letter, to show
+/// the difference; the fix is 453 (a)'s wording, since the interpreter
+/// agrees with the ROM, which never tears here. It now asserts that
+/// agreement: H drains alone in tick 1, the entry in tick 2.)
 #[test]
-#[ignore = "rv86b: F3 a one-entry group over B is no error, which 453 (a) does not name"]
 fn rv86b_f3_one_entry_group_over_b() {
     let src = format!(
         "{GAME}scene L {{\n  wait 1\n{}  wait 9\n}}\nstart L\n",
         texts(1, 160, 0)
     );
-    assert!(
-        go(&src, 3).is_err(),
-        "04 §7: a group over B outside allow tear"
-    );
+    assert_eq!(queue(&src, 3), [(0, 0), (165, 0), (0, 0)]);
 }
 
 /// An entry charged exactly B: the header drains alone (lag, not a tear),
 /// then the entry.
 #[test]
-#[ignore = "rv86b: sound — an entry charged exactly B drains, no error"]
 fn rv86b_ok_entry_exactly_b() {
     let src = format!(
         "{GAME}scene L {{\n  wait 1\n{}  wait 9\n}}\nstart L\n",
@@ -154,7 +154,6 @@ fn rv86b_ok_entry_exactly_b() {
 
 /// A group charged exactly B drains in one tick.
 #[test]
-#[ignore = "rv86b: sound — a group exactly at B drains whole"]
 fn rv86b_ok_group_exactly_b() {
     let src = format!(
         "{GAME}scene L {{\n  wait 1\n{}  wait 9\n}}\nstart L\n",
@@ -165,7 +164,6 @@ fn rv86b_ok_group_exactly_b() {
 
 /// `center` of a text wider than the screen, and text in a hud scene.
 #[test]
-#[ignore = "rv86b: sound — center wider than the screen, text in a hud scene"]
 fn rv86b_ok_center_wide_and_hud_text() {
     let src = format!(
         "{GAME}scene L {{\n  hud top 1\n  wait 1\n  center(\"{}\", 8)\n  text \"SCORE\" at (0, 0)\n  wait 9\n}}\nstart L\n",
@@ -176,7 +174,6 @@ fn rv86b_ok_center_wide_and_hud_text() {
 
 /// A `settile` on a `cell 16` map's last cell (column 15, row 15).
 #[test]
-#[ignore = "rv86b: sound — settile at a cell 16 map's right and bottom edge"]
 fn rv86b_ok_settile_cell16_edge() {
     let row = ".".repeat(16);
     let rows = vec![row; 16].join("\n");
@@ -189,7 +186,6 @@ fn rv86b_ok_settile_cell16_edge() {
 
 /// The camera through an `inout` argument is clamped like any write.
 #[test]
-#[ignore = "rv86b: sound — inout &camera is clamped"]
 fn rv86b_ok_inout_camera_clamped() {
     let src = format!(
         "{GAME}proc shove(inout c: v2) {{\n  c.x = 300\n  c.y = -5\n}}\n\
@@ -202,7 +198,6 @@ fn rv86b_ok_inout_camera_clamped() {
 /// A `goto` in tick 0 flushes ticks 0 and 1; the new scene's tick 2 is
 /// budgeted.
 #[test]
-#[ignore = "rv86b: sound — a goto in tick 0 flushes ticks 0 and 1 only"]
 fn rv86b_ok_goto_in_tick_0() {
     let src = format!(
         "{GAME}scene A {{\n{}  goto B\n}}\nscene B allow tear {{\n{}  wait 1\n{}  wait 9\n}}\nstart A\n",
@@ -215,8 +210,13 @@ fn rv86b_ok_goto_in_tick_0() {
 
 /// A plain `goto` then, in the new scene's first tick, a seamless one:
 /// that tick stays flushed, the next is budgeted.
+///
+/// (Leaf 3677ry: this expected `(0, 0)` in tick 3 and `(65, 1)` in tick 4,
+/// before the seamless map draw was queued. C has no map, so its first
+/// tick, 3, queues the hardware map's clear, 8 + 32 × 37, of which 156
+/// drains; tick 4 drains 148 more and queues C's three texts (8 + 195)
+/// behind it, not started, so no tear.)
 #[test]
-#[ignore = "rv86b: sound — plain goto then seamless goto in the first tick"]
 fn rv86b_ok_plain_then_seamless() {
     let src = format!(
         "{GAME}scene A {{\n  wait 1\n  goto B\n}}\nscene B {{\n{}  goto C seamless\n}}\n\
@@ -224,5 +224,8 @@ fn rv86b_ok_plain_then_seamless() {
         texts(3, 60, 0),
         texts(3, 60, 0),
     );
-    assert_eq!(queue(&src, 5), [(0, 0), (0, 0), (0, 0), (0, 0), (65, 1)]);
+    assert_eq!(
+        queue(&src, 5),
+        [(0, 0), (0, 0), (0, 0), (1036, 0), (1091, 0)]
+    );
 }

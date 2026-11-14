@@ -53,6 +53,7 @@ mod rv76_fixes;
 mod rv82_probes;
 mod rv83b_probes;
 mod rv86b_probes;
+mod seamless;
 mod semantics;
 mod support;
 mod suspend_named;
