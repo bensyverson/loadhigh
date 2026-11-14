@@ -4,12 +4,13 @@
 use std::collections::BTreeMap;
 
 use ldh_ir::ast;
-use ldh_ir::{ActorRecord, Backlog, Camera, Display, FieldWrite, Poke, RawValue, TraceRecord};
+use ldh_ir::{Poke, RawValue, TraceRecord};
 use ldh_tables::Value;
 
 use crate::error::RunError;
 use crate::memory::{OwnerId, World};
 use crate::model::{FieldDef, Model, OwnerDef};
+use crate::snapshot::Snapshot;
 use crate::value::{Storage, Val};
 
 /// A stored value's traced leaves under `name`: a number as its raw value,
@@ -42,7 +43,11 @@ fn flatten(
     }
 }
 
-fn fields(typed: &ast::Program, defs: &[FieldDef<'_>], vals: &[Val]) -> BTreeMap<String, RawValue> {
+pub(crate) fn fields(
+    typed: &ast::Program,
+    defs: &[FieldDef<'_>],
+    vals: &[Val],
+) -> BTreeMap<String, RawValue> {
     let mut out = BTreeMap::new();
     for (d, v) in defs.iter().zip(vals) {
         flatten(typed, d.name, v, &d.storage, &mut out);
@@ -52,7 +57,7 @@ fn fields(typed: &ast::Program, defs: &[FieldDef<'_>], vals: &[Val]) -> BTreeMap
 
 /// An actor's fields, its `anim` in S7's encoding (assets.rs ▸
 /// traced_anim): the animation's first frame + 1, 0 for none.
-fn actor_fields(
+pub(crate) fn actor_fields(
     typed: &ast::Program,
     def: &OwnerDef<'_>,
     vals: &[Val],
@@ -66,144 +71,9 @@ fn actor_fields(
     out
 }
 
-/// The owner's key in `at`: the scene's or kind's name, with `[slot]` for
-/// a pooled kind.
-fn owner_key(model: &Model<'_>, world: &World<'_>, o: OwnerId) -> String {
-    match o {
-        OwnerId::Scene => model.scenes[world.scene_index].name.to_owned(),
-        OwnerId::Actor { group, slot } => {
-            let g = &model.groups[group];
-            let name = model.kinds[g.kind].name;
-            match g.pool {
-                Some(_) => format!("{name}[{slot}]"),
-                None => name.to_owned(),
-            }
-        }
-    }
-}
-
 /// The record of the state now.
 pub fn record(model: &Model<'_>, world: &World<'_>) -> TraceRecord {
-    let actors = world
-        .spawn_order
-        .iter()
-        .filter_map(|&(g, s)| {
-            let a = world.groups[g].slots[s].as_ref().filter(|a| a.live)?;
-            let def = &model.kinds[model.groups[g].kind];
-            Some(ActorRecord {
-                fields: actor_fields(model.typed, def, &a.state.fields),
-                // The ROM's 8-bit counter.
-                generation: world.groups[g].generations[s] as u8,
-                kind: def.name.to_owned(),
-                slot: s as u8,
-            })
-        })
-        .collect();
-    let mut owners = vec![OwnerId::Scene];
-    owners.extend(world.live());
-    let at = owners
-        .into_iter()
-        .filter_map(|o| {
-            let state = world.owner(o)?;
-            let trails = state
-                .at
-                .iter()
-                .map(|(label, stmt)| {
-                    let name = crate::wlog::statement_name(model, stmt, world.shape.lines);
-                    (label.to_string(), name)
-                })
-                .collect();
-            Some((owner_key(model, world, o), trails))
-        })
-        .collect();
-    let pools = model
-        .groups
-        .iter()
-        .zip(&world.groups)
-        .filter_map(|(def, g)| {
-            let live = g.slots.iter().flatten().filter(|a| a.live).count();
-            def.pool.map(|p| (p.to_owned(), live as u32))
-        })
-        .collect();
-    let mut rng = BTreeMap::from([("default".to_owned(), world.rng[0].state())]);
-    for (def, s) in model.rngs.iter().zip(&world.rng[1..]) {
-        rng.insert(def.name.to_owned(), s.state());
-    }
-    let shape = &world.shape;
-    let display = shape.display.then(|| Display {
-        backlog: Backlog {
-            double: 0,
-            visible: world.queue.backlog(),
-        },
-        pending: 0,
-        shown: 0,
-        tear: world.queue.tear,
-    });
-    let wrote = shape.lines.then(|| {
-        world
-            .wlog
-            .iter()
-            .map(|(path, st)| FieldWrite {
-                path: path.clone(),
-                statement: crate::wlog::statement_name(model, st, true),
-            })
-            .collect()
-    });
-    TraceRecord {
-        actors,
-        at,
-        budget: None,
-        camera: Camera::default(),
-        display,
-        maps: traced_cells(model, world),
-        measured: None,
-        pools,
-        rng,
-        scene: model.scenes[world.scene_index].name.to_owned(),
-        scene_fields: fields(
-            model.typed,
-            &model.scenes[world.scene_index].fields,
-            &world.scene.fields,
-        ),
-        tick: world.ticks,
-        vars: fields(model.typed, &model.vars, &world.vars),
-        wrote,
-    }
-}
-
-/// The traced cells of each map the record lists (06: `maps`, present when
-/// the layout lists any), each its tile kind's index as the map holds it
-/// now; a cell no tile kind fills, or one outside the map, is left out.
-fn traced_cells(
-    model: &Model<'_>,
-    world: &World<'_>,
-) -> Option<BTreeMap<String, BTreeMap<String, RawValue>>> {
-    if world.shape.cells.is_empty() {
-        return None;
-    }
-    let mut out: BTreeMap<String, BTreeMap<String, RawValue>> = BTreeMap::new();
-    for (name, r, c) in &world.shape.cells {
-        let Some(i) = model.typed.assets.iter().position(|a| &a.name == name) else {
-            continue;
-        };
-        // A map's shadow is its showing scene's (or one a `settile` or a
-        // poke made): a map no scene shows has no cells in RAM to trace, as
-        // S2 left it out (`maps: {}` in GameOver).
-        let Some(grid) = world.maps.get(i).and_then(Option::as_ref) else {
-            continue;
-        };
-        let cell = grid
-            .get(usize::from(*r))
-            .and_then(|row| row.get(usize::from(*c)))
-            .copied()
-            .flatten();
-        if let Some(k) = cell {
-            out.entry(name.clone())
-                .or_default()
-                .insert(format!("r{r}c{c}"), RawValue::from(k));
-        }
-    }
-    Some(out)
+    Snapshot::of(model, world).record(model, &world.shape)
 }
 
 /// Sets one traced field's raw value before a tick (a test's poke):

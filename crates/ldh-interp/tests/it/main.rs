@@ -11,6 +11,7 @@ mod map_equality;
 mod maps_anims;
 mod overflow;
 mod plat_lines;
+mod play_cost;
 mod pool_first;
 mod pool_params;
 mod pool_subscripts;

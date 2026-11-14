@@ -159,13 +159,15 @@ pub fn play<'a>(
             last: None,
         },
         Ok(mut interp) => {
-            // Each boundary's record is taken as it is crossed, since a
-            // tick that stops part way has already overwritten the world.
-            let mut last = interp.record();
+            // Each boundary's state is copied as it is crossed, since a
+            // tick that stops part way has already overwritten the world;
+            // its record, with names and lines, is built once, at the end.
+            let mut last = interp.snapshot();
             let end = drive(&mut interp, input, &mut |i| {
-                last = i.record();
+                i.snapshot_into(&mut last);
                 each(i)
             });
+            let last = interp.record_of(&last);
             Session {
                 interp: Some(interp),
                 end,
@@ -250,10 +252,10 @@ fn button(b: gbcli_protocol::Button) -> Button {
 /// held set and pokes, then the tick, then `each`, which may stop the run
 /// before the next tick; a stop after the last tick finishes it (review
 /// rv72: the host's time ran out with no tick left to stop).
-pub fn drive(
-    interp: &mut Interp<'_>,
+pub fn drive<'a>(
+    interp: &mut Interp<'a>,
     input: &Input,
-    each: &mut dyn FnMut(&Interp<'_>) -> Control,
+    each: &mut dyn FnMut(&Interp<'a>) -> Control,
 ) -> Result<RunEnd, RunError> {
     let mut held: Vec<Button> = Vec::new();
     for tick in interp.ticks()..input.ticks {

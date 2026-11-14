@@ -48,6 +48,7 @@ mod race;
 mod report;
 mod scheduler;
 mod session;
+mod snapshot;
 mod stmts;
 mod task;
 mod test_run;
@@ -219,6 +220,22 @@ impl<'a> Interp<'a> {
     /// The state now, as the trace records it.
     pub fn record(&self) -> TraceRecord {
         trace::record(&self.model, &self.world)
+    }
+
+    /// The state now, copied cheaply for a record built later by
+    /// [`Interp::record_of`].
+    pub(crate) fn snapshot(&self) -> snapshot::Snapshot<'a> {
+        snapshot::Snapshot::of(&self.model, &self.world)
+    }
+
+    /// [`Interp::snapshot`] into `snap`, reusing its buffers.
+    pub(crate) fn snapshot_into(&self, snap: &mut snapshot::Snapshot<'a>) {
+        snap.take(&self.model, &self.world);
+    }
+
+    /// The record of a state this run's [`Interp::snapshot`] copied.
+    pub(crate) fn record_of(&self, snap: &snapshot::Snapshot<'a>) -> TraceRecord {
+        snap.record(&self.model, &self.world.shape)
     }
 
     /// Sets a traced field's raw value between ticks.
