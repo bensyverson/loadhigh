@@ -1,5 +1,5 @@
-//! Review rv76's probes of `ldh run` and `ldh trace` after 6ba7a9a7. Each
-//! is ignored with its finding and is red when run with `--ignored`.
+//! Review rv76's probes of `ldh run` and `ldh trace` after 6ba7a9a7, red
+//! until leaf bYQkM7 fixed F1 and F2 (rv76_fixes.rs holds the rest).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -52,7 +52,6 @@ fn err(o: &Output) -> String {
 /// None "since no state was whole"; a tick stopped part way is no more
 /// whole.
 #[test]
-#[ignore = "rv76 F1: --state at exit 3 is the stopped tick's partial state, labeled as the last whole tick"]
 fn state_at_exit_3_is_the_last_whole_ticks() {
     let dir = scratch("partial-state", LONG);
     let o = ldh(
@@ -89,7 +88,6 @@ fn state_at_exit_3_is_the_last_whole_ticks() {
 /// reads as a run cut short by the file, and fixing the folder then
 /// meets a different exit.
 #[test]
-#[ignore = "rv76 F2: io_failed replaces the budget_exhausted that ended the run, which nothing then reports"]
 fn an_unwritable_trace_keeps_the_budget_stop_in_view() {
     let dir = scratch("io-and-budget", LONG);
     let o = ldh(

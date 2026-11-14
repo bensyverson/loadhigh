@@ -130,7 +130,7 @@ fn run_at_exit_3_prints_the_ticks_it_ran_and_the_error() {
 }
 
 #[test]
-fn run_state_at_exit_3_prints_the_state_the_budget_left() {
+fn run_state_at_exit_3_prints_the_last_whole_ticks_state() {
     let dir = scratch("run-state", LONG);
     let o = ldh(&dir, &with("run", &["--state"]));
     exits(&o, 3);
@@ -139,7 +139,9 @@ fn run_state_at_exit_3_prints_the_state_the_budget_left() {
         text.starts_with("ran 2 of 5 logic ticks; scene Play\ntick 2\nscene Play\n"),
         "{text}"
     );
-    assert!(text.contains("\nvars.c "), "{text}");
+    // Tick 1's whole state, the trace's last record: tick 2's loop had
+    // added to `c` when the budget stopped it (review rv76 F1).
+    assert!(text.contains("\nvars.c 0\n"), "{text}");
 }
 
 #[test]
@@ -175,6 +177,10 @@ fn run_json_at_exit_3_carries_the_run_beside_the_error() {
     assert_eq!(r["stopped"], serde_json::Value::Null);
     assert_eq!(r["trace"]["records"], 2);
     assert_eq!(r["state"]["tick"], 2);
+    assert_eq!(
+        r["state"]["vars"]["c"], 0,
+        "the last whole tick's (rv76 F1)"
+    );
     assert_eq!(v["warnings"], serde_json::json!([]));
     assert_eq!(err(&o), BUDGET, "the two lines on stderr, as ldh test's");
 }

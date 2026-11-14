@@ -99,13 +99,16 @@ pub fn run_verdict(
 /// ended. Whatever ended it, the ticks before the end and the state they
 /// left are kept, for the host to print beside its verdict.
 pub struct Session<'a> {
-    /// The program after its last tick; None when power-on stopped it,
-    /// before any tick ran.
+    /// The program as the run left it; None when power-on stopped it,
+    /// before any tick ran. After a stop part way through a tick it holds
+    /// that tick's partial world, which [`Session::record`] never shows.
     pub interp: Option<Interp<'a>>,
     /// How the run ended.
     pub end: Result<RunEnd, RunError>,
     /// The scene power-on began in.
     start_scene: &'a str,
+    /// The state at the last tick boundary the run crossed whole.
+    last: Option<TraceRecord>,
 }
 
 impl<'a> Session<'a> {
@@ -120,15 +123,19 @@ impl<'a> Session<'a> {
         self.interp.as_ref().map_or(0, Interp::ticks)
     }
 
-    /// The scene running at the end, or the one power-on began in.
+    /// The scene of [`Session::record`]'s state, or the one power-on began
+    /// in when it stopped.
     pub fn scene(&self) -> &str {
-        self.interp.as_ref().map_or(self.start_scene, Interp::scene)
+        self.last.as_ref().map_or(self.start_scene, |r| &r.scene)
     }
 
-    /// The compared state at the end; None when power-on stopped, since no
-    /// state was whole.
-    pub fn record(&self) -> Option<TraceRecord> {
-        self.interp.as_ref().map(Interp::record)
+    /// The compared state at the last tick boundary, whatever stopped the
+    /// run (07 Revision 34): the last whole tick's record, the one a trace
+    /// of the run ends with, or power-on's when no tick ran whole. A tick
+    /// stopped part way (a debug check, the step budget, a construct not
+    /// run yet) is never shown, as power-on stopped part way gives None.
+    pub fn record(&self) -> Option<&TraceRecord> {
+        self.last.as_ref()
     }
 }
 
@@ -149,13 +156,21 @@ pub fn play<'a>(
             interp: None,
             end: Err(e),
             start_scene,
+            last: None,
         },
         Ok(mut interp) => {
-            let end = drive(&mut interp, input, each);
+            // Each boundary's record is taken as it is crossed, since a
+            // tick that stops part way has already overwritten the world.
+            let mut last = interp.record();
+            let end = drive(&mut interp, input, &mut |i| {
+                last = i.record();
+                each(i)
+            });
             Session {
                 interp: Some(interp),
                 end,
                 start_scene,
+                last: Some(last),
             }
         }
     })

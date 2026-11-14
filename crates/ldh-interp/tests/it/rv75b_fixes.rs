@@ -96,8 +96,10 @@ fn a_run_the_step_budget_ends_keeps_the_ticks_before_it_and_its_state() {
     assert_eq!(seen, 2, "the host saw ticks 0 and 1");
     assert_eq!(s.ticks(), 2);
     assert!(matches!(s.verdict(false), Ok(Verdict::StepBudget { .. })));
-    let r = s.record().expect("the state the budget left");
-    assert_eq!(r.tick, 2);
+    // The last whole tick's state (review rv76 F1): tick 2's loop had
+    // added to `c` when the budget stopped it, and none of that is kept.
+    let r = s.record().expect("the last whole tick's state");
+    assert_eq!((r.tick, r.vars["c"]), (2, 0));
     assert_eq!(s.scene(), "Play");
 }
 

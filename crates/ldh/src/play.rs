@@ -96,7 +96,7 @@ fn play(a: &PlayArgs, record_each: bool) -> Result<Played, CliError> {
         stopped,
         at_power_on: session.interp.is_none(),
         records,
-        last: session.record(),
+        last: session.record().cloned(),
         unapplied: keys.unapplied.iter().map(|e| e.to_string()).collect(),
         end,
     })
@@ -181,10 +181,9 @@ struct RunResult<'a> {
 pub fn run_verb(a: &PlayArgs) -> Result<Output, CliError> {
     let p = play(a, a.trace.is_some())?;
     let mut end = p.end.clone();
+    let mut warnings = unapplied_warning(&p);
     let mut trace = None;
     if let Some(file) = &a.trace {
-        // A file the run could not write is the error it ends with, the
-        // run it would have held still printed beside it.
         match fs::write(file, lines(&p.records)) {
             Ok(()) => {
                 trace = Some(TraceFile {
@@ -192,13 +191,20 @@ pub fn run_verb(a: &PlayArgs) -> Result<Output, CliError> {
                     records: p.records.len(),
                 });
             }
-            Err(e) => {
+            // A run that otherwise exits 0 ends with the file it could not
+            // write (07 Revision 34); any other end is the run's own, and
+            // the file is a warning beside it.
+            Err(e) if matches!(end, Ok(ExitCode::Success)) => {
                 end = Err(CliError::new(
                     ErrorCode::IoFailed,
                     format!("cannot write the trace to `{file}`: {e}"),
                     "check that the folder exists and can be written",
                 ));
             }
+            Err(e) => warnings.push(format!(
+                "cannot write the trace to `{file}` ({}): {e}",
+                ErrorCode::IoFailed.name()
+            )),
         }
     }
     let state = if a.state { p.last.as_ref() } else { None };
@@ -219,12 +225,12 @@ pub fn run_verb(a: &PlayArgs) -> Result<Output, CliError> {
     if let Some(last) = state {
         text.push_str(&state_rows(last));
     }
-    // The CLI's warning goes where `ldh trace` puts it: stderr, or the
+    // The CLI's warnings go where `ldh trace` puts them: stderr, or the
     // envelope's warnings with --json.
     let stderr = if a.json {
         String::new()
     } else {
-        unapplied_line(&p).unwrap_or_default()
+        warnings.iter().map(|w| format!("warning: {w}\n")).collect()
     };
     let result = RunResult {
         target: p.target,
@@ -236,14 +242,7 @@ pub fn run_verb(a: &PlayArgs) -> Result<Output, CliError> {
         state,
         unapplied_keys: &p.unapplied,
     };
-    Ok(finish(
-        a.json,
-        &result,
-        &unapplied_warning(&p),
-        text,
-        stderr,
-        &end,
-    ))
+    Ok(finish(a.json, &result, &warnings, text, stderr, &end))
 }
 
 #[derive(Serialize)]

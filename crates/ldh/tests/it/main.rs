@@ -8,6 +8,7 @@ mod rv72_fixes;
 mod rv72_probes;
 mod rv75b_fixes;
 mod rv75b_probes;
+mod rv76_fixes;
 mod rv76_probes;
 mod unit_args;
 mod unit_check;
