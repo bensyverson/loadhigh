@@ -116,10 +116,6 @@ impl<'a> Checker<'a, '_> {
         let types = self.param_defaults(c);
         for (p, ty) in c.params().zip(types) {
             let Some(pname) = p.name() else { continue };
-            // An `inout` one is D-INOUT-IN-TASK (decl_checks.rs).
-            if def == Def::Task && !p.is_inout() {
-                self.task_copy(name, p, &ty);
-            }
             let kind = LocalKind::Param {
                 inout: p.is_inout(),
             };
@@ -139,27 +135,17 @@ impl<'a> Checker<'a, '_> {
         }
     }
 
-    /// Each protocol an actor conforms to that names no protocol: a use of
-    /// the name. D-PROTOCOL-FIELD-MISSING is the post-pass's
-    /// (decl_checks.rs).
+    /// Each protocol an actor conforms to that names nothing: a use of the
+    /// name. D-PROTOCOL-FIELD-MISSING and a name two modules bring in
+    /// (D-AMBIGUOUS-NAME) are the post-pass's (decl_checks.rs).
     fn conformance_names(&mut self, item: &Item<'a>, kind: &str) {
         if !self.syms.kinds.contains_key(kind) {
             return;
         }
         for proto in item.conforms() {
             let named = self.syms.imported_type(proto.text).unwrap_or(proto.text);
-            if !self.syms.protocols.contains_key(named) {
-                match self.syms.def(proto.text) {
-                    None => {
-                        self.report_undeclared(proto.text, proto.token.start, proto.token.end())
-                    }
-                    // Brought by two modules: D-AMBIGUOUS-NAME here, a use
-                    // (03 Revision 38; review rv52 F5).
-                    Some(crate::symbols::Def::Imported) => {
-                        let _ = self.imported(proto);
-                    }
-                    Some(_) => {}
-                }
+            if !self.syms.protocols.contains_key(named) && self.syms.def(proto.text).is_none() {
+                self.report_undeclared(proto.text, proto.token.start, proto.token.end())
             }
         }
     }

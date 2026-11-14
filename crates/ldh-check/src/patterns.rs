@@ -142,19 +142,10 @@ impl<'a> Checker<'a, '_> {
                 self.bind_pattern(p, &ty, PatternAt::Matching, LocalKind::Let, "match");
             }
             // An arm's body with no block is a statement: a call with no
-            // result there is no value refused (question 180).
-            let exprs: Vec<_> = arm.exprs().collect();
-            let body = if arm.block().is_none() {
-                exprs.len().checked_sub(1)
-            } else {
-                None
-            };
-            for (i, e) in exprs.into_iter().enumerate() {
-                if Some(i) == body {
-                    self.statement_expr(e);
-                } else {
-                    self.expr(e);
-                }
+            // result there is no value refused (question 180; the
+            // elaborator's D-NO-RESULT, flow.rs ▸ arm_value).
+            for e in arm.exprs() {
+                self.expr(e);
             }
             if let Some(b) = arm.block() {
                 self.block(b);

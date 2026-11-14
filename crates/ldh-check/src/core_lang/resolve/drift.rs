@@ -35,7 +35,9 @@ impl<'a> Resolver<'a, '_> {
         let res = if field_base {
             self.field_base_res(name)
         } else {
-            self.value_res(name)
+            let res = self.value_res(name);
+            self.shadows_frame(name, origin.span, res);
+            res
         };
         if res != Res::Item(Def::Const) {
             self.drift(origin, "inlined a constant its name does not mean here");

@@ -13,7 +13,7 @@ use super::{Res, Resolver};
 impl<'a> Resolver<'a, '_> {
     /// A local, then a field of the owner, then (in an actor) `self` and
     /// its root `Actor` fields; None past those.
-    fn near(&self, name: &str) -> Option<Res> {
+    pub(super) fn near(&self, name: &str) -> Option<Res> {
         if let Some(l) = self.scopes.get(name) {
             return Some(l.res());
         }

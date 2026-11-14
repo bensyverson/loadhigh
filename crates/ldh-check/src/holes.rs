@@ -6,7 +6,7 @@
 //! D-PROC-IN-EXPRESSION, as anywhere (effects/hoist.rs withholds its fix).
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::ast::{Expr, Hole, Literal, Name};
+use ldh_syntax::ast::{Hole, Literal};
 
 use crate::check::Checker;
 use crate::ty::Ty;
@@ -89,8 +89,10 @@ fn choices(e: &str, ty: &Ty) -> String {
 }
 
 impl<'a> Checker<'a, '_> {
-    /// Checks each hole of string literal `l`: its expression, then its
-    /// format. An empty or unclosed hole is the parser's D-SYNTAX already.
+    /// Checks each hole of string literal `l`: its expression. An empty or
+    /// unclosed hole is the parser's D-SYNTAX already; a hole's format is
+    /// the elaborator's (constructs.rs ▸ template, through
+    /// [`hole_format`]).
     pub(crate) fn template(&mut self, l: Literal<'a>) {
         for h in l.holes() {
             let Some(e) = h.expr() else {
@@ -98,53 +100,42 @@ impl<'a> Checker<'a, '_> {
             };
             let ty = self.expr(e);
             // `"{b?.hp}"`: no text is defined for none (review rv31 F3).
-            if self.optional_result(&ty, e) {
-                continue;
-            }
-            if let Some(f) = h.format() {
-                self.hole_format(h, e, f, &ty);
-            }
+            self.optional_result(&ty, e);
         }
     }
+}
 
-    /// D-HOLE-FORMAT for format `f` of hole `h`, whose expression `e` is a
-    /// value of type `ty`, when 03 does not define it or `ty` does not take
-    /// it.
-    fn hole_format(&mut self, h: Hole<'a>, e: Expr<'a>, f: Name<'a>, ty: &Ty) {
-        let ty = ty.clone().defaulted();
-        let hole = h.syntax().text();
-        let choices = choices(e.syntax().text(), &ty);
-        let span = self.parse.span(f.token.start, f.token.end());
-        let d = match Format::of(f.text) {
-            None => Diagnostic::from_catalog(
+/// D-HOLE-FORMAT for the format of hole `h` in `parse`, whose value is of
+/// type `ty` (Unknown where it is not known), when 03 does not define it
+/// or `ty` does not take it; None for a hole with no format or one that
+/// fits. Not yet naming the item.
+pub(crate) fn hole_format(parse: &ldh_syntax::Parse, h: Hole<'_>, ty: &Ty) -> Option<Diagnostic> {
+    let (e, f) = (h.expr()?, h.format()?);
+    let ty = ty.clone().defaulted();
+    let hole = h.syntax().text();
+    let choices = choices(e.syntax().text(), &ty);
+    let span = parse.span(f.token.start, f.token.end());
+    let d = match Format::of(f.text) {
+        None => Diagnostic::from_catalog(
+            Code::HoleFormat,
+            span,
+            &[("hole", hole), ("format", f.text), ("choices", &choices)],
+        ),
+        Some(format) => {
+            let takes = format.misfit(&ty)?;
+            let shown = ty.to_string();
+            Diagnostic::from_catalog_also(
                 Code::HoleFormat,
                 span,
-                &[("hole", hole), ("format", f.text), ("choices", &choices)],
-            ),
-            Some(format) => {
-                let Some(takes) = format.misfit(&ty) else {
-                    return;
-                };
-                let shown = ty.to_string();
-                Diagnostic::from_catalog_also(
-                    Code::HoleFormat,
-                    span,
-                    &[
-                        ("hole", hole),
-                        ("ty", &shown),
-                        ("format", f.text),
-                        ("takes", takes),
-                        ("choices", &choices),
-                    ],
-                )
-            }
-        };
-        let d = d.expect("08's template for D-HOLE-FORMAT");
-        let d = if self.label.is_empty() {
-            d
-        } else {
-            d.with_item(self.label.clone())
-        };
-        self.out.diags.push(d);
-    }
+                &[
+                    ("hole", hole),
+                    ("ty", &shown),
+                    ("format", f.text),
+                    ("takes", takes),
+                    ("choices", &choices),
+                ],
+            )
+        }
+    };
+    Some(d.expect("08's template for D-HOLE-FORMAT"))
 }

@@ -2,15 +2,14 @@
 //! language): `.member` by the expected type (03 ▸ Inference rule 2), a
 //! tuple as a `v2`/`vel2` construction (03:28), an array literal (each
 //! element `Exactly(element type)`; the array rule is array_rule.rs's),
-//! `[]` into a ring, a template string
-//! (each hole `Nothing`, 03:57) and `x is .V`. Wording is today's
-//! (implicit.rs, annotation.rs, tuples.rs, chain_misuse.rs ▸ list_items,
-//! holes.rs).
+//! `[]` into a ring and `x is .V`; a template string is template.rs's.
+//! Wording is today's (implicit.rs, annotation.rs, tuples.rs,
+//! chain_misuse.rs ▸ list_items).
 
 use ldh_diag::Code;
-use ldh_ir::ast::{Expr as Typed, ExprKind as TKind, Origin, TemplatePart as TPart, Type};
+use ldh_ir::ast::{Expr as Typed, ExprKind as TKind, Origin, Type};
 
-use super::super::tree::{Expr, Ident, TemplatePart};
+use super::super::tree::{Expr, Ident};
 use super::contextual::target;
 use super::members::ident_origin;
 use super::work::Upstream;
@@ -331,54 +330,6 @@ impl<'a> Elab<'a, '_> {
             origin,
             kind: TKind::Array(items),
         })
-    }
-
-    /// A template string: each hole `Nothing`, its literal settled, a
-    /// chain's optional value refused (`"{b?.hp}"`: no text is defined for
-    /// none).
-    #[inline(never)]
-    pub(super) fn template(&mut self, origin: Origin, parts: &[TemplatePart<'a>]) -> Val {
-        let mut out = Vec::new();
-        let mut why = None;
-        for p in parts {
-            match p {
-                TemplatePart::Text(t) => out.push(TPart::Text((*t).to_owned())),
-                TemplatePart::Hole { expr: None, .. } => {
-                    why = Some(Reported::upstream(Upstream::Parser));
-                }
-                TemplatePart::Hole {
-                    expr: Some(e),
-                    format,
-                } => {
-                    let v = self.synth(e);
-                    let v = self.settle(v);
-                    match v {
-                        Val::Typed(value) => {
-                            if let Some(inner) = super::fit_typed::chained_value(&value.ty) {
-                                let mut site = Site::cast("");
-                                site.misuse = "printed".to_owned();
-                                why = Some(self.optional_result(value.origin, inner, &site));
-                                continue;
-                            }
-                            out.push(TPart::Hole {
-                                value,
-                                format: format.map(str::to_owned),
-                            });
-                        }
-                        Val::Unknown { why: w, .. } => why = Some(w),
-                        v => why = Some(self.defect(v.origin(), "a hole left untyped".to_owned())),
-                    }
-                }
-            }
-        }
-        match why {
-            Some(why) => Val::unknown(origin, why),
-            None => Val::Typed(Typed {
-                ty: Type::Text,
-                origin,
-                kind: TKind::Template(out),
-            }),
-        }
     }
 
     /// `x is .V` or `x is U.V`: the variant is looked up in the subject's

@@ -1,14 +1,15 @@
 //! W-TASK-COPIES-ARG: a task copies its by-value arguments into its frame
 //! at the call (rulings ▸ Thirty-third round 3, open question 66), so a
 //! task parameter taking a record, union or array over [`LARGE`] bytes by
-//! value warns at the parameter, naming the bytes.
+//! value warns at the parameter, naming the bytes. A check of the
+//! declaration alone: the declarations' post-pass gives it
+//! (decl_checks.rs; question 428 (c)).
 
 use std::collections::HashMap;
 
-use ldh_diag::Code;
+use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::Param;
 
-use crate::check::Checker;
 use crate::symbols::{FieldSig, Symbols};
 use crate::ty::Ty;
 
@@ -16,34 +17,39 @@ use crate::ty::Ty;
 /// (provisional, as the ruling says).
 const LARGE: u32 = 16;
 
-impl<'a> Checker<'a, '_> {
-    /// The warning for task `task`'s parameter `p`, of type `ty`, when it
-    /// is a large aggregate taken by value.
-    pub fn task_copy(&mut self, task: &str, p: Param<'a>, ty: &Ty) {
-        if !matches!(ty, Ty::Record(_) | Ty::Union(_) | Ty::Array(..)) {
-            return;
-        }
-        let mut sizer = Sizer {
-            syms: self.syms,
-            known: HashMap::new(),
-            within: Vec::new(),
-        };
-        let Some(bytes) = sizer.size_of(ty).filter(|&b| b > LARGE) else {
-            return;
-        };
-        let Some(name) = p.name() else { return };
-        let tytext = p.ty().map_or("", |t| t.syntax().text());
-        self.report_at(
-            Code::TaskCopiesArg,
-            p.syntax(),
-            &[
-                ("task", task),
-                ("param", name.text),
-                ("ty", tytext),
-                ("bytes", &bytes.to_string()),
-            ],
-        );
+/// The warning for task `task`'s by-value parameter `p` in `parse`, when
+/// its type, resolved against `syms`, is an aggregate over [`LARGE`]
+/// bytes. Not yet naming the item.
+pub(crate) fn task_copy(
+    syms: &Symbols<'_>,
+    parse: &ldh_syntax::Parse,
+    task: &str,
+    p: Param<'_>,
+) -> Option<Diagnostic> {
+    let ty = syms.resolve_type(p.ty()?).ok()?;
+    if !matches!(ty, Ty::Record(_) | Ty::Union(_) | Ty::Array(..)) {
+        return None;
     }
+    let mut sizer = Sizer {
+        syms,
+        known: HashMap::new(),
+        within: Vec::new(),
+    };
+    let bytes = sizer.size_of(&ty).filter(|&b| b > LARGE)?;
+    let name = p.name()?;
+    let tytext = p.ty().map_or("", |t| t.syntax().text());
+    let (start, end) = p.syntax().range();
+    let d = Diagnostic::from_catalog(
+        Code::TaskCopiesArg,
+        parse.span(start, end),
+        &[
+            ("task", task),
+            ("param", name.text),
+            ("ty", tytext),
+            ("bytes", &bytes.to_string()),
+        ],
+    );
+    Some(d.expect("08's template for W-TASK-COPIES-ARG"))
 }
 
 /// Sizes values in bytes: 03 ▸ Numbers' widths, an enum's tag byte, a

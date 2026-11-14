@@ -17,6 +17,9 @@ impl<'a> Elab<'a, '_> {
     /// waiting); an Unknown stays Unknown, judged no further.
     pub fn fit(&mut self, v: Val, want: &Want) -> Val {
         match (v, want) {
+            // A call of no result is no value even with no want
+            // (D-NO-RESULT, fit_typed.rs).
+            (Val::Typed(e), Want::Nothing) if e.ty == Type::Unit => self.fit_typed(e, want),
             (v, Want::Nothing) => v,
             (v @ Val::Unknown { .. }, _) => v,
             (Val::Lit { lit, origin }, want) => self.fit_literal(lit, origin, want),

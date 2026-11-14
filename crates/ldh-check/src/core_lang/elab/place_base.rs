@@ -316,6 +316,12 @@ impl<'a> Elab<'a, '_> {
                     _ => None,
                 };
                 let Some(found) = found else {
+                    // `lead.Hat`, a part's enum, is a type (parts.rs).
+                    if let Some(Seg::Field(f)) = p.segs.first()
+                        && let Some(why) = self.part_enum_as_value(p.origin, name, *f)
+                    {
+                        return Err(why);
+                    }
                     return Err(
                         self.defect(p.origin, format!("not yet elaborated: the place {name}"))
                     );

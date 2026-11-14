@@ -81,7 +81,6 @@ mod mixed_types;
 mod narrowing;
 mod nearest;
 pub mod nfc;
-mod no_result;
 mod none_operand;
 mod none_places;
 mod operand_ifs;
@@ -108,7 +107,6 @@ mod recycle;
 mod returns;
 mod ring_method;
 mod scene_current;
-mod shadows_frame;
 mod sources;
 mod sprites_cycle;
 mod std_members;
@@ -205,6 +203,7 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     out.extend(loop_exits::check(program.files));
     out.extend(sprites_cycle::check(program));
     out.extend(decl_checks::check(program));
+    out.extend(array_rule::check(program));
     out
 }
 

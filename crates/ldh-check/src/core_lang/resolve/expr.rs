@@ -35,6 +35,9 @@ impl<'a> Resolver<'a, '_> {
             ExprKind::Field(base, _) => match &base.kind {
                 ExprKind::Name(n) => {
                     let res = self.field_base_res(n);
+                    if !matches!(res, Res::Item(_)) {
+                        self.shadows_frame(n, base.origin.span, res);
+                    }
                     self.resolved(n, base.origin, res);
                 }
                 ExprKind::Lit(..) | ExprKind::Folded(_) | ExprKind::Unary(..)
@@ -115,17 +118,43 @@ impl<'a> Resolver<'a, '_> {
     /// A bare name read as a value.
     fn name(&mut self, n: &'a str, origin: Origin) {
         let res = self.value_res(n);
+        self.shadows_frame(n, origin.span, res);
         self.drift_name(n, origin, res);
         self.resolved(n, origin, res);
     }
 
-    /// Records `res`, reporting D-UNKNOWN-NAME for an unknown name.
+    /// Records `res`, reporting D-UNKNOWN-NAME for an unknown name, and
+    /// D-AMBIGUOUS-NAME for a name two modules bring in, which is left
+    /// unrecorded, as an unknown one is.
     fn resolved(&mut self, n: &'a str, origin: Origin, res: Res) {
         if res == Res::Unknown {
             self.unknown(n, origin.span);
             return;
         }
+        if self.ambiguous(n, origin.span) {
+            return;
+        }
         self.record(n, origin, res);
+    }
+
+    /// D-AMBIGUOUS-NAME at `span`, a use of `n` no local or field hides,
+    /// where two modules bring `n` in (Symbols::ambiguous_use): kept
+    /// whatever else is reported, as the walk's was. Whether it is one.
+    pub(super) fn ambiguous(&mut self, n: &'a str, span: ldh_ir::ast::Span) -> bool {
+        if self.near(n).is_some() {
+            return false;
+        }
+        let Some(d) = self.syms.ambiguous_use(n, self.span(span)) else {
+            return false;
+        };
+        let d = if self.label.is_empty() {
+            d
+        } else {
+            d.with_item(self.label.clone())
+        };
+        self.out.kept.push(d.clone());
+        self.out.diags.push(d);
+        true
     }
 
     /// `[for i in lo..hi: e]`: the binder in a scope of the body alone.
@@ -269,9 +298,10 @@ impl<'a> Resolver<'a, '_> {
         match p.base {
             PlaceBase::Name(id) => {
                 let res = self.place_res(id.text);
+                self.shadows_frame(id.text, id.span, res);
                 if res == Res::Unknown {
                     self.unknown(id.text, id.span);
-                } else {
+                } else if !self.ambiguous(id.text, id.span) {
                     self.record(id.text, p.origin, res);
                 }
             }

@@ -13,16 +13,20 @@ use super::{Elab, Site, Val, Want, Work};
 impl<'a> Elab<'a, '_> {
     #[inline(never)]
     pub(super) fn fit_typed(&mut self, e: Typed, want: &Want) -> Val {
+        // A call with no result where a value stands is D-NO-RESULT, no
+        // judge's, and nothing more (rulings ▸ Fifty-eighth round), with
+        // no want as with one; a match arm's call stands as a statement.
+        if e.ty == Type::Unit
+            && !matches!(want, Want::Exactly(Type::Unit, _))
+            && self.arm_statement != Some(e.origin)
+            && let Some(why) = self.no_result(&e, want)
+        {
+            return Val::unknown(e.origin, why);
+        }
         let site = match want {
             Want::Exactly(_, s) | Want::Bool(s) | Want::Integer(s) | Want::Unsigned(s) => s,
             Want::Nothing => return Val::Typed(e),
         };
-        // A call with no result is D-NO-RESULT, today's checker's and no
-        // judge's, and nothing more (rulings ▸ Fifty-eighth round).
-        if e.ty == Type::Unit && !matches!(want, Want::Exactly(Type::Unit, _)) {
-            let why = self.elsewhere(e.origin, "a value with no result");
-            return Val::unknown(e.origin, why);
-        }
         // A chain's optional value is used up where it stands (03:41).
         if let Some(inner) = chained_value(&e.ty) {
             let why = self.optional_result(e.origin, inner, site);

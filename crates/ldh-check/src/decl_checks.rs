@@ -3,7 +3,7 @@
 //! checks no judge owns live). D-MEMBER-TWICE for a declaration's members
 //! (a record's, union's, variant's, protocol's, enum's, owner's, game's
 //! fields and a callable's parameters), D-SHADOWS-BUILTIN for a top-level
-//! binding or an owner's field, D-INOUT-IN-TASK,
+//! binding or an owner's field, D-INOUT-IN-TASK, W-TASK-COPIES-ARG,
 //! D-PROTOCOL-FIELD-MISSING, D-UNKNOWN-TARGET, D-SRAM-SIZE,
 //! D-TABLE-PAYLOAD-UNION and D-RNG-SEED-ZERO; a sprite's part names are
 //! decl_items.rs's, with a manifest's. Each keeps the walk's wording, span and item.
@@ -179,6 +179,11 @@ impl<'a> Decls<'a, '_> {
         }
         for p in c.params() {
             let Some(pname) = p.name() else { continue };
+            if !p.is_inout()
+                && let Some(d) = crate::task_copy::task_copy(self.syms, self.parse, name, p)
+            {
+                self.push(d);
+            }
             if p.is_inout() {
                 let tytext = p.ty().map_or("", |t| t.syntax().text());
                 let (start, end) = p.syntax().range();
@@ -193,8 +198,9 @@ impl<'a> Decls<'a, '_> {
     }
 
     /// D-PROTOCOL-FIELD-MISSING: a conformer declares every protocol field
-    /// with the protocol's type. A protocol name that names no protocol is
-    /// the walk's D-UNKNOWN-NAME or D-AMBIGUOUS-NAME (items.rs).
+    /// with the protocol's type. A protocol name two modules bring in is
+    /// D-AMBIGUOUS-NAME, a use of the name (03 Revision 38; review rv52
+    /// F5); one that names nothing is the walk's D-UNKNOWN-NAME (items.rs).
     fn conformance(&mut self, item: &Item<'a>, kind: &'a str) {
         let Some(sig) = self.syms.kinds.get(kind) else {
             return;
@@ -202,6 +208,10 @@ impl<'a> Decls<'a, '_> {
         for proto in item.conforms() {
             let named = self.syms.imported_type(proto.text).unwrap_or(proto.text);
             let Some(fields) = self.syms.protocols.get(named) else {
+                let span = self.parse.span(proto.token.start, proto.token.end());
+                if let Some(d) = self.syms.ambiguous_use(proto.text, span) {
+                    self.push(d);
+                }
                 continue;
             };
             for f in fields {

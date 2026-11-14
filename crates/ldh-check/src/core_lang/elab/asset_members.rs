@@ -129,6 +129,12 @@ impl<'a> Elab<'a, '_> {
             let ty = Type::Array(Box::new(Type::Frame(id)), n);
             return typed(ty, TKind::Frames(id));
         }
+        // `lead.Hat`, a part's enum, is a type (parts.rs).
+        if kind == AssetKind::Sprite
+            && let Some(why) = self.part_enum_as_value(origin, a, m)
+        {
+            return Val::unknown(origin, why);
+        }
         // An error path only: the list is cloned once, for the nearest names.
         let mut names = self.decls.members.get(a).cloned().unwrap_or_default();
         if kind == AssetKind::Sprite {

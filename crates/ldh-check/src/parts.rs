@@ -250,10 +250,11 @@ impl<'a> Checker<'a, '_> {
 
     /// Member `m` of a sprite that has no such part, from `start`, as a
     /// place or a value: `pending` on a sprite without parts is
-    /// D-UNKNOWN-NAME, and so is a part's enum named alone (`lead.Hat`), a
-    /// type, which is no value and no place; each is Unknown. None for
-    /// anything else, and for a frame or an animation first, whatever its
-    /// name.
+    /// D-UNKNOWN-NAME; a part's enum named alone (`lead.Hat`), a type,
+    /// which is no value and no place, is the elaborator's D-TYPE-AS-VALUE
+    /// (asset_members.rs, place_base.rs, through [`part_enum_as_value`]);
+    /// each is Unknown. None for anything else, and for a frame or an
+    /// animation first, whatever its name.
     fn sprite_lacks(&mut self, sprite: &str, m: Name<'a>, start: usize) -> Option<Ty> {
         if self.syms.sprite_look(sprite, m.text) {
             return None;
@@ -262,46 +263,47 @@ impl<'a> Checker<'a, '_> {
             self.report_unknown(&format!("{sprite}.{PENDING}"), "", start, m.token.end());
             return Some(Ty::Unknown);
         }
-        let (enum_name, part) = self
-            .syms
-            .part_of_enum(&format!("{sprite}.{}", m.text))
-            .map(|(_, p)| (p.enum_name.clone(), p.clone()))?;
-        self.part_enum_as_value(sprite, &enum_name, &part, start, m.token.end());
+        self.syms.part_of_enum(&format!("{sprite}.{}", m.text))?;
         Some(Ty::Unknown)
     }
+}
 
-    /// D-TYPE-AS-VALUE's second wording for part `part`'s enum named alone
-    /// over `start..end` (rulings ▸ Forty-second round 1, question 126): it
-    /// was D-UNKNOWN-NAME, whose "not declared" was false.
-    fn part_enum_as_value(
-        &mut self,
-        sprite: &str,
-        enum_name: &str,
-        part: &PartSig<'a>,
-        start: usize,
-        end: usize,
-    ) {
-        let field = format!("{sprite}.{}", part.name);
-        let variant = format!(
-            "{enum_name}.{}",
-            part.variants.first().copied().unwrap_or("…")
-        );
-        let args = [
-            ("name", enum_name),
-            ("part", part.name),
-            ("what", "variants"),
-            ("example", variant.as_str()),
-        ];
-        let d =
-            Diagnostic::from_catalog_also(Code::TypeAsValue, self.parse.span(start, end), &args)
-                .expect("08's second wording for D-TYPE-AS-VALUE")
-                .with_remedy(format!(
-                    "write the part, {field}, or one of its variants, {variant}"
-                ))
-                .with_item(self.label.clone());
-        self.out.diags.push(d);
+/// D-TYPE-AS-VALUE's second wording for `sprite.member`, a part's enum
+/// named alone where a value or a place stands, over `span` (rulings ▸
+/// Forty-second round 1, question 126: it was D-UNKNOWN-NAME, whose "not
+/// declared" was false). None where `member` names no part's enum. Not
+/// yet naming the item.
+pub(crate) fn part_enum_as_value(
+    syms: &Symbols<'_>,
+    sprite: &str,
+    member: &str,
+    span: ldh_diag::Span,
+) -> Option<Diagnostic> {
+    if syms.sprite_look(sprite, member) {
+        return None;
     }
+    let (_, part) = syms.part_of_enum(&format!("{sprite}.{member}"))?;
+    let enum_name = part.enum_name.as_str();
+    let field = format!("{sprite}.{}", part.name);
+    let variant = format!(
+        "{enum_name}.{}",
+        part.variants.first().copied().unwrap_or("…")
+    );
+    let args = [
+        ("name", enum_name),
+        ("part", part.name),
+        ("what", "variants"),
+        ("example", variant.as_str()),
+    ];
+    let d = Diagnostic::from_catalog_also(Code::TypeAsValue, span, &args)
+        .expect("08's second wording for D-TYPE-AS-VALUE")
+        .with_remedy(format!(
+            "write the part, {field}, or one of its variants, {variant}"
+        ));
+    Some(d)
+}
 
+impl<'a> Checker<'a, '_> {
     /// `sprite.Ty.member` in a value position, where `Ty` names one of the
     /// sprite's parts' enums and is neither a frame, an animation nor a part
     /// field (each of which wins): the variant, typed as `Dir.up` is. None

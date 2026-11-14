@@ -269,24 +269,39 @@ impl<'a> Symbols<'a> {
             _ => None,
         }
     }
+
+    /// D-AMBIGUOUS-NAME at `span`, a use of `name`, when two modules bring
+    /// it in and nothing declares it (03 Revision 38): reported by the Core
+    /// resolver at a value, a callee or a place, by the elaborator at a
+    /// written type, and by the declarations' post-pass at a conformance
+    /// (question 428 (c); part 12 ▸ Where the checks no judge owns live).
+    pub(crate) fn ambiguous_use(&self, name: &str, span: Span) -> Option<Diagnostic> {
+        if self.def(name) != Some(Def::Imported) {
+            return None;
+        }
+        let [(first, a), (second, b)] = self.ambiguity(name)?;
+        let args = [
+            ("name", name),
+            ("first", &format!("{first}.{name}")),
+            ("second", &format!("{second}.{name}")),
+            ("first_short", &format!("{a}.{name}")),
+            ("second_short", &format!("{b}.{name}")),
+        ];
+        Some(
+            Diagnostic::from_catalog(Code::AmbiguousName, span, &args)
+                .expect("08's template for D-AMBIGUOUS-NAME"),
+        )
+    }
 }
 
 impl<'a> Checker<'a, '_> {
-    /// The use of imported `name`: after D-AMBIGUOUS-NAME, None; else the
-    /// qualified member (`platformer.step`) and what it declares, when its
-    /// module is embedded and has it.
+    /// The use of imported `name`: None where two modules bring it in
+    /// (its D-AMBIGUOUS-NAME is reported after the walk:
+    /// Symbols::ambiguous_use); else the qualified member
+    /// (`platformer.step`) and what it declares, when its module is
+    /// embedded and has it.
     pub fn imported(&mut self, name: Name<'a>) -> Option<(&'a str, Def)> {
-        if let Some([(first, a), (second, b)]) = self.syms.ambiguity(name.text) {
-            let n = name.text;
-            let args = [
-                ("name", n),
-                ("first", &format!("{first}.{n}")),
-                ("second", &format!("{second}.{n}")),
-                ("first_short", &format!("{a}.{n}")),
-                ("second_short", &format!("{b}.{n}")),
-            ];
-            let (start, end) = (name.token.start, name.token.end());
-            self.report(Code::AmbiguousName, start, end, &args);
+        if self.syms.ambiguity(name.text).is_some() {
             return None;
         }
         let module = self.syms.imports.get(name.text)?.first()?.1;

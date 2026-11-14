@@ -83,6 +83,7 @@ mod literals;
 mod map_anim_refusals;
 mod map_tileset_option;
 mod moved_codes;
+mod moved_name_checks;
 mod moved_partial;
 mod moved_patterns;
 mod moved_walk_only;

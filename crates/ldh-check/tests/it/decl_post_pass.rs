@@ -99,6 +99,48 @@ fn protocol_field_missing_is_the_post_passs() {
     );
 }
 
+/// A record, a union, an array and a std module's record, each over 16
+/// bytes (question 428 (c), leaf `n3OK3g`).
+#[test]
+fn task_copies_arg_is_the_post_passs() {
+    let path = "record Path { a: v2, b: v2, c: v2 }\n";
+    for (src, message) in [
+        (
+            format!("{path}task t(p: Path) {{\n  wait 1\n}}\n"),
+            "task t copies p: Path, 18 bytes, at each call",
+        ),
+        (
+            "union Shot { Big(a: v2, b: v2, c: v2), No }\ntask t(s: Shot) {\n  wait 1\n}\n"
+                .to_owned(),
+            "task t copies s: Shot, 19 bytes, at each call",
+        ),
+        (
+            "task t(row: u8[17]) {\n  wait 1\n}\n".to_owned(),
+            "task t copies row: u8[17], 17 bytes, at each call",
+        ),
+        (
+            "use std.platformer\ntask t(k: platformer.Body) {\n  wait 1\n}\n".to_owned(),
+            "task t copies k: platformer.Body, 20 bytes, at each call",
+        ),
+    ] {
+        moved(&src, "W-TASK-COPIES-ARG", message, "task t");
+    }
+}
+
+/// An `inout` parameter is D-INOUT-IN-TASK alone; a proc copies nothing.
+#[test]
+fn task_copies_arg_reads_only_a_tasks_value_parameters() {
+    let path = "record Path { a: v2, b: v2, c: v2 }\n";
+    let src = format!("{path}task t(inout p: Path) {{\n  wait 1\n}}\nproc q(p: Path) {{\n}}\n");
+    let ps = parses(&[&src]);
+    let ds = ldh_check::check(&ps).diagnostics;
+    assert!(
+        !ds.iter().any(|d| d.code.name() == "W-TASK-COPIES-ARG"),
+        "{:?}",
+        shown(&ds)
+    );
+}
+
 #[test]
 fn a_protocol_another_files_use_brings_is_judged_as_before() {
     // The protocol is the program's own, so every file sees it.

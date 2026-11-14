@@ -20,6 +20,7 @@ mod drift;
 mod expr;
 mod items;
 mod names;
+mod shadows_frame;
 mod stmt;
 
 use std::collections::{HashMap, HashSet};
@@ -177,6 +178,8 @@ pub(crate) struct Resolver<'a, 's> {
     /// the whole place, so one name written once is reported once (review
     /// rv60 S3). Two names never start at one offset.
     pub unknown_at: HashSet<u32>,
+    /// Each (actor, name) L-SHADOWS-FRAME has named (shadows_frame.rs).
+    pub shadowed_frames: HashSet<(&'a str, String)>,
     pub out: &'s mut Resolved<'a>,
 }
 
@@ -219,6 +222,7 @@ pub(crate) fn resolve_at<'a>(
             reuse: Default::default(),
             constants: &constants,
             unknown_at: HashSet::new(),
+            shadowed_frames: HashSet::new(),
             out: &mut out,
         };
         for item in items {

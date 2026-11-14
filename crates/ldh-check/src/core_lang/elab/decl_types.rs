@@ -31,6 +31,23 @@ impl<'a> Elab<'a, '_> {
             .unwrap_or(self.decls.syms)
     }
 
+    /// D-AMBIGUOUS-NAME where written type `t`, in `at`'s file, is one name
+    /// two modules bring in (`Cell` from std.grid and std.topdown; 03
+    /// Revision 38), a use of the name as a value's is: moved from the
+    /// walk (check.rs ▸ resolve_type; question 428 (c)).
+    pub(super) fn ambiguous_type(&mut self, t: TypeRef<'a>, at: Origin) -> Option<Reported> {
+        let ldh_syntax::ast::TypeShape::Named { path, .. } = t.shape() else {
+            return None;
+        };
+        let [head] = path.as_slice() else {
+            return None;
+        };
+        let span = self.files[at.file.0 as usize].span(head.token.start, head.token.end());
+        let d = self.syms_here().ambiguous_use(head.text, span)?;
+        self.report_moved(vec![d]);
+        Some(Reported::issued())
+    }
+
     /// D-UNKNOWN-NAME for `name`, the head of a written type at `at`, with
     /// the `use` that would declare it as remedy and fix where one would
     /// (nearest.rs ▸ missing_use_fix, as today's checker gives it).
@@ -108,6 +125,9 @@ impl<'a> Elab<'a, '_> {
     /// file `at` is in, does not resolve there (casts.rs ▸ written_type's
     /// words).
     fn declared_type(&mut self, t: TypeRef<'a>, at: Origin) -> Result<(), Reported> {
+        if let Some(why) = self.ambiguous_type(t, at) {
+            return Err(why);
+        }
         match self.syms_here().resolve_type(t) {
             Ok(_) => Ok(()),
             Err(TypeError::Unknown { name, start, end }) => {

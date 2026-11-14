@@ -210,7 +210,9 @@ impl<'a> Elab<'a, '_> {
     /// (04:100, D-PROC-IN-EXPRESSION), so dropping it runs nothing, and it
     /// is typed only for its diagnostics.
     fn arm_value(&mut self, v: &Expr<'a>) -> Result<IrBlock, Reported> {
+        let outer = self.arm_statement.replace(v.origin);
         let e = self.synth(v);
+        self.arm_statement = outer;
         let e = self.typed(e)?;
         let kind = match e.kind {
             ldh_ir::ast::ExprKind::Call(call) => SK::Call(call),

@@ -232,6 +232,9 @@ impl<'a> Elab<'a, '_> {
     /// D-OPTIONAL-VALUE for `T?` on a value type. Resolved against the
     /// file's own `use` lines (decl_types.rs).
     pub(super) fn written_type(&mut self, t: TypeRef<'a>, at: Origin) -> Result<Type, Reported> {
+        if let Some(why) = self.ambiguous_type(t, at) {
+            return Err(why);
+        }
         let ty = match self.syms_here().resolve_type(t) {
             Ok(crate::ty::Ty::Unknown) => self.syms_here().typed_index(t),
             Ok(ty) => Some(ty),

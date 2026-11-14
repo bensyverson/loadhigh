@@ -27,24 +27,6 @@ impl<'a> Checker<'a, '_> {
         self.depth += 1;
         let ty = self.expr_inner(e);
         self.depth -= 1;
-        if ty == Ty::Unit {
-            crate::no_result::no_result(self, e);
-        }
-        let key = self.key(e.syntax());
-        self.out.expr_types.insert(key, ty.clone());
-        ty
-    }
-
-    /// Types `e` standing as a statement, a match arm's body: [`Self::expr`]
-    /// without D-NO-RESULT, since nothing reads its value.
-    pub fn statement_expr(&mut self, e: Expr<'a>) -> Ty {
-        if self.depth >= MAX_EXPR_DEPTH {
-            self.too_deep(e);
-            return Ty::Unknown;
-        }
-        self.depth += 1;
-        let ty = self.expr_inner(e);
-        self.depth -= 1;
         let key = self.key(e.syntax());
         self.out.expr_types.insert(key, ty.clone());
         ty
@@ -192,7 +174,6 @@ impl<'a> Checker<'a, '_> {
         let Some(name) = n.name() else {
             return Ty::Unknown;
         };
-        self.shadows_frame(name);
         let key = self.key(n.0);
         if let Some(l) = self.local(name.text) {
             let (ty, res) = match l.kind {

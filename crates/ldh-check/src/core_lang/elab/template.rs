@@ -1,0 +1,101 @@
+//! A template string (03 ▸ Templates): each hole `Nothing` (03:57), its
+//! literal settled, a chain's optional value refused, and its format
+//! judged, D-HOLE-FORMAT, moved here from the walk with its wording and
+//! span (holes.rs ▸ hole_format; question 428 (c)).
+
+use ldh_ir::ast::{Expr as Typed, ExprKind as TKind, Origin, TemplatePart as TPart, Type};
+use ldh_syntax::ast::Literal;
+
+use super::super::tree::TemplatePart;
+use super::work::Upstream;
+use super::{Elab, Reported, Site, Val};
+
+impl<'a> Elab<'a, '_> {
+    /// A template string: each hole `Nothing`, its literal settled, a
+    /// chain's optional value refused (`"{b?.hp}"`: no text is defined for
+    /// none), its format judged (D-HOLE-FORMAT).
+    #[inline(never)]
+    pub(super) fn template(&mut self, origin: Origin, parts: &[TemplatePart<'a>]) -> Val {
+        let mut out = Vec::new();
+        let mut why = None;
+        // Each formatted hole, by its index among the holes, with its
+        // value's type (None where it has none): D-HOLE-FORMAT's input.
+        let mut formatted: Vec<(usize, Option<Type>)> = Vec::new();
+        let mut i = 0;
+        for p in parts {
+            let (expr, format) = match p {
+                TemplatePart::Text(t) => {
+                    out.push(TPart::Text((*t).to_owned()));
+                    continue;
+                }
+                TemplatePart::Hole { expr, format } => (expr, format),
+            };
+            let index = i;
+            i += 1;
+            let Some(e) = expr else {
+                why = Some(Reported::upstream(Upstream::Parser));
+                continue;
+            };
+            let v = self.synth(e);
+            let v = self.settle(v);
+            match v {
+                Val::Typed(value) => {
+                    if let Some(inner) = super::fit_typed::chained_value(&value.ty) {
+                        let mut site = Site::cast("");
+                        site.misuse = "printed".to_owned();
+                        why = Some(self.optional_result(value.origin, inner, &site));
+                        continue;
+                    }
+                    if format.is_some() {
+                        formatted.push((index, Some(value.ty.clone())));
+                    }
+                    out.push(TPart::Hole {
+                        value,
+                        format: format.map(str::to_owned),
+                    });
+                }
+                Val::Unknown { why: w, .. } => {
+                    if format.is_some() {
+                        formatted.push((index, None));
+                    }
+                    why = Some(w);
+                }
+                v => why = Some(self.defect(v.origin(), "a hole left untyped".to_owned())),
+            }
+        }
+        if !formatted.is_empty() {
+            self.hole_formats(origin, &formatted);
+        }
+        match why {
+            Some(why) => Val::unknown(origin, why),
+            None => Val::Typed(Typed {
+                ty: Type::Text,
+                origin,
+                kind: TKind::Template(out),
+            }),
+        }
+    }
+
+    /// D-HOLE-FORMAT for each formatted hole of the template at `origin`,
+    /// by its index among the template's holes, with its value's type
+    /// (None where the value has none, which still names a format 03 does
+    /// not define), as the walk judged it.
+    #[inline(never)]
+    fn hole_formats(&mut self, origin: Origin, formatted: &[(usize, Option<Type>)]) {
+        let Some(lit) = self.cst_node(origin).and_then(Literal::cast) else {
+            return;
+        };
+        let holes: Vec<_> = lit.holes().collect();
+        let parse = &self.files[origin.file.0 as usize];
+        let diags = formatted
+            .iter()
+            .filter_map(|(i, ty)| {
+                let ty = ty
+                    .as_ref()
+                    .map_or(crate::ty::Ty::Unknown, |t| self.decls.old(t));
+                crate::holes::hole_format(parse, *holes.get(*i)?, &ty)
+            })
+            .collect();
+        self.report_moved(diags);
+    }
+}

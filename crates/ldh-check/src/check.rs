@@ -29,8 +29,6 @@ pub(crate) struct Output {
     /// D-VOICES-UNDECLARED at the first call that plays a voice, reported
     /// only if no scene declares `voices` (voices.rs).
     pub first_voice_call: Option<Diagnostic>,
-    /// Each actor and name already told L-SHADOWS-FRAME (shadows_frame.rs).
-    pub shadowed_frames: HashSet<(String, String)>,
 }
 
 /// The body being checked.
@@ -296,26 +294,22 @@ impl<'a, 's> Checker<'a, 's> {
     }
 
     /// Whether written type `t` names a type two modules bring (`Cell` from
-    /// std.grid and std.topdown): D-AMBIGUOUS-NAME at it, a use of the name
-    /// (03 Revision 38; review rv52 F5), as a value's is (imports.rs).
+    /// std.grid and std.topdown): Unknown here, and D-AMBIGUOUS-NAME in the
+    /// elaborator (decl_types.rs ▸ ambiguous_type).
     #[inline(never)]
-    fn ambiguous_type(&mut self, t: TypeRef<'a>) -> bool {
+    fn ambiguous_type(&self, t: TypeRef<'a>) -> bool {
         let ldh_syntax::ast::TypeShape::Named { path, .. } = t.shape() else {
             return false;
         };
         let [head] = path.as_slice() else {
             return false;
         };
-        let two = self.syms.def(head.text) == Some(crate::symbols::Def::Imported)
+        self.syms.def(head.text) == Some(crate::symbols::Def::Imported)
             && self
                 .syms
                 .imports
                 .get(head.text)
-                .is_some_and(|m| m.len() > 1);
-        if two {
-            let _ = self.imported(*head);
-        }
-        two
+                .is_some_and(|m| m.len() > 1)
     }
 
     // ---- statements -------------------------------------------------------

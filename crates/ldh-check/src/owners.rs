@@ -38,7 +38,9 @@ pub(crate) fn judge_owned(code: Code) -> bool {
 /// walk's (question 428; design part 12 Revision 70), or moved into the
 /// elaborator with the walk's wording (Revision 79: D-TARGETS-SHAPE,
 /// D-WAIT-ZERO, W-UNREACHABLE for a recycling spawn's `else`, a payload's
-/// D-ARG-ORDER and D-ARG-TWICE, whose call half is the desugarer's). A
+/// D-ARG-ORDER and D-ARG-TWICE, whose call half is the desugarer's;
+/// Revision 83: D-AMBIGUOUS-NAME and L-SHADOWS-FRAME, the resolver's,
+/// and D-HOLE-FORMAT). A
 /// CST post-pass may give one too (every_zero.rs, effects/cfg.rs): its
 /// report is never merged away.
 pub(crate) fn elaborator_only(code: Code) -> bool {
@@ -56,6 +58,9 @@ pub(crate) fn elaborator_only(code: Code) -> bool {
             | Code::ArgTwice
             | Code::WaitZero
             | Code::Unreachable
+            | Code::AmbiguousName
+            | Code::HoleFormat
+            | Code::ShadowsFrame
     )
 }
 
@@ -90,8 +95,12 @@ pub(crate) fn merge(
     let elab = elab.into_iter().filter(|d| !kept.contains(d));
     let (owned, mut others): (Vec<Diagnostic>, Vec<Diagnostic>) =
         elab.partition(|d| from_elaborator(d.code));
+    // The resolver's kept diagnostics are in `earlier` too: once is enough
+    // (a copy sorted apart from its twin by another report at its start
+    // escapes the final dedup).
+    let earlier = earlier.into_iter().filter(|d| !kept.contains(d));
     let (earlier_owned, earlier_others): (Vec<Diagnostic>, Vec<Diagnostic>) =
-        earlier.into_iter().partition(|d| elaborator_only(d.code));
+        earlier.partition(|d| elaborator_only(d.code));
     walk.extend(kept);
     others.extend(earlier_others);
     walk.extend(owned);

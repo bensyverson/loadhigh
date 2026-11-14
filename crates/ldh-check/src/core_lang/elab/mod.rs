@@ -72,6 +72,7 @@ mod method_calls;
 mod min_max_n;
 mod moved_checks;
 mod moved_forms;
+mod moved_values;
 mod names;
 mod no_value;
 mod none_positions;
@@ -116,6 +117,7 @@ mod stmt_leaves;
 mod stmts;
 mod tables;
 mod temp_want;
+mod template;
 #[cfg(test)]
 mod tests;
 mod tile_calls;
@@ -372,6 +374,10 @@ pub(crate) struct Elab<'a, 's> {
     /// How many Error nodes the loud pass put in the tree (part 12 ▸ The
     /// typed AST, Revision 65): a program with any is refused.
     pub errors: u32,
+    /// The match arm whose one expression is being typed as a statement
+    /// (flow.rs ▸ arm_value): no value is asked of it, so a call of no
+    /// result there is no D-NO-RESULT.
+    pub arm_statement: Option<Origin>,
     pub out: Output,
 }
 
@@ -407,6 +413,7 @@ impl<'a, 's> Elab<'a, 's> {
             exit_index: Default::default(),
             cst_index: Default::default(),
             errors: 0,
+            arm_statement: None,
             out: Output::default(),
         }
     }
