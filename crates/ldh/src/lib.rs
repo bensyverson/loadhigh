@@ -9,11 +9,15 @@
 //! the same way).
 
 pub mod args;
+pub mod args_interp;
 pub mod check;
 pub mod envelope;
 pub mod error;
+pub mod game;
+pub mod play;
 pub mod rev;
 pub mod sources;
+pub mod test_verb;
 
 use std::ffi::OsString;
 
@@ -39,6 +43,9 @@ pub fn run(args: &[OsString]) -> Output {
         Ok(Command::Primer) => Ok(Output::stdout(ldh_help::primer(), ExitCode::Success)),
         Ok(Command::Help { words, json }) => help(&words, json),
         Ok(Command::Check(a)) => check_verb(&a),
+        Ok(Command::Run(a)) => play::run_verb(&a),
+        Ok(Command::Trace(a)) => play::trace_verb(&a),
+        Ok(Command::Test(a)) => test_verb::test_verb(&a),
         Ok(Command::NotBuilt(verb)) => Err(CliError::not_built(verb)),
         Err(e) => Err(e.into()),
     };

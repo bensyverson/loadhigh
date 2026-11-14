@@ -3,11 +3,15 @@ Exit codes, one table for every verb; errors print to stderr as
 {"ok":false,"error":{code,exit,message,remedy}} on stdout.
 
   0  success
-  1  clean negative
+  1  clean negative: debug_check (a debug check stopped ldh trace)
   2  usage: bad_request not_built (a verb or help page this ldh has not built
      yet)
-  3  conflict or budget
+  3  conflict or budget: budget_exhausted (a tick ran past --step-budget;
+     reproducible) wall_guard (host time ran past --wall-guard; not
+     reproducible)
   4  target unreadable or unbuildable: source_unreadable (a PATH, folder or file
      that is missing, unreadable or not UTF-8, a folder with no .ldh file, or a
-     folder link that loops)
-  5  environment
+     folder link that loops) check_failed (the game has errors, so it cannot
+     run)
+  5  environment: unsupported (the game uses a construct the interpreter does
+     not run yet) io_failed (a file ldh writes could not be written)

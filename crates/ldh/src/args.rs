@@ -8,6 +8,8 @@ use std::ffi::OsString;
 use ldh_help::Verb;
 use ldh_target::Target;
 
+pub use crate::args_interp::{PlayArgs, TestArgs};
+
 /// What an `ldh` invocation asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
@@ -20,6 +22,9 @@ pub enum Command {
         json: bool,
     },
     Check(CheckArgs),
+    Run(PlayArgs),
+    Trace(PlayArgs),
+    Test(TestArgs),
     /// A verb of 07 that this `ldh` has not built.
     NotBuilt(Verb),
 }
@@ -61,6 +66,21 @@ pub enum UsageError {
     /// `--target` names no target this `ldh` builds.
     UnknownTarget {
         given: String,
+    },
+    /// A flag 07 designs that this `ldh` has not built (`run --shot`,
+    /// `test --on rom`).
+    FlagNotBuilt {
+        verb: Verb,
+        flag: String,
+    },
+    /// A flag's value is not one it takes; `message` says why.
+    BadValue {
+        flag: String,
+        message: String,
+    },
+    /// `ldh trace` without `--logic-ticks`: a trace has no default length.
+    NeedsLogicTicks {
+        path: String,
     },
 }
 
@@ -116,6 +136,9 @@ pub fn parse(args: &[OsString]) -> Result<Command, UsageError> {
     match verb {
         Verb::Help => help(rest, json),
         Verb::Check => check(rest),
+        Verb::Run => crate::args_interp::play(verb, rest).map(Command::Run),
+        Verb::Trace => crate::args_interp::play(verb, rest).map(Command::Trace),
+        Verb::Test => crate::args_interp::test(rest).map(Command::Test),
         // Every built verb has an arm above; an unbuilt one returned early.
         _ => Ok(Command::NotBuilt(verb)),
     }

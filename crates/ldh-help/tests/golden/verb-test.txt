@@ -1,0 +1,40 @@
+ldh test: run the game's test blocks on the interpreter
+
+USAGE
+  ldh test [PATH] [--only ID] [--on interp] [--step-budget N] [--wall-guard SECONDS] [--target T] [--json] [--]
+
+Runs each test block from power-on, in its scene when it names one
+(test P3 "..." in Play), and prints one row per test: its name, pass,
+fail, rom-only or error, and its description. Under a failure come the
+statement and both sides' values; under rom-only, the statements only
+the ROM measures (expect lag, expect tear, screen), which the
+interpreter skips, so the test is not passed; under an error, what
+stopped it (a debug check, or a construct the interpreter does not run
+yet). The last line counts them. ldh help tests shows what a test can
+say. --on rom and --on both, which run the same inputs on the ROM, and
+--std are not built yet.
+
+CLASS
+  act: runs the game in memory; changes no file
+
+FLAGS
+  --only ID             run only the test of that name
+  --on interp           where to run the tests; interp is the only one built
+  --step-budget N       the steps one tick may run before it stops (default 4194304)
+  --wall-guard SECONDS  stop after this much host time, 1 to 3600 (default 60)
+  --target T            the machine to run for (default: the game's target:); this ldh builds dmg
+  --json                print {ok, result: {target, tests, pass, fail, rom_only, error}, warnings} as one line
+
+EXIT
+  0  every test passed or is rom-only
+  1  a test failed, or an error stopped one
+  2  an unknown flag, an --only that names no test, or --on rom, --on both or
+     --std, which are not built yet
+  3  budget_exhausted: a tick ran past --step-budget (reproducible); wall_guard:
+     the run took longer than --wall-guard (not reproducible)
+  4  PATH is missing or unreadable or holds no .ldh file, or the game has errors
+     (check_failed; ldh check lists them)
+
+EXAMPLE
+  ldh test pong --only P3
+    runs test P3 alone; exit 1 if it fails, with both sides' values

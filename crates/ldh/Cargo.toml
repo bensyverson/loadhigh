@@ -38,6 +38,9 @@ ldh-oracle.workspace = true
 ldh-help.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# The key grammar (`parse_keys`) and the wall guard's bounds are gbcli's
+# own (07 ▸ Shared types).
+gbcli-protocol.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

@@ -21,6 +21,23 @@ pub enum ErrorCode {
     NotBuilt,
     /// The sources a PATH names could not be loaded.
     SourceUnreadable,
+    /// A debug check stopped `ldh trace` (07 ▸ Verbs: exit 1 unless
+    /// `--allow-debug`); `ldh run` reports it in its result instead.
+    DebugCheck,
+    /// A tick ran past the interpreter's step budget: reproducible, unlike
+    /// the wall guard. gbcli's code for its emulated budget.
+    BudgetExhausted,
+    /// The host-time guard ended the run: not reproducible. gbcli's code.
+    WallGuard,
+    /// The game has errors, so it cannot run; gbcli's `build_failed` is the
+    /// same exit for sources RGBDS refuses.
+    CheckFailed,
+    /// The interpreter does not run a construct the game uses yet. gbcli's
+    /// code for what its core cannot do.
+    Unsupported,
+    /// A file `ldh` writes (`run --trace FILE`) could not be written.
+    /// gbcli's code.
+    IoFailed,
 }
 
 impl ErrorCode {
@@ -29,6 +46,12 @@ impl ErrorCode {
         ErrorCode::BadRequest,
         ErrorCode::NotBuilt,
         ErrorCode::SourceUnreadable,
+        ErrorCode::DebugCheck,
+        ErrorCode::BudgetExhausted,
+        ErrorCode::WallGuard,
+        ErrorCode::CheckFailed,
+        ErrorCode::Unsupported,
+        ErrorCode::IoFailed,
     ];
 
     /// The snake_case name printed after `ldh: `.
@@ -37,14 +60,23 @@ impl ErrorCode {
             ErrorCode::BadRequest => "bad_request",
             ErrorCode::NotBuilt => "not_built",
             ErrorCode::SourceUnreadable => "source_unreadable",
+            ErrorCode::DebugCheck => "debug_check",
+            ErrorCode::BudgetExhausted => "budget_exhausted",
+            ErrorCode::WallGuard => "wall_guard",
+            ErrorCode::CheckFailed => "check_failed",
+            ErrorCode::Unsupported => "unsupported",
+            ErrorCode::IoFailed => "io_failed",
         }
     }
 
     /// The exit an error of this code ends `ldh` with.
     pub const fn exit(self) -> ExitCode {
         match self {
+            ErrorCode::DebugCheck => ExitCode::No,
             ErrorCode::BadRequest | ErrorCode::NotBuilt => ExitCode::Usage,
-            ErrorCode::SourceUnreadable => ExitCode::Unreadable,
+            ErrorCode::BudgetExhausted | ErrorCode::WallGuard => ExitCode::Conflict,
+            ErrorCode::SourceUnreadable | ErrorCode::CheckFailed => ExitCode::Unreadable,
+            ErrorCode::Unsupported | ErrorCode::IoFailed => ExitCode::Environment,
         }
     }
 
@@ -58,6 +90,14 @@ impl ErrorCode {
                 "a PATH, folder or file that is missing, unreadable or not UTF-8, a folder \
                  with no .ldh file, or a folder link that loops",
             ),
+            ErrorCode::DebugCheck => Some("a debug check stopped ldh trace"),
+            ErrorCode::BudgetExhausted => Some("a tick ran past --step-budget; reproducible"),
+            ErrorCode::WallGuard => Some("host time ran past --wall-guard; not reproducible"),
+            ErrorCode::CheckFailed => Some("the game has errors, so it cannot run"),
+            ErrorCode::Unsupported => {
+                Some("the game uses a construct the interpreter does not run yet")
+            }
+            ErrorCode::IoFailed => Some("a file ldh writes could not be written"),
         }
     }
 }

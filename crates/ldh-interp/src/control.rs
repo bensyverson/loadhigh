@@ -30,10 +30,9 @@ impl<'a> Exec<'_, 'a> {
             StmtKind::Text(t) => self.text_stmt(t, env, base),
             StmtKind::Match { scrutinee, arms } => self.match_stmt(scrutinee, arms, env, base, at),
             StmtKind::Await(w) => self.await_stmt(w, crate::task::TaskEnd::Drop, env, base, at),
-            StmtKind::Cut { .. }
-            | StmtKind::AllowTear(_)
-            | StmtKind::Anim(_)
-            | StmtKind::Test(_) => Err(not_yet(at)),
+            // The test runner carries it out between ticks (test_run.rs).
+            StmtKind::Test(_) => Ok(Flow::Wait(Wait::Harness(st))),
+            StmtKind::Cut { .. } | StmtKind::AllowTear(_) | StmtKind::Anim(_) => Err(not_yet(at)),
             // `stmt` and `other_stmt` send these elsewhere.
             StmtKind::Let { .. }
             | StmtKind::Destructure { .. }

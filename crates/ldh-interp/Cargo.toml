@@ -18,6 +18,8 @@ ldh-check.workspace = true
 ldh-tables.workspace = true
 ldh-target.workspace = true
 ldh-ir.workspace = true
+# The key script's events: gbcli's own grammar (07 ▸ Shared types).
+gbcli-protocol.workspace = true
 
 [lints]
 workspace = true

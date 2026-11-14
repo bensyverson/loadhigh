@@ -1,0 +1,146 @@
+//! What a stopped run says: each [`RunError`] and [`DebugCheck`] in words,
+//! values as the source writes them (fixed point in units, not 256ths), so
+//! every host prints one wording.
+
+use std::fmt;
+
+use ldh_tables::{Scalar, Value};
+
+use crate::error::{DebugCheck, Limit, OverflowOp, RunError};
+
+/// A raw value of type `ty` as the source writes it: `1.5` for an `fx` of
+/// raw 384, `true` for a `bool` of 1.
+pub(crate) fn number(raw: i64, ty: Scalar) -> String {
+    match ty {
+        Scalar::Bool => (raw != 0).to_string(),
+        // A multiple of 1/256 is exact in an f64, and its shortest
+        // round-trip spelling is its exact decimal.
+        t if t.fixed() => (raw as f64 / f64::from(1u32 << t.frac())).to_string(),
+        _ => raw.to_string(),
+    }
+}
+
+pub(crate) fn value(v: Value) -> String {
+    number(v.raw(), v.ty())
+}
+
+impl DebugCheck {
+    /// The check's short name, as `--json` gives it.
+    pub const fn name(&self) -> &'static str {
+        match self {
+            DebugCheck::Narrowing(_) => "narrowing",
+            DebugCheck::EnumRange { .. } => "enum_range",
+            DebugCheck::DivisionByZero => "division_by_zero",
+            DebugCheck::Overflow { .. } => "overflow",
+            DebugCheck::AbsOverflow(_) => "abs_overflow",
+            DebugCheck::Bounds { .. } => "bounds",
+            DebugCheck::LoopBound { .. } => "loop_bound",
+            DebugCheck::WaitZero => "wait_zero",
+            DebugCheck::DeadActor => "dead_actor",
+            DebugCheck::ProcSuspendWaits => "proc_suspend_waits",
+            DebugCheck::WrappedGeneration => "wrapped_generation",
+        }
+    }
+}
+
+impl fmt::Display for DebugCheck {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            DebugCheck::Narrowing(n) => write!(
+                f,
+                "{} does not fit {}, so the checked `as {}` stops",
+                value(n.from),
+                n.to,
+                n.to
+            ),
+            DebugCheck::EnumRange { value, members } => write!(
+                f,
+                "{value} names no member of an enum of {members}, so the `as` stops"
+            ),
+            DebugCheck::DivisionByZero => f.write_str("division by zero"),
+            DebugCheck::Overflow {
+                op,
+                ty,
+                a,
+                b,
+                wrapped,
+            } => {
+                let (a, b, w) = (number(a, ty), number(b, ty), number(wrapped, ty));
+                match op {
+                    OverflowOp::Neg => write!(f, "-{a} does not fit {ty} (the ROM gives {w})"),
+                    _ => write!(
+                        f,
+                        "{a} {} {b} does not fit {ty} (the ROM gives {w})",
+                        op.symbol()
+                    ),
+                }
+            }
+            DebugCheck::AbsOverflow(v) => write!(f, "abs({}) does not fit {}", value(v), v.ty()),
+            DebugCheck::Bounds { index, len } => {
+                write!(f, "index {index} is outside an array of {len}")
+            }
+            DebugCheck::LoopBound { max } => write!(
+                f,
+                "a `while … max {max}` began iteration {} since its last wait",
+                u64::from(max) + 1
+            ),
+            DebugCheck::WaitZero => f.write_str("`wait n` with n 0"),
+            DebugCheck::DeadActor => {
+                f.write_str("a field read or written through an actor that is no longer live")
+            }
+            DebugCheck::ProcSuspendWaits => f.write_str(
+                "a `suspend others` in a fn or proc would wait to issue, and a callable never waits",
+            ),
+            DebugCheck::WrappedGeneration => f.write_str(
+                "a reference to a slot reused a multiple of 256 times, which the ROM reads as live",
+            ),
+        }
+    }
+}
+
+impl Limit {
+    /// What the limit is, in a few words.
+    pub const fn what(&self) -> &'static str {
+        match self {
+            Limit::EveryZero => "`every 0`, which has no period",
+            Limit::NegativeWait => "`wait n` with n negative",
+            Limit::LiteralOverflow => "arithmetic on literals past 64 bits",
+            Limit::StepBudget => "a tick ran past the step budget",
+            Limit::CountTooLarge => "a wait or every count past 4,294,967,295 ticks",
+            Limit::Depth => "expressions or calls nested deeper than the interpreter runs",
+            Limit::ConstantCycle => "a top-level constant whose value depends on itself",
+        }
+    }
+}
+
+impl fmt::Display for RunError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            RunError::Debug { tick, check } => {
+                write!(f, "a debug check fired in tick {tick}: {check}")
+            }
+            RunError::Limit { tick, limit, at } if at.is_empty() => {
+                write!(f, "{} in tick {tick}", limit.what())
+            }
+            RunError::Limit { tick, limit, at } => {
+                write!(f, "{} in tick {tick}, at `{at}`", limit.what())
+            }
+            RunError::Unsupported(u) if u.at.is_empty() => {
+                write!(f, "the interpreter does not run {} yet", u.what)
+            }
+            RunError::Unsupported(u) => {
+                write!(
+                    f,
+                    "the interpreter does not run {} yet, at `{}`",
+                    u.what, u.at
+                )
+            }
+            RunError::BadPoke(path) => write!(f, "no traced field `{path}`"),
+            RunError::UnknownScene { given, scenes } => write!(
+                f,
+                "no scene `{given}`; the game's scenes: {}",
+                scenes.join(", ")
+            ),
+        }
+    }
+}

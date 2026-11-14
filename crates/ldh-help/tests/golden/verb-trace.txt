@@ -1,0 +1,42 @@
+ldh trace: the interpreter's trace, one JSON record per logic tick
+
+USAGE
+  ldh trace [PATH] --logic-ticks N [--keys TOKENS] [--keys-file FILE] [--scene S] [--rand-seed N] [--allow-debug] [--step-budget N] [--wall-guard SECONDS] [--target T] [--json] [--]
+
+Runs the game as ldh run does and prints one line of JSON per logic
+tick: record k is the state after tick k - 1, its fields sorted by name.
+Values are raw: px and fx in 256ths, a bool 0 or 1, an enum its index.
+The same input gives the same bytes, so a trace diffs against a saved
+one. A debug check ends the trace after the records before it, with the
+check on stderr. A key event at or past the last tick is never read; a
+warning on stderr names it.
+
+CLASS
+  act: runs the game in memory; changes no file
+
+FLAGS
+  --logic-ticks N       how many logic ticks to run
+  --keys TOKENS         hold buttons: 'START@30 -START@31', each @N a logic tick from 0
+  --keys-file FILE      more key tokens from a file, after --keys; # starts a comment
+  --scene S             start in scene S instead of the game's start scene
+  --rand-seed N         the default random stream's state at power-on, 1 to 65535
+  --allow-debug         exit 0 even if a debug check stopped the run
+  --step-budget N       the steps one tick may run before it stops (default 4194304)
+  --wall-guard SECONDS  stop after this much host time, 1 to 3600 (default 60)
+  --target T            the machine to run for (default: the game's target:); this ldh builds dmg
+  --json                print {ok, result: {target, logic_ticks, records, stopped, unapplied_keys}, warnings} as one line
+
+EXIT
+  0  every tick ran, or a debug check stopped it and --allow-debug was given
+  1  debug_check: a debug check stopped the trace
+  2  no --logic-ticks, an unknown flag, or a bad value (--rand-seed 0, a key
+     token, a scene the game does not declare)
+  3  budget_exhausted: a tick ran past --step-budget (reproducible); wall_guard:
+     the run took longer than --wall-guard (not reproducible)
+  4  PATH or --keys-file is missing or unreadable, PATH holds no .ldh file, or
+     the game has errors (check_failed; ldh check lists them)
+  5  the game uses a construct the interpreter does not run yet
+
+EXAMPLE
+  ldh trace pong --logic-ticks 600 --keys 'START@30 -START@31' > idle.jsonl
+    saves 600 records, one per tick, to diff against a later run

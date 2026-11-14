@@ -301,16 +301,32 @@ fn exit_row(out: &mut String, row: &ExitCodeRow) {
     wrapped_row(out, &format!("  {}  ", row.code), &text, 5);
 }
 
-/// The end of a recipe's `Run:` line when its verb is not built yet, so the
-/// command is not mistaken for one that works today; on the same line, to
-/// keep the recipe within its line budget.
+/// The end of a recipe's `Run:` line when its verb, or a flag it passes, is
+/// not built yet, so the command is not mistaken for one that works today;
+/// on the same line, to keep the recipe within its line budget.
 fn not_built_note(run: &str) -> String {
-    match run.split_whitespace().nth(1).and_then(Verb::from_name) {
-        Some(verb) if !verb.is_built() => format!(
+    let words: Vec<&str> = run.split_whitespace().collect();
+    let Some(verb) = words.get(1).and_then(|w| Verb::from_name(w)) else {
+        return String::new();
+    };
+    if !verb.is_built() {
+        return format!(
             "  (ldh {} is not built yet; ldh check checks the code for now)",
             verb.name()
+        );
+    }
+    let spaced = format!(" {} ", words.join(" "));
+    match verb
+        .flags_not_built()
+        .iter()
+        .find(|f| spaced.contains(&format!(" {f} ")))
+    {
+        Some(flag) => format!(
+            "  (ldh {} {flag} is not built yet; ldh {} runs without it)",
+            verb.name(),
+            verb.name()
         ),
-        _ => String::new(),
+        None => String::new(),
     }
 }
 

@@ -96,6 +96,21 @@ impl From<UsageError> for CliError {
                 format!("an argument is not UTF-8: {arg}"),
                 "rename the file or folder in UTF-8, or pass its directory",
             ),
+            UsageError::FlagNotBuilt { verb, flag } => CliError::new(
+                ErrorCode::NotBuilt,
+                format!("ldh {} {flag} is not built yet", verb.name()),
+                format!("`ldh {} --help` lists what is built", verb.name()),
+            ),
+            UsageError::BadValue { flag, message } => CliError::new(
+                bad,
+                message,
+                format!("`ldh help` and the verb's --help describe {flag}"),
+            ),
+            UsageError::NeedsLogicTicks { path } => CliError::new(
+                bad,
+                "`ldh trace` needs --logic-ticks N",
+                format!("pass the ticks to trace: ldh trace {path} --logic-ticks 600"),
+            ),
             UsageError::UnknownTarget { given } => CliError::new(
                 bad,
                 format!("no target `{given}`"),

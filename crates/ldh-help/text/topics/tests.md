@@ -34,6 +34,8 @@ script made the spawn, so no Ball.alive guard is needed.
 
 Traps: hold and press count logic ticks, as ldh run --keys does. A press
 lasts one tick, so two presses need a tick between them to be two edges.
+A scene's script starts in its first tick, and a wait press begun in a
+tick sees only a later tick's press: start with tick 1 before the first.
 
 ```ldh
 game Tests { target: dmg, edition: 1 }
@@ -51,6 +53,7 @@ scene Shop {
 start Shop
 
 test T1 "a press buys one" in Shop {
+  tick 1
   press a
   tick 1
   expect gold == 15
@@ -58,6 +61,7 @@ test T1 "a press buys one" in Shop {
 
 test T2 "gold never goes below zero" in Shop {
   set gold = 7
+  tick 1
   press a
   tick 2
   press a

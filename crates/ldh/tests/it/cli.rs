@@ -168,8 +168,8 @@ fn verb_help_is_the_verb_page() {
 fn an_unbuilt_verb_says_so_and_exits_2() {
     let dir = scratch("unbuilt");
     for args in [
-        &["run", "game.ldh"][..],
-        &["run", "--help"][..],
+        &["build", "game.ldh"][..],
+        &["oracle", "--help"][..],
         &["new"][..],
     ] {
         let o = ldh(&dir, args);

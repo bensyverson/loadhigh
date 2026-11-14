@@ -45,7 +45,7 @@ pub fn primer() -> String {
     }
     let _ = writeln!(
         out,
-        "\nBuilt so far: {}. Every other verb says it is not built yet (exit 2).\n",
+        "\nBuilt so far: {}.\nEvery other verb says it is not built yet (exit 2).\n",
         Verb::built().join(", ")
     );
     let first = if Verb::New.is_built() && Verb::Run.is_built() {

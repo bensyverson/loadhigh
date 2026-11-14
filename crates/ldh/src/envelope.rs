@@ -3,8 +3,8 @@
 //! on one line, so an agent that reads one tool's `.ok` and `.error.code`
 //! reads both. `rev` is left out where a verb's revisions are narrower than
 //! the whole answer, as `check`'s are per file, inside its result.
-//! `warnings` is the CLI's own warnings, none today; a checker's warning
-//! diagnostics are part of its result.
+//! `warnings` is the CLI's own warnings (a key event `ldh run` never
+//! applied); a checker's warning diagnostics are part of its result.
 
 use serde::Serialize;
 
@@ -17,16 +17,21 @@ struct Envelope<'a, T: Serialize> {
     result: Option<&'a T>,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<&'a CliError>,
-    warnings: [&'a str; 0],
+    warnings: &'a [String],
 }
 
 /// A verb's result, enveloped, ending in a newline.
 pub fn ok(result: &impl Serialize) -> String {
+    ok_warning(result, &[])
+}
+
+/// A verb's result and the CLI's warnings, enveloped.
+pub fn ok_warning(result: &impl Serialize, warnings: &[String]) -> String {
     line(&Envelope {
         ok: true,
         result: Some(result),
         error: None,
-        warnings: [],
+        warnings,
     })
 }
 
@@ -36,7 +41,7 @@ pub fn error(e: &CliError) -> String {
         ok: false,
         result: None,
         error: Some(e),
-        warnings: [],
+        warnings: &[],
     })
 }
 

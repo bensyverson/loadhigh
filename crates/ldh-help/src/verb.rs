@@ -98,7 +98,24 @@ impl Verb {
     /// Whether this `ldh` runs the verb. One that is not built says so,
     /// with exit 2, rather than pretending (07 ▸ Verbs).
     pub const fn is_built(self) -> bool {
-        matches!(self, Verb::Help | Verb::Check)
+        matches!(
+            self,
+            Verb::Help | Verb::Check | Verb::Run | Verb::Test | Verb::Trace
+        )
+    }
+
+    /// The flags 07 ▸ Verbs gives a built verb that this `ldh` has not
+    /// built yet, each with its value where only that value is unbuilt
+    /// (`--on rom`). The parser refuses each as `not_built`, and a recipe
+    /// that passes one says so.
+    pub const fn flags_not_built(self) -> &'static [&'static str] {
+        match self {
+            // The framebuffer (leaf 58DLpY) and the battery save.
+            Verb::Run => &["--shot", "--sav"],
+            // The backend, and the standard library's own tests.
+            Verb::Test => &["--on rom", "--on both", "--std"],
+            _ => &[],
+        }
     }
 
     /// The verbs this `ldh` runs, in table order.
@@ -115,6 +132,9 @@ impl Verb {
         match self {
             Verb::Check => Some(check_page()),
             Verb::Help => Some(help_page()),
+            Verb::Run => Some(crate::interp_pages::run_page()),
+            Verb::Trace => Some(crate::interp_pages::trace_page()),
+            Verb::Test => Some(crate::interp_pages::test_page()),
             _ => None,
         }
     }
@@ -151,7 +171,7 @@ pub struct Worked {
     pub shows: &'static str,
 }
 
-const fn exit(code: ExitCode, meaning: &'static str) -> ExitCodeRow {
+pub(crate) const fn exit(code: ExitCode, meaning: &'static str) -> ExitCodeRow {
     ExitCodeRow {
         code: code.code(),
         meaning,

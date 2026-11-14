@@ -1,0 +1,251 @@
+//! The arguments of the verbs that run a game on the interpreter: `ldh
+//! run`, `ldh trace` and `ldh test` (07 ▸ Verbs). One flag means one thing
+//! on every verb that takes it; a flag 07 designs and this `ldh` has not
+//! built (`run --shot`, `test --on rom`) says so rather than reading as
+//! unknown.
+
+use std::num::NonZeroU16;
+
+use gbcli_protocol::WallGuardSeconds;
+use ldh_help::Verb;
+use ldh_target::Target;
+
+use crate::args::UsageError;
+
+/// `ldh run` and `ldh trace`: what to run and how.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PlayArgs {
+    pub path: Option<String>,
+    pub target: Option<Target>,
+    pub json: bool,
+    pub logic_ticks: Option<u32>,
+    /// Each `--keys` value, in order.
+    pub keys: Vec<String>,
+    pub keys_file: Option<String>,
+    pub scene: Option<String>,
+    pub rand_seed: Option<NonZeroU16>,
+    pub step_budget: Option<u32>,
+    pub wall_guard: Option<WallGuardSeconds>,
+    pub allow_debug: bool,
+    /// `run --trace FILE`.
+    pub trace: Option<String>,
+    /// `run --state`.
+    pub state: bool,
+}
+
+/// `ldh test`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TestArgs {
+    pub path: Option<String>,
+    pub target: Option<Target>,
+    pub json: bool,
+    pub only: Option<String>,
+    pub step_budget: Option<u32>,
+    pub wall_guard: Option<WallGuardSeconds>,
+}
+
+const END_OF_FLAGS: &str = "--";
+
+fn is_flag(arg: &str) -> bool {
+    arg.starts_with('-') && arg.len() > 1
+}
+
+/// The arguments after the verb, as positionals and flags with the value
+/// `takes_value` says each takes.
+struct Args<'s> {
+    verb: Verb,
+    rest: std::slice::Iter<'s, String>,
+    flags_end: bool,
+}
+
+enum Arg<'s> {
+    Path(&'s str),
+    Flag(&'s str),
+}
+
+impl<'s> Args<'s> {
+    fn new(verb: Verb, rest: &'s [String]) -> Self {
+        Args {
+            verb,
+            rest: rest.iter(),
+            flags_end: false,
+        }
+    }
+
+    fn next(&mut self) -> Option<Arg<'s>> {
+        loop {
+            let arg = self.rest.next()?;
+            if !self.flags_end && arg == END_OF_FLAGS {
+                self.flags_end = true;
+                continue;
+            }
+            return Some(if self.flags_end || !is_flag(arg) {
+                Arg::Path(arg)
+            } else {
+                Arg::Flag(arg)
+            });
+        }
+    }
+
+    fn value(&mut self, flag: &str) -> Result<&'s str, UsageError> {
+        self.rest
+            .next()
+            .map(String::as_str)
+            .ok_or_else(|| UsageError::MissingValue {
+                verb: self.verb,
+                flag: flag.to_owned(),
+            })
+    }
+
+    fn path(&self, slot: &mut Option<String>, arg: &str) -> Result<(), UsageError> {
+        if slot.is_some() {
+            return Err(UsageError::ExtraArgument {
+                verb: self.verb,
+                arg: arg.to_owned(),
+            });
+        }
+        *slot = Some(arg.to_owned());
+        Ok(())
+    }
+
+    fn unknown(&self, flag: &str) -> UsageError {
+        UsageError::UnknownFlag {
+            verb: self.verb,
+            flag: flag.to_owned(),
+        }
+    }
+
+    fn not_built(&self, flag: &str) -> UsageError {
+        UsageError::FlagNotBuilt {
+            verb: self.verb,
+            flag: flag.to_owned(),
+        }
+    }
+}
+
+fn bad(flag: &str, message: String) -> UsageError {
+    UsageError::BadValue {
+        flag: flag.to_owned(),
+        message,
+    }
+}
+
+fn target(value: &str) -> Result<Target, UsageError> {
+    value.parse().map_err(|_| UsageError::UnknownTarget {
+        given: value.to_owned(),
+    })
+}
+
+fn logic_ticks(value: &str) -> Result<u32, UsageError> {
+    value.parse().map_err(|_| {
+        bad(
+            "--logic-ticks",
+            format!("--logic-ticks takes a count of ticks, not `{value}`"),
+        )
+    })
+}
+
+/// `--rand-seed N`: 1 to 65535. 0 is refused as a source `seed 0` is, since
+/// the xorshift keeps a zero state at 0 (rulings ▸ Seventy-third round 17).
+fn rand_seed(value: &str) -> Result<NonZeroU16, UsageError> {
+    match value.parse::<u16>() {
+        Ok(0) => Err(bad(
+            "--rand-seed",
+            "--rand-seed 0 never changes: the default stream at state 0 stays at 0".into(),
+        )),
+        Ok(n) => Ok(NonZeroU16::new(n).expect("not 0")),
+        Err(_) => Err(bad(
+            "--rand-seed",
+            format!("--rand-seed takes 1 to 65535, not `{value}`"),
+        )),
+    }
+}
+
+fn step_budget(value: &str) -> Result<u32, UsageError> {
+    match value.parse::<u32>() {
+        Ok(n) if n > 0 => Ok(n),
+        _ => Err(bad(
+            "--step-budget",
+            format!("--step-budget takes a count of steps from 1, not `{value}`"),
+        )),
+    }
+}
+
+fn wall_guard(value: &str) -> Result<WallGuardSeconds, UsageError> {
+    value.parse().map_err(|e| bad("--wall-guard", e))
+}
+
+/// `ldh run …` (`verb` Run) or `ldh trace …` (Trace).
+pub fn play(verb: Verb, rest: &[String]) -> Result<PlayArgs, UsageError> {
+    let mut out = PlayArgs::default();
+    let mut args = Args::new(verb, rest);
+    let run = verb == Verb::Run;
+    while let Some(arg) = args.next() {
+        let flag = match arg {
+            Arg::Path(p) => {
+                args.path(&mut out.path, p)?;
+                continue;
+            }
+            Arg::Flag(f) => f,
+        };
+        match flag {
+            "--json" => out.json = true,
+            "--allow-debug" => out.allow_debug = true,
+            "--state" if run => out.state = true,
+            "--target" => out.target = Some(target(args.value(flag)?)?),
+            "--logic-ticks" => out.logic_ticks = Some(logic_ticks(args.value(flag)?)?),
+            "--keys" => out.keys.push(args.value(flag)?.to_owned()),
+            "--keys-file" => out.keys_file = Some(args.value(flag)?.to_owned()),
+            "--scene" => out.scene = Some(args.value(flag)?.to_owned()),
+            "--rand-seed" => out.rand_seed = Some(rand_seed(args.value(flag)?)?),
+            "--step-budget" => out.step_budget = Some(step_budget(args.value(flag)?)?),
+            "--wall-guard" => out.wall_guard = Some(wall_guard(args.value(flag)?)?),
+            "--trace" if run => out.trace = Some(args.value(flag)?.to_owned()),
+            _ if verb.flags_not_built().contains(&flag) => return Err(args.not_built(flag)),
+            _ => return Err(args.unknown(flag)),
+        }
+    }
+    if verb == Verb::Trace && out.logic_ticks.is_none() {
+        return Err(UsageError::NeedsLogicTicks {
+            path: out.path.unwrap_or_else(|| ".".into()),
+        });
+    }
+    Ok(out)
+}
+
+/// `ldh test …`.
+pub fn test(rest: &[String]) -> Result<TestArgs, UsageError> {
+    let mut out = TestArgs::default();
+    let mut args = Args::new(Verb::Test, rest);
+    while let Some(arg) = args.next() {
+        let flag = match arg {
+            Arg::Path(p) => {
+                args.path(&mut out.path, p)?;
+                continue;
+            }
+            Arg::Flag(f) => f,
+        };
+        match flag {
+            "--json" => out.json = true,
+            "--target" => out.target = Some(target(args.value(flag)?)?),
+            "--only" => out.only = Some(args.value(flag)?.to_owned()),
+            "--step-budget" => out.step_budget = Some(step_budget(args.value(flag)?)?),
+            "--wall-guard" => out.wall_guard = Some(wall_guard(args.value(flag)?)?),
+            "--on" => match args.value(flag)? {
+                "interp" => {}
+                on @ ("rom" | "both") => return Err(args.not_built(&format!("--on {on}"))),
+                other => {
+                    return Err(bad(
+                        "--on",
+                        format!("--on takes interp, rom or both, not `{other}`"),
+                    ));
+                }
+            },
+            _ if Verb::Test.flags_not_built().contains(&flag) => {
+                return Err(args.not_built(flag));
+            }
+            _ => return Err(args.unknown(flag)),
+        }
+    }
+    Ok(out)
+}

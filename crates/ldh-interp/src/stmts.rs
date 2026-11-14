@@ -68,6 +68,12 @@ pub fn stmt_label(s: &Stmt) -> &'static str {
     }
 }
 
+/// The error for a test's own statement met outside a `test` body, which
+/// only the test runner carries out.
+pub(crate) fn test_outside_a_test(at: &str) -> Fault {
+    Unsupported::new("a test statement outside a test", at).into()
+}
+
 /// The error for a statement the interpreter does not run yet.
 pub(crate) fn not_yet(at: &str) -> Fault {
     Unsupported::new("a statement the interpreter does not run yet", at).into()

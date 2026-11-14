@@ -102,7 +102,9 @@ fn repeat_step<'a>(frames: &mut Vec<Frame<'a>>, env: &Env) -> Flow<'a> {
     }
 }
 
-/// The steps (statements, loop heads and block ends) one tick may run, all
+/// The default of the steps (statements, loop heads and block ends) one
+/// tick may run (`RunOptions::step_budget`, `--step-budget`; rulings ▸
+/// Seventy-third round 9), all
 /// trails and `emit` entries together: a runaway guard only, so that an
 /// `emit` cycle or a loop the checker should have refused stops with
 /// `Limit::StepBudget` instead of running for minutes (review rv22 M12).
@@ -150,7 +152,7 @@ impl<'w, 'a> Exec<'w, 'a> {
     ) -> R<Outcome<'a>> {
         loop {
             self.world.steps += 1;
-            if self.world.steps > STEPS_PER_TICK {
+            if self.world.steps > self.world.step_budget {
                 return Err(self.over_budget(frames));
             }
             if frames.is_empty() {

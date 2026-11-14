@@ -34,24 +34,34 @@ mod error;
 mod eval;
 mod exec;
 mod forms;
+mod harness;
 mod lifecycle;
 mod matching;
 mod memory;
 mod model;
 mod place;
 mod race;
+mod report;
 mod scheduler;
+mod session;
 mod stmts;
 mod task;
+mod test_run;
 mod trace;
 mod trail;
 mod value;
 
 pub use error::{DebugCheck, Limit, OPTIONAL_CHAIN, OverflowOp, REFUSED, RunError, Unsupported};
+pub use exec::STEPS_PER_TICK;
+pub use session::{Control, Keys, RunEnd, RunOptions, drive, key_changes};
+pub use test_run::{
+    Located, TestFailure, TestOptions, TestOutcome, TestReport, TestRun, TestsError, run_tests,
+};
 pub use value::MISTYPED;
 
 use ldh_check::Checked;
 use ldh_ir::{Button, Input, Poke, TraceRecord};
+
 use ldh_tables::RandStream;
 
 use crate::exec::Exec;
@@ -70,12 +80,32 @@ impl<'a> Interp<'a> {
     /// scene about to run its first tick (04 ▸ Semantics the draft didn't
     /// cover).
     pub fn new(checked: &'a Checked<'a>) -> Result<Self, RunError> {
+        Interp::start(checked, &RunOptions::default())
+    }
+
+    /// The program at power-on as `options` start it: in its scene, with
+    /// its seed and under its step budget.
+    pub fn start(checked: &'a Checked<'a>, options: &RunOptions) -> Result<Self, RunError> {
         let typed = checked
             .typed
             .as_ref()
             .ok_or_else(|| Unsupported::new(REFUSED, ""))?;
         let model = Model::new(&checked.program, typed)?;
-        let mut rng = vec![RandStream::DEFAULT];
+        let start = match &options.scene {
+            None => model.start,
+            Some(name) => model
+                .scenes
+                .iter()
+                .position(|s| s.name == name.as_str())
+                .ok_or_else(|| RunError::UnknownScene {
+                    given: name.clone(),
+                    scenes: scene_names(&model),
+                })?,
+        };
+        let default = options.rand_seed.map_or(RandStream::DEFAULT, |s| {
+            RandStream::new(s.get()).expect("a nonzero seed")
+        });
+        let mut rng = vec![default];
         for r in &model.rngs {
             let s = RandStream::new(r.seed)
                 .map_err(|_| Unsupported::new("an rng seeded 0 (D-RNG-SEED-ZERO)", r.name))?;
@@ -83,8 +113,8 @@ impl<'a> Interp<'a> {
         }
         let mut world = World {
             vars: Vec::new(),
-            scene_index: model.start,
-            scene: lifecycle::start_state(&model.scenes[model.start], Vec::new()),
+            scene_index: start,
+            scene: lifecycle::start_state(&model.scenes[start], Vec::new()),
             groups: lifecycle::empty_groups(&model),
             spawn_order: Vec::new(),
             ticks: 0,
@@ -96,6 +126,7 @@ impl<'a> Interp<'a> {
             emit_depth: 0,
             depth: 0,
             steps: 0,
+            step_budget: options.step_budget,
             consts: Default::default(),
         };
         for v in &model.vars {
@@ -118,7 +149,7 @@ impl<'a> Interp<'a> {
             };
             world.vars.push(value);
         }
-        lifecycle::start_scene(&model, &mut world, model.start).map_err(|f| f.at_tick(0))?;
+        lifecycle::start_scene(&model, &mut world, start).map_err(|f| f.at_tick(0))?;
         Ok(Interp { model, world })
     }
 
@@ -145,25 +176,31 @@ impl<'a> Interp<'a> {
     pub fn poke(&mut self, p: &Poke) -> Result<(), RunError> {
         trace::poke(&self.model, &mut self.world, p)
     }
+
+    /// The ticks run so far: the next tick's number.
+    pub fn ticks(&self) -> u32 {
+        self.world.ticks
+    }
+
+    /// The scene running now.
+    pub fn scene(&self) -> &str {
+        self.model.scenes[self.world.scene_index].name
+    }
+}
+
+/// The program's scenes by name, in the typed AST's order.
+fn scene_names(model: &Model<'_>) -> Vec<String> {
+    model.scenes.iter().map(|s| s.name.to_owned()).collect()
 }
 
 /// Runs `program` for `input.ticks` ticks with its keys and pokes, and gives
 /// the record after each tick.
 pub fn trace(checked: &Checked<'_>, input: &Input) -> Result<Vec<TraceRecord>, RunError> {
     let mut interp = Interp::new(checked)?;
-    let mut held: Vec<Button> = Vec::new();
     let mut out = Vec::with_capacity(input.ticks as usize);
-    for tick in 0..input.ticks {
-        if let Some(k) = input.keys.iter().rev().find(|k| k.tick <= tick) {
-            held.clone_from(&k.held);
-        }
-        for g in input.pokes.iter().filter(|g| g.tick == tick) {
-            for p in &g.pokes {
-                interp.poke(p)?;
-            }
-        }
-        interp.tick(&held)?;
-        out.push(interp.record());
-    }
+    drive(&mut interp, input, &mut |i| {
+        out.push(i.record());
+        Control::Go
+    })?;
     Ok(out)
 }

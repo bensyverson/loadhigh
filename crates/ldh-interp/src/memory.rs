@@ -151,6 +151,8 @@ pub struct World<'a> {
     pub depth: u32,
     /// The steps this tick has run (exec.rs ▸ STEPS_PER_TICK).
     pub steps: u32,
+    /// The steps a tick may run before it stops with `Limit::StepBudget`.
+    pub step_budget: u32,
     /// The top-level constants read so far (consts.rs).
     pub consts: HashMap<ldh_ir::ast::GlobalId, Constant>,
 }

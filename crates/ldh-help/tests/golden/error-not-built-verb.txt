@@ -1,2 +1,2 @@
-ldh: not_built: ldh run is not built yet, so neither is its page
-remedy: built verbs: help, check; `ldh help` lists the topics; `ldh help recipes` the recipes
+ldh: not_built: ldh build is not built yet, so neither is its page
+remedy: built verbs: help, check, run, test, trace; `ldh help` lists the topics; `ldh help recipes` the recipes

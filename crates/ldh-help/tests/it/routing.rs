@@ -120,7 +120,7 @@ fn every_help_error_is_one_coded_line_and_a_remedy() {
         &["D-NOPE"][..],
         &["std"][..],
         &["schema", "ir"][..],
-        &["run"][..],
+        &["build"][..],
         &["types", "more"][..],
     ] {
         let e = error(words);
@@ -137,7 +137,7 @@ fn every_help_error_is_one_coded_line_and_a_remedy() {
         assert!(text.ends_with('\n'));
         assert_eq!(code.exit(), ExitCode::Usage, "{words:?}");
     }
-    assert_eq!(error(&["run"]).code(), ErrorCode::NotBuilt);
+    assert_eq!(error(&["build"]).code(), ErrorCode::NotBuilt);
     assert_eq!(error(&["std"]).code(), ErrorCode::NotBuilt);
     assert_eq!(error(&["trap"]).code(), ErrorCode::BadRequest);
 }
@@ -181,7 +181,7 @@ fn error_codes_are_snake_case_and_bad_request_is_gbclis() {
 fn a_recipe_whose_command_is_not_built_says_so() {
     let text = page(&["recipes", "countdown"]).text();
     assert!(
-        text.contains("(ldh run is not built yet; ldh check checks the code for now)"),
+        text.contains("(ldh run --shot is not built yet; ldh run runs without it)"),
         "{text}"
     );
 }
@@ -214,12 +214,12 @@ fn std_schema_and_verb_pages_are_not_built_yet() {
         (&["std"][..], Layer::Std),
         (&["std", "math"][..], Layer::Std),
         (&["schema", "ir"][..], Layer::Schema),
-        (&["run"][..], Layer::Verb { verb: "run" }),
+        (&["build"][..], Layer::Verb { verb: "build" }),
     ] {
         assert_eq!(error(words), HelpError::NotBuilt { layer }, "{words:?}");
     }
     assert_eq!(error(&["std"]).text(), golden("error-not-built-std.txt"));
-    assert_eq!(error(&["run"]).text(), golden("error-not-built-verb.txt"));
+    assert_eq!(error(&["build"]).text(), golden("error-not-built-verb.txt"));
 }
 
 #[test]
@@ -257,7 +257,7 @@ fn json_tags_each_page_and_error_by_kind() {
     let v = serde_json::to_value(error(&["trap"])).unwrap();
     assert_eq!(v["kind"], "unknown-topic");
     assert_eq!(v["near"][0], "traps");
-    let v = serde_json::to_value(error(&["run"])).unwrap();
+    let v = serde_json::to_value(error(&["build"])).unwrap();
     assert_eq!(v["layer"]["layer"], "verb");
 }
 
@@ -365,6 +365,22 @@ fn a_built_verb_has_a_page_with_usage_flags_exits_and_an_example() {
     assert_eq!(v["verb"], "check");
     assert_eq!(v["class"], "read");
     assert_eq!(v["flags"][0]["name"], "--target T");
+}
+
+#[test]
+fn run_trace_and_test_have_pages_with_one_worked_example() {
+    assert_eq!(page(&["run"]).text(), golden("verb-run.txt"));
+    assert_eq!(page(&["trace"]).text(), golden("verb-trace.txt"));
+    assert_eq!(page(&["test"]).text(), golden("verb-test.txt"));
+    for (verb, class) in [("run", "act"), ("trace", "act"), ("test", "act")] {
+        let v = serde_json::to_value(page(&[verb])).unwrap();
+        assert_eq!(
+            (v["verb"].as_str(), v["class"].as_str()),
+            (Some(verb), Some(class))
+        );
+        let example = v["example"]["command"].as_str().unwrap();
+        assert!(example.starts_with(&format!("ldh {verb} ")), "{example}");
+    }
 }
 
 #[test]

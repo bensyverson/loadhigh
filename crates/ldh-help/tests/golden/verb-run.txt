@@ -1,0 +1,48 @@
+ldh run: run a game on the interpreter and say where it got to
+
+USAGE
+  ldh run [PATH] [--logic-ticks N] [--keys TOKENS] [--keys-file FILE] [--scene S] [--rand-seed N] [--trace FILE] [--state] [--allow-debug] [--step-budget N] [--wall-guard SECONDS] [--target T] [--json] [--]
+
+PATH is a game directory (default .) or a .ldh file. The game is checked
+first, and one with an error does not run. It starts at power-on in its
+start scene, or in --scene S, and runs N logic ticks (default 600).
+--keys holds buttons: START@30 presses Start from logic tick 30 and
+-START@31 lets it go from tick 31. Ticks count from 0, and each @N is a
+logic tick, not a frame; otherwise the tokens are gbcli's. It prints the
+ticks it ran and the scene it ended in. A debug check (an overflow, an
+index out of bounds, a checked as that does not fit, a while past its
+max) stops the run in its tick and prints a line saying which. --state
+prints the compared state at the end, one row per field, as raw values
+(px and fx in 256ths, a bool 0 or 1) under the names a trace uses.
+
+CLASS
+  act: runs the game in memory; changes no file but --trace's
+
+FLAGS
+  --logic-ticks N       how many logic ticks to run (default 600)
+  --keys TOKENS         hold buttons: 'START@30 -START@31', each @N a logic tick from 0
+  --keys-file FILE      more key tokens from a file, after --keys; # starts a comment
+  --scene S             start in scene S instead of the game's start scene
+  --rand-seed N         the default random stream's state at power-on, 1 to 65535
+  --trace FILE          also write the trace there, one JSON record per tick
+  --state               print the compared state at the end, one row per field
+  --allow-debug         exit 0 even if a debug check stopped the run
+  --step-budget N       the steps one tick may run before it stops (default 4194304)
+  --wall-guard SECONDS  stop after this much host time, 1 to 3600 (default 60)
+  --target T            the machine to run for (default: the game's target:); this ldh builds dmg
+  --json                print {ok, result: {target, logic_ticks, ran, scene, stopped, trace, state, unapplied_keys}, warnings} as one line
+
+EXIT
+  0  every tick ran, or a debug check stopped it and --allow-debug was given
+  1  a debug check stopped the run
+  2  an unknown flag; a bad value (--rand-seed 0, a key token, a scene the game
+     does not declare); or --shot or --sav, which are not built yet
+  3  budget_exhausted: a tick ran past --step-budget (reproducible); wall_guard:
+     the run took longer than --wall-guard (not reproducible)
+  4  PATH or --keys-file is missing or unreadable, PATH holds no .ldh file, or
+     the game has errors (check_failed; ldh check lists them)
+  5  the game uses a construct the interpreter does not run yet
+
+EXAMPLE
+  ldh run pong --logic-ticks 120 --keys 'START@30 -START@31' --state
+    presses Start at tick 30, runs 120 ticks, and prints where every field ended

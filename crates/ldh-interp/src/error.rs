@@ -153,6 +153,11 @@ pub enum RunError {
     Unsupported(Unsupported),
     /// A poke names no field the program has.
     BadPoke(String),
+    /// The run was asked to start in a scene the program does not declare.
+    UnknownScene {
+        given: String,
+        scenes: Vec<String>,
+    },
 }
 
 impl From<Unsupported> for RunError {

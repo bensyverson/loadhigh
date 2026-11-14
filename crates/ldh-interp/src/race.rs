@@ -266,6 +266,9 @@ impl<'a> Exec<'_, 'a> {
                 .map_err(Fault::outside_trail)?
                 .truth(self.text(&c.origin))?,
             Some(Wait::Issue) => w.suspension.is_none(),
+            Some(Wait::Harness(st)) => {
+                return Err(crate::stmts::test_outside_a_test(self.text(&st.origin)));
+            }
         })
     }
 }

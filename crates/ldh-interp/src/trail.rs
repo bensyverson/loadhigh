@@ -55,6 +55,10 @@ pub enum Wait<'a> {
     /// force: frozen from that statement, it issues at its first turn
     /// after that suspension ends (04 ▸ 5; rulings ▸ Fourteenth round 3).
     Issue,
+    /// A test's own statement (07 ▸ `ldh test`), which the test runner
+    /// carries out between ticks (test_run.rs): only a `test` body reaches
+    /// one, so a trail that did would never be due.
+    Harness(&'a Stmt),
 }
 
 /// What a `for x in …` walks.

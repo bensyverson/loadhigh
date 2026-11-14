@@ -134,8 +134,8 @@ fn check_refuses_a_second_path_an_unknown_flag_a_bad_target_and_a_missing_value(
 #[test]
 fn an_unbuilt_verb_is_not_built_whatever_follows() {
     assert_eq!(
-        p(&["run", "g.ldh", "--logic-ticks", "9"]),
-        Ok(Command::NotBuilt(Verb::Run))
+        p(&["oracle", "g.ldh", "--logic-ticks", "9"]),
+        Ok(Command::NotBuilt(Verb::Oracle))
     );
     assert_eq!(p(&["new", "--help"]), Ok(Command::NotBuilt(Verb::New)));
 }

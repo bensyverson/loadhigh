@@ -84,6 +84,9 @@ impl<'w, 'a> Exec<'w, 'a> {
             Some(Wait::Release { button, since }) => w.released(button) && w.ticks > since,
             Some(Wait::Until(c)) => self.value(c, &mut t.env, 0)?.truth(self.text(&c.origin))?,
             Some(Wait::Issue) => w.suspension.is_none(),
+            Some(Wait::Harness(st)) => {
+                return Err(crate::stmts::test_outside_a_test(self.text(&st.origin)));
+            }
         })
     }
 

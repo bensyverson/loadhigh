@@ -35,6 +35,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 name = "ldh"
 version = "0.1.0"
 dependencies = [
+ "gbcli-protocol",
  "ldh-assets",
  "ldh-check",
  "ldh-diag",
@@ -131,6 +132,7 @@ dependencies = [
 name = "ldh-interp"
 version = "0.1.0"
 dependencies = [
+ "gbcli-protocol",
  "ldh-check",
  "ldh-diag",
  "ldh-ir",

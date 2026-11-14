@@ -1,0 +1,236 @@
+//! The pages of the verbs that run a game on the interpreter: `ldh run`,
+//! `ldh trace` and `ldh test` (07 ▸ Verbs, ▸ `ldh test`).
+
+use crate::exit_codes::ExitCode;
+use crate::verb::{Class, Flag, VerbPage, Worked, exit};
+
+const LOGIC_TICKS: Flag = Flag {
+    name: "--logic-ticks N",
+    help: "how many logic ticks to run",
+};
+const KEYS: Flag = Flag {
+    name: "--keys TOKENS",
+    help: "hold buttons: 'START@30 -START@31', each @N a logic tick from 0",
+};
+const KEYS_FILE: Flag = Flag {
+    name: "--keys-file FILE",
+    help: "more key tokens from a file, after --keys; # starts a comment",
+};
+const SCENE: Flag = Flag {
+    name: "--scene S",
+    help: "start in scene S instead of the game's start scene",
+};
+const RAND_SEED: Flag = Flag {
+    name: "--rand-seed N",
+    help: "the default random stream's state at power-on, 1 to 65535",
+};
+const ALLOW_DEBUG: Flag = Flag {
+    name: "--allow-debug",
+    help: "exit 0 even if a debug check stopped the run",
+};
+const STEP_BUDGET: Flag = Flag {
+    name: "--step-budget N",
+    help: "the steps one tick may run before it stops (default 4194304)",
+};
+const WALL_GUARD: Flag = Flag {
+    name: "--wall-guard SECONDS",
+    help: "stop after this much host time, 1 to 3600 (default 60)",
+};
+const TARGET: Flag = Flag {
+    name: "--target T",
+    help: "the machine to run for (default: the game's target:); this ldh builds dmg",
+};
+
+const BUDGETS: &str = "budget_exhausted: a tick ran past --step-budget (reproducible); \
+                       wall_guard: the run took longer than --wall-guard (not reproducible)";
+const UNREADABLE: &str = "PATH is missing or unreadable or holds no .ldh file, \
+                          or the game has errors (check_failed; ldh check lists them)";
+const UNSUPPORTED: &str = "the game uses a construct the interpreter does not run yet";
+
+pub(crate) fn run_page() -> VerbPage {
+    VerbPage {
+        verb: "run",
+        summary: "run a game on the interpreter and say where it got to",
+        usage: "ldh run [PATH] [--logic-ticks N] [--keys TOKENS] [--keys-file FILE] [--scene S] \
+                [--rand-seed N] [--trace FILE] [--state] [--allow-debug] [--step-budget N] \
+                [--wall-guard SECONDS] [--target T] [--json] [--]",
+        body: "\
+PATH is a game directory (default .) or a .ldh file. The game is checked
+first, and one with an error does not run. It starts at power-on in its
+start scene, or in --scene S, and runs N logic ticks (default 600).
+--keys holds buttons: START@30 presses Start from logic tick 30 and
+-START@31 lets it go from tick 31. Ticks count from 0, and each @N is a
+logic tick, not a frame; otherwise the tokens are gbcli's. It prints the
+ticks it ran and the scene it ended in. A debug check (an overflow, an
+index out of bounds, a checked as that does not fit, a while past its
+max) stops the run in its tick and prints a line saying which. --state
+prints the compared state at the end, one row per field, as raw values
+(px and fx in 256ths, a bool 0 or 1) under the names a trace uses.",
+        class: Class::Act,
+        needs: "runs the game in memory; changes no file but --trace's",
+        flags: vec![
+            Flag {
+                name: "--logic-ticks N",
+                help: "how many logic ticks to run (default 600)",
+            },
+            KEYS,
+            KEYS_FILE,
+            SCENE,
+            RAND_SEED,
+            Flag {
+                name: "--trace FILE",
+                help: "also write the trace there, one JSON record per tick",
+            },
+            Flag {
+                name: "--state",
+                help: "print the compared state at the end, one row per field",
+            },
+            ALLOW_DEBUG,
+            STEP_BUDGET,
+            WALL_GUARD,
+            TARGET,
+            Flag {
+                name: "--json",
+                help: "print {ok, result: {target, logic_ticks, ran, scene, stopped, trace, \
+                       state, unapplied_keys}, warnings} as one line",
+            },
+        ],
+        exits: vec![
+            exit(
+                ExitCode::Success,
+                "every tick ran, or a debug check stopped it and --allow-debug was given",
+            ),
+            exit(ExitCode::No, "a debug check stopped the run"),
+            exit(
+                ExitCode::Usage,
+                "an unknown flag; a bad value (--rand-seed 0, a key token, a scene the \
+                 game does not declare); or --shot or --sav, which are not built yet",
+            ),
+            exit(ExitCode::Conflict, BUDGETS),
+            exit(
+                ExitCode::Unreadable,
+                "PATH or --keys-file is missing or unreadable, PATH holds no .ldh file, \
+                 or the game has errors (check_failed; ldh check lists them)",
+            ),
+            exit(ExitCode::Environment, UNSUPPORTED),
+        ],
+        example: Worked {
+            command: "ldh run pong --logic-ticks 120 --keys 'START@30 -START@31' --state",
+            shows: "presses Start at tick 30, runs 120 ticks, and prints where every field ended",
+        },
+    }
+}
+
+pub(crate) fn trace_page() -> VerbPage {
+    VerbPage {
+        verb: "trace",
+        summary: "the interpreter's trace, one JSON record per logic tick",
+        usage: "ldh trace [PATH] --logic-ticks N [--keys TOKENS] [--keys-file FILE] [--scene S] \
+                [--rand-seed N] [--allow-debug] [--step-budget N] [--wall-guard SECONDS] \
+                [--target T] [--json] [--]",
+        body: "\
+Runs the game as ldh run does and prints one line of JSON per logic
+tick: record k is the state after tick k - 1, its fields sorted by name.
+Values are raw: px and fx in 256ths, a bool 0 or 1, an enum its index.
+The same input gives the same bytes, so a trace diffs against a saved
+one. A debug check ends the trace after the records before it, with the
+check on stderr. A key event at or past the last tick is never read; a
+warning on stderr names it.",
+        class: Class::Act,
+        needs: "runs the game in memory; changes no file",
+        flags: vec![
+            LOGIC_TICKS,
+            KEYS,
+            KEYS_FILE,
+            SCENE,
+            RAND_SEED,
+            ALLOW_DEBUG,
+            STEP_BUDGET,
+            WALL_GUARD,
+            TARGET,
+            Flag {
+                name: "--json",
+                help: "print {ok, result: {target, logic_ticks, records, stopped, \
+                       unapplied_keys}, warnings} as one line",
+            },
+        ],
+        exits: vec![
+            exit(
+                ExitCode::Success,
+                "every tick ran, or a debug check stopped it and --allow-debug was given",
+            ),
+            exit(ExitCode::No, "debug_check: a debug check stopped the trace"),
+            exit(
+                ExitCode::Usage,
+                "no --logic-ticks, an unknown flag, or a bad value (--rand-seed 0, a key \
+                 token, a scene the game does not declare)",
+            ),
+            exit(ExitCode::Conflict, BUDGETS),
+            exit(
+                ExitCode::Unreadable,
+                "PATH or --keys-file is missing or unreadable, PATH holds no .ldh file, \
+                 or the game has errors (check_failed; ldh check lists them)",
+            ),
+            exit(ExitCode::Environment, UNSUPPORTED),
+        ],
+        example: Worked {
+            command: "ldh trace pong --logic-ticks 600 --keys 'START@30 -START@31' > idle.jsonl",
+            shows: "saves 600 records, one per tick, to diff against a later run",
+        },
+    }
+}
+
+pub(crate) fn test_page() -> VerbPage {
+    VerbPage {
+        verb: "test",
+        summary: "run the game's test blocks on the interpreter",
+        usage: "ldh test [PATH] [--only ID] [--on interp] [--step-budget N] \
+                [--wall-guard SECONDS] [--target T] [--json] [--]",
+        body: "\
+Runs each test block from power-on, in its scene when it names one
+(test P3 \"...\" in Play), and prints one row per test: its name, pass,
+fail, rom-only or error, and its description. Under a failure come the
+statement and both sides' values; under rom-only, the statements only
+the ROM measures (expect lag, expect tear, screen), which the
+interpreter skips, so the test is not passed; under an error, what
+stopped it (a debug check, or a construct the interpreter does not run
+yet). The last line counts them. ldh help tests shows what a test can
+say. --on rom and --on both, which run the same inputs on the ROM, and
+--std are not built yet.",
+        class: Class::Act,
+        needs: "runs the game in memory; changes no file",
+        flags: vec![
+            Flag {
+                name: "--only ID",
+                help: "run only the test of that name",
+            },
+            Flag {
+                name: "--on interp",
+                help: "where to run the tests; interp is the only one built",
+            },
+            STEP_BUDGET,
+            WALL_GUARD,
+            TARGET,
+            Flag {
+                name: "--json",
+                help: "print {ok, result: {target, tests, pass, fail, rom_only, error}, \
+                       warnings} as one line",
+            },
+        ],
+        exits: vec![
+            exit(ExitCode::Success, "every test passed or is rom-only"),
+            exit(ExitCode::No, "a test failed, or an error stopped one"),
+            exit(
+                ExitCode::Usage,
+                "an unknown flag, an --only that names no test, or --on rom, --on both \
+                 or --std, which are not built yet",
+            ),
+            exit(ExitCode::Conflict, BUDGETS),
+            exit(ExitCode::Unreadable, UNREADABLE),
+        ],
+        example: Worked {
+            command: "ldh test pong --only P3",
+            shows: "runs test P3 alone; exit 1 if it fails, with both sides' values",
+        },
+    }
+}

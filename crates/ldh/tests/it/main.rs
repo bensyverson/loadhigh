@@ -1,5 +1,6 @@
 mod cli;
 mod cli_flags;
+mod cli_interp;
 mod fixtures;
 mod fuzz;
 mod review_probes;
