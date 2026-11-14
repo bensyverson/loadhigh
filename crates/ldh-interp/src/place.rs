@@ -173,10 +173,18 @@ impl<'a> Exec<'_, 'a> {
         if self.world.shape.lines {
             self.log_write(p, &value);
         }
+        // Only a part whose variant changes has tiles whose version
+        // changed (04 §7 ▸ Sprite parts; review rv90 F1).
+        let before = match p.root {
+            Root::Part(..) => Some(self.read(p, env, at)?),
+            _ => None,
+        };
         self.store(p, value, env, at)?;
         match p.root {
             Root::Camera => crate::view::clamp_camera(self.model, self.world, at)?,
-            Root::Part(a, part) => crate::parts::assigned(self.model, self.world, a, part),
+            Root::Part(a, part) if before.as_ref() != Some(&self.read(p, env, at)?) => {
+                crate::parts::assigned(self.model, self.world, a, part);
+            }
             _ => {}
         }
         Ok(())
