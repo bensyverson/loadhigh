@@ -8,7 +8,6 @@
 //! A top-level `let` is not followed. Any other index is the interpreter's
 //! check (03 ▸ Arrays).
 
-use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{Expr, IndexExpr, Name, TypeRef, TypeShape};
 
 use crate::check::Checker;
@@ -112,52 +111,6 @@ impl Symbols<'_> {
 }
 
 impl<'a> Checker<'a, '_> {
-    /// D-UNKNOWN-NAME for written type `t`, whose name `name` (at
-    /// `start..end`) is not declared. `squad.Index` where `squad` is a field
-    /// of the owner is named whole, with a remedy that says a typed index
-    /// is of a top-level array (review rv18 F8; whether a field array has
-    /// one is question 176, so it is not typed).
-    pub(crate) fn undeclared_type_head(
-        &mut self,
-        t: TypeRef<'a>,
-        name: &'a str,
-        start: usize,
-        end: usize,
-    ) {
-        let field_index = matches!(
-            t.shape(),
-            TypeShape::Named { path, .. }
-                if path.len() == 2 && path[0].text == name && path[1].text == "Index"
-        );
-        let Some(field) = self.owner_field(name).filter(|_| field_index) else {
-            self.report_undeclared(name, start, end);
-            return;
-        };
-        // An array field's index is a plain integer by its length (rulings
-        // ▸ Forty-eighth round 25).
-        let int = match field {
-            Ty::Array(_, Some(n)) => crate::array_types::index_int(n),
-            _ => crate::ty::IntTy::U8,
-        };
-        let (start, end) = t.syntax().range();
-        let written = t.syntax().text().trim_end_matches('?');
-        let d = Diagnostic::from_catalog_also(
-            Code::UnknownName,
-            self.parse.span(start, end),
-            &[("name", written)],
-        )
-        .expect("08's second wording for D-UNKNOWN-NAME")
-        .with_remedy(format!(
-            "a typed index is of a top-level array, and {name} is none: use {int}"
-        ));
-        let d = if self.label.is_empty() {
-            d
-        } else {
-            d.with_item(self.label.clone())
-        };
-        self.out.diags.push(d);
-    }
-
     /// Types `base[index]`, refusing a constant index outside an array of
     /// known length. Out of line, so the expression walk's frame stays
     /// small (expr.rs ▸ MAX_EXPR_DEPTH).

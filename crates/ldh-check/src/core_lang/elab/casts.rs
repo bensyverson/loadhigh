@@ -239,7 +239,10 @@ impl<'a> Elab<'a, '_> {
             Ok(crate::ty::Ty::Unknown) => self.syms_here().typed_index(t),
             Ok(ty) => Some(ty),
             Err(TypeError::Unknown { name, start, end }) => {
-                return Err(self.unknown_type(name, span_at(at, start, end)));
+                let (fields, locals) = self.body_names();
+                let locals: Vec<&str> = locals.iter().map(String::as_str).collect();
+                let head = (name, span_at(at, start, end));
+                return Err(self.undeclared_type(t, head, at, &fields, &locals));
             }
             Err(TypeError::OptionalValue { text, start, end }) => {
                 let d = self.catalog(

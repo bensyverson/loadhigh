@@ -47,6 +47,7 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                 file,
                 own,
                 item,
+                labels: crate::tile_handles::Labels::of(&item),
                 guarded: Vec::new(),
                 spawned: Vec::new(),
                 depth: 0,
@@ -65,6 +66,8 @@ struct Pass<'a, 'p> {
     /// The actor kind whose own body this is.
     own: Option<&'a str>,
     item: Item<'a>,
+    /// The item's labels, found once (review rv86a F3).
+    labels: crate::tile_handles::Labels,
     /// Single kinds whose `alive` a test that holds here tested.
     guarded: Vec<&'a str>,
     /// Kinds a `spawn` earlier in this item spawned.
@@ -278,12 +281,14 @@ impl<'a> Pass<'a, '_> {
                     self.field_chain(n);
                     return self.chain_parts(n);
                 }
-                Expr::Spawn(s) => self.spawned(s.kind_name()),
+                // The kind lives once spawned: its arguments are read
+                // before (review rv86a F1).
+                Expr::Spawn(s) => return self.spawn(n, s.kind_name()),
                 _ => {}
             }
         }
         match Stmt::cast(n) {
-            Some(Stmt::Spawn(s)) => self.spawned(s.kind_name()),
+            Some(Stmt::Spawn(s)) => return self.spawn(n, s.kind_name()),
             Some(Stmt::Assign(a)) => {
                 for c in n.children() {
                     match a.place() {
@@ -386,6 +391,17 @@ impl<'a> Pass<'a, '_> {
         }
     }
 
+    /// Spawn `n` of `kind`: its arguments and `else` read before the kind
+    /// lives (review rv86a F1). Out of line, off `visit`'s frame, which
+    /// every nesting level holds.
+    #[inline(never)]
+    fn spawn(&mut self, n: Node<'a>, kind: Option<ldh_syntax::ast::Name<'a>>) {
+        for c in n.children() {
+            self.visit(c);
+        }
+        self.spawned(kind);
+    }
+
     fn spawned(&mut self, kind: Option<ldh_syntax::ast::Name<'a>>) {
         if let Some(k) = kind
             && self.program.symbols.def(k.text) == Some(Def::Kind)
@@ -443,7 +459,7 @@ impl<'a> Pass<'a, '_> {
             return;
         }
         let (start, end) = at.range();
-        let label = crate::tile_handles::label(&self.item, start);
+        let label = self.labels.at(start);
         let owner = label.split(',').next().unwrap_or("").to_owned();
         let d = Diagnostic::from_catalog(
             Code::SingleKindUnguarded,

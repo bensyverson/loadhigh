@@ -53,7 +53,11 @@ pub(crate) fn check(program: &crate::program::CheckedProgram<'_>) -> CallFacts {
             let mut stack = vec![Node::new(item.syntax(), item.source_text())];
             while let Some(n) = stack.pop() {
                 calls.at(n, &mut out);
+                // In source order, so the first voice call is met first
+                // and no later one builds a diagnostic (review rv86a F3).
+                let from = stack.len();
                 stack.extend(n.children());
+                stack[from..].reverse();
             }
         }
     }

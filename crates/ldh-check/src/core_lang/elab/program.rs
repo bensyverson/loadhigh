@@ -149,10 +149,14 @@ impl<'a> Elab<'a, '_> {
         prog: &mut Program,
     ) -> Result<(), Reported> {
         self.enter_item(file, item);
-        // A callable's body is typed around a written type that failed, an
-        // Error type (review rv70 F1); any other item stops at it.
+        // A callable's or an owner's body is typed around a written type
+        // that failed, an Error type (review rv70 F1; the walk typed an
+        // owner's body so too); any other item stops at it.
         let declared = self.declared_types(item);
-        if !matches!(item.body, ItemBody::Callable { .. }) {
+        if !matches!(
+            item.body,
+            ItemBody::Callable { .. } | ItemBody::Owner { .. }
+        ) {
             declared?;
         }
         let name = item.name.map_or("", |n| n.text);

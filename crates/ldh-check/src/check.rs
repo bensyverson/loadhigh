@@ -250,10 +250,9 @@ impl<'a, 's> Checker<'a, 's> {
             // `foes.Index`, which symbols.rs leaves Unknown (typed_index.rs).
             Ok(Ty::Unknown) => self.syms.typed_index(t).unwrap_or(Ty::Unknown),
             Ok(ty) => ty,
-            Err(TypeError::Unknown { name, start, end }) => {
-                self.undeclared_type_head(t, name, start, end);
-                Ty::Unknown
-            }
+            // D-UNKNOWN-NAME is the elaborator's (decl_types.rs ▸
+            // undeclared_type).
+            Err(TypeError::Unknown { .. }) => Ty::Unknown,
             // D-OPTIONAL-VALUE is the elaborator's (owners.rs ▸
             // elaborator_only).
             Err(TypeError::OptionalValue { .. }) => Ty::Unknown,

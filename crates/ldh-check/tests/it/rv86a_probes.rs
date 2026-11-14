@@ -35,7 +35,6 @@ const BALL: &str = "actor Ball 8x8 {\n  vx: u8 = 0\n  wait 1\n}\n";
 /// (it typed the arguments before recording the spawn); single_kind.rs
 /// records the spawn first and accepts the program.
 #[test]
-#[ignore = "rv86a: a spawn's own arguments read its single kind before it is spawned, now accepted"]
 fn rv86a_a_spawns_own_arguments_read_the_kind_before_it_lives() {
     for body in [
         "proc p() {\n  spawn Ball(vx: Ball.vx)\n}\n",
@@ -57,7 +56,6 @@ fn rv86a_a_spawns_own_arguments_read_the_kind_before_it_lives() {
 /// unchained fields, so the report is now the elaborator's own, which
 /// owners.rs ▸ merge drops beside any error of the walk.
 #[test]
-#[ignore = "rv86a: a pool's first passed or stored loses D-OPTIONAL-UNCHECKED beside another error"]
 fn rv86a_a_pools_first_passed_or_stored_is_refused_beside_another_error() {
     let head = "actor K 8x8 {\n  hp: u8 = 0\n}\npool ks: K[2]\nproc hurt(b: K) {\n  b.hp = 1\n}\n";
     for body in [
@@ -125,8 +123,8 @@ fn grows_at_most(small: &str, large: &str, factor: f64) {
 /// (tile_handles.rs ▸ label scans the item's children for a handler), so
 /// n reports in one scene's script cost n × n; the walk kept its label.
 #[test]
-#[ignore = "rv86a: many unguarded uses in one scene are quadratic (label per report)"]
-fn rv86a_many_unguarded_uses_in_one_scene_are_linear() {
+#[ignore = "pre-release: measures time"]
+fn prerelease_rv86a_many_unguarded_uses_in_one_scene_are_linear() {
     let mk = |n: usize| {
         let body: String = (0..n).map(|_| "  Ball.vx = 1\n").collect();
         format!("{BALL}scene S {{\n{body}  wait 1\n}}\n")
@@ -138,8 +136,8 @@ fn rv86a_many_unguarded_uses_in_one_scene_are_linear() {
 /// voice call precedes the one kept so far and builds its diagnostic and
 /// label anew: n voice calls in one scene cost n × n.
 #[test]
-#[ignore = "rv86a: many voice calls in one scene are quadratic (diagnostic and label per call)"]
-fn rv86a_many_voice_calls_in_one_scene_are_linear() {
+#[ignore = "pre-release: measures time"]
+fn prerelease_rv86a_many_voice_calls_in_one_scene_are_linear() {
     let mk = |n: usize| {
         let body: String = (0..n).map(|_| "  sound.stop(.noise)\n").collect();
         format!("use std.sound\nscene S {{\n{body}  wait 1\n}}\n")

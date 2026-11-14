@@ -207,7 +207,16 @@ impl<'a> Elab<'a, '_> {
             Through::Local(_) => res,
             _ => None,
         };
-        self.unchecked_at(through, at, res, r, Use::Pass(at.span.start as usize))
+        let before = self.out.diags.len();
+        let why = self.unchecked_at(through, at, res, r, Use::Pass(at.span.start as usize));
+        if !named {
+            // No flow walk judges it (it reads only what note_passed
+            // records), so this is its one report: kept beside any other
+            // error (review rv86a F2).
+            let new = self.out.diags[before..].to_vec();
+            self.out.kept.extend(new);
+        }
+        why
     }
 
     /// What an access through `base` reaches through, and where a report

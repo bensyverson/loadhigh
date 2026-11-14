@@ -58,15 +58,95 @@ impl<'a> Elab<'a, '_> {
     /// the `use` that would declare it as remedy and fix where one would
     /// (nearest.rs ▸ missing_use_fix, as today's checker gives it).
     pub(super) fn unknown_type(&mut self, name: &str, at: Origin) -> Reported {
-        let d = self.catalog_also(Code::UnknownName, at, &[("name", name)]);
-        let d = match self.syms_here().missing_use(name) {
-            Some(line) => {
-                let parse = &self.files[at.file.0 as usize];
-                crate::nearest::missing_use_fix(d, parse, &line)
-            }
-            None => d,
+        self.unknown_type_near(name, at, &[])
+    }
+
+    /// [`Self::unknown_type`], naming the declared names and `locals`
+    /// nearest in spelling, as a value's name does (resolve/mod.rs ▸
+    /// unknown_diagnostic).
+    fn unknown_type_near(&mut self, name: &str, at: Origin, locals: &[&str]) -> Reported {
+        let syms = self.syms_here();
+        let names = syms.defs.keys().copied().chain(locals.iter().copied());
+        let nearest = crate::nearest::closest(name, names).join(", ");
+        let parse = &self.files[at.file.0 as usize];
+        let range = (at.span.start as usize, at.span.end as usize);
+        let d = crate::nearest::unknown_name(syms, parse, name, &nearest, range);
+        // Moved from the walk (typed_index.rs ▸ undeclared_type_head): kept
+        // beside any other error.
+        self.report_moved(vec![d]);
+        Reported::issued()
+    }
+
+    /// D-UNKNOWN-NAME where written type `t`, at `at`, has `name` at
+    /// `head` for its head, which names nothing: `f.Index` with `f` a field
+    /// of `fields` says a typed index is of a top-level array, over the
+    /// whole type (rulings ▸ Forty-eighth round 25); any other names the
+    /// nearest of the declared names and `locals`.
+    pub(super) fn undeclared_type(
+        &mut self,
+        t: TypeRef<'a>,
+        (name, head): (&str, Origin),
+        at: Origin,
+        fields: &[crate::symbols::FieldSig<'_>],
+        locals: &[&str],
+    ) -> Reported {
+        use ldh_syntax::ast::TypeShape;
+        let index = matches!(
+            t.shape(),
+            TypeShape::Named { path, .. }
+                if path.len() == 2 && path[0].text == name && path[1].text == "Index"
+        );
+        let Some(field) = fields.iter().find(|f| f.name == name).filter(|_| index) else {
+            return self.unknown_type_near(name, head, locals);
         };
-        self.report(d)
+        // An array field's index is a plain integer by its length.
+        let int = match &field.ty {
+            crate::ty::Ty::Array(_, Some(n)) => crate::array_types::index_int(*n),
+            _ => crate::ty::IntTy::U8,
+        };
+        let (start, end) = t.syntax().range();
+        let whole = super::casts::span_at(at, start, end);
+        let written = t.syntax().text().trim_end_matches('?');
+        let d = self
+            .catalog_also(Code::UnknownName, whole, &[("name", written)])
+            .with_remedy(format!(
+                "a typed index is of a top-level array, and {name} is none: use {int}"
+            ));
+        self.report_moved(vec![d]);
+        Reported::issued()
+    }
+
+    /// The fields of the actor or scene the frame's body belongs to, and
+    /// the names of its parameters and of the locals bound so far: what
+    /// the walk's scope held at a local's written type.
+    pub(super) fn body_names(&self) -> (Vec<crate::symbols::FieldSig<'a>>, Vec<String>) {
+        use ldh_ir::ast::Owner;
+        let syms = self.decls.syms;
+        let fields = match self.frame.owner {
+            Some(Owner::Kind(k)) => syms
+                .kinds
+                .get(self.decls.kinds.name(k.0))
+                .map(|k| &k.fields),
+            Some(Owner::Scene(s)) => syms.scenes.get(self.decls.scenes.name(s.0)),
+            None => None,
+        };
+        let params = self.frame.param_names.iter().map(|(n, _)| n.clone());
+        let locals = self.frame.decl_locals.iter().flatten();
+        let names = params.chain(locals.filter_map(|l| l.name.clone()));
+        (fields.cloned().unwrap_or_default(), names.collect())
+    }
+
+    /// The fields of `item`, an actor or a scene, which its fields' written
+    /// types may name as `f.Index`.
+    fn item_fields(&self, item: &Item<'a>) -> Vec<crate::symbols::FieldSig<'a>> {
+        let syms = self.decls.syms;
+        let name = item.name.map_or("", |n| n.text);
+        let fields = match item.kind {
+            ItemKind::Actor => syms.kinds.get(name).map(|k| &k.fields),
+            ItemKind::Scene => syms.scenes.get(name),
+            _ => None,
+        };
+        fields.cloned().unwrap_or_default()
     }
 
     /// D-UNKNOWN-NAME for each type `item`'s declaration writes (a
@@ -116,9 +196,10 @@ impl<'a> Elab<'a, '_> {
         }
         let name = item.name.map_or("", |n| n.text);
         self.label = format!("{word} {name}");
+        let fields = self.item_fields(item);
         let mut failed = None;
         for (t, at) in written {
-            failed = self.declared_type(t, at).err().or(failed);
+            failed = self.declared_type(t, at, &fields).err().or(failed);
         }
         if failed.is_some() {
             self.refused_decls_at
@@ -130,7 +211,12 @@ impl<'a> Elab<'a, '_> {
     /// D-UNKNOWN-NAME or D-OPTIONAL-VALUE where written type `t`, of the
     /// file `at` is in, does not resolve there (casts.rs ▸ written_type's
     /// words).
-    fn declared_type(&mut self, t: TypeRef<'a>, at: Origin) -> Result<(), Reported> {
+    fn declared_type(
+        &mut self,
+        t: TypeRef<'a>,
+        at: Origin,
+        fields: &[crate::symbols::FieldSig<'_>],
+    ) -> Result<(), Reported> {
         if let Some(why) = self.ambiguous_type(t, at) {
             return Err(why);
         }
@@ -144,7 +230,8 @@ impl<'a> Elab<'a, '_> {
                 Ok(())
             }
             Err(TypeError::Unknown { name, start, end }) => {
-                Err(self.unknown_type(name, super::casts::span_at(at, start, end)))
+                let head = (name, super::casts::span_at(at, start, end));
+                Err(self.undeclared_type(t, head, at, fields, &[]))
             }
             Err(TypeError::OptionalValue { text, start, end }) => {
                 let at = super::casts::span_at(at, start, end);

@@ -1,16 +1,16 @@
 diff --git a/crates/ldh-check/src/lib.rs b/crates/ldh-check/src/lib.rs
-index 04d485ee..80f2534a 100644
+index 788ecedd..f765c5d2 100644
 --- a/crates/ldh-check/src/lib.rs
 +++ b/crates/ldh-check/src/lib.rs
-@@ -224,6 +224,7 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
-     };
+@@ -230,6 +230,7 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
+     program.exclusive_calls = calls.refused;
      let (effects, effect_diags) = effects::analyze(&program);
      program.effects = effects;
 +    let walk_n = out.diags.len();
      let mut diagnostics = out.diags;
+     diagnostics.extend(calls.diags);
      diagnostics.extend(effect_diags);
-     diagnostics.extend(top_level_checks(&program));
-@@ -239,9 +240,43 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
+@@ -249,9 +250,44 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
      for m in used {
          diagnostics.extend(m.diagnostics.iter().cloned());
      }
@@ -29,7 +29,8 @@ index 04d485ee..80f2534a 100644
 +    let today = core_lang::Today { old_clean: !rest.iter().any(error), effects: &program.effects };
 +    let e = core_lang::elaborate(program.files, &program.symbols, today);
 +    let mut kept = e.kept.clone();
-+    kept.extend(e.diags.iter().chain(&e.earlier).filter(|d| kept_code(d)).cloned());
++    let force: Vec<String> = std::env::var("LDH_FORCE").unwrap_or_default().split(',').map(str::to_owned).collect();
++    kept.extend(e.diags.iter().chain(&e.earlier).filter(|d| force.iter().any(|k| *k == format!("{:?}", d.code))).cloned());
 +    let mut without = owners::merge(rest, e.diags, e.earlier, e.sole, kept);
 +    for v in [&mut with, &mut without] {
 +        v.sort_by(|a, b| (&a.primary.file, a.primary.start).cmp(&(&b.primary.file, b.primary.start)));

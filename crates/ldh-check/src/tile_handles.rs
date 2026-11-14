@@ -115,19 +115,44 @@ fn uses<'a>(program: &CheckedProgram<'a>) -> Vec<Use<'a>> {
 /// The item label diagnostics carry: `proc probe`, or `actor Hero,
 /// handler every frame` inside a handler.
 pub(crate) fn label(item: &Item<'_>, at: usize) -> String {
-    let words = item.item_words();
-    let base = format!(
-        "{} {}",
-        words.first().map_or("", |w| w.text),
-        item.name().map_or("", |n| n.text)
-    );
-    for h in item.handlers() {
-        let (start, end) = h.0.range();
-        if (start..end).contains(&at) {
-            return format!("{base}, handler {}", h.trigger().map_or("", |t| t.0.text()));
-        }
+    Labels::of(item).at(at)
+}
+
+/// An item's [`label`]s, found once: a pass that labels many reports in
+/// one item reads them here rather than scanning the item's handlers per
+/// report (review rv86a F3).
+pub(crate) struct Labels {
+    base: String,
+    handlers: Vec<(usize, usize, String)>,
+}
+
+impl Labels {
+    pub(crate) fn of(item: &Item<'_>) -> Self {
+        let words = item.item_words();
+        let base = format!(
+            "{} {}",
+            words.first().map_or("", |w| w.text),
+            item.name().map_or("", |n| n.text)
+        );
+        let handlers = item
+            .handlers()
+            .into_iter()
+            .map(|h| {
+                let (start, end) = h.0.range();
+                let trigger = h.trigger().map_or("", |t| t.0.text());
+                (start, end, format!("{base}, handler {trigger}"))
+            })
+            .collect();
+        Labels { base, handlers }
     }
-    base
+
+    /// The label of a report at byte `at`.
+    pub(crate) fn at(&self, at: usize) -> String {
+        self.handlers
+            .iter()
+            .find(|(start, end, _)| (*start..*end).contains(&at))
+            .map_or_else(|| self.base.clone(), |(.., l)| l.clone())
+    }
 }
 
 /// The one cause a handle's type comes from, which one change cures
