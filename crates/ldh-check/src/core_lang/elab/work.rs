@@ -23,6 +23,9 @@ pub(crate) enum Upstream {
     /// A name the resolver could not find: it reported D-UNKNOWN-NAME; or
     /// a field it refused to unwrap, D-UNWRAP-NOT-LOCAL.
     Resolver,
+    /// A form the desugarer refused and reported: a destructuring's
+    /// component count (desugar/binding.rs).
+    Desugarer,
     /// A rule outside the three judges that today's checker applies and
     /// reports (a pattern's shape, a name of the wrong kind), in a program
     /// it refused.

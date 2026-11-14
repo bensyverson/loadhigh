@@ -126,7 +126,10 @@ impl<'a> Elab<'a, '_> {
     ) -> Option<Reported> {
         let members: &[&str] = match def {
             Def::Rng if m.text != RAND => &[RAND],
-            Def::Raster | Def::Event => &[],
+            // A protocol's name as a value is the set of its live
+            // conformers (03 ▸ Protocols 3), which has no fields (review
+            // rv86a F4).
+            Def::Raster | Def::Event | Def::Protocol => &[],
             Def::Pool => &POOL_MEMBERS,
             _ => return None,
         };

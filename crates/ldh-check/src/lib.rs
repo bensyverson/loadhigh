@@ -24,10 +24,7 @@
 use ldh_diag::Diagnostic;
 use ldh_syntax::Parse;
 
-mod annotation;
 mod arg_binding;
-mod args;
-mod arith_refusals;
 mod array_members;
 mod array_rule;
 mod array_types;
@@ -35,8 +32,6 @@ mod asset_names;
 mod binary;
 mod builtins;
 mod call_facts;
-mod chain_misuse;
-mod check;
 mod check_sources;
 mod complement;
 mod conditions;
@@ -57,37 +52,26 @@ mod events;
 mod every_zero;
 mod exclusivity;
 mod expr;
-mod field_names;
-mod fixed_operands;
 mod holes;
 mod implicit;
 mod imports;
-mod items;
 mod kill_self;
 mod legend_kinds;
-mod literal_fit;
 mod literal_locals;
 mod literal_scan;
-mod literal_shift;
 mod looks;
-mod loop_binders;
 mod loop_exits;
 mod map_types;
 mod match_rules;
-mod member_types;
-mod members;
 mod mismatch;
 mod mixed_types;
 mod narrowing;
 mod nearest;
 pub mod nfc;
 mod none_operand;
-mod none_places;
 mod operand_ifs;
-mod operator_rows;
 mod optional_chain;
 mod optional_conds;
-mod optional_escapes;
 mod optional_flow;
 mod optional_judge;
 mod optional_loops;
@@ -104,32 +88,25 @@ mod pool_param;
 mod program;
 mod raster;
 mod recycle;
-mod returns;
 mod ring_method;
 mod scene_current;
 mod single_kind;
 mod sources;
 mod sprites_cycle;
-mod std_members;
 mod std_modules;
 mod stored_templates;
 mod strings;
 mod symbols;
-mod table;
 mod table_types;
 mod task_copy;
 mod test_seed_zero;
 mod test_seeds;
-mod test_set;
 mod tile_handles;
 mod tiles;
-mod tuples;
 pub mod ty;
 mod typed_index;
-mod union_eq;
 mod unwrapped_chain;
 mod use_scope;
-mod variant_args;
 mod vector_arith;
 mod voices;
 mod wait_counts;
@@ -178,9 +155,8 @@ impl Checked<'_> {
 /// live in another scene (scene_current.rs), a field reached through an
 /// unnarrowed optional reference (optional_flow.rs), and the checks of
 /// declarations alone (decl_checks.rs).
-/// Out of line: each temporary in `check`'s own frame sits under the whole
-/// walk, and tests/review_probes2.rs's deepest expression has bytes to
-/// spare (project/gotchas.md).
+/// Out of line: each temporary in `check`'s own frame sits under every
+/// pass's recursion (project/gotchas.md).
 #[inline(never)]
 fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     let mut out = const_let::check(program);
@@ -213,7 +189,6 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
 /// syntax errors are theirs to report).
 pub fn check(files: &[Parse]) -> Checked<'_> {
     let symbols = Symbols::collect(files);
-    let out = walk(files, &symbols);
     let tables = side_tables(files, &symbols);
     let mut program = CheckedProgram {
         files,
@@ -230,8 +205,7 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
     program.exclusive_calls = calls.refused;
     let (effects, effect_diags) = effects::analyze(&program);
     program.effects = effects;
-    let mut diagnostics = out.diags;
-    diagnostics.extend(calls.diags);
+    let mut diagnostics = calls.diags;
     diagnostics.extend(effect_diags);
     diagnostics.extend(top_level_checks(&program));
     diagnostics.extend(parts_shared::check(&program));
@@ -252,34 +226,7 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
     finish(program, diagnostics)
 }
 
-/// The walk over every body (check.rs): the diagnostics of the checks no
-/// judge owns, and the facts only it records.
-#[inline(never)]
-fn walk<'a>(files: &'a [Parse], symbols: &Symbols<'a>) -> check::Output {
-    let consts = const_values::index(files);
-    let mut out = check::Output::default();
-    for i in 0..files.len() {
-        check_file(symbols, files, i, &mut out, &consts);
-    }
-    out
-}
-
-/// The walk's own `resolutions` table, which no pass reads since the
-/// cut-over: the oracle the Core resolver's table is compared with
-/// (core_lang::debug::walk_resolutions).
-fn walk_resolutions(files: &[Parse]) -> std::collections::HashMap<NodeKey, Resolution> {
-    let symbols = Symbols::collect(files);
-    walk(files, &symbols).resolutions
-}
-
-/// The walk's own diagnostics, before any pass after it: which checks are
-/// still the walk's (core_lang::debug::walk_diagnostics).
-fn walk_diagnostics(files: &[Parse]) -> Vec<Diagnostic> {
-    let symbols = Symbols::collect(files);
-    walk(files, &symbols).diags
-}
-
-/// The side tables the passes after the walk read, from the Core resolver
+/// The side tables the CST passes read, from the Core resolver
 /// and the elaborator (core_lang::tables). Out of line, off `check`'s
 /// frame.
 #[inline(never)]
@@ -287,28 +234,9 @@ fn side_tables<'a>(files: &'a [Parse], symbols: &Symbols<'a>) -> core_lang::Tabl
     core_lang::tables(files, symbols)
 }
 
-/// Walks file `i` of `files` against the symbols it sees: the program's,
-/// less the `use` lines only other files write (use_scope.rs). Out of
-/// line, so the file's own view of them is off `check`'s frame.
-#[inline(never)]
-fn check_file<'a>(
-    symbols: &Symbols<'a>,
-    files: &'a [Parse],
-    i: usize,
-    out: &mut check::Output,
-    consts: &const_values::ConstValues<'a>,
-) {
-    let own = use_scope::file_symbols(symbols, files, i);
-    let syms = own.as_deref().unwrap_or(symbols);
-    let mut checker = check::Checker::new(syms, &files[i], i, out, consts);
-    for item in files[i].file().items() {
-        checker.item(&item);
-    }
-}
-
 /// The checked program, its diagnostics sorted, and its typed AST. Out of
-/// line: `check`'s own frame sits under the whole walk, so the typed AST's
-/// temporaries live here (project/gotchas.md).
+/// line: `check`'s own frame sits under every pass's recursion, so the
+/// typed AST's temporaries live here (project/gotchas.md).
 #[inline(never)]
 fn finish(program: CheckedProgram<'_>, diagnostics: Vec<Diagnostic>) -> Checked<'_> {
     let (typed, mut diagnostics) = core_typing(&program, diagnostics);
@@ -326,8 +254,8 @@ fn finish(program: CheckedProgram<'_>, diagnostics: Vec<Diagnostic>) -> Checked<
 
 /// The elaborator's part (design part 12): the typed AST, with its
 /// verdict, and the diagnostics the elaborator owns (owners.rs), for every
-/// program. Out of line, after the walk, so nothing here sits in the
-/// walk's frames (project/gotchas.md).
+/// program. Out of line, so nothing here sits in `check`'s frame
+/// (project/gotchas.md).
 #[inline(never)]
 fn core_typing(
     program: &CheckedProgram<'_>,

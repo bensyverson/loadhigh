@@ -30,53 +30,17 @@ impl<'a> Elab<'a, '_> {
                 return Val::unknown(origin, why);
             }
         };
+        self.link_never_skips(origin, base, f, &e);
         match e.ty.clone() {
             Type::Optional(inner) => {
                 let v = self.member_value(origin, e, &inner, f);
                 link(v)
             }
             t => {
-                self.never_skips(origin, base, f, &t);
+                let _ = self.never_skips(origin, base, f, &t);
                 self.member_value(origin, e, &t, f)
             }
         }
-    }
-
-    /// D-NEVER-NONE at the `?.` between `base` and `f`, `base` being of
-    /// type `t`, which has no none; the fix writes `.`.
-    fn never_skips(&mut self, origin: Origin, base: &Expr<'a>, f: Ident<'a>, t: &Type) {
-        let src = self.files[origin.file.0 as usize].source();
-        let (from, to) = (base.origin.span.end as usize, f.span.start as usize);
-        let Some(q) = src.get(from..to).and_then(|s| s.find("?.")) else {
-            return;
-        };
-        let start = from + q;
-        let subject = self.text(base.origin);
-        let why = crate::conditions::value_why(&self.decls.old(t));
-        let action = format!("write {subject}.{}", f.text);
-        let at = Origin {
-            span: Span {
-                start: start as u32,
-                end: start as u32 + 2,
-            },
-            ..origin
-        };
-        let d = self.catalog(
-            Code::NeverNone,
-            at,
-            &[
-                ("subject", subject),
-                ("why", &why),
-                ("test", "?."),
-                ("outcome", "never skips"),
-                ("action", &action),
-            ],
-        );
-        let file = origin.file.0;
-        let d = crate::optional_chain::link_fix(d, src, start, start + 2, |s, e| {
-            self.files[file as usize].span(s, e)
-        });
-        self.report(d);
     }
 
     /// `a ?? d` (rulings ▸ Fifty-first round 14 and 15).
@@ -239,6 +203,9 @@ impl<'a> Elab<'a, '_> {
             (Type::Optional(inner), true) => (**inner).clone(),
             (t, _) => t.clone(),
         };
+        if let Some(why) = self.subscripted_optional(origin, base, &e) {
+            return Val::unknown(origin, why);
+        }
         let Some((elem, len)) = self.indexed(&e, &recv) else {
             if let Some(why) = self.no_array_indexed(base.origin, &recv) {
                 return Val::unknown(origin, why);

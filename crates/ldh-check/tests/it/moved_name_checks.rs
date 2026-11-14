@@ -36,13 +36,6 @@ fn reports(src: &str, code: &str) -> Vec<String> {
         .collect()
 }
 
-/// The walk alone gives no diagnostic of `code` for `src`.
-fn not_the_walks(src: &str, code: &str) {
-    let walk = ldh_check::core_lang::debug::walk_diagnostics(&parses(src));
-    let codes: Vec<&str> = walk.iter().map(|d| d.code.name()).collect();
-    assert!(!codes.contains(&code), "{src}{codes:?}");
-}
-
 // ---- D-AMBIGUOUS-NAME -----------------------------------------------------
 
 const CELLS: &str = "use std.grid { Cell, Gridded }\nuse std.topdown { Cell, Gridded }\n";
@@ -58,7 +51,6 @@ fn an_ambiguous_written_type_is_not_the_walks_at_any_type() {
     let src = format!(
         "{CELLS}var c: Cell? = none\nrecord R {{ c: Cell }}\nunion U {{ V(c: Cell), W }}\nprotocol P {{\n  c: Cell\n}}\nevent E(c: Cell)\nscene S {{\n  c: Cell? = none\n}}\nfn f(k: Cell?) -> Cell? {{\n  let j: Cell? = none\n  return j\n}}\n"
     );
-    not_the_walks(&src, "D-AMBIGUOUS-NAME");
     assert_eq!(
         reports(&src, "D-AMBIGUOUS-NAME"),
         [
@@ -78,7 +70,6 @@ fn an_ambiguous_written_type_is_not_the_walks_at_any_type() {
 #[test]
 fn an_ambiguous_cast_target_is_not_the_walks() {
     let src = format!("{CELLS}proc p() {{\n  let k = 3 as Cell\n}}\n");
-    not_the_walks(&src, "D-AMBIGUOUS-NAME");
     assert_eq!(
         reports(&src, "D-AMBIGUOUS-NAME"),
         [format!("proc p: [Cell] {CELL}")]
@@ -88,7 +79,6 @@ fn an_ambiguous_cast_target_is_not_the_walks() {
 #[test]
 fn an_ambiguous_conformance_is_not_the_walks() {
     let src = format!("{CELLS}actor Rock: Gridded 16x16 {{\n  hp: u8 = 1\n}}\n");
-    not_the_walks(&src, "D-AMBIGUOUS-NAME");
     assert_eq!(
         reports(&src, "D-AMBIGUOUS-NAME"),
         ["actor Rock: [Gridded] Gridded: std.grid.Gridded and std.topdown.Gridded both imported"]
@@ -99,7 +89,6 @@ fn an_ambiguous_conformance_is_not_the_walks() {
 #[test]
 fn an_ambiguous_value_callee_or_place_is_not_the_walks() {
     let src = format!("{STEPS}proc p() {{\n  step()\n  let k = step\n  step = 1\n}}\n");
-    not_the_walks(&src, "D-AMBIGUOUS-NAME");
     assert_eq!(
         reports(&src, "D-AMBIGUOUS-NAME"),
         [
@@ -137,7 +126,6 @@ fn a_local_hiding_an_ambiguous_name_is_no_use_of_it() {
 #[test]
 fn a_holes_format_is_not_the_walks() {
     let src = "var n: u8 = 3\nlet T = \"{n:fx}\"\nproc p() {\n  let s = \"{n:02x} {n:3} {nosuch:x} {n:+}\"\n}\n";
-    not_the_walks(src, "D-HOLE-FORMAT");
     assert_eq!(
         reports(src, "D-HOLE-FORMAT"),
         [
@@ -186,7 +174,6 @@ fn a_name_hiding_a_frame_is_not_the_walks() {
     let src = format!(
         "{HERO}var walk1: u8 = 0\nlet top = 3\nactor Hero 8x8 sprite hero {{\n  stand: u8 = 0\n  every frame {{\n    stand = 1\n    let walk: u8 = walk1\n    let n: u8 = walk + top + ticks\n    let spot = At(x: 1)\n    let m: u8 = spot.x\n  }}\n}}\nactor Twin 8x8 sprite hero {{\n  on Hit(spot) {{\n    let k: u8 = spot\n  }}\n}}\nproc p() {{\n  emit Hit(1)\n}}\n"
     );
-    not_the_walks(&src, "L-SHADOWS-FRAME");
     let mut want = vec![
         lint("stand", "its field", "frame"),
         lint("walk1", "a top-level declaration", "frame"),
@@ -234,7 +221,6 @@ fn a_parts_enum_as_a_value_or_place_is_not_the_walks() {
     let src = format!(
         "{LEAD}proc g(inout x: u8) {{\n}}\nproc p() {{\n  let x: u8 = lead.Hat\n  lead.Hat = .wide\n  lead.Hat.y = 1\n  g(&lead.Hat)\n}}\n"
     );
-    not_the_walks(&src, "D-TYPE-AS-VALUE");
     let got: Vec<String> = diags(&src)
         .iter()
         .filter(|d| d.code.name() == "D-TYPE-AS-VALUE")
@@ -282,7 +268,6 @@ fn fill(item: &str, expr: &str, what: &str) -> String {
 #[test]
 fn a_fill_reading_run_time_state_is_not_the_walks() {
     let src = "var g: u8 = 0\nproc q() -> u8 {\n  return 1\n}\nvar t: u8[4] = [for i in 0..4: rand(0, 3)]\nrecord R { b: u8[2] = [for i in 0..2: i] }\nactor A 8x8 {\n  hp: u8 = 1\n  buf: u8[4] = [for i in 0..4: 1]\n  every frame {\n    let c: u8[2] = [for i in 0..2: hp]\n  }\n}\nproc p(n: u8) {\n  let k: u8 = 1\n  let a: u8[2] = [for i in 0..2: n]\n  let b: u8[2] = [for i in 0..2: k + g]\n  let c: u8[2] = [for i in 0..2: q()]\n  let d: u8[2][2] = [for i in 0..2: [for j in 0..2: 1]]\n  let e: u8[2][2] = [for i in 0..2: [for j in 0..2: j]]\n}\ntest T \"t\" {\n  let f: u8[2] = [for i in 0..2: g]\n}\n";
-    not_the_walks(src, "D-ARRAY-RULE-NOT-FILL");
     assert_eq!(
         reports(src, "D-ARRAY-RULE-NOT-FILL"),
         [
@@ -328,7 +313,6 @@ fn a_value_with_no_result_is_not_the_walks() {
     let src = format!(
         "{NOTHING}task q() {{\n  let x = p()\n  let y: u8 = p()\n  let z = f(p())\n  if p() {{\n  }}\n  let w = p() + 1\n  let s = \"{{p()}}\"\n  let v = (p())\n  let a = await t()\n  let b: u8 = if true {{ p() }} else {{ 1 }}\n}}\n"
     );
-    not_the_walks(&src, "D-NO-RESULT");
     let one = |call: &str| format!("task q: [{call}] {call} has no result, so it is no value");
     assert_eq!(
         reports(&src, "D-NO-RESULT"),

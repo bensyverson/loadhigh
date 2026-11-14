@@ -28,17 +28,9 @@ fn spans(src: &str, code: &str) -> Vec<String> {
         .collect()
 }
 
-/// The walk alone gives no diagnostic of `code` for `src`.
-fn not_the_walks(src: &str, code: &str) {
-    let walk = ldh_check::core_lang::debug::walk_diagnostics(&parses(src));
-    let codes: Vec<&str> = walk.iter().map(|d| d.code.name()).collect();
-    assert!(!codes.contains(&code), "{src}{codes:?}");
-}
-
 #[test]
 fn a_write_only_registers_read_is_not_the_walks() {
     let src = "use std.hw.gb.reg\nvar k: u8 = 0\nproc p() {\n  k = reg.nr13\n}\n";
-    not_the_walks(src, "D-REGISTER-WRITE-ONLY");
     assert_eq!(spans(src, "D-REGISTER-WRITE-ONLY"), ["reg"]);
 }
 
@@ -52,7 +44,6 @@ fn a_write_only_registers_read_is_reported_once_beside_another_error() {
 #[test]
 fn a_write_only_register_compounded_is_reported_once_over_the_place() {
     let src = format!("use std.hw.gb.reg\n{OTHER}proc p() {{\n  reg.nr13 += 1\n}}\n");
-    not_the_walks(&src, "D-REGISTER-WRITE-ONLY");
     assert_eq!(spans(&src, "D-REGISTER-WRITE-ONLY"), ["reg.nr13"]);
 }
 
@@ -76,5 +67,4 @@ actor A 8x8 {\n  emit Ev(w, w)\n  on press a { emit Ev(w) }\n  loop { yield }\n}
         got,
         ["emit Ev passes 2 values; event Ev declares 1 value at :2"]
     );
-    not_the_walks(src, "D-EMIT-MISMATCH");
 }

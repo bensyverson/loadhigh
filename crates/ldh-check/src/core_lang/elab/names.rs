@@ -166,15 +166,7 @@ impl<'a> Elab<'a, '_> {
                     .get(name)
                     .and_then(|m| m.first().map(|m| (*m).to_owned())),
             ),
-            _ => (
-                "union",
-                "variants",
-                self.decls
-                    .syms
-                    .unions
-                    .get(name)
-                    .and_then(|v| v.first().map(|v| v.name.to_owned())),
-            ),
+            _ => ("union", "variants", union_example(self.decls.syms, name)),
         };
         let example = format!("{name}.{}", first.as_deref().unwrap_or("…"));
         let d = self.catalog(
@@ -279,4 +271,23 @@ impl<'a> Elab<'a, '_> {
             Type::Array(Box::new(Type::Record(record)), rows),
         ))
     }
+}
+
+/// A variant of union `u` as a remedy writes it: the first that needs no
+/// payload (`Back`), else the first with its payload's fields that have no
+/// default (`Pick(index: …)`), since a payload variant written bare is
+/// D-ARG-COUNT (review rv13 M4).
+fn union_example(syms: &crate::symbols::Symbols<'_>, u: &str) -> Option<String> {
+    let vs = syms.unions.get(u)?;
+    if let Some(v) = vs.iter().find(|v| v.fields.iter().all(|f| f.defaulted)) {
+        return Some(v.name.to_string());
+    }
+    let v = vs.first()?;
+    let fields: Vec<String> = v
+        .fields
+        .iter()
+        .filter(|f| !f.defaulted)
+        .map(|f| format!("{}: …", f.name))
+        .collect();
+    Some(format!("{}({})", v.name, fields.join(", ")))
 }

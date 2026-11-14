@@ -18,21 +18,13 @@ pub(crate) type ChainFacts<'f, 's> = (
     Links<'f>,
 );
 
-/// Which links of a chain the recorded types leave Unknown because they
-/// read through a narrowed name at its root.
-#[derive(Clone, Copy)]
-pub(crate) enum Links<'f> {
-    /// The walk's own typing (check.rs), which types every other link: a
-    /// link it left untyped is one.
-    Untyped,
-    /// The elaborator's side tables, which mark each
-    /// ([`crate::CheckedProgram::narrowed_links`]): an Unknown link not
-    /// marked is poison under an error already reported, such as the
-    /// links over a chain past the depth limit (D-NESTING-TOO-DEEP), and
-    /// stops the walk, so a long chain is not walked to its root at each
-    /// link.
-    Marked(&'f std::collections::HashSet<NodeKey>),
-}
+/// The links of a chain the recorded types leave Unknown because they read
+/// through a narrowed name at its root: the elaborator's side tables mark
+/// each ([`crate::CheckedProgram::narrowed_links`]). An Unknown link not
+/// marked is poison under an error already reported, such as the links
+/// over a chain past the depth limit (D-NESTING-TOO-DEEP), and stops the
+/// walk, so a long chain is not walked to its root at each link.
+pub(crate) type Links<'f> = &'f std::collections::HashSet<NodeKey>;
 
 /// The optional reference type of chain `e`, and the name at its root,
 /// where the chain reads one or more fields or elements through a local or
@@ -57,10 +49,7 @@ pub(crate) fn unwrapped_chain<'a>(
 ) -> Option<(Ty, &'a str)> {
     let through = |x: Expr<'_>| {
         let key = NodeKey::of(file, x.syntax());
-        match links {
-            Links::Untyped => !types.get(&key).is_some_and(Ty::is_known),
-            Links::Marked(marked) => marked.contains(&key),
-        }
+        links.contains(&key)
     };
     let mut cur = e;
     let root = loop {

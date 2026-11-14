@@ -8,9 +8,8 @@
 //! post-pass's (decl_items.rs).
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::ast::{Item, Name, PlaceSeg, TypeRef};
+use ldh_syntax::ast::{Item, Name, TypeRef};
 
-use crate::check::Checker;
 use crate::symbols::{Def, Symbols, TypeError};
 use crate::ty::{AssetKind, Ty};
 
@@ -192,77 +191,6 @@ impl<'a> Symbols<'a> {
     }
 }
 
-impl<'a> Checker<'a, '_> {
-    /// A place on sprite `sprite` whose first segment is a part or its
-    /// `pending`: that member's type, refusing a write to `pending`
-    /// (D-BUILTIN-READONLY). None where the first segment is neither.
-    pub fn sprite_place(&mut self, sprite: &str, segs: &[PlaceSeg<'a>]) -> Option<Ty> {
-        let Some(PlaceSeg::Field(f)) = segs.first() else {
-            return None;
-        };
-        let Some(ty) = self.syms.sprite_member(sprite, f.text) else {
-            return self.sprite_lacks(sprite, *f);
-        };
-        Some(ty)
-    }
-
-    /// Whether `name` is a frame or animation of the sprite the enclosing
-    /// actor is drawn with (03 ▸ Asset handles): bare inside the actor,
-    /// found after its locals, fields and every declaration (open question
-    /// 134).
-    pub fn own_sprite_look(&self, name: &str) -> bool {
-        self.own_sprite_look_of(name).is_some()
-    }
-
-    /// The enclosing actor's sprite and what `name` is in it, where it is
-    /// a frame or an animation of that sprite.
-    pub fn own_sprite_look_of(&self, name: &str) -> Option<(&'a str, Look)> {
-        let crate::check::Owner::Actor(k) = self.owner else {
-            return None;
-        };
-        let sprite = self.syms.kinds.get(k)?.sprite?;
-        Some((sprite, self.syms.sprite_look_of(sprite, name)?))
-    }
-
-    /// `sprite.member` read in an expression, from `start`: a frame or an
-    /// animation, typed by the sprite, its frame list, a part, a parted
-    /// sprite's `pending`; any other member is D-UNKNOWN-FRAME (rulings ▸
-    /// Forty-third round 1), and Unknown.
-    pub fn sprite_field(&mut self, sprite: &str, member: Name<'a>) -> Ty {
-        if let Some(t) = self.sprite_look_member(sprite, member.text) {
-            return t;
-        }
-        if let Some(t) = self
-            .syms
-            .sprite_member(sprite, member.text)
-            .or_else(|| self.sprite_lacks(sprite, member))
-        {
-            return t;
-        }
-        // D-UNKNOWN-FRAME is the elaborator's (asset_members.rs).
-        Ty::Unknown
-    }
-
-    /// Member `m` of a sprite that has no such part, as a place or a
-    /// value: `pending` on a sprite without parts is the elaborator's
-    /// D-UNKNOWN-NAME (asset_members.rs ▸ spriteless_pending); a part's
-    /// enum named alone (`lead.Hat`), a type,
-    /// which is no value and no place, is the elaborator's D-TYPE-AS-VALUE
-    /// (asset_members.rs, place_base.rs, through [`part_enum_as_value`]);
-    /// each is Unknown. None for anything else, and for a frame or an
-    /// animation first, whatever its name.
-    fn sprite_lacks(&self, sprite: &str, m: Name<'a>) -> Option<Ty> {
-        if self.syms.sprite_look(sprite, m.text) {
-            return None;
-        }
-        if m.text == PENDING {
-            return Some(Ty::Unknown);
-        }
-        self.syms.part_of_enum(&format!("{sprite}.{}", m.text))?;
-        Some(Ty::Unknown)
-    }
-}
-
 /// D-TYPE-AS-VALUE's second wording for `sprite.member`, a part's enum
 /// named alone where a value or a place stands, over `span` (rulings ▸
 /// Forty-second round 1, question 126: it was D-UNKNOWN-NAME, whose "not
@@ -296,25 +224,4 @@ pub(crate) fn part_enum_as_value(
             "write the part, {field}, or one of its variants, {variant}"
         ));
     Some(d)
-}
-
-impl<'a> Checker<'a, '_> {
-    /// `sprite.Ty.member` in a value position, where `Ty` names one of the
-    /// sprite's parts' enums and is neither a frame, an animation nor a part
-    /// field (each of which wins): the variant, typed as `Dir.up` is. None
-    /// where `Ty` is any of those, or no part's enum.
-    pub fn qualified_part_variant(
-        &mut self,
-        sprite: &str,
-        ty: &str,
-        member: Name<'a>,
-    ) -> Option<Ty> {
-        if self.syms.sprite_member(sprite, ty).is_some() || self.syms.sprite_look(sprite, ty) {
-            return None;
-        }
-        let Ty::Enum(name) = self.syms.part_enum(sprite, ty)? else {
-            return None;
-        };
-        Some(self.qualified_member(Def::Enum, &name, member))
-    }
 }

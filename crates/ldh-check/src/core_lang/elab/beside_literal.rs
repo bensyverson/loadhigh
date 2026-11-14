@@ -53,13 +53,23 @@ impl<'a> Elab<'a, '_> {
         let at = self.at(e, *op, l, r);
         let side = Want::Exactly(t.clone(), Site::operand(&at.text, at.misuse()));
         let (lv, rv) = if needs_context(l) {
-            let lv = self.check(l, &side);
+            let lv = self.number_side(l, &side);
             (lv, self.synth(r))
         } else {
             let lv = self.synth(l);
-            (lv, self.check(r, &side))
+            (lv, self.number_side(r, &side))
         };
         self.operands(&at, lv, rv)
+    }
+
+    /// A side that needs context, beside a literal, under the number type
+    /// `side` wants: a `.member` takes no type from a number, which has no
+    /// members (`.down + 1`: constructs.rs ▸ member_without_type).
+    fn number_side(&mut self, e: &Expr<'a>, side: &Want) -> Val {
+        match &e.kind {
+            ExprKind::Member(Some(m)) => self.member_no_type(e.origin, *m),
+            _ => self.check(e, side),
+        }
     }
 }
 

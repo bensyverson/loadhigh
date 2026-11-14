@@ -327,6 +327,12 @@ impl<'a> Elab<'a, '_> {
     /// An argument typed for its own errors only.
     pub(super) fn loose_arg(&mut self, a: &Arg<'a>) -> Option<Reported> {
         match a {
+            // A form only its parameter could type (`.one`, a tuple, a
+            // list) is no fault of its own where no parameter takes it
+            // (one fault, one error).
+            Arg::Value(e) if super::error_nodes::needs_its_place(e) => {
+                Some(super::stmts::refused_type())
+            }
             Arg::Value(e) => match self.synth(e) {
                 Val::Unknown { why, .. } => Some(why),
                 v => {

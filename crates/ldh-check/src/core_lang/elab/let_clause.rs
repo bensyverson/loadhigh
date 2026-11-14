@@ -25,6 +25,10 @@ impl<'a> Elab<'a, '_> {
         of: &str,
     ) -> Result<IrClause, Reported> {
         let value = value.ok_or_else(parser)?;
+        if let Some(why) = self.miscounted(pattern, value) {
+            self.pattern_rules(pattern.origin, None, PatternAt::Binding, "let");
+            return Err(why);
+        }
         if let Some(why) = self.never_none_declaration(value, unwrap, origin) {
             return Err(why);
         }
@@ -95,6 +99,13 @@ impl<'a> Elab<'a, '_> {
             // F2).
             _ if unwrap && self.unwraps_no_local(origin) => {
                 return Err(self.elsewhere(origin, "an unwrap of a name that is no local"));
+            }
+            // `b?.hp = 1` with `b` of a type that is no optional: the
+            // place's `?.` never skips (optional_chain.rs ▸ place_link).
+            t if origin.sugar == Some(ldh_ir::ast::Sugar::ChainWrite)
+                && let Some(why) = self.chain_write_never_skips(value, t, origin) =>
+            {
+                return Err(why);
             }
             t => {
                 let t = t.clone();

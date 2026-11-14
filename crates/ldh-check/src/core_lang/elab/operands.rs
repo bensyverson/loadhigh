@@ -182,6 +182,13 @@ impl<'a> Elab<'a, '_> {
     /// type.
     pub(super) fn typed_by(&mut self, at: &At, side: &Expr<'a>, partner: &Val) -> Val {
         match partner {
+            // `x + .up` (constructs.rs ▸ member_untyped_by).
+            Val::Typed(p)
+                if let ExprKind::Member(Some(m)) = &side.kind
+                    && super::constructs::member_untyped_by(at, &p.ty) =>
+            {
+                self.member_no_type(side.origin, *m)
+            }
             Val::Typed(p) => {
                 let site = if at.compares() {
                     Site::compared(self.text(p.origin), at.misuse())

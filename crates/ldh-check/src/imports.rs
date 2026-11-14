@@ -22,9 +22,7 @@ use ldh_diag::{Code, Diagnostic, Span};
 use ldh_syntax::Parse;
 use ldh_syntax::ast::{Item, ItemKind, Name};
 
-use crate::check::Checker;
 use crate::symbols::{Def, Symbols, declared_names, use_path};
-use crate::ty::Ty;
 
 /// One name a `use` brings in: its file, the name, the path written, the
 /// module's reach (the path's last word), its `use` (an index into the
@@ -291,41 +289,6 @@ impl<'a> Symbols<'a> {
             Diagnostic::from_catalog(Code::AmbiguousName, span, &args)
                 .expect("08's template for D-AMBIGUOUS-NAME"),
         )
-    }
-}
-
-impl<'a> Checker<'a, '_> {
-    /// The use of imported `name`: None where two modules bring it in
-    /// (its D-AMBIGUOUS-NAME is reported after the walk:
-    /// Symbols::ambiguous_use); else the qualified member
-    /// (`platformer.step`) and what it declares, when its module is
-    /// embedded and has it.
-    pub fn imported(&mut self, name: Name<'a>) -> Option<(&'a str, Def)> {
-        if self.syms.ambiguity(name.text).is_some() {
-            return None;
-        }
-        let module = self.syms.imports.get(name.text)?.first()?.1;
-        self.syms.std_module(module)?;
-        self.syms.std_member(module, name.text)
-    }
-
-    /// Imported `name` as a value: a constant's or `var`'s type, or a
-    /// protocol's live conformers, as a program's protocol is (expr.rs ▸
-    /// def_value; 03 Revision 107: an imported type is the module's).
-    pub fn imported_value(&mut self, name: Name<'a>) -> Ty {
-        self.imported_typed(name)
-    }
-
-    /// Imported `name`'s type, as a value or as a place
-    /// written (std_members.rs ▸ imported_place).
-    pub fn imported_typed(&mut self, name: Name<'a>) -> Ty {
-        match self.imported(name) {
-            // `nr13` brought from std.hw.gb.reg reads back $FF: the
-            // elaborator's D-REGISTER-WRITE-ONLY.
-            Some((q, Def::Var | Def::Const)) => self.syms.global(q).cloned().unwrap_or(Ty::Unknown),
-            Some((q, Def::Protocol)) => Ty::Array(Box::new(Ty::Protocol(q.to_owned())), None),
-            _ => Ty::Unknown,
-        }
     }
 }
 

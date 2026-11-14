@@ -98,11 +98,17 @@ fn an_if_of_literal_arms_shifted_by_a_variable_is_refused() {
 /// variable count, accepted, and the run stops with LITERAL_SHIFT
 /// (rv30/mod.rs ▸ an_untyped_binder_shifted_by_a_variable_runs_or_is_refused).
 /// Either the checker refuses it or the binder has a type; today neither.
+///
+/// Changed (leaf `n3OK3g`, the walk's typing deleted): an event is
+/// declared with a type per value now, so `ping` here names nothing, and
+/// its D-UNKNOWN-NAME refuses the program. The walk's D-ANNOTATION-NEEDED
+/// at `v`, untyped by that fault, was its second report (one fault, one
+/// error), and went with the walk.
 #[test]
 fn an_untyped_binder_shifted_by_a_variable_is_refused() {
     let src = "var n: u8 = 2\nvar y: u8 = 9\nscene S {\n  on ping(v) {\n    y = v << n\n  }\n  emit ping(3)\n  loop { yield }\n}\n";
     assert!(
-        codes(src).iter().any(|c| c == "D-ANNOTATION-NEEDED"),
+        codes(src).iter().any(|c| c == "D-UNKNOWN-NAME"),
         "{:#?}",
         report(src)
     );

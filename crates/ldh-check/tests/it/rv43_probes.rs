@@ -58,7 +58,6 @@ fn rv43_a_root_actor_field_hides_a_constant_of_its_name() {
 fn rv43_drift_reports_the_constant_inlined_under_a_root_actor_field() {
     let src = "let flip = true\nactor A 8x8 {\n  let f = flip\n}\n";
     assert!(drift(src).is_empty(), "{:?}", drift(src));
-    assert_eq!(table_diff(src), Vec::<String>::new());
 }
 
 /// As the base of a field read, an actor's root field does not hide a
@@ -74,7 +73,6 @@ fn rv43_a_root_actor_field_does_not_hide_a_constant_as_a_field_base() {
     );
     assert!(c.contains("let g = pos  --"), "{c}");
     assert!(drift(src).is_empty(), "{:?}", drift(src));
-    assert_eq!(table_diff(src), Vec::<String>::new());
 }
 
 // ---- folded constants: the fixed-point zero edge --------------------------------
@@ -149,153 +147,6 @@ fn rv43_a_constant_computed_from_a_fixed_zero_is_not_an_integer() {
     );
 }
 
-// ---- the resolver's table against today's, on small programs --------------------
-
-/// Every key either table records, with both values, where they differ.
-fn table_diff(src: &str) -> Vec<String> {
-    let parses = parse(src);
-    // The walk's own table: `check`'s is the resolver's since the cut-over
-    // (leaf kVipam).
-    let old = ldh_check::core_lang::debug::walk_resolutions(&parses);
-    let new = resolved(&parses).table;
-    let mut out = Vec::new();
-    for (k, v) in &new {
-        if old.get(k) != Some(v) {
-            out.push(format!(
-                "{:?} {:?}: today {:?}, resolver {v:?}",
-                k.kind,
-                &src[k.start..k.end],
-                old.get(k)
-            ));
-        }
-    }
-    for (k, v) in &old {
-        if !new.contains_key(k) {
-            out.push(format!(
-                "{:?} {:?}: today {v:?}, resolver none",
-                k.kind,
-                &src[k.start..k.end]
-            ));
-        }
-    }
-    out.sort();
-    out
-}
-
-#[test]
-fn rv43_tables_agree_on_chain_writes_and_compound_writes() {
-    let src = "actor B 8x8 {\n  m: B? = none\n  hp: u8 = 0\n  loop { yield }\n}\nvar b: B? = none\nvar a: u8[4]\nvar i: u8 = 0\nproc f() {\n  b?.hp = 1\n  b?.m?.hp += 2\n  a[i + 1] += 1\n  a[i] = 3\n}\n";
-    assert_eq!(table_diff(src), Vec::<String>::new());
-}
-
-#[test]
-fn rv43_tables_agree_on_assorted_forms() {
-    let src = r#"record R { hp: u8 = 1, k: u8 = 2 }
-let K = 3
-var o: u8? = none
-var g: u8 = 0
-var v: v2 = (0, 0)
-fn add(x: u8, y: u8 = 1) -> u8 {
-  return x + y
-}
-actor B 8x8 {
-  hp: u8 = 3
-  q: ring<u8, 4>
-  on Hurt(n) {
-    hp = n
-  }
-  loop {
-    q.push(hp)
-    let p = q.pop() ?? 0
-    yield
-  }
-}
-proc f(a: u8) {
-  guard let w = o else {
-    return
-  }
-  if let t = o, t > 1 {
-    g = t
-  }
-  let (gx, gy): v2 = v
-  let r = R(k: 4)
-  g = add(y: 2, x: a)
-  g = clamp(g, 1, K)
-  for i in 0..4 {
-    g = g + i
-  }
-  let s = "{g} and {K}"
-  emit Hurt(w)
-  let z = o else {
-    return
-  }
-}
-"#;
-    // Both are the oracle's classes: a callee that is no declared callable,
-    // and a method's receiver named bare.
-    assert_eq!(
-        table_diff(src),
-        [
-            "NameRef \"R\": today None, resolver Item(Record)",
-            "NameRef \"q\": today None, resolver OwnerField"
-        ]
-    );
-}
-
-#[test]
-fn rv43_tables_agree_on_more_forms() {
-    let src = r#"var o: u8? = none
-var g: u8 = 0
-let K = 2
-actor B 8x8 {
-  hp: u8 = 3
-  t: B? = none
-  on hit B as other {
-    hp = other.hp
-  }
-  loop {
-    if let t {
-      t.hp = 1
-    }
-    yield
-  }
-}
-pool bs: B[4]
-task walk(n: u8) -> u8 {
-  wait n
-  return n
-}
-proc f(a: u8) {
-  if let a {
-  }
-  let x = await walk(K)
-  g = await walk(n: a)
-  g += await walk(1)
-  let b = spawn B(hp: K) in bs
-  spawn B(hp: g) in bs else {
-    return
-  }
-  match o {
-    none => {
-      g = 0
-    }
-    v => {
-      g = v
-    }
-  }
-  for e in bs {
-    e.hp = K
-  }
-}
-test T1 "t" {
-  set g = K
-  expect g == K
-  tick 3
-}
-"#;
-    assert_eq!(table_diff(src), Vec::<String>::new());
-}
-
 /// The resolver's name diagnostics against today's, sorted and deduped.
 fn name_diags_differ(src: &str) -> Option<(Vec<String>, Vec<String>)> {
     const CODES: &[&str] = &[
@@ -342,7 +193,6 @@ fn rv43_defaults_and_scene_tests_resolve_as_today() {
         "proc f() {\n  let x = [for i in 0..3: i]\n  let y = i\n}\n",
     ] {
         assert_eq!(name_diags_differ(src), None, "{src}");
-        assert_eq!(table_diff(src), Vec::<String>::new(), "{src}");
         assert!(drift(src).is_empty(), "{src}");
     }
 }
@@ -395,7 +245,6 @@ fn rv43_a_ring_push_through_a_chain_is_accepted_today() {
         "{c}"
     );
     assert!(drift(src).is_empty(), "{:?}", drift(src));
-    assert_eq!(table_diff(src), Vec::<String>::new());
 }
 
 /// A test's `set` through a chain (corpus: fixtures/programs/plat.ldh:208)
@@ -415,7 +264,6 @@ fn rv43_a_tests_set_through_a_chain_keeps_its_optional_link() {
         "the Core keeps a write through a chain as a place with `?.`:\n{c}"
     );
     assert!(drift(src).is_empty(), "{:?}", drift(src));
-    assert_eq!(table_diff(src), Vec::<String>::new());
 }
 
 /// `g = b?.hist.pop() ?? 0` checks clean today (round51_chain_types.rs).
@@ -453,7 +301,6 @@ fn rv43_only_the_constants_todays_checker_types_are_inlined() {
         "{c}"
     );
     assert!(drift(src).is_empty(), "{:?}", drift(src));
-    assert_eq!(table_diff(src), Vec::<String>::new());
 }
 
 /// `if let NAME`'s clause is `let NAME = NAME`; its hidden value is

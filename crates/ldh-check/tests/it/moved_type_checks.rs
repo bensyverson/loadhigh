@@ -46,13 +46,6 @@ fn reports(src: &str, code: &str) -> Vec<String> {
         .collect()
 }
 
-/// The walk alone gives no diagnostic of `code` for `src`.
-fn not_the_walks(src: &str, code: &str) {
-    let walk = ldh_check::core_lang::debug::walk_diagnostics(&parses(src));
-    let codes: Vec<&str> = walk.iter().map(|d| d.code.name()).collect();
-    assert!(!codes.contains(&code), "{src}{codes:?}");
-}
-
 // ---- D-BARE-MEMBER --------------------------------------------------------
 
 const MOODS: &str = "enum Mood { calm, cross }\nunion Action { Run, Heal(target: u8) }\nvar m: Mood = .calm\nproc f(x: Mood) {\n}\n";
@@ -67,7 +60,6 @@ fn a_bare_member_is_not_the_walks_at_each_position() {
     let src = format!(
         "{MOODS}fn g() -> Mood {{\n  return cross\n}}\nproc p() {{\n  m = cross\n  let x: Action = Run\n  let y: Action = Heal(target: 1)\n  let b = m == cross\n  f(cross)\n}}\n"
     );
-    not_the_walks(&src, "D-BARE-MEMBER");
     assert_eq!(
         reports(&src, "D-BARE-MEMBER"),
         [
@@ -129,7 +121,6 @@ fn a_frame_named_like_a_member_is_a_bare_member_beside_another_error() {
     let src = format!(
         "game Drawing {{ target: dmg, edition: 1 }}\nsprite hero 8x8 (stand, walk1) {{\n  walk: [stand, walk1] every 8\n}}\nenum Pose {{ stand, sit }}\nactor Hero 8x8 sprite hero {{\n  pose: Pose = .sit\n  every frame {{ pose = stand }}\n}}\n{OTHER}"
     );
-    not_the_walks(&src, "D-BARE-MEMBER");
     assert_eq!(
         reports(&src, "D-BARE-MEMBER"),
         [
@@ -168,7 +159,6 @@ fn union_equality_is_not_the_walks_in_any_spelling() {
     let src = format!(
         "{ACT}proc p(a: Act, b: Pl, k: bool) {{\n  if a == .Move {{\n  }}\n  if a != Act.Move {{\n  }}\n  if .Move(by: 1) == a {{\n  }}\n  if k || Act.Move == a {{\n  }}\n  if a == .Nope {{\n  }}\n  if b == A {{\n  }}\n  if Pl.A == Pl.B {{\n  }}\n  if b != b {{\n  }}\n  if r.pop() == Act.Idle {{\n  }}\n}}\n"
     );
-    not_the_walks(&src, "D-UNION-EQUALITY");
     let pay = "or match on a to read its payload";
     assert_eq!(
         remedies(&src, "D-UNION-EQUALITY"),
@@ -251,7 +241,6 @@ fn a_bare_payload_variant_is_not_the_walks_arg_count() {
     let src = format!(
         "{ACT}union W {{ N, Wrap(t: Act) }}\nvar g: Act = .Idle\nproc q(x: Act) {{\n}}\nfn f(x: Act) -> Act {{\n  return x\n}}\nproc p(w: W) {{\n  g = Act.Move\n  q(.Move)\n  r.push(.Move)\n  r.push(Act.Move)\n  if g == f(.Move) {{\n  }}\n  if w == .Wrap(t: .Move) {{\n  }}\n}}\n"
     );
-    not_the_walks(&src, "D-ARG-COUNT");
     assert_eq!(
         reports(&src, "D-ARG-COUNT"),
         [
@@ -300,7 +289,6 @@ fn never_none_of_a_value_is_not_the_walks_in_any_form() {
     let src = format!(
         "{BALLS}proc a(n: u8, c: Ball, m: Mood) {{\n  if let x = 5 {{\n  }}\n  if let y = n + 1 {{\n  }}\n  guard let z = first(c) else {{ return }}\n  if let n {{\n  }}\n  if let K {{\n  }}\n  if let helper {{\n  }}\n  match n {{\n    none => {{ return }}\n    _ => {{ return }}\n  }}\n}}\nproc b(m: Mood) {{\n  match m {{\n    none => {{ return }}\n    _ => {{ return }}\n  }}\n}}\n"
     );
-    not_the_walks(&src, "D-NEVER-NONE");
     assert_eq!(
         reports(&src, "D-NEVER-NONE"),
         [

@@ -44,13 +44,6 @@ fn codes(src: &str) -> Vec<&'static str> {
     diags(src).iter().map(|d| d.code.name()).collect()
 }
 
-/// The walk alone gives no diagnostic of `code` for `src`.
-fn not_the_walks(src: &str, code: &str) {
-    let walk = ldh_check::core_lang::debug::walk_diagnostics(&parses(src));
-    let codes: Vec<&str> = walk.iter().map(|d| d.code.name()).collect();
-    assert!(!codes.contains(&code), "{src}{codes:?}");
-}
-
 // ---- D-TARGETS-SHAPE ------------------------------------------------------
 
 const TARGETS: &str = "record Bare { name: text }\nvar bares: Bare[2]\n";
@@ -58,7 +51,6 @@ const TARGETS: &str = "record Bare { name: text }\nvar bares: Bare[2]\n";
 #[test]
 fn a_targets_list_lacking_a_field_is_not_the_walks() {
     let src = format!("{TARGETS}task t() {{\n  let c = await menu targets bares\n}}\n");
-    not_the_walks(&src, "D-TARGETS-SHAPE");
     assert_eq!(
         messages(&src, "D-TARGETS-SHAPE"),
         ["menu targets bares: record Bare has no hp: u8 field"]
@@ -122,7 +114,6 @@ fn a_payloads_binding_errors_are_not_the_walks() {
         ),
     ] {
         let src = payload(init, false);
-        not_the_walks(&src, code);
         assert_eq!(messages(&src, code), [message], "{init}");
     }
 }
@@ -137,7 +128,6 @@ fn a_payloads_binding_errors_are_reported_once_beside_another_error() {
         (".Idle()", "D-ARG-COUNT"),
     ] {
         let src = payload(init, true);
-        not_the_walks(&src, code);
         assert_eq!(messages(&src, code).len(), 1, "{init}");
         assert_eq!(spans(&src, "D-TYPE-MISMATCH"), ["true"], "{init}");
     }
@@ -150,8 +140,6 @@ fn a_calls_binding_errors_are_kept_beside_another_error() {
     let src = format!(
         "proc g(a: u8, b: u8 = 0) {{\n}}\n{OTHER}proc p() {{\n  g(b: 1, 2)\n  g(1, a: 2)\n}}\n"
     );
-    not_the_walks(&src, "D-ARG-ORDER");
-    not_the_walks(&src, "D-ARG-TWICE");
     assert_eq!(spans(&src, "D-ARG-ORDER"), ["2"]);
     assert_eq!(spans(&src, "D-ARG-TWICE"), ["a"]);
 }
@@ -162,7 +150,6 @@ fn a_calls_binding_errors_are_kept_beside_another_error() {
 fn a_compared_payloads_binding_error_stands_beside_union_equality() {
     for cond in ["a == .Heal(1, target: 2)", ".Heal(1, target: 2) != a"] {
         let src = format!("{ACT}var a: Act = .Idle\nproc p() {{\n  if {cond} {{\n  }}\n}}\n");
-        not_the_walks(&src, "D-ARG-TWICE");
         let mut got = codes(&src);
         got.sort_unstable();
         assert_eq!(got, ["D-ARG-TWICE", "D-UNION-EQUALITY"], "{cond}");
@@ -172,7 +159,6 @@ fn a_compared_payloads_binding_error_stands_beside_union_equality() {
 #[test]
 fn a_payload_of_an_unknown_value_is_only_its_own_error() {
     let src = payload(".Heal(nosuch, target: 2)", false);
-    not_the_walks(&src, "D-ARG-TWICE");
     let mut got = codes(&src);
     got.sort_unstable();
     assert_eq!(got, ["D-ARG-TWICE", "D-UNKNOWN-NAME"]);
@@ -188,7 +174,6 @@ fn an_else_on_a_recycling_spawn_is_not_the_walks() {
     let src = format!(
         "{POOLS}proc fire() {{\n  let p = spawn Shot(hp: 3) in sparks else {{ return }}\n  p.hp = 2\n  spawn Shot() in sparks else {{ return }}\n  spawn Shot() in shots else {{ return }}\n}}\n"
     );
-    not_the_walks(&src, "W-UNREACHABLE");
     assert_eq!(
         messages(&src, "W-UNREACHABLE"),
         [
@@ -204,7 +189,6 @@ fn an_else_on_a_recycling_spawn_is_reported_once_beside_another_error() {
     let src = format!(
         "{POOLS}{OTHER}proc fire() {{\n  spawn Shot(hp: true) in sparks else {{ return }}\n}}\n"
     );
-    not_the_walks(&src, "W-UNREACHABLE");
     assert_eq!(spans(&src, "W-UNREACHABLE"), ["{ return }"]);
     assert_eq!(spans(&src, "D-TYPE-MISMATCH"), ["true", "true"]);
 }
@@ -228,7 +212,6 @@ fn a_played_name_of_another_kind_is_not_the_walks() {
     let src = format!(
         "{SOUNDS}proc p(s: u8) {{\n  play tune\n  play s\n  play n\n  play p\n  music blip\n}}\n"
     );
-    not_the_walks(&src, "D-TYPE-MISMATCH");
     assert_eq!(
         messages(&src, "D-TYPE-MISMATCH"),
         [
@@ -248,7 +231,6 @@ fn a_played_name_of_another_kind_is_not_the_walks() {
 #[test]
 fn a_hit_of_another_kind_is_not_the_walks() {
     let src = "scene Play {\n  wait 1\n}\nactor Hero 8x8 {\n  on hit Play { }\n}\n";
-    not_the_walks(src, "D-TYPE-MISMATCH");
     assert_eq!(
         messages(src, "D-TYPE-MISMATCH"),
         ["expected an actor kind or protocol in on hit, found scene (Play)"]
@@ -286,7 +268,6 @@ fn zero_waits(src: &str) -> Vec<(String, String)> {
 #[test]
 fn a_zero_wait_in_each_spelling_is_not_the_walks() {
     let src = "let Z: u8 = 0\nlet U = 0\nlet S: i8 = 0\nscene Main {\n  wait 0\n  wait (0)\n  wait Z\n  wait U\n  wait S\n  yield\n}\n";
-    not_the_walks(src, "D-WAIT-ZERO");
     let pair = |t: &str, r: &str| (t.to_owned(), r.to_owned());
     assert_eq!(
         zero_waits(src),
@@ -305,7 +286,6 @@ fn a_zero_wait_in_each_spelling_is_not_the_walks() {
 #[test]
 fn a_zero_wait_is_reported_once_beside_another_error() {
     let src = format!("{OTHER}scene Main {{\n  wait 0\n  yield\n}}\n");
-    not_the_walks(&src, "D-WAIT-ZERO");
     assert_eq!(spans(&src, "D-WAIT-ZERO"), ["wait 0"]);
     assert_eq!(spans(&src, "D-TYPE-MISMATCH"), ["true"]);
 }

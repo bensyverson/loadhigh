@@ -44,12 +44,6 @@ fn moved(src: &str, code: &str, message: &str, item: &str) {
     assert_eq!(got.len(), 1, "{code}: {:?}", shown(&ds));
     assert_eq!(got[0].message, message, "{:?}", shown(&ds));
     assert_eq!(got[0].item.as_deref(), Some(item), "{:?}", shown(&ds));
-    let walk = ldh_check::core_lang::debug::walk_diagnostics(&ps);
-    assert!(
-        !walk.iter().any(|d| d.code.name() == code),
-        "the walk still gives {code}: {:?}",
-        shown(&walk)
-    );
 }
 
 #[test]
@@ -71,12 +65,6 @@ fn unknown_target_is_the_post_passs() {
         .filter(|d| d.code.name() == "D-UNKNOWN-TARGET")
         .count();
     assert_eq!(n, 1, "{:?}", shown(&ds));
-    let walk = ldh_check::core_lang::debug::walk_diagnostics(&ps);
-    assert!(
-        !walk.iter().any(|d| d.code.name() == "D-UNKNOWN-TARGET"),
-        "{:?}",
-        shown(&walk)
-    );
 }
 
 #[test]
@@ -154,8 +142,6 @@ fn a_protocol_another_files_use_brings_is_judged_as_before() {
         .filter(|d| d.code.name() == "D-PROTOCOL-FIELD-MISSING")
         .count();
     assert_eq!(n, 1, "{:?}", shown(&ds));
-    let walk = ldh_check::core_lang::debug::walk_diagnostics(&ps);
-    assert!(walk.is_empty(), "{:?}", shown(&walk));
 }
 
 #[test]
@@ -197,12 +183,6 @@ fn a_tests_seed_zero_is_the_post_passs() {
         .filter(|d| d.code.name() == "D-RNG-SEED-ZERO")
         .count();
     assert_eq!(n, 1, "{:?}", shown(&ds));
-    let walk = ldh_check::core_lang::debug::walk_diagnostics(&ps);
-    assert!(
-        !walk.iter().any(|d| d.code.name() == "D-RNG-SEED-ZERO"),
-        "{:?}",
-        shown(&walk)
-    );
 }
 
 #[test]
@@ -283,11 +263,5 @@ fn a_moved_check_is_reported_beside_another_error() {
         ds.iter().any(|d| d.code.name() == "D-TYPE-MISMATCH"),
         "{:?}",
         shown(&ds)
-    );
-    let walk = ldh_check::core_lang::debug::walk_diagnostics(&ps);
-    assert!(
-        !walk.iter().any(|d| d.code.name() == "D-MEMBER-TWICE"),
-        "{:?}",
-        shown(&walk)
     );
 }

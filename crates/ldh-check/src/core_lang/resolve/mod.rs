@@ -171,6 +171,10 @@ pub(crate) struct Resolver<'a, 's> {
     pub item_start: u32,
     /// Slots a guard's binders take again when rebound after its `else`.
     pub reuse: std::collections::VecDeque<Slot>,
+    /// While a guard's clause binds its names in the clause's own scope:
+    /// [`Resolver::bind`] judges them only when the guard binds them again
+    /// in the enclosing block (stmt.rs ▸ rebind), where they live.
+    pub clause_binding: bool,
     /// The untyped top-level `let`s the desugarer inlines (drift.rs).
     pub constants: &'s HashSet<&'a str>,
     /// Where each D-UNKNOWN-NAME reported in this file starts: a compound
@@ -203,6 +207,12 @@ pub(crate) fn resolve_at<'a>(
 ) -> Resolved<'a> {
     let constants = super::desugar::constant_names(files);
     let mut out = Resolved::default();
+    // A top-level name declared again is D-MEMBER-TWICE at the later
+    // (declared_twice.rs), and the symbols hold the first's members, so
+    // the later's own names would read as undeclared: its body is
+    // resolved quietly (rulings ▸ Fifty-eighth round: one fault, one
+    // error; review rv19 L2).
+    let mut declared: HashSet<&str> = HashSet::new();
     for (i, (parse, items)) in files.iter().zip(&program.files).enumerate() {
         let file = first as usize + i;
         // The file's own view of the uses (use_scope.rs), as today's
@@ -221,13 +231,20 @@ pub(crate) fn resolve_at<'a>(
             file: file as u32,
             item_start: 0,
             reuse: Default::default(),
+            clause_binding: false,
             constants: &constants,
             unknown_at: HashSet::new(),
             shadowed_frames: HashSet::new(),
             out: &mut out,
         };
         for item in items {
+            let again = item.name.is_some_and(|n| !declared.insert(n.text));
+            let (diags, kept) = (r.out.diags.len(), r.out.kept.len());
             r.item(item);
+            if again {
+                r.out.diags.truncate(diags);
+                r.out.kept.truncate(kept);
+            }
             let key = (r.file, r.item_start);
             r.out.item_slots.insert(key, r.next_slot);
         }

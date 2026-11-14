@@ -156,7 +156,7 @@ impl<'a, 's> Rules<'a, 's> {
                 .unions
                 .get(u)
                 .is_some_and(|vs| vs.iter().any(|v| v.name == name)),
-            Members::Row(t, _) => self
+            Members::Row(t) => self
                 .syms
                 .tables
                 .get(t)

@@ -262,7 +262,7 @@ fn optional_value<'a>(
             &program.expr_types,
             &program.resolutions,
             &program.symbols,
-            crate::unwrapped_chain::Links::Marked(&program.narrowed_links),
+            &program.narrowed_links,
         ),
         file,
         e,

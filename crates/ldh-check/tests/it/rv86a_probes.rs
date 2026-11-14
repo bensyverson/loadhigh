@@ -82,7 +82,6 @@ fn rv86a_a_pools_first_passed_or_stored_is_refused_beside_another_error() {
 /// write Hp for h"; writing Hp for h gives D-CHECKER-GAP (and dropping the
 /// one clause of an `if` leaves no condition).
 #[test]
-#[ignore = "rv86a: the protocol let clause's remedy leads to D-CHECKER-GAP when applied"]
 fn rv86a_the_protocol_let_remedy_checks_when_applied() {
     let head = "protocol Hp {\n  hp: u8\n}\nactor K: Hp 8x8 {\n  hp: u8 = 0\n}\npool ks: K[2]\n";
     let src = format!("{head}proc p() {{\n  if let h = Hp {{\n    h.hp = 1\n  }}\n}}\n");
@@ -94,6 +93,23 @@ fn rv86a_the_protocol_let_remedy_checks_when_applied() {
     let applied = format!("{head}proc p() {{\n  Hp.hp = 1\n}}\n");
     let codes: Vec<&str> = diags(&applied).iter().map(|d| d.code.name()).collect();
     assert!(!codes.contains(&"D-CHECKER-GAP"), "{codes:?}");
+}
+
+/// A protocol's name as a value is the set of its live conformers (03 ▸
+/// Protocols 3), which has no fields: `Hp.hp`, read or written, is
+/// D-UNKNOWN-NAME at the member, as a pool's `ks.hp` is (it was a checker
+/// gap, the remedy above's end).
+#[test]
+fn rv86a_a_member_of_a_protocols_set_is_unknown_as_a_pools_is() {
+    let head = "protocol Hp {\n  hp: u8\n}\nactor K: Hp 8x8 {\n  hp: u8 = 0\n}\npool ks: K[2]\nvar g: u8 = 0\n";
+    for body in ["  Hp.hp = 1\n", "  g = Hp.hp\n"] {
+        let src = format!("{head}proc p() {{\n{body}}}\n");
+        let got: Vec<String> = diags(&src)
+            .iter()
+            .map(|d| format!("{} {}", d.code.name(), d.message))
+            .collect();
+        assert_eq!(got, ["D-UNKNOWN-NAME Hp.hp is not declared"], "{body}");
+    }
 }
 
 /// The best of three checks of `src`.

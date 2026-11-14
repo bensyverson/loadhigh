@@ -6,9 +6,8 @@
 //! D-PROC-IN-EXPRESSION, as anywhere (effects/hoist.rs withholds its fix).
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::ast::{Hole, Literal};
+use ldh_syntax::ast::Hole;
 
-use crate::check::Checker;
 use crate::ty::Ty;
 
 /// A format 03 ▸ Templates defines.
@@ -86,23 +85,6 @@ fn choices(e: &str, ty: &Ty) -> String {
     }
     let list: Vec<String> = formats.iter().map(|f| format!("{{{e}:{f}}}")).collect();
     format!("{} or {bare}", list.join(", "))
-}
-
-impl<'a> Checker<'a, '_> {
-    /// Checks each hole of string literal `l`: its expression. An empty or
-    /// unclosed hole is the parser's D-SYNTAX already; a hole's format is
-    /// the elaborator's (constructs.rs ▸ template, through
-    /// [`hole_format`]).
-    pub(crate) fn template(&mut self, l: Literal<'a>) {
-        for h in l.holes() {
-            let Some(e) = h.expr() else {
-                continue;
-            };
-            let ty = self.expr(e);
-            // `"{b?.hp}"`: no text is defined for none (review rv31 F3).
-            self.optional_result(&ty, e);
-        }
-    }
 }
 
 /// D-HOLE-FORMAT for the format of hole `h` in `parse`, whose value is of

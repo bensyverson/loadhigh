@@ -37,13 +37,6 @@ fn messages(src: &str, code: &str) -> Vec<String> {
         .collect()
 }
 
-/// The walk alone gives no diagnostic of `code` for `src`.
-fn not_the_walks(src: &str, code: &str) {
-    let walk = ldh_check::core_lang::debug::walk_diagnostics(&parses(src));
-    let codes: Vec<&str> = walk.iter().map(|d| d.code.name()).collect();
-    assert!(!codes.contains(&code), "{src}{codes:?}");
-}
-
 // ---- D-NESTING-TOO-DEEP ---------------------------------------------------
 
 /// 256 nested calls of a fn over a local, which the parser accepts: past
@@ -59,7 +52,6 @@ fn too_deep(other: bool) -> String {
 #[test]
 fn an_expression_past_the_depth_limit_is_not_the_walks() {
     let src = too_deep(false);
-    not_the_walks(&src, "D-NESTING-TOO-DEEP");
     assert_eq!(
         messages(&src, "D-NESTING-TOO-DEEP"),
         ["y nests deeper than 256 levels"]
@@ -117,7 +109,6 @@ fn an_unknown_look_is_not_the_walks_and_keeps_its_report_beside_another_error() 
         ),
     ] {
         let src = in_hero(body, false);
-        not_the_walks(&src, "D-UNKNOWN-FRAME");
         assert_eq!(reports(&src, "D-UNKNOWN-FRAME"), [want], "{body}");
         assert_eq!(
             reports(&src, "D-UNKNOWN-NAME"),
@@ -134,7 +125,6 @@ fn an_unknown_frame_in_an_animation_list_is_the_sprites() {
     let src = format!(
         "{OTHER}sprite hero 8x8 (stand, walk1, jump) {{\n  walk: [walk1, jmup] every 8\n}}\n"
     );
-    not_the_walks(&src, "D-UNKNOWN-FRAME");
     assert_eq!(
         reports(&src, "D-UNKNOWN-FRAME"),
         ["sprite hero: sprite hero has no frame jmup; nearest: jump [jmup]"]
@@ -145,7 +135,6 @@ fn an_unknown_frame_in_an_animation_list_is_the_sprites() {
 fn pending_on_a_sprite_without_parts_is_not_the_walks() {
     for body in ["    let p = hero.pending", "    hero.pending = true"] {
         let src = in_hero(body, true);
-        not_the_walks(&src, "D-UNKNOWN-NAME");
         assert_eq!(
             reports(&src, "D-UNKNOWN-NAME"),
             ["actor Hero, handler every frame: hero.pending is not declared [hero.pending]"],
@@ -184,7 +173,6 @@ fn a_word_that_names_nothing_is_not_the_walks_and_is_kept_beside_another_error()
         ),
     ] {
         let src = format!("{ASSETS}{decl}");
-        not_the_walks(&src, "D-UNKNOWN-NAME");
         assert_eq!(reports(&src, "D-UNKNOWN-NAME"), [want], "{decl}");
         let src = format!("{ASSETS}{OTHER}{decl}");
         assert_eq!(reports(&src, "D-UNKNOWN-NAME"), [want], "{decl}");
@@ -215,7 +203,6 @@ fn a_member_a_std_module_lacks_is_not_the_walks_and_is_kept_beside_another_error
         ),
     ] {
         let src = format!("{head}{body}");
-        not_the_walks(&src, "D-UNKNOWN-NAME");
         assert_eq!(reports(&src, "D-UNKNOWN-NAME"), [want], "{body}");
         let src = format!("{head}{OTHER}{body}");
         assert_eq!(reports(&src, "D-UNKNOWN-NAME"), [want], "{body}");
@@ -234,7 +221,6 @@ fn a_use_of_no_module_or_of_a_name_it_lacks_is_a_declarations() {
             "-: platformer.stepp is not declared; nearest: platformer.step [stepp]",
         ),
     ] {
-        not_the_walks(src, "D-UNKNOWN-NAME");
         assert_eq!(reports(src, "D-UNKNOWN-NAME"), [want], "{src}");
     }
 }
@@ -243,7 +229,6 @@ fn a_use_of_no_module_or_of_a_name_it_lacks_is_a_declarations() {
 fn a_protocol_an_actor_conforms_to_that_names_nothing_is_a_declarations() {
     let decl = "protocol Pushable { x: u8 }\nactor Box: Pushabel 8x8 {\n  x: u8 = 0\n  wait 1\n}\n";
     let want = "actor Box: Pushabel is not declared; nearest: Pushable [Pushabel]";
-    not_the_walks(decl, "D-UNKNOWN-NAME");
     assert_eq!(reports(decl, "D-UNKNOWN-NAME"), [want]);
     let src = format!("{OTHER}{decl}");
     assert_eq!(reports(&src, "D-UNKNOWN-NAME"), [want]);
@@ -270,7 +255,6 @@ fn an_unguarded_single_kind_is_not_the_walks_and_is_kept_beside_another_error() 
         ),
     ] {
         let src = format!("{BALL}{body}");
-        not_the_walks(&src, "D-SINGLE-KIND-UNGUARDED");
         assert_eq!(reports(&src, "D-SINGLE-KIND-UNGUARDED"), [want], "{body}");
         let src = format!("{BALL}{OTHER}{body}");
         assert_eq!(reports(&src, "D-SINGLE-KIND-UNGUARDED"), [want], "{body}");
@@ -324,7 +308,6 @@ fn an_overlapping_call_is_not_the_walks_and_is_kept_beside_another_error() {
         ),
     ] {
         let src = format!("{head}{body}");
-        not_the_walks(&src, "D-EXCLUSIVITY");
         assert_eq!(reports(&src, "D-EXCLUSIVITY"), [want], "{body}");
         let src = format!("{head}{OTHER}{body}");
         assert_eq!(reports(&src, "D-EXCLUSIVITY"), [want], "{body}");

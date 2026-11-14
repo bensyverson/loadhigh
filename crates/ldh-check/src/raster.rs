@@ -13,10 +13,9 @@
 use std::collections::HashMap;
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::ast::{Expr, Item, ItemKind, Node};
+use ldh_syntax::ast::{ItemKind, Node};
 use ldh_syntax::{NodeKind, Parse, TokenKind};
 
-use crate::check::Checker;
 use crate::expr::parse_int;
 use crate::nearest::closest;
 use crate::program::CheckedProgram;
@@ -56,41 +55,6 @@ pub(crate) fn indexed_holes<'s>(name: &'s str, written: &'s str) -> [(&'static s
         ("got", format!("raster {name}")),
         ("expr", written.to_owned()),
     ]
-}
-
-impl<'a> Checker<'a, '_> {
-    /// D-TYPE-MISMATCH at `base` when it names a raster, which `base[…]`
-    /// indexes as a value (rulings ▸ Seventy-ninth round 1). True when it
-    /// did.
-    #[inline(never)]
-    pub(crate) fn raster_indexed(&mut self, base: Node<'a>, name: &str) -> bool {
-        let shadowed = self.local(name).is_some() || self.owner_field(name).is_some();
-        if shadowed || self.syms.def(name) != Some(crate::symbols::Def::Raster) {
-            return false;
-        }
-        let key = self.key(base);
-        let def = crate::program::Resolution::Item(crate::symbols::Def::Raster);
-        self.out.resolutions.insert(key, def);
-        true
-    }
-
-    /// Each value of band `name`, typed against its target's type; Unknown
-    /// against a target that is not one (D-RASTER-TARGET, [`check`]).
-    pub(crate) fn band_values(&mut self, item: &Item<'a>) {
-        let node = Node::new(item.syntax(), item.source_text());
-        let target: String = node
-            .children()
-            .find(|c| c.kind() == NodeKind::Path)
-            .map_or(String::new(), |p| p.text().split_whitespace().collect());
-        let want = target_type(&target).unwrap_or(Ty::Unknown);
-        for band in node.children().filter(|c| c.kind() == NodeKind::Band) {
-            let Some(e) = band.children().find_map(Expr::cast) else {
-                continue;
-            };
-            let v = self.expr_expecting(e, &want);
-            self.value_into(&want, &v, e);
-        }
-    }
 }
 
 /// The raster diagnostics of every band and scene in the program.

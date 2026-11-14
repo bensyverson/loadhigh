@@ -21,12 +21,9 @@ use std::collections::{HashMap, HashSet};
 
 use ldh_diag::Code;
 use ldh_syntax::NodeKind;
-use ldh_syntax::ast::{Arg, Expr, ItemKind, Name, Node};
+use ldh_syntax::ast::{ItemKind, Name, Node};
 
-use crate::arg_binding::param_for;
-use crate::check::Checker;
-use crate::symbols::{Def, FieldSig};
-use crate::ty::{AssetKind, Ty};
+use crate::ty::Ty;
 
 /// The tilesets and maps of the game, read from every file
 /// (`Symbols::tiles`).
@@ -188,144 +185,6 @@ fn legend_kinds<'a>(item: &'a ldh_syntax::SyntaxNode, source: &'a str) -> Vec<&'
             (!matches!(first.text, "spawn" | "point")).then_some(first.text)
         })
         .collect()
-}
-
-impl<'a> Checker<'a, '_> {
-    /// Map `item`'s `tiles NAME` option, where it names no tileset
-    /// ([`tiles_option_unknown`]), its legend's kinds that are not its
-    /// tileset's, and its legend's characters written twice
-    /// (legend_kinds.rs).
-    pub(crate) fn map_tiles_option(&mut self, item: &ldh_syntax::ast::Item<'a>) {
-        let d = tiles_option_unknown(self.syms, self.parse, item);
-        self.out.diags.extend(d);
-        let legend = crate::legend_kinds::legend_unknown(self.syms, self.parse, item);
-        self.out.diags.extend(legend);
-        let twice = crate::legend_kinds::legend_twice(self.parse, item);
-        self.out.diags.extend(twice);
-    }
-
-    /// `ts.wall`: a kind of tileset `set`, declared in any file, typed
-    /// `ts.Tile`; a name the tileset does not declare is D-UNKNOWN-NAME.
-    pub(crate) fn tileset_member(&mut self, set: &str, member: Name<'a>) -> Ty {
-        let Some(kinds) = self.syms.tiles.kinds.get(set) else {
-            return Ty::Unknown;
-        };
-        if kinds.contains(&member.text) {
-            return Ty::Tile(set.to_owned());
-        }
-        let kinds = kinds.clone();
-        self.unknown_field(set, &kinds, member);
-        Ty::Unknown
-    }
-
-    /// D-TYPE-MISMATCH where `call` (`tile_at`, `settile`, `props_at`) is
-    /// given a whole top-level `let` array of maps as its map, as
-    /// `tile_at(5, 0, 0)` is refused (review rv21 F6). Such a `let` is
-    /// untyped, so the argument's own check cannot see it.
-    pub(crate) fn array_as_map(&mut self, call: &str, args: &[Arg<'a>]) {
-        let arg = args
-            .iter()
-            .find(|a| a.label().is_some_and(|l| l.text == "m"))
-            .or_else(|| args.first().filter(|a| a.label().is_none()));
-        let Some(v @ Expr::Name(n)) = arg.and_then(|a| a.value()) else {
-            return;
-        };
-        let Some(name) = n.name().map(|w| w.text) else {
-            return;
-        };
-        if self.local(name).is_some()
-            || self.owner_field(name).is_some()
-            || self.syms.def(name) != Some(Def::Const)
-            || self.syms.global(name).is_some_and(|t| *t != Ty::Unknown)
-        {
-            return;
-        }
-        let Some(len) = self
-            .syms
-            .maps
-            .array(name)
-            .and_then(|m| u32::try_from(m.len()).ok())
-        else {
-            return;
-        };
-        // Built here: mismatch.rs leaves every array unjudged against a
-        // non-array (element types are not compared yet).
-        // The array of its maps' handles (map_types.rs), as the elaborator
-        // names it: `forest.Map[2]`, or `map[2]` for two tilesets' maps.
-        let got = self
-            .map_array_ty(name)
-            .unwrap_or_else(|| Ty::Array(Box::new(Ty::Asset(AssetKind::Map)), Some(len)))
-            .to_string();
-        let place = format!("argument m of {call}");
-        let (start, end) = v.syntax().range();
-        let d = self
-            .diagnostic(
-                Code::TypeMismatch,
-                start,
-                end,
-                &[
-                    ("want", "map"),
-                    ("place", &place),
-                    ("got", &got),
-                    ("expr", v.syntax().text()),
-                ],
-            )
-            .with_remedy("write a value of map, or change the declaration");
-        self.out.diags.push(d);
-    }
-
-    /// The tileset of the map handle a call (`tile_at`, `settile`) is
-    /// given, its `m` argument bound as calls bind (arg_binding.rs), whose
-    /// type is `set.Map` (map_types.rs); none for a handle of any tileset,
-    /// which D-TILE-AT-TILESETS refuses where the program has several
-    /// (tile_handles.rs).
-    fn handle_tileset(
-        params: &[FieldSig<'_>],
-        args: &[Arg<'a>],
-        arg_types: &[Ty],
-    ) -> Option<String> {
-        match arg_types.get(bound(params, args, "m")?)? {
-            Ty::Map(set) => Some(set.clone()),
-            _ => None,
-        }
-    }
-
-    /// The result of `tile_at(m, cx, cy)`: a kind of the handle's tileset.
-    pub(crate) fn tile_at_type(
-        &self,
-        params: &[FieldSig<'_>],
-        args: &[Arg<'a>],
-        arg_types: &[Ty],
-    ) -> Ty {
-        Self::handle_tileset(params, args, arg_types).map_or(Ty::Unknown, Ty::Tile)
-    }
-
-    /// `settile(m, x, y, tile)`: the tile, bound by label or position, must
-    /// be a kind of the handle's tileset (rulings ▸ Forty-third round 3,
-    /// Sixty-seventh round 9).
-    pub(crate) fn settile_tile(
-        &mut self,
-        params: &[FieldSig<'_>],
-        args: &[Arg<'a>],
-        arg_types: &[Ty],
-    ) {
-        let Some(set) = Self::handle_tileset(params, args, arg_types) else {
-            return;
-        };
-        let Some(at) = bound(params, args, "tile") else {
-            return;
-        };
-        let (Some(tile), Some(got)) = (args[at].value(), arg_types.get(at)) else {
-            return;
-        };
-        self.refused_value(&Ty::Tile(set), got, tile);
-    }
-}
-
-/// The index of the argument that binds parameter `name`, by its label or
-/// its position (arg_binding.rs ▸ param_for).
-fn bound(params: &[FieldSig<'_>], args: &[Arg<'_>], name: &str) -> Option<usize> {
-    (0..args.len()).find(|&i| param_for(params, args, i).is_some_and(|(_, p)| p.name == name))
 }
 
 impl<'a> crate::symbols::Symbols<'a> {

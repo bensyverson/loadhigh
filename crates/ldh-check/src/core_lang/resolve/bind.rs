@@ -15,7 +15,9 @@ impl<'a> Resolver<'a, '_> {
     pub fn bind(&mut self, name: Ident<'a>, decl: &str, kind: LocalKind) {
         let text = name.text;
         let field = owner_has_field(self.syms, self.owner, text);
-        if text != "_" && !matches!(kind, LocalKind::Param { .. }) {
+        if self.clause_binding {
+            // Judged where the guard binds it again (stmt.rs ▸ rebind).
+        } else if text != "_" && !matches!(kind, LocalKind::Param { .. }) {
             if self.scopes.in_innermost(text) {
                 let owner = format!("one scope of {}", self.label);
                 self.report(
@@ -37,7 +39,7 @@ impl<'a> Resolver<'a, '_> {
                 );
             }
         }
-        if text != "_" {
+        if text != "_" && !self.clause_binding {
             if field {
                 self.report(Code::ShadowsField, name.span, &[("name", text)]);
             } else if guards(self.owner, text) {

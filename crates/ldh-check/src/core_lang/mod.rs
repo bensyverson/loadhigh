@@ -40,18 +40,19 @@ pub(crate) struct Elaborated {
     pub kept: Vec<ldh_diag::Diagnostic>,
 }
 
-/// What the walk over the CST (check.rs) and the effect pass found that
+/// What the CST passes before the elaborator (the effect pass, the call
+/// facts) found that
 /// the elaborator weighs.
 #[derive(Clone, Copy)]
 pub(crate) struct Today<'t> {
-    /// Whether the walk gave no error of its own.
+    /// Whether those passes gave no error.
     pub old_clean: bool,
     /// Its effect facts, which judge D-EXCLUSIVITY against a callee's own
     /// writes, for D-INOUT-UNMARKED's fix (elab/call_alias.rs).
     pub effects: &'t crate::effects::EffectFacts,
 }
 
-/// Elaborates `files` (design part 12), given what the walk found.
+/// Elaborates `files` (design part 12), given what those passes found.
 pub(crate) fn elaborate(
     files: &[ldh_syntax::Parse],
     symbols: &crate::symbols::Symbols<'_>,
@@ -298,20 +299,6 @@ pub mod debug {
     pub fn desugar_diagnostics(files: &[Parse]) -> Vec<Diagnostic> {
         let symbols = Symbols::collect(files);
         super::desugar(files, &symbols).1
-    }
-
-    /// The `resolutions` table the walk over the CST writes for its own
-    /// checks (check.rs), which no pass reads since the cut-over: the
-    /// oracle the resolver's table is compared with.
-    pub fn walk_resolutions(files: &[Parse]) -> HashMap<crate::NodeKey, crate::Resolution> {
-        crate::walk_resolutions(files)
-    }
-
-    /// The walk's own diagnostics (check.rs), before the passes after it
-    /// and the elaborator: which checks no judge owns are still the walk's
-    /// (question 428 (c)).
-    pub fn walk_diagnostics(files: &[Parse]) -> Vec<Diagnostic> {
-        crate::walk_diagnostics(files)
     }
 
     /// What the resolver gives for a program (core_lang/resolve/).

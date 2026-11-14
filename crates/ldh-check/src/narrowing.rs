@@ -1,10 +1,7 @@
 //! D-NARROWING: a wider number stored in a narrower place, with the remedy's
 //! clamp written for the site (08 ▸ D-NARROWING, Revision 91).
 
-use crate::check::Checker;
 use crate::ty::IntTy;
-
-impl<'a> Checker<'a, '_> {}
 
 /// D-NARROWING's clamp of `expr`, of type `from`, into `to`'s range, at
 /// whichever bound `from` can pass: `min(total, 255)` for a `u16` into a

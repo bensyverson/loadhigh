@@ -6,7 +6,7 @@
 use ldh_ir::ast::{Expr as Typed, ExprKind as TKind, Origin, TemplatePart as TPart, Type};
 use ldh_syntax::ast::Literal;
 
-use super::super::tree::TemplatePart;
+use super::super::tree::{Expr, ExprKind, TemplatePart};
 use super::work::Upstream;
 use super::{Elab, Reported, Site, Val};
 
@@ -36,7 +36,7 @@ impl<'a> Elab<'a, '_> {
                 why = Some(Reported::upstream(Upstream::Parser));
                 continue;
             };
-            let v = self.synth(e);
+            let v = self.hole_value(e);
             let v = self.settle(v);
             match v {
                 Val::Typed(value) => {
@@ -74,6 +74,33 @@ impl<'a> Elab<'a, '_> {
                 kind: TKind::Template(out),
             }),
         }
+    }
+
+    /// A hole's value, typed alone. `rand(…)` there is D-PROC-IN-EXPRESSION,
+    /// a proc call in an expression (const_let.rs, effects), its one
+    /// report: its bounds, which nothing gives a type, are not asked for
+    /// one (one fault, one error).
+    #[inline(never)]
+    fn hole_value(&mut self, e: &Expr<'a>) -> Val {
+        if !self.builtin_rand(e) {
+            return self.synth(e);
+        }
+        let quiet = std::mem::replace(&mut self.quiet, true);
+        let v = self.synth(e);
+        self.quiet = quiet;
+        v
+    }
+
+    /// Whether `e` calls the built-in `rand`.
+    fn builtin_rand(&self, e: &Expr<'a>) -> bool {
+        let ExprKind::Call(c) = &e.kind else {
+            return false;
+        };
+        let super::super::tree::Callee::Expr(f) = &c.callee else {
+            return false;
+        };
+        matches!(f.kind, ExprKind::Name("rand"))
+            && self.names.by_origin.get(&f.origin) == Some(&super::super::resolve::Res::Builtin)
     }
 
     /// D-HOLE-FORMAT for each formatted hole of the template at `origin`,

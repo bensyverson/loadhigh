@@ -14,50 +14,8 @@ use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{ArrayRule, Item, ItemKind, Node};
 use ldh_syntax::{NodeKind, Parse};
 
-use crate::check::{Checker, Local, LocalKind};
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::symbols::Def;
-use crate::ty::Ty;
-
-impl<'a> Checker<'a, '_> {
-    /// Types rule `r` where `want` is expected: an array of the expected
-    /// element type (or the expression's) and B - A elements, when both
-    /// bounds are integer literals; Unknown otherwise.
-    pub fn array_rule(&mut self, r: ArrayRule<'a>, want: &Ty) -> Ty {
-        let from = r.from().map(|e| self.expr(e));
-        let to = r.to().map(|e| self.expr(e));
-        let elem_want = match want {
-            Ty::Array(elem, _) => (**elem).clone(),
-            _ => Ty::Unknown,
-        };
-        self.push();
-        if let Some(name) = r.name() {
-            let local = Local {
-                ty: Ty::Unknown,
-                kind: LocalKind::Let,
-            };
-            self.bind(name, &format!("array rule name {}", name.text), local);
-        }
-        let got = r
-            .body()
-            .map_or(Ty::Unknown, |b| self.expr_expecting(b, &elem_want));
-        self.pop();
-        let len = match (from, to) {
-            (Some(Ty::IntLit(a)), Some(Ty::IntLit(b))) if b >= a => u32::try_from(b - a).ok(),
-            _ => None,
-        };
-        // A nested rule's own type, so its length is compared and named.
-        let elem = match got {
-            Ty::Array(..) => got,
-            _ if elem_want.is_known() => elem_want,
-            _ => got,
-        };
-        match len {
-            Some(n) if elem.is_known() => Ty::Array(Box::new(elem), Some(n)),
-            _ => Ty::Unknown,
-        }
-    }
-}
 
 /// D-ARRAY-RULE-NOT-FILL for every fill of `program`: each array rule
 /// outside a top-level `let`, read with the side tables' resolutions (a

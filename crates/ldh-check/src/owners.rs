@@ -1,10 +1,11 @@
 //! Which part of the checker reports a diagnostic: the elaborator (design
-//! part 12 ▸ Typing) owns every code one of its three judges owns, and the
-//! walk over the CST (check.rs) keeps the codes of the checks no judge owns
-//! (project/2026-11-12-judge-emission-inventory.md). A refusal the
-//! elaborator gives under a code the walk also gives is the elaborator's
-//! where the walk said nothing of that code there, so a program the walk
-//! accepts is never left with no typed AST and no error.
+//! part 12 ▸ Typing) owns every code one of its three judges owns and
+//! every code the walk over the CST gave before its typing was deleted
+//! (question 428 (c)); the CST passes after it (the effect pass, the flow
+//! walk, the declaration checks) report their own, never merged away
+//! (project/2026-11-12-judge-emission-inventory.md). A refusal of the
+//! elaborator's under any other code is kept where those leave no error,
+//! so a program is never left with no typed AST and no error.
 
 use std::collections::{HashMap, HashSet};
 
@@ -43,8 +44,11 @@ pub(crate) fn judge_owned(code: Code) -> bool {
 /// D-ARG-ORDER and D-ARG-TWICE, whose call half is the desugarer's;
 /// Revision 83: D-AMBIGUOUS-NAME and L-SHADOWS-FRAME, the resolver's,
 /// and D-HOLE-FORMAT; Revision 86: D-BARE-MEMBER and D-UNION-EQUALITY; Revision 87:
-/// D-NESTING-TOO-DEEP, the desugarer's depth limit). A
-/// CST post-pass may give one too (every_zero.rs, effects/cfg.rs): its
+/// D-NESTING-TOO-DEEP, the desugarer's depth limit). The rest are the
+/// walk's last codes, whose typing was deleted (part 12 Revision 90): its
+/// reports of them are the elaborator's, the desugarer's and the
+/// resolver's now, each kept whatever else is reported. A CST post-pass
+/// may give one too (every_zero.rs, effects/cfg.rs, the flow walk): its
 /// report is never merged away.
 pub(crate) fn elaborator_only(code: Code) -> bool {
     matches!(
@@ -67,6 +71,17 @@ pub(crate) fn elaborator_only(code: Code) -> bool {
             | Code::BareMember
             | Code::UnionEquality
             | Code::NestingTooDeep
+            | Code::UnknownName
+            | Code::AnnotationNeeded
+            | Code::NeverNone
+            | Code::OptionalUnchecked
+            | Code::ArgCount
+            | Code::ShadowsLocal
+            | Code::ShadowsBuiltin
+            | Code::MemberTwice
+            | Code::TypeAsValue
+            | Code::PoolTypePlace
+            | Code::UnknownFrame
     )
 }
 
@@ -76,7 +91,7 @@ pub fn from_elaborator(code: Code) -> bool {
     judge_owned(code) || elaborator_only(code)
 }
 
-/// The walk's diagnostics `walk` with the elaborator's `elab` and the
+/// The CST passes' diagnostics `walk` with the elaborator's `elab` and the
 /// desugarer's and Core resolver's `earlier`: each of a code the
 /// elaborator owns, and, where those leave no error, every other refusal
 /// of theirs too, so a program is refused when the elaborator refuses it;
@@ -85,8 +100,8 @@ pub fn from_elaborator(code: Code) -> bool {
 /// Fifty-eighth round).
 ///
 /// `sole` are the elaborator's diagnostics that are the only report of
-/// their fault (a pool parameter's kind that names nothing, which no check
-/// of the walk sees): kept beside the walk's errors too (review rv70 F2).
+/// their fault (a pool parameter's kind that names nothing): kept beside
+/// the passes' errors too (review rv70 F2).
 pub(crate) fn merge(
     mut walk: Vec<Diagnostic>,
     elab: Vec<Diagnostic>,
@@ -106,8 +121,10 @@ pub(crate) fn merge(
     // (a copy sorted apart from its twin by another report at its start
     // escapes the final dedup).
     let earlier = earlier.into_iter().filter(|d| !kept_set.holds(d));
+    // The desugarer's D-TYPE-MISMATCH (a destructuring's count) is a
+    // judge's code, so the elaborator's own: kept as its are.
     let (earlier_owned, earlier_others): (Vec<Diagnostic>, Vec<Diagnostic>) =
-        earlier.partition(|d| elaborator_only(d.code));
+        earlier.partition(|d| from_elaborator(d.code));
     drop(kept_set);
     // A member written bare (elab/bare_members.rs) is its name's one
     // report: the walk's D-UNKNOWN-NAME there goes, as the resolver's does
@@ -123,9 +140,22 @@ pub(crate) fn merge(
                 || !bare.contains(&(d.primary.file.clone(), d.primary.start))
         });
     }
-    walk.extend(kept);
+    // A read through a narrowed name the flow walk finds stale is its one
+    // report there, at the name: the elaborator's of a field through it,
+    // which starts at the same byte, is that read seen again (review
+    // rv66b F1).
+    let stale: HashSet<(String, usize)> = walk
+        .iter()
+        .filter(|d| d.code == Code::OptionalUnchecked)
+        .map(|d| (d.primary.file.clone(), d.primary.start))
+        .collect();
+    let fresh = |d: &Diagnostic| {
+        d.code != Code::OptionalUnchecked
+            || !stale.contains(&(d.primary.file.clone(), d.primary.start))
+    };
+    walk.extend(kept.into_iter().filter(fresh));
     others.extend(earlier_others);
-    walk.extend(owned);
+    walk.extend(owned.into_iter().filter(fresh));
     walk.extend(earlier_owned);
     if !walk.iter().any(error) {
         // A warning both give is the walk's.

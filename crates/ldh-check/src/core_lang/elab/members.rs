@@ -47,6 +47,9 @@ impl<'a> Elab<'a, '_> {
             }
         };
         let chained = self.chained_at(origin, base);
+        if chained {
+            self.unchecked_link(base, &e, f);
+        }
         let recv = match (&e.ty, chained) {
             (Type::Optional(inner), true) => (**inner).clone(),
             // `b.alive` with `b: Ball?` is a test, no access (03 ▸ Optional
@@ -238,6 +241,10 @@ impl<'a> Elab<'a, '_> {
             Def::Kind => self.single_member(origin, base, d, m),
             Def::Scene => self.scene_value(origin, d, m, at),
             Def::Rng | Def::Raster | Def::Event => self.no_value_member((origin, base), d, def, m),
+            Def::Protocol => match self.no_such_member(d, def, m, at) {
+                Some(why) => Val::unknown(origin, why),
+                None => unreachable!("a protocol's set has no members"),
+            },
             Def::Asset(crate::ty::AssetKind::Map) => self.map_member(origin, d, m),
             Def::Asset(k @ (crate::ty::AssetKind::Sprite | crate::ty::AssetKind::Tiles)) => {
                 self.asset_member(origin, d, k, m, at)
@@ -364,6 +371,18 @@ impl<'a> Elab<'a, '_> {
                 .unwrap_or_default(),
             _ => self.decls.member_names(ty),
         };
+        // A part's variants are declared only in its sprite's part list
+        // (08's wording for that case; parts.rs ▸ part_variant_remedy).
+        if let Some(remedy) = self.decls.syms.part_variant_remedy(d, m.text) {
+            let d = self
+                .catalog_also(
+                    Code::UnknownName,
+                    at,
+                    &[("name", &format!("{d}.{}", m.text))],
+                )
+                .with_remedy(remedy);
+            return Val::unknown(at, self.report(d));
+        }
         let why = self.unknown_among(d, &names, m, at);
         Val::unknown(at, why)
     }

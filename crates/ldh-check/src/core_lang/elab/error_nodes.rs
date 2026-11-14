@@ -15,11 +15,7 @@ impl<'a> Elab<'a, '_> {
     /// then Unknown, judged against nothing.
     #[inline(never)]
     pub(super) fn against_error(&mut self, e: &Expr<'a>) -> Val {
-        let alone = !matches!(
-            e.kind,
-            ExprKind::Member(_) | ExprKind::Tuple(_) | ExprKind::List(_) | ExprKind::Rule { .. }
-        );
-        if alone {
+        if !needs_its_place(e) {
             let _ = self.synth(e);
         }
         Val::unknown(e.origin, stmts::refused_type())
@@ -84,4 +80,13 @@ impl<'a> Elab<'a, '_> {
         }
         Type::Error
     }
+}
+
+/// Whether only its place could type `e`: a `.member`, a tuple, a list, an
+/// array rule.
+pub(super) fn needs_its_place(e: &Expr<'_>) -> bool {
+    matches!(
+        e.kind,
+        ExprKind::Member(_) | ExprKind::Tuple(_) | ExprKind::List(_) | ExprKind::Rule { .. }
+    )
 }

@@ -293,4 +293,5 @@ mod variable_font_no_wait;
 mod verc8a_probes;
 mod verify2_probes;
 mod verify_probes;
+mod walk_deleted;
 mod wrong_targets;

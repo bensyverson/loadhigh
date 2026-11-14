@@ -2,7 +2,6 @@
 //! and `-`, scaled by a scalar under `*` and `/`, a `Dir` a unit `v2`
 //! there; split from ty.rs, whose [`arith`] calls it.
 
-use crate::check::Checker;
 use crate::table_types::common;
 use crate::ty::{Arith, ArithError, Ty, arith};
 
@@ -112,5 +111,3 @@ pub(crate) fn with_scalar_cast(
     );
     Some(format!("{head}({} as {to}){tail}", scalar.trim()))
 }
-
-impl<'a> Checker<'a, '_> {}

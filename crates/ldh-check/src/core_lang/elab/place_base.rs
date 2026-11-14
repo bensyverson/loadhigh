@@ -204,6 +204,14 @@ impl<'a> Elab<'a, '_> {
             Res::Item(def @ (Def::Rng | Def::Raster | Def::Event)) => {
                 return Err(self.no_value_place(p, name, def));
             }
+            // `Hp.hp = 1`: a protocol's set has no fields (no_value.rs ▸
+            // no_such_member).
+            Res::Item(Def::Protocol) if let Some(Seg::Field(f)) = p.segs.first() => {
+                let at = super::members::ident_origin(p.origin, f.span);
+                return Err(self
+                    .no_such_member(name, Def::Protocol, *f, at)
+                    .unwrap_or_else(|| unreachable!("a protocol's set has no members")));
+            }
             // `rocks.count = 1`: the pool, whose member place.rs judges.
             // A refused pool's every use is poison (names.rs ▸ name_type).
             Res::Item(Def::Pool) if self.decls.refused_pool(name).is_some() => {

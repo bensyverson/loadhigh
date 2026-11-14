@@ -14,18 +14,10 @@
 //! is reported only for a name that resolves to nothing.
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_syntax::ast::{Item, Name, Node};
+use ldh_syntax::ast::{Item, Node};
 use ldh_syntax::{NodeKind, TokenKind};
 
-use crate::builtins;
-use crate::check::{Checker, Owner};
 use crate::nearest::closest;
-use crate::parts::Look;
-use crate::ty::Ty;
-
-/// The member of every sprite that is its frame list (09 ▸ A sprite's
-/// frame list and a tileset are arrays of their names).
-const FRAMES: &str = "frames";
 
 /// What D-UNKNOWN-FRAME calls the name it did not find.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,85 +35,6 @@ impl Expected {
             Expected::Anim => "animation",
             Expected::Either => "frame or animation",
         }
-    }
-}
-
-/// The type of sprite `sprite`'s look `look`.
-fn look_ty(sprite: &str, look: Look) -> Ty {
-    match look {
-        Look::Frame => Ty::Frame(sprite.to_owned()),
-        Look::Anim => Ty::Anim(sprite.to_owned()),
-    }
-}
-
-impl<'a> Checker<'a, '_> {
-    /// The sprite the enclosing actor is drawn with.
-    fn own_sprite(&self) -> Option<&'a str> {
-        let Owner::Actor(k) = self.owner else {
-            return None;
-        };
-        self.syms.kinds.get(k)?.sprite
-    }
-
-    /// The type of bare `name` where it is a look of the actor's sprite.
-    pub(crate) fn own_look_type(&self, name: &str) -> Option<Ty> {
-        let (sprite, look) = self.own_sprite_look_of(name)?;
-        Some(look_ty(sprite, look))
-    }
-
-    /// A root `Actor` field `name` of an actor of kind `kind`: its `frame`
-    /// is a frame of the kind's sprite; the rest as for every actor.
-    pub(crate) fn kind_actor_field(&self, kind: &str, name: &str) -> Option<Ty> {
-        let sprite = self.syms.kinds.get(kind).and_then(|k| k.sprite);
-        match (name, sprite) {
-            ("frame", Some(s)) => Some(Ty::Frame(s.to_owned())),
-            // An optional animation of the sprite (rulings ▸ Forty-sixth
-            // round 2, question 190): `h.anim = none` clears it.
-            ("anim", Some(s)) => Some(Ty::Optional(Box::new(Ty::Anim(s.to_owned())))),
-            _ => builtins::actor_field(name),
-        }
-    }
-
-    /// The enclosing actor's own root `Actor` field `name`, read bare.
-    pub(crate) fn own_actor_field(&self, name: &str) -> Option<Ty> {
-        match self.owner {
-            Owner::Actor(k) => self.kind_actor_field(k, name),
-            _ => builtins::actor_field(name),
-        }
-    }
-
-    /// `sprite.member` where the member is one of its looks or its frame
-    /// list; None for anything else.
-    pub(crate) fn sprite_look_member(&self, sprite: &str, member: &str) -> Option<Ty> {
-        if let Some(look) = self.syms.sprite_look_of(sprite, member) {
-            return Some(look_ty(sprite, look));
-        }
-        (member == FRAMES).then(|| {
-            Ty::Array(
-                Box::new(Ty::Frame(sprite.to_owned())),
-                self.frame_count(sprite),
-            )
-        })
-    }
-
-    /// How many frames sprite `sprite` declares, the length of its frame
-    /// list (rulings ▸ Forty-sixth round 10, question 193).
-    fn frame_count(&self, sprite: &str) -> Option<u32> {
-        let looks = self.syms.sprite_looks.get(sprite)?;
-        let n = looks.values().filter(|l| **l == Look::Frame).count();
-        u32::try_from(n).ok()
-    }
-
-    /// Whether bare `name`, where `want`, a look of the actor's own
-    /// sprite, is expected, resolves to nothing: the elaborator's
-    /// D-UNKNOWN-FRAME (elab/bare_members.rs ▸ bare_look_rule), which this
-    /// walk leaves quiet.
-    pub(crate) fn unknown_bare_look(&self, name: Name<'a>, want: &Ty) -> bool {
-        let sprite = match want {
-            Ty::Frame(s) | Ty::Anim(s) => s,
-            _ => return false,
-        };
-        self.own_sprite() == Some(sprite.as_str()) && !self.name_exists(name.text)
     }
 }
 

@@ -12,6 +12,8 @@ use super::super::stmt::{
 use super::super::tree::{ExprKind, Ident, Wait};
 use super::{LocalKind, Res, Resolver};
 
+/// A guard's clauses' word (`guard let b = …`).
+const GUARD_LET: &str = "guard let";
 impl<'a> Resolver<'a, '_> {
     /// The names a `suspend` freezes (04 ▸ 5): each one's resolution, for
     /// the elaborator's D-TYPE-MISMATCH at one that is no pool or kind,
@@ -93,7 +95,7 @@ impl<'a> Resolver<'a, '_> {
                 else_block,
             } => {
                 self.scopes.push();
-                self.clauses(clauses, "guard let");
+                self.clauses(clauses, GUARD_LET);
                 let mut slots = Vec::new();
                 for c in clauses {
                     if let Clause::Let {
@@ -227,7 +229,12 @@ impl<'a> Resolver<'a, '_> {
                     if let (PatternKind::Temp(t), Some(v)) = (&pattern.kind, value) {
                         self.temp_root(*t, v);
                     }
+                    // A guard binds its names again in the enclosing
+                    // block, which judges them (D-MEMBER-TWICE there, not
+                    // D-SHADOWS-LOCAL here over the same name).
+                    self.clause_binding = decl == GUARD_LET;
                     self.bind_pattern(pattern, decl);
+                    self.clause_binding = false;
                 }
                 Clause::Let {
                     pattern,

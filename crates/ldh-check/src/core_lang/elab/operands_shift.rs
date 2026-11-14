@@ -160,22 +160,22 @@ impl<'a> Elab<'a, '_> {
         } else {
             self.shifted_type(at, &lits)
         };
+        // Reported at the operand as written, parentheses and all, which
+        // the remedy keeps (`((200.0) as px) << n`).
+        let shown = self.parenthesized_origin(origin);
         let operand = match &l {
+            _ if shown != origin => self.text(shown).to_owned(),
             Val::Pending(_) | Val::Set(_) => format!("({name})"),
             _ if self.is_operation(origin) => format!("({name})"),
             _ => name.to_owned(),
         };
         let src = self.files[at.whole.file.0 as usize].source();
-        let before = src[at.whole.span.start as usize..origin.span.start as usize].trim_start();
-        let after = src[origin.span.end as usize..at.whole.span.end as usize].trim_end();
-        let before = before.trim_end_matches('(');
-        let after = after.trim_start_matches(')');
+        let before = src[at.whole.span.start as usize..shown.span.start as usize].trim_start();
+        let after = src[shown.span.end as usize..at.whole.span.end as usize].trim_end();
         let remedy = format!(
             "write the literal's type: {before}({operand} as {ty}){after}; bits shifted past that \
              type's width are dropped"
         );
-        // Reported at the operand as written, parentheses and all.
-        let shown = self.parenthesized_origin(origin);
         let d = self
             .catalog(
                 Code::AnnotationNeeded,

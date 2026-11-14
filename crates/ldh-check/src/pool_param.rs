@@ -5,10 +5,8 @@
 //! an actor reference or an array of them is D-TYPE-MISMATCH, as the
 //! elaborator judges it (review rv59 S1).
 
-use ldh_diag::Code;
 use ldh_syntax::ast::{Expr, Name, Node, TypeRef, TypeShape};
 
-use crate::check::Checker;
 use crate::symbols::Symbols;
 use crate::ty::Ty;
 
@@ -99,89 +97,4 @@ pub(crate) fn arg_names(e: Expr<'_>) -> Vec<Node<'_>> {
         }
     }
     out
-}
-
-/// The kind or protocol of the pool `t` is or holds as an element, an
-/// optional's inner type or a ring's (`[into, into]`): where a pool can
-/// live is the rule, not how its type was spelled (rulings ▸ Seventieth
-/// round 2; review rv61 F4). None where it holds none.
-fn pool_within(t: &Ty) -> Option<&str> {
-    match t {
-        Ty::Array(e, None) => match &**e {
-            Ty::Kind(k) | Ty::Protocol(k) => Some(k),
-            _ => None,
-        },
-        Ty::Array(e, Some(_)) | Ty::Optional(e) | Ty::Ring(e, _) => pool_within(e),
-        _ => None,
-    }
-}
-
-impl<'a> Checker<'a, '_> {
-    /// D-POOL-TYPE-PLACE at `binder`, a `let` or `var` (`keyword`) or a
-    /// destructuring's component, whose type `ty`, written or inferred, is
-    /// or holds a pool ([`pool_within`]): a pool can be a
-    /// parameter's type only, so it never outlives the call it was passed
-    /// to (03 ▸ Pool parameters; rulings ▸ Seventieth round 2: `let p =
-    /// into` is refused as `let p: pool Rock = into` is).
-    pub(crate) fn pool_local(&mut self, keyword: &str, binder: Option<Name<'a>>, ty: &Ty) {
-        let (Some(b), Some(kind)) = (binder, pool_within(ty)) else {
-            return;
-        };
-        let top = matches!(self.owner, crate::check::Owner::Top);
-        let place = if top { keyword } else { "local" };
-        let args = [("place", place), ("name", b.text), ("kind", kind)];
-        let d = self.diagnostic(Code::PoolTypePlace, b.token.start, b.token.end(), &args);
-        let d = if top {
-            d
-        } else {
-            d.with_remedy(local_pool_remedy(b.text))
-        };
-        self.out.diags.push(d);
-    }
-
-    /// D-POOL-TYPE-PLACE where written type `t` of `place` `name` (a field,
-    /// at the field's name, or a result, at `t`, from `start` to `end`) is
-    /// a pool: a pool can be a parameter's type only (03 ▸ Pool
-    /// parameters). Out of line: items.rs's loops call it once a field.
-    #[inline(never)]
-    pub(crate) fn pool_written(
-        &mut self,
-        place: &str,
-        name: &str,
-        (start, end): (usize, usize),
-        t: TypeRef<'a>,
-    ) {
-        let Some(kind) = written_pool(t) else {
-            return;
-        };
-        let args = [("place", place), ("name", name), ("kind", kind.as_str())];
-        let d = self.diagnostic(Code::PoolTypePlace, start, end, &args);
-        self.out.diags.push(d);
-    }
-
-    /// D-POOL-TYPE-PLACE at parameter `name` whose written type `t` holds
-    /// pools without being `pool P` ([`param_holding_pools`]), at its name:
-    /// a parameter may be `pool P` only (03 ▸ Pool parameters; review rv63
-    /// S1).
-    #[inline(never)]
-    pub(crate) fn pool_param_held(&mut self, name: Name<'a>, t: TypeRef<'a>) {
-        let Some(kind) = param_holding_pools(t) else {
-            return;
-        };
-        let args = [
-            ("place", PARAM_PLACE),
-            ("name", name.text),
-            ("kind", kind.as_str()),
-        ];
-        let (start, end) = (name.token.start, name.token.end());
-        let d = self.diagnostic(Code::PoolTypePlace, start, end, &args);
-        self.out.diags.push(d);
-    }
-
-    /// Whether a pool is expected (`want`, a pool parameter's type) and
-    /// `got` is a known type that is no pool (the elaborator's
-    /// D-TYPE-MISMATCH). A pool of another kind is compared by element.
-    pub(crate) fn no_pool_argument(&mut self, want: &Ty, got: &Ty) -> bool {
-        is_pool(want) && !is_pool(got) && !matches!(got, Ty::Unknown | Ty::Unit)
-    }
 }

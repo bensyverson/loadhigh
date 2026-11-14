@@ -261,7 +261,7 @@ impl<'a> Elab<'a, '_> {
                 }
                 Err(why) => {
                     if !self.constructs_failed_type(v, t.syntax().text()) {
-                        let _ = self.synth(v);
+                        let _ = self.against_error(v);
                     }
                     Err(why)
                 }
@@ -270,9 +270,10 @@ impl<'a> Elab<'a, '_> {
                 let want = self.temp_want_of(pattern).expect("a temporary's want");
                 self.checked(v, want)
             }
+            (None, Some(v)) if let Some(why) = self.miscounted(pattern, v) => Err(why),
             (None, Some(v)) => match self.literal_local_type(pattern, v, mutable) {
                 Some(t) => self.checked(v, Want::Exactly(t, Site::named("local", name, at.span))),
-                None => self.untyped_binding(pattern, v, name),
+                None => self.untyped_let(pattern, v, name, mutable),
             },
             (_, None) => Err(self.defect(at, "a local with no value".to_owned())),
         };

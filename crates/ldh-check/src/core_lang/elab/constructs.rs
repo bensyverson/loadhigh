@@ -3,7 +3,7 @@
 //! tuple as a `v2`/`vel2` construction (03:28), an array literal (each
 //! element `Exactly(element type)`; the array rule is array_rule.rs's),
 //! `[]` into a ring and `x is .V`; a template string is template.rs's.
-//! Wording is today's (implicit.rs, annotation.rs, tuples.rs,
+//! Wording is the deleted walk's (implicit.rs, annotation.rs, tuples.rs,
 //! chain_misuse.rs ▸ list_items).
 
 use ldh_diag::Code;
@@ -72,26 +72,20 @@ impl<'a> Elab<'a, '_> {
         }
     }
 
+    /// `.name` with no type to take: Unknown after
+    /// [`Self::member_without_type`].
+    pub(super) fn member_no_type(&mut self, origin: Origin, m: Ident<'a>) -> Val {
+        let why = self.member_without_type(origin, m);
+        Val::unknown(origin, why)
+    }
+
     /// D-ANNOTATION-NEEDED for `.name` with no expected type, its example
-    /// each type declaring it (annotation.rs ▸ member_without_type); or
+    /// each type declaring it, and its fix qualifying it where one type
+    /// does (the walk's wording, annotation.rs, deleted); or
     /// D-UNKNOWN-NAME where no type declares it.
     fn member_without_type(&mut self, origin: Origin, m: Ident<'a>) -> Reported {
         let written = format!(".{}", m.text);
-        let mut owners: Vec<String> = Vec::new();
-        if super::fields::DIR_MEMBERS.contains(&m.text) {
-            owners.push("Dir".to_owned());
-        }
-        for (name, members) in &self.decls.syms.enums {
-            if members.contains(&m.text) {
-                owners.push((*name).to_owned());
-            }
-        }
-        for (name, variants) in &self.decls.syms.unions {
-            if variants.iter().any(|v| v.name == m.text) {
-                owners.push((*name).to_owned());
-            }
-        }
-        owners.sort();
+        let owners = self.member_owners(m.text);
         if owners.is_empty() {
             return self.unknown_named(&written, &[], ident_origin(origin, m.span));
         }
@@ -100,7 +94,40 @@ impl<'a> Elab<'a, '_> {
             .map(|t| format!("{t}{written}"))
             .collect::<Vec<_>>()
             .join(" or ");
-        self.needs_annotation(origin, &written, &example)
+        let d = self.catalog(
+            Code::AnnotationNeeded,
+            origin,
+            &[
+                ("name", &written),
+                ("why", "nothing here expects a type"),
+                ("example", &example),
+            ],
+        );
+        let d = match owners.as_slice() {
+            [only] => {
+                // `return.angry` may touch a keyword, which the type must
+                // not glue onto (`returnMood.angry`).
+                let src = self.files[origin.file.0 as usize].source();
+                let start = origin.span.start as usize;
+                let touches_word = src[..start]
+                    .chars()
+                    .next_back()
+                    .is_some_and(|c| c.is_alphanumeric() || c == '_');
+                let insert = if touches_word {
+                    format!(" {only}")
+                } else {
+                    only.clone()
+                };
+                let at = ldh_ir::ast::Span {
+                    start: origin.span.start,
+                    end: origin.span.start,
+                };
+                d.with_fix(self.span(origin.file.0, at), "", insert)
+                    .expect("D-ANNOTATION-NEEDED is fixable when one type declares the member")
+            }
+            _ => d,
+        };
+        self.report(d)
     }
 
     /// A tuple: a `v2` or `vel2` construction by the expected type, each
@@ -109,9 +136,7 @@ impl<'a> Elab<'a, '_> {
         let vector = match target(want) {
             Some((t @ (Type::V2 | Type::Vel2), _)) if items.len() == 2 => t.clone(),
             None if matches!(want, Want::Nothing) => {
-                for i in items {
-                    let _ = self.synth(i);
-                }
+                self.components_alone(items);
                 let text = self.text(origin);
                 let why = self.needs_annotation(origin, text, &format!("let p: v2 = {text}"));
                 return Val::unknown(origin, why);
@@ -440,4 +465,27 @@ impl<'a> Elab<'a, '_> {
         let why = self.defect(origin, "a part left untyped".to_owned());
         Val::unknown(origin, why)
     }
+}
+
+/// Whether `t`, or the type it makes optional, has members a `.name` can
+/// name: an enum, `Dir`, a union, a choice, a table's row.
+pub(super) fn has_members(t: &Type) -> bool {
+    let t = match t {
+        Type::Optional(t) => t,
+        t => t,
+    };
+    matches!(
+        t,
+        Type::Enum(_) | Type::Dir | Type::Union(_) | Type::Choice | Type::Row(..)
+    )
+}
+
+/// Whether a `.member` beside a partner of type `t` under operator `at`
+/// takes no type: arithmetic gives it none where `t` has no members; a
+/// comparison names the partner's, and so does a compound assignment to a
+/// number (`n += .up`), whose right side is the place's type.
+pub(super) fn member_untyped_by(at: &super::operands::At, t: &Type) -> bool {
+    let compound =
+        at.whole.link == ldh_ir::ast::Link::Hidden(ldh_ir::ast::Hidden::CompoundOperator);
+    !at.compares() && !has_members(t) && !(compound && matches!(t, Type::Scalar(_)))
 }

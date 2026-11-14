@@ -236,7 +236,7 @@ impl<'a> Symbols<'a> {
         let items = kept;
         s.tile_props(files);
         s.tiles = std::sync::Arc::new(crate::tiles::TileIndex::build(files));
-        s.maps = std::sync::Arc::new(crate::map_types::GameMaps::collect(files, &s.tiles));
+        s.maps = std::sync::Arc::new(crate::map_types::GameMaps::collect(files));
         // Sprites and tables first: any written type may name a part's
         // enum, `lead.Hat`, or a table's row, `foes.Row` (review rv26 F3);
         // neither's own facts depend on another item's.

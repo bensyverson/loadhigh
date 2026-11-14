@@ -11,12 +11,7 @@
 //! another `none` in a comparison, as an optional. An `if` of literals
 //! standing as an operand has each `none` among its values judged so.
 
-use ldh_syntax::ast::{BinExpr, BinOp, Expr, LitKind, UnOp};
-
-use crate::check::Checker;
-use crate::mismatch::is_none;
-use crate::operand_ifs::unparen;
-use crate::ty::Ty;
+use ldh_syntax::ast::BinOp;
 
 /// The remedy for `none` as an operand of `&&` or `||`, in both checkers:
 /// 08's "convert it (as)" cannot be followed, since no `as` turns `none`
@@ -67,94 +62,5 @@ pub(crate) fn untyped_want(op: BinOp) -> (&'static str, &'static str) {
             ("an integer", NONE_AS_INTEGER)
         }
         _ => ("a number", NONE_AS_NUMBER),
-    }
-}
-
-impl<'a> Checker<'a, '_> {
-    /// Whether a side of `b` is `none` where nothing optional meets it
-    /// (the elaborator's D-TYPE-MISMATCH), so `b` is typed Unknown; `l` and
-    /// `r` are the sides' types. An `if` of literals with `none` among its
-    /// values never stops `b`. Out of line: `binary_level` is on the
-    /// nested-call cycle, so its own frame is the stack's budget
-    /// (project/gotchas.md).
-    #[inline(never)]
-    pub(crate) fn none_operand(&mut self, b: BinExpr<'a>, l: &Ty, r: &Ty) -> bool {
-        let (Some(op), Some(le), Some(re)) = (b.op(), b.lhs(), b.rhs()) else {
-            return false;
-        };
-        if matches!(op, BinOp::Range | BinOp::RangeIncl) {
-            return false;
-        }
-        let (le, re) = (unparen(le), unparen(re));
-        match (is_none(le), is_none(re)) {
-            (true, true) => true,
-            (false, true) => self.one_none(op, (le, l), false),
-            (true, false) => self.one_none(op, (re, r), true),
-            (false, false) => false,
-        }
-    }
-
-    /// Whether `none`, the left side where `left`, is refused beside
-    /// `partner`, of type `ty`.
-    fn one_none(&mut self, op: BinOp, (partner, ty): (Expr<'a>, &Ty), left: bool) -> bool {
-        // An `if` of literals is a literal (rulings ▸ Fifty-ninth round 4).
-        let literal_if = *ty == Ty::Unknown && self.literal_if(partner);
-        let ty = if literal_if { &Ty::FixedLit } else { ty };
-        none_expected(op, ty, left)
-    }
-
-    /// Whether `e` is an `if` whose values are all literals or `none`.
-    pub(crate) fn literal_if(&self, e: Expr<'a>) -> bool {
-        matches!(e, Expr::If(_)) && self.if_arms(e).iter().all(|(v, _)| literal_value(*v))
-    }
-
-    /// The `none`s `e` is or holds: `e` itself, or each `none` among the
-    /// values of an `if` whose values are all literals, which stands as a
-    /// literal (rulings ▸ Fifty-ninth round 4). Empty for any other `e`.
-    pub(crate) fn literal_nones(&self, e: Expr<'a>) -> Vec<Expr<'a>> {
-        let e = unparen(e);
-        if is_none(e) {
-            return vec![e];
-        }
-        if !self.literal_if(e) {
-            return Vec::new();
-        }
-        self.if_arms(e)
-            .into_iter()
-            .map(|(v, _)| unparen(v))
-            .filter(|v| is_none(*v))
-            .collect()
-    }
-}
-
-/// Whether `none` beside a partner of type `ty` under `op` (on the left
-/// where `left`) is expected as a value it is not.
-fn none_expected(op: BinOp, ty: &Ty, left: bool) -> bool {
-    // A shift's value is expected whatever its count is, and its count
-    // where its value is one a shift takes; an operand of `&&` or `||`
-    // alone.
-    match op {
-        BinOp::Shl | BinOp::Shr if left => *ty != Ty::Unknown,
-        BinOp::Shl | BinOp::Shr => matches!(
-            ty,
-            Ty::Int(_) | Ty::IntLit(_) | Ty::Fx | Ty::Px | Ty::Index(..) | Ty::Row(..)
-        ),
-        BinOp::And | BinOp::Or => true,
-        _ => !(matches!(ty, Ty::Optional(_) | Ty::Unknown | Ty::Unit) || ty.is_actor_ref()),
-    }
-}
-
-/// Whether `e` is a literal value of an `if` folded as a literal: a
-/// number, negated or complemented, or `none`.
-fn literal_value(e: Expr<'_>) -> bool {
-    match unparen(e) {
-        Expr::Literal(l) => matches!(l.kind(), LitKind::Int | LitKind::Fixed | LitKind::None),
-        Expr::Unary(u) => {
-            matches!(u.op(), Some(UnOp::Neg | UnOp::BitNot))
-                && u.operand().is_some_and(|o| {
-                    matches!(unparen(o), Expr::Literal(l) if matches!(l.kind(), LitKind::Int | LitKind::Fixed))
-                })
-        }
-        _ => false,
     }
 }

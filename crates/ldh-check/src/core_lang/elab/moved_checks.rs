@@ -84,6 +84,13 @@ impl<'a> Elab<'a, '_> {
         }
     }
 
+    /// Reports `d` as [`Self::report_moved`] does: kept whatever else is
+    /// reported.
+    pub(super) fn report_kept(&mut self, d: Diagnostic) -> super::Reported {
+        self.report_moved(vec![d]);
+        super::Reported::issued()
+    }
+
     /// Whether a check moved from the walk reported an error within
     /// `origin`'s span.
     pub(super) fn moved_error_within(&self, origin: Origin) -> bool {

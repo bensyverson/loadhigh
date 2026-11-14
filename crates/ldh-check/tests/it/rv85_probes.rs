@@ -126,15 +126,7 @@ fn rv85_a_bare_member_is_one_error_at_its_name() {
             .into_iter()
             .filter(|s| s.contains("[cross]"))
             .collect();
-        let walk: Vec<&str> = ldh_check::core_lang::debug::walk_diagnostics(&parses(&src))
-            .iter()
-            .map(|d| d.code.name())
-            .collect();
-        assert_eq!(
-            at_cross.len(),
-            1,
-            "{body}{at_cross:#?}\nthe walk's: {walk:?}"
-        );
+        assert_eq!(at_cross.len(), 1, "{body}{at_cross:#?}");
     }
 }
 

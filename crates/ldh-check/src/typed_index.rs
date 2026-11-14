@@ -8,9 +8,8 @@
 //! A top-level `let` is not followed. Any other index is the interpreter's
 //! check (03 ▸ Arrays).
 
-use ldh_syntax::ast::{Expr, IndexExpr, Name, TypeRef, TypeShape};
+use ldh_syntax::ast::{Name, TypeRef, TypeShape};
 
-use crate::check::Checker;
 use crate::symbols::{Def, Symbols};
 use crate::ty::Ty;
 
@@ -107,40 +106,5 @@ impl Symbols<'_> {
             Ty::Array(_, Some(n)) => Some(*n),
             _ => None,
         }
-    }
-}
-
-impl<'a> Checker<'a, '_> {
-    /// Types `base[index]`, refusing a constant index outside an array of
-    /// known length. Out of line, so the expression walk's frame stays
-    /// small (expr.rs ▸ MAX_EXPR_DEPTH).
-    #[inline(never)]
-    pub(crate) fn index_expr(&mut self, i: IndexExpr<'a>) -> Ty {
-        if let Some(Expr::Name(n)) = i.base()
-            && let Some(w) = n.name()
-            && self.raster_indexed(n.0, w.text)
-        {
-            if let Some(ix) = i.index() {
-                self.expr(ix);
-            }
-            return Ty::Unknown;
-        }
-        let base = i.base().map_or(Ty::Unknown, |b| self.expr(b));
-        // A constant index outside the array, or one of no integer type, is
-        // the elaborator's (D-LITERAL-RANGE, D-TYPE-MISMATCH).
-        if let Some(ix) = i.index() {
-            self.expr(ix);
-        }
-        if let Some(b) = i.base() {
-            self.subscripted_optional(b, &base);
-        }
-        crate::optional_chain::subscript(i.base(), &base)
-    }
-
-    /// Types index `e` of a place (a constant outside the array is the
-    /// elaborator's D-LITERAL-RANGE).
-    #[inline(never)]
-    pub(crate) fn place_index(&mut self, e: Expr<'a>) -> Ty {
-        self.expr(e)
     }
 }

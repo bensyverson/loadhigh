@@ -2,43 +2,6 @@
 
 use ldh_diag::{Code, Diagnostic};
 
-use crate::check::Checker;
-
-impl Checker<'_, '_> {
-    /// The declared names closest to `name` in spelling, for D-UNKNOWN-NAME,
-    /// joined by `, `; empty when none is near.
-    pub fn nearest(&self, name: &str) -> String {
-        let names = self
-            .syms
-            .defs
-            .keys()
-            .copied()
-            .chain(self.scopes.iter().flatten().map(|(n, _)| *n));
-        closest(name, names).join(", ")
-    }
-
-    /// D-UNKNOWN-NAME for `name` over `start..end`, with the nearest names
-    /// when `nearest` is not empty and 08's wording without them when it is
-    /// (rulings ▸ Twenty-fourth round 1, open question 18).
-    /// A std module's name or a brought name another file's `use` declares
-    /// gets the `use` as its remedy and fix (use_scope.rs).
-    pub fn report_unknown(&mut self, name: &str, nearest: &str, start: usize, end: usize) {
-        let d = unknown_name(self.syms, self.parse, name, nearest, (start, end));
-        let d = if self.label.is_empty() {
-            d
-        } else {
-            d.with_item(self.label.clone())
-        };
-        self.out.diags.push(d);
-    }
-
-    /// D-UNKNOWN-NAME for a name not declared, suggesting the nearest.
-    pub fn report_undeclared(&mut self, name: &str, start: usize, end: usize) {
-        let nearest = self.nearest(name);
-        self.report_unknown(name, &nearest, start, end);
-    }
-}
-
 /// D-UNKNOWN-NAME for `name` over `start..end` in `parse`'s file, with the
 /// nearest names when `nearest` is not empty and 08's wording without them
 /// when it is (rulings ▸ Twenty-fourth round 1, open question 18); a std

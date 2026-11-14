@@ -401,6 +401,12 @@ impl<'a> Elab<'a, '_> {
                 return Err(self.failed_global_decl(item, id, e, prog));
             }
             (Some(e), None) => {
+                if let Some(why) = item
+                    .name
+                    .and_then(|n| self.binder_needs_annotation(word, n, e))
+                {
+                    return Err(why);
+                }
                 let (t, v) = self.untyped_global_value(e, name)?;
                 (v, Some(t))
             }

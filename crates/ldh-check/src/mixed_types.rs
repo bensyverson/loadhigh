@@ -9,7 +9,6 @@
 //! (or a vector, by its component) becomes that fixed point, exact where
 //! the integer's type fits it.
 
-use crate::check::Checker;
 use crate::ty::{IntTy, Ty, component};
 
 /// What the remedy casts each side to (None: left as it stands), and what
@@ -95,10 +94,6 @@ pub(crate) fn to_fixed(int: IntTy, f: &Ty) -> (String, String) {
     };
     (to.to_string(), note)
 }
-
-impl<'a> Checker<'a, '_> {}
-
-impl<'a> Checker<'a, '_> {}
 
 /// The one type two numeric types `x` and `y` meet in, as [`crate::mixed_types::casts`] makes
 /// them: their result where they meet (`fx` with `px` is `px`), else the
