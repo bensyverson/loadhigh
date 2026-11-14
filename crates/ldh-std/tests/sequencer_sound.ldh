@@ -1,0 +1,203 @@
+game SequencerSound { target: dmg, edition: 1 }
+
+// What std.sequencer writes to std.sound's image for each family's handles
+// (05-kernel-sequencer.md ▸ The kernel; rulings ▸ Eighty-fourth round 4 and 7).
+// The image's bytes: pulse one 0 to 4 (sweep, duty and length, envelope,
+// period low, period high), pulse two 5 to 8, the wave 9 to 13 (on, length,
+// volume, period low, period high), noise 14 to 17 (length, envelope, rate
+// and kind, length bit). Each test drives the engine by calling `sequencer.step`
+// itself, so no frame is published and every mark stays readable.
+
+use std.sound
+use std.sequencer
+
+var piece: sequencer.Song
+var deck: sequencer.Player
+
+proc band(i: u8, who: sequencer.Inst, place: u8) {   // a new song whose part i plays `place` on step 1, for four steps
+  sequencer.reset(&piece)
+  piece.insts[i & 3] = who
+  piece.patterns[0].parts[i & 3].steps[0] = sequencer.Step(note: place + 1, len: 4)
+  sequencer.rewind(&deck)
+  sequencer.resume(&deck)
+}
+
+proc ticks(n: u8) {                          // n ticks of the engine; the first strikes the note
+  var k = n
+  while k > 0 max 32 {
+    sequencer.step(&deck, piece)
+    k -= 1
+  }
+}
+
+proc again(i: u8, who: sequencer.Inst) {   // the part changes creature and plays place 0 at once
+  piece.insts[i & 3] = who
+  sequencer.preview(&deck, piece, i, 0)
+}
+
+fn low_of(p: u16) -> u8 { return (sound.pulse_period(p) & 255) as u8 }
+fn high_of(p: u16) -> u8 { return (sound.pulse_period(p) >> 8) as u8 }
+
+let C4: u16 = 36 << 8                        // place 0 in C major, from the default low row
+
+scene Idle {                                 // the tests drive the engine themselves
+  loop { yield }
+}
+
+start Idle
+
+// ---- noise: each creature is a kit --------------------------------------------------------
+
+test N1 "the default kick is no slower than rate 32, which sounds at once" {
+  tick 1
+  band(3, sequencer.Inst(), 0)
+  ticks(1)
+  expect sound.image[16] == 0x57             // rate 32: s 5, r 7, the long hiss
+}
+
+test N2 "a creature's snare is its kit's rate, fade and length" {
+  tick 1
+  band(3, sequencer.Inst(env: sound.Env(level: 12), kit: [sequencer.Drum(rate: 36, pace: 1, length: 24), sequencer.Drum(rate: 46, pace: 2, length: 0), sequencer.Drum(rate: 56, pace: 1, length: 6)]), 1)
+  ticks(1)
+  expect sound.image[16] == 0x25             // rate 46: s 2, r 5
+  expect sound.image[15] == 0xC2            // level 12, down, pace 2
+  expect sound.image[17] == 0                // rings: no length bit
+}
+
+test N3 "a kit's hat is its own length" {
+  tick 1
+  band(3, sequencer.Inst(kit: [sequencer.Drum(rate: 36, pace: 1, length: 24), sequencer.Drum(rate: 46, pace: 2, length: 0), sequencer.Drum(rate: 56, pace: 1, length: 6)]), 2)
+  ticks(1)
+  expect sound.image[16] == 3                // rate 56: r 3, s 0
+  expect sound.image[14] == 58               // 64 - 6
+  expect sound.image[17] == 0x40
+}
+
+test N4 "a kit rate below 32 is raised to 32" {
+  tick 1
+  band(3, sequencer.Inst(kit: [sequencer.Drum(rate: 14, pace: 2, length: 40), sequencer.Drum(), sequencer.Drum()]), 0)
+  ticks(1)
+  expect sound.image[16] == 0x57
+}
+
+// ---- the wobble ------------------------------------------------------------------------
+
+test W1 "wobble 2 moves the pitch an eighth of a semitone on its second tick" {
+  tick 1
+  band(0, sequencer.Inst(wobble: 2), 0)
+  ticks(3)                                   // strike, then the waver at 24/256 and 48/256 of a turn
+  expect sound.image[3] == low_of(C4 + 32)   // WAVER 6, 2 above the middle, << (2 + 2)
+}
+
+// ---- pulse: a slide-in from pulse one's sweep ---------------------------------------------
+
+let HUGGY: sequencer.Inst = sequencer.Inst(env: sound.Env(level: 12, pace: 0), wobble: 3, slide: sound.Sweep(pace: 2, way: .down, shift: 7), land: 5)
+
+test S1 "a slide from above starts five sweep steps above the note, its sweep running" {
+  tick 1
+  band(0, HUGGY, 0)
+  ticks(1)
+  expect sound.image[0] == 0x2F              // pace 2, down, shift 7
+  expect sound.image[3] == 71                // 1547 stepped back 5 times: 1607
+  expect sound.image[4] == 6
+}
+
+test S2 "the slide runs untouched until it lands" {
+  tick 1
+  band(0, HUGGY, 0)
+  ticks(5)
+  expect sound.image[0] == 0x2F
+  expect sound.image[3] == 71
+}
+
+test S3 "after its ticks the sweep stops, keeping its way, and the note's own period is written" {
+  tick 1
+  band(0, HUGGY, 0)
+  ticks(6)
+  expect sound.image[0] == 0x08              // pace 0, the down bit kept
+  expect sound.image[3] == low_of(C4)
+  expect sound.image[4] == high_of(C4)
+}
+
+test S4 "a slide from below starts under the note" {
+  tick 1
+  band(0, sequencer.Inst(slide: sound.Sweep(pace: 1, way: .up, shift: 6), land: 2), 0)
+  ticks(1)
+  expect sound.image[0] == 0x16              // pace 1, up, shift 6
+  expect sound.image[3] == 174               // 1547 stepped back 4 times: 1454
+  expect sound.image[4] == 5
+}
+
+test S5 "pulse two has no sweep: a slide-in there is ignored" {
+  tick 1
+  band(1, HUGGY, 0)
+  ticks(1)
+  expect sound.image[7] == low_of(C4)
+  expect sound.image[0] == 0
+}
+
+test S6 "a plain creature on pulse one after a slider turns the sweep off" {
+  tick 1
+  band(0, HUGGY, 0)
+  ticks(1)
+  again(0, sequencer.Inst())
+  expect sound.image[0] == 0
+  expect sound.image[3] == low_of(C4)
+}
+
+// ---- wave: a stepped level --------------------------------------------------------------
+
+let FLOPPY: sequencer.Inst = sequencer.Inst(env: sound.Env(level: 15, way: .down, pace: 2), length: 40, low: 12)
+let BEIJO: sequencer.Inst = sequencer.Inst(env: sound.Env(level: 4, way: .up, pace: 4), low: 12)
+
+test V1 "a pluck starts full" {
+  tick 1
+  band(2, FLOPPY, 0)
+  ticks(1)
+  expect sound.image[11] == 0x20             // full
+}
+
+test V2 "a pluck drops to half after its pace in ticks, and marks a tune, not a strike" {
+  tick 1
+  band(2, FLOPPY, 0)
+  ticks(1)
+  set sound.pending[2] = .idle               // as the frame's publication leaves it
+  ticks(2)
+  expect sound.image[11] == 0x40             // half
+  expect sound.pending[2] == .tune
+}
+
+test V3 "a pluck ends its steps at a quarter and holds there" {
+  tick 1
+  band(2, FLOPPY, 0)
+  ticks(7)
+  expect sound.image[11] == 0x60             // a quarter
+}
+
+test V4 "a swell climbs from a quarter to full" {
+  tick 1
+  band(2, BEIJO, 0)
+  ticks(1)
+  expect sound.image[11] == 0x60
+  ticks(4)
+  expect sound.image[11] == 0x40
+  ticks(4)
+  expect sound.image[11] == 0x20
+}
+
+test V5 "a held level is never rewritten" {
+  tick 1
+  band(2, sequencer.Inst(env: sound.Env(level: 8), low: 12), 0)
+  ticks(1)
+  set sound.image[11] = 0x20
+  ticks(5)
+  expect sound.image[11] == 0x20
+}
+
+test V6 "stopping the wave silences its volume byte, so a later tune cannot sound it" {
+  tick 1
+  band(2, FLOPPY, 0)
+  ticks(1)
+  sequencer.halt(&deck)
+  expect sound.image[11] == 0
+}

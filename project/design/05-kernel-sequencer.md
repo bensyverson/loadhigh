@@ -26,19 +26,21 @@ The Game Boy has four **voices**: two pulse voices (the first with a pitch sweep
 | call | does |
 |---|---|
 | `sound.pulse(which, tone, pitch)` | strikes pulse `.one` or `.two` with a `Tone`: duty, envelope, length |
-| `sound.sweep(s)` | sets pulse one's pitch sweep; it stays until changed and is heard from the next strike |
+| `sound.sweep(s)` | sets pulse one's pitch sweep; it stays until changed and is heard from the next strike or tune |
+| `sound.glide(tone, pitch, sweep, after)` | strikes pulse one sliding into `pitch` on its sweep, started as many sweep steps away as the sweep makes in `after` ticks; the caller then stops the sweep (pace 0, the same way) and tunes to the pitch (Revision 36) |
 | `sound.wave(level, pitch, length)` | strikes the wave voice at one of four volumes |
+| `sound.volume(level)` | changes the wave voice's volume now, without a new note (Revision 36) |
 | `sound.shape(samples)` | loads the wave voice's 32 samples, each 0 to 15; the wave voice is silent until its next strike |
 | `sound.noise(kind, env, rate, length)` | strikes the noise voice: `.long` or `.short` sequence, an envelope, and a rate from 0 (a slow crackle) to 59 (a hiss) |
 | `sound.tune(voice, pitch)` | moves a sounding note's pitch without restarting it (pulse and wave) |
-| `sound.stop(voice)` | silences a voice |
+| `sound.stop(voice)` | silences a voice; its DAC stays on (Revision 36) |
 | `sound.pan(voice, to)` | sends a voice `.left`, `.right`, to `.both` or to neither (`.off`) |
 | `sound.master(left, right)` | the two output volumes, 0 to 7 |
 | `sound.pitch(note, fine)` | a `fn`: the pitch of semitone `note`, raised by `fine` 256ths of a semitone |
 
 **The terms are the author's, not the machine's**, as `raster` targets are `scroll.x` and not `scx` (04 §7 ▸ Raster bands, Revision 4). There is no register name and no magic number in the surface:
 
-- **A pitch is a `u16` in 256ths of a semitone.** 0 is C1 (32.7 Hz); `sound.pitch(36)` is C4, middle C. The same pitch sounds the same note on every voice that has one [I: the wave voice plays an octave below a pulse voice given the same period, `gbcli help music` [V]; the service reads its table twelve semitones apart for the two, ▸ The module]. A pulse voice reaches C2 to C8 and the wave voice C1 to C7; a pitch outside a voice's range takes the nearest it has. A change of volume needs a new strike: the hardware latches the envelope when a note starts [R: Pan Docs ▸ Audio Registers ▸ NR12].
+- **A pitch is a `u16` in 256ths of a semitone.** 0 is C1 (32.7 Hz); `sound.pitch(36)` is C4, middle C. The same pitch sounds the same note on every voice that has one [I: the wave voice plays an octave below a pulse voice given the same period, `gbcli help music` [V]; the service reads its table twelve semitones apart for the two, ▸ The module]. A pulse voice reaches C2 to C8 and the wave voice C1 to C7; a pitch outside a voice's range takes the nearest it has. A change of volume needs a new strike: the hardware latches the envelope when a note starts [R: Pan Docs ▸ Audio Registers ▸ NR12]. The wave voice has no envelope, and its volume changes at once (`sound.volume`).
 - **An envelope is a record**, `Env(level: 12, way: .down, pace: 3)`: a starting level 0 to 15, a direction, and a pace, one step every pace/64 of a second, with pace 0 holding the level [V `gbcli help music` ▸ envelope].
 - **A length is 256ths of a second**, 1 to 64 (the wave voice 1 to 255), after which the hardware silences the note by itself; 0 lets it ring [V `gbcli help music` ▸ length]. It is the one timing finer than a tick the service offers, and it is how a hat or a click is made shorter than a frame.
 - **Duty, direction, volume, noise kind and pan are enums.**
@@ -118,28 +120,75 @@ use std.sequencer
 // A row of the band: who stands there, the hat (the wave's shape) and the trick's accessory,
 // each a part drawn over both poses.
 sprite lead 32x32 from "lead.png" (rest, sing)
-  part who (froggy, mimi, moss)
+  part who (froggy, amelia, sophia, breadcat, huggy, zoey)
   part hat from "lead-hats.png" (eighth, quarter, half)
   part trick from "lead-tricks.png" (plain, shades, phones, bowtie, feather, patch)
 sprite harmony 32x32 from "harmony.png" (rest, sing)
-  part who (bun, amelia, sophia)
+  part who (froggy, amelia, sophia, breadcat, huggy, zoey)
   part hat from "harmony-hats.png" (eighth, quarter, half)
   part trick from "harmony-tricks.png" (plain, shades, phones, bowtie, feather, patch)
 sprite bass 32x32 from "bass.png" (rest, sing)
-  part who (breadcat, huggy, zoey)
+  part who (floppy, cinnamon, snowy, sunny, beijo)
   part hat from "bass-hats.png" (triangle, saw, round, square)
   part trick from "bass-tricks.png" (plain, shades, phones, bowtie, feather, patch)
 sprite drums 32x32 from "drums.png" (rest, sing)
-  part who (pip, rumble, tock)
+  part who (stripey, chocolate, jizo, ketchup)
   part hat from "drums-hats.png" (hiss, buzz)
   part trick from "drums-tricks.png" (plain, shades, phones, bowtie, feather, patch)
 
-var piece: sequencer.Song saved                // the song: 1,159 bytes, in the save record
+var piece: sequencer.Song saved                // the song: 1,211 bytes, in the save record
 var deck: sequencer.Player
 var pick: u8 = 0                             // the row picked, 0 to 3
 var close: bool = false                      // the Stage's mode: false the band view, true the creature view
 var place: u8 = 7                            // the row of notes picked in the creature view, 0 to 13
 var worn: u8 = 8                             // the pattern the band is dressed for; 8: none yet
+
+// ---- the cast: each creature's sound (spike S15, as Ben ruled it by ear) --------------------------
+
+// A creature is an Inst with its family's handles: pulse an envelope, a length, a wobble and a
+// slide-in (pulse one's alone); wave a stepped level (its envelope's way and pace, a stage every
+// pace ticks); noise a kit. `Song.lineup` is each row's creature, counted within its family.
+let FIRST: u8[4] = [0, 0, 6, 11]             // where each row's family starts in CAST: pulse, pulse, wave, noise
+let SIZE: u8[4] = [6, 6, 5, 4]
+let CAST: sequencer.Inst[15] = [
+  sequencer.Inst(env: sound.Env(level: 15, way: .down, pace: 1), length: 24),   // Froggy: a short, bright pluck
+  sequencer.Inst(env: sound.Env(level: 6, way: .down, pace: 5), low: 48),       // Big Miss Amelia: soft and high
+  sequencer.Inst(env: sound.Env(level: 10, way: .down, pace: 6), wobble: 2),    // Sophia: a watery waver
+  sequencer.Inst(env: sound.Env(level: 2, way: .up, pace: 2)),                  // Breadcat: a swell, rising like dough
+  sequencer.Inst(env: sound.Env(level: 12, pace: 0), wobble: 3,                 // Huggy: held, wavering, sliding down into each note
+    slide: sound.Sweep(pace: 2, way: .down, shift: 7), land: 5),
+  sequencer.Inst(env: sound.Env(level: 15, way: .down, pace: 3),                // Zoey: a bark, chirping up into each note
+    slide: sound.Sweep(pace: 1, way: .up, shift: 6), land: 2),
+  sequencer.Inst(env: sound.Env(level: 15, way: .down, pace: 2), length: 40, low: 12),   // Floppy: full, half, a quarter; springy
+  sequencer.Inst(env: sound.Env(level: 8), low: 12),                            // Cinnamon: half, held; soft and round
+  sequencer.Inst(env: sound.Env(level: 15), low: 0),                            // Snowy: full, held, an octave below the rest
+  sequencer.Inst(env: sound.Env(level: 15, way: .down, pace: 5), low: 24),      // Sunny: a plucked start, an octave up
+  sequencer.Inst(env: sound.Env(level: 4, way: .up, pace: 4), wobble: 2, low: 12),   // Beijo: a quarter, half, full; a purr
+  sequencer.Inst(env: sound.Env(level: 15), kit: [                              // Stripey: punchy
+    sequencer.Drum(rate: 36, pace: 1, length: 24), sequencer.Drum(rate: 46, pace: 2, length: 0), sequencer.Drum(rate: 56, pace: 1, length: 6),
+  ]),
+  sequencer.Inst(env: sound.Env(level: 10), kit: [                              // Chocolate: deep, soft thumps, long fades
+    sequencer.Drum(rate: 32, pace: 4, length: 0), sequencer.Drum(rate: 40, pace: 5, length: 0), sequencer.Drum(rate: 48, pace: 3, length: 0),
+  ]),
+  sequencer.Inst(env: sound.Env(level: 8), kit: [                               // Jizo: light, brushed, short hats
+    sequencer.Drum(rate: 37, pace: 1, length: 12), sequencer.Drum(rate: 50, pace: 3, length: 0), sequencer.Drum(rate: 58, pace: 1, length: 3),
+  ]),
+  sequencer.Inst(env: sound.Env(level: 15), kit: [                              // Ketchup: splats, short and bright
+    sequencer.Drum(rate: 40, pace: 1, length: 16), sequencer.Drum(rate: 52, pace: 1, length: 16), sequencer.Drum(rate: 59, pace: 1, length: 6),
+  ]),
+]
+
+proc cast_in(i: u8) {                        // row i's creature, copied from the cast into the song
+  let r = i & 3
+  piece.insts[r] = CAST[FIRST[r] + min(piece.lineup[r], SIZE[r] -| 1)]
+}
+
+fn next_of(i: u8) -> u8 {                    // the next creature of row i's family; the two pulse rows never share one
+  let r = i & 3
+  var w = (piece.lineup[r] + 1) % SIZE[r]
+  if r < 2 && w == piece.lineup[1 -| r] { w = (w + 1) % SIZE[r] }
+  return w
+}
 
 // ---- the band ---------------------------------------------------------------------------------
 
@@ -204,7 +253,7 @@ proc wear(i: u8) {                           // row i shows who plays it and the
 // A number becomes a part's variant with `as`, kept below the part's count with `min` as the
 // `match`es' last arms did; the kernel's Trick and a row's accessories are different enums.
 proc wear_lead(who: u8, pt: sequencer.Part) {
-  lead.who = min(who, 2) as lead.Who
+  lead.who = min(who, 5) as lead.Who
   lead.hat = min(pt.hat, 2) as lead.Hat
   match pt.trick {
     .plain => { lead.trick = .plain }
@@ -217,7 +266,7 @@ proc wear_lead(who: u8, pt: sequencer.Part) {
 }
 
 proc wear_harmony(who: u8, pt: sequencer.Part) {
-  harmony.who = min(who, 2) as harmony.Who
+  harmony.who = min(who, 5) as harmony.Who
   harmony.hat = min(pt.hat, 2) as harmony.Hat
   match pt.trick {
     .plain => { harmony.trick = .plain }
@@ -230,7 +279,7 @@ proc wear_harmony(who: u8, pt: sequencer.Part) {
 }
 
 proc wear_bass(who: u8, pt: sequencer.Part) {
-  bass.who = min(who, 2) as bass.Who
+  bass.who = min(who, 4) as bass.Who
   bass.hat = min(pt.hat, 3) as bass.Hat
   match pt.trick {
     .plain => { bass.trick = .plain }
@@ -243,7 +292,7 @@ proc wear_bass(who: u8, pt: sequencer.Part) {
 }
 
 proc wear_drums(who: u8, pt: sequencer.Part) {
-  drums.who = min(who, 2) as drums.Who
+  drums.who = min(who, 3) as drums.Who
   drums.hat = min(pt.hat, 1) as drums.Hat
   match pt.trick {
     .plain => { drums.trick = .plain }
@@ -323,9 +372,10 @@ scene Stage {
 scene Chooser {
   voices all
   every frame { run() }
-  on press right when !loading {             // the next of the row's three creatures; the look changes in view
-    piece.lineup[pick] = (piece.lineup[pick] + 1) % 3
-    wear(pick)                               // the program also copies the creature's Inst into the song from its own cast
+  on press right when !loading {             // the next creature of the row's family; the look changes in view
+    piece.lineup[pick] = next_of(pick)
+    cast_in(pick)                            // heard from the row's next note
+    wear(pick)
   }
   on press a { goto Stage seamless fade 4 }
   on press b { goto Stage seamless fade 4 }
@@ -382,7 +432,11 @@ scene Options {
 scene Begin {                                // power-on: the song comes back, and the band starts playing
   voices all
   let loaded = restore(0)
-  if !loaded { sequencer.reset(&piece) }
+  if !loaded {
+    sequencer.reset(&piece)
+    piece.lineup[1] = 1                      // Froggy leads and Big Miss Amelia sings harmony; each other row its family's first
+    for i in 0..4 { cast_in(i) }
+  }
   sequencer.rewind(&deck)                      // pattern 1, step 1, whatever song came back
   sequencer.resume(&deck)
   goto Stage seamless
@@ -394,6 +448,8 @@ start Begin
 Every effect is visible where it happens: `&deck` is the player that gets stepped, `piece` is read by the engine and written only by the calls that take `&piece`, each of which is a thing the player did with a button. The creatures are sprites, so their bop costs no writes; a change of creature, hat or trick copies only the tiles that part draws in, a few ticks' worth, while the song plays on (04 §7 ▸ Sprite parts, ▸ Cost).
 
 **What the parts cost the program to write.** A song keeps a hat and the lineup as numbers, and each becomes a row's variant with `as`, `min(pt.hat, 2) as lead.Hat`, where `min` keeps it below the part's count as the earlier `match`es' last arms did (an `as` past the count stops the interpreter). The kernel's `Trick` and a row's accessories are different enums, so that `match` stays, six arms in each `wear` proc. Flair keeps the trick it is trying as a `sequencer.Trick`, the type the song stores, and starts from the pattern's own. Each part stands on its own line (**Revision 6 (2026-11-10, leaf `loCO0j`; rulings ▸ Thirty-ninth round 2 to 4, [questions 95 to 97](11-open-questions.md), option b each):** the sprites wrapped inside their variant lists, since a line break before `part` ended the declaration; a part's enum could not be written, so `wear` turned each number into a variant with a `match` of up to four arms and Flair turned its trick's number into a `Trick` with a `fn` of six; Flair also started its trick at `plain` whatever the pattern held, so the first press of up re-dressed the row with no trick).
+
+**The cast.** The program's `CAST` holds the fifteen creatures' `Inst`s in the roster's order ([the interface](../2026-11-10-music-app-interface.md) ▸ Flair, the tricks and the band, 5): six pulse, five wave, four noise. `Song.lineup` is each row's creature counted within its family, and `cast_in` copies its `Inst` into `Song.insts`, at a new song and whenever Chooser changes the row's creature; Chooser's right steps through the family, and the two pulse rows never hold the same creature (rulings ▸ Thirty-sixth round 35). The values are spike S15's as Ben heard them (rulings ▸ Eighty-fourth round 7; [the finding](../2026-11-14-spike-s15-audition.md) ▸ The cast), in the kernel's units: S15's octave is `low` (pulse from C4, 36; the wave from C2, 12), and a wave creature's three levels and stage ticks are its envelope's level, way and pace. Ketchup's hits are 16, 16 and 6 256ths of a second, lengthened from 6, 6 and 2 after Ben listened. (**Revision 37 (2026-11-14, leaf `ynf9wH`):** the program named three placeholder creatures a row, Froggy, Mimi and Moss and so on, stepped `lineup` modulo 3, and only said in a comment that it copies an `Inst` from its own cast, which did not exist.)
 
 ## The module, `std.sound`
 
@@ -483,8 +539,32 @@ proc pulse(which: Pulse, t: Tone, p: u16) {
   pending[which as u8] = .strike
 }
 
-proc sweep(s: Sweep) {                       // pulse one's; kept until changed, heard from its next strike
+proc sweep(s: Sweep) {                       // pulse one's; kept until changed, heard from its next strike or tune
   image[P1] = (min(s.pace, 7) << 4) | (((s.way == .down) as u8) << 3) | min(s.shift, 7)
+}
+
+// Strike pulse one sliding into pitch p: its sweep starts as many steps away as it makes in
+// `after` ticks, so it lands near p. Then the caller stops it, `sweep` with pace 0 and the same
+// way (clearing the way after a downward step turns pulse one off), and tunes to p.
+proc glide(t: Tone, p: u16, s: Sweep, after: u8) {
+  sweep(s)
+  pulse(.one, t, p)
+  if s.pace == 0 || s.shift == 0 { return }
+  var n = ((((min(after, 15) as u16) * 30) / ((min(s.pace, 7) as u16) * 7)) + 1) >> 1   // 128/pace steps a second: 15/7 a tick at pace 1
+  var per = pulse_period(p)
+  while n > 0 max 32 {
+    per = before(per, s.way, min(s.shift, 7))
+    n -= 1
+  }
+  image[P1 + 3] = (per & 255) as u8
+  image[P1 + 4] = (image[P1 + 4] & 0x40) | ((per >> 8) as u8)
+}
+
+fn before(per: u16, way: Way, shift: u8) -> u16 {   // the period one sweep step short of per
+  let a = per >> shift                       // a step is per +- per >> shift; back is about -+ that, plus per >> 2 shift
+  let b = a >> shift
+  if way == .down { return min(per + a + b, 2047) }
+  return (per + b) -| a
 }
 
 proc wave(level: Level, p: u16, length: u8 = 0) {
@@ -505,6 +585,7 @@ proc shape(samples: u8[32]) {                // 32 samples, 0 to 15 each; the wa
   if pending[2] != .strike { pending[2] = .stop }
 }
 
+// A noise strike sounds only after 15 of its clock's beats: rate 32 waits 13 ms, rate 14 290 ms.
 proc noise(kind: Hiss, e: Env, rate: u8, length: u8 = 0) {
   let r = min(rate, 59)
   var poly: u8 = 59 -| r                     // rates 56 to 59: the four fastest
@@ -527,7 +608,15 @@ proc tune(v: Voice, p: u16) {                // move a sounding note's pitch; no
   if pending[v as u8] == .idle { pending[v as u8] = .tune }
 }
 
-proc stop(v: Voice) { pending[v as u8] = .stop }
+proc volume(level: Level) {                  // the wave voice's volume, changed now without restarting its note
+  image[WV + 2] = (level as u8) << 5
+  if pending[2] == .idle { pending[2] = .tune }
+}
+
+proc stop(v: Voice) {
+  if v == .wave { image[WV + 2] = 0 }        // a later tune writes the volume, and must not sound it again
+  pending[v as u8] = .stop
+}
 
 proc pan(v: Voice, to: Pan) {
   let n = v as u8
@@ -554,14 +643,18 @@ proc master(left: u8, right: u8) {           // 0 to 7 each
 
 **The sound step**, the hardware layer's one routine (asm with a Rust model, 05 ▸ the layer table). For each voice by its mark:
 
-- **strike:** write the voice's bytes in order, the last with the start bit (bit 7) added. The start bit is never kept in the image, so a later tune cannot restart a note. For the wave voice: turn it off first, load the 16 `cells` bytes if a new shape is waiting, turn it on, then write. The off-and-on is there because starting the wave voice while it reads a sample corrupts its samples on the original Game Boy [V the driver's `play_ch3_note` does the same, with that comment].
-- **tune:** write the two period bytes.
-- **stop:** write 0 to the envelope byte, or to the wave voice's on byte, which turns the voice's output off [R: Pan Docs ▸ Audio details ▸ DACs].
+- **strike:** write the voice's bytes in order, the last with the start bit (bit 7) added. The start bit is never kept in the image, so a later tune cannot restart a note. For the wave voice, only if a new shape is waiting: turn it off, load the 16 `cells` bytes, turn it on; then write.
+- **tune:** write the two period bytes; on pulse one write its sweep byte first, and on the wave voice its volume byte first, so that a tune can stop a slide and `sound.volume` can step the wave's level without a new note.
+- **stop:** on a pulse voice or noise, write $08 to the envelope byte (level 0, way up) and then the start bit alone to the last byte, which restarts the voice silent with its DAC on; on the wave voice write 0 to the volume byte. A stop never turns a DAC off.
 - then, if the mix changed, the master volume and the pan.
+
+> **Revision 36 (2026-11-14, leaf `ynf9wH`; rulings ▸ Eighty-fourth round 4 and 7, spike [S15](../2026-11-14-spike-s15-audition.md) ▸ Ben's ear).** Ben heard pops at notes' starts and ends in S15, which switched the wave voice's DAC off and on before every bass note and turned a voice off with a zero envelope at each rest; on the DMG a DAC switched off falls to the middle of its range, and switched on jumps back to the level for 0, a full-scale step [R: Pan Docs ▸ Audio details ▸ DACs]. So the step keeps every DAC on: a stop wrote 0 to the envelope byte or to the wave's on byte, and now restarts the voice silent ($08) or zeroes the wave's volume; a wave strike turned the voice off and on every time, and now does so only to load a new shape. At power-on the hardware layer writes $08 to the three envelopes and turns the wave voice on at volume 0, once. A tune wrote the two period bytes alone; it now writes pulse one's sweep or the wave's volume first, for the slide-in and the stepped level (`sound.glide`, `sound.volume`, ▸ The module).
+>
+> **What remains, and cannot be avoided by the step.** (1) A wave strike over a sounding wave note can corrupt the wave's samples on the DMG, which is why the off-and-on was there [V the driver's `play_ch3_note`, with that comment; R: Pan Docs ▸ Audio details: a start while the voice reads a sample byte rewrites the first four bytes of wave RAM]. A strike after a rest, or after a note that ended by its length, cannot, since the voice is idle; a note struck straight over another can. If the window is one beat of the voice's 2,097,152 Hz timer, that is about 1 strike in (2,048 − period) [I]: 1 in 1,000 at C2, 1 in 500 at C3, 1 in 125 near C5. The damage lasts until the next shape is loaded, at the next change of hat. The Game Boy Color does not have the fault [R]. Whether to accept it is [question 455](11-open-questions.md). (2) A loaded shape still switches the wave's DAC, a click at a change of hat, and so does power-on. (3) A note's own start and cut are steps in the signal, and the wave voice has only four volumes, so its stepped level moves in steps. (4) What S15's WAVs carried and a Game Boy does not: gbcli runs SameBoy with its high-pass filter off, so a DC step reaches the WAV raw; `scripts/wav_highpass.py` applies the hardware's filter to a render, and a render is judged after it.
 
 The marks are then idle. The handoff is in two halves so that neither executor sees a half-applied tick: at publication, in main code, the marks and `fresh` move to a latch the hardware layer owns and are cleared in the image; the handler's step works from the latch. The image's bytes cannot change between the two, since the next tick does not start until the handler has run (04 §7).
 
-**The noise scale** [R: the noise clock is 262,144 ÷ (r × 2^s) Hz, r = 0 counting as ½, Pan Docs ▸ NR43]. Rate 0 to 55 walks s from 13 down to 0 and r through 7, 6, 5, 4, which is four even steps to the octave with no rate repeated [I: at one s the clock is in the ratios 1/7, 1/6, 1/5, 1/4, and the next s begins at 2/7, above 1/4]; 56 to 59 are r = 3, 2, 1, 0 at s = 0.
+**The noise scale** [R: the noise clock is 262,144 ÷ (r × 2^s) Hz, r = 0 counting as ½, Pan Docs ▸ NR43]. Rate 0 to 55 walks s from 13 down to 0 and r through 7, 6, 5, 4, which is four even steps to the octave with no rate repeated [I: at one s the clock is in the ratios 1/7, 1/6, 1/5, 1/4, and the next s begins at 2/7, above 1/4]; 56 to 59 are r = 3, 2, 1, 0 at s = 0. A strike sounds only after 15 beats of that clock, since the start fills the voice's shift register with ones [V S15, measured silent at rates 4 to 30; R Pan Docs ▸ Noise channel]: rate 32 waits 13 ms and rate 14 290 ms [I: 15 ÷ 1,170 Hz; 15 ÷ 51 Hz], so a drum's rate is 32 or more (`std.sequencer`'s `SLOWEST`).
 
 ### Typing notes
 
@@ -580,6 +673,15 @@ The marks are then idle. The handoff is in two halves so that neither executor s
 
 > **Revision 4 (2026-11-10, the same leaf; rulings ▸ Thirty-sixth round 25, question 86).** The kernel is `std.sequencer`. It was `std.tracker`, named for the hex tracker it no longer is, and this file was `05-kernel-tracker.md`. Only names changed: the module, the `sequencer.` prefix in the example, and the file.
 
+> **Revision 35 (2026-11-14, leaf `ynf9wH`; rulings ▸ Eighty-fourth round 4 and 7, spike [S15](../2026-11-14-spike-s15-audition.md)).** Each family has its own handle in `Inst`, so each of the fifteen creatures can sound like itself, and the kernel plays the cast Ben ruled by ear. An `Inst` was an envelope, a length, a wobble and `low`, 6 bytes, and the wave heard only the envelope's level and the noise only its level, every drummer playing the one kit of `DRUM_RATE`, `DRUM_PACE` and `DRUM_LEN`. Now, at 19 bytes (the song 1,211, was 1,159; ▸ Cost):
+>
+> - **Pulse: a slide-in** (`slide`, a `sound.Sweep`, and `land`, its ticks). On pulse one `sing` strikes with `sound.glide`, which starts the note as many sweep steps away as the sweep makes in `land` ticks; `settle` then stops the sweep, keeping its way (clearing the way bit after a downward step turns pulse one off [V S15]), and tunes to the note, and `carry` makes no tune while it slides. A sweep's step is a share of the period, so the slide is deeper on higher notes [V S15: Huggy's 3.9 semitones at G4, 10 at G5]. Pulse two has no sweep, and a slide-in there is ignored. A creature with no slide turns the sweep off at each strike.
+> - **Wave: a stepped level**, with no new field: the envelope's level picks the first volume, its way whether the level falls (full, half, a quarter) or rises, and its pace the ticks a stage lasts, about the pulse envelope's pace/64 s; pace 0 holds. `settle` writes it with `sound.volume`.
+> - **Noise: a kit** (`kit`, three `Drum`s: rate, fade and length for the kick, the snare and the hat). A rate below 32 is raised to 32 (`SLOWEST`): a noise strike waits 15 beats of its clock before it sounds, and the old kick, rate 14, waited 290 ms, longer than its 156 ms, so it never sounded [V S15, measured at rate 12; I at 14] (▸ The module ▸ The noise scale). The default `KIT` keeps the old snare and hat, with the kick at 32.
+> - **The wobble is four times deeper**, (WAVER − 4) << (wobble + 2) 256ths of a semitone, up to half a semitone each way at wobble 3: at the old depth wobble 2 moved a lead note's period by at most one unit and could not be heard [V S15].
+>
+> `settle` runs every tick, paused too, so a note previewed while paused lands. `Track` gains `since` and `gliding`. The wave's samples were already loaded only when its shape changed; the sound step now turns its DAC off only then (▸ The module, Revision 36). The kernel's sound is checked by `ldh test` on `crates/ldh-std/tests/sequencer_sound.ldh`, run in the suite by `crates/ldh/tests/it/std_sequencer.rs`.
+
 Records hold the song and the player, procs step and edit; the kernel owns no state and no loop (05 ▸ Kernels). The author declares the song and the player, and calls `step` from their own `every frame`. **The kernel draws nothing**: the screens are the program's, and the kernel answers what they need to know (what sounds at a step, a row's note name, whether a creature is singing).
 
 **The song.** A song is eight **patterns**. A pattern is one bar for the whole band: four **parts** of sixteen **steps**, one part a voice, in the order pulse one, pulse two, wave, noise (the app's Lead, Harmony, Bass and Drums). A step is empty or starts a note, and a note has a length in steps.
@@ -590,7 +692,7 @@ Records hold the song and the player, procs step and edit; the kernel owns no st
 
 | what | where it lives | what it is |
 |---|---|---|
-| the creature | `Song.insts`, one a part, for the whole song | how a note starts and fades (an envelope and a length), a waver, and how low the part sits. The program keeps its own table of creatures and copies one in; `Song.lineup` records which, and means nothing to the kernel |
+| the creature | `Song.insts`, one a part, for the whole song | how a note starts and fades (an envelope and a length), a waver, and how low the part sits, and its family's own handle: a slide-in on pulse one, a stepped level on the wave, a drum kit on noise (Revision 35). The program keeps its own table of creatures, its cast, and copies one in; `Song.lineup` records which, and means nothing to the kernel |
 | the hat | `Part.hat`, for one pattern | the wave's shape: on a pulse part the duty (0 an eighth, 1 a quarter, 2 a half); on the wave part one of four shapes (triangle, saw, round, square); on the noise part the kind (0 hiss, 1 buzz) |
 | the trick | `Part.trick`, for one pattern | one behavior over the part's notes, below |
 
@@ -612,11 +714,15 @@ record Part {
   resting: bool = false,                     // sitting this pattern out; its notes are kept
 }
 record Pattern { parts: Part[4], own: bool = false }   // not own: it plays the pattern it was arrived at from
-record Inst {
-  env: sound.Env = sound.Env(),              // how a note starts and fades
+record Drum { rate: u8 = 32, pace: u8 = 2, length: u8 = 0 }   // `sound.noise`'s rate (32 or more), its fade, its length
+record Inst {                                // a creature: one family's handles, the rest unused
+  env: sound.Env = sound.Env(),              // how a note starts and fades; the wave steps its level so (`settle`)
   length: u8 = 0,                            // 0 rings for the note's steps; else the note ends itself, in 256ths of a second
   wobble: u8 = 0,                            // 0 steady; 1 to 3, a deeper waver
   low: u8 = 36,                              // the semitone of the lowest row in the key of C; 36 is C4
+  slide: sound.Sweep = sound.Sweep(),        // pulse one only: the sweep each note slides in on; pace 0, none
+  land: u8 = 0,                              // ticks the slide runs before the note's own pitch takes over
+  kit: Drum[3] = KIT,                        // noise only: the kick, the snare and the hat
 }
 record Song {
   key: u8 = 0,                               // semitones above C, 0 to 11
@@ -637,6 +743,7 @@ record Track {
   pitch: u16 = 0, bend: u16 = 0, under: bool = false,   // the note's pitch; how far a bend has to go, and from which side
   rec: u8 = 0, skip: bool = false,           // the step a held key is writing, plus 1; a tapped note its step must not strike twice
   loaded: u8 = 0,                            // the wave shape in the voice, plus 1
+  since: u8 = 0, gliding: bool = false,      // ticks since the note was struck; its slide has not landed
 }
 record Player {
   playing: bool = false,
@@ -674,10 +781,11 @@ let SQUARE: u8[32] = [
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ]
 
-let DRUM_RATE: u8[3] = [14, 38, 56]          // kick, snare, hat: `sound.noise`'s rate
-let DRUM_PACE: u8[3] = [2, 2, 1]             // how fast each fades
-let DRUM_LEN: u8[3] = [40, 28, 8]            // 256ths of a second
-let WAVER: u8[8] = [4, 6, 8, 6, 4, 2, 0, 2]  // a triangle around 4
+// A kit: kick, snare, hat. A noise strike sounds after 15 beats of its clock, so a rate below 32
+// waits longer than a short hit lasts (rate 14 waits 290 ms) and is raised to 32.
+let KIT: Drum[3] = [Drum(rate: 32, pace: 2, length: 40), Drum(rate: 38, pace: 2, length: 28), Drum(rate: 56, pace: 1, length: 8)]
+let SLOWEST: u8 = 32
+let WAVER: u8[8] = [4, 6, 8, 6, 4, 2, 0, 2]  // a triangle around 4, in 16ths of a semitone << wobble
 ```
 
 **The tricks.** One trick at a time for a part in a pattern (the interface's proposals 3 and 4; [question 89](11-open-questions.md)). Each keeps the notes as written and changes how they sound:
@@ -742,6 +850,7 @@ proc hush(inout t: Track, i: u8) {
   t.bend = 0
   t.rec = 0                                  // a key still down plays nothing more until it is pressed again
   t.skip = false
+  t.gliding = false
   sound.stop(i as sound.Voice)
 }
 
@@ -789,8 +898,9 @@ proc shift(inout p: Player, s: Song, forward: bool) {   // right or left: a patt
 
 proc step(inout p: Player, s: Song) {
   p.fresh = false
-  if !p.playing { return }
   let src = p.source
+  for i in 0..4 { settle(&p.tracks[i], s, s.patterns[src].parts[i], i) }   // paused too: a previewed note lands
+  if !p.playing { return }
   if p.left == 0 {
     p.fresh = true                           // a step's first tick: read it for every part
     let k = p.step
@@ -864,6 +974,8 @@ proc strike(inout t: Track, s: Song, part: Part, i: u8) {   // start the part's 
   t.note = t.next
   t.phase = 0
   t.bend = 0
+  t.since = 0
+  t.gliding = false
   if i != 3 {
     t.pitch = sound.pitch(tone(s, s.insts[i].low, t.note -| 1))
     if part.trick == .bend && was != 0 {
@@ -878,29 +990,56 @@ proc strike(inout t: Track, s: Song, part: Part, i: u8) {   // start the part's 
 proc sing(inout t: Track, s: Song, part: Part, i: u8) {   // strike the voice: creature, hat and level
   let k = s.insts[i]
   var e = k.env
-  if t.soft == 1 { e.level = e.level >> 1 }
-  if t.soft == 2 { e.level = e.level >> 2 }
+  e.level = softened(e.level, t.soft)
   let p = bent(t.pitch, t.bend, t.under)
   if i < 2 {
-    let duty = min(part.hat, 2) as sound.Duty
-    if i == 0 {
-      sound.pulse(.one, sound.Tone(duty: duty, env: e, length: k.length), p)
+    let tone = sound.Tone(duty: min(part.hat, 2) as sound.Duty, env: e, length: k.length)
+    if i == 1 {
+      sound.pulse(.two, tone, p)             // pulse two has no sweep, so no slide-in
+    } else if k.slide.pace != 0 && k.slide.shift != 0 && k.land != 0 {
+      sound.glide(tone, p, k.slide, k.land)
+      t.gliding = true                       // `settle` stops it
     } else {
-      sound.pulse(.two, sound.Tone(duty: duty, env: e, length: k.length), p)
+      sound.sweep(sound.Sweep())
+      sound.pulse(.one, tone, p)
     }
   }
   if i == 2 {
     let w = part.hat & 3
-    if t.loaded != w + 1 {
+    if t.loaded != w + 1 {                   // the wave's samples are reloaded only when its shape changes
       load(w)
       t.loaded = w + 1
     }
     sound.wave(wave_level(e.level), p, k.length)
   }
   if i == 3 {
-    let d = clamp(t.note, 1, 3) -| 1
-    sound.noise(min(part.hat, 1) as sound.Hiss, sound.Env(level: e.level, way: .down, pace: DRUM_PACE[d]), DRUM_RATE[d], DRUM_LEN[d])
+    let d = k.kit[clamp(t.note, 1, 3) -| 1]
+    sound.noise(min(part.hat, 1) as sound.Hiss, sound.Env(level: e.level, way: .down, pace: d.pace), max(d.rate, SLOWEST), d.length)
   }
+}
+
+fn softened(level: u8, soft: u8) -> u8 {     // an echo: half the level, then a quarter
+  if soft == 1 { return level >> 1 }
+  if soft == 2 { return level >> 2 }
+  return level
+}
+
+proc settle(inout t: Track, s: Song, part: Part, i: u8) {   // every tick after a strike: the slide lands, the wave's level steps
+  if t.note == 0 || part.resting || i == 3 { return }
+  t.since +|= 1
+  let k = s.insts[i]
+  if t.gliding && t.since >= k.land {
+    t.gliding = false
+    sound.sweep(sound.Sweep(way: k.slide.way))   // stopped with its way kept: clearing it after a downward step turns pulse one off
+    sound.tune(.pulse1, bent(t.pitch, t.bend, t.under))
+  }
+  let pace = k.env.pace
+  if i != 2 || pace == 0 || t.since % pace != 0 || t.since / pace > 2 { return }
+  let first = wave_level(softened(k.env.level, t.soft)) as u8
+  if first == 0 { return }
+  let n = t.since / pace                     // full, half and a quarter are 1, 2, 3: down is louder to softer
+  let lv = if k.env.way == .down { min(first + n, 3) } else { max(first -| n, 1) }
+  sound.volume(lv as sound.Level)
 }
 
 proc load(w: u8) {                           // put one of the four shapes in the wave voice
@@ -910,7 +1049,7 @@ proc load(w: u8) {                           // put one of the four shapes in th
   if w == 3 { sound.shape(SQUARE) }
 }
 
-fn wave_level(v: u8) -> sound.Level {        // the wave voice has four volumes and no envelope
+fn wave_level(v: u8) -> sound.Level {        // the wave voice has four volumes and no envelope; `settle` steps them
   if v == 0 { return .silent }
   if v < 6 { return .quarter }
   if v < 12 { return .half }
@@ -929,7 +1068,7 @@ proc carry(inout t: Track, s: Song, part: Part, i: u8) {   // a step's later tic
     strike(&t, s, part, i)
     return
   }
-  if t.note == 0 || part.resting || i == 3 { return }
+  if t.note == 0 || part.resting || i == 3 || t.gliding { return }   // a tune would fight the sliding sweep
   let v = i as sound.Voice
   if part.trick == .arp {
     t.phase = if t.phase >= 5 { 0 } else { t.phase + 1 }   // six ticks round: two for each member
@@ -947,7 +1086,8 @@ proc carry(inout t: Track, s: Song, part: Part, i: u8) {   // a step's later tic
   if w != 0 {
     let mid: u16 = 4
     t.turn = (((t.turn as u16) + 24) & 255) as u8
-    sound.tune(v, (t.pitch + ((WAVER[t.turn >> 5] as u16) << w)) -| (mid << w))
+    let d = w + 2                            // at most half a semitone each way: shallower is not heard at lead pitches
+    sound.tune(v, (t.pitch + ((WAVER[t.turn >> 5] as u16) << d)) -| (mid << d))
   }
 }
 
@@ -1197,7 +1337,7 @@ fn wrapped(v: u8, d: i8, n: u8) -> u8 {
 
 ### Typing notes
 
-- *The song is read by the engine and written by the editing procs.* `step`, `shift` and `preview` take `s: Song` by value, which passes the author's 1,159 bytes without copying (03 ▸ Parameters); `tap`, `hold`, `put`, `clear`, `erase`, `sit`, `dress` and `claim` take it `inout`, and `reset` and `blank` take what they write `inout`. `sequencer.step(&deck, piece)` and `sequencer.tap(&piece, &deck, who, place)` each lend two different variables, so both pass exclusivity.
+- *The song is read by the engine and written by the editing procs.* `step`, `shift` and `preview` take `s: Song` by value, which passes the author's 1,211 bytes without copying (03 ▸ Parameters); `tap`, `hold`, `put`, `clear`, `erase`, `sit`, `dress` and `claim` take it `inout`, and `reset` and `blank` take what they write `inout`. `sequencer.step(&deck, piece)` and `sequencer.tap(&piece, &deck, who, place)` each lend two different variables, so both pass exclusivity.
 - *No argument reads what the call lends.* Where a proc would pass `&p` and a field of `p` together, it reads the field into a `let` first (`src`, `k`, `shown`, `n`): `turn_to(&p, s, n)`, `strike(&p.tracks[tr], s, s.patterns[shown].parts[tr], tr)`.
 - *Passing a part on.* `begin(&p.tracks[i], …)` and `carry(&p.tracks[i], …)` lend one element of an `inout` record for the call; `strike(&t, s, part, i)` and `sing(&t, s, part, i)` pass an `inout` parameter on. A `Part` passed by value is 35 bytes read in place.
 - *Nothing in the kernel is a task* (rulings ▸ Thirty-third round, question 66: a task copies its by-value arguments), so no song is ever copied by a call.
@@ -1220,18 +1360,19 @@ fn wrapped(v: u8, d: i8, n: u8) -> u8 {
 | a `Step` | 2 | |
 | a `Part`: 16 steps (32), hat, trick, resting | 35 | |
 | a `Pattern`: 4 parts (140) and `own` | 141 | |
-| a `Song`: key, scale, tempo (3), lineup (4), 4 instruments of 6 (24), 8 patterns (1,128) | **1,159** | the author's `var`; 14% of the 8,192 bytes of RAM |
-| a `Player`: 9, and 4 tracks of 16 | 73 | the author's `var` |
+| an `Inst`: envelope (3), length, wobble, low, slide (3), land, kit of 3 drums (9) | 19 | was 6 until Revision 35 |
+| a `Song`: key, scale, tempo (3), lineup (4), 4 instruments of 19 (76), 8 patterns (1,128) | **1,211** | the author's `var`; 15% of the 8,192 bytes of RAM; 1,159 until Revision 35 |
+| a `Player`: 9, and 4 tracks of 18 | 81 | the author's `var` |
 | `std.sound`: the image 18, the samples 16, the marks 4, three more | 41 | the service's `var`s, plus a 5-byte latch in the hardware layer |
-| the period table; the scales, tempos, shapes, drums and waver; the note names | 146; 196; about 40 | ROM [I: 73 × 2; 25 + 26 + 128 + 9 + 8; 12 names of one or two letters with a pointer each] |
+| the period table; the scales, tempos, shapes, default kit and waver; the note names | 146; 196; about 40 | ROM [I: 73 × 2; 25 + 26 + 128 + 9 + 8; 12 names of one or two letters with a pointer each] |
 
-**Saving.** The author marks the song `saved`, so `save(slot)` copies it to the cartridge with the record's header (05 ▸ Save/SRAM). The app's four song slots are 4,636 bytes and their headers, of an 8 KB cartridge's 8,192 [I: 4 × 1,159].
+**Saving.** The author marks the song `saved`, so `save(slot)` copies it to the cartridge with the record's header (05 ▸ Save/SRAM). The app's four song slots are 4,844 bytes and their headers, of an 8 KB cartridge's 8,192 [I: 4 × 1,211]. The program's cast is ROM, 285 bytes [I: 15 × 19].
 
 **Time** [I: instruction counts for code that is not yet compiled, in the manner of 05 ▸ `props_at`, and carried from this part's first version where the work is the same; not measured; ±50%]. A frame is 17,556 M-cycles.
 
 | piece | cost | from |
 |---|---|---|
-| the sound step, the most it can do | ≈ 280 M, 37 register bytes | as before: pulse 5 + 4 bytes, wave 1 + 16 + 5, noise 4, mix 2 |
+| the sound step, the most it can do | ≈ 280 M, 37 register bytes | as before: pulse 5 + 4 bytes, wave 1 + 16 + 5, noise 4, mix 2; a tune is 2 bytes, 3 on pulse one and the wave, and a stop 2 (Revision 36) |
 | `step`, a step's first tick, four parts striking | ≈ 2,600 M | per part: the step's address, the scale walk in `tone`, the instrument, a `Tone`, the strike, about 650 M |
 | `step`, a later tick, four tricks running | ≈ 1,800 M | `carry`, `tone` and `tune`, about 450 M a part; about 40 M for a part with none |
 | `claim`, the first change to an untouched pattern | ≈ 900 M, once | a 141-byte copy at about 6 M a byte |
@@ -1305,14 +1446,14 @@ Each is a design question or a limit. The bodies use the recommended answer.
 - **TG-6. A cut stops the program's sequencing.** Above, ▸ Timing. The music app avoids cuts, and its five screens do not fit one scene, so it changes screens with `goto … seamless fade N` (04 §7). *Recommend:* say what a cut does to sequencing in `ldh help sound`.
 - **TG-7. Sizes are the kernel's.** A record's array sizes are fixed where it is declared, so an author cannot ask for 16 patterns or 32 steps without copying the module. *Recommend:* leave it.
 - **TG-8. There is no button-release event in the bodies.** The example calls `lift` on every tick the key is not held, which is cheap and correct; if the language has or gains `on release`, that is the tidier place.
-- **TG-9. The drums' three sounds are numbers chosen by reading, not by ear** (`DRUM_RATE`, `DRUM_PACE`, `DRUM_LEN`), and so are `SWING` and the arp's 2 ticks. *Recommend:* tune them when the engine first runs.
+- **TG-9. `SWING` and the arp's 2 ticks are numbers chosen by reading, not by ear.** *Recommend:* tune them when the engine first runs. (**Revision 35:** this named the drums' three sounds, `DRUM_RATE`, `DRUM_PACE` and `DRUM_LEN`, too; each drum creature now carries its own kit, ruled by ear (rulings ▸ Eighty-fourth round 7), and the kernel's default `KIT` keeps the old snare and hat with its kick moved from rate 14, which never sounded, to 32.)
 
 ## Questions for Ben
 
-None outstanding. Spike S13 raised two about the app more than the kernel, **91** (how a program changes screens without stopping its song) and **92** (how a sprite's picture changes at run time, which flair needs), and both are ruled and in 04 §7 (rulings ▸ Thirty-seventh round). The program, not the kernel, carries a part's flair to the screen: after `dress` it assigns the row's sprite parts from the pattern's hat and trick. The example (▸ What it looks like in a program) shows both since Revision 5. Questions 74, 75 and 77 are ruled and 76 is withdrawn. Revision 2 raised five, in [11-open-questions.md](11-open-questions.md), all ruled on 2026-11-10 (rulings ▸ Thirty-sixth round 25 to 31):
+**455** (open, 2026-11-14): on the DMG, a wave note struck over a sounding one can corrupt the wave's samples now that the sound step keeps its DAC on (Revision 36); built as recommended, the DAC kept on. Otherwise none outstanding. Spike S13 raised two about the app more than the kernel, **91** (how a program changes screens without stopping its song) and **92** (how a sprite's picture changes at run time, which flair needs), and both are ruled and in 04 §7 (rulings ▸ Thirty-seventh round). The program, not the kernel, carries a part's flair to the screen: after `dress` it assigns the row's sprite parts from the pattern's hat and trick. The example (▸ What it looks like in a program) shows both since Revision 5. Questions 74, 75 and 77 are ruled and 76 is withdrawn. Revision 2 raised five, in [11-open-questions.md](11-open-questions.md), all ruled on 2026-11-10 (rulings ▸ Thirty-sixth round 25 to 31):
 
 - **86.** The kernel is `std.sequencer`. Applied in Revision 4.
 - **87.** Paused, left and right move a step: `shift` does.
 - **88.** Sitting a creature out is stored in the pattern: `Part.resting`.
-- **89.** One trick at a time, with the tricks as tabled; echo stays on its own voice. The numbers (`SWING`, the arp's ticks, the drums) are still to be tuned by ear.
+- **89.** One trick at a time, with the tricks as tabled; echo stays on its own voice. The numbers (`SWING`, the arp's ticks) are still to be tuned by ear; the drums are each creature's kit, ruled by ear (Revision 35).
 - **90.** Left and right are time wherever a pattern can be seen, and select options elsewhere. That is the program's to wire; the kernel's `shift` is the time half.

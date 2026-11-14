@@ -13,11 +13,15 @@ record Part {
   resting: bool = false,                     // sitting this pattern out; its notes are kept
 }
 record Pattern { parts: Part[4], own: bool = false }   // not own: it plays the pattern it was arrived at from
-record Inst {
-  env: sound.Env = sound.Env(),              // how a note starts and fades
+record Drum { rate: u8 = 32, pace: u8 = 2, length: u8 = 0 }   // `sound.noise`'s rate (32 or more), its fade, its length
+record Inst {                                // a creature: one family's handles, the rest unused
+  env: sound.Env = sound.Env(),              // how a note starts and fades; the wave steps its level so (`settle`)
   length: u8 = 0,                            // 0 rings for the note's steps; else the note ends itself, in 256ths of a second
   wobble: u8 = 0,                            // 0 steady; 1 to 3, a deeper waver
   low: u8 = 36,                              // the semitone of the lowest row in the key of C; 36 is C4
+  slide: sound.Sweep = sound.Sweep(),        // pulse one only: the sweep each note slides in on; pace 0, none
+  land: u8 = 0,                              // ticks the slide runs before the note's own pitch takes over
+  kit: Drum[3] = KIT,                        // noise only: the kick, the snare and the hat
 }
 record Song {
   key: u8 = 0,                               // semitones above C, 0 to 11
@@ -38,6 +42,7 @@ record Track {
   pitch: u16 = 0, bend: u16 = 0, under: bool = false,   // the note's pitch; how far a bend has to go, and from which side
   rec: u8 = 0, skip: bool = false,           // the step a held key is writing, plus 1; a tapped note its step must not strike twice
   loaded: u8 = 0,                            // the wave shape in the voice, plus 1
+  since: u8 = 0, gliding: bool = false,      // ticks since the note was struck; its slide has not landed
 }
 record Player {
   playing: bool = false,
@@ -75,7 +80,8 @@ let SQUARE: u8[32] = [
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ]
 
-let DRUM_RATE: u8[3] = [14, 38, 56]          // kick, snare, hat: `sound.noise`'s rate
-let DRUM_PACE: u8[3] = [2, 2, 1]             // how fast each fades
-let DRUM_LEN: u8[3] = [40, 28, 8]            // 256ths of a second
-let WAVER: u8[8] = [4, 6, 8, 6, 4, 2, 0, 2]  // a triangle around 4
+// A kit: kick, snare, hat. A noise strike sounds after 15 beats of its clock, so a rate below 32
+// waits longer than a short hit lasts (rate 14 waits 290 ms) and is raised to 32.
+let KIT: Drum[3] = [Drum(rate: 32, pace: 2, length: 40), Drum(rate: 38, pace: 2, length: 28), Drum(rate: 56, pace: 1, length: 8)]
+let SLOWEST: u8 = 32
+let WAVER: u8[8] = [4, 6, 8, 6, 4, 2, 0, 2]  // a triangle around 4, in 16ths of a semitone << wobble

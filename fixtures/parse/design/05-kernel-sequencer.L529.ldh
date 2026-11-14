@@ -11,8 +11,32 @@ proc pulse(which: Pulse, t: Tone, p: u16) {
   pending[which as u8] = .strike
 }
 
-proc sweep(s: Sweep) {                       // pulse one's; kept until changed, heard from its next strike
+proc sweep(s: Sweep) {                       // pulse one's; kept until changed, heard from its next strike or tune
   image[P1] = (min(s.pace, 7) << 4) | (((s.way == .down) as u8) << 3) | min(s.shift, 7)
+}
+
+// Strike pulse one sliding into pitch p: its sweep starts as many steps away as it makes in
+// `after` ticks, so it lands near p. Then the caller stops it, `sweep` with pace 0 and the same
+// way (clearing the way after a downward step turns pulse one off), and tunes to p.
+proc glide(t: Tone, p: u16, s: Sweep, after: u8) {
+  sweep(s)
+  pulse(.one, t, p)
+  if s.pace == 0 || s.shift == 0 { return }
+  var n = ((((min(after, 15) as u16) * 30) / ((min(s.pace, 7) as u16) * 7)) + 1) >> 1   // 128/pace steps a second: 15/7 a tick at pace 1
+  var per = pulse_period(p)
+  while n > 0 max 32 {
+    per = before(per, s.way, min(s.shift, 7))
+    n -= 1
+  }
+  image[P1 + 3] = (per & 255) as u8
+  image[P1 + 4] = (image[P1 + 4] & 0x40) | ((per >> 8) as u8)
+}
+
+fn before(per: u16, way: Way, shift: u8) -> u16 {   // the period one sweep step short of per
+  let a = per >> shift                       // a step is per +- per >> shift; back is about -+ that, plus per >> 2 shift
+  let b = a >> shift
+  if way == .down { return min(per + a + b, 2047) }
+  return (per + b) -| a
 }
 
 proc wave(level: Level, p: u16, length: u8 = 0) {
@@ -33,6 +57,7 @@ proc shape(samples: u8[32]) {                // 32 samples, 0 to 15 each; the wa
   if pending[2] != .strike { pending[2] = .stop }
 }
 
+// A noise strike sounds only after 15 of its clock's beats: rate 32 waits 13 ms, rate 14 290 ms.
 proc noise(kind: Hiss, e: Env, rate: u8, length: u8 = 0) {
   let r = min(rate, 59)
   var poly: u8 = 59 -| r                     // rates 56 to 59: the four fastest
@@ -55,7 +80,15 @@ proc tune(v: Voice, p: u16) {                // move a sounding note's pitch; no
   if pending[v as u8] == .idle { pending[v as u8] = .tune }
 }
 
-proc stop(v: Voice) { pending[v as u8] = .stop }
+proc volume(level: Level) {                  // the wave voice's volume, changed now without restarting its note
+  image[WV + 2] = (level as u8) << 5
+  if pending[2] == .idle { pending[2] = .tune }
+}
+
+proc stop(v: Voice) {
+  if v == .wave { image[WV + 2] = 0 }        // a later tune writes the volume, and must not sound it again
+  pending[v as u8] = .stop
+}
 
 proc pan(v: Voice, to: Pan) {
   let n = v as u8

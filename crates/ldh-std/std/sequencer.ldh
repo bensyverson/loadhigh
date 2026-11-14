@@ -13,11 +13,15 @@ record Part {
   resting: bool = false,                     // sitting this pattern out; its notes are kept
 }
 record Pattern { parts: Part[4], own: bool = false }   // not own: it plays the pattern it was arrived at from
-record Inst {
-  env: sound.Env = sound.Env(),              // how a note starts and fades
+record Drum { rate: u8 = 32, pace: u8 = 2, length: u8 = 0 }   // `sound.noise`'s rate (32 or more), its fade, its length
+record Inst {                                // a creature: one family's handles, the rest unused
+  env: sound.Env = sound.Env(),              // how a note starts and fades; the wave steps its level so (`settle`)
   length: u8 = 0,                            // 0 rings for the note's steps; else the note ends itself, in 256ths of a second
   wobble: u8 = 0,                            // 0 steady; 1 to 3, a deeper waver
   low: u8 = 36,                              // the semitone of the lowest row in the key of C; 36 is C4
+  slide: sound.Sweep = sound.Sweep(),        // pulse one only: the sweep each note slides in on; pace 0, none
+  land: u8 = 0,                              // ticks the slide runs before the note's own pitch takes over
+  kit: Drum[3] = KIT,                        // noise only: the kick, the snare and the hat
 }
 record Song {
   key: u8 = 0,                               // semitones above C, 0 to 11
@@ -38,6 +42,7 @@ record Track {
   pitch: u16 = 0, bend: u16 = 0, under: bool = false,   // the note's pitch; how far a bend has to go, and from which side
   rec: u8 = 0, skip: bool = false,           // the step a held key is writing, plus 1; a tapped note its step must not strike twice
   loaded: u8 = 0,                            // the wave shape in the voice, plus 1
+  since: u8 = 0, gliding: bool = false,      // ticks since the note was struck; its slide has not landed
 }
 record Player {
   playing: bool = false,
@@ -75,10 +80,11 @@ let SQUARE: u8[32] = [
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ]
 
-let DRUM_RATE: u8[3] = [14, 38, 56]          // kick, snare, hat: `sound.noise`'s rate
-let DRUM_PACE: u8[3] = [2, 2, 1]             // how fast each fades
-let DRUM_LEN: u8[3] = [40, 28, 8]            // 256ths of a second
-let WAVER: u8[8] = [4, 6, 8, 6, 4, 2, 0, 2]  // a triangle around 4
+// A kit: kick, snare, hat. A noise strike sounds after 15 beats of its clock, so a rate below 32
+// waits longer than a short hit lasts (rate 14 waits 290 ms) and is raised to 32.
+let KIT: Drum[3] = [Drum(rate: 32, pace: 2, length: 40), Drum(rate: 38, pace: 2, length: 28), Drum(rate: 56, pace: 1, length: 8)]
+let SLOWEST: u8 = 32
+let WAVER: u8[8] = [4, 6, 8, 6, 4, 2, 0, 2]  // a triangle around 4, in 16ths of a semitone << wobble
 
 // ---- a new song, and starting and stopping ---------------------------------------------
 
@@ -128,6 +134,7 @@ proc hush(inout t: Track, i: u8) {
   t.bend = 0
   t.rec = 0                                  // a key still down plays nothing more until it is pressed again
   t.skip = false
+  t.gliding = false
   sound.stop(i as sound.Voice)
 }
 
@@ -173,8 +180,9 @@ proc shift(inout p: Player, s: Song, forward: bool) {   // right or left: a patt
 
 proc step(inout p: Player, s: Song) {
   p.fresh = false
-  if !p.playing { return }
   let src = p.source
+  for i in 0..4 { settle(&p.tracks[i], s, s.patterns[src].parts[i], i) }   // paused too: a previewed note lands
+  if !p.playing { return }
   if p.left == 0 {
     p.fresh = true                           // a step's first tick: read it for every part
     let k = p.step
@@ -248,6 +256,8 @@ proc strike(inout t: Track, s: Song, part: Part, i: u8) {   // start the part's 
   t.note = t.next
   t.phase = 0
   t.bend = 0
+  t.since = 0
+  t.gliding = false
   if i != 3 {
     t.pitch = sound.pitch(tone(s, s.insts[i].low, t.note -| 1))
     if part.trick == .bend && was != 0 {
@@ -262,29 +272,56 @@ proc strike(inout t: Track, s: Song, part: Part, i: u8) {   // start the part's 
 proc sing(inout t: Track, s: Song, part: Part, i: u8) {   // strike the voice: creature, hat and level
   let k = s.insts[i]
   var e = k.env
-  if t.soft == 1 { e.level = e.level >> 1 }
-  if t.soft == 2 { e.level = e.level >> 2 }
+  e.level = softened(e.level, t.soft)
   let p = bent(t.pitch, t.bend, t.under)
   if i < 2 {
-    let duty = min(part.hat, 2) as sound.Duty
-    if i == 0 {
-      sound.pulse(.one, sound.Tone(duty: duty, env: e, length: k.length), p)
+    let tone = sound.Tone(duty: min(part.hat, 2) as sound.Duty, env: e, length: k.length)
+    if i == 1 {
+      sound.pulse(.two, tone, p)             // pulse two has no sweep, so no slide-in
+    } else if k.slide.pace != 0 && k.slide.shift != 0 && k.land != 0 {
+      sound.glide(tone, p, k.slide, k.land)
+      t.gliding = true                       // `settle` stops it
     } else {
-      sound.pulse(.two, sound.Tone(duty: duty, env: e, length: k.length), p)
+      sound.sweep(sound.Sweep())
+      sound.pulse(.one, tone, p)
     }
   }
   if i == 2 {
     let w = part.hat & 3
-    if t.loaded != w + 1 {
+    if t.loaded != w + 1 {                   // the wave's samples are reloaded only when its shape changes
       load(w)
       t.loaded = w + 1
     }
     sound.wave(wave_level(e.level), p, k.length)
   }
   if i == 3 {
-    let d = clamp(t.note, 1, 3) -| 1
-    sound.noise(min(part.hat, 1) as sound.Hiss, sound.Env(level: e.level, way: .down, pace: DRUM_PACE[d]), DRUM_RATE[d], DRUM_LEN[d])
+    let d = k.kit[clamp(t.note, 1, 3) -| 1]
+    sound.noise(min(part.hat, 1) as sound.Hiss, sound.Env(level: e.level, way: .down, pace: d.pace), max(d.rate, SLOWEST), d.length)
   }
+}
+
+fn softened(level: u8, soft: u8) -> u8 {     // an echo: half the level, then a quarter
+  if soft == 1 { return level >> 1 }
+  if soft == 2 { return level >> 2 }
+  return level
+}
+
+proc settle(inout t: Track, s: Song, part: Part, i: u8) {   // every tick after a strike: the slide lands, the wave's level steps
+  if t.note == 0 || part.resting || i == 3 { return }
+  t.since +|= 1
+  let k = s.insts[i]
+  if t.gliding && t.since >= k.land {
+    t.gliding = false
+    sound.sweep(sound.Sweep(way: k.slide.way))   // stopped with its way kept: clearing it after a downward step turns pulse one off
+    sound.tune(.pulse1, bent(t.pitch, t.bend, t.under))
+  }
+  let pace = k.env.pace
+  if i != 2 || pace == 0 || t.since % pace != 0 || t.since / pace > 2 { return }
+  let first = wave_level(softened(k.env.level, t.soft)) as u8
+  if first == 0 { return }
+  let n = t.since / pace                     // full, half and a quarter are 1, 2, 3: down is louder to softer
+  let lv = if k.env.way == .down { min(first + n, 3) } else { max(first -| n, 1) }
+  sound.volume(lv as sound.Level)
 }
 
 proc load(w: u8) {                           // put one of the four shapes in the wave voice
@@ -294,7 +331,7 @@ proc load(w: u8) {                           // put one of the four shapes in th
   if w == 3 { sound.shape(SQUARE) }
 }
 
-fn wave_level(v: u8) -> sound.Level {        // the wave voice has four volumes and no envelope
+fn wave_level(v: u8) -> sound.Level {        // the wave voice has four volumes and no envelope; `settle` steps them
   if v == 0 { return .silent }
   if v < 6 { return .quarter }
   if v < 12 { return .half }
@@ -313,7 +350,7 @@ proc carry(inout t: Track, s: Song, part: Part, i: u8) {   // a step's later tic
     strike(&t, s, part, i)
     return
   }
-  if t.note == 0 || part.resting || i == 3 { return }
+  if t.note == 0 || part.resting || i == 3 || t.gliding { return }   // a tune would fight the sliding sweep
   let v = i as sound.Voice
   if part.trick == .arp {
     t.phase = if t.phase >= 5 { 0 } else { t.phase + 1 }   // six ticks round: two for each member
@@ -331,7 +368,8 @@ proc carry(inout t: Track, s: Song, part: Part, i: u8) {   // a step's later tic
   if w != 0 {
     let mid: u16 = 4
     t.turn = (((t.turn as u16) + 24) & 255) as u8
-    sound.tune(v, (t.pitch + ((WAVER[t.turn >> 5] as u16) << w)) -| (mid << w))
+    let d = w + 2                            // at most half a semitone each way: shallower is not heard at lead pitches
+    sound.tune(v, (t.pitch + ((WAVER[t.turn >> 5] as u16) << d)) -| (mid << d))
   }
 }
 

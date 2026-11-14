@@ -61,7 +61,8 @@ fn a_std_callable_keeps_its_body_and_its_own_file() {
         .find(|c| c.name == "sound.stop")
         .expect("sound.stop in the program");
     assert_eq!(stop.origin.file, FileId(1));
-    assert_eq!(stop.body.block.len(), 1, "{stop:?}");
+    // Its `if` zeroing the wave's volume byte, then the mark (05 ▸ The module, Revision 36).
+    assert_eq!(stop.body.block.len(), 2, "{stop:?}");
     let image = typed
         .globals
         .iter()

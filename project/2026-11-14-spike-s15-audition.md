@@ -54,6 +54,8 @@ What a cast entry needs, by family: pulse needs the envelope byte, length, wobbl
 - Only one phrase per family. A creature on harmony is heard only in the bands (Amelia in Band A, Zoey without her slide-in in Band B).
 - The kernel (`std.sequencer`) is unchanged, as the brief required. The wobble depth and the drum rates above are for its revision.
 
+  > **Applied 2026-11-14 (leaf `ynf9wH`):** the kernel's revision is 05-kernel-sequencer.md Revisions 961 to 963 (the handles, the wobble at this depth, kick rates of 32 or more, the DACs kept on) and the cast is the music app's `CAST` there.
+
 ## Ben's ear (2026-11-14)
 
 Ben listened to the whole audition: "all the different voices and sounds are great!" He questioned only Ketchup, whose hits were 23, 23 and 8 ms. Lengthened to 62, 62 and 23 ms with the same quick fade, he ruled "Ketchup is a little nicer. Let's roll with that". The cast above, with Ketchup's new lengths, is the cast. He also heard pops at notes' starts and ends. Part of that is the render: gbcli runs SameBoy with its high-pass filter off, so `scripts/wav_highpass.py` applies the hardware's filter afterward (`00-audition-hw.wav`). The rest is the ROM: the wave DAC is switched off and on before every bass note, a zero envelope switches a channel off at rests, and the wave's level steps are abrupt. The kernel's revision should keep the DACs on, fade by envelope, and reload wave RAM only when the shape changes.

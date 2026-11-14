@@ -46,6 +46,7 @@ proc hush(inout t: Track, i: u8) {
   t.bend = 0
   t.rec = 0                                  // a key still down plays nothing more until it is pressed again
   t.skip = false
+  t.gliding = false
   sound.stop(i as sound.Voice)
 }
 

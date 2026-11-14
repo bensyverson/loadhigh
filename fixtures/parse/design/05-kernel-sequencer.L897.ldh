@@ -2,8 +2,9 @@
 
 proc step(inout p: Player, s: Song) {
   p.fresh = false
-  if !p.playing { return }
   let src = p.source
+  for i in 0..4 { settle(&p.tracks[i], s, s.patterns[src].parts[i], i) }   // paused too: a previewed note lands
+  if !p.playing { return }
   if p.left == 0 {
     p.fresh = true                           // a step's first tick: read it for every part
     let k = p.step
@@ -77,6 +78,8 @@ proc strike(inout t: Track, s: Song, part: Part, i: u8) {   // start the part's 
   t.note = t.next
   t.phase = 0
   t.bend = 0
+  t.since = 0
+  t.gliding = false
   if i != 3 {
     t.pitch = sound.pitch(tone(s, s.insts[i].low, t.note -| 1))
     if part.trick == .bend && was != 0 {
@@ -91,29 +94,56 @@ proc strike(inout t: Track, s: Song, part: Part, i: u8) {   // start the part's 
 proc sing(inout t: Track, s: Song, part: Part, i: u8) {   // strike the voice: creature, hat and level
   let k = s.insts[i]
   var e = k.env
-  if t.soft == 1 { e.level = e.level >> 1 }
-  if t.soft == 2 { e.level = e.level >> 2 }
+  e.level = softened(e.level, t.soft)
   let p = bent(t.pitch, t.bend, t.under)
   if i < 2 {
-    let duty = min(part.hat, 2) as sound.Duty
-    if i == 0 {
-      sound.pulse(.one, sound.Tone(duty: duty, env: e, length: k.length), p)
+    let tone = sound.Tone(duty: min(part.hat, 2) as sound.Duty, env: e, length: k.length)
+    if i == 1 {
+      sound.pulse(.two, tone, p)             // pulse two has no sweep, so no slide-in
+    } else if k.slide.pace != 0 && k.slide.shift != 0 && k.land != 0 {
+      sound.glide(tone, p, k.slide, k.land)
+      t.gliding = true                       // `settle` stops it
     } else {
-      sound.pulse(.two, sound.Tone(duty: duty, env: e, length: k.length), p)
+      sound.sweep(sound.Sweep())
+      sound.pulse(.one, tone, p)
     }
   }
   if i == 2 {
     let w = part.hat & 3
-    if t.loaded != w + 1 {
+    if t.loaded != w + 1 {                   // the wave's samples are reloaded only when its shape changes
       load(w)
       t.loaded = w + 1
     }
     sound.wave(wave_level(e.level), p, k.length)
   }
   if i == 3 {
-    let d = clamp(t.note, 1, 3) -| 1
-    sound.noise(min(part.hat, 1) as sound.Hiss, sound.Env(level: e.level, way: .down, pace: DRUM_PACE[d]), DRUM_RATE[d], DRUM_LEN[d])
+    let d = k.kit[clamp(t.note, 1, 3) -| 1]
+    sound.noise(min(part.hat, 1) as sound.Hiss, sound.Env(level: e.level, way: .down, pace: d.pace), max(d.rate, SLOWEST), d.length)
   }
+}
+
+fn softened(level: u8, soft: u8) -> u8 {     // an echo: half the level, then a quarter
+  if soft == 1 { return level >> 1 }
+  if soft == 2 { return level >> 2 }
+  return level
+}
+
+proc settle(inout t: Track, s: Song, part: Part, i: u8) {   // every tick after a strike: the slide lands, the wave's level steps
+  if t.note == 0 || part.resting || i == 3 { return }
+  t.since +|= 1
+  let k = s.insts[i]
+  if t.gliding && t.since >= k.land {
+    t.gliding = false
+    sound.sweep(sound.Sweep(way: k.slide.way))   // stopped with its way kept: clearing it after a downward step turns pulse one off
+    sound.tune(.pulse1, bent(t.pitch, t.bend, t.under))
+  }
+  let pace = k.env.pace
+  if i != 2 || pace == 0 || t.since % pace != 0 || t.since / pace > 2 { return }
+  let first = wave_level(softened(k.env.level, t.soft)) as u8
+  if first == 0 { return }
+  let n = t.since / pace                     // full, half and a quarter are 1, 2, 3: down is louder to softer
+  let lv = if k.env.way == .down { min(first + n, 3) } else { max(first -| n, 1) }
+  sound.volume(lv as sound.Level)
 }
 
 proc load(w: u8) {                           // put one of the four shapes in the wave voice
@@ -123,7 +153,7 @@ proc load(w: u8) {                           // put one of the four shapes in th
   if w == 3 { sound.shape(SQUARE) }
 }
 
-fn wave_level(v: u8) -> sound.Level {        // the wave voice has four volumes and no envelope
+fn wave_level(v: u8) -> sound.Level {        // the wave voice has four volumes and no envelope; `settle` steps them
   if v == 0 { return .silent }
   if v < 6 { return .quarter }
   if v < 12 { return .half }
@@ -142,7 +172,7 @@ proc carry(inout t: Track, s: Song, part: Part, i: u8) {   // a step's later tic
     strike(&t, s, part, i)
     return
   }
-  if t.note == 0 || part.resting || i == 3 { return }
+  if t.note == 0 || part.resting || i == 3 || t.gliding { return }   // a tune would fight the sliding sweep
   let v = i as sound.Voice
   if part.trick == .arp {
     t.phase = if t.phase >= 5 { 0 } else { t.phase + 1 }   // six ticks round: two for each member
@@ -160,7 +190,8 @@ proc carry(inout t: Track, s: Song, part: Part, i: u8) {   // a step's later tic
   if w != 0 {
     let mid: u16 = 4
     t.turn = (((t.turn as u16) + 24) & 255) as u8
-    sound.tune(v, (t.pitch + ((WAVER[t.turn >> 5] as u16) << w)) -| (mid << w))
+    let d = w + 2                            // at most half a semitone each way: shallower is not heard at lead pitches
+    sound.tune(v, (t.pitch + ((WAVER[t.turn >> 5] as u16) << d)) -| (mid << d))
   }
 }
 

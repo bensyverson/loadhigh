@@ -294,3 +294,7 @@ A `Want` (core_lang/elab/want.rs) lives in every frame of `Elab::check`'s recurs
 ## 2026-11-14 — The walk-diff instrument cannot see a moved check once the walk's copy is deleted
 
 scripts/patches/walk_diff_instrument.patch compares the checker's diagnostics with the walk's and without them, and every post-pass sits on both sides, so a code whose walk copy is deleted shows nothing missing whatever the move did (leaf `n3OK3g` moved D-SINGLE-KIND-UNGUARDED and D-EXCLUSIVITY into CST post-passes and saw 0 at once). Measure a code before deleting its walk copy, with the new pass in place, and trust the tests after. Separately, the walk's item label inside a handler is `actor Hero, handler every frame`, not `actor Hero`: tile_handles.rs ▸ label gives it from a position.
+
+## 2026-11-14 — An `ldh test` of std.sound cannot call it directly
+
+The interpreter stops at a scene with a `voices` setting ("does not run a scene setting (part 2) yet"), and without one the checker refuses any direct `sound.*` call in the program (D-VOICES-UNDECLARED). Calls made inside `std.sequencer` do not count, so a test reaches the sound image through the sequencer's procs and reads or `set`s `sound.image` and `sound.pending` directly (`crates/ldh-std/tests/sequencer_sound.ldh`, leaf `ynf9wH`). A test driving `sequencer.step` itself publishes no frame, so every mark stays readable. Separately, `ticks` is a built-in name, refused as a parameter (D-SHADOWS-BUILTIN).
