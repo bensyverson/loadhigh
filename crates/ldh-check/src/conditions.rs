@@ -212,18 +212,10 @@ impl<'a> Checker<'a, '_> {
             }
             return;
         };
+        // D-UNWRAP-NOT-LOCAL is the Core resolver's (owners.rs ▸
+        // elaborator_only).
         self.out.resolutions.insert(key, r);
-        let new = if name.text == "t" { "s" } else { "t" };
-        let example = match decl {
-            "guard let" => format!("guard let {new} = {} else {{ … }}", name.text),
-            _ => format!("if let {new} = {} {{ … }}", name.text),
-        };
-        self.report(
-            Code::UnwrapNotLocal,
-            name.token.start,
-            name.token.end(),
-            &[("name", name.text), ("what", what), ("example", &example)],
-        );
+        let _ = (what, decl);
     }
 
     /// Notes that a `let` clause of form `decl` unwrapped the local

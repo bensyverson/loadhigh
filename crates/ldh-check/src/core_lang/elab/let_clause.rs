@@ -7,6 +7,7 @@ use super::super::stmt::{Pattern, PatternKind};
 use super::super::tree::Expr;
 use super::stmts::parser;
 use super::{Elab, Reported};
+use crate::pattern_rules::PatternAt;
 use crate::symbols::Def;
 use ldh_ir::ast::{
     Clause as IrClause, Expr as Typed, Origin, Pattern as IrPattern, PatternKind as PK, Type,
@@ -21,10 +22,27 @@ impl<'a> Elab<'a, '_> {
         value: Option<&Expr<'a>>,
         unwrap: bool,
         origin: Origin,
+        of: &str,
     ) -> Result<IrClause, Reported> {
         let value = value.ok_or_else(parser)?;
         let v = self.synth(value);
-        let v = self.typed(v)?;
+        let decl = if origin.sugar == Some(ldh_ir::ast::Sugar::LetElse) {
+            "let".to_owned()
+        } else {
+            format!("{of} let")
+        };
+        let v = match self.typed(v) {
+            Ok(v) => v,
+            Err(why) => {
+                self.pattern_rules(pattern.origin, None, PatternAt::Binding, &decl);
+                return Err(why);
+            }
+        };
+        let matched = match &v.ty {
+            Type::Optional(inner) => (**inner).clone(),
+            t => t.clone(),
+        };
+        self.pattern_rules(pattern.origin, Some(&matched), PatternAt::Binding, &decl);
         self.record_clause(origin, &v);
         let v = self.rechecked(v, value, origin);
         let refutable = !matches!(

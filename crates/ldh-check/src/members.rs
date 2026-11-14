@@ -17,16 +17,12 @@ impl<'a> Checker<'a, '_> {
         let Some(sig) = self.syms.kinds.get(kind) else {
             return;
         };
-        if let Some(pool) = sig.pool {
-            if let Some(field) = field {
-                self.report_at(
-                    Code::NotSingleKind,
-                    at,
-                    &[("kind", kind), ("field", field), ("pool", pool)],
-                );
-            }
+        // A pooled kind's field read by the kind's name is the
+        // elaborator's D-NOT-SINGLE-KIND (owners.rs ▸ elaborator_only).
+        if sig.pool.is_some() {
             return;
         }
+        let _ = field;
         let exempt = matches!(self.owner, Owner::Test(_) | Owner::Top)
             || matches!(self.owner, Owner::Actor(k) if k == kind)
             || self.guarded.contains(&kind)

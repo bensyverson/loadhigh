@@ -131,6 +131,11 @@ impl<'a> Resolver<'a, '_> {
 
     /// As [`Self::bind_pattern`], each name bound as `kind`.
     pub fn bind_pattern_as(&mut self, p: &Pattern<'a>, decl: &str, kind: LocalKind) {
+        if let PatternKind::Path { path, .. } = &p.kind
+            && let [q, _] = path.as_slice()
+        {
+            self.undeclared_qualifier(*q);
+        }
         match &p.kind {
             PatternKind::Name(n) => {
                 let d = format!("{decl} {}", n.text);
@@ -149,5 +154,23 @@ impl<'a> Resolver<'a, '_> {
             }
             PatternKind::Wildcard | PatternKind::Keyword(_) | PatternKind::Literal(_) => {}
         }
+    }
+
+    /// `Mod.calm` as a pattern, `Mod` declared nowhere: D-UNKNOWN-NAME at
+    /// `Mod`, with the declared and local names nearest in spelling (the
+    /// rest of a qualified pattern is pattern_rules.rs's). Kept whatever
+    /// else is reported, as the walk's was.
+    fn undeclared_qualifier(&mut self, q: Ident<'a>) {
+        if self.syms.def(q.text).is_some() || !self.unknown_at.insert(q.span.start) {
+            return;
+        }
+        let d = self.unknown_diagnostic(q.text, q.span);
+        let d = if self.label.is_empty() {
+            d
+        } else {
+            d.with_item(self.label.clone())
+        };
+        self.out.kept.push(d.clone());
+        self.out.diags.push(d);
     }
 }

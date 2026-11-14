@@ -17,6 +17,7 @@ use super::super::stmt::{Arm, ArmBody, Block, Branch, Clause, Pattern, PatternKi
 use super::super::tree::{Expr, ExprKind};
 use super::stmts::parser;
 use super::{Elab, Reported, Site, Want};
+use crate::pattern_rules::PatternAt;
 use crate::symbols::Def;
 
 impl<'a> Elab<'a, '_> {
@@ -98,7 +99,7 @@ impl<'a> Elab<'a, '_> {
                     unwrap_in_place,
                     origin,
                 } => self
-                    .let_clause(pattern, value.as_ref(), *unwrap_in_place, *origin)
+                    .let_clause(pattern, value.as_ref(), *unwrap_in_place, *origin, of)
                     // A refused clause's binders read Unknown after it
                     // (part 12 ▸ Unknown is poison), not "no type".
                     .inspect_err(|_| self.poison_binders(pattern)),
@@ -126,6 +127,7 @@ impl<'a> Elab<'a, '_> {
         let scrutinee = match self.typed(v) {
             Ok(t) => t,
             Err(why) => {
+                self.arm_rules(arms, None);
                 // Unknown is poison only for what follows from it (part
                 // 12): each arm is still judged, its binders Unknown, and an
                 // `emit` in it still seen by the event inference (leaf
@@ -136,6 +138,8 @@ impl<'a> Elab<'a, '_> {
                 return Err(why);
             }
         };
+        self.exhaustive_rule(at, &scrutinee.ty);
+        self.arm_rules(arms, Some(&scrutinee.ty));
         let mut out = Vec::new();
         let mut failed = None;
         for arm in arms {
@@ -144,13 +148,23 @@ impl<'a> Elab<'a, '_> {
                 Err(why) => failed = Some(why),
             }
         }
-        let _ = at;
         match failed {
             Some(why) => Err(why),
             None => Ok(SK::Match {
                 scrutinee,
                 arms: out,
             }),
+        }
+    }
+
+    /// The pattern rules on each arm's pattern, matched against the
+    /// scrutinee's type `ty` (None: Unknown).
+    #[inline(never)]
+    fn arm_rules(&mut self, arms: &[Arm<'a>], ty: Option<&Type>) {
+        for arm in arms {
+            if let Some(p) = &arm.pattern {
+                self.pattern_rules(p.origin, ty, PatternAt::Matching, "match");
+            }
         }
     }
 
@@ -258,6 +272,7 @@ impl<'a> Elab<'a, '_> {
     ) -> Result<Box<SK>, Reported> {
         let it = iterable.ok_or_else(parser)?;
         let pattern = pattern.ok_or_else(parser)?;
+        self.pattern_rules(pattern.origin, None, PatternAt::Binding, "for");
         let source = self
             .for_source(at, pattern, it)
             .inspect_err(|_| self.poison_binders(pattern));

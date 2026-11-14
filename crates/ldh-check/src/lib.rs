@@ -73,6 +73,7 @@ mod looks;
 mod loop_binders;
 mod loop_exits;
 mod map_types;
+mod match_rules;
 mod member_types;
 mod members;
 mod mismatch;
@@ -97,13 +98,12 @@ mod owners;
 mod palette_colors;
 mod parts;
 mod parts_shared;
+mod pattern_rules;
 mod patterns;
 mod pool_param;
 mod program;
-mod qualified_pattern;
 mod raster;
 mod recycle;
-mod refutable;
 mod returns;
 mod ring_method;
 mod scene_current;
@@ -327,7 +327,7 @@ fn core_typing(
         effects: &program.effects,
     };
     let e = core_lang::elaborate(program.files, &program.symbols, today);
-    let mut diagnostics = owners::merge(diagnostics, e.diags, e.earlier, e.sole);
+    let mut diagnostics = owners::merge(diagnostics, e.diags, e.earlier, e.sole, e.kept);
     let syntax = program.files.iter().any(|f| !f.errors().is_empty());
     if e.failed && !syntax && !diagnostics.iter().any(error) {
         diagnostics.extend(checker_gaps(program.files, e.defects));

@@ -133,6 +133,10 @@ pub(crate) struct Resolved<'a> {
     /// Every name resolved, hidden ones included, in walk order.
     pub names: Vec<Named<'a>>,
     pub diags: Vec<Diagnostic>,
+    /// Those of `diags` from checks moved here from the walk over the CST
+    /// (bind.rs ▸ undeclared_qualifier): kept whatever else is reported
+    /// (owners.rs ▸ merge).
+    pub kept: Vec<Diagnostic>,
     /// Disagreements with a decision the desugarer made (drift.rs).
     pub drift: Vec<String>,
     /// Each binder's slot, by its name's (file, start, end): a token has
@@ -272,6 +276,13 @@ impl<'a> Resolver<'a, '_> {
         if !self.unknown_at.insert(span.start) {
             return;
         }
+        let d = self.unknown_diagnostic(name, span);
+        self.push(d);
+    }
+
+    /// [`Self::unknown`]'s diagnostic for `name` at `span`, not yet
+    /// naming the item.
+    pub fn unknown_diagnostic(&self, name: &str, span: Span) -> Diagnostic {
         let candidates = self.syms.defs.keys().copied().chain(self.scopes.names());
         let nearest = crate::nearest::closest(name, candidates).join(", ");
         let d = if nearest.is_empty() {
@@ -286,10 +297,9 @@ impl<'a> Resolver<'a, '_> {
             .expect("08's template for D-UNKNOWN-NAME")
         };
         // A name a `use` would declare, as nearest.rs ▸ report_unknown.
-        let d = match self.syms.missing_use(name) {
+        match self.syms.missing_use(name) {
             Some(line) => crate::nearest::missing_use_fix(d, self.parse, &line),
             None => d,
-        };
-        self.push(d);
+        }
     }
 }

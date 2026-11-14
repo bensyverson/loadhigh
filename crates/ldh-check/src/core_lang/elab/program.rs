@@ -51,6 +51,7 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, today: Today<'_>
         .with_std_pool_params();
     // Boxed: the elaborator sits under the whole walk (project/gotchas.md).
     let mut elab = Box::new(Elab::new(files, &decls, &names));
+    elab.out.kept.extend(resolved.kept.iter().cloned());
     elab.old_clean = today.old_clean;
     elab.core = Some(&core);
     elab.param_writes = crate::exclusivity::program_writes(symbols, files);

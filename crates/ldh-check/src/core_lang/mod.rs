@@ -35,6 +35,9 @@ pub(crate) struct Elaborated {
     pub sole: Vec<ldh_diag::Diagnostic>,
     /// The desugarer's and the Core resolver's diagnostics.
     pub earlier: Vec<ldh_diag::Diagnostic>,
+    /// The diagnostics of the checks moved from the walk (elab ▸
+    /// Output::kept), also in `diags`.
+    pub kept: Vec<ldh_diag::Diagnostic>,
 }
 
 /// What the walk over the CST (check.rs) and the effect pass found that
@@ -84,6 +87,7 @@ pub(crate) fn elaborate(
         failed: e.failed,
         defects,
         sole,
+        kept: e.out.kept,
         diags: e.out.diags,
         earlier: e.earlier,
     }

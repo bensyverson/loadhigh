@@ -105,6 +105,7 @@ impl<'a> Elab<'a, '_> {
     #[inline(never)]
     fn leaf(&mut self, s: &Stmt<'a>) -> Result<Box<SK>, Reported> {
         let at = s.origin;
+        self.let_rules(s);
         let kind = match &s.kind {
             StmtKind::Let {
                 mutable,

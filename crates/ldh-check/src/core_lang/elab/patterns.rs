@@ -17,9 +17,13 @@ use super::work::Upstream;
 use super::{Elab, Lit, Reported, Site, Val, Want};
 
 impl<'a> Elab<'a, '_> {
-    /// A refusal no judge owns: a defect where today's checker accepted the
-    /// program, else what it reported.
+    /// A refusal no judge owns: what a check moved here from the walk
+    /// reported within `origin` (moved_checks.rs), else a defect where
+    /// today's checker accepted the program, else what it reported.
     pub(super) fn elsewhere(&mut self, origin: Origin, what: &str) -> Reported {
+        if self.moved_error_within(origin) {
+            return Reported::issued();
+        }
         if self.old_clean {
             self.defect(origin, format!("refused, though no judge's rule: {what}"))
         } else {

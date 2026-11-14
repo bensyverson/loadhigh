@@ -76,6 +76,7 @@ mod member_decls;
 mod members;
 mod method_calls;
 mod min_max_n;
+mod moved_checks;
 mod names;
 mod no_value;
 mod none_positions;
@@ -92,6 +93,7 @@ mod operands_report;
 mod operands_set;
 mod operands_shift;
 mod operands_unary;
+mod pattern_checks;
 mod patterns;
 mod place;
 mod place_base;
@@ -258,6 +260,10 @@ pub(crate) struct Output {
     /// names nothing): the checker keeps them beside the walk's errors
     /// (owners.rs ▸ merge; review rv70 F2).
     pub sole: HashSet<(u32, Span)>,
+    /// The diagnostics of the checks moved here from the walk over the CST
+    /// (moved_checks.rs), also in `diags`: the checker keeps them whatever
+    /// else it reports (owners.rs ▸ merge).
+    pub kept: Vec<Diagnostic>,
 }
 
 pub(crate) struct Elab<'a, 's> {

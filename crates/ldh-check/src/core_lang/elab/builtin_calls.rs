@@ -32,6 +32,14 @@ impl<'a> Elab<'a, '_> {
         let Some(builtin) = builtin_of(name) else {
             return self.not_callable(c, &format!("the built-in {name}"));
         };
+        // D-TEST-ONLY for a test's observer called elsewhere, its call still
+        // typed (`shown` and `played` are `observed`'s).
+        if crate::builtins::TEST_ONLY.contains(&name)
+            && !matches!(builtin, Builtin::Shown | Builtin::Played)
+            && self.frame.region != super::Region::Test
+        {
+            let _ = self.test_only(name, c.origin);
+        }
         if let Some((params, ret)) = crate::builtins::signature(name) {
             return self.signed_builtin(c, builtin, name, (params, ret));
         }

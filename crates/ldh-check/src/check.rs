@@ -272,17 +272,15 @@ impl<'a, 's> Checker<'a, 's> {
                 );
             }
         }
-        if name.text != "_" {
-            if self.owner_field(name.text).is_some() {
-                self.report(Code::ShadowsField, start, end, &[("name", name.text)]);
-            } else if self.guards(name.text) {
-                self.report(
-                    Code::ShadowsBuiltin,
-                    start,
-                    end,
-                    &[("decl", decl), ("name", name.text)],
-                );
-            }
+        // D-SHADOWS-FIELD is the Core resolver's (owners.rs ▸
+        // elaborator_only).
+        if name.text != "_" && self.owner_field(name.text).is_none() && self.guards(name.text) {
+            self.report(
+                Code::ShadowsBuiltin,
+                start,
+                end,
+                &[("decl", decl), ("name", name.text)],
+            );
         }
         if let (Some(scope), Some(names)) = (self.scopes.last_mut(), self.scope_names.last_mut()) {
             names.insert(name.text, scope.len());
@@ -344,10 +342,9 @@ impl<'a, 's> Checker<'a, 's> {
                 self.undeclared_type_head(t, name, start, end);
                 Ty::Unknown
             }
-            Err(TypeError::OptionalValue { text, start, end }) => {
-                self.report(Code::OptionalValue, start, end, &[("ty", text)]);
-                Ty::Unknown
-            }
+            // D-OPTIONAL-VALUE is the elaborator's (owners.rs ▸
+            // elaborator_only).
+            Err(TypeError::OptionalValue { .. }) => Ty::Unknown,
         }
     }
 
@@ -432,8 +429,6 @@ impl<'a, 's> Checker<'a, 's> {
                         self.recycling_else(s.0, b);
                     }
                     self.block(b);
-                } else {
-                    self.let_refutable(l);
                 }
                 if let Some(p) = l.pattern() {
                     self.bind_let(p, binder, declared, narrowed, value);

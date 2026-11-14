@@ -80,6 +80,8 @@ mod linear;
 mod literal_local_identity;
 mod literals;
 mod map_tileset_option;
+mod moved_codes;
+mod moved_patterns;
 mod negate_unsigned;
 mod nfc;
 mod none_operands;

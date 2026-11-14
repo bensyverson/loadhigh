@@ -30,11 +30,22 @@ pub(crate) fn judge_owned(code: Code) -> bool {
     )
 }
 
-/// Whether `code` is emitted by the elaborator and by no check of the
-/// walk. D-INOUT-UNMARKED (08 Revision 102) sits at an argument position,
-/// not in a judge, so it is no judge's code.
+/// Whether `code` is emitted by the elaborator, the desugarer or the Core
+/// resolver, and by no check of the walk. D-INOUT-UNMARKED (08 Revision
+/// 102) sits at an argument position, not in a judge, so it is no judge's
+/// code; the rest are the walk's checks whose every report the elaborator
+/// or the resolver already gave word for word, moved by deleting the
+/// walk's (question 428; design part 12 Revision 70).
 pub(crate) fn elaborator_only(code: Code) -> bool {
-    matches!(code, Code::InoutUnmarked)
+    matches!(
+        code,
+        Code::InoutUnmarked
+            | Code::ShadowsField
+            | Code::OptionalValue
+            | Code::NotSingleKind
+            | Code::UnwrapNotLocal
+            | Code::TestOnly
+    )
 }
 
 /// Whether the checker takes every diagnostic of `code` from the
@@ -59,15 +70,21 @@ pub(crate) fn merge(
     elab: Vec<Diagnostic>,
     earlier: Vec<Diagnostic>,
     sole: Vec<Diagnostic>,
+    kept: Vec<Diagnostic>,
 ) -> Vec<Diagnostic> {
     let error = |d: &Diagnostic| d.severity == ldh_diag::Severity::Error;
     if walk.iter().any(error) {
         walk.extend(sole);
     }
+    let elab = elab.into_iter().filter(|d| !kept.contains(d));
     let (owned, mut others): (Vec<Diagnostic>, Vec<Diagnostic>) =
-        elab.into_iter().partition(|d| from_elaborator(d.code));
-    others.extend(earlier);
+        elab.partition(|d| from_elaborator(d.code));
+    let (earlier_owned, earlier_others): (Vec<Diagnostic>, Vec<Diagnostic>) =
+        earlier.into_iter().partition(|d| elaborator_only(d.code));
+    walk.extend(kept);
+    others.extend(earlier_others);
     walk.extend(owned);
+    walk.extend(earlier_owned);
     if !walk.iter().any(error) {
         // A warning both give (W-WIDENED-LOCAL) is the walk's.
         let given = |d: &Diagnostic, walk: &[Diagnostic]| {
