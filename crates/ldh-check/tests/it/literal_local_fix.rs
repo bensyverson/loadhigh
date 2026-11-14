@@ -319,3 +319,109 @@ mod narrowing {
         assert!(r.iter().all(|d| !d.contains("write the type")), "{r:#?}");
     }
 }
+
+/// Leaf `RUD01U` (review rv80 F1): a step, a literal write or a
+/// comparison whose value depends on the local's width (04 §6, Revision
+/// 87: a wrap, a saturation, a complement, a shift, fixed-point `/` and
+/// `%`) withholds the fix, since the wider type would change it. The
+/// operators whose result is the same in any type holding it keep it.
+mod width {
+    use super::*;
+
+    #[test]
+    fn a_shift_step_withholds_the_fix() {
+        for step in [
+            "k = k << 1",
+            "k <<= 1",
+            "k = k >> 1",
+            "k >>= 1",
+            "k = 1 + (k << 2)",
+        ] {
+            no_fix(&format!("  var k = 128\n  {step}\n  k = 300\n"));
+        }
+    }
+
+    #[test]
+    fn a_complement_in_a_step_withholds_the_fix() {
+        for step in ["k = ~k", "k = k | ~1", "k = ~k - 1"] {
+            no_fix(&format!("  var k = 0\n  {step}\n  k = 300\n"));
+        }
+    }
+
+    #[test]
+    fn a_wrapping_or_saturating_step_withholds_the_fix() {
+        for step in [
+            "k +%= 1",
+            "k = k -% 1",
+            "k *%= 2",
+            "k +|= 200",
+            "k = k -| 1",
+        ] {
+            no_fix(&format!("  var k = 0\n  {step}\n  k = 300\n"));
+        }
+    }
+
+    #[test]
+    fn a_complemented_literal_written_withholds_the_fix() {
+        no_fix("  var k = 0\n  k = ~0\n  k = 300\n");
+    }
+
+    #[test]
+    fn a_comparison_with_a_complemented_literal_withholds_the_fix() {
+        no_fix("  var k = 0\n  k = 300\n  if k == ~0 {\n    k = 1\n  }\n");
+    }
+
+    #[test]
+    fn a_fixed_point_quotient_or_remainder_step_withholds_the_fix() {
+        no_fix("  var g = 0.5\n  g = g / 2.0\n  g = 200.0\n");
+        no_fix("  var g = 0.5\n  g = g % 2.0\n  g = 200.0\n");
+    }
+
+    #[test]
+    fn pin_width_free_steps_keep_the_fix() {
+        for step in [
+            "k = k + 1",
+            "k = k * 2",
+            "k = k & 15",
+            "k = k | 1",
+            "k = k ^ 1",
+            "k = k / 2",
+            "k %= 3",
+            "k = 2 * (k - 1)",
+        ] {
+            fixes_clean(
+                &format!("  var k = 0\n  {step}\n  k = 300\n"),
+                &["2:8 \"\" -> \": u16\""],
+            );
+        }
+        fixes_clean(
+            "  var k = -1\n  k = -k\n  k = 300\n",
+            &["2:8 \"\" -> \": i16\""],
+        );
+        fixes_clean(
+            "  var g = 0.5\n  g = g * 2.0\n  g = 200.0\n",
+            &["2:8 \"\" -> \": px\""],
+        );
+    }
+}
+
+/// Leaf `RUD01U` (review rv80 F5): a handler's local in the script's slot
+/// is another declaration's, and the script's own uses still count.
+mod handlers {
+    use super::*;
+
+    #[test]
+    fn pin_a_script_use_after_a_handler_still_ties_the_local() {
+        let src = "actor A 8x8 {\n  var k = 0\n  k = 300\n  on Hit {\n    var k = 0\n    k = 1\n  }\n  let m: u8 = k\n  emit Hit\n  loop { yield }\n}\n";
+        assert!(!report(src).is_empty(), "{src}");
+        assert_eq!(fixes(src), Vec::<String>::new(), "{:#?}", report(src));
+    }
+
+    #[test]
+    fn a_handlers_use_ties_only_its_own_local() {
+        let src = "actor A 8x8 {\n  var k = 0\n  k = 300\n  on Hit {\n    var k = 0\n    k = 400\n    let m: u8 = k\n  }\n  emit Hit\n  loop { yield }\n}\n";
+        assert_eq!(fixes(src), ["2:8 \"\" -> \": u16\""], "{:#?}", report(src));
+        let after = fixed(src);
+        assert_eq!(report(&after).len(), 1, "{after}");
+    }
+}

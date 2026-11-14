@@ -16,7 +16,9 @@
 //! Any other use (`let m: u8 = k`, `&k` passed `inout`, `k + n`, a typed
 //! write reading the local, `k += n`) ties the local to its type: the
 //! remedy still names the type, with no fix (08 rule 5: a fix never
-//! changes meaning silently).
+//! changes meaning silently). So does a step, a literal written or a
+//! literal compared whose value the wider type would change (`k << 1`,
+//! `~k`, `k == ~0`; infer_locals.rs ▸ width_free).
 
 use ldh_diag::Diagnostic;
 use ldh_ir::ast::{Origin, Span, Type};
@@ -93,6 +95,9 @@ impl<'a> Elab<'a, '_> {
                     {
                         let lits = self.literals_of(b);
                         let decl = self.literal_decl(slot);
+                        // `k == ~0` compares with 255 in a `u8`, 65,535 in
+                        // a `u16`.
+                        decl.tied |= !super::infer_locals::width_free(b, decl.ty.fixed());
                         decl.covered.insert(a.origin);
                         for l in lits {
                             decl.join_lit(l);
@@ -220,12 +225,23 @@ impl<'a> Elab<'a, '_> {
     ) -> bool {
         // Slots are numbered per item, and an actor's handler numbers its
         // own inside its script's span: a name of the slot counts after the
-        // declaration and spelled as it is.
+        // declaration, spelled as it is, and outside the bodies done before
+        // this one (review rv80 F5).
         let from = decl.name_at.span.end;
+        let inner: Vec<Span> = (self.frame.literal.done.iter())
+            .filter(|d| d.file == body.file && d.span != body.span)
+            .filter(|d| body.span.start <= d.span.start && d.span.end <= body.span.end)
+            .map(|d| d.span)
+            .collect();
         self.names
             .slot_names(body.file.0, slot, from, body.span.end)
             .iter()
             .filter(|o| self.text(**o) == decl.name)
+            .filter(|o| {
+                !inner
+                    .iter()
+                    .any(|d| d.start <= o.span.start && o.span.end <= d.end)
+            })
             .all(|o| decl.covered.contains(o) || decl.uses.get(o).is_some_and(|u| u.takes(t)))
     }
 }

@@ -50,7 +50,6 @@ fn game(body: &str) -> String {
 /// sets w to 1, with the fix's `u16` it does not. 08 rule 5: no fix that
 /// changes meaning. infer_locals.rs ▸ step_of takes any operator.
 #[test]
-#[ignore = "rv80 F1: the literal-local fix is offered through k << 1, which widening changes"]
 fn rv80_f1_a_shift_step_withholds_the_fix() {
     let src = game(
         "scene S {\n  var k = 128\n  k = k << 1\n  if k == 0 { w = 1 }\n  if w == 7 { k = 300 }\n  loop { yield }\n}\nstart S",
@@ -61,7 +60,6 @@ fn rv80_f1_a_shift_step_withholds_the_fix() {
 
 /// `~k` flips within the local's type: 255 in a `u8`, 65,535 in a `u16`.
 #[test]
-#[ignore = "rv80 F1: the literal-local fix is offered through ~k, which widening changes"]
 fn rv80_f1_a_complement_step_withholds_the_fix() {
     let src = game(
         "scene S {\n  var k = 0\n  k = ~k\n  if k == 255 { w = 1 }\n  if w == 7 { k = 300 }\n  loop { yield }\n}\nstart S",
@@ -113,7 +111,6 @@ fn rv80_f3_an_emit_naming_a_var_does_not_say_it_is_undeclared() {
 /// script's span, whose `let m: u8 = k` withholds the script's fix
 /// (literal_fix.rs ▸ uses_take reads by slot, span and spelling).
 #[test]
-#[ignore = "rv80 F5: a later handler's local of the same name and slot withholds the script's fix"]
 fn rv80_f5_a_handlers_local_does_not_tie_the_scripts() {
     let src = game(
         "actor A 8x8 sprite dot {\n  var k = 0\n  k = 300\n  on Hit {\n    var k = 0\n    let m: u8 = k\n  }\n  loop { yield }\n}\nscene S {\n  loop { yield }\n}\nstart S",

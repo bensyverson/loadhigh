@@ -311,7 +311,7 @@ pub(crate) struct Elab<'a, 's> {
     /// judge's (a pattern's shape) is then a defect of the elaborator, else
     /// today's checker reported it (patterns.rs ▸ elsewhere).
     pub old_clean: bool,
-    /// The program's Core: the bodies infer_events.rs reads, and the
+    /// The program's Core: the declared events (events.rs), and the
     /// written parentheses (Program::parens). None in the unit tests.
     pub core: Option<&'s super::stmt::Program<'a>>,
     /// Each declared event, by name (events.rs; rulings ▸ Eighty-first

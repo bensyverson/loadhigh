@@ -35,8 +35,10 @@ pub(crate) struct LiteralDecl {
     /// A value written to it that no type of its kind can join (a typed
     /// value of another kind, a write whose type is not known).
     pub(super) unjoinable: bool,
-    /// A typed write that reads the local itself (`k += n`), which a wider
-    /// type would make meet another (D-MIXED-TYPES).
+    /// A use a wider type would break or change: a typed write that reads
+    /// the local itself (`k += n`), which would meet another type
+    /// (D-MIXED-TYPES), or a step, literal or comparison whose value
+    /// depends on the type's width ([`width_free`]).
     pub(super) tied: bool,
     pub(super) keyword: &'static str,
     pub(super) name: String,
@@ -94,6 +96,10 @@ pub(crate) struct LiteralLocals {
     pub(super) typed_write: Option<(Origin, Slot)>,
     /// The type that value took before meeting the local's.
     pub(super) captured: Option<Work>,
+    /// The item's bodies already done (an actor's handlers, before its
+    /// script, whose span holds theirs): their names are their own
+    /// locals', though the resolver numbers them in the script's slots.
+    pub(super) done: Vec<Origin>,
 }
 
 /// What [`Elab::begin_local_write`] replaced, for
@@ -103,6 +109,9 @@ pub(super) struct WriteMark {
     typed_write: Option<(Origin, Slot)>,
     captured: Option<Work>,
     typed: Option<Slot>,
+    /// Whether the typed write's value is [`width_free`], which a value
+    /// the checker folds from literals must be.
+    width_free: bool,
 }
 
 impl<'a> Elab<'a, '_> {
@@ -110,9 +119,12 @@ impl<'a> Elab<'a, '_> {
     /// fresh record of its literal-only locals, whose remedies are written
     /// at its end.
     pub(super) fn body_block(&mut self, b: &Block<'a>) -> IrBlock {
-        let outer = std::mem::take(&mut self.frame.literal);
+        let mut outer = std::mem::take(&mut self.frame.literal);
+        self.frame.literal.done = std::mem::take(&mut outer.done);
         let block = self.block(b);
         self.finish_literal_locals(b.origin);
+        outer.done = std::mem::take(&mut self.frame.literal.done);
+        outer.done.push(b.origin);
         self.frame.literal = outer;
         block
     }
@@ -207,11 +219,15 @@ impl<'a> Elab<'a, '_> {
             typed_write: literal.typed_write.take(),
             captured: literal.captured.take(),
             typed: None,
+            width_free: true,
         };
         let Some(slot) = self.literal_place(place) else {
             return mark;
         };
-        self.literal_decl(slot).covered.insert(place.origin);
+        let fixed = self.literal_decl(slot).ty.fixed();
+        let decl = self.literal_decl(slot);
+        decl.covered.insert(place.origin);
+        mark.width_free = width_free(value, fixed);
         let mut lits = Vec::new();
         if super::stmt_leaves::literal_only(value) {
             lits = self.literals_of(value);
@@ -236,6 +252,7 @@ impl<'a> Elab<'a, '_> {
             return mark;
         }
         let decl = self.literal_decl(slot);
+        decl.tied |= !mark.width_free;
         for l in lits {
             decl.join_lit(l);
         }
@@ -253,7 +270,11 @@ impl<'a> Elab<'a, '_> {
         if let Some(slot) = mark.typed {
             let decl = self.literal_decl(slot);
             match captured {
-                Some(w) => decl.join_type(&w),
+                Some(w) => {
+                    // A built-in call the checker folds is literals too.
+                    decl.tied |= matches!(w, Work::IntLit(_)) && !mark.width_free;
+                    decl.join_type(&w);
+                }
                 None => decl.unjoinable = true,
             }
         }
@@ -321,6 +342,39 @@ impl<'a> Elab<'a, '_> {
         decl.join(raw);
         Some(slot)
     }
+}
+
+/// Whether `e`'s value is the same in every type of its kind that holds
+/// it, so that widening the literal-only local it writes or is compared
+/// with keeps its meaning (08 rule 5). 04 §6 (Revision 87) names the
+/// operators widening changes: a complement (`~k` and `~1`, which flips
+/// within its place's or partner's type), a shift, a wrap, a saturation,
+/// and `/` or `%` into fixed point (`fixed`, the local's kind). Exact
+/// arithmetic, `& | ^`, unary `-` and integer `/` and `%` give one value in
+/// any type holding it, and stop the interpreter where the narrower type
+/// does not hold it.
+pub(super) fn width_free(e: &Expr<'_>, fixed: bool) -> bool {
+    use ldh_syntax::ast::{BinOp as B, UnOp};
+    let mut stack = vec![e];
+    while let Some(x) = stack.pop() {
+        match &x.kind {
+            ExprKind::Unary(UnOp::BitNot, _) => return false,
+            ExprKind::Unary(_, a) => stack.push(a),
+            ExprKind::Binary(
+                B::Shl | B::Shr | B::SatAdd | B::SatSub | B::WrapAdd | B::WrapSub | B::WrapMul,
+                ..,
+            ) => return false,
+            ExprKind::Binary(B::Div | B::Rem, ..) if fixed => return false,
+            ExprKind::Binary(_, a, b) => stack.extend([&**a, &**b]),
+            ExprKind::If(c, a, b) => stack.extend([&**c, &**a, &**b]),
+            ExprKind::Cast(_, a, _) => stack.push(a),
+            ExprKind::Call(c) => {
+                stack.extend(c.args.iter().filter_map(super::call_args::written_value))
+            }
+            _ => {}
+        }
+    }
+    true
 }
 
 /// Literal `l` as a value of `ty`'s kind: an integer, or 256ths.

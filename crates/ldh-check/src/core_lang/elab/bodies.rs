@@ -1,7 +1,7 @@
 //! Each kind of body's frame (design part 12 ▸ The typed AST, guarantee 3):
-//! what an item's elaboration sets up before its body, shared by the loud
-//! pass (program.rs) and the event inference's quiet one (infer_events.rs),
-//! so both see one frame.
+//! what an item's elaboration sets up before its body, shared by the
+//! program's pass (program.rs) and the quiet typing of untyped top-level
+//! `let`s (untyped_globals.rs), so both see one frame.
 
 use ldh_ir::ast::{KindId, Owner, Param as IrParam, Pass, SceneId, Type};
 use ldh_syntax::ast::ItemKind;
