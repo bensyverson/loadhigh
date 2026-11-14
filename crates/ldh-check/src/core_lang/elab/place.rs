@@ -258,8 +258,9 @@ impl<'a> Elab<'a, '_> {
                 ix,
                 ty: Some(ty),
                 marked,
+                ..
             }) => Ok(PlaceField { ix, ty, marked }),
-            Some(_) => Err(self.defect(at, format!("no type for the root Actor field {name}"))),
+            Some(found) => Err(self.untyped_field(found.declared, name, at)),
             None => {
                 let ty = self.decls.name(recv);
                 let near = match self.decls.field_names(recv) {

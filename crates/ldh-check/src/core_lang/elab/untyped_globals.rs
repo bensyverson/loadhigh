@@ -101,4 +101,44 @@ impl<'a> Elab<'a, '_> {
             }
         }
     }
+
+    /// Notes each top-level `let` or `var` of `core` whose written type
+    /// failed and whose declaration reports it (program.rs ▸ global: a
+    /// refused type, or no value that types alone), before any body reads
+    /// it: a use is poison, as a parameter's is (part 12 ▸ Unknown is
+    /// poison). One whose value types alone takes that type at its
+    /// declaration, which reports nothing (03 Revision 136), so its uses
+    /// stay the checker's gap.
+    pub(super) fn note_failed_globals(&mut self, core: &Program<'a>) {
+        for items in &core.files {
+            for item in items {
+                let (Some(name), ItemBody::Binding { init, ty: Some(_) }) = (item.name, &item.body)
+                else {
+                    continue;
+                };
+                if !matches!(item.kind, ItemKind::Var | ItemKind::Const)
+                    || self.decls.globals.id(name.text).is_none()
+                    || self.decls.global(name.text).is_some()
+                {
+                    continue;
+                }
+                if let Some(e) = init {
+                    self.enter_item(item.origin.file.0, item);
+                    if self.types_alone(e, name.text) {
+                        continue;
+                    }
+                }
+                self.failed_globals.insert(name.text.to_owned());
+            }
+        }
+    }
+
+    /// The id of top-level `let` or `var` `name` when its written type
+    /// failed and its declaration reports it ([`Self::note_failed_globals`]).
+    pub(super) fn failed_global(&self, name: &str) -> Option<ldh_ir::ast::GlobalId> {
+        if !self.failed_globals.contains(name) {
+            return None;
+        }
+        self.decls.globals.id(name).map(ldh_ir::ast::GlobalId)
+    }
 }

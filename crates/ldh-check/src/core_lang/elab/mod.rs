@@ -315,6 +315,9 @@ pub(crate) struct Elab<'a, 's> {
     /// Each untyped top-level `let` that is no constant, typed by its value
     /// (untyped_globals.rs).
     pub untyped_globals: HashMap<String, Type>,
+    /// Each top-level `let` or `var` whose written type failed and whose
+    /// declaration reports it, poison where it is used (untyped_globals.rs).
+    pub failed_globals: HashSet<String>,
     /// Which parameters each callable writes (exclusivity.rs ▸
     /// program_writes), which D-INOUT-UNMARKED's fix weighs
     /// (call_alias.rs); empty where the caller sets none.
@@ -374,6 +377,7 @@ impl<'a, 's> Elab<'a, 's> {
             untyped_events: HashSet::new(),
             inferring: None,
             untyped_globals: HashMap::new(),
+            failed_globals: HashSet::new(),
             param_writes: HashMap::new(),
             lent_written: HashMap::new(),
             file_syms: Vec::new(),

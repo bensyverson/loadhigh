@@ -134,6 +134,21 @@ impl<'a> Elab<'a, '_> {
         }
     }
 
+    /// Why field `name`, found with no type, at `at` has none: a field
+    /// `declared` in its owner has a written type that failed, which its
+    /// declaration reported, so the use is poison, as a parameter's is
+    /// (part 12 ▸ Unknown is poison); a root `Actor` field with none is the
+    /// checker's.
+    pub(super) fn untyped_field(&mut self, declared: bool, name: &str, at: Origin) -> Reported {
+        if declared {
+            return super::stmts::refused_type();
+        }
+        self.defect(
+            at,
+            format!("no type for the root Actor field {name} (part 12 ▸ open)"),
+        )
+    }
+
     /// Field `f` of a value of type `recv`: D-UNKNOWN-NAME where `recv`'s
     /// members are all known and none is `f`.
     #[allow(clippy::type_complexity)]
@@ -152,13 +167,7 @@ impl<'a> Elab<'a, '_> {
                     let field = found.ix;
                     Ok((Box::new(move |base| TKind::Field { base, field }), ty))
                 }
-                None => Err(self.defect(
-                    at,
-                    format!(
-                        "no type for the root Actor field {} (part 12 ▸ open)",
-                        f.text
-                    ),
-                )),
+                None => Err(self.untyped_field(found.declared, f.text, at)),
             },
             None => match self.decls.field_names(recv) {
                 Some(members) => {

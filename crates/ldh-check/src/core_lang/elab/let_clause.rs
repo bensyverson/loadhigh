@@ -4,7 +4,7 @@
 
 use super::super::resolve::Res;
 use super::super::stmt::{Pattern, PatternKind};
-use super::super::tree::{Expr, ExprKind};
+use super::super::tree::Expr;
 use super::stmts::parser;
 use super::{Elab, Reported};
 use crate::symbols::Def;
@@ -108,30 +108,13 @@ impl<'a> Elab<'a, '_> {
 
     /// A narrowed name tested again (`if let b` or `if let s = b` after
     /// `guard let b` and a wait, rulings ▸ Seventy-sixth round 1): the
-    /// clause tests the binding's own optional, as the flow walk reads it
-    /// (the side tables hold the optional there, `record_clause`); the walk
-    /// judges whether it may be none there (D-NEVER-NONE). A chain write
-    /// through a narrowed name keeps the plain reference (above).
+    /// clause tests the binding's own optional ([`Self::binding_optional`]).
+    /// A chain write through a narrowed name keeps the plain reference
+    /// (above).
     fn rechecked(&self, v: Typed, value: &Expr<'a>, origin: Origin) -> Typed {
-        if !self.narrowed_read(&v)
-            || matches!(v.ty, Type::Optional(_))
-            || origin.sugar == Some(ldh_ir::ast::Sugar::ChainWrite)
-        {
+        if origin.sugar == Some(ldh_ir::ast::Sugar::ChainWrite) {
             return v;
         }
-        let ExprKind::Name(text) = value.kind else {
-            return v;
-        };
-        let Some(&res) = self.names.by_origin.get(&value.origin) else {
-            return v;
-        };
-        match self.name_type(text, res) {
-            Ok((name, ty @ Type::Optional(_))) => Typed {
-                ty,
-                origin: v.origin,
-                kind: ldh_ir::ast::ExprKind::Name(name),
-            },
-            _ => v,
-        }
+        self.binding_optional(v, value)
     }
 }

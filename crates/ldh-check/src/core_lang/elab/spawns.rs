@@ -84,6 +84,12 @@ impl<'a> Elab<'a, '_> {
                     self.checked(e, Want::Exactly(ty, site))
                         .map(|value| IrSpawnArg { field: ix, value })
                 }
+                // A declared field's failed type: poison (members.rs ▸
+                // untyped_field).
+                Some(found) if found.declared => {
+                    let _ = self.synth(e);
+                    Err(super::stmts::refused_type())
+                }
                 Some(_) => {
                     let _ = self.synth(e);
                     Err(self.defect(

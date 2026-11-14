@@ -21,7 +21,9 @@ impl<'a> Elab<'a, '_> {
     pub(super) fn opt_field(&mut self, origin: Origin, base: &Expr<'a>, f: Ident<'a>) -> Val {
         let b = self.synth(base);
         let e = match self.settle(b) {
-            Val::Typed(e) => e,
+            // A narrowed name links as its binding's optional, which the
+            // flow walk judges (D-NEVER-NONE where the narrowing holds).
+            Val::Typed(e) => self.binding_optional(e, base),
             Val::Unknown { why, .. } => return Val::unknown(origin, why),
             v => {
                 let why = self.defect(v.origin(), "a link left untyped".to_owned());
@@ -35,15 +37,7 @@ impl<'a> Elab<'a, '_> {
             }
             t => {
                 self.never_skips(origin, base, f, &t);
-                let narrowed = self.narrowed_read(&e);
-                let v = self.member_value(origin, e, &t, f);
-                // Through a narrowed name, the side table gives the link
-                // the optional it is unnarrowed, which the flow walk judges
-                // (D-NEVER-NONE; Output::unnarrowed).
-                if let (true, Val::Typed(m)) = (narrowed, &v) {
-                    self.unnarrowed(origin, &m.ty);
-                }
-                v
+                self.member_value(origin, e, &t, f)
             }
         }
     }
@@ -91,7 +85,8 @@ impl<'a> Elab<'a, '_> {
         let av = self.synth(a);
         let av = self.settle(av);
         let value = match av {
-            Val::Typed(e) => e,
+            // A narrowed name, as at `?.` (opt_field).
+            Val::Typed(e) => self.binding_optional(e, a),
             Val::Unknown { why, .. } => {
                 let _ = self.synth(d);
                 return Val::unknown(origin, why);

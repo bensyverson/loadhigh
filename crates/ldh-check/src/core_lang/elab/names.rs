@@ -70,7 +70,8 @@ impl<'a> Elab<'a, '_> {
             return Val::unknown(origin, why);
         }
         match self.name_type(text, res) {
-            // A parameter whose written type failed: poison (Revision 65).
+            // A parameter or global whose written type failed: poison
+            // (Revision 65).
             Ok((_, Type::Error)) => Val::unknown(origin, super::stmts::refused_type()),
             Ok((name, ty)) => Val::Typed(Typed {
                 ty,
@@ -123,7 +124,9 @@ impl<'a> Elab<'a, '_> {
                 if let Some(why) = self.spriteless_look(&Type::Kind(k), text, origin) {
                     return Err(why);
                 }
-                self.decls.field(&Type::Kind(k), text).map(|f| (f.ix, f.ty))
+                self.decls
+                    .field(&Type::Kind(k), text)
+                    .map(|f| (f.ix, f.ty, f.declared))
             }
             (Some(Owner::Scene(s)), Res::OwnerField) => self
                 .decls
@@ -132,16 +135,14 @@ impl<'a> Elab<'a, '_> {
                 .get(self.decls.scenes.name(s.0))
                 .and_then(|fs| {
                     let i = fs.iter().position(|f| f.name == text)?;
-                    Some((ldh_ir::ast::FieldIx(i as u32), self.decls.ty(&fs[i].ty)))
+                    let ty = self.decls.ty(&fs[i].ty);
+                    Some((ldh_ir::ast::FieldIx(i as u32), ty, true))
                 }),
             _ => None,
         };
         match found {
-            Some((ix, Some(ty))) => Ok((Name::OwnerField(ix), ty)),
-            Some((_, None)) => Err(self.defect(
-                origin,
-                format!("no type for the root Actor field {text} (part 12 ▸ open)"),
-            )),
+            Some((ix, Some(ty), _)) => Ok((Name::OwnerField(ix), ty)),
+            Some((_, None, declared)) => Err(self.untyped_field(declared, text, origin)),
             None => Err(self.defect(origin, format!("no owner field {text} in this frame"))),
         }
     }
@@ -201,10 +202,14 @@ impl<'a> Elab<'a, '_> {
                     .ok_or_else(missing)?;
                 Ok((Name::Param(ParamIx(i)), ty))
             }
-            Res::Item(Def::Var | Def::Const) => {
-                let (g, ty) = self.global_named(text).ok_or_else(missing)?;
-                Ok((Name::Global(g), ty))
-            }
+            Res::Item(Def::Var | Def::Const) => match self.global_named(text) {
+                Some((g, ty)) => Ok((Name::Global(g), ty)),
+                // Its written type failed: poison, as a parameter's is.
+                None => {
+                    let g = self.failed_global(text).ok_or_else(missing)?;
+                    Ok((Name::Global(g), Type::Error))
+                }
+            },
             // A constant `use std.m { NAME }` brought: the module's global.
             Res::Item(Def::Imported) => match self.imported_member(text) {
                 Some((q, Def::Var)) if let Some((r, _, ty)) = self.decls.register(q) => {

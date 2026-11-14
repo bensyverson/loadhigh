@@ -32,7 +32,6 @@ var n: u8 = 0
 /// before asking whether the name is narrowed). The two checkers disagree
 /// on one name at one point, and a correct program is refused.
 #[test]
-#[ignore = "rv75a F1: ?. through a guard-narrowed name after a wait is D-NEVER-NONE"]
 fn rv75a_f1_chain_through_a_guarded_name_after_a_wait_is_clean() {
     let src = format!(
         "{KILLED_B}task t(b: B?) {{\n  guard let b else {{ return }}\n  wait 1\n  n = b?.hp ?? 0\n}}\n"
@@ -94,7 +93,6 @@ fn rv75a_f2_user_errors_get_a_real_code() {
 /// D-CHECKER-GAP for its one `field: Playfield`. The field's wording also
 /// names the root Actor for Play's own field.
 #[test]
-#[ignore = "rv75a F3: a failed global or field type cascades one D-CHECKER-GAP per read"]
 fn rv75a_f3_a_failed_global_or_field_type_reports_once() {
     let cases = [
         "var a: u8[5000000000]\nvar n: u8 = 0\nproc p() {\n  n = a[0]\n  n = a[1]\n  n = a[2]\n}\n",

@@ -175,6 +175,10 @@ impl<'a> Elab<'a, '_> {
             }
             Res::Item(Def::Var) | Res::Item(Def::Const) => {
                 let Some((g, ty)) = self.decls.global(name) else {
+                    // Its written type failed: poison (names.rs ▸ name_type).
+                    if self.failed_global(name).is_some() {
+                        return Err(super::stmts::refused_type());
+                    }
                     return Err(missing(self));
                 };
                 let guard = if res == Res::Item(Def::Const) {

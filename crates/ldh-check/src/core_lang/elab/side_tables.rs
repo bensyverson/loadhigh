@@ -29,6 +29,32 @@ impl<'a> Elab<'a, '_> {
             if self.frame.narrowed.iter().any(|n| n.1 == *slot))
     }
 
+    /// `v`, the value of `value`, where a form asks whether it can be none
+    /// (`?.`, `??`, a let clause): a narrowed name is its binding's own
+    /// optional there. Whether the narrowing still holds (a wait that can
+    /// kill the kind ends it, 03 ▸ Optional references) is the flow walk's,
+    /// which judges D-NEVER-NONE where it does (optional_never.rs), so the
+    /// elaborator neither refuses the test nor types it as never none.
+    pub(super) fn binding_optional(&self, v: Typed, value: &Expr<'a>) -> Typed {
+        if !self.narrowed_read(&v) || matches!(v.ty, Type::Optional(_)) {
+            return v;
+        }
+        let super::super::tree::ExprKind::Name(text) = value.kind else {
+            return v;
+        };
+        let Some(&res) = self.names.by_origin.get(&value.origin) else {
+            return v;
+        };
+        match self.name_type(text, res) {
+            Ok((name, ty @ Type::Optional(_))) => Typed {
+                ty,
+                origin: v.origin,
+                kind: TKind::Name(name),
+            },
+            _ => v,
+        }
+    }
+
     /// `base.f`, its base's value `b`: a member through a narrowed name,
     /// or through a member of one, is Unknown in the side tables.
     pub(super) fn member_through(

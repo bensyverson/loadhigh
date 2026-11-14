@@ -21,8 +21,9 @@ use super::work::Upstream;
 use super::{Elab, Reported, Site, Val, Want};
 use crate::symbols::Def;
 
-/// A parameter or field a call binds: its name, type and whether it is
-/// `inout`, and whose default a left-out argument references.
+/// A parameter or field a call binds: its name, type (Error where its
+/// written type failed) and whether it is `inout`, and whose default a
+/// left-out argument references.
 pub(super) struct Param {
     pub name: String,
     pub ty: Option<Type>,
@@ -311,7 +312,9 @@ impl<'a> Elab<'a, '_> {
             .enumerate()
             .map(|(i, p)| Param {
                 name: p.name.to_owned(),
-                ty: self.decls.param_ty(n, i, &p.ty),
+                // A written type that failed, its declaration's report
+                // (bodies.rs ▸ callable_frame): poison (call_args.rs).
+                ty: self.decls.param_ty(n, i, &p.ty).or(Some(Type::Error)),
                 inout: p.marked,
                 default: Some(DefaultOf::Param(id, ParamIx(i as u32))),
             })
@@ -359,7 +362,9 @@ impl<'a> Elab<'a, '_> {
             .enumerate()
             .map(|(i, f)| Param {
                 name: f.name.to_owned(),
-                ty: self.decls.ty(&f.ty),
+                // A written type that failed, its declaration's report
+                // (program_decls.rs): poison (call_args.rs).
+                ty: self.decls.ty(&f.ty).or(Some(Type::Error)),
                 inout: false,
                 default: Some(DefaultOf::Field(record, FieldIx(i as u32))),
             })

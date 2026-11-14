@@ -27,6 +27,10 @@ pub(crate) struct Found {
     /// Declared with `let`, which a protocol's conformers may not write
     /// (D-PROTOCOL-FIELD-READONLY).
     pub marked: bool,
+    /// Declared in its owner, not a root `Actor` field: with no type, its
+    /// written type failed, which its declaration reported (program_decls.rs),
+    /// so a use is poison (part 12 ▸ Unknown is poison).
+    pub declared: bool,
 }
 
 impl<'a> Decls<'a, '_> {
@@ -78,6 +82,7 @@ impl<'a> Decls<'a, '_> {
             ix: FieldIx(i as u32),
             ty,
             marked: f.is_some_and(|f| f.marked),
+            declared: f.is_some(),
         };
         match t {
             Type::V2 | Type::Vel2 => {

@@ -31,8 +31,9 @@ impl<'a> Elab<'a, '_> {
                 .collect::<Vec<_>>();
             return Err(self.unknown_named(&format!("{scene}.{}", f.text), &near, at));
         };
+        // Its written type failed: poison (members.rs ▸ untyped_field).
         let Some(ty) = self.decls.ty(&fields[i].ty) else {
-            return Err(self.defect(at, format!("no type for {scene}.{}", f.text)));
+            return Err(super::stmts::refused_type());
         };
         Ok((Name::SceneField(SceneId(id), FieldIx(i as u32)), ty))
     }

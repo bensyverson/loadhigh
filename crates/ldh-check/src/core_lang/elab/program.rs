@@ -60,6 +60,7 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, today: Today<'_>
     elab.per_file_symbols();
     elab.map_tiles_options();
     elab.type_untyped_globals(&core);
+    elab.note_failed_globals(&core);
     elab.infer_events();
     elab.second_manifests(&core);
     elab.manifest_fonts();

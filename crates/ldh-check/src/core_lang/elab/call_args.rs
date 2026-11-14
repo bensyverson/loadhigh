@@ -64,6 +64,13 @@ impl<'a> Elab<'a, '_> {
 
     fn bound_arg(&mut self, a: &Arg<'a>, p: &Param, at: &ArgAt<'_, 'a>) -> Result<IrArg, Reported> {
         let (callee, written) = (at.callee, at.written);
+        // A declared parameter or field whose written type failed, which its
+        // declaration reported: poison, the argument typed for its own
+        // errors (calls.rs ▸ declared_call, construction).
+        if p.ty == Some(Type::Error) {
+            let _ = self.loose_arg(a);
+            return Err(super::stmts::refused_type());
+        }
         let Some(ty) = p.ty.clone() else {
             let _ = self.loose_arg(a);
             return Err(self.defect(
