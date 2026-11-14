@@ -27,8 +27,8 @@ fn known() -> Vec<String> {
 
 #[test]
 fn each_known_row_names_one_leaf_and_a_key_once() {
+    // Empty once every filed defect is fixed (as after the cut-over).
     let rows = known_rows();
-    assert!(!rows.is_empty());
     let mut seen = std::collections::BTreeSet::new();
     for (leaf, key) in &rows {
         assert!(

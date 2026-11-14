@@ -151,7 +151,6 @@ fn rv69_f4_compound_write_through_an_optional_is_one_report() {
 /// read through it goes unjudged: today's checker accepts each, the
 /// elaborator refuses each with D-OPTIONAL-UNCHECKED.
 #[test]
-#[ignore = "rv69 F5: today's checker accepts a read through a local bound from an unwrapped chain"]
 fn rv69_f5_a_local_from_an_unwrapped_chain_is_judged() {
     let head = "actor Ball 8x8 {\n  hp: u8 = 1\n  mate: Ball? = none\n}\nactor F 8x8 {\n  us: Ball[2]\n  ms: Ball?[2]\n}\nvar n: u8 = 0\n";
     for body in [
