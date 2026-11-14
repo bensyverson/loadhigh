@@ -568,8 +568,18 @@ impl<'a> Symbols<'a> {
                     // A word that is no actor kind makes none: the pool is
                     // refused (elab/pool_kind.rs) and its uses are poison,
                     // never judged against a kind made up of a record or
-                    // `u8` (review rv77b F1).
-                    if matches!(self.defs.get(kind.text), Some(Def::Kind | Def::Imported)) {
+                    // `u8` (review rv77b F1). An imported name is a kind
+                    // only where its module declares an actor of it, not
+                    // a std record or protocol, nor a member of a module
+                    // ldh-std does not embed (review rv78 F1).
+                    let is_kind = match self.defs.get(kind.text) {
+                        Some(Def::Kind) => true,
+                        Some(Def::Imported) => self
+                            .imported_type(kind.text)
+                            .is_some_and(|q| self.defs.get(q) == Some(&Def::Kind)),
+                        _ => false,
+                    };
+                    if is_kind {
                         self.kinds.entry(kind.text).or_default().pool = Some(name);
                     }
                 }

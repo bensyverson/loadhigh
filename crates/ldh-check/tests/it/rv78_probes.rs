@@ -21,7 +21,6 @@ fn diags(src: &str) -> Vec<String> {
 /// not declared" though `Cell` has `x`, and that false report hides the
 /// pool's own (a D-CHECKER-GAP, which is not reported beside an error).
 #[test]
-#[ignore = "rv78 F1: a pool of an imported std record makes a kind of it; its uses are judged against that kind"]
 fn a_pool_of_an_imported_record_is_poison_at_every_use() {
     let src = "game T { target: dmg, edition: 1 }\nuse std.grid { Cell }\npool cs: Cell[2]\nvar n: i8 = 0\nproc p() {\n  for c in cs { n = c.x }\n  spawn Cell() in cs\n}\nscene S { loop { yield } }\nstart S\n";
     let ds = diags(src);
