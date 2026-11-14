@@ -7,26 +7,31 @@
 //!
 //! - a hole of program text (an expression, a fix, a literal, the nearest
 //!   names: [`PROGRAM_TEXT`]) is `…`;
-//! - any other hole (a type, a place, a name) keeps its words, except
-//!   that a name the program declares is `<what it is>` (`<var>`,
-//!   `<actor>`, `<field>`, `<param>`, `<local>`; [`Names`]), digits are
-//!   `N` (`u8` is `uN`), and a parenthesized group is `(…)`.
+//! - a type ([`TYPE_HOLES`]) is kept whole, its width and an array's
+//!   length with it (`u16`, `u8[4]`), so a narrowing and a widening key
+//!   apart; a type the program declares is `<what it is>` (`<actor>`);
+//! - any other hole (a place, a name, a reason) keeps its words, except
+//!   that a name is `<what it is>` ([`Names`]), digits are `N`, and a
+//!   parenthesized group is `(…)`. What a name is comes from the message:
+//!   the word before it (`argument w` is `<param>`, `var k` `<var>`) or
+//!   the hole's name (`{param}`); else a top-level declaration's kind
+//!   (`<fn>`, `<pool>`), and any other declared name `<name>`. Never from
+//!   what else the program declares with that spelling.
 //!
 //! So `expected px in component x of ((72 as i8), 112), found i8 (72 as
-//! i8)` is `expected px in component x of (…), found iN (…)`, whatever the
+//! i8)` is `expected px in component x of (…), found i8 (…)`, whatever the
 //! program's names. A name the program does not declare keeps its text: a
 //! built-in (`Actor`, `push`), or a misspelling, which the mutator never
 //! makes (it moves names between places, never invents one), so it comes
 //! from a seed and is stable. A message no template of its code matches
-//! (a hand-written one) is abstracted whole, as a hole is.
+//! (a hand-written one) is abstracted whole, as a hole of no kind is.
 
-use std::collections::BTreeMap;
+mod names;
 
-use ldh_check::{Def, Symbols};
 use ldh_diag::Code;
-use ldh_syntax::TokenKind;
 
-use crate::tokens::{TYPES, Toks};
+use names::{Hole, Shaper};
+pub use names::{Names, digits_out};
 
 /// The template holes that hold the program's own text, left out of a
 /// key: an expression or a part of one, a fix or an example, a literal
@@ -36,225 +41,28 @@ pub const PROGRAM_TEXT: &[&str] = &[
     "written", "ignored", "binds", "operand", "arg", "line", "max", "value", "via",
 ];
 
-/// The words of a hole's value no program name stands for in a key: the
-/// English and the position words the checkers write into a place or a
-/// reason (`a spawn into …`, `component x of …`, `nothing here expects
-/// a type`). A program that declares one (a parameter `a`, a field `x`)
-/// keeps the word, so the position reads as every other program's does;
-/// a word that names a program's item in a position (`to`, the parameter
-/// of `argument to of pan`) is not one.
-const VOCABULARY: &[&str] = &[
-    "a",
-    "an",
-    "the",
-    "of",
-    "in",
-    "at",
-    "is",
-    "no",
-    "with",
-    "here",
-    "nothing",
-    "expects",
-    "into",
-    "x",
-    "y",
-    "argument",
-    "component",
-    "element",
-    "condition",
-    "operand",
-    "count",
-    "index",
-    "return",
-    "field",
-    "spawn",
-    "array",
-    "lines",
-    "edition",
-    "value",
-    "context",
-    "types",
-    "type",
+/// The template holes that hold a type.
+pub const TYPE_HOLES: &[&str] = &["ty", "want", "got", "from", "to", "a_ty", "b_ty"];
+
+/// The template holes that hold a name, and the kind the hole's name
+/// says, if it says one.
+const NAME_HOLES: &[(&str, Option<&str>)] = &[
+    ("name", None),
+    ("param", Some("param")),
+    ("local", Some("local")),
+    ("field", None),
+    ("member", None),
+    ("variant", None),
 ];
 
-/// What each name the program declares is, for a key.
-#[derive(Clone, Debug, Default)]
-pub struct Names {
-    tags: BTreeMap<String, &'static str>,
-}
-
-impl Names {
-    /// The names `source` declares, by what `symbols` (its checker's)
-    /// says each is: a top-level declaration by its kind, then a field, a
-    /// parameter, an enum member, a union variant, a table row, and a
-    /// local (`let`, `var` or `for` in a body). A built-in declaration
-    /// (one an empty program has, `Dir`) is no name of the program's.
-    pub fn of(source: &str, symbols: &Symbols<'_>) -> Self {
-        let builtin = Symbols::collect(&[]);
-        let toks = Toks::new(source);
-        let mut tags = BTreeMap::new();
-        let code: Vec<_> = toks
-            .all
-            .iter()
-            .filter(|t| !matches!(t.kind, TokenKind::Whitespace | TokenKind::Comment))
-            .collect();
-        for (i, t) in code.iter().enumerate() {
-            if t.kind != TokenKind::Ident
-                || ldh_syntax::is_reserved(t.text)
-                || TYPES.contains(&t.text)
-                || VOCABULARY.contains(&t.text)
-            {
-                continue;
-            }
-            let after_let = i > 0 && matches!(code[i - 1].text, "let" | "var" | "for");
-            let tag = def_tag(symbols, &builtin, t.text)
-                .or_else(|| member_tag(symbols, t.text))
-                .or(after_let.then_some("local"));
-            if let Some(tag) = tag {
-                // A later `let` of a name the program declares otherwise
-                // keeps the declaration's tag.
-                tags.entry(t.text.to_owned()).or_insert(tag);
-            }
-        }
-        Names { tags }
+fn hole_of(name: &str) -> Hole {
+    if TYPE_HOLES.contains(&name) {
+        return Hole::Type;
     }
-
-    /// `text` abstracted: each parenthesized group `(…)`, each name the
-    /// program declares its tag, each run of digits `N`.
-    pub fn shape(&self, text: &str) -> String {
-        let mut out = String::new();
-        let mut word = String::new();
-        let flush = |word: &mut String, out: &mut String| {
-            if word.is_empty() {
-                return;
-            }
-            match self.tags.get(word.as_str()) {
-                Some(tag) => {
-                    out.push('<');
-                    out.push_str(tag);
-                    out.push('>');
-                }
-                None => out.push_str(&digits_out(word)),
-            }
-            word.clear();
-        };
-        for c in groups_out(text).chars() {
-            if c.is_alphanumeric() || c == '_' {
-                word.push(c);
-            } else {
-                flush(&mut word, &mut out);
-                out.push(c);
-            }
-        }
-        flush(&mut word, &mut out);
-        out
+    match NAME_HOLES.iter().find(|(n, _)| *n == name) {
+        Some((_, kind)) => Hole::Name(*kind),
+        None => Hole::Other,
     }
-}
-
-fn def_tag(symbols: &Symbols<'_>, builtin: &Symbols<'_>, name: &str) -> Option<&'static str> {
-    let def = symbols.defs.get(name)?;
-    if builtin.defs.contains_key(name) {
-        return None;
-    }
-    Some(match def {
-        Def::Var => "var",
-        Def::Const => "let",
-        Def::Fn => "fn",
-        Def::Proc => "proc",
-        Def::Task => "task",
-        Def::Record => "record",
-        Def::Union => "union",
-        Def::Enum => "enum",
-        Def::Protocol => "protocol",
-        Def::Kind => "actor",
-        Def::Scene => "scene",
-        Def::Pool => "pool",
-        Def::Table => "table",
-        Def::Asset(_) => "asset",
-        Def::Rng => "rng",
-        Def::Raster => "raster",
-        Def::Module => "module",
-        Def::Imported => "import",
-    })
-}
-
-fn member_tag(s: &Symbols<'_>, name: &str) -> Option<&'static str> {
-    let field = s.records.values().flatten().any(|f| f.name == name)
-        || s.protocols.values().flatten().any(|f| f.name == name)
-        || s.scenes.values().flatten().any(|f| f.name == name)
-        || s.kinds
-            .values()
-            .any(|k| k.fields.iter().any(|f| f.name == name))
-        || s.unions
-            .values()
-            .flatten()
-            .any(|v| v.fields.iter().any(|f| f.name == name));
-    if field {
-        return Some("field");
-    }
-    if s.callables
-        .values()
-        .any(|c| c.params.iter().any(|p| p.name == name))
-    {
-        return Some("param");
-    }
-    if s.enums.values().flatten().any(|m| *m == name) {
-        return Some("member");
-    }
-    if s.unions.values().flatten().any(|v| v.name == name) {
-        return Some("variant");
-    }
-    if s.tables.values().any(|t| t.names.contains(&name)) {
-        return Some("row");
-    }
-    None
-}
-
-/// `s` with each run of digits `N` (`127.996` is `N.N`).
-pub fn digits_out(s: &str) -> String {
-    let mut out = String::new();
-    for c in s.chars() {
-        if c.is_ascii_digit() {
-            if !out.ends_with('N') {
-                out.push('N');
-            }
-        } else {
-            out.push(c);
-        }
-    }
-    out
-}
-
-/// `s` with each outermost balanced `( … )` written `(…)`; an unbalanced
-/// parenthesis is kept.
-fn groups_out(s: &str) -> String {
-    let mut out = String::new();
-    let mut depth = 0usize;
-    let mut open_at = 0;
-    for (i, c) in s.char_indices() {
-        match c {
-            '(' => {
-                if depth == 0 {
-                    open_at = i;
-                }
-                depth += 1;
-            }
-            ')' if depth > 0 => {
-                depth -= 1;
-                if depth == 0 {
-                    out.push_str("(…)");
-                }
-            }
-            _ if depth == 0 => out.push(c),
-            _ => {}
-        }
-    }
-    if depth > 0 {
-        // Unbalanced: what followed the open parenthesis, as written.
-        out.push_str(&s[open_at..]);
-    }
-    out
 }
 
 /// One piece of a template: its own text, or a `{name}` hole.
@@ -308,21 +116,21 @@ fn templated(template: &str, message: &str, names: &Names) -> Option<String> {
     let ps = pieces(template);
     let values = bind(&ps, message)?;
     let mut values = values.into_iter();
-    let mut out = String::new();
+    let mut s = Shaper::new(names);
     for p in &ps {
         match p {
-            Piece::Text(t) => out.push_str(t),
+            Piece::Text(t) => s.text(t),
             Piece::Hole(h) => {
                 let v = values.next().unwrap_or("");
                 if PROGRAM_TEXT.contains(h) {
-                    out.push('…');
+                    s.elided();
                 } else {
-                    out.push_str(&names.shape(v));
+                    s.hole(hole_of(h), v);
                 }
             }
         }
     }
-    Some(out)
+    Some(s.out)
 }
 
 fn templates(code: Code) -> impl Iterator<Item = &'static str> {

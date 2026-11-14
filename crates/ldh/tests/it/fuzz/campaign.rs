@@ -67,7 +67,7 @@ fn a_bounded_run_finds_nothing_new() {
 }
 
 #[test]
-#[ignore = "pre-release: thousands of cases over every seed, minutes"]
+#[ignore = "pre-release: 4500 cases over every seed, about 35 s"]
 fn prerelease_a_long_run_finds_nothing_new() {
     let seeds = super::corpus::seeds();
     let mut text = String::new();
@@ -82,7 +82,7 @@ fn prerelease_a_long_run_finds_nothing_new() {
         let report = campaign.run(&seeds);
         finds += report.finds.len();
         let rendered = report.render(&campaign);
-        // As each run ends, for `--nocapture`: a run takes minutes.
+        // As each run ends, for `--nocapture`.
         println!("{rendered}");
         text.push_str(&rendered);
     }

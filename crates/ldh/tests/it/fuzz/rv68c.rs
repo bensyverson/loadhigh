@@ -1,5 +1,5 @@
 //! Review rv68c's probes of the fuzzer's keys (commit 88a0fca5). Each
-//! fails today and is ignored with the finding it shows.
+//! failed before leaf oiOiS7, which fixed what each shows.
 
 use ldh_diag::{Code, Diagnostic, Span};
 use ldh_fuzz::key::{Names, line_class};
@@ -17,7 +17,6 @@ const SRC: &str = "game G { target: dmg, edition: 1 }\nvar big: u16 = 300\nvar s
 /// refuses a widening, or a value of the very type its place has, key
 /// alike: the defect hides behind the rightful refusal's KNOWN row.
 #[test]
-#[ignore = "rv68c F1: widths abstracted to N let a refusal of equal or wider types key as a rightful narrowing"]
 fn a_refusal_between_equal_or_wider_types_keys_apart_from_a_narrowing() {
     let n = names(SRC);
     let pairs = [
@@ -53,7 +52,6 @@ fn a_refusal_between_equal_or_wider_types_keys_apart_from_a_narrowing() {
 /// a global does, and the bare word when it is in VOCABULARY. The mutator
 /// moves names between places, so mutants of one seed give each.
 #[test]
-#[ignore = "rv68c F2: a name's tag depends on unrelated declarations of its spelling, so one class has several keys"]
 fn a_parameter_keys_alike_whatever_else_shares_its_name() {
     let base = "game G { target: dmg, edition: 1 }\nvar big: u16 = 300\nfn pan(v: u8, w: u8) -> u8 {\n  return v\n}\n";
     let line =
@@ -77,7 +75,6 @@ fn a_parameter_keys_alike_whatever_else_shares_its_name() {
 /// local of that spelling: `argument col of blit` and `argument <local>
 /// of blit` are one class.
 #[test]
-#[ignore = "rv68c F2: a built-in's parameter is tagged <local> when a local shares its spelling"]
 fn a_builtins_parameter_keys_alike_whatever_locals_share_its_name() {
     let base = "game G { target: dmg, edition: 1 }\nscene A {\n  loop { yield }\n}\nstart A\n";
     let with_local = "game G { target: dmg, edition: 1 }\nscene A {\n  let col = 1\n  loop { yield }\n}\nstart A\n";
@@ -104,7 +101,6 @@ fn today(code: Code, message: &str) -> Diagnostic {
 /// diagnostic of it, so a new class of a code is hidden whenever a known
 /// class of the same code comes first.
 #[test]
-#[ignore = "rv68c F3: a disagreement keys only the first diagnostic of each code, hiding a later new class"]
 fn a_disagreement_names_every_class_of_a_one_sided_code() {
     let src = "game G { target: dmg, edition: 1 }\nvar sus: u8 = 0\nvar f: fx = 0\n";
     let n = names(src);

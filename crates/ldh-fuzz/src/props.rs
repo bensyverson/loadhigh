@@ -55,12 +55,12 @@ pub struct Failure {
 /// The constructs ldh-interp names when it stops on something it does not
 /// run yet, each documented as not built (stage C, part 2, "not run yet",
 /// "not built yet", "does not run yet", "cannot … yet"), so a stop on one
-/// is no failure. Every other Unsupported is. An approximation: `a `for`
-/// over this` covers both a protocol's or table's `for` (not built) and a
-/// pool or elements `for` over a value of another kind (a defect), and the
-/// general "… does not run yet" / "… cannot … yet" stops are ldh-interp's
-/// catch-all arms, which a dispatch bug would reach too; ldh-interp names
-/// each alike, so only it can tell them apart (leaf kiPEIG).
+/// is no failure. Every other Unsupported is, ldh-interp's defect stop
+/// ([`ldh_interp::MISTYPED`]) among them. An approximation: the general
+/// "… does not run yet" / "… cannot … yet" stops are ldh-interp's arms for
+/// the variants it does not run, which a dispatch bug that sends a variant
+/// to the wrong arm would reach too; those arms list their variants, and a
+/// variant dispatched elsewhere stops as MISTYPED (leaf kiPEIG).
 pub const NOT_YET_BUILT: &[&str] = &[
     OPTIONAL_CHAIN,
     "a task call (stage C)",
@@ -146,8 +146,7 @@ pub fn judge(source: &str) -> Judged {
             .extend(disagreement(&files, &checked.diagnostics, &names())),
         Some(typed) => {
             for v in crate::typed_ast::violations(typed, &[source]) {
-                let key = format!("typed-ast: {}", v.rule);
-                j.failures.push(failure(Property::TypedAst, key, v.at));
+                j.failures.push(typed_ast_failure(&v));
             }
             if typed.start.is_some() {
                 let (ticks, outcome) = run(&checked);
@@ -157,6 +156,26 @@ pub fn judge(source: &str) -> Judged {
         }
     }
     j
+}
+
+/// Property (2) broken: keyed by the rule and the types it names, each
+/// standalone number `N` (a declaration's index, a literal's value, an
+/// array's length) and a scalar's width (`U16`) kept.
+pub fn typed_ast_failure(v: &crate::typed_ast::Violation) -> Failure {
+    let mut shape = String::new();
+    let mut in_word = false;
+    for c in v.what.chars() {
+        if c.is_ascii_digit() && !in_word {
+            if !shape.ends_with('N') {
+                shape.push('N');
+            }
+            continue;
+        }
+        in_word = c.is_alphanumeric() || c == '_';
+        shape.push(c);
+    }
+    let key = format!("typed-ast: {}: {shape}", v.rule);
+    failure(Property::TypedAst, key, v.at.clone())
 }
 
 /// The buttons held at `tick`: each button for two ticks in turn, then two
@@ -248,8 +267,8 @@ fn compared(code: Code) -> bool {
 }
 
 /// Property (3) on a refused program, when it is in the comparison's
-/// reach: keyed by each code only one checker gives, as the class of that
-/// checker's first diagnostic of it.
+/// reach: keyed by each code only one checker gives, as the class of each of that
+/// checker's diagnostics of it ([`disagreement_of`]).
 fn disagreement(files: &[Parse], diags: &[Diagnostic], names: &Names) -> Option<Failure> {
     let today: Vec<&Diagnostic> = diags
         .iter()
@@ -270,8 +289,8 @@ fn disagreement(files: &[Parse], diags: &[Diagnostic], names: &Names) -> Option<
 /// Property (3) on today's diagnostics `diags` and the elaborator's
 /// lines (`CODE [subject] message | remedy`): None when either holds a
 /// code the comparison does not take, or when both give the same set;
-/// else keyed by each code only one checker gives, as the class of that
-/// checker's first diagnostic of it.
+/// else keyed by each code only one checker gives, as the class of each of that
+/// checker's diagnostics of it, each class once, sorted.
 pub fn disagreement_of(diags: &[Diagnostic], lines: &[String], names: &Names) -> Option<Failure> {
     let today: Vec<&Diagnostic> = diags
         .iter()
@@ -293,22 +312,21 @@ pub fn disagreement_of(diags: &[Diagnostic], lines: &[String], names: &Names) ->
     let today_codes: Vec<Code> = today.iter().map(|d| d.code).collect();
     let elab_codes: Vec<Code> = elab.iter().map(|(c, _)| *c).collect();
     let (today_only, elab_only) = differences(&today_codes, &elab_codes)?;
-    let today_class = |c: &&str| {
-        today
-            .iter()
-            .find(|d| d.code.name() == *c)
-            .map_or((*c).to_owned(), |d| {
-                message_class(d.code, &d.message, names)
-            })
-    };
-    let elab_class = |c: &&str| {
-        elab.iter()
-            .find(|(code, _)| code.name() == *c)
-            .map_or((*c).to_owned(), |(_, l)| line_class(l, names))
-    };
+    // Every class of each one-sided code, sorted and once each, so a new
+    // class behind a known one of the same code is a new key.
+    let today_classes: BTreeSet<String> = today
+        .iter()
+        .filter(|d| today_only.contains(&d.code.name()))
+        .map(|d| message_class(d.code, &d.message, names))
+        .collect();
+    let elab_classes: BTreeSet<String> = elab
+        .iter()
+        .filter(|(c, _)| elab_only.contains(&c.name()))
+        .map(|(_, l)| line_class(l, names))
+        .collect();
     let key = agree_key(
-        &today_only.iter().map(today_class).collect::<Vec<_>>(),
-        &elab_only.iter().map(elab_class).collect::<Vec<_>>(),
+        &today_classes.into_iter().collect::<Vec<_>>(),
+        &elab_classes.into_iter().collect::<Vec<_>>(),
     );
     Some(failure(Property::Agree, key, ""))
 }

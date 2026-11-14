@@ -23,6 +23,8 @@ pub struct Violation {
     pub rule: &'static str,
     /// The node's source text and types.
     pub at: String,
+    /// The types (or values) the rule names, without the source text.
+    pub what: String,
 }
 
 pub(crate) const PLACE: &str = "a value of another type than its place";
@@ -78,7 +80,7 @@ impl<'p> Walk<'p> {
 
     pub fn report(&mut self, rule: &'static str, o: &Origin, what: String) {
         let at = format!("[{}] {what}", self.text(o));
-        self.out.push(Violation { rule, at });
+        self.out.push(Violation { rule, at, what });
     }
 
     /// Reports `rule` unless `got` is `want`.

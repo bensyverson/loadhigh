@@ -65,14 +65,15 @@ impl Storage {
             T::Kind(_) | T::Protocol(_) => Storage::Actor,
             T::Optional(inner) if matches!(**inner, T::Kind(_) | T::Protocol(_)) => Storage::Actor,
             T::Array(elem, n) => Storage::Array(Box::new(Storage::of_type(elem, at)?), *n as usize),
+            // forms::scalar answers these first.
+            T::Scalar(_) | T::Enum(_) | T::Dir | T::Index(..) | T::Row(..) => {
+                return Err(Unsupported::new(MISTYPED, at));
+            }
             T::Unit
-            | T::Scalar(_)
             | T::Text
-            | T::Dir
             | T::Choice
             | T::TileProps
             | T::Asset(_)
-            | T::Enum(_)
             | T::Union(_)
             | T::Record(_)
             | T::Optional(_)
@@ -81,8 +82,6 @@ impl Storage {
             | T::ProtocolPool(_)
             | T::Tile(_)
             | T::Map(_)
-            | T::Index(..)
-            | T::Row(..)
             | T::Frame(_)
             | T::Anim(_) => {
                 return Err(Unsupported::new(
