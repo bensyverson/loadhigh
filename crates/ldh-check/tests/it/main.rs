@@ -37,6 +37,7 @@ mod core_infer;
 mod core_probes;
 mod core_resolve;
 mod core_resolve_oracle;
+mod cut_fixes;
 mod cut_over;
 mod depth;
 mod early_exit_linear;

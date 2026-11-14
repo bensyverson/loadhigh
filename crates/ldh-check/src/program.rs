@@ -65,6 +65,12 @@ pub struct CheckedProgram<'a> {
     /// What each name reference (a `NameRef`, or a `Place` by its base)
     /// resolves to.
     pub resolutions: HashMap<NodeKey, Resolution>,
+    /// Each field read `expr_types` records as Unknown because it reads
+    /// through a name an `if let` or `guard let` narrowed, or through such
+    /// a read (core_lang::tables): the flow walk reads its type from that
+    /// name (unwrapped_chain.rs). Any other Unknown is poison under an
+    /// error already reported.
+    pub narrowed_links: HashSet<NodeKey>,
     /// The calls D-EXCLUSIVITY refused for overlapping arguments, an
     /// `inout` or written actor argument beside another (exclusivity.rs).
     /// A call gets one D-EXCLUSIVITY, so the by-value rule

@@ -116,7 +116,12 @@ impl<'a> Checker<'a, '_> {
         if !matches!(e, Expr::Field(_) | Expr::Index(_)) {
             return false;
         }
-        let facts = (&self.out.expr_types, &self.out.resolutions, self.syms);
+        let facts = (
+            &self.out.expr_types,
+            &self.out.resolutions,
+            self.syms,
+            crate::unwrapped_chain::Links::Untyped,
+        );
         let Some((member, _)) = crate::optional_judge::unwrapped_chain(facts, self.file, e) else {
             return false;
         };

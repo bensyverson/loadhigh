@@ -43,10 +43,11 @@ impl<'a> Elab<'a, '_> {
             || base
                 .origin
                 .cst_key()
-                .is_some_and(|k| matches!(self.out.unnarrowed.get(&k), Some(Ty::Unknown)));
+                .is_some_and(|k| self.out.narrowed_links.contains(&k));
         let v = self.member_of(origin, b, base, f);
         if let (true, false, Some(key)) = (through, self.quiet, origin.cst_key()) {
             self.out.unnarrowed.insert(key, Ty::Unknown);
+            self.out.narrowed_links.insert(key);
         }
         v
     }

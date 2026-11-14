@@ -29,8 +29,14 @@ pub(crate) fn of_place<'a>(
     };
     // A place's type entry is its base's (write.rs ▸ place).
     let ty = program.expr_types.get(&k).cloned()?;
-    // `bs[0].hp = 1`: through a pool's subscript, which never narrows.
-    if let (Some(Resolution::Item(Def::Pool)), Some(PlaceSeg::Index(ix))) = (res, segs.first())
+    // `bs[0].hp = 1`: through a pool's subscript, which never narrows; a
+    // pool parameter's too (`xs[i].hp = 1` with `xs: pool Ball`).
+    let pool = match res {
+        Some(Resolution::Item(Def::Pool)) => true,
+        Some(Resolution::Param) => crate::pool_param::is_pool(&ty),
+        _ => false,
+    };
+    if let (true, Some(PlaceSeg::Index(ix))) = (pool, segs.first())
         && field(1)
     {
         let after = ix.syntax().range().1;

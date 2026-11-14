@@ -390,7 +390,9 @@ impl<'a> Elab<'a, '_> {
     /// What indexing `e`, of type `recv`, gives and how many elements it
     /// has where that is known: an array's or ring's element, or a pool's
     /// `Kind?` (03 ▸ Optional references: a pool subscript is `Kind?`),
-    /// its capacity the pool's where `e` names it. None for anything else.
+    /// its capacity the pool's where `e` names it; a protocol's pool
+    /// parameter's `P?`, as its `first` is (03 ▸ Pool parameters, Revision
+    /// 143). None for anything else.
     /// Out of line: `index` is on the nested-expression recursion.
     #[inline(never)]
     pub(super) fn indexed(&self, e: &Typed, recv: &Type) -> Option<(Type, Option<u32>)> {
@@ -409,6 +411,7 @@ impl<'a> Elab<'a, '_> {
                 };
                 Some((Type::Optional(Box::new(Type::Kind(*k))), cap))
             }
+            Type::ProtocolPool(p) => Some((Type::Optional(Box::new(Type::Protocol(*p))), None)),
             _ => None,
         }
     }

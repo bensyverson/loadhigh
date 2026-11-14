@@ -60,6 +60,10 @@ pub(crate) fn elaborate(
 pub(crate) struct Tables {
     pub expr_types: std::collections::HashMap<crate::NodeKey, crate::ty::Ty>,
     pub resolutions: std::collections::HashMap<crate::NodeKey, crate::Resolution>,
+    /// The members `expr_types` records Unknown because they read through a
+    /// name an `if let` or `guard let` narrowed
+    /// ([`crate::CheckedProgram::narrowed_links`]).
+    pub narrowed_links: std::collections::HashSet<crate::NodeKey>,
 }
 
 /// The side tables of `files`. The elaborator weighs the effect pass's
@@ -88,6 +92,12 @@ pub(crate) fn tables(files: &[ldh_syntax::Parse], symbols: &crate::symbols::Symb
             resolutions.insert(k, v);
         }
     }
+    let narrowed_links = e
+        .out
+        .narrowed_links
+        .iter()
+        .filter_map(|&k| key(k))
+        .collect();
     let mut expr_types: std::collections::HashMap<_, _> = e
         .out
         .expr_types
@@ -99,6 +109,7 @@ pub(crate) fn tables(files: &[ldh_syntax::Parse], symbols: &crate::symbols::Symb
     Tables {
         expr_types,
         resolutions,
+        narrowed_links,
     }
 }
 

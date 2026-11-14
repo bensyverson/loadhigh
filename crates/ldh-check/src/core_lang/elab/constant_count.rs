@@ -1,6 +1,7 @@
 //! A constant count (04 §6 ▸ Shifts, Revision 77; a manifest's `edition`,
-//! 12 Revision 49): a literal, a fold of literals, a typed top-level `let`
-//! const_values.rs folds, or an integer operation on such constants.
+//! 12 Revisions 49 and 980): a literal, a fold of literals, a typed
+//! top-level `let` const_values.rs folds, or an integer operation on such
+//! constants, a shift among them.
 
 use ldh_ir::ast::{Expr as Typed, ExprKind as TKind, Operands, Type};
 
@@ -19,9 +20,11 @@ impl Elab<'_, '_> {
             TKind::Convert { value, .. } if matches!(e.ty, Type::Scalar(s) if s.integer()) => {
                 self.constant_value(value)
             }
+            // A shift's operands are its own shape, the result the value's
+            // type (`(N + 1) << 1`).
             TKind::Binary {
                 op,
-                operands: Operands::Scalar(s),
+                operands: Operands::Scalar(s) | Operands::Shift { value: s, .. },
                 lhs,
                 rhs,
             } if s.integer() => {

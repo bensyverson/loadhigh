@@ -208,6 +208,7 @@ pub fn check(files: &[Parse]) -> Checked<'_> {
         symbols,
         expr_types: tables.expr_types,
         resolutions: tables.resolutions,
+        narrowed_links: tables.narrowed_links,
         exclusive_calls: out.exclusive_calls,
         optional_passed: out.optional_passed,
         effects: EffectFacts::default(),

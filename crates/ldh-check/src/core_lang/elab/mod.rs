@@ -25,6 +25,7 @@
 mod arms_optional;
 mod array_rule;
 mod asset_members;
+mod beside_literal;
 mod binders;
 mod bodies;
 mod builtin_calls;
@@ -236,6 +237,12 @@ pub(crate) struct Output {
     /// the CST passes' flow walk narrows itself (part 12 ▸ The pipeline;
     /// optional_flow.rs), as today's tables gave it.
     pub unnarrowed: HashMap<CstKey, Ty>,
+    /// Each member read through a narrowed name, or through such a member,
+    /// whose `unnarrowed` entry is Unknown: the links the flow walk reads
+    /// from that name itself (unwrapped_chain.rs). An Unknown link not here
+    /// is poison under a reported error, such as a chain past the depth
+    /// limit, and no such link.
+    pub narrowed_links: HashSet<CstKey>,
     /// Each diagnostic reported, so the same one is not reported twice:
     /// the values folded from an `if` of literals share their operation's
     /// origin, and one fault there is one error (part 12 ▸ Unknown is
@@ -374,6 +381,7 @@ impl<'a, 's> Elab<'a, 's> {
             {
                 return self.shift_into(e, want);
             }
+            ExprKind::Binary(..) if Self::beside_literal(e, want) => self.literal_partner(e, want),
             // A form typed by its expected type (part 12 ▸ Positions).
             ExprKind::Member(_)
             | ExprKind::Tuple(_)

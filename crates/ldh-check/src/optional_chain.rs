@@ -38,10 +38,14 @@ pub(crate) fn present(t: &Ty) -> &Ty {
 /// The element of an array or ring of type `t` (or of one reached through
 /// a chain): a pool's subscript is its kind made optional, since a slot
 /// may be empty (rulings ▸ Fifty-first round 11; a pool is the only array
-/// of references whose length is unknown, expr.rs ▸ def_value).
+/// of references whose length is unknown, expr.rs ▸ def_value), and a
+/// protocol's pool parameter's its protocol made optional, as its `first`
+/// is (03 ▸ Pool parameters, Revision 143).
 pub(crate) fn element(t: &Ty) -> Ty {
     match present(t) {
-        Ty::Array(k, None) if matches!(**k, Ty::Kind(_)) => optional((**k).clone()),
+        Ty::Array(k, None) if matches!(**k, Ty::Kind(_) | Ty::Protocol(_)) => {
+            optional((**k).clone())
+        }
         Ty::Array(e, _) | Ty::Ring(e, _) => (**e).clone(),
         _ => Ty::Unknown,
     }

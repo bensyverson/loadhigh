@@ -46,16 +46,17 @@ fn an_alias_chain_with_a_link_not_a_member_kills_every_kind() {
 }
 
 /// A value that is a member only on some paths (`??`, `if`) is no
-/// member. Since the cut-over (Revision 61's side tables) `xs[i] ?? a`
-/// draws a false D-NEVER-NONE (`xs[i]` read as `Actor`), and the `if`
-/// form's kill no longer reaches every kind, so the held Hero goes
-/// unreported: regressions for the cut-over's follow-up leaf.
+/// member. The cut-over (Revision 61's side tables) lost both: the
+/// elaborator left a `pool Actor` subscript untyped, so the kill's value
+/// was Unknown and killed no kind (leaf `nGXwvM`). The `if` form's value
+/// is an `Actor?`, so its kill is D-OPTIONAL-UNCHECKED too, and the third
+/// body unwraps it.
 #[test]
-#[ignore = "cut-over regression: pool subscript typed plain; an if of member and non-member is a member"]
 fn a_member_on_some_paths_only_kills_every_kind() {
     for body in [
         "  let m = xs[i] ?? a\n  let c = m\n  kill c",
         "  let m = if i == 0 { xs[0] } else { a }\n  let c = m\n  kill c",
+        "  let m = if i == 0 { xs[0] } else { a }\n  if let c = m {\n    kill c\n  }",
     ] {
         assert!(hero_held(body), "{body}");
     }

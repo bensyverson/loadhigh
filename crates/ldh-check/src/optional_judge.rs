@@ -258,7 +258,12 @@ fn optional_value<'a>(
         return optional_ref(t).map(|t| (t, None));
     }
     let (t, name) = unwrapped_chain(
-        (&program.expr_types, &program.resolutions, &program.symbols),
+        (
+            &program.expr_types,
+            &program.resolutions,
+            &program.symbols,
+            crate::unwrapped_chain::Links::Marked(&program.narrowed_links),
+        ),
         file,
         e,
     )?;

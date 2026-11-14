@@ -9,13 +9,30 @@ use crate::optional_judge::{member_of_named, optional_ref};
 use crate::program::{NodeKey, Resolution};
 use crate::ty::Ty;
 
-/// What [`unwrapped_chain`] reads: the recorded types and resolutions, and
-/// the symbols.
+/// What [`unwrapped_chain`] reads: the recorded types and resolutions,
+/// the symbols, and which links read through the chain's root.
 pub(crate) type ChainFacts<'f, 's> = (
     &'f std::collections::HashMap<NodeKey, Ty>,
     &'f std::collections::HashMap<NodeKey, Resolution>,
     &'f crate::symbols::Symbols<'s>,
+    Links<'f>,
 );
+
+/// Which links of a chain the recorded types leave Unknown because they
+/// read through a narrowed name at its root.
+#[derive(Clone, Copy)]
+pub(crate) enum Links<'f> {
+    /// The walk's own typing (check.rs), which types every other link: a
+    /// link it left untyped is one.
+    Untyped,
+    /// The elaborator's side tables, which mark each
+    /// ([`crate::CheckedProgram::narrowed_links`]): an Unknown link not
+    /// marked is poison under an error already reported, such as the
+    /// links over a chain past the depth limit (D-NESTING-TOO-DEEP), and
+    /// stops the walk, so a long chain is not walked to its root at each
+    /// link.
+    Marked(&'f std::collections::HashSet<NodeKey>),
+}
 
 /// The optional reference type of chain `e`, and the name at its root,
 /// where the chain reads one or more fields or elements through a local or
@@ -29,25 +46,27 @@ pub(crate) type ChainFacts<'f, 's> = (
 /// itself an optional reference draws its own report, so the chain past it
 /// is not one; a chain (`f?.u`) is not either.
 ///
-/// A link today's typing typed is no such chain, so a plain chain is
-/// answered at its first link, and the links are read only once the root
-/// is known to be such a name (review rv68b, Low: each link of a plain
-/// chain walked the whole chain).
+/// A link that does not read through the root ([`Links`]) is no such
+/// chain, so a plain chain is answered at its first link, and the links
+/// are read only once the root is known to be such a name (review rv68b,
+/// Low: each link of a plain chain walked the whole chain).
 pub(crate) fn unwrapped_chain<'a>(
-    (types, resolutions, symbols): ChainFacts<'_, '_>,
+    (types, resolutions, symbols, links): ChainFacts<'_, '_>,
     file: usize,
     e: Expr<'a>,
 ) -> Option<(Ty, &'a str)> {
-    let typed = |x: Expr<'_>| {
-        types
-            .get(&NodeKey::of(file, x.syntax()))
-            .is_some_and(Ty::is_known)
+    let through = |x: Expr<'_>| {
+        let key = NodeKey::of(file, x.syntax());
+        match links {
+            Links::Untyped => !types.get(&key).is_some_and(Ty::is_known),
+            Links::Marked(marked) => marked.contains(&key),
+        }
     };
     let mut cur = e;
     let root = loop {
         cur = match cur {
             Expr::Paren(p) => p.inner()?,
-            Expr::Field(_) | Expr::Index(_) if typed(cur) => return None,
+            Expr::Field(_) | Expr::Index(_) if !through(cur) => return None,
             Expr::Field(f) => f.base()?,
             Expr::Index(i) => i.base()?,
             Expr::Name(n) => break n,
