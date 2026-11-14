@@ -923,3 +923,10 @@ From leaf `hNndjM`'s survey of accepted programs with no typed AST (`scripts/unt
 
 1. **A raster's name is an ordinary top-level name, and a raster cannot be indexed.** In 01's example `raster road scroll.x { … lines 48..144: road[line] }`, `road[line]` reads the raster itself, which is an error in both checkers; the example (and the parse fixtures frozen from it) renames the band, with `road` a per-line table. Today's checker accepted it silently; the elaborator could not type it. The integrator recommended it; Ben agreed.
 2. **`pool.first` is a `K?`: the live member in the lowest slot, or `none` when the pool is empty.** 03 names it in D-NOT-SINGLE-KIND's remedy ("iterate the pool, or use `pool.first`") and the actors help page uses it (`let last: Shot? = shots.first`), but no part defined it; today's checker typed it Unknown, the elaborator refused it. Both checkers type it, the interpreter runs it, and 03 states it beside `pool.count`. The integrator recommended it; Ben agreed.
+
+## Eightieth round: oam.drawn_within, an undeclared font's reach (2026-11-13, fortieth session)
+
+From leaves `1Kvtb8` and `Gq9lnJ` (agent emb68).
+
+1. **`oam.drawn_within` is refused until a drawn-object observable is designed.** Spike s4 invented it for gap G42 (test H6, `expect all(ebullets, oam.drawn_within(it, 2))`), and the Sixty-second round 6 left it undefined; today's checker typed it Unknown and accepted it, the elaborator gave no typed AST. Both checkers now give D-UNKNOWN-NAME, and spike s4's H6 is a known gap (the spike no longer checks clean) until the observable is designed with the test verbs. The integrator recommended it; Ben agreed.
+2. **An undeclared font is D-UNKNOWN-NAME wherever a font is named:** a `text` statement (Sixty-fourth round 2), a scene's `messages … font X` and the `game` manifest's `font: X`, in both checkers. Agent emb68 extended the elaborator's refusal to the last two; Ben kept it.
