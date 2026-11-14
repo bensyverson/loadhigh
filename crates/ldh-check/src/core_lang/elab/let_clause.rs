@@ -73,6 +73,10 @@ impl<'a> Elab<'a, '_> {
                 self.recycling_else_rule(origin);
                 t.clone()
             }
+            // `if let B` of a single kind (question 439 (d)).
+            _ if self.single_kind_value(value, &v) => {
+                return Err(self.single_kind_never_none(pattern, (value, unwrap), origin));
+            }
             _ => {
                 return Err(
                     self.elsewhere(value.origin, "a let clause's value that is no optional")

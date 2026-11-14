@@ -22,6 +22,8 @@ use ldh_syntax::ast::BinOp as SOp;
 use ldh_tables::Scalar;
 
 use super::super::tree::{Expr, ExprKind};
+pub(super) use super::operands_context::needs_context;
+use super::operands_context::operand_needs_context;
 use super::{Elab, Lit, Reported, Site, Val, Want};
 
 /// An operator site as the rows and their messages need it.
@@ -131,7 +133,7 @@ impl<'a> Elab<'a, '_> {
             unreachable!("a binary level")
         };
         let at = self.at(node, *op, l, r);
-        match (needs_context(l), needs_context(r)) {
+        match (operand_needs_context(*op, l), operand_needs_context(*op, r)) {
             (true, true) => {
                 let why = self.annotation_needed(&at, l, r);
                 Val::unknown(node.origin, why)
@@ -169,7 +171,7 @@ impl<'a> Elab<'a, '_> {
     }
 
     fn with_right(&mut self, at: &At, l: Val, r: &Expr<'a>) -> Val {
-        if needs_context(r) {
+        if operand_needs_context(at.op, r) {
             let l = self.settle(l);
             let rv = self.typed_by(at, r, &l);
             return self.operands(at, l, rv);
@@ -420,16 +422,6 @@ impl<'a> Elab<'a, '_> {
             &[("name", lt), ("why", &why), ("example", &example)],
         );
         self.report(d)
-    }
-}
-
-/// Whether `e` cannot be typed alone, so its partner's type types it: a
-/// `.member`, `.V(…)`, a tuple, or `rand(a, b)` (part 12 ▸ Typing, judge 2).
-pub(super) fn needs_context(e: &Expr<'_>) -> bool {
-    match &e.kind {
-        ExprKind::Member(_) | ExprKind::Tuple(_) => true,
-        ExprKind::Call(c) => c.callee.is_variant() || c.callee.is_rand(),
-        _ => false,
     }
 }
 

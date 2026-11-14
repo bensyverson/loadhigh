@@ -379,7 +379,7 @@ impl<'a> Elab<'a, '_> {
                     source,
                 })
             }
-            _ => Err(self.elsewhere(at, "a for loop over a value that is no sequence")),
+            _ => Err(self.no_sequence(&source, at)),
         }
     }
 

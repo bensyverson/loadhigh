@@ -4,8 +4,9 @@
 //! A value written to such a local that its type does not hold, a literal
 //! (D-LITERAL-RANGE) or a typed value (D-NARROWING), names the smallest
 //! type of the local's kind holding every value written to it anywhere in
-//! its body, its initializer's literals first: `write the type at :2: var
-//! k: i16 = 1`. Each such diagnostic of one declaration names that one
+//! its body, its initializer's literals first, and the whole of its own
+//! type where a step writes it, since a step may leave any value of that
+//! type (review rv81 F3): `write the type at :2: var k: i16 = 1`. Each such diagnostic of one declaration names that one
 //! type, and the first carries the one fix inserting it, so that applying
 //! every fix writes one annotation (review rv79 F1).
 //!

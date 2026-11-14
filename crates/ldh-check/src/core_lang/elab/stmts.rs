@@ -493,10 +493,7 @@ impl<'a> Elab<'a, '_> {
                 let site = Site::returned(&self.frame.callable.clone());
                 Ok(SK::Return(Some(self.checked(e, Want::Exactly(t, site))?)))
             }
-            _ => {
-                let _ = self.synth(e);
-                Err(self.elsewhere(at, "a value returned from no result"))
-            }
+            _ => Err(self.returned_from_no_result(e, at)),
         }
     }
 

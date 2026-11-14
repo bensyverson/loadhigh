@@ -14,22 +14,37 @@ use super::Elab;
 
 impl<'a> Elab<'a, '_> {
     /// D-TARGETS-SHAPE for each field `menu targets` reads that the
-    /// records of `list` lack (wait_forms.rs ▸ missing_target_fields).
+    /// records of `list` lack (wait_forms.rs ▸ missing_target_fields), at
+    /// the list as written in `src`, the `MenuSrc` node, parentheses and
+    /// all (review rv81 F4), else at the typed list.
     #[inline(never)]
-    pub(super) fn targets_shape(&mut self, list: &Typed) {
+    pub(super) fn targets_shape(&mut self, list: &Typed, src: Option<ldh_syntax::ast::Node<'_>>) {
         let ty = self.decls.old(&list.ty);
         let Some((record, missing)) =
             crate::wait_forms::missing_target_fields(&ty, self.decls.syms)
         else {
             return;
         };
-        let text = self.text(list.origin);
+        let written = src
+            .and_then(|n| {
+                n.children()
+                    .find(|c| ldh_syntax::ast::Expr::cast(*c).is_some())
+            })
+            .map(|n| {
+                let (start, end) = n.range();
+                self.token_origin(ldh_ir::ast::Span {
+                    start: start as u32,
+                    end: end as u32,
+                })
+            });
+        let at = written.unwrap_or(list.origin);
+        let text = self.text(at);
         let diags = missing
             .iter()
             .map(|(field, ty)| {
                 self.catalog(
                     Code::TargetsShape,
-                    list.origin,
+                    at,
                     &[
                         ("list", text),
                         ("record", record),
@@ -77,7 +92,7 @@ impl<'a> Elab<'a, '_> {
 
     /// W-UNREACHABLE at the `else` of the spawn statement or `let … =
     /// spawn … else` at `at` when its spawn is into a declared `recycle`
-    /// pool, which no parameter's name hides (recycle.rs).
+    /// pool, which no local's or parameter's name hides (recycle.rs).
     #[inline(never)]
     pub(super) fn recycling_else_rule(&mut self, at: Origin) {
         use ldh_syntax::ast::{Expr as SExpr, Stmt as SStmt};
@@ -98,9 +113,22 @@ impl<'a> Elab<'a, '_> {
         let (Some(otherwise), Some(pool)) = (otherwise, crate::recycle::spawn_pool(spawn)) else {
             return;
         };
-        let syms = self.decls.syms;
-        let recycles = syms.def(pool.text) == Some(Def::Pool)
-            && syms.pools.get(pool.text).is_some_and(|p| p.recycle)
+        // The name must mean the pool where it is written: a local, a loop
+        // variable or a parameter of its name hides it, and that spawn is
+        // refused (spawns.rs ▸ spawn_into_no_pool; review rv81 F2).
+        let span = ldh_ir::ast::Span {
+            start: pool.token.start as u32,
+            end: (pool.token.start + pool.token.len) as u32,
+        };
+        let names_pool =
+            self.names.by_origin.get(&self.token_origin(span)) == Some(&Res::Item(Def::Pool));
+        let recycles = names_pool
+            && self
+                .decls
+                .syms
+                .pools
+                .get(pool.text)
+                .is_some_and(|p| p.recycle)
             && self.pool_param(pool.text).is_none();
         if !recycles {
             return;
@@ -112,9 +140,10 @@ impl<'a> Elab<'a, '_> {
 
     /// D-WAIT-ZERO over the `wait` statement at `at` whose count `e`
     /// (typed `count` where it fits a count) is a constant 0: a literal, a
-    /// top-level `let` folded to 0 or a fold of literals, whatever the
-    /// count's type (wait_counts.rs). The remedy names a count written
-    /// otherwise than `0`.
+    /// top-level `let` folded to 0, or a fold of literals and such `let`s
+    /// (`Z + 0`, `W - 4`), whatever the count's type (wait_counts.rs), as
+    /// the walk folded it. The remedy names a count written otherwise than
+    /// `0`.
     #[inline(never)]
     pub(super) fn wait_zero_rule(
         &mut self,
@@ -122,15 +151,11 @@ impl<'a> Elab<'a, '_> {
         e: &crate::core_lang::tree::Expr<'a>,
         count: Option<&Typed>,
     ) {
-        let constant = match &e.kind {
-            CKind::Name(n) => {
-                self.names.by_origin.get(&e.origin) == Some(&Res::Item(Def::Const))
-                    && self.decls.zeros.contains(n)
-            }
-            _ => false,
-        };
-        let literal = count.is_some_and(|c| matches!(&c.kind, TKind::Const(v) if v.raw() == 0));
-        if !constant && !literal {
+        let typed = count.and_then(|c| match &c.kind {
+            TKind::Const(v) => Some(v.raw()),
+            _ => self.constant_value(c),
+        });
+        if typed != Some(0) && self.constant_fold(e, 0) != Some(0) {
             return;
         }
         let written = self.text(at).strip_prefix("wait").unwrap_or("").trim();
@@ -141,5 +166,46 @@ impl<'a> Elab<'a, '_> {
             d.with_remedy(format!("delete it, or yield: {written} is 0"))
         };
         self.report_moved(vec![d]);
+    }
+
+    /// The exact value of `e` where it is made of integer literals and
+    /// top-level `let`s const_values.rs folds (a typed integer one, or one
+    /// folded to 0), negated and combined by `+ - * / %`, whatever their
+    /// types: a count the elaborator refuses for its type is still judged
+    /// (`wait Z + 0` with `Z: i8`). `depth` bounds the recursion as the
+    /// desugarer's limit does.
+    fn constant_fold(&self, e: &crate::core_lang::tree::Expr<'_>, depth: usize) -> Option<i64> {
+        use ldh_syntax::ast::{BinOp as B, LitKind, UnOp};
+        if depth > crate::expr::MAX_EXPR_DEPTH {
+            return None;
+        }
+        match &e.kind {
+            CKind::Lit(LitKind::Int, text) => crate::expr::parse_int(text),
+            CKind::Folded(crate::core_lang::tree::Folded::Int(v)) => Some(*v),
+            CKind::Name(n)
+                if self.names.by_origin.get(&e.origin) == Some(&Res::Item(Def::Const)) =>
+            {
+                match self.decls.constants.get(n) {
+                    Some(v) => Some(*v),
+                    None => self.decls.zeros.contains(n).then_some(0),
+                }
+            }
+            CKind::Unary(UnOp::Neg, x) => self.constant_fold(x, depth + 1)?.checked_neg(),
+            CKind::Binary(op, l, r) => {
+                let (a, b) = (
+                    self.constant_fold(l, depth + 1)?,
+                    self.constant_fold(r, depth + 1)?,
+                );
+                match op {
+                    B::Add => a.checked_add(b),
+                    B::Sub => a.checked_sub(b),
+                    B::Mul => a.checked_mul(b),
+                    B::Div => a.checked_div(b),
+                    B::Rem => a.checked_rem(b),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
     }
 }

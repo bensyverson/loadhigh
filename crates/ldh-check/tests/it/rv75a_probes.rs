@@ -94,7 +94,6 @@ fn rv75a_f2_user_errors_get_a_real_code() {
 /// D-CHECKER-GAP, each waiting on a wording ruling (design part 11 ▸
 /// question 439).
 #[test]
-#[ignore = "rv75a F2, question 439: user errors reported only as D-CHECKER-GAP"]
 fn rv75a_f2_forms_awaiting_question_439() {
     let cases = [
         // elab/flow.rs ▸ for over a value that is no array, pool or range

@@ -30,7 +30,8 @@ use super::{Elab, Lit, Val, Work};
 pub(crate) struct LiteralDecl {
     pub(super) ty: Scalar,
     /// The range every value written to it spans, its initializer's
-    /// literals first: integers, or 256ths for a fixed-point local.
+    /// literals first, and its own type's whole range once a step writes
+    /// it: integers, or 256ths for a fixed-point local.
     pub(super) range: (i64, i64),
     /// A value written to it that no type of its kind can join (a typed
     /// value of another kind, a write whose type is not known).
@@ -232,6 +233,14 @@ impl<'a> Elab<'a, '_> {
         if super::stmt_leaves::literal_only(value) {
             lits = self.literals_of(value);
         } else if self.step_of(value, slot) {
+            // A step runs in the local's own type, which no later line
+            // widens (rulings ▸ Eighty-first round 2), so it may leave any
+            // value of that type there: the type named holds them all, and
+            // the fix only widens (review rv81 F3: `k = k * 2` holds 200,
+            // which the `i8` that 100 and -1 alone would name does not).
+            let own = self.literal_decl(slot).ty;
+            self.literal_decl(slot).join(own.lo());
+            self.literal_decl(slot).join(own.hi());
             let mut stack = vec![value];
             while let Some(x) = stack.pop() {
                 match &x.kind {

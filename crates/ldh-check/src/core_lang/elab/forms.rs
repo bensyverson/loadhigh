@@ -171,7 +171,7 @@ impl<'a> Elab<'a, '_> {
                     let v = self.synth(e);
                     let list = self.typed(v);
                     if let Ok(list) = &list {
-                        self.targets_shape(list);
+                        self.targets_shape(list, src);
                     }
                     target = Some(list);
                 } else {

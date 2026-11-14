@@ -164,13 +164,18 @@ impl<'a> Elab<'a, '_> {
         if let Some(m) = self.decls.member(ty, name.text) {
             return match subs {
                 None => Ok(PK::Member(m)),
-                Some(_) => Err(self.elsewhere(at, "a payload on an enum member")),
+                Some(s) => Err(self.payload_pattern_count((ty, name.text), s.len(), &[], at)),
             };
         }
         if let Some((variant, payload)) = self.decls.variant(ty, name.text) {
-            let subs = subs.unwrap_or(&[]);
-            if subs.len() != payload.len() {
+            // A payload variant written bare is D-PATTERN-MISSING-PAYLOAD
+            // (pattern_rules.rs).
+            let Some(subs) = subs.or(payload.is_empty().then_some(&[])) else {
                 return Err(self.elsewhere(at, "a variant pattern's payload count"));
+            };
+            if subs.len() != payload.len() {
+                let n = subs.len();
+                return Err(self.payload_pattern_count((ty, name.text), n, &payload, at));
             }
             let mut fields = Vec::new();
             for (sub, (_, fty)) in subs.iter().zip(payload) {
@@ -198,7 +203,7 @@ impl<'a> Elab<'a, '_> {
         decl: &str,
     ) -> Result<PK, Reported> {
         if !matches!(ty, Type::V2 | Type::Vel2) || subs.len() != 2 {
-            return Err(self.elsewhere(at, "a tuple pattern of another type"));
+            return Err(self.tuple_pattern_mismatch(ty, subs.len(), (at, decl)));
         }
         let mut out = Vec::new();
         for (sub, axis) in subs.iter().zip(["x", "y"]) {
@@ -213,7 +218,7 @@ impl<'a> Elab<'a, '_> {
     /// D-TYPE-MISMATCH at pattern `written` (of type `got`), standing at
     /// `at` in a `decl`, against a value of type `want`; a check moved here
     /// from the walk that reported within it is that refusal's report.
-    fn pattern_mismatch(
+    pub(super) fn pattern_mismatch(
         &mut self,
         want: &Type,
         got: &str,
