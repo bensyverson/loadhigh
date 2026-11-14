@@ -79,6 +79,14 @@ pub struct KindSig<'a> {
     pub sprite: Option<&'a str>,
 }
 
+impl KindSig<'_> {
+    /// Whether the kind conforms to `protocol`: one its `conforms` lists,
+    /// or the root `Actor`, which every kind conforms to and none lists.
+    pub fn conforms_to(&self, protocol: &str) -> bool {
+        protocol == "Actor" || self.conforms.contains(&protocol)
+    }
+}
+
 /// A pool: its kind, its capacity where written as a number, and whether
 /// it is declared `recycle` (04 §3 ▸ Recycling pools).
 #[derive(Debug, Clone, Copy)]

@@ -180,6 +180,10 @@ pub(crate) struct Frame {
     /// The names an `if let NAME` or `guard let NAME` narrowed, innermost
     /// last, each with where its clause names it: a read of `NAME` reads
     /// the narrowed slot (binders.rs), a `let` (D-LET-REASSIGNED).
+    /// A field or top-level `var` so named (D-UNWRAP-NOT-LOCAL, the
+    /// resolver's) is an entry too, with no slot of its own, so it is
+    /// scoped as a narrowing is: its uses there draw no second report
+    /// (binders.rs ▸ field_unwrapped; review rv67a F11).
     pub narrowed: Vec<(Res, ldh_ir::ast::LocalSlot, Type, Origin)>,
     /// The next slot no resolver binder took, for a narrowed name.
     pub next_slot: u32,

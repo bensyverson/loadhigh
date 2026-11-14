@@ -46,6 +46,12 @@ pub(super) fn both_say(body: &str) -> (Vec<String>, Vec<String>) {
     (today, elab)
 }
 
+/// The desugarer's and resolver's diagnostics on `HEAD` and `body`, as
+/// `CODE message`.
+pub(super) fn earlier(body: &str) -> Vec<String> {
+    elaborated(&[parse(&format!("{HEAD}{body}"))]).earlier
+}
+
 /// Both checkers say exactly `want` of `body`, in any order.
 #[track_caller]
 pub(super) fn both(body: &str, want: &[&str]) {

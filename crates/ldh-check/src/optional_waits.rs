@@ -17,8 +17,10 @@ impl<'a> Walk<'_, 'a> {
     /// Whether a value of type `ty` (optional or not) outlives a wait: a
     /// kind no `kill` names, a protocol no conforming kind of which can be
     /// killed, or any value no `kill` reaches (a `Dir?`, a ring's result:
-    /// rulings ▸ Forty-ninth round 9, Fifty-first round 2). An unknown
-    /// type is taken as killable.
+    /// rulings ▸ Forty-ninth round 9, Fifty-first round 2). Every kind
+    /// conforms to the root `Actor` though none lists it (mismatch.rs ▸
+    /// conforms_to), so an `Actor` outlives a wait only where nothing can be
+    /// killed (review rv67a F6). An unknown type is taken as killable.
     pub(super) fn outlives_waits(&self, ty: &Ty) -> bool {
         let killable = &self.program.effects.killable;
         match ty {
@@ -29,7 +31,7 @@ impl<'a> Walk<'_, 'a> {
                 .symbols
                 .kinds
                 .iter()
-                .any(|(k, s)| s.conforms.contains(&p.as_str()) && killable.contains(*k)),
+                .any(|(k, s)| s.conforms_to(p) && killable.contains(*k)),
             Ty::Unknown => false,
             _ => true,
         }

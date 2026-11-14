@@ -82,6 +82,7 @@ mod nfc;
 mod none_operands;
 mod number_tables;
 mod operator_rows;
+mod opt67_fixes;
 mod optional_flow;
 mod part_remedies;
 mod pool_param_gaps;

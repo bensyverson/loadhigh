@@ -82,6 +82,22 @@ impl<'a> Elab<'a, '_> {
         }
     }
 
+    /// The declared type of the binding `place` names whole, where an `if
+    /// let` or `guard let` unwrapped it here: an optional, whose binder
+    /// reads as the plain reference.
+    pub(super) fn unwrapped_binding_type(&self, place: &Place<'a>) -> Option<Type> {
+        if !place.segs.is_empty() {
+            return None;
+        }
+        let res = *self.names.by_origin.get(&place.origin)?;
+        self.narrowed_as(res)?;
+        match res {
+            Res::Local(s) => self.frame.locals.get(&s).cloned(),
+            Res::Param(i) => self.frame.params.get(i as usize).cloned(),
+            _ => None,
+        }
+    }
+
     /// The place's base, resolved and typed.
     pub(super) fn place_base(
         &mut self,

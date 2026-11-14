@@ -22,7 +22,6 @@ const F_U_MATE: &str = "D-OPTIONAL-UNCHECKED f.u.mate may be none here (its type
 /// today's checker refuses the place form (`f.u.mate.hp = 1`). rv66b F1's
 /// fix reached one field past the name only.
 #[test]
-#[ignore = "rv67a F1: f.u.mate through `if let f` is accepted by today's checker in every expression form"]
 fn rv67a_f1_field_past_a_plain_field_through_a_same_name_unwrap() {
     for stmt in [
         "n = f.u.mate.hp",
@@ -52,7 +51,6 @@ fn rv67a_f1_field_past_a_plain_field_through_a_same_name_unwrap() {
 /// unwrapped_field_passed takes only a bare name as the base); `b.mate`
 /// and the read `(b).mate.hp` are refused.
 #[test]
-#[ignore = "rv67a F2: (b).mate passed or stored inside `if let b` is accepted by today's checker"]
 fn rv67a_f2_parenthesized_base_through_a_same_name_unwrap() {
     let want = "D-OPTIONAL-UNCHECKED (b).mate may be none here (its type is Ball?) | bind it to a local first, since anything may write a field between statements: if let t = (b).mate { … }";
     both(
@@ -168,7 +166,6 @@ fn rv67a_f5_field_of_another_kind_through_a_same_name_unwrap() {
 /// outlives_waits; the commit copies the rule into elab/unchecked.rs ▸
 /// outlives_waits). The same program with `c: Ball?` is refused.
 #[test]
-#[ignore = "rv67a F6: an Actor? unwrapped survives a wait that can kill the actor it holds"]
 fn rv67a_f6_actor_unwrapped_across_a_wait() {
     let (today, _) = both_say(&with(
         F,
@@ -188,7 +185,6 @@ fn rv67a_f6_actor_unwrapped_across_a_wait() {
 /// reports it and the default build does not), `q = spawn Ball()` also
 /// D-OPTIONAL-UNCHECKED.
 #[test]
-#[ignore = "rv67a F7: the elaborator adds a second report to a refused unwrapped-let assignment"]
 fn rv67a_f7_one_report_for_an_unwrapped_let_assigned() {
     let if_let = "D-LET-REASSIGNED q is a let constant; this assigns it | assign q outside the block, or bind a new name: if let t = q { … }";
     both(
@@ -246,7 +242,6 @@ fn rv67a_f8_values_typed_from_an_unwrapped_name() {
 /// field passed (today's checker drops the parentheses, the elaborator
 /// keeps them).
 #[test]
-#[ignore = "rv67a F9: hurt(bs.first) and hurt((b.mate)) are worded differently by the two checkers"]
 fn rv67a_f9_one_wording_per_passed_site() {
     let (today, elab) = both_say(&with("", "proc a() {\n  hurt(bs.first)\n}\n"));
     assert_eq!(today, elab);
@@ -261,7 +256,6 @@ fn rv67a_f9_one_wording_per_passed_site() {
 /// { c }` (optional_judge.rs ▸ passed_line takes the access's own line as
 /// the statement), which, followed, does not compile.
 #[test]
-#[ignore = "rv67a F10: a multi-line call's remedy wraps a fragment: if let c { c }"]
 fn rv67a_f10_multi_line_call_remedy() {
     both(
         &with("", "proc a(c: Ball?) {\n  hurt(\n    c\n  )\n}\n"),
@@ -276,12 +270,46 @@ fn rv67a_f10_multi_line_call_remedy() {
 /// D-OPTIONAL-UNCHECKED at the pass and today's checker does not (it
 /// narrows the field by the refused clause), nor does the elaborator
 /// report D-UNWRAP-NOT-LOCAL; both refuse the program.
+///
+/// The fix (leaf iuAlQD) makes the elaborator read the refused clause as
+/// today's checker does, so the program draws one report in both, the
+/// clause's D-UNWRAP-NOT-LOCAL. That code is the resolver's in the core
+/// pipeline (resolve/stmt.rs ▸ unwrap), so it is among the elaborated
+/// program's `earlier` diagnostics, not its own: this probe first compared
+/// today's list with the elaborator's own alone, which no fix could make
+/// equal, since today's checker's list always holds the D-UNWRAP-NOT-LOCAL.
 #[test]
-#[ignore = "rv67a F11: if let t (a field) then hurt(t): the checkers report different sites"]
 fn rv67a_f11_field_unwrapped_by_name_then_passed() {
-    let (today, elab) = both_say(&with(
-        "",
-        "actor H 8x8 {\n  t: Ball? = none\n  on tick {\n    if let t {\n      hurt(t)\n    }\n  }\n}\n",
-    ));
-    assert_eq!(today, elab);
+    let field =
+        "D-UNWRAP-NOT-LOCAL let t unwraps a field, which anything may write between statements";
+    let var = "D-UNWRAP-NOT-LOCAL let t unwraps a top-level var, which anything may write between statements";
+    for (body, want) in [
+        (
+            "actor H 8x8 {\n  t: Ball? = none\n  on tick {\n    if let t {\n      hurt(t)\n    }\n  }\n}\n",
+            field,
+        ),
+        (
+            "actor H 8x8 {\n  t: Ball? = none\n  on tick {\n    if let t {\n      hurt(self.t)\n      n = t.hp\n      kill t\n    }\n  }\n}\n",
+            field,
+        ),
+        (
+            "var t: Ball? = none\nproc a() {\n  if let t {\n    hurt(t)\n    n = t.hp\n  }\n}\n",
+            var,
+        ),
+        (
+            "var t: Ball? = none\nproc a() {\n  guard let t else { return }\n  hurt(t)\n}\n",
+            var,
+        ),
+    ] {
+        let src = with("", body);
+        let (today, elab) = both_say(&src);
+        let today: Vec<&str> = today
+            .iter()
+            .map(|d| d.split(" | ").next().unwrap_or(d))
+            .collect();
+        assert_eq!(today, [want], "today's checker\n{src}");
+        assert_eq!(elab, Vec::<String>::new(), "the elaborator\n{src}");
+        let earlier = super::rv66b_fixes::earlier(&src);
+        assert_eq!(earlier, [want], "the resolver\n{src}");
+    }
 }

@@ -306,3 +306,53 @@ pub(crate) fn unwrapped_by_guard(p: &ldh_syntax::Parse, at: usize) -> bool {
     }
     guard
 }
+
+/// The statement written on the line around byte `at` of `source`, where
+/// `if let c { … }` may wrap it whole: one with no block and no
+/// declaration (a `let` inside the `if let` would end with it), whole on
+/// its line: its brackets balance and the line before does not leave one
+/// open or end mid-expression (`hurt(\n  c\n)`, whose line `c` is no
+/// statement: review rv67a F10).
+pub(crate) fn passed_line(source: &str, at: usize) -> Option<&str> {
+    let start = source[..at].rfind('\n').map_or(0, |i| i + 1);
+    let end = source[at..].find('\n').map_or(source.len(), |i| at + i);
+    let line = source[start..end].split("//").next()?.trim();
+    let plain = !line.contains(['{', '}', ';'])
+        && !["let ", "var ", "if ", "while ", "for ", "match ", "guard "]
+            .iter()
+            .any(|k| line.starts_with(k));
+    (plain && balanced(line) && !continued(&source[..start])).then_some(line)
+}
+
+/// Whether `line`'s parentheses and brackets close in order.
+fn balanced(line: &str) -> bool {
+    let mut depth = 0i32;
+    for c in line.chars() {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth -= 1,
+            _ => {}
+        }
+        if depth < 0 {
+            return false;
+        }
+    }
+    depth == 0
+}
+
+/// Whether the last line written in `before` (comments and blank lines
+/// aside) runs on into the next: it ends with an opening bracket, a comma
+/// or an operator.
+fn continued(before: &str) -> bool {
+    let last = before
+        .lines()
+        .rev()
+        .map(|l| l.split("//").next().unwrap_or(l).trim_end())
+        .find(|l| !l.trim().is_empty());
+    last.and_then(|l| l.chars().last()).is_some_and(|c| {
+        matches!(
+            c,
+            '(' | '[' | ',' | '=' | '+' | '-' | '*' | '/' | '%' | '&' | '|' | '^' | '<' | '>' | '.'
+        )
+    })
+}

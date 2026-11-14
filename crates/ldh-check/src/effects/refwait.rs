@@ -1,7 +1,8 @@
 //! D-REF-ACROSS-WAIT (03 ▸ Actor references): a non-optional reference to
 //! a kind that can be killed may not be used after a wait it was held
 //! across. A kind can be killed when some `kill` names it (or a protocol
-//! it conforms to). The other way a kind is killed, a spawn from a
+//! it conforms to, the root `Actor` included, which every kind conforms to
+//! and none lists: symbols.rs ▸ KindSig::conforms_to). The other way a kind is killed, a spawn from a
 //! streamed map's legend, needs the map's size against the screen, which
 //! the asset stage gives; until then it is a missed check.
 //!
@@ -38,11 +39,21 @@ pub(crate) fn killable(
         for (k, n) in &l.kills {
             let kinds: Vec<&str> = match k {
                 Killed::Kind(k) => vec![k.as_str()],
+                // In a callee taking `pool Actor`, a kill of an `Actor` is
+                // a kill in that parameter, attributed at each call to the
+                // pool passed (03 ▸ Pool parameters, Revision 139;
+                // pool_kills.rs), not a kill of every kind.
+                Killed::Protocol(p)
+                    if p == super::pool_kills::ROOT_PROTOCOL
+                        && super::pool_kills::kills_in_a_param(program, b, k) =>
+                {
+                    Vec::new()
+                }
                 Killed::Protocol(p) => program
                     .symbols
                     .kinds
                     .iter()
-                    .filter(|(_, s)| s.conforms.contains(&p.as_str()))
+                    .filter(|(_, s)| s.conforms_to(p))
                     .map(|(k, _)| *k)
                     .collect(),
             };

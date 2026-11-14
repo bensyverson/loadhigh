@@ -372,7 +372,10 @@ impl<'a> Elab<'a, '_> {
         match read {
             Ok(p) => {
                 let site = Site::named(place_kind(&p), self.text(place.origin), at.span);
-                let _ = self.checked(value, Want::Exactly(p.ty, site));
+                // An unwrapped name's write meant the optional binding, so
+                // its value meets that: one report (review rv67a F7).
+                let ty = self.unwrapped_binding_type(place).unwrap_or(p.ty);
+                let _ = self.checked(value, Want::Exactly(ty, site));
             }
             Err(_) => self.judged_alone(value),
         }

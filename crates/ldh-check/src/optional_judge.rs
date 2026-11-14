@@ -20,7 +20,9 @@ use crate::tile_handles::label;
 use crate::ty::Ty;
 
 pub(crate) use crate::optional_place::{of_place, of_place_through};
-pub(crate) use crate::optional_remedy::{Taken, Why, Wording, kill_remedy, reason_and_remedy};
+pub(crate) use crate::optional_remedy::{
+    Taken, Why, Wording, kill_remedy, passed_line, reason_and_remedy,
+};
 
 /// What an access reaches through.
 #[derive(Clone, Copy)]
@@ -241,29 +243,81 @@ fn optional_value<'a>(
     file: usize,
     e: Expr<'a>,
 ) -> Option<(Ty, Option<Through<'a>>)> {
-    if let Some(t) = optional_ref(program.expr_types.get(&NodeKey::of(file, e.syntax()))) {
+    let key = NodeKey::of(file, e.syntax());
+    if let Some(t) = optional_ref(program.expr_types.get(&key)) {
         return Some((t, None));
     }
-    let Expr::Field(f) = e else { return None };
-    let base = f.base()?;
-    if crate::optional_chain::in_chain(base) {
-        return None;
+    // A top-level `var` named as a member's base (`hero.vx`), which
+    // today's typing resolves as a declaration's member and records no
+    // type for (members.rs ▸ field); the elaborator types it as the name.
+    if let (Expr::Name(n), Some(Resolution::Item(Def::Var))) = (e, program.resolutions.get(&key)) {
+        let t = program.symbols.global(n.name()?.text);
+        return optional_ref(t).map(|t| (t, None));
     }
-    let mut inner = base;
-    while let Expr::Paren(p) = inner {
-        inner = p.inner()?;
-    }
-    let Expr::Name(name) = inner else { return None };
-    let named = NodeKey::of(file, inner.syntax());
+    let (t, name) = unwrapped_chain(
+        (&program.expr_types, &program.resolutions, &program.symbols),
+        file,
+        e,
+    )?;
+    Some((t, Some(Through::Local(name))))
+}
+
+/// What [`unwrapped_chain`] reads: the recorded types and resolutions, and
+/// the symbols.
+pub(crate) type ChainFacts<'f, 's> = (
+    &'f std::collections::HashMap<NodeKey, Ty>,
+    &'f std::collections::HashMap<NodeKey, Resolution>,
+    &'f crate::symbols::Symbols<'s>,
+);
+
+/// The optional reference type of field chain `e`, and the name at its
+/// root, where the chain reads one or more fields through a local or
+/// parameter of an optional reference type, each link before the last a
+/// plain reference, and the last field an optional reference: `b.mate`,
+/// `f.u.mate`, `(f).u.mate`, `(f.u).mate` (reviews rv66b F1, rv67a F1 and
+/// F2). Today's typing types that name as the optional even where `if let`
+/// unwraps it, so it leaves every field past it Unknown (project/gotchas.md);
+/// the fields' own types are read here, through parentheses at any link. A
+/// link that is itself an optional reference draws its own report, so the
+/// chain past it is not one; a chain (`f?.u`) or a subscript is not either.
+pub(crate) fn unwrapped_chain<'a>(
+    (types, resolutions, symbols): ChainFacts<'_, '_>,
+    file: usize,
+    e: Expr<'a>,
+) -> Option<(Ty, &'a str)> {
+    let mut fields = Vec::new();
+    let mut cur = e;
+    let root = loop {
+        match cur {
+            Expr::Paren(p) => cur = p.inner()?,
+            Expr::Field(f) => {
+                fields.push(f.name()?.text);
+                cur = f.base()?;
+            }
+            Expr::Name(n) => break n,
+            _ => return None,
+        }
+    };
+    let (last, links) = fields.split_first()?;
+    let key = NodeKey::of(file, root.0);
     if !matches!(
-        program.resolutions.get(&named),
+        resolutions.get(&key),
         Some(Resolution::Local | Resolution::Param)
     ) {
         return None;
     }
-    let of = optional_ref(program.expr_types.get(&named))?;
-    let t = optional_ref(Some(&member_ty(program, &of, f.name()?.text)))?;
-    Some((t, Some(Through::Local(name.name()?.text))))
+    let mut of = crate::optional_chain::present(&optional_ref(types.get(&key))?).clone();
+    for field in links.iter().rev() {
+        of = match &of {
+            Ty::Kind(k) | Ty::Protocol(k) => member_of_named(symbols, k, field),
+            _ => return None,
+        };
+    }
+    let t = match &of {
+        Ty::Kind(k) | Ty::Protocol(k) => member_of_named(symbols, k, last),
+        _ => return None,
+    };
+    Some((optional_ref(Some(&t))?, root.name()?.text))
 }
 
 /// The access a named optional reference makes where it is passed or
@@ -285,6 +339,9 @@ pub(crate) fn of_passed<'a>(
     let through = match (Expr::cast(n)?, program.resolutions.get(&key)) {
         (Expr::Name(_), Some(Resolution::Local | Resolution::Param)) => Through::Local(text),
         (Expr::Name(_), r) if holds_field(r) => Through::Field(text),
+        // A pool's `first`, which no write between statements changes and
+        // no flow narrows, worded as `kill bs.first` is (review rv67a F9).
+        (Expr::Field(f), _) if of_pool(program, file, f) => Through::Subscript(text),
         (Expr::Field(_), _) => Through::Field(text),
         _ => return None,
     };
@@ -295,20 +352,6 @@ pub(crate) fn of_passed<'a>(
         does: Does::Pass(passed_line(n.source, at)),
         via,
     })
-}
-
-/// The statement written on the line around byte `at` of `source`, where
-/// `if let c { … }` may wrap it whole: one with no block and no
-/// declaration (a `let` inside the `if let` would end with it).
-pub(crate) fn passed_line(source: &str, at: usize) -> Option<&str> {
-    let start = source[..at].rfind('\n').map_or(0, |i| i + 1);
-    let end = source[at..].find('\n').map_or(source.len(), |i| at + i);
-    let line = source[start..end].split("//").next()?.trim();
-    let plain = !line.contains(['{', '}', ';'])
-        && !["let ", "var ", "if ", "while ", "for ", "match ", "guard "]
-            .iter()
-            .any(|k| line.starts_with(k));
-    plain.then_some(line)
 }
 
 /// The access `kill e` makes, when `e` is an optional reference (rulings

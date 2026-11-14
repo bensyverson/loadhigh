@@ -159,7 +159,7 @@ impl<'a> Elab<'a, '_> {
             .narrowed
             .iter()
             .rev()
-            .find(|(r, ..)| *r == res)
+            .find(|(r, ..)| *r == res && narrows(res))
             .map(|(_, s, t, _)| (*s, t.clone()))
     }
 
@@ -169,7 +169,34 @@ impl<'a> Elab<'a, '_> {
             .narrowed
             .iter()
             .rev()
-            .find(|(r, ..)| *r == res)
+            .find(|(r, ..)| *r == res && narrows(res))
             .map(|(.., o)| *o)
     }
+
+    /// Notes that an `if let NAME` or `guard let NAME` named the field or
+    /// top-level `var` `res` resolves to, written at `origin`
+    /// (D-UNWRAP-NOT-LOCAL): an entry of the narrowings with no slot, which
+    /// no read takes for its binder (its `Res` names no one declaration)
+    /// and which is dropped with them.
+    pub(super) fn narrow_field(&mut self, res: Res, ty: Type, origin: Origin) {
+        self.frame
+            .narrowed
+            .push((res, LocalSlot(u32::MAX), ty, origin));
+    }
+
+    /// Whether an `if let` or `guard let` in a scope open here named the
+    /// field or top-level `var` written `key` (a field path without
+    /// `self.`, optional_judge.rs ▸ field_key).
+    pub(super) fn field_unwrapped(&self, key: &str) -> bool {
+        self.frame
+            .narrowed
+            .iter()
+            .any(|(r, .., o)| !narrows(*r) && self.text(*o).trim() == key)
+    }
+}
+
+/// Whether a narrowing of the binding `res` names gives it a slot: a local
+/// or a parameter.
+fn narrows(res: Res) -> bool {
+    matches!(res, Res::Local(_) | Res::Param(_))
 }

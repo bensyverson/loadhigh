@@ -20,7 +20,8 @@ pub(crate) struct Reported(());
 pub(crate) enum Upstream {
     /// A part the source does not complete: the parser reported it.
     Parser,
-    /// A name the resolver could not find: it reported D-UNKNOWN-NAME.
+    /// A name the resolver could not find: it reported D-UNKNOWN-NAME; or
+    /// a field it refused to unwrap, D-UNWRAP-NOT-LOCAL.
     Resolver,
     /// A rule outside the three judges that today's checker applies and
     /// reports (a pattern's shape, a name of the wrong kind), in a program

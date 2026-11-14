@@ -116,32 +116,22 @@ impl<'a> Checker<'a, '_> {
         true
     }
 
-    /// [`Self::named_optional_passed`] for `b.mate` where `b` is a local
-    /// or parameter of an optional reference type, which this checker
-    /// types as the optional even where `if let b` unwraps it, so `b.mate`
-    /// is Unknown here (project/gotchas.md): the field's own type, read
-    /// through `b`'s reference. The flow walk judges it only where `b` is
-    /// unwrapped (optional_judge.rs ▸ of_passed), as the elaborator does.
+    /// [`Self::named_optional_passed`] for a field chain read through a
+    /// local or parameter of an optional reference type (`b.mate`,
+    /// `f.u.mate`, `(b).mate`), which this checker types as the optional
+    /// even where `if let b` unwraps it, so the chain is Unknown here
+    /// (project/gotchas.md): the last field's own type, read through the
+    /// name's reference (optional_judge.rs ▸ unwrapped_chain). The flow walk
+    /// judges it only where the name is unwrapped (optional_judge.rs ▸
+    /// of_passed), as the elaborator does.
     fn unwrapped_field_passed(&mut self, want: &Ty, e: Expr<'a>) -> bool {
-        let Expr::Field(f) = e else { return false };
-        let (Some(Expr::Name(b)), Some(name)) = (f.base(), f.name()) else {
+        if !matches!(e, Expr::Field(_)) {
+            return false;
+        }
+        let facts = (&self.out.expr_types, &self.out.resolutions, self.syms);
+        let Some((member, _)) = crate::optional_judge::unwrapped_chain(facts, self.file, e) else {
             return false;
         };
-        let of = self.out.expr_types.get(&self.key(b.0)).cloned();
-        let local = matches!(
-            self.out.resolutions.get(&self.key(b.0)),
-            Some(Resolution::Local | Resolution::Param)
-        );
-        let Some(Ty::Optional(of)) = of.filter(|_| local) else {
-            return false;
-        };
-        let member = match &*of {
-            Ty::Kind(k) | Ty::Protocol(k) => {
-                crate::optional_judge::member_of_named(self.syms, k, name.text)
-            }
-            _ => return false,
-        };
-        matches!(&member, Ty::Optional(m) if m.is_actor_ref())
-            && self.named_optional_passed(want, &member, e)
+        self.named_optional_passed(want, &member, e)
     }
 }

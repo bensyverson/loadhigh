@@ -61,13 +61,13 @@ impl<'c, 'a> Scope<'c, 'a> {
         let killable = match ty {
             Ty::Kind(k) => self.killable.get(k).map(|site| (k.clone(), *site)),
             // A protocol reference can be killed when a kind conforming to
-            // it can.
+            // it can (any kind, for the root `Actor`).
             Ty::Protocol(p) => self
                 .program
                 .symbols
                 .kinds
                 .iter()
-                .filter(|(_, s)| s.conforms.contains(&p.as_str()))
+                .filter(|(_, s)| s.conforms_to(p))
                 .filter_map(|(k, _)| self.killable.get(*k))
                 .min()
                 .map(|site| (p.clone(), *site)),

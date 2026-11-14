@@ -103,6 +103,13 @@ impl<'a> Elab<'a, '_> {
         r: &Type,
         does: Use<'_>,
     ) -> Reported {
+        // A field or top-level `var` an `if let` around here named is that
+        // clause's D-UNWRAP-NOT-LOCAL, the one report (review rv67a F11).
+        if let Through::Field(t) = through
+            && self.field_unwrapped(crate::optional_judge::field_key(t))
+        {
+            return Reported::upstream(super::work::Upstream::Resolver);
+        }
         let of = self.decls.name(r).to_owned();
         let initial = match r {
             Type::Kind(_) => of
@@ -167,8 +174,11 @@ impl<'a> Elab<'a, '_> {
     #[inline(never)]
     pub(super) fn unchecked_passed(&mut self, e: &ldh_ir::ast::Expr, r: &Type) -> Reported {
         use ldh_ir::ast::{ExprKind as TK, Name};
-        // A name stands for itself, parentheses or none (`hurt((c))`).
-        let named = matches!(e.kind, TK::Name(_));
+        // A name or a field's path stands for itself, parentheses or none
+        // (`hurt((c))`, `hurt((b.mate))`), as the flow walk words it
+        // (review rv67a F9).
+        let named =
+            matches!(e.kind, TK::Name(_)) || matches!(e.kind, TK::Field { .. } if !chained(e));
         let at = if named {
             e.origin
         } else {
@@ -370,7 +380,9 @@ impl<'a> Elab<'a, '_> {
     /// Whether a value of type `t` (optional or not) outlives a wait: a
     /// kind no `kill` names, a protocol no conforming kind of which can be
     /// killed, or any value no `kill` reaches, as optional_waits.rs ▸
-    /// outlives_waits reads today's types.
+    /// outlives_waits reads today's types: the root `Actor`, which every
+    /// kind conforms to and none lists, only where nothing can be killed
+    /// (review rv67a F6).
     pub(super) fn outlives_waits(&self, t: &Type) -> bool {
         match t {
             Type::Optional(t) => self.outlives_waits(t),
@@ -382,7 +394,7 @@ impl<'a> Elab<'a, '_> {
                     .syms
                     .kinds
                     .iter()
-                    .any(|(k, s)| s.conforms.contains(&p.as_str()) && self.killable.contains(*k))
+                    .any(|(k, s)| s.conforms_to(&p) && self.killable.contains(*k))
             }
             _ => true,
         }

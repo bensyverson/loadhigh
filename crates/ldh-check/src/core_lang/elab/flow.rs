@@ -163,8 +163,13 @@ impl<'a> Elab<'a, '_> {
                 // A field's or top-level `var`'s `let` is D-UNWRAP-NOT-LOCAL
                 // (conditions.rs ▸ unwrap_clause); narrowing its `Res`,
                 // which names no one declaration, would turn every `var`
-                // read after it into this binder.
+                // read after it into this binder. Its uses in the clause's
+                // scope draw no second report (review rv67a F11).
                 if !matches!(res, Res::Local(_) | Res::Param(_)) {
+                    if matches!(res, Res::OwnerField | Res::ActorField | Res::Item(Def::Var)) {
+                        let named = self.token_origin(id.span);
+                        self.narrow_field(res, inner.clone(), named);
+                    }
                     return Err(self.elsewhere(origin, "an unwrap of a name that is no local"));
                 }
                 let b = self.narrow(res, id.text, inner.clone(), pattern.origin);
