@@ -44,7 +44,7 @@ Units are the kernel's ([sound.ldh](../crates/ldh-std/std/sound.ldh)). The sourc
 | Stripey | noise | level 15; kick 36/1/24, snare 46/2/0, hat 56/1/6 (rate/fade/length) |
 | Chocolate | noise | level 10; kick 32/4/0, snare 40/5/0, hat 48/3/0 |
 | Jizo | noise | level 8; kick 37/1/12, snare 50/3/0, hat 58/1/3 |
-| Ketchup | noise | level 15; kick 40/1/6, snare 52/1/6, hat 59/1/2 |
+| Ketchup | noise | level 15; kick 40/1/16, snare 52/1/16, hat 59/1/6 (lengthened from 6/6/2 after Ben listened, 2026-11-14) |
 
 What a cast entry needs, by family: pulse needs the envelope byte, length, wobble, octave and three slide bytes (the NR10 value, the steps and the ticks). Wave needs three levels, the stage ticks, length, wobble and octave. Noise needs a level and three bytes for each drum (rate, fade, length). Each fits in 11 bytes or fewer.
 
@@ -53,3 +53,7 @@ What a cast entry needs, by family: pulse needs the envelope byte, length, wobbl
 - Nobody has listened. Every value above comes from the proposal's words, and the proxies above checked it.
 - Only one phrase per family. A creature on harmony is heard only in the bands (Amelia in Band A, Zoey without her slide-in in Band B).
 - The kernel (`std.sequencer`) is unchanged, as the brief required. The wobble depth and the drum rates above are for its revision.
+
+## Ben's ear (2026-11-14)
+
+Ben listened to the whole audition: "all the different voices and sounds are great!" He questioned only Ketchup, whose hits were 23, 23 and 8 ms. Lengthened to 62, 62 and 23 ms with the same quick fade, he ruled "Ketchup is a little nicer. Let's roll with that". The cast above, with Ketchup's new lengths, is the cast. He also heard pops at notes' starts and ends. Part of that is the render: gbcli runs SameBoy with its high-pass filter off, so `scripts/wav_highpass.py` applies the hardware's filter afterward (`00-audition-hw.wav`). The rest is the ROM: the wave DAC is switched off and on before every bass note, a zero envelope switches a channel off at rests, and the wave's level steps are abrupt. The kernel's revision should keep the DACs on, fade by envelope, and reload wave RAM only when the shape changes.

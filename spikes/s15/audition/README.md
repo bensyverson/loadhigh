@@ -88,7 +88,7 @@ A fade is the envelope's pace, and a length is in 256ths of a second (0 lets the
 | Stripey | 15 | rate 36, fade 1, length 24 | rate 46, fade 2 | rate 56, fade 1, length 6 |
 | Chocolate | 10 | rate 32, fade 4 | rate 40, fade 5 | rate 48, fade 3 |
 | Jizo | 8 | rate 37, fade 1, length 12 | rate 50, fade 3 | rate 58, fade 1, length 3 |
-| Ketchup | 15 | rate 40, fade 1, length 6 | rate 52, fade 1, length 6 | rate 59, fade 1, length 2 |
+| Ketchup | 15 | rate 40, fade 1, length 16 | rate 52, fade 1, length 16 | rate 59, fade 1, length 6 |
 
 The wobble here is **four times the kernel's depth**: (WAVER - 4) << (wobble + 2)
 256ths of a semitone, at the kernel's rate. At the kernel's own depth, nothing could be heard (see the finding).
