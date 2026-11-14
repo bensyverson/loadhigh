@@ -3,6 +3,7 @@ mod debug_checks;
 mod dir_sums;
 mod exact_literals;
 mod fiftieth;
+mod games;
 mod kill366;
 mod long_runs;
 mod map_equality;

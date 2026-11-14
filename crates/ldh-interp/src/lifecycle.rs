@@ -87,7 +87,8 @@ impl<'a> Exec<'_, 'a> {
         at: &str,
     ) -> R<Option<ActorRef>> {
         let g = self.spawn_group(s, env, base, at)?;
-        let Some(slot) = self.world.groups[g].slots.iter().position(Option::is_none) else {
+        let free = self.world.groups[g].slots.iter().position(Option::is_none);
+        let Some(slot) = free.map_or_else(|| self.recycle(g, at), |s| Ok(Some(s)))? else {
             return Ok(None);
         };
         let def = &self.model.kinds[self.model.groups[g].kind];
@@ -158,6 +159,30 @@ impl<'a> Exec<'_, 'a> {
             .iter()
             .position(|g| g.pool_id == Some(p))
             .ok_or_else(|| Unsupported::new("a pool", at).into())
+    }
+
+    /// The slot a spawn into full group `g` takes: none for a pool that
+    /// does not recycle; for a `recycle` pool its oldest member's, the one
+    /// whose spawn ran earliest (reserved or killed this tick counting like
+    /// any other), which dies at the statement: its trails' `finally`
+    /// bodies run, its generation is bumped and a suspension it issued
+    /// ends, and the slot is free for the new member (04 ▸ 3, Revision 21).
+    fn recycle(&mut self, g: usize, at: &str) -> R<Option<usize>> {
+        if !self.model.groups[g].recycle {
+            return Ok(None);
+        }
+        let Some(&(_, slot)) = self.world.spawn_order.iter().find(|&&(x, _)| x == g) else {
+            return Ok(None);
+        };
+        let old = OwnerId::Actor { group: g, slot };
+        if self.owner == old {
+            return Err(
+                Unsupported::new("a recycling spawn that replaces its own spawner", at).into(),
+            );
+        }
+        abort_trails(self.model, self.world, old)?;
+        free_slot(self.world, g, slot);
+        Ok(Some(slot))
     }
 
     /// Marks an actor killed this tick; phase 5 frees it (04 ▸ 3).
@@ -349,6 +374,21 @@ fn abort_trails<'a>(model: &Model<'a>, world: &mut World<'a>, owner: OwnerId) ->
     Ok(())
 }
 
+/// Frees slot `s` of group `g`: its generation bumped, out of the walk's
+/// spawn order, and a suspension it issued ended (04 ▸ 5; rulings ▸
+/// Fourteenth round 4).
+fn free_slot(world: &mut World<'_>, g: usize, s: usize) {
+    world.groups[g].slots[s] = None;
+    world.groups[g].generations[s] = world.groups[g].generations[s].wrapping_add(1);
+    world.spawn_order.retain(|&x| x != (g, s));
+    if world
+        .suspension
+        .is_some_and(|x| x.issuer.0 == OwnerId::Actor { group: g, slot: s })
+    {
+        world.suspension = None;
+    }
+}
+
 /// Phase 5: kills apply first (slots freed, generations bumped, a dead
 /// issuer's suspension ended), then this tick's spawns go live, then a
 /// `goto` starts its scene (04 ▸ 3, 04 ▸ 5).
@@ -359,17 +399,7 @@ pub fn phase5<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
                 // A killed actor's trails are aborted as it is freed (open
                 // question 243).
                 abort_trails(model, world, OwnerId::Actor { group: g, slot: s })?;
-                world.groups[g].slots[s] = None;
-                world.groups[g].generations[s] = world.groups[g].generations[s].wrapping_add(1);
-                world.spawn_order.retain(|&x| x != (g, s));
-                // A slot's death ends its suspension (04 ▸ 5; rulings ▸
-                // Fourteenth round 4).
-                if world
-                    .suspension
-                    .is_some_and(|x| x.issuer.0 == OwnerId::Actor { group: g, slot: s })
-                {
-                    world.suspension = None;
-                }
+                free_slot(world, g, s);
             }
         }
     }

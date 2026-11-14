@@ -391,15 +391,14 @@ impl<'w, 'a> Exec<'w, 'a> {
     /// issues and its body runs, or the trail waits for the suspension in
     /// force to end (04 ▸ 5).
     fn try_issue(&mut self, frames: &mut Vec<Frame<'a>>, env: &Env) -> R<Flow<'a>> {
-        let Some(Frame::Issue { body }) = frames.last() else {
+        let Some(&Frame::Issue { body, only }) = frames.last() else {
             unreachable!("the top frame is a suspend")
         };
-        let body = *body;
         // control.rs ▸ suspend_stmt refuses one outside a trail, naming it.
         let label = self
             .label
             .ok_or_else(|| Unsupported::new("`suspend` outside a trail", ""))?;
-        if !self.world.issue((self.owner, label)) {
+        if !self.world.issue((self.owner, label), only) {
             // A callable's body never waits (04 ▸ 4): its `suspend others`
             // that must wait to issue is a debug check (question 350 (b)).
             if self.running == Running::Body {

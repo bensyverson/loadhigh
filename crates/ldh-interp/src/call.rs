@@ -127,7 +127,7 @@ impl<'a> Exec<'_, 'a> {
         match out? {
             Outcome::Returned(v) if decl.returns != Type::Unit => Ok(Called::Value(store_as(
                 v,
-                &Storage::of_type(&decl.returns, at)?,
+                &Storage::of_type(&decl.returns, self.model.typed, at)?,
                 at,
             )?)),
             Outcome::Returned(_) | Outcome::Done => Ok(Called::Value(Val::Unit)),

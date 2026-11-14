@@ -121,6 +121,10 @@ impl Buttons {
 pub struct Suspension {
     pub issuer: (OwnerId, TrailLabel),
     pub depth: u32,
+    /// What it freezes: every other trail (`suspend others`, None), or
+    /// the actors of the walk groups whose bits are set (`suspend K`, the
+    /// groups of the kinds named; open question 429).
+    pub only: Option<u64>,
 }
 
 /// The whole mutable state of a run.
@@ -233,18 +237,26 @@ impl<'a> World<'a> {
     /// Whether trail `label` of `owner` is frozen now: a `suspend others`
     /// is in force and this is not its issuer (04 ▸ 5).
     pub fn frozen(&self, owner: OwnerId, label: TrailLabel) -> bool {
-        self.suspension.is_some_and(|s| s.issuer != (owner, label))
+        self.suspension.is_some_and(|s| {
+            s.issuer != (owner, label)
+                && match (s.only, owner) {
+                    (None, _) => true,
+                    (Some(mask), OwnerId::Actor { group, .. }) => mask >> group & 1 == 1,
+                    (Some(_), OwnerId::Scene) => false,
+                }
+        })
     }
 
     /// Trail `me` reaches a `suspend others`: whether it issues now. It
     /// does when none is in force or its own is (nesting); otherwise the
     /// one in force came first and `me` waits for it to end (04 ▸ 5).
-    pub fn issue(&mut self, me: (OwnerId, TrailLabel)) -> bool {
+    pub fn issue(&mut self, me: (OwnerId, TrailLabel), only: Option<u64>) -> bool {
         match &mut self.suspension {
             None => {
                 self.suspension = Some(Suspension {
                     issuer: me,
                     depth: 1,
+                    only,
                 });
                 true
             }

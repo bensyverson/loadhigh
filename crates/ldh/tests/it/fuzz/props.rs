@@ -11,7 +11,10 @@ fn unsupported(what: &'static str) -> Result<(), RunError> {
 fn the_constructs_not_built_yet_are_named_one_by_one() {
     assert!(not_yet_built(&Unsupported::new(OPTIONAL_CHAIN, "")));
     assert!(not_yet_built(&Unsupported::new("an `await` (stage C)", "")));
-    assert!(not_yet_built(&Unsupported::new("a hitbox (part 2)", "")));
+    assert!(not_yet_built(&Unsupported::new(
+        "a scene setting (part 2)",
+        ""
+    )));
     assert!(!not_yet_built(&Unsupported::new(MISTYPED, "")));
     assert!(!not_yet_built(&Unsupported::new(
         "a malformed expression",
@@ -107,7 +110,7 @@ fn a_program_that_does_not_parse_is_not_judged() {
 
 #[test]
 fn a_construct_not_built_yet_stops_the_run_and_breaks_nothing() {
-    let src = RUNS.replace("var n", "actor K 8x8 hitbox 4x4 {}\nvar n");
+    let src = RUNS.replace("scene A {\n", "scene A {\n  hud top 1\n");
     let j = judge(&src);
     assert!(j.accepted && j.typed && !j.ran, "{j:?}");
     assert_eq!(j.failures, []);

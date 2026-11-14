@@ -225,6 +225,14 @@ impl<'a> Exec<'_, 'a> {
                 _ => Err(Unsupported::new(crate::value::MISTYPED, at).into()),
             };
         }
+        if let Type::Record(_) = b.ty {
+            return match self.value(b, env, base)? {
+                Val::Record(mut fields) if field.index() < fields.len() => {
+                    Ok(fields.swap_remove(field.index()))
+                }
+                _ => Err(Unsupported::new(crate::value::MISTYPED, at).into()),
+            };
+        }
         let name = self
             .actor_field_name(&b.ty, field)
             .ok_or_else(|| Unsupported::new("a field the interpreter cannot read yet", at))?;

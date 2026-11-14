@@ -113,7 +113,7 @@ impl<'a> Exec<'_, 'a> {
     /// Aborts each branch not done, its locals swapped in above `prefix`;
     /// weighed for the frames an abort of races nested in branches stacks
     /// (depth.rs).
-    fn abort_branches(
+    pub(crate) fn abort_branches(
         &mut self,
         branches: Vec<Branch<'a>>,
         prefix: usize,
@@ -154,11 +154,14 @@ impl<'a> Exec<'_, 'a> {
             all,
             started,
             prefix,
+            task,
             ..
         } = &mut f
         else {
             unreachable!("race_turn is given a race frame")
         };
+        // A task's body finds its names from its own frame's start only.
+        let base = if task.is_some() { *prefix } else { base };
         let mut end = None;
         for b in branches.iter_mut().filter(|b| !b.done) {
             env.slots.append(&mut b.locals);
@@ -205,11 +208,15 @@ impl<'a> Exec<'_, 'a> {
             branches,
             finally,
             prefix,
+            task,
             ..
         } = f
         else {
             unreachable!("still the race frame")
         };
+        if let Some(to) = task {
+            return self.task_ended(to, end, branches, prefix, env, base);
+        }
         // The losers are aborted; a suspension they hold ends here, unless
         // the trail stopped, whose suspension ends in phase 5 (04 ▸ 5). A
         // loser's `finally` or the race's own that stops the trail turns

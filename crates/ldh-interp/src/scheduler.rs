@@ -318,15 +318,16 @@ impl<'w, 'a> Exec<'w, 'a> {
             .truth(at)
     }
 
-    /// Whether two actors' boxes overlap: each its sprite size at its
-    /// position's floor, strictly (the S2 prototype's rule; hitboxes and
-    /// the rest of collision geometry are part 2's).
+    /// Whether two actors' hitboxes overlap, strictly: each box at its
+    /// offset from its position's floor (the S2 prototype's rule; the
+    /// ROM's boxes are whole pixels).
     fn overlap(&self, a: OwnerId, b: OwnerId) -> bool {
         let rect = |o: OwnerId| {
             let def = self.owner_def(o);
             let pos = def.field("pos").expect("every kind has pos");
+            let (dx, dy, w, h) = def.hitbox;
             match self.world.owner(o).map(|s| &s.fields[pos]) {
-                Some(Val::Vec2(x, y)) => (x.raw() >> 8, y.raw() >> 8, def.size.0, def.size.1),
+                Some(Val::Vec2(x, y)) => ((x.raw() >> 8) + dx, (y.raw() >> 8) + dy, w, h),
                 _ => (0, 0, 0, 0),
             }
         };

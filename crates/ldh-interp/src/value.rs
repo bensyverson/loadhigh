@@ -31,6 +31,8 @@ pub enum Val {
     /// An actor reference; None is `none`.
     Actor(Option<ActorRef>),
     Array(Vec<Val>),
+    /// A record, its fields in declaration order (03 ▸ Records).
+    Record(Vec<Val>),
     /// An `inout` parameter: the caller's place it aliases.
     Ref(Box<crate::place::PlaceRef>),
     /// A pool passed to a pool parameter (03 ▸ Pool parameters), by its
@@ -48,13 +50,19 @@ pub enum Storage {
     Vec2(Scalar),
     Actor,
     Array(Box<Storage>, usize),
+    /// A record, each field's storage in declaration order.
+    Record(ldh_ir::ast::RecordId, Vec<Storage>),
 }
 
 impl Storage {
     /// The storage of a declaration of typed AST type `ty` (part 12 ▸ The
     /// typed AST 7); `at` names it for the error when the type is one this
     /// interpreter cannot store yet.
-    pub fn of_type(ty: &ldh_ir::ast::Type, at: &str) -> Result<Storage, Unsupported> {
+    pub fn of_type(
+        ty: &ldh_ir::ast::Type,
+        program: &ldh_ir::ast::Program,
+        at: &str,
+    ) -> Result<Storage, Unsupported> {
         use ldh_ir::ast::Type as T;
         if let Some(s) = crate::forms::scalar(ty) {
             return Ok(Storage::Scalar(s));
@@ -64,7 +72,17 @@ impl Storage {
             T::Vel2 => Storage::Vec2(Scalar::Fx),
             T::Kind(_) | T::Protocol(_) => Storage::Actor,
             T::Optional(inner) if matches!(**inner, T::Kind(_) | T::Protocol(_)) => Storage::Actor,
-            T::Array(elem, n) => Storage::Array(Box::new(Storage::of_type(elem, at)?), *n as usize),
+            T::Array(elem, n) => {
+                Storage::Array(Box::new(Storage::of_type(elem, program, at)?), *n as usize)
+            }
+            T::Record(id) => {
+                let fields = program.records[id.index()]
+                    .fields
+                    .iter()
+                    .map(|f| Storage::of_type(&f.ty, program, at))
+                    .collect::<Result<_, _>>()?;
+                Storage::Record(*id, fields)
+            }
             // forms::scalar answers these first.
             T::Scalar(_) | T::Enum(_) | T::Dir | T::Index(..) | T::Row(..) => {
                 return Err(Unsupported::new(MISTYPED, at));
@@ -75,7 +93,6 @@ impl Storage {
             | T::TileProps
             | T::Asset(_)
             | T::Union(_)
-            | T::Record(_)
             | T::Optional(_)
             | T::Ring(..)
             | T::Pool(_)
@@ -99,6 +116,7 @@ impl Storage {
             Storage::Vec2(s) => Val::Vec2(Value::new(0, *s), Value::new(0, *s)),
             Storage::Actor => Val::Actor(None),
             Storage::Array(elem, n) => Val::Array(vec![elem.zero(); *n]),
+            Storage::Record(_, fields) => Val::Record(fields.iter().map(Storage::zero).collect()),
         }
     }
 
@@ -110,6 +128,9 @@ impl Storage {
             (Storage::Actor, Val::Actor(_)) => true,
             (Storage::Array(elem, n), Val::Array(items)) => {
                 items.len() == *n && items.iter().all(|i| elem.holds(i))
+            }
+            (Storage::Record(_, fields), Val::Record(vals)) => {
+                fields.len() == vals.len() && fields.iter().zip(vals).all(|(f, v)| f.holds(v))
             }
             _ => false,
         }
@@ -150,7 +171,7 @@ fn same_type(a: &Val, b: &Val) -> bool {
         (Val::Num(x), Val::Num(y)) => x.ty() == y.ty(),
         (Val::Vec2(x, _), Val::Vec2(y, _)) => x.ty() == y.ty(),
         (Val::Actor(_), Val::Actor(_)) => true,
-        (Val::Array(xs), Val::Array(ys)) => {
+        (Val::Array(xs), Val::Array(ys)) | (Val::Record(xs), Val::Record(ys)) => {
             xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| same_type(x, y))
         }
         _ => false,

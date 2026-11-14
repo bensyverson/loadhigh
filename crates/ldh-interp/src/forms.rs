@@ -203,6 +203,15 @@ impl<'a> Exec<'_, 'a> {
         }
     }
 
+    /// Each of `items`' values, in order.
+    fn values(&mut self, items: &'a [ast::Expr], env: &mut Env, base: usize) -> R<Vec<Val>> {
+        let mut out = Vec::with_capacity(items.len());
+        for i in items {
+            out.push(self.value(i, env, base)?);
+        }
+        Ok(out)
+    }
+
     /// The forms that do not nest an expression.
     fn leaf_form(&mut self, e: &'a ast::Expr, env: &mut Env, base: usize) -> R<Val> {
         let at = self.text(&e.origin);
@@ -239,12 +248,14 @@ impl<'a> Exec<'_, 'a> {
             // `spawn K(…)` as a value: the reference, or `none` when the
             // pool is full (04 ▸ 3).
             ExprKind::Spawn(s) => Ok(Val::Actor(self.spawn(s, env, base, at)?)),
-            ExprKind::Array(items) => {
-                let mut out = Vec::with_capacity(items.len());
-                for i in items {
-                    out.push(self.value(i, env, base)?);
-                }
-                Ok(Val::Array(out))
+            ExprKind::Array(items) => Ok(Val::Array(self.values(items, env, base)?)),
+            ExprKind::Record { fields, .. } => Ok(Val::Record(self.values(fields, env, base)?)),
+            ExprKind::Default(DefaultOf::Field(r, f)) => {
+                let d = self.model.typed.records[r.index()].fields[f.index()]
+                    .default
+                    .as_ref();
+                let d = self.need(d, at)?;
+                self.value(d, &mut Env::default(), 0)
             }
             ExprKind::OptField { .. } | ExprKind::Coalesce { .. } | ExprKind::ChainCall(_) => {
                 Err(Unsupported::new(crate::error::OPTIONAL_CHAIN, at).into())
@@ -259,11 +270,10 @@ impl<'a> Exec<'_, 'a> {
             | ExprKind::TileKind { .. }
             | ExprKind::OptAlive(_)
             | ExprKind::SceneMap(_)
-            | ExprKind::Record { .. }
             | ExprKind::Variant { .. }
             | ExprKind::ArrayRule { .. }
             | ExprKind::Is { .. }
-            | ExprKind::Default(DefaultOf::Field(..) | DefaultOf::Payload(..)) => {
+            | ExprKind::Default(DefaultOf::Payload(..)) => {
                 Err(Unsupported::new("an expression the interpreter does not run yet", at).into())
             }
             // `value` and `form` send these elsewhere.

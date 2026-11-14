@@ -23,6 +23,8 @@ pub enum Seg {
     X,
     Y,
     Index(i64),
+    /// A record's field, by its position.
+    Field(usize),
 }
 
 /// A resolved place.
@@ -41,6 +43,9 @@ fn step<'v>(v: &'v mut Val, seg: Seg, at: &str) -> R<&'v mut Val> {
                 .and_then(|i| items.get_mut(i))
                 .ok_or(DebugCheck::Bounds { index: i, len }.into())
         }
+        (Val::Record(fields), Seg::Field(i)) => fields
+            .get_mut(i)
+            .ok_or_else(|| Unsupported::new(crate::value::MISTYPED, at).into()),
         _ => Err(Unsupported::new("a step into a value that has none", at).into()),
     }
 }
@@ -106,8 +111,12 @@ impl<'a> Exec<'_, 'a> {
                     base_ty: Type::V2 | Type::Vel2,
                     field,
                 } => place.path.push(if field.0 == 0 { Seg::X } else { Seg::Y }),
+                S::Field {
+                    base_ty: Type::Record(_),
+                    field,
+                } => place.path.push(Seg::Field(field.index())),
                 S::Field { .. } => {
-                    return Err(Unsupported::new("a field of a record (not built yet)", at).into());
+                    return Err(Unsupported::new("a field of this type (not built yet)", at).into());
                 }
                 S::Index { index, .. } => {
                     let i = self.value(index, env, base)?.int(at)?;

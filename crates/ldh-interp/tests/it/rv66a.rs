@@ -212,27 +212,21 @@ fn rv66a_fixed_point_overflow_at_the_boundaries() {
 }
 
 /// rv66a M1: the items the interpreter does not run yet are refused from
-/// the typed AST's lists, not the CST, each naming its declaration.
+/// the typed AST's lists, not the CST, each naming its declaration. (Leaf
+/// qNbiK8 runs records, assets and programs holding `test` blocks, so
+/// their rows left this list; tests/it/games.rs runs them.)
 #[test]
 fn rv66a_m1_an_unbuilt_item_is_refused_naming_its_declaration() {
     for (decl, named) in [
-        ("record P { x: u8 = 0 }\n", "record P"),
         ("union U { a, b(x: u8) }\n", "union U"),
         (
             "table t: R (n) {\n  A: 1\n}\nrecord R { n: u8 }\n",
             "table t",
         ),
-        ("tiles forest (grass, tree)\n", "tiles forest"),
-        (
-            "palette fp (black, darkgray, lightgray, white)\n",
-            "palette fp",
-        ),
-        ("sfx blip\n", "sfx blip"),
         (
             "raster road scroll.x {\n  lines 0..16: 0\n}\n",
             "raster road",
         ),
-        ("test T \"t\" {\n  tick 1\n}\n", "test T"),
     ] {
         let src = scene(decl, "  yield");
         match outcome(&src, 1) {

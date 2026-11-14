@@ -101,6 +101,9 @@ impl<'a> Exec<'_, 'a> {
         base: usize,
     ) -> R<Flow<'a>> {
         let at = self.text(&st.origin);
+        if let Some(w) = self.awaited(value) {
+            return self.await_into(place, w, env, base, at);
+        }
         let p = self.typed_place(place, env, base)?;
         let v = self.value(value, env, base)?;
         self.write(&p, v, env, at)?;
@@ -111,6 +114,10 @@ impl<'a> Exec<'_, 'a> {
     /// of the local's type already (the typed AST fitted it there).
     #[inline(never)]
     fn let_stmt(&mut self, b: Binder, value: &'a Expr, env: &mut Env, base: usize) -> R<Flow<'a>> {
+        if let Some(w) = self.awaited(value) {
+            let end = crate::task::TaskEnd::Bind(Key::Local(b.slot));
+            return self.await_stmt(w, end, env, base, self.text(&value.origin));
+        }
         let v = self.value(value, env, base)?;
         env.push(Key::Local(b.slot), v);
         Ok(Flow::Next)
@@ -142,12 +149,11 @@ impl<'a> Exec<'_, 'a> {
         let at = self.text(&st.origin);
         let id = match c.callee {
             Callee::Fn(id) | Callee::Proc(id) => id,
+            Callee::Builtin(b) => return self.builtin_stmt(b, c, env, base, at),
             _ => {
-                return Err(Unsupported::new(
-                    "a call statement of a built-in or a ring (not run yet)",
-                    at,
-                )
-                .into());
+                return Err(
+                    Unsupported::new("a call statement of a ring (not run yet)", at).into(),
+                );
             }
         };
         self.deeper(crate::depth::CALL_WEIGHT, at)?;

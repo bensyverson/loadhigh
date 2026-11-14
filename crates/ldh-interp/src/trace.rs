@@ -3,35 +3,49 @@
 
 use std::collections::BTreeMap;
 
+use ldh_ir::ast;
 use ldh_ir::{ActorRecord, Camera, Poke, RawValue, TraceRecord};
 use ldh_tables::Value;
 
 use crate::error::RunError;
 use crate::memory::{OwnerId, World};
 use crate::model::{FieldDef, Model};
-use crate::value::Val;
+use crate::value::{Storage, Val};
 
 /// A stored value's traced leaves under `name`: a number as its raw value,
-/// a `v2` as `name.x` and `name.y`. An actor reference or an array has no
+/// a `v2` as `name.x` and `name.y`, a record's fields as `name.field`
+/// (the frozen traces' `body.hurt`). An actor reference or an array has no
 /// raw form in ldh-ir's `RawValue` and is left out (06 ▸ Trace format
 /// spells a reference `{"slot", "gen"}`, which `RawValue` cannot hold).
-fn flatten(name: &str, v: &Val, out: &mut BTreeMap<String, RawValue>) {
-    match v {
-        Val::Num(n) => {
+fn flatten(
+    typed: &ast::Program,
+    name: &str,
+    v: &Val,
+    s: &Storage,
+    out: &mut BTreeMap<String, RawValue>,
+) {
+    match (v, s) {
+        (Val::Num(n), _) => {
             out.insert(name.to_owned(), n.raw());
         }
-        Val::Vec2(x, y) => {
+        (Val::Vec2(x, y), _) => {
             out.insert(format!("{name}.x"), x.raw());
             out.insert(format!("{name}.y"), y.raw());
+        }
+        (Val::Record(vals), Storage::Record(id, storages)) => {
+            let decl = &typed.records[id.index()];
+            for ((f, v), s) in decl.fields.iter().zip(vals).zip(storages) {
+                flatten(typed, &format!("{name}.{}", f.name), v, s, out);
+            }
         }
         _ => {}
     }
 }
 
-fn fields(defs: &[FieldDef<'_>], vals: &[Val]) -> BTreeMap<String, RawValue> {
+fn fields(typed: &ast::Program, defs: &[FieldDef<'_>], vals: &[Val]) -> BTreeMap<String, RawValue> {
     let mut out = BTreeMap::new();
     for (d, v) in defs.iter().zip(vals) {
-        flatten(d.name, v, &mut out);
+        flatten(typed, d.name, v, &d.storage, &mut out);
     }
     out
 }
@@ -61,7 +75,7 @@ pub fn record(model: &Model<'_>, world: &World<'_>) -> TraceRecord {
             let a = world.groups[g].slots[s].as_ref().filter(|a| a.live)?;
             let def = &model.kinds[model.groups[g].kind];
             Some(ActorRecord {
-                fields: fields(&def.fields, &a.state.fields),
+                fields: fields(model.typed, &def.fields, &a.state.fields),
                 // The ROM's 8-bit counter.
                 generation: world.groups[g].generations[s] as u8,
                 kind: def.name.to_owned(),
@@ -107,9 +121,13 @@ pub fn record(model: &Model<'_>, world: &World<'_>) -> TraceRecord {
         pools,
         rng,
         scene: model.scenes[world.scene_index].name.to_owned(),
-        scene_fields: fields(&model.scenes[world.scene_index].fields, &world.scene.fields),
+        scene_fields: fields(
+            model.typed,
+            &model.scenes[world.scene_index].fields,
+            &world.scene.fields,
+        ),
         tick: world.ticks,
-        vars: fields(&model.vars, &world.vars),
+        vars: fields(model.typed, &model.vars, &world.vars),
         wrote: None,
     }
 }

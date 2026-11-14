@@ -1,6 +1,11 @@
-//! The leaf's first criterion: each order case in fixtures/traces is
+//! The leaf's first criterion: each case in fixtures/traces is
 //! reproduced byte for byte from its fixtures/programs source and its
-//! input.json, one case per test so progress shows case by case.
+//! input.json, one case per test so progress shows case by case. Pong's
+//! five cases reproduce (leaf qNbiK8); the platformer's three are red
+//! probes until the typed AST carries its map, tileprops and animations,
+//! and their `at` and `wrote` name statements by the S2 prototype's
+//! source lines (`@L`, `@K`), which no interpreter of fixtures/programs
+//! can give byte for byte (06 ▸ Trace format: neither is compared).
 
 use std::fs;
 
@@ -138,4 +143,47 @@ fn r19_sw() {
 #[test]
 fn r19_vec() {
     reproduce("r19-vec");
+}
+
+#[test]
+fn pong_idle() {
+    reproduce("pong-idle");
+}
+
+#[test]
+fn pong_mash() {
+    reproduce("pong-mash");
+}
+
+#[test]
+fn pong_rally() {
+    reproduce("pong-rally");
+}
+
+#[test]
+fn pong_score() {
+    reproduce("pong-score");
+}
+
+#[test]
+fn pong_track() {
+    reproduce("pong-track");
+}
+
+#[test]
+#[ignore = "red probe: the typed AST holds no map grid, legend spawns, tileprops or sprite animation frames (leaf qNbiK8)"]
+fn plat_exit() {
+    reproduce("plat-exit");
+}
+
+#[test]
+#[ignore = "red probe: the typed AST holds no map grid, legend spawns, tileprops or sprite animation frames (leaf qNbiK8)"]
+fn plat_mash() {
+    reproduce("plat-mash");
+}
+
+#[test]
+#[ignore = "red probe: the typed AST holds no map grid, legend spawns, tileprops or sprite animation frames (leaf qNbiK8)"]
+fn plat_run() {
+    reproduce("plat-run");
 }

@@ -75,6 +75,9 @@ pub struct OwnerDef<'a> {
     pub script: &'a [Stmt],
     /// An actor's sprite size in pixels, width then height.
     pub size: (i64, i64),
+    /// An actor's collision box in its sprite: its offset from the
+    /// sprite's top left, then its size, all in pixels.
+    pub hitbox: (i64, i64, i64, i64),
 }
 
 impl OwnerDef<'_> {
@@ -95,6 +98,8 @@ pub struct GroupDef<'a> {
     pub pool: Option<&'a str>,
     pub pool_id: Option<PoolId>,
     pub capacity: usize,
+    /// A `recycle` pool, whose spawn replaces its oldest member when full.
+    pub recycle: bool,
 }
 
 /// A named random stream (04 ▸ 6, `rand` streams) and its seed.
@@ -127,13 +132,14 @@ pub struct Model<'a> {
 fn field_storage(
     f: &FieldDecl,
     root: Option<RootField>,
+    typed: &ast::Program,
     owner: &str,
 ) -> Result<Storage, Unsupported> {
     match root {
         Some(RootField::Frame | RootField::Anim | RootField::Pal) => {
             Ok(Storage::Scalar(Scalar::U8))
         }
-        _ => Storage::of_type(&f.ty, owner),
+        _ => Storage::of_type(&f.ty, typed, owner),
     }
 }
 
@@ -148,19 +154,17 @@ pub fn origin_text<'a>(program: &'a CheckedProgram<'a>, o: &ast::Origin) -> &'a 
 }
 
 /// Stops at the first declaration, in source order, of a kind the
-/// interpreter does not run yet (records, tables, assets and the rest), as
+/// interpreter does not run yet (unions, tables, rasters), as
 /// the typed AST lists them. A std module's own declarations, numbered
 /// after the program's files, are not the program's, nor are the ones the
 /// language implies (the built-in records), which have no CST node.
 fn refuse_unbuilt(program: &CheckedProgram<'_>, typed: &ast::Program) -> Result<(), Unsupported> {
     let mut origins: Vec<&ast::Origin> = Vec::new();
     origins.extend(typed.unions.iter().map(|d| &d.origin));
-    origins.extend(typed.records.iter().map(|d| &d.origin));
     origins.extend(typed.tables.iter().map(|d| &d.origin));
-    origins.extend(typed.assets.iter().map(|d| &d.origin));
     origins.extend(typed.rasters.iter().map(|d| &d.origin));
-    origins.extend(typed.tests.iter().map(|d| &d.origin));
-    // The typed AST holds no `asm` item; a program that calls one has no
+    // An asset is a handle the statements that use it name; a `test` runs
+    // only under `ldh test`, never in a trace. The typed AST holds no `asm` item; a program that calls one has no
     // typed AST (lib.rs ▸ REFUSED), and one never called changes nothing
     // the interpreter runs. A `tileprops` or `tilepal` names a `tiles`,
     // which the assets list holds.
@@ -213,7 +217,7 @@ impl<'a> Model<'a> {
             m.global_vars[i] = Some(m.vars.len());
             m.vars.push(FieldDef {
                 name: g.name.as_str(),
-                storage: Storage::of_type(&g.ty, text(&g.origin))?,
+                storage: Storage::of_type(&g.ty, typed, text(&g.origin))?,
                 init: g.value.as_ref().map_or(Init::Zero, Init::Expr),
             });
         }
@@ -226,19 +230,11 @@ impl<'a> Model<'a> {
                 seed,
             });
         }
-        for p in &typed.pools {
-            if p.recycle {
-                return Err(Unsupported::new("a recycling pool", text(&p.origin)));
-            }
-        }
         for k in &typed.kinds {
-            let at = text(&k.origin);
-            if k.hitbox.is_some() {
-                return Err(Unsupported::new("a hitbox (part 2)", at));
-            }
             let fields = k.fields.iter().map(|f| (&f.decl, f.root));
-            let mut owner = owner(&k.name, fields, &k.handlers, &k.script.block)?;
+            let mut owner = owner(typed, &k.name, fields, &k.handlers, &k.script.block)?;
             owner.size = (i64::from(k.size.width), i64::from(k.size.height));
+            owner.hitbox = hitbox(owner.size, k.hitbox);
             m.kinds.push(owner);
         }
         for sc in &typed.scenes {
@@ -249,8 +245,13 @@ impl<'a> Model<'a> {
                 ));
             }
             let fields = sc.fields.iter().map(|f| (f, None));
-            m.scenes
-                .push(owner(&sc.name, fields, &sc.handlers, &sc.script.block)?);
+            m.scenes.push(owner(
+                typed,
+                &sc.name,
+                fields,
+                &sc.handlers,
+                &sc.script.block,
+            )?);
         }
         let mut kinds: Vec<usize> = (0..typed.kinds.len()).collect();
         kinds.sort_by_key(|&k| written(&typed.kinds[k].origin));
@@ -265,6 +266,7 @@ impl<'a> Model<'a> {
                         pool: Some(p.name.as_str()),
                         pool_id: Some(PoolId(i as u32)),
                         capacity: usize::from(p.capacity),
+                        recycle: p.recycle,
                     });
                 }
             }
@@ -273,6 +275,7 @@ impl<'a> Model<'a> {
                 pool: None,
                 pool_id: None,
                 capacity: 1,
+                recycle: false,
             });
         }
         let start = typed
@@ -296,6 +299,21 @@ impl<'a> Model<'a> {
     /// The `var` a typed global is, if one.
     pub fn var_of(&self, g: GlobalId) -> Option<usize> {
         self.global_vars.get(g.index()).copied().flatten()
+    }
+}
+
+/// A kind's collision box in a sprite of `size`: the declared one at its
+/// `at`, or with no `at` bottom-centered in the sprite (05 ▸ PG-2,
+/// recommended, the S2 prototype's rule: `hitbox 12x15` in 16x16 sits at
+/// (2, 1)); with no `hitbox`, the sprite's own box.
+fn hitbox((w, h): (i64, i64), declared: Option<ast::Hitbox>) -> (i64, i64, i64, i64) {
+    let Some(b) = declared else {
+        return (0, 0, w, h);
+    };
+    let (bw, bh) = (i64::from(b.size.width), i64::from(b.size.height));
+    match b.at {
+        Some((x, y)) => (i64::from(x), i64::from(y), bw, bh),
+        None => ((w - bw) / 2, h - bh, bw, bh),
     }
 }
 
@@ -323,6 +341,7 @@ fn trigger(t: &ast::Trigger) -> Trigger<'_> {
 /// field it does not declare; part 12 ▸ The typed AST 7), each with its
 /// default.
 fn owner<'a>(
+    typed: &ast::Program,
     name: &'a str,
     typed_fields: impl Iterator<Item = (&'a FieldDecl, Option<RootField>)>,
     handlers: &'a [ast::Handler],
@@ -341,7 +360,7 @@ fn owner<'a>(
             i,
             FieldDef {
                 name: f.name.as_str(),
-                storage: field_storage(f, root, name)?,
+                storage: field_storage(f, root, typed, name)?,
                 init: match (&f.default, root) {
                     (Some(d), _) => Init::Expr(d),
                     // Every actor starts visible (04 ▸ 3), the one root field
@@ -374,6 +393,7 @@ fn owner<'a>(
         handlers,
         script,
         size: (0, 0),
+        hitbox: (0, 0, 0, 0),
     })
 }
 

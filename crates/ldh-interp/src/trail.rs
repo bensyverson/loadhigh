@@ -122,6 +122,9 @@ pub enum Frame<'a> {
         finally: Option<Stmts<'a>>,
         started: bool,
         prefix: usize,
+        /// An `await`ed task's frame (task.rs): its one branch is the
+        /// task's body, found from `prefix`, and where its result goes.
+        task: Option<crate::task::TaskEnd>,
     },
     /// The end of a `suspend others` body: one level of the trail's
     /// suspension ends when this frame is left, by any path (04 ▸ 5).
@@ -130,6 +133,9 @@ pub enum Frame<'a> {
     /// once it issues.
     Issue {
         body: Stmts<'a>,
+        /// The walk groups a `suspend K` freezes, as a bit set; None for
+        /// `suspend others` (memory.rs ▸ Suspension).
+        only: Option<u64>,
     },
 }
 

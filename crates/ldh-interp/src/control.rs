@@ -21,15 +21,18 @@ impl<'a> Exec<'_, 'a> {
             StmtKind::Emit { event, args } => self.emit_stmt(*event, args, env, base),
             StmtKind::Race { branches, finally } => Ok(race_stmt(false, branches, finally, env)),
             StmtKind::Par { branches, finally } => Ok(race_stmt(true, branches, finally, env)),
-            StmtKind::Suspend { which, body } => suspend_stmt(which, body, self.label, at),
-            StmtKind::Match { .. }
-            | StmtKind::Await(_)
-            | StmtKind::Cut { .. }
+            StmtKind::Suspend { which, body } => {
+                let only = self.suspended_groups(which, at)?;
+                suspend_stmt(only, body, self.label, at)
+            }
+            // Sound is not in the trace's compared state (06 ▸ Trace format).
+            StmtKind::Play(_) | StmtKind::Music(_) => Ok(Flow::Next),
+            StmtKind::Text(t) => self.text_stmt(t, env, base),
+            StmtKind::Match { scrutinee, arms } => self.match_stmt(scrutinee, arms, env, base, at),
+            StmtKind::Await(w) => self.await_stmt(w, crate::task::TaskEnd::Drop, env, base, at),
+            StmtKind::Cut { .. }
             | StmtKind::AllowTear(_)
-            | StmtKind::Play(_)
-            | StmtKind::Music(_)
             | StmtKind::Anim(_)
-            | StmtKind::Text(_)
             | StmtKind::Test(_) => Err(not_yet(at)),
             // `stmt` and `other_stmt` send these elsewhere.
             StmtKind::Let { .. }
@@ -164,7 +167,7 @@ impl<'a> Exec<'_, 'a> {
 /// A `suspend` statement; `label` is the trail it would issue as, None
 /// outside a trail (a phase-5 abort's `finally`, a default).
 fn suspend_stmt<'a>(
-    which: &Suspended,
+    only: Option<u64>,
     body: Stmts<'a>,
     label: Option<TrailLabel>,
     at: &str,
@@ -172,12 +175,28 @@ fn suspend_stmt<'a>(
     if label.is_none() {
         return Err(Unsupported::new("`suspend` outside a trail", at).into());
     }
-    match which {
-        // It issues, or waits to, on the run loop's next step.
-        Suspended::Others => Ok(Flow::Push(Frame::Issue { body })),
-        Suspended::Kinds(_) => {
-            Err(Unsupported::new("`suspend` of named kinds (stage C)", at).into())
+    // It issues, or waits to, on the run loop's next step.
+    Ok(Flow::Push(Frame::Issue { body, only }))
+}
+
+impl Exec<'_, '_> {
+    /// What a `suspend` freezes: None for `suspend others`; for `suspend
+    /// K, …` the bit set of the walk groups (single and pooled) of the
+    /// kinds named (open question 429).
+    fn suspended_groups(&self, which: &Suspended, at: &str) -> R<Option<u64>> {
+        let Suspended::Kinds(kinds) = which else {
+            return Ok(None);
+        };
+        let mut mask = 0u64;
+        for (i, g) in self.model.groups.iter().enumerate() {
+            if kinds.iter().any(|k| k.index() == g.kind) {
+                if i >= 64 {
+                    return Err(Unsupported::new("`suspend K` past 64 walk groups", at).into());
+                }
+                mask |= 1 << i;
+            }
         }
+        Ok(Some(mask))
     }
 }
 
@@ -205,5 +224,6 @@ fn race_stmt<'a>(
         finally: finally.as_deref(),
         started: false,
         prefix,
+        task: None,
     })
 }
