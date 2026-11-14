@@ -112,7 +112,28 @@ impl<'a> Exec<'_, 'a> {
             },
             Name::Single(k) => Ok(Val::Actor(Some(self.single(k.index())?))),
             Name::Pool(p) => self.pool_group(p, at).map(Val::Pool),
-            _ => Err(Unsupported::new("a name the interpreter cannot read yet", at).into()),
+            Name::SceneField(..)
+            | Name::Register(_)
+            | Name::Table(_)
+            | Name::Asset(_)
+            | Name::Part { .. }
+            | Name::Pending(_)
+            | Name::Protocol(_)
+            | Name::Builtin(
+                BuiltinValue::Loading
+                | BuiltinValue::Camera
+                | BuiltinValue::Map
+                | BuiltinValue::Tear
+                | BuiltinValue::Lag
+                | BuiltinValue::It
+                | BuiltinValue::Line
+                | BuiltinValue::OamMaxPerLine
+                | BuiltinValue::BgPal,
+            ) => Err(Unsupported::new("a name the interpreter cannot read yet", at).into()),
+            // `name_place` answers these before this match.
+            Name::Local(_) | Name::Param(_) | Name::OwnerField(_) => {
+                Err(Unsupported::new(crate::value::MISTYPED, at).into())
+            }
         }
     }
 
@@ -160,7 +181,30 @@ impl<'a> Exec<'_, 'a> {
                     .name
                     .as_str(),
             ),
-            _ => None,
+            // Not an actor: a base the interpreter reads no field of yet.
+            Type::Unit
+            | Type::Scalar(_)
+            | Type::V2
+            | Type::Vel2
+            | Type::Text
+            | Type::Dir
+            | Type::Choice
+            | Type::TileProps
+            | Type::Asset(_)
+            | Type::Enum(_)
+            | Type::Union(_)
+            | Type::Record(_)
+            | Type::Optional(_)
+            | Type::Array(..)
+            | Type::Ring(..)
+            | Type::Pool(_)
+            | Type::ProtocolPool(_)
+            | Type::Tile(_)
+            | Type::Map(_)
+            | Type::Index(..)
+            | Type::Row(..)
+            | Type::Frame(_)
+            | Type::Anim(_) => None,
         }
     }
 

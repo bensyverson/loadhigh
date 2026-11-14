@@ -85,7 +85,7 @@ pub const NOT_YET_BUILT: &[&str] = &[
     "a type the interpreter cannot store yet",
     "a name the interpreter cannot read yet",
     "a field the interpreter cannot read yet",
-    "a `for` over this",
+    "a `for` over a protocol or a table (not built yet)",
     "a `for` pattern other than a name",
 ];
 

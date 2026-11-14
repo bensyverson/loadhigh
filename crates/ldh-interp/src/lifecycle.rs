@@ -13,6 +13,9 @@ use crate::model::{Init, Model, OwnerDef, Trigger, plain_init};
 use crate::trail::{Env, ForOver, Frame, Key, Stmts, Trail};
 use crate::value::{ActorRef, Val, store_as};
 
+/// What a `for` over a protocol or a table stops as.
+const NOT_BUILT_FOR_OVER: &str = "a `for` over a protocol or a table (not built yet)";
+
 impl<'a> Exec<'_, 'a> {
     /// Sets the fields of `owner`, whose state starts with none, each to
     /// its default, else its zero, in declaration order. A default runs
@@ -216,7 +219,7 @@ impl<'a> Exec<'_, 'a> {
             } => {
                 // A declared pool, or the pool a pool parameter was passed.
                 let Val::Pool(g) = self.value(pool, env, base)? else {
-                    return Err(Unsupported::new("a `for` over this", at).into());
+                    return Err(Unsupported::new(crate::value::MISTYPED, at).into());
                 };
                 let w = &self.world;
                 let items = (0..w.groups[g].slots.len())
@@ -231,13 +234,13 @@ impl<'a> Exec<'_, 'a> {
                 source,
             } => match self.value(source, env, base)? {
                 Val::Array(items) => (item, items, ForOver::Array),
-                _ => return Err(Unsupported::new("a `for` over this", at).into()),
+                _ => return Err(Unsupported::new(crate::value::MISTYPED, at).into()),
             },
             ForSource::Pool { index: Some(_), .. } | ForSource::Elements { index: Some(_), .. } => {
                 return Err(Unsupported::new("a `for` pattern other than a name", at).into());
             }
             ForSource::Protocol { .. } | ForSource::Table { .. } => {
-                return Err(Unsupported::new("a `for` over this", at).into());
+                return Err(Unsupported::new(NOT_BUILT_FOR_OVER, at).into());
             }
         };
         Ok(Flow::Push(Frame::For {

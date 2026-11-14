@@ -22,7 +22,29 @@ impl<'a> Exec<'_, 'a> {
             StmtKind::Race { branches, finally } => Ok(race_stmt(false, branches, finally, env)),
             StmtKind::Par { branches, finally } => Ok(race_stmt(true, branches, finally, env)),
             StmtKind::Suspend { which, body } => suspend_stmt(which, body, self.label, at),
-            _ => Err(not_yet(at)),
+            StmtKind::Match { .. }
+            | StmtKind::Await(_)
+            | StmtKind::Cut { .. }
+            | StmtKind::AllowTear(_)
+            | StmtKind::Play(_)
+            | StmtKind::Music(_)
+            | StmtKind::Anim(_)
+            | StmtKind::Text(_)
+            | StmtKind::Test(_) => Err(not_yet(at)),
+            // `stmt` and `other_stmt` send these elsewhere.
+            StmtKind::Let { .. }
+            | StmtKind::Destructure { .. }
+            | StmtKind::Assign { .. }
+            | StmtKind::Call(_)
+            | StmtKind::If { .. }
+            | StmtKind::Guard { .. }
+            | StmtKind::While { .. }
+            | StmtKind::Repeat { .. }
+            | StmtKind::For { .. }
+            | StmtKind::Break
+            | StmtKind::Continue
+            | StmtKind::Return(_)
+            | StmtKind::Spawn { .. } => Err(Unsupported::new(crate::value::MISTYPED, at).into()),
         }
     }
 

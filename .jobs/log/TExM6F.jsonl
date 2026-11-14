@@ -3374,3 +3374,7 @@
 {"v":1,"rep":"TExM6F","seq":3374,"ts":1794619491018,"actor":"opt67","type":"released","task":"a4KK5Z","data":{"was_claimed_by":"opt67","was_expires_at":1794635962}}
 {"v":1,"rep":"TExM6F","seq":3375,"ts":1794619491042,"actor":"opt67","type":"released","task":"rCHcW0","data":{"was_claimed_by":"opt67","was_expires_at":1794635962}}
 {"v":1,"rep":"TExM6F","seq":3376,"ts":1794619569382,"actor":"fuzz67","type":"released","task":"NbYktY","data":{"was_claimed_by":"fuzz67","was_expires_at":1794632746}}
+{"v":1,"rep":"TExM6F","seq":3377,"ts":1794619667056,"actor":"integrator","type":"criterion_state","task":"NbYktY","data":{"label":"rv67c F6's probe passes un-ignored; each typed-AST rule has a planted failure","state":"passed","prior":"pending","short_id":"vvy"}}
+{"v":1,"rep":"TExM6F","seq":3378,"ts":1794619667068,"actor":"integrator","type":"done","task":"NbYktY","data":{"note":"Done (agent fuzz67): keys by catalog template with names abstracted by kind; KNOWN in known.tsv (146 rows); 15 typed-AST rules each with a planted failure; fits and casts exact; shadow-mode fuzz tests pass. Long run passes. Leaf kiPEIG filed.","cascade":false,"criteria_bulk_state":"passed","was_status":"available"}}
+{"v":1,"rep":"TExM6F","seq":3379,"ts":1794619683426,"actor":"stop67","type":"claimed","task":"kiPEIG","data":{"duration":"3h","expires_at":1794630483}}
+{"v":1,"rep":"TExM6F","seq":3380,"ts":1794619903478,"actor":"stop67","type":"released","task":"kiPEIG","data":{"was_claimed_by":"stop67","was_expires_at":1794630483}}

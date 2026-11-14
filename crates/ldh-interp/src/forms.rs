@@ -248,7 +248,34 @@ impl<'a> Exec<'_, 'a> {
                 Err(Unsupported::new(crate::error::OPTIONAL_CHAIN, at).into())
             }
             ExprKind::Await(_) => Err(Unsupported::new("an `await` (stage C)", at).into()),
-            _ => Err(Unsupported::new("an expression the interpreter does not run yet", at).into()),
+            ExprKind::Text(_)
+            | ExprKind::Template(_)
+            | ExprKind::Row(..)
+            | ExprKind::Frame { .. }
+            | ExprKind::Frames(_)
+            | ExprKind::Anim { .. }
+            | ExprKind::TileKind { .. }
+            | ExprKind::OptAlive(_)
+            | ExprKind::SceneMap(_)
+            | ExprKind::Record { .. }
+            | ExprKind::Variant { .. }
+            | ExprKind::ArrayRule { .. }
+            | ExprKind::Is { .. }
+            | ExprKind::Default(DefaultOf::Field(..) | DefaultOf::Payload(..)) => {
+                Err(Unsupported::new("an expression the interpreter does not run yet", at).into())
+            }
+            // `value` and `form` send these elsewhere.
+            ExprKind::Const(_)
+            | ExprKind::Name(_)
+            | ExprKind::Field { .. }
+            | ExprKind::Alive(_)
+            | ExprKind::Index { .. }
+            | ExprKind::Unary { .. }
+            | ExprKind::Binary { .. }
+            | ExprKind::Convert { .. }
+            | ExprKind::If { .. }
+            | ExprKind::Call(_)
+            | ExprKind::Vector { .. } => Err(Unsupported::new(MISTYPED, at).into()),
         }
     }
 }

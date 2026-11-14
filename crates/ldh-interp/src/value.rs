@@ -65,7 +65,26 @@ impl Storage {
             T::Kind(_) | T::Protocol(_) => Storage::Actor,
             T::Optional(inner) if matches!(**inner, T::Kind(_) | T::Protocol(_)) => Storage::Actor,
             T::Array(elem, n) => Storage::Array(Box::new(Storage::of_type(elem, at)?), *n as usize),
-            _ => {
+            T::Unit
+            | T::Scalar(_)
+            | T::Text
+            | T::Dir
+            | T::Choice
+            | T::TileProps
+            | T::Asset(_)
+            | T::Enum(_)
+            | T::Union(_)
+            | T::Record(_)
+            | T::Optional(_)
+            | T::Ring(..)
+            | T::Pool(_)
+            | T::ProtocolPool(_)
+            | T::Tile(_)
+            | T::Map(_)
+            | T::Index(..)
+            | T::Row(..)
+            | T::Frame(_)
+            | T::Anim(_) => {
                 return Err(Unsupported::new(
                     "a type the interpreter cannot store yet",
                     at,
