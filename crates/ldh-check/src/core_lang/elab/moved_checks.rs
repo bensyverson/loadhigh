@@ -13,6 +13,25 @@ use super::Elab;
 /// where nested ones share all three, as a descent from the root found.
 pub(crate) type CstIndex<'a> = std::collections::HashMap<(usize, usize, u16), Node<'a>>;
 
+/// `parse`'s index, in one walk of its tree. An empty node (a damaged
+/// form's missing part) is left out, with what it holds, all empty too:
+/// [`Node::range`] gives each (0, 0), so it would answer a lookup at 0..0
+/// with a node that has no text.
+fn cst_index(parse: &ldh_syntax::Parse) -> CstIndex<'_> {
+    let mut index = CstIndex::new();
+    let mut stack = vec![Node::new(parse.root(), parse.source())];
+    while let Some(node) = stack.pop() {
+        if node.node.first_token().is_none() {
+            continue;
+        }
+        let (s, e) = node.range();
+        index.entry((s, e, node.kind() as u16)).or_insert(node);
+        let children: Vec<Node<'_>> = node.children().collect();
+        stack.extend(children.into_iter().rev());
+    }
+    index
+}
+
 impl<'a> Elab<'a, '_> {
     /// The CST node `origin` links. None for a hidden node.
     pub(super) fn cst_node(&self, origin: Origin) -> Option<Node<'a>> {
@@ -39,17 +58,7 @@ impl<'a> Elab<'a, '_> {
         if cache.len() <= file {
             cache.resize_with(file + 1, || None);
         }
-        let index = cache[file].get_or_insert_with(|| {
-            let mut index = CstIndex::new();
-            let mut stack = vec![Node::new(parse.root(), parse.source())];
-            while let Some(node) = stack.pop() {
-                let (s, e) = node.range();
-                index.entry((s, e, node.kind() as u16)).or_insert(node);
-                let children: Vec<Node<'a>> = node.children().collect();
-                stack.extend(children.into_iter().rev());
-            }
-            index
-        });
+        let index = cache[file].get_or_insert_with(|| cst_index(parse));
         index.get(&(start, end, kind)).copied()
     }
 
@@ -88,5 +97,24 @@ impl<'a> Elab<'a, '_> {
                 && start <= d.primary.start
                 && d.primary.end <= end
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// An empty node (a damaged trailing `let`'s pattern) has no span, and
+    /// `Node::range` gives it (0, 0): it must not answer a lookup at 0..0,
+    /// which a descent from the root never reached.
+    #[test]
+    fn an_empty_node_is_not_indexed() {
+        let parse = ldh_syntax::check("t.ldh", "proc p() {\n  let");
+        let index = super::cst_index(&parse);
+        let empty: Vec<_> = index
+            .values()
+            .filter(|n| n.node.first_token().is_none())
+            .map(|n| n.kind())
+            .collect();
+        assert!(empty.is_empty(), "{empty:?}");
+        assert!(!index.is_empty());
     }
 }

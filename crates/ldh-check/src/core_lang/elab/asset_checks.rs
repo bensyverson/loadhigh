@@ -155,11 +155,15 @@ pub(super) fn map_faults(node: Node<'_>, name: &str) -> Vec<MapFault> {
     out
 }
 
-/// Whether a map's text holds no cell (09 ▸ Map gives such a map no
-/// meaning).
+/// Whether a map's text holds no cell once its `{c*n}` runs expand (09 ▸
+/// Map gives such a map no meaning): every row blank or zero runs alone
+/// (`{.*0}`). A map with a cell and a blank row is rows of two widths,
+/// which asset_maps.rs reads; a malformed run is its too.
 pub(super) fn no_cells(raw: &str) -> bool {
-    let lines = super::asset_maps::grid_lines(raw);
-    lines.first().is_none_or(|l| l.is_empty())
+    use super::asset_maps::{expand, grid_lines};
+    grid_lines(raw)
+        .into_iter()
+        .all(|l| expand(l).is_some_and(|cells| cells.is_empty()))
 }
 
 /// Whether legend entry `e` spawns with no tile kind before its `spawn`
@@ -218,21 +222,26 @@ impl Elab<'_, '_> {
             let ch = at.text(node.source);
             let rest = node.source[colon.end()..e.range().1].trim();
             let kind = self.remedy_kind(&entries, name);
-            let entry = format!("{ch}: {kind} {rest}");
-            diags.push(catalog(
+            let entry = kind.map_or_else(String::new, |k| format!("{ch}: {k} {rest}"));
+            let d = catalog(
                 parse,
                 Code::LegendNoTile,
                 at,
                 &[("ch", ch), ("map", name), ("entry", &entry)],
-            ));
+            );
+            // With no kind to name, the entry is withheld (08's row).
+            diags.push(match kind {
+                Some(_) => d,
+                None => d.with_remedy("name the tile under it: write a tile kind before spawn"),
+            });
         }
         self.label = format!("map {name}");
         self.report_moved(diags);
     }
 
     /// The tile kind D-LEGEND-NO-TILE's remedy offers: the first the
-    /// legend names, else the map's tileset's first, else a placeholder.
-    fn remedy_kind(&self, entries: &[Node<'_>], map: &str) -> String {
+    /// legend names, else the map's tileset's first, else none.
+    fn remedy_kind<'n>(&'n self, entries: &[Node<'n>], map: &str) -> Option<&'n str> {
         let named = entries.iter().find_map(|e| {
             let w = e.words().next()?;
             (!matches!(w.text, "spawn" | "point")).then_some(w.text)
@@ -241,7 +250,7 @@ impl Elab<'_, '_> {
             let set = self.decls.map_sets.get(map)?;
             self.decls.members.get(set)?.first().copied()
         };
-        named.or_else(set).unwrap_or("KIND").to_owned()
+        named.or_else(set)
     }
 
     fn anim_refusals(&mut self, parse: &Parse, node: Node<'_>, name: &str) {
