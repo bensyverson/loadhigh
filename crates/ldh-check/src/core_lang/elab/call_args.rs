@@ -88,6 +88,7 @@ impl<'a> Elab<'a, '_> {
             }
             Arg::Ref(place) if p.inout => {
                 if let Some(why) = self.lent_through_chain(place, callee, written) {
+                    self.pooled_single_lent(place);
                     return Err(why);
                 }
                 if self.frame.literal.probing {

@@ -226,6 +226,7 @@ mod rv75a_fixes;
 mod rv75a_probes;
 mod rv76_fixes;
 mod rv76_probes;
+mod rv77a_fixes;
 mod rv77a_probes;
 mod rv77b_fixes;
 mod rv77b_probes;

@@ -75,6 +75,8 @@ impl<'a> Elab<'a, '_> {
         let e = self.typed(v)?;
         match e.kind {
             ldh_ir::ast::ExprKind::Call(call) => Ok(call),
+            // An argument refused (calls.rs ▸ declared_call).
+            ldh_ir::ast::ExprKind::Error => Err(Reported::issued()),
             _ => Err(self.defect(c.origin, "an awaited call that is no call".to_owned())),
         }
     }

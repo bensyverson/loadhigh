@@ -402,9 +402,11 @@ impl<'a> Elab<'a, '_> {
             t => self.decls.ty(t),
         };
         match (self.bound_args(c, name, &params), ret) {
-            // `tile_at(3, 1, 2)`: no map, so no tile kind; the argument's
-            // refusal is the one error.
-            (Err(why), _) => Val::unknown(c.origin, why),
+            // A refused argument leaves the declared result (calls.rs ▸
+            // declared_call); `tile_at(3, 1, 2)`: no map, so no tile kind,
+            // and the argument's refusal is the one error.
+            (Err(why), Some(ret)) => Val::Typed(self.error_expr_of(c.origin, ret, why)),
+            (Err(why), None) => Val::unknown(c.origin, why),
             (Ok(_), None) => {
                 let why = self.defect(
                     c.origin,

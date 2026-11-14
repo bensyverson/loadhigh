@@ -219,6 +219,8 @@ impl<'a> Elab<'a, '_> {
                 otherwise: None,
             },
             ldh_ir::ast::ExprKind::Await(w) => SK::Await(*w),
+            // A call whose argument was refused (calls.rs ▸ declared_call).
+            ldh_ir::ast::ExprKind::Error => return Err(Reported::issued()),
             _ => return Ok(Vec::new()),
         };
         Ok(vec![IrStmt {
@@ -272,10 +274,14 @@ impl<'a> Elab<'a, '_> {
     ) -> Result<Box<SK>, Reported> {
         let it = iterable.ok_or_else(parser)?;
         let pattern = pattern.ok_or_else(parser)?;
-        self.pattern_rules(pattern.origin, None, PatternAt::Binding, "for");
-        let source = self
-            .for_source(at, pattern, it)
-            .inspect_err(|_| self.poison_binders(pattern));
+        // The pattern rules run where the element's type is known, before
+        // binding (for_source); a refused iterable leaves them Unknown.
+        let mut ruled = false;
+        let source = self.for_source(at, pattern, it, &mut ruled);
+        if !ruled {
+            self.for_pattern_rules(pattern, None, None);
+        }
+        let source = source.inspect_err(|_| self.poison_binders(pattern));
         let body = self.block(body);
         Ok(Box::new(SK::For {
             source: source?,
@@ -283,18 +289,22 @@ impl<'a> Elab<'a, '_> {
         }))
     }
 
-    /// The `for` form `it`'s type chooses, its binders bound.
+    /// The `for` form `it`'s type chooses, its binders bound, the pattern
+    /// rules run against its element first (`ruled` then true).
     fn for_source(
         &mut self,
         at: Origin,
         p: &Pattern<'a>,
         it: &Expr<'a>,
+        ruled: &mut bool,
     ) -> Result<ForSource, Reported> {
         if let ExprKind::Binary(op @ (BinOp::Range | BinOp::RangeIncl), lo, hi) = &it.kind {
             let Some((from, to)) = self.range(it.origin, *op, lo, hi) else {
                 return Err(Reported::issued());
             };
             let ty = Self::range_binder_type(*op, &from, &to);
+            *ruled = true;
+            self.for_pattern_rules(p, None, Some(&ty));
             let binder = self.bind_one(p, ty, Mutability::Let)?;
             return Ok(ForSource::Range {
                 binder,
@@ -306,6 +316,8 @@ impl<'a> Elab<'a, '_> {
         if let Some(protocol) = self.protocol_named(it) {
             let protocol = protocol?;
             self.record_protocol_loop(it.origin, protocol);
+            *ruled = true;
+            self.for_pattern_rules(p, None, Some(&Type::Protocol(protocol)));
             let item = self.bind_one(p, Type::Protocol(protocol), Mutability::Let)?;
             return Ok(ForSource::Protocol { item, protocol });
         }
@@ -313,7 +325,7 @@ impl<'a> Elab<'a, '_> {
             && let Some(&res @ Res::Item(Def::Table)) = self.names.by_origin.get(&it.origin)
         {
             self.resolved(it.origin, res);
-            return self.table_source(p, n, it.origin);
+            return self.table_source(p, n, it.origin, ruled);
         }
         let v = self.synth(it);
         let source = self.typed(v)?;
@@ -328,6 +340,8 @@ impl<'a> Elab<'a, '_> {
         match source.ty.clone() {
             pool if super::pool_params::pool_member(&pool).is_some() => {
                 let member = super::pool_params::pool_member(&pool).unwrap_or(pool);
+                *ruled = true;
+                self.for_pattern_rules(p, Some(&Type::U8), Some(&member));
                 let (index, item) = match &p.kind {
                     PatternKind::Tuple(subs) if subs.len() == 2 => {
                         let i = self.bind_one(&subs[0], Type::U8, Mutability::Let)?;
@@ -342,12 +356,18 @@ impl<'a> Elab<'a, '_> {
                 })
             }
             Type::Array(elem, n) | Type::Ring(elem, n) => {
+                let ix = match &p.kind {
+                    PatternKind::Tuple(subs) if subs.len() == 2 => Some(self.pair_index(it, n)),
+                    _ => None,
+                };
+                *ruled = true;
+                self.for_pattern_rules(p, ix.as_ref(), Some(&elem));
                 if let Some(kept) = self.pool_binder(p, &elem) {
                     return Err(kept);
                 }
                 let (index, item) = match &p.kind {
                     PatternKind::Tuple(subs) if subs.len() == 2 => {
-                        let ix = self.pair_index(it, n);
+                        let ix = ix.unwrap_or_else(|| self.pair_index(it, n));
                         let i = self.bind_one(&subs[0], ix, Mutability::Let)?;
                         (Some(i), self.bind_one(&subs[1], *elem, Mutability::Let)?)
                     }
@@ -388,6 +408,7 @@ impl<'a> Elab<'a, '_> {
         p: &Pattern<'a>,
         n: &str,
         at: Origin,
+        ruled: &mut bool,
     ) -> Result<ForSource, Reported> {
         let Some(t) = self.decls.tables.id(n).map(ldh_ir::ast::TableId) else {
             return Err(self.defect(at, format!("no table {n}")));
@@ -396,6 +417,8 @@ impl<'a> Elab<'a, '_> {
             return Err(self.defect(at, format!("no row type for {n}")));
         };
         let rec = Type::Record(rec);
+        *ruled = true;
+        self.for_pattern_rules(p, Some(&row), Some(&rec));
         let (row, item) = match &p.kind {
             PatternKind::Tuple(subs) if subs.len() == 2 => {
                 let k = self.bind_one(&subs[0], row, Mutability::Let)?;

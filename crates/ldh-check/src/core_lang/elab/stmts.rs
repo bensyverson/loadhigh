@@ -274,6 +274,11 @@ impl<'a> Elab<'a, '_> {
             },
             (_, None) => Err(self.defect(at, "a local with no value".to_owned())),
         };
+        // A written type is the binding's whatever its value.
+        let matched = written
+            .clone()
+            .or_else(|| value.as_ref().ok().map(|v| v.ty.clone()));
+        self.let_pattern_rules(pattern, matched.as_ref());
         let value =
             value.inspect_err(|_| self.refused_binders(pattern, written.clone(), mutability))?;
         if let Some(why) = self.pool_local(pattern, name, &value.ty) {
@@ -321,10 +326,14 @@ impl<'a> Elab<'a, '_> {
                 PatternKind::Name(id) => self.untyped_local(v, id.text),
                 _ => self.untyped_value(v, "_"),
             };
+            self.let_pattern_rules(p, value.as_ref().ok().map(|e| &e.ty));
             match value {
                 Ok(e) => typed.push(e),
                 Err(why) => failed = Some(why),
             }
+        }
+        for p in binders.iter().skip(values.len()) {
+            self.let_pattern_rules(p, None);
         }
         if let Some(why) = failed {
             for p in binders {
@@ -478,6 +487,8 @@ impl<'a> Elab<'a, '_> {
         let e = self.typed(v)?;
         match e.kind {
             ldh_ir::ast::ExprKind::Call(call) => Ok(SK::Call(call)),
+            // A call whose argument was refused (calls.rs ▸ declared_call).
+            ldh_ir::ast::ExprKind::Error => Err(Reported::issued()),
             _ => Err(self.defect(c.origin, "a call statement that is no call".to_owned())),
         }
     }

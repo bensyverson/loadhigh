@@ -72,6 +72,17 @@ pub(crate) fn refused(ty: &str, value: &str) -> String {
     p.diags[0].clone()
 }
 
+/// The probe's one diagnostic, asserting its value is an Error node of
+/// type `ty`: a call or construction whose argument was refused keeps its
+/// declared type (review rv77a F2), as a cast's target does.
+pub(crate) fn refused_keeping(ty: &str, value: &str) -> String {
+    let p = run(&format!("var probe: {ty} = {value}"), ProbeWant::Declared);
+    assert!(p.defects.is_empty(), "{:?}", p.defects);
+    assert_eq!(p.expr, format!("<error>: {ty}"), "{ty} = {value}");
+    assert_eq!(p.diags.len(), 1, "{ty} = {value}: {:?}", p.diags);
+    p.diags[0].clone()
+}
+
 /// The probe under `Nothing`, settled: its expression, asserting no defect.
 pub(crate) fn settled(value: &str) -> Probe {
     let p = run(&format!("let probe = {value}"), ProbeWant::Settled);

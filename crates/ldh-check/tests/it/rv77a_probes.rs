@@ -1,7 +1,7 @@
 //! Review rv77a's probes of commits 8086af14 (the walk's pattern rules and
 //! five codes moved into the elaborator) and c7f2ec20 (the declaration
-//! post-pass, six gap-only errors given codes). Each is
-//! `#[ignore = "rv77a F<n>: ..."]` and red while its finding stands.
+//! post-pass, six gap-only errors given codes). Each was ignored and red
+//! until leaf Gtcv2x fixed its finding (rv77a_fixes.rs has the rest).
 
 /// Every diagnostic of `src`, as `CODE :line message`.
 fn diags(src: &str) -> Vec<String> {
@@ -25,7 +25,6 @@ const POOLED: &str = "actor Ball 8x8 {\n  vx: i8 = 0\n}\npool balls: Ball[4]\n";
 /// "a field read or written through an actor that is no longer live".
 /// A compound `Ball.vx += 1` is still refused (it reads the field).
 #[test]
-#[ignore = "rv77a F1: a write to a pooled kind's field by its name is accepted"]
 fn rv77a_f1_write_to_a_pooled_kinds_field_is_refused() {
     let cases = [
         format!("{POOLED}proc p() {{\n  Ball.vx = 1\n}}\n"),
@@ -57,32 +56,31 @@ const DECLS: &str = "union Action { Fight(target: u8), Fire, Heal(target: u8), R
 /// same item. A local inferred from such a call (`let m = bad(1)`, `bad`'s
 /// parameter of an undeclared type) loses them too. The walk gave each.
 #[test]
-#[ignore = "rv77a F2: a scrutinee that is a call with a refused argument loses the pattern rules"]
 fn rv77a_f2_pattern_rules_judge_a_call_with_a_refused_argument() {
     let cases = [
         (
             format!(
                 "{DECLS}fn ok(x: u8) -> Mood {{ return Mood.calm }}\nfn g() -> u8 {{\n  match ok(true) {{\n    .calm => {{ return 1 }}\n  }}\n  return 0\n}}\n"
             ),
-            "D-MATCH-NOT-EXHAUSTIVE :6 match on Mood misses angry",
+            "D-MATCH-NOT-EXHAUSTIVE :5 match on Mood misses angry",
         ),
         (
             format!(
                 "{DECLS}fn ok(x: u8) -> Action {{ return Action.Fire }}\nfn g() -> u8 {{\n  match ok(true) {{\n    .Heal => {{ return 1 }}\n    _ => {{ return 0 }}\n  }}\n}}\n"
             ),
-            "D-PATTERN-MISSING-PAYLOAD :7 pattern .Heal matches no value: Action.Heal carries a payload (target: u8)",
+            "D-PATTERN-MISSING-PAYLOAD :6 pattern .Heal matches no value: Action.Heal carries a payload (target: u8)",
         ),
         (
             format!(
                 "{DECLS}fn ok(x: u8) -> Action {{ return Action.Fire }}\nfn g() -> u8 {{\n  if let Mood.calm = ok(true) {{ return 1 }}\n  return 0\n}}\n"
             ),
-            "D-TYPE-MISMATCH :6 expected Action in an if let pattern, found Mood (Mood.calm)",
+            "D-TYPE-MISMATCH :5 expected Action in an if let pattern, found Mood (Mood.calm)",
         ),
         (
             format!(
                 "{DECLS}fn bad(z: Nosuch) -> Mood {{ return Mood.calm }}\nfn g() -> u8 {{\n  let m = bad(1)\n  match m {{\n    .calm => {{ return 1 }}\n  }}\n  return 0\n}}\n"
             ),
-            "D-MATCH-NOT-EXHAUSTIVE :7 match on Mood misses angry",
+            "D-MATCH-NOT-EXHAUSTIVE :6 match on Mood misses angry",
         ),
     ];
     let mut wrong = Vec::new();
@@ -102,7 +100,6 @@ fn rv77a_f2_pattern_rules_judge_a_call_with_a_refused_argument() {
 /// a tuple. Leaf I5Z9Su names the `for` case and asks for `let` too;
 /// these are its `let` reproductions.
 #[test]
-#[ignore = "rv77a F3: a let pattern's rules run against Unknown (I5Z9Su)"]
 fn rv77a_f3_let_patterns_are_judged_against_the_value() {
     let cases = [
         (

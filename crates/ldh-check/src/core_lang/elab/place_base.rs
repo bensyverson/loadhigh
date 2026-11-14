@@ -22,6 +22,11 @@ pub(super) struct Base {
     pub guard: Guard,
     /// How many of the place's segments the base took (`Level.won`'s one).
     pub skip: usize,
+    /// An error at the base that the segments are still typed after, so
+    /// their own faults are reported and the side tables filled
+    /// (D-NOT-SINGLE-KIND: the flow walk's D-OPTIONAL-UNCHECKED at
+    /// `Ball.mate.hp` reads the base's type there).
+    pub refused: Option<Reported>,
 }
 
 #[derive(Clone)]
@@ -122,6 +127,7 @@ impl<'a> Elab<'a, '_> {
             place: IrPlace::base(ty, p.origin, IrBase::Name(n)),
             guard,
             skip: 0,
+            refused: None,
         };
         let missing = |e: &mut Self| e.defect(p.origin, format!("no type for {name}"));
         // A name an `if let` or `guard let` narrowed is its binder, a `let`.
@@ -223,10 +229,14 @@ impl<'a> Elab<'a, '_> {
                 ));
             }
             Res::Item(Def::Kind) => {
+                let refused = self.pooled_single_place(p, n, name);
                 let Some(k) = self.decls.kinds.id(name).map(ldh_ir::ast::KindId) else {
                     return Err(missing(self));
                 };
-                base(Type::Kind(k), Name::Single(k), Guard::None)
+                Base {
+                    refused,
+                    ..base(Type::Kind(k), Name::Single(k), Guard::None)
+                }
             }
             // `Level.won`: the base is the scene's field, its first segment.
             Res::Item(Def::Scene) if n > 0 => {
@@ -342,6 +352,55 @@ impl<'a> Elab<'a, '_> {
         Ok(b)
     }
 
+    /// D-NOT-SINGLE-KIND where place `p`, up to its first `n` segments,
+    /// is a field of kind `k` through the kind's name and `k` has a pool:
+    /// there is no single slot to read or write (03:44). It spans the
+    /// place, as the walk's did (write.rs ▸ place, before 8086af14); a
+    /// read in an expression spans the kind (members.rs ▸ single_member).
+    #[inline(never)]
+    pub(super) fn pooled_single_place(
+        &mut self,
+        p: &Place<'a>,
+        n: usize,
+        k: &str,
+    ) -> Option<Reported> {
+        let Some(Seg::Field(f) | Seg::OptField(f)) = p.segs.first().filter(|_| n > 0) else {
+            return None;
+        };
+        if f.text == "alive" {
+            return None;
+        }
+        let pool = self.decls.syms.kinds.get(k).and_then(|s| s.pool)?;
+        // A ring method's receiver is the place without its method.
+        let origin = match p.segs.get(n - 1) {
+            Some(Seg::Field(last) | Seg::OptField(last)) if n < p.segs.len() => Origin {
+                span: ldh_ir::ast::Span {
+                    start: p.origin.span.start,
+                    end: last.span.end,
+                },
+                ..p.origin
+            },
+            _ => p.origin,
+        };
+        let d = self.catalog(
+            Code::NotSingleKind,
+            origin,
+            &[("kind", k), ("field", f.text), ("pool", pool)],
+        );
+        Some(self.report(d))
+    }
+
+    /// `&Ball.mate?.vx`, refused for its chain before its place is typed:
+    /// a pooled kind's D-NOT-SINGLE-KIND beside that refusal.
+    #[inline(never)]
+    pub(super) fn pooled_single_lent(&mut self, p: &Place<'a>) {
+        if let PlaceBase::Name(id) = p.base
+            && let Some(&Res::Item(Def::Kind)) = self.names.by_origin.get(&p.origin)
+        {
+            let _ = self.pooled_single_place(p, p.segs.len(), id.text);
+        }
+    }
+
     /// `reg.ly` as a place's base, std member `q`, register `r`: a write
     /// to a read-only register is D-BUILTIN-READONLY (rulings ▸
     /// Sixty-ninth round 1), worded as a read-only built-in's.
@@ -363,6 +422,7 @@ impl<'a> Elab<'a, '_> {
             place: IrPlace::base(ty, origin, IrBase::Name(Name::Register(r))),
             guard: Guard::None,
             skip: 1,
+            refused: None,
         })
     }
 }

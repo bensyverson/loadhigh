@@ -340,7 +340,9 @@ impl<'a> Elab<'a, '_> {
                 origin: c.origin,
                 kind: TKind::Call(IrCall { callee, args }),
             }),
-            Err(why) => Val::unknown(c.origin, why),
+            // Its type is the declared result whatever its arguments, so
+            // what meets it is judged (part 12 ▸ Unknown is poison).
+            Err(why) => Val::Typed(self.error_expr_of(c.origin, ret, why)),
         }
     }
 
@@ -385,7 +387,7 @@ impl<'a> Elab<'a, '_> {
                     kind: TKind::Record { record, fields },
                 })
             }
-            Err(why) => Val::unknown(c.origin, why),
+            Err(why) => Val::Typed(self.error_expr_of(c.origin, Type::Record(record), why)),
         }
     }
 
@@ -453,7 +455,7 @@ impl<'a> Elab<'a, '_> {
             }
         }
         if let Some(why) = refused {
-            return Val::unknown(c.origin, why);
+            return Val::Typed(self.error_expr_of(c.origin, t.clone(), why));
         }
         Val::Typed(Typed {
             ty: t.clone(),

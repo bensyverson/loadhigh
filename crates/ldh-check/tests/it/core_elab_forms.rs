@@ -4,7 +4,7 @@
 
 use ldh_check::core_lang::debug::ProbeWant;
 
-use crate::core_elab_members::{clean, refused, run, settled};
+use crate::core_elab_members::{clean, refused, refused_keeping, run, settled};
 
 #[test]
 fn an_implicit_member_is_typed_by_the_expected_type() {
@@ -115,7 +115,8 @@ fn a_union_variant_with_a_payload_holds_each_field_to_its_type() {
         clean("Act", "Act.Hit(3, true)"),
         "Act.Hit(dmg: 3u8, crit: true): Act"
     );
-    let d = refused("Act", ".Move(by: 200)");
+    // The variant keeps its type beside its refused payload (rv77a F2).
+    let d = refused_keeping("Act", ".Move(by: 200)");
     assert!(d.starts_with("D-LITERAL-RANGE [200]"), "{d}");
     assert!(d.contains("argument by of Act.Move"), "{d}");
 }
@@ -126,7 +127,8 @@ fn a_record_construction_holds_each_field_to_its_type() {
         clean("Foe", "Foe(hp: 1, atk: b)"),
         "Foe { hp: 1u8, atk: b }: Foe"
     );
-    let d = refused("Foe", "Foe(hp: 1, atk: w)");
+    // The record keeps its type beside its refused field (rv77a F2).
+    let d = refused_keeping("Foe", "Foe(hp: 1, atk: w)");
     assert!(d.starts_with("D-NARROWING"), "{d}");
 }
 
@@ -166,7 +168,9 @@ fn rand_of_two_literals_takes_the_expected_integer_type() {
 #[test]
 fn a_builtin_with_a_fixed_signature_binds_its_arguments_as_a_callable() {
     assert_eq!(clean("u8", "angle_of(vel)"), "angle_of(vel): u8");
-    let d = refused("vel2", "rotated(vel, 300)");
+    // The call keeps its declared result beside its refused argument
+    // (rv77a F2).
+    let d = refused_keeping("vel2", "rotated(vel, 300)");
     assert!(d.starts_with("D-LITERAL-RANGE [300]"), "{d}");
     assert!(d.contains("argument by of rotated"), "{d}");
 }

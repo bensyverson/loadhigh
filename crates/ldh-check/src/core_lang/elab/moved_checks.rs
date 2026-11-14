@@ -31,13 +31,14 @@ impl<'a> Elab<'a, '_> {
 
     /// Reports `diags`, each naming the item, as checks the walk no longer
     /// runs: the checker keeps them whatever else it reports (owners.rs ▸
-    /// merge).
+    /// merge). D-RESERVED-NAME names no item, as every other report of it
+    /// (the resolver's, the declarations') does not.
     pub(super) fn report_moved(&mut self, diags: Vec<Diagnostic>) {
         if self.quiet {
             return;
         }
         for d in diags {
-            let d = if self.label.is_empty() {
+            let d = if self.label.is_empty() || d.code == ldh_diag::Code::ReservedName {
                 d
             } else {
                 d.with_item(self.label.clone())

@@ -61,19 +61,53 @@ impl<'a> Elab<'a, '_> {
         self.report_moved(diags);
     }
 
-    /// The rules on a `let`'s pattern alone, D-LET-REFUTABLE among them
-    /// (match_rules.rs).
+    /// D-LET-REFUTABLE on a `let` or destructuring `let` (match_rules.rs);
+    /// its patterns are judged against their values where those are typed
+    /// (stmts.rs ▸ let_stmt, destructure).
     #[inline(never)]
     pub(super) fn let_rules(&mut self, s: &super::super::stmt::Stmt<'a>) {
-        let binders = match &s.kind {
-            super::super::stmt::StmtKind::Let { pattern, .. } => std::slice::from_ref(pattern),
-            super::super::stmt::StmtKind::Destructure { binders, .. } => binders.as_slice(),
-            _ => return,
-        };
-        for p in binders {
-            self.pattern_rules(p.origin, None, PatternAt::Binding, "let");
+        if matches!(
+            s.kind,
+            super::super::stmt::StmtKind::Let { .. }
+                | super::super::stmt::StmtKind::Destructure { .. }
+        ) {
+            self.let_refutable_rule(s.origin);
         }
-        self.let_refutable_rule(s.origin);
+    }
+
+    /// The pattern rules on a `let` binder `p`, matched against its value's
+    /// type `ty` (None: the value was refused, Unknown).
+    #[inline(never)]
+    pub(super) fn let_pattern_rules(
+        &mut self,
+        p: &super::super::stmt::Pattern<'a>,
+        ty: Option<&Type>,
+    ) {
+        self.pattern_rules(p.origin, ty, PatternAt::Binding, "let");
+    }
+
+    /// The pattern rules on a `for` loop's pattern `p`, matched against its
+    /// element type `item`, and a pair's first against `index` where the
+    /// loop gives one (`for (i, x) in …`), as the walk judged them
+    /// (loop_binders.rs before 8086af14). None: the iterable was refused.
+    #[inline(never)]
+    pub(super) fn for_pattern_rules(
+        &mut self,
+        p: &super::super::stmt::Pattern<'a>,
+        index: Option<&Type>,
+        item: Option<&Type>,
+    ) {
+        use super::super::stmt::PatternKind;
+        match (&p.kind, index) {
+            (PatternKind::Tuple(subs), Some(ix)) if subs.len() == 2 => {
+                self.pattern_rules(subs[0].origin, Some(ix), PatternAt::Binding, "for");
+                self.pattern_rules(subs[1].origin, item, PatternAt::Binding, "for");
+            }
+            (PatternKind::Tuple(_), _) => {
+                self.pattern_rules(p.origin, None, PatternAt::Binding, "for");
+            }
+            _ => self.pattern_rules(p.origin, item, PatternAt::Binding, "for"),
+        }
     }
 
     /// The pattern rules' view of the file `origin` is in.

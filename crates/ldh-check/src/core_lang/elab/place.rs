@@ -66,6 +66,7 @@ impl<'a> Elab<'a, '_> {
         // passes through an actor reference.
         let mut guard = base.guard;
         let base_skip = base.skip;
+        let refused = base.refused;
         let mut rom = false;
         for seg in segs.get(base_skip..).unwrap_or_default() {
             match seg {
@@ -177,6 +178,9 @@ impl<'a> Elab<'a, '_> {
                     }
                 }
             }
+        }
+        if let Some(why) = refused {
+            return Err(why);
         }
         if write && segs.iter().all(|s| !matches!(s, Seg::OptField(_))) {
             self.binding_written(p.origin, &guard, &text)?;
