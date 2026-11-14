@@ -4,7 +4,7 @@
 
 ## Goal
 
-`ldh` as part 07 specifies it, for edition 1: an agent writes a game in LoadHigh, `ldh check` explains every mistake, `ldh run` plays it, and `ldh build` produces a ROM. `ldh oracle` shows the ROM and the interpreter agree tick for tick, and `ldh measure` shows each scene within its frame. It is done when the edition-1 reference games (the platformer and Sokoban of S7, the scroller with streaming, and a game whose text is Japanese) pass `ldh test --on both` and R7's gate, and every Python spike is retired.
+`ldh` as part 07 specifies it, for edition 1: an agent writes a game in LoadHigh, `ldh check` explains every mistake, `ldh run` plays it, and `ldh build` produces a ROM. `ldh oracle` shows the ROM and the interpreter agree tick for tick, and `ldh measure` shows each scene within its frame. It is done when the edition-1 reference games (the platformer and Sokoban of S7, the scroller with streaming, a game whose text is Japanese, and the music app of 05-kernel-sequencer.md, added by rulings ▸ Eighty-fourth round) pass `ldh test --on both` and R7's gate, and every Python spike is retired.
 
 ## What binds every leaf
 
@@ -27,6 +27,8 @@ The documentation layer (leaf `9fpFn0`) and the web editor (backlog) come after 
 > **Direction (2026-11-14, Ben, after the cut-over):** once leaf `n3OK3g` deletes the old walk's typing, the checker takes findings only: no further investment, and the dataflow port (`gWYQ9r`) is parked unless the measurement after `n3OK3g` makes a strong case. Then close stage 3 starting with the oracle (`40M92g`), which the backend needs as its test harness, and start stage 4 aimed straight at R7 (the two edition-1 scenes at ≤ 60% of the frame, measured early) rather than a broad backend. Why: R7 is now the thinnest evidence, and ldh-check is already two thirds of the workspace (63,097 of 94,687 lines of `crates/*/src`, `find … -name '*.rs' | xargs cat | wc -l`).
 
 > **Direction (2026-11-14, Ben, forty-third session):** the oracle's Pong half landed (`40M92g`); the camera and drawing leaf `qNbiK8` comes next, beside the rest of `n3OK3g`, to unblock the platformer's half of the oracle and stage 3's gate, before stage 4.
+
+> **Direction (2026-11-14, Ben, forty-fourth session):** the music app (05-kernel-sequencer.md's four scenes) is one of edition 1's example programs, beside the platformer and the others (rulings ▸ Eighty-fourth round). It brings `std.sound`, `std.sequencer`, `voices`, `goto … seamless fade`, sprite parts and an actor's canvas into edition 1; leaf `noCeEH` details where each lands in stages 3 to 5.
 
 ## The tasks
 

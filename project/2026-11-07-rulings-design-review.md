@@ -972,3 +972,11 @@ Also: `qNbiK8` (the camera and the drawing model) comes next, to unblock the pla
 
 Leaves: `c5GAGs` (1), `k54fE2` (2), `a2iggP` (3).
 
+
+## Eighty-fourth round: the music app joins edition 1 (2026-11-14, forty-fourth session)
+
+1. **The music app is one of edition 1's example programs**, beside the platformer and the other reference games (Ben: "I want it to land as one of the example games/apps as part of edition 1, along with the platformer and others"). It was designed (05-kernel-sequencer.md, the four-scene example; [the interface](2026-11-10-music-app-interface.md)) but sat in no stage. Edition 1 is not done until it plays under `ldh run` and as a ROM. What it pulls into edition 1: `std.sound` and `std.sequencer` built in ldh-std and run by the interpreter, `voices`, `goto … seamless fade N` with tile data under `seamless` (04 §7), sprite parts and `wear`, and an actor showing a canvas (question 92).
+2. **Its reference is the prototype ROMs, not a byte-for-byte match.** Asked who writes the program (port part 05's four scenes, an example agent from the help alone, or both), Ben answered: "We should use the prototype ROMs as reference, but we don't need to match them byte for byte." The prototypes are spike S12's band view (`spikes/s12/s12-band-view.gb`, [finding](2026-11-10-spike-s12-band-view.md)) and S14's streaming ROM for `seamless`. So the LoadHigh program is checked against what they show and play (the screen, the step timing, the notes in gbcli's audio log, the buttons), not against their bytes or a frozen trace.
+3. **The prototypes' names, art and timbres are not the reference.** Ben: "we had some name and artwork changes, and I think we need to design what each character's sound is." The prototypes drew placeholder creatures; the roster is the fifteen stuffed animals (Forty-second round 6 to 9), and each creature's sound, an `Inst` the program's cast holds (05 ▸ The kernel), is designed anew and put to Ben.
+
+Leaves: the edition-1 plan's goal; `noCeEH` (detailing its path).
