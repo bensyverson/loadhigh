@@ -13,7 +13,8 @@ use ldh_ir::ast::{
     BinaryOp, Call, Callee, Conversion, Expr, ExprKind, Link, Name, Operands, Origin, Owner, Param,
     Program, TemplatePart, Type, UnaryOp, Vector,
 };
-use ldh_tables::Scalar;
+
+use crate::typed_fit::{casts, fits, widens};
 
 /// One guarantee broken at one node.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -83,7 +84,7 @@ impl<'p> Walk<'p> {
     /// Reports `rule` unless `got` is `want`.
     pub fn same(&mut self, rule: &'static str, o: &Origin, got: &Type, want: &Type) {
         let ok = if rule == PLACE || rule == ARG {
-            fits(got, want)
+            fits(self.program, got, want)
         } else {
             got == want
         };
@@ -388,7 +389,7 @@ impl<'p> Walk<'p> {
                     .is_some_and(|d| d.record == *r),
                 _ => false,
             },
-            Conversion::Cast { .. } => true,
+            Conversion::Cast { cast, .. } => casts(cast, from, to),
         };
         if !ok {
             let rule = if c == Conversion::Widen {
@@ -442,35 +443,11 @@ impl<'p> Walk<'p> {
     }
 }
 
-/// Whether a value of type `got` meets a place of type `want` with no
-/// conversion: the same type, or a value ldh-ir has no conversion node
-/// for because it is the same value in a wider type (a typed map handle as
-/// any map, an actor as a protocol it conforms to, a pool as a protocol's
-/// pool).
-fn fits(got: &Type, want: &Type) -> bool {
-    use ldh_ir::ast::AssetKind;
-    got == want
-        || match (got, want) {
-            (Type::Map(_), Type::Asset(AssetKind::Map)) => true,
-            (Type::Kind(_), Type::Protocol(_)) => true,
-            (Type::Pool(_), Type::ProtocolPool(_)) => true,
-            (Type::Optional(a), Type::Optional(b)) => fits(a, b),
-            _ => false,
-        }
-}
-
 fn vector(v: Vector) -> Type {
     match v {
         Vector::V2 => Type::V2,
         Vector::Vel2 => Type::Vel2,
     }
-}
-
-/// Whether every value of `a` is one of `b`: an integer into a wider one,
-/// or `fx` into `px`.
-fn widens(a: Scalar, b: Scalar) -> bool {
-    let ints = a.integer() && b.integer() && b.lo() <= a.lo() && a.hi() <= b.hi();
-    ints || (a == Scalar::Fx && b == Scalar::Px)
 }
 
 /// The value of an integer literal's text (`200`, `-1`, `0xff`, `0b1`,

@@ -5,15 +5,15 @@ use ldh_ir::ast::{
 };
 use ldh_tables::{BinOp, Scalar, Value};
 
-fn origin() -> Origin {
+pub(super) fn origin() -> Origin {
     Origin::hidden(FileId(0), Span { start: 0, end: 0 }, Hidden::Implied)
 }
 
-fn scalar(s: Scalar) -> Type {
+pub(super) fn scalar(s: Scalar) -> Type {
     Type::Scalar(s)
 }
 
-fn konst(raw: i64, s: Scalar) -> Expr {
+pub(super) fn konst(raw: i64, s: Scalar) -> Expr {
     Expr {
         ty: scalar(s),
         origin: origin(),
@@ -21,7 +21,7 @@ fn konst(raw: i64, s: Scalar) -> Expr {
     }
 }
 
-fn global(ty: Type, value: Expr) -> Program {
+pub(super) fn global(ty: Type, value: Expr) -> Program {
     Program {
         globals: vec![GlobalDecl {
             name: "g".into(),
@@ -35,7 +35,7 @@ fn global(ty: Type, value: Expr) -> Program {
     }
 }
 
-fn rules(p: &Program) -> Vec<&'static str> {
+pub(super) fn rules(p: &Program) -> Vec<&'static str> {
     violations(p, &[""]).into_iter().map(|v| v.rule).collect()
 }
 

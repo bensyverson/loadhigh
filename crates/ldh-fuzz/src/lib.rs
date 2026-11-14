@@ -4,7 +4,9 @@
 //! program's tokens so most mutants still parse and resolve, [`minimize`]
 //! shrinks a failing program by lines and then by tokens, [`props`] judges
 //! one program against the properties checker and interpreter must keep,
-//! and [`campaign`] runs a fixed number of cases from a fixed seed.
+//! [`key`] groups its failures by class (a diagnostic's catalog template,
+//! with the program's own text and names abstracted), and [`campaign`]
+//! runs a fixed number of cases from a fixed seed.
 //!
 //! The properties, in order of value: (1) a program `ldh check` accepts has
 //! a typed AST and runs in ldh-interp with no Unsupported stop (other than
@@ -28,6 +30,7 @@
 )]
 
 pub mod campaign;
+pub mod key;
 pub mod minimize;
 pub mod mutate;
 mod mutate_forms;
@@ -35,6 +38,7 @@ pub mod props;
 pub mod rng;
 mod tokens;
 pub mod typed_ast;
+mod typed_fit;
 mod typed_stmt;
 
 pub use campaign::{Campaign, Find, Report, SeedProgram};

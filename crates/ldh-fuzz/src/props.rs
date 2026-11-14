@@ -23,12 +23,12 @@ use std::collections::BTreeSet;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use ldh_check::core_lang::debug::{elaborated, from_elaborator};
-use ldh_diag::{Code, Severity};
+use ldh_diag::{Code, Diagnostic, Severity};
 use ldh_interp::{Interp, OPTIONAL_CHAIN, RunError, Unsupported};
 use ldh_ir::Button;
 use ldh_syntax::Parse;
 
-use crate::tokens::{TYPES, Toks};
+use crate::key::{Names, digits_out, line_class, message_class};
 
 /// Which property a failure breaks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -45,8 +45,8 @@ pub enum Property {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Failure {
     pub property: Property,
-    /// What groups failures as one defect: the property and its reason with
-    /// the program's own names left out.
+    /// What groups failures as one defect: the property and its reason's
+    /// class, the same across seeds and programs ([`crate::key`]).
     pub key: String,
     /// The particulars of this one.
     pub detail: String,
@@ -55,9 +55,12 @@ pub struct Failure {
 /// The constructs ldh-interp names when it stops on something it does not
 /// run yet, each documented as not built (stage C, part 2, "not run yet",
 /// "not built yet", "does not run yet", "cannot … yet"), so a stop on one
-/// is no failure. Every other Unsupported is. `a `for` over this` covers
-/// both a protocol's or table's `for` (not built) and a pool `for` over a
-/// value that is no pool (a defect): ldh-interp names both alike.
+/// is no failure. Every other Unsupported is. An approximation: `a `for`
+/// over this` covers both a protocol's or table's `for` (not built) and a
+/// pool or elements `for` over a value of another kind (a defect), and the
+/// general "… does not run yet" / "… cannot … yet" stops are ldh-interp's
+/// catch-all arms, which a dispatch bug would reach too; ldh-interp names
+/// each alike, so only it can tell them apart (leaf kiPEIG).
 pub const NOT_YET_BUILT: &[&str] = &[
     OPTIONAL_CHAIN,
     "a task call (stage C)",
@@ -135,9 +138,12 @@ pub fn judge(source: &str) -> Judged {
         .collect();
     j.accepted = errors.is_empty();
     j.typed = checked.typed.is_some();
+    let names = || Names::of(source, &checked.program.symbols);
     match &checked.typed {
-        None if j.accepted => j.failures.push(untyped(&files, source)),
-        None => j.failures.extend(disagreement(&files, &errors)),
+        None if j.accepted => j.failures.push(untyped(&files, &names())),
+        None => j
+            .failures
+            .extend(disagreement(&files, &checked.diagnostics, &names())),
         Some(typed) => {
             for v in crate::typed_ast::violations(typed, &[source]) {
                 let key = format!("typed-ast: {}", v.rule);
@@ -213,68 +219,12 @@ fn panicked(phase: &str, payload: Box<dyn std::any::Any + Send>) -> Failure {
     failure(Property::Runs, key, message)
 }
 
-fn digits_out(s: &str) -> String {
-    let mut out = String::new();
-    for c in s.chars() {
-        if c.is_ascii_digit() {
-            if !out.ends_with('N') {
-                out.push('N');
-            }
-        } else {
-            out.push(c);
-        }
-    }
-    out
-}
-
-/// `text` with the program's own names (and numbers) left out, so one
-/// defect met in two programs has one key.
-fn names_out(text: &str, source: &str) -> String {
-    let toks = Toks::new(source);
-    let own: BTreeSet<&str> = toks
-        .all
-        .iter()
-        .filter(|t| t.kind == ldh_syntax::TokenKind::Ident)
-        .filter(|t| !ldh_syntax::is_reserved(t.text) && !TYPES.contains(&t.text))
-        .map(|t| t.text)
-        .collect();
-    let mut out = String::new();
-    let mut word = String::new();
-    let flush = |word: &mut String, out: &mut String| {
-        if own.contains(word.as_str()) {
-            out.push('_');
-        } else {
-            out.push_str(word);
-        }
-        word.clear();
-    };
-    for c in text.chars() {
-        if c.is_alphanumeric() || c == '_' {
-            word.push(c);
-        } else {
-            flush(&mut word, &mut out);
-            out.push(c);
-        }
-    }
-    flush(&mut word, &mut out);
-    digits_out(&out)
-}
-
 /// Property (1)'s first half broken: accepted with no typed AST, keyed by
-/// the elaborator's first reason.
-fn untyped(files: &[Parse], source: &str) -> Failure {
+/// the class of the elaborator's first reason ([`crate::key`]).
+fn untyped(files: &[Parse], names: &Names) -> Failure {
     let probe = catch_unwind(AssertUnwindSafe(|| elaborated(files)));
     let Ok(probe) = probe else {
         return failure(Property::Runs, "untyped: the probe panicked".into(), "");
-    };
-    let strip = |l: &str| match l.find("] ") {
-        Some(i) if l.contains(" [") || l.starts_with('[') => {
-            let code = l.split(' ').next().filter(|c| !c.starts_with('['));
-            format!("{} {}", code.unwrap_or(""), &l[i + 2..])
-                .trim()
-                .to_owned()
-        }
-        _ => l.to_owned(),
     };
     // An error first: a warning the elaborator also gave refuses nothing.
     let first = probe
@@ -285,43 +235,10 @@ fn untyped(files: &[Parse], source: &str) -> Failure {
         .or(probe.earlier.first())
         .or(probe.diags.first());
     let (reason, detail) = match first {
-        Some(l) => (class(&names_out(&strip(l), source)), l.clone()),
+        Some(l) => (line_class(l, names), l.clone()),
         None => ("no reason given".to_owned(), String::new()),
     };
     failure(Property::Runs, format!("untyped: {reason}"), detail)
-}
-
-/// A reason's class: a diagnostic's code, the type it expected and the
-/// kind of position (`D-TYPE-MISMATCH expected px in component`), or a
-/// defect's words before its particulars (`a cast with no conversion`).
-fn class(reason: &str) -> String {
-    let word = |s: &str| s.split([' ', ',']).next().unwrap_or("").to_owned();
-    let message = reason.split(" | ").next().unwrap_or(reason);
-    let Some((code, rest)) = message
-        .split_once(' ')
-        .filter(|(c, _)| c.starts_with("D-") || c.starts_with("W-"))
-    else {
-        return message
-            .split(':')
-            .next()
-            .unwrap_or(message)
-            .trim()
-            .to_owned();
-    };
-    if let Some((_, e)) = rest.split_once("expected ")
-        && let Some((ty, after)) = e.split_once(" in ")
-    {
-        return format!("{code} expected {ty} in {}", word(after));
-    }
-    if let Some((_, after)) = rest.split_once(") to ") {
-        let mut w = after.split(' ');
-        let (ty, pos) = (w.next().unwrap_or(""), w.next().unwrap_or(""));
-        return format!("{code} to {ty} {pos}");
-    }
-    match rest.rsplit_once(" in ") {
-        Some((_, after)) => format!("{code} in {}", word(after)),
-        None => code.to_owned(),
-    }
 }
 
 /// Whether shadow mode compares `code`: an error's code it takes from the
@@ -330,33 +247,77 @@ fn compared(code: Code) -> bool {
     from_elaborator(code) && code.name().starts_with("D-")
 }
 
-/// Property (3) on a refused program, when it is in the comparison's reach.
-fn disagreement(files: &[Parse], today: &[Code]) -> Option<Failure> {
-    if !today.iter().all(|c| compared(*c)) {
+/// Property (3) on a refused program, when it is in the comparison's
+/// reach: keyed by each code only one checker gives, as the class of that
+/// checker's first diagnostic of it.
+fn disagreement(files: &[Parse], diags: &[Diagnostic], names: &Names) -> Option<Failure> {
+    let today: Vec<&Diagnostic> = diags
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .collect();
+    if !today.iter().all(|d| compared(d.code)) {
         return None;
     }
     let probe = catch_unwind(AssertUnwindSafe(|| elaborated(files))).ok()?;
     if !probe.defects.is_empty() || !probe.earlier.is_empty() {
         return None;
     }
+    let mut f = disagreement_of(diags, &probe.diags, names)?;
+    f.detail = probe.diags.join("\n");
+    Some(f)
+}
+
+/// Property (3) on today's diagnostics `diags` and the elaborator's
+/// lines (`CODE [subject] message | remedy`): None when either holds a
+/// code the comparison does not take, or when both give the same set;
+/// else keyed by each code only one checker gives, as the class of that
+/// checker's first diagnostic of it.
+pub fn disagreement_of(diags: &[Diagnostic], lines: &[String], names: &Names) -> Option<Failure> {
+    let today: Vec<&Diagnostic> = diags
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .collect();
+    if !today.iter().all(|d| compared(d.code)) {
+        return None;
+    }
     let mut elab = Vec::new();
-    for line in &probe.diags {
+    for line in lines {
         let code = line.split(' ').next().and_then(Code::from_name)?;
         if code.name().starts_with("D-") {
             if !compared(code) {
                 return None;
             }
-            elab.push(code);
+            elab.push((code, line));
         }
     }
-    let mut f = agree_failure(today, &elab)?;
-    f.detail = probe.diags.join("\n");
-    Some(f)
+    let today_codes: Vec<Code> = today.iter().map(|d| d.code).collect();
+    let elab_codes: Vec<Code> = elab.iter().map(|(c, _)| *c).collect();
+    let (today_only, elab_only) = differences(&today_codes, &elab_codes)?;
+    let today_class = |c: &&str| {
+        today
+            .iter()
+            .find(|d| d.code.name() == *c)
+            .map_or((*c).to_owned(), |d| {
+                message_class(d.code, &d.message, names)
+            })
+    };
+    let elab_class = |c: &&str| {
+        elab.iter()
+            .find(|(code, _)| code.name() == *c)
+            .map_or((*c).to_owned(), |(_, l)| line_class(l, names))
+    };
+    let key = agree_key(
+        &today_only.iter().map(today_class).collect::<Vec<_>>(),
+        &elab_only.iter().map(elab_class).collect::<Vec<_>>(),
+    );
+    Some(failure(Property::Agree, key, ""))
 }
 
-/// Property (3)'s comparison: the codes shadow mode takes from the
-/// elaborator, among today's errors and among the elaborator's, as sets.
-pub fn agree_failure(today: &[Code], elaborator: &[Code]) -> Option<Failure> {
+/// The codes shadow mode compares that only today's checker gives, and
+/// those only the elaborator gives, sorted; None when there are none.
+type Differences = (Vec<&'static str>, Vec<&'static str>);
+
+fn differences(today: &[Code], elaborator: &[Code]) -> Option<Differences> {
     let set = |cs: &[Code]| -> BTreeSet<&'static str> {
         cs.iter()
             .filter(|c| compared(**c))
@@ -367,18 +328,37 @@ pub fn agree_failure(today: &[Code], elaborator: &[Code]) -> Option<Failure> {
     if t == e {
         return None;
     }
-    let only = |a: &BTreeSet<&'static str>, b: &BTreeSet<&'static str>| -> Vec<&'static str> {
-        a.difference(b).copied().collect()
-    };
+    let today_only = t.difference(&e).copied().collect();
+    let elab_only = e.difference(&t).copied().collect();
+    Some((today_only, elab_only))
+}
+
+/// `agree: only today A; only the elaborator B`, each side's items
+/// joined by ` + `.
+fn agree_key<S: AsRef<str>>(today_only: &[S], elab_only: &[S]) -> String {
+    let join = |xs: &[S], sep: &str| xs.iter().map(AsRef::as_ref).collect::<Vec<_>>().join(sep);
     let mut parts = Vec::new();
-    let today_only = only(&t, &e);
     if !today_only.is_empty() {
-        parts.push(format!("only today {}", today_only.join(" ")));
+        parts.push(format!("only today {}", join(today_only, " + ")));
     }
-    let elab_only = only(&e, &t);
     if !elab_only.is_empty() {
-        parts.push(format!("only the elaborator {}", elab_only.join(" ")));
+        parts.push(format!("only the elaborator {}", join(elab_only, " + ")));
     }
-    let key = format!("agree: {}", parts.join("; "));
+    format!("agree: {}", parts.join("; "))
+}
+
+/// Property (3)'s comparison by codes alone: the codes shadow mode takes
+/// from the elaborator, among today's errors and among the elaborator's,
+/// as sets, keyed by the codes each side alone gives.
+pub fn agree_failure(today: &[Code], elaborator: &[Code]) -> Option<Failure> {
+    let (t, e) = differences(today, elaborator)?;
+    let one = |xs: Vec<&str>| {
+        if xs.is_empty() {
+            Vec::new()
+        } else {
+            vec![xs.join(" ")]
+        }
+    };
+    let key = agree_key(&one(t), &one(e));
     Some(failure(Property::Agree, key, ""))
 }

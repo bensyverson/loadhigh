@@ -1,0 +1,171 @@
+# ldh-fuzz's known failures: leaf<TAB>key, one class a row (campaign.rs ▸ KNOWN).
+# Regenerated 2026-11-13 (leaf NbYktY) from the long run's and the warm run's keys,
+# seeds 1 to 3 x 1500 cases and 0x3c11f x 64.
+
+# kVipam: Today's checker misses what the elaborator rightly refuses; the cut-over clears it (zZ1Nse's spawn into a pool of another kind).
+kVipam	untyped: D-TYPE-MISMATCH expected <actor> in a spawn into <pool>, a pool <actor>, found <actor> (…)
+
+# XHcnsT: Refusals only the elaborator gives, rightly (a cast's operand, band lines, edition, a test-only read, a narrowing into an array element); the cut-over clears them.
+XHcnsT	untyped: D-LITERAL-RANGE … does not fit an unsigned integer in edition
+XHcnsT	untyped: D-LITERAL-RANGE … does not fit uN (max …) in the lines of raster <raster>
+XHcnsT	untyped: D-NARROWING assigning iN (…) to uN array element N loses bits
+XHcnsT	untyped: D-TEST-ONLY tear is read only in a test block
+XHcnsT	untyped: D-TYPE-MISMATCH expected a number in <field> as px, found bool (…)
+XHcnsT	untyped: D-TYPE-MISMATCH expected an unsigned integer in game edition, found fx (…)
+XHcnsT	untyped: D-TYPE-MISMATCH expected bool in <field> as bool, found iN (…)
+XHcnsT	untyped: D-TYPE-MISMATCH expected bool in N as bool, found uN (…)
+
+# 1ftNZw: Accepted, no typed AST: an argument of another type than its parameter, a built-in's included.
+1ftNZw	untyped: D-LITERAL-RANGE … does not fit uN (max …) in argument x of at
+1ftNZw	untyped: D-LITERAL-RANGE … does not fit uN (max …) in argument y of at
+1ftNZw	untyped: D-NARROWING assigning iN (…) to iN argument <local> of props_at loses bits
+1ftNZw	untyped: D-NARROWING assigning iN (…) to uN argument <param> of <fn> loses bits
+1ftNZw	untyped: D-NARROWING assigning iN (…) to uN argument <param> of <proc> loses bits
+1ftNZw	untyped: D-NARROWING assigning iN (…) to uN argument col of blit loses bits
+1ftNZw	untyped: D-NARROWING assigning iN (…) to uN argument row of center loses bits
+1ftNZw	untyped: D-NARROWING assigning iN (…) to uN argument x of at loses bits
+1ftNZw	untyped: D-NARROWING assigning uN (…) to uN argument <param> of <fn> loses bits
+1ftNZw	untyped: D-NARROWING assigning uN (…) to uN argument <param> of <proc> loses bits
+1ftNZw	untyped: D-NARROWING assigning uN (…) to uN argument col of blit loses bits
+1ftNZw	untyped: D-NARROWING assigning uN (…) to uN argument row of blit loses bits
+1ftNZw	untyped: D-NARROWING assigning uN (…) to uN argument row of center loses bits
+1ftNZw	untyped: D-NARROWING assigning uN (…) to uN argument x of at loses bits
+1ftNZw	untyped: D-NARROWING assigning uN (…) to uN argument y of at loses bits
+1ftNZw	untyped: D-TYPE-MISMATCH expected a number in argument of abs, found <actor> (…)
+1ftNZw	untyped: D-TYPE-MISMATCH expected a number in argument of abs, found Dir (…)
+1ftNZw	untyped: D-TYPE-MISMATCH expected a number in argument of abs, found bool (…)
+1ftNZw	untyped: D-TYPE-MISMATCH expected a number in argument of abs, found vN (…)
+1ftNZw	untyped: D-TYPE-MISMATCH expected uN in argument <param> of <proc>, found fx (…)
+1ftNZw	untyped: D-TYPE-MISMATCH expected uN in argument x of at, found fx (…)
+1ftNZw	untyped: D-TYPE-MISMATCH expected uN in argument x of at, found none (…)
+1ftNZw	untyped: D-TYPE-MISMATCH expected uN in argument x of at, found uN[N] (…)
+1ftNZw	untyped: D-TYPE-MISMATCH expected uN in argument y of at, found fx (…)
+1ftNZw	untyped: D-TYPE-MISMATCH expected uN in argument y of at, found none (…)
+1ftNZw	untyped: D-TYPE-MISMATCH expected uN in argument y of at, found px (…)
+
+# YpSpxz: Accepted, no typed AST: a condition or && operand that is no bool.
+YpSpxz	untyped: D-TYPE-MISMATCH expected bool in condition of expect, found uN (…)
+YpSpxz	untyped: D-TYPE-MISMATCH expected bool in condition of if, found frame of <asset> (…)
+YpSpxz	untyped: D-TYPE-MISMATCH expected bool in condition of if, found fx (…)
+YpSpxz	untyped: D-TYPE-MISMATCH expected bool in condition of if, found iN (…)
+YpSpxz	untyped: D-TYPE-MISMATCH expected bool in condition of if, found none (…)
+YpSpxz	untyped: D-TYPE-MISMATCH expected bool in condition of if, found uN (…)
+YpSpxz	untyped: D-TYPE-MISMATCH expected bool in condition of wait until, found iN (…)
+YpSpxz	untyped: D-TYPE-MISMATCH expected bool in condition of wait until, found none (…)
+YpSpxz	untyped: D-TYPE-MISMATCH expected bool in operand of &&, found velN (…)
+
+# Ibf7CR: Accepted, no typed AST: a value stored in a v2 component, field, let or var of another type.
+Ibf7CR	untyped: D-LITERAL-RANGE … does not fit fx (max …) in <field>.y
+Ibf7CR	untyped: D-TYPE-MISMATCH expected fx in field <field>, found iN (…)
+Ibf7CR	untyped: D-TYPE-MISMATCH expected fx in field <field>, found uN (…)
+Ibf7CR	untyped: D-TYPE-MISMATCH expected fx in field <field>.<field>, found uN (…)
+Ibf7CR	untyped: D-TYPE-MISMATCH expected fx in field <field>.y, found iN (…)
+Ibf7CR	untyped: D-TYPE-MISMATCH expected fx in var <var>, found iN (…)
+Ibf7CR	untyped: D-TYPE-MISMATCH expected fx in var <var>, found uN (…)
+Ibf7CR	untyped: D-TYPE-MISMATCH expected px in component x of (…), found iN (…)
+Ibf7CR	untyped: D-TYPE-MISMATCH expected px in component x of (…), found uN (…)
+Ibf7CR	untyped: D-TYPE-MISMATCH expected px in component y of (…), found iN (…)
+Ibf7CR	untyped: D-TYPE-MISMATCH expected px in component y of (…), found uN (…)
+Ibf7CR	untyped: D-TYPE-MISMATCH expected px in field <var>[<local>], found uN (…)
+Ibf7CR	untyped: D-TYPE-MISMATCH expected uN in field <var>[<local>], found uN[N] (…)
+
+# NkoiJO: Accepted, no typed AST: a count or index that is no integer.
+NkoiJO	untyped: D-TYPE-MISMATCH expected an integer in an index of <let>, found uN[N] (…)
+NkoiJO	untyped: D-TYPE-MISMATCH expected an integer in an index of <var>, found uN[N] (…)
+NkoiJO	untyped: D-TYPE-MISMATCH expected an integer in count of while … max, found fx (…)
+NkoiJO	untyped: D-TYPE-MISMATCH expected an unsigned integer in count of tick, found fx (…)
+NkoiJO	untyped: D-TYPE-MISMATCH expected an unsigned integer in count of wait, found none (…)
+
+# lBcvbB: Accepted, no typed AST: a return value of another type.
+lBcvbB	untyped: D-NARROWING assigning iN (…) to uN return of <fn> loses bits
+lBcvbB	untyped: D-NARROWING assigning uN (…) to iN return of <fn> loses bits
+lBcvbB	untyped: D-TYPE-MISMATCH expected uN in return of <fn>, found uN[N] (…)
+
+# 9sRz5N: Accepted, no typed AST: an operand of no row (mixed types, a non-number, a vector and a scalar).
+9sRz5N	untyped: D-MIXED-TYPES … mixes fx … with uN …; two numbers that meet are one type
+9sRz5N	untyped: D-MIXED-TYPES … mixes uN … with fx …; two numbers that meet are one type
+9sRz5N	untyped: D-TYPE-MISMATCH expected a number in operand of *, found Dir? (…)
+9sRz5N	untyped: D-TYPE-MISMATCH expected a number in operand of -, found picture (…)
+9sRz5N	untyped: D-TYPE-MISMATCH expected a number in operand of max, found <protocol>? (…)
+9sRz5N	untyped: D-TYPE-MISMATCH expected a number in operand of min, found <actor>? (…)
+9sRz5N	untyped: D-TYPE-MISMATCH expected vN in operand of max, found uN (…)
+
+# npJ5ln: Accepted, no typed AST: a code no judge owns (unknown name, annotation needed, type as value).
+npJ5ln	untyped: D-ANNOTATION-NEEDED the type of none is not known here: nothing here expects a type
+npJ5ln	untyped: D-ANNOTATION-NEEDED the type of rand(…) is not known here: nothing here expects a type
+npJ5ln	untyped: D-UNKNOWN-NAME Actor.<field> is not declared; nearest: …
+
+# 87r6cT: Refused by both: the elaborator gives a judge's code today's checker does not.
+87r6cT	agree: only the elaborator D-LITERAL-RANGE … does not fit an unsigned integer in edition
+87r6cT	agree: only the elaborator D-LITERAL-RANGE … does not fit uN (max …) in argument x of at
+87r6cT	agree: only the elaborator D-LITERAL-RANGE … does not fit uN (max …) in argument y of at
+87r6cT	agree: only the elaborator D-MIXED-TYPES … mixes fx … with uN …; two numbers that meet are one type
+87r6cT	agree: only the elaborator D-MIXED-TYPES … mixes uN … with fx …; two numbers that meet are one type
+87r6cT	agree: only the elaborator D-NARROWING assigning iN (…) to uN argument <field> of <record> loses bits
+87r6cT	agree: only the elaborator D-NARROWING assigning iN (…) to uN argument <param> of <proc> loses bits
+87r6cT	agree: only the elaborator D-NARROWING assigning iN (…) to uN argument row of blit loses bits
+87r6cT	agree: only the elaborator D-NARROWING assigning iN (…) to uN argument row of center loses bits
+87r6cT	agree: only the elaborator D-NARROWING assigning iN (…) to uN argument x of at loses bits
+87r6cT	agree: only the elaborator D-NARROWING assigning iN (…) to uN return of <proc> loses bits
+87r6cT	agree: only the elaborator D-NARROWING assigning uN (…) to iN argument <field> of <fn> loses bits
+87r6cT	agree: only the elaborator D-NARROWING assigning uN (…) to iN argument <param> of <fn> loses bits
+87r6cT	agree: only the elaborator D-NARROWING assigning uN (…) to iN argument <param> of <proc> loses bits + D-TYPE-MISMATCH expected uN in argument x of at, found fx (…)
+87r6cT	agree: only the elaborator D-NARROWING assigning uN (…) to iN argument y of <module>.<import> loses bits
+87r6cT	agree: only the elaborator D-NARROWING assigning uN (…) to iN return of <fn> loses bits
+87r6cT	agree: only the elaborator D-NARROWING assigning uN (…) to uN argument a of <fn> loses bits
+87r6cT	agree: only the elaborator D-NARROWING assigning uN (…) to uN argument row of blit loses bits
+87r6cT	agree: only the elaborator D-NARROWING assigning uN (…) to uN argument row of center loses bits
+87r6cT	agree: only the elaborator D-NARROWING assigning uN (…) to uN argument x of at loses bits
+87r6cT	agree: only the elaborator D-NARROWING assigning uN (…) to uN argument y of at loses bits
+87r6cT	agree: only the elaborator D-NARROWING assigning uN (…) to uN return of <fn> loses bits
+87r6cT	agree: only the elaborator D-NARROWING assigning uN (…) to uN return of <proc> loses bits
+87r6cT	agree: only the elaborator D-TYPE-MISMATCH expected a number in <field> as! px, found bool (…)
+87r6cT	agree: only the elaborator D-TYPE-MISMATCH expected a number in <param> as fx, found bool (…)
+87r6cT	agree: only the elaborator D-TYPE-MISMATCH expected a number in <param> as iN, found vN (…)
+87r6cT	agree: only the elaborator D-TYPE-MISMATCH expected an unsigned integer in count of expect within, found fx (…)
+87r6cT	agree: only the elaborator D-TYPE-MISMATCH expected an unsigned integer in game edition, found fx (…)
+87r6cT	agree: only the elaborator D-TYPE-MISMATCH expected bool in <field> as bool, found iN (…)
+87r6cT	agree: only the elaborator D-TYPE-MISMATCH expected bool in condition of if, found uN (…)
+87r6cT	agree: only the elaborator D-TYPE-MISMATCH expected frame of <asset> in field frame, found bool[N] (…)
+87r6cT	agree: only the elaborator D-TYPE-MISMATCH expected fx in argument <param> of <proc>, found uN (…)
+87r6cT	agree: only the elaborator D-TYPE-MISMATCH expected fx in field <field>, found iN (…)
+87r6cT	agree: only the elaborator D-TYPE-MISMATCH expected fx in field <param>.y, found iN (…)
+87r6cT	agree: only the elaborator D-TYPE-MISMATCH expected fx in return of <proc>, found uN (…)
+87r6cT	agree: only the elaborator D-TYPE-MISMATCH expected px in component x of (…), found uN (…)
+87r6cT	agree: only the elaborator D-TYPE-MISMATCH expected px in component y of (…), found iN (…)
+87r6cT	agree: only the elaborator D-TYPE-MISMATCH expected px in field <field>, found uN (…)
+87r6cT	agree: only the elaborator D-TYPE-MISMATCH expected uN in argument x of at, found none (…)
+87r6cT	agree: only the elaborator D-TYPE-MISMATCH expected uN[N] in let <let>, found uN[N] (…)
+87r6cT	agree: only the elaborator D-TYPE-MISMATCH expected vN in <param> as vN, found iN (…)
+
+# ksV9gO: Refused by both: today's checker gives a judge's code the elaborator does not.
+ksV9gO	agree: only today D-DIVIDE-BY-ZERO … divides by zero
+ksV9gO	agree: only today D-LITERAL-RANGE … does not fit a <field> count of uN (max …) in (…) << N + D-MIXED-TYPES … mixes uN … with uN …; two numbers that meet are one type; only the elaborator D-TYPE-MISMATCH expected a number in <param> as uN, found vN (…)
+ksV9gO	agree: only today D-MIXED-TYPES … mixes iN … with iN …; two numbers that meet are one type
+ksV9gO	agree: only today D-MIXED-TYPES … mixes iN … with uN …; two numbers that meet are one type
+ksV9gO	agree: only today D-MIXED-TYPES … mixes px … with iN …; two numbers that meet are one type
+ksV9gO	agree: only today D-MIXED-TYPES … mixes uN … with fx …; two numbers that meet are one type; only the elaborator D-TYPE-MISMATCH expected an integer in operand of %=, found fx (…)
+ksV9gO	agree: only today D-MIXED-TYPES … mixes uN … with uN …; two numbers that meet are one type; only the elaborator D-LITERAL-RANGE … does not fit fx (max …) in a value no context types
+ksV9gO	agree: only today D-MIXED-TYPES … mixes uN … with uN …; two numbers that meet are one type; only the elaborator D-LITERAL-RANGE … does not fit uN (max …) in argument y of at
+ksV9gO	agree: only today D-MIXED-TYPES … mixes uN … with uN …; two numbers that meet are one type; only the elaborator D-NARROWING assigning iN (…) to uN argument <param> of <proc> loses bits
+ksV9gO	agree: only today D-MIXED-TYPES … mixes uN … with uN …; two numbers that meet are one type; only the elaborator D-NARROWING assigning iN (…) to uN argument row of center loses bits
+ksV9gO	agree: only today D-MIXED-TYPES … mixes uN … with uN …; two numbers that meet are one type; only the elaborator D-NARROWING assigning iN (…) to uN argument x of at loses bits + D-TYPE-MISMATCH expected uN in argument y of at, found fx (…)
+ksV9gO	agree: only today D-MIXED-TYPES … mixes uN … with uN …; two numbers that meet are one type; only the elaborator D-TYPE-MISMATCH expected px in component x of (…), found iN (…)
+ksV9gO	agree: only today D-MIXED-TYPES … mixes uN … with uN …; two numbers that meet are one type; only the elaborator D-TYPE-MISMATCH expected uN in argument x of at, found none (…)
+ksV9gO	agree: only today D-MIXED-TYPES … mixes uN … with uN …; two numbers that meet are one type; only the elaborator D-TYPE-MISMATCH expected uN in argument y of at, found fx (…)
+ksV9gO	agree: only today D-MIXED-TYPES … mixes uN … with uN …; two numbers that meet are one type; only the elaborator D-TYPE-MISMATCH expected uN in argument y of at, found none (…)
+ksV9gO	agree: only today D-NARROWING assigning iN (…) to uN band <raster> loses bits
+ksV9gO	agree: only today D-NARROWING assigning iN (…) to uN var <var> loses bits
+ksV9gO	agree: only today D-NARROWING assigning uN (…) to iN field <var>[<local>] loses bits
+ksV9gO	agree: only today D-TYPE-MISMATCH expected <module>.View in argument v of <module>.look, found <module>.Controls (…)
+ksV9gO	agree: only today D-TYPE-MISMATCH expected an unsigned integer in count of <<, found fx (…)
+ksV9gO	agree: only today D-TYPE-MISMATCH expected an unsigned integer in count of wait, found fx (…); only the elaborator D-MIXED-TYPES … mixes fx … with uN …; two numbers that meet are one type
+ksV9gO	agree: only today D-TYPE-MISMATCH expected iN in return of <fn>, found bool (…)
+ksV9gO	agree: only today D-TYPE-MISMATCH expected uN in argument argument col of blit, found fx (…); only the elaborator D-MIXED-TYPES … mixes fx … with uN …; two numbers that meet are one type
+ksV9gO	agree: only today D-TYPE-MISMATCH expected uN in argument argument col of blit, found fx (…); only the elaborator D-MIXED-TYPES … mixes uN … with fx …; two numbers that meet are one type
+ksV9gO	agree: only today D-TYPE-MISMATCH expected uN in argument argument row of center, found fx (…); only the elaborator D-MIXED-TYPES … mixes fx … with uN …; two numbers that meet are one type
+ksV9gO	agree: only today D-TYPE-MISMATCH expected uN in array element N, found fx (…); only the elaborator D-MIXED-TYPES … mixes fx … with uN …; two numbers that meet are one type
+ksV9gO	agree: only today D-TYPE-MISMATCH expected uN in field <field>, found fx (…)
+ksV9gO	agree: only today D-TYPE-MISMATCH expected uN in field x, found fx (…); only the elaborator D-MIXED-TYPES … mixes uN … with fx …; two numbers that meet are one type
+ksV9gO	agree: only today D-TYPE-MISMATCH expected uN in var <var>, found fx (…); only the elaborator D-MIXED-TYPES … mixes fx … with uN …; two numbers that meet are one type
+ksV9gO	agree: only today D-TYPE-MISMATCH expected uN in var <var>, found fx (…); only the elaborator D-MIXED-TYPES … mixes uN … with fx …; two numbers that meet are one type

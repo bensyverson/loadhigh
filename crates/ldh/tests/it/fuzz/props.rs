@@ -113,36 +113,22 @@ fn a_construct_not_built_yet_stops_the_run_and_breaks_nothing() {
     assert_eq!(j.failures, []);
 }
 
-/// A program today's checker accepts that has no typed AST:
-/// `pool.first`, which no part defines (scripts/untyped_survey.py's
-/// `today` class).
+/// A program today's checker accepts that has no typed AST: a method of
+/// an array, which the elaborator alone refuses (D-UNKNOWN-NAME), and
+/// which no judge code refuses, so it stays accepted with shadow mode on.
 #[test]
 fn an_accepted_program_with_no_typed_ast_breaks_property_1() {
-    // `pool.first` was the example until rulings ▸ Seventy-ninth round 2
-    // defined it; an `i8` in a `v2`'s component is still one (leaf Ibf7CR).
-    let src = "game G { target: dmg, edition: 1 }\nactor Rock 8x8 {}\nscene A {\n  spawn Rock(pos: ((72 as i8), 112))\n  loop { yield }\n}\nstart A\n";
+    // Was an `i8` in a `v2`'s component (leaf Ibf7CR), whose judge code
+    // shadow mode adds to today's list, refusing the program there.
+    let src = "game G { target: dmg, edition: 1 }\nvar rocks: u8[3] = [0, 0, 0]\nscene A {\n  rocks.push(1)\n  loop { yield }\n}\nstart A\n";
     let j = judge(src);
     assert!(j.accepted && !j.typed, "{j:?}");
     let f = &j.failures[0];
     assert_eq!(f.property, Property::Runs);
     assert!(f.key.starts_with("untyped: "), "{}", f.key);
     assert!(
-        !f.key.contains("Rock"),
+        !f.key.contains("rocks"),
         "the key leaves the program's names out: {}",
         f.key
-    );
-}
-
-/// One defect met at many sites has one key: the code, the type expected
-/// and the kind of position, not the site's own words. The minimized find
-/// of the first long run: an `i8` in a `v2`'s component.
-#[test]
-fn an_untyped_program_is_keyed_by_its_reasons_class() {
-    let src = "game G { target: dmg, edition: 1 }\nactor Hero 16x16 {}\nscene Play {\n  spawn Hero(pos: ((72 as i8), 112))\n  loop { yield }\n}\nstart Play\n";
-    let j = judge(src);
-    assert!(j.accepted && !j.typed, "{j:?}");
-    assert_eq!(
-        j.failures[0].key,
-        "untyped: D-TYPE-MISMATCH expected px in component"
     );
 }

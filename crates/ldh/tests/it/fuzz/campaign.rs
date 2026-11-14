@@ -4,140 +4,40 @@
 use ldh_fuzz::props::Judged;
 use ldh_fuzz::{Campaign, Failure, Property, SeedProgram};
 
-/// Each defect the fuzzer found that is filed and not yet fixed: its key
-/// and its leaf. A case failing with one is counted, not reported; the
-/// report lists a known key no case met, to prune once its leaf is done.
-/// Filed from the first long runs (2026-11-13, seeds 1 to 3); each leaf
-/// holds its keys' minimized reproducers.
-const KNOWN: &[(&str, &str)] = &[
-    // zZ1Nse's spawn into a pool of another kind, refused by the elaborator
-    // alone until the cut-over; the place's first word is `_` where the
-    // program names something `a`.
-    ("untyped: D-TYPE-MISMATCH expected _ in a", "kVipam"),
-    ("untyped: D-TYPE-MISMATCH expected _ in _", "kVipam"),
-    // Refusals only the elaborator gives, rightly; today's checker accepts
-    // and the cut-over deletes it (leaf WqA48L's among them, 2026-11-13).
-    ("untyped: D-TEST-ONLY in _", "XHcnsT"),
-    ("untyped: D-NARROWING to uN array", "XHcnsT"),
-    ("untyped: D-TYPE-MISMATCH expected bool in _", "XHcnsT"),
-    ("untyped: D-TYPE-MISMATCH expected bool in N", "XHcnsT"),
-    ("untyped: D-TYPE-MISMATCH expected a number in _", "XHcnsT"),
-    ("untyped: D-TYPE-MISMATCH expected _ number in _", "XHcnsT"),
-    ("untyped: D-LITERAL-RANGE in the", "XHcnsT"),
-    ("untyped: D-LITERAL-RANGE in _", "XHcnsT"),
-    (
-        "untyped: D-TYPE-MISMATCH expected an unsigned integer in game",
-        "XHcnsT",
-    ),
-    (
-        "agree: only today D-LITERAL-RANGE D-MIXED-TYPES; only the elaborator D-TYPE-MISMATCH",
-        "XHcnsT",
-    ),
-    ("untyped: D-LITERAL-RANGE in argument", "1ftNZw"),
-    ("untyped: D-NARROWING to iN argument", "1ftNZw"),
-    ("untyped: D-NARROWING to uN argument", "1ftNZw"),
-    // An argument's narrowing where the program names something `to`, so
-    // the key loses its position (std/sound.ldh's `pan(v, to: Pan)`).
-    ("untyped: D-NARROWING", "1ftNZw"),
-    (
-        "untyped: D-TYPE-MISMATCH expected _ number in argument",
-        "1ftNZw",
-    ),
-    (
-        "untyped: D-TYPE-MISMATCH expected a number in argument",
-        "1ftNZw",
-    ),
-    ("untyped: D-TYPE-MISMATCH expected uN in argument", "1ftNZw"),
-    (
-        "untyped: D-TYPE-MISMATCH expected bool in condition",
-        "YpSpxz",
-    ),
-    (
-        "untyped: D-TYPE-MISMATCH expected bool in operand",
-        "YpSpxz",
-    ),
-    ("untyped: D-LITERAL-RANGE in _._", "Ibf7CR"),
-    ("untyped: D-TYPE-MISMATCH expected fx in field", "Ibf7CR"),
-    ("untyped: D-TYPE-MISMATCH expected fx in let", "Ibf7CR"),
-    ("untyped: D-TYPE-MISMATCH expected fx in var", "Ibf7CR"),
-    (
-        "untyped: D-TYPE-MISMATCH expected px in component",
-        "Ibf7CR",
-    ),
-    ("untyped: D-TYPE-MISMATCH expected px in field", "Ibf7CR"),
-    ("untyped: D-TYPE-MISMATCH expected px in let", "Ibf7CR"),
-    ("untyped: D-TYPE-MISMATCH expected uN in field", "Ibf7CR"),
-    (
-        "untyped: D-TYPE-MISMATCH expected an integer in an",
-        "NkoiJO",
-    ),
-    (
-        "untyped: D-TYPE-MISMATCH expected an integer in count",
-        "NkoiJO",
-    ),
-    (
-        "untyped: D-TYPE-MISMATCH expected an unsigned integer in _",
-        "NkoiJO",
-    ),
-    (
-        "untyped: D-TYPE-MISMATCH expected an unsigned integer in count",
-        "NkoiJO",
-    ),
-    ("untyped: D-NARROWING to uN return", "lBcvbB"),
-    ("untyped: D-NARROWING to iN return", "lBcvbB"),
-    ("untyped: D-TYPE-MISMATCH expected uN in return", "lBcvbB"),
-    ("untyped: D-MIXED-TYPES", "9sRz5N"),
-    (
-        "untyped: D-TYPE-MISMATCH expected _ number in operand",
-        "9sRz5N",
-    ),
-    (
-        "untyped: D-TYPE-MISMATCH expected a number in operand",
-        "9sRz5N",
-    ),
-    ("untyped: D-TYPE-MISMATCH expected vN in operand", "9sRz5N"),
-    ("untyped: D-ANNOTATION-NEEDED", "npJ5ln"),
-    ("untyped: D-TYPE-AS-VALUE", "npJ5ln"),
-    ("untyped: D-UNKNOWN-NAME", "npJ5ln"),
-    ("agree: only the elaborator D-LITERAL-RANGE", "87r6cT"),
-    ("agree: only the elaborator D-MIXED-TYPES", "87r6cT"),
-    ("agree: only the elaborator D-NARROWING", "87r6cT"),
-    (
-        "agree: only the elaborator D-NARROWING D-TYPE-MISMATCH",
-        "87r6cT",
-    ),
-    ("agree: only the elaborator D-TYPE-MISMATCH", "87r6cT"),
-    ("agree: only today D-DIVIDE-BY-ZERO", "ksV9gO"),
-    (
-        "agree: only today D-MIXED-TYPES; only the elaborator D-LITERAL-RANGE",
-        "ksV9gO",
-    ),
-    (
-        "agree: only today D-MIXED-TYPES; only the elaborator D-NARROWING",
-        "ksV9gO",
-    ),
-    (
-        "agree: only today D-MIXED-TYPES; only the elaborator D-NARROWING D-TYPE-MISMATCH",
-        "ksV9gO",
-    ),
-    (
-        "agree: only today D-MIXED-TYPES; only the elaborator D-TYPE-MISMATCH",
-        "ksV9gO",
-    ),
-    ("agree: only today D-NARROWING", "ksV9gO"),
-    (
-        "agree: only today D-NEGATE-UNSIGNED; only the elaborator D-LITERAL-RANGE",
-        "ksV9gO",
-    ),
-    ("agree: only today D-TYPE-MISMATCH", "ksV9gO"),
-    (
-        "agree: only today D-TYPE-MISMATCH; only the elaborator D-MIXED-TYPES",
-        "ksV9gO",
-    ),
-];
+/// Each defect the fuzzer found that is filed and not yet fixed: one row
+/// per key, `leaf<TAB>key`, grouped by leaf under `#` comments. A case
+/// failing with one is counted, not reported; the report lists a known key
+/// no case met, to prune once its leaf is done. Each leaf holds its keys'
+/// minimized reproducers. A key is one class (crates/ldh-fuzz/src/key.rs):
+/// a new class of a known code is reported, not hidden.
+const KNOWN: &str = include_str!("known.tsv");
+
+/// KNOWN's rows: (leaf, key).
+fn known_rows() -> Vec<(&'static str, &'static str)> {
+    KNOWN
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+        .map(|l| l.split_once('\t').expect("a row is leaf<TAB>key"))
+        .collect()
+}
 
 fn known() -> Vec<String> {
-    KNOWN.iter().map(|(k, _)| (*k).to_owned()).collect()
+    known_rows().iter().map(|(_, k)| (*k).to_owned()).collect()
+}
+
+#[test]
+fn each_known_row_names_one_leaf_and_a_key_once() {
+    let rows = known_rows();
+    assert!(!rows.is_empty());
+    let mut seen = std::collections::BTreeSet::new();
+    for (leaf, key) in &rows {
+        assert!(
+            leaf.len() == 6 && leaf.chars().all(|c| c.is_ascii_alphanumeric()),
+            "not a leaf id: {leaf:?}"
+        );
+        assert!(!key.is_empty() && key.trim() == *key, "{key:?}");
+        assert!(seen.insert(*key), "listed twice: {key}");
+    }
 }
 
 /// The warm suite's seeds: the hand-written order cases, small and
