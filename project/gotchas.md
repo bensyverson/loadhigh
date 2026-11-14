@@ -76,7 +76,7 @@ The release binary at `../gbcli/target/release/gbcli` was built on 2026-11-07 an
 
 ## 2026-11-09 — Parallel agents collide on revision numbers
 
-Two agents editing one design part in parallel each took the next "Revision N" (03, 07, 08 all got two Revision 20s on 2026-11-09), and two agents adding a help code page each bumped `examples_check`'s page count to the same number; give each agent a revision number per part in the brief, or renumber at integration.
+Two agents editing one design part in parallel each took the next "Revision N" (03, 07, 08 all got two Revision 20s on 2026-11-09), and two agents adding a help code page each bumped `examples_check`'s page count to the same number; give each agent a revision number per part in the brief, or renumber at integration, and grep each part's `Revision N (` for duplicates after every squash (seen again 2026-11-13).
 
 ## 2026-11-09 — A ruling can be ruled and not yet in the design parts
 
@@ -132,7 +132,7 @@ A help code page under `crates/ldh-help/text/codes/` must also be listed in `cra
 
 ## 2026-11-11 — The effects pass types binders itself; a local's type is not in `expr_types`
 
-`crates/ldh-check/src/effects/binders.rs` re-derives every `let`, `var`, `for` and `match` binder's type from the recorded expression types (the checker records no binder's type), with its own rules: a pair `for (i, f)` binds both Unknown there, whatever check.rs gives them. So typing a binder in check.rs (leaf `Migi0K`'s `foes.Index` and row) does not reach the effects pass; change binders.rs too. Separately, a literal-only local kept `Local::ty` Unknown and its type in `Local::literal`, read only through an expected type; since leaf `nEpixS` (rulings ▸ Forty-sixth round 6) `Local::ty` is its type at every use, and `Local::literal` only marks it as promotable by a typed assignment, which leaves `ty` Unknown until the walk reaches that assignment (literal_locals.rs).
+`crates/ldh-check/src/effects/binders.rs` re-derives every `let`, `var`, `for` and `match` binder's type from the recorded expression types (the checker records no binder's type), with its own rules: a pair `for (i, f)` binds both Unknown there, whatever check.rs gives them. So typing a binder in check.rs (leaf `Migi0K`'s `foes.Index` and row) does not reach the effects pass; change binders.rs too.
 
 ## 2026-11-11 — `ldh_check::check` drops identical diagnostics, so a test cannot see one reported twice
 
@@ -150,9 +150,9 @@ The stack entries above name `Checker::call`, `expr` and `check`; the D-OPTIONAL
 
 A frame on `eval`, `binary`, the call path or `race_turn` that grows past its weight in `crates/ldh-interp/src/depth.rs` overflows `rv22::limits::the_deepest_*` or `rv25::stack::` (an abort with no `FAILED` line). The weights were measured in a debug build on one machine, not proved; re-measure as depth.rs says after changing any of those functions. `exec.rs ▸ run`/`step` and `stmts.rs ▸ stmt`/`other_stmt` are on every statement-level recursion (calls, `emit`, `finally`): keep each arm one helper call, since debug builds give every arm's temporaries their own stack slots (one `match` in `stmt` was 16 KB a level before leaf `eSKQC0` split it), and a new recursion path needs its own `deeper` charge. A constant's first read charges `CONST_WEIGHT` (leaf `52Pfen`); `rv28::stack::measure` (with `RV28_CASE` and `RV28_STACK`) bisects a case's smallest stack. (This said `eval.rs ▸ eval`, the bridge from a CST statement to its typed expression, was on every statement's path; leaf `YiU7Z2` deleted it with the CST walk.)
 
-## 2026-11-11 — A dirty `.jobs/log` blocks a squash merge; a reviewer's SUSPECTED items reach nobody unless the integrator files them
+## 2026-11-11 — A reviewer's SUSPECTED items reach nobody unless the integrator files them
 
-`git merge --squash` of an agent's snapshot refuses with "local changes would be overwritten" when `.jobs/log/*.jsonl` is modified (every `job` call modifies it): copy it aside, `git restore --staged --worktree` it, merge, and copy it back. Separately, a fix brief that points at "the reviewer's note" for its suspected items gave the fixer nothing, since the reviewer's `job note` held only the confirmed findings: paste suspected items into the fix leaf.
+A fix brief that points at "the reviewer's note" for its suspected items gave the fixer nothing, since the reviewer's `job note` held only the confirmed findings: paste suspected items into the fix leaf. (The squash-merge half of this entry is now the 2026-11-14 entry on `.jobs`.)
 
 ## 2026-11-11 — ldh-interp's tests run only programs ldh-check accepts
 
@@ -219,10 +219,6 @@ Symbols gives `tiles` and `animtiles` declarations one `Def`, so counting a prog
 ## 2026-11-13 — The typed AST's lists are in name order, not declaration order
 
 `ldh_ir::ast::Program`'s kinds, pools, globals and the rest are indexed by id, and the elaborator numbers ids by sorted name (core_lang/elab/decls.rs ▸ `Ids`), so `typed.kinds` puts `actor P` before an earlier `actor Q`. Leaf `YiU7Z2` built the interpreter's walk from that order and broke eight frozen traces and four freeze tests, all of which read like suspension bugs; `var` initializers ran in name order too. Read declaration order from each declaration's origin (`(origin.file, origin.span.start)`), as model.rs does (part 12 ▸ The typed AST 7).
-
-## 2026-11-13 — Parallel agents collide on design-part revision numbers
-
-Grep each part's `Revision N (` for duplicates after every squash.
 
 ## 2026-11-13 — The typed AST holds no `asm` item, and implied declarations sit at file 0, byte 0
 
