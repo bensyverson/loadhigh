@@ -1,6 +1,5 @@
-use ldh_diag::Code;
 use ldh_fuzz::Property;
-use ldh_fuzz::props::{NOT_YET_BUILT, agree_failure, judge, not_yet_built, run_failure};
+use ldh_fuzz::props::{NOT_YET_BUILT, judge, not_yet_built, run_failure};
 use ldh_interp::{DebugCheck, Limit, MISTYPED, OPTIONAL_CHAIN, REFUSED, RunError, Unsupported};
 
 fn unsupported(what: &'static str) -> Result<(), RunError> {
@@ -66,25 +65,6 @@ fn a_run_fails_only_on_a_stop_that_is_no_debug_check_limit_or_construct_not_buil
     assert!(run_failure(&unsupported("a malformed expression")).is_some());
 }
 
-#[test]
-fn the_checkers_agree_on_the_codes_shadow_mode_compares() {
-    use Code::*;
-    assert_eq!(agree_failure(&[TypeMismatch], &[TypeMismatch]), None);
-    assert_eq!(
-        agree_failure(&[TypeMismatch, TypeMismatch], &[TypeMismatch]),
-        None
-    );
-    assert_eq!(agree_failure(&[UnknownName], &[]), None, "no judge's code");
-    let f = agree_failure(&[TypeMismatch], &[]).expect("a difference");
-    assert_eq!(f.property, Property::Agree);
-    assert_eq!(f.key, "agree: only today D-TYPE-MISMATCH");
-    let f = agree_failure(&[Narrowing], &[LiteralRange, MixedTypes]).expect("a difference");
-    assert_eq!(
-        f.key,
-        "agree: only today D-NARROWING; only the elaborator D-LITERAL-RANGE D-MIXED-TYPES"
-    );
-}
-
 const RUNS: &str = "game G { target: dmg, edition: 1 }\nvar n: u8 = 0\nscene A {\n  every frame { n += 1 }\n  loop { yield }\n}\nstart A\n";
 
 #[test]
@@ -95,7 +75,7 @@ fn an_accepted_program_that_runs_breaks_nothing() {
 }
 
 #[test]
-fn a_refused_program_both_checkers_refuse_breaks_nothing() {
+fn a_refused_program_breaks_nothing() {
     let j = judge(&RUNS.replace("= 0", "= 300"));
     assert!(j.parsed && !j.accepted && !j.typed && !j.ran, "{j:?}");
     assert_eq!(j.failures, []);

@@ -109,7 +109,7 @@ fn planted_seeds() -> Vec<SeedProgram> {
 fn planted_judge(source: &str) -> Judged {
     let mut failures = Vec::new();
     let fail = |key: &str| Failure {
-        property: Property::Agree,
+        property: Property::Runs,
         key: key.to_owned(),
         detail: String::new(),
     };

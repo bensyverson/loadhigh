@@ -4,10 +4,9 @@
 //! means the same with shadow mode on (`--features ldh-check/core-typing`,
 //! where a judge code the elaborator gives refuses the program) and off.
 
-use ldh_diag::{Code, Diagnostic, Span};
+use ldh_diag::Code;
 use ldh_fuzz::judge;
 use ldh_fuzz::key::{Names, line_class, message_class};
-use ldh_fuzz::props::disagreement_of;
 
 fn first_key(src: &str) -> String {
     let j = judge(src);
@@ -82,48 +81,6 @@ fn a_program_name_that_is_a_word_of_the_position_keeps_the_word() {
     assert_eq!(
         line_class(line, &names(src)),
         "D-TYPE-MISMATCH expected <actor> in a spawn into <pool>, a pool <actor>, found <actor> (…)"
-    );
-}
-
-fn today(code: Code, message: &str) -> Diagnostic {
-    let span = Span {
-        file: "k.ldh".into(),
-        start: 0,
-        end: 0,
-        line: 1,
-        col: 1,
-    };
-    Diagnostic::new(code, span, message)
-}
-
-/// A disagreement names, for each code only one checker gives, that
-/// checker's first diagnostic of it by its class.
-#[test]
-fn a_disagreement_is_keyed_by_each_differing_diagnostics_class() {
-    let src = "var gy: u8\nvar sus: u8 = 0\nactor W 8x8 {on go {if gy {sus += 4095}}}\n";
-    let n = names(src);
-    let both = today(
-        Code::LiteralRange,
-        "4095 does not fit u8 (max 255) in var sus",
-    );
-    let elab = vec![
-        "D-LITERAL-RANGE [4095] 4095 does not fit u8 (max 255) in var sus | use px, or a smaller value".to_owned(),
-        "D-TYPE-MISMATCH [gy] expected bool in condition of if, found u8 (gy) | convert it (as), or change the declaration".to_owned(),
-    ];
-    let f = disagreement_of(std::slice::from_ref(&both), &elab, &n).expect("a difference");
-    assert_eq!(
-        f.key,
-        "agree: only the elaborator D-TYPE-MISMATCH expected bool in condition of if, found u8 (…)"
-    );
-    let mixed = today(
-        Code::MixedTypes,
-        "gy + 1.5 mixes u8 gy with fx 1.5; two numbers that meet are one type",
-    );
-    let f = disagreement_of(&[both, mixed], &elab, &n).expect("a difference");
-    assert_eq!(
-        f.key,
-        "agree: only today D-MIXED-TYPES … mixes u8 … with fx …; two numbers that meet are one type; \
-         only the elaborator D-TYPE-MISMATCH expected bool in condition of if, found u8 (…)"
     );
 }
 

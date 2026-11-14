@@ -11,24 +11,20 @@
 //!   [`RUN_TIME_BOUNDS`] is documented as not built; any other Unsupported
 //!   and any panic, in the checker or the interpreter, is a failure.
 //! - (2) TypedAst: the typed AST of an accepted program ([`crate::typed_ast`]).
-//! - (3) Agree: a program today's checker refuses with nothing but codes
-//!   shadow mode takes from the elaborator, which the elaborator refuses
-//!   with nothing else either (no defect, no desugarer or resolver error):
-//!   both must give the same set of those codes. A program either checker
-//!   refuses for another reason is out of reach of the comparison, as it is
-//!   of shadow mode. An accepted program the elaborator refuses is (1)'s
-//!   "no typed AST", which shadow mode cannot see.
+//!
+//! A third property, Agree (today's checker and the elaborator give the
+//! same judge codes), was retired once the checker took every judge-owned
+//! code from the elaborator (83392276): the two no longer both exist.
 
-use std::collections::BTreeSet;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use ldh_check::core_lang::debug::{elaborated, from_elaborator};
-use ldh_diag::{Code, Diagnostic, Severity};
+use ldh_check::core_lang::debug::elaborated;
+use ldh_diag::{Code, Severity};
 use ldh_interp::{Interp, OPTIONAL_CHAIN, RunError, Unsupported};
 use ldh_ir::Button;
 use ldh_syntax::Parse;
 
-use crate::key::{Names, digits_out, line_class, message_class};
+use crate::key::{Names, digits_out, line_class};
 
 /// Which property a failure breaks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -37,8 +33,6 @@ pub enum Property {
     Runs,
     /// (2) The typed AST keeps part 12's guarantees.
     TypedAst,
-    /// (3) Today's checker and the elaborator agree.
-    Agree,
 }
 
 /// One property broken.
@@ -143,9 +137,7 @@ pub fn judge(source: &str) -> Judged {
     let names = || Names::of(source, &checked.program.symbols);
     match &checked.typed {
         None if j.accepted => j.failures.push(untyped(&files, &names())),
-        None => j
-            .failures
-            .extend(disagreement(&files, &checked.diagnostics, &names())),
+        None => {}
         Some(typed) => {
             for v in crate::typed_ast::violations(typed, &[source]) {
                 j.failures.push(typed_ast_failure(&v));
@@ -260,125 +252,4 @@ fn untyped(files: &[Parse], names: &Names) -> Failure {
         None => ("no reason given".to_owned(), String::new()),
     };
     failure(Property::Runs, format!("untyped: {reason}"), detail)
-}
-
-/// Whether shadow mode compares `code`: an error's code it takes from the
-/// elaborator.
-fn compared(code: Code) -> bool {
-    from_elaborator(code) && code.name().starts_with("D-")
-}
-
-/// Property (3) on a refused program, when it is in the comparison's
-/// reach: keyed by each code only one checker gives, as the class of each of that
-/// checker's diagnostics of it ([`disagreement_of`]).
-fn disagreement(files: &[Parse], diags: &[Diagnostic], names: &Names) -> Option<Failure> {
-    let today: Vec<&Diagnostic> = diags
-        .iter()
-        .filter(|d| d.severity == Severity::Error)
-        .collect();
-    if !today.iter().all(|d| compared(d.code)) {
-        return None;
-    }
-    let probe = catch_unwind(AssertUnwindSafe(|| elaborated(files))).ok()?;
-    if !probe.defects.is_empty() || !probe.earlier.is_empty() {
-        return None;
-    }
-    let mut f = disagreement_of(diags, &probe.diags, names)?;
-    f.detail = probe.diags.join("\n");
-    Some(f)
-}
-
-/// Property (3) on today's diagnostics `diags` and the elaborator's
-/// lines (`CODE [subject] message | remedy`): None when either holds a
-/// code the comparison does not take, or when both give the same set;
-/// else keyed by each code only one checker gives, as the class of each of that
-/// checker's diagnostics of it, each class once, sorted.
-pub fn disagreement_of(diags: &[Diagnostic], lines: &[String], names: &Names) -> Option<Failure> {
-    let today: Vec<&Diagnostic> = diags
-        .iter()
-        .filter(|d| d.severity == Severity::Error)
-        .collect();
-    if !today.iter().all(|d| compared(d.code)) {
-        return None;
-    }
-    let mut elab = Vec::new();
-    for line in lines {
-        let code = line.split(' ').next().and_then(Code::from_name)?;
-        if code.name().starts_with("D-") {
-            if !compared(code) {
-                return None;
-            }
-            elab.push((code, line));
-        }
-    }
-    let today_codes: Vec<Code> = today.iter().map(|d| d.code).collect();
-    let elab_codes: Vec<Code> = elab.iter().map(|(c, _)| *c).collect();
-    let (today_only, elab_only) = differences(&today_codes, &elab_codes)?;
-    // Every class of each one-sided code, sorted and once each, so a new
-    // class behind a known one of the same code is a new key.
-    let today_classes: BTreeSet<String> = today
-        .iter()
-        .filter(|d| today_only.contains(&d.code.name()))
-        .map(|d| message_class(d.code, &d.message, names))
-        .collect();
-    let elab_classes: BTreeSet<String> = elab
-        .iter()
-        .filter(|(c, _)| elab_only.contains(&c.name()))
-        .map(|(_, l)| line_class(l, names))
-        .collect();
-    let key = agree_key(
-        &today_classes.into_iter().collect::<Vec<_>>(),
-        &elab_classes.into_iter().collect::<Vec<_>>(),
-    );
-    Some(failure(Property::Agree, key, ""))
-}
-
-/// The codes shadow mode compares that only today's checker gives, and
-/// those only the elaborator gives, sorted; None when there are none.
-type Differences = (Vec<&'static str>, Vec<&'static str>);
-
-fn differences(today: &[Code], elaborator: &[Code]) -> Option<Differences> {
-    let set = |cs: &[Code]| -> BTreeSet<&'static str> {
-        cs.iter()
-            .filter(|c| compared(**c))
-            .map(|c| c.name())
-            .collect()
-    };
-    let (t, e) = (set(today), set(elaborator));
-    if t == e {
-        return None;
-    }
-    let today_only = t.difference(&e).copied().collect();
-    let elab_only = e.difference(&t).copied().collect();
-    Some((today_only, elab_only))
-}
-
-/// `agree: only today A; only the elaborator B`, each side's items
-/// joined by ` + `.
-fn agree_key<S: AsRef<str>>(today_only: &[S], elab_only: &[S]) -> String {
-    let join = |xs: &[S], sep: &str| xs.iter().map(AsRef::as_ref).collect::<Vec<_>>().join(sep);
-    let mut parts = Vec::new();
-    if !today_only.is_empty() {
-        parts.push(format!("only today {}", join(today_only, " + ")));
-    }
-    if !elab_only.is_empty() {
-        parts.push(format!("only the elaborator {}", join(elab_only, " + ")));
-    }
-    format!("agree: {}", parts.join("; "))
-}
-
-/// Property (3)'s comparison by codes alone: the codes shadow mode takes
-/// from the elaborator, among today's errors and among the elaborator's,
-/// as sets, keyed by the codes each side alone gives.
-pub fn agree_failure(today: &[Code], elaborator: &[Code]) -> Option<Failure> {
-    let (t, e) = differences(today, elaborator)?;
-    let one = |xs: Vec<&str>| {
-        if xs.is_empty() {
-            Vec::new()
-        } else {
-            vec![xs.join(" ")]
-        }
-    };
-    let key = agree_key(&one(t), &one(e));
-    Some(failure(Property::Agree, key, ""))
 }

@@ -1,9 +1,7 @@
 //! Review rv68c's probes of the fuzzer's keys (commit 88a0fca5). Each
 //! failed before leaf oiOiS7, which fixed what each shows.
 
-use ldh_diag::{Code, Diagnostic, Span};
 use ldh_fuzz::key::{Names, line_class};
-use ldh_fuzz::props::disagreement_of;
 
 fn names(src: &str) -> Names {
     let files = vec![ldh_syntax::check("k.ldh", src)];
@@ -84,32 +82,4 @@ fn a_builtins_parameter_keys_alike_whatever_locals_share_its_name() {
         line_class(line, &names(with_local)),
         line_class(line, &names(base))
     );
-}
-
-fn today(code: Code, message: &str) -> Diagnostic {
-    let span = Span {
-        file: "k.ldh".into(),
-        start: 0,
-        end: 0,
-        line: 1,
-        col: 1,
-    };
-    Diagnostic::new(code, span, message)
-}
-
-/// A disagreement keys each one-sided code by that side's first
-/// diagnostic of it, so a new class of a code is hidden whenever a known
-/// class of the same code comes first.
-#[test]
-fn a_disagreement_names_every_class_of_a_one_sided_code() {
-    let src = "game G { target: dmg, edition: 1 }\nvar sus: u8 = 0\nvar f: fx = 0\n";
-    let n = names(src);
-    let known = today(Code::TypeMismatch, "expected u8 in var sus, found fx (f)");
-    let new = today(
-        Code::TypeMismatch,
-        "expected bool in condition of if, found u8 (sus)",
-    );
-    let alone = disagreement_of(std::slice::from_ref(&known), &[], &n).expect("a difference");
-    let both = disagreement_of(&[known, new], &[], &n).expect("a difference");
-    assert_ne!(alone.key, both.key, "the second class is not in the key");
 }

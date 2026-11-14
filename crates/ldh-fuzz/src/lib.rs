@@ -12,8 +12,8 @@
 //! a typed AST and runs in ldh-interp with no Unsupported stop (other than
 //! the constructs [`props::NOT_YET_BUILT`] names) and no panic; (2) the
 //! typed AST keeps design part 12 ▸ The typed AST's guarantees
-//! ([`typed_ast`]); (3) until the cut-over, today's checker and the
-//! elaborator agree on the codes shadow mode takes from the elaborator.
+//! ([`typed_ast`]). A third, that today's checker and the elaborator agree,
+//! was retired at the cut-over, when the checker became the elaborator.
 //!
 //! A core crate: it takes source text in and hands structures out, so the
 //! interpreter-versus-ROM oracle can reuse it; the tests that read the
