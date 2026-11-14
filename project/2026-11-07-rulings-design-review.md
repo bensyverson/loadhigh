@@ -930,3 +930,13 @@ From leaves `1Kvtb8` and `Gq9lnJ` (agent emb68).
 
 1. **`oam.drawn_within` is refused until a drawn-object observable is designed.** Spike s4 invented it for gap G42 (test H6, `expect all(ebullets, oam.drawn_within(it, 2))`), and the Sixty-second round 6 left it undefined; today's checker typed it Unknown and accepted it, the elaborator gave no typed AST. Both checkers now give D-UNKNOWN-NAME, and spike s4's H6 is a known gap (the spike no longer checks clean) until the observable is designed with the test verbs. The integrator recommended it; Ben agreed.
 2. **An undeclared font is D-UNKNOWN-NAME wherever a font is named:** a `text` statement (Sixty-fourth round 2), a scene's `messages … font X` and the `game` manifest's `font: X`, in both checkers. Agent emb68 extended the elaborator's refusal to the last two; Ben kept it.
+
+## Eighty-first round: strict local types, declared event payloads (2026-11-14, forty-second session)
+
+Ben asked whether the checker would be much simpler with no implicit typing. Measured by file (`wc -l` over crates/ldh-check/src, 2026-11-14), the code that exists only for implicit typing is about 3,000 lines of the elaborator once the old walk's typing goes (event payload inference, `infer_event*.rs`, about 2,000; literal-only locals, `infer_locals.rs`, `infer_writes.rs`, `temp_want.rs`, about 750; untyped globals about 160), about 5% of ldh-check, but it is the part where a type is decided away from where it is written, which has drawn rulings and findings since the Forty-eighth round.
+
+1. **An event's payload types are declared; they are not inferred from its `emit`s.**
+2. **A literal-only local takes its literal's own type at its declaration, and no later line widens it.** `var k = 1` is a `u8`; a later `k = 300` is D-LITERAL-RANGE, with a remedy naming the annotation (`var k: u16 = 1`). D-ANNOTATION-NEEDED and W-WIDENED-LOCAL lose the cases this settles. (Whether a local the literal alone cannot type, such as `var x = none`, needs its annotation is unchanged.)
+3. **Kept:** a literal fits its place (`x = 3` with `x: u8`), and a local takes the type of a typed value (`let x = a + b`).
+
+Ruled now rather than parked, because it collapses the hardest remainder of leaf `n3OK3g` (D-ANNOTATION-NEEDED and W-WIDENED-LOCAL were the worst differences between the walk and the elaborator) and the cost of annotating grows with every program written meanwhile. Order: a survey of the sites that need annotations, then item 2, then item 1, then `n3OK3g`'s remainder. The integrator recommended all three; Ben agreed.
