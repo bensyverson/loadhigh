@@ -40,6 +40,7 @@ mod rv65_probes;
 mod rv66a;
 mod rv67b;
 mod rv71_probes;
+mod rv72_probes;
 mod semantics;
 mod support;
 mod suspend_named;
