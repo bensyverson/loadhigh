@@ -11,5 +11,6 @@ mod mutate;
 mod props;
 mod rng;
 mod rv67c;
+mod rv68c;
 mod typed_ast;
 mod typed_ast_rules;
