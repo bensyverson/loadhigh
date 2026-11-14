@@ -178,8 +178,9 @@ pub struct World<'a> {
     pub rng: Vec<RandStream>,
     /// The suspension in force, if one is.
     pub suspension: Option<Suspension<'a>>,
-    /// The scene a `goto` issued this tick changes to in phase 5.
-    pub goto: Option<usize>,
+    /// The scene a `goto` issued this tick changes to in phase 5, and
+    /// whether the change is `seamless`.
+    pub goto: Option<(usize, bool)>,
     /// How deep `emit`s are nested now.
     pub emit_depth: u32,
     /// How deep `eval` is nested now, in depth.rs's units.
@@ -201,6 +202,11 @@ pub struct World<'a> {
     pub wlog: Vec<(String, &'a ldh_ir::ast::Stmt)>,
     /// The write queue's visible lane (queue.rs).
     pub queue: crate::queue::Queue,
+    /// The last tick whose drain is a scene start's display-off flush:
+    /// the `goto`'s tick and the new scene's first (04 §7 ▸ Scene start).
+    pub flush_through: Option<u32>,
+    /// `camera`, a `v2` of `px` (view.rs).
+    pub camera: Val,
     /// What the record carries (wlog.rs).
     pub shape: crate::wlog::TraceShape,
 }

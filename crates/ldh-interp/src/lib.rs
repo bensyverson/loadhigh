@@ -55,6 +55,7 @@ mod test_run;
 mod trace;
 mod trail;
 mod value;
+mod view;
 mod wlog;
 
 pub use error::{DebugCheck, Limit, OPTIONAL_CHAIN, OverflowOp, REFUSED, RunError, Unsupported};
@@ -150,6 +151,8 @@ impl<'a> Interp<'a> {
             cur: None,
             wlog: Vec::new(),
             queue: Default::default(),
+            flush_through: None,
+            camera: view::origin(),
             shape: TraceShape::default(),
         };
         Ok(Interp { model, world })
@@ -182,6 +185,8 @@ impl<'a> Interp<'a> {
             world.vars.push(value);
         }
         lifecycle::start_scene(&model, &mut world, start).map_err(|f| f.at_tick(0))?;
+        // Tick 0 runs with the display off, as a `goto`'s new scene does.
+        world.flush_through = Some(0);
         Ok(Interp { model, world })
     }
 
@@ -199,13 +204,7 @@ impl<'a> Interp<'a> {
         // Phase 6: the animation step, then the tick's group closes and one
         // drain runs (04 ▸ 3, 04 §7); drawing pixels is the framebuffer's.
         assets::anim_step(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
-        let target = self
-            .model
-            .typed
-            .game
-            .as_ref()
-            .map_or(ldh_ir::ast::Target::Dmg, |g| g.target);
-        self.world.queue.drain(&target.profile().write_budget);
+        view::drain(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
         self.world.ticks += 1;
         Ok(())
     }

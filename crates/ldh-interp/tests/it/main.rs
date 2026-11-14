@@ -59,3 +59,4 @@ mod test_runner;
 pub(crate) mod traces;
 mod typed_decls;
 mod typed_stmts;
+mod view;

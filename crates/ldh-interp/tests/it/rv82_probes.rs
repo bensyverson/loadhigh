@@ -23,13 +23,11 @@ fn frames(body: &str, ticks: u32) -> Vec<i64> {
         .collect()
 }
 
-/// spikes/s2/interp.py ▸ Machine.animate skips an actor that is not
-/// visible (its counter holds), and the re-frozen traces were made by it;
-/// ldh-interp's anim_step (assets.rs) steps it. The traces never hide an
-/// animating actor, so plat_lines.rs cannot see the difference, and 04 §7 ▸
-/// Animation's readings (Revision 148) do not say which is meant.
+/// An actor that is not visible does not step its animation counter, as
+/// spikes/s2/interp.py ▸ Machine.animate skips it (rulings ▸ Eighty-third
+/// round 2; 04 §7 ▸ Animation). The traces never hide an animating actor,
+/// so plat_lines.rs cannot see it.
 #[test]
-#[ignore = "rv82 S1: an invisible actor's animation steps in ldh-interp but holds in interp.py"]
 fn rv82_an_invisible_actors_counter_holds_as_in_the_spike() {
     // Visible for tick 1 (a1), hidden for ticks 2 to 4, shown at tick 5.
     let hidden = frames(

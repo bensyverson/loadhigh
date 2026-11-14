@@ -241,6 +241,9 @@ impl<'a> Exec<'_, 'a> {
         let same = match (l, r) {
             (Val::Actor(x), Val::Actor(y)) => self.world.present(x)? == self.world.present(y)?,
             (Val::Num(x), Val::Num(y)) if x.ty() == y.ty() => x.raw() == y.raw(),
+            // An asset handle by identity, whatever its tileset (rulings ▸
+            // Sixty-eighth round 1).
+            (Val::Asset(x), Val::Asset(y)) => x == y,
             _ => {
                 return Err(Unsupported::new("this equality", at).into());
             }

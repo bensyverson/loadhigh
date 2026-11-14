@@ -1,11 +1,7 @@
 //! Map handles compare with `==` and `!=` by identity, whatever their
 //! tilesets (rulings ▸ Sixty-eighth round 1): two different maps are
-//! unequal, maps of two tilesets simply so, and a map equals itself.
-//!
-//! Red probes: ldh-interp runs no `tiles` or `map` item yet (model.rs
-//! refuses the program at its first tileset, "an item the interpreter does
-//! not run yet"), so no program holding a map handle runs. Asset handles
-//! arrive with the tilemap reads of leaf `qNbiK8`; un-ignore these then.
+//! unequal, maps of two tilesets simply so, and a map equals itself
+//! (arith.rs ▸ equality, leaf `qNbiK8`).
 
 use crate::support::{input, run};
 
@@ -28,7 +24,6 @@ fn ok_after(stmts: &str) -> i64 {
 }
 
 #[test]
-#[ignore = "red: ldh-interp runs no tiles or map item yet (qNbiK8)"]
 fn a_map_equals_itself() {
     assert_eq!(ok_after("  ok = level1 == level1"), 1);
     assert_eq!(ok_after("  let m: map = level2\n  ok = m == level2"), 1);
@@ -36,7 +31,6 @@ fn a_map_equals_itself() {
 }
 
 #[test]
-#[ignore = "red: ldh-interp runs no tiles or map item yet (qNbiK8)"]
 fn two_maps_of_one_tileset_are_unequal() {
     assert_eq!(ok_after("  ok = level1 == level3"), 0);
     assert_eq!(
@@ -46,7 +40,6 @@ fn two_maps_of_one_tileset_are_unequal() {
 }
 
 #[test]
-#[ignore = "red: ldh-interp runs no tiles or map item yet (qNbiK8)"]
 fn maps_of_two_tilesets_are_unequal() {
     assert_eq!(ok_after("  ok = level1 == level2"), 0);
     assert_eq!(ok_after("  let m: map = level1\n  ok = m != level2"), 1);

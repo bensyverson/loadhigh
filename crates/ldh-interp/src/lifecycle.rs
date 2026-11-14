@@ -359,6 +359,7 @@ pub fn start_scene<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize) -
     // start (04 §7 ▸ A scene resets itself at every start).
     world.maps = vec![None; model.typed.assets.len()];
     world.scene_map = None;
+    world.camera = crate::view::origin();
     Exec {
         model,
         world: &mut *world,
@@ -436,7 +437,7 @@ pub fn phase5<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
             a.live = true;
         }
     }
-    if let Some(scene) = world.goto.take() {
+    if let Some((scene, seamless)) = world.goto.take() {
         // The old scene's live trails are aborted now, their `finally`
         // bodies run in this tick (04 ▸ 3 ▸ Lifecycle).
         let mut owners = vec![OwnerId::Scene];
@@ -445,6 +446,12 @@ pub fn phase5<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
             abort_trails(model, world, o)?;
         }
         start_scene(model, world, scene)?;
+        // The implicit cut: this tick's frame and the new scene's first
+        // tick are applied with the display off, unbudgeted (04 §7 ▸
+        // Scene start); `seamless` keeps the budget.
+        if !seamless {
+            world.flush_through = Some(world.ticks + 1);
+        }
     }
     Ok(())
 }

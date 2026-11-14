@@ -15,6 +15,8 @@ pub enum Root {
     Field(OwnerId, usize),
     /// A local or parameter, by its index in the trail's locals.
     Local(usize),
+    /// `camera` (view.rs).
+    Camera,
 }
 
 /// One step into a stored value.
@@ -135,6 +137,7 @@ impl<'a> Exec<'_, 'a> {
         match root {
             Root::Var(i) => self.world.vars.get_mut(i).ok_or_else(unset),
             Root::Local(i) => Ok(&mut env.slots[i].1),
+            Root::Camera => Ok(&mut self.world.camera),
             Root::Field(owner, i) => match self.world.owner_mut(owner) {
                 Some(o) => o.fields.get_mut(i).ok_or_else(unset),
                 None => Err(DebugCheck::DeadActor.into()),
@@ -164,6 +167,14 @@ impl<'a> Exec<'_, 'a> {
         if self.world.shape.lines {
             self.log_write(p, &value);
         }
+        self.store(p, value, env, at)?;
+        if p.root == Root::Camera {
+            crate::view::clamp_camera(self.model, self.world, at)?;
+        }
+        Ok(())
+    }
+
+    fn store(&mut self, p: &PlaceRef, value: Val, env: &mut Env, at: &str) -> R<()> {
         let mut v = self.root_mut(p.root, env)?;
         for seg in &p.path {
             match (v, seg) {

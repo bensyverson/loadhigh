@@ -11,6 +11,9 @@ use crate::exec::Exec;
 use crate::place::{PlaceRef, Root, Seg};
 use crate::value::{Storage, Val};
 
+/// How `camera` is stored: a `v2` of `px`.
+const CAMERA: Storage = Storage::Vec2(ldh_tables::Scalar::Px);
+
 /// The parts of the record a run asks for.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TraceShape {
@@ -73,6 +76,7 @@ impl<'a> Exec<'_, 'a> {
     pub(crate) fn log_write(&mut self, p: &PlaceRef, value: &Val) {
         let (mut path, storage) = match p.root {
             Root::Local(_) => return,
+            Root::Camera => ("camera".to_owned(), &CAMERA),
             Root::Var(i) => {
                 let f = &self.model.vars[i];
                 (format!("vars.{}", f.name), &f.storage)

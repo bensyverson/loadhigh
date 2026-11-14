@@ -39,6 +39,8 @@ impl DebugCheck {
             DebugCheck::DeadActor => "dead_actor",
             DebugCheck::ProcSuspendWaits => "proc_suspend_waits",
             DebugCheck::WrappedGeneration => "wrapped_generation",
+            DebugCheck::UnallowedTear => "unallowed_tear",
+            DebugCheck::WriteOverBudget { .. } => "write_over_budget",
         }
     }
 }
@@ -93,6 +95,13 @@ impl fmt::Display for DebugCheck {
             ),
             DebugCheck::WrappedGeneration => f.write_str(
                 "a reference to a slot reused a multiple of 256 times, which the ROM reads as live",
+            ),
+            DebugCheck::UnallowedTear => f.write_str(
+                "the tick's background writes did not all fit the write budget, so the screen tore outside `allow tear`",
+            ),
+            DebugCheck::WriteOverBudget { charge } => write!(
+                f,
+                "a background write is charged {charge} against the write budget, more than one frame's drain may spend"
             ),
         }
     }

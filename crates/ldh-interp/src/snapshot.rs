@@ -49,6 +49,8 @@ pub struct Snapshot<'a> {
     rng: Vec<u16>,
     backlog: u32,
     tear: u32,
+    /// The camera's `x` and `y`, raw.
+    camera: (i64, i64),
     /// The write log, kept only when the shape asks for `wrote`.
     wlog: Vec<(String, &'a Stmt)>,
     /// Each of the shape's traced cells: None when its map has no shadow
@@ -110,6 +112,9 @@ impl<'a> Snapshot<'a> {
         self.rng.clear();
         self.rng.extend(world.rng.iter().map(|r| r.state()));
         self.backlog = world.queue.backlog();
+        if let Val::Vec2(x, y) = &world.camera {
+            self.camera = (x.raw(), y.raw());
+        }
         self.tear = world.queue.tear;
         self.wlog.clear();
         if world.shape.lines {
@@ -210,7 +215,10 @@ impl<'a> Snapshot<'a> {
             actors,
             at,
             budget: None,
-            camera: Camera::default(),
+            camera: Camera {
+                x: self.camera.0,
+                y: self.camera.1,
+            },
             display,
             maps: self.traced_cells(shape),
             measured: None,

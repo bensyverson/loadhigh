@@ -17,7 +17,7 @@ impl<'a> Exec<'_, 'a> {
         match &st.kind {
             StmtKind::Wait(w) => self.wait(w, at, env, base),
             StmtKind::Kill(k) => self.kill_stmt(k, env, base),
-            StmtKind::Goto { scene, .. } => Ok(self.goto_stmt(*scene)),
+            StmtKind::Goto { scene, seamless } => Ok(self.goto_stmt(*scene, seamless.is_some())),
             StmtKind::Emit { event, args } => self.emit_stmt(*event, args, env, base),
             StmtKind::Race { branches, finally } => Ok(race_stmt(false, branches, finally, env)),
             StmtKind::Par { branches, finally } => Ok(race_stmt(true, branches, finally, env)),
@@ -127,12 +127,12 @@ impl<'a> Exec<'_, 'a> {
         }
     }
 
-    fn goto_stmt(&mut self, scene: SceneId) -> Flow<'a> {
+    fn goto_stmt(&mut self, scene: SceneId, seamless: bool) -> Flow<'a> {
         // The change is phase 5's, and the issuing trail stops (04 ▸ 3).
         // That the first `goto` of a tick wins is this interpreter's choice:
         // 04 does not say, and a second one reached through a proc from a
         // `finally` is open question 365.
-        self.world.goto.get_or_insert(scene.index());
+        self.world.goto.get_or_insert((scene.index(), seamless));
         Flow::Stop
     }
 

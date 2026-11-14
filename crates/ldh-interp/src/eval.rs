@@ -95,6 +95,7 @@ impl<'a> Exec<'_, 'a> {
                 Some(v) => Root::Var(v),
                 None => return Ok(None),
             },
+            Name::Builtin(BuiltinValue::Camera) => Root::Camera,
             _ => return Ok(None),
         };
         Ok(Some(PlaceRef {
@@ -134,7 +135,6 @@ impl<'a> Exec<'_, 'a> {
             | Name::Protocol(_)
             | Name::Builtin(
                 BuiltinValue::Loading
-                | BuiltinValue::Camera
                 | BuiltinValue::Tear
                 | BuiltinValue::Lag
                 | BuiltinValue::It
@@ -143,7 +143,10 @@ impl<'a> Exec<'_, 'a> {
                 | BuiltinValue::BgPal,
             ) => Err(Unsupported::new("a read of this name", at).into()),
             // `name_place` answers these before this match.
-            Name::Local(_) | Name::Param(_) | Name::OwnerField(_) => {
+            Name::Local(_)
+            | Name::Param(_)
+            | Name::OwnerField(_)
+            | Name::Builtin(BuiltinValue::Camera) => {
                 Err(Unsupported::new(crate::value::MISTYPED, at).into())
             }
         }

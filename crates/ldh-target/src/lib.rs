@@ -22,6 +22,9 @@ use std::fmt;
 use std::str::FromStr;
 
 mod dmg;
+mod queue;
+
+pub use queue::{Entry, Write};
 
 /// A machine a program builds for, keyed by target and region.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -136,6 +139,8 @@ pub struct Maps {
     pub width_tiles: u16,
     pub height_tiles: u16,
     pub count: u8,
+    /// The first map's address; each further map follows the one before.
+    pub base: u16,
 }
 
 /// Video RAM's tile slots (06 ▸ Budgets, `ldh budget`'s VRAM line).
@@ -221,9 +226,8 @@ pub struct Palettes {
 }
 
 /// The write queue's drain costs, in byte-equivalents (04 ▸ 7). The
-/// shaping function both executors call (06 ▸ The target seam) belongs
-/// beside these figures, and arrives with the interpreter's write queue,
-/// whose entry type it takes.
+/// shaping function both executors call (06 ▸ The target seam) is beside
+/// them (queue.rs: [`WriteBudget::shape`] and [`WriteBudget::group`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WriteBudget {
     /// B: what one drain may spend.

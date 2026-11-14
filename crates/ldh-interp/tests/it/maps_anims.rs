@@ -144,20 +144,23 @@ fn a_cells_traced_value_and_its_settile_are_in_the_record() {
 fn texts_past_the_budget_wait_in_the_backlog_and_a_split_group_tears() {
     // Each `text` of 60 glyphs is an entry of 65 against B = 170, behind a
     // header of 8: two fit (138), the third waits, and the drain stopped
-    // inside the group, a tear (04 §7).
+    // inside the group, a tear (04 §7). Written in the scene's second tick:
+    // its first runs with the display off, unbudgeted (04 §7 ▸ Scene start;
+    // leaf qNbiK8), and in a scene that allows tear, since a tear outside
+    // `allow tear` is a debug error (view.rs).
     let long = "x".repeat(60);
     let src = format!(
-        "{ASSETS}scene Level {{\n  text \"{long}\" at (0, 0)\n  text \"{long}\" at (0, 1)\n  text \"{long}\" at (0, 2)\n  wait 9\n}}\nstart Level\n"
+        "{ASSETS}scene Level allow tear {{\n  wait 1\n  text \"{long}\" at (0, 0)\n  text \"{long}\" at (0, 1)\n  text \"{long}\" at (0, 2)\n  wait 9\n}}\nstart Level\n"
     );
     let files = parse_clean("t.ldh", &src);
     let shape = TraceShape {
         display: true,
         ..TraceShape::default()
     };
-    let r = run_shaped(&files, &input(2, &[]), shape).unwrap();
-    let d = r[0].display.unwrap();
+    let r = run_shaped(&files, &input(3, &[]), shape).unwrap();
+    let d = r[1].display.unwrap();
     assert_eq!((d.backlog.visible, d.tear), (65, 1));
-    assert_eq!(r[1].display.unwrap().backlog.visible, 0);
+    assert_eq!(r[2].display.unwrap().backlog.visible, 0);
 }
 
 /// The hero's frame and traced `anim` after each tick, with `body` its

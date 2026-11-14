@@ -17,6 +17,8 @@ pub(crate) const PROFILE: Profile = Profile {
         width_tiles: 32,
         height_tiles: 32,
         count: 2,
+        // $9800 and $9C00 (Pan Docs ▸ Tile Maps).
+        base: 0x9800,
     },
     // $8000-$97FF holds 384 tiles; a map's byte indexes 256 of them
     // (06 ▸ Budgets).

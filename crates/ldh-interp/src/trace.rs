@@ -87,6 +87,19 @@ pub fn poke(model: &Model<'_>, world: &mut World<'_>, p: &Poke) -> Result<(), Ru
         return poke_cell(model, world, rest, p.raw).ok_or_else(bad);
     }
     let (vals, defs, key): (&mut Vec<Val>, &[FieldDef<'_>], &str) = match head {
+        // The ROM's write lands unclamped, as a poke of any field does.
+        "camera" => {
+            let Val::Vec2(x, y) = &mut world.camera else {
+                return Err(bad());
+            };
+            let c = match rest {
+                "x" => x,
+                "y" => y,
+                _ => return Err(bad()),
+            };
+            *c = Value::new(p.raw, c.ty());
+            return Ok(());
+        }
         "vars" => (&mut world.vars, &model.vars, rest),
         "scene_fields" => (
             &mut world.scene.fields,

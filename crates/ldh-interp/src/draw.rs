@@ -3,33 +3,96 @@
 //! state (06 ▸ Trace format ▸ `display`; queue.rs), never pixels, which are
 //! the framebuffer leaf's.
 
-use ldh_ir::ast::{Arg, Builtin, Call, Expr, ExprKind, TemplatePart, TextStmt};
+use ldh_ir::ast::{
+    Arg, Builtin, Call, Expr, ExprKind, Layer, SceneSetting, TemplatePart, TextStmt,
+};
+use ldh_target::Write;
 
-use crate::error::{R, Unsupported};
+use crate::error::{Fault, R, Unsupported};
 use crate::exec::{Exec, Flow};
 use crate::trail::Env;
 use crate::value::Val;
 
+/// What a text on a `double` map's background stops as: its writes go to
+/// the `double` lane, which queue.rs does not build (question 450).
+const TEXT_DOUBLE: &str = "a text on a `double` map (the `double` lane)";
+
+/// What a text whose cells the hardware map does not have stops as.
+const TEXT_OUTSIDE: &str = "a text outside the hardware's tile map";
+
 impl<'a> Exec<'_, 'a> {
-    /// `text e at (x, y)`: its position evaluated, so a trap there stops
-    /// the run as it would on the ROM, and, where the record carries
-    /// `display`, its text rendered as one visible-lane entry of its glyphs
-    /// (04 §7). A record without `display` reads nothing the text gives, so
-    /// a text the renderer cannot render yet stops no such run.
+    /// `text e at (x, y)`: its glyphs written from cell (x, y) of its
+    /// layer's map, one byte a glyph, through the write queue (04 §7).
     pub(crate) fn text_stmt(&mut self, t: &'a TextStmt, env: &mut Env, base: usize) -> R<Flow<'a>> {
-        self.charge_text(&t.text, env, base)?;
-        self.value(&t.x, env, base)?;
-        self.value(&t.y, env, base)?;
+        let at = self.text(&t.text.origin);
+        let n = self.text_glyphs(&t.text, env, base)?;
+        let col = self.value(&t.x, env, base)?.int(at)?;
+        let row = self.value(&t.y, env, base)?.int(at)?;
+        if let Some(n) = n {
+            self.queue_text(t.layer, col, row, n, at)?;
+        }
         Ok(Flow::Next)
     }
 
-    /// Text `e`'s entry in the visible lane, where the record carries
-    /// `display`.
-    fn charge_text(&mut self, e: &'a Expr, env: &mut Env, base: usize) -> R<()> {
-        if self.world.shape.display {
-            let n = self.glyphs(e, env, base)?;
-            self.world.queue.entry(n);
+    /// Text `e`'s glyph count. A text the renderer cannot count yet stops
+    /// only a run whose record carries `display`; elsewhere it is not
+    /// queued (None), so such a run goes on without its charge.
+    fn text_glyphs(&mut self, e: &'a Expr, env: &mut Env, base: usize) -> R<Option<u32>> {
+        match self.glyphs(e, env, base) {
+            Ok(n) => Ok(Some(n)),
+            Err(Fault::Unsupported(_)) if !self.world.shape.display => Ok(None),
+            Err(f) => Err(f),
         }
+    }
+
+    /// `n` glyphs from cell (`col`, `row`) of `layer`'s map: the fixed
+    /// layer when the scene declares a `hud`, else the background, unless
+    /// the text names one (04 §7). The background is the first hardware
+    /// map and the fixed layer the second, a row of either at its row
+    /// (open question 451).
+    fn queue_text(&mut self, layer: Option<Layer>, col: i64, row: i64, n: u32, at: &str) -> R<()> {
+        let scene = &self.model.typed.scenes[self.world.scene_index];
+        let has_fixed = scene
+            .settings
+            .iter()
+            .any(|s| matches!(s, SceneSetting::Hud { .. } | SceneSetting::Messages { .. }));
+        let layer = layer.unwrap_or(if has_fixed { Layer::Fixed } else { Layer::Bg });
+        let map = match layer {
+            Layer::Bg => {
+                if self.scene_map_is_double() {
+                    return Err(Unsupported::new(TEXT_DOUBLE, at).into());
+                }
+                0
+            }
+            Layer::Fixed => 1,
+        };
+        let address = u16::try_from(col)
+            .ok()
+            .zip(u16::try_from(row).ok())
+            .and_then(|(c, r)| self.model.profile().maps.cell_address(map, c, r))
+            .ok_or_else(|| Unsupported::new(TEXT_OUTSIDE, at))?;
+        let length = u16::try_from(n).map_err(|_| Unsupported::new(TEXT_OUTSIDE, at))?;
+        self.queue_write(Write { address, length })
+    }
+
+    /// Whether the scene's map is `double`, whose writes go to the lane
+    /// queue.rs does not build.
+    fn scene_map_is_double(&self) -> bool {
+        self.world
+            .scene_map
+            .and_then(|a| match &self.model.typed.assets[a.index()].data {
+                ldh_ir::ast::AssetData::Map(m) => Some(m.storage.double),
+                _ => None,
+            })
+            .unwrap_or(false)
+    }
+
+    /// A background write into this tick's group, opted in to tearing
+    /// when the scene is declared `allow tear`.
+    pub(crate) fn queue_write(&mut self, w: Write) -> R<()> {
+        let allow = self.model.typed.scenes[self.world.scene_index].allow_tear;
+        let b = &self.model.profile().write_budget;
+        self.world.queue.write(b, w, allow)?;
         Ok(())
     }
 
@@ -95,8 +158,15 @@ impl<'a> Exec<'_, 'a> {
     ) -> R<Flow<'a>> {
         match (b, c.args.as_slice()) {
             (Builtin::Center, [Arg::Value(text), Arg::Value(row)]) => {
-                self.charge_text(text, env, base)?;
-                self.value(row, env, base)?;
+                let n = self.text_glyphs(text, env, base)?;
+                let row = self.value(row, env, base)?.int(at)?;
+                if let Some(n) = n {
+                    // A background row, the text centered on the screen's
+                    // width, from column 0 when it is wider (question 451).
+                    let width = i64::from(self.model.profile().screen.width_tiles);
+                    let col = ((width - i64::from(n)) / 2).max(0);
+                    self.queue_text(Some(Layer::Bg), col, row, n, at)?;
+                }
                 Ok(Flow::Next)
             }
             (Builtin::Settile, [Arg::Value(m), Arg::Value(x), Arg::Value(y), Arg::Value(t)]) => {

@@ -53,6 +53,15 @@ pub enum DebugCheck {
     /// made, which the ROM's 8-bit generation would read as live (03 ▸
     /// Actor references).
     WrappedGeneration,
+    /// A drain stopped part way through a closed group's visible entries,
+    /// a tear, in a group not opted in by `allow tear` (04 §7 ▸ A group
+    /// over B): the ROM counts it in `tear_unallowed`, and the interpreter
+    /// defines it as an error.
+    UnallowedTear,
+    /// A background write shaped into an entry charged `charge` against
+    /// the budget B, more than one drain may spend, so the queue could
+    /// never apply it (open question 453).
+    WriteOverBudget { charge: u32 },
 }
 
 /// The operator of a [`DebugCheck::Overflow`], compound forms included

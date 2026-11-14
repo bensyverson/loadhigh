@@ -183,6 +183,16 @@ fn refuse_unbuilt(program: &CheckedProgram<'_>, typed: &ast::Program) -> Result<
 }
 
 impl<'a> Model<'a> {
+    /// The profile of the target the program builds for (`dmg` when it
+    /// names none): the write budget, the screen and the hardware maps.
+    pub fn profile(&self) -> &'static ldh_target::Profile {
+        self.typed
+            .game
+            .as_ref()
+            .map_or(ast::Target::Dmg, |g| g.target)
+            .profile()
+    }
+
     /// Reads the typed program into the walk's tables.
     pub fn new(
         program: &'a CheckedProgram<'a>,

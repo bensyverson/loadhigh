@@ -48,6 +48,10 @@ const SETTILE_ROM: &str = "a `settile` on a map that declares neither `ram` nor 
 /// What `settile` on an `edits` map stops as.
 const SETTILE_EDITS: &str = "a `settile` on an `edits` map (its edit log)";
 
+/// What `settile` past the hardware map stops as.
+const SETTILE_STREAMED: &str =
+    "a `settile` past the hardware's tile map (the camera streamer's ring)";
+
 /// What `settile` on a `ram double` map stops as: its writes go to the
 /// `double` lane (04 §7 ▸ A back buffer), which queue.rs does not build.
 const SETTILE_DOUBLE: &str = "a `settile` on a `double` map (the `double` lane)";
@@ -211,7 +215,29 @@ impl<'a> Exec<'_, 'a> {
         {
             self.log_path(path);
         }
-        self.world.queue.entry(1);
+        self.queue_cell(data.cell, cx, cy, at)
+    }
+
+    /// A map cell's write through the queue: one byte at a `cell 8` map's
+    /// cell, and a `cell 16` map's cell as its two rows of two tiles, two
+    /// entries of two bytes (open question 451). The map sits at the top
+    /// left of the first hardware map; one larger than it needs the camera
+    /// streamer's ring, which is not built.
+    fn queue_cell(&mut self, cell: u8, cx: i64, cy: i64, at: &str) -> R<()> {
+        let tiles = i64::from(cell / 8).max(1);
+        let maps = self.model.profile().maps;
+        for r in 0..tiles {
+            let address = u16::try_from(cx * tiles)
+                .ok()
+                .zip(u16::try_from(cy * tiles + r).ok())
+                .and_then(|(c, row)| maps.cell_address(0, c, row))
+                .filter(|_| (cx + 1) * tiles <= i64::from(maps.width_tiles))
+                .ok_or_else(|| Unsupported::new(SETTILE_STREAMED, at))?;
+            self.queue_write(ldh_target::Write {
+                address,
+                length: tiles as u16,
+            })?;
+        }
         Ok(())
     }
 }
@@ -275,7 +301,7 @@ pub fn start_settings<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize
 }
 
 /// Phase 6's animation step (04 §7 ▸ Animation, 09 ▸ Animations): each
-/// live actor playing an animation and not frozen by a suspension steps
+/// live actor playing an animation, visible and not frozen by a suspension steps
 /// its counter, then shows the frame the count reaches. The counter steps
 /// before the frame is chosen, as S7's `DrawActor16` does, so a cycle's
 /// first frame shows `every − 1` ticks the first time round; a new
@@ -296,6 +322,13 @@ pub fn anim_step<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
         let Some(actor) = world.groups[g].slots[s].as_mut() else {
             continue;
         };
+        // A hidden actor's counter holds, as S2's does (rulings ▸
+        // Eighty-third round 2).
+        if let Some(Val::Num(v)) = def.field("visible").map(|i| &actor.state.fields[i])
+            && v.raw() == 0
+        {
+            continue;
+        }
         let Val::Num(a) = actor.state.fields[anim_f] else {
             continue;
         };

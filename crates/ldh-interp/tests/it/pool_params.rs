@@ -157,7 +157,6 @@ fn a_spawn_of_actor_through_a_parameter_fills_pools_of_two_kinds() {
 }
 
 #[test]
-#[ignore = "red: ldh-interp reads no `camera` yet, which std.shmup's offscreen reads"]
 fn std_shmups_advance_moves_and_culls_the_pool_passed() {
     // std.shmup, embedded (leaf 1Kvtb8): `advance` moves each member of
     // the caller's pool by its `vel` and kills one wholly off the screen

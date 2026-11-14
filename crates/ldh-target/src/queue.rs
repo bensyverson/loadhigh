@@ -1,0 +1,88 @@
+//! The write queue's shaping function (04 §7 ▸ Commit groups; 06 ▸ The
+//! target seam): how a background write becomes queue entries and what a
+//! tick's group is charged against B. Both executors call it, so the
+//! interpreter's replay of the drain and the ROM's agree item for item; it
+//! lives with the profile because page splits are the target's.
+//!
+//! Built so far: the visible lane's entries and group (rulings ▸ Second
+//! round 1; 04 §7). The `double` lane's hidden entries, flips and twins are
+//! not, since no construct of the typed AST queues a flip yet (open
+//! question 450), and an item's physical size, which a full queue's
+//! blocked append needs, waits for the compiler's lane capacities.
+
+use crate::{Maps, WriteBudget};
+
+/// A background write as a statement makes it: `length` bytes from
+/// `address` in video memory.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Write {
+    pub address: u16,
+    pub length: u16,
+}
+
+/// One queue entry, `(address, length, bytes…)` in the ROM's queue.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Entry {
+    pub address: u16,
+    pub length: u16,
+}
+
+impl WriteBudget {
+    /// `w` as the entries it is queued as, in order: one, split where it
+    /// would cross a page so each lies within one; none for an empty write.
+    pub fn shape(&self, w: Write) -> Vec<Entry> {
+        let page = self.page_bytes;
+        let mut out = Vec::new();
+        let (mut at, mut left) = (u32::from(w.address), u32::from(w.length));
+        while left > 0 {
+            let room = page - at % page;
+            let n = left.min(room);
+            out.push(Entry {
+                // A piece is at most a page; an address past $FFFF wraps,
+                // as the ROM's 16-bit one does.
+                address: at as u16,
+                length: n as u16,
+            });
+            at += n;
+            left -= n;
+        }
+        out
+    }
+
+    /// What `e` is charged against B: its length plus E.
+    pub fn charge(&self, e: Entry) -> u32 {
+        u32::from(e.length) + self.entry
+    }
+
+    /// A tick's visible-lane group as the charges of its items in drain
+    /// order: the group header H, then each entry's; nothing for a tick
+    /// that queued no entry, since a lane's header is appended only when
+    /// it has one.
+    pub fn group(&self, entries: &[Entry]) -> Vec<u32> {
+        if entries.is_empty() {
+            return Vec::new();
+        }
+        let mut out = Vec::with_capacity(entries.len() + 1);
+        out.push(self.group_header);
+        out.extend(entries.iter().map(|e| self.charge(*e)));
+        out
+    }
+}
+
+impl Maps {
+    /// The address of the tile cell at (`col`, `row`) of hardware map
+    /// `map`: the maps lie one after another from [`Maps::base`], each
+    /// `height_tiles` rows of `width_tiles` bytes. None for a cell or map
+    /// the hardware does not have.
+    pub fn cell_address(&self, map: u8, col: u16, row: u16) -> Option<u16> {
+        if map >= self.count || col >= self.width_tiles || row >= self.height_tiles {
+            return None;
+        }
+        let size = u32::from(self.width_tiles) * u32::from(self.height_tiles);
+        let at = u32::from(self.base)
+            + u32::from(map) * size
+            + u32::from(row) * u32::from(self.width_tiles)
+            + u32::from(col);
+        u16::try_from(at).ok()
+    }
+}
