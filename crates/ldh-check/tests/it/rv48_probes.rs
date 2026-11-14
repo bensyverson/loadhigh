@@ -278,19 +278,18 @@ fn rv48_a_relay_that_builds_a_type_from_its_own_binder_ends() {
     }
 }
 
-/// A difference from today's checker the review found and part 12
-/// Revision 14 records: a literal-only local stepped by `k = k + 1` and
-/// then given a typed value is D-ANNOTATION-NEEDED in the elaborator (the
-/// step reads `k`, whose type the typed write would change, 03:94), where
-/// today's checker accepts it.
+/// A literal-only local stepped by `k = k + 1` and then given a typed
+/// value: part 12 Revision 14 recorded it as D-ANNOTATION-NEEDED in the
+/// elaborator; since rulings ▸ Eighty-first round 2 the local is a `u8`
+/// and the typed write is held to it, D-NARROWING.
 #[test]
-fn rv48_a_stepped_literal_local_then_a_typed_write_needs_an_annotation() {
+fn rv48_a_stepped_literal_local_then_a_typed_write_is_held_to_its_type() {
     let src = "proc p() {\n  var k = 0\n  k = k + 1\n  k = w\n}";
     // The checker refuses it since the cut-over (leaf kVipam).
     assert!(!old_diags(src).is_empty());
     let p = probe(src);
     assert!(
-        p.diags.iter().any(|d| d.starts_with("D-ANNOTATION-NEEDED")),
+        p.diags.iter().any(|d| d.starts_with("D-NARROWING")),
         "{:?}",
         p.diags
     );

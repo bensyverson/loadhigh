@@ -20,15 +20,8 @@ fn all(src: &str) -> Vec<String> {
         .collect()
 }
 
-/// No diagnostic but W-WIDENED-LOCAL, the warning a promotion these tests
-/// pin draws since leaf `RZoSi3` (rulings ▸ Forty-ninth round 1;
-/// round49_widening.rs tests it).
 fn clean(src: &str) {
-    let got: Vec<String> = all(src)
-        .into_iter()
-        .filter(|d| !d.starts_with("W-WIDENED-LOCAL"))
-        .collect();
-    assert_eq!(got, Vec::<String>::new(), "{src}");
+    assert_eq!(all(src), Vec::<String>::new(), "{src}");
 }
 
 /// A single kind Ball (lines 1 to 4).
@@ -162,34 +155,6 @@ fn a_built_in_name_as_a_palette_color_is_not_called_undeclared() {
 }
 
 // ---- pins: green today, each guarding a line no test guarded ----------------
-
-/// literal_locals.rs ▸ steps_type drops what its tries report
-/// (`self.out.diags.truncate(reported)`); with that line removed every
-/// test passed (rv23's mutation), while this program drew
-/// D-NEGATE-UNSIGNED from the `u8` try.
-#[test]
-fn pin_a_steps_try_reports_nothing_of_its_own() {
-    clean("var gi: i8 = 0\nproc p() {\n  var k = 0\n  k = -k\n  gi = k\n}\n");
-}
-
-/// A try must hold every literal the local is given (rulings ▸
-/// Forty-seventh round 4): from -1 and 200, stepped down, `k` skips `u8`,
-/// which holds 200 but not -1, and `i8`, which holds -1 but not 200, and
-/// is `i16`. With steps_type's filter weakened to hold either bound, every
-/// test passed (rv23's mutation). Since the hard line (rulings ▸ Fifty-second
-/// round one) a step down keeps a `u8`, so the literals here take in -1, which
-/// rules out `u8` (they were 0 and 200, and the step ruled it out).
-#[test]
-fn pin_a_try_holds_both_ends_of_the_literals() {
-    let src =
-        "var w: i16 = 0\nproc p() {\n  var k = 0\n  k = 200\n  k = -1\n  k = k - 1\n  w = k\n}\n";
-    clean(src);
-    let narrow = src.replace("var w: i16", "var w: i8");
-    assert_eq!(
-        all(&narrow),
-        ["D-NARROWING: assigning i16 (k) to i8 var w loses bits :7"]
-    );
-}
 
 /// The inner `if` of a narrowed block, its `match`, an `any` predicate, a
 /// `for` and an `if` expression all see the narrowing (a pin).

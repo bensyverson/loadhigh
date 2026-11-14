@@ -3,8 +3,11 @@
 The round (2026-11-14): (1) an event's payload types are declared, not
 inferred from its `emit`s; (2) a literal-only local takes its literal's own
 type at its declaration and no later line widens it; (3) a literal fitting
-its place, and a local typed from a typed value, stay. This survey reads
-only; it changes no checker behavior. It runs
+its place, and a local typed from a typed value, stay. Item 2 is built
+(leaf D84rlV), so no literal-only local changes any more and this survey
+counts items 1 and 3; its count of item 2 before then, 17 accepted sites,
+is in leaf D84rlV's notes. This survey reads only; it changes no checker
+behavior. It runs
 `crates/ldh-check/examples/strict_types_survey.rs`, which reads the
 elaborator's results, over:
 
@@ -24,9 +27,7 @@ blocks count as design). Sites count only in programs the checker accepts.
     python3 -I scripts/strict_types_survey.py --list KIND  # file:line list
     python3 -I scripts/strict_types_survey.py --list KIND --refused
 
-KIND is `event` (a: events whose payload types are inferred), `local` (b:
-literal-only locals whose type is not their initializer literal's own),
-`global` (c: top-level `let`s with no written type whose type is not their
+KIND is `event` (a: events whose payload types are inferred), `global` (c: top-level `let`s with no written type whose type is not their
 literal's own), `ambiguous` (sites the ruling leaves open) or `all`.
 `--bin PATH` runs a built example instead of `cargo run`.
 """
@@ -46,7 +47,7 @@ sys.path.insert(0, HERE)
 import mixed_arith_survey as base  # noqa: E402
 
 ROOT = base.ROOT
-KINDS = ("event", "local", "global", "ambiguous", "all")
+KINDS = ("event", "global", "ambiguous", "all")
 GROUPS = ("corpus", "std", "help", "design", "tests")
 # A literal worth checking as a program names one of these.
 PROGRAM_WORDS = re.compile(r"\b(let|var|emit|scene|actor|proc|fn|task|game|on|table|enum|record|union)\b")
@@ -65,9 +66,6 @@ def parse_rows(text):
             files[f[1]] = (int(f[2]), f[3] == "yes")
         elif tag == "skip" and len(f) >= 3:
             files[f[1]] = None
-        elif tag == "local" and len(f) == 9:
-            rows.append(dict(kind="local", path=f[1], line=int(f[2]), init=f[3], own=f[4],
-                             ty=f[5], writes=f[6], value=f[7], text=f[8]))
         elif tag == "global" and len(f) == 7:
             rows.append(dict(kind="global", path=f[1], line=int(f[2]), name=f[3], own=f[4],
                              ty=f[5], text=f[6]))
@@ -77,20 +75,12 @@ def parse_rows(text):
         elif tag == "emit" and len(f) == 6:
             rows.append(dict(kind="emit", path=f[1], line=int(f[2]), name=f[3],
                              args=f[4].split(";"), text=f[5]))
-        elif tag == "diag" and len(f) == 5:
-            rows.append(dict(kind="diag", path=f[1], line=int(f[2]), code=f[3], text=f[4]))
     return files, rows
 
 
 def accepted(rows, files):
     """The rows of programs the checker accepts (no error, a typed AST)."""
     return [r for r in rows if files.get(r["path"]) == (0, True)]
-
-
-def literal_locals(rows):
-    """The literal-only locals the rule types: a `bool` literal's local is a
-    `bool` whatever follows, so it is left out."""
-    return [r for r in rows if r["kind"] == "local" and r["value"] not in ("true", "false")]
 
 
 def refused(rows, files):
@@ -104,14 +94,12 @@ def select(rows, kind):
     """The sites of one kind, as they count."""
     if kind == "event":
         return [r for r in rows if r["kind"] == "event"]
-    if kind == "local":
-        return [r for r in literal_locals(rows) if r["init"] != "?" and r["ty"] != r["init"]]
     if kind == "global":
         return [r for r in rows if r["kind"] == "global" and r["own"] != "?"
                 and r["ty"] != r["own"]]
     if kind == "ambiguous":
         return ambiguous(rows)
-    return select(rows, "event") + select(rows, "local") + select(rows, "global")
+    return select(rows, "event") + select(rows, "global")
 
 
 def emits_of(rows):
@@ -124,11 +112,10 @@ def emits_of(rows):
 
 
 def ambiguous(rows):
-    """Sites the ruling leaves open: a literal-only local with no own type
-    (its literals give none, so item 2 cannot type it), and an event whose
-    `emit`s pass values of two types at one position (which one its
-    declaration takes is a choice)."""
-    out = [r for r in literal_locals(rows) if r["init"] == "?"]
+    """Sites the ruling leaves open: an event whose `emit`s pass values of
+    two types at one position (which one its declaration takes is a
+    choice)."""
+    out = []
     emits = emits_of(rows)
     for ev in (r for r in rows if r["kind"] == "event"):
         es = emits[(ev["path"], ev["name"])]
@@ -150,21 +137,6 @@ def literal_only_events(rows):
     emits = emits_of(rows)
     return [ev for ev in rows if ev["kind"] == "event" and emits[(ev["path"], ev["name"])]
             and all(a == "lit" for e in emits[(ev["path"], ev["name"])] for a in e["args"])]
-
-
-def reconcile(rows):
-    """W-WIDENED-LOCAL warnings against local sites widened by a typed
-    write, by file and line: (matched, unmatched)."""
-    sites = {(r["path"], r["line"]) for r in select(rows, "local") if "typed" in r["writes"]}
-    warns = [r for r in rows if r["kind"] == "diag" and r["code"] == "W-WIDENED-LOCAL"]
-    matched = sum(1 for w in warns if (w["path"], w["line"]) in sites)
-    return matched, len(warns) - matched
-
-
-def annotation(text, ty):
-    """The declaration `text` with its type written."""
-    code = text.split("//")[0].strip()
-    return re.sub(r"^(let|var)\s+(\w+)", lambda m: f"{m.group(1)} {m.group(2)}: {ty}", code, count=1)
 
 
 # ---- Rust string literals ----------------------------------------------------
@@ -325,9 +297,6 @@ def where(r):
 
 
 def site_line(r, emits):
-    if r["kind"] == "local":
-        return (f"{where(r)}  {r['text']}  is {r['ty']}, its literal {r['init']} "
-                f"(writes: {r['writes']}); needs `{annotation(r['text'], r['ty'])}`")
     if r["kind"] == "global":
         return f"{where(r)}  {r['text']}  is {r['ty']}, its literal {r['own']}"
     es = emits[(r["path"], r["name"])]
@@ -348,27 +317,20 @@ def tables(files, rows, origin, dupes):
       f"{len(ok)} accepted, {sum(1 for v in files.values() if v is None)} skipped by a "
       f"syntax error, the rest refused (sites count in accepted programs only)")
     w("")
-    w("group     programs  accepted  (a)events  emits  (b)locals  of  literal-only  "
-      "(c)globals  of  untyped-let  ambiguous")
+    w("group     programs  accepted  (a)events  emits  (c)globals  of  untyped-let  ambiguous")
     emits = emits_of(acc)
     amb = ambiguous(acc)
     for g in GROUPS:
         gr = [r for r in acc if r["group"] == g]
         ev = select(gr, "event")
         n_emits = sum(len(emits[(e["path"], e["name"])]) for e in ev)
-        lits = literal_locals(gr)
         globs = [r for r in gr if r["kind"] == "global"]
         w(f"{g:<9} {by_group[g]:>8}  {sum(1 for p in ok if origin[p][0] == g):>8}  "
-          f"{len(ev):>9}  {n_emits:>5}  {len(select(gr, 'local')):>9}  {len(lits):>12}  "
+          f"{len(ev):>9}  {n_emits:>5}  "
           f"{len(select(gr, 'global')):>10}  {len(globs):>11}  "
           f"{sum(1 for r in amb if r['group'] == g):>9}")
     w("")
-    loc = select(acc, "local")
-    w(f"(b) by what moved the type: " + ", ".join(
-        f"{k} {n}" for k, n in sorted(collections.Counter(r["writes"] for r in loc).items())))
-    w(f"(b) by change: " + ", ".join(
-        f"{a}->{b} {n}" for (a, b), n in sorted(collections.Counter(
-            (r["init"], r["ty"]) for r in loc).items())))
+    w("(b) literal-only locals: none changes; item 2 is built (leaf D84rlV)")
     lit_globals = [r for r in acc if r["kind"] == "global" and r["own"] != "?"]
     w(f"(c) untyped top-level lets: {sum(1 for r in acc if r['kind'] == 'global')}, of them "
       f"one literal: {len(lit_globals)}, typed other than its literal: "
@@ -377,25 +339,20 @@ def tables(files, rows, origin, dupes):
     lit_only = literal_only_events(acc)
     w(f"(a) events carrying values: {len(ev)}, all inferred (no declaration syntax exists); "
       f"only literals emitted: {len(lit_only)}")
-    matched, unmatched = reconcile(acc)
-    w(f"check: W-WIDENED-LOCAL warnings in accepted programs {matched + unmatched}, "
-      f"at a (b) site widened by a typed write {matched}, elsewhere {unmatched}")
     ref = refused(rows, files)
     w("")
     w("in refused programs (the rules' own refusal tests among them; --list KIND --refused):")
     for g in GROUPS:
         gr = [r for r in ref if r["group"] == g]
         if gr:
-            w(f"  {g:<8} (a) {len(select(gr, 'event')):>4}  (b) {len(select(gr, 'local')):>4} "
-              f"of {len(literal_locals(gr)):>4}  (c) {len(select(gr, 'global')):>3}")
+            w(f"  {g:<8} (a) {len(select(gr, 'event')):>4}  (c) {len(select(gr, 'global')):>3}")
     w("")
-    w("sources with the most sites (a + b + c):")
+    w("sources with the most sites (a + c):")
     per = collections.Counter(r["source"] for r in select(acc, "all"))
     for src, n in per.most_common(8):
         w(f"  {src:<40} {n}")
     w("")
-    w(f"ambiguous: literal-only locals with no own type "
-      f"{sum(1 for r in amb if r['kind'] == 'local')}, events whose emits pass two types "
+    w(f"ambiguous: events whose emits pass two types "
       f"{sum(1 for r in amb if r['kind'] == 'event')} (--list ambiguous)")
     return "\n".join(out)
 

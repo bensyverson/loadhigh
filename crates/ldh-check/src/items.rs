@@ -21,7 +21,6 @@ impl<'a> Checker<'a, '_> {
         self.guarded.clear();
         self.spawned.clear();
         self.reset_scopes();
-        self.scan_literal_writes(item);
         match item.kind {
             ItemKind::Fn | ItemKind::Proc | ItemKind::Task => self.callable(item, name),
             ItemKind::Actor => {
@@ -122,11 +121,7 @@ impl<'a> Checker<'a, '_> {
             self.bind(
                 pname,
                 &format!("parameter {}", pname.text),
-                Local {
-                    ty,
-                    kind,
-                    literal: None,
-                },
+                Local { ty, kind },
             );
         }
         if let Some(ret) = c.ret() {
@@ -262,7 +257,6 @@ impl<'a> Checker<'a, '_> {
                     Local {
                         ty,
                         kind: LocalKind::Let,
-                        literal: None,
                     },
                 );
             } else if words.first().is_some_and(|w| w.text == "on")
@@ -280,7 +274,6 @@ impl<'a> Checker<'a, '_> {
                         Local {
                             ty,
                             kind: LocalKind::Binder,
-                            literal: None,
                         },
                     );
                 }

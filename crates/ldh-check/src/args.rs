@@ -99,7 +99,7 @@ impl<'a> Checker<'a, '_> {
                 self.label(callee, ps, *a);
             }
             if a.place().is_some() {
-                out.push(self.ref_argument(callee, params, args, i));
+                out.push(self.ref_argument(args, i));
                 continue;
             }
             let Some(v) = a.value() else {
@@ -290,5 +290,22 @@ impl<'a> Checker<'a, '_> {
             d.with_item(self.label.clone())
         };
         self.out.diags.push(d);
+    }
+
+    /// Types `args[i]`, an `&x` argument, as the place an assignment
+    /// writes. Out of line, with no more arguments than the call needs:
+    /// `typed_args` is on the nested-call recursion (tests/depth.rs).
+    #[inline(never)]
+    pub(crate) fn ref_argument(&mut self, args: &[Arg<'a>], i: usize) -> Ty {
+        let Some(p) = args[i].place() else {
+            return Ty::Unknown;
+        };
+        // `&x` lends x to be written, so x must be writable, as an
+        // assignment's place must.
+        let ty = self.place(p, true);
+        if self.lent_through_chain(p) {
+            return Ty::Unknown;
+        }
+        ty
     }
 }

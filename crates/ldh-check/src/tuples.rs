@@ -145,11 +145,8 @@ impl<'a> Checker<'a, '_> {
                 Some(_) if self.ring_result_held(&v, item) => Ty::Unknown,
                 _ => v,
             };
-            let (ty, literal) = self.untyped_local("let", binder, v, Some(item));
+            let ty = self.untyped_local(v, Some(item));
             self.bind_pattern(sub, &ty, PatternAt::Binding, LocalKind::Let, "let");
-            if let (Some(lit), Some(b)) = (literal, binder) {
-                self.set_literal(b.text, lit);
-            }
         }
         true
     }

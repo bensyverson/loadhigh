@@ -6,7 +6,7 @@ use super::super::resolve::{Res, Slot};
 use super::super::stmt::{Block, Clause, Pattern, PatternKind, StmtKind};
 use super::super::tree::{Expr, ExprKind, Place};
 use super::Names;
-use super::walk::{Seen, walk, walk_exprs};
+use super::walk::{walk, walk_exprs};
 
 /// A write of `value`, or of a part of it, into the local at `slot`.
 pub(super) struct Write<'x, 'a> {
@@ -38,49 +38,46 @@ pub(super) fn writes<'x, 'a>(
             }
         }
     };
-    walk(b, false, |seen| {
-        let Seen::Stmt(s) = seen else { return };
-        match &s.kind {
-            StmtKind::Let {
-                pattern,
-                value: Some(v),
-                ..
-            } => bind(pattern, v, &mut out),
-            StmtKind::Destructure { binders, values } => {
-                for (p, v) in binders.iter().zip(values) {
-                    bind(p, v, &mut out);
-                }
+    walk(b, |s| match &s.kind {
+        StmtKind::Let {
+            pattern,
+            value: Some(v),
+            ..
+        } => bind(pattern, v, &mut out),
+        StmtKind::Destructure { binders, values } => {
+            for (p, v) in binders.iter().zip(values) {
+                bind(p, v, &mut out);
             }
-            StmtKind::Assign { place, value }
-            | StmtKind::Set {
-                place,
-                value: Some(value),
-            } => {
-                if let Some(slot) = place_slot(place, names) {
-                    out.push(Write { slot, value });
-                }
-            }
-            StmtKind::If { branches, .. } => {
-                for br in branches {
-                    clauses(&br.clauses, &mut out);
-                }
-            }
-            StmtKind::Guard { clauses: cs, .. } => clauses(cs, &mut out),
-            StmtKind::Match {
-                scrutinee: Some(v),
-                arms,
-            } => {
-                for p in arms.iter().filter_map(|a| a.pattern.as_ref()) {
-                    bind(p, v, &mut out);
-                }
-            }
-            StmtKind::For {
-                pattern: Some(p),
-                iterable: Some(v),
-                ..
-            } => bind(p, v, &mut out),
-            _ => {}
         }
+        StmtKind::Assign { place, value }
+        | StmtKind::Set {
+            place,
+            value: Some(value),
+        } => {
+            if let Some(slot) = place_slot(place, names) {
+                out.push(Write { slot, value });
+            }
+        }
+        StmtKind::If { branches, .. } => {
+            for br in branches {
+                clauses(&br.clauses, &mut out);
+            }
+        }
+        StmtKind::Guard { clauses: cs, .. } => clauses(cs, &mut out),
+        StmtKind::Match {
+            scrutinee: Some(v),
+            arms,
+        } => {
+            for p in arms.iter().filter_map(|a| a.pattern.as_ref()) {
+                bind(p, v, &mut out);
+            }
+        }
+        StmtKind::For {
+            pattern: Some(p),
+            iterable: Some(v),
+            ..
+        } => bind(p, v, &mut out),
+        _ => {}
     });
     walk_exprs(b, |e| {
         if let ExprKind::Rule {

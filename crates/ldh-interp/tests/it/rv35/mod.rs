@@ -213,10 +213,10 @@ fn sans_at(out: Out) -> Out {
 /// The same through an untyped top-level `let`, which is its literal at
 /// each use (rulings ▸ Fifty-second round 4 (8)): `a8 += N` is refused as
 /// `a8 + 300` is. Into a literal-only local, a compound assignment of
-/// literals is a step (03 ▸ Inference, Revision 89): `var k = 0; k += 300`
-/// makes `k` a `u16`, as `k = k + 300` does, and runs as its plain form.
-/// (This probe expected D-LITERAL-RANGE for the local, by the rule
-/// Revision 89 replaced.)
+/// literals is judged as its plain form: `var k = 0; k += 300` is
+/// D-LITERAL-RANGE, as `k = k + 300` is, since `k` is a `u8` (rulings ▸
+/// Eighty-first round 2; by 03 ▸ Inference Revision 89 both made `k` a `u16`
+/// and ran).
 #[test]
 fn a_compound_literal_through_a_let_is_refused_and_into_a_literal_local_is_its_plain_form() {
     let out = of_top("let N = 300", "a8 += N", "a8");
@@ -257,7 +257,10 @@ fn a_compound_literal_through_a_let_is_refused_and_into_a_literal_local_is_its_p
         );
         assert_eq!(c, p, "{top} {compound} against {plain}");
     }
-    assert_eq!(of("var k = 0;;k += 300;;a16 = k", "a16"), Out::Ran(300));
+    assert_eq!(
+        of("var k = 0;;k += 300;;a16 = k", "a16"),
+        Out::Refused(vec!["D-LITERAL-RANGE".to_owned()])
+    );
 }
 
 // ---- F2: unary `-` and `abs` on a literal-only local at its signed minimum -------
@@ -423,7 +426,8 @@ fn the_overflow_names_the_roms_wrapped_value() {
     }
 }
 
-/// Literal-only locals and untyped top-level `let`s: a step computes in the
+/// Literal-only locals, locals of a written type, and untyped top-level
+/// `let`s: a step computes in the
 /// local's type (03 ▸ Inference), a `let` adapts at each use.
 #[test]
 fn literal_only_locals_and_untyped_lets() {
@@ -433,7 +437,11 @@ fn literal_only_locals_and_untyped_lets() {
         ("", "var k = 200;;k = k + k;;a16 = k", "a16"),
         ("", "var k = 200;;k += 56;;a8 = k", "a8"),
         ("", "var k = 0;;if k - 1 < 0 { a8 = 1 }", "a8"),
-        ("", "var k = 0;;k = k + 300;;k = k * 300;;a16 = k", "a16"),
+        (
+            "",
+            "var k: u16 = 0;;k = k + 300;;k = k * 300;;a16 = k",
+            "a16",
+        ),
         ("", "var k = -128;;k = k / -1;;s8 = k", "s8"),
         ("", "var k = -128;;k = 0 - k;;s8 = k", "s8"),
         ("let N = 1", "s8 = -128;;s8 = s8 - N", "s8"),
@@ -442,13 +450,18 @@ fn literal_only_locals_and_untyped_lets() {
         assert!(overflowed(&out), "{stmts}: {out:?}");
     }
     for (top, stmts, name, want) in [
-        ("", "var k = 0;;k = k + 300;;a16 = k", "a16", 300),
-        ("", "var k = 0;;k = k + 300;;k += 300;;a16 = k", "a16", 600),
+        ("", "var k: u16 = 0;;k = k + 300;;a16 = k", "a16", 300),
+        (
+            "",
+            "var k: u16 = 0;;k = k + 300;;k += 300;;a16 = k",
+            "a16",
+            600,
+        ),
         ("", "var k = 200;;k += 55;;a8 = k", "a8", 255),
-        ("", "var k = -1;;k = k * 129;;s16 = k", "s16", -129),
+        ("", "var k: i16 = -1;;k = k * 129;;s16 = k", "s16", -129),
         ("", "var k = 0;;k = 1 - k;;a8 = k", "a8", 1),
         ("", "var k = 0;;k -%= 1;;a8 = k", "a8", 255),
-        ("", "var k = 0;;k = k +% 300;;a16 = k", "a16", 300),
+        ("", "var k: u16 = 0;;k = k +% 300;;a16 = k", "a16", 300),
         ("", "var k = 1.5;;k = k * 2;;f = k", "f", 768),
         ("", "var k = 1.5;;k += 1;;f = k", "f", 640),
         ("let N = 200", "a16 = N + N", "a16", 400),

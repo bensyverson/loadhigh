@@ -1,9 +1,9 @@
 //! Prints the sites rulings ▸ Eighty-first round changes in the programs
 //! named on the command line, for `scripts/strict_types_survey.py`: events
-//! whose payload types are inferred from their `emit`s, literal-only
-//! locals, and top-level `let`s and `var`s with no written type. Read-only:
-//! it reads the elaborator's results (the typed AST, and the literal-only
-//! locals' types through `core_lang::debug::literal_locals`).
+//! whose payload types are inferred from their `emit`s, and top-level
+//! `let`s and `var`s with no written type. Read-only: it reads the
+//! elaborator's results (the typed AST). Literal-only locals left it when
+//! the round's item 2 was built (leaf `D84rlV`): none is widened now.
 //!
 //! Each file is parsed and checked alone, as `ldh check FILE` checks it.
 //! Rows:
@@ -11,23 +11,14 @@
 //! ```text
 //! file    PATH  ERRORS  TYPED                (checker errors; TYPED yes/no)
 //! skip    PATH  REASON                       (a syntax error: nothing typed)
-//! local   PATH  LINE  INIT  OWN  TY  WRITES  VALUE  TEXT
-//!                                            (a literal-only local)
 //! global  PATH  LINE  NAME  OWN  TY  TEXT    (a top-level `let` or `var`
 //!                                             with no written type)
 //! event   PATH  LINE  NAME  PAYLOAD          (an event that carries values)
 //! emit    PATH  LINE  EVENT  ARGS  TEXT      (one `emit` with values)
-//! diag    PATH  LINE  CODE  MESSAGE          (a W-WIDENED-LOCAL or
-//!                                             D-ANNOTATION-NEEDED)
 //! ```
 //!
-//! INIT is the local's initializer's own type (the smallest holding its
-//! literals, 03:17), OWN that with its later literal writes, TY the type
-//! the elaborator gave it, `?` where none; WRITES is `-` or a `+`-joined
-//! set of `lit` (literal writes), `step` (`k = k + 1`) and `typed` (a
-//! typed value, or `&k` to an `inout` parameter); VALUE is the
-//! initializer's text and TEXT its line's. A global's OWN is its
-//! value's own type when the value is one literal, else `?`. PAYLOAD is
+//! A global's OWN is its value's own type when the value is one literal,
+//! else `?`, and TY the type the elaborator gave it. PAYLOAD is
 //! the event's inferred types, `,`-joined; ARGS the `emit`'s values as
 //! today's walk types them, `lit` for a literal, `;`-joined; an event's
 //! LINE is its earliest `emit`'s. LINE is 1-based in PATH.
@@ -39,7 +30,7 @@ use std::fmt::Write as _;
 
 use ldh_check::NodeKey;
 use ldh_check::ty::Ty;
-use ldh_diag::{Code, Severity};
+use ldh_diag::Severity;
 use ldh_ir::ast::{Printer, Type};
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Arg, Node};
@@ -65,7 +56,7 @@ fn survey(path: &str, source: &str, out: &mut String) {
         return;
     }
     let parses = [parse];
-    let (checked, locals) = ldh_check::core_lang::debug::literal_locals(&parses);
+    let checked = ldh_check::check(&parses);
     let errors = checked
         .diagnostics
         .iter()
@@ -84,36 +75,6 @@ fn survey(path: &str, source: &str, out: &mut String) {
         let end = source[at..].find('\n').map_or(source.len(), |i| at + i);
         flat(source[start..end].trim())
     };
-    // A std module the program uses is elaborated too: its locals are its
-    // own group's.
-    for l in locals.iter().filter(|l| l.file_name == path) {
-        let mut writes = Vec::new();
-        if l.literal_writes {
-            writes.push("lit");
-        }
-        if l.steps {
-            writes.push("step");
-        }
-        if l.typed_writes {
-            writes.push("typed");
-        }
-        let writes = if writes.is_empty() {
-            "-".to_owned()
-        } else {
-            writes.join("+")
-        };
-        let at = l.start as usize;
-        let _ = writeln!(
-            out,
-            "local\t{path}\t{}\t{}\t{}\t{}\t{writes}\t{}\t{}",
-            line(at),
-            scalar(l.init),
-            scalar(l.own),
-            scalar(l.ty),
-            flat(&l.text),
-            line_text(at),
-        );
-    }
     let typed_ast = &checked.typed;
     let printer = Printer::new(typed_ast);
     for g in &typed_ast.globals {
@@ -190,21 +151,6 @@ fn survey(path: &str, source: &str, out: &mut String) {
             payload.join(","),
         );
     }
-    for d in &checked.diagnostics {
-        if matches!(d.code, Code::WidenedLocal | Code::AnnotationNeeded) {
-            let _ = writeln!(
-                out,
-                "diag\t{path}\t{}\t{}\t{}",
-                line(d.primary.start),
-                d.code.name(),
-                flat(&d.message),
-            );
-        }
-    }
-}
-
-fn scalar(s: Option<Scalar>) -> &'static str {
-    s.map_or("?", Scalar::name)
 }
 
 fn show(printer: &Printer<'_>, t: &Type) -> String {

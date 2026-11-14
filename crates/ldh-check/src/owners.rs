@@ -87,7 +87,7 @@ pub(crate) fn merge(
     walk.extend(owned);
     walk.extend(earlier_owned);
     if !walk.iter().any(error) {
-        // A warning both give (W-WIDENED-LOCAL) is the walk's.
+        // A warning both give is the walk's.
         let given = |d: &Diagnostic, walk: &[Diagnostic]| {
             walk.iter()
                 .any(|w| w.code == d.code && w.primary == d.primary)

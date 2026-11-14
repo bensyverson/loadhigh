@@ -39,63 +39,7 @@ fn clean(src: &str) {
     assert_eq!(all(src), Vec::<String>::new(), "{src}");
 }
 
-const DECLS: &str = "var n: u8 = 0
-var w: u16 = 0
-var g: bool = false
-";
-
-fn with(body: &str) -> String {
-    format!("{DECLS}{body}")
-}
-
 // ---- literal-only locals (03 ▸ Inference) ------------------------------------
-
-/// 03 ▸ Inference promotes a local by the literals assigned to *it*. A
-/// sibling block's local of the same name is another local, and its writes
-/// do not reach this one.
-#[test]
-fn a_sibling_blocks_local_does_not_promote_this_one() {
-    clean(&with(
-        "proc p() {\n  if g {\n    var x = 0\n    x = 300\n    w = x\n  }\n  var x = 0\n  n = x\n}\n",
-    ));
-}
-
-/// The same across two handlers of one actor: each handler's locals are
-/// its own.
-#[test]
-fn another_handlers_local_does_not_promote_this_one() {
-    clean(&with(
-        "actor A 8x8 {\n  on hit A {\n    var k = 0\n    k = 1000\n    w = k\n  }\n  every frame {\n    var k = 0\n    n = k\n  }\n}\n",
-    ));
-}
-
-/// Two procs are two items: already independent (a pin).
-#[test]
-fn another_items_local_does_not_promote_this_one() {
-    clean(&with(
-        "proc q() {\n  var y = 0\n  y = 300\n  w = y\n}\nproc r() {\n  var y = 0\n  n = y\n}\n",
-    ));
-}
-
-/// The local's own write still promotes it, in a nested block too (a pin).
-#[test]
-fn a_write_in_a_nested_block_promotes_its_local() {
-    let got = all(&with(
-        "proc p() {\n  var i = 0\n  for k in 0..3 {\n    i = 400\n  }\n  n = i\n}\n",
-    ));
-    assert_eq!(
-        got,
-        vec!["D-NARROWING: assigning u16 (i) to u8 var n loses bits :9"]
-    );
-}
-
-/// A range binder and a later local of its name are typed apart (a pin).
-#[test]
-fn a_range_binder_and_a_later_local_of_its_name() {
-    clean(&with(
-        "proc p() {\n  for i in 0..10 {\n    n = i\n  }\n  var i = 0\n  i = 500\n  w = i\n}\n",
-    ));
-}
 
 // ---- frames and animations (rulings ▸ Forty-third round 1) -------------------
 

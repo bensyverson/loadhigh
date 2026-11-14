@@ -23,7 +23,7 @@ use ldh_ir::ast::Origin;
 use super::super::stmt::{Block, ItemBody, Program, StmtKind};
 use super::super::tree::{Expr, ExprKind, Ident};
 use super::infer_event_types::Rank;
-use super::walk::{Seen, walk};
+use super::walk::walk;
 use super::{Elab, Reported};
 
 /// One `emit` of an event the inference cannot type: where it stands, its
@@ -45,6 +45,18 @@ enum Untyped {
 }
 
 impl<'a> Elab<'a, '_> {
+    /// A read of a handler's binder on an event no `emit` types: Unknown
+    /// after that event's D-ANNOTATION-NEEDED, which silences what would
+    /// follow (part 12 ▸ Unknown is poison).
+    #[inline(never)]
+    pub(super) fn untyped_poisoned(&self, res: super::super::resolve::Res) -> Option<Reported> {
+        use super::super::resolve::Res;
+        let (Res::Local(s) | Res::Temp(s)) = res else {
+            return None;
+        };
+        self.frame.untyped.contains(&s).then(Reported::issued)
+    }
+
     /// The events whose payload the inference left untyped where only relay
     /// cycles, or handlers of events no `emit` names, reach it: each needs
     /// a written type. Every other event left untyped was left so by an
@@ -276,12 +288,11 @@ impl<'a> Elab<'a, '_> {
                     _ => {}
                 }
                 for b in blocks {
-                    walk(b, false, |s| {
-                        if let Seen::Stmt(s) = s
-                            && let StmtKind::Emit {
-                                event: Some(e),
-                                args,
-                            } = &s.kind
+                    walk(b, |s| {
+                        if let StmtKind::Emit {
+                            event: Some(e),
+                            args,
+                        } = &s.kind
                             && events.contains(e.text)
                         {
                             let values = args

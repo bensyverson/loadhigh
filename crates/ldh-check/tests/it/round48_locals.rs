@@ -50,13 +50,6 @@ fn found(src: &str) -> Vec<String> {
         .collect()
 }
 
-/// The one diagnostic's remedy, which must be the only one.
-fn only_remedy(src: &str) -> String {
-    let ds = checked(src);
-    assert_eq!(ds.len(), 1, "{:#?}", all(src));
-    ds[0].remedy.clone().unwrap_or_default()
-}
-
 // ---- item 24: the cap, retired by the hard line --------------------------------
 
 /// Item 24 made a product step that fit only by the 32-bit cap need a
@@ -90,18 +83,6 @@ fn a_u32_local_multiplied_stays_a_u32() {
 
 // ---- item 19: a use before the widening assignment --------------------------------
 
-#[test]
-fn a_use_before_the_widening_assignment_needs_a_type() {
-    let src = in_proc("  var c = 0\n  n = c\n  c = w\n");
-    assert_eq!(
-        all(&src),
-        [
-            "D-ANNOTATION-NEEDED: the type of c is not known here: c is used before c = w makes it u16 :11"
-        ]
-    );
-    assert_eq!(only_remedy(&src), "write the type: var c: u16 = 0");
-}
-
 /// Followed, the remedy shows the narrowing the use was hiding.
 #[test]
 fn pin_the_use_before_remedy_shows_the_narrowing_when_followed() {
@@ -112,33 +93,11 @@ fn pin_the_use_before_remedy_shows_the_narrowing_when_followed() {
     );
 }
 
-/// In a loop the use is before the assignment in source order, and on the
-/// second pass it would narrow silently: source order is the test.
-#[test]
-fn a_use_before_the_widening_assignment_in_a_loop_needs_a_type() {
-    let src = format!(
-        "{DECLS}scene S {{\n  var c = 0\n  loop {{\n    n = c\n    c = w\n    wait 1\n  }}\n}}\n"
-    );
-    let got = all(&src);
-    assert_eq!(got.len(), 1, "{got:#?}");
-    assert!(
-        got[0].starts_with("D-ANNOTATION-NEEDED: the type of c"),
-        "{got:#?}"
-    );
-}
-
 /// Two uses before the assignment are one cause, reported once.
 #[test]
 fn two_uses_before_report_once() {
     let src = in_proc("  var c = 0\n  n = c\n  n = c + 1\n  c = w\n");
     assert_eq!(all(&src).len(), 1, "{:#?}", all(&src));
-}
-
-/// A use after the widening assignment is typed as before (a pin).
-#[test]
-fn pin_a_use_after_the_widening_assignment_is_typed() {
-    let src = in_proc("  var c = 0\n  c = w\n  let b: bool = c\n");
-    assert_eq!(found(&src), ["u16 (c) :13"]);
 }
 
 /// A use before an assignment that keeps the literal's type is clean.
@@ -150,32 +109,7 @@ fn pin_a_use_before_an_assignment_that_does_not_widen_is_clean() {
 // ---- item 1: `&x` against an `inout` -----------------------------------------------
 
 #[test]
-fn a_ref_argument_types_the_local_as_an_assignment_does() {
-    let src = in_proc("  var e = 0\n  twice(&e)\n  let b: bool = e\n");
-    assert_eq!(found(&src), ["u16 (e) :13"]);
-}
-
-#[test]
 fn a_ref_argument_of_the_literals_type_keeps_it() {
     let src = in_proc("  var e = 0\n  bump(&e)\n  let b: bool = e\n");
     assert_eq!(found(&src), ["u8 (e) :13"]);
-}
-
-/// The literals join the parameter's type: `-1` and a `u16` need an `i32`.
-#[test]
-fn a_ref_argument_joins_the_literals() {
-    let src = in_proc("  var e = -1\n  twice(&e)\n  let b: bool = e\n");
-    assert_eq!(found(&src), ["i32 (e) :13"]);
-}
-
-/// A use before `&e` widens it is item 19's case too.
-#[test]
-fn a_use_before_a_widening_ref_argument_needs_a_type() {
-    let src = in_proc("  var e = 0\n  n = e\n  twice(&e)\n");
-    assert_eq!(
-        all(&src),
-        [
-            "D-ANNOTATION-NEEDED: the type of e is not known here: e is used before passing &e to twice makes it u16 :11"
-        ]
-    );
 }

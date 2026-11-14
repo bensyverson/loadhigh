@@ -69,10 +69,6 @@ pub(crate) enum LocalKind {
 pub(crate) struct Local {
     pub ty: Ty,
     pub kind: LocalKind,
-    /// A literal-only local's type by 03 ▸ Inference and its values' range
-    /// (literal_locals.rs), which a typed assignment may still promote; `ty`
-    /// is the same, or Unknown until the walk reaches such an assignment.
-    pub literal: Option<Box<crate::literal_locals::Promotable>>,
 }
 
 pub(crate) struct Checker<'a, 's> {
@@ -112,10 +108,6 @@ pub(crate) struct Checker<'a, 's> {
     /// refused column. A node, not a flag: an expression nested inside the
     /// marked one is checked as anywhere else (review rv13 H2).
     pub quiet_payload: Option<NodeKey>,
-    /// The item's literal writes by the local written, read before its
-    /// walk, which type its literal-only locals (literal_scan.rs); None
-    /// where no scan ran, which leaves them untyped. Boxed, off frames.
-    pub literal_writes: Option<Box<crate::literal_scan::LiteralWrites<'a>>>,
     /// The element type of each `any`/`all` predicate being typed, the
     /// innermost last: what `it` names there (03 ▸ Protocols; args.rs).
     pub it_elems: Vec<Ty>,
@@ -156,7 +148,6 @@ impl<'a, 's> Checker<'a, 's> {
             spawned: Vec::new(),
             top_let: false,
             quiet_payload: None,
-            literal_writes: None,
             it_elems: Vec::new(),
             taken: Default::default(),
             unwrapped: Vec::new(),
@@ -224,16 +215,6 @@ impl<'a, 's> Checker<'a, 's> {
             .find_map(|(scope, names)| names.get(name).map(|&i| &scope[i].1))
     }
 
-    /// The local `name` means here, to change, found as [`Self::local`]
-    /// finds it.
-    pub fn local_mut(&mut self, name: &str) -> Option<&mut Local> {
-        self.scopes
-            .iter_mut()
-            .zip(&self.scope_names)
-            .rev()
-            .find_map(|(scope, names)| names.get(name).map(|&i| &mut scope[i].1))
-    }
-
     /// Binds a local, refusing a name that shadows a field of the enclosing
     /// owner or a built-in, one this scope already binds (D-MEMBER-TWICE;
     /// a callable's parameters are its own check, items.rs), or one an
@@ -283,30 +264,6 @@ impl<'a, 's> Checker<'a, 's> {
         if let (Some(scope), Some(names)) = (self.scopes.last_mut(), self.scope_names.last_mut()) {
             names.insert(name.text, scope.len());
             scope.push((name.text, local));
-        }
-    }
-
-    /// Gives the latest local named `name` in the innermost scope its
-    /// literal type (literal_locals.rs), found through the scope's index.
-    pub fn set_literal(&mut self, name: &str, p: crate::literal_locals::Promotable) {
-        if let (Some(scope), Some(names)) = (self.scopes.last_mut(), self.scope_names.last())
-            && let Some(&i) = names.get(name)
-        {
-            scope[i].1.literal = Some(Box::new(p));
-        }
-    }
-
-    /// Gives the local `name` means here, in whichever scope, `p`'s type as
-    /// its type, and `p` (literal_locals.rs ▸ promote_by_assignment), found
-    /// through each scope's index.
-    pub fn set_local_ty(&mut self, name: &str, p: crate::literal_locals::Promotable) {
-        let scopes = self.scopes.iter_mut().zip(&self.scope_names).rev();
-        for (scope, names) in scopes {
-            if let Some(&i) = names.get(name) {
-                scope[i].1.ty = p.ty.clone();
-                scope[i].1.literal = Some(Box::new(p));
-                return;
-            }
         }
     }
 

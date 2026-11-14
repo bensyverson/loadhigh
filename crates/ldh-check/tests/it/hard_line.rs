@@ -300,10 +300,10 @@ fn a_literal_only_locals_step_keeps_its_literal_type() {
 }
 
 #[test]
-fn a_steps_literal_still_counts_toward_the_locals_type() {
+fn a_steps_literal_the_locals_type_does_not_hold_is_out_of_range() {
     one(
         "  var k = 0\n  k = k + 300\n  let z: u8 = k\n",
-        "D-NARROWING: assigning u16 (k) to u8 local z loses bits | write as u8 (interpreter-checked) or as! u8 (wraps); clamp first if it may be out of range: min(k, 255) as u8",
+        "D-LITERAL-RANGE: 300 does not fit u8 (max 255) in an operand of + | write the type at :14: var k: u16 = 0 (ldh fix writes it), or use a smaller value",
     );
 }
 

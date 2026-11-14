@@ -63,14 +63,14 @@ start S
     );
 }
 
-/// A literal-only local promoted past its literals' type saturates in the
-/// type the checker gave it, not its literals': `k` is a `u16` from `k =
-/// 300`, so `k +| 10` from 250 is 260.
+/// A local saturates in its declared type: `k` is a `u16`, so `k +| 10` from
+/// 250 is 260 (a literal-only local `k = 300` promoted until rulings ▸
+/// Eighty-first round 2; it is a `u8` now, and `k = 300` is refused).
 #[test]
-fn a_promoted_literal_only_local_saturates_in_its_type() {
+fn a_local_saturates_in_its_declared_type() {
     let src = "var w: u16 = 0
 scene S {
-  var k = 250
+  var k: u16 = 250
   w = k +| 10
   k = 300
   loop { yield }

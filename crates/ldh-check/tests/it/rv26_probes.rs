@@ -420,59 +420,6 @@ proc t() {
     assert_eq!(codes(src), ["D-MIXED-TYPES :5", "D-MIXED-TYPES :10"]);
 }
 
-/// Soundness of the rest of question 211 and 210: a use after the widening
-/// write is clean, a use before it is refused, `&x` promotes, a write of
-/// the literal's own width after a read is no widening.
-#[test]
-fn widening_writes_judge_reads_by_source_order() {
-    let src = "var flag: bool = false
-var n: u8 = 0
-var w: u16 = 0
-var g: i8 = 0
-proc bump(inout x: u16) {
-  x = x + 1
-}
-proc a() {
-  var k = 1
-  bump(&k)
-  w = k
-}
-proc b() {
-  var c = 0
-  if flag {
-    c = w
-  }
-  w = c
-}
-proc d() {
-  var c = 0
-  var m: u8 = c
-  c = n
-}
-proc e() {
-  var c = 0
-  var d = c
-  c = w
-}
-proc f() {
-  var k = 1
-  g = k
-  bump(&k)
-}
-";
-    // The widenings no use precedes are W-WIDENED-LOCAL since leaf
-    // `RZoSi3` (rulings ▸ Forty-ninth round 1).
-    assert_eq!(
-        all(src),
-        [
-            "W-WIDENED-LOCAL: k is inferred as u16, not the u8 its literals give, because of passing &k to bump at :10 :9",
-            "W-WIDENED-LOCAL: c is inferred as u16, not the u8 its literals give, because of c = w at :16 :14",
-            "D-ANNOTATION-NEEDED: the type of c is not known here: c is used before c = w makes it u16 :26",
-            "D-ANNOTATION-NEEDED: the type of k is not known here: k is used before passing &k to bump makes it u16 :31"
-        ]
-    );
-}
-
 // ---- F12: an `&x` argument is never judged against its inout's type --------
 
 /// args.rs ▸ the argument loop sends an `&x` argument to

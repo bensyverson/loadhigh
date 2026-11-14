@@ -294,7 +294,7 @@ fn sound_no_false_refusals() {
         "  if f < -128.0 { n = 1 }",
         "  k += (n as u16) * 2\n  vel *= p as fx",
         "  var q = 1.5\n  q += 0.5\n  f = q",
-        "  var q = 0\n  q += 300\n  k = q",
+        "  var q: u16 = 0\n  q += 300\n  k = q",
     ] {
         assert_clean(body);
     }

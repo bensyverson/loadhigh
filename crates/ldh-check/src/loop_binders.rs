@@ -55,14 +55,11 @@ impl<'a> Checker<'a, '_> {
                     }
                 }
                 _ => {
-                    let (ty, literal) = match f.iterable() {
+                    let ty = match f.iterable() {
                         Some(Expr::Binary(b)) if is_range(b) => self.range_binder(b),
-                        _ => (elem, None),
+                        _ => elem,
                     };
                     self.bind_pattern(p, &ty, PatternAt::Binding, LocalKind::Let, "for");
-                    if let (Some(t), Some(name)) = (literal, single_binder(p)) {
-                        self.set_literal(name.text, t);
-                    }
                 }
             }
         }
@@ -113,10 +110,9 @@ impl<'a> Checker<'a, '_> {
         self.syms.index_of(name).or_else(|| self.syms.row_of(name))
     }
 
-    /// The type of a range's binder, from its bounds' recorded types, and
-    /// its literal type when both bounds are integer literals: the binder
-    /// is then typed as a literal-only local is (literal_locals.rs).
-    fn range_binder(&self, b: BinExpr<'a>) -> (Ty, Option<crate::literal_locals::Promotable>) {
+    /// The type of a range's binder, from its bounds' recorded types: of
+    /// two integer literals, the smallest type holding every value.
+    fn range_binder(&self, b: BinExpr<'a>) -> Ty {
         let bound = |e: Option<Expr<'a>>| {
             e.and_then(|e| self.out.expr_types.get(&self.key(e.syntax())))
                 .map_or(Ty::Unknown, |t| t.numeric().clone())
@@ -129,16 +125,15 @@ impl<'a> Checker<'a, '_> {
                 } else {
                     z.saturating_sub(1)
                 };
-                let t = int_holding((*a).min(last), (*a).max(last)).unwrap_or(Ty::Unknown);
-                (t, None)
+                int_holding((*a).min(last), (*a).max(last)).unwrap_or(Ty::Unknown)
             }
             (Ty::Int(_) | Ty::IntLit(_), Ty::Int(_) | Ty::IntLit(_)) => {
                 match arith(Arith::Add, &lo, &hi) {
-                    Ok(t @ Ty::Int(_)) => (t, None),
-                    _ => (Ty::Unknown, None),
+                    Ok(t @ Ty::Int(_)) => t,
+                    _ => Ty::Unknown,
                 }
             }
-            _ => (Ty::Unknown, None),
+            _ => Ty::Unknown,
         }
     }
 }

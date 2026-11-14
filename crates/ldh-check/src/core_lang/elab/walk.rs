@@ -1,19 +1,11 @@
 //! A walk over one body's Core, by a loop (bodies nest as deep as the
 //! source does): every statement in every nested block, and, where asked,
-//! every `&place` argument in every expression. The two inferences that
-//! stay read a body through it (part 12 ▸ Inference that stays): the
-//! literal-only locals' scan (infer_locals.rs) and the `emit`s an event's
-//! payload is inferred from (infer_events.rs).
+//! every expression. The inference that stays reads a body through it
+//! (part 12 ▸ Inference that stays): the `emit`s an event's payload is
+//! inferred from (infer_events.rs).
 
 use super::super::stmt::{ArmBody, Block, Clause, Stmt, StmtKind, WaitFor};
 use super::super::tree::{Arg, Call, Callee, Expr, ExprKind, Place, Seg, TemplatePart, Wait};
-
-/// What the walk shows its visitor.
-pub(super) enum Seen<'x, 'a> {
-    Stmt(&'x Stmt<'a>),
-    /// An `&place` argument.
-    Ref(&'x Place<'a>),
-}
 
 enum Next<'x, 'a> {
     Block(&'x Block<'a>),
@@ -23,10 +15,9 @@ enum Next<'x, 'a> {
     Place(&'x Place<'a>),
 }
 
-/// Visits every statement of `b`, nested blocks included, in source order,
-/// and every `&place` argument too when `refs`.
-pub(super) fn walk<'x, 'a>(b: &'x Block<'a>, refs: bool, mut visit: impl FnMut(Seen<'x, 'a>)) {
-    walk_all(b, refs, &mut visit, &mut |_| {});
+/// Visits every statement of `b`, nested blocks included, in source order.
+pub(super) fn walk<'x, 'a>(b: &'x Block<'a>, mut visit: impl FnMut(&'x Stmt<'a>)) {
+    walk_all(b, false, &mut visit, &mut |_| {});
 }
 
 /// Visits every expression in `b`'s statements, nested blocks and nested
@@ -39,7 +30,7 @@ pub(super) fn walk_exprs<'x, 'a>(b: &'x Block<'a>, mut visit: impl FnMut(&'x Exp
 fn walk_all<'x, 'a>(
     b: &'x Block<'a>,
     refs: bool,
-    visit: &mut impl FnMut(Seen<'x, 'a>),
+    visit: &mut impl FnMut(&'x Stmt<'a>),
     visit_expr: &mut impl FnMut(&'x Expr<'a>),
 ) {
     let mut stack = vec![Next::Block(b)];
@@ -49,7 +40,7 @@ fn walk_all<'x, 'a>(
         match n {
             Next::Block(b) => kids.extend(b.stmts.iter().map(Next::Stmt)),
             Next::Stmt(s) => {
-                visit(Seen::Stmt(s));
+                visit(s);
                 stmt_kids(s, refs, &mut kids);
             }
             Next::Expr(e) => {
@@ -58,10 +49,7 @@ fn walk_all<'x, 'a>(
             }
             Next::Arg(a) => match a {
                 Arg::Value(e) => kids.push(Next::Expr(e)),
-                Arg::Ref(p) => {
-                    visit(Seen::Ref(p));
-                    kids.push(Next::Place(p));
-                }
+                Arg::Ref(p) => kids.push(Next::Place(p)),
                 Arg::Written { value, .. } => kids.push(Next::Arg(value)),
                 Arg::Default { .. } | Arg::Missing { .. } => {}
             },

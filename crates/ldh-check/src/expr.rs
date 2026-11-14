@@ -199,9 +199,6 @@ impl<'a> Checker<'a, '_> {
                 LocalKind::Param { .. } => (l.ty.clone(), Resolution::Param),
                 _ => (l.ty.clone(), Resolution::Local),
             };
-            if l.literal.is_some() {
-                self.literal_local_read(name.text);
-            }
             self.out.resolutions.insert(key, res);
             return ty;
         }

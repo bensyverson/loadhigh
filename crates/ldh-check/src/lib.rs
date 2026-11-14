@@ -70,7 +70,6 @@ mod literal_fit;
 mod literal_locals;
 mod literal_scan;
 mod literal_shift;
-mod literal_widen;
 mod looks;
 mod loop_binders;
 mod loop_exits;
@@ -136,7 +135,6 @@ mod vector_arith;
 mod voices;
 mod wait_counts;
 mod wait_forms;
-mod widen_warning;
 mod write;
 
 pub use check_sources::{

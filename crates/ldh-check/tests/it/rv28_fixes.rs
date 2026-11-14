@@ -415,26 +415,6 @@ fn a_yield_keeps_the_narrowing_of_a_dir_optional() {
 
 // ---- F11: the annotation example names the type every write needs --------------------
 
-#[test]
-fn the_annotation_example_names_the_type_of_every_later_write() {
-    let src = "proc p(w: u16, s: i8) {\n  var c = 0\n  let n: i32 = c\n  c = w\n  c = s\n}\n";
-    let remedy = one_remedy(src);
-    let example = remedy.strip_prefix("write the type: ").unwrap_or(&remedy);
-    clean(&src.replace("var c = 0", example));
-}
-
-/// The true error beside the cascade: `&e` of an `i32` local against an
-/// `inout u16` with no annotation needed is the mismatch it is.
-#[test]
-fn an_inout_mismatch_with_no_annotation_needed_is_still_reported() {
-    assert_eq!(
-        codes(
-            "proc twice(inout x: u16) {\n  x = 300\n}\nproc p() {\n  var e = -1\n  twice(&e)\n}\n"
-        ),
-        ["W-WIDENED-LOCAL :5", "D-TYPE-MISMATCH :6"]
-    );
-}
-
 // ---- F12: a shift count of a signed type -----------------------------------------------
 
 #[test]

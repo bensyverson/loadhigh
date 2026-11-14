@@ -24,15 +24,8 @@ fn codes(src: &str) -> Vec<String> {
         .collect()
 }
 
-/// No diagnostic but W-WIDENED-LOCAL, the warning a promotion these tests
-/// pin draws since leaf `RZoSi3` (rulings ▸ Forty-ninth round 1;
-/// round49_widening.rs tests it).
 fn clean(src: &str) {
-    let got: Vec<String> = all(src)
-        .into_iter()
-        .filter(|d| !d.starts_with("W-WIDENED-LOCAL"))
-        .collect();
-    assert_eq!(got, Vec::<String>::new(), "{src}");
+    assert_eq!(all(src), Vec::<String>::new(), "{src}");
 }
 
 // ---- F12: an `inout` argument is exactly its parameter's type ---------------
@@ -68,8 +61,8 @@ proc a() {
     );
 }
 
-/// The nearest legal programs: a literal local that fits is made the
-/// parameter's type, and a local of that type passes.
+/// The nearest legal programs: a literal local of the parameter's type passes,
+/// and so does a local whose type is written as the parameter's.
 #[test]
 fn an_inout_argument_of_the_parameters_type_is_clean() {
     clean(
@@ -82,7 +75,7 @@ proc bump(inout x: u16) {
 proc a() {
   var k = 3
   bump8(&k)
-  var j = 3
+  var j: u16 = 3
   bump(&j)
   var m: u16 = 1
   bump(&m)

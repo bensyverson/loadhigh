@@ -129,7 +129,7 @@ fn f3_compound_literal_out_of_range_is_accepted() {
 #[test]
 fn f3_compound_step_types_a_literal_local_as_the_plain_step_does() {
     let plain = codes("  var k = 0\n  k = k + 300\n  let b: u8 = k\n");
-    assert_eq!(plain, ["D-NARROWING"]);
+    assert_eq!(plain, ["D-LITERAL-RANGE"]);
     let compound = codes("  var k = 0\n  k += 300\n  let b: u8 = k\n");
     assert_eq!(compound, plain);
 }

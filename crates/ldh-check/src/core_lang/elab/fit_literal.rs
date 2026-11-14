@@ -70,13 +70,13 @@ impl<'a> Elab<'a, '_> {
             }
             (Lit::Int(x), Type::Scalar(s)) if s.fixed() => match x.checked_mul(256) {
                 Some(raw) if fits(*s, raw) => fixed_const(raw, *s, origin),
-                _ => self.fixed_out_of_range_at(*s, origin, site),
+                raw => self.fixed_out_of_range_at(*s, origin, site, raw),
             },
             (Lit::Fixed(f), Type::Scalar(s)) if s.fixed() => {
                 if f.fits(*s) {
                     self.fixed_into(f, *s, origin, s.name())
                 } else {
-                    self.fixed_out_of_range_at(*s, origin, site)
+                    self.fixed_out_of_range_at(*s, origin, site, Some(f.raw))
                 }
             }
             (Lit::Int(x), Type::Index(g, w)) => self.index_literal(x, (*g, *w), origin, t, site),
@@ -202,7 +202,8 @@ impl<'a> Elab<'a, '_> {
                         ("place", place),
                     ],
                 );
-                d.with_remedy(crate::binary::int_range_remedy(x, int_ty(s)))
+                let d = d.with_remedy(crate::binary::int_range_remedy(x, int_ty(s)));
+                self.declared_type_remedy(d, x, s)
             }
             None => self
                 .catalog_also(
@@ -226,12 +227,22 @@ impl<'a> Elab<'a, '_> {
     /// words it (arith_refusals.rs ▸ literal_beside_fixed; operands_beside.rs
     /// for a literal alone): a literal in an `if` beside one (review rv64a
     /// F3's fixer).
-    fn fixed_out_of_range_at(&mut self, s: Scalar, origin: Origin, site: &Site) -> Val {
+    /// `raw` is the literal's value in 256ths, where it has one.
+    fn fixed_out_of_range_at(
+        &mut self,
+        s: Scalar,
+        origin: Origin,
+        site: &Site,
+        raw: Option<i64>,
+    ) -> Val {
         let d = self.fixed_range_diagnostic(s, origin, &site.range);
         let d = if s == Scalar::Px && site.operand {
             d.with_remedy("use a value px holds")
         } else {
-            d
+            match raw {
+                Some(raw) => self.declared_type_remedy(d, raw, s),
+                None => d,
+            }
         };
         let why = self.report(d);
         Val::unknown(origin, why)

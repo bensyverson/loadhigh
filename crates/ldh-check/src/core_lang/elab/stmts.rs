@@ -264,12 +264,8 @@ impl<'a> Elab<'a, '_> {
                 let want = self.temp_want_of(pattern).expect("a temporary's want");
                 self.checked(v, want)
             }
-            (None, Some(v)) => match self.literal_binder(pattern) {
-                Some((slot, t, name_at)) => {
-                    let keyword = if mutable { "var" } else { "let" };
-                    self.literal_local_report(slot, name, keyword, name_at, v.origin, &t);
-                    self.checked(v, Want::Exactly(t, Site::named("local", name, at.span)))
-                }
+            (None, Some(v)) => match self.literal_local_type(pattern, v, mutable) {
+                Some(t) => self.checked(v, Want::Exactly(t, Site::named("local", name, at.span))),
                 None => self.untyped_binding(pattern, v, name),
             },
             (_, None) => Err(self.defect(at, "a local with no value".to_owned())),
@@ -355,24 +351,8 @@ impl<'a> Elab<'a, '_> {
         Ok(SK::Destructure { bindings })
     }
 
-    /// The slot, found type and name of `p` when it binds a literal-only
-    /// local (infer_locals.rs).
-    fn literal_binder(
-        &self,
-        p: &Pattern<'a>,
-    ) -> Option<(super::super::resolve::Slot, Type, Origin)> {
-        let PatternKind::Name(id) = &p.kind else {
-            return None;
-        };
-        let slot = self.binder_slot(*id)?;
-        Some((slot, self.literal_local(slot)?, self.token_origin(id.span)))
-    }
-
     #[inline(never)]
     fn assign(&mut self, at: Origin, place: &Place<'a>, value: &Expr<'a>) -> Result<SK, Reported> {
-        if self.frame.literal.probing && self.probe_write(at, place, value) {
-            return Err(Reported::issued());
-        }
         let p = match self.place(place, Access::Write) {
             Ok(p) => p,
             Err(why) => {
@@ -381,8 +361,15 @@ impl<'a> Elab<'a, '_> {
             }
         };
         let site = Site::named(place_kind(&p), self.text(place.origin), at.span);
-        let value = self.checked(value, Want::Exactly(p.ty.clone(), site))?;
-        Ok(SK::Assign { place: p, value })
+        // A literal written to a literal-only local names its declaration
+        // in D-LITERAL-RANGE's remedy (infer_locals.rs).
+        let before = self.begin_literal_write(self.literal_write(place, value));
+        let value = self.checked(value, Want::Exactly(p.ty.clone(), site));
+        self.end_literal_write(before);
+        Ok(SK::Assign {
+            place: p,
+            value: value?,
+        })
     }
 
     /// The value of a write its place refused: where the place still types

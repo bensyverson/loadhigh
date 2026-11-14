@@ -151,7 +151,6 @@ ldh help <CODE> shows one code's page:
   W-TASK-COPIES-ARG                warning  task {task} copies {param}: {ty}, {bytes} bytes, at each call
   W-TICK-OVERRAN                   warning  ldh measure: scene {scene}, tick {tick} took {cost} M-cycles, over the frame (17,556); the previous frame showed twice
   W-FONT-COMPOSED-OVERLAP          warning  {glyph} in font {font} is composed from {base} and {mark}, and gbcli reports: {gbcli}
-  W-WIDENED-LOCAL                  warning  {name} is inferred as {ty}, not the {own} its literals give, because of {cause} at :{line}
   L-VAR-NEVER-MUTATED              lint     var {name} is never written after its initializer
   L-COUNTER-WRAP                   lint     {field} -= 1 in {handler} can wrap {ty} {field} past 0 while {trigger} is waiting
   L-KILL-AFTER-AWAIT               lint     kill at :{line} follows await {call} in handler {handler}; the trigger keeps firing while it waits

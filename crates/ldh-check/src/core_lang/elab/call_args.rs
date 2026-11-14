@@ -91,9 +91,6 @@ impl<'a> Elab<'a, '_> {
                     self.pooled_single_lent(place);
                     return Err(why);
                 }
-                if self.frame.literal.probing {
-                    self.probe_ref(place, &ty, callee);
-                }
                 let place = self.place(place, Access::Write)?;
                 if let Some(why) = self.lent_register_read(&place) {
                     return Err(why);

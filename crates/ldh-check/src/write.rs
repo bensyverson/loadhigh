@@ -14,10 +14,9 @@ use crate::{binary, builtins};
 impl<'a> Checker<'a, '_> {
     pub fn assign(&mut self, a: AssignStmt<'a>) {
         let Some(place) = a.place() else { return };
-        let mut target = self.place(place, true);
+        let target = self.place(place, true);
         let Some(value) = a.value() else { return };
         if let Some(op) = a.op() {
-            self.compound_literal_target(place, &mut target);
             // `x op= v` is `x = x op v`, so the value is an operand of `op`:
             // against an integer place a literal (or `rand`) takes the
             // place's type, as a literal operand takes the other operand's
@@ -48,9 +47,7 @@ impl<'a> Checker<'a, '_> {
             }
             return;
         }
-        let v = self.assigned_value(place, value, &target);
-        let write = crate::literal_widen::Widening::Assign(a.0.text().trim());
-        self.promote_by_assignment(place, &v, &mut target, write);
+        let v = self.expr_expecting(value, &target);
         self.value_into(&target, &v, value);
     }
 

@@ -145,24 +145,6 @@ fn a_literal_local_passes_where_its_default_fits() {
     ));
 }
 
-/// 03 ▸ Inference: `var x = 0; x = 300` makes `x: u16`, at the declaration.
-#[test]
-fn a_wider_literal_assigned_promotes_the_local() {
-    one(
-        &with("proc p() {\n  var x = 0\n  w = x\n  x = 300\n  n = x\n}\n"),
-        "D-NARROWING: assigning u16 (x) to u8 var n loses bits",
-    );
-}
-
-/// A fixed-point local given a literal `fx` does not hold is a `px`.
-#[test]
-fn a_wider_fixed_literal_promotes_to_px() {
-    one(
-        &with("proc p() {\n  var f = 0.5\n  f = 200.0\n  let k: fx = f\n}\n"),
-        "D-NARROWING: assigning px (f) to fx local k loses bits",
-    );
-}
-
 /// Question 201 (rulings ▸ Forty-sixth round 6): a use never promotes a
 /// literal-only local; it is its type at every use. This pinned the four
 /// uses clean, untyped, before the ruling. Under the hard line (rulings ▸
@@ -189,35 +171,6 @@ fn a_literal_local_is_its_type_against_another_number_type() {
 #[test]
 fn a_compound_assignment_keeps_the_default() {
     clean(&with("proc p() {\n  var x = 0\n  x -= 1\n  n = x\n}\n"));
-}
-
-/// Rulings ▸ Forty-sixth round 5 to 7 (questions 200 to 202): a negative
-/// or wider initializer takes the smallest type holding it, a typed value
-/// assigned promotes the local, and a fixed-point literal does not, so each
-/// is typed; these stayed untyped, and checked clean, before the ruling.
-/// `&x` against `inout x: u8` types the local as an assignment of a `u8`
-/// does (rulings ▸ Forty-eighth round 1, question 210; it was untyped, and
-/// `g = e` clean).
-#[test]
-fn a_negative_wider_or_typed_write_types_the_local() {
-    let got = all(&with(
-        "proc bump(v: u16) {\n  w = v\n}\nproc twice(inout x: u8) {\n  x = 2\n}\nproc p() {\n  var a = -1\n  g = a\n  var b = 300\n  g = b\n  var c = 0\n  c = w\n  g = c\n  var d = 0\n  d = 1.5\n  g = d\n  var e = 0\n  twice(&e)\n  g = e\n}\n",
-    ));
-    let found: Vec<&str> = got.iter().map(|d| d.split(" | ").next().unwrap()).collect();
-    assert_eq!(
-        found,
-        [
-            "D-TYPE-MISMATCH: expected bool in var g, found i8 (a)",
-            "D-TYPE-MISMATCH: expected bool in var g, found u16 (b)",
-            // Since leaf `RZoSi3` (rulings ▸ Forty-ninth round 1).
-            "W-WIDENED-LOCAL: c is inferred as u16, not the u8 its literals give, because of c = w at :22",
-            "D-TYPE-MISMATCH: expected bool in var g, found u16 (c)",
-            // Since leaf `6BdOqA` (question 213): the fixed-point write.
-            "D-TYPE-MISMATCH: expected u8 in local d, found fx (1.5)",
-            "D-TYPE-MISMATCH: expected bool in var g, found u8 (d)",
-            "D-TYPE-MISMATCH: expected bool in var g, found u8 (e)",
-        ]
-    );
 }
 
 // ---- rand ---------------------------------------------------------------------

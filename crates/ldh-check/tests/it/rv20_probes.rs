@@ -27,15 +27,8 @@ fn all(src: &str) -> Vec<String> {
     show(&checked(src))
 }
 
-/// No diagnostic but W-WIDENED-LOCAL, the warning a promotion these tests
-/// pin draws since leaf `RZoSi3` (rulings ▸ Forty-ninth round 1;
-/// round49_widening.rs tests it).
 fn clean(src: &str) {
-    let got: Vec<String> = all(src)
-        .into_iter()
-        .filter(|d| !d.starts_with("W-WIDENED-LOCAL"))
-        .collect();
-    assert_eq!(got, Vec::<String>::new(), "{src}");
+    assert_eq!(all(src), Vec::<String>::new(), "{src}");
 }
 
 const DECLS: &str = "var n: u8 = 0
@@ -52,32 +45,20 @@ fn with(body: &str) -> String {
     format!("{DECLS}{body}")
 }
 
-// ---- a literal-only local promoted by a typed assignment (question 201) ------
+// ---- a local holding a typed value (question 201) ------------------------------
 
-/// 03 ▸ Inference: a typed value promotes a literal-only local "as a
-/// literal does", to the smallest type holding it and the literals
-/// (question 201's Applied paragraph). The literals of `var d = 0` are `0`
-/// alone, so `d = s` with `s: i8` makes `d` an `i8`, and `s = d` loses no
-/// bits. `promote_by_assignment` joins the range of the local's current
-/// *type* (`u8`, 0 to 255) instead of its literals, which gives `i16`.
-#[test]
-fn an_i8_assigned_to_a_zero_local_makes_it_an_i8() {
-    clean(&with("proc q() {\n  var d = 0\n  d = s\n  s = d\n}\n"));
-}
-
-/// The same promotion seen through 04 §6: `sign` is an `i8`, so `d` is an
-/// `i8`, and under the hard line (rulings ▸ Fifty-second round 1 and 3)
+/// `sign` is an `i8`, and `d` is declared one (a literal-only local the write
+/// promoted until rulings ▸ Eighty-first round 2), so under the hard line (rulings ▸ Fifty-second round 1 and 3)
 /// `d * 0.5` is D-MIXED-TYPES naming `i8 d`, whose cast to `fx` is exact
 /// (no interpreter check); written, it is clean. A wrong join (`i16`)
 /// would name `i16` and add `(interpreter-checked), or use px`.
 #[test]
 fn a_sign_kept_in_a_zero_local_multiplies_with_fx() {
     let ds = checked(&with(
-        "proc q() {\n  var d = 0\n  d = sign(f)\n  f = d * 0.5\n}\n",
+        "proc q() {\n  var d: i8 = 0\n  d = sign(f)\n  f = d * 0.5\n}\n",
     ));
     let got: Vec<String> = ds
         .iter()
-        .filter(|d| d.code.name() != "W-WIDENED-LOCAL")
         .map(|d| format!("{} | {}", d.message, d.remedy.as_deref().unwrap_or("")))
         .collect();
     assert_eq!(
@@ -87,16 +68,7 @@ fn a_sign_kept_in_a_zero_local_multiplies_with_fx() {
         ]
     );
     clean(&with(
-        "proc q() {\n  var d = 0\n  d = sign(f)\n  f = (d as fx) * 0.5\n}\n",
-    ));
-}
-
-/// Pins where the join is right today: a wider signed value (`i16`) holds
-/// the `u8` range anyway, and a `u16` the literals.
-#[test]
-fn wider_typed_assignments_promote_as_ruled() {
-    clean(&with(
-        "proc q() {\n  var d = 0\n  d = h\n  h = d\n  var e = 0\n  e = w\n  w = e\n  var k = -1\n  k = s\n  s = k\n}\n",
+        "proc q() {\n  var d: i8 = 0\n  d = sign(f)\n  f = (d as fx) * 0.5\n}\n",
     ));
 }
 
@@ -159,7 +131,7 @@ actor A 8x8 {
     var speed = 0.5
     pos.x += speed
     vx = speed
-    var dir = 1
+    var dir: i8 = 1
     if pos.x > 100 { dir = -1 }
     pos.x += speed * (dir as fx)
     pos.x += dir as px
@@ -172,46 +144,6 @@ actor A 8x8 {
     }
     for i in -2..2 {
       s = i
-    }
-  }
-}
-",
-    ));
-}
-
-/// Two locals of one name in sibling `race`, `par` and `match`-arm blocks
-/// are two locals (literal_scan.rs): one's `300` does not promote the
-/// other.
-#[test]
-fn sibling_locals_in_race_par_and_arms_are_apart() {
-    clean(&with(
-        "task t() {
-  wait 1
-  race {
-    var x = 0
-    x = 300
-    w = x
-  } with {
-    var x = 0
-    n = x
-  }
-  par {
-    var y = 0
-    y = 1000
-    w = y
-  } with {
-    var y = 0
-    n = y
-  }
-  match n {
-    0 => {
-      var z = 0
-      z = 700
-      w = z
-    }
-    _ => {
-      var z = 0
-      n = z
     }
   }
 }

@@ -1,265 +1,98 @@
-//! Literal-only locals (design part 12 ▸ Inference that stays; 03:94,
-//! question 230, Revisions 58, 61, 85 and 89): a forward scan of one body
-//! gives `var k = 0` the smallest type holding its initializer, its writes
-//! and its steps, and the real elaboration reads that type as if it were
-//! written.
+//! Literal-only locals (rulings ▸ Eighty-first round 2; 03 ▸ Inference): a
+//! `let` or `var` with no written type whose initializer is made of
+//! literals alone takes its literals' own type at its declaration, the
+//! type they take with no context (if_expr.rs ▸ default_scalar): `u8` for
+//! `1`, `i8` for `-1`, `u16` for `300`, `fx` for `0.5`, `px` for `200.0`.
+//! No later line widens it: every write is held to that type, as a write
+//! to a typed local is.
 //!
-//! The scan runs when elaboration reaches a body ([`Elab::body_block`]):
-//! one walk (walk.rs) finds each literal-only declaration and every write
-//! to it by its resolver slot, so a write promotes only the local its name
-//! means there (03 Revision 45). Literal writes and steps (`k = k + 1`, or
-//! any compound assignment of literals, rulings ▸ Fifty-fourth round 8)
-//! need no other local, so each local's type is found from them before the
-//! body is elaborated: the first of `u8`, `i8`, `u16`, `i16`, `u32`, `i32`
-//! holding its literals into which every step fits (Revision 87). A typed
-//! write or an `&k` against an `inout` parameter needs the value's type,
-//! which `check` alone gives: the body is first elaborated quietly, each
-//! such write joining its type into the local's as the walk reaches it
-//! (Revision 58), and the loud pass then reads the answer. A local read
-//! since its type was last set and then widened is D-ANNOTATION-NEEDED at
-//! its declaration (Revision 64), a widened one W-WIDENED-LOCAL (Revision
-//! 76; both in infer_writes.rs).
+//! What stays here is the declaration's record, for one remedy: a literal
+//! written to such a local (`k = 300`, or a step of it, `k += 300`) that
+//! its type does not hold is D-LITERAL-RANGE at the write, and its remedy
+//! writes the declaration's type, the smallest of the local's kind holding
+//! its initializer's literals and that literal, with a fix inserting it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
-use ldh_ir::ast::{Block as IrBlock, Origin, Sugar, Type};
+use ldh_diag::Diagnostic;
+use ldh_ir::ast::{Block as IrBlock, Origin, Span, Type};
 use ldh_tables::Scalar;
 
 use super::super::resolve::{Res, Slot};
-use super::super::stmt::{Block, PatternKind, StmtKind};
+use super::super::stmt::{Block, Pattern, PatternKind};
 use super::super::tree::{Expr, ExprKind, Place, PlaceBase};
 use super::if_expr::default_scalar;
-use super::walk::{Seen, walk};
 use super::work::PendingIf;
 use super::{Elab, Lit, Val};
 
-/// The types an integer local with steps is tried as, in order (rulings ▸
-/// Forty-seventh round 4, question 230).
-const STEP_TRIES: [Scalar; 6] = [
-    Scalar::U8,
-    Scalar::I8,
-    Scalar::U16,
-    Scalar::I16,
-    Scalar::U32,
-    Scalar::I32,
-];
+/// One literal-only declaration, as the remedy writes it.
+pub(crate) struct LiteralDecl {
+    ty: Scalar,
+    /// The range its initializer's literals span: integers, or 256ths for
+    /// a fixed-point local.
+    range: (i64, i64),
+    keyword: &'static str,
+    name: String,
+    name_at: Origin,
+    init: Origin,
+}
 
-/// One body's literal-only locals, as its elaboration reads them.
+/// One body's literal-only locals.
 #[derive(Default)]
 pub(crate) struct LiteralLocals {
-    /// Each one's type, by slot.
-    pub types: HashMap<Slot, Scalar>,
-    /// Each one's literals' own type, before a typed write widened it.
-    pub(super) own: HashMap<Slot, Scalar>,
-    /// The range the values given so far span: integers, or 256ths for a
-    /// fixed-point local.
-    pub(super) range: HashMap<Slot, (i64, i64)>,
-    /// The quiet pass that joins typed writes is running.
-    pub probing: bool,
-    /// Read since its type was last set (the quiet pass).
-    pub(super) read: HashSet<Slot>,
-    /// The last write that widened it, and its text.
-    pub(super) widened: HashMap<Slot, (Origin, String)>,
-    /// Read, then widened by this write: D-ANNOTATION-NEEDED.
-    pub(super) needed: HashMap<Slot, String>,
-    /// Its steps leave no integer type holding it.
-    pub(super) inconsistent: HashSet<Slot>,
-}
-
-/// A literal-only declaration the scan found.
-pub(super) struct Decl<'x, 'a> {
-    pub(super) slot: Slot,
-    pub(super) init: &'x Expr<'a>,
-}
-
-/// What a body writes to one literal-only local.
-#[derive(Default)]
-pub(super) struct Writes<'x, 'a> {
-    pub(super) literals: Vec<&'x Expr<'a>>,
-    pub(super) steps: Vec<&'x Expr<'a>>,
-    /// A typed write or an `&` argument, which only the quiet pass types.
-    pub(super) typed: bool,
-}
-
-/// A step's fit in a type tried.
-enum Fit {
-    Fits,
-    /// It gives an integer wider than the type.
-    Wider,
-    Fails,
+    decls: HashMap<Slot, LiteralDecl>,
+    /// The local a write being checked gives literals alone, or a step.
+    writing: Option<Slot>,
 }
 
 impl<'a> Elab<'a, '_> {
-    /// `b`, a body (a callable's, a handler's, a script, a test), with its
-    /// literal-only locals typed first.
+    /// `b`, a body (a callable's, a handler's, a script, a test), with a
+    /// fresh record of its literal-only locals.
     pub(super) fn body_block(&mut self, b: &Block<'a>) -> IrBlock {
-        let (decls, writes) = self.scan(b);
-        let mut probe = false;
-        let mut found = LiteralLocals::default();
-        for d in &decls {
-            let w = writes.get(&d.slot);
-            probe |= w.is_some_and(|w| w.typed);
-            if let Some((own, range)) = self.literal_range(d, w) {
-                found.own.insert(d.slot, own);
-                found.range.insert(d.slot, range);
-                let ty = self.with_steps(d.slot, own, range, w, &mut found.inconsistent);
-                found.types.insert(d.slot, ty);
-            }
-        }
-        self.frame.literal = found;
-        if probe {
-            self.probe_body(b, &decls, &writes);
-        }
-        self.survey_literal_locals(&decls, &writes);
+        self.frame.literal = LiteralLocals::default();
         self.block(b)
     }
 
-    /// The quiet pass: `b` elaborated with each typed write joined into its
-    /// local as the walk reaches it, then each local with steps tried again
-    /// over its joined range.
-    #[inline(never)]
-    fn probe_body(
+    /// The type of the local `pattern` binds to `v` with no written type,
+    /// where `v` is made of literals alone and gives a number: its
+    /// literals' own type, recorded for [`Self::declared_type_remedy`].
+    pub(super) fn literal_local_type(
         &mut self,
-        b: &Block<'a>,
-        decls: &[Decl<'_, 'a>],
-        writes: &HashMap<Slot, Writes<'_, 'a>>,
-    ) {
-        let start = (
-            self.frame.locals.clone(),
-            self.frame.decl_locals.clone(),
-            self.frame.fixed.clone(),
-            self.frame.narrowed.clone(),
-            self.frame.next_slot,
-        );
-        let quiet = std::mem::replace(&mut self.quiet, true);
-        self.frame.literal.probing = true;
-        let _ = self.block(b);
-        self.quiet = quiet;
-        self.frame.literal.probing = false;
-        for d in decls {
-            let lit = &self.frame.literal;
-            let (Some(&own), Some(&range)) = (lit.own.get(&d.slot), lit.range.get(&d.slot)) else {
-                continue;
-            };
-            if !lit.widened.contains_key(&d.slot) {
-                continue;
-            }
-            let mut inconsistent = std::mem::take(&mut self.frame.literal.inconsistent);
-            let joined = scalar_holding(own, range).unwrap_or(own);
-            let ty = self.with_steps(
-                d.slot,
-                joined,
-                range,
-                writes.get(&d.slot),
-                &mut inconsistent,
-            );
-            self.frame.literal.inconsistent = inconsistent;
-            self.frame.literal.types.insert(d.slot, ty);
-        }
-        (
-            self.frame.locals,
-            self.frame.decl_locals,
-            self.frame.fixed,
-            self.frame.narrowed,
-            self.frame.next_slot,
-        ) = start;
-    }
-
-    /// The literal-only declarations of `b` and the writes to each, by
-    /// slot, in one walk.
-    fn scan<'x>(&self, b: &'x Block<'a>) -> (Vec<Decl<'x, 'a>>, HashMap<Slot, Writes<'x, 'a>>) {
-        let mut decls = Vec::new();
-        let mut writes: HashMap<Slot, Writes<'x, 'a>> = HashMap::new();
-        walk(b, true, |seen| match seen {
-            Seen::Stmt(s) => match &s.kind {
-                StmtKind::Let {
-                    ty: None,
-                    pattern,
-                    value: Some(v),
-                    ..
-                } if super::stmt_leaves::literal_only(v) => {
-                    if let PatternKind::Name(id) = &pattern.kind
-                        && let Some(slot) = self.binder_slot(*id)
-                    {
-                        decls.push(Decl { slot, init: v });
-                    }
-                }
-                StmtKind::Assign { place, value } => {
-                    let Some(slot) = self.bare_local(place) else {
-                        return;
-                    };
-                    let w = writes.entry(slot).or_default();
-                    let compound = s.origin.sugar == Some(Sugar::CompoundAssign);
-                    if step_of(self, value, slot) {
-                        w.steps.push(value);
-                    } else if compound {
-                        // `k += n`: held to the local's type, no write.
-                    } else if super::stmt_leaves::literal_only(value) {
-                        w.literals.push(value);
-                    } else {
-                        w.typed = true;
-                    }
-                }
-                _ => {}
-            },
-            Seen::Ref(p) => {
-                if let Some(slot) = self.bare_local(p) {
-                    writes.entry(slot).or_default().typed = true;
-                }
-            }
-        });
-        // A set of the declared slots: a scan of `decls` per write made a
-        // body of n literal-only locals, each written, cost n² (review
-        // rv48 F2).
-        let declared: HashSet<Slot> = decls.iter().map(|d| d.slot).collect();
-        writes.retain(|s, _| declared.contains(s));
-        (decls, writes)
-    }
-
-    /// The local slot place `p` names, when it is a bare local.
-    pub(super) fn bare_local(&self, p: &Place<'a>) -> Option<Slot> {
-        if !p.segs.is_empty() || !matches!(p.base, PlaceBase::Name(_)) {
+        pattern: &Pattern<'a>,
+        v: &Expr<'a>,
+        mutable: bool,
+    ) -> Option<Type> {
+        let PatternKind::Name(id) = &pattern.kind else {
+            return None;
+        };
+        if !super::stmt_leaves::literal_only(v) {
             return None;
         }
-        match self.names.by_origin.get(&p.origin) {
-            Some(Res::Local(s)) => Some(*s),
-            _ => None,
-        }
-    }
-
-    /// The literals' own type of declaration `d` and the range its literals
-    /// span, its literal writes' with them; None where its initializer
-    /// gives no number.
-    fn literal_range(
-        &mut self,
-        d: &Decl<'_, 'a>,
-        w: Option<&Writes<'_, 'a>>,
-    ) -> Option<(Scalar, (i64, i64))> {
-        let init = self.literals_of(d.init);
-        let int = !init.is_empty() && init.iter().all(|l| l.int().is_some());
-        let mut lits = init;
-        for e in w.map_or(&[][..], |w| w.literals.as_slice()) {
-            // No promotion across kinds (03 Revision 81): a fixed-point
-            // literal written to an integer local types nothing.
-            lits.extend(
-                self.literals_of(e)
-                    .into_iter()
-                    .filter(|l| !int || l.int().is_some()),
-            );
-        }
-        let own = default_scalar(&lits)?;
+        let lits = self.literals_of(v);
+        let ty = default_scalar(&lits)?;
         let range = lits
             .iter()
-            .filter_map(|l| raw_of(*l, own))
+            .filter_map(|l| raw_of(*l, ty))
             .fold(None, |r: Option<(i64, i64)>, v| {
                 Some(r.map_or((v, v), |(lo, hi)| (lo.min(v), hi.max(v))))
             })?;
-        Some((own, range))
+        if let Some(slot) = self.binder_slot(*id) {
+            let decl = LiteralDecl {
+                ty,
+                range,
+                keyword: if mutable { "var" } else { "let" },
+                name: id.text.to_owned(),
+                name_at: self.token_origin(id.span),
+                init: v.origin,
+            };
+            self.frame.literal.decls.insert(slot, decl);
+        }
+        Some(Type::Scalar(ty))
     }
 
     /// The literal values `e`, a literal-only value, folds to; `rand` of
     /// two literals gives both bounds (rulings ▸ Thirty-third round 2).
-    pub(super) fn literals_of(&mut self, e: &Expr<'a>) -> Vec<Lit> {
+    fn literals_of(&mut self, e: &Expr<'a>) -> Vec<Lit> {
         if let ExprKind::Call(c) = &e.kind
             && super::stmt_leaves::is_rand(c)
         {
@@ -274,109 +107,98 @@ impl<'a> Elab<'a, '_> {
         let quiet = std::mem::replace(&mut self.quiet, true);
         let v = self.synth(e);
         self.quiet = quiet;
-        lits_of(&v)
-    }
-
-    /// The type of the local at `slot` given its steps: `ty` where it has
-    /// none; else the first try holding `range` into which every step fits,
-    /// and where none fits only because each gives a wider integer, the
-    /// local is marked for D-ANNOTATION-NEEDED.
-    fn with_steps(
-        &mut self,
-        slot: Slot,
-        ty: Scalar,
-        range: (i64, i64),
-        w: Option<&Writes<'_, 'a>>,
-        inconsistent: &mut HashSet<Slot>,
-    ) -> Scalar {
-        let steps = w.map_or(&[][..], |w| w.steps.as_slice());
-        if steps.is_empty() {
-            return ty;
-        }
-        let tries: Vec<Scalar> = if ty.integer() {
-            STEP_TRIES
-                .into_iter()
-                .filter(|t| t.lo() <= range.0 && range.1 <= t.hi())
-                .collect()
-        } else {
-            vec![ty]
-        };
-        let mut only_wider = true;
-        for t in &tries {
-            let mut fits = true;
-            for s in steps {
-                match self.step_fit(slot, s, *t) {
-                    Fit::Fits => {}
-                    Fit::Wider => fits = false,
-                    Fit::Fails => {
-                        fits = false;
-                        only_wider = false;
-                    }
-                }
-                if !fits {
-                    break;
-                }
-            }
-            if fits {
-                return *t;
-            }
-        }
-        if only_wider && ty.integer() {
-            inconsistent.insert(slot);
-        }
-        ty
-    }
-
-    /// Whether step `s` gives back `t` with the local at `slot` read as `t`.
-    fn step_fit(&mut self, slot: Slot, s: &Expr<'a>, t: Scalar) -> Fit {
-        let saved = self.frame.locals.insert(slot, Type::Scalar(t));
-        let quiet = std::mem::replace(&mut self.quiet, true);
-        let v = self.synth(s);
-        self.quiet = quiet;
-        match saved {
-            Some(ty) => self.frame.locals.insert(slot, ty),
-            None => self.frame.locals.remove(&slot),
-        };
         match v {
-            Val::Typed(e) if e.ty == Type::Scalar(t) => Fit::Fits,
-            Val::Typed(e) => match e.ty {
-                Type::Scalar(g) if g.integer() && t.integer() => Fit::Wider,
-                _ => Fit::Fails,
-            },
-            _ => Fit::Fails,
+            Val::Lit { lit, .. } => vec![lit],
+            Val::Set(s) => s.values.clone(),
+            Val::Pending(p) => PendingIf::literals_of(&p.then, &p.otherwise),
+            _ => Vec::new(),
         }
     }
-}
 
-/// Whether `value` is a step of the local at `slot`: made of that local and
-/// literals alone, joined by operators, reading the local.
-pub(super) fn step_of(e: &Elab<'_, '_>, value: &Expr<'_>, slot: Slot) -> bool {
-    let mut reads = false;
-    let mut stack = vec![value];
-    while let Some(x) = stack.pop() {
-        match &x.kind {
-            ExprKind::Lit(..) | ExprKind::Folded(_) => {}
-            ExprKind::Unary(_, a) => stack.push(a),
-            ExprKind::Binary(_, a, b) => {
-                stack.push(a);
-                stack.push(b);
-            }
-            ExprKind::Name(_) if e.names.by_origin.get(&x.origin) == Some(&Res::Local(slot)) => {
-                reads = true;
-            }
-            _ => return false,
+    /// The literal-only local `place` writes, where `value` is literals
+    /// alone or a step of it (the local and literals, `k = k + 300`, which
+    /// a compound assignment of literals is).
+    pub(super) fn literal_write(&self, place: &Place<'a>, value: &Expr<'a>) -> Option<Slot> {
+        if !place.segs.is_empty() || !matches!(place.base, PlaceBase::Name(_)) {
+            return None;
         }
+        let Some(Res::Local(slot)) = self.names.by_origin.get(&place.origin) else {
+            return None;
+        };
+        let literal = super::stmt_leaves::literal_only(value) || self.step_of(value, *slot);
+        (literal && self.frame.literal.decls.contains_key(slot)).then_some(*slot)
     }
-    reads
-}
 
-/// The literal values a waiting value holds.
-fn lits_of(v: &Val) -> Vec<Lit> {
-    match v {
-        Val::Lit { lit, .. } => vec![*lit],
-        Val::Set(s) => s.values.clone(),
-        Val::Pending(p) => PendingIf::literals_of(&p.then, &p.otherwise),
-        _ => Vec::new(),
+    /// Whether `value` is a step of the local at `slot`: that local and
+    /// literals alone, joined by operators, reading the local.
+    fn step_of(&self, value: &Expr<'_>, slot: Slot) -> bool {
+        let mut reads = false;
+        let mut stack = vec![value];
+        while let Some(x) = stack.pop() {
+            match &x.kind {
+                ExprKind::Lit(..) | ExprKind::Folded(_) => {}
+                ExprKind::Unary(_, a) => stack.push(a),
+                ExprKind::Binary(_, a, b) => {
+                    stack.push(a);
+                    stack.push(b);
+                }
+                ExprKind::Name(_)
+                    if self.names.by_origin.get(&x.origin) == Some(&Res::Local(slot)) =>
+                {
+                    reads = true;
+                }
+                _ => return false,
+            }
+        }
+        reads
+    }
+
+    /// Marks the write to `slot` as being checked, returning the mark it
+    /// replaces, which [`Self::end_literal_write`] puts back.
+    pub(super) fn begin_literal_write(&mut self, slot: Option<Slot>) -> Option<Slot> {
+        std::mem::replace(&mut self.frame.literal.writing, slot)
+    }
+
+    pub(super) fn end_literal_write(&mut self, before: Option<Slot>) {
+        self.frame.literal.writing = before;
+    }
+
+    /// D-LITERAL-RANGE `d`, at a literal of value `raw` (an integer, or
+    /// 256ths where `s` is fixed point) that `s` does not hold: where it
+    /// is written to a literal-only local of type `s`, the remedy writes
+    /// the declaration's type, and the fix inserts it.
+    pub(super) fn declared_type_remedy(&self, d: Diagnostic, raw: i64, s: Scalar) -> Diagnostic {
+        let Some(decl) = self
+            .frame
+            .literal
+            .writing
+            .and_then(|slot| self.frame.literal.decls.get(&slot))
+        else {
+            return d;
+        };
+        let range = (decl.range.0.min(raw), decl.range.1.max(raw));
+        let Some(t) = scalar_holding(decl.ty, range).filter(|t| decl.ty == s && *t != s) else {
+            return d;
+        };
+        let at = decl.name_at;
+        let line = self.span(at.file.0, at.span).line;
+        let remedy = format!(
+            "write the type at :{line}: {} {}: {} = {} (ldh fix writes it), or use a smaller value",
+            decl.keyword,
+            decl.name,
+            t.name(),
+            self.text(decl.init)
+        );
+        let end = Span {
+            start: at.span.end,
+            end: at.span.end,
+        };
+        let insert = format!(": {}", t.name());
+        let d = d.with_remedy(remedy);
+        match d.clone().with_fix(self.span(at.file.0, end), "", insert) {
+            Ok(fixed) => fixed,
+            Err(_) => d,
+        }
     }
 }
 
@@ -395,7 +217,7 @@ fn raw_of(l: Lit, ty: Scalar) -> Option<i64> {
 
 /// The smallest type of `like`'s kind holding `range`: an integer type,
 /// unsigned where nothing is negative, or `fx` then `px`.
-pub(super) fn scalar_holding(like: Scalar, (lo, hi): (i64, i64)) -> Option<Scalar> {
+fn scalar_holding(like: Scalar, (lo, hi): (i64, i64)) -> Option<Scalar> {
     let widths: &[Scalar] = if !like.integer() {
         &[Scalar::Fx, Scalar::Px]
     } else if lo >= 0 {

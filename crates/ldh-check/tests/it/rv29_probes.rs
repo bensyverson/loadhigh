@@ -490,21 +490,6 @@ fn a_statement_after_kill_self_in_a_proc_is_unreachable() {
 
 // ---- sound: the annotation example --------------------------------------------
 
-/// After three widenings, and after an `&` widening, the example names the
-/// type every write needs and checks once written.
-#[test]
-fn the_annotation_example_after_several_widenings_checks_once_written() {
-    for src in [
-        "proc p(w: u16, s: i8, t: i16) {\n  var c = 0\n  let n: i32 = c\n  c = s\n  c = w\n  c = t\n}\n",
-        "proc twice(inout x: i32) {\n  x = 300\n}\nproc q(w: u16) {\n  var c = 0\n  let n: i32 = c\n  twice(&c)\n}\n",
-        "proc twice(inout x: i32) {\n  x = 300\n}\nproc r(w: u16) {\n  var c = 0\n  let n: i32 = c\n  c = w\n  twice(&c)\n}\n",
-    ] {
-        let remedy = one_remedy(src);
-        let example = remedy.strip_prefix("write the type: ").unwrap_or(&remedy);
-        clean(&src.replace("var c = 0", example));
-    }
-}
-
 // ---- pre-release: costs ---------------------------------------------------------
 
 #[test]

@@ -20,15 +20,8 @@ fn all(src: &str) -> Vec<String> {
     show(&checked(src))
 }
 
-/// No diagnostic but W-WIDENED-LOCAL, the warning a promotion these tests
-/// pin draws since leaf `RZoSi3` (rulings ▸ Forty-ninth round 1;
-/// round49_widening.rs tests it).
 fn clean(src: &str) {
-    let got: Vec<String> = all(src)
-        .into_iter()
-        .filter(|d| !d.starts_with("W-WIDENED-LOCAL"))
-        .collect();
-    assert_eq!(got, Vec::<String>::new(), "{src}");
+    assert_eq!(all(src), Vec::<String>::new(), "{src}");
 }
 
 const DECLS: &str = "var n: u8 = 0
@@ -55,70 +48,6 @@ fn found(src: &str) -> Vec<String> {
 }
 
 // ---- F1: a typed assignment joins the literals' range ---------------------------
-
-#[test]
-fn a_zero_local_given_an_i8_is_an_i8() {
-    let src = in_proc("  var d = 0\n  d = s\n  let b: bool = d\n");
-    assert_eq!(found(&src), ["i8 (d) :9"]);
-}
-
-#[test]
-fn pin_a_zero_local_given_a_u16_is_a_u16() {
-    let src = in_proc("  var d = 0\n  d = w\n  let b: bool = d\n");
-    assert_eq!(found(&src), ["u16 (d) :9"]);
-}
-
-/// `200` does not fit an `i8`, so `200` and an `i8` need an `i16`.
-#[test]
-fn pin_a_local_of_200_given_an_i8_is_an_i16() {
-    let src = in_proc("  var d = 200\n  d = s\n  let b: bool = d\n");
-    assert_eq!(found(&src), ["i16 (d) :9"]);
-}
-
-/// A later literal write counts as the local's literal from the start.
-#[test]
-fn pin_a_later_literal_beyond_i8_joins_the_i8_too() {
-    let src = in_proc("  var d = 0\n  d = s\n  let b: bool = d\n  d = 200\n");
-    assert_eq!(found(&src), ["i16 (d) :9"]);
-}
-
-/// A second typed assignment joins every value given before it: `0`, the
-/// `i8` and then the `u8` need an `i16`. A literal-only local has one type
-/// at every use (part 12 ▸ Inference that stays), so a use before `d = n`
-/// widens it is D-ANNOTATION-NEEDED at the declaration, and the elaborator
-/// reads `d` as that one fault after it (rulings ▸ Fifty-eighth round: one
-/// fault, one error); today's checker types each use as it goes until the
-/// cut-over.
-#[test]
-fn a_second_typed_assignment_joins_the_first() {
-    let src = in_proc("  var d = 0\n  d = s\n  let b: bool = d\n  d = n\n  let c: bool = d\n");
-    assert_eq!(found(&src), Vec::<String>::new());
-    assert!(
-        all(&src)
-            .iter()
-            .any(|d| d.starts_with("D-ANNOTATION-NEEDED: the type of d")),
-        "{:?}",
-        all(&src)
-    );
-}
-
-/// The same type twice changes nothing.
-#[test]
-fn the_same_typed_value_twice_keeps_the_type() {
-    let src = in_proc("  var d = 0\n  d = s\n  d = s\n  let b: bool = d\n");
-    assert_eq!(found(&src), ["i8 (d) :10"]);
-}
-
-/// A clean program: an `i8` kept in a zero local goes back to an `i8`
-/// and, cast to `fx`, multiplies with `fx` (the hard line, rulings ▸
-/// Fifty-second round 1: an integer beside fixed point needs the written
-/// cast).
-#[test]
-fn an_i8_kept_in_a_zero_local_checks_clean() {
-    clean(&in_proc(
-        "  var d = 0\n  d = s\n  s = d\n  f = (d as fx) * 0.5\n  var e = -1\n  e = s\n  s = e\n",
-    ));
-}
 
 // ---- F2: a no-result call inside an expression is D-NO-RESULT alone -------------
 //
@@ -440,14 +369,6 @@ fn question_230_a_negating_step_keeps_a_u8() {
     assert_eq!(found(&src), ["u8 (k) :9"]);
 }
 
-/// A literal written later counts too: 300 rules out `u8`, and the step
-/// keeps a `u16` (the hard line, Fifty-second round 1; it was an `i16`).
-#[test]
-fn question_230_a_later_literal_and_a_step_down_make_a_u16() {
-    let src = in_proc("  var k = 100\n  k = k - 1\n  k = 300\n  let b: bool = k\n");
-    assert_eq!(found(&src), ["u16 (k) :10"]);
-}
-
 /// Only a `u32` holds 4000000000, and `k - 1` on a `u32` is a `u32` under
 /// the hard line (Fifty-second round 1), so the type is consistent and
 /// nothing is reported (this was D-ANNOTATION-NEEDED while the step was an
@@ -499,18 +420,6 @@ fn a_stepped_local_in_a_handler_is_typed_and_its_shadowing_told_once() {
     assert_eq!(ds.len(), 2, "{ds:#?}");
     assert!(ds[0].starts_with("D-SHADOWS-FIELD"), "{ds:#?}");
     assert!(ds[1].contains("found u8 (k)"), "{ds:#?}");
-}
-
-/// Two locals of one name in sibling blocks: one's step does not type the
-/// other (the scan's identity rule). Since the hard line (Fifty-second
-/// round 1) a step down keeps a `u8` too, so the second sibling is told
-/// apart by a literal only it writes: 300 makes it a `u16`.
-#[test]
-fn sibling_counters_are_apart() {
-    let src = format!(
-        "{DECLS}task q() {{\n  race {{\n    var x = 0\n    x = x + 1\n    let b: bool = x\n  }} with {{\n    var x = 0\n    x = x - 1\n    x = 300\n    let c: bool = x\n  }}\n}}\n"
-    );
-    assert_eq!(found(&src), ["u8 (x) :10", "u16 (x) :15"]);
 }
 
 /// A clean program: counters stepped by themselves, used as counters.

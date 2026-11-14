@@ -68,7 +68,6 @@ mod infer_event_writes;
 mod infer_events;
 mod infer_events_untyped;
 mod infer_locals;
-mod infer_writes;
 mod legend_args;
 mod let_clause;
 mod literal;
@@ -116,7 +115,6 @@ mod std_names;
 mod stmt_forms;
 mod stmt_leaves;
 mod stmts;
-pub(crate) mod survey_locals;
 mod tables;
 mod temp_want;
 #[cfg(test)]

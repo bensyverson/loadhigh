@@ -21,7 +21,7 @@ use super::super::tree::ExprKind;
 use super::Names;
 use super::infer_event_flow::Flows;
 use super::infer_event_types::Rank;
-use super::walk::{Seen, walk};
+use super::walk::walk;
 
 /// An `emit` in a handler that binds an event: per value, whether it reads
 /// one of the handler's binders.
@@ -100,8 +100,7 @@ impl Relays {
     /// Notes the `emit`s of block `b`, in a handler binding `bound` (its
     /// event and its locals' readings) or in another body.
     fn body(&mut self, file: u32, b: &Block<'_>, bound: Option<(String, Flows<'_>)>) {
-        walk(b, false, |s| {
-            let Seen::Stmt(s) = s else { return };
+        walk(b, |s| {
             let StmtKind::Emit {
                 event: Some(e),
                 args,

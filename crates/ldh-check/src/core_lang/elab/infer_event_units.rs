@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use super::super::stmt::{Block, Handler, ItemBody, StmtKind};
 use super::infer_event_types::Rank;
-use super::walk::{Seen, walk};
+use super::walk::walk;
 
 /// A body holding an `emit`: item `item` of file `file`, and its handler
 /// `handler`, or its script or callable body when None.
@@ -79,10 +79,8 @@ pub(super) fn units(core: &super::super::stmt::Program<'_>, named: &mut Vec<Stri
 /// name, one entry per `emit`.
 fn first_emit(b: &Block<'_>, named: &mut Vec<String>) -> Option<u32> {
     let mut first = None;
-    walk(b, false, |s| {
-        if let Seen::Stmt(s) = s
-            && let StmtKind::Emit { event: Some(e), .. } = &s.kind
-        {
+    walk(b, |s| {
+        if let StmtKind::Emit { event: Some(e), .. } = &s.kind {
             named.push(e.text.to_owned());
             first = Some(first.map_or(s.origin.span.start, |f: u32| f.min(s.origin.span.start)));
         }

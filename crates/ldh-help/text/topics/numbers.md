@@ -44,9 +44,8 @@ width (hp << 8 on a u8): a shift never masks its count.
 
 Traps: hp -= 2 can step over zero, which stops ldh run; test first or use
 -|=. max(0, hp - d) clamps nothing: hp - d is a u8. 0.1 is not exact in
-256ths and warns: ldh fix writes the exact value. var k = 0 is a u8, so
-k -= 1 stops. var c = 0 then c = w, a u16, makes c a u16, and warns: ldh
-fix writes var c: u16 = 0.
+256ths and warns: ldh fix writes the exact value. var k = 0 is a u8 for
+good: k -= 1 stops, and k = 300 is refused; ldh fix writes var k: u16 = 0.
 
 ```ldh
 game Numbers { target: dmg, edition: 1 }
@@ -73,5 +72,5 @@ scene Play {
 start Play
 ```
 
-Codes: D-NARROWING, D-MIXED-TYPES, D-NEGATE-UNSIGNED, D-LITERAL-RANGE, D-DIVIDE-BY-ZERO, D-TYPE-MISMATCH, D-RNG-SEED-ZERO, W-INEXACT-LITERAL, W-WIDENED-LOCAL, W-SHIFT-SIGNED-DIVIDE, L-COUNTER-WRAP
+Codes: D-NARROWING, D-MIXED-TYPES, D-NEGATE-UNSIGNED, D-LITERAL-RANGE, D-DIVIDE-BY-ZERO, D-TYPE-MISMATCH, D-RNG-SEED-ZERO, W-INEXACT-LITERAL, W-SHIFT-SIGNED-DIVIDE, L-COUNTER-WRAP
 See also: types, traps

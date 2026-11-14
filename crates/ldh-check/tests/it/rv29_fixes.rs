@@ -87,7 +87,8 @@ fn an_emit_no_handler_of_which_kills_is_no_way_out() {
 // ---- F9: no promotion across kinds -------------------------------------------
 
 /// A write of another kind leaves a literal-only local its literals' type,
-/// read as that type after it; a typed number of its kind still promotes.
+/// read as that type after it, and a typed number of its kind is held to it
+/// (rulings ▸ Eighty-first round 2: it promoted the local before).
 #[test]
 fn a_literal_only_local_keeps_its_type_after_a_write_of_another_kind() {
     assert_eq!(
@@ -96,7 +97,7 @@ fn a_literal_only_local_keeps_its_type_after_a_write_of_another_kind() {
     );
     assert_eq!(
         codes("proc s(w: u16) {\n  var c = 0\n  c = true\n  c = w\n  let k: u16 = c\n}\n"),
-        ["W-WIDENED-LOCAL :2", "D-TYPE-MISMATCH :3"]
+        ["D-TYPE-MISMATCH :3", "D-NARROWING :4"]
     );
 }
 
