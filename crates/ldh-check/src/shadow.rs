@@ -44,8 +44,10 @@ pub(crate) fn elaborator_only(code: Code) -> bool {
     matches!(code, Code::InoutUnmarked)
 }
 
-/// Whether shadow mode takes `code` from the elaborator.
-pub(crate) fn from_elaborator(code: Code) -> bool {
+/// Whether shadow mode takes `code` from the elaborator. Public through
+/// `core_lang::debug` for ldh-fuzz, which compares the two checkers on
+/// these codes in the default build.
+pub fn from_elaborator(code: Code) -> bool {
     judge_owned(code) || elaborator_only(code)
 }
 

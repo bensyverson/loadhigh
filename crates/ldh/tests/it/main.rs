@@ -1,6 +1,7 @@
 mod cli;
 mod cli_flags;
 mod fixtures;
+mod fuzz;
 mod review_probes;
 mod unit_args;
 mod unit_check;

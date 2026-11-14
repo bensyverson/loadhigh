@@ -41,6 +41,8 @@ serde_json.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+# The fuzzer's tests live in tests/it/fuzz/ (ldh-fuzz has no harness).
+ldh-fuzz.workspace = true
 
 [lints]
 workspace = true

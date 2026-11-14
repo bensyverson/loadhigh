@@ -69,6 +69,7 @@ pub mod debug {
     pub use super::elab::debug::{Probe, ProbeWant, probe, probe_in, probe_twice};
     pub use super::elab::debug_body::probe_body;
     pub use super::elab::debug_program::{ProgramProbe, elaborated};
+    pub use crate::shadow::from_elaborator;
 
     /// The Core of `files`, printed (core/print.rs has the format), and the
     /// desugarer's diagnostics.

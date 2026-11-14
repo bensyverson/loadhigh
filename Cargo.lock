@@ -40,6 +40,7 @@ dependencies = [
  "ldh-diag",
  "ldh-fix",
  "ldh-fmt",
+ "ldh-fuzz",
  "ldh-gb",
  "ldh-help",
  "ldh-interp",
@@ -94,6 +95,18 @@ name = "ldh-fmt"
 version = "0.1.0"
 dependencies = [
  "ldh-syntax",
+]
+
+[[package]]
+name = "ldh-fuzz"
+version = "0.1.0"
+dependencies = [
+ "ldh-check",
+ "ldh-diag",
+ "ldh-interp",
+ "ldh-ir",
+ "ldh-syntax",
+ "ldh-tables",
 ]
 
 [[package]]

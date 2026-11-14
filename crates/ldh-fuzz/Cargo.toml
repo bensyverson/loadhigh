@@ -1,0 +1,26 @@
+[package]
+name = "ldh-fuzz"
+description = "Test tooling: a seeded program mutator, a minimizer, and the properties checker and interpreter must keep"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# No doc examples: skipping rustdoc's scan saves about 2.7 s a crate on
+# every suite run (doc tests are off workspace-wide; test in tests/it/).
+# `test = false`: its tests live in crates/ldh/tests/it/fuzz/, so there is
+# no harness of its own to link and have XProtect scan.
+[lib]
+doctest = false
+test = false
+
+[dependencies]
+ldh-syntax.workspace = true
+ldh-check.workspace = true
+ldh-diag.workspace = true
+ldh-interp.workspace = true
+ldh-ir.workspace = true
+ldh-tables.workspace = true
+
+[lints]
+workspace = true
