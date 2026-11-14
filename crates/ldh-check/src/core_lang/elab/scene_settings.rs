@@ -9,6 +9,7 @@ use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{RasterDecl, SpritesDecl, VoicesDecl};
 
 use super::super::stmt::Setting;
+use super::super::tree::Ident;
 use super::{Elab, Reported, Site, Want};
 
 impl<'a> Elab<'a, '_> {
@@ -66,11 +67,17 @@ impl<'a> Elab<'a, '_> {
                 }
             }
             NodeKind::MessagesDecl => {
-                let font = match words.iter().position(|w| *w == "font") {
-                    Some(i) => match words.get(i + 1).and_then(|f| self.decls.asset(f)) {
-                        Some((a, AssetKind::Font)) => Some(a),
-                        _ => return Err(missing(self, "font")),
+                let font_word = n
+                    .words()
+                    .skip_while(|w| w.text != "font")
+                    .nth(1)
+                    .map(Ident::of);
+                let font = match font_word {
+                    Some(w) => match self.font_named(w, s.origin.file)? {
+                        Some(a) => Some(a),
+                        None => return Err(missing(self, "font")),
                     },
+                    None if words.contains(&"font") => return Err(missing(self, "font")),
                     None => None,
                 };
                 match ints.as_slice() {

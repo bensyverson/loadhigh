@@ -110,9 +110,14 @@ impl<'a> Elab<'a, '_> {
             Some("fixed") => Some(Layer::Fixed),
             _ => None,
         };
-        let font = match after("font") {
-            Some(f) => match self.decls.asset(f) {
-                Some((a, _)) => Some(a),
+        let font_word = node
+            .words()
+            .skip_while(|w| w.text != "font")
+            .nth(1)
+            .map(Ident::of);
+        let font = match font_word {
+            Some(w) => match self.font_named(w, ldh_ir::ast::FileId(self.frame.file))? {
+                Some(a) => Some(a),
                 None => {
                     return Err(self.elsewhere(self.form_origin(node), "a font that is no font"));
                 }
@@ -127,6 +132,25 @@ impl<'a> Elab<'a, '_> {
             layer,
             font,
             speed: speed?,
+        })
+    }
+
+    /// The font `word` names in file `file` (05 ▸ Text and font), or None
+    /// when it names something else; D-UNKNOWN-NAME at it when it names
+    /// nothing (rulings ▸ Sixty-fourth round 2).
+    pub(super) fn font_named(
+        &mut self,
+        word: Ident<'_>,
+        file: ldh_ir::ast::FileId,
+    ) -> Result<Option<ldh_ir::ast::AssetId>, Reported> {
+        if self.decls.syms.def(word.text).is_none() {
+            let at = ldh_ir::ast::Origin::hidden(file, word.span, ldh_ir::ast::Hidden::Implied);
+            let d = self.catalog_also(ldh_diag::Code::UnknownName, at, &[("name", word.text)]);
+            return Err(self.report(d));
+        }
+        Ok(match self.decls.asset(word.text) {
+            Some((a, ldh_ir::ast::AssetKind::Font)) => Some(a),
+            _ => None,
         })
     }
 

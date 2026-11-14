@@ -37,6 +37,10 @@ class Untyped(unittest.TestCase):
         self.assertEqual(u.classify(reasons["b.ldh"])[0], "blocked")
         self.assertEqual(u.classify(reasons["e.ldh"]), ("?", ""))
 
+    def test_the_undefined_oam_observer_is_todays_to_refuse(self):
+        rows = [("defect", "[oam.drawn_within(it, 2)] not yet elaborated: a method call")]
+        self.assertEqual(u.classify(rows)[0], "today")
+
 
 if __name__ == "__main__":
     unittest.main()

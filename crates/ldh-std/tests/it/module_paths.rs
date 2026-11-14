@@ -15,6 +15,7 @@ fn a_use_path_finds_its_module_and_no_other() {
     assert_eq!(Module::from_path("std.bands"), Some(Module::Bands));
     assert_eq!(Module::from_path("std.hw.gb.reg"), Some(Module::Reg));
     assert_eq!(Module::Reg.name(), "reg");
+    assert_eq!(Module::from_path("std.shmup"), Some(Module::Shmup));
     assert_eq!(Module::from_path("std.topdown"), None);
     assert_eq!(Module::from_path("platformer"), None);
     assert_eq!(Module::from_path("grid"), None);
@@ -77,6 +78,30 @@ fn the_racer_source_declares_its_tables_records_and_steps() {
     // std.bands' entries are a module of their own (05-kernel-racer ▸ The
     // kernel, after the racer's blocks), not racer's.
     assert!(!src.contains("fn wave_at("));
+}
+
+#[test]
+fn the_shmup_source_declares_its_protocol_records_and_patterns() {
+    let src = Module::Shmup.source();
+    assert!(src.starts_with("// std.shmup."));
+    for item in [
+        "protocol Projectile { vel: vel2 }",
+        "record Gun {",
+        "record ShieldSpec {",
+        "record Shield {",
+        "record Rank {",
+        "proc advance(into: pool Projectile)",
+        "fn offscreen(",
+        "proc aimed(",
+        "proc fan(",
+        "task stream(into: pool Actor,",
+        "proc auto(",
+        "fn nearest(of: pool Actor,",
+        "proc absorb(",
+        "fn heading(",
+    ] {
+        assert!(src.contains(item), "no `{item}`");
+    }
 }
 
 #[test]

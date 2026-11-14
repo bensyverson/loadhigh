@@ -155,3 +155,25 @@ fn a_spawn_of_actor_through_a_parameter_fills_pools_of_two_kinds() {
     assert_eq!(fields(&r[1], "Rock", "pos.y"), [8 * 256; 3]);
     assert_eq!(fields(&r[1], "Rock", "hp"), [1; 3]);
 }
+
+#[test]
+#[ignore = "red: ldh-interp reads no `camera` yet, which std.shmup's offscreen reads"]
+fn std_shmups_advance_moves_and_culls_the_pool_passed() {
+    // std.shmup, embedded (leaf 1Kvtb8): `advance` moves each member of
+    // the caller's pool by its `vel` and kills one wholly off the screen
+    // (05-kernel-shmup ▸ The kernel). Its patterns (`aimed`, `fan`) call
+    // `aim` and `rotated`, built-ins this interpreter does not run yet, so
+    // the scene spawns the shots itself.
+    let r = ran(
+        "use std.shmup { Projectile }\nactor Shot: Projectile 8x8 {\n  vel: vel2 = (0, 0)\n}\npool shots: Shot[4]\nscene S {\n  spawn Shot(pos: (10, 20), vel: (2, 0)) in shots\n  spawn Shot(pos: (150, 20), vel: (8, 0)) in shots\n  every frame { shmup.advance(shots) }\n  loop { yield }\n}\nstart S\n",
+        4,
+    );
+    assert_eq!(r[0].pools["shots"], 2);
+    assert_eq!(fields(&r[0], "Shot", "vel.x"), [2 * 256, 8 * 256]);
+    // The second shot passes x = 160 (SCREEN_W) on its second move and is
+    // culled; the first moves 2 px a tick.
+    assert_eq!(r[3].pools["shots"], 1);
+    let first = fields(&r[3], "Shot", "pos.x")[0];
+    assert!(first > 10 * 256, "not moved: {first}");
+    assert_eq!(fields(&r[2], "Shot", "pos.x")[0] + 2 * 256, first);
+}

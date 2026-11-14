@@ -129,7 +129,7 @@ So when everything fits the table, ticks alternate forward and reversed, and the
 
 ## The kernel
 
-Records configure, procs step, tasks run over ticks; nothing here is syntax, and the kernel owns no state (05 ▸ Kernels).
+Records configure, procs step, tasks run over ticks; nothing here is syntax, and the kernel owns no state (05 ▸ Kernels). ldh-std embeds these blocks as `std/shmup.ldh`, byte for byte (`crates/ldh-std/tests/it/design_blocks.rs`), so a game reaches them with `use std.shmup` (**Revision 3 (2026-11-13, leaf `1Kvtb8`):** new; the module was listed unembedded until a spawn through a pool parameter's protocol typed, leaf `ggrXPO`).
 
 ```ldh
 // std.shmup. Angles are u8, 256 to a turn: 0 points right, 64 down. Speeds are fx.

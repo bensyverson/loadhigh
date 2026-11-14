@@ -52,13 +52,17 @@ fn corpus() -> Vec<(String, String)> {
 /// yielding one must leave it.
 const KNOWN: &[(&str, &str)] = &[
     // Members of std modules ldh-std does not embed (std.blocks,
-    // std.topdown, std.shmup), which have no declarations to merge (03 ▸
-    // How `use std.m` resolves). raster.ldh left with std.bands (rulings ▸
+    // std.topdown), which have no declarations to merge (03 ▸ How `use
+    // std.m` resolves). raster.ldh left with std.bands (rulings ▸
     // Sixty-seventh round 4 (2)).
     ("blocks.ldh", "a written type ldh-ir cannot say: Playfield"),
     ("round3-blocks.ldh", "a std module's member"),
     ("topdown.ldh", "a std module's member"),
-    ("shmup.ldh", "a std module's member"),
+    // shmup.ldh's std.shmup members type since the module was embedded
+    // (leaf 1Kvtb8); what stays is its test H6's `oam.drawn_within`, spike
+    // s4's gap G42, which rulings ▸ Sixty-second round 6 leaves undefined
+    // until designed and today's checker accepts as Unknown.
+    ("shmup.ldh", "[oam.drawn_within(it, 2)] not yet elaborated"),
     // std.grid, embedded (leaf 1Kvtb8), is built through (an awaited
     // `grid.slide`, `any(Pushable, …)`, `Level.map`: leaves Gq9lnJ and
     // NZfZoP, and sokoban types); rpg.ldh types since its `any` over an
@@ -68,12 +72,9 @@ const KNOWN: &[(&str, &str)] = &[
     // round3-battle.ldh (`any` over an array), 05-kernel-racer.L412.ldh
     // (`sin`'s second argument, rewritten) and 05-kernel-sequencer.L115.ldh
     // (the save slot) left with rulings ▸ Sixty-seventh round 4.
-    // A font no declaration names, which today's checker accepts
-    // (rulings ▸ Sixty-fourth round 2: refused).
-    (
-        "Fonts.text_and_the_message_box_name_their_font.ldh",
-        "a font that is no font",
-    ),
+    // Fonts.text_and_the_message_box_name_their_font.ldh's font that no
+    // declaration names left for KNOWN_DIAGNOSTICS when the elaborator
+    // refused it as an unknown name (rulings ▸ Sixty-fourth round 2).
 ];
 
 /// More defects, each a program's, beside [`KNOWN`]'s (review rv47): the
@@ -87,10 +88,6 @@ const ALSO_KNOWN: &[(&str, &str)] = &[
     // Parse.protocol_field_marked_let_is_read_only.ldh (a protocol field
     // of a type no declaration gives) left when both checkers resolved
     // those types: each is D-UNKNOWN-NAME (review rv63 F10).
-    (
-        "Fonts.text_and_the_message_box_name_their_font.ldh",
-        "a setting with no font",
-    ),
     // A scene's `map` naming no map, now an expression its name resolves
     // in (leaf Gq9lnJ).
     ("Parse.scene_declares_its_map.ldh", "well is not declared"),
@@ -145,6 +142,21 @@ const KNOWN_DIAGNOSTICS: &[(&str, &str)] = &[
         "TwentyEighthRound.a_dot_touching_a_reserved_word_starts_a_member.3.ldh",
         "D-TYPE-MISMATCH [e is.x] expected a union in an is test, found E (e)",
     ),
+    // A font no declaration names, in a scene's `messages` and two `text`
+    // statements: refused as an unknown name (rulings ▸ Sixty-fourth round
+    // 2); today's checker accepts it.
+    (
+        "Fonts.text_and_the_message_box_name_their_font.ldh",
+        "D-UNKNOWN-NAME [talk] talk is not declared",
+    ),
+    (
+        "Fonts.text_and_the_message_box_name_their_font.ldh",
+        "D-UNKNOWN-NAME [talk] talk is not declared",
+    ),
+    (
+        "Fonts.text_and_the_message_box_name_their_font.ldh",
+        "D-UNKNOWN-NAME [talk] talk is not declared",
+    ),
     // `pool foes.Foe` with no `foes`: refused as a written `foes.Index` is
     // (symbols.rs ▸ resolve_type: the head must exist); today's checker
     // types every pool parameter Unknown and accepts it.
@@ -162,11 +174,12 @@ const KNOWN_DIAGNOSTICS: &[(&str, &str)] = &[
 /// binders reading Unknown, so each later read of such a local is no
 /// second defect (`no type for t`) beside the one its value gave (with
 /// that poisoning switched off the counts were these again). shmup.ldh's
-/// went from 16 to 3 when a pool's `count` was built (review rv61 S1),
+/// went from 16 to 3 when a pool's `count` was built (review rv61 S1), and
+/// to 2 (its two `oam.drawn_within`) when std.shmup was embedded,
 /// blocks.ldh and round3-blocks.ldh one each when a stream's `rand` was
 /// (leaf hNndjM).
 const REASON_COUNTS: &[(&str, usize)] = &[
-    ("shmup.ldh", 3),
+    ("shmup.ldh", 2),
     ("blocks.ldh", 26),
     ("round3-blocks.ldh", 24),
     ("topdown.ldh", 7),

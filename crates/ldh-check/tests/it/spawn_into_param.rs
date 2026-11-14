@@ -142,31 +142,14 @@ fn a_spawn_through_a_protocol_names_its_fields_by_the_protocol() {
     );
 }
 
-/// The blocks of 05-kernel-shmup.md ▸ The kernel: std.shmup's bodies.
-fn shmup_kernel() -> String {
-    let part = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../project/design/05-kernel-shmup.md"
-    ))
-    .expect("the shmup kernel's design part");
-    let kernel = part
-        .split_once("## The kernel")
-        .map(|(_, rest)| rest)
-        .expect("a section named The kernel");
-    let mut out = String::new();
-    for block in kernel.split("```ldh\n").skip(1) {
-        let (body, _) = block.split_once("```").expect("a closed block");
-        out.push_str(body);
-    }
-    out
-}
-
 #[test]
 fn std_shmups_bodies_give_a_typed_ast() {
     // Leaf y10gH7: "the elaborator's only defects there are the spawns into
-    // pool parameters"; now none.
-    let src = shmup_kernel();
-    let parses = [ldh_syntax::check("shmup.ldh", &src)];
+    // pool parameters"; now none. The bodies are 05-kernel-shmup.md ▸ The
+    // kernel's blocks, embedded byte for byte (ldh-std's design_blocks.rs),
+    // checked here alone as a program.
+    let src = ldh_std::Module::Shmup.source();
+    let parses = [ldh_syntax::check("shmup.ldh", src)];
     assert!(parses[0].errors().is_empty(), "{:?}", parses[0].errors());
     let p = ldh_check::core_lang::debug::elaborated(&parses);
     assert!(p.old_clean, "today's checker refuses it: {:?}", p.earlier);

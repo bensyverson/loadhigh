@@ -1,0 +1,179 @@
+// std.shmup. Angles are u8, 256 to a turn: 0 points right, 64 down. Speeds are fx.
+let SCREEN_W: i16 = 160                      // the dmg screen; the profile's when a second target exists
+let SCREEN_H: i16 = 144
+
+protocol Projectile { vel: vel2 }            // anything the kernel fires and moves
+
+record Gun {                                 // one level of one weapon: a fan of `count`, `gap` apart
+  pace: u8,                                  // ticks between volleys, 1 or more
+  count: u8 = 1, gap: u8 = 0,
+  speed: fx,
+}
+record ShieldSpec {
+  full: u8 = 120,                            // the most energy
+  drain: u8 = 2, cost: u8 = 40,              // per tick held up; per hit absorbed
+  regen: u8 = 1, rest: u8 = 30,              // per tick down; ticks before it starts to refill
+}
+record Shield { energy: u8 = 120, up: bool = false, resting: u8 = 0 }
+record Rank { xp: u16 = 0, level: u8 = 1, next: u16 = 10 }
+
+// ---- every tick -----------------------------------------------------------------
+
+proc advance(into: pool Projectile) {        // move every member; remove those off the screen
+  for b in into {
+    b.pos += b.vel
+    if offscreen(b) { kill b }
+  }
+}
+
+fn offscreen(a: Actor, margin: u8 = 16) -> bool {   // wholly off, for a sprite up to `margin` px a side
+  let x = (a.pos.x as i16) - (camera.x as i16)
+  let y = (a.pos.y as i16) - (camera.y as i16)
+  let m = margin as i16
+  return x <= -m || x >= SCREEN_W || y <= -m || y >= SCREEN_H
+}
+
+// ---- patterns: each spawns into the caller's pool ---------------------------------
+
+proc aimed(into: pool Projectile, from: v2, at: v2, speed: fx) {
+  spawn Projectile(pos: from, vel: aim(from, at, speed, 256)) in into
+}
+
+proc fan(into: pool Projectile, from: v2, toward: u8, count: u8, gap: u8, speed: fx) -> u8 {
+  var a = fan_first(toward, count, gap)      // `count` shots centered on `toward`
+  var n: u8 = 0
+  repeat count {
+    if let b = spawn Projectile(pos: from, vel: heading(a, speed)) in into { n += 1 }
+    a = turned(a, gap)
+  }
+  return n                                   // how many the pool took
+}
+
+proc burst(into: pool Projectile, from: v2, count: u8, phase: u8, speed: fx) -> u8 {
+  let gap = (256 / (count as u16)) as! u8    // `count` shots evenly round the circle
+  var a = phase
+  var n: u8 = 0
+  repeat count {
+    if let b = spawn Projectile(pos: from, vel: heading(a, speed)) in into { n += 1 }
+    a = turned(a, gap)
+  }
+  return n
+}
+
+task spiral(into: pool Projectile, from: v2, first: u8, count: u8, gap: u8, pace: u8, speed: fx) {
+  var a = first                              // one shot every `pace` ticks, turning `gap` each time
+  repeat count {
+    spawn Projectile(pos: from, vel: heading(a, speed)) in into
+    a = turned(a, gap)
+    wait pace
+  }
+}
+
+task stream(into: pool Actor, from: v2, step: v2, count: u8, pace: u8) {
+  var p = from                               // a wave: `count` actors, `step` apart, `pace` ticks apart
+  repeat count {
+    spawn Actor(pos: p) in into
+    p += step
+    wait pace
+  }
+}
+
+// ---- weapons ----------------------------------------------------------------------
+
+proc auto(inout cool: u8, g: Gun, into: pool Projectile, from: v2, toward: u8) -> bool {
+  if cool > 0 {                              // call it on every tick the trigger is held
+    cool -= 1
+    return false
+  }
+  cool = g.pace -| 1                         // a volley every `pace` ticks: 0, pace, 2·pace, …
+  let n = fan(into, from, toward, g.count, g.gap, g.speed)
+  return n > 0
+}
+
+proc home(b: Projectile, at: v2, turn: u8, speed: fx) {    // steer b toward `at`, `turn` at most per call
+  let cur = angle_of(b.vel)
+  let want = bearing(b.pos, at)
+  let off = ((want as i16) - (cur as i16)) as! i8          // the short way round, -128 to 127
+  let d = clamp(off as i16, -(turn as i16), turn as i16)
+  b.vel = heading(((cur as i16) + d) as! u8, speed)
+}
+
+fn nearest(of: pool Actor, to: v2) -> Actor? {             // by |dx| + |dy|; the first on a tie
+  var best: Actor? = none
+  var best_d: i16 = 32767
+  for a in of {
+    let d = abs((a.pos.x as i16) - (to.x as i16)) + abs((a.pos.y as i16) - (to.y as i16))
+    if d < best_d {
+      best_d = d
+      best = a
+    }
+  }
+  return best
+}
+
+proc orbit(orbs: pool Actor, center: v2, radius: u8, phase: u8) {   // place the members evenly on a circle
+  if orbs.count == 0 { return }
+  let gap = (256 / (orbs.count as u16)) as! u8
+  var a = phase
+  for o in orbs {
+    let u = heading(a, 1)
+    o.pos = (center.x + (u.x as px) * (radius as px), center.y + (u.y as px) * (radius as px))
+    a = turned(a, gap)
+  }
+}
+
+proc pulse(victims: pool Actor, center: v2, radius: u8) -> u8 {     // remove every member in the box; how many
+  let r = radius as i16
+  var n: u8 = 0
+  for v in victims {
+    let dx = abs((v.pos.x as i16) - (center.x as i16))
+    let dy = abs((v.pos.y as i16) - (center.y as i16))
+    if dx <= r && dy <= r {
+      kill v
+      n += 1
+    }
+  }
+  return n
+}
+
+// ---- the shield, and ranks ----------------------------------------------------------
+
+proc shield(inout s: Shield, k: ShieldSpec, want: bool) {   // every tick; `want` is the author's button
+  if want && s.energy > 0 {
+    s.up = true
+    s.energy -|= k.drain
+    s.resting = k.rest
+  } else {
+    s.up = false
+    if s.resting > 0 { s.resting -= 1 } else { s.energy = min(s.energy +| k.regen, k.full) }
+  }
+}
+
+proc absorb(inout s: Shield, k: ShieldSpec) -> bool {       // on a hit: true when the shield took it
+  if !s.up { return false }
+  s.energy -|= k.cost
+  s.resting = k.rest
+  if s.energy == 0 { s.up = false }
+  return true
+}
+
+proc gain(inout r: Rank, n: u16, step: u16) -> bool {       // true on the call that reaches a level
+  r.xp +|= n
+  if r.xp < r.next { return false }
+  r.level +|= 1
+  r.next +|= step
+  return true
+}
+
+// ---- angles ---------------------------------------------------------------------------
+
+fn heading(a: u8, speed: fx) -> vel2 { return rotated((speed, 0), a) }         // `speed` along angle a
+
+fn bearing(from: v2, to: v2) -> u8 { return angle_of(aim(from, to, 1, 256)) }  // the angle from one point to another
+
+fn turned(a: u8, by: u8) -> u8 { return ((a as u16) + (by as u16)) as! u8 }   // a + by, round the circle
+
+fn fan_first(toward: u8, count: u8, gap: u8) -> u8 {        // toward - gap·(count - 1)/2
+  let half = (((gap as u16) * ((count -| 1) as u16)) / 2) as! u8
+  return turned(toward, turned(~half, 1))
+}

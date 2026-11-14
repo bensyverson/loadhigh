@@ -6,7 +6,8 @@
 //! 05-kernel-racer.md ▸ The kernel before its `std.bands` paragraph,
 //! `std/bands.ldh` those after it, and `std/reg.ldh` the one under
 //! 05-runtime-kernels.md ▸ The services, hardware layer and `std` side by
-//! side, each joined by one blank line. Editing either
+//! side, and `std/shmup.ldh` those under 05-kernel-shmup.md ▸ The kernel,
+//! each joined by one blank line. Editing either
 //! side alone fails here, so the part and the embedded source cannot drift.
 //!
 //! The parts are read with `include_str!`, at compile time, so the test does
@@ -17,6 +18,7 @@ use ldh_std::Module;
 const SEQUENCER: &str = include_str!("../../../../project/design/05-kernel-sequencer.md");
 const KERNELS: &str = include_str!("../../../../project/design/05-runtime-kernels.md");
 const RACER: &str = include_str!("../../../../project/design/05-kernel-racer.md");
+const SHMUP: &str = include_str!("../../../../project/design/05-kernel-shmup.md");
 
 /// A Markdown heading's level, its count of leading `#`s; 0 for a line
 /// that is not a heading.
@@ -152,5 +154,13 @@ fn std_hw_gb_reg_is_05s_hardware_block() {
             KERNELS,
             &["## The services, hardware layer and `std` side by side"]
         )
+    );
+}
+
+#[test]
+fn std_shmup_is_the_kernels_blocks() {
+    assert_eq!(
+        Module::Shmup.source(),
+        blocks_under(SHMUP, &["## The kernel"])
     );
 }

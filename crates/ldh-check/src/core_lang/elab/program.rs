@@ -54,6 +54,7 @@ pub(crate) fn elaborate(files: &[Parse], symbols: &Symbols<'_>, today: Today<'_>
     elab.type_untyped_globals(&core);
     elab.infer_events();
     elab.second_manifests(&core);
+    elab.manifest_fonts();
     let (mut prog, mut gaps) =
         super::program_decls::skeleton(&decls, &core, &elab.events, &elab.untyped_events);
     gaps.extend(super::program_facts::fill(files, &decls, &mut prog));

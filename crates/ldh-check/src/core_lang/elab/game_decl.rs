@@ -58,6 +58,8 @@ pub(super) fn game(
     };
     let font = match text("font") {
         None => None,
+        // A font naming nothing is D-UNKNOWN-NAME (manifest_fonts).
+        Some(f) if decls.syms.def(&f).is_none() => None,
         Some(f) => match decls.asset(&f) {
             Some((a, AssetKind::Font)) => Some(a),
             _ => return Some(format!("a game font that is no font: {f}")),
@@ -75,6 +77,36 @@ pub(super) fn game(
 }
 
 impl Elab<'_, '_> {
+    /// D-UNKNOWN-NAME at the `font:` of each `game` manifest that names
+    /// nothing declared, as a `text` statement's font is (rulings ▸
+    /// Sixty-fourth round 2).
+    pub(super) fn manifest_fonts(&mut self) {
+        let mut unknown = Vec::new();
+        for (fi, f) in self.files.iter().enumerate() {
+            for item in f.file().items().filter(|i| i.kind == ItemKind::Game) {
+                let Some(v) = field_value(&item, "font") else {
+                    continue;
+                };
+                let name = v.text().trim();
+                if name.is_empty() || self.decls.syms.def(name).is_some() {
+                    continue;
+                }
+                let lead = v.text().len() - v.text().trim_start().len();
+                let start = (v.range().0 + lead) as u32;
+                let span = Span {
+                    start,
+                    end: start + name.len() as u32,
+                };
+                unknown.push((fi as u32, span, name.to_owned()));
+            }
+        }
+        for (fi, span, name) in unknown {
+            let at = Origin::hidden(ldh_ir::ast::FileId(fi), span, ldh_ir::ast::Hidden::Implied);
+            let d = self.catalog_also(Code::UnknownName, at, &[("name", &name)]);
+            self.report(d);
+        }
+    }
+
     /// D-MEMBER-TWICE at the keyword of each `game` manifest of `core`
     /// after the first, naming the first's line.
     pub(super) fn second_manifests(&mut self, core: &Core<'_>) {
